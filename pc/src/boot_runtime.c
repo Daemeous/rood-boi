@@ -2370,10 +2370,13 @@ void pc_field_charge_skip(void)
         pc_charge_skip_vsync();
 }
 
+extern void pc_fight_trace_vsync(void) __attribute__((weak)); /* fight_trace.c */
 void pc_field_plugins(void)
 {
     if (pc_lua_tick)
         pc_lua_tick(); /* plugins' tick handlers and game-time timers, after the RPC's changes */
+    if (pc_fight_trace_vsync)
+        pc_fight_trace_vsync(); /* the state the last frame left */
 }
 
 void pc_field_fog(void)
