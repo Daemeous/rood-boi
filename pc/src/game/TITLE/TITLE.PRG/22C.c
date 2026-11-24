@@ -7,6 +7,7 @@ void pc_vram_rect(int x, int y, int w, int h, int r, int g, int b);
 #include "../SLUS_010.40/main.h"
 #include "../SLUS_010.40/sfx.h"
 #include "../BATTLE/BATTLE.PRG/func_8006B57C_t.h"
+#include "../BATTLE/BATTLE.PRG/mod/inventory.h"
 #include "gpu.h"
 #include "build/src/include/lbas.h"
 #include "build/src/include/asset_ids.h"
@@ -499,9 +500,17 @@ static int _applyLoadedSaveFile(int verifyOnly)
     _rMemcpy(&vs_main_mapStatus, spmcimg[1].mapStatus, sizeof vs_main_mapStatus);
     _rMemcpy(&vs_main_settings, &spmcimg[1].settings, sizeof vs_main_settings);
     _rMemcpy(&vs_state_ashleySnapshot, &spmcimg[1].ashleySnapshot, sizeof vs_state_ashleySnapshot);
+#ifdef VS_BIG_INVENTORY
+    vs_inventory_load(&vs_main_inventory, &vs_main_inventoryIndices,
+        (vs_main_savedInventory_t*)spmcimg[1].inventory,
+        (vs_main_savedInventoryIndices_t*)spmcimg[1].inventoryIndices,
+        /* the container's blocks too: a damaged one leaves the bag's second half empty */
+        _verifySaveChecksums(spmcimg + 1, 92) == 0 ? &spmcimg[1].containerData : NULL);
+#else
     _rMemcpy(&vs_main_inventory, spmcimg[1].inventory, sizeof vs_main_inventory);
     _rMemcpy(
         &vs_main_inventoryIndices, spmcimg[1].inventoryIndices, sizeof vs_main_inventoryIndices);
+#endif
     _rMemcpy(&vs_state_savedEntryDoor, &spmcimg[1].entryDoor, sizeof vs_state_savedEntryDoor);
     _rMemcpy(&vs_main_scoredata, &spmcimg[1].scoreData, sizeof vs_main_scoredata);
     vs_state_currentRoomStateSlot = s4->roomStateSlot;
@@ -609,12 +618,25 @@ static void _packageGameSaveData(int targetFile)
     _rMemcpy(savedata->mapStatus, &vs_main_mapStatus, sizeof savedata->mapStatus);
     _rMemcpy(&savedata->settings, &vs_main_settings, sizeof savedata->settings);
     _rMemcpy(&savedata->ashleySnapshot, &vs_state_ashleySnapshot, sizeof savedata->ashleySnapshot);
+#ifndef VS_BIG_INVENTORY
     _rMemcpy(savedata->inventory, &vs_main_inventory, sizeof savedata->inventory);
     _rMemcpy(savedata->inventoryIndices, &vs_main_inventoryIndices, sizeof savedata->inventoryIndices);
+#endif
     _rMemcpy(&savedata->entryDoor, &vs_state_savedEntryDoor, sizeof savedata->entryDoor);
     _rMemcpy(&savedata->scoreData, &vs_main_scoredata, sizeof savedata->scoreData);
     _rMemcpy(&savedata->containerData, &savedata2->containerData,
         sizeof savedata->containerData);
+#ifdef VS_BIG_INVENTORY
+    {
+        void* scratch =
+            vs_main_allocHeapR(sizeof vs_main_inventory + sizeof vs_main_inventoryIndices);
+        vs_inventory_save((vs_main_savedInventory_t*)savedata->inventory,
+            (vs_main_savedInventoryIndices_t*)savedata->inventoryIndices, &savedata->containerData,
+            (u_char*)savedata->stateFlags, &vs_main_inventory, &vs_main_inventoryIndices,
+            scratch);
+        vs_main_freeHeapR(scratch);
+    }
+#endif
     savedata->roomStateSlot = vs_state_currentRoomStateSlot;
     _rMemcpy(savedata->recentRoomEnemyStates, D_80061078, sizeof savedata->recentRoomEnemyStates);
     _rMemcpy(&savedata->artsStatus, &vs_main_artsStatus, sizeof savedata->artsStatus);
@@ -696,7 +718,11 @@ static int _loadSaveData(int portFileno)
         } else {
             filename = _memcardMakeFilename(port, file);
         }
+#ifdef VS_BIG_INVENTORY
+        nBytes = sizeof(savedata_t); /* the bigger bag also needs the container's blocks */
+#else
         nBytes = isTempSave ? 0x2000 : sizeof(savedata_t);
+#endif
         if (pc_save_file_read(filename, temp_s2, nBytes) < 0) {
             ++errors;
             break;
@@ -4460,7 +4486,11 @@ static void _initGameData(void)
     }
 
     vs_main_bzero(&vs_state_savedEntryDoor, sizeof vs_state_savedEntryDoor);
+#ifdef VS_BIG_INVENTORY
+    vs_inventory_newGame(&vs_main_inventory, (vs_main_savedInventory_t*)vs_title_newGameInventoryTemplate);
+#else
     vs_main_memcpy(&vs_main_inventory, vs_title_newGameInventoryTemplate, sizeof vs_main_inventory);
+#endif
 
     vs_gametime_tickspeed = 2;
     vs_state_savedEntryDoor.unk4_8 = 4;
