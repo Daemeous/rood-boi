@@ -206,8 +206,12 @@ void vs_main_setDisplay(int x, int y, int width, int height, int screenHeight, i
 }
 /* There is no CD drive: movie.c plays TITLE.STR and xa_audio.c the ending's XA, both from the asset catalog. */
 void vs_main_seedRandom(unsigned seed) { rng = seed; }
+/* Draws so far and the generator's state, for the fight trace (fight_trace.c). */
+unsigned pc_rand_draws;
+unsigned pc_rand_state(void) { return rng; }
 int vs_main_nextRandom15(void)
 {
+    ++pc_rand_draws;
     rng = rng * 1103515245u + 12345u;
     return (rng >> 16) & 32767;
 }
