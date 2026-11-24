@@ -447,7 +447,7 @@ static void _registerAshleyEquipment(void)
         vs_battle_applyArmor(
             &vs_battle_actorStats(vs_battle_characterState)->limbs[i].armor, NULL);
 
-        for (j = 0; j < 16; ++j) {
+        for (j = 0; j < VS_INVENTORY_ARMOR; ++j) {
             if (vs_main_inventory.armor[j].limb == i + 1) {
                 vs_battle_applyArmor(
                     &vs_battle_actorStats(vs_battle_characterState)->limbs[i].armor,
@@ -458,7 +458,7 @@ static void _registerAshleyEquipment(void)
 
     vs_battle_applyAccessory(&vs_battle_actorStats(vs_battle_characterState)->accessory, NULL);
 
-    for (i = 0; i < 16; ++i) {
+    for (i = 0; i < VS_INVENTORY_ARMOR; ++i) {
         if (vs_main_inventory.armor[i].limb == 7) {
             vs_battle_applyAccessory(&vs_battle_actorStats(vs_battle_characterState)->accessory,
                 &vs_main_inventory.armor[i]);
