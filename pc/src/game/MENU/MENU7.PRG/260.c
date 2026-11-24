@@ -6,6 +6,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h"
+#include "pc/src/game/BATTLE/BATTLE.PRG/mod/inventory.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/C48.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/2D10.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/58EC.h"
