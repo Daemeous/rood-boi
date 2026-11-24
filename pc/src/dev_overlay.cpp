@@ -1,3 +1,4 @@
+#include <algorithm>
 // Developer overlay: Dear ImGui over the OpenGL presentation (F1 toggles).
 //
 // Input comes from SDL through Dear ImGui's upstream SDL3 platform backend
@@ -1648,6 +1649,8 @@ extern "C" int pc_container_capacity; /* project_settings.cpp; ui/container_caps
 extern "C" int pc_ctr_cap(int category); /* ui/container_caps.c */
 extern "C" int pc_list_page_step;       /* project_settings.cpp; list_paging.h */
 /* Graphics > Gameplay: optional gameplay changes, all off by default. */
+extern "C" int pc_difficulty_base_percent, pc_difficulty_clear_percent;
+extern "C" int pc_difficulty_active_base, pc_difficulty_active_clear, pc_difficulty_active_completions;
 static void gameplay_panel()
 {
     ImGui::SliderInt("Storage container capacity", &pc_container_capacity, 1, 999);
@@ -1659,6 +1662,19 @@ static void gameplay_panel()
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Settings list_page_step: L1 / R1 move a list's cursor this many rows, stopping at its ends\n"
                           "(0 off). Items and Storage then change their category with L2 / R2.");
+    ImGui::SeparatorText("Enemy difficulty");
+    ImGui::InputInt("Base increase (%)", &pc_difficulty_base_percent, 0, 0);
+    ImGui::InputInt("Additional increase per completion (%)", &pc_difficulty_clear_percent, 0, 0);
+    pc_difficulty_base_percent = std::clamp(pc_difficulty_base_percent, 0, 10000);
+    pc_difficulty_clear_percent = std::clamp(pc_difficulty_clear_percent, 0, 10000);
+    ImGui::Text("Active: +%d%% (%d completed games)",
+        pc_difficulty_active_base + pc_difficulty_active_clear * pc_difficulty_active_completions,
+        pc_difficulty_active_completions);
+    ImGui::TextWrapped("Whole percentages, 0 to 10000; 0 leaves stats unchanged. Applies to HP, MP, STR, INT, AGL and limb HP. Ashley and Merlose are excluded. Existing stat caps apply; limbs keep their original percentage of maximum HP.");
+    if (pc_difficulty_base_percent != pc_difficulty_active_base ||
+        pc_difficulty_clear_percent != pc_difficulty_active_clear)
+        ImGui::TextWrapped("Change pending: load a save or enter a new scene to apply it safely. Save settings to keep these values.");
+    ImGui::Separator();
     bool slots = pc_qol_weapon_slots != 0;
     if (ImGui::Checkbox("Weapon slots (L2 + R2 quick swap)", &slots))
         pc_qol_weapon_slots = slots;
