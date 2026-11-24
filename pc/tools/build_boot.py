@@ -96,8 +96,9 @@ parser.add_argument(
 parser.add_argument(
     "--big-inventory",
     choices=["container"],
-    help="accepted for older builders and ignored: the bigger bag needs a port to the Zig battle code "
-    "(it builds into *_biginv as before, without it)",
+    help="with --callo: the bigger bag (VS_BIG_INVENTORY, pc/src/game/BATTLE/BATTLE.PRG/mod/inventory.h): "
+    "twice the equipment, its extra half saved in the container's last slots ('container'); "
+    "builds into *_callo_biginv",
 )
 parsed = parser.parse_args()
 win = parsed.target == "windows"
@@ -126,8 +127,8 @@ if parsed.callo:
 if parsed.extras:
     out = out.with_name(out.name + "_extras")
 if parsed.big_inventory:
-    print("note: the bigger bag is not in this version (it needs a port to the Zig battle code); "
-          "building without it")
+    if not parsed.callo:
+        parser.error("--big-inventory goes with --callo")
     out = out.with_name(out.name + "_biginv")
 out.mkdir(parents=True, exist_ok=True)
 # One build at a time per output tree: every run recompiles the objects and then
@@ -788,7 +789,7 @@ build_stamp = Stamp(root, out, {
     "engine_library": engine_library,
     "debug_compress": debug_compress,
     # the Merlose mod's options change the game units' defines
-    "callo": [parsed.callo, parsed.random_stat_items, parsed.spin_bonus_wheel, parsed.extras],
+    "callo": [parsed.callo, parsed.random_stat_items, parsed.spin_bonus_wheel, parsed.extras, parsed.big_inventory],
     "nrd": [nrd and nrd["libraries"], win_nrd and win_nrd["libraries"]], "toolchain": toolchain,
     "glslang": [glslang_libraries, win_glslang_libraries],
     # every variable this script (or a tool it imports) reads that changes what is built: a changed one rebuilds
@@ -999,6 +1000,8 @@ if battle:
         ("pc/src/room_warp.c", "room_warp"),
         ("pc/src/encounter_lab.c", "encounter_lab"),
         ("pc/src/enemy_difficulty.c", "enemy_difficulty"),
+        # the bigger bag itself (a main unit: BATTLE.PRG reloads must not reset it)
+        *([("pc/src/big_inventory.c", "big_inventory")] if parsed.big_inventory else []),
         ("pc/src/action_driver.c", "action_driver"),
         ("pc/src/story_boot.c", "story_boot"),
         ("pc/src/fast_travel.c", "fast_travel"),
@@ -1112,6 +1115,8 @@ game_cpp_flags = [
     "-DROOD_PC_BOOT_DIAGNOSTIC",
     # The Callo mod's hooks (pc/src/game/BATTLE/BATTLE.PRG/mod/hooks.h) and the selectable bonus wheel
     *(["-DVS_CALLO"] if parsed.callo else []),
+    # The bigger bag (1: VS_BIG_INVENTORY_CONTAINER)
+    *(["-DVS_BIG_INVENTORY=1"] if parsed.big_inventory == "container" else []),
     *(["-DVS_SELECTABLE_ROULETTE"] if (parsed.callo or parsed.extras) and not parsed.spin_bonus_wheel else []),
     *(["-DVS_CALLO_RANDOM_STAT_ITEMS"] if parsed.callo and parsed.random_stat_items else []),
     *(["-DVS_MAX_STAT_ITEMS"] if parsed.extras and not parsed.random_stat_items else []),
