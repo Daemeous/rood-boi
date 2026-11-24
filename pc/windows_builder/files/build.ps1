@@ -61,7 +61,6 @@ function Show-Choices {
         Say ("  bigger inventory (experimental): " + (YesNo (Yes "bigger_inventory")))
     }
 }
-$Options["bigger_inventory"] = "no"  # not in this version (the battle code is Zig now)
 $known = $Options.ContainsKey("merlose") -and $Options.ContainsKey("max_stat_items") -and
          $Options.ContainsKey("choosable_bonus_wheel") -and $Options.ContainsKey("bigger_inventory")
 $keep = $false
@@ -93,9 +92,12 @@ if (-not $keep) {
     $Options["choosable_bonus_wheel"] = YesNo (Ask "Choose the reward instead of spinning?")
     if (Yes "merlose") {
         Say ""
-        Say "The bigger inventory isn't in this version: rood-boi's battle code was rewritten and"
-        Say "it needs porting again. If you used it, your extra items are safe in your Container."
-        $Options["bigger_inventory"] = "no"
+        Say "Bigger inventory (EXPERIMENTAL, may be unstable): twice as many weapons, shields,"
+        Say "blades, grips, armour and gems in your bag. When you save, the extra items go in the"
+        Say "last quarter of the Container, so the Container holds a quarter less while this is on."
+        Say "Your saves keep working without it: build again with N and the extra items are in"
+        Say "your Container. (The new-style PC menus aren't available with it yet.)"
+        $Options["bigger_inventory"] = YesNo (Ask "Bigger inventory (experimental)?")
     } else {
         $Options["bigger_inventory"] = "no"
     }
