@@ -43,7 +43,6 @@ show_choices() {
 }
 merlose=$(opt merlose) maxstats=$(opt max_stat_items) wheel=$(opt choosable_bonus_wheel)
 biginv=$(opt bigger_inventory)
-[ -n "$biginv" ] && biginv=no  # not in this version (the battle code is Zig now)
 repo=$(opt repository https://github.com/Daemeous/rood-boi.git) branch=$(opt branch callo)
 keep=n
 if [ -n "$merlose" ] && [ -n "$maxstats" ] && [ -n "$wheel" ] && [ -n "$biginv" ]; then
@@ -74,9 +73,12 @@ if [ "$keep" != y ]; then
     answer=$(ask "Choose the reward instead of spinning?"); wheel=$(yesno "$answer")
     if yes "$merlose"; then
         say ""
-        say "The bigger inventory isn't in this version: rood-boi's battle code was rewritten and"
-        say "it needs porting again. If you used it, your extra items are safe in your Container."
-        biginv=no
+        say "Bigger inventory (EXPERIMENTAL, may be unstable): twice as many weapons, shields,"
+        say "blades, grips, armour and gems in your bag. When you save, the extra items go in the"
+        say "last quarter of the Container, so the Container holds a quarter less while this is on."
+        say "Your saves keep working without it: build again with N and the extra items are in"
+        say "your Container. (The new-style PC menus aren't available with it yet.)"
+        answer=$(ask "Bigger inventory (experimental)?"); biginv=$(yesno "$answer")
     fi
     say ""
     cat > "$options" <<EOF
