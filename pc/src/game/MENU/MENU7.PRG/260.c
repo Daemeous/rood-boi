@@ -6,6 +6,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h"
+#include "pc/src/game/BATTLE/BATTLE.PRG/mod/inventory.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/C48.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/2D10.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/58EC.h"
@@ -111,8 +112,8 @@ typedef struct {
     char mapStatus[0x48];
     vs_main_settings_t settings;
     vs_state_AshleySnapshot ashleySnapshot;
-    vs_main_inventory_t inventory;
-    vs_main_inventoryIndices_t inventoryIndices;
+    vs_main_savedInventory_t inventory; /* the saved size, also with the bigger bag */
+    vs_main_savedInventoryIndices_t inventoryIndices;
     _mpdRoomDoorSection_t entryDoor;
     vs_main_scoredata_t scoreData;
     int currentRoomStateSlot;

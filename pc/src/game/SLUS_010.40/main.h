@@ -397,7 +397,21 @@ typedef struct {
     vs_main_inventoryArmor armor[16]; // 0x640
     vs_main_inventoryGem gems[48]; // 0x8C0
     vs_main_inventoryMisc misc[64]; // 0xE00
+} vs_main_savedInventory_t;
+
+#ifdef VS_BIG_INVENTORY
+typedef struct {
+    vs_main_inventoryWeapon weapons[VS_INVENTORY_WEAPONS];
+    vs_main_inventoryShield shields[VS_INVENTORY_SHIELDS];
+    vs_main_inventoryBlade blades[VS_INVENTORY_BLADES];
+    vs_main_inventoryGrip grips[VS_INVENTORY_GRIPS];
+    vs_main_inventoryArmor armor[VS_INVENTORY_ARMOR];
+    vs_main_inventoryGem gems[VS_INVENTORY_GEMS];
+    vs_main_inventoryMisc misc[VS_INVENTORY_MISC];
 } vs_main_inventory_t;
+#else
+typedef vs_main_savedInventory_t vs_main_inventory_t;
+#endif
 
 typedef struct {
     char recency;
@@ -512,6 +526,8 @@ extern int vs_main_startState;
 extern vs_main_artsStatus_t vs_main_artsStatus;
 extern int vs_state_currentRoomStateSlot;
 extern vs_state_AshleySnapshot vs_state_ashleySnapshot;
+/* VS_BIG_INVENTORY: the bigger bag and its order lists are native objects of the doubled types
+ * (pc/src/big_inventory.c), not the PS1's (their PS1 addresses hold the original sizes). */
 extern vs_main_inventory_t vs_main_inventory;
 extern _mpdRoomDoorSection_t vs_state_savedEntryDoor;
 extern vs_Gametime_t vs_main_gametime;
