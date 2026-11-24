@@ -29,6 +29,9 @@ void pc_fast_travel_room_loaded(void);
 #include "save_place.h"
 #include "save_safe.h"
 int pc_story_field_poll(void); /* story_boot.c */
+void pc_encounter_room_loaded(void); /* encounter_lab.c */
+void pc_encounter_room_spawned(void);
+void pc_story_room_loaded(void);
 
 /* savePointStates when a chain of warps started. A warp with scripts on runs
  * the room's entry script, and a Circle's room script records the Circle
@@ -241,6 +244,7 @@ void pc_room_warp_room_loaded(void)
     chain.step = ARRIVED;
     bench = !chain.enemies;
     occupied = actor_slots();
+    pc_encounter_room_loaded(); /* the encounter lab's enemies instead of the room's */
     if (!chain.scripts) {
         _mpdScriptSection = 0; /* no entry script (cutscene) */
         keep_door_scripts();
@@ -266,6 +270,7 @@ void pc_room_warp_room_spawned(void)
     int i;
     pc_save_place_apply();
     pc_room_state_apply();
+    pc_encounter_room_spawned();
     if (!bench)
         return;
     benched = actor_slots() & ~occupied;
