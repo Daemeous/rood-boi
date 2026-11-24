@@ -73,7 +73,15 @@ fn drainObject(auxiliaryActor: bool, param: u16) bool {
     return true;
 }
 
+/// One spawn step; true once the list is done. Merlose joins then, on every way out, an empty spawn list (workshops)
+/// included (mod/hooks.h).
 pub fn step() bool {
+    if (!stepSpawns()) return false;
+    if (comptime @hasDecl(c, "vs_mod_spawnCallo")) c.vs_mod_spawnCallo();
+    return true;
+}
+
+fn stepSpawns() bool {
     const zone = v.g._zoneContext();
     if (zone.mpdEnemyCount == 0)
         return true;
