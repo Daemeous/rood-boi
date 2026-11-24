@@ -23,7 +23,7 @@ pub fn itemIdIsInInventory(id: c_int) callconv(.c) c_int {
         switch (i) {
             0 => {
                 var k: usize = 0;
-                while (k < 16) : (k += 1) {
+                while (k < inv.blades.len) : (k += 1) {
                     if (@as(c_int, inv.blades[k].id) == id) {
                         ret = 1;
                         break;
@@ -32,7 +32,7 @@ pub fn itemIdIsInInventory(id: c_int) callconv(.c) c_int {
             },
             1 => {
                 var k: usize = 0;
-                while (k < 16) : (k += 1) {
+                while (k < inv.grips.len) : (k += 1) {
                     if (@as(c_int, inv.grips[k].id) == id) {
                         ret = 1;
                         break;
@@ -41,7 +41,7 @@ pub fn itemIdIsInInventory(id: c_int) callconv(.c) c_int {
             },
             2 => {
                 var k: usize = 0;
-                while (k < 16) : (k += 1) {
+                while (k < inv.armor.len) : (k += 1) {
                     if (@as(c_int, inv.armor[k].id) == id) {
                         ret = 1;
                         break;
@@ -50,7 +50,7 @@ pub fn itemIdIsInInventory(id: c_int) callconv(.c) c_int {
             },
             4 => {
                 var k: usize = 0;
-                while (k < 48) : (k += 1) {
+                while (k < inv.gems.len) : (k += 1) {
                     if (@as(c_int, inv.gems[k].id) == id) {
                         ret = 1;
                         break;
@@ -59,7 +59,7 @@ pub fn itemIdIsInInventory(id: c_int) callconv(.c) c_int {
             },
             5, 6, 7 => {
                 var k: usize = 0;
-                while (k < 64) : (k += 1) {
+                while (k < inv.misc.len) : (k += 1) {
                     if (@as(c_int, inv.misc[k].id) == id and inv.misc[k].count != 0) {
                         ret = @as(c_int, inv.misc[k].count);
                         break;
