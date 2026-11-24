@@ -380,7 +380,7 @@ static void _queueAshleyEquipment(void)
     _ashleyBladeWepId = 0;
     _ashleyBladeIndex = 0;
 
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < VS_INVENTORY_WEAPONS; ++i) {
         if (vs_main_inventory.weapons[i].isEquipped != 0) {
             _ashleyBladeIndex = i + 1;
             _ashleyBladeWepId =
@@ -393,7 +393,7 @@ static void _queueAshleyEquipment(void)
     _ashleyShieldWepId = 0;
     _ashleyShieldIndex = 0;
 
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < VS_INVENTORY_SHIELDS; ++i) {
         if (vs_main_inventory.shields[i].isEquipped != 0) {
             _ashleyShieldIndex = i + 1;
             _ashleyShieldWepId = vs_main_inventory.shields[i].base.wepId;
@@ -540,6 +540,14 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
     vs_state_sceneTimer.seconds = 0;
     vs_state_sceneTimer.frames = 0;
     _zoneContext.currentSceneId = vs_state_savedEntryDoor.entryWord.entry.sceneId;
+#ifdef ROOD_PC
+    /* A new game/card load starts a new difficulty session. Existing room
+     * records are vanilla-scale, including saves made with difficulty on. */
+    {
+        extern void pc_difficulty_begin_scene(int);
+        pc_difficulty_begin_scene((unsigned char)vs_main_stateFlags.clearCount);
+    }
+#endif
     vs_battle_cameraTransition = NULL;
     vs_field_resetCameraToAshley();
     vs_view.camera.farClip = 0x1000;

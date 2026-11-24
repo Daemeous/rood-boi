@@ -8,6 +8,7 @@ void pc_vram_rect(int x, int y, int w, int h, int r, int g, int b);
 #include "../SLUS_010.40/main.h"
 #include "../SLUS_010.40/sfx.h"
 #include "../BATTLE/BATTLE.PRG/func_8006B57C_t.h"
+#include "../BATTLE/BATTLE.PRG/mod/inventory.h"
 #include "gpu.h"
 #include "build/src/include/lbas.h"
 #include "build/src/include/asset_ids.h"
@@ -3837,7 +3838,11 @@ static void _initGameData(void)
     }
 
     vs_main_bzero(&vs_state_savedEntryDoor, sizeof vs_state_savedEntryDoor);
+#ifdef VS_BIG_INVENTORY
+    vs_inventory_newGame(&vs_main_inventory, (vs_main_savedInventory_t*)vs_title_newGameInventoryTemplate);
+#else
     vs_main_memcpy(&vs_main_inventory, vs_title_newGameInventoryTemplate, sizeof vs_main_inventory);
+#endif
 
     vs_gametime_tickspeed = 2;
     vs_state_savedEntryDoor.entryTileX = 4;

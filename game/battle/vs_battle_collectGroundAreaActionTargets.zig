@@ -55,7 +55,11 @@ pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
         const kind = targeting.flags.category;
         var i: c_int = 0;
         while (i < 10) : (i += 1) { // i < 10
-            const status = c.vs_actors_actorStateFlags(i);
+            // Merlose (mod/hooks.h): her targeting status
+        const status = if (comptime @hasDecl(c, "vs_mod_targetStatus"))
+            @as(@TypeOf(c.vs_actors_actorStateFlags(i)), @bitCast(c.vs_mod_targetStatus(i)))
+        else
+            c.vs_actors_actorStateFlags(i);
             const actor = actors[@intCast(i)];
             if (actor != null and (status & 0x3000001) == 1 and
                 (i != state().selection.primaryTarget.target.targetActor or actionDefinition.categoryIncludesActingActor(kind)) and
