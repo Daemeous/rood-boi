@@ -77,3 +77,8 @@ unsigned char vs_xform[0xA4];
 
 /* ---- event scripts (event_scripts.cpp): no room is loaded ---- */
 void pc_event_loaded_room(int* zone, int* room) { *zone = *room = -1; }
+
+/* ---- the fight trace (fight_trace.c, callo) ---- */
+/* It reads the game's rand() counters (boot_sdk.c); the studio never starts a trace. */
+unsigned pc_rand_draws;
+unsigned pc_rand_state(void) { return 0; }
