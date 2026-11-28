@@ -49,6 +49,10 @@ HOLD_ITEMS = ((0, 16, 3),)
 WINDOW = (960, 720)
 # a picture is the same where the stage and the model are drawn the same: the share of pixels that differ by more than 24 levels may not pass this
 PICTURE_DIFFERENT = 0.002
+# the Golem's held bones (22 to 29: the animation's pose-lock events hold 22 and 23 from its frame 17, the player puts them where the pose of that frame has them; the game's
+# matrices from its own state at the event differ) are within this of the game's: 10 to 15.9 units of a model 4 times human size over the updates 20 to 25 and the launches measured, so 15 was
+# under the error at some updates; every turn and scale key is exactly the game's (0 of 4096), the other 22 bones are within 3
+GOLEM_HELD_TOLERANCE = 20
 
 
 def image(path):
@@ -65,6 +69,7 @@ def disc_present():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out")
+    parser.add_argument("--golem-repeat", type=int, default=0, metavar="N", help="only the Golem's animation 164 against the game, N launches of the game (seconds each), for chasing flakes")
     args = parser.parse_args()
     if not disc_present():
         print("SKIP: no disc image")
@@ -74,7 +79,83 @@ def main():
         return 77
     out = pathlib.Path(args.out) if args.out else OUT / "rood_studio"
     out.mkdir(parents=True, exist_ok=True)
+    if args.golem_repeat:
+        return golem_repeat(out, args.golem_repeat)
     return run(out)
+
+
+def game_env(work):
+    return {"ROOD_WINDOW": f"{WINDOW[0]}x{WINDOW[1]}", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_GI": "1", "ROOD_SCALE": "2",
+            "ROOD_LIGHTS": str(work / "lights"), "ROOD_STUDIO": str(work / "studio.json"), "ROOD_CARD1": str(work / "no-card.mcd"), "ROOD_PAUSED_REDRAW_HZ": "60",
+            "ROOD_MATERIAL_CATALOG_USER": str(work / "material_catalog_user.json")}
+
+
+def studio_runner(binary, env):
+    def studio(*argv, gi="0", timeout=180, extra=None):
+        e = {**os.environ, **env, "ROOD_GI": gi, **(extra or {})}
+        e.pop("DISPLAY", None), e.pop("WAYLAND_DISPLAY", None)
+        e["SDL_VIDEO_DRIVER"] = "offscreen"
+        e.setdefault("ROOD_ARCH", "64")
+        r = subprocess.run([str(binary), "--window", "--skip-movies", "--fast", *argv], cwd=ROOT, env=e, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, "\n".join(line for line in r.stderr.splitlines() if "[rood-studio]" in line)
+    return studio
+
+
+def golem_checks(studio, live):
+    """The Golem's animation 164 against the game's own, at each frame of `live`: the bones as the game drew them, then with the script run."""
+    results = []
+    for target, ref in live.items():
+        code, log = studio("--enemy", "127", "--reference", ref, "--animation", "164", "--tolerance", "15")
+        results.append((code == 0, f"the Golem's animation 164, played by the game (game frame {target}): its bones, the held ones included, match to 15 units\n{log}"))
+        # the same with the script run (the player updated as the game updates its actor: two game frames an update): the turns and scale keys exactly the game's, the held bones' matrices
+        code, log = studio("--enemy", "127", "--reference", ref, "--animation", "164", "--tolerance", str(GOLEM_HELD_TOLERANCE), "--events", "--steps", str(target // 2), "--steps-window", "2", "--exact-pose")
+        results.append((code == 0, f"the Golem's animation 164 with its script run, game frame {target}: exact turns and scale keys, held bones within {GOLEM_HELD_TOLERANCE} units\n{log}"))
+    return results
+
+
+def run_aligned(g, frames=1500):
+    """Run `frames` vsyncs from the pause, ending on an even vsync. The actors update every other vsync on the game's own counter, whose parity at the pause
+    depends on when the pause landed after the boot (2 to 77 in practice): without this, "game frame 47" is 23 updates in one launch and 24 in the next, and
+    the held bones' error (GOLEM_HELD_TOLERANCE) is 11 units in one and 15.2 in the other."""
+    g.run(frames + (g.status()["vsync"] & 1))
+
+
+def capture_golem(out, env):
+    """The Golem's animation 164 played by the game (the studio's live mode), dumped at game frames 14, 40 and 47: {frame: reference path}."""
+    live = {}
+    g = Game.launch(fast=True, log=out / "game_live.log", extra_env={**env, "ROOD_STUDIO_BOOT": "1"})
+    try:
+        g.pause()
+        run_aligned(g)
+        g.call("studio", action="look", set="model.animation", value=64)
+        g.call("studio", action="live", kind="enemy", id=127)
+        step = 0
+        for target in (14, 40, 47):
+            while step < target:
+                g.run(1)
+                step += 1
+            path = out / f"live_golem_{target}.bin"
+            for k in (".0", ".0.pose"):
+                pathlib.Path(f"{path}{k}").unlink(missing_ok=True)
+            g.call("studio", action="live_dump", path=str(path))
+            live[target] = f"{path}.0"
+    finally:
+        g.close()
+    return live
+
+
+def golem_repeat(out, count):
+    binary = rood_rpc.BUILD / "rood-studio"
+    work = settings_file(out)
+    studio = studio_runner(binary, game_env(work))
+    failed = 0
+    for n in range(count):
+        results = golem_checks(studio, capture_golem(out, game_env(work)))
+        bad = [m for ok, m in results if not ok]
+        failed += bool(bad)
+        print(f"{n + 1}/{count}: " + ("ok" if not bad else "FAIL\n" + "\n".join(bad)), flush=True)
+    print(f"{count - failed} of {count} passed")
+    return 1 if failed else 0
 
 
 def settings_file(out):
@@ -96,9 +177,7 @@ def run(out):
         return ok
 
     work = settings_file(out)
-    env = {"ROOD_WINDOW": f"{WINDOW[0]}x{WINDOW[1]}", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_GI": "1", "ROOD_SCALE": "2",
-           "ROOD_LIGHTS": str(work / "lights"), "ROOD_STUDIO": str(work / "studio.json"), "ROOD_CARD1": str(work / "no-card.mcd"), "ROOD_PAUSED_REDRAW_HZ": "60",
-           "ROOD_MATERIAL_CATALOG_USER": str(work / "material_catalog_user.json")}
+    env = game_env(work)
 
     # ---- the game's studio: the references and the pictures ----
     refs, others, slot_tables, held, hold_changes = {}, {}, b"", {}, []
@@ -185,30 +264,12 @@ def run(out):
 
     # the Golem's attack played by the game itself, frame after frame (not started at a frame: its events hold bones 22 and 23 from the animation's
     # frame 17, which the game saves between frames), the pose before the holds, during and after
-    live, idle = {}, {}
-    g = Game.launch(fast=True, log=out / "game_live.log", extra_env={**env, "ROOD_STUDIO_BOOT": "1"})
-    try:
-        g.pause()
-        g.run(1500)
-        g.call("studio", action="look", set="model.animation", value=64)
-        g.call("studio", action="live", kind="enemy", id=127)
-        step = 0
-        for target in (14, 40, 47):
-            while step < target:
-                g.run(1)
-                step += 1
-            path = out / f"live_golem_{target}.bin"
-            for k in (".0", ".0.pose"):
-                pathlib.Path(f"{path}{k}").unlink(missing_ok=True)
-            g.call("studio", action="live_dump", path=str(path))
-            live[target] = f"{path}.0"
-    finally:
-        g.close()
+    live, idle = capture_golem(out, env), {}
     # an idle animation played on: enemy 4's (animation 101, 40 frames) ends with a command that starts it over, so the game's pose comes round again
     g = Game.launch(fast=True, log=out / "game_idle.log", extra_env={**env, "ROOD_STUDIO_BOOT": "1"})
     try:
         g.pause()
-        g.run(1500)
+        run_aligned(g)
         g.call("studio", action="look", set="model.animation", value=1)
         g.call("studio", action="live", kind="enemy", id=4)
         step = 0
@@ -295,13 +356,7 @@ def run(out):
     if not binary.exists() or binary.is_symlink():
         raise SystemExit("pc/build/boot64/rood-studio is the studio's own executable (build_boot.py makes it): build first")
 
-    def studio(*argv, gi="0", timeout=180, extra=None):
-        e = {**os.environ, **env, "ROOD_GI": gi, **(extra or {})}
-        e.pop("DISPLAY", None), e.pop("WAYLAND_DISPLAY", None)
-        e["SDL_VIDEO_DRIVER"] = "offscreen"
-        e.setdefault("ROOD_ARCH", "64")
-        r = subprocess.run([str(binary), "--window", "--skip-movies", "--fast", *argv], cwd=ROOT, env=e, capture_output=True, text=True, timeout=timeout)
-        return r.returncode, "\n".join(line for line in r.stderr.splitlines() if "[rood-studio]" in line)
+    studio = studio_runner(binary, env)
 
     for (kind, ident), (ref, key, animation) in refs.items():
         code, log = studio(f"--{kind}", str(ident), "--reference", ref, "--expect-key", key, "--animation", str(max(animation, 0)), "--exact-pose", *(["--sets"] if kind == "character" else []))
@@ -320,12 +375,8 @@ def run(out):
         check(code == 0, f"character {ident} holding weapon {hold} (material {material}): the weapon's polygons, page and CLUT words and key, its pose exactly the game's "
                          f"(read from its record), its placement from the hand matrix within the fixed-point chain's tolerance\n{log}")
 
-    for target, ref in live.items():
-        code, log = studio("--enemy", "127", "--reference", ref, "--animation", "164", "--tolerance", "15")
-        check(code == 0, f"the Golem's animation 164, played by the game (game frame {target}): its bones, the held ones included, match to 15 units\n{log}")
-        # the same with the script run (the player updated as the game updates its actor: two game frames an update): the turns and scale keys exactly the game's, the held bones' matrices
-        code, log = studio("--enemy", "127", "--reference", ref, "--animation", "164", "--tolerance", "15", "--events", "--steps", str(target // 2), "--steps-window", "2", "--exact-pose")
-        check(code == 0, f"the Golem's animation 164 with its script run, game frame {target}: exact turns and scale keys, held bones within 15 units\n{log}")
+    for ok, message in golem_checks(studio, live):
+        check(ok, message)
 
     def pose_states(path):
         data = pathlib.Path(f"{path}.pose").read_bytes()
