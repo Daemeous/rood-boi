@@ -816,7 +816,7 @@ int pc_vk_movers(uint32_t id, float t, vk_mover* out, int max)
     for (int i = 0; i < list->count && n < max; i++) {
         const list_instance* in = &list->instances[i];
         mesh_slot* mesh = lookup(in->mesh);
-        if (!mesh || in->blend || !mesh->vbo || (int)mesh->vbo > vk_mesh_count || vk_meshes[mesh->vbo - 1].block < 0)
+        if (!mesh || mesh->polygons <= 0 || in->blend || !mesh->vbo || (int)mesh->vbo > vk_mesh_count || vk_meshes[mesh->vbo - 1].block < 0)
             continue;
         const vk_mesh_entry* e = &vk_meshes[mesh->vbo - 1];
         vk_mover* m = &out[n++];

@@ -276,6 +276,10 @@ def suites(args, mode="egl"):
               note="NVIDIA NRD denoises the indirect light (Vulkan built with NRD)"),
         Suite("gi_repeat_smoke", [PY, str(TESTS / "gi_repeat_smoke.py")], 300,
               note="a paused game redrawn many times keeps its path-traced picture (the GI target is bit-identical)"),
+        *([Suite("vk_validation_menu_smoke", [PY, str(TESTS / "vk_validation_menu_smoke.py"), "--card", str(args.save)], 600,
+                 note="battle menus opened and closed, an effect load and a rewound save state under the Vulkan validation layer "
+                      "(synchronization validation, GI on): no validation message (issue 31, device lost on AMD)")]
+          if args.save.exists() else []),
         Suite("probe_gi_smoke", [PY, str(TESTS / "probe_gi_smoke.py")], 600,
               note="probe GI: converges, energy vs path traced, stable, no wall leak, light/room changes"),
         Suite("hw_calls_smoke", [PY, str(TESTS / "hw_calls_smoke.py")], 300,
@@ -1125,7 +1129,7 @@ CHECKPOINT_SUITES = {
 HEAVY_SUITES = {
     "rood_studio_smoke",
     "glow_stability_smoke", "save_point_glow_smoke", "probe_gi_smoke", "gi_smoke", "gi_repeat_smoke", "gi_lag_smoke", "nrd_smoke",
-    "rt_camera_smoke", "studio_smoke", "studio_locate_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
+    "rt_camera_smoke", "vk_validation_menu_smoke", "studio_smoke", "studio_locate_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
 }
 
 

@@ -275,9 +275,11 @@ int pc_vk_hw_init(int scale, size_t vertex_size)
         || !vk_image_create(&vk_hw.dummy_color, 1, 1, VK_FORMAT_R16G16B16A16_SFLOAT,
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
         return 0;
-    VkDescriptorType draw_types[5] = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };
+    /* Five bindings (the fifth, hw_frag.glsl's capture, was once left at 0: VK_DESCRIPTOR_TYPE_SAMPLER, so the
+     * layout and the push writes disagreed; AMD's descriptors differ in size and the draw read garbage). */
+    VkDescriptorType draw_types[5];
+    for (int i = 0; i < 5; i++)
+        draw_types[i] = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     draw_set = vk_push_layout(draw_types, 5);
     upload_set = vk_push_layout(draw_types, 1);
     VkPushConstantRange draw_range = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(draw_push) };
