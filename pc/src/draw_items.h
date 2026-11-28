@@ -35,7 +35,8 @@ enum {
     PC_ITEM_MODE_SET, /* the draw mode (GP0 E1: `mode`) for the items drawn after it that carry none (PC_ITEM_INHERIT) */
     PC_ITEM_MASK,   /* the mask bit set when drawing (x[0] 1) or not (0): GP0 E6 */
     PC_ITEM_COPY,   /* a copy within VRAM (DR_MOVE: GP0 80h): the rectangle (x[0], y[0], w, h) to (x[1], y[1]); T5 retires it */
-    PC_ITEM_NATIVE  /* a native list's draw (render.c: a model, the room, an effects list): the list, and for a translucent run (verts 1) its entries first, count */
+    PC_ITEM_NATIVE, /* a native list's draw (render.c: a model, the room, an effects list): the list, and for a translucent run (verts 1) its entries first, count */
+    PC_ITEM_SCREEN  /* a screen quad: a flat polygon over the whole view (a fade, a tint, a flash), which the renderer composes after lighting, in display values (last: the frame list is saved state, and the kinds before it keep their numbers) */
 };
 
 enum {

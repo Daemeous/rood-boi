@@ -773,6 +773,7 @@ void pc_frame_fade_extent(int first, int end, int a0, int a1)
     if (hi > lo)
         pc_frame_fade(first, end, lo, a0, hi, a1);
 }
+int pc_frame_drawing_screen; /* the item being drawn is a screen quad (PC_ITEM_SCREEN): boot_runtime.c hands it on as the packet's attribute */
 int pc_frame_drawing_fade[5]; /* the item being drawn's edge fade (PC_ITEM_FADE): y0, y1, a0, a1, on */
 void pc_frame_fade(int first, int end, int y0, int a0, int y1, int a1)
 {
@@ -868,6 +869,7 @@ static unsigned lower(const pc_item* it, uint32_t* p)
         p[n++] = it->u[0] | (uint32_t)it->v[0] << 8 | (uint32_t)it->clut << 16;
         p[n++] = (uint16_t)it->w | (uint32_t)(uint16_t)it->h << 16;
         break;
+    case PC_ITEM_SCREEN: /* (a screen quad lowers as the flat polygon it is: what the renderer does with it is its attribute) */
     case PC_ITEM_POLY: {
         int quad = it->verts == 4, textured = (it->flags & PC_ITEM_TEXTURED) != 0, shaded = (it->flags & PC_ITEM_SHADED) != 0;
         uint32_t code = 0x20u | raw | semi | (textured ? 4u : 0u) | (quad ? 8u : 0u) | (shaded ? 0x10u : 0u);
@@ -1033,6 +1035,7 @@ static void draw_run(int first, int count)
         int textured_poly = it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED);
         pc_frame_drawing_anchor = it->flags & PC_ITEM_ANCHORED ? it->anchor : -1;
         pc_frame_drawing_opacity = it->flags & PC_ITEM_OPACITY ? it->opacity : -1;
+        pc_frame_drawing_screen = it->kind == PC_ITEM_SCREEN;
         if (it->flags & PC_ITEM_FADE)
             pc_frame_drawing_fade[0] = it->fade_y[0], pc_frame_drawing_fade[1] = it->fade_y[1], pc_frame_drawing_fade[2] = it->fade_a[0],
                 pc_frame_drawing_fade[3] = it->fade_a[1], pc_frame_drawing_fade[4] = 1;
@@ -1071,6 +1074,7 @@ static void draw_run(int first, int count)
         pc_draw_item_packet(at + 2);
         pc_frame_drawing_hidden = 0;
         pc_frame_drawing_anchor = pc_frame_drawing_opacity = -1;
+        pc_frame_drawing_screen = 0;
         pc_frame_drawing_fade[4] = 0;
         pc_frame_drawing_span = NULL;
         pc_frame_drawing_wire = NULL;

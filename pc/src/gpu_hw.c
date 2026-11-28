@@ -91,6 +91,8 @@ enum { FLAG_TEXTURED = 1, FLAG_RAW = 2, FLAG_SEMI = 4, FLAG_MASK = 8, FLAG_UI = 
  * lit) and the presenter fades it after lighting and post-processing
  * (pc_hw_present_fade, the grade pass). */
 #define BLEND_FADE 13
+/* The same for a screen fade that adds (a flash, a fade to white): B + F over the 2D under it, and over the 3D at the presenter (a negative fade). */
+#define BLEND_FADE_ADD 14
 static void record_fade(float amount, const float rect[4]);
 static uint32_t edge_generation; /* 2D polygon edges of this ordering table (pc_hw_line) */
 #define MAX_VERTICES 65536
@@ -133,6 +135,7 @@ static int primitive_opacity = 256; /* of the packet being drawn (pc_hw_opacity_
  * menu_end_fade_length, the lines it takes to fade out. */
 float pc_menu_end_fade = 1.0f, pc_menu_end_fade_length = 12.0f;
 static int primitive_edge_fade;        /* of the packet being drawn (pc_hw_set_attr) */
+static int primitive_screen;           /* of the packet being drawn: a screen quad (draw_items.h PC_ITEM_SCREEN) */
 static float edge_fade_y[2], edge_fade_a[2]; /* its two lines and opacities (0..1) */
 /* The opacity (0..127, the normal's x) at screen line `y` of the packet's edge fade. */
 static int8_t edge_fade_at(float y)
@@ -490,6 +493,7 @@ void pc_hw_set_attr(const pc_hw_attr* a, int screen_x, int screen_w)
     primitive_exact = a->exact;
     primitive_opacity = a->opacity;
     primitive_edge_fade = a->has_fade;
+    primitive_screen = a->screen;
     if (a->has_fade)
         edge_fade_y[0] = a->fade_y[0], edge_fade_y[1] = a->fade_y[1], edge_fade_a[0] = a->fade_a[0] / 255.0f, edge_fade_a[1] = a->fade_a[1] / 255.0f;
     anchor_left = (float)screen_x;
@@ -1642,10 +1646,10 @@ static void draw_batch(GLuint fbo, const hw_vertex* vertices, int count, int ble
         gl_Disable(GL_BLEND);
         for (GLuint i = 0; i < 4; i++)
             gl_ColorMaski(i, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    } else if (blend == BLEND_FADE) {
-        /* A screen fade: subtracted from what is not 3D under it only
+    } else if (blend == BLEND_FADE || blend == BLEND_FADE_ADD) {
+        /* A screen fade: subtracted (or added) from what is not 3D under it only
          * (depth 0, and far: drawn twice, pc_hw_triangle). */
-        set_blend(2);
+        set_blend(blend == BLEND_FADE_ADD ? 1 : 2);
         gl_DepthFunc(GL_EQUAL);
         gl_DepthMask(GL_FALSE);
         for (GLuint i = 1; i < 4; i++)
@@ -2050,6 +2054,7 @@ static void sampled_bands(unsigned tpage, unsigned clut, unsigned window, const 
     for (int k = 0, n = pc_tex_reach(&sampling, reach); k < n; k++)
         bands_for(reach[k][0], reach[k][1], reach[k][2], reach[k][3], bands);
 }
+static unsigned long long replay_tri[6]; /* replayed world triangles: not keyed (no packet), keyed without a match in A, matched alone (one candidate of that surface), matched among several, jumped (>= 256), total */
 #ifdef ROOD_VULKAN
 /* ---- the texture resources (T5-7b slices 1 and 2; pc/docs/plans/2026-11-17-vram.md) ----
  * The pages and palettes a pure-upload draw samples, kept as resources in vk_hw.c (tex_pages, tex_palettes, tex_table) and refilled from the renderer's VRAM when their
@@ -2062,13 +2067,19 @@ static int tex_layer_filled[TEX_LAYERS];
 static int16_t tex_slot_of[2 * 32768]; /* clut | wide << 15 -> slot + 1 */
 static uint32_t tex_slot_version[TEX_SLOTS];
 static int tex_slots_used;
-static unsigned long long tex_stat_boxes, tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists;
+static unsigned long long tex_own_tri; /* of those from the VRAM image, the ones that take an own copy or a capture of the frame (the others are pure-upload draws the resources could not serve) */
+static unsigned long long tex_how[3]; /* textured vertices (3 a triangle) by what they sample: the resources, a capture of the frame, the VRAM image */
+static unsigned long long tex_why[4]; /* (why a draw read the VRAM image: the resources off or not ready, the renderer's image not the frame's, an own copy under it, no palette slot) */
+static unsigned long long tex_stat_boxes, tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists, tex_stat_vram, tex_stat_vram_lists;
 static uint64_t tex_seen[8192]; /* (layer version, palette version, box) already compared */
 static void tex_report(void)
 {
-    if (tex_stat_boxes || tex_stat_bad || tex_stat_draws || tex_stat_lists)
-        fprintf(stderr, "[tex] check: %llu boxes compared (%llu texels), %llu texels differ, %llu boxes skipped, %llu fills, %llu draws read the resources, %llu native lists\n", tex_stat_boxes,
-            tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists);
+    if (replay_tri[5])
+        fprintf(stderr, "[replay] world triangles %llu: %llu not keyed, %llu keyed with no match in the frame before, %llu matched to the only one of their surface, %llu matched to the nearest of several, %llu of those jumped 256 or more (left where they are)\n",
+            replay_tri[5], replay_tri[0], replay_tri[1], replay_tri[2], replay_tri[3], replay_tri[4]);
+    if (tex_stat_boxes || tex_stat_bad || tex_stat_draws || tex_stat_lists || tex_stat_vram || tex_stat_vram_lists)
+        fprintf(stderr, "[tex] check: %llu boxes compared (%llu texels), %llu texels differ, %llu boxes skipped, %llu fills, %llu draws read the resources, %llu native lists; %llu draws and %llu lists read the VRAM image (not ready %llu, not the frame's image %llu, own copy %llu, no palette slot %llu); textured vertices: %llu from the resources, %llu from a capture, %llu from the VRAM image (%llu triangles of them sample the frame: own copies, captures)\n", tex_stat_boxes,
+            tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists, tex_stat_vram, tex_stat_vram_lists, tex_why[0], tex_why[1], tex_why[2], tex_why[3], tex_how[0], tex_how[1], tex_how[2], tex_own_tri);
 }
 static int tex_pure; /* the textured draw being made reads the resources (tex_note; WINDOW_RESOURCE) */
 static int tex_layer_of(unsigned tpage)
@@ -2129,8 +2140,10 @@ static void tex_init(void)
 static int tex_ensure(unsigned tpage, unsigned clut, unsigned window, const int box[4], pc_tex_sampling* sampling, int* layer, int* slot)
 {
     tex_init();
-    if (!(tex_check || tex_switch) || renderer_vram != rvram || !pc_vk_hw_tex_ready())
-        return 0;
+    if (!(tex_check || tex_switch) || !pc_vk_hw_tex_ready())
+        return ++tex_why[0], 0;
+    if (renderer_vram != rvram)
+        return ++tex_why[1], 0;
     *sampling = pc_tex_describe(&rvram_versions, tpage, clut, window, box);
     {
         /* Not a pure-upload page where the sampled copy holds the target's pixels (an own copy of the frame this draw or an earlier one made, not yet folded
@@ -2141,14 +2154,14 @@ static int tex_ensure(unsigned tpage, unsigned clut, unsigned window, const int 
             bands_for(span[k][0], span[k][1], span[k][2], span[k][3], bands);
         for (int c = 0; c < 16; c++)
             if (bands[c] & own_bands[c])
-                return 0;
+                return ++tex_why[2], 0;
     }
     *layer = tex_layer_of(tpage);
     if (!tex_layer_filled[*layer] || tex_layer_version[*layer] != sampling->page.version)
         tex_fill_page(tpage, *layer, sampling->page.version);
     *slot = -1;
     if (sampling->mode != PC_TEX_DIRECT16 && (*slot = tex_fill_palette(tpage, clut, sampling->palette.version)) < 0)
-        return 0;
+        return ++tex_why[3], 0;
     return 1;
 }
 /* A native list is about to draw: whether every page and palette its polygons sample is a pure-upload resource (brought up to date), so the whole list may read
@@ -2170,6 +2183,8 @@ static int tex_list_pure(uint32_t list)
     int stopped = render_list_pages(list, tex_list_visit, NULL);
     if (!stopped)
         ++tex_stat_lists;
+    else
+        ++tex_stat_vram_lists;
     return !stopped;
 }
 /* The ray readers (rt_common.glsl, probe_bvh.glsl; T5-7b slice 4): a triangle whose page and palette are pure-upload resources carries RT_TPAGE_RESOURCE in its page word
@@ -2234,8 +2249,10 @@ static void tex_note(unsigned tpage, unsigned clut, unsigned window, const int b
     tex_pure = 0;
     pc_tex_sampling s;
     int layer, slot;
-    if (!tex_ensure(tpage, clut, window, box, &s, &layer, &slot))
+    if (!tex_ensure(tpage, clut, window, box, &s, &layer, &slot)) {
+        ++tex_stat_vram;
         return;
+    }
     tex_pure = tex_switch; /* (the page and its palette are current: the draw may read them) */
     tex_stat_draws += (unsigned long long)tex_switch;
     if (!tex_check)
@@ -2339,6 +2356,14 @@ static void edge_note(int x0, int y0, int x1, int y1)
         edge_find(edge_key(x0, y0, x1, y1), 1);
 }
 /* A triangle of a full-screen fade: one flat grey over the whole drawing area. */
+/* One flat colour over the three corners, not black: what a screen fade is. */
+static int screen_flat(const int* rgb)
+{
+    for (int k = 1; k < 9; k++)
+        if (rgb[k] != rgb[0])
+            return 0;
+    return rgb[0] > 0;
+}
 static int screen_fade(const int* xy, const int* rgb, const int* clip)
 {
     for (int k = 1; k < 9; k++)
@@ -2561,8 +2586,10 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     int blend = semi ? (int)((tpage >> 5) & 3) + (depth[0] | depth[1] | depth[2] ? 0 : 4) : -1;
     if (exact_cover)
         blend = BLEND_COVER;
-    else if (blend == 2 + 4 && !textured && screen_fade(xy, rgb, clip))
+    else if (blend == 2 + 4 && !textured && (primitive_screen ? screen_flat(rgb) : screen_fade(xy, rgb, clip)))
         blend = BLEND_FADE; /* recorded with where it lands (below) */
+    else if (blend == 1 + 4 && !textured && primitive_screen && screen_flat(rgb))
+        blend = BLEND_FADE_ADD; /* a typed screen quad that adds */
     if (distance)
         blend = BLEND_TEXT + (semi ? (int)((tpage >> 5) & 3) : 4);
     /* 2D at an opacity (pc_hw_opacity_packets): over what is drawn by it, in
@@ -2571,7 +2598,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     if (fade && !distance)
         blend = BLEND_TEXT_TARGET + (semi ? (int)((tpage >> 5) & 3) : 4);
     if (blend != batch_blend || memcmp(area, batch_clip, sizeof batch_clip)
-        || batch_count + (blend == BLEND_FADE ? 6 : 3) > MAX_VERTICES) {
+        || batch_count + (blend == BLEND_FADE || blend == BLEND_FADE_ADD ? 6 : 3) > MAX_VERTICES) {
         flush();
         batch_blend = blend;
         memcpy(batch_clip, area, sizeof batch_clip);
@@ -2586,9 +2613,10 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             flush();
             upload_dirty(needed);
         }
-        if (own_count)
+        if (own_count) {
+            ++tex_own_tri;
             own_apply();
-        else {
+        } else {
             int box[4];
             sample_box(window, uv, box);
             if (batch_count && pc_hw_draw_interpolate) {
@@ -2714,6 +2742,8 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         } else
             memcpy(&v->nx, normal, 4);
         v->clut = (uint16_t)clut;
+        if (textured)
+            ++tex_how[tex_pure ? 0 : capture_taken && ((tpage >> 7) & 3) == 2 ? 1 : 2];
         v->window = window | triangle_tag | (tex_pure ? WINDOW_RESOURCE : 0) | (capture_taken && ((tpage >> 7) & 3) == 2 ? WINDOW_CAPTURE : 0);
         if (capture_taken && ((tpage >> 7) & 3) == 2) {
             if (capture_log < 0)
@@ -2725,22 +2755,24 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         v->uv_max[0] = (uint8_t)bounds[2], v->uv_max[1] = (uint8_t)bounds[3];
         v->ui[0] = ui_offset[0], v->ui[1] = ui_offset[1];
     }
-    if (blend == BLEND_FADE) { /* the fade and the part of the drawing area it covers (widescreen: the view, or not) */
+    if (blend == BLEND_FADE || blend == BLEND_FADE_ADD) { /* the fade and the part of the drawing area it covers (widescreen: the view, or not) */
         const hw_vertex* t = &batch[batch_count - 3];
         float rect[4] = { (fminf(t[0].x, fminf(t[1].x, t[2].x)) - clip[0]) / clip[2],
             (fminf(t[0].y, fminf(t[1].y, t[2].y)) - clip[1]) / clip[3],
             (fmaxf(t[0].x, fmaxf(t[1].x, t[2].x)) - clip[0]) / clip[2],
             (fmaxf(t[0].y, fmaxf(t[1].y, t[2].y)) - clip[1]) / clip[3] };
-        record_fade(rgb[0] / 255.0f, rect);
+        record_fade((blend == BLEND_FADE_ADD ? -1.0f : 1.0f) * rgb[0] / 255.0f, rect);
         /* Again at far depth (z 65536: depth 1, what fills and uploads
          * leave): a backdrop the game filled or uploaded (ClearImage,
          * LoadImage) is no 3D either. Subtracted at depth 0 alone, the 2D
          * drawn over it darkened while it kept its brightness. */
-        memcpy(&batch[batch_count], &batch[batch_count - 3], 3 * sizeof *batch);
-        for (int i = 0; i < 3; i++)
-            batch[batch_count + i].z = 65536.0f;
-        batch_count += 3;
-        record_triangle(NULL, code, tpage, clut, uv);
+        if (blend == BLEND_FADE) { /* (an adding fade is added to what fills and uploads left by the presenter's own, once) */
+            memcpy(&batch[batch_count], &batch[batch_count - 3], 3 * sizeof *batch);
+            for (int i = 0; i < 3; i++)
+                batch[batch_count + i].z = 65536.0f;
+            batch_count += 3;
+            record_triangle(NULL, code, tpage, clut, uv);
+        }
     }
     if (flags & FLAG_UI) {
         const hw_vertex* t = &batch[batch_count - 3];
@@ -5124,17 +5156,17 @@ static int rec_drawn(int x0, int y0, int x1, int y1)
                 return 1;
     return 0;
 }
-/* The frame being drawn has a screen fade of this amount (the largest). */
+/* The frame being drawn has a screen fade of this amount: the largest in size; positive subtracts from the picture, negative adds to it (B + F). */
 static void record_fade(float amount, const float rect[4])
 {
     recording* rec = recording_now();
-    if (rec->fade <= 0)
+    if (rec->fade == 0)
         memcpy(rec->fade_rect, rect, sizeof rec->fade_rect);
     for (int k = 0; k < 2; k++) {
         rec->fade_rect[k] = fminf(rec->fade_rect[k], fmaxf(rect[k], 0.0f));
         rec->fade_rect[k + 2] = fmaxf(rec->fade_rect[k + 2], fminf(rect[k + 2], 1.0f));
     }
-    rec->fade = amount > rec->fade ? amount : rec->fade;
+    rec->fade = fabsf(amount) > fabsf(rec->fade) ? amount : rec->fade;
 }
 static float present_fade, present_fade_rect[4]; /* the shown picture's (hw_target) */
 /* The modern menu's Ashley model view (ui/ashley_bridge.c): the frame just
@@ -5503,8 +5535,10 @@ static void finish_recording(recording* rec)
 /* The triangle of `rec` with the same surface as `tri` that is nearest to it
  * (identical surfaces abound: barrel lids, a character's mirrored limbs, and
  * the set drawn changes as things come into view, so order cannot match). */
+static int find_match_candidates; /* (how many of the surface the last find_match looked at) */
 static const recorded_triangle* find_match(const recording* rec, const recorded_triangle* tri)
 {
+    find_match_candidates = 0;
     for (uint32_t slot = (tri->surface * 2654435761u) & (MATCH_SLOTS - 1);; slot = (slot + 1) & (MATCH_SLOTS - 1)) {
         uint32_t v = rec->slots[slot];
         if (!v)
@@ -5522,6 +5556,7 @@ static const recorded_triangle* find_match(const recording* rec, const recorded_
                 distance = fmaxf(distance, fabsf(c->world[k] - tri->world[k]));
             if (distance < best_distance)
                 best_distance = distance, best = c;
+            ++find_match_candidates;
         }
         return best;
     }
@@ -5854,12 +5889,15 @@ static void replay_frame(const recording* a, const recording* b, float t)
             if (!tri->has_world)
                 continue;
             const recorded_triangle* old = tri->keyed ? find_match(a, tri) : NULL;
+            ++replay_tri[5];
+            replay_tri[!tri->keyed ? 0 : !old ? 1 : find_match_candidates == 1 ? 2 : 3] += 1;
             float world[9];
             memcpy(world, tri->world, sizeof world);
             if (old && old->has_world) {
                 float jump = 0;
                 for (int k = 0; k < 9; k++)
                     jump = fmaxf(jump, fabsf(old->world[k] - tri->world[k]));
+                replay_tri[4] += jump >= 256;
                 if (jump < 256)
                     for (int k = 0; k < 9; k++)
                         world[k] = old->world[k] + (tri->world[k] - old->world[k]) * t;

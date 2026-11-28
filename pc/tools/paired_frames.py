@@ -43,6 +43,13 @@ VIEWS = [
     ("fight 40,3 later", "save_room", (40, 3), 540),
     ("fight 10,1 early", "save_room", (10, 1), 180),
     ("fight 10,1 later", "save_room", (10, 1), 540),
+    # the game's screen fades and wipes (draw_screen_transition.zig): a door's fade out and in, and a transition held at an amount (the
+    # effect and alpha written by name: 0 black, 1 white, 2 wipe)
+    ("door fade out", "save_room", ("goto", 48, 10), 10),
+    ("door fade in", "save_room", ("goto", 48, 10), 145),
+    ("black fade half", "save_room", ("set", 0, 128), 6),
+    ("white fade half", "save_room", ("set", 1, 128), 6),
+    ("wipe", "save_room", ("set", 2, 150), 6),
     ("materials 28,0", "save_room", (28, 0), 120),  # a room with material responses (reflections: the traced specular)
 ]
 REGIONS = ("whole", "top", "middle", "bottom")
@@ -100,7 +107,12 @@ def play(binary, card, out):
                     key, _, value = item.partition("=")
                     values[key] = float(value) if value.replace(".", "", 1).lstrip("-").isdigit() else value
                 g.call("graphics", **values)
-            if room:
+            if room and room[0] == "goto":  # (the door: no hold, the fade is the picture)
+                g.call("room_goto", zone=room[1], room=room[2])
+            elif room and room[0] == "set":  # (a transition held at an amount: the game draws it every frame while its step is 0)
+                for symbol, value in (("vs_battle_screenTransitionEffect", room[1]), ("vs_battle_screenTransitionAlpha", room[2])):
+                    g.write(g.field(symbol).address, int(value).to_bytes(4, "little"))
+            elif room:
                 g.call("room_goto", hold=True, zone=room[0], room=room[1], enemies=True, scripts=False)
                 for _ in range(80):
                     g.run(20)

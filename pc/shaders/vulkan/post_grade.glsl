@@ -251,10 +251,10 @@ vec3 pg_pixel(vec4 centre, vec2 uv, vec2 st, vec2 st_per_uv)
         vec2 px = floor(uv * PG_VIEW);
         outc += (pg_hash(vec3(px, 17.0)) + pg_hash(vec3(px, 41.0)) - 1.0) * PG_DITHER / 255.0;
     }
-    // The game's screen fade (a full-screen subtractive quad, gpu_hw.c BLEND_FADE), as the PS1 subtracts it.
+    // The game's screen fade (a full-screen quad that subtracts or, negative, adds: gpu_hw.c BLEND_FADE, BLEND_FADE_ADD), as the PS1 blends it on display values.
     // Where it covers: the whole view, or (widescreen without the cover fix) the 4:3 middle.
-    if (PG(28).x > 0.0 && all(greaterThanEqual(uv, PG(29).xy)) && all(lessThanEqual(uv, PG(29).zw)))
-        outc = max(outc - PG(28).x, vec3(0.0));
+    if (PG(28).x != 0.0 && all(greaterThanEqual(uv, PG(29).xy)) && all(lessThanEqual(uv, PG(29).zw)))
+        outc = clamp(outc - PG(28).x, vec3(0.0), vec3(1.0)); // (negative: the PS1's B + F, clamped as it clamps)
     return clamp(outc, 0.0, 1.0);
 }
 #endif

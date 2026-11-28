@@ -1492,7 +1492,7 @@ extern "C" void pc_post_frame_get(pc_post_frame* out)
     /* The game's screen fade (a door, a cutscene): the 3D fades after lighting and post-processing in
      * the grade pass, whatever the profile (gpu_hw.c BLEND_FADE). */
     f.fade = pc_hw_present_fade ? pc_ph_present_fade(f.fade_rect) : 0.0f;
-    if (f.fade > 0)
+    if (f.fade != 0)
         f.grade = 1;
     if (!f.grade)
         f.meter = 0;

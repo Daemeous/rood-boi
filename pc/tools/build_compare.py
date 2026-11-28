@@ -325,9 +325,13 @@ def play_states(binary, seconds, card, out):
     (out / "settings.cfg").write_text("qol_skip_charging 0\nui_menus 0\nshader_reload 0\n")
     g = launch_at("save_room", card=card, fast=True, headless="null", log=out / "states.log", extra_env={
         "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_AUDIO": "none", "ROOD_PLUGINS_SHIPPED": frozen_plugins(out), "ROOD_OUT": str(out)})
-    states, hashes, layout = [], [], None
+    states, hashes, layout, images = [], [], None, {}
     try:
         layout = g.call("snapshot", action="hash").get("layout_key")
+        try:
+            g.call("images", on=True, reset=True)
+        except Exception:
+            images = None
         g.call("room_goto", hold=True, zone=ROOM[0], room=ROOM[1], enemies=True, scripts=False)
         for _ in range(80):
             g.run(20)
@@ -337,9 +341,11 @@ def play_states(binary, seconds, card, out):
             g.run(15)
             states.append(g.call("battle_state"))
             hashes.append(state_hash(g))
+        if images is not None:
+            images = {k: v for k, v in g.call("images").items() if k != "entries"}
     finally:
         g.close()
-    print("RESULT" + json.dumps({"states": states, "hashes": hashes, "layout_key": layout}))
+    print("RESULT" + json.dumps({"states": states, "hashes": hashes, "layout_key": layout, "images": images}))
 
 
 DRIVE_CRASHES = {}  # action id -> why the driver skips it (none: a valid id does not crash)
@@ -1239,6 +1245,12 @@ def play_menus(binary, card, out, names, sample, claims, aspect="4:3", extra_env
         if renderer == "null":  # (no pixels: the drawing stream's chain from here is the picture)
             os.environ["BUILD_COMPARE_ITEMS"] = "1"
             g.call("stream", on=True, reset=True)
+        image_log = None
+        if os.environ.get("BUILD_COMPARE_STATES"):  # (the state lane: what the route writes into VRAM, by content id: RPC images; a build without it has none)
+            try:
+                g.call("images", on=True, reset=True)
+            except Exception:
+                image_log = False
         hashes = []
         taken = stream_start(g)
         census_start(g)
@@ -1269,7 +1281,7 @@ def play_menus(binary, card, out, names, sample, claims, aspect="4:3", extra_env
                     pathlib.Path(os.environ["BUILD_COMPARE_SNAPSHOT"]).mkdir(parents=True, exist_ok=True)
                     g.call("snapshot", action="save", path=str(pathlib.Path(os.environ["BUILD_COMPARE_SNAPSHOT"]) / f"{name}-{os.getpid()}.snap"))
                 final = {"snapshot": g.call("snapshot", action="hash"), "stream": stream_info["total"]["hash"],
-                         "jitter": stream_info.get("jitter")}  # (the end state: the game's, the VRAM stream's; the harness's counters)
+                         "jitter": stream_info.get("jitter"), "images": None if image_log is False else {k: v for k, v in g.call("images").items() if k != "entries"}}  # (the end state: the game's, the VRAM stream's; the harness's counters)
             except Exception:
                 stats, final = None, None
         finally:
@@ -1549,7 +1561,11 @@ def compare_state_lane(args):
         comparable = first["layout_key"] == new["layout_key"]  # (a build that changed the state sections' symbols or sizes hashes them differently)
         bad = next((i for i, (a, b) in enumerate(zip(statics(first), statics(new))) if a != b), None) if comparable else None
         rest = len([1 for a, b in zip(first["hashes"], new["hashes"]) if a.split(":")[2:4] != b.split(":")[2:4]])
-        print(f"fight {room or ','.join(map(str, ROOM))}: {len(first['hashes'])} samples; statics {'not comparable (the layout differs)' if not comparable else 'equal' if bad is None else f'differ from sample {bad}'}; heap and overlays differ at {rest} samples (not gated)", flush=True)
+        im = lambda r: (r.get("images") or None) and (r["images"]["events"], r["images"]["uploads"], r["images"]["bytes"], r["images"]["digest"])
+        images_note = "images not compared (a build without RPC images)" if not (im(first) and im(new)) else (f"images equal ({im(first)[1]} uploads, {im(first)[2] // 1024} KB)" if im(first) == im(new) else "images DIFFER")
+        if im(first) and im(new) and im(first) != im(new):
+            code = 1
+        print(f"fight {room or ','.join(map(str, ROOM))}: {len(first['hashes'])} samples; {images_note}; statics {'not comparable (the layout differs)' if not comparable else 'equal' if bad is None else f'differ from sample {bad}'}; heap and overlays differ at {rest} samples (not gated)", flush=True)
         if step is not None or bad is not None:
             code = 1
     names = [n for n in (args.menus or STATE_ROUTES).split(",") if n]
@@ -1567,7 +1583,11 @@ def compare_state_lane(args):
         rest = len(differing({"frames": [":".join(h.split(":")[2:4]) for h in a["hashes"]]}, {"frames": [":".join(h.split(":")[2:4]) for h in b["hashes"]]}))
         end, end_new = ((r["final"] or {}).get("snapshot") for r in (a, b))
         end_same = end is not None and end_new is not None and (not comparable or end.get("state") == end_new.get("state"))
-        print(f"{name}: {len(a['hashes'])} samples; drawing stream {'equal' if not chain else f'differs from sample {chain[0]}'}, statics {'not comparable (the layout differs)' if not comparable else 'equal' if not statics else f'differ from sample {statics[0]}'}; "
+        im = lambda r: ((r["final"] or {}).get("images") or None) and (lambda i: (i["events"], i["uploads"], i["bytes"], i["digest"]))(r["final"]["images"])
+        images_note = "images not compared" if not (im(a) and im(b)) else (f"images equal ({im(a)[1]} uploads, {im(a)[2] // 1024} KB)" if im(a) == im(b) else "images DIFFER")
+        if im(a) and im(b) and im(a) != im(b):
+            code = 1
+        print(f"{name}: {len(a['hashes'])} samples; {images_note}; drawing stream {'equal' if not chain else f'differs from sample {chain[0]}'}, statics {'not comparable (the layout differs)' if not comparable else 'equal' if not statics else f'differ from sample {statics[0]}'}; "
               f"end statics {'equal' if end_same else 'DIFFERENT'}; heap and overlays differ at {rest} samples (not gated)", flush=True)
         if chain or statics or not end_same:
             code = 1

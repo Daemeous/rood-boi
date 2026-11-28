@@ -10,6 +10,7 @@ typedef struct {
     short span;    /* its scanline fill shape (pc_hw_span_shape), -1 none */
     short opacity; /* 0..256 */
     short bubble;  /* the vector talk bubble whose packets hold it (ui_bubbles.c), -1 none */
+    unsigned char screen;   /* a draw item that is a screen quad (draw_items.h PC_ITEM_SCREEN): a tint, fade or flash over the whole view */
     unsigned char has_fade; /* a draw item's edge fade (draw_items.h pc_frame_fade) */
     unsigned char fade_a[2];
     short fade_y[2];

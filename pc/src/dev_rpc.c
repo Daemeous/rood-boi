@@ -3456,6 +3456,27 @@ static void handle_method(int fd, const char* request)
         }
         pc_vram_stream_json(result, (int)sizeof result);
         reply(fd, id, result);
+    } else if (!strcmp(method, "images")) {
+        /* The images of the VRAM stream (boot_runtime.c, native renderer plan K2): {on, reset, from, limit}. */
+        extern int pc_images_json(char*, int, int, int, int, int) __attribute__((weak));
+        long long on = -1, reset = 0, from = 0, limit = 0;
+        if (!pc_images_json) {
+            fail(fd, id, -32000, "no image log in this build");
+            return;
+        }
+        if (params) {
+            int v = 0;
+            if (member(params, "on"))
+                bool_value(member(params, "on"), &v), on = v;
+            if (member(params, "reset"))
+                bool_value(member(params, "reset"), &v), reset = v;
+            if (member(params, "from"))
+                number_value(member(params, "from"), &from);
+            if (member(params, "limit"))
+                number_value(member(params, "limit"), &limit);
+        }
+        pc_images_json(result, (int)sizeof result, (int)on, (int)reset, (int)from, (int)limit);
+        reply(fd, id, result);
     } else if (!strcmp(method, "vram_census")) {
         /* What touches each 64 x 64 block of VRAM (boot_runtime.c, T5-0): {on: true|false} counts from now, {reset: true} zeroes the counts. */
         extern int pc_vram_census_json(char* out, int size, int on, int reset) __attribute__((weak));

@@ -318,8 +318,53 @@ int pc_vram_census_json(char* out, int size, int on, int reset)
     }
     return n;
 }
+/* The images of the stream (native renderer plan K2): what the game writes into VRAM, each write with the content id of its payload (FNV-1a of the
+ * words; a copy: of its source's place), kept while RPC `images` has it on. An id names what was uploaded whatever the build or the run: the converter
+ * (K3) is right when it gives the id the loader's upload had. `digest` adds the events' mixed ids (the order does not matter: two runs that write
+ * the same things in a different order, or on other frames, have the same one). Host state, not the game's. */
+struct image_event { unsigned frame; int kind, x, y, w, h; unsigned bytes; unsigned long long id; };
+static struct {
+    int on;
+    unsigned events, uploads, bytes;
+    unsigned long long digest;
+    unsigned head;
+    struct image_event ring[4096];
+} images __attribute__((section(".data.rood_host")));
+static void image_note(int kind, int x, int y, int w, int h, const void* payload, size_t bytes)
+{
+    unsigned long long id = 1469598103934665603ull;
+    for (size_t i = 0; payload && i < bytes; i++)
+        id = (id ^ ((const unsigned char*)payload)[i]) * 1099511628211ull;
+    unsigned long long mix = id ^ ((unsigned long long)(unsigned)x << 48 ^ (unsigned long long)(unsigned)y << 32 ^ (unsigned long long)(unsigned)w << 16 ^ (unsigned)h) ^ (unsigned long long)kind << 60;
+    mix *= 0x9e3779b97f4a7c15ull;
+    mix ^= mix >> 29;
+    images.digest += mix;
+    ++images.events, images.uploads += kind == 1, images.bytes += (unsigned)bytes;
+    unsigned at = images.head++ % 4096;
+    images.ring[at].frame = stream.frames, images.ring[at].kind = kind, images.ring[at].x = x, images.ring[at].y = y, images.ring[at].w = w, images.ring[at].h = h;
+    images.ring[at].bytes = (unsigned)bytes, images.ring[at].id = id;
+}
+/* RPC images {on, reset, from, limit}: the counters and, from event `from` on (the ring holds the last 4096), up to `limit` events. */
+int pc_images_json(char* out, int size, int on, int reset, int from, int limit)
+{
+    if (on >= 0)
+        images.on = on;
+    if (reset)
+        memset(&images.events, 0, (char*)&images.head + sizeof images.head - (char*)&images.events), images.head = 0;
+    int n = snprintf(out, (size_t)size, "{\"on\":%d,\"events\":%u,\"uploads\":%u,\"bytes\":%u,\"digest\":\"%016llx\",\"entries\":[", images.on, images.events,
+        images.uploads, images.bytes, images.digest);
+    unsigned first = images.head > 4096 ? images.head - 4096 : 0;
+    for (unsigned i = (unsigned)from > first ? (unsigned)from : first; i < images.head && limit > 0 && n + 160 < size; i++, limit--) {
+        const struct image_event* e = &images.ring[i % 4096];
+        n += snprintf(out + n, (size_t)(size - n), "%s{\"frame\":%u,\"kind\":%d,\"rect\":[%d,%d,%d,%d],\"bytes\":%u,\"id\":\"%016llx\"}", i > (unsigned)(from > (int)first ? from : (int)first) ? "," : "",
+            e->frame, e->kind, e->x, e->y, e->w, e->h, e->bytes, e->id);
+    }
+    return n + snprintf(out + n, (size_t)(size - n), "]}");
+}
 static void stream_event(int kind, int x, int y, int w, int h, const void* payload, size_t bytes)
 {
+    if (images.on && kind != 6 && kind != 2)
+        image_note(kind, x, y, w, h, payload, bytes);
     int head[7] = { kind, x, y, w, h, (int)stream.draws, (int)bytes };
     if (kind != 6) { /* (a fence, kind 6, is a read-back the renderer made for a read: it is counted and logged, not part of what the game wrote; the digest is of the writes, so two builds that write alike have one digest whatever they read back) */
         stream_mix(head, sizeof head);
@@ -1759,6 +1804,7 @@ extern int pc_hw_suppress __attribute__((weak)); /* gpu_hw.c: the packet is left
 extern int pc_frame_drawing_hidden __attribute__((weak)); /* draw_items.c */
 extern int pc_frame_drawing_anchor __attribute__((weak)), pc_frame_drawing_opacity __attribute__((weak));
 extern int pc_frame_drawing_fade[5] __attribute__((weak));
+extern int pc_frame_drawing_screen __attribute__((weak));
 extern const float* pc_frame_drawing_span __attribute__((weak));
 extern const float* pc_frame_drawing_wire __attribute__((weak));
 /* Typed draw items (draw_items.c) placed in the ordering table by marker packets: drawn where the marker is. */
@@ -2043,6 +2089,8 @@ static void draw_packet(void* data, int chain)
                 single.anchor = pc_frame_drawing_anchor & ~0x20, single.exact = (pc_frame_drawing_anchor & 0x20) != 0;
             if (pc_frame_drawing_opacity >= 0)
                 single.opacity = (short)pc_frame_drawing_opacity;
+            if (&pc_frame_drawing_screen && pc_frame_drawing_screen)
+                single.screen = 1;
             if (&pc_frame_drawing_fade && pc_frame_drawing_fade[4])
                 single.has_fade = 1, single.fade_y[0] = (short)pc_frame_drawing_fade[0], single.fade_y[1] = (short)pc_frame_drawing_fade[1],
                     single.fade_a[0] = (unsigned char)pc_frame_drawing_fade[2], single.fade_a[1] = (unsigned char)pc_frame_drawing_fade[3];

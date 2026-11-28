@@ -174,3 +174,78 @@ VRAM-sized target's bandwidth and its state hashing in snapshots.
    committed or shipped (assumed here; say if a different arrangement is wanted).
 3. **Start with K0 to K3**, which leave the picture as it is and change what every later step costs to prove; K5 is the first step that
    can change a picture and the plan stops there for the user's eye.
+
+## K1 done (2026-11-28): typed screen quads and adding fades
+
+- `PC_ITEM_SCREEN` (draw_items.h, appended after `PC_ITEM_NATIVE` so the saved kinds keep their numbers): a flat quad over the view that the renderer composes after
+  lighting. Producers so far: the battle's `fadeBlack` and `fadeWhite` (draw_screen_transition.zig, through `vs_battle_screenItem`); the wipe stays polygons.
+  The attribute reaches the renderer as `pc_hw_attr.screen`; `gpu_hw.c` classifies a typed quad explicitly (the old shape test `screen_fade()` stays for
+  untyped quads, the other fade producers, until they are typed).
+- The present fade is signed: positive subtracts, negative adds (`BLEND_FADE_ADD`, the grade pass clamps as the PS1 does, in display values). An adding fade
+  is drawn into the 2D under it once; it is not repeated at far depth (that second draw, meant for what fills and uploads leave, added to the black bars
+  twice, because the presenter's own add reaches them too).
+- Measured (paired_frames, pre-K1 build against this): door fade out and in, black half, wipe, the nine ordinary views and the materials view all ratio 1.000.
+  White fade at alpha 128: mean luminance 141.8 -> 156.1 (ratio 1.10). The PS1 adds the grey to the display values and clamps: 29.5 (the room) + 128, less
+  the clamp, is about 157, which the new picture matches. Before, the add was drawn into a target in which the 3D was flat UI, so the 3D under a white fade
+  lost its lighting and came out darker. That is an intended change (the 3D stays lit under an additive fade). White at alpha 40 (a HUD word 255 stays
+  255; the black bars 13 -> 52 against 53 expected).
+- States lane against the pre-K1 build: every state equal (151 s), the drawing stream's chain equal on all 15 routes.
+- Not yet typed: spell and effect flashes (the effect plug-ins draw them as polygons), MENU5's darkening, the scanline overlay and the other
+  fades; the wipe's gradient. Each is one producer and one line in `vs_battle_screenItem`'s successors.
+
+## K2 done (2026-11-28): content ids at the writes
+
+- What was there: the VRAM stream's digest already mixed every write's payload (`stream_event`, ROOD_VRAM_STREAM_LOG logs each with the payload's FNV hash), and the texture provider
+  already versions each 64 x 16 cell (`pc_tex_versions`). What was missing was a queryable id per write that survives from a build to another.
+- RPC `images {on, reset, from, limit}` (boot_runtime.c `image_note`, off by default: no cost when off): every upload, fill and copy with the FNV-1a id of its payload (a copy: of its source's
+  place), the counters, and a digest that adds the events' mixed ids (order and frame do not matter). The state lane turns it on in every route and compares the counters and digest, old against
+  new: "images equal (584 uploads, 1718 KB)" on the title, 19 uploads on items, 1938 on data. This is what K3 needs: a converter is right when the id of its model's texture is the id the loader's
+  upload had.
+- What it does not do, measured: the plan expected ids to remove the texel hashing at match time (1,108 texels a vsync on the field). The log of that hashing shows it is two boxes of the
+  save room's animated texture page (17: 63 x 63 and 15 x 31 texels), rehashed on every logic step, 53 times in 120 vsyncs: the room texture effect (type 1) copies a frame over them each
+  step. That is about 4,500 texels (9 kB) of MD5 a step, a few microseconds: not a cost worth removing. An id per upload cannot help it either (the content arrives by `MoveImage`, not
+  `LoadImage`); a frame index in the snapshot (K4) is what removes it.
+
+## K3 done as far as it can go before K5 (2026-11-28): the decoders are the converter, proven by content id
+
+- `pc/tests/model_ids_smoke.py` (8 s, no pictures): for 12 models (5 characters, 6 enemies, a weapon) the game's studio shows the model through the game's own loaders and rood-studio loads it from
+  the disc through `pc/src/native_model`, each writing the VRAM stream log (`ROOD_VRAM_STREAM_LOG`: every write with the FNV id of its payload). Every upload of rood-studio's run is among the uploads the
+  game made while the model was summoned: same size, same id, texture and palettes (the slot they land in is the loader's choice: the game puts Ashley's texture at (704, 128) and rood-studio at (704, 0), the
+  ids are equal). The ids tell models apart (a model's texture is not another's). A weapon's palettes go through the game's CLUT stager and arrive inside its 256 x 14 commit: counted (1 or 2 a model), not
+  compared.
+- What this makes true: a texture and palettes baked from the decoders' output are exactly what the loader would have put into VRAM, so the converter's content id for a model texture is the id K2's
+  log shows for the loader's upload. The decoders have no file writer yet and the plan does not add one: the game's own loader still reads the disc file, copies the model block to the heap (the
+  game's code draws from those records: game state) and uploads the texture, and nothing could use a baked texture until the shaders sample images (K5). A writer now would be code with no reader.
+- The slot machinery (`vs_actors_textureSlotOrigins`, `vs_actors_textureSlotRowOffsets`) is not removable at this step: the game's loader chooses the slot and adds its rows to the records' texture
+  coordinates in the heap.
+
+## K4/K5 status (2026-11-28, stopped for the editor): the live path already samples resources; what is left is small and named
+
+Measured with the new counters in the `[tex] check` line the game prints at exit (gpu_hw.c: textured vertices by what they sample), over the 14 menu routes from the save room (`build_compare
+--play-menus ... --renderer vulkan`, not a gate):
+- Textured vertices from the texture resources (`tex_resources.glsl`: decoded page layers, palette slots; T5-7b): 99.4 to 99.9% on every route (0.8 to 14 M a route). From a capture of the frame (15-bit
+  screen copies): 0.3 to 1.2%. From the VRAM image: about 10,000 vertices a route (3,458 in `manual`), the same in nearly every route (10,374): the VRAM path is, for the live frame, already a
+  start-up and exceptions path, not a way of drawing.
+- Who they are (ROOD_SYNC_DEBUG and a temporary log, route `manual`): tpage 9c / 9a with clut 38f0 (8-bit pages at x 768 / 640, y 256, the same CLUT) and tpage 2d with clut 37bb / 37b8 (4-bit),
+  drawn with no own copy planned (`own_count` 0), the renderer ready and the image the frame's: they are draws `tex_note` was called for and `tex_ensure` refused (the only refusals counted: an own copy
+  under the sampled bands, 1,586 draws a route), so these are pure-upload pages whose bands an own copy of the same primitive's earlier triangle still holds (`own_bands`), until the next textured
+  primitive folds them. One more look (which primitive made the own copy, whether the bands can be narrowed to the rows) would take them to the resources.
+- Not counted and the reason K5 cannot delete the VRAM path yet: the replays of interpolated frames (`replay_frame` clears WINDOW_RESOURCE: a replay samples the VRAM image as it rewrites it,
+  which K7's snapshots remove), the ray readers' own page words (`rt_tpage`), the CPU-side readers of the renderer's copy (`ui_text`, `ui_upscale`, emissive, environment, ptgi).
+- So K5 as a shader change (texel_choice becomes texel_res) is a deletion after three things: the start-up and own-band draws above (small), the replay (K7) and the CPU readers (K6/K2's ids).
+  K4's pieces (converted room textures, baked palettes, frame indices, live palette objects) are sources for the same resources; they change nothing visible until the loaders stop uploading,
+  and the loaders still do (the writer inventory: 105 sites).
+
+## K7a findings (2026-11-28): ids for the packet triangles have no consumer in the fights; the replay's real use of VRAM is its 2D ops
+
+- Interpolating by id already exists where the things move: a native actor or prop is an instance with an `owner` (the actor) and its previous pose (`render.c`: `has_previous`,
+  `render_blend_palette`), blended at the replay's `t`. The packet-path triangles that carry a world position (`recorded_triangle.has_world`) are matched to the frame before by surface and
+  nearest place (`find_match`); those are what an id would replace.
+- Counted (`[replay]` line at exit: gpu_hw.c `replay_tri`): in the interpolated fight (`--interp 4`, 120 samples) and in 12 casts of spells and arts there are no replayed world triangles at all (the
+  line is not printed: zero): the room, the actors, their shadows and the effects are native lists, so nothing is matched by surface in a fight. The matching is for the few packet effects with a world
+  position (rain, weather, particles drawn as packets) and costs nothing there either way; giving them ids would change no fight picture, so there is no K7a to prove against 0 of 120.
+- What the replay does with VRAM is in its 2D ops: each recorded batch is redrawn on the replay target from `replay_vram`, the VRAM image as it was when B drew (`op_rewritten`, `replay_unwrite`,
+  the write log of 16 writes a frame), because a batch may sample texels the game has since rewritten (room texture animation, palette effects, the card screens' CLUT swap). A snapshot with ids
+  would not change that: it is the 2D items' texture history. The step that removes it keeps two frames of resources (the page layers and palettes of the frame before and of B, versions
+  already per cell: `pc_tex_versions`), draws the replay's 2D ops from them, and then needs neither `replay_vram` nor the write log; the replay's 3D (native lists) already needs only the camera,
+  `t` and the instances' previous poses. That is the real K7 (call it K7b), and it needs no ids.

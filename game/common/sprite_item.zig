@@ -54,6 +54,7 @@ pub fn drawMode(ot: ?*anyopaque, e1: c_int) void {
 }
 
 const Flat = *const fn (?*anyopaque, c_int, c_int, c_int, [*]const c_int) callconv(.c) void;
+const Screen = *const fn (?*anyopaque, c_int, c_int, [*]const c_int) callconv(.c) void;
 const Shaded = *const fn (?*anyopaque, c_int, c_int, [*]const c_int, [*]const c_int) callconv(.c) void;
 const DrawModeWindow = *const fn (?*anyopaque, c_int, c_int) callconv(.c) void;
 const Mask = *const fn (?*anyopaque, c_int) callconv(.c) void;
@@ -61,6 +62,12 @@ const Mask = *const fn (?*anyopaque, c_int) callconv(.c) void;
 /// A flat polygon (`verts` 3 or 4) at `ot`, `rgb` 0xBBGGRR, corners x low and y high.
 pub fn flat(ot: ?*anyopaque, verts: c_int, semi: bool, rgb: c_int, xy: []const c_int) void {
     psx.weak(Flat, "vs_battle_flatItem").?(ot, verts, @intFromBool(semi), rgb, xy.ptr);
+}
+
+/// A screen quad (a fade, a tint or a flash over the whole view, four corners): the renderer composes it after lighting in display values; the
+/// draw mode item after it says how it blends.
+pub fn screen(ot: ?*anyopaque, semi: bool, rgb: c_int, xy: []const c_int) void {
+    psx.weak(Screen, "vs_battle_screenItem").?(ot, @intFromBool(semi), rgb, xy.ptr);
 }
 
 /// A shaded polygon: a colour per corner.

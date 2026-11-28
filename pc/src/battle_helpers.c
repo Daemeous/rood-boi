@@ -125,6 +125,21 @@ void vs_battle_flatItem(unsigned* ot, int verts, int semi, int rgb, const int* x
     }
     place(ot, cursor, first);
 }
+/* A screen quad (a fade, a tint, a flash over the whole view): a flat quad the renderer composes after lighting in display values, with the draw mode that
+ * follows it saying how it blends (semi: the mode's blend; else it replaces). */
+void vs_battle_screenItem(unsigned* ot, int semi, int rgb, const int* xy)
+{
+    unsigned* cursor = cursor_get();
+    int first = pc_frame_count();
+    pc_item* it = pc_frame_add(PC_ITEM_SCREEN, 0);
+    if (it) {
+        it->verts = 4, it->flags = semi ? PC_ITEM_SEMI : 0, it->mode = PC_ITEM_INHERIT;
+        it->rgb[0][0] = (unsigned char)rgb, it->rgb[0][1] = (unsigned char)(rgb >> 8), it->rgb[0][2] = (unsigned char)(rgb >> 16);
+        for (int i = 0; i < 4; i++)
+            it->x[i] = (short)xy[i], it->y[i] = (short)(xy[i] >> 16);
+    }
+    place(ot, cursor, first);
+}
 /* A shaded triangle or quad: a colour per corner. */
 void vs_battle_shadedItem(unsigned* ot, int verts, int semi, const int* rgb, const int* xy)
 {

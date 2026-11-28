@@ -70,13 +70,13 @@ const screen = [4]c_int{ 0, 320, 240 << 16, 320 | (240 << 16) };
 
 /// Fade to black: a semi-transparent full-screen quad.
 fn fadeBlack(ot: ?*anyopaque) void {
-    sprite_item.flat(otPlus4(ot), 4, true, grey(), &screen);
+    sprite_item.screen(otPlus4(ot), true, grey(), &screen);
     drawMode(ot, 64);
 }
 
 /// Fade to white: a full-screen quad, opaque only at full alpha.
 fn fadeWhite(ot: ?*anyopaque) void {
-    sprite_item.flat(otPlus4(ot), 4, alpha() != 255, grey(), &screen);
+    sprite_item.screen(otPlus4(ot), alpha() != 255, grey(), &screen);
     drawMode(ot, 32);
 }
 

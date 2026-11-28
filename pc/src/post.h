@@ -63,7 +63,7 @@ typedef struct {
     float bloom_kernel[5]; /* convolution kernel: streaks, streak intensity, angle (deg), falloff, core */
     int meter; /* auto exposure: meter this frame's picture (pc_post_meter_result) */
     int lut; /* a LUT is loaded and used (pc_post_lut) */
-    float fade; /* the game's screen fade (gpu_hw.c pc_hw_present_fade): subtracted from the 3D last */
+    float fade; /* the game's screen fade (gpu_hw.c pc_hw_present_fade): subtracted from the 3D last (negative: added) */
     float fade_rect[4]; /* where it lands: u0, v0, u1, v1 of the view */
 } pc_post_frame;
 
