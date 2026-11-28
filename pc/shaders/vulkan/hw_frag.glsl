@@ -66,7 +66,25 @@ void main() {
     if ((flags & 1u) != 0u) {
         uint t;
         vec3 texel;
-        if ((win & 0x10000000u) != 0u && ((tpage >> 7) & 3u) == 2u) {
+        if ((win & 0x10000000u) != 0u && ((tpage >> 7) & 3u) < 2u) {
+            // WINDOW_CAPTURE, an indexed page over a frame buffer (gpu_hw.c tex_palette_ready): the texel's index is its bits of the halfword the
+            // captured target holds there (the centre sample of the native pixel, 5 bits a channel, as vram_from_target.comp makes them), its
+            // colour the palette resource's.
+            uint depth = (tpage >> 7) & 3u;
+            ivec2 q = ivec2(floor(v_uv + 0.0001));
+            if ((flags & 32u) != 0u) q = clamp(q, ivec2(v_bounds.xy), max(ivec2(v_bounds.zw) - 1, ivec2(v_bounds.xy)));
+            uint mx = (win & 31u) * 8u, my = ((win >> 5) & 31u) * 8u;
+            uint u = ((uint(q.x) & ~mx) | ((((win >> 10) & 31u) * 8u) & mx)) & 255u;
+            uint v = ((uint(q.y) & ~my) | ((((win >> 15) & 31u) * 8u) & my)) & 255u;
+            uint shift = depth == 0u ? 2u : 1u;
+            ivec2 at = ivec2(int((tpage & 15u) * 64u + (u >> shift)), int(((tpage >> 4) & 1u) * 256u + v));
+            int scale = textureSize(capture, 0).x / 1024;
+            uvec4 cap = uvec4(round(texelFetch(capture, at * scale + scale / 2, 0) * 255.0));
+            uint half_word = (cap.r >> 3) | ((cap.g >> 3) << 5) | ((cap.b >> 3) << 10) | (cap.a >= 128u ? 0x8000u : 0u);
+            uint index = depth == 0u ? (half_word >> (4u * (u & 3u))) & 15u : (half_word >> (8u * (u & 1u))) & 255u;
+            t = texel_palette(index, depth, clut);
+            texel = rgb(t);
+        } else if ((win & 0x10000000u) != 0u && ((tpage >> 7) & 3u) == 2u) {
             // WINDOW_CAPTURE: a screen copy (15-bit texels of a frame buffer): the texels' own pixels of the captured target,
             // not the PS1-resolution copy of VRAM (a point sample of the target at each PS1 pixel: smooth text turned into
             // blocks). The captured picture is 8 bits a channel; the PS1's texel is 5 and black is transparent.

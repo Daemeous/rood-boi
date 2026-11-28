@@ -295,3 +295,16 @@ about 10,000 vertices a route), and the translucent native lists (`draw_transluc
 (`overlay_hold`) and the readers of the renderer's copy (`ui_text`, `ui_upscale`, emissive, environment, ptgi); (3) `replay_sample_own`'s copy of the replay target into the sampled VRAM (op_feedback batches
 read the target as the replay drew it: a capture would do it, as `WINDOW_CAPTURE` does live); (4) OpenGL, which has no resources, now draws a replay's batches from the VRAM image as it is (no undo of
 later writes: the card screens' title shines again there).
+
+## K7c done (2026-11-28): translucent lists and the indexed pages over the frame read resources and captures
+
+What changed. (1) `draw_translucent` sets WINDOW_RESOURCE when every page and palette of its list is a current resource, as `draw_native` does (translucent effects no longer sample the VRAM image, live or in a replay).
+(2) An indexed page (4 or 8 bits) that lies over the frame is sampled from the render-target capture, as a 15-bit screen copy already was: the texel's index is its bits of the halfword the captured target holds
+(`hw_frag.glsl`: the centre sample of the native pixel, 5 bits a channel, as `vram_from_target.comp` makes them; the texture window applied as `texel_res` does), its colour the palette resource's
+(`texel_palette`, `tex_palette_ready`); a primitive whose CLUT also lies under the frame, or whose palette has no free slot, keeps the own copy. The title and every menu route do this twice a frame (pages 0x9a and 0x9c, CLUT 0x38f0:
+the screen as 8-bit indices through a ramp stored by StoreImage), 1,586 to 2,224 draws a route. Recorded batches note the palette pairs of such triangles (`tex_use`), so a replay points the table at them.
+(3) With (2) every Vulkan replay batch that samples the frame is captured: `replay_sample_own` ran 0 times in 11 menu routes, the fight and 8 casts (counted: `[tex] replayed batches that sampled a copy of the replay target`);
+it stays for OpenGL (no captures) and the fallbacks above.
+
+`[tex] check`, vertices from the VRAM image / draws that fell under an own copy, before and after (per route: title, mainmenu, data, status, map): 15,012 / 2,224, 10,374 / 1,586, 12,021 / 1,586, 10,374 / 1,586, 10,374 / 1,586 became
+1,668 / 0, 858 / 0, 2,505 / 0, 858 / 0, 858 / 0. What is left is not the VRAM image sampled by a copy: text glyph triangles (ui_text atlas, CPU readers: out of scope) that carry no tex_note.

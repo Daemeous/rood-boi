@@ -722,6 +722,8 @@ static uint32_t dirty_tiles = 0xffffffffu;
  * target's, not native VRAM (dirty again from the next textured primitive). */
 static int own_rects[4][4], own_count, own_active;
 static int own_want[4], own_want_valid; /* the texels the primitive samples (x0, y0, x1, y1, exclusive): what a capture takes whole */
+static unsigned own_tpage, own_clut, own_window; /* (and the page, CLUT and texture window it samples them with: an indexed page over the frame is sampled from the capture too) */
+static unsigned capture_tpage, capture_clut; /* the page and CLUT the capture of an indexed page (depth 0 or 1) was taken for */
 static uint32_t own_bands[16];
 static void own_apply(void);
 static const uint16_t* native_vram;
@@ -2069,6 +2071,8 @@ static unsigned long long tex_own_tri; /* of those from the VRAM image, the ones
 static unsigned long long tex_how[3]; /* textured vertices (3 a triangle) by what they sample: the resources, a capture of the frame, the VRAM image */
 static unsigned long long tex_why[4]; /* (why a draw read the VRAM image: the resources off or not ready, the renderer's image not the frame's, an own copy under it, no free layer or palette slot) */
 static unsigned long long tex_stat_boxes, tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists, tex_stat_vram, tex_stat_vram_lists;
+static unsigned long long tex_stat_replay_copy; /* replayed batches that sampled a copy of the replay target in the sampled VRAM (not a capture) */
+static unsigned long long tex_stat_tlists[2]; /* translucent native list draws that read the resources, that read the VRAM image */
 static uint64_t tex_seen[8192]; /* (layer version, palette version, box) already compared */
 static void tex_report(void)
 {
@@ -2077,6 +2081,10 @@ static void tex_report(void)
     if (replay_tri[5])
         fprintf(stderr, "[replay] world triangles %llu: %llu not keyed, %llu keyed with no match in the frame before, %llu matched to the only one of their surface, %llu matched to the nearest of several, %llu of those jumped 256 or more (left where they are)\n",
             replay_tri[5], replay_tri[0], replay_tri[1], replay_tri[2], replay_tri[3], replay_tri[4]);
+    if (tex_stat_replay_copy)
+        fprintf(stderr, "[tex] replayed batches that sampled a copy of the replay target: %llu\n", tex_stat_replay_copy);
+    if (tex_stat_tlists[0] || tex_stat_tlists[1])
+        fprintf(stderr, "[tex] translucent native list draws: %llu read the resources, %llu the VRAM image\n", tex_stat_tlists[0], tex_stat_tlists[1]);
     if (tex_stat_boxes || tex_stat_bad || tex_stat_draws || tex_stat_lists || tex_stat_vram || tex_stat_vram_lists)
         fprintf(stderr, "[tex] check: %llu boxes compared (%llu texels), %llu texels differ, %llu boxes skipped, %llu fills, %llu draws read the resources, %llu native lists; %llu draws and %llu lists read the VRAM image (not ready %llu, not the frame's image %llu, own copy %llu, no free layer or slot %llu); textured vertices: %llu from the resources, %llu from a capture, %llu from the VRAM image (%llu triangles of them sample the frame: own copies, captures)\n", tex_stat_boxes,
             tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists, tex_stat_vram, tex_stat_vram_lists, tex_why[0], tex_why[1], tex_why[2], tex_why[3], tex_how[0], tex_how[1], tex_how[2], tex_own_tri);
@@ -2188,6 +2196,27 @@ static int tex_ensure(unsigned tpage, unsigned clut, unsigned window, const int 
     if (sampling->mode != PC_TEX_DIRECT16 && (*slot = tex_fill_palette(tpage, clut, sampling->palette.version)) < 0)
         return ++tex_why[3], 0;
     return 1;
+}
+/* An indexed page that lies over the frame is sampled from the capture (WINDOW_CAPTURE, hw_frag.glsl): its indices are the captured target's bits and only
+ * its palette is a resource. Whether (tpage, clut)'s palette can be read by a draw now (current, not lying under an own copy of the frame, a slot free),
+ * and brought up to date if so. */
+static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window)
+{
+    static const int whole[4] = { 0, 0, 255, 255 };
+    tex_init();
+    if (!tex_switch || !pc_vk_hw_tex_ready() || renderer_vram != rvram)
+        return 0;
+    pc_tex_sampling sampling = pc_tex_describe(&rvram_versions, tpage, clut, window, whole);
+    if (sampling.mode == PC_TEX_DIRECT16)
+        return 0;
+    int span[2][4], n = pc_tex_reach(&sampling, span);
+    uint32_t bands[16] = { 0 };
+    for (int k = 1; k < n; k++) /* (the palette's row) */
+        bands_for(span[k][0], span[k][1], span[k][2], span[k][3], bands);
+    for (int c = 0; c < 16; c++)
+        if (bands[c] & own_bands[c])
+            return 0;
+    return tex_fill_palette(tpage, clut, sampling.palette.version) >= 0;
 }
 /* A native list is about to draw: whether every page and palette its polygons sample is a pure-upload resource (brought up to date), so the whole list may read
  * them (WINDOW_RESOURCE in its window word). One polygon that is not decides for the list. */
@@ -2844,10 +2873,11 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         } else
             memcpy(&v->nx, normal, 4);
         v->clut = (uint16_t)clut;
+        int captured = capture_taken && (((tpage >> 7) & 3) == 2 || (tpage == capture_tpage && clut == capture_clut)); /* (an indexed page: the one the capture was taken for) */
         if (textured)
-            ++tex_how[tex_pure ? 0 : capture_taken && ((tpage >> 7) & 3) == 2 ? 1 : 2];
-        v->window = window | triangle_tag | (tex_pure ? WINDOW_RESOURCE : 0) | (capture_taken && ((tpage >> 7) & 3) == 2 ? WINDOW_CAPTURE : 0);
-        if (capture_taken && ((tpage >> 7) & 3) == 2) {
+            ++tex_how[tex_pure ? 0 : captured ? 1 : 2];
+        v->window = window | triangle_tag | (tex_pure ? WINDOW_RESOURCE : 0) | (captured ? WINDOW_CAPTURE : 0);
+        if (captured) {
             if (capture_log < 0)
                 capture_log = getenv("ROOD_CAPTURE_LOG") != NULL;
             if (capture_log)
@@ -4635,6 +4665,10 @@ static int draw_translucent(GLuint fbo, uint32_t list, int first, int count, con
     memcpy(target.clip, clip, sizeof target.clip);
     target.ox = ox, target.oy = oy;
     target.window = window;
+    if (tex_list_pure(list)) /* (as draw_native: its translucent polygons read the resources too, a replay's as well) */
+        target.window |= WINDOW_RESOURCE, ++tex_stat_tlists[0];
+    else
+        ++tex_stat_tlists[1];
     target.mask_set = mask;
     target.vram = native_texture;
     target.perspective = pc_hw_draw_perspective;
@@ -4978,11 +5012,12 @@ static void own_apply(void)
      * samples, at its own resolution (the held text drawn in, the multisampled scope resolved). The shader reads nothing else for it, so the
      * copies of its rows into the sampled VRAM below are left out when the capture is taken. */
 #ifdef ROOD_VULKAN
-    if (own_want_valid && screen_copy_native() && pc_vk_on()) {
+    if (own_want_valid && screen_copy_native() && pc_vk_on() && (((own_tpage >> 7) & 3) == 2 || tex_palette_ready(own_tpage, own_clut, own_window))) {
         const int* w = own_want;
         if (ms_scope == target_fbo)
             ms_end_over(w[0], w[1], w[2] - w[0], w[3] - w[1]);
         capture_taken = pc_vk_hw_capture(0, w[0], w[1], w[2], w[3]);
+        capture_tpage = own_tpage, capture_clut = own_clut;
     }
 #endif
     for (int i = 0; i < own_count && !capture_taken; i++) {
@@ -5034,9 +5069,15 @@ void pc_hw_sample_texture(unsigned tpage, unsigned clut, unsigned window, int u0
      * text. (own_apply reads back only where the GPU cannot copy.) */
     own_want[0] = x0, own_want[1] = ty0, own_want[2] = (x1 > 1023 ? 1023 : x1) + 1, own_want[3] = reach[0][3] + 1;
     own_want_valid = depth == 2;
+    own_tpage = tpage, own_clut = clut, own_window = window;
     own_add(x0, ty0, (x1 > 1023 ? 1023 : x1) - x0 + 1, v1 - v0 + 1);
-    if (depth < 2)
+    if (depth < 2) {
+        /* An indexed page that lies over the frame is sampled from the capture too (the indices are the target's bits; hw_frag.glsl), through a palette
+         * resource, so the CLUT must not lie under the frame itself. */
+        int texel_rects = own_count;
         own_add(reach[1][0], reach[1][1], reach[1][2] - reach[1][0] + 1, 1);
+        own_want_valid = texel_rects > 0 && own_count == texel_rects;
+    }
     own_active = own_count > 0;
     if (sync_debug && own_count)
         fprintf(stderr, "[sync] own copy: texture page %x clut %x uv %d,%d..%d,%d into %d,%d %dx%d\n", tpage, clut,
@@ -5370,7 +5411,7 @@ static void record_vertices(const hw_vertex* batch, int batch_count, int batch_b
             op->has_world = 1;
         if (v % 3 || !(p->flags & FLAG_TEXTURED))
             continue;
-        if (resources && (p->window & WINDOW_RESOURCE))
+        if (resources && ((p->window & WINDOW_RESOURCE) || ((p->window & WINDOW_CAPTURE) && ((p->tpage >> 7) & 3) < 2)))
             tex_use(p->tpage, p->clut, bind_epoch, rec->binds + rec->bind_count, MAX_BINDS - rec->bind_count, &binds);
         int tx = (p->tpage & 15) * 64, ty = ((p->tpage >> 4) & 1) * 256, depth = (p->tpage >> 7) & 3;
         int shift = depth == 0 ? 2 : depth == 1 ? 1 : 0;
@@ -5905,8 +5946,10 @@ static void replay_frame(const recording* a, const recording* b, float t)
         if (captured && ms_scope == replay.fbo)
             ms_end_over(op->texels[0], op->texels[1], op->texels[2] - op->texels[0], op->texels[3] - op->texels[1]);
 #endif
-        if (op_feedback(b, o) && !captured)
+        if (op_feedback(b, o) && !captured) {
+            ++tex_stat_replay_copy;
             replay_sample_own(op->texels, restore);
+        }
 #ifdef ROOD_VULKAN
         if (captured)
             pc_vk_hw_capture(1, op->texels[0], op->texels[1], op->texels[2], op->texels[3]);

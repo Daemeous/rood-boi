@@ -36,7 +36,8 @@ The state lane (the routine gate; no picture, no GPU, a few minutes): the fight 
 --menus (default: the whole list in STATE_ROUTES) played with the null renderer, and compared as the game's own state: the fight's
 actors, objects, AI and effects field by field at each sample (RPC battle_state), the game's memory hashes (RPC snapshot hash: state,
 heap, overlays) at each sample of every route, and the drawing stream's chain (the items the game made). Nothing the renderer does
-can change them, so a difference is a logic or draw-data bug.
+can change them, so a difference is a logic or draw-data bug. The statics are compared with every word that points into the engine's own image read as zero
+(a build that moves its code or rodata shifts those pointers: 9 words of state_data point at the engine's strings), so a rodata shift reads "equal" and a changed value still shows.
 
     python3 pc/tools/build_compare.py OLD_BINARY --menus [ending,menuf] [--vram-stream] [--menu-sample N] [--claims off] [--aspect 16:9] [--new-env K=V]
 
@@ -54,6 +55,7 @@ import atexit
 import contextlib
 import hashlib
 import json
+import numpy
 import os
 import pathlib
 import shutil
@@ -309,15 +311,78 @@ def play(binary, seconds, card, out):
     print("RESULT" + json.dumps({"frames": frames, "casts": casts, "drops": drops, "states": states, "sites": sites, "stream": taken[1]}))
 
 
-def state_hash(g):
-    """The game's memory as RPC snapshot hash has it (not the VRAM array, the layout or the code key, which a build changes without the game's state changing)."""
+def engine_image(pid):
+    """The running game's engine image as (start, end) addresses: the executable's PT_LOAD segments (from its ELF headers, at the base it is mapped at) below the guest's, which sit from 0x18000000: its code, read-only data, relocated data and bss."""
+    exe = os.readlink(f"/proc/{pid}/exe")
+    with open(exe, "rb") as f:
+        head = f.read(64)
+        (phoff,) = struct.unpack_from("<Q", head, 32)
+        phentsize, phnum = struct.unpack_from("<HH", head, 54)
+        f.seek(phoff)
+        table = f.read(phentsize * phnum)
+    loads = []
+    for i in range(phnum):
+        kind, flags, _, vaddr, _, _, memsz, _ = struct.unpack_from("<IIQQQQQQ", table, i * phentsize)
+        if kind == 1 and vaddr < 0x10000000:
+            loads.append((vaddr, memsz))
+    low = min(v for v, _ in loads) & ~0xFFF
+    base = None
+    for line in pathlib.Path(f"/proc/{pid}/maps").read_text().splitlines():
+        if line.endswith(exe):
+            base = int(line.split("-")[0], 16) - low
+            break
+    return [(base + v, base + v + m) for v, m in loads] if base is not None else []
+
+
+def masked_statics(g, spans, out):
+    """The game's statics (state_data, state_bss) hashed with every word that points into the engine's image (its code, read-only data,
+    data and bss: engine_image) read as zero: a build that moves any of it (a page more or less of code or strings moves everything
+    after) moves those pointers and changes nothing in the game. The bytes are read from the game's memory (/proc/PID/mem; where that is
+    not allowed, RPC snapshot ranges' dump); a number that happens to fall inside the image's addresses reads as zero too."""
+    pid = g.processes[0].pid
+    if pid not in ranges_of:
+        ranges_of[pid] = [(r["name"], r["start"], r["size"]) for r in g.call("snapshot", action="ranges")["ranges"] if r["name"] in ("state_data", "state_bss")]
+    starts, ends = numpy.array([lo for lo, _ in spans], dtype="<u8"), numpy.array([hi for _, hi in spans], dtype="<u8")
+    order = numpy.argsort(starts)
+    starts, ends = starts[order], ends[order]
+    digest = hashlib.blake2b(digest_size=8)
+    for name, start, size in ranges_of[pid]:
+        try:
+            with open(f"/proc/{pid}/mem", "rb", buffering=0) as mem:
+                mem.seek(start)
+                data = mem.read(size)
+        except OSError:
+            index = next(i for i, r in enumerate(g.call("snapshot", action="ranges")["ranges"]) if r["name"] == name)
+            path = pathlib.Path(out) / f"statics-{name}.bin"
+            g.call("snapshot", action="ranges", dump=index, path=str(path))
+            data = path.read_bytes()
+        words = numpy.frombuffer(data, dtype="<u8")[: size // 8].copy()
+        at = numpy.searchsorted(starts, words, side="right") - 1
+        words[(at >= 0) & (words < ends[numpy.maximum(at, 0)])] = 0
+        digest.update(words.tobytes())
+    return digest.hexdigest()[:8]
+
+
+ranges_of = {}  # (game pid -> its statics ranges: name, address, size)
+masked_cache = {}  # ((the engine's statics hash, the executable) -> masked_statics' hash)
+
+
+def state_hash(g, out=None):
+    """The game's memory as RPC snapshot hash has it (not the VRAM array, the layout or the code key, which a build changes without the game's state changing);
+    with `out` (a scratch directory) the statics' part is masked_statics (pointers into the engine's image read as zero), so two builds compare equal across a shift of the engine's image."""
     h = g.call("snapshot", action="hash")
-    return ":".join(h[k][:8] for k in ("state", "heap", "overlays")) + (":g" if h.get("guard_free") else "")  # (g: heap and overlays hashed without the stack guard, which a run draws at random: a build without it compares the game's statics only)
+    key = (h["state"], os.readlink(f"/proc/{g.processes[0].pid}/exe")) if out else None
+    if out and key not in masked_cache:  # (statics the engine hashed alike read alike masked: a still screen costs one dump)
+        spans = engine_image(g.processes[0].pid)
+        masked_cache[key] = masked_statics(g, spans, out) if spans else h["state"][:8]
+    statics = masked_cache[key] if out else h["state"][:8]
+    return ":".join([statics, h["heap"][:8], h["overlays"][:8]]) + (":g" if h.get("guard_free") else "")  # (g: heap and overlays hashed without the stack guard, which a run draws at random: a build without it compares the game's statics only)
 
 
 def play_states(binary, seconds, card, out):
     """The fight with the null renderer: at each sample the battle state and the game's memory hashes, as JSON on stdout."""
     os.environ.update(ROOD_BINARY=binary, ROOD_SYMBOLS=binary, ROOD_ARCH="64", ROOD_TEST_SNAPSHOTS="0")
+    own_shaders()  # (the null renderer draws nothing, but every lane that launches a game says so: build_compare_shaders_test)
     sys.path[:0] = [str(ROOT / "pc/tools"), str(ROOT / "pc/tests")]
     cover(binary)
     from checkpoints import launch_at
@@ -340,7 +405,7 @@ def play_states(binary, seconds, card, out):
         for _ in range(seconds * 4):
             g.run(15)
             states.append(g.call("battle_state"))
-            hashes.append(state_hash(g))
+            hashes.append(state_hash(g, out))
         if images is not None:
             images = {k: v for k, v in g.call("images").items() if k != "entries"}
     finally:
@@ -721,7 +786,7 @@ def hashed(g, out, sample, hashes, taken=None, first=None):
                 stream_take(g, taken)
             if state["t"] % sample == 0:
                 if os.environ.get("BUILD_COMPARE_ITEMS"):  # (the null renderer draws no pixels: the sample is the drawing stream's chain, RPC stream)
-                    hashes.append(g.call("stream", count=0)["chain"][:12] + (":" + state_hash(g) if os.environ.get("BUILD_COMPARE_STATES") else ""))
+                    hashes.append(g.call("stream", count=0)["chain"][:12] + (":" + state_hash(g, out) if os.environ.get("BUILD_COMPARE_STATES") else ""))
                 elif PRESENT:  # (the presented picture alone: see the fight lane)
                     hashes.append("-~" + present_hash(g, out))
                 else:
@@ -1280,7 +1345,7 @@ def play_menus(binary, card, out, names, sample, claims, aspect="4:3", extra_env
                 if os.environ.get("BUILD_COMPARE_SNAPSHOT"):  # (a directory: the end state saved, for snapshot_diff.py)
                     pathlib.Path(os.environ["BUILD_COMPARE_SNAPSHOT"]).mkdir(parents=True, exist_ok=True)
                     g.call("snapshot", action="save", path=str(pathlib.Path(os.environ["BUILD_COMPARE_SNAPSHOT"]) / f"{name}-{os.getpid()}.snap"))
-                final = {"snapshot": g.call("snapshot", action="hash"), "stream": stream_info["total"]["hash"],
+                final = {"snapshot": g.call("snapshot", action="hash"), "statics": state_hash(g, out).split(":")[0] if os.environ.get("BUILD_COMPARE_STATES") else None, "stream": stream_info["total"]["hash"],
                          "jitter": stream_info.get("jitter"), "images": None if image_log is False else {k: v for k, v in g.call("images").items() if k != "entries"}}  # (the end state: the game's, the VRAM stream's; the harness's counters)
             except Exception:
                 stats, final = None, None
@@ -1557,10 +1622,10 @@ def compare_state_lane(args):
         first = run_states(args.old, args, env)
         new = run_states(args.new, args, env)
         step = compare_states(first, new)
-        statics = lambda r: [x.split(":")[1] for x in r["hashes"]]
+        statics = lambda r: [x.split(":")[0] for x in r["hashes"]]  # (state:heap:overlays)
         comparable = first["layout_key"] == new["layout_key"]  # (a build that changed the state sections' symbols or sizes hashes them differently)
         bad = next((i for i, (a, b) in enumerate(zip(statics(first), statics(new))) if a != b), None) if comparable else None
-        rest = len([1 for a, b in zip(first["hashes"], new["hashes"]) if a.split(":")[2:4] != b.split(":")[2:4]])
+        rest = len([1 for a, b in zip(first["hashes"], new["hashes"]) if a.split(":")[1:3] != b.split(":")[1:3]])
         im = lambda r: (r.get("images") or None) and (r["images"]["events"], r["images"]["uploads"], r["images"]["bytes"], r["images"]["digest"])
         images_note = "images not compared (a build without RPC images)" if not (im(first) and im(new)) else (f"images equal ({im(first)[1]} uploads, {im(first)[2] // 1024} KB)" if im(first) == im(new) else "images DIFFER")
         if im(first) and im(new) and im(first) != im(new):
@@ -1582,7 +1647,7 @@ def compare_state_lane(args):
         statics = differing({"frames": part(a, 1)}, {"frames": part(b, 1)}) if comparable else []
         rest = len(differing({"frames": [":".join(h.split(":")[2:4]) for h in a["hashes"]]}, {"frames": [":".join(h.split(":")[2:4]) for h in b["hashes"]]}))
         end, end_new = ((r["final"] or {}).get("snapshot") for r in (a, b))
-        end_same = end is not None and end_new is not None and (not comparable or end.get("state") == end_new.get("state"))
+        end_same = end is not None and end_new is not None and (not comparable or (a["final"].get("statics") or end.get("state")) == (b["final"].get("statics") or end_new.get("state")))
         im = lambda r: ((r["final"] or {}).get("images") or None) and (lambda i: (i["events"], i["uploads"], i["bytes"], i["digest"]))(r["final"]["images"])
         images_note = "images not compared" if not (im(a) and im(b)) else (f"images equal ({im(a)[1]} uploads, {im(a)[2] // 1024} KB)" if im(a) == im(b) else "images DIFFER")
         if im(a) and im(b) and im(a) != im(b):
