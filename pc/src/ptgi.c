@@ -17,7 +17,7 @@
  * Needs OpenGL 4.3 compute (pc_gl_compute); the game view simply has no
  * indirect light without it. */
 #define _POSIX_C_SOURCE 200809L
-#include "vram_texels.h"
+#include "tex_provider.h"
 #include "vk_hooks.h" /* pc_tex_resource_for */
 #include "present_header.h" /* the present frame header: the Vulkan GI code reads its settings there (T1 R4b) */
 #include "gl_api.h"
@@ -443,12 +443,12 @@ static float emitter_pos[MAX_EMITTERS][4], emitter_col[MAX_EMITTERS][4];
 static float emitter_shape[MAX_EMITTERS][4]; /* a column glow's half axis and radius (0: a sphere; glows.c) */
 static float emitter_shadow[MAX_EMITTERS][4]; /* a column's shadows: core radius, baked weight, clear radius (glows.c) */
 static int emitter_count;
-extern const uint16_t* pc_renderer_vram(void);
+extern pc_tex_view pc_renderer_tex_view(int renderer_side);
 extern const float* pc_hw_emissives(int* count, const void** surfaces);
 static uint16_t vram_texel(unsigned u, unsigned v, unsigned tpage, unsigned clut)
 {
     u &= 255, v &= 255;
-    return (uint16_t)pc_tex_colour(pc_renderer_vram(), tpage, clut, (int)u, (int)v);
+    return (uint16_t)pc_tex_colour_at(pc_renderer_tex_view(0), tpage, clut, (int)u, (int)v);
 }
 typedef pc_glow_fragment glow;
 static void add_glow(glow* g, int* n, int max, const float p[3][3], const uint8_t rgb[3][3], const uint8_t uv[3][2],

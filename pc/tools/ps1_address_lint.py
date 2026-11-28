@@ -105,6 +105,10 @@ RULES = {
     # game publishes and the game never reads the renderer; what is left are hints going one way (the widescreen anchors, the opacity setting)
     # that become fields of what the game publishes. Counted so that it only falls.
     "renderer_symbol": re.compile(r"\b(?:pc_hw_\w+|pc_hwc_\w+|pc_vk_\w+|pc_rq_\w+|pc_native_(?:vram|room|actors|objects|shadows|effects|blend)\w*|render_(?:list|mesh|instance|scene)\w*|pc_gpu_\w+)\b"),
+    # vram_reader (native renderer plan, K6b): a reader that indexes a VRAM image through the raw-texel helpers (vram_texels.h) instead of the provider's
+    # resources (tex_provider.h: pc_tex_layer, pc_tex_clut, pc_tex_colour_at, the box and palette readers). Only the provider, the renderer's own module
+    # and the sync/diagnostic readers of the VRAM module itself are left out; counted so that it only falls.
+    "vram_reader": re.compile(r"\b(?:pc_vram_(?:at|row|clut)|pc_tex_(?:index_at|index|colour))\s*\("),
     "vram_readback": re.compile(r"\b(?:pc_hw_sync(?:_store|_texture|s)?|pc_hwc_fence_sync|pc_rq_readback_apply|pc_hw_capture_read|rvram_apply|pc_hw_stale\w*|pc_hwc_stale\w*)\b"),
 }
 # Rules that count only under a path (the others count in every tree).
@@ -119,6 +123,8 @@ SKIP_FOR = {# the PS1 build's own register map and SDK sources (the decompilatio
             "ordering_table": ("pc/src/game/SLUS_010.40/libgpu/",),
             "vram_direct": ("pc/src/boot_runtime.c", "pc/src/gpu_hw.c", "pc/src/hw_cmd.c", "pc/src/renderer_rq.c", "pc/src/boot_window.c", "pc/src/vk_hw.c", "pc/src/vram_texels.h"),
             "vram_pointer": ("pc/src/boot_runtime.c", "pc/src/gpu_hw.c"),
+            "vram_reader": ("pc/src/vram_texels.h", "pc/src/tex_provider.c", "pc/src/gpu_hw.c", "pc/src/boot_runtime.c", "pc/src/hw_cmd.c", "pc/src/renderer_rq.c",
+                            "pc/src/boot_window.c", "pc/src/vk_hw.c"),
             "vram_sdk_calls": ("pc/src/game/SLUS_010.40/libgpu/", "pc/src/boot_sdk.c"),
             "gpu_packet_writes": ("pc/src/game/SLUS_010.40/libgpu/", "pc/src/boot_sdk.c", "pc/src/boot_runtime.c",
                                   "pc/src/boot_gpu_polygons.inc", "pc/src/boot_gpu_lines.inc", "pc/src/gpu_hw.c",

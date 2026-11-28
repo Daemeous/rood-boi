@@ -25,11 +25,20 @@ float text_distance(usampler2D atlas, vec2 p, ivec2 lo, ivec2 hi) {
     return mix(mix(d00, d10, f.x), mix(d01, d11, f.x), f.y);
 }
 
+// CLUT entry i of the glyph's palette: from the palette resource when `res` (and the including shader defined TEXT_DIST_RESOURCE, having included
+// tex_pages.glsl: gpu_hw.c sets WINDOW_RESOURCE on a glyph only when the CLUT's palette is a current resource), else from the VRAM image.
+uint text_palette(bool res, uint clut, int cx, int cy, uint i) {
+#ifdef TEXT_DIST_RESOURCE
+    if (res) return texel_palette(i, 0u, clut);
+#endif
+    return fetch(cx + int(i), cy);
+}
+
 // Texel t at distance d drawn with edges w PS1 pixels wide (a pixel's
 // footprint) through CLUT `clut`: its coverage (returned), its colour (5-bit
 // rgb, blended between the CLUT's) and the PS1 word that stands for it
 // (semi-transparency bit; 0: the colour key, nothing drawn).
-float text_colour(uint t, float d, float w, uint clut, out vec3 colour, out uint word) {
+float text_colour(uint t, float d, float w, uint clut, bool res, out vec3 colour, out uint word) {
     float body = clamp(0.5 + d / w, 0.0, 1.0), outer = clamp(0.5 + (d + 1.0) / w, 0.0, 1.0);
     if ((t & 0x40000000u) != 0u) { // a direct colour (icons)
         word = ((t >> 14) & 0x7fffu) | (((t >> 29) & 1u) << 15);
@@ -45,25 +54,25 @@ float text_colour(uint t, float d, float w, uint clut, out vec3 colour, out uint
     }
     int cx = int(clut & 63u) * 16, cy = int((clut >> 6) & 511u);
     if (mode == 2u) { // a label: its outline colour (lo) into its lettering's (hi)
-        uint b = fetch(cx + int(hi), cy);
+        uint b = text_palette(res, clut, cx, cy, hi);
         if ((t & 0x08000000u) == 0u) {
             word = b;
             colour = rgb(b);
             return b == 0u ? 0.0 : body;
         }
-        uint o = fetch(cx + int(lo), cy);
+        uint o = text_palette(res, clut, cx, cy, lo);
         word = body >= 0.5 ? b : o;
         colour = mix(rgb(o), rgb(b), body);
         return word == 0u ? 0.0 : outer;
     }
     // The original glyph's ramp: index lo at the edge up to hi inside.
-    uint b = fetch(cx + int(lo + uint(floor(body * float(hi - lo) + 0.5))), cy);
+    uint b = text_palette(res, clut, cx, cy, lo + uint(floor(body * float(hi - lo) + 0.5)));
     if (mode == 0u) {
         word = b;
         colour = rgb(b);
         return b == 0u ? 0.0 : body;
     }
-    uint o = fetch(cx + 1, cy); // outlined: CLUT index 1 around it
+    uint o = text_palette(res, clut, cx, cy, 1u); // outlined: CLUT index 1 around it
     word = body >= 0.5 ? b : o;
     colour = mix(rgb(o), rgb(b), body);
     return word == 0u ? 0.0 : outer;

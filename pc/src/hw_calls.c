@@ -33,7 +33,6 @@ extern int pc_hw_present_menu_model_now(void);
 extern const uint16_t* pc_hw_renderer_vram_now(void);
 extern void pc_hw_vram_copy_now(uint16_t* dst, pc_tex_versions* versions);
 extern pc_tex_view pc_hw_emissive_tex_view_now(void);
-extern const uint16_t* pc_hw_emissive_vram_now(void);
 extern int pc_hw_active;
 extern const uint16_t* pc_native_vram(void);
 extern void pc_hw_init_now(const uint16_t*);
@@ -220,7 +219,6 @@ pc_tex_view pc_hw_emissive_tex_view(int renderer_side)
     return view;
 }
 /* emissive.cpp's VRAM (T1 R4d): the renderer's copy, current (the commands pending are applied); renderer_side: the caller is the renderer's. */
-const uint16_t* pc_hw_emissive_vram(int renderer_side) { return pc_hw_emissive_tex_view(renderer_side).image; }
 
 /* The picture's camera (what the presented picture's surfaces were drawn with, or the interpolated frame's): asked for per query by the lights,
  * the editors and the pickers. The renderer answers after everything posted before; the answer holds until something more is posted, so the

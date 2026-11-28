@@ -2183,8 +2183,8 @@ extern "C" int pc_emissive_rpc(const char* params_text, char* out, int size)
             rows.items.push_back(row);
         }
         unsigned depth = (tpage >> 7) & 3;
-        for (int i = 0; depth < 2 && i < (depth == 0 ? 16 : 256); i++) {
-            uint16_t c = vram_at((int)(clut & 63) * 16 + i, (int)((clut >> 6) & 511));
+        const std::vector<uint16_t> colours = clut_colours(tpage, clut);
+        for (uint16_t c : colours) {
             Json e = Json::array();
             e.items.push_back(Json::num(c & 31));
             e.items.push_back(Json::num((c >> 5) & 31));

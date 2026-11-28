@@ -1,7 +1,6 @@
 // Emissive texels (emissive.h, pc/docs/Emissive.md): the catalog, texture
 // uses and their content keys, the slot map the draw shaders read, the CPU
 // evaluation for glows, and the RPC. The editor panel is emissive_editor.cpp.
-#include "vram_texels.h"
 #include "tex_provider.h"
 #include "emissive.h"
 #include "emissive_internal.h"
@@ -56,9 +55,7 @@ float pc_relief_overhead = 0.6f;
 int pc_key_light = 0;  /* off by default: the owner prefers the bake without it (2026-11-22) */
 float pc_key_light_strength = 1.0f;
 int pc_auto_height_preview = 0;
-const uint16_t* pc_native_vram(void);
-const uint16_t* pc_hw_emissive_vram(int renderer_side) __attribute__((weak));
-pc_tex_view pc_hw_emissive_tex_view(int renderer_side) __attribute__((weak));
+pc_tex_view pc_renderer_tex_view(int renderer_side);
 int pc_hw_present_all_lists(uint32_t* lists, int max) __attribute__((weak));
 }
 /* The emissive state the game side samples (T1 R4d): the renderer publishes it once per frame at the end of its sync (a copy of
@@ -111,12 +108,8 @@ static pc_tex_view emissive_view(void)
         pc_tex_view view = { pub.vram.data(), pub.has_versions ? &pub.versions : nullptr };
         return view;
     }
-    if (pc_hw_emissive_tex_view)
-        return pc_hw_emissive_tex_view(in_renderer_sync);
-    pc_tex_view view = { pc_native_vram(), nullptr };
-    return view;
+    return pc_renderer_tex_view(in_renderer_sync);
 }
-static const uint16_t* emissive_vram(void) { return emissive_view().image; }
 
 using prefab::Json;
 
@@ -206,11 +199,6 @@ struct Md5 {
 
 /* ---------------------------------------------------------------- VRAM */
 
-uint16_t vram_at(int x, int y)
-{
-    const uint16_t* v = emissive_vram();
-    return v ? pc_vram_at(v, x, y) : 0;
-}
 /* The sampling a page, CLUT and box name, over the view now (tex_provider.h); without versions in the view, handles with version 0. */
 static pc_tex_sampling sampling_of(const pc_tex_view& view, unsigned tpage, unsigned clut, const int box[4])
 {
@@ -230,7 +218,7 @@ uint16_t texel(unsigned u, unsigned v, unsigned tpage, unsigned clut, unsigned* 
     int box[4] = { (int)u, (int)v, (int)u, (int)v };
     pc_tex_sampling s = sampling_of(view, tpage, clut, box);
     if (index)
-        *index = pc_tex_index(view.image, tpage, (int)u, (int)v);
+        *index = pc_tex_layer(view, tpage)[(v & 255) * 256 + (u & 255)];
     return (uint16_t)pc_tex_texel(view, &s, (int)u, (int)v);
 }
 /* What a key is computed from, with the versions of what it read: while they are current the key is the same (the provider's content lookup). */
@@ -1746,16 +1734,15 @@ static std::string palette_identity_of(const PaletteKey& k)
     return k.variants.empty() ? k.key : k.variants[best];
 }
 /* A CLUT's colours now (16 or 256; none at 16 bits). */
-static std::vector<uint16_t> clut_colours(unsigned tpage, unsigned clut)
+std::vector<uint16_t> clut_colours(unsigned tpage, unsigned clut)
 {
     std::vector<uint16_t> out;
     int depth = (int)((tpage >> 7) & 3);
-    if (depth >= 2 || !emissive_vram())
+    pc_tex_view view = emissive_view();
+    if (depth >= 2 || !view.image)
         return out;
-    int cx = (int)(clut & 63) * 16, cy = (int)((clut >> 6) & 511), n = depth == 0 ? 16 : 256;
-    out.resize((size_t)n);
-    for (int i = 0; i < n; i++)
-        out[(size_t)i] = vram_at(cx + i, cy);
+    out.resize(depth == 0 ? 16 : 256);
+    pc_tex_clut(view, clut, depth != 0, out.data());
     return out;
 }
 static const PaletteKey& palette_key(const Use& u, const std::vector<uint16_t>& colours)
@@ -2696,10 +2683,12 @@ static void publish(int r0, int r1)
         memcpy(&pub.map[(size_t)r0 * PC_EMISSIVE_MAP_W], &the_map[(size_t)r0 * PC_EMISSIVE_MAP_W], (size_t)(r1 - r0) * PC_EMISSIVE_MAP_W);
     {
         pc_tex_view view = emissive_view();
-        if (view.image)
+        /* (the copy and its versions only when a write has happened since the last one: the epoch counts them all) */
+        bool same = view.versions && pub.has_versions && pub.versions.epoch == view.versions->epoch;
+        if (view.image && !same)
             memcpy(pub.vram.data(), view.image, 1024 * 512 * sizeof(uint16_t));
         pub.has_versions = view.versions != nullptr;
-        if (view.versions)
+        if (view.versions && !same)
             pub.versions = *view.versions;
     }
     pub.any_marks = any_marks;
@@ -3560,7 +3549,7 @@ extern "C" void pc_emissive_published_check_json(char* out, int size)
     /* Publish now, as the sync does (with the pending commands applied): the copy is the live state's at this moment, so what is
      * compared is the readers, not the copy's age (it is a frame old by design). */
     force_live = true;
-    (void)emissive_vram();
+    (void)emissive_view();
     force_live = false;
     in_renderer_sync = true;
     publish(0, PC_EMISSIVE_MAP_H);

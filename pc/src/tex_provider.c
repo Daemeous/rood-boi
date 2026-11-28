@@ -1,6 +1,8 @@
 /* The PS1 adapter of the texture and palette provider (tex_provider.h). */
 #include "tex_provider.h"
 #include "vram_texels.h"
+#include <stdlib.h>
+#include <string.h>
 
 enum { PAGE_ID = 0x100000, PALETTE_ID = 0x200000 };
 static unsigned tpage_of(const pc_tex_sampling* s);
@@ -139,11 +141,11 @@ static unsigned tpage_of(const pc_tex_sampling* s)
 }
 size_t pc_tex_box_indices(pc_tex_view view, const pc_tex_sampling* s, uint16_t* out, size_t max)
 {
-    unsigned tpage = tpage_of(s);
+    const uint16_t* layer = pc_tex_layer(view, tpage_of(s));
     size_t n = 0;
     for (int v = s->box[1]; v <= s->box[3]; v++)
         for (int u = s->box[0]; u <= s->box[2] && n < max; u++)
-            out[n++] = (uint16_t)pc_tex_index(view.image, tpage, u & 255, v & 255);
+            out[n++] = layer[(v & 255) * 256 + (u & 255)];
     return n;
 }
 size_t pc_tex_palette_colours(pc_tex_view view, const pc_tex_sampling* s, uint16_t* out, size_t max)
@@ -159,8 +161,83 @@ size_t pc_tex_palette_colours(pc_tex_view view, const pc_tex_sampling* s, uint16
 }
 unsigned pc_tex_texel(pc_tex_view view, const pc_tex_sampling* s, int u, int v)
 {
-    unsigned tpage = tpage_of(s);
-    unsigned index = pc_tex_index(view.image, tpage, u & 255, v & 255);
+    unsigned index = pc_tex_layer(view, tpage_of(s))[(v & 255) * 256 + (u & 255)];
     unsigned clut = s->palette.id & 0x7fff;
     return s->mode == PC_TEX_DIRECT16 ? index : pc_vram_at(view.image, (int)(clut & 63) * 16 + (int)index, (int)(clut >> 6 & 511));
+}
+unsigned pc_tex_colour_at(pc_tex_view view, unsigned tpage, unsigned clut, int u, int v)
+{
+    unsigned index = pc_tex_layer(view, tpage)[(v & 255) * 256 + (u & 255)];
+    return pc_tex_depth(tpage) >= 2 ? index : pc_vram_at(view.image, (int)(clut & 63) * 16 + (int)index, (int)(clut >> 6 & 511));
+}
+
+/* The CPU-side layers (tex_provider.h). A store holds the decoded layers of one versions block, found by the block's address: the renderer's copy and the
+ * game thread's copy are two, each used from one thread only. A layer is decoded band by band (16 rows: a cell row of the versions) when its cells moved. */
+#define LAYERS 96
+#define SCRATCH 8
+typedef struct {
+    uint16_t* texels; /* 256 x 256, allocated when first read */
+    uint32_t band[16]; /* the version each 16-row band was decoded at, + 1 (0: not decoded) */
+    uint32_t epoch;    /* the versions' epoch it was last found current at, + 1: no write anywhere since, so no band to check */
+} layer_store;
+typedef struct {
+    layer_store layer[LAYERS];
+} store;
+#define STORES 4
+static const pc_tex_versions* store_key[STORES];
+static store stores[STORES];
+static store* store_of(const pc_tex_versions* key)
+{
+    for (int i = 0; i < STORES; i++) {
+        const pc_tex_versions* seen = __atomic_load_n(&store_key[i], __ATOMIC_ACQUIRE);
+        if (!seen && __atomic_compare_exchange_n(&store_key[i], &seen, key, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+            return &stores[i];
+        if (seen == key)
+            return &stores[i];
+    }
+    return NULL;
+}
+/* Rows [v0, v0 + 16) of the page, decoded from the image. */
+static void decode_band(const uint16_t* image, int depth, int tx, int ty, int v0, uint16_t* texels)
+{
+    for (int v = v0; v < v0 + 16; v++)
+        for (int u = 0; u < 256; u++)
+            texels[v * 256 + u] = (uint16_t)pc_tex_index_at(image, depth, tx, ty, u, v);
+}
+const uint16_t* pc_tex_layer(pc_tex_view view, unsigned tpage)
+{
+    int depth = pc_tex_depth(tpage) > 2 ? 2 : pc_tex_depth(tpage), tx = pc_tex_page_x(tpage), ty = pc_tex_page_y(tpage);
+    store* st = view.versions ? store_of(view.versions) : NULL;
+    if (!st) { /* no versions to key on (or too many views): decoded afresh into a scratch layer */
+        static uint16_t* scratch[SCRATCH];
+        static unsigned next;
+        unsigned n = __atomic_fetch_add(&next, 1, __ATOMIC_RELAXED) % SCRATCH;
+        if (!scratch[n] && !(scratch[n] = malloc(256 * 256 * sizeof(uint16_t))))
+            abort();
+        for (int b = 0; b < 16; b++)
+            decode_band(view.image, depth, tx, ty, b * 16, scratch[n]);
+        return scratch[n];
+    }
+    layer_store* l = &st->layer[depth * 32 + (int)(tpage & 0x1f)];
+    if (!l->texels && !(l->texels = malloc(256 * 256 * sizeof(uint16_t))))
+        abort();
+    if (l->epoch == view.versions->epoch + 1)
+        return l->texels;
+    int width = page_width(depth == 0 ? PC_TEX_INDEXED4 : depth == 1 ? PC_TEX_INDEXED8 : PC_TEX_DIRECT16);
+    for (int b = 0; b < 16; b++) {
+        uint32_t version = area_version(view.versions, tx, ty + b * 16, width, 16) + 1;
+        if (l->band[b] == version)
+            continue;
+        decode_band(view.image, depth, tx, ty, b * 16, l->texels);
+        l->band[b] = version;
+    }
+    l->epoch = view.versions->epoch + 1;
+    return l->texels;
+}
+void pc_tex_clut(pc_tex_view view, unsigned clut, int wide, uint16_t* out)
+{
+    const uint16_t* row = pc_vram_clut(view.image, clut);
+    int cx = (int)(clut & 63) * 16;
+    for (int i = 0; i < (wide ? 256 : 16); i++)
+        out[i] = cx + i < 1024 ? row[i] : (uint16_t)pc_vram_at(view.image, cx + i, (int)(clut >> 6 & 511)); /* (the row wraps at the edge) */
 }

@@ -33,7 +33,7 @@
  * the texels inside the region change. A key or element without an icon
  * keeps the original. */
 #define _POSIX_C_SOURCE 200809L
-#include "vram_texels.h"
+#include "tex_provider.h"
 #include "button_prompts.h"
 #include "boot_controller.h"
 #include "ui_text.h"
@@ -354,9 +354,9 @@ typedef struct {
     int cell_u, cell_v, cell; /* the cell in page texels and its size */
 } prompt_region;
 
-static int page_index(const uint16_t* vram, int page_x, int u, int v)
+static int page_index(pc_tex_view view, int page_x, int u, int v)
 {
-    return (int)pc_tex_index_at(vram, 0, page_x, 0, u, v);
+    return (int)pc_tex_layer(view, pc_tex_tpage4(page_x, 0))[(v & 255) * 256 + (u & 255)];
 }
 
 /* PS1 pad bits of the font's 0xAE-0xB1 and of the sprites in reading order. */
@@ -394,12 +394,12 @@ static int identify(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v
 }
 
 /* The original's ink box in its cell (x0, y0, x1, y1, exclusive ends). */
-static int ink(const uint16_t* vram, int page_x, const prompt_region* r, int threshold, int box[4])
+static int ink(pc_tex_view view, int page_x, const prompt_region* r, int threshold, int box[4])
 {
     box[0] = box[1] = r->cell, box[2] = box[3] = 0;
     for (int y = 0; y < r->cell; y++)
         for (int x = 0; x < r->cell; x++)
-            if (page_index(vram, page_x, r->cell_u + x, r->cell_v + y) >= threshold) {
+            if (page_index(view, page_x, r->cell_u + x, r->cell_v + y) >= threshold) {
                 box[0] = x < box[0] ? x : box[0], box[1] = y < box[1] ? y : box[1];
                 box[2] = x + 1 > box[2] ? x + 1 : box[2], box[3] = y + 1 > box[3] ? y + 1 : box[3];
             }
@@ -450,16 +450,16 @@ static int dpad_lit(int family, const pc_ui_icon* lit[4], unsigned* arms)
     return n;
 }
 
-int pc_button_prompts_classify(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_button_prompts_classify(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     uint64_t* key)
 {
     prompt_region r;
     int family = pc_button_prompts_family();
-    if (!family || !vram || !identify(tpage, clut, u0, v0, u1, v1, &r))
+    if (!family || !view.image || !identify(tpage, clut, u0, v0, u1, v1, &r))
         return 0;
     /* An empty cell (the page holds something else now) stays as it is. */
     int box[4];
-    if (!ink(vram, (int)(tpage & 15) * 64, &r, r.context == TEXT ? 4 : 1, box))
+    if (!ink(view, (int)(tpage & 15) * 64, &r, r.context == TEXT ? 4 : 1, box))
         return 0;
     if (r.context != TEXT && (box[2] - box[0] < 10 || box[3] - box[1] < 10))
         return 0;
@@ -567,7 +567,7 @@ static float icon_radius(const pc_ui_icon* icon)
 }
 
 #define MAX_GRID (32 * 8)
-int pc_button_prompts_render(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_button_prompts_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     int factor, int scale, uint32_t* out)
 {
     prompt_region r;
@@ -576,7 +576,7 @@ int pc_button_prompts_render(const uint16_t* vram, unsigned tpage, unsigned clut
     const pc_ui_icon* icon;
     int page_x = (int)(tpage & 15) * 64, box[4];
     if (!family || !identify(tpage, clut, u0, v0, u1, v1, &r) || !(icon = icon_for(&r, family, variant, &codepoint))
-        || !ink(vram, page_x, &r, r.context == TEXT ? 4 : 1, box) || factor < 1 || factor > 8) {
+        || !ink(view, page_x, &r, r.context == TEXT ? 4 : 1, box) || factor < 1 || factor > 8) {
         ++failed;
         return 0;
     }
@@ -650,12 +650,13 @@ int pc_button_prompts_render(const uint16_t* vram, unsigned tpage, unsigned clut
             }
             bright[y * n + x] = b;
         }
-    const uint16_t* lut = pc_vram_clut(vram, clut);
+    uint16_t lut[16];
+    pc_tex_clut(view, clut, 0, lut);
     /* Text: the original glyph's ramp, index 1 up to the highest it uses. */
     int hi = 1, stp_votes = 0, opaque = 0;
     for (int y = 0; y < r.cell; y++)
         for (int x = 0; x < r.cell; x++) {
-            int i = page_index(vram, page_x, r.cell_u + x, r.cell_v + y);
+            int i = page_index(view, page_x, r.cell_u + x, r.cell_v + y);
             hi = i > hi ? i : hi;
             if (i && lut[i])
                 ++opaque, stp_votes += lut[i] >> 15;
@@ -681,19 +682,19 @@ int pc_button_prompts_render(const uint16_t* vram, unsigned tpage, unsigned clut
     return 1;
 }
 
-int pc_button_prompts_mask(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_button_prompts_mask(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     int factor, int scale, unsigned char* mask)
 {
     static uint32_t texels[MAX_GRID * MAX_GRID];
     int w = (u1 - u0 + 1) * factor, h = (v1 - v0 + 1) * factor;
     long regions_before = regions, failed_before = failed;
     if (w <= 0 || h <= 0 || w > MAX_GRID || h > MAX_GRID
-        || !pc_button_prompts_render(vram, tpage, clut, u0, v0, u1, v1, factor, scale, texels)) {
+        || !pc_button_prompts_render(view, tpage, clut, u0, v0, u1, v1, factor, scale, texels)) {
         regions = regions_before, failed = failed_before;
         return 0;
     }
     regions = regions_before; /* not drawn: the counters are the game's */
-    pc_ui_text_resolve(vram, clut, texels, w * h, factor, 0.0f); /* any coverage: what the pixels may show */
+    pc_ui_text_resolve(view, clut, texels, w * h, factor, 0.0f); /* any coverage: what the pixels may show */
     for (int i = 0; i < w * h; i++)
         mask[i] = texels[i] != 0;
     return w * h;

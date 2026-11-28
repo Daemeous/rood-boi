@@ -27,7 +27,6 @@ const float* pc_hw_casters(int* count, int* serial);
 const void* pc_hw_caster_surfaces(void);
 unsigned pc_hw_native_texture(void); /* GLuint: the native VRAM as an R16UI texture, fully up to date */
 const uint16_t* pc_hw_renderer_vram(void); /* the renderer's VRAM: on the game thread a copy as of every record made so far */
-const uint16_t* pc_hw_emissive_vram(int renderer_side);
 int pc_hw_present_world(void);
 int pc_hw_present_menu_model(void);
 void pc_hw_detail_view(int on);

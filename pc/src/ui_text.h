@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "classic/typeset.h"
+#include "tex_provider.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -63,11 +64,11 @@ extern unsigned pc_ui_text_generation;
 /* Whether the 2D region [u0, u1] x [v0, v1] of page `tpage` / CLUT `clut`
  * is (part of) one glyph the font draws; then *key identifies the glyph
  * for the cache. */
-int pc_ui_text_classify(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_ui_text_classify(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     uint64_t* key);
 /* The region's texels at `factor` per texel, PS1 colours (0 transparent),
  * row by row ((u1 - u0 + 1) * factor wide); 0 when it cannot be drawn. */
-int pc_ui_text_render(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_ui_text_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     int factor, uint32_t* out);
 
 /* String-level layout (ui_text_layout; README "2D / UI"). line: the glyphs
@@ -117,7 +118,7 @@ int pc_ui_text_layout_on(int scale);
  * scaled (a talk bubble's text while it zooms), while it is on, buffered
  * until something else is drawn: a run of pieces drawn one after another,
  * laid out together. */
-int pc_ui_text_piece(const uint16_t* vram, unsigned tpage, unsigned clut, int u, int v, int w, int h);
+int pc_ui_text_piece(pc_tex_view view, unsigned tpage, unsigned clut, int u, int v, int w, int h);
 typedef struct {
     float x, y;        /* the piece's top-left on screen (drawing offset applied) */
     float k;           /* screen pixels per texel (1 for sprites) */
@@ -151,7 +152,7 @@ typedef struct {
 /* Lay out `count` pieces (in drawing order) as `mode` (PC_UI_TEXT_LAYOUT_*:
  * both are drawn, the option picks one when the frame is drawn); out[i] is
  * piece i's quad (unrounded: drawn anti-aliased). `scale`: internal resolution. */
-void pc_ui_text_layout_run(const uint16_t* vram, const pc_ui_text_piece_info* pieces, int count, int scale, int mode,
+void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces, int count, int scale, int mode,
     pc_ui_text_quad* out);
 /* A laid-out glyph's image (valid until the next pc_ui_text_layout_run):
  * its content key and size in texels, and its texels at `factor` (PS1
@@ -176,7 +177,7 @@ void pc_text_status_items(int first, int count, const pc_text_typeset* typeset);
  * v, w x h of page tpage, CLUT clut) is a status word's glyph; then its
  * image's quad, x and y from the sprite's own top-left (a whole image: row0
  * 0, row1 h). 0: draw it as any glyph. */
-int pc_ui_text_status_quad(const uint16_t* vram, const void* command, int u, int v, int w, int h, unsigned tpage,
+int pc_ui_text_status_quad(pc_tex_view view, const void* command, int u, int v, int w, int h, unsigned tpage,
     unsigned clut, pc_ui_text_quad* quad);
 /* The same for a small-capital word's glyph (BATTLE vs_battle_renderTextRawColor's
  * strings in menus: WEAPON, HEAD, UNDEAD, ATTACK/STR, ...): with ui_text font and
@@ -184,7 +185,7 @@ int pc_ui_text_status_quad(const uint16_t* vram, const void* command, int u, int
  * the font's own advances and kerning, within the game's width (condensed beyond
  * ui_text_info_slack, opened by up to ui_text_info_tracking a gap, centred), in
  * either ui_text_layout. Found from the sprite's packet in guest RAM (no hook). */
-int pc_ui_text_word_quad(const uint16_t* vram, const void* command, int u, int v, int w, int h, unsigned tpage,
+int pc_ui_text_word_quad(pc_tex_view view, const void* command, int u, int v, int w, int h, unsigned tpage,
     unsigned clut, pc_ui_text_quad* quad);
 /* JSON (RPC ui_text {lines: true}): the lines laid out in the newest frame
  * that drew text: per glyph its character, the original glyph's position,
@@ -347,7 +348,7 @@ uint16_t pc_ui_dist_colour(uint32_t t, float d, const uint16_t* lut, float width
  * button_prompts masks): as drawn at `factor` texels a PS1 pixel, those
  * covered more than `least` (< 0: as the glyphs were before they were drawn
  * anti-aliased, a fiftieth, a quarter for icons). */
-void pc_ui_text_resolve(const uint16_t* vram, unsigned clut, uint32_t* texels, int count, int factor, float least);
+void pc_ui_text_resolve(pc_tex_view view, unsigned clut, uint32_t* texels, int count, int factor, float least);
 
 /* Icons from any TrueType file (button_prompts.c): the glyph's signed
  * distance field, made at first use and kept (NULL when the font or the

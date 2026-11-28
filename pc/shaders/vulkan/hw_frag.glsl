@@ -38,6 +38,7 @@ layout(location = 3) out vec4 shade_out;
 layout(location = 4) out vec4 material_out; // material_pack.glsl (lit textured 3D packets only)
 #include "vram.glsl"
 #include "tex_resources.glsl"
+#define TEXT_DIST_RESOURCE
 #include "text_dist.glsl"
 #include "emissive.glsl"
 #include "material.glsl"
@@ -106,7 +107,7 @@ void main() {
                 ivec2 o = v_ui * pc.ui_scale;
                 float d = text_distance(ui_atlas, v_uv * float(pc.ui_scale) + vec2(o), lo * pc.ui_scale + o,
                     (hi + 1) * pc.ui_scale - 1 + o);
-                text_alpha = text_colour(t, d, max(max(footprint.x, footprint.y), 1.0 / 64.0), clut, texel, t);
+                text_alpha = text_colour(t, d, max(max(footprint.x, footprint.y), 1.0 / 64.0), clut, (win & WINDOW_RESOURCE) != 0u, texel, t);
                 if (text_alpha < 0.002) discard;
             }
         } else {

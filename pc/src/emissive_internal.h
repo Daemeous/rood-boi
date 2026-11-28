@@ -126,7 +126,7 @@ void restore_paint_state(const std::string& text);
 void set_user_text(const std::string& text);
 
 /* Textures and the map */
-uint16_t vram_at(int x, int y);
+std::vector<uint16_t> clut_colours(unsigned tpage, unsigned clut); /* a CLUT's colours now (16 or 256; none at 16 bits) */
 uint16_t texel(unsigned u, unsigned v, unsigned tpage, unsigned clut, unsigned* index);
 std::string content_key(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1);
 std::string clut_key(unsigned tpage, unsigned clut);

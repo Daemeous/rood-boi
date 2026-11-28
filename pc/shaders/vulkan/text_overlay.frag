@@ -30,7 +30,7 @@ void main() {
     if ((t & 0x80000000u) == 0u) discard;
     float d = text_distance(ui_atlas, v_uv * float(s) + vec2(o), lo * s + o, (hi + 1) * s - 1 + o);
     vec3 texel;
-    float alpha = text_colour(t, d, max(max(footprint.x, footprint.y), 1.0 / 256.0), clut, texel, t);
+    float alpha = text_colour(t, d, max(max(footprint.x, footprint.y), 1.0 / 256.0), clut, false, texel, t);
     if (alpha < 0.002 || t == 0u) discard;
     bool semi = (flags & 4u) != 0u && (t & 0x8000u) != 0u;
     if ((pc.pass == 4 && semi) || (pc.pass == 5 && !semi)) discard;

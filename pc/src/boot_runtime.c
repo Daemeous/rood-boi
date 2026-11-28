@@ -8,6 +8,7 @@
 #include "platform.h" /* pc_replace_file */
 #include "frame_cost.h" /* ROOD_PERF sections */
 #include "hw_meter.h"
+#include "tex_provider.h" /* pc_renderer_tex_view */
 #include "hw_cmd.h" /* the walk records the renderer calls that need no answer (T1 R1) */ /* ROOD_HW_METER: the renderer hooks counted (T1 plan R0) */
 #include <stdio.h>
 #include <stdint.h>
@@ -75,6 +76,16 @@ extern const uint16_t* pc_hw_renderer_vram(void) __attribute__((weak));
 const uint16_t* pc_renderer_vram(void)
 {
     return &pc_hw_active && pc_hw_active && pc_hw_renderer_vram ? pc_hw_renderer_vram() : vram;
+}
+/* The same with its versions (tex_provider.h): what the readers that go through the provider's resources ask for. renderer_side: the caller is the
+ * renderer's own (the emissive sync); else a game-side caller gets a copy as of every record made so far. */
+extern pc_tex_view pc_hw_emissive_tex_view(int renderer_side) __attribute__((weak));
+pc_tex_view pc_renderer_tex_view(int renderer_side)
+{
+    pc_tex_view view = { vram, NULL };
+    if (&pc_hw_active && pc_hw_active && pc_hw_emissive_tex_view)
+        view = pc_hw_emissive_tex_view(renderer_side);
+    return view;
 }
 /* RPC vram poke: a rectangle set to one value, as a stream upload (the game's array, the event, the renderer's copy). */
 void pc_vram_transfer(int x, int y, int w, int h, void* data, int write);

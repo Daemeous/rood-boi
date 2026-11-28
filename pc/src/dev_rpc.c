@@ -2918,11 +2918,11 @@ static void handle_method(int fd, const char* request)
                 fail(fd, id, -32602, "render needs [tpage, clut, u0, v0, u1, v1] in a page, factor 1-16 and path");
                 return;
             }
-            extern const uint16_t* pc_renderer_vram(void);
+            extern pc_tex_view pc_renderer_tex_view(int);
             rw = (r[4] - r[2] + 1) * (int)factor, rh = (r[5] - r[3] + 1) * (int)factor;
             uint32_t* texels = malloc((size_t)rw * rh * sizeof *texels);
-            const uint16_t* vram = pc_renderer_vram();
-            rendered = texels && vram
+            pc_tex_view vram = pc_renderer_tex_view(0);
+            rendered = texels && vram.image
                     && pc_ui_text_render(vram, (unsigned)r[0], (unsigned)r[1], r[2], r[3], r[4], r[5], (int)factor,
                         texels);
             if (rendered) /* distance texels as the PS1 colours drawn at that factor */
@@ -3117,10 +3117,10 @@ static void handle_method(int fd, const char* request)
         int m[6];
         if (mask_param
             && sscanf(mask_param, " [ %d , %d , %d , %d , %d , %d ]", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]) == 6) {
-            extern const uint16_t* pc_renderer_vram(void);
+            extern pc_tex_view pc_renderer_tex_view(int);
             static unsigned char bits[256 * 256];
-            int n = pc_renderer_vram()
-                      ? pc_button_prompts_mask(pc_renderer_vram(), 12, 223u << 6 | 944 / 16, m[0], m[1], m[2], m[3], m[4],
+            int n = pc_renderer_tex_view(0).image
+                      ? pc_button_prompts_mask(pc_renderer_tex_view(0), 12, 223u << 6 | 944 / 16, m[0], m[1], m[2], m[3], m[4],
                             m[5], bits)
                       : 0;
             int w = n ? (m[2] - m[0] + 1) * m[4] : 0, h = w ? n / w : 0;

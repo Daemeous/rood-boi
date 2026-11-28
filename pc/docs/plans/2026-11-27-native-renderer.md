@@ -308,3 +308,27 @@ it stays for OpenGL (no captures) and the fallbacks above.
 
 `[tex] check`, vertices from the VRAM image / draws that fell under an own copy, before and after (per route: title, mainmenu, data, status, map): 15,012 / 2,224, 10,374 / 1,586, 12,021 / 1,586, 10,374 / 1,586, 10,374 / 1,586 became
 1,668 / 0, 858 / 0, 2,505 / 0, 858 / 0, 858 / 0. What is left is not the VRAM image sampled by a copy: text glyph triangles (ui_text atlas, CPU readers: out of scope) that carry no tex_note.
+
+## K6b done (2026-11-28): the CPU readers read the texture resources, not the VRAM image
+
+What changed. `tex_provider` holds the CPU side of the texture resources: `pc_tex_layer(view, tpage)` is a page's decoded 256 x 256 texels (CLUT indices, or colours at 16 bits), kept per versions block (the renderer's copy, the game
+side's copy and the emissive published copy are three) and decoded again only for the 16-row bands whose cells were written (the versions' epoch short-circuits a page when nothing was written since); `pc_tex_clut` copies a CLUT's colours;
+`pc_tex_colour_at` is one texel's colour. gpu_hw.c's `tex_fill_page` / `tex_fill_palette` take the GPU layer and slot from the same calls, so a page is decoded once for the GPU and every CPU reader. Converted: `ui_text` (7 entry
+points take a `pc_tex_view`), `button_prompts` and `ui_emotes` (the readers ui_upscale chains), `ui_upscale`'s decode, `emissive` (the raw `vram_at`, the `pc_native_vram` fallback and the unused `pc_hw_emissive_vram` are gone; the published
+copy is made only when the epoch moved, not every frame), `environment` (the panorama's and the solid backdrop's colours), `ptgi` (`vram_texel`) and the ray scene's cut-out test (`vk_rt.inc` `vrt_solid`: one layer and one CLUT a
+triangle). None of them indexes an image; tex_provider.c is the one place that reads it for a reader (the day the renderer owns layers and palettes this decode is what K9 replaces). New lint meter `vram_reader` (the raw-texel helpers
+of `vram_texels.h` outside the provider, the renderer and the VRAM module): 18 -> 1 (`button_roles.c`: the polygon walk's ○ / × swap reads the game's own array, on the game thread); `vram_pointer` 11 -> 9; `vram_readback` stays 16
+(those are the captures' fences, not readers).
+
+Glyph triangles. A glyph or icon drawn from distance texels samples `ui_atlas`; all it reads of VRAM is its CLUT (`text_dist.glsl` `text_colour`). They were counted as resource draws when `tex_note` succeeded, or as VRAM-image draws when an
+own copy was outstanding (the 858 to 1,668 vertices a route), but the shader fetched the CLUT from the VRAM image either way. `text_colour` now takes the palette from the palette resource (`texel_palette`) when the vertex carries
+WINDOW_RESOURCE, which `pc_hw_triangle` sets for a distance triangle when `tex_palette_ready` says the CLUT's palette is a current resource (an own copy under the page does not matter: the page is not read). The held-text overlay and OpenGL
+still fetch the CLUT from the VRAM image. `[tex] check`, textured vertices from the VRAM image (title, mainmenu, status): 1,668, 858, 858 -> 0, 0, 0.
+
+Measured against the build before: `build_compare --menus --present` (Vulkan, 4:3) 10 routes after the ui_text step (title, mainmenu, status, items, data, manual, map, score, setup, loot; 3,700 frames) and 7 after the
+ui_upscale step: 0 frames differ; paired_frames 0 regions drifted (every ratio 1.000), also with the path tracer on; ui_text, ui_upscale, button_prompts, emissive, glow, sky, atmosphere, gi, probe_gi, frame_cost, vk_validation_menu and
+interp_menu_2d smokes pass.
+
+Left. The decode itself still reads the renderer's VRAM image (and the game side's 2 MB copy and the emissive published copy of it); K9 feeds the layers from the converter or the loader instead. `button_roles.c` reads the game's array.
+`ui_emotes`, `button_prompts` and `screen_owner` were not on the plan's list and went with ui_text's chain (the first two) or already read through the provider (the third). The held-text overlay (`text_overlay.frag`) and the OpenGL
+text shader read the CLUT from the VRAM image.

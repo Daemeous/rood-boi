@@ -13,6 +13,7 @@
 #define ROOD_BUTTON_PROMPTS_H
 #include <stdint.h>
 #include <stdio.h>
+#include "tex_provider.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -103,18 +104,18 @@ unsigned pc_button_prompts_generation(void);
 /* 2D region [u0, u1] x [v0, v1] of page `tpage` / CLUT `clut` is (part of) a
  * button pictograph or sprite the icons replace now; *key identifies what it
  * shows (for the 2D atlas's cache). */
-int pc_button_prompts_classify(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_button_prompts_classify(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     uint64_t* key);
 /* The region's texels at `factor` per texel (PS1 colours, 0 transparent, row
  * by row); `pixel` texels per drawn pixel (internal resolution 1: blocks of
  * the atlas's factor drawn as one). 0 when it cannot be drawn. */
-int pc_button_prompts_render(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_button_prompts_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     int factor, int scale, uint32_t* out);
 
 /* Tests (RPC button_prompts mask): which texels pc_button_prompts_render
  * draws (1) for that region now, row by row into `mask`; its size, 0 when
  * nothing is drawn from an icon there. */
-int pc_button_prompts_mask(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_button_prompts_mask(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     int factor, int scale, unsigned char* mask);
 
 /* Settings lines (project_settings.cpp): 1 when `key` was ours

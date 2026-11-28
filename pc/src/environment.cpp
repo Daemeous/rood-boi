@@ -2,7 +2,7 @@
 // from the lighting layers' `env sun` and `env sky` items; the editor's
 // Atmosphere tab edits them (with a sun direction gizmo in the view), RPC
 // `environment` reads and sets them, the renderers read pc_env_gpu_get.
-#include "vram_texels.h"
+#include "tex_provider.h"
 #include "environment.h"
 
 #include <math.h>
@@ -63,7 +63,7 @@ typedef struct {
 extern char vs_field_legacyBackgroundTexturePage __attribute__((weak));
 extern unsigned char vs_field_isTiledBackgroundEnabled __attribute__((weak));
 extern vs_battle_backgroundLayout* vs_field_loadedBackgroundLayout __attribute__((weak));
-const uint16_t* pc_renderer_vram(void);
+pc_tex_view pc_renderer_tex_view(int renderer_side);
 }
 
 int pc_env_global = 1;
@@ -143,7 +143,7 @@ GameSky game_sky_read()
         const vs_battle_backgroundLayout* layout = vs_field_loadedBackgroundLayout;
         if ((unsigned)(layout->width - 1) >= 31 || (unsigned)(layout->height - 1) >= 31)
             return g;
-        const uint16_t* vram = pc_renderer_vram();
+        pc_tex_view vram = pc_renderer_tex_view(0);
         float rows[32][3] = {};
         int filled[32] = {};
         for (int r = 0; r < layout->height; r++) {
@@ -159,7 +159,7 @@ GameSky game_sky_read()
                 for (int v = t.y; v < t.y + t.h; v += 2)
                     for (int u = t.x; u < t.x + t.w; u += 2) {
                         /* (the background's colours sit in the CLUT row at (768, 238): clut word 238 << 6 | 48) */
-                        uint16_t col = (uint16_t)pc_tex_colour(vram, tpage, 238u << 6 | 48, u, v);
+                        uint16_t col = (uint16_t)pc_tex_colour_at(vram, tpage, 238u << 6 | 48, u, v);
                         if (!col)
                             continue; /* transparent */
                         tex[0] += (col & 31) * 8, tex[1] += ((col >> 5) & 31) * 8, tex[2] += ((col >> 10) & 31) * 8;
@@ -196,13 +196,13 @@ GameSky game_sky_read()
     } else if (vs_field_isSolidBackground) {
         /* vs_field_drawRoomBackground: a 320 x 240 POLY_FT4 at u,v 248..249 of tpage 0x11 (4-bit, texture
          * page x 64, y 256) through CLUT 0x38B1 (x 784, y 226), tinted 128 + 4 x D_800F1BB0. */
-        const uint16_t* vram = pc_renderer_vram();
+        pc_tex_view vram = pc_renderer_tex_view(0);
         float texel[3] = { 0, 0, 0 };
         int seen = 0;
         for (int v = 248; v < 250; v++)
             for (int u = 248; u < 250; u++) {
                 /* tpage 0x11 (4-bit, page x 64, y 256) through CLUT 0x38B1 (x 784, y 226) */
-                uint16_t c = (uint16_t)pc_tex_colour(vram, 0x11, 0x38B1, u, v);
+                uint16_t c = (uint16_t)pc_tex_colour_at(vram, 0x11, 0x38B1, u, v);
                 if (!c)
                     continue; /* transparent: not drawn */
                 texel[0] += (c & 31) * 8, texel[1] += ((c >> 5) & 31) * 8, texel[2] += ((c >> 10) & 31) * 8;

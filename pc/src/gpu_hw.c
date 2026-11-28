@@ -751,7 +751,6 @@ void pc_hw_vram_copy_now(uint16_t* dst, pc_tex_versions* versions)
 }
 static uint32_t tiles_for(int x0, int y0, int x1, int y1);
 /* emissive.cpp's VRAM (T1 R4d): the renderer's copy, current (the commands pending are applied), not a hook the walk counts. */
-const uint16_t* pc_hw_emissive_vram_now(void) { return pc_hw_active ? renderer_vram : native_vram; }
 pc_tex_view pc_hw_emissive_tex_view_now(void)
 {
     pc_tex_view view = { pc_hw_active ? renderer_vram : native_vram, pc_hw_active ? &rvram_versions : NULL };
@@ -924,7 +923,7 @@ static const char* draw_fragment_source =
     "                ivec2 o = v_ui * ui_scale;\n"
     "                float d = text_distance(ui_atlas, v_uv * float(ui_scale) + vec2(o), lo * ui_scale + o,\n"
     "                    (hi + 1) * ui_scale - 1 + o);\n"
-    "                text_alpha = text_colour(t, d, max(max(footprint.x, footprint.y), 1.0 / 64.0), clut, texel, t);\n"
+    "                text_alpha = text_colour(t, d, max(max(footprint.x, footprint.y), 1.0 / 64.0), clut, false, texel, t);\n"
     "                if (text_alpha < 0.002) discard;\n"
     "            }\n"
     "        } else {\n"
@@ -2108,16 +2107,11 @@ static int tex_alloc(uint8_t* bound, uint8_t* used, const uint32_t* stamp, int c
 }
 static int tex_fill_page(unsigned tpage, int layer, uint32_t version)
 {
-    static uint16_t texels[256 * 256];
     flush(); /* what is batched samples the table as it is: drawn before it moves on (as the VRAM image's uploads are) */
     int phys = tex_alloc(tex_phys_bound, tex_phys_used, tex_phys_stamp, TEX_POOL, &tex_phys_cursor);
     if (phys < 0)
         return 0;
-    int depth = pc_tex_depth(tpage), tx = pc_tex_page_x(tpage), ty = pc_tex_page_y(tpage);
-    for (int v = 0; v < 256; v++)
-        for (int u = 0; u < 256; u++)
-            texels[v * 256 + u] = (uint16_t)pc_tex_index_at(rvram, depth > 2 ? 2 : depth, tx, ty, u, v);
-    pc_vk_hw_tex_page(phys, texels);
+    pc_vk_hw_tex_page(phys, pc_tex_layer(renderer_view(), tpage)); /* (the CPU-side layer the readers share: decoded once, by band, as the versions move) */
     pc_vk_hw_tex_bind_layer(layer, phys);
     if (tex_layer_phys[layer])
         tex_phys_bound[tex_layer_phys[layer] - 1] = 0;
@@ -2141,9 +2135,7 @@ static int tex_fill_palette(unsigned tpage, unsigned clut, uint32_t version)
     if (fresh < 0)
         return -1;
     uint16_t colours[256] = { 0 };
-    int cx = (int)(clut & 63) * 16, cy = (int)(clut >> 6 & 511);
-    for (int i = 0; i < (wide ? 256 : 16); i++)
-        colours[i] = (uint16_t)pc_vram_at(rvram, cx + i, cy);
+    pc_tex_clut(renderer_view(), clut, wide, colours);
     pc_vk_hw_tex_palette(fresh, colours);
     pc_vk_hw_tex_bind_palette(clut, wide, fresh);
     if (slot >= 0)
@@ -2425,6 +2417,7 @@ static void tex_restore(void)
 static void tex_frame(uint32_t recording_seq, uint32_t newest_seq) { tex_stamp_now = recording_seq, tex_keep = newest_seq; }
 #else
 static int tex_pure;
+static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window) { (void)tpage, (void)clut, (void)window; return 0; }
 static void tex_note(unsigned tpage, unsigned clut, unsigned window, const int box[4]) { (void)tpage, (void)clut, (void)window, (void)box; }
 static void tex_use(unsigned tpage, unsigned clut, uint32_t epoch, res_bind* out, int max, int* count) { (void)tpage, (void)clut, (void)epoch, (void)out, (void)max, (void)count; }
 static void tex_rebind(const res_bind* binds, int count) { (void)binds, (void)count; }
@@ -2759,6 +2752,10 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             }
             tex_note(tpage, clut, window, box); /* (a draw that samples the frame stays on the VRAM image) */
         }
+        /* A glyph or icon drawn from distance texels samples the atlas, not the page: all it reads of VRAM is its CLUT (the shader's text_colour), so it is a resource
+         * draw when the palette is a current resource, whatever lies under the page (an own copy, a page not ready). */
+        if (distance && pc_tex_depth(tpage) < 2)
+            tex_pure = tex_palette_ready(tpage, clut, window);
     }
     uint8_t flags = (uint8_t)((textured ? FLAG_TEXTURED : 0) | (textured && (code & 1) ? FLAG_RAW : 0)
         | (semi || exact_cover ? FLAG_SEMI : 0) | (mask_set ? FLAG_MASK : 0) | (exact_cover ? FLAG_COVER : 0)
@@ -3068,7 +3065,7 @@ static void text_run_flush(void)
     rsuppress = 0;
     /* Each glyph in its cell (ui_text_layout glyph), then as lines (line). */
     for (int mode = PC_UI_TEXT_LAYOUT_GLYPH; mode <= PC_UI_TEXT_LAYOUT_LINE; mode++) {
-        pc_ui_text_layout_run(renderer_vram, infos, count, pc_hw_scale, mode, quads);
+        pc_ui_text_layout_run(renderer_view(), infos, count, pc_hw_scale, mode, quads);
         triangle_tag = mode == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_LINE : TEXT_TAG_CELL;
         text_emit(count, quads);
     }
@@ -3142,7 +3139,7 @@ int pc_hw_text_quad_decide(int emitting, const float* xy, const int* uv, unsigne
     if (uv[2] != u0 + 12 || uv[3] != v0 || uv[4] != u0 || uv[5] != v0 + 12 || uv[6] != u0 + 12 || uv[7] != v0 + 12)
         return 0; /* not a whole cell, upright */
     float k = (x1 - x0) / 12.0f;
-    if (fabsf((y1 - y0) / 12.0f - k) > 0.01f * k || !pc_ui_text_piece(renderer_vram, tpage, clut, u0, v0, 12, 12))
+    if (fabsf((y1 - y0) / 12.0f - k) > 0.01f * k || !pc_ui_text_piece(renderer_view(), tpage, clut, u0, v0, 12, 12))
         return 0;
     *info = (pc_ui_text_piece_info){ x0, y0, k, u0, v0, 12, tpage, clut, { clip[0], clip[1], clip[2], clip[3] } };
     return 1;
@@ -3170,8 +3167,8 @@ static int status_rect(int x, int y, int w, int h, int u, int v, unsigned rgb, u
 {
     pc_ui_text_quad q;
     const void* command = &pc_gpu_command ? pc_gpu_command : NULL;
-    if (!pc_ui_text_status_quad(renderer_vram, command, u, v, w, h, tpage, clut, &q)
-        && !pc_ui_text_word_quad(renderer_vram, command, u, v, w, h, tpage, clut, &q))
+    if (!pc_ui_text_status_quad(renderer_view(), command, u, v, w, h, tpage, clut, &q)
+        && !pc_ui_text_word_quad(renderer_view(), command, u, v, w, h, tpage, clut, &q))
         return 0;
     triangle_tag = TEXT_TAG_GLYPH;
     rect_triangles(x, y, w, h, u, v, rgb, code, tpage, clut, window, clip, mask_set, mask_check);
@@ -3244,7 +3241,7 @@ void pc_hw_rect(int x, int y, int w, int h, int u, int v, unsigned rgb, unsigned
         && status_rect(x, y, w, h, u, v, rgb, code, tpage, clut, window, clip, mask_set, mask_check))
         return;
     if (!text_emitting && pc_hw_active && !rsuppress && (code & 4) && pc_ui_text_layout_on(pc_hw_scale)
-        && pc_ui_text_piece(renderer_vram, tpage, clut, u, v, w, h)) {
+        && pc_ui_text_piece(renderer_view(), tpage, clut, u, v, w, h)) {
         pc_ui_text_piece_info info = { (float)x, (float)y, 1.0f, u, v, h, tpage, clut,
             { clip[0], clip[1], clip[2], clip[3] } };
         text_piece_add(&info, 1, rgb, code, window, mask_set, mask_check);
@@ -6078,7 +6075,7 @@ static const char* overlay_fragment_source =
     "    if ((t & 0x80000000u) == 0u) discard;\n"
     "    float d = text_distance(ui_atlas, v_uv * float(s) + vec2(o), lo * s + o, (hi + 1) * s - 1 + o);\n"
     "    vec3 texel;\n"
-    "    float alpha = text_colour(t, d, max(max(footprint.x, footprint.y), 1.0 / 256.0), clut, texel, t);\n"
+    "    float alpha = text_colour(t, d, max(max(footprint.x, footprint.y), 1.0 / 256.0), clut, false, texel, t);\n"
     "    if (alpha < 0.002 || t == 0u) discard;\n"
     "    bool semi = (flags & 4u) != 0u && (t & 0x8000u) != 0u;\n"
     "    if ((pass == 4 && semi) || (pass == 5 && !semi)) discard;\n"

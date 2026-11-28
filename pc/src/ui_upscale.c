@@ -28,7 +28,7 @@
  * (render-to-texture: screen effects sample the framebuffer) and regions
  * whose content changes on most frames (bypassed for a while) stay nearest. */
 #define _POSIX_C_SOURCE 200809L
-#include "vram_texels.h"
+#include "tex_provider.h"
 #include "gl_api.h"
 #include "ui_upscale.h"
 #include "ui_text.h" /* ui_text font: glyph regions drawn from a font instead of magnified */
@@ -463,14 +463,20 @@ static uint64_t mix64(uint64_t h)
     return h;
 }
 /* The region's texels as PS1 colours (row by row) and their content hash. */
-static uint64_t decode(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int w, int h,
+static uint64_t decode(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int w, int h,
     uint16_t* out)
 {
     uint64_t hash = 0x9e3779b97f4a7c15ull ^ ((uint64_t)w << 32 | (uint64_t)h);
+    int depth = (int)(tpage >> 7 & 3);
+    const uint16_t* layer = pc_tex_layer(view, tpage);
+    uint16_t palette[256];
+    if (depth < 2)
+        pc_tex_clut(view, clut, depth == 1, palette);
     for (int y = 0; y < h; y++) {
         uint16_t* o = out + y * w;
+        const uint16_t* row = layer + ((v0 + y) & 255) * 256;
         for (int x = 0; x < w; x++)
-            o[x] = (uint16_t)pc_tex_colour(vram, tpage, clut, u0 + x, v0 + y);
+            o[x] = depth >= 2 ? row[(u0 + x) & 255] : palette[row[(u0 + x) & 255]];
         /* Four texels at a time into the hash. */
         for (int x = 0; x < w; x += 4) {
             uint64_t word = 0;
@@ -529,19 +535,18 @@ static uint16_t decode_buffer[256 * 256];
 int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, unsigned window, int u0, int v0,
     int u1, int v1, int scale, int16_t offset[2])
 {
-    const uint16_t* vram = view.image;
-    if (!vram || (window & 0x3ff) || u0 < 0 || v0 < 0 || u1 > 255 || v1 > 255 || u1 < u0 || v1 < v0)
+    if (!view.image || (window & 0x3ff) || u0 < 0 || v0 < 0 || u1 > 255 || v1 > 255 || u1 < u0 || v1 < v0)
         return 0;
     /* ui_text: a glyph the font draws (whatever ui_upscale is). */
     uint64_t glyph_key = 0;
     /* button_prompts: a PS1 button drawn as the bound key or gamepad button
      * (at internal resolution 1 too: a 2x atlas whose blocks are uniform). */
-    int prompt = pc_button_prompts_classify(vram, tpage, clut, u0, v0, u1, v1, &glyph_key);
+    int prompt = pc_button_prompts_classify(view, tpage, clut, u0, v0, u1, v1, &glyph_key);
     /* ui_bubbles vector, ui_text font: the emote bubbles over actors. */
     int emote = !prompt && (pc_ui_bubbles || pc_ui_text)
-             && pc_ui_emote_classify(vram, tpage, clut, u0, v0, u1, v1, &glyph_key);
+             && pc_ui_emote_classify(view, tpage, clut, u0, v0, u1, v1, &glyph_key);
     int text = prompt || emote
-            || (pc_ui_text && pc_ui_text_classify(vram, tpage, clut, u0, v0, u1, v1, &glyph_key));
+            || (pc_ui_text && pc_ui_text_classify(view, tpage, clut, u0, v0, u1, v1, &glyph_key));
     int factor = text ? factor_for(scale) : pc_ui_upscale_factor(scale);
     if (!factor)
         return 0;
@@ -634,7 +639,7 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, unsign
             return 0;
         }
     }
-    uint64_t hash = decode(vram, tpage, clut, u0, v0, w, h, decode_buffer);
+    uint64_t hash = decode(view, tpage, clut, u0, v0, w, h, decode_buffer);
     if (text) /* the glyph, where it sits in the page (strips of different glyphs can match) and the fonts */
         hash = mix64(hash ^ glyph_key ^ ((uint64_t)u0 | (uint64_t)v0 << 8 | (uint64_t)u1 << 16 | (uint64_t)v1 << 24
                                             | (uint64_t)(clut & 0xffff) << 32)) | 1;
@@ -688,9 +693,9 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, unsign
         if (text) {
             texels = malloc((size_t)w * factor * h * factor * sizeof *texels);
             if (!texels
-                || !(prompt  ? pc_button_prompts_render(vram, tpage, clut, u0, v0, u1, v1, factor, scale, texels)
-                     : emote ? pc_ui_emote_render(vram, tpage, clut, u0, v0, u1, v1, factor, texels)
-                             : pc_ui_text_render(vram, tpage, clut, u0, v0, u1, v1, factor, texels))) {
+                || !(prompt  ? pc_button_prompts_render(view, tpage, clut, u0, v0, u1, v1, factor, scale, texels)
+                     : emote ? pc_ui_emote_render(view, tpage, clut, u0, v0, u1, v1, factor, texels)
+                             : pc_ui_text_render(view, tpage, clut, u0, v0, u1, v1, factor, texels))) {
                 free(texels);
                 loc->hash = 0;
                 frame_ms_acc += now_ms() - start;

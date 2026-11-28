@@ -354,21 +354,22 @@ static VkAccelerationStructureGeometryKHR vrt_geometry(VkDeviceAddress triangles
 /* A room triangle no ray can pass: untextured, or no clear (0) or, when
  * semi-transparent, translucent (STP) texel among those its UVs cover (as
  * rt_common.glsl surface_texel samples them). */
-extern const uint16_t* pc_hw_renderer_vram(void);
-static int vrt_vram_texel(const uint16_t* vram, int u, int v, unsigned tpage, unsigned clut)
-{
-    return (int)pc_tex_colour(vram, tpage, clut, u, v);
-}
-static int vrt_solid(const gpu_triangle* t, const uint16_t* vram)
+extern pc_tex_view pc_renderer_tex_view(int renderer_side);
+static int vrt_solid(const gpu_triangle* t, pc_tex_view view)
 {
     if (!(t->info[3] & 1u))
         return 1;
-    if (!vram)
+    if (!view.image)
         return 0;
     float u[3] = { (float)(t->info[0] & 255), (float)(t->info[0] >> 16 & 255), (float)(t->info[1] & 255) };
     float v[3] = { (float)(t->info[0] >> 8 & 255), (float)(t->info[0] >> 24), (float)(t->info[1] >> 8 & 255) };
     unsigned tpage = t->info[1] >> 16 & 0x7fff, clut = t->info[2] & 0xffff;
     int semi = (t->info[3] & 4u) != 0;
+    int depth = (int)(tpage >> 7 & 3);
+    const uint16_t* layer = pc_tex_layer(view, tpage);
+    uint16_t palette[256];
+    if (depth < 2)
+        pc_tex_clut(view, clut, depth == 1, palette);
     float area = (u[1] - u[0]) * (v[2] - v[0]) - (u[2] - u[0]) * (v[1] - v[0]);
     int u0 = (int)fminf(u[0], fminf(u[1], u[2])), u1 = (int)fmaxf(u[0], fmaxf(u[1], u[2]));
     int v0 = (int)fminf(v[0], fminf(v[1], v[2])), v1 = (int)fmaxf(v[0], fmaxf(v[1], v[2]));
@@ -388,7 +389,7 @@ static int vrt_solid(const gpu_triangle* t, const uint16_t* vram)
             }
             if (!covered)
                 continue;
-            int c = vrt_vram_texel(vram, x, y, tpage, clut);
+            int c = depth >= 2 ? layer[(y & 255) * 256 + (x & 255)] : palette[layer[(y & 255) * 256 + (x & 255)]];
             if (c == 0 || (semi && (c & 0x8000)))
                 return 0;
         }
@@ -516,7 +517,7 @@ static int vrt_room(void)
     }
     room_triangles = triangle_count;
     /* Opaque first (stable within each part). */
-    const uint16_t* vram = pc_hw_renderer_vram();
+    pc_tex_view view = pc_renderer_tex_view(0);
     gpu_triangle* sorted = malloc((size_t)(room_triangles ? room_triangles : 1) * sizeof *sorted);
     if (!sorted)
         return 0;
@@ -524,7 +525,7 @@ static int vrt_room(void)
     int* where = malloc((size_t)(room_triangles ? room_triangles : 1) * sizeof *where);
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < room_triangles; i++)
-            if (vrt_solid(&triangles[i], vram) == !pass) {
+            if (vrt_solid(&triangles[i], view) == !pass) {
                 if (where)
                     where[i] = opaque + cutout;
                 sorted[opaque + cutout] = triangles[i];

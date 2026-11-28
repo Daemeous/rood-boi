@@ -64,6 +64,20 @@ size_t pc_tex_box_indices(pc_tex_view view, const pc_tex_sampling* sampling, uin
 size_t pc_tex_palette_colours(pc_tex_view view, const pc_tex_sampling* sampling, uint16_t* out, size_t max);
 /* The colour of texel (u, v) of the sampling's page (through its palette), as the hardware reads it. */
 unsigned pc_tex_texel(pc_tex_view view, const pc_tex_sampling* sampling, int u, int v);
+
+/* The texture resources on the CPU side: what a reader that recognises, lays out or hashes an image reads, so that it never indexes a VRAM image itself.
+ * pc_tex_layer: the decoded texels of the page `tpage` names (256 x 256 halfwords, row stride 256: CLUT indices for 4- and 8-bit pages, colours for
+ * 16-bit ones), current as of the view's versions. A layer is kept per view (each versions block has its own set) and only the 16-row bands whose cells
+ * were written since are decoded again, so a page that is not rewritten costs a version check; GPU layers are filled from the same decode (gpu_hw.c
+ * tex_fill_page). The pointer holds until the next call for the same page on the same view; a view without versions decodes into a short ring of
+ * scratch layers instead (never kept). pc_tex_clut: the CLUT's 16 (or, `wide`, 256) colours, copied into `out`. This file is the only place that reads
+ * the image for a reader: the day the renderer owns the layers and palettes as resources, the decode below is what changes. */
+const uint16_t* pc_tex_layer(pc_tex_view view, unsigned tpage);
+void pc_tex_clut(pc_tex_view view, unsigned clut, int wide, uint16_t* out);
+/* The colour of texel (u, v) (wrapped to the page) of the page `tpage` names through CLUT `clut`: what the hardware reads, for a reader that needs one. */
+unsigned pc_tex_colour_at(pc_tex_view view, unsigned tpage, unsigned clut, int u, int v);
+/* The page word of a 4-bit page at (x, y) (halfwords; y 0 or 256). */
+static inline unsigned pc_tex_tpage4(int x, int y) { return (unsigned)(x >> 6 & 15) | (unsigned)(y >> 8 & 1) << 4; }
 #ifdef __cplusplus
 }
 #endif

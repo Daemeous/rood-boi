@@ -35,7 +35,7 @@
  * battle's status words (SLOW!, 3 CHAINS) as whole words in the status style
  * ("status words"). Every style field is a setting ("settings" below). */
 #define _POSIX_C_SOURCE 200809L
-#include "vram_texels.h"
+#include "tex_provider.h"
 #include "psx_types.h"
 #include "ui_text.h"
 #include "draw_items.h"
@@ -203,9 +203,10 @@ uint16_t pc_ui_dist_colour(uint32_t t, float d, const uint16_t* lut, float width
     return blend555(lut[1], b, body);
 }
 
-void pc_ui_text_resolve(const uint16_t* vram, unsigned clut, uint32_t* texels, int count, int factor, float least)
+void pc_ui_text_resolve(pc_tex_view view, unsigned clut, uint32_t* texels, int count, int factor, float least)
 {
-    const uint16_t* lut = pc_vram_clut(vram, clut);
+    uint16_t lut[16];
+    pc_tex_clut(view, clut, 0, lut);
     for (int i = 0; i < count; i++) {
         float c;
         uint32_t t = texels[i];
@@ -545,9 +546,9 @@ static int digits_sign(int code, int u, int v, int w, glyph_info* g)
  * HP / MP separator), outlined like the digits. */
 #define BULLET 0x2022u
 
-static int page_index(const uint16_t* vram, int page_x, int u, int v)
+static int page_index(pc_tex_view view, int page_x, int u, int v)
 {
-    return (int)pc_tex_index_at(vram, 0, page_x, 0, u, v);
+    return (int)pc_tex_layer(view, pc_tex_tpage4(page_x, 0))[(v & 255) * 256 + (u & 255)];
 }
 /* The game's small-capital tables (BATTLE.PRG's data, native objects the import link defines): 4-bit widths and page positions of ' '..'Z'. */
 extern unsigned char vs_render_compactGlyphWidths[32], vs_render_compactGlyphIndices[0x3c], vs_battle_characterWidths[];
@@ -685,12 +686,12 @@ static int identify(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v
 
 /* Ink box of a glyph box (texels with index >= threshold): x0, y0, x1, y1
  * relative to the box, exclusive ends; 0 when empty. */
-static int ink(const uint16_t* vram, int page_x, int u, int v, int w, int h, int threshold, int box[4])
+static int ink(pc_tex_view view, int page_x, int u, int v, int w, int h, int threshold, int box[4])
 {
     box[0] = w, box[1] = h, box[2] = box[3] = 0;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++)
-            if (page_index(vram, page_x, u + x, v + y) >= threshold) {
+            if (page_index(view, page_x, u + x, v + y) >= threshold) {
                 box[0] = x < box[0] ? x : box[0], box[1] = y < box[1] ? y : box[1];
                 box[2] = x + 1 > box[2] ? x + 1 : box[2], box[3] = y + 1 > box[3] ? y + 1 : box[3];
             }
@@ -733,9 +734,9 @@ void pc_ui_text_forget_signs(void)
     popup_glyphs = 0;
 }
 
-static int texel4(const uint16_t* vram, int page_x, int page_y, int u, int v)
+static int texel4(pc_tex_view view, int page_x, int page_y, int u, int v)
 {
-    return (int)pc_tex_index_at(vram, 0, page_x, page_y, u, v);
+    return (int)pc_tex_layer(view, pc_tex_tpage4(page_x, page_y))[(v & 255) * 256 + (u & 255)];
 }
 
 unsigned pc_ui_text_glyph_at(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1)
@@ -762,16 +763,16 @@ const char* pc_ui_text_label_at(int page_x, int page_y, int u0, int v0, int u1, 
     return best;
 }
 
-static uint32_t label_hash(const uint16_t* vram, const pc_ui_label* l)
+static uint32_t label_hash(pc_tex_view view, const pc_ui_label* l)
 {
     uint32_t h = 2166136261u;
     for (int v = l->v0; v <= l->v1; v++)
         for (int u = l->u0; u <= l->u1; u++)
-            h = (h ^ (uint32_t)texel4(vram, l->page_x, l->page_y, u, v)) * 16777619u;
+            h = (h ^ (uint32_t)texel4(view, l->page_x, l->page_y, u, v)) * 16777619u;
     return h;
 }
 
-static int find_labels(const uint16_t* vram, unsigned tpage, int u0, int v0, int u1, int v1,
+static int find_labels(pc_tex_view view, unsigned tpage, int u0, int v0, int u1, int v1,
     int found[MAX_REGION_LABELS])
 {
     if ((tpage >> 7 & 3) != 0)
@@ -781,7 +782,7 @@ static int find_labels(const uint16_t* vram, unsigned tpage, int u0, int v0, int
         const pc_ui_label* l = &labels[i];
         if (l->page_x != page_x || l->page_y != page_y || l->u0 > u1 || l->u1 < u0 || l->v0 > v1 || l->v1 < v0)
             continue;
-        if (n == MAX_REGION_LABELS || label_hash(vram, l) != l->hash)
+        if (n == MAX_REGION_LABELS || label_hash(view, l) != l->hash)
             return 0;
         found[n++] = i;
     }
@@ -790,7 +791,7 @@ static int find_labels(const uint16_t* vram, unsigned tpage, int u0, int v0, int
     /* Nothing else in the region: all its ink is the words'. */
     for (int v = v0; v <= v1; v++)
         for (int u = u0; u <= u1; u++) {
-            if (!texel4(vram, page_x, page_y, u, v))
+            if (!texel4(view, page_x, page_y, u, v))
                 continue;
             int inside = 0;
             for (int k = 0; k < n && !inside; k++) {
@@ -839,12 +840,13 @@ static int luma555(uint16_t c) { return (c & 31) * 299 + (c >> 5 & 31) * 587 + (
 
 /* `region` (u0, v0, u1, v1): the texels the game draws the word in; with the
  * label's own box it bounds where the word's ink (and its outline) may go. */
-static int label_layout_make(const uint16_t* vram, unsigned clut, const pc_ui_label* l, const int region[4],
+static int label_layout_make(pc_tex_view view, unsigned clut, const pc_ui_label* l, const int region[4],
     label_layout* o)
 {
     const pc_ui_text_style* st = &pc_ui_text_styles[PC_UI_TEXT_LABELS];
     font_file* f = font_for(st->font);
-    const uint16_t* lut = pc_vram_clut(vram, clut);
+    uint16_t lut[16];
+    pc_tex_clut(view, clut, 0, lut);
     memset(o, 0, sizeof *o);
     o->l = l;
     if (!f || l->v1 - l->v0 >= 32)
@@ -855,7 +857,7 @@ static int label_layout_make(const uint16_t* vram, unsigned clut, const pc_ui_la
     for (int u = l->u0; u <= l->u1; u++) {
         int bottom = -1;
         for (int v = l->v0; v <= l->v1; v++) {
-            int i = texel4(vram, l->page_x, l->page_y, u, v);
+            int i = texel4(view, l->page_x, l->page_y, u, v);
             if (i >= LABEL_BODY) {
                 bx0 = u < bx0 ? u : bx0, bx1 = u > bx1 ? u : bx1, top = v < top ? v : top;
                 bottom = v;
@@ -881,7 +883,7 @@ static int label_layout_make(const uint16_t* vram, unsigned clut, const pc_ui_la
     int counts[16] = { 0 }, mode = 0;
     for (int v = l->v0; v <= l->v1; v++)
         for (int u = l->u0; u <= l->u1; u++) {
-            int i = texel4(vram, l->page_x, l->page_y, u, v);
+            int i = texel4(view, l->page_x, l->page_y, u, v);
             if (i >= LABEL_BODY)
                 ++counts[i];
         }
@@ -899,7 +901,7 @@ static int label_layout_make(const uint16_t* vram, unsigned clut, const pc_ui_la
         int by1 = top;
         for (int v = l->v0; v <= l->v1; v++)
             for (int u = l->u0; u <= l->u1; u++)
-                if (texel4(vram, l->page_x, l->page_y, u, v) >= LABEL_BODY)
+                if (texel4(view, l->page_x, l->page_y, u, v) >= LABEL_BODY)
                     by1 = v > by1 ? v : by1;
         o->disc = 1;
         o->disc_x = (bx0 + bx1 + 1) * 0.5f, o->disc_y = (top + by1 + 1) * 0.5f;
@@ -972,15 +974,15 @@ static int label_layout_make(const uint16_t* vram, unsigned clut, const pc_ui_la
     return 1;
 }
 
-static int render_labels(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+static int render_labels(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     int factor, uint32_t* out)
 {
     int found[MAX_REGION_LABELS];
-    int n = find_labels(vram, tpage, u0, v0, u1, v1, found);
+    int n = find_labels(view, tpage, u0, v0, u1, v1, found);
     static label_layout layouts[MAX_REGION_LABELS];
     int region[4] = { u0, v0, u1, v1 };
     for (int k = 0; k < n; k++)
-        if (!label_layout_make(vram, clut, &labels[found[k]], region, &layouts[k]))
+        if (!label_layout_make(view, clut, &labels[found[k]], region, &layouts[k]))
             return 0;
     if (n <= 0)
         return 0;
@@ -1029,18 +1031,18 @@ static int render_labels(const uint16_t* vram, unsigned tpage, unsigned clut, in
     return 1;
 }
 
-int pc_ui_text_classify(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_ui_text_classify(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     uint64_t* key)
 {
     glyph_info g;
     static int debug = -1;
     if (debug < 0)
         debug = getenv("ROOD_UI_DEBUG") ? atoi(getenv("ROOD_UI_DEBUG")) : 0;
-    if (pc_ui_text != PC_UI_TEXT_FONT || !vram)
+    if (pc_ui_text != PC_UI_TEXT_FONT || !view.image)
         return 0;
     if (!identify(tpage, clut, u0, v0, u1, v1, &g)) {
         int found[MAX_REGION_LABELS];
-        int n = find_labels(vram, tpage, u0, v0, u1, v1, found);
+        int n = find_labels(view, tpage, u0, v0, u1, v1, found);
         if (n > 0 && field(PC_UI_TEXT_LABELS, 'H')) {
             if (debug > 2) /* ROOD_UI_DEBUG=3: labels drawn from the font */
                 fprintf(stderr, "[ui] label %s%s: page %x clut %d,%d uv %d,%d..%d,%d\n", labels[found[0]].text,
@@ -1245,12 +1247,12 @@ static float digit_scale(int style, float s, float aspect, float room)
     return s;
 }
 
-int pc_ui_text_render(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_ui_text_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     int factor, uint32_t* out)
 {
     glyph_info g;
     if (!identify(tpage, clut, u0, v0, u1, v1, &g)) {
-        if (render_labels(vram, tpage, clut, u0, v0, u1, v1, factor, out)) {
+        if (render_labels(view, tpage, clut, u0, v0, u1, v1, factor, out)) {
             ++stats.regions;
             ++stats.labels;
             return 1;
@@ -1265,8 +1267,8 @@ int pc_ui_text_render(const uint16_t* vram, unsigned tpage, unsigned clut, int u
     const glyph_field* f = bullet ? field(g.style, '0') : field(g.style, small ? upper(g.codepoint) : g.codepoint);
     const glyph_field* h = field(g.style, 'H');
     int box[4], ref[4], xbox[4];
-    if (!f || !h || !ink(vram, page_x, g.box_u, g.box_v, g.box_w, g.box_h, g.threshold, box)
-        || !ink(vram, page_x, g.ref_u, g.ref_v, g.ref_w, g.ref_h, g.threshold, ref)) {
+    if (!f || !h || !ink(view, page_x, g.box_u, g.box_v, g.box_w, g.box_h, g.threshold, box)
+        || !ink(view, page_x, g.ref_u, g.ref_v, g.ref_w, g.ref_h, g.threshold, ref)) {
         ++stats.failed;
         return 0;
     }
@@ -1274,7 +1276,7 @@ int pc_ui_text_render(const uint16_t* vram, unsigned tpage, unsigned clut, int u
      * capitals: its x's). */
     float base = (float)ref[3], height = (float)(ref[3] - ref[1]);
     float cap = g.style == PC_UI_TEXT_DIGITS ? (field(g.style, '0') ? field(g.style, '0')->top : h->top) : h->top;
-    if (small && ink(vram, page_x, g.small_u, g.small_v, 12, 12, g.threshold, xbox))
+    if (small && ink(view, page_x, g.small_u, g.small_v, 12, 12, g.threshold, xbox))
         base = (float)xbox[3], height = (float)(xbox[3] - xbox[1]);
     if (height < 1 || cap <= 0) {
         ++stats.failed;
@@ -1350,7 +1352,7 @@ int pc_ui_text_render(const uint16_t* vram, unsigned tpage, unsigned clut, int u
     int hi = 0;
     for (int y = 0; y < g.box_h; y++)
         for (int x = 0; x < g.box_w; x++) {
-            int i = page_index(vram, page_x, g.box_u + x, g.box_v + y);
+            int i = page_index(view, page_x, g.box_u + x, g.box_v + y);
             hi = i > hi ? i : hi;
         }
     int lo = st->outline ? 2 : 1;
@@ -1363,15 +1365,16 @@ int pc_ui_text_render(const uint16_t* vram, unsigned tpage, unsigned clut, int u
          * colours (their CLUT, 832,223: the small 0's brightest inside its
          * outline, index 1) as the nearest of its own, a label's texels
          * (outline into lettering). */
-        const uint16_t* own = pc_vram_clut(vram, clut);
-        const uint16_t* digits = pc_vram_row(vram, 223) + 832;
+        uint16_t own[16], digits[16];
+        pc_tex_clut(view, clut, 0, own);
+        pc_tex_clut(view, 223u << 6 | 832 / 16, 0, digits);
         int top = 0;
         for (int y = 0; y < 10; y++)
             for (int x = 0; x < 6; x++) {
-                int i = page_index(vram, page_x, x, y);
+                int i = page_index(view, page_x, x, y);
                 top = i > top ? i : top;
             }
-        if (own != digits && top > 1) {
+        if ((clut & 0x7fff) != (223u << 6 | 832 / 16) && top > 1) {
             int pick[2] = { 1, hi };
             for (int k = 0; k < 2; k++) {
                 int want = digits[k ? top : 1], best = 1 << 30;
@@ -1588,10 +1591,10 @@ int pc_ui_text_piece_call(const void* command, pc_ui_text_piece_info* info)
     return 1;
 }
 
-int pc_ui_text_piece(const uint16_t* vram, unsigned tpage, unsigned clut, int u, int v, int w, int h)
+int pc_ui_text_piece(pc_tex_view view, unsigned tpage, unsigned clut, int u, int v, int w, int h)
 {
     glyph_info g;
-    if (!vram || w != 12 || h < 1 || h > 12 || !identify(tpage, clut, u, v, u + w - 1, v + h - 1, &g))
+    if (!view.image || w != 12 || h < 1 || h > 12 || !identify(tpage, clut, u, v, u + w - 1, v + h - 1, &g))
         return 0;
     if ((g.style != PC_UI_TEXT_DIALOGUE && g.style != PC_UI_TEXT_MENU) || u != g.box_u)
         return 0;
@@ -1612,7 +1615,7 @@ typedef struct {
     int hi;                  /* the highest CLUT index the original uses */
 } glyph_metrics;
 
-static int metrics(const uint16_t* vram, unsigned tpage, unsigned clut, int u, int v, int h, glyph_metrics* m)
+static int metrics(pc_tex_view view, unsigned tpage, unsigned clut, int u, int v, int h, glyph_metrics* m)
 {
     memset(m, 0, sizeof *m);
     if (!identify(tpage, clut, u, v, u + 11, v + h - 1, &m->g))
@@ -1626,11 +1629,11 @@ static int metrics(const uint16_t* vram, unsigned tpage, unsigned clut, int u, i
     m->font = font_for(st->font);
     int page_x = (int)(tpage & 15) * 64, ref[4], xbox[4];
     if (!m->f || !cap || !m->font || cap->top <= 0
-        || !ink(vram, page_x, g->box_u, g->box_v, g->box_w, g->box_h, g->threshold, m->ink)
-        || !ink(vram, page_x, g->ref_u, g->ref_v, g->ref_w, g->ref_h, g->threshold, ref))
+        || !ink(view, page_x, g->box_u, g->box_v, g->box_w, g->box_h, g->threshold, m->ink)
+        || !ink(view, page_x, g->ref_u, g->ref_v, g->ref_w, g->ref_h, g->threshold, ref))
         return 0;
     float base = (float)ref[3], height = (float)(ref[3] - ref[1]);
-    if (small && ink(vram, page_x, g->small_u, g->small_v, 12, 12, g->threshold, xbox))
+    if (small && ink(view, page_x, g->small_u, g->small_v, 12, 12, g->threshold, xbox))
         base = (float)xbox[3], height = (float)(xbox[3] - xbox[1]);
     if (height < 1)
         return 0;
@@ -1646,7 +1649,7 @@ static int metrics(const uint16_t* vram, unsigned tpage, unsigned clut, int u, i
     m->desc = m->f->bottom < 0 ? -m->f->bottom * m->s : 0.0f;
     for (int y = 0; y < g->box_h; y++)
         for (int x = 0; x < g->box_w; x++) {
-            int i = page_index(vram, page_x, g->box_u + x, g->box_v + y);
+            int i = page_index(view, page_x, g->box_u + x, g->box_v + y);
             m->hi = i > m->hi ? i : m->hi;
         }
     return 1;
@@ -1935,7 +1938,7 @@ extern int pc_text_box_line(int x, int y, int glyph, int* glyphs, int* xs, int m
  * game's text box (the page walked as the game walks it) and is set and
  * fitted in full, so each letter is drawn where it will stay. A line no box
  * explains (a zooming bubble draws whole lines) is set as drawn. */
-static void bubble_segments(const uint16_t* vram, run_glyph* const* line, int n, float slant, int centre)
+static void bubble_segments(pc_tex_view view, run_glyph* const* line, int n, float slant, int centre)
 {
     static run_glyph whole[128];
     static run_glyph* list[128];
@@ -1966,7 +1969,7 @@ static void bubble_segments(const uint16_t* vram, run_glyph* const* line, int n,
                     *r = *line[a + j];
                 else {
                     memset(r, 0, sizeof *r);
-                    r->ok = metrics(vram, first->tpage, first->clut, ids[j] % 21 * 12, ids[j] / 21 * 12, 12, &r->m);
+                    r->ok = metrics(view, first->tpage, first->clut, ids[j] % 21 * 12, ids[j] / 21 * 12, 12, &r->m);
                     r->x = (float)(xs[j] + first->clip[0]), r->top = first->top, r->k = 1.0f;
                     r->string = first->string;
                     r->advance = r->m.g.advance ? (float)r->m.g.advance : 12.0f; /* (the game's table: a text box) */
@@ -2000,7 +2003,7 @@ static void bubble_segments(const uint16_t* vram, run_glyph* const* line, int n,
     }
 }
 
-void pc_ui_text_layout_run(const uint16_t* vram, const pc_ui_text_piece_info* pieces, int count, int scale, int mode,
+void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces, int count, int scale, int mode,
     pc_ui_text_quad* out)
 {
     int glyphs = 0, last = -1;
@@ -2033,7 +2036,7 @@ void pc_ui_text_layout_run(const uint16_t* vram, const pc_ui_text_piece_info* pi
                 continue;
             run_glyph* r = &run[glyphs];
             memset(r, 0, sizeof *r);
-            r->ok = metrics(vram, p->tpage, p->clut, g.box_u, g.box_v, 12, &r->m);
+            r->ok = metrics(view, p->tpage, p->clut, g.box_u, g.box_v, 12, &r->m);
             r->x = p->x, r->top = top, r->k = p->k, r->tpage = p->tpage, r->clut = p->clut;
             r->string = p->string, r->advance = p->advance;
             r->m.g = g; /* (identity even when the metrics failed) */
@@ -2067,7 +2070,7 @@ void pc_ui_text_layout_run(const uint16_t* vram, const pc_ui_text_piece_info* pi
             line[j - a] = &run[order[j]];
         set_pens(line, b - a, st->slant, mode, 0);
         if (mode == PC_UI_TEXT_LAYOUT_LINE && first->m.g.style == PC_UI_TEXT_DIALOGUE)
-            bubble_segments(vram, line, b - a, st->slant, pc_ui_text_bubble_align == PC_UI_TEXT_ALIGN_CENTRE);
+            bubble_segments(view, line, b - a, st->slant, pc_ui_text_bubble_align == PC_UI_TEXT_ALIGN_CENTRE);
         else if (mode == PC_UI_TEXT_LAYOUT_LINE)
             for (int j = 0; j < b - a;) { /* each segment fitted */
                 int e = j + 1;
@@ -2357,7 +2360,7 @@ static const text_image* status_image(int image)
                                                                                        : NULL;
 }
 
-static int status_layout(const uint16_t* vram, status_string* s)
+static int status_layout(pc_tex_view view, status_string* s)
 {
     int style = s->style, word = style == PC_UI_TEXT_INFO;
     const pc_ui_text_style* st = &pc_ui_text_styles[style];
@@ -2401,11 +2404,11 @@ static int status_layout(const uint16_t* vram, status_string* s)
             continue;
         }
         if (!identify(s->tpage, s->glyph[i].clut, u, v, u + w - 1, v + 9, &g) || g.style != PC_UI_TEXT_INFO
-            || !ink(vram, page_x, g.box_u, g.box_v, g.box_w, g.box_h, g.threshold, box))
+            || !ink(view, page_x, g.box_u, g.box_v, g.box_w, g.box_h, g.threshold, box))
             return 0;
         if (!n) { /* the original's cap height and baseline (its H), the scale */
             int ref[4];
-            if (!ink(vram, page_x, g.ref_u, g.ref_v, g.ref_w, g.ref_h, g.threshold, ref) || ref[3] <= ref[1])
+            if (!ink(view, page_x, g.ref_u, g.ref_v, g.ref_w, g.ref_h, g.threshold, ref) || ref[3] <= ref[1])
                 return 0;
             base = (float)ref[3], height = (float)(ref[3] - ref[1]);
             s0 = height / cap->top;
@@ -2431,7 +2434,7 @@ static int status_layout(const uint16_t* vram, status_string* s)
         prev = index;
         for (int yy = 0; yy < g.box_h; yy++)
             for (int xx = 0; xx < g.box_w; xx++) {
-                int k = page_index(vram, page_x, g.box_u + xx, g.box_v + yy);
+                int k = page_index(view, page_x, g.box_u + xx, g.box_v + yy);
                 hi[i] = k > hi[i] ? k : hi[i];
             }
         if (chars < STATUS_GLYPHS)
@@ -2518,10 +2521,10 @@ static int status_layout(const uint16_t* vram, status_string* s)
     return 1;
 }
 
-int pc_ui_text_status_quad(const uint16_t* vram, const void* command, int u, int v, int w, int h, unsigned tpage,
+int pc_ui_text_status_quad(pc_tex_view view, const void* command, int u, int v, int w, int h, unsigned tpage,
     unsigned clut, pc_ui_text_quad* quad)
 {
-    if (pc_ui_text != PC_UI_TEXT_FONT || !vram || !command || h != 10)
+    if (pc_ui_text != PC_UI_TEXT_FONT || !view.image || !command || h != 10)
         return 0;
     unsigned now = call_now();
     for (int k = 1; k <= STATUS_STRINGS; k++) {
@@ -2540,7 +2543,7 @@ int pc_ui_text_status_quad(const uint16_t* vram, const void* command, int u, int
                 || (s->tpage & 0x19f) != (tpage & 0x19f))
                 return 0; /* another packet there since */
             if (s->generation != pc_ui_text_generation) {
-                s->ok = status_layout(vram, s);
+                s->ok = status_layout(view, s);
                 s->generation = pc_ui_text_generation;
             }
             if (!s->ok || s->glyph[i].space)
@@ -2610,11 +2613,11 @@ static int same_word(const status_string* a, const status_string* b)
     return 1;
 }
 
-int pc_ui_text_word_quad(const uint16_t* vram, const void* command, int u, int v, int w, int h, unsigned tpage,
+int pc_ui_text_word_quad(pc_tex_view view, const void* command, int u, int v, int w, int h, unsigned tpage,
     unsigned clut, pc_ui_text_quad* quad)
 {
     glyph_info g;
-    if (pc_ui_text != PC_UI_TEXT_FONT || pc_ui_text_info_words < 0.5f || !vram || !command || h != 10
+    if (pc_ui_text != PC_UI_TEXT_FONT || pc_ui_text_info_words < 0.5f || !view.image || !command || h != 10
         || !identify(tpage, clut, u, v, u + w - 1, v + h - 1, &g) || g.style != PC_UI_TEXT_INFO || g.symbol)
         return 0;
     static status_string found;
@@ -2639,7 +2642,7 @@ int pc_ui_text_word_quad(const uint16_t* vram, const void* command, int u, int v
     }
     s->stamp = call_now();
     if (s->generation != pc_ui_text_generation) {
-        s->ok = status_layout(vram, s);
+        s->ok = status_layout(view, s);
         s->generation = pc_ui_text_generation;
     }
     if (!s->ok || s->glyph[i].space)

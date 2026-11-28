@@ -19,6 +19,7 @@
 #ifndef ROOD_UI_BUBBLES_H
 #define ROOD_UI_BUBBLES_H
 #include <stdint.h>
+#include "tex_provider.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -65,9 +66,9 @@ void pc_ui_bubbles_frame(void);
  * `clut` is one of their images drawn again now (balloons with ui_bubbles
  * vector, the dots, '!' and '?' with ui_text font), *key its cache key; and
  * its distance texels (ui_text.h) at `factor` per texel. */
-int pc_ui_emote_classify(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_ui_emote_classify(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     uint64_t* key);
-int pc_ui_emote_render(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_ui_emote_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     int factor, uint32_t* out);
 /* Emote images drawn again (atlas entries made): balloons, dots, marks. */
 void pc_ui_emote_stats(long* balloons, long* dots, long* marks);

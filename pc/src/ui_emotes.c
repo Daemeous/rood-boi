@@ -21,7 +21,7 @@
  *   bubbles' lettering), fitted to the original's ink box: a dark mark in
  *   its ink's colour, a light one (the '?' alone) inside its dark outline.
  * The heart is a pictograph and stays the game's. */
-#include "vram_texels.h"
+#include "tex_provider.h"
 #include "ui_bubbles.h"
 #include "ui_text.h"
 #include <math.h>
@@ -51,25 +51,25 @@ static const emote_image images[] = {
 #define SMOOTH 0.6f /* texels: the silhouette's smoothing */
 
 static int luma555(uint16_t c) { return (c & 31) * 299 + (c >> 5 & 31) * 587 + (c >> 10 & 31) * 114; }
-static const uint16_t* clut_of(const uint16_t* vram) { return pc_vram_row(vram, 220) + 992; }
-static int index_at(const uint16_t* vram, int u, int v)
+static void clut_of(pc_tex_view view, uint16_t* lut) { pc_tex_clut(view, CLUT_WORD, 0, lut); }
+static int index_at(pc_tex_view view, int u, int v)
 {
-    return (int)pc_tex_index_at(vram, 0, PAGE_X, PAGE_Y, u, v);
+    return (int)pc_tex_layer(view, pc_tex_tpage4(PAGE_X, PAGE_Y))[(v & 255) * 256 + (u & 255)];
 }
-static uint32_t image_hash(const uint16_t* vram, const emote_image* e)
+static uint32_t image_hash(pc_tex_view view, const emote_image* e)
 {
     uint32_t h = 2166136261u;
     for (int v = e->v0; v <= e->v1; v++)
         for (int u = e->u0; u <= e->u1; u++)
-            h = (h ^ (uint32_t)index_at(vram, u, v)) * 16777619u;
+            h = (h ^ (uint32_t)index_at(view, u, v)) * 16777619u;
     return h;
 }
 
 /* The image a region is, or NULL (another page, CLUT or rectangle, the
  * option off, or the page holds something else now). */
-static const emote_image* find(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1)
+static const emote_image* find(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1)
 {
-    if (!vram || (tpage & 0x19f) != 0x17 || (clut & 0x7fff) != CLUT_WORD)
+    if (!view.image || (tpage & 0x19f) != 0x17 || (clut & 0x7fff) != CLUT_WORD)
         return NULL; /* the battle page, 4-bit */
     static int debug = -1;
     if (debug < 0)
@@ -81,7 +81,7 @@ static const emote_image* find(const uint16_t* vram, unsigned tpage, unsigned cl
         int on = e->kind == BALLOON ? pc_ui_bubbles == PC_UI_BUBBLES_VECTOR : pc_ui_text == PC_UI_TEXT_FONT;
         if (!on)
             return NULL;
-        uint32_t h = image_hash(vram, e);
+        uint32_t h = image_hash(view, e);
         if (debug >= 5) { /* ROOD_UI_DEBUG=5: the images and their hashes */
             static uint32_t shown[IMAGES];
             if (shown[i] != h) {
@@ -91,7 +91,7 @@ static const emote_image* find(const uint16_t* vram, unsigned tpage, unsigned cl
                     char row[64];
                     int n = 0;
                     for (int u = u0; u <= u1 && n < 63; u++)
-                        row[n++] = "0123456789abcdef"[index_at(vram, u, v)];
+                        row[n++] = "0123456789abcdef"[index_at(view, u, v)];
                     row[n] = 0;
                     fprintf(stderr, "[ui]   %s\n", row);
                 }
@@ -102,10 +102,10 @@ static const emote_image* find(const uint16_t* vram, unsigned tpage, unsigned cl
     return NULL;
 }
 
-int pc_ui_emote_classify(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_ui_emote_classify(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     uint64_t* key)
 {
-    const emote_image* e = find(vram, tpage, clut, u0, v0, u1, v1);
+    const emote_image* e = find(view, tpage, clut, u0, v0, u1, v1);
     if (!e)
         return 0;
     *key = (uint64_t)pc_ui_text_generation << 40 ^ (uint64_t)0xe307 << 20 ^ (uint64_t)(e - images + 1)
@@ -179,7 +179,7 @@ static void distance_field(const unsigned char* inside, int w, int h, float* out
     free(g);
 }
 
-static int render_balloon(const uint16_t* vram, const emote_image* e, int factor, uint32_t* out)
+static int render_balloon(pc_tex_view view, const emote_image* e, int factor, uint32_t* out)
 {
     int tw = e->u1 - e->u0 + 1, th = e->v1 - e->v0 + 1;
     if (tw > 64 || th > 64)
@@ -188,7 +188,7 @@ static int render_balloon(const uint16_t* vram, const emote_image* e, int factor
     int counts[16] = { 0 }, edge_counts[16] = { 0 };
     for (int y = 0; y < th; y++)
         for (int x = 0; x < tw; x++) {
-            index[y][x] = index_at(vram, e->u0 + x, e->v0 + y);
+            index[y][x] = index_at(view, e->u0 + x, e->v0 + y);
             mask[y][x] = index[y][x] != 0;
         }
     /* The outline's colour: the commonest index along the silhouette. */
@@ -205,7 +205,8 @@ static int render_balloon(const uint16_t* vram, const emote_image* e, int factor
         outline = edge_counts[i] > edge_counts[outline] ? i : outline;
     /* The fill nearest each texel: its light colours (not the outline or the
      * dark band along it: the shape draws its own outline). */
-    const uint16_t* lut = clut_of(vram);
+    uint16_t lut[16];
+    clut_of(view, lut);
     int lo_luma = 1 << 30, hi_luma = 0;
     for (int i = 1; i < 16; i++)
         if (counts[i] + edge_counts[i])
@@ -266,29 +267,31 @@ static int render_balloon(const uint16_t* vram, const emote_image* e, int factor
 /* ---- dots and marks ---- */
 
 /* The middle of the luma of the image's colours (dark ink below it). */
-static int luma_middle(const uint16_t* vram, const emote_image* e)
+static int luma_middle(pc_tex_view view, const emote_image* e)
 {
-    const uint16_t* lut = clut_of(vram);
+    uint16_t lut[16];
+    clut_of(view, lut);
     int lo = 1 << 30, hi = 0;
     for (int v = e->v0; v <= e->v1; v++)
         for (int u = e->u0; u <= e->u1; u++) {
-            int i = index_at(vram, u, v);
+            int i = index_at(view, u, v);
             if (i)
                 lo = luma555(lut[i]) < lo ? luma555(lut[i]) : lo, hi = luma555(lut[i]) > hi ? luma555(lut[i]) : hi;
         }
     return (lo + hi) / 2;
 }
 
-static int render_dot(const uint16_t* vram, const emote_image* e, int factor, uint32_t* out)
+static int render_dot(pc_tex_view view, const emote_image* e, int factor, uint32_t* out)
 {
     /* Its ink: each texel by how dark it is between the image's lightest and
      * darkest colours (the light ones are the balloon's fill around it); a
      * disc of that area at that centre, in the darkest colour. */
     int tw = e->u1 - e->u0 + 1, th = e->v1 - e->v0 + 1, lo = 1 << 30, hi = 0, ink = 0;
-    const uint16_t* lut = clut_of(vram);
+    uint16_t lut[16];
+    clut_of(view, lut);
     for (int y = 0; y < th; y++)
         for (int x = 0; x < tw; x++) {
-            int i = index_at(vram, e->u0 + x, e->v0 + y), l = luma555(lut[i]);
+            int i = index_at(view, e->u0 + x, e->v0 + y), l = luma555(lut[i]);
             if (!i)
                 continue;
             hi = l > hi ? l : hi;
@@ -300,7 +303,7 @@ static int render_dot(const uint16_t* vram, const emote_image* e, int factor, ui
     float area = 0, cx = 0, cy = 0;
     for (int y = 0; y < th; y++)
         for (int x = 0; x < tw; x++) {
-            int i = index_at(vram, e->u0 + x, e->v0 + y);
+            int i = index_at(view, e->u0 + x, e->v0 + y);
             float t = i ? (float)(hi - luma555(lut[i])) / (float)(hi - lo) : 0.0f;
             area += t, cx += t * (x + 0.5f), cy += t * (y + 0.5f);
         }
@@ -315,7 +318,7 @@ static int render_dot(const uint16_t* vram, const emote_image* e, int factor, ui
     return 1;
 }
 
-static int render_mark(const uint16_t* vram, const emote_image* e, int factor, uint32_t* out)
+static int render_mark(pc_tex_view view, const emote_image* e, int factor, uint32_t* out)
 {
     int tw = e->u1 - e->u0 + 1, th = e->v1 - e->v0 + 1;
     int x0 = tw, y0 = th, x1 = -1, y1 = -1, edge_counts[16] = { 0 }, counts[16] = { 0 };
@@ -324,7 +327,7 @@ static int render_mark(const uint16_t* vram, const emote_image* e, int factor, u
         return 0;
     for (int y = 0; y < th; y++)
         for (int x = 0; x < tw; x++)
-            index[y][x] = index_at(vram, e->u0 + x, e->v0 + y);
+            index[y][x] = index_at(view, e->u0 + x, e->v0 + y);
     for (int y = 0; y < th; y++)
         for (int x = 0; x < tw; x++) {
             int i = index[y][x];
@@ -341,8 +344,9 @@ static int render_mark(const uint16_t* vram, const emote_image* e, int factor, u
      * colour and the inside's commonest light one), or a dark mark (its
      * commonest dark colour; light texels along it are its blend with the
      * balloon's fill). */
-    const uint16_t* lut = clut_of(vram);
-    int middle = luma_middle(vram, e), rim_dark = 0, rim_all = 0;
+    uint16_t lut[16];
+    clut_of(view, lut);
+    int middle = luma_middle(view, e), rim_dark = 0, rim_all = 0;
     for (int i = 1; i < 16; i++) {
         rim_all += edge_counts[i];
         rim_dark += luma555(lut[i]) < middle ? edge_counts[i] : 0;
@@ -386,15 +390,15 @@ static int render_mark(const uint16_t* vram, const emote_image* e, int factor, u
 }
 
 static long rendered[3];
-int pc_ui_emote_render(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
+int pc_ui_emote_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1,
     int factor, uint32_t* out)
 {
-    const emote_image* e = find(vram, tpage, clut, u0, v0, u1, v1);
+    const emote_image* e = find(view, tpage, clut, u0, v0, u1, v1);
     if (!e || factor < 1 || factor > 8)
         return 0;
-    int ok = e->kind == BALLOON ? render_balloon(vram, e, factor, out)
-           : e->kind == DOT     ? render_dot(vram, e, factor, out)
-                                : render_mark(vram, e, factor, out);
+    int ok = e->kind == BALLOON ? render_balloon(view, e, factor, out)
+           : e->kind == DOT     ? render_dot(view, e, factor, out)
+                                : render_mark(view, e, factor, out);
     rendered[e->kind] += ok;
     return ok;
 }
