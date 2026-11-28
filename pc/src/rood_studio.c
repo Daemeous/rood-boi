@@ -1688,7 +1688,8 @@ static void draw_part(const loaded_model* lm, const render_transform* palette, c
 
 static int run_app(int argc, char** argv)
 {
-    const char *kind = NULL, *dump = NULL, *look = NULL;
+    const char *kind = NULL, *dump = NULL, *look = NULL, *model_key = NULL;
+    char found_kind[16];
     int id = 0, frames = 0, ui = -1;
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--character") && i + 1 < argc)
@@ -1697,6 +1698,8 @@ static int run_app(int argc, char** argv)
             kind = "enemy", id = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--weapon") && i + 1 < argc)
             kind = "weapon", id = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--model") && i + 1 < argc) /* a content key (the game's Details page shows it): the file it was made from, whichever kind */
+            model_key = argv[++i];
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc)
             frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--dump") && i + 1 < argc)
@@ -1715,6 +1718,13 @@ static int run_app(int argc, char** argv)
     pc_studio_app_ui(ui);
     if (look)
         pc_studio_app_set_look(look);
+    if (model_key) {
+        if (!pc_studio_app_find_key(model_key, found_kind, sizeof found_kind, &id)) {
+            fprintf(stderr, "[rood-studio] no model of the disc has the content key %s\n", model_key);
+            return 1;
+        }
+        kind = found_kind;
+    }
     if (kind) {
         char why[160];
         if (pc_studio_app_summon(kind, id, why, sizeof why)) {
@@ -1737,7 +1747,7 @@ static int run_app(int argc, char** argv)
             if (load_shown(&shown, &v))
                 fprintf(stderr, "[rood-studio] cannot show %s %d\n", v.kind, v.id);
             else if (v.has_item)
-                fprintf(stderr, "[rood-studio] %s %d shown\n", v.kind, v.id);
+                fprintf(stderr, "[rood-studio] %s %d shown, key %010llx\n", v.kind, v.id, (unsigned long long)(shown.kind_weapon ? shown.weapon.key : shown.body.key));
         }
         float lo[3], hi[3];
         unsigned meshes[3];

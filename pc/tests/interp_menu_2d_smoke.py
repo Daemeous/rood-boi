@@ -18,7 +18,7 @@ batches drawn through that row before the swap (the whole-screen backdrop)
 by copying the game's finished picture there, and the batches after it
 blended over that copy a second time: the "MENU" title shone brighter on
 every other image (issue #14). Now they sample the row as it was when they
-drew (gpu_hw.c replay_unwrite: the writes since undone).
+drew (gpu_hw.c tex_rebind: the table pointed at the versions of the palette they drew with).
 
 From the pinned test card's save room at 16:9, anti-aliasing off: the
 original Status screen (Triangle, STATUS), the Equip screen's affinity

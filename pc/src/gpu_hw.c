@@ -1331,7 +1331,7 @@ void pc_hw_mark(int x0, int y0, int x1, int y1)
 }
 /* Replay statistics (RPC vram_stream "renderer"): frames drawn as interpolated, batches redrawn with undone writes, batches
  * that fell back to B's pixels, recordings finished valid / invalidated by writes. */
-struct { unsigned long long replays, rewritten, unwritten, fell_back, valid, invalid_overlap, invalid_count; } pc_hw_stats;
+struct { unsigned long long replays, valid, invalid_overlap, invalid_count; } pc_hw_stats;
 /* A draw record's drawing area is now the target's alone: game VRAM lacks what it drew until something reads it back (the stale
  * rectangles, below). The producer marked its own set when it recorded it (hw_cmd.c). */
 static void mark_stale_kind(const int* clip, int kind);
@@ -1380,23 +1380,6 @@ static void upload_bands_from(const uint16_t* vram, const uint32_t bands[16])
         gl_PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     }
     pc_cost_end(PC_COST_UPLOAD, cost);
-}
-static void upload_tiles_from(const uint16_t* vram, uint32_t tiles)
-{
-    uint32_t bands[16] = { 0 };
-    bands_of_tiles(tiles, bands);
-    upload_bands_from(vram, bands);
-}
-/* Whole tiles from native VRAM (also where it is not dirty: a replay drew
- * its own copy there). */
-static void upload_tiles(uint32_t tiles)
-{
-    uint32_t bands[16] = { 0 };
-    bands_of_tiles(tiles, bands);
-    upload_bands_from(renderer_vram, bands);
-    for (int c = 0; c < 16; c++)
-        dirty_bands[c] &= ~bands[c];
-    dirty_tiles = tiles_of_bands(dirty_bands);
 }
 /* `bands` from native VRAM, dirty or not (a replay drew its own copy there). */
 static void upload_bands(const uint32_t bands[16])
@@ -2054,31 +2037,48 @@ static void sampled_bands(unsigned tpage, unsigned clut, unsigned window, const 
     for (int k = 0, n = pc_tex_reach(&sampling, reach); k < n; k++)
         bands_for(reach[k][0], reach[k][1], reach[k][2], reach[k][3], bands);
 }
+/* The resources a recorded 2D batch drew with (K7b): a logical page and its physical layer, or a CLUT key and its palette slot. */
+typedef struct {
+    uint16_t key, id;
+    uint8_t palette;
+} res_bind;
+enum { MAX_BINDS = 16384 }; /* a recording's; past it a batch is replayed with the bindings as they are */
+static unsigned long long replay_res_stat[3]; /* replayed batches that carried a list of versions, table entries pointed at an older version, batches whose list did not fit */
 static unsigned long long replay_tri[6]; /* replayed world triangles: not keyed (no packet), keyed without a match in A, matched alone (one candidate of that surface), matched among several, jumped (>= 256), total */
 #ifdef ROOD_VULKAN
 /* ---- the texture resources (T5-7b slices 1 and 2; pc/docs/plans/2026-11-17-vram.md) ----
  * The pages and palettes a pure-upload draw samples, kept as resources in vk_hw.c (tex_pages, tex_palettes, tex_table) and refilled from the renderer's VRAM when their
  * handle's version has moved. A draw that samples the frame (own copies) is not one: it stays on the VRAM image. ROOD_TEX_CHECK=1 fills them for every textured draw and
  * compares what the draw reaches with the sampled copy of VRAM (what the shaders read now): a texel that differs is counted and the first few are printed. */
-enum { TEX_LAYERS = 96, TEX_SLOTS = 1024 };
+enum { TEX_LAYERS = 96, TEX_POOL = 144, TEX_SLOTS = 1024 }; /* logical pages; physical layers (vk_hw.h VK_TEX_LAYERS); palette slots */
 static int tex_check = -1, tex_switch = -1;
+/* Versions: a page or palette that changes is decoded into another physical layer or slot, and the table the shaders read is pointed at it; the old one stays until nothing refers to
+ * it (K7b: a replay draws B's 2D ops with the versions they drew with). A layer or slot is free when it is not bound and the newest recording that drew with it (its stamp) is older than B. */
 static uint32_t tex_layer_version[TEX_LAYERS];
 static int tex_layer_filled[TEX_LAYERS];
-static int16_t tex_slot_of[2 * 32768]; /* clut | wide << 15 -> slot + 1 */
+static int16_t tex_layer_phys[TEX_LAYERS]; /* logical -> physical + 1: the current binding */
+static int16_t tex_gpu_layer[TEX_LAYERS];  /* what the table holds on the GPU (a replay points it at older versions and back) */
+static int16_t tex_slot_of[2 * 32768];     /* clut | wide << 15 -> slot + 1: the current binding */
+static int16_t tex_gpu_slot[2 * 32768];
 static uint32_t tex_slot_version[TEX_SLOTS];
-static int tex_slots_used;
+static uint8_t tex_phys_bound[TEX_POOL], tex_phys_used[TEX_POOL], tex_slot_bound[TEX_SLOTS], tex_slot_used[TEX_SLOTS];
+static uint32_t tex_phys_stamp[TEX_POOL], tex_slot_stamp[TEX_SLOTS];
+static uint32_t tex_stamp_now, tex_keep; /* the recording being recorded; B's: what a replay may still draw with */
+static int tex_phys_cursor, tex_slot_cursor;
 static unsigned long long tex_own_tri; /* of those from the VRAM image, the ones that take an own copy or a capture of the frame (the others are pure-upload draws the resources could not serve) */
 static unsigned long long tex_how[3]; /* textured vertices (3 a triangle) by what they sample: the resources, a capture of the frame, the VRAM image */
-static unsigned long long tex_why[4]; /* (why a draw read the VRAM image: the resources off or not ready, the renderer's image not the frame's, an own copy under it, no palette slot) */
+static unsigned long long tex_why[4]; /* (why a draw read the VRAM image: the resources off or not ready, the renderer's image not the frame's, an own copy under it, no free layer or palette slot) */
 static unsigned long long tex_stat_boxes, tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists, tex_stat_vram, tex_stat_vram_lists;
 static uint64_t tex_seen[8192]; /* (layer version, palette version, box) already compared */
 static void tex_report(void)
 {
+    if (replay_res_stat[0])
+        fprintf(stderr, "[replay] resources: %llu batches replayed with the versions they drew with, %llu table entries pointed at an older version, %llu batches without a list\n", replay_res_stat[0], replay_res_stat[1], replay_res_stat[2]);
     if (replay_tri[5])
         fprintf(stderr, "[replay] world triangles %llu: %llu not keyed, %llu keyed with no match in the frame before, %llu matched to the only one of their surface, %llu matched to the nearest of several, %llu of those jumped 256 or more (left where they are)\n",
             replay_tri[5], replay_tri[0], replay_tri[1], replay_tri[2], replay_tri[3], replay_tri[4]);
     if (tex_stat_boxes || tex_stat_bad || tex_stat_draws || tex_stat_lists || tex_stat_vram || tex_stat_vram_lists)
-        fprintf(stderr, "[tex] check: %llu boxes compared (%llu texels), %llu texels differ, %llu boxes skipped, %llu fills, %llu draws read the resources, %llu native lists; %llu draws and %llu lists read the VRAM image (not ready %llu, not the frame's image %llu, own copy %llu, no palette slot %llu); textured vertices: %llu from the resources, %llu from a capture, %llu from the VRAM image (%llu triangles of them sample the frame: own copies, captures)\n", tex_stat_boxes,
+        fprintf(stderr, "[tex] check: %llu boxes compared (%llu texels), %llu texels differ, %llu boxes skipped, %llu fills, %llu draws read the resources, %llu native lists; %llu draws and %llu lists read the VRAM image (not ready %llu, not the frame's image %llu, own copy %llu, no free layer or slot %llu); textured vertices: %llu from the resources, %llu from a capture, %llu from the VRAM image (%llu triangles of them sample the frame: own copies, captures)\n", tex_stat_boxes,
             tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists, tex_stat_vram, tex_stat_vram_lists, tex_why[0], tex_why[1], tex_why[2], tex_why[3], tex_how[0], tex_how[1], tex_how[2], tex_own_tri);
 }
 static int tex_pure; /* the textured draw being made reads the resources (tex_note; WINDOW_RESOURCE) */
@@ -2087,40 +2087,65 @@ static int tex_layer_of(unsigned tpage)
     int depth = pc_tex_depth(tpage);
     return (depth > 2 ? 2 : depth) * 32 + (int)(tpage & 0x1f);
 }
-static void tex_fill_page(unsigned tpage, int layer, uint32_t version)
+static int tex_alloc(uint8_t* bound, uint8_t* used, const uint32_t* stamp, int count, int* cursor)
+{
+    for (int n = 0; n < count; n++) {
+        int i = (*cursor + n) % count;
+        if (!bound[i] && (!used[i] || stamp[i] < tex_keep || !pc_hw_draw_interpolate)) {
+            *cursor = i + 1;
+            return i;
+        }
+    }
+    return -1;
+}
+static int tex_fill_page(unsigned tpage, int layer, uint32_t version)
 {
     static uint16_t texels[256 * 256];
-    flush(); /* what is batched samples the layer as it is: drawn before it changes (as the VRAM image's uploads are) */
+    flush(); /* what is batched samples the table as it is: drawn before it moves on (as the VRAM image's uploads are) */
+    int phys = tex_alloc(tex_phys_bound, tex_phys_used, tex_phys_stamp, TEX_POOL, &tex_phys_cursor);
+    if (phys < 0)
+        return 0;
     int depth = pc_tex_depth(tpage), tx = pc_tex_page_x(tpage), ty = pc_tex_page_y(tpage);
     for (int v = 0; v < 256; v++)
         for (int u = 0; u < 256; u++)
             texels[v * 256 + u] = (uint16_t)pc_tex_index_at(rvram, depth > 2 ? 2 : depth, tx, ty, u, v);
-    pc_vk_hw_tex_page(layer, texels);
+    pc_vk_hw_tex_page(phys, texels);
+    pc_vk_hw_tex_bind_layer(layer, phys);
+    if (tex_layer_phys[layer])
+        tex_phys_bound[tex_layer_phys[layer] - 1] = 0;
+    tex_phys_bound[phys] = tex_phys_used[phys] = 1;
+    tex_phys_stamp[phys] = 0;
+    tex_layer_phys[layer] = tex_gpu_layer[layer] = (int16_t)(phys + 1);
     tex_layer_version[layer] = version, tex_layer_filled[layer] = 1;
     ++tex_stat_fills;
+    return 1;
 }
+/* The slot of (tpage, clut)'s palette, brought up to date; -1 when none is free. */
 static int tex_fill_palette(unsigned tpage, unsigned clut, uint32_t version)
 {
     int wide = pc_tex_depth(tpage) == 1;
     unsigned key = (clut & 0x7fff) | (unsigned)wide << 15;
     int slot = tex_slot_of[key] - 1;
-    if (slot < 0) {
-        if (tex_slots_used == TEX_SLOTS)
-            return -1;
-        slot = tex_slots_used++;
-        tex_slot_of[key] = (int16_t)(slot + 1);
-        tex_slot_version[slot] = 0;
-    } else if (tex_slot_version[slot] == version)
+    if (slot >= 0 && tex_slot_version[slot] == version)
         return slot;
-    uint16_t colours[256] = { 0 };
     flush(); /* (as for a page) */
+    int fresh = tex_alloc(tex_slot_bound, tex_slot_used, tex_slot_stamp, TEX_SLOTS, &tex_slot_cursor);
+    if (fresh < 0)
+        return -1;
+    uint16_t colours[256] = { 0 };
     int cx = (int)(clut & 63) * 16, cy = (int)(clut >> 6 & 511);
     for (int i = 0; i < (wide ? 256 : 16); i++)
         colours[i] = (uint16_t)pc_vram_at(rvram, cx + i, cy);
-    pc_vk_hw_tex_palette(slot, clut, wide, colours);
-    tex_slot_version[slot] = version;
+    pc_vk_hw_tex_palette(fresh, colours);
+    pc_vk_hw_tex_bind_palette(clut, wide, fresh);
+    if (slot >= 0)
+        tex_slot_bound[slot] = 0;
+    tex_slot_bound[fresh] = tex_slot_used[fresh] = 1;
+    tex_slot_stamp[fresh] = 0;
+    tex_slot_of[key] = tex_gpu_slot[key] = (int16_t)(fresh + 1);
+    tex_slot_version[fresh] = version;
     ++tex_stat_fills;
-    return slot;
+    return fresh;
 }
 static void tex_init(void)
 {
@@ -2157,8 +2182,8 @@ static int tex_ensure(unsigned tpage, unsigned clut, unsigned window, const int 
                 return ++tex_why[2], 0;
     }
     *layer = tex_layer_of(tpage);
-    if (!tex_layer_filled[*layer] || tex_layer_version[*layer] != sampling->page.version)
-        tex_fill_page(tpage, *layer, sampling->page.version);
+    if ((!tex_layer_filled[*layer] || tex_layer_version[*layer] != sampling->page.version) && !tex_fill_page(tpage, *layer, sampling->page.version))
+        return ++tex_why[3], 0;
     *slot = -1;
     if (sampling->mode != PC_TEX_DIRECT16 && (*slot = tex_fill_palette(tpage, clut, sampling->palette.version)) < 0)
         return ++tex_why[3], 0;
@@ -2271,7 +2296,7 @@ static void tex_note(unsigned tpage, unsigned clut, unsigned window, const int b
     int w = reach[0][2] - reach[0][0] + 1, h = reach[0][3] - reach[0][1] + 1;
     int u0 = box[0] & 255, v0 = box[1] & 255, u1 = box[2] & 255, v1 = box[3] & 255;
     if (u1 < u0 || v1 < v0 || !pc_vk_hw_tex_read_vram(reach[0][0], reach[0][1], w, h, vram_box)
-        || !pc_vk_hw_tex_read_page(layer, u0, v0, u1, v1, layer_box)) {
+        || !pc_vk_hw_tex_read_page(tex_layer_phys[layer] - 1, u0, v0, u1, v1, layer_box)) {
         ++tex_stat_skipped;
         return;
     }
@@ -2296,9 +2321,86 @@ static void tex_note(unsigned tpage, unsigned clut, unsigned window, const int b
     if (tex_stat_boxes % 500 == 0)
         tex_report();
 }
+/* A recorded batch used (tpage, clut)'s resources: stamp them with the recording being recorded (a layer or slot is kept while a recording that drew with it is B or newer) and
+ * add the pair to `out` (`*count` may pass `max`: the pairs that did not fit). `epoch` is unique to the batch. */
+static uint32_t tex_use_layer_epoch[TEX_LAYERS], tex_use_key_epoch[2 * 32768];
+static void tex_use(unsigned tpage, unsigned clut, uint32_t epoch, res_bind* out, int max, int* count)
+{
+    int layer = tex_layer_of(tpage), depth = pc_tex_depth(tpage);
+    if (tex_layer_phys[layer] && tex_use_layer_epoch[layer] != epoch) {
+        tex_use_layer_epoch[layer] = epoch;
+        tex_phys_stamp[tex_layer_phys[layer] - 1] = tex_stamp_now;
+        if ((*count)++ < max)
+            out[*count - 1] = (res_bind){ (uint16_t)layer, (uint16_t)(tex_layer_phys[layer] - 1), 0 };
+    }
+    unsigned key = (clut & 0x7fff) | (unsigned)(depth == 1) << 15;
+    if (depth < 2 && tex_slot_of[key] && tex_use_key_epoch[key] != epoch) {
+        tex_use_key_epoch[key] = epoch;
+        tex_slot_stamp[tex_slot_of[key] - 1] = tex_stamp_now;
+        if ((*count)++ < max)
+            out[*count - 1] = (res_bind){ (uint16_t)key, (uint16_t)(tex_slot_of[key] - 1), 1 };
+    }
+}
+/* A replay: point the table at the versions a batch drew with, and (tex_restore) back at the current ones. */
+static uint32_t tex_touched[8192]; /* palette << 16 | key */
+static int tex_touched_count;
+static void tex_touch(int palette, unsigned key)
+{
+    if (tex_touched_count < 8192)
+        tex_touched[tex_touched_count++] = (uint32_t)palette << 16 | key;
+    else
+        tex_touched_count = 8193; /* (all of them: tex_restore looks at every entry) */
+}
+static void tex_rebind(const res_bind* binds, int count)
+{
+    for (int i = 0; i < count; i++) {
+        const res_bind* b = &binds[i];
+        if (b->palette ? tex_gpu_slot[b->key] == b->id + 1 : tex_gpu_layer[b->key] == b->id + 1)
+            continue;
+        ++replay_res_stat[1];
+        if (b->palette) {
+            pc_vk_hw_tex_bind_palette(b->key & 0x7fffu, b->key >> 15, b->id);
+            tex_gpu_slot[b->key] = (int16_t)(b->id + 1);
+        } else {
+            pc_vk_hw_tex_bind_layer(b->key, b->id);
+            tex_gpu_layer[b->key] = (int16_t)(b->id + 1);
+        }
+        tex_touch(b->palette, b->key);
+    }
+}
+static void tex_restore_one(int palette, unsigned key)
+{
+    if (palette) {
+        if (tex_gpu_slot[key] != tex_slot_of[key] && tex_slot_of[key]) {
+            pc_vk_hw_tex_bind_palette(key & 0x7fffu, key >> 15, tex_slot_of[key] - 1);
+            tex_gpu_slot[key] = tex_slot_of[key];
+        }
+    } else if (tex_gpu_layer[key] != tex_layer_phys[key] && tex_layer_phys[key]) {
+        pc_vk_hw_tex_bind_layer((int)key, tex_layer_phys[key] - 1);
+        tex_gpu_layer[key] = tex_layer_phys[key];
+    }
+}
+static void tex_restore(void)
+{
+    if (tex_touched_count > 8192) {
+        for (unsigned k = 0; k < 2 * 32768; k++)
+            tex_restore_one(1, k);
+        for (unsigned k = 0; k < TEX_LAYERS; k++)
+            tex_restore_one(0, k);
+    } else
+        for (int i = 0; i < tex_touched_count; i++)
+            tex_restore_one(tex_touched[i] >> 16, tex_touched[i] & 0xffff);
+    tex_touched_count = 0;
+}
+/* Recording N starts: its batches stamp what they draw with N; B's stamp is what must stay. */
+static void tex_frame(uint32_t recording_seq, uint32_t newest_seq) { tex_stamp_now = recording_seq, tex_keep = newest_seq; }
 #else
 static int tex_pure;
 static void tex_note(unsigned tpage, unsigned clut, unsigned window, const int box[4]) { (void)tpage, (void)clut, (void)window, (void)box; }
+static void tex_use(unsigned tpage, unsigned clut, uint32_t epoch, res_bind* out, int max, int* count) { (void)tpage, (void)clut, (void)epoch, (void)out, (void)max, (void)count; }
+static void tex_rebind(const res_bind* binds, int count) { (void)binds, (void)count; }
+static void tex_restore(void) { }
+static void tex_frame(uint32_t recording_seq, uint32_t newest_seq) { (void)recording_seq, (void)newest_seq; }
 static int tex_list_pure(uint32_t list) { (void)list; return 0; }
 int pc_tex_resource_for(unsigned tpage, unsigned clut) { (void)tpage, (void)clut; return 0; }
 void pc_tex_resources_refresh(void) { }
@@ -4352,8 +4454,8 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
     memcpy(target.clip, clip, sizeof target.clip);
     target.ox = ox, target.oy = oy;
     target.window = window;
-    if (fbo != replay.fbo && camera == NULL && tex_list_pure(list))
-        target.window |= WINDOW_RESOURCE; /* every page the list samples is a current pure-upload resource (a replay samples the VRAM image as it rewrites it) */
+    if (tex_list_pure(list))
+        target.window |= WINDOW_RESOURCE; /* every page the list samples is a current pure-upload resource (a replay's lists too: they have no history) */
     target.mask_set = mask;
     target.vram = native_texture;
     target.perspective = pc_hw_draw_perspective;
@@ -4963,21 +5065,7 @@ int pc_present_rate = 1;
 float pc_present_phase;
 #define MAX_RECORDED_VERTICES (3 * MAX_VERTICES)
 #define MAX_RECORDED_OPS 4096
-#define WRITE_KEEP 65536 /* VRAM halfwords a write may replace and be undone (op_rewritten) */
-/* The stream's writes (LoadImage, VRAM copies), in order, each with the VRAM it replaced: a recording holds the position
- * of its first write (wfirst) and how many it saw. A ring: an entry is gone once WLOG_ENTRIES newer ones or WLOG_ARENA
- * halfwords of newer old data exist (then its write cannot be undone: the batch keeps B's pixels, as for a write too large). */
-#define WLOG_ENTRIES 8192
-#define WLOG_ARENA (1u << 22)
-typedef struct {
-    int rect[5]; /* x, y, w, h, ops its recording had drawn before it */
-    int kept;
-    uint64_t start; /* where its old data starts, in halfwords since the first write */
-} write_entry;
-static write_entry wlog[WLOG_ENTRIES];
-static uint16_t wold[WLOG_ARENA];
-static uint64_t wcount, wused; /* writes logged; halfwords of old data logged */
-
+#define MAX_RECORDED_WRITES 256 /* a frame's VRAM writes of 64 halfwords or more (finish_recording: a write onto what the frame drew makes it unusable) */
 #define MATCH_SLOTS 131072
 typedef struct {
     float world[9];
@@ -4995,15 +5083,18 @@ typedef struct {
     /* Batches (fill 0): the native VRAM they sample (texels, CLUTs; x0, y0,
      * x1, y1 exclusive, empty when x1 <= x0), where they drew, and whether
      * any triangle is 3D (has a world position). */
-    int16_t texels[4], cluts[4], bounds[4];
+    int16_t texels[4], bounds[4];
     uint8_t has_world;
+    int bind_first, bind_count; /* the resources it drew with (recording.binds; -1: not kept) */
 } recorded_op;
 typedef struct {
     hw_vertex vertices[MAX_RECORDED_VERTICES];
     recorded_triangle triangles[MAX_RECORDED_VERTICES / 3];
     recorded_op ops[MAX_RECORDED_OPS];
-    int vertex_count, triangle_count, op_count, overflow, writes;
-    uint64_t wfirst; /* position in the write log of this recording's first write (what each replaced is kept there) */
+    int vertex_count, triangle_count, op_count, overflow, writes, bind_count;
+    int write_rect[MAX_RECORDED_WRITES][5]; /* x, y, w, h, ops the recording had drawn before it */
+    uint32_t seq; /* which recording it is (tex_frame: a layer or slot is kept while a recording from B on drew with it) */
+    res_bind binds[MAX_BINDS];
     float r[3][3], t[3], h, ofx, ofy;
     int widescreen, valid;
     float fade, fade_rect[4]; /* a screen fade's amount (0..1; record_fade) and where it covers */
@@ -5011,19 +5102,11 @@ typedef struct {
     uint32_t slots[MATCH_SLOTS]; /* surface -> start of its run in by_surface + 1 */
     int by_surface[MAX_RECORDED_VERTICES / 3], grouped; /* keyed triangles sorted by surface */
 } recording;
-/* Write `i` of `rec` (the recording's i-th), or NULL when it has left the log. */
-static const write_entry* write_at(const recording* rec, int i)
-{
-    uint64_t n = rec->wfirst + (uint64_t)i;
-    const write_entry* e = &wlog[n % WLOG_ENTRIES];
-    if (wcount - n > WLOG_ENTRIES || wused - e->start > WLOG_ARENA)
-        return NULL;
-    return e;
-}
 /* Three slots: the frame being recorded, the newest finished frame (B)
  * and the one before it (A). */
 static recording recordings[3];
 static int recording_index, newest = 1, previous = 2;
+static uint32_t recording_serial;
 static unsigned arrival[3]; /* vsync each finished frame was presented at */
 static int display_rect[4]; /* the display area (pc_hw_set_display) */
 static int shown_rect[4];   /* the area presented: the display area, or B's area for its replay */
@@ -5271,10 +5354,12 @@ static void record_vertices(const hw_vertex* batch, int batch_count, int batch_b
     op->first = rec->vertex_count;
     op->count = batch_count;
     memcpy(rec->vertices + rec->vertex_count, batch, (size_t)batch_count * sizeof *batch);
-    for (int v = 0; v < batch_count; v++)
-        rec->vertices[rec->vertex_count + v].window &= ~WINDOW_RESOURCE; /* (a replay samples the VRAM image as it rewrites it, not the resources as they are now) */
-    /* What it samples and covers (replay_frame: rewritten since?). */
-    int texels[4] = { 1024, 512, 0, 0 }, cluts[4] = { 1024, 512, 0, 0 }, bounds[4] = { 1024, 512, 0, 0 };
+    int resources = pc_hw_draw_interpolate; /* (without interpolation nothing replays: no versions to keep) */
+    static uint32_t bind_epoch;
+    int binds = 0;
+    ++bind_epoch;
+    /* What it samples and covers (op_feedback: whether it samples what an earlier op drew). */
+    int texels[4] = { 1024, 512, 0, 0 }, bounds[4] = { 1024, 512, 0, 0 };
     op->has_world = 0;
     for (int v = 0; v < batch_count; v++) {
         const hw_vertex* p = &batch[v];
@@ -5285,6 +5370,8 @@ static void record_vertices(const hw_vertex* batch, int batch_count, int batch_b
             op->has_world = 1;
         if (v % 3 || !(p->flags & FLAG_TEXTURED))
             continue;
+        if (resources && (p->window & WINDOW_RESOURCE))
+            tex_use(p->tpage, p->clut, bind_epoch, rec->binds + rec->bind_count, MAX_BINDS - rec->bind_count, &binds);
         int tx = (p->tpage & 15) * 64, ty = ((p->tpage >> 4) & 1) * 256, depth = (p->tpage >> 7) & 3;
         int shift = depth == 0 ? 2 : depth == 1 ? 1 : 0;
         int u0 = p->uv_min[0], v0 = p->uv_min[1], u1 = p->uv_max[0], v1 = p->uv_max[1];
@@ -5293,51 +5380,18 @@ static void record_vertices(const hw_vertex* batch, int batch_count, int batch_b
         int r[4] = { tx + (u0 >> shift), ty + v0, tx + (u1 >> shift) + 1, ty + v1 + 1 };
         texels[0] = r[0] < texels[0] ? r[0] : texels[0], texels[1] = r[1] < texels[1] ? r[1] : texels[1];
         texels[2] = r[2] > texels[2] ? r[2] : texels[2], texels[3] = r[3] > texels[3] ? r[3] : texels[3];
-        if (depth < 2) {
-            int cx = (p->clut & 63) * 16, cy = (p->clut >> 6) & 511;
-            int c[4] = { cx, cy, cx + (depth ? 256 : 16), cy + 1 };
-            cluts[0] = c[0] < cluts[0] ? c[0] : cluts[0], cluts[1] = c[1] < cluts[1] ? c[1] : cluts[1];
-            cluts[2] = c[2] > cluts[2] ? c[2] : cluts[2], cluts[3] = c[3] > cluts[3] ? c[3] : cluts[3];
-        }
     }
     rec_note(bounds[0], bounds[1], bounds[2], bounds[3]);
+    op->bind_first = rec->bind_count;
+    if (binds > MAX_BINDS - rec->bind_count)
+        op->bind_count = -1;
+    else
+        op->bind_count = binds, rec->bind_count += binds;
     for (int i = 0; i < 4; i++) {
         op->texels[i] = (int16_t)texels[i];
-        op->cluts[i] = (int16_t)cluts[i];
         op->bounds[i] = (int16_t)(bounds[i] < -4096 ? -4096 : bounds[i] > 4096 ? 4096 : bounds[i]);
     }
     rec->vertex_count += batch_count;
-}
-/* Whether a VRAM write (x, y, w, h) changed what batch `op` sampled. */
-static int write_hits(const int* write, const int16_t* r)
-{
-    return r[2] > r[0] && write[0] < r[2] && r[0] < write[0] + write[2] && write[1] < r[3] && r[1] < write[1] + write[3];
-}
-/* A 2D batch of `b` whose texels or CLUT were rewritten after it drew (by
- * `b` itself later in the frame, or by `later`, the frame being recorded):
- * the game swaps a CLUT in for one sprite and back (the memory card menu's
- * save thumbnails), so redrawn now it would sample the wrong colours. */
-static int op_rewritten(const recording* b, int o, const recording* later)
-{
-    const recorded_op* op = &b->ops[o];
-    if (op->fill || op->has_world)
-        return 0; /* 3D: redrawn moved, with the textures as they are now */
-    for (int pass = 0; pass < 2; pass++) {
-        const recording* rec = pass ? later : b;
-        if (!rec)
-            continue;
-        for (int i = 0; i < rec->writes; i++) {
-            const write_entry* e = write_at(rec, i);
-            if (!e)
-                return 1; /* (gone from the log: it may have hit; replay_unwrite then keeps B's pixels) */
-            const int* w = e->rect;
-            if (rec == b && w[4] <= o)
-                continue; /* written before it drew */
-            if (write_hits(w, op->texels) || write_hits(w, op->cluts))
-                return 1;
-        }
-    }
-    return 0;
 }
 static void record_fill(int x, int y, int w, int h, int r, int g, int b)
 {
@@ -5383,39 +5437,20 @@ static void record_translucent(uint32_t list, int first, int count, const int* c
     op->window = window, op->mask = (unsigned)mask;
     op->range_first = first, op->range_count = count;
 }
-/* The CPU is about to write VRAM rectangle (x, y, w, h) (LoadImage, a VRAM
- * copy; boot_runtime.c): what it holds now, for the write's record. */
-static int pending_write[4], pending_kept;
-static uint16_t pending_old[WRITE_KEEP];
-void pc_hw_before_write(int x, int y, int w, int h)
-{ PC_HW_METER(before_write);
-    pending_kept = 0;
-    if (!pc_hw_active || !native_vram || w <= 0 || h <= 0 || w * h > WRITE_KEEP || x < 0 || y < 0 || x + w > 1024
-        || y + h > 512)
-        return;
-    for (int row = 0; row < h; row++)
-        memcpy(pending_old + row * w, renderer_vram + (size_t)(y + row) * 1024 + x, (size_t)w * sizeof *pending_old);
-    pending_write[0] = x, pending_write[1] = y, pending_write[2] = w, pending_write[3] = h;
-    pending_kept = 1;
-}
+/* A VRAM write (LoadImage, a VRAM copy) of the frame being recorded. */
 static void record_write(int x, int y, int w, int h)
 {
     photo_restored = 0;
+    if (w * h < 64) /* (tiny ones, sync pixels, never matter) */
+        return;
     recording* rec = recording_now();
-    int kept = pending_kept && pending_write[0] == x && pending_write[1] == y && pending_write[2] == w
-        && pending_write[3] == h;
-    pending_kept = 0;
-    write_entry* e = &wlog[wcount % WLOG_ENTRIES];
-    e->rect[0] = x, e->rect[1] = y, e->rect[2] = w, e->rect[3] = h, e->rect[4] = rec->op_count;
-    e->kept = kept;
-    e->start = wused;
-    if (kept) {
-        for (size_t k = 0; k < (size_t)(w * h); k++)
-            wold[(wused + k) % WLOG_ARENA] = pending_old[k];
-        wused += (uint64_t)(w * h);
+    if (rec->writes >= MAX_RECORDED_WRITES) {
+        rec->overflow = 1;
+        ++pc_hw_stats.invalid_count;
+        return;
     }
-    ++wcount;
-    ++rec->writes;
+    int* r = rec->write_rect[rec->writes++];
+    r[0] = x, r[1] = y, r[2] = w, r[3] = h, r[4] = rec->op_count;
 }
 static const recorded_triangle* sort_base;
 static int compare_surface(const void* a, const void* b)
@@ -5492,15 +5527,10 @@ static void finish_recording(recording* rec)
      * then part of the picture the replay cannot redraw); tiny ones (sync
      * pixels) never matter. */
     for (int i = 0; i < rec->writes && rec->valid; i++) {
-        const write_entry* e = write_at(rec, i);
-        if (!e) {
-            rec->valid = 0;
-            ++pc_hw_stats.invalid_count;
-            break;
-        }
-        for (int k = 0; k < e->rect[4] && e->rect[2] * e->rect[3] >= 64; k++) {
-            const int *a = e->rect, *c = rec->ops[k].clip;
-            if (a[0] < c[0] + c[2] && c[0] < a[0] + a[2] && a[1] < c[1] + c[3] && c[1] < a[1] + a[3]) {
+        const int* w = rec->write_rect[i];
+        for (int k = 0; k < w[4]; k++) {
+            const int* c = rec->ops[k].clip;
+            if (w[0] < c[0] + c[2] && c[0] < w[0] + w[2] && w[1] < c[1] + c[3] && c[1] < w[1] + w[3]) {
                 rec->valid = 0;
                 ++pc_hw_stats.invalid_overlap;
                 break;
@@ -5719,29 +5749,16 @@ static int op_feedback(const recording* b, int o)
  * with this replay's moved 3D), as own copies make it for the live one.
  * Redrawn from native VRAM instead (the CPU's 4:3 picture: 2D not
  * compressed; or a newer frame's drawing), it drew misplaced copies of the
- * text at 16:9. Returns the tiles to upload from native VRAM again after
- * the draw. */
-/* The replay's own copy of VRAM, for batches that sample VRAM other than it is now. */
-static uint16_t replay_vram[1024 * 512];
-static void replay_vram_from_native(uint32_t tiles)
-{
-    for (int tile = 0; tile < 32; tile++)
-        if (tiles & (1u << tile)) {
-            int x = (tile & 15) * 64, y = (tile >> 4) * 256;
-            for (int row = 0; row < 256; row++)
-                memcpy(replay_vram + (y + row) * 1024 + x, renderer_vram + (y + row) * 1024 + x,
-                    64 * sizeof *replay_vram);
-        }
-}
-static uint32_t replay_sample_own(const int16_t* texels, uint32_t restore[16])
+ * text at 16:9. Fills `restore` with the bands to upload from native VRAM
+ * again after the draw. */
+static void replay_sample_own(const int16_t* texels, uint32_t restore[16])
 {
     int x0 = texels[0] < 0 ? 0 : texels[0], y0 = texels[1] < 0 ? 0 : texels[1];
     int x1 = texels[2] > 1024 ? 1024 : texels[2], y1 = texels[3] > 512 ? 512 : texels[3];
     if (x1 <= x0 || y1 <= y0)
-        return 0;
+        return;
     if (ms_scope == replay.fbo)
         ms_end_over(x0, y0, x1 - x0, y1 - y0);
-    uint32_t tiles = tiles_for(x0, y0, x1 - 1, y1 - 1);
     /* On the GPU: the rest of those tiles as native VRAM is now (as the
      * read-back's upload below makes them), then the replay's picture. */
     {
@@ -5749,68 +5766,8 @@ static uint32_t replay_sample_own(const int16_t* texels, uint32_t restore[16])
         bands_for(x0, y0, x1 - 1, y1 - 1, rect);
         upload_dirty(rect);
     }
-    if (own_from_target(1, x0, y0, x1, y1)) {
+    if (own_from_target(1, x0, y0, x1, y1))
         bands_for(x0, y0, x1 - 1, y1 - 1, restore); /* native VRAM there again after the draw */
-        return 0;
-    }
-    static unsigned char pixels[1024 * 512 * 4];
-    read_native_pixels(replay.fbo, x0, y0, x1, y1, pixels);
-    replay_vram_from_native(tiles);
-    pixels_to_vram(pixels, x0, y0, x1, y1, replay_vram);
-    upload_tiles_from(replay_vram, tiles);
-    return tiles;
-}
-/* For a replayed batch whose texels or CLUT were rewritten since it drew
- * (op_rewritten: the memory card screens swap the CLUT row their pictures
- * share in for each save's thumbnail and back): the sampled copy of VRAM as
- * it drew, native VRAM with those writes undone, newest first (`later`'s,
- * the frame being recorded, then `b`'s after the batch). Returns the tiles
- * to upload from native VRAM again after the draw; 0 when a write was not
- * kept (too large, or more than 16 in a frame): the caller then keeps B's
- * pixels there. */
-static uint32_t replay_unwrite(const recording* b, int o, const recording* later)
-{
-    const recorded_op* op = &b->ops[o];
-    uint32_t tiles = 0;
-    for (int pass = 0; pass < 2; pass++) {
-        const recording* rec = pass ? b : later;
-        if (!rec)
-            continue;
-        for (int i = rec->writes - 1; i >= 0; i--) {
-            const write_entry* e = write_at(rec, i);
-            if (!e)
-                return 0;
-            const int* w = e->rect;
-            if (rec == b && w[4] <= o)
-                break; /* written before it drew */
-            if (!write_hits(w, op->texels) && !write_hits(w, op->cluts))
-                continue;
-            if (!e->kept)
-                return 0;
-            tiles |= tiles_for(w[0], w[1], w[0] + w[2] - 1, w[1] + w[3] - 1);
-        }
-    }
-    if (!tiles)
-        return 0;
-    replay_vram_from_native(tiles);
-    for (int pass = 0; pass < 2; pass++) {
-        const recording* rec = pass ? b : later;
-        if (!rec)
-            continue;
-        for (int i = rec->writes - 1; i >= 0; i--) {
-            const write_entry* e = write_at(rec, i);
-            const int* w = e->rect;
-            if (rec == b && w[4] <= o)
-                break;
-            if (!write_hits(w, op->texels) && !write_hits(w, op->cluts))
-                continue;
-            for (int row = 0; row < w[3]; row++)
-                for (int col = 0; col < w[2]; col++)
-                    replay_vram[(size_t)(w[1] + row) * 1024 + w[0] + col] = wold[(e->start + (uint64_t)(row * w[2] + col)) % WLOG_ARENA];
-        }
-    }
-    upload_tiles_from(replay_vram, tiles);
-    return tiles;
 }
 /* Draw B as it would look at fraction `t` of the way from A. */
 static void replay_frame(const recording* a, const recording* b, float t)
@@ -5846,6 +5803,7 @@ static void replay_frame(const recording* a, const recording* b, float t)
     for (int o = 0; o < b->op_count; o++) {
         const recorded_op* op = &b->ops[o];
         if (op->fill == 2 || op->fill == 3) {
+            tex_restore(); /* (a list reads the current versions) */
             render_camera camera;
             memcpy(camera.rotation, replay_r, sizeof camera.rotation);
             memcpy(camera.translation, replay_t, sizeof camera.translation);
@@ -5860,24 +5818,14 @@ static void replay_frame(const recording* a, const recording* b, float t)
                     &camera, t);
             continue;
         }
-        uint32_t unwritten = 0;
-        int rewritten = op_rewritten(b, o, recording_now());
-        pc_hw_stats.rewritten += rewritten;
-        if (rewritten && !(unwritten = replay_unwrite(b, o, recording_now()))) {
-            ++pc_hw_stats.fell_back;
-            /* Its texels changed since and cannot be undone: B's own pixels
-             * where it drew (with everything B drew over them later: the
-             * later batches draw there again, translucent ones twice). */
-            int x0 = op->bounds[0] > op->clip[0] ? op->bounds[0] : op->clip[0];
-            int y0 = op->bounds[1] > op->clip[1] ? op->bounds[1] : op->clip[1];
-            int x1 = op->bounds[2] < op->clip[0] + op->clip[2] ? op->bounds[2] : op->clip[0] + op->clip[2];
-            int y1 = op->bounds[3] < op->clip[1] + op->clip[3] ? op->bounds[3] : op->clip[1] + op->clip[3];
-            x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > 1024 ? 1024 : x1, y1 = y1 > 512 ? 512 : y1;
-            if (x1 > x0 && y1 > y0)
-                copy_to_replay(x0, y0, x1, y1);
-            continue;
+        if (!op->fill) {
+            replay_res_stat[0] += op->bind_count > 0;
+            replay_res_stat[2] += op->bind_count < 0;
+            if (op->bind_count > 0)
+                tex_rebind(b->binds + op->bind_first, op->bind_count); /* (the versions it drew with) */
+            else if (op->bind_count < 0)
+                tex_restore();
         }
-        pc_hw_stats.unwritten += unwritten != 0;
         if (op->fill) {
             fill_target(replay.fbo, op->clip[0], op->clip[1], op->clip[2], op->clip[3], op->first, op->count,
                 op->blend);
@@ -5957,16 +5905,16 @@ static void replay_frame(const recording* a, const recording* b, float t)
         if (captured && ms_scope == replay.fbo)
             ms_end_over(op->texels[0], op->texels[1], op->texels[2] - op->texels[0], op->texels[3] - op->texels[1]);
 #endif
-        uint32_t own = op_feedback(b, o) && !captured ? replay_sample_own(op->texels, restore) : 0;
+        if (op_feedback(b, o) && !captured)
+            replay_sample_own(op->texels, restore);
 #ifdef ROOD_VULKAN
         if (captured)
             pc_vk_hw_capture(1, op->texels[0], op->texels[1], op->texels[2], op->texels[3]);
 #endif
         draw_batch(replay.fbo, scratch, op->count, op->blend, op->clip);
-        if (own | unwritten)
-            upload_tiles(own | unwritten); /* (native VRAM again) */
         upload_bands(restore);
     }
+    tex_restore();
     occlusion_on = occlusion_was;
     surface_valid = surface_was;
     memcpy(occlusion_rect, occlusion_rect_was, sizeof occlusion_rect);
@@ -6285,7 +6233,9 @@ static void close_frame(unsigned vsync)
         arrival[newest] = vsync;
         recording_index = 3 - previous - newest;
         recording* next = recording_now();
-        next->vertex_count = next->triangle_count = next->op_count = next->overflow = next->writes = 0, next->wfirst = wcount;
+        next->vertex_count = next->triangle_count = next->op_count = next->overflow = next->writes = next->bind_count = 0;
+        next->seq = ++recording_serial;
+        tex_frame(next->seq, recordings[newest].seq);
         next->fade = 0;
         next->menu_model = 0;
         next->valid = 0;
@@ -6469,7 +6419,7 @@ static void forget_recordings(void)
     presenting_replay = 0;
     for (int i = 0; i < 3; i++) {
         recording* rec = &recordings[i];
-        rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = 0, rec->wfirst = wcount;
+        rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = 0;
         rec->valid = rec->menu_model = 0;
     }
 }

@@ -240,17 +240,20 @@ resolution and uploaded into the sampled copy of VRAM, then native VRAM
 again after the draw). Regression test `interp_menu_2d_smoke` (16:9,
 `present_rate` 1 and 3).
 
-2D batches whose texels or CLUT the game rewrote after they drew
-(`op_rewritten`: the memory card screens swap the CLUT row their pictures
-share in for each save's thumbnail and back) were replayed by copying the
-game's finished picture over where they drew; every later batch then drew
-there again, and translucent ones blended twice: on the field's DATA > LOAD
-list the "MENU" title shone brighter on every in-between image (issue
-#14). The CPU's VRAM writes now keep what they replace (up to 4096
-halfwords; `pc_hw_before_write` from LoadImage and VRAM copies), and the
-replay gives such a batch the sampled copy of VRAM with the writes since
-undone, newest first (`replay_unwrite`), then native VRAM again. A write
-that was not kept still falls back to the copy.
+2D batches whose texels or CLUT the game rewrote after they drew (the
+memory card screens swap the CLUT row their pictures share in for each
+save's thumbnail and back) were once replayed by copying the game's finished
+picture over where they drew, and later by undoing the writes in a copy of
+VRAM (issue #14: on the field's DATA > LOAD list the "MENU" title shone
+brighter on every in-between image). Now a page layer or palette slot that
+changes is decoded into another one and the shaders reach them through a
+table in the VRAM image; each recorded batch lists the versions it drew
+with, and the replay points the table at them for the batch (and back after
+the replay), so the batch draws with what it drew with and nothing keeps
+the VRAM writes (`tex_use`, `tex_rebind`, `tex_restore` in `gpu_hw.c`; the
+versions are kept while a recording from B on drew with them). A triangle
+that is not a resource draw (a page under an own copy of the frame, a
+capture) samples the VRAM image as it is now.
 
 Widescreen sides beside extended 2D: untextured 2D reaching the screen's
 edge (menu bars) stretches to the view's edge, but a screen whose

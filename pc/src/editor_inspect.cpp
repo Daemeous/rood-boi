@@ -21,6 +21,7 @@
 #include "materials.h"
 #include "render.h"
 #include "room_warp.h"
+#include "studio.h"
 
 extern "C" {
 int pc_hw_present_all_lists(uint32_t* lists, int max) __attribute__((weak));
@@ -335,6 +336,41 @@ int shader_value(const std::string& name)
     return -1;
 }
 
+/* ---- Open in Studio ---- */
+
+/* The content key (10 hex digits; model_key.h) of the model an item is: what the studio finds its file by. Empty before the game has drawn it. */
+std::string content_key_of(const rood_inspect::Item& it)
+{
+    return it.ref.kind == rood_selection::KIND_MODEL ? materials::model_alias(emissive::model_key(it.pick.model)) : std::string();
+}
+std::string studio_status;
+/* The studio (the game's own, or rood-studio as a detached child) on the model of `it`. */
+bool open_in_studio(const rood_inspect::Item& it, bool app, std::string* why)
+{
+    std::string key = content_key_of(it);
+    if (key.empty()) {
+        *why = "the game has not drawn this model yet (no content key)";
+        return false;
+    }
+    char reason[256] = "";
+    int pid = 0;
+    if (app ? pc_studio_launch_app(key.c_str(), &pid, reason, sizeof reason) : pc_studio_open_model(key.c_str(), reason, sizeof reason)) {
+        *why = reason;
+        return false;
+    }
+    *why = app ? "rood-studio started on " + key : "the studio holds " + key;
+    return true;
+}
+/* The model selected now (the locked one, else the primary), with its item; null when none. */
+const rood_inspect::Item* selected_model()
+{
+    Ref locked = rood_selection::locked();
+    Ref p = locked ? locked : rood_selection::primary();
+    if (p.kind != rood_selection::KIND_MODEL || !rood_inspect::exists(p))
+        return nullptr;
+    return rood_inspect::item(p);
+}
+
 /* ---- JSON ---- */
 
 std::string quote(const std::string& s) { return prefab::json_quote(s); }
@@ -351,7 +387,7 @@ Json item_json(const rood_inspect::Item& it)
     if (it.ref.kind == rood_selection::KIND_SURFACE)
         j.set("polygon", Json::num(it.pick.polygon));
     else
-        j.set("model", Json::str(emissive::model_key(it.pick.model)));
+        j.set("model", Json::str(emissive::model_key(it.pick.model))), j.set("content_key", Json::str(content_key_of(it)));
     j.set("actor_slot", Json::num(it.actor_slot));
     j.set("triangles", Json::num(it.tris));
     j.set("polygons", Json::num(it.total));
@@ -581,6 +617,21 @@ void rood_inspect::details(const Ref& subject)
         row("Picked at", "%.0f %.0f %.0f", p.world[0], p.world[1], p.world[2]);
         ImGui::EndTable();
     }
+    if (subject.kind == rood_selection::KIND_MODEL) {
+        ImGui::BeginDisabled(content_key_of(*it).empty());
+        if (ImGui::Button("Open in Studio"))
+            rood_commands::run("studio.open_selected");
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("The model studio on this model: turntable, progressive rendering, painting through the live link");
+        ImGui::SameLine();
+        if (ImGui::Button("Open in rood-studio"))
+            rood_commands::run("studio.open_selected_app");
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("The standalone studio (no game) on this model, as its own window");
+        ImGui::EndDisabled();
+        if (!studio_status.empty())
+            ImGui::TextWrapped("%s", studio_status.c_str());
+    }
     if (ImGui::CollapsingHeader("Mesh", ImGuiTreeNodeFlags_DefaultOpen) && ImGui::BeginTable("mesh", 2, tf)) {
         row("List", "%s", it->list == 1 ? "object (characters, weapons, props)" : it->list == 2 ? "layered room block" : "room");
         if (subject.kind == rood_selection::KIND_SURFACE)
@@ -777,6 +828,19 @@ void rood_inspect::register_commands()
         c.category = "View";
         c.run = [name] { set_view_mode(name); };
         c.checked = [name] { return view_mode() == name; };
+        rood_commands::add(c);
+    }
+    for (int app = 0; app < 2; app++) {
+        rood_commands::Command c;
+        c.id = app ? "studio.open_selected_app" : "studio.open_selected";
+        c.title = app ? "Open selected model in rood-studio" : "Open in Studio";
+        c.category = "Studio";
+        c.enabled = [] { return selected_model() != nullptr; };
+        c.run = [app] {
+            const rood_inspect::Item* it = selected_model();
+            if (it && !open_in_studio(*it, app != 0, &studio_status))
+                fprintf(stderr, "[studio] %s\n", studio_status.c_str());
+        };
         rood_commands::add(c);
     }
 }

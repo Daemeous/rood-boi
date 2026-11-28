@@ -101,7 +101,6 @@ extern void pc_hw_line(int, int, int, int, unsigned, unsigned, int, unsigned, co
 extern void pc_hw_capture_read(int, int, int, int, int) __attribute__((weak));
 extern void pc_hw_sample_texture(unsigned, unsigned, unsigned, int, int, int, int, const int*) __attribute__((weak));
 /* What a VRAM write replaces, kept for frame interpolation (gpu_hw.c). */
-extern void pc_hw_before_write(int, int, int, int) __attribute__((weak));
 extern void pc_hw_set_2d(int);
 extern void pc_hw_set_bounds(int, int, int, int, unsigned, unsigned, unsigned, const int*, const int*);
 extern void pc_hw_set_packet(const void*);
@@ -568,7 +567,7 @@ void pc_vram_stream_reset(void)
 /* RPC vram_stream: {frames, frame: {events, hash} (the last completed frame), total: {events, hash}}. */
 int pc_vram_stream_json(char* out, int size)
 {
-    extern struct { unsigned long long replays, rewritten, unwritten, fell_back, valid, invalid_overlap, invalid_count; } pc_hw_stats __attribute__((weak));
+    extern struct { unsigned long long replays, valid, invalid_overlap, invalid_count; } pc_hw_stats __attribute__((weak));
     int n = snprintf(out, (size_t)size,
         "{\"frames\":%u,\"frame\":{\"events\":%u,\"hash\":\"%016llx\"},\"total\":{\"events\":%u,\"hash\":\"%016llx\"},"
         "\"check\":{\"on\":%d,\"frames\":%u,\"bad_frames\":%u,\"bad_pixels\":%llu,\"first_bad\":[%d,%d,%d,%d,%d,%d]}}",
@@ -579,9 +578,9 @@ int pc_vram_stream_json(char* out, int size)
     if (n > 2 && &pc_hw_stats && n + 280 < size) { /* + "renderer": the replay statistics (gpu_hw.c) */
         n -= 1;
         n += snprintf(out + n, (size_t)(size - n),
-            ",\"renderer\":{\"replays\":%llu,\"rewritten\":%llu,\"unwritten\":%llu,\"fell_back\":%llu,"
+            ",\"renderer\":{\"replays\":%llu,"
             "\"valid\":%llu,\"invalid_overlap\":%llu,\"invalid_count\":%llu}}",
-            pc_hw_stats.replays, pc_hw_stats.rewritten, pc_hw_stats.unwritten, pc_hw_stats.fell_back,
+            pc_hw_stats.replays,
             pc_hw_stats.valid, pc_hw_stats.invalid_overlap, pc_hw_stats.invalid_count);
     }
     if (n > 2 && pc_jitter_json && n + 160 < size) { /* + "jitter" (render_jitter.c) */
@@ -602,9 +601,6 @@ static void vram_transfer(int x, int y, int w, int h, void* data, int write, int
         vcheck_write(x, y, w, h, data, 1, NULL);
     if (!write && fenced && pc_hw_capture_read) {
         pc_hwc_fence_sync(x, y, w, h); /* a read of the frame: the renderer has everything before it, and the target's pixels of exactly this rectangle are in VRAM when it returns */
-    }
-    if (write && pc_hw_before_write) {
-        pc_hwc_before_write(x, y, w, h);
     }
     for (int row = 0; row < h; row++) {
         void* vp = vram + (y + row) * 1024 + x;
@@ -1665,9 +1661,6 @@ static void commands(uint32_t* p, unsigned n)
             unsigned h = (((p[i + 3] >> 16) - 1) & 511) + 1;
             stream_event(5, (int)dx, (int)dy, (int)w, (int)h, (int[]) { (int)sx, (int)sy }, 2 * sizeof(int));
             vcheck_copy(sx, sy, dx, dy, w, h);
-            if (pc_hw_before_write) {
-                pc_hwc_before_write((int)dx, (int)dy, (int)w, (int)h);
-            }
             for (unsigned y = 0; y < h; ++y)
                 for (unsigned x = 0; x < w; x += 16) {
                     uint16_t block[16];

@@ -27,7 +27,7 @@ typedef struct {
     vk_image room_key, room_only;
     vk_image vram; /* native VRAM, R16_UINT, 1024 x 512 at the top left. The texture resources (T5-7b, tex_provider.h; pc/docs/plans/2026-11-17-vram.md) lie below it in the same
                       image, so every shader that samples VRAM (the packet and native paths, the path tracer, the probes, the fog and particle lights) reads them through the
-                      binding it already has: the decoded pages (VK_TEX_PAGES_Y: an atlas of 256 x 256 layers, 12 across; layer l at (l % 12 * 256, l / 12 * 256)), the
+                      binding it already has: the decoded pages (VK_TEX_PAGES_Y: an atlas of 256 x 256 physical layers, 12 across; layer l at (l % 12 * 256, l / 12 * 256); the table's first row names a logical page's layer), the
                       palettes (VK_TEX_PALETTES_Y: 256 entries a row, a slot a row) and the table that names a CLUT's slot (VK_TEX_TABLE_Y: 128 x 512; x is the CLUT's x
                       in 16s, 64 further for the 256-entry palette; y its row; the value is the slot + 1, 0 none). Filled from the renderer's VRAM, apart from the VRAM
                       rectangle; when the frame-sampling draws move to captures the VRAM rectangle goes and these stay. */
@@ -45,10 +45,13 @@ typedef struct {
 } vk_hw_state;
 extern vk_hw_state vk_hw;
 #define VK_TEX_PAGES_Y 512
-#define VK_TEX_PALETTES_Y 2560
-#define VK_TEX_TABLE_Y 3584
+#define VK_TEX_LAYERS 144 /* physical page layers (12 rows of 12): the 96 logical pages and the versions kept for a replay */
+#define VK_TEX_PALETTES_Y 3584
+#define VK_TEX_SLOTS 1024
+#define VK_TEX_TABLE_Y 4608
+#define VK_TEX_LAYER_TABLE_X 128 /* in the table's first row: logical layer l at (VK_TEX_LAYER_TABLE_X + l), the value its physical layer + 1 (0 none) */
 #define VK_VRAM_WIDTH 3072
-#define VK_VRAM_HEIGHT 4096
+#define VK_VRAM_HEIGHT 5120
 #define VK_TARGET_FORMAT VK_FORMAT_R8G8B8A8_UNORM
 /* The material target (material_pack.glsl: packed 16-bit words). */
 #define VK_MATERIAL_FORMAT VK_FORMAT_R16G16B16A16_UNORM

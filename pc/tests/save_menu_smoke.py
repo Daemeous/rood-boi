@@ -14,9 +14,9 @@ DATA > LOAD > MEMORY CARD slot 1 (MENU7.PRG). Each slot's 64x32 image is an
 768,227: the menu stores that row, uploads the location's CLUT, draws the
 sprite and uploads the old row back (_drawFileMenuElement). Frame
 interpolation replays the newest frame's draws for the in-between images;
-redrawn after the swap, the sprite sampled the restored menu CLUT. Batches
-whose texels or CLUT were rewritten since they drew keep the frame's own
-pixels in the replay (gpu_hw.c op_rewritten).
+redrawn after the swap, the sprite sampled the restored menu CLUT. Each
+recorded batch keeps the palette version it drew with and the replay draws
+it with that (gpu_hw.c tex_rebind).
 
 Checks, on the live target and on interpolated (replay) images over
 several frames: every slot image matches one of the sheet's 56 images

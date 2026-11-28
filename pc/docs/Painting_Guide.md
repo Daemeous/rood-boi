@@ -45,6 +45,8 @@ Load a save and get into the game. The studio freezes the game where it is and g
 4. In the controls on the left, click Frame the model if it is not centred.
 5. The controls show the model's key in a line reading "Model key: ..." (with a Copy button). That key names what you are painting; the files you make carry it in their names.
 
+You can also start from the game's room: click a model in the editor (Ashley, an enemy, the training dummy), then press Open in Studio in the Details panel (or run "Open in Studio" from the command palette). The studio opens on exactly that model. "Open in rood-studio" does the same in the standalone studio, with no game in the way. Either way, step 4's `--model studio` finds it, and step 5's live link paints into it.
+
 The model now stands on the stage. Leave the studio open for the rest of the steps.
 
 Screenshot: the studio with a character on the grey stage.

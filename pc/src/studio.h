@@ -83,6 +83,11 @@ void pc_studio_app_measured(const float lo[3], const float hi[3], const unsigned
 void pc_studio_app_landed(void);
 void pc_studio_app_animations(const int* ids, int count, int frames, int shown); /* the model's animations, the shown one's length and number */
 int pc_studio_app_summon(const char* kind, int id, char* why, int size); /* 0, or -1 with the reason */
+int pc_studio_app_find_key(const char* key, char* kind, int kind_size, int* id); /* the model with this content key (10 hex digits, an m before them allowed): its kind and id; 0 when no model of the disc has it */
+/* Open in Studio (the editor's command): the game's studio entered and the model with this content key summoned; the same model in rood-studio (--model KEY) as a detached child
+ * (its pid). 0, or -1 with the reason. */
+int pc_studio_open_model(const char* key, char* why, int size);
+int pc_studio_launch_app(const char* key, int* pid, char* why, int size);
 void pc_studio_app_set_look(const char* name);
 void pc_studio_app_ui(int on); /* the app's screen (the panels): off for a picture asked for */
 

@@ -249,3 +249,49 @@ Measured with the new counters in the `[tex] check` line the game prints at exit
   would not change that: it is the 2D items' texture history. The step that removes it keeps two frames of resources (the page layers and palettes of the frame before and of B, versions
   already per cell: `pc_tex_versions`), draws the replay's 2D ops from them, and then needs neither `replay_vram` nor the write log; the replay's 3D (native lists) already needs only the camera,
   `t` and the instances' previous poses. That is the real K7 (call it K7b), and it needs no ids.
+
+## K7b design (2026-11-28): the replay's 2D ops draw from versioned resources
+
+What is kept. A page layer or a palette slot is no longer overwritten when its version moves on: the new version is decoded into another physical layer (a pool of 144 against the 96
+logical pages: tpage depth x 32 + x/y) or another palette slot (1,024 rows, one per CLUT key and version), and the shader reaches both through a table in the VRAM image (`texel_page`: a
+logical layer to its physical one, as a CLUT already names its slot). A version is kept for as long as the current binding or a kept recording refers to it. Each recording has a sequence number;
+a layer or slot is stamped with the number of the newest recording that drew with it (at record time, `record_vertices`) and may be given to a new version once it is not bound and the stamp is older than
+B, the newest finished frame (the frame before, A, is never drawn in 2D by a replay: only its 3D positions are read, so only B's versions are kept; the frame being recorded is newer than B and keeps
+what it draws by its own stamps). Memory: 48 more layers (6 MB of texels on the GPU, 128 kB each), the palettes unchanged. A pool or slot table that is full makes the draw a VRAM-image draw, as a page
+under an own copy already is (`tex_why`).
+
+How a replay op picks. Each recorded 2D batch lists the (logical layer, physical layer) and (CLUT key, slot) pairs its resource triangles used (deduplicated per batch; kept in the recording, 16,384 an
+op set per frame, past which the batch is drawn with the current bindings). `replay_frame` rewrites the table entries that differ from the current binding before an op draws (a 1-texel upload each,
+in the stream's order) and restores them when the replay is done, so the ray readers and the next live draw see the current table. A native list in a replay reads the current resources (its list
+is checked as a live list is): it has never had a history. Recorded vertices keep WINDOW_RESOURCE. A triangle that is not a resource draw (a page under an own copy of the frame, a capture)
+samples the VRAM image as it is now: nothing undoes later writes for it.
+
+What goes when it is proven: `replay_vram`, the write log (`wlog`, `wold`, `pc_hw_before_write` and its record), `op_rewritten`, `replay_unwrite`, `write_hits`, the stats `rewritten`, `unwritten`,
+`fell_back`, the clearing of WINDOW_RESOURCE in recorded vertices and lists, and the CPU fall-back of `replay_sample_own` (a GPU copy of the replay target is the only way now). The CPU readers
+(`ui_text`, `ui_upscale`, emissive, environment, ptgi) and the held-text overlay, which draws later at the window's resolution, still read the renderer's VRAM copy: out of scope here.
+
+Step flag: `ROOD_REPLAY_RESOURCES=1` (default off at first): the recorded batches keep their resource flag and bindings and the replay draws from them; off, the old undo.
+
+## K7b done (2026-11-28): the replay's 2D ops draw from versioned resources; the write log and the replay's VRAM copy are gone
+
+Built as designed above (the flag was default off in the first commit, then on, then deleted with the old path). What went: `replay_vram` (a 2 MB copy), `replay_vram_from_native`, `replay_unwrite`, `op_rewritten`, `write_hits`, the
+write log's old-data arena (`wold`, 8 MB) and ring (`wlog`), `pc_hw_before_write`, `pc_hwc_before_write` and its `C_BEFORE_WRITE` record, `upload_tiles`, `upload_tiles_from`, the CPU fall-back of
+`replay_sample_own`, the clearing of WINDOW_RESOURCE in recorded vertices and replayed lists, the stats `rewritten`, `unwritten`, `fell_back` and `recorded_op.cluts`: 291 lines out, 60 in (gpu_hw.c
+-283, hw_cmd.c, boot_runtime.c, docs and two test docstrings). What stayed of the write log: each recording keeps the rectangles of its writes of 64 halfwords or more (256 a frame), which
+`finish_recording` needs to refuse a frame whose picture a write rewrote (that is validity, not undo).
+
+Measured against main's build (OLD; interpolation 4 images a vsync unless noted): states lane every state equal in the fight, the images and the drawing stream equal on all 15 routes (the menu routes'
+statics differ at 9 words, each a pointer into the engine's read-only data shifted by 0x1000 because the new engine's rodata is a page smaller: `ranges` dump of state_data at the save room, 13 bytes; not a game
+difference, but a states lane against a build whose engine rodata moved cannot say "statics equal"); interpolated fight 0 of 120 frames differ; 7 rooms of the 8-room gate (40,3; 10,1; 9,0; 22,0; 53,1;
+32,3; 24,4) 0 of 120 each; 15 menu routes 0 differ in every sampled frame (6,300 frames); casts (14 spells and arts) 0 actions differ; `interp_menu_2d_smoke` (the card screens' CLUT swap, 16:9, present_rate 1
+and 3) passes, and fails with 69,818 differing pixels on every in-between image when the table is not pointed at the batch's palette (a control: the test sees the difference); `save_menu_smoke` and
+`emissive_palette_anim_smoke` pass; `paired_frames` 0 regions drifted (every ratio 1.000); `frame_cost_smoke` passes, 0 copies and 0 read-backs a vsync, passes 12.07 / 10.07 live and 26.07 / 22.07
+interpolated (sphere / Status), barriers 24.6 / 20.6 and 58.6 / 50.7: the same as before; game-thread ms a vsync 0.83 / 0.57 live and 0.89 / 0.68 interpolated against 0.86 / 0.56 and 0.86 / 0.65 before
+(noise at this size). The card screens repoint 13,307 table entries over the data route; the fights and casts none (a frame does not rewrite a palette between two batches there), room texture
+animation and enemy palette effects rewrite between frames, never between B's draws and a replay of B, so a replay finds the current versions are B's.
+
+What is left before the VRAM array can go (from the replay's side): (1) the live draws that are not resource draws: pages under an own copy of the frame and the 15-bit screen copies (`WINDOW_CAPTURE`,
+about 10,000 vertices a route), and the translucent native lists (`draw_translucent` never sets WINDOW_RESOURCE: effects sample the VRAM image live and in a replay); (2) the held-text overlay
+(`overlay_hold`) and the readers of the renderer's copy (`ui_text`, `ui_upscale`, emissive, environment, ptgi); (3) `replay_sample_own`'s copy of the replay target into the sampled VRAM (op_feedback batches
+read the target as the replay drew it: a capture would do it, as `WINDOW_CAPTURE` does live); (4) OpenGL, which has no resources, now draws a replay's batches from the VRAM image as it is (no undo of
+later writes: the card screens' title shines again there).

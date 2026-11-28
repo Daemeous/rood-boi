@@ -23,6 +23,15 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <fcntl.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+extern char** environ;
+
 #include "atmosphere.h"
 #include "occlusion.h"
 #include "editor_shell.h"
@@ -37,6 +46,8 @@
 #include "emissive_internal.h"
 #include "render.h"
 #include "studio_locate.h"
+#include "model_key.h"
+#include "native_model/native_model.h"
 
 extern "C" {
 extern int pc_hw_interpolate __attribute__((weak));
@@ -433,6 +444,91 @@ bool read_disc(const std::string& path, std::vector<unsigned char>& out)
     out.assign(data, data + size);
     free(data);
     return true;
+}
+
+// ---------------------------------------------------------------- the model index: content key -> catalog entry
+// A model on screen in the game names itself by its content key (model_key.h); the studio summons by file. The index is made once, by decoding
+// every model the catalog can summon (the native decoders rood-studio uses) and keying it as the game's renderer keys what it draws, so a key
+// picked in any room finds the file it was loaded from. (The people and props the rooms draw are the catalog's: every zone file's model, its
+// ZUD's first part, is the same model as an OBJ character file or a Bestiary enemy: checked over all 455 ZUDs, none has a model of its own.)
+struct KeyEntry {
+    uint64_t key;
+    const Item* item;
+};
+std::vector<KeyEntry> key_index;
+bool key_index_built;
+double key_index_seconds;
+
+uint64_t key_of_file(const Item& item, const std::vector<unsigned char>& data)
+{
+    pc_nm_model m;
+    char err[160];
+    memset(&m, 0, sizeof m);
+    int r;
+    uint64_t key = 0;
+    if (item.kind == "weapon") {
+        r = pc_nm_wep_decode(data.data(), data.size(), &m, err, sizeof err);
+        if (!r)
+            key = pc_nm_content_key(&m, 0, 224); // (the loader's texture fix-up: row 0xE0; the key leaves the page out)
+    } else {
+        const unsigned char* shp = data.data();
+        size_t size = data.size();
+        if (item.kind == "enemy") { // a ZUD's first part is the SHP
+            unsigned at = size > 0x10 ? (unsigned)(shp[8] | shp[9] << 8 | shp[10] << 16 | (unsigned)shp[11] << 24) : 0;
+            if (!at || at >= size)
+                return 0;
+            shp += at, size -= at;
+        }
+        r = pc_nm_shp_decode(shp, size, &m, err, sizeof err);
+        if (!r)
+            key = pc_nm_content_key(&m, 0, 0);
+    }
+    if (!r)
+        pc_nm_free(&m);
+    return r ? 0 : key;
+}
+void build_key_index()
+{
+    if (key_index_built)
+        return;
+    key_index_built = true;
+    build_items();
+    double start = photo::now_seconds();
+    for (const Item& i : items) {
+        std::vector<unsigned char> data;
+        if (!read_disc(i.file, data))
+            continue;
+        if (uint64_t key = key_of_file(i, data))
+            key_index.push_back({ key, &i });
+    }
+    key_index_seconds = photo::now_seconds() - start;
+}
+// The content key of an entry (10 hex digits) once the index has been made; "" before.
+std::string item_key(const Item* item)
+{
+    for (const KeyEntry& e : key_index)
+        if (e.item == item) {
+            char text[24];
+            snprintf(text, sizeof text, "%010llx", (unsigned long long)e.key);
+            return text;
+        }
+    return "";
+}
+// The entry a content key (10 hex digits, with or without the leading m) was made from; null when no model of the disc has it.
+const Item* find_key(const std::string& text)
+{
+    const char* t = text.c_str();
+    if (*t == 'm' || *t == 'M')
+        t++;
+    char* end = nullptr;
+    uint64_t key = strtoull(t, &end, 16);
+    if (!key || !end || *end || end == t)
+        return nullptr;
+    build_key_index();
+    for (const KeyEntry& e : key_index)
+        if (e.key == key)
+            return e.item;
+    return nullptr;
 }
 
 // ---------------------------------------------------------------- the look
@@ -1194,6 +1290,14 @@ std::string summon(const std::string& kind, int id)
         request();
     return "";
 }
+// summon {key}: the model with that content key (the key a picked model's Details page shows), from the file the index finds it in.
+std::string summon_key(const std::string& text)
+{
+    const Item* item = find_key(text);
+    if (!item)
+        return "no model of the disc has the content key " + text + " (a model made by the game's scripts or a mod is not in the files)";
+    return summon(item->kind, item->id);
+}
 void clear()
 {
     current = nullptr;
@@ -1281,7 +1385,8 @@ std::string state_json()
     j += ",\"framed\":";
     j += framed ? "true" : "false";
     j += ",\"item\":";
-    j += current ? "{\"kind\":" + jstr(current->kind) + ",\"id\":" + std::to_string(current->id) + ",\"name\":" + jstr(current->name) + "}"
+    j += current ? "{\"kind\":" + jstr(current->kind) + ",\"id\":" + std::to_string(current->id) + ",\"name\":" + jstr(current->name)
+            + ",\"file\":" + jstr(current->file) + ",\"key\":" + jstr(item_key(current)) + "}"
                  : std::string("null");
     j += ",\"camera\":{\"yaw\":" + jnum(camera.yaw) + ",\"elevation\":" + jnum(camera.elevation) + ",\"zoom\":" + jnum(camera.zoom)
         + ",\"fov\":" + jnum(camera.fov) + ",\"distance\":" + jnum(camera.distance) + ",\"target\":[" + jnum(camera.target[0]) + ","
@@ -1304,6 +1409,8 @@ std::string state_json()
     j += ",\"slot\":" + std::to_string(scene_slot) + ",\"animation\":" + std::to_string(scene_animation) + ",\"animation_frames\":" + std::to_string(scene_animation_frames);
     j += ",\"message\":" + jstr(scene_message);
     j += ",\"info\":" + jstr(scene_info);
+    if (key_index_built)
+        j += ",\"key_index\":{\"models\":" + std::to_string(key_index.size()) + ",\"seconds\":" + jnum(key_index_seconds) + "}";
     j += ",\"leaving\":";
     j += leaving ? "true" : "false";
     j += ",\"error\":" + jstr(load_error);
@@ -1439,7 +1546,7 @@ static void controls_body()
         if (ImGui::Button("Reload data")) {
             load_config();
             catalog_loaded = items_built = false;
-            items.clear();
+            items.clear(), key_index.clear(), key_index_built = false;
             request();
         }
         if (!scene_message.empty())
@@ -1714,6 +1821,115 @@ extern "C" void pc_studio_window(void)
     ImGui::End();
 }
 
+// The game's studio on the model with this content key: the window opened, the studio entered and the model summoned. 0, or -1 with the reason.
+extern "C" int pc_studio_open_model(const char* key, char* why, int size)
+{
+    std::string r;
+    if (!find_key(key ? key : ""))
+        r = std::string("no model of the disc has the content key ") + (key ? key : "") + " (a model the game's scripts or a mod made is not in the files)";
+    else if (app_mode)
+        r = summon_key(key);
+    else {
+        if (!entered)
+            r = enter();
+        if (r.empty())
+            r = summon_key(key);
+        if (r.empty())
+            pc_studio_open = true;
+    }
+    if (!r.empty() && why)
+        snprintf(why, (size_t)size, "%s", r.c_str());
+    return r.empty() ? 0 : -1;
+}
+// rood-studio on the model, a detached child of the game (it outlives the game; the game's RPC socket is not its own: its socket is rpc-studio.sock beside it).
+// 0 and the child's pid, or -1 with the reason.
+extern "C" int pc_studio_launch_app(const char* key, int* pid_out, char* why, int size)
+{
+    auto fail = [&](const std::string& m) {
+        if (why)
+            snprintf(why, (size_t)size, "%s", m.c_str());
+        return -1;
+    };
+    if (!find_key(key ? key : ""))
+        return fail(std::string("no model of the disc has the content key ") + (key ? key : ""));
+    std::string exe;
+#ifdef _WIN32
+    extern char* _pgmptr;
+    exe = _pgmptr ? _pgmptr : "";
+    size_t cut = exe.find_last_of("\\/");
+    exe = (cut == std::string::npos ? std::string() : exe.substr(0, cut + 1)) + "rood-studio.exe";
+#else
+    char self[4096];
+    ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+    if (n <= 0)
+        return fail("cannot find the game's own folder");
+    self[n] = 0;
+    exe = self;
+    exe = exe.substr(0, exe.find_last_of('/') + 1) + "rood-studio";
+    if (access(exe.c_str(), X_OK) != 0)
+        return fail("rood-studio is not built beside the game (" + exe + ")");
+#endif
+    std::string key_arg = key;
+    std::vector<std::string> env;
+    std::string socket = "pc/build/boot/rpc-studio.sock";
+    for (char** e = environ; e && *e; e++) {
+        if (!strncmp(*e, "ROOD_RPC=", 9)) {
+            std::string game = *e + 9;
+            size_t cut = game.find_last_of("/\\");
+            socket = (cut == std::string::npos ? std::string() : game.substr(0, cut + 1)) + "rpc-studio.sock";
+        } else
+            env.push_back(*e);
+    }
+    env.push_back("ROOD_RPC=" + socket);
+    std::vector<char*> envp;
+    for (std::string& e : env)
+        envp.push_back(e.data());
+    envp.push_back(nullptr);
+    std::string window = "--window", flag = "--model";
+    char* argv[] = { exe.data(), window.data(), flag.data(), key_arg.data(), nullptr };
+#ifdef _WIN32
+    intptr_t child = _spawnve(_P_DETACH, exe.c_str(), argv, envp.data());
+    if (child < 0)
+        return fail("cannot start rood-studio");
+    if (pid_out)
+        *pid_out = (int)child;
+    return 0;
+#else
+    int fds[2];
+    if (pipe(fds))
+        return fail("cannot start rood-studio");
+    pid_t first = fork();
+    if (first < 0)
+        return fail("cannot start rood-studio");
+    if (first == 0) { // the middle process: starts the app and goes, so the app is nobody's child (no zombie when it ends)
+        close(fds[0]);
+        pid_t app = fork();
+        if (app == 0) {
+            setsid();
+            for (int fd = 0; fd < 3; fd++)
+                close(fd);
+            open("/dev/null", O_RDONLY), open("/dev/null", O_WRONLY), open("/dev/null", O_WRONLY);
+            close(fds[1]);
+            execve(exe.c_str(), argv, envp.data());
+            _exit(127);
+        }
+        ssize_t ignored = write(fds[1], &app, sizeof app);
+        (void)ignored;
+        _exit(0);
+    }
+    close(fds[1]);
+    pid_t app = -1;
+    ssize_t got = read(fds[0], &app, sizeof app);
+    close(fds[0]);
+    waitpid(first, nullptr, 0);
+    if (got != (ssize_t)sizeof app || app <= 0)
+        return fail("cannot start rood-studio");
+    if (pid_out)
+        *pid_out = (int)app;
+    return 0;
+#endif
+}
+
 extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
 {
     Json p;
@@ -1741,7 +1957,18 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
     } else if (action == "summon") {
         float id = -1;
         number("id", &id);
-        why = summon(text("kind"), (int)id);
+        why = !text("key").empty() ? summon_key(text("key")) : summon(text("kind"), (int)id);
+    } else if (action == "open") { // the editor's Open in Studio: the window open, the studio entered, the model with this key summoned
+        char reason[256] = "";
+        if (pc_studio_open_model(text("key").c_str(), reason, sizeof reason))
+            why = reason;
+    } else if (action == "launch_app") { // rood-studio on the model, a detached child
+        char reason[256] = "";
+        int pid = 0;
+        if (pc_studio_launch_app(text("key").c_str(), &pid, reason, sizeof reason))
+            why = reason;
+        else
+            result = ",\"app\":{\"pid\":" + std::to_string(pid) + "}";
     } else if (action == "clear") {
         clear();
     } else if (action == "camera") {
@@ -1788,7 +2015,7 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
         if (why.empty() && p.get("reload")) {
             load_config();
             catalog_loaded = items_built = false;
-            items.clear();
+            items.clear(), key_index.clear(), key_index_built = false;
         }
         if (why.empty() && entered)
             request();
@@ -1964,7 +2191,7 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
         else
             request();
     } else if (action != "state") {
-        why = "action: state, enter, leave, summon, clear, camera, look, turntable, backdrop, locate, pick, picked, get, list";
+        why = "action: state, enter, leave, summon (kind and id, or key), open, launch_app, clear, camera, look, turntable, backdrop, locate, pick, picked, get, list";
     }
     if (!why.empty()) {
         snprintf(out, (size_t)size, "%s", why.c_str());
@@ -2085,6 +2312,16 @@ extern "C" int pc_studio_app_summon(const char* kind, int id, char* why, int siz
     if (!r.empty())
         snprintf(why, (size_t)size, "%s", r.c_str());
     return r.empty() ? 0 : -1;
+}
+// The kind and id of the model with this content key (rood-studio --model KEY); 0 when no model of the disc has it.
+extern "C" int pc_studio_app_find_key(const char* key, char* kind, int kind_size, int* id)
+{
+    const Item* item = find_key(key ? key : "");
+    if (!item)
+        return 0;
+    snprintf(kind, (size_t)kind_size, "%s", item->kind.c_str());
+    *id = item->id;
+    return 1;
 }
 extern "C" void pc_studio_app_set_look(const char* name)
 {

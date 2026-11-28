@@ -408,26 +408,37 @@ static void tex_upload(const vk_image* image, int x, int y, int w, int h, const 
 }
 void pc_vk_hw_tex_page(int layer, const uint16_t* texels)
 {
-    if (pc_vk_hw_tex_ready() && layer >= 0 && layer < 96)
+    if (pc_vk_hw_tex_ready() && layer >= 0 && layer < VK_TEX_LAYERS)
         tex_upload(&vk_hw.vram, layer % 12 * 256, VK_TEX_PAGES_Y + layer / 12 * 256, 256, 256, texels);
 }
-void pc_vk_hw_tex_palette(int slot, unsigned clut, int wide, const uint16_t* colours)
+void pc_vk_hw_tex_bind_layer(int logical, int layer)
 {
-    if (!pc_vk_hw_tex_ready() || slot < 0 || slot >= 1024)
+    if (!pc_vk_hw_tex_ready() || logical < 0 || logical >= 96 || layer < 0 || layer >= VK_TEX_LAYERS)
         return;
-    tex_upload(&vk_hw.vram, 0, VK_TEX_PALETTES_Y + slot, 256, 1, colours);
+    uint16_t entry = (uint16_t)(layer + 1);
+    tex_upload(&vk_hw.vram, VK_TEX_LAYER_TABLE_X + logical, VK_TEX_TABLE_Y, 1, 1, &entry);
+}
+void pc_vk_hw_tex_palette(int slot, const uint16_t* colours)
+{
+    if (pc_vk_hw_tex_ready() && slot >= 0 && slot < VK_TEX_SLOTS)
+        tex_upload(&vk_hw.vram, 0, VK_TEX_PALETTES_Y + slot, 256, 1, colours);
+}
+void pc_vk_hw_tex_bind_palette(unsigned clut, int wide, int slot)
+{
+    if (!pc_vk_hw_tex_ready() || slot < 0 || slot >= VK_TEX_SLOTS)
+        return;
     uint16_t entry = (uint16_t)(slot + 1);
     tex_upload(&vk_hw.vram, (int)(clut & 63) + (wide ? 64 : 0), VK_TEX_TABLE_Y + (int)(clut >> 6 & 511), 1, 1, &entry);
 }
 int pc_vk_hw_tex_read_page(int layer, int u0, int v0, int u1, int v1, uint16_t* out)
 {
-    if (!pc_vk_hw_tex_ready() || layer < 0 || layer >= 96)
+    if (!pc_vk_hw_tex_ready() || layer < 0 || layer >= VK_TEX_LAYERS)
         return 0;
     return vk_read_image(&vk_hw.vram, VK_IMAGE_ASPECT_COLOR_BIT, layer % 12 * 256 + u0, VK_TEX_PAGES_Y + layer / 12 * 256 + v0, u1 - u0 + 1, v1 - v0 + 1, out, 2);
 }
 int pc_vk_hw_tex_read_palette(int slot, uint16_t* out)
 {
-    if (!pc_vk_hw_tex_ready() || slot < 0 || slot >= 1024)
+    if (!pc_vk_hw_tex_ready() || slot < 0 || slot >= VK_TEX_SLOTS)
         return 0;
     return vk_read_image(&vk_hw.vram, VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_TEX_PALETTES_Y + slot, 256, 1, out, 2);
 }

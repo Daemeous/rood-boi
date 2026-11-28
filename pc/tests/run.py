@@ -743,6 +743,13 @@ def suites(args, mode="egl"):
                  sources=[TESTS / "studio_locate_smoke.py", ROOT / "pc/src/studio.cpp", ROOT / "pc/src/studio_locate.cpp",
                           ROOT / "pc/src/studio_locate.h", ROOT / "pc/assets/studio/studio.json"])]
           if args.save.exists() else []),
+        *([Suite("open_in_studio_smoke", [PY, str(TESTS / "open_in_studio_smoke.py"), "--card", str(args.save)], 900,
+                 note="Open in Studio: every model the save room draws is picked (RPC editor_inspect pick), selected and opened with the registered "
+                      "command; the studio holds exactly that model (its content key the picked one, the dummy is catalog character 94), "
+                      "framed and drawn; summon by key and its refusals; rood-studio started as a detached child and by --model KEY",
+                 sources=[TESTS / "open_in_studio_smoke.py", ROOT / "pc/src/studio.cpp", ROOT / "pc/src/editor_inspect.cpp", ROOT / "pc/src/rood_studio.c",
+                          ROOT / "pc/assets/studio/catalog.json"])]
+          if args.save.exists() else []),
         Suite("cutscene_sequencer_smoke", [PY, str(TESTS / "cutscene_sequencer_smoke.py")], 600,
               note="sampled event tracks, exact key seek, scene lighting timing and save/reload; "
                    "synthetic SDL camera input with F1 closed/open (private Xvfb for keyboard focus)"),
@@ -1136,7 +1143,7 @@ CHECKPOINT_SUITES = {
 HEAVY_SUITES = {
     "rood_studio_smoke",
     "glow_stability_smoke", "save_point_glow_smoke", "probe_gi_smoke", "gi_smoke", "gi_repeat_smoke", "gi_lag_smoke", "nrd_smoke",
-    "rt_camera_smoke", "vk_validation_menu_smoke", "studio_smoke", "studio_locate_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
+    "rt_camera_smoke", "vk_validation_menu_smoke", "studio_smoke", "studio_locate_smoke", "open_in_studio_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
 }
 
 
