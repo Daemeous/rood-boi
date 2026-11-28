@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Reloading rooms leaves nothing behind (player report: the frame rate fell in the Keep's run of identical corridor rooms and stayed low).
+
+    python3 pc/tests/room_reload_flat_smoke.py [--card CARD] [--out DIR] [--rounds N]
+
+From the save room, a round is the game's own door transition (RPC room_goto, scripts and enemies on) through
+zone 29's rooms 6, 5, 4, 3, 2, 3, 4, 5, 6, 2 (rooms that share one room block: the disc is read into the same
+memory each time and the room's meshes, texture effects and light caches are rebuilt or kept), then back to the
+save room and 200 vsyncs. What the renderer and the matchers hold must be the same after every round as after the
+second (the first warms the pipelines, the shadow atlas and the objects a first visit loads):
+  - render_stats: meshes, mesh polygons, instances, lists;
+  - the emissive matcher's texture uses (RPC emissive uses);
+  - the frame's counted work per vsync (ROOD_PERF counters: passes, barriers, uploads, texels hashed), which does not
+    depend on the machine's speed the way a time does;
+  - the dynamic shadow casters;
+  - the process's resident memory (a bound, not equality: allocators move it a little).
+Skips when the card or the disc has no zone 29."""
+import argparse
+import os
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "pc/tools"))
+sys.path.insert(0, str(ROOT / "pc/tests"))
+import rood_rpc  # noqa: E402
+from checkpoints import launch_at  # noqa: E402
+
+ZONE = 29
+ROUND = (6, 5, 4, 3, 2, 3, 4, 5, 6, 2)
+SETTLE = 200
+COUNTERS = ("passes", "barriers", "uploads", "upload_kb", "hashed_texels")
+RSS_SLACK_MB = 24  # after the first round; a leak per reload would be several MB a round
+
+
+def rss_mb(pid):
+    try:
+        for line in open(f"/proc/{pid}/status"):
+            if line.startswith("VmRSS"):
+                return int(line.split()[1]) / 1024
+    except OSError:
+        pass
+    return None
+
+
+def warp(g, zone, room, scripts):
+    g.call("room_goto", zone=zone, room=room, enemies=scripts, scripts=scripts)
+    for _ in range(80):
+        g.run(20)
+        if g.call("room_goto", action="status")["phase"] in (0, 4):
+            return
+    raise rood_rpc.RpcError(f"the warp to {zone}/{room} did not finish")
+
+
+def sample(g, pid):
+    g.call("perf", reset=True)
+    g.run(SETTLE)
+    perf = g.call("perf", reset=True)
+    counts = perf.get("cpu_counts", {})
+    stats = g.call("render_stats")
+    row = {k: stats[k] for k in ("meshes", "mesh_polygons", "instances", "lists", "object_meshes_built") if k in stats}
+    row["uses"] = len(g.call("emissive", action="uses", limit=1000000)["uses"])
+    row["casters"] = g.call("hw_calls")["casters"]
+    for name in COUNTERS:
+        row[name] = round(counts.get(name, 0.0), 2)
+    row["rss"] = rss_mb(pid)
+    return row
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--out", default=str(rood_rpc.OUT / "room_reload_flat_smoke"))
+    parser.add_argument("--rounds", type=int, default=5)
+    args = parser.parse_args()
+    if not pathlib.Path(args.card).exists():
+        print(f"skip: no memory card {args.card}")
+        return 0
+    out = pathlib.Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "settings.cfg").write_text("qol_skip_charging 0\nshader_reload 0\n")
+    env = {"ROOD_PERF": "1", "ROOD_INTERPOLATE": "0", "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_AUDIO": "none",
+           "ROOD_OUT": str(out), "ROOD_CARD2": str(out / "absent-card2.mcd")}
+    if os.environ.get("ROOD_RENDERER") == "vulkan":
+        env["ROOD_GI"] = "1"  # the shadow-map path (no ray queries), as on a card without ray tracing
+        env["ROOD_VK_RT"] = "0"
+    failures = []
+
+    def check(ok, message):
+        print(("ok:   " if ok else "FAIL: ") + message, flush=True)
+        if not ok:
+            failures.append(message)
+
+    g = launch_at("save_room", card=args.card, fast=True, log=out / "game.log", extra_env=env)
+    rows = []
+    try:
+        pid = g.processes[0].pid
+        zone_rooms = {(r["zone"], r["room"]) for r in g.call("rooms")["rooms"]}
+        if not all((ZONE, room) in zone_rooms for room in set(ROUND) | {0}):
+            print(f"skip: the disc has no zone {ZONE} rooms")
+            return 0
+        g.call("graphics", interpolate=False)
+        g.run(30)
+        for n in range(args.rounds):
+            for room in ROUND:
+                warp(g, ZONE, room, True)
+            warp(g, ZONE, 0, False)
+            rows.append(sample(g, pid))
+            print(f"round {n + 1}: {rows[-1]}", flush=True)
+    finally:
+        g.close()
+    # (round 1 warms: the pipelines, the shadow atlas, the objects the first visit loads; round 2 is the reference)
+    base = rows[1]
+    for n, row in enumerate(rows[2:], start=3):
+        for key in base:
+            if key == "rss":
+                continue
+            tolerance = 2 if key in ("instances", "lists") else 0
+            check(abs(row[key] - base[key]) <= tolerance, f"round {n} {key} {row[key]} (round 2 {base[key]})")
+    if base["rss"] is not None:
+        grown = rows[-1]["rss"] - base["rss"]
+        check(grown <= RSS_SLACK_MB, f"resident memory grew {grown:.1f} MB over {len(rows) - 2} rounds (limit {RSS_SLACK_MB})")
+    print("PASS" if not failures else f"{len(failures)} failed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

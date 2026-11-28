@@ -711,6 +711,13 @@ def suites(args, mode="egl"):
                  sources=[TESTS / "grouped_mesh_smoke.py", ROOT / "pc/src/actor_native.c", ROOT / "pc/src/native_model/native_model.c",
                           ROOT / "pc/src/native_model/native_model.h"])]
           if args.save.exists() else []),
+        *([Suite("room_reload_flat_smoke", [PY, str(TESTS / "room_reload_flat_smoke.py"), "--card", str(args.save)], 300,
+                 note="reloading rooms leaves nothing behind (issue 28): five rounds through the Keep's run of identical corridor rooms by the "
+                      "game's door transitions, and after each the meshes, instances, emissive uses, shadow casters, counted frame work and "
+                      "resident memory are what the second round had",
+                 sources=[TESTS / "room_reload_flat_smoke.py", ROOT / "pc/src/room_native.c", ROOT / "pc/src/scene_capture.c",
+                          ROOT / "pc/src/emissive.cpp", ROOT / "pc/src/render.c"])]
+          if args.save.exists() else []),
         *([Suite("rood_studio_smoke", [PY, str(TESTS / "rood_studio_smoke.py")], 900,
                  note="rood-studio, the standalone model studio (no game): the native SHP/WEP/ZUD decoders against the in-game studio "
                       "(polygons, texture words, CLUT words, content keys, the skeleton's chain: characters of both record layouts, an "
