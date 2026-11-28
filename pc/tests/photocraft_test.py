@@ -86,7 +86,8 @@ class FakeServer(socketserver.ThreadingTCPServer):
                 return reply(error=f"no document at index {i}")
             doc = self.docs[i]
             return reply({"path": doc["path"], "revision": doc["revision"], "layers": doc["layers"], "history": doc.get("history", ["Open"]),
-                          "canUndo": len(doc.get("history", ["Open"])) > 1, "canRedo": False})
+                          "canUndo": len(doc.get("history", ["Open"])) > 1, "canRedo": False,
+                          "hasSelection": doc.get("sel", False), "selectionBounds": doc.get("sel_bounds"), "quickMask": False})
         reply(error=f"unknown command {c}")
 
 
@@ -220,6 +221,40 @@ with tempfile.TemporaryDirectory() as d:
         look(1)
         look(pp.SETTLE + 0.01)
         check(len(pushed) == 1 and any("no map changed" in line and "Height, Metal or Roughness" in line for line in log), "an edit that draws the same maps pushes nothing and says so")
+        # selections make no map: skipped by name, and an unknown name by the selection changing with it (never a pixel operation)
+        renders.clear()
+        for name in ("Rectangular Marquee", "Magic Wand Tool", "Object Selection", "Deselect", "Select All", "Lasso Tool", "Inverse"):
+            server.docs[0]["history"].append(name)
+            look(0.2)
+        look(pp.SETTLE + 0.5)
+        check(not renders, f"selection-only history entries draw nothing: {renders}")
+        server.docs[0]["history"].append("Mystery Selector")
+        server.docs[0]["sel"], server.docs[0]["sel_bounds"] = True, [1, 1, 4, 4]
+        look(0.2)
+        look(pp.SETTLE + 0.5)
+        check(not renders, "an entry of an unknown name that only changed the selection draws nothing")
+        server.docs[0]["history"].append("Move")
+        server.docs[0]["sel_bounds"] = [2, 1, 5, 4]
+        look(0.2)
+        look(pp.SETTLE + 0.5)
+        check(renders == ["aaaaaaaaaa_g100"], "...but a Move that changes the selection too is a pixel edit and is drawn")
+        renders.clear()
+        server.docs[0]["history"].append("Brush Tool")
+        look(0.2)
+        look(pp.SETTLE + 0.5)
+        check(renders == ["aaaaaaaaaa_g100"], "a Brush Tool after selections is drawn")
+        # a map returning to the game's value is said so (and not an empty list)
+        state["metal"] = 0
+        log.clear()
+        server.docs[0]["history"].append("Layer Visibility")
+        look(0.2)
+        look(pp.SETTLE + 0.5)
+        check(any("after 'Layer Visibility'" in line and "metal back to the game's value" in line for line in log), f"a map back at the game's value is named: {log[-2:]}")
+        check(any("copy" not in line and "ms" in line for line in log), "...with the time the draw took")
+        state["metal"] = 1
+        server.docs[0]["history"].append("Brush Tool")
+        look(0.2)
+        look(pp.SETTLE + 0.5)
         # an edit outside the groups: named
         state["others"] = "b"
         server.docs[0]["history"].append("Brush Tool")
@@ -282,6 +317,14 @@ with tempfile.TemporaryDirectory() as d:
     pr.import_package(argparse.Namespace(dir=str(apkg), layer=str(atlas_layer), catalog=str(d / "cat4.json"), normal_format="auto", keep_seed=False))
     got = sorted(p.relative_to(atlas_layer).as_posix() for p in atlas_layer.rglob("*.png"))
     check(got == ["cccccccccc/@m4b8870d7/metal.png"], f"a texel painted in the page is a map of the box it lies in: {got}")
+    # boxes nothing was painted in are not pushed: one call for the one box, not one per box
+    ab = paint_live.Bridge(apkg, rpc=["/nonexistent/x.sock"], layer=str(d / "al"), catalog=str(d / "acat.json"))
+    sent = []
+    ab.push = lambda key, obj, channel, array: sent.append((key, channel)) or True
+    arec = ab.seed["labels"]["m4b8870d7_p16_c0005"]
+    ab.layers_of("m4b8870d7_p16_c0005", arec)["metal"] = metal
+    ab.recompute("m4b8870d7_p16_c0005", arec, ["metal"])
+    check(sent == [("cccccccccc", "metal")], f"a box that was not painted in is not pushed: {sent}")
     cut = np.asarray(Image.open(atlas_layer / "cccccccccc/@m4b8870d7/metal.png"))
     check(cut.shape == (6, 8) and (cut[2:4, 2:4] == 255).all() and int((cut == 77).sum()) == 44, "...the game's metal (77) kept around it")
 

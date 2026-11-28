@@ -177,6 +177,27 @@ def over(top, bottom):
 
 
 _serial = [0]
+TIMING = {}  # the last render_groups' stages in seconds: save (PhotoCraft's copy), draw (the hidden session), read
+SELECTION_ONLY = ("marquee", "lasso", "magic wand", "quick selection", "object selection", "select all", "deselect", "reselect", "inverse",
+                  "select inverse", "quick mask", "color range", "select subject", "select sky", "focus area", "modify selection",
+                  "transform selection", "load selection", "save selection", "smooth selection", "expand selection", "contract selection",
+                  "feather selection")  # (history entries that only make or change a selection: they cannot change a map)
+PIXEL_WORDS = ("move", "cut", "paste", "fill", "delete", "clear", "transform", "crop", "stroke", "brush", "erase", "layer", "mask", "filter")
+
+
+def selection_only(entries, selection_changed):
+    """Whether every history entry in `entries` only makes or changes a selection. By name (Rectangular Marquee, Magic Wand, Deselect, ...); a
+    single entry of an unknown name is one too when the selection (or the quick mask) changed with it and the name is no pixel operation's."""
+    if not entries:
+        return False
+    for name in entries:
+        low = str(name).lower()
+        if any(word in low for word in SELECTION_ONLY) and not any(word in low for word in ("mask", "layer")) or "quick mask" in low:
+            continue
+        if len(entries) == 1 and selection_changed and not any(word in low for word in PIXEL_WORDS):
+            continue
+        return False
+    return True
 
 
 def render_groups(conn, headless, size, folder, tag):
@@ -188,7 +209,10 @@ def render_groups(conn, headless, size, folder, tag):
     work = pathlib.Path(folder)
     copy = work / f"{tag}-{_serial[0]}.tif"
     out = work / f"{tag}-{_serial[0]}"
+    started = time.monotonic()
     conn.call("app.save", path=str(copy), tiffLayers=True, tiffCompression="none")
+    TIMING["save"] = time.monotonic() - started
+    started = time.monotonic()
     try:
         headless.call("doc.open", path=str(copy))
         try:
@@ -203,6 +227,7 @@ def render_groups(conn, headless, size, folder, tag):
                 raise ctl.CtlError(f"the hidden session exported {len(files)} layers of {len(top)}")
         finally:
             headless.call("doc.close")
+        TIMING["draw"] = time.monotonic() - started
         pics, others = {}, {}
         for node, kind, name in zip(top, kinds, files):
             path = pathlib.Path(name)
@@ -227,7 +252,7 @@ class PhotoCraftLink:
         self.package, self.bridge, self.conn, self.say, self.now = pathlib.Path(package), bridge, conn, say, now
         self.docs = Documents(conn)
         self.by_path = {psd_path(package, pr.safe(label)): label for label in bridge.seed["labels"]}
-        self.signature, self.changed_at, self.edits, self.others = {}, {}, {}, {}
+        self.signature, self.changed_at, self.edits, self.others, self.snapshot, self.skipped = {}, {}, {}, {}, {}, {}
         self.headless = headless or Headless(folder_of(package))
         self.stamp = {p: self.stat(p) for p in self.by_path}  # (what is there now is not a save: only a later write is)
         self.seen_open = False
@@ -251,7 +276,10 @@ class PhotoCraftLink:
         Returns (channels pushed, whether the game took them, text for the log about what changed and what lies outside the groups)."""
         rec = self.bridge.seed["labels"][label]
         h, w = rec["h"], rec["w"]
+        TIMING.clear()
         pics, others = render_groups(self.conn, self.headless, (h, w), self.render_folder, pr.safe(label))
+        converted = time.monotonic()
+        calls0 = (self.bridge.calls, self.bridge.call_seconds)
         canvases = {}
         for channel, pic in pics.items():
             was = pr.painted_seed(self.bridge.folder, rec, channel, h, w)
@@ -271,7 +299,15 @@ class PhotoCraftLink:
                     what = "the locked reference layer" if name == pch.REFERENCE else f"the layer {name!r}"
                     notes.append(f"{what} changed outside the {', '.join(r['layer'] for r in pch.ROWS)} groups: only strokes inside those groups reach the game")
         self.others[label] = others
-        counts = ", ".join(f"{c} {int(np.count_nonzero(canvases[c][..., 3]))} pixels" for c in changed if c in canvases and canvases[c][..., 3].any())
+        parts = []
+        for c in changed:
+            if c not in canvases:
+                continue
+            n = int(np.count_nonzero(canvases[c][..., 3]))
+            parts.append(f"{c} {n} pixels differ from the game's" if n else f"{c} back to the game's value")
+        counts = ", ".join(parts)
+        TIMING["convert"] = time.monotonic() - converted - (self.bridge.call_seconds - calls0[1])
+        TIMING["game"], TIMING["calls"] = self.bridge.call_seconds - calls0[1], self.bridge.calls - calls0[0]
         return pushed, alive, counts, notes
 
     def save_seen(self, label, rec, active):
@@ -292,13 +328,15 @@ class PhotoCraftLink:
         is no edit: the history does not move) and the files' stamps (a saved one is imported). Returns False once the package's documents were
         open and are all closed."""
         listing = self.docs.listing()
-        open_now, sigs = {}, {}
+        open_now, sigs, histories, selections = {}, {}, {}, {}
         for i, p, rev, r in listing:
             if p and pathlib.Path(p).resolve() in self.by_path:
                 key = pathlib.Path(p).resolve()
                 open_now[key] = rev
                 history = r.get("history") or []
                 sigs[key] = (len(history), history[-1] if history else None, bool(r.get("canUndo")), bool(r.get("canRedo")))
+                histories[key] = list(history)
+                selections[key] = (bool(r.get("hasSelection")), json.dumps(r.get("selectionBounds")), r.get("quickMask"))
         active = self.docs.active_path()
         active = pathlib.Path(active).resolve() if active else None
         if open_now:
@@ -306,7 +344,14 @@ class PhotoCraftLink:
         t = self.now()
         for path, sig in sigs.items():
             if self.signature.get(path) != sig:
+                was_history, was_selection = self.snapshot.get(path, (None, None))
+                history, selection = histories[path], selections[path]
                 self.signature[path] = sig
+                self.snapshot[path] = (history, selection)
+                appended = history[len(was_history):] if was_history is not None and history[:len(was_history)] == was_history else None
+                if appended is not None and selection_only(appended, selection != was_selection):
+                    self.skipped[path] = appended[-1]  # (a selection made or changed: no map can differ)
+                    continue
                 self.edits[path] = sig[1]
                 self.changed_at[path] = t
         for path in list(self.changed_at):
@@ -325,9 +370,13 @@ class PhotoCraftLink:
                 self.changed_at[path] = t + 5  # (tried again in a few seconds)
                 continue
             edit = self.edits.get(path)
+            took = (time.monotonic() - started) * 1000
+            split = ", ".join(f"{name} {TIMING[key] * 1000:.0f}" for name, key in (("copy", "save"), ("draw", "draw"), ("convert", "convert")) if key in TIMING)
+            if TIMING.get("calls"):
+                split += f", game {TIMING['game'] * 1000:.0f} in {TIMING['calls']} calls"
             self.say(f"photocraft: {time.strftime('%H:%M:%S')} {path.name}: after {edit!r}, "
                      + (f"{pushed} maps pushed ({counts})" if pushed else "no map changed (the edit is not in the Height, Metal or Roughness groups, or leaves their pixels as the game has them)")
-                     + ("" if alive else "; the game is not running (the saved file still imports)") + f" ({(time.monotonic() - started) * 1000:.0f} ms)")
+                     + ("" if alive else "; the game is not running (the saved file still imports)") + f" ({took:.0f} ms: {split})")
             for note in notes:
                 self.say(f"photocraft: {note}")
         for path, label in self.by_path.items():

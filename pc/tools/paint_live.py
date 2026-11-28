@@ -72,6 +72,7 @@ class Bridge:
         self.conns = [None] * len(self.rpcs)
         self.ns = argparse.Namespace(dir=str(self.folder), layer=layer, catalog=catalog, normal_format="auto", keep_seed=False)
         self.sent, self.entries, self.lock = {}, set(), threading.Lock()
+        self.calls, self.call_seconds = 0, 0.0  # (RPC calls made and the time they took: what a render's log line reports)
         self.pick_serial = None  # the studio's pick last passed on (None: the first look only learns it)
         self.layers = {}  # label -> {channel or "material": the canvas the extension sent last}
         self.preset_stamp, self.presets = None, []
@@ -108,6 +109,14 @@ class Bridge:
         """The call on every target that is up; a target that fails is dropped (it connects again on the next stroke). True when one took it."""
         if not self.connect():
             return False
+        started = time.monotonic()
+        self.calls += 1
+        try:
+            return self._each(method, params)
+        finally:
+            self.call_seconds += time.monotonic() - started
+
+    def _each(self, method, params):
         took = False
         for i, c in enumerate(self.conns):
             if c is None:
@@ -174,7 +183,9 @@ class Bridge:
                 for sl in rec["slices"]:
                     u0, v0, u1, v1 = sl["box"]
                     part = np.ascontiguousarray(now[v0:v1 + 1, u0:u1 + 1])
-                    if last is None or not np.array_equal(part, last[v0:v1 + 1, u0:u1 + 1]):
+                    # (a box nothing was painted in, and nothing sent for: the game's own map stands, no call)
+                    before = was[v0:v1 + 1, u0:u1 + 1] if last is None else last[v0:v1 + 1, u0:u1 + 1]
+                    if not np.array_equal(part, before):
                         targets.append(({**rec, "key": sl["key"], "w": u1 - u0 + 1, "h": v1 - v0 + 1, "maps": sl.get("maps")}, part))
             else:
                 targets.append((rec, now))

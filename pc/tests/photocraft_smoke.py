@@ -102,6 +102,14 @@ def main():
             time.sleep(pp.SETTLE + 0.2)
             link.step()
             check(len(draws) == drawn, "selecting a layer and zooming draw nothing")
+            conn.execute("select.rect", x=0, y=0, width=3, height=3)
+            conn.execute("select.deselect")
+            conn.execute("select.all")
+            conn.execute("select.deselect")
+            link.step()
+            time.sleep(pp.SETTLE + 0.2)
+            link.step()
+            check(len(draws) == drawn, f"a marquee, Select All and Deselect draw nothing: {conn.execute('document.inspect')['history'][-4:]}")
             # a fill layer in Metal, with a mask that reveals the left half: Metal 1.0 there
             doc = conn.execute("document.inspect", document=0)
             metal = next(n for n in doc["layers"] if n["name"] == "Metal")
@@ -120,6 +128,8 @@ def main():
             after = view()
             check(len(draws) == drawn + 1, f"the edit is drawn once: {len(draws) - drawn}")
             check(after == before and before["views"][0]["zoom"] == 3.0, f"a render leaves the zoom, the active document and layer, the selection and the toasts as they were: {[k for k in before if before[k] != after[k]]}")
+            took = [int(l.split("(")[-1].split(" ms")[0]) for l in log if "after" in l and " ms" in l]
+            check(took and took[-1] < 500, f"a render of the tiny page takes well under half a second: {log[-1:]}")
             check(not list((pkg / "photocraft" / ".live").glob("*")), "the copies the render made are removed")
             metal_pushes = [p for p in pushed if p[2] == "metal"]
             check(len(metal_pushes) >= 1 and not [p for p in pushed if p[2] != "metal"], f"only the Metal map changed, only it is pushed: {[p[2] for p in pushed]}")
