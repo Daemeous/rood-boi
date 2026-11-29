@@ -6,8 +6,7 @@
  * build_boot.py moves each overlay's .data/.bss into its own sections and
  * generates pc_overlay_statics[] from their bounds; here the initial .data
  * is snapshotted at startup and restored (and .bss cleared) whenever the
- * disc read that loads that overlay file is serviced. ROOD_OVERLAY_STATICS=0
- * turns this off (natively persistent statics, for comparison). */
+ * game's loader (main.c _diskInitRead) completes the read of that overlay file. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,11 +24,6 @@ static char** snapshots; /* per file: its initial .data (shared by byte-identica
 
 void pc_overlay_statics_init(void)
 {
-    const char* enabled = getenv("ROOD_OVERLAY_STATICS");
-    if (enabled && !strcmp(enabled, "0")) {
-        fprintf(stderr, "[overlay] statics restart disabled (ROOD_OVERLAY_STATICS=0)\n");
-        return;
-    }
     snapshots = calloc(pc_overlay_statics_count ? pc_overlay_statics_count : 1, sizeof *snapshots);
     if (!snapshots) {
         perror("overlay statics");
@@ -54,18 +48,22 @@ void pc_overlay_statics_init(void)
         pc_overlay_statics_count, bytes);
 }
 
-/* A disc read starting at `lba` was serviced: restart the statics of the
- * overlay file that begins there, as reloading its image does on the PS1. */
-void pc_overlay_statics_loaded(int lba)
+/* The load of the file starting at sector `lba` is happening: if it is an overlay file, restart its statics
+ * (as reloading its image does on the PS1) and return 1. */
+int pc_overlay_statics_loaded(int lba)
 {
-    if (!snapshots)
-        return;
+    int found = 0;
     for (int i = 0; i < pc_overlay_statics_count; i++) {
         const struct pc_overlay_statics* o = &pc_overlay_statics[i];
         if (o->lba != lba)
+            continue;
+        found = 1;
+        fprintf(stderr, "[overlay] load %s\n", o->path);
+        if (!snapshots)
             continue;
         if (o->data_end > o->data_start)
             memcpy(o->data_start, snapshots[i], o->data_end - o->data_start);
         memset(o->bss_start, 0, o->bss_end - o->bss_start);
     }
+    return found;
 }

@@ -400,6 +400,8 @@ Found on the way: in MENUB, `items1.h`'s functions and the rest of the file use 
 `_itemCategoryIconsEnabled` / `_statusCommandState` (the original's static redeclaration made one);
 making it one variable changes the loot screen (481 of 717 frames), so it stays as it was.
 
+**Since 2026-11-29** ([plan](plans/2026-11-29-t10-overlays.md)): the restart runs from the game's loader (`_diskInitRead`), not the disc reader, and a read of an overlay file copies nothing (only MAINMENU.PRG's, for the menu background after it): the slot buffers but the main menu's are gone, `battle_resident` is a flag (`pc_battle_overlay_loaded`). `pad_overlay` is the scratchpad's shared views (T14), not this tie.
+
 **To replace.** Large. Overlays become modules with explicit init/reset state; the restart rule becomes
 code instead of a memory copy. The effect plugins that reuse function names at one address are the
 awkward part.

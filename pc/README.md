@@ -2801,8 +2801,7 @@ uses fixed mappings instead, as described below.
   menu open). The build puts each overlay's `.data`/`.bss` in its own sections
   and writes the table of overlay files with each file's first sector (the
   game's own `VS_<NAME>_LBA`); `pc/src/overlay_statics.c` snapshots the statics
-  at startup and restores them when the disc read that loads the file completes. `ROOD_OVERLAY_STATICS=0` turns
-  this off for comparison.
+  at startup and restores them when the game's loader finishes reading the file.
 - Unsupported function imports log `[UNIMPLEMENTED] name` and exit 2. This keeps
   missing behavior visible. Successful title boot must not be described as
   complete engine support.

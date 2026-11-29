@@ -552,13 +552,8 @@ static int page_index(pc_tex_view view, int page_x, int u, int v)
 }
 /* The game's small-capital tables (BATTLE.PRG's data, native objects the import link defines): 4-bit widths and page positions of ' '..'Z'. */
 extern unsigned char vs_render_compactGlyphWidths[32], vs_render_compactGlyphIndices[0x3c], vs_battle_characterWidths[];
-extern void* const vs_overlay_slots[5];
-/* BATTLE.PRG is the overlay in slot 0 (its tables are in the slot at their PS1 offsets from 0x80068800 as well as the native objects). */
-static int battle_resident(void)
-{
-    return memcmp((const char*)vs_overlay_slots[0] + 0x82FB4u, vs_render_compactGlyphWidths, 32) == 0
-        && memcmp((const char*)vs_overlay_slots[0] + 0x82FD4u, vs_render_compactGlyphIndices, 0x3c) == 0;
-}
+extern int pc_battle_overlay_loaded; /* main.c: slot 0 holds BATTLE.PRG, not TITLE or ENDING */
+static int battle_resident(void) { return pc_battle_overlay_loaded; }
 static const unsigned char* small_widths(void) { return vs_render_compactGlyphWidths; }
 static const unsigned char* small_index(void) { return vs_render_compactGlyphIndices; }
 static int small_find(int code, int* u, int* v, int* w)

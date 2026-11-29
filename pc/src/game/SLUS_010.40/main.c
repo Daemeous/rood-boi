@@ -18,22 +18,16 @@
 #include "pc/src/psx_types.h"
 #include "pc/src/gte_value.h"
 
-/* Where a loaded overlay file lands (overlay.c on the PS1). The files' code is linked natively, so what is
- * read into slots 1, 2 and 4 (the main menu with the menu background after it, INITBTL, SCREFF2; the
- * submenus; EFFPURGE) is not looked at beyond the background: those slots are buffers of this program.
- * The main menu's read is 0xF000 bytes (MAINMENU.PRG's 0x9000 and the background), the largest submenu
- * file, MENUC, 0x9800. Slot 3 (the effect plug-ins) is a buffer too: native code reads their tables
- * through imports the link places in it, and no native code turns a pointer word of those files into a
- * pointer (the declared types hold none). Only slot 0 (BATTLE, ENDING) is guest RAM (T10). */
+/* Where a loaded overlay file lands (overlay.c on the PS1). The files' code and data are linked natively, so
+ * a read of an overlay file copies nothing (_diskInitRead: pc_overlay_statics_loaded restarts its statics and
+ * that is all); the slot pointers the loaders pass are tokens. The one exception is the main menu's read
+ * (MAINMENU.PRG's 0x9000 bytes and the menu background after it, 0xF000 in all): the background is data, so slot 1
+ * is a buffer of this program. */
 static char _mainMenuSlot[0xF000] __attribute__((aligned(16)));
-static char _submenuSlot[0x9800] __attribute__((aligned(16)));
-static char _effPurgeSlot[0x4800] __attribute__((aligned(16)));
-/* The plug-ins' tables are imports placed in it by the link (imports.ld: pc_plugin_slot + their offset). */
-char pc_plugin_slot[0x9000] __attribute__((aligned(16)));
-_Static_assert(VS_MAIN_HEAP_SIZE == ROOD_HEAP_SIZE, "the heap arena: psx_types.h and main.h agree");
-static char _overlaySlot[0x8E000] __attribute__((aligned(16)));
-void* const vs_overlay_slots[5] = { _overlaySlot, _mainMenuSlot, _submenuSlot,
-    pc_plugin_slot, _effPurgeSlot };
+static char _noSlot[16];
+/* Whether slot 0 holds BATTLE.PRG (not TITLE or ENDING): ui_text.c's small-capital font. */
+int pc_battle_overlay_loaded;
+void* const vs_overlay_slots[5] = { _noSlot, _mainMenuSlot, _noSlot, _noSlot, _noSlot };
 
 typedef struct {
     int unk0[2];
@@ -9237,6 +9231,16 @@ static int _diskInitRead(int sector, u_int bytes, void* vram)
 {
 #ifdef ROOD_PC_BOOT_DIAGNOSTIC
     extern int pc_disc_read(int, unsigned int, void*);
+    extern int pc_overlay_statics_loaded(int);
+    /* An overlay file's code and data are native: its load restarts its statics, as its image's do on the PS1, and
+     * reads nothing (only the main menu's file does: its background). */
+    if (sector == VS_BATTLE_PRG_LBA || sector == VS_TITLE_PRG_LBA || sector == VS_ENDING_PRG_LBA) {
+        pc_battle_overlay_loaded = sector == VS_BATTLE_PRG_LBA;
+    }
+    if (pc_overlay_statics_loaded(sector) && sector != VS_MAINMENU_PRG_LBA) {
+        vs_main_disk.state = diskIdle;
+        return 1;
+    }
     if (!pc_disc_read(sector, bytes, vram)) {
         return 0;
     }

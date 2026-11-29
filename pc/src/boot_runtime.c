@@ -208,7 +208,6 @@ void vs_main_exec(void);
 /* Overlay statics restart on each overlay load (overlay_statics.c). */
 extern void pc_overlay_statics_init(void);
 extern void pc_sound_lfo_quirk_load(const unsigned char* bytes); /* 25AC.c */
-extern void pc_overlay_statics_loaded(int);
 /* Plugins (pc/src/lua, pc/docs/Extensions.md "Where Lua runs"); weak: probes link this file alone. */
 extern void pc_lua_init(void) __attribute__((weak));
 extern void pc_lua_tick(void) __attribute__((weak));
@@ -1230,7 +1229,6 @@ int pc_disc_read(int lba, unsigned int size, void* dest)
         exit(1);
     }
     unsigned char sector[2352];
-    int first = lba;
     fprintf(stderr, "[disc] LBA %d, %u bytes -> %p\n", lba, size, dest);
     while (size) {
         if (fseek(f, (long)lba * 2352, SEEK_SET)
@@ -1246,7 +1244,6 @@ int pc_disc_read(int lba, unsigned int size, void* dest)
         ++lba;
     }
     fclose(f);
-    pc_overlay_statics_loaded(first);
     return 1;
 }
 extern int pc_gte_centre __attribute__((weak)); /* PsyX_GTE.cpp: widescreen narrows about it */
