@@ -53,6 +53,12 @@ void pc_tex_written_as(pc_tex_versions* versions, int x, int y, int w, int h, in
 void pc_tex_uploaded(pc_tex_versions* versions, int x, int y, int w, int h, const uint16_t* pixels);
 /* ROOD_TEX_CHECK: after the pixels are in the image, whether what the last pc_tex_uploaded made equals what the image decodes to (differences counted). */
 long pc_tex_feed_verify(pc_tex_view view);
+/* ROOD_TEX_CHECK, at exit: every band and palette the store keeps as current equals what the image decodes to (count of those that differ). */
+long pc_tex_resident_verify(pc_tex_view view);
+void pc_tex_resident_size(pc_tex_view view, int* layers, int* palettes); /* what the store holds (a layer is 128 KB) */
+/* Makes the store of this versions block the renderer's resident one: every write reaches it with its pixels (pc_tex_uploaded), so its layers are filled by the writes
+ * and its palettes read from the 16-bit layers, and nothing is decoded from the image. Call once, with the image as it is (an all-zero image costs nothing). */
+void pc_tex_eager(pc_tex_versions* versions, const uint16_t* image);
 typedef struct {
     unsigned long long bands_decoded; /* 16-row bands of a layer read from an image */
     unsigned long long bands_first;   /* of them, bands never read before (the rest: written by something other than a fed write since) */
@@ -60,11 +66,13 @@ typedef struct {
     unsigned long long bands_fed;     /* bands made from an upload's pixels */
     unsigned long long palettes_read; /* palettes read from an image row */
     unsigned long long palettes_fed;  /* palettes made from an upload's pixels */
+    unsigned long long palettes_from_layers; /* palettes of the eager store made from its 16-bit layers (no image read) */
     unsigned long long bands_by[PC_TEX_BY_COUNT];    /* the bands read again (not the first read), by what last wrote them */
     unsigned long long palettes_by[PC_TEX_BY_COUNT]; /* likewise the palettes */
     unsigned long long verified, verify_bad;
 } pc_tex_stats;
-void pc_tex_stats_get(pc_tex_stats* out);
+void pc_tex_stats_get(pc_tex_stats* out);        /* the renderer's resident (eager) store */
+void pc_tex_stats_get_others(pc_tex_stats* out); /* every other view */
 void pc_tex_written_all(pc_tex_versions* versions);
 
 pc_tex_handle pc_tex_page_handle(const pc_tex_versions* versions, unsigned tpage);

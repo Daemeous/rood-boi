@@ -771,14 +771,38 @@ static void rvram_put(int x, int y, int w, int h, const uint16_t* pixels)
     }
     /* A write with its pixels in hand (an upload, a fill, a read-back of the target) makes the layers and palettes read from its rectangle from them: not decoded from the image again. */
     int fed = feed && pixels && pixels != RVRAM_CURRENT;
-    if (fed)
+    if (pixels == RVRAM_CURRENT) { /* (a wrapping copy's non-wrapping part, whose copy the renderer's own array has done: its words are read from there) */
+        size_t n = (size_t)w * (size_t)h;
+        uint16_t* now = feed && x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512 ? malloc(n * sizeof *now) : NULL;
+        if (now) {
+            for (int row = 0; row < h; row++)
+                memcpy(now + (size_t)row * w, rvram + (size_t)(y + row) * 1024 + x, (size_t)w * sizeof *now);
+            pc_tex_uploaded(&rvram_versions, x, y, w, h, now);
+            free(now);
+        } else
+            pc_tex_written_as(&rvram_versions, x, y, w, h, PC_TEX_BY_RESYNC);
+        return;
+    }
+    if (!pixels && !native_vram) {
+        pc_tex_written_as(&rvram_versions, x, y, w, h, PC_TEX_BY_RESYNC);
+        return;
+    }
+    /* (no pixels: the game's array is the source: it is what is copied below) */
+    fed = feed && w > 0 && h > 0 && w <= 1024 && h <= 512;
+    if (fed && !pixels) { /* the rectangle's rows from the array, wrapping as the copy below does */
+        uint16_t* rows = malloc((size_t)w * (size_t)h * sizeof *rows);
+        if (rows) {
+            for (int row = 0; row < h; row++)
+                for (int col = 0; col < w; col++)
+                    rows[(size_t)row * w + col] = native_vram[(size_t)((y + row) & 511) * 1024 + (size_t)((x + col) & 1023)];
+            pc_tex_uploaded(&rvram_versions, x, y, w, h, rows);
+            free(rows);
+        } else
+            fed = 0, pc_tex_written_as(&rvram_versions, x, y, w, h, PC_TEX_BY_RESYNC);
+    } else if (fed)
         pc_tex_uploaded(&rvram_versions, x, y, w, h, pixels);
     else
-        pc_tex_written_as(&rvram_versions, x, y, w, h, pixels && pixels != RVRAM_CURRENT ? PC_TEX_BY_UNFED : PC_TEX_BY_RESYNC);
-    if (pixels == RVRAM_CURRENT)
-        return;
-    if (!pixels && !native_vram)
-        return;
+        pc_tex_written_as(&rvram_versions, x, y, w, h, pixels ? PC_TEX_BY_UNFED : PC_TEX_BY_RESYNC);
     if (x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512) {
         for (int row = 0; row < h; row++)
             memcpy(rvram + (size_t)(y + row) * 1024 + x, pixels ? pixels + (size_t)row * w : native_vram + (size_t)(y + row) * 1024 + x,
@@ -792,13 +816,23 @@ static void rvram_put(int x, int y, int w, int h, const uint16_t* pixels)
             size_t i = (size_t)((y + row) & 511) * 1024 + (size_t)((x + col) & 1023);
             rvram[i] = pixels ? pixels[(size_t)row * w + col] : native_vram[i];
         }
+    if (check && fed && renderer_vram == rvram)
+        pc_tex_feed_verify(renderer_view());
 }
 /* The stream's copy event applied to the renderer's own VRAM (T5-3): the game's loop on the renderer's array, 16 pixels read before
  * they are written, rows top to bottom, wrapping at the edges, the destination's mask bit kept when mask_check and set when mask_set.
  * It carries no pixels: the copy's source is in the renderer's VRAM as the stream and the raster posts made it. */
 static void rvram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check)
 {
-    pc_tex_written_as(&rvram_versions, dx, dy, w, h, PC_TEX_BY_COPY);
+    static int feed_copies = -1, check_copies;
+    if (feed_copies < 0) {
+        const char* env = getenv("ROOD_TEX_FEED");
+        feed_copies = !(env && *env == '0');
+        env = getenv("ROOD_TEX_CHECK");
+        check_copies = env && *env && *env != '0';
+    }
+    if (!feed_copies)
+        pc_tex_written_as(&rvram_versions, dx, dy, w, h, PC_TEX_BY_COPY);
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x += 16) {
             uint16_t block[16];
@@ -811,6 +845,22 @@ static void rvram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_se
                     *dst = (uint16_t)(block[j] | (mask_set ? 0x8000 : 0));
             }
         }
+    /* The layers take the copy as they take an upload: the destination's words as the copy left them (the mask bit kept where it was, set where asked) are what the
+     * layers are made from; the source words are the renderer's own array's, which the layers' own bands would give the same (inferred, not built). */
+    if (feed_copies && w > 0 && h > 0 && w <= 1024 && h <= 512) {
+        uint16_t* rows = malloc((size_t)w * (size_t)h * sizeof *rows);
+        if (rows) {
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    rows[(size_t)y * w + x] = rvram[(size_t)((dy + y) & 511) * 1024 + (size_t)((dx + x) & 1023)];
+            pc_tex_uploaded(&rvram_versions, dx, dy, w, h, rows);
+            if (check_copies && renderer_vram == rvram)
+                pc_tex_feed_verify(renderer_view());
+            free(rows);
+            return;
+        }
+        pc_tex_written_as(&rvram_versions, dx, dy, w, h, PC_TEX_BY_COPY);
+    }
 }
 
 static const char* draw_vertex_source =
@@ -1145,6 +1195,7 @@ void pc_hw_init_now(const uint16_t* vram)
     native_vram = vram;
     memcpy(rvram, vram, sizeof rvram);
     pc_tex_written_all(&rvram_versions);
+    pc_tex_eager(&rvram_versions, rvram); /* the renderer's layers are filled by its writes from here on (an image that is not zero is fed whole) */
     {
         const char* which = getenv("ROOD_VRAM_RENDERER");
         renderer_vram = which && !strcmp(which, "native") ? vram : rvram;
@@ -2101,8 +2152,17 @@ static void tex_report(void)
     if (tex_check) {
         pc_tex_stats st;
         pc_tex_stats_get(&st);
+        long resident_bad = pc_tex_resident_verify(pc_hw_tex_view_now());
+        int resident_layers, resident_palettes;
+        pc_tex_resident_size(pc_hw_tex_view_now(), &resident_layers, &resident_palettes);
+        fprintf(stderr, "[tex] renderer store at exit: %ld resident bands or palettes differ from the image; palettes made from the 16-bit layers: %llu; %d layers (%d KB) and %d palettes resident\n", resident_bad, st.palettes_from_layers, resident_layers, resident_layers * 128, resident_palettes);
         fprintf(stderr, "[tex] layers: %llu bands read from an image (%llu the first read of the band), %llu made from a write's pixels; palettes: %llu read (%llu the first), %llu made from pixels; %llu fed writes verified against the image, %llu differ\n",
             st.bands_decoded, st.bands_first, st.bands_fed, st.palettes_read, st.palettes_first, st.palettes_fed, st.verified, st.verify_bad);
+        {
+            pc_tex_stats ot;
+            pc_tex_stats_get_others(&ot);
+            fprintf(stderr, "[tex] other views (game side, emissive): bands read from an image %llu (%llu first), palettes read %llu (%llu first)\n", ot.bands_decoded, ot.bands_first, ot.palettes_read, ot.palettes_first);
+        }
         fprintf(stderr, "[tex] read again, by what last wrote them (other / pixels not used / copy / resync / made from pixels but not resident or current): bands %llu / %llu / %llu / %llu / %llu, palettes %llu / %llu / %llu / %llu / %llu\n",
             st.bands_by[0], st.bands_by[1], st.bands_by[2], st.bands_by[3], st.bands_by[4], st.palettes_by[0], st.palettes_by[1], st.palettes_by[2], st.palettes_by[3], st.palettes_by[4]);
     }

@@ -415,3 +415,36 @@ Gate (Linux 64-bit, Vulkan, headless): `ps1_address_lint` counts unchanged (`vra
 frame_cost, vk_validation_menu and interp_menu_2d smokes pass; `build_compare --menus --present` 0 frames differ on title, mainmenu, status, data, map; the presented pictures at 1080p and 1440p (ui_text_snap, snap off and on) are the old build's pixel for pixel; `paired_frames` 0 regions drifted (every ratio 1.000), also with
 the path tracer on. Left undone: the first read (an eager layer per upload or the converter), copies as frame indices (K4), the game side's and the emissive copies, and the images themselves (the image still holds every
 pixel; only what the provider decodes from it no longer waits for a read of it).
+
+## K9 second step done (2026-11-28): the renderer's layers and palettes are filled by its writes; nothing is decoded from the VRAM image
+
+What changed. `pc_tex_eager(versions, image)` (called at renderer init) makes the renderer's store resident: a layer is allocated (zeroed) the first time a write reaches its page, and a band no write has touched since the start counts as current at zero
+(the image is all zero at init; an image that is not is fed whole as an upload). Every write the renderer takes now goes through `pc_tex_uploaded` with its pixels: uploads, fills and read-backs as before, plus VRAM-to-VRAM copies (the destination's words as the
+copy left them, mask bit included, gathered from the renderer's array after the copy), the wrapping copy's non-wrapping re-mark (`RVRAM_CURRENT`), resyncs without pixels (the game's array rows), and rectangles that wrap (split into up to four). A write that covers a
+band whole makes it current whatever it was. Palettes are no longer read from an image row: an eager store's `palette_ptr` reads them from the 16-bit layers (a word is in the layer of the page whose x is its column's 64-block, the 16-bit layers hold every word of
+the image), so the first read of a palette needs no image either. The provider's own readers of palette entries (`pc_tex_texel`, `pc_tex_colour_at`, `pc_tex_palette_colours`) read the kept palette. Other views (the game side's copy, the emissive published copy) keep
+the lazy store and decode from their images as before; their counters are now apart (`[tex] other views`): 0 bands and 0 palettes in every run below (nothing asked them in these routes).
+
+Memory (measured: `[tex] renderer store at exit`): all 96 layers resident on every route, 12,288 KB, plus 38 to 58 palettes (up to 512 bytes each). Sparse allocation saves nothing on a real route (uploads reach every page); a layer is 128 KB (inferred: 4-bit and 8-bit layers could be bytes, 6 MB less; not done).
+
+Proof. `ROOD_TEX_CHECK=1`: every fed write verified against the image (up to 201,446 per run, 0 differ), and at exit every band and palette the store holds as current equals the image's decode (`pc_tex_resident_verify`): 0 differ on all runs. `ROOD_TEX_FEED=0` still makes every write plain (the layers then read the image).
+
+`[tex]` before (main, first step) and after, renderer store, bands read from an image / palettes read from an image row:
+
+| route | before | after |
+|---|---|---|
+| title | 240 / 10 | 0 / 0 |
+| mainmenu | 595 / 38 | 0 / 0 |
+| status | 603 / 47 | 0 / 0 |
+| items, loot, magic, setup, storage | (loot not measured) | 0 / 0 |
+| map | 715 / 47 | 0 / 0 |
+| data (card menu) | 675 / 38 | 0 / 0 |
+| fight 48,10 (5 s) | 894 / 51 | 0 / 0 |
+| fight 40,3 (5 s) | 643 / 47 | 0 / 0 |
+| casts (8 spells) | not measured | 0 / 0 |
+
+Gate (Linux 64-bit): `ps1_address_lint` counts identical to main; ui_text, ui_text_snap, ui_upscale, button_prompts, emissive, emissive_palette_anim, gi, probe_gi, frame_cost, vk_validation_menu, interp_menu_2d, menu_list_end_fade and tex_resources smokes pass;
+`build_compare --menus --present` 0 frames differ on title, mainmenu, status, map, data, items, storage, loot, setup, magic; fights 48,10 and 40,3 and 8 casts 0 differ; `paired_frames` 0 regions drifted (also with PAIRED_GI=1).
+
+Left. The copy's source words come from the renderer's image array (the destination is gathered from it after the copy); feeding a copy from the layers' own bands (16-bit layers give the words, the mask bit lives only there) is not built, and is the one place a feed reads the
+image: the day the array goes, the copy must read its source from the 16-bit layers (inferred, not tried). The game side's and the emissive copies' stores are still lazy and read their images. The array itself is untouched.

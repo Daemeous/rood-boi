@@ -6,6 +6,7 @@
 
 enum { PAGE_ID = 0x100000, PALETTE_ID = 0x200000 };
 static unsigned tpage_of(const pc_tex_sampling* s);
+static const uint16_t* palette_ptr(pc_tex_view view, unsigned clut, int wide, uint16_t* scratch);
 
 static inline uint32_t* cell_at(pc_tex_versions* t, int cx, int cy) { return &t->cell[cy & (PC_TEX_CELLS_Y - 1)][cx & (PC_TEX_CELLS_X - 1)]; }
 
@@ -169,23 +170,27 @@ size_t pc_tex_palette_colours(pc_tex_view view, const pc_tex_sampling* s, uint16
 {
     if (s->mode == PC_TEX_DIRECT16)
         return 0;
-    unsigned clut = s->palette.id & 0x7fff;
-    int cx = (int)(clut & 63) * 16, cy = (int)(clut >> 6 & 511);
-    size_t count = (size_t)palette_width(s->mode), n = 0;
-    for (; n < count && n < max; n++)
-        out[n] = (uint16_t)pc_vram_at(view.image, cx + (int)n, cy); /* (the row wraps at the edge) */
+    size_t count = (size_t)palette_width(s->mode), n = count < max ? count : max;
+    uint16_t scratch[256];
+    memcpy(out, palette_ptr(view, s->palette.id & 0x7fff, s->mode == PC_TEX_INDEXED8, scratch), n * sizeof *out);
     return n;
 }
 unsigned pc_tex_texel(pc_tex_view view, const pc_tex_sampling* s, int u, int v)
 {
     unsigned index = pc_tex_layer(view, tpage_of(s))[(v & 255) * 256 + (u & 255)];
     unsigned clut = s->palette.id & 0x7fff;
-    return s->mode == PC_TEX_DIRECT16 ? index : pc_vram_at(view.image, (int)(clut & 63) * 16 + (int)index, (int)(clut >> 6 & 511));
+    uint16_t scratch[256];
+    if (s->mode == PC_TEX_DIRECT16)
+        return index;
+    return view.versions ? palette_ptr(view, clut, s->mode == PC_TEX_INDEXED8, scratch)[index & 255] : pc_vram_at(view.image, (int)(clut & 63) * 16 + (int)index, (int)(clut >> 6 & 511));
 }
 unsigned pc_tex_colour_at(pc_tex_view view, unsigned tpage, unsigned clut, int u, int v)
 {
     unsigned index = pc_tex_layer(view, tpage)[(v & 255) * 256 + (u & 255)];
-    return pc_tex_depth(tpage) >= 2 ? index : pc_vram_at(view.image, (int)(clut & 63) * 16 + (int)index, (int)(clut >> 6 & 511));
+    uint16_t scratch[256];
+    if (pc_tex_depth(tpage) >= 2)
+        return index;
+    return view.versions ? palette_ptr(view, clut, pc_tex_depth(tpage) == 1, scratch)[index & 255] : pc_vram_at(view.image, (int)(clut & 63) * 16 + (int)index, (int)(clut >> 6 & 511));
 }
 
 /* The CPU-side layers (tex_provider.h). A store holds the decoded layers of one versions block, found by the block's address: the renderer's copy and the
@@ -206,6 +211,8 @@ typedef struct palette_store {
     uint16_t colour[256];
 } palette_store;
 typedef struct {
+    int eager;            /* a store the renderer owns (pc_tex_eager): every write reaches it with its pixels, so a band no write has touched since `zero_epoch` is as it was at the start */
+    uint32_t zero_epoch;  /* eager: the versions' epoch the image was known to be all zero at (cells at or below it have not been written) */
     layer_store layer[LAYERS];
     palette_store** palette; /* by (wide << 15 | clut), 65,536 entries, allocated on the first palette read */
     palette_store* row[512]; /* every palette read, chained by the VRAM row it lies in */
@@ -224,15 +231,39 @@ static store* store_of(const pc_tex_versions* key)
     }
     return NULL;
 }
-static pc_tex_stats stat;
-void pc_tex_stats_get(pc_tex_stats* out) { *out = stat; }
+static pc_tex_stats stat_eager, stat_other; /* the renderer's resident store; every other view (the game side's copy, the emissive published copy) */
+static pc_tex_stats* stat_of(const store* st) { return st && st->eager ? &stat_eager : &stat_other; }
+void pc_tex_stats_get(pc_tex_stats* out) { *out = stat_eager; }
+void pc_tex_stats_get_others(pc_tex_stats* out) { *out = stat_other; }
 /* Rows [v0, v0 + 16) of the page, decoded from the image. */
-static void decode_band(const uint16_t* image, int depth, int tx, int ty, int v0, uint16_t* texels)
+static void decode_band(pc_tex_stats* stat, const uint16_t* image, int depth, int tx, int ty, int v0, uint16_t* texels)
 {
-    ++stat.bands_decoded;
+    ++stat->bands_decoded;
     for (int v = v0; v < v0 + 16; v++)
         for (int u = 0; u < 256; u++)
             texels[v * 256 + u] = (uint16_t)pc_tex_index_at(image, depth, tx, ty, u, v);
+}
+/* One band of a layer, made current: kept as it is when it was made from pixels or has not been written since the start (an eager store), else decoded from the image. */
+static void ensure_band(store* st, pc_tex_view view, int layer, int b)
+{
+    layer_store* l = &st->layer[layer];
+    int depth = layer / 32, tx = pc_tex_page_x((unsigned)(layer & 31)), ty = pc_tex_page_y((unsigned)(layer & 31));
+    int width = page_width(depth == 0 ? PC_TEX_INDEXED4 : depth == 1 ? PC_TEX_INDEXED8 : PC_TEX_DIRECT16);
+    if (!l->texels && !(l->texels = calloc(256 * 256, sizeof(uint16_t))))
+        abort();
+    uint32_t version = area_version(view.versions, tx, ty + b * 16, width, 16) + 1;
+    if (l->band[b] == version)
+        return;
+    if (st->eager && l->band[b] == 0 && version - 1 <= st->zero_epoch) { /* (never written: zero, as the image was) */
+        l->band[b] = version;
+        return;
+    }
+    pc_tex_stats* stat = stat_of(st);
+    if (l->band[b])
+        ++stat->bands_by[area_cause(view.versions, tx, ty + b * 16, width, 16)];
+    stat->bands_first += l->band[b] == 0;
+    decode_band(stat, view.image, depth, tx, ty, b * 16, l->texels);
+    l->band[b] = version;
 }
 const uint16_t* pc_tex_layer(pc_tex_view view, unsigned tpage)
 {
@@ -245,25 +276,15 @@ const uint16_t* pc_tex_layer(pc_tex_view view, unsigned tpage)
         if (!scratch[n] && !(scratch[n] = malloc(256 * 256 * sizeof(uint16_t))))
             abort();
         for (int b = 0; b < 16; b++)
-            decode_band(view.image, depth, tx, ty, b * 16, scratch[n]);
+            decode_band(&stat_other, view.image, depth, tx, ty, b * 16, scratch[n]);
         return scratch[n];
     }
-    layer_store* l = &st->layer[depth * 32 + (int)(tpage & 0x1f)];
-    if (!l->texels && !(l->texels = malloc(256 * 256 * sizeof(uint16_t))))
-        abort();
-    if (l->epoch == view.versions->epoch + 1)
+    int layer = depth * 32 + (int)(tpage & 0x1f);
+    layer_store* l = &st->layer[layer];
+    if (l->texels && l->epoch == view.versions->epoch + 1)
         return l->texels;
-    int width = page_width(depth == 0 ? PC_TEX_INDEXED4 : depth == 1 ? PC_TEX_INDEXED8 : PC_TEX_DIRECT16);
-    for (int b = 0; b < 16; b++) {
-        uint32_t version = area_version(view.versions, tx, ty + b * 16, width, 16) + 1;
-        if (l->band[b] == version)
-            continue;
-        if (l->band[b])
-            ++stat.bands_by[area_cause(view.versions, tx, ty + b * 16, width, 16)];
-        stat.bands_first += l->band[b] == 0;
-        decode_band(view.image, depth, tx, ty, b * 16, l->texels);
-        l->band[b] = version;
-    }
+    for (int b = 0; b < 16; b++)
+        ensure_band(st, view, layer, b);
     l->epoch = view.versions->epoch + 1;
     return l->texels;
 }
@@ -274,12 +295,25 @@ static void clut_from_image(const uint16_t* image, unsigned clut, int wide, uint
     for (int i = 0; i < (wide ? 256 : 16); i++)
         out[i] = cx + i < 1024 ? row[i] : (uint16_t)pc_vram_at(image, cx + i, (int)(clut >> 6 & 511)); /* (the row wraps at the edge) */
 }
-void pc_tex_clut(pc_tex_view view, unsigned clut, int wide, uint16_t* out)
+/* A palette's colours from the layers of the 16-bit mode (an eager store: they hold every word of the image, each in its page, whatever wrote it). */
+static void clut_from_layers(store* st, pc_tex_view view, unsigned clut, int wide, uint16_t* out)
+{
+    int cx = (int)(clut & 63) * 16, cy = (int)(clut >> 6 & 511), ready = -1;
+    for (int i = 0; i < (wide ? 256 : 16); i++) {
+        int x = (cx + i) & 1023;
+        int layer = 64 + ((x >> 6) | (cy >> 8) << 4), b = (cy & 255) >> 4;
+        if (ready != layer * 16 + b)
+            ensure_band(st, view, layer, b), ready = layer * 16 + b;
+        out[i] = st->layer[layer].texels[(cy & 255) * 256 + (x & 63)];
+    }
+}
+/* The palette's colours, kept at its cells' version: `scratch` (256 entries) holds them when no store keeps them. */
+static const uint16_t* palette_ptr(pc_tex_view view, unsigned clut, int wide, uint16_t* scratch)
 {
     store* st = view.versions ? store_of(view.versions) : NULL;
     if (!st) {
-        clut_from_image(view.image, clut, wide, out);
-        return;
+        clut_from_image(view.image, clut, wide, scratch);
+        return scratch;
     }
     if (!st->palette && !(st->palette = calloc(65536, sizeof *st->palette)))
         abort();
@@ -295,14 +329,25 @@ void pc_tex_clut(pc_tex_view view, unsigned clut, int wide, uint16_t* out)
     int count = wide ? 256 : 16;
     uint32_t version = area_version(view.versions, (int)(clut & 63) * 16, (int)(clut >> 6 & 511), count, 1) + 1;
     if (p->version != version) {
-        if (p->version)
-            ++stat.palettes_by[area_cause(view.versions, (int)(clut & 63) * 16, (int)(clut >> 6 & 511), count, 1)];
-        stat.palettes_first += p->version == 0;
-        clut_from_image(view.image, clut, wide, p->colour);
+        pc_tex_stats* stat = stat_of(st);
+        if (st->eager) {
+            clut_from_layers(st, view, clut, wide, p->colour);
+            ++stat->palettes_from_layers;
+        } else {
+            if (p->version)
+                ++stat->palettes_by[area_cause(view.versions, (int)(clut & 63) * 16, (int)(clut >> 6 & 511), count, 1)];
+            stat->palettes_first += p->version == 0;
+            clut_from_image(view.image, clut, wide, p->colour);
+            ++stat->palettes_read;
+        }
         p->version = version;
-        ++stat.palettes_read;
     }
-    memcpy(out, p->colour, (size_t)count * sizeof *out);
+    return p->colour;
+}
+void pc_tex_clut(pc_tex_view view, unsigned clut, int wide, uint16_t* out)
+{
+    uint16_t scratch[256];
+    memcpy(out, palette_ptr(view, clut, wide, scratch), (size_t)(wide ? 256 : 16) * sizeof *out);
 }
 
 /* An upload's (or fill's) pixels reach the image: the versions move as for pc_tex_written, and what has been decoded from the rectangle is made from the
@@ -320,15 +365,57 @@ static int columns_meet(int tx, int pw, int x, int w)
     int lo = (x - tx) & 1023;
     return lo < pw || lo + w > 1024;
 }
+static void uploaded_inner(store* st, pc_tex_versions* t, int x, int y, int w, int h, const uint16_t* pixels);
+void pc_tex_eager(pc_tex_versions* t, const uint16_t* image)
+{
+    store* st = store_of(t);
+    if (!st)
+        return;
+    st->eager = 1;
+    int zero = 1;
+    for (size_t i = 0; zero && i < 1024 * 512; i++)
+        zero = image[i] == 0;
+    if (zero) {
+        st->zero_epoch = t->epoch; /* (layers and palettes of an image that is all zero are zero: nothing to fill) */
+        return;
+    }
+    st->zero_epoch = 0;
+    pc_tex_uploaded(t, 0, 0, 1024, 512, image);
+}
 void pc_tex_uploaded(pc_tex_versions* t, int x, int y, int w, int h, const uint16_t* pixels)
 {
-    store* st = pixels && x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1024 && y + h <= 512 ? store_of(t) : NULL;
+    store* st = pixels && w > 0 && h > 0 && w <= 1024 && h <= 512 ? store_of(t) : NULL;
     fed_count = 0;
     if (!st) {
         pc_tex_written_as(t, x, y, w, h, PC_TEX_BY_UNFED);
         return;
     }
-    /* Which bands and palettes the rectangle touches and which of them are current now, before the write moves their versions. */
+    if (x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512) {
+        uploaded_inner(st, t, x, y, w, h, pixels);
+        return;
+    }
+    /* A rectangle that wraps at the edges is up to four that do not. */
+    x &= 1023, y &= 511;
+    uint16_t* part = malloc((size_t)w * (size_t)h * sizeof *part);
+    if (!part)
+        abort();
+    for (int ry = 0; ry < 2; ry++)
+        for (int rx = 0; rx < 2; rx++) {
+            int px = rx ? 0 : x, py = ry ? 0 : y;
+            int pw = rx ? x + w - 1024 : (x + w > 1024 ? 1024 - x : w), ph = ry ? y + h - 512 : (y + h > 512 ? 512 - y : h);
+            if (pw <= 0 || ph <= 0)
+                continue;
+            int sx = rx ? 1024 - x : 0, sy = ry ? 512 - y : 0; /* where the part starts in the rectangle */
+            for (int row = 0; row < ph; row++)
+                memcpy(part + (size_t)row * pw, pixels + (size_t)(sy + row) * w + sx, (size_t)pw * sizeof *part);
+            uploaded_inner(st, t, px, py, pw, ph, part);
+        }
+    free(part);
+}
+static void uploaded_inner(store* st, pc_tex_versions* t, int x, int y, int w, int h, const uint16_t* pixels)
+{
+    /* Which bands and palettes the rectangle touches and which of them are current now, before the write moves their versions. A band the rectangle covers
+     * whole is made from it whatever it was; in an eager store every layer the rectangle reaches is resident (a layer not allocated yet is zero). */
     static uint8_t was[LAYERS][16];
     static palette_store** touched;
     static uint8_t* touched_current;
@@ -336,13 +423,21 @@ void pc_tex_uploaded(pc_tex_versions* t, int x, int y, int w, int h, const uint1
     int touched_n = 0;
     memset(was, 0, sizeof was);
     for (int layer = 0; layer < LAYERS; layer++) {
-        const layer_store* l = &st->layer[layer];
+        layer_store* l = &st->layer[layer];
         int depth = layer / 32, tx = pc_tex_page_x((unsigned)(layer & 31)), ty = pc_tex_page_y((unsigned)(layer & 31));
         int pw = page_width(depth == 0 ? PC_TEX_INDEXED4 : depth == 1 ? PC_TEX_INDEXED8 : PC_TEX_DIRECT16);
-        if (!l->texels || ty >= y + h || ty + 256 <= y || !columns_meet(tx, pw, x, w))
+        if ((!l->texels && !st->eager) || ty >= y + h || ty + 256 <= y || !columns_meet(tx, pw, x, w))
             continue;
-        for (int b = 0; b < 16; b++)
-            was[layer][b] = ty + b * 16 < y + h && ty + b * 16 + 16 > y && l->band[b] == area_version(t, tx, ty + b * 16, pw, 16) + 1;
+        if (!l->texels && !(l->texels = calloc(256 * 256, sizeof(uint16_t))))
+            abort();
+        int whole_columns = (x <= 0 && w >= 1024) || (tx + pw <= 1024 && tx >= x && tx + pw <= x + w);
+        for (int b = 0; b < 16; b++) {
+            int band_y = ty + b * 16;
+            if (band_y >= y + h || band_y + 16 <= y)
+                continue;
+            uint32_t version = area_version(t, tx, band_y, pw, 16) + 1;
+            was[layer][b] = l->band[b] == version || (st->eager && l->band[b] == 0 && version - 1 <= st->zero_epoch) || (whole_columns && band_y >= y && band_y + 16 <= y + h);
+        }
     }
     /* (a palette shares its 64 x 16 cells with its neighbours': the rows and columns of the cells the rectangle covers, so a palette beside the one written stays current too) */
     int cell_x = x & ~63, cell_w = ((x + w - 1) | 63) - cell_x + 1, cell_y0 = y & ~15, cell_y1 = (y + h - 1) | 15;
@@ -362,6 +457,7 @@ void pc_tex_uploaded(pc_tex_versions* t, int x, int y, int w, int h, const uint1
             touched_current[touched_n++] = p->version == area_version(t, cx, row, count, 1) + 1;
         }
     pc_tex_written_as(t, x, y, w, h, PC_TEX_BY_FED);
+    pc_tex_stats* stat = stat_of(st);
     for (int layer = 0; layer < LAYERS; layer++) {
         layer_store* l = &st->layer[layer];
         int depth = layer / 32, tx = pc_tex_page_x((unsigned)(layer & 31)), ty = pc_tex_page_y((unsigned)(layer & 31));
@@ -387,7 +483,7 @@ void pc_tex_uploaded(pc_tex_versions* t, int x, int y, int w, int h, const uint1
                     }
                 }
             l->band[b] = area_version(t, tx, ty + b * 16, pw, 16) + 1;
-            ++stat.bands_fed;
+            ++stat->bands_fed;
             if (fed_count < (int)(sizeof fed / sizeof *fed))
                 fed[fed_count++] = (fed_entry) { layer, b, 0 };
         }
@@ -403,7 +499,7 @@ void pc_tex_uploaded(pc_tex_versions* t, int x, int y, int w, int h, const uint1
                 p->colour[i] = pixels[(size_t)(cy - y) * (size_t)w + (size_t)(xx - x)];
         }
         p->version = area_version(t, cx, cy, count, 1) + 1;
-        ++stat.palettes_fed;
+        ++stat->palettes_fed;
         if (fed_count < (int)(sizeof fed / sizeof *fed))
             fed[fed_count++] = (fed_entry) { p->key + 1, p->wide, 1 };
     }
@@ -431,7 +527,48 @@ long pc_tex_feed_verify(pc_tex_view view)
                 want[v * 256 + u] = (uint16_t)pc_tex_index_at(view.image, depth, pc_tex_page_x((unsigned)tpage), pc_tex_page_y((unsigned)tpage), u, fed[n].band * 16 + v);
         bad += memcmp(want, st->layer[layer].texels + fed[n].band * 16 * 256, sizeof want) != 0;
     }
-    stat.verify_bad += (unsigned long long)bad;
-    stat.verified += (unsigned long long)fed_count;
+    stat_eager.verify_bad += (unsigned long long)bad;
+    stat_eager.verified += (unsigned long long)fed_count;
     return bad;
+}
+/* Debug (ROOD_TEX_CHECK, at exit): every band and palette the store holds as current equals what the image decodes to now. Returns the count of bands and palettes that differ. */
+long pc_tex_resident_verify(pc_tex_view view)
+{
+    store* st = view.versions ? store_of(view.versions) : NULL;
+    long bad = 0;
+    for (int layer = 0; st && layer < LAYERS; layer++) {
+        const layer_store* l = &st->layer[layer];
+        int depth = layer / 32, tx = pc_tex_page_x((unsigned)(layer & 31)), ty = pc_tex_page_y((unsigned)(layer & 31));
+        int pw = page_width(depth == 0 ? PC_TEX_INDEXED4 : depth == 1 ? PC_TEX_INDEXED8 : PC_TEX_DIRECT16);
+        for (int b = 0; l->texels && b < 16; b++) {
+            if (l->band[b] != area_version(view.versions, tx, ty + b * 16, pw, 16) + 1)
+                continue;
+            uint16_t want[256 * 16];
+            for (int v = 0; v < 16; v++)
+                for (int u = 0; u < 256; u++)
+                    want[v * 256 + u] = (uint16_t)pc_tex_index_at(view.image, depth, tx, ty, u, b * 16 + v);
+            bad += memcmp(want, l->texels + b * 16 * 256, sizeof want) != 0;
+        }
+    }
+    for (int row = 0; st && row < 512; row++)
+        for (const palette_store* p = st->row[row]; p; p = p->next) {
+            int count = p->wide ? 256 : 16;
+            if (p->version != area_version(view.versions, (p->key & 63) * 16, row, count, 1) + 1)
+                continue;
+            uint16_t want[256];
+            clut_from_image(view.image, p->key, p->wide, want);
+            bad += memcmp(want, p->colour, (size_t)count * sizeof *want) != 0;
+        }
+    return bad;
+}
+/* Layers the store holds allocated (each 256 x 256 halfwords, 128 KB) and palettes it keeps (each up to 512 bytes). */
+void pc_tex_resident_size(pc_tex_view view, int* layers, int* palettes)
+{
+    store* st = view.versions ? store_of(view.versions) : NULL;
+    *layers = *palettes = 0;
+    for (int i = 0; st && i < LAYERS; i++)
+        *layers += st->layer[i].texels != NULL;
+    for (int row = 0; st && row < 512; row++)
+        for (const palette_store* p = st->row[row]; p; p = p->next)
+            ++*palettes;
 }
