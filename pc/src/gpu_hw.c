@@ -762,7 +762,19 @@ pc_tex_view pc_hw_emissive_tex_view_now(void)
 #define RVRAM_CURRENT ((const uint16_t*)1) /* (rvram_put: the renderer's copy has the rectangle already) */
 static void rvram_put(int x, int y, int w, int h, const uint16_t* pixels)
 {
-    pc_tex_written(&rvram_versions, x, y, w, h);
+    static int check = -1, feed; /* ROOD_TEX_CHECK: what a write made from its pixels is compared with the image it then decodes to; ROOD_TEX_FEED=0: every write is plain (the layers read the image) */
+    if (check < 0) {
+        const char* env = getenv("ROOD_TEX_CHECK");
+        check = env && *env && *env != '0';
+        env = getenv("ROOD_TEX_FEED");
+        feed = !(env && *env == '0');
+    }
+    /* A write with its pixels in hand (an upload, a fill, a read-back of the target) makes the layers and palettes read from its rectangle from them: not decoded from the image again. */
+    int fed = feed && pixels && pixels != RVRAM_CURRENT;
+    if (fed)
+        pc_tex_uploaded(&rvram_versions, x, y, w, h, pixels);
+    else
+        pc_tex_written_as(&rvram_versions, x, y, w, h, pixels && pixels != RVRAM_CURRENT ? PC_TEX_BY_UNFED : PC_TEX_BY_RESYNC);
     if (pixels == RVRAM_CURRENT)
         return;
     if (!pixels && !native_vram)
@@ -771,6 +783,8 @@ static void rvram_put(int x, int y, int w, int h, const uint16_t* pixels)
         for (int row = 0; row < h; row++)
             memcpy(rvram + (size_t)(y + row) * 1024 + x, pixels ? pixels + (size_t)row * w : native_vram + (size_t)(y + row) * 1024 + x,
                 (size_t)w * sizeof *rvram);
+        if (check && fed && renderer_vram == rvram)
+            pc_tex_feed_verify(renderer_view());
         return;
     }
     for (int row = 0; row < h; row++)
@@ -784,7 +798,7 @@ static void rvram_put(int x, int y, int w, int h, const uint16_t* pixels)
  * It carries no pixels: the copy's source is in the renderer's VRAM as the stream and the raster posts made it. */
 static void rvram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check)
 {
-    pc_tex_written(&rvram_versions, dx, dy, w, h);
+    pc_tex_written_as(&rvram_versions, dx, dy, w, h, PC_TEX_BY_COPY);
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x += 16) {
             uint16_t block[16];
@@ -2072,6 +2086,8 @@ static unsigned long long tex_why[4]; /* (why a draw read the VRAM image: the re
 static unsigned long long tex_stat_boxes, tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists, tex_stat_vram, tex_stat_vram_lists;
 static unsigned long long tex_stat_replay_copy; /* replayed batches that sampled a copy of the replay target in the sampled VRAM (not a capture) */
 static unsigned long long tex_stat_tlists[2]; /* translucent native list draws that read the resources, that read the VRAM image */
+#define tex_stat_overlay_at(res) tex_stat_overlay[(res) != 0]
+static unsigned long long tex_stat_overlay[2]; /* held text triangles presented whose CLUT is read from the VRAM image, from the palette resource */
 static uint64_t tex_seen[8192]; /* (layer version, palette version, box) already compared */
 static void tex_report(void)
 {
@@ -2082,6 +2098,16 @@ static void tex_report(void)
             replay_tri[5], replay_tri[0], replay_tri[1], replay_tri[2], replay_tri[3], replay_tri[4]);
     if (tex_stat_replay_copy)
         fprintf(stderr, "[tex] replayed batches that sampled a copy of the replay target: %llu\n", tex_stat_replay_copy);
+    if (tex_check) {
+        pc_tex_stats st;
+        pc_tex_stats_get(&st);
+        fprintf(stderr, "[tex] layers: %llu bands read from an image (%llu the first read of the band), %llu made from a write's pixels; palettes: %llu read (%llu the first), %llu made from pixels; %llu fed writes verified against the image, %llu differ\n",
+            st.bands_decoded, st.bands_first, st.bands_fed, st.palettes_read, st.palettes_first, st.palettes_fed, st.verified, st.verify_bad);
+        fprintf(stderr, "[tex] read again, by what last wrote them (other / pixels not used / copy / resync / made from pixels but not resident or current): bands %llu / %llu / %llu / %llu / %llu, palettes %llu / %llu / %llu / %llu / %llu\n",
+            st.bands_by[0], st.bands_by[1], st.bands_by[2], st.bands_by[3], st.bands_by[4], st.palettes_by[0], st.palettes_by[1], st.palettes_by[2], st.palettes_by[3], st.palettes_by[4]);
+    }
+    if (tex_stat_overlay[0] || tex_stat_overlay[1])
+        fprintf(stderr, "[tex] held text overlay: %llu triangles read the CLUT from the VRAM image, %llu from the palette resource\n", tex_stat_overlay[0], tex_stat_overlay[1]);
     if (tex_stat_tlists[0] || tex_stat_tlists[1])
         fprintf(stderr, "[tex] translucent native list draws: %llu read the resources, %llu the VRAM image\n", tex_stat_tlists[0], tex_stat_tlists[1]);
     if (tex_stat_boxes || tex_stat_bad || tex_stat_draws || tex_stat_lists || tex_stat_vram || tex_stat_vram_lists)
@@ -2209,6 +2235,18 @@ static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window)
         if (bands[c] & own_bands[c])
             return 0;
     return tex_fill_palette(tpage, clut, sampling.palette.version) >= 0;
+}
+/* Whether (tpage, clut)'s palette resource is the palette now, with no fill or flush (the held text drawn at present: pc_hw_text_overlay). */
+static int tex_palette_current(unsigned tpage, unsigned clut)
+{
+    static const int whole[4] = { 0, 0, 255, 255 };
+    if (!tex_switch || !pc_vk_hw_tex_ready() || renderer_vram != rvram)
+        return 0;
+    pc_tex_sampling sampling = pc_tex_describe(&rvram_versions, tpage, clut, 0, whole);
+    if (sampling.mode == PC_TEX_DIRECT16)
+        return 0;
+    int slot = tex_slot_of[(clut & 0x7fff) | (unsigned)(pc_tex_depth(tpage) == 1) << 15] - 1;
+    return slot >= 0 && tex_slot_version[slot] == sampling.palette.version;
 }
 /* A native list is about to draw: whether every page and palette its polygons sample is a pure-upload resource (brought up to date), so the whole list may read
  * them (WINDOW_RESOURCE in its window word). One polygon that is not decides for the list. */
@@ -2418,6 +2456,9 @@ static void tex_frame(uint32_t recording_seq, uint32_t newest_seq) { tex_stamp_n
 #else
 static int tex_pure;
 static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window) { (void)tpage, (void)clut, (void)window; return 0; }
+static int tex_palette_current(unsigned tpage, unsigned clut) { (void)tpage, (void)clut; return 0; }
+static unsigned long long tex_stat_overlay_dummy[2];
+#define tex_stat_overlay_at(res) tex_stat_overlay_dummy[(res) != 0]
 static void tex_note(unsigned tpage, unsigned clut, unsigned window, const int box[4]) { (void)tpage, (void)clut, (void)window, (void)box; }
 static void tex_use(unsigned tpage, unsigned clut, uint32_t epoch, res_bind* out, int max, int* count) { (void)tpage, (void)clut, (void)epoch, (void)out, (void)max, (void)count; }
 static void tex_rebind(const res_bind* binds, int count) { (void)binds, (void)count; }
@@ -6160,6 +6201,8 @@ void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_v
                                                   : TEXT_TAG_CELL | TEXT_TAG_LINE;
     static hw_vertex v[MAX_VERTICES];
     int n = 0, blend = 0, clip[4] = { 0, 0, 0, 0 }, snap_pair = -1;
+    unsigned memo_key = ~0u;
+    int memo_res = 0;
     float snap_delta[2] = { 0, 0 };
     for (int i = 0; i <= overlay_count; i++) {
         const overlay_triangle* o = i < overlay_count ? &overlay[i] : NULL;
@@ -6189,6 +6232,15 @@ void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_v
         blend = o->blend;
         memcpy(clip, o->clip, sizeof clip);
         memcpy(v + n, o->v, sizeof o->v);
+        {
+            /* Distance texels read only their CLUT: from the palette resource when it is current now, else the VRAM image (OpenGL: always). */
+            unsigned key = (o->v[0].clut & 0x7fffu) | (unsigned)(pc_tex_depth(o->v[0].tpage) & 3) << 16;
+            if (key != memo_key)
+                memo_key = key, memo_res = tex_palette_current(o->v[0].tpage, o->v[0].clut);
+            ++tex_stat_overlay_at(memo_res);
+            for (int k = 0; k < 3; k++)
+                v[n + k].window = memo_res ? v[n + k].window | WINDOW_RESOURCE : v[n + k].window & ~WINDOW_RESOURCE;
+        }
         if (pc_ui_text_snap && (o->v[0].window & (TEXT_TAG_GLYPH | TEXT_TAG_CELL | TEXT_TAG_LINE))) {
             /* ui_text_snap: a glyph (its quad: this triangle and the next that shares an edge with it) starts on a whole window
              * pixel, moved by under half of one, so a thin stem is the same wherever the letter falls. */

@@ -330,5 +330,88 @@ ui_upscale step: 0 frames differ; paired_frames 0 regions drifted (every ratio 1
 interp_menu_2d smokes pass.
 
 Left. The decode itself still reads the renderer's VRAM image (and the game side's 2 MB copy and the emissive published copy of it); K9 feeds the layers from the converter or the loader instead. `button_roles.c` reads the game's array.
-`ui_emotes`, `button_prompts` and `screen_owner` were not on the plan's list and went with ui_text's chain (the first two) or already read through the provider (the third). The held-text overlay (`text_overlay.frag`) and the OpenGL
-text shader read the CLUT from the VRAM image.
+`ui_emotes`, `button_prompts` and `screen_owner` were not on the plan's list and went with ui_text's chain (the first two) or already read through the provider (the third). The OpenGL text shader still reads the CLUT from the VRAM image (OpenGL has no texture
+resources, so its text shader has no palette to read but the VRAM image's; the 64-bit OpenGL build is a contributors' to maintain).
+
+K6b leftover done (2026-11-28): the held-text overlay reads the palette resource. A held triangle is drawn at present, after the frame's draws, so `pc_hw_text_overlay` asks `tex_palette_current`
+(no fill, no flush: the CLUT's slot exists and holds the palette's current version) once per CLUT and sets WINDOW_RESOURCE on the vertices it hands to `text_overlay.frag`, which includes `tex_pages.glsl`
+and passes the flag to `text_colour`; a palette that is not current at present keeps reading the VRAM image, as before. `[tex] held text overlay` (ROOD_TEX_CHECK) counts them: ui_text_snap_smoke at 1080p and 1440p,
+about 240,000 held triangles a run: 0 from the VRAM image, all from the palette resource (the overlay is off at 4:3 1x, where the menu routes never hold text). The presented pictures of old and new at both
+sizes (snap off and on) are the same, pixel for pixel.
+
+## K9 design (2026-11-28): who writes VRAM, counted; what can feed the layers and what stays a VRAM write
+
+Method. `ROOD_VRAM_STREAM_LOG` (boot_runtime.c `stream_event`) writes a line per event of the VRAM stream; since this section each line also carries the call's return addresses, and
+`pc/tools/vram_upload_census.py BINARY LOG... [--from F] [--to F] [--groups]` names the innermost caller that is not the walk's plumbing from the binary's symbols (it is not position independent) and counts events and
+kilobytes by source and kind. Measured on the 64-bit build, null renderer (the stream does not depend on the renderer): the 15 menu routes of the state lane (title, map, storage, manual, setup, score, items, status, data, loot,
+mainmenu, magic, arts, abilities, levelled) and 8 fight rooms (48,10 40,3 10,1 28,0 24,1 56,22 13,9 52,5), each from a boot to the save room; the boot (frames below 1,613: title, memory card, load screen, the first room) is counted
+apart. Source names are the functions of `pc/tools/vram_writers.py` plus the host's (`pc_nm_*`: the native model decoder).
+
+By what the source is for (events / KB; menu routes together, then the 8 rooms together; routes' boots left out):
+
+| source | menu routes: uploads | menu routes: other | 8 rooms: uploads | 8 rooms: other |
+|---|---|---|---|---|
+| CLUT stager and palette pulses (`vs_main_commitClut`: 256 x 14 blocks of rows, `vs_main_loadClut`, the title's item palettes) | 785 / 4,564 | | 428 / 2,748 | |
+| zone and room textures (`loadZndTims`: a zone's TIM pack, 13 to 14 a room load) | 105 / 2,621 | | 101 / 2,464 | |
+| HUD, system and menu sheets (`vs_boot_initializeGameplayOverlay`, `vs_menu_frameworkInitGameInterface`, `vs_mainMenu_unpackMenubg`, MENU5, MENUE, the manual) | 229 / 4,482 | fills 55 / 1,110 | 72 / 1,458 | |
+| model and weapon textures (`pc_nm_shp_load_texture`, `pc_nm_wep_load_texture`: native decode already) | 57 / 536 | | 47 / 496 | |
+| effect textures (`vs_effects_updateEffectTextureLoading`) | | | 4 / 98 | |
+| title, load screens, memory card (`vs_title_exec`, `_initMemcard`, the card menu's glyph cells) | 3,363 / 3,076 | StoreImage reads 1,645 / 909, fill 2 | 16 / 79 | |
+| dynamic text and images (`renderTextImmediate`, `blendGlyphIntoPixels`, MENU7 `_renderImage`) | 14 / 94 | StoreImage reads 1,866 / 929 | | |
+| frame copies (`draw_packet`: the copy items of `pc_frame_move`: actor texture frames, room texture animation) | | copies 2,616 / 338 | | copies 1,789 / 184 |
+
+A route's own total (menus, after the boot): 51 to 120 uploads and 0.4 to 1.6 MB (setup, the heaviest, 202 uploads and 2 MB; the memory card routes storage and data re-upload the card menu's glyph cells: 1,441 and 1,980 uploads,
+0.7 and 1.0 MB, each paired with a StoreImage read); a fight room 42 to 111 uploads and 0.4 to 1.0 MB, 140 to 340 copies. The boot to the save room (once): 1,608 uploads (2.0 MB: the title's pictures 1.3 MB, the card menu's
+cells 1,326), 9 fills (4.7 MB), 1,330 reads. So the CLUT stager is the largest source in every route that does not show the card menu, by events and by kilobytes; zone textures are second by kilobytes in a room and
+a route that loads one (13 to 14 events, 345 KB at most); the sheets of the HUD and menus come in a handful of big events at the start.
+
+What each class does under K9 (the layers and palettes fed from the data, the image no longer the thing they decode):
+
+1. **Loader and stager uploads with their pixels in hand** (the CLUT stager, zone TIMs, model and weapon textures, effect textures, the HUD and menu sheets, the title's pictures; every `LoadImage` of the 105 sites, which reach the renderer
+   as one stream event with the rectangle's rows): **can feed the layers directly.** The payload is the loaded data; a layer band or palette made from it needs no read of the image. This is the first K9 step (below).
+2. **Fills** (`ClearImage`, 57 in the menu routes: the main menu's background, the card screens): the stream carries the filled rectangle, so they feed the same way.
+3. **Copies** (`MoveImage`, the copy items: 1,789 to 2,616, the actor texture frames, the room's texture animation and the trigger markers): they stay a VRAM operation on the renderer's image (the source is
+   already there) until K4's frame indices replace them; each costs a re-read of the 16-row bands it touches (243 bands in `mainmenu`). Feeding them would mean reading the source words from the same image, which is no gain.
+4. **Render-to-VRAM and screen captures** (the 8-bit screen the title and menus draw through a ramp, the map's and the card menu's reads of the frame, the GPU read-backs `pc_hw_sync*`): they must stay VRAM writes (the target
+   is the source); the layers over them are fed from the pixels the read-back writes (the same call as an upload), so a read-back does not make the next read decode the image. The frame readers (TITLE and MENU5) leave with K7's captures
+   as images.
+5. **Game code that writes or reads VRAM itself**: `StoreImage` reads (3,515 in the menu routes: 1,641 the card menu's glyph cells and 225 `renderTextImmediate` and `blendGlyphIntoPixels`), `button_roles.c`'s array reads,
+   the walk's resyncs (`pc_hw_resync`: a whole array after a save state is loaded) and save states themselves (`snapshot.c` holds the array). These need the game side's 2 MB copy until K6's typed text and the save-state
+   decision; none is a reason to keep the renderer's layers decoded from an image.
+
+What keeps the layers reading the image after class 1 to 4 feed them, measured (the table in "K9 first step" below): the first read of each band (350 to 400 a route: a layer allocated at the first
+write instead would remove them, at 12 MB a view for all 96 layers; or the converter's baked layers, K3/K4), the copies (K4's frame indices), and the other two views of the image: the game side's copy and
+the emissive published copy (K9 proper: they follow the save-state decision).
+
+## K9 first step done (2026-11-28): writes feed the renderer's resident layers and palettes from their pixels
+
+What changed. `pc_tex_uploaded(versions, x, y, w, h, pixels)` (tex_provider.c) replaces `pc_tex_written` where the renderer's copy takes a rectangle with its pixels in hand (gpu_hw.c `rvram_put`: the stream's uploads and fills, and
+the GPU read-backs): the versions move as before and every layer band the rectangle touches that was current before the write is patched from the pixels (4-, 8- and 15-bit texels cut from the halfwords, a band
+patched at the new version), instead of being read from the image on the next `pc_tex_layer`. Palettes are now kept by the provider too (`pc_tex_clut` reads a CLUT row once, keeps it at its cells' version, and an upload
+patches the entries it covers and carries the palette's neighbours in its 64 x 16 cells along, since a cell is shared by 4 x 16 palettes of 16 colours). A write whose pixels are not in hand (a copy, a resync) or that wraps
+the image is a plain write: the bands and palettes it touches are read from the image next time, as before. `ROOD_TEX_FEED=0` turns the feeding off (every write plain), for measuring.
+
+Proof. `ROOD_TEX_CHECK=1` compares, after each such write, every band and palette it made with a decode of the image at that moment (`pc_tex_feed_verify`): 4,518 to 88,176 writes verified per route, 0 differ
+(the `[tex] layers:` line at exit). The first-read and copy counts come from `[tex]` too (`read again, by what last wrote them`). Bands read from the image and palettes read from an image row, by route
+(before: ROOD_TEX_FEED=0):
+
+| route | bands read before | now | of which first reads | after a copy | palettes read before | now |
+|---|---|---|---|---|---|---|
+| title | 797 | 240 | 240 | 0 | 970 | 10 |
+| mainmenu | 2,347 | 595 | 352 | 243 | 1,939 | 38 |
+| status | 2,417 | 603 | 384 | 219 | 2,102 | 47 |
+| items | 2,367 | 579 | 368 | 211 | 1,997 | 47 |
+| map | 2,527 | 715 | 400 | 315 | 2,409 | 47 |
+| data (card menu) | 4,622 | 675 | 352 | 323 | 10,868 | 38 |
+| fight 48,10 (4 s) | not measured | 854 | 384 | 470 | | 51 |
+| fight 40,3 (4 s) | not measured | 643 | 368 | 275 | | 47 |
+
+(Before is this build with the feeding off: its palettes were already kept by the provider, so the old code, which read the CLUT row from the image at every call, read more than these numbers say.) What is left in
+every route is the first read of a band or palette and the bands a copy touched: nothing else makes the renderer's layers read the image. Two findings on the way: a first version fed only uploads and fills and left 1,437 bands
+a route (the card menu's cells, pages 12, 13 and 9, band 14) read from the image; feeding GPU read-backs too (they are also writes with their pixels) made all of them go away, so a read-back of the same cells before each upload is the likely cause (inferred from that, not traced).
+And a palette read again because a neighbour in its cell was written (956 in the title) is gone with the neighbours carried along.
+
+Gate (Linux 64-bit, Vulkan, headless): `ps1_address_lint` counts unchanged (`vram_reader` 1: the provider is outside the meter); ui_text, ui_text_snap, ui_upscale, button_prompts, emissive, emissive_palette_anim, gi, probe_gi,
+frame_cost, vk_validation_menu and interp_menu_2d smokes pass; `build_compare --menus --present` 0 frames differ on title, mainmenu, status, data, map; the presented pictures at 1080p and 1440p (ui_text_snap, snap off and on) are the old build's pixel for pixel; `paired_frames` 0 regions drifted (every ratio 1.000), also with
+the path tracer on. Left undone: the first read (an eager layer per upload or the converter), copies as frame indices (K4), the game side's and the emissive copies, and the images themselves (the image still holds every
+pixel; only what the provider decodes from it no longer waits for a read of it).

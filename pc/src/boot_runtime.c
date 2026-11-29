@@ -398,7 +398,16 @@ static void stream_event(int kind, int x, int y, int w, int h, const void* paylo
             unsigned long long fh = 1469598103934665603ull;
             for (size_t i = 0; payload && i < bytes; i++)
                 fh = (fh ^ ((const unsigned char*)payload)[i]) * 1099511628211ull;
-            fprintf(log, "%u %d %d %d %d %d %u %zu %016llx\n", stream.frames, kind, x, y, w, h, stream.draws, bytes, fh);
+            fprintf(log, "%u %d %d %d %d %d %u %zu %016llx", stream.frames, kind, x, y, w, h, stream.draws, bytes, fh);
+#ifndef _WIN32
+            {   /* the callers (return addresses, the writer's function and what called it): pc/tools/vram_upload_census.py names them from the binary's symbols */
+                void* frames[12];
+                int depth = backtrace(frames, 12);
+                for (int i = 1; i < depth; i++)
+                    fprintf(log, " %lx", (unsigned long)frames[i]);
+            }
+#endif
+            fputc('\n', log);
             fflush(log);
         }
     }

@@ -16,9 +16,12 @@ extern "C" {
 
 #define PC_TEX_CELLS_X 16 /* 1024 / 64 */
 #define PC_TEX_CELLS_Y 32 /* 512 / 16 */
+/* What last wrote a cell (statistics: why a band or palette had to be read from the image). */
+enum { PC_TEX_BY_OTHER, PC_TEX_BY_UNFED, PC_TEX_BY_COPY, PC_TEX_BY_RESYNC, PC_TEX_BY_FED, PC_TEX_BY_COUNT };
 typedef struct {
     uint32_t cell[PC_TEX_CELLS_Y][PC_TEX_CELLS_X];
     uint32_t epoch; /* the last version handed out: a write's version is epoch + 1 */
+    uint8_t cause[PC_TEX_CELLS_Y][PC_TEX_CELLS_X]; /* PC_TEX_BY_*: what wrote the cell at its version */
 } pc_tex_versions;
 
 typedef struct {
@@ -43,6 +46,25 @@ typedef struct {
 
 /* Writes: the rectangle (x, y, w, h), wrapping at the edges as the hardware does, changed; or all of it. */
 void pc_tex_written(pc_tex_versions* versions, int x, int y, int w, int h);
+void pc_tex_written_as(pc_tex_versions* versions, int x, int y, int w, int h, int cause); /* (PC_TEX_BY_*, for the statistics) */
+/* A write whose pixels the caller has (an upload, a fill, a read-back of the target): as pc_tex_written, and the layers and palettes the CPU side has decoded from the rectangle are made
+ * from `pixels` (the rectangle's rows in order, w per row) in place of being read from the image again; call before writing them into the image. A rectangle
+ * that wraps, or no pixels, is a plain write. */
+void pc_tex_uploaded(pc_tex_versions* versions, int x, int y, int w, int h, const uint16_t* pixels);
+/* ROOD_TEX_CHECK: after the pixels are in the image, whether what the last pc_tex_uploaded made equals what the image decodes to (differences counted). */
+long pc_tex_feed_verify(pc_tex_view view);
+typedef struct {
+    unsigned long long bands_decoded; /* 16-row bands of a layer read from an image */
+    unsigned long long bands_first;   /* of them, bands never read before (the rest: written by something other than a fed write since) */
+    unsigned long long palettes_first; /* of the palettes read, the ones never read before */
+    unsigned long long bands_fed;     /* bands made from an upload's pixels */
+    unsigned long long palettes_read; /* palettes read from an image row */
+    unsigned long long palettes_fed;  /* palettes made from an upload's pixels */
+    unsigned long long bands_by[PC_TEX_BY_COUNT];    /* the bands read again (not the first read), by what last wrote them */
+    unsigned long long palettes_by[PC_TEX_BY_COUNT]; /* likewise the palettes */
+    unsigned long long verified, verify_bad;
+} pc_tex_stats;
+void pc_tex_stats_get(pc_tex_stats* out);
 void pc_tex_written_all(pc_tex_versions* versions);
 
 pc_tex_handle pc_tex_page_handle(const pc_tex_versions* versions, unsigned tpage);
