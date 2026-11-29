@@ -53,7 +53,7 @@ broad = ["rpc_smoke", "golden_frames", "opening_smoke", "scene_smoke", "title_fa
 render = ["golden_frames", "opening_smoke", "scene_smoke", "title_fade_smoke", "transition_fade_smoke",
           "widescreen_smoke", "widescreen_scene_smoke", "interpolation_smoke", "coplanar_order_smoke",
           "present_pacing_smoke", "present_canary_smoke", "stack_selftest_smoke",
-          "flipped_sprite_smoke", "ui_text_smoke", "ui_lines_smoke", "ui_upscale_smoke", "text_fade_smoke",
+          "flipped_sprite_smoke", "ui_text_smoke", "menu_list_end_fade_smoke", "ui_lines_smoke", "ui_upscale_smoke", "text_fade_smoke",
           "hud_label_solid_smoke", "aa_smoke", "post_smoke", "gi_smoke", "emissive_smoke", "material_smoke",
           "texture_animation_smoke", "photo_full_room_smoke", "rpc_smoke"]
 # The test harness itself: the selector, verify.sh's argv, checkpoints and

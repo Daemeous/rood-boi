@@ -6077,7 +6077,7 @@ static const char* overlay_vertex_source =
     "flat out uvec4 v_state;\n"
     "flat out uvec4 v_bounds;\n"
     "flat out ivec2 v_ui;\n"
-    "flat out float v_fade;\n" /* FLAG_FADE: the opacity */
+    "smooth out float v_fade;\n" /* FLAG_FADE: the opacity, per vertex (a menu list's end rows fade along their height) */
     "void main() {\n"
     "    v_fade = (a_color.a & 128u) != 0u ? clamp(a_normal.x, 0.0, 1.0) : 1.0;\n"
     "    v_color = vec3(a_color.rgb) / 255.0;\n"
@@ -6095,7 +6095,7 @@ static const char* overlay_fragment_source =
     "flat in uvec4 v_state;\n"
     "flat in uvec4 v_bounds;\n"
     "flat in ivec2 v_ui;\n"
-    "flat in float v_fade;\n"
+    "smooth in float v_fade;\n"
     "uniform usampler2D vram;\n"
     "uniform usampler2D ui_atlas;\n"
     "uniform int ui_scale;\n"

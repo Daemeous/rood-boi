@@ -21,7 +21,7 @@ layout(location = 1) out vec2 v_uv;
 layout(location = 2) flat out uvec4 v_state;
 layout(location = 3) flat out uvec4 v_bounds;
 layout(location = 4) flat out ivec2 v_ui;
-layout(location = 5) flat out float v_fade; // FLAG_FADE: the opacity
+layout(location = 5) smooth out float v_fade; // FLAG_FADE: the opacity, per vertex (a menu list's end rows fade along their height)
 void main() {
     v_fade = (a_color.a & 128u) != 0u ? clamp(a_normal.x, 0.0, 1.0) : 1.0;
     v_color = vec3(a_color.rgb) / 255.0;

@@ -8,7 +8,7 @@ layout(location = 1) in vec2 v_uv;
 layout(location = 2) flat in uvec4 v_state; // flags, tpage, clut, window
 layout(location = 3) flat in uvec4 v_bounds;
 layout(location = 4) flat in ivec2 v_ui;
-layout(location = 5) flat in float v_fade;
+layout(location = 5) smooth in float v_fade;
 layout(push_constant) uniform Push {
     vec4 rect;
     int pass, ui_scale;
