@@ -9234,10 +9234,11 @@ static int _diskInitRead(int sector, u_int bytes, void* vram)
     extern int pc_overlay_statics_loaded(int);
     /* An overlay file's code and data are native: its load restarts its statics, as its image's do on the PS1, and
      * reads nothing (only the main menu's file does: its background). */
-    if (sector == VS_BATTLE_PRG_LBA || sector == VS_TITLE_PRG_LBA || sector == VS_ENDING_PRG_LBA) {
-        pc_battle_overlay_loaded = sector == VS_BATTLE_PRG_LBA;
+    int overlay = pc_overlay_statics_loaded(sector); /* what the file is (overlay_statics.c) */
+    if (overlay >= 3) {
+        pc_battle_overlay_loaded = overlay == 3;
     }
-    if (pc_overlay_statics_loaded(sector) && sector != VS_MAINMENU_PRG_LBA) {
+    if (overlay && overlay != 2) {
         vs_main_disk.state = diskIdle;
         return 1;
     }

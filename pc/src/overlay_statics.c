@@ -49,7 +49,10 @@ void pc_overlay_statics_init(void)
 }
 
 /* The load of the file starting at sector `lba` is happening: if it is an overlay file, restart its statics
- * (as reloading its image does on the PS1) and return 1. */
+ * (as reloading its image does on the PS1) and say which one it is (the loader asks by what the file is, not by
+ * sector numbers): 0 not an overlay, 1 an overlay whose bytes nothing reads, 2 one whose bytes are read (the main
+ * menu: its background follows it in the same read), 3 BATTLE.PRG and 4 TITLE.PRG or ENDING.PRG (slot 0's
+ * other occupants). */
 int pc_overlay_statics_loaded(int lba)
 {
     int found = 0;
@@ -57,7 +60,8 @@ int pc_overlay_statics_loaded(int lba)
         const struct pc_overlay_statics* o = &pc_overlay_statics[i];
         if (o->lba != lba)
             continue;
-        found = 1;
+        found = !strcmp(o->path, "MENU/MAINMENU.PRG") ? 2 : !strcmp(o->path, "BATTLE/BATTLE.PRG") ? 3
+            : !strcmp(o->path, "TITLE/TITLE.PRG") || !strcmp(o->path, "ENDING/ENDING.PRG") ? 4 : 1;
         fprintf(stderr, "[overlay] load %s\n", o->path);
         if (!snapshots)
             continue;
