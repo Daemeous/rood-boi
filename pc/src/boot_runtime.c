@@ -1219,33 +1219,6 @@ int main(int argc, char** argv)
     run_game_on_low_stack();
     return 0;
 }
-int pc_disc_read(int lba, unsigned int size, void* dest)
-{
-    if (lba < 0)
-        pc_unimplemented("negative disc LBA");
-    FILE* f = fopen("disks/SLUS-01040.bin", "rb");
-    if (!f) {
-        perror("disc image");
-        exit(1);
-    }
-    unsigned char sector[2352];
-    fprintf(stderr, "[disc] LBA %d, %u bytes -> %p\n", lba, size, dest);
-    while (size) {
-        if (fseek(f, (long)lba * 2352, SEEK_SET)
-            || fread(sector, 1, sizeof sector, f) != sizeof sector)
-            pc_unimplemented("disc read failed");
-        unsigned int offset = sector[15] == 2 ? 24 : 16;
-        if (sector[15] != 1 && sector[15] != 2)
-            pc_unimplemented("unsupported sector format");
-        unsigned int n = size < 2048 ? size : 2048;
-        memcpy(dest, sector + offset, n);
-        dest = (unsigned char*)dest + n;
-        size -= n;
-        ++lba;
-    }
-    fclose(f);
-    return 1;
-}
 extern int pc_gte_centre __attribute__((weak)); /* PsyX_GTE.cpp: widescreen narrows about it */
 /* The display area's size (the picture shows it: the field's 320 x 224; the HUD layer's
  * coordinates, pc/src/hud/hud_draw.cpp). */

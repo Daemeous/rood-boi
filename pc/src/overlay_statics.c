@@ -13,13 +13,14 @@
 
 struct pc_overlay_statics {
     const char* path; /* file on the disc, e.g. "MENU/MAINMENU.PRG" */
-    int lba;          /* its first sector: the game's own VS_<NAME>_LBA, written by build_boot.py */
     char *data_start, *data_end, *bss_start, *bss_end;
 };
 extern const struct pc_overlay_statics pc_overlay_statics[];
 extern const int pc_overlay_statics_count;
 extern void pc_unimplemented(const char*) __attribute__((noreturn));
 
+extern int pc_asset_find(const char*); /* asset_catalog.c */
+static int* asset_of; /* per file: its asset id (the loader names a file by it) */
 static char** snapshots; /* per file: its initial .data (shared by byte-identical copies) */
 
 void pc_overlay_statics_init(void)
@@ -29,6 +30,14 @@ void pc_overlay_statics_init(void)
         perror("overlay statics");
         exit(1);
     }
+    asset_of = calloc(pc_overlay_statics_count ? pc_overlay_statics_count : 1, sizeof *asset_of);
+    if (!asset_of) {
+        perror("overlay statics");
+        exit(1);
+    }
+    for (int i = 0; i < pc_overlay_statics_count; i++)
+        if ((asset_of[i] = pc_asset_find(pc_overlay_statics[i].path)) < 0)
+            pc_unimplemented("overlay file missing from the asset catalog");
     size_t bytes = 0;
     for (int i = 0; i < pc_overlay_statics_count; i++) {
         const struct pc_overlay_statics* o = &pc_overlay_statics[i];
@@ -48,17 +57,17 @@ void pc_overlay_statics_init(void)
         pc_overlay_statics_count, bytes);
 }
 
-/* The load of the file starting at sector `lba` is happening: if it is an overlay file, restart its statics
+/* The load of asset `asset` (the loader's queue slot says which file) is happening: if it is an overlay file, restart its statics
  * (as reloading its image does on the PS1) and say which one it is (the loader asks by what the file is, not by
  * sector numbers): 0 not an overlay, 1 an overlay whose bytes nothing reads, 2 one whose bytes are read (the main
  * menu: its background follows it in the same read), 3 BATTLE.PRG and 4 TITLE.PRG or ENDING.PRG (slot 0's
  * other occupants). */
-int pc_overlay_statics_loaded(int lba)
+int pc_overlay_statics_loaded(int asset)
 {
     int found = 0;
     for (int i = 0; i < pc_overlay_statics_count; i++) {
         const struct pc_overlay_statics* o = &pc_overlay_statics[i];
-        if (o->lba != lba)
+        if (!asset_of || asset_of[i] != asset)
             continue;
         found = !strcmp(o->path, "MENU/MAINMENU.PRG") ? 2 : !strcmp(o->path, "BATTLE/BATTLE.PRG") ? 3
             : !strcmp(o->path, "TITLE/TITLE.PRG") || !strcmp(o->path, "ENDING/ENDING.PRG") ? 4 : 1;

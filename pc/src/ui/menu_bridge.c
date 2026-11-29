@@ -85,10 +85,14 @@ static int mainmenu_restarts; /* loads started over (RPC) */
 
 /* The menu load's slot can still be loaded: a queue slot, allocated, queued,
  * reading or loaded, holding MAINMENU.PRG. */
+extern int pc_asset_find(const char*); /* asset_catalog.c */
 static int mainmenu_slot_live(const vs_main_CdQueueSlot* slot)
 {
+    static int mainmenu = -2;
+    if (mainmenu == -2)
+        mainmenu = pc_asset_find("MENU/MAINMENU.PRG");
     return slot >= _cdQueue && slot < _cdQueue + 32 && slot->state >= vs_main_CdQueueStateAllocated
-        && slot->state <= vs_main_CdQueueStateLoaded && slot->cdFile.lba == VS_MAINMENU_PRG_LBA;
+        && slot->state <= vs_main_CdQueueStateLoaded && slot->asset == mainmenu;
 }
 static void mainmenu_wait(int resident)
 {

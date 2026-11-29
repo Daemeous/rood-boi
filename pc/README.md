@@ -848,7 +848,7 @@ host versions of the SDK calls it makes:
   on the PS1. Stream data sectors are assembled into whole frames in the
   game's ring buffer; while the drive is filling it, a StGetNext poll lets a
   vertical blank pass (the PS1 loop busy-waits on the CPU meanwhile).
-  Ordinary file loads stay synchronous (`pc_disc_read`).
+  Ordinary file loads stay synchronous (`pc_asset_read`).
 - `pc/src/xa_audio.c` decodes XA-ADPCM sectors that the drive plays in
   real-time mode (filtered by file/channel with DslModeSF), applies the
   DsMix/CdMix attenuators, resamples to 44.1 kHz and feeds the software SPU's

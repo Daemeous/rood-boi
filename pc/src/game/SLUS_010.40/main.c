@@ -7,6 +7,7 @@
 #include "../BATTLE/BATTLE.PRG/3A1A0.h"
 #include "../ENDING/ENDING.PRG/D4.h"
 #include "build/src/include/lbas.h"
+extern int pc_asset_at(int lba, int* offset); /* asset_catalog.c */
 #include <libapi.h>
 #include <libds.h>
 #include <libetc.h>
@@ -9227,14 +9228,14 @@ static void _diskClearError(void)
     }
 }
 
-static int _diskInitRead(int sector, u_int bytes, void* vram)
+static int _diskInitRead(int sector, u_int bytes, void* vram, int asset)
 {
 #ifdef ROOD_PC_BOOT_DIAGNOSTIC
-    extern int pc_disc_read(int, unsigned int, void*);
+    extern int pc_asset_read(int asset, int lba, unsigned int size, void* dest); /* asset_catalog.c */
     extern int pc_overlay_statics_loaded(int);
     /* An overlay file's code and data are native: its load restarts its statics, as its image's do on the PS1, and
      * reads nothing (only the main menu's file does: its background). */
-    int overlay = pc_overlay_statics_loaded(sector); /* what the file is (overlay_statics.c) */
+    int overlay = pc_overlay_statics_loaded(asset); /* what the file is (overlay_statics.c) */
     if (overlay >= 3) {
         pc_battle_overlay_loaded = overlay == 3;
     }
@@ -9242,7 +9243,7 @@ static int _diskInitRead(int sector, u_int bytes, void* vram)
         vs_main_disk.state = diskIdle;
         return 1;
     }
-    if (!pc_disc_read(sector, bytes, vram)) {
+    if (!pc_asset_read(asset, sector, bytes, vram)) {
         return 0;
     }
     vs_main_disk.state = diskIdle;
@@ -9443,7 +9444,7 @@ static void vs_content_updateDiscCommands(void)
 
 int vs_main_diskLoadFile(int sector, int bytes, void* vram)
 {
-    int result = _diskInitRead(sector, bytes, vram);
+    int result = _diskInitRead(sector, bytes, vram, pc_asset_at(sector, NULL));
     if (result != 0) {
         int seekReady = diskSeekReady;
         int readReady = diskReadReady;
@@ -9551,7 +9552,7 @@ void vs_main_cdEnqueue(vs_main_CdQueueSlot* slot, void* vram)
 {
     slot->state = vs_main_CdQueueStateEnqueued;
     slot->vram = vram;
-    slot->unkC = 0;
+    slot->asset = pc_asset_at(slot->cdFile.lba, NULL);
     slot->priority = _cdQueueCount.queued++;
 }
 
@@ -9567,7 +9568,7 @@ void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* vram)
     }
     slot->state = vs_main_CdQueueStateEnqueued;
     slot->vram = vram;
-    slot->unkC = 0;
+    slot->asset = pc_asset_at(slot->cdFile.lba, NULL);
     slot->priority = 0;
     ++_cdQueueCount.queued;
 }
@@ -9587,7 +9588,7 @@ static void _processCdQueue(void)
                     if (slot->priority == 0) {
                         slot->state = vs_main_CdQueueStateReading;
                         _diskInitRead(
-                            slot->cdFile.lba, slot->cdFile.size, slot->vram);
+                            slot->cdFile.lba, slot->cdFile.size, slot->vram, slot->asset);
                         vs_main_disk.framesSinceLastRead = 0;
                         --_cdQueueCount.queued;
                         ++_cdQueueCount.processing;
@@ -9613,7 +9614,7 @@ int pc_cd_queue_load(vs_main_CdQueueSlot* slot)
         || _diskGetState() != diskIdle) {
         return 0;
     }
-    _diskInitRead(slot->cdFile.lba, slot->cdFile.size, slot->vram);
+    _diskInitRead(slot->cdFile.lba, slot->cdFile.size, slot->vram, slot->asset);
     vs_main_disk.framesSinceLastRead = 0;
     --_cdQueueCount.queued;
     slot->state = vs_main_CdQueueStateLoaded;

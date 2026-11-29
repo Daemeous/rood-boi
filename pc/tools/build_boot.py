@@ -382,7 +382,7 @@ STATE_HOST_UNITS = {"analog_state", "runtime", "cd_drive", "mdec", "xa_audio", "
 # skip), the audio output and the software SPU (spu_*: the audio thread never
 # runs library code), and the library's loader. Every other unit is the
 # engine library's (pc/docs/plans/2026-10-19-engine-reload.md).
-HOST_UNITS = STATE_HOST_UNITS | {"snapshot", "state_diff", "state_rewind", "savestate_slots", "overlay_statics", "ownership", "routing",
+HOST_UNITS = STATE_HOST_UNITS | {"snapshot", "state_diff", "state_rewind", "savestate_slots", "overlay_statics", "asset_catalog", "ownership", "routing",
                                  "memory_card", "input_record", "charge_skip", "audio_output", "engine_host", "render_state", "draw_items",
                                  "action_driver"}
 engine_units = {}  # --engine-library: object -> its compile command (position-independent)
@@ -1215,7 +1215,7 @@ for name in ["runtime", "window", "controller", "gamepad"]:
             and name in STATE_HOST_UNITS:
         state_sections(obj)
     objects.append(obj)
-for name in ["ownership", "audio_libspu", "audio_output", "input_record", "cd_drive", "xa_audio", "mdec", "memory_card", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_statics", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
+for name in ["ownership", "audio_libspu", "audio_output", "input_record", "cd_drive", "asset_catalog", "xa_audio", "mdec", "memory_card", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_statics", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
         + (["engine_host", "engine_reload", "engine_alloc"] if engine_library else []):
     obj = out / (name.replace("/", "_") + ".o")
     # ui_text rasterizes fonts with the stb_truetype that Dear ImGui vendors.
@@ -1969,7 +1969,7 @@ for library in host_libraries:
 libc.update({"_GLOBAL_OFFSET_TABLE_", "__dso_handle", "__data_start", "_end", "__executable_start", "etext",
              "__start_rood_state_data", "__stop_rood_state_data", "__start_rood_state_bss",
              "__stop_rood_state_bss"})  # linker-provided (snapshot.c: code hash, state sections)
-libc.update({"pc_overlay_statics", "pc_overlay_statics_count"})  # generated before linking
+libc.update({"pc_overlay_statics", "pc_overlay_statics_count", "pc_assets", "pc_asset_count"})  # generated before linking
 if engine_library:  # engine_boundary.S (generated before linking the host)
     libc.update({"rood_engine_slots", "rood_engine_slot_names", "rood_engine_slot_count", "rood_engine_owned",
                  "rood_engine_owned_count", "rood_engine_unbound"})
@@ -2742,14 +2742,26 @@ for copies, original in re.findall(r"\$\(call PLGBINS,([\d ]+)\):\s*\$\(call PLG
     for copy in copies.split():
         if f"EFFECT/PLG{original}.BIN" in statics_files:
             statics_files[f"EFFECT/PLG{copy}.BIN"] = f"EFFECT/PLG{original}.BIN"
-def overlay_file_lba(path):
-    """The first sector of an overlay file: the game's own VS_<NAME>_LBA constant (the disc table the
-    decompilation build generates), so the runtime never walks the disc image to find it."""
-    name = "VS_" + re.sub(r"\W", "_", path.rsplit("/", 1)[1]).upper() + "_LBA"
-    match = re.search(rf"^#define {name} (\d+)$", (root / "build/src/include/lbas.h").read_text(), re.M)
-    if not match:
-        raise RuntimeError(f"{path}: no {name} in build/src/include/lbas.h")
-    return int(match.group(1))
+def asset_catalog_source():
+    """C source of pc_assets[]: every file of the disc, from mkpsxiso's log of its layout (path, first sector, sectors, bytes, kind),
+    sorted by sector. The catalog is the one table that says what a sector belongs to (pc/src/asset_catalog.c)."""
+    rows, stack = [], []
+    for line in (root / "build/config/SLUS-01040_LBA.txt").read_text().splitlines():
+        cells = [c.strip() for c in line.split("|")]
+        if len(cells) < 6 or cells[0] in ("Type", ""):
+            continue
+        kind, name = cells[0], cells[1]
+        if kind == "Dir":
+            stack.append(name)
+        elif kind == "End":
+            stack.pop()
+        elif kind in ("File", "XA", "STR", "CDDA"):
+            rows.append(("/".join(stack + [name]), int(cells[3]), int(cells[2]), int(cells[5]), kind))
+    rows.sort(key=lambda r: r[1])
+    return ("/* Generated by build_boot.py: the disc's files (build/config/SLUS-01040_LBA.txt). */\n"
+            "const struct { const char* path; int lba, sectors; unsigned bytes; char kind; } pc_assets[] = {\n"
+            + "".join(f'    {{ "{p}", {l}, {n}, {b}u, \'{k[0]}\' }},\n' for p, l, n, b, k in rows)
+            + f"}};\nconst int pc_asset_count = {len(rows)};\n")
 
 
 statics_rows, statics_externs = [], []
@@ -2763,15 +2775,16 @@ for path, owner in sorted(statics_files.items()):
             bounds += [start, stop]
         else:
             bounds += ["0", "0"]
-    statics_rows.append(f'    {{ "{path}", {overlay_file_lba(path)}, {", ".join(bounds)} }},\n')
+    statics_rows.append(f'    {{ "{path}", {", ".join(bounds)} }},\n')
 (out / "overlay_statics_table.c").write_text(
     "/* Generated by build_boot.py: native statics of each overlay file. */\n"
     + "".join(f"extern char {n}[];\n" for n in sorted(set(statics_externs)))
-    + "const struct { const char* path; int lba; char *data_start, *data_end, *bss_start, *bss_end; }"
+    + "const struct { const char* path; char *data_start, *data_end, *bss_start, *bss_end; }"
     + " pc_overlay_statics[] = {\n"
     + "".join(statics_rows)
     + "    { 0 } };\n"
     + f"const int pc_overlay_statics_count = {len(statics_rows)};\n"
+    + asset_catalog_source()
 )
 if not coff:
     run(["gcc", *flags, "-c", str(out / "overlay_statics_table.c"), "-o", str(out / "overlay_statics_table.o")])
@@ -2792,13 +2805,13 @@ if win:
                 bounds += [start, stop]
             else:
                 bounds += ["0", "0"]
-        rows.append(f'    {{ "{path}", {overlay_file_lba(path)}, {", ".join(bounds)} }},\n')
+        rows.append(f'    {{ "{path}", {", ".join(bounds)} }},\n')
     (out / "overlay_statics_win.c").write_text(
         "/* Generated by build_boot.py --target windows: native statics of each overlay file. */\n"
         + "\n".join(sorted(set(markers))) + "\n"
-        + "const struct { const char* path; int lba; char *data_start, *data_end, *bss_start, *bss_end; }"
+        + "const struct { const char* path; char *data_start, *data_end, *bss_start, *bss_end; }"
         + " pc_overlay_statics[] = {\n" + "".join(rows) + "    { 0 } };\n"
-        + f"const int pc_overlay_statics_count = {len(rows)};\n")
+        + f"const int pc_overlay_statics_count = {len(rows)};\n" + asset_catalog_source())
     run(win_command(["gcc", *flags, "-c", str(out / "overlay_statics_win.c"), "-o", str(out / "overlay_statics_table.o")]))
     # The MinGW runtime provides the unwinder (libgcc_eh); it is never a
     # trap (Lua's errors are C++ exceptions).

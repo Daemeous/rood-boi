@@ -345,7 +345,7 @@ audio (T19, T21), the room catalog tool, and the item name reader.
 needs the user's disc image at runtime; there is no extracted-file mode.
 
 **Evidence.**
-- `pc/src/boot_runtime.c`: `pc_disc_read`.
+- `pc/src/asset_catalog.c`: `pc_asset_read`, the disc catalog (T9 steps 1-3 in plans/2026-11-29-t9-disc-assets.md).
 - `pc/src/game/SLUS_010.40/main.c`: `_diskInitRead` (the PC branch under `ROOD_PC_BOOT_DIAGNOSTIC`, a
   define the PC build always passes: `pc/tools/build_boot.py`), `_processCdQueue`,
   `vs_main_diskLoadFile`, `pc_cd_queue_load`.

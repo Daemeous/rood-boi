@@ -146,6 +146,9 @@ def suites(args, mode="egl"):
               note="the lint's rules, comment stripping and ratchet"),
         Suite("snapshot_names", [PY, str(TESTS / "snapshot_names_test.py")], 60, binary=None,
               note="a symbol rename (pc/names) leaves the save states' keys as they were"),
+        Suite("asset_catalog", [PY, str(TESTS / "asset_catalog_test.py")], 60, binary=None,
+              note="the disc's file catalog the build generates: sorted, disjoint, every VS_*_LBA file in it",
+              sources=[ROOT / "pc/src/asset_catalog.c"]),
         Suite("lighting_lint", [PY, str(ROOT / "pc/tools/lighting_lint.py")], 60, binary=None,
               note="lighting packs in lighting/: syntax, keys, ids, dangling overrides, rooms"),
         Suite("window_lights", [PY, str(TESTS / "window_lights_test.py")], 60, binary=None,
@@ -1385,7 +1388,8 @@ def run_suite(suite, index, args, mode, results, lock):
     out.mkdir(parents=True)
     log = out / "output.log"
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith("ROOD_") and k not in ("DISPLAY", "WAYLAND_DISPLAY", "SDL_VIDEO_DRIVER")}
+           if (not k.startswith("ROOD_") or k == "ROOD_ASSETS")  # ROOD_ASSETS: where file loads read from (asset_catalog.c), a lane's choice
+           and k not in ("DISPLAY", "WAYLAND_DISPLAY", "SDL_VIDEO_DRIVER")}
     env.update(
         ROOD_OUT=str(out),
         ROOD_RPC=f"/tmp/rood-run-{os.getpid()}-{index}.sock",  # sun_path is 108 bytes

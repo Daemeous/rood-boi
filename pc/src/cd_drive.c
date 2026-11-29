@@ -1,7 +1,7 @@
 /* Host CD drive: the libds command layer, its ready-callback system and the
  * libcd streaming library (St*), over the user's disc image.
  *
- * Normal file loads stay synchronous (pc_disc_read in boot_runtime.c, from
+ * Normal file loads stay synchronous (pc_asset_read in asset_catalog.c, from
  * main.c's _diskInitRead). This drive serves what must run in time with the
  * game: movie streaming (DsRead2 into the St* ring buffer, TITLE 22C.c) and
  * real-time XA audio. A read command makes the drive deliver sectors from

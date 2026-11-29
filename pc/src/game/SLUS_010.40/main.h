@@ -38,7 +38,7 @@ typedef struct {
     short state;
     short priority;
     vs_main_CdFile cdFile;
-    int unkC;
+    int asset; /* pc_asset_at(cdFile.lba): the disc file the read belongs to (asset_catalog.c); 0 on the PS1 */
     void* vram;
 } vs_main_CdQueueSlot;
 
