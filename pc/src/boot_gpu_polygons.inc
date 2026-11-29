@@ -90,7 +90,7 @@ static unsigned polygon_command(const uint32_t* p, unsigned available)
             v0 = vertex[i].v < v0 ? vertex[i].v : v0, v1 = vertex[i].v > v1 ? vertex[i].v : v1;
         }
         /* (a quad's far edge: the texel before it) */
-        int du = pc_button_roles_texels(vram, tpage, clut, u0, v0, u1 > u0 ? u1 - 1 : u1, v1 > v0 ? v1 - 1 : v1);
+        int du = pc_button_roles_texels(pc_vram_button_cells(), tpage, clut, u0, v0, u1 > u0 ? u1 - 1 : u1, v1 > v0 ? v1 - 1 : v1);
         for (int i = 0; du && i < count; ++i)
             vertex[i].u += du;
     }

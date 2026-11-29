@@ -32,6 +32,10 @@ int pc_state_ranges(pc_state_range* out, int max)
     if (out && max) *out = (pc_state_range){ (char*)memory, sizeof memory, "test" };
     return 1;
 }
+/* The game's texture memory (boot_runtime.c): not a state range, held as a cell-sparse blob by every mark. */
+static uint16_t texmem[1024 * 512];
+const uint16_t* pc_texmem_state_view(void) { return texmem; }
+void pc_texmem_state_restore(const uint16_t* image) { memcpy(texmem, image, sizeof texmem); }
 void pc_input_rewound(void) { ++resyncs; }
 void pc_rpc_rewound(void) { ++rewound; }
 void pc_tick_resumed(void) { }
@@ -41,6 +45,7 @@ void pc_snap_enter(const snap_context* c, void (*fn)(void))
     assert(fn == pc_tick_resumed);
     assert(c->regs[0] == 0xb0b0 && CTX_SP(c) == (uintptr_t)(game_stack + sizeof game_stack - 256));
     assert(memory[123] == 42);
+    assert(texmem[0] == 1 && texmem[1023 + 1024 * 511] == 0x8abc && texmem[300 + 1024 * 100] == 0x7fff && texmem[1] == 0 && texmem[512 * 1024 / 2] == 0);
     assert((unsigned char)game_stack[sizeof game_stack - 200] == 0x5a);
     ++entered;
     longjmp(back, 1);
@@ -59,9 +64,12 @@ int main(void)
     CTX_SP(&pc_snap_boundary) = (uintptr_t)(game_stack + sizeof game_stack - 256);
     memory[123] = 42;
     game_stack[sizeof game_stack - 200] = 0x5a;
+    texmem[0] = 1, texmem[1023 + 1024 * 511] = 0x8abc, texmem[300 + 1024 * 100] = 0x7fff; /* three cells, the corners and one inside */
     assert(pc_snapshot_mark_point(error, sizeof error) == 0);
+    assert(pc_snapshot_slot_bytes(0) < sizeof memory + 256 + 3 * 16 * 64 * 2 + 200); /* the texture memory costs its cells, not a megabyte */
     for (int i = 0; i < 2; i++) {
         /* The game runs on: state, stack and the current boundary change. */
+        memset(texmem, 0x55, sizeof texmem);
         memory[123] = 99;
         game_stack[sizeof game_stack - 200] = 0;
         pc_snap_boundary.regs[0] = 0xdead;

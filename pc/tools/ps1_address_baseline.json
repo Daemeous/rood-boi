@@ -23,7 +23,7 @@
  "cpu_raster": 0,
  "stale_area": 0,
  "renderer_symbol": 17,
- "vram_reader": 1,
+ "vram_reader": 0,
  "vram_readback": 16,
  "tool_address_read": 0
 }

@@ -8,6 +8,7 @@
  * PC_REWIND_TAKE_FIRST.. the cutscene player's ring (cutscene.cpp; restored
  * like the RPC's). A slot's bookkeeping is allocated on first use. */
 #include "snapshot_context.h"
+#include "state_cells.h"
 #include "state_diff.h"
 #include <stdint.h>
 #include <stdio.h>
@@ -45,6 +46,8 @@ extern void pc_cd_restored(void) __attribute__((weak));
 extern void pc_scene_camera_state_save(void*) __attribute__((weak)); /* scene_capture.c: the camera of the moment */
 extern void pc_scene_camera_state_load(const void*) __attribute__((weak));
 extern void pc_cd_release(void) __attribute__((weak));
+extern const uint16_t* pc_texmem_state_view(void) __attribute__((weak));          /* boot_runtime.c: the game's texture memory (not one of the ranges) */
+extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak)); /* boot_runtime.c */
 extern void pc_hwc_resync(void) __attribute__((weak));
 extern void pc_hwc_resync_picture(const uint8_t* picture) __attribute__((weak));
 extern int pc_hwc_capture_picture(uint8_t* rgba) __attribute__((weak)); /* hw_cmd.c: the target's own pixels (RGBA8 1024 x 512) */
@@ -63,8 +66,11 @@ static struct rewind_mark {
     snap_context context;
     pc_state_range ranges[MAX_RANGES];
     char *memory, *stack, *spu, *fog;
-    uint8_t* picture; /* the renderer's target as it was (RGBA8 1024 x 512, 2 MB), NULL when none was read */
+    uint8_t* picture; /* the renderer's target as it was (RGBA8 1024 x 512), cell-sparse (state_cells.h); NULL when none was read */
+    size_t picture_size;
     int has_picture;
+    uint8_t* texmem; /* the game's texture memory (16-bit 1024 x 512), cell-sparse; NULL when the game has no such view (unit tests) */
+    size_t texmem_size, texmem_cap;
     uintptr_t sp;
     size_t stack_bytes, bytes;
     size_t memory_cap, stack_cap, spu_cap, fog_cap; /* kept between marks of a slot (no fresh pages to fault in) */
@@ -119,6 +125,13 @@ __attribute__((noinline)) int pc_snapshot_mark_slot(int slot, char* error, int s
         snprintf(error, (size_t)size, "invalid state ranges");
         return -1;
     }
+    if (pc_texmem_state_view) { /* the texture memory is held as its own sparse blob, not as a range (the oracle's range list still names it) */
+        int kept = 0;
+        for (int i = 0; i < mark.count; i++)
+            if (strcmp(mark.ranges[i].name, "vram"))
+                mark.ranges[kept++] = mark.ranges[i];
+        mark.count = kept;
+    }
     size_t bytes = 0;
     for (int i = 0; i < mark.count; i++) {
         if (mark.ranges[i].size > SIZE_MAX - bytes)
@@ -146,14 +159,27 @@ __attribute__((noinline)) int pc_snapshot_mark_slot(int slot, char* error, int s
         pc_sound_unlock();
     if (mark.fog_size) pc_fog_state_save(mark.fog);
     if (pc_scene_camera_state_save) pc_scene_camera_state_save(mark.camera);
+    mark.texmem_size = 0;
+    if (pc_texmem_state_view) {
+        if (!reserve((char**)&mark.texmem, &mark.texmem_cap, state_cells_worst(2)))
+            goto oom;
+        mark.texmem_size = state_cells_pack(pc_texmem_state_view(), 2, mark.texmem); /* (only the pages written are touched) */
+    }
     mark.sp = sp;
     memcpy(mark.stack, (void*)sp, mark.stack_bytes);
-    mark.bytes = bytes + mark.stack_bytes + (size_t)mark.spu_size + (size_t)mark.fog_size;
+    mark.bytes = bytes + mark.stack_bytes + (size_t)mark.spu_size + (size_t)mark.fog_size + mark.texmem_size;
     /* The renderer draws every pixel of the frame (T5-6): what a primitive drew lives in the target and the game's array lacks it, so the
      * mark keeps the target's own pixels too and the rewind puts them back (the opening's card stays where a rewind to a mark after it lands). */
     mark.has_picture = 0;
-    if (slot != PHOTO_SLOT && slot != PHOTO_LEAD_SLOT && pc_hwc_capture_picture && !(!mark.picture && !(mark.picture = malloc((size_t)1024 * 512 * 4))))
-        mark.has_picture = pc_hwc_capture_picture(mark.picture), mark.bytes += mark.has_picture ? (size_t)1024 * 512 * 4 : 0;
+    if (slot != PHOTO_SLOT && slot != PHOTO_LEAD_SLOT && pc_hwc_capture_picture) {
+        static uint8_t* rgba; /* the capture (2 MB), packed into the slot's own sparse blob */
+        if (!rgba)
+            rgba = malloc((size_t)1024 * 512 * 4);
+        if (rgba && (mark.picture || (mark.picture = malloc(state_cells_worst(4)))) && pc_hwc_capture_picture(rgba)) {
+            mark.picture_size = state_cells_pack(rgba, 4, mark.picture);
+            mark.has_picture = 1, mark.bytes += mark.picture_size;
+        }
+    }
     mark.valid = 1;
     return 0;
 oom:
@@ -169,10 +195,10 @@ void pc_snapshot_drop_slot(int slot)
         return;
     struct rewind_mark* m = marks[slot];
     m->valid = 0;
-    free(m->memory); free(m->stack); free(m->spu); free(m->fog); free(m->picture);
+    free(m->memory); free(m->stack); free(m->spu); free(m->fog); free(m->picture); free(m->texmem);
     m->memory = m->stack = m->spu = m->fog = NULL;
-    m->picture = NULL, m->has_picture = 0;
-    m->bytes = m->memory_cap = m->stack_cap = m->spu_cap = m->fog_cap = 0;
+    m->picture = m->texmem = NULL, m->has_picture = 0;
+    m->bytes = m->memory_cap = m->stack_cap = m->spu_cap = m->fog_cap = m->texmem_cap = m->texmem_size = m->picture_size = 0;
 }
 int pc_snapshot_slot_valid(int slot) { return slot >= 0 && slot < SLOTS && marks[slot] && marks[slot]->valid; }
 /* The memory a valid slot holds (cutscene.cpp's budget). */
@@ -206,6 +232,11 @@ static __attribute__((noreturn)) void restore(void)
         p += mark.ranges[i].size;
     }
     memcpy((void*)mark.sp, mark.stack, mark.stack_bytes);
+    if (mark.texmem_size && pc_texmem_state_restore) {
+        static uint16_t image[1024 * 512]; /* (on the side stack's behalf: a static, the side stack is 1 MB) */
+        if (state_cells_unpack(mark.texmem, mark.texmem_size, 2, image))
+            pc_texmem_state_restore(image);
+    }
     if (mark.spu_size) pc_spu_state_load(mark.spu, mark.spu_size);
     if (pc_sound_unlock)
         pc_sound_unlock();
@@ -218,7 +249,9 @@ static __attribute__((noreturn)) void restore(void)
     if (restoring != PHOTO_SLOT && restoring != PHOTO_LEAD_SLOT) {
         if (pc_photo_state_replaced) pc_photo_state_replaced();
         if (pc_hw_forget_timeline) pc_hw_forget_timeline();
-        if (mark.has_picture && pc_hwc_resync_picture) pc_hwc_resync_picture(mark.picture);
+        static uint8_t rgba[1024 * 512 * 4];
+        if (mark.has_picture && pc_hwc_resync_picture && state_cells_unpack(mark.picture, mark.picture_size, 4, rgba))
+            pc_hwc_resync_picture(rgba);
         else if (pc_hwc_resync) pc_hwc_resync();
         pc_rpc_rewound();
     }

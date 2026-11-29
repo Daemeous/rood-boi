@@ -24,13 +24,22 @@
 #include <execinfo.h>
 #include <ucontext.h>
 #endif
-static uint16_t vram[1024 * 512];
+/* The game's texture memory. Not one of the saved statics (.bss.rood_host stays out of the state sections, build_boot.py): a save state or a
+ * rewind mark holds it as its own cell-sparse chunk (pc_texmem_state_view / pc_texmem_state_restore below, state_cells.h), so what a state
+ * stores does not depend on this array being there. */
+static uint16_t vram[1024 * 512] __attribute__((section(".bss.rood_host")));
 extern void pc_snapshot_resume_if_requested(void) __attribute__((weak)); /* snapshot.c (ROOD_SNAPSHOT) */
 /* engine_host.c (build_boot.py --engine-library only): load the engine
  * library before the first call into it; reload it at a vsync. */
 extern void pc_engine_start(void) __attribute__((weak));
 extern void pc_engine_vsync(void) __attribute__((weak));
-const uint16_t* pc_native_vram(void) { return vram; } /* the game's array: the hardware init's mirror source, snapshots */
+const uint16_t* pc_native_vram(void) { return vram; } /* the game's array: the hardware init's mirror source */
+/* Save states and rewind marks (snapshot.c, state_rewind.c): the texture memory to hold, and a held one put back. The renderer's layers and
+ * palettes are rebuilt from it by the resync that ends a restore. These two are where a state meets the owner of the texture memory: the
+ * day it is the texture provider's layers and not this array, they change and the files do not. */
+static void win_reload(const uint16_t* image); /* (the read windows, below) */
+const uint16_t* pc_texmem_state_view(void) { return vram; }
+void pc_texmem_state_restore(const uint16_t* image) { memcpy(vram, image, sizeof vram), win_reload(vram); }
 /* Where the renderer drew (T5-6): the game's array holds only what transfers wrote and what read-backs copied from the target, so a cell
  * (64 x 16 pixels; bit `band` of column `c`) a primitive's pixels fell in is not the game's to compare until a transfer covers it whole
  * again. The oracle digest (snapshot.c) leaves those cells out. Saved state (it is what the digest is computed over, so a restore, a restart and a rewind must
@@ -38,9 +47,11 @@ const uint16_t* pc_native_vram(void) { return vram; } /* the game's array: the h
 static uint32_t vram_drawn[16];
 /* A primitive's pixels, inclusive, inside the drawing area (the walk, boot_gpu_polygons.inc, boot_gpu_lines.inc and the rectangle code). */
 void pc_vram_census_raster(int x0, int y0, int x1, int y1);
+static void win_note_drawn(int x0, int y0, int x1, int y1); /* (the read windows, below) */
 static void vram_note_drawn(int x0, int y0, int x1, int y1)
 {
     pc_vram_census_raster(x0, y0, x1, y1);
+    win_note_drawn(x0, y0, x1, y1);
     x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > 1023 ? 1023 : x1, y1 = y1 > 511 ? 511 : y1;
     for (int c = x0 >> 6; x0 <= x1 && y0 <= y1 && c <= x1 >> 6; c++)
         for (int b = y0 >> 4; b <= y1 >> 4; b++)
@@ -610,6 +621,127 @@ int pc_vram_stream_json(char* out, int size)
     }
     return n;
 }
+/* Read windows (K9 step 2): the rectangles of the texture memory that the game reads back as data, kept as they are written, so that a read of
+ * one is not a read of the array. What the game reads, by site (the census of ROOD_VRAM_STREAM_LOG over the title, main menu, data and map routes,
+ * the menus' reads: pc/docs/plans/2026-11-27-native-renderer.md "K9 step 2"):
+ *   CLUT row 768,227 (256 x 1)   the memory card menu's file elements (TITLE _drawFileMenuElement, MENU7's, the classic draw's image_store) read the
+ *                                staged palette row, change some colours and upload it again: a read-modify-write of one palette, 2,940 reads in the routes;
+ *   CLUT row 640,511 (256 x 1)   MENU7's file menu reads its palette row once and stages it again (vs_main_loadClut);
+ *   font cells (832.., 0..143)   the battle font's 12 x 12 glyphs, 3 words by 12 rows (vs_render_blendGlyphIntoPixels, the dynamic text's glyphs
+ *                                blended into a 16-bit image), written once by the system load and never drawn into;
+ *   the button cells (776, 128, 8 x 16)  the field UI sheet's ○ and ×: button_roles.c's polygon walk asks whether both cells hold a picture.
+ * All four are areas no primitive draws into. A window is filled from what the write's own pixels say (an upload's rows, a fill's colour); a copy
+ * into one takes its rows from the array (the only reader left here; ROOD_VRAM_WINDOW_CHECK counts them, none in the routes). A read of a rectangle
+ * that lies inside a window is served from it unless a primitive's pixels have been in that window since a write covered all of it (win_hit);
+ * anything else reads the array as before. ROOD_VRAM_WINDOW_CHECK=1
+ * compares every served read with the array and reports a difference (the proof that the windows are the array's words) and counts at exit. */
+enum { WIN_CLUT_227, WIN_CLUT_511, WIN_FONT, WIN_BUTTONS, WINDOWS };
+static const struct { int x, y, w, h; } win_rect[WINDOWS] = { { 768, 227, 256, 1 }, { 640, 511, 256, 1 }, { 832, 0, 64, 144 }, { 776, 128, 8, 16 } };
+#define WIN_WORDS (256 + 256 + 64 * 144 + 8 * 16)
+static uint16_t win_store[WIN_WORDS] __attribute__((section(".bss.rood_host")));
+static unsigned char win_hit[WINDOWS] __attribute__((section(".bss.rood_host"))); /* a primitive drew into the window's pixels (the array and the target part there) */
+static uint16_t* win_px(int i)
+{
+    static const int at[WINDOWS] = { 0, 256, 512, 512 + 64 * 144 };
+    return win_store + at[i];
+}
+/* The ○ and × cells' words, 8 a row, 16 rows (button_roles.c reads them in place of the array). */
+const uint16_t* pc_vram_button_cells(void) { return win_px(WIN_BUTTONS); }
+static struct {
+    int on;
+    unsigned long long served, fell_back, differ, from_array;
+} win_stat __attribute__((section(".data.rood_host"))) = { -1 };
+static void win_report(void)
+{
+    fprintf(stderr, "[vram] windows: %llu reads served, %llu fell back to the array, %llu differ from it, %llu words copied in from the array\n",
+        win_stat.served, win_stat.fell_back, win_stat.differ, win_stat.from_array);
+}
+static int win_check(void)
+{
+    if (win_stat.on < 0) {
+        win_stat.on = getenv("ROOD_VRAM_WINDOW_CHECK") != NULL;
+        if (win_stat.on)
+            atexit(win_report);
+    }
+    return win_stat.on;
+}
+/* A primitive's pixels (inclusive): a window they meet is not what a read may serve until a write covers all of it. */
+static void win_note_drawn(int x0, int y0, int x1, int y1)
+{
+    for (int i = 0; i < WINDOWS; i++)
+        if (x0 < win_rect[i].x + win_rect[i].w && x1 >= win_rect[i].x && y0 < win_rect[i].y + win_rect[i].h && y1 >= win_rect[i].y)
+            win_hit[i] = 1;
+}
+/* The rectangle (x, y, w, h) was written: its rows (`rows`, w apart) or one colour, into every window it meets; or, from the array (a copy). */
+static void win_write(int x, int y, int w, int h, const uint16_t* rows, int colour)
+{
+    for (int i = 0; i < WINDOWS; i++) {
+        int x0 = x > win_rect[i].x ? x : win_rect[i].x, x1 = x + w < win_rect[i].x + win_rect[i].w ? x + w : win_rect[i].x + win_rect[i].w;
+        int y0 = y > win_rect[i].y ? y : win_rect[i].y, y1 = y + h < win_rect[i].y + win_rect[i].h ? y + h : win_rect[i].y + win_rect[i].h;
+        if (x0 >= x1 || y0 >= y1)
+            continue;
+        if (x0 == win_rect[i].x && x1 == win_rect[i].x + win_rect[i].w && y0 == win_rect[i].y && y1 == win_rect[i].y + win_rect[i].h)
+            win_hit[i] = 0; /* (the whole window written: the primitives' pixels there are gone) */
+        for (int row = y0; row < y1; row++) {
+            uint16_t* dst = win_px(i) + (size_t)(row - win_rect[i].y) * (size_t)win_rect[i].w + (size_t)(x0 - win_rect[i].x);
+            for (int col = x0; col < x1; col++, dst++) {
+                if (rows)
+                    *dst = rows[(size_t)(row - y) * (size_t)w + (size_t)(col - x)];
+                else if (colour >= 0)
+                    *dst = (uint16_t)colour;
+                else {
+                    *dst = vram[row * 1024 + col];
+                    ++win_stat.from_array;
+                }
+            }
+        }
+    }
+}
+/* All windows again from an image (a restored state's texture memory); a window in cells the restored mask says a primitive drew in is held back
+ * (the cells are stale, and a read of it is the array's with its read-back, as before) until a write covers it. */
+static void win_reload(const uint16_t* image)
+{
+    for (int i = 0; i < WINDOWS; i++) {
+        win_hit[i] = 0;
+        for (int c = win_rect[i].x >> 6; c <= (win_rect[i].x + win_rect[i].w - 1) >> 6; c++)
+            for (int b = win_rect[i].y >> 4; b <= (win_rect[i].y + win_rect[i].h - 1) >> 4; b++)
+                win_hit[i] |= vram_drawn[c] >> b & 1;
+        for (int row = 0; row < win_rect[i].h; row++)
+            memcpy(win_px(i) + (size_t)row * (size_t)win_rect[i].w, image + (size_t)(win_rect[i].y + row) * 1024 + (size_t)win_rect[i].x,
+                (size_t)win_rect[i].w * sizeof(uint16_t));
+    }
+}
+/* The window a read lies in, or -1 (also -1 while a primitive's pixels are in that window: the array and the target part there). */
+static int win_of(int x, int y, int w, int h)
+{
+    for (int i = 0; i < WINDOWS; i++)
+        if (x >= win_rect[i].x && y >= win_rect[i].y && x + w <= win_rect[i].x + win_rect[i].w && y + h <= win_rect[i].y + win_rect[i].h)
+            return win_hit[i] ? -1 : i;
+    return -1;
+}
+/* Serve a read from its window into `data`: 1 when it did. */
+static int win_read(int x, int y, int w, int h, uint16_t* data)
+{
+    int i = win_of(x, y, w, h);
+    if (i < 0) {
+        if (win_check() && win_stat.fell_back < 12)
+            fprintf(stderr, "[vram] window miss: read %d,%d %dx%d\n", x, y, w, h);
+        ++win_stat.fell_back;
+        return 0;
+    }
+    for (int row = 0; row < h; row++)
+        memcpy(data + (size_t)row * (size_t)w, win_px(i) + (size_t)(y + row - win_rect[i].y) * (size_t)win_rect[i].w + (size_t)(x - win_rect[i].x),
+            (size_t)w * sizeof(uint16_t));
+    ++win_stat.served;
+    if (win_check())
+        for (int row = 0; row < h; row++)
+            if (memcmp(data + (size_t)row * (size_t)w, vram + (size_t)(y + row) * 1024 + (size_t)x, (size_t)w * sizeof(uint16_t))) {
+                if (!win_stat.differ++)
+                    fprintf(stderr, "[vram] window %d differs from the array at row %d of the read %d,%d %dx%d\n", i, row, x, y, w, h);
+                break;
+            }
+    return 1;
+}
 static void vram_transfer(int x, int y, int w, int h, void* data, int write, int fenced)
 {
     if (x < 0 || y < 0 || w < 0 || h < 0 || x + w > 1024 || y + h > 512) {
@@ -619,6 +751,8 @@ static void vram_transfer(int x, int y, int w, int h, void* data, int write, int
     stream_event(write ? 1 : 2, x, y, w, h, write ? data : NULL, write ? (size_t)w * (size_t)h * 2 : 0);
     if (write)
         vcheck_write(x, y, w, h, data, 1, NULL);
+    if (!write && win_read(x, y, w, h, data))
+        return; /* (an area no primitive draws into: nothing to fetch from the renderer, nothing to read from the array) */
     if (!write && fenced && pc_hw_capture_read) {
         pc_hwc_fence_sync(x, y, w, h); /* a read of the frame: the renderer has everything before it, and the target's pixels of exactly this rectangle are in VRAM when it returns */
     }
@@ -631,8 +765,9 @@ static void vram_transfer(int x, int y, int w, int h, void* data, int write, int
             memcpy(dp, vp, (size_t)w * 2);
     }
     if (write) {
+        win_write(x, y, w, h, data, -1);
         vram_note_written(x, y, w, h);
-        pc_hwc_vram_upload(x, y, w, h);
+        pc_hwc_vram_upload(x, y, w, h, data);
     }
 }
 /* Every VRAM transfer the game makes: an upload (write), or a read of the frame (StoreImage of what the renderer drew: the target's pixels are read back into the game's array
@@ -667,9 +802,10 @@ void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b)
         int pw = part & 1 ? x + w - 1024 : (x + w > 1024 ? 1024 - x : w);
         int ph = part & 2 ? y + h - 512 : (y + h > 512 ? 512 - y : h);
         if (pw > 0 && ph > 0) {
+            win_write(px, py, pw, ph, NULL, color);
             vram_note_written(px, py, pw, ph);
             pc_hwc_mark(px, py, px + pw - 1, py + ph - 1);
-            pc_hwc_vram_fill(px, py, pw, ph, r, g, b);
+            pc_hwc_vram_filled(px, py, pw, ph, r, g, b, color);
         }
     }
 }
@@ -689,9 +825,10 @@ void pc_vram_rect(int x, int y, int w, int h, int r, int g, int b)
         for (int col = x0; col < x1; col++)
             vram[row * 1024 + col] = color;
     pc_cost_end(PC_COST_RASTER, cost);
+    win_write(x0, y0, x1 - x0, y1 - y0, NULL, color);
     vram_note_written(x0, y0, x1 - x0, y1 - y0);
     pc_hwc_mark(x0, y0, x1 - 1, y1 - 1);
-    pc_hwc_vram_fill(x0, y0, x1 - x0, y1 - y0, r, g, b);
+    pc_hwc_vram_filled(x0, y0, x1 - x0, y1 - y0, r, g, b, color);
 }
 static void copy_file(const char* from, const char* to)
 {
@@ -1580,7 +1717,7 @@ static int round_px(float v)
 }
 /* button_roles.c (battle builds): how far across a primitive samples the
  * game's ○ / × button where Circle and Cross are exchanged (0: as drawn). */
-extern int pc_button_roles_texels(const uint16_t* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1)
+extern int pc_button_roles_texels(const uint16_t* cells, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1)
     __attribute__((weak));
 #include "boot_gpu_polygons.inc"
 #include "boot_gpu_lines.inc"
@@ -1694,6 +1831,10 @@ static void commands(uint32_t* p, unsigned n)
                             *dst = block[j] | (mask_set ? 0x8000 : 0);
                     }
                 }
+            if (dx + w <= 1024 && dy + h <= 512)
+                win_write((int)dx, (int)dy, (int)w, (int)h, NULL, -1); /* (a copy into a window takes its rows from the array) */
+            else
+                win_reload(vram);
             {   /* (a copy out of a drawn cell is no more exact than its source) */
                 int drawn = 0;
                 for (int c = (int)sx >> 6; c <= (int)(sx + w - 1) >> 6 && c < 16; c++)
@@ -1777,7 +1918,7 @@ static void commands(uint32_t* p, unsigned n)
             }
             unsigned uv = tex ? p[i + 2] : 0;
             if (tex && pc_button_roles_texels) /* the game's ○ / × follow the button roles */
-                uv += (unsigned)pc_button_roles_texels(vram, tpage, uv >> 16, (int)(uv & 255), (int)((uv >> 8) & 255),
+                uv += (unsigned)pc_button_roles_texels(pc_vram_button_cells(), tpage, uv >> 16, (int)(uv & 255), (int)((uv >> 8) & 255),
                     (int)(uv & 255) + (int)w - 1, (int)((uv >> 8) & 255) + (int)h - 1);
             if (tex && pc_hw_sample_texture) {
                 int clip[4] = { clip_x, clip_y, clip_w, clip_h };

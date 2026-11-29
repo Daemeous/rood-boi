@@ -168,8 +168,8 @@ VRAM-sized target's bandwidth and its state hashing in snapshots.
 
 ## Decisions for the user
 
-1. **Save states** hold the VRAM array (`snapshot.c`). K9 needs a format change or a shim that rebuilds images from a legacy array on
-   load. Formats are on hold, so K9 waits on this; K0 to K8 do not.
+1. **Save states** (decided by the worker that did it, 2026-11-28, once the user lifted the hold on formats; the user has not reviewed this): format 3 holds the texture
+   memory as a chunk of its own and no longer as the game's array inside the saved statics. See "Save state format 3" below. K9 no longer waits on this.
 2. **Converted data is local.** The converter writes files from the user's own disc into the data directory; nothing derived from the disc is
    committed or shipped (assumed here; say if a different arrangement is wanted).
 3. **Start with K0 to K3**, which leave the picture as it is and change what every later step costs to prove; K5 is the first step that
@@ -448,3 +448,71 @@ Gate (Linux 64-bit): `ps1_address_lint` counts identical to main; ui_text, ui_te
 
 Left. The copy's source words come from the renderer's image array (the destination is gathered from it after the copy); feeding a copy from the layers' own bands (16-bit layers give the words, the mask bit lives only there) is not built, and is the one place a feed reads the
 image: the day the array goes, the copy must read its source from the 16-bit layers (inferred, not tried). The game side's and the emissive copies' stores are still lazy and read their images. The array itself is untouched.
+
+## Save state format 3 (2026-11-28): the texture memory is a chunk, the array is not state
+
+What a state held. The 1 MB game array (`boot_runtime.c` `vram`, 1024 x 512 16-bit texels) sat inside `rood_state_bss`, so it was saved and restored as part of the statics (not
+as "the renderer's array": the renderer's image is a separate array in `gpu_hw.c` that no state ever held). The renderer's side was rebuilt on every load by `pc_hwc_resync_picture`
+(`pc_hw_resync`: `pc_hw_upload` of the whole game array, the saved picture over the target). The picture chunk (the target's own RGBA8 pixels, 2 MB, for what the primitives drew)
+and the array were both written raw. Rewind marks (`state_rewind.c`) took the array as a range (`pc_state_ranges` appends it when it lies outside the saved sections) and the picture raw.
+
+What it holds now (`snapshot.c` VERSION 3, `state_cells.h`):
+
+- `CHUNK_TEXMEM`: the texture memory as 64 x 16 cells (the texture provider's grid), a 512-bit map and the cells that are not all zero. `CHUNK_PICTURE` the same at 4 bytes a pixel.
+  Both are blobs a reader can check before it writes anything (`state_cells_check`; `prepare` refuses a damaged one before a byte of the process changes).
+- The array is no longer one of the saved statics (`.bss.rood_host`, which `build_boot.py` leaves out of the state sections). The statics' layout therefore moved (the layout key says so).
+- The one place a state meets the owner of the texture memory is `pc_texmem_state_view()` (what to save) and `pc_texmem_state_restore(image)` (put a saved one back), both in `boot_runtime.c`.
+  Today the owner is the game array; the day it is the provider's layers and palettes these two change (the provider side needs: a view that materialises the 1024 x 512 halfword image from
+  its layers, as `state_cells_pack` takes it, and a restore that feeds the cells as uploads, `pc_tex_uploaded`, after a reset of its layers) and nothing in the files or in `snapshot.c` does.
+  The restore still ends with the existing resync, which uploads the whole image into the renderer: that is the part that goes when the renderer has no image.
+- Rewind marks (the RPC's, the photo mode's, the cutscene player's ring of up to 512) hold the same two blobs in their own buffers instead of the array range and a raw picture, so they
+  shrink with what the game has loaded, and they meet the owner through the same two functions.
+- Old states: refused, not shimmed, with `made by an older save state format (the texture memory is a chunk of its own now): not resumable, make a new state`. A shim would have to cut the array out
+  of a version 2 file's `state_bss` range at an offset the old build's symbols give, and a state is already valid for exactly one build of the game's code (the code key), so every game-code edit
+  refuses older states today. The player's slots (`pc/save/states/slot<N>.snap`) from before this change are refused with that message; the Load state notice says why.
+
+Measured (Linux 64-bit, Vulkan, test checkpoints; before is the build before the change): the state file 13,013,453 bytes (title) / 13,015,773 (save room) became 11,575,763 / 11,673,803; a
+fight room (48,10) 11,867,262. The rest is guest RAM, the heap and port arenas and the statics, not touched here. snapshot_equivalence (title, first bubble, opening, save room: game state and frames
+exact), snapshot_resume_smoke and engine_rewind_smoke pass; a save, resume in a new process and 60 vsyncs on gives the same state hash and the same pictures in the save room and in the fight room
+(the resumed picture at the instant of the resume differs from the original's in the old build too, 26,000 bytes of a screenshot: the first presented frame).
+
+## K9 step 2 (2026-11-28): the game array's readers, what each reads it for, and what left it
+
+The array is `boot_runtime.c` `vram` (1 MB, 1024 x 512 texels); it is no longer saved with the statics (format 3, above). The game side's *other* copy, `hw_calls.c` `vram_copy` (the renderer's image
+copied for the game thread's provider decode, with its versions), is the provider owner's to retire with eager layers; it is not touched here. Who reads the array, by site, with what for and what the narrowest native
+replacement is (measured with ROOD_VRAM_STREAM_LOG over the title, main menu, data and map routes, `pc/tools/vram_upload_census.py` plus a count of the kind 2 events by rectangle):
+
+| reader | reads | for | status |
+|---|---|---|---|
+| the card menu's file elements (`_drawFileMenuElement`, MENU7's, the classic draw's `image_store`) | CLUT row 768,227 (256 x 1): 2,940 reads in the four routes, 99% of all | read the staged palette, change colours, upload it again | **left the array**: window |
+| MENU7's file menu | CLUT row 640,511 (256 x 1), once | restage the palette (`vs_main_loadClut`) | **left the array**: window |
+| `vs_render_blendGlyphIntoPixels` (battle font, dynamic text) | 3 x 12 words of a glyph cell, x 832 to 894, y 0 to 143 | the glyph's pixels blended into a 16-bit image | **left the array**: window |
+| `button_roles.c` `pc_button_roles_texels` (the polygon and sprite walk) | the two 16 x 16 button cells of page 12 (words 776 to 783, rows 128 to 143) | whether both cells hold a picture (the sheet can hold something else) before the ○ / × swap | **left the array**: window (lint `vram_reader` 1 to 0) |
+| `vram_take` (hw_cmd.c: the renderer's record of a fill or an upload) | the rectangle the array holds after the write | the renderer's layers are fed from the write's pixels | **retired**: the record takes the upload's rows or the fill's colour; only the undrawn-debug fill (the target alone) still reads the array |
+| TITLE `vs_title_exec` (4 rectangles: 192,448; 352,448; 678,376; 688,256), MENU5 (768,227 and 672,256 96 x 240), `renderTextImmediate` (the frame behind a text box) | the drawn frame (the renderer's read-back lands in the array first) | the title's pictures and the map background are held, faded and uploaded again; the text box blends over what it hides | stays: needs the target's pixels. The narrowest replacement is `pc_hwc_capture_view` (the target's own pixels of a rectangle, in the reply alone). Not proven equal: it reads every cell from the target, the array path takes the target's words only for stale cells and the array's elsewhere (sticky bit 15, 5-bit rounding), so each of the seven would need a byte comparison on its routes first |
+| the MoveImage walk (`stream_commands_now`: 1,789 to 2,616 copies in the routes) | source rows and destination rows | keeps the array exact for its later readers | stays until the array has none left: the renderer applies the same copy to its own image; once the windows and the state's texture view come from the provider the array copy is dead weight |
+| `pc_vram_transfer_digest` (oracle), `vcheck` (ROOD_VRAM_STREAM_CHECK), the RPC's vram poke and `pc_native_vram` users in the hw_cmd resync | the whole array | tests and the restore's upload into the renderer | go with the array (the digest needs the provider's cells; the resync needs layer feeding) |
+| the null renderer (`pc_renderer_vram`, the present and capture paths) | the whole array as the only texture store | there is no provider there | needs the provider's layers fed without a GPU before the array can go |
+
+The windows (`boot_runtime.c`, `win_*`): four rectangles, 19.7 KB (the array is 1 MB), filled from what each write's own pixels say (an upload's rows, a fill's colour); a copy into one takes its rows from
+the array (counted: 0 in the routes); a read of a rectangle wholly inside one is served from it unless a primitive's pixels have been in that window since the last write that covered all of it
+(`win_hit`: a cell-level mask would hold every CLUT row back, the cells of band 14 are flagged by draws elsewhere in them), and any other read goes to the array as before. A restore reloads them from the
+restored texture memory (`pc_texmem_state_restore`) and holds back a window in cells the restored mask says were drawn in. `ROOD_VRAM_WINDOW_CHECK=1` compares every served read with the array and prints
+`[vram] windows: N reads served, M fell back to the array, K differ from it, C words copied in from the array` at exit.
+
+Proof. With the check on: data route 3,228 reads served, 4 fell back (the title's pictures: frame reads), 0 differ, 0 words copied in from the array. The routes' picture and stream: see the gate below.
+What is proven is "the windows equal the array on these routes", not "no game code can write a window another way": the read-backs that land in the array (`pc_rq_readback_apply`) do not update the windows,
+which holds because no primitive draws into them (an area the game never draws in; `win_hit` guards the day one does for the primitives it sees, not for a read-back).
+
+Gate (Linux 64-bit, Vulkan, headless, against the build before): `build_compare --menus` title, main menu, status, map, items, manual, setup, score, loot, storage, magic, arts, abilities, levelled with
+`--present`: 0 frames differ in all 14 (the check on: 1,326 to 2,706 reads served a route, 4 to 8 fell back, 0 differ, 0 copied in from the array) and the fight lane 0 of 80 frames differ, every actor field,
+casts, drops and the room's sound equal; `paired_frames` 0 regions drifted (every ratio 1.000); snapshot_equivalence, snapshot_resume_smoke, engine_rewind_smoke, button_roles_symbols_smoke,
+ui_text_smoke, menu_list_end_fade_smoke and vk_validation_menu_smoke pass; a state saved in the save room and in fight room 48,10 resumes in a new process to the same state hash, and 60 vsyncs on to
+the same pictures; `ps1_address_lint` `vram_reader` 1 to 0, the rest unchanged; the Windows cross-build links.
+
+Left before the array can be deleted, in order: (1) the provider holds every page and palette eagerly and exposes a halfword read of a rectangle (the inverse of `pc_tex_uploaded`) and a rows-feed, so
+`pc_texmem_state_view` / `pc_texmem_state_restore` and the four windows' sources move there (the windows themselves can stay: they are the game's own read-modify-write staging); (2) the seven frame reads
+(TITLE x4, MENU5 x2, `renderTextImmediate`) read the target through `pc_hwc_capture_view` into the caller's buffer, each proven byte for byte against the array path on its route, and `pc_rq_readback_apply`
+stops writing the array; (3) the MoveImage walk stops copying rows in the array (the renderer's copy is the only one; the walk keeps the drawn-mask bookkeeping and the mask test, which needs the destination's
+bit 15, so it needs the provider's mask bit too); (4) the oracle's digest and `vcheck` move to the provider's cells or go; (5) the null renderer feeds the provider without a GPU; (6) the restore's resync stops
+uploading a whole image (it feeds cells from the chunk instead), and `pc_hw_init` has nothing to copy.

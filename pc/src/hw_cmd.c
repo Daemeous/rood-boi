@@ -603,8 +603,9 @@ void pc_hwc_upload_mode(int mode)
         pc_hwc_flush();
 }
 /* ---- VRAM events with their payload (hw_cmd.h) ---- */
-/* The rectangle the game's array holds after the event (rows in order, wrapping at the edges as the hardware does), taken into the
- * pool (or a block of its own) the way a raster post's pixels are. */
+/* The rectangle the event leaves in the texture memory (rows in order), taken into the pool (or a block of its own) the way a raster post's
+ * pixels are: from the event's own pixels (an upload's rows, a fill's colour), so nothing is read from the game's array; only the diagnostic
+ * fill (the undrawn debug's, which changes the target alone) takes the array's words, as it always did. */
 typedef struct {
     size_t offset;
     uint16_t* block;
@@ -615,7 +616,7 @@ static unsigned char* vram_reserve(int kind, size_t record_bytes, size_t pixels)
         hwc_post(); /* the pool is empty in the next batch */
     return record(kind, (int)record_bytes); /* (may hand the batch over: before the pool is used) */
 }
-static void vram_take(vram_pixels* p, int x, int y, int w, int h)
+static void vram_take(vram_pixels* p, int x, int y, int w, int h, const uint16_t* rows, int colour)
 {
     size_t total = (size_t)w * (size_t)h;
     uint16_t* at;
@@ -626,6 +627,15 @@ static void vram_take(vram_pixels* p, int x, int y, int w, int h)
         current->pool_used += total;
     } else
         at = p->block = malloc(total * sizeof *at);
+    if (rows) { /* an upload: its rows, w apart */
+        memcpy(at, rows, total * sizeof *at);
+        return;
+    }
+    if (colour >= 0) { /* a fill: one colour */
+        for (size_t i = 0; i < total; i++)
+            at[i] = (uint16_t)colour;
+        return;
+    }
     const uint16_t* vram = pc_native_vram();
     for (int row = 0; row < h; row++, at += w) {
         if (x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512)
@@ -647,24 +657,26 @@ typedef struct {
 typedef struct {
     int sx, sy, dx, dy, w, h, mask_set, mask_check;
 } vram_copy_record;
-void pc_hwc_vram_fill(int x, int y, int w, int h, int r, int g, int b)
+static void vram_fill_event(int x, int y, int w, int h, int r, int g, int b, int colour)
 {
     if (!pc_hw_active || w <= 0 || h <= 0)
         return;
     vram_fill_record q = { { 0, NULL }, x, y, w, h, r, g, b };
     unsigned char* slot = vram_reserve(C_VRAM_FILL, sizeof q, (size_t)w * (size_t)h);
-    vram_take(&q.p, x, y, w, h);
+    vram_take(&q.p, x, y, w, h, NULL, colour);
     memcpy(slot, &q, sizeof q);
     if (inline_now())
         pc_hwc_flush();
 }
-void pc_hwc_vram_upload(int x, int y, int w, int h)
+void pc_hwc_vram_fill(int x, int y, int w, int h, int r, int g, int b) { vram_fill_event(x, y, w, h, r, g, b, -1); }
+void pc_hwc_vram_filled(int x, int y, int w, int h, int r, int g, int b, unsigned colour) { vram_fill_event(x, y, w, h, r, g, b, (int)(colour & 0xffff)); }
+void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels)
 {
     if (!pc_hw_active || w <= 0 || h <= 0)
         return;
     vram_upload_record q = { { 0, NULL }, x, y, w, h };
     unsigned char* slot = vram_reserve(C_VRAM_UPLOAD, sizeof q, (size_t)w * (size_t)h);
-    vram_take(&q.p, x, y, w, h);
+    vram_take(&q.p, x, y, w, h, pixels, -1);
     memcpy(slot, &q, sizeof q);
     if (inline_now())
         pc_hwc_flush();

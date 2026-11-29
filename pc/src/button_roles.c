@@ -67,7 +67,6 @@
  *            (pc_button_roles_texels); the packet in guest memory stays as
  *            the game built it. Only when both cells hold a picture (the
  *            page can hold something else). */
-#include "vram_texels.h"
 #include "common.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
@@ -212,23 +211,25 @@ int pc_button_roles_glyph(int glyph)
 #define UI_PAGE 12
 #define UI_CLUT (223u << 6 | 944 / 16)
 #define BUTTON_ROW 128 /* ○ at u 32, × at u 48 */
-static int cell_inked(const unsigned short* vram, int u0)
+#define CELLS_X (UI_PAGE * 64 + 32 / 4) /* the words of the two cells: x 776 to 783, rows 128 to 143 */
+/* `cells`: those words, 8 a row (boot_runtime.c's window of the texture memory: the walk does not read the array). */
+static int cell_inked(const unsigned short* cells, int u0)
 {
     for (int y = 0; y < 16; y++)
         for (int x = 0; x < 16; x += 4) /* 4-bit: four texels a word */
-            if (pc_vram_row(vram, BUTTON_ROW + y)[UI_PAGE * 64 + (u0 + x) / 4])
+            if (cells[y * 8 + (UI_PAGE * 64 + (u0 + x) / 4 - CELLS_X)])
                 return 1;
     return 0;
 }
 
-int pc_button_roles_texels(const unsigned short* vram, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1)
+int pc_button_roles_texels(const unsigned short* cells, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1)
 {
     /* 4-bit, page 12 at y 0, the buttons' CLUT, inside the ○ or × cell. */
     if ((tpage & 0x19f) != UI_PAGE || (clut & 0x7fff) != UI_CLUT || v0 < BUTTON_ROW || v1 >= BUTTON_ROW + 16
         || u0 < 32 || u1 >= 64 || u0 / 16 != u1 / 16)
         return 0;
     int symbol = u0 / 16 - 2; /* 0 ○, 1 × */
-    int swap = symbols_swap(0) && vram && cell_inked(vram, 32) && cell_inked(vram, 48);
+    int swap = symbols_swap(0) && cells && cell_inked(cells, 32) && cell_inked(cells, 48);
     symbols_swapped[1] += (unsigned long)swap;
     ++symbols_drawn[1][symbol ^ swap];
     return swap ? (symbol ? -16 : 16) : 0;

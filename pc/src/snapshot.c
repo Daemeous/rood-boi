@@ -4,10 +4,15 @@
  * The game is native C, so its state is not one emulator struct:
  *  - guest memory: RAM (0x80000000), scratchpad, the I/O page;
  *  - the native statics of the game's own units (src/ and the pc/src units
- *    built like them, the SDK layer, the CPU rasterizer and VRAM, GTE, CD
+ *    built like them, the SDK layer, the CPU rasterizer, GTE, CD
  *    drive, MDEC, XA): build_boot.py moves their .data/.bss into the sections
  *    rood_state_data / rood_state_bss; the overlays' statics are their
  *    rood_ovl_* sections (overlay_statics.c);
+ *  - the texture memory (CHUNK_TEXMEM, state_cells.h): the game's 1024 x 512
+ *    texel array is not one of the saved statics; a state holds it as 64 x 16
+ *    cells (the texture provider's grid, empty cells absent) and a load hands
+ *    it back to its owner (pc_texmem_state_restore), so the file does not
+ *    depend on that array existing;
  *  - the software SPU (audio_spu.cpp: the sound driver reads envelopes back);
  *  - the interactive fog's fields (fog_sim.cpp: host state that follows the game);
  *  - the game's call stack: the game runs on a stack at a fixed address
@@ -59,6 +64,7 @@
 #include "psx_types.h"
 #include "platform.h" /* pc_replace_file */
 #include "snapshot_context.h"
+#include "state_cells.h"
 #include "state_diff.h"
 #include <stdint.h>
 #include <stdio.h>
@@ -344,6 +350,8 @@ extern void pc_fog_state_save(void* out) __attribute__((weak));
 extern int pc_fog_state_load(const void* in, int size) __attribute__((weak));
 extern void pc_cd_restored(void) __attribute__((weak));   /* cd_drive.c: reopen the disc */
 extern void pc_cd_release(void) __attribute__((weak));    /* cd_drive.c: close it before a load */
+extern const uint16_t* pc_texmem_state_view(void) __attribute__((weak));          /* boot_runtime.c: the game's texture memory, to save */
+extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak)); /* boot_runtime.c: put a saved one back (the renderer's follows by the resync) */
 extern void pc_hwc_resync(void) __attribute__((weak));
 extern void pc_hwc_resync_picture(const uint8_t* picture) __attribute__((weak));     /* gpu_hw.c: the target from native VRAM */
 extern void pc_hw_forget_timeline(void) __attribute__((weak)); /* gpu_hw.c: what the host held for the frame the game was in */
@@ -451,9 +459,16 @@ static uint64_t code_key(void)
 static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_layout_key : code_key(); }
 
 /* ---- the file ---- */
+/* Older states are refused, not shimmed: a format 2 file holds the game's array inside the statics' range (a range this build does not have: the
+ * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
+#define OLD_FORMAT "made by an older save state format (the texture memory is a chunk of its own now): not resumable, make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 2 /* 2: the stack from the vsync boundary, code and layout keys */
-enum { CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG, CHUNK_FOG, CHUNK_PICTURE }; /* PICTURE: the renderer's target as it was, 8 bits a channel at the 1x grid (1024 x 512 RGBA8) */
+#define VERSION 3 /* 2: the stack from the vsync boundary, code and layout keys; 3: the texture memory is a chunk of its own (TEXMEM), no longer the game's 2 MB array inside the statics, and the picture is cell-sparse */
+/* TEXMEM: the game's texture memory (1024 x 512 16-bit texels: the pages, palettes and frame areas the game and the texture provider read), cell-sparse
+ * (state_cells.h: 64 x 16 cells, the provider's own grid, all-zero cells absent), so a state holds the texture data and not the owner's array;
+ * a load hands it to the owner (pc_texmem_state_restore) and the renderer's layers and palettes follow from it.
+ * PICTURE: the renderer's target as it was, 8 bits a channel at the 1x grid (1024 x 512 RGBA8), cell-sparse the same way. */
+enum { CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG, CHUNK_FOG, CHUNK_PICTURE, CHUNK_TEXMEM };
 typedef struct {
     char magic[8];
     uint32_t version, pointer_size;
@@ -580,13 +595,16 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
         }
         free(fog);
     }
+    static uint8_t blob[SC_HEAD + 1024 * 512 * 4]; /* (the worst of the two) */
+    if (ok && pc_texmem_state_view)
+        ok = write_chunk(f, CHUNK_TEXMEM, NULL, blob, state_cells_pack(pc_texmem_state_view(), 2, blob));
     size_t log_size;
     char* log = read_log(&log_size);
     if (ok && log)
         ok = write_chunk(f, CHUNK_LOG, NULL, log, log_size);
     free(log);
     if (ok && save_picture)
-        ok = write_chunk(f, CHUNK_PICTURE, NULL, save_picture, (uint64_t)1024 * 512 * 4);
+        ok = write_chunk(f, CHUNK_PICTURE, NULL, blob, state_cells_pack(save_picture, 4, blob));
     ok = ok && write_chunk(f, CHUNK_END, NULL, NULL, 0);
     ok = !fclose(f) && ok;
     if (!ok || pc_replace_file(part, path)) {
@@ -739,8 +757,10 @@ int pc_snapshot_check(const char* path, char* why, int size)
     const char* reason = "cannot open";
     int ok = 0;
     if (f) {
-        if (fread(&h, sizeof h, 1, f) != 1 || memcmp(h.magic, MAGIC, 8) || h.version != VERSION)
-            reason = "not a snapshot of this version";
+        if (fread(&h, sizeof h, 1, f) != 1 || memcmp(h.magic, MAGIC, 8))
+            reason = "not a snapshot";
+        else if (h.version != VERSION)
+            reason = OLD_FORMAT;
         else if (h.pointer_size != sizeof(void*))
             reason = h.pointer_size == 8 ? "made by the 64-bit build" : "made by the 32-bit build";
         else if (h.code_key != code_key())
@@ -770,9 +790,13 @@ static loaded* load(const char* path, header* h, int* count, const char** why)
         return NULL;
     loaded* chunks = NULL;
     int n = 0, cap = 0;
-    *why = "not a snapshot of this version (made before resuming across rebuilds?)";
-    if (fread(h, sizeof *h, 1, f) != 1 || memcmp(h->magic, MAGIC, 8) || h->version != VERSION)
+    *why = "not a snapshot";
+    if (fread(h, sizeof *h, 1, f) != 1 || memcmp(h->magic, MAGIC, 8))
         goto fail;
+    if (h->version != VERSION) {
+        *why = OLD_FORMAT;
+        goto fail;
+    }
     if (h->pointer_size != sizeof(void*)) {
         *why = h->pointer_size == 8 ? "made by the 64-bit build" : "made by the 32-bit build";
         goto fail;
@@ -851,7 +875,7 @@ static const char* prepare(const char* path, prepared* p)
     size_t game_stack_size;
     char* stack = pc_game_stack(&game_stack_size);
     range r[MAX_RANGES];
-    int n = ranges(r), have_stack = 0;
+    int n = ranges(r), have_stack = 0, have_texmem = 0;
     char* stack_at = NULL;
     for (int i = 0; chunks && i < count && !why; i++) {
         const chunk* c = &chunks[i].c;
@@ -868,9 +892,16 @@ static const char* prepare(const char* path, prepared* p)
                 stack_at = at;
             } else
                 why = "a memory range this build does not have";
-        } else if (c->tag != CHUNK_SPU && c->tag != CHUNK_FOG && c->tag != CHUNK_LOG && c->tag != CHUNK_PICTURE)
+        } else if (c->tag == CHUNK_TEXMEM || c->tag == CHUNK_PICTURE) {
+            int bpp = c->tag == CHUNK_TEXMEM ? 2 : 4;
+            if (!state_cells_check((const uint8_t*)chunks[i].data, (size_t)c->size, bpp))
+                why = "a damaged texture memory or picture chunk";
+            have_texmem |= c->tag == CHUNK_TEXMEM;
+        } else if (c->tag != CHUNK_SPU && c->tag != CHUNK_FOG && c->tag != CHUNK_LOG)
             why = "unknown chunk";
     }
+    if (chunks && !why && pc_texmem_state_view && !have_texmem)
+        why = "no texture memory chunk";
     if (chunks && !why && !stack)
         why = "the game stack is not at its fixed address";
     if (chunks && !why && !have_stack)
@@ -894,10 +925,12 @@ static const char* prepare(const char* path, prepared* p)
  * checked, so a failure there exits. */
 static uint8_t restored_picture[1024 * 512 * 4]; /* a state file's picture (CHUNK_PICTURE), for the resync that ends the load */
 static int have_picture;
+static uint16_t restored_texmem[1024 * 512]; /* a state file's texture memory (CHUNK_TEXMEM) */
+static int have_texmem;
 static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_bytes)
 {
     char* stack_image = NULL;
-    have_picture = 0;
+    have_picture = have_texmem = 0;
     *stack_bytes = 0;
     if (pc_sound_lock)
         pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
@@ -916,8 +949,9 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
                 exit(1); /* guest memory is already written */
             }
         } else if (c->tag == CHUNK_PICTURE) {
-            if (c->size == sizeof restored_picture)
-                memcpy(restored_picture, data, sizeof restored_picture), have_picture = 1;
+            have_picture = state_cells_unpack((const uint8_t*)data, (size_t)c->size, 4, restored_picture);
+        } else if (c->tag == CHUNK_TEXMEM) {
+            have_texmem = state_cells_unpack((const uint8_t*)data, (size_t)c->size, 2, restored_texmem);
         } else if (c->tag == CHUNK_FOG) {
             if (pc_fog_state_load && !pc_fog_state_load(data, (int)c->size))
                 fprintf(stderr, "[snapshot] the interactive fog's state does not fit: it starts at rest\n");
@@ -931,6 +965,8 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
     free(p->chunks);
     p->chunks = NULL;
     p->count = 0;
+    if (have_texmem && pc_texmem_state_restore)
+        pc_texmem_state_restore(restored_texmem);
     if (pc_sound_unlock)
         pc_sound_unlock();
     if (pc_cd_restored)
