@@ -504,6 +504,70 @@ static void uploaded_inner(store* st, pc_tex_versions* t, int x, int y, int w, i
             fed[fed_count++] = (fed_entry) { p->key + 1, p->wide, 1 };
     }
 }
+/* The halfwords of the rectangle (x, y, w, h), wrapping at the edges, rows in order (the inverse of pc_tex_uploaded), read from the 16-bit layers (the mask bit included). A
+ * band the store does not hold as current is made current first (decoded from the image: only a store not fed by every write has any). */
+void pc_tex_read(pc_tex_view view, int x, int y, int w, int h, uint16_t* out)
+{
+    store* st = view.versions ? store_of(view.versions) : NULL;
+    int ready = -1;
+    for (int row = 0; row < h; row++) {
+        int yy = (y + row) & 511;
+        for (int col = 0; col < w;) {
+            int xx = (x + col) & 1023;
+            int run = 64 - (xx & 63); /* the rest of the word's 64-column layer row */
+            run = run < w - col ? run : w - col;
+            uint16_t* dst = out + (size_t)row * w + col;
+            if (!st) {
+                for (int k = 0; k < run; k++)
+                    dst[k] = (uint16_t)pc_vram_at(view.image, (xx + k) & 1023, yy);
+            } else {
+                int layer = 64 + ((xx >> 6) | (yy >> 8) << 4), b = (yy & 255) >> 4;
+                if (ready != layer * 16 + b)
+                    ensure_band(st, view, layer, b), ready = layer * 16 + b;
+                memcpy(dst, st->layer[layer].texels + (yy & 255) * 256 + (xx & 63), (size_t)run * sizeof *dst);
+            }
+            col += run;
+        }
+    }
+}
+/* The store back to the state of an image that is all zero (the start of an eager store): the layers zeroed, the palettes forgotten, every cell's version moved on. What is fed
+ * after it (pc_tex_feed_cells, or any pc_tex_uploaded) is all the store holds. */
+void pc_tex_reset(pc_tex_versions* t)
+{
+    store* st = store_of(t);
+    pc_tex_written_all(t);
+    if (!st)
+        return;
+    for (int i = 0; i < LAYERS; i++) {
+        layer_store* l = &st->layer[i];
+        if (l->texels)
+            memset(l->texels, 0, 256 * 256 * sizeof *l->texels);
+        memset(l->band, 0, sizeof l->band);
+        l->epoch = 0;
+    }
+    for (int row = 0; row < 512; row++)
+        for (palette_store* p = st->row[row]; p; p = p->next)
+            p->version = 0;
+    st->zero_epoch = t->epoch; /* (every band not written since is zero: as at the start) */
+    fed_count = 0;
+}
+/* A reset store given an image as its cells: each 64 x 16 cell that is not all zero is fed as an upload of its own rows (a cell not fed is zero). */
+void pc_tex_feed_cells(pc_tex_versions* t, const uint16_t* image)
+{
+    pc_tex_reset(t);
+    for (int cy = 0; cy < PC_TEX_CELLS_Y; cy++)
+        for (int cx = 0; cx < PC_TEX_CELLS_X; cx++) {
+            uint16_t cell[64 * 16];
+            uint16_t any = 0;
+            for (int r = 0; r < 16; r++) {
+                memcpy(cell + r * 64, image + (size_t)(cy * 16 + r) * 1024 + (size_t)cx * 64, 64 * sizeof *cell);
+                for (int k = 0; k < 64; k++)
+                    any |= cell[r * 64 + k];
+            }
+            if (any)
+                pc_tex_uploaded(t, cx * 64, cy * 16, 64, 16, cell);
+        }
+}
 /* Debug (ROOD_TEX_CHECK): what the last pc_tex_uploaded made from the pixels is what the image says now (call after the pixels are written). Returns the
  * number of differing texels and colours. */
 long pc_tex_feed_verify(pc_tex_view view)

@@ -50,6 +50,8 @@ extern const uint16_t* pc_texmem_state_view(void) __attribute__((weak));        
 extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak)); /* boot_runtime.c */
 extern void pc_hwc_resync(void) __attribute__((weak));
 extern void pc_hwc_resync_picture(const uint8_t* picture) __attribute__((weak));
+extern void pc_hwc_resync_texmem(const uint16_t* image, const uint8_t* picture) __attribute__((weak)); /* hw_cmd.c */
+extern int pc_hwc_texmem_feed(const uint16_t* image) __attribute__((weak)); /* hw_cmd.c: the renderer's texture memory alone */
 extern int pc_hwc_capture_picture(uint8_t* rgba) __attribute__((weak)); /* hw_cmd.c: the target's own pixels (RGBA8 1024 x 512) */
 extern void pc_hw_forget_timeline(void) __attribute__((weak)); /* gpu_hw.c: the host held for the frame the game was in */
 extern void pc_photo_state_replaced(void) __attribute__((weak));
@@ -232,9 +234,11 @@ static __attribute__((noreturn)) void restore(void)
         p += mark.ranges[i].size;
     }
     memcpy((void*)mark.sp, mark.stack, mark.stack_bytes);
+    static uint16_t image[1024 * 512]; /* (on the side stack's behalf: a static, the side stack is 1 MB) */
+    int have_image = 0;
     if (mark.texmem_size && pc_texmem_state_restore) {
-        static uint16_t image[1024 * 512]; /* (on the side stack's behalf: a static, the side stack is 1 MB) */
-        if (state_cells_unpack(mark.texmem, mark.texmem_size, 2, image))
+        have_image = state_cells_unpack(mark.texmem, mark.texmem_size, 2, image);
+        if (have_image)
             pc_texmem_state_restore(image);
     }
     if (mark.spu_size) pc_spu_state_load(mark.spu, mark.spu_size);
@@ -250,11 +254,15 @@ static __attribute__((noreturn)) void restore(void)
         if (pc_photo_state_replaced) pc_photo_state_replaced();
         if (pc_hw_forget_timeline) pc_hw_forget_timeline();
         static uint8_t rgba[1024 * 512 * 4];
-        if (mark.has_picture && pc_hwc_resync_picture && state_cells_unpack(mark.picture, mark.picture_size, 4, rgba))
+        int have_rgba = mark.has_picture && state_cells_unpack(mark.picture, mark.picture_size, 4, rgba);
+        if (have_image && pc_hwc_resync_texmem) /* (the renderer's store is rebuilt from the mark's cells, not from the game's array) */
+            pc_hwc_resync_texmem(image, have_rgba ? rgba : NULL);
+        else if (have_rgba && pc_hwc_resync_picture)
             pc_hwc_resync_picture(rgba);
         else if (pc_hwc_resync) pc_hwc_resync();
         pc_rpc_rewound();
-    }
+    } else if (have_image && pc_hwc_texmem_feed)
+        pc_hwc_texmem_feed(image); /* (the photo mode's restore puts the picture back and resyncs the sampled copy from it: the renderer's texture memory is the mark's now) */
     /* Same process/thread: the TLS stack canary has not changed. The rest of
      * the marked vsync runs again from the boundary, as after a resume. */
     pc_snap_enter(&mark.context, pc_tick_resumed);

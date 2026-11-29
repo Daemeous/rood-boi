@@ -24,27 +24,34 @@
 #include <execinfo.h>
 #include <ucontext.h>
 #endif
-/* The game's texture memory. Not one of the saved statics (.bss.rood_host stays out of the state sections, build_boot.py): a save state or a
- * rewind mark holds it as its own cell-sparse chunk (pc_texmem_state_view / pc_texmem_state_restore below, state_cells.h), so what a state
- * stores does not depend on this array being there. */
-static uint16_t vram[1024 * 512] __attribute__((section(".bss.rood_host")));
 extern void pc_snapshot_resume_if_requested(void) __attribute__((weak)); /* snapshot.c (ROOD_SNAPSHOT) */
 /* engine_host.c (build_boot.py --engine-library only): load the engine
  * library before the first call into it; reload it at a vsync. */
 extern void pc_engine_start(void) __attribute__((weak));
 extern void pc_engine_vsync(void) __attribute__((weak));
-const uint16_t* pc_native_vram(void) { return vram; } /* the game's array: the hardware init's mirror source */
-/* Save states and rewind marks (snapshot.c, state_rewind.c): the texture memory to hold, and a held one put back. The renderer's layers and
- * palettes are rebuilt from it by the resync that ends a restore. These two are where a state meets the owner of the texture memory: the
- * day it is the texture provider's layers and not this array, they change and the files do not. */
+/* Save states and rewind marks (snapshot.c, state_rewind.c): the texture memory to hold, and a held one put back. The owner of the texture memory is the renderer's
+ * provider (its 16-bit layers; the null renderer keeps them too): a state holds it as its own cell-sparse chunk (state_cells.h), and a restore's resync
+ * rebuilds the layers from the chunk's cells. These two are where a state meets the owner: nothing in the files knows what it is. */
 static void win_reload(const uint16_t* image); /* (the read windows, below) */
-const uint16_t* pc_texmem_state_view(void) { return vram; }
-void pc_texmem_state_restore(const uint16_t* image) { memcpy(vram, image, sizeof vram), win_reload(vram); }
+static uint16_t* texmem_view __attribute__((section(".bss.rood_host"))); /* (what a state holds, as the provider gave it: heap, not one of the saved statics, and not host data an engine reload scans for addresses) */
+const uint16_t* pc_texmem_state_view(void)
+{
+    if (!texmem_view && !(texmem_view = malloc(1024 * 512 * sizeof *texmem_view)))
+        abort();
+    if (!pc_hwc_texmem_view(texmem_view)) /* (the renderer's texture memory is there in every mode: the null renderer keeps it) */
+        memset(texmem_view, 0, 1024 * 512 * sizeof *texmem_view);
+    return texmem_view;
+}
+void pc_texmem_state_restore(const uint16_t* image) { win_reload(image); } /* (the renderer's store is rebuilt from the same image by the resync that follows) */
 /* Where the renderer drew (T5-6): the game's array holds only what transfers wrote and what read-backs copied from the target, so a cell
  * (64 x 16 pixels; bit `band` of column `c`) a primitive's pixels fell in is not the game's to compare until a transfer covers it whole
  * again. The oracle digest (snapshot.c) leaves those cells out. Saved state (it is what the digest is computed over, so a restore, a restart and a rewind must
  * bring it back with the array: the digest of the restored state is the saved one). */
 static uint32_t vram_drawn[16];
+/* Where the texture memory holds the target's pixels a read of the frame brought (the renderer's VRAM is the one image: a frame read lands in it, which the old
+ * game array never saw): the same cells, with the same rule (a transfer covering a cell whole makes it exact again, a copy out of one carries it), and the digest leaves
+ * them out too. Saved state, like the mask above. */
+static uint32_t vram_readback[16];
 /* A primitive's pixels, inclusive, inside the drawing area (the walk, boot_gpu_polygons.inc, boot_gpu_lines.inc and the rectangle code). */
 void pc_vram_census_raster(int x0, int y0, int x1, int y1);
 static void win_note_drawn(int x0, int y0, int x1, int y1); /* (the read windows, below) */
@@ -57,22 +64,30 @@ static void vram_note_drawn(int x0, int y0, int x1, int y1)
         for (int b = y0 >> 4; b <= y1 >> 4; b++)
             vram_drawn[c] |= 1u << b;
 }
+static void vram_note_readback(int x0, int y0, int x1, int y1)
+{
+    x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > 1023 ? 1023 : x1, y1 = y1 > 511 ? 511 : y1;
+    for (int c = x0 >> 6; x0 <= x1 && y0 <= y1 && c <= x1 >> 6; c++)
+        for (int b = y0 >> 4; b <= y1 >> 4; b++)
+            vram_readback[c] |= 1u << b;
+}
 /* A transfer wrote this rectangle: the cells it covers whole are exact again. */
 static void vram_note_written(int x, int y, int w, int h)
 {
     int c0 = (x + 63) >> 6, c1 = (x + w) >> 6, b0 = (y + 15) >> 4, b1 = (y + h) >> 4; /* [c0, c1) x [b0, b1) */
     for (int c = c0; c < c1 && c < 16; c++)
         for (int b = b0; b < b1 && b < 32; b++)
-            vram_drawn[c] &= ~(1u << b);
+            vram_drawn[c] &= ~(1u << b), vram_readback[c] &= ~(1u << b);
 }
 int pc_vram_drawn_bit(int column, int band) { return (int)(vram_drawn[column & 15] >> (band & 31) & 1); } /* a cell (64 x 16) a primitive drew in */
-/* The oracle's digest of the game's array: FNV-1a over the cells no primitive drew in (snapshot.c). */
+/* The oracle's digest of the texture memory: FNV-1a over the cells no primitive drew in (snapshot.c). */
 uint64_t pc_vram_transfer_digest(uint64_t h)
 {
+    const uint16_t* vram = pc_texmem_state_view();
     for (int b = 0; b < 32; b++)
         for (int row = 0; row < 16; row++)
             for (int c = 0; c < 16; c++) {
-                if (vram_drawn[c] >> b & 1)
+                if ((vram_drawn[c] | vram_readback[c]) >> b & 1)
                     continue;
                 const unsigned char* p = (const unsigned char*)(vram + (b * 16 + row) * 1024 + c * 64);
                 for (int i = 0; i < 128; i++)
@@ -80,25 +95,19 @@ uint64_t pc_vram_transfer_digest(uint64_t h)
             }
     return h;
 }
-/* The VRAM the renderer's readers (lighting, environment, path tracing, the text and prompt tools) see: the renderer's own copy
- * when the hardware renderer runs (gpu_hw.c, T5 S2), else the game's array (the CPU rasterizer owns VRAM). T1 R2. */
 extern int pc_hw_active __attribute__((weak));
-extern const uint16_t* pc_hw_renderer_vram(void) __attribute__((weak));
-const uint16_t* pc_renderer_vram(void)
-{
-    return &pc_hw_active && pc_hw_active && pc_hw_renderer_vram ? pc_hw_renderer_vram() : vram;
-}
+extern int pc_hw_store __attribute__((weak)); /* gpu_hw.c: the null renderer keeps the texture memory too */
 /* The same with its versions (tex_provider.h): what the readers that go through the provider's resources ask for. renderer_side: the caller is the
  * renderer's own (the emissive sync); else a game-side caller gets a copy as of every record made so far. */
 extern pc_tex_view pc_hw_emissive_tex_view(int renderer_side) __attribute__((weak));
 pc_tex_view pc_renderer_tex_view(int renderer_side)
 {
-    pc_tex_view view = { vram, NULL };
-    if (&pc_hw_active && pc_hw_active && pc_hw_emissive_tex_view)
+    pc_tex_view view = { NULL, NULL };
+    if ((&pc_hw_active && pc_hw_active || &pc_hw_store && pc_hw_store) && pc_hw_emissive_tex_view)
         view = pc_hw_emissive_tex_view(renderer_side);
     return view;
 }
-/* RPC vram poke: a rectangle set to one value, as a stream upload (the game's array, the event, the renderer's copy). */
+/* RPC vram poke: a rectangle set to one value, as a stream upload. */
 void pc_vram_transfer(int x, int y, int w, int h, void* data, int write);
 void pc_vram_poke(int x, int y, int w, int h, unsigned value)
 {
@@ -434,161 +443,13 @@ static void stream_event(int kind, int x, int y, int w, int h, const void* paylo
     }
 }
 /* Each vsync (pc_tick, before the RPC poll): the completed frame's digest is latched. */
-static void vcheck_vsync(void);
 static void stream_vsync(void)
 {
     pc_hwc_post(); /* (the renderer has the records before the frame is presented: the present request posts them anyway) */
-    vcheck_vsync();
     if (vcen.on)
         vcen_rect(VC_DISPLAY, display_x, display_y, display_w, display_h), ++vcen.frames;
     stream.last = stream.frame, stream.last_events = stream.events;
     stream.frame = 0xcbf29ce484222325ull, stream.events = 0, stream.draws = 0, ++stream.frames;
-}
-/* ROOD_VRAM_STREAM_CHECK=1 (T5 S1): the completeness proof of the stream. A shadow array is built from the stream's commands
- * alone (upload, fill, copy; the draws never touch it) and compared with native VRAM each vsync over every pixel the CPU has not
- * touched since a command last wrote it. `taint` marks the pixels the GPU read-back replaced (gpu_hw.c pixels_to_vram ->
- * pc_vram_taint), carried by copies and cleared by uploads and fills. An untainted pixel that differs is a writer the stream
- * does not have. Debug only: 3 MB and a pass of 512 K pixels a vsync. */
-static struct {
-    int on, rebase;
-    uint16_t* shadow;
-    uint8_t* taint;
-    unsigned long long bad_pixels;
-    unsigned checked, bad_frames;
-    int first_bad[6];
-    unsigned long long rv_miss, rv_raster, rv_miss_cell[128], rv_raster_cell[128]; /* renderer VRAM (gpu_hw.c, T5 S2) against the game's: untainted / tainted pixels that differ, summed over vsyncs */
-    unsigned long long bad_cell[128]; /* by 64x64 block of VRAM: cell = y / 64 * 16 + x / 64 */
-} vcheck __attribute__((section(".data.rood_host"))) = { -1 };
-static int vcheck_on(void)
-{
-    if (vcheck.on < 0) {
-        vcheck.on = getenv("ROOD_VRAM_STREAM_CHECK") != NULL;
-        if (vcheck.on) {
-            vcheck.shadow = malloc(sizeof vram);
-            vcheck.taint = calloc(1024 * 512, 1);
-            memcpy(vcheck.shadow, vram, sizeof vram);
-        }
-    }
-    return vcheck.on;
-}
-/* A state restore or a GPU read-back replaced VRAM from outside the commands: the shadow starts again from it. */
-void pc_vram_stream_rebase(void)
-{
-    if (vcheck_on())
-        vcheck.rebase = 1;
-}
-/* gpu_hw.c copied the GPU target's picture into native VRAM (the stale areas): not the stream's, so not compared. */
-void pc_vram_taint(int x0, int y0, int x1, int y1)
-{
-    if (vcheck_on())
-        for (int y = y0; y < y1; y++)
-            memset(vcheck.taint + y * 1024 + x0, 1, (size_t)(x1 - x0));
-}
-static void vcheck_write(int x, int y, int w, int h, const uint16_t* source, int kind, const int* extra)
-{
-    if (!vcheck_on() || w <= 0 || h <= 0)
-        return;
-    uint16_t* sh = vcheck.shadow;
-    uint8_t* tn = vcheck.taint;
-    if (kind == 1) { /* upload: the rectangle as given (pc_vram_transfer checked its bounds) */
-        for (int row = 0; row < h; row++) {
-            memcpy(sh + (y + row) * 1024 + x, source + (size_t)row * w, (size_t)w * 2);
-            memset(tn + (y + row) * 1024 + x, 0, (size_t)w);
-        }
-    } else if (kind == 3 || kind == 4) { /* fill (ClearImage's aligned fill wraps; the exact rectangle clips) */
-        uint16_t color = (uint16_t)((extra[0] >> 3) | ((extra[1] >> 3) << 5) | ((extra[2] >> 3) << 10));
-        if (kind == 3) {
-            x &= 0x3f0, y &= 0x1ff, w = ((w & 0x3ff) + 0xf) & ~0xf, h &= 0x1ff;
-            for (int row = 0; row < h; row++)
-                for (int col = 0; col < w; col++) {
-                    int i = ((y + row) & 511) * 1024 + ((x + col) & 1023);
-                    sh[i] = color, tn[i] = 0;
-                }
-        } else {
-            int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y, x1 = x + w > 1024 ? 1024 : x + w, y1 = y + h > 512 ? 512 : y + h;
-            for (int row = y0; row < y1; row++)
-                for (int col = x0; col < x1; col++)
-                    sh[row * 1024 + col] = color, tn[row * 1024 + col] = 0;
-        }
-    }
-}
-static void vcheck_copy(unsigned sx, unsigned sy, unsigned dx, unsigned dy, unsigned w, unsigned h)
-{
-    if (!vcheck_on())
-        return;
-    for (unsigned y = 0; y < h; ++y)
-        for (unsigned x = 0; x < w; x += 16) {
-            uint16_t block[16];
-            uint8_t taints[16];
-            unsigned count = w - x < 16 ? w - x : 16;
-            for (unsigned j = 0; j < count; ++j) {
-                int i = ((sy + y) & 511) * 1024 + ((sx + x + j) & 1023);
-                block[j] = vcheck.shadow[i], taints[j] = vcheck.taint[i];
-            }
-            for (unsigned j = 0; j < count; ++j) {
-                int i = ((dy + y) & 511) * 1024 + ((dx + x + j) & 1023);
-                if (!mask_check || !(vcheck.shadow[i] & 0x8000))
-                    vcheck.shadow[i] = block[j] | (mask_set ? 0x8000 : 0), vcheck.taint[i] = taints[j];
-            }
-        }
-}
-static void vcheck_vsync(void)
-{
-    if (!vcheck_on())
-        return;
-    if (vcheck.rebase) { /* a restore: start again from native VRAM */
-        memcpy(vcheck.shadow, vram, sizeof vram);
-        memset(vcheck.taint, 0, 1024 * 512);
-        vcheck.rebase = 0;
-        return;
-    }
-    int box[4] = { 1024, 512, -1, -1 };
-    unsigned long long bad = 0;
-    for (int i = 0; i < 1024 * 512; i++)
-        if (!vcheck.taint[i] && vcheck.shadow[i] != vram[i]) {
-            ++bad;
-            int x = i & 1023, y = i >> 10;
-            ++vcheck.bad_cell[y / 64 * 16 + x / 64];
-            box[0] = x < box[0] ? x : box[0], box[1] = y < box[1] ? y : box[1];
-            box[2] = x > box[2] ? x : box[2], box[3] = y > box[3] ? y : box[3];
-        }
-    {
-        extern const uint16_t* pc_hw_renderer_vram(void) __attribute__((weak));
-        const uint16_t* rv = pc_hw_renderer_vram ? pc_hw_renderer_vram() : NULL;
-        for (int i = 0; rv && i < 1024 * 512; i++)
-            if (rv[i] != vram[i]) {
-                int c = (i >> 10) / 64 * 16 + (i & 1023) / 64;
-                if (vcheck.taint[i])
-                    ++vcheck.rv_raster, ++vcheck.rv_raster_cell[c];
-                else
-                    ++vcheck.rv_miss, ++vcheck.rv_miss_cell[c];
-            }
-    }
-    ++vcheck.checked;
-    if (bad) {
-        if (!vcheck.bad_frames++)
-            vcheck.first_bad[0] = (int)stream.frames, memcpy(vcheck.first_bad + 1, box, sizeof box), vcheck.first_bad[5] = (int)bad;
-        vcheck.bad_pixels += bad;
-        memcpy(vcheck.shadow, vram, sizeof vram); /* one report per cause, not one per frame after it */
-    }
-    const char* path = getenv("ROOD_VRAM_STREAM_CHECK_OUT"); /* the cell tables, rewritten every 60 vsyncs (a lane reads the last) */
-    FILE* f = path && vcheck.checked % 60 == 0 ? fopen(path, "w") : NULL;
-    if (f) {
-        fprintf(f, "{\"frames\":%u,\"bad_pixels\":%llu,\"bad_cell\":{", vcheck.checked, vcheck.bad_pixels);
-        for (int c = 0, n = 0; c < 128; c++)
-            if (vcheck.bad_cell[c])
-                fprintf(f, "%s\"%d,%d\":%llu", n++ ? "," : "", c % 16 * 64, c / 16 * 64, vcheck.bad_cell[c]);
-        fprintf(f, "},\"rv_miss\":%llu,\"rv_raster\":%llu,\"rv_miss_cell\":{", vcheck.rv_miss, vcheck.rv_raster);
-        for (int c = 0, n = 0; c < 128; c++)
-            if (vcheck.rv_miss_cell[c])
-                fprintf(f, "%s\"%d,%d\":%llu", n++ ? "," : "", c % 16 * 64, c / 16 * 64, vcheck.rv_miss_cell[c]);
-        fprintf(f, "},\"rv_raster_cell\":{");
-        for (int c = 0, n = 0; c < 128; c++)
-            if (vcheck.rv_raster_cell[c])
-                fprintf(f, "%s\"%d,%d\":%llu", n++ ? "," : "", c % 16 * 64, c / 16 * 64, vcheck.rv_raster_cell[c]);
-        fprintf(f, "}}\n");
-        fclose(f);
-    }
 }
 /* RPC vram_stream {reset}: the running digest starts again (a route whose first frames are not exact, a game reaching its scene unpaced, takes its digest from where it is). */
 void pc_vram_stream_reset(void)
@@ -600,12 +461,9 @@ int pc_vram_stream_json(char* out, int size)
 {
     extern struct { unsigned long long replays, valid, invalid_overlap, invalid_count; } pc_hw_stats __attribute__((weak));
     int n = snprintf(out, (size_t)size,
-        "{\"frames\":%u,\"frame\":{\"events\":%u,\"hash\":\"%016llx\"},\"total\":{\"events\":%u,\"hash\":\"%016llx\"},"
-        "\"check\":{\"on\":%d,\"frames\":%u,\"bad_frames\":%u,\"bad_pixels\":%llu,\"first_bad\":[%d,%d,%d,%d,%d,%d]}}",
+        "{\"frames\":%u,\"frame\":{\"events\":%u,\"hash\":\"%016llx\"},\"total\":{\"events\":%u,\"hash\":\"%016llx\"}}",
         stream.frames, stream.last_events, (unsigned long long)stream.last, stream.total_events,
-        (unsigned long long)stream.total, vcheck.on > 0, vcheck.checked, vcheck.bad_frames, vcheck.bad_pixels,
-        vcheck.first_bad[0], vcheck.first_bad[1], vcheck.first_bad[2], vcheck.first_bad[3], vcheck.first_bad[4],
-        vcheck.first_bad[5]);
+        (unsigned long long)stream.total);
     if (n > 2 && &pc_hw_stats && n + 280 < size) { /* + "renderer": the replay statistics (gpu_hw.c) */
         n -= 1;
         n += snprintf(out + n, (size_t)(size - n),
@@ -631,10 +489,9 @@ int pc_vram_stream_json(char* out, int size)
  *                                blended into a 16-bit image), written once by the system load and never drawn into;
  *   the button cells (776, 128, 8 x 16)  the field UI sheet's ○ and ×: button_roles.c's polygon walk asks whether both cells hold a picture.
  * All four are areas no primitive draws into. A window is filled from what the write's own pixels say (an upload's rows, a fill's colour); a copy
- * into one takes its rows from the array (the only reader left here; ROOD_VRAM_WINDOW_CHECK counts them, none in the routes). A read of a rectangle
- * that lies inside a window is served from it unless a primitive's pixels have been in that window since a write covered all of it (win_hit);
- * anything else reads the array as before. ROOD_VRAM_WINDOW_CHECK=1
- * compares every served read with the array and reports a difference (the proof that the windows are the array's words) and counts at exit. */
+ * into one has its destination rows read from the renderer's texture memory once the copy is applied there (win_load; none in the routes). A read of a rectangle
+ * that lies inside a window is served from it unless a primitive's pixels have been in that window since a write covered all of it (win_hit); anything
+ * else is read from the renderer's texture memory. */
 enum { WIN_CLUT_227, WIN_CLUT_511, WIN_FONT, WIN_BUTTONS, WINDOWS };
 static const struct { int x, y, w, h; } win_rect[WINDOWS] = { { 768, 227, 256, 1 }, { 640, 511, 256, 1 }, { 832, 0, 64, 144 }, { 776, 128, 8, 16 } };
 #define WIN_WORDS (256 + 256 + 64 * 144 + 8 * 16)
@@ -647,24 +504,6 @@ static uint16_t* win_px(int i)
 }
 /* The ○ and × cells' words, 8 a row, 16 rows (button_roles.c reads them in place of the array). */
 const uint16_t* pc_vram_button_cells(void) { return win_px(WIN_BUTTONS); }
-static struct {
-    int on;
-    unsigned long long served, fell_back, differ, from_array;
-} win_stat __attribute__((section(".data.rood_host"))) = { -1 };
-static void win_report(void)
-{
-    fprintf(stderr, "[vram] windows: %llu reads served, %llu fell back to the array, %llu differ from it, %llu words copied in from the array\n",
-        win_stat.served, win_stat.fell_back, win_stat.differ, win_stat.from_array);
-}
-static int win_check(void)
-{
-    if (win_stat.on < 0) {
-        win_stat.on = getenv("ROOD_VRAM_WINDOW_CHECK") != NULL;
-        if (win_stat.on)
-            atexit(win_report);
-    }
-    return win_stat.on;
-}
 /* A primitive's pixels (inclusive): a window they meet is not what a read may serve until a write covers all of it. */
 static void win_note_drawn(int x0, int y0, int x1, int y1)
 {
@@ -672,7 +511,7 @@ static void win_note_drawn(int x0, int y0, int x1, int y1)
         if (x0 < win_rect[i].x + win_rect[i].w && x1 >= win_rect[i].x && y0 < win_rect[i].y + win_rect[i].h && y1 >= win_rect[i].y)
             win_hit[i] = 1;
 }
-/* The rectangle (x, y, w, h) was written: its rows (`rows`, w apart) or one colour, into every window it meets; or, from the array (a copy). */
+/* The rectangle (x, y, w, h) was written: its rows (`rows`, w apart) or one colour, into every window it meets. */
 static void win_write(int x, int y, int w, int h, const uint16_t* rows, int colour)
 {
     for (int i = 0; i < WINDOWS; i++) {
@@ -684,16 +523,8 @@ static void win_write(int x, int y, int w, int h, const uint16_t* rows, int colo
             win_hit[i] = 0; /* (the whole window written: the primitives' pixels there are gone) */
         for (int row = y0; row < y1; row++) {
             uint16_t* dst = win_px(i) + (size_t)(row - win_rect[i].y) * (size_t)win_rect[i].w + (size_t)(x0 - win_rect[i].x);
-            for (int col = x0; col < x1; col++, dst++) {
-                if (rows)
-                    *dst = rows[(size_t)(row - y) * (size_t)w + (size_t)(col - x)];
-                else if (colour >= 0)
-                    *dst = (uint16_t)colour;
-                else {
-                    *dst = vram[row * 1024 + col];
-                    ++win_stat.from_array;
-                }
-            }
+            for (int col = x0; col < x1; col++, dst++)
+                *dst = rows ? rows[(size_t)(row - y) * (size_t)w + (size_t)(col - x)] : (uint16_t)colour;
         }
     }
 }
@@ -711,6 +542,26 @@ static void win_reload(const uint16_t* image)
                 (size_t)win_rect[i].w * sizeof(uint16_t));
     }
 }
+/* A copy into the rectangle (x, y, w, h) was applied by the renderer (posted before this call): the windows it meets are read from the renderer's texture memory.
+ * The copy's rectangle may wrap (a window is then read whatever the rectangle was). */
+static void win_load(int x, int y, int w, int h, int wraps)
+{
+    for (int i = 0; i < WINDOWS; i++) {
+        int whole = x <= win_rect[i].x && y <= win_rect[i].y && x + w >= win_rect[i].x + win_rect[i].w && y + h >= win_rect[i].y + win_rect[i].h;
+        if (!wraps && (x >= win_rect[i].x + win_rect[i].w || x + w <= win_rect[i].x || y >= win_rect[i].y + win_rect[i].h || y + h <= win_rect[i].y))
+            continue;
+        if (!pc_hwc_texmem_read(win_rect[i].x, win_rect[i].y, win_rect[i].w, win_rect[i].h, win_px(i)))
+            memset(win_px(i), 0, (size_t)win_rect[i].w * (size_t)win_rect[i].h * sizeof(uint16_t));
+        if (whole)
+            win_hit[i] = 0; /* (the whole window written: the primitives' pixels there are gone) */
+        else if (wraps) { /* (a wrapping copy: held back where the mask says a primitive drew) */
+            win_hit[i] = 0;
+            for (int c = win_rect[i].x >> 6; c <= (win_rect[i].x + win_rect[i].w - 1) >> 6; c++)
+                for (int b = win_rect[i].y >> 4; b <= (win_rect[i].y + win_rect[i].h - 1) >> 4; b++)
+                    win_hit[i] |= vram_drawn[c] >> b & 1;
+        }
+    }
+}
 /* The window a read lies in, or -1 (also -1 while a primitive's pixels are in that window: the array and the target part there). */
 static int win_of(int x, int y, int w, int h)
 {
@@ -723,23 +574,11 @@ static int win_of(int x, int y, int w, int h)
 static int win_read(int x, int y, int w, int h, uint16_t* data)
 {
     int i = win_of(x, y, w, h);
-    if (i < 0) {
-        if (win_check() && win_stat.fell_back < 12)
-            fprintf(stderr, "[vram] window miss: read %d,%d %dx%d\n", x, y, w, h);
-        ++win_stat.fell_back;
+    if (i < 0)
         return 0;
-    }
     for (int row = 0; row < h; row++)
         memcpy(data + (size_t)row * (size_t)w, win_px(i) + (size_t)(y + row - win_rect[i].y) * (size_t)win_rect[i].w + (size_t)(x - win_rect[i].x),
             (size_t)w * sizeof(uint16_t));
-    ++win_stat.served;
-    if (win_check())
-        for (int row = 0; row < h; row++)
-            if (memcmp(data + (size_t)row * (size_t)w, vram + (size_t)(y + row) * 1024 + (size_t)x, (size_t)w * sizeof(uint16_t))) {
-                if (!win_stat.differ++)
-                    fprintf(stderr, "[vram] window %d differs from the array at row %d of the read %d,%d %dx%d\n", i, row, x, y, w, h);
-                break;
-            }
     return 1;
 }
 static void vram_transfer(int x, int y, int w, int h, void* data, int write, int fenced)
@@ -749,31 +588,26 @@ static void vram_transfer(int x, int y, int w, int h, void* data, int write, int
         pc_unimplemented("VRAM rectangle out of bounds");
     }
     stream_event(write ? 1 : 2, x, y, w, h, write ? data : NULL, write ? (size_t)w * (size_t)h * 2 : 0);
-    if (write)
-        vcheck_write(x, y, w, h, data, 1, NULL);
     if (!write && win_read(x, y, w, h, data))
-        return; /* (an area no primitive draws into: nothing to fetch from the renderer, nothing to read from the array) */
-    if (!write && fenced && pc_hw_capture_read) {
-        pc_hwc_fence_sync(x, y, w, h); /* a read of the frame: the renderer has everything before it, and the target's pixels of exactly this rectangle are in VRAM when it returns */
+        return; /* (an area no primitive draws into: nothing to fetch from the renderer) */
+    if (!write && fenced && pc_hw_capture_read && w > 0 && h > 0 && pc_hwc_frame_read(x, y, w, h, data)) {
+        vram_note_readback(x, y, x + w - 1, y + h - 1); /* a read of the frame: the renderer has everything before it, and the target's pixels of exactly this rectangle are the answer (and now in its texture memory) */
+        return;
     }
-    for (int row = 0; row < h; row++) {
-        void* vp = vram + (y + row) * 1024 + x;
-        void* dp = (uint16_t*)data + row * w;
-        if (write)
-            memcpy(vp, dp, (size_t)w * 2);
-        else
-            memcpy(dp, vp, (size_t)w * 2);
+    if (!write) {
+        if (w > 0 && h > 0 && !pc_hwc_texmem_read(x, y, w, h, data)) /* the renderer's texture memory is the owner (the null renderer's too): the provider's layers answer */
+            memset(data, 0, (size_t)w * (size_t)h * 2);
+        return;
     }
-    if (write) {
+    {
         win_write(x, y, w, h, data, -1);
         vram_note_written(x, y, w, h);
         pc_hwc_vram_upload(x, y, w, h, data);
     }
 }
-/* Every VRAM transfer the game makes: an upload (write), or a read of the frame (StoreImage of what the renderer drew: the target's pixels are read back into the game's array
- * first), as it always was. */
+/* Every VRAM transfer the game makes: an upload (write), or a read of the frame (StoreImage of what the renderer drew: the target's pixels, as a capture reads them). */
 void pc_vram_transfer(int x, int y, int w, int h, void* data, int write) { vram_transfer(x, y, w, h, data, write, 1); }
-/* A read of an area no primitive draws into (a CLUT row, a menu strip the game uploaded): the game's array holds it exactly, so nothing is fetched from the renderer. */
+/* A read of an area no primitive draws into (a CLUT row, a menu strip the game uploaded): the texture memory holds it exactly, so the target is not read. */
 void pc_vram_read_area(int x, int y, int w, int h, void* data) { vram_transfer(x, y, w, h, data, 0, 0); }
 /* GPU fill (GP0 0x02) as the hardware does it: x is rounded down to 16
  * pixels, the width rounded up to 16, both wrapped to VRAM (1024 x 512).
@@ -781,7 +615,6 @@ void pc_vram_read_area(int x, int y, int w, int h, void* data) { vram_transfer(x
 void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b)
 {
     stream_event(3, x, y, w, h, (int[]) { r, g, b }, 3 * sizeof(int));
-    vcheck_write(x, y, w, h, NULL, 3, (int[]) { r, g, b });
     static int reported;
     if ((x < 0 || y < 0 || w < 0 || h < 0 || x + w > 1024 || y + h > 512) && !reported++)
         fprintf(stderr, "[gpu] VRAM fill %d,%d %dx%d wraps (hardware fill semantics)\n", x, y,
@@ -791,11 +624,6 @@ void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b)
     y &= 0x1ff;
     w = ((w & 0x3ff) + 0xf) & ~0xf;
     h &= 0x1ff;
-    uint64_t cost = pc_cost_begin();
-    for (int row = 0; row < h; row++)
-        for (int col = 0; col < w; col++)
-            vram[((y + row) & 511) * 1024 + ((x + col) & 1023)] = color;
-    pc_cost_end(PC_COST_RASTER, cost);
     /* Mirror as up to four in-range pieces of the wrapped rectangle. */
     for (int part = 0; part < 4; part++) {
         int px = part & 1 ? 0 : x, py = part & 2 ? 0 : y;
@@ -814,17 +642,11 @@ void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b)
 void pc_vram_rect(int x, int y, int w, int h, int r, int g, int b)
 {
     stream_event(4, x, y, w, h, (int[]) { r, g, b }, 3 * sizeof(int));
-    vcheck_write(x, y, w, h, NULL, 4, (int[]) { r, g, b });
     int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
     int x1 = x + w > 1024 ? 1024 : x + w, y1 = y + h > 512 ? 512 : y + h;
     if (x1 <= x0 || y1 <= y0)
         return;
     uint16_t color = (r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10);
-    uint64_t cost = pc_cost_begin();
-    for (int row = y0; row < y1; row++)
-        for (int col = x0; col < x1; col++)
-            vram[row * 1024 + col] = color;
-    pc_cost_end(PC_COST_RASTER, cost);
     win_write(x0, y0, x1 - x0, y1 - y0, NULL, color);
     vram_note_written(x0, y0, x1 - x0, y1 - y0);
     pc_hwc_mark(x0, y0, x1 - 1, y1 - 1);
@@ -850,6 +672,17 @@ int pc_display_rgb24;
 /* The target's pixels of the display rectangle for a screenshot or a checkpoint (pc_present_post CAPTURE), looked at in place of the game's array
  * where they cover it: the array is the game's state and is not written. NULL: the array alone. */
 static pc_rq_readback* display_view __attribute__((section(".data.rood_host"))) = NULL; /* host */
+/* The image the presenter shows when it does not show the target (the movie's 24-bit frames, no hardware renderer): the texture memory as the renderer has it, as a copy
+ * of every record made so far (hw_calls.c). With the target shown the presenter reads no image. */
+extern const uint16_t* pc_hw_renderer_vram(void) __attribute__((weak));
+static const uint16_t* present_vram(void)
+{
+    if (&pc_hw_active && pc_hw_active && !pc_display_rgb24)
+        return NULL;
+    return pc_hw_renderer_vram && (&pc_hw_store && pc_hw_store || &pc_hw_active && pc_hw_active) ? pc_hw_renderer_vram() : NULL;
+}
+static int display_row_at __attribute__((section(".data.rood_host"))) = -1;
+static uint16_t display_row[1024] __attribute__((section(".bss.rood_host")));
 static uint16_t display_word(int y, int x)
 {
     y &= 511, x &= 1023;
@@ -859,10 +692,17 @@ static uint16_t display_word(int y, int x)
             if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3])
                 return display_view->rect[i].pixels[(size_t)(y - r[1]) * (size_t)r[2] + (size_t)(x - r[0])];
         }
-    return vram[y * 1024 + x];
+    if (display_row_at != y) { /* the texture memory's row, read once for the pixels of a picture's row (display_pixel starts each row afresh) */
+        if (!pc_hwc_texmem_read(0, y, 1024, 1, display_row))
+            memset(display_row, 0, sizeof display_row);
+        display_row_at = y;
+    }
+    return display_row[x];
 }
 static void display_pixel(int x, int y, unsigned char* rgb)
 {
+    if (x == 0)
+        display_row_at = -1;
     if (pc_display_rgb24) {
         int byte = display_x * 2 + x * 3;
         for (int i = 0; i < 3; i++, byte++) {
@@ -965,7 +805,7 @@ static void present_checkpoint(void)
     pc_present_now();
     if (pc_hw_capture_read) {
         pc_rq_readback capture = { 0 };
-        pc_present_post(&(pc_present_request) { .kind = PC_PRESENT_CAPTURE, .vram = vram, .x = display_x, .y = display_y, .w = display_w, .h = display_h, .capture = &capture });
+        pc_present_post(&(pc_present_request) { .kind = PC_PRESENT_CAPTURE, .vram = NULL, .x = display_x, .y = display_y, .w = display_w, .h = display_h, .capture = &capture });
         display_view = &capture;
         pc_present_now();
         display_view = NULL;
@@ -1817,36 +1657,21 @@ static void commands(uint32_t* p, unsigned n)
             unsigned w = ((p[i + 3] - 1) & 1023) + 1;
             unsigned h = (((p[i + 3] >> 16) - 1) & 511) + 1;
             stream_event(5, (int)dx, (int)dy, (int)w, (int)h, (int[]) { (int)sx, (int)sy }, 2 * sizeof(int));
-            vcheck_copy(sx, sy, dx, dy, w, h);
-            for (unsigned y = 0; y < h; ++y)
-                for (unsigned x = 0; x < w; x += 16) {
-                    uint16_t block[16];
-                    unsigned count = w - x < 16 ? w - x : 16;
-                    for (unsigned j = 0; j < count; ++j)
-                        block[j] = vram[((sy + y) & 511) * 1024 + ((sx + x + j) & 1023)];
-                    for (unsigned j = 0; j < count; ++j) {
-                        uint16_t* dst =
-                            &vram[((dy + y) & 511) * 1024 + ((dx + x + j) & 1023)];
-                        if (!mask_check || !(*dst & 0x8000))
-                            *dst = block[j] | (mask_set ? 0x8000 : 0);
-                    }
-                }
-            if (dx + w <= 1024 && dy + h <= 512)
-                win_write((int)dx, (int)dy, (int)w, (int)h, NULL, -1); /* (a copy into a window takes its rows from the array) */
-            else
-                win_reload(vram);
             {   /* (a copy out of a drawn cell is no more exact than its source) */
-                int drawn = 0;
+                int drawn = 0, read_back = 0;
                 for (int c = (int)sx >> 6; c <= (int)(sx + w - 1) >> 6 && c < 16; c++)
                     for (int b = (int)sy >> 4; b <= (int)(sy + h - 1) >> 4 && b < 32; b++)
-                        drawn |= vram_drawn[c] >> b & 1;
+                        drawn |= vram_drawn[c] >> b & 1, read_back |= vram_readback[c] >> b & 1;
                 if (drawn)
                     vram_note_drawn((int)dx, (int)dy, (int)(dx + w - 1), (int)(dy + h - 1));
                 else
                     vram_note_written((int)dx, (int)dy, (int)w, (int)h);
+                if (read_back)
+                    vram_note_readback((int)dx, (int)dy, (int)(dx + w - 1), (int)(dy + h - 1));
             }
             pc_hwc_mark(dx, dy, dx + w - 1, dy + h - 1);
             pc_hwc_vram_copy((int)sx, (int)sy, (int)dx, (int)dy, (int)w, (int)h, (int)mask_set, mask_check ? 1 : 0);
+            win_load((int)dx, (int)dy, (int)w, (int)h, dx + w > 1024 || dy + h > 512); /* (a copy into a window: the renderer's rows, now that it has applied the copy) */
             i += 4;
             continue;
         }
@@ -2339,7 +2164,7 @@ int pc_capture_display(const char* path, int* width, int* height)
      * into the VRAM array (the game's state: a state hash or a save state taken after a screenshot equals one taken without). */
     pc_rq_readback capture = { 0 };
     if (pc_hw_capture_read) {
-        pc_present_post(&(pc_present_request) { .kind = PC_PRESENT_CAPTURE, .vram = vram, .x = display_x, .y = display_y, .w = display_w, .h = display_h, .capture = &capture });
+        pc_present_post(&(pc_present_request) { .kind = PC_PRESENT_CAPTURE, .vram = NULL, .x = display_x, .y = display_y, .w = display_w, .h = display_h, .capture = &capture });
         display_view = &capture;
     }
     FILE* f = fopen(path, "wb");
@@ -2362,7 +2187,7 @@ int pc_capture_display(const char* path, int* width, int* height)
     return fclose(f) ? -1 : 0;
 }
 /* Present the current frame again (paused developer view). */
-void pc_window_redraw(void) { pc_window_frame(vram, display_x, display_y, display_w, display_h); }
+void pc_window_redraw(void) { pc_window_frame(present_vram(), display_x, display_y, display_w, display_h); }
 /* Battle charging skip (charge_skip.c): this vsync judged (before its pacing),
  * and whether it is presented. */
 extern void pc_charge_skip_vsync(void) __attribute__((weak));
@@ -2427,7 +2252,7 @@ static void tick_frame_work(void)
         return;
     }
     /* The images of this vsync, and its fractions when interpolating, are the present service's (present_service.h). */
-    pc_present_post(&(pc_present_request) { PC_PRESENT_FRAME, vram, display_x, display_y, display_w, display_h });
+    pc_present_post(&(pc_present_request) { PC_PRESENT_FRAME, present_vram(), display_x, display_y, display_w, display_h });
 }
 
 /* What the game is in, for host features that only belong in play (post.h:

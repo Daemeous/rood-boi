@@ -175,7 +175,7 @@ int pc_hw_photo_restore_now(void)
 #endif
     /* Guest VRAM has already rewound. Resync only the sampled texture before
      * restoring the full-resolution backing targets and recording history. */
-    resync_from_game(); /* (the sampled texture from the game's array) */
+    pc_hw_resync(NULL, NULL); /* (the sampled texture from the renderer's texture memory, which the rewind's resync has made the mark's) */
 #ifdef ROOD_VULKAN
     if (photo_picture->vulkan) {
         if (!pc_vk_on() || !pc_vk_hw_photo_restore())

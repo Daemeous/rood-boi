@@ -195,7 +195,7 @@ paths = ["pc/src/gpu_hw.c", "pc/src/render.*", "pc/src/render_gl.h", "pc/src/gl_
          "pc/shaders/vulkan/hw*", "pc/shaders/vulkan/native*", "pc/shaders/vulkan/vram.glsl",
          "pc/shaders/vulkan/upload.*", "pc/shaders/vulkan/present_vram.frag", "pc/shaders/vulkan/fullscreen.vert",
          "pc/shaders/vulkan/scaled.frag", "pc/shaders/vulkan/downsample.*", "pc/shaders/vulkan/brightness.*",
-         "pc/third_party/glslang/*"]
+         "pc/src/tex_provider.*", "pc/src/hw_calls.c", "pc/third_party/glslang/*"]
 suites = ["@render"]
 
 # ---- the present frame header, canary, guards, service and jitter harness ----

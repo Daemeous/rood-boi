@@ -51,6 +51,11 @@ void pc_tex_written_as(pc_tex_versions* versions, int x, int y, int w, int h, in
  * from `pixels` (the rectangle's rows in order, w per row) in place of being read from the image again; call before writing them into the image. A rectangle
  * that wraps, or no pixels, is a plain write. */
 void pc_tex_uploaded(pc_tex_versions* versions, int x, int y, int w, int h, const uint16_t* pixels);
+/* The halfwords of a rectangle, wrapping at the edges, rows in order, read from the 16-bit layers (mask bit included): the inverse of pc_tex_uploaded. */
+void pc_tex_read(pc_tex_view view, int x, int y, int w, int h, uint16_t* out);
+/* The store back to an all-zero image's state (every version moves on), and an image given to it as its non-zero 64 x 16 cells, each fed as an upload. */
+void pc_tex_reset(pc_tex_versions* versions);
+void pc_tex_feed_cells(pc_tex_versions* versions, const uint16_t* image);
 /* ROOD_TEX_CHECK: after the pixels are in the image, whether what the last pc_tex_uploaded made equals what the image decodes to (differences counted). */
 long pc_tex_feed_verify(pc_tex_view view);
 /* ROOD_TEX_CHECK, at exit: every band and palette the store keeps as current equals what the image decodes to (count of those that differ). */

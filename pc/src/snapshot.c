@@ -336,8 +336,7 @@ extern char* pc_game_stack(size_t* size); /* boot_runtime.c */
 extern void pc_game_stack_entered(void);  /* boot_runtime.c: Windows' stack bounds for it */
 extern void pc_input_rewound(void) __attribute__((weak)); /* input_record.c */
 extern void pc_tick_resumed(void);        /* boot_runtime.c: the rest of a resumed vsync */
-extern const uint16_t* pc_native_vram(void);
-extern uint64_t pc_vram_transfer_digest(uint64_t seed); /* boot_runtime.c: the game's array less the cells a primitive drew in (T5-6) */
+extern uint64_t pc_vram_transfer_digest(uint64_t seed); /* boot_runtime.c: the texture memory less the cells a primitive drew in (T5-6) */
 /* Subsystems with state outside those ranges (weak: absent in some builds). */
 extern void pc_sound_lock(void) __attribute__((weak)), pc_sound_unlock(void) __attribute__((weak)); /* audio_output.c */
 extern int pc_spu_state_size(void) __attribute__((weak));
@@ -353,6 +352,7 @@ extern void pc_cd_release(void) __attribute__((weak));    /* cd_drive.c: close i
 extern const uint16_t* pc_texmem_state_view(void) __attribute__((weak));          /* boot_runtime.c: the game's texture memory, to save */
 extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak)); /* boot_runtime.c: put a saved one back (the renderer's follows by the resync) */
 extern void pc_hwc_resync(void) __attribute__((weak));
+extern void pc_hwc_resync_texmem(const uint16_t* image, const uint8_t* picture) __attribute__((weak)); /* hw_cmd.c: the same from a state's texture memory */
 extern void pc_hwc_resync_picture(const uint8_t* picture) __attribute__((weak));     /* gpu_hw.c: the target from native VRAM */
 extern void pc_hw_forget_timeline(void) __attribute__((weak)); /* gpu_hw.c: what the host held for the frame the game was in */
 extern void pc_scene_forget_camera(void) __attribute__((weak)); /* scene_capture.c */
@@ -393,26 +393,14 @@ static int ranges(range* out)
     return n;
 }
 
-/* Oracle consumers share the snapshot's range list, including external VRAM. */
+/* Oracle consumers share the snapshot's range list. The texture memory is not one of the ranges: the oracle's digest of it is pc_vram_transfer_digest. */
 int pc_state_ranges(pc_state_range* out, int max)
 {
     range r[MAX_RANGES];
-    int n = ranges(r), count = n;
-    uintptr_t vram = (uintptr_t)pc_native_vram();
-    int inside = 0;
-    for (int i = 0; i < n; i++) {
-        if (out && i < max)
-            out[i] = (pc_state_range) { r[i].start, r[i].size, r[i].name };
-        uintptr_t start = (uintptr_t)r[i].start;
-        inside |= vram >= start && vram - start <= r[i].size
-            && 1024 * 512 * 2 <= r[i].size - (vram - start);
-    }
-    if (vram && !inside) {
-        if (out && n < max)
-            out[n] = (pc_state_range) { (char*)vram, 1024 * 512 * 2, "vram" };
-        ++count;
-    }
-    return count;
+    int n = ranges(r);
+    for (int i = 0; i < n && out && i < max; i++)
+        out[i] = (pc_state_range) { r[i].start, r[i].size, r[i].name };
+    return n;
 }
 
 static uint64_t fnv(const void* data, size_t size, uint64_t h)
@@ -977,8 +965,10 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
         pc_hw_forget_timeline();
     if (pc_scene_forget_camera)
         pc_scene_forget_camera(); /* (a resumed state keeps no camera: the next frame sets it) */
-    if (have_picture && pc_hwc_resync_picture)
-        pc_hwc_resync_picture(restored_picture); /* (the target as it was saved: the cells a primitive drew in are stale again) */
+    if (have_texmem && pc_hwc_resync_texmem) /* (the renderer's store is rebuilt from the state's cells; the target as it was saved: the cells a primitive drew in are stale again) */
+        pc_hwc_resync_texmem(restored_texmem, have_picture ? restored_picture : NULL);
+    else if (have_picture && pc_hwc_resync_picture)
+        pc_hwc_resync_picture(restored_picture);
     else if (pc_hwc_resync)
         pc_hwc_resync();
     return stack_image;

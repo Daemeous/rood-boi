@@ -98,8 +98,8 @@ int LoadImage(RECT* r, u_long* p)
 /* Synchronous variant (waits for the GPU first); host transfers already are.
  * MENUE (Quick Manual) loads its pages with it. */
 int LoadImage2(RECT* r, u_long* p) { return LoadImage(r, p); }
-/* The game's two kinds of VRAM read (what StoreImage was, split by what is read): a transfer area, which the game's array holds exactly, and the drawn frame, which the renderer
- * reads back into it first. The three frame readers (TITLE's two title-picture rectangles, MENU5's map-background backup) call pc_frame_read; every other read is pc_vram_read. */
+/* The game's two kinds of VRAM read (what StoreImage was, split by what is read): a transfer area, which the texture memory holds exactly, and the drawn frame, which the renderer
+ * reads back from the target. The three frame readers (TITLE's two title-picture rectangles, MENU5's map-background backup) call pc_frame_read; every other read is pc_vram_read. */
 extern void pc_vram_read_area(int, int, int, int, void*);
 int pc_vram_read(RECT* r, u_long* p)
 {

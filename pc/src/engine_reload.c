@@ -9,8 +9,8 @@
  * what the overlay showed. The GPU (device, context, every resource), Dear
  * ImGui, the gamepads and the Lua plugins are shut down here and started
  * again by the next library, as at a resumed save state: it rebuilds what
- * it derives from the game (pc_hwc_resync: the hardware target from native
- * VRAM). */
+ * it derives from the game; the texture memory, which is the renderer's, is
+ * carried as an image and fed back (pc_hwc_resync_texmem). */
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +21,8 @@
 /* engine_host.c */
 extern int pc_engine_carry_put(const char* name, const void* data, size_t size);
 extern void* pc_engine_carry_take(const char* name, size_t* size);
+extern int pc_hwc_texmem_view(uint16_t* out);                                          /* hw_cmd.c: the renderer's texture memory, from the provider's layers */
+extern void pc_hwc_resync_texmem(const uint16_t* image, const uint8_t* picture);     /* hw_cmd.c: the renderer's store rebuilt from an image */
 /* the engine's own */
 extern SDL_Window* pc_window_unload(int* enabled, int* run_fast);
 extern void pc_window_adopt(SDL_Window* kept);
@@ -111,6 +113,11 @@ int rood_engine_unload(char* why, int size)
         pc_engine_carry_put("fog", fog, (size_t)fog_size);
     }
     free(fog);
+    /* The texture memory is the renderer's (its provider's layers, in this library): it crosses in the carry store (every record the game posted is applied first). */
+    uint16_t* texmem = malloc(1024 * 512 * sizeof *texmem);
+    if (texmem && pc_hwc_texmem_view(texmem))
+        pc_engine_carry_put("texmem", texmem, 1024 * 512 * sizeof *texmem);
+    free(texmem);
     /* The renderer thread runs in this library: what the game posted is applied, then it ends (the library loaded next starts its own). */
     pc_hwc_flush();
     pc_rt_stop();
@@ -154,5 +161,10 @@ void rood_engine_resume(void)
     if (w)
         pc_overlay_restore(w->overlay_visible, w->editor);
     free(w);
-    pc_hwc_resync(); /* the hardware VRAM target from native VRAM, as after a resumed save state */
+    uint16_t* texmem = pc_engine_carry_take("texmem", &n);
+    if (texmem && n == 1024 * 512 * sizeof *texmem)
+        pc_hwc_resync_texmem(texmem, NULL); /* the texture memory and the hardware VRAM target from it, as after a resumed save state */
+    else
+        pc_hwc_resync(); /* (nothing carried: the renderer's own) */
+    free(texmem);
 }

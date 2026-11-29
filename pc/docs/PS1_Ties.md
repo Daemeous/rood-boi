@@ -36,23 +36,23 @@ path exists next to the PS1 one), **native**.
 
 | ID | Tie | Player feels | Status | Size to replace | Depends on |
 |---|---|---|---|---|---|
-| T1 | The game's loop blocks in `VSync`; host work runs inside it, on one thread | Frame hitches stall sound and input; no unlocked frame rate | PS1 | very large | T4, T7, T13 |
+| T1 | The game's loop blocks in `VSync`; host work runs inside it, on one thread | Frame hitches stall sound and input; no unlocked frame rate | partly: the renderer can run on its own thread (setting render_thread, off by default; 2026-11-29 velocity note) | very large | T4, T7, T13 |
 | T2 | Logic runs at 30 or 20 per second; the host interpolates some things, paced to the display | Characters smooth, HUD, menus and many effects step at 30 | partly | large | T1, T4 |
 | T3 | Wall-clock time read as PS1 "scanlines" | Done 2026-11-08 | native | done | none |
-| T4 | GPU packets and ordering tables built in RAM, then walked | Draw order and effects follow PS1 rules; widescreen and 2D compromises | partly | very large | T13, T14 |
-| T5 | Textures and palettes live in a 1024 x 512 16-bit VRAM; a CPU rasterizer still runs | Texture size, 256-colour limits, palette animation | partly | large | T4 |
+| T4 | GPU packets and ordering tables built in RAM, then walked | Draw order and effects follow PS1 rules; widescreen and 2D compromises | native but for `lift_bridge` 3 (no packets or ordering tables) | very large | T13, T14 |
+| T5 | Textures and palettes live in a 1024 x 512 16-bit VRAM; a CPU rasterizer still runs | Texture size, 256-colour limits, palette animation | partly: textures and palettes native, CPU rasterizer gone; the array remains | large | T4 |
 | T6 | 320 x 224 display area, never-cleared frame buffer, 4:3 assumptions | Widescreen is a set of fixes on a 4:3 game | partly | large | T4, T7 |
 | T7 | The GTE (3D maths coprocessor) as a global register state machine | Nothing directly | native (no shared register state) | done | none |
-| T8 | 2D, text and effects drawn as packets (the classic UI, most effect plugins) | Original look; steps at 30; no real hi-res UI unless the modern layer is on | partly | very large | T4, T5 |
+| T8 | 2D, text and effects drawn as packets (the classic UI, most effect plugins) | Original look; steps at 30; no real hi-res UI unless the modern layer is on | mostly native (no packet writes) | very large | T4, T5 |
 | T9 | Disc read by sector number from a raw disc image, through the PS1 load queue | "NOW LOADING" and load times of the original design; needs the user's disc image | PS1 | large | T10, T12 |
 | T10 | Overlays: fixed RAM slots, statics reset on load, entry by long jump | Nothing directly (loading screens exist because of it) | PS1 | large | T9, T12 |
 | T11 | The build still links the PS1 symbol map and reads the original executable | Nothing directly | PS1 | large | T13, T15 |
-| T12 | 2 MB fixed RAM at `0x80000000`, a 970 KB game heap, a stack below 2 GB | Hard limits; nothing can grow | PS1 | very large | T13 |
-| T13 | 4-byte "guest pointers" and PS1-layout structs | Nothing directly | PS1 | very large | none |
-| T14 | The 1 KB scratchpad used as shared game memory | Nothing directly | PS1 | large | T13 |
-| T15 | Globals at PS1 addresses; code named after addresses; raw memory in Zig | Nothing directly | PS1 | very large | T13 |
+| T12 | 2 MB fixed RAM at `0x80000000`, a 970 KB game heap, a stack below 2 GB | Hard limits; nothing can grow | partly: the 2 MB RAM block is gone (S9 step 6); the fixed heap remains | very large | T13 |
+| T13 | 4-byte "guest pointers" and PS1-layout structs | Nothing directly | mostly native: guest pointers 0; `byte_offset_access` 346 left | very large | none |
+| T14 | The 1 KB scratchpad used as shared game memory | Nothing directly | native (scratchpad 0) | large | T13 |
+| T15 | Globals at PS1 addresses; code named after addresses; raw memory in Zig | Nothing directly | partly: PS1 addresses 0; names and Zig raw memory left | very large | T13 |
 | T16 | The SDK/BIOS layer is hand-written and covers only what this game calls | Nothing directly (crashes with a message on anything uncovered) | partly | medium | T9, T20 |
-| T17 | Save states, rewind and the RPC depend on the memory layout | Nothing directly | PS1 | follows T12, T13 | T12, T13 |
+| T17 | Save states, rewind and the RPC depend on the memory layout | Nothing directly | partly: state format 3, no RAM range | follows T12, T13 | T12, T13 |
 | T18 | Sound: the PS1 sound driver writes chip registers; a software SPU renders them | Sound is the PS1's; off the game thread with a device | partly | large | T9, T1 |
 | T19 | CD-XA audio decoded from the disc's sectors | Nothing directly | PS1 | medium | T9 |
 | T20 | Controller seen as a 16-button digital pad, one read per field | No analog movement; input latency of the game's frame rate | partly | small | T1 for latency |

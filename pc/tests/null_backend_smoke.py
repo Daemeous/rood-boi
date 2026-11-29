@@ -44,7 +44,7 @@ def main():
                     assert not target.startswith(("/dev/dri/", "/dev/nvidia")), target
                 children = Path(f"/proc/{pid}/task/{pid}/children").read_text().strip()
                 assert not children, children
-            assert "null backend: CPU VRAM" in (work / "game.log").read_text()
+            assert "null backend: no video initialization" in (work / "game.log").read_text()
             # T5-5: the null renderer draws no pixels; the game's drawing is the items it makes, walked as always (the stream digest).
             game.call("stream", on=True, reset=True)
             game.run(60)

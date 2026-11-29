@@ -516,3 +516,37 @@ Left before the array can be deleted, in order: (1) the provider holds every pag
 stops writing the array; (3) the MoveImage walk stops copying rows in the array (the renderer's copy is the only one; the walk keeps the drawn-mask bookkeeping and the mask test, which needs the destination's
 bit 15, so it needs the provider's mask bit too); (4) the oracle's digest and `vcheck` move to the provider's cells or go; (5) the null renderer feeds the provider without a GPU; (6) the restore's resync stops
 uploading a whole image (it feeds cells from the chunk instead), and `pc_hw_init` has nothing to copy.
+
+## K9 step 3 (2026-11-29): the game's array is gone; the texture memory has one owner, the renderer's provider
+
+What changed, in order (each its own commit, each checked before the next):
+
+1. The renderer's copies read their source words from the provider's 16-bit layers (mask bit included), not the image (`rvram_copy`).
+2. Provider: `pc_tex_read` copies whole layer runs; `pc_tex_reset` and `pc_tex_feed_cells` (a reset store given an image as its non-zero 64 x 16 cells, each fed as an upload).
+3. A state or a rewind mark holds the texture memory as the provider's layers give it (`pc_hwc_texmem_view`), and a restore rebuilds the renderer's store from the state's cells
+   (`pc_hwc_resync_texmem`); the renderer is no longer started from, or resynced from, the game's array. The read windows load from the state's image.
+4. The game's reads of the drawn frame (`pc_vram_transfer` read, fenced: TITLE's and MENU5's StoreImage, the HUD draw's `image_store`, the text box's) take the capture's reply rows
+   (`pc_hwc_frame_read`); `pc_rq_readback_apply` and `pc_hwc_fence_sync` are gone. That the reply is what the array gave is by construction (the old path copied the same reply's rows into the
+   array and read them out again); checked by `build_compare` against main below.
+5. The null renderer keeps the texture memory without a GPU (`pc_hw_store`: upload, fill, copy and resync apply to the provider and its image, `pc_hw_init` runs, no draws), so every mode has
+   an owner; reads that no window serves ask it (`pc_hwc_texmem_read`, a request). Then the array itself went: transfers, fills and the MoveImage walk no longer write it (the walk keeps
+   the drawn-mask bookkeeping and the windows; a copy into a window reads the window back from the provider after the renderer applied it, none in the routes), `vcheck`
+   (`ROOD_VRAM_STREAM_CHECK`, a shadow of the array against the stream) and the windows' array check (`ROOD_VRAM_WINDOW_CHECK`) are deleted with it, the oracle's digest and the state view
+   come from the provider (the digest leaves out the cells a primitive drew in and, new, the cells a frame read brought into the texture memory: `vram_readback`, saved state, cleared by a
+   transfer that covers a cell whole, carried by copies), the display's pixels (a checkpoint's `loading.ppm`) read a row at a time, the presenter's native image (movie frames) is the
+   game-side copy of the renderer's, the engine reload carries the texture memory as an image (`texmem` in the carry store) and feeds it back, and the photo mode's mark restore feeds
+   the renderer's texture memory from the mark (`pc_hwc_texmem_feed`; its sampled-copy resync is from the renderer's own VRAM now). A screenshot or checkpoint capture is a view (mode 3): the renderer's
+   texture memory does not take it (it did, and the array digest did not see it). `ROOD_VRAM_RENDERER=native` (the renderer sampling the game's array) is gone.
+
+Measured: `ps1_address_lint` `vram_pointer` 9 to 0, `vram_readback` 16 to 10 (`renderer_symbol` 17 unchanged, `vram_reader` 0).
+
+Proof (Linux 64-bit, Vulkan headless, against main's binary): `build_compare --states` (null renderer) title, map, data, main menu, storage, setup, loot, items, fights 48,10 and 40,3: every state
+equal, images (the stream's uploads) equal; `--menus title,map,mainmenu,data,storage,loot,setup --present` 0 frames differ in all; the fight lane with `opacity_2d 0` 0 of 80 frames differ, casts and drops equal;
+`paired_frames` 0 regions drifted; snapshot_equivalence (all four checkpoints), snapshot_resume_smoke, engine_rewind_smoke, engine_reload_smoke, engine_reload_render_smoke, photo_engine_reload_smoke, photo_foundation_smoke,
+photo_mode_smoke, photo_full_room_smoke, photo_savepoint_smoke, photo_pose_smoke, photo_firstmove_smoke, tex_resources_smoke, button_roles_symbols_smoke, menu_list_end_fade_smoke, hw_calls_smoke, player_state_smoke,
+cutscene_player_smoke, ui_text_smoke, vk_validation_menu_smoke pass. While the array was still kept, a compare of every read the provider served against it (title, map, data, main menu, storage, setup, loot, the fight rooms; null
+renderer and hardware) found 0 differ; and the first version of the digest from the provider failed photo_foundation_smoke twice, both real: captures wrote the renderer's texture memory, and a photo mark's restore did not feed it.
+Not exercised: the `opacity_2d 0` text-box read in a fight (no box closed in the 20 s run).
+
+Left. The renderer's own image (`gpu_hw.c` `rvram`, 1 MB) is still there: the provider's image-mode readers (`ui_text`, `ui_upscale`, `button_prompts`, `emissive`, `screen_owner`, the RPC's prompt tools) read `view.image`,
+and `hw_calls.c` makes a game-side copy of it for them. Taking it out means those readers go through the provider's layers (`pc_tex_read`, `pc_tex_texel`) or the converter's baked data: K9 proper.

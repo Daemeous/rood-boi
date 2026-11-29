@@ -60,7 +60,7 @@ extern void pc_stream_apply_words(const uint32_t* p, unsigned n);
 extern void pc_hw_begin_ot(void);
 extern void pc_hw_end_ot(void);
 extern int pc_hw_active;
-extern const uint16_t* pc_native_vram(void);
+extern int pc_hw_store; /* gpu_hw.c: the null renderer keeps the texture memory */
 extern int pc_gpu_immediate; /* DrawPrim, not an ordering table: ui_text identifies the info signs by it */
 extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws (boot_runtime.c) */
 
@@ -449,7 +449,7 @@ typedef struct {
 void pc_hwc_texture_sample(unsigned tpage, unsigned clut, unsigned window, int u0, int v0, int u1, int v1, const int* clip4)
 {
     /* A record, not a round trip: the renderer takes the sampled rows of a drawn area as own copies (pc_hw_sample_texture), on the GPU, and
-     * nothing reaches the game's array. */
+     * nothing reaches the game's memory. */
     texture_sample_record q = { tpage, clut, window, u0, v0, u1, v1, clip4 != NULL, { 0, 0, 0, 0 } };
     if (clip4)
         memcpy(q.clip, clip4, sizeof q.clip);
@@ -464,26 +464,51 @@ void pc_hwc_drain(void)
 }
 void pc_hwc_resync(void) { pc_hwc_resync_picture(NULL); }
 /* The same with a state file's picture of the target (RGBA8, 1024 x 512) put over it, or NULL. */
-void pc_hwc_resync_picture(const uint8_t* picture)
+void pc_hwc_resync_picture(const uint8_t* picture) { pc_hwc_resync_texmem(NULL, picture); }
+/* The same from a given texture memory (1024 x 512 halfwords, valid until it returns): the image a state file's chunk gave, which the renderer's store is
+ * rebuilt from as its cells; NULL: the renderer's own texture memory stays and the target is made from it. */
+void pc_hwc_resync_texmem(const uint16_t* image, const uint8_t* picture)
 {
-    pc_rq rq = { .kind = PC_RQ_RESYNC, .in = pc_native_vram(), .in_bytes = 1024 * 512 * sizeof(uint16_t), .in2 = picture };
+    pc_rq rq = { .kind = PC_RQ_RESYNC, .in = image, .in_bytes = 1024 * 512 * sizeof(uint16_t), .in2 = picture };
     pc_renderer_rq(&rq);
 }
-void pc_hwc_fence_sync(int x, int y, int w, int h)
+/* The renderer's texture memory as the provider holds it (1024 x 512 halfwords into `out`): 1 when it was there to read, 0 with no renderer (the caller's array is the owner then). */
+int pc_hwc_texmem_feed(const uint16_t* image)
 {
-    /* A capture (a screenshot, a checkpoint): the rectangle as asked, read in one piece whatever the stale areas are, and no stale area is
-     * touched, so looking at the picture does not change what the game does next. */
+    pc_rq rq = { .kind = PC_RQ_TEXMEM_FEED, .in = image, .in_bytes = 1024 * 512 * sizeof(uint16_t) };
+    return pc_renderer_rq(&rq);
+}
+int pc_hwc_texmem_read(int x, int y, int w, int h, uint16_t* out)
+{
+    pc_rq rq = { .kind = PC_RQ_TEXMEM_READ, .arg = { x, y, w, h }, .out = out, .out_bytes = (size_t)w * (size_t)h * sizeof *out };
+    return pc_renderer_rq(&rq);
+}
+int pc_hwc_texmem_view(uint16_t* out)
+{
+    pc_rq rq = { .kind = PC_RQ_TEXMEM_VIEW, .out = out, .out_bytes = 1024 * 512 * sizeof(uint16_t) };
+    return pc_renderer_rq(&rq);
+}
+/* The game's read of the drawn frame (StoreImage of a rectangle the renderer drew in): the target's pixels of exactly this rectangle as a capture reads them, packed to
+ * halfwords into `out` (w * h, rows tight), and nowhere else: the renderer has every record before it applied first. The renderer's texture memory takes the pixels
+ * too, as a read-back's (the caller notes the cells). 0 when there was nothing to read (no target: the null renderer). */
+int pc_hwc_frame_read(int x, int y, int w, int h, uint16_t* out)
+{
     pc_rq_readback reply;
+    memset(&reply, 0, sizeof reply);
     pc_rq rq = { .kind = PC_RQ_CAPTURE, .arg = { x, y, w, h }, .out = &reply, .out_bytes = sizeof reply };
     pc_renderer_rq(&rq);
-    pc_rq_readback_apply(&reply, (uint16_t*)(uintptr_t)pc_native_vram());
+    int ok = reply.count == 1 && reply.rect[0].x == x && reply.rect[0].y == y && reply.rect[0].w == w && reply.rect[0].h == h && reply.rect[0].pixels;
+    if (ok)
+        memcpy(out, reply.rect[0].pixels, (size_t)w * (size_t)h * sizeof *out);
+    pc_rq_readback_free(&reply);
+    return ok;
 }
-/* The display rectangle as a capture reads it (a screenshot, a checkpoint), in `reply` (the caller frees it: pc_rq_readback_free) and nowhere else: the
- * game's VRAM is as it was. The renderer has every record before it applied first, as for any capture. */
+/* The display rectangle as a capture reads it (a screenshot, a checkpoint), in `reply` (the caller frees it: pc_rq_readback_free) and nowhere else: neither the game's
+ * VRAM nor the renderer's texture memory takes it (mode 3), so looking at the game does not change it. The renderer has every record before it applied first. */
 void pc_hwc_capture_view(pc_rq_readback* reply, int x, int y, int w, int h)
 {
     memset(reply, 0, sizeof *reply);
-    pc_rq rq = { .kind = PC_RQ_CAPTURE, .arg = { x, y, w, h }, .out = reply, .out_bytes = sizeof *reply };
+    pc_rq rq = { .kind = PC_RQ_CAPTURE, .arg = { x, y, w, h, 3 }, .out = reply, .out_bytes = sizeof *reply };
     pc_renderer_rq(&rq);
 }
 /* The whole target as a capture reads it, its own pixels (RGBA8, 1024 x 512, the 1x grid) into `rgba` and nothing else: the game's VRAM, its
@@ -604,8 +629,8 @@ void pc_hwc_upload_mode(int mode)
 }
 /* ---- VRAM events with their payload (hw_cmd.h) ---- */
 /* The rectangle the event leaves in the texture memory (rows in order), taken into the pool (or a block of its own) the way a raster post's
- * pixels are: from the event's own pixels (an upload's rows, a fill's colour), so nothing is read from the game's array; only the diagnostic
- * fill (the undrawn debug's, which changes the target alone) takes the array's words, as it always did. */
+ * pixels are: from the event's own pixels (an upload's rows, a fill's colour); the diagnostic fill (the undrawn debug's, which changes the target alone)
+ * carries none. */
 typedef struct {
     size_t offset;
     uint16_t* block;
@@ -621,6 +646,10 @@ static void vram_take(vram_pixels* p, int x, int y, int w, int h, const uint16_t
     size_t total = (size_t)w * (size_t)h;
     uint16_t* at;
     p->block = NULL, p->offset = 0;
+    if (!rows && colour < 0) { /* the diagnostic fill (the undrawn debug's): the target alone, the texture memory is left as it is */
+        p->offset = (size_t)-1;
+        return;
+    }
     if (total <= POOL_PIXELS - current->pool_used) {
         p->offset = current->pool_used;
         at = current->pool + current->pool_used;
@@ -636,16 +665,8 @@ static void vram_take(vram_pixels* p, int x, int y, int w, int h, const uint16_t
             at[i] = (uint16_t)colour;
         return;
     }
-    const uint16_t* vram = pc_native_vram();
-    for (int row = 0; row < h; row++, at += w) {
-        if (x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512)
-            memcpy(at, vram + (size_t)(y + row) * 1024 + x, (size_t)w * sizeof *at);
-        else
-            for (int col = 0; col < w; col++)
-                at[col] = vram[(size_t)((y + row) & 511) * 1024 + (size_t)((x + col) & 1023)];
-    }
 }
-static const uint16_t* vram_pixels_of(const batch* b, const vram_pixels* p) { return p->block ? p->block : b->pool + p->offset; }
+static const uint16_t* vram_pixels_of(const batch* b, const vram_pixels* p) { return p->block ? p->block : p->offset == (size_t)-1 ? NULL : b->pool + p->offset; }
 typedef struct {
     vram_pixels p;
     int x, y, w, h, r, g, b;
@@ -659,7 +680,7 @@ typedef struct {
 } vram_copy_record;
 static void vram_fill_event(int x, int y, int w, int h, int r, int g, int b, int colour)
 {
-    if (!pc_hw_active || w <= 0 || h <= 0)
+    if (!(pc_hw_active || pc_hw_store) || w <= 0 || h <= 0)
         return;
     vram_fill_record q = { { 0, NULL }, x, y, w, h, r, g, b };
     unsigned char* slot = vram_reserve(C_VRAM_FILL, sizeof q, (size_t)w * (size_t)h);
@@ -672,7 +693,7 @@ void pc_hwc_vram_fill(int x, int y, int w, int h, int r, int g, int b) { vram_fi
 void pc_hwc_vram_filled(int x, int y, int w, int h, int r, int g, int b, unsigned colour) { vram_fill_event(x, y, w, h, r, g, b, (int)(colour & 0xffff)); }
 void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels)
 {
-    if (!pc_hw_active || w <= 0 || h <= 0)
+    if (!(pc_hw_active || pc_hw_store) || w <= 0 || h <= 0)
         return;
     vram_upload_record q = { { 0, NULL }, x, y, w, h };
     unsigned char* slot = vram_reserve(C_VRAM_UPLOAD, sizeof q, (size_t)w * (size_t)h);
@@ -683,7 +704,7 @@ void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels)
 }
 void pc_hwc_vram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check)
 {
-    if (!pc_hw_active || w <= 0 || h <= 0)
+    if (!(pc_hw_active || pc_hw_store) || w <= 0 || h <= 0)
         return;
     vram_copy_record q = { sx, sy, dx, dy, w, h, mask_set, mask_check };
     memcpy(record(C_VRAM_COPY, (int)sizeof q), &q, sizeof q);

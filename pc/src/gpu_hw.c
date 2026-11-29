@@ -98,6 +98,7 @@ static uint32_t edge_generation; /* 2D polygon edges of this ordering table (pc_
 #define MAX_VERTICES 65536
 
 int pc_hw_active;
+int pc_hw_store; /* the null renderer: no GPU, but the renderer's VRAM (the provider's layers and the image beside them) takes every write, so the game has one owner of the texture memory in every mode */
 int pc_hw_scale = 1;
 /* Frames left unpresented (battle charging's skip, charge_skip.c): each
  * still ends as at a present (pc_hw_skip_present). pc_hw_history_cut counts
@@ -726,40 +727,37 @@ static unsigned own_tpage, own_clut, own_window; /* (and the page, CLUT and text
 static unsigned capture_tpage, capture_clut; /* the page and CLUT the capture of an indexed page (depth 0 or 1) was taken for */
 static uint32_t own_bands[16];
 static void own_apply(void);
-static const uint16_t* native_vram;
-/* The renderer's VRAM (T5 S2): what the stream's commands (upload, fill, copy: each applied at its event, from the game's
- * array as that command left it) and the captures have made, and nothing else. The sampled copy, the UI
- * text and upscale lookups and the replays' undo read this array, not the game's: pixels only the CPU rasterizer wrote are
- * not in it unless a read-back brought them. ROOD_VRAM_RENDERER=native samples the game's array again (the comparison). */
+/* The renderer's VRAM (T5 S2): the texture memory, the one image of it: what the stream's commands (upload, fill, copy: each applied at its event) and the read-backs have made, and
+ * nothing else. The sampled copy, the UI text and upscale lookups and the replays' undo read this array; the game keeps no image of its own. */
 static uint16_t rvram[1024 * 512];
 static pc_tex_versions rvram_versions; /* what changed where, per 64 x 16 cell (tex_provider.h): the renderer's copy's handles' versions */
-static const uint16_t* renderer_vram;
 /* The renderer's VRAM with its versions (the native-VRAM comparison has none: nothing is cached on versions then). */
 static pc_tex_view renderer_view(void)
 {
-    pc_tex_view view = { renderer_vram, renderer_vram == rvram ? &rvram_versions : NULL };
+    pc_tex_view view = { rvram, &rvram_versions };
     return view;
 }
 /* The renderer's copy with its versions, for the provider's readers on the renderer's thread. */
-pc_tex_view pc_hw_tex_view_now(void) { pc_tex_view view = { renderer_vram, &rvram_versions }; return view; }
-const uint16_t* pc_hw_renderer_vram_now(void) { PC_HW_METER(renderer_vram); return renderer_vram; }
+pc_tex_view pc_hw_tex_view_now(void) { pc_tex_view view = { rvram, &rvram_versions }; return view; }
+const uint16_t* pc_hw_renderer_vram_now(void) { PC_HW_METER(renderer_vram); return rvram; }
 /* A copy of the renderer's VRAM for the game thread's readers (hw_calls.c pc_hw_renderer_vram: it runs as a request, after the records the caller made). */
 void pc_hw_vram_copy_now(uint16_t* dst, pc_tex_versions* versions)
 {
-    memcpy(dst, renderer_vram, sizeof rvram);
+    memcpy(dst, rvram, sizeof rvram);
     *versions = rvram_versions;
 }
 static uint32_t tiles_for(int x0, int y0, int x1, int y1);
 /* emissive.cpp's VRAM (T1 R4d): the renderer's copy, current (the commands pending are applied), not a hook the walk counts. */
 pc_tex_view pc_hw_emissive_tex_view_now(void)
 {
-    pc_tex_view view = { pc_hw_active ? renderer_vram : native_vram, pc_hw_active ? &rvram_versions : NULL };
+    pc_tex_view view = { rvram, &rvram_versions };
     return view;
 }
 /* The renderer's VRAM takes the rectangle (x, y, w, h) (wrapping at the edges as the hardware does): from `pixels`, the rectangle's
- * rows in order as the game's array held them when the event happened (the records carry them: nothing here reads the game's
- * memory), or, with NULL, from the game's array now (the read-backs and the renderer's own resyncs, on the game's thread). */
+ * rows in order as the game wrote them when the event happened (the records carry them: nothing here reads the game's
+ * memory), or, with NULL, from the renderer's own VRAM as it is (the target made from it again). */
 #define RVRAM_CURRENT ((const uint16_t*)1) /* (rvram_put: the renderer's copy has the rectangle already) */
+static int resync_whole; /* pc_hw_resync's whole-image upload: the provider's store is rebuilt from the image's cells (pc_tex_feed_cells), not fed as one upload */
 static void rvram_put(int x, int y, int w, int h, const uint16_t* pixels)
 {
     static int check = -1, feed; /* ROOD_TEX_CHECK: what a write made from its pixels is compared with the image it then decodes to; ROOD_TEX_FEED=0: every write is plain (the layers read the image) */
@@ -769,6 +767,8 @@ static void rvram_put(int x, int y, int w, int h, const uint16_t* pixels)
         env = getenv("ROOD_TEX_FEED");
         feed = !(env && *env == '0');
     }
+    if (!pixels)
+        pixels = RVRAM_CURRENT; /* (no pixels: the renderer's own VRAM is the source, as it is) */
     /* A write with its pixels in hand (an upload, a fill, a read-back of the target) makes the layers and palettes read from its rectangle from them: not decoded from the image again. */
     int fed = feed && pixels && pixels != RVRAM_CURRENT;
     if (pixels == RVRAM_CURRENT) { /* (a wrapping copy's non-wrapping part, whose copy the renderer's own array has done: its words are read from there) */
@@ -783,40 +783,26 @@ static void rvram_put(int x, int y, int w, int h, const uint16_t* pixels)
             pc_tex_written_as(&rvram_versions, x, y, w, h, PC_TEX_BY_RESYNC);
         return;
     }
-    if (!pixels && !native_vram) {
-        pc_tex_written_as(&rvram_versions, x, y, w, h, PC_TEX_BY_RESYNC);
-        return;
-    }
-    /* (no pixels: the game's array is the source: it is what is copied below) */
     fed = feed && w > 0 && h > 0 && w <= 1024 && h <= 512;
-    if (fed && !pixels) { /* the rectangle's rows from the array, wrapping as the copy below does */
-        uint16_t* rows = malloc((size_t)w * (size_t)h * sizeof *rows);
-        if (rows) {
-            for (int row = 0; row < h; row++)
-                for (int col = 0; col < w; col++)
-                    rows[(size_t)row * w + col] = native_vram[(size_t)((y + row) & 511) * 1024 + (size_t)((x + col) & 1023)];
-            pc_tex_uploaded(&rvram_versions, x, y, w, h, rows);
-            free(rows);
-        } else
-            fed = 0, pc_tex_written_as(&rvram_versions, x, y, w, h, PC_TEX_BY_RESYNC);
-    } else if (fed)
+    if (fed && resync_whole && x == 0 && y == 0 && w == 1024 && h == 512)
+        pc_tex_feed_cells(&rvram_versions, pixels);
+    else if (fed)
         pc_tex_uploaded(&rvram_versions, x, y, w, h, pixels);
     else
-        pc_tex_written_as(&rvram_versions, x, y, w, h, pixels ? PC_TEX_BY_UNFED : PC_TEX_BY_RESYNC);
+        pc_tex_written_as(&rvram_versions, x, y, w, h, PC_TEX_BY_UNFED);
     if (x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512) {
         for (int row = 0; row < h; row++)
-            memcpy(rvram + (size_t)(y + row) * 1024 + x, pixels ? pixels + (size_t)row * w : native_vram + (size_t)(y + row) * 1024 + x,
-                (size_t)w * sizeof *rvram);
-        if (check && fed && renderer_vram == rvram)
+            memcpy(rvram + (size_t)(y + row) * 1024 + x, pixels + (size_t)row * w, (size_t)w * sizeof *rvram);
+        if (check && fed)
             pc_tex_feed_verify(renderer_view());
         return;
     }
     for (int row = 0; row < h; row++)
         for (int col = 0; col < w; col++) {
             size_t i = (size_t)((y + row) & 511) * 1024 + (size_t)((x + col) & 1023);
-            rvram[i] = pixels ? pixels[(size_t)row * w + col] : native_vram[i];
+            rvram[i] = pixels[(size_t)row * w + col];
         }
-    if (check && fed && renderer_vram == rvram)
+    if (check && fed)
         pc_tex_feed_verify(renderer_view());
 }
 /* The stream's copy event applied to the renderer's own VRAM (T5-3): the game's loop on the renderer's array, 16 pixels read before
@@ -831,36 +817,55 @@ static void rvram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_se
         env = getenv("ROOD_TEX_CHECK");
         check_copies = env && *env && *env != '0';
     }
-    if (!feed_copies)
+    if (!feed_copies || w <= 0 || h <= 0 || w > 1024 || h > 512) { /* (the layers read the image: the loop on the image itself) */
         pc_tex_written_as(&rvram_versions, dx, dy, w, h, PC_TEX_BY_COPY);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x += 16) {
+                uint16_t block[16];
+                int count = w - x < 16 ? w - x : 16;
+                for (int j = 0; j < count; j++)
+                    block[j] = rvram[(size_t)((sy + y) & 511) * 1024 + (size_t)((sx + x + j) & 1023)];
+                for (int j = 0; j < count; j++) {
+                    uint16_t* dst = &rvram[(size_t)((dy + y) & 511) * 1024 + (size_t)((dx + x + j) & 1023)];
+                    if (!mask_check || !(*dst & 0x8000))
+                        *dst = (uint16_t)(block[j] | (mask_set ? 0x8000 : 0));
+                }
+            }
+        return;
+    }
+    /* The words come from the provider's 16-bit layers (mask bit included), not from the image: `now` holds the destination's words (as they were, then as the copy
+     * leaves them); a source word that lies in the destination is read from there (the others from `src`, the source as it was), so a copy that overlaps itself sees the rows it has written as the loop above does. */
+    pc_tex_view view = { rvram, &rvram_versions };
+    uint16_t* now = malloc((size_t)w * (size_t)h * 2 * sizeof *now);
+    if (!now)
+        abort();
+    uint16_t* src = now + (size_t)w * (size_t)h; /* the source rectangle as it was before the copy */
+    pc_tex_read(view, dx, dy, w, h, now);
+    pc_tex_read(view, sx, sy, w, h, src);
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x += 16) {
             uint16_t block[16];
             int count = w - x < 16 ? w - x : 16;
-            for (int j = 0; j < count; j++)
-                block[j] = rvram[(size_t)((sy + y) & 511) * 1024 + (size_t)((sx + x + j) & 1023)];
             for (int j = 0; j < count; j++) {
-                uint16_t* dst = &rvram[(size_t)((dy + y) & 511) * 1024 + (size_t)((dx + x + j) & 1023)];
+                int px = (sx + x + j) & 1023, py = (sy + y) & 511, rx = (px - dx) & 1023, ry = (py - dy) & 511;
+                if (rx < w && ry < h)
+                    block[j] = now[(size_t)ry * w + rx];
+                else
+                    block[j] = src[(size_t)y * w + x + j];
+            }
+            for (int j = 0; j < count; j++) {
+                uint16_t* dst = &now[(size_t)y * w + x + j];
                 if (!mask_check || !(*dst & 0x8000))
                     *dst = (uint16_t)(block[j] | (mask_set ? 0x8000 : 0));
             }
         }
-    /* The layers take the copy as they take an upload: the destination's words as the copy left them (the mask bit kept where it was, set where asked) are what the
-     * layers are made from; the source words are the renderer's own array's, which the layers' own bands would give the same (inferred, not built). */
-    if (feed_copies && w > 0 && h > 0 && w <= 1024 && h <= 512) {
-        uint16_t* rows = malloc((size_t)w * (size_t)h * sizeof *rows);
-        if (rows) {
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                    rows[(size_t)y * w + x] = rvram[(size_t)((dy + y) & 511) * 1024 + (size_t)((dx + x) & 1023)];
-            pc_tex_uploaded(&rvram_versions, dx, dy, w, h, rows);
-            if (check_copies && renderer_vram == rvram)
-                pc_tex_feed_verify(renderer_view());
-            free(rows);
-            return;
-        }
-        pc_tex_written_as(&rvram_versions, dx, dy, w, h, PC_TEX_BY_COPY);
-    }
+    pc_tex_uploaded(&rvram_versions, dx, dy, w, h, now);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            rvram[(size_t)((dy + y) & 511) * 1024 + (size_t)((dx + x) & 1023)] = now[(size_t)y * w + x];
+    if (check_copies)
+        pc_tex_feed_verify(renderer_view());
+    free(now);
 }
 
 static const char* draw_vertex_source =
@@ -1181,25 +1186,24 @@ static void make_object_fbos(void)
 
 /* Called once the GL context exists. ROOD_SCALE picks the internal resolution
  * multiple (1-8, default 4); ROOD_SCALE=0 disables the hardware path. */
-void pc_hw_init_now(const uint16_t* vram)
+void pc_hw_init_now(void)
 { PC_HW_METER(init);
     const char* backend = getenv("ROOD_RENDERER");
-    if (backend && !strcmp(backend, "null"))
-        return; /* CPU rasterization owns VRAM; no graphics target, even if called explicitly. */
+    if (backend && !strcmp(backend, "null")) {
+        /* No graphics target, even if called explicitly; the texture memory is kept all the same (no draws reach it). */
+        pc_tex_written_all(&rvram_versions);
+        pc_tex_eager(&rvram_versions, rvram);
+        pc_hw_store = 1;
+        return;
+    }
     const char* setting = getenv("ROOD_SCALE");
     int scale = setting ? atoi(setting) : 4;
     pc_hw_scale = scale < 1 ? 1 : scale > 8 ? 8 : scale; /* (there is no CPU rasterizer to fall back to: ROOD_SCALE 0 is 1) */
     pc_hw_scale_setting = pc_hw_scale;
     if (setting && pc_settings_env_override)
         pc_settings_env_override("internal_resolution"); /* not saved as the user's (project_settings.cpp) */
-    native_vram = vram;
-    memcpy(rvram, vram, sizeof rvram);
     pc_tex_written_all(&rvram_versions);
     pc_tex_eager(&rvram_versions, rvram); /* the renderer's layers are filled by its writes from here on (an image that is not zero is fed whole) */
-    {
-        const char* which = getenv("ROOD_VRAM_RENDERER");
-        renderer_vram = which && !strcmp(which, "native") ? vram : rvram;
-    }
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         if (!pc_vk_hw_init(pc_hw_scale, sizeof(hw_vertex)))
@@ -1450,7 +1454,7 @@ static void upload_bands_from(const uint16_t* vram, const uint32_t bands[16])
 /* `bands` from native VRAM, dirty or not (a replay drew its own copy there). */
 static void upload_bands(const uint32_t bands[16])
 {
-    upload_bands_from(renderer_vram, bands);
+    upload_bands_from(rvram, bands);
     for (int c = 0; c < 16; c++)
         dirty_bands[c] &= ~bands[c];
     dirty_tiles = tiles_of_bands(dirty_bands);
@@ -1472,7 +1476,7 @@ static void upload_dirty(const uint32_t want[16])
         bands[c] = want[c] & dirty_bands[c];
         dirty_bands[c] &= ~bands[c];
     }
-    upload_bands_from(renderer_vram, bands);
+    upload_bands_from(rvram, bands);
     dirty_tiles = tiles_of_bands(dirty_bands);
 }
 /* The bands an own copy left (the target's, not native VRAM) are dirty again. */
@@ -2253,8 +2257,6 @@ static int tex_ensure(unsigned tpage, unsigned clut, unsigned window, const int 
     tex_init();
     if (!(tex_check || tex_switch) || !pc_vk_hw_tex_ready())
         return ++tex_why[0], 0;
-    if (renderer_vram != rvram)
-        return ++tex_why[1], 0;
     *sampling = pc_tex_describe(&rvram_versions, tpage, clut, window, box);
     {
         /* Not a pure-upload page where the sampled copy holds the target's pixels (an own copy of the frame this draw or an earlier one made, not yet folded
@@ -2282,7 +2284,7 @@ static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window)
 {
     static const int whole[4] = { 0, 0, 255, 255 };
     tex_init();
-    if (!tex_switch || !pc_vk_hw_tex_ready() || renderer_vram != rvram)
+    if (!tex_switch || !pc_vk_hw_tex_ready())
         return 0;
     pc_tex_sampling sampling = pc_tex_describe(&rvram_versions, tpage, clut, window, whole);
     if (sampling.mode == PC_TEX_DIRECT16)
@@ -2300,7 +2302,7 @@ static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window)
 static int tex_palette_current(unsigned tpage, unsigned clut)
 {
     static const int whole[4] = { 0, 0, 255, 255 };
-    if (!tex_switch || !pc_vk_hw_tex_ready() || renderer_vram != rvram)
+    if (!tex_switch || !pc_vk_hw_tex_ready())
         return 0;
     pc_tex_sampling sampling = pc_tex_describe(&rvram_versions, tpage, clut, 0, whole);
     if (sampling.mode == PC_TEX_DIRECT16)
@@ -2322,7 +2324,7 @@ static int tex_list_pure(uint32_t list)
 {
     tex_pure = 0;
     tex_init();
-    if (!tex_switch || renderer_vram != rvram || !pc_vk_hw_tex_ready())
+    if (!tex_switch || !pc_vk_hw_tex_ready())
         return 0;
     int stopped = render_list_pages(list, tex_list_visit, NULL);
     if (!stopped)
@@ -2344,7 +2346,7 @@ int pc_tex_resource_for(unsigned tpage, unsigned clut)
     pc_tex_sampling s;
     int layer, slot;
     tex_init();
-    if (!tex_switch || renderer_vram != rvram || !pc_vk_hw_tex_ready() || tex_rt_count >= TEX_RT_SLOTS / 2)
+    if (!tex_switch || !pc_vk_hw_tex_ready() || tex_rt_count >= TEX_RT_SLOTS / 2)
         return 0;
     tpage &= 0x19f, clut &= 0xffff; /* (the page and the depth: the blend bits make no other page) */
     if (!tex_ensure(tpage, clut, 0, whole, &s, &layer, &slot))
@@ -2365,7 +2367,7 @@ void pc_tex_resources_refresh(void)
     static const int whole[4] = { 0, 0, 255, 255 };
     pc_tex_sampling s;
     int layer, slot;
-    if (renderer_vram != rvram || !pc_vk_hw_tex_ready())
+    if (!pc_vk_hw_tex_ready())
         return;
     /* The rays read the renderer's copy as it is now: the image is brought up to date (what a draw has not yet sampled, and any own copy of the frame given back), so the
      * unflagged triangles and the resources agree. */
@@ -3668,6 +3670,10 @@ static void record_write(int x, int y, int w, int h);
 static void fill_target(GLuint fbo, int x, int y, int w, int h, int r, int g, int b);
 void pc_hw_fill(int x, int y, int w, int h, int r, int g, int b, const uint16_t* pixels)
 { PC_HW_METER(fill);
+    if (!pc_hw_active && pc_hw_store && w > 0 && h > 0) {
+        rvram_put(x, y, w, h, pixels);
+        return;
+    }
     if (!pc_hw_active || w <= 0 || h <= 0)
         return;
     rvram_put(x, y, w, h, pixels); /* the stream's fill event */
@@ -3831,7 +3837,7 @@ static void screen_owner_primitive(int x0, int y0, int x1, int y1, unsigned code
     if (bounds_has_uv) {
         /* every texel it samples is drawn (the renderer's VRAM: T5, follows it) */
         pc_tex_view view = renderer_view();
-        if (!renderer_vram || !pc_screen_owner_texels_opaque(view, bounds_tpage, bounds_clut, bounds_uv))
+        if (!pc_screen_owner_texels_opaque(view, bounds_tpage, bounds_clut, bounds_uv))
             return;
     }
     /* What opaque 2D reaches of the view's sides: a full-view cover, an extension, an edge-anchored one. */
@@ -3904,6 +3910,10 @@ static int widescreen_screen_upload(int x, int y, int w, int h);
 /* Native VRAM rectangle (already written by the CPU) into the scaled target. */
 void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels)
 { PC_HW_METER(upload);
+    if (!pc_hw_active && pc_hw_store && w > 0 && h > 0) {
+        rvram_put(x, y, w, h, pixels); /* (the null renderer: the texture memory alone) */
+        return;
+    }
     if (!pc_hw_active || w <= 0 || h <= 0)
         return;
     rvram_put(x, y, w, h, pixels); /* the stream's upload event */
@@ -3962,6 +3972,10 @@ void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int 
     /* A VRAM copy: a stale source makes the destination stale (copied back when something reads it), rather than reading the target back
      * for every copy (the game copies two pixels from the screen's corner every frame). */
     pc_stale_copy(&cstale, sx, sy, dx, dy, w, h);
+    if (!pc_hw_active && pc_hw_store && w > 0 && h > 0) {
+        rvram_copy(sx, sy, dx, dy, w, h, mask_set, mask_check);
+        return;
+    }
     if (!pc_hw_active || w <= 0 || h <= 0)
         return;
     rvram_copy(sx, sy, dx, dy, w, h, mask_set, mask_check); /* the stream's copy event */
@@ -4072,8 +4086,6 @@ void pc_hw_detail_view_now(int on)
  * Refill the target from it (what was drawn at the internal resolution
  * shows at native resolution until the game draws it again) and forget
  * what was recorded for the previous frame (interpolation). */
-extern void pc_vram_taint(int, int, int, int); /* boot_runtime.c */
-extern void pc_vram_stream_rebase(void);
 /* The ranges the game registered while building a frame wait in the pending tables for that frame's DrawOTag. A restored
  * state (a rewind, a photo render's return) does not own what the abandoned timeline registered: a game resumed in a new
  * process starts with none, and a rewind in this one must too, or a range of a frame that is gone can match a packet of the
@@ -4092,23 +4104,59 @@ void pc_hw_forget_timeline_now(void)
 {
     text_piece_count = 0; /* (the last table's held-back text: it would draw into the replayed frame) */
 }
-/* After a restore (save state, rewind, engine reload, photo): the renderer's state rebuilt from the game's VRAM `vram` (the
- * request's input, valid until it returns). */
+/* The renderer's texture memory rebuilt from an image (its layers and VRAM, the cells of the image fed), nothing else: the target, the recordings and the stale areas are not touched;
+ * the sampled copy is marked for upload. 0 with no renderer. */
+int pc_hw_texmem_feed(const uint16_t* image)
+{
+    if (!pc_hw_active && !pc_hw_store)
+        return 0;
+    resync_whole = 1;
+    rvram_put(0, 0, 1024, 512, image);
+    resync_whole = 0;
+    if (pc_hw_active)
+        mark_dirty_tiles(0xffffffffu);
+    return 1;
+}
+/* A rectangle of the renderer's texture memory read from the provider's 16-bit layers into `out` (w * h halfwords, wrapping); 0 with no renderer. */
+int pc_hw_texmem_read(int x, int y, int w, int h, uint16_t* out)
+{
+    if (!pc_hw_active && !pc_hw_store)
+        return 0;
+    pc_tex_read((pc_tex_view) { rvram, &rvram_versions }, x, y, w, h, out);
+    return 1;
+}
+/* The renderer's texture memory for a save state or a rewind mark, read from the provider's 16-bit layers (1024 x 512 halfwords into `out`); 0 with no renderer. */
+int pc_hw_texmem_view(uint16_t* out)
+{
+    if (!pc_hw_active && !pc_hw_store)
+        return 0;
+    pc_tex_read((pc_tex_view) { rvram, &rvram_versions }, 0, 0, 1024, 512, out);
+    return 1;
+}
+/* After a restore (save state, rewind, engine reload, photo): the renderer's state rebuilt from the texture memory image `vram` (a state's or a mark's cells, the engine
+ * carry's: valid until it returns), or from its own VRAM when there is none. */
 extern int pc_vram_drawn_bit(int column, int band);
 void pc_hw_resync(const uint16_t* vram, const uint8_t* picture)
 { PC_HW_METER(resync);
-    pc_vram_stream_rebase();
-    if (!pc_hw_active)
+    if (!pc_hw_active) {
+        if (pc_hw_store) { /* (the null renderer: the texture memory rebuilt from the image, as below) */
+            resync_whole = 1;
+            rvram_put(0, 0, 1024, 512, vram);
+            resync_whole = 0;
+        }
         return;
+    }
     flush();
     ms_end();
     forget_recordings();
-    /* The target is now the game's array exactly: nothing is stale (a stale cell is where the target holds more than the array), whatever it was
+    /* The target is now the texture memory exactly: nothing is stale (a stale cell is where the target holds more than the texture memory), whatever it was
      * before the restore, restart or rewind, so the set starts empty and no read-back or own copy is hidden by it. */
     memset(&cstale, 0, sizeof cstale);
     memset(rec_cells, 0, sizeof rec_cells);
     mark_dirty_tiles(0xffffffffu);
+    resync_whole = 1;
     pc_hw_upload(0, 0, 1024, 512, vram);
+    resync_whole = 0;
     /* A state file's picture (snapshot.c): the target holds what the primitives drew, which the array lacks, in the cells the game's own
      * mask says a primitive drew in: stale again, as they were when the state was saved. */
     if (picture) {
@@ -4122,7 +4170,6 @@ void pc_hw_resync(const uint16_t* vram, const uint8_t* picture)
                     pc_stale_mark(&cstale, (int[4]) { c * 64, b * 16, 64, 16 }, PC_STALE_MISSING);
     }
 }
-static void resync_from_game(void) { pc_hw_resync(native_vram, 0); }
 /* Every drawing the renderer has been given is done (the records are applied before this runs): the batch drawn, the GPU idle.
  * The snapshot, rewind and photo fences. */
 void pc_hw_drain(void)
@@ -4832,7 +4879,7 @@ void pc_hw_native_translucent(uint32_t list, int first, int count, int ox, int o
 static GLuint sync_fbo, sample_texture;
 static void mark_stale(const int* clip) { mark_stale_kind(clip, STALE_MISSING); }
 static void mark_stale_kind(const int* clip, int kind) { pc_stale_mark(&cstale, clip, kind); }
-/* Where the read-backs of the request being run put their pixels (renderer_rq.h); NULL: into the game's array, on this thread. */
+/* Where the read-backs of the request being run put their pixels (renderer_rq.h); NULL: nowhere (a request that asks for none). */
 static pc_rq_readback* readback_reply;
 void pc_hw_readback_into(pc_rq_readback* reply) { readback_reply = reply; }
 /* The colour of `fbo` (the live target, or the replay's) over the native
@@ -4977,7 +5024,7 @@ static int own_from_target(int replay_target, int x0, int y0, int x1, int y1)
     return done;
 }
 /* An own copy where the GPU cannot copy (Vulkan without R16 storage images): the target's pixels of the rectangle, read back into the renderer's
- * VRAM (the game's array is not written: nothing on the game's side reads it any more). */
+ * VRAM. */
 static void capture_into_renderer(int x0, int y0, int x1, int y1)
 {
     if (!pc_hw_active || x1 <= x0 || y1 <= y0)
@@ -4997,13 +5044,12 @@ static void capture_into_renderer(int x0, int y0, int x1, int y1)
         packed[i] = (uint16_t)((src[0] >> 3) | ((src[1] >> 3) << 5) | ((src[2] >> 3) << 10) | (src[3] >= 128 ? 0x8000 : 0));
     rvram_put(x0, y0, w, h, packed);
     free(packed);
-    pc_vram_taint(x0, y0, x1, y1); /* ROOD_VRAM_STREAM_CHECK: not the stream's */
     mark_dirty(x0, y0, x1 - 1, y1 - 1); /* the sampled copy follows */
 }
 /* A capture: the target's picture of the rectangle (x, y, w, h) as it is, read in one blit of exactly that extent. The extent is the
  * request's, never a stale rectangle's: the driver's nearest blit places its samples by the extent it is given (measured with a probe:
  * the same pixels read as 64 x 224 and as 320 x 224 differ in 1,903 channel values), so a read whose extent followed the stale areas
- * gave a picture that depended on how the frame happened to be drawn. The pixels go to the game's VRAM and the renderer's like a
+ * gave a picture that depended on how the frame happened to be drawn. The pixels go to the reply and, but for a view (pure 3), to the renderer's VRAM like a
  * read-back's; the stale areas stay as they are. */
 void pc_hw_capture_read(int x, int y, int w, int h, int pure)
 { PC_HW_METER(capture_read);
@@ -5036,8 +5082,9 @@ void pc_hw_capture_read(int x, int y, int w, int h, int pure)
     int k = readback_reply->count++;
     readback_reply->rect[k].x = x0, readback_reply->rect[k].y = y0, readback_reply->rect[k].w = w, readback_reply->rect[k].h = h;
     readback_reply->rect[k].pixels = packed;
+    if (pure == 3)
+        return; /* a view: the picture is the reply's alone, nothing in the renderer changes */
     rvram_put(x0, y0, w, h, packed);
-    pc_vram_taint(x0, y0, x1, y1);
     mark_dirty(x0, y0, x1 - 1, y1 - 1);
 }
 /* Whether what the CPU rasterizer draws inside drawing area `clip` lands
@@ -5329,7 +5376,7 @@ static void widescreen_picture(const int* d)
     compressed = wanted;
     if (!wanted) {
         flush();
-        pc_hw_upload(d[0], d[1], d[2], d[3], NULL); /* (the picture compressing off: the game's array again, on the renderer: a resync path) */
+        pc_hw_upload(d[0], d[1], d[2], d[3], NULL); /* (the picture compressing off: the renderer's VRAM again: a resync path) */
         return;
     }
     int y0 = p[1] > d[1] ? p[1] : d[1], y1 = p[1] + p[3] < d[1] + d[3] ? p[1] + p[3] : d[1] + d[3];

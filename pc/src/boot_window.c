@@ -133,7 +133,9 @@ void pc_window_init(int enabled, int run_fast)
         if (widescreen)
             pc_gte_widescreen = *widescreen == '1';
         pc_settings_load();
-        fprintf(stderr, "[window] null backend: CPU VRAM, RPC input, no video initialization, no pixels\n");
+        extern void pc_hw_init(void);
+        pc_hw_init(); /* (the renderer's texture memory alone: gpu_hw.c pc_hw_store) */
+        fprintf(stderr, "[window] null backend: no video initialization, no pixels; the renderer's texture memory is kept all the same\n");
         return;
     }
     if (!enabled)

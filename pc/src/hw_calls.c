@@ -34,8 +34,8 @@ extern const uint16_t* pc_hw_renderer_vram_now(void);
 extern void pc_hw_vram_copy_now(uint16_t* dst, pc_tex_versions* versions);
 extern pc_tex_view pc_hw_emissive_tex_view_now(void);
 extern int pc_hw_active;
-extern const uint16_t* pc_native_vram(void);
-extern void pc_hw_init_now(const uint16_t*);
+extern int pc_hw_store; /* gpu_hw.c: the null renderer keeps the texture memory */
+extern void pc_hw_init_now(void);
 extern int pc_hw_view_camera_now(float[3][3], float[3], float*, float*, float*);
 extern int pc_hw_replay_camera_now(float[3][3], float[3]);
 extern int pc_hw_replay_projection_now(float*, float*, float*);
@@ -152,8 +152,8 @@ unsigned pc_hw_native_texture(void)
 }
 
 /* The renderer's start (the presenter's context just made): its own state is built on its thread. */
-static void init_call(void* p) { pc_hw_init_now(p); }
-void pc_hw_init(void) { call(init_call, (void*)pc_native_vram()); } /* (the game's array, copied into the renderer's at its start) */
+static void init_call(void* p) { (void)p; pc_hw_init_now(); }
+void pc_hw_init(void) { call(init_call, NULL); } /* (the renderer's texture memory starts empty: the game's writes reach it as records, a restored state as a resync) */
 
 /* The frame state the presenter reads (whether a 3D picture / the menu's model view is shown) and the detail view's supersampling: requests. */
 static void present_world_call(void* p) { ((int_args*)p)->result = pc_hw_present_world_now(); }
@@ -215,7 +215,7 @@ pc_tex_view pc_hw_emissive_tex_view(int renderer_side)
             pc_hwc_flush();
         return pc_hw_emissive_tex_view_now();
     }
-    pc_tex_view view = { pc_hw_active ? game_side_vram() : pc_native_vram(), pc_hw_active ? &vram_copy_versions : NULL };
+    pc_tex_view view = { game_side_vram(), &vram_copy_versions };
     return view;
 }
 /* emissive.cpp's VRAM (T1 R4d): the renderer's copy, current (the commands pending are applied); renderer_side: the caller is the renderer's. */
