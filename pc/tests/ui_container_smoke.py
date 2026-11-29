@@ -668,6 +668,17 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
             check(counts == sorted(counts, reverse=True) and counts[:1] == [95],
                   f"{name}: set 3: misc sorted by quantity, the 95 stack first ({counts})")
             s.shot("sorted")
+            # By name (the PC's own last row): the same stacks, reordered or not; then quantity again
+            before = sorted(s.misc())
+            for btn in ("circle", "circle", "down", "down", "down", "circle", "down", "down", "circle"):
+                s.press(btn)
+            check(sorted(s.misc()) == before, f"{name}: set 3: misc sorted by name keeps every stack")
+            s.shot("sorted-by-name")
+            for btn in ("circle", "circle", "down", "down", "down", "circle", "down", "circle"):  # quantity again
+                s.press(btn)
+            counts = [n for _, n in s.misc()]
+            check(counts == sorted(counts, reverse=True) and counts[:1] == [95],
+                  f"{name}: set 3: misc sorted by quantity again, the 95 stack first ({counts})")
             # the 95 stack is now first: discard 13 (1 x3, step 10, 1 x1)
             for btn in ("circle", "circle", "down", "circle"):  # pick, actions, Discard
                 s.press(btn)

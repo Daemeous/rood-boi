@@ -7,6 +7,11 @@
 #include "vs_string.h"
 #include <libetc.h>
 #include <limits.h>
+#ifdef ROOD_PC
+/* By name (pc/src/ui/name_sort.h, items_bridge.c): the sort list's extra row, and its sort */
+extern void pc_sort_name_text(char** label, char** help);
+extern void pc_bag_sort_by_name(int category);
+#endif
 
 static int _itemPaging(int items, int page);
 static void _startMenuTransition(int id);
@@ -1115,8 +1120,14 @@ static int _sortItems(int initItemCategory)
     static u_char state;
     static u_char itemCategory;
 
+#ifdef ROOD_PC
+    /* One row more than the original's lists: By name (name_sort.h), PC-authored. */
+    char* menuText[2 * 32];
+    int rowTypes[32];
+#else
     char* menuText[48];
     int rowTypes[24];
+#endif
     int i;
 
     if (initItemCategory != 0) {
@@ -1139,6 +1150,10 @@ static int _sortItems(int initItemCategory)
                 rowTypes[i] = 0;
             }
 
+#ifdef ROOD_PC
+            pc_sort_name_text(&menuText[i * 2], &menuText[i * 2 + 1]);
+            rowTypes[i++] = 0;
+#endif
             vs_mainMenu_addMenuActions(
                 i, itemCategory + actionMenuSort, menuText, rowTypes);
 
@@ -1155,6 +1170,12 @@ static int _sortItems(int initItemCategory)
             if (i >= 0) {
                 vs_battle_playMenuSelectSfx();
 
+#ifdef ROOD_PC
+                if (i == sortStatSizes[itemCategory]) {
+                    pc_bag_sort_by_name(itemCategory);
+                    return i + 1;
+                }
+#endif
                 switch (itemCategory) {
                 case itemCategoryWeapon:
                     _sortWeapons(weaponSortStats[i]);

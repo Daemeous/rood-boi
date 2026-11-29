@@ -57,6 +57,7 @@
 #include "data_menu7.h"
 #include "data_plan.h"
 #include "item_names.h"
+#include "name_sort.h"
 #include "ui_shell.h"
 #include <libetc.h>
 
@@ -247,6 +248,24 @@ static int equip_stat(void* u, vs_menu_containerData* c, int category, int slot,
     }
 }
 
+/* By name: the name the list draws (row_text): a weapon its own, the rest the item's. */
+static void item_name(void* u, vs_menu_containerData* d, int c, int slot, char* out, int cap)
+{
+    int id = 0;
+    (void)u;
+    out[0] = 0;
+    switch (c) {
+    case itemCategoryWeapon: decode(d->weapons[slot].name, out, cap); return;
+    case itemCategoryBlade: id = d->blades[slot].id; break;
+    case itemCategoryGrip: id = d->grips[slot].id; break;
+    case itemCategoryShield: id = d->shields[slot].base.id; break;
+    case itemCategoryArmor: id = d->armor[slot].id; break;
+    case itemCategoryGem: id = d->gems[slot].id; break;
+    default: id = d->misc[slot].id; break;
+    }
+    copy_text(out, cap, pc_ui_item_name(id));
+}
+
 /* This call's pc_ctr: the storage and the pointers read fresh (nothing cached across frames). */
 static pc_ctr ctx(void)
 {
@@ -263,7 +282,18 @@ static pc_ctr ctx(void)
     c.weapon_stat = weapon_stat;
     c.shield_stat = shield_stat;
     c.equip_stat = equip_stat;
+    c.item_name = item_name;
     return c;
+}
+
+/* The classic Container's sort list (MENUD 234.c _displaySortMenu): its By name row. */
+void pc_ctr_classic_sort_by_name(int category)
+{
+    pc_ctr c = ctx();
+    const char* stats;
+    int n = pc_ctr_sort_stats(category, &stats);
+    if (n > 0)
+        pc_ctr_sort(&c, category, n - 1); /* PC_SORT_NAME is the list's last entry */
 }
 
 /* ---- the MAINMENU row list (58EC.c), its cursor memory ---- */
@@ -1367,8 +1397,11 @@ static void fill_menu(pc_ui_ctr_model* m)
         const char* stats;
         int n = pc_ctr_sort_stats(S.sort_cat, &stats);
         for (i = 0; i < n && i < PC_UI_CTR_SORTS; ++i)
-            menu_entry(mu, i, pc_ui_item_help(VS_ITEMHELP_BIN_INDEX_sortMenu + stats[i] * 2),
-                pc_ui_item_help(VS_ITEMHELP_BIN_INDEX_sortMenuDesc + stats[i] * 2), 1, stats[i]);
+            if (stats[i] == PC_SORT_NAME)
+                menu_entry(mu, i, pc_sort_name_label(), pc_sort_name_help(), 1, stats[i]);
+            else
+                menu_entry(mu, i, pc_ui_item_help(VS_ITEMHELP_BIN_INDEX_sortMenu + stats[i] * 2),
+                    pc_ui_item_help(VS_ITEMHELP_BIN_INDEX_sortMenuDesc + stats[i] * 2), 1, stats[i]);
     } else { /* the Yes / No's */
         for (i = 0; i < 2; ++i) {
             if (S.mode == PC_UI_CTR_COMMIT_CONFIRM) {

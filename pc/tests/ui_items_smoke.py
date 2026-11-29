@@ -106,6 +106,9 @@ GRIP_STATS = [1, 4, 5, 6, 7, 8, 9, 10, 40, 41, 42, 27, 28, 29, 30, 31, 32, 33, 3
 SHIELD_STATS = [0, 1, 4, 5, 8, 9, 10, 40, 41, 42, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
 EQUIPMENT_STATS = [8, 9, 10, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
 SORT_STATS = [WEAPON_STATS, WEAPON_STATS, BLADE_STATS, GRIP_STATS, SHIELD_STATS, EQUIPMENT_STATS, [0, 56]]
+# By name (pc/src/ui/name_sort.h): the PC's own last row of every list, past the original's stats
+BY_NAME = 57
+SORT_STATS = [stats + [BY_NAME] for stats in SORT_STATS]
 
 # The misc bag both processes get: (id, count)
 CURE_ROOT, CURE_BULB, KEY, SIGIL = 323, 324, 459, 466
@@ -453,8 +456,14 @@ def original_op(a, op):
         got = a.o_action_index()
         if got is not None and got != args:
             raise TimeoutError(f"{a.name}: sort row {args} not reached ({got})")
+        by_name = "by name" in name
+        if by_name:
+            a.shot("name-menu-" + CATEGORIES[c])
         a.press("circle")
         a.wait_ready(want=20)
+        if by_name:
+            a.g.run(30)
+            a.shot("name-sorted-" + CATEGORIES[c])
         return before
     if kind == "move":
         src, dst = row_of(idx, c, args[0]), row_of(idx, c, args[1])
@@ -507,7 +516,12 @@ def shell_op(b, op):
                 break
             b.press("down", settle=4)
         stats = [x["stat"] for x in b.it()["sort"]["stats"]]
+        by_name = "by name" in name
+        if by_name:
+            b.shot("name-menu-" + CATEGORIES[c])
         b.press("circle", settle=4)
+        if by_name:
+            b.shot("name-sorted-" + CATEGORIES[c])
         return stats
     if kind == "move":
         src, dst = row_of(idx, c, args[0]), row_of(idx, c, args[1])
@@ -562,6 +576,8 @@ def plan(inv, idx, gem_weapon):
     ops += [(f"sort weapons by row {i}", "sort", WEAPON_C, i) for i in (8, 0)]
     ops += [(f"sort shields by row {i} (gripSortStats[{i}]: the original's table)", "sort", SHIELD_C, i)
             for i in (1, 0)]
+    ops += [(f"sort {CATEGORIES[c]} by name (row {len(SORT_STATS[c]) - 1})", "sort", c, len(SORT_STATS[c]) - 1)
+            for c in (ARMOR_C, WEAPON_C, SHIELD_C)]
     ops += [
         ("discard the weapon with a gem (blade, grip, gem cleared)", "discard", WEAPON_C, (gem_weapon, None)),
         ("misc: discard 3 of 12", "discard", MISC_C, (misc[0], 3)),
@@ -570,6 +586,7 @@ def plan(inv, idx, gem_weapon):
         ("misc: discard a single one (no picker)", "discard", MISC_C, (misc[7], None)),
         ("misc: sort by quantity", "sort", MISC_C, 1),
         ("misc: sort by id", "sort", MISC_C, 0),
+        ("misc: sort by name", "sort", MISC_C, 2),
         ("misc: swap a Cure Root stack and the key", "move", MISC_C, (misc[2], misc[4])),
         ("misc: merge, the 95 stack moved onto the 30 one (> 100: 100 and 25)", "move", MISC_C,
          (misc[1], misc[2])),
@@ -691,10 +708,10 @@ def main():
         stored = sum(1 for op, (x, y) in zip(ops, mems_a) if op[1] != "refused" and x != y)
         done = sum(1 for op in ops if op[1] != "refused")
         check(stored >= done // 2, f"original: {stored} of {done} operations stored cursor memories")
-        # the sort menu's memory (45 + weapons) scrolled: row 10 from the top {5, 5}; Up to row 3 {1, 2}
+        # the sort menu's memory (45 + weapons) scrolled: row 10 from the top {1, 9} (the list has 25 rows with By name; 24: {5, 5}); Up to row 3 {1, 2}
         sorts_on = [y[2 * 45:2 * 45 + 2] for op, (x, y) in zip(ops, mems_a)
                     if op[0].startswith("memory on: sort weapons")]
-        check(sorts_on == [bytes([5, 5]), bytes([1, 2])],
+        check(sorts_on == [bytes([1, 9]), bytes([1, 2])],
               f"original: the weapons' sort menu memory after rows 10 and 3: {[m.hex() for m in sorts_on]} "
               "(0505, 0102)")
         reordered = [op[0] for op, x, y in zip(ops, dumps_a, dumps_a[1:]) if op[1] == "sort" and x != y]

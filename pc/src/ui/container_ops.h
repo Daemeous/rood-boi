@@ -49,6 +49,8 @@ typedef struct pc_ctr {
     int (*weapon_stat)(void* user, vs_menu_containerData* c, int slot, int stat); /* _getWeaponStat 1279 */
     int (*shield_stat)(void* user, vs_menu_containerData* c, int slot, int stat); /* _getShieldStatValue 1361 */
     int (*equip_stat)(void* user, vs_menu_containerData* c, int category, int slot, int stat); /* 1489 */
+    /* the name the list draws for a record (By name, name_sort.h): a weapon its own, UTF-8 */
+    void (*item_name)(void* user, vs_menu_containerData* c, int category, int slot, char* out, int cap);
 } pc_ctr;
 
 /* _containerItemCapacities (83): {32, 64, 64, 32, 64, 192, 256, 2}. */
@@ -116,7 +118,7 @@ typedef struct {
 } pc_ctr_actions;
 void pc_ctr_build_actions(const pc_ctr* c, int tab, int row, pc_ctr_actions* out);
 
-/* Sorts (_displaySortMenu 1607): the category's stat list, then a sort by entry i. */
+/* Sorts (_displaySortMenu 1607): the category's stat list (PC_SORT_NAME last, name_sort.h), then a sort by entry i. */
 int pc_ctr_sort_stats(int category, const char** stats);
 void pc_ctr_sort(const pc_ctr* c, int category, int stat);
 

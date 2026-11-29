@@ -13,6 +13,7 @@
 #include <sys/types.h>
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h"
 #include "container_ops.h"
+#include "name_sort.h"
 
 static int failures;
 #define CHECK(cond, ...)                                                                                     \
@@ -52,6 +53,24 @@ static int equip_stat(void* u, vs_menu_containerData* c, int category, int slot,
     return 0;
 }
 
+/* a fake name: a weapon's own (its bytes as text), else a table by the record's id */
+static const char* const fake_names[] = { "", "Zed", "apple", "Banana", "APPLE", "\xC3\xA9" "clair", "Eclair" };
+static void item_name(void* u, vs_menu_containerData* c, int category, int slot, char* out, int cap)
+{
+    int id = 0;
+    (void)u;
+    switch (category) {
+    case 0: snprintf(out, cap, "%.24s", c->weapons[slot].name); return;
+    case 1: id = c->blades[slot].id; break;
+    case 2: id = c->grips[slot].id; break;
+    case 3: id = c->shields[slot].base.id; break;
+    case 4: id = c->armor[slot].id; break;
+    case 5: id = c->gems[slot].id; break;
+    default: id = c->misc[slot].id; break;
+    }
+    snprintf(out, cap, "%s", fake_names[id]);
+}
+
 static pc_ctr ctx(int mode)
 {
     pc_ctr c;
@@ -66,6 +85,7 @@ static pc_ctr ctx(int mode)
     c.weapon_stat = weapon_stat;
     c.shield_stat = shield_stat;
     c.equip_stat = equip_stat;
+    c.item_name = item_name;
     return c;
 }
 
@@ -379,7 +399,7 @@ static void test_sort_discard(void)
     misc(&st->unkC430, 1, 331, 9);
     misc(&st->unkC430, 2, 335, 7);
     misc(&st->unkC430, 3, 333, 9);
-    CHECK(pc_ctr_sort_stats(6, &stats) == 2 && stats[1] == 56, "misc sorts: id, QUANTITY (56)");
+    CHECK(pc_ctr_sort_stats(6, &stats) == 3 && stats[1] == 56 && stats[2] == PC_SORT_NAME, "misc sorts: id, QUANTITY (56), By name");
     pc_ctr_sort(&c, 6, 0); /* by id: ascending (negated), ties in list order */
     u_short* m = st->unkC430.indices.misc;
     CHECK(m[0] == 2 && m[1] == 4 && m[2] == 1 && m[3] == 3, "by id: 331, 333, 335 (slot 1), 335 (slot 3): %d %d %d %d",
@@ -412,6 +432,87 @@ static void test_sort_discard(void)
     CHECK(st->unkC430.data.misc[1].id == 0, "discard all: cleared");
     pc_ctr_discard(&c, 0, 1, 0, 0);
     CHECK(st->unkC430.data.weapons[1].blade == 0 && st->unkC430.data.blades[1].id == 0, "discard a weapon: its parts too");
+}
+
+/* By name, 1..: ids 1..6 in this order of the list; every category */
+static void set_name_record(vs_menu_containerData* d, int category, int slot, int id)
+{
+    switch (category) {
+    case 0: snprintf(d->weapons[slot].name, sizeof d->weapons[slot].name, "%s", fake_names[id]); break;
+    case 1: d->blades[slot].id = id; break;
+    case 2: d->grips[slot].id = id; break;
+    case 3: d->shields[slot].base.id = id; break;
+    case 4: d->armor[slot].id = id; break;
+    case 5: d->gems[slot].id = id; break;
+    default: d->misc[slot].id = id; break;
+    }
+}
+
+static int key_mod(void* u, int id, char* out, int cap)
+{
+    (void)u;
+    snprintf(out, cap, "n%03d", id % 50);
+    return 0;
+}
+static void key_mod_fn(void* u, int id, char* out, int cap) { key_mod(u, id, out, cap); }
+
+static void test_name_sort(void)
+{
+    static const int order[6] = { 5, 1, 4, 3, 2, 6 };
+    static const int want[6] = { 4, 2, 3, 6, 1, 5 }; /* apple = APPLE (list order), Banana, Eclair, Zed, eclair */
+    pc_ctr c;
+    const char* stats;
+    reset();
+    c = ctx(0);
+    for (int cat = 0; cat < 7; ++cat) {
+        u_short* list = pc_ctr_indices(cat, &st->unkC430);
+        int n = pc_ctr_sort_stats(cat, &stats);
+        CHECK(n > 0 && stats[n - 1] == PC_SORT_NAME, "category %d: By name is the sort list's last row", cat);
+        for (int i = 0; i < 6; ++i) {
+            /* slots in reverse of the list, so the list order is not the slot order */
+            set_name_record(&st->unkC430.data, cat, 5 - i, order[i]);
+            list[i] = 6 - i;
+        }
+        pc_ctr_sort(&c, cat, n - 1);
+        for (int i = 0; i < 6; ++i) {
+            int slot = list[i] - 1, id = 0;
+            char nm[64];
+            item_name(0, &st->unkC430.data, cat, slot, nm, sizeof nm);
+            for (id = 1; id < 7; ++id)
+                if (!strcmp(nm, fake_names[id]) && (cat != 0 || id == want[i]))
+                    break;
+            CHECK(id < 7 && id == want[i], "category %d row %d: id %d, want %d (%s)", cat, i, id, want[i], nm);
+        }
+        CHECK(list[6] == 0, "category %d: the rest of the list stays empty", cat);
+        /* stable: sorting again changes nothing */
+        u_short again[8];
+        memcpy(again, list, sizeof again);
+        pc_ctr_sort(&c, cat, n - 1);
+        CHECK(!memcmp(again, list, sizeof again), "category %d: a second sort by name keeps the order", cat);
+    }
+    /* past 256 rows (the grown containers): ties keep their order, a gapped list packs */
+    {
+        enum { N = 1000 };
+        static int ids[N];
+        static unsigned short list[N + 20];
+        for (int i = 0; i < N; ++i)
+            ids[i] = N - i; /* descending */
+        CHECK(pc_name_sort(ids, N, key_mod_fn, 0), "1000 rows sorted");
+        for (int i = 1; i < N; ++i) {
+            int a = ids[i - 1] % 50, b = ids[i] % 50;
+            CHECK(a < b || (a == b && ids[i - 1] > ids[i]), "row %d: key order, ties as they were (%d, %d)", i,
+                ids[i - 1], ids[i]);
+            if (failures > 8)
+                break;
+        }
+        for (int i = 0; i < N + 20; ++i)
+            list[i] = i % 3 == 1 ? 0 : (unsigned short)(i + 1);
+        CHECK(pc_name_sort_u16(list, N + 20, key_mod_fn, 0), "a gapped list sorted");
+        int used = 0;
+        for (int i = 0; i < N + 20; ++i)
+            used += list[i] != 0;
+        CHECK(list[used - 1] != 0 && (used == N + 20 || list[used] == 0), "the sorted entries are packed to the front");
+    }
 }
 
 static void test_bag(void)
@@ -486,6 +587,7 @@ int main(int argc, char** argv)
     test_staging();
     test_actions();
     test_sort_discard();
+    test_name_sort();
     test_bag();
     free(st);
     if (failures) {

@@ -118,6 +118,8 @@
 #include "build/assets/MENU/MENU3.PRG/menuText.h"
 #include "inventory_ops.h"
 #include "item_names.h"
+#include "name_sort.h"
+#include "vs_encode.h"
 #include "ui_shell.h"
 #include <limits.h>
 
@@ -166,14 +168,15 @@ static u_char* const lists[PC_UI_ITEM_CATEGORIES] = { vs_main_inventoryIndices.w
  * grips bladeSortStats, shields gripSortStats, armor shieldSortStats, gems
  * equipmentSortStats). */
 static const u_char weaponSortStats[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-    21, 22, 23 };
-static const u_char bladeSortStats[] = { 0, 8, 9, 10, 24, 25, 26 };
+    21, 22, 23, PC_SORT_NAME };
+static const u_char bladeSortStats[] = { 0, 8, 9, 10, 24, 25, 26, PC_SORT_NAME };
 static const u_char gripSortStats[] = { 1, 4, 5, 6, 7, 8, 9, 10, 40, 41, 42, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
-    37, 38, 39 };
+    37, 38, 39, PC_SORT_NAME };
 static const u_char shieldSortStats[] = { 0, 1, 4, 5, 8, 9, 10, 40, 41, 42, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
-    37, 38, 39 };
-static const u_char equipmentSortStats[] = { 8, 9, 10, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39 };
-static const u_char miscSortStats[] = { 0, 56 };
+    37, 38, 39, PC_SORT_NAME };
+static const u_char equipmentSortStats[] = { 8, 9, 10, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+    PC_SORT_NAME };
+static const u_char miscSortStats[] = { 0, 56, PC_SORT_NAME };
 static const u_char sortStatSizes[] = { sizeof weaponSortStats, sizeof weaponSortStats, sizeof bladeSortStats,
     sizeof gripSortStats, sizeof shieldSortStats, sizeof equipmentSortStats, sizeof miscSortStats };
 static const u_char* const sortStats[] = { weaponSortStats, weaponSortStats, bladeSortStats, gripSortStats,
@@ -698,9 +701,52 @@ static void sort_equipment(int itemCategory, int stat)
     }
 }
 
+/* By name (not in the original): the name the list draws (row_text): a weapon its own. */
+static void bag_name(void* user, int id, char* out, int cap)
+{
+    int c = *(int*)user, index = id - 1;
+    out[0] = 0;
+    switch (c) {
+    case PC_UI_IC_WEAPON:
+        pc_ui_text_decode((const unsigned char*)vs_main_inventory.weapons[index].name,
+            sizeof vs_main_inventory.weapons[index].name, out, cap);
+        return;
+    case PC_UI_IC_BLADE: copy_text(out, cap, pc_ui_item_name(vs_main_inventory.blades[index].id)); return;
+    case PC_UI_IC_GRIP: copy_text(out, cap, pc_ui_item_name(vs_main_inventory.grips[index].id)); return;
+    case PC_UI_IC_SHIELD: copy_text(out, cap, pc_ui_item_name(vs_main_inventory.shields[index].base.id)); return;
+    case PC_UI_IC_ARMOR: copy_text(out, cap, pc_ui_item_name(vs_main_inventory.armor[index].id)); return;
+    case PC_UI_IC_GEM: copy_text(out, cap, pc_ui_item_name(vs_main_inventory.gems[index].id)); return;
+    default: copy_text(out, cap, pc_ui_item_name(vs_main_inventory.misc[index].id)); return;
+    }
+}
+
+/* The classic Items menu's and loot's Organize By name row (MENU3 / MENUB items1.h _sortItems). */
+void pc_bag_sort_by_name(int category)
+{
+    int c = category;
+    pc_name_sort_u8(lists[c], capacities[c], bag_name, &c);
+}
+
+/* The row in the game's text (classic sort list): label and description, aligned. */
+void pc_sort_name_text(char** label, char** help)
+{
+    static unsigned short l[16], h[48];
+    /* the game's labels start with its indent code (0xFA 0x10) */
+    ((unsigned char*)l)[0] = 0xFA;
+    ((unsigned char*)l)[1] = 0x10;
+    vs_encode(pc_sort_name_label(), (unsigned char*)l + 2, (int)sizeof l - 2, NULL);
+    vs_encode(pc_sort_name_help(), (unsigned char*)h, (int)sizeof h, NULL);
+    *label = (char*)l;
+    *help = (char*)h;
+}
+
 /* _sortItems' sort state (1155): the stat of row i of the category's list. */
 static void sort_items(int itemCategory, int i)
 {
+    if (sortStats[itemCategory][i] == PC_SORT_NAME) {
+        pc_bag_sort_by_name(itemCategory);
+        return;
+    }
     switch (itemCategory) {
     case PC_UI_IC_WEAPON:
         sort_weapons(weaponSortStats[i]);
@@ -1076,6 +1122,8 @@ static void fill(void)
         help_text(snap.stat_name[i], sizeof snap.stat_name[i], i * 2 + VS_ITEMHELP_BIN_INDEX_sortRange - 4);
         help_text(snap.stat_help[i], sizeof snap.stat_help[i], i * 2 + VS_ITEMHELP_BIN_INDEX_sortRangeDesc - 4);
     }
+    copy_text(snap.stat_name[PC_SORT_NAME], sizeof snap.stat_name[PC_SORT_NAME], pc_sort_name_label());
+    copy_text(snap.stat_help[PC_SORT_NAME], sizeof snap.stat_help[PC_SORT_NAME], pc_sort_name_help());
     help_text(snap.no_search, sizeof snap.no_search, VS_ITEMHELP_BIN_INDEX_invalidSearch);
     for (i = 0; i < 3; ++i)
         help_text(snap.discard_prompt[i], sizeof snap.discard_prompt[i], VS_ITEMHELP_BIN_INDEX_discardConfirm + i);

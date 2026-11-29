@@ -955,6 +955,7 @@ if battle:
         ("pc/src/ui/items_bridge.c", "ui_items_bridge"),
         ("pc/src/ui/inventory_ops.c", "ui_inventory_ops"),
         ("pc/src/ui/container_ops.c", "ui_container_ops"),
+        ("pc/src/ui/name_sort.c", "ui_name_sort"),
         ("pc/src/ui/loot_bridge.c", "ui_loot_bridge"),
         ("pc/src/ui/map_bridge.c", "ui_map_bridge"),
         ("pc/src/ui/map_pad.c", "ui_map_pad"),

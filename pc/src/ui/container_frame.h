@@ -61,7 +61,7 @@ enum {
  * LOCKED (tab 7's parts, 0xCC01: not selectable). */
 enum { PC_CTR_ROW_EQUIPPED = 1, PC_CTR_ROW_ATTACHED = 2, PC_CTR_ROW_LOCKED = 4 };
 
-enum { PC_UI_CTR_ROWS = 256, PC_UI_CTR_TABS = 8, PC_UI_CTR_NAME = 48, PC_UI_CTR_TEXT = 192, PC_UI_CTR_SORTS = 24 };
+enum { PC_UI_CTR_ROWS = 256, PC_UI_CTR_TABS = 8, PC_UI_CTR_NAME = 48, PC_UI_CTR_TEXT = 192, PC_UI_CTR_SORTS = 32 };
 
 /* A row of the list (tab 0..6: the source's category in its list order; 7:
  * the transfer list). */

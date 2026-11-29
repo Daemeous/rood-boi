@@ -19,6 +19,9 @@
 #include <limits.h>
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
+/* By name (pc/src/ui/name_sort.h, container_bridge.c): the sort list's extra row, and its sort */
+extern void pc_sort_name_text(char** label, char** help);
+extern void pc_ctr_classic_sort_by_name(int category);
 #endif
 
 enum copyContainerFlags { copyContainerFlagsCopy = 0x10 };
@@ -1661,8 +1664,14 @@ static int _displaySortMenu(int arg0)
 
     enum state { init, display };
 
+#ifdef ROOD_PC
+    /* One row more than the original's lists: By name (name_sort.h), PC-authored. */
+    char* sp10[2 * 32];
+    int spD0[32];
+#else
     char* sp10[48];
     int spD0[24];
+#endif
     int i;
     char* new_var;
 
@@ -1684,6 +1693,10 @@ static int _displaySortMenu(int arg0)
                         [new_var[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortMenuDesc]];
                 spD0[i] = 0;
             }
+#ifdef ROOD_PC
+            pc_sort_name_text(&sp10[i * 2], &sp10[i * 2 + 1]);
+            spD0[i++] = 0;
+#endif
             vs_mainMenu_addMenuActions(i, vs_menu_containerSortCategory + 96, sp10, spD0);
             D_80109A4C = display;
         }
@@ -1694,6 +1707,12 @@ static int _displaySortMenu(int arg0)
         if ((i + 1) != 0) {
             if (i >= 0) {
                 vs_battle_playMenuSelectSfx();
+#ifdef ROOD_PC
+                if (i == vs_menu_containerSortStatCounts[vs_menu_containerSortCategory]) {
+                    pc_ctr_classic_sort_by_name(vs_menu_containerSortCategory);
+                    return i + 1;
+                }
+#endif
                 switch (vs_menu_containerSortCategory) {
                 case 0:
                     _sortWeaponsByStat(vs_menu_containerWeaponSortStats[i]);

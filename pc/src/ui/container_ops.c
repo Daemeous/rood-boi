@@ -12,6 +12,7 @@
 #include "../../../pc/src/game/SLUS_010.40/main.h"
 #endif
 #include "container_ops.h"
+#include "name_sort.h"
 
 /* the game's char is unsigned (-funsigned-char): a misc count of 165 is 165 */
 typedef char pc_ctr_unsigned_char[(char)-1 > 0 ? 1 : -1];
@@ -946,14 +947,14 @@ void pc_ctr_build_actions(const pc_ctr* c, int var_s4, int row, pc_ctr_actions* 
 /* ---- sorts (1279-1606) ---- */
 
 static const char sort_weapons[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-    23 };                                                             /* vs_menu_containerWeaponSortStats */
-static const char sort_grips[] = { 0, 8, 9, 10, 24, 25, 26 };          /* vs_menu_containerGripSortStats */
+    23, PC_SORT_NAME };                                                             /* vs_menu_containerWeaponSortStats */
+static const char sort_grips[] = { 0, 8, 9, 10, 24, 25, 26, PC_SORT_NAME };          /* vs_menu_containerGripSortStats */
 static const char sort_shields[] = { 1, 4, 5, 6, 7, 8, 9, 10, 40, 41, 42, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37,
-    38, 39 };                                                         /* vs_menu_containerShieldSortStats */
+    38, 39, PC_SORT_NAME };                                           /* vs_menu_containerShieldSortStats */
 static const char sort_armor[] = { 0, 1, 4, 5, 8, 9, 10, 40, 41, 42, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
-    39 };                                                             /* vs_menu_containerArmorSortStats */
-static const char sort_gems[] = { 8, 9, 10, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39 }; /* vs_menu_containerGemSortStats */
-static const char sort_misc[] = { 0, 56 };                            /* vs_menu_containerMiscSortStats */
+    39, PC_SORT_NAME };                                               /* vs_menu_containerArmorSortStats */
+static const char sort_gems[] = { 8, 9, 10, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, PC_SORT_NAME }; /* vs_menu_containerGemSortStats */
+static const char sort_misc[] = { 0, 56, PC_SORT_NAME };                            /* vs_menu_containerMiscSortStats */
 static const char sort_counts[] = { sizeof sort_weapons, sizeof sort_weapons, sizeof sort_grips, sizeof sort_shields,
     sizeof sort_armor, sizeof sort_gems, sizeof sort_misc };          /* vs_menu_containerSortStatCounts */
 static const char* const sort_lists[] = { sort_weapons, sort_weapons, sort_grips, sort_shields, sort_armor, sort_gems,
@@ -1157,8 +1158,27 @@ static void sort_equipment_by(const pc_ctr* c, int arg0, int arg1) /* _copyEquip
     }
 }
 
+/* By name (not in the original): the list's names as the screen draws them. */
+typedef struct {
+    const pc_ctr* c;
+    int category;
+} name_user;
+
+static void name_of(void* user, int id, char* out, int cap)
+{
+    const name_user* u = user;
+    out[0] = 0;
+    if (u->c->item_name)
+        u->c->item_name(u->c->user, &u->c->src->data, u->category, id - 1, out, cap);
+}
+
 void pc_ctr_sort(const pc_ctr* c, int category, int i) /* _displaySortMenu's pick (1660) */
 {
+    if (sort_lists[category][i] == PC_SORT_NAME) {
+        name_user u = { c, category };
+        pc_name_sort_u16(pc_ctr_indices(category, c->src), (int)pc_ctr_caps[category], name_of, &u);
+        return;
+    }
     switch (category) {
     case 0:
         sort_weapons_by(c, sort_weapons[i]);

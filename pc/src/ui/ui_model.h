@@ -196,8 +196,8 @@ typedef struct {
  * action menu show (MENU3 items2.h _populateItemRows / _itemNavigation
  * populateActions). One flat rows array: category c's rows are
  * rows[first[c] .. first[c] + count[c] - 1]. */
-enum { PC_UI_ITEM_CATEGORIES = 7, PC_UI_ITEM_ROWS = 8 + 16 + 16 + 8 + 16 + 48 + 64, PC_UI_SORT_STATS = 24,
-       PC_UI_STAT_NAMES = 57 };
+enum { PC_UI_ITEM_CATEGORIES = 7, PC_UI_ITEM_ROWS = 8 + 16 + 16 + 8 + 16 + 48 + 64, PC_UI_SORT_STATS = 32,
+       PC_UI_STAT_NAMES = 58 };
 enum { PC_UI_IC_WEAPON, PC_UI_IC_BLADE, PC_UI_IC_GRIP, PC_UI_IC_SHIELD, PC_UI_IC_ARMOR, PC_UI_IC_GEM, PC_UI_IC_MISC };
 enum { PC_UI_MARK_NONE, PC_UI_MARK_EQUIPPED, PC_UI_MARK_SET }; /* the original row's icon (0xCA00 / 0xCC00) */
 typedef struct {

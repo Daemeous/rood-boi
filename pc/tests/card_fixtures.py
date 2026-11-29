@@ -461,7 +461,7 @@ def container_layout(probe=None, out=None):
         out.mkdir(parents=True, exist_ok=True)
         exe = out / "container_ops_probe"
         subprocess.run(["gcc", "-std=gnu11", "-funsigned-char", "-DPC_CONTAINER_OPS_PROBE", "-I", str(ROOT / "pc/src/ui"),
-                        str(ROOT / "pc/tests/container_ops_probe.c"), str(ROOT / "pc/src/ui/container_ops.c"), "-o",
+                        str(ROOT / "pc/tests/container_ops_probe.c"), str(ROOT / "pc/src/ui/container_ops.c"), str(ROOT / "pc/src/ui/name_sort.c"), "-o",
                         str(exe)], check=True)
     return json.loads(subprocess.run([str(exe), "--layout"], capture_output=True, text=True, check=True).stdout)
 
