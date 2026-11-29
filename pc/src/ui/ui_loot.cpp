@@ -14,10 +14,10 @@ const char* const CATEGORY_IDS[PC_UI_ITEM_CATEGORIES] = {"weapons", "blades", "g
 const char* const MODE_IDS[] = {"list", "organize", "confirm", "message", "bag", "bag_confirm", "bag_actions",
     "bag_quantity", "bag_sort", "bag_move"};
 const char* const BAG_ACTION_IDS[PC_UI_ITA_COUNT] = {"use", "search", "discard", "discard_all", "sort", "move",
-    "original"};
+    "store", "original"};
 const int STEPS[3] = {1, 10, 100}; // _discardMenu discardSteps
-const char* const ASK_IDS[] = {"disassemble", "consolidate", "leave", "keys", "empty"};
-const char* const ORG_IDS[] = {"organize", "disassemble", "consolidate"};
+const char* const ASK_IDS[] = {"disassemble", "consolidate", "leave", "keys", "empty", "overflow"};
+const char* const ORG_IDS[] = {"organize", "disassemble", "consolidate", "store"};
 
 struct Mouse {
     int hover_kind = PC_UI_MOUSE_NONE, hover_index = 0;
@@ -71,7 +71,8 @@ void clamp()
         s.cursor = 0;
 }
 
-// ORGANIZE's entries: the row's own action (if any), then Organize inventory.
+// ORGANIZE's entries: the row's own action (if any), Organize inventory, then Send to storage (the PC's) when the container
+// can take the row.
 int org_entries(int* kinds)
 {
     const pc_ui_loot_row* r = row();
@@ -79,6 +80,8 @@ int org_entries(int* kinds)
     if (r && r->organize != PC_UI_LOOT_ORG_NONE)
         kinds[n++] = r->organize;
     kinds[n++] = PC_UI_LOOT_ORG_NONE;
+    if (r && r->store)
+        kinds[n++] = PC_UI_LOOT_ORG_STORE;
     return n;
 }
 
@@ -123,6 +126,7 @@ int bag_actions(BagAction* out)
     out[n++] = {PC_UI_ITA_SORT, bag_sorts(c) > 0, nullptr};
     bool two = bag_rows(c) >= 2;
     out[n++] = {PC_UI_ITA_MOVE, two, two ? nullptr : "Nothing else here to move it to."};
+    out[n++] = {PC_UI_ITA_STORE, e->store != 0, e->store ? nullptr : e->store_reason};
     return n;
 }
 int bag_inventory()
@@ -141,6 +145,7 @@ const char* text()
         case PC_UI_LOOT_ASK_CONSOLIDATE: return model.consolidate_ask;
         case PC_UI_LOOT_ASK_KEYS: return model.keys_text;
         case PC_UI_LOOT_ASK_EMPTY: return model.empty;
+        case PC_UI_LOOT_ASK_OVERFLOW: return model.overflow_ask;
         default: return model.claimed ? model.leave_rest : model.leave_untouched;
         }
     case PC_UI_LOOT_BAG_CONFIRM:
@@ -185,6 +190,12 @@ void list_tick(const pc_ui_input* in)
         return;
     }
     if (in->pressed & PC_UI_ALT) {
+        if (model.overflow > 0) { // rows would stay behind and the container can take them: ask (Yes first)
+            s.ask = PC_UI_LOOT_ASK_OVERFLOW;
+            s.mode = PC_UI_LOOT_CONFIRM;
+            s.menu = 0;
+            return;
+        }
         push(PC_UI_REQ_LOOT_TAKE_ALL, 0, 0, -1);
         return;
     }
@@ -203,7 +214,7 @@ void list_tick(const pc_ui_input* in)
 
 void organize_tick(const pc_ui_input* in)
 {
-    int kinds[2], n = org_entries(kinds);
+    int kinds[3], n = org_entries(kinds);
     const pc_ui_loot_row* r = row();
     if (!r || (in->pressed & (PC_UI_BACK | PC_UI_EXIT))) {
         push(PC_UI_REQ_LOOT_SOUND, 0, 0, 0);
@@ -213,11 +224,15 @@ void organize_tick(const pc_ui_input* in)
     if (s.menu >= n)
         s.menu = n - 1;
     if (n > 1 && (in->repeat & (PC_UI_UP | PC_UI_DOWN)))
-        s.menu = 1 - s.menu;
+        s.menu = (s.menu + ((in->repeat & PC_UI_DOWN) ? 1 : n - 1)) % n;
     if (!(in->pressed & PC_UI_CONFIRM))
         return;
     push(PC_UI_REQ_LOOT_SOUND, 1, 0, 0);
     switch (kinds[s.menu]) {
+    case PC_UI_LOOT_ORG_STORE: // the row goes to the container (the bridge claims it as Take does)
+        push(PC_UI_REQ_LOOT_STORE, r->category, s.cursor, r->record);
+        s.mode = PC_UI_LOOT_LIST;
+        break;
     case PC_UI_LOOT_ORG_DISASSEMBLE:
     case PC_UI_LOOT_ORG_CONSOLIDATE:
         s.ask = kinds[s.menu] == PC_UI_LOOT_ORG_DISASSEMBLE ? PC_UI_LOOT_ASK_DISASSEMBLE : PC_UI_LOOT_ASK_CONSOLIDATE;
@@ -241,6 +256,14 @@ void confirm_tick(const pc_ui_input* in)
     if (!back && !(in->pressed & PC_UI_CONFIRM))
         return;
     const pc_ui_loot_row* r = row();
+    if (s.ask == PC_UI_LOOT_ASK_OVERFLOW) { // Yes: the rest goes to storage; No: only what fits is taken; back: nothing is
+        if (back)
+            push(PC_UI_REQ_LOOT_SOUND, 0, 0, 0);
+        else
+            push(PC_UI_REQ_LOOT_TAKE_ALL, 0, 0, -1, s.menu == 0 ? 1 : 0);
+        s.mode = PC_UI_LOOT_LIST;
+        return;
+    }
     if (back || s.menu != 0 || (s.ask != PC_UI_LOOT_ASK_LEAVE && !r)) {
         push(PC_UI_REQ_LOOT_SOUND, 0, 0, 0);
         s.mode = PC_UI_LOOT_LIST;
@@ -348,6 +371,11 @@ void bag_do(const BagAction& a)
         }
         s.mode = PC_UI_LOOT_BAG_MOVE;
         s.move_from = row;
+        return;
+    case PC_UI_ITA_STORE: // the bridge sends it (or buzzes: the row says why not, and the menu stays)
+        push(PC_UI_REQ_ITEM_STORE, c, row, e->inventory);
+        if (a.enabled)
+            bag_base();
         return;
     default:
         return;
@@ -698,19 +726,20 @@ extern "C" void pc_ui_loot_json(char* out, unsigned size)
     char buf[400];
     std::string j;
     std::snprintf(buf, sizeof buf,
-        ",\"loot\":{\"valid\":%s,\"chest\":%s,\"mode\":\"%s\",\"cursor\":%d,\"rows\":%d,\"claimed\":%d,\"keys\":%s",
+        ",\"loot\":{\"valid\":%s,\"chest\":%s,\"mode\":\"%s\",\"cursor\":%d,\"rows\":%d,\"claimed\":%d,\"keys\":%s,"
+        "\"overflow\":%d",
         model.valid ? "true" : "false", model.chest ? "true" : "false", MODE_IDS[v.mode], v.cursor, v.rows,
-        model.claimed, model.keys ? "true" : "false");
+        model.claimed, model.keys ? "true" : "false", model.overflow);
     j += buf;
     j += ",\"list\":[";
     for (int r = 0; r < v.rows; ++r) {
         const pc_ui_loot_row& e = model.rows[r];
         std::snprintf(buf, sizeof buf,
             "%s{\"row\":%d,\"category\":\"%s\",\"record\":%d,\"id\":%d,\"count\":%d,\"fits\":%s,\"key\":%s,"
-            "\"organize\":\"%s\",\"name\":\"",
+            "\"organize\":\"%s\",\"store\":%s,\"name\":\"",
             r ? "," : "", r, e.category >= 0 && e.category < PC_UI_ITEM_CATEGORIES ? CATEGORY_IDS[e.category] : "",
             e.record, e.id, e.count, e.fits ? "true" : "false", e.key ? "true" : "false",
-            ORG_IDS[e.organize >= 0 && e.organize <= 2 ? e.organize : 0]);
+            ORG_IDS[e.organize >= 0 && e.organize <= 2 ? e.organize : 0], e.store ? "true" : "false");
         j += buf;
         j += escape(e.name) + "\"}";
     }

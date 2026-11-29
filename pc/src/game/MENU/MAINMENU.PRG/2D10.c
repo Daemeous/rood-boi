@@ -11,6 +11,30 @@
 #include "vs_string.h"
 #include <libetc.h>
 
+/* The status views read a weapon's and a shield's parts through the arrays vs_mainMenu_weapons / _shields point at: the bag's
+ * (its records name their parts by byte-sized slots) or the Container's (999 slots: the references are wide, beside the
+ * records, in vs_menuD_containerData). Slot 0-based, the answers 1-based as the records hold them (0: none). */
+static int _weaponBlade(int slot)
+{
+    return vs_mainMenu_weapons == vs_main_inventory.weapons ? vs_mainMenu_weapons[slot].blade
+                                                            : vs_menuD_containerData->data.weaponBlade[slot];
+}
+static int _weaponGrip(int slot)
+{
+    return vs_mainMenu_weapons == vs_main_inventory.weapons ? vs_mainMenu_weapons[slot].grip
+                                                            : vs_menuD_containerData->data.weaponGrip[slot];
+}
+static int _weaponGem(int slot, int i)
+{
+    return vs_mainMenu_weapons == vs_main_inventory.weapons ? vs_mainMenu_weapons[slot].gems[i]
+                                                            : vs_menuD_containerData->data.weaponGems[slot][i];
+}
+static int _shieldGem(int slot, int i)
+{
+    return vs_mainMenu_shields == vs_main_inventory.shields ? vs_mainMenu_shields[slot].gems[i]
+                                                            : vs_menuD_containerData->data.shieldGems[slot][i];
+}
+
 vs_battle_menuItem_t* vs_mainMenu_initWeaponDetailsRow(
     int row, int weaponIndex, int slide)
 {
@@ -19,13 +43,12 @@ vs_battle_menuItem_t* vs_mainMenu_initWeaponDetailsRow(
     int menuItemId;
 
     vs_battle_menuItem_t* menuItem = NULL;
-    vs_main_inventoryWeapon* weapon = &vs_mainMenu_weapons[weaponIndex - 1];
-    int grip = weapon->grip;
+    int grip = _weaponGrip(weaponIndex - 1);
     int gemSlots = vs_mainMenu_grips[grip - 1].gemSlots;
     int xOffset = 158;
 
     if (row == 1) {
-        vs_mainMenu_setBladeRow(&vs_mainMenu_blades[weapon->blade - 1], menuText,
+        vs_mainMenu_setBladeRow(&vs_mainMenu_blades[_weaponBlade(weaponIndex - 1) - 1], menuText,
             &rowType, vs_battle_stringBuf);
     } else if (row == 2) {
         vs_mainMenu_setGripRow(
@@ -40,7 +63,7 @@ vs_battle_menuItem_t* vs_mainMenu_initWeaponDetailsRow(
             menuText[1] = NULL;
             rowType = rowTypeGem;
             menuText[0] = (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_none];
-            gem = weapon->gems[xOffset];
+            gem = _weaponGem(weaponIndex - 1, xOffset);
 
             if (gem != 0) {
                 vs_mainMenu_setGemRow(
@@ -88,12 +111,12 @@ vs_battle_menuItem_t* vs_mainMenu_initShieldDetailsRow(
     vs_main_inventoryShield* shield = &vs_mainMenu_shields[shieldIndex - 1];
 
     if (xOffset < shield->base.gemSlots) {
-        char gem;
+        int gem;
 
         menuText[1] = 0;
         rowType = rowTypeGem;
         menuText[0] = (char*)&vs_mainMenu_itemHelp[0x0340B];
-        gem = shield->gems[xOffset];
+        gem = _shieldGem(shieldIndex - 1, xOffset);
 
         if (gem != 0) {
             vs_mainMenu_setGemRow(&vs_mainMenu_gems[gem - 1], (char**)&menuText, &rowType,
@@ -567,23 +590,23 @@ static char* _weaponStatusView(int row)
 
     case 1:
         vs_mainMenu_renderDpPpBars(renderDpPpBarsTargetBoth | renderDpPpBarsStatStatic);
-        vs_mainMenu_setBladeRow(&vs_mainMenu_blades[weapon->blade - 1], menuText,
+        vs_mainMenu_setBladeRow(&vs_mainMenu_blades[_weaponBlade(weaponId - 1) - 1], menuText,
             &rowType, vs_battle_stringBuf);
-        vs_mainMenu_setStatsFromBlade(weapon->blade);
+        vs_mainMenu_setStatsFromBlade(_weaponBlade(weaponId - 1));
         break;
 
     case 2:
         vs_mainMenu_renderDpPpBars(renderDpPpBarsTargetNone | renderDpPpBarsStatStatic);
-        vs_mainMenu_setGripRow(&vs_mainMenu_grips[weapon->grip - 1], menuText, &rowType,
+        vs_mainMenu_setGripRow(&vs_mainMenu_grips[_weaponGrip(weaponId - 1) - 1], menuText, &rowType,
             vs_battle_stringBuf);
-        vs_mainMenu_setStatsFromGrip(weapon->grip);
+        vs_mainMenu_setStatsFromGrip(_weaponGrip(weaponId - 1));
         break;
 
     case 3:
     case 4:
     case 5:
         vs_mainMenu_renderDpPpBars(renderDpPpBarsTargetNone | renderDpPpBarsStatStatic);
-        gem = weapon->gems[row - 3];
+        gem = _weaponGem(weaponId - 1, row - 3);
 
         if (gem != 0) {
             vs_mainMenu_setGemRow(
@@ -667,7 +690,7 @@ static char* _shieldStatusView(int arg0)
 
             vs_mainMenu_renderDpPpBars(8);
 
-            gem = shield->gems[arg0 - 1];
+            gem = _shieldGem(vs_mainMenu_currentStatusViewItem - 1, arg0 - 1);
 
             if (gem != 0) {
                 vs_mainMenu_setGemRow(
@@ -788,9 +811,7 @@ static int _isUiElementReachable(int selectedElement)
     case 14:
         if ((subType & 1) && (vs_mainMenu_currentStatusViewItem != 0)) {
             var_a0 = (selectedElement - 12)
-                   < vs_mainMenu_grips
-                         [vs_mainMenu_weapons[vs_mainMenu_currentStatusViewItem - 1].grip
-                             - 1]
+                   < vs_mainMenu_grips[_weaponGrip(vs_mainMenu_currentStatusViewItem - 1) - 1]
                              .gemSlots;
         }
         break;

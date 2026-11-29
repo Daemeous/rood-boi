@@ -1212,9 +1212,16 @@ extern "C" int pc_skip_intro;       /* project_settings.cpp; boot_runtime.c */
 extern "C" int pc_qol_skip_charging, pc_qol_skip_charging_who; /* project_settings.cpp; charge_skip.c */
 extern "C" float pc_qol_skip_charging_name;                     /* project_settings.cpp; charge_skip.inc */
 extern "C" float pc_qol_skip_charging_hold_mine, pc_qol_skip_charging_hold_enemy; /* project_settings.cpp; charge_skip.inc */
+extern "C" int pc_container_capacity; /* project_settings.cpp; ui/container_caps.c */
+extern "C" int pc_ctr_cap(int category); /* ui/container_caps.c */
 /* Graphics > Gameplay: optional gameplay changes, all off by default. */
 static void gameplay_panel()
 {
+    ImGui::SliderInt("Storage container capacity", &pc_container_capacity, 1, 999);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Settings container_capacity: how many items of each category the storage container holds.\n"
+                          "Not above what the menus' buffers hold yet (weapons %d, gems %d, misc %d now).",
+            pc_ctr_cap(0), pc_ctr_cap(5), pc_ctr_cap(6));
     bool slots = pc_qol_weapon_slots != 0;
     if (ImGui::Checkbox("Weapon slots (L2 + R2 quick swap)", &slots))
         pc_qol_weapon_slots = slots;

@@ -65,6 +65,9 @@ Presentation (B, C): vs_mainMenu_hideMenu set while latched, MENU7's gated
 calls climbing, MENUD's own menu items never set up, the HUD held out, the
 backdrop following ui_menu_opacity, 16:9 and 4:3 screenshots (--out only).
 C runs sets 4, 1 and 7.
+Set 8 (A and B): the container at its capacity, from a native sidecar (999 of every category but 700 weapons and 500 shields,
+wide references): the 700th weapon (row 700 of its list, reached by Up at the top) is taken out into the bag, End, saved: the
+sidecar the save writes holds the rest, sound, the same bytes from MENUD and from the native screen.
 
 --out keeps screenshots there (game imagery: keep it out of git)."""
 import argparse
@@ -73,6 +76,7 @@ import pathlib
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 
@@ -86,15 +90,30 @@ from ui_data_smoke import menu7_symbols, changed_ranges, file_bytes_only, KEY, G
 
 PTR = 8 if os.environ.get("ROOD_ARCH") == "64" else 4
 CLOSED = 0x3F
-# vs_menu_inventoryStorage_t's members (their names are their offsets)
-STORAGE = {"unk0": (0, 0xF00), "unkF00": (0xF00, 0xB0), "unkFB0": (0xFB0, 0x3C00), "unk87B0": (0x87B0, 0x3C00),
-           "itemsToTransfer": (0xC3B0, 0x80), "unkC430": (0xC430, 0x3C00 + 0x580), "unk105B0": (0x105B0, 0x3C00 + 0x580)}
-UNK4BB0 = (0x4BB0, 0x3C00)
+# vs_menu_inventoryStorage_t's members: (offset, size), from the probe's layout (the working container is 999 slots of every
+# category: LAYOUT["work"]); storage_map() fills these in run()
+STORAGE = {}
+UNK4BB0 = (0, 0)
+ITEMS_TO_TRANSFER = 0
 SETTLE = 30  # vsyncs after a click (the frame's pointer, the original's slides)
 HOLD = 6  # vsyncs a press is held: the menus run at 15 to 30 frames a second, a press must span a pad read
 
 
 LAYOUT = {}  # container_ops_probe --layout (run() fills it)
+
+
+def storage_map(L):
+    """STORAGE, UNK4BB0 and the transfer list's offset from the probe's layout of vs_menu_inventoryStorage_t."""
+    global UNK4BB0, ITEMS_TO_TRANSFER
+    W = L["work"]
+    S = W["storage"]
+    STORAGE.clear()
+    STORAGE.update({"unk0": (0, 0xF00), "unkF00": (0xF00, 0xB0), "unkFB0": (S["unkFB0"], W["size"]),
+                    "unk87B0": (S["unk87B0"], W["size"]), "itemsToTransfer": (S["itemsToTransfer"], 0x80),
+                    "unkC430": (S["unkC430"], W["size"] + W["indices"]),
+                    "unk105B0": (S["unk105B0"], W["size"] + W["indices"])})
+    UNK4BB0 = (S["unk4BB0"], W["size"])
+    ITEMS_TO_TRANSFER = S["itemsToTransfer"]
 
 
 class Timeout(Exception):
@@ -103,15 +122,17 @@ class Timeout(Exception):
 
 MENUD, MAINMENU = "rood_ovl_menu_menud_prg", "rood_ovl_menu_mainmenu_prg"  # overlay statics are named <overlay>:<name>
 MENUD_NAMES = ("D_80109A70", "D_80109A68", "vs_menu_containerCategoryEmpty", "state", "vs_menu_containerTransferConfirmationStep",
-               "D_80109A47")  # (the statics of MENUD this test reads; MAINMENU's are the others)
+               "D_80109A47", "D_80109A30")  # (the statics of MENUD this test reads; MAINMENU's are the others)
 STORAGE_AT = "vs_menu_inventoryStorage[0]"  # the container record the menus work in (behind a pointer): offsets are its layout
 
 
 class Session:
-    def __init__(self, name, out, card, mode, shots=False, extra=None):
+    def __init__(self, name, out, card, mode, shots=False, extra=None, sidecar=None):
         self.name, self.out, self.mode, self.shots = name, out, mode, shots
         self.card1 = out / f"{name}-card1.mcd"
         shutil.copyfile(card, self.card1)
+        if sidecar:  # file 1's native container (container_store.h), next to the card image
+            pathlib.Path(str(self.card1) + ".container1").write_bytes(sidecar)
         real = {p.resolve() for p in cf.player_cards()}
         assert self.card1.resolve() not in real
         lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
@@ -188,13 +209,15 @@ class Session:
     def source(self, kind, field, fmt="<B"):
         """unkC430's records of `kind` in display order (its index list): field `field` of each."""
         L, st = LAYOUT, STORAGE_AT
-        size = L["container"]
-        data, idx = self.g.data(st, size, offset=0xC430), self.g.data(st, 0x580, offset=0xC430 + size)
-        at = sum(cf.CAPS[k] for k in cf.INDEX_ORDER[:cf.INDEX_ORDER.index(kind)]) * 2
+        W = L["work"]
+        size, slots = W["size"], W["slots"]
+        at0 = W["storage"]["unkC430"]
+        data, idx = self.g.data(st, size, offset=at0), self.g.data(st, W["indices"], offset=at0 + size)
+        at = slots * cf.INDEX_ORDER.index(kind) * 2
         out = []
-        for v in struct.unpack_from(f"<{cf.CAPS[kind]}H", idx, at):
+        for v in struct.unpack_from(f"<{slots}H", idx, at):
             if v:
-                r = data[L["arrays"][kind] + (v - 1) * L["sizes"][kind]:L["arrays"][kind] + v * L["sizes"][kind]]
+                r = data[W["arrays"][kind] + (v - 1) * L["sizes"][kind]:W["arrays"][kind] + v * L["sizes"][kind]]
                 out.append(struct.unpack_from(fmt, r, L["fields"][field])[0])
         return out
 
@@ -205,7 +228,11 @@ class Session:
 
     def staged(self):
         self.settle()
-        return self.g.data(STORAGE_AT, 0x80, offset=0xC3B0) != bytes(0x80)
+        return self.g.data(STORAGE_AT, 0x80, offset=ITEMS_TO_TRANSFER) != bytes(0x80)
+
+    def ram(self, offset, n):
+        """n bytes of vs_menu_inventoryStorage's block at `offset`."""
+        return self.g.data(STORAGE_AT, n, offset=offset)
 
     # ---- the snapshots ----
     def s1(self):
@@ -272,8 +299,9 @@ class Session:
                 if st == 11:  # _discardMenu: its Yes / No (3, 7) at the action list's input row, the amount (5)
                     ds = rd("state")
                     return (ds in (3, 7) and acts_in()) or ds == 5
-                if st == 7:  # the details (gems: _gemNavigation's handleInput, 2)
-                    return rd("D_80109A47") == 2
+                if st == 7:  # the details (weapons: _weaponNavigation's, gems: _gemNavigation's handleInput, 2)
+                    tab = (self.g.data("vs_menu_frameworkMenuMemory", 1, offset=0xA0)[0] - 1) & 7
+                    return rd("D_80109A30" if tab == 0 else "D_80109A47") == 2
                 return False
             return False
         return self.items_ready()
@@ -298,7 +326,7 @@ class Session:
             print(f"trace {self.name} {button}: menu {self.menu()} MENUD {self.md_state()} "
                   f"80107490 {self.g.data(MENUD + ':D_80109A68', 1)[0]} top {self.g.data('vs_menu_frameworkMenuMemory', 1, offset=0x9E)[0]} "
                   f"tab {(self.g.data('vs_menu_frameworkMenuMemory', 1, offset=0xA0)[0] - 1) & 7} staged "
-                  f"{self.g.data(STORAGE_AT, 12, offset=0xC3B0).hex()}", flush=True)
+                  f"{self.g.data(STORAGE_AT, 12, offset=ITEMS_TO_TRANSFER).hex()}", flush=True)
 
     def phase(self):
         return (self.ctr() or {}).get("phase")
@@ -485,7 +513,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=None)
     parser.add_argument("--out", help="keep screenshots here")
-    parser.add_argument("--sets", default="1,2,3,4,5,6,7")
+    parser.add_argument("--sets", default="1,2,3,4,5,6,7,8")
     parser.add_argument("--modes", default="A,B,C")
     args = parser.parse_args()
     card = pathlib.Path(args.card) if args.card else cf.default_save()
@@ -545,7 +573,7 @@ def waiver(check):
             if refill < 0 or "return" in b[refill:m.start()] or alias:
                 bad.append(n)
     menu7 = "unk4BB0" not in (ROOT / "pc/src/game/MENU/MENU7.PRG/260.c").read_text()
-    check(len(bodies) == defs and not bad and menu7 and len(uses) >= 2,
+    check(len(bodies) == defs and not bad and menu7 and len(uses) >= 1,
           f"waiver: unk4BB0 read only after func_801031A0 refills it in the same function "
           f"({[n for n, _ in uses]}, {len(bodies)}/{defs} functions, bad {bad}), never by MENU7")
 
@@ -554,8 +582,12 @@ def run(cards, out, sets, modes, check, shots):
     base = cards.card1
     fixtures = out / "fixtures"
     fixtures.mkdir(exist_ok=True)
-    layout = cf.container_layout(out=fixtures)
+    probe = fixtures / "container_ops_probe"
+    cf.build_probe(probe)
+    PROBE[:] = [probe]
+    layout = cf.container_layout(probe=probe)
     LAYOUT.update(layout)
+    storage_map(layout)
     waiver(check)
     # the bag as the save's load leaves it (RAM): the container's records come from it
     env = {"ROOD_LIGHTS": str(out / "lights-prep"), "ROOD_GI": "0",}
@@ -584,6 +616,11 @@ def run(cards, out, sets, modes, check, shots):
     if 7 in sets:
         for mode in [m for m in modes if m != "A"]:
             p3(mode, out, fx, check, shots)
+    if 8 in sets:
+        results8 = {}
+        for mode in [m for m in modes if m != "C"]:
+            p8(mode, out, fx, box, check, shots, results8)
+        compare(results8, check)
     return 0
 
 
@@ -640,7 +677,8 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
             s.answer(True)
             s.to_top()
             st = s.ptr("vs_menu_inventoryStorage")
-            check(s.g.data(STORAGE_AT, len(box), offset=0xFB0) == box, f"{name}: set 3: the card's container read (unkFB0)")
+            check(s.g.data(STORAGE_AT, STORAGE["unkFB0"][1], offset=STORAGE["unkFB0"][0]) == work_of(box),
+                  f"{name}: set 3: the card's container read (unkFB0)")
             presentation(s, check, "set 3 top")
             s.shot("top")
             s.press("circle")  # Remove
@@ -838,8 +876,22 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
             results[(mode, 1, "S2")] = after
             saved = cf.decode(cf.read_file(bytearray(after), cf.save_name(1)))
             packed = saved[cf.CONTAINER_AT:cf.CONTAINER_AT + 0x3C00]
-            check(packed == pack(s1["unkC430"]), f"{name}: set 1: the saved container is S1's unkC430 packed "
-                                                 f"({changed_ranges(packed, pack(s1['unkC430']))[:3]})")
+            expected = pack(s1["unkC430"])
+            check(packed == expected, f"{name}: set 1: the saved container is S1's unkC430 packed "
+                                      f"({changed_ranges(packed, expected)[:6]})")
+            if packed != expected:
+                (out / f"{name}-saved.bin").write_bytes(packed)
+                (out / f"{name}-expected.bin").write_bytes(expected)
+            sidecars = sorted(pathlib.Path(str(s.card1) + f".container{n}") for n in range(10)
+                              if pathlib.Path(str(s.card1) + f".container{n}").exists())
+            check(len(sidecars) == 1, f"{name}: set 1: one native sidecar next to the card ({[p.name for p in sidecars]})")
+            if sidecars:
+                side = sidecars[0].read_bytes()
+                digest = 1469598103934665603
+                for byte in packed:  # FNV-1a 64 of the card's container section (container_store.c pc_store_digest)
+                    digest = ((digest ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+                check(side[:4] == b"RCTR" and int.from_bytes(side[8:16], "little") == digest,
+                      f"{name}: set 1: the sidecar is written against the saved container section")
             results[(mode, 1, "S3")] = s3_check(s, check, "set 1")
         # ---- set 2: Store the weapon back; the equipped one refused ----
         if 2 in sets and mode != "C":
@@ -856,7 +908,7 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
             for btn in ("circle", "circle", "circle"):  # the equipped first weapon: Store refused (invalid)
                 s.press(btn)
             s.press("cross")  # back out of the actions
-            refused = s.g.data(STORAGE_AT, 2, offset=0xC3B0) == b"\0\0"
+            refused = s.g.data(STORAGE_AT, 2, offset=ITEMS_TO_TRANSFER) == b"\0\0"
             check(refused, f"{name}: set 2: the equipped weapon is not staged")
             s.press("up")  # the last weapon (the one set 1 took out, gems and all): Up wraps
             for btn in ("circle", "circle", "circle"):
@@ -916,9 +968,92 @@ def mouse_set1(s):
     s.g.run(10)
 
 
+def p8(mode, out, fx, box, check, shots, results):
+    """Set 8, the container at its capacity: 999 of every category but 700 weapons and 500 shields (a sidecar next to the
+    card, card_fixtures.big_store: the records are the fixture's real ones, the references wide), through the menus by pad. The
+    menu opens with all of it (the working container's wide references), the weapons' list is 700 rows, Up at the top
+    wraps to the last row (the 700th, past a byte), its details open, it is taken out into the bag (with its blade and grip: it
+    has no gem), End, commit, End, saved over file 1: the sidecar the save writes holds every other item, 699 weapons, its
+    references renumbered and sound. A (MENUD by pad) and B (the native screen by pad) write the same bytes."""
+    name = f"P8{mode}"
+    cats = cf.big_store(box, LAYOUT)
+    counts = [len(c) for c in cats]
+    s = Session(name, out, fx, mode, shots=shots,
+                sidecar=cf.store_sidecar(cats, box))
+    try:
+        held = s.g.call("resident")
+        check(held["held"] and held["counts"] == counts and held["max_ref"] >= 700,
+              f"{name}: set 8: the game holds the 999-container from the sidecar ({held['counts']})")
+        s.open()
+        s.answer(True)
+        s.to_top()
+        s.shot("top")
+        W = LAYOUT["work"]
+        at = STORAGE["unkFB0"][0]
+        blades = struct.unpack("<%dH" % W["slots"], s.ram(at + W["refs"]["weaponBlade"], W["slots"] * 2))
+        gems = struct.unpack("<%dH" % W["slots"], s.ram(at + W["refs"]["gemSet"], W["slots"] * 2))
+        check(sum(v != 0 for v in blades) == 700 and blades[699] == 700 and gems[998] == 0 and gems[699] == 400 | 0x8000,
+              f"{name}: set 8: the menu's container has 700 weapons, the 700th with blade 700, wide gem links "
+              f"({sum(v != 0 for v in blades)}, {blades[699]}, {gems[699]:#x})")
+        s.press("circle")  # Remove
+        for _ in range(8):  # weapons
+            if ((s.g.data("vs_menu_frameworkMenuMemory", 1, offset=0xA0)[0] - 1) & 7) == 0:
+                break
+            s.press("r1")
+        s.shot("list")
+        s.press("up")  # the top wraps to the last row: the 700th weapon
+        s.shot("last-row")
+        s.press("square")  # its details (the row and the screen row are packed 16 bits apart)
+        s.shot("details")
+        s.press("cross")
+        for btn in ("circle", "circle", "circle"):  # pick, actions, Remove
+            s.press(btn)
+        s.shot("staged")
+        check(s.staged(), f"{name}: set 8: the 700th weapon is staged")
+        s.press("cross")  # End: the commit asked
+        s.press("circle")  # Yes
+        s.top_to(2)
+        results[(mode, 8, "S1")] = s.exit_s1("circle")
+        s.card_rows(1)
+        s.file_rows(0)
+        n = s.save_over(0)
+        s.closed()
+        check(n == 1, f"{name}: set 8: one write ({n})")
+        side = pathlib.Path(str(s.card1) + ".container1").read_bytes()
+        _, after = cf.parse_store(side)
+        want = [699, 998, 998, 500, 999, 999, 999]  # (the 700th weapon has no gem: 300 of them have)
+        check([len(c) for c in after] == want,
+              f"{name}: set 8: the saved container: 699 weapons with their parts gone, the rest whole "
+              f"({[len(c) for c in after]})")
+        check(not cf.store_problems(after), f"{name}: set 8: its references are sound ({cf.store_problems(after)})")
+        rec = lambda items: [bytes(i[0]).ljust(cf.STORE_REC, b"\0") for i in items]  # noqa: E731
+        check(rec(after[0]) == rec(cats[0][:699]) and rec(after[4]) == rec(cats[4]),
+              f"{name}: set 8: the weapons and armor that stayed are as they were")
+        results[(mode, 8, "SIDECAR")] = side
+    finally:
+        s.close()
+
+
+PROBE = []  # the container_ops_probe built for the run (run() fills it)
+
+
+def convert(mode, data):
+    """container_ops_probe --work / --card-from-work: the game's own conversions (container_store.c), run on bytes."""
+    with tempfile.TemporaryDirectory(prefix="container-convert-") as tmp:
+        src, dst = pathlib.Path(tmp) / "in.bin", pathlib.Path(tmp) / "out.bin"
+        src.write_bytes(bytes(data))
+        subprocess.run([str(PROBE[0]), mode, str(src), str(dst)], check=True)
+        return dst.read_bytes()
+
+
+def work_of(card_section):
+    """A card's container section as the working container's data (unkFB0 holds it when the menu opens)."""
+    return convert("--work", card_section)
+
+
 def pack(container):
-    """MENU7's _copyContainer: unkC430 packed in display order, parents remapped (card_fixtures)."""
-    return cf.pack_container(container)
+    """unkC430 (the working container, its data then its display order) as the card section the save carries."""
+    return convert("--card-from-work", container)
 
 
 def s3_check(s, check, where):

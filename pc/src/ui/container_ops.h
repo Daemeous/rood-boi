@@ -13,6 +13,7 @@
 #define ROOD_UI_CONTAINER_OPS_H
 
 #include "container_frame.h"
+#include "container_caps.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,7 +32,13 @@ typedef struct {
 } vs_main_inventory_t;
 #endif
 
-enum { PC_CTR_CATEGORIES = 7, PC_CTR_TRANSFER = 64, PC_CTR_STACK = 100 };
+enum { PC_CTR_CATEGORIES = 7, PC_CTR_TRANSFER = 64, PC_CTR_STACK = 100, PC_CTR_FIRST_KEY = 0x1CA /* misc ids from here: keys and sigils */ };
+
+/* An entry of the transfer list (st->itemsToTransfer, u_short): the category in the top 4 bits and slot + 1 below, 12
+ * bits (the original's was category << 8 | slot + 1 in a byte: 256 slots). 0 ends the list. */
+#define PC_CTR_ENTRY(category, slot) (((category) << 12) | ((slot) + 1))
+#define PC_CTR_ENTRY_CATEGORY(entry) ((entry) >> 12)
+#define PC_CTR_ENTRY_SLOT(entry) (((entry) & 0xFFF) - 1)
 
 /* MENUD's statics and the game globals its operations read, as the bridge
  * has them this call. */
@@ -53,8 +60,7 @@ typedef struct pc_ctr {
     void (*item_name)(void* user, vs_menu_containerData* c, int category, int slot, char* out, int cap);
 } pc_ctr;
 
-/* _containerItemCapacities (83): {32, 64, 64, 32, 64, 192, 256, 2}. */
-extern const u_short pc_ctr_caps[8];
+/* the capacities: container_caps.h (pc_ctr_cap), the one table of what was _containerItemCapacities (83) */
 
 /* 85-120 */
 u_short* pc_ctr_indices(int category, vs_menu_container* container);

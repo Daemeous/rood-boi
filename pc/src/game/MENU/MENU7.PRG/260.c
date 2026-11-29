@@ -22,6 +22,8 @@
 
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
+#include "pc/src/ui/container_caps.h"
+#include "pc/src/ui/container_resident.h"
 /* Modern menus, the native Data screen (pc/src/ui/data_menu7.h,
  * data_bridge.c): framed, this screen runs unchanged with its drawing gated. */
 #include "pc/src/ui/data_menu7.h"
@@ -112,7 +114,7 @@ typedef struct {
     saveFileInfo_t fileInfo;
     char unk80[0x80];
     char unk100[0x80];
-    savedata_unk180_t unk180;
+    savedata_unk180_t cipherBlock;
     char stateFlags[0x440];
     char actionsLearned[32];
     char mapStatus[0x48];
@@ -125,7 +127,7 @@ typedef struct {
     int unk1898;
     char unk189C[0x520];
     vs_main_artsStatus_t artsStatus;
-    vs_menu_containerData containerData;
+    vs_menu_cardContainer containerData;
     char unk59E0[0x220];
 } savedata_t;
 
@@ -324,7 +326,7 @@ static int _verifySaveChecksums(savedata_t data[], int sectorCount)
                 checksum ^= p[j];
             }
 
-            if (data->unk180.checksums[i] != checksum) {
+            if (data->cipherBlock.checksums[i] != checksum) {
                 return 1;
             }
         }
@@ -593,17 +595,42 @@ static enum memcardEventHandler_e _memcardEventHandler(int initPort)
     return memcardEventPending;
 }
 
+/* a save file image deciphered in place with its own key (everything from its slot state on) */
+static void _decodeImage(savedata_t* image)
+{
+    savedata_unk180_2_t* header = &image->cipherBlock.cipherHeader;
+
+    _decode(header->key, &header->base.slotState,
+        sizeof(savedata_t) - __builtin_offsetof(savedata_t, cipherBlock.cipherHeader.base.slotState));
+}
+
+#ifdef ROOD_PC
+static int _pcLoadPort, _pcLoadFile; /* the card and file the last load began (the resident container's) */
+/* The load reads and applies only the first 0x2000 bytes of the file: the container (enciphered like the rest) is
+ * read from the card whole here, decoded, and becomes the resident container (ui/container_resident.h). */
+static void _pcHydrateResident(void)
+{
+    static char image[sizeof(savedata_t)];
+    savedata_t* sd = (savedata_t*)image;
+
+    if (pc_memory_card_read_file(_pcLoadPort, _pcLoadFile, 0, image, sizeof image) != (int)sizeof image) {
+        pc_resident_invalidate(); /* the old slot's container is carried, as before */
+        return;
+    }
+    _decodeImage(sd);
+    pc_resident_loaded(_pcLoadPort, _pcLoadFile, &sd->containerData);
+}
+#endif
+
 static int _applyLoadedSaveFile(int write)
 {
     int blockCount;
     savedata_t* spmcimg = (savedata_t*)_spmcimg;
     void* spmcimg2 = spmcimg + 1;
     savedata_t* s4 = spmcimg + 1;
-    savedata_unk180_2_t* unk180 = &spmcimg[1].unk180.cipherHeader;
+    savedata_unk180_2_t* cipher = &spmcimg[1].cipherBlock.cipherHeader;
 
-    _decode(unk180->key, &unk180->base.slotState,
-        sizeof(savedata_t)
-            - __builtin_offsetof(savedata_t, unk180.cipherHeader.base.slotState));
+    _decodeImage(spmcimg + 1);
 
     blockCount = 92;
     if (write != 0) {
@@ -611,7 +638,7 @@ static int _applyLoadedSaveFile(int write)
     }
 
     if ((_verifySaveChecksums(spmcimg + 1, blockCount) != 0)
-        || (unk180->base.formatSignature != 0x20000107)) {
+        || (cipher->base.formatSignature != 0x20000107)) {
         do {
             return 1;
         } while (0);
@@ -636,9 +663,12 @@ static int _applyLoadedSaveFile(int write)
     _rMemcpy(D_80061078, spmcimg[1].unk189C, sizeof D_80061078);
     spmcimg2 = &vs_main_artsStatus;
     _rMemcpy(&vs_main_artsStatus, &spmcimg[1].artsStatus, sizeof vs_main_artsStatus);
-    vs_main_gametime.t = spmcimg[1].unk180.stats.gameTime.t;
+    vs_main_gametime.t = spmcimg[1].cipherBlock.stats.gameTime.t;
     vs_save_markAshleySnapshotValid();
     vs_main_setMonoSound(vs_main_settings.monoSound);
+#ifdef ROOD_PC
+    _pcHydrateResident();
+#endif
     return 0;
 }
 
@@ -656,7 +686,10 @@ static void _packageGameSaveData(int targetFile)
     savedata_t* savedata = (savedata_t*)_spmcimg;
     savedata_t* savedata2 = savedata + 1;
     savedata_t* savedata3 = savedata;
-    savedata_unk180_t* s5 = &savedata->unk180;
+    savedata_unk180_t* s5 = &savedata->cipherBlock;
+#ifdef ROOD_PC
+    pc_store* resident = pc_resident_save_begin(); /* the journey's container, while it is known */
+#endif
 
     vs_save_captureAshleySnapshot();
     memset(savedata, 0, sizeof *savedata);
@@ -737,6 +770,11 @@ static void _packageGameSaveData(int targetFile)
     _rMemcpy(&savedata->unk16C8, &vs_main_inventoryIndices, sizeof savedata->unk16C8);
     _rMemcpy(&savedata->unk1778, &vs_state_savedEntryDoor, sizeof savedata->unk1778);
     _rMemcpy(&savedata->scoreData, &vs_main_scoredata, sizeof savedata->scoreData);
+#ifdef ROOD_PC
+    if (resident != NULL) {
+        pc_resident_save_fill(resident, &savedata->containerData);
+    } else
+#endif
     _rMemcpy(&savedata->containerData, &savedata2->containerData,
         sizeof savedata->containerData);
     savedata->unk1898 = vs_state_currentRoomStateSlot;
@@ -757,10 +795,13 @@ static void _packageGameSaveData(int targetFile)
         var_a0 ^= _spmcimg[j + 256];
     }
     s5->checksums[1] = var_a0;
-    for (i = (long)&((savedata_t*)0)->unk180.cipherHeader.base.slotState;
+    for (i = (long)&((savedata_t*)0)->cipherBlock.cipherHeader.base.slotState;
         i < (int)sizeof(savedata_t); ++i) {
         _spmcimg[i] += vs_battle_keystreamBits(8);
     }
+#ifdef ROOD_PC
+    pc_resident_rekey(); /* the package set the journey's generation */
+#endif
 }
 
 static char _loadSaveDataErrorOffset;
@@ -801,6 +842,10 @@ static int _loadSaveData(int portFileno)
         port = portFileno >> 0xC;
         isTempSave = (portFileno >> 8) & 1;
         file = portFileno & 0xF;
+#ifdef ROOD_PC
+        _pcLoadPort = port != 0;
+        _pcLoadFile = file;
+#endif
         _fileProgressPosition = 80;
         _filePreviousProgressCounter = 0;
         return 0;
@@ -970,6 +1015,9 @@ static int _saveFile(int portFile)
             errors = (renameErrors >> 4);
             break;
         }
+#ifdef ROOD_PC
+        pc_resident_saved(port != 0, file);
+#endif
         return 1;
     }
     return errors == 3 ? -1 : 0;
@@ -3691,153 +3739,6 @@ static int _promptYesNo(int initParams)
     return 0;
 }
 
-static u_short _containerItemCapacities[] = { 32, 64, 64, 32, 64, 192, 256, 2 };
-
-static void* _getContainerIndexOffset(int section, vs_menu_containerIndices* indices)
-{
-    int i = 0;
-    int offset = 0;
-
-    if (section > 0) {
-        do {
-            offset += _containerItemCapacities[i++];
-        } while (i < section);
-    }
-    return (u_short*)indices + offset;
-}
-
-#ifdef ROOD_PC
-/* Only gems[0..2] of a weapon or shield are gem indices (no grip or shield
- * has a 4th gem slot, so the game leaves gems[3] at 0 and the 4th pass of
- * the original loop never changes anything). The QoL weapon slots
- * (pc/src/weapon_slots.c) keep their slot data in gems[3], as eremtsov's QoL
- * mod does; remapping it as a gem index scrambled it when the Container was
- * saved. The mod's fix: 3 passes. */
-#define CONTAINER_GEM_BYTES 3
-#else
-#define CONTAINER_GEM_BYTES 4
-#endif
-
-void _copyContainer(vs_menu_containerData* target, vs_menu_containerData* source,
-    vs_menu_containerIndices* toCopy)
-{
-    int i;
-    int j;
-    vs_menu_containerIndices* targetIndices;
-    int sourceIndex;
-
-    targetIndices = vs_main_allocHeapR(sizeof *targetIndices);
-    vs_battle_rMemzero(targetIndices, sizeof *targetIndices);
-    vs_battle_rMemzero(target, sizeof *target);
-
-    for (i = 0; i < 7; ++i) {
-        u_short* sourceOffset = _getContainerIndexOffset(i, toCopy);
-        u_short* targetOffset = _getContainerIndexOffset(i, targetIndices);
-        for (j = 0; j < _containerItemCapacities[i]; ++j) {
-            if (sourceOffset[j] != 0) {
-                targetOffset[sourceOffset[j] - 1] = j + 1;
-            }
-        }
-    }
-
-    for (i = 0; i < 32; ++i) {
-        sourceIndex = toCopy->weapons[i];
-        if (sourceIndex != 0) {
-            vs_main_inventoryWeapon* weapon = &target->weapons[i];
-            vs_battle_copyAligned(
-                weapon, &source->weapons[sourceIndex - 1], sizeof *weapon);
-            weapon->index = i + 1;
-            weapon->blade = targetIndices->blades[weapon->blade - 1];
-            weapon->grip = targetIndices->grips[weapon->grip - 1];
-
-            for (j = 0; j < CONTAINER_GEM_BYTES; ++j) {
-                if (weapon->gems[j] != 0) {
-                    weapon->gems[j] = targetIndices->gems[weapon->gems[j] - 1];
-                }
-            }
-        }
-    }
-
-    for (i = 0; i < 64; ++i) {
-        sourceIndex = toCopy->blades[i];
-        if (sourceIndex != 0) {
-            vs_main_inventoryBlade* blade = &target->blades[i];
-            vs_battle_copyAligned(blade, &source->blades[sourceIndex - 1], sizeof *blade);
-            blade->index = i + 1;
-            if (blade->assembledWeaponIndex != 0) {
-                blade->assembledWeaponIndex =
-                    targetIndices->weapons[blade->assembledWeaponIndex - 1];
-            }
-        }
-    }
-
-    for (i = 0; i < 64; ++i) {
-        sourceIndex = toCopy->grips[i];
-        if (sourceIndex != 0) {
-            vs_main_inventoryGrip* grip = &target->grips[i];
-            vs_battle_copyAligned(grip, &source->grips[sourceIndex - 1], sizeof *grip);
-            grip->index = i + 1;
-            if (grip->assembledWeaponIndex != 0) {
-                grip->assembledWeaponIndex =
-                    targetIndices->weapons[grip->assembledWeaponIndex - 1];
-            }
-        }
-    }
-
-    for (i = 0; i < 32; ++i) {
-        sourceIndex = toCopy->shields[i];
-        if (sourceIndex != 0) {
-            vs_main_inventoryShield* shield = &target->shields[i];
-            vs_battle_copyAligned(
-                shield, &source->shields[sourceIndex - 1], sizeof *shield);
-            shield->index = i + 1;
-            for (j = 0; j < CONTAINER_GEM_BYTES; ++j) {
-                if (shield->gems[j] != 0) {
-                    shield->gems[j] = targetIndices->gems[shield->gems[j] - 1];
-                }
-            }
-        }
-    }
-
-    for (i = 0; i < 64; ++i) {
-        sourceIndex = toCopy->armor[i];
-        if (sourceIndex != 0) {
-            vs_main_inventoryArmor* armor = &target->armor[i];
-            vs_battle_copyAligned(armor, &source->armor[sourceIndex - 1], sizeof *armor);
-            armor->index = i + 1;
-        }
-    }
-
-    for (i = 0; i < 192; ++i) {
-        sourceIndex = toCopy->gems[i];
-        if (sourceIndex != 0) {
-            vs_main_inventoryGem* gem = &target->gems[i];
-            vs_battle_copyAligned(gem, &source->gems[sourceIndex - 1], sizeof *gem);
-            gem->index = i + 1;
-            if (gem->setItemIndex != 0) {
-                if (gem->setItemIndex & 0x80) {
-                    gem->setItemIndex =
-                        targetIndices->shields[(gem->setItemIndex & 0xFFFF) - 0x81]
-                        | 0x80;
-                } else {
-                    gem->setItemIndex = targetIndices->weapons[gem->setItemIndex - 1];
-                }
-            }
-        }
-    }
-
-    for (i = 0; i < 256; ++i) {
-        sourceIndex = toCopy->misc[i];
-        if (sourceIndex != 0) {
-            vs_main_inventoryMisc* item = &target->misc[i];
-            vs_battle_rMemcpy(item, &source->misc[sourceIndex - 1], sizeof *item);
-            item->index = i + 1;
-        }
-    }
-
-    vs_main_freeHeapR(targetIndices);
-}
-
 #ifdef ROOD_PC
 static int _pcContainerMenu(u_char* state);
 #define vs_menu7_saveContainerMenu _pcContainerMenu
@@ -3856,7 +3757,13 @@ int vs_menu7_saveContainerMenu(u_char* state)
     case init:
         vs_battle_playSfx10();
         vs_mainMenu_containerEmptyBackup = vs_main_settings.containerEmpty;
+#ifdef ROOD_PC
+        /* the working containers are 999 slots of every category: far more than the game's heap holds, and not this overlay's
+         * statics (they start again whenever MENU7 loads: when MENUD hands back) */
+        vs_menu_inventoryStorage = pc_resident_working_storage();
+#else
         vs_menu_inventoryStorage = vs_main_allocHeapR(sizeof *vs_menu_inventoryStorage);
+#endif
         vs_battle_rMemzero(vs_menu_inventoryStorage, sizeof *vs_menu_inventoryStorage);
         vs_mainMenu_populateBaseStats(16);
         vs_battle_initInformationTextBox(1);
@@ -3933,6 +3840,9 @@ int vs_menu7_saveContainerMenu(u_char* state)
             } else {
                 (*(u_int*)&vs_main_settings) |= 0x10;
                 vs_battle_rMemzero(_spmcimg + 0x79E0, 0x3C00);
+#ifdef ROOD_PC
+                pc_resident_new_game(); /* no container was found for this journey: an empty one begins */
+#endif
                 *state = 7;
             }
         }
@@ -3954,8 +3864,19 @@ int vs_menu7_saveContainerMenu(u_char* state)
             sizeof vs_menu_inventoryStorage->unk0);
         vs_battle_memcpy(&vs_menu_inventoryStorage->unkF00, &vs_main_inventoryIndices,
             sizeof vs_menu_inventoryStorage->unkF00);
+#ifdef ROOD_PC
+        /* the journey's container, from the resident store (an empty one when the player chose that); when the store does
+         * not belong to this journey (a restored save state) it is loaded from the save file just read */
+        if (!(*(u_int*)&vs_main_settings & 0x10)) {
+            if (!pc_resident_get()) {
+                pc_resident_loaded(_pcLoadPort, _pcLoadFile, _spmcimg + 0x79E0);
+            }
+            pc_resident_open(&vs_menu_inventoryStorage->unkFB0, NULL);
+        }
+#else
         vs_battle_memcpy(&vs_menu_inventoryStorage->unkFB0, (_spmcimg + 0x79E0),
             sizeof vs_menu_inventoryStorage->unkFB0);
+#endif
         _shutdownMemcard();
         *state = 8;
         vs_battle_menuState.returnState = vs_battle_menuState.currentMenu;
@@ -3986,9 +3907,8 @@ int vs_menu7_saveContainerMenu(u_char* state)
         }
         break;
     case 10:
-        _copyContainer((vs_menu_containerData*)(_spmcimg + 0x79E0),
-            &vs_menu_inventoryStorage->unkC430.data,
-            &vs_menu_inventoryStorage->unkC430.indices);
+        /* what MENUD produced is the container the save carries (the journey's own is replaced once that save is verified) */
+        pc_resident_stage(&vs_menu_inventoryStorage->unkC430.data, &vs_menu_inventoryStorage->unkC430.indices);
         _showSaveMenu(2);
         *state = 11;
         break;
@@ -4025,6 +3945,7 @@ int vs_menu7_saveContainerMenu(u_char* state)
             sizeof vs_menu_inventoryStorage->unkF00);
         /* fallthrough */
     case 14:
+        pc_resident_abandon(); /* whatever was staged and not saved is dropped */
         vs_field_setFieldRenderingEnabled(1);
         vs_battle_setHudHidden(0);
         vs_battle_hudSlideOffset = 0;
@@ -4043,7 +3964,9 @@ int vs_menu7_saveContainerMenu(u_char* state)
         break;
     case 16:
         if ((vs_battle_dismissTextBox(7) == 0) && (vs_mainMenu_backgroundFadeStep == 0)) {
+#ifndef ROOD_PC
             vs_main_freeHeapR(vs_menu_inventoryStorage);
+#endif
             *state = init;
             return 1;
         }

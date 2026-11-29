@@ -13,6 +13,13 @@
 #include <stddef.h>
 #include <memory.h>
 
+#ifdef ROOD_PC
+/* the Organize menu's third row, Send to storage (the PC's), beside the original's 30 and 31: menu item 29 (32 on are the loot's rows) */
+#define STORE_MENU_ITEM 29
+#include "pc/src/ui/container_move.h"
+#include "pc/src/ui/loot_storage.h"
+#include "pc/src/ui/storage_send.h"
+#endif
 #include "pc/src/game/MENU/items0.h"
 
 enum lootItemState {
@@ -1439,6 +1446,9 @@ static int _organizeInventory(_lootListItem* loot)
     static char itemCategory;
     static char selectedRow;
     static char availableAction;
+#ifdef ROOD_PC
+    static char storable; /* Send to storage is offered (a third row: the loot row can go to the journey's container) */
+#endif
 
     vs_battle_menuItem_t* menuItem;
 
@@ -1449,6 +1459,9 @@ static int _organizeInventory(_lootListItem* loot)
         state = 0;
         selectedRow = 0;
         availableAction = 0;
+#ifdef ROOD_PC
+        storable = pc_loot_can_store(_inventory, loot->itemCategory, loot->itemIndex) == PC_MOVE_OK;
+#endif
 
         if (itemCategory == itemCategoryWeapon) {
             availableAction = 1;
@@ -1477,6 +1490,13 @@ static int _organizeInventory(_lootListItem* loot)
             (char*)&_menuText[VS_menuText_OFFSET_organizeInventory]);
         menuItem->state = 2;
         menuItem->targetPosition0 = 0xC2;
+#ifdef ROOD_PC
+        if (storable) {
+            menuItem = vs_battle_setMenuItem(STORE_MENU_ITEM, 0x140, 0xB2, 0x7E, 0, pc_storage_menu_label());
+            menuItem->state = 2;
+            menuItem->targetPosition0 = 0xC2;
+        }
+#endif
         state = 1;
         break;
 
@@ -1485,13 +1505,28 @@ static int _organizeInventory(_lootListItem* loot)
         break;
 
     case 2:
+#ifdef ROOD_PC
+        {
+            int row;
+
+            for (row = 0; row < 3; ++row) {
+                vs_battle_getMenuItem(row == 2 ? STORE_MENU_ITEM : 30 + row)->selected = row == selectedRow;
+            }
+        }
+#else
         vs_battle_getMenuItem(30 + selectedRow)->selected = 1;
         vs_battle_getMenuItem(31 - selectedRow)->selected = 0;
+#endif
 
         if (vs_main_buttonsPressed.all & (PADRright | PADRdown)) {
 
             vs_mainMenu_menuItemFlyoutRight(30);
             vs_mainMenu_menuItemFlyoutRight(31);
+#ifdef ROOD_PC
+            if (storable) {
+                vs_mainMenu_menuItemFlyoutRight(STORE_MENU_ITEM);
+            }
+#endif
 
             if (vs_main_buttonsPressed.all & PADRdown) {
                 vs_battle_playMenuLeaveSfx();
@@ -1500,6 +1535,11 @@ static int _organizeInventory(_lootListItem* loot)
 
             vs_battle_playMenuSelectSfx();
 
+#ifdef ROOD_PC
+            if (selectedRow == 2) {
+                return 4; /* Send to storage */
+            }
+#endif
             if (selectedRow == 0) {
                 selectedRow = availableAction + 1;
             }
@@ -1507,6 +1547,26 @@ static int _organizeInventory(_lootListItem* loot)
             return selectedRow;
         }
 
+#ifdef ROOD_PC
+        /* the rows on offer (the first action if any, Organize inventory, Send to storage if it can go): Up and Down walk them,
+         * as the original's two-row toggle does with two */
+        if (((availableAction != 0) + storable) != 0 && (vs_main_buttonRepeat & (PADLup | PADLdown))) {
+            int step = (vs_main_buttonRepeat & PADLdown) ? 1 : 2;
+
+            vs_battle_playMenuChangeSfx();
+            do {
+                selectedRow = (selectedRow + step) % 3;
+            } while ((selectedRow == 0 && availableAction == 0) || (selectedRow == 2 && !storable));
+        }
+
+        if (selectedRow == 2) {
+            char* label;
+            char* help;
+
+            pc_storage_action_text(PC_MOVE_OK, &label, &help);
+            vs_mainmenu_setInformationMessage(help);
+        } else
+#else
         if (availableAction != 0) {
             if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
                 vs_battle_playMenuChangeSfx();
@@ -1514,6 +1574,7 @@ static int _organizeInventory(_lootListItem* loot)
             }
         }
 
+#endif
         if (selectedRow != 0) {
             vs_mainmenu_setInformationMessage(
                 (char*)&_menuText[VS_menuText_OFFSET_organizeInventoryInfo]);
@@ -1533,6 +1594,148 @@ static int _organizeInventory(_lootListItem* loot)
 
 static void _setKeyFlag(int arg0);
 
+#ifdef ROOD_PC
+/* Take all (the claim loop of processInput's Square, taken out so the question can come first): every row copied into the bag that
+ * fits at its turn, keys' flags set; with `toStorage` the rows left over that the container can take go there (the PC's). Returns how
+ * many rows were claimed. */
+static int _takeAllLoot(int toStorage)
+{
+    int i;
+    int claimed = _lootClaimed;
+
+    for (i = 0; i < _lootListCount; ++i) {
+        _lootListItem* loot = &_lootList[i];
+
+        if (vs_mainMenu_copyItem(loot->itemCategory | copyItemFlagsWrite, &vs_main_inventory,
+                loot->itemIndex, _inventory)
+            != 0) {
+            if (loot->itemCategory == itemCategoryMisc) {
+
+                int miscId = _inventory->misc[loot->itemIndex].id;
+
+                if (miscId > 457) {
+                    _setKeyFlag(miscId);
+                }
+            }
+
+            loot->unk2 = 1;
+            ++_lootClaimed;
+        }
+    }
+
+    for (i = 0; toStorage && i < _lootListCount; ++i) {
+        _lootListItem* loot = &_lootList[i];
+
+        if (loot->unk2 == 0 && pc_loot_store(_inventory, loot->itemCategory, loot->itemIndex) == PC_MOVE_OK) {
+            loot->unk2 = 1;
+            ++_lootClaimed;
+        }
+    }
+
+    return _lootClaimed - claimed;
+}
+
+/* How many rows Take all would leave behind that the container could take: the claim loop run on a copy of the bag. */
+static int _lootOverflow(void)
+{
+    static vs_main_inventory_t bagCopy;
+    int i;
+    int over = 0;
+
+    vs_battle_memcpy(&bagCopy, &vs_main_inventory, sizeof bagCopy);
+
+    for (i = 0; i < _lootListCount; ++i) {
+        _lootListItem* loot = &_lootList[i];
+
+        if (vs_mainMenu_copyItem(loot->itemCategory | copyItemFlagsWrite, &bagCopy, loot->itemIndex, _inventory) == 0
+            && pc_loot_can_store(_inventory, loot->itemCategory, loot->itemIndex) == PC_MOVE_OK) {
+            ++over;
+        }
+    }
+
+    return over;
+}
+
+/* Take all's question (the PC's, in the discard question's frame: MENUB's Yes / No rows and its information box). Returns 0 while it
+ * waits, 1 Yes (the rest goes to storage), 2 No (only what fits is taken), -1 backed out (nothing taken). */
+static int _overflowPrompt(int init)
+{
+    static char cursorAnimStep = 0;
+
+    static char state;
+    static char selected;
+
+    vs_battle_menuItem_t* menuItem;
+
+    if (init != 0) {
+        state = 0;
+        selected = 0;
+        return 0;
+    }
+
+    switch (state) {
+    case 0:
+        menuItem = vs_battle_setMenuItem(
+            30, 0x140, 0x92, 0x7E, 0, (char*)&_menuText[VS_menuText_OFFSET_optionYes]);
+        menuItem->state = 2;
+        menuItem->targetPosition0 = 0xC2;
+        state = 1;
+        break;
+
+    case 1: {
+        char* question;
+
+        menuItem = vs_battle_setMenuItem(
+            31, 0x140, 0xA2, 0x7E, 0, (char*)&_menuText[VS_menuText_OFFSET_optionNo]);
+        menuItem->state = 2;
+        menuItem->targetPosition0 = 0xC2;
+
+        pc_loot_overflow_text(&question);
+        vs_battle_initInformationTextBox(1);
+        vs_mainmenu_setInformationMessage(question);
+        state = 2;
+        break;
+    }
+
+    case 2:
+        state = (state + vs_mainmenu_ready());
+        break;
+
+    case 3:
+        vs_battle_getMenuItem(30 + selected)->selected = 1;
+        vs_battle_getMenuItem(31 - selected)->selected = 0;
+
+        if (vs_main_buttonsPressed.all & (PADRright | PADRdown)) {
+
+            vs_mainMenu_menuItemFlyoutRight(30);
+            vs_mainMenu_menuItemFlyoutRight(31);
+
+            if (vs_main_settings.information == 0) {
+                vs_mainMenu_dismissInformationBox();
+            }
+
+            if (vs_main_buttonsPressed.all & PADRdown) {
+                vs_battle_playMenuLeaveSfx();
+                return -1;
+            }
+
+            vs_battle_playMenuSelectSfx();
+            return selected + 1;
+        }
+
+        if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
+            vs_battle_playMenuChangeSfx();
+            selected = 1 - selected;
+        }
+
+        cursorAnimStep = vs_battle_drawCursor(cursorAnimStep, selected + 8);
+        break;
+    }
+
+    return 0;
+}
+#endif
+
 int _processLootMenu(int initialize)
 {
     enum state {
@@ -1545,7 +1748,10 @@ int _processLootMenu(int initialize)
         consolidateItems,
         waitForInput,
         waitForTopMenu,
-        updateLoot
+        updateLoot,
+#ifdef ROOD_PC
+        overflowPrompt,
+#endif
     };
 
     static char cursorMemory = 0;
@@ -1592,6 +1798,17 @@ int _processLootMenu(int initialize)
 
         } else if (vs_main_buttonsPressed.all & PADRleft) {
 
+#ifdef ROOD_PC
+            if (_lootOverflow() != 0) { /* some rows would stay behind, and the container can take them: ask */
+                _controlsEnabled = 0;
+                _overflowPrompt(1);
+                state = overflowPrompt;
+                break;
+            }
+
+            temp_s2 = _lootClaimed;
+            _takeAllLoot(0);
+#else
             temp_s2 = _lootClaimed;
 
             for (i = 0; i < _lootListCount; ++i) {
@@ -1614,6 +1831,7 @@ int _processLootMenu(int initialize)
                     ++_lootClaimed;
                 }
             }
+#endif
 
             if (temp_s2 != _lootClaimed) {
 
@@ -1766,10 +1984,47 @@ int _processLootMenu(int initialize)
 
                 state = consolidateItems;
                 break;
+
+#ifdef ROOD_PC
+            case 4: /* Send to storage: the row goes to the journey's container, claimed as a Take claims it */
+                vs_main_playSfxDefault(0x7E, 0xD);
+                pc_loot_store(_inventory, _lootList[temp_s2].itemCategory, _lootList[temp_s2].itemIndex);
+                _lootList[temp_s2].unk2 = 1;
+                updateLootDelay = 3;
+                ++_lootClaimed;
+                _controlsEnabled = 1;
+                state = updateLoot;
+                break;
+#endif
             }
         }
 
         break;
+
+#ifdef ROOD_PC
+    case overflowPrompt:
+        i = _overflowPrompt(0);
+
+        if (i != 0) {
+            if (i < 0) {
+                state = waitForTopMenu; /* backed out: nothing taken */
+                break;
+            }
+
+            temp_s2 = _lootClaimed;
+            _takeAllLoot(i == 1);
+            _controlsEnabled = 1;
+
+            if (temp_s2 != _lootClaimed) {
+                vs_main_playSfxDefault(0x7E, 0xD);
+                state = updateLoot;
+            } else {
+                vs_battle_playInvalidSfx();
+                state = init;
+            }
+        }
+        break;
+#endif
 
     case topMenu:
         var_v0_4 = _topLevelMenuTransition(0);

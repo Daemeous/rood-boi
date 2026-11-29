@@ -48,6 +48,11 @@ void pc_deliver_event(unsigned long event, long spec) { (void)event; (void)spec;
 void pc_sound_lfo_quirk_load(const unsigned char* bytes) { (void)bytes; }
 void vs_main_exec(void) {}
 int pc_weather_raining(void) { return 0; }
+/* the container's sidecar file code (container_store_file.c) names the game's store; no container here */
+int pc_store_from_card(void* s, const void* card) { (void)s; (void)card; return -1; }
+unsigned long long pc_store_digest(const void* data) { (void)data; return 0; }
+unsigned long pc_store_serialize(const void* s, unsigned long long digest, unsigned char* out, unsigned long cap) { (void)s; (void)digest; (void)out; (void)cap; return 0; }
+int pc_store_deserialize(void* s, const unsigned char* in, unsigned long len, unsigned long long* digest) { (void)s; (void)in; (void)len; (void)digest; return -1; }
 void pc_ui_ashley_backdrop_built(int* kept, int* need) { *kept = *need = 0; }
 int vs_battle_ft4Item(unsigned* ot, int raw, int semi, int tpage, int clut, int rgb, const int* xy, const int* uv)
 {

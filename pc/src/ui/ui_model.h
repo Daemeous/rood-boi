@@ -42,9 +42,10 @@ typedef struct {
 enum { PC_UI_REQ_NONE, PC_UI_REQ_EQUIP, PC_UI_REQ_QUICK_SET, PC_UI_REQ_QUICK_CLEAR, PC_UI_REQ_CANDIDATES,
        PC_UI_REQ_ABIL_MAP, PC_UI_REQ_ART_CAST, PC_UI_REQ_SPELL_CAST, PC_UI_REQ_TELEPORT,
        PC_UI_REQ_ITEM_USE, PC_UI_REQ_ITEM_DISCARD, PC_UI_REQ_ITEM_DISCARD_ALL, PC_UI_REQ_ITEM_SORT,
-       PC_UI_REQ_ITEM_MOVE, PC_UI_REQ_ITEM_CANCEL,
+       PC_UI_REQ_ITEM_MOVE, PC_UI_REQ_ITEM_STORE, PC_UI_REQ_ITEM_CANCEL,
        /* the Loot screen (ui_shell.h): item = the loot row, shield = its record as seen (-1 not checked) */
        PC_UI_REQ_LOOT_TAKE, PC_UI_REQ_LOOT_TAKE_ALL, PC_UI_REQ_LOOT_DISASSEMBLE, PC_UI_REQ_LOOT_CONSOLIDATE,
+       PC_UI_REQ_LOOT_STORE,  /* the Organize row Send to storage: slot = category, item = the loot row, shield = its record */
        PC_UI_REQ_LOOT_LEAVE,  /* count: 1 the Yes / No answered Yes (0: Leave pressed) */
        PC_UI_REQ_LOOT_BAG,    /* slot: 1 the Organize panel opens (category item), 0 it closes */
        PC_UI_REQ_LOOT_SOUND,  /* slot: 0 the leave sound (a menu backed out), 1 the select sound */
@@ -221,6 +222,8 @@ typedef struct {
                              * levelled grimoire's highest learned level); else 0 */
     int usable;             /* misc: Use is selectable */
     char use_reason[96];    /* misc, not usable: why (the original's line) */
+    int store;              /* Send to storage is selectable (the PC's: the item into the journey's container) */
+    char store_reason[96];  /* not: why (storage_send.h) */
 } pc_ui_item_row;
 typedef struct {
     int valid;              /* filled for the focused row (the shell's pc_ui_shell_items_focus) */
@@ -267,7 +270,7 @@ typedef struct {
  * (MENUB's lootState: a vs_mainMenu_copyItem probe, _updateLootList) and
  * what the original's Organize menu offers for it when not. */
 enum { PC_UI_LOOT_ROWS = 160 }; /* MENUB's _lootList entries: every row shows */
-enum { PC_UI_LOOT_ORG_NONE, PC_UI_LOOT_ORG_DISASSEMBLE, PC_UI_LOOT_ORG_CONSOLIDATE };
+enum { PC_UI_LOOT_ORG_NONE, PC_UI_LOOT_ORG_DISASSEMBLE, PC_UI_LOOT_ORG_CONSOLIDATE, PC_UI_LOOT_ORG_STORE };
 typedef struct {
     int category;           /* PC_UI_IC_* */
     int record;             /* the record in the loot's own inventory (0-based; the request checks it) */
@@ -280,6 +283,7 @@ typedef struct {
     int fits;               /* the bag takes it now (Take); else Take opens the Organize menu */
     int key;                /* a key or sigil (misc id above 457): taking it sets its flag; never left behind */
     int organize;           /* PC_UI_LOOT_ORG_*: the Organize menu's first row (_organizeInventory) */
+    int store;              /* the PC's: the journey's container could take it (Organize offers Send to storage; loot_storage.h) */
     int needs[PC_UI_ITEM_CATEGORIES]; /* bag records it takes per category (_itemIncludesItemsInCategory) */
 } pc_ui_loot_row;
 typedef struct {
@@ -288,6 +292,7 @@ typedef struct {
     int count;              /* rows (MENUB's list holds at most PC_UI_LOOT_ROWS) */
     int claimed;            /* items taken so far (_lootClaimed) */
     int keys;               /* a key or sigil is in the list: Leave is refused (_discardItems' invalidDiscard) */
+    int overflow;           /* the PC's: rows Take all would leave behind that the container could take (it asks first) */
     pc_ui_loot_row rows[PC_UI_LOOT_ROWS];
     int bag_count[PC_UI_ITEM_CATEGORIES], bag_capacity[PC_UI_ITEM_CATEGORIES];
     pc_ui_item_details details;   /* the focused row (as the Items screen describes a bag record) */
@@ -301,8 +306,9 @@ typedef struct {
     char keys_text[160];          /* invalidDiscard, the first key's name */
     char disassemble_ask[160];    /* disassembleConfirm, the focused row's name */
     char consolidate_ask[160];    /* organizeConfirm, the focused row's name */
-    char org_label[3][40];        /* the Organize menu's rows: [PC_UI_LOOT_ORG_*] (NONE: Organize inventory) */
-    char org_info[3][160];        /* and their information lines */
+    char org_label[4][40];        /* the Organize menu's rows: [PC_UI_LOOT_ORG_*] (NONE: Organize inventory) */
+    char org_info[4][160];        /* and their information lines */
+    char overflow_ask[160];       /* the PC's Take all question when rows would stay behind */
 } pc_ui_loot;
 
 /* The Workshop (workshop_bridge.c fills it every tick while the Items tab's

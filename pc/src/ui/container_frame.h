@@ -61,7 +61,8 @@ enum {
  * LOCKED (tab 7's parts, 0xCC01: not selectable). */
 enum { PC_CTR_ROW_EQUIPPED = 1, PC_CTR_ROW_ATTACHED = 2, PC_CTR_ROW_LOCKED = 4 };
 
-enum { PC_UI_CTR_ROWS = 256, PC_UI_CTR_TABS = 8, PC_UI_CTR_NAME = 48, PC_UI_CTR_TEXT = 192, PC_UI_CTR_SORTS = 32 };
+enum { PC_UI_CTR_ROWS = 999, /* a category's slots (VS_MENU_CONTAINER_SLOTS: container_bridge.c checks) */
+     PC_UI_CTR_TABS = 8, PC_UI_CTR_NAME = 48, PC_UI_CTR_TEXT = 192, PC_UI_CTR_SORTS = 32 };
 
 /* A row of the list (tab 0..6: the source's category in its list order; 7:
  * the transfer list). */
@@ -128,7 +129,7 @@ typedef struct {
     int tab_count[PC_UI_CTR_TABS], tab_cap[PC_UI_CTR_TABS];
     int bag_count[7], bag_cap[7], box_count[7], box_cap[7]; /* the summary table (TOP) */
     int dest_count[7], dest_staged[7], dest_cap[7];          /* the right panel: destination + staged / cap */
-    int misc_after, misc_cap;                                /* misc after stacking (D_80109A82) / 256 or 64 */
+    int misc_after, misc_cap;                                /* misc after stacking (D_80109A82) / the container's limit or 64 */
     int misc_live;             /* the same for what is staged now (host scratch: the panel's live count) */
     pc_ui_ctr_card card;
     pc_ui_ctr_menu menu;       /* ACTIONS, SORT, the Yes / No's */

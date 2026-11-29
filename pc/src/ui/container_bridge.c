@@ -61,6 +61,7 @@
 #include "ui_shell.h"
 #include <libetc.h>
 
+_Static_assert(PC_UI_CTR_ROWS == VS_MENU_CONTAINER_SLOTS, "a row for every slot");
 extern unsigned pc_vsync_count(void) __attribute__((weak));
 extern int pc_overlay_active(void) __attribute__((weak));
 int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int out_size); /* ui_text.c */
@@ -94,6 +95,14 @@ static void decode(const void* text, char* out, int size)
     out[0] = 0;
     if (text)
         pc_ui_text_decode((const unsigned char*)text, 512, out, size);
+}
+
+static void copy(void* d, const void* s, unsigned n)
+{
+    char* o = d;
+    const char* i = s;
+    while (n--)
+        *o++ = *i++;
 }
 
 static void copy_text(char* out, int size, const char* text)
@@ -286,14 +295,12 @@ static pc_ctr ctx(void)
     return c;
 }
 
-/* The classic Container's sort list (MENUD 234.c _displaySortMenu): its By name row. */
-void pc_ctr_classic_sort_by_name(int category)
+/* The classic Container's sort list (MENUD 234.c _displaySortMenu): the pick, entry i of the category's stats (ui/container_ops.c
+ * pc_ctr_sort, By name the last entry). The classic menu's context: its own storage side and mode. */
+void pc_ctr_classic_sort(int category, int entry)
 {
     pc_ctr c = ctx();
-    const char* stats;
-    int n = pc_ctr_sort_stats(category, &stats);
-    if (n > 0)
-        pc_ctr_sort(&c, category, n - 1); /* PC_SORT_NAME is the list's last entry */
+    pc_ctr_sort(&c, category, entry);
 }
 
 /* ---- the MAINMENU row list (58EC.c), its cursor memory ---- */
@@ -303,7 +310,7 @@ static void list_set(int count, int id, int memory) /* vs_mainmenu_setMenuRows(c
     int i = 0, page = 0, t, v;
     if (memory) {
         i = (u_char)cm()[id * 2];
-        page = (u_char)cm()[id * 2 + 1];
+        page = pc_mainMenu_rememberedPage(id, (u_char)cm()[id * 2 + 1]); /* (past 255 the byte does not hold it) */
     }
     t = count - 10 + 2;
     if (t < 0) {
@@ -333,7 +340,7 @@ static void list_set(int count, int id, int memory) /* vs_mainmenu_setMenuRows(c
         }
     }
     S.list.sel = i;
-    S.list.page = (u_char)page;
+    S.list.page = page;
     S.list.count = count;
     S.list.id = id;
     S.list.active = 1;
@@ -342,8 +349,7 @@ static void list_set(int count, int id, int memory) /* vs_mainmenu_setMenuRows(c
 static void list_store(void) /* vs_mainMenu_storeCursor */
 {
     S.list.active = 0;
-    cm()[S.list.id * 2] = S.list.sel;
-    cm()[S.list.id * 2 + 1] = S.list.page;
+    pc_mainMenu_setCursorMemory(S.list.id, S.list.sel, S.list.page);
 }
 
 /* The lock is decided from the storage itself (pc_ctr_rows), not the host model: the model is not
@@ -393,7 +399,7 @@ static int list_input(const pad* in)
             if (S.list.sel == 0) {
                 if (in->pressed & PADLup) {
                     S.list.sel = 9 - info;
-                    S.list.page = (u_char)(info + (n + 246));
+                    S.list.page = info + (n - 10);
                 }
             } else {
                 --S.list.sel;
@@ -721,8 +727,7 @@ static void search(void) /* state 10 (2894) */
         }
     }
     vs_menu_frameworkMenuMemory.unkA0[0] = (var_s4 + 1) & 7;
-    cm()[(var_s4 + 0x51) * 2] = temp_s3;
-    cm()[(var_s4 + 0x51) * 2 + 1] = temp_s2;
+    pc_mainMenu_setCursorMemory(var_s4 + 0x51, temp_s3, temp_s2);
     rebuild();
 }
 
@@ -730,7 +735,7 @@ static void discard_open(int arg0) /* _discardMenu(arg0 != 0) (1724) */
 {
     S.disc_type = arg0 >> 0x10;
     S.disc_cat = (arg0 >> 0xC) & 0xF;
-    S.disc_slot = (u_char)(arg0 - 1);
+    S.disc_slot = (arg0 & 0xFFF) - 1;
     if (S.disc_type & 1) { /* discardMultipleInit */
         S.disc_max = (u_char)vs_menuD_containerData->data.misc[S.disc_slot].count;
         S.disc_step = 0;
@@ -762,7 +767,7 @@ static void sort_open(int arg0) /* _displaySortMenu(arg0 != 0) */
 static void detail_open(int tab, int index) /* func_80105008(tab | (storeCursor + 1) << 4) */
 {
     S.detail_cat = tab;
-    S.detail_sel = (u_char)index;
+    S.detail_sel = index;
     S.mode = PC_UI_CTR_DETAIL;
     S.dirty = 1;
 }
@@ -1058,11 +1063,9 @@ static int detail_step(const pad* in) /* the navigation's handleInput (_pollItem
         if ((in->pressed & (PADL1 | PADR1)) && (sel == prev))
             INVALID_SFX();
     }
-    sel = (u_char)sel;
     if (sel != S.detail_sel) {
         S.detail_sel = sel;
-        cm()[(S.detail_cat + 0x51) * 2] = 0; /* func_80104114 */
-        cm()[(S.detail_cat + 0x51) * 2 + 1] = sel;
+        pc_mainMenu_setCursorMemory(S.detail_cat + 0x51, 0, sel); /* func_80104114 */
         CHANGE_SFX(); /* func_80104078 */
         S.dirty = 1;
     }
@@ -1156,7 +1159,7 @@ static void row_text(pc_ui_ctr_row* e, vs_menu_containerData* d, int c, int inde
     switch (c) {
     case itemCategoryWeapon: {
         vs_main_inventoryWeapon* w = &d->weapons[index];
-        vs_main_inventoryBlade* b = &d->blades[w->blade - 1];
+        vs_main_inventoryBlade* b = &d->blades[d->weaponBlade[index] - 1];
         decode(w->name, e->name, sizeof e->name);
         e->id = b->id;
         e->material = b->material;
@@ -1280,9 +1283,9 @@ static void fill_card(pc_ui_ctr_card* k, vs_menu_containerData* d, int c, int in
         k->dp = w.currentDp, k->dp_max = w.maxDp, k->pp = w.currentPp, k->pp_max = w.maxPp;
         k->has_dp = k->has_pp = 1;
         k->str = w.currentStr, k->intel = w.currentInt, k->agl = w.currentAgility;
-        k->gem_slots = d->grips[d->weapons[index].grip - 1].gemSlots;
+        k->gem_slots = d->grips[d->weaponGrip[index] - 1].gemSlots;
         for (int i = 0; i < 3; ++i)
-            k->gems += d->weapons[index].gems[i] != 0;
+            k->gems += d->weaponGems[index][i] != 0;
         break;
     }
     case itemCategoryShield: {
@@ -1293,7 +1296,7 @@ static void fill_card(pc_ui_ctr_card* k, vs_menu_containerData* d, int c, int in
         k->str = s.currentStr, k->intel = s.currentInt, k->agl = s.currentAgility;
         k->gem_slots = d->shields[index].base.gemSlots;
         for (int i = 0; i < 3; ++i)
-            k->gems += d->shields[index].gems[i] != 0;
+            k->gems += d->shieldGems[index][i] != 0;
         break;
     }
     case itemCategoryBlade: {
@@ -1451,14 +1454,14 @@ static void fill(void)
     m->staged = pc_ctr_transfer_count(&c);
     for (i = 0; i < 7; ++i) {
         m->bag_cap[i] = vs_mainMenu_inventoryItemCapacities[i];
-        m->box_cap[i] = pc_ctr_caps[i];
+        m->box_cap[i] = pc_ctr_cap(i);
         m->bag_count[i] = pc_ctr_count(i, &st->unk105B0.data);
         m->box_count[i] = pc_ctr_count(i, &st->unkC430.data);
         m->tab_count[i] = S.mode == PC_UI_CTR_TOP ? 0 : pc_ctr_count(i, &c.src->data);
-        m->tab_cap[i] = S.dir ? vs_mainMenu_inventoryItemCapacities[i] : pc_ctr_caps[i];
+        m->tab_cap[i] = S.dir ? vs_mainMenu_inventoryItemCapacities[i] : pc_ctr_cap(i);
         m->dest_count[i] = pc_ctr_count(i, &c.dst->data);
         m->dest_staged[i] = pc_ctr_count(i, &st->unk87B0);
-        m->dest_cap[i] = S.dir ? pc_ctr_caps[i] : vs_mainMenu_inventoryItemCapacities[i];
+        m->dest_cap[i] = S.dir ? pc_ctr_cap(i) : vs_mainMenu_inventoryItemCapacities[i];
     }
     m->tab_count[7] = m->staged;
     m->tab_cap[7] = 64;
@@ -1467,13 +1470,13 @@ static void fill(void)
                     * host copy (D_80109A82 / unk4BB0 are recomputed only where the original does) */
         static vs_menu_containerData scratch;
         int e;
-        vs_battle_memcpy(scratch.misc, c.dst->data.misc, sizeof scratch.misc);
+        copy(scratch.misc, c.dst->data.misc, sizeof scratch.misc); /* (vs_battle_memcpy copies whole 8-byte words) */
         for (i = 0; i < 64 && (e = st->itemsToTransfer[i]) != 0; ++i)
-            if ((e >> 8) == itemCategoryMisc)
-                pc_ctr_copy_item(PC_CTR_COPY | itemCategoryMisc, &scratch, (e - 1) & 0xFF, &st->unk87B0);
+            if (PC_CTR_ENTRY_CATEGORY(e) == itemCategoryMisc)
+                pc_ctr_copy_item(PC_CTR_COPY | itemCategoryMisc, &scratch, PC_CTR_ENTRY_SLOT(e), &st->unk87B0);
         m->misc_live = pc_ctr_count(itemCategoryMisc, &scratch);
     }
-    m->misc_cap = S.dir ? 0x100 : 0x40;
+    m->misc_cap = S.dir ? pc_ctr_cap(itemCategoryMisc) : 0x40;
     m->discard_type = S.disc_multi ? 1 : S.disc_type;
     m->discard_count = S.disc_count;
     m->discard_max = S.disc_max;

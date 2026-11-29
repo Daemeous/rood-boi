@@ -2,6 +2,9 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/C48.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/2D10.h"
+#ifdef ROOD_PC
+#include "pc/src/ui/storage_send.h"
+#endif
 
 /**
  * Finds the weapon from the specified blade, grip, or gem.
@@ -218,6 +221,9 @@ static int _itemNavigation(int initialize)
         discardItem,
         discardAllItems,
         sortItems,
+#ifdef ROOD_PC
+        storeItem,
+#endif
     };
 
     static char availableActions[8];
@@ -797,6 +803,19 @@ loop_1:
         ++rowCount;
         availableActions[rowCount] = sortItems;
 
+#ifdef ROOD_PC
+        {
+            /* Send to storage (PC), after Sort so the original's rows keep their places: the item into the journey's container;
+             * greyed, with why, when it cannot go */
+            int reason = pc_storage_can_send(itemCategory, index);
+
+            pc_storage_action_text(reason, &sp310[rowCount * 2], &sp310[rowCount * 2 + 1]);
+            vs_battle_rowTypeBuf[rowCount] = reason != 0;
+            ++rowCount;
+            availableActions[rowCount] = storeItem;
+        }
+#endif
+
         vs_mainMenu_addMenuActions(
             rowCount, itemCategory + 38, sp310, vs_battle_rowTypeBuf);
 
@@ -879,6 +898,16 @@ loop_1:
 
                     state = sort;
                     break;
+
+#ifdef ROOD_PC
+                case storeItem:
+                    pc_storage_send(itemCategory, indices[selectedRow - 1] - 1);
+                    vs_mainMenu_initInformationBox();
+                    vs_mainMenu_clearMenuExcept(3);
+
+                    state = waitInit;
+                    break;
+#endif
                 }
             } else {
 

@@ -240,7 +240,7 @@ The save room's container is two overlays in sequence, hosted two ways
 
 - **MENU7** (`vs_menu7_saveContainerMenu`, 260.c) stays the only state
   machine for its prompts ("Check the container?", containerWarn, the
-  cancel warning), the card read, `_copyContainer` and the save list
+  cancel warning), the card read, the staging of the menu's container (`pc_resident_stage`) and the save list
   (`_showSaveMenu(2)`), its teardown and the free. It runs **framed** as the
   Data screen's run does: its drawing gated (the Data macros plus
   `vs_battle_drawCursor`, `_promptYesNo`'s cursor), its statics published
@@ -256,8 +256,9 @@ The save room's container is two overlays in sequence, hosted two ways
   original renamed `_pcContainerMenu`, the wrapper calling
   `pc_ui_container_call_begin` / `_end` with `_pcStatics`).
 - **MENUD** (`vs_menuD_exec`, direct entry 14) is **ported**
-  (`container_ops.c`, `container_bridge.c`) on MENU7's own
-  `vs_menu_inventoryStorage`, with no card I/O, as Loot ports MENUB. Its
+  (`container_ops.c`, `container_bridge.c`) on MENU7's `vs_menu_inventoryStorage` (a host block of the resident container,
+  `pc_resident_working_storage`: 999 slots of every category, see pc/docs/plans/2026-11-28-resident-container.md), with no card I/O,
+  as Loot ports MENUB. MENUD's own data operations are `container_ops.c`'s: one implementation for both. Its
   modes are the original's 1:1 (TOP: Remove / Store / End; LIST: 8 tabs,
   the second pick (merge two misc stacks of one item to 100 and the rest,
   else swap), the actions (Remove / Store with the original's reasons,
@@ -335,7 +336,14 @@ the container as the field does (the room's save point by default); RPC
 `chest open=` also opens a container object (flag >= 64). Tests:
 `container_ops_probe` (no game), `data_plan_probe` (PROMPT_YESNO),
 `ui_shell_probe`, `ui_container_smoke` (card-safe: A original, B native by
-pad, C by mouse; S1 at MENUD's exit, S2 the saved cards, S3 the close).
+pad, C by mouse; S1 at MENUD's exit, S2 the saved cards, S3 the close; set 8: 999 per category from a sidecar).
+
+**Send to storage.** The bag's menus (the Items screen, MENU3's Items menu, the loot's Organize panel) list Send to storage after Sort:
+the item (with its parts; a misc stack whole) goes into the journey's resident container (`storage_send.c`, the move API), greyed
+with a reason when it cannot (equipped, part of a set, no room, a key, no container held). The loot's Organize menu offers it as a
+third row for a row the bag has no room for, and Take all asks (Yes / No) before it leaves rows behind that the container could take
+(`loot_storage.c`; MENUB 260.c `_overflowPrompt`, the modern CONFIRM `overflow`). `ui_items_smoke` and `ui_loot_smoke` compare the
+original menus with the modern ones, the container's counts included.
 
 ## Goals
 

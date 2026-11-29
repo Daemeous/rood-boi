@@ -237,7 +237,7 @@ target_compile_options(map_pad_probe PRIVATE -Wall -Wextra -Werror)
 add_test(NAME map_pad_probe COMMAND map_pad_probe)
 
 # The native Container screen's data operations (ui/container_ops.c, MENUD ported) without the game.
-add_executable(container_ops_probe tests/container_ops_probe.c src/ui/container_ops.c src/ui/name_sort.c)
+add_executable(container_ops_probe tests/container_ops_probe.c src/ui/container_caps.c src/ui/container_store.c src/ui/container_store_file.c src/ui/container_move.c src/ui/container_ops.c src/ui/name_sort.c)
 target_include_directories(container_ops_probe PRIVATE src/ui)
 target_compile_definitions(container_ops_probe PRIVATE PC_CONTAINER_OPS_PROBE)
 target_compile_options(container_ops_probe PRIVATE -Wall -Wextra -Werror -funsigned-char)

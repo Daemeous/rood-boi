@@ -203,6 +203,43 @@ static const char* chosen_path(int slot)
         return setting_paths[slot];
     return slot ? "pc/save/card2.mcd" : "pc/save/card1.mcd";
 }
+static int find(struct card* card, const char* name);
+static int next_block(struct card* card, int block);
+static struct card* slot_card(int slot);
+/* Where save file `file` of the card in `port` keeps its native container (ui/container_store.c): next to the card
+ * image, "<card>.container<file>". */
+int pc_memory_card_sidecar_path(int port, int file, char* out, int size)
+{
+    if (port < 0 || port > 1 || file < 0 || file > 9)
+        return 0;
+    return snprintf(out, (size_t)size, "%s.container%d", chosen_path(port), file) < size;
+}
+/* Bytes of save file `file` (BASLUS-01040VAG<file>) of the card in `port`, as the card holds them. */
+int pc_memory_card_read_file(int port, int file, unsigned offset, void* buf, unsigned size)
+{
+    char name[32];
+    struct card* card = port == 0 || port == 1 ? slot_card(port) : NULL;
+    int block, done = 0;
+
+    snprintf(name, sizeof name, "BASLUS-01040VAG%d", file);
+    if (!card || (block = find(card, name)) < 0)
+        return 0;
+    unsigned file_size = get32(frame(card, block + 1) + 4);
+    for (unsigned skip = offset / BLOCK_SIZE; skip && block >= 0; skip--)
+        block = next_block(card, block);
+    while (block >= 0 && (unsigned)done < size && offset + done < file_size) {
+        unsigned position = offset + done, in_block = position % BLOCK_SIZE, chunk = BLOCK_SIZE - in_block;
+        if (chunk > size - done)
+            chunk = size - done;
+        if (chunk > file_size - position)
+            chunk = file_size - position;
+        memcpy((unsigned char*)buf + done, card->image + (block + 1) * BLOCK_SIZE + in_block, chunk);
+        done += chunk;
+        if (in_block + chunk == BLOCK_SIZE)
+            block = next_block(card, block);
+    }
+    return done;
+}
 /* Whether two card paths name one file (both existing: the same file; else the same path). */
 static int same_file(const char* a, const char* b)
 {

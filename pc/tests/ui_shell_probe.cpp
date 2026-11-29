@@ -1582,6 +1582,7 @@ static pc_ui_items& items_model()
             e.parent = e.parent_category = -1;
             std::snprintf(e.name, sizeof e.name, "c%dr%d", c, r);
             e.discard = 1;
+            e.store = 1; // Send to storage: offered unless a test says why not
         }
         m.sort_count[c] = c == PC_UI_IC_MISC ? 2 : 3;
         m.sort_stats[c][0] = 0;
@@ -1592,6 +1593,8 @@ static pc_ui_items& items_model()
     m.rows[0].mark = PC_UI_MARK_EQUIPPED;
     m.rows[0].discard = 0;
     std::snprintf(m.rows[0].discard_reason, sizeof m.rows[0].discard_reason, "Equipped.");
+    m.rows[0].store = 0;
+    std::snprintf(m.rows[0].store_reason, sizeof m.rows[0].store_reason, "Equipped.");
     pc_ui_item_row& blade = m.rows[m.first[PC_UI_IC_BLADE]];
     blade.mark = PC_UI_MARK_SET;
     blade.discard = 0;
@@ -2397,6 +2400,7 @@ static void loot_tests()
         bag.first[PC_UI_IC_MISC] = 0;
         std::snprintf(bag.rows[0].name, sizeof bag.rows[0].name, "Cure Root");
         bag.rows[0].inventory = 4, bag.rows[0].count = 12, bag.rows[0].discard = 1, bag.rows[0].discard_all = 1;
+        bag.rows[0].store = 1; // the stack can go to storage; the key cannot
         std::snprintf(bag.rows[1].name, sizeof bag.rows[1].name, "Silver Key");
         bag.rows[1].inventory = 7, bag.rows[1].count = 1;
         std::snprintf(bag.discard_prompt[2], sizeof bag.discard_prompt[2], "Discard all?");
@@ -2411,10 +2415,15 @@ static void loot_tests()
         CHECK(loot_has("\"mode\":\"bag_actions\"") && loot_has("\"actions\":[{\"id\":\"discard\",\"enabled\":false},"
                                                                  "{\"id\":\"discard_all\",\"enabled\":false},"
                                                                  "{\"id\":\"sort\",\"enabled\":false},"
-                                                                 "{\"id\":\"move\",\"enabled\":true}]"));
+                                                                 "{\"id\":\"move\",\"enabled\":true},"
+                                                                 "{\"id\":\"store\",\"enabled\":false}]"));
         // a key: Discard not selectable (sent: the bridge buzzes), the menu stays
         loot_tick(PC_UI_CONFIRM);
         CHECK(loot_req(PC_UI_REQ_ITEM_DISCARD, PC_UI_IC_MISC, 1, 7, 0) && loot_has("\"mode\":\"bag_actions\""));
+        // Send to storage (the last row; greyed for the key: sent anyway, the bridge buzzes, the menu stays)
+        loot_tick(PC_UI_UP);
+        loot_tick(PC_UI_CONFIRM);
+        CHECK(loot_req(PC_UI_REQ_ITEM_STORE, PC_UI_IC_MISC, 1, 7, 0) && loot_has("\"mode\":\"bag_actions\""));
         loot_tick(PC_UI_BACK);
         CHECK(loot_empty_queue() && loot_has("\"mode\":\"bag\""));
         // a stack: Discard all asks on No; No cancels (what 2), Yes discards it
@@ -2453,6 +2462,11 @@ static void loot_tests()
         CHECK(loot_req(PC_UI_REQ_ITEM_CANCEL, PC_UI_IC_MISC, 0, 4, 0) && loot_has("\"mode\":\"bag\""));
         // Move: the row, then its target (the moved row's record checked)
         loot_tick(PC_UI_CONFIRM);
+        loot_tick(PC_UI_UP); // wraps to Send to storage (enabled for the stack): the request, back to the list
+        loot_tick(PC_UI_CONFIRM);
+        CHECK(loot_req(PC_UI_REQ_ITEM_STORE, PC_UI_IC_MISC, 0, 4, 0) && loot_has("\"mode\":\"bag\""));
+        loot_tick(PC_UI_CONFIRM);
+        loot_tick(PC_UI_UP);
         loot_tick(PC_UI_UP);
         loot_tick(PC_UI_CONFIRM);
         CHECK(loot_has("\"mode\":\"bag_move\"") && loot_has("\"move_from\":0"));
@@ -2519,6 +2533,33 @@ static void loot_tests()
     pc_ui_loot_mouse(PC_UI_MOUSE_BUTTON, PC_UI_ALT, 1, 0);
     loot_tick(0);
     CHECK(loot_req(PC_UI_REQ_LOOT_TAKE_ALL, 0, 0, -1));
+    // Send to storage (the PC's): Organize's third row when the container can take the row, the request names row and record
+    pc_ui_loot_close();
+    pc_ui_loot_open();
+    lm = loot_model(0, 0, 0);
+    lm.rows[0].store = 1;
+    lm.overflow = 1;
+    pc_ui_loot_set(&lm);
+    CHECK(loot_has("\"overflow\":1") && loot_has("\"store\":true"));
+    loot_tick(PC_UI_CONFIRM);
+    CHECK(loot_req(PC_UI_REQ_LOOT_SOUND, 1, 0, 0));
+    CHECK(loot_has("\"entries\":[\"disassemble\",\"organize\",\"store\"]"));
+    loot_tick(PC_UI_UP); // wraps to the last row
+    loot_tick(PC_UI_CONFIRM);
+    CHECK(loot_req(PC_UI_REQ_LOOT_SOUND, 1, 0, 0));
+    CHECK(loot_req(PC_UI_REQ_LOOT_STORE, PC_UI_IC_WEAPON, 0, 0) && loot_has("\"mode\":\"list\""));
+    // Take all with rows that would stay behind asks first (Yes first): Yes sends them to storage, No takes what fits
+    loot_tick(PC_UI_ALT);
+    CHECK(loot_empty_queue() && loot_has("\"mode\":\"confirm\"") && loot_has("\"ask\":\"overflow\",\"yes\":true"));
+    loot_tick(PC_UI_CONFIRM);
+    CHECK(loot_req(PC_UI_REQ_LOOT_TAKE_ALL, 0, 0, -1, 1) && loot_has("\"mode\":\"list\""));
+    loot_tick(PC_UI_ALT);
+    loot_tick(PC_UI_DOWN);
+    loot_tick(PC_UI_CONFIRM);
+    CHECK(loot_req(PC_UI_REQ_LOOT_TAKE_ALL, 0, 0, -1, 0) && loot_has("\"mode\":\"list\""));
+    loot_tick(PC_UI_ALT); // backing out takes nothing
+    loot_tick(PC_UI_BACK);
+    CHECK(loot_req(PC_UI_REQ_LOOT_SOUND, 0, 0, 0) && loot_empty_queue() && loot_has("\"mode\":\"list\""));
     // the shell's JSON carries the screen while it shows; closed: gone
     CHECK(json_has(",\"loot\":{"));
     pc_ui_loot_close();
@@ -2554,7 +2595,8 @@ static void items_tests()
     tick(PC_UI_UP);
     CHECK(tick(PC_UI_CONFIRM) == 0 && json_has("\"mode\":\"actions\""));
     CHECK(json_has("\"actions\":[{\"id\":\"discard\",\"enabled\":false,\"reason\":\"Equipped.\"},{\"id\":\"sort\","
-                   "\"enabled\":true},{\"id\":\"move\",\"enabled\":true},{\"id\":\"original\",\"enabled\":true}]"));
+                   "\"enabled\":true},{\"id\":\"move\",\"enabled\":true},{\"id\":\"store\",\"enabled\":false,"
+                   "\"reason\":\"Equipped.\"},{\"id\":\"original\",\"enabled\":true}]"));
     tick(PC_UI_CONFIRM);
     CHECK(item_req(PC_UI_REQ_ITEM_DISCARD, PC_UI_IC_WEAPON, 0, 2));
     CHECK(json_has("\"mode\":\"actions\""));
@@ -2566,7 +2608,7 @@ static void items_tests()
     CHECK(json_has("\"mode\":\"move\"") && json_has("\"move_from\":0"));
     pc_ui_items_view v;
     pc_ui_shell_items_view(&v);
-    CHECK(v.mode == PC_UI_IT_MOVE && v.move_from == 0 && v.actions == 4 && v.action_kind[2] == PC_UI_ITA_MOVE);
+    CHECK(v.mode == PC_UI_IT_MOVE && v.move_from == 0 && v.actions == 5 && v.action_kind[2] == PC_UI_ITA_MOVE);
     tick(PC_UI_DOWN);
     tick(PC_UI_CONFIRM);
     CHECK(item_req(PC_UI_REQ_ITEM_MOVE, PC_UI_IC_WEAPON, 0, 1, 2)); // the moved row's inventory index as seen
@@ -2627,7 +2669,7 @@ static void items_tests()
     tick(PC_UI_CONFIRM);
     CHECK(json_has("\"actions\":[{\"id\":\"use\",\"enabled\":true},{\"id\":\"discard\",\"enabled\":true},"
                    "{\"id\":\"discard_all\",\"enabled\":true},{\"id\":\"sort\",\"enabled\":true},{\"id\":\"move\","
-                   "\"enabled\":true},{\"id\":\"original\",\"enabled\":true}]"));
+                   "\"enabled\":true},{\"id\":\"store\",\"enabled\":true},{\"id\":\"original\",\"enabled\":true}]"));
     CHECK(tick(PC_UI_CONFIRM) == 0 && pc_ui_shell_visible());
     CHECK(item_req(PC_UI_REQ_ITEM_USE, PC_UI_IC_MISC, 0, 2));
     CHECK(json_has("\"mode\":\"actions\"")); // the bridge closes the menu for it; refused, the menu stays
@@ -2739,7 +2781,8 @@ static void items_tests()
         m.mask = 2;
         std::snprintf(m.locked_reason, sizeof m.locked_reason, "Not while carrying a cube.");
         for (int i = 0; i < PC_UI_ITEM_ROWS; ++i) {
-            m.rows[i].discard = m.rows[i].discard_all = m.rows[i].usable = 0;
+            m.rows[i].discard = m.rows[i].discard_all = m.rows[i].usable = m.rows[i].store = 0;
+            std::snprintf(m.rows[i].store_reason, sizeof m.rows[i].store_reason, "Not while carrying a cube.");
             std::snprintf(m.rows[i].use_reason, sizeof m.rows[i].use_reason, "Not while carrying a cube.");
             std::snprintf(m.rows[i].discard_reason, sizeof m.rows[i].discard_reason, "Not while carrying a cube.");
         }
@@ -2747,7 +2790,8 @@ static void items_tests()
         CHECK(json_has("\"locked\":true") && json_has("\"reason\":\"Not while carrying a cube.\""));
         tick(PC_UI_CONFIRM);
         CHECK(json_has("{\"id\":\"sort\",\"enabled\":false,\"reason\":\"Not while carrying a cube.\"},{\"id\":\"move\","
-                       "\"enabled\":false,\"reason\":\"Not while carrying a cube.\"},{\"id\":\"original\",\"enabled\":true}"));
+                       "\"enabled\":false,\"reason\":\"Not while carrying a cube.\"},{\"id\":\"store\",\"enabled\":false,"
+                       "\"reason\":\"Not while carrying a cube.\"},{\"id\":\"original\",\"enabled\":true}"));
         tick(PC_UI_BACK);
         pc_ui_shell_set_items(&items_model());
     }

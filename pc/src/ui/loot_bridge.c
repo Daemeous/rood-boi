@@ -94,8 +94,11 @@
 #include "../../../pc/src/game/MENU/MAINMENU.PRG/C48.h"
 #include "build/assets/MENU/ITEMHELP.BIN.h"
 #include "build/assets/MENU/MENUB.PRG/menuText.h"
+#include "container_move.h"
 #include "inventory_ops.h"
 #include "item_names.h"
+#include "loot_storage.h"
+#include "storage_send.h"
 #include "ui_shell.h"
 
 /* ui_text.h (stdio in a game-header unit is avoided) */
@@ -511,8 +514,26 @@ static void remove_claimed(void)
     }
 }
 
-/* processInput, Square (1548). */
-static void take_all(void)
+/* The rows Take all would leave behind that the container could take (the PC's): the claim loop run on a copy of the bag. */
+static int overflow_rows(void)
+{
+    static vs_main_inventory_t bag_copy;
+    int i, over = 0;
+
+    vs_battle_memcpy(&bag_copy, &vs_main_inventory, sizeof bag_copy);
+    for (i = 0; i < L.count; ++i) {
+        loot_item* loot = &L.list[i];
+
+        if (vs_mainMenu_copyItem(loot->itemCategory | copyItemFlagsWrite, &bag_copy, loot->itemIndex, L.inventory) == 0
+            && pc_loot_can_store(L.inventory, loot->itemCategory, loot->itemIndex) == PC_MOVE_OK)
+            ++over;
+    }
+    return over;
+}
+
+/* processInput, Square (1548); `to_storage` (the PC's answer to its question): the rows left over that the container can take go
+ * there, claimed as Take claims them. */
+static void take_all(int to_storage)
 {
     int i;
     int temp_s2 = L.claimed;
@@ -539,6 +560,15 @@ static void take_all(void)
         }
     }
 
+    for (i = 0; to_storage && i < L.count; ++i) {
+        loot = &L.list[i];
+
+        if (loot->unk2 == 0 && pc_loot_store(L.inventory, loot->itemCategory, loot->itemIndex) == PC_MOVE_OK) {
+            loot->unk2 = 1;
+            ++L.claimed;
+        }
+    }
+
     if (temp_s2 != L.claimed) {
         vs_main_playSfxDefault(0x7E, 0xD);
         remove_claimed();
@@ -546,6 +576,16 @@ static void take_all(void)
     }
 
     vs_battle_playInvalidSfx();
+}
+
+/* The Organize row Send to storage (the PC's): the row goes to the container and is claimed as a Take claims it. */
+static void store_row(loot_item* loot)
+{
+    vs_main_playSfxDefault(0x7E, 0xD);
+    pc_loot_store(L.inventory, loot->itemCategory, loot->itemIndex);
+    loot->unk2 = 1;
+    ++L.claimed;
+    remove_claimed();
 }
 
 /* processInput, Circle on a row that fits (1597). */
@@ -1045,6 +1085,8 @@ static void details(void)
  * session (pc_ui_loot_begin). */
 static void fill_texts(void)
 {
+    int i;
+
     menu_line(snap.empty, sizeof snap.empty, VS_menuText_OFFSET_emptyChest, NULL);
     menu_line(snap.leave_untouched, sizeof snap.leave_untouched, VS_menuText_OFFSET_discardAllConfirm, NULL);
     menu_line(snap.leave_rest, sizeof snap.leave_rest, VS_menuText_OFFSET_itemsRemaining, NULL);
@@ -1054,6 +1096,12 @@ static void fill_texts(void)
         NULL);
     /* the original's row says ORGANIZE, which reads as Organize inventory's twin: named for what it does */
     copy_text(snap.org_label[PC_UI_LOOT_ORG_CONSOLIDATE], sizeof snap.org_label[0], "Consolidate");
+    copy_text(snap.org_label[PC_UI_LOOT_ORG_STORE], sizeof snap.org_label[0], pc_storage_label());
+    copy_text(snap.org_info[PC_UI_LOOT_ORG_STORE], sizeof snap.org_info[0], pc_storage_help());
+    copy_text(snap.overflow_ask, sizeof snap.overflow_ask, pc_loot_overflow_question());
+    for (i = 0; snap.overflow_ask[i]; ++i)
+        if (snap.overflow_ask[i] == '\n') /* (the classic box breaks lines: this one wraps itself) */
+            snap.overflow_ask[i] = ' ';
     menu_line(snap.org_info[PC_UI_LOOT_ORG_NONE], sizeof snap.org_info[0], VS_menuText_OFFSET_organizeInventoryInfo,
         NULL);
     menu_line(snap.org_info[PC_UI_LOOT_ORG_DISASSEMBLE], sizeof snap.org_info[0],
@@ -1090,6 +1138,8 @@ static void fill_rows(void)
             row_text(e, e->category, e->record);
         for (k = 0; k < PC_UI_ITEM_CATEGORIES; ++k)
             e->needs[k] = record_ok(e->category, e->record) ? includes(k, loot) : 0;
+        e->store = record_ok(e->category, e->record) && loot->state == 0
+            && pc_loot_can_store(L.inventory, e->category, e->record) == PC_MOVE_OK;
         /* _organizeInventory's availableAction (1408) */
         if (e->category == itemCategoryWeapon || e->category == itemCategoryShield)
             e->organize = PC_UI_LOOT_ORG_DISASSEMBLE;
@@ -1097,6 +1147,7 @@ static void fill_rows(void)
                  && L.inventory->misc[e->record].id < 458)
             e->organize = PC_UI_LOOT_ORG_CONSOLIDATE;
     }
+    snap.overflow = overflow_rows();
     /* _discardItems(1)'s key check (1291): the last key or sigil's name */
     for (i = 0; i < L.count; ++i)
         if (L.list[i].itemCategory == itemCategoryMisc && record_ok(itemCategoryMisc, L.list[i].itemIndex)
@@ -1178,7 +1229,14 @@ static void request(const pc_ui_request* r)
     case PC_UI_REQ_LOOT_TAKE_ALL:
         if (L.bag)
             break;
-        take_all();
+        take_all(r->count != 0);
+        return;
+    case PC_UI_REQ_LOOT_STORE:
+        loot = named_row(r);
+        if (!loot || L.bag || loot->state != 0 || !record_ok(loot->itemCategory, loot->itemIndex)
+            || pc_loot_can_store(L.inventory, loot->itemCategory, loot->itemIndex) != PC_MOVE_OK)
+            break;
+        store_row(loot);
         return;
     case PC_UI_REQ_LOOT_DISASSEMBLE:
         loot = named_row(r);
@@ -1238,6 +1296,7 @@ static void request(const pc_ui_request* r)
     case PC_UI_REQ_ITEM_CANCEL:
     case PC_UI_REQ_ITEM_SORT:
     case PC_UI_REQ_ITEM_MOVE:
+    case PC_UI_REQ_ITEM_STORE:
         /* the Items screen's own ports (items_bridge.c), a Move's merge
          * MENU3's: no stack lost (MENUB's loses the moved one; see above) */
         if (!L.bag)

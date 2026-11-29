@@ -529,6 +529,7 @@ void draw_loot(const Frame& f, const ui::Theme& t, float top, float dt, bool fre
     case PC_UI_LOOT_CONFIRM: {
         const char* head = v.ask == PC_UI_LOOT_ASK_DISASSEMBLE ? "Disassemble"
             : v.ask == PC_UI_LOOT_ASK_CONSOLIDATE              ? "Consolidate"
+            : v.ask == PC_UI_LOOT_ASK_OVERFLOW                 ? "Take all"
                                                                : "Leave";
         confirm_pop(f, t, x0, x1, y, row_y, head, v.text, v.menu == 0, m);
         break;
@@ -543,7 +544,7 @@ void draw_loot(const Frame& f, const ui::Theme& t, float top, float dt, bool fre
     }
     case PC_UI_LOOT_BAG_ACTIONS: {
         static const char* const NAMES[PC_UI_ITA_COUNT] = {"Use", "Search", "Discard", "Discard all", "Sort", "Move",
-            ""};
+            "Send to storage", ""};
         const char* labels[PC_UI_LOOT_BAG_ACTION_MAX];
         bool en[PC_UI_LOOT_BAG_ACTION_MAX];
         for (int i = 0; i < v.bag_actions; ++i) {

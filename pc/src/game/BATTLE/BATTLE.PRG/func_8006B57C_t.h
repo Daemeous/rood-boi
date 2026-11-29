@@ -105,6 +105,7 @@ typedef struct {
     char index;
 } vs_main_inventoryMisc;
 
+/* The card's container section (savedata_t.containerData): what a save file holds, the PS1 container's limits. */
 typedef struct {
     vs_main_inventoryWeapon weapons[32];
     vs_main_inventoryShield shields[32];
@@ -114,16 +115,44 @@ typedef struct {
     vs_main_inventoryGem gems[192];
     vs_main_inventoryMisc misc[256];
     // 0x3C00
+} vs_menu_cardContainer;
+
+/* The container the menus work in (MENUD, the native Container screen, the move to storage): the PC's, 999 slots of
+ * every category (the setting container_capacity limits what is added, ui/container_caps.h). The records are the game's
+ * (so the stat reads and names work on them), but their reference bytes are too narrow for 999 (a weapon's blade and
+ * grip and a gem's shield link are bytes, an index a char): the references between records are kept here instead,
+ * wide, as slot + 1 (0 none), and the records' own reference bytes are not used (they read 0). A gem set in a shield
+ * carries VS_CTR_SET_SHIELD in gemSet. The card section (vs_menu_cardContainer) and the bag (vs_main_inventory_t) keep
+ * the game's narrow references; ui/container_store.c and container_ops.c convert. */
+#define VS_MENU_CONTAINER_SLOTS 999
+#define VS_CTR_SET_SHIELD 0x8000
+typedef struct {
+    vs_main_inventoryWeapon weapons[VS_MENU_CONTAINER_SLOTS];
+    vs_main_inventoryShield shields[VS_MENU_CONTAINER_SLOTS];
+    vs_main_inventoryBlade blades[VS_MENU_CONTAINER_SLOTS];
+    vs_main_inventoryGrip grips[VS_MENU_CONTAINER_SLOTS];
+    vs_main_inventoryArmor armor[VS_MENU_CONTAINER_SLOTS];
+    vs_main_inventoryGem gems[VS_MENU_CONTAINER_SLOTS];
+    vs_main_inventoryMisc misc[VS_MENU_CONTAINER_SLOTS];
+    u_short weaponBlade[VS_MENU_CONTAINER_SLOTS]; /* a weapon is in its slot while this is not 0 */
+    u_short weaponGrip[VS_MENU_CONTAINER_SLOTS];
+    u_short weaponGems[VS_MENU_CONTAINER_SLOTS][3]; /* (the QoL slots' byte, weapons[].gems[3], stays in the record) */
+    u_short shieldGems[VS_MENU_CONTAINER_SLOTS][3];
+    u_short bladeWeapon[VS_MENU_CONTAINER_SLOTS]; /* the weapon a blade or grip is part of */
+    u_short gripWeapon[VS_MENU_CONTAINER_SLOTS];
+    u_short gemSet[VS_MENU_CONTAINER_SLOTS];      /* the weapon or shield a gem is set in */
+    u_short pad; /* the game's word copies and vs_battle_rMemzero need a size that is a multiple of 4 */
 } vs_menu_containerData;
 
 typedef struct {
-    u_short weapons[32];
-    u_short blades[64];
-    u_short grips[64];
-    u_short shields[32];
-    u_short armor[64];
-    u_short gems[192];
-    u_short misc[256];
+    u_short weapons[VS_MENU_CONTAINER_SLOTS];
+    u_short blades[VS_MENU_CONTAINER_SLOTS];
+    u_short grips[VS_MENU_CONTAINER_SLOTS];
+    u_short shields[VS_MENU_CONTAINER_SLOTS];
+    u_short armor[VS_MENU_CONTAINER_SLOTS];
+    u_short gems[VS_MENU_CONTAINER_SLOTS];
+    u_short misc[VS_MENU_CONTAINER_SLOTS];
+    u_short pad; /* (as vs_menu_containerData's) */
 } vs_menu_containerIndices;
 
 typedef struct {

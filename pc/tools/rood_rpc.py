@@ -912,7 +912,10 @@ class Game:
         return f.value
 
     def data(self, path, length=None, offset=0):
-        """The bytes at `path` (its whole size, or `length` bytes from its address; `offset`: see field)."""
+        """The bytes at `path` (its whole size, or `length` bytes from its address; `offset`: see field). The game
+        answers up to 64 KiB a call: a longer `length` comes back in pieces."""
+        if length is not None and length > 0x10000:
+            return b"".join(self.data(path, min(0x10000, length - at), offset + at) for at in range(0, length, 0x10000))
         f = self.field(path, length, offset)
         if not f.readable:
             raise RpcError(f"{path} is not readable")

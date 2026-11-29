@@ -796,9 +796,54 @@ static u_short* _itemsText = NULL;
 static int _selectedRow = 0;
 static u_char _subMenuId = 0;
 static char _subMenuRowInfo = 0;
-static char _subMenuPage = 0;
+static short _subMenuPage = 0; /* (a char in the original: a list of 999 rows has a page past 255) */
 static char _menuRowYOffset = 0;
 static u_short _subMenuRowCount = 0;
+
+#ifdef ROOD_PC
+/* A list's text (128 bytes a row) is host memory: the game's heap is a megabyte shared with everything, and the Container's
+ * lists run to 999 rows. */
+enum { PC_LIST_ROWS = 999 };
+static u_short _pcItemsText[PC_LIST_ROWS * 64];
+static u_short* _allocItemsText(int rowCount)
+{
+    return rowCount <= PC_LIST_ROWS ? _pcItemsText : vs_main_allocHeapR(rowCount * 128);
+}
+static void _freeItemsText(void)
+{
+    if (_itemsText != _pcItemsText) {
+        vs_main_freeHeapR(_itemsText);
+    }
+}
+/* The cursor memory (vs_menu_frameworkMenuMemory.cursorMemories) holds a list's row and page in bytes; a page past 255 is
+ * also kept here, by sub-menu, and trusted while the byte is its low half. */
+static short _pcPageMemory[96];
+static void _storeCursorMemory(void)
+{
+    vs_menu_frameworkMenuMemory.cursorMemories[_subMenuId * 2] = _selectedRow;
+    vs_menu_frameworkMenuMemory.cursorMemories[_subMenuId * 2 + 1] = _subMenuPage;
+    if (_subMenuId < 96) {
+        _pcPageMemory[_subMenuId] = _subMenuPage;
+    }
+}
+int pc_mainMenu_rememberedPage(int subMenuId, int bytePage)
+{
+    return subMenuId < 96 && _pcPageMemory[subMenuId] > 255 && (u_char)_pcPageMemory[subMenuId] == (u_char)bytePage
+        ? _pcPageMemory[subMenuId]
+        : bytePage;
+}
+void pc_mainMenu_setCursorMemory(int subMenu, int row, int page)
+{
+    vs_menu_frameworkMenuMemory.cursorMemories[subMenu * 2] = row;
+    vs_menu_frameworkMenuMemory.cursorMemories[subMenu * 2 + 1] = page;
+    if (subMenu < 96) {
+        _pcPageMemory[subMenu] = page;
+    }
+}
+#else
+static u_short* _allocItemsText(int rowCount) { return vs_main_allocHeapR(rowCount * 128); }
+static void _freeItemsText(void) { vs_main_freeHeapR(_itemsText); }
+#endif
 
 void vs_mainmenu_setMenuRows(int rowCount, int rowInfo, char* strings[], int rowTypes[])
 {
@@ -816,6 +861,9 @@ void vs_mainmenu_setMenuRows(int rowCount, int rowInfo, char* strings[], int row
     if (vs_main_settings.cursorMemory != 0) {
         i = vs_menu_frameworkMenuMemory.cursorMemories[subMenuId * 2];
         page = vs_menu_frameworkMenuMemory.cursorMemories[subMenuId * 2 + 1];
+#ifdef ROOD_PC
+        page = pc_mainMenu_rememberedPage(subMenuId, page);
+#endif
     }
 
     temp_v1_2 = 10;
@@ -863,7 +911,7 @@ void vs_mainmenu_setMenuRows(int rowCount, int rowInfo, char* strings[], int row
     _subMenuRowInfo = rowInfo;
     vs_mainMenu_itemsListRow = 0;
 
-    _itemsText = vs_main_allocHeapR(rowCount * 128);
+    _itemsText = _allocItemsText(rowCount);
 
     for (i = 0; i < rowCount; ++i) {
         char* text;
@@ -896,14 +944,26 @@ void vs_mainmenu_setMenuRows(int rowCount, int rowInfo, char* strings[], int row
 
 int vs_mainMenu_storeCursor(void)
 {
-    vs_main_freeHeapR(_itemsText);
+    _freeItemsText();
 
     _itemsText = NULL;
-    vs_menu_frameworkMenuMemory.cursorMemories[_subMenuId * 2] = _selectedRow;
-    vs_menu_frameworkMenuMemory.cursorMemories[_subMenuId * 2 + 1] = _subMenuPage;
+    _storeCursorMemory();
 
     return (_selectedRow + _subMenuPage) | ((_selectedRow + (_subMenuRowInfo * 10)) << 8);
 }
+
+#ifdef ROOD_PC
+/* vs_mainMenu_storeCursor for a list of more than 255 rows (the Container's): the row (the page and the cursor's) is returned
+ * whole and the cursor's screen row separately, not packed into the same 16 bits. */
+int pc_mainMenu_storeCursor(int* screenRow)
+{
+    int row = _selectedRow + _subMenuPage;
+
+    vs_mainMenu_storeCursor();
+    *screenRow = _selectedRow + (_subMenuRowInfo * 10);
+    return row;
+}
+#endif
 
 int vs_mainMenu_getConfirmedRow(void) { return _selectedRow + _subMenuPage; }
 
@@ -978,7 +1038,7 @@ void vs_mainMenu_renderItemsList(void)
     if (_subMenuRowCount == 0) {
 
         if (_itemsText != NULL) {
-            vs_main_freeHeapR(_itemsText);
+            _freeItemsText();
             _itemsText = NULL;
         }
 
@@ -1026,11 +1086,10 @@ void vs_mainMenu_renderItemsList(void)
             if (vs_main_buttonsPressed.all & PADRup) {
 
                 vs_battle_playMenuLeaveSfx();
-                vs_main_freeHeapR(_itemsText);
+                _freeItemsText();
 
                 _itemsText = NULL;
-                vs_menu_frameworkMenuMemory.cursorMemories[_subMenuId * 2] = _selectedRow;
-                vs_menu_frameworkMenuMemory.cursorMemories[_subMenuId * 2 + 1] = _subMenuPage;
+                _storeCursorMemory();
                 _selectedRow = -3;
 
                 return;
@@ -1042,11 +1101,10 @@ void vs_mainMenu_renderItemsList(void)
                     menuItem->selected = 1;
 
                     vs_battle_playMenuSelectSfx();
-                    vs_main_freeHeapR(_itemsText);
+                    _freeItemsText();
 
                     _itemsText = NULL;
-                    vs_menu_frameworkMenuMemory.cursorMemories[_subMenuId * 2] = _selectedRow;
-                    vs_menu_frameworkMenuMemory.cursorMemories[_subMenuId * 2 + 1] = _subMenuPage;
+                    _storeCursorMemory();
                     _selectedRow = absRow;
 
                     return;
@@ -1060,11 +1118,10 @@ void vs_mainMenu_renderItemsList(void)
             if (vs_main_buttonsPressed.all & PADRdown) {
 
                 vs_battle_playMenuLeaveSfx();
-                vs_main_freeHeapR(_itemsText);
+                _freeItemsText();
 
                 _itemsText = NULL;
-                vs_menu_frameworkMenuMemory.cursorMemories[_subMenuId * 2] = _selectedRow;
-                vs_menu_frameworkMenuMemory.cursorMemories[_subMenuId * 2 + 1] = _subMenuPage;
+                _storeCursorMemory();
                 _selectedRow = -2;
 
                 return;
@@ -1085,7 +1142,7 @@ void vs_mainMenu_renderItemsList(void)
                     if (_selectedRow == 0) {
                         if (vs_main_buttonsPressed.all & PADLup) {
                             _selectedRow = 9 - _subMenuRowInfo;
-                            _subMenuPage = _subMenuRowInfo + (_subMenuRowCount + 246);
+                            _subMenuPage = _subMenuRowInfo + (_subMenuRowCount - 10);
                         }
                     } else {
                         --_selectedRow;

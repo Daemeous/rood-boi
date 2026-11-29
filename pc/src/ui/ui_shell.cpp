@@ -1557,9 +1557,9 @@ const char* const IT_CATEGORY_IDS[PC_UI_ITEM_CATEGORIES] = {"weapons", "blades",
     "misc"};
 const char* const IT_MODE_IDS[] = {"list", "actions", "quantity", "confirm", "sort", "move", "details"};
 const char* const IT_ACTION_IDS[PC_UI_ITA_COUNT] = {"use", "search", "discard", "discard_all", "sort", "move",
-    "original"};
+    "store", "original"};
 const char* const IT_ACTION_LABELS[PC_UI_ITA_COUNT] = {"Use", "Search", "Discard", "Discard all", "Sort", "Move",
-    "Original screen"};
+    "Send to storage", "Original screen"};
 const int IT_STEPS[3] = {1, 10, 100}; // _discardMenu discardSteps
 bool on_items() { return TABS[s.tab].screen == SCREEN_ITEMS; }
 int it_category()
@@ -1621,6 +1621,7 @@ int it_actions(ItAction* out)
         out[n++] = {PC_UI_ITA_SORT, !lock && it_sorts(c) > 0, lock};
         bool two = it_rows(c) >= 2;
         out[n++] = {PC_UI_ITA_MOVE, !lock && two, lock ? lock : two ? nullptr : "Nothing else here to move it to."};
+        out[n++] = {PC_UI_ITA_STORE, r->store != 0, r->store ? nullptr : r->store_reason};
     }
     out[n++] = {PC_UI_ITA_ORIGINAL, true, nullptr};
     return n;
@@ -1755,6 +1756,11 @@ int it_do(const ItAction& a)
             t.mode = PC_UI_IT_MOVE;
             t.move_from = row;
         }
+        return 0;
+    case PC_UI_ITA_STORE: // the bridge sends it (or buzzes: the row says why not, and the menu stays)
+        push(PC_UI_REQ_ITEM_STORE, c, row, it_inventory());
+        if (a.enabled)
+            it_base();
         return 0;
     default:
         return 0;
@@ -1922,13 +1928,15 @@ void items_json(std::string& j)
         const pc_ui_item_row& e = *it_row(c, r);
         std::snprintf(buf, sizeof buf,
             "%s{\"row\":%d,\"inventory\":%d,\"id\":%d,\"count\":%d,\"mark\":%d,\"material\":%d,\"parent_category\":%d,"
-            "\"parent\":%d,\"discard\":%s,\"discard_all\":%s,\"usable\":%s,\"action\":%d,\"name\":\"",
+            "\"parent\":%d,\"discard\":%s,\"discard_all\":%s,\"usable\":%s,\"store\":%s,\"action\":%d,\"name\":\"",
             r ? "," : "", r, e.inventory, e.id, e.count, e.mark, e.material, e.parent_category, e.parent,
-            e.discard ? "true" : "false", e.discard_all ? "true" : "false", e.usable ? "true" : "false", e.action);
+            e.discard ? "true" : "false", e.discard_all ? "true" : "false", e.usable ? "true" : "false",
+            e.store ? "true" : "false", e.action);
         j += buf;
         j += escape(e.name) + "\",\"sub\":\"" + escape(e.sub) + "\",\"help\":\"" + escape(e.help) +
             "\",\"discard_reason\":\"" + escape(e.discard_reason) + "\",\"discard_all_reason\":\"" +
-            escape(e.discard_all_reason) + "\",\"use_reason\":\"" + escape(e.use_reason) + "\"}";
+            escape(e.discard_all_reason) + "\",\"use_reason\":\"" + escape(e.use_reason) + "\",\"store_reason\":\"" +
+            escape(e.store_reason) + "\"}";
     }
     j += "]";
     if (t.mode != PC_UI_IT_LIST && t.mode != PC_UI_IT_DETAILS) {

@@ -19,6 +19,7 @@ void pc_frame_table_draw(unsigned* head);
 #ifdef ROOD_PC
 #include "pc/src/widescreen.h"
 #include "pc/src/classic/classic_hook.h"
+#include "pc/src/ui/container_resident.h"
 #include <memory.h>
 #include <string.h>
 #endif
@@ -263,7 +264,7 @@ typedef struct {
 } savedata_unk180_2_t;
 
 typedef struct {
-    savedata_unk180_2_t unk180;
+    savedata_unk180_2_t cipherHeader;
     stats_t stats;
     char checksums[0x5C];
 } savedata_unk180_t;
@@ -272,7 +273,7 @@ typedef struct {
     saveFileInfo_t fileInfo;
     char unk80[0x80];
     char unk100[0x80];
-    savedata_unk180_t unk180;
+    savedata_unk180_t cipherBlock;
     char unk200[0x440];
     char unk640[0x20];
     char mapStatus[0x48];
@@ -285,7 +286,7 @@ typedef struct {
     int unk1898;
     char unk189C[0x520];
     vs_main_artsStatus_t artsStatus;
-    vs_menu_containerData containerData;
+    vs_menu_cardContainer containerData;
     char unk59E0[0x220];
 } savedata_t;
 
@@ -303,7 +304,7 @@ static int _verifySaveChecksums(savedata_t data[], int sectorCount)
                 checksum ^= p[j];
             }
 
-            if (data->unk180.checksums[i] != checksum) {
+            if (data->cipherBlock.checksums[i] != checksum) {
                 return 1;
             }
         }
@@ -572,17 +573,42 @@ static enum memcardEventHandler_e _memcardEventHandler(int initPort)
     return memcardEventPending;
 }
 
+/* a save file image deciphered in place with its own key (everything from its slot state on) */
+static void _decodeImage(savedata_t* image)
+{
+    savedata_unk180_2_t* header = &image->cipherBlock.cipherHeader;
+
+    _decode(header->key, &header->base.slotState,
+        sizeof(savedata_t) - __builtin_offsetof(savedata_t, cipherBlock.cipherHeader.base.slotState));
+}
+
+#ifdef ROOD_PC
+static int _pcLoadPort, _pcLoadFile; /* the card and file the last load began (the resident container's) */
+/* The load reads and applies only the first 0x2000 bytes of the file: the container (enciphered like the rest) is
+ * read from the card whole here, decoded, and becomes the resident container (ui/container_resident.h). */
+static void _pcHydrateResident(void)
+{
+    static char image[sizeof(savedata_t)];
+    savedata_t* sd = (savedata_t*)image;
+
+    if (pc_memory_card_read_file(_pcLoadPort, _pcLoadFile, 0, image, sizeof image) != (int)sizeof image) {
+        pc_resident_invalidate();
+        return;
+    }
+    _decodeImage(sd);
+    pc_resident_loaded(_pcLoadPort, _pcLoadFile, &sd->containerData);
+}
+#endif
+
 static int _applyLoadedSaveFile(int verifyOnly)
 {
     int blockCount;
     savedata_t* spmcimg = (savedata_t*)_spmcimg;
     void* spmcimg2 = spmcimg + 1;
     savedata_t* s4 = spmcimg + 1;
-    savedata_unk180_2_t* unk180 = &spmcimg[1].unk180.unk180;
+    savedata_unk180_2_t* cipher = &spmcimg[1].cipherBlock.cipherHeader;
 
-    _decode(unk180->key, &unk180->base.slotState,
-        sizeof(savedata_t)
-            - __builtin_offsetof(savedata_t, unk180.unk180.base.slotState));
+    _decodeImage(spmcimg + 1);
 
     blockCount = 92;
     if (verifyOnly != 0) {
@@ -590,7 +616,7 @@ static int _applyLoadedSaveFile(int verifyOnly)
     }
 
     if ((_verifySaveChecksums(spmcimg + 1, blockCount) != 0)
-        || (unk180->base.unk8 != 0x20000107)) {
+        || (cipher->base.unk8 != 0x20000107)) {
         do {
             return 1;
         } while (0);
@@ -614,9 +640,12 @@ static int _applyLoadedSaveFile(int verifyOnly)
     _rMemcpy(D_80061078, spmcimg[1].unk189C, sizeof D_80061078);
     spmcimg2 = &vs_main_artsStatus;
     _rMemcpy(&vs_main_artsStatus, &spmcimg[1].artsStatus, sizeof vs_main_artsStatus);
-    vs_main_gametime.t = spmcimg[1].unk180.stats.gameTime.t;
+    vs_main_gametime.t = spmcimg[1].cipherBlock.stats.gameTime.t;
     vs_save_markAshleySnapshotValid();
     vs_main_setMonoSound(vs_main_settings.monoSound);
+#ifdef ROOD_PC
+    _pcHydrateResident();
+#endif
     return 0;
 }
 
@@ -634,7 +663,7 @@ static void _packageGameSaveData(int targetFile)
     savedata_t* savedata = (savedata_t*)_spmcimg;
     savedata_t* savedata2 = savedata + 1;
     savedata_t* savedata3 = savedata;
-    savedata_unk180_t* s5 = &savedata->unk180;
+    savedata_unk180_t* s5 = &savedata->cipherBlock;
 
     vs_main_gametime.all = 0;
     vs_main_settings.menuFlags &= 0xFFDF;
@@ -671,8 +700,8 @@ static void _packageGameSaveData(int targetFile)
     }
 
     vs_main_settings.key = _keystreamBits(0x20);
-    s5->unk180.key = vs_main_settings.key;
-    s5->unk180.base.slotState = vs_main_settings.slotState;
+    s5->cipherHeader.key = vs_main_settings.key;
+    s5->cipherHeader.base.slotState = vs_main_settings.slotState;
     vs_main_settings.saveFileGeneration = 0;
 
     for (i = 0; i < 5; ++i) {
@@ -685,14 +714,14 @@ static void _packageGameSaveData(int targetFile)
         }
     }
 
-    s5->unk180.base.generation = ++vs_main_settings.saveFileGeneration;
+    s5->cipherHeader.base.generation = ++vs_main_settings.saveFileGeneration;
 
     if (vs_main_settings.cumulativeSaveCount < 9999) {
         ++vs_main_settings.cumulativeSaveCount;
     }
 
     vs_main_settings.currentGameSaveCount = 0;
-    s5->unk180.base.unk8 = 0x20000107;
+    s5->cipherHeader.base.unk8 = 0x20000107;
     s5->stats.gameTime.t = vs_main_gametime.t;
     s5->stats.currentHP = vs_state_ashleySnapshot.stats.currentHP;
     s5->stats.maxHP = vs_state_ashleySnapshot.stats.maxHP;
@@ -736,7 +765,7 @@ static void _packageGameSaveData(int targetFile)
         var_a0 ^= _spmcimg[j + 256];
     }
     s5->checksums[1] = var_a0;
-    for (i = (long)&((savedata_t*)0)->unk180.unk180.base.slotState;
+    for (i = (long)&((savedata_t*)0)->cipherBlock.cipherHeader.base.slotState;
         i < (int)sizeof(savedata_t); ++i) {
         _spmcimg[i] += _keystreamBits(8);
     }
@@ -770,6 +799,10 @@ static int _loadSaveData(int portFileno)
         port = portFileno >> 0xC;
         isTempSave = (portFileno >> 8) & 1;
         file = portFileno & 0xF;
+#ifdef ROOD_PC
+        _pcLoadPort = port != 0;
+        _pcLoadFile = file;
+#endif
         _fileProgressPosition = 80;
         _filePreviousProgressCounter = 0;
         return 0;
@@ -4622,6 +4655,9 @@ static void _initEnvironment(void)
     vs_main_settings.information = 1;
     vs_main_settings.simpleMap = 3;
     vs_main_settings.containerEmpty = 1;
+#ifdef ROOD_PC
+    pc_resident_new_game();
+#endif
     vs_main_settings.abilityTimingDisplay = 1;
     vs_main_settings.cursorMemory = 1;
     if (vs_main_titleScreenCount == 0) {

@@ -394,3 +394,14 @@ extern struct textHeader_t _textHeaders[];
  * Purpose unclear, seems to be related to an unused game setting.
  */
 extern char vs_mainMenu_containerEmptyBackup;
+
+#ifdef ROOD_PC
+/* The row lists for more than 255 rows (the Container's lists run to 999; the original packs a list's row and page into
+ * bytes of the cursor memory and into 16 bits of the storeCursor result). */
+/* vs_mainMenu_storeCursor: the row (the page and the cursor's) is returned whole and the cursor's screen row apart */
+int pc_mainMenu_storeCursor(int* screenRow);
+/* a list's remembered row and page (vs_menu_frameworkMenuMemory.cursorMemories, bytes; the page also kept whole here) */
+void pc_mainMenu_setCursorMemory(int subMenu, int row, int page);
+/* the page a list reopens at: the cursor memory's byte, or the whole page kept beside it while the byte is its low half */
+int pc_mainMenu_rememberedPage(int subMenu, int bytePage);
+#endif

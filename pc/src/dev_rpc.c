@@ -476,6 +476,7 @@
 #include "room_effects.h"
 #include "render.h"
 #include "room_editor.h"
+#include "ui/container_store.h" /* the resident container, for the resident method */
 #include "editor_overlays.h"
 #include "probe_gi.h"
 #include "ui_upscale.h"
@@ -2173,6 +2174,61 @@ static void handle_method(int fd, const char* request)
             number_value(member(params, "location"), &number);
         snprintf(result, sizeof result, "{\"opened\":%s}",
             pc_ui_container_debug_open((int)number) ? "true" : "false");
+        reply(fd, id, result);
+    } else if (!strcmp(method, "resident")) {
+        /* Tests: the resident storage container (ui/container_store.h): whether the game holds one for this journey
+         * (a loaded save's, a new game's, or what the container menu made) and its counts per category, the
+         * references' extent (the highest position any reference names) and what the container menu staged for the next
+         * save (counts, or null). Params: invalidate / new (below), send_category + send_slot (the bag's item sent as the menus'
+         * Send to storage does: "sent" is its PC_MOVE_* result, -1 when nothing was asked). */
+        extern pc_store* pc_store_resident(void) __attribute__((weak));
+        extern pc_store* pc_resident_get(void) __attribute__((weak));
+        extern pc_store* pc_resident_staged(void) __attribute__((weak));
+        extern void pc_resident_invalidate(void) __attribute__((weak));
+        extern void pc_resident_new_game(void) __attribute__((weak));
+        const pc_store* staged = pc_resident_staged ? pc_resident_staged() : NULL;
+        const pc_store* held;
+        const pc_store* any = pc_store_resident ? pc_store_resident() : NULL;
+        int len, maxref = 0;
+        if (!any) {
+            fail(fd, id, -32000, "resident needs the battle build");
+            return;
+        }
+        /* Tests: {invalidate: true} the game knows no container for the journey (what a restored save state can leave: the
+         * menus offer none), {new: true} an empty one begins (a new game's) */
+        if (params && pc_resident_invalidate && !strncmp(member(params, "invalidate") ? member(params, "invalidate") : "", "true", 4))
+            pc_resident_invalidate();
+        if (params && pc_resident_new_game && !strncmp(member(params, "new") ? member(params, "new") : "", "true", 4))
+            pc_resident_new_game();
+        /* {send_category, send_slot}: the bag's item into the container as the menus' Send to storage does (storage_send.h) */
+        extern int pc_storage_send(int category, int slot) __attribute__((weak));
+        long long send_category = -1, send_slot = -1;
+        int sent = -1;
+        if (params && pc_storage_send && number_value(member(params, "send_category"), &send_category)
+            && number_value(member(params, "send_slot"), &send_slot))
+            sent = pc_storage_send((int)send_category, (int)send_slot);
+        held = pc_resident_get ? pc_resident_get() : NULL;
+        for (int c = 0; c < PC_STORE_CATEGORIES; ++c)
+            for (int i = 0; i < any->count[c]; ++i) {
+                const pc_store_item* it = &any->item[c][i];
+                for (int f = 0; f < 5; ++f)
+                    maxref = it->ref[f] > maxref ? it->ref[f] : maxref;
+                maxref = it->parent > maxref ? it->parent : maxref;
+            }
+        len = snprintf(result, sizeof result, "{\"valid\":%s,\"held\":%s,\"max_ref\":%d,\"sent\":%d,\"counts\":[",
+            any->valid ? "true" : "false", held ? "true" : "false", maxref, sent);
+        for (int c = 0; c < PC_STORE_CATEGORIES; ++c)
+            len += snprintf(result + len, sizeof result - len, "%s%d", c ? "," : "", any->count[c]);
+        len += snprintf(result + len, sizeof result - len, "],\"staged\":");
+        if (staged) {
+            len += snprintf(result + len, sizeof result - len, "[");
+            for (int c = 0; c < PC_STORE_CATEGORIES; ++c)
+                len += snprintf(result + len, sizeof result - len, "%s%d", c ? "," : "", staged->count[c]);
+            len += snprintf(result + len, sizeof result - len, "]");
+        } else {
+            len += snprintf(result + len, sizeof result - len, "null");
+        }
+        snprintf(result + len, sizeof result - len, "}");
         reply(fd, id, result);
     } else if (!strcmp(method, "menuf")) {
         /* Tests: MAINMENU's screen 15 (MENUF) opened as BATTLE opens it after a fight (ui/loot_bridge.c

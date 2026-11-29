@@ -119,6 +119,8 @@
 #include "inventory_ops.h"
 #include "item_names.h"
 #include "name_sort.h"
+#include "container_move.h"
+#include "storage_send.h"
 #include "vs_encode.h"
 #include "ui_shell.h"
 #include <limits.h>
@@ -937,6 +939,16 @@ static void fill_row(pc_ui_item_row* e, int c, int index)
             copy_text(e->use_reason, sizeof e->use_reason, "Loading\xE2\x80\xA6");
         e->usable = e->use_reason[0] == 0;
     }
+
+    /* Send to storage (the PC's, last in the menu): the move to the journey's container (storage_send.h) */
+    if (snap.locked) {
+        copy_text(e->store_reason, sizeof e->store_reason, snap.locked_reason);
+    } else {
+        int why = pc_storage_can_send(c, index);
+        e->store = why == PC_MOVE_OK;
+        if (why != PC_MOVE_OK)
+            copy_text(e->store_reason, sizeof e->store_reason, pc_storage_reason(why));
+    }
 }
 
 /* ---- Details (the focused row's card) ---- */
@@ -1090,12 +1102,23 @@ static void details(void)
     snap.details = details_cache.d;
 }
 
+/* The snapshot is cleared whole: vs_main_bzero clears only the low 16 bits of its size, and a stale row field (a key's
+ * reason on the row that held it before) outlived the rebuild. */
+static void clear_snapshot(void)
+{
+    char* p = (char*)&snap;
+    unsigned n = sizeof snap;
+
+    while (n--)
+        *p++ = 0;
+}
+
 static void fill(void)
 {
     vs_battle_actor2* a = ashley();
     int c, i, n = 0;
 
-    vs_main_bzero(&snap, sizeof snap);
+    clear_snapshot();
     filled = 1;
     if (!a) {
         pc_ui_shell_set_items(&snap);
@@ -1264,7 +1287,7 @@ static void list_cursor(int c, int row, int rows)
 }
 
 /* An action of populateActions' menu confirmed: its row there (Use for
- * misc; Search for blades, grips, gems; Discard; Discard all for misc; Sort). */
+ * misc; Search for blades, grips, gems; Discard; Discard all for misc; Sort; the PC's Send to storage after it). */
 static void action_cursor(int c, int action)
 {
     int row = 0;
@@ -1291,7 +1314,11 @@ static void action_cursor(int c, int action)
         }
         ++row;
     }
-found: /* at most four rows: no page */
+    if (action == PC_UI_ITA_SORT) {
+        goto found;
+    }
+    ++row; /* Send to storage */
+found: /* at most six rows: no page */
     remember(ACTION_MEMORY + c, row, 0);
 }
 
@@ -1473,6 +1500,17 @@ int pc_ui_items_request(const pc_ui_request* r)
             }
             init_item(c, index + 1);
         }
+        changed();
+        return 1;
+    case PC_UI_REQ_ITEM_STORE:
+        /* items2.h's storeItem: the list confirmed on the row, then the action, the item into the container */
+        if (!e->store)
+            goto refused;
+        list_cursor(c, row, snap.count[c]);
+        action_cursor(c, PC_UI_ITA_STORE);
+        vs_battle_playMenuSelectSfx();
+        if (pc_storage_send(c, index) != PC_MOVE_OK)
+            goto refused;
         changed();
         return 1;
     case PC_UI_REQ_ITEM_DISCARD_ALL:

@@ -937,6 +937,19 @@ def suites(args, mode="egl"):
                       "(pinned keystream), one write, overwrite No / Yes, load = the original's blocks, errors "
                       "(no card, corrupt, full, blank, refused, unformatted), exits; player cards hashed unchanged")]
           if args.save.exists() else []),
+        *([Suite("container_import_check", [PY, str(TESTS / "container_import_check.py"), "--card", str(args.save)], 120,
+                 binary=None,
+                 note="the card's own container and one built from its bag import into the resident store and write back "
+                      "as a card image gets it: byte for byte")]
+          if args.save.exists() else []),
+        *([Suite("container_resident_check", [PY, str(TESTS / "container_resident_check.py"), "--card", str(args.save)], 600,
+                 note="a loaded save's container becomes the resident one: the card's imported, a matching sidecar's whole "
+                      "(past the card's limits, references past a byte), a stale / unknown-version / damaged sidecar ignored")]
+          if args.save.exists() else []),
+        *([Suite("container_journey_check", [PY, str(TESTS / "container_journey_check.py"), "--card", str(args.save)], 600,
+                 note="items sent to storage, an ordinary save writes the file's sidecar (the container's items, sound), "
+                      "and a new process's Continue holds the same container")]
+          if args.save.exists() else []),
         *([Suite("ui_container_smoke", [PY, str(TESTS / "ui_container_smoke.py"), "--card", str(args.save)], 2400,
                  note="Container (MENU7 framed, MENUD native): at MENUD's exit the bag, the storage, containerEmpty, "
                       "the menu state and pointers = the original's by pad (sorts, discard, merge / swap, staging, "

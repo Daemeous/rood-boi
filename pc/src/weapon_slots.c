@@ -15,7 +15,7 @@
  *                                   pc_weapon_slots_process_pad
  *   vs_battle_drawShortcutHud (BATTLE 5BF94.c)  the L2 shortcut overlay asks
  *                                   pc_weapon_slots_label for each label
- *   _copyContainer (MENU7 260.c)    remaps 3 gem bytes, not 4 (see below)
+ *   pc_store_to_card (ui/container_store.c) remaps 3 gem bytes, not 4 (see below)
  *
  * Controls (field, menu closed):
  *   L2 + R2 (held)        the L2 overlay shows the weapon of each of the 8 slots
@@ -49,7 +49,8 @@
  * Version 2 of the mod marked any number of favourites with 1; migrate() gives
  * those weapons distinct slots (and clears values above 8). The Container's
  * save (MENU7 _copyContainer) remapped all 4 gem bytes of weapons and
- * shields as gem indices, which scrambled these bytes; it remaps 3 now.
+ * shields as gem indices, which scrambled these bytes; it remaps 3 (the card section's
+ * conversion, ui/container_store.c, and the store carry the fourth).
  *
  * The modern menus (pc/src/ui/equip_bridge.c) use the exported helpers at the
  * end: the model reload after a menu equip (no field mode change, sheathe or

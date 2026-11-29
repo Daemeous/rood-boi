@@ -446,8 +446,19 @@ if __name__ == "__main__":
                    for n, nm in saves(img).items()})
 
 
-# ---- the Container (MENU7 _copyContainer / vs_menu_containerData at 0x1DE0 of a save) ----
+# ---- the Container (the card section, vs_menu_cardContainer, at 0x1DE0 of a save) ----
 CONTAINER_AT = 0x1DE0  # savedata_t.containerData: _spmcimg + 0x79E0 = file image 2 + 0x1DE0
+
+
+PROBE_SOURCES = ["pc/tests/container_ops_probe.c", "pc/src/ui/container_caps.c", "pc/src/ui/container_store.c",
+                 "pc/src/ui/container_store_file.c", "pc/src/ui/container_move.c", "pc/src/ui/container_ops.c",
+                 "pc/src/ui/name_sort.c"]  # container_ops_probe's sources (pc/CMakeLists.txt has the same list)
+
+
+def build_probe(exe):
+    """container_ops_probe built with gcc into `exe` (the CMake build's is pc/build/container_ops_probe)."""
+    subprocess.run(["gcc", "-std=gnu11", "-funsigned-char", "-DPC_CONTAINER_OPS_PROBE", "-I", str(ROOT / "pc/src/ui"),
+                    *[str(ROOT / s) for s in PROBE_SOURCES], "-o", str(exe)], check=True)
 
 
 def container_layout(probe=None, out=None):
@@ -460,9 +471,7 @@ def container_layout(probe=None, out=None):
         out = pathlib.Path(out or ROOT / "pc/build")
         out.mkdir(parents=True, exist_ok=True)
         exe = out / "container_ops_probe"
-        subprocess.run(["gcc", "-std=gnu11", "-funsigned-char", "-DPC_CONTAINER_OPS_PROBE", "-I", str(ROOT / "pc/src/ui"),
-                        str(ROOT / "pc/tests/container_ops_probe.c"), str(ROOT / "pc/src/ui/container_ops.c"), str(ROOT / "pc/src/ui/name_sort.c"), "-o",
-                        str(exe)], check=True)
+        build_probe(exe)
     return json.loads(subprocess.run([str(exe), "--layout"], capture_output=True, text=True, check=True).stdout)
 
 
@@ -500,7 +509,7 @@ def reseal(plain, sectors=92):
 
 
 def build_container(bag, layout, misc_counts=(95, 70)):
-    """A container's bytes (display order = slot order, as _copyContainer writes it) from the save's
+    """A container's bytes (display order = slot order, as a save carries it) from the save's
     own bag `bag` (vs_main_inventory as RAM has it after the load): its first weapon with blade and
     grip (up to two gems set, as the grip's slots allow: synthetic gem records, the bag has none to
     copy), its first shield (one gem set when it has a slot, | 0x80), its first armor that is not
@@ -636,77 +645,138 @@ def container_fixture(source, path, bag, layout, kind="container"):
     return made
 
 
-INDEX_ORDER = ("weapons", "blades", "grips", "shields", "armor", "gems", "misc")  # vs_menu_containerIndices
-CAPS = {"weapons": 32, "blades": 64, "grips": 64, "shields": 32, "armor": 64, "gems": 192, "misc": 256}
+INDEX_ORDER = ("weapons", "blades", "grips", "shields", "armor", "gems", "misc")  # vs_menu_containerIndices: one list per category
 
 
-def pack_container(container, layout=None):
-    """MENU7's _copyContainer (260.c, 3 gem bytes): a vs_menu_container (data, then its index lists) packed
-    in display order as the card holds it: slot i of each category is its list's entry i, the parents'
-    indices remapped (blade / grip assembledWeaponIndex, weapon blade / grip / gems, shield gems, gem
-    setItemIndex: a shield's | 0x80)."""
-    L = layout or container_layout()
-    A, S, F = L["arrays"], L["sizes"], L["fields"]
-    size = L["container"]
-    data, idx = container[:size], container[size:]
-    lists, at = {}, 0
-    for k in INDEX_ORDER:
-        lists[k] = list(struct.unpack_from(f"<{CAPS[k]}H", idx, at))
-        at += CAPS[k] * 2
-    target = {k: [0] * CAPS[k] for k in INDEX_ORDER}  # targetIndices: old slot -> new index
-    for k in INDEX_ORDER:
-        for j, src in enumerate(lists[k]):
-            if src:
-                target[k][src - 1] = j + 1
-    out = bytearray(size)
+# ---- the resident container's native sidecar (pc/src/ui/container_store.c) ----
+STORE_REC = 64  # a record's bytes in an item
+STORE_CATEGORIES = ("weapons", "blades", "grips", "shields", "armor", "gems", "misc")
 
-    def rec(k, slot):
-        return bytearray(data[A[k] + slot * S[k]:A[k] + (slot + 1) * S[k]])
 
-    def put(k, slot, r):
-        out[A[k] + slot * S[k]:A[k] + (slot + 1) * S[k]] = r
+def store_digest(section):
+    """FNV-1a 64 of a card's container section (container_store.c pc_store_digest)."""
+    h = 1469598103934665603
+    for byte in section:
+        h = ((h ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return h
 
-    for k in INDEX_ORDER:
-        for i, src in enumerate(lists[k]):
-            if not src:
-                continue
-            r = rec(k, src - 1)
-            if k == "weapons":
-                r[F["weapon_index"]] = i + 1
-                r[F["weapon_blade"]] = target["blades"][r[F["weapon_blade"]] - 1] & 0xFF
-                r[F["weapon_grip"]] = target["grips"][r[F["weapon_grip"]] - 1] & 0xFF
-                for g in range(3):
-                    if r[F["weapon_gems"] + g]:
-                        r[F["weapon_gems"] + g] = target["gems"][r[F["weapon_gems"] + g] - 1] & 0xFF
-            elif k == "blades":
-                r[F["blade_index"]] = i + 1
-                if r[F["blade_parent"]]:
-                    r[F["blade_parent"]] = target["weapons"][r[F["blade_parent"]] - 1] & 0xFF
-            elif k == "grips":
-                struct.pack_into("<H", r, F["grip_index"], i + 1)
-                p = struct.unpack_from("<H", r, F["grip_parent"])[0]
-                if p:
-                    struct.pack_into("<H", r, F["grip_parent"], target["weapons"][p - 1])
-            elif k == "shields":
-                r[F["shield_index"]] = i + 1
-                for g in range(3):
-                    if r[F["shield_gems"] + g]:
-                        r[F["shield_gems"] + g] = target["gems"][r[F["shield_gems"] + g] - 1] & 0xFF
-            elif k == "armor":
-                r[F["armor_index"]] = i + 1
-            elif k == "gems":
-                struct.pack_into("<h", r, F["gem_index"], i + 1)
-                p = struct.unpack_from("<H", r, F["gem_parent"])[0]
-                if p:
-                    if p & 0x80:
-                        p = target["shields"][(p & 0xFFFF) - 0x81] | 0x80
-                    else:
-                        p = target["weapons"][p - 1]
-                    struct.pack_into("<H", r, F["gem_parent"], p)
-            elif k == "misc":
-                r[F["misc_index"]] = i + 1
-            put(k, i, r)
+
+def store_sidecar(categories, section, version=1):
+    """The sidecar file's bytes, written field by field as the game does (little endian): RCTR, u32 version, u64 digest of the
+    card section it was written against, 7 x u32 counts, then each item: its record (STORE_REC bytes), 5 x i32 references,
+    i32 parent, i32 parent_shield. `categories`: seven lists of (record bytes, [five references], parent, parent_shield)."""
+    out = bytearray(b"RCTR" + struct.pack("<IQ", version, store_digest(section)))
+    out += struct.pack("<7I", *[len(c) for c in categories])
+    for items in categories:
+        for rec, refs, parent, shield in items:
+            out += bytes(rec).ljust(STORE_REC, b"\0") + struct.pack("<5i", *refs) + struct.pack("<ii", parent, shield)
     return bytes(out)
+
+
+def parse_store(data):
+    """store_sidecar's inverse: (digest, categories)."""
+    assert data[:4] == b"RCTR", data[:4]
+    version, digest = struct.unpack_from("<IQ", data, 4)
+    counts = struct.unpack_from("<7I", data, 16)
+    at, categories = 16 + 28, []
+    for n in counts:
+        items = []
+        for _ in range(n):
+            refs = list(struct.unpack_from("<5i", data, at + STORE_REC))
+            parent, shield = struct.unpack_from("<ii", data, at + STORE_REC + 20)
+            items.append((bytes(data[at:at + STORE_REC]), refs, parent, shield))
+            at += STORE_REC + 28
+        categories.append(items)
+    return digest, categories
+
+
+def store_problems(categories):
+    """What is inconsistent in a store's references: every reference is inside the array it names, and a weapon's parts name
+    the weapon back (blade, grip, gems), a shield's gems the shield. Returns a list of strings (empty: sound)."""
+    weapons, blades, grips, shields, armor, gems, misc = categories
+    bad = []
+
+    def part(kind, items, ref, owner, shield=0):
+        if not 1 <= ref <= len(items):
+            bad.append(f"{kind} reference {ref} outside 1..{len(items)}")
+        elif items[ref - 1][2] != owner or (kind == "gem" and items[ref - 1][3] != shield):
+            bad.append(f"{kind} {ref} names {items[ref - 1][2]} (shield {items[ref - 1][3]}), not {owner} (shield {shield})")
+
+    for i, (_, refs, _, _) in enumerate(weapons):
+        if refs[0]:
+            part("blade", blades, refs[0], i + 1)
+        if refs[1]:
+            part("grip", grips, refs[1], i + 1)
+        for g in refs[2:5]:
+            if g:
+                part("gem", gems, g, i + 1, 0)
+    for i, (_, refs, _, _) in enumerate(shields):
+        for g in refs[:3]:
+            if g:
+                part("gem", gems, g, i + 1, 1)
+    for kind, items in (("blade", blades), ("grip", grips)):
+        for i, (_, _, parent, _) in enumerate(items):
+            if parent and not 1 <= parent <= len(weapons):
+                bad.append(f"{kind} {i + 1}: its weapon {parent} is outside 1..{len(weapons)}")
+    for i, (_, _, parent, shield) in enumerate(gems):
+        owners = shields if shield else weapons
+        if parent and not 1 <= parent <= len(owners):
+            bad.append(f"gem {i + 1}: its owner {parent} is outside 1..{len(owners)}")
+    return bad[:8]
+
+
+def big_store(box, layout, counts=(700, 999, 999, 500, 999, 999, 999)):
+    """A resident container of `counts` items per category, built from the records of the container `box` (build_container's
+    bytes: the card's legacy section: its first weapon, blade, grip, shield, armor, gems and stacks): the records are real
+    (valid ids, materials, stats), the references wide. The first 700 blades and grips belong to the weapons, 300 gems to
+    the first 300 weapons, 400 more to the first 400 shields; the rest are loose. Weapon names differ. Returns the seven
+    lists store_sidecar takes."""
+    L, S, F = layout["arrays"], layout["sizes"], layout["fields"]
+
+    def rec(kind, slot):
+        return bytearray(box[L[kind] + slot * S[kind]:L[kind] + (slot + 1) * S[kind]])
+
+    def clear(r, *fields):  # the game's narrow references and its own index are not kept in a store
+        for name, width in fields:
+            r[F[name]:F[name] + width] = bytes(width)
+        return r
+
+    weapon = clear(rec("weapons", 0), ("weapon_index", 1), ("weapon_blade", 1), ("weapon_grip", 1), ("weapon_equipped", 1),
+                   ("weapon_gems", 3))
+    blade = clear(rec("blades", 0), ("blade_parent", 1), ("blade_index", 1))
+    grip = clear(rec("grips", 0), ("grip_parent", 2), ("grip_index", 2))
+    shield = clear(rec("shields", 0), ("shield_index", 1), ("shield_equipped", 1), ("shield_gems", 3))
+    armor = clear(rec("armor", 0), ("armor_limb", 1), ("armor_index", 1))
+    gem_recs = [clear(rec("gems", g), ("gem_parent", 2), ("gem_index", 2)) for g in range(5)]
+    misc_recs = [clear(rec("misc", m), ("misc_index", 1)) for m in range(2)]
+    nw, nb, ng, ns, na, ngem, nm = counts
+    name_at = F["weapon_gems"] + 4  # (a weapon's name follows its 4 gem bytes)
+    weapons, blades, grips, shields, armors, gems, miscs = [], [], [], [], [], [], []
+    for i in range(nw):
+        w = bytearray(weapon)
+        w[name_at] = 0x21 + i % 90
+        w[name_at + 1] = 0x21 + (i // 90) % 90
+        weapons.append((w, [i + 1, i + 1, i + 1 if i < 300 else 0, 0, 0], 0, 0))
+    for j in range(nb):
+        blades.append((blade, [0] * 5, j + 1 if j < nw else 0, 0))
+    for j in range(ng):
+        grips.append((grip, [0] * 5, j + 1 if j < nw else 0, 0))
+    for k in range(ns):
+        shields.append((shield, [301 + k if k < 400 else 0, 0, 0, 0, 0], 0, 0))
+    for _ in range(na):
+        armors.append((armor, [0] * 5, 0, 0))
+    for g in range(ngem):
+        if g < 300:
+            gems.append((gem_recs[g % 5], [0] * 5, g + 1, 0))
+        elif g < 700:
+            gems.append((gem_recs[g % 5], [0] * 5, g - 299, 1))
+        else:
+            gems.append((gem_recs[g % 5], [0] * 5, 0, 0))
+    for m in range(nm):
+        r = bytearray(misc_recs[m % 2])
+        r[F["misc_count"]] = 1 + m % 100
+        miscs.append((r, [0] * 5, 0, 0))
+    return [weapons, blades, grips, shields, armors, gems, miscs]
 
 
 # ---- the Score screen (MENU9: vs_main_scoredata, vs_main_stateFlags) ----

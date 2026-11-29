@@ -33,7 +33,10 @@ lists' memories in unk3A and the action and sort menus' past it; see
 MEMORY_NOTE): (b) starts each operation from the bytes (a) had once on the
 operation's category, and must end with the bytes (a) ended with. The
 operations: discard of the equipped
-weapon (refused) and of a key and a sigil (refused); sort armor by every
+weapon (refused) and of a key and a sigil (refused); Send to storage (the PC's, last in the menu,
+the original's rows keep their places): the equipped weapon and a key refused, a weapon (its blade and grip go
+with it) and an armor into the journey's container, and (the cursor memory on, the stack of 100 the merges left) a misc stack, which RPC resident reports and both
+processes must hold the same; sort armor by every
 stat of its list (MENU3's per-category lists, shifted as the original's
 are), weapons and shields by two stats each; discard of the weapon with the
 gem (its blade, grip and gem cleared); misc: 3 of 12, a whole stack of 4
@@ -89,6 +92,7 @@ PTR = 8 if os.environ.get("ROOD_ARCH") == "64" else 4  # host pointers (vs_battl
 INVENTORY_BYTES, INDICES_BYTES = 0xF00, 176
 WEAPONS, SHIELDS, BLADES, GRIPS, ARMOR, GEMS, MISC = 0, 0x100, 0x280, 0x540, 0x640, 0x8C0, 0xE00
 WEAPON, SHIELD, BLADE, GRIP, ARMOR_REC, GEM = 32, 48, 44, 16, 40, 28
+ARMOR_LIMB = 38  # armor[i].limb: not 0 = worn (container_ops_probe --layout)
 IDX = {0: (0, 8), 1: (8, 16), 2: (24, 16), 3: (40, 8), 4: (48, 16), 5: (64, 48), 6: (112, 64)}
 CATEGORIES = ["weapons", "blades", "grips", "shields", "armor", "gems", "misc"]
 WEAPON_C, SHIELD_C, ARMOR_C, MISC_C = 0, 3, 4, 6
@@ -441,6 +445,11 @@ def discard_action(c):
     return 1 if c in (1, 2, 5, MISC_C) else 0
 
 
+def store_action(c):
+    """Send to storage's row in MENU3's action menu (the PC's: after Sort, which follows Discard (all))."""
+    return discard_action(c) + 2 + (c == MISC_C)
+
+
 def original_op(a, op):
     """Runs op; returns the cursor memories as they stood once the op's category was up."""
     name, kind, c, args = op
@@ -476,7 +485,7 @@ def original_op(a, op):
     r = row_of(idx, c, inventory)
     first = discard_action(c)
     if kind == "refused":
-        a.o_actions(c, r, {"use": 0, "discard": first, "discard_all": first + 1}[args[1]])
+        a.o_actions(c, r, {"use": 0, "discard": first, "discard_all": first + 1, "store": store_action(c)}[args[1]])
         a.press("circle")  # unselectable: the invalid buzz, the menu stays
         a.g.run(10)
         a.o_back()
@@ -485,6 +494,11 @@ def original_op(a, op):
         a.o_actions(c, r, first + 1)
         a.press("circle")
         a.o_yes()
+        return before
+    if kind == "store":  # the PC's Send to storage: no question, the row is gone
+        a.o_actions(c, r, store_action(c))
+        a.press("circle")
+        a.wait_ready(want=20)
         return before
     # discard
     a.o_actions(c, r, first)
@@ -531,6 +545,10 @@ def shell_op(b, op):
         b.press("circle", settle=4)
         return None
     r = row_of(idx, c, args[0])
+    if kind == "store":
+        b.s_actions(c, r, "store")
+        b.press("circle", settle=4)
+        return None
     if kind == "refused":
         b.s_actions(c, r, args[1])
         b.press("circle", settle=4)
@@ -566,10 +584,19 @@ def plan(inv, idx, gem_weapon):
     if equipped is None or len(weapons) < 3 or len(list_rows(idx, ARMOR_C)) < 4 or shields < 2:
         return None
     misc = {k: k for k in range(len(MISC_BAG))}  # misc inventory index = its MISC_BAG row
+    other = next((i for i in weapons if i != equipped and i != gem_weapon), None)
+    free_armor = next((i for i in list_rows(idx, ARMOR_C) if not inv[ARMOR + i * ARMOR_REC + ARMOR_LIMB]), None)  # not worn
+    if other is None or free_armor is None:
+        return None
     ops = [
         ("discard the equipped weapon (refused)", "refused", WEAPON_C, (equipped, "discard")),
         ("discard a key (refused)", "refused", MISC_C, (4, "discard")),
         ("discard all of a sigil (refused)", "refused", MISC_C, (5, "discard_all")),
+        # Send to storage (the PC's, storage_send.h): into the journey's container, the bag as the discards leave it
+        ("store the equipped weapon (refused)", "refused", WEAPON_C, (equipped, "store")),
+        ("store a key (refused)", "refused", MISC_C, (4, "store")),
+        ("store a weapon (its blade and grip go with it)", "store", WEAPON_C, (other,)),
+        ("store an armor", "store", ARMOR_C, (free_armor,)),
     ]
     ops += [(f"sort armor by row {i} (stat {SORT_STATS[ARMOR_C][i]})", "sort", ARMOR_C, i)
             for i in range(len(SORT_STATS[ARMOR_C]))]
@@ -605,6 +632,7 @@ def plan_memory_on():
         ("memory on: misc: discard 2 of 34", "discard", MISC_C, (2, 2)),
         ("memory on: misc: swap the stack of 100 and the key", "move", MISC_C, (1, 4)),
         ("memory on: misc: sort by quantity", "sort", MISC_C, 1),
+        ("memory on: misc: store the stack of 100", "store", MISC_C, (1,)),
     ]
 
 
@@ -685,6 +713,7 @@ def main():
             return 77
         dumps_a = [a.dump()]
         mems_a = []  # (before, after) each operation
+        stored_a = [a.g.call("resident")["counts"]]  # the journey's container after each operation (Send to storage)
         a.o_open()
         prev = a.dump()  # the Items menu rebuilt every list as it opened (a bag shield missing from one)
         memory_on = len(ops)
@@ -700,6 +729,11 @@ def main():
                 return 1
             mems_a.append((before, a.memories()))
             dumps_a.append(a.dump())
+            stored_a.append(a.g.call("resident")["counts"])
+            if op[1] == "store":
+                check(stored_a[-1] != stored_a[-2], f"original: {op[0]}: the container holds it ({stored_a[-1]})")
+            else:
+                check(stored_a[-1] == stored_a[-2], f"original: {op[0]}: the container is as it was")
             changed, prev = dumps_a[-1] != prev, dumps_a[-1]
             if op[1] == "refused":
                 check(not changed, f"original: {op[0]}: nothing changed")
@@ -761,6 +795,8 @@ def main():
             got = b.dump()
             rest = diff(want, got)
             check(not rest, f"parity: {op[0]}" + (f" (differs: {describe(want, got, rest)})" if rest else ""))
+            counts = b.g.call("resident")["counts"]
+            check(counts == stored_a[n + 1], f"parity: {op[0]}: the container {counts} = the original's {stored_a[n + 1]}")
             if "gem" in op[0] and op[1] == "discard":
                 quick_checks(b, check, gem_weapon, got)
         b.cursor_memory(False)
