@@ -30,9 +30,14 @@ extern float pc_emissive;
 
 #define PC_EMISSIVE_MAP_W 4096
 /* 512 rows of cells (slots), 4 rows of slot parameters, 512 rows of the
- * cells' amounts (a painted map's value, else 255). */
-#define PC_EMISSIVE_MAP_H 1028
+ * cells' amounts (a painted map's value, else 255), then three planes of 512
+ * rows: each cell's glow colour (red, green, blue, x 255) from an
+ * emissive_rgb map; all three 0: the slot's own colour (the rows are only
+ * written, cleared and uploaded when some texture has such a map). */
+#define PC_EMISSIVE_BASE_H 1028
 #define PC_EMISSIVE_AMOUNT_ROW 516
+#define PC_EMISSIVE_COLOR_ROW 1028
+#define PC_EMISSIVE_MAP_H (PC_EMISSIVE_COLOR_ROW + 3 * 512)
 /* The shade target's alpha marking an emissive texel (its rgb: emission / 2). */
 #define PC_EMISSIVE_SHADE_ALPHA 0.25f
 
@@ -131,6 +136,9 @@ int pc_emissive_texel(unsigned u, unsigned v, unsigned tpage, unsigned clut, flo
  * map (including painted values), independent of its glow light weight.
  * Missing/non-emitting texels return 0 and clear rgb; coordinates clamp to 0..1. */
 int pc_emissive_key_texel(const char* key, float u, float v, float rgb[3]);
+/* The same, but the glow colour itself (0..1): the texel's painted emissive_rgb, else its entry's colour; not times the
+ * texel's colour or the strength. For the studio's game layer. */
+int pc_emissive_key_tint(const char* key, float u, float v, float rgb[3]);
 /* Room glows from light entries (ptgi.c, glows.c): changes whenever the set
  * of room triangles that are lights changes (then glows.c regroups). */
 uint32_t pc_emissive_light_serial(void);

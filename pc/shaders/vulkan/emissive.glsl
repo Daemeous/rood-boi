@@ -3,7 +3,7 @@
 // Emissive texels (pc/src/emissive.cpp, pc/docs/Emissive.md), shared by the
 // packet and native-list shaders of both renderers (the OpenGL ones splice
 // it in as PC_GLSL_EMISSIVE). Needs `fetch` (vram.glsl or the GL twin) and a
-// usampler2D named `emissive_map`: R8UI, 4096 x 516.
+// usampler2D named `emissive_map`: R8UI, 4096 x 1028 (x 2564 with the colour planes).
 //  - rows 0-511: one cell per texel position of VRAM (x = page x * 4 + u
 //    shifted by the page's colour depth, y = page y + v): 0 none, else the
 //    slot (catalog entry + 1) whose mask covers the texel. The CPU writes the
@@ -20,6 +20,9 @@
 //    Isolate's (emissive_apply): every other texel's dimming and greying x 255.
 //  - rows 516-1027: per cell its amount (a painted map's value, else 255),
 //    the emission's factor / 255.
+//  - rows 1028-2563: three planes of 512 rows, per cell the glow colour's red,
+//    green and blue (an emissive_rgb map's texel, x 255); all three 0: the
+//    slot's tint (bytes 0-2) as above. Never read on a smaller image.
 // Texels the shapes cover still pass the slot's filters here, per drawn
 // texel: CLUT animations and palette swaps keep exact masks.
 uint em_param(uint s, uint i)
@@ -61,6 +64,13 @@ vec3 emissive_texel(uint u, uint v, uint tpage, uint win, uint t, uint scope)
             return vec3(0.0);
     }
     vec3 tint = vec3(em_param(s, 0u), em_param(s, 1u), em_param(s, 2u)) / 255.0;
+    if ((flags & 8u) == 0u && textureSize(emissive_map, 0).y >= 2564) {
+        int cx = (tx * 4 + int(u << depth)) & 4095, cy = 1028 + ty + int(v);
+        uvec3 pc = uvec3(texelFetch(emissive_map, ivec2(cx, cy), 0).r, texelFetch(emissive_map, ivec2(cx, cy + 512), 0).r,
+            texelFetch(emissive_map, ivec2(cx, cy + 1024), 0).r);
+        if (pc.x + pc.y + pc.z != 0u)
+            tint = vec3(pc) / 255.0;
+    }
     float amount = float(texelFetch(emissive_map, ivec2((tx * 4 + int(u << depth)) & 4095, 516 + ty + int(v)), 0).r) / 255.0;
     return vec3(c) / 31.0 * tint * (float(em_param(s, 3u)) / 63.75 * amount);
 }

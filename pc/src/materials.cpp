@@ -49,8 +49,9 @@ std::string export_dir()
 }
 bool known_channel(const std::string& name)
 {
-    return name == "emissive" || name == "roughness" || name == "height" || name == "metal";
+    return name == "emissive" || name == "emissive_rgb" || name == "roughness" || name == "height" || name == "metal";
 }
+int channel_components(const std::string& name) { return name == "emissive_rgb" ? 3 : 1; }
 uint8_t blank_value(const std::string& name) { return name == "roughness" ? 255 : name == "height" ? 128 : 0; }
 
 static bool valid_key(const std::string& key)
@@ -142,6 +143,17 @@ static bool read_rgba(const std::string& path, int* w, int* h, std::vector<uint8
     SDL_DestroySurface(s);
     return true;
 }
+bool read_png_rgb(const std::string& path, int* w, int* h, std::vector<uint8_t>& out, std::string* error)
+{
+    std::vector<uint8_t> rgba;
+    if (!read_rgba(path, w, h, rgba, error))
+        return false;
+    size_t n = (size_t)*w * *h;
+    out.resize(n * 3);
+    for (size_t i = 0; i < n; i++)
+        memcpy(&out[i * 3], &rgba[i * 4], 3);
+    return true;
+}
 bool read_png_gray(const std::string& path, int* w, int* h, std::vector<uint8_t>& out, std::string* error)
 {
     std::vector<uint8_t> rgba;
@@ -209,7 +221,7 @@ void load(const std::string& key, const std::string& name, Cached& c)
             continue;
         std::string path = channel_path(layer_dir(layer), key, name), error;
         int w = 0, h = 0;
-        if (!read_png_gray(path, &w, &h, c.channel.values, &error)) {
+        if (!(channel_components(name) == 3 ? read_png_rgb : read_png_gray)(path, &w, &h, c.channel.values, &error)) {
             fprintf(stderr, "[materials] %s\n", error.c_str());
             continue;
         }
@@ -358,7 +370,8 @@ bool set_live(const std::string& key, const std::string& object, const std::stri
     Live& l = live_maps[{ folder, name }];
     l.channel = Channel();
     l.channel.w = w, l.channel.h = h;
-    l.channel.values.assign(values, values + (size_t)w * h);
+    l.channel.comp = channel_components(name);
+    l.channel.values.assign(values, values + (size_t)w * h * l.channel.comp);
     l.channel.path = "(memory)";
     l.stamp = layer_stamp(USER, folder, name);
     auto found = cache.find({ folder, name });
@@ -394,7 +407,7 @@ bool write_channel(const std::string& key, const std::string& name, int w, int h
         return false;
     }
     std::string path = channel_path(user_dir(), key, name);
-    if (!write_png(path, w, h, 1, values, error))
+    if (!write_png(path, w, h, channel_components(name), values, error))
         return false;
     auto found = cache.find({ key, name });
     if (found != cache.end())

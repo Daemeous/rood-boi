@@ -141,7 +141,13 @@ def main():
         check(full[2][5 * 128 + 5] == 230 and sum(1 for v in full[2] if v) == 1, "paint: one texel of the layer's roughness map is painted")
         check(saved_layers() == 2, "paint: stack.json still has both layers after the edit")
 
+        # the glow colour (Task 8): a layer's emissive colour is pushed as the emissive_rgb map the renderer reads
+        call("set", layer=1, attr="emissive", flat=1.0, emissive_rgb=[1, 0, 0])
+        colours = live("emissive_rgb")
+        reds = colours is not None and any(colours[2][i:i + 3] == b"\xff\x00\x00" for i in range(0, len(colours[2]), 3))
+        check(reds, "emissive colour: the layer's red glow is the live emissive_rgb map (3 bytes per texel)")
         call("delete", layer=1)
+        check(live("emissive_rgb") is None, "emissive colour: deleting the layer takes the live emissive_rgb map away")
         check(saved_layers() == 1, "delete: stack.json has one layer")
         call("delete", layer=0)
         check(saved_layers() == 0, "delete: no layers left")

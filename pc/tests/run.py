@@ -515,6 +515,9 @@ def suites(args, mode="egl"):
                        "nothing else changes, curated entries found in their rooms, editor mask saved and "
                        "reloaded, scopes (room, surfaces, models) and show other uses, filtered masks still "
                        "lights; Vulkan: the coals light the hood (path traced), narrowed too"),
+            Suite("emissive_colour_map_smoke", [PY, str(TESTS / "emissive_colour_map_smoke.py"), "--card", str(args.save)], 300,
+                  note="emissive_rgb map: a half red, half blue colour map shows red and blue in the emissive view, "
+                       "the CPU glow sampling agrees, wrong size refused, map_clear gives the entry's colour back"),
             Suite("material_smoke", [PY, str(TESTS / "material_smoke.py"), "--card", str(args.save)], 300,
                   note="material response: catalog layers, scopes and live edits, roughness maps painted, written "
                        "on disk, of another size; no entries or specular off is pixel-identical; Vulkan: only "
@@ -1164,7 +1167,7 @@ CHECKPOINT_SUITES = {
     "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "weapon_slots_smoke", "ui_menus_smoke",
     "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "menu_list_end_fade_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke",
     "void_fog_smoke",
-    "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
+    "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",
     "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "occlusion_smoke",
     "transition_fade_smoke", "title_fade_smoke", "ui_loot_smoke", "ui_workshop_smoke", "player_state_smoke", "window_mode_smoke",

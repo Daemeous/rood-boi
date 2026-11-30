@@ -928,6 +928,8 @@ static const uint8_t* map_src()
     return the_map.data();
 }
 int dirty_row0 = 0, dirty_row1 = PC_EMISSIVE_MAP_H; /* the first upload clears the GPU image */
+bool colours_in_map;    /* the colour planes hold some emissive_rgb texel (write_marks) */
+bool colours_cleared;   /* ... and were cleared since the last upload (upload them again) */
 uint32_t map_generation = 1;
 int marked_uses, marked_cells;
 /* The Material review's highlight (set_highlight). */
@@ -1264,6 +1266,11 @@ static void write_marks()
 {
     memset(the_map.data(), 0, (size_t)512 * PC_EMISSIVE_MAP_W);
     memset(&the_map[(size_t)PC_EMISSIVE_AMOUNT_ROW * PC_EMISSIVE_MAP_W], 0, (size_t)512 * PC_EMISSIVE_MAP_W);
+    if (colours_in_map) {
+        memset(&the_map[(size_t)PC_EMISSIVE_COLOR_ROW * PC_EMISSIVE_MAP_W], 0, (size_t)3 * 512 * PC_EMISSIVE_MAP_W);
+        colours_cleared = true;
+    }
+    colours_in_map = false;
     problems.clear();
     applied_materials = materials::generation();
     const Catalog& c = catalog();
@@ -1307,6 +1314,14 @@ static void write_marks()
                 continue; /* nothing glows without its map */
             }
         }
+        /* A painted colour (emissive_rgb, RGB8): each texel's glow colour; absent, or not the texture's size: the entry's. */
+        const materials::Channel* colours = materials::channel(u->key, "emissive_rgb");
+        if (colours && (colours->w != w || colours->h != h || colours->comp != 3)) {
+            char text[96];
+            snprintf(text, sizeof text, "its emissive_rgb map is %d x %d, the texture %d x %d", colours->w, colours->h, w, h);
+            problems.push_back({ e.id, u->key, text });
+            colours = nullptr;
+        }
         ++marked_uses;
         marked_pages |= 1u << (u->page & 31);
         if (e.light > 0)
@@ -1323,6 +1338,16 @@ static void write_marks()
                 marked_cells += cell == 0;
                 cell = slot;
                 the_map[(size_t)PC_EMISSIVE_AMOUNT_ROW * PC_EMISSIVE_MAP_W + at] = amount;
+                if (colours || colours_in_map) {
+                    const uint8_t* c = colours ? &colours->values[((size_t)(v - u->box[1]) * w + (x - u->box[0])) * 3] : nullptr;
+                    /* (all 0 reads as "the entry's colour": a painted black is 0, 0, 1) */
+                    uint8_t rgb[3] = { c ? c[0] : (uint8_t)0, c ? c[1] : (uint8_t)0, c ? c[2] : (uint8_t)0 };
+                    if (c && !(rgb[0] | rgb[1] | rgb[2]))
+                        rgb[2] = 1;
+                    colours_in_map = true;
+                    for (int k = 0; k < 3; k++)
+                        the_map[(size_t)(PC_EMISSIVE_COLOR_ROW + k * 512) * PC_EMISSIVE_MAP_W + at] = rgb[k];
+                }
             }
     }
     any_marks = marked_uses > 0;
@@ -1350,6 +1375,9 @@ static void write_marks()
                 highlight.cells += the_map[at] != HIGHLIGHT_SLOT;
                 the_map[at] = HIGHLIGHT_SLOT;
                 the_map[(size_t)PC_EMISSIVE_AMOUNT_ROW * PC_EMISSIVE_MAP_W + at] = 255;
+                if (colours_in_map)
+                    for (int k = 0; k < 3; k++)
+                        the_map[(size_t)(PC_EMISSIVE_COLOR_ROW + k * 512) * PC_EMISSIVE_MAP_W + at] = 0;
             }
     }
     any_marks |= highlight.cells > 0;
@@ -2791,7 +2819,9 @@ static int emissive_sync_body(int* row0, int* row1)
     if (marks_changed) {
         marks_on = strength > 0;
         write_marks();
-        dirty_row0 = std::min(dirty_row0, 0), dirty_row1 = std::max(dirty_row1, PC_EMISSIVE_MAP_H);
+        dirty_row0 = std::min(dirty_row0, 0);
+        dirty_row1 = std::max(dirty_row1, colours_in_map || colours_cleared ? PC_EMISSIVE_MAP_H : PC_EMISSIVE_BASE_H);
+        colours_cleared = false;
         ++map_generation;
         params_changed = true; /* the slots' scope bits */
         apply_scopes(true);
@@ -2885,6 +2915,22 @@ int slot_at(unsigned u, unsigned v, unsigned tpage)
     int depth = std::min((int)((tpage >> 7) & 3), 2);
     return map_src()[(size_t)(ty + (int)(v & 255)) * PC_EMISSIVE_MAP_W + ((tx * 4 + (int)((u & 255) << depth)) & 4095)];
 }
+/* The painted glow colour of a texel (an emissive_rgb map's), 0..1: 0 where there is none (the slot's own). */
+int colour_at(unsigned u, unsigned v, unsigned tpage, float rgb[3])
+{
+    int tx = (int)(tpage & 15) * 64, ty = (int)((tpage >> 4) & 1) * 256;
+    int depth = std::min((int)((tpage >> 7) & 3), 2);
+    size_t at = (size_t)(ty + (int)(v & 255)) * PC_EMISSIVE_MAP_W + ((tx * 4 + (int)((u & 255) << depth)) & 4095);
+    const uint8_t* m = map_src();
+    int c[3];
+    for (int k = 0; k < 3; k++)
+        c[k] = m[(size_t)(PC_EMISSIVE_COLOR_ROW + k * 512) * PC_EMISSIVE_MAP_W + at];
+    if (!(c[0] | c[1] | c[2]))
+        return 0;
+    for (int k = 0; k < 3; k++)
+        rgb[k] = c[k] / 255.0f;
+    return 1;
+}
 int amount_at(unsigned u, unsigned v, unsigned tpage)
 {
     int tx = (int)(tpage & 15) * 64, ty = (int)((tpage >> 4) & 1) * 256;
@@ -2963,6 +3009,7 @@ bool sampling_stale(const pc_tex_sampling& seen)
 }
 } // namespace
 
+static bool want_tint; /* pc_emissive_key_tint: emission_at answers the glow colour itself (painted, else the entry's) */
 /* The emission of texel (u, v) under slot s (its entry's filters; the scope
  * not tested): 1 when it glows. */
 int emission_at(unsigned u, unsigned v, unsigned tpage, unsigned clut, int s, float rgb[3])
@@ -2981,9 +3028,16 @@ int emission_at(unsigned u, unsigned v, unsigned tpage, unsigned clut, int s, fl
     float k = p[3] / 63.75f * amount_at(u, v, tpage) / 255.0f;
     if (k <= 0)
         return 0;
-    rgb[0] = (t & 31) / 31.0f * p[0] / 255.0f * k;
-    rgb[1] = ((t >> 5) & 31) / 31.0f * p[1] / 255.0f * k;
-    rgb[2] = ((t >> 10) & 31) / 31.0f * p[2] / 255.0f * k;
+    float tint[3] = { p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f };
+    if (!(p[12] & 8))
+        colour_at(u, v, tpage, tint); /* (a painted colour replaces the entry's; the tint stays where none is painted) */
+    if (want_tint) {
+        memcpy(rgb, tint, sizeof tint);
+        return 1;
+    }
+    rgb[0] = (t & 31) / 31.0f * tint[0] * k;
+    rgb[1] = ((t >> 5) & 31) / 31.0f * tint[1] * k;
+    rgb[2] = ((t >> 10) & 31) / 31.0f * tint[2] * k;
     return 1;
 }
 /* A triangle's light texels (entries with light > 0 that `allowed`), with
@@ -3041,6 +3095,14 @@ extern "C" int pc_emissive_texel(unsigned u, unsigned v, unsigned tpage, unsigne
     if (light)
         *light = catalog().entries[(size_t)s - 1].light;
     return 1;
+}
+
+extern "C" int pc_emissive_key_tint(const char* key, float u, float v, float rgb[3])
+{
+    want_tint = true;
+    int found = pc_emissive_key_texel(key, u, v, rgb);
+    want_tint = false;
+    return found;
 }
 
 extern "C" int pc_emissive_key_texel(const char* key, float u, float v, float rgb[3])

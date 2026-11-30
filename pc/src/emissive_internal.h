@@ -151,6 +151,7 @@ bool filters_pass(const Mask& m, unsigned index, uint16_t t, unsigned depth);
 uint32_t map_serial();
 /* The amount (0..255) of a marked texel: its painted map's value, else 255. */
 int amount_at(unsigned u, unsigned v, unsigned tpage);
+int colour_at(unsigned u, unsigned v, unsigned tpage, float rgb[3]); /* a painted glow colour (emissive_rgb), 0..1; 0: none painted */
 /* A matched use of an entry with a painted map whose channel is missing or
  * of another size (the editor lists them). */
 struct MapProblem {

@@ -74,6 +74,21 @@ drew it.
 - **color** (tint), **strength**: the emission is texel colour x tint x
   strength x the `emissive` setting, in display light (1 = the texel's own
   colour). Above 1 only matters for bloom (and HDR output).
+- **Colour per texel** (`emissive_rgb`): a texture may also have an RGB8 map
+  `materials/<key>/emissive_rgb.png` (the user's, shipped or baked layer, like
+  every channel; `@m<model>/` for one model) that gives each texel its own
+  tint in place of the entry's `color`: a red rune and a blue gem on one
+  texture. It must be the texture's size (otherwise it is ignored and listed
+  among the entry's problems). A texel whose three bytes are all 0 has no
+  painted colour and takes the entry's, so a texture without the map, or a
+  region the map leaves black, glows exactly as before; to paint a near-black
+  glow use (0, 0, 1). The strength stays the entry's `strength` times the
+  `emissive` strength map (the painted amount); the colour map only changes
+  the hue, so it also applies to an entry with no `map`. Settable live with
+  RPC `material {action: map_set, key, channel: "emissive_rgb", w, h, data}`
+  (`data`: base64 of w x h x 3 bytes) and taken away by `map_clear`; the
+  studio's material layers push a layer's glow colour this way and bake it as
+  `emissive_rgb.png` ([Painting_Guide.md](Painting_Guide.md)).
 - **light**: 0, not a light (it glows on screen and blooms); above 0, its
   triangles are game glows with this weight (below).
 - **light_reach** (optional, world units, 32..1000): how far its glows
@@ -170,7 +185,12 @@ the entry whose shapes cover that texel where a matched use sits; rows
 512-515 hold each slot's parameters (tint, strength with the setting folded
 in, colour and luminance ranges, the 256-bit index set, the scope bit);
 rows 516-1027 each cell's amount (a painted map's value, else 255: the
-emission's factor / 255; a painted 0 leaves the cell unmarked). The CPU rebuilds it
+emission's factor / 255; a painted 0 leaves the cell unmarked); rows
+1028-2563 three planes (red, green, blue) of each cell's painted glow colour
+(`emissive_rgb`; 0, 0, 0: the slot's tint), written, cleared and uploaded only
+while some matched texture has such a map (the material planes follow from row
+2564). The CPU glow sampling (`emission_at`: glows, path tracing) reads the same
+planes, so a painted red glow lights red. The CPU rebuilds it
 when matches, the catalog or the setting change and uploads the rows that
 changed (`gpu_hw.c emissive_sync`, Vulkan `pc_vk_hw_upload_emissive`), before
 a game frame's first draw or at once on a change (a paused game's redraws
@@ -592,7 +612,12 @@ reference export writes the texture and an empty map and refuses
 floor), the file holds those pixels and so does a reload; imported PNGs
 (grayscale, alpha-only) replace it, another size is refused; a map saved
 from outside is reloaded while the game runs; with a light weight the
-painted floor adds light triangles. `ui_settings_probe` checks the menu
+painted floor adds light triangles. Colour per texel (`emissive_colour_map_smoke`): an entry
+with a strength map of 255 and an `emissive_rgb` map half red, half blue shows red
+on one half and blue on the other in the emissive view (picked texels' pixels), RPC
+`emissive texel` agrees, a map of the wrong byte count is refused, and `map_clear`
+brings the entry's colour back; `emissive_smoke` and `gi_smoke` without such a
+map are unchanged. `ui_settings_probe` checks the menu
 row. Light shape (glow sweep): no crate glow faces the floor (a crate's
 bottom lit only the floor under it and took a traced glow; object faces
 whose front points down are dropped); an entry's `light_reach` and

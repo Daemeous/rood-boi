@@ -429,7 +429,7 @@ suites = ["editor_*", "barn_doors_smoke", "emissive_entries_smoke", "emissive_to
 [[rule]]
 paths = ["pc/src/emissive*", "pc/assets/emissive/*", "pc/assets/materials/*", "pc/assets/materials/masters/*", "pc/shaders/vulkan/emissive.glsl",
          "pc/tools/check_material_maps.py", "pc/src/window_pattern*", "pc/shaders/vulkan/window_pattern*"]
-suites = ["emissive_smoke", "emissive_entries_smoke", "emissive_tools_smoke", "emissive_metadata", "editor_selection_smoke", "editor_undo_smoke",
+suites = ["emissive_smoke", "emissive_colour_map_smoke", "emissive_entries_smoke", "emissive_tools_smoke", "emissive_metadata", "editor_selection_smoke", "editor_undo_smoke",
           "editor_schema_smoke", "editor_inspect_smoke", "material_smoke", "material_relief_smoke", "material_survey_smoke",
           "material_catalog", "material_instances_smoke", "material_palette_anim_smoke",
           "emissive_palette_anim_smoke", "material_key_light_smoke"]
@@ -448,7 +448,7 @@ suites = ["shader_reload_smoke", "shader_compiler"]
 [[rule]]
 paths = ["pc/src/material*", "pc/shaders/vulkan/material*", "pc/shaders/vulkan/rt_reflect*",
          "pc/shaders/vulkan/rt_paths.glsl", "pc/tools/material_survey.py"]
-suites = ["material_smoke", "material_relief_smoke", "material_survey_smoke", "material_catalog", "emissive_smoke", "gi_smoke",
+suites = ["material_smoke", "material_relief_smoke", "material_survey_smoke", "material_catalog", "emissive_smoke", "emissive_colour_map_smoke", "gi_smoke",
           "material_instances_smoke", "material_review_smoke", "material_baked_smoke", "editor_inspect_smoke",
           "material_palette_anim_smoke", "material_key_light_smoke"]
 

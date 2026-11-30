@@ -2,7 +2,7 @@
 #define ROOD_MATERIAL_GLSL
 // Material response (pc/src/materials.cpp, emissive.cpp write_materials;
 // pc/docs/Materials.md): six planes of 512 rows in the emissive slot map
-// image from row 1028 (emissive.h PC_MATERIAL_ROW), cell for cell like the
+// image from row 2564 (emissive.h PC_MATERIAL_ROW), cell for cell like the
 // slots: roughness, specular, metal (x 255), the relief's slopes along u and
 // v (0: no relief, else 128 + slope x 63.5: slope in height units per texel,
 // 1 height unit = bump_strength texels of depth) and its cavity (how far the
@@ -11,7 +11,7 @@
 // texel the colour came from (nearest, texture window applied), written to
 // the G-buffer's material target (material_pack.glsl).
 #include "material_pack.glsl"
-const int MATERIAL_ROW = 1028;
+const int MATERIAL_ROW = 2564;
 ivec2 material_cell(uint u, uint v, uint tpage, uint win)
 {
     uint mx = (win & 31u) * 8u, my = ((win >> 5) & 31u) * 8u;

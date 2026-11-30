@@ -42,6 +42,7 @@ struct State {
     std::vector<int> source_page;            /* stack page -> src.pages index */
     std::vector<Result> evaluated;           /* per page: the stack's maps now */
     std::vector<std::array<bool, ATTRS>> pushed; /* per page and attribute: a live map is set for its slices */
+    std::vector<char> pushed_rgb;            /* per page: a live emissive_rgb map is set for its slices */
     bool dirty = false;                       /* edits since the last bake (no bake yet: since the stack was made) */
     std::string save_error;
     std::deque<Edit> undo, redo; /* the edit history (oldest first in undo; the newest undone edit last in redo) */
@@ -118,7 +119,7 @@ materials::Surface slice_surface(const Slice& s)
 
 /* The maps the model has now (the object's own over the texture's, shipped, user, baked), laid on the page by each slice; the
  * smallest box last, as the export assigns a texel to the smallest texture that holds it. Where a texture has no map the
- * channel's neutral value stands. The glow colour is the texture's emission colour where it glows. */
+ * channel's neutral value stands. The glow colour is the texture's own (its painted emissive_rgb, else its entry's colour) where it glows. */
 Page snapshot_page(const PageSource& ps)
 {
     Page pg;
@@ -161,7 +162,7 @@ Page snapshot_page(const PageSource& ps)
             for (int x = 0; x < bw; x++) {
                 float rgb[3];
                 int px = s.box[0] + x, py = s.box[1] + y;
-                if (px < PAGE && py < PAGE && pc_emissive_key_texel(s.key.c_str(), (x + 0.5f) / bw, (y + 0.5f) / bh, rgb))
+                if (px < PAGE && py < PAGE && pc_emissive_key_tint(s.key.c_str(), (x + 0.5f) / bw, (y + 0.5f) / bh, rgb))
                     for (int k = 0; k < 3; k++)
                         pg.base_emissive_rgb.v[((size_t)py * PAGE + px) * 3 + k] = (uint8_t)(std::min(std::max(rgb[k], 0.0f), 1.0f) * 255 + 0.5f);
             }
@@ -197,6 +198,27 @@ void push_page(int p)
         }
         S.pushed[p][a] = differs;
     }
+    /* The glow colour (emissive_rgb, RGB8 per texel): where the stack's colour differs from the game layer's. */
+    bool differs = r.emissive_rgb.v != pg.base_emissive_rgb.v;
+    if (!differs && !S.pushed_rgb[p])
+        return;
+    for (const Slice& s : ps.slices) {
+        std::string error;
+        if (!differs) {
+            materials::clear_live(s.key, object_text(), "emissive_rgb", &error);
+            continue;
+        }
+        int bw = s.box[2] - s.box[0] + 1, bh = s.box[3] - s.box[1] + 1;
+        std::vector<uint8_t> crop((size_t)bw * bh * 3);
+        for (int y = 0; y < bh; y++)
+            for (int x = 0; x < bw; x++) {
+                int px = std::min(s.box[0] + x, PAGE - 1), py = std::min(s.box[1] + y, PAGE - 1);
+                for (int k = 0; k < 3; k++)
+                    crop[((size_t)y * bw + x) * 3 + k] = r.emissive_rgb.v[((size_t)py * PAGE + px) * 3 + k];
+            }
+        materials::set_live(s.key, object_text(), "emissive_rgb", bw, bh, crop.data(), &error);
+    }
+    S.pushed_rgb[p] = differs;
 }
 
 void refresh(int p, Rect r)
@@ -219,6 +241,12 @@ void clear_live_all()
                     std::string error;
                     materials::clear_live(s.key, object_text(), attr_name((Attr)a), &error);
                 }
+    for (int p = 0; p < (int)S.pushed_rgb.size(); p++)
+        if (S.pushed_rgb[p])
+            for (const Slice& s : S.src.pages[S.source_page[p]].slices) {
+                std::string error;
+                materials::clear_live(s.key, object_text(), "emissive_rgb", &error);
+            }
 }
 
 /* ------------------------------------------------------------------ undo */
@@ -428,6 +456,7 @@ std::string open_stack()
     S.source_page = map;
     S.evaluated.assign(S.stack.pages.size(), Result());
     S.pushed.assign(S.stack.pages.size(), std::array<bool, ATTRS>{ false, false, false, false });
+    S.pushed_rgb.assign(S.stack.pages.size(), 0);
     S.open = true;
     refresh_all();
     return "";
@@ -538,7 +567,7 @@ std::string page_index(const Json& p, int* out)
 }
 
 /* A plane (or a rect of it: params `rect` [x, y, w, h]) as one RPC value; a reply is one line of at most 64 KB, so at most 30000 texels. */
-std::string plane_reply(const Json& params, const uint8_t* data, int w, int h, const std::string& extra, std::string* result)
+std::string plane_reply(const Json& params, const uint8_t* data, int w, int h, const std::string& extra, std::string* result, int comp = 1)
 {
     int rx = 0, ry = 0, rw = w, rh = h;
     if (const Json* r = params.get("rect")) {
@@ -550,9 +579,9 @@ std::string plane_reply(const Json& params, const uint8_t* data, int w, int h, c
         return "rect: inside the " + std::to_string(w) + " x " + std::to_string(h) + " plane";
     if ((long)rw * rh > 30000)
         return "the plane is too big for one reply: ask a rect of at most 30000 texels (rect: [x, y, w, h])";
-    std::vector<uint8_t> crop((size_t)rw * rh);
+    std::vector<uint8_t> crop((size_t)rw * rh * comp);
     for (int y = 0; y < rh; y++)
-        memcpy(&crop[(size_t)y * rw], data + (size_t)(ry + y) * w + rx, (size_t)rw);
+        memcpy(&crop[(size_t)y * rw * comp], data + ((size_t)(ry + y) * w + rx) * comp, (size_t)rw * comp);
     *result = ",\"plane\":{\"w\":" + std::to_string(rw) + ",\"h\":" + std::to_string(rh) + ",\"x\":" + std::to_string(rx) + ",\"y\":"
         + std::to_string(ry) + extra + ",\"data\":\"" + base64(crop.data(), crop.size()) + "\"}";
     return "";
@@ -723,6 +752,35 @@ std::string bake(std::string* result)
                 S.pushed[p][a] = false;
                 wrote = true;
                 maps.items.push_back(Json::str(s.key + "/@" + object_text() + "/" + attr_name((Attr)a) + ".png"));
+            }
+            {
+                std::vector<uint8_t> now((size_t)bw * bh * 3);
+                bool differs = false;
+                for (int y = 0; y < bh; y++)
+                    for (int x = 0; x < bw; x++) {
+                        size_t i = (size_t)(s.box[1] + y) * PAGE + s.box[0] + x;
+                        for (int k = 0; k < 3; k++) {
+                            now[((size_t)y * bw + x) * 3 + k] = r.emissive_rgb.v[i * 3 + k];
+                            differs |= r.emissive_rgb.v[i * 3 + k] != pg.base_emissive_rgb.v[i * 3 + k];
+                        }
+                    }
+                std::string path = map_path(s.key, "emissive_rgb");
+                bool write = differs;
+                if (!differs) {
+                    int w, h;
+                    std::vector<uint8_t> have;
+                    std::string why;
+                    write = std::filesystem::exists(path) && materials::read_png_rgb(path, &w, &h, have, &why) && !(w == bw && h == bh && have == now);
+                }
+                if (write) {
+                    std::string error;
+                    if (!materials::write_png(path, bw, bh, 3, now.data(), &error))
+                        return "bake: " + error;
+                    materials::clear_live(s.key, object_text(), "emissive_rgb", &error);
+                    S.pushed_rgb[p] = 0;
+                    wrote = true;
+                    maps.items.push_back(Json::str(s.key + "/@" + object_text() + "/emissive_rgb.png"));
+                }
             }
             if (!wrote)
                 continue;
@@ -904,12 +962,13 @@ std::string rpc(const Json& params, std::string* result)
             if (std::string e = page_index(params, &pi); !e.empty())
                 return e;
             const PageSource& ps = S.src.pages[S.source_page[pi]];
-            if (!attr_of(text(params, "attr"), &a) || slice < 0 || slice >= (double)ps.slices.size())
-                return "live: attr and a slice index of the page";
-            const materials::Channel* c = materials::channel(ps.slices[(int)slice].key, attr_name((Attr)a), object_text());
+            bool rgb = text(params, "attr") == "emissive_rgb"; /* the glow colour map: 3 bytes per texel */
+            if ((!rgb && !attr_of(text(params, "attr"), &a)) || slice < 0 || slice >= (double)ps.slices.size())
+                return "live: attr (roughness, metal, height, emissive or emissive_rgb) and a slice index of the page";
+            const materials::Channel* c = materials::channel(ps.slices[(int)slice].key, rgb ? "emissive_rgb" : attr_name((Attr)a), object_text());
             if (!c)
                 return "no " + text(params, "attr") + " map for that texture";
-            return plane_reply(params, c->values.data(), c->w, c->h, ",\"key\":\"" + ps.slices[(int)slice].key + "\"", result);
+            return plane_reply(params, c->values.data(), c->w, c->h, ",\"key\":\"" + ps.slices[(int)slice].key + "\"", result, c->comp);
         }
         if (std::string e = layer_index(params, &li); !e.empty() && target != "result")
             return e;

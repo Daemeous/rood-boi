@@ -17,6 +17,7 @@ everywhere the texture is drawn.
 
 ```
 <materials>/<key>/emissive.png     how much each texel glows (0 none, 255 fully)
+<materials>/<key>/emissive_rgb.png each texel's glow colour (RGB8; absent or 0,0,0: the entry's; Emissive.md)
 <materials>/<key>/height.png       height: 0 lowest, 255 highest (the relief)
 <materials>/<key>/metal.png        metal: 0 dielectric, 255 bare metal
 <materials>/<key>/roughness.png    roughness: 0 mirror, 255 fully rough
@@ -44,7 +45,7 @@ everywhere the texture is drawn.
   user's, else the shipped one, else the baked one) and reloads a file that changed on disk
   (`poll()`, about once a second: mtime and size), so a map painted in an
   outside editor shows live. Consumers ask for the channels they know
-  (`known_channel`: `emissive`, `roughness`, `height`, `metal`). Blank
+  (`known_channel`: `emissive`, `emissive_rgb` (RGB8, the only three-byte map), `roughness`, `height`, `metal`). Blank
   templates: roughness 255, height 128 (flat, room to carve down or raise),
   the rest 0.
 

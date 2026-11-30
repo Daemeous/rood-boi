@@ -200,6 +200,16 @@ def main():
         call("delete", layer=0)
         call("bake")
         check(all((first.get(k) is not None) for k in tree(maps_a)), "bake after every layer is deleted: no map the first bake did not write")
+
+        # ---- the glow colour (plan Task 8): a red emissive layer bakes emissive_rgb.png (RGB8) where it differs from the game layer
+        call("add", name="glow")
+        for pi in range(len(pages)):
+            call("fill", layer=0, target="mask", page=pi)
+        call("set", layer=0, attr="emissive", flat=1.0, emissive_rgb=[1, 0, 0])
+        call("bake")
+        reds = {k: v for k, v in tree(maps_a).items() if k.endswith("/emissive_rgb.png")}
+        check(bool(reds) and all(v.ndim == 3 and v.shape[2] == 3 and (v[..., 0] == 255).any() and not v[..., 1:].any() for v in reds.values()),
+              f"bake: a red glow layer writes emissive_rgb.png (RGB, red) beside the emissive map ({len(reds)} files)")
     finally:
         g.close()
         rood_rpc.BINARY = old_binary

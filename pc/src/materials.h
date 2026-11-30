@@ -252,7 +252,8 @@ std::string entry_json(const Entry& e);
 
 struct Channel {
     int w = 0, h = 0;
-    std::vector<uint8_t> values; /* row-major, w * h: 0..255 */
+    int comp = 1;                /* bytes per texel: 3 for emissive_rgb, else 1 */
+    std::vector<uint8_t> values; /* row-major, w * h * comp: 0..255 */
     std::string path;
     bool shipped = false; /* from the shipped layer */
     bool baked = false;   /* from the baked layer (neither: the user's) */
@@ -273,8 +274,12 @@ std::string baked_dir();
 std::string export_dir();
 
 /* The channels the loader knows how to use (and the publish guard allows in
- * the shipped layer): "emissive", "roughness", "height", "metal". */
+ * the shipped layer): "emissive", "emissive_rgb", "roughness", "height", "metal". */
 bool known_channel(const std::string& name);
+/* Bytes per texel of a channel's map: 3 for "emissive_rgb" (the glow colour of each texel; absent = the emissive entry's colour; a
+ * painted black reads as the entry's colour too, so a map holds dark colours as 0,0,1), else 1. set_live and write_channel take
+ * w * h * that many bytes. */
+int channel_components(const std::string& name);
 /* A channel's neutral value (an exported blank template): roughness 255
  * (rough), height 128 (flat, room to carve down or raise), else 0. */
 uint8_t blank_value(const std::string& name);
@@ -326,6 +331,7 @@ bool export_reference(const std::string& key, int w, int h, const uint8_t* rgba,
 
 /* PNG files: 8-bit grayscale or RGBA out; anything SDL reads in (as
  * grayscale: the alpha when it is used, else the luminance). */
+bool read_png_rgb(const std::string& path, int* w, int* h, std::vector<uint8_t>& out, std::string* error);
 bool read_png_gray(const std::string& path, int* w, int* h, std::vector<uint8_t>& out, std::string* error);
 bool write_png(const std::string& path, int w, int h, int channels, const uint8_t* data, std::string* error);
 

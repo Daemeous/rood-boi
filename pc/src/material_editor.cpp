@@ -1399,10 +1399,10 @@ extern "C" int pc_material_rpc(const char* params_text, char* out, int size)
             || !number(params, "w", &w) || !number(params, "h", &h) || w < 1 || h < 1 || w > 4096 || h > 4096)
             return fail("material map_set: needs key, channel, w, h and data (base64, w x h bytes)", out, size);
         std::vector<uint8_t> values = unbase64(d->string);
-        if (values.size() != (size_t)w * (size_t)h)
-            return fail("material map_set: data is not w x h bytes", out, size);
         if (!materials::known_channel(c->string))
-            return fail("material map_set: channel is emissive, roughness, height or metal", out, size);
+            return fail("material map_set: channel is emissive, emissive_rgb, roughness, height or metal", out, size);
+        if (values.size() != (size_t)w * (size_t)h * (size_t)materials::channel_components(c->string))
+            return fail("material map_set: data is not w x h bytes (w x h x 3 for emissive_rgb)", out, size);
         if (!materials::set_live(k->string, o && o->type == Json::String ? o->string : "", c->string, (int)w, (int)h, values.data(), &error))
             return fail("material map_set: " + error, out, size);
         return reply(Json::object(), out, size);
@@ -1410,7 +1410,7 @@ extern "C" int pc_material_rpc(const char* params_text, char* out, int size)
     if (action == "map_clear") { /* {key, object?, channel}: a map_set map taken away (the layers' own map, or none, shows again) */
         const Json *k = params.get("key"), *c = params.get("channel"), *o = params.get("object");
         if (!k || k->type != Json::String || !c || c->type != Json::String || !materials::known_channel(c->string))
-            return fail("material map_clear: needs key and channel (emissive, roughness, height or metal)", out, size);
+            return fail("material map_clear: needs key and channel (emissive, emissive_rgb, roughness, height or metal)", out, size);
         if (!materials::clear_live(k->string, o && o->type == Json::String ? o->string : "", c->string, &error))
             return fail("material map_clear: " + error, out, size);
         return reply(Json::object(), out, size);
