@@ -621,7 +621,17 @@ suites = ["material_graph_smoke", "material_instances_smoke", "shader_reload_smo
 paths = ["pc/src/asset_catalog.*", "pc/src/rood_studio_host.c"]
 suites = ["asset_catalog", "rood_studio_smoke"]
 
+# ---- the material layer stack (core: ctest through pc/CMakeLists.txt; the studio's side and its file against rood-studio) ----
+[[rule]]
+paths = ["pc/src/studio_layers.*", "pc/src/material_stack*", "pc/tests/material_stack_io_test.py"]
+suites = ["studio_layers_smoke", "material_stack_io", "rood_studio_smoke"]
+
+# the one SDL-free PNG codec: the material maps' reader and writer and the stack file
+[[rule]]
+paths = ["pc/src/png_io.*"]
+suites = ["material_smoke", "paint_roundtrip_smoke", "studio_layers_smoke"]
+
 # ---- the model studio (in-game and rood-studio) ----
 [[rule]]
 paths = ["pc/src/studio.h", "pc/src/studio_stage.h", "pc/assets/studio/*"]
-suites = ["studio_smoke", "rood_studio_smoke", "open_in_studio_smoke"]
+suites = ["studio_smoke", "rood_studio_smoke", "open_in_studio_smoke", "studio_layers_smoke"]

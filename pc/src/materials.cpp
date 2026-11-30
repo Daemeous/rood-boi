@@ -17,6 +17,7 @@
 #include <SDL3/SDL.h>
 
 #include "light_prefabs.h"
+#include "png_io.h"
 #include "pc_paths.h"
 #include "platform.h"
 
@@ -80,76 +81,15 @@ static void mkdirs(const std::string& path)
 
 /* ---------------------------------------------------------------- PNG */
 
-namespace {
-uint32_t crc_table[256];
-void crc_init()
-{
-    if (crc_table[1])
-        return;
-    for (uint32_t n = 0; n < 256; n++) {
-        uint32_t c = n;
-        for (int k = 0; k < 8; k++)
-            c = c & 1 ? 0xedb88320u ^ (c >> 1) : c >> 1;
-        crc_table[n] = c;
-    }
-}
-uint32_t crc(const uint8_t* p, size_t n, uint32_t c = 0xffffffffu)
-{
-    for (size_t i = 0; i < n; i++)
-        c = crc_table[(c ^ p[i]) & 255] ^ (c >> 8);
-    return c;
-}
-void put32(std::string& s, uint32_t v)
-{
-    s += (char)(v >> 24), s += (char)(v >> 16), s += (char)(v >> 8), s += (char)v;
-}
-void chunk(std::string& out, const char* type, const std::string& data)
-{
-    put32(out, (uint32_t)data.size());
-    std::string body = std::string(type, 4) + data;
-    out += body;
-    put32(out, crc((const uint8_t*)body.data(), body.size()) ^ 0xffffffffu);
-}
-} // namespace
-
-/* 8-bit grayscale (channels 1) or RGBA (4), deflate in stored blocks (the
- * maps are small: a texture's box is at most 256 x 256). */
+/* 8-bit grayscale (channels 1), RGB (3) or RGBA (4): png_io.cpp encodes it. */
 bool write_png(const std::string& path, int w, int h, int channels, const uint8_t* data, std::string* error)
 {
-    if (w <= 0 || h <= 0 || (channels != 1 && channels != 4)) {
+    std::string png;
+    if (!pngio::encode(w, h, channels, data, &png)) {
         if (error)
             *error = "bad image size";
         return false;
     }
-    crc_init();
-    std::string raw;
-    for (int y = 0; y < h; y++) {
-        raw += '\0'; /* filter: none */
-        raw.append((const char*)data + (size_t)y * w * channels, (size_t)w * channels);
-    }
-    std::string z;
-    z += (char)0x78, z += (char)0x01;
-    size_t at = 0;
-    do {
-        size_t n = std::min<size_t>(65535, raw.size() - at);
-        bool last = at + n == raw.size();
-        z += (char)(last ? 1 : 0);
-        z += (char)(n & 255), z += (char)(n >> 8), z += (char)(~n & 255), z += (char)((~n >> 8) & 255);
-        z.append(raw, at, n);
-        at += n;
-    } while (at < raw.size());
-    uint32_t a = 1, b = 0;
-    for (unsigned char c : raw)
-        a = (a + c) % 65521, b = (b + a) % 65521;
-    put32(z, b << 16 | a);
-    std::string png = "\x89PNG\r\n\x1a\n";
-    std::string ihdr;
-    put32(ihdr, (uint32_t)w);
-    put32(ihdr, (uint32_t)h);
-    ihdr += (char)8, ihdr += (char)(channels == 1 ? 0 : 6), ihdr += (char)0, ihdr += (char)0, ihdr += (char)0;
-    chunk(png, "IHDR", ihdr);
-    chunk(png, "IDAT", z);
-    chunk(png, "IEND", "");
     mkdirs(fs::path(path).parent_path().string());
     std::string temp = path + ".tmp";
     FILE* f = fopen(temp.c_str(), "wb");
@@ -168,8 +108,20 @@ bool write_png(const std::string& path, int w, int h, int channels, const uint8_
     }
     return true;
 }
-bool read_png_gray(const std::string& path, int* w, int* h, std::vector<uint8_t>& out, std::string* error)
+/* png_io's decoder; an image it refuses (interlaced) goes through SDL. */
+static bool read_rgba(const std::string& path, int* w, int* h, std::vector<uint8_t>& rgba, std::string* error)
 {
+    std::string file;
+    if (FILE* f = fopen(path.c_str(), "rb")) {
+        char buf[65536];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof buf, f)) > 0)
+            file.append(buf, n);
+        fclose(f);
+        std::string why;
+        if (pngio::decode_rgba(file, w, h, &rgba, &why))
+            return true;
+    }
     SDL_Surface* loaded = SDL_LoadPNG(path.c_str());
     if (!loaded) {
         if (error)
@@ -184,23 +136,27 @@ bool read_png_gray(const std::string& path, int* w, int* h, std::vector<uint8_t>
         return false;
     }
     *w = s->w, *h = s->h;
-    out.assign((size_t)s->w * s->h, 0);
+    rgba.resize((size_t)s->w * s->h * 4);
+    for (int y = 0; y < s->h; y++)
+        memcpy(&rgba[(size_t)y * s->w * 4], (const uint8_t*)s->pixels + (size_t)y * s->pitch, (size_t)s->w * 4);
+    SDL_DestroySurface(s);
+    return true;
+}
+bool read_png_gray(const std::string& path, int* w, int* h, std::vector<uint8_t>& out, std::string* error)
+{
+    std::vector<uint8_t> rgba;
+    if (!read_rgba(path, w, h, rgba, error))
+        return false;
+    out.assign((size_t)*w * *h, 0);
     bool alpha = false;
-    for (int y = 0; y < s->h && !alpha; y++) {
-        const uint8_t* row = (const uint8_t*)s->pixels + (size_t)y * s->pitch;
-        for (int x = 0; x < s->w && !alpha; x++)
-            alpha = row[x * 4 + 3] != 255;
-    }
+    for (size_t i = 0; i < out.size() && !alpha; i++)
+        alpha = rgba[i * 4 + 3] != 255;
     /* A mask painted into the alpha (an alpha-only layer) is its alpha;
      * otherwise its brightness (grayscale; colour images by luminance). */
-    for (int y = 0; y < s->h; y++) {
-        const uint8_t* row = (const uint8_t*)s->pixels + (size_t)y * s->pitch;
-        for (int x = 0; x < s->w; x++) {
-            const uint8_t* p = row + x * 4;
-            out[(size_t)y * s->w + x] = alpha ? p[3] : (uint8_t)((p[0] * 299 + p[1] * 587 + p[2] * 114 + 500) / 1000);
-        }
+    for (size_t i = 0; i < out.size(); i++) {
+        const uint8_t* p = &rgba[i * 4];
+        out[i] = alpha ? p[3] : (uint8_t)((p[0] * 299 + p[1] * 587 + p[2] * 114 + 500) / 1000);
     }
-    SDL_DestroySurface(s);
     return true;
 }
 

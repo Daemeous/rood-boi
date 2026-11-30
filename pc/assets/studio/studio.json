@@ -108,6 +108,11 @@
     "color": [119, 119, 119],
     "presets": { "black": [0, 0, 0], "grey": [119, 119, 119], "white": [255, 255, 255] }
   },
+  "layers": {
+    "about": "The material layer stack (pc/src/studio_layers.cpp, RPC studio {action: layers}). id_palette: the ID colours a new layer takes, the next one no layer has; undo_limit: edits kept.",
+    "id_palette": ["#e6194b", "#3cb44b", "#ffe119", "#4363d8", "#f58231", "#911eb4", "#46f0f0", "#f032e6", "#bcf60c", "#fabebe", "#008080", "#e6beff"],
+    "undo_limit": 200
+  },
   "looks": {
     "neutral": {
       "about": "A key light and a flat sky: the model read in clean light. The room's own lights, glows, haze and fog are off.",

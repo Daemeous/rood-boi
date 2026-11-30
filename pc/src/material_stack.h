@@ -1,0 +1,103 @@
+// The material layer stack (pc/docs/plans/2026-11-29-material-layers-design.md): a model's layers of masks that carry
+// material values, and their evaluation over the game's own maps. Pure data and arithmetic: no renderer, no game, no
+// includes beyond the standard library, so ctest covers it (pc/tests/material_stack_test.cpp).
+//
+// Values are 0..1 (the 8-bit map / 255). Evaluation per texel and attribute starts from the game layer's value and goes
+// up the stack; a layer that sets the attribute moves the value by `coverage x (blend(below, value) - below)`, where
+// coverage is the layer's effective mask times its opacity. Height's Add and Subtract act on the offset from flat
+// (128); every other mode, and every other attribute, on the 0..1 value.
+#ifndef ROOD_MATERIAL_STACK_H
+#define ROOD_MATERIAL_STACK_H
+#include <stdint.h>
+#include <string>
+#include <vector>
+
+namespace mstack {
+
+enum class Attr { roughness, metal, height, emissive };
+constexpr int ATTRS = 4;
+enum class Blend { normal, add, subtract, multiply, screen, max, min };
+/* How a layer's mask relates to the mask of the layer directly below it. clip and intersect are the same arithmetic here
+ * (own x below); the names are kept apart in the file for masks that carry no values. */
+enum class MaskMode { own, clip, subtract, intersect };
+
+/* 8-bit, row-major. Three bytes per texel for an RGB plane. */
+struct Plane {
+    int w = 0, h = 0;
+    std::vector<uint8_t> v;
+};
+
+/* One attribute of a layer: unset (the layer leaves it alone), a flat value, or the flat value with painted texels
+ * (`touched` 255 where `value` is painted; the other texels use `flat`). Per page. */
+struct AttrState {
+    bool set = false;
+    float flat = 0;
+    std::vector<Plane> value, touched;
+};
+
+struct Layer {
+    std::string name;
+    uint32_t id_colour = 0; /* 0xrrggbb */
+    bool visible = true;
+    float opacity = 1;
+    Blend blend = Blend::normal;
+    MaskMode mask_mode = MaskMode::own;
+    std::vector<Plane> mask; /* per page, 0..255 coverage; a missing page plane is no coverage */
+    AttrState attr[ATTRS];
+    float emissive_rgb[3] = { 1, 1, 1 }; /* the glow colour, one per layer */
+};
+
+/* A texture page of the model and the game layer's maps on it, snapshotted when the stack was made. */
+struct Page {
+    std::string label, texture_key; /* label: m<model key>_p<page>_c<clut>, as the export names it */
+    int w = 0, h = 0;
+    Plane base[ATTRS];
+    Plane base_emissive_rgb; /* 3 bytes per texel */
+};
+
+struct Stack {
+    std::string model_key, model_legacy;
+    std::vector<Page> pages;
+    std::vector<Layer> layers; /* bottom to top, above the game layer */
+};
+
+struct Rect {
+    int x, y, w, h;
+};
+
+struct Result {
+    Plane attr[ATTRS];
+    Plane emissive_rgb;
+};
+
+/* The stack's maps for a page. */
+Result evaluate(const Stack& s, int page);
+/* Re-evaluate only `r` (clipped to the page) into `inout`, which holds a result of the same page (a plane of the
+ * wrong size is first filled from the game layer). */
+void evaluate_rect(const Stack& s, int page, Rect r, Result& inout);
+/* A layer's mask at a texel after the mask modes, 0..1, not including opacity or visibility of this layer: a layer
+ * below a visible Subtract layer is cut by it; a Subtract layer itself is 0. */
+float effective_mask(const Stack& s, int layer, int page, int x, int y);
+/* One blend, result clamped to 0..1. */
+float blend(Blend b, Attr a, float below, float value);
+
+/* ---- the stack file (material_stack_io.cpp) ---- */
+
+/* <stacks root>/<model key>/ ; the root is ROOD_PAINT_STACKS, else pc/user/paint/stacks. */
+std::string stack_dir(const std::string& model_key);
+/* stack.json (format 1) and one PNG per plane. Every file is written under a .tmp name first and renamed into place
+ * after all of them were written, stack.json last: a failed save leaves the previous stack as it was. */
+bool save(const Stack& s, std::string* error);
+bool load(const std::string& model_key, Stack* out, std::string* error);
+/* The model keys that have a stack.json, sorted. */
+std::vector<std::string> list_stacks();
+
+/* Names in the file. */
+const char* blend_name(Blend b);
+const char* mask_mode_name(MaskMode m);
+bool blend_from_name(const std::string& name, Blend* out);
+bool mask_mode_from_name(const std::string& name, MaskMode* out);
+const char* attr_name(Attr a);
+
+} // namespace mstack
+#endif

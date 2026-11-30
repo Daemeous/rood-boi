@@ -730,6 +730,21 @@ def suites(args, mode="egl"):
                           ROOT / "pc/src/native_model/native_model.h", ROOT / "pc/src/studio_stage.c", ROOT / "pc/src/studio.cpp",
                           ROOT / "pc/src/studio.c", ROOT / "pc/assets/studio/studio.json", ROOT / "pc/assets/studio/catalog.json"])]
           if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
+        *([Suite("studio_layers_smoke", [PY, str(TESTS / "studio_layers_smoke.py")], 900,
+                 note="the material layer stack in rood-studio (RPC studio layers): open makes the summoned model's stack and its stack.json, "
+                      "add gives distinct ID colours, fill and a preset put the maps in the renderer's live layer and hiding or deleting the layer takes "
+                      "them away again, paint changes single texels, every edit autosaves, a stack of a model that does not exist is listed unplaced "
+                      "and left byte for byte as it was",
+                 sources=[TESTS / "studio_layers_smoke.py", TESTS / "material_stack_io_test.py", ROOT / "pc/src/studio_layers.cpp",
+                          ROOT / "pc/src/studio_layers.h", ROOT / "pc/src/material_stack.cpp", ROOT / "pc/src/material_stack.h",
+                          ROOT / "pc/src/material_stack_io.cpp", ROOT / "pc/src/png_io.cpp", ROOT / "pc/src/studio.cpp",
+                          ROOT / "pc/assets/studio/studio.json", ROOT / "pc/assets/materials/paint-presets.json"]),
+              Suite("material_stack_io", [PY, str(TESTS / "material_stack_io_test.py")], 900,
+                 note="a material stack whose model key resolves nowhere (the model's id changed) is listed unplaced by the studio and its folder is "
+                      "never rewritten, dropped or blanked",
+                 sources=[TESTS / "material_stack_io_test.py", ROOT / "pc/src/studio_layers.cpp", ROOT / "pc/src/material_stack_io.cpp",
+                          ROOT / "pc/src/studio.cpp"])]
+          if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
         *([Suite("studio_window_smoke", [PY, str(TESTS / "studio_window_smoke.py"), "--card", str(args.save)], 600,
                  note="the model studio as used in the editor: the game running live (not RPC-paused), Window > Studio docked "
                       "short and wide; entering shows the stage and a summoned character in the Game panel (not the live "

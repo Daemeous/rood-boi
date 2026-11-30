@@ -78,6 +78,13 @@ target_include_directories(window_pattern_test PRIVATE src)
 target_compile_features(window_pattern_test PRIVATE cxx_std_17)
 target_compile_options(window_pattern_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
 add_test(NAME window_pattern COMMAND window_pattern_test)
+
+# The material layer stack (evaluation and its file) without the game.
+add_executable(material_stack_test tests/material_stack_test.cpp src/material_stack.cpp src/material_stack_io.cpp src/png_io.cpp src/light_prefabs.cpp)
+target_include_directories(material_stack_test PRIVATE src)
+target_compile_features(material_stack_test PRIVATE cxx_std_17)
+target_compile_options(material_stack_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_test(NAME material_stack COMMAND material_stack_test)
 add_test(NAME window_pattern_generator COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/window_pattern_test.py)
 add_executable(lighting_probe tests/lighting_probe.cpp src/lighting_layers.cpp src/light_prefabs.cpp)
 target_include_directories(lighting_probe PRIVATE src)

@@ -46,6 +46,7 @@ extern char** environ;
 #include "editor_overlays.h"
 #include "emissive_internal.h"
 #include "render.h"
+#include "studio_layers.h"
 #include "studio_locate.h"
 #include "model_key.h"
 #include "native_model/native_model.h"
@@ -1961,6 +1962,68 @@ extern "C" int pc_studio_launch_app(const char* key, int* pid_out, char* why, in
 #endif
 }
 
+// ---------------------------------------------------------------- the material layer stack's view of the model (studio_layers.cpp)
+// The summoned model as the newest picture drew it: its content key, the (page, palette) pairs its triangles sample and, on each, the
+// textures (uses) whose boxes hold those triangles' texels (the smallest box that holds a triangle, as the export assigns them).
+bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
+{
+    if (!capture.valid || capture.tris.empty()) {
+        *why = "the studio has no picture of a model yet: summon one and let it settle";
+        return false;
+    }
+    std::vector<std::string> keys = capture_model_keys();
+    if (keys.empty()) {
+        *why = "the summoned model has no content key (a model the game made by script)";
+        return false;
+    }
+    *out = studio_layers::ModelSource();
+    out->key = keys.front();
+    for (const auto& row : emissive::all_model_ids())
+        if (row[2] == out->key)
+            out->legacy = row[1];
+    const std::vector<emissive::UseInfo>& uses = capture_uses();
+    for (const studio_locate::Tri& t : capture.tris) {
+        char key[16];
+        if (t.mesh >= capture.meshes || !capture.keys[t.mesh])
+            continue;
+        snprintf(key, sizeof key, "%010llx", capture.keys[t.mesh]);
+        if (out->key != key)
+            continue;
+        int u0 = std::min({ t.uv[0][0], t.uv[1][0], t.uv[2][0] }), u1 = std::max({ t.uv[0][0], t.uv[1][0], t.uv[2][0] });
+        int v0 = std::min({ t.uv[0][1], t.uv[1][1], t.uv[2][1] }), v1 = std::max({ t.uv[0][1], t.uv[1][1], t.uv[2][1] });
+        const emissive::UseInfo* best = nullptr;
+        for (const emissive::UseInfo& u : uses) {
+            if ((int)(u.page & 31) != t.page || (int)u.clut != t.clut || u.key.empty())
+                continue;
+            if (u0 < u.box[0] || u1 > u.box[2] + 1 || v0 < u.box[1] || v1 > u.box[3] + 1)
+                continue;
+            if (!best || (u.box[2] - u.box[0]) * (u.box[3] - u.box[1]) < (best->box[2] - best->box[0]) * (best->box[3] - best->box[1]))
+                best = &u;
+        }
+        studio_layers::PageSource* page = nullptr;
+        for (auto& ps : out->pages)
+            if (ps.page == t.page && ps.clut == t.clut)
+                page = &ps;
+        if (!page)
+            out->pages.push_back({ t.page, t.clut, {} }), page = &out->pages.back();
+        if (!best)
+            continue;
+        bool known = false;
+        for (const auto& s : page->slices)
+            known |= s.key == best->key && s.box[0] == best->box[0] && s.box[1] == best->box[1];
+        if (!known)
+            page->slices.push_back({ best->key, { best->box[0], best->box[1], best->box[2], best->box[3] } });
+    }
+    std::sort(out->pages.begin(), out->pages.end(), [](const auto& a, const auto& b) { return a.page != b.page ? a.page < b.page : a.clut < b.clut; });
+    if (const Json* pal = at("layers.id_palette"); pal && pal->type == Json::Array)
+        for (const Json& c : pal->items)
+            if (c.type == Json::String && c.string.size() == 7 && c.string[0] == '#')
+                out->palette.push_back((uint32_t)strtoul(c.string.c_str() + 1, nullptr, 16));
+    out->undo_limit = (int)num("layers.undo_limit", 200);
+    return true;
+}
+bool studio_layers_key_known(const std::string& key) { return find_key(key) != nullptr; }
+
 extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
 {
     Json p;
@@ -2000,6 +2063,10 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
             why = reason;
         else
             result = ",\"app\":{\"pid\":" + std::to_string(pid) + "}";
+    } else if (action == "layers") { // the material layer stack (studio_layers.cpp)
+        why = studio_layers::rpc(p, &result);
+        if (why.empty() && entered)
+            request();
     } else if (action == "clear") {
         clear();
     } else if (action == "camera") {
@@ -2231,8 +2298,10 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
     std::string reply = state_json();
     reply.pop_back();
     reply += result + "}";
-    if ((int)reply.size() >= size)
+    if ((int)reply.size() >= size) {
+        snprintf(out, (size_t)size, "the reply is too big for one RPC line (%d bytes)", (int)reply.size());
         return -1;
+    }
     memcpy(out, reply.c_str(), reply.size() + 1);
     return 0;
 }
