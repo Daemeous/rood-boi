@@ -5,7 +5,9 @@
  * Without the variable every call is a no-op. */
 #ifndef PC_RENDER_JITTER_H
 #define PC_RENDER_JITTER_H
-enum { PC_JITTER_PRESENT, PC_JITTER_FRACTION, PC_JITTER_FENCE, PC_JITTER_POINTS };
+enum { PC_JITTER_PRESENT, PC_JITTER_FRACTION, PC_JITTER_FENCE, PC_JITTER_MAILBOX_POST, PC_JITTER_MAILBOX_RUN, PC_JITTER_POINTS };
+/* PC_JITTER_MAILBOX_POST: the game thread, after it posted a message to the renderer thread (render_thread.c); PC_JITTER_MAILBOX_RUN: the renderer
+ * thread, before it runs one (the game thread's wait for it, or its own run-ahead, is what the delay moves). Safe from either thread. */
 /* Maybe delay here (the renderer side being slow). */
 void pc_jitter(int point);
 /* The counters, as JSON members for RPC vram_stream: appended as ,"jitter":{...}; returns the bytes written. */

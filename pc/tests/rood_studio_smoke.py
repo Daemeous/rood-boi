@@ -97,7 +97,10 @@ def studio_runner(binary, env):
         e["SDL_VIDEO_DRIVER"] = "offscreen"
         e.setdefault("ROOD_ARCH", "64")
         r = subprocess.run([str(binary), "--window", "--skip-movies", "--fast", *argv], cwd=ROOT, env=e, capture_output=True, text=True, timeout=timeout)
-        return r.returncode, "\n".join(line for line in r.stderr.splitlines() if "[rood-studio]" in line)
+        lines = [line for line in r.stderr.splitlines() if "[rood-studio]" in line]
+        if r.returncode:
+            lines += [f"exit status {r.returncode}; the last of its stderr:", *r.stderr.splitlines()[-6:]]
+        return r.returncode, "\n".join(lines)
     return studio
 
 
@@ -410,7 +413,7 @@ def run(out):
         mine.unlink(missing_ok=True)
         code, log = studio(f"--{kind}", str(ident), "--reference", ref, "--look", "flat", "--frames", "300", "--dump", str(mine), "--animation", str(max(animation, 0)), gi="1",
                            *(["--sets"] if kind == "character" else []))
-        if not check(code == 0 and mine.exists(), f"{kind} {ident}: rood-studio draws the picture"):
+        if not check(code == 0 and mine.exists(), f"{kind} {ident}: rood-studio draws the picture\n{log if code else ''}"):
             continue
         a, b = image(mine), image(out / f"game_{kind}_{ident}.png".replace(".png", ".ppm")) if False else np.array(Image.open(out / f"game_{kind}_{ident}.png").convert("RGB"))
         Image.fromarray(a).save(mine.with_suffix(".png"))

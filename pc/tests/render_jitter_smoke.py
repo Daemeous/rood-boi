@@ -8,7 +8,8 @@ present_rate 4) once without noise and once per seed with ROOD_RENDER_JITTER=see
 hands work to the renderer side (the present service and the fences: render_jitter.h). Every run must give the same frame hashes (the picture and the interpolated target),
 the same end state of the game (snapshot hashes) and the same VRAM stream digest, and the noise must actually have fired
 (RPC vram_stream "jitter"). The renderer side is inline today, so it passes today; it stays the gate when the renderer
-becomes a thread: a failure there is a timing dependence.
+becomes a thread: a failure there is a timing dependence. Under ROOD_RENDER_THREAD=2 (run.py --render-thread 2) the noise also falls on the
+mailbox (a delay after each post, one before the renderer thread runs each message) and the unnoised reference is played with the thread off.
 """
 import argparse
 import json
@@ -34,6 +35,8 @@ def play(route, seed, work):
     env = dict(os.environ, BUILD_COMPARE_REPLAY="1")
     if seed is None:
         env.pop("ROOD_RENDER_JITTER", None)
+        if env.get("ROOD_RENDER_THREAD") == "2":
+            env["ROOD_RENDER_THREAD"] = "0"  # (the reference is the renderer inline: the thread's run must equal it, not just itself)
     else:
         env["ROOD_RENDER_JITTER"] = f"{seed}:2500:350"
     binary = os.environ.get("ROOD_BINARY") or str(ROOT / "pc/build/boot64/rood_battle_probe")

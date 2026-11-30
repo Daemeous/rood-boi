@@ -11,6 +11,7 @@
 #include "lighting_quality.h"
 #include "hw_cmd.h"
 #include "renderer_rq.h"
+#include "render_thread.h"
 #include "antialias.h"
 #include "atmosphere.h"
 #include "emissive.h"
@@ -587,6 +588,14 @@ void pc_present_enter(void)
         catalogue();
     }
     pc_present_inside = 1;
+    if (canary && pc_render_thread >= 2) {
+        /* (the poison is the game's variables overwritten in place while the presenter runs: with the game thread running at the same time it
+         * would be a race of the harness's own: present_canary_smoke plays the renderer thread in lockstep, where the game waits) */
+        static int told;
+        if (!told++)
+            fprintf(stderr, "[present-canary] not poisoning with the renderer thread async (render_thread 2): the game thread would read the poison\n");
+        return;
+    }
     if (canary) {
         poison(1);
         paused = 0;
@@ -594,7 +603,7 @@ void pc_present_enter(void)
 }
 void pc_present_leave(void)
 {
-    if (canary) {
+    if (canary && pc_render_thread < 2) {
         if (!paused)
             poison(0);
         paused = 0;
@@ -607,7 +616,7 @@ void pc_present_leave(void)
 void pc_present_canary_pause(int on)
 {
     pc_present_paused = on;
-    if (!canary || on == paused)
+    if (!canary || pc_render_thread >= 2 || on == paused)
         return;
     if (on)
         poison(0); /* the live values back */

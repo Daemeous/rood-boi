@@ -9,10 +9,16 @@ camera step is a render (the game run from the held moment, rewound); its time
 counts toward the field like a frame's own work, so the photo mode keeps the
 play's rate. It did not: the pacing restarted after every render (a whole field
 on top of it) and the paused loop waited its redraw period before starting one,
-about 37 pictures a second against play's 60. A loaded machine (run.py --play)
-slows the renders, so the bound is the bug's own rate for the renders' measured
-time, one field plus a render per picture, with a margin: the fix reaches the
-play rate when a render fits in a field and one render per picture otherwise.
+about 37 pictures a second against play's 60.
+
+Each picture costs its render plus what surrounds it (the held moment's mark, the
+rewind, the redraw: about 12 ms where the renders take 14, with the renderer thread
+or without), so a render that fits in a field does not reach the play rate; what
+the bug added was a whole field on top. The bound is on that surround: the period
+of a picture less its render's measured time stays under a field and a quarter
+(the fixed code about 11 to 13 ms, the bug 28 to 30). A loaded machine, or
+render_thread 2 (a render's time is the renderer's own, the game waits for it),
+slows the renders and moves the rate; the surround does not follow.
 """
 import argparse
 import pathlib
@@ -27,7 +33,7 @@ from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 SECONDS = 3
-MARGIN = 1.15  # over the bug's rate (unloaded: 37 against the fix's 60)
+SURROUND = 1.25  # fields: the bug put a whole one (and the unmeasured work, 11 to 13 ms) on top of the render
 
 
 def rate(g, seconds=SECONDS):
@@ -76,10 +82,11 @@ def main():
             g.call("system", key="f", down=False)
             renders = g.call("photo")["renders"] - renders0
             check(renders > SECONDS * 20, f"the camera turned: a render per step ({renders} renders)")
-            bug = 1000 / (1000 / play + render_ms)  # a field on top of every render
-            check(photo >= min(MARGIN * bug, 0.95 * play),
-                  f"turning, {photo:.1f} pictures a second (play {play:.1f}; renders {render_ms:.1f} ms, so a "
-                  f"field on top of each would give {bug:.1f})")
+            field_ms = 1000 / play
+            surround = 1000 / photo - render_ms
+            check(surround <= SURROUND * field_ms,
+                  f"turning, {photo:.1f} pictures a second (play {play:.1f}; renders {render_ms:.1f} ms, so {surround:.1f} ms "
+                  f"around each; the bug's {field_ms + 12:.1f} or more, the bound {SURROUND * field_ms:.1f})")
         finally:
             g.close()
     print(f"photo_pace_smoke: {'FAIL (%d failure(s))' % failures if failures else 'ok'}")

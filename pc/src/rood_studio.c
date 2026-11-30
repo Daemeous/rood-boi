@@ -18,6 +18,7 @@
 
 extern int pc_vsync_wait_frames(void) __attribute__((weak));
 extern int VSync(int);
+extern void pc_rt_finish(void) __attribute__((weak)); /* render_thread.c */
 extern char pc_present_capture[400] __attribute__((weak));
 extern void pc_log(const char*);
 extern void pc_emissive_model_mesh(uint32_t mesh, uint32_t model, uint64_t key) __attribute__((weak));
@@ -1833,10 +1834,19 @@ static int run_app(int argc, char** argv)
     return 0;
 }
 
+/* The run is over and main returns into the process's exit: the frames posted to the renderer thread are finished (and the thread ended) before the exit
+ * handlers and static destructors tear down what it draws with. */
+static int pc_studio_ended(int status)
+{
+    if (pc_rt_finish)
+        pc_rt_finish();
+    return status;
+}
+
 int pc_rood_studio_run(int argc, char** argv)
 {
     for (int i = 0; i < argc; i++)
         if (!strcmp(argv[i], "--reference") || !strcmp(argv[i], "--check-catalog") || !strcmp(argv[i], "--scan-events") || !strcmp(argv[i], "--scan-handovers") || !strcmp(argv[i], "--scan-handovers-characters") || !strcmp(argv[i], "--bench-play") || !strcmp(argv[i], "--check-smooth") || !strcmp(argv[i], "--check-slots"))
-            return run_fixed(argc, argv);
-    return run_app(argc, argv);
+            return pc_studio_ended(run_fixed(argc, argv));
+    return pc_studio_ended(run_app(argc, argv));
 }

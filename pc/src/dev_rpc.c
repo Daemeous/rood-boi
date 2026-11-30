@@ -5613,12 +5613,15 @@ static void wait_for_requests(int ms)
 }
 
 extern void pc_vk_shutdown(void) __attribute__((weak)); /* vk_present.c, 64-bit only */
+extern void pc_rt_finish(void) __attribute__((weak)); /* render_thread.c: the renderer thread drained and ended first */
 /* Exit for a quit: the Vulkan device torn down first (it waits for the GPU),
  * so the driver's threads are not still at work while exit() runs the
  * destructors (a segfault in an NVIDIA thread after "[rpc] quit requested"). */
 static void quit_exit(void)
 {
     fprintf(stderr, "[exit] clean quit (pc_quit)\n");
+    if (pc_rt_finish)
+        pc_rt_finish(); /* (frames posted to the renderer thread are done before the device goes) */
     if (pc_vk_shutdown)
         pc_vk_shutdown();
     exit(0);

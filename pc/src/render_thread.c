@@ -1,5 +1,6 @@
 /* The renderer thread (render_thread.h). */
 #include "render_thread.h"
+#include "render_jitter.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,10 +26,11 @@ static struct {
     pthread_t thread;
     message ring[RING];
     unsigned long long pushed, completed; /* messages pushed, and run to their end */
-    int started, quit;
+    int started, quit, finished; /* finished: the process is ending (pc_rt_finish) */
 } rt = { .lock = PTHREAD_MUTEX_INITIALIZER, .wake = PTHREAD_COND_INITIALIZER, .done = PTHREAD_COND_INITIALIZER,
          .room = PTHREAD_COND_INITIALIZER };
 static __thread int is_renderer;
+extern void pc_jitter(int) __attribute__((weak)); /* render_jitter.c (the R4 harness) */
 extern int pc_vk_active __attribute__((weak)); /* vk_hooks.h: the Vulkan presenter is the one the thread serves (a GL context is bound to its thread) */
 __attribute__((constructor)) static void env_init(void)
 {
@@ -51,6 +53,8 @@ static void* thread_main(void* unused)
         }
         message* m = &rt.ring[rt.completed % RING];
         pthread_mutex_unlock(&rt.lock);
+        if (pc_jitter)
+            pc_jitter(PC_JITTER_MAILBOX_RUN);
         m->fn(m->arg);
         pthread_mutex_lock(&rt.lock);
         ++rt.completed;
@@ -60,6 +64,7 @@ static void* thread_main(void* unused)
     return NULL;
 }
 static void trace_report(void);
+static void exit_stop(void);
 static int start(void)
 {
     pthread_attr_t attr;
@@ -73,7 +78,7 @@ static int start(void)
         return 0;
     }
     rt.started = 1;
-    atexit(trace_report);
+    atexit(exit_stop);
     fprintf(stderr, "[render] renderer thread started (%s)\n", pc_render_thread >= 2 ? "async" : "lockstep");
     return 1;
 }
@@ -93,11 +98,23 @@ void pc_rt_stop(void)
     rt.started = rt.quit = 0;
     fprintf(stderr, "[render] renderer thread stopped\n");
 }
+/* The process is ending (exit, or the quit that tears the Vulkan device down first): a frame the thread is still drawing must end before
+ * anything is torn down under it. */
+void pc_rt_finish(void)
+{
+    pc_rt_stop();
+    rt.finished = 1;
+}
+static void exit_stop(void)
+{
+    pc_rt_finish();
+    trace_report();
+}
 int pc_rt_on_thread(void) { return is_renderer; }
 unsigned long long pc_rt_pushed(void) { return rt.pushed; }
 static int usable(void)
 {
-    return pc_render_thread && !is_renderer && &pc_vk_active && pc_vk_active && (rt.started || start());
+    return pc_render_thread && !is_renderer && !rt.finished && &pc_vk_active && pc_vk_active && (rt.started || start());
 }
 /* Push a message (waiting for a free place); the caller holds no lock. Returns its sequence number. */
 static unsigned long long push(void (*fn)(void*), void* arg, const void* copy, size_t size)
@@ -116,6 +133,8 @@ static unsigned long long push(void (*fn)(void*), void* arg, const void* copy, s
     unsigned long long seq = rt.pushed++;
     pthread_cond_signal(&rt.wake);
     pthread_mutex_unlock(&rt.lock);
+    if (pc_jitter)
+        pc_jitter(PC_JITTER_MAILBOX_POST);
     return seq;
 }
 /* ROOD_RT_TRACE: how long the game thread waited on the renderer (calls and posts in lockstep, drains), and how often. */
