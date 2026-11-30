@@ -28,7 +28,8 @@ extern "C" {
 extern int pc_hw_active, pc_hw_interpolate, pc_hw_scale_setting, pc_gl_aspect, pc_gte_widescreen, pc_ui_menus,
     pc_gameplay_walls, pc_button_prompts, pc_qol_map_invert, pc_qol_map_controls, pc_qol_skip_charging, pc_qol_skip_charging_who, pc_qol_confirm_cross;
 extern float pc_emissive, pc_qol_skip_charging_name, pc_qol_skip_charging_hold_mine, pc_qol_skip_charging_hold_enemy;
-extern int pc_dust;
+extern int pc_dust, pc_present_pacing;
+int pc_vsync_get(void), pc_vsync_wanted(void);
 }
 
 static int failures;
@@ -109,7 +110,7 @@ static void pages()
     pc_ui_setting_row pr;
     CHECK(pc_ui_settings_row(G, find(G, "occlusion_radius"), &pr) && pr.preview);
     CHECK(pc_ui_settings_row(G, find(G, "aa"), &pr) && pr.preview);
-    CHECK(pc_ui_settings_rows(D) == 12); // Images per vsync shows: interpolation is on
+    CHECK(pc_ui_settings_rows(D) == 13); // Images per vsync shows: interpolation is on
     CHECK(pc_ui_settings_rows(A) == (game ? 2 : 1));
     CHECK(pc_ui_settings_rows(I) == 16); // with Menu opacity, Menu tint, Tint red, green, blue, and the Wire width after Outline boost
     CHECK(find(I, "ui_menu_tint") == 2 && find(I, "ui_menu_tint_b") == 5);
@@ -187,7 +188,7 @@ static void pages()
     CHECK(!pc_ui_settings_row(G, 99, &r));
     // Images per vsync only while interpolating
     pc_hw_interpolate = 0;
-    CHECK(pc_ui_settings_rows(D) == 11);
+    CHECK(pc_ui_settings_rows(D) == 12);
     CHECK(find(D, "present_rate") < 0);
     pc_hw_interpolate = 1;
     CHECK(find(D, "present_rate") == 4);
@@ -355,6 +356,16 @@ static void greyed()
         CHECK(pc_ui_settings_activate(B, find(B, "bind_circle")) == 0 && pc_ui_settings_capture_button() == -1);
     } else {
         CHECK(wm.enabled && br.enabled && mv.enabled && bind.enabled);
+        // Vertical sync under display pacing: held on, with the reason; Frame pacing Classic frees it (off really off), Display holds it again
+        CHECK(row(D, "present_pacing").enabled && value(D, "present_pacing") == "Display");
+        CHECK(!row(D, "vsync").enabled && value(D, "vsync") == "On" && !std::strcmp(row(D, "vsync").reason, "Held on by Frame pacing: Display"));
+        CHECK(change(D, "vsync", 1) == 0 && pc_vsync_get() == 1);
+        CHECK(change(D, "present_pacing", -1) == 1 && pc_present_pacing == 0 && value(D, "present_pacing") == "Classic");
+        CHECK(row(D, "vsync").enabled && value(D, "vsync") == "Off" && pc_vsync_get() == 0);
+        CHECK(change(D, "vsync", 1) == 1 && pc_vsync_get() == 1 && value(D, "vsync") == "On");
+        CHECK(change(D, "vsync", 1) == 1 && pc_vsync_get() == 0 && value(D, "vsync") == "Off");
+        CHECK(change(D, "present_pacing", 1) == 1 && pc_present_pacing == 1 && pc_vsync_get() == 1 && !row(D, "vsync").enabled);
+        CHECK(pc_vsync_wanted() == 0); // the choice is kept (and saved) while held
         CHECK(change(D, "window_mode", -1) == 1 && stub.window_mode == 2 && value(D, "window_mode") == "Fullscreen");
         // the window mode applies and saves at once: no "Keep these settings?"
         char held[96];

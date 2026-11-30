@@ -35,7 +35,8 @@ extern "C" {
 
 extern "C" {
 extern int pc_hw_active, pc_hw_scale_setting, pc_gl_filter, pc_gl_aspect, pc_gte_widescreen, pc_hw_perspective,
-    pc_hw_subpixel, pc_hw_interpolate, pc_hw_texture_filter, pc_present_rate;
+    pc_hw_subpixel, pc_hw_interpolate, pc_hw_texture_filter, pc_present_rate,
+    pc_present_pacing;
 int pc_hw_set_scale(int scale);
 extern int pc_env_global;        /* environment.cpp: the rooms' sun and sky */
 extern float pc_emissive;        /* emissive.cpp: glowing surfaces' strength, 0 off */
@@ -81,6 +82,7 @@ const char* pc_fullscreen_mode_value(int i) __attribute__((weak));
 int pc_fullscreen_mode_current(void) __attribute__((weak));
 void pc_fullscreen_mode_choose(const char* value) __attribute__((weak));
 int pc_vsync_get(void) __attribute__((weak));
+int pc_vsync_held(void) __attribute__((weak));
 void pc_vsync_set(int on) __attribute__((weak));
 int pc_window_remember_get(void) __attribute__((weak));
 void pc_window_remember_set(int on) __attribute__((weak));
@@ -457,6 +459,14 @@ void build()
         d.push_back(r);
     }
     {
+        // settings present_pacing: 0 classic, 1 display. Display pacing follows the display's vblank, so it holds Vertical sync on.
+        static const char* const pacings[] = {"Classic", "Display"};
+        d.push_back(choice("present_pacing", "Frame pacing",
+            "Display: the screen's refresh times each image, so Vertical sync stays on. Classic: a 59.94 Hz timer, which "
+            "lets Vertical sync be turned off.",
+            &pc_present_pacing, pacings, 2));
+    }
+    {
         Row r = choice("window_mode", "Window", "Windowed, borderless (fills the screen) or exclusive fullscreen.",
             nullptr, window_modes, 3);
         r.get = [](const Row&) { return pc_window_mode_get(); };
@@ -506,10 +516,13 @@ void build()
         Row r = base("vsync", "Vertical sync",
             "Each image waits for the display's refresh: no tearing, a little more latency.", PC_UI_SET_TOGGLE);
         r.names = OFF_ON, r.count = 2;
-        r.get = [](const Row&) { return pc_vsync_get(); };
+        r.get = [](const Row&) { return pc_vsync_get ? pc_vsync_get() : 0; }; // (greyed while held on: it still shows On)
         r.set = [](const Row&, int i) { pc_vsync_set(i); };
-        r.hook = true, r.def = 0;
-        d.push_back(r.grey([](const Row&) { return pc_vsync_get && pc_vsync_set ? nullptr : COMING; }));
+        d.push_back(r.grey([](const Row&) -> const char* {
+            if (!pc_vsync_get || !pc_vsync_set)
+                return COMING;
+            return pc_vsync_held && pc_vsync_held() ? "Held on by Frame pacing: Display" : nullptr;
+        }));
     }
     {
         Row r = base("remember_window", "Remember window",

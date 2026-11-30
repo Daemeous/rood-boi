@@ -806,8 +806,14 @@ const char* pc_fullscreen_mode_setting(void) { return mode_want; }
  * on; in fast mode (tests, no pacing) it does nothing. */
 int pc_present_pacing = 1; /* display pacing by default (T1 R5); 0 classic */
 static double sim_hz(void);
-int pc_vsync_get(void) { return vsync_on || (pc_present_pacing == 1 && !fast && sim_hz() <= 0); }
-void pc_vsync_set(int on) { vsync_on = on != 0; } /* the presenters follow at their next present */
+extern const char* pc_vk_present_mode_name(void) __attribute__((weak)); /* vk_present.c */
+/* Display pacing is timed by the display's vblank, which only a swap that waits for the refresh (FIFO, swap interval 1) delivers: mailbox or
+ * immediate would return at once and the loop would have no vblank to follow. So vsync cannot be off under display pacing (pc_vsync_held:
+ * the Vertical sync row shows it held on, with Frame pacing next to it to change that); under classic pacing the setting is the truth. */
+int pc_vsync_held(void) { return pc_present_pacing == 1 && !fast && sim_hz() <= 0; }
+int pc_vsync_get(void) { return vsync_on || pc_vsync_held(); } /* what the presenters do */
+int pc_vsync_wanted(void) { return vsync_on; }                 /* what the player chose (settings.cfg keeps this, not the held state) */
+void pc_vsync_set(int on) { vsync_on = on != 0; }              /* the presenters follow at their next present */
 
 /* Images per vsync (pc_present_rate): 0 "Match display" is the display's refresh over 59.94 Hz; with vsync on
  * never more than the display shows (more would wait a refresh each and slow the game). */
@@ -1176,10 +1182,11 @@ int pc_window_display_json(char* out, int size)
     json_text(mode, sizeof mode, mode_want);
     n += snprintf(out + n, (size_t)(size - n),
         "{\"display\":\"%s\",\"display_index\":%d,\"displays\":%d,\"fullscreen_mode\":\"%s\",\"modes\":%d,"
-        "\"mode_index\":%d,\"vsync\":%s,\"present_rate\":%d,\"display_rate\":%d,\"remember_window\":%s,"
+        "\"mode_index\":%d,\"vsync\":%s,\"vsync_effective\":%s,\"vsync_held\":%s,\"present_pacing\":%d,\"present_mode\":\"%s\",\"present_rate\":%d,\"display_rate\":%d,\"remember_window\":%s,"
         "\"window_rect\":[%d,%d,%d,%d]}",
         display, i, display_count, mode, mode_count, pc_fullscreen_mode_current(),
-        vsync_on ? "true" : "false", pc_window_present_rate(), display_rate(), remember_on ? "true" : "false", r[0],
+        vsync_on ? "true" : "false", pc_vsync_get() ? "true" : "false", pc_vsync_held() ? "true" : "false", pc_present_pacing,
+        &pc_vk_present_mode_name ? pc_vk_present_mode_name() : "none", pc_window_present_rate(), display_rate(), remember_on ? "true" : "false", r[0],
         r[1], r[2], r[3]);
     return n;
 }

@@ -104,6 +104,14 @@ variable rate or a compositor included), and every image, the first included, is
 vblank puts it on screen, so 90 Hz shows 1, 2, 1, 2 images a field and 144 Hz 2, 3, 2, 3, 2 with even motion. The
 game's own stepping is the same 59.94 Hz deadlines either way.
 
+Display pacing cannot run without vertical sync: its clock is the vblank a waiting swap (Vulkan FIFO, GL interval 1) delivers;
+mailbox or immediate return at once and leave nothing to follow. So under display pacing `vsync 0` in settings.cfg and the
+Vertical sync row cannot turn it off: `pc_vsync_get` (what the presenters do) stays on, `pc_vsync_wanted` keeps the player's
+choice (what settings.cfg saves), and Options > Display shows the row held on ("Held on by Frame pacing: Display"). The Frame
+pacing row beside it (Classic / Display, `present_pacing`) is the way out: with Classic the row is live again, showing the
+saved choice, and off means mailbox or immediate. The system RPC reports `vsync`, `vsync_effective`, `vsync_held`,
+`present_pacing` and `present_mode`.
+
 **Player feels.** Characters, weapons, props, drop shadows, particles and the camera are blended, so
 they look smooth. What is still drawn as packets steps at the game's rate: the HUD, menus, text, the
 screen-space effect plugins, particles on fixed layers, texture animation and vertex morphs

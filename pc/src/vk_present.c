@@ -84,6 +84,7 @@ static VkExtent2D swapchain_extent; /* its images' size: the window image's whil
  * OUT_OF_DATE or SUBOPTIMAL). window_w/h: the window image's size. */
 static int swapchain_stale, window_w, window_h;
 void pc_vk_window_size(int* w, int* h) { *w = window_w, *h = window_h; } /* what the overlay is built for (T1 R4c) */
+static VkPresentModeKHR swapchain_mode; /* the swapchain's present mode */
 static int swapchain_vsync; /* the swapchain waits for the refresh (FIFO): settings vsync when it was made */
 extern int pc_vsync_get(void); /* boot_window.c */
 #define VSYNC_NOW() (pc_present_inside ? pc_ph()->vsync : pc_vsync_get()) /* (the header's inside a present: the loop's own variables are the game thread's) */
@@ -254,6 +255,7 @@ static int make_swapchain(void)
         info.compositeAlpha = VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
     if (!vk_check(vkCreateSwapchainKHR(vk.device, &info, NULL, &swapchain), "vkCreateSwapchainKHR"))
         return 0;
+    swapchain_mode = mode;
     swapchain_format = format.format;
     swapchain_extent = extent;
     swapchain_count = 8;
@@ -447,6 +449,14 @@ void pc_vk_resize(int width, int height)
  * than the swapchain (the window image kept a fullscreen size while the
  * surface was already back to windowed) wrote outside the swapchain image
  * and lost the device. */
+/* The swapchain's present mode for the system RPC and tests: "fifo" (waits for the refresh: vsync), "mailbox", "immediate", or "none"
+ * before the first swapchain. */
+const char* pc_vk_present_mode_name(void)
+{
+    if (!swapchain)
+        return "none";
+    return swapchain_mode == VK_PRESENT_MODE_FIFO_KHR ? "fifo" : swapchain_mode == VK_PRESENT_MODE_MAILBOX_KHR ? "mailbox" : "immediate";
+}
 static void sync_swapchain(void)
 {
     if (!surface || vk.lost)

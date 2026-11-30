@@ -295,6 +295,8 @@ def suites(args, mode="egl"):
               note="the present-thread stack switch (context code) runs and returns"),
         Suite("present_pacing_smoke", [PY, str(TESTS / "present_pacing_smoke.py")], 600,
               note="present_pacing display/classic: phase-locked images per field at 60/90/140 Hz and VRR"),
+        Suite("vsync_row_smoke", [PY, str(TESTS / "vsync_row_smoke.py")], 300,
+              note="vsync held on under display pacing (choice kept), really off under classic pacing; present mode FIFO / mailbox"),
         Suite("present_canary_smoke", [PY, str(TESTS / "present_canary_smoke.py")], 900,
               note="scramble canary: the presenter reads only the frame header, not live game state"),
         Suite("render_jitter_smoke", [PY, str(TESTS / "render_jitter_smoke.py")], 1500,

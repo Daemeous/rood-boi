@@ -202,7 +202,7 @@ suites = ["@render"]
 [[rule]]
 paths = ["pc/src/present_*", "pc/src/render_jitter.*", "pc/src/render_thread.*", "pc/src/renderer_rq.*", "pc/src/hw_cmd.*", "pc/src/boot_window.c",
          "pc/src/vk_present.c", "pc/src/stack_selftest.*"]
-suites = ["present_pacing_smoke", "present_canary_smoke", "stack_selftest_smoke", "render_thread_tsan", "render_jitter_smoke",
+suites = ["present_pacing_smoke", "vsync_row_smoke", "present_canary_smoke", "stack_selftest_smoke", "render_thread_tsan", "render_jitter_smoke",
           "interpolation_smoke"]
 
 # ---- scene capture (the room in world space for lighting) ----
@@ -231,7 +231,7 @@ suites = ["editor_*", "tunables_smoke", "room_browser_smoke", "photo_mode_smoke"
 # ---- settings (settings.cfg, the Option and System pages' storage) ----
 [[rule]]
 paths = ["pc/src/project_settings.cpp"]
-suites = ["system_settings_smoke", "ui_system_smoke", "options_*", "window_mode_smoke", "tunables_smoke",
+suites = ["system_settings_smoke", "ui_system_smoke", "options_*", "window_mode_smoke", "tunables_smoke", "vsync_row_smoke",
           "camera_options_smoke", "analog_move_smoke", "skip_intro_smoke", "rpc_smoke"]
 
 # ---- sound ----

@@ -3382,7 +3382,7 @@ static void handle_method(int fd, const char* request)
                 return;
             }
         }
-        char window_json[512], capture_json[512], display_json[640];
+        char window_json[512], capture_json[512], display_json[1024];
         pc_window_mode_json(window_json, sizeof window_json);
         pc_capture_json(capture_json, sizeof capture_json);
         pc_window_display_json(display_json, sizeof display_json);

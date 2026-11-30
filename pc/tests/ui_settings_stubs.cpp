@@ -14,7 +14,7 @@
 
 extern "C" {
 int pc_hw_active = 1, pc_hw_scale_setting = 4, pc_gl_filter = 2, pc_gl_aspect, pc_gte_widescreen,
-    pc_hw_perspective = 1, pc_hw_subpixel = 1, pc_hw_interpolate = 1, pc_hw_texture_filter, pc_present_rate = 1;
+    pc_hw_perspective = 1, pc_hw_subpixel = 1, pc_hw_interpolate = 1, pc_hw_texture_filter, pc_present_rate = 1, pc_present_pacing = 1;
 int pc_env_global = 1, pc_lights_enabled = 1, pc_qol_weapon_slots, pc_skip_intro, pc_ui_menus;
 int pc_save_states; // savestate_slots.c: the save state slots' keys act (Gameplay > Save states)
 float pc_emissive = 1.0f; // emissive.cpp: glowing surfaces' strength
@@ -151,6 +151,12 @@ void pc_fullscreen_mode_choose(const char* value)
 {
     std::snprintf(stub.fullscreen_mode, sizeof stub.fullscreen_mode, "%s", value ? value : "desktop");
 }
+// boot_window.c's contract: the setting (wanted), held on while display pacing (present_pacing 1) runs.
+static int stub_vsync;
+int pc_vsync_held(void) { return pc_present_pacing == 1; }
+int pc_vsync_get(void) { return stub_vsync || pc_vsync_held(); }
+int pc_vsync_wanted(void) { return stub_vsync; }
+void pc_vsync_set(int on) { stub_vsync = on != 0; }
 int pc_master_volume_get(void) { return stub.volume; }
 void pc_master_volume_set(int volume) { stub.volume = volume; }
 int pc_brightness_get(void) { return stub.brightness; }

@@ -274,7 +274,7 @@ const char* pc_display_setting(void) __attribute__((weak));
 void pc_display_choose(const char* value) __attribute__((weak));
 const char* pc_fullscreen_mode_setting(void) __attribute__((weak));
 void pc_fullscreen_mode_choose(const char* value) __attribute__((weak));
-int pc_vsync_get(void) __attribute__((weak));
+int pc_vsync_wanted(void) __attribute__((weak));
 void pc_vsync_set(int on) __attribute__((weak));
 int pc_window_remember_get(void) __attribute__((weak));
 void pc_window_remember_set(int on) __attribute__((weak));
@@ -1043,8 +1043,8 @@ extern "C" void pc_settings_write(FILE* f)
         fprintf(f, "display %s\n", pc_display_setting());
     if (pc_fullscreen_mode_setting)
         fprintf(f, "fullscreen_mode %s\n", pc_fullscreen_mode_setting());
-    if (pc_vsync_get)
-        fprintf(f, "vsync %d\n", pc_vsync_get());
+    if (pc_vsync_wanted)
+        fprintf(f, "vsync %d\n", pc_vsync_wanted()); // the player's choice, not what display pacing holds
     if (pc_window_remember_get) {
         int r[4];
         fprintf(f, "remember_window %d\n", pc_window_remember_get());
