@@ -10,6 +10,10 @@
 extern "C" {
 #endif
 
+/* Whether the optional extras are on (setting qol_storage_anywhere, default off): Send to storage in the Items menu and loot, and
+ * Take all's overflow question. Off, those menus are the original's. */
+int pc_storage_extras(void);
+
 /* Whether the bag's item `slot` (0-based) of `category` (0..6: weapon, blade, grip, shield, armor, gem, misc) can go: PC_MOVE_OK or
  * the reason (container_move.h). A misc stack goes whole. */
 int pc_storage_can_send(int category, int slot);

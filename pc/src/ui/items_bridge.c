@@ -941,7 +941,10 @@ static void fill_row(pc_ui_item_row* e, int c, int index)
     }
 
     /* Send to storage (the PC's, last in the menu): the move to the journey's container (storage_send.h) */
-    if (snap.locked) {
+    e->store_hidden = !pc_storage_extras();
+    if (e->store_hidden) {
+        e->store = 0;
+    } else if (snap.locked) {
         copy_text(e->store_reason, sizeof e->store_reason, snap.locked_reason);
     } else {
         int why = pc_storage_can_send(c, index);
@@ -1504,7 +1507,7 @@ int pc_ui_items_request(const pc_ui_request* r)
         return 1;
     case PC_UI_REQ_ITEM_STORE:
         /* items2.h's storeItem: the list confirmed on the row, then the action, the item into the container */
-        if (!e->store)
+        if (!e->store || e->store_hidden)
             goto refused;
         list_cursor(c, row, snap.count[c]);
         action_cursor(c, PC_UI_ITA_STORE);

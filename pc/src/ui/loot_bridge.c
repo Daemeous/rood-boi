@@ -520,6 +520,8 @@ static int overflow_rows(void)
     static vs_main_inventory_t bag_copy;
     int i, over = 0;
 
+    if (!pc_storage_extras())
+        return 0;
     vs_battle_memcpy(&bag_copy, &vs_main_inventory, sizeof bag_copy);
     for (i = 0; i < L.count; ++i) {
         loot_item* loot = &L.list[i];
@@ -560,7 +562,7 @@ static void take_all(int to_storage)
         }
     }
 
-    for (i = 0; to_storage && i < L.count; ++i) {
+    for (i = 0; to_storage && pc_storage_extras() && i < L.count; ++i) {
         loot = &L.list[i];
 
         if (loot->unk2 == 0 && pc_loot_store(L.inventory, loot->itemCategory, loot->itemIndex) == PC_MOVE_OK) {
@@ -1138,7 +1140,7 @@ static void fill_rows(void)
             row_text(e, e->category, e->record);
         for (k = 0; k < PC_UI_ITEM_CATEGORIES; ++k)
             e->needs[k] = record_ok(e->category, e->record) ? includes(k, loot) : 0;
-        e->store = record_ok(e->category, e->record) && loot->state == 0
+        e->store = pc_storage_extras() && record_ok(e->category, e->record) && loot->state == 0
             && pc_loot_can_store(L.inventory, e->category, e->record) == PC_MOVE_OK;
         /* _organizeInventory's availableAction (1408) */
         if (e->category == itemCategoryWeapon || e->category == itemCategoryShield)
@@ -1233,7 +1235,7 @@ static void request(const pc_ui_request* r)
         return;
     case PC_UI_REQ_LOOT_STORE:
         loot = named_row(r);
-        if (!loot || L.bag || loot->state != 0 || !record_ok(loot->itemCategory, loot->itemIndex)
+        if (!pc_storage_extras() || !loot || L.bag || loot->state != 0 || !record_ok(loot->itemCategory, loot->itemIndex)
             || pc_loot_can_store(L.inventory, loot->itemCategory, loot->itemIndex) != PC_MOVE_OK)
             break;
         store_row(loot);

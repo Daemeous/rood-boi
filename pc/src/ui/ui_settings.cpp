@@ -51,6 +51,7 @@ extern int pc_save_states;       /* project_settings.cpp; savestate_slots.c */
 extern int pc_qol_map_invert, pc_qol_fp_invert_y; /* project_settings.cpp; MENU5, BATTLE vs_field_updateFirstPersonCamera */
 extern int pc_analog_move, pc_analog_dead_zone, pc_analog_run, pc_rumble_strength, pc_analog_pace, pc_analog_curve,
     pc_analog_min_speed, pc_analog_anim_rate, pc_analog_hysteresis, pc_enemy_free_angle, pc_anim_blend; /* analog_move.c, boot_gamepad.c */
+extern int pc_qol_storage_anywhere;              /* project_settings.cpp; storage_send.c */
 extern int pc_qol_map_controls;                   /* project_settings.cpp; map_pad.h */
 extern int pc_qol_confirm_cross, pc_qol_field_cross_attack; /* project_settings.cpp; button_roles.c */
 extern int pc_ui_menus;          /* project_settings.cpp; ui_shell */
@@ -888,6 +889,10 @@ void build()
     // the Travel button and its prompt work whatever that setting says)
     p.push_back(toggle("qol_fast_travel_prompt", "Travel prompt",
         "Show the Travel button on a Circle of Magic when you can travel.", &pc_qol_fast_travel_prompt));
+    p.push_back(toggle("qol_storage_anywhere", "Storage anywhere",
+        "Send items to the storage container from the Items menu and from loot, and let Take all offer to put what "
+        "does not fit into storage. Off: the Items menu, loot and Take all are the original's.",
+        &pc_qol_storage_anywhere));
     p.push_back(choice("gameplay_walls", "Cutaway walls",
         "Smart: walls facing the camera stay unless they hide Ashley. Original: the PS1's (best with See-through walls).", &pc_gameplay_walls, walls,
         2)

@@ -338,12 +338,15 @@ the container as the field does (the room's save point by default); RPC
 `ui_shell_probe`, `ui_container_smoke` (card-safe: A original, B native by
 pad, C by mouse; S1 at MENUD's exit, S2 the saved cards, S3 the close; set 8: 999 per category from a sidecar).
 
-**Send to storage.** The bag's menus (the Items screen, MENU3's Items menu, the loot's Organize panel) list Send to storage after Sort:
+**Send to storage** (optional: setting `qol_storage_anywhere`, Options > Gameplay > Storage anywhere, off by default; off, the Items menus have only the
+original's rows plus Move, the loot's Organize has no Send to storage and Take all is the original's, with no overflow question; the large
+container itself is stock either way, and `storage_send.c` `pc_storage_extras` is the one gate). The bag's menus (the Items screen, MENU3's Items menu, the loot's Organize panel) list Send to storage after Sort:
 the item (with its parts; a misc stack whole) goes into the journey's resident container (`storage_send.c`, the move API), greyed
 with a reason when it cannot (equipped, part of a set, no room, a key, no container held). The loot's Organize menu offers it as a
 third row for a row the bag has no room for, and Take all asks (Yes / No) before it leaves rows behind that the container could take
 (`loot_storage.c`; MENUB 260.c `_overflowPrompt`, the modern CONFIRM `overflow`). `ui_items_smoke` and `ui_loot_smoke` compare the
-original menus with the modern ones, the container's counts included.
+original menus with the modern ones, the container's counts included (they turn the setting on; each also checks the setting off: no
+store row, no overflow ask).
 
 ## Goals
 

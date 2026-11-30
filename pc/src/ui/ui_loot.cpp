@@ -126,7 +126,8 @@ int bag_actions(BagAction* out)
     out[n++] = {PC_UI_ITA_SORT, bag_sorts(c) > 0, nullptr};
     bool two = bag_rows(c) >= 2;
     out[n++] = {PC_UI_ITA_MOVE, two, two ? nullptr : "Nothing else here to move it to."};
-    out[n++] = {PC_UI_ITA_STORE, e->store != 0, e->store ? nullptr : e->store_reason};
+    if (!e->store_hidden)
+        out[n++] = {PC_UI_ITA_STORE, e->store != 0, e->store ? nullptr : e->store_reason};
     return n;
 }
 int bag_inventory()

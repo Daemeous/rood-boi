@@ -224,6 +224,7 @@ typedef struct {
     char use_reason[96];    /* misc, not usable: why (the original's line) */
     int store;              /* Send to storage is selectable (the PC's: the item into the journey's container) */
     char store_reason[96];  /* not: why (storage_send.h) */
+    int store_hidden;       /* the setting qol_storage_anywhere is off: the action list has no Send to storage row */
 } pc_ui_item_row;
 typedef struct {
     int valid;              /* filled for the focused row (the shell's pc_ui_shell_items_focus) */

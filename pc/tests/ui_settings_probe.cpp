@@ -26,7 +26,8 @@ extern "C" {
 
 extern "C" {
 extern int pc_hw_active, pc_hw_interpolate, pc_hw_scale_setting, pc_gl_aspect, pc_gte_widescreen, pc_ui_menus,
-    pc_gameplay_walls, pc_button_prompts, pc_qol_map_invert, pc_qol_map_controls, pc_qol_skip_charging, pc_qol_skip_charging_who, pc_qol_confirm_cross;
+    pc_gameplay_walls, pc_button_prompts, pc_qol_map_invert, pc_qol_map_controls, pc_qol_skip_charging, pc_qol_skip_charging_who, pc_qol_confirm_cross,
+    pc_qol_storage_anywhere;
 extern float pc_emissive, pc_qol_skip_charging_name, pc_qol_skip_charging_hold_mine, pc_qol_skip_charging_hold_enemy;
 extern int pc_dust, pc_present_pacing;
 int pc_vsync_get(void), pc_vsync_wanted(void);
@@ -145,13 +146,13 @@ static void pages()
         && row(B, "bind_photo").button == PC_BIND_PHOTO && find(B, "bind_photo") == find(B, "bind_reset") - 1);
     // Save states: off by default
     CHECK(find(P, "save_states") >= 0 && value(P, "save_states") == "Off");
-    CHECK(pc_ui_settings_rows(P) == (game ? 20 : 13)); // fast travel: on, its cost, its prompt; save states
+    CHECK(pc_ui_settings_rows(P) == (game ? 21 : 14)); // fast travel: on, its cost, its prompt; save states
     // fast travel after battle charging (whose, the name's time, the holds): On, Free; Flat shows its MP, Scaled its factor
     CHECK(find(P, "qol_fast_travel") == find(P, "qol_skip_charging_hold_enemy") + 1
         && find(P, "qol_fast_travel_cost") == find(P, "qol_fast_travel") + 1);
     CHECK(value(P, "qol_fast_travel") == "On" && value(P, "qol_fast_travel_cost") == "Free");
     CHECK(change(P, "qol_fast_travel_cost", 1) == 1 && pc_qol_fast_travel_cost == 1
-        && pc_ui_settings_rows(P) == (game ? 21 : 14) && find(P, "qol_fast_travel_flat") == find(P, "qol_fast_travel_cost") + 1);
+        && pc_ui_settings_rows(P) == (game ? 22 : 15) && find(P, "qol_fast_travel_flat") == find(P, "qol_fast_travel_cost") + 1);
     CHECK(change(P, "qol_fast_travel_cost", 1) == 1 && pc_qol_fast_travel_cost == 2
         && find(P, "qol_fast_travel_scale") == find(P, "qol_fast_travel_cost") + 1 && find(P, "qol_fast_travel_flat") < 0);
     pc_qol_fast_travel_cost = 0;
@@ -160,6 +161,10 @@ static void pages()
     // ... not the prompt: the game's own Teleportation shows it whatever the setting
     CHECK(row(P, "qol_fast_travel_prompt").enabled);
     pc_qol_fast_travel = 1;
+    // Storage anywhere (the optional storage extras) follows the travel prompt: off by default, a toggle
+    CHECK(find(P, "qol_storage_anywhere") == find(P, "qol_fast_travel_prompt") + 1 && value(P, "qol_storage_anywhere") == "Off"
+        && change(P, "qol_storage_anywhere", 1) == 1 && pc_qol_storage_anywhere == 1);
+    pc_qol_storage_anywhere = 0;
     // battle charging after the weapon quick slots: Off, Skip; then whose: Mine, All, and the name's time
     // (1 s), the wind-up shown first, mine (0 s) and the enemies' (0.35 s; theirs greyed while whose is Mine);
     // all greyed while off

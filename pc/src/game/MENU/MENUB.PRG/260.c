@@ -1460,7 +1460,7 @@ static int _organizeInventory(_lootListItem* loot)
         selectedRow = 0;
         availableAction = 0;
 #ifdef ROOD_PC
-        storable = pc_loot_can_store(_inventory, loot->itemCategory, loot->itemIndex) == PC_MOVE_OK;
+        storable = pc_storage_extras() && pc_loot_can_store(_inventory, loot->itemCategory, loot->itemIndex) == PC_MOVE_OK;
 #endif
 
         if (itemCategory == itemCategoryWeapon) {
@@ -1642,6 +1642,8 @@ static int _lootOverflow(void)
     int i;
     int over = 0;
 
+    if (!pc_storage_extras())
+        return 0;
     vs_battle_memcpy(&bagCopy, &vs_main_inventory, sizeof bagCopy);
 
     for (i = 0; i < _lootListCount; ++i) {

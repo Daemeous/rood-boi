@@ -1621,7 +1621,8 @@ int it_actions(ItAction* out)
         out[n++] = {PC_UI_ITA_SORT, !lock && it_sorts(c) > 0, lock};
         bool two = it_rows(c) >= 2;
         out[n++] = {PC_UI_ITA_MOVE, !lock && two, lock ? lock : two ? nullptr : "Nothing else here to move it to."};
-        out[n++] = {PC_UI_ITA_STORE, r->store != 0, r->store ? nullptr : r->store_reason};
+        if (!r->store_hidden)
+            out[n++] = {PC_UI_ITA_STORE, r->store != 0, r->store ? nullptr : r->store_reason};
     }
     out[n++] = {PC_UI_ITA_ORIGINAL, true, nullptr};
     return n;

@@ -2564,6 +2564,16 @@ static void loot_tests()
     CHECK(json_has(",\"loot\":{"));
     pc_ui_loot_close();
     CHECK(!pc_ui_loot_visible() && !json_has(",\"loot\":{"));
+    // qol_storage_anywhere off (the bridge sends no store flags and no overflow): Organize has no Send to storage, Take all asks nothing
+    pc_ui_loot_open();
+    lm = loot_model(0, 0, 0);
+    lm.rows[0].store = 0;
+    lm.overflow = 0;
+    pc_ui_loot_set(&lm);
+    loot_tick(PC_UI_CONFIRM);
+    CHECK(loot_has("\"entries\":[\"disassemble\",\"organize\"]"));
+    loot_tick(PC_UI_BACK);
+    pc_ui_loot_close();
 }
 
 static void items_tests()

@@ -153,6 +153,7 @@ class Session:
     def __init__(self, name, out, card, env, shots):
         self.name, self.out, self.shots = name, out, shots
         self.g = launch_at("save_room", card=card, fast=True, log=out / f"{name}.log", extra_env=env)
+        self.g.call("settings", apply="qol_storage_anywhere 1")  # the extras are optional (off by default)
         self.inventory, self.indices = "vs_main_inventory", "vs_main_inventoryIndices"  # (byte images: card layout)
         self.selected_action = "_selectedItemAction" if self.g.symbols_like("_selectedItemAction") else None
         self.action_offset = "_itemActionListOffset"
@@ -757,6 +758,7 @@ def main():
         a.wait(lambda: a.menu() == CLOSED, 300, "the menu closes", step=4)
         a.g.run(30)
         use_a = original_use(a, check)
+        original_store_off(a, check)
     finally:
         a.close()
     print(f"original: {len(ops)} operations and Use in {time.monotonic() - t0:.0f} s", flush=True)
@@ -801,6 +803,7 @@ def main():
                 quick_checks(b, check, gem_weapon, got)
         b.cursor_memory(False)
         mouse_checks(b, check)
+        store_off_checks(b, check)
         b.s_close()
         b.g.run(30)
         shell_use(b, check, use_a)
@@ -812,6 +815,34 @@ def main():
         return 1
     print("PASS")
     return 0
+
+
+def store_off_checks(b, check):
+    """qol_storage_anywhere off (the default): the action menu has no Send to storage row, only the original's plus Move."""
+    b.s_close()
+    b.g.run(30)
+    b.g.call("settings", apply="qol_storage_anywhere 0")
+    b.s_open()
+    b.s_goto(MISC_C)
+    b.s_row(0)
+    b.press("circle", settle=4)
+    m = b.it()
+    ids = [x["id"] for x in m.get("actions", [])]
+    check(m.get("mode") == "actions" and "move" in ids and "store" not in ids and ids[-1] == "original",
+          f"shell: storage extras off: the action menu {ids}")
+    b.press("cross", settle=4)
+    b.g.call("settings", apply="qol_storage_anywhere 1")
+
+
+def original_store_off(a, check):
+    """qol_storage_anywhere off: MENU3's misc action menu ends at Sort (Down from it wraps to Use, not to Send to storage)."""
+    a.g.call("settings", apply="qol_storage_anywhere 0")
+    a.o_open()
+    sort = discard_action(MISC_C) + 1 + 1
+    a.o_actions(MISC_C, 0, sort)
+    a.press("down")
+    got = a.o_action_index()
+    check(got in (None, 0), f"original: storage extras off: Down from Sort wraps to Use ({got})")
 
 
 def use_row(s):

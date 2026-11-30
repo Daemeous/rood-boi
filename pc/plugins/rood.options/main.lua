@@ -19,6 +19,7 @@ M.pages = {
       "qol_skip_charging_hold_mine", "qol_skip_charging_hold_enemy",
       "qol_fast_travel", "qol_fast_travel_cost", "qol_fast_travel_flat", "qol_fast_travel_scale",
       "qol_fast_travel_prompt",
+      "qol_storage_anywhere",
       "gameplay_walls", "gameplay_walls_ghost",
       "skip_intro",
       "save_states",

@@ -14,6 +14,10 @@ static pc_bag bag(void)
     return b;
 }
 
+extern int pc_qol_storage_anywhere; /* project_settings.cpp */
+
+int pc_storage_extras(void) { return pc_qol_storage_anywhere != 0; }
+
 int pc_storage_can_send(int category, int slot)
 {
     pc_store* s = pc_resident_get();

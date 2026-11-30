@@ -804,7 +804,7 @@ loop_1:
         availableActions[rowCount] = sortItems;
 
 #ifdef ROOD_PC
-        {
+        if (pc_storage_extras()) {
             /* Send to storage (PC), after Sort so the original's rows keep their places: the item into the journey's container;
              * greyed, with why, when it cannot go */
             int reason = pc_storage_can_send(itemCategory, index);
@@ -901,7 +901,8 @@ loop_1:
 
 #ifdef ROOD_PC
                 case storeItem:
-                    pc_storage_send(itemCategory, indices[selectedRow - 1] - 1);
+                    if (pc_storage_extras())
+                        pc_storage_send(itemCategory, indices[selectedRow - 1] - 1);
                     vs_mainMenu_initInformationBox();
                     vs_mainMenu_clearMenuExcept(3);
 

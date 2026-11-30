@@ -215,6 +215,7 @@ class Session:
     def __init__(self, name, out, card, env, shots):
         self.name, self.out, self.shots = name, out, shots
         self.g = launch_at("save_room", card=card, fast=True, log=out / f"{name}.log", extra_env=env)
+        self.g.call("settings", apply="qol_storage_anywhere 1")  # the extras are optional (off by default)
         self.inventory, self.indices = "vs_main_inventory", "vs_main_inventoryIndices"  # (byte images: card layout)
 
     def close(self):
@@ -701,6 +702,16 @@ def shell_session(b, s, check):
             b.shot("organize-store")
             b.press("circle", settle=4)
             b.wait(lambda: b.lt().get("rows", 0) < n or b.menu() != LOOT_MENU, 60, "the row is stored", step=2)
+        elif kind == "store_absent":  # the setting off: no store flag, no overflow, Organize without Send to storage
+            b.s_row(st[1])
+            row = b.lt()["list"][st[1]]
+            check(not row["fits"] and not row["store"] and b.lt().get("overflow", 0) == 0,
+                  f"{name}: row {st[1]} cannot be stored, Take all has no overflow ({row}, {b.lt().get('overflow')})")
+            b.press("circle", settle=4)
+            b.s_mode("organize")
+            check("store" not in b.lt().get("entries", []), f"{name}: Organize: {b.lt().get('entries')}")
+            b.press("cross", settle=4)
+            b.s_mode("list")
         elif kind in ("all_yes", "all_no", "all_cancel"):
             n = b.lt().get("rows")
             check(b.lt().get("overflow", 0) > 0, f"{name}: Take all would leave rows behind that storage can take "
@@ -996,6 +1007,13 @@ def plan(inv, idx, difficulty):
             s.g.call("resident", new=True)
         return prep
 
+    def with_store_off(fill):
+        """The same with the optional storage extras off."""
+        def prep(s):
+            with_store(fill)(s)
+            s.g.call("settings", apply="qol_storage_anywhere 0")
+        return prep
+
     if shields:
         sessions.append(("13 a shield disassembled", [Loot().shield(inv, shields[0])], False, fill_shields,
                          [("disassemble", 0), ("take", 1), ("leave_yes",)], dict(taken=1, unk2=1,
@@ -1009,6 +1027,9 @@ def plan(inv, idx, difficulty):
          [("all_no",), ("leave_yes",)], dict(taken=1, unk2=1, more={4: 1}, stored={})),
         ("17 take all asks, backed out", [Loot().armor(inv, a).misc((340, 5))], False, with_store(fill_misc),
          [("all_cancel",), ("leave_yes",)], dict(taken=0, unk2=0, stored={})),
+        # qol_storage_anywhere off (the default): no Send to storage row, Take all asks nothing and takes only what fits
+        ("18 storage extras off", [Loot().armor(inv, a).misc((340, 5))], False, with_store_off(fill_misc),
+         [("store_absent", 1), ("all",), ("leave_yes",)], dict(taken=1, unk2=1, more={4: 1}, stored={})),
     ]
     return sessions
 
