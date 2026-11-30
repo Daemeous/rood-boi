@@ -1412,6 +1412,7 @@ for source in [
     root / "pc/src/studio.cpp",
     root / "pc/src/studio_locate.cpp",
     root / "pc/src/studio_layers.cpp",
+    root / "pc/src/studio_brush.cpp",
     root / "pc/src/png_io.cpp",
     root / "pc/src/material_stack.cpp",
     root / "pc/src/material_stack_io.cpp",

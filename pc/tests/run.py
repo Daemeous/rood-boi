@@ -739,8 +739,10 @@ def suites(args, mode="egl"):
                  note="the material layer stack in rood-studio (RPC studio layers): open makes the summoned model's stack and its stack.json, "
                       "add gives distinct ID colours, fill and a preset put the maps in the renderer's live layer and hiding or deleting the layer takes "
                       "them away again, paint changes single texels, every edit autosaves, a stack of a model that does not exist is listed unplaced "
-                      "and left byte for byte as it was",
+                      "and left byte for byte as it was; the brushes (Fill island is exactly the island's rasterised texels, round dabs, a stroke is one undo entry) and "
+                      "the Texture and Split views' pictures differ from the Model view's",
                  sources=[TESTS / "studio_layers_smoke.py", TESTS / "material_stack_io_test.py", ROOT / "pc/src/studio_layers.cpp",
+                          ROOT / "pc/src/studio_brush.cpp", ROOT / "pc/src/studio_brush.h",
                           ROOT / "pc/src/studio_layers.h", ROOT / "pc/src/material_stack.cpp", ROOT / "pc/src/material_stack.h",
                           ROOT / "pc/src/material_stack_io.cpp", ROOT / "pc/src/png_io.cpp", ROOT / "pc/src/studio.cpp",
                           ROOT / "pc/assets/studio/studio.json", ROOT / "pc/assets/materials/paint-presets.json"]),

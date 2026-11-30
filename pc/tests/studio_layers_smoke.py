@@ -31,6 +31,57 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 import rood_rpc  # noqa: E402
 from rood_rpc import Game  # noqa: E402
 from material_stack_io_test import UNPLACED_KEY, disc_present, hashes, write_stack  # noqa: E402
+from photo_foundation_smoke import ppm  # noqa: E402
+
+import numpy as np  # noqa: E402
+from PIL import Image  # noqa: E402
+
+
+def islands(tris):
+    """The UV islands of triangles [(u0, v0, u1, v1, u2, v2)]: triangles joined by a shared edge (two equal corners), as lists of triangle indices."""
+    root = list(range(len(tris)))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+
+    edges = {}
+    for i, t in enumerate(tris):
+        c = [(t[0], t[1]), (t[2], t[3]), (t[4], t[5])]
+        for k in range(3):
+            a, b = c[k], c[(k + 1) % 3]
+            if a == b:
+                continue
+            key = (min(a, b), max(a, b))
+            if key in edges:
+                root[find(i)] = find(edges[key])
+            else:
+                edges[key] = i
+    groups = {}
+    for i in range(len(tris)):
+        groups.setdefault(find(i), []).append(i)
+    return list(groups.values())
+
+
+def raster(tris):
+    """The texels whose centre is inside or on the edge of one of the triangles."""
+    out = set()
+    for t in tris:
+        (ax, ay), (bx, by), (cx, cy) = (t[0], t[1]), (t[2], t[3]), (t[4], t[5])
+        area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        if area == 0:
+            continue
+        for y in range(min(ay, by, cy), max(ay, by, cy) + 1):
+            for x in range(min(ax, bx, cx), max(ax, bx, cx) + 1):
+                px, py = x + 0.5, y + 0.5
+                e = [((bx - ax) * (py - ay) - (by - ay) * (px - ax)), ((cx - bx) * (py - by) - (cy - by) * (px - bx)), ((ax - cx) * (py - cy) - (ay - cy) * (px - cx))]
+                if area < 0:
+                    e = [-v for v in e]
+                if min(e) >= 0 and 0 <= x < 256 and 0 <= y < 256:
+                    out.add((x, y))
+    return out
 
 
 def plane(reply):
@@ -40,7 +91,7 @@ def plane(reply):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path(tempfile.mkdtemp(prefix="studio_layers_")))
+    parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path(os.environ["ROOD_OUT"]) if os.environ.get("ROOD_OUT") else pathlib.Path(tempfile.mkdtemp(prefix="studio_layers_")))
     args = parser.parse_args()
     if not disc_present():
         print("skipped: no disc image")
@@ -152,6 +203,123 @@ def main():
         call("delete", layer=0)
         check(saved_layers() == 0, "delete: no layers left")
         check(live("metal") == before["metal"] and live("roughness") == before["roughness"], "every layer deleted: the live maps are the game's again")
+
+        # ---- the brushes (plan Task 6): Fill island, round dabs, a stroke as one undo entry, the Texture view
+        def mask_set(layer, page=0):
+            """The texels of the layer's mask (page 0) that are not 0, with their values: {(x, y): v}."""
+            out = {}
+            for ry in (0, 128):
+                for rx in (0, 128):
+                    w, h, d = plane(call("get_plane", layer=layer, target="mask", page=page, rect=[rx, ry, 128, 128]))
+                    for i, v in enumerate(d):
+                        if v:
+                            out[(rx + i % w, ry + i // w)] = v
+            return out
+
+        tris = [tuple(int(v) for v in t) for t in [call("uv_tris", page=0)["tris"][i:i + 6] for i in range(0, len(call("uv_tris", page=0)["tris"]), 6)]]
+        groups = islands(tris)
+        check(len(tris) > 20 and len(groups) > 2, f"uv_tris: {len(tris)} triangles in {len(groups)} islands on page 0")
+        # a small island that is not the biggest (a strap or a buckle): its rasterised texels are the expected mask
+        wanted = None
+        for grp in sorted(groups, key=len):
+            texels = raster([tris[i] for i in grp])
+            others = raster([tris[i] for g2 in groups if g2 is not grp for i in g2])
+            own = texels - others  # (texels only this island covers: a seed there is unambiguous)
+            if len(texels) >= 12 and own:
+                wanted = (texels, sorted(own)[len(own) // 2])
+                break
+        if check(wanted is not None, "an island with texels of its own to fill"):
+            texels, seed = wanted
+            call("add", name="brush test")
+            top = len(call("get")["layers"]["layers"]) - 1
+            call("fill", layer=top, target="mask", page=0, island=list(seed))
+            got = mask_set(top)
+            check(set(got) == texels and set(got.values()) == {255},
+                  f"fill island at {seed}: the mask is exactly the island's {len(texels)} rasterised texels (extra {len(set(got) - texels)}, missing {len(texels - set(got))})")
+            call("undo")
+            check(mask_set(top) == {}, "fill island: undone, the mask is empty again")
+            call("fill", layer=top, target="mask", page=0, island=list(seed), erase=True)
+            check(mask_set(top) == {}, "fill island with erase on an empty mask changes nothing")
+
+            def paint_dabs(dabs, **kw):
+                call("fill", layer=top, target="mask", page=0, value=255, rect=[0, 0, 256, 256], erase=True)  # (a clean mask)
+                return call("paint", layer=top, target="mask", page=0, dabs=dabs, **kw)
+
+            paint_dabs([[40.3, 50.7]], size=1, hardness=1, flow=1)
+            check(mask_set(top) == {(40, 50): 255}, "dab size 1, hardness 1, flow 1: one texel at 255")
+            paint_dabs([[100.5, 100.5]], size=5, hardness=1, flow=1)
+            got = mask_set(top)
+            check(got.get((100, 100)) == 255 and set(got.values()) == {255} and 15 <= len(got) <= 25, f"dab size 5 hard: a round disc of {len(got)} texels at 255")
+            check(all(abs(x - 100.5) ** 2 + abs(y - 100.5) ** 2 <= 2.6 ** 2 for x, y in [(k[0] + 0.5, k[1] + 0.5) for k in got]) and (98, 100) in got, "dab size 5: nothing outside the radius")
+            paint_dabs([[100.5, 100.5]], size=9, hardness=0, flow=1)
+            got = mask_set(top)
+            check(got[(100, 100)] == 255 and 0 < got[(103, 100)] < got[(101, 100)], "dab hardness 0: the coverage falls off from the centre")
+            paint_dabs([[100.5, 100.5]], size=3, hardness=1, flow=0.5)
+            got = mask_set(top)
+            check(got[(100, 100)] in (127, 128), f"dab flow 0.5: half strength ({got[(100, 100)]})")
+            # a stroke (begin, continue, continue, end) is one undo entry and is saved at the end
+            call("fill", layer=top, target="mask", page=0, value=255, rect=[0, 0, 256, 256], erase=True)
+            depth = call("get")["layers"]["undo_depth"]
+            call("paint", layer=top, target="mask", page=0, dabs=[[20.5, 20.5]], size=1, stroke="begin")
+            call("paint", layer=top, target="mask", page=0, dabs=[[21.5, 20.5], [22.5, 20.5]], size=1, stroke="continue")
+            call("paint", layer=top, target="mask", page=0, dabs=[[22.5, 30.5]], size=1, stroke="continue")
+            call("paint", stroke="end")
+            check(mask_set(top) == {(20, 20): 255, (21, 20): 255, (22, 20): 255, (22, 30): 255}, "a stroke of three calls paints all its texels")
+            check(call("get")["layers"]["undo_depth"] == depth + 1, "a stroke is one undo entry")
+            call("undo")
+            check(mask_set(top) == {}, "undo of the stroke takes every dab of it away")
+            call("redo")
+            check(len(mask_set(top)) == 4, "redo of the stroke puts them all back")
+            # an attribute painted by the brush: a painted texel of roughness takes the brush's value
+            call("set", layer=top, attr="roughness", flat=0.2, set=True)
+            call("paint", layer=top, target="roughness", page=0, dabs=[[60.5, 60.5]], size=1, value=230)
+            r = plane(call("get_plane", layer=top, target="roughness", page=0, rect=[56, 56, 8, 8]))
+            check(r[2][4 * 8 + 4] == 230 and sum(1 for v in r[2] if v) == 1, "the brush paints an attribute: one texel at the brush's value")
+            call("delete", layer=top)
+
+        # the Texture view differs from the Model view (pictures with the UI on: the panels and the texture are drawn by the overlay)
+        call("add", name="view test")
+        view_dir = args.out / "views"
+        view_dir.mkdir(exist_ok=True)
+
+        def shot(name):
+            p = view_dir / f"{name}.ppm"
+            p.unlink(missing_ok=True)
+            g.call("present_dump", path=str(p))
+            rood_rpc.wait_for_file(p, 30)
+            w, h, data = ppm(p)
+            a = np.frombuffer(data, np.uint8).reshape(h, w, 3)
+            Image.fromarray(a).save(view_dir / f"{name}.png")
+            p.unlink()
+            return a
+
+        g.call("studio", action="layers", op="view", view="model")
+        g.wait_presents(4)
+        model_pic = shot("model")
+        g.call("studio", action="layers", op="view", view="texture", tool="brush", target="mask")
+        g.wait_presents(4)
+        texture_pic = shot("texture")
+        g.call("studio", action="layers", op="view", view="split")
+        g.wait_presents(4)
+        split_pic = shot("split")
+        h, w = model_pic.shape[:2]
+        mid = (slice(0, h), slice(int(w * 0.25), int(w * 0.7)))  # the picture between the panels
+
+        def share(a, b):
+            return float((np.abs(a[mid].astype(int) - b[mid].astype(int)).max(axis=2) > 24).mean())
+
+        check(share(model_pic, texture_pic) > 0.05, f"the Texture view's picture differs from the Model view's ({share(model_pic, texture_pic):.2f} of the pixels between the panels)")
+        check(share(texture_pic, split_pic) > 0.02 and share(model_pic, split_pic) > 0.02, "the Split view differs from both")
+        shot_view = call("view")["view"]
+        check(shot_view["view"] == "split" and shot_view["tool"] == "brush", "view: the state is reported")
+        try:
+            call("view", mode="id")
+            check(False, "view mode id is not built yet")
+        except Exception as e:
+            check("Task 9" in str(e), "view mode id: says it is not built yet")
+        g.call("studio", action="layers", op="view", view="model", tool="off")
+        call("delete", layer=0)
+        check(saved_layers() == 0, "the view test layer is gone: no layers")
 
         # ---- undo and redo (plan Task 5): 7 edits (two adds so that the move is a real move) from the empty stack
         def snap():

@@ -755,6 +755,7 @@ void forward(float yaw, float pitch, float f[3])
     f[1] = -sinf(pitch);
     f[2] = cosf(pitch) * cosf(yaw);
 }
+float app_shift_px, app_height; // rood-studio's Split view: the model is shown this many window pixels to the right (negative: left) of the picture's centre
 // The eye for the orbit: the target, `zoom` x the fitting distance away, looking at it from yaw and elevation.
 void put_camera()
 {
@@ -1595,6 +1596,9 @@ static void controls_body()
                     ImGui::SetClipboardText(keys[0].c_str());
             }
         }
+        studio_layers::panel(app_mode);
+        if (studio_layers::take_redraw())
+            request();
         // the look
         if (const Json* looks = at("looks")) {
             std::string names;
@@ -2006,13 +2010,20 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
                 page = &ps;
         if (!page)
             out->pages.push_back({ t.page, t.clut, {} }), page = &out->pages.back();
+        studio_brush::UvTri uv;
+        memcpy(uv.uv, t.uv, sizeof uv.uv);
+        bool seen = false;
+        for (const studio_brush::UvTri& other : page->tris)
+            seen |= memcmp(&other, &uv, sizeof uv) == 0;
+        if (!seen)
+            page->tris.push_back(uv);
         if (!best)
             continue;
         bool known = false;
         for (const auto& s : page->slices)
             known |= s.key == best->key && s.box[0] == best->box[0] && s.box[1] == best->box[1];
         if (!known)
-            page->slices.push_back({ best->key, { best->box[0], best->box[1], best->box[2], best->box[3] } });
+            page->slices.push_back({ best->key, { best->box[0], best->box[1], best->box[2], best->box[3] }, best->page });
     }
     std::sort(out->pages.begin(), out->pages.end(), [](const auto& a, const auto& b) { return a.page != b.page ? a.page < b.page : a.clut < b.clut; });
     if (const Json* pal = at("layers.id_palette"); pal && pal->type == Json::Array)
@@ -2020,6 +2031,13 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
             if (c.type == Json::String && c.string.size() == 7 && c.string[0] == '#')
                 out->palette.push_back((uint32_t)strtoul(c.string.c_str() + 1, nullptr, 16));
     out->undo_limit = (int)num("layers.undo_limit", 200);
+    out->brush_max_size = num("layers.brush.max_size", 64), out->view_zoom_step = num("layers.view.zoom_step", 1.2f), out->view_max_zoom = num("layers.view.max_zoom", 48);
+    out->view_grid_zoom = num("layers.view.grid_zoom", 8), out->view_split = num("layers.view.split", 0.5f), out->view_mask_alpha = num("layers.view.mask_alpha", 0.55f);
+    out->panel_rows = (int)num("layers.panel.list_rows", 6);
+    if (const Json* bg = at("layers.view.background"); bg && bg->type == Json::Array && bg->items.size() == 3)
+        for (int k = 0; k < 3; k++)
+            out->view_background[k] = (float)bg->items[(size_t)k].number / 255.0f;
+    out->brush_size = num("layers.brush.size", 3), out->brush_hardness = num("layers.brush.hardness", 0.8f), out->brush_flow = num("layers.brush.flow", 1);
     return true;
 }
 bool studio_layers_key_known(const std::string& key) { return find_key(key) != nullptr; }
@@ -2383,6 +2401,13 @@ extern "C" int pc_studio_app_frame(pc_studio_app_view* v)
     v->yaw = (camera.yaw + num("model.facing", 0) * 360.0f / 4096) * pi / 180, v->pitch = -camera.elevation * pi / 180;
     v->distance = camera.distance * camera.zoom, v->fov = camera.fov;
     memcpy(v->target, camera.target, sizeof v->target);
+    if (app_shift_px != 0 && app_height > 0) { // the Split view: the picture moved sideways by that many pixels, as a pan does
+        float f[3];
+        forward(v->yaw, v->pitch, f);
+        float r[3] = { f[2], 0, -f[0] }, rl = sqrtf(r[0] * r[0] + r[2] * r[2]), pixel = 2 * v->distance * tanf(camera.fov * 0.5f * PI_F / 180) / app_height;
+        for (int k = 0; k < 3; k++)
+            v->target[k] -= r[k] / (rl > 1e-6f ? rl : 1) * app_shift_px * pixel;
+    }
     v->framed = framed;
     v->rig = (int)num("model.rig", 0);
     v->hold = current && current->kind == "character" ? (int)num("model.hold", -1) : -1, v->hold_material = (int)num("model.hold_material", 0);
@@ -2478,8 +2503,21 @@ static void app_screen()
         controls_body();
     }
     ImGui::End();
-    // the picture: the pointer over it (no panel under it) moves the camera
-    if (!io.WantCaptureMouse && current) {
+    // the texture view (Texture, or the right of Split) takes the pointer over it; else the pointer over the picture (no panel under it) moves the camera
+    {
+        float tx0, want = 0;
+        if (studio_layers::split_start(left, W - right, &tx0))
+            want = (left + tx0) * 0.5f - W * 0.5f;
+        if (want != app_shift_px || H != app_height) {
+            app_shift_px = want, app_height = H;
+            put_camera();
+            request();
+        }
+    }
+    const bool texture_owns = current && studio_layers::viewport(left, 0, W - right, H, !io.WantCaptureMouse);
+    if (studio_layers::take_redraw())
+        request();
+    if (!io.WantCaptureMouse && current && !texture_owns) {
         bool moved = false;
         if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2)) {
             camera.yaw -= io.MouseDelta.x * 0.4f;

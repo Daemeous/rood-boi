@@ -8,9 +8,12 @@
 #include <array>
 #include <filesystem>
 #include <deque>
+#include <cmath>
 #include <map>
 
 #include "emissive.h"
+#include "emissive_internal.h"
+#include "imgui.h"
 #include "material_stack.h"
 #include "materials.h"
 
@@ -21,6 +24,9 @@ namespace studio_layers {
 namespace {
 
 const int PAGE = 256; /* a texture page is 256 x 256 texels */
+
+bool presets_loaded;
+bool g_redraw; /* an edit was made through the panel or a stroke: the studio draws the picture again (take_redraw) */
 
 /* One undo entry. It keeps only what the edit touched: a whole layer (add, duplicate, delete, set, preset: before and after) or,
  * for a stroke or fill, the rectangle of the one plane (or the value and painted planes of one attribute) it changed. */
@@ -35,6 +41,21 @@ struct Edit {
     bool b_set = false, a_set = false;                         /* rect: the attribute's `set` */
 };
 
+/* What the studio shows and paints with (the panel's and RPC `view`'s): not part of the stack, not saved. */
+struct ViewState {
+    enum { model, texture, split } view = model;
+    int page = 0;
+    int display = 0;  /* 0 lit; 1 ID colours and 2 Channel are plan Task 9 */
+    enum { off, brush, island } tool = off;
+    int target = -1;  /* what the brush paints: -1 the mask, else an attribute */
+    bool erase = false;
+    float size = 3, hardness = 0.8f, flow = 1, value = 0.5f; /* the brush (value: an attribute's painted value, 0..1) */
+    bool brush_set = false;
+    int layer = 0;    /* the selected layer */
+    float zoom = 1, pan[2] = { 0, 0 }; /* the texture view: 1 fits the page; pan in window pixels */
+    std::string message;
+} V;
+
 struct State {
     bool open = false;
     ModelSource src;
@@ -45,6 +66,9 @@ struct State {
     std::vector<char> pushed_rgb;            /* per page: a live emissive_rgb map is set for its slices */
     bool dirty = false;                       /* edits since the last bake (no bake yet: since the stack was made) */
     std::string save_error;
+    bool stroke_open = false; /* the newest history entry is a stroke whose later dabs join it */
+    int last_changed = 0;     /* the texels the latest paint or fill reached */
+    unsigned serial = 0;      /* grows with every change of a layer's data (the panel's cached numbers follow it) */
     std::deque<Edit> undo, redo; /* the edit history (oldest first in undo; the newest undone edit last in redo) */
 } S;
 
@@ -223,11 +247,13 @@ void push_page(int p)
 
 void refresh(int p, Rect r)
 {
+    S.serial++;
     evaluate_rect(S.stack, p, r, S.evaluated[p]);
     push_page(p);
 }
 void refresh_all()
 {
+    S.serial++;
     for (int p = 0; p < (int)S.stack.pages.size(); p++)
         refresh(p, { 0, 0, PAGE, PAGE });
 }
@@ -339,6 +365,22 @@ uint32_t next_colour()
     return pal[S.stack.layers.size() % pal.size()];
 }
 
+/* How many texels of all pages the layer's mask covers at all; whether an attribute has painted texels. */
+int mask_texels(const Layer& l)
+{
+    long n = 0;
+    for (const Plane& m : l.mask)
+        n += std::count_if(m.v.begin(), m.v.end(), [](uint8_t v) { return v != 0; });
+    return (int)n;
+}
+bool painted(const AttrState& st)
+{
+    for (const Plane& t : st.touched)
+        if (std::any_of(t.v.begin(), t.v.end(), [](uint8_t v) { return v != 0; }))
+            return true;
+    return false;
+}
+
 std::string summary()
 {
     Json j = Json::object();
@@ -366,11 +408,13 @@ std::string summary()
         o.set("opacity", Json::num(l.opacity));
         o.set("blend", Json::str(blend_name(l.blend)));
         o.set("mask_mode", Json::str(mask_mode_name(l.mask_mode)));
+        o.set("mask_texels", Json::num(mask_texels(l)));
         Json attrs = Json::object();
         for (int a = 0; a < ATTRS; a++) {
             Json st = Json::object();
             st.set("set", Json::boolean_(l.attr[a].set));
             st.set("flat", Json::num(l.attr[a].flat));
+            st.set("painted", Json::boolean_(painted(l.attr[a])));
             attrs.set(attr_name((Attr)a), st);
         }
         o.set("attrs", attrs);
@@ -382,6 +426,7 @@ std::string summary()
     }
     j.set("layers", layers);
     j.set("dirty", Json::boolean_(S.dirty));
+    j.set("last_changed", Json::num(S.last_changed));
     j.set("undo_depth", Json::num((double)S.undo.size()));
     j.set("redo_depth", Json::num((double)S.redo.size()));
     if (!S.undo.empty())
@@ -458,6 +503,11 @@ std::string open_stack()
     S.pushed.assign(S.stack.pages.size(), std::array<bool, ATTRS>{ false, false, false, false });
     S.pushed_rgb.assign(S.stack.pages.size(), 0);
     S.open = true;
+    presets_loaded = false;
+    if (!V.brush_set)
+        V.size = S.src.brush_size, V.hardness = S.src.brush_hardness, V.flow = S.src.brush_flow, V.brush_set = true;
+    V.page = std::min(V.page, (int)S.stack.pages.size() - 1);
+    V.layer = std::min(V.layer, std::max((int)S.stack.layers.size() - 1, 0));
     refresh_all();
     return "";
 }
@@ -587,6 +637,77 @@ std::string plane_reply(const Json& params, const uint8_t* data, int w, int h, c
     return "";
 }
 
+std::string view_rpc(const Json& p, std::string* result)
+{
+    if (std::string v = text(p, "view"); !v.empty()) {
+        if (v == "model")
+            V.view = ViewState::model;
+        else if (v == "texture")
+            V.view = ViewState::texture;
+        else if (v == "split")
+            V.view = ViewState::split;
+        else
+            return "view: model, texture or split";
+    }
+    if (std::string m = text(p, "mode"); !m.empty()) {
+        if (m != "lit")
+            return "mode: only lit is built (ID colours and Channel are plan Task 9)";
+        V.display = 0;
+    }
+    if (std::string t = text(p, "tool"); !t.empty()) {
+        if (t == "off" || t == "none")
+            V.tool = ViewState::off;
+        else if (t == "brush")
+            V.tool = ViewState::brush;
+        else if (t == "island")
+            V.tool = ViewState::island;
+        else
+            return "tool: off, brush or island";
+    }
+    if (std::string t = text(p, "target"); !t.empty()) {
+        if (t == "mask")
+            V.target = -1;
+        else if (!attr_of(t, &V.target))
+            return "target: mask, roughness, metal, height or emissive";
+    }
+    double v;
+    if (number(p, "page", &v))
+        V.page = std::max(0, S.open ? std::min((int)v, (int)S.stack.pages.size() - 1) : (int)v);
+    if (number(p, "layer", &v))
+        V.layer = std::max(0, S.open ? std::min((int)v, std::max((int)S.stack.layers.size() - 1, 0)) : (int)v);
+    if (number(p, "size", &v))
+        V.size = (float)std::max(v, 0.0), V.brush_set = true;
+    if (number(p, "hardness", &v))
+        V.hardness = (float)std::min(std::max(v, 0.0), 1.0), V.brush_set = true;
+    if (number(p, "flow", &v))
+        V.flow = (float)std::min(std::max(v, 0.0), 1.0), V.brush_set = true;
+    if (number(p, "value", &v))
+        V.value = (float)std::min(std::max(v, 0.0), 1.0);
+    if (number(p, "zoom", &v))
+        V.zoom = (float)std::max(v, 0.01);
+    if (const Json* pan = p.get("pan"); pan && pan->type == Json::Array && pan->items.size() == 2)
+        V.pan[0] = (float)pan->items[0].number, V.pan[1] = (float)pan->items[1].number;
+    if (p.get("erase"))
+        V.erase = flag(p, "erase", false);
+    static const char* const views[] = { "model", "texture", "split" };
+    static const char* const tools[] = { "off", "brush", "island" };
+    Json j = Json::object();
+    j.set("view", Json::str(views[V.view]));
+    j.set("mode", Json::str(V.display == 0 ? "lit" : V.display == 1 ? "id" : "channel"));
+    j.set("tool", Json::str(tools[V.tool]));
+    j.set("target", Json::str(V.target < 0 ? "mask" : attr_name((Attr)V.target)));
+    j.set("page", Json::num(V.page));
+    j.set("layer", Json::num(V.layer));
+    j.set("erase", Json::boolean_(V.erase));
+    j.set("size", Json::num(V.size));
+    j.set("hardness", Json::num(V.hardness));
+    j.set("flow", Json::num(V.flow));
+    j.set("value", Json::num(V.value));
+    j.set("zoom", Json::num(V.zoom));
+    *result = ",\"view\":" + compact(j);
+    return "";
+}
+
 std::string op_set(const Json& p, int li)
 {
     Layer& l = S.stack.layers[li];
@@ -624,6 +745,66 @@ std::string op_set(const Json& p, int li)
     return "";
 }
 
+/* The texels of a stroke or fill: (x, y, coverage) from `texels` ([[x, y, value]]: the value is the coverage), `dabs` ([[u, v], ...] with size,
+ * hardness, flow: the round brush of studio_brush, the strongest coverage where dabs overlap), `island` ([x, y]: the UV island at the texel) or
+ * `rect`; fill without them is the whole page. */
+std::string brush_texels(const Json& p, int page, bool fill, double value, std::vector<std::array<int, 3>>* out, bool* soft)
+{
+    auto clamp255 = [](double v) { return (int)std::min(std::max(v, 0.0), 255.0); };
+    *soft = false;
+    if (const Json* dabs = p.get("dabs")) {
+        if (dabs->type != Json::Array)
+            return "dabs: [[u, v], ...] in texels";
+        double size = S.src.brush_size, hard = S.src.brush_hardness, flow = S.src.brush_flow;
+        number(p, "size", &size), number(p, "hardness", &hard), number(p, "flow", &flow);
+        std::map<std::pair<int, int>, int> best;
+        for (const Json& d : dabs->items) {
+            if (d.type != Json::Array || d.items.size() < 2)
+                return "dabs: [[u, v], ...] in texels";
+            for (const studio_brush::Texel& t : studio_brush::dab_2d((float)d.items[0].number, (float)d.items[1].number, (float)size, (float)hard, (float)flow)) {
+                int& c = best[{ t.x, t.y }];
+                c = std::max(c, t.cover);
+            }
+        }
+        for (const auto& kv : best)
+            out->push_back({ kv.first.first, kv.first.second, kv.second });
+        *soft = true;
+        return "";
+    }
+    if (!fill) {
+        const Json* texels = p.get("texels");
+        if (!texels || texels->type != Json::Array)
+            return "texels: [[x, y, value 0..255], ...] (or dabs: [[u, v], ...])";
+        for (const Json& t : texels->items) {
+            if (t.type != Json::Array || t.items.size() < 2)
+                return "texels: [[x, y, value 0..255], ...]";
+            int x = (int)t.items[0].number, y = (int)t.items[1].number;
+            if (x >= 0 && y >= 0 && x < PAGE && y < PAGE)
+                out->push_back({ x, y, t.items.size() > 2 ? clamp255(t.items[2].number) : 255 });
+        }
+        return "";
+    }
+    if (const Json* isl = p.get("island")) {
+        if (isl->type != Json::Array || isl->items.size() != 2)
+            return "island: [x, y], a texel of the page";
+        for (const auto& t : studio_brush::island(S.src.pages[S.source_page[page]].tris, (int)isl->items[0].number, (int)isl->items[1].number))
+            out->push_back({ t.first, t.second, clamp255(value) });
+        if (out->empty())
+            return "island: no triangle of the model is at that texel of the page";
+        return "";
+    }
+    int rx = 0, ry = 0, rw = PAGE, rh = PAGE;
+    if (const Json* r = p.get("rect")) {
+        if (r->type != Json::Array || r->items.size() != 4)
+            return "rect: [x, y, w, h]";
+        rx = (int)r->items[0].number, ry = (int)r->items[1].number, rw = (int)r->items[2].number, rh = (int)r->items[3].number;
+    }
+    for (int y = std::max(ry, 0); y < std::min(ry + rh, PAGE); y++)
+        for (int x = std::max(rx, 0); x < std::min(rx + rw, PAGE); x++)
+            out->push_back({ x, y, clamp255(value) });
+    return "";
+}
+
 std::string op_paint(const Json& p, bool fill, Edit* rec)
 {
     int li, pi;
@@ -637,51 +818,41 @@ std::string op_paint(const Json& p, bool fill, Edit* rec)
     if (target != "mask" && !attr_of(target, &a))
         return "target: mask, roughness, metal, height or emissive";
     bool erase = flag(p, "erase", false);
+    double value = 255;
+    number(p, "value", &value);
+    std::vector<std::array<int, 3>> list;
+    bool soft = false;
+    if (std::string e = brush_texels(p, pi, fill, value, &list, &soft); !e.empty())
+        return e;
     Plane& mask = l.mask[pi];
     const Plane b_main = a < 0 ? mask : l.attr[a].value[pi], b_touched = a < 0 ? Plane() : l.attr[a].touched[pi];
     const bool b_set = a < 0 ? false : l.attr[a].set;
     int x0 = PAGE, y0 = PAGE, x1 = -1, y1 = -1;
-    auto touch = [&](int x, int y, int value) {
+    auto touch = [&](int x, int y, int v) {
         size_t i = (size_t)y * PAGE + x;
         if (a < 0) {
             int old = mask.v[i];
-            mask.v[i] = (uint8_t)(erase ? old * (255 - value) / 255 : std::max(old, value));
+            mask.v[i] = (uint8_t)(erase ? old * (255 - v) / 255 : std::max(old, v));
         } else {
             AttrState& st = l.attr[a];
             st.touched[pi].v[i] = erase ? 0 : 255;
             if (!erase)
-                st.value[pi].v[i] = (uint8_t)value;
+                st.value[pi].v[i] = (uint8_t)v;
         }
         x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x), y1 = std::max(y1, y);
     };
-    auto clamp255 = [](double v) { return (int)std::min(std::max(v, 0.0), 255.0 + 0.0); };
-    if (!fill) {
-        const Json* texels = p.get("texels");
-        if (!texels || texels->type != Json::Array)
-            return "texels: [[x, y, value 0..255], ...]";
-        for (const Json& t : texels->items) {
-            if (t.type != Json::Array || t.items.size() < 2)
-                return "texels: [[x, y, value 0..255], ...]";
-            int x = (int)t.items[0].number, y = (int)t.items[1].number;
-            if (x < 0 || y < 0 || x >= PAGE || y >= PAGE)
+    for (const auto& t : list) {
+        if (a >= 0 && soft) { /* a brush moves a painted attribute toward the brush's value by its coverage; erasing takes the paint off where it is half or more */
+            const AttrState& st = l.attr[a];
+            double old = st.touched[pi].v[(size_t)t[1] * PAGE + t[0]] ? st.value[pi].v[(size_t)t[1] * PAGE + t[0]] : st.flat * 255.0;
+            if (erase && t[2] < 128)
                 continue;
-            touch(x, y, t.items.size() > 2 ? clamp255(t.items[2].number) : 255);
+            touch(t[0], t[1], (int)lround(old + (std::min(std::max(value, 0.0), 255.0) - old) * t[2] / 255.0));
+        } else {
+            touch(t[0], t[1], t[2]);
         }
-    } else {
-        if (p.get("island"))
-            return "fill island: not built yet (the studio's brush work, plan Task 6)";
-        int rx = 0, ry = 0, rw = PAGE, rh = PAGE;
-        if (const Json* r = p.get("rect")) {
-            if (r->type != Json::Array || r->items.size() != 4)
-                return "rect: [x, y, w, h]";
-            rx = (int)r->items[0].number, ry = (int)r->items[1].number, rw = (int)r->items[2].number, rh = (int)r->items[3].number;
-        }
-        double value = 255;
-        number(p, "value", &value);
-        for (int y = std::max(ry, 0); y < std::min(ry + rh, PAGE); y++)
-            for (int x = std::max(rx, 0); x < std::min(rx + rw, PAGE); x++)
-                touch(x, y, clamp255(value));
     }
+    S.last_changed = x1 < 0 ? 0 : (int)list.size();
     if (a >= 0 && x1 >= 0 && !erase)
         l.attr[a].set = true;
     if (x1 >= 0) {
@@ -696,6 +867,28 @@ std::string op_paint(const Json& p, bool fill, Edit* rec)
             rec->a_set = l.attr[a].set;
         }
         rec->label = std::string(fill ? "Fill " : "Paint ") + (a < 0 ? "mask" : attr_name((Attr)a)) + " of " + l.name;
+        /* a stroke's later dabs join its first edit: one undo entry for the whole drag */
+        if (text(p, "stroke") == "continue" && S.stroke_open && !S.undo.empty()) {
+            Edit& prev = S.undo.back();
+            if (prev.kind == Edit::rect && prev.layer == li && prev.page == pi && prev.attr == a) {
+                Rect u = { std::min(prev.r.x, r.x), std::min(prev.r.y, r.y), 0, 0 };
+                u.w = std::max(prev.r.x + prev.r.w, r.x + r.w) - u.x, u.h = std::max(prev.r.y + prev.r.h, r.y + r.h) - u.y;
+                Edit merged = *rec;
+                merged.label = prev.label, merged.r = u, merged.b_set = prev.b_set;
+                Plane before = b_main;
+                paste(before, prev.r, prev.b_main);
+                crop(before, u, &merged.b_main);
+                crop(a < 0 ? mask : l.attr[a].value[pi], u, &merged.a_main);
+                if (a >= 0) {
+                    Plane before_t = b_touched;
+                    paste(before_t, prev.r, prev.b_touched);
+                    crop(before_t, u, &merged.b_touched);
+                    crop(l.attr[a].touched[pi], u, &merged.a_touched);
+                }
+                prev = std::move(merged);
+                rec->label.clear(); /* (already in the history) */
+            }
+        }
     } else {
         rec->label.clear(); /* (no texel changed: no entry) */
     }
@@ -822,6 +1015,7 @@ std::string step(bool redo, std::string* label)
     std::deque<Edit>& from = redo ? S.redo : S.undo;
     if (from.empty())
         return redo ? "nothing to redo" : "nothing to undo";
+    S.stroke_open = false;
     Edit e = std::move(from.back());
     from.pop_back();
     apply(e, redo);
@@ -860,8 +1054,14 @@ std::string rpc(const Json& params, std::string* result)
         *result = ",\"layers\":" + summary();
         return "";
     }
+    if (op == "view") /* the studio's view and brush state: the panel's own (it needs no open stack) */
+        return view_rpc(params, result);
     if (!S.open)
         return "no stack is open: layers {op: open} first (the summoned model's stack)";
+    if (op != "paint" && op != "fill")
+        S.stroke_open = false;
+    if (op != "get" && op != "summary" && op != "get_plane" && op != "uv_tris")
+        g_redraw = true;
     std::string error;
     int li = -1;
     if (op == "get" || op == "summary") {
@@ -947,12 +1147,36 @@ std::string rpc(const Json& params, std::string* result)
         refresh_all();
         error = commit();
     } else if (op == "paint" || op == "fill") {
-        Edit rec;
-        if (std::string e = op_paint(params, op == "fill", &rec); !e.empty())
+        const std::string stroke = text(params, "stroke"); /* begin, continue (joins the begin's undo entry) or end (saves): a drag's dabs are saved once */
+        if (stroke == "end") {
+            S.stroke_open = false;
+            error = commit();
+        } else {
+            Edit rec;
+            if (std::string e = op_paint(params, op == "fill", &rec); !e.empty())
+                return e;
+            if (!rec.label.empty())
+                record(std::move(rec));
+            if (!stroke.empty()) {
+                S.stroke_open = true;
+                S.dirty = true;
+            } else {
+                error = commit();
+            }
+        }
+    } else if (op == "uv_tris") { /* the model's triangles on a page, as [u0, v0, u1, v1, u2, v2] each (what Fill island works from) */
+        int pi;
+        if (std::string e = page_index(params, &pi); !e.empty())
             return e;
-        if (!rec.label.empty())
-            record(std::move(rec));
-        error = commit();
+        const std::vector<studio_brush::UvTri>& tris = S.src.pages[S.source_page[pi]].tris;
+        if (tris.size() > 4000)
+            return "uv_tris: more triangles than one reply holds";
+        Json list = Json::array();
+        for (const studio_brush::UvTri& t : tris)
+            for (int k = 0; k < 3; k++)
+                list.items.push_back(Json::num(t.uv[k][0])), list.items.push_back(Json::num(t.uv[k][1]));
+        *result = ",\"tris\":" + compact(list);
+        return "";
     } else if (op == "get_plane") {
         int pi, a = -1;
         std::string target = text(params, "target");
@@ -994,10 +1218,602 @@ std::string rpc(const Json& params, std::string* result)
         *result = ",\"label\":" + compact(Json::str(label)) + ",\"layers\":" + summary();
         return S.save_error.empty() ? "" : "the edit is made but the stack could not be saved: " + S.save_error;
     } else {
-        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, fill, get_plane, bake, undo, redo";
+        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, fill, uv_tris, get_plane, view, bake, undo, redo";
     }
     *result = ",\"layers\":" + summary();
     return error;
+}
+
+/* ------------------------------------------------------------------ the panel and the texture view (Dear ImGui) */
+
+namespace {
+
+/* The call an edit of the panel or the viewport makes: the same ops the RPC has. */
+std::string call(const char* op, Json params = Json::object())
+{
+    params.set("op", Json::str(op));
+    std::string result;
+    std::string error = rpc(params, &result);
+    V.message = error;
+    return error;
+}
+Json layer_params(int layer)
+{
+    Json j = Json::object();
+    j.set("layer", Json::num(layer));
+    return j;
+}
+
+/* The page's texture as colours (ABGR, alpha 0 where no texture of the model lies) for the texture view. */
+struct TextureCache {
+    std::string key;
+    int page = -1;
+    size_t slices = 0;
+    std::vector<uint32_t> texel;
+    int wait = 0;
+} T;
+
+void ensure_texture()
+{
+    if (V.page < 0 || V.page >= (int)S.source_page.size())
+        return;
+    const PageSource& ps = S.src.pages[S.source_page[V.page]];
+    if (T.key == S.src.key && T.page == V.page && T.slices == ps.slices.size() && !T.texel.empty())
+        return;
+    if (T.key == S.src.key && T.page == V.page && T.slices == ps.slices.size() && T.wait-- > 0)
+        return; /* (the game had no texels yet: asked again in a moment) */
+    T.key = S.src.key, T.page = V.page, T.slices = ps.slices.size(), T.wait = 30;
+    T.texel.assign((size_t)PAGE * PAGE, 0);
+    std::vector<Slice> slices = ps.slices;
+    std::stable_sort(slices.begin(), slices.end(), [](const Slice& a, const Slice& b) {
+        return (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) > (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]);
+    });
+    bool any = false;
+    for (const Slice& s : slices) {
+        uint8_t box[4] = { (uint8_t)s.box[0], (uint8_t)s.box[1], (uint8_t)s.box[2], (uint8_t)s.box[3] };
+        int bw = s.box[2] - s.box[0] + 1, bh = s.box[3] - s.box[1] + 1;
+        std::vector<uint8_t> rgba = emissive::texture_rgba_box(s.tpage, (unsigned)ps.clut, box);
+        if (rgba.size() < (size_t)bw * bh * 4)
+            continue;
+        any = true;
+        for (int y = 0; y < bh; y++)
+            for (int x = 0; x < bw; x++) {
+                int px = s.box[0] + x, py = s.box[1] + y;
+                const uint8_t* c = &rgba[((size_t)y * bw + x) * 4];
+                if (px < PAGE && py < PAGE && c[3])
+                    T.texel[(size_t)py * PAGE + px] = IM_COL32(c[0], c[1], c[2], 255);
+            }
+    }
+    if (!any)
+        T.texel.clear(); /* (not ready: tried again) */
+}
+
+struct Geometry {
+    float x0, y0, x1, y1, scale, ox, oy; /* the texture's rectangle in the window; origin of texel (0, 0) */
+};
+Geometry geometry(float x0, float y0, float x1, float y1)
+{
+    Geometry g;
+    g.x0 = x0, g.y0 = y0, g.x1 = x1, g.y1 = y1;
+    float fit = std::min(x1 - x0, y1 - y0) * 0.92f / PAGE;
+    g.scale = fit * V.zoom;
+    g.ox = (x0 + x1) * 0.5f + V.pan[0] - PAGE * 0.5f * g.scale;
+    g.oy = (y0 + y1) * 0.5f + V.pan[1] - PAGE * 0.5f * g.scale;
+    return g;
+}
+
+void draw_texture(ImDrawList* d, const Geometry& g)
+{
+    ensure_texture();
+    d->PushClipRect(ImVec2(g.x0, g.y0), ImVec2(g.x1, g.y1), true);
+    const float bg0 = std::max(g.scale, 0.0001f);
+    const Layer* layer = V.layer >= 0 && V.layer < (int)S.stack.layers.size() ? &S.stack.layers[V.layer] : nullptr;
+    const Plane* mask = layer && V.page < (int)layer->mask.size() ? &layer->mask[V.page] : nullptr;
+    const uint32_t id = layer ? layer->id_colour : 0;
+    const float alpha = S.src.view_mask_alpha;
+    int xa = std::max(0, (int)floorf((g.x0 - g.ox) / bg0)), xb = std::min(PAGE, (int)ceilf((g.x1 - g.ox) / bg0));
+    int ya = std::max(0, (int)floorf((g.y0 - g.oy) / bg0)), yb = std::min(PAGE, (int)ceilf((g.y1 - g.oy) / bg0));
+    for (int y = ya; y < yb; y++) {
+        int x = xa;
+        while (x < xb) {
+            auto colour = [&](int px) -> uint32_t {
+                uint32_t base = T.texel.empty() ? 0 : T.texel[(size_t)y * PAGE + px];
+                int m = mask ? mask->v[(size_t)y * PAGE + px] : 0;
+                if (!m)
+                    return base;
+                float a = alpha * m / 255.0f;
+                float br = base ? (base & 255) : 24, bgc = base ? (base >> 8 & 255) : 24, bb = base ? (base >> 16 & 255) : 24;
+                float r = br + ((id >> 16 & 255) - br) * a, gg = bgc + ((id >> 8 & 255) - bgc) * a, b = bb + ((id & 255) - bb) * a;
+                return IM_COL32((int)r, (int)gg, (int)b, 255);
+            };
+            uint32_t c = colour(x);
+            int run = 1;
+            while (x + run < xb && colour(x + run) == c)
+                run++;
+            if (c)
+                d->AddRectFilled(ImVec2(g.ox + x * g.scale, g.oy + y * g.scale), ImVec2(g.ox + (x + run) * g.scale, g.oy + (y + 1) * g.scale), c);
+            x += run;
+        }
+    }
+    if (g.scale >= S.src.view_grid_zoom) {
+        const ImU32 line = IM_COL32(255, 255, 255, 28);
+        for (int x = xa; x <= xb; x++)
+            d->AddLine(ImVec2(g.ox + x * g.scale, std::max(g.y0, g.oy)), ImVec2(g.ox + x * g.scale, std::min(g.y1, g.oy + PAGE * g.scale)), line);
+        for (int y = ya; y <= yb; y++)
+            d->AddLine(ImVec2(std::max(g.x0, g.ox), g.oy + y * g.scale), ImVec2(std::min(g.x1, g.ox + PAGE * g.scale), g.oy + y * g.scale), line);
+    }
+    d->AddRect(ImVec2(g.ox, g.oy), ImVec2(g.ox + PAGE * g.scale, g.oy + PAGE * g.scale), IM_COL32(255, 255, 255, 90));
+    d->PopClipRect();
+}
+
+/* The dabs of a stroke from the last point to this one, spaced by a fraction of the brush so a fast drag leaves no gaps. */
+Json stroke_dabs(float u0, float v0, float u1, float v1, bool first)
+{
+    Json list = Json::array();
+    auto add = [&](float u, float v) {
+        Json p = Json::array();
+        p.items.push_back(Json::num(u)), p.items.push_back(Json::num(v));
+        list.items.push_back(p);
+    };
+    float length = hypotf(u1 - u0, v1 - v0), spacing = std::max(0.25f, V.size * 0.25f);
+    int steps = first ? 0 : std::min(400, (int)(length / spacing));
+    for (int i = first ? 0 : 1; i <= steps; i++)
+        add(u0 + (u1 - u0) * i / std::max(steps, 1), v0 + (v1 - v0) * i / std::max(steps, 1));
+    if (first || steps == 0 || length / spacing > steps)
+        add(u1, v1);
+    return list;
+}
+
+} // namespace
+
+bool split_start(float x0, float x1, float* texture_x0)
+{
+    if (!S.open || V.view != ViewState::split)
+        return false;
+    *texture_x0 = x0 + (x1 - x0) * (1 - S.src.view_split);
+    return true;
+}
+
+bool take_redraw()
+{
+    bool r = g_redraw;
+    g_redraw = false;
+    return r;
+}
+
+bool viewport(float x0, float y0, float x1, float y1, bool pointer_free)
+{
+    static bool stroking;
+    static float last_u, last_v;
+    ImGuiIO& io = ImGui::GetIO();
+    if (!S.open || V.view == ViewState::model || S.stack.pages.empty()) {
+        if (stroking)
+            call("paint", [] { Json j = Json::object(); j.set("stroke", Json::str("end")); return j; }()), stroking = false;
+        return false;
+    }
+    float tx0 = V.view == ViewState::split ? x0 + (x1 - x0) * (1 - S.src.view_split) : x0;
+    V.page = std::min(std::max(V.page, 0), (int)S.stack.pages.size() - 1);
+    ImDrawList* d = ImGui::GetBackgroundDrawList();
+    const float* bgc = S.src.view_background;
+    d->AddRectFilled(ImVec2(tx0, y0), ImVec2(x1, y1), IM_COL32((int)(bgc[0] * 255), (int)(bgc[1] * 255), (int)(bgc[2] * 255), 255));
+    Geometry g = geometry(tx0, y0, x1, y1);
+    draw_texture(d, g);
+    const ImVec2 m = io.MousePos;
+    const bool inside = m.x >= tx0 && m.x < x1 && m.y >= y0 && m.y < y1;
+    const bool over = inside && pointer_free;
+    float u = (m.x - g.ox) / g.scale, v = (m.y - g.oy) / g.scale;
+    if (over && V.tool == ViewState::brush) {
+        float r = std::max(V.size * 0.5f, 0.5f) * g.scale;
+        d->AddCircle(m, r, IM_COL32(255, 255, 255, 200), 32);
+    } else if (over && V.tool == ViewState::island) {
+        d->AddCircle(m, 4, IM_COL32(255, 255, 255, 220), 12);
+    }
+    if (over) { /* wheel zooms about the pointer, middle drag pans */
+        if (io.MouseWheel != 0) {
+            float before = V.zoom;
+            V.zoom = std::min(std::max(V.zoom * powf(S.src.view_zoom_step, io.MouseWheel), 0.2f), S.src.view_max_zoom);
+            if (V.zoom != before) {
+                Geometry n = geometry(tx0, y0, x1, y1);
+                V.pan[0] += m.x - (n.ox + u * n.scale), V.pan[1] += m.y - (n.oy + v * n.scale);
+            }
+        }
+    }
+    if (inside && ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0))
+        V.pan[0] += io.MouseDelta.x, V.pan[1] += io.MouseDelta.y;
+    const bool layer_ok = V.layer >= 0 && V.layer < (int)S.stack.layers.size();
+    const char* target = V.target < 0 ? "mask" : attr_name((Attr)V.target);
+    auto base = [&]() {
+        Json j = layer_params(V.layer);
+        j.set("target", Json::str(target)), j.set("page", Json::num(V.page)), j.set("erase", Json::boolean_(V.erase));
+        j.set("size", Json::num(V.size)), j.set("hardness", Json::num(V.hardness)), j.set("flow", Json::num(V.flow));
+        j.set("value", Json::num(V.target < 0 ? 255 : V.value * 255));
+        return j;
+    };
+    if (over && V.tool != ViewState::off && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !io.KeyAlt) {
+        if (!layer_ok) {
+            V.message = "add a layer first (Add in the Layers panel)";
+        } else if (V.tool == ViewState::island) {
+            Json j = base();
+            Json at = Json::array();
+            at.items.push_back(Json::num(floorf(u))), at.items.push_back(Json::num(floorf(v)));
+            j.set("island", at);
+            call("fill", j);
+        } else {
+            Json j = base();
+            j.set("dabs", stroke_dabs(u, v, u, v, true)), j.set("stroke", Json::str("begin"));
+            call("paint", j);
+            stroking = true, last_u = u, last_v = v;
+        }
+    } else if (stroking && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        if (layer_ok && (u != last_u || v != last_v)) {
+            Json j = base();
+            j.set("dabs", stroke_dabs(last_u, last_v, u, v, false)), j.set("stroke", Json::str("continue"));
+            call("paint", j);
+            last_u = u, last_v = v;
+        }
+    } else if (stroking) {
+        Json j = Json::object();
+        j.set("stroke", Json::str("end"));
+        call("paint", j);
+        stroking = false;
+    }
+    /* the pointer is the texture view's where it is over it (the model's camera stays still) */
+    return inside || stroking;
+}
+
+namespace {
+
+int summary_serial = -1;
+std::vector<int> coverage_cache;
+
+const std::vector<Preset>& preset_list()
+{
+    static std::vector<Preset> list;
+    if (!presets_loaded)
+        list = presets(), presets_loaded = true;
+    return list;
+}
+
+} // namespace
+
+/* SameLine when the next item (`width` wide) still fits on the line, else the line breaks. */
+static void same_line_if_fits(float width)
+{
+    float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= right)
+        ImGui::SameLine();
+}
+
+void panel(bool paint_tools)
+{
+    ImGui::PushID("material layers");
+    if (!ImGui::CollapsingHeader("Material layers", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::PopID();
+        return;
+    }
+    if (ImGui::Button(S.open ? "Use the summoned model" : "Make layers for this model")) {
+        std::string e = open_stack();
+        V.message = e;
+        g_redraw = true;
+    }
+    if (!S.open) {
+        ImGui::TextDisabled("A stack of masks and material values over the model's textures.");
+        if (!V.message.empty())
+            ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "%s", V.message.c_str());
+        ImGui::PopID();
+        return;
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("m%s", S.src.key.c_str());
+    const float unit = ImGui::GetFontSize();
+    // undo, redo and save
+    ImGui::BeginDisabled(S.undo.empty());
+    if (ImGui::SmallButton("Undo")) {
+        std::string label;
+        V.message = step(false, &label);
+        g_redraw = true;
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(S.redo.empty());
+    if (ImGui::SmallButton("Redo")) {
+        std::string label;
+        V.message = step(true, &label);
+        g_redraw = true;
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Save (bake)")) {
+        std::string result;
+        V.message = bake(&result);
+        if (V.message.empty())
+            V.message = "baked: the maps are in the materials folder";
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Writes the layers as maps (and catalog entries) of the user materials. The stack itself is saved after every edit.");
+    if (!V.message.empty())
+        ImGui::TextColored(ImVec4(1, 0.7f, 0.4f, 1), "%s", V.message.c_str());
+
+    if (paint_tools) {
+        // the view
+        int view = V.view;
+        ImGui::TextDisabled("View");
+        ImGui::SameLine();
+        ImGui::RadioButton("Model", &view, ViewState::model);
+        ImGui::SameLine();
+        ImGui::RadioButton("Texture", &view, ViewState::texture);
+        ImGui::SameLine();
+        ImGui::RadioButton("Split", &view, ViewState::split);
+        V.view = (decltype(V.view))view;
+        if (S.stack.pages.size() > 1) {
+            std::string names;
+            for (const Page& pg : S.stack.pages)
+                names += pg.label + '\0';
+            ImGui::SetNextItemWidth(unit * 12);
+            ImGui::Combo("Page", &V.page, names.c_str());
+        }
+        ImGui::TextDisabled("Show");
+        ImGui::SameLine();
+        ImGui::RadioButton("Lit", &V.display, 0);
+        ImGui::SameLine();
+        ImGui::BeginDisabled();
+        ImGui::RadioButton("ID colours", &V.display, 1);
+        ImGui::SameLine();
+        ImGui::RadioButton("Channel", &V.display, 2);
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("ID colours and Channel views are not built yet.");
+        // the brush bar
+        ImGui::Separator();
+        ImGui::TextDisabled("Brush paints");
+        static const int targets[] = { -1, (int)Attr::roughness, (int)Attr::metal, (int)Attr::emissive, (int)Attr::height };
+        for (int t : targets) {
+            const char* name = t < 0 ? "Mask" : attr_name((Attr)t);
+            std::string label = t < 0 ? "Mask" : std::string(1, (char)toupper(name[0])) + (name + 1);
+            same_line_if_fits(ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
+            ImGui::RadioButton(label.c_str(), &V.target, t);
+        }
+        int tool = V.tool;
+        ImGui::TextDisabled("Tool");
+        ImGui::SameLine();
+        ImGui::RadioButton("Off", &tool, ViewState::off);
+        ImGui::SameLine();
+        ImGui::RadioButton("Brush", &tool, ViewState::brush);
+        ImGui::SameLine();
+        ImGui::RadioButton("Fill island", &tool, ViewState::island);
+        V.tool = (decltype(V.tool))tool;
+        if (V.tool != ViewState::off && V.view == ViewState::model) {
+            ImGui::TextColored(ImVec4(1, 0.8f, 0.4f, 1), "Painting on the model is not built yet: switch to Texture.");
+        }
+        ImGui::SetNextItemWidth(-unit * 5);
+        ImGui::SliderFloat("Size", &V.size, 1, S.src.brush_max_size, "%.1f texels", ImGuiSliderFlags_Logarithmic);
+        ImGui::SetNextItemWidth(-unit * 5);
+        ImGui::SliderFloat("Hardness", &V.hardness, 0, 1, "%.2f");
+        ImGui::SetNextItemWidth(-unit * 5);
+        ImGui::SliderFloat("Flow", &V.flow, 0, 1, "%.2f");
+        if (V.target >= 0) {
+            ImGui::SetNextItemWidth(-unit * 5);
+            ImGui::SliderFloat("Value", &V.value, 0, 1, "%.2f");
+        }
+        int mode = V.erase ? 1 : 0;
+        ImGui::RadioButton("Add", &mode, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton("Erase", &mode, 1);
+        V.erase = mode == 1;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Fill the page") && V.layer < (int)S.stack.layers.size()) {
+            Json j = layer_params(V.layer);
+            j.set("target", Json::str(V.target < 0 ? "mask" : attr_name((Attr)V.target))), j.set("page", Json::num(V.page));
+            j.set("erase", Json::boolean_(V.erase)), j.set("value", Json::num(V.target < 0 ? 255 : V.value * 255));
+            call("fill", j);
+        }
+    } else {
+        ImGui::TextDisabled("Painting is in rood-studio (Texture view); layers, modes and presets here.");
+    }
+
+    // the layers, top first
+    ImGui::Separator();
+    ImGui::TextDisabled("Layers");
+    if (summary_serial != (int)S.serial || coverage_cache.size() != S.stack.layers.size()) {
+        coverage_cache.assign(S.stack.layers.size(), 0);
+        for (size_t i = 0; i < S.stack.layers.size(); i++)
+            coverage_cache[i] = mask_texels(S.stack.layers[i]);
+        summary_serial = (int)S.serial;
+    }
+    const int n = (int)S.stack.layers.size();
+    V.layer = std::min(std::max(V.layer, 0), std::max(n - 1, 0));
+    if (ImGui::BeginChild("##layer list", ImVec2(0, ImGui::GetFrameHeightWithSpacing() * std::max(S.src.panel_rows, 2)), ImGuiChildFlags_Borders)) {
+        for (int i = n - 1; i >= 0; i--) {
+            Layer& l = S.stack.layers[i];
+            ImGui::PushID(i);
+            bool visible = l.visible;
+            if (ImGui::Checkbox("##eye", &visible)) {
+                Json j = layer_params(i);
+                j.set("visible", Json::boolean_(visible));
+                call("set", j);
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Show or hide the layer");
+            ImGui::SameLine();
+            ImVec4 colour((l.id_colour >> 16 & 255) / 255.0f, (l.id_colour >> 8 & 255) / 255.0f, (l.id_colour & 255) / 255.0f, 1);
+            ImGui::ColorButton("##id", colour, ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoPicker, ImVec2(unit, unit));
+            ImGui::SameLine();
+            char label[160];
+            snprintf(label, sizeof label, "%s  (%d texels, %s)##row", l.name.c_str(), i < (int)coverage_cache.size() ? coverage_cache[i] : 0, blend_name(l.blend));
+            if (ImGui::Selectable(label, V.layer == i))
+                V.layer = i;
+            ImGui::PopID();
+        }
+        if (n == 0)
+            ImGui::TextDisabled("No layers: Add one, then paint its mask.");
+    }
+    ImGui::EndChild();
+    if (ImGui::SmallButton("Add")) {
+        call("add");
+        V.layer = (int)S.stack.layers.size() - 1;
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(n == 0);
+    if (ImGui::SmallButton("Duplicate")) {
+        call("duplicate", layer_params(V.layer));
+        V.layer++;
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Delete")) {
+        call("delete", layer_params(V.layer));
+        V.layer = std::min(V.layer, std::max((int)S.stack.layers.size() - 1, 0));
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(V.layer >= n - 1);
+    if (ImGui::SmallButton("Up")) {
+        Json j = layer_params(V.layer);
+        j.set("to", Json::num(V.layer + 1));
+        call("move", j);
+        V.layer++;
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(V.layer <= 0);
+    if (ImGui::SmallButton("Down")) {
+        Json j = layer_params(V.layer);
+        j.set("to", Json::num(V.layer - 1));
+        call("move", j);
+        V.layer--;
+    }
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+
+    // the selected layer's properties
+    if (n > 0 && V.layer < n) {
+        const int i = V.layer;
+        const Layer& l = S.stack.layers[i];
+        ImGui::Separator();
+        ImGui::TextDisabled("Layer properties");
+        ImGui::PushID("props");
+        char name[96];
+        snprintf(name, sizeof name, "%s", l.name.c_str());
+        ImGui::SetNextItemWidth(-unit * 5);
+        if (ImGui::InputText("Name", name, sizeof name, ImGuiInputTextFlags_EnterReturnsTrue) || ImGui::IsItemDeactivatedAfterEdit()) {
+            if (l.name != name) {
+                Json j = layer_params(i);
+                j.set("name", Json::str(name));
+                call("set", j);
+            }
+        }
+        float rgb[3] = { (l.id_colour >> 16 & 255) / 255.0f, (l.id_colour >> 8 & 255) / 255.0f, (l.id_colour & 255) / 255.0f };
+        ImGui::SetNextItemWidth(-unit * 5);
+        if (ImGui::ColorEdit3("ID colour", rgb, ImGuiColorEditFlags_NoInputs)) {
+            Json j = layer_params(i);
+            j.set("id_colour", Json::str(hex_colour((uint32_t)((int)(rgb[0] * 255 + 0.5f) << 16 | (int)(rgb[1] * 255 + 0.5f) << 8 | (int)(rgb[2] * 255 + 0.5f)))));
+            call("set", j);
+        }
+        int blend = (int)l.blend;
+        std::string blends;
+        for (int b = 0; b <= (int)Blend::min; b++)
+            blends += std::string(blend_name((Blend)b)) + '\0';
+        ImGui::SetNextItemWidth(unit * 9);
+        if (ImGui::Combo("Blend", &blend, blends.c_str())) {
+            Json j = layer_params(i);
+            j.set("blend", Json::str(blend_name((Blend)blend)));
+            call("set", j);
+        }
+        int mm = (int)l.mask_mode;
+        std::string modes;
+        for (int b = 0; b <= (int)MaskMode::intersect; b++)
+            modes += std::string(mask_mode_name((MaskMode)b)) + '\0';
+        ImGui::SetNextItemWidth(unit * 9);
+        if (ImGui::Combo("Mask mode", &mm, modes.c_str())) {
+            Json j = layer_params(i);
+            j.set("mask_mode", Json::str(mask_mode_name((MaskMode)mm)));
+            call("set", j);
+        }
+        float opacity = l.opacity;
+        ImGui::SetNextItemWidth(-unit * 5);
+        ImGui::SliderFloat("Opacity", &opacity, 0, 1, "%.2f");
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            Json j = layer_params(i);
+            j.set("opacity", Json::num(opacity));
+            call("set", j);
+        }
+        static const int order[] = { (int)Attr::roughness, (int)Attr::metal, (int)Attr::emissive, (int)Attr::height };
+        for (int a : order) {
+            const AttrState& st = l.attr[a];
+            const char* an = attr_name((Attr)a);
+            std::string title = std::string(1, (char)toupper(an[0])) + (an + 1);
+            ImGui::PushID(an);
+            int state = !st.set ? 0 : painted(st) ? 2 : 1; /* unset, flat, painted */
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(title.c_str());
+            ImGui::SameLine(unit * 6);
+            ImGui::SetNextItemWidth(unit * 5.5f);
+            if (ImGui::Combo("##state", &state, "unset\0flat\0painted\0") && state != (!st.set ? 0 : painted(st) ? 2 : 1)) {
+                Json j = layer_params(i);
+                j.set("attr", Json::str(an));
+                if (state == 0)
+                    j.set("set", Json::boolean_(false));
+                else if (state == 1)
+                    j.set("set", Json::boolean_(true)), j.set("clear_painted", Json::boolean_(true));
+                else
+                    j.set("set", Json::boolean_(true));
+                call("set", j);
+                if (state == 2 && paint_tools) { /* painted: the brush paints it */
+                    V.target = a, V.tool = ViewState::brush, V.view = V.view == ViewState::model ? ViewState::texture : V.view;
+                }
+            }
+            if (paint_tools) {
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Paint")) {
+                    V.target = a, V.tool = ViewState::brush;
+                    if (V.view == ViewState::model)
+                        V.view = ViewState::texture;
+                }
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Paint this attribute with the brush");
+            }
+            if (st.set) {
+                float flat = st.flat;
+                ImGui::SetNextItemWidth(-1);
+                ImGui::SliderFloat("##flat", &flat, 0, 1, "%.2f");
+                if (ImGui::IsItemDeactivatedAfterEdit()) {
+                    Json j = layer_params(i);
+                    j.set("attr", Json::str(an)), j.set("flat", Json::num(flat));
+                    call("set", j);
+                }
+            }
+            ImGui::PopID();
+        }
+        if (l.attr[(int)Attr::emissive].set) {
+            float c[3] = { l.emissive_rgb[0], l.emissive_rgb[1], l.emissive_rgb[2] };
+            ImGui::SetNextItemWidth(-unit * 5);
+            if (ImGui::ColorEdit3("Glow colour", c, ImGuiColorEditFlags_NoInputs)) {
+                Json j = layer_params(i), rgbj = Json::array();
+                for (float k : c)
+                    rgbj.items.push_back(Json::num(k));
+                j.set("emissive_rgb", rgbj);
+                call("set", j);
+            }
+        }
+        const std::vector<Preset>& list = preset_list();
+        static int chosen = 0;
+        if (!list.empty()) {
+            chosen = std::min(chosen, (int)list.size() - 1);
+            ImGui::SetNextItemWidth(unit * 9);
+            if (ImGui::BeginCombo("##preset", list[(size_t)chosen].id.c_str())) {
+                for (int k = 0; k < (int)list.size(); k++)
+                    if (ImGui::Selectable(list[(size_t)k].id.c_str(), k == chosen))
+                        chosen = k;
+                ImGui::EndCombo();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Apply preset")) {
+                Json j = layer_params(i);
+                j.set("id", Json::str(list[(size_t)chosen].id));
+                call("preset", j);
+            }
+        }
+        ImGui::PopID();
+    }
+    ImGui::PopID();
 }
 
 } // namespace studio_layers
