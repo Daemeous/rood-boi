@@ -191,6 +191,55 @@ Pick pick(const std::vector<Tri>& tris, const View& v, float px, float py)
     return back.hit ? back : best;
 }
 
+void raster_texels(const std::vector<Tri>& tris, const View& v, int x0, int y0, int w, int h, std::vector<PixelTexel>* out)
+{
+    out->assign((size_t)std::max(w, 0) * std::max(h, 0), PixelTexel());
+    if (w <= 0 || h <= 0)
+        return;
+    struct Slot {
+        float depth = 1e30f;
+        int tri = -1;
+        uint8_t x = 0, y = 0;
+    };
+    std::vector<Slot> front((size_t)w * h), back((size_t)w * h);
+    for (size_t i = 0; i < tris.size(); i++) {
+        Screen s = screen_of(tris[i], v);
+        if (!s.ok)
+            continue;
+        const int bx0 = std::max(x0, (int)floorf(std::min({ s.x[0], s.x[1], s.x[2] }))), bx1 = std::min(x0 + w - 1, (int)ceilf(std::max({ s.x[0], s.x[1], s.x[2] })));
+        const int by0 = std::max(y0, (int)floorf(std::min({ s.y[0], s.y[1], s.y[2] }))), by1 = std::min(y0 + h - 1, (int)ceilf(std::max({ s.y[0], s.y[1], s.y[2] })));
+        const bool facing = faces_eye(s);
+        const Tri& t = tris[i];
+        for (int py = by0; py <= by1; py++)
+            for (int px = bx0; px <= bx1; px++) {
+                float l[3];
+                if (!barycentre(s, px + 0.5f, py + 0.5f, l))
+                    continue;
+                float depth = l[0] * s.w[0] + l[1] * s.w[1] + l[2] * s.w[2];
+                Slot& slot = (facing ? front : back)[(size_t)(py - y0) * w + (px - x0)];
+                if (depth >= slot.depth)
+                    continue;
+                slot.depth = depth, slot.tri = (int)i;
+                float u = l[0] * t.uv[0][0] + l[1] * t.uv[1][0] + l[2] * t.uv[2][0], vv = l[0] * t.uv[0][1] + l[1] * t.uv[1][1] + l[2] * t.uv[2][1];
+                slot.x = (uint8_t)std::min(255, std::max(0, (int)floorf(u))), slot.y = (uint8_t)std::min(255, std::max(0, (int)floorf(vv)));
+            }
+    }
+    for (size_t k = 0; k < out->size(); k++) {
+        const Slot* pick_slot = nullptr;
+        if (front[k].tri >= 0 && (back[k].tri < 0 || front[k].depth <= back[k].depth * 1.02f + 1e-3f))
+            pick_slot = &front[k];
+        else if (back[k].tri >= 0)
+            pick_slot = &back[k];
+        else if (front[k].tri >= 0)
+            pick_slot = &front[k];
+        if (!pick_slot)
+            continue;
+        const Tri& t = tris[(size_t)pick_slot->tri];
+        PixelTexel& o = (*out)[k];
+        o.page = (int16_t)(t.page & 31), o.clut = t.clut, o.x = pick_slot->x, o.y = pick_slot->y, o.mesh = (int8_t)t.mesh;
+    }
+}
+
 void texels_in_disc(const std::vector<Tri>& tris, const View& v, float px, float py, float radius_px, float hardness, int samples,
     unsigned mesh_mask, std::vector<DiscTexel>* out)
 {

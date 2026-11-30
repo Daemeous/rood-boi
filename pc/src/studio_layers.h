@@ -41,6 +41,8 @@ struct ModelSource {
     float screen_radius = 14, screen_max_radius = 120;           /* layers.brush.screen_radius / screen_max_radius: the Model view's brush, in pixels */
     int screen_samples = 2;                                      /* layers.brush.screen_samples: disc samples per pixel along an axis */
     float screen_spacing = 0.25f;                                /* layers.brush.screen_spacing: a model stroke's dabs, in radii apart */
+    float view_id_grey[3] = { 110, 110, 110 };                   /* layers.view.id_grey (0..255): the ID colours view where no layer covers a texel */
+    float view_id_threshold = 0.5f;                              /* layers.view.id_threshold: the effective mask a layer needs to claim a texel in the ID colours view */
     int panel_rows = 6;                                          /* layers.panel.list_rows: the layer list's height in rows */
 };
 
@@ -69,6 +71,9 @@ bool model_brush(float x0, float y0, float x1, float y1, bool pointer_free);
 bool split_start(float x0, float x1, float* texture_x0);
 /* True once after an edit made through the panel or a stroke: the studio draws its picture again (the live maps changed). */
 bool take_redraw();
+/* rood-studio's Model view while Show is ID colours or Channel: paints over the picture (window pixels x0, y0, x1, y1: the part of it that is the model's)
+ * the pictures of the summoned model's texels, flat, from the newest capture (studio_layers_model_pixels). Nothing else is drawn or written. */
+void model_display(float x0, float y0, float x1, float y1);
 
 } // namespace studio_layers
 
@@ -77,6 +82,9 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why);
 /* studio.cpp: the texels of the summoned model under the screen disc (window pixel x, y; radius in pixels) in the newest picture, occlusion-aware
  * (studio_locate::texels_in_disc); false with the reason when there is no picture. `key`: the model's content key (only its meshes are painted). */
 bool studio_layers_screen_texels(const std::string& key, float x, float y, float radius, float hardness, std::vector<studio_locate::DiscTexel>* out, std::string* why);
+/* studio.cpp: the texel at each pixel of the newest picture's rectangle (studio_locate::raster_texels; made once per capture), `mesh_mask` the meshes of
+ * the model with this content key; false when there is no picture. */
+bool studio_layers_model_pixels(const std::string& key, int rect[4], unsigned* mesh_mask, const std::vector<studio_locate::PixelTexel>** out);
 /* studio.cpp: remembers one value of this user (the studio's overlay file, with the other values kept) and puts it in the running config. */
 void studio_layers_user_set(const std::string& path, double value);
 /* Whether some model of the disc has this content key (the key's stack is "placed"). */

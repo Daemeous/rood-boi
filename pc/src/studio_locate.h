@@ -61,6 +61,16 @@ struct Pick {
 // else is), its texture coordinates interpolated as the GPU does for the screen's perspective (the barycentre divided by w).
 Pick pick(const std::vector<Tri>& tris, const View& v, float px, float py);
 
+struct PixelTexel {
+    int16_t page = -1; // -1: no triangle at the pixel
+    uint16_t clut = 0;
+    uint8_t x = 0, y = 0; // the texel
+    int8_t mesh = -1;     // which of the drawn models
+};
+// The texel at each pixel of the window rectangle (x0, y0, w, h) as `pick` finds it at the pixel's centre: out[(y - y0) * w + (x - x0)]. One pass over the
+// triangles, so a whole picture costs what a few hundred picks do.
+void raster_texels(const std::vector<Tri>& tris, const View& v, int x0, int y0, int w, int h, std::vector<PixelTexel>* out);
+
 struct DiscTexel {
     int page, clut, x, y; // the texel
     int cover;            // 0..255: the brush's falloff at the nearest sample that reached it

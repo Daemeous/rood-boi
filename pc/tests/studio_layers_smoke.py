@@ -331,10 +331,12 @@ def main():
         shot_view = call("view")["view"]
         check(shot_view["view"] == "split" and shot_view["tool"] == "brush", "view: the state is reported")
         try:
-            call("view", mode="id")
-            check(False, "view mode id is not built yet")
+            call("view", show="sideways")
+            check(False, "view show with an unknown value must fail")
         except Exception as e:
-            check("Task 9" in str(e), "view mode id: says it is not built yet")
+            check("lit, id or channel" in str(e), "view show: an unknown value names the choices")
+        check(call("view", show="id", attr="height")["view"]["show"] == "id" and call("view")["view"]["attr"] == "height", "view show / attr: reported")
+        call("view", show="lit")
         g.call("studio", action="layers", op="view", view="model", tool="off")
         call("delete", layer=0)
         check(saved_layers() == 0, "the view test layer is gone: no layers")
@@ -526,6 +528,132 @@ def main():
         studio(action="camera", yaw=yaw0)
         call("delete", layer=mp)
         check(saved_layers() == 0, "the model painting layer is gone: no layers")
+
+        # ---- ID colours and Channel (plan Task 9): flat pictures drawn from the stack, never written; Lit comes back byte for byte
+        call("view", view="model", tool="off", show="lit")
+        g.wait_presents(4)
+        ready()
+        spots = []  # two texels the picture shows, far apart on screen, on pages the stack has, and one that no layer will cover
+        for texel, (x, y, pk) in sorted(found.items(), key=lambda kv: kv[1][0]):
+            if page_of(pk) is not None and all(abs(x - o[0]) > 40 or abs(y - o[1]) > 40 for o in spots):
+                spots.append((x, y, pk))
+        if check(len(spots) >= 3, f"ID view: {len(spots)} separate texels found on the picture"):
+            id_a, id_b = "#d02020", "#2040e0"
+            call("add", name="id a")
+            call("add", name="id b")
+            n = len(call("get")["layers"]["layers"])
+            ia, ib = n - 2, n - 1
+            call("set", layer=ia, id_colour=id_a, attr="metal", flat=0.8)
+            call("set", layer=ib, id_colour=id_b, attr="metal", flat=0.2)
+            for li, (x, y, pk) in ((ia, spots[0]), (ib, spots[-1])):
+                call("fill", layer=li, target="mask", page=page_of(pk), value=255, rect=[pk["x"] - 1, pk["y"] - 1, 3, 3])
+            grey_spot = spots[len(spots) // 2]
+            call("view", view="model", tool="off", show="lit")
+            g.wait_presents(6)
+            g.call("system", mouse=[5, 5], button=1, down=False)
+            g.wait_presents(4)
+            lit_before = mshot("lit_before")
+            check(lit_before.shape[:2] == (720, 960), f"ID view: the dump is the window's size {lit_before.shape}")
+            baselines = [lit_before]
+            for _ in range(3):  # (the renderer's own frame-to-frame noise, measured: a few pixels may differ between two pictures of the same state)
+                g.wait_presents(4)
+                baselines.append(mshot("lit_before_again"))
+            noisy = np.zeros(lit_before.shape[:2], bool)
+            for b in baselines[1:]:
+                noisy |= (b != lit_before).any(axis=2)
+
+            def at(pic, spot):
+                x, y = spot[0], spot[1]
+                return pic[y, x].astype(int)
+
+            def settle(show, want, **kw):
+                """Shows `show` and takes pictures until the pixel over the first spot reads `want` (the maps take a few frames to reach the renderer)."""
+                call("view", show=show, **kw)
+                pic = None
+                for _ in range(12):
+                    g.wait_presents(6)
+                    pic = mshot(f"{show}_{kw.get('attr', 'x')}")
+                    if np.abs(at(pic, spots[0]) - want).max() <= 2:
+                        break
+                return pic
+
+            want_a = np.array([0xd0, 0x20, 0x20])
+            want_b = np.array([0x20, 0x40, 0xe0])
+            sg = json.loads((ROOT / "pc/assets/studio/studio.json").read_text())["layers"]["view"]["id_grey"]
+            id_pic = settle("id", want_a)
+            check(np.abs(at(id_pic, spots[0]) - want_a).max() <= 2, f"ID view: a pixel over island A is its ID colour {id_a} ({at(id_pic, spots[0])})")
+            check(np.abs(at(id_pic, spots[-1]) - want_b).max() <= 2, f"ID view: a pixel over island B is its ID colour {id_b} ({at(id_pic, spots[-1])})")
+            check(np.abs(at(id_pic, grey_spot) - np.array(sg)).max() <= 2, f"ID view: a pixel no layer covers is the neutral grey of studio.json {sg} ({at(id_pic, grey_spot)})")
+            call("set", layer=ib, visible=False)
+            id_hidden = settle("id", want_a)
+            check(np.abs(at(id_hidden, spots[-1]) - np.array(sg)).max() <= 2, f"ID view: a hidden layer no longer claims its texels ({at(id_hidden, spots[-1])})")
+            call("set", layer=ib, visible=True)
+            call("set", layer=ib, id_colour="#40e040")
+            id_recoloured = settle("id", want_a)
+            check(np.abs(at(id_recoloured, spots[-1]) - np.array([0x40, 0xe0, 0x40])).max() <= 2, f"ID view: a new ID colour shows at once ({at(id_recoloured, spots[-1])})")
+            call("set", layer=ib, id_colour=id_b)
+            ch_pic = settle("channel", np.array([204, 204, 204]), attr="metal")
+            check(np.abs(at(ch_pic, spots[0]) - 204).max() <= 2, f"Channel metal: island A (flat metal 0.8) is grey 204 ({at(ch_pic, spots[0])})")
+            check(np.abs(at(ch_pic, spots[-1]) - 51).max() <= 2, f"Channel metal: island B (flat metal 0.2) is grey 51 ({at(ch_pic, spots[-1])})")
+            call("view", show="lit")
+            g.wait_presents(10)
+            lit_after = mshot("lit_after")
+            changed = (lit_before != lit_after).any(axis=2)
+            near_noise = noisy.copy()
+            for dy in (-2, -1, 0, 1, 2):
+                for dx in (-2, -1, 0, 1, 2):
+                    near_noise |= np.roll(np.roll(noisy, dy, 0), dx, 1)
+            check(not changed.any() or (not (changed & ~near_noise).any() and int(changed.sum()) < 40 and np.abs(lit_before.astype(int) - lit_after.astype(int)).max() <= 16),
+                  f"Lit after ID colours and Channel is byte-equal to Lit before, but for the renderer's own noise ({int(changed.sum())} pixels differ, {int(noisy.sum())} noisy between two pictures of the same state)")
+            check(call("view")["view"]["show"] == "lit", "view: back on lit")
+            # the texture view shows the same pictures
+            call("view", view="texture", show="id")
+            g.wait_presents(8)
+            tex_id = mshot("texture_id")
+            n_a = int((np.abs(tex_id.astype(int) - want_a).max(axis=2) == 0).sum())
+            n_b = int((np.abs(tex_id.astype(int) - want_b).max(axis=2) == 0).sum())
+            check(n_a > 20 and n_b > 20, f"ID view, Texture: the islands' ID colours are drawn ({n_a} and {n_b} pixels)")
+            call("view", show="channel", attr="metal")
+            g.wait_presents(8)
+            tex_ch = mshot("texture_channel_metal")
+            n_204 = int((np.abs(tex_ch.astype(int) - 204).max(axis=2) == 0).sum())
+            n_51 = int((np.abs(tex_ch.astype(int) - 51).max(axis=2) == 0).sum())
+            check(n_204 > 20 and n_51 > 20, f"Channel metal, Texture: grey 204 and 51 are drawn ({n_204} and {n_51} pixels)")
+            # bigger islands for the owner's pictures: the page's left quarter is layer A's, the rest layer B's (a model's textures use the left part of a page); A also glows and has a height
+            for pi in range(len(call("get")["layers"]["pages"])):
+                call("fill", layer=ia, target="mask", page=pi, value=255, rect=[0, 0, 64, 256])
+                call("fill", layer=ib, target="mask", page=pi, value=255, rect=[64, 0, 192, 256])
+            probe = lambda li, x, y: plane(call("get_plane", layer=li, target="mask", page=0, rect=[x, y, 1, 1]))[2][0]
+            check((probe(ia, 10, 100), probe(ia, 100, 100), probe(ib, 10, 100), probe(ib, 100, 100)) == (255, 0, 0, 255),
+                  f"ID view: layer A's mask is the page's left quarter, B's the rest ({probe(ia, 10, 100)}, {probe(ia, 100, 100)}, {probe(ib, 10, 100)}, {probe(ib, 100, 100)})")
+            call("set", layer=ia, attr="emissive", flat=0.7, emissive_rgb=[1, 0.6, 0.2])
+            call("set", layer=ia, attr="height", flat=0.8)
+            call("set", layer=ib, attr="height", flat=0.2)
+            studio(action="locate", clear=True)
+            call("view", view="split", show="id")
+            g.wait_presents(8)
+            mshot("split_id")
+            call("view", view="model", show="id")
+            g.wait_presents(8)
+            mshot("model_id_large")
+            call("view", view="texture", show="id")
+            g.wait_presents(8)
+            mshot("texture_id_large")
+            call("view", view="model", show="channel", attr="metal")
+            g.wait_presents(8)
+            mshot("model_channel_metal")
+            for a in ("emissive", "height", "roughness"):
+                call("view", view="model", show="channel", attr=a)
+                g.wait_presents(8)
+                mshot(f"model_channel_{a}")
+                call("view", view="texture")
+                g.wait_presents(8)
+                mshot(f"texture_channel_{a}")
+            call("view", view="model", show="lit")
+            g.wait_presents(6)
+            call("delete", layer=ib)
+            call("delete", layer=ia)
+            check(saved_layers() == 0, "ID view: the test layers are gone: no layers")
 
         # ---- the studio's screen (owner feedback): columns are data, resize by their edge, hide by button or Tab, the Split divider, the texture's used area
         user_overlay = work / "studio.json"

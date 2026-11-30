@@ -2158,6 +2158,10 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
     out->brush_max_size = num("layers.brush.max_size", 64), out->view_zoom_step = num("layers.view.zoom_step", 1.2f), out->view_max_zoom = num("layers.view.max_zoom", 48);
     out->view_split_min = num("layers.view.split_min", 0.2f), out->view_split_max = num("layers.view.split_max", 0.8f), out->view_fit = num("layers.view.fit", 0.92f);
     out->view_grid_zoom = num("layers.view.grid_zoom", 8), out->view_split = num("layers.view.split", 0.5f), out->view_mask_alpha = num("layers.view.mask_alpha", 0.55f);
+    out->view_id_threshold = num("layers.view.id_threshold", 0.5f);
+    if (const Json* gr = at("layers.view.id_grey"); gr && gr->type == Json::Array && gr->items.size() == 3)
+        for (int k = 0; k < 3; k++)
+            out->view_id_grey[k] = (float)gr->items[(size_t)k].number;
     out->panel_rows = (int)num("layers.panel.list_rows", 6);
     out->screen_radius = num("layers.brush.screen_radius", 14), out->screen_max_radius = num("layers.brush.screen_max_radius", 120);
     out->screen_samples = (int)num("layers.brush.screen_samples", 2), out->screen_spacing = num("layers.brush.screen_spacing", 0.25f);
@@ -2183,6 +2187,31 @@ bool studio_layers_screen_texels(const std::string& key, float x, float y, float
             mask |= 1u << m;
     }
     studio_locate::texels_in_disc(capture.tris, capture.view, x, y, radius, hardness, (int)num("layers.brush.screen_samples", 2), mask, out);
+    return true;
+}
+bool studio_layers_model_pixels(const std::string& key, int rect[4], unsigned* mesh_mask, const std::vector<studio_locate::PixelTexel>** out)
+{
+    if (!capture.view.valid || capture.tris.empty())
+        return false;
+    static std::vector<studio_locate::PixelTexel> pixels;
+    static unsigned made_for = ~0u;
+    static int made_rect[4];
+    const float* r = capture.view.rect;
+    int want[4] = { (int)floorf(r[0]), (int)floorf(r[1]), (int)ceilf(r[2]), (int)ceilf(r[3]) };
+    if (made_for != capture.serial || memcmp(made_rect, want, sizeof want)) {
+        studio_locate::raster_texels(capture.tris, capture.view, want[0], want[1], want[2], want[3], &pixels);
+        made_for = capture.serial;
+        memcpy(made_rect, want, sizeof want);
+    }
+    memcpy(rect, want, sizeof want);
+    *mesh_mask = 0;
+    for (int m = 0; m < capture.meshes && m < 16; m++) {
+        char text[16];
+        snprintf(text, sizeof text, "%010llx", capture.keys[m]);
+        if (capture.keys[m] && key == text)
+            *mesh_mask |= 1u << m;
+    }
+    *out = &pixels;
     return true;
 }
 void studio_layers_user_set(const std::string& path, double value) { save_user_value(path, Json::num(value)); }
@@ -2687,6 +2716,12 @@ static void app_screen()
     const bool texture_owns = current && studio_layers::viewport(left, 0, W - right, H, !io.WantCaptureMouse);
     // with a paint tool active the left button paints the model (Alt+left orbits); the layers' stroke is theirs from press to release
     const bool brush_owns = current && !texture_owns && studio_layers::model_brush(left, 0, W - right, H, !io.WantCaptureMouse);
+    if (current) {
+        float tx0, shown_x1 = W - right;
+        if (studio_layers::split_start(left, W - right, &tx0))
+            shown_x1 = tx0;
+        studio_layers::model_display(left, 0, shown_x1, H);
+    }
     if (studio_layers::take_redraw())
         request();
     if (!io.WantCaptureMouse && current && !texture_owns) {

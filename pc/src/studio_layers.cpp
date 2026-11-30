@@ -46,7 +46,8 @@ struct Edit {
 struct ViewState {
     enum { model, texture, split } view = model;
     int page = 0;
-    int display = 0;  /* 0 lit; 1 ID colours and 2 Channel are plan Task 9 */
+    int display = 0;  /* 0 lit; 1 ID colours; 2 Channel (the attribute `channel`): drawn by the studio over the picture, never written */
+    int channel = (int)Attr::roughness; /* the attribute the Channel display shows */
     enum { off, brush, island } tool = off;
     int target = -1;  /* what the brush paints: -1 the mask, else an attribute */
     bool erase = false;
@@ -194,6 +195,74 @@ Page snapshot_page(const PageSource& ps)
             }
     }
     return pg;
+}
+
+
+/* ------------------------------------------------------------------ display (ID colours, Channel) */
+
+/* The studio draws these two views itself, flat, from the stack's data: the Texture view paints a page's picture, the Model view paints
+ * the picture over the model's pixels (model_display, from the newest capture's texel at each pixel). Nothing is pushed to the
+ * renderer and nothing is written, so Lit is always the renderer's own picture. */
+
+/* A signature of what the ID picture depends on besides the evaluated maps (the layers' colours, visibility and count). */
+unsigned stack_signature()
+{
+    unsigned h = (unsigned)S.stack.layers.size() * 2654435761u;
+    for (const Layer& l : S.stack.layers)
+        h = h * 31 + l.id_colour + (l.visible ? 7u : 3u);
+    return h;
+}
+
+/* The page's picture for the display now: RGB8, PAGE x PAGE (cached until the stack changes). */
+const std::vector<uint8_t>& display_rgb(int p)
+{
+    static struct {
+        unsigned serial = ~0u, signature = 0;
+        int display = -1, channel = -1;
+        std::string key;
+        std::vector<std::vector<uint8_t>> pages;
+    } C;
+    const unsigned sig = stack_signature();
+    if (C.serial != S.serial || C.signature != sig || C.display != V.display || C.channel != V.channel || C.key != S.src.key
+        || C.pages.size() != S.stack.pages.size()) {
+        C.serial = S.serial, C.signature = sig, C.display = V.display, C.channel = V.channel, C.key = S.src.key;
+        C.pages.assign(S.stack.pages.size(), {});
+    }
+    std::vector<uint8_t>& out = C.pages[p];
+    if (!out.empty())
+        return out;
+    out.assign((size_t)PAGE * PAGE * 3, 0);
+    if (V.display == 1) {
+        const uint8_t grey[3] = { (uint8_t)(S.src.view_id_grey[0] + 0.5f), (uint8_t)(S.src.view_id_grey[1] + 0.5f), (uint8_t)(S.src.view_id_grey[2] + 0.5f) };
+        for (int y = 0; y < PAGE; y++)
+            for (int x = 0; x < PAGE; x++) {
+                uint8_t* c = &out[((size_t)y * PAGE + x) * 3];
+                memcpy(c, grey, 3);
+                for (int li = (int)S.stack.layers.size() - 1; li >= 0; li--) {
+                    const Layer& l = S.stack.layers[li];
+                    if (!l.visible || p >= (int)l.mask.size() || l.mask[p].v.empty() || !l.mask[p].v[(size_t)y * PAGE + x])
+                        continue;
+                    if (effective_mask(S.stack, li, p, x, y) >= S.src.view_id_threshold) {
+                        c[0] = (uint8_t)(l.id_colour >> 16), c[1] = (uint8_t)(l.id_colour >> 8), c[2] = (uint8_t)l.id_colour;
+                        break;
+                    }
+                }
+            }
+    } else if (p < (int)S.evaluated.size()) {
+        const Result& r = S.evaluated[p];
+        const int a = std::min(std::max(V.channel, 0), ATTRS - 1);
+        for (size_t i = 0; i < (size_t)PAGE * PAGE; i++) {
+            uint8_t v = r.attr[a].v.size() > i ? r.attr[a].v[i] : 0;
+            if (a == (int)Attr::emissive && r.emissive_rgb.v.size() > i * 3 + 2) { /* the strength times the glow colour (white where none is known) */
+                const uint8_t* g = &r.emissive_rgb.v[i * 3];
+                bool none = !(g[0] | g[1] | g[2]);
+                for (int k = 0; k < 3; k++)
+                    out[i * 3 + k] = (uint8_t)((none ? 255 : g[k]) * v / 255.0f + 0.5f);
+            } else
+                out[i * 3] = out[i * 3 + 1] = out[i * 3 + 2] = v;
+        }
+    }
+    return out;
 }
 
 /* ------------------------------------------------------------------ live preview */
@@ -670,11 +739,18 @@ std::string view_rpc(const Json& p, std::string* result)
         else
             return "view: model, texture or split";
     }
-    if (std::string m = text(p, "mode"); !m.empty()) {
-        if (m != "lit")
-            return "mode: only lit is built (ID colours and Channel are plan Task 9)";
-        V.display = 0;
+    if (std::string m = text(p, "show"); !m.empty() || !(m = text(p, "mode")).empty()) {
+        if (m == "lit")
+            V.display = 0;
+        else if (m == "id")
+            V.display = 1;
+        else if (m == "channel")
+            V.display = 2;
+        else
+            return "show: lit, id or channel";
     }
+    if (std::string a = text(p, "attr"); !a.empty() && !attr_of(a, &V.channel))
+        return "attr: roughness, metal, height or emissive";
     if (std::string t = text(p, "tool"); !t.empty()) {
         if (t == "off" || t == "none")
             V.tool = ViewState::off;
@@ -716,7 +792,8 @@ std::string view_rpc(const Json& p, std::string* result)
     static const char* const tools[] = { "off", "brush", "island" };
     Json j = Json::object();
     j.set("view", Json::str(views[V.view]));
-    j.set("mode", Json::str(V.display == 0 ? "lit" : V.display == 1 ? "id" : "channel"));
+    j.set("show", Json::str(V.display == 0 ? "lit" : V.display == 1 ? "id" : "channel"));
+    j.set("attr", Json::str(attr_name((Attr)V.channel)));
     j.set("tool", Json::str(tools[V.tool]));
     j.set("target", Json::str(V.target < 0 ? "mask" : attr_name((Attr)V.target)));
     j.set("page", Json::num(V.page));
@@ -1465,6 +1542,7 @@ void draw_texture(ImDrawList* d, const Geometry& g)
     const Plane* mask = layer && V.page < (int)layer->mask.size() ? &layer->mask[V.page] : nullptr;
     const uint32_t id = layer ? layer->id_colour : 0;
     const float alpha = S.src.view_mask_alpha;
+    const uint8_t* picture = V.display != 0 && V.page < (int)S.stack.pages.size() ? display_rgb(V.page).data() : nullptr;
     int xa = std::max(0, (int)floorf((g.x0 - g.ox) / bg0)), xb = std::min(PAGE, (int)ceilf((g.x1 - g.ox) / bg0));
     int ya = std::max(0, (int)floorf((g.y0 - g.oy) / bg0)), yb = std::min(PAGE, (int)ceilf((g.y1 - g.oy) / bg0));
     for (int y = ya; y < yb; y++) {
@@ -1472,6 +1550,8 @@ void draw_texture(ImDrawList* d, const Geometry& g)
         while (x < xb) {
             auto colour = [&](int px) -> uint32_t {
                 uint32_t base = T.texel.empty() ? 0 : T.texel[(size_t)y * PAGE + px];
+                if (V.display != 0) /* ID colours or a Channel: the display's picture where the model has a texel */
+                    return base && picture ? IM_COL32(picture[((size_t)y * PAGE + px) * 3], picture[((size_t)y * PAGE + px) * 3 + 1], picture[((size_t)y * PAGE + px) * 3 + 2], 255) : 0;
                 int m = mask ? mask->v[(size_t)y * PAGE + px] : 0;
                 if (!m)
                     return base;
@@ -1526,6 +1606,51 @@ bool split_start(float x0, float x1, float* texture_x0)
         return false;
     *texture_x0 = x0 + (x1 - x0) * (1 - S.src.view_split);
     return true;
+}
+
+void model_display(float x0, float y0, float x1, float y1)
+{
+    if (!S.open || V.display == 0 || V.view == ViewState::texture)
+        return;
+    int rect[4];
+    unsigned mask = 0;
+    const std::vector<studio_locate::PixelTexel>* px = nullptr;
+    if (!studio_layers_model_pixels(S.src.key, rect, &mask, &px) || !px || px->size() < (size_t)rect[2] * rect[3])
+        return;
+    std::vector<const uint8_t*> pictures(S.stack.pages.size());
+    std::vector<int> page_of_source(S.src.pages.size(), -1);
+    for (int p = 0; p < (int)S.stack.pages.size(); p++) {
+        pictures[p] = display_rgb(p).data();
+        page_of_source[S.source_page[p]] = p;
+    }
+    ImDrawList* d = ImGui::GetBackgroundDrawList();
+    d->PushClipRect(ImVec2(x0, y0), ImVec2(x1, y1), true);
+    auto colour = [&](int x, int y) -> uint32_t { /* 0: not the model's pixel */
+        const studio_locate::PixelTexel& t = (*px)[(size_t)(y - rect[1]) * rect[2] + (x - rect[0])];
+        if (t.page < 0 || t.mesh < 0 || !(mask >> t.mesh & 1))
+            return 0;
+        for (int sp = 0; sp < (int)S.src.pages.size(); sp++)
+            if (S.src.pages[sp].page == t.page && S.src.pages[sp].clut == t.clut && page_of_source[sp] >= 0) {
+                const uint8_t* c = pictures[page_of_source[sp]] + ((size_t)t.y * PAGE + t.x) * 3;
+                return IM_COL32(c[0], c[1], c[2], 255);
+            }
+        return 0;
+    };
+    const int ya = std::max(rect[1], (int)floorf(y0)), yb = std::min(rect[1] + rect[3], (int)ceilf(y1));
+    const int xa = std::max(rect[0], (int)floorf(x0)), xb = std::min(rect[0] + rect[2], (int)ceilf(x1));
+    for (int y = ya; y < yb; y++) {
+        int x = xa;
+        while (x < xb) {
+            uint32_t c = colour(x, y);
+            int run = 1;
+            while (x + run < xb && colour(x + run, y) == c)
+                run++;
+            if (c)
+                d->AddRectFilled(ImVec2((float)x, (float)y), ImVec2((float)(x + run), (float)(y + 1)), c);
+            x += run;
+        }
+    }
+    d->PopClipRect();
 }
 
 bool model_brush(float x0, float y0, float x1, float y1, bool pointer_free)
@@ -1807,13 +1932,18 @@ void panel(bool paint_tools)
         ImGui::SameLine();
         ImGui::RadioButton("Lit", &V.display, 0);
         ImGui::SameLine();
-        ImGui::BeginDisabled();
         ImGui::RadioButton("ID colours", &V.display, 1);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Each texel in the ID colour of the top layer that covers it (grey where none does): flat, never saved.");
         ImGui::SameLine();
         ImGui::RadioButton("Channel", &V.display, 2);
-        ImGui::EndDisabled();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("ID colours and Channel views are not built yet.");
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("One attribute of the stack as it will be baked, as grey (emissive: the strength times the glow colour).");
+        if (V.display == 2) {
+            ImGui::SetNextItemWidth(ImGui::CalcTextSize("Roughness").x + ImGui::GetFrameHeight() * 2);
+            static const char* const names[] = { "Roughness", "Metal", "Height", "Emissive" };
+            ImGui::Combo("##channel", &V.channel, names, ATTRS);
+        }
         // the brush bar
         ImGui::Separator();
         ImGui::TextDisabled("Brush paints");
