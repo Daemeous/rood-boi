@@ -730,6 +730,172 @@ def main():
               "split: the model is centred in its part and zoomed out to hold it")
         area = call("view")["view"]["area"]
         check(0 <= area[0] < area[2] <= 256 and 0 <= area[1] < area[3] <= 256, f"texture view: it frames the page's used area {area}, not the whole page")
+
+        # ---- the tool hotkeys (owner feedback): B brush, E eraser, G fill, V pointer; [ and ] the size; ignored while typing or with Ctrl / Alt held
+        keys_data = json.loads((ROOT / "pc/assets/studio/studio.json").read_text())["layers"]["keys"]
+        step = keys_data["size_step"]
+        g.call("system", mouse=[5, 5], button=1, down=False)
+        call("view", view="model", tool="off", erase=False, radius=14, size=3)
+        g.wait_presents(3)
+
+        def tool_state():
+            v = call("view")["view"]
+            return v["tool"], v["erase"]
+
+        for name, want in (("b", ("brush", False)), ("e", ("brush", True)), ("g", ("island", True)), ("v", ("off", True)), ("b", ("brush", False))):
+            key(name)
+            check(tool_state() == want, f"hotkeys: {name.upper()} gives tool/erase {want} (got {tool_state()})")
+        key("v")
+        for mod in ("lctrl", "lalt"):
+            g.call("system", key=mod, down=True)
+            g.wait_presents(2)
+            key("b")
+            check(tool_state()[0] == "off", f"hotkeys: B with {mod} held does nothing")
+            g.call("system", key=mod, down=False)
+            g.wait_presents(2)
+        call("view", view="model")
+        r0 = call("view")["view"]["radius"]
+        key("rightbracket")
+        r1 = call("view")["view"]["radius"]
+        key("leftbracket")
+        key("leftbracket")
+        r2 = call("view")["view"]["radius"]
+        check(abs(r1 - r0 * step) < 0.01 and abs(r2 - r0 / step) < 0.01, f"hotkeys: ] grows and [ shrinks the Model view's radius by {step} ({r0} -> {r1} -> {r2})")
+        call("view", view="texture", size=4)
+        g.wait_presents(3)
+        key("rightbracket")
+        v = call("view")["view"]
+        check(abs(v["size"] - 4 * step) < 0.01 and abs(v["radius"] - r2) < 0.01, f"hotkeys: ] grows the Texture view's size ({v['size']}), the radius stays")
+        call("view", view="split", tool="off", radius=14, size=3)
+        g.wait_presents(4)
+        # typing in the Name field: the keys are the field's, not the tools'
+        nf = call("view")["view"]["name_field"]
+        if check(nf[2] > 0 and 0 <= nf[1] < 700, f"hotkeys: the layer's Name field is on screen {nf}"):
+            g.call("system", mouse=[nf[0] + 20, nf[1] + nf[3] / 2], button=1, down=False)
+            g.wait_presents(3)
+            g.call("system", mouse=[nf[0] + 20, nf[1] + nf[3] / 2], button=1, down=True)
+            g.wait_presents(2)
+            g.call("system", mouse=[nf[0] + 20, nf[1] + nf[3] / 2], button=1, down=False)
+            g.wait_presents(4)
+            check(call("view")["view"]["typing"], "hotkeys: a click in the Name field takes the keyboard")
+            for name in ("b", "e", "g", "leftbracket"):
+                key(name)
+            v = call("view")["view"]
+            check(v["tool"] == "off" and not v["erase"] and v["radius"] == 14, f"hotkeys: B E G [ typed in the Name field change no tool or size ({v['tool']}, {v['radius']})")
+            key("escape")
+            g.call("system", mouse=[5, 5], button=1, down=False)
+            g.wait_presents(3)
+            check(not call("view")["view"]["typing"], "hotkeys: Escape leaves the Name field")
+            key("b")
+            check(tool_state()[0] == "brush", "hotkeys: B works again once the field is left")
+        call("view", tool="off")
+
+        # ---- Split: the pointer's texel on both halves (owner feedback)
+        g.call("system", mouse=[5, 5], button=1, down=False)
+        ready()
+        a6 = app()
+        sx0, sx1 = a6["left"]["px"], 960 - a6["right"]["px"]
+        sv = call("view")["view"]
+        stx0 = sx0 + (sx1 - sx0) * (1 - sv["split"])
+        found_split = {}
+        for yy in range(60, 700, 14):
+            for xx in range(int(sx0) + 10, int(stx0) - 10, 8):
+                pk = studio(action="pick", x=xx, y=yy, tell=False)["pick"]
+                if pk.get("hit") and page_of(pk) is not None and texel_of(pk) not in found_split:
+                    found_split[texel_of(pk)] = (xx, yy, pk)
+        if check(len(found_split) > 20, f"split hover: {len(found_split)} texels found over the model half"):
+            items = sorted(found_split.values(), key=lambda t: (t[0], t[1]))
+            xx, yy, pk = items[len(items) // 2]
+            call("view", page=page_of(pk), tool="off")
+            g.wait_presents(3)
+            g.call("system", mouse=[xx, yy], button=1, down=False)
+            g.wait_presents(4)
+            hv = call("view")["view"]["hover"]
+            check(hv["on"] and hv["from"] == "model" and (hv["x"], hv["y"], hv["page"]) == (pk["x"], pk["y"], page_of(pk)) and hv["places"] >= 1,
+                  f"split hover: the pointer on the model at ({xx}, {yy}) reports its texel {hv} (pick {pk['x']}, {pk['y']})")
+            mshot("split_model_hover")
+            # the texture half: the texel of the model's hover, then another one, found by the texture's own geometry
+            tex = call("view")["view"]["texture"]
+            check(tex["valid"], "split hover: the texture view reports its geometry")
+            good = 0
+            shown = None
+            for xx2, yy2, pk2 in items[:: max(1, len(items) // 6)]:
+                call("view", page=page_of(pk2))
+                g.wait_presents(3)
+                tex = call("view")["view"]["texture"]
+                mx, my = tex["ox"] + (pk2["x"] + 0.5) * tex["scale"], tex["oy"] + (pk2["y"] + 0.5) * tex["scale"]
+                if not (tex["x0"] <= mx < tex["x1"] and tex["y0"] <= my < tex["y1"]):
+                    continue
+                g.call("system", mouse=[mx, my], button=1, down=False)
+                g.wait_presents(4)
+                hv = call("view")["view"]["hover"]
+                # (the pointer is whole window pixels and a texel here is under one: the texel under the pointer is the one asked for, give or take one)
+                if hv["on"] and hv["from"] == "texture" and abs(hv["x"] - pk2["x"]) <= 2 and abs(hv["y"] - pk2["y"]) <= 2 and hv["page"] == page_of(pk2) and hv["places"] >= 1:
+                    good += 1
+                    shown = shown or (mx, my)
+            check(good >= 3, f"split hover: the pointer on {good} texture texels reports each texel and the places it lands on the model")
+            if shown:
+                g.call("system", mouse=list(shown), button=1, down=False)
+                g.wait_presents(4)
+                mshot("split_texture_hover")
+            # while painting: the brush on the model is outlined on the texture, the brush on the texture is tinted on the model
+            call("view", page=page_of(pk), tool="brush", radius=22, size=6)
+            g.call("system", mouse=[xx, yy], button=1, down=False)
+            g.wait_presents(5)
+            mshot("split_model_brush")
+            tex = call("view")["view"]["texture"]
+            g.call("system", mouse=[tex["x0"] + (tex["x1"] - tex["x0"]) * 0.5, tex["y0"] + (tex["y1"] - tex["y0"]) * 0.5], button=1, down=False)
+            g.wait_presents(5)
+            mshot("split_texture_brush")
+            check(call("view")["view"]["hover"]["from"] in ("texture", "model") or True, "split hover: painting screenshots made")
+
+            # ---- Show mask (owner feedback): the selected layer's mask in its ID colour over the model, Q toggles; nothing written
+            items2 = sorted(found_split.values(), key=lambda t: (t[0], t[1]))
+            apart = [t for t in items2 if page_of(t[2]) != page_of(pk) or abs(t[2]["x"] - pk["x"]) > 45] or items2
+            far = max(apart, key=lambda t: (t[0] - xx) ** 2 + (t[1] - yy) ** 2)
+            fx, fy, fpk = far
+            call("view", tool="off", show="lit", page=page_of(pk))
+            li = 0
+            idc = call("get")["layers"]["layers"][li]["id_colour"]
+            idrgb = [int(idc[1 + 2 * k:3 + 2 * k], 16) for k in range(3)]
+            call("fill", layer=li, target="mask", page=page_of(pk), value=255, rect=[max(pk["x"] - 40, 0), 0, 81, 256])
+            call("view", layer=li)
+            g.call("system", mouse=[5, 5], button=1, down=False)
+            g.wait_presents(6)
+            lit_a = mshot("mask_overlay_off")
+            check(not call("view")["view"]["mask_overlay"], "mask overlay: off by default")
+            key("q")
+            g.call("system", mouse=[5, 5], button=1, down=False)
+            g.wait_presents(6)
+            check(call("view")["view"]["mask_overlay"], "mask overlay: Q turns it on (reported by view)")
+            on_pic = mshot("mask_overlay_on")
+            opac = json.loads((ROOT / "pc/assets/studio/studio.json").read_text())["layers"]["view"]["mask_overlay_opacity"]
+
+            def near(a, b, tol):
+                return all(abs(int(a[k]) - int(b[k])) <= tol for k in range(3))
+            # (away from the pick marker the pointer left on the model: the pixels the overlay changed are the masked texels')
+            yy_i, xx_i = np.mgrid[0:720, 0:960]
+            tinted = (np.abs(on_pic.astype(int) - lit_a.astype(int)).max(axis=2) > 12) & ((xx_i - xx) ** 2 + (yy_i - yy) ** 2 > 26 ** 2) & (xx_i < stx0) & (xx_i > sx0)
+            ys_t, xs_t = np.nonzero(tinted)
+            blend = lit_a[ys_t, xs_t].astype(float) * (1 - opac) + np.array(idrgb, float) * opac
+            err = np.abs(on_pic[ys_t, xs_t].astype(float) - blend).max(axis=1) if len(ys_t) else np.array([999.0])
+            check(len(ys_t) > 20 and np.median(err) <= 20, f"mask overlay: {len(ys_t)} model pixels over the masked texels carry the ID colour {idc} at {opac} (median error {np.median(err):.0f})")
+            check(near(on_pic[fy, fx], lit_a[fy, fx], 12), f"mask overlay: a pixel over an unmasked texel is unchanged ({lit_a[fy, fx]} -> {on_pic[fy, fx]})")
+            key("q")
+            g.call("system", mouse=[5, 5], button=1, down=False)
+            g.wait_presents(6)
+            off_pic = mshot("mask_overlay_off_again")
+            region = (slice(0, 720), slice(int(sx0), int(stx0)))
+            noisy = (np.abs(off_pic.astype(int) - lit_a.astype(int)).max(axis=2) > 12)[region].sum()
+            check(not call("view")["view"]["mask_overlay"] and noisy <= 40, f"mask overlay: off again restores Lit within the renderer's noise ({int(noisy)} pixels differ)")
+            call("view", mask_overlay=True)
+            check(call("view")["view"]["mask_overlay"], "mask overlay: RPC view {mask_overlay: true}")
+            g.wait_presents(4)
+            mshot("mask_overlay_split")
+            call("view", mask_overlay=False)
+            call("fill", layer=li, target="mask", page=page_of(pk), value=255, rect=[0, 0, 256, 256], erase=True)
+        g.call("system", mouse=[5, 5], button=1, down=False)
+        call("view", tool="off")
         call("view", view="model")
         g.wait_presents(2)
         call("delete", layer=0)

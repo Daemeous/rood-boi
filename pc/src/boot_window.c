@@ -1331,6 +1331,12 @@ int pc_window_inject_key(const char* name, int down)
     e.key.key = key;
     e.key.scancode = SDL_GetScancodeFromKey(key, NULL);
     e.key.down = down != 0;
+    /* the modifiers held by earlier injections (a Ctrl or Alt key event carries them, as a real keyboard's does: Dear Imgui reads them from it) */
+    static SDL_Keymod held;
+    SDL_Keymod bit = key == SDLK_LCTRL ? SDL_KMOD_LCTRL : key == SDLK_RCTRL ? SDL_KMOD_RCTRL : key == SDLK_LALT ? SDL_KMOD_LALT : key == SDLK_RALT ? SDL_KMOD_RALT
+        : key == SDLK_LSHIFT ? SDL_KMOD_LSHIFT : key == SDLK_RSHIFT ? SDL_KMOD_RSHIFT : 0;
+    held = down ? (SDL_Keymod)(held | bit) : (SDL_Keymod)(held & ~bit);
+    e.key.mod = held;
     return SDL_PushEvent(&e) ? 0 : -1;
 }
 /* RPC (system mouse): the pointer moved to window pixel (x, y), then a

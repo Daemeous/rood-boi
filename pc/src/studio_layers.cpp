@@ -51,6 +51,7 @@ struct ViewState {
     enum { off, brush, island } tool = off;
     int target = -1;  /* what the brush paints: -1 the mask, else an attribute */
     bool erase = false;
+    bool mask_overlay = false; /* the selected layer's effective mask tinted in its ID colour over the model (model_display) */
     float radius = 14; /* the brush on the Model view: pixels */
     float size = 3, hardness = 0.8f, flow = 1, value = 0.5f; /* the brush (value: an attribute's painted value, 0..1) */
     bool brush_set = false, radius_set = false;
@@ -58,6 +59,20 @@ struct ViewState {
     float zoom = 1, pan[2] = { 0, 0 }; /* the texture view: 1 fits the page; pan in window pixels */
     std::string message;
 } V;
+
+/* The pointer's texel as the last frame saw it (hover_sync; RPC `view` reports it), and the texture view as it was drawn. */
+struct HoverState {
+    bool on = false, from_model = false;
+    int region = 0;          /* where the pointer is: 0 neither, 1 the model, 2 the texture view */
+    int page = 0;            /* the stack's page */
+    int gpu_page = 0, clut = 0, x = 0, y = 0;
+    int places = 0, visible = 0; /* the places that texel lands on the model, the ones in view */
+} H;
+struct TextureView {
+    bool valid = false;
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0, scale = 1, ox = 0, oy = 0;
+} TV;
+float g_name_rect[4]; /* the selected layer's Name field (window pixels x, y, w, h; zero when not drawn): tests click it to type */
 
 struct State {
     bool open = false;
@@ -262,6 +277,33 @@ const std::vector<uint8_t>& display_rgb(int p)
                 out[i * 3] = out[i * 3 + 1] = out[i * 3 + 2] = v;
         }
     }
+    return out;
+}
+
+/* The selected layer's effective mask on page p (0..255), cached until the stack changes. */
+const std::vector<uint8_t>& overlay_plane(int p)
+{
+    static struct {
+        unsigned serial = ~0u, signature = 0;
+        int layer = -1;
+        std::string key;
+        std::vector<std::vector<uint8_t>> pages;
+    } C;
+    const unsigned sig = stack_signature();
+    if (C.serial != S.serial || C.signature != sig || C.layer != V.layer || C.key != S.src.key || C.pages.size() != S.stack.pages.size()) {
+        C.serial = S.serial, C.signature = sig, C.layer = V.layer, C.key = S.src.key;
+        C.pages.assign(S.stack.pages.size(), {});
+    }
+    std::vector<uint8_t>& out = C.pages[p];
+    if (!out.empty())
+        return out;
+    out.assign((size_t)PAGE * PAGE, 0);
+    const Layer& l = S.stack.layers[V.layer];
+    if (p < (int)l.mask.size() && !l.mask[p].v.empty())
+        for (int y = 0; y < PAGE; y++)
+            for (int x = 0; x < PAGE; x++)
+                if (l.mask[p].v[(size_t)y * PAGE + x])
+                    out[(size_t)y * PAGE + x] = (uint8_t)std::min(255.0f, std::max(0.0f, effective_mask(S.stack, V.layer, p, x, y) * 255.0f + 0.5f));
     return out;
 }
 
@@ -788,6 +830,8 @@ std::string view_rpc(const Json& p, std::string* result)
         V.pan[0] = (float)pan->items[0].number, V.pan[1] = (float)pan->items[1].number;
     if (p.get("erase"))
         V.erase = flag(p, "erase", false);
+    if (p.get("mask_overlay"))
+        V.mask_overlay = flag(p, "mask_overlay", false);
     static const char* const views[] = { "model", "texture", "split" };
     static const char* const tools[] = { "off", "brush", "island" };
     Json j = Json::object();
@@ -799,6 +843,7 @@ std::string view_rpc(const Json& p, std::string* result)
     j.set("page", Json::num(V.page));
     j.set("layer", Json::num(V.layer));
     j.set("erase", Json::boolean_(V.erase));
+    j.set("mask_overlay", Json::boolean_(V.mask_overlay));
     j.set("size", Json::num(V.size));
     j.set("radius", Json::num(V.radius));
     j.set("hardness", Json::num(V.hardness));
@@ -806,6 +851,31 @@ std::string view_rpc(const Json& p, std::string* result)
     j.set("value", Json::num(V.value));
     j.set("zoom", Json::num(V.zoom));
     j.set("split", Json::num(S.src.view_split));
+    {
+        Json h = Json::object();
+        h.set("on", Json::boolean_(H.on));
+        if (H.on) {
+            h.set("from", Json::str(H.from_model ? "model" : "texture"));
+            h.set("page", Json::num(H.page)), h.set("gpu_page", Json::num(H.gpu_page)), h.set("clut", Json::num(H.clut));
+            h.set("x", Json::num(H.x)), h.set("y", Json::num(H.y));
+            h.set("places", Json::num(H.places)), h.set("visible", Json::num(H.visible));
+        }
+        j.set("hover", h);
+        Json t = Json::object();
+        t.set("valid", Json::boolean_(TV.valid));
+        if (TV.valid) {
+            for (const char* k : { "x0", "y0", "x1", "y1", "scale", "ox", "oy" }) {
+                const float v = !strcmp(k, "x0") ? TV.x0 : !strcmp(k, "y0") ? TV.y0 : !strcmp(k, "x1") ? TV.x1 : !strcmp(k, "y1") ? TV.y1 : !strcmp(k, "scale") ? TV.scale : !strcmp(k, "ox") ? TV.ox : TV.oy;
+                t.set(k, Json::num(v));
+            }
+        }
+        j.set("texture", t);
+        Json n = Json::array();
+        for (float v : g_name_rect)
+            n.items.push_back(Json::num(v));
+        j.set("name_field", n);
+        j.set("typing", Json::boolean_(ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput));
+    }
     if (S.open) { /* the part of the page the texture view frames at zoom 1 */
         float area[4];
         used_area(V.page, area);
@@ -1610,17 +1680,19 @@ bool split_start(float x0, float x1, float* texture_x0)
 
 void model_display(float x0, float y0, float x1, float y1)
 {
-    if (!S.open || V.display == 0 || V.view == ViewState::texture)
+    const bool overlay = V.mask_overlay && V.layer >= 0 && V.layer < (int)S.stack.layers.size();
+    if (!S.open || (V.display == 0 && !overlay) || V.view == ViewState::texture)
         return;
     int rect[4];
     unsigned mask = 0;
     const std::vector<studio_locate::PixelTexel>* px = nullptr;
     if (!studio_layers_model_pixels(S.src.key, rect, &mask, &px) || !px || px->size() < (size_t)rect[2] * rect[3])
         return;
-    std::vector<const uint8_t*> pictures(S.stack.pages.size());
+    std::vector<const uint8_t*> pictures(S.stack.pages.size(), nullptr);
     std::vector<int> page_of_source(S.src.pages.size(), -1);
     for (int p = 0; p < (int)S.stack.pages.size(); p++) {
-        pictures[p] = display_rgb(p).data();
+        if (V.display != 0)
+            pictures[p] = display_rgb(p).data();
         page_of_source[S.source_page[p]] = p;
     }
     ImDrawList* d = ImGui::GetBackgroundDrawList();
@@ -1630,7 +1702,7 @@ void model_display(float x0, float y0, float x1, float y1)
         if (t.page < 0 || t.mesh < 0 || !(mask >> t.mesh & 1))
             return 0;
         for (int sp = 0; sp < (int)S.src.pages.size(); sp++)
-            if (S.src.pages[sp].page == t.page && S.src.pages[sp].clut == t.clut && page_of_source[sp] >= 0) {
+            if (S.src.pages[sp].page == t.page && S.src.pages[sp].clut == t.clut && page_of_source[sp] >= 0 && pictures[page_of_source[sp]]) {
                 const uint8_t* c = pictures[page_of_source[sp]] + ((size_t)t.y * PAGE + t.x) * 3;
                 return IM_COL32(c[0], c[1], c[2], 255);
             }
@@ -1638,7 +1710,7 @@ void model_display(float x0, float y0, float x1, float y1)
     };
     const int ya = std::max(rect[1], (int)floorf(y0)), yb = std::min(rect[1] + rect[3], (int)ceilf(y1));
     const int xa = std::max(rect[0], (int)floorf(x0)), xb = std::min(rect[0] + rect[2], (int)ceilf(x1));
-    for (int y = ya; y < yb; y++) {
+    for (int y = V.display == 0 ? yb : ya; y < yb; y++) { /* (Lit: the renderer's own picture, nothing flat) */
         int x = xa;
         while (x < xb) {
             uint32_t c = colour(x, y);
@@ -1648,6 +1720,36 @@ void model_display(float x0, float y0, float x1, float y1)
             if (c)
                 d->AddRectFilled(ImVec2((float)x, (float)y), ImVec2((float)(x + run), (float)(y + 1)), c);
             x += run;
+        }
+    }
+    if (overlay) { /* the selected layer's effective mask in its ID colour, over the lit (or flat) picture */
+        const uint32_t id = S.stack.layers[V.layer].id_colour;
+        const float opacity = S.src.view_mask_overlay;
+        std::vector<const uint8_t*> planes(S.stack.pages.size(), nullptr);
+        for (int p = 0; p < (int)S.stack.pages.size(); p++)
+            planes[p] = overlay_plane(p).data();
+        auto tint = [&](int x, int y) -> uint32_t {
+            const studio_locate::PixelTexel& t = (*px)[(size_t)(y - rect[1]) * rect[2] + (x - rect[0])];
+            if (t.page < 0 || t.mesh < 0 || !(mask >> t.mesh & 1))
+                return 0;
+            for (int sp = 0; sp < (int)S.src.pages.size(); sp++)
+                if (S.src.pages[sp].page == t.page && S.src.pages[sp].clut == t.clut && page_of_source[sp] >= 0) {
+                    const int m = planes[page_of_source[sp]][(size_t)t.y * PAGE + t.x];
+                    return m ? IM_COL32(id >> 16 & 255, id >> 8 & 255, id & 255, (int)(std::min(std::max(opacity, 0.0f), 1.0f) * m + 0.5f)) : 0;
+                }
+            return 0;
+        };
+        for (int y = ya; y < yb; y++) {
+            int x = xa;
+            while (x < xb) {
+                const uint32_t c = tint(x, y);
+                int run = 1;
+                while (x + run < xb && tint(x + run, y) == c)
+                    run++;
+                if (c)
+                    d->AddRectFilled(ImVec2((float)x, (float)y), ImVec2((float)(x + run), (float)(y + 1)), c);
+                x += run;
+            }
         }
     }
     d->PopClipRect();
@@ -1736,6 +1838,7 @@ bool viewport(float x0, float y0, float x1, float y1, bool pointer_free)
     static bool stroking;
     static float last_u, last_v;
     ImGuiIO& io = ImGui::GetIO();
+    TV.valid = false;
     if (!S.open || V.view == ViewState::model || S.stack.pages.empty()) {
         if (stroking)
             call("paint", [] { Json j = Json::object(); j.set("stroke", Json::str("end")); return j; }()), stroking = false;
@@ -1748,6 +1851,7 @@ bool viewport(float x0, float y0, float x1, float y1, bool pointer_free)
     d->AddRectFilled(ImVec2(tx0, y0), ImVec2(x1, y1), IM_COL32((int)(bgc[0] * 255), (int)(bgc[1] * 255), (int)(bgc[2] * 255), 255));
     Geometry g = geometry(tx0, y0, x1, y1);
     draw_texture(d, g);
+    TV = { true, g.x0, g.y0, g.x1, g.y1, g.scale, g.ox, g.oy };
     if (V.view == ViewState::split) { /* the divider between the model and the texture: drag to move it */
         const float strip = std::max(6.0f, ImGui::GetFontSize() * 0.5f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -1837,6 +1941,210 @@ bool viewport(float x0, float y0, float x1, float y1, bool pointer_free)
     return inside || stroking;
 }
 
+bool texture_start(float x0, float x1, float* texture_x0)
+{
+    if (!S.open || V.view == ViewState::model)
+        return false;
+    *texture_x0 = V.view == ViewState::split ? x0 + (x1 - x0) * (1 - S.src.view_split) : x0;
+    return true;
+}
+
+namespace {
+
+/* A key's name in layers.keys (a letter, digit, [ or ]) as Dear ImGui's key. */
+ImGuiKey key_of(const std::string& n)
+{
+    if (n.size() != 1)
+        return ImGuiKey_None;
+    const char c = (char)toupper((unsigned char)n[0]);
+    if (c >= 'A' && c <= 'Z')
+        return (ImGuiKey)(ImGuiKey_A + (c - 'A'));
+    if (c >= '0' && c <= '9')
+        return (ImGuiKey)(ImGuiKey_0 + (c - '0'));
+    return c == '[' ? ImGuiKey_LeftBracket : c == ']' ? ImGuiKey_RightBracket : ImGuiKey_None;
+}
+
+std::string key_label(const char* name, const std::string& key)
+{
+    if (key.empty())
+        return name;
+    std::string up = key;
+    for (char& c : up)
+        c = (char)toupper((unsigned char)c);
+    return std::string(name) + " (" + up + ")";
+}
+
+/* The stack's page of a model texel's page and palette; -1 when the stack has none. */
+int stack_page_of(int gpu_page, int clut)
+{
+    for (size_t p = 0; p < S.stack.pages.size(); p++) {
+        const PageSource& ps = S.src.pages[S.source_page[p]];
+        if (ps.page == gpu_page && ps.clut == clut)
+            return (int)p;
+    }
+    return -1;
+}
+
+ImU32 sync_colour(float alpha)
+{
+    const float* c = S.src.sync_colour;
+    return IM_COL32((int)(c[0] * 255), (int)(c[1] * 255), (int)(c[2] * 255), (int)(std::min(std::max(alpha, 0.0f), 1.0f) * 255));
+}
+
+/* Texel (x, y) outlined on the texture view as it was drawn (scroll and zoom as they are); a texel under 7 pixels still shows as a 7 pixel box. */
+void outline_texel(ImDrawList* d, int x, int y, float fill)
+{
+    const float cx = TV.ox + (x + 0.5f) * TV.scale, cy = TV.oy + (y + 0.5f) * TV.scale, h = std::max(TV.scale * 0.5f, 3.5f);
+    d->PushClipRect(ImVec2(TV.x0, TV.y0), ImVec2(TV.x1, TV.y1), true);
+    d->AddRectFilled(ImVec2(cx - h, cy - h), ImVec2(cx + h, cy + h), sync_colour(fill));
+    d->AddRect(ImVec2(cx - h - 1, cy - h - 1), ImVec2(cx + h + 1, cy + h + 1), IM_COL32(0, 0, 0, 200), 0.0f, 0, 3.0f);
+    d->AddRect(ImVec2(cx - h, cy - h), ImVec2(cx + h, cy + h), sync_colour(S.src.sync_outline), 0.0f, 0, 1.5f);
+    d->PopClipRect();
+}
+
+} // namespace
+
+void hover_sync(float x0, float y0, float x1, float y1, bool pointer_free)
+{
+    H.on = false, H.region = 0;
+    ImGuiIO& io = ImGui::GetIO();
+    float tx0 = 0;
+    const bool tex = texture_start(x0, x1, &tx0) && TV.valid && V.page >= 0 && V.page < (int)S.stack.pages.size();
+    if (!S.open || S.stack.pages.empty() || !pointer_free || io.WantCaptureMouse) {
+        studio_layers_mark(-1, 0, 0, 0, false, nullptr);
+        return;
+    }
+    const float mx1 = V.view == ViewState::split ? tx0 : x1;
+    const ImVec2 m = io.MousePos;
+    const bool in_y = m.y >= y0 && m.y < y1;
+    const bool in_model = V.view != ViewState::texture && in_y && m.x >= x0 && m.x < mx1;
+    const bool in_tex = tex && in_y && m.x >= tx0 && m.x < x1;
+    const bool split = V.view == ViewState::split;
+    ImDrawList* d = ImGui::GetForegroundDrawList();
+    if (in_model) {
+        H.region = 1;
+        int gp, clut, x, y;
+        if (studio_layers_pick(S.src.key, m.x, m.y, &gp, &clut, &x, &y)) {
+            const int p = stack_page_of(gp, clut);
+            if (p >= 0) {
+                H.on = true, H.from_model = true, H.page = p, H.gpu_page = gp, H.clut = clut, H.x = x, H.y = y;
+                H.places = studio_layers_mark(gp, clut, x, y, V.view != ViewState::texture, &H.visible);
+                if (split && tex && p == V.page)
+                    outline_texel(d, x, y, S.src.sync_fill);
+            }
+        }
+        if (!H.on)
+            studio_layers_mark(-1, 0, 0, 0, false, nullptr);
+        if (split && tex && V.tool == ViewState::brush && V.layer >= 0) { /* the model brush's texels, tinted on the texture */
+            static std::vector<studio_locate::DiscTexel> disc;
+            static float last[5] = { -1, -1, -1, -1, -1 };
+            static unsigned last_serial = ~0u;
+            const unsigned serial = studio_layers_capture_serial();
+            const float now[5] = { m.x, m.y, V.radius, V.hardness, (float)S.src.screen_samples };
+            if (memcmp(last, now, sizeof now) || last_serial != serial) {
+                std::string why;
+                disc.clear();
+                studio_layers_screen_texels(S.src.key, m.x, m.y, V.radius, V.hardness, &disc, &why);
+                memcpy(last, now, sizeof now), last_serial = serial;
+            }
+            const PageSource& ps = S.src.pages[S.source_page[V.page]];
+            d->PushClipRect(ImVec2(TV.x0, TV.y0), ImVec2(TV.x1, TV.y1), true);
+            for (const studio_locate::DiscTexel& t : disc) {
+                if (t.page != ps.page || t.clut != ps.clut)
+                    continue;
+                const float a = S.src.sync_fill * (0.35f + 0.65f * t.cover / 255.0f);
+                d->AddRectFilled(ImVec2(TV.ox + t.x * TV.scale, TV.oy + t.y * TV.scale), ImVec2(TV.ox + (t.x + 1) * TV.scale, TV.oy + (t.y + 1) * TV.scale), sync_colour(a));
+            }
+            d->PopClipRect();
+        }
+        return;
+    }
+    if (in_tex) {
+        H.region = 2;
+        const float u = (m.x - TV.ox) / TV.scale, v = (m.y - TV.oy) / TV.scale;
+        const int x = (int)floorf(u), y = (int)floorf(v);
+        const PageSource& ps = S.src.pages[S.source_page[V.page]];
+        if (x >= 0 && y >= 0 && x < PAGE && y < PAGE) {
+            H.on = true, H.from_model = false, H.page = V.page, H.gpu_page = ps.page, H.clut = ps.clut, H.x = x, H.y = y;
+            H.places = studio_layers_mark(ps.page, ps.clut, x, y, split, &H.visible);
+        } else {
+            studio_layers_mark(-1, 0, 0, 0, false, nullptr);
+        }
+        if (split && V.tool == ViewState::brush && V.layer >= 0) { /* the texture brush's texels, tinted on the model */
+            int rect[4];
+            unsigned mask = 0;
+            const std::vector<studio_locate::PixelTexel>* px = nullptr;
+            if (studio_layers_model_pixels(S.src.key, rect, &mask, &px) && px && px->size() >= (size_t)rect[2] * rect[3]) {
+                static std::vector<uint8_t> cover(PAGE * PAGE);
+                const std::vector<studio_brush::Texel> dab = studio_brush::dab_2d(u, v, V.size, V.hardness, 1.0f);
+                for (const studio_brush::Texel& t : dab)
+                    cover[(size_t)t.y * PAGE + t.x] = (uint8_t)t.cover;
+                d->PushClipRect(ImVec2(x0, y0), ImVec2(tx0, y1), true);
+                auto colour = [&](int px_x, int px_y) -> ImU32 { /* 0: not a pixel of the brush's texels */
+                    const studio_locate::PixelTexel& t = (*px)[(size_t)(px_y - rect[1]) * rect[2] + (px_x - rect[0])];
+                    if (t.page != ps.page || t.clut != ps.clut || t.mesh < 0 || !(mask >> t.mesh & 1))
+                        return 0;
+                    const int c = cover[(size_t)t.y * PAGE + t.x];
+                    return c ? sync_colour(S.src.sync_fill * (0.35f + 0.65f * c / 255.0f)) : 0;
+                };
+                const int ya = std::max(rect[1], (int)floorf(y0)), yb = std::min(rect[1] + rect[3], (int)ceilf(y1));
+                const int xa = std::max(rect[0], (int)floorf(x0)), xb = std::min(rect[0] + rect[2], (int)ceilf(tx0));
+                for (int yy = ya; yy < yb; yy++) {
+                    int xx = xa;
+                    while (xx < xb) {
+                        const ImU32 c = colour(xx, yy);
+                        int run = 1;
+                        while (xx + run < xb && colour(xx + run, yy) == c)
+                            run++;
+                        if (c)
+                            d->AddRectFilled(ImVec2((float)xx, (float)yy), ImVec2((float)(xx + run), (float)(yy + 1)), c);
+                        xx += run;
+                    }
+                }
+                d->PopClipRect();
+                for (const studio_brush::Texel& t : dab)
+                    cover[(size_t)t.y * PAGE + t.x] = 0;
+            }
+        }
+        return;
+    }
+    studio_layers_mark(-1, 0, 0, 0, false, nullptr);
+}
+
+bool keys()
+{
+    ImGuiIO& io = ImGui::GetIO();
+    if (io.WantTextInput || io.KeyCtrl || io.KeyAlt || io.KeySuper)
+        return false;
+    auto pressed = [&](const std::string& name, bool repeat) {
+        const ImGuiKey k = key_of(name);
+        return k != ImGuiKey_None && ImGui::IsKeyPressed(k, repeat);
+    };
+    if (pressed(S.src.key_brush, false))
+        V.tool = ViewState::brush, V.erase = false;
+    else if (pressed(S.src.key_eraser, false))
+        V.tool = ViewState::brush, V.erase = true;
+    else if (pressed(S.src.key_fill, false))
+        V.tool = ViewState::island;
+    else if (pressed(S.src.key_pointer, false))
+        V.tool = ViewState::off;
+    else if (pressed(S.src.key_mask, false))
+        V.mask_overlay = !V.mask_overlay;
+    else {
+        const bool smaller = pressed(S.src.key_smaller, true), larger = !smaller && pressed(S.src.key_larger, true);
+        if (!smaller && !larger)
+            return false;
+        const float step = std::max(S.src.key_size_step, 1.01f), f = smaller ? 1 / step : step;
+        /* the size is texels on the Texture view, the radius pixels on the Model view; in Split, the half the pointer is on (the model's by default) */
+        if (V.view == ViewState::texture || (V.view == ViewState::split && H.region == 2)) {
+            V.size = std::min(std::max(V.size * f, 1.0f), S.src.brush_max_size), V.brush_set = true;
+        } else {
+            V.radius = std::min(std::max(V.radius * f, 1.0f), S.src.screen_max_radius), V.radius_set = true;
+        }
+    }
+    return true;
+}
+
 namespace {
 
 int summary_serial = -1;
@@ -1862,6 +2170,7 @@ static void same_line_if_fits(float width)
 
 void panel(bool paint_tools)
 {
+    memset(g_name_rect, 0, sizeof g_name_rect);
     ImGui::PushID("material layers");
     if (!ImGui::CollapsingHeader("Material layers", ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::PopID();
@@ -1944,6 +2253,13 @@ void panel(bool paint_tools)
             static const char* const names[] = { "Roughness", "Metal", "Height", "Emissive" };
             ImGui::Combo("##channel", &V.channel, names, ATTRS);
         }
+        {
+            const std::string label = key_label("Show mask", S.src.key_mask);
+            same_line_if_fits(ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
+            ImGui::Checkbox((label + "##mask_overlay").c_str(), &V.mask_overlay);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s: the selected layer's mask in its ID colour over the model (Model view and the model half of Split).", label.c_str());
+        }
         // the brush bar
         ImGui::Separator();
         ImGui::TextDisabled("Brush paints");
@@ -1956,12 +2272,26 @@ void panel(bool paint_tools)
         }
         int tool = V.tool;
         ImGui::TextDisabled("Tool");
-        ImGui::SameLine();
-        ImGui::RadioButton("Off", &tool, ViewState::off);
-        ImGui::SameLine();
-        ImGui::RadioButton("Brush", &tool, ViewState::brush);
-        ImGui::SameLine();
-        ImGui::RadioButton("Fill island", &tool, ViewState::island);
+        const struct {
+            const char* name;
+            const char* about;
+            const std::string* key;
+            int value;
+        } tool_radios[] = {
+            { "Pointer", "Tool off: left orbits the model.", &S.src.key_pointer, ViewState::off },
+            { "Brush", "Paints with the brush (mode Add).", &S.src.key_brush, ViewState::brush },
+            { "Fill island", "Fills the UV island under the pointer (Texture or Split).", &S.src.key_fill, ViewState::island },
+        };
+        for (const auto& r : tool_radios) {
+            const std::string label = key_label(r.name, *r.key);
+            if (r.value != ViewState::off)
+                same_line_if_fits(ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
+            else
+                ImGui::SameLine();
+            ImGui::RadioButton((label + "##tool_" + std::to_string(r.value)).c_str(), &tool, r.value);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s%s", label.c_str(), (std::string(": ") + r.about).c_str());
+        }
         V.tool = (decltype(V.tool))tool;
         if (V.tool == ViewState::island && V.view == ViewState::model)
             ImGui::TextColored(ImVec4(1, 0.8f, 0.4f, 1), "Fill island works on the Texture view: switch to Texture or Split.");
@@ -1970,9 +2300,13 @@ void panel(bool paint_tools)
         if (V.view != ViewState::texture) {
             ImGui::SetNextItemWidth(-unit * 5);
             ImGui::SliderFloat("Radius", &V.radius, 1, S.src.screen_max_radius, "%.0f px", ImGuiSliderFlags_Logarithmic);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("The brush on the model, in pixels (%s smaller, %s larger).", S.src.key_smaller.c_str(), S.src.key_larger.c_str());
         }
         ImGui::SetNextItemWidth(-unit * 5);
-        ImGui::SliderFloat("Size", &V.size, 1, S.src.brush_max_size, "%.1f texels", ImGuiSliderFlags_Logarithmic);
+        ImGui::SliderFloat("Size##brush_size", &V.size, 1, S.src.brush_max_size, "%.1f texels", ImGuiSliderFlags_Logarithmic);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("The brush on the texture, in texels (%s smaller, %s larger).", S.src.key_smaller.c_str(), S.src.key_larger.c_str());
         ImGui::SetNextItemWidth(-unit * 5);
         ImGui::SliderFloat("Hardness", &V.hardness, 0, 1, "%.2f");
         ImGui::SetNextItemWidth(-unit * 5);
@@ -1984,7 +2318,12 @@ void panel(bool paint_tools)
         int mode = V.erase ? 1 : 0;
         ImGui::RadioButton("Add##brush_mode", &mode, 0);
         ImGui::SameLine();
-        ImGui::RadioButton("Erase", &mode, 1);
+        {
+            const std::string label = key_label("Erase", S.src.key_eraser);
+            ImGui::RadioButton((label + "##brush_erase").c_str(), &mode, 1);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s: the brush takes paint away (the Brush tool in Erase mode).", label.c_str());
+        }
         V.erase = mode == 1;
         ImGui::SameLine();
         if (ImGui::SmallButton("Fill the page") && V.layer < (int)S.stack.layers.size()) {
@@ -2079,7 +2418,10 @@ void panel(bool paint_tools)
         char name[96];
         snprintf(name, sizeof name, "%s", l.name.c_str());
         ImGui::SetNextItemWidth(-unit * 5);
-        if (ImGui::InputText("Name", name, sizeof name, ImGuiInputTextFlags_EnterReturnsTrue) || ImGui::IsItemDeactivatedAfterEdit()) {
+        const bool name_changed = ImGui::InputText("Name", name, sizeof name, ImGuiInputTextFlags_EnterReturnsTrue);
+        g_name_rect[0] = ImGui::GetItemRectMin().x, g_name_rect[1] = ImGui::GetItemRectMin().y;
+        g_name_rect[2] = ImGui::GetItemRectSize().x, g_name_rect[3] = ImGui::GetItemRectSize().y;
+        if (name_changed || ImGui::IsItemDeactivatedAfterEdit()) {
             if (l.name != name) {
                 Json j = layer_params(i);
                 j.set("name", Json::str(name));

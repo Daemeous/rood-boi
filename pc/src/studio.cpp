@@ -860,6 +860,18 @@ struct Capture {
 Capture capture;
 Located located;
 PickedTexel picked;
+// The layers' synced marker (studio_layers_mark): the texel the texture view's pointer is on, drawn on every place it lands on the model.
+struct SyncMark {
+    bool on = false;
+    int page = 0, clut = 0, x = 0, y = 0;
+    bool draw = false;
+    std::vector<studio_locate::Hit> hits;
+    unsigned for_capture = ~0u;
+    int places = 0, visible = 0;
+};
+SyncMark sync_mark;
+float app_texture_x0 = 1e9f;  // rood-studio: the texture view starts here across the window (1e9: none); the model is not picked from there on
+bool app_texture_only = false; // the picture is the texture alone (no model to mark)
 
 // The content keys of the models the picture drew, as hex text ("61c3d37af4"): what a painter's export is named after.
 std::vector<std::string> capture_model_keys()
@@ -1617,6 +1629,8 @@ extern "C" void pc_studio_overlay(void)
     const float* r = capture.view.rect;
     bool in_view = io.MousePos.x >= r[0] && io.MousePos.y >= r[1] && io.MousePos.x < r[0] + r[2] && io.MousePos.y < r[1] + r[3];
     std::string mode = at("locate.pick_on") && at("locate.pick_on")->type == Json::String ? at("locate.pick_on")->string : "hover";
+    if (app_mode && app_ui && io.MousePos.x >= app_texture_x0)
+        in_view = false; // (the pointer is on the texture view: its texel is the layers' business, not a pick of the model behind)
     bool clicked = in_view && !io.WantCaptureMouse && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     if (in_view && !io.WantCaptureMouse && (clicked || mode == "hover") && mode != "off") {
         PickedTexel p = pick_at(io.MousePos.x, io.MousePos.y);
@@ -1632,7 +1646,9 @@ extern "C" void pc_studio_overlay(void)
     locate_update();
     if (located.on)
         draw_hits(d, located.hits, "locate.marker", ImGui::GetTime());
-    if (picked.hit && flag("locate.pick.show") && capture.valid) {
+    if (sync_mark.on && sync_mark.draw && !app_texture_only && capture.view.valid)
+        draw_hits(d, sync_mark.hits, "locate.sync", ImGui::GetTime());
+    if (picked.hit && flag("locate.pick.show") && capture.valid && !app_texture_only && !(app_mode && app_ui && io.MousePos.x >= app_texture_x0)) {
         // the picked texel's own footprint (made now for this capture; the cursor's texel is cheap)
         static std::vector<studio_locate::Hit> shown;
         static unsigned shown_serial = ~0u, shown_capture = ~0u;
@@ -2163,6 +2179,20 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
         for (int k = 0; k < 3; k++)
             out->view_id_grey[k] = (float)gr->items[(size_t)k].number;
     out->panel_rows = (int)num("layers.panel.list_rows", 6);
+    auto key_text = [&](const char* path, const char* fallback) {
+        const Json* j = at(path);
+        return j && j->type == Json::String ? j->string : std::string(fallback);
+    };
+    out->key_mask = key_text("layers.keys.mask", "Q");
+    out->view_mask_overlay = num("layers.view.mask_overlay_opacity", 0.5f);
+    out->key_brush = key_text("layers.keys.brush", "B"), out->key_eraser = key_text("layers.keys.eraser", "E");
+    out->key_fill = key_text("layers.keys.fill", "G"), out->key_pointer = key_text("layers.keys.pointer", "V");
+    out->key_smaller = key_text("layers.keys.smaller", "["), out->key_larger = key_text("layers.keys.larger", "]");
+    out->key_size_step = num("layers.keys.size_step", 1.25f);
+    if (const Json* c = at("layers.sync.color"); c && c->type == Json::Array && c->items.size() == 3)
+        for (int k = 0; k < 3; k++)
+            out->sync_colour[k] = (float)c->items[(size_t)k].number / 255;
+    out->sync_fill = num("layers.sync.fill_alpha", 0.4f), out->sync_outline = num("layers.sync.outline_alpha", 1);
     out->screen_radius = num("layers.brush.screen_radius", 14), out->screen_max_radius = num("layers.brush.screen_max_radius", 120);
     out->screen_samples = (int)num("layers.brush.screen_samples", 2), out->screen_spacing = num("layers.brush.screen_spacing", 0.25f);
     if (const Json* bg = at("layers.view.background"); bg && bg->type == Json::Array && bg->items.size() == 3)
@@ -2214,6 +2244,44 @@ bool studio_layers_model_pixels(const std::string& key, int rect[4], unsigned* m
     *out = &pixels;
     return true;
 }
+bool studio_layers_pick(const std::string& key, float x, float y, int* page, int* clut, int* tx, int* ty)
+{
+    if (!capture.view.valid || capture.tris.empty())
+        return false;
+    studio_locate::Pick p = studio_locate::pick(capture.tris, capture.view, x, y);
+    if (!p.hit)
+        return false;
+    const studio_locate::Tri& t = capture.tris[(size_t)p.tri];
+    char text[16];
+    snprintf(text, sizeof text, "%010llx", t.mesh < capture.meshes ? capture.keys[t.mesh] : 0ull);
+    if (key != text)
+        return false;
+    *page = p.page, *clut = p.clut, *tx = p.x, *ty = p.y;
+    return true;
+}
+int studio_layers_mark(int page, int clut, int x, int y, bool draw, int* visible)
+{
+    SyncMark& m = sync_mark;
+    if (page < 0 || !capture.view.valid || capture.tris.empty()) {
+        m.on = false;
+        if (visible)
+            *visible = 0;
+        return 0;
+    }
+    if (!m.on || m.page != page || m.clut != clut || m.x != x || m.y != y || m.for_capture != capture.serial) {
+        m.on = true, m.page = page, m.clut = clut, m.x = x, m.y = y, m.for_capture = capture.serial;
+        m.hits = studio_locate::locate(capture.tris, page, clut, x, y);
+        studio_locate::shade(capture.tris, capture.view, m.hits, marker_tolerance());
+        m.places = (int)m.hits.size(), m.visible = 0;
+        for (const studio_locate::Hit& h : m.hits)
+            m.visible += h.visible;
+    }
+    m.draw = draw;
+    if (visible)
+        *visible = m.visible;
+    return m.places;
+}
+unsigned studio_layers_capture_serial() { return capture.serial; }
 void studio_layers_user_set(const std::string& path, double value) { save_user_value(path, Json::num(value)); }
 bool studio_layers_key_known(const std::string& key) { return find_key(key) != nullptr; }
 
@@ -2713,6 +2781,11 @@ static void app_screen()
             request();
         }
     }
+    {
+        float tx0;
+        app_texture_x0 = studio_layers::texture_start(left, W - right, &tx0) ? tx0 : 1e9f;
+        app_texture_only = app_texture_x0 <= left;
+    }
     const bool texture_owns = current && studio_layers::viewport(left, 0, W - right, H, !io.WantCaptureMouse);
     // with a paint tool active the left button paints the model (Alt+left orbits); the layers' stroke is theirs from press to release
     const bool brush_owns = current && !texture_owns && studio_layers::model_brush(left, 0, W - right, H, !io.WantCaptureMouse);
@@ -2722,6 +2795,8 @@ static void app_screen()
             shown_x1 = tx0;
         studio_layers::model_display(left, 0, shown_x1, H);
     }
+    if (current)
+        studio_layers::hover_sync(left, 0, W - right, H, !io.WantCaptureMouse);
     if (studio_layers::take_redraw())
         request();
     if (!io.WantCaptureMouse && current && !texture_owns) {
@@ -2757,6 +2832,8 @@ static void app_screen()
             framed = false, frame_attempts = 0, camera.zoom = 1;
             request();
         }
+        if (current && studio_layers::keys())
+            request();
         if (io.KeyCtrl && (ImGui::IsKeyPressed(ImGuiKey_Z) || ImGui::IsKeyPressed(ImGuiKey_Y))) { // the layer stack's undo / redo
             bool redo = ImGui::IsKeyPressed(ImGuiKey_Y) || io.KeyShift;
             std::string label;

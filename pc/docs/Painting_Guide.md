@@ -69,6 +69,10 @@ Under **Brush paints**, pick **Mask**. Under **Tool**, pick **Brush** (the tool 
 
 The other brush settings: **Hardness** (how much of the brush is at full strength; low is soft-edged), **Flow** (how strongly a pass paints), **Add** or **Erase** (erase takes the mask away). **Fill the page** sets the whole page's mask in one click (or, in Erase, clears it).
 
+**Hotkeys** (Photoshop's; `layers.keys` in the studio data): **B** the brush (Add), **E** the eraser (the brush in Erase), **G** Fill island, **V** the pointer (tool Off: plain left orbits), **Q** Show mask (see below), **[** and **]** make the brush smaller and larger (Size on the Texture view, Radius on the Model view; in Split, the half the pointer is on; `layers.keys.size_step` times each press). The panel shows the key next to each tool ("Brush (B)"). The keys do nothing while a text field has focus (the layer Name) or with Ctrl or Alt held.
+
+**Seeing the same pixel in both halves (Split).** Hover the model and the texture half outlines the texel under the pointer (the texture does not scroll or zoom); hover the texture and every place that texel lands on the model is marked. While painting, the texture half tints the texels under the model brush, and the model half tints the pixels of the texels under the texture brush. Colours: `layers.sync`, `locate.sync`.
+
 To fill a whole piece in one click, pick the **Fill island** tool and click the piece (a buckle, a strap, a plate) in the **Texture** view. An island is a connected piece of the texture. Fill island only works in the Texture or Split view; in the Model view the panel tells you to switch.
 
 The mask only shows up once the layer has values. To see it straight away, turn on **ID colours** (see below).
@@ -118,6 +122,8 @@ Layers can be reordered (**Up**, **Down**), copied (**Duplicate**, which copies 
 - **Channel**: one attribute of the whole stack as grey, as it will be baked. Pick Roughness, Metal, Height or Emissive in the list that appears. Emissive shows its strength times the glow colour.
 
 These work in the Model, Texture and Split views.
+
+**Show mask** (checkbox next to Show, key **Q**): on the Model view and the model half of Split, the pixels of the selected layer's mask are tinted in the layer's ID colour (the same mask the Texture view shows over the texture), more strongly where the mask is stronger. It works on top of Lit and follows your strokes live. `layers.view.mask_overlay_opacity` is its strength. Nothing is saved.
 
 ### 8. Undo and redo
 

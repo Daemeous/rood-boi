@@ -42,7 +42,12 @@ struct ModelSource {
     int screen_samples = 2;                                      /* layers.brush.screen_samples: disc samples per pixel along an axis */
     float screen_spacing = 0.25f;                                /* layers.brush.screen_spacing: a model stroke's dabs, in radii apart */
     float view_id_grey[3] = { 110, 110, 110 };                   /* layers.view.id_grey (0..255): the ID colours view where no layer covers a texel */
+    float view_mask_overlay = 0.5f;                              /* layers.view.mask_overlay_opacity: the Show mask tint's opacity over the model */
     float view_id_threshold = 0.5f;                              /* layers.view.id_threshold: the effective mask a layer needs to claim a texel in the ID colours view */
+    std::string key_mask = "Q", key_brush = "B", key_eraser = "E", key_fill = "G", key_pointer = "V", key_smaller = "[", key_larger = "]"; /* layers.keys: the tools' hotkeys */
+    float key_size_step = 1.25f;                                 /* layers.keys.size_step: the brush's size (or radius) times this per ] press, divided per [ */
+    float sync_colour[3] = { 0.24f, 1, 0.47f };                  /* layers.sync: the synced hover marker (the texel on the other half, the brush's texels) */
+    float sync_fill = 0.4f, sync_outline = 1;
     int panel_rows = 6;                                          /* layers.panel.list_rows: the layer list's height in rows */
 };
 
@@ -69,6 +74,14 @@ bool viewport(float x0, float y0, float x1, float y1, bool pointer_free);
 bool model_brush(float x0, float y0, float x1, float y1, bool pointer_free);
 /* Split view: where the texture starts across the picture area x0..x1 (the model is shown in the part to its left); false in the other views. */
 bool split_start(float x0, float x1, float* texture_x0);
+/* Where the texture view starts across the picture area x0..x1 (Texture: x0; Split: its right part); false in the Model view. */
+bool texture_start(float x0, float x1, float* texture_x0);
+/* rood-studio, every frame after viewport and model_brush: the pointer's texel shown on the other half of Split (a model texel: outlined on the texture;
+ * a texture texel: its places on the model, the locator's footprint marker), the brush's texels likewise, and the hover state of RPC `view`. Draws. */
+void hover_sync(float x0, float y0, float x1, float y1, bool pointer_free);
+/* rood-studio's tool hotkeys (layers.keys: brush, eraser, fill, pointer; smaller and larger change the brush); call when no text field has focus.
+ * Ignored with Ctrl or Alt held. True when something changed. */
+bool keys();
 /* True once after an edit made through the panel or a stroke: the studio draws its picture again (the live maps changed). */
 bool take_redraw();
 /* rood-studio's Model view while Show is ID colours or Channel: paints over the picture (window pixels x0, y0, x1, y1: the part of it that is the model's)
@@ -85,6 +98,13 @@ bool studio_layers_screen_texels(const std::string& key, float x, float y, float
 /* studio.cpp: the texel at each pixel of the newest picture's rectangle (studio_locate::raster_texels; made once per capture), `mesh_mask` the meshes of
  * the model with this content key; false when there is no picture. */
 bool studio_layers_model_pixels(const std::string& key, int rect[4], unsigned* mesh_mask, const std::vector<studio_locate::PixelTexel>** out);
+/* studio.cpp: the texel (page, palette, x, y) under window pixel (x, y) of the newest picture, when a mesh of the model with this content key is there. */
+bool studio_layers_pick(const std::string& key, float x, float y, int* page, int* clut, int* tx, int* ty);
+/* studio.cpp: marks texel (page, palette, x, y) on the model (the locator's footprints; `draw`: drawn over the picture) and returns the number of
+ * places it lands on (*visible: the ones in view); page < 0 takes the mark away. */
+int studio_layers_mark(int page, int clut, int x, int y, bool draw, int* visible);
+/* studio.cpp: the newest capture's number (a cache made from it is stale when this moves). */
+unsigned studio_layers_capture_serial();
 /* studio.cpp: remembers one value of this user (the studio's overlay file, with the other values kept) and puts it in the running config. */
 void studio_layers_user_set(const std::string& path, double value);
 /* Whether some model of the disc has this content key (the key's stack is "placed"). */
