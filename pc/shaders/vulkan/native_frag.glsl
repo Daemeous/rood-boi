@@ -213,6 +213,7 @@ void main() {
     vec2 v_uv = u.perspective != 0 ? v_uv_persp : v_uv_affine;
     vec3 c = v_color, albedo = v_color;
     vec4 shade = vec4(v_color, 0.5);
+    bool tint_flat = false; // the studio's flat tint (tint_apply): written unlit
     vec4 material = vec4(0.0), relief = vec4(0.0);
     uint mask = uint(u.mask_set);
     bool semi = (code & 2u) != 0u;
@@ -253,6 +254,8 @@ void main() {
         // Emissive texels (emissive.glsl): never darkened; the shade carries the emission (and Isolate).
         if (u.emissive != 0)
             emissive_apply(at.x & 255u, at.y & 255u, tpage, u.window, t, v_state.w >> 16, c, albedo, shade);
+        if ((u.emissive & 2) != 0)
+            tint_apply(at.x & 255u, at.y & 255u, tpage, u.window, c, tint_flat);
         // Material response: the texel's own cell (nearest, like the colour).
         if (u.materials != 0) {
             // The polygon's variant (an entry for its object), else the texture's own planes.
@@ -300,6 +303,14 @@ void main() {
     normal_out = vec4(normalize(v_normal) * 0.5 + 0.5, ghost ? 0.55 : u.surface);
     albedo_out = vec4(albedo, 1.0);
     shade_out = shade;
+    if (tint_flat) { // (as the occlusion silhouette: unlit, nothing glowing)
+        normal_out = vec4(0.5, 0.5, 0.0, 0.0);
+        albedo_out = vec4(c, 1.0);
+        shade_out = vec4(c, 0.5);
+        material_out = vec4(0.0);
+        gl_FragDepth = u.room_order != 0 ? float(v_order) / 16777215.0 : u.layer_slack == 2 ? tested : depth;
+        return;
+    }
     vec3 bent = vec3(0.0);
     if (relief.w > 0.5) {
         vec3 n = normalize(v_normal);

@@ -268,7 +268,7 @@ int pc_vk_hw_init(int scale, size_t vertex_size)
         || !vk_image_create(&vk_hw.vram, VK_VRAM_WIDTH, VK_VRAM_HEIGHT, VK_FORMAT_R16_UINT,
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT
                 | (vram_storage ? VK_IMAGE_USAGE_STORAGE_BIT : 0))
-        || !vk_image_create(&vk_hw.emissive, PC_EMISSIVE_MAP_W, PC_EMISSIVE_MAP_H + PC_MATERIAL_MAP_H, VK_FORMAT_R8_UINT,
+        || !vk_image_create(&vk_hw.emissive, PC_EMISSIVE_MAP_W, PC_EMISSIVE_MAP_H + PC_MATERIAL_MAP_H + PC_TINT_H, VK_FORMAT_R8_UINT,
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)
         || !vk_image_create(&vk_hw.dummy_depth, 1, 1, vk.depth_format,
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)
@@ -485,6 +485,15 @@ void pc_vk_hw_upload_material(const uint8_t* planes, int row0, int row1)
     for (int i = 0; i < PC_MATERIAL_PLANES; i++)
         upload_slot_rows(planes + ((size_t)i * 512 + row0) * PC_EMISSIVE_MAP_W, PC_MATERIAL_ROW + i * 512 + row0,
             row1 - row0);
+}
+
+/* The studio's tint planes (emissive.h PC_TINT_*): rows [row0, row1) of each plane. */
+void pc_vk_hw_upload_tint(const uint8_t* planes, int row0, int row1)
+{
+    if (row1 <= row0)
+        return;
+    for (int i = 0; i < 4; i++)
+        upload_slot_rows(planes + ((size_t)i * 512 + row0) * PC_EMISSIVE_MAP_W, PC_TINT_ROW + i * 512 + row0, row1 - row0);
 }
 
 /* Materials by object (emissive.h pc_material_variants): the variants' records and cells, `rows` rows of the map. The image

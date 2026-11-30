@@ -103,4 +103,28 @@ void emissive_apply(uint u, uint v, uint tpage, uint win, uint t, uint scope, in
     if (abs(shade.a - 0.25) < 0.05)
         shade.rgb *= keep; /* (another glow) */
 }
+// The studio's display-only tint (emissive.h PC_TINT_ROW: four planes of 512
+// rows from row 6148: red, green, blue, alpha per cell; the image has them
+// only on the Vulkan renderer). Alpha 255: a flat colour, drawn unlit like the
+// occlusion silhouette (no emission marker, nothing for the GI or bloom: `is_flat`
+// tells the caller to write the unlit outputs); less: the texel's colour mixed
+// toward it, the lighting untouched. Called when bit 2 of the emissive switch is set.
+void tint_apply(uint u, uint v, uint tpage, uint win, inout vec3 c, inout bool is_flat)
+{
+    if (textureSize(emissive_map, 0).y < 8196)
+        return;
+    uint mx = (win & 31u) * 8u, my = ((win >> 5) & 31u) * 8u;
+    u = ((u & ~mx) | ((((win >> 10) & 31u) * 8u) & mx)) & 255u;
+    v = ((v & ~my) | ((((win >> 15) & 31u) * 8u) & my)) & 255u;
+    int tx = int(tpage & 15u) * 64, ty = int((tpage >> 4) & 1u) * 256;
+    uint depth = min((tpage >> 7) & 3u, 2u);
+    int cx = (tx * 4 + int(u << depth)) & 4095, cy = 6148 + ty + int(v);
+    uint a = texelFetch(emissive_map, ivec2(cx, cy + 1536), 0).r;
+    if (a == 0u)
+        return;
+    vec3 rgb = vec3(float(texelFetch(emissive_map, ivec2(cx, cy), 0).r), float(texelFetch(emissive_map, ivec2(cx, cy + 512), 0).r),
+                    float(texelFetch(emissive_map, ivec2(cx, cy + 1024), 0).r)) / 255.0;
+    c = mix(c, rgb, float(a) / 255.0);
+    is_flat = a == 255u;
+}
 #endif

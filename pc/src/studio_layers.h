@@ -84,9 +84,10 @@ void hover_sync(float x0, float y0, float x1, float y1, bool pointer_free);
 bool keys();
 /* True once after an edit made through the panel or a stroke: the studio draws its picture again (the live maps changed). */
 bool take_redraw();
-/* rood-studio's Model view while Show is ID colours or Channel: paints over the picture (window pixels x0, y0, x1, y1: the part of it that is the model's)
- * the pictures of the summoned model's texels, flat, from the newest capture (studio_layers_model_pixels). Nothing else is drawn or written. */
-void model_display(float x0, float y0, float x1, float y1);
+/* rood-studio, every frame: the Model view's Show (ID colours, Channel) and Show mask as the renderer's display-only tint of the summoned model's
+ * texels (emissive.h pc_tint_*): pushed when something it shows changed, taken away when the view is Lit with the mask off, the Texture view is up
+ * or no stack is open. They are drawn by the renderer in the model's own frame (camera, pose, occlusion). */
+void model_tint();
 
 } // namespace studio_layers
 
@@ -109,3 +110,5 @@ unsigned studio_layers_capture_serial();
 void studio_layers_user_set(const std::string& path, double value);
 /* Whether some model of the disc has this content key (the key's stack is "placed"). */
 bool studio_layers_key_known(const std::string& key);
+/* studio.cpp: the summoned model's content key (cheap) and layers.autoload; false while there is no picture of a model. */
+bool studio_layers_summoned_key(std::string* key, bool* autoload);

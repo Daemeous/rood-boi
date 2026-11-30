@@ -1,5 +1,8 @@
 // The material layer stack in the studio (studio_layers.h).
 #include "studio_layers.h"
+#include "emissive.h"
+#include <sys/stat.h>
+#include <time.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -215,9 +218,8 @@ Page snapshot_page(const PageSource& ps)
 
 /* ------------------------------------------------------------------ display (ID colours, Channel) */
 
-/* The studio draws these two views itself, flat, from the stack's data: the Texture view paints a page's picture, the Model view paints
- * the picture over the model's pixels (model_display, from the newest capture's texel at each pixel). Nothing is pushed to the
- * renderer and nothing is written, so Lit is always the renderer's own picture. */
+/* The Texture view paints a page's picture itself; the Model view's ID colours, Channel and Show mask are the renderer's own tint of the model's
+ * texels (model_tint: emissive.h pc_tint_*, display only, never written), so Lit is always the renderer's picture. */
 
 /* A signature of what the ID picture depends on besides the evaluated maps (the layers' colours, visibility and count). */
 unsigned stack_signature()
@@ -640,6 +642,38 @@ std::string open_stack()
     V.layer = std::min(V.layer, std::max((int)S.stack.layers.size() - 1, 0));
     refresh_all();
     return "";
+}
+
+/* Autoload (layers.autoload in studio.json): the summoned model's saved stack opens by itself once its picture has landed; a model without one
+ * closes the open stack (no stack is ever made here: that is the button's). A stack that cannot be opened keeps its error here and in the panel. */
+std::string autoload_error;
+std::string autoload_seen;  /* the summoned key the last pass resolved (opened, closed, or failed: not retried until the model changes) */
+
+void autoload_tick()
+{
+    std::string key;
+    bool enabled = true;
+    if (!studio_layers_summoned_key(&key, &enabled) || !enabled || key.empty() || key == autoload_seen)
+        return;
+    if (S.open && S.src.key == key) {
+        autoload_seen = key;
+        return;
+    }
+    auto existing = list_stacks();
+    if (std::find(existing.begin(), existing.end(), key) == existing.end()) {
+        if (S.open)
+            clear_live_all(), S = State();
+        autoload_seen = key, autoload_error.clear(), V.message.clear(), g_redraw = true;
+        return;
+    }
+    ModelSource src;
+    std::string why;
+    if (!studio_layers_source(&src, &why))
+        return; /* (the picture is on its way: try again next frame) */
+    autoload_seen = key;
+    autoload_error = open_stack();
+    V.message = autoload_error;
+    g_redraw = true;
 }
 
 /* ------------------------------------------------------------------ presets */
@@ -1290,6 +1324,7 @@ std::string step(bool redo, std::string* label)
 
 std::string rpc(const Json& params, std::string* result)
 {
+    autoload_tick();
     std::string op = text(params, "op");
     if (op.empty())
         op = "list";
@@ -1307,6 +1342,8 @@ std::string rpc(const Json& params, std::string* result)
             stacks.items.push_back(o);
         }
         *result = ",\"stacks\":" + compact(stacks);
+        if (!autoload_error.empty())
+            *result += ",\"load_error\":" + compact(Json::str(autoload_error));
         if (S.open)
             *result += ",\"layers\":" + summary();
         return "";
@@ -1678,81 +1715,61 @@ bool split_start(float x0, float x1, float* texture_x0)
     return true;
 }
 
-void model_display(float x0, float y0, float x1, float y1)
+void model_tint()
 {
+    /* The renderer draws these views itself (emissive.h pc_tint_*: a per-texel tint the draw shaders blend over the model in the same frame),
+     * so they follow the camera, the pose and the occlusion exactly. The tint is pushed again only when something it shows changed. */
+    static std::string last;
     const bool overlay = V.mask_overlay && V.layer >= 0 && V.layer < (int)S.stack.layers.size();
-    if (!S.open || (V.display == 0 && !overlay) || V.view == ViewState::texture)
+    const bool want = S.open && (V.display != 0 || overlay) && V.view != ViewState::texture;
+    std::string sig = "off";
+    if (want) {
+        char text[160];
+        snprintf(text, sizeof text, "%s %u %u %d %d %d %d %.4f %zu", S.src.key.c_str(), S.serial, stack_signature(), V.display, V.channel,
+            overlay ? V.layer : -1, (int)overlay, S.src.view_mask_overlay, S.stack.pages.size());
+        sig = text;
+    }
+    if (sig == last)
         return;
-    int rect[4];
-    unsigned mask = 0;
-    const std::vector<studio_locate::PixelTexel>* px = nullptr;
-    if (!studio_layers_model_pixels(S.src.key, rect, &mask, &px) || !px || px->size() < (size_t)rect[2] * rect[3])
+    last = sig;
+    pc_tint_clear();
+    if (!want)
         return;
-    std::vector<const uint8_t*> pictures(S.stack.pages.size(), nullptr);
-    std::vector<int> page_of_source(S.src.pages.size(), -1);
+    const uint32_t id = overlay ? S.stack.layers[V.layer].id_colour : 0;
+    const float opacity = std::min(std::max(S.src.view_mask_overlay, 0.0f), 1.0f);
     for (int p = 0; p < (int)S.stack.pages.size(); p++) {
-        if (V.display != 0)
-            pictures[p] = display_rgb(p).data();
-        page_of_source[S.source_page[p]] = p;
-    }
-    ImDrawList* d = ImGui::GetBackgroundDrawList();
-    d->PushClipRect(ImVec2(x0, y0), ImVec2(x1, y1), true);
-    auto colour = [&](int x, int y) -> uint32_t { /* 0: not the model's pixel */
-        const studio_locate::PixelTexel& t = (*px)[(size_t)(y - rect[1]) * rect[2] + (x - rect[0])];
-        if (t.page < 0 || t.mesh < 0 || !(mask >> t.mesh & 1))
-            return 0;
-        for (int sp = 0; sp < (int)S.src.pages.size(); sp++)
-            if (S.src.pages[sp].page == t.page && S.src.pages[sp].clut == t.clut && page_of_source[sp] >= 0 && pictures[page_of_source[sp]]) {
-                const uint8_t* c = pictures[page_of_source[sp]] + ((size_t)t.y * PAGE + t.x) * 3;
-                return IM_COL32(c[0], c[1], c[2], 255);
-            }
-        return 0;
-    };
-    const int ya = std::max(rect[1], (int)floorf(y0)), yb = std::min(rect[1] + rect[3], (int)ceilf(y1));
-    const int xa = std::max(rect[0], (int)floorf(x0)), xb = std::min(rect[0] + rect[2], (int)ceilf(x1));
-    for (int y = V.display == 0 ? yb : ya; y < yb; y++) { /* (Lit: the renderer's own picture, nothing flat) */
-        int x = xa;
-        while (x < xb) {
-            uint32_t c = colour(x, y);
-            int run = 1;
-            while (x + run < xb && colour(x + run, y) == c)
-                run++;
-            if (c)
-                d->AddRectFilled(ImVec2((float)x, (float)y), ImVec2((float)(x + run), (float)(y + 1)), c);
-            x += run;
-        }
-    }
-    if (overlay) { /* the selected layer's effective mask in its ID colour, over the lit (or flat) picture */
-        const uint32_t id = S.stack.layers[V.layer].id_colour;
-        const float opacity = S.src.view_mask_overlay;
-        std::vector<const uint8_t*> planes(S.stack.pages.size(), nullptr);
-        for (int p = 0; p < (int)S.stack.pages.size(); p++)
-            planes[p] = overlay_plane(p).data();
-        auto tint = [&](int x, int y) -> uint32_t {
-            const studio_locate::PixelTexel& t = (*px)[(size_t)(y - rect[1]) * rect[2] + (x - rect[0])];
-            if (t.page < 0 || t.mesh < 0 || !(mask >> t.mesh & 1))
-                return 0;
-            for (int sp = 0; sp < (int)S.src.pages.size(); sp++)
-                if (S.src.pages[sp].page == t.page && S.src.pages[sp].clut == t.clut && page_of_source[sp] >= 0) {
-                    const int m = planes[page_of_source[sp]][(size_t)t.y * PAGE + t.x];
-                    return m ? IM_COL32(id >> 16 & 255, id >> 8 & 255, id & 255, (int)(std::min(std::max(opacity, 0.0f), 1.0f) * m + 0.5f)) : 0;
+        const uint8_t* picture = V.display != 0 ? display_rgb(p).data() : nullptr;
+        const uint8_t* mask = overlay ? overlay_plane(p).data() : nullptr;
+        /* the whole page (the model's polygons sample texels outside the catalogued textures' boxes too), with the depth of the page's textures */
+        const std::vector<Slice>& slices = S.src.pages[S.source_page[p]].slices;
+        if (!slices.empty()) {
+            const int w = PAGE, h = PAGE;
+            std::vector<uint8_t> rgba((size_t)w * h * 4, 0);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    const size_t at = (size_t)y * PAGE + x;
+                    float rgb[3] = { 0, 0, 0 }, alpha = 0;
+                    if (picture) {
+                        for (int k = 0; k < 3; k++)
+                            rgb[k] = picture[at * 3 + k];
+                        alpha = 255;
+                    }
+                    if (mask && mask[at]) {
+                        const float o = opacity * mask[at] / 255.0f;
+                        const float c[3] = { (float)(id >> 16 & 255), (float)(id >> 8 & 255), (float)(id & 255) };
+                        for (int k = 0; k < 3; k++)
+                            rgb[k] = picture ? rgb[k] + (c[k] - rgb[k]) * o : c[k];
+                        if (!picture)
+                            alpha = o * 255.0f;
+                    }
+                    uint8_t* q = &rgba[((size_t)y * w + x) * 4];
+                    for (int k = 0; k < 3; k++)
+                        q[k] = (uint8_t)(rgb[k] + 0.5f);
+                    q[3] = (uint8_t)(alpha + 0.5f);
                 }
-            return 0;
-        };
-        for (int y = ya; y < yb; y++) {
-            int x = xa;
-            while (x < xb) {
-                const uint32_t c = tint(x, y);
-                int run = 1;
-                while (x + run < xb && tint(x + run, y) == c)
-                    run++;
-                if (c)
-                    d->AddRectFilled(ImVec2((float)x, (float)y), ImVec2((float)(x + run), (float)(y + 1)), c);
-                x += run;
-            }
+            pc_tint_set(slices[0].tpage, 0, 0, w, h, rgba.data());
         }
     }
-    d->PopClipRect();
 }
 
 bool model_brush(float x0, float y0, float x1, float y1, bool pointer_free)
@@ -2171,14 +2188,30 @@ static void same_line_if_fits(float width)
 void panel(bool paint_tools)
 {
     memset(g_name_rect, 0, sizeof g_name_rect);
+    autoload_tick();
     ImGui::PushID("material layers");
     if (!ImGui::CollapsingHeader("Material layers", ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::PopID();
         return;
     }
+    if (S.open) {
+        const int n = (int)S.stack.layers.size();
+        std::string line = "Layers of " + S.src.key + " (" + std::to_string(n) + (n == 1 ? " layer" : " layers");
+        struct stat st;
+        if (stat((stack_dir(S.src.key) + "/stack.json").c_str(), &st) == 0) {
+            time_t t = (time_t)st.st_mtime;
+            char when[16] = "";
+            if (const struct tm* lt = localtime(&t))
+                strftime(when, sizeof when, "%H:%M", lt);
+            line += std::string(", saved ") + when;
+        }
+        ImGui::TextUnformatted((line + ")").c_str());
+        ImGui::SameLine();
+    }
     if (ImGui::Button(S.open ? "Use the summoned model" : "Make layers for this model")) {
-        std::string e = open_stack();
-        V.message = e;
+        autoload_error = open_stack();
+        autoload_seen = S.open ? S.src.key : std::string();
+        V.message = autoload_error;
         g_redraw = true;
     }
     if (!S.open) {
@@ -2188,8 +2221,6 @@ void panel(bool paint_tools)
         ImGui::PopID();
         return;
     }
-    ImGui::SameLine();
-    ImGui::TextDisabled("m%s", S.src.key.c_str());
     const float unit = ImGui::GetFontSize();
     // undo, redo and save
     ImGui::BeginDisabled(S.undo.empty());

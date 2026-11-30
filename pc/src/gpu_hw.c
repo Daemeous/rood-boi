@@ -1529,6 +1529,8 @@ static void emissive_sync(void)
         int m0, m1;
         if (pc_material_rows(&planes, &m0, &m1))
             pc_vk_hw_upload_material(planes, m0, m1);
+        if (pc_tint_rows(&planes, &m0, &m1))
+            pc_vk_hw_upload_tint(planes, m0, m1);
         const uint8_t* variants = NULL;
         int variant_rows;
         if (pc_material_variants(&variants, &variant_rows))

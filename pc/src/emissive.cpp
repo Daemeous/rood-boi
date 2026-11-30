@@ -2859,11 +2859,14 @@ static int emissive_sync_body(int* row0, int* row1)
     marks_changed = params_changed = false;
     *row0 = dirty_row0, *row1 = dirty_row1;
     dirty_row0 = PC_EMISSIVE_MAP_H, dirty_row1 = 0;
-    return any_marks && (strength > 0 || highlight.cells > 0);
+    return (any_marks && (strength > 0 || highlight.cells > 0) ? 1 : 0) | (pc_tint_active() ? 2 : 0); /* bit 2: the studio's tint */
 }
 extern "C" const uint8_t* pc_emissive_map(void) { return the_map.data(); }
+static int tint_changed();
 extern "C" int pc_emissive_pending(void)
 {
+    if (tint_changed())
+        return 1;
     float strength = std::clamp(pc_emissive, 0.0f, 4.0f);
     if (strength != applied_strength)
         return 1;
@@ -2883,6 +2886,73 @@ extern "C" int pc_emissive_pending(void)
     if (loaded && materials::catalog_generation() != applied_material_catalog)
         return 1;
     return loaded && (applied_generation != catalog_generation || (strength > 0) != marks_on);
+}
+/* ---- the studio's display-only tint (emissive.h PC_TINT_ROW) ---- */
+namespace {
+std::mutex tint_lock;
+std::vector<uint8_t> tint_planes; /* PC_TINT_H x PC_EMISSIVE_MAP_W, allocated by the first pc_tint_rows */
+int tint_row0 = 512, tint_row1 = 0, tint_used0 = 512, tint_used1 = 0; /* the rows to upload; the rows holding some tint */
+long tint_cells = 0;
+bool tint_fresh = true, tint_pending = false;
+} // namespace
+extern "C" void pc_tint_set(unsigned tpage, int x, int y, int w, int h, const uint8_t* rgba)
+{
+    std::lock_guard<std::mutex> g(tint_lock);
+    if (tint_planes.empty())
+        tint_planes.assign((size_t)PC_TINT_H * PC_EMISSIVE_MAP_W, 0);
+    int tx = (int)(tpage & 15) * 64, ty = (int)((tpage >> 4) & 1) * 256;
+    int depth = std::min((int)((tpage >> 7) & 3), 2);
+    for (int j = 0; j < h; j++) {
+        int row = ty + y + j;
+        if (row < 0 || row >= 512)
+            continue;
+        for (int i = 0; i < w; i++) {
+            int col = (tx * 4 + ((x + i) << depth)) & 4095;
+            const uint8_t* c = rgba + ((size_t)j * w + i) * 4;
+            size_t at = (size_t)row * PC_EMISSIVE_MAP_W + col;
+            tint_cells += (tint_planes[(size_t)3 * 512 * PC_EMISSIVE_MAP_W + at] == 0) - (c[3] == 0);
+            for (int k = 0; k < 4; k++)
+                tint_planes[(size_t)k * 512 * PC_EMISSIVE_MAP_W + at] = c[k];
+        }
+        tint_row0 = std::min(tint_row0, row), tint_row1 = std::max(tint_row1, row + 1);
+        tint_used0 = std::min(tint_used0, row), tint_used1 = std::max(tint_used1, row + 1);
+    }
+    tint_pending = true;
+}
+extern "C" void pc_tint_clear(void)
+{
+    std::lock_guard<std::mutex> g(tint_lock);
+    if (tint_planes.empty() || tint_used1 <= tint_used0)
+        return;
+    for (int k = 0; k < 4; k++)
+        memset(&tint_planes[((size_t)k * 512 + tint_used0) * PC_EMISSIVE_MAP_W], 0, (size_t)(tint_used1 - tint_used0) * PC_EMISSIVE_MAP_W);
+    tint_row0 = std::min(tint_row0, tint_used0), tint_row1 = std::max(tint_row1, tint_used1);
+    tint_used0 = 512, tint_used1 = 0, tint_cells = 0, tint_pending = true;
+}
+extern "C" int pc_tint_rows(const uint8_t** planes, int* row0, int* row1)
+{
+    std::lock_guard<std::mutex> g(tint_lock);
+    if (tint_planes.empty())
+        tint_planes.assign((size_t)PC_TINT_H * PC_EMISSIVE_MAP_W, 0);
+    if (tint_fresh) { /* (the GPU image starts undefined: the first upload writes all of it) */
+        tint_fresh = false;
+        tint_row0 = 0, tint_row1 = 512;
+    }
+    *planes = tint_planes.data();
+    *row0 = tint_row0, *row1 = tint_row1;
+    const int dirty = tint_row1 > tint_row0;
+    tint_row0 = 512, tint_row1 = 0, tint_pending = false;
+    return dirty;
+}
+extern "C" int pc_tint_active(void)
+{
+    std::lock_guard<std::mutex> g(tint_lock);
+    return tint_cells > 0;
+}
+static int tint_changed()
+{
+    std::lock_guard<std::mutex> g(tint_lock);
+    return tint_pending;
 }
 extern "C" int pc_emissive_active(void) { PC_PRESENT_GUARD("pc_emissive_active"); return any_marks && pc_emissive > 0; }
 extern "C" int pc_material_rows(const uint8_t** planes, int* row0, int* row1)

@@ -41,9 +41,9 @@ The screen has the models in a column on the left, the controls in a column on t
 
 ### 2. Make layers for this model
 
-In the right column, open **Material layers** and click **Make layers for this model**. The model's key shows beside the button (`m` and ten letters and digits). This makes the model's stack. It saves itself after every edit, so you cannot lose work by quitting.
+In the right column, open **Material layers**. A model that has no layers yet shows **Make layers for this model**: click it once to make the model's stack (a stack is never made unasked). A model that already has one opens it by itself as soon as it is summoned (and again after a restart); the panel's top line says so, for example "Layers of cd54107895 (1 layer, saved 13:06)". The stack saves itself after every edit, so you cannot lose work by quitting.
 
-If you summon another model, click **Use the summoned model** to switch the panel to it. Each model has its own stack.
+If you summon another model, the panel switches to that model's stack (or to the Make layers button when it has none). Each model has its own stack. A stack that cannot be opened (a damaged file) is left as it is and the panel says why. To turn the automatic opening off, set `layers.autoload` to false in `studio.json`; **Make layers** / **Use the summoned model** then load it.
 
 ### 3. Add a layer
 

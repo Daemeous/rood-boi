@@ -63,6 +63,7 @@ void main() {
     vec3 c = v_color;
     vec3 albedo = v_color;
     vec4 shade = vec4(v_color, 0.5);
+    bool tint_flat = false; // the studio's flat tint (tint_apply): unlit
     vec4 material = vec4(0.0), relief = vec4(0.0);
     if ((flags & 1u) != 0u) {
         uint t;
@@ -144,6 +145,8 @@ void main() {
         if (pc.emissive != 0 && v_normal.w > 0.5 && (flags & 16u) == 0u) {
             ivec2 eq = ivec2(floor(v_uv + 0.0001));
             emissive_apply(uint(eq.x) & 255u, uint(eq.y) & 255u, tpage, win, t, 0u, c, albedo, shade); // (no scope bits: packets)
+            if ((pc.emissive & 2) != 0)
+                tint_apply(uint(eq.x) & 255u, uint(eq.y) & 255u, tpage, win, c, tint_flat);
         }
         if (pc.materials != 0 && v_normal.w > 0.5 && (flags & 16u) == 0u) {
             ivec2 mq = ivec2(floor(v_uv + 0.0001));
@@ -164,7 +167,7 @@ void main() {
         if (cover < 0.002) discard;
         color = vec4(c, cover);
     }
-    bool lit = v_normal.w > 0.5;
+    bool lit = v_normal.w > 0.5 && !tint_flat;
     // a: 1 room surface, 0.75 something moving (character, prop), 0 unlit
     normal_out = lit ? vec4(normalize(v_normal.xyz) * 0.5 + 0.5, v_normal.w > 0.9 ? 1.0 : 0.75) : vec4(0.0);
     albedo_out = lit ? vec4(albedo, 1.0) : vec4(0.0);

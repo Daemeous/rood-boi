@@ -2283,6 +2283,16 @@ int studio_layers_mark(int page, int clut, int x, int y, bool draw, int* visible
 }
 unsigned studio_layers_capture_serial() { return capture.serial; }
 void studio_layers_user_set(const std::string& path, double value) { save_user_value(path, Json::num(value)); }
+bool studio_layers_summoned_key(std::string* key, bool* autoload)
+{
+    if (!capture.valid || capture.tris.empty())
+        return false;
+    const std::vector<std::string> keys = capture_model_keys();
+    *key = keys.empty() ? std::string() : keys.front();
+    const Json* j = at("layers.autoload");
+    *autoload = !j || (j->type == Json::Bool ? j->boolean : j->type != Json::Number || j->number != 0);
+    return true;
+}
 bool studio_layers_key_known(const std::string& key) { return find_key(key) != nullptr; }
 
 extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
@@ -2789,12 +2799,7 @@ static void app_screen()
     const bool texture_owns = current && studio_layers::viewport(left, 0, W - right, H, !io.WantCaptureMouse);
     // with a paint tool active the left button paints the model (Alt+left orbits); the layers' stroke is theirs from press to release
     const bool brush_owns = current && !texture_owns && studio_layers::model_brush(left, 0, W - right, H, !io.WantCaptureMouse);
-    if (current) {
-        float tx0, shown_x1 = W - right;
-        if (studio_layers::split_start(left, W - right, &tx0))
-            shown_x1 = tx0;
-        studio_layers::model_display(left, 0, shown_x1, H);
-    }
+    studio_layers::model_tint();
     if (current)
         studio_layers::hover_sync(left, 0, W - right, H, !io.WantCaptureMouse);
     if (studio_layers::take_redraw())

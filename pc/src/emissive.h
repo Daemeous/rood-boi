@@ -52,6 +52,20 @@ extern float pc_emissive;
 /* Plane 6 (part 4): the node material graph's slot (0 none; material_graph.h). */
 #define PC_MATERIAL_PLANES 7
 #define PC_MATERIAL_MAP_H (512 * PC_MATERIAL_PLANES)
+/* The studio's display-only tint (rood-studio's Show mask, ID colours and Channel views; pc/docs/Model_Studio.md): four more planes of 512
+ * rows below the material planes (Vulkan only): each cell's red, green, blue and alpha (x 255), blended over the drawn texel in the draw
+ * shaders (emissive.glsl tint_apply), alpha 255 as a flat, unlit colour. Never saved, never read by the lighting's albedo targets' users
+ * beyond the draw; nothing while pc_tint_active() is 0. The shaders find it by bit 2 of the emissive switch (pc_emissive_sync's result). */
+#define PC_TINT_ROW (PC_MATERIAL_ROW + PC_MATERIAL_MAP_H)
+#define PC_TINT_H (512 * 4)
+/* Sets the tint of the texels of a w x h box at (x, y) of texture page `tpage` (the page word: its depth too) to rgba (w x h x 4 bytes). */
+void pc_tint_set(unsigned tpage, int x, int y, int w, int h, const uint8_t* rgba);
+/* Takes every tint away. */
+void pc_tint_clear(void);
+/* The planes (PC_TINT_H x PC_EMISSIVE_MAP_W bytes) and the rows [row0, row1) of each that changed since the last call; returns whether to upload. */
+int pc_tint_rows(const uint8_t** planes, int* row0, int* row1);
+/* Whether any texel is tinted. */
+int pc_tint_active(void);
 /* Materials by object: the variants' map, a second image (emissive.cpp variants; nonzero when it changed). */
 int pc_material_variants(const uint8_t** map, int* rows);
 /* The switch (lighting quality key `specular`, 0: the specular lobe off
