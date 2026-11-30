@@ -20,6 +20,7 @@
 #include "build/assets/MENU/MENU5.PRG/doors.h"
 #include "build/assets/MENU/MENU5.PRG/paling.h"
 #include "build/src/include/lbas.h"
+#include "build/src/include/asset_ids.h"
 #include "gpu.h"
 #include "pc/src/game/menuItem.h"
 #include "pc/src/game/spriteItem.h"
@@ -244,10 +245,7 @@ static int _loadMapBackground(int arg0)
     static int state;
 
     if (arg0 != 0) {
-        vs_main_CdFile cdFile;
-        cdFile.lba = VS_MAPBG_BIN_LBA;
-        cdFile.size = VS_MAPBG_BIN_SIZE;
-        slot = vs_main_allocateCdQueueSlot(&cdFile);
+        slot = vs_main_allocateAssetSlot(VS_MAPBG_BIN_ASSET, VS_MAPBG_BIN_SIZE);
         buf = vs_main_allocHeapR(VS_MAPBG_BIN_SIZE);
         vs_main_cdEnqueue(slot, buf);
         state = 0;
@@ -415,38 +413,38 @@ int vs_menu5_exec(u_char* state)
 
 #include "pc/src/game/MENU/unused_vertices.h"
 
-static vs_main_CdFile const _sceneArmFiles[] = { { VS_DUMMY_ARM_LBA, VS_DUMMY_ARM_SIZE },
-    { VS_SCEN001_ARM_LBA, VS_SCEN001_ARM_SIZE },
-    { VS_SCEN002_ARM_LBA, VS_SCEN002_ARM_SIZE },
-    { VS_SCEN003_ARM_LBA, VS_SCEN003_ARM_SIZE },
-    { VS_SCEN004_ARM_LBA, VS_SCEN004_ARM_SIZE },
-    { VS_SCEN005_ARM_LBA, VS_SCEN005_ARM_SIZE },
-    { VS_SCEN006_ARM_LBA, VS_SCEN006_ARM_SIZE },
-    { VS_SCEN007_ARM_LBA, VS_SCEN007_ARM_SIZE },
-    { VS_SCEN008_ARM_LBA, VS_SCEN008_ARM_SIZE },
-    { VS_SCEN009_ARM_LBA, VS_SCEN009_ARM_SIZE },
-    { VS_SCEN010_ARM_LBA, VS_SCEN010_ARM_SIZE },
-    { VS_SCEN011_ARM_LBA, VS_SCEN011_ARM_SIZE },
-    { VS_SCEN012_ARM_LBA, VS_SCEN012_ARM_SIZE },
-    { VS_SCEN013_ARM_LBA, VS_SCEN013_ARM_SIZE },
-    { VS_SCEN014_ARM_LBA, VS_SCEN014_ARM_SIZE },
-    { VS_SCEN015_ARM_LBA, VS_SCEN015_ARM_SIZE },
-    { VS_SCEN016_ARM_LBA, VS_SCEN016_ARM_SIZE },
-    { VS_SCEN017_ARM_LBA, VS_SCEN017_ARM_SIZE },
-    { VS_SCEN018_ARM_LBA, VS_SCEN018_ARM_SIZE },
-    { VS_SCEN019_ARM_LBA, VS_SCEN019_ARM_SIZE },
-    { VS_SCEN020_ARM_LBA, VS_SCEN020_ARM_SIZE },
-    { VS_SCEN021_ARM_LBA, VS_SCEN021_ARM_SIZE },
-    { VS_SCEN022_ARM_LBA, VS_SCEN022_ARM_SIZE },
-    { VS_SCEN023_ARM_LBA, VS_SCEN023_ARM_SIZE },
-    { VS_SCEN024_ARM_LBA, VS_SCEN024_ARM_SIZE },
-    { VS_SCEN025_ARM_LBA, VS_SCEN025_ARM_SIZE },
-    { VS_SCEN026_ARM_LBA, VS_SCEN026_ARM_SIZE },
-    { VS_SCEN027_ARM_LBA, VS_SCEN027_ARM_SIZE },
-    { VS_SCEN028_ARM_LBA, VS_SCEN028_ARM_SIZE },
-    { VS_SCEN029_ARM_LBA, VS_SCEN029_ARM_SIZE },
-    { VS_SCEN030_ARM_LBA, VS_SCEN030_ARM_SIZE },
-    { VS_SCEN031_ARM_LBA, VS_SCEN031_ARM_SIZE } };
+static vs_main_AssetFile const _sceneArmFiles[] = { { VS_DUMMY_ARM_ASSET, VS_DUMMY_ARM_SIZE },
+    { VS_SCEN001_ARM_ASSET, VS_SCEN001_ARM_SIZE },
+    { VS_SCEN002_ARM_ASSET, VS_SCEN002_ARM_SIZE },
+    { VS_SCEN003_ARM_ASSET, VS_SCEN003_ARM_SIZE },
+    { VS_SCEN004_ARM_ASSET, VS_SCEN004_ARM_SIZE },
+    { VS_SCEN005_ARM_ASSET, VS_SCEN005_ARM_SIZE },
+    { VS_SCEN006_ARM_ASSET, VS_SCEN006_ARM_SIZE },
+    { VS_SCEN007_ARM_ASSET, VS_SCEN007_ARM_SIZE },
+    { VS_SCEN008_ARM_ASSET, VS_SCEN008_ARM_SIZE },
+    { VS_SCEN009_ARM_ASSET, VS_SCEN009_ARM_SIZE },
+    { VS_SCEN010_ARM_ASSET, VS_SCEN010_ARM_SIZE },
+    { VS_SCEN011_ARM_ASSET, VS_SCEN011_ARM_SIZE },
+    { VS_SCEN012_ARM_ASSET, VS_SCEN012_ARM_SIZE },
+    { VS_SCEN013_ARM_ASSET, VS_SCEN013_ARM_SIZE },
+    { VS_SCEN014_ARM_ASSET, VS_SCEN014_ARM_SIZE },
+    { VS_SCEN015_ARM_ASSET, VS_SCEN015_ARM_SIZE },
+    { VS_SCEN016_ARM_ASSET, VS_SCEN016_ARM_SIZE },
+    { VS_SCEN017_ARM_ASSET, VS_SCEN017_ARM_SIZE },
+    { VS_SCEN018_ARM_ASSET, VS_SCEN018_ARM_SIZE },
+    { VS_SCEN019_ARM_ASSET, VS_SCEN019_ARM_SIZE },
+    { VS_SCEN020_ARM_ASSET, VS_SCEN020_ARM_SIZE },
+    { VS_SCEN021_ARM_ASSET, VS_SCEN021_ARM_SIZE },
+    { VS_SCEN022_ARM_ASSET, VS_SCEN022_ARM_SIZE },
+    { VS_SCEN023_ARM_ASSET, VS_SCEN023_ARM_SIZE },
+    { VS_SCEN024_ARM_ASSET, VS_SCEN024_ARM_SIZE },
+    { VS_SCEN025_ARM_ASSET, VS_SCEN025_ARM_SIZE },
+    { VS_SCEN026_ARM_ASSET, VS_SCEN026_ARM_SIZE },
+    { VS_SCEN027_ARM_ASSET, VS_SCEN027_ARM_SIZE },
+    { VS_SCEN028_ARM_ASSET, VS_SCEN028_ARM_SIZE },
+    { VS_SCEN029_ARM_ASSET, VS_SCEN029_ARM_SIZE },
+    { VS_SCEN030_ARM_ASSET, VS_SCEN030_ARM_SIZE },
+    { VS_SCEN031_ARM_ASSET, VS_SCEN031_ARM_SIZE } };
 
 static int const _ashleyIconBrightness[] = { 0x00404040, 0x00505050, 0x00606060,
     0x00707070, 0x00808080, 0x00808080, 0x00808080, 0x00808080, 0x00808080, 0x00808080,
@@ -536,7 +534,7 @@ static int _loadArmFile(void)
         _isPaling = paling;
 
         vs_battle_sceneBuffer = vs_main_allocHeapR(_sceneArmFiles[_currentScene].size);
-        _sceneCdQueueSlot = vs_main_allocateCdQueueSlot(&_sceneArmFiles[_currentScene]);
+        _sceneCdQueueSlot = vs_main_allocateAssetFileSlot(&_sceneArmFiles[_currentScene]);
         vs_main_cdEnqueue(_sceneCdQueueSlot, vs_battle_sceneBuffer);
 
         return 0;
@@ -911,7 +909,7 @@ static int _menuManager(void)
 
             _armFileBuff = vs_main_allocHeapR(_sceneArmFiles[_currentScene].size);
             _sceneCdQueueSlot =
-                vs_main_allocateCdQueueSlot(&_sceneArmFiles[_currentScene]);
+                vs_main_allocateAssetFileSlot(&_sceneArmFiles[_currentScene]);
             vs_main_cdEnqueue(_sceneCdQueueSlot, _armFileBuff);
         }
         break;

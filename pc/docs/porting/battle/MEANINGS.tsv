@@ -81,8 +81,8 @@ vs_effects_scriptOpcodeHandlers	Effect script opcode handlers (49)	static
 D_800EC324	Effect exec entry	static	
 D_800F1760	AI movement dispatch table [3][4] (battle_movement.c, rehomed)	static	
 vs_battle_aiDecisionCallbacks	AI action dispatch table (battle_movement.c, rehomed)	static	
-_gimLbas	Disc LBAs of the GIM files	static	
-_menuLbas	Disc LBAs of the menu overlays	static	
+_gimFiles	Disc files of the GIM images (asset id, bytes)	static	
+_menuFiles	Disc files of the menu overlays (asset id, bytes)	static	
 randArr	RNG pool (97) of vs_main_getRand	static	
 randIndex	RNG pool index	static	
 pc_gte_anchored	Widescreen: >0 while a projection must not be narrowed (PC_GTE_UNNARROWED)	per-call (bracketed)	

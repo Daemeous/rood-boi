@@ -32,8 +32,8 @@ pub fn vs_field_queueTiledBackgroundLoad(arg0: c_int) callconv(.c) c_int {
             if (v.g.vs_field_legacyBackgroundTimBuffer().* == null or v.g.vs_field_loadedBackgroundLayout().* == null) {
                 return 0;
             }
-            v.g.vs_field_backgroundTextureDiscRequest().* = @ptrCast(c.vs_main_allocateCdQueueSlot(psx.cptr(c.vs_main_CdFile, temp_s2)));
-            v.g.vs_field_backgroundLayoutDiscRequest().* = @ptrCast(c.vs_main_allocateCdQueueSlot(psx.cptr(c.vs_main_CdFile, temp_s3)));
+            v.g.vs_field_backgroundTextureDiscRequest().* = @ptrCast(c.vs_main_allocateSectorSlot(psx.cptr(c.vs_main_CdFile, temp_s2)));
+            v.g.vs_field_backgroundLayoutDiscRequest().* = @ptrCast(c.vs_main_allocateSectorSlot(psx.cptr(c.vs_main_CdFile, temp_s3)));
             c.vs_main_cdEnqueue(@ptrCast(v.g.vs_field_backgroundTextureDiscRequest().*), @ptrCast(v.g.vs_field_legacyBackgroundTimBuffer().*));
             c.vs_main_cdEnqueue(@ptrCast(v.g.vs_field_backgroundLayoutDiscRequest().*), @ptrCast(v.g.vs_field_loadedBackgroundLayout().*));
             return 1;

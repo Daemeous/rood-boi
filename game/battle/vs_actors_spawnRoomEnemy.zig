@@ -86,7 +86,7 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
         if (psx.get(zone.zudDiscRequest) != null) {
             c.vs_main_nop9(0xA7, 0);
         }
-        psx.put(&zone.zudDiscRequest, @as(?*v.vs_main_CdQueueSlot, @ptrCast(@alignCast(c.vs_main_allocateCdQueueSlot(@ptrCast(&file))))));
+        psx.put(&zone.zudDiscRequest, @as(?*v.vs_main_CdQueueSlot, @ptrCast(@alignCast(c.vs_main_allocateSectorSlot(@ptrCast(&file))))));
         psx.put(&zone.zudData, c.vs_main_allocHeapR(psx.conv(c_uint, file.size)));
         c.vs_main_cdEnqueuePriority(@ptrCast(@alignCast(psx.get(zone.zudDiscRequest))), psx.get(zone.zudData));
         while (psx.get(zone.zudDiscRequest).?.state != 4) {

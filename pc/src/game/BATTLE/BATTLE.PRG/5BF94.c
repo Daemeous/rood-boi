@@ -298,8 +298,8 @@ void* func_800C282C(void);
 int _getCollisionMapDimensions(int arg0);
 int func_800C1D84(void);
 
-extern u_int _gimLbas[];
-extern int _menuLbas[];
+extern vs_main_AssetFile _gimFiles[];
+extern vs_main_AssetFile _menuFiles[];
 extern u_char vs_battle_targetSelectionStep;
 extern char vs_battle_targetInfoTemplate[];
 extern char D_800EA9B6[];

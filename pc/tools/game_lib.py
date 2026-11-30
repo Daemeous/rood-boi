@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 
 import ownership
+import asset_ids
 import zig_toolchain
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,6 +46,7 @@ def build(source, output):
         work = cache / ('modules-' + hashlib.sha256(str(source).encode()).hexdigest()[:16])
         work.mkdir(parents=True, exist_ok=True)
         write_changed(work / 'ownership.zig', ownership.ownership_zig(table))
+        write_changed(work / 'assets.zig', asset_ids.zig_source())
         objects = []
         for overlay in sorted({s.overlay for s in table.subsystems}):
             wrapper = work / (overlay + '.zig')
@@ -57,8 +59,9 @@ def build(source, output):
             listed = ROOT / 'pc/build/dev64/zig' / (overlay + '_modules.json')
             generated = json.loads(listed.read_text()) if listed.exists() else {}
             modules = [('root', wrapper, ['impl']),
-                       ('impl', source / overlay / 'root.zig', ['common', 'ownership', *sorted(generated)]),
-                       ('common', source / 'common/common.zig', []), ('ownership', work / 'ownership.zig', [])]
+                       ('impl', source / overlay / 'root.zig', ['common', 'ownership', 'assets', *sorted(generated)]),
+                       ('common', source / 'common/common.zig', []), ('ownership', work / 'ownership.zig', []),
+                       ('assets', work / 'assets.zig', [])]
             modules += [(name, Path(path), deps) for name, (path, deps) in sorted(generated.items())]
             for name, path, deps in modules:
                 # -fno-stack-check as the static objects: the safety panics' message

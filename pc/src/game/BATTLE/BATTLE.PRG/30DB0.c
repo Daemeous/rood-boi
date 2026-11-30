@@ -107,14 +107,14 @@ extern u_char D_800E909C[0xD0]; /* see 40564.c: bytes up to D_800E916C */
 extern u_char vs_field_gimmickTemplateIndices[8]; /* by actor id 0..7: index-checked */
 extern void* _wepFileData;
 extern int _wepFileLoaded;
-extern vs_main_CdFile _wepFile;
+extern vs_main_AssetFile _wepFile;
 extern vs_main_CdQueueSlot* _wepCdSlot;
 extern void* _shpData;
 extern int _shpAllocated;
-extern vs_main_CdFile _shpFile;
+extern vs_main_AssetFile _shpFile;
 extern vs_main_CdQueueSlot* _shpCdSlot;
 extern u_short* _etmData;
-extern vs_main_CdFile _etmFile;
+extern vs_main_AssetFile _etmFile;
 extern vs_main_CdQueueSlot* _etmFileCdSlot;
 extern u_char vs_actors_sequenceTexturePagesOneBased[];
 extern u_char D_800F2450[];

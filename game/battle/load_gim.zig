@@ -5,13 +5,13 @@ const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
 /// orig: vs_battle_loadGim (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Once (vs_render_gimLayers null): three image records for GIM `id` (palette arg1), a heap buffer of its size and a CD read of it into the buffer.
+/// Once (vs_render_gimLayers null): three image records for GIM `id` (palette arg1), a heap buffer of its size and a CD read of its file (_gimFiles) into the buffer.
 pub fn loadGim(id: c_int, palette: c_int) callconv(.c) void {
     if (v.g.vs_render_gimLayers().* == null) {
         var gim: [*]v.gim_t = @ptrCast(@alignCast(c.vs_main_allocHeapR(@sizeOf(v.gim_t) * 3).?));
         v.g.vs_render_gimLayers().* = &gim[0];
-        const lbas = v.g._gimLbas();
-        psx.put(&gim[0].data, @as(?*u16, @ptrCast(@alignCast(c.vs_main_allocHeapR(@bitCast(@as(c_int, psx.conv(u8, psx.at(lbas, id).*)) << 0xB))))));
+        const file = psx.at(v.g._gimFiles(), id);
+        psx.put(&gim[0].data, @as(?*u16, @ptrCast(@alignCast(c.vs_main_allocHeapR(psx.conv(c_uint, file.size))))));
         var i: c_int = 0;
         while (i < 3) : (i += 1) { // i < 3
             @as(*u16, @ptrCast(&gim[0])).* = 0;
@@ -25,11 +25,8 @@ pub fn loadGim(id: c_int, palette: c_int) callconv(.c) void {
             gim[0].unkC = 0x1000;
             gim += 1;
         }
-        var file: v.vs_main_CdFile = undefined;
-        file.lba = @bitCast(psx.at(lbas, id).* >> 8);
-        file.size = @as(c_int, psx.conv(u8, psx.at(lbas, id).*)) << 0xB;
         const first = v.g.vs_render_gimLayers().*.?;
-        psx.put(&first.cdQueueSlot, @as(?*v.vs_main_CdQueueSlot, @ptrCast(c.vs_main_allocateCdQueueSlot(@ptrCast(&file)))));
+        psx.put(&first.cdQueueSlot, @as(?*v.vs_main_CdQueueSlot, @ptrCast(c.vs_main_allocateAssetSlot(file.asset, file.size))));
         c.vs_main_cdEnqueue(@ptrCast(@alignCast(psx.get(first.cdQueueSlot))), psx.get(first.data));
     }
 }

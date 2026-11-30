@@ -135,18 +135,9 @@ int vs_effects_updateEffectTextureLoading(void);
 
 int vs_effects_updateEffectPluginLoading(void);
 
-static void vs_effects_configureEffectPackageLoad(int arg0, int arg1) __attribute__((unused));
-static void vs_effects_configureEffectPackageLoad(int lba, int size)
-{
-    vs_battle_pFileLoadContext.lba = lba;
-    vs_battle_pFileLoadContext.size = size;
-}
-
 void vs_effects_setEffectTextureLoadState(int arg0);
 
 void vs_battle_setPlgLoadState(int arg0);
 
 void vs_effects_bindEffectPackageBlocks(p_file_t* arg0);
-
-int vs_battle_getMainMenuLba(void);
 

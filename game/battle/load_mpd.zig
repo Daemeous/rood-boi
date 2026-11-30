@@ -14,7 +14,7 @@ pub fn loadMpd(id: c_int) callconv(.c) void {
     if (psx.get(zone.mpdCdFile) != null) {
         c.vs_main_nop9(0x89, 0);
     }
-    psx.put(&zone.mpdCdFile, @as(?*v.vs_main_CdQueueSlot, @ptrCast(@alignCast(c.vs_main_allocateCdQueueSlot(@ptrCast(&file))))));
+    psx.put(&zone.mpdCdFile, @as(?*v.vs_main_CdQueueSlot, @ptrCast(@alignCast(c.vs_main_allocateSectorSlot(@ptrCast(&file))))));
     if (psx.get(zone.mpdData) != null) {
         c.vs_main_nop9(0x8A, 0);
     }

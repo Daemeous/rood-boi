@@ -3,6 +3,7 @@
 #include "pc/src/game/SLUS_010.40/31724.h"
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "build/src/include/lbas.h"
+#include "build/src/include/asset_ids.h"
 #include "gpu.h"
 #include "texture_t.h"
 #include "scratch.h"
@@ -171,7 +172,7 @@ extern int _countableRooms[];
 extern u_char vs_ending_creditsIllustrationDecodePhase;
 extern vs_ending_CreditsTimHeader* vs_ending_creditsIllustrationTimWorkspace;
 extern u_short _illustrationTimers[];
-extern int _illustLbas[];
+extern int _illustAssets[];
 extern int _illustSizes[];
 extern _texture_t _disMap[];
 extern u_char vs_ending_rankHeadingWidth;
@@ -956,7 +957,6 @@ static void vs_ending_creditsFadeOutForSkip(_creditsElement* element)
 
 void vs_ending_exec(void)
 {
-    vs_main_CdFile file;
     short i;
     vs_main_CdQueueSlot* slot;
 
@@ -983,10 +983,8 @@ void vs_ending_exec(void)
     vs_ending_creditsUploadTexture(&D_800BD91C);
 
     for (i = 5; i < 16; ++i) {
-        file.lba = _illustLbas[i - 5];
-        file.size = _illustSizes[i - 5];
-        vs_ending_creditsIllustrationResources[i] = vs_main_allocHeapR(file.size);
-        slot = vs_main_allocateCdQueueSlot(&file);
+        vs_ending_creditsIllustrationResources[i] = vs_main_allocHeapR(_illustSizes[i - 5]);
+        slot = vs_main_allocateAssetSlot(_illustAssets[i - 5], _illustSizes[i - 5]);
         vs_main_cdEnqueuePriority(slot, vs_ending_creditsIllustrationResources[i]);
 
         do {
@@ -1593,24 +1591,24 @@ extern void* timData;
 
 static int vs_ending_loadClearResultsStep(void)
 {
-    static const vs_main_CdFile endScrDisFiles[] = {
-        { VS_END_DIS_LBA, VS_END_DIS_SIZE },
-        { VS_ENDSCR00_DIS_LBA, VS_ENDSCR00_DIS_SIZE },
-        { VS_ENDSCR01_DIS_LBA, VS_ENDSCR01_DIS_SIZE },
-        { VS_ENDSCR02_DIS_LBA, VS_ENDSCR02_DIS_SIZE },
-        { VS_ENDSCR03_DIS_LBA, VS_ENDSCR03_DIS_SIZE },
-        { VS_ENDSCR04_DIS_LBA, VS_ENDSCR04_DIS_SIZE },
-        { VS_ENDSCR05_DIS_LBA, VS_ENDSCR05_DIS_SIZE },
-        { VS_ENDSCR06_DIS_LBA, VS_ENDSCR06_DIS_SIZE },
-        { VS_ENDSCR07_DIS_LBA, VS_ENDSCR07_DIS_SIZE },
-        { VS_ENDSCR08_DIS_LBA, VS_ENDSCR08_DIS_SIZE },
-        { VS_ENDSCR09_DIS_LBA, VS_ENDSCR09_DIS_SIZE },
-        { VS_ENDSCR10_DIS_LBA, VS_ENDSCR10_DIS_SIZE },
-        { VS_ENDSCR11_DIS_LBA, VS_ENDSCR11_DIS_SIZE },
-        { VS_ENDSCR12_DIS_LBA, VS_ENDSCR12_DIS_SIZE },
-        { VS_ENDSCR13_DIS_LBA, VS_ENDSCR13_DIS_SIZE },
-        { VS_ENDSCR14_DIS_LBA, VS_ENDSCR14_DIS_SIZE },
-        { VS_ENDSCR15_DIS_LBA, VS_ENDSCR15_DIS_SIZE },
+    static const vs_main_AssetFile endScrDisFiles[] = {
+        { VS_END_DIS_ASSET, VS_END_DIS_SIZE },
+        { VS_ENDSCR00_DIS_ASSET, VS_ENDSCR00_DIS_SIZE },
+        { VS_ENDSCR01_DIS_ASSET, VS_ENDSCR01_DIS_SIZE },
+        { VS_ENDSCR02_DIS_ASSET, VS_ENDSCR02_DIS_SIZE },
+        { VS_ENDSCR03_DIS_ASSET, VS_ENDSCR03_DIS_SIZE },
+        { VS_ENDSCR04_DIS_ASSET, VS_ENDSCR04_DIS_SIZE },
+        { VS_ENDSCR05_DIS_ASSET, VS_ENDSCR05_DIS_SIZE },
+        { VS_ENDSCR06_DIS_ASSET, VS_ENDSCR06_DIS_SIZE },
+        { VS_ENDSCR07_DIS_ASSET, VS_ENDSCR07_DIS_SIZE },
+        { VS_ENDSCR08_DIS_ASSET, VS_ENDSCR08_DIS_SIZE },
+        { VS_ENDSCR09_DIS_ASSET, VS_ENDSCR09_DIS_SIZE },
+        { VS_ENDSCR10_DIS_ASSET, VS_ENDSCR10_DIS_SIZE },
+        { VS_ENDSCR11_DIS_ASSET, VS_ENDSCR11_DIS_SIZE },
+        { VS_ENDSCR12_DIS_ASSET, VS_ENDSCR12_DIS_SIZE },
+        { VS_ENDSCR13_DIS_ASSET, VS_ENDSCR13_DIS_SIZE },
+        { VS_ENDSCR14_DIS_ASSET, VS_ENDSCR14_DIS_SIZE },
+        { VS_ENDSCR15_DIS_ASSET, VS_ENDSCR15_DIS_SIZE },
     };
 
     extern vs_main_CdQueueSlot* cdSlot;
@@ -1624,7 +1622,7 @@ static int vs_ending_loadClearResultsStep(void)
     if (_submenuState == 0) {
 
         timData = vs_main_allocHeapR(endScrDisFiles->size);
-        cdSlot = vs_main_allocateCdQueueSlot(endScrDisFiles);
+        cdSlot = vs_main_allocateAssetFileSlot(endScrDisFiles);
 
         vs_main_cdEnqueue(cdSlot, timData);
 
@@ -1705,7 +1703,7 @@ static int vs_ending_loadClearResultsStep(void)
         _determineRank();
 
         timData = vs_main_allocHeapR(endScrDisFiles[_rank + 1].size);
-        cdSlot = vs_main_allocateCdQueueSlot(&endScrDisFiles[_rank + 1]);
+        cdSlot = vs_main_allocateAssetFileSlot(&endScrDisFiles[_rank + 1]);
         vs_main_cdEnqueue(cdSlot, timData);
         ++_submenuState;
 

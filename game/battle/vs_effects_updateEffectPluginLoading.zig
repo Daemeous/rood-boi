@@ -5,15 +5,12 @@ const v = @import("views_6F014");
 const c = @import("c_6F014");
 
 /// orig: _loadfile (pc/src/game/BATTLE/BATTLE.PRG/6F014.c)
-/// Queues a CD read of `size` bytes at `lba` into `buf`; once it has loaded, frees the slot and returns 0, else 1.
-fn loadFile(lba: c_int, size: c_int, buf: ?*anyopaque) c_int {
-    var cdFile: c.vs_main_CdFile = undefined;
+/// Queues a CD read of `size` bytes of file `asset` into `buf`; once it has loaded, frees the slot and returns 0, else 1.
+fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
     const slot = psx.Global(?*c.vs_main_CdQueueSlot, "vs_effects_resourceReadSlot").ptr();
 
     if (slot.* == null) {
-        cdFile.lba = psx.conv(@TypeOf(cdFile.lba), lba);
-        cdFile.size = psx.conv(@TypeOf(cdFile.size), size);
-        slot.* = c.vs_main_allocateCdQueueSlot(&cdFile);
+        slot.* = c.vs_main_allocateAssetSlot(asset, size);
         _ = c.vs_main_cdEnqueue(slot.*, buf);
         return 1;
     }
@@ -45,7 +42,7 @@ pub fn vs_effects_updateEffectPluginLoading() callconv(.c) c_int {
     if (state == 1 or state == 2) {
         const ctx = v.g._plgLoadContext();
         ret = loadFile(
-            @as(c_int, ctx.lba) +% 115009,
+            @as(c_int, ctx.asset),
             @as(c_int, ctx.size),
             v.g.vs_overlay_slots()[3],
         );

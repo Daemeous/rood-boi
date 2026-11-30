@@ -28,8 +28,8 @@
 /* The executable's own tables (game data, linked from the user's build). */
 extern char vs_main_locationZoneMapIds[1024] __attribute__((weak)); /* 512 x (zone, room) */
 extern struct {
-    int lba, size;
-} vs_main_zndFiles[256] __attribute__((weak)); /* by zone: ZONEnnn.ZND */
+    int asset, size;
+} vs_main_zndFiles[256] __attribute__((weak)); /* by zone: ZONEnnn.ZND (a catalog id and bytes) */
 
 #include "asset_catalog.h"
 #include "room_warp.h"
@@ -145,7 +145,7 @@ static int build_catalog(void)
     /* Each zone's room files, and each room's doors: arrival points into
      * the rooms they lead to. */
     for (int z = 1; z < 100; z++) {
-        int lba = vs_main_zndFiles[z].lba, size = vs_main_zndFiles[z].size;
+        int lba = pc_asset_first_sector(vs_main_zndFiles[z].asset), size = vs_main_zndFiles[z].size;
         if (lba <= 0 || size < 0x1C)
             continue;
         unsigned char* header = read_bytes(lba, 0, 0x1C);

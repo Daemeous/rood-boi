@@ -2,6 +2,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/6E644.h"
 #include "build/src/include/lbas.h"
+#include "build/src/include/asset_ids.h"
 
 /** Effect entrypoints, declarations to temporarily satisfy the compiler  */
 int func_800F9800(func_800D4910_t*, u_int, int);
@@ -169,11 +170,11 @@ static u_char _fbcSlots[] = { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1 };
 
-#define FBC_DEFAULT { VS_E000_0_FBC_LBA - VS_E000_P_LBA, VS_E000_0_FBC_SIZE }
-#define FBC(x) { VS_E##x##_1_FBC_LBA - VS_E000_P_LBA, VS_E##x##_1_FBC_SIZE }
+#define FBC_DEFAULT { VS_E000_0_FBC_ASSET, VS_E000_0_FBC_SIZE }
+#define FBC(x) { VS_E##x##_1_FBC_ASSET, VS_E##x##_1_FBC_SIZE }
 
 static _loadFileContext _fbcFiles[] = {
-    { VS_E000_0_FBC_LBA - VS_E000_P_LBA, VS_E000_0_FBC_SIZE }, FBC(001), FBC(002),
+    { VS_E000_0_FBC_ASSET, VS_E000_0_FBC_SIZE }, FBC(001), FBC(002),
     FBC(003), FBC(004), FBC(005), FBC_DEFAULT, FBC(007), FBC(008), FBC(009), FBC(010),
     FBC_DEFAULT, FBC_DEFAULT, FBC(013), FBC(014), FBC(015), FBC(016), FBC(017), FBC(018),
     FBC(019), FBC(020), FBC_DEFAULT, FBC(022), FBC(023), FBC(024), FBC_DEFAULT, FBC(026),
@@ -275,7 +276,7 @@ static u_char _fbtSlots[] = { 0, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2, 1,
     1, 2, 3, 1, 2, 3, 1, 2, 1, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 1, 1, 2, 1, 1, 1, 2,
     3, 1, 1, 1, 2, 3, 1, 2, 3, 1, 0 };
 
-#define FBT(x) { VS_E##x##_FBT_LBA - VS_E000_P_LBA, VS_E##x##_FBT_SIZE }
+#define FBT(x) { VS_E##x##_FBT_ASSET, VS_E##x##_FBT_SIZE }
 
 static _loadFileContext _fbtFiles[] = { FBT(000_0), FBT(001_1), FBT(001_2), FBT(002_1),
     FBT(002_2), FBT(003_1), FBT(003_2), FBT(004_1), FBT(004_2), FBT(005_1), FBT(005_2),
@@ -387,7 +388,7 @@ static _loadFileContext _fbtFiles[] = { FBT(000_0), FBT(001_1), FBT(001_2), FBT(
     FBT(298_1), FBT(299_1), FBT(300_1), FBT(300_2), FBT(300_3), FBT(301_1), FBT(301_2),
     FBT(301_3), FBT(302_1) };
 
-#define P(x) { VS_E##x##_P_LBA - VS_E000_P_LBA, VS_E##x##_P_SIZE }
+#define P(x) { VS_E##x##_P_ASSET, VS_E##x##_P_SIZE }
 #define P_DEFAULT P(000)
 
 static _loadFileContext _pFiles[] = { P_DEFAULT, P(001), P(002), P(003), P(004), P(005),
@@ -539,8 +540,8 @@ static effectExec _effectEntryPoints[] = { func_800F9818, func_800F9800, func_80
 
 #endif
 
-#define PLG(x) { VS_PLG##x##_BIN_LBA - VS_E000_P_LBA, VS_PLG##x##_BIN_SIZE }
-#define PLG_NONE { 0x0000, 0x0000 }
+#define PLG(x) { VS_PLG##x##_BIN_ASSET, VS_PLG##x##_BIN_SIZE }
+#define PLG_NONE { VS_E000_P_ASSET, 0x0000 } /* (no file: its read of no bytes was at E000.P's sector) */
 
 static _loadFileContext _plgFiles[] = { PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE,
     PLG(005), PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE, PLG_NONE,
@@ -944,11 +945,11 @@ static void _configureFb(void)
 
     a2 = &_fbcSlots[vs_effects_actionRequest.effectId];
 
-    vs_battle_configureEffectFbLoad(_fbcFiles[vs_effects_actionRequest.effectId].lba,
+    vs_battle_configureEffectFbLoad(_fbcFiles[vs_effects_actionRequest.effectId].asset,
         _fbcFiles[vs_effects_actionRequest.effectId].size, *a2, 1, 0);
 
     for (i = 0; i < texCount; ++i) {
-        vs_battle_configureEffectFbLoad(_fbtFiles[var_s2 + i].lba,
+        vs_battle_configureEffectFbLoad(_fbtFiles[var_s2 + i].asset,
             _fbtFiles[var_s2 + i].size, _fbtSlots[var_s2 + i], 0, i + 1);
     }
 }
@@ -960,7 +961,7 @@ static void _configurePlg(void)
     int count = _effectEntryPointIndices[vs_effects_actionRequest.effectId + 1] - firstindex;
 
     vs_battle_configurePlg(
-        _plgFiles[vs_effects_actionRequest.effectId].lba, _plgFiles[vs_effects_actionRequest.effectId].size, count);
+        _plgFiles[vs_effects_actionRequest.effectId].asset, _plgFiles[vs_effects_actionRequest.effectId].size, count);
 
 #ifdef ROOD_PC
     /* PLG addresses are overlay-relative: a shared address is not a shared

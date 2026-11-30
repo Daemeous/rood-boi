@@ -24,6 +24,12 @@ typedef struct {
     int size;
 } vs_main_CdFile;
 
+/* A file the game's own tables name: its id in the asset catalog (asset_ids.h) and the bytes to read from its start. */
+typedef struct {
+    int asset;
+    int size;
+} vs_main_AssetFile;
+
 enum vs_main_CdQueueState {
     vs_main_CdQueueStateFree = 0,
     vs_main_CdQueueStateAllocated = 1,
@@ -38,7 +44,7 @@ typedef struct {
     short state;
     short priority;
     vs_main_CdFile cdFile;
-    int asset; /* pc_asset_at(cdFile.lba): the disc file the read belongs to (asset_catalog.c); 0 on the PS1 */
+    int asset; /* the disc file the read belongs to (a catalog id, asset_catalog.c); 0 on the PS1 */
     void* vram;
 } vs_main_CdQueueSlot;
 
@@ -441,7 +447,7 @@ extern int vs_main_frameBuf;
 extern DRAWENV vs_main_drawEnv[2];
 extern DISPENV vs_main_dispEnv[2];
 extern int vs_main_titleScreenCount;
-extern vs_main_CdFile vs_main_zndFiles[256];
+extern vs_main_AssetFile vs_main_zndFiles[256];
 /**
  * 512 pairs of zone and map IDs.
  */
@@ -518,7 +524,10 @@ void vs_main_freeHeapR(void*);
 void vs_main_freeHeap(void*);
 void* vs_main_allocHeapR(u_int);
 void* vs_main_allocHeap(u_int);
-vs_main_CdQueueSlot* vs_main_allocateCdQueueSlot(vs_main_CdFile const*);
+vs_main_CdQueueSlot* vs_main_allocateSectorSlot(vs_main_CdFile const*); /* by the sector a disc's data names */
+vs_main_CdQueueSlot* vs_main_allocateAssetSlot(int asset, int size);
+vs_main_CdQueueSlot* vs_main_allocateAssetFileSlot(vs_main_AssetFile const* file);
+int vs_main_assetAfter(int base, int sectors); /* the file starting that many sectors after another's first */   /* by catalog id (asset_ids.h) */
 void vs_main_freeCdQueueSlot(vs_main_CdQueueSlot*);
 void vs_main_cdEnqueue(vs_main_CdQueueSlot* slot, void* vram);
 void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* vram);
@@ -577,7 +586,7 @@ void vs_render_captureRoomBackgroundColors(void);
 void vs_main_commitClut(void);
 void vs_main_setClutState(int arg0);
 void vs_main_clutInit(void);
-int vs_main_diskLoadFile(int sector, int bytes, void* vram);
+int vs_main_diskLoadAsset(int asset, int bytes, void* vram);
 void vs_main_resetPadAct(void);
 int vs_main_streamXa(int sector, int byteCount);
 int vs_main_checkStreamXaEnd(void);

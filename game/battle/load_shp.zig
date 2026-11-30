@@ -1,6 +1,7 @@
 //! Shape-file loading for a battle object: shares a loaded copy, or reads the file from CD and parses it
 //! (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
 const psx = @import("common").psx;
+const assets = @import("assets");
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
 
@@ -39,11 +40,10 @@ fn startLoad(arg0: ?*v.vs_battle_objectData) c_int {
     if (data == null) return -2;
 
     v.g._loadShpState().* = 1;
-    const lbas = v.g._shpLbaOffsets();
-    const lba: c_int = @as(c_int, psx.at(lbas, obj.modelId).*) +% 95000;
-    v.g._shpFile().lba = lba;
+    const offsets = v.g._shpLbaOffsets();
+    v.g._shpFile().asset = c.vs_main_assetAfter(assets.VS_00_SHP_ASSET, @as(c_int, psx.at(offsets, obj.modelId).*));
     v.g._shpFile().size = shpFileSize;
-    const slot = c.vs_main_allocateCdQueueSlot(psx.cptr(c.vs_main_CdFile, v.g._shpFile()));
+    const slot = c.vs_main_allocateAssetFileSlot(psx.cptr(c.vs_main_AssetFile, v.g._shpFile()));
     v.g._shpCdSlot().* = @ptrCast(slot);
 
     c.vs_main_cdEnqueue(slot, @ptrFromInt(@as(usize, obj.dataAddr)));

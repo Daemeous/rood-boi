@@ -291,7 +291,6 @@ pub const configure_effect_fb_load = @import("configure_effect_fb_load.zig");
 pub const vs_effects_setEffectTextureLoadState = @import("vs_effects_setEffectTextureLoadState.zig");
 pub const vs_effects_effectTextureLoadState = @import("vs_effects_effectTextureLoadState.zig");
 pub const set_plg_load_state = @import("set_plg_load_state.zig");
-pub const get_main_menu_lba = @import("get_main_menu_lba.zig");
 pub const vs_effects_bindEffectPackageBlocks = @import("vs_effects_bindEffectPackageBlocks.zig");
 pub const vs_effects_loadEffectPackage = @import("vs_effects_loadEffectPackage.zig");
 pub const vs_effects_updateEffectPluginLoading = @import("vs_effects_updateEffectPluginLoading.zig");

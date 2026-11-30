@@ -1,6 +1,7 @@
 //! The ETM texture loader for battle objects: streams the file and uploads its image to VRAM (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
 const common = @import("common");
 const psx = common.psx;
+const assets = @import("assets");
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
 
@@ -34,9 +35,9 @@ pub fn loadEtm(objdata: ?*v.vs_battle_objectData) callconv(.c) c_int {
             return -2;
         }
 
-        v.g._etmFile().lba = @as(c_int, psx.at(v.g._etmLbaOffsets(), od.modelId).*) +% 104351;
+        v.g._etmFile().asset = c.vs_main_assetAfter(assets.VS_E001_ETM_ASSET, @as(c_int, psx.at(v.g._etmLbaOffsets(), od.modelId).*));
         v.g._etmFile().size = fileSize;
-        const slot = c.vs_main_allocateCdQueueSlot(psx.cptr(c.vs_main_CdFile, v.g._etmFile()));
+        const slot = c.vs_main_allocateAssetFileSlot(psx.cptr(c.vs_main_AssetFile, v.g._etmFile()));
         v.g._etmFileCdSlot().* = @ptrCast(slot);
         c.vs_main_cdEnqueue(slot, data);
     }

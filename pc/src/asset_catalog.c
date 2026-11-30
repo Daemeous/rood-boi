@@ -48,6 +48,7 @@ int pc_asset_find(const char* path)
 
 const char* pc_asset_path(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].path : NULL; }
 int pc_asset_first_sector(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].lba : -1; }
+int pc_asset_sectors(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].sectors : 0; }
 unsigned pc_asset_bytes(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].bytes : 0; }
 
 /* Where file bytes come from: ROOD_ASSETS unset = the disc image; "files" = the extracted tree (data/<path>, a file's bytes by

@@ -9,6 +9,7 @@
 #include "gpu.h"
 #include "lbaMacros.h"
 #include "build/src/include/lbas.h"
+#include "build/src/include/asset_ids.h"
 #include "vs_string.h"
 #include "pc/src/game/menuItem.h"
 #include <libetc.h>
@@ -232,7 +233,7 @@ static int _initMenuState(void)
 
 #include "../unused_vertices.h"
 
-static vs_main_CdFile const _helpFileCdFiles[] = { mkHfoPair(HELP01), mkHfoPair(HELP02),
+static vs_main_AssetFile const _helpFileCdFiles[] = { mkHfoPair(HELP01), mkHfoPair(HELP02),
     mkHfoPair(HELP03), mkHfoPair(HELP04), mkHfoPair(HELP05), mkHfoPair(HELP06),
     mkHfoPair(HELP07), mkHfoPair(HELP08), mkHfoPair(HELP09), mkHfoPair(HELP10),
     mkHfoPair(HELP11), mkHfoPair(HELP12), mkHfoPair(HELP13), mkHfoPair(HELP14) };
@@ -294,10 +295,10 @@ static int _showMenu(void)
             _helpText = vs_main_allocHeapR(_helpFileCdFiles[selectedRow * 2 + 1].size);
             _helpAssets = vs_main_allocHeapR(_helpFileCdFiles[selectedRow * 2].size);
             _helpAssetsCdQueue =
-                vs_main_allocateCdQueueSlot(&_helpFileCdFiles[selectedRow * 2]);
+                vs_main_allocateAssetFileSlot(&_helpFileCdFiles[selectedRow * 2]);
             vs_main_cdEnqueue(_helpAssetsCdQueue, _helpAssets);
             _helpTextCdQueue =
-                vs_main_allocateCdQueueSlot(&_helpFileCdFiles[selectedRow * 2 + 1]);
+                vs_main_allocateAssetFileSlot(&_helpFileCdFiles[selectedRow * 2 + 1]);
             vs_main_cdEnqueue(_helpTextCdQueue, _helpText);
         }
         vs_battle_manualDisplayState.currentManual =

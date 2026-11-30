@@ -1793,7 +1793,13 @@ def play_audio_rooms(binary, card, out, rooms, settings, vsyncs):
                 # visit to a room of another track (an id already playing is not loaded again).
                 track = int(g.value(f"vs_field_zoneMusicIds[{zone}]"))
                 visit(*((15, 0) if zone != 15 else (48, 3)), 60)
-                for table in ("_musicLBAs", "_musicFileSizes"):
+                from rood_rpc import RpcError
+                files = "_musicAssets"  # (a build before the asset ids names its table _musicLBAs)
+                try:
+                    g.value(f"{files}[0]")
+                except RpcError:
+                    files = "_musicLBAs"
+                for table in (files, "_musicFileSizes"):
                     g.store(f"{table}[{track}]", int(g.value(f"{table}[{music}]")))
             visit(zone, room, vsyncs)
         finally:

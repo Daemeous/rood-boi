@@ -5,6 +5,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
 #include "pc/src/game/MENU/MENUD.PRG/234.h"
 #include "build/src/include/lbas.h"
+#include "build/src/include/asset_ids.h"
 #include "build/assets/MENU/ITEMHELP.BIN.h"
 #include "build/assets/MENU/ITEMNAME.BIN.h"
 #include "gpu.h"
@@ -1137,8 +1138,6 @@ int vs_mainMenu_loadItemText(int load)
     static vs_main_CdQueueSlot* _itemNamesCdQueueSlot;
     static char _itemNamesLoading;
 
-    vs_main_CdFile cdFile;
-
     if (load != 0) {
 
         vs_mainMenu_itemNames = vs_main_allocHeapR(
@@ -1147,10 +1146,8 @@ int vs_mainMenu_loadItemText(int load)
         vs_mainMenu_menu12Text = (void*)vs_mainMenu_itemHelp + VS_ITEMHELP_BIN_SIZE;
 
         // These three files must be contiguous on disk
-        cdFile.lba = VS_ITEMNAME_BIN_LBA;
-        cdFile.size = VS_ITEMNAME_BIN_SIZE + VS_ITEMHELP_BIN_SIZE + VS_MENU12_BIN_SIZE;
-
-        _itemNamesCdQueueSlot = vs_main_allocateCdQueueSlot(&cdFile);
+        _itemNamesCdQueueSlot = vs_main_allocateAssetSlot(
+            VS_ITEMNAME_BIN_ASSET, VS_ITEMNAME_BIN_SIZE + VS_ITEMHELP_BIN_SIZE + VS_MENU12_BIN_SIZE);
 
         vs_main_cdEnqueue(_itemNamesCdQueueSlot, vs_mainMenu_itemNames);
 

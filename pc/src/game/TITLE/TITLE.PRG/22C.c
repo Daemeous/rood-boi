@@ -7,6 +7,7 @@ void pc_frame_table_draw(unsigned* head);
 #include "../BATTLE/BATTLE.PRG/func_8006B57C_t.h"
 #include "gpu.h"
 #include "build/src/include/lbas.h"
+#include "build/src/include/asset_ids.h"
 #include "vs_string.h"
 #include "build/assets/MENU/MCMAN.BIN.h"
 #include <libapi.h>
@@ -990,7 +991,6 @@ static int _initMemcard(int init)
     static char _[3] __attribute__((unused));
     static vs_main_CdQueueSlot* cdQueueSlot;
 
-    vs_main_CdFile cdFile;
     int i;
     u_int event;
 
@@ -1000,9 +1000,7 @@ static int _initMemcard(int init)
         _textTable = _mcData->textTable;
         _saveFileInfo = _mcData->saveFileInfo;
         _dirEntBuf = &_mcData->_dirEntBuf;
-        cdFile.lba = VS_SPMCIMG_BIN_LBA;
-        cdFile.size = VS_SPMCIMG_BIN_SIZE;
-        cdQueueSlot = vs_main_allocateCdQueueSlot(&cdFile);
+        cdQueueSlot = vs_main_allocateAssetSlot(VS_SPMCIMG_BIN_ASSET, VS_SPMCIMG_BIN_SIZE);
         vs_main_cdEnqueue(cdQueueSlot, _spmcimg);
         state = none;
         return 0;
@@ -1017,10 +1015,8 @@ static int _initMemcard(int init)
         }
         return 0;
     case queueReady:
-        cdFile.lba = VS_MCDATA_BIN_LBA; // MCMAN.BIN must immediately follow MCDATA.BIN on
-                                        // the disk
-        cdFile.size = VS_MCDATA_BIN_SIZE + VS_MCMAN_BIN_SIZE;
-        cdQueueSlot = vs_main_allocateCdQueueSlot(&cdFile);
+        // MCMAN.BIN must immediately follow MCDATA.BIN on the disk
+        cdQueueSlot = vs_main_allocateAssetSlot(VS_MCDATA_BIN_ASSET, VS_MCDATA_BIN_SIZE + VS_MCMAN_BIN_SIZE);
         vs_main_cdEnqueue(cdQueueSlot, _mcData);
         state = enqueued;
         break;

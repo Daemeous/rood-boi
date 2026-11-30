@@ -1869,18 +1869,14 @@ void _loadZndEnemies(psx_long* data, int arg1 __attribute__((unused)));
 
 static void _loadZnd(int id)
 {
-    vs_main_CdFile cdFile;
-
-    cdFile.lba = vs_main_zndFiles[id].lba;
-    cdFile.size = vs_main_zndFiles[id].size;
     if (_zoneContext.zndCdFile != 0) {
         vs_main_nop9(0x87, 0);
     }
-    _zoneContext.zndCdFile = vs_main_allocateCdQueueSlot(&cdFile);
+    _zoneContext.zndCdFile = vs_main_allocateAssetFileSlot(&vs_main_zndFiles[id]);
     if (_zoneContext.zndData != NULL) {
         vs_main_nop9(0x88, 0);
     }
-    _zoneContext.zndData = vs_main_allocHeapR(cdFile.size);
+    _zoneContext.zndData = vs_main_allocHeapR(vs_main_zndFiles[id].size);
     vs_main_cdEnqueuePriority(
         _zoneContext.zndCdFile, _zoneContext.zndData);
     if (_zoneContext.unk30 != 0) {

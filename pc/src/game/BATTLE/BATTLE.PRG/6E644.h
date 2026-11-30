@@ -1,8 +1,9 @@
 #pragma once
 #include "146C.h"
 
+/* An effect's file: its id in the asset catalog (asset_ids.h) and its bytes. */
 typedef struct {
-    u_short lba;
+    u_short asset;
     u_short size;
 } _loadFileContext;
 
@@ -84,7 +85,6 @@ void vs_battle_aiClearActorAiLinksAndPlan(int);
 int vs_core_elapsedFrameCounterTicks(void);
 void func_800E511C(void);
 void vs_battle_aiUpdateActorNavigationOverrides(void);
-int vs_battle_getMainMenuLba(void);
 int vs_battle_loadEffPurge(void);
 
 extern int D_800F5684;

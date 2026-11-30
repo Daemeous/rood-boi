@@ -13,7 +13,7 @@ extern int (*_opcodeFunctionTable[])(u_char*, short);
 u_char* vs_event_jumpTarget;
 extern unsigned char vs_event_scriptControlledActors[17];
 extern vs_main_CdQueueSlot* vs_event_eventFileDiscRequest;
-extern vs_main_CdFile vs_event_eventFileDiscLocation;
+extern vs_main_AssetFile vs_event_eventFileDiscLocation;
 
 extern D_800EB9B8_t* vs_battle_targetSphere;
 extern u_char D_800EB9AC;

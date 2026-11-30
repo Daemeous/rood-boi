@@ -6,6 +6,7 @@ int pc_asset_at(int lba, int* offset);                       /* the asset a sect
 int pc_asset_find(const char* path);                         /* "MENU/MENU5.PRG" -> id (-1: not on the disc) */
 const char* pc_asset_path(int id);
 int pc_asset_first_sector(int id);
+int pc_asset_sectors(int id);                                /* the file's size in sectors (0: no such asset) */
 unsigned pc_asset_bytes(int id);                             /* the file's size in bytes (0: no such asset) */
 int pc_asset_read(int asset, int lba, unsigned int size, void* dest); /* `size` bytes from sector `lba`, across the assets that follow */
 unsigned char* pc_asset_load(const char* path, unsigned* size); /* a whole file by its path (malloc; NULL: not on the disc) */

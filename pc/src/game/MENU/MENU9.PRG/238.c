@@ -28,6 +28,7 @@
 #include "build/assets/MENU/MENU9.PRG/timeAttackDescriptions.h"
 #include "build/assets/MENU/MENU9.PRG/miscInfo.h"
 #include "build/src/include/lbas.h"
+#include "build/src/include/asset_ids.h"
 #include "vs_string.h"
 #include "gpu.h"
 #include "pc/src/game/menuItem.h"
@@ -479,7 +480,7 @@ int _calculateProgress(void)
     return 1;
 }
 
-static const vs_main_CdFile _monBinFile = { VS_MON_BIN_LBA, VS_MON_BIN_SIZE };
+static const vs_main_AssetFile _monBinFile = { VS_MON_BIN_ASSET, VS_MON_BIN_SIZE };
 
 /**
  * Stops used for the green and purple UI backgrounds
@@ -626,7 +627,7 @@ int _menuInput(void)
             _nextState = 1;
         } else if (selectedRow == 3) {
             _monBinData = vs_main_allocHeapR(_monBinFile.size);
-            _monBinCdQueueSlot = vs_main_allocateCdQueueSlot(&_monBinFile);
+            _monBinCdQueueSlot = vs_main_allocateAssetFileSlot(&_monBinFile);
 
             vs_main_cdEnqueue(_monBinCdQueueSlot, _monBinData);
 

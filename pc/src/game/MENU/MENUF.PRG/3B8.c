@@ -4,6 +4,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "build/src/include/lbas.h"
+#include "build/src/include/asset_ids.h"
 #include "gpu.h"
 #include "texture_t.h"
 #define PC_LEAF_TABLE 1 /* (the leaves' items are placed in the frame's ordering table: menufLeaf.h) */
@@ -59,9 +60,9 @@ int vs_menuF_exec(u_char* state)
 
 enum _disFileIndices { rankDis, timeDis, attackDis, iqDis, escDis };
 
-static vs_main_CdFile const _disFiles[] = { { VS_RANK_DIS_LBA, VS_RANK_DIS_SIZE },
-    { VS_TIME_DIS_LBA, VS_TIME_DIS_SIZE }, { VS_ATTACK_DIS_LBA, VS_ATTACK_DIS_SIZE },
-    { VS_IQ_DIS_LBA, VS_IQ_DIS_SIZE }, { VS_ESC_DIS_LBA, VS_ESC_DIS_SIZE } };
+static vs_main_AssetFile const _disFiles[] = { { VS_RANK_DIS_ASSET, VS_RANK_DIS_SIZE },
+    { VS_TIME_DIS_ASSET, VS_TIME_DIS_SIZE }, { VS_ATTACK_DIS_ASSET, VS_ATTACK_DIS_SIZE },
+    { VS_IQ_DIS_ASSET, VS_IQ_DIS_SIZE }, { VS_ESC_DIS_ASSET, VS_ESC_DIS_SIZE } };
 
 static int _initCongratulationsScreen(void);
 static int _initTimeAttackStart(void);
@@ -143,7 +144,7 @@ int _initCongratulationsScreen(void)
         vs_render_reserveTexturePages(0x1D, 3, 5);
 
         timData = vs_main_allocHeapR(_disFiles[rankDis].size);
-        cdSlot = vs_main_allocateCdQueueSlot(&_disFiles[rankDis]);
+        cdSlot = vs_main_allocateAssetFileSlot(&_disFiles[rankDis]);
 
         vs_main_cdEnqueue(cdSlot, timData);
 
@@ -282,7 +283,7 @@ int _initTimeAttackEnd(void)
         vs_render_reserveTexturePages(0x1D, 1, 5);
 
         timData = vs_main_allocHeapR(_disFiles[timeDis].size);
-        cdSlot = vs_main_allocateCdQueueSlot(&_disFiles[1]);
+        cdSlot = vs_main_allocateAssetFileSlot(&_disFiles[1]);
 
         vs_main_cdEnqueue(cdSlot, timData);
 
@@ -395,7 +396,7 @@ int _initTimeAttackStart(void)
         vs_render_reserveTexturePages(0x1D, 2, 5);
 
         timData = vs_main_allocHeapR(_disFiles[attackDis].size);
-        cdSlot = vs_main_allocateCdQueueSlot(&_disFiles[attackDis]);
+        cdSlot = vs_main_allocateAssetFileSlot(&_disFiles[attackDis]);
 
         vs_main_cdEnqueue(cdSlot, timData);
 
@@ -2278,7 +2279,7 @@ int _initCubePuzzleStart(void)
         vs_render_reserveTexturePages(0x1D, 2, 5);
 
         _iqDisData = vs_main_allocHeapR(_disFiles[iqDis].size);
-        _iqDisCdSlot = vs_main_allocateCdQueueSlot(&_disFiles[iqDis]);
+        _iqDisCdSlot = vs_main_allocateAssetFileSlot(&_disFiles[iqDis]);
 
         vs_main_cdEnqueue(_iqDisCdSlot, _iqDisData);
 
@@ -2375,7 +2376,7 @@ int _initCubePuzzleQuit(void)
         vs_render_reserveTexturePages(0x1D, 1, 5);
 
         _escDisData = vs_main_allocHeapR(_disFiles[escDis].size);
-        _escDisCdSLot = vs_main_allocateCdQueueSlot(&_disFiles[escDis]);
+        _escDisCdSLot = vs_main_allocateAssetFileSlot(&_disFiles[escDis]);
 
         vs_main_cdEnqueue(_escDisCdSLot, _escDisData);
 

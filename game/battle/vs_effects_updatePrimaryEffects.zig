@@ -1,5 +1,6 @@
 //! Battle load and scene state machine step, driven by vs_effects_primaryPhase (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
 const psx = @import("common").psx;
+const assets = @import("assets");
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
@@ -17,7 +18,7 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
             if (c.vs_battle_loadEffPurge() == 0) {
                 c.vs_main_wait();
                 c.vs_effpurge_exec();
-                if (v.g.vs_effects_actionRequest().effectId != 0 and v.g.vs_battle_pFileLoadContext().lba == 0) {
+                if (v.g.vs_effects_actionRequest().effectId != 0 and v.g.vs_battle_pFileLoadContext().asset == assets.VS_E000_P_ASSET) {
                     c.vs_effects_setPrimaryEffectPhase(4);
                     v.g.vs_effects_trackCount().* = 0;
                     v.g.vs_effects_startedTrackCount().* = 0;
@@ -57,10 +58,7 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
                 }
 
                 v.g.vs_effects_primaryLoaded().* = 1;
-                var sp38: v.vs_main_CdFile = undefined;
-                sp38.lba = c.vs_battle_getMainMenuLba();
-                sp38.size = 0;
-                v.g.D_800F5218().* = @ptrCast(c.vs_main_allocateCdQueueSlot(psx.cptr(c.vs_main_CdFile, &sp38)));
+                v.g.D_800F5218().* = @ptrCast(c.vs_main_allocateAssetSlot(assets.VS_MAINMENU_PRG_ASSET, 0));
                 c.vs_main_cdEnqueue(@ptrCast(v.g.D_800F5218().*), null);
             }
         },

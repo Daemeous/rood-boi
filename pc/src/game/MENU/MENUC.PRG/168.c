@@ -8,6 +8,7 @@
 #include "pc/src/game/MENU/MAINMENU.PRG/58EC.h"
 #include "build/assets/MENU/MENU12.BIN.h"
 #include "build/src/include/lbas.h"
+#include "build/src/include/asset_ids.h"
 #include "vs_string.h"
 #include "gpu.h"
 #include <libetc.h>
@@ -2508,21 +2509,17 @@ static void* _sydData = NULL;
 
 static int _loadSyd(int id)
 {
-    static int _sydLbas[] = { VS_BLADE_SYD_LBA, VS_SHIELD_SYD_LBA, VS_ARMOR_SYD_LBA };
+    static int _sydAssets[] = { VS_BLADE_SYD_ASSET, VS_SHIELD_SYD_ASSET, VS_ARMOR_SYD_ASSET };
     static int _sydSizes[] = { VS_BLADE_SYD_SIZE, VS_SHIELD_SYD_SIZE, VS_ARMOR_SYD_SIZE };
 
     static vs_main_CdQueueSlot* _sydCdQueueSlot;
     static char _sydFileLoading;
     static char _[3] __attribute__((unused));
 
-    vs_main_CdFile cdFile;
-
     if (id != 0) {
         --id;
         _sydData = vs_main_allocHeapR(_sydSizes[id]);
-        cdFile.lba = _sydLbas[id];
-        cdFile.size = _sydSizes[id];
-        _sydCdQueueSlot = vs_main_allocateCdQueueSlot(&cdFile);
+        _sydCdQueueSlot = vs_main_allocateAssetSlot(_sydAssets[id], _sydSizes[id]);
         vs_main_cdEnqueue(_sydCdQueueSlot, _sydData);
         _sydFileLoading = 1;
         return 0;

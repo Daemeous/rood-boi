@@ -1,6 +1,7 @@
 #include "common.h"
 #include "18.h"
 #include "build/src/include/lbas.h"
+#include "build/src/include/asset_ids.h"
 #include "../../SLUS_010.40/main.h"
 #include "../BATTLE.PRG/146C.h"
 #include "../BATTLE.PRG/2842C.h"
@@ -262,7 +263,7 @@ static void _loadSystemDat(void)
     System_dat_h* buf;
 
     buf = (System_dat_h*)vs_main_allocHeapR(VS_SYSTEM_DAT_SIZE);
-    vs_main_diskLoadFile(VS_SYSTEM_DAT_LBA, VS_SYSTEM_DAT_SIZE, buf);
+    vs_main_diskLoadAsset(VS_SYSTEM_DAT_ASSET, VS_SYSTEM_DAT_SIZE, buf);
 
     p_hdr = (void*)buf + buf->image0Offset;
     setRECT(&rect, p_hdr->x, p_hdr->y, p_hdr->w, p_hdr->h);

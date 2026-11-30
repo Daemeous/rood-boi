@@ -5,13 +5,10 @@ const v = @import("views_6F014");
 const c = @import("c_6F014");
 
 /// Starts or polls one CD read into `buf` (the static `_loadfile` of 6F014.c, carried here).
-fn loadFile(lba: c_int, size: c_int, buf: ?*anyopaque) c_int {
+fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
     const cur = v.g.vs_effects_resourceReadSlot();
     if (cur.* == null) {
-        var cd_file: c.vs_main_CdFile = undefined;
-        cd_file.lba = psx.conv(@TypeOf(cd_file.lba), lba);
-        cd_file.size = psx.conv(@TypeOf(cd_file.size), size);
-        cur.* = @ptrCast(c.vs_main_allocateCdQueueSlot(&cd_file));
+        cur.* = @ptrCast(c.vs_main_allocateAssetSlot(asset, size));
         c.vs_main_cdEnqueue(@ptrCast(cur.*), buf);
         return 1;
     }
@@ -48,7 +45,7 @@ pub fn vs_effects_updateEffectTextureLoading() callconv(.c) c_int {
 
             const ctx = psx.at(&v.g.vs_effects_textureLoads().loadContexts, v.g.vs_effects_textureLoadIndex().*);
             var_s0 = loadFile(
-                @as(c_int, ctx.lba) +% 115009,
+                @as(c_int, ctx.asset),
                 @as(c_int, ctx.size),
                 @ptrCast(v.g.vs_effects_textureLoadBuffer().*),
             );

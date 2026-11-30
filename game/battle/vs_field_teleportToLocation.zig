@@ -48,14 +48,12 @@ pub fn vs_field_teleportToLocation(location: c_int, arg1: c_int, arg2: c_int, ef
 /// zone's (vs_field_zoneMusicIds) differs. Static in the C: ported with each caller (PORTING.md §13).
 fn loadZnd(id: c_int) void {
     const zone = v.g._zoneContext();
-    const files = psx.Global([256]v.vs_main_CdFile, "vs_main_zndFiles").ptr();
-    var file: v.vs_main_CdFile = undefined;
-    file.lba = psx.at(files, id).lba;
-    file.size = psx.at(files, id).size;
+    const files = psx.Global([256]c.vs_main_AssetFile, "vs_main_zndFiles").ptr();
+    const file = psx.at(files, id);
     if (psx.get(zone.zndCdFile) != null) {
         c.vs_main_nop9(0x87, 0);
     }
-    psx.put(&zone.zndCdFile, @as(?*v.vs_main_CdQueueSlot, @ptrCast(@alignCast(c.vs_main_allocateCdQueueSlot(@ptrCast(&file))))));
+    psx.put(&zone.zndCdFile, @as(?*v.vs_main_CdQueueSlot, @ptrCast(@alignCast(c.vs_main_allocateAssetSlot(file.asset, file.size)))));
     if (psx.get(zone.zndData) != null) {
         c.vs_main_nop9(0x88, 0);
     }

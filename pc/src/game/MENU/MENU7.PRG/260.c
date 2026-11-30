@@ -12,6 +12,7 @@
 #include "build/assets/MENU/MENU7.PRG/container.h"
 #include "build/assets/MENU/MCMAN.BIN.h"
 #include "build/src/include/lbas.h"
+#include "build/src/include/asset_ids.h"
 #include "vs_string.h"
 #include "gpu.h"
 #include <memory.h>
@@ -1036,7 +1037,6 @@ static int _initMemcard(int init)
     static char _[3] __attribute__((unused));
     static vs_main_CdQueueSlot* _initMemcardCdQueueSlot;
 
-    vs_main_CdFile cdFile;
     int i;
     u_int event;
 
@@ -1047,9 +1047,7 @@ static int _initMemcard(int init)
         _textTable = _mcData->textTable;
         _saveFileInfo = _mcData->saveFileInfo;
         _dirEntBuf = &_mcData->_dirEntBuf;
-        cdFile.lba = VS_SPMCIMG_BIN_LBA;
-        cdFile.size = VS_SPMCIMG_BIN_SIZE;
-        _initMemcardCdQueueSlot = vs_main_allocateCdQueueSlot(&cdFile);
+        _initMemcardCdQueueSlot = vs_main_allocateAssetSlot(VS_SPMCIMG_BIN_ASSET, VS_SPMCIMG_BIN_SIZE);
         vs_main_cdEnqueue(_initMemcardCdQueueSlot, _spmcimg);
         _initMemcardState = none;
         return 0;
@@ -1064,10 +1062,8 @@ static int _initMemcard(int init)
         }
         return 0;
     case queueReady:
-        cdFile.lba = VS_MCDATA_BIN_LBA; // MCMAN.BIN must immediately follow MCDATA.BIN on
-                                        // the disk
-        cdFile.size = VS_MCDATA_BIN_SIZE + VS_MCMAN_BIN_SIZE;
-        _initMemcardCdQueueSlot = vs_main_allocateCdQueueSlot(&cdFile);
+        // MCMAN.BIN must immediately follow MCDATA.BIN on the disk
+        _initMemcardCdQueueSlot = vs_main_allocateAssetSlot(VS_MCDATA_BIN_ASSET, VS_MCDATA_BIN_SIZE + VS_MCMAN_BIN_SIZE);
         vs_main_cdEnqueue(_initMemcardCdQueueSlot, _mcData);
         _initMemcardState = enqueued;
         break;
@@ -3286,10 +3282,9 @@ static int _loadIntroSaveFile(int action)
     static vs_main_CdQueueSlot* _opmcimgSlot;
     static savedata_t* _opMcImg;
 
-    vs_main_CdFile file;
     void* new_var2;
     vs_Gametime_t gametime;
-    int lba;
+    int asset;
     vs_Gametime_t* new_var;
 
     switch (action) {
@@ -3307,18 +3302,16 @@ static int _loadIntroSaveFile(int action)
         }
         return 0;
     case 1: // First combat in courtyard
-        lba = VS_OPMCIMG1_BIN_LBA;
+        asset = VS_OPMCIMG1_BIN_ASSET;
         break;
     case 2: // D'tok
-        lba = VS_OPMCIMG2_BIN_LBA;
+        asset = VS_OPMCIMG2_BIN_ASSET;
         break;
     default:
         return 0;
     }
 
-    file.lba = lba;
-    file.size = VS_OPMCIMG1_BIN_SIZE;
-    _opmcimgSlot = vs_main_allocateCdQueueSlot(&file);
+    _opmcimgSlot = vs_main_allocateAssetSlot(asset, VS_OPMCIMG1_BIN_SIZE);
     new_var2 = vs_main_allocHeapR(sizeof *_opMcImg);
     _opMcImg = new_var2;
     vs_main_cdEnqueue(_opmcimgSlot, _opMcImg);
@@ -3364,12 +3357,8 @@ static int _initGameOver(int arg0)
     static int state;
     static char _[8] __attribute__((unused));
 
-    vs_main_CdFile cdFile;
-
     if (arg0 != 0) {
-        cdFile.lba = VS_GAMEOVER_BIN_LBA;
-        cdFile.size = VS_GAMEOVER_BIN_SIZE;
-        queueSlot = vs_main_allocateCdQueueSlot(&cdFile);
+        queueSlot = vs_main_allocateAssetSlot(VS_GAMEOVER_BIN_ASSET, VS_GAMEOVER_BIN_SIZE);
         gameOverBin = vs_main_allocHeapR(VS_GAMEOVER_BIN_SIZE);
         vs_main_cdEnqueue(queueSlot, gameOverBin);
         state = 0;

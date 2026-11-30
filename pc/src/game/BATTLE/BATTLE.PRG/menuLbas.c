@@ -1,10 +1,12 @@
 #include "build/src/include/lbas.h"
+#include "build/src/include/asset_ids.h"
 #include "lbaMacros.h"
+#include "pc/src/game/SLUS_010.40/main.h"
 
 // MENUBG must immediately follow MAINMENU on the disk
-int _menuLbas[] = { squashLba(VS_MAINMENU_PRG) + (VS_MENUBG_BIN_SIZE >> 11),
-    squashLba(VS_MENU0_PRG), squashLba(VS_MENU1_PRG), squashLba(VS_MENU2_PRG),
-    squashLba(VS_MENU3_PRG), squashLba(VS_MENU4_PRG), squashLba(VS_MENU5_PRG),
-    squashLba(VS_MENU7_PRG), squashLba(VS_MENU8_PRG), squashLba(VS_MENU9_PRG),
-    squashLba(VS_MENUE_PRG), squashLbaVal(VS_MENUA_PRG_LBA, 0), squashLba(VS_MENUB_PRG),
-    squashLba(VS_MENUC_PRG), squashLba(VS_MENUD_PRG), squashLba(VS_MENUF_PRG) };
+vs_main_AssetFile _menuFiles[] = { { VS_MAINMENU_PRG_ASSET, VS_MAINMENU_PRG_SIZE + VS_MENUBG_BIN_SIZE },
+    mkAssetFile(MENU0_PRG), mkAssetFile(MENU1_PRG), mkAssetFile(MENU2_PRG),
+    mkAssetFile(MENU3_PRG), mkAssetFile(MENU4_PRG), mkAssetFile(MENU5_PRG),
+    mkAssetFile(MENU7_PRG), mkAssetFile(MENU8_PRG), mkAssetFile(MENU9_PRG),
+    mkAssetFile(MENUE_PRG), { VS_MENUA_PRG_ASSET, 0 }, mkAssetFile(MENUB_PRG),
+    mkAssetFile(MENUC_PRG), mkAssetFile(MENUD_PRG), mkAssetFile(MENUF_PRG) };
