@@ -8,7 +8,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-table = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "pc/build/boot64") / "overlay_statics_table.c"
+table = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "pc/build/boot64") / "asset_catalog_table.c"
 rows = [(m[0], int(m[1]), int(m[2])) for m in re.findall(r'\{ "([^"]+)", (\d+), (\d+), \d+u, \'\w\' \}', table.read_text())]
 count = int(re.search(r"pc_asset_count = (\d+)", table.read_text())[1])
 assert rows and len(rows) == count, f"{len(rows)} rows, count {count}"

@@ -91,7 +91,6 @@ MAP_MENU = 6 | 0x40
 PTR = 8 if os.environ.get("ROOD_ARCH") == "64" else 4
 AREAS = list(range(1, 14))  # the fixture's visited areas (13 > the list's 9 rows)
 TARGET_ROW = 4  # the parity story's area: four rows below the current one
-VRAM_STRIDE = 2048
 P_ROOM_NEXT, P_ZOOM, P_RESET, P_HIDE, P_LIST_UP, P_LIST_DOWN = 1, 3, 4, 6, 9, 10  # PC_UI_MAP_P_*
 # MENU5's statics (4D8.c), by symbol in its overlay's sections (other
 # overlays have their own _menuState, _cameraAngles, ...)
@@ -177,12 +176,12 @@ class Session:
         return struct.unpack("<2I", self.game.data("vs_main_mapStatus.areaFlags[0]", 8))
 
     def vram_rows(self, y0, y1, x0, x1):
+        """Texture-memory words of the rectangle (the renderer's; the game keeps no copy), rows in order."""
         g, out = self.game, b""
-        for y in range(y0, y1, 16):
-            n = min(16, y1 - y)
-            raw = g.data("vram", n * VRAM_STRIDE, offset=y * VRAM_STRIDE)
-            for k in range(n):
-                out += raw[k * VRAM_STRIDE + x0 * 2:k * VRAM_STRIDE + x1 * 2]
+        step = max(1, 16384 // (x1 - x0))
+        for y in range(y0, y1, step):
+            n = min(step, y1 - y)
+            out += bytes.fromhex(g.call("texmem", x=x0, y=y, w=x1 - x0, h=n)["hex"])
         return out
 
     def dump(self):

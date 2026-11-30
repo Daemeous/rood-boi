@@ -48,6 +48,7 @@ int pc_asset_find(const char* path)
 
 const char* pc_asset_path(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].path : NULL; }
 int pc_asset_first_sector(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].lba : -1; }
+unsigned pc_asset_bytes(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].bytes : 0; }
 
 /* Where file bytes come from: ROOD_ASSETS unset = the disc image; "files" = the extracted tree (data/<path>, a file's bytes by
  * their offset in it; a gap between files, and a file the tree lacks, still come from the image); "check" = the image, each chunk
@@ -66,7 +67,8 @@ static int source(void)
 /* `n` bytes (<= 2048) of sector `lba`'s data from the image into `out`. */
 static int read_disc(FILE** image, int lba, unsigned char* out, unsigned n)
 {
-    if (!*image && !(*image = fopen("disks/SLUS-01040.bin", "rb"))) {
+    const char* named = getenv("ROOD_DISC"); /* the image's path, when it is not the default */
+    if (!*image && !(*image = fopen(named && *named ? named : "disks/SLUS-01040.bin", "rb"))) {
         perror("disc image");
         exit(1);
     }
@@ -133,5 +135,34 @@ int pc_asset_read(int asset, int lba, unsigned int size, void* dest)
     }
     if (image)
         fclose(image);
+    return 1;
+}
+
+/* A whole file by its path (malloc'd, `*size` bytes), NULL when the disc has no such file. */
+unsigned char* pc_asset_load(const char* path, unsigned* size)
+{
+    int id = pc_asset_find(path);
+    if (id < 0 || pc_assets[id].kind != 'F')
+        return NULL;
+    unsigned bytes = pc_assets[id].bytes;
+    unsigned char* data = malloc(bytes ? bytes : 1);
+    if (!data || !pc_asset_read(id, pc_assets[id].lba, bytes, data)) {
+        free(data);
+        return NULL;
+    }
+    if (size)
+        *size = bytes;
+    return data;
+}
+
+/* Whether file reads can be answered here at all: the disc image opens, or (ROOD_ASSETS=files) the extracted tree has its executable.
+ * A reader that wants to fail softly asks first; pc_asset_read stops the process on a missing source. */
+int pc_asset_source_present(void)
+{
+    const char* named = getenv("ROOD_DISC");
+    FILE* f = source() == FROM_FILES ? fopen("data/SLUS_010.40", "rb") : fopen(named && *named ? named : "disks/SLUS-01040.bin", "rb");
+    if (!f)
+        return 0;
+    fclose(f);
     return 1;
 }

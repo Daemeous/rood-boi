@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "asset_catalog.h"
 #include "audio.h"
 #include "view_state.h"
 #include "present_service.h"
@@ -1193,21 +1194,19 @@ int main(int argc, char** argv)
     if (pc_lua_init)
         pc_lua_init(); /* after the settings (their plugin order and grants), on this thread */
     pc_audio_output_start();
-    FILE* f = fopen("data/SLUS_010.40", "rb");
-    if (!f) {
-        perror("original executable");
+    int exe = pc_asset_find("SLUS_010.40");
+    if (exe < 0 || !pc_asset_source_present()) {
+        fprintf(stderr, "original executable: not on the disc (the image, or the extracted tree with ROOD_ASSETS=files)\n");
         return 1;
     }
     unsigned char header[2048];
-    if (fread(header, 1, sizeof header, f) != sizeof header
-        || memcmp(header, "PS-X EXE", 8))
+    if (!pc_asset_read(exe, pc_asset_first_sector(exe), sizeof header, header) || memcmp(header, "PS-X EXE", 8))
         return 1;
     /* The sound driver's LFO quirk (25AC.c pc_sound_lfo_quirk_load): 72 bytes of the executable's code, by file offset. */
-    unsigned char lfo_quirk[72];
-    if (fseek(f, 0x939C, SEEK_SET) || fread(lfo_quirk, 1, sizeof lfo_quirk, f) != sizeof lfo_quirk)
+    unsigned char lfo_sector[2048];
+    if (!pc_asset_read(exe, pc_asset_first_sector(exe) + 0x939C / 2048, sizeof lfo_sector, lfo_sector))
         return 1;
-    pc_sound_lfo_quirk_load(lfo_quirk);
-    fclose(f);
+    pc_sound_lfo_quirk_load(lfo_sector + 0x939C % 2048);
     pc_log(sizeof(void*) == 8
             ? "64-bit native game startup; MIPS code is non-executable"
             : "32-bit native game startup; MIPS code is non-executable");

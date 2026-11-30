@@ -2,6 +2,7 @@
  * renderer are up, instead of the game: no title, no save, no room, no overlays, no game loop. A model is read from the disc by the native
  * decoders (native_model/), its texture and palette go into the emulated VRAM the way the loader's LoadImage puts them, and every frame is the
  * frame's items alone (draw_items.h, as the ending's are): one native list, drawn by the renderer. */
+#include "asset_catalog.h"
 #include "draw_items.h"
 #include "native_model/native_model.h"
 #include "render.h"
@@ -76,9 +77,9 @@ static int enemy_file(int id, char* out, size_t size)
 
 static int disc(const char* path, unsigned char** data, unsigned* size)
 {
-    if (pc_ui_disc_read(path, data, size))
+    if (pc_asset_source_present() && (*data = pc_asset_load(path, size)))
         return 1;
-    fprintf(stderr, "[rood-studio] cannot read %s from the disc image (ROOD_DISC, else disks/SLUS-01040.bin)\n", path);
+    fprintf(stderr, "[rood-studio] cannot read %s from the disc (the image: ROOD_DISC, else disks/SLUS-01040.bin; the extracted tree: ROOD_ASSETS=files)\n", path);
     return 0;
 }
 

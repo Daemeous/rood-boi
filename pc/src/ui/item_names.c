@@ -1,6 +1,7 @@
 /* Item and material names, and the item help texts, from the disc (item_names.h). */
 #include "item_names.h"
 #include "../ui_text.h"
+#include "../asset_catalog.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,81 +15,20 @@ static unsigned char table[RECORDS * RECORD];
 static char names[RECORDS][NAME_MAX_UTF8];
 static int state; /* 0 not read yet, 1 read, -1 failed */
 
-static int read_sector(FILE* f, unsigned lba, unsigned char* out)
-{
-    unsigned char sector[2352];
-    if (fseek(f, (long)lba * 2352, SEEK_SET) || fread(sector, 1, sizeof sector, f) != sizeof sector
-        || (sector[15] != 1 && sector[15] != 2))
-        return 0;
-    memcpy(out, sector + (sector[15] == 2 ? 24 : 16), 2048);
-    return 1;
-}
-
-static unsigned le32(const unsigned char* p) { return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24; }
-
-/* ISO 9660 lookup of a '/'-separated path (as overlay_statics.c): its first
- * LBA and size, 0 when not found. */
-static int find_file(FILE* f, const char* path, unsigned* out_lba, unsigned* out_size)
-{
-    unsigned char block[2048];
-    if (!read_sector(f, 16, block) || block[0] != 1 || memcmp(block + 1, "CD001", 5))
-        return 0;
-    unsigned lba = le32(block + 156 + 2), size = le32(block + 156 + 10);
-    for (;;) {
-        const char* slash = strchr(path, '/');
-        size_t len = slash ? (size_t)(slash - path) : strlen(path);
-        int found = 0;
-        for (unsigned offset = 0; offset < size && !found; offset += 2048) {
-            if (!read_sector(f, lba + offset / 2048, block))
-                return 0;
-            for (unsigned i = 0; i < 2048 && block[i] && !found; i += block[i]) {
-                const unsigned char* record = block + i;
-                unsigned name_len = record[32];
-                const char* name = (const char*)record + 33;
-                if (name_len >= len && !memcmp(name, path, len) && (name_len == len || name[len] == ';')) {
-                    lba = le32(record + 2);
-                    size = le32(record + 10);
-                    found = 1;
-                }
-            }
-        }
-        if (!found)
-            return 0;
-        if (!slash) {
-            *out_lba = lba;
-            *out_size = size;
-            return 1;
-        }
-        path = slash + 1;
-    }
-}
-
-/* The whole of disc file `path` into a new buffer (*out, *out_size); 0 when
- * it cannot be read. */
+/* The whole of disc file `path` into a new buffer (*out, *out_size) through the asset catalog; 0 when it cannot be read. */
 static int read_file(const char* path, unsigned char** out, unsigned* out_size)
 {
-    const char* image = getenv("ROOD_DISC");
-    FILE* f = fopen(image && *image ? image : "disks/SLUS-01040.bin", "rb");
-    unsigned lba, size, done = 0;
-    unsigned char block[2048];
+    unsigned size = 0;
     unsigned char* data;
-    if (!f) {
+    if (!pc_asset_source_present()) {
         fprintf(stderr, "[ui] item text: cannot open the disc image\n");
         return 0;
     }
-    if (!find_file(f, path, &lba, &size) || !size || !(data = malloc(size))) {
-        fclose(f);
+    data = pc_asset_load(path, &size);
+    if (!data || !size) {
+        free(data);
         return 0;
     }
-    for (unsigned k = 0; done < size; ++k, done += 2048) {
-        if (!read_sector(f, lba + k, block)) {
-            free(data);
-            fclose(f);
-            return 0;
-        }
-        memcpy(data + done, block, size - done < 2048 ? size - done : 2048);
-    }
-    fclose(f);
     *out = data;
     *out_size = size;
     return 1;
@@ -181,25 +121,13 @@ int pc_ui_disc_read(const char* path, unsigned char** out, unsigned* size) { ret
 
 int pc_ui_disc_read_sectors(unsigned lba, unsigned bytes, unsigned char** out)
 {
-    const char* image = getenv("ROOD_DISC");
-    FILE* f = fopen(image && *image ? image : "disks/SLUS-01040.bin", "rb");
-    unsigned char block[2048];
     unsigned char* data;
-    if (!f)
+    if (!bytes || !pc_asset_source_present() || !(data = malloc(bytes)))
         return 0;
-    if (!bytes || !(data = malloc(bytes))) {
-        fclose(f);
+    if (!pc_asset_read(pc_asset_at((int)lba, NULL), (int)lba, bytes, data)) {
+        free(data);
         return 0;
     }
-    for (unsigned done = 0, k = 0; done < bytes; ++k, done += 2048) {
-        if (!read_sector(f, lba + k, block)) {
-            free(data);
-            fclose(f);
-            return 0;
-        }
-        memcpy(data + done, block, bytes - done < 2048 ? bytes - done : 2048);
-    }
-    fclose(f);
     *out = data;
     return 1;
 }

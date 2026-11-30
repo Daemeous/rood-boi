@@ -158,6 +158,8 @@
  *                                line segments drawn, recent bubbles (shape,
  *                                bounds drawn and the game's, outline);
  *                                path N: bubble N's outline points
+ *   texmem {x, y, w, h}          the renderer's texture memory (VRAM words) in a
+ *                                rectangle as hex (little-endian 16-bit; at most 16384 words)
  *   gpu_dump {path, replay}      write the scaled hardware VRAM target as a PPM
  *                                (replay: the last interpolated frame's)
  *   gpu_draw {packet, texture_x, texture_y, texture_w, texture_h, texture,
@@ -3495,6 +3497,26 @@ static void handle_method(int fd, const char* request)
             memset(sfx_menu, 0, sizeof sfx_menu);
             sfx_other = 0;
         }
+        reply(fd, id, result);
+    } else if (!strcmp(method, "texmem")) {
+        /* {x, y, w, h}: a rectangle of the renderer's texture memory (the game keeps no copy), little-endian words as hex. */
+        extern int pc_hwc_texmem_read(int, int, int, int, uint16_t*);
+        long long x = 0, y = 0, w = 0, h = 0;
+        static uint16_t words[16384];
+        if (!params || !number_value(member(params, "x"), &x) || !number_value(member(params, "y"), &y)
+            || !number_value(member(params, "w"), &w) || !number_value(member(params, "h"), &h)
+            || x < 0 || y < 0 || w < 1 || h < 1 || x + w > 1024 || y + h > 512 || w * h > 16384) {
+            fail(fd, id, -32602, "texmem needs x, y, w, h inside 1024 x 512 and at most 16384 words");
+            return;
+        }
+        if (!pc_hwc_texmem_read((int)x, (int)y, (int)w, (int)h, words)) {
+            fail(fd, id, -32000, "no renderer holds the texture memory");
+            return;
+        }
+        size_t used = (size_t)snprintf(result, sizeof result, "{\"hex\":\"");
+        for (long long i = 0; i < w * h; i++)
+            used += (size_t)snprintf(result + used, sizeof result - used, "%02x%02x", words[i] & 255, words[i] >> 8);
+        snprintf(result + used, sizeof result - used, "\"}");
         reply(fd, id, result);
     } else if (!strcmp(method, "vram_stream")) {
         /* The VRAM stream's digest (boot_runtime.c, T5 S0): the last completed frame's and the running one. */

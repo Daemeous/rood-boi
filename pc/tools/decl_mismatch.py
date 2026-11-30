@@ -78,7 +78,7 @@ def use_dump_tools(windows):
 
 # Generated objects whose C types are not the game's (address-only externs,
 # native import regions, fail-fast traps): never definitions or declarations.
-GENERATED = {"function_tables", "plg_entries", "native_imports", "traps", "overlay_statics_table"}
+GENERATED = {"function_tables", "plg_entries", "native_imports", "traps", "overlay_statics_table", "asset_catalog_table"}
 
 # (symbol, reason). Triaged by hand; see pc/docs/LP64_Audit.md.
 BENIGN = {

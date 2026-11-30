@@ -718,7 +718,7 @@ void build()
     c.push_back(islider("analog_dead_zone", "Analog dead zone", "How far the stick moves before Ashley does.",
         &pc_analog_dead_zone, 0, 60, "%d%%")
                     .grey(need_analog));
-    c.push_back(toggle("analog_pace", "Analog speed by pressure",
+    c.push_back(toggle("analog_pace", "Pressure sets speed",
         "How hard the stick is pushed is how fast Ashley goes, and her stride keeps pace. Off: the original's two "
         "paces, a walk and a run.",
         &pc_analog_pace)
@@ -734,17 +734,17 @@ void build()
     c.push_back(islider("analog_min_speed", "Analog slowest speed",
         "Her speed at the edge of the dead zone, as a share of the run.", &pc_analog_min_speed, 0, 50, "%d%%")
                     .grey(need_analog));
-    c.push_back(islider("analog_anim_rate", "Analog stride follows speed",
+    c.push_back(islider("analog_anim_rate", "Stride follows speed",
         "How much her stride's playback follows her speed, so her feet do not slide: 0 is the original's fixed "
         "rate.",
         &pc_analog_anim_rate, 0, 100, "%d%%")
                     .grey(need_analog));
-    c.push_back(islider("anim_blend", "Analog stride smoothing",
+    c.push_back(islider("anim_blend", "Stride smoothing",
         "Her slowed stride is drawn between its animation steps, so her feet move smoothly at a light push (0: the "
         "original's stepped poses).",
         &pc_anim_blend, 0, 100, "%d%%")
                     .grey(need_analog));
-    c.push_back(islider("analog_hysteresis", "Analog interaction hold",
+    c.push_back(islider("analog_hysteresis", "Interaction hold",
         "Degrees past the diagonal her facing must turn before chests, doors and blocks pick the other side.",
         &pc_analog_hysteresis, 0, 44, "%d")
                     .grey(need_analog));

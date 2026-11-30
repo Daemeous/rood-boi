@@ -31,6 +31,7 @@ extern struct {
     int lba, size;
 } vs_main_zndFiles[256] __attribute__((weak)); /* by zone: ZONEnnn.ZND */
 
+#include "asset_catalog.h"
 #include "room_warp.h"
 #define PC_ROOMS_MAX 512
 
@@ -39,79 +40,26 @@ static int room_count = -1;
 static char catalog_error[160];
 static double catalog_ms;
 
-/* ---- the disc ---- */
-static FILE* disc;
-static int read_sector(int lba, unsigned char* out)
-{
-    unsigned char sector[2352];
-    if (fseek(disc, (long)lba * 2352, SEEK_SET) || fread(sector, 1, sizeof sector, disc) != sizeof sector
-        || (sector[15] != 1 && sector[15] != 2))
-        return 0;
-    memcpy(out, sector + (sector[15] == 2 ? 24 : 16), 2048);
-    return 1;
-}
+/* ---- the disc (through the asset catalog) ---- */
 static unsigned le32(const unsigned char* p) { return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24; }
 static unsigned le16(const unsigned char* p) { return p[0] | p[1] << 8; }
 /* `size` bytes at byte `offset` of the file starting at `lba` (malloc). */
 static unsigned char* read_bytes(int lba, unsigned offset, unsigned size)
 {
+    unsigned head = offset % 2048, sectors = (head + size + 2047) / 2048;
+    int first = lba + (int)(offset / 2048);
+    unsigned char* all = malloc((size_t)sectors * 2048 + 1);
     unsigned char* out = malloc(size ? size : 1);
-    unsigned char block[2048];
-    unsigned done = 0;
-    while (out && done < size) {
-        unsigned at = offset + done;
-        if (!read_sector(lba + (int)(at / 2048), block)) {
-            free(out);
-            return NULL;
-        }
-        unsigned n = 2048 - at % 2048;
-        if (n > size - done)
-            n = size - done;
-        memcpy(out + done, block + at % 2048, n);
-        done += n;
+    if (!all || !out || (sectors && (first < 0 || !pc_asset_read(pc_asset_at(first, NULL), first, sectors * 2048, all)))) {
+        free(all);
+        free(out);
+        return NULL;
     }
+    memcpy(out, all + head, size);
+    free(all);
     return out;
 }
-/* ISO 9660: the file's first LBA and size, -1 when missing. */
-static int find_file(const char* path, unsigned* size_out)
-{
-    unsigned char block[2048];
-    if (!read_sector(16, block) || block[0] != 1 || memcmp(block + 1, "CD001", 5))
-        return -1;
-    unsigned lba = le32(block + 156 + 2), size = le32(block + 156 + 10);
-    for (;;) {
-        const char* slash = strchr(path, '/');
-        size_t len = slash ? (size_t)(slash - path) : strlen(path);
-        int found = 0;
-        for (unsigned offset = 0; offset < size && !found; offset += 2048) {
-            if (!read_sector((int)(lba + offset / 2048), block))
-                return -1;
-            for (unsigned i = 0; i < 2048 && block[i] && !found; i += block[i]) {
-                const unsigned char* record = block + i;
-                unsigned name_len = record[32];
-                const char* name = (const char*)record + 33;
-                if (name_len >= len && !memcmp(name, path, len) && (name_len == len || name[len] == ';')) {
-                    lba = le32(record + 2);
-                    size = le32(record + 10);
-                    found = 1;
-                }
-            }
-        }
-        if (!found)
-            return -1;
-        if (!slash) {
-            if (size_out)
-                *size_out = size;
-            return (int)lba;
-        }
-        path = slash + 1;
-    }
-}
-static unsigned char* read_file(const char* path, unsigned* size)
-{
-    int lba = find_file(path, size);
-    return lba < 0 ? NULL : read_bytes(lba, 0, *size);
-}
+static unsigned char* read_file(const char* path, unsigned* size) { return pc_asset_load(path, size); }
 
 /* ---- the game's text (tools/etc/vsString.py has the full table) ---- */
 static const char* const glyphs[0xB2] = {
@@ -178,9 +126,7 @@ static int build_catalog(void)
         snprintf(catalog_error, sizeof catalog_error, "the game's location tables are not in this build");
         return 0;
     }
-    const char* image = getenv("ROOD_DISC");
-    disc = fopen(image && *image ? image : "disks/SLUS-01040.bin", "rb");
-    if (!disc) {
+    if (!pc_asset_source_present()) {
         snprintf(catalog_error, sizeof catalog_error, "cannot open the disc image");
         return 0;
     }
@@ -335,8 +281,6 @@ static int build_catalog(void)
             snprintf(rooms[i].area, sizeof rooms[i].area, "%s", areas[rooms[i].scene]);
     /* By zone, then room: the browser's order (Previous / Next). */
     qsort(rooms, (size_t)room_count, sizeof rooms[0], by_zone_room);
-    fclose(disc);
-    disc = NULL;
     clock_gettime(CLOCK_MONOTONIC, &t1);
     catalog_ms = (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) * 1e-6;
     fprintf(stderr, "[rooms] %d rooms from the disc in %.0f ms\n", room_count, catalog_ms);

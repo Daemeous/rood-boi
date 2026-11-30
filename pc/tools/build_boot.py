@@ -1203,7 +1203,7 @@ for source, name in sources:
 def host_only_objects():
     """The objects of rood-studio's own executable: every object that is not the game's (the game's C and Zig units, their tables and
     glue). The host's units name a few game symbols; pc/src/rood_studio_host.c answers them."""
-    own = {"game_core.o", "function_tables.o", "plg_entries.o", "traps.o", "overlay_statics_table.o"}
+    own = {"game_core.o", "function_tables.o", "plg_entries.o", "traps.o", "overlay_statics_table.o", "asset_catalog_table.o"}
     return [o for o in objects if o not in game_objects and o.name not in own]
 # The host's own C (pc/src) declares what it calls: an implicit declaration returns int, which on a 64-bit build cuts a returned
 # pointer to 32 bits and sign-extends it (a missing <string.h> made strchr crash this way). GCC 14+ makes it an error, and the
@@ -2784,10 +2784,12 @@ for path, owner in sorted(statics_files.items()):
     + "".join(statics_rows)
     + "    { 0 } };\n"
     + f"const int pc_overlay_statics_count = {len(statics_rows)};\n"
-    + asset_catalog_source()
 )
+# The disc's catalog is its own object, linked wherever asset_catalog.o is (the game, the engine host, rood-studio).
+(out / "asset_catalog_table.c").write_text(asset_catalog_source())
 if not coff:
     run(["gcc", *flags, "-c", str(out / "overlay_statics_table.c"), "-o", str(out / "overlay_statics_table.o")])
+    run(["gcc", *flags, "-c", str(out / "asset_catalog_table.c"), "-o", str(out / "asset_catalog_table.o")])
 if win:
     # PE has no __start_/__stop_ section symbols: zero-length markers in
     # .data$..._a and _z bracket each overlay's sorted .data$..._m sections.
@@ -2811,8 +2813,9 @@ if win:
         + "\n".join(sorted(set(markers))) + "\n"
         + "const struct { const char* path; char *data_start, *data_end, *bss_start, *bss_end; }"
         + " pc_overlay_statics[] = {\n" + "".join(rows) + "    { 0 } };\n"
-        + f"const int pc_overlay_statics_count = {len(rows)};\n" + asset_catalog_source())
+        + f"const int pc_overlay_statics_count = {len(rows)};\n")
     run(win_command(["gcc", *flags, "-c", str(out / "overlay_statics_win.c"), "-o", str(out / "overlay_statics_table.o")]))
+    run(win_command(["gcc", *flags, "-c", str(out / "asset_catalog_table.c"), "-o", str(out / "asset_catalog_table.o")]))
     # The MinGW runtime provides the unwinder (libgcc_eh); it is never a
     # trap (Lua's errors are C++ exceptions).
     (out / "traps_win.c").write_text(
@@ -2848,7 +2851,7 @@ if win:
                     strong.add(parts[2])
         path.write_text("".join(f'{name} = "{alias}";\n' for name, alias in sorted(weak_defs.items()) if name not in strong))
 
-    weak_defs_script([*objects, out / "traps.o", out / "overlay_statics_table.o"], out / "weak_defs.ld")
+    weak_defs_script([*objects, out / "traps.o", out / "overlay_statics_table.o", out / "asset_catalog_table.o"], out / "weak_defs.ld")
     exe = out / "rood.exe"
     run_long([
         MINGW_GXX,
@@ -2868,6 +2871,7 @@ if win:
         *[str(twin(o)) for o in objects],
         str(twin(out / "traps.o")),
         str(twin(out / "overlay_statics_table.o")),
+        str(twin(out / "asset_catalog_table.o")),
         str(out / "imports.ld"),
         str(out / "weak_defs.ld"),
         str(win_sdl_library),
@@ -2879,7 +2883,7 @@ if win:
     # rood-studio.exe: the host's objects alone (see the Linux link below: M4b)
     studio_host = out / "rood_studio_host.o"
     run(win_command(["gcc", *flags, *host_strict, "-c", "pc/src/rood_studio_host.c", "-o", str(studio_host)]))
-    studio_objects = [*host_only_objects(), studio_host]
+    studio_objects = [*host_only_objects(), studio_host, out / "asset_catalog_table.o"]
     weak_defs_script(studio_objects, out / "weak_defs_studio.ld")
     run_long([
         MINGW_GXX, "-static", "-mconsole", "-Wl,--image-base=0x400000", "-Wl,--disable-dynamicbase", "-Wl,--disable-high-entropy-va",
@@ -2912,7 +2916,7 @@ if arch64:
 
     # The loader and the library's reload side (--engine-library) hold no
     # game state: left out, the keys equal the static build's.
-    linked = [o for o in [*objects, out / "traps.o", out / "overlay_statics_table.o"]
+    linked = [o for o in [*objects, out / "traps.o", out / "overlay_statics_table.o", out / "asset_catalog_table.o"]
               if o.stem not in ("engine_host", "engine_reload", "engine_alloc")]
     # The owned code (game/) is the game's too: its frames sit below the boundary
     # (battle's main loop holds one across the vsync when owned: battle_frame).
@@ -2928,7 +2932,7 @@ if engine_library:
     # the same objects as the static build's, so save states move between them.
     import engine_boundary
 
-    linked = [*objects, out / "traps.o", out / "overlay_statics_table.o"]
+    linked = [*objects, out / "traps.o", out / "overlay_statics_table.o", out / "asset_catalog_table.o"]
     engine_objects = [o for o in objects if o in engine_units]
     host_objects = [o for o in linked if o not in engine_units]
     # SDL is the host's (the window, audio and input outlive the library);
@@ -3041,6 +3045,7 @@ link = (
         *[str(o) for o in objects],
         str(out / "traps.o"),
         str(out / "overlay_statics_table.o"),
+        str(out / "asset_catalog_table.o"),
         *pin_args,
         str(out / "imports.ld"),
         str(sdl_library),
@@ -3064,7 +3069,7 @@ if arch64:
         studio_exe.unlink()
     studio_host = out / "rood_studio_host.o"  # answers the game symbols the host's units name; only this executable has it
     compile_object(["gcc", *flags, *host_strict, "-c", "pc/src/rood_studio_host.c", "-o", str(studio_host)], "pc/src/rood_studio_host.c")
-    run(["gcc", "-m64", "-no-pie", "-Wl,--gc-sections", *link_compress_flags, *[str(o) for o in host_only_objects()], str(studio_host), str(sdl_library),
+    run(["gcc", "-m64", "-no-pie", "-Wl,--gc-sections", *link_compress_flags, *[str(o) for o in host_only_objects()], str(studio_host), str(out / "asset_catalog_table.o"), str(sdl_library),
          *(nrd["libraries"] if nrd else []), *glslang_libraries, "-l:libstdc++.so.6", "-l:libgcc_s.so.1", "-lm", "-lpthread", "-ldl",
          "-o", str(studio_exe)])
 # The link, for pc/tests/snapshot_resume_smoke.py (it relinks with the engine moved).

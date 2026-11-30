@@ -615,3 +615,8 @@ suites = ["ctest"]
 paths = ["pc/src/material_graph.*", "pc/assets/materials/nodes/**", "pc/assets/materials/masters/**",
          "pc/shaders/vulkan/material_graph.glsl", "pc/plugins/rood.material_graph/**"]
 suites = ["material_graph_smoke", "material_instances_smoke", "shader_reload_smoke"]
+
+# ---- the asset catalog (T9) and the standalone studio's host ----
+[[rule]]
+paths = ["pc/src/asset_catalog.*", "pc/src/rood_studio_host.c"]
+suites = ["asset_catalog", "rood_studio_smoke"]
