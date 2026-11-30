@@ -1227,7 +1227,7 @@ def main():
     ly = sub.add_parser("layer", help="edit one layer of a model's material stack in an external painter: export its mask or one painted attribute (a file per page) and write the strokes back into the layer")
     ly.add_argument("--game", metavar="SOCKET", required=True, help="the running studio's RPC socket ($ROOD_RPC, pc/build/boot/rpc-studio.sock for pc/run-studio.sh)")
     ly.add_argument("--model", default="studio", help="studio: the model summoned in the studio")
-    ly.add_argument("--layer", type=int, required=True, help="the layer's index in the stack (0 is the first in the studio's panel)")
+    ly.add_argument("--layer", type=int, required=True, help="the layer's index in the stack (0 is the bottom layer: the last row of the studio's panel, which lists the top layer first)")
     ly.add_argument("--target", choices=["mask", "roughness", "metal", "emissive", "height"], required=True)
     ly.add_argument("--painter", choices=["aseprite", "photocraft"], required=True)
     ly.add_argument("--out", help="the package folder (default: pc/user/paint/layer-<model>-<layer>-<target>)")

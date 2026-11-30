@@ -1,10 +1,190 @@
 # Painting material maps for a model
 
-This guide takes you from nothing to a painted model: summon a character, enemy or weapon in the game's model studio, paint how its surfaces look in Aseprite, or in PhotoCraft if you want layer masks (shiny or dull, metal or cloth, flat or raised) and watch the game show every stroke as you paint it.
+This guide takes you from nothing to a painted model: summon a character, enemy or weapon in the game's model studio and paint how its surfaces look (shiny or dull, metal or cloth, flat or raised, glowing or not), watching the game's own lighting show every stroke as you paint it.
 
 You do not paint colour. The game's own texture stays as it is; you paint extra maps that tell the lighting how each pixel of it behaves.
 
+There are two ways to work, and they mix:
+
+- **Material layers in the studio** (the main way, next section). You make a layer, say where it applies by painting a mask on the model, then say what it does (steel, glow, bumps) with a preset or a few values. Nothing leaves the studio.
+- **A detail editor, PhotoCraft or Aseprite**, for fine pixel work. They are equal: use the one you like. They edit one layer of the stack at a time, or, for a model with no stack, one map at a time.
+
+## Painting with material layers in the studio
+
+### The idea in a minute
+
+A **material map** is a grey picture laid over the game's texture. Each pixel of it says one thing about that pixel of the texture:
+
+| Map | White means | Black means | Mid grey |
+| --- | --- | --- | --- |
+| Roughness | rough and matte | smooth, mirror-like | in between |
+| Metal | bare metal | not metal (cloth, skin, leather, wood) | in between |
+| Height | raised | sunk | flat (128 of 255) |
+| Emissive | glows (strongest) | does not glow | half strength |
+
+A **material layer** is two things together:
+
+- a **mask**: where on the model the layer applies (white is in, black is out, grey is partly in, which is how a soft brush edge works);
+- **values**: what the layer sets there (for example roughness 0.4 and metal 1.0, which is worn steel).
+
+You make the mask once. Changing "this is steel" to "this is bronze" later is a change of values, not a repaint. Layers sit in a stack. The layers higher up are applied over the ones below, and the result is what the game shows. A model's layers are called its **stack**; the game's own maps (and any you painted before) are the locked bottom of it, so deleting all your layers brings back exactly what the model looked like before.
+
+### 1. Start rood-studio and summon a model
+
+```
+pc/run-studio.sh
+```
+
+It builds if needed and opens rood-studio, the model studio with no game behind it (you need your own copy of the disc, see the main README; Linux 64-bit with Vulkan). `--character N`, `--enemy N` or `--weapon N` after it start with one model already summoned.
+
+The screen has the models in a column on the left, the controls in a column on the right, and the picture between them. Click a model in the left list (pick All, Characters, Enemies or Weapons first). It stands on the stage. Press F over the picture if it is not centred.
+
+### 2. Make layers for this model
+
+In the right column, open **Material layers** and click **Make layers for this model**. The model's key shows beside the button (`m` and ten letters and digits). This makes the model's stack. It saves itself after every edit, so you cannot lose work by quitting.
+
+If you summon another model, click **Use the summoned model** to switch the panel to it. Each model has its own stack.
+
+### 3. Add a layer
+
+Click **Add** under the layer list. A new layer appears at the top of the list (the list shows the top layer first) and is selected. It has a name ("Layer 1") and an **ID colour**, picked for you from a palette so that no two layers look alike. Both can be changed under **Layer properties**: Name, and ID colour (the colour swatch). The ID colour is only a label for telling layers apart (see "Seeing the layers" below); it never reaches the game.
+
+A new layer is empty: its mask is black everywhere, and it sets no values yet, so it changes nothing.
+
+### 4. Paint the mask
+
+Under **View** choose where you paint:
+
+- **Model**: you brush straight on the model.
+- **Texture**: you brush on the flat texture page, nearest pixel (the textures are small; a size 1 brush is one pixel).
+- **Split**: both side by side. Drag the line between them to give one more room. Painting in either shows in both.
+
+If the model has several texture pages, a **Page** list appears. The Texture view shows the page you pick there.
+
+Under **Brush paints**, pick **Mask**. Under **Tool**, pick **Brush** (the tool starts Off, so the pointer only moves the camera until you pick one). Then:
+
+- **Model view**: press and hold the left button and drag over the model. A ring under the pointer shows the brush. **Radius** is the brush in screen pixels. A pixel of the texture that appears in several places on the model (a mirrored sleeve, say) is one pixel, so painting one place paints all of them.
+- **Texture view**: the same with the left button; **Size** is the brush in texture pixels.
+- **Alt + left button** orbits the camera instead, the **middle button** drags the view, the **wheel** zooms. In the Texture view the wheel zooms about the pointer.
+
+The other brush settings: **Hardness** (how much of the brush is at full strength; low is soft-edged), **Flow** (how strongly a pass paints), **Add** or **Erase** (erase takes the mask away). **Fill the page** sets the whole page's mask in one click (or, in Erase, clears it).
+
+To fill a whole piece in one click, pick the **Fill island** tool and click the piece (a buckle, a strap, a plate) in the **Texture** view. An island is a connected piece of the texture. Fill island only works in the Texture or Split view; in the Model view the panel tells you to switch.
+
+The mask only shows up once the layer has values. To see it straight away, turn on **ID colours** (see below).
+
+### 5. Give the layer a material
+
+Select the layer. Under **Layer properties** there are two ways to set what it does, and you can use both:
+
+- **A preset.** Pick one in the list beside **Apply preset** (polished_steel, worn_steel, dark_iron, rusted_iron, gold, bronze_brass, silver, leather, cloth, stone, wood, skin) and click **Apply preset**. It sets the layer's roughness and metal in one go (and height or emissive and glow colour when a preset has them). The presets are in `pc/assets/materials/paint-presets.json`; add your own, or replace one, in `pc/user/lighting/paint-presets.json` (an entry with the same `id` replaces the shipped one, `"disabled": true` drops it).
+- **One attribute at a time.** Each of Roughness, Metal, Height and Emissive has a state:
+  - **unset**: the layer leaves this alone (the layer below shows through);
+  - **flat**: the whole layer sets it to one value, set with the slider (0 to 1);
+  - **painted**: you have brushed values into it. Click **Paint** beside the attribute, then brush on the model or the texture with the **Value** slider as the value you paint. Where you did not paint, the flat value is used. Switching the state back to flat or unset clears the strokes.
+
+  For **Emissive**, the value is how strongly it glows, and **Glow colour** (shown once emissive is set) is its colour. One colour per layer: a blue gem and a red rune are two layers.
+
+A paint stroke or a value changes what the lit view shows at once, in the game's own lighting. Turn the model with the turntable, or change the backdrop (step 9 of the channel-by-channel steps below), to judge the shine.
+
+### 6. Blend mode, mask mode, opacity
+
+Each layer has these under **Layer properties**:
+
+- **Opacity**: how strongly the whole layer counts (0 to 1).
+- **Blend**: how the layer's values combine with what is below. **normal** replaces it (nearly every layer). **add** and **subtract** add or take away the value (for height, away from flat). **multiply** multiplies the two (it can only lower a value). **screen** brightens. **max** and **min** keep the larger or the smaller.
+- **Mask mode**: how the layer's mask relates to the layer directly below it.
+  - **own**: the mask as you painted it.
+  - **clip**: the layer only counts where the layer below counts (the mask is multiplied by the one below). Photoshop calls this clipping.
+  - **subtract**: this layer cuts a hole out of the layer below instead of doing anything itself. Where you paint it, the layer below no longer applies.
+  - **intersect**: the same as clip (kept as a separate name; they give the same result).
+  - The bottom layer has nothing below it to clip to, so its mask stays as painted.
+
+Layers can be reordered (**Up**, **Down**), copied (**Duplicate**, which copies mask, values and modes) and removed (**Delete**), and each has an eye to hide it.
+
+**Example: scuffs only on the steel.**
+
+1. Add a layer, call it "Steel". Paint its mask over the metal parts. Apply the preset worn_steel.
+2. Add a second layer, "Scuffs". Paint its mask with a soft brush where things would be scratched, even if your strokes run over cloth as well.
+3. For "Scuffs", set Roughness to flat at, say, 0.3 and Blend to **add**; leave Metal unset. Set Mask mode to **clip**.
+4. The scuffs now make the steel rougher (duller) only where Steel also is. Strokes that ran over cloth do nothing, and if you later change the Steel mask the scuffs follow it. For the other kind of wear, a polished streak, use **multiply** instead: it can only lower roughness, so the steel gets smoother there.
+
+### 7. Seeing the layers: ID colours and Channel
+
+**Show** (in the same part of the panel as the view) has three modes:
+
+- **Lit**: the game's lighting, as usual.
+- **ID colours**: each pixel in the ID colour of the top visible layer that covers it; grey where none does. It is flat, never saved, and shows what the masks cover whatever the layers' values are. Use it to check that a mask reaches every part of a piece. (A layer counts where its effective mask is at least half; `layers.view.id_threshold` in the studio data.)
+- **Channel**: one attribute of the whole stack as grey, as it will be baked. Pick Roughness, Metal, Height or Emissive in the list that appears. Emissive shows its strength times the glow colour.
+
+These work in the Model, Texture and Split views.
+
+### 8. Undo and redo
+
+Every stroke (a whole drag is one), fill, value change, reorder, add and delete is one undo step. **Undo** and **Redo** in the panel, or **Ctrl+Z** and **Ctrl+Y** (**Ctrl+Shift+Z** also redoes) over the picture. Up to 200 steps are kept (`layers.undo_limit`). An undo also reaches the stack on disk and the lit view at once.
+
+### 9. Save (bake)
+
+The stack itself is saved after every edit, in `pc/user/paint/stacks/<model key>/`: `stack.json` (layers in order, names, ID colours, modes, flat values) and one small grey PNG per layer and page for each mask and each painted attribute. They are plain files; tools can read them.
+
+**Save (bake)** turns the stack into what the game reads. For each texture the model uses, it writes the maps that differ from the game's own: `pc/user/lighting/materials/<texture key>/@m<model key>/<channel>.png` for roughness, metal, height and emissive, plus `emissive_rgb.png` (the glow colour per pixel) for a glowing layer, and one entry `PT-<texture key>-m<model key>` per texture in `pc/user/lighting/materials.json`. These are the same files and entries the PhotoCraft and Aseprite imports write, so the game, paint packs and everything else see ordinary maps. Nothing of the game's own files is changed. Nothing is written when the stack changes nothing, and a map that an earlier Save made and that no longer differs is rewritten back to the game's value.
+
+The lit view shows your layers as you paint, before any Save. The Save is what makes the game (and a restart) pick them up.
+
+A model with a stack is **in stack mode**: the per-channel export (`paint_roundtrip.py export` or `paint`) of that model is refused, with the message "this model has a material stack: edit a layer", so a Save and a per-channel import can never overwrite each other. To edit it in an external painter, edit a layer (next section). To go back to per-channel painting, remove the model's stack folder from `pc/user/paint/stacks/` (this deletes your layers).
+
+If the model's id changes, or the stack's pages do not match what the model shows, the stack is reported but left alone (`layers list` says `placed: false`); it is never overwritten or dropped.
+
+### 10. The screen
+
+- **Side columns.** The models (left) and controls (right) columns are resizable: drag the inner edge. The small button on an edge hides that column, and **Tab** hides or shows both (not while you type in a field). Where you leave them is remembered. The model is centred in the picture the columns leave. The widths, limits and the key are data: `app` in `pc/assets/studio/studio.json`.
+- **Camera over the picture:** drag orbits, middle drag pans, wheel zooms, **F** frames the model again (and undoes a pan), **T** turns the turntable on and off. With a brush tool on, left paints and **Alt+left** orbits.
+- **Split divider:** drag it; the share is remembered (`layers.view.split`).
+- **Texture view:** the wheel zooms about the pointer, middle drag pans. The Texture view starts framed on the part of the page the model uses; the rest of the page is empty.
+
+### Limits
+
+- **Frame swaps are not all baked.** Some textures change while a model animates (Ashley's mouth: the game copies other pictures over part of the page). Each of those pictures is a separate texture to the game. A bake writes the maps for the frame the studio is showing; the other frames are not painted, and rood-studio does not run these animations. Paint such a part and check it in the game.
+- **The in-game studio has no painting.** The Studio window inside the game shows the Material layers list and properties (add, presets, modes, undo, save) but no brush, views or fill: painting is in rood-studio only.
+- **Fill island needs the Texture or Split view.** On the Model view, fill a piece by painting it, or switch to Split.
+- No base colour. The game's texture colour is never changed.
+
+## Detail editors: PhotoCraft and Aseprite, one layer at a time
+
+For pixel-exact work, take one layer of the stack into **PhotoCraft** or **Aseprite**. They are equal choices (the owner supports both); every step below is the same with `--painter photocraft` or `--painter aseprite`. Do the setup of the one you use:
+
+- **Aseprite** 1.3 or later (tested with 1.3.18), once: `python3 pc/tools/aseprite/build_extension.py`, then install the file it prints (see step 3 of the channel-by-channel steps below).
+- **PhotoCraft** 0.23 or later on the PATH (`photocraft`).
+- Python 3 with numpy and Pillow.
+
+With rood-studio running, the model summoned and layers made for it:
+
+```
+python3 pc/tools/paint_roundtrip.py layer --game pc/build/boot/rpc-studio.sock --model studio --layer 0 --target mask --painter photocraft
+python3 pc/tools/paint_roundtrip.py layer --game pc/build/boot/rpc-studio.sock --model studio --layer 0 --target mask --painter aseprite
+```
+
+- `--layer` is the layer's number: **0 is the bottom layer, the one added first**, which is the last row in the panel's list (the list shows the top first).
+- `--target` is `mask`, or one of the layer's attributes (`roughness`, `metal`, `emissive`, `height`).
+
+This writes one file per texture page into `pc/user/paint/layer-<model>-<layer>-<target>/` (`aseprite/<page>.aseprite` or `photocraft/<page>.psd`): the page's game colour as a locked reference layer at the bottom (so you can see what you paint on), and one layer (Aseprite) or group (PhotoCraft) named Mask, or the attribute's name, with the layer's picture in it. It opens the file in the painter and starts the live link, which keeps running in that terminal. Leave it there; it stops when you close the files or with Ctrl+C.
+
+What to paint:
+
+- **A mask** is grey: white is in, black is out, grey is partly in.
+- **An attribute** (roughness, metal, ...): paint grey values where you want the layer to set it. A transparent pixel is a pixel the layer leaves alone (the layer below shows through), so erasing a stroke gives it back.
+
+What happens: each stroke you finish goes into the stack's layer and shows in rood-studio at once, as one undo step in the studio. In PhotoCraft the group's picture counts as PhotoCraft shows it (layer masks, fill layers, blend modes, feather, soft brushes); a stroke reaches the studio after you finish it, not during it. Saving the file keeps nothing the stack does not have already (the stack saves itself). To put the result in the game's maps, press **Save (bake)** in the studio. The live link and its limits are the ones under "The live link" and "Limits" in the sections below.
+
+PhotoCraft restarts for a layer with `python3 pc/tools/paint_roundtrip.py photocraft <folder>`; Aseprite's link restarts with the `live` command (step 5 below).
+
+## Painting channel by channel (a model with no stack)
+
+A model with no stack keeps the older way: each texture page opens as a file with one layer per map, and the maps go straight to the game's user maps when you save. The next sections are that workflow. It is the same with Aseprite or PhotoCraft; PhotoCraft's own tools (layer masks, fill layers) are described in "Painting channel by channel in PhotoCraft".
+
 ## What you need
+
+This is for the channel-by-channel way. The layers way above needs only rood-studio.
 
 - The game built and running on your machine (see the main README), with your own copy of the disc.
 - Aseprite 1.3 or later (tested with 1.3.18). Colour mode must be RGB, which the exported files already are.
@@ -23,9 +203,10 @@ Each model page you open in Aseprite has these layers, bottom to top:
 | Height | Relief: how much a pixel is raised or sunk. | Mid grey (128) is flat. Lighter is raised, darker is sunk. Hidden at first; click its eye to show it. |
 | Metal | Whether a pixel is metal. | Black is not metal (cloth, skin, leather, wood). White is bare metal. |
 | Roughness | How scattered the shine is. | White is rough and matte. Black is smooth and mirror-like. Hidden at first. |
+| Emissive | How much a pixel glows. | Black does not glow; white glows fully. Its colour is the texture's own (use a material layer in the studio to choose a glow colour). Hidden at first. |
 | Material | A whole kind of material in one stroke (Polished steel, Worn steel, Dark iron, Rusted iron, Gold, Bronze / brass, Silver, Leather, Cloth, Stone, Wood, Skin). | One stroke sets metal and roughness together, from a swatch. Empty until you paint. |
 
-A transparent pixel on any layer means "leave the game's own value here". Erase to go back to the game's value. Other channels, such as emission, will appear as new layers when the game supports them; the layers in your file are the ones that work today.
+A transparent pixel on any layer means "leave the game's own value here". Erase to go back to the game's value. The layers in your file are the channels that work today.
 
 ## Steps
 
@@ -73,13 +254,7 @@ python3 pc/tools/paint_roundtrip.py paint model --game pc/build/boot/rpc-live.so
 
 This reads the model the studio is showing and writes one Aseprite file per texture page into `pc/user/paint/model-<id>/aseprite/`, then opens them in Aseprite (when there are six or fewer) and starts the live link for them (step 5). The file names look like `m61c3d37af4_p10_c3b70.aseprite`: the model, the texture page and the palette. Some models have more than one page; paint each file.
 
-A model that has a material stack (made in the studio's layers) is in stack mode: `export` and `paint` of it are refused ("this model has a material stack: edit a layer"), so a per-channel save and the stack's Save can never overwrite each other. Edit one layer of the stack instead:
-
-```
-python3 pc/tools/paint_roundtrip.py layer --game pc/build/boot/rpc-studio.sock --model studio --layer 0 --target mask --painter aseprite
-```
-
-`--layer` is the layer's number in the studio's list (0 is the first), `--target` is `mask` or one of the layer's attributes (`roughness`, `metal`, `emissive`, `height`). This writes one file per page: the page's game colour as a locked reference layer at the bottom (so you can see what you paint on), and one layer named Mask (or the attribute's name) into `pc/user/paint/layer-<model>-<layer>-<target>/aseprite/` and starts the live link: what you paint in that layer goes into the stack's layer at once (a studio undo step per stroke; Ctrl+S in Aseprite keeps nothing the stack does not have already). A mask is gray, white painted; for an attribute a transparent pixel is a texel the layer leaves alone. `--painter photocraft` does the same with a group named Mask (or the attribute's name) in `photocraft/<page>.psd`.
+A model that has a material stack (made in the studio's layers) is in stack mode: `export` and `paint` of it are refused ("this model has a material stack: edit a layer"). Use the `layer` command of "Detail editors" above for it.
 
 The pages are 256 by 256 pixels, but the game's texture only fills part of each one. The rest shows as a checkerboard. Zoom in on the part with the texture.
 
@@ -155,7 +330,7 @@ Make a pack: one small file of only the pixels you painted.
 python3 pc/tools/paint_roundtrip.py pack pc/user/paint/model-<id>
 ```
 
-It writes `<model key>.roodpack.zip` into that folder and prints how many pages and painted pixels it holds. A pack has the model's key and your painted layers (Height, Metal, Roughness, Material). It does not contain the game's texture or the reference layer, only your strokes, so it is safe to share. Send the pack file, and say which studio entry it is for (its kind and name or number, as the studio's list showed it).
+It writes `<model key>.roodpack.zip` into that folder and prints how many pages and painted pixels it holds. A pack has the model's key and your painted layers (Height, Metal, Roughness, Emissive, Material). A pack is made from a per-channel package, that is, a model with no stack. It does not contain the game's texture or the reference layer, only your strokes, so it is safe to share. Send the pack file, and say which studio entry it is for (its kind and name or number, as the studio's list showed it).
 
 Send it by opening an issue on the project's GitHub page (Issues > New issue), titled "Pack: " and the studio entry, and attaching the `.roodpack.zip` file to it.
 
@@ -171,9 +346,9 @@ python3 pc/tools/paint_roundtrip.py unpack <the pack file> pc/user/paint/model-<
 
 The strokes go into your Aseprite files and into your game, as if you had painted and saved them. A pack made for another model is refused, with a message saying what to export.
 
-## Painting in PhotoCraft (layer masks, fill layers, blend modes)
+## Painting channel by channel in PhotoCraft (layer masks, fill layers, blend modes)
 
-[PhotoCraft](https://github.com/storytold/photocraft) is a Photoshop-like editor with real layer masks, so you can paint a region once and let a mask decide where it applies. It is a second painter beside Aseprite: the same maps, the same live link into the game, a different set of tools. Needs PhotoCraft 0.23 or later on the PATH (`photocraft`).
+[PhotoCraft](https://github.com/storytold/photocraft) is a Photoshop-like editor with real layer masks, so you can paint a region once and let a mask decide where it applies. It is an equal painter beside Aseprite: the same maps, the same live link into the game, a different set of tools. Needs PhotoCraft 0.23 or later on the PATH (`photocraft`).
 
 ### Start
 
@@ -192,7 +367,7 @@ PhotoCraft's control server listens on `127.0.0.1` only, with a token the tool k
 Each file has, bottom to top:
 
 - **Game colour (reference)**: the game's texture, locked. Not imported.
-- **Height**, **Metal**, **Roughness**: groups. Each holds one layer, "<name> from the game": the game's current map, grey and opaque where the game has a map and transparent where it has none (transparent means "the game's own value"). Paint inside the group. Height: 128 grey is flat, lighter is raised, darker is sunk. Metal: black is not metal, white is metal. Roughness: white is matte, black is mirror-like.
+- **Height**, **Metal**, **Roughness**, **Emissive**: groups. Each holds one layer, "<name> from the game": the game's current map, grey and opaque where the game has a map and transparent where it has none (transparent means "the game's own value"). Paint inside the group. Height: 128 grey is flat, lighter is raised, darker is sunk. Metal: black is not metal, white is metal. Roughness: white is matte, black is mirror-like.
 
 What the game gets for a channel is PhotoCraft's picture of that group alone, laid over the game's value: masks, fill layers, blend modes, layer opacity, feather and brush softness all count exactly as you see them. A pixel the group leaves transparent (or at the game's value) keeps the game's value; a half-transparent pixel is halfway to it. Which group is visible, and the group's own opacity, do not matter (the link draws each group at full strength); hide or delete layers inside a group to take them out.
 
@@ -205,10 +380,6 @@ The material presets are swatches: in the Swatches panel the group "Rood materia
 - **Dirt and scuffs.** Paint with a soft grey brush on a new layer in Roughness; set the layer's opacity or blend mode (Multiply to only darken) as you like.
 - **Back to the game's value.** Erase to transparent, or delete the layer.
 
-### One layer of a stack
-
-For a model with a material stack, `python3 pc/tools/paint_roundtrip.py layer --game pc/build/boot/rpc-studio.sock --model studio --layer N --target mask|roughness|metal|emissive|height --painter photocraft` exports that layer's mask or attribute as a `.psd` per page with one group, opens it in PhotoCraft and runs the link: the group's picture (masks, blend modes and feather as PhotoCraft shows them) is written back into the layer after each edit. Saving imports nothing here; the stack keeps every stroke. `paint_roundtrip.py photocraft <folder>` restarts the link for an exported layer.
-
 ### Save
 
 Press Ctrl+S in PhotoCraft (keep the format Photoshop). The link prints `photocraft: <time> <file>.psd saved: metal, roughness imported`. The maps go into `pc/user/lighting/materials/` with a catalog entry, exactly as the Aseprite save does, and nothing is written until something differs from the game. `python3 pc/tools/paint_roundtrip.py import pc/user/paint/model-<id>` imports what the last save kept (the link keeps the maps as they were at each save in `photocraft/saved/`). Exporting again keeps your `.psd` files (delete one to start it again from the game's maps).
@@ -218,7 +389,7 @@ Press Ctrl+S in PhotoCraft (keep the format Photoshop). The link prints `photocr
 - The link talks to PhotoCraft's control server, which has no change event: it looks at each document's edit history four times a second (it counts the open documents from the Window menu and asks again only when a document it does not know comes to the front, so PhotoCraft's status bar does not fill with "no document at index" errors) and draws the groups half a second after the last edit. A map reaches the game after you finish a stroke, not during it. Selecting a layer, zooming, panning and the eye of a layer are not edits to it (the history does not move); the eye of a layer or an opacity change inside a group is an edit, and counts.
 - Your window is not touched by a render: PhotoCraft writes a layered TIFF copy of the active document into `photocraft/.live/` (the document keeps its file, zoom, active layer and selection; only the status bar says "Saved ...") and a hidden `photocraft-cli serve` session draws the groups from the copy and deletes it. Only the active document can be copied, so an edit in another tab is drawn when you switch to it.
 - Edits that only make or change a selection (marquee, lasso, wand, Select All, Deselect, Inverse, Quick Mask...) draw nothing; an edit of a name the link does not know that changes only the selection is skipped too, but a Move or Cut that moves the selection with it is drawn.
-- The log line for each draw names the edit ("after 'Brush Tool'") and what was pushed ("metal 120 pixels differ from the game's", or "roughness back to the game's value") and where the time went ("copy 60, draw 30, convert 2, game 800 in 12 calls": PhotoCraft's copy, the hidden drawing, the conversion, and the game's own answers to the map calls, which are the slow part when a render takes seconds). "no map changed" means the edit left every pixel of the three groups as the game has it. A change on any other layer (a new top-level layer, a stroke on the reference) is named: only strokes inside the Height, Metal and Roughness groups reach the game.
+- The log line for each draw names the edit ("after 'Brush Tool'") and what was pushed ("metal 120 pixels differ from the game's", or "roughness back to the game's value") and where the time went ("copy 60, draw 30, convert 2, game 800 in 12 calls": PhotoCraft's copy, the hidden drawing, the conversion, and the game's own answers to the map calls, which are the slow part when a render takes seconds). "no map changed" means the edit left every pixel of the groups as the game has it. A change on any other layer (a new top-level layer, a stroke on the reference) is named: only strokes inside the channel groups reach the game.
 - PhotoCraft answers the control server only while its window is drawing. A minimised or fully covered window (on Wayland) stops the link until the window is back: the link says "did not answer (its window is minimised or hidden ...)". A different message, "a dialog is open in PhotoCraft", means a dialog (the save options, for instance) must be closed first. Either way the link waits and ends only when PhotoCraft quits.
 - A saved file can only be read back through PhotoCraft: keep the link running while you save. Saving with the link stopped keeps your layers but the maps are not imported until the file is opened and saved again with the link running.
 - No Material preset layer and no texel locator (the pink ring and click-to-select of the Aseprite extension): the presets are swatches, and the link only moves maps.

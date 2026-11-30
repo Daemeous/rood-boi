@@ -19,7 +19,7 @@ Summoning reads the model's files from the disc image (`pc_ui_disc_read`): `OBJ/
 
 Framing: the render before measures the world-space box of what it drew (`actor_native.c`, from the bone palette and the vertices); the camera's target and distance come from it, one render later than the summon (the studio asks for that render itself). The stage grows with the camera's reach (`stage.reach`, `stage.max_scale`): a dragon is a model of 1500 units.
 
-Camera in rood-studio (the pointer over the picture): drag orbits, middle drag pans (the view follows the pointer, `camera.pan_speed`), the wheel zooms, F frames the model again (and undoes a pan), T starts and stops the turntable.
+Camera in rood-studio (the pointer over the picture; with a paint tool on, Alt+left drags to orbit): drag orbits, middle drag pans (the view follows the pointer, `camera.pan_speed`), the wheel zooms, F frames the model again (and undoes a pan), T starts and stops the turntable.
 
 A live game's hold is led (photo.cpp: the last frames replayed to M), so the render's first frame is the replay's first: the studio's scene is built there, and the replay's frames draw it (built only for the replay's last frame the room's own picture stayed on screen). The Studio window is the state line (in the studio / Leave, or Enter) and two columns that scroll on their own, the controls and the catalog (`window.controls_share`), so it works docked short and wide; RPC `studio state` reports what it drew (`window`). Proof of the live editor path: `pc/tests/studio_window_smoke.py`.
 
@@ -61,6 +61,48 @@ Looks: `neutral` is a key light (a sun) and a sky, the room's own lights, glows,
 - The stage is a room-format block (so ray tracing, probes and shadows see it). Its black facets of the first build were the old room's texture effects: their per-frame handlers (`vs_field_textureEffectCount` slots, BATTLE 2842C.c) wrote UV bytes at the old room's polygon offsets, and in the stage's layout those bytes are vertex words, which the native room mesh re-decoded (`mesh_follow`) into holes and slivers; `scene_dump` is captured before the writes, so it looked clean. The studio zeroes the count when it builds the stage; the render's rewind puts it back. `studio_smoke` checks 0 black pixels over 15 views and that the room's effects are back after leaving.
 - Animations are not scrubbed or chosen yet (P7): every render replays from M, so a model shows the pose of the same few ticks.
 - Names: enemies have theirs; characters and weapons are named by their id.
+
+## Material layers (2026-11-29 to 30)
+
+A stack of material layers over the summoned model's textures: each layer is a mask (where) with values (roughness, metal, height, emissive with a glow colour), blend and mask modes, painted on the model or the texture and baked to the game's ordinary maps. The guide for painters is `pc/docs/Painting_Guide.md` ("Painting with material layers in the studio"); design and plan: `pc/docs/plans/2026-11-29-material-layers-design.md` and `...-plan.md`. Code: `pc/src/studio_layers.cpp` (the panel, the views, the RPC), `material_stack.cpp` (data and evaluation), `material_stack_io.cpp` (the stack file), `studio_brush.cpp` (the round brush, UV islands), `studio_locate.cpp` (`texels_in_disc`, `raster_texels`). Proof: `pc/tests/studio_layers_smoke.py`, `material_layers_bake`, `material_stack`.
+
+### Controls (rood-studio; the in-game Studio window has the panel without the painting)
+
+The right column's **Material layers** panel: **Make layers for this model** (then **Use the summoned model**), **Undo**, **Redo**, **Save (bake)**; View **Model / Texture / Split** and a **Page** list; Show **Lit / ID colours / Channel** (with an attribute list); Brush paints **Mask / Roughness / Metal / Emissive / Height**; Tool **Off / Brush / Fill island**; **Radius** (Model view, pixels), **Size** (Texture view, texels), **Hardness**, **Flow**, **Value** (attributes), **Add / Erase**, **Fill the page**; the layer list (eye, ID colour, name, mask texels, blend) with **Add, Duplicate, Delete, Up, Down**; **Layer properties** (Name, ID colour, Blend, Mask mode, Opacity, each attribute's unset / flat / painted state with a **Paint** button and flat slider, **Glow colour**, the preset list and **Apply preset**).
+
+Over the picture: with a tool on, left paints (the Model view's brush paints on the mesh, the Texture view's on the page; Split has both), **Alt+left** orbits, middle drag pans, wheel zooms (the Texture view about the pointer), **F** frames, **T** the turntable, **Ctrl+Z** undoes and **Ctrl+Y** or **Ctrl+Shift+Z** redoes. **Tab** (`app.toggle_key`) hides or shows both side columns; each column's inner edge drags to resize it and its edge button hides it; the choices go to the user's overlay. The Split divider drags (`layers.view.split`). Fill island works on the Texture view only.
+
+### Data
+
+`app` (columns: `left` and `right` with `width`, `min`, `max`, `open`; `toggle_key`, `edge`, `button`, `picture_min`, `fit_aspect`) and `layers` in `pc/assets/studio/studio.json`: `id_palette` (the ID colours a new layer takes, in order), `undo_limit`, `brush` (`size`, `hardness`, `flow`, `max_size`, `screen_radius`, `screen_max_radius`, `screen_samples`, `screen_spacing`), `view` (`zoom_step`, `max_zoom`, `fit`, `split`, `split_min`, `split_max`, `grid_zoom`, `background`, `mask_alpha`, `id_grey`, `id_threshold`), `panel.list_rows`. Presets: `pc/assets/materials/paint-presets.json` with the user's `pc/user/lighting/paint-presets.json` over it (`ROOD_PAINT_PRESETS`, `ROOD_PAINT_PRESETS_USER`): `metal`, `roughness`, optional `height`, `emissive`, `emissive_rgb`. The stack is `pc/user/paint/stacks/<model key>/stack.json` plus a PNG per plane (`ROOD_PAINT_STACKS` moves the folder). The baked maps are `pc/user/lighting/materials/<texture key>/@m<model key>/<channel>.png` with a `PT-<texture key>-m<model key>` entry in the user catalog.
+
+### RPC `studio {action: layers, op}`
+
+Layers are numbered from 0 at the bottom. Every op but `list`, `open` and `view` needs the stack open (`open` first). Replies carry `layers`, the stack's summary (model key, pages, each layer with name, ID colour, visible, opacity, blend, mask mode, mask texels, each attribute's `set` / `flat` / `painted`, glow colour, `dirty`, undo and redo depths and labels, `save_error`). Blends: `normal add subtract multiply screen max min`. Mask modes: `own clip subtract intersect`. Attributes: `roughness metal height emissive`. Values in a brush call are 0..255.
+
+- `list`: the stacks on disk (`model_key`, `placed`, `open`) and the open stack's summary. `placed` is false for a stack whose model this studio no longer knows; it is left as it is.
+- `open`: open (or make) the stack of the summoned model; refuses one that cannot be read or whose pages do not match the model.
+- `get` (or `summary`): the summary.
+- `add {name}`: a layer on top, empty, with the next free ID colour. `duplicate {layer}`: a copy just above it. `delete {layer}`. `move {layer, to}`: to the index `to`.
+- `set {layer, ...}`: any of `name`, `id_colour` (`#rrggbb`), `visible`, `opacity` (0..1), `blend`, `mask_mode`, `emissive_rgb` ([r, g, b] 0..1), and `attr` with `flat` (0..1, also sets it), `set` (false is unset) and `clear_painted`.
+- `preset {layer, id}`: set every attribute (and glow colour) the preset has, as flat values.
+- `paint {layer, page, target, ...}`: `target` is `mask` or an attribute. The texels come from `texels` ([[x, y, coverage]]), or `dabs` ([[u, v], ...] with `size`, `hardness`, `flow`). `value` (0..255, the value painted into an attribute), `erase`, `set` (a mask texel takes exactly the value, up or down: what the external painters use), `stroke` (`begin`, `continue` join one undo entry, `end` saves).
+- `fill {layer, page, target, ...}`: the same with `island` ([x, y]: the UV island at that texel), `rect` ([x, y, w, h]) or, with neither, the whole page.
+- `paint_screen {layer, target, x, y | points, radius, hardness, flow, value, erase, stroke}`: the Model view's brush at window pixels; the texels the disc sees (occlusion-aware) on every page, one undo entry.
+- `uv_tris {page}`: the model's triangles on a page as `[u0, v0, u1, v1, u2, v2]` each (what Fill island works from).
+- `get_plane {target, page, rect}`: a plane as base64 (a reply holds at most 30000 texels, so ask a `rect` [x, y, w, h]). `target`: `mask` or an attribute with `layer` (`touched: true` for where the layer painted it), `result` with `attr` (the stack's evaluated map), or `live` with `attr` (also `emissive_rgb`), `slice` (the renderer's current map).
+- `view {view, show, attr, tool, target, page, layer, size, radius, hardness, flow, value, zoom, pan, erase}`: the panel's own state (`view`: model, texture, split; `show`: lit, id, channel; `tool`: off, brush, island). Needs no open stack. Replies the state and the texture view's `area`.
+- `bake`: Save: the maps and catalog entries; replies `baked {maps, entries}`.
+- `undo`, `redo`: one entry each; replies its `label`.
+
+A model with a stack is in stack mode for `pc/tools/paint_roundtrip.py`: `export` and `paint` of it are refused, and `layer --game SOCKET --model studio --layer N --target mask|roughness|metal|emissive|height --painter aseprite|photocraft` (`pc/tools/paint_layer.py`) edits one layer in an external painter, writing its strokes back with `paint ... set`.
+
+### Known limits
+
+- Frame swaps (a model's animated texture: Ashley's mouth) are not all baked: each frame is a texture of its own, a bake writes the frame the studio shows, and rood-studio does not run the swap.
+- The in-game studio's panel has no painting, views or fill (rood-studio only).
+- Fill island on the model needs the Texture or Split view.
+- No base colour attribute.
 
 ## The texel locator (Aseprite and the studio, both ways)
 
