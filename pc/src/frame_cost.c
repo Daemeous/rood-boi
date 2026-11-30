@@ -13,7 +13,8 @@ static uint64_t vsyncs, game_from;
 static uint64_t frame[PC_COST_SECTIONS];
 #define SLOW_NS 12000000u
 static const char* const section_names[PC_COST_SECTIONS] = { "game", "host", "draw", "fill", "emissive", "upload",
-    "readback", "gpu_copy", "fence_wait", "present", "debug_ppm" };
+    "readback", "gpu_copy", "fence_wait", "present", "debug_ppm", "acquire", "submit", "queue_present", "gpu_alloc",
+    "pipeline", "idle", "pool_reset", "swapchain" };
 static const char* const counter_names[PC_COUNTERS] = { "upload_kb", "uploads", "readbacks", "gpu_copies", "hashed_texels",
     "debug_ppm", "passes", "barriers" };
 

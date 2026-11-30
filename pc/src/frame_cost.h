@@ -25,6 +25,15 @@ enum {
     PC_COST_FENCE,     /* waiting for a frame in flight (Vulkan fences) */
     PC_COST_PRESENT,   /* the presenter (pc_window_frame) */
     PC_COST_DEBUG_PPM, /* the display's debug image (loading.ppm) */
+    /* Vulkan present path, one call each (inside draw / present; the same wall time is counted there too): */
+    PC_COST_ACQUIRE,   /* vkAcquireNextImageKHR */
+    PC_COST_SUBMIT,    /* vkQueueSubmit of a frame */
+    PC_COST_QPRESENT,  /* vkQueuePresentKHR */
+    PC_COST_ALLOC,     /* vkAllocateMemory / vkFreeMemory */
+    PC_COST_PIPELINE,  /* pipeline creation (vkCreate*Pipelines) */
+    PC_COST_IDLE,      /* vkDeviceWaitIdle / vkQueueWaitIdle */
+    PC_COST_POOL,      /* vkResetCommandPool and vkBeginCommandBuffer of a frame */
+    PC_COST_SWAPCHAIN, /* the swapchain recreated (make_swapchain, waits for idle included) */
     PC_COST_SECTIONS
 };
 enum {

@@ -453,6 +453,7 @@ void pc_window_tick(void)
         }
         long long behind = (now.tv_sec - deadline.tv_sec) * 1000000000LL
                          + (now.tv_nsec - deadline.tv_nsec);
+        extern int pc_vk_perf_objects(char*, int) __attribute__((weak)); /* vk_core.c */
         /* ROOD_PERF=1: report frame work time (wake to next tick) per 300 ticks. */
         static int perf = -1, count, late;
         static long long work_sum, work_max;
@@ -467,6 +468,11 @@ void pc_window_tick(void)
             if (++count == 300) {
                 fprintf(stderr, "[perf] frame work avg %.2f ms, max %.2f ms, %d/300 over budget\n",
                     work_sum / 300 / 1e6, work_max / 1e6, late);
+                if (&pc_vk_perf_objects) {
+                    char objects[768];
+                    pc_vk_perf_objects(objects, sizeof objects);
+                    fprintf(stderr, "%s\n", objects);
+                }
                 count = late = 0;
                 work_sum = work_max = 0;
             }

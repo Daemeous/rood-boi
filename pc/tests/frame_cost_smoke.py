@@ -67,6 +67,9 @@ def play(card, out, name, extra):
         game.run(30)
         game.call("graphics", interpolate=False)  # (the live frame's counters; the replays' follow: moment_both)
         result["field"] = measure(game, 120)
+        game.call("perf", reset=True)
+        game.run(60)
+        result["field_perf"] = game.call("perf", reset=True)  # (the Vulkan presenter's own sections, below)
         game.press("circle", vsyncs=3, settle=60)  # the weapon drawn
         game.call("input", buttons=["circle"], vsyncs=3)
         game.run(40)  # the targeting sphere open
@@ -92,6 +95,16 @@ def run(args, out, card):
     check(counts["hashed_texels"] < 2000,
           f"standing: emissive matching hashes {counts['hashed_texels']:.0f} texels a vsync (< 2000)")
     check(counts["debug_ppm"] < 0.1, f"standing: loading.ppm written {counts['debug_ppm']:.2f} times a vsync")
+    # The present path's sections (#28 diagnostics): one call each on the CPU, the presenter's passes on the GPU.
+    perf = new["field_perf"]
+    cpu = perf.get("cpu_sections", {})
+    missing = [n for n in ("acquire", "submit", "queue_present", "gpu_alloc", "pipeline", "idle", "pool_reset", "swapchain")
+               if n not in cpu]
+    check(not missing, f"cpu_sections name the present path's calls (missing: {missing})")
+    gpu = perf.get("sections", {})
+    if gpu:  # (Vulkan with timestamps)
+        absent = [n for n in ("present", "text", "overlay") if n not in gpu]
+        check(not absent, f"GPU sections split the presenter's passes (missing: {absent}; has {sorted(gpu)})")
     for scene in ("sphere", "status", "sphere interpolated", "status interpolated"):
         counts, sections = new[scene]
         print(f"      {scene}: {sections.get('vsync', 0):.3f} ms a vsync; {counts}")

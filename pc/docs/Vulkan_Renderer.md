@@ -345,6 +345,29 @@ haze (`scaled.frag`). Integrated GPUs start at GI resolution 1.5 (3 on discrete 
 (skinning, BLAS refits, TLAS), surface, trace, haze, temporal, filter,
 present.
 
+#### ROOD_PERF: where the present path spends its time
+
+For a stall that only shows on one machine (the frame's wall time in the `[perf] slow frame N:` lines, greppable):
+
+- Per-call sections on the CPU, in the slow-frame line and RPC `perf` `cpu_sections` (each is also inside `draw` or
+  `present`): `acquire` (vkAcquireNextImageKHR), `submit` (vkQueueSubmit), `queue_present` (vkQueuePresentKHR),
+  `fence_wait` (a frame slot's fence before its resources are reused), `gpu_alloc` (vkAllocateMemory/vkFreeMemory),
+  `pipeline` (pipeline creation), `idle` (vkDeviceWaitIdle/vkQueueWaitIdle), `pool_reset` (vkResetCommandPool and
+  vkBeginCommandBuffer), `swapchain` (a swapchain recreated, idle wait included).
+- `[perf] fence wait 31.2 ms: frame slot 1 (frame reuse), serial N, in flight 33.0 ms` for each fence wait of 4 ms
+  or more (`flush` is a mid-frame submit-and-wait); how long that slot's frame had been in flight tells a slow GPU from a
+  slow wait.
+- `[perf] swapchain #2 (resize): mode mailbox, supported fifo,mailbox,immediate, images asked 3 got 3 (surface min 2
+  max 8), extent 2560x1440, window borderless, vsync 0` at every swapchain (re)creation; the reason is the first of:
+  initial, resize, vsync setting changed, suboptimal or out of date (acquire or present), window image size differs.
+- The `[perf] GPU sections per frame:` line splits the presenter: `present` (the lit scaled pass), `aa`, `dof`, `grade`,
+  `post`, `downsample`, `text` (held-back UI text and the backdrop copy), `brightness`, `photo`, `overlay` (Dear ImGui
+  and the in-game panels), `capture`, `blit` (to the swapchain image); `vram` is a frame presented from native VRAM.
+- `[perf] vk objects (live, +created since start): images 310(+9120) views ...` with each `frame work` line: live and
+  ever-created images, views, buffers, memory, pipelines, samplers, descriptor pools, layouts, shaders, semaphores, fences,
+  swapchains, acceleration structures, plus the arena's chunks, descriptor sets allocated and pool resets; the presenter
+  uses push descriptors and dynamic rendering (no framebuffers). A count that climbs per room is a leak.
+
 ### The path-traced picture follows the game's frames
 
 The picture the path tracer presents for a game frame does not depend on how many times the machine

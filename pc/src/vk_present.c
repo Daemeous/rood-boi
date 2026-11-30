@@ -5,6 +5,7 @@
  * swapchain. Settings are gl_present.c's (pc_ph()->gl_filter, pc_post_*, ...). */
 #define _POSIX_C_SOURCE 200809L
 #include "vk_hw.h"
+#include "frame_cost.h" /* ROOD_PERF: acquire, present and swapchain timings */
 #include "present_header.h" /* the game-owned values the presenter reads (T1 R4a) */
 #include "light_list.h"
 #include "environment.h"
@@ -83,6 +84,13 @@ static VkExtent2D swapchain_extent; /* its images' size: the window image's whil
 /* stale: recreate the swapchain at the next frame's start (a size change,
  * OUT_OF_DATE or SUBOPTIMAL). window_w/h: the window image's size. */
 static int swapchain_stale, window_w, window_h;
+static const char* swapchain_why = "initial"; /* ROOD_PERF: why the swapchain is (re)made, the first reason named since the last */
+static void mark_stale(const char* why)
+{
+    if (!swapchain_stale)
+        swapchain_why = why;
+    swapchain_stale = 1;
+}
 void pc_vk_window_size(int* w, int* h) { *w = window_w, *h = window_h; } /* what the overlay is built for (T1 R4c) */
 static VkPresentModeKHR swapchain_mode; /* the swapchain's present mode */
 static int swapchain_vsync; /* the swapchain waits for the refresh (FIFO): settings vsync when it was made */
@@ -169,6 +177,28 @@ typedef struct {
 
 /* ---- swapchain ---- */
 
+const char* pc_vk_present_mode_name(void);
+/* ROOD_PERF: the swapchain just made: why, the present mode, what the surface supports, images asked and got, size, window mode. */
+static void log_swapchain(const VkPresentModeKHR* modes, uint32_t mode_count, VkSurfaceCapabilitiesKHR caps, uint32_t asked)
+{
+    static const char* const names[] = { "immediate", "mailbox", "fifo", "fifo_relaxed" };
+    static unsigned made;
+    char supported[96] = "";
+    for (uint32_t i = 0; i < mode_count; i++)
+        snprintf(supported + strlen(supported), sizeof supported - strlen(supported), "%s%s", i ? "," : "",
+            modes[i] < 4 ? names[modes[i]] : "other");
+    const char* window_mode = "windowed";
+    if (window) {
+        SDL_WindowFlags flags = SDL_GetWindowFlags(window);
+        if (flags & SDL_WINDOW_FULLSCREEN)
+            window_mode = SDL_GetWindowFullscreenMode(window) ? "exclusive" : "borderless";
+    }
+    fprintf(stderr,
+        "[perf] swapchain #%u (%s): mode %s, supported %s, images asked %u got %u (surface min %u max %u), extent %ux%u, "
+        "window %s, vsync %d\n",
+        ++made, swapchain_why, pc_vk_present_mode_name(), supported, asked, swapchain_count, caps.minImageCount,
+        caps.maxImageCount, swapchain_extent.width, swapchain_extent.height, window_mode, swapchain_vsync);
+}
 static void destroy_swapchain(void)
 {
     if (!swapchain)
@@ -180,10 +210,18 @@ static void destroy_swapchain(void)
     vkDestroySwapchainKHR(vk.device, swapchain, NULL);
     swapchain = VK_NULL_HANDLE;
 }
+static int make_swapchain_now(void);
 static int make_swapchain(void)
 {
     if (!surface)
         return 0;
+    uint64_t making = pc_cost_begin();
+    int made = make_swapchain_now();
+    pc_cost_end(PC_COST_SWAPCHAIN, making);
+    return made;
+}
+static int make_swapchain_now(void)
+{
     destroy_swapchain();
     VkSurfaceCapabilitiesKHR caps;
     if (!vk_check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(vk.gpu, surface, &caps), "surface capabilities"))
@@ -264,6 +302,9 @@ static int make_swapchain(void)
     for (uint32_t i = 0; i < swapchain_count; i++)
         vkCreateSemaphore(vk.device, &semaphore, NULL, &rendered[i]);
     swapchain_stale = 0;
+    if (pc_cost_on)
+        log_swapchain(modes, mode_count, caps, images);
+    swapchain_why = "unknown";
     return 1;
 }
 
@@ -439,7 +480,7 @@ void pc_vk_resize(int width, int height)
         window_h = height;
     }
     if (surface && (!swapchain || (int)swapchain_extent.width != width || (int)swapchain_extent.height != height))
-        swapchain_stale = 1;
+        mark_stale("resize");
 }
 /* At the frame's start (nothing drawn into the window image yet): a stale
  * swapchain is recreated (make_swapchain waits for the device to go idle
@@ -462,7 +503,7 @@ static void sync_swapchain(void)
     if (!surface || vk.lost)
         return;
     if (swapchain && swapchain_vsync != VSYNC_NOW())
-        swapchain_stale = 1; /* settings vsync changed: another present mode */
+        mark_stale("vsync setting changed"); /* settings vsync changed: another present mode */
     if (swapchain_stale)
         make_swapchain(); /* fails while the window has no area (minimised): stays stale, tried next frame */
     if (swapchain) {
@@ -970,29 +1011,32 @@ static void present_to_swapchain(void)
     if (!swapchain || vk.lost || window_image.width != (int)swapchain_extent.width
         || window_image.height != (int)swapchain_extent.height) {
         if (swapchain && !vk.lost)
-            swapchain_stale = 1;
+            mark_stale("window image size differs");
         vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
         return;
     }
     uint32_t index = 0;
     VkSemaphore wait = acquired[vk.frame];
     /* Bounded: a window being reconfigured may hold its images for a while. */
+    uint64_t acquiring = pc_cost_begin();
     VkResult result
         = vkAcquireNextImageKHR(vk.device, swapchain, 1000ull * 1000 * 1000, wait, VK_NULL_HANDLE, &index);
+    pc_cost_end(PC_COST_ACQUIRE, acquiring);
     if (result == VK_SUBOPTIMAL_KHR)
-        swapchain_stale = 1; /* still presentable: present this one, recreate for the next frame */
+        mark_stale("suboptimal (acquire)"); /* still presentable: present this one, recreate for the next frame */
     else if (result != VK_SUCCESS) {
         if (result == VK_ERROR_OUT_OF_DATE_KHR)
-            swapchain_stale = 1;
+            mark_stale("out of date (acquire)");
         else if (result == VK_ERROR_DEVICE_LOST)
             vk_device_lost("vkAcquireNextImageKHR");
         else if (result != VK_TIMEOUT && result != VK_NOT_READY) {
             fprintf(stderr, "[vk] vkAcquireNextImageKHR failed (%d): recreating the swapchain\n", (int)result);
-            swapchain_stale = 1;
+            mark_stale("acquire failed");
         }
         vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
         return;
     }
+    vk_section("blit");
     VkCommandBuffer cmd = vk_cmd();
     vk_end_rendering();
     VkImageMemoryBarrier2 to_transfer = { .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
@@ -1032,16 +1076,18 @@ static void present_to_swapchain(void)
         .swapchainCount = 1,
         .pSwapchains = &swapchain,
         .pImageIndices = &index };
+    uint64_t presenting = pc_cost_begin();
     result = vkQueuePresentKHR(vk.queue, &present);
+    pc_cost_end(PC_COST_QPRESENT, presenting);
     if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)
         ++pc_window_presents;
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
-        swapchain_stale = 1;
+        mark_stale(result == VK_SUBOPTIMAL_KHR ? "suboptimal (present)" : "out of date (present)");
     else if (result == VK_ERROR_DEVICE_LOST)
         vk_device_lost("vkQueuePresentKHR");
     else if (result != VK_SUCCESS) {
         fprintf(stderr, "[vk] vkQueuePresentKHR failed (%d): recreating the swapchain\n", (int)result);
-        swapchain_stale = 1;
+        mark_stale("present failed");
     }
 }
 
@@ -1307,6 +1353,7 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
                 backdrop_keep(view_x, view_y, view_w, view_h);
             /* Text held back for the window's resolution (gpu_hw.c ui_text_overlay), over the picture, before
              * the brightness curve (into the chain's last image, its view as the viewport). */
+            vk_section("text"); /* (ROOD_PERF: the passes of the presenter after the downsample, each its own section) */
             if (brightness_stage)
                 begin_single(&brightness_input.image, 0, 0, view_w, view_h);
             else
@@ -1314,6 +1361,7 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
             pc_hw_text_overlay(view_x, view_y, view_w, view_h, brightness_stage);
         } else {
             /* Native VRAM: upload it whole (as the GL path does each frame). */
+            vk_section("vram");
             vk_slice staging = vk_arena(1024 * 512 * 2, 16);
             if (staging.data) {
                 memcpy(staging.data, vram, 1024 * 512 * 2);
@@ -1343,13 +1391,16 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
             brightness_draw(view_x, view_y, view_w, view_h);
     }
 overlay:
+    vk_section("photo");
     photo_capture();
     /* (the overlay was built on the game thread, with the header: pc_overlay_build; its draw data is the copy below) */
     {
+        vk_section("overlay");
         vk_attachments a = { .colors = { window_image.view }, .color_count = 1, .width = window_w, .height = window_h };
         vk_begin_rendering(&a);
         pc_vk_overlay_render(vk_cmd());
     }
+    vk_section("capture");
     if (pc_hw_active)
         pc_hw_present_done();
     capture_present();

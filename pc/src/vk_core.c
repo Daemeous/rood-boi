@@ -66,8 +66,14 @@ static struct tracked {
     int kind;
 } * tracked;
 static size_t tracked_count, tracked_capacity, tracked_dead;
+/* ROOD_PERF: live and ever-created objects per kind ([perf] vk objects, pc_vk_perf_objects), and descriptor sets allocated. */
+static unsigned long long track_live[TRACK_DEAD], track_created[TRACK_DEAD], sets_allocated, pool_resets;
+static int track_full; /* recorded for an engine reload's teardown (else ROOD_PERF's counting wrappers only) */
 static void track_add(int kind, uint64_t handle)
 {
+    ++track_live[kind], ++track_created[kind];
+    if (!track_full)
+        return; /* ROOD_PERF alone: counted, not recorded for a reload's teardown */
     if (tracked_count == tracked_capacity) {
         size_t capacity = tracked_capacity ? tracked_capacity * 2 : 1024;
         struct tracked* grown = realloc(tracked, capacity * sizeof *grown);
@@ -79,9 +85,15 @@ static void track_add(int kind, uint64_t handle)
 }
 static void track_remove(int kind, uint64_t handle)
 {
+    if (!track_full) {
+        if (track_live[kind])
+            --track_live[kind];
+        return;
+    }
     /* Newest first: short-lived objects (shader modules, staging) are near the end. */
     for (size_t i = tracked_count; i-- > 0;)
         if (tracked[i].handle == handle && tracked[i].kind == kind) {
+            --track_live[kind];
             if (i + 1 == tracked_count)
                 --tracked_count;
             else
@@ -122,10 +134,42 @@ static PFN_vkCreateGraphicsPipelines real_graphics_pipelines;
 static PFN_vkCreateComputePipelines real_compute_pipelines;
 static PFN_vkDestroyPipeline real_destroy_pipeline;
 static PFN_vkDestroyDevice real_destroy_device;
+static PFN_vkDeviceWaitIdle real_device_wait_idle;
+static PFN_vkQueueWaitIdle real_queue_wait_idle;
+static PFN_vkAllocateDescriptorSets real_allocate_sets;
+static PFN_vkResetDescriptorPool real_reset_pool;
+static VKAPI_ATTR VkResult VKAPI_CALL timed_device_wait_idle(VkDevice device)
+{
+    uint64_t cost = pc_cost_begin();
+    VkResult result = real_device_wait_idle(device);
+    pc_cost_end(PC_COST_IDLE, cost);
+    return result;
+}
+static VKAPI_ATTR VkResult VKAPI_CALL timed_queue_wait_idle(VkQueue queue)
+{
+    uint64_t cost = pc_cost_begin();
+    VkResult result = real_queue_wait_idle(queue);
+    pc_cost_end(PC_COST_IDLE, cost);
+    return result;
+}
+static VKAPI_ATTR VkResult VKAPI_CALL counted_allocate_sets(VkDevice device, const VkDescriptorSetAllocateInfo* info, VkDescriptorSet* out)
+{
+    VkResult result = real_allocate_sets(device, info, out);
+    if (result == VK_SUCCESS)
+        sets_allocated += info->descriptorSetCount;
+    return result;
+}
+static VKAPI_ATTR VkResult VKAPI_CALL counted_reset_pool(VkDevice device, VkDescriptorPool pool, VkDescriptorPoolResetFlags flags)
+{
+    ++pool_resets;
+    return real_reset_pool(device, pool, flags);
+}
 static VKAPI_ATTR VkResult VKAPI_CALL track_allocate_memory(VkDevice device, const VkMemoryAllocateInfo* info,
     const VkAllocationCallbacks* allocator, VkDeviceMemory* out)
 {
+    uint64_t cost = pc_cost_begin();
     VkResult result = real_allocate_memory(device, info, allocator, out);
+    pc_cost_end(PC_COST_ALLOC, cost);
     if (result == VK_SUCCESS && *out)
         track_add(TRACK_MEMORY, (uint64_t)(uintptr_t)*out);
     return result;
@@ -135,7 +179,9 @@ static VKAPI_ATTR void VKAPI_CALL track_free_memory(VkDevice device, VkDeviceMem
 {
     if (memory)
         track_remove(TRACK_MEMORY, (uint64_t)(uintptr_t)memory);
+    uint64_t cost = pc_cost_begin();
     real_free_memory(device, memory, allocator);
+    pc_cost_end(PC_COST_ALLOC, cost);
 }
 static void track_pipelines(VkResult result, uint32_t count, const VkPipeline* pipelines)
 {
@@ -148,14 +194,18 @@ static void track_pipelines(VkResult result, uint32_t count, const VkPipeline* p
 static VKAPI_ATTR VkResult VKAPI_CALL track_graphics_pipelines(VkDevice device, VkPipelineCache cache, uint32_t count,
     const VkGraphicsPipelineCreateInfo* infos, const VkAllocationCallbacks* allocator, VkPipeline* out)
 {
+    uint64_t cost = pc_cost_begin();
     VkResult result = real_graphics_pipelines(device, cache, count, infos, allocator, out);
+    pc_cost_end(PC_COST_PIPELINE, cost);
     track_pipelines(result, count, out);
     return result;
 }
 static VKAPI_ATTR VkResult VKAPI_CALL track_compute_pipelines(VkDevice device, VkPipelineCache cache, uint32_t count,
     const VkComputePipelineCreateInfo* infos, const VkAllocationCallbacks* allocator, VkPipeline* out)
 {
+    uint64_t cost = pc_cost_begin();
     VkResult result = real_compute_pipelines(device, cache, count, infos, allocator, out);
+    pc_cost_end(PC_COST_PIPELINE, cost);
     track_pipelines(result, count, out);
     return result;
 }
@@ -183,6 +233,11 @@ static void track_install(void)
     real_compute_pipelines = vkCreateComputePipelines, vkCreateComputePipelines = track_compute_pipelines;
     real_destroy_pipeline = vkDestroyPipeline, vkDestroyPipeline = track_destroy_pipeline;
     real_destroy_device = vkDestroyDevice;
+    /* Timed and counted for ROOD_PERF (a load and a branch when it is off). */
+    real_device_wait_idle = vkDeviceWaitIdle, vkDeviceWaitIdle = timed_device_wait_idle;
+    real_queue_wait_idle = vkQueueWaitIdle, vkQueueWaitIdle = timed_queue_wait_idle;
+    real_allocate_sets = vkAllocateDescriptorSets, vkAllocateDescriptorSets = counted_allocate_sets;
+    real_reset_pool = vkResetDescriptorPool, vkResetDescriptorPool = counted_reset_pool;
 }
 static void destroy_tracked(const struct tracked* t)
 {
@@ -224,6 +279,7 @@ static struct {
     VkCommandPool pool;
     VkCommandBuffer cmd;
     VkFence fence;
+    uint64_t submitted_ns; /* ROOD_PERF: when it was submitted (wait_slot's "in flight") */
     int submitted; /* the fence signals when this slot's commands finish (0: never submitted, or failed) */
     arena_chunk* chunks;
     int chunk_count, chunk_current;
@@ -696,7 +752,8 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
 #define LOAD_OPTIONAL(name) name = (PFN_##name)vkGetDeviceProcAddr(vk.device, #name);
     VK_OPTIONAL_DEVICE_FUNCTIONS(LOAD_OPTIONAL)
 #undef LOAD_OPTIONAL
-    if (pc_engine_reload_request) /* only where the engine can be reloaded (engine_host.c) */
+    track_full = pc_engine_reload_request != NULL; /* recording only where the engine can be reloaded (engine_host.c) */
+    if (track_full || pc_cost_on) /* (ROOD_PERF: the wrappers also count and time) */
         track_install();
     hot_install();
     if (!vkCmdPushDescriptorSetKHR)
@@ -1140,7 +1197,9 @@ VkCommandBuffer vk_cmd(void)
     if (!recording) {
         VkCommandBufferBeginInfo begin = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
             .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+        uint64_t begun = pc_cost_begin();
         vkBeginCommandBuffer(f->cmd, &begin);
+        pc_cost_end(PC_COST_POOL, begun);
         recording = 1;
         if (perf < 0) {
             perf = getenv("ROOD_PERF") != NULL;
@@ -1280,7 +1339,10 @@ static void submit(VkSemaphore wait, VkPipelineStageFlags wait_stage, VkSemaphor
     f->submitted = 0;
     if (!vk.lost) { /* a lost device takes no more work: the frame is dropped */
         vkResetFences(vk.device, 1, &f->fence);
+        uint64_t cost = pc_cost_begin();
         VkResult result = vkQueueSubmit(vk.queue, 1, &info, f->fence);
+        pc_cost_end(PC_COST_SUBMIT, cost);
+        f->submitted_ns = cost; /* (0 with ROOD_PERF off) */
         if (result == VK_SUCCESS)
             f->submitted = 1;
         else if (result == VK_ERROR_DEVICE_LOST)
@@ -1303,7 +1365,7 @@ void vk_device_lost(const char* where)
  * arena and deferred objects can be reused. Never fatal: a lost device (or a
  * frame still not done after 30 s, a hung GPU) is noted (vk.lost) and the
  * frames go on unsubmitted. */
-static void wait_slot(int slot)
+static void wait_slot(int slot, const char* why)
 {
     typeof(frames[0])* f = &frames[slot];
     uint64_t cost = pc_cost_begin();
@@ -1319,13 +1381,23 @@ static void wait_slot(int slot)
         }
     }
     pc_cost_end(PC_COST_FENCE, cost);
+    if (cost) { /* ROOD_PERF: a long wait names its fence (the slot, why it waited, how long the frame had been in flight) */
+        uint64_t now = pc_cost_clock();
+        static int named;
+        if (now - cost >= 4000000u && named < 400)
+            fprintf(stderr, "[perf] fence wait %.1f ms: frame slot %d (%s), serial %llu, in flight %.1f ms\n",
+                (double)(now - cost) * 1e-6, slot, why, (unsigned long long)vk.serial,
+                f->submitted_ns ? (double)(now - f->submitted_ns) * 1e-6 : 0.0), ++named;
+    }
     f->submitted = 0;
+    uint64_t reset = pc_cost_begin();
     vkResetCommandPool(vk.device, f->pool, 0);
+    pc_cost_end(PC_COST_POOL, reset);
 }
 void vk_flush_wait(void)
 {
     submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
-    wait_slot(vk.frame);
+    wait_slot(vk.frame, "flush");
     /* Arena data of this frame stays (recorded slices may still be in use by
      * the caller); deferred objects are no longer referenced by anything. */
     typeof(frames[0])* f = &frames[vk.frame];
@@ -1336,6 +1408,31 @@ void vk_flush_wait(void)
             vk_image_destroy(&f->destroy[i].image);
     }
     f->destroy_count = 0;
+}
+/* ROOD_PERF: one line of the presenter's live Vulkan objects (live, +created since start), to catch a per-room leak:
+ * `[perf] vk objects: images 310(+9120) views ... sets +N` (boot_window.c prints it with the frame work line). Frame
+ * buffers do not exist (dynamic rendering). Returns the bytes written. */
+int pc_vk_perf_objects(char* out, int size)
+{
+    static const struct {
+        const char* name;
+        int kind;
+    } shown[] = { { "images", TRACK_Image }, { "views", TRACK_ImageView }, { "buffers", TRACK_Buffer },
+        { "memory", TRACK_MEMORY }, { "pipelines", TRACK_PIPELINE }, { "samplers", TRACK_Sampler },
+        { "desc_pools", TRACK_DescriptorPool }, { "desc_layouts", TRACK_DescriptorSetLayout },
+        { "pipe_layouts", TRACK_PipelineLayout }, { "shaders", TRACK_ShaderModule }, { "semaphores", TRACK_Semaphore },
+        { "fences", TRACK_Fence }, { "swapchains", TRACK_SwapchainKHR }, { "accel", TRACK_AccelerationStructureKHR } };
+    int n = snprintf(out, (size_t)size, "[perf] vk objects (live, +created since start):");
+    for (size_t i = 0; i < sizeof shown / sizeof *shown && n < size; i++)
+        n += snprintf(out + n, (size_t)(size - n), " %s %llu(+%llu)", shown[i].name, track_live[shown[i].kind],
+            track_created[shown[i].kind]);
+    int chunks = 0;
+    for (int i = 0; i < VK_FRAMES; i++)
+        chunks += frames[i].chunk_count;
+    if (n < size)
+        n += snprintf(out + n, (size_t)(size - n), " arena_chunks %d desc_sets +%llu pool_resets +%llu framebuffers 0", chunks,
+            sets_allocated, pool_resets);
+    return n < size ? n : size - 1;
 }
 void vk_section(const char* name)
 {
@@ -1412,7 +1509,7 @@ void vk_frame_submit(VkSemaphore wait, VkPipelineStageFlags wait_stage, VkSemaph
     frame_started[vk.frame] = 0;
     submit(wait, wait_stage, signal);
     vk.frame = (vk.frame + 1) % VK_FRAMES;
-    wait_slot(vk.frame);
+    wait_slot(vk.frame, "frame reuse");
     if (perf > 0 && frame_timed[vk.frame]) {
         uint64_t t[2];
         frame_timed[vk.frame] = 0;
@@ -1428,7 +1525,7 @@ void vk_frame_submit(VkSemaphore wait, VkPipelineStageFlags wait_stage, VkSemaph
                 fprintf(stderr, "[perf] Vulkan GPU time per presented frame avg %.2f ms, max %.2f ms\n",
                     gpu_sum / 300, gpu_max);
                 if (section_total_count) {
-                    char line[1024];
+                    char line[2048];
                     int used = snprintf(line, sizeof line, "[perf] GPU sections per frame:");
                     for (int k = 0; k < section_total_count && used < (int)sizeof line - 64; k++)
                         used += snprintf(line + used, sizeof line - (size_t)used, " %s %.3f ms%s", section_totals[k].name,
