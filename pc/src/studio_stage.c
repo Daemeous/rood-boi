@@ -76,30 +76,51 @@ unsigned pc_stage_build(const pc_stage_cfg* c, float cx, float fy, float cz, uns
 {
     double radius = c->radius, fillet = c->fillet, height = c->height;
     double facet = c->facet < 16 ? 16 : c->facet;
-    if (radius < 100 || fillet < 1 || height < fillet) {
-        snprintf(why, (unsigned long)why_size, "stage: radius >= 100, 1 <= fillet <= height");
+    int plane = c->shape == PC_STAGE_PLANE;
+    if (plane ? (radius < 1000 || radius > 31000) : (radius < 100 || fillet < 1 || height < fillet)) {
+        snprintf(why, (unsigned long)why_size, plane ? "stage: plane radius 1000..31000 (the room's coordinates are 16 bits)" : "stage: radius >= 100, 1 <= fillet <= height");
         return 0;
     }
-    /* the profile: the floor (rings every `floor_step`), the fillet's quarter circle, the wall (rings every `wall_step`) */
     static profile_t p;
     p.rings = 0;
-    int floor_steps = (int)ceil(radius / (c->floor_step > 20 ? c->floor_step : 450.0));
-    if (floor_steps > 60)
-        floor_steps = 60;
-    for (int i = 0; i <= floor_steps; i++)
-        p.radius[p.rings] = radius * i / floor_steps, p.height[p.rings++] = 0;
-    for (int i = 1; i <= 8; i++) {
-        double a = 1.5707963 * i / 8;
-        p.radius[p.rings] = radius + fillet * sin(a), p.height[p.rings++] = fillet * (1 - cos(a));
+    /* (a facet's corners are 8-unit steps of a signed byte from its first: at most about 1000 units across, so `ring_max` limits a facet's width and a ring's) */
+    double widest = c->ring_max > 100 ? c->ring_max : 700.0;
+    if (plane) {
+        /* the profile: rings from the centre outwards, each as wide as the first (`floor_step`) or `ring_growth` of its radius, up to `ring_max` */
+        double r = 0, first = c->floor_step > 20 ? c->floor_step : 300.0;
+        if (first > widest)
+            first = widest;
+        double growth = c->ring_growth > 0 ? c->ring_growth : 0.35;
+        p.radius[p.rings] = 0, p.height[p.rings++] = 0;
+        while (r < radius && p.rings < 150) {
+            double w = r * growth;
+            w = w < first ? first : w > widest ? widest : w;
+            r = r + w > radius - 0.25 * w ? radius : r + w;
+            p.radius[p.rings] = r, p.height[p.rings++] = 0;
+        }
+    } else {
+        /* the profile: the floor (rings every `floor_step`), the fillet's quarter circle, the wall (rings every `wall_step`) */
+        int floor_steps = (int)ceil(radius / (c->floor_step > 20 ? c->floor_step : 450.0));
+        if (floor_steps > 60)
+            floor_steps = 60;
+        for (int i = 0; i <= floor_steps; i++)
+            p.radius[p.rings] = radius * i / floor_steps, p.height[p.rings++] = 0;
+        for (int i = 1; i <= 8; i++) {
+            double a = 1.5707963 * i / 8;
+            p.radius[p.rings] = radius + fillet * sin(a), p.height[p.rings++] = fillet * (1 - cos(a));
+        }
+        int wall_steps = (int)ceil((height - fillet) / (c->wall_step > 20 ? c->wall_step : 800.0));
+        if (wall_steps > 60)
+            wall_steps = 60;
+        for (int i = 1; i <= wall_steps; i++)
+            p.radius[p.rings] = radius + fillet, p.height[p.rings++] = fillet + (height - fillet) * i / wall_steps;
     }
-    int wall_steps = (int)ceil((height - fillet) / (c->wall_step > 20 ? c->wall_step : 800.0));
-    if (wall_steps > 60)
-        wall_steps = 60;
-    for (int i = 1; i <= wall_steps; i++)
-        p.radius[p.rings] = radius + fillet, p.height[p.rings++] = fillet + (height - fillet) * i / wall_steps;
     p.segs[0] = 1;
     for (int i = 1; i < p.rings; i++) {
-        int n = ring_segments(p.radius[i], facet, 8);
+        double wide = plane && c->facet_growth * p.radius[i] > facet ? c->facet_growth * p.radius[i] : facet;
+        if (plane && wide > widest)
+            wide = widest;
+        int n = ring_segments(p.radius[i], wide, 8);
         int inside = i > 1 ? p.segs[i - 1] : 8;
         if (n > inside * 2)
             n = inside * 2; /* (a ring is at most twice as fine as the one inside it) */

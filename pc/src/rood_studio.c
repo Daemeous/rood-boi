@@ -28,7 +28,8 @@ extern void pc_scene_room(const void* data);
 extern void pc_scene_camera(const void* view);
 extern void pc_studio_app_room(unsigned char* block, unsigned length);
 extern int pc_studio_app_look(const char* name);
-extern void pc_studio_app_stage(float*, float*, float*, int*, float*, float*, float*, int*);
+extern void pc_studio_app_stage(pc_stage_cfg*, int*);
+extern int pc_studio_app_sky(int*);
 extern void SetGeomOffset(int, int);
 extern void SetGeomScreen(int);
 /* boot_sdk.c's own: what LoadImage, PutDrawEnv and PutDispEnv hand the renderer */
@@ -1278,8 +1279,9 @@ static int run_fixed(int argc, char** argv)
     /* the stage (the in-game studio's: the lathe grows with the camera's reach), the room the renderer's scene capture takes it for */
     pc_stage_cfg stage;
     int actor_light;
-    pc_studio_app_stage(&stage.radius, &stage.fillet, &stage.height, &stage.grey, &stage.facet, &stage.floor_step, &stage.wall_step, &actor_light);
-    {
+    pc_studio_app_look(look); /* (the plane's rim takes the look's horizon colour) */
+    pc_studio_app_stage(&stage, &actor_light);
+    if (stage.shape == PC_STAGE_CYCLORAMA) {
         float reach = view.distance * 1.15f, scale = reach / (stage.radius + stage.fillet);
         scale = scale < 1 ? 1 : scale > 12 ? 12 : scale;
         stage.radius *= scale, stage.fillet *= scale, stage.height *= scale;
@@ -1304,6 +1306,11 @@ static int run_fixed(int argc, char** argv)
     for (int frame = 0; frames <= 0 || frame < frames + 40; frame++) {
         buffer ^= 1;
         pc_frame_begin();
+        int sky_rgb = 0;
+        if (pc_studio_app_sky(&sky_rgb)) { /* the plane's background, as the app and the game's studio draw it */
+            pc_frame_tile(3, 0, 0, 320, 224, sky_rgb & 0xffffff, PC_ITEM_INHERIT, 0);
+            background = ((sky_rgb & 0xff) + (sky_rgb >> 8 & 0xff) + (sky_rgb >> 16 & 0xff)) / 3;
+        }
         render_camera cam;
         if (have_ref)
             cam = ref.camera;
@@ -1624,8 +1631,10 @@ typedef struct {
 static int build_stage_for(stage_t* st, const pc_studio_app_view* v)
 {
     pc_stage_cfg cfg;
+    memset(&cfg, 0, sizeof cfg);
     cfg.radius = v->scene.radius, cfg.fillet = v->scene.fillet, cfg.height = v->scene.height;
     cfg.grey = v->scene.grey, cfg.facet = v->scene.facet, cfg.floor_step = v->scene.floor_step, cfg.wall_step = v->scene.wall_step;
+    cfg.shape = v->scene.shape, cfg.ring_max = v->scene.ring_max, cfg.ring_growth = v->scene.ring_growth, cfg.facet_growth = v->scene.facet_growth;
     int hidden = v->scene.backdrop;
     if (st->mesh && st->hidden == hidden && !memcmp(&st->cfg, &cfg, sizeof cfg))
         return 0;
@@ -1767,7 +1776,7 @@ static int run_app(int argc, char** argv)
             return 1;
         }
         pc_frame_begin();
-        if (v.scene.backdrop) /* a solid backdrop: a tile of the colour, drawn first (the frame's VRAM holds 5 bits a channel, the tile's colour is the level) */
+        if (v.scene.backdrop || v.scene.sky) /* a solid backdrop: a tile of the colour, drawn first (the frame's VRAM holds 5 bits a channel, the tile's colour is the level) */
             pc_frame_tile(3, 0, 0, 320, 224, v.scene.backdrop_rgb & 0xffffff, PC_ITEM_INHERIT, 0);
         render_camera cam;
         camera_from(&v, &cam);
@@ -1807,7 +1816,7 @@ static int run_app(int argc, char** argv)
             for (int p = 0; p < 3; p++)
                 if (drawn[p])
                     draw_part(drawn[p], palettes[p], &cam, (unsigned)v.scene.actor_light & 0xffffff);
-        background = v.scene.backdrop ? ((v.scene.backdrop_rgb & 0xff) + (v.scene.backdrop_rgb >> 8 & 0xff) + (v.scene.backdrop_rgb >> 16 & 0xff)) / 3 : 30;
+        background = v.scene.backdrop || v.scene.sky ? ((v.scene.backdrop_rgb & 0xff) + (v.scene.backdrop_rgb >> 8 & 0xff) + (v.scene.backdrop_rgb >> 16 & 0xff)) / 3 : 30;
         put_frame(buffer);
         unsigned presented = &pc_presents ? pc_presents : 0;
         pc_frame_draw();

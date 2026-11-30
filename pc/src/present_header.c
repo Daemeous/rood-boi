@@ -60,7 +60,7 @@ extern float pc_lighting_low_haze_density(int traced_haze);
 extern float pc_lighting_baked_scale(float room_baked, int light_count);
 
 extern int pc_baked_shadows_active, pc_display_rgb24, pc_gi_debug, pc_gi_enabled, pc_gl_aa, pc_gl_aspect, pc_gl_filter,
-    pc_gl_show_depth, pc_gl_view_mode, pc_gte_widescreen, pc_present_brightness, pc_rt_shadows;
+    pc_gl_show_depth, pc_studio_edges, pc_gl_view_mode, pc_gte_widescreen, pc_present_brightness, pc_rt_shadows;
 extern float pc_fog_anisotropy, pc_fog_density, pc_gi_strength, pc_light_size, pc_lights_baked, pc_normal_smoothing,
     pc_shadow_softness;
 extern int pc_gl_inset[4];

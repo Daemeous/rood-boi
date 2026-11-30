@@ -974,6 +974,7 @@ static pc_post_frame post_frame;
 static GLint u_near_blur;
 extern GLuint pc_hw_depth_texture(void);
 int pc_gl_show_depth;
+int pc_studio_edges; /* the model studio is up: the supersampled picture keeps a surface's edge against the backdrop apart (scaled.frag filtered 3) */
 /* Presentation settings: filter 0 nearest, 1 bilinear, 2 supersample (default:
  * box-filters the scaled target down to the window, i.e. SSAA); aspect 0
  * native, 1 stretch, 2 integer scale. */

@@ -19,6 +19,9 @@
     "window_height": 1080
   },
   "stage": {
+    "about": "shape: plane (the default: one flat floor, y 0, out to the horizon, built once and never rebuilt by the camera's reach) or cyclorama (a floor, a fillet and a wall that grow with the camera's reach in steps of scale_step). plane: radius (units, at most 31000: the room format's coordinates are 16 bits), ring_max and ring_growth (the rings widen by this share of their radius, up to ring_max units), facet_growth (a facet is as wide as facet or this share of its radius), horizon_gain (the background behind the plane is the game's own background in one colour, not lit: grey times this, the gain the look's light has on the floor, so the floor melts into it at the far edge; each look has its own horizon_gain, or a horizon of its own, r, g, b 0..255). The other numbers are the cyclorama's (grey and facet are the plane's too).",
+    "shape": "plane",
+    "plane": { "radius": 7000, "ring_max": 700, "ring_growth": 0.35, "facet_growth": 0.25, "horizon_gain": 1 },
     "radius": 900,
     "fillet": 450,
     "height": 1600,
@@ -108,6 +111,7 @@
   "looks": {
     "neutral": {
       "about": "A key light and a flat sky: the model read in clean light. The room's own lights, glows, haze and fog are off.",
+      "horizon_gain": 2.34,
       "sun": { "enabled": true, "azimuth": 45, "elevation": 65, "intensity": 1.2, "color": [1, 0.98, 0.95], "angle": 8, "shadows": true },
       "sky": { "enabled": true, "zenith": [0.62, 0.64, 0.68], "horizon": [0.66, 0.66, 0.68], "ground": [0.3, 0.3, 0.3], "intensity": 1, "ambient": 0.5 },
       "room": { "light_intensity": 0, "glow_light": 0, "haze_density": 0, "contact_radius": 0, "gi_strength": 0.5, "glow_fixtures_enabled": 0, "glow_magic_enabled": 0, "glow_effects_enabled": 0 },
@@ -115,6 +119,7 @@
     },
     "flat": {
       "about": "Ambient light only, from every side alike: the model's colour with no shading to read it by.",
+      "horizon_gain": 1,
       "sun": { "enabled": false },
       "sky": { "enabled": true, "zenith": [0.8, 0.8, 0.8], "horizon": [0.8, 0.8, 0.8], "ground": [0.8, 0.8, 0.8], "intensity": 1, "ambient": 1 },
       "room": { "light_intensity": 0, "glow_light": 0, "haze_density": 0, "contact_radius": 0, "gi_strength": 0, "glow_fixtures_enabled": 0, "glow_magic_enabled": 0, "glow_effects_enabled": 0 },

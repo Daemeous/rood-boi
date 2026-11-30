@@ -22,6 +22,9 @@ typedef struct {
     int grey;                     /* the stage's grey (0..255) */
     float facet;                  /* the widest a facet may be round the stage, units */
     float floor_step, wall_step;  /* the longest side of a floor ring's and a wall ring's facets (a facet is never clipped: keep them small) */
+    int shape;                    /* 0: the cyclorama (radius, fillet, height), 1: the plane (radius, the rest below): pc_stage_cfg */
+    float ring_max, ring_growth, facet_growth;
+    int sky;                      /* 1: the stage stays and the background is the one colour `backdrop_rgb` (0xBBGGRR), as `backdrop` draws it: the plane's horizon */
     int actor_light;              /* the light the game's own shading gives the model: 0xBBGGRR everywhere (0x808080: none) */
     /* the model */
     int kind;                     /* PC_STUDIO_* */

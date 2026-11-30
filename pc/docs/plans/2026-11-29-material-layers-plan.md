@@ -43,6 +43,7 @@
 
 - [ ] **Step 1:** In rood-studio (`pc/run-studio.sh --no-build`), summon a character whose texture animates (find one in `pc/tests/texture_animation_smoke.py`'s or the native_model texture-animation steppers' users), play its animation, and at four frames 10 game frames apart export it (`paint_roundtrip.py export model --game pc/build/boot/rpc-studio.sock --model studio --out <tmp>/fN`). Compare the texture keys in each export's `seed.json` and the swapped rectangle's texels.
 - [ ] **Step 2:** Record in design 5.5: whether swapped frames keep the page's texture key, which models have frame swaps, and the frames' source rectangles. If keys differ per frame, add to Task 4 "the bake writes one map per frame key, from the layer's coverage of that frame's source texels".
+- [x] Steps 1 and 2 done (design 5.5): the keys differ per frame (6 for Ashley's mouth), so Task 4 writes one map per frame key.
 - [ ] **Step 3:** Commit the design change (the probe script stays in `pc/tools/` only if it is reused; else delete it — cull rule).
 
 ### Task 1: The stack core and its evaluation

@@ -212,6 +212,26 @@ ivec2 texel(vec2 uv_) {
 float depth_at(vec2 uv_) { return texelFetch(depth_tex, texel(uv_), 0).r; }
 vec3 base(vec2 uv_) {
     vec2 size = vec2(rect.zw * scale);
+    if (filtered == 3) { // 2, but a texel the other side of an edge between a surface and what is drawn flat (the backdrop) is left out: the pixel's light is that of
+                         // its own depth texel, so a mix of both would be lit as the one while holding the other (a line along the stage's far rim)
+        vec2 per = size / view;
+        ivec2 n = clamp(ivec2(ceil(per - 0.001)), ivec2(1), ivec2(8));
+        vec2 origin = uv_ * size - per * 0.5;
+        float dc = depth_at(uv_);
+        bool surface = dc < 1.0 && dc * 65536.0 >= 0.5;
+        vec3 sum = vec3(0.0), all = vec3(0.0);
+        float kept = 0.0;
+        for (int j = 0; j < n.y; j++)
+            for (int i = 0; i < n.x; i++) {
+                ivec2 p = clamp(ivec2(origin + (vec2(i, j) + 0.5) * per / vec2(n)), ivec2(0), ivec2(size) - 1);
+                ivec2 t = ivec2((rect.x * scale + p.x) % (1024 * scale), (rect.y * scale + p.y) % (512 * scale));
+                vec3 c = texelFetch(target, t, 0).rgb;
+                float ds = texelFetch(depth_tex, t, 0).r;
+                all += c;
+                if ((ds < 1.0 && ds * 65536.0 >= 0.5) == surface) sum += c, kept += 1.0;
+            }
+        return kept > 0.0 ? sum / kept : all / float(n.x * n.y);
+    }
     if (filtered == 2) { // average every target texel under this window pixel
         vec2 per = size / view;
         ivec2 n = clamp(ivec2(ceil(per - 0.001)), ivec2(1), ivec2(8));

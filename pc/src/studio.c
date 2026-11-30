@@ -50,6 +50,7 @@ static pc_stage_cfg stage_cfg_of(const pc_studio_scene_cfg* c)
     pc_stage_cfg k;
     k.radius = c->radius, k.fillet = c->fillet, k.height = c->height, k.grey = c->grey, k.facet = c->facet;
     k.floor_step = c->floor_step, k.wall_step = c->wall_step;
+    k.shape = c->shape, k.ring_max = c->ring_max, k.ring_growth = c->ring_growth, k.facet_growth = c->facet_growth;
     return k;
 }
 static unsigned build_hidden(float cx, float fy, float cz, char* why, int why_size, char* info, int info_size)
@@ -141,7 +142,7 @@ int pc_studio_scene(const pc_studio_scene_cfg* c, pc_studio_scene_out* out)
     }
     float cx = BODY(player)->position.vx, fy = BODY(player)->position.vy, cz = BODY(player)->position.vz;
     out->position[0] = cx, out->position[1] = fy, out->position[2] = cz;
-    if (c->backdrop) { /* the game's background in one colour: its sky dome's five colours equal, its tiles off */
+    if (c->backdrop || c->sky) { /* the game's background in one colour: its sky dome's five colours equal, its tiles off */
         int colours[5];
         for (int i = 0; i < 5; i++)
             colours[i] = c->backdrop_rgb & 0xffffff;

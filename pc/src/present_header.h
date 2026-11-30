@@ -28,6 +28,7 @@
     X(gl_aspect, pc_gl_aspect) \
     X(gl_filter, pc_gl_filter) \
     X(gl_show_depth, pc_gl_show_depth) \
+    X(studio_edges, pc_studio_edges) \
     X(gl_view_mode, pc_gl_view_mode) \
     X(gte_widescreen, pc_gte_widescreen) \
     X(haze_debug, pc_haze_debug) \

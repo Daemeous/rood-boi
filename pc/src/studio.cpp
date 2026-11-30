@@ -14,6 +14,7 @@
 #include "photo.h"
 #include "photo_internal.h"
 #include "studio.h"
+#include "studio_stage.h"
 
 #include <algorithm>
 #include <cmath>
@@ -59,6 +60,7 @@ extern float pc_gi_resolution __attribute__((weak));
 extern int pc_gte_widescreen __attribute__((weak));
 extern int pc_shadow_samples __attribute__((weak));
 extern float pc_stage_crease;
+extern "C" int pc_studio_edges; // gl_present.c
 int pc_post_override_set(const char* owner, const char* key, const char* value, char* why, int size) __attribute__((weak));
 void pc_post_override_clear(const char* owner, const char* key) __attribute__((weak));
 extern int pc_gi_progressive __attribute__((weak)), pc_gi_rays __attribute__((weak)), pc_gi_progress_count __attribute__((weak)), pc_gi_progress_target __attribute__((weak));
@@ -186,6 +188,12 @@ bool flag(const std::string& path)
 {
     const Json* j = at(path);
     return j && (j->type == Json::Bool ? j->boolean : j->type == Json::Number && j->number != 0);
+}
+// stage.shape: "plane" (the default: a flat floor out to the horizon) or "cyclorama" (floor, fillet and wall)
+bool stage_is_plane()
+{
+    const Json* j = at("stage.shape");
+    return !(j && j->type == Json::String && j->string == "cyclorama");
 }
 bool set_at(const std::string& path, const Json& value)
 {
@@ -356,6 +364,21 @@ bool leaving;        // left, and waiting for the render that shows the game as 
 bool glows_kept;     // the room's glow tracks are saved for this visit
 bool clean_seen;     // that render has begun
 std::string look_name = "neutral";
+// The plane's background (0xBBGGRR), the colour the lit floor has far away: the look's `horizon` (r, g, b 0..255), else its `horizon_gain` times the stage's grey (the
+// light's gain on the floor: 1 for ambient light only), else stage.plane.horizon_gain.
+bool plane_horizon(int* rgb)
+{
+    if (const Json* h = at("looks." + look_name + ".horizon")) {
+        if (h->items.size() < 3)
+            return false;
+        *rgb = ((int)h->items[0].number & 255) | ((int)h->items[1].number & 255) << 8 | ((int)h->items[2].number & 255) << 16;
+        return true;
+    }
+    float gain = num("looks." + look_name + ".horizon_gain", num("stage.plane.horizon_gain", 1));
+    int level = (int)fminf(255.0f, fmaxf(0.0f, num("stage.grey", 95) * gain + 0.5f));
+    *rgb = level | level << 8 | level << 16;
+    return true;
+}
 const Item* current;
 std::vector<unsigned char> file_data, rig_data, base_data, hold_data, seq_common_data, seq_battle_data; // hold_data: the weapon a character holds (model.hold); the sequence sets of a character
 int applied_hold = -2, applied_material = -2, applied_sets = -2; // (applied_sets: the weapon the loaded sequence sets were chosen for)
@@ -1052,6 +1075,7 @@ void sync_hold()
 void studio_render()
 {
     dirty = false;
+    pc_studio_edges = entered && !leaving; // (the presenter keeps the stage's far rim apart from the backdrop while the studio is up)
     if (leaving)
         clean_seen = true;
     if (!entered)
@@ -1082,6 +1106,11 @@ void studio_render()
         scale = fminf(powf(step, ceilf(logf(scale) / logf(step) - 0.001f)), fmaxf(1.0f, num("stage.max_scale", 12)));
     c.stage = 1;
     c.radius = radius * scale, c.fillet = fillet * scale, c.height = height * scale;
+    if (stage_is_plane()) { // built once: it reaches past every camera the studio allows, so the camera's reach never rebuilds it
+        c.shape = PC_STAGE_PLANE, c.radius = num("stage.plane.radius", 30000), c.fillet = c.height = 0;
+        c.ring_max = num("stage.plane.ring_max", 700), c.ring_growth = num("stage.plane.ring_growth", 0.35f);
+        c.facet_growth = num("stage.plane.facet_growth", 0.05f);
+    }
     c.grey = (int)num("stage.grey", 95), c.facet = num("stage.facet", 400);
     c.floor_step = num("stage.floor_step", 450), c.wall_step = num("stage.wall_step", 800);
     c.actor_light = (int)num("stage.actor_light", 0x808080);
@@ -1092,6 +1121,8 @@ void studio_render()
             c.backdrop_rgb = ((int)b->items[0].number & 255) | ((int)b->items[1].number & 255) << 8 | ((int)b->items[2].number & 255) << 16;
         }
     }
+    if (c.shape == PC_STAGE_PLANE && !c.backdrop && plane_horizon(&c.backdrop_rgb))
+        c.sky = 1;
     c.equipment = (int)num("model.equipment", 1);
     c.weapon_drawn = flag("animation.weapon_drawn");
     c.animation = (int)num("model.animation", 1);
@@ -2228,12 +2259,22 @@ extern "C" int pc_studio_app_look(const char* name)
     apply_look();
     return 0;
 }
-extern "C" void pc_studio_app_stage(float* radius, float* fillet, float* height, int* grey, float* facet, float* floor_step, float* wall_step,
-    int* actor_light)
+// The plane's background colour (0xBBGGRR) of the current look; 0 when the stage has none (the cyclorama's wall is the background).
+extern "C" int pc_studio_app_sky(int* rgb)
 {
-    *radius = num("stage.radius", 900), *fillet = num("stage.fillet", 450), *height = num("stage.height", 1600);
-    *grey = (int)num("stage.grey", 95), *facet = num("stage.facet", 400);
-    *floor_step = num("stage.floor_step", 450), *wall_step = num("stage.wall_step", 800);
+    return stage_is_plane() && plane_horizon(rgb);
+}
+extern "C" void pc_studio_app_stage(pc_stage_cfg* k, int* actor_light)
+{
+    memset(k, 0, sizeof *k);
+    k->radius = num("stage.radius", 900), k->fillet = num("stage.fillet", 450), k->height = num("stage.height", 1600);
+    k->grey = (int)num("stage.grey", 95), k->facet = num("stage.facet", 400);
+    k->floor_step = num("stage.floor_step", 450), k->wall_step = num("stage.wall_step", 800);
+    if (stage_is_plane()) {
+        k->shape = PC_STAGE_PLANE, k->radius = num("stage.plane.radius", 30000);
+        k->ring_max = num("stage.plane.ring_max", 700), k->ring_growth = num("stage.plane.ring_growth", 0.35f);
+        k->facet_growth = num("stage.plane.facet_growth", 0.05f);
+    }
     *actor_light = (int)num("stage.actor_light", 0x808080);
 }
 

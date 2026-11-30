@@ -769,7 +769,7 @@ static void fill_present_ubo(present_ubo* u, int x, int y, int w, int h, int vie
     memset(u, 0, sizeof *u);
     u->rect[0] = x, u->rect[1] = y, u->rect[2] = w, u->rect[3] = h;
     const pc_post_frame* pf = &post_frame;
-    u->i0[0] = pc_hw_scale, u->i0[1] = pc_ph()->gl_filter, u->i0[2] = pc_ph()->gl_show_depth;
+    u->i0[0] = pc_hw_scale, u->i0[1] = pc_ph()->gl_filter == 2 && pc_ph()->studio_edges ? 3 : pc_ph()->gl_filter, u->i0[2] = pc_ph()->gl_show_depth;
     /* 16: emissive texels in the shade target (emissive.h); 32: the grade pass runs (they may exceed 1 for bloom). */
     u->i0[3] = pf->flags | post_hdr | (pc_ph()->emissive_active ? 16 : 0) | (post_grade_on ? 32 : 0);
     u->view[0] = (float)view_w, u->view[1] = (float)view_h;

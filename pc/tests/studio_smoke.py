@@ -9,7 +9,7 @@ with the photo mode's pause and draws every picture as one of its renders, so wh
     file is what pc/tools/studio_scan.py writes;
   - the stage and its Look: in `flat` (ambient only) every backdrop pixel is exactly the stage's grey, away from the model;
     the grey changed through RPC is the new pixel value; in `neutral` (a key light and a sky) the backdrop is lit (a
-    gradient, not the grey) and is a function of the Look alone (the same twice, brighter with a brighter grey);
+    gradient, not the grey; the plane's floor is one level that is the background's) and is a function of the Look alone (the same twice, brighter with a brighter grey);
   - summon an enemy, a character and a weapon in both looks: the model is on the stage, its pixels centred in the picture,
     its size a fair share of it; a bad summon is refused;
   - orbit changes the picture, zoom changes the model's size, F-framing returns it;
@@ -212,8 +212,11 @@ def run(out, card):
         settled("neutral")
         empty_neutral = shot("empty_neutral")
         lit = float((empty_neutral == grey).all(axis=2).mean())
-        check(lit < 0.05 and empty_neutral.std() > 4, f"neutral look: the backdrop is lit, a gradient ({lit * 100:.1f}% at the grey, "
+        plane = studio(action="get", path="stage.shape")["value"] != "cyclorama"
+        check(lit < 0.05 and (plane or empty_neutral.std() > 4), f"neutral look: the backdrop is lit{'' if plane else ', a gradient'} ({lit * 100:.1f}% at the grey, "
               f"spread {empty_neutral.std():.1f})")
+        if plane: # the plane's floor and its horizon are one level (the look's horizon_gain times the grey): no wall, no edge
+            check(float((abs(empty_neutral.astype(int) - int(empty_neutral[:8].mean())) <= 6).all(axis=2).mean()) > 0.97, "neutral look, plane: the floor melts into the background")
         studio(action="look", set="stage.grey", value=grey + 40)
         settled("neutral grey")
         neutral_bright = shot("empty_neutral_grey")

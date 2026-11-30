@@ -620,3 +620,8 @@ suites = ["material_graph_smoke", "material_instances_smoke", "shader_reload_smo
 [[rule]]
 paths = ["pc/src/asset_catalog.*", "pc/src/rood_studio_host.c"]
 suites = ["asset_catalog", "rood_studio_smoke"]
+
+# ---- the model studio (in-game and rood-studio) ----
+[[rule]]
+paths = ["pc/src/studio.h", "pc/src/studio_stage.h", "pc/assets/studio/*"]
+suites = ["studio_smoke", "rood_studio_smoke", "open_in_studio_smoke"]

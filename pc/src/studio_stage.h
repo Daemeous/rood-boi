@@ -9,7 +9,12 @@ typedef struct {
     float radius, fillet, height; /* the floor's, the curve's, the wall's */
     int grey;                     /* 0..255 */
     float facet, floor_step, wall_step;
+    /* shape 1, the plane (studio.json stage.plane): `radius` is the plane's, `floor_step` the first ring's width and `ring_max` the widest; rings widen by
+     * `ring_growth` of their radius; a facet is as wide as `facet` or `facet_growth` of its radius, whichever is more (never wider than `ring_max`). Shape 0 is the cyclorama above. */
+    int shape;
+    float ring_max, ring_growth, facet_growth;
 } pc_stage_cfg;
+enum { PC_STAGE_CYCLORAMA = 0, PC_STAGE_PLANE = 1 };
 /* The block in `block` (capacity `length`) with the stage centred at (cx, fy, cz), fy the floor's y (y is down). Returns the bytes used; 0 with `why`
  * when the config is bad or the block is too small (*need_out is then the size it wants). */
 unsigned pc_stage_build(const pc_stage_cfg* cfg, float cx, float fy, float cz, unsigned char* block, unsigned length, unsigned* need_out,
