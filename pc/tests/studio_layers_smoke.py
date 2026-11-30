@@ -10,6 +10,8 @@ rood-studio (a temp user tree: ROOD_PAINT_STACKS, ROOD_MATERIALS, ROOD_LIGHTS; t
   - `fill` of a layer's whole mask and `preset worn_steel`: the maps the renderer reads for the model's textures (the object's variant) are metal 255 and
     roughness 107 (0.42 of 255) everywhere on the texture; hiding the layer or deleting it gives the game's maps back (nothing pushed stays);
   - `paint` of single texels changes only those texels of the live map; stack.json is rewritten after every edit (layers counted there);
+  - undo / redo (Task 5): seven edits (two adds, fill, preset, ten painted texels, move, delete) undone are byte-for-byte the empty stack (stack.json and every live map), redone the end state;
+    an edit after an undo drops the redo tail and still autosaves and pushes the live maps; `layers.undo_limit` 3 (a studio.json overlay) keeps three edits;
   - a stack of a model that does not exist is listed unplaced and its folder is byte-for-byte what it was at the end (nothing dropped or overwritten).
 Skips without the disc image."""
 import argparse
@@ -94,6 +96,7 @@ def main():
             return len(json.loads((folder / "stack.json").read_text())["layers"])
 
         s = reply["layers"]
+        open_json = (folder / "stack.json").read_bytes()
         check(len(key) == 10 and s["pages"] and all(p["label"].startswith(f"m{key}_p") for p in s["pages"]),
               f"open: {len(s['pages'])} page(s) labelled m{key}_p<page>_c<clut>")
         check((folder / "stack.json").exists() and saved_layers() == 0, "open: stack.json is written, no layers")
@@ -143,12 +146,103 @@ def main():
         call("delete", layer=0)
         check(saved_layers() == 0, "delete: no layers left")
         check(live("metal") == before["metal"] and live("roughness") == before["roughness"], "every layer deleted: the live maps are the game's again")
-        for op, kw in (("undo", {}),):
-            try:
-                call(op, **kw)
-                check(False, f"{op}: not built yet, must say so")
-            except Exception as e:
-                check("not built yet" in str(e), f"{op}: says it is not built yet ({str(e)[:60]})")
+
+        # ---- undo and redo (plan Task 5): 7 edits (two adds so that the move is a real move) from the empty stack
+        def snap():
+            return ((folder / "stack.json").read_bytes(), {a: live(a) for a in ("metal", "roughness", "height", "emissive")})
+
+        def steel_layer():
+            for i, layer in enumerate(call("get")["layers"]["layers"]):
+                if layer["attrs"]["metal"]["set"]:
+                    return i
+            return -1
+
+        start = snap()
+        check(start[0] == open_json, "the stack with every layer deleted saves the bytes `open` wrote")
+        call("add", name="A")
+        call("add", name="B")
+        call("fill", layer=0, target="mask", page=0)
+        call("preset", layer=0, id="worn_steel")
+        call("paint", layer=0, target="roughness", page=0, texels=[[x, 3, 200] for x in range(10)])
+        call("move", layer=0, to=1)
+        call("delete", layer=0)
+        end = snap()
+        check(end != start and saved_layers() == 1 and end[1]["metal"] is not None, "the 7 edits are made")
+        r = call("get")["layers"]
+        check(r["undo_depth"] >= 7 and r["undo_label"] == "Delete B" and r["redo_depth"] == 0, f"the history names the newest edit ({r['undo_label']})")
+        labels = []
+        for _ in range(7):
+            labels.append(call("undo")["label"])
+        check(labels == ["Delete B", "Move A", "Paint roughness of A", "Preset worn_steel on A", "Fill mask of A", "Add B", "Add A"], f"undo x7 names the edits {labels}")
+        now = snap()
+        check(now[0] == start[0], "undo x7: stack.json is byte-for-byte the state before the first edit")
+        check(all(now[1][k] == start[1][k] for k in start[1]), "undo x7: every live map is the game's again")
+        check(saved_layers() == 0, "undo x7: the file has no layers (the undo autosaved)")
+        for _ in range(7):
+            call("redo")
+        now = snap()
+        check(now[0] == end[0], "redo x7: stack.json is byte-for-byte the end state")
+        check(all(now[1][k] == end[1][k] for k in end[1]), "redo x7: every live map is the end state's")
+        try:
+            call("redo")
+            check(False, "redo with nothing to redo must fail")
+        except Exception as e:
+            check("nothing to redo" in str(e), "redo at the end: says nothing to redo")
+        # an edit after undo: drops the redo tail, saves and pushes the live maps
+        for _ in range(3):
+            call("undo")
+        check(call("get")["layers"]["redo_depth"] == 3, "three undos: three edits to redo")
+        steel = steel_layer()
+        check(steel >= 0, "the steel layer is back after undoing the delete and the move")
+        s = call("set", layer=steel, visible=False)["layers"]
+        check(s["redo_depth"] == 0, "an edit after undo: the redo tail is gone")
+        check(live("metal") == start[1]["metal"] and live("roughness") == start[1]["roughness"], "an edit after undo: the live maps follow it (the steel layer hidden)")
+        saved = json.loads((folder / "stack.json").read_text())["layers"]
+        check(len(saved) == 2 and saved[steel]["visible"] is False, "an edit after undo: stack.json has it (autosave)")
+        try:
+            call("redo")
+            check(False, "redo after a new edit must fail")
+        except Exception as e:
+            check("nothing to redo" in str(e), "redo after an edit: nothing to redo")
+    finally:
+        g.close()
+        rood_rpc.BINARY = old_binary
+    # ---- the limit: layers.undo_limit 3 from a studio.json overlay keeps three edits
+    limit_work = args.out / "work_limit"
+    shutil.rmtree(limit_work, ignore_errors=True)
+    (limit_work / "stacks").mkdir(parents=True), (limit_work / "materials").mkdir(), (limit_work / "lights").mkdir()
+    (limit_work / "studio.json").write_text(json.dumps({"layers": {"undo_limit": 3}}))
+    env2 = dict(env, ROOD_STUDIO=str(limit_work / "studio.json"), ROOD_PAINT_STACKS=str(limit_work / "stacks"), ROOD_MATERIALS=str(limit_work / "materials"),
+                ROOD_LIGHTS=str(limit_work / "lights"), ROOD_MATERIAL_CATALOG_USER=str(limit_work / "material_catalog_user.json"))
+    rood_rpc.BINARY = binary
+    g = Game.launch(fast=True, log=args.out / "app_limit.log", extra_env=env2)
+    try:
+        g.wait_presents(10)
+        g.call("studio", action="animation", play=False)
+        g.call("studio", action="summon", kind="character", id=0)
+        opened = False
+        for _ in range(100):
+            st = g.call("studio")
+            if st.get("item") and st["framed"] and st.get("models"):
+                try:
+                    g.call("studio", action="layers", op="open")
+                    opened = True
+                    break
+                except Exception:
+                    pass
+            time.sleep(0.2)
+        if check(opened, "limit: the stack opens"):
+            for i in range(5):
+                g.call("studio", action="layers", op="add", name=f"L{i}")
+            done = 0
+            for _ in range(5):
+                try:
+                    g.call("studio", action="layers", op="undo")
+                    done += 1
+                except Exception:
+                    break
+            check(done == 3, f"undo_limit 3: five edits, {done} undos work")
+            check(len(g.call("studio", action="layers", op="get")["layers"]["layers"]) == 2, "undo_limit 3: two layers are left")
     finally:
         g.close()
         rood_rpc.BINARY = old_binary

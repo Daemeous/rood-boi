@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <deque>
 #include <map>
 
 #include "emissive.h"
@@ -21,6 +22,19 @@ namespace {
 
 const int PAGE = 256; /* a texture page is 256 x 256 texels */
 
+/* One undo entry. It keeps only what the edit touched: a whole layer (add, duplicate, delete, set, preset: before and after) or,
+ * for a stroke or fill, the rectangle of the one plane (or the value and painted planes of one attribute) it changed. */
+struct Edit {
+    enum Kind { insert, remove, move, replace, rect } kind = replace;
+    std::string label;
+    int layer = 0, to = 0; /* the layer's index (move: from, to) */
+    Layer before, after;   /* insert: after; remove: before; replace: both */
+    int page = 0, attr = -1; /* rect: the page; the attribute (-1: the mask) */
+    Rect r = { 0, 0, 0, 0 };
+    std::vector<uint8_t> b_main, a_main, b_touched, a_touched; /* rect: the plane's bytes in r (an attribute: value / painted) */
+    bool b_set = false, a_set = false;                         /* rect: the attribute's `set` */
+};
+
 struct State {
     bool open = false;
     ModelSource src;
@@ -30,6 +44,7 @@ struct State {
     std::vector<std::array<bool, ATTRS>> pushed; /* per page and attribute: a live map is set for its slices */
     bool dirty = false;                       /* edits since the last bake (no bake yet: since the stack was made) */
     std::string save_error;
+    std::deque<Edit> undo, redo; /* the edit history (oldest first in undo; the newest undone edit last in redo) */
 } S;
 
 std::string object_text() { return "m" + S.src.key; }
@@ -206,6 +221,72 @@ void clear_live_all()
                 }
 }
 
+/* ------------------------------------------------------------------ undo */
+
+void record(Edit e)
+{
+    S.redo.clear();
+    if (S.src.undo_limit <= 0) {
+        S.undo.clear();
+        return;
+    }
+    S.undo.push_back(std::move(e));
+    while ((int)S.undo.size() > S.src.undo_limit)
+        S.undo.pop_front();
+}
+
+void crop(const Plane& p, Rect r, std::vector<uint8_t>* out)
+{
+    out->resize((size_t)r.w * r.h);
+    for (int y = 0; y < r.h; y++)
+        memcpy(out->data() + (size_t)y * r.w, p.v.data() + (size_t)(r.y + y) * PAGE + r.x, (size_t)r.w);
+}
+void paste(Plane& p, Rect r, const std::vector<uint8_t>& in)
+{
+    for (int y = 0; y < r.h; y++)
+        memcpy(p.v.data() + (size_t)(r.y + y) * PAGE + r.x, in.data() + (size_t)y * r.w, (size_t)r.w);
+}
+
+/* Puts the edit's before (or after) state back. */
+void apply(const Edit& e, bool use_after)
+{
+    auto& layers = S.stack.layers;
+    switch (e.kind) {
+    case Edit::insert:
+    case Edit::remove:
+        if ((e.kind == Edit::insert) == use_after)
+            layers.insert(layers.begin() + e.layer, e.kind == Edit::insert ? e.after : e.before);
+        else
+            layers.erase(layers.begin() + e.layer);
+        break;
+    case Edit::move: {
+        int from = use_after ? e.layer : e.to, to = use_after ? e.to : e.layer;
+        Layer l = layers[from];
+        layers.erase(layers.begin() + from);
+        layers.insert(layers.begin() + to, l);
+        break;
+    }
+    case Edit::replace:
+        layers[e.layer] = use_after ? e.after : e.before;
+        break;
+    case Edit::rect: {
+        Layer& l = layers[e.layer];
+        if (e.attr < 0) {
+            paste(l.mask[e.page], e.r, use_after ? e.a_main : e.b_main);
+        } else {
+            paste(l.attr[e.attr].value[e.page], e.r, use_after ? e.a_main : e.b_main);
+            paste(l.attr[e.attr].touched[e.page], e.r, use_after ? e.a_touched : e.b_touched);
+            l.attr[e.attr].set = use_after ? e.a_set : e.b_set;
+        }
+        break;
+    }
+    }
+    if (e.kind == Edit::rect)
+        refresh(e.page, e.r);
+    else
+        refresh_all();
+}
+
 /* ------------------------------------------------------------------ the stack */
 
 void size_layer(Layer& l)
@@ -273,6 +354,12 @@ std::string summary()
     }
     j.set("layers", layers);
     j.set("dirty", Json::boolean_(S.dirty));
+    j.set("undo_depth", Json::num((double)S.undo.size()));
+    j.set("redo_depth", Json::num((double)S.redo.size()));
+    if (!S.undo.empty())
+        j.set("undo_label", Json::str(S.undo.back().label));
+    if (!S.redo.empty())
+        j.set("redo_label", Json::str(S.redo.back().label));
     if (!S.save_error.empty())
         j.set("save_error", Json::str(S.save_error));
     return compact(j);
@@ -508,7 +595,7 @@ std::string op_set(const Json& p, int li)
     return "";
 }
 
-std::string op_paint(const Json& p, bool fill)
+std::string op_paint(const Json& p, bool fill, Edit* rec)
 {
     int li, pi;
     if (std::string e = layer_index(p, &li); !e.empty())
@@ -522,6 +609,8 @@ std::string op_paint(const Json& p, bool fill)
         return "target: mask, roughness, metal, height or emissive";
     bool erase = flag(p, "erase", false);
     Plane& mask = l.mask[pi];
+    const Plane b_main = a < 0 ? mask : l.attr[a].value[pi], b_touched = a < 0 ? Plane() : l.attr[a].touched[pi];
+    const bool b_set = a < 0 ? false : l.attr[a].set;
     int x0 = PAGE, y0 = PAGE, x1 = -1, y1 = -1;
     auto touch = [&](int x, int y, int value) {
         size_t i = (size_t)y * PAGE + x;
@@ -566,8 +655,21 @@ std::string op_paint(const Json& p, bool fill)
     }
     if (a >= 0 && x1 >= 0 && !erase)
         l.attr[a].set = true;
-    if (x1 >= 0)
-        refresh(pi, { x0, y0, x1 - x0 + 1, y1 - y0 + 1 });
+    if (x1 >= 0) {
+        Rect r = { x0, y0, x1 - x0 + 1, y1 - y0 + 1 };
+        refresh(pi, r);
+        rec->kind = Edit::rect, rec->layer = li, rec->page = pi, rec->attr = a, rec->r = r, rec->b_set = b_set;
+        crop(b_main, r, &rec->b_main);
+        crop(a < 0 ? mask : l.attr[a].value[pi], r, &rec->a_main);
+        if (a >= 0) {
+            crop(b_touched, r, &rec->b_touched);
+            crop(l.attr[a].touched[pi], r, &rec->a_touched);
+            rec->a_set = l.attr[a].set;
+        }
+        rec->label = std::string(fill ? "Fill " : "Paint ") + (a < 0 ? "mask" : attr_name((Attr)a)) + " of " + l.name;
+    } else {
+        rec->label.clear(); /* (no texel changed: no entry) */
+    }
     return "";
 }
 
@@ -655,6 +757,22 @@ std::string bake(std::string* result)
 
 } // namespace
 
+std::string step(bool redo, std::string* label)
+{
+    if (!S.open)
+        return "no stack is open: layers {op: open} first (the summoned model's stack)";
+    std::deque<Edit>& from = redo ? S.redo : S.undo;
+    if (from.empty())
+        return redo ? "nothing to redo" : "nothing to undo";
+    Edit e = std::move(from.back());
+    from.pop_back();
+    apply(e, redo);
+    *label = e.label;
+    (redo ? S.undo : S.redo).push_back(std::move(e));
+    commit(); /* (a failed save is in save_error, as after any edit) */
+    return "";
+}
+
 std::string rpc(const Json& params, std::string* result)
 {
     std::string op = text(params, "op");
@@ -704,12 +822,19 @@ std::string rpc(const Json& params, std::string* result)
         l.id_colour = next_colour();
         if (op == "add" && !text(params, "name").empty())
             l.name = text(params, "name");
-        S.stack.layers.insert(S.stack.layers.begin() + (op == "duplicate" ? li + 1 : (int)S.stack.layers.size()), l);
+        int at = op == "duplicate" ? li + 1 : (int)S.stack.layers.size();
+        S.stack.layers.insert(S.stack.layers.begin() + at, l);
+        Edit e;
+        e.kind = Edit::insert, e.layer = at, e.after = l, e.label = (op == "duplicate" ? "Duplicate " : "Add ") + l.name;
+        record(std::move(e));
         refresh_all();
         error = commit();
     } else if (op == "delete") {
         if (std::string e = layer_index(params, &li); !e.empty())
             return e;
+        Edit e;
+        e.kind = Edit::remove, e.layer = li, e.before = S.stack.layers[li], e.label = "Delete " + e.before.name;
+        record(std::move(e));
         S.stack.layers.erase(S.stack.layers.begin() + li);
         refresh_all();
         error = commit();
@@ -722,13 +847,24 @@ std::string rpc(const Json& params, std::string* result)
         Layer l = S.stack.layers[li];
         S.stack.layers.erase(S.stack.layers.begin() + li);
         S.stack.layers.insert(S.stack.layers.begin() + (int)to, l);
+        if ((int)to != li) {
+            Edit e;
+            e.kind = Edit::move, e.layer = li, e.to = (int)to, e.label = "Move " + l.name;
+            record(std::move(e));
+        }
         refresh_all();
         error = commit();
     } else if (op == "set") {
         if (std::string e = layer_index(params, &li); !e.empty())
             return e;
-        if (std::string e = op_set(params, li); !e.empty())
+        Edit rec;
+        rec.kind = Edit::replace, rec.layer = li, rec.before = S.stack.layers[li];
+        if (std::string e = op_set(params, li); !e.empty()) {
+            S.stack.layers[li] = rec.before;
             return e;
+        }
+        rec.after = S.stack.layers[li], rec.label = "Change " + rec.after.name;
+        record(std::move(rec));
         refresh_all();
         error = commit();
     } else if (op == "preset") {
@@ -740,17 +876,24 @@ std::string rpc(const Json& params, std::string* result)
         if (found == all.end())
             return "preset: no preset called '" + id + "' in paint-presets.json";
         Layer& l = S.stack.layers[li];
+        Edit rec;
+        rec.kind = Edit::replace, rec.layer = li, rec.before = l, rec.label = "Preset " + id + " on " + l.name;
         for (int a = 0; a < ATTRS; a++)
             if (found->has[a])
                 l.attr[a].set = true, l.attr[a].flat = std::min(std::max(found->value[a], 0.0f), 1.0f);
         if (found->has_rgb)
             for (int k = 0; k < 3; k++)
                 l.emissive_rgb[k] = std::min(std::max(found->rgb[k], 0.0f), 1.0f);
+        rec.after = l;
+        record(std::move(rec));
         refresh_all();
         error = commit();
     } else if (op == "paint" || op == "fill") {
-        if (std::string e = op_paint(params, op == "fill"); !e.empty())
+        Edit rec;
+        if (std::string e = op_paint(params, op == "fill", &rec); !e.empty())
             return e;
+        if (!rec.label.empty())
+            record(std::move(rec));
         error = commit();
     } else if (op == "get_plane") {
         int pi, a = -1;
@@ -786,9 +929,13 @@ std::string rpc(const Json& params, std::string* result)
     } else if (op == "bake") {
         return bake(result);
     } else if (op == "undo" || op == "redo") {
-        return op + ": not built yet (plan Task 5)";
+        std::string label;
+        if (std::string e = step(op == "redo", &label); !e.empty())
+            return e;
+        *result = ",\"label\":" + compact(Json::str(label)) + ",\"layers\":" + summary();
+        return S.save_error.empty() ? "" : "the edit is made but the stack could not be saved: " + S.save_error;
     } else {
-        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, fill, get_plane, bake (undo and redo come later)";
+        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, fill, get_plane, bake, undo, redo";
     }
     *result = ",\"layers\":" + summary();
     return error;

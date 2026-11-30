@@ -2512,7 +2512,12 @@ static void app_screen()
             framed = false, frame_attempts = 0, camera.zoom = 1;
             request();
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_T)) {
+        if (io.KeyCtrl && (ImGui::IsKeyPressed(ImGuiKey_Z) || ImGui::IsKeyPressed(ImGuiKey_Y))) { // the layer stack's undo / redo
+            bool redo = ImGui::IsKeyPressed(ImGuiKey_Y) || io.KeyShift;
+            std::string label;
+            if (studio_layers::step(redo, &label).empty())
+                request();
+        } else if (ImGui::IsKeyPressed(ImGuiKey_T)) {
             set_at("turntable.model", Json::boolean_(!flag("turntable.model")));
             request();
         }

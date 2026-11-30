@@ -33,6 +33,10 @@ struct ModelSource {
 /* RPC `studio {action: "layers", op, ...}`: returns "" and a JSON fragment for the reply (`,"layers":{...}` and the like), or the
  * reason it failed. */
 std::string rpc(const prefab::Json& params, std::string* result);
+/* Undoes (redo: redoes) the latest edit of the open stack, autosaves, and names the edit in *label; "" or the reason there was nothing to do.
+ * rood-studio's Ctrl+Z / Ctrl+Y and RPC op undo / redo. The editor shell's undo (editor_undo.h) is snapshots of a room's lights and settings
+ * with no hook for another owner's commands, so the layers keep their own history (limit: layers.undo_limit in studio.json). */
+std::string step(bool redo, std::string* label);
 
 } // namespace studio_layers
 
