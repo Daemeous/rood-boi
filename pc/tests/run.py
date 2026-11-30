@@ -743,7 +743,14 @@ def suites(args, mode="egl"):
                  note="a material stack whose model key resolves nowhere (the model's id changed) is listed unplaced by the studio and its folder is "
                       "never rewritten, dropped or blanked",
                  sources=[TESTS / "material_stack_io_test.py", ROOT / "pc/src/studio_layers.cpp", ROOT / "pc/src/material_stack_io.cpp",
-                          ROOT / "pc/src/studio.cpp"])]
+                          ROOT / "pc/src/studio.cpp"]),
+              Suite("material_layers_bake", [PY, str(TESTS / "material_layers_bake_test.py")], 1200,
+                 note="Save of a material layer stack (RPC studio layers bake) writes the maps and catalog entries the import of a painter's package "
+                      "writes (same maps, same entries), writes nothing for a stack that changes nothing, and a second bake gives the same maps "
+                      "(the game layer is the snapshot, not the earlier bake)",
+                 sources=[TESTS / "material_layers_bake_test.py", TESTS / "material_stack_io_test.py", ROOT / "pc/src/studio_layers.cpp",
+                          ROOT / "pc/src/material_stack.cpp", ROOT / "pc/src/png_io.cpp", ROOT / "pc/src/materials.cpp", ROOT / "pc/src/studio.cpp",
+                          ROOT / "pc/tools/paint_roundtrip.py", ROOT / "pc/tools/paint_channels.py", ROOT / "pc/tools/aseprite/channels.json"])]
           if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
         *([Suite("studio_window_smoke", [PY, str(TESTS / "studio_window_smoke.py"), "--card", str(args.save)], 600,
                  note="the model studio as used in the editor: the game running live (not RPC-paused), Window > Studio docked "

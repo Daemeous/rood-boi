@@ -89,6 +89,18 @@ Plane blank_plane(int channels, uint8_t fill)
     return p;
 }
 
+/* What the game draws this texture of the model with now: the object entry that matches it, else the texture's, else the standard surface. */
+materials::Surface slice_surface(const Slice& s)
+{
+    int bw = s.box[2] - s.box[0] + 1, bh = s.box[3] - s.box[1] + 1;
+    materials::ObjectId obj;
+    obj.model = S.src.key, obj.legacy = S.src.legacy;
+    const materials::Entry* e = materials::find_object_match(obj, s.key, bw, bh, {}, -1, -1);
+    if (!e)
+        e = materials::find_match(s.key, bw, bh, "", -1, -1);
+    return e ? e->value : materials::Surface();
+}
+
 /* The maps the model has now (the object's own over the texture's, shipped, user, baked), laid on the page by each slice; the
  * smallest box last, as the export assigns a texel to the smallest texture that holds it. Where a texture has no map the
  * channel's neutral value stands. The glow colour is the texture's emission colour where it glows. */
@@ -107,10 +119,22 @@ Page snapshot_page(const PageSource& ps)
     });
     for (const Slice& s : slices) {
         int bw = s.box[2] - s.box[0] + 1, bh = s.box[3] - s.box[1] + 1;
+        materials::Surface surface = slice_surface(s);
         for (int a = 0; a < ATTRS; a++) {
             const materials::Channel* c = materials::channel(s.key, attr_name((Attr)a), object_text());
-            if (!c || c->w <= 0 || c->h <= 0 || c->values.size() < (size_t)c->w * c->h)
+            if (!c || c->w <= 0 || c->h <= 0 || c->values.size() < (size_t)c->w * c->h) {
+                /* No map: the game uses the entry's own value over the texture (roughness, metal), so that is the game layer here;
+                 * a changed channel then overwrites only what the layers change, not the whole texture with the blank value. */
+                if (a == (int)Attr::roughness || a == (int)Attr::metal) {
+                    float v = a == (int)Attr::roughness ? surface.roughness : surface.metal;
+                    uint8_t u = (uint8_t)(std::min(std::max(v, 0.0f), 1.0f) * 255 + 0.5f);
+                    for (int y = 0; y < bh; y++)
+                        for (int x = 0; x < bw; x++)
+                            if (s.box[0] + x < PAGE && s.box[1] + y < PAGE)
+                                pg.base[a].v[(size_t)(s.box[1] + y) * PAGE + s.box[0] + x] = u;
+                }
                 continue;
+            }
             for (int y = 0; y < bh; y++)
                 for (int x = 0; x < bw; x++) {
                     int px = s.box[0] + x, py = s.box[1] + y;
@@ -547,6 +571,88 @@ std::string op_paint(const Json& p, bool fill)
     return "";
 }
 
+
+/* ------------------------------------------------------------------ the bake */
+
+std::string map_path(const std::string& key, const char* name)
+{
+    return materials::user_dir() + "/" + key + "/@" + object_text() + "/" + name + ".png";
+}
+
+/* Save: writes the stack's maps as ordinary maps of the user layer (<materials>/<texture key>/@m<model key>/<channel>.png, as the import of a
+ * painter's file writes them) with a catalog entry per texture that has one, so the game, paint packs and the census see nothing new.
+ * Per page and texture of the model's picture (the textures a page shows now: a texture with frame swaps is baked for the frame the
+ * picture shows), per attribute: written where the stack's result differs from the game layer, or where an earlier bake's map is there
+ * and no longer equals the result (a map is always whole: the result's texels over the texture, the game layer's where no layer
+ * reaches). Nothing else is written; an empty stack writes nothing. */
+std::string bake(std::string* result)
+{
+    Json maps = Json::array(), entries = Json::array();
+    std::vector<std::string> keys_written;
+    for (size_t p = 0; p < S.stack.pages.size(); p++) {
+        const Page& pg = S.stack.pages[p];
+        const Result& r = S.evaluated[p];
+        for (const Slice& s : S.src.pages[S.source_page[p]].slices) {
+            int bw = s.box[2] - s.box[0] + 1, bh = s.box[3] - s.box[1] + 1;
+            if (s.box[0] < 0 || s.box[1] < 0 || s.box[2] >= PAGE || s.box[3] >= PAGE || bw < 1 || bh < 1)
+                continue;
+            bool wrote = false;
+            for (int a = 0; a < ATTRS; a++) {
+                std::vector<uint8_t> now((size_t)bw * bh);
+                bool differs = false;
+                for (int y = 0; y < bh; y++)
+                    for (int x = 0; x < bw; x++) {
+                        size_t i = (size_t)(s.box[1] + y) * PAGE + s.box[0] + x;
+                        now[(size_t)y * bw + x] = r.attr[a].v[i];
+                        differs |= r.attr[a].v[i] != pg.base[a].v[i];
+                    }
+                std::string path = map_path(s.key, attr_name((Attr)a));
+                if (!differs) {
+                    int w, h;
+                    std::vector<uint8_t> have;
+                    std::string why;
+                    if (!std::filesystem::exists(path) || !materials::read_png_gray(path, &w, &h, have, &why) || (w == bw && h == bh && have == now))
+                        continue; /* (no earlier map, or it is the result already) */
+                }
+                std::string error;
+                if (!materials::write_png(path, bw, bh, 1, now.data(), &error))
+                    return "bake: " + error;
+                materials::clear_live(s.key, object_text(), attr_name((Attr)a), &error); /* (the file is the map now) */
+                S.pushed[p][a] = false;
+                wrote = true;
+                maps.items.push_back(Json::str(s.key + "/@" + object_text() + "/" + attr_name((Attr)a) + ".png"));
+            }
+            if (!wrote)
+                continue;
+            std::string id = "PT-" + s.key + "-" + object_text();
+            bool have_entry = false;
+            for (const materials::Entry& e : materials::catalog_entries())
+                have_entry |= e.user && e.id == id;
+            if (have_entry)
+                continue;
+            materials::Entry e;
+            e.id = id;
+            e.name = "painted " + s.key + " on " + object_text();
+            e.where = "material_layers";
+            e.key = s.key, e.w = bw, e.h = bh;
+            e.object.models.push_back(S.src.key);
+            e.value = slice_surface(s);
+            e.explicit_fields = 31;
+            if (e.value.bump <= 0 && r.attr[(int)Attr::height].v != pg.base[(int)Attr::height].v)
+                e.value.bump = 1.0f; /* (a painted height shows through bump: an entry that had none gets the standard 1) */
+            e.user = true;
+            std::string error;
+            if (!materials::put_user_entry(e, &error))
+                return "bake: the maps are written, the catalog entry is not: " + error;
+            entries.items.push_back(Json::str(id));
+        }
+    }
+    materials::reload();
+    S.dirty = false;
+    *result = ",\"baked\":{\"maps\":" + compact(maps) + ",\"entries\":" + compact(entries) + "},\"layers\":" + summary();
+    return "";
+}
+
 } // namespace
 
 std::string rpc(const Json& params, std::string* result)
@@ -678,11 +784,11 @@ std::string rpc(const Json& params, std::string* result)
             return "target: mask, roughness, metal, height or emissive, or result with attr";
         return plane_reply(params, plane->v.data(), plane->w, plane->h, "", result);
     } else if (op == "bake") {
-        return "bake: not built yet (plan Task 4)";
+        return bake(result);
     } else if (op == "undo" || op == "redo") {
         return op + ": not built yet (plan Task 5)";
     } else {
-        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, fill, get_plane (bake, undo and redo come later)";
+        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, fill, get_plane, bake (undo and redo come later)";
     }
     *result = ",\"layers\":" + summary();
     return error;

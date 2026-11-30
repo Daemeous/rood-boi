@@ -127,7 +127,13 @@
 
 - [ ] **Step 1: Tests:** `bake_matches_import`: paint a layer through RPC, `bake`; separately write the same evaluated maps as a painter's package and run `paint_roundtrip.py import` into a second temp tree; the two trees' PNGs are byte-equal and their catalog entries equal (ignoring `name`/`where`). `bake_of_empty_stack_changes_nothing`: open, bake with no layers → no file written, catalog unchanged. `bake_survives_rebake`: bake twice with a Multiply layer → second bake's maps equal the first's (the game layer is the snapshot, not the previous bake).
 - [ ] **Step 2–4:** Run (FAIL), implement, run (PASS); also `aseprite_test.py` and `paint_roundtrip_smoke.py` pass with the emissive row.
-- [ ] **Step 5:** Commit.
+- [x] Steps 1-4 done (the bake, `bake` in `studio_layers.cpp`; suite `material_layers_bake`). Choices and what is left:
+  - **Per texture, per attribute**: a stack page is one (page, palette) pair; the bake slices each page's evaluated planes by every texture box of the page's picture (`PageSource.slices`) and writes `<texture key>/@m<model key>/<channel>.png` for each slice and attribute whose result differs from the game layer, plus one `PT-<key>-m<model>` catalog entry per slice written (the values of the entry the texture matched, resolved, as the import's `ensure_entries` does; a master's extra parameters are not copied). A map that an earlier bake wrote and that no longer equals the result is rewritten (so deleting layers and baking again puts the game layer's values back); nothing else is written.
+  - **Where a texture had no map** the game layer snapshot now holds the matched entry's own roughness and metal (not the channel's blank value), so a bake over such a texture changes only what the layers change. Height without a map still snapshots the blank 128 (flat): an auto-height estimate the game would have made is replaced by flat on a baked texture. A map is a whole image, so "only the covered texels" cannot be written; this is the closest.
+  - **Frame swaps are not found**: the studio draws a pose and never steps the actor's texture animation, so the bake writes the keys the picture shows (one frame of Ashley's mouth). Left: find each frame's source rectangle (`vs_actors_textureFrameMove` tables) and write the layer's coverage of each frame's texels under that frame's key; the stack's page model needs a frame list for that.
+  - The emissive channel row is in `channels.json` (and `paint_roundtrip.py` carries an `emissive` image beside height); presets may have `height`, `emissive`, `emissive_rgb` (format stays 1). The emissive colour map (`emissive_rgb.png`) is Task 8.
+  - `bake_matches_import` compares decoded pixels (the PNG encoders differ) and height is not compared (a painter hands height back only through an .aseprite layer).
+- [x] Step 5: committed.
 
 ### Task 5: Undo
 

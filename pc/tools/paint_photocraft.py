@@ -2,7 +2,7 @@
 """Painting a package's materials in PhotoCraft (a layered raster editor with real layer masks; paint_roundtrip.py `paint ... --painter photocraft`).
 
 The export writes one layered .psd per texture page into <package>/photocraft/ (paint_roundtrip.write_photocraft): the game's colour (locked) and a
-group per channel of the table (Height, Metal, Roughness) holding the game's current map as a layer; where the game has no map the layer is
+group per channel of the table (Height, Metal, Roughness, Emissive) holding the game's current map as a layer; where the game has no map the layer is
 transparent (and stays the game's value). You paint inside the groups with whatever PhotoCraft has: brushes, fill layers, masks, blend modes.
 
 The live link (`PhotoCraftLink`) talks to PhotoCraft's localhost control server (photocraft_ctl.py): it looks at each package document's revision
@@ -33,6 +33,7 @@ DEFAULT_PORT = 47490
 POLL = 0.25  # seconds between looks at the documents' revisions
 SETTLE = 0.5  # the history must stand this long before the groups are drawn
 SWATCH_GROUP = "Rood materials"
+GROUP_NAMES = ", ".join(r["layer"] for r in pch.ROWS)  # the channel groups, from the channel table
 
 
 def folder_of(package):
@@ -297,7 +298,7 @@ class PhotoCraftLink:
             for name, digest in others.items():
                 if was_others.get(name) != digest:
                     what = "the locked reference layer" if name == pch.REFERENCE else f"the layer {name!r}"
-                    notes.append(f"{what} changed outside the {', '.join(r['layer'] for r in pch.ROWS)} groups: only strokes inside those groups reach the game")
+                    notes.append(f"{what} changed outside the {GROUP_NAMES} groups: only strokes inside those groups reach the game")
         self.others[label] = others
         parts = []
         for c in changed:
@@ -375,7 +376,7 @@ class PhotoCraftLink:
             if TIMING.get("calls"):
                 split += f", game {TIMING['game'] * 1000:.0f} in {TIMING['calls']} calls"
             self.say(f"photocraft: {time.strftime('%H:%M:%S')} {path.name}: after {edit!r}, "
-                     + (f"{pushed} maps pushed ({counts})" if pushed else "no map changed (the edit is not in the Height, Metal or Roughness groups, or leaves their pixels as the game has them)")
+                     + (f"{pushed} maps pushed ({counts})" if pushed else f"no map changed (the edit is not in the {GROUP_NAMES} groups, or leaves their pixels as the game has them)")
                      + ("" if alive else "; the game is not running (the saved file still imports)") + f" ({took:.0f} ms: {split})")
             for note in notes:
                 self.say(f"photocraft: {note}")

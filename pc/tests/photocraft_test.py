@@ -220,7 +220,7 @@ with tempfile.TemporaryDirectory() as d:
         server.docs[0]["history"].append("Brush Tool")
         look(1)
         look(pp.SETTLE + 0.01)
-        check(len(pushed) == 1 and any("no map changed" in line and "Height, Metal or Roughness" in line for line in log), "an edit that draws the same maps pushes nothing and says so")
+        check(len(pushed) == 1 and any("no map changed" in line and pp.GROUP_NAMES in line for line in log), "an edit that draws the same maps pushes nothing and says so")
         # selections make no map: skipped by name, and an unknown name by the selection changing with it (never a pixel operation)
         renders.clear()
         for name in ("Rectangular Marquee", "Magic Wand Tool", "Object Selection", "Deselect", "Select All", "Lasso Tool", "Inverse"):
@@ -261,7 +261,7 @@ with tempfile.TemporaryDirectory() as d:
         log.clear()
         look(1)
         look(pp.SETTLE + 0.01)
-        check(any("'Layer 1' changed outside the Height, Metal, Roughness groups: only strokes inside" in line for line in log), f"a change outside the channel groups is named: {log}")
+        check(any(f"'Layer 1' changed outside the {pp.GROUP_NAMES} groups: only strokes inside" in line for line in log), f"a change outside the channel groups is named: {log}")
         # a document that is not active waits
         renders.clear()
         server.docs[1]["history"] = ["Open", "Brush Tool"]

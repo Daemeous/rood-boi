@@ -60,8 +60,8 @@ import material_presets as mp  # noqa: E402
 import paint_channels as pch  # noqa: E402
 import room_blender as rb  # noqa: E402
 
-CHANNELS = ("basecolor", "metallicroughness", "normal", "occlusion", "height")  # the package's images (height: a file of its own, not in the glTF)
-NAMES = {"basecolor": "BaseColor", "metallicroughness": "MetallicRoughness", "normal": "Normal", "occlusion": "Occlusion", "height": "Height"}
+CHANNELS = ("basecolor", "metallicroughness", "normal", "occlusion", "height", "emissive")  # the package's images (height and emissive: a file of its own, not in the glTF)
+NAMES = {"basecolor": "BaseColor", "metallicroughness": "MetallicRoughness", "normal": "Normal", "occlusion": "Occlusion", "height": "Height", "emissive": "Emissive"}
 # the names painters give a map (lower case, without the material's name and the separator)
 ALIASES = {
     "basecolor": ("basecolor", "base_color", "albedo", "diffuse", "color"),
@@ -310,6 +310,9 @@ def seed_images(layers, key, obj, rgba, surface=None):
     height = read_map(layers, key, obj, "height")
     if height is None or height.shape != (h, w):
         height = np.full((h, w), pch.blank("height"), np.uint8)
+    emissive = read_map(layers, key, obj, "emissive")
+    if emissive is None or emissive.shape != (h, w):
+        emissive = np.full((h, w), pch.blank("emissive"), np.uint8)
     normal = read_map(layers, key, obj, "normal")
     if normal is None or normal.shape[:2] != (h, w):
         normal = np.zeros((h, w, 3), np.uint8)
@@ -317,7 +320,7 @@ def seed_images(layers, key, obj, rgba, surface=None):
     occlusion = read_map(layers, key, obj, "occlusion")
     if occlusion is None or occlusion.shape != (h, w):
         occlusion = np.full((h, w), 255, np.uint8)
-    return {"basecolor": rgba, "metallicroughness": mr, "normal": normal, "occlusion": occlusion, "height": height}
+    return {"basecolor": rgba, "metallicroughness": mr, "normal": normal, "occlusion": occlusion, "height": height, "emissive": emissive}
 
 
 def game_maps(layers, key, obj, h, w):
@@ -342,7 +345,7 @@ def atlas_images(layers, obj, slices, w, h, surfaces=None):
     rest empty (transparent colour, neutral maps), so a painter has one coherent atlas to paint on."""
     out = {"basecolor": np.zeros((h, w, 4), np.uint8), "metallicroughness": np.zeros((h, w, 3), np.uint8),
            "normal": np.zeros((h, w, 3), np.uint8), "occlusion": np.full((h, w), 255, np.uint8),
-           "height": np.full((h, w), pch.blank("height"), np.uint8)}
+           "height": np.full((h, w), pch.blank("height"), np.uint8), "emissive": np.full((h, w), pch.blank("emissive"), np.uint8)}
     out["metallicroughness"][...] = (255, pch.blank("roughness"), pch.blank("metal"))
     out["normal"][...] = (128, 128, 255)
     for sl in slices:

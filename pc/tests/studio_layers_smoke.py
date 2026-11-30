@@ -143,7 +143,7 @@ def main():
         call("delete", layer=0)
         check(saved_layers() == 0, "delete: no layers left")
         check(live("metal") == before["metal"] and live("roughness") == before["roughness"], "every layer deleted: the live maps are the game's again")
-        for op, kw in (("undo", {}), ("bake", {})):
+        for op, kw in (("undo", {}),):
             try:
                 call(op, **kw)
                 check(False, f"{op}: not built yet, must say so")

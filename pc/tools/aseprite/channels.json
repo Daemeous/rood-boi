@@ -7,6 +7,8 @@
   {"channel": "height", "layer": "Height", "blank": 128, "encoding": "gray", "seed": {"image": "height"}, "presets": true, "visible": false, "opacity": 255,
    "about": "relief: 128 is flat, brighter is raised, darker is sunk"},
   {"channel": "metal", "layer": "Metal", "blank": 0, "encoding": "gray", "seed": {"image": "metallicroughness", "plane": 2}, "presets": true, "visible": true, "opacity": 153},
-  {"channel": "roughness", "layer": "Roughness", "blank": 255, "encoding": "gray", "seed": {"image": "metallicroughness", "plane": 1}, "presets": true, "visible": false, "opacity": 255}
+  {"channel": "roughness", "layer": "Roughness", "blank": 255, "encoding": "gray", "seed": {"image": "metallicroughness", "plane": 1}, "presets": true, "visible": false, "opacity": 255},
+  {"channel": "emissive", "layer": "Emissive", "blank": 0, "encoding": "gray", "seed": {"image": "emissive"}, "presets": true, "visible": false, "opacity": 255,
+   "about": "glow strength: 0 does not glow (the colour of the glow is the texture's own, or a material layer's)"}
  ]
 }

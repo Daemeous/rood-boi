@@ -624,7 +624,12 @@ suites = ["asset_catalog", "rood_studio_smoke"]
 # ---- the material layer stack (core: ctest through pc/CMakeLists.txt; the studio's side and its file against rood-studio) ----
 [[rule]]
 paths = ["pc/src/studio_layers.*", "pc/src/material_stack*", "pc/tests/material_stack_io_test.py"]
-suites = ["studio_layers_smoke", "material_stack_io", "rood_studio_smoke"]
+suites = ["studio_layers_smoke", "material_stack_io", "material_layers_bake", "rood_studio_smoke"]
+
+# the channel table and the painter's import: the bake must write what the import writes
+[[rule]]
+paths = ["pc/tools/aseprite/channels.json", "pc/tools/paint_channels.py", "pc/tools/paint_roundtrip.py", "pc/tests/material_layers_bake_test.py"]
+suites = ["material_layers_bake"]
 
 # the one SDL-free PNG codec: the material maps' reader and writer and the stack file
 [[rule]]

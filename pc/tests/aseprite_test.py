@@ -155,7 +155,7 @@ with tempfile.TemporaryDirectory() as d:
     check(sorted(p.name for p in (pkg / "aseprite").iterdir()) == ["aaaaaaaaaa_g100.aseprite", "aaaaaaaaaa_g200.aseprite"], "an .aseprite file per material, named as the material")
     sprite = ase.read(pkg / "aseprite" / "aaaaaaaaaa_g100.aseprite")
     names = [layer.name for layer in sprite.layers]
-    check(names == ["Game colour (reference)", "Height", "Metal", "Roughness", "Material"] and (sprite.width, sprite.height) == (8, 6), f"layers bottom to top (the channel table's order) at the texture's own size: {names}")
+    check(names == ["Game colour (reference)", "Height", "Metal", "Roughness", "Emissive", "Material"] and (sprite.width, sprite.height) == (8, 6), f"layers bottom to top (the channel table's order) at the texture's own size: {names}")
     check(sprite.layer("Material").opacity == 178 and sprite.layer("Material").visible and not sprite.layer("Material").pixels.any(), "Material above them at 70%, shown, empty")
     check(sprite.layers[0].locked and np.array_equal(sprite.layers[0].pixels, base), "the game's colour is locked and is the texture")
     check(sprite.layer("Metal").opacity == 153 and sprite.layer("Metal").visible and not sprite.layer("Roughness").visible and not sprite.layer("Height").visible,
@@ -394,7 +394,7 @@ with tempfile.TemporaryDirectory() as d:
     def save_layers(path, material=None, metal=None, rough=None):
         rows = [{"name": ly.name, "pixels": ly.pixels, "locked": ly.locked, "visible": ly.visible, "opacity": ly.opacity} for ly in ase.read(path).layers]
         if material is not None:
-            rows[4]["pixels"] = material
+            rows[-1]["pixels"] = material
         if metal is not None:
             rows[2]["pixels"] = metal
         if rough is not None:
@@ -507,7 +507,7 @@ with tempfile.TemporaryDirectory() as d:
     check(any(c == "roughness" and (a[0:2, 0:3] == round(0.9 * 255)).all() for _, _, c, a in pushed[n0:]), "a changed preset file is re-read on the next message: the swatch's new values are pushed")
 
     # ---------------------------------------------------------------- the Height channel (the channel table's row; no code of its own)
-    check([r["channel"] for r in pch.ROWS] == ["height", "metal", "roughness"] and all(pch.blank(c) == b for c, b in (("height", 128), ("metal", 0), ("roughness", 255))),
+    check([r["channel"] for r in pch.ROWS] == ["height", "metal", "roughness", "emissive"] and all(pch.blank(c) == b for c, b in (("height", 128), ("metal", 0), ("roughness", 255), ("emissive", 0))),
           "the channel table: height, metal, roughness in layer order, blank values as the game's blank_value")
     hbake = d / "hbake"
     (hbake / "aaaaaaaaaa" / "@g100").mkdir(parents=True)
@@ -571,7 +571,7 @@ with tempfile.TemporaryDirectory() as d:
     hpushed = []
     hbridge.push = lambda key, obj, channel, array: hpushed.append((key, obj, channel, array.copy())) or True
     hello = hbridge.message(None, miniws.TEXT, b"hello")
-    check([x["layer"] for x in hello["layers"]] == ["Height", "Metal", "Roughness"] and hello["preset_layer"] == "Material"
+    check([x["layer"] for x in hello["layers"]] == ["Height", "Metal", "Roughness", "Emissive"] and hello["preset_layer"] == "Material"
           and next(p for p in hello["presets"] if p["name"] == "Bumpy")["about"] == "height 1", f"the bridge's greeting names the layers and each preset's values: {hello['layers']}")
     unpainted = ase.read(hbridge.folder / "aseprite" / "aaaaaaaaaa_g100.aseprite").layer("Height").pixels
     reply = hbridge.message(None, miniws.BINARY, message("Height", unpainted, 0, 0))
