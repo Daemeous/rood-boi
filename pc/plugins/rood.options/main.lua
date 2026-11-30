@@ -27,7 +27,7 @@ M.pages = {
     } },
   { id = "display", title = "Display", help = "Widescreen, scaling, the window and brightness.",
     rows = {
-      "widescreen", "aspect", "filter", "interpolate", "present_rate", "window_mode", "display", "fullscreen_mode",
+      "widescreen", "aspect", "filter", "interpolate", "present_rate", "present_pacing", "window_mode", "display", "fullscreen_mode",
       "vsync", "remember_window", "brightness", "renderer",
     } },
   { id = "graphics", title = "Graphics", help = "Lighting, resolution, anti-aliasing and the 3D picture.",
