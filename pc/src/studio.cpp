@@ -2330,7 +2330,7 @@ extern "C" void pc_studio_app_set_look(const char* name)
 }
 
 // rood-studio's own screen: the models on the left, the controls on the right, the picture between them and behind them; the pointer on the picture
-// orbits (drag) and zooms (wheel), F frames the model, T starts and stops the turntable.
+// orbits (drag), pans (middle drag) and zooms (wheel), F frames the model (and undoes a pan), T starts and stops the turntable.
 static void app_screen()
 {
     ImGuiIO& io = ImGui::GetIO();
@@ -2374,6 +2374,20 @@ static void app_screen()
         if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2)) {
             camera.yaw -= io.MouseDelta.x * 0.4f;
             camera.elevation = fmaxf(-85, fminf(85, camera.elevation + io.MouseDelta.y * 0.3f));
+            moved = true;
+        }
+        if (ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 2) && H > 0) {
+            // the picture follows the pointer: the target moves across the view, by the world size of a pixel at the target's depth
+            float yaw = (camera.yaw + num("model.facing", 0) * 360.0f / 4096) * PI_F / 180, pitch = -camera.elevation * PI_F / 180, f[3];
+            forward(yaw, pitch, f);
+            // the view's right and up (y grows downward), as the editor's camera builds them
+            float r[3] = { f[2], 0, -f[0] }, rl = sqrtf(r[0] * r[0] + r[2] * r[2]);
+            for (float& v : r)
+                v /= rl > 1e-6f ? rl : 1;
+            const float u[3] = { r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0] };
+            float pixel = 2 * camera.distance * camera.zoom * tanf(camera.fov * 0.5f * PI_F / 180) / H * num("camera.pan_speed", 1);
+            for (int k = 0; k < 3; k++)
+                camera.target[k] += (-r[k] * io.MouseDelta.x + u[k] * io.MouseDelta.y) * pixel;
             moved = true;
         }
         if (io.MouseWheel != 0) {

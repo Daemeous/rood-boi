@@ -19,6 +19,8 @@ Summoning reads the model's files from the disc image (`pc_ui_disc_read`): `OBJ/
 
 Framing: the render before measures the world-space box of what it drew (`actor_native.c`, from the bone palette and the vertices); the camera's target and distance come from it, one render later than the summon (the studio asks for that render itself). The stage grows with the camera's reach (`stage.reach`, `stage.max_scale`): a dragon is a model of 1500 units.
 
+Camera in rood-studio (the pointer over the picture): drag orbits, middle drag pans (the view follows the pointer, `camera.pan_speed`), the wheel zooms, F frames the model again (and undoes a pan), T starts and stops the turntable.
+
 A live game's hold is led (photo.cpp: the last frames replayed to M), so the render's first frame is the replay's first: the studio's scene is built there, and the replay's frames draw it (built only for the replay's last frame the room's own picture stayed on screen). The Studio window is the state line (in the studio / Leave, or Enter) and two columns that scroll on their own, the controls and the catalog (`window.controls_share`), so it works docked short and wide; RPC `studio state` reports what it drew (`window`). Proof of the live editor path: `pc/tests/studio_window_smoke.py`.
 
 ## Open in Studio (2026-11-28)
