@@ -108,12 +108,23 @@
     "color": [119, 119, 119],
     "presets": { "black": [0, 0, 0], "grey": [119, 119, 119], "white": [255, 255, 255] }
   },
+  "app": {
+    "about": "rood-studio's screen. left (the models) and right (the controls): width in font units with its min and max, open (shown); drag a column's inner edge to resize, its edge button hides it, toggle_key (Tab, Grave or F1..F12; never while typing in a field) hides or shows both; the choices are remembered in the user's overlay. edge: the drag strip's width and button: the edge button's size, in font units; picture_min: the least width the picture keeps; fit_aspect: the model's width as a share of the picture's height (a narrower picture area zooms the camera out to hold it).",
+    "left": { "width": 16, "min": 10, "max": 48, "open": true },
+    "right": { "width": 26, "min": 16, "max": 64, "open": true },
+    "toggle_key": "Tab",
+    "edge": 0.5,
+    "button": 1.6,
+    "picture_min": 12,
+    "fit_aspect": 0.5
+  },
   "layers": {
     "about": "The material layer stack (pc/src/studio_layers.cpp, RPC studio {action: layers}). id_palette: the ID colours a new layer takes, the next one no layer has; undo_limit: edits kept.",
     "id_palette": ["#e6194b", "#3cb44b", "#ffe119", "#4363d8", "#f58231", "#911eb4", "#46f0f0", "#f032e6", "#bcf60c", "#fabebe", "#008080", "#e6beff"],
     "undo_limit": 200,
-    "brush": { "about": "A brush's start values (the panel and RPC paint dabs): size in texels, hardness 0..1 (the share of the radius at full strength), flow 0..1; max_size ends the size slider.", "size": 3, "hardness": 0.8, "flow": 1, "max_size": 64 },
-    "view": { "about": "The texture view (rood-studio): zoom_step per wheel notch, max_zoom, texel lines from grid_zoom (screen pixels per texel), the Split's share of the picture for the texture, the backdrop (r, g, b 0..255), mask_alpha of the selected layer's mask over the texture.", "zoom_step": 1.2, "max_zoom": 48, "grid_zoom": 8, "split": 0.5, "background": [30, 30, 36], "mask_alpha": 0.55 },
+    "brush": { "about": "A brush's start values (the panel and RPC paint dabs): size in texels, hardness 0..1 (the share of the radius at full strength), flow 0..1; max_size ends the size slider.", "size": 3, "hardness": 0.8, "flow": 1, "max_size": 64,
+      "screen_about": "The Model view's brush (painting on the mesh): screen_radius in pixels, screen_max_radius ends the slider, screen_samples the disc samples per pixel along each axis (occlusion-aware texel lookup), screen_spacing the distance between a stroke's dabs in radii.", "screen_radius": 14, "screen_max_radius": 120, "screen_samples": 2, "screen_spacing": 0.25 },
+    "view": { "about": "The texture view (rood-studio): zoom_step per wheel notch, max_zoom, texel lines from grid_zoom (screen pixels per texel), the Split's share of the picture for the texture (the divider moves it, within split_min..split_max; remembered per user), fit the share of the picture area that the used part of a texture page fills (zoom 1), the backdrop (r, g, b 0..255), mask_alpha of the selected layer's mask over the texture.", "zoom_step": 1.2, "max_zoom": 48, "fit": 0.92, "split_min": 0.2, "split_max": 0.8, "grid_zoom": 8, "split": 0.5, "background": [30, 30, 36], "mask_alpha": 0.55 },
     "panel": { "about": "The layers panel: list_rows is the layer list's height in rows.", "list_rows": 6 }
   },
   "looks": {

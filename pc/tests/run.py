@@ -746,8 +746,11 @@ def suites(args, mode="egl"):
                       "add gives distinct ID colours, fill and a preset put the maps in the renderer's live layer and hiding or deleting the layer takes "
                       "them away again, paint changes single texels, every edit autosaves, a stack of a model that does not exist is listed unplaced "
                       "and left byte for byte as it was; the brushes (Fill island is exactly the island's rasterised texels, round dabs, a stroke is one undo entry) and "
-                      "the Texture and Split views' pictures differ from the Model view's",
+                      "the Texture and Split views' pictures differ from the Model view's; painting on the model (paint_screen: a texel on two places is painted once, "
+                      "texels seen only from behind the disc stay untouched, a stroke is one undo entry over every page, a left drag with the brush paints and "
+                      "does not orbit, with the tool Off it orbits)",
                  sources=[TESTS / "studio_layers_smoke.py", TESTS / "material_stack_io_test.py", ROOT / "pc/src/studio_layers.cpp",
+                          ROOT / "pc/src/studio_locate.cpp", ROOT / "pc/src/studio_locate.h",
                           ROOT / "pc/src/studio_brush.cpp", ROOT / "pc/src/studio_brush.h",
                           ROOT / "pc/src/studio_layers.h", ROOT / "pc/src/material_stack.cpp", ROOT / "pc/src/material_stack.h",
                           ROOT / "pc/src/material_stack_io.cpp", ROOT / "pc/src/png_io.cpp", ROOT / "pc/src/studio.cpp",

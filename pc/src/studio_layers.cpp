@@ -31,7 +31,7 @@ bool g_redraw; /* an edit was made through the panel or a stroke: the studio dra
 /* One undo entry. It keeps only what the edit touched: a whole layer (add, duplicate, delete, set, preset: before and after) or,
  * for a stroke or fill, the rectangle of the one plane (or the value and painted planes of one attribute) it changed. */
 struct Edit {
-    enum Kind { insert, remove, move, replace, rect } kind = replace;
+    enum Kind { insert, remove, move, replace, rect, group } kind = replace;
     std::string label;
     int layer = 0, to = 0; /* the layer's index (move: from, to) */
     Layer before, after;   /* insert: after; remove: before; replace: both */
@@ -39,6 +39,7 @@ struct Edit {
     Rect r = { 0, 0, 0, 0 };
     std::vector<uint8_t> b_main, a_main, b_touched, a_touched; /* rect: the plane's bytes in r (an attribute: value / painted) */
     bool b_set = false, a_set = false;                         /* rect: the attribute's `set` */
+    std::vector<Edit> parts;                                   /* group: the rect edits of one stroke on several pages */
 };
 
 /* What the studio shows and paints with (the panel's and RPC `view`'s): not part of the stack, not saved. */
@@ -49,8 +50,9 @@ struct ViewState {
     enum { off, brush, island } tool = off;
     int target = -1;  /* what the brush paints: -1 the mask, else an attribute */
     bool erase = false;
+    float radius = 14; /* the brush on the Model view: pixels */
     float size = 3, hardness = 0.8f, flow = 1, value = 0.5f; /* the brush (value: an attribute's painted value, 0..1) */
-    bool brush_set = false;
+    bool brush_set = false, radius_set = false;
     int layer = 0;    /* the selected layer */
     float zoom = 1, pan[2] = { 0, 0 }; /* the texture view: 1 fits the page; pan in window pixels */
     std::string message;
@@ -302,7 +304,7 @@ void paste(Plane& p, Rect r, const std::vector<uint8_t>& in)
 }
 
 /* Puts the edit's before (or after) state back. */
-void apply(const Edit& e, bool use_after)
+void apply(const Edit& e, bool use_after) /* (a group applies its parts) */
 {
     auto& layers = S.stack.layers;
     switch (e.kind) {
@@ -323,6 +325,10 @@ void apply(const Edit& e, bool use_after)
     case Edit::replace:
         layers[e.layer] = use_after ? e.after : e.before;
         break;
+    case Edit::group:
+        for (size_t i = 0; i < e.parts.size(); i++)
+            apply(e.parts[use_after ? i : e.parts.size() - 1 - i], use_after);
+        return;
     case Edit::rect: {
         Layer& l = layers[e.layer];
         if (e.attr < 0) {
@@ -515,6 +521,8 @@ std::string open_stack()
     S.pushed_rgb.assign(S.stack.pages.size(), 0);
     S.open = true;
     presets_loaded = false;
+    if (!V.radius_set)
+        V.radius = S.src.screen_radius, V.radius_set = true;
     if (!V.brush_set)
         V.size = S.src.brush_size, V.hardness = S.src.brush_hardness, V.flow = S.src.brush_flow, V.brush_set = true;
     V.page = std::min(V.page, (int)S.stack.pages.size() - 1);
@@ -648,6 +656,8 @@ std::string plane_reply(const Json& params, const uint8_t* data, int w, int h, c
     return "";
 }
 
+void used_area(int page, float out[4]); /* (below: the texels the model's textures use on a page) */
+
 std::string view_rpc(const Json& p, std::string* result)
 {
     if (std::string v = text(p, "view"); !v.empty()) {
@@ -688,6 +698,8 @@ std::string view_rpc(const Json& p, std::string* result)
         V.layer = std::max(0, S.open ? std::min((int)v, std::max((int)S.stack.layers.size() - 1, 0)) : (int)v);
     if (number(p, "size", &v))
         V.size = (float)std::max(v, 0.0), V.brush_set = true;
+    if (number(p, "radius", &v))
+        V.radius = (float)std::max(v, 0.0), V.radius_set = true;
     if (number(p, "hardness", &v))
         V.hardness = (float)std::min(std::max(v, 0.0), 1.0), V.brush_set = true;
     if (number(p, "flow", &v))
@@ -711,10 +723,20 @@ std::string view_rpc(const Json& p, std::string* result)
     j.set("layer", Json::num(V.layer));
     j.set("erase", Json::boolean_(V.erase));
     j.set("size", Json::num(V.size));
+    j.set("radius", Json::num(V.radius));
     j.set("hardness", Json::num(V.hardness));
     j.set("flow", Json::num(V.flow));
     j.set("value", Json::num(V.value));
     j.set("zoom", Json::num(V.zoom));
+    j.set("split", Json::num(S.src.view_split));
+    if (S.open) { /* the part of the page the texture view frames at zoom 1 */
+        float area[4];
+        used_area(V.page, area);
+        Json a = Json::array();
+        for (float v : area)
+            a.items.push_back(Json::num(v));
+        j.set("area", a);
+    }
     *result = ",\"view\":" + compact(j);
     return "";
 }
@@ -816,26 +838,12 @@ std::string brush_texels(const Json& p, int page, bool fill, double value, std::
     return "";
 }
 
-std::string op_paint(const Json& p, bool fill, Edit* rec)
+/* Paints `list` ((x, y, coverage) on page pi) into layer li's mask (a < 0) or attribute a, refreshes the maps and describes the change in *rec
+ * (rec->label empty: no texel changed, or the change joined *join, the earlier edit of the same stroke on the same layer, page and plane). */
+void paint_page(int li, int pi, int a, bool erase, double value, const std::vector<std::array<int, 3>>& list, bool soft, bool fill, Edit* join, Edit* rec,
+    bool assign = false /* a mask texel takes exactly the value, up or down: an external painter's strokes */)
 {
-    int li, pi;
-    if (std::string e = layer_index(p, &li); !e.empty())
-        return e;
-    if (std::string e = page_index(p, &pi); !e.empty())
-        return e;
     Layer& l = S.stack.layers[li];
-    std::string target = text(p, "target");
-    int a = -1;
-    if (target != "mask" && !attr_of(target, &a))
-        return "target: mask, roughness, metal, height or emissive";
-    bool erase = flag(p, "erase", false);
-    double value = 255;
-    number(p, "value", &value);
-    std::vector<std::array<int, 3>> list;
-    bool soft = false;
-    if (std::string e = brush_texels(p, pi, fill, value, &list, &soft); !e.empty())
-        return e;
-    const bool assign = flag(p, "set", false); /* (a mask texel takes exactly the value, up or down: an external painter's strokes) */
     Plane& mask = l.mask[pi];
     const Plane b_main = a < 0 ? mask : l.attr[a].value[pi], b_touched = a < 0 ? Plane() : l.attr[a].touched[pi];
     const bool b_set = a < 0 ? false : l.attr[a].set;
@@ -864,46 +872,142 @@ std::string op_paint(const Json& p, bool fill, Edit* rec)
             touch(t[0], t[1], t[2]);
         }
     }
-    S.last_changed = x1 < 0 ? 0 : (int)list.size();
+    S.last_changed += x1 < 0 ? 0 : (int)list.size();
     if (a >= 0 && x1 >= 0 && !erase)
         l.attr[a].set = true;
-    if (x1 >= 0) {
-        Rect r = { x0, y0, x1 - x0 + 1, y1 - y0 + 1 };
-        refresh(pi, r);
-        rec->kind = Edit::rect, rec->layer = li, rec->page = pi, rec->attr = a, rec->r = r, rec->b_set = b_set;
-        crop(b_main, r, &rec->b_main);
-        crop(a < 0 ? mask : l.attr[a].value[pi], r, &rec->a_main);
+    if (x1 < 0) {
+        rec->label.clear(); /* (no texel changed: no entry) */
+        return;
+    }
+    Rect r = { x0, y0, x1 - x0 + 1, y1 - y0 + 1 };
+    refresh(pi, r);
+    rec->kind = Edit::rect, rec->layer = li, rec->page = pi, rec->attr = a, rec->r = r, rec->b_set = b_set;
+    crop(b_main, r, &rec->b_main);
+    crop(a < 0 ? mask : l.attr[a].value[pi], r, &rec->a_main);
+    if (a >= 0) {
+        crop(b_touched, r, &rec->b_touched);
+        crop(l.attr[a].touched[pi], r, &rec->a_touched);
+        rec->a_set = l.attr[a].set;
+    }
+    rec->label = std::string(fill ? "Fill " : "Paint ") + (a < 0 ? "mask" : attr_name((Attr)a)) + " of " + l.name;
+    /* a stroke's later dabs join its first edit: one undo entry for the whole drag */
+    if (join && join->kind == Edit::rect && join->layer == li && join->page == pi && join->attr == a) {
+        Edit& prev = *join;
+        Rect u = { std::min(prev.r.x, r.x), std::min(prev.r.y, r.y), 0, 0 };
+        u.w = std::max(prev.r.x + prev.r.w, r.x + r.w) - u.x, u.h = std::max(prev.r.y + prev.r.h, r.y + r.h) - u.y;
+        Edit merged = *rec;
+        merged.label = prev.label, merged.r = u, merged.b_set = prev.b_set;
+        Plane before = b_main;
+        paste(before, prev.r, prev.b_main);
+        crop(before, u, &merged.b_main);
+        crop(a < 0 ? mask : l.attr[a].value[pi], u, &merged.a_main);
         if (a >= 0) {
-            crop(b_touched, r, &rec->b_touched);
-            crop(l.attr[a].touched[pi], r, &rec->a_touched);
-            rec->a_set = l.attr[a].set;
+            Plane before_t = b_touched;
+            paste(before_t, prev.r, prev.b_touched);
+            crop(before_t, u, &merged.b_touched);
+            crop(l.attr[a].touched[pi], u, &merged.a_touched);
         }
-        rec->label = std::string(fill ? "Fill " : "Paint ") + (a < 0 ? "mask" : attr_name((Attr)a)) + " of " + l.name;
-        /* a stroke's later dabs join its first edit: one undo entry for the whole drag */
-        if (text(p, "stroke") == "continue" && S.stroke_open && !S.undo.empty()) {
-            Edit& prev = S.undo.back();
-            if (prev.kind == Edit::rect && prev.layer == li && prev.page == pi && prev.attr == a) {
-                Rect u = { std::min(prev.r.x, r.x), std::min(prev.r.y, r.y), 0, 0 };
-                u.w = std::max(prev.r.x + prev.r.w, r.x + r.w) - u.x, u.h = std::max(prev.r.y + prev.r.h, r.y + r.h) - u.y;
-                Edit merged = *rec;
-                merged.label = prev.label, merged.r = u, merged.b_set = prev.b_set;
-                Plane before = b_main;
-                paste(before, prev.r, prev.b_main);
-                crop(before, u, &merged.b_main);
-                crop(a < 0 ? mask : l.attr[a].value[pi], u, &merged.a_main);
-                if (a >= 0) {
-                    Plane before_t = b_touched;
-                    paste(before_t, prev.r, prev.b_touched);
-                    crop(before_t, u, &merged.b_touched);
-                    crop(l.attr[a].touched[pi], u, &merged.a_touched);
-                }
-                prev = std::move(merged);
-                rec->label.clear(); /* (already in the history) */
-            }
+        prev = std::move(merged);
+        rec->label.clear(); /* (already in the history) */
+    }
+}
+
+std::string op_paint(const Json& p, bool fill, Edit* rec)
+{
+    int li, pi;
+    if (std::string e = layer_index(p, &li); !e.empty())
+        return e;
+    if (std::string e = page_index(p, &pi); !e.empty())
+        return e;
+    std::string target = text(p, "target");
+    int a = -1;
+    if (target != "mask" && !attr_of(target, &a))
+        return "target: mask, roughness, metal, height or emissive";
+    bool erase = flag(p, "erase", false);
+    double value = 255;
+    number(p, "value", &value);
+    std::vector<std::array<int, 3>> list;
+    bool soft = false;
+    if (std::string e = brush_texels(p, pi, fill, value, &list, &soft); !e.empty())
+        return e;
+    S.last_changed = 0;
+    Edit* join = text(p, "stroke") == "continue" && S.stroke_open && !S.undo.empty() ? &S.undo.back() : nullptr;
+    paint_page(li, pi, a, erase, value, list, soft, fill, join, rec, flag(p, "set", false));
+    return "";
+}
+
+/* RPC paint_screen {layer, target, x, y, radius, [points: [[x, y], ...]], hardness, flow, value, erase, stroke}: the brush disc on the Model view,
+ * its texels (studio_locate::texels_in_disc: what the pointer sees, occlusion-aware, each texel once) on every page they lie on; a stroke's
+ * pages share one undo entry (a group). */
+std::string op_paint_screen(const Json& p, bool continuing, Edit* rec)
+{
+    int li;
+    if (std::string e = layer_index(p, &li); !e.empty())
+        return e;
+    std::string target = text(p, "target");
+    int a = -1;
+    if (target != "mask" && !attr_of(target, &a))
+        return "target: mask, roughness, metal, height or emissive";
+    bool erase = flag(p, "erase", false);
+    double value = 255, radius = V.radius, hard = V.hardness, flow = V.flow;
+    number(p, "value", &value), number(p, "radius", &radius), number(p, "hardness", &hard), number(p, "flow", &flow);
+    std::vector<std::array<double, 2>> points;
+    if (const Json* pts = p.get("points")) {
+        if (pts->type != Json::Array)
+            return "points: [[x, y], ...] in window pixels";
+        for (const Json& q : pts->items) {
+            if (q.type != Json::Array || q.items.size() < 2)
+                return "points: [[x, y], ...] in window pixels";
+            points.push_back({ q.items[0].number, q.items[1].number });
         }
     } else {
-        rec->label.clear(); /* (no texel changed: no entry) */
+        double x, y;
+        if (!number(p, "x", &x) || !number(p, "y", &y))
+            return "paint_screen needs x and y (window pixels of the picture), or points";
+        points.push_back({ x, y });
     }
+    /* texels by stack page: (x, y) -> strongest coverage over the points */
+    std::map<int, std::map<std::pair<int, int>, int>> by_page;
+    for (const auto& pt : points) {
+        std::vector<studio_locate::DiscTexel> texels;
+        std::string why;
+        if (!studio_layers_screen_texels(S.src.key, (float)pt[0], (float)pt[1], (float)radius, (float)hard, &texels, &why))
+            return why;
+        for (const studio_locate::DiscTexel& t : texels)
+            for (int sp = 0; sp < (int)S.source_page.size(); sp++) {
+                const PageSource& ps = S.src.pages[S.source_page[sp]];
+                if (ps.page == t.page && ps.clut == t.clut) {
+                    int& c = by_page[sp][{ t.x, t.y }];
+                    c = std::max(c, t.cover);
+                }
+            }
+    }
+    S.last_changed = 0;
+    Edit group;
+    group.kind = Edit::group;
+    Edit* prev = continuing && S.stroke_open && !S.undo.empty() && S.undo.back().kind == Edit::group ? &S.undo.back() : nullptr;
+    for (const auto& pg : by_page) {
+        std::vector<std::array<int, 3>> list;
+        for (const auto& kv : pg.second)
+            list.push_back({ kv.first.first, kv.first.second, (int)lround(kv.second * std::min(std::max(flow, 0.0), 1.0)) });
+        Edit* join = nullptr;
+        if (prev)
+            for (Edit& part : prev->parts)
+                if (part.page == pg.first && part.layer == li && part.attr == a)
+                    join = &part;
+        Edit part;
+        paint_page(li, pg.first, a, erase, value, list, true, false, join, &part);
+        if (part.label.empty())
+            continue;
+        if (prev)
+            prev->parts.push_back(std::move(part));
+        else
+            group.parts.push_back(std::move(part));
+    }
+    if (!group.parts.empty())
+        group.label = group.parts.front().label, *rec = std::move(group);
+    else
+        rec->label.clear();
     return "";
 }
 
@@ -1070,7 +1174,7 @@ std::string rpc(const Json& params, std::string* result)
         return view_rpc(params, result);
     if (!S.open)
         return "no stack is open: layers {op: open} first (the summoned model's stack)";
-    if (op != "paint" && op != "fill")
+    if (op != "paint" && op != "fill" && op != "paint_screen")
         S.stroke_open = false;
     if (op != "get" && op != "summary" && op != "get_plane" && op != "uv_tris")
         g_redraw = true;
@@ -1176,6 +1280,24 @@ std::string rpc(const Json& params, std::string* result)
                 error = commit();
             }
         }
+    } else if (op == "paint_screen") {
+        const std::string stroke = text(params, "stroke");
+        if (stroke == "end") {
+            S.stroke_open = false;
+            error = commit();
+        } else {
+            Edit rec;
+            if (std::string e = op_paint_screen(params, stroke == "continue", &rec); !e.empty())
+                return e;
+            if (!rec.label.empty())
+                record(std::move(rec));
+            if (!stroke.empty()) {
+                S.stroke_open = true;
+                S.dirty = true;
+            } else {
+                error = commit();
+            }
+        }
     } else if (op == "uv_tris") { /* the model's triangles on a page, as [u0, v0, u1, v1, u2, v2] each (what Fill island works from) */
         int pi;
         if (std::string e = page_index(params, &pi); !e.empty())
@@ -1230,7 +1352,7 @@ std::string rpc(const Json& params, std::string* result)
         *result = ",\"label\":" + compact(Json::str(label)) + ",\"layers\":" + summary();
         return S.save_error.empty() ? "" : "the edit is made but the stack could not be saved: " + S.save_error;
     } else {
-        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, fill, uv_tris, get_plane, view, bake, undo, redo";
+        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, paint_screen, fill, uv_tris, get_plane, view, bake, undo, redo";
     }
     *result = ",\"layers\":" + summary();
     return error;
@@ -1303,14 +1425,34 @@ void ensure_texture()
 struct Geometry {
     float x0, y0, x1, y1, scale, ox, oy; /* the texture's rectangle in the window; origin of texel (0, 0) */
 };
+/* The texels of the page the model's textures lie on (the boxes of its slices together), as [u0, v0, u1, v1) in texels; the whole page when it has none. */
+void used_area(int page, float out[4])
+{
+    out[0] = out[1] = 0, out[2] = out[3] = PAGE;
+    if (page < 0 || page >= (int)S.source_page.size())
+        return;
+    const std::vector<Slice>& slices = S.src.pages[S.source_page[page]].slices;
+    if (slices.empty())
+        return;
+    out[0] = out[1] = (float)PAGE, out[2] = out[3] = 0;
+    for (const Slice& s : slices) {
+        out[0] = std::min(out[0], (float)s.box[0]), out[1] = std::min(out[1], (float)s.box[1]);
+        out[2] = std::max(out[2], (float)s.box[2] + 1), out[3] = std::max(out[3], (float)s.box[3] + 1);
+    }
+}
+
 Geometry geometry(float x0, float y0, float x1, float y1)
 {
     Geometry g;
     g.x0 = x0, g.y0 = y0, g.x1 = x1, g.y1 = y1;
-    float fit = std::min(x1 - x0, y1 - y0) * 0.92f / PAGE;
+    /* zoom 1 frames the page's used part (the boxes of the model's textures on it), so a small texture is not left in a corner */
+    float area[4];
+    used_area(V.page, area);
+    const float aw = std::max(area[2] - area[0], 1.0f), ah = std::max(area[3] - area[1], 1.0f);
+    float fit = std::min((x1 - x0) / aw, (y1 - y0) / ah) * S.src.view_fit;
     g.scale = fit * V.zoom;
-    g.ox = (x0 + x1) * 0.5f + V.pan[0] - PAGE * 0.5f * g.scale;
-    g.oy = (y0 + y1) * 0.5f + V.pan[1] - PAGE * 0.5f * g.scale;
+    g.ox = (x0 + x1) * 0.5f + V.pan[0] - (area[0] + aw * 0.5f) * g.scale;
+    g.oy = (y0 + y1) * 0.5f + V.pan[1] - (area[1] + ah * 0.5f) * g.scale;
     return g;
 }
 
@@ -1386,6 +1528,77 @@ bool split_start(float x0, float x1, float* texture_x0)
     return true;
 }
 
+bool model_brush(float x0, float y0, float x1, float y1, bool pointer_free)
+{
+    static bool stroking;
+    static float last_x, last_y;
+    ImGuiIO& io = ImGui::GetIO();
+    auto end = [&] {
+        if (stroking) {
+            Json j = Json::object();
+            j.set("stroke", Json::str("end"));
+            call("paint_screen", j);
+            stroking = false;
+        }
+    };
+    if (!S.open || V.view == ViewState::texture || V.tool != ViewState::brush) {
+        end();
+        return false;
+    }
+    if (V.view == ViewState::split)
+        x1 = x0 + (x1 - x0) * (1 - S.src.view_split);
+    const ImVec2 m = io.MousePos;
+    const bool inside = m.x >= x0 && m.x < x1 && m.y >= y0 && m.y < y1 && pointer_free;
+    const bool layer_ok = V.layer >= 0 && V.layer < (int)S.stack.layers.size();
+    if (stroking && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        end();
+        return false;
+    }
+    if (inside || stroking) { /* the brush under the pointer: its rim, and the full-strength core */
+        ImDrawList* d = ImGui::GetForegroundDrawList();
+        const ImU32 rim = io.KeyAlt ? IM_COL32(255, 255, 255, 70) : IM_COL32(255, 255, 255, 220);
+        d->AddCircle(m, std::max(V.radius, 0.5f), rim, 48);
+        if (V.hardness < 1 && V.radius > 4)
+            d->AddCircle(m, V.radius * V.hardness, IM_COL32(255, 255, 255, 80), 48);
+    }
+    auto base = [&]() {
+        Json j = layer_params(V.layer);
+        j.set("target", Json::str(V.target < 0 ? "mask" : attr_name((Attr)V.target))), j.set("erase", Json::boolean_(V.erase));
+        j.set("radius", Json::num(V.radius)), j.set("hardness", Json::num(V.hardness)), j.set("flow", Json::num(V.flow));
+        j.set("value", Json::num(V.target < 0 ? 255 : V.value * 255));
+        return j;
+    };
+    auto point = [](float x, float y) {
+        Json p = Json::array();
+        p.items.push_back(Json::num(x)), p.items.push_back(Json::num(y));
+        return p;
+    };
+    if (inside && !io.KeyAlt && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (!layer_ok) {
+            V.message = "add a layer first (Add in the Layers panel)";
+        } else {
+            Json j = base();
+            j.set("x", Json::num(m.x)), j.set("y", Json::num(m.y)), j.set("stroke", Json::str("begin"));
+            std::string e = call("paint_screen", j);
+            stroking = e.empty() || e.rfind("the studio has no picture", 0) != 0;
+            last_x = m.x, last_y = m.y;
+            if (!e.empty())
+                stroking = false;
+        }
+    } else if (stroking && layer_ok && (m.x != last_x || m.y != last_y)) {
+        float len = hypotf(m.x - last_x, m.y - last_y), gap = std::max(1.0f, V.radius * S.src.screen_spacing);
+        int steps = std::min(200, std::max(1, (int)ceilf(len / gap)));
+        Json pts = Json::array();
+        for (int i = 1; i <= steps; i++)
+            pts.items.push_back(point(last_x + (m.x - last_x) * i / steps, last_y + (m.y - last_y) * i / steps));
+        Json j = base();
+        j.set("points", pts), j.set("stroke", Json::str("continue"));
+        if (call("paint_screen", j).empty()) /* (no picture yet after the last dab: the same stretch is tried again) */
+            last_x = m.x, last_y = m.y;
+    }
+    return stroking || !io.KeyAlt;
+}
+
 bool take_redraw()
 {
     bool r = g_redraw;
@@ -1410,6 +1623,32 @@ bool viewport(float x0, float y0, float x1, float y1, bool pointer_free)
     d->AddRectFilled(ImVec2(tx0, y0), ImVec2(x1, y1), IM_COL32((int)(bgc[0] * 255), (int)(bgc[1] * 255), (int)(bgc[2] * 255), 255));
     Geometry g = geometry(tx0, y0, x1, y1);
     draw_texture(d, g);
+    if (V.view == ViewState::split) { /* the divider between the model and the texture: drag to move it */
+        const float strip = std::max(6.0f, ImGui::GetFontSize() * 0.5f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+        ImGui::SetNextWindowPos(ImVec2(tx0 - strip * 0.5f, y0));
+        ImGui::SetNextWindowSize(ImVec2(strip, y1 - y0));
+        static bool dragging;
+        if (ImGui::Begin("rood-studio split divider", nullptr,
+                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar
+                    | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+            ImGui::InvisibleButton("##divide", ImVec2(strip, y1 - y0));
+            const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
+            if (hot)
+                ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+            if (ImGui::IsItemActive()) {
+                dragging = true;
+                S.src.view_split = std::min(std::max(1 - (io.MousePos.x - x0) / std::max(x1 - x0, 1.0f), S.src.view_split_min), S.src.view_split_max);
+            } else if (dragging) {
+                dragging = false;
+                studio_layers_user_set("layers.view.split", S.src.view_split);
+            }
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(tx0 - (hot ? 1.5f : 0.5f), y0), ImVec2(tx0 + (hot ? 1.5f : 0.5f), y1), hot ? IM_COL32(110, 170, 255, 220) : IM_COL32(255, 255, 255, 60));
+        }
+        ImGui::End();
+        ImGui::PopStyleVar(2);
+    }
     const ImVec2 m = io.MousePos;
     const bool inside = m.x >= tx0 && m.x < x1 && m.y >= y0 && m.y < y1;
     const bool over = inside && pointer_free;
@@ -1594,8 +1833,13 @@ void panel(bool paint_tools)
         ImGui::SameLine();
         ImGui::RadioButton("Fill island", &tool, ViewState::island);
         V.tool = (decltype(V.tool))tool;
-        if (V.tool != ViewState::off && V.view == ViewState::model) {
-            ImGui::TextColored(ImVec4(1, 0.8f, 0.4f, 1), "Painting on the model is not built yet: switch to Texture.");
+        if (V.tool == ViewState::island && V.view == ViewState::model)
+            ImGui::TextColored(ImVec4(1, 0.8f, 0.4f, 1), "Fill island works on the Texture view: switch to Texture or Split.");
+        else if (V.tool == ViewState::brush && V.view != ViewState::texture)
+            ImGui::TextDisabled("Left paints the model; Alt+left orbits, middle pans, wheel zooms.");
+        if (V.view != ViewState::texture) {
+            ImGui::SetNextItemWidth(-unit * 5);
+            ImGui::SliderFloat("Radius", &V.radius, 1, S.src.screen_max_radius, "%.0f px", ImGuiSliderFlags_Logarithmic);
         }
         ImGui::SetNextItemWidth(-unit * 5);
         ImGui::SliderFloat("Size", &V.size, 1, S.src.brush_max_size, "%.1f texels", ImGuiSliderFlags_Logarithmic);

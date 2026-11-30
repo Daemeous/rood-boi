@@ -339,6 +339,273 @@ def main():
         call("delete", layer=0)
         check(saved_layers() == 0, "the view test layer is gone: no layers")
 
+        # ---- painting on the model (plan Task 7): the brush disc on the picture, occlusion-aware, a texel once, the stroke with the mouse
+        call("add", name="model paint")
+        mp = 0
+
+        def studio(**kw):
+            return g.call("studio", **kw)
+
+        def ready():
+            """Waits for a picture whose capture is valid (a locate asks for a new render; a paint needs the newest picture's triangles)."""
+            for _ in range(200):
+                g.wait_presents(2)
+                if studio()["capture"]["valid"]:
+                    return
+            raise SystemExit("the studio's capture did not become valid")
+
+        def mask_dict(layer, page=0):
+            out = {}
+            for ry in (0, 128):
+                for rx in (0, 128):
+                    w, h, d = plane(call("get_plane", layer=layer, target="mask", page=page, rect=[rx, ry, 128, 128]))
+                    for i, v in enumerate(d):
+                        if v:
+                            out[(rx + i % w, ry + i // w)] = v
+            return out
+
+        def clear_mask():
+            for pi in range(len(call("get")["layers"]["pages"])):
+                call("fill", layer=mp, target="mask", page=pi, value=255, rect=[0, 0, 256, 256], erase=True)
+
+        def all_masks():
+            return {pi: mask_dict(mp, pi) for pi in range(len(call("get")["layers"]["pages"]))}
+
+        def texel_of(p):
+            return (p["page"], p["clut"], p["x"], p["y"])
+
+        labels = [pg["label"] for pg in call("get")["layers"]["pages"]]
+        call("view", view="model", tool="off")
+        g.wait_presents(4)
+        found = {}
+        for y in range(60, 700, 20):
+            for x in range(230, 720, 10):
+                pk = studio(action="pick", x=x, y=y, tell=False)["pick"]
+                if pk.get("hit") and texel_of(pk) not in found:
+                    found[texel_of(pk)] = (x, y, pk)
+        if not check(len(found) > 40, f"model painting: {len(found)} texels are found by picks over the picture"):
+            return 1
+
+        def page_of(pk):
+            for i, lab in enumerate(labels):
+                if lab.endswith(f"_p{pk['page']}_c{pk['clut']:04x}"):
+                    return i
+            return None
+
+        # shared_texel_painted_once: a texel on two places of the picture, both under the brush at flow 0.5: 128, not 192
+        shared = None
+        for texel, (x, y, pk) in list(found.items()):
+            if page_of(pk) is None:
+                continue
+            ready()
+            vis = [h for h in studio(action="locate", page=pk["page"], clut=pk["clut"], x=pk["x"], y=pk["y"])["locate"]["hits"] if h["visible"] and h["screen"]]
+            if len(vis) >= 2 and max(abs(vis[0]["screen"][0] - v["screen"][0]) + abs(vis[0]["screen"][1] - v["screen"][1]) for v in vis) > 12:
+                shared = (texel, pk, vis)
+                break
+        studio(action="locate", clear=True)
+        ready()
+        if check(shared is not None, "model painting: a texel the picture shows in two places is found"):
+            texel, pk, vis = shared
+            clear_mask()
+            call("paint_screen", layer=mp, target="mask", points=[[v["screen"][0], v["screen"][1]] for v in vis], radius=1, hardness=1, flow=0.5)
+            m = mask_dict(mp, page_of(pk))
+            got = m.get((pk["x"], pk["y"]), 0)
+            check(abs(got - 128) <= 1, f"shared_texel_painted_once: texel {texel} on {len(vis)} places, flow 0.5 over each: {got} (128, not 192)")
+
+        # occluded_texels_unpainted: a disc over the middle of the picture paints what is visible there and nothing only seen from behind
+        xs = sorted(v[0] for v in found.values())
+        ys = sorted(v[1] for v in found.values())
+        cx, cy, radius = xs[len(xs) // 2], ys[len(ys) // 2], 45
+        clear_mask()
+        call("paint_screen", layer=mp, target="mask", x=cx, y=cy, radius=radius, hardness=1, flow=1)
+        painted = all_masks()
+        total = sum(len(v) for v in painted.values())
+        check(total > 10, f"paint_screen: a disc of {radius} px paints {total} texels")
+        candidates = []
+        for pi in range(len(labels)):
+            flat = call("uv_tris", page=pi)["tris"]
+            for t in [flat[i:i + 6] for i in range(0, len(flat), 6)][::3][:200]:
+                candidates.append((pi, (t[0] + t[2] + t[4]) // 3, (t[1] + t[3] + t[5]) // 3))
+        wrong, hidden_unpainted, visible_painted, tested = [], 0, 0, 0
+        for pi, x, y in candidates:
+            ready()
+            hits = studio(action="locate", label=labels[pi], x=x, y=y)["locate"]["hits"]
+            on = [h for h in hits if h["screen"]]
+            if not on:
+                continue
+            tested += 1
+            dist = [((h["screen"][0] - cx) ** 2 + (h["screen"][1] - cy) ** 2) ** 0.5 for h in on]
+            sure = any(h["visible"] and d <= radius - 3 for h, d in zip(on, dist))
+            maybe = any(h["visible"] and d <= radius + 3 for h, d in zip(on, dist))
+            behind = any(not h["visible"] and d <= radius - 3 for h, d in zip(on, dist))
+            is_painted = (x, y) in painted[pi]
+            if sure and not is_painted:
+                wrong.append(("visible in the disc, unpainted", pi, x, y))
+            if not maybe and is_painted:
+                wrong.append(("not visible in the disc, painted", pi, x, y))
+            visible_painted += sure and is_painted
+            hidden_unpainted += behind and not maybe and not is_painted
+        studio(action="locate", clear=True)
+        ready()
+        check(not wrong, f"occluded_texels_unpainted: {tested} texels tested, {visible_painted} visible ones painted, {hidden_unpainted} seen only from behind left untouched ({wrong[:3]})")
+        check(hidden_unpainted >= 1, "occluded_texels_unpainted: the test has texels behind the disc (not vacuous)")
+
+        # a stroke is one undo entry, over every page it reaches
+        clear_mask()
+        depth = call("get")["layers"]["undo_depth"]
+        call("paint_screen", layer=mp, target="mask", x=cx - 40, y=cy, radius=14, stroke="begin")
+        call("paint_screen", layer=mp, target="mask", points=[[cx - 20, cy], [cx, cy + 20]], radius=14, stroke="continue")
+        call("paint_screen", stroke="end")
+        after = sum(len(v) for v in all_masks().values())
+        check(call("get")["layers"]["undo_depth"] == depth + 1 and after > 0, f"paint_screen stroke: {after} texels, one undo entry")
+        call("undo")
+        check(sum(len(v) for v in all_masks().values()) == 0, "undo of a model stroke takes every texel back (all pages)")
+        call("redo")
+        check(sum(len(v) for v in all_masks().values()) == after, "redo of a model stroke puts them back")
+        clear_mask()
+
+        # the mouse: with the brush the left drag paints and the camera stays; with the tool off it orbits; the pictures differ where painted
+        view_dir = args.out / "views"
+        view_dir.mkdir(exist_ok=True)
+
+        def mshot(name):
+            pth = view_dir / f"{name}.ppm"
+            pth.unlink(missing_ok=True)
+            g.call("present_dump", path=str(pth))
+            rood_rpc.wait_for_file(pth, 30)
+            w, h, data = ppm(pth)
+            a = np.frombuffer(data, np.uint8).reshape(h, w, 3)
+            Image.fromarray(a).save(view_dir / f"{name}.png")
+            pth.unlink()
+            return a
+
+        def drag(a, b):
+            g.call("system", mouse=[a[0], a[1]], button=1, down=False)
+            g.wait_presents(3)
+            g.call("system", mouse=[a[0], a[1]], button=1, down=True)
+            g.wait_presents(3)
+            for k in range(1, 5):
+                g.call("system", mouse=[a[0] + (b[0] - a[0]) * k / 4, a[1] + (b[1] - a[1]) * k / 4], button=0, wheel=0)
+                g.wait_presents(2)
+            g.call("system", mouse=[b[0], b[1]], button=1, down=False)
+            g.wait_presents(3)
+
+        left = min(v[0] for v in found.values())
+        right = max(v[0] for v in found.values())
+        call("preset", layer=mp, id="worn_steel")
+        g.wait_presents(4)
+        yaw0 = studio()["camera"]["yaw"]
+        before_pic = mshot("model_before")
+        call("view", view="model", tool="brush", target="mask", radius=14, hardness=1, flow=1, erase=False)
+        g.wait_presents(2)
+        arm_y = ys[len(ys) // 2]
+        drag((left + 6, arm_y - 30), (left + 8, arm_y + 30))
+        g.wait_presents(4)
+        check(abs(studio()["camera"]["yaw"] - yaw0) < 1e-6, "a left drag with the brush active leaves the camera yaw alone")
+        painted_mouse = sum(len(v) for v in all_masks().values())
+        check(painted_mouse > 5, f"a left drag with the brush active paints the model ({painted_mouse} texels)")
+        g.call("system", mouse=[5, 5], button=1, down=False)  # (the pointer off the picture: no brush disc drawn)
+        g.wait_presents(4)
+        after_pic = mshot("model_after")
+        diff = np.abs(after_pic.astype(int) - before_pic.astype(int)).max(axis=2) > 12
+        diff[:, :200] = False  # (the panels at the sides are not the picture)
+        diff[:, 670:] = False
+        yy, xx = np.nonzero(diff)
+        check(diff.sum() > 100 and len(xx) and xx.min() >= left - 30,
+              f"the lit Model picture changes where it was painted ({int(diff.sum())} pixels, x {xx.min() if len(xx) else None}..{xx.max() if len(xx) else None})")
+        # the other arm too, for the owner's picture
+        drag((right - 8, arm_y - 30), (right - 6, arm_y + 30))
+        g.call("system", mouse=[5, 5], button=1, down=False)
+        g.wait_presents(4)
+        mshot("model_after_both")
+        call("view", tool="off")
+        g.wait_presents(2)
+        drag((cx - 30, cy), (cx + 30, cy))
+        g.wait_presents(3)
+        check(abs(studio()["camera"]["yaw"] - yaw0) > 1, "a left drag with the tool Off orbits the camera as before")
+        studio(action="camera", yaw=yaw0)
+        call("delete", layer=mp)
+        check(saved_layers() == 0, "the model painting layer is gone: no layers")
+
+        # ---- the studio's screen (owner feedback): columns are data, resize by their edge, hide by button or Tab, the Split divider, the texture's used area
+        user_overlay = work / "studio.json"
+
+        def remembered(path):
+            try:
+                node = json.loads(user_overlay.read_text())
+            except Exception:
+                return None
+            for part in path.split("."):
+                if not isinstance(node, dict) or part not in node:
+                    return None
+                node = node[part]
+            return node
+
+        def app():
+            return studio()["app"]
+
+        def key(name):
+            g.call("system", key=name, down=True)
+            g.wait_presents(2)
+            g.call("system", key=name, down=False)
+            g.wait_presents(3)
+
+        data = json.loads((ROOT / "pc/assets/studio/studio.json").read_text())["app"]
+        a0 = app()
+        unit = a0["left"]["px"] / data["left"]["width"]
+        check(a0["left"]["open"] and a0["right"]["open"] and abs(a0["right"]["px"] - data["right"]["width"] * unit) < 1.5,
+              f"columns: widths are studio.json app.left/right.width in font units ({a0['left']['px']:.0f} and {a0['right']['px']:.0f} px)")
+        H = 720
+        edge = 960 - a0["right"]["px"]
+        drag((edge, 520), (edge - 70, 520))
+        g.wait_presents(3)
+        a1 = app()
+        check(abs(a1["right"]["px"] - (a0["right"]["px"] + 70)) <= 3, f"columns: dragging the controls' inner edge 70 px left makes it 70 px wider ({a0['right']['px']:.0f} -> {a1['right']['px']:.0f})")
+        check(remembered("app.right.width") is not None and abs(remembered("app.right.width") * unit - a1["right"]["px"]) < 1.5, "columns: the width is remembered in the user's overlay")
+        check(abs(a1["shift"] - (a0["shift"] - 35)) <= 3, f"columns: the camera follows the picture area ({a0['shift']:.0f} -> {a1['shift']:.0f} px of shift)")
+        g.call("system", mouse=[5, 5], button=1, down=False)
+        g.wait_presents(2)
+        # the left column's button: on its edge, a third of the way down
+        click = (a1["left"]["px"] + 8, H * 0.33 + 12)
+        g.call("system", mouse=list(click), button=1, down=False)
+        g.wait_presents(3)
+        g.call("system", mouse=list(click), button=1, down=True)
+        g.wait_presents(2)
+        g.call("system", mouse=list(click), button=1, down=False)
+        g.wait_presents(4)
+        a2 = app()
+        check(not a2["left"]["open"] and a2["left"]["px"] == 0 and a2["right"]["open"] and remembered("app.left.open") is False,
+              "columns: the edge button hides the models column and remembers it")
+        g.call("system", mouse=[5, 5], button=1, down=False)
+        key("tab")
+        a3 = app()
+        check(not a3["left"]["open"] and not a3["right"]["open"] and abs(a3["shift"]) < 1.5 and a3["fit"] == 1,
+              f"columns: Tab hides both, the picture is the whole window (shift {a3['shift']:.0f})")
+        key("tab")
+        a4 = app()
+        check(a4["left"]["open"] and a4["right"]["open"] and a4["right"]["px"] == a1["right"]["px"], "columns: Tab shows both again, at the widths they had")
+        # Split: the divider is draggable, the share is data and remembered
+        call("add", name="split test")
+        call("view", view="split", tool="off")
+        g.wait_presents(4)
+        v0 = call("view")["view"]
+        a5 = app()
+        x0, x1 = a5["left"]["px"], 960 - a5["right"]["px"]
+        tx0 = x0 + (x1 - x0) * (1 - v0["split"])
+        drag((tx0, 400), (tx0 + 60, 400))
+        g.wait_presents(3)
+        v1 = call("view")["view"]
+        want = 1 - (tx0 + 60 - x0) / (x1 - x0)
+        check(abs(v1["split"] - want) < 0.02 and v1["split"] < v0["split"] and abs(remembered("layers.view.split") - v1["split"]) < 1e-6,
+              f"split: dragging the divider 60 px right shrinks the texture's share ({v0['split']:.2f} -> {v1['split']:.2f}) and remembers it")
+        check(abs(app()["shift"] - ((x0 + (x0 + (x1 - x0) * (1 - v1["split"]))) / 2 - 480)) < 3 and app()["fit"] > 1,
+              "split: the model is centred in its part and zoomed out to hold it")
+        area = call("view")["view"]["area"]
+        check(0 <= area[0] < area[2] <= 256 and 0 <= area[1] < area[3] <= 256, f"texture view: it frames the page's used area {area}, not the whole page")
+        call("view", view="model")
+        g.wait_presents(2)
+        call("delete", layer=0)
+
         # ---- undo and redo (plan Task 5): 7 edits (two adds so that the move is a real move) from the empty stack
         def snap():
             return ((folder / "stack.json").read_bytes(), {a: live(a) for a in ("metal", "roughness", "height", "emissive")})

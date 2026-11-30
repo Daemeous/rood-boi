@@ -464,7 +464,7 @@ def run(out):
 
     def centre(a):  # (between the panels)
         h, w = a.shape[:2]
-        return a[:, int(w * 0.3):int(w * 0.68)].astype(int)
+        return a[:, int(w * 0.23):int(w * 0.64)].astype(int)  # (the side columns are data: 16 and 26 font units of a 960 wide window)
 
     def model_height(a, backdrop_value):
         d = np.abs(centre(a) - backdrop_value).max(axis=2) > 12
@@ -537,14 +537,15 @@ def run(out):
         back = shot(g, "paint_back")
         check(float(np.abs(centre(before) - centre(back)).mean()) < 0.5, "an emptied layer puts the model's own look back")
         # the texel locator both ways
-        pick = g.call("studio", action="pick", x=480, y=300)["pick"]
+        columns = g.call("studio")["app"]  # (the model stands in the middle of the picture the side columns leave)
+        pick = g.call("studio", action="pick", x=(columns["left"]["px"] + 960 - columns["right"]["px"]) / 2, y=300)["pick"]
         where = bridge.pixel_of(pick["key"], int(pick["lx"]), int(pick["ly"]), pick.get("model", ""))
         check(pick["hit"] and where is not None, f"the pointer on the model picks a texel the package has a pixel for ({pick.get('key')}, {where})")
         located = bridge.message(None, miniws.TEXT, json.dumps({"locate": {"material": where[0], "x": where[1], "y": where[2]}}).encode())
         check(located["ok"] and located.get("triangles", 0) >= 1, f"Aseprite's cursor on that pixel is found on the model ({located})")
         bridge.pick_serial = None
         bridge.picked()
-        for x, y in ((490, 330), (470, 250), (500, 380), (465, 300)):
+        for x, y in ((425, 330), (405, 250), (435, 380), (400, 300)):  # (the model is in the middle of the picture between the columns)
             if g.call("studio", action="pick", x=x, y=y).get("pick", {}).get("hit"):
                 break
         selected = bridge.picked()
@@ -576,11 +577,11 @@ def run(out):
             g.call("studio", action="backdrop", mode="solid", preset=preset)
             g.wait_presents(8)
             d = shot(g, f"backdrop_{preset}")
-            corner = d[8:40, int(w * 0.4):int(w * 0.6)].astype(int)
+            corner = d[8:40, int(w * 0.3):int(w * 0.55)].astype(int)
             expect = value if value is not None else float(g.call("studio", action="get", path="backdrop.presets.grey")["value"][0])
             check(abs(float(corner.mean()) - expect) < 3 and corner.std() < 2, f"solid {preset} backdrop: the colour {expect:.0f} to the level (mean {corner.mean():.1f}, spread {corner.std():.1f})")
         g.call("studio", action="backdrop", mode="stage")
-        g.call("studio", action="turntable", model=True, model_speed=90, fixed_dt=0.25)
+        g.call("studio", action="turntable", model=True, model_speed=25, fixed_dt=0.25)  # (6.25 degrees a render: ten presents never come to a whole turn)
         g.wait_presents(10)
         t1 = shot(g, "turntable_1")
         g.wait_presents(10)
@@ -619,7 +620,7 @@ def run(out):
         g.call("studio", action="look", set="animation.smooth", value=True)
         g.wait_presents(8)
         half_on = shot(g, "smooth_half_on")
-        check(float(np.abs(centre(half_on) - centre(half_off)).mean()) > 0.05, "smooth animation: at half a frame the picture differs from the stepped one (a pose between two steps)")
+        check(int((np.abs(centre(half_on) - centre(half_off)).max(axis=2) > 6).sum()) > 200, "smooth animation: at half a frame the picture differs from the stepped one (a pose between two steps)")
         check(float(np.abs(centre(half_off) - centre(whole_off)).mean()) < 0.05, "and stepped (smooth off), half a frame is still the pose of frame 10")
         check(abs(g.call("studio")["sequence"]["time"] - 10.5) < 1e-3, "the sequence reports a fractional time")
         # Ashley's weapon chosen in the panel's data (model.hold, model.hold_material: what its pickers and the RPC set): it appears in his hand with no new summon

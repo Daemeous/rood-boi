@@ -61,6 +61,19 @@ struct Pick {
 // else is), its texture coordinates interpolated as the GPU does for the screen's perspective (the barycentre divided by w).
 Pick pick(const std::vector<Tri>& tris, const View& v, float px, float py);
 
+struct DiscTexel {
+    int page, clut, x, y; // the texel
+    int cover;            // 0..255: the brush's falloff at the nearest sample that reached it
+};
+// The texels of the front-most visible triangles inside the screen disc of radius `radius_px` at window pixel (px, py): the disc is sampled
+// `samples` times per pixel along each axis, every sample takes the nearest triangle at it (back faces too where they are the nearest: a
+// two-sided cloth), so a triangle behind another contributes nothing there. A texel several places use (mirrored or shared coordinates) is
+// listed once, at its strongest cover. `hardness` 0..1: the share of the radius at full strength, the rest falls off smoothly to 0 at the
+// rim. `mesh_mask` (bit m: the triangles of mesh m): which meshes may paint; the others still hide what lies behind them. The texel under the
+// centre is always listed when a triangle is there.
+void texels_in_disc(const std::vector<Tri>& tris, const View& v, float px, float py, float radius_px, float hardness, int samples,
+    unsigned mesh_mask, std::vector<DiscTexel>* out);
+
 // The label of a page: "_p5_c0012" (the part after the model's key in a sprite's title).
 std::string page_label(int page, int clut);
 // Reads a sprite's title (`m<10 hex>_p<page>_c<4 hex>`, the model part optional) into page, clut and the model's key (0 when none).

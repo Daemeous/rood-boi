@@ -10,6 +10,7 @@
 
 #include "light_prefabs.h"
 #include "studio_brush.h"
+#include "studio_locate.h"
 
 namespace studio_layers {
 
@@ -34,8 +35,12 @@ struct ModelSource {
     float brush_size = 3, brush_hardness = 0.8f, brush_flow = 1; /* layers.brush in studio.json: a brush's start values */
     float brush_max_size = 64;                                   /* layers.brush.max_size: the size slider's end */
     float view_zoom_step = 1.2f, view_max_zoom = 48, view_grid_zoom = 8, view_split = 0.5f; /* layers.view: the texture view's wheel step, its zoom limit, the zoom from which texel lines show, the Split's share */
+    float view_split_min = 0.2f, view_split_max = 0.8f, view_fit = 0.92f;      /* layers.view.split_min / split_max / fit: the divider's range; the share of the picture area the used part of a page fills */
     float view_background[3] = { 0.12f, 0.12f, 0.14f };          /* layers.view.background */
     float view_mask_alpha = 0.55f;                               /* layers.view.mask_alpha: the selected layer's mask over the texture */
+    float screen_radius = 14, screen_max_radius = 120;           /* layers.brush.screen_radius / screen_max_radius: the Model view's brush, in pixels */
+    int screen_samples = 2;                                      /* layers.brush.screen_samples: disc samples per pixel along an axis */
+    float screen_spacing = 0.25f;                                /* layers.brush.screen_spacing: a model stroke's dabs, in radii apart */
     int panel_rows = 6;                                          /* layers.panel.list_rows: the layer list's height in rows */
 };
 
@@ -55,6 +60,11 @@ void panel(bool paint_tools);
  * half) and takes the pointer there: left paints when a paint tool is active, middle pans, the wheel zooms. Returns true when the pointer
  * is the texture view's (the model's camera must not move). `pointer_free`: no panel is under the pointer. */
 bool viewport(float x0, float y0, float x1, float y1, bool pointer_free);
+/* rood-studio's model picture (window pixels x0, y0, x1, y1, the panels already left out; in Split the texture's half is left out here): with the brush
+ * tool, left paints the mesh under the pointer (RPC paint_screen: the brush disc in pixels, occlusion-aware) and Alt+left orbits. Draws the brush
+ * disc under the pointer and takes the stroke. Returns true while the left button is the brush's (the camera must not orbit on it); middle pan and
+ * wheel stay the camera's. `pointer_free`: no panel is under the pointer. */
+bool model_brush(float x0, float y0, float x1, float y1, bool pointer_free);
 /* Split view: where the texture starts across the picture area x0..x1 (the model is shown in the part to its left); false in the other views. */
 bool split_start(float x0, float x1, float* texture_x0);
 /* True once after an edit made through the panel or a stroke: the studio draws its picture again (the live maps changed). */
@@ -64,5 +74,10 @@ bool take_redraw();
 
 /* studio.cpp: the summoned model as the newest picture drew it; false with the reason when there is none. */
 bool studio_layers_source(studio_layers::ModelSource* out, std::string* why);
+/* studio.cpp: the texels of the summoned model under the screen disc (window pixel x, y; radius in pixels) in the newest picture, occlusion-aware
+ * (studio_locate::texels_in_disc); false with the reason when there is no picture. `key`: the model's content key (only its meshes are painted). */
+bool studio_layers_screen_texels(const std::string& key, float x, float y, float radius, float hardness, std::vector<studio_locate::DiscTexel>* out, std::string* why);
+/* studio.cpp: remembers one value of this user (the studio's overlay file, with the other values kept) and puts it in the running config. */
+void studio_layers_user_set(const std::string& path, double value);
 /* Whether some model of the disc has this content key (the key's stack is "placed"). */
 bool studio_layers_key_known(const std::string& key);

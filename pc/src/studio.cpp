@@ -196,9 +196,10 @@ bool stage_is_plane()
     const Json* j = at("stage.shape");
     return !(j && j->type == Json::String && j->string == "cyclorama");
 }
-bool set_at(const std::string& path, const Json& value)
+// Sets the member at a dotted path of `root` (made on the way).
+bool set_in(Json& root, const std::string& path, const Json& value)
 {
-    Json* j = &cfg();
+    Json* j = &root;
     size_t from = 0;
     for (;;) {
         size_t dot = path.find('.', from);
@@ -218,9 +219,10 @@ bool set_at(const std::string& path, const Json& value)
         from = dot + 1;
     }
 }
-bool save_config(std::string* error)
+bool set_at(const std::string& path, const Json& value) { return set_in(cfg(), path, value); }
+bool write_user(const Json& what, std::string* error)
 {
-    std::string text = prefab::json_write(cfg()) + "\n", path = user_path(), temp = path + ".tmp";
+    std::string text = prefab::json_write(what) + "\n", path = user_path(), temp = path + ".tmp";
     for (size_t i = 1; i < path.size(); i++)
         if (path[i] == '/')
             pc_mkdir(path.substr(0, i).c_str());
@@ -234,6 +236,17 @@ bool save_config(std::string* error)
         return false;
     }
     return true;
+}
+bool save_config(std::string* error) { return write_user(cfg(), error); }
+// One remembered value of this user: put in the running config and in the user's overlay file (its other members kept as they are).
+bool save_user_value(const std::string& path, const Json& value)
+{
+    set_at(path, value);
+    Json user = Json::object();
+    if (!parse_file(user_path(), user, false))
+        user = Json::object();
+    set_in(user, path, value);
+    return write_user(user, nullptr);
 }
 void load_catalog()
 {
@@ -755,6 +768,18 @@ void forward(float yaw, float pitch, float f[3])
     f[1] = -sinf(pitch);
     f[2] = cosf(pitch) * cosf(yaw);
 }
+// rood-studio's side columns (below: column_load, columns_edges)
+struct Column {
+    float width = 16, min = 10, max = 48; // font units
+    bool open = true;
+    float px = 0; // the width drawn now, window pixels (0 when hidden)
+};
+struct Columns {
+    bool loaded = false;
+    Column side[2]; // left (the models), right (the controls)
+    int dragging = -1;
+} columns;
+float app_fit = 1; // rood-studio: the picture area is narrower than the model needs: the distance is this many times the fit
 float app_shift_px, app_height; // rood-studio's Split view: the model is shown this many window pixels to the right (negative: left) of the picture's centre
 // The eye for the orbit: the target, `zoom` x the fitting distance away, looking at it from yaw and elevation.
 void put_camera()
@@ -1424,6 +1449,9 @@ std::string state_json()
     j += ",\"camera\":{\"yaw\":" + jnum(camera.yaw) + ",\"elevation\":" + jnum(camera.elevation) + ",\"zoom\":" + jnum(camera.zoom)
         + ",\"fov\":" + jnum(camera.fov) + ",\"distance\":" + jnum(camera.distance) + ",\"target\":[" + jnum(camera.target[0]) + ","
         + jnum(camera.target[1]) + "," + jnum(camera.target[2]) + "]}";
+    if (app_mode && columns.loaded) // rood-studio's side columns (window pixels drawn now) and what the camera does for the picture they leave
+        j += ",\"app\":{\"left\":{\"px\":" + jnum(columns.side[0].px) + ",\"open\":" + (columns.side[0].open ? "true" : "false") + "},\"right\":{\"px\":"
+            + jnum(columns.side[1].px) + ",\"open\":" + (columns.side[1].open ? "true" : "false") + "},\"shift\":" + jnum(app_shift_px) + ",\"fit\":" + jnum(app_fit) + "}";
     float lo[3], hi[3];
     if (pc_studio_bounds_get && pc_studio_bounds_get(lo, hi))
         j += ",\"box\":{\"lo\":[" + jnum(lo[0]) + "," + jnum(lo[1]) + "," + jnum(lo[2]) + "],\"hi\":[" + jnum(hi[0]) + "," + jnum(hi[1])
@@ -1482,6 +1510,102 @@ extern "C" int pc_studio_wants_mouse(void)
     const Json* m = at("locate.pick_on");
     return entered && capture.valid && !(m && m->type == Json::String && m->string == "off");
 }
+// ---------------------------------------------------------------- rood-studio's side columns
+
+const char* const COLUMN_NAME[2] = { "left", "right" };
+void column_load()
+{
+    columns.loaded = true;
+    for (int i = 0; i < 2; i++) {
+        const std::string base = std::string("app.") + COLUMN_NAME[i] + ".";
+        Column& c = columns.side[i];
+        c.width = num(base + "width", i ? 22.0f : 16.0f), c.min = num(base + "min", i ? 16.0f : 10.0f), c.max = num(base + "max", i ? 64.0f : 48.0f);
+        const Json* o = at(base + "open");
+        c.open = !o || (o->type == Json::Bool ? o->boolean : o->type != Json::Number || o->number != 0);
+    }
+}
+void column_save(int i)
+{
+    const std::string base = std::string("app.") + COLUMN_NAME[i] + ".";
+    save_user_value(base + "width", Json::num(columns.side[i].width));
+    save_user_value(base + "open", Json::boolean_(columns.side[i].open));
+}
+// The toggle key's name (studio.json app.toggle_key: Tab, Grave, F1 .. F12) as Dear ImGui's key; None when unknown.
+ImGuiKey toggle_key()
+{
+    const Json* j = at("app.toggle_key");
+    std::string n = j && j->type == Json::String ? j->string : "Tab";
+    if (n == "Tab")
+        return ImGuiKey_Tab;
+    if (n == "Grave" || n == "Backquote")
+        return ImGuiKey_GraveAccent;
+    if (n.size() >= 2 && n[0] == 'F' && atoi(n.c_str() + 1) >= 1 && atoi(n.c_str() + 1) <= 12)
+        return (ImGuiKey)(ImGuiKey_F1 + atoi(n.c_str() + 1) - 1);
+    return ImGuiKey_None;
+}
+// The columns' edges: a strip to drag (resize), a small button to hide the column, and where one is hidden a button at the window's edge to show it;
+// the toggle key hides both (or shows both when either is hidden).
+void columns_edges(float W, float H, float unit, float left, float right)
+{
+    ImGuiIO& io = ImGui::GetIO();
+    const ImGuiWindowFlags bare = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings
+        | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+    const float strip = fmaxf(num("app.edge", 0.5f) * unit, 4.0f), button = num("app.button", 1.6f) * unit;
+    const std::string key_name = at("app.toggle_key") && at("app.toggle_key")->type == Json::String ? at("app.toggle_key")->string : "Tab";
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+    for (int i = 0; i < 2; i++) {
+        Column& c = columns.side[i];
+        const float edge = i ? W - right : left; // the column's inner edge
+        if (c.open) {
+            ImGui::SetNextWindowPos(ImVec2(edge - strip * 0.5f, 0));
+            ImGui::SetNextWindowSize(ImVec2(strip, H));
+            if (ImGui::Begin(i ? "rood-studio right edge" : "rood-studio left edge", nullptr, bare)) {
+                ImGui::InvisibleButton("##drag", ImVec2(strip, H));
+                const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
+                if (hot)
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+                if (ImGui::IsItemActive()) {
+                    columns.dragging = i;
+                    c.width += (i ? -io.MouseDelta.x : io.MouseDelta.x) / unit;
+                    c.width = fminf(fmaxf(c.width, c.min), c.max);
+                } else if (columns.dragging == i) {
+                    columns.dragging = -1;
+                    column_save(i);
+                }
+                if (hot)
+                    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(edge - 1, 0), ImVec2(edge + 1, H), IM_COL32(110, 170, 255, 200));
+            }
+            ImGui::End();
+        }
+        // the show / hide button on the edge, a third of the way down
+        const float bx = c.open ? (i ? edge - button : edge) : (i ? W - button : 0), by = H * 0.33f;
+        ImGui::SetNextWindowPos(ImVec2(bx, by));
+        ImGui::SetNextWindowSize(ImVec2(button, button * 1.5f));
+        if (ImGui::Begin(i ? "rood-studio right toggle" : "rood-studio left toggle", nullptr, bare | ImGuiWindowFlags_NoFocusOnAppearing)) {
+            const bool points_left = (i == 0) == c.open; // (the arrow points the way the edge moves)
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.14f, 0.2f, 0.85f));
+            if (ImGui::Button(points_left ? "<##t" : ">##t", ImVec2(button, button * 1.5f))) {
+                c.open = !c.open;
+                column_save(i);
+            }
+            ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s the %s column (%s hides both)", c.open ? "Hide" : "Show", i ? "controls" : "models", key_name.c_str());
+        }
+        ImGui::End();
+    }
+    ImGui::PopStyleVar(2);
+    ImGuiKey key = toggle_key();
+    if (key != ImGuiKey_None && !io.WantTextInput && ImGui::IsKeyPressed(key, false)) {
+        bool any = columns.side[0].open || columns.side[1].open;
+        for (int i = 0; i < 2; i++) {
+            columns.side[i].open = !any;
+            column_save(i);
+        }
+    }
+}
+
 static void app_screen();
 extern "C" void pc_studio_overlay(void)
 {
@@ -2032,14 +2156,36 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
                 out->palette.push_back((uint32_t)strtoul(c.string.c_str() + 1, nullptr, 16));
     out->undo_limit = (int)num("layers.undo_limit", 200);
     out->brush_max_size = num("layers.brush.max_size", 64), out->view_zoom_step = num("layers.view.zoom_step", 1.2f), out->view_max_zoom = num("layers.view.max_zoom", 48);
+    out->view_split_min = num("layers.view.split_min", 0.2f), out->view_split_max = num("layers.view.split_max", 0.8f), out->view_fit = num("layers.view.fit", 0.92f);
     out->view_grid_zoom = num("layers.view.grid_zoom", 8), out->view_split = num("layers.view.split", 0.5f), out->view_mask_alpha = num("layers.view.mask_alpha", 0.55f);
     out->panel_rows = (int)num("layers.panel.list_rows", 6);
+    out->screen_radius = num("layers.brush.screen_radius", 14), out->screen_max_radius = num("layers.brush.screen_max_radius", 120);
+    out->screen_samples = (int)num("layers.brush.screen_samples", 2), out->screen_spacing = num("layers.brush.screen_spacing", 0.25f);
     if (const Json* bg = at("layers.view.background"); bg && bg->type == Json::Array && bg->items.size() == 3)
         for (int k = 0; k < 3; k++)
             out->view_background[k] = (float)bg->items[(size_t)k].number / 255.0f;
     out->brush_size = num("layers.brush.size", 3), out->brush_hardness = num("layers.brush.hardness", 0.8f), out->brush_flow = num("layers.brush.flow", 1);
     return true;
 }
+bool studio_layers_screen_texels(const std::string& key, float x, float y, float radius, float hardness, std::vector<studio_locate::DiscTexel>* out, std::string* why)
+{
+    // (the newest clean capture: a paint redraws the picture, which leaves `valid` off until it lands, but the triangles and the view are still those of the
+    // camera the brush is held on; the capture is cleared when the model changes)
+    if (!capture.view.valid || capture.tris.empty()) {
+        *why = "the studio has no picture of a model yet: summon one and let it settle";
+        return false;
+    }
+    unsigned mask = 0;
+    for (int m = 0; m < capture.meshes && m < 16; m++) {
+        char text[16];
+        snprintf(text, sizeof text, "%010llx", capture.keys[m]);
+        if (capture.keys[m] && key == text)
+            mask |= 1u << m;
+    }
+    studio_locate::texels_in_disc(capture.tris, capture.view, x, y, radius, hardness, (int)num("layers.brush.screen_samples", 2), mask, out);
+    return true;
+}
+void studio_layers_user_set(const std::string& path, double value) { save_user_value(path, Json::num(value)); }
 bool studio_layers_key_known(const std::string& key) { return find_key(key) != nullptr; }
 
 extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
@@ -2399,7 +2545,7 @@ extern "C" int pc_studio_app_frame(pc_studio_app_view* v)
     v->seq_battle = seq_battle_data.empty() ? nullptr : seq_battle_data.data(), v->seq_battle_size = (unsigned)seq_battle_data.size();
     const float pi = PI_F;
     v->yaw = (camera.yaw + num("model.facing", 0) * 360.0f / 4096) * pi / 180, v->pitch = -camera.elevation * pi / 180;
-    v->distance = camera.distance * camera.zoom, v->fov = camera.fov;
+    v->distance = camera.distance * camera.zoom * app_fit, v->fov = camera.fov;
     memcpy(v->target, camera.target, sizeof v->target);
     if (app_shift_px != 0 && app_height > 0) { // the Split view: the picture moved sideways by that many pixels, as a pan does
         float f[3];
@@ -2478,48 +2624,74 @@ static void app_screen()
                 pc_settings_env_override("widescreen"); // (not saved as the user's)
         }
     }
-    const float left = fmaxf(W * 0.2f, unit * 16), right = fmaxf(W * 0.27f, unit * 22);
+    // the side columns: widths (font units), min and max, and whether each is shown are data (studio.json `app`, the user's choices remembered in
+    // their overlay); dragging an inner edge resizes, the edge's button or the toggle key (app.toggle_key, Tab) hides and shows them
+    if (!columns.loaded)
+        column_load();
+    const float picture_min = num("app.picture_min", 12) * unit;
+    for (Column& c : columns.side)
+        c.width = fminf(fmaxf(c.width, c.min), c.max);
+    auto px = [&](int i) { return columns.side[i].open ? columns.side[i].width * unit : 0.0f; };
+    {
+        float over = px(0) + px(1) + picture_min - W; // (a window too narrow for both: the right one gives way first)
+        for (int i = 1; i >= 0 && over > 0; i--) {
+            float give = fminf(over, fmaxf(px(i) - columns.side[i].min * unit, 0));
+            columns.side[i].width -= give / unit, over -= give;
+        }
+    }
+    const float left = px(0), right = px(1);
+    columns.side[0].px = left, columns.side[1].px = right;
     const ImGuiWindowFlags fixed = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings
-        | ImGuiWindowFlags_NoTitleBar;
-    ImGui::SetNextWindowPos(ImVec2(0, 0));
-    ImGui::SetNextWindowSize(ImVec2(left, H));
-    ImGui::SetNextWindowBgAlpha(0.88f);
-    if (ImGui::Begin("rood-studio models", nullptr, fixed)) {
-        ImGui::TextColored(ImVec4(0.45f, 0.9f, 0.5f, 1), "rood-studio");
-        ImGui::SameLine();
-        ImGui::TextDisabled("models");
-        ImGui::Separator();
-        catalog_body();
+        | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBringToFrontOnFocus;
+    if (left > 0) {
+        ImGui::SetNextWindowPos(ImVec2(0, 0));
+        ImGui::SetNextWindowSize(ImVec2(left, H));
+        ImGui::SetNextWindowBgAlpha(0.88f);
+        if (ImGui::Begin("rood-studio models", nullptr, fixed)) {
+            ImGui::TextColored(ImVec4(0.45f, 0.9f, 0.5f, 1), "rood-studio");
+            ImGui::SameLine();
+            ImGui::TextDisabled("models");
+            ImGui::Separator();
+            catalog_body();
+        }
+        ImGui::End();
     }
-    ImGui::End();
-    ImGui::SetNextWindowPos(ImVec2(W - right, 0));
-    ImGui::SetNextWindowSize(ImVec2(right, H));
-    ImGui::SetNextWindowBgAlpha(0.88f);
-    if (ImGui::Begin("rood-studio controls", nullptr, fixed)) {
-        ImGui::TextUnformatted(current ? current->name.c_str() : "pick a model");
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", current ? current->kind.c_str() : "");
-        ImGui::Separator();
-        controls_body();
+    if (right > 0) {
+        ImGui::SetNextWindowPos(ImVec2(W - right, 0));
+        ImGui::SetNextWindowSize(ImVec2(right, H));
+        ImGui::SetNextWindowBgAlpha(0.88f);
+        if (ImGui::Begin("rood-studio controls", nullptr, fixed)) {
+            ImGui::TextUnformatted(current ? current->name.c_str() : "pick a model");
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", current ? current->kind.c_str() : "");
+            ImGui::Separator();
+            controls_body();
+        }
+        ImGui::End();
     }
-    ImGui::End();
+    columns_edges(W, H, unit, left, right);
     // the texture view (Texture, or the right of Split) takes the pointer over it; else the pointer over the picture (no panel under it) moves the camera
     {
-        float tx0, want = 0;
+        float tx0, shown_x0 = left, shown_x1 = W - right;
         if (studio_layers::split_start(left, W - right, &tx0))
-            want = (left + tx0) * 0.5f - W * 0.5f;
-        if (want != app_shift_px || H != app_height) {
-            app_shift_px = want, app_height = H;
+            shown_x1 = tx0;
+        const float want = (shown_x0 + shown_x1) * 0.5f - W * 0.5f;
+        // the model is shown in the part of the picture the panels leave: a part narrower than the model needs is zoomed out to hold it
+        const float fit = fmaxf(1.0f, num("app.fit_aspect", 0.5f) * H / fmaxf(shown_x1 - shown_x0, 1.0f));
+        if (want != app_shift_px || H != app_height || fit != app_fit) {
+            app_shift_px = want, app_height = H, app_fit = fit;
             put_camera();
             request();
         }
     }
     const bool texture_owns = current && studio_layers::viewport(left, 0, W - right, H, !io.WantCaptureMouse);
+    // with a paint tool active the left button paints the model (Alt+left orbits); the layers' stroke is theirs from press to release
+    const bool brush_owns = current && !texture_owns && studio_layers::model_brush(left, 0, W - right, H, !io.WantCaptureMouse);
     if (studio_layers::take_redraw())
         request();
     if (!io.WantCaptureMouse && current && !texture_owns) {
         bool moved = false;
-        if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2)) {
+        if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2) && !(brush_owns && !io.KeyAlt)) {
             camera.yaw -= io.MouseDelta.x * 0.4f;
             camera.elevation = fmaxf(-85, fminf(85, camera.elevation + io.MouseDelta.y * 0.3f));
             moved = true;
@@ -2533,7 +2705,7 @@ static void app_screen()
             for (float& v : r)
                 v /= rl > 1e-6f ? rl : 1;
             const float u[3] = { r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0] };
-            float pixel = 2 * camera.distance * camera.zoom * tanf(camera.fov * 0.5f * PI_F / 180) / H * num("camera.pan_speed", 1);
+            float pixel = 2 * camera.distance * camera.zoom * app_fit * tanf(camera.fov * 0.5f * PI_F / 180) / H * num("camera.pan_speed", 1);
             for (int k = 0; k < 3; k++)
                 camera.target[k] += (-r[k] * io.MouseDelta.x + u[k] * io.MouseDelta.y) * pixel;
             moved = true;

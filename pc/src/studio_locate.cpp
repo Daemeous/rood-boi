@@ -1,6 +1,8 @@
 #include "studio_locate.h"
 
 #include <algorithm>
+#include <array>
+#include <map>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -187,6 +189,82 @@ Pick pick(const std::vector<Tri>& tris, const View& v, float px, float py)
     if (best.hit && (!back.hit || best_depth <= back_depth * 1.02f + 1e-3f))
         return best;
     return back.hit ? back : best;
+}
+
+void texels_in_disc(const std::vector<Tri>& tris, const View& v, float px, float py, float radius_px, float hardness, int samples,
+    unsigned mesh_mask, std::vector<DiscTexel>* out)
+{
+    out->clear();
+    samples = std::max(1, std::min(samples, 8));
+    radius_px = std::max(radius_px, 0.0f);
+    hardness = std::min(std::max(hardness, 0.0f), 1.0f);
+    const float step = 1.0f / samples;
+    const int n = (int)ceilf(radius_px * 2 * samples) + 2; // samples per axis over the disc's bounding square
+    const float ox = px - radius_px - step * 0.5f, oy = py - radius_px - step * 0.5f;
+    struct Sample {
+        float depth = 1e30f;
+        int tri = -1;
+        float u = 0, v = 0;
+    };
+    std::vector<Sample> grid((size_t)n * n);
+    for (size_t i = 0; i < tris.size(); i++) {
+        Screen s = screen_of(tris[i], v);
+        if (!s.ok)
+            continue;
+        float x0 = std::min({ s.x[0], s.x[1], s.x[2] }), x1 = std::max({ s.x[0], s.x[1], s.x[2] });
+        float y0 = std::min({ s.y[0], s.y[1], s.y[2] }), y1 = std::max({ s.y[0], s.y[1], s.y[2] });
+        if (x1 < px - radius_px || x0 > px + radius_px || y1 < py - radius_px || y0 > py + radius_px)
+            continue;
+        int gx0 = std::max(0, (int)floorf((x0 - ox) / step)), gx1 = std::min(n - 1, (int)ceilf((x1 - ox) / step));
+        int gy0 = std::max(0, (int)floorf((y0 - oy) / step)), gy1 = std::min(n - 1, (int)ceilf((y1 - oy) / step));
+        const Tri& t = tris[i];
+        for (int gy = gy0; gy <= gy1; gy++)
+            for (int gx = gx0; gx <= gx1; gx++) {
+                float sx = ox + (gx + 0.5f) * step, sy = oy + (gy + 0.5f) * step;
+                float l[3];
+                if (!barycentre(s, sx, sy, l))
+                    continue;
+                float depth = l[0] * s.w[0] + l[1] * s.w[1] + l[2] * s.w[2];
+                Sample& g = grid[(size_t)gy * n + gx];
+                if (depth >= g.depth)
+                    continue;
+                g.depth = depth, g.tri = (int)i;
+                g.u = l[0] * t.uv[0][0] + l[1] * t.uv[1][0] + l[2] * t.uv[2][0];
+                g.v = l[0] * t.uv[0][1] + l[1] * t.uv[1][1] + l[2] * t.uv[2][1];
+            }
+    }
+    std::map<std::array<int, 4>, int> best;
+    auto take = [&](const Sample& g, float d) {
+        if (g.tri < 0 || !(mesh_mask >> (unsigned)std::min(tris[(size_t)g.tri].mesh, 31) & 1))
+            return;
+        float fall = 1;
+        if (d > hardness && hardness < 1) {
+            float k = std::min((d - hardness) / (1 - hardness), 1.0f);
+            fall = 1 - k * k * (3 - 2 * k);
+        }
+        int cover = (int)lroundf(255 * fall);
+        const Tri& t = tris[(size_t)g.tri];
+        std::array<int, 4> key = { t.page & 31, t.clut, std::min(255, std::max(0, (int)floorf(g.u))), std::min(255, std::max(0, (int)floorf(g.v))) };
+        int& c = best[key];
+        c = std::max(c, cover);
+    };
+    // the centre's own sample (exact, so a tiny brush is never empty), then the grid inside the disc
+    {
+        Pick c = pick(tris, v, px, py);
+        if (c.hit && (mesh_mask >> (unsigned)std::min(tris[(size_t)c.tri].mesh, 31) & 1)) {
+            std::array<int, 4> key = { c.page, c.clut, c.x, c.y };
+            best[key] = std::max(best[key], 255);
+        }
+    }
+    for (int gy = 0; gy < n; gy++)
+        for (int gx = 0; gx < n; gx++) {
+            float sx = ox + (gx + 0.5f) * step, sy = oy + (gy + 0.5f) * step;
+            float d = hypotf(sx - px, sy - py);
+            if (d <= radius_px)
+                take(grid[(size_t)gy * n + gx], radius_px > 0 ? d / radius_px : 0);
+        }
+    for (const auto& kv : best)
+        out->push_back({ kv.first[0], kv.first[1], kv.first[2], kv.first[3], kv.second });
 }
 
 void shade(const std::vector<Tri>& tris, const View& v, std::vector<Hit>& hits, float tolerance)
