@@ -1982,7 +1982,7 @@ void panel(bool paint_tools)
             ImGui::SliderFloat("Value", &V.value, 0, 1, "%.2f");
         }
         int mode = V.erase ? 1 : 0;
-        ImGui::RadioButton("Add", &mode, 0);
+        ImGui::RadioButton("Add##brush_mode", &mode, 0);
         ImGui::SameLine();
         ImGui::RadioButton("Erase", &mode, 1);
         V.erase = mode == 1;
