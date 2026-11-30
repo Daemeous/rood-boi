@@ -7,6 +7,8 @@ the maps in a painter").
     python3 pc/tools/paint_roundtrip.py paint  (room|model) ...   export, then open paint.gltf in SubCraft (or Blender)
     python3 pc/tools/paint_roundtrip.py (export|paint) ... --painter aseprite   also <out>/aseprite/<material>.aseprite (a layer per channel: Height, Metal, Roughness)
     python3 pc/tools/paint_roundtrip.py (export|paint) ... --painter photocraft   also <out>/photocraft/<material>.psd (a group per channel; PhotoCraft's masks work), and `paint` runs the live link
+    python3 pc/tools/paint_roundtrip.py layer --game SOCKET --model studio --layer N --target mask|roughness|metal|emissive|height --painter aseprite|photocraft
+                                        one layer of a model's material stack in a painter, strokes written back into the layer (paint_layer.py); a model with a stack refuses export/paint
     python3 pc/tools/paint_roundtrip.py photocraft DIR   open the package's .psd files in PhotoCraft and run its live link (paint_photocraft.py)
     python3 pc/tools/paint_roundtrip.py watch DIR     import each .aseprite file when it is saved
     python3 pc/tools/paint_roundtrip.py palette DIR   rewrite the swatches of DIR/aseprite/*.aseprite from the preset files (pixels untouched)
@@ -543,6 +545,10 @@ def export_package(args):
             model_legacy = row["legacy"] if row else (model if len(model) == 8 else "")
             if row and row["content"]:
                 model = row["content"]
+            import paint_layer
+            refusal = paint_layer.stack_mode_error(game, model)
+            if refusal:  # (a model with a stack is in stack mode: a per-channel export and a bake could overwrite each other)
+                raise SystemExit(f"paint_roundtrip: {refusal}")
             groups = []
         else:
             dump = out / "scene.obj"
@@ -1218,6 +1224,15 @@ def main():
         if flag.option_strings or flag.dest == "target":
             kwargs = {k: getattr(flag, k) for k in ("default", "help", "choices") if getattr(flag, k, None) is not None}
             pt.add_argument(*(flag.option_strings or [flag.dest]), **({"action": "append"} if flag.dest == "bake" else {}), **kwargs)
+    ly = sub.add_parser("layer", help="edit one layer of a model's material stack in an external painter: export its mask or one painted attribute (a file per page) and write the strokes back into the layer")
+    ly.add_argument("--game", metavar="SOCKET", required=True, help="the running studio's RPC socket ($ROOD_RPC, pc/build/boot/rpc-studio.sock for pc/run-studio.sh)")
+    ly.add_argument("--model", default="studio", help="studio: the model summoned in the studio")
+    ly.add_argument("--layer", type=int, required=True, help="the layer's index in the stack (0 is the first in the studio's panel)")
+    ly.add_argument("--target", choices=["mask", "roughness", "metal", "emissive", "height"], required=True)
+    ly.add_argument("--painter", choices=["aseprite", "photocraft"], required=True)
+    ly.add_argument("--out", help="the package folder (default: pc/user/paint/layer-<model>-<layer>-<target>)")
+    ly.add_argument("--port", type=int, default=47480, help="with --painter aseprite: the live link's WebSocket port")
+    ly.add_argument("--photocraft-port", type=int, help="with --painter photocraft: PhotoCraft's control port (default: the first free from 47490)")
     i = sub.add_parser("import")
     i.add_argument("dir")
     i.add_argument("--layer", help="the maps' layer (default: the user layer, ROOD_MATERIALS or <lighting>/materials)")
@@ -1270,6 +1285,9 @@ def main():
         return unpack_package(args)
     if args.command == "rekey":
         return rekey(args)
+    if args.command == "layer":
+        import paint_layer
+        return paint_layer.main(args)
     if args.command == "live":
         import paint_live
         return paint_live.live(args)

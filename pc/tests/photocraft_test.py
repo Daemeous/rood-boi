@@ -21,7 +21,7 @@ from PIL import Image
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from photocraft_fixture import make_package  # noqa: E402
+from photocraft_fixture import FakeServer, TOKEN, make_package  # noqa: E402
 import paint_live  # noqa: E402
 import paint_photocraft as pp  # noqa: E402
 import paint_roundtrip as pr  # noqa: E402
@@ -35,60 +35,6 @@ def check(ok, message):
     global failures
     print(("ok:   " if ok else "FAIL: ") + message)
     failures += not ok
-
-
-TOKEN = "ab" * 32
-
-
-class FakeServer(socketserver.ThreadingTCPServer):
-    """A PhotoCraft's control port: the challenge handshake (holding TOKEN) and a few commands over fake documents:
-    self.docs = [{"path", "revision", "layers": [{"id", "name", "visible"}...]}], self.active = index."""
-    allow_reuse_address = True
-    daemon_threads = True
-
-    def __init__(self, token=TOKEN):
-        class Handler(socketserver.StreamRequestHandler):
-            def handle(h):
-                authed, cnonce, snonce = False, None, None
-                for line in h.rfile:
-                    req = json.loads(line)
-                    m, p, i = req["method"], req.get("params") or {}, req["id"]
-                    self.log.append(m if m != "engine.execute" else p["command"])
-
-                    def reply(result=None, error=None):
-                        h.wfile.write((json.dumps({"id": i, "ok": error is None, **({"result": result} if error is None else {"error": error})}) + "\n").encode())
-                    if m == "auth.challenge":
-                        cnonce, snonce = p["clientNonce"], "cd" * 32
-                        reply({"serverNonce": snonce, "serverProof": hmac.new(self.token.encode(), f"photocraft-control-v1 server\n{cnonce}\n{snonce}".encode(), hashlib.sha256).hexdigest()})
-                    elif m == "auth":
-                        want = hmac.new(self.token.encode(), f"photocraft-control-v1 client\n{cnonce}\n{snonce}".encode(), hashlib.sha256).hexdigest()
-                        authed = hmac.compare_digest(p.get("proof", ""), want)
-                        reply({"authenticated": True}) if authed else reply(error="authentication required")
-                    elif not authed:
-                        reply(error="authentication required")
-                        return
-                    else:
-                        self.handle_request(m, p, reply)
-        self.token, self.log, self.docs, self.active = token, [], [], 0
-        super().__init__(("127.0.0.1", 0), Handler)
-        threading.Thread(target=self.serve_forever, daemon=True).start()
-
-    def handle_request(self, method, p, reply):
-        if method == "app.save":
-            reply({"path": p.get("path"), "warnings": []})
-            return
-        c, q = p["command"], p.get("params") or {}
-        if c == "document.inspect":
-            i = q.get("document", self.active)
-            if not self.docs:
-                return reply(error="command `document.inspect` is not available right now: no document open")
-            if i >= len(self.docs):
-                return reply(error=f"no document at index {i}")
-            doc = self.docs[i]
-            return reply({"path": doc["path"], "revision": doc["revision"], "layers": doc["layers"], "history": doc.get("history", ["Open"]),
-                          "canUndo": len(doc.get("history", ["Open"])) > 1, "canRedo": False,
-                          "hasSelection": doc.get("sel", False), "selectionBounds": doc.get("sel_bounds"), "quickMask": False})
-        reply(error=f"unknown command {c}")
 
 
 with tempfile.TemporaryDirectory() as d:

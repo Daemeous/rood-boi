@@ -103,6 +103,20 @@ def main():
         g.wait_presents(10)
         g.call("studio", action="animation", play=False)
         g.call("studio", action="summon", kind="character", id=0)
+        for _ in range(100):  # (the first picture lands)
+            st = g.call("studio")
+            if st.get("item") and st["framed"] and st.get("models"):
+                break
+            time.sleep(0.2)
+        # ---- the painter's package, exported before the model has a stack (a model with one refuses the per-channel export) and before
+        # anything is baked (its seed is the game's maps)
+        pkg = work / "pkg"
+        exp_env = dict(os.environ, ROOD_MATERIALS=str(maps_b), ROOD_MATERIAL_CATALOG_USER=str(cat_b), **common)
+        done = subprocess.run([sys.executable, str(ROOT / "pc/tools/paint_roundtrip.py"), "export", "model", "--model", "studio", "--game", g.path,
+                               "--out", str(pkg)], env=exp_env, capture_output=True, text=True, timeout=600)
+        if not check(done.returncode == 0 and (pkg / "seed.json").exists(), f"export: the studio's model as a paint package ({done.stdout[-300:]}{done.stderr[-300:]})"):
+            return 1
+        seed = json.loads((pkg / "seed.json").read_text())
         reply, last = None, ""
         for _ in range(100):
             st = g.call("studio")
@@ -130,15 +144,6 @@ def main():
         call("bake")
         check(not list(maps_a.rglob("*")) and not cat_a.exists(), "bake_of_empty_stack_changes_nothing: only a hidden layer, still no file and no catalog")
         call("delete", layer=0)
-
-        # ---- the painter's package, exported before anything is baked (its seed is the game's maps)
-        pkg = work / "pkg"
-        exp_env = dict(os.environ, ROOD_MATERIALS=str(maps_b), ROOD_MATERIAL_CATALOG_USER=str(cat_b), **common)
-        done = subprocess.run([sys.executable, str(ROOT / "pc/tools/paint_roundtrip.py"), "export", "model", "--model", "studio", "--game", g.path,
-                               "--out", str(pkg)], env=exp_env, capture_output=True, text=True, timeout=600)
-        if not check(done.returncode == 0 and (pkg / "seed.json").exists(), f"export: the studio's model as a paint package ({done.stdout[-300:]}{done.stderr[-300:]})"):
-            return 1
-        seed = json.loads((pkg / "seed.json").read_text())
 
         # ---- two layers: steel over the whole model, then a Multiply on roughness over the left half
         call("add", name="steel")

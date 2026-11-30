@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -94,31 +95,82 @@ def write_canvases(package, label_safe, canvases):
 
 
 class Documents:
-    """PhotoCraft's open documents by path, over one control connection."""
+    """PhotoCraft's open documents by path, over one control connection.
+
+    `document.inspect` by tab index errors past the last document ("no document at index N") and PhotoCraft shows every such error in its status
+    bar, so the listing never probes past the documents it knows of: the count comes from the Window menu's entries (`ui.menu.list`:
+    window.document.<index>, which errors never), is asked again only when something may have changed (the active document is one the listing did
+    not hold, `rescan()`, or an index that was there is gone), and when the menu cannot be read the count is remembered and one index past it is probed
+    only then."""
 
     def __init__(self, conn):
         self.conn = conn
+        self.count = None  # the open documents as last counted (None: not yet)
+        self.dirty = True  # the count may be stale: look again at the next listing
+        self.menu = True  # whether the menu gave a count (else the count is found by probing, once per change)
+        self.paths = set()
+
+    def rescan(self):
+        self.dirty = True
+
+    def menu_count(self):
+        """The number of open documents from the Window menu's entries, or None when the menu does not say."""
+        try:
+            text = json.dumps(self.conn.call("ui.menu.list"))
+        except (ctl.CtlError, TypeError, ValueError):
+            return None
+        if not re.search(r"window\.\w+", text):
+            return None
+        found = {int(m) for m in re.findall(r"window\.document\.(\d+)", text)}
+        return max(found) + 1 if found else 0
+
+    def inspect(self, i):
+        """document.inspect of tab `i`, or None past the last one."""
+        try:
+            return self.conn.execute("document.inspect", document=i)
+        except ctl.CtlError as e:
+            if str(e).startswith("no document at index") or str(e).endswith("no document open"):
+                return None
+            raise
 
     def listing(self):
-        """[(index, path, revision)] of the open documents (document.inspect by tab index, which does not change the active one)."""
+        """[(index, path, revision, inspect reply)] of the open documents (document.inspect by tab index, which does not change the active one)."""
+        extra = False
+        if self.dirty or self.count is None:
+            self.dirty = False
+            counted = self.menu_count()
+            self.menu = counted is not None
+            self.count = counted
+            extra = counted is None  # (no count to trust: one pass probes until the first miss)
         out, i = [], 0
         while True:
-            try:
-                r = self.conn.execute("document.inspect", document=i)
-            except ctl.CtlError as e:
-                if str(e).startswith("no document at index") or str(e).endswith("no document open"):
-                    return out
-                raise
+            if self.count is not None and not extra and i >= self.count:
+                break
+            r = self.inspect(i)
+            if r is None:
+                self.count = i  # (one fewer than thought, or the end of the probe: remembered)
+                if not extra:
+                    self.dirty = True  # (a document was closed: counted again, quietly, at the next look)
+                break
             out.append((i, r.get("path"), r.get("revision"), r))
             i += 1
             if i > 64:
-                return out
+                break
+        if extra:
+            self.count = len(out)
+        self.paths = {pathlib.Path(p).resolve() for _, p, _, _ in out if p}
+        return out
 
     def active_path(self):
+        if self.count == 0 and not self.dirty:
+            return None  # (nothing is open: asking would be an error in PhotoCraft's status bar; the first look at an open document counts again)
         try:
-            return self.conn.execute("document.inspect").get("path")
+            path = self.conn.execute("document.inspect").get("path")
         except ctl.CtlError:
             return None
+        if path and pathlib.Path(path).resolve() not in self.paths:
+            self.dirty = True  # (a document the listing does not hold has come to the front: counted again at the next look)
+        return path
 
     def activate(self, path):
         for i, p, _, _ in self.listing():
@@ -201,11 +253,13 @@ def selection_only(entries, selection_changed):
     return True
 
 
-def render_groups(conn, headless, size, folder, tag):
+def render_groups(conn, headless, size, folder, tag, kind_of=None):
     """The picture of each channel group alone, without touching the user's window. PhotoCraft's desktop writes a layered TIFF copy of its active
     document (a copy: the document keeps its file, its view and its layers; only the status bar says it saved), and the hidden session opens the
     copy, sets every channel group at full strength and exports each top-level layer merged (masks, blend modes and feather applied) as a PNG.
-    Returns ({channel: RGBA array (h, w)}, {top-level layer name: hash of its picture} for the layers that are no channel's)."""
+    Returns ({channel: RGBA array (h, w)}, {top-level layer name: hash of its picture} for the layers that are no channel's). `kind_of(name)`
+    says what a top-level layer's name paints (default: the channel table's; a layer package's one group answers to its target)."""
+    kind_of = kind_of or pch.layer_channel
     _serial[0] += 1
     work = pathlib.Path(folder)
     copy = work / f"{tag}-{_serial[0]}.tif"
@@ -218,7 +272,7 @@ def render_groups(conn, headless, size, folder, tag):
         headless.call("doc.open", path=str(copy))
         try:
             top = headless.call("doc.inspect")["layers"]
-            kinds = [pch.layer_channel(node["name"]) for node in top]
+            kinds = [kind_of(node["name"]) for node in top]
             for node, kind in zip(top, kinds):  # (a view aid, the eye or opacity of a group, is not the map: every channel node is drawn at full)
                 if kind:
                     headless.call("engine.execute", command="layer.setProps", params={"layer": node["id"], "visible": True, "opacity": 1.0})
@@ -328,6 +382,8 @@ class PhotoCraftLink:
         """One look: each document's history (a content edit that holds still for SETTLE is drawn and pushed; a layer selected, a zoom or a pan
         is no edit: the history does not move) and the files' stamps (a saved one is imported). Returns False once the package's documents were
         open and are all closed."""
+        if not self.seen_open:
+            self.docs.rescan()  # (the package's files are being opened: counted again each look, through the menu, until they are there)
         listing = self.docs.listing()
         open_now, sigs, histories, selections = {}, {}, {}, {}
         for i, p, rev, r in listing:
@@ -483,7 +539,9 @@ def run(args, proc=None, say=lambda text: print(text, flush=True), stop=None, co
     import material_presets as mp
     folder = pathlib.Path(args.dir)
     rpc = list(args.rpc) if getattr(args, "rpc", None) else None
-    bridge = paint_live.Bridge(folder, rpc=rpc, layer=getattr(args, "layer", None), catalog=getattr(args, "catalog", None))
+    import paint_layer
+    layered = paint_layer.read_spec(folder) is not None  # (a layer package: one layer of a model's stack; paint_layer.py)
+    bridge = (paint_layer.LayerBridge if layered else paint_live.Bridge)(folder, rpc=rpc, layer=getattr(args, "layer", None), catalog=getattr(args, "catalog", None))
     if conn is None:
         try:
             conn, proc = open_photocraft(folder, port=getattr(args, "port", None), say=say)
@@ -494,8 +552,9 @@ def run(args, proc=None, say=lambda text: print(text, flush=True), stop=None, co
     up = [t["rpc"] for t in bridge.targets() if t["up"]]
     say("photocraft: " + (f"painting into {', '.join(up)}" if up else "no game or studio running (the saved files still import)")
         + "; Ctrl+S in PhotoCraft keeps your work; closing the documents or Ctrl+C stops the link")
-    add_swatches(conn, mp.load(), say=say)
-    link = PhotoCraftLink(folder, bridge, conn, say=say)
+    if not layered:
+        add_swatches(conn, mp.load(), say=say)
+    link = (paint_layer.PhotoCraftLayerLink if layered else PhotoCraftLink)(folder, bridge, conn, say=say)
     stop = stop or threading.Event()
     started, failures = time.monotonic(), 0
     try:

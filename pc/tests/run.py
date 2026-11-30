@@ -184,7 +184,7 @@ def suites(args, mode="egl"):
         Suite("aseprite", [PY, str(TESTS / "aseprite_test.py")], 60, binary=None,
               sources=[ROOT / "pc/tools/aseprite_io.py", ROOT / "pc/tools/miniws.py", ROOT / "pc/tools/paint_live.py",
                        ROOT / "pc/tools/paint_roundtrip.py", ROOT / "pc/tools/room_blender.py", ROOT / "pc/tools/paint_channels.py",
-                       ROOT / "pc/tools/material_presets.py", ROOT / "pc/tools/aseprite/channels.json",
+                       ROOT / "pc/tools/material_presets.py", ROOT / "pc/tools/aseprite/channels.json", ROOT / "pc/tools/paint_layer.py",
                        ROOT / "pc/tools/aseprite/rood-live/rood-live.lua", ROOT / "pc/tools/aseprite/rood-live/package.json",
                        TESTS / "aseprite_extension_test.lua"],
               note="painting height, metal and roughness in Aseprite without Aseprite or the game (the channel table's rows): the .aseprite reader (offsets, linked and "
@@ -192,9 +192,15 @@ def suites(args, mode="egl"):
                    "channel and texels, the WebSocket framing, the live bridge up to the RPC call"),
         Suite("photocraft", [PY, str(TESTS / "photocraft_test.py")], 60, binary=None,
               sources=[ROOT / "pc/tools/paint_photocraft.py", ROOT / "pc/tools/photocraft_ctl.py", ROOT / "pc/tools/psd_io.py",
-                       ROOT / "pc/tools/paint_roundtrip.py", ROOT / "pc/tools/paint_live.py", ROOT / "pc/tools/paint_channels.py", TESTS / "photocraft_fixture.py"],
+                       ROOT / "pc/tools/paint_roundtrip.py", ROOT / "pc/tools/paint_live.py", ROOT / "pc/tools/paint_channels.py", ROOT / "pc/tools/paint_layer.py", TESTS / "photocraft_fixture.py"],
               note="painting in PhotoCraft without PhotoCraft or the game: the control handshake against a fake server, the .psd the export writes, a group's "
                    "picture as the game's map (masks and partial alpha), the link's polling (a revision must settle, only the changed channel pushed, a save imported, closing ends it)"),
+        Suite("photocraft_layer", [PY, str(TESTS / "photocraft_layer_test.py")], 60, binary=None,
+              sources=[ROOT / "pc/tools/paint_layer.py", ROOT / "pc/tools/paint_photocraft.py", ROOT / "pc/tools/photocraft_ctl.py", ROOT / "pc/tools/psd_io.py",
+                       ROOT / "pc/tools/aseprite_io.py", ROOT / "pc/tools/paint_roundtrip.py", ROOT / "pc/tools/paint_live.py", TESTS / "photocraft_fixture.py"],
+              note="editing one layer of a model's material stack in an external painter, against a fake studio and a fake PhotoCraft: the per-channel export of a "
+                   "model with a stack is refused, a layer's mask or attribute exported as a single-layer file, a stroke changing exactly its texels of the stack, and the "
+                   "PhotoCraft link's document listing never probing past the open documents"),
         Suite("build_compare_shaders", [PY, str(TESTS / "build_compare_shaders_test.py")], 60, binary=None,
               sources=[ROOT / "pc/tools/build_compare.py"],
               note="build_compare runs each probe with the shaders it was built with (every lane that launches a game calls own_shaders)"),

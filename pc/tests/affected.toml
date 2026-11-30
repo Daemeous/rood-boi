@@ -631,6 +631,11 @@ suites = ["studio_layers_smoke", "material_stack_io", "material_layers_bake", "r
 paths = ["pc/tools/aseprite/channels.json", "pc/tools/paint_channels.py", "pc/tools/paint_roundtrip.py", "pc/tests/material_layers_bake_test.py"]
 suites = ["material_layers_bake"]
 
+# the external editors' one-layer link (paint_layer.py) and the PhotoCraft link it shares
+[[rule]]
+paths = ["pc/tools/paint_layer.py", "pc/tools/paint_photocraft.py", "pc/tests/photocraft_layer_test.py", "pc/tests/photocraft_fixture.py"]
+suites = ["photocraft_layer", "photocraft", "aseprite"]
+
 # the one SDL-free PNG codec: the material maps' reader and writer and the stack file
 [[rule]]
 paths = ["pc/src/png_io.*"]

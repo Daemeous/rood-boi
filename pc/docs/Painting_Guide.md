@@ -73,6 +73,14 @@ python3 pc/tools/paint_roundtrip.py paint model --game pc/build/boot/rpc-live.so
 
 This reads the model the studio is showing and writes one Aseprite file per texture page into `pc/user/paint/model-<id>/aseprite/`, then opens them in Aseprite (when there are six or fewer) and starts the live link for them (step 5). The file names look like `m61c3d37af4_p10_c3b70.aseprite`: the model, the texture page and the palette. Some models have more than one page; paint each file.
 
+A model that has a material stack (made in the studio's layers) is in stack mode: `export` and `paint` of it are refused ("this model has a material stack: edit a layer"), so a per-channel save and the stack's Save can never overwrite each other. Edit one layer of the stack instead:
+
+```
+python3 pc/tools/paint_roundtrip.py layer --game pc/build/boot/rpc-studio.sock --model studio --layer 0 --target mask --painter aseprite
+```
+
+`--layer` is the layer's number in the studio's list (0 is the first), `--target` is `mask` or one of the layer's attributes (`roughness`, `metal`, `emissive`, `height`). This writes one file per page: the page's game colour as a locked reference layer at the bottom (so you can see what you paint on), and one layer named Mask (or the attribute's name) into `pc/user/paint/layer-<model>-<layer>-<target>/aseprite/` and starts the live link: what you paint in that layer goes into the stack's layer at once (a studio undo step per stroke; Ctrl+S in Aseprite keeps nothing the stack does not have already). A mask is gray, white painted; for an attribute a transparent pixel is a texel the layer leaves alone. `--painter photocraft` does the same with a group named Mask (or the attribute's name) in `photocraft/<page>.psd`.
+
 The pages are 256 by 256 pixels, but the game's texture only fills part of each one. The rest shows as a checkerboard. Zoom in on the part with the texture.
 
 ### 5. The live link
@@ -197,13 +205,17 @@ The material presets are swatches: in the Swatches panel the group "Rood materia
 - **Dirt and scuffs.** Paint with a soft grey brush on a new layer in Roughness; set the layer's opacity or blend mode (Multiply to only darken) as you like.
 - **Back to the game's value.** Erase to transparent, or delete the layer.
 
+### One layer of a stack
+
+For a model with a material stack, `python3 pc/tools/paint_roundtrip.py layer --game pc/build/boot/rpc-studio.sock --model studio --layer N --target mask|roughness|metal|emissive|height --painter photocraft` exports that layer's mask or attribute as a `.psd` per page with one group, opens it in PhotoCraft and runs the link: the group's picture (masks, blend modes and feather as PhotoCraft shows them) is written back into the layer after each edit. Saving imports nothing here; the stack keeps every stroke. `paint_roundtrip.py photocraft <folder>` restarts the link for an exported layer.
+
 ### Save
 
 Press Ctrl+S in PhotoCraft (keep the format Photoshop). The link prints `photocraft: <time> <file>.psd saved: metal, roughness imported`. The maps go into `pc/user/lighting/materials/` with a catalog entry, exactly as the Aseprite save does, and nothing is written until something differs from the game. `python3 pc/tools/paint_roundtrip.py import pc/user/paint/model-<id>` imports what the last save kept (the link keeps the maps as they were at each save in `photocraft/saved/`). Exporting again keeps your `.psd` files (delete one to start it again from the game's maps).
 
 ### Limits
 
-- The link talks to PhotoCraft's control server, which has no change event: it looks at each document's edit history four times a second and draws the groups half a second after the last edit. A map reaches the game after you finish a stroke, not during it. Selecting a layer, zooming, panning and the eye of a layer are not edits to it (the history does not move); the eye of a layer or an opacity change inside a group is an edit, and counts.
+- The link talks to PhotoCraft's control server, which has no change event: it looks at each document's edit history four times a second (it counts the open documents from the Window menu and asks again only when a document it does not know comes to the front, so PhotoCraft's status bar does not fill with "no document at index" errors) and draws the groups half a second after the last edit. A map reaches the game after you finish a stroke, not during it. Selecting a layer, zooming, panning and the eye of a layer are not edits to it (the history does not move); the eye of a layer or an opacity change inside a group is an edit, and counts.
 - Your window is not touched by a render: PhotoCraft writes a layered TIFF copy of the active document into `photocraft/.live/` (the document keeps its file, zoom, active layer and selection; only the status bar says "Saved ...") and a hidden `photocraft-cli serve` session draws the groups from the copy and deletes it. Only the active document can be copied, so an edit in another tab is drawn when you switch to it.
 - Edits that only make or change a selection (marquee, lasso, wand, Select All, Deselect, Inverse, Quick Mask...) draw nothing; an edit of a name the link does not know that changes only the selection is skipped too, but a Move or Cut that moves the selection with it is drawn.
 - The log line for each draw names the edit ("after 'Brush Tool'") and what was pushed ("metal 120 pixels differ from the game's", or "roughness back to the game's value") and where the time went ("copy 60, draw 30, convert 2, game 800 in 12 calls": PhotoCraft's copy, the hidden drawing, the conversion, and the game's own answers to the map calls, which are the slow part when a render takes seconds). "no map changed" means the edit left every pixel of the three groups as the game has it. A change on any other layer (a new top-level layer, a stroke on the reference) is named: only strokes inside the Height, Metal and Roughness groups reach the game.

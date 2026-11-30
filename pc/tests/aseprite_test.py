@@ -801,6 +801,60 @@ s:saveAs("{d / "saved.aseprite"}")
 
 
 # ---- finding the game: the socket pc/run-game.sh opens, and the model summoned in the studio ----
+# ---------------------------------------------------------------- one layer of a model's stack (paint_layer.py: the `layer` command)
+import paint_layer as player  # noqa: E402
+
+
+class StackGame:
+    """A stack of one layer and one 8 x 6 page, answering the layers RPC (get_plane, paint) as studio_layers.cpp does; `painted` has every call."""
+
+    def __init__(self):
+        self.mask = np.arange(48, dtype=np.uint8).reshape(6, 8) * 5
+        self.painted = []
+
+    def call(self, method, **p):
+        if method == "material":
+            return {"w": 2, "h": 2, "rgba": __import__("base64").b64encode(bytes([10, 20, 30, 255]) * 4).decode()}
+        assert method == "studio" and p["action"] == "layers", method
+        if p["op"] == "get_plane":
+            x, y, w, h = p["rect"]
+            return {"plane": {"w": w, "h": h, "x": x, "y": y, "data": __import__("base64").b64encode(self.mask[y:y + h, x:x + w].tobytes()).decode()}}
+        if p["op"] == "paint":
+            self.painted.append(p)
+            for x, y, v in p["texels"]:
+                self.mask[y, x] = v
+            return {}
+        raise AssertionError(p["op"])
+
+
+stack = StackGame()
+summary = {"model_key": "1234567890", "pages": [{"label": "m1234567890_p16_c0000", "texture_key": "k", "w": 8, "h": 6, "slices": [{"key": "t", "box": [1, 1, 2, 2]}]}], "layers": [{"name": "steel"}]}
+layer_dir = d / "layer-pkg"
+spec = player.export_layer(stack, summary, 0, "mask", "aseprite", layer_dir)
+check(sorted(p.name for p in (layer_dir / "aseprite").glob("*")) == ["m1234567890_p16_c0000.aseprite"] and not (layer_dir / "photocraft").exists(),
+      "layer export for Aseprite: one file per page")
+lb2 = player.LayerBridge(layer_dir, rpc=["/nonexistent/x.sock"], layer=str(d / "layer-l"), catalog=str(d / "cat-l.json"))
+lb2.call_studio = lb2.sink.call = lambda **kw: stack.call("studio", action="layers", **kw)
+greeting = lb2.message(None, miniws.TEXT, b"hello")
+check(greeting["layers"] == [{"layer": "Mask", "channel": "mask"}] and greeting["presets"] == [], "the live bridge of a layer package greets with its one layer")
+layered = ase.read(layer_dir / "aseprite" / "m1234567890_p16_c0000.aseprite")
+check([layer.name for layer in layered.layers] == ["Game colour (reference)", "Mask"] and layered.layers[0].locked and not layered.layers[1].locked
+      and (layered.layers[0].pixels[1:3, 1:3] == (10, 20, 30, 255)).all() and not layered.layers[0].pixels[0].any(),
+      "layer export: the game colour is a locked reference layer at the bottom")
+ref_head = json.dumps({"material": "m1234567890_p16_c0000", "layer": "Game colour (reference)", "x": 0, "y": 0, "w": 8, "h": 6, "canvas": [8, 6]}).encode()
+ref_reply = lb2.message(None, miniws.BINARY, struct.pack(">I", len(ref_head)) + ref_head + bytes(8 * 6 * 4))
+check(not ref_reply["ok"] and not stack.painted, "...a cel of the reference layer is refused and not written back")
+cel = layered.layers[1].pixels.copy()
+check(np.array_equal(cel[..., 0], stack.mask) and (cel[..., 3] == 255).all(), "...its pixels are the layer's mask")
+cel[1, 2, :3], cel[4, 5, :3] = 255, 0
+head = json.dumps({"material": "m1234567890_p16_c0000", "layer": "Mask", "x": 0, "y": 0, "w": 8, "h": 6, "canvas": [8, 6]}).encode()
+before = stack.mask.copy()
+reply = lb2.message(None, miniws.BINARY, struct.pack(">I", len(head)) + head + cel.tobytes())
+changed = {(int(x), int(y)) for y, x in zip(*np.nonzero(before != stack.mask))}
+check(reply["ok"] and changed == {(2, 1), (5, 4)} and stack.mask[1, 2] == 255 and stack.mask[4, 5] == 0 and len(stack.painted) == 1 and stack.painted[0]["set"] is True,
+      f"a stroke sent by the extension changes exactly its texels of the layer's mask: {reply}")
+check(player.read_spec(layer_dir)["target"] == "mask" and player.read_spec(d) is None, "layer.json marks a layer package (live then does not watch files)")
+
 saved_rpc = os.environ.pop("ROOD_RPC", None)
 try:
     check(paint_live.default_socket() in (str(pr.ROOT / "pc/build/boot/rpc-live.sock"), paint_live.rood_rpc.DEFAULT_SOCKET), "the bridge's default socket is the played game's (rpc-live.sock) when there is one")

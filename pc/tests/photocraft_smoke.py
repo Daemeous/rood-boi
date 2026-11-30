@@ -22,6 +22,7 @@ from PIL import Image
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from photocraft_fixture import make_package, ROOT  # noqa: E402
+import paint_channels as pch  # noqa: E402
 import paint_live  # noqa: E402
 import paint_photocraft as pp  # noqa: E402
 import photocraft_ctl as ctl  # noqa: E402
@@ -59,6 +60,12 @@ def main():
             except ctl.CtlError as e:
                 wrong = str(e)
             check(wrong is not None and "does not hold the token" in wrong, f"a wrong token is refused by the handshake: {wrong}")
+            docs = pp.Documents(conn)
+            for _ in range(200):  # (the control port answers before the file is open: wait for the document, as the link does, before asking about it)
+                docs.rescan()
+                if any(p and pathlib.Path(p).resolve() == files[0].resolve() for _, p, _, _ in docs.listing()):
+                    break
+                time.sleep(0.2)
             bridge = paint_live.Bridge(pkg, rpc=["/nonexistent/x.sock"], layer=str(d / "layer"), catalog=str(d / "cat.json"))
             pushed, cleared = [], []
             bridge.push = lambda key, obj, channel, array: pushed.append((key, obj, channel, array.copy())) or True
@@ -77,7 +84,7 @@ def main():
             doc = conn.execute("document.inspect", document=0)
             check(pathlib.Path(doc["path"]).resolve() == files[0].resolve(), "the .psd is open in PhotoCraft")
             names = [n["name"] for n in doc["layers"]]
-            check(names == ["Roughness", "Metal", "Height", "Game colour (reference)"], f"groups and the reference layer, bottom to top: {names}")
+            check(names == [row["layer"] for row in reversed(pch.ROWS)] + [pch.REFERENCE], f"groups and the reference layer, bottom to top: {names}")
             conn.execute("layer.select", name="Game colour (reference)")
             refused = None
             try:
@@ -90,7 +97,7 @@ def main():
             time.sleep(pp.SETTLE + 0.1)
             link.step()
             check(not pushed, f"an unpainted document pushes nothing ({len(pushed)} pushed)")
-            check(len(link.canvases.get("aaaaaaaaaa@g100", {})) == 3, "...but each of the three groups was drawn alone")
+            check(len(link.canvases.get("aaaaaaaaaa@g100", {})) == len(pch.ROWS), f"...but each of the channel table's groups ({pp.GROUP_NAMES}) was drawn alone")
             c = link.canvases["aaaaaaaaaa@g100"]
             check(not c["metal"][..., 3].any() and not c["roughness"][..., 3].any(), "...and each is the game's own value everywhere (transparent canvas)")
             # selecting a layer, zooming and hiding a layer for a look are no edits: nothing is drawn

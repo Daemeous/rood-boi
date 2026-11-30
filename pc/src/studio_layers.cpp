@@ -396,6 +396,17 @@ std::string summary()
         o.set("w", Json::num(pg.w));
         o.set("h", Json::num(pg.h));
         o.set("textures", Json::num((double)S.src.pages[S.source_page[p]].slices.size()));
+        Json slices = Json::array(); /* (the textures on the page and their boxes: an external painter's colour reference is made from them) */
+        for (const Slice& sl : S.src.pages[S.source_page[p]].slices) {
+            Json t = Json::object();
+            t.set("key", Json::str(sl.key));
+            Json box = Json::array();
+            for (int b : sl.box)
+                box.items.push_back(Json::num(b));
+            t.set("box", box);
+            slices.items.push_back(t);
+        }
+        o.set("slices", slices);
         pages.items.push_back(o);
     }
     j.set("pages", pages);
@@ -824,6 +835,7 @@ std::string op_paint(const Json& p, bool fill, Edit* rec)
     bool soft = false;
     if (std::string e = brush_texels(p, pi, fill, value, &list, &soft); !e.empty())
         return e;
+    const bool assign = flag(p, "set", false); /* (a mask texel takes exactly the value, up or down: an external painter's strokes) */
     Plane& mask = l.mask[pi];
     const Plane b_main = a < 0 ? mask : l.attr[a].value[pi], b_touched = a < 0 ? Plane() : l.attr[a].touched[pi];
     const bool b_set = a < 0 ? false : l.attr[a].set;
@@ -832,7 +844,7 @@ std::string op_paint(const Json& p, bool fill, Edit* rec)
         size_t i = (size_t)y * PAGE + x;
         if (a < 0) {
             int old = mask.v[i];
-            mask.v[i] = (uint8_t)(erase ? old * (255 - v) / 255 : std::max(old, v));
+            mask.v[i] = (uint8_t)(assign && !erase ? v : erase ? old * (255 - v) / 255 : std::max(old, v));
         } else {
             AttrState& st = l.attr[a];
             st.touched[pi].v[i] = erase ? 0 : 255;
@@ -1205,7 +1217,7 @@ std::string rpc(const Json& params, std::string* result)
         else if (target == "mask")
             plane = &l->mask[pi];
         else if (l && attr_of(target, &a))
-            plane = &l->attr[a].value[pi];
+            plane = flag(params, "touched", false) ? &l->attr[a].touched[pi] : &l->attr[a].value[pi]; /* (touched: 255 where the layer painted it) */
         if (!plane)
             return "target: mask, roughness, metal, height or emissive, or result with attr";
         return plane_reply(params, plane->v.data(), plane->w, plane->h, "", result);

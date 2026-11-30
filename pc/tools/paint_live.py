@@ -441,7 +441,10 @@ def live(args, proc=None, say=lambda text: print(text, flush=True)):
     if state == "unknown":
         say(f"live: port {args.port} is in use by something else (or by an older live link): stop it, or pass --port N here and in Aseprite's Rood live preferences")
         return 1
-    bridge = Bridge(args.dir, rpc=args.rpc or None, layer=args.layer, catalog=args.catalog)
+    import paint_layer
+    layered = paint_layer.read_spec(args.dir) is not None  # (a layer package: one layer of a model's stack; the stack keeps the strokes, no file is watched)
+    bridge = (paint_layer.LayerBridge if layered else Bridge)(args.dir, rpc=args.rpc or None, layer=args.layer, catalog=args.catalog)
+    args.no_watch = args.no_watch or layered
     server = serve(bridge, args.port, log=say)
     bridge.connect()
     up = [t["rpc"] for t in bridge.targets() if t["up"]]

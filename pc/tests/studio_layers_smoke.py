@@ -150,6 +150,7 @@ def main():
         open_json = (folder / "stack.json").read_bytes()
         check(len(key) == 10 and s["pages"] and all(p["label"].startswith(f"m{key}_p") for p in s["pages"]),
               f"open: {len(s['pages'])} page(s) labelled m{key}_p<page>_c<clut>")
+        check(all(p["slices"] and len(p["slices"][0]["box"]) == 4 and p["slices"][0]["key"] for p in s["pages"]), "open: each page lists its textures (key and box), the colour reference of an external painter's file")
         check((folder / "stack.json").exists() and saved_layers() == 0, "open: stack.json is written, no layers")
         check(call("open")["layers"]["pages"] == s["pages"], "open again: the same stack")
         listed = {x["model_key"]: x for x in call("list")["stacks"]}
@@ -191,6 +192,23 @@ def main():
         full = plane(call("get_plane", layer=1, target="roughness", page=0, rect=[0, 0, 128, 128]))
         check(full[2][5 * 128 + 5] == 230 and sum(1 for v in full[2] if v) == 1, "paint: one texel of the layer's roughness map is painted")
         check(saved_layers() == 2, "paint: stack.json still has both layers after the edit")
+
+        # the external editors' strokes (Task 10): `set` makes a mask texel exactly the value (down as well as up), `touched` reads where an attribute was painted
+        def mask_at(x, y):
+            return plane(call("get_plane", layer=1, target="mask", page=0, rect=[x, y, 1, 1]))[2][0]
+        call("paint", layer=1, target="mask", page=0, texels=[[1, 1, 50]])
+        check(mask_at(1, 1) == 255, "paint of a mask texel without set only raises it (max): 50 over 255 stays 255")
+        call("paint", layer=1, target="mask", page=0, texels=[[1, 1, 50], [2, 2, 40]], set=True)
+        check(mask_at(1, 1) == 50 and mask_at(2, 2) == 40 and mask_at(3, 3) == 255, "paint with set: the mask texel is exactly the value (lowered), the others stay")
+        call("paint", layer=1, target="mask", page=0, texels=[[1, 1, 30], [2, 2, 90]], set=True)
+        check(mask_at(1, 1) == 30 and mask_at(2, 2) == 90, "...and raised or lowered again")
+        touched = plane(call("get_plane", layer=1, target="roughness", page=0, touched=True, rect=[0, 0, 128, 128]))[2]
+        check(touched[5 * 128 + 5] == 255 and sum(1 for v in touched if v) == 1, "get_plane touched: 255 where the layer painted the attribute")
+        call("paint", layer=1, target="roughness", page=0, texels=[[5, 5, 0]], erase=True)
+        touched = plane(call("get_plane", layer=1, target="roughness", page=0, touched=True, rect=[0, 0, 128, 128]))[2]
+        check(not any(touched), "paint with erase on an attribute: the texel is untouched again")
+        for _ in range(4):  # (the four edits above: the strokes leave the stack as it was)
+            call("undo")
 
         # the glow colour (Task 8): a layer's emissive colour is pushed as the emissive_rgb map the renderer reads
         call("set", layer=1, attr="emissive", flat=1.0, emissive_rgb=[1, 0, 0])
