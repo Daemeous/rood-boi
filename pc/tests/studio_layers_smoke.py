@@ -320,6 +320,60 @@ def main():
         g.call("studio", action="layers", op="view", view="texture", tool="brush", target="mask")
         g.wait_presents(4)
         texture_pic = shot("texture")
+        # transparency: a clear texel of the page is drawn as the checker, a texel outside the model's textures as the backdrop, an opaque texel as its colour
+        vdata = json.loads((ROOT / "pc/assets/studio/studio.json").read_text())["layers"]["view"]
+        chk = [np.array(vdata["checker"]["a"]), np.array(vdata["checker"]["b"])]
+        shade = vdata["outside_shade"]
+        call("view", view="texture", tool="off", backdrop="dark", transparency=True, zoom=1)
+        samples = {}
+        for _ in range(20):  # (the texture cache fills a moment after the view opens)
+            g.wait_presents(4)
+            samples = call("view")["view"].get("texel_samples", {})
+            if len(samples) == 3:
+                break
+        check(set(samples) == {"outside", "clear", "opaque"}, f"transparency: the view reports a texel of each kind {samples}")
+        if len(samples) == 3:
+            def spot_colour(pic, name, backdrop):
+                tex = call("view")["view"]["texture"]
+                sx, sy = samples[name][0], samples[name][1]
+                return pic[int(tex["oy"] + (sy + 0.5) * tex["scale"]), int(tex["ox"] + (sx + 0.5) * tex["scale"])].astype(int)
+
+            call("view", backdrop="dark")
+            g.wait_presents(4)
+            dark_pic = shot("texture_dark")
+            c_clear = spot_colour(dark_pic, "clear", "dark")
+            check(any(np.abs(c_clear - c).max() <= 3 for c in chk), f"transparency: a clear texel {samples['clear'][:2]} is drawn as a checker colour {chk} ({c_clear})")
+            c_out = spot_colour(dark_pic, "outside", "dark")
+            want_out = (np.array(vdata["background"]) * shade).astype(int)
+            check(np.abs(c_out - want_out).max() <= 3, f"transparency: a texel outside the model's textures is the dark backdrop {want_out} ({c_out})")
+            c_op = spot_colour(dark_pic, "opaque", "dark")
+            check(np.abs(c_op - np.array(samples["opaque"][2:5])).max() <= 3, f"transparency: an opaque texel is its own colour {samples['opaque'][2:5]} ({c_op})")
+            call("view", backdrop="light")
+            g.wait_presents(4)
+            light_pic = shot("texture_light")
+            c_out2 = spot_colour(light_pic, "outside", "light")
+            want_out2 = (np.array(vdata["background_light"]) * shade).astype(int)
+            check(np.abs(c_out2 - want_out2).max() <= 3 and np.abs(c_out2 - c_out).max() > 40, f"backdrop: Light changes the outside area to {want_out2} ({c_out2})")
+            c_clear2 = spot_colour(light_pic, "clear", "light")
+            check(any(np.abs(c_clear2 - c).max() <= 3 for c in chk), f"transparency: a clear texel is the checker on the Light backdrop too ({c_clear2})")
+            call("view", backdrop="checker")
+            g.wait_presents(4)
+            chk_pic = shot("texture_checker")
+            c_out3 = spot_colour(chk_pic, "outside", "checker")
+            check(any(np.abs(c_out3 - (c * shade).astype(int)).max() <= 3 for c in chk), f"backdrop: Checker draws the outside area as the dimmed checker ({c_out3})")
+            call("view", backdrop="dark", transparency=False)
+            g.wait_presents(4)
+            off_pic = shot("texture_transparency_off")
+            c_clear3 = spot_colour(off_pic, "clear", "dark")
+            check(np.abs(c_clear3 - np.array(vdata["background"])).max() <= 3, f"transparency off: a clear texel is the plain backdrop ({c_clear3})")
+            check(call("view")["view"]["transparency"] is False and call("view")["view"]["backdrop"] == "dark", "view: backdrop and transparency are reported")
+            call("view", transparency=True)
+            try:
+                call("view", backdrop="purple")
+                check(False, "an unknown backdrop must fail")
+            except Exception as e:
+                check("dark, light or checker" in str(e), "view backdrop: an unknown value names the choices")
+        call("view", tool="brush", target="mask")
         g.call("studio", action="layers", op="view", view="split")
         g.wait_presents(4)
         split_pic = shot("split")

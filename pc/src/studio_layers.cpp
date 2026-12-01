@@ -801,6 +801,7 @@ std::string plane_reply(const Json& params, const uint8_t* data, int w, int h, c
     return "";
 }
 
+void texel_samples(Json& j); /* (below: the view's report of a texel of each kind) */
 void used_area(int page, float out[4]); /* (below: the texels the model's textures use on a page) */
 
 std::string view_rpc(const Json& p, std::string* result)
@@ -866,6 +867,16 @@ std::string view_rpc(const Json& p, std::string* result)
         V.erase = flag(p, "erase", false);
     if (p.get("mask_overlay"))
         V.mask_overlay = flag(p, "mask_overlay", false);
+    if (std::string b = text(p, "backdrop"); !b.empty()) {
+        if (b != "dark" && b != "light" && b != "checker")
+            return "backdrop: dark, light or checker";
+        S.src.view_backdrop = b == "light" ? 1 : b == "checker" ? 2 : 0;
+        studio_layers_user_set_text("layers.view.backdrop", b);
+    }
+    if (p.get("transparency")) {
+        S.src.view_transparency = flag(p, "transparency", true);
+        studio_layers_user_set("layers.view.transparency", S.src.view_transparency ? 1 : 0);
+    }
     static const char* const views[] = { "model", "texture", "split" };
     static const char* const tools[] = { "off", "brush", "island" };
     Json j = Json::object();
@@ -878,6 +889,8 @@ std::string view_rpc(const Json& p, std::string* result)
     j.set("layer", Json::num(V.layer));
     j.set("erase", Json::boolean_(V.erase));
     j.set("mask_overlay", Json::boolean_(V.mask_overlay));
+    j.set("backdrop", Json::str(S.src.view_backdrop == 1 ? "light" : S.src.view_backdrop == 2 ? "checker" : "dark"));
+    j.set("transparency", Json::boolean_(S.src.view_transparency));
     j.set("size", Json::num(V.size));
     j.set("radius", Json::num(V.radius));
     j.set("hardness", Json::num(V.hardness));
@@ -910,6 +923,7 @@ std::string view_rpc(const Json& p, std::string* result)
         j.set("name_field", n);
         j.set("typing", Json::boolean_(ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput));
     }
+    texel_samples(j);
     if (S.open) { /* the part of the page the texture view frames at zoom 1 */
         float area[4];
         used_area(V.page, area);
@@ -1562,7 +1576,9 @@ Json layer_params(int layer)
     return j;
 }
 
-/* The page's texture as colours (ABGR, alpha 0 where no texture of the model lies) for the texture view. */
+/* The page's texture as colours (ABGR) for the texture view: alpha 255 an opaque texel, TEXEL_CLEAR a texel inside a texture of the model that the game
+ * leaves clear (PS1 colour 0), 0 a texel no texture of the model covers. (The game's semi-transparency bit is not in texture_rgba_box: not told apart.) */
+constexpr uint32_t TEXEL_CLEAR = 0x01000000u;
 struct TextureCache {
     std::string key;
     int page = -1;
@@ -1598,12 +1614,39 @@ void ensure_texture()
             for (int x = 0; x < bw; x++) {
                 int px = s.box[0] + x, py = s.box[1] + y;
                 const uint8_t* c = &rgba[((size_t)y * bw + x) * 4];
-                if (px < PAGE && py < PAGE && c[3])
-                    T.texel[(size_t)py * PAGE + px] = IM_COL32(c[0], c[1], c[2], 255);
+                if (px < PAGE && py < PAGE)
+                    T.texel[(size_t)py * PAGE + px] = c[3] ? IM_COL32(c[0], c[1], c[2], 255) : TEXEL_CLEAR;
             }
     }
     if (!any)
         T.texel.clear(); /* (not ready: tried again) */
+}
+
+/* RPC view: a texel of each kind in view (its x, y and, when opaque, its colour), for the tests of the checker. */
+void texel_samples(Json& j)
+{
+    if (!TV.valid || T.texel.empty() || T.page != V.page)
+        return;
+    const char* const kinds[] = { "outside", "clear", "opaque" };
+    Json samples = Json::object();
+    for (int k = 0; k < 3; k++) {
+        bool found = false;
+        for (int y = 0; y < PAGE && !found; y++)
+            for (int x = 0; x < PAGE && !found; x++) {
+                const uint32_t c = T.texel[(size_t)y * PAGE + x];
+                if ((k == 0 ? c != 0 : k == 1 ? c != TEXEL_CLEAR : c >> 24 != 255))
+                    continue;
+                const float mx = TV.ox + (x + 0.5f) * TV.scale, my = TV.oy + (y + 0.5f) * TV.scale;
+                if (mx < TV.x0 + 2 || mx > TV.x1 - 2 || my < TV.y0 + 2 || my > TV.y1 - 2)
+                    continue;
+                Json a = Json::array();
+                for (double v : { (double)x, (double)y, (double)(c & 255), (double)(c >> 8 & 255), (double)(c >> 16 & 255) })
+                    a.items.push_back(Json::num(v));
+                samples.set(kinds[k], a);
+                found = true;
+            }
+    }
+    j.set("texel_samples", samples);
 }
 
 struct Geometry {
@@ -1640,6 +1683,40 @@ Geometry geometry(float x0, float y0, float x1, float y1)
     return g;
 }
 
+ImU32 colour_of(const float* c, float shade = 1)
+{
+    return IM_COL32((int)(c[0] * shade * 255 + 0.5f), (int)(c[1] * shade * 255 + 0.5f), (int)(c[2] * shade * 255 + 0.5f), 255);
+}
+
+/* The checker over a rectangle of the view: cells of layers.view.checker.cell_texels texels, never under min_cell_px on screen, from the texture's origin. */
+void draw_checker(ImDrawList* d, float x0, float y0, float x1, float y1, const Geometry& g, float shade)
+{
+    d->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), colour_of(S.src.view_checker_a, shade));
+    const float cell = std::max(S.src.view_checker_cell * g.scale, std::max(S.src.view_checker_min_px, 1.0f));
+    const ImU32 b = colour_of(S.src.view_checker_b, shade);
+    const int i0 = (int)floorf((x0 - g.ox) / cell), i1 = (int)floorf((x1 - g.ox) / cell), j0 = (int)floorf((y0 - g.oy) / cell), j1 = (int)floorf((y1 - g.oy) / cell);
+    for (int j = j0; j <= j1; j++)
+        for (int i = i0 + (((i0 + j) & 1) ? 0 : 1); i <= i1; i += 2)
+            d->AddRectFilled(ImVec2(std::max(x0, g.ox + i * cell), std::max(y0, g.oy + j * cell)), ImVec2(std::min(x1, g.ox + (i + 1) * cell), std::min(y1, g.oy + (j + 1) * cell)), b);
+}
+
+/* What the area around and outside the model's textures shows (the backdrop choice); the page's own rectangle is a little darker. */
+void draw_backdrop(ImDrawList* d, const Geometry& g)
+{
+    const float* plain = S.src.view_backdrop == 1 ? S.src.view_light : S.src.view_background;
+    const float shade = std::min(std::max(S.src.view_outside_shade, 0.0f), 1.0f);
+    const float px0 = std::max(g.x0, g.ox), py0 = std::max(g.y0, g.oy), px1 = std::min(g.x1, g.ox + PAGE * g.scale), py1 = std::min(g.y1, g.oy + PAGE * g.scale);
+    if (S.src.view_backdrop == 2) {
+        draw_checker(d, g.x0, g.y0, g.x1, g.y1, g, 1);
+        if (px1 > px0 && py1 > py0)
+            draw_checker(d, px0, py0, px1, py1, g, shade);
+        return;
+    }
+    d->AddRectFilled(ImVec2(g.x0, g.y0), ImVec2(g.x1, g.y1), colour_of(plain));
+    if (px1 > px0 && py1 > py0)
+        d->AddRectFilled(ImVec2(px0, py0), ImVec2(px1, py1), colour_of(plain, shade));
+}
+
 void draw_texture(ImDrawList* d, const Geometry& g)
 {
     ensure_texture();
@@ -1657,12 +1734,17 @@ void draw_texture(ImDrawList* d, const Geometry& g)
         while (x < xb) {
             auto colour = [&](int px) -> uint32_t {
                 uint32_t base = T.texel.empty() ? 0 : T.texel[(size_t)y * PAGE + px];
-                if (V.display != 0) /* ID colours or a Channel: the display's picture where the model has a texel */
+                const bool clear = base == TEXEL_CLEAR; /* (a clear texel returns TEXEL_CLEAR, or a mask's colour with alpha < 255 to go over the checker) */
+                if (clear)
+                    base = 0;
+                if (V.display != 0) /* ID colours or a Channel: the display's picture where the model has an opaque texel */
                     return base && picture ? IM_COL32(picture[((size_t)y * PAGE + px) * 3], picture[((size_t)y * PAGE + px) * 3 + 1], picture[((size_t)y * PAGE + px) * 3 + 2], 255) : 0;
                 int m = mask ? mask->v[(size_t)y * PAGE + px] : 0;
                 if (!m)
-                    return base;
+                    return clear ? TEXEL_CLEAR : base;
                 float a = alpha * m / 255.0f;
+                if (clear) /* the mask's colour over the checker */
+                    return IM_COL32(id >> 16 & 255, id >> 8 & 255, id & 255, std::min(std::max((int)(a * 255), 2), 254));
                 float br = base ? (base & 255) : 24, bgc = base ? (base >> 8 & 255) : 24, bb = base ? (base >> 16 & 255) : 24;
                 float r = br + ((id >> 16 & 255) - br) * a, gg = bgc + ((id >> 8 & 255) - bgc) * a, b = bb + ((id & 255) - bb) * a;
                 return IM_COL32((int)r, (int)gg, (int)b, 255);
@@ -1671,8 +1753,16 @@ void draw_texture(ImDrawList* d, const Geometry& g)
             int run = 1;
             while (x + run < xb && colour(x + run) == c)
                 run++;
-            if (c)
-                d->AddRectFilled(ImVec2(g.ox + x * g.scale, g.oy + y * g.scale), ImVec2(g.ox + (x + run) * g.scale, g.oy + (y + 1) * g.scale), c);
+            const ImVec2 a(g.ox + x * g.scale, g.oy + y * g.scale), b(g.ox + (x + run) * g.scale, g.oy + (y + 1) * g.scale);
+            if (c && c >> 24 < 255) { /* a clear texel: the checker (the backdrop's own colour when that is off), a mask's colour over it */
+                if (S.src.view_transparency)
+                    draw_checker(d, a.x, a.y, b.x, b.y, g, 1);
+                else
+                    d->AddRectFilled(a, b, colour_of(S.src.view_backdrop == 1 ? S.src.view_light : S.src.view_background));
+                if (c != TEXEL_CLEAR)
+                    d->AddRectFilled(a, b, c);
+            } else if (c)
+                d->AddRectFilled(a, b, c);
             x += run;
         }
     }
@@ -1864,9 +1954,8 @@ bool viewport(float x0, float y0, float x1, float y1, bool pointer_free)
     float tx0 = V.view == ViewState::split ? x0 + (x1 - x0) * (1 - S.src.view_split) : x0;
     V.page = std::min(std::max(V.page, 0), (int)S.stack.pages.size() - 1);
     ImDrawList* d = ImGui::GetBackgroundDrawList();
-    const float* bgc = S.src.view_background;
-    d->AddRectFilled(ImVec2(tx0, y0), ImVec2(x1, y1), IM_COL32((int)(bgc[0] * 255), (int)(bgc[1] * 255), (int)(bgc[2] * 255), 255));
     Geometry g = geometry(tx0, y0, x1, y1);
+    draw_backdrop(d, g);
     draw_texture(d, g);
     TV = { true, g.x0, g.y0, g.x1, g.y1, g.scale, g.ox, g.oy };
     if (V.view == ViewState::split) { /* the divider between the model and the texture: drag to move it */
@@ -2147,6 +2236,10 @@ bool keys()
         V.tool = ViewState::off;
     else if (pressed(S.src.key_mask, false))
         V.mask_overlay = !V.mask_overlay;
+    else if (pressed(S.src.key_transparency, false)) {
+        S.src.view_transparency = !S.src.view_transparency;
+        studio_layers_user_set("layers.view.transparency", S.src.view_transparency ? 1 : 0);
+    }
     else {
         const bool smaller = pressed(S.src.key_smaller, true), larger = !smaller && pressed(S.src.key_larger, true);
         if (!smaller && !larger)
@@ -2290,6 +2383,25 @@ void panel(bool paint_tools)
             ImGui::Checkbox((label + "##mask_overlay").c_str(), &V.mask_overlay);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s: the selected layer's mask in its ID colour over the model (Model view and the model half of Split).", label.c_str());
+        }
+        {
+            ImGui::TextDisabled("Backdrop");
+            static const char* const names[] = { "Dark", "Light", "Checker" };
+            for (int b = 0; b < 3; b++) {
+                ImGui::SameLine();
+                if (ImGui::RadioButton(names[b], S.src.view_backdrop == b)) {
+                    S.src.view_backdrop = b;
+                    studio_layers_user_set_text("layers.view.backdrop", b == 1 ? "light" : b == 2 ? "checker" : "dark");
+                }
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("What the Texture view shows outside the model's textures.");
+            }
+            const std::string label = key_label("Transparency", S.src.key_transparency);
+            same_line_if_fits(ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
+            if (ImGui::Checkbox((label + "##transparency").c_str(), &S.src.view_transparency))
+                studio_layers_user_set("layers.view.transparency", S.src.view_transparency ? 1 : 0);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s: texels the game leaves clear (colour 0) as a checker, not the backdrop. They paint like any other texel.", label.c_str());
         }
         // the brush bar
         ImGui::Separator();

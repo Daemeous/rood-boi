@@ -2450,6 +2450,21 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
     if (const Json* bg = at("layers.view.background"); bg && bg->type == Json::Array && bg->items.size() == 3)
         for (int k = 0; k < 3; k++)
             out->view_background[k] = (float)bg->items[(size_t)k].number / 255.0f;
+    auto colour3 = [&](const char* path, float* into) {
+        if (const Json* c = at(path); c && c->type == Json::Array && c->items.size() == 3)
+            for (int k = 0; k < 3; k++)
+                into[k] = (float)c->items[(size_t)k].number / 255.0f;
+    };
+    colour3("layers.view.background_light", out->view_light), colour3("layers.view.checker.a", out->view_checker_a), colour3("layers.view.checker.b", out->view_checker_b);
+    out->view_outside_shade = num("layers.view.outside_shade", 0.8f);
+    out->view_checker_cell = num("layers.view.checker.cell_texels", 2), out->view_checker_min_px = num("layers.view.checker.min_cell_px", 6);
+    out->view_transparency = num("layers.view.transparency", 1) != 0;
+    {
+        const Json* b = at("layers.view.backdrop");
+        const std::string name = b && b->type == Json::String ? b->string : "dark";
+        out->view_backdrop = name == "light" ? 1 : name == "checker" ? 2 : 0;
+    }
+    out->key_transparency = key_text("layers.keys.transparency", "X");
     out->brush_size = num("layers.brush.size", 3), out->brush_hardness = num("layers.brush.hardness", 0.8f), out->brush_flow = num("layers.brush.flow", 1);
     return true;
 }
@@ -2535,6 +2550,7 @@ int studio_layers_mark(int page, int clut, int x, int y, bool draw, int* visible
 }
 unsigned studio_layers_capture_serial() { return capture.serial; }
 void studio_layers_user_set(const std::string& path, double value) { save_user_value(path, Json::num(value)); }
+void studio_layers_user_set_text(const std::string& path, const std::string& value) { save_user_value(path, Json::str(value)); }
 bool studio_layers_summoned_key(std::string* key, bool* autoload)
 {
     if (!capture.valid || capture.tris.empty())

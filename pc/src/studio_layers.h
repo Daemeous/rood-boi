@@ -37,6 +37,12 @@ struct ModelSource {
     float view_zoom_step = 1.2f, view_max_zoom = 48, view_grid_zoom = 8, view_split = 0.5f; /* layers.view: the texture view's wheel step, its zoom limit, the zoom from which texel lines show, the Split's share */
     float view_split_min = 0.2f, view_split_max = 0.8f, view_fit = 0.92f;      /* layers.view.split_min / split_max / fit: the divider's range; the share of the picture area the used part of a page fills */
     float view_background[3] = { 0.12f, 0.12f, 0.14f };          /* layers.view.background */
+    int view_backdrop = 0;                                       /* layers.view.backdrop: 0 dark, 1 light, 2 checker (what the area outside the model's textures shows); remembered per user */
+    bool view_transparency = true;                               /* layers.view.transparency: transparent texels drawn as the checker (else as the backdrop); key T; remembered per user */
+    float view_light[3] = { 0.8f, 0.8f, 0.82f };                 /* layers.view.background_light */
+    float view_outside_shade = 0.8f;                             /* layers.view.outside_shade: the page's texels outside the model's textures are the backdrop times this */
+    float view_checker_a[3] = { 0.47f, 0.47f, 0.49f }, view_checker_b[3] = { 0.33f, 0.33f, 0.35f }; /* layers.view.checker.a / b (0..255 in the file) */
+    float view_checker_cell = 2, view_checker_min_px = 6;        /* layers.view.checker.cell_texels / min_cell_px: a cell's size in texels, never smaller than this on screen */
     float view_mask_alpha = 0.55f;                               /* layers.view.mask_alpha: the selected layer's mask over the texture */
     float screen_radius = 14, screen_max_radius = 120;           /* layers.brush.screen_radius / screen_max_radius: the Model view's brush, in pixels */
     int screen_samples = 2;                                      /* layers.brush.screen_samples: disc samples per pixel along an axis */
@@ -44,7 +50,7 @@ struct ModelSource {
     float view_id_grey[3] = { 110, 110, 110 };                   /* layers.view.id_grey (0..255): the ID colours view where no layer covers a texel */
     float view_mask_overlay = 0.5f;                              /* layers.view.mask_overlay_opacity: the Show mask tint's opacity over the model */
     float view_id_threshold = 0.5f;                              /* layers.view.id_threshold: the effective mask a layer needs to claim a texel in the ID colours view */
-    std::string key_mask = "Q", key_brush = "B", key_eraser = "E", key_fill = "G", key_pointer = "V", key_smaller = "[", key_larger = "]"; /* layers.keys: the tools' hotkeys */
+    std::string key_mask = "Q", key_brush = "B", key_eraser = "E", key_fill = "G", key_pointer = "V", key_smaller = "[", key_larger = "]", key_transparency = "X"; /* layers.keys: the tools' hotkeys */
     float key_size_step = 1.25f;                                 /* layers.keys.size_step: the brush's size (or radius) times this per ] press, divided per [ */
     float sync_colour[3] = { 0.24f, 1, 0.47f };                  /* layers.sync: the synced hover marker (the texel on the other half, the brush's texels) */
     float sync_fill = 0.4f, sync_outline = 1;
@@ -108,6 +114,7 @@ int studio_layers_mark(int page, int clut, int x, int y, bool draw, int* visible
 unsigned studio_layers_capture_serial();
 /* studio.cpp: remembers one value of this user (the studio's overlay file, with the other values kept) and puts it in the running config. */
 void studio_layers_user_set(const std::string& path, double value);
+void studio_layers_user_set_text(const std::string& path, const std::string& value);
 /* Whether some model of the disc has this content key (the key's stack is "placed"). */
 bool studio_layers_key_known(const std::string& key);
 /* studio.cpp: the summoned model's content key (cheap) and layers.autoload; false while there is no picture of a model. */
