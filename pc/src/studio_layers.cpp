@@ -81,6 +81,7 @@ struct TextureView {
     float x0 = 0, y0 = 0, x1 = 0, y1 = 0, scale = 1, ox = 0, oy = 0;
 } TV;
 float g_name_rect[4]; /* the selected layer's Name field (window pixels x, y, w, h; zero when not drawn): tests click it to type */
+float g_delete_rect[4]; /* the layer list's Delete button (window pixels x, y, w, h; zero when not drawn): tests click it */
 
 struct State {
     bool open = false;
@@ -963,6 +964,10 @@ std::string view_rpc(const Json& p, std::string* result)
         for (float v : g_name_rect)
             n.items.push_back(Json::num(v));
         j.set("name_field", n);
+        Json del = Json::array();
+        for (float v : g_delete_rect)
+            del.items.push_back(Json::num(v));
+        j.set("delete_button", del);
         j.set("typing", Json::boolean_(ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput));
     }
     texel_samples(j);
@@ -2610,6 +2615,7 @@ static void same_line_if_fits(float width)
 void panel(bool paint_tools)
 {
     memset(g_name_rect, 0, sizeof g_name_rect);
+    memset(g_delete_rect, 0, sizeof g_delete_rect);
     autoload_tick();
     ImGui::PushID("material layers");
     if (!ImGui::CollapsingHeader("Material layers", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -2893,7 +2899,10 @@ void panel(bool paint_tools)
         V.layer++;
     }
     ImGui::SameLine();
-    if (ImGui::SmallButton("Delete")) {
+    const bool deleting = ImGui::SmallButton("Delete");
+    g_delete_rect[0] = ImGui::GetItemRectMin().x, g_delete_rect[1] = ImGui::GetItemRectMin().y;
+    g_delete_rect[2] = ImGui::GetItemRectSize().x, g_delete_rect[3] = ImGui::GetItemRectSize().y;
+    if (deleting) {
         call("delete", layer_params(V.layer));
         V.layer = std::min(V.layer, std::max((int)S.stack.layers.size() - 1, 0));
     }
@@ -2917,8 +2926,9 @@ void panel(bool paint_tools)
     ImGui::EndDisabled();
     ImGui::EndDisabled();
 
-    // the selected layer's properties
-    if (n > 0 && V.layer < n) {
+    // the selected layer's properties (the count read again: Add, Duplicate, Delete, Up and Down above may have changed the list this frame)
+    const int now = (int)S.stack.layers.size();
+    if (now > 0 && V.layer >= 0 && V.layer < now) {
         const int i = V.layer;
         const Layer& l = S.stack.layers[i];
         ImGui::Separator();

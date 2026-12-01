@@ -997,6 +997,28 @@ def main():
         call("view", tool="off")
 
 
+        # ---- Delete in the panel down to no layers: the properties below the list never read a layer that is gone (a crash, 2026-12-01)
+        k = len(call("get")["layers"]["layers"])
+        for li in range(k):  # (each layer with painted values: a gone layer's planes are what the stale read walked)
+            call("paint", layer=li, target="roughness", page=0, texels=[[5 + li, 5, 200]])
+            call("paint", layer=li, target="metal", page=0, texels=[[6 + li, 5, 200]])
+        for _ in range(k):
+            call("view", layer=0)
+            g.wait_presents(3)
+            r = call("view")["view"].get("delete_button") or [0, 0, 0, 0]
+            if not check(r[2] > 0, f"Delete: the button is drawn ({r})"):
+                break
+            g.call("system", mouse=[r[0] + r[2] / 2, r[1] + r[3] / 2], button=1, down=False)
+            g.wait_presents(3)
+            g.call("system", mouse=[r[0] + r[2] / 2, r[1] + r[3] / 2], button=1, down=True)
+            g.wait_presents(3)
+            g.call("system", mouse=[r[0] + r[2] / 2, r[1] + r[3] / 2], button=1, down=False)
+            g.wait_presents(4)
+        check(len(call("get")["layers"]["layers"]) == 0, f"Delete: {k} clicks leave no layers, and the studio is still drawing")
+        for _ in range(3 * k):
+            call("undo")
+        check(len(call("get")["layers"]["layers"]) == k, f"Delete: undo brings the {k} layers back")
+
         # ---- the shape tools and fills with the mouse, and the polygon overlay (Texture view)
         call("add", name="ui shapes")
         ul = len(call("get")["layers"]["layers"]) - 1
