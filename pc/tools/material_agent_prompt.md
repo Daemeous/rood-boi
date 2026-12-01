@@ -18,6 +18,7 @@ Rules:
 - Be honest about what you cannot tell: put anything you are unsure about in "unclear" (with the colour and island numbers) rather than guessing, and mark a layer's confidence "low" or "medium" when it is a guess. The pictures are small and the textures are 16 colour PlayStation art.
 - Use few layers, one for each real material (typically 2 to 6); name each for what it is.
 
+{hints}
 Answer with the JSON object the schema asks for, nothing else.
 
 Facts:

@@ -5,6 +5,11 @@
     material_agent.py ask OUT/ [--model M]               codex exec reads them and writes OUT/plan.json
     material_agent.py apply OUT/ STAGING/                builds the plan's layers in a staging tree and bakes them
     material_agent.py sheet STAGING/ OUT.png [OUT/...]   before / after contact sheet, each layer's reasons under it
+    material_agent.py hints [WEAPON [MATERIAL]]          dry run: the merged hints (no studio, no Codex) for a weapon file id (OBJ/61.WEP) or name, in a material
+
+Hints (pc/assets/materials/agent-hints.json, the user's pc/user/materials/agent-hints.json over it, `--hints FILE` in place of both) say what the
+model cannot read from 16-colour art: notes for the prompt, explicit layers (a mask by the studio's own selection, a preset, channel values) applied on
+top of Codex's, and locks. See pc/docs/Material_Agent.md.
 
 WEAPON is a catalog id or a name ("Arbalest", "90"), MATERIAL a game material ("Bronze", "Iron", "Hagane", or its number). Every run launches
 rood-studio headless with temporary trees (the stacks, the maps, the user catalog, the lights, the studio overlay): the real pc/user is never read
@@ -30,6 +35,7 @@ TOOLS = ROOT / "pc/tools"
 SCHEMA = TOOLS / "material_agent_schema.json"
 PROMPT = TOOLS / "material_agent_prompt.md"
 PRESETS = ROOT / "pc/assets/materials/paint-presets.json"
+HINTS = ROOT / "pc/assets/materials/agent-hints.json"
 # The model the trial asked for (gpt-6.2-sol) is not in this account's Codex catalog ("not supported when using Codex with a ChatGPT account"): the closest
 # model it lists. --model names another.
 DEFAULT_MODEL = "gpt-6.1-sol"
@@ -442,6 +448,266 @@ def preset_list():
     return json.loads(PRESETS.read_text())["presets"]
 
 
+# ---------------------------------------------------------------------------------------------------------------- hints
+
+def hints_paths(override=None):
+    """(the hint files in merge order): the shipped one and the user's (pc/user/materials/agent-hints.json, $ROOD_AGENT_HINTS_USER), or `override` alone."""
+    if override:
+        return [pathlib.Path(override)]
+    return [HINTS, pathlib.Path(os.environ.get("ROOD_AGENT_HINTS_USER") or ROOT / "pc/user/materials/agent-hints.json")]
+
+
+def merge_entry(base, over):
+    """One weapon's entry with the later file's over the earlier's: `name` and `notes` replaced when given, `lock` joined, `layers` by name (the same name
+    replaces, a layer with "disabled": true is dropped, a new name is added after); an entry with "disabled": true is dropped by the caller."""
+    out = dict(base)
+    for k in ("name", "notes", "disabled"):
+        if k in over:
+            out[k] = over[k]
+    out["lock"] = list(dict.fromkeys(list(base.get("lock") or []) + list(over.get("lock") or [])))
+    layers = [dict(l) for l in base.get("layers") or []]
+    for l in over.get("layers") or []:
+        for i, old in enumerate(layers):
+            if old.get("name") == l.get("name"):
+                layers[i] = dict(l)
+                break
+        else:
+            layers.append(dict(l))
+    out["layers"] = [l for l in layers if not l.get("disabled")]
+    return out
+
+
+def load_hints(paths):
+    """{file id: entry} from the files in order, merged per entry (a missing file is none)."""
+    entries = {}
+    for path in paths:
+        path = pathlib.Path(path)
+        if not path.exists():
+            continue
+        data = json.loads(path.read_text())
+        for e in data.get("weapons") or []:
+            key = e["id"]
+            entries[key] = merge_entry(entries[key], e) if key in entries else merge_entry({}, e)
+    return {k: v for k, v in entries.items() if not v.get("disabled")}
+
+
+def find_hint(entries, which):
+    """The entry for a file id ("OBJ/61.WEP", case-insensitive) or, failing that, its display name; None when there is none."""
+    w = str(which).strip().lower()
+    for k, e in entries.items():
+        if k.lower() == w:
+            return k, e
+    for k, e in entries.items():
+        if str(e.get("name", "")).lower() == w:
+            return k, e
+    return None, None
+
+
+def material_key(text):
+    """A game material's studio number from a name or a number (the same names the command line takes)."""
+    return parse_material(str(text))[0]
+
+
+def resolve_hints(entry, number):
+    """The entry as it applies to one game material: the layers whose `materials` (names or numbers; none means every one) name it, each with `values`
+    overlaid by `by_material[material]`. Returns {name, notes, lock, layers} or None for no entry."""
+    if not entry:
+        return None
+    layers = []
+    for l in entry.get("layers") or []:
+        if l.get("materials") and number not in {material_key(m) for m in l["materials"]}:
+            continue
+        values = dict(l.get("values") or {})
+        r = {k: v for k, v in l.items() if k not in ("by_material", "materials", "disabled")}
+        for k, v in (l.get("by_material") or {}).items():
+            if material_key(k) == number:  # a preset id and/or value overrides for this game material
+                v = dict(v)
+                if "preset" in v:
+                    r["preset"] = v.pop("preset")
+                values.update(v)
+        r["values"] = values or None
+        layers.append(r)
+    return {"name": entry.get("name"), "notes": entry.get("notes") or "", "lock": list(entry.get("lock") or []), "layers": layers}
+
+
+def hints_prompt(resolved, masks_info=None):
+    """The prompt's hint section for a weapon: the notes, the layers already decided (by name, material, texels and the colour numbers they hold: so the model
+    does not make them again) and what it must not override; an empty string when there is nothing."""
+    if not resolved or not (resolved["notes"] or resolved["layers"] or resolved["lock"]):
+        return ""
+    lines = ["", "Hints from the people who maintain this tool, who know this weapon (they are right where they contradict the pictures):"]
+    if resolved["notes"]:
+        lines.append(resolved["notes"].strip())
+    if resolved["layers"]:
+        lines.append("These layers are already decided and will be applied after yours, on top of them; do not make layers for the same parts (leave the colours they use out of "
+                     "your layers, or list the rest): ")
+        for l in resolved["layers"]:
+            info = (masks_info or {}).get(l["name"]) or {}
+            what = f"{l['name']}: preset {l.get('preset') or 'none'}"
+            if l.get("values"):
+                what += ", values " + json.dumps(l["values"], separators=(",", ":"))
+            if info.get("colours"):
+                what += f", on colour numbers {info['colours']} ({info.get('texels', 0)} texels, the colours' shares of the weapon's texels in the page: {info.get('share', '')})"
+            elif info.get("texels") is not None:
+                what += f", {info['texels']} texels"
+            if l.get("about"):
+                what += f" - {l['about']}"
+            lines.append("- " + what)
+    if resolved["lock"]:
+        lines.append("Do not override or re-describe: " + "; ".join(resolved["lock"]) + ".")
+    return "\n".join(lines) + "\n"
+
+
+def drop_locked(layers, lock):
+    """(the plan's layers whose name holds none of the lock words (case-insensitive), the names dropped)."""
+    words = [w.lower() for w in lock if w.strip()]
+    kept, dropped = [], []
+    for l in layers:
+        (dropped if any(w in l["name"].lower() for w in words) else kept).append(l)
+    return kept, [l["name"] for l in dropped]
+
+
+def stack_order(plan_layers, hint_layers):
+    """Every layer in the order they are made, bottom first: Codex's, then the hints' (on top, so they win where they paint)."""
+    return [("codex", l) for l in plan_layers] + [("hint", l) for l in hint_layers]
+
+
+def selection_list(layer):
+    """A hint layer's `select` (or `subtract`) as plain selections: `colours` [[r, g, b], ...] expands to a colour selection each."""
+    out = []
+    for sel in layer:
+        if "colours" in sel:
+            base = {k: v for k, v in sel.items() if k != "colours"}
+            out += [{**base, "by": "colour", "colour": c} for c in sel["colours"]]
+        else:
+            out.append(sel)
+    return out
+
+
+def seed_texel(rgba, cover, colour):
+    """(x, y) of the first model texel of the page (reading order) with exactly this opaque colour, or None."""
+    m = cover & (rgba[..., 3] == 255) & np.all(rgba[..., :3] == np.array(colour, np.uint8), axis=2)
+    ys, xs = np.nonzero(m)
+    return (int(xs[0]), int(ys[0])) if len(xs) else None
+
+
+def select_mask(s, scratch, selections, rgba, cover, warnings, name):
+    """The union of the selections (dicts; anything else is skipped) as a boolean page mask, by the studio's own methods: each is a fill into the scratch layer (the studio holds the
+    mask maths: colour with its tolerance and Contiguous, island, polygon, region, rectangle, the whole page) and the mask is read back once."""
+    painted = 0
+    for sel in selection_list(selections):
+        by = sel.get("by", "colour")
+        kw = dict(layer=scratch, page=0, target="mask")
+        if by == "all":
+            pass
+        elif by == "rect":
+            kw["rect"] = [int(v) for v in sel["rect"]]
+        else:
+            at = sel.get("at")
+            if by == "colour" and sel.get("colour") is not None:
+                at = seed_texel(rgba, cover, sel["colour"])
+                if at is None:
+                    warnings.append(f"hint layer {name!r}: no texel of colour {sel['colour']} on the model (in the palette the colours are read in)")
+                    continue
+            if at is None:
+                warnings.append(f"hint layer {name!r}: a {by} selection needs `at`" + (" or `colour`" if by == "colour" else ""))
+                continue
+            kw.update(by=by, at=[int(at[0]), int(at[1])])
+            if by == "colour":
+                kw["colour_tolerance"] = int(sel.get("colour_tolerance", 0))
+                kw["contiguous"] = bool(sel.get("contiguous", False))
+            elif by == "region":
+                kw["tolerance"] = int(sel.get("tolerance", 0))
+        s.layers("fill", **kw)
+        painted += 1
+    return (s.plane(0, target="mask", layer=scratch) > 0) if painted else np.zeros(rgba.shape[:2], bool)
+
+
+def hint_masks(s, item, number, layers, warnings):
+    """(the masks of the resolved hint layers in the studio's page, in order, and the page's texture in the target palette): each layer's selections are made in
+    the palette named by its `select_material` (a weapon's palettes share their texels' places and differ in colour: a colour is read where it is told, the
+    result is painted in every palette), `subtract` taken off. The studio ends on `number` with the stack as it began (empty)."""
+    masks, minus = {}, {}
+    by_ref = {}
+    for i, l in enumerate(layers):
+        by_ref.setdefault(material_key(l["select_material"]) if l.get("select_material") is not None else number, []).append(i)
+    for ref, idx in sorted(by_ref.items(), key=lambda kv: kv[0] == number):  # the target palette last: the studio stays on it
+        s.summon(item, ref)
+        rgba = s.plane(0)
+        tris, _ = s.uv(0)
+        cover = covered(tris, rgba.shape[1], rgba.shape[0])
+        for i in idx:
+            l = layers[i]
+            start = len(s.layers("get")["layers"]["layers"])
+            s.layers("add", name="hint selection")
+            s.layers("add", name="hint subtract")
+            try:
+                masks[i] = select_mask(s, start, l.get("select") or [], rgba, cover, warnings, l["name"]) & cover & (rgba[..., 3] == 255)
+                minus[i] = select_mask(s, start + 1, [x for x in l.get("subtract") or [] if isinstance(x, dict)], rgba, cover, warnings, l["name"])
+            finally:
+                s.layers("delete", layer=start + 1)
+                s.layers("delete", layer=start)
+    names = {l["name"]: i for i, l in enumerate(layers)}
+    out = []
+    for i, l in enumerate(layers):  # a `subtract` entry that is a string names another hint layer: that layer's selection comes off this one
+        m = masks[i] & ~minus[i]
+        for x in l.get("subtract") or []:
+            if isinstance(x, str) and x in names:
+                m = m & ~masks[names[x]]
+        out.append(m)
+    return out
+
+
+def mask_info(layers, masks, numbers, counts):
+    """{layer name: {texels, colours (numbers holding most of the layer's texels), share}} for the prompt, from the numbered colours of the page."""
+    info = {}
+    for l, m in zip(layers, masks):
+        total = int(m.sum())
+        hold = [(n, int(((numbers == n) & m).sum())) for n in range(1, len(counts) + 1)]
+        hold = [(n, c) for n, c in hold if c and c * 2 >= counts[n - 1]]  # the colours mostly inside the layer
+        info[l["name"]] = {"texels": total, "colours": [n for n, _ in hold], "share": ", ".join(f"{n}: {c}/{counts[n - 1]}" for n, c in hold)}
+    return info
+
+
+def apply_values(s, k, preset, values, presets, warnings, name):
+    """A layer's preset then its value overrides, as a plan's layer takes them."""
+    if preset and preset not in presets:
+        warnings.append(f"layer {name!r}: no preset {preset!r}")
+        preset = None
+    if preset:
+        s.layers("preset", layer=k, id=preset)
+    values = values or {}
+    for attr in ("metal", "roughness", "emissive"):
+        if values.get(attr) is not None:
+            s.layers("set", layer=k, attr=attr, flat=float(values[attr]))
+    if values.get("emissive_rgb") is not None:
+        s.layers("set", layer=k, emissive_rgb=[float(c) for c in values["emissive_rgb"]])
+    return preset
+
+
+def cmd_hints(args):
+    """Dry run: the merged hints, as they would apply (no studio, no Codex). WEAPON is a file id or a hint entry's name; none lists every entry."""
+    entries = load_hints(hints_paths(args.hints))
+    if not args.weapon:
+        for k, e in entries.items():
+            print(f"{k}  {e.get('name', '')}: {len(e.get('layers') or [])} layers, {len(e.get('lock') or [])} locks" + (", notes" if e.get("notes") else ""))
+        return 0
+    key, entry = find_hint(entries, args.weapon)
+    if not entry:
+        print(f"no hints for {args.weapon!r} (files: {', '.join(str(p) for p in hints_paths(args.hints))})")
+        return 0
+    if args.material:
+        number, mname = parse_material(args.material)
+        print(f"{key} / {mname}")
+        print(json.dumps(resolve_hints(entry, number), indent=1))
+        print("--- prompt section")
+        print(hints_prompt(resolve_hints(entry, number)))
+    else:
+        print(key)
+        print(json.dumps(entry, indent=1))
+    return 0
+
+
 # ---------------------------------------------------------------------------------------------------------------- inputs
 
 def cmd_inputs(args):
@@ -465,10 +731,28 @@ def cmd_inputs(args):
         groups = islands(tris)
         masks = island_masks(tris, groups, w, h)
         counts = [int((numbers == n).sum()) for n in range(1, len(colours) + 1)]
+        # ---- the hints for this weapon: their masks by the studio's own selections (the studio ends on this palette, its stack empty)
+        _, entry = find_hint(load_hints(hints_paths(args.hints)), item.get("file") or "")
+        resolved = resolve_hints(entry, number)
+        hint_warnings = []
+        hmasks = []
+        if resolved and resolved["layers"]:
+            hmasks = hint_masks(s, item, number, resolved["layers"], hint_warnings)
+            for wmsg in hint_warnings:
+                print("warning: " + wmsg, file=sys.stderr)
+            info_by_name = mask_info(resolved["layers"], hmasks, numbers, counts)
+            for l in resolved["layers"]:
+                l["texels"] = info_by_name[l["name"]]["texels"]
+            resolved["prompt"] = hints_prompt(resolved, info_by_name)
+            resolved["warnings"] = hint_warnings
+        elif resolved:
+            resolved["prompt"] = hints_prompt(resolved)
+        (out / "hints.json").write_text(json.dumps(resolved, indent=1))
         colour_ids = id_colours(len(colours))
         island_ids = id_colours(len(groups))
         np.savez_compressed(out / "data.npz", rgba=rgba, tris=np.array(tris, np.float32), polys=np.array(polys, np.int32), numbers=numbers,
-                            island_masks=np.array(masks, bool), colours=np.array(colours, np.uint8))
+                            island_masks=np.array(masks, bool), colours=np.array(colours, np.uint8),
+                            hint_masks=np.array(hmasks, bool).reshape((len(hmasks), h, w)))
         # ---- the page
         used = page_box(rgba)
         texture_picture(rgba, cover, numbers, colours, counts, used).save(out / "texture.png")
@@ -562,8 +846,9 @@ def cmd_ask(args):
     images = facts["images"]
     listing = "\n".join(f"{i}. {im['file']}: {im['shows']}" for i, im in enumerate(images, 1))
     compact = {k: facts[k] for k in ("colours", "islands", "presets", "page")}
+    hints = json.loads((out / "hints.json").read_text()) if (out / "hints.json").exists() else None
     prompt = PROMPT.read_text().format(weapon=facts["weapon"], group=facts.get("group") or "weapon", material=facts["material"]["name"], images=listing,
-                                       facts=json.dumps(compact, separators=(",", ":")))
+                                       facts=json.dumps(compact, separators=(",", ":")), hints=(hints or {}).get("prompt") or "")
     (out / "prompt.txt").write_text(prompt)
     raw = out / "plan_raw.json"
     raw.unlink(missing_ok=True)
@@ -604,10 +889,25 @@ def cmd_apply(args):
         now = s.plane(0)
         if not np.array_equal(now, rgba):
             raise SystemExit("the page's texture is not the one the plan was made for (the pictures are of another build or material)")
-        ids = id_colours(max(len(plan["layers"]), 1))
+        hints = json.loads((out / "hints.json").read_text()) if (out / "hints.json").exists() else None
+        hint_layers = (hints or {}).get("layers") or []
+        hmasks = list(data["hint_masks"]) if "hint_masks" in data else []
+        if len(hmasks) != len(hint_layers):
+            raise SystemExit("hints.json and data.npz disagree: run inputs again")
+        plan_layers, dropped = drop_locked(plan["layers"], (hints or {}).get("lock") or [])
+        warnings += [f"layer {n!r} of the plan dropped: it names a locked part" for n in dropped]
+        warnings += (hints or {}).get("warnings") or []
+        ordered = stack_order(plan_layers, hint_layers)
+        ids = id_colours(max(len(ordered), 1))
         report = []
-        for k, layer in enumerate(plan["layers"]):
-            mask = layer_mask(layer, numbers, masks)
+        hint_iter = iter(hmasks)
+        plan_masks = []
+        for k, (source, layer) in enumerate(ordered):
+            if source == "codex":
+                mask = layer_mask(layer, numbers, masks)
+                plan_masks.append(mask)
+            else:
+                mask = next(hint_iter)
             s.layers("add", name=layer["name"][:40] or f"layer {k + 1}")
             s.layers("set", layer=k, id_colour="#%02x%02x%02x" % ids[k])
             ys, xs = np.nonzero(mask)
@@ -615,26 +915,18 @@ def cmd_apply(args):
                 s.layers("paint", layer=k, page=0, target="mask", texels=[[int(x), int(y), 255] for x, y in zip(xs, ys)])
             else:
                 warnings.append(f"layer {layer['name']!r}: an empty mask")
-            preset = layer.get("preset")
-            if preset and preset not in presets:
-                warnings.append(f"layer {layer['name']!r}: no preset {preset!r}")
-                preset = None
-            if preset:
-                s.layers("preset", layer=k, id=preset)
             values = layer.get("values") or {}
-            for attr in ("metal", "roughness", "emissive"):
-                if values.get(attr) is not None:
-                    s.layers("set", layer=k, attr=attr, flat=float(values[attr]))
-            if values.get("emissive_rgb") is not None:
-                s.layers("set", layer=k, emissive_rgb=[float(c) for c in values["emissive_rgb"]])
-            report.append({"name": layer["name"], "texels": int(mask.sum()), "preset": preset, "values": values or None, "confidence": layer.get("confidence")})
+            preset = apply_values(s, k, layer.get("preset"), values, presets, warnings, layer["name"])
+            report.append({"name": layer["name"], "source": source, "texels": int(mask.sum()), "preset": preset, "values": values or None, "confidence": layer.get("confidence"),
+                           "detail": layer if source == "codex" else {k: v for k, v in layer.items() if k != "texels"}})
         baked = s.layers("bake")["baked"]
         summary = s.layers("get")["layers"]
     assigned = np.zeros(numbers.shape, bool)
-    for layer in plan["layers"]:
-        assigned |= layer_mask(layer, numbers, masks)
+    for m in plan_masks + hmasks:
+        assigned |= m
     model_texels = int((numbers > 0).sum())
-    listed = sorted({int(c) for layer in plan["layers"] for c in layer.get("colours") or []})
+    listed = sorted({int(c) for layer in plan_layers for c in layer.get("colours") or []}
+                    | {n for n in range(1, len(facts["colours"]) + 1) if hmasks and ((numbers == n) & np.any(hmasks, axis=0)).sum() * 2 >= (numbers == n).sum()})
     missing = [n for n in range(1, len(facts["colours"]) + 1) if n not in listed]
     result = {"weapon": facts["weapon"], "id": facts["id"], "material": facts["material"], "source": str(out), "layers": report, "warnings": warnings,
               "model_texels": model_texels, "assigned_texels": int((assigned & (numbers > 0)).sum()), "colours_not_in_any_layer": missing,
@@ -716,9 +1008,13 @@ def sheet_block(staging, binary, width):
     scratch = ImageDraw.Draw(Image.new("RGB", (10, 10)))
     plan = applied["plan"]
     rows = []
-    for layer, rep in zip(plan["layers"], applied["layers"]):
-        vals = layer.get("values") or {}
+    for rep in applied["layers"]:
+        layer, vals = rep["detail"], rep.get("values") or {}
         over = ", ".join(f"{k} {v}" for k, v in vals.items() if v is not None)
+        if rep.get("source") == "hint":
+            head = f"{plain(layer['name'])}   [hint]   preset: {rep.get('preset') or 'none'}" + (f"   values: {over}" if over else "")
+            rows.append((head, wrap(f"{rep['texels']} texels. " + (layer.get("about") or ""), f_small, width - 40, scratch)))
+            continue
         head = f"{plain(layer['name'])}   [{layer['confidence']}]   preset: {layer.get('preset') or 'none'}" + (f"   overrides: {over}" if over else "")
         detail = f"colours {layer.get('colours')}" + (f", only islands {layer['only_islands']}" if layer.get("only_islands") else "") + \
                  (f", minus islands {layer['minus_islands']}" if layer.get("minus_islands") else "") + f", {rep['texels']} texels"
@@ -733,8 +1029,8 @@ def sheet_block(staging, binary, width):
     text_h = sum(28 + 19 * len(lines) for _, lines in rows + notes) + 20
     block = Image.new("RGB", (width, 44 + 26 + side + text_h), (24, 24, 28))
     d = ImageDraw.Draw(block)
-    d.text((10, 6), f"{facts['weapon']} ({facts.get('group')}), {facts['material']['name']}   -   codex {seconds} s, {len(plan['layers'])} layers, "
-           f"{applied['assigned_texels']} of {applied['model_texels']} texels in a layer", fill=(255, 255, 255), font=f_title)
+    d.text((10, 6), f"{facts['weapon']} ({facts.get('group')}), {facts['material']['name']}   -   codex {seconds} s, {sum(r.get('source') != 'hint' for r in applied['layers'])} codex + "
+           f"{sum(r.get('source') == 'hint' for r in applied['layers'])} hint layers, {applied['assigned_texels']} of {applied['model_texels']} texels in a layer", fill=(255, 255, 255), font=f_title)
     y = 44
     for k, name in enumerate(SHEET_VIEWS):
         for j, (label, pic) in enumerate((("before", before[name]), ("after", after[name]))):
@@ -780,7 +1076,13 @@ def main(argv=None):
     p.add_argument("material")
     p.add_argument("out")
     p.add_argument("--binary", help="rood-studio (default pc/build/boot64/rood-studio, or $ROOD_STUDIO_BINARY)")
+    p.add_argument("--hints", help="a hints file in place of the shipped and the user's (see the hints command)")
     p.set_defaults(fn=cmd_inputs)
+    p = sub.add_parser("hints", help="dry run: the merged hints of a weapon (a file id such as OBJ/61.WEP, or the entry's name), no studio, no Codex")
+    p.add_argument("weapon", nargs="?")
+    p.add_argument("material", nargs="?")
+    p.add_argument("--hints", help="a hints file in place of the shipped and the user's")
+    p.set_defaults(fn=cmd_hints)
     p = sub.add_parser("ask", help="codex exec proposes the layers: writes plan.json")
     p.add_argument("out")
     p.add_argument("--model", default=DEFAULT_MODEL)

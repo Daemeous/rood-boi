@@ -145,7 +145,14 @@ def suites(args, mode="egl"):
         Suite("material_agent", [PY, str(TESTS / "material_agent_test.py")], 120, binary=None,
               note="the mask maths of the AI-assisted material layers tool (pc/tools/material_agent.py), offline: the texels a triangle covers, islands from "
                    "shared edges, the colour numbering, a layer's mask (union of colours inside only_islands, outside minus_islands), the plan schema",
-              sources=[TESTS / "material_agent_test.py", ROOT / "pc/tools/material_agent.py", ROOT / "pc/tools/material_agent_schema.json"]),
+              sources=[TESTS / "material_agent_test.py", ROOT / "pc/tools/material_agent.py", ROOT / "pc/tools/material_agent_schema.json",
+                       ROOT / "pc/tools/material_agent_prompt.md", ROOT / "pc/assets/materials/agent-hints.json", ROOT / "pc/assets/materials/paint-presets.json"]),
+        *([Suite("material_agent_hints_smoke", [PY, str(TESTS / "material_agent_hints_smoke.py")], 600, binary=None,
+                 note="the material agent's hint layers against rood-studio: the Hoplite Shield's three masks (body, embers, glow) by the studio's own colour "
+                      "selection are disjoint, 1430 texels in all, the glow only on the bright vein colours and the body on none, the same in another palette; each "
+                      "selection method (colour with tolerance and Contiguous, island, polygon, region, rect, all, subtract by a layer's name)",
+                 sources=[TESTS / "material_agent_hints_smoke.py", ROOT / "pc/tools/material_agent.py", ROOT / "pc/assets/materials/agent-hints.json"])]
+          if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
         Suite("ps1_address_lint_test", [PY, str(TESTS / "ps1_address_lint_test.py")], 60, binary=None,
               note="the lint's rules, comment stripping and ratchet"),
         Suite("snapshot_names", [PY, str(TESTS / "snapshot_names_test.py")], 60, binary=None,
@@ -1230,7 +1237,7 @@ CHECKPOINT_SUITES = {
 # those: in a full run the capped ones form a queue of their own (their
 # summed time / --heavy-jobs is a floor for the run's wall time).
 HEAVY_SUITES = {
-    "rood_studio_smoke", "studio_lights_smoke", "studio_orient_smoke",
+    "rood_studio_smoke", "studio_lights_smoke", "studio_orient_smoke", "material_agent_hints_smoke",
     "glow_stability_smoke", "save_point_glow_smoke", "probe_gi_smoke", "gi_smoke", "gi_repeat_smoke", "gi_lag_smoke", "nrd_smoke",
     "rt_camera_smoke", "vk_validation_menu_smoke", "studio_smoke", "studio_locate_smoke", "open_in_studio_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
 }

@@ -7,6 +7,7 @@ material_agent.py inputs WEAPON MATERIAL OUT/        pictures and facts of one w
 material_agent.py ask OUT/ [--model M] [--effort E]  codex exec reads them, writes OUT/plan.json
 material_agent.py apply OUT/ STAGING/                builds the plan's layers in a staging tree and bakes them
 material_agent.py sheet STAGING/... OUT.png          before / after contact sheet, each layer's reasons under it
+material_agent.py hints [WEAPON [MATERIAL]]          dry run: the merged hints (no studio, no Codex)
 ```
 
 `WEAPON` is a catalog id or name (`Arbalest`, `90`); `MATERIAL` a game material by name or number (Wood 1, Leather 2, Bronze 3, Iron 4, Hagane 5, Silver 6, Damascus 7: the number the game's item menu counts, `studio.json` `model.weapon_material`). A weapon file holds seven palettes and a material takes one of them, so each material is a different texture page of the same model; rood-studio shows a weapon alone in the palette `model.weapon_material` names (the RPC `studio look set=model.weapon_material value=N`, then `summon`). The tool needs a built `pc/build/boot64/rood-studio` (`ROOD_ARCH=64`, or `$ROOD_STUDIO_BINARY`) and the disc image.
@@ -44,9 +45,36 @@ The model asked for in the trial (`gpt-6.2-sol`, the one in `~/.codex/config.tom
 
 `sheet` renders each staging tree twice on the strips look from two angles, the pictures' own framing: before (no stack, no catalog entry) and after (the baked maps and catalog entry alone, an empty stacks tree), and lists each layer's name, colours, preset, overrides, confidence and reason, then Codex's `unclear` notes.
 
+## Hints (glow and special parts)
+
+Codex reads most weapons well and misses what 16-colour art does not say (the Hoplite Shield's glowing veins were "rust"), and two runs can differ. `pc/assets/materials/agent-hints.json` holds what the people who know a weapon tell the tool; the user's `pc/user/materials/agent-hints.json` (`$ROOD_AGENT_HINTS_USER`) is merged over it, and `inputs --hints FILE` (and `hints --hints FILE`) uses that one file in place of both. An entry is a weapon file by the id names.json and the studio `list` use (`OBJ/61.WEP`; `name` is for reading, and the dry run finds an entry by either):
+
+```
+{"format": 1, "weapons": [{
+  "id": "OBJ/61.WEP", "name": "Hoplite Shield",
+  "notes": "text for the prompt",
+  "lock": ["glow"],                       Codex layers whose name holds one of these words are dropped (case-insensitive)
+  "layers": [{
+    "name": "Lava glow", "about": "for readers and the sheet",
+    "preset": "dark_iron",                an id of paint-presets.json
+    "values": {"metal": 0, "roughness": 0.6, "emissive": 0.8, "emissive_rgb": [1, 0.38, 0.03]},
+    "by_material": {"Bronze": {"preset": "bronze_brass", "emissive_rgb": [0.35, 0.95, 0.8]}},   per game material (name or number): a preset and/or values
+    "materials": ["Bronze", "Iron", "Damascus"],   the game materials it applies to (none: all)
+    "select_material": "Iron",            the palette whose colours the selections read (a weapon's palettes share the texels' places and differ in colour)
+    "select":   [{"by": "colour", "colours": [[98, 24, 0], ...], "colour_tolerance": 0, "contiguous": false}],
+    "subtract": [{"by": "rect", "rect": [0, 0, 8, 8]}, "Lava embers"]     a string is another hint layer: its selection comes off this one
+  }]}]}
+```
+
+A selection is the studio's own Fill (`studio layers fill`, nothing reimplemented): `by` `colour` (`colour` [r, g, b] of a texel of the model in `select_material`'s palette, or `colours` for several, or `at` [x, y]; `colour_tolerance`, `contiguous`), `island` or `polygon` (`at`), `region` (`at`, `tolerance`), `rect` ([x, y, w, h]) or `all`; a layer's mask is the union of its selections less its `subtract`, inside the model's opaque texels. `inputs` makes the masks (two scratch layers in the studio, gone again), counts them against the numbered colours and stores `hints.json` (the entry as it applies to this material, the prompt section, warnings) and the masks in `data.npz`; `ask` puts the section in the prompt (the notes, each decided layer with its preset, values and the colour numbers it holds, the lock) so Codex does not repeat them; `apply` drops Codex layers that name a locked part, makes Codex's layers and then the hint layers on top, so they win where they paint, and `sheet` lists them as `[hint]`. Merging, entry by entry, file after file: `name`, `notes` replaced; `lock` joined; `layers` by name (the same name replaces the whole layer, `"disabled": true` drops one, a new name is added after); `"disabled": true` on an entry drops it. A colour no texel of the model has is a warning and an empty layer.
+
+The shipped entry is the Hoplite Shield. Its face is a lava pattern, the same texels in every game material: Iron's palette shows it orange-red (the first trial called it rust), Damascus amber, Bronze blue-green, the others plain. In Bronze, Iron and Damascus three layers: `Shield body` (every texel but the veins, `dark_iron`, `bronze_brass` or `worn_steel`), `Lava embers` (the two dark red colours, 242 texels, emissive 0.25) and `Lava glow` (the eight bright vein colours, 313 texels, emissive 0.8), the glow colours read off the palettes' bright vein texels and the glowing layers not metal (metal 0, roughness 0.6: on a metal preset the body's reflection swallowed the glow in a render). The other materials are Codex's alone. Nothing here touches the game's own lantern, candle or glow settings: it is a studio material layer.
+
+`pc/tests/material_agent_hints_smoke.py` (suite `material_agent_hints_smoke`, with the disc and a rood-studio build) checks the masks with the studio: disjoint, 1430 texels together, the glow only on vein colours, each selection method.
+
 ## Proof
 
-`pc/tests/material_agent_test.py` (suite `material_agent`, offline): the mask maths on a synthetic page (coverage, islands, colour numbering, layer masks), the plan schema.
+`pc/tests/material_agent_test.py` (suite `material_agent`, offline): the mask maths on a synthetic page (coverage, islands, colour numbering, layer masks), the plan schema, the hints (merge, matching, per material, the prompt, the lock, the order).
 
 ## What the first trial showed (2026-12-01)
 

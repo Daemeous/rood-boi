@@ -5,10 +5,14 @@
 
 A synthetic 16x8 page checks: the texels a triangle covers (the half-covered border texels count), islands from the triangles' shared edges (largest
 first, a shared corner alone does not join), the colour numbering (most used first, only opaque covered texels), a layer's mask as the union of its
-colours inside only_islands and outside minus_islands, a plan's schema and the ID colours (distinct)."""
+colours inside only_islands and outside minus_islands, a plan's schema and the ID colours (distinct); the hints (agent-hints.json): the shipped file's
+Hoplite Shield entry, the merge of a user file over it (replace, join, per layer by name, disabled), matching by file id or name, a hint layer applying per
+game material, the prompt text with the notes and the decided layers, the lock, the hint layers made after Codex's."""
 import json
+import os
 import pathlib
 import sys
+import tempfile
 
 import numpy as np
 
@@ -101,6 +105,82 @@ def main():
     item = schema["properties"]["layers"]["items"]
     check(set(item["required"]) == set(item["properties"]) and item["additionalProperties"] is False, "every layer field is required (nullable) as strict structured output needs")
     check(set(ma.parse_material("Hagane")) == {5, "Hagane"} and ma.parse_material("3") == (3, "Bronze"), "game material names and numbers (Bronze 3, Hagane 5)")
+
+    # ---- hints: the shipped file, merging, matching, per material, the prompt, the lock, the order
+    shipped = ma.load_hints([ma.HINTS])
+    check(set(shipped) == {"OBJ/61.WEP"} and shipped["OBJ/61.WEP"]["name"] == "Hoplite Shield", "the shipped hints have the Hoplite Shield by its file id (names.json's id)")
+    key, entry = ma.find_hint(shipped, "hoplite shield")
+    check(key == "OBJ/61.WEP" and ma.find_hint(shipped, "obj/61.wep")[0] == key and ma.find_hint(shipped, "OBJ/62.WEP") == (None, None), "an entry is found by file id or name (any case); another weapon has none")
+    presets = {p["id"] for p in ma.preset_list()}
+    layers = entry["layers"]
+    check([l["name"] for l in layers] == ["Shield body", "Lava embers", "Lava glow"], "the Hoplite entry: the body, the dim embers, the glow (bottom first)")
+    ok = all(l.get("preset") in presets and all(v.get("preset", "dark_iron") in presets for v in (l.get("by_material") or {}).values()) for l in layers)
+    check(ok, "every preset the entry names is in paint-presets.json")
+    glow = [l for l in layers if l["name"] == "Lava glow"][0]
+    check(glow["values"]["emissive"] > 0 and len(glow["values"]["emissive_rgb"]) == 3 and glow["select"][0]["by"] == "colour" and glow["select_material"] == "Iron",
+          "the glow is emissive, masked by colour in the Iron palette")
+    iron = ma.resolve_hints(entry, 4)
+    check(len(iron["layers"]) == 3 and [l["preset"] for l in iron["layers"]] == ["dark_iron"] * 3 and iron["layers"][2]["values"]["emissive_rgb"] == glow["values"]["emissive_rgb"],
+          "in Iron: three layers, dark iron, the glow's own colour")
+    bronze = ma.resolve_hints(entry, 3)
+    check([l["preset"] for l in bronze["layers"]] == ["bronze_brass"] * 3 and bronze["layers"][2]["values"]["emissive_rgb"] != glow["values"]["emissive_rgb"]
+          and bronze["layers"][2]["values"]["emissive"] == glow["values"]["emissive"], "in Bronze: bronze preset, a blue-green glow colour, the strength kept")
+    check(ma.resolve_hints(entry, 5)["layers"] == [] and ma.resolve_hints(entry, 1)["layers"] == [] and ma.resolve_hints(None, 4) is None, "no hint layers in Hagane or Wood (Codex's alone); no entry, none")
+    check("by_material" not in iron["layers"][0] and "materials" not in iron["layers"][0], "a resolved layer has no per-material tables left")
+
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="agent_hints_"))
+    user = tmp / "user.json"
+    user.write_text(json.dumps({"format": 1, "weapons": [
+        {"id": "OBJ/61.WEP", "notes": "mine", "lock": ["rune"], "layers": [
+            {"name": "Lava glow", "preset": "gold", "values": {"emissive": 0.5}, "select": [{"by": "all"}]},
+            {"name": "Lava embers", "disabled": True},
+            {"name": "Rim", "preset": "silver", "select": [{"by": "rect", "rect": [0, 0, 4, 4]}]}]},
+        {"id": "OBJ/10.WEP", "name": "Test blade", "notes": "A", "lock": ["glow"], "layers": []},
+    ]}))
+    merged = ma.load_hints([ma.HINTS, user])
+    h = merged["OBJ/61.WEP"]
+    check(h["notes"] == "mine" and h["name"] == "Hoplite Shield" and h["lock"] == ["rune"], "a user entry replaces the notes, keeps the shipped name, joins the lock")
+    check([l["name"] for l in h["layers"]] == ["Shield body", "Lava glow", "Rim"], "layers merge by name: replaced in place, disabled dropped, a new one added after")
+    check(h["layers"][1]["preset"] == "gold" and h["layers"][1]["select"] == [{"by": "all"}], "a replaced layer is the user's whole layer")
+    check("OBJ/10.WEP" in merged and shipped["OBJ/61.WEP"]["notes"] != "mine", "a user entry for another weapon is added; the shipped data is not changed by a merge")
+    user2 = tmp / "user2.json"
+    user2.write_text(json.dumps({"format": 1, "weapons": [{"id": "OBJ/10.WEP", "lock": ["rune"], "disabled": True}]}))
+    check("OBJ/10.WEP" not in ma.load_hints([user, user2]) and "OBJ/10.WEP" in ma.load_hints([user]), "an entry with disabled true is dropped")
+    check(ma.load_hints([tmp / "none.json"]) == {}, "a missing file is no hints")
+    only = ma.hints_paths(str(user))
+    check(only == [user] and ma.hints_paths()[0] == ma.HINTS and len(ma.hints_paths()) == 2, "--hints names the only file; otherwise the shipped file and the user's")
+    os.environ["ROOD_AGENT_HINTS_USER"] = str(user)
+    check(ma.hints_paths()[1] == user, "$ROOD_AGENT_HINTS_USER moves the user's file")
+    del os.environ["ROOD_AGENT_HINTS_USER"]
+
+    check(ma.selection_list([{"by": "colour", "colours": [[1, 2, 3], [4, 5, 6]], "colour_tolerance": 2}, {"by": "all"}]) ==
+          [{"by": "colour", "colour_tolerance": 2, "colour": [1, 2, 3]}, {"by": "colour", "colour_tolerance": 2, "colour": [4, 5, 6]}, {"by": "all"}],
+          "`colours` expands to one colour selection each, the other members carried")
+    rgba2 = np.zeros((4, 4, 4), np.uint8)
+    rgba2[1, 2] = (9, 8, 7, 255)
+    rgba2[3, 3] = (9, 8, 7, 255)
+    cov2 = np.zeros((4, 4), bool)
+    cov2[1, 2] = cov2[3, 3] = True
+    check(ma.seed_texel(rgba2, cov2, [9, 8, 7]) == (2, 1) and ma.seed_texel(rgba2, cov2, [1, 1, 1]) is None, "a colour's seed texel: the first model texel of it in reading order, none if absent")
+
+    resolved = ma.resolve_hints(entry, 4)
+    prompt = ma.hints_prompt(resolved, {"Lava glow": {"texels": 313, "colours": [6, 7], "share": "6: 89/89"}})
+    check(entry["notes"][:40] in prompt and "Lava glow: preset dark_iron" in prompt and "[6, 7]" in prompt and "313" in prompt and "do not make layers for the same parts" in prompt,
+          "the prompt text has the notes and the decided layers with their colour numbers")
+    check(ma.hints_prompt(None) == "" and ma.hints_prompt({"notes": "", "layers": [], "lock": []}) == "", "nothing to say: an empty prompt section")
+    check("Do not override or re-describe: rune; glow." in ma.hints_prompt({"notes": "", "layers": [], "lock": ["rune", "glow"]}), "the lock is told to Codex")
+    template = (ROOT / "pc/tools/material_agent_prompt.md").read_text()
+    full = template.format(weapon="W", group="shield", material="Iron", images="1. x", facts="{}", hints=prompt)
+    check("Hints from the people" in full and full.index("Hints from the people") < full.index("Answer with the JSON") < full.index("Facts:"), "the prompt file has the hints before the answer instruction and the facts")
+    check("Hints from" not in template.format(weapon="W", group="g", material="M", images="", facts="", hints=""), "no hints, no hint section")
+
+    kept, dropped = ma.drop_locked([{"name": "Lava glow"}, {"name": "Steel rim"}, {"name": "Rune lines"}], ["rune", "glow", " "])
+    check([l["name"] for l in kept] == ["Steel rim"] and dropped == ["Lava glow", "Rune lines"], "a Codex layer named for a locked part is dropped (case-insensitive); a blank lock word means nothing")
+    check(ma.drop_locked([{"name": "x"}], [])[0] == [{"name": "x"}], "no lock, nothing dropped")
+    order = ma.stack_order([{"name": "a"}, {"name": "b"}], [{"name": "h1"}, {"name": "h2"}])
+    check([(src, l["name"]) for src, l in order] == [("codex", "a"), ("codex", "b"), ("hint", "h1"), ("hint", "h2")], "the hint layers come after Codex's (on top), in their own order")
+    info = ma.mask_info([{"name": "g"}], [numbers == 1], numbers, [int((numbers == n).sum()) for n in range(1, len(colours) + 1)])
+    check(info["g"]["colours"] == [1] and info["g"]["texels"] == 27, "a hint mask's colour numbers: the colours mostly inside it")
     print("ok" if not failures else f"{len(failures)} failed")
     return 1 if failures else 0
 
