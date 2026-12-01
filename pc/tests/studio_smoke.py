@@ -158,7 +158,7 @@ def run(out, card):
 
         # ---- the catalog ----
         import studio_scan
-        listed = studio(action="list")
+        listed = studio(action="list", all=True)
         kinds = {k: [i for i in listed["items"] if i["kind"] == k] for k in ("character", "enemy", "weapon")}
         scanned = studio_scan.scan(ROOT / "data")
         check(len(kinds["character"]) == len(scanned["characters"]) and len(kinds["enemy"]) == len(scanned["enemies"])

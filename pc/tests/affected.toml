@@ -644,4 +644,8 @@ suites = ["material_smoke", "paint_roundtrip_smoke", "studio_layers_smoke"]
 # ---- the model studio (in-game and rood-studio) ----
 [[rule]]
 paths = ["pc/src/studio.h", "pc/src/studio_stage.h", "pc/assets/studio/*"]
-suites = ["studio_smoke", "rood_studio_smoke", "open_in_studio_smoke", "studio_layers_smoke"]
+suites = ["studio_smoke", "rood_studio_smoke", "open_in_studio_smoke", "studio_layers_smoke", "studio_names_smoke"]
+
+[[rule]]
+paths = ["pc/tests/studio_names_smoke.py", "pc/src/ui/item_names.*"]
+suites = ["studio_names_smoke"]

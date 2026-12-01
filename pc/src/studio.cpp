@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -266,9 +267,17 @@ struct Item {
     int id = -1;      // SHP / WEP model number, or the Bestiary's ZUD number
     std::string file; // the file's name on the disc ("OBJ/00.SHP", "MAP/Z003U00.ZUD")
     std::string name;
+    std::string category; // the list's group ("Character", "Enemy", "Weapon", "Prop", or whatever names.json says)
+    bool hidden = false;  // left out of the list unless all=true (still summonable)
+    // What the player's disc gives it when names.json has no entry (the catalog's own words), kept so a reload of the data re-derives from them.
+    std::string derived_name, derived_category;
+    bool derived_hidden = false;
+    uint64_t key = 0; // the model's content key (0: the file does not decode)
 };
 std::vector<Item> items;
 bool items_built;
+std::vector<const Item*> sorted_items; // items in the list's order (category, then name)
+std::vector<std::string> names_problems; // what the last read of names.json found wrong
 
 std::string hex2(int n)
 {
@@ -304,6 +313,211 @@ std::string enemy_name(int zud)
             return n.second;
     return "";
 }
+// ---------------------------------------------------------------- names: data first, then what the disc says
+// pc/assets/studio/names.json (shipped) and the user's overlay (ROOD_STUDIO_NAMES, default pc/user/studio/names.json), merged by id (the file as the catalog
+// names it: "OBJ/00.SHP"); an entry has "id", "name", "category" and optionally "hidden". A malformed file or entry is reported (names_problems, the
+// log, the reply's message) and the rest is kept. What an id has no entry for comes from the disc (derive_names).
+struct NameEntry {
+    std::string name, category;
+    bool has_name = false, has_category = false, has_hidden = false, hidden = false;
+};
+std::string names_shipped_path() { return env_or("ROOD_STUDIO_NAMES_SHIPPED", "pc/assets/studio/names.json"); }
+std::string names_user_path() { return env_or("ROOD_STUDIO_NAMES", "pc/user/studio/names.json"); }
+
+void read_names_file(const std::string& path, bool required, std::map<std::string, NameEntry>& into)
+{
+    std::string text = read_text(path);
+    if (text.empty()) {
+        if (required)
+            names_problems.push_back(path + ": cannot read");
+        return;
+    }
+    Json doc;
+    std::string error;
+    if (!prefab::json_parse(text.c_str(), doc, &error)) {
+        names_problems.push_back(path + ": " + (error.empty() ? "not JSON" : error));
+        return;
+    }
+    const Json* list = doc.type == Json::Array ? &doc : doc.type == Json::Object ? doc.get("names") : nullptr;
+    if (!list || list->type != Json::Array) {
+        names_problems.push_back(path + ": expected {\"names\": [...]}");
+        return;
+    }
+    int n = 0;
+    for (const Json& e : list->items) {
+        n++;
+        std::string where = path + ": entry " + std::to_string(n);
+        const Json* id = e.type == Json::Object ? e.get("id") : nullptr;
+        if (!id || id->type != Json::String || id->string.empty()) {
+            names_problems.push_back(where + " has no id (a file such as \"OBJ/00.SHP\")");
+            continue;
+        }
+        const Json* name = e.get("name");
+        const Json* category = e.get("category");
+        const Json* hidden = e.get("hidden");
+        if ((name && (name->type != Json::String || name->string.empty())) || (category && (category->type != Json::String || category->string.empty()))
+            || (hidden && hidden->type != Json::Bool) || (!name && !category && !hidden)) {
+            names_problems.push_back(where + " (" + id->string + ") is malformed: name and category are text, hidden is true or false, one at least is needed");
+            continue;
+        }
+        NameEntry& entry = into[id->string]; // (the user's entry replaces the shipped one field by field: user wins)
+        if (name)
+            entry.name = name->string, entry.has_name = true;
+        if (category)
+            entry.category = category->string, entry.has_category = true;
+        if (hidden)
+            entry.hidden = hidden->boolean, entry.has_hidden = true;
+    }
+}
+
+// The blades' and shields' names by the WEP file their model is: MENU/BLADE.SYD's init records (16 bytes, indexed by the blade's id: byte 1 the
+// weapon model number, as _combineBlades copies it to the inventory's wepId) and MENU/SHIELD.SYD's (8 bytes from the table whose offset is the header's third
+// word; the shield's name is item 126 + its record), the names ITEMNAME.BIN's, as the menus read them.
+bool read_disc(const std::string& path, std::vector<unsigned char>& out);
+std::map<int, std::vector<std::string>> blade_names_by_wep()
+{
+    std::map<int, std::vector<std::string>> out;
+    auto word = [](const std::vector<unsigned char>& d, size_t at) -> size_t {
+        return at + 4 <= d.size() ? (size_t)(d[at] | d[at + 1] << 8 | d[at + 2] << 16 | (unsigned)d[at + 3] << 24) : (size_t)-1;
+    };
+    struct Table {
+        const char* file;
+        size_t record;
+        int name_base;
+    };
+    for (const Table& t : { Table { "MENU/BLADE.SYD", 16, 0 }, Table { "MENU/SHIELD.SYD", 8, 126 } }) {
+        std::vector<unsigned char> d;
+        if (!read_disc(t.file, d) || d.size() < 12)
+            continue;
+        size_t init = word(d, 8);
+        if (init >= d.size())
+            continue;
+        for (size_t k = 1; init + (k + 1) * t.record <= d.size(); k++) {
+            int wep = d[init + k * t.record + 1];
+            const char* name = pc_ui_item_name(t.name_base + (int)k);
+            if (wep > 0 && name && *name)
+                out[wep].push_back(name);
+        }
+    }
+    return out;
+}
+
+void derive_names()
+{
+    std::map<int, std::vector<std::string>> blades = blade_names_by_wep();
+    std::map<uint64_t, const Item*> enemy_of; // content key -> the first enemy (catalog order) with that model
+    for (Item& i : items) {
+        i.hidden = false;
+        if (i.kind == "character")
+            i.derived_name = "Character " + hex2(i.id), i.derived_category = "Character";
+        else if (i.kind == "enemy") {
+            std::string name = enemy_name(i.id);
+            i.derived_name = name.empty() ? "Enemy " + std::to_string(i.id) : name, i.derived_category = "Enemy";
+            if (i.key && !enemy_of.count(i.key))
+                enemy_of[i.key] = &i;
+        } else {
+            i.derived_name = "Weapon " + hex2(i.id), i.derived_category = "Weapon";
+            auto b = blades.find(i.id);
+            if (b != blades.end()) {
+                const std::vector<std::string>& n = b->second;
+                i.derived_name = n[0];
+                if (n.size() > 1)
+                    i.derived_name += " / " + n[1];
+                if (n.size() > 2)
+                    i.derived_name += " +" + std::to_string(n.size() - 2);
+            }
+        }
+        i.derived_hidden = false;
+    }
+    for (Item& i : items) // a character file whose model is an enemy's: that enemy's name, listed once (by the ZUD, which carries weapon and shield)
+        if (i.kind == "character" && i.key) {
+            auto e = enemy_of.find(i.key);
+            if (e != enemy_of.end())
+                i.derived_name = e->second->derived_name, i.derived_category = "Enemy", i.derived_hidden = true;
+        }
+}
+
+// Natural order, case-blind: digit runs by value ("Character 2" before "Character 10").
+bool natural_less(const std::string& a, const std::string& b)
+{
+    size_t i = 0, j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (isdigit((unsigned char)a[i]) && isdigit((unsigned char)b[j])) {
+            size_t i2 = i, j2 = j;
+            while (i2 < a.size() && a[i2] == '0')
+                i2++;
+            while (j2 < b.size() && b[j2] == '0')
+                j2++;
+            size_t ie = i2, je = j2;
+            while (ie < a.size() && isdigit((unsigned char)a[ie]))
+                ie++;
+            while (je < b.size() && isdigit((unsigned char)b[je]))
+                je++;
+            if (ie - i2 != je - j2)
+                return ie - i2 < je - j2;
+            int c = a.compare(i2, ie - i2, b, j2, je - j2);
+            if (c)
+                return c < 0;
+            i = ie, j = je;
+            continue;
+        }
+        int x = tolower((unsigned char)a[i]), y = tolower((unsigned char)b[j]);
+        if (x != y)
+            return x < y;
+        i++, j++;
+    }
+    return a.size() - i < b.size() - j;
+}
+int category_rank(const std::string& c)
+{
+    static const char* const first[] = { "Character", "Enemy", "Weapon", "Prop" };
+    for (int k = 0; k < 4; k++)
+        if (c == first[k])
+            return k;
+    return 4;
+}
+bool item_less(const Item* a, const Item* b)
+{
+    int ra = category_rank(a->category), rb = category_rank(b->category);
+    if (ra != rb)
+        return ra < rb;
+    if (a->category != b->category)
+        return natural_less(a->category, b->category);
+    if (a->name != b->name)
+        return natural_less(a->name, b->name);
+    return a->file < b->file;
+}
+
+// (Re)reads names.json and the user's overlay and sets every item's name, category and hidden: the data's entry for its file, else what the disc gave.
+void apply_names()
+{
+    names_problems.clear();
+    std::map<std::string, NameEntry> data;
+    read_names_file(names_shipped_path(), true, data);
+    read_names_file(names_user_path(), false, data);
+    for (Item& i : items) {
+        i.name = i.derived_name, i.category = i.derived_category, i.hidden = i.derived_hidden;
+        auto e = data.find(i.file);
+        if (e == data.end())
+            continue;
+        if (e->second.has_name)
+            i.name = e->second.name;
+        if (e->second.has_category)
+            i.category = e->second.category;
+        if (e->second.has_hidden)
+            i.hidden = e->second.hidden;
+        else if (e->second.has_name || e->second.has_category)
+            i.hidden = false; // (the data names it itself: it is not the enemy's twin to hide)
+    }
+    sorted_items.clear();
+    for (const Item& i : items)
+        sorted_items.push_back(&i);
+    std::stable_sort(sorted_items.begin(), sorted_items.end(), item_less);
+    for (const std::string& p : names_problems)
+        fprintf(stderr, "studio names: %s\n", p.c_str());
+}
+uint64_t key_of_file(const Item& item, const std::vector<unsigned char>& data);
+bool read_disc(const std::string& path, std::vector<unsigned char>& out);
 void build_items()
 {
     if (items_built)
@@ -314,7 +528,7 @@ void build_items()
     if (const Json* a = catalog.get("characters"))
         for (const Json& e : a->items) {
             int id = (int)e.number;
-            items.push_back({ "character", id, "OBJ/" + hex2(id) + ".SHP", "Character " + hex2(id) });
+            items.push_back({ "character", id, "OBJ/" + hex2(id) + ".SHP" });
         }
     if (const Json* a = catalog.get("enemies"))
         for (const Json& e : a->items) {
@@ -322,15 +536,30 @@ void build_items()
             const Json* file = e.get("file");
             if (!id || !file)
                 continue;
-            std::string name = enemy_name((int)id->number);
-            items.push_back({ "enemy", (int)id->number, "MAP/" + file->string + ".ZUD",
-                name.empty() ? "Enemy " + std::to_string((int)id->number) : name });
+            items.push_back({ "enemy", (int)id->number, "MAP/" + file->string + ".ZUD" });
         }
     if (const Json* a = catalog.get("weapons"))
         for (const Json& e : a->items) {
             int id = (int)e.number;
-            items.push_back({ "weapon", id, "OBJ/" + hex2(id) + ".WEP", "Weapon " + hex2(id) });
+            items.push_back({ "weapon", id, "OBJ/" + hex2(id) + ".WEP" });
         }
+    for (Item& i : items) { // the model's content key: what a model picked in the game names itself by, and what two files of one model share
+        std::vector<unsigned char> data;
+        if (read_disc(i.file, data))
+            i.key = key_of_file(i, data);
+    }
+    derive_names();
+    apply_names();
+}
+// RPC names reload / the button: the files again; the items stay where they are (the summoned one is a pointer into them).
+std::string reload_names()
+{
+    build_items();
+    apply_names();
+    std::string all;
+    for (const std::string& p : names_problems)
+        all += (all.empty() ? "" : "; ") + p;
+    return all;
 }
 const Item* find_item(const std::string& kind, int id)
 {
@@ -531,25 +760,21 @@ void build_key_index()
     key_index_built = true;
     build_items();
     double start = photo::now_seconds();
-    for (const Item& i : items) {
-        std::vector<unsigned char> data;
-        if (!read_disc(i.file, data))
-            continue;
-        if (uint64_t key = key_of_file(i, data))
-            key_index.push_back({ key, &i });
-    }
+    // Enemies first: where a character file and an enemy's ZUD hold one model, the enemy names it (then the characters, then the weapons).
+    for (const char* kind : { "enemy", "character", "weapon" })
+        for (const Item& i : items)
+            if (i.kind == kind && i.key)
+                key_index.push_back({ i.key, &i });
     key_index_seconds = photo::now_seconds() - start;
 }
-// The content key of an entry (10 hex digits) once the index has been made; "" before.
+// The content key of an entry (10 hex digits); "" when its file does not decode.
 std::string item_key(const Item* item)
 {
-    for (const KeyEntry& e : key_index)
-        if (e.item == item) {
-            char text[24];
-            snprintf(text, sizeof text, "%010llx", (unsigned long long)e.key);
-            return text;
-        }
-    return "";
+    if (!item || !item->key)
+        return "";
+    char text[24];
+    snprintf(text, sizeof text, "%010llx", (unsigned long long)item->key);
+    return text;
 }
 // The entry a content key (10 hex digits, with or without the leading m) was made from; null when no model of the disc has it.
 const Item* find_key(const std::string& text)
@@ -1772,7 +1997,8 @@ static void controls_body()
             build_items();
             ImGui::Separator();
             int hold = (int)num("model.hold", -1);
-            std::string preview = hold < 0 ? "none" : "Weapon " + hex2(hold);
+            const Item* held = hold < 0 ? nullptr : find_item("weapon", hold);
+            std::string preview = hold < 0 ? "none" : held ? held->name : "Weapon " + hex2(hold);
             if (ImGui::BeginCombo("Holds", preview.c_str())) {
                 if (ImGui::Selectable("none", hold < 0))
                     set_at("model.hold", Json::num(-1)), request();
@@ -1895,22 +2121,46 @@ static void catalog_body()
     build_items();
     static char filter[64];
     static int kind = 0;
+    static bool show_hidden;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
     ImGui::Combo("##kind", &kind, "All\0Characters\0Enemies\0Weapons\0");
     ImGui::SameLine();
-    ImGui::InputTextWithHint("##filter", "filter", filter, sizeof filter);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+    ImGui::InputTextWithHint("##filter", "filter name or file", filter, sizeof filter);
+    ImGui::SameLine();
+    if (ImGui::Button("Reload names")) {
+        std::string problems = reload_names();
+        scene_message = problems.empty() ? "" : problems;
+    }
+    ImGui::SameLine();
+    ImGui::Checkbox("Hidden", &show_hidden);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Also list the models names.json hides (a character file the same model as an enemy's)");
     static const char* const kinds[] = { "", "character", "enemy", "weapon" };
-    std::string low = filter;
-    for (char& ch : low)
-        ch = (char)tolower((unsigned char)ch);
+    auto lower = [](std::string t) {
+        for (char& ch : t)
+            ch = (char)tolower((unsigned char)ch);
+        return t;
+    };
+    std::string low = lower(filter);
     if (ImGui::BeginChild("##models", ImVec2(0, 0), ImGuiChildFlags_None)) {
-        for (const Item& i : items) {
-            if (kind && i.kind != kinds[kind])
+        std::string open_category;
+        bool open = false;
+        for (const Item* ip : sorted_items) {
+            const Item& i = *ip;
+            if ((kind && i.kind != kinds[kind]) || (i.hidden && !show_hidden))
                 continue;
-            std::string name = i.name;
-            for (char& ch : name)
-                ch = (char)tolower((unsigned char)ch);
-            if (!low.empty() && name.find(low) == std::string::npos)
+            if (!low.empty() && lower(i.name).find(low) == std::string::npos && lower(i.file).find(low) == std::string::npos)
+                continue;
+            if (open_category.empty() || i.category != open_category) { // (the list is sorted by category: one header each)
+                if (open)
+                    ImGui::TreePop();
+                open_category = i.category;
+                if (!low.empty())
+                    ImGui::SetNextItemOpen(true, ImGuiCond_Always); // (a filter shows what it found)
+                open = ImGui::TreeNodeEx((i.category + "##cat").c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+            }
+            if (!open)
                 continue;
             std::string label = i.name + "##" + i.kind + std::to_string(i.id);
             bool on = current == &i;
@@ -1927,6 +2177,8 @@ static void catalog_body()
                 }
             }
         }
+        if (open)
+            ImGui::TreePop();
     }
     ImGui::EndChild();
 }
@@ -2466,23 +2718,52 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
     } else if (action == "get") {
         const Json* j = at(text("path"));
         result = ",\"value\":" + (j ? prefab::json_write(*j) : std::string("null"));
+    } else if (action == "names") {
+        // names {op: reload}: names.json and the user's overlay read again (the items stay as they are); {op: state} (default) only reports.
+        std::string op = text("op");
+        if (op == "reload") {
+            std::string problems = reload_names();
+            scene_message = problems;
+        } else if (!op.empty() && op != "state") {
+            why = "names op: reload, state";
+        } else {
+            build_items();
+        }
+        if (why.empty()) {
+            std::string list = "[";
+            for (const std::string& p : names_problems)
+                list += (list.size() > 1 ? "," : "") + jstr(p);
+            result = ",\"names\":{\"items\":" + std::to_string(items.size()) + ",\"shipped\":" + jstr(names_shipped_path()) + ",\"user\":" + jstr(names_user_path())
+                + ",\"problems\":" + list + "]}";
+        }
     } else if (action == "list") {
+        // list {kind, filter (name or file), all}: sorted by category (Character, Enemy, Weapon, Prop, the rest alphabetically), then name; hidden items only with all
         build_items();
         std::string kind = text("kind"), filter = text("filter");
-        for (char& c : filter)
-            c = (char)tolower((unsigned char)c);
+        bool all = false;
+        if (const Json* a = p.get("all"))
+            all = a->type == Json::Bool ? a->boolean : a->number != 0;
+        auto lower = [](std::string t) {
+            for (char& c : t)
+                c = (char)tolower((unsigned char)c);
+            return t;
+        };
+        filter = lower(filter);
         std::string list = "[";
         int count = 0;
-        for (const Item& i : items) {
-            std::string low = i.name;
-            for (char& c : low)
-                c = (char)tolower((unsigned char)c);
-            if ((!kind.empty() && i.kind != kind) || (!filter.empty() && low.find(filter) == std::string::npos))
+        for (const Item* ip : sorted_items) {
+            const Item& i = *ip;
+            if ((!kind.empty() && i.kind != kind) || (i.hidden && !all)
+                || (!filter.empty() && lower(i.name).find(filter) == std::string::npos && lower(i.file).find(filter) == std::string::npos))
                 continue;
             list += (count++ ? "," : "") + std::string("{\"kind\":") + jstr(i.kind) + ",\"id\":" + std::to_string(i.id)
-                + ",\"name\":" + jstr(i.name) + ",\"file\":" + jstr(i.file) + "}";
+                + ",\"name\":" + jstr(i.name) + ",\"category\":" + jstr(i.category) + ",\"hidden\":" + (i.hidden ? "true" : "false")
+                + ",\"file\":" + jstr(i.file) + "}";
         }
-        result = ",\"count\":" + std::to_string(count) + ",\"items\":" + list + "]";
+        std::string problems = "[";
+        for (const std::string& pr : names_problems)
+            problems += (problems.size() > 1 ? "," : "") + jstr(pr);
+        result = ",\"count\":" + std::to_string(count) + ",\"items\":" + list + "],\"problems\":" + problems + "]";
     } else if (action == "locate") {
         // {key, x, y}: texel (x, y) of the texture with that content key; {page, clut, x, y}: a texel of a texture page (clut omitted: any
         // palette); {label: "m<model>_p<page>_c<clut>", x, y}: a painted page's pixel; {clear: true}: no marker. The reply lists where it is.
@@ -2560,7 +2841,7 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
         else
             request();
     } else if (action != "state") {
-        why = "action: state, enter, leave, summon (kind and id, or key), open, launch_app, clear, camera, look, turntable, backdrop, locate, pick, picked, get, list";
+        why = "action: state, enter, leave, summon (kind and id, or key), open, launch_app, clear, camera, look, turntable, backdrop, locate, pick, picked, get, list, names";
     }
     if (!why.empty()) {
         snprintf(out, (size_t)size, "%s", why.c_str());

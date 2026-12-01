@@ -741,6 +741,14 @@ def suites(args, mode="egl"):
                           ROOT / "pc/src/native_model/native_model.h", ROOT / "pc/src/studio_stage.c", ROOT / "pc/src/studio.cpp",
                           ROOT / "pc/src/studio.c", ROOT / "pc/assets/studio/studio.json", ROOT / "pc/assets/studio/catalog.json"])]
           if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
+        *([Suite("studio_names_smoke", [PY, str(TESTS / "studio_names_smoke.py")], 600,
+                 note="the model studio's names as data (rood-studio): names.json and the user's overlay merged by id, the disc's names where the data has none "
+                      "(Bestiary names, a character file that is an enemy's model named and hidden, weapons named by their blades), the list sorted by category "
+                      "and natural name, hidden only with all=true, a model key resolving to the enemy entry, RPC names reload applying an edit and reporting a "
+                      "malformed entry or file",
+                 sources=[TESTS / "studio_names_smoke.py", ROOT / "pc/src/studio.cpp", ROOT / "pc/assets/studio/names.json",
+                          ROOT / "pc/assets/studio/catalog.json"])]
+          if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
         *([Suite("studio_layers_smoke", [PY, str(TESTS / "studio_layers_smoke.py")], 900,
                  note="the material layer stack in rood-studio (RPC studio layers): open makes the summoned model's stack and its stack.json, "
                       "add gives distinct ID colours, fill and a preset put the maps in the renderer's live layer and hiding or deleting the layer takes "
