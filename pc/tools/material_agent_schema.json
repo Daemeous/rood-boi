@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Material layer plan for one weapon in one game material",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["layers", "unclear", "notes"],
+  "properties": {
+    "layers": {
+      "type": "array",
+      "description": "Material layers, bottom first. A layer's mask is the union of its colours, inside only_islands when that is given, minus minus_islands.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "colours", "only_islands", "minus_islands", "preset", "values", "confidence", "reason"],
+        "properties": {
+          "name": {"type": "string", "description": "A short name for the material this layer covers, e.g. 'Steel blade'."},
+          "colours": {"type": "array", "items": {"type": "integer"}, "description": "Colour numbers from the texture legend (the several shades one painted material uses)."},
+          "only_islands": {"type": ["array", "null"], "items": {"type": "integer"}, "description": "Island numbers to keep the mask inside, or null for no limit."},
+          "minus_islands": {"type": ["array", "null"], "items": {"type": "integer"}, "description": "Island numbers to cut out of the mask, or null."},
+          "preset": {"type": ["string", "null"], "description": "A preset id from the facts' preset list, or null."},
+          "values": {
+            "type": ["object", "null"],
+            "description": "Overrides on top of the preset (null for none). Each field is null to leave it as the preset has it.",
+            "additionalProperties": false,
+            "required": ["metal", "roughness", "emissive", "emissive_rgb"],
+            "properties": {
+              "metal": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+              "roughness": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+              "emissive": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+              "emissive_rgb": {"type": ["array", "null"], "items": {"type": "number", "minimum": 0, "maximum": 1}, "minItems": 3, "maxItems": 3}
+            }
+          },
+          "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+          "reason": {"type": "string", "description": "Why: what the colours and islands are on the weapon, and why this material."}
+        }
+      }
+    },
+    "unclear": {"type": "array", "items": {"type": "string"}, "description": "Anything you could not decide from the pictures (colours, islands or areas), stated plainly instead of guessed."},
+    "notes": {"type": "string", "description": "Anything else the person applying the plan should know."}
+  }
+}

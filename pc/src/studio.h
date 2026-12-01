@@ -77,6 +77,8 @@ typedef struct {
  * switch), the camera (yaw and pitch in radians, distance to the target, fov in degrees), the look. */
 typedef struct {
     int serial, has_item, id, framed, rig;
+    float orient[3]; /* the model's turn about its centre for display: pitch, yaw, roll in degrees (data model.orient, model.orient_defaults) */
+    int weapon_material; /* a weapon shown alone takes this material's palette of its file's seven (data model.weapon_material) */
     int hold, hold_material; /* a character holds this weapon (catalog id, -1 none) of this material (data model.hold, model.hold_material) */
     char kind[12], look[24];
     pc_studio_scene_cfg scene;

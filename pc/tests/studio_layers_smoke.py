@@ -410,6 +410,77 @@ def main():
                 tried += 1
                 break
         check(tried == (int(bool(quads)) + int(bool(singles))), f"polygon fill: tried the polygon kinds the model has ({len(quads)} quads, {len(singles)} triangles)")
+
+        # Fill by Colour: every texel of the page with the clicked texel's colour (get_plane target=texture: r, g, b, a per texel)
+        tex = {}
+        colour_seed = colour_expect = None
+        for ry in range(0, 256, 64):
+            for rx in range(0, 256, 64):
+                w, h, d = plane(call("get_plane", target="texture", page=0, rect=[rx, ry, 64, 64]))
+                for i in range(w * h):
+                    r, gr, b, a = d[i * 4:i * 4 + 4]
+                    tex[(rx + i % w, ry + i // w)] = (r, gr, b, a)
+        opaque = {t: v[:3] for t, v in tex.items() if v[3] == 255}
+        check(len(opaque) > 100, f"colour fill: the texture has {len(opaque)} opaque texels")
+        counts = {}
+        for c in opaque.values():
+            counts[c] = counts.get(c, 0) + 1
+        # a colour with a good many texels, so a tolerance grows the set
+        shared = sorted(((n, c) for c, n in counts.items() if n >= 8), reverse=True)
+        if check(bool(shared), f"colour fill: a colour shared by 8+ texels ({len(counts)} colours on the page)"):
+            n0, colour = shared[len(shared) // 2]
+            seed = sorted(t for t, c in opaque.items() if c == colour)[0]
+            expect = {t: 255 for t, c in opaque.items() if c == colour}
+            one_step(f"fill by colour at {seed} (tolerance 0, {len(expect)} texels)", lambda: call("fill", layer=sl, target="mask", page=0, by="colour", at=list(seed)), expect)
+            check(call("view", by="colour")["view"]["by"] == "colour", "view: by colour")
+            # the model's own palette colours may sit on texels the model does not map: the selection is the page's, not only the islands'
+            outside_islands = [t for t in expect if t not in covered_texels]
+            print(f"  (colour fill: {len(expect)} texels of colour {colour}, {len(outside_islands)} off the model's UV islands)")
+            call("fill", layer=sl, target="mask", page=0, by="colour", at=list(seed))
+            check(set(mask_set(sl)) == set(expect), "colour fill: the mask is the colour's texels again")
+            call("fill", layer=sl, target="mask", page=0, by="colour", at=list(seed), erase=True)
+            check(mask_set(sl) == {}, "colour fill with erase: takes them away again")
+            d0 = undo_depth()
+            call("undo"), call("undo")
+            check(undo_depth() == d0 - 2 and mask_set(sl) == {}, "colour fill: the add and the erase are one undo step each")
+            # a tolerance grows the set monotonically (and the clicked colour's own texels stay in)
+            prev, grown = set(expect), 0
+            for tol in (0, 8, 24, 64, 255):
+                call("fill", layer=sl, target="mask", page=0, by="colour", at=list(seed), colour_tolerance=tol, erase=False)
+                got = set(mask_set(sl))
+                want = {t for t, c in opaque.items() if max(abs(c[k] - colour[k]) for k in range(3)) <= tol}
+                check(got == want and prev <= got, f"colour fill tolerance {tol}: {len(got)} texels, exactly the colours within {tol} of it, a superset of the smaller tolerance's")
+                grown += len(got) > len(prev)
+                prev = got
+                call("undo")
+            check(grown >= 1, "colour fill: a larger tolerance took in more texels at least once")
+            colour_seed, colour_expect = seed, set(expect)
+            check(mask_set(sl) == {}, "colour fill: undone")
+            # Contiguous: a connected subset of the colour's texels, within the islands
+            call("fill", layer=sl, target="mask", page=0, by="colour", at=list(seed), contiguous=True)
+            cont = set(mask_set(sl))
+            seen, todo = {seed}, [seed]
+            while todo:
+                x, y = todo.pop()
+                for t in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if t in cont and t not in seen:
+                        seen.add(t), todo.append(t)
+            check(seed in cont and cont <= set(expect) and cont <= covered_texels and seen == cont, f"colour fill, Contiguous: {len(cont)} of the {len(expect)} texels, one connected piece inside the islands")
+            call("undo")
+            # a clear texel selects the clear texels only; a texel outside the textures is refused
+            clears = sorted(t for t, v in tex.items() if v[3] == 1)
+            if clears:
+                call("fill", layer=sl, target="mask", page=0, by="colour", at=list(clears[0]))
+                check(set(mask_set(sl)) == set(clears), f"colour fill on a clear texel: exactly the {len(clears)} clear texels")
+                call("undo")
+            outside = sorted(t for t, v in tex.items() if v[3] == 0)
+            if outside:
+                refused = False
+                try:
+                    call("fill", layer=sl, target="mask", page=0, by="colour", at=list(outside[0]))
+                except Exception:
+                    refused = True
+                check(refused and mask_set(sl) == {}, "colour fill on a texel outside every texture: refused, nothing painted")
         call("delete", layer=sl)
         check(saved_layers() == 0, "the shape test layer is gone: no layers")
 
@@ -1089,6 +1160,28 @@ def main():
                 polygon_fill = mask_set(ul)
                 check(0 < len(polygon_fill) < 3112 and (bx + 5, by + 4) in polygon_fill, f"UI Fill by Polygon: a click fills the polygon under the pointer ({len(polygon_fill)} texels)")
                 call("undo")
+                # Fill by Colour with the mouse: the hover tints the colour's texels over the texture, the click fills them
+                if colour_seed is not None:
+                    cx, cy = ui_texel(*colour_seed)
+                    t = call("view")["view"]["texture"]
+                    if check(t["x0"] <= cx < t["x1"] and t["y0"] <= cy < t["y1"], f"UI Fill by Colour: the colour's texel {colour_seed} is on the Texture view"):
+                        call("view", tool="off", by="colour", colour_tolerance=0, contiguous=False)
+                        g.call("system", mouse=[cx, cy], button=1, down=False)
+                        g.wait_presents(4)
+                        pic_plain = mshot("colour_preview_off")
+                        call("view", tool="fill")
+                        g.call("system", mouse=[cx + 1, cy + 1], button=1, down=False)
+                        g.wait_presents(4)
+                        g.call("system", mouse=[cx, cy], button=1, down=False)
+                        g.wait_presents(4)
+                        pic_prev = mshot("colour_preview")
+                        shown = int((np.abs(pic_prev.astype(int) - pic_plain.astype(int)).max(axis=2) > 25).sum())
+                        check(shown >= len(colour_expect) * max(t["scale"] * t["scale"] * 0.5, 1), f"UI Fill by Colour: hovering tints the colour's {len(colour_expect)} texels over the texture ({shown} pixels changed)")
+                        check(call("view")["view"]["colour_preview"] == len(colour_expect), f"UI Fill by Colour: the preview is the colour's {len(colour_expect)} texels")
+                        d0 = undo_depth()
+                        click((cx, cy))
+                        check(set(mask_set(ul)) == colour_expect and undo_depth() == d0 + 1, "UI Fill by Colour: a click fills exactly the colour's texels, one undo step")
+                        call("undo")
             # the polygon overlay: W toggles it, the lines are drawn over the texture
             call("view", tool="off", polygons=False, view="texture")
             g.call("system", mouse=[5, 5], button=1, down=False)

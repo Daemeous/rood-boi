@@ -52,7 +52,9 @@ struct ViewState {
     int display = 0;  /* 0 lit; 1 ID colours; 2 Channel (the attribute `channel`): drawn by the studio over the picture, never written */
     int channel = (int)Attr::roughness; /* the attribute the Channel display shows */
     enum { off, brush, fill, rect, line } tool = off;
-    enum { region, island, polygon } fill_by = region; /* what the Fill tool fills */
+    enum { region, island, polygon, colour } fill_by = region; /* what the Fill tool fills */
+    int colour_tolerance = 0; /* Colour fill: how far a colour channel of a texel may be from the clicked texel's (0..255) */
+    bool contiguous = false;  /* Colour fill: only the texels joined to the clicked one (within the UV islands) */
     int tolerance = 0;      /* Region fill: how far a texel's value may be from the clicked one (0..255) */
     bool outline = false;   /* the Rectangle tool: its outline (width = Size) instead of the filled box */
     bool polygons = false;  /* the polygon overlay: the model's UV polygons as lines over the texture */
@@ -76,6 +78,13 @@ struct HoverState {
     int gpu_page = 0, clut = 0, x = 0, y = 0;
     int places = 0, visible = 0; /* the places that texel lands on the model, the ones in view */
 } H;
+/* Fill by Colour's preview: the texels the click under the pointer would take (page `page`, 255 each), recomputed when the pointer moves to another texel. */
+struct ColourPreview {
+    int page = -1;
+    std::string sig;
+    std::vector<uint8_t> sel;
+    int count = 0;
+} P;
 struct TextureView {
     bool valid = false;
     float x0 = 0, y0 = 0, x1 = 0, y1 = 0, scale = 1, ox = 0, oy = 0;
@@ -682,7 +691,8 @@ std::string open_stack()
     if (!V.radius_set)
         V.radius = S.src.screen_radius, V.radius_set = true;
     if (!V.shapes_set) {
-        V.fill_by = S.src.fill_by == "island" ? ViewState::island : S.src.fill_by == "polygon" ? ViewState::polygon : ViewState::region;
+        V.fill_by = S.src.fill_by == "island" ? ViewState::island : S.src.fill_by == "polygon" ? ViewState::polygon : S.src.fill_by == "colour" ? ViewState::colour : ViewState::region;
+        V.colour_tolerance = std::min(std::max(S.src.fill_colour_tolerance, 0), 255), V.contiguous = S.src.fill_contiguous;
         V.tolerance = std::min(std::max(S.src.fill_tolerance, 0), 255), V.outline = S.src.shape_outline, V.polygons = S.src.polygons_on, V.shapes_set = true;
     }
     if (!V.brush_set)
@@ -898,8 +908,10 @@ std::string view_rpc(const Json& p, std::string* result)
             V.fill_by = ViewState::island;
         else if (b == "polygon")
             V.fill_by = ViewState::polygon;
+        else if (b == "colour" || b == "color")
+            V.fill_by = ViewState::colour;
         else
-            return "by: region, island or polygon";
+            return "by: region, island, polygon or colour";
         V.shapes_set = true;
     }
     if (std::string t = text(p, "target"); !t.empty()) {
@@ -931,6 +943,10 @@ std::string view_rpc(const Json& p, std::string* result)
         V.tolerance = (int)std::min(std::max(v, 0.0), 255.0), V.shapes_set = true;
     if (p.get("outline"))
         V.outline = flag(p, "outline", false), V.shapes_set = true;
+    if (number(p, "colour_tolerance", &v))
+        V.colour_tolerance = (int)std::min(std::max(v, 0.0), 255.0), V.shapes_set = true;
+    if (p.get("contiguous"))
+        V.contiguous = flag(p, "contiguous", false), V.shapes_set = true;
     if (p.get("polygons"))
         V.polygons = flag(p, "polygons", false), V.shapes_set = true;
     if (p.get("erase"))
@@ -955,7 +971,7 @@ std::string view_rpc(const Json& p, std::string* result)
     }
     static const char* const views[] = { "model", "texture", "split" };
     static const char* const tools[] = { "off", "brush", "fill", "rect", "line" };
-    static const char* const bys[] = { "region", "island", "polygon" };
+    static const char* const bys[] = { "region", "island", "polygon", "colour" };
     Json j = Json::object();
     j.set("view", Json::str(views[V.view]));
     j.set("show", Json::str(V.display == 0 ? "lit" : V.display == 1 ? "id" : "channel"));
@@ -963,6 +979,9 @@ std::string view_rpc(const Json& p, std::string* result)
     j.set("tool", Json::str(tools[V.tool]));
     j.set("by", Json::str(bys[V.fill_by]));
     j.set("tolerance", Json::num(V.tolerance));
+    j.set("colour_tolerance", Json::num(V.colour_tolerance));
+    j.set("contiguous", Json::boolean_(V.contiguous));
+    j.set("colour_preview", Json::num(P.page >= 0 ? P.count : -1)); /* the texels Fill by Colour's hover shows (-1: no preview) */
     j.set("outline", Json::boolean_(V.outline));
     j.set("polygons", Json::boolean_(V.polygons));
     j.set("target", Json::str(V.target < 0 ? "mask" : attr_name((Attr)V.target)));
@@ -1234,6 +1253,103 @@ void paint_page(int li, int pi, int a, bool erase, double value, const std::vect
     }
 }
 
+/* The page's texture as colours (ABGR) for the texture view: alpha 255 an opaque texel, TEXEL_CLEAR a texel inside a texture of the model that the game
+ * leaves clear (PS1 colour 0), 0 a texel no texture of the model covers. (The game's semi-transparency bit is not in texture_rgba_box: not told apart.)
+ * The colours are the game's own 15-bit PS1 colours widened to 8 bits, so two texels have one colour exactly when their PS1 colours are equal, whatever
+ * palette entries they come from: Fill by Colour compares these (the palette index is not in the texture cache, and two entries of one colour are one
+ * colour to the eye and to a mask). */
+constexpr uint32_t TEXEL_CLEAR = 0x01000000u;
+
+/* Page pi's texture colours into *out (PAGE * PAGE); false when the game has no texels for it yet. */
+bool build_texels(int pi, std::vector<uint32_t>* out)
+{
+    const PageSource& ps = S.src.pages[S.source_page[pi]];
+    out->assign((size_t)PAGE * PAGE, 0);
+    std::vector<Slice> slices = ps.slices;
+    std::stable_sort(slices.begin(), slices.end(), [](const Slice& a, const Slice& b) {
+        return (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) > (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]);
+    });
+    bool any = false;
+    for (const Slice& s : slices) {
+        uint8_t box[4] = { (uint8_t)s.box[0], (uint8_t)s.box[1], (uint8_t)s.box[2], (uint8_t)s.box[3] };
+        int bw = s.box[2] - s.box[0] + 1, bh = s.box[3] - s.box[1] + 1;
+        std::vector<uint8_t> rgba = emissive::texture_rgba_box(s.tpage, (unsigned)ps.clut, box);
+        if (rgba.size() < (size_t)bw * bh * 4)
+            continue;
+        any = true;
+        for (int y = 0; y < bh; y++)
+            for (int x = 0; x < bw; x++) {
+                int px = s.box[0] + x, py = s.box[1] + y;
+                const uint8_t* c = &rgba[((size_t)y * bw + x) * 4];
+                if (px < PAGE && py < PAGE)
+                    (*out)[(size_t)py * PAGE + px] = c[3] ? IM_COL32(c[0], c[1], c[2], 255) : TEXEL_CLEAR;
+            }
+    }
+    if (!any)
+        out->clear();
+    return any;
+}
+
+/* Fill by Colour's selection: the texels of page pi whose texture colour is within `tolerance` (0..255: the largest difference of a colour channel;
+ * 0 is the same colour) of the colour of texel (x, y); on the whole page, or with `contiguous` the 4-connected ones from that texel that the model's
+ * triangles cover (it stops at the edge of the UV islands). Only texels of the model's textures count: a clear texel selects the clear texels, a
+ * texel outside every texture selects nothing (the reason is returned). *sel gets 255 for each selected texel. */
+std::string colour_select(int pi, int x, int y, int tolerance, bool contiguous, std::vector<uint8_t>* sel, int* count)
+{
+    static std::string key; /* (the page's texture as of the last call: it only changes with the model's textures) */
+    static int page = -1;
+    static size_t slices = 0;
+    static std::vector<uint32_t> tex;
+    const size_t n = S.src.pages[S.source_page[pi]].slices.size();
+    if (key != S.src.key || page != pi || slices != n || tex.empty()) {
+        if (!build_texels(pi, &tex))
+            return "the page's texture is not ready yet";
+        key = S.src.key, page = pi, slices = n;
+    }
+    if (x < 0 || y < 0 || x >= PAGE || y >= PAGE)
+        return "at: a texel of the page";
+    const uint32_t want = tex[(size_t)y * PAGE + x];
+    if (!want)
+        return "at: no texture of the model is at that texel";
+    tolerance = std::min(std::max(tolerance, 0), 255);
+    auto match = [&](uint32_t c) {
+        if (!c)
+            return false;
+        if (want == TEXEL_CLEAR || c == TEXEL_CLEAR)
+            return c == want;
+        for (int k = 0; k < 3; k++)
+            if (std::abs((int)(c >> (8 * k) & 255) - (int)(want >> (8 * k) & 255)) > tolerance)
+                return false;
+        return true;
+    };
+    sel->assign((size_t)PAGE * PAGE, 0);
+    *count = 0;
+    if (!contiguous) {
+        for (size_t i = 0; i < tex.size(); i++)
+            if (match(tex[i]))
+                (*sel)[i] = 255, ++*count;
+        return "";
+    }
+    const std::vector<uint8_t> cov = studio_brush::covered(S.src.pages[S.source_page[pi]].tris);
+    std::vector<int> queue = { y * PAGE + x };
+    (*sel)[(size_t)y * PAGE + x] = 255;
+    for (size_t head = 0; head < queue.size(); head++) {
+        const int cx = queue[head] % PAGE, cy = queue[head] / PAGE;
+        ++*count;
+        const int nx[4] = { cx - 1, cx + 1, cx, cx }, ny[4] = { cy, cy, cy - 1, cy + 1 };
+        for (int k = 0; k < 4; k++) {
+            if (nx[k] < 0 || ny[k] < 0 || nx[k] >= PAGE || ny[k] >= PAGE)
+                continue;
+            const size_t i = (size_t)ny[k] * PAGE + nx[k];
+            if ((*sel)[i] || !cov[i] || !match(tex[i]))
+                continue;
+            (*sel)[i] = 255;
+            queue.push_back(ny[k] * PAGE + nx[k]);
+        }
+    }
+    return "";
+}
+
 /* Fill's Region, Island and Polygon (params `by` and `at: [x, y]`; `island: [x, y]` is by island): the texels from the texel `at` of page pi.
  * Region: the 4-connected texels the model's triangles cover whose value in the plane being painted (layer li's mask, or attribute a: where it is
  * painted its value, else "unpainted") is within `tolerance` (0..255, layers.fill.tolerance) of the clicked texel's; it stops at a texel no triangle covers. */
@@ -1247,13 +1363,26 @@ std::string fill_texels(const Json& p, int li, int pi, int a, double value, std:
         return "at: [x, y], a texel of the page";
     if (by.empty())
         by = "region";
-    if (by != "region" && by != "island" && by != "polygon")
-        return "by: region, island or polygon";
+    if (by != "region" && by != "island" && by != "polygon" && by != "colour" && by != "color")
+        return "by: region, island, polygon or colour";
     const int x = (int)std::floor(at->items[0].number), y = (int)std::floor(at->items[1].number);
     const std::vector<studio_brush::UvTri>& tris = S.src.pages[S.source_page[pi]].tris;
     const int v = (int)std::min(std::max(value, 0.0), 255.0);
     std::vector<std::pair<int, int>> list;
-    if (by == "island") {
+    if (by == "colour" || by == "color") {
+        double tol = V.colour_tolerance;
+        number(p, "colour_tolerance", &tol);
+        bool contiguous = V.contiguous;
+        if (p.get("contiguous"))
+            contiguous = flag(p, "contiguous", contiguous);
+        std::vector<uint8_t> sel;
+        int count = 0;
+        if (std::string e = colour_select(pi, x, y, (int)tol, contiguous, &sel, &count); !e.empty())
+            return e;
+        for (size_t i = 0; i < sel.size(); i++)
+            if (sel[i])
+                list.push_back({ (int)(i % PAGE), (int)(i / PAGE) });
+    } else if (by == "island") {
         list = studio_brush::island(tris, x, y);
     } else if (by == "polygon") {
         list = studio_brush::raster_tris(tris, studio_brush::polygon_tris(tris, x, y));
@@ -1736,6 +1865,20 @@ std::string rpc(const Json& params, std::string* result)
                 return "no " + text(params, "attr") + " map for that texture";
             return plane_reply(params, c->values.data(), c->w, c->h, ",\"key\":\"" + ps.slices[(int)slice].key + "\"", result, c->comp);
         }
+        if (target == "texture") { /* the page's texture colours Fill by Colour compares: r, g, b, a per texel (a 255 opaque, 1 clear, 0 outside every texture) */
+            if (std::string e = page_index(params, &pi); !e.empty())
+                return e;
+            std::vector<uint32_t> tex;
+            if (!build_texels(pi, &tex))
+                return "the page's texture is not ready yet";
+            std::vector<uint8_t> rgba(tex.size() * 4);
+            for (size_t i = 0; i < tex.size(); i++) {
+                const uint32_t c = tex[i];
+                rgba[i * 4] = (uint8_t)(c & 255), rgba[i * 4 + 1] = (uint8_t)(c >> 8 & 255), rgba[i * 4 + 2] = (uint8_t)(c >> 16 & 255);
+                rgba[i * 4 + 3] = c == TEXEL_CLEAR ? 1 : c ? 255 : 0;
+            }
+            return plane_reply(params, rgba.data(), PAGE, PAGE, "", result, 4);
+        }
         if (std::string e = layer_index(params, &li); !e.empty() && target != "result")
             return e;
         if (std::string e = page_index(params, &pi); !e.empty())
@@ -1786,9 +1929,6 @@ Json layer_params(int layer)
     return j;
 }
 
-/* The page's texture as colours (ABGR) for the texture view: alpha 255 an opaque texel, TEXEL_CLEAR a texel inside a texture of the model that the game
- * leaves clear (PS1 colour 0), 0 a texel no texture of the model covers. (The game's semi-transparency bit is not in texture_rgba_box: not told apart.) */
-constexpr uint32_t TEXEL_CLEAR = 0x01000000u;
 struct TextureCache {
     std::string key;
     int page = -1;
@@ -1807,29 +1947,7 @@ void ensure_texture()
     if (T.key == S.src.key && T.page == V.page && T.slices == ps.slices.size() && T.wait-- > 0)
         return; /* (the game had no texels yet: asked again in a moment) */
     T.key = S.src.key, T.page = V.page, T.slices = ps.slices.size(), T.wait = 30;
-    T.texel.assign((size_t)PAGE * PAGE, 0);
-    std::vector<Slice> slices = ps.slices;
-    std::stable_sort(slices.begin(), slices.end(), [](const Slice& a, const Slice& b) {
-        return (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) > (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]);
-    });
-    bool any = false;
-    for (const Slice& s : slices) {
-        uint8_t box[4] = { (uint8_t)s.box[0], (uint8_t)s.box[1], (uint8_t)s.box[2], (uint8_t)s.box[3] };
-        int bw = s.box[2] - s.box[0] + 1, bh = s.box[3] - s.box[1] + 1;
-        std::vector<uint8_t> rgba = emissive::texture_rgba_box(s.tpage, (unsigned)ps.clut, box);
-        if (rgba.size() < (size_t)bw * bh * 4)
-            continue;
-        any = true;
-        for (int y = 0; y < bh; y++)
-            for (int x = 0; x < bw; x++) {
-                int px = s.box[0] + x, py = s.box[1] + y;
-                const uint8_t* c = &rgba[((size_t)y * bw + x) * 4];
-                if (px < PAGE && py < PAGE)
-                    T.texel[(size_t)py * PAGE + px] = c[3] ? IM_COL32(c[0], c[1], c[2], 255) : TEXEL_CLEAR;
-            }
-    }
-    if (!any)
-        T.texel.clear(); /* (not ready: tried again) */
+    build_texels(V.page, &T.texel); /* (empty: not ready, tried again) */
 }
 
 /* RPC view: a texel of each kind in view (its x, y and, when opaque, its colour), for the tests of the checker. */
@@ -2039,13 +2157,14 @@ void model_tint()
      * so they follow the camera, the pose and the occlusion exactly. The tint is pushed again only when something it shows changed. */
     static std::string last;
     const bool overlay = V.mask_overlay && V.layer >= 0 && V.layer < (int)S.stack.layers.size();
-    const bool want = S.open && (V.display != 0 || overlay) && V.view != ViewState::texture;
+    const bool previewing = P.page >= 0 && !P.sel.empty();
+    const bool want = S.open && (V.display != 0 || overlay || previewing) && V.view != ViewState::texture;
     std::string sig = "off";
     if (want) {
         char text[160];
         snprintf(text, sizeof text, "%s %u %u %d %d %d %d %.4f %zu", S.src.key.c_str(), S.serial, stack_signature(), V.display, V.channel,
             overlay ? V.layer : -1, (int)overlay, S.src.view_mask_overlay, S.stack.pages.size());
-        sig = text;
+        sig = text + (previewing ? " preview " + P.sig : "");
     }
     if (sig == last)
         return;
@@ -2079,6 +2198,12 @@ void model_tint()
                             rgb[k] = picture ? rgb[k] + (c[k] - rgb[k]) * o : c[k];
                         if (!picture)
                             alpha = o * 255.0f;
+                    }
+                    if (previewing && p == P.page && P.sel[at]) { /* Fill by Colour: the texels a click would take */
+                        const float o = std::min(std::max(S.src.fill_preview_model_alpha, 0.0f), 1.0f), *c = S.src.fill_preview_colour;
+                        for (int k = 0; k < 3; k++)
+                            rgb[k] = alpha > 0 ? rgb[k] + (c[k] * 255 - rgb[k]) * o : c[k] * 255;
+                        alpha = alpha > 0 ? alpha : o * 255.0f;
                     }
                     uint8_t* q = &rgba[((size_t)y * w + x) * 4];
                     for (int k = 0; k < 3; k++)
@@ -2121,11 +2246,11 @@ bool model_brush(float x0, float y0, float x1, float y1, bool pointer_free)
                 V.message = "add a layer first (Add in the Layers panel)";
             } else if (H.on && H.from_model && H.page >= 0 && H.page < (int)S.stack.pages.size()) {
                 Json j = layer_params(V.layer);
-                static const char* const bys[] = { "region", "island", "polygon" };
+                static const char* const bys[] = { "region", "island", "polygon", "colour" };
                 Json at = Json::array();
                 at.items.push_back(Json::num(H.x)), at.items.push_back(Json::num(H.y));
                 j.set("target", Json::str(V.target < 0 ? "mask" : attr_name((Attr)V.target))), j.set("page", Json::num(H.page)), j.set("erase", Json::boolean_(V.erase));
-                j.set("value", Json::num(V.target < 0 ? 255 : V.value * 255)), j.set("at", at), j.set("by", Json::str(bys[V.fill_by])), j.set("tolerance", Json::num(V.tolerance));
+                j.set("value", Json::num(V.target < 0 ? 255 : V.value * 255)), j.set("at", at), j.set("by", Json::str(bys[V.fill_by])), j.set("tolerance", Json::num(V.tolerance)), j.set("colour_tolerance", Json::num(V.colour_tolerance)), j.set("contiguous", Json::boolean_(V.contiguous));
                 V.message = call("fill", j);
             } else {
                 V.message = "no texel of the model under the pointer";
@@ -2391,8 +2516,8 @@ bool viewport(float x0, float y0, float x1, float y1, bool pointer_free)
             Json j = base();
             Json at = Json::array();
             at.items.push_back(Json::num(floorf(u))), at.items.push_back(Json::num(floorf(v)));
-            static const char* const bys[] = { "region", "island", "polygon" };
-            j.set("at", at), j.set("by", Json::str(bys[V.fill_by])), j.set("tolerance", Json::num(V.tolerance));
+            static const char* const bys[] = { "region", "island", "polygon", "colour" };
+            j.set("at", at), j.set("by", Json::str(bys[V.fill_by])), j.set("tolerance", Json::num(V.tolerance)), j.set("colour_tolerance", Json::num(V.colour_tolerance)), j.set("contiguous", Json::boolean_(V.contiguous));
             call("fill", j);
         } else {
             Json j = base();
@@ -2481,7 +2606,8 @@ void outline_texel(ImDrawList* d, int x, int y, float fill)
 
 } // namespace
 
-void hover_sync(float x0, float y0, float x1, float y1, bool pointer_free)
+namespace {
+void hover_pick(float x0, float y0, float x1, float y1, bool pointer_free)
 {
     H.on = false, H.region = 0;
     ImGuiIO& io = ImGui::GetIO();
@@ -2587,6 +2713,51 @@ void hover_sync(float x0, float y0, float x1, float y1, bool pointer_free)
         return;
     }
     studio_layers_mark(-1, 0, 0, 0, false, nullptr);
+}
+
+/* Fill by Colour with the Fill tool: the texels the click under the pointer would take, tinted on the Texture view here (and on the model by
+ * model_tint through P); layers.fill.preview sets the colour and alphas. */
+void colour_preview(float x0, float y0, float x1, float y1)
+{
+    const bool want = S.open && V.tool == ViewState::fill && V.fill_by == ViewState::colour && V.layer >= 0 && V.layer < (int)S.stack.layers.size() && H.on
+        && !ImGui::GetIO().KeyAlt;
+    if (!want) {
+        P.page = -1, P.sel.clear(), P.sig.clear();
+        return;
+    }
+    char text[160];
+    snprintf(text, sizeof text, "%s %d %d %d %d %d %u", S.src.key.c_str(), H.page, H.x, H.y, V.colour_tolerance, (int)V.contiguous, S.serial);
+    if (P.sig != text) {
+        P.sig = text;
+        P.page = H.page;
+        if (!colour_select(H.page, H.x, H.y, V.colour_tolerance, V.contiguous, &P.sel, &P.count).empty())
+            P.sel.clear(), P.count = 0;
+    }
+    if (P.sel.empty() || P.page != V.page || !TV.valid || V.view == ViewState::model)
+        return;
+    ImDrawList* d = ImGui::GetForegroundDrawList();
+    const float* c = S.src.fill_preview_colour;
+    const ImU32 col = IM_COL32((int)(c[0] * 255), (int)(c[1] * 255), (int)(c[2] * 255), (int)(std::min(std::max(S.src.fill_preview_alpha, 0.0f), 1.0f) * 255));
+    d->PushClipRect(ImVec2(TV.x0, TV.y0), ImVec2(TV.x1, TV.y1), true);
+    for (int y = 0; y < PAGE; y++)
+        for (int x = 0; x < PAGE; x++) {
+            if (!P.sel[(size_t)y * PAGE + x])
+                continue;
+            int run = 1;
+            while (x + run < PAGE && P.sel[(size_t)y * PAGE + x + run])
+                run++;
+            d->AddRectFilled(ImVec2(TV.ox + x * TV.scale, TV.oy + y * TV.scale), ImVec2(TV.ox + (x + run) * TV.scale, TV.oy + (y + 1) * TV.scale), col);
+            x += run;
+        }
+    d->PopClipRect();
+    (void)x0, (void)y0, (void)x1, (void)y1;
+}
+} // namespace
+
+void hover_sync(float x0, float y0, float x1, float y1, bool pointer_free)
+{
+    hover_pick(x0, y0, x1, y1, pointer_free);
+    colour_preview(x0, y0, x1, y1);
 }
 
 bool keys()
@@ -2823,9 +2994,9 @@ void panel(bool paint_tools)
         }
         V.tool = (decltype(V.tool))tool;
         if (V.tool == ViewState::fill) {
-            static const char* const by_names[] = { "Region", "Island", "Polygon" };
+            static const char* const by_names[] = { "Region", "Island", "Polygon", "Colour" };
             ImGui::TextDisabled("Fill by");
-            for (int k = 0; k < 3; k++) {
+            for (int k = 0; k < 4; k++) {
                 ImGui::SameLine();
                 int by = V.fill_by;
                 if (ImGui::RadioButton((std::string(by_names[k]) + "##fill_by").c_str(), &by, k))
@@ -2833,13 +3004,23 @@ void panel(bool paint_tools)
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("%s", k == 0 ? "The connected texels whose value matches the clicked one, stopping at the edge of the UV islands: click inside a drawn box to fill the box."
                                         : k == 1 ? "The whole UV island under the pointer."
-                                                 : "The one polygon (triangle or quad) under the pointer.");
+                                        : k == 2 ? "The one polygon (triangle or quad) under the pointer."
+                                                 : "Every texel of the page that has the clicked texel's colour (Select > Color Range): a preview tints them as the pointer moves.");
             }
             if (V.fill_by == ViewState::region) {
                 ImGui::SetNextItemWidth(-unit * 5);
                 ImGui::SliderInt("Tolerance", &V.tolerance, 0, 255);
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Region fill: how far (0..255) a texel's value may differ from the clicked one.");
+            }
+            if (V.fill_by == ViewState::colour) {
+                ImGui::SetNextItemWidth(-unit * 5);
+                ImGui::SliderInt("Tolerance##colour", &V.colour_tolerance, 0, 255);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Colour fill: how far (0..255) a colour channel of a texel may differ from the clicked texel's; 0 is the same colour exactly.");
+                ImGui::Checkbox("Contiguous##colour", &V.contiguous);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Only the texels of that colour joined to the clicked one, stopping at the edge of the UV islands; off takes the colour all over the page.");
             }
         } else if (V.tool == ViewState::rect) {
             ImGui::TextDisabled("Shape");

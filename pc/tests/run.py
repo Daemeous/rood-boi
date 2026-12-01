@@ -142,6 +142,10 @@ def suites(args, mode="egl"):
                   ROOT / "pc/src/state_diff.c", ROOT / "pc/src/snapshot.c", ROOT / "pc/src/input_record.c"]),
         Suite("ps1_address_lint", [PY, str(ROOT / "pc/tools/ps1_address_lint.py")], 60, binary=None,
               note="the PS1 addresses and guest-pointer helpers in the game's code may only go down"),
+        Suite("material_agent", [PY, str(TESTS / "material_agent_test.py")], 120, binary=None,
+              note="the mask maths of the AI-assisted material layers tool (pc/tools/material_agent.py), offline: the texels a triangle covers, islands from "
+                   "shared edges, the colour numbering, a layer's mask (union of colours inside only_islands, outside minus_islands), the plan schema",
+              sources=[TESTS / "material_agent_test.py", ROOT / "pc/tools/material_agent.py", ROOT / "pc/tools/material_agent_schema.json"]),
         Suite("ps1_address_lint_test", [PY, str(TESTS / "ps1_address_lint_test.py")], 60, binary=None,
               note="the lint's rules, comment stripping and ratchet"),
         Suite("snapshot_names", [PY, str(TESTS / "snapshot_names_test.py")], 60, binary=None,
@@ -756,6 +760,13 @@ def suites(args, mode="egl"):
                  sources=[TESTS / "studio_lights_smoke.py", ROOT / "pc/src/studio.cpp", ROOT / "pc/src/studio.h", ROOT / "pc/src/lights.cpp",
                           ROOT / "pc/assets/studio/studio.json", ROOT / "pc/assets/materials/paint-presets.json"])]
           if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
+        *([Suite("studio_orient_smoke", [PY, str(TESTS / "studio_orient_smoke.py")], 600,
+                 note="the model's orientation in rood-studio: shields carry the group shield (list, state), a shield summons with the group's default, RPC orient "
+                      "changes the picture and is kept per file in the user's overlay and back on a summon, reset restores the default and its picture, the turned "
+                      "model is framed with its lowest point where it was, the facing still turns it about the vertical, a pick on a turned shield returns a "
+                      "texel of its texture, a blade has no default",
+                 sources=[TESTS / "studio_orient_smoke.py", ROOT / "pc/src/studio.cpp", ROOT / "pc/src/rood_studio.c", ROOT / "pc/assets/studio/studio.json"])]
+          if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
         *([Suite("studio_layers_smoke", [PY, str(TESTS / "studio_layers_smoke.py")], 900,
                  note="the material layer stack in rood-studio (RPC studio layers): open makes the summoned model's stack and its stack.json, "
                       "add gives distinct ID colours, fill and a preset put the maps in the renderer's live layer and hiding or deleting the layer takes "
@@ -1219,7 +1230,7 @@ CHECKPOINT_SUITES = {
 # those: in a full run the capped ones form a queue of their own (their
 # summed time / --heavy-jobs is a floor for the run's wall time).
 HEAVY_SUITES = {
-    "rood_studio_smoke", "studio_lights_smoke",
+    "rood_studio_smoke", "studio_lights_smoke", "studio_orient_smoke",
     "glow_stability_smoke", "save_point_glow_smoke", "probe_gi_smoke", "gi_smoke", "gi_repeat_smoke", "gi_lag_smoke", "nrd_smoke",
     "rt_camera_smoke", "vk_validation_menu_smoke", "studio_smoke", "studio_locate_smoke", "open_in_studio_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
 }

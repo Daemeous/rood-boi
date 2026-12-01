@@ -54,6 +54,10 @@ struct ModelSource {
     std::string key_mask = "Q", key_brush = "B", key_eraser = "E", key_fill = "G", key_pointer = "V", key_smaller = "[", key_larger = "]", key_transparency = "X"; /* layers.keys: the tools' hotkeys */
     std::string key_rect = "U", key_line = "L", key_polygons = "W"; /* layers.keys: Rectangle, Line, the polygon overlay */
     int fill_tolerance = 0;                                      /* layers.fill.tolerance 0..255: how far a texel's value may be from the clicked one for Region fill */
+    int fill_colour_tolerance = 0;                               /* layers.fill.colour_tolerance 0..255: how far a colour channel may be from the clicked texel's for Fill by Colour */
+    bool fill_contiguous = false;                                /* layers.fill.contiguous: Fill by Colour starts with Contiguous on */
+    float fill_preview_colour[3] = { 0, 0.9f, 1 };           /* layers.fill.preview: Fill by Colour's preview tint (colour 0..1), its alpha on the Texture view and on the model */
+    float fill_preview_alpha = 0.6f, fill_preview_model_alpha = 0.6f;
     std::string fill_by = "region";                              /* layers.fill.by: the Fill tool's start choice (region, island or polygon) */
     bool shape_outline = false;                                  /* layers.shape.outline: Rectangle starts as an outline */
     bool polygons_on = false;                                    /* layers.view.polygons.on: the polygon overlay starts on */

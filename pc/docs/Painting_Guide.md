@@ -80,8 +80,11 @@ The other brush settings: **Hardness** (how much of the brush is at full strengt
 - **Region** (the default): the connected texels around the one you click whose value is the same as the clicked one's (**Tolerance** lets close values count too), stopping at the edge of the UV islands. Draw a box outline with Rectangle, click inside it, and the box fills. Works on the Texture view and, with the texel under the pointer as the start, on the Model view.
 - **Island**: the whole connected piece of the texture (a buckle, a strap, a plate).
 - **Polygon**: the single polygon under the pointer (a triangle, or a whole quad where the model's face is a quad).
+- **Colour**: every texel of the page with the colour of the texel you click, wherever it is (Photoshop's Select > Color Range). **Tolerance** lets close colours count too (0 is exactly the same colour); **Contiguous** keeps only the texels joined to the one you clicked, stopping at the edge of the UV islands. While the pointer is over a texel the texels a click would take are tinted, on the texture and on the model.
 
 **Polygons (W)** in the view controls draws the model's UV polygons as thin lines over the Texture view, so you can see which pieces a Polygon fill or a shape lands on. With Fill by Polygon the polygon under the pointer is highlighted.
+
+**Example: a mask by colour.** The Hoplite Shield should be metal all over but glow only where its texture is a certain red-orange. Make a layer with the preset *polished steel* and fill its whole mask (**Fill the page**). Add a second layer, set **Brush paints** to *Emissive*, choose Fill by Colour, hover a glowing texel of the pattern until the preview tints all the parts of that colour, and click: only those texels get the emissive value. Raise Tolerance a little to take in the near shades, or turn on Contiguous to light one stripe and not the others.
 
 The mask only shows up once the layer has values. To see it straight away, turn on **ID colours** (see below).
 

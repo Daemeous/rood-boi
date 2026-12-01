@@ -626,6 +626,11 @@ suites = ["asset_catalog", "rood_studio_smoke"]
 paths = ["pc/src/studio_layers.*", "pc/src/material_stack*", "pc/tests/material_stack_io_test.py"]
 suites = ["studio_layers_smoke", "material_stack_io", "material_layers_bake", "studio_layers_live", "rood_studio_smoke"]
 
+# the AI-assisted material layers tool (offline mask maths; the tool itself needs rood-studio and Codex, which no suite calls)
+[[rule]]
+paths = ["pc/tools/material_agent*", "pc/tools/material_agent_*.json", "pc/tools/material_agent_prompt.md", "pc/tests/material_agent_test.py"]
+suites = ["material_agent"]
+
 # the channel table and the painter's import: the bake must write what the import writes
 [[rule]]
 paths = ["pc/tools/aseprite/channels.json", "pc/tools/paint_channels.py", "pc/tools/paint_roundtrip.py", "pc/tests/material_layers_bake_test.py"]

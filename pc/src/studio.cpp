@@ -273,6 +273,7 @@ struct Item {
     // What the player's disc gives it when names.json has no entry (the catalog's own words), kept so a reload of the data re-derives from them.
     std::string derived_name, derived_category;
     bool derived_hidden = false;
+    std::string group; // a weapon file's sub-kind from the table that named it: "blade" (BLADE.SYD), "shield" (SHIELD.SYD), else ""
     uint64_t key = 0; // the model's content key (0: the file does not decode)
 };
 std::vector<Item> items;
@@ -375,7 +376,7 @@ void read_names_file(const std::string& path, bool required, std::map<std::strin
 // weapon model number, as _combineBlades copies it to the inventory's wepId) and MENU/SHIELD.SYD's (8 bytes from the table whose offset is the header's third
 // word; the shield's name is item 126 + its record), the names ITEMNAME.BIN's, as the menus read them.
 bool read_disc(const std::string& path, std::vector<unsigned char>& out);
-std::map<int, std::vector<std::string>> blade_names_by_wep()
+std::map<int, std::vector<std::string>> blade_names_by_wep(std::map<int, std::string>* groups)
 {
     std::map<int, std::vector<std::string>> out;
     auto word = [](const std::vector<unsigned char>& d, size_t at) -> size_t {
@@ -396,8 +397,11 @@ std::map<int, std::vector<std::string>> blade_names_by_wep()
         for (size_t k = 1; init + (k + 1) * t.record <= d.size(); k++) {
             int wep = d[init + k * t.record + 1];
             const char* name = pc_ui_item_name(t.name_base + (int)k);
-            if (wep > 0 && name && *name)
+            if (wep > 0 && name && *name) {
                 out[wep].push_back(name);
+                if (groups && !groups->count(wep))
+                    (*groups)[wep] = t.name_base ? "shield" : "blade"; // (a file both tables name: the first, the blades')
+            }
         }
     }
     return out;
@@ -405,7 +409,8 @@ std::map<int, std::vector<std::string>> blade_names_by_wep()
 
 void derive_names()
 {
-    std::map<int, std::vector<std::string>> blades = blade_names_by_wep();
+    std::map<int, std::string> groups;
+    std::map<int, std::vector<std::string>> blades = blade_names_by_wep(&groups);
     std::map<uint64_t, const Item*> enemy_of; // content key -> the first enemy (catalog order) with that model
     for (Item& i : items) {
         i.hidden = false;
@@ -419,6 +424,8 @@ void derive_names()
         } else {
             i.derived_name = "Weapon " + hex2(i.id), i.derived_category = "Weapon";
             auto b = blades.find(i.id);
+            if (groups.count(i.id))
+                i.group = groups[i.id];
             if (b != blades.end()) {
                 const std::vector<std::string>& n = b->second;
                 i.derived_name = n[0];
@@ -717,6 +724,96 @@ bool read_disc(const std::string& path, std::vector<unsigned char>& out)
     out.assign(data, data + size);
     free(data);
     return true;
+}
+
+
+// ---------------------------------------------------------------- the model's orientation (rood-studio's display only)
+// model.orient {"OBJ/60.WEP": [pitch, yaw, roll]} (degrees, a file's own entry, the user's overlay) over model.orient_defaults {"shield": [..]}
+// (a group's, shipped): the whole model turned about its centre, the lowest point kept where it was, before the turntable and the camera.
+struct Orient {
+    float a[3] = { 0, 0, 0 }; // pitch, yaw, roll
+    const char* source = "none"; // "file", "group", "none"
+};
+bool orient_read(const Json* j, float a[3])
+{
+    if (!j || j->type != Json::Array || j->items.size() < 3)
+        return false;
+    for (int k = 0; k < 3; k++) {
+        if (j->items[(size_t)k].type != Json::Number)
+            return false;
+        a[k] = (float)j->items[(size_t)k].number;
+    }
+    return true;
+}
+Orient orient_of(const Item* item)
+{
+    Orient o;
+    if (!item)
+        return o;
+    if (const Json* m = at("model.orient"); m && m->type == Json::Object)
+        if (orient_read(m->get(item->file.c_str()), o.a)) {
+            o.source = "file";
+            return o;
+        }
+    if (!item->group.empty())
+        if (const Json* m = at("model.orient_defaults"); m && m->type == Json::Object)
+            if (orient_read(m->get(item->group.c_str()), o.a)) {
+                o.source = "group";
+                return o;
+            }
+    return o;
+}
+// Keeps (value set) or forgets (null) the file's own entry, in the running data and the user's overlay (the file's name has a dot: not a dotted path).
+void orient_store(const Item* item, const float* value, bool persist = true) // persist: also write the user overlay (a slider being dragged only changes the running data)
+{
+    auto put = [&](Json& root) {
+        Json* model = root.get("model");
+        if (!model || model->type != Json::Object)
+            root.set("model", Json::object()), model = root.get("model");
+        Json* map = model->get("orient");
+        if (!map || map->type != Json::Object)
+            model->set("orient", Json::object()), map = model->get("orient");
+        if (!value)
+            map->remove(item->file.c_str());
+        else {
+            Json arr = Json::array();
+            for (int k = 0; k < 3; k++)
+                arr.items.push_back(Json::num(value[k]));
+            map->set(item->file.c_str(), arr);
+        }
+    };
+    put(cfg());
+    if (!persist)
+        return;
+    Json user = Json::object();
+    if (!parse_file(user_path(), user, false))
+        user = Json::object();
+    put(user);
+    write_user(user, nullptr);
+}
+// The box measured is the old orientation's: forgotten, measured again, and the camera fitted to it (the zoom is the user's).
+void orient_reframe()
+{
+    if (pc_studio_bounds_reset)
+        pc_studio_bounds_reset();
+    framed = false, frame_attempts = 0;
+}
+void orient_set(const float a[3], bool persist = true)
+{
+    if (!current)
+        return;
+    float v[3];
+    for (int k = 0; k < 3; k++) {
+        v[k] = fmodf(a[k], 360.0f);
+        if (v[k] > 180)
+            v[k] -= 360;
+        if (v[k] <= -180)
+            v[k] += 360;
+    }
+    orient_store(current, v, persist);
+    orient_reframe();
+    if (entered)
+        request();
 }
 
 // ---------------------------------------------------------------- the model index: content key -> catalog entry
@@ -1842,7 +1939,7 @@ std::string state_json()
     j += framed ? "true" : "false";
     j += ",\"item\":";
     j += current ? "{\"kind\":" + jstr(current->kind) + ",\"id\":" + std::to_string(current->id) + ",\"name\":" + jstr(current->name)
-            + ",\"file\":" + jstr(current->file) + ",\"key\":" + jstr(item_key(current)) + "}"
+            + ",\"file\":" + jstr(current->file) + (current->group.empty() ? "" : ",\"group\":" + jstr(current->group)) + ",\"key\":" + jstr(item_key(current)) + "}"
                  : std::string("null");
     j += ",\"camera\":{\"yaw\":" + jnum(camera.yaw) + ",\"elevation\":" + jnum(camera.elevation) + ",\"zoom\":" + jnum(camera.zoom)
         + ",\"fov\":" + jnum(camera.fov) + ",\"distance\":" + jnum(camera.distance) + ",\"target\":[" + jnum(camera.target[0]) + ","
@@ -1850,6 +1947,10 @@ std::string state_json()
     if (app_mode && columns.loaded) // rood-studio's side columns (window pixels drawn now) and what the camera does for the picture they leave
         j += ",\"app\":{\"left\":{\"px\":" + jnum(columns.side[0].px) + ",\"open\":" + (columns.side[0].open ? "true" : "false") + "},\"right\":{\"px\":"
             + jnum(columns.side[1].px) + ",\"open\":" + (columns.side[1].open ? "true" : "false") + "},\"shift\":" + jnum(app_shift_px) + ",\"shift_y\":" + jnum(app_shift_py) + ",\"fit\":" + jnum(app_fit) + "}";
+    if (current) {
+        Orient o = orient_of(current);
+        j += ",\"orient\":{\"pitch\":" + jnum(o.a[0]) + ",\"yaw\":" + jnum(o.a[1]) + ",\"roll\":" + jnum(o.a[2]) + ",\"source\":" + jstr(o.source) + "}";
+    }
     float lo[3], hi[3];
     if (pc_studio_bounds_get && pc_studio_bounds_get(lo, hi))
         j += ",\"box\":{\"lo\":[" + jnum(lo[0]) + "," + jnum(lo[1]) + "," + jnum(lo[2]) + "],\"hi\":[" + jnum(hi[0]) + "," + jnum(hi[1])
@@ -2196,6 +2297,46 @@ static void controls_body()
         if (moved) {
             put_camera();
             request();
+        }
+        if (current && app_mode) { // the model's orientation (data model.orient per file, model.orient_defaults per group): pitch, yaw, roll about the model's centre
+            ImGui::Separator();
+            Orient o = orient_of(current);
+            float a[3] = { o.a[0], o.a[1], o.a[2] };
+            bool edited = false, dragging = false, released = false;
+            const bool snap = ImGui::GetIO().KeyCtrl; // Ctrl held: a drag moves in steps of snap degrees
+            const float step = num("model.orient_snap", 15);
+            static const char* const labels[3] = { "Pitch##orient", "Yaw##orient", "Roll##orient" };
+            for (int k = 0; k < 3; k++)
+            {
+                if (ImGui::SliderFloat(labels[k], &a[k], -180, 180, "%.0f deg")) {
+                    if (snap && step > 0)
+                        a[k] = roundf(a[k] / step) * step;
+                    edited = true;
+                }
+                dragging |= ImGui::IsItemActive();
+                released |= ImGui::IsItemDeactivatedAfterEdit();
+            }
+            static const char* const quarter[3] = { "Pitch +90##orient", "Yaw +90##orient", "Roll +90##orient" };
+            for (int k = 0; k < 3; k++) {
+                if (k)
+                    ImGui::SameLine();
+                if (ImGui::Button(quarter[k]))
+                    a[k] += 90, edited = true;
+            }
+            if (edited)
+                orient_set(a, !dragging), o = orient_of(current);
+            else if (released) /* (the drag's last value, kept in the running data, written once on release) */
+                orient_store(current, o.a, true);
+            if (ImGui::Button("Reset orientation##orient")) {
+                orient_store(current, nullptr);
+                orient_reframe();
+                request();
+                o = orient_of(current);
+            }
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", !strcmp(o.source, "file") ? "this model's own" : !strcmp(o.source, "group") ? "the group's default" : "as the file");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Turns the whole model about its centre, for the studio only (the game never sees it). Each change is kept for this model file in the user's studio data (model.orient); Reset goes back to the group's default (model.orient_defaults) or none");
         }
         if (current && current->kind == "character") { // the weapon in his hand: the data model.hold and model.hold_material, as the RPC sets them
             build_items();
@@ -2673,6 +2814,11 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
     }
     out->key_transparency = key_text("layers.keys.transparency", "X");
     out->fill_tolerance = (int)num("layers.fill.tolerance", 0), out->fill_by = key_text("layers.fill.by", "region");
+    out->fill_colour_tolerance = (int)num("layers.fill.colour_tolerance", 0), out->fill_contiguous = at("layers.fill.contiguous") && at("layers.fill.contiguous")->type == Json::Bool && at("layers.fill.contiguous")->boolean;
+    if (const Json* c = at("layers.fill.preview.color"); c && c->type == Json::Array && c->items.size() == 3)
+        for (int k = 0; k < 3; k++)
+            out->fill_preview_colour[k] = (float)c->items[(size_t)k].number / 255;
+    out->fill_preview_alpha = num("layers.fill.preview.alpha", 0.6f), out->fill_preview_model_alpha = num("layers.fill.preview.model_alpha", 0.6f);
     out->shape_outline = at("layers.shape.outline") && at("layers.shape.outline")->type == Json::Bool && at("layers.shape.outline")->boolean;
     out->polygons_on = at("layers.view.polygons.on") && at("layers.view.polygons.on")->type == Json::Bool && at("layers.view.polygons.on")->boolean;
     if (const Json* c = at("layers.view.polygons.color"); c && c->type == Json::Array && c->items.size() == 3)
@@ -2891,6 +3037,30 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
             light_angle = wrap360(v);
         if (entered)
             request();
+    } else if (action == "orient") {
+        // {pitch, yaw, roll: degrees, those given set the summoned model's own entry (the others as they are now); reset: forget its own entry (the group's default or none)}
+        if (!current) {
+            why = "orient needs a summoned model";
+        } else {
+            Orient now = orient_of(current);
+            float v;
+            bool changed = false;
+            if (const Json* r = p.get("reset"); r && (r->type == Json::Bool ? r->boolean : r->number != 0)) {
+                orient_store(current, nullptr);
+                orient_reframe();
+                changed = true;
+            }
+            static const char* const axes[3] = { "pitch", "yaw", "roll" };
+            float a[3] = { now.a[0], now.a[1], now.a[2] };
+            bool given = false;
+            for (int k = 0; k < 3; k++)
+                if (number(axes[k], &v))
+                    a[k] = v, given = true;
+            if (given)
+                orient_set(a), changed = true;
+            if (changed && entered)
+                request();
+        }
     } else if (action == "pointer_light") {
         // {on: the light follows the pointer always (the data pointer_light.on); x, y: put it where window pixel (x, y) is (what the pointer would do; for tests);
         //  clear: forget the place}; the key held does the same by hand
@@ -3005,7 +3175,7 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
                 continue;
             list += (count++ ? "," : "") + std::string("{\"kind\":") + jstr(i.kind) + ",\"id\":" + std::to_string(i.id)
                 + ",\"name\":" + jstr(i.name) + ",\"category\":" + jstr(i.category) + ",\"hidden\":" + (i.hidden ? "true" : "false")
-                + ",\"file\":" + jstr(i.file) + "}";
+                + ",\"file\":" + jstr(i.file) + (i.group.empty() ? "" : ",\"group\":" + jstr(i.group)) + "}";
         }
         std::string problems = "[";
         for (const std::string& pr : names_problems)
@@ -3088,7 +3258,7 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
         else
             request();
     } else if (action != "state") {
-        why = "action: state, enter, leave, summon (kind and id, or key), open, launch_app, clear, camera, look, turntable, pointer_light, backdrop, locate, pick, picked, get, list, names";
+        why = "action: state, enter, leave, summon (kind and id, or key), open, launch_app, clear, camera, look, turntable, orient, pointer_light, backdrop, locate, pick, picked, get, list, names";
     }
     if (!why.empty()) {
         snprintf(out, (size_t)size, "%s", why.c_str());
@@ -3194,6 +3364,11 @@ extern "C" int pc_studio_app_frame(pc_studio_app_view* v)
     }
     v->framed = framed;
     v->rig = (int)num("model.rig", 0);
+    if (current) {
+        Orient o = orient_of(current);
+        memcpy(v->orient, o.a, sizeof v->orient);
+    }
+    v->weapon_material = (int)num("model.weapon_material", 0);
     v->hold = current && current->kind == "character" ? (int)num("model.hold", -1) : -1, v->hold_material = (int)num("model.hold_material", 0);
     snprintf(v->look, sizeof v->look, "%s", look_name.c_str());
     // the sequence: time runs at the game's 30 frames a second (the animations' own rate in the field) when playing
@@ -3314,7 +3489,20 @@ static void app_screen()
         studio_layers::model_area(left, 0, W - right, H, shown);
         const float want = (shown[0] + shown[2]) * 0.5f - W * 0.5f, want_y = (shown[1] + shown[3]) * 0.5f - H * 0.5f;
         // the model is shown in the part of the picture the panels leave: a part narrower or lower than the model needs is zoomed out to hold it
-        const float fit = fmaxf(fmaxf(1.0f, num("app.fit_aspect", 0.5f) * H / fmaxf(shown[2] - shown[0], 1.0f)), H / fmaxf(shown[3] - shown[1], 1.0f));
+        float fit = fmaxf(fmaxf(1.0f, num("app.fit_aspect", 0.5f) * H / fmaxf(shown[2] - shown[0], 1.0f)), H / fmaxf(shown[3] - shown[1], 1.0f));
+        float blo[3], bhi[3];
+        const Orient turned = orient_of(current);
+        if (current && framed && (turned.a[0] != 0 || turned.a[1] != 0 || turned.a[2] != 0) && pc_studio_bounds_get && pc_studio_bounds_get(blo, bhi) > 8) { // a turned model wider than the part is wide (a shield face on): zoomed out until its width is inside it
+            float f[3];
+            forward((camera.yaw + num("model.facing", 0) * 360.0f / 4096) * PI_F / 180, -camera.elevation * PI_F / 180, f);
+            float rx = f[2], rz = -f[0], rl = sqrtf(rx * rx + rz * rz);
+            rx /= rl > 1e-6f ? rl : 1, rz /= rl > 1e-6f ? rl : 1;
+            float wide = fabsf(rx) * (bhi[0] - blo[0]) + fabsf(rz) * (bhi[2] - blo[2]);
+            float near = (fabsf(rz) * (bhi[0] - blo[0]) + fabsf(rx) * (bhi[2] - blo[2])) * 0.5f; // (the model's near side is this much closer than its middle)
+            float view = 2 * fmaxf(camera.distance * camera.zoom - near, 1.0f) * tanf(camera.fov * 0.5f * PI_F / 180); // world units the picture's height shows there
+            float need = wide / fmaxf(view, 1.0f) * H / fmaxf(shown[2] - shown[0], 1.0f) * num("app.fit_width", 1.3f);
+            fit = fmaxf(fit, need);
+        }
         if (want != app_shift_px || want_y != app_shift_py || H != app_height || fit != app_fit) {
             app_shift_px = want, app_shift_py = want_y, app_height = H, app_fit = fit;
             put_camera();

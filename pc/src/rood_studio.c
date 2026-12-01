@@ -165,6 +165,8 @@ static int load_wep_part(loaded_model* lm, const unsigned char* data, unsigned s
     return make_mesh(lm, "weapon");
 }
 
+static int standalone_weapon_material; /* a weapon shown alone: its material (studio_view.weapon_material) */
+
 static int load_model(loaded_model* lm, const char* kind, int id, int texture_slot)
 {
     memset(lm, 0, sizeof *lm);
@@ -179,7 +181,7 @@ static int load_model(loaded_model* lm, const char* kind, int id, int texture_sl
         snprintf(path, sizeof path, "OBJ/%02X.WEP", id);
         if (!disc(path, &file, &size))
             return -1;
-        int r = load_wep_part(lm, file, size, 2, 0xF0, 0); /* the in-game studio's weapon slot (an even one) */
+        int r = load_wep_part(lm, file, size, 2, 0xF0, standalone_weapon_material); /* the in-game studio's weapon slot (an even one) */
         free(file);
         return r;
     }
@@ -1440,6 +1442,7 @@ static int load_shown(shown_t* sh, const pc_studio_app_view* v)
         return 0;
     if (!strcmp(v->kind, "weapon")) {
         sh->kind_weapon = 1;
+        standalone_weapon_material = v->weapon_material;
         if (load_model(&sh->weapon, "weapon", v->id, 8))
             return -1;
         sh->has_weapon = 1;
@@ -1501,6 +1504,50 @@ static int load_shown(shown_t* sh, const pc_studio_app_view* v)
         }
     }
     return 0;
+}
+
+/* The bones of every part shown at the pose's facing (which parts and their palettes: NULL where a part is not shown); 1, 0 when nothing is shown, -1 when it cannot be posed. */
+static int build_palettes(shown_t* sh, const loaded_model* parts[3], render_transform* palettes[3])
+{
+    for (int p = 0; p < 3; p++)
+        parts[p] = NULL, palettes[p] = NULL;
+    if (sh->kind_weapon) {
+        if (pc_nm_pose_transforms(&sh->rig.model, &sh->pose, sh->body_palette) < 0)
+            return -1;
+        int hand = pc_nm_find_bone(&sh->rig.model, 0xF0);
+        if (hand < 0 || weapon_chain(&sh->weapon.model, &sh->body_palette[hand], sh->weapon_palette) < 0)
+            return -1;
+        parts[0] = &sh->weapon, palettes[0] = sh->weapon_palette;
+    } else if (sh->body.mesh) {
+        if (pc_nm_pose_transforms(&sh->body.model, &sh->pose, sh->body_palette) < 0)
+            return -1;
+        parts[0] = &sh->body, palettes[0] = sh->body_palette;
+        int hand = pc_nm_find_bone(&sh->body.model, 0xF0);
+        if (sh->has_weapon && hand >= 0 && weapon_chain(&sh->weapon.model, &sh->body_palette[hand], sh->weapon_palette) >= 0)
+            parts[1] = &sh->weapon, palettes[1] = sh->weapon_palette;
+        int off = pc_nm_find_bone(&sh->body.model, 0xF1);
+        if (sh->has_shield && off >= 0 && weapon_chain(&sh->shield.model, &sh->body_palette[off], sh->shield_palette) >= 0)
+            parts[2] = &sh->shield, palettes[2] = sh->shield_palette;
+    } else
+        return 0;
+    return 1;
+}
+/* The world box of the parts in their palettes. */
+static void measure_parts(const loaded_model* parts[3], render_transform* palettes[3], float lo[3], float hi[3])
+{
+    lo[0] = lo[1] = lo[2] = 1e30f, hi[0] = hi[1] = hi[2] = -1e30f;
+    for (int p = 0; p < 3; p++) {
+        if (!parts[p])
+            continue;
+        const pc_nm_model* m = &parts[p]->model;
+        for (int i = 0; i < m->vertices; i++) {
+            const render_transform* t = &palettes[p][m->bone_of[i]];
+            for (int a = 0; a < 3; a++) {
+                float w = t->translation[a] + t->rotation[a][0] * m->vertex[i][0] + t->rotation[a][1] * m->vertex[i][1] + t->rotation[a][2] * m->vertex[i][2];
+                lo[a] = w < lo[a] ? w : lo[a], hi[a] = w > hi[a] ? w : hi[a];
+            }
+        }
+    }
 }
 
 /* This frame's bones of every part (the facing the turntable turns), and the world box of what is shown. */
@@ -1583,39 +1630,87 @@ static int pose_shown(shown_t* sh, const pc_studio_app_view* v, float lo[3], flo
         sh->pose.facing = facing;
     }
     sh->pose.facing = v->scene.facing;
-    lo[0] = lo[1] = lo[2] = 1e30f, hi[0] = hi[1] = hi[2] = -1e30f;
-    const loaded_model* parts[3] = { NULL, NULL, NULL };
-    render_transform* palettes[3] = { NULL, NULL, NULL };
-    if (sh->kind_weapon) {
-        if (pc_nm_pose_transforms(&sh->rig.model, &sh->pose, sh->body_palette) < 0)
-            return -1;
-        int hand = pc_nm_find_bone(&sh->rig.model, 0xF0);
-        if (hand < 0 || weapon_chain(&sh->weapon.model, &sh->body_palette[hand], sh->weapon_palette) < 0)
-            return -1;
-        parts[0] = &sh->weapon, palettes[0] = sh->weapon_palette;
-    } else if (sh->body.mesh) {
-        if (pc_nm_pose_transforms(&sh->body.model, &sh->pose, sh->body_palette) < 0)
-            return -1;
-        parts[0] = &sh->body, palettes[0] = sh->body_palette;
-        int hand = pc_nm_find_bone(&sh->body.model, 0xF0);
-        if (sh->has_weapon && hand >= 0 && weapon_chain(&sh->weapon.model, &sh->body_palette[hand], sh->weapon_palette) >= 0)
-            parts[1] = &sh->weapon, palettes[1] = sh->weapon_palette;
-        int off = pc_nm_find_bone(&sh->body.model, 0xF1);
-        if (sh->has_shield && off >= 0 && weapon_chain(&sh->shield.model, &sh->body_palette[off], sh->shield_palette) >= 0)
-            parts[2] = &sh->shield, palettes[2] = sh->shield_palette;
-    } else
-        return 0;
-    for (int p = 0; p < 3; p++) {
-        if (!parts[p])
-            continue;
-        const pc_nm_model* m = &parts[p]->model;
-        for (int i = 0; i < m->vertices; i++) {
-            const render_transform* t = &palettes[p][m->bone_of[i]];
-            for (int a = 0; a < 3; a++) {
-                float w = t->translation[a] + t->rotation[a][0] * m->vertex[i][0] + t->rotation[a][1] * m->vertex[i][1] + t->rotation[a][2] * m->vertex[i][2];
-                lo[a] = w < lo[a] ? w : lo[a], hi[a] = w > hi[a] ? w : hi[a];
+    const loaded_model* parts[3];
+    render_transform* palettes[3];
+    int built = build_palettes(sh, parts, palettes);
+    if (built <= 0)
+        return built;
+    measure_parts(parts, palettes, lo, hi);
+    if (v->orient[0] != 0 || v->orient[1] != 0 || v->orient[2] != 0) {
+        const render_transform root_facing = sh->body_palette[0]; /* the root as the facing turns it: the turn the facing makes of the model is this over the root without it */
+        /* The model's orientation (display only): the whole model turned about the centre of its box as it stands before the turntable (facing 0), the lowest point
+         * kept where it was, then the facing turns it, so the turntable still spins it about the vertical */
+        sh->pose.facing = 0;
+        if (build_palettes(sh, parts, palettes) > 0) {
+            measure_parts(parts, palettes, lo, hi);
+            const float hi_before_y = hi[1];
+            float c[3], pitch = v->orient[0] * 3.14159265f / 180, yaw = v->orient[1] * 3.14159265f / 180, roll = v->orient[2] * 3.14159265f / 180;
+            for (int a = 0; a < 3; a++)
+                c[a] = (lo[a] + hi[a]) * 0.5f;
+            const float cx = cosf(pitch), sx = sinf(pitch), cy = cosf(yaw), sy = sinf(yaw), cz = cosf(roll), sz = sinf(roll);
+            const float rx[3][3] = { { 1, 0, 0 }, { 0, cx, -sx }, { 0, sx, cx } }, ry[3][3] = { { cy, 0, sy }, { 0, 1, 0 }, { -sy, 0, cy } },
+                        rz[3][3] = { { cz, -sz, 0 }, { sz, cz, 0 }, { 0, 0, 1 } };
+            float t1[3][3], o[3][3], m[3][3];
+            for (int a = 0; a < 3; a++)
+                for (int b = 0; b < 3; b++)
+                    t1[a][b] = rx[a][0] * rz[0][b] + rx[a][1] * rz[1][b] + rx[a][2] * rz[2][b];
+            for (int a = 0; a < 3; a++)
+                for (int b = 0; b < 3; b++)
+                    o[a][b] = ry[a][0] * t1[0][b] + ry[a][1] * t1[1][b] + ry[a][2] * t1[2][b]; /* yaw after pitch after roll */
+            const render_transform* r0 = &sh->body_palette[0];
+            float inv[3][3], det;
+            {
+                const float(*q)[3] = r0->rotation;
+                inv[0][0] = q[1][1] * q[2][2] - q[1][2] * q[2][1], inv[0][1] = q[0][2] * q[2][1] - q[0][1] * q[2][2], inv[0][2] = q[0][1] * q[1][2] - q[0][2] * q[1][1];
+                inv[1][0] = q[1][2] * q[2][0] - q[1][0] * q[2][2], inv[1][1] = q[0][0] * q[2][2] - q[0][2] * q[2][0], inv[1][2] = q[0][2] * q[1][0] - q[0][0] * q[1][2];
+                inv[2][0] = q[1][0] * q[2][1] - q[1][1] * q[2][0], inv[2][1] = q[0][1] * q[2][0] - q[0][0] * q[2][1], inv[2][2] = q[0][0] * q[1][1] - q[0][1] * q[1][0];
+                det = q[0][0] * inv[0][0] + q[0][1] * inv[1][0] + q[0][2] * inv[2][0];
+                for (int a = 0; a < 3; a++)
+                    for (int b = 0; b < 3; b++)
+                        inv[a][b] /= fabsf(det) > 1e-12f ? det : 1.0f;
             }
+            for (int a = 0; a < 3; a++) /* m: the facing's turn as an affine map, root_facing = m (root without facing) */
+                for (int b = 0; b < 3; b++)
+                    m[a][b] = root_facing.rotation[a][0] * inv[0][b] + root_facing.rotation[a][1] * inv[1][b] + root_facing.rotation[a][2] * inv[2][b];
+            float mt[3];
+            for (int a = 0; a < 3; a++)
+                mt[a] = root_facing.translation[a] - (m[a][0] * r0->translation[0] + m[a][1] * r0->translation[1] + m[a][2] * r0->translation[2]);
+            for (int pass = 0; pass < 2; pass++) { /* pass 0: turn about the centre; pass 1: put the lowest point back (the stage's floor), then the facing */
+                float shift[3] = { 0, 0, 0 };
+                if (pass == 1)
+                    shift[1] = hi_before_y - hi[1];
+                for (int p = 0; p < 3; p++) {
+                    if (!palettes[p])
+                        continue;
+                    for (int i = 0; i < RENDER_MAX_BONES; i++) {
+                        render_transform* t = &palettes[p][i];
+                        float rot[3][3], tr[3], d[3];
+                        if (pass == 0) {
+                            for (int a = 0; a < 3; a++)
+                                d[a] = t->translation[a] - c[a];
+                            for (int a = 0; a < 3; a++) {
+                                tr[a] = c[a] + o[a][0] * d[0] + o[a][1] * d[1] + o[a][2] * d[2];
+                                for (int b = 0; b < 3; b++)
+                                    rot[a][b] = o[a][0] * t->rotation[0][b] + o[a][1] * t->rotation[1][b] + o[a][2] * t->rotation[2][b];
+                            }
+                        } else {
+                            for (int a = 0; a < 3; a++)
+                                d[a] = t->translation[a] + shift[a];
+                            for (int a = 0; a < 3; a++) {
+                                tr[a] = m[a][0] * d[0] + m[a][1] * d[1] + m[a][2] * d[2] + mt[a];
+                                for (int b = 0; b < 3; b++)
+                                    rot[a][b] = m[a][0] * t->rotation[0][b] + m[a][1] * t->rotation[1][b] + m[a][2] * t->rotation[2][b];
+                            }
+                        }
+                        memcpy(t->rotation, rot, sizeof rot), memcpy(t->translation, tr, sizeof tr);
+                    }
+                }
+                if (pass == 0)
+                    measure_parts(parts, palettes, lo, hi);
+            }
+            measure_parts(parts, palettes, lo, hi);
         }
+        sh->pose.facing = v->scene.facing;
     }
     return 1;
 }
