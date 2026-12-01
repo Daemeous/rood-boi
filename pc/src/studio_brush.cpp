@@ -134,4 +134,60 @@ std::vector<std::pair<int, int>> island(const std::vector<UvTri>& tris, int x, i
     return out;
 }
 
+std::vector<uint8_t> covered(const std::vector<UvTri>& tris)
+{
+    std::vector<uint8_t> mark((size_t)PAGE * PAGE, 0);
+    for (const UvTri& t : tris) {
+        int u0 = std::min({ t.uv[0][0], t.uv[1][0], t.uv[2][0] }), u1 = std::max({ t.uv[0][0], t.uv[1][0], t.uv[2][0] });
+        int v0 = std::min({ t.uv[0][1], t.uv[1][1], t.uv[2][1] }), v1 = std::max({ t.uv[0][1], t.uv[1][1], t.uv[2][1] });
+        for (int ty = v0; ty <= std::min(v1, PAGE - 1); ty++)
+            for (int tx = u0; tx <= std::min(u1, PAGE - 1); tx++)
+                if (outside(t, tx + 0.5f, ty + 0.5f) <= 1e-4f)
+                    mark[(size_t)ty * PAGE + tx] = 1;
+    }
+    return mark;
+}
+
+std::vector<int> polygon_tris(const std::vector<UvTri>& tris, int x, int y)
+{
+    std::vector<int> out;
+    if (x < 0 || y < 0 || x >= PAGE || y >= PAGE)
+        return out;
+    const float px = x + 0.5f, py = y + 0.5f;
+    int seed = -1, nearest = -1;
+    float best = 1e9f;
+    for (int i = 0; i < (int)tris.size() && seed < 0; i++) {
+        float d = outside(tris[i], px, py);
+        if (d <= 1e-4f)
+            seed = i;
+        else if (d < best)
+            best = d, nearest = i;
+    }
+    if (seed < 0 && nearest >= 0 && best <= 1.0f)
+        seed = nearest;
+    if (seed < 0)
+        return out;
+    out.push_back(seed);
+    if (tris[seed].polygon >= 0)
+        for (int i = 0; i < (int)tris.size(); i++)
+            if (i != seed && tris[i].polygon == tris[seed].polygon)
+                out.push_back(i);
+    return out;
+}
+
+std::vector<std::pair<int, int>> raster_tris(const std::vector<UvTri>& tris, const std::vector<int>& which)
+{
+    std::vector<UvTri> picked;
+    for (int i : which)
+        if (i >= 0 && i < (int)tris.size())
+            picked.push_back(tris[i]);
+    const std::vector<uint8_t> mark = covered(picked);
+    std::vector<std::pair<int, int>> out;
+    for (int ty = 0; ty < PAGE; ty++)
+        for (int tx = 0; tx < PAGE; tx++)
+            if (mark[(size_t)ty * PAGE + tx])
+                out.push_back({ tx, ty });
+    return out;
+}
+
 } // namespace studio_brush

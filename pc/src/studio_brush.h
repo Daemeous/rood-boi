@@ -19,11 +19,22 @@ std::vector<Texel> dab_2d(float u, float v, float size, float hardness, float fl
 /* A triangle of a model's polygons on one page, its corners' texture coordinates in texels. */
 struct UvTri {
     uint8_t uv[3][2];
+    int polygon = -1; // the model's polygon the triangle is a part of (a quad's two triangles share it); -1 when not known. Not part of the triangle's identity.
 };
 
 /* The texels of the UV island that holds texel (x, y): the triangles whose corners share edges (two equal corners) with a chain of triangles
  * from the one under the texel, rasterised (a texel belongs to a triangle when its centre is inside or on its edge). Empty when no triangle
  * is at the texel; the texel itself is always in a non-empty answer. Sorted by row, then column. */
 std::vector<std::pair<int, int>> island(const std::vector<UvTri>& tris, int x, int y);
+
+/* Which texels of the page some triangle covers (a texel belongs to a triangle when its centre is inside or on its edge): 256 x 256, 1 where covered. */
+std::vector<uint8_t> covered(const std::vector<UvTri>& tris);
+
+/* The triangles (indices) of the polygon under texel (x, y): the first triangle that covers the texel's centre (failing that the nearest within a
+ * texel), with every triangle of its polygon when the polygon is known (a quad's two triangles). Empty when no triangle is there. */
+std::vector<int> polygon_tris(const std::vector<UvTri>& tris, int x, int y);
+
+/* The texels the triangles `which` cover, sorted by row, then column. */
+std::vector<std::pair<int, int>> raster_tris(const std::vector<UvTri>& tris, const std::vector<int>& which);
 
 } // namespace studio_brush

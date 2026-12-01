@@ -35,6 +35,7 @@ struct ModelSource {
     float brush_size = 3, brush_hardness = 0.8f, brush_flow = 1; /* layers.brush in studio.json: a brush's start values */
     float brush_max_size = 64;                                   /* layers.brush.max_size: the size slider's end */
     float view_zoom_step = 1.2f, view_max_zoom = 48, view_grid_zoom = 8, view_split = 0.5f; /* layers.view: the texture view's wheel step, its zoom limit, the zoom from which texel lines show, the Split's share */
+    bool view_split_below = true;                                /* layers.view.split_layout: Split puts the texture below the model ("below") or to its right ("right") */
     float view_split_min = 0.2f, view_split_max = 0.8f, view_fit = 0.92f;      /* layers.view.split_min / split_max / fit: the divider's range; the share of the picture area the used part of a page fills */
     float view_background[3] = { 0.12f, 0.12f, 0.14f };          /* layers.view.background */
     int view_backdrop = 0;                                       /* layers.view.backdrop: 0 dark, 1 light, 2 checker (what the area outside the model's textures shows); remembered per user */
@@ -51,6 +52,13 @@ struct ModelSource {
     float view_mask_overlay = 0.5f;                              /* layers.view.mask_overlay_opacity: the Show mask tint's opacity over the model */
     float view_id_threshold = 0.5f;                              /* layers.view.id_threshold: the effective mask a layer needs to claim a texel in the ID colours view */
     std::string key_mask = "Q", key_brush = "B", key_eraser = "E", key_fill = "G", key_pointer = "V", key_smaller = "[", key_larger = "]", key_transparency = "X"; /* layers.keys: the tools' hotkeys */
+    std::string key_rect = "U", key_line = "L", key_polygons = "W"; /* layers.keys: Rectangle, Line, the polygon overlay */
+    int fill_tolerance = 0;                                      /* layers.fill.tolerance 0..255: how far a texel's value may be from the clicked one for Region fill */
+    std::string fill_by = "region";                              /* layers.fill.by: the Fill tool's start choice (region, island or polygon) */
+    bool shape_outline = false;                                  /* layers.shape.outline: Rectangle starts as an outline */
+    bool polygons_on = false;                                    /* layers.view.polygons.on: the polygon overlay starts on */
+    float polygons_colour[3] = { 1, 1, 1 };                      /* layers.view.polygons: the overlay's line colour (0..1), alpha, width in pixels, the pointer's polygon fill alpha */
+    float polygons_alpha = 0.55f, polygons_width = 1, polygons_hover_alpha = 0.35f;
     float key_size_step = 1.25f;                                 /* layers.keys.size_step: the brush's size (or radius) times this per ] press, divided per [ */
     float sync_colour[3] = { 0.24f, 1, 0.47f };                  /* layers.sync: the synced hover marker (the texel on the other half, the brush's texels) */
     float sync_fill = 0.4f, sync_outline = 1;
@@ -78,10 +86,11 @@ bool viewport(float x0, float y0, float x1, float y1, bool pointer_free);
  * disc under the pointer and takes the stroke. Returns true while the left button is the brush's (the camera must not orbit on it); middle pan and
  * wheel stay the camera's. `pointer_free`: no panel is under the pointer. */
 bool model_brush(float x0, float y0, float x1, float y1, bool pointer_free);
-/* Split view: where the texture starts across the picture area x0..x1 (the model is shown in the part to its left); false in the other views. */
-bool split_start(float x0, float x1, float* texture_x0);
-/* Where the texture view starts across the picture area x0..x1 (Texture: x0; Split: its right part); false in the Model view. */
-bool texture_start(float x0, float x1, float* texture_x0);
+/* The part of the picture area x0,y0..x1,y1 the model is shown in (Model: all of it; Split: the top part, or the left with split_layout "right"; rect = x0, y0, x1, y1);
+ * false in the Texture view. */
+bool model_area(float x0, float y0, float x1, float y1, float rect[4]);
+/* The part the texture view takes (Texture: all of it; Split: the bottom part, or the right); false in the Model view. */
+bool texture_area(float x0, float y0, float x1, float y1, float rect[4]);
 /* rood-studio, every frame after viewport and model_brush: the pointer's texel shown on the other half of Split (a model texel: outlined on the texture;
  * a texture texel: its places on the model, the locator's footprint marker), the brush's texels likewise, and the hover state of RPC `view`. Draws. */
 void hover_sync(float x0, float y0, float x1, float y1, bool pointer_free);

@@ -298,6 +298,121 @@ def main():
             check(r[2][4 * 8 + 4] == 230 and sum(1 for v in r[2] if v) == 1, "the brush paints an attribute: one texel at the brush's value")
             call("delete", layer=top)
 
+
+        # ---- shapes and bucket fills: Rectangle, Line, Fill by Region / Island / Polygon (on Ashley's page 0)
+        uv = call("uv_tris", page=0)
+        polys = uv["polygons"]
+        covered_texels = raster(tris)
+        call("add", name="shape test")
+        sl = len(call("get")["layers"]["layers"]) - 1
+
+        def undo_depth():
+            return call("get")["layers"]["undo_depth"]
+
+        def one_step(what, make, expect):
+            d0 = undo_depth()
+            make()
+            got = mask_set(sl)
+            check(undo_depth() == d0 + 1, f"{what}: one undo step")
+            ok = check(got == expect, f"{what}: exactly the expected {len(expect)} texels (extra {len(set(got) - set(expect))}, missing {len(set(expect) - set(got))})")
+            call("undo")
+            check(mask_set(sl) == {}, f"{what}: undone, the mask is empty")
+            return ok
+
+        def box_in_islands(w, h):
+            for y in range(0, 256 - h):
+                for x in range(0, 256 - w):
+                    if all((xx, yy) in covered_texels for yy in range(y, y + h) for xx in range(x, x + w)):
+                        return x, y
+            return None
+
+        spot = box_in_islands(12, 10)
+        if check(spot is not None, "a 12 x 10 box that lies inside the islands"):
+            bx, by = spot
+            box = {(x, y) for y in range(by, by + 10) for x in range(bx, bx + 12)}
+            one_step("rectangle, filled", lambda: call("paint", layer=sl, target="mask", page=0, rect=[bx + 11, by + 9, bx, by], value=255),
+                     {t: 255 for t in box})
+            ring = {(x, y) for (x, y) in box if x in (bx, bx + 11) or y in (by, by + 9)}
+            one_step("rectangle, outline of width 1", lambda: call("paint", layer=sl, target="mask", page=0, rect=[bx, by, bx + 11, by + 9], outline=True, width=1),
+                     {t: 255 for t in ring})
+            ring2 = {(x, y) for (x, y) in box if not (bx + 2 <= x <= bx + 9 and by + 2 <= y <= by + 7)}
+            one_step("rectangle, outline of width 2", lambda: call("paint", layer=sl, target="mask", page=0, rect=[bx, by, bx + 11, by + 9], outline=True, width=2),
+                     {t: 255 for t in ring2})
+            # an erased rectangle takes paint away
+            call("fill", layer=sl, target="mask", page=0, rect=[bx - 1, by - 1, 14, 12])
+            d0 = undo_depth()
+            call("paint", layer=sl, target="mask", page=0, rect=[bx, by, bx + 3, by + 3], erase=True)
+            check(undo_depth() == d0 + 1 and (bx + 1, by + 1) not in mask_set(sl) and (bx + 5, by + 5) in mask_set(sl), "rectangle with erase: takes the box's paint away, one undo step")
+            call("undo"), call("undo")
+            # Region fill inside a drawn outline fills the box, not the island
+            call("paint", layer=sl, target="mask", page=0, rect=[bx, by, bx + 11, by + 9], outline=True, width=1)
+            d0 = undo_depth()
+            call("fill", layer=sl, target="mask", page=0, by="region", at=[bx + 5, by + 4])
+            got = mask_set(sl)
+            check(set(got) == box and undo_depth() == d0 + 1, f"region fill inside an outline box: the box's {len(box)} texels only ({len(got)})")
+            isl = call("fill", layer=sl, target="mask", page=0, by="island", at=[bx + 5, by + 4])
+            check(len(mask_set(sl)) > len(box), f"island fill at the same texel: the whole island ({len(mask_set(sl))} texels, more than the box)")
+            call("undo"), call("undo"), call("undo")
+            check(mask_set(sl) == {}, "region, island and the outline undone one step each")
+            # region without a boundary: the connected texels of one value, stopping at the edge of the islands (never into texels no triangle covers)
+            call("fill", layer=sl, target="mask", page=0, by="region", at=[bx + 5, by + 4])
+            got = mask_set(sl)
+            check(box <= set(got) and set(got) <= covered_texels, f"region fill on an empty mask: stays on the islands' texels ({len(got)} texels, none outside)")
+            call("undo")
+            # a tolerance lets a different value join
+            call("fill", layer=sl, target="mask", page=0, value=100, rect=[bx, by, 12, 10])
+            call("fill", layer=sl, target="mask", page=0, value=140, rect=[bx + 4, by + 3, 3, 3])
+            call("fill", layer=sl, target="mask", page=0, by="region", at=[bx + 1, by + 1], value=255)
+            check(sum(1 for v in mask_set(sl).values() if v == 255) == 12 * 10 - 9, "region fill with tolerance 0: the 100s only, not the 140s inside them")
+            call("undo")
+            call("fill", layer=sl, target="mask", page=0, by="region", at=[bx + 1, by + 1], value=255, tolerance=60)
+            check(sum(1 for v in mask_set(sl).values() if v == 255) >= 12 * 10, "region fill with tolerance 60 takes in the texels of 140 beside the clicked 100")
+            call("undo"), call("undo"), call("undo")
+            check(mask_set(sl) == {}, "tolerance test undone")
+        # line: horizontal, vertical, diagonal, width, erase
+        one_step("line, horizontal, width 1", lambda: call("paint", layer=sl, target="mask", page=0, line=[10, 20, 30, 20], width=1, hardness=1, flow=1),
+                 {(x, 20): 255 for x in range(10, 31)})
+        one_step("line, vertical, width 1", lambda: call("paint", layer=sl, target="mask", page=0, line=[40, 50, 40, 30], width=1, hardness=1, flow=1),
+                 {(40, y): 255 for y in range(30, 51)})
+        call("paint", layer=sl, target="mask", page=0, line=[50, 50, 60, 60], width=1, hardness=1, flow=1)
+        got = mask_set(sl)
+        check(all((50 + k, 50 + k) in got for k in range(11)) and len(got) <= 15, f"line, diagonal: the 11 texels of the diagonal ({len(got)} in all)")
+        call("undo")
+        call("paint", layer=sl, target="mask", page=0, line=[100, 100, 120, 100], width=5, hardness=1, flow=1)
+        got = mask_set(sl)
+        check(all((x, y) in got for x in range(100, 121) for y in (98, 99, 100, 101, 102)) and not any(y in (96, 104) for _, y in got), f"line of width 5: five rows of texels ({len(got)})")
+        call("undo")
+        # polygon fill: one polygon (a quad: its two triangles)
+        by_poly = {}
+        for i, pid in enumerate(polys):
+            by_poly.setdefault(pid, []).append(i)
+        quads = [v for k, v in by_poly.items() if k >= 0 and len(v) == 2]
+        singles = [v for k, v in by_poly.items() if k >= 0 and len(v) == 1]
+        check(len(polys) == len(tris) and all(p >= 0 for p in polys), f"uv_tris: every triangle knows its polygon ({len(by_poly)} polygons, {len(quads)} quads)")
+
+        cover_count = {}
+        for t in tris:
+            for texel in raster([t]):
+                cover_count[texel] = cover_count.get(texel, 0) + 1
+
+        def own_seed(idx):
+            mine = raster([tris[i] for i in idx])
+            own = sorted(t for t in mine if cover_count[t] == sum(1 for i in idx if t in raster([tris[i]])))
+            return (mine, own[len(own) // 2]) if own else (mine, None)
+
+        tried = 0
+        for what, group in (("a quad", quads), ("a triangle", singles)):
+            for idx in group:
+                mine, seed = own_seed(idx)
+                if seed is None or len(mine) < 4:
+                    continue
+                one_step(f"polygon fill of {what} at {seed}", lambda: call("fill", layer=sl, target="mask", page=0, by="polygon", at=list(seed)), {t: 255 for t in mine})
+                tried += 1
+                break
+        check(tried == (int(bool(quads)) + int(bool(singles))), f"polygon fill: tried the polygon kinds the model has ({len(quads)} quads, {len(singles)} triangles)")
+        call("delete", layer=sl)
+        check(saved_layers() == 0, "the shape test layer is gone: no layers")
+
         # the Texture view differs from the Model view (pictures with the UI on: the panels and the texture are drawn by the overlay)
         call("add", name="view test")
         view_dir = args.out / "views"
@@ -787,17 +902,40 @@ def main():
         v0 = call("view")["view"]
         a5 = app()
         x0, x1 = a5["left"]["px"], 960 - a5["right"]["px"]
-        tx0 = x0 + (x1 - x0) * (1 - v0["split"])
-        drag((tx0, 400), (tx0 + 60, 400))
+        check(v0["split_layout"] == "below", "split: the texture is below the model by default (layers.view.split_layout)")
+        ty0 = 720 * (1 - v0["split"])
+        area0 = call("view")["view"]["texture"]
+        check(area0["valid"] and abs(area0["y0"] - ty0) < 2 and area0["y1"] > 715 and abs(area0["x0"] - x0) < 2,
+              f"split below: the texture view is the bottom part ({area0['x0']:.0f},{area0['y0']:.0f} .. {area0['x1']:.0f},{area0['y1']:.0f}), the divider at y {ty0:.0f}")
+        drag((x0 + 200, ty0), (x0 + 200, ty0 - 60))
         g.wait_presents(3)
         v1 = call("view")["view"]
-        want = 1 - (tx0 + 60 - x0) / (x1 - x0)
-        check(abs(v1["split"] - want) < 0.02 and v1["split"] < v0["split"] and abs(remembered("layers.view.split") - v1["split"]) < 1e-6,
-              f"split: dragging the divider 60 px right shrinks the texture's share ({v0['split']:.2f} -> {v1['split']:.2f}) and remembers it")
-        check(abs(app()["shift"] - ((x0 + (x0 + (x1 - x0) * (1 - v1["split"]))) / 2 - 480)) < 3 and app()["fit"] > 1,
-              "split: the model is centred in its part and zoomed out to hold it")
+        want = 1 - (ty0 - 60) / 720
+        check(abs(v1["split"] - want) < 0.02 and v1["split"] > v0["split"] and abs(remembered("layers.view.split") - v1["split"]) < 1e-6,
+              f"split below: dragging the divider 60 px up grows the texture's share ({v0['split']:.2f} -> {v1['split']:.2f}) and remembers it")
+        a_s = app()
+        mid_y = (0 + 720 * (1 - v1["split"])) / 2
+        check(abs(a_s["shift"]) < 3 + abs((x0 + x1) / 2 - 480) and abs(a_s["shift_y"] - (mid_y - 360)) < 3 and a_s["fit"] > 1,
+              f"split below: the model is centred in its top part and zoomed out to hold it (shift_y {a_s['shift_y']:.0f}, fit {a_s['fit']:.2f})")
         area = call("view")["view"]["area"]
         check(0 <= area[0] < area[2] <= 256 and 0 <= area[1] < area[3] <= 256, f"texture view: it frames the page's used area {area}, not the whole page")
+        # the other arrangement: beside the model, the divider drags sideways, the model sits in the left part
+        call("view", split_layout="right")
+        g.wait_presents(4)
+        v2 = call("view")["view"]
+        tx0 = x0 + (x1 - x0) * (1 - v2["split"])
+        area2 = v2["texture"]
+        check(v2["split_layout"] == "right" and abs(area2["x0"] - tx0) < 2 and area2["y0"] < 5 and remembered("layers.view.split_layout") == "right",
+              "split right: the texture view is the right part")
+        drag((tx0, 400), (tx0 + 60, 400))
+        g.wait_presents(3)
+        v3 = call("view")["view"]
+        want = 1 - (tx0 + 60 - x0) / (x1 - x0)
+        check(abs(v3["split"] - want) < 0.02 and v3["split"] < v2["split"], f"split right: dragging the divider 60 px right shrinks the texture's share ({v2['split']:.2f} -> {v3['split']:.2f})")
+        check(abs(app()["shift"] - ((x0 + (x0 + (x1 - x0) * (1 - v3["split"]))) / 2 - 480)) < 3 and abs(app()["shift_y"]) < 3 and app()["fit"] > 1,
+              "split right: the model is centred in its part and zoomed out to hold it")
+        call("view", split_layout="below")
+        g.wait_presents(3)
 
         # ---- the tool hotkeys (owner feedback): B brush, E eraser, G fill, V pointer; [ and ] the size; ignored while typing or with Ctrl / Alt held
         keys_data = json.loads((ROOT / "pc/assets/studio/studio.json").read_text())["layers"]["keys"]
@@ -810,7 +948,7 @@ def main():
             v = call("view")["view"]
             return v["tool"], v["erase"]
 
-        for name, want in (("b", ("brush", False)), ("e", ("brush", True)), ("g", ("island", True)), ("v", ("off", True)), ("b", ("brush", False))):
+        for name, want in (("b", ("brush", False)), ("e", ("brush", True)), ("g", ("fill", True)), ("v", ("off", True)), ("b", ("brush", False)), ("u", ("rect", False)), ("l", ("line", False)), ("g", ("fill", False))):
             key(name)
             check(tool_state() == want, f"hotkeys: {name.upper()} gives tool/erase {want} (got {tool_state()})")
         key("v")
@@ -858,15 +996,145 @@ def main():
             check(tool_state()[0] == "brush", "hotkeys: B works again once the field is left")
         call("view", tool="off")
 
+
+        # ---- the shape tools and fills with the mouse, and the polygon overlay (Texture view)
+        call("add", name="ui shapes")
+        ul = len(call("get")["layers"]["layers"]) - 1
+        print(f"pictures in {view_dir}", flush=True)
+
+        def click(a):
+            g.call("system", mouse=[a[0], a[1]], button=1, down=False)
+            g.wait_presents(3)
+            g.call("system", mouse=[a[0], a[1]], button=1, down=True)
+            g.wait_presents(3)
+            g.call("system", mouse=[a[0], a[1]], button=1, down=False)
+            g.wait_presents(4)
+
+        def ui_texel(x, y):
+            t = call("view")["view"]["texture"]
+            return t["ox"] + (x + 0.5) * t["scale"], t["oy"] + (y + 0.5) * t["scale"]
+
+        if spot is not None:
+            bx, by = spot
+            call("view", view="texture", page=0, layer=ul, target="mask", tool="rect", outline=False, size=1, hardness=1, flow=1, erase=False, zoom=1, pan=[0, 0])
+            g.wait_presents(4)
+            t = call("view")["view"]["texture"]
+            seen = all(t["x0"] <= px < t["x1"] and t["y0"] <= py < t["y1"] for px, py in (ui_texel(bx, by), ui_texel(bx + 11, by + 9)))
+            if check(t["valid"] and seen, f"UI shapes: the box ({bx}, {by}) is on the Texture view (scale {t['scale']:.1f})"):
+                d0 = undo_depth()
+                drag(ui_texel(bx, by), ui_texel(bx + 5, by + 4))
+                check(set(mask_set(ul)) == {(x, y) for y in range(by, by + 5) for x in range(bx, bx + 6)} and undo_depth() == d0 + 1, "UI Rectangle: a drag corner to corner fills the box, one undo step")
+                call("undo")
+                g.call("system", key="lshift", down=True)
+                g.wait_presents(2)
+                drag(ui_texel(bx, by), ui_texel(bx + 7, by + 3))
+                g.call("system", key="lshift", down=False)
+                g.wait_presents(2)
+                check(set(mask_set(ul)) == {(x, y) for y in range(by, by + 8) for x in range(bx, bx + 8)}, "UI Rectangle with Shift: a square")
+                call("undo")
+                call("view", outline=True)
+                g.wait_presents(2)
+                drag(ui_texel(bx, by), ui_texel(bx + 11, by + 9))
+                ring = {(x, y) for y in range(by, by + 10) for x in range(bx, bx + 12) if x in (bx, bx + 11) or y in (by, by + 9)}
+                check(set(mask_set(ul)) == ring, "UI Rectangle, Outline: the border only")
+                call("view", tool="fill", by="region")
+                g.wait_presents(2)
+                click(ui_texel(bx + 5, by + 4))
+                box = {(x, y) for y in range(by, by + 10) for x in range(bx, bx + 12)}
+                check(set(mask_set(ul)) == box, "UI Fill by Region: a click inside the drawn outline fills the box, not the island")
+                call("undo"), call("undo")
+                call("view", tool="line", size=1)
+                g.wait_presents(2)
+                drag(ui_texel(bx, by), ui_texel(bx + 9, by + 1))
+                got = mask_set(ul)
+                check(len(got) >= 10 and (bx, by) in got and (bx + 9, by + 1) in got and undo_depth() > 0, f"UI Line: a drag draws a line ({len(got)} texels)")
+                call("undo")
+                g.call("system", key="lshift", down=True)
+                g.wait_presents(2)
+                drag(ui_texel(bx, by), ui_texel(bx + 9, by + 2))
+                g.call("system", key="lshift", down=False)
+                g.wait_presents(2)
+                check({y for _, y in mask_set(ul)} == {by} and len(mask_set(ul)) == 10, "UI Line with Shift: snapped to the horizontal")
+                call("undo")
+                check(mask_set(ul) == {}, "UI shapes undone")
+                # the polygon under the pointer, highlighted with Fill by Polygon
+                call("view", tool="fill", by="polygon", polygons=False)
+                g.wait_presents(3)
+                g.call("system", mouse=list(ui_texel(bx + 5, by + 4)), button=1, down=False)
+                g.wait_presents(4)
+                pic_hi = mshot("polygon_hover")
+                click(ui_texel(bx + 5, by + 4))
+                polygon_fill = mask_set(ul)
+                check(0 < len(polygon_fill) < 3112 and (bx + 5, by + 4) in polygon_fill, f"UI Fill by Polygon: a click fills the polygon under the pointer ({len(polygon_fill)} texels)")
+                call("undo")
+            # the polygon overlay: W toggles it, the lines are drawn over the texture
+            call("view", tool="off", polygons=False, view="texture")
+            g.call("system", mouse=[5, 5], button=1, down=False)
+            g.wait_presents(4)
+            pic_off = mshot("polygons_off")
+            key("w")
+            check(call("view")["view"]["polygons"] is True, "hotkeys: W turns the polygon overlay on")
+            g.wait_presents(3)
+            pic_on = mshot("polygons_on")
+            lit = lambda a: (a.astype(int).min(axis=2) > 150)
+            area = (slice(60, 700), slice(int(w * 0.25), int(w * 0.7)))
+            n_off, n_on = int(lit(pic_off)[area].sum()), int(lit(pic_on)[area].sum())
+            changed = int((np.abs(pic_on.astype(int) - pic_off.astype(int)).max(axis=2) > 40)[area].sum())
+            check(changed > 300 and n_on > n_off, f"polygon overlay: lines drawn over the texture ({changed} pixels changed, {n_off} -> {n_on} line-coloured)")
+            key("w")
+            check(call("view")["view"]["polygons"] is False, "hotkeys: W turns it off again")
+            g.wait_presents(3)
+            pic_off2 = mshot("polygons_off_again")
+            check(int((np.abs(pic_off2.astype(int) - pic_off.astype(int)).max(axis=2) > 40)[area].sum()) < changed // 10, "polygon overlay: off again, the texture is as it was")
+            # a drawn rectangle and line on the mask, for the pictures
+            call("view", view="texture", tool="rect", outline=True, size=2, polygons=True)
+            drag(ui_texel(bx, by), ui_texel(bx + 11, by + 9))
+            call("view", tool="line", size=2)
+            drag(ui_texel(bx - 4, by + 14), ui_texel(bx + 20, by + 22))
+            g.call("system", mouse=[5, 5], button=1, down=False)
+            g.wait_presents(4)
+            mshot("rect_and_line")
+            call("view", polygons=False, tool="off")
+            call("undo"), call("undo")
+        # Fill on the Model view: the texel under the pointer is the seed, the island or polygon it is on
+        call("view", view="model", tool="fill", by="island", page=0, layer=ul, target="mask")
+        g.call("system", mouse=[5, 5], button=1, down=False)
+        g.wait_presents(4)
+        ready()
+        hit = None
+        for yy in range(100, 640, 24):
+            for xx in range(260, 700, 16):
+                pk = studio(action="pick", x=xx, y=yy, tell=False)["pick"]
+                if pk.get("hit") and page_of(pk) is not None:
+                    hit = (xx, yy, pk)
+                    break
+            if hit:
+                break
+        if check(hit is not None, "model fill: a texel of the model on the picture"):
+            xx, yy, pk = hit
+            for by_ in ("island", "polygon"):
+                call("view", by=by_, page=page_of(pk))
+                g.call("system", mouse=[xx, yy], button=1, down=False)
+                g.wait_presents(4)
+                d0 = undo_depth()
+                click((xx, yy))
+                got = mask_set(ul, page=page_of(pk))
+                check(len(got) >= 3 and (pk["x"], pk["y"]) in got and undo_depth() == d0 + 1, f"model fill by {by_}: the texel under the pointer is in the {len(got)} texels filled, one undo step")
+                call("undo")
+        call("delete", layer=ul)
+        call("view", view="split", tool="off", radius=14, size=3, hardness=0.8, flow=1, target="mask", layer=0, page=0)
+        g.wait_presents(4)
+
         # ---- Split: the pointer's texel on both halves (owner feedback)
         g.call("system", mouse=[5, 5], button=1, down=False)
         ready()
         a6 = app()
         sx0, sx1 = a6["left"]["px"], 960 - a6["right"]["px"]
         sv = call("view")["view"]
-        stx0 = sx0 + (sx1 - sx0) * (1 - sv["split"])
+        sty0 = 720 * (1 - sv["split"])  # (the model's part is the top: y 0 .. sty0, the whole width)
+        stx0 = sx1
         found_split = {}
-        for yy in range(60, 700, 14):
+        for yy in range(30, int(sty0) - 10, 14):
             for xx in range(int(sx0) + 10, int(stx0) - 10, 8):
                 pk = studio(action="pick", x=xx, y=yy, tell=False)["pick"]
                 if pk.get("hit") and page_of(pk) is not None and texel_of(pk) not in found_split:
@@ -943,7 +1211,7 @@ def main():
                 return all(abs(int(a[k]) - int(b[k])) <= tol for k in range(3))
             # (away from the pick marker the pointer left on the model: the pixels the overlay changed are the masked texels')
             yy_i, xx_i = np.mgrid[0:720, 0:960]
-            tinted = (np.abs(on_pic.astype(int) - lit_a.astype(int)).max(axis=2) > 12) & ((xx_i - xx) ** 2 + (yy_i - yy) ** 2 > 26 ** 2) & (xx_i < stx0) & (xx_i > sx0)
+            tinted = (np.abs(on_pic.astype(int) - lit_a.astype(int)).max(axis=2) > 12) & ((xx_i - xx) ** 2 + (yy_i - yy) ** 2 > 26 ** 2) & (xx_i < stx0) & (xx_i > sx0) & (yy_i < sty0)
             ys_t, xs_t = np.nonzero(tinted)
             blend = lit_a[ys_t, xs_t].astype(float) * (1 - opac) + np.array(idrgb, float) * opac
             err = np.abs(on_pic[ys_t, xs_t].astype(float) - blend).max(axis=1) if len(ys_t) else np.array([999.0])
@@ -953,7 +1221,7 @@ def main():
             g.call("system", mouse=[5, 5], button=1, down=False)
             g.wait_presents(6)
             off_pic = mshot("mask_overlay_off_again")
-            region = (slice(0, 720), slice(int(sx0), int(stx0)))
+            region = (slice(0, int(sty0)), slice(int(sx0), int(stx0)))
             noisy = (np.abs(off_pic.astype(int) - lit_a.astype(int)).max(axis=2) > 12)[region].sum()
             check(not call("view")["view"]["mask_overlay"] and noisy <= 40, f"mask overlay: off again restores Lit within the renderer's noise ({int(noisy)} pixels differ)")
             call("view", mask_overlay=True)

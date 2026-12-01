@@ -1005,7 +1005,7 @@ struct Columns {
     int dragging = -1;
 } columns;
 float app_fit = 1; // rood-studio: the picture area is narrower than the model needs: the distance is this many times the fit
-float app_shift_px, app_height; // rood-studio's Split view: the model is shown this many window pixels to the right (negative: left) of the picture's centre
+float app_shift_px, app_shift_py, app_height; // rood-studio's Split view: the model is shown this many window pixels to the right (negative: left), and below (negative: above), of the picture's centre
 // The eye for the orbit: the target, `zoom` x the fitting distance away, looking at it from yaw and elevation.
 void put_camera()
 {
@@ -1095,7 +1095,8 @@ struct SyncMark {
     int places = 0, visible = 0;
 };
 SyncMark sync_mark;
-float app_texture_x0 = 1e9f;  // rood-studio: the texture view starts here across the window (1e9: none); the model is not picked from there on
+float app_texture_rect[4] = { 1e9f, 1e9f, 1e9f, 1e9f }; // rood-studio: the texture view's part of the window (x0, y0, x1, y1; 1e9: none); the model is not picked from there on
+bool app_on_texture(const ImVec2& m) { return m.x >= app_texture_rect[0] && m.y >= app_texture_rect[1] && m.x < app_texture_rect[2] && m.y < app_texture_rect[3]; }
 bool app_texture_only = false; // the picture is the texture alone (no model to mark)
 
 // The content keys of the models the picture drew, as hex text ("61c3d37af4"): what a painter's export is named after.
@@ -1688,7 +1689,7 @@ std::string state_json()
         + jnum(camera.target[1]) + "," + jnum(camera.target[2]) + "]}";
     if (app_mode && columns.loaded) // rood-studio's side columns (window pixels drawn now) and what the camera does for the picture they leave
         j += ",\"app\":{\"left\":{\"px\":" + jnum(columns.side[0].px) + ",\"open\":" + (columns.side[0].open ? "true" : "false") + "},\"right\":{\"px\":"
-            + jnum(columns.side[1].px) + ",\"open\":" + (columns.side[1].open ? "true" : "false") + "},\"shift\":" + jnum(app_shift_px) + ",\"fit\":" + jnum(app_fit) + "}";
+            + jnum(columns.side[1].px) + ",\"open\":" + (columns.side[1].open ? "true" : "false") + "},\"shift\":" + jnum(app_shift_px) + ",\"shift_y\":" + jnum(app_shift_py) + ",\"fit\":" + jnum(app_fit) + "}";
     float lo[3], hi[3];
     if (pc_studio_bounds_get && pc_studio_bounds_get(lo, hi))
         j += ",\"box\":{\"lo\":[" + jnum(lo[0]) + "," + jnum(lo[1]) + "," + jnum(lo[2]) + "],\"hi\":[" + jnum(hi[0]) + "," + jnum(hi[1])
@@ -1854,7 +1855,7 @@ extern "C" void pc_studio_overlay(void)
     const float* r = capture.view.rect;
     bool in_view = io.MousePos.x >= r[0] && io.MousePos.y >= r[1] && io.MousePos.x < r[0] + r[2] && io.MousePos.y < r[1] + r[3];
     std::string mode = at("locate.pick_on") && at("locate.pick_on")->type == Json::String ? at("locate.pick_on")->string : "hover";
-    if (app_mode && app_ui && io.MousePos.x >= app_texture_x0)
+    if (app_mode && app_ui && app_on_texture(io.MousePos))
         in_view = false; // (the pointer is on the texture view: its texel is the layers' business, not a pick of the model behind)
     bool clicked = in_view && !io.WantCaptureMouse && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     if (in_view && !io.WantCaptureMouse && (clicked || mode == "hover") && mode != "off") {
@@ -1873,7 +1874,7 @@ extern "C" void pc_studio_overlay(void)
         draw_hits(d, located.hits, "locate.marker", ImGui::GetTime());
     if (sync_mark.on && sync_mark.draw && !app_texture_only && capture.view.valid)
         draw_hits(d, sync_mark.hits, "locate.sync", ImGui::GetTime());
-    if (picked.hit && flag("locate.pick.show") && capture.valid && !app_texture_only && !(app_mode && app_ui && io.MousePos.x >= app_texture_x0)) {
+    if (picked.hit && flag("locate.pick.show") && capture.valid && !app_texture_only && !(app_mode && app_ui && app_on_texture(io.MousePos))) {
         // the picked texel's own footprint (made now for this capture; the cursor's texel is cheap)
         static std::vector<studio_locate::Hit> shown;
         static unsigned shown_serial = ~0u, shown_capture = ~0u;
@@ -2404,9 +2405,10 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
             out->pages.push_back({ t.page, t.clut, {} }), page = &out->pages.back();
         studio_brush::UvTri uv;
         memcpy(uv.uv, t.uv, sizeof uv.uv);
+        uv.polygon = t.polygon;
         bool seen = false;
         for (const studio_brush::UvTri& other : page->tris)
-            seen |= memcmp(&other, &uv, sizeof uv) == 0;
+            seen |= memcmp(other.uv, uv.uv, sizeof uv.uv) == 0;
         if (!seen)
             page->tris.push_back(uv);
         if (!best)
@@ -2435,9 +2437,11 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
         const Json* j = at(path);
         return j && j->type == Json::String ? j->string : std::string(fallback);
     };
+    out->view_split_below = key_text("layers.view.split_layout", "below") != "right";
     out->key_mask = key_text("layers.keys.mask", "Q");
     out->view_mask_overlay = num("layers.view.mask_overlay_opacity", 0.5f);
     out->key_brush = key_text("layers.keys.brush", "B"), out->key_eraser = key_text("layers.keys.eraser", "E");
+    out->key_rect = key_text("layers.keys.rect", "U"), out->key_line = key_text("layers.keys.line", "L"), out->key_polygons = key_text("layers.keys.polygons", "W");
     out->key_fill = key_text("layers.keys.fill", "G"), out->key_pointer = key_text("layers.keys.pointer", "V");
     out->key_smaller = key_text("layers.keys.smaller", "["), out->key_larger = key_text("layers.keys.larger", "]");
     out->key_size_step = num("layers.keys.size_step", 1.25f);
@@ -2465,6 +2469,14 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
         out->view_backdrop = name == "light" ? 1 : name == "checker" ? 2 : 0;
     }
     out->key_transparency = key_text("layers.keys.transparency", "X");
+    out->fill_tolerance = (int)num("layers.fill.tolerance", 0), out->fill_by = key_text("layers.fill.by", "region");
+    out->shape_outline = at("layers.shape.outline") && at("layers.shape.outline")->type == Json::Bool && at("layers.shape.outline")->boolean;
+    out->polygons_on = at("layers.view.polygons.on") && at("layers.view.polygons.on")->type == Json::Bool && at("layers.view.polygons.on")->boolean;
+    if (const Json* c = at("layers.view.polygons.color"); c && c->type == Json::Array && c->items.size() == 3)
+        for (int k = 0; k < 3; k++)
+            out->polygons_colour[k] = (float)c->items[(size_t)k].number / 255;
+    out->polygons_alpha = num("layers.view.polygons.alpha", 0.55f), out->polygons_width = num("layers.view.polygons.width", 1);
+    out->polygons_hover_alpha = num("layers.view.polygons.hover_alpha", 0.35f);
     out->brush_size = num("layers.brush.size", 3), out->brush_hardness = num("layers.brush.hardness", 0.8f), out->brush_flow = num("layers.brush.flow", 1);
     return true;
 }
@@ -2951,12 +2963,15 @@ extern "C" int pc_studio_app_frame(pc_studio_app_view* v)
     v->yaw = (camera.yaw + num("model.facing", 0) * 360.0f / 4096) * pi / 180, v->pitch = -camera.elevation * pi / 180;
     v->distance = camera.distance * camera.zoom * app_fit, v->fov = camera.fov;
     memcpy(v->target, camera.target, sizeof v->target);
-    if (app_shift_px != 0 && app_height > 0) { // the Split view: the picture moved sideways by that many pixels, as a pan does
+    if ((app_shift_px != 0 || app_shift_py != 0) && app_height > 0) { // the Split view: the picture moved sideways and up or down by that many pixels, as a pan does
         float f[3];
         forward(v->yaw, v->pitch, f);
         float r[3] = { f[2], 0, -f[0] }, rl = sqrtf(r[0] * r[0] + r[2] * r[2]), pixel = 2 * v->distance * tanf(camera.fov * 0.5f * PI_F / 180) / app_height;
+        for (float& c : r)
+            c /= rl > 1e-6f ? rl : 1;
+        const float up[3] = { r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0] }; // (the pan's own up; y grows downward)
         for (int k = 0; k < 3; k++)
-            v->target[k] -= r[k] / (rl > 1e-6f ? rl : 1) * app_shift_px * pixel;
+            v->target[k] += (-r[k] * app_shift_px + up[k] * app_shift_py) * pixel;
     }
     v->framed = framed;
     v->rig = (int)num("model.rig", 0);
@@ -3076,22 +3091,27 @@ static void app_screen()
     columns_edges(W, H, unit, left, right);
     // the texture view (Texture, or the right of Split) takes the pointer over it; else the pointer over the picture (no panel under it) moves the camera
     {
-        float tx0, shown_x0 = left, shown_x1 = W - right;
-        if (studio_layers::split_start(left, W - right, &tx0))
-            shown_x1 = tx0;
-        const float want = (shown_x0 + shown_x1) * 0.5f - W * 0.5f;
-        // the model is shown in the part of the picture the panels leave: a part narrower than the model needs is zoomed out to hold it
-        const float fit = fmaxf(1.0f, num("app.fit_aspect", 0.5f) * H / fmaxf(shown_x1 - shown_x0, 1.0f));
-        if (want != app_shift_px || H != app_height || fit != app_fit) {
-            app_shift_px = want, app_height = H, app_fit = fit;
+        float shown[4] = { left, 0, W - right, H };
+        studio_layers::model_area(left, 0, W - right, H, shown);
+        const float want = (shown[0] + shown[2]) * 0.5f - W * 0.5f, want_y = (shown[1] + shown[3]) * 0.5f - H * 0.5f;
+        // the model is shown in the part of the picture the panels leave: a part narrower or lower than the model needs is zoomed out to hold it
+        const float fit = fmaxf(fmaxf(1.0f, num("app.fit_aspect", 0.5f) * H / fmaxf(shown[2] - shown[0], 1.0f)), H / fmaxf(shown[3] - shown[1], 1.0f));
+        if (want != app_shift_px || want_y != app_shift_py || H != app_height || fit != app_fit) {
+            app_shift_px = want, app_shift_py = want_y, app_height = H, app_fit = fit;
             put_camera();
             request();
         }
     }
     {
-        float tx0;
-        app_texture_x0 = studio_layers::texture_start(left, W - right, &tx0) ? tx0 : 1e9f;
-        app_texture_only = app_texture_x0 <= left;
+        float tr[4];
+        if (studio_layers::texture_area(left, 0, W - right, H, tr)) {
+            memcpy(app_texture_rect, tr, sizeof tr);
+            app_texture_only = tr[0] <= left && tr[1] <= 0;
+        } else {
+            for (float& c : app_texture_rect)
+                c = 1e9f;
+            app_texture_only = false;
+        }
     }
     const bool texture_owns = current && studio_layers::viewport(left, 0, W - right, H, !io.WantCaptureMouse);
     // with a paint tool active the left button paints the model (Alt+left orbits); the layers' stroke is theirs from press to release

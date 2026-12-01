@@ -51,7 +51,12 @@ struct ViewState {
     int page = 0;
     int display = 0;  /* 0 lit; 1 ID colours; 2 Channel (the attribute `channel`): drawn by the studio over the picture, never written */
     int channel = (int)Attr::roughness; /* the attribute the Channel display shows */
-    enum { off, brush, island } tool = off;
+    enum { off, brush, fill, rect, line } tool = off;
+    enum { region, island, polygon } fill_by = region; /* what the Fill tool fills */
+    int tolerance = 0;      /* Region fill: how far a texel's value may be from the clicked one (0..255) */
+    bool outline = false;   /* the Rectangle tool: its outline (width = Size) instead of the filled box */
+    bool polygons = false;  /* the polygon overlay: the model's UV polygons as lines over the texture */
+    bool shapes_set = false;
     int target = -1;  /* what the brush paints: -1 the mask, else an attribute */
     bool erase = false;
     bool mask_overlay = false; /* the selected layer's effective mask tinted in its ID colour over the model (model_display) */
@@ -636,6 +641,10 @@ std::string open_stack()
     presets_loaded = false;
     if (!V.radius_set)
         V.radius = S.src.screen_radius, V.radius_set = true;
+    if (!V.shapes_set) {
+        V.fill_by = S.src.fill_by == "island" ? ViewState::island : S.src.fill_by == "polygon" ? ViewState::polygon : ViewState::region;
+        V.tolerance = std::min(std::max(S.src.fill_tolerance, 0), 255), V.outline = S.src.shape_outline, V.polygons = S.src.polygons_on, V.shapes_set = true;
+    }
     if (!V.brush_set)
         V.size = S.src.brush_size, V.hardness = S.src.brush_hardness, V.flow = S.src.brush_flow, V.brush_set = true;
     V.page = std::min(V.page, (int)S.stack.pages.size() - 1);
@@ -833,10 +842,25 @@ std::string view_rpc(const Json& p, std::string* result)
             V.tool = ViewState::off;
         else if (t == "brush")
             V.tool = ViewState::brush;
-        else if (t == "island")
-            V.tool = ViewState::island;
+        else if (t == "fill" || t == "island")
+            V.tool = ViewState::fill;
+        else if (t == "rect")
+            V.tool = ViewState::rect;
+        else if (t == "line")
+            V.tool = ViewState::line;
         else
-            return "tool: off, brush or island";
+            return "tool: off, brush, fill, rect or line";
+    }
+    if (std::string b = text(p, "by"); !b.empty() || !(b = text(p, "fill_by")).empty()) {
+        if (b == "region")
+            V.fill_by = ViewState::region;
+        else if (b == "island")
+            V.fill_by = ViewState::island;
+        else if (b == "polygon")
+            V.fill_by = ViewState::polygon;
+        else
+            return "by: region, island or polygon";
+        V.shapes_set = true;
     }
     if (std::string t = text(p, "target"); !t.empty()) {
         if (t == "mask")
@@ -863,6 +887,12 @@ std::string view_rpc(const Json& p, std::string* result)
         V.zoom = (float)std::max(v, 0.01);
     if (const Json* pan = p.get("pan"); pan && pan->type == Json::Array && pan->items.size() == 2)
         V.pan[0] = (float)pan->items[0].number, V.pan[1] = (float)pan->items[1].number;
+    if (number(p, "tolerance", &v))
+        V.tolerance = (int)std::min(std::max(v, 0.0), 255.0), V.shapes_set = true;
+    if (p.get("outline"))
+        V.outline = flag(p, "outline", false), V.shapes_set = true;
+    if (p.get("polygons"))
+        V.polygons = flag(p, "polygons", false), V.shapes_set = true;
     if (p.get("erase"))
         V.erase = flag(p, "erase", false);
     if (p.get("mask_overlay"))
@@ -873,17 +903,28 @@ std::string view_rpc(const Json& p, std::string* result)
         S.src.view_backdrop = b == "light" ? 1 : b == "checker" ? 2 : 0;
         studio_layers_user_set_text("layers.view.backdrop", b);
     }
+    if (std::string b = text(p, "split_layout"); !b.empty()) {
+        if (b != "below" && b != "right")
+            return "split_layout: below or right";
+        S.src.view_split_below = b == "below";
+        studio_layers_user_set_text("layers.view.split_layout", b);
+    }
     if (p.get("transparency")) {
         S.src.view_transparency = flag(p, "transparency", true);
         studio_layers_user_set("layers.view.transparency", S.src.view_transparency ? 1 : 0);
     }
     static const char* const views[] = { "model", "texture", "split" };
-    static const char* const tools[] = { "off", "brush", "island" };
+    static const char* const tools[] = { "off", "brush", "fill", "rect", "line" };
+    static const char* const bys[] = { "region", "island", "polygon" };
     Json j = Json::object();
     j.set("view", Json::str(views[V.view]));
     j.set("show", Json::str(V.display == 0 ? "lit" : V.display == 1 ? "id" : "channel"));
     j.set("attr", Json::str(attr_name((Attr)V.channel)));
     j.set("tool", Json::str(tools[V.tool]));
+    j.set("by", Json::str(bys[V.fill_by]));
+    j.set("tolerance", Json::num(V.tolerance));
+    j.set("outline", Json::boolean_(V.outline));
+    j.set("polygons", Json::boolean_(V.polygons));
     j.set("target", Json::str(V.target < 0 ? "mask" : attr_name((Attr)V.target)));
     j.set("page", Json::num(V.page));
     j.set("layer", Json::num(V.layer));
@@ -898,6 +939,7 @@ std::string view_rpc(const Json& p, std::string* result)
     j.set("value", Json::num(V.value));
     j.set("zoom", Json::num(V.zoom));
     j.set("split", Json::num(S.src.view_split));
+    j.set("split_layout", Json::str(S.src.view_split_below ? "below" : "right"));
     {
         Json h = Json::object();
         h.set("on", Json::boolean_(H.on));
@@ -992,6 +1034,47 @@ std::string brush_texels(const Json& p, int page, bool fill, double value, std::
             for (const studio_brush::Texel& t : studio_brush::dab_2d((float)d.items[0].number, (float)d.items[1].number, (float)size, (float)hard, (float)flow)) {
                 int& c = best[{ t.x, t.y }];
                 c = std::max(c, t.cover);
+            }
+        }
+        for (const auto& kv : best)
+            out->push_back({ kv.first.first, kv.first.second, kv.second });
+        *soft = true;
+        return "";
+    }
+    if (!fill && p.get("rect")) { /* rect: [x0, y0, x1, y1], the two corner texels (both inside the box); outline: its border of `width` texels */
+        const Json* r = p.get("rect");
+        if (r->type != Json::Array || r->items.size() != 4)
+            return "rect: [x0, y0, x1, y1], the corner texels";
+        int xa = (int)r->items[0].number, ya = (int)r->items[1].number, xb = (int)r->items[2].number, yb = (int)r->items[3].number;
+        if (xa > xb)
+            std::swap(xa, xb);
+        if (ya > yb)
+            std::swap(ya, yb);
+        double width = std::max(1.0, (double)std::round(S.src.brush_size)); /* (the outline's width in texels) */
+        number(p, "size", &width), number(p, "width", &width);
+        const int w = std::max(1, (int)std::lround(width));
+        const bool outline = flag(p, "outline", false);
+        for (int y = std::max(ya, 0); y <= std::min(yb, PAGE - 1); y++)
+            for (int x = std::max(xa, 0); x <= std::min(xb, PAGE - 1); x++)
+                if (!outline || x < xa + w || x > xb - w || y < ya + w || y > yb - w)
+                    out->push_back({ x, y, clamp255(value) });
+        return "";
+    }
+    if (!fill && p.get("line")) { /* line: [x0, y0, x1, y1], the end texels; width, hardness, flow as the brush's (round dabs along the line) */
+        const Json* l = p.get("line");
+        if (l->type != Json::Array || l->items.size() != 4)
+            return "line: [x0, y0, x1, y1], the end texels";
+        double size = S.src.brush_size, hard = S.src.brush_hardness, flow = S.src.brush_flow;
+        number(p, "width", &size), number(p, "size", &size), number(p, "hardness", &hard), number(p, "flow", &flow);
+        const float x0 = (float)l->items[0].number + 0.5f, y0 = (float)l->items[1].number + 0.5f, x1 = (float)l->items[2].number + 0.5f, y1 = (float)l->items[3].number + 0.5f;
+        const float step = std::max(0.25f, (float)size * 0.1f), len = hypotf(x1 - x0, y1 - y0);
+        const int n = std::min(4096, (int)std::ceil(len / step));
+        std::map<std::pair<int, int>, int> best;
+        for (int i = 0; i <= n; i++) {
+            const float t = n ? (float)i / n : 0.0f;
+            for (const studio_brush::Texel& tx : studio_brush::dab_2d(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, (float)size, (float)hard, (float)flow)) {
+                int& c = best[{ tx.x, tx.y }];
+                c = std::max(c, tx.cover);
             }
         }
         for (const auto& kv : best)
@@ -1107,6 +1190,77 @@ void paint_page(int li, int pi, int a, bool erase, double value, const std::vect
     }
 }
 
+/* Fill's Region, Island and Polygon (params `by` and `at: [x, y]`; `island: [x, y]` is by island): the texels from the texel `at` of page pi.
+ * Region: the 4-connected texels the model's triangles cover whose value in the plane being painted (layer li's mask, or attribute a: where it is
+ * painted its value, else "unpainted") is within `tolerance` (0..255, layers.fill.tolerance) of the clicked texel's; it stops at a texel no triangle covers. */
+std::string fill_texels(const Json& p, int li, int pi, int a, double value, std::vector<std::array<int, 3>>* out)
+{
+    const Json* at = p.get("at");
+    std::string by = text(p, "by");
+    if (!at && p.get("island"))
+        at = p.get("island"), by = by.empty() ? "island" : by;
+    if (!at || at->type != Json::Array || at->items.size() != 2)
+        return "at: [x, y], a texel of the page";
+    if (by.empty())
+        by = "region";
+    if (by != "region" && by != "island" && by != "polygon")
+        return "by: region, island or polygon";
+    const int x = (int)std::floor(at->items[0].number), y = (int)std::floor(at->items[1].number);
+    const std::vector<studio_brush::UvTri>& tris = S.src.pages[S.source_page[pi]].tris;
+    const int v = (int)std::min(std::max(value, 0.0), 255.0);
+    std::vector<std::pair<int, int>> list;
+    if (by == "island") {
+        list = studio_brush::island(tris, x, y);
+    } else if (by == "polygon") {
+        list = studio_brush::raster_tris(tris, studio_brush::polygon_tris(tris, x, y));
+    } else {
+        const std::vector<uint8_t> cov = studio_brush::covered(tris);
+        int sx = -1, sy = -1; /* the seed: the texel, else the nearest covered one beside it (a pick on a triangle's edge) */
+        for (int r = 0; r <= 1 && sx < 0; r++)
+            for (int dy = -r; dy <= r && sx < 0; dy++)
+                for (int dx = -r; dx <= r && sx < 0; dx++)
+                    if (x + dx >= 0 && y + dy >= 0 && x + dx < PAGE && y + dy < PAGE && cov[(size_t)(y + dy) * PAGE + x + dx])
+                        sx = x + dx, sy = y + dy;
+        if (sx < 0)
+            return "at: no triangle of the model is at that texel of the page";
+        double tol = S.src.fill_tolerance;
+        number(p, "tolerance", &tol);
+        const int tolerance = (int)std::min(std::max(tol, 0.0), 255.0);
+        const Layer& l = S.stack.layers[li];
+        auto key = [&](size_t i) { /* the texel's value in the plane; unpainted attribute texels are -1 */
+            if (a < 0)
+                return (int)l.mask[pi].v[i];
+            return l.attr[a].touched[pi].v[i] ? (int)l.attr[a].value[pi].v[i] : -1;
+        };
+        const int want = key((size_t)sy * PAGE + sx);
+        std::vector<uint8_t> seen((size_t)PAGE * PAGE, 0);
+        std::vector<int> queue = { sy * PAGE + sx };
+        seen[(size_t)sy * PAGE + sx] = 1;
+        for (size_t head = 0; head < queue.size(); head++) {
+            const int cx = queue[head] % PAGE, cy = queue[head] / PAGE;
+            list.push_back({ cx, cy });
+            const int nx[4] = { cx - 1, cx + 1, cx, cx }, ny[4] = { cy, cy, cy - 1, cy + 1 };
+            for (int k = 0; k < 4; k++) {
+                if (nx[k] < 0 || ny[k] < 0 || nx[k] >= PAGE || ny[k] >= PAGE)
+                    continue;
+                const size_t i = (size_t)ny[k] * PAGE + nx[k];
+                if (seen[i] || !cov[i])
+                    continue;
+                const int got = key(i);
+                if (want < 0 || got < 0 ? got != want : std::abs(got - want) > tolerance)
+                    continue;
+                seen[i] = 1;
+                queue.push_back(ny[k] * PAGE + nx[k]);
+            }
+        }
+    }
+    if (list.empty())
+        return "at: no triangle of the model is at that texel of the page";
+    for (const auto& t : list)
+        out->push_back({ t.first, t.second, v });
+    return "";
+}
+
 std::string op_paint(const Json& p, bool fill, Edit* rec)
 {
     int li, pi;
@@ -1123,8 +1277,12 @@ std::string op_paint(const Json& p, bool fill, Edit* rec)
     number(p, "value", &value);
     std::vector<std::array<int, 3>> list;
     bool soft = false;
-    if (std::string e = brush_texels(p, pi, fill, value, &list, &soft); !e.empty())
+    if (fill && (p.get("at") || p.get("by"))) {
+        if (std::string e = fill_texels(p, li, pi, a, value, &list); !e.empty())
+            return e;
+    } else if (std::string e = brush_texels(p, pi, fill, value, &list, &soft); !e.empty()) {
         return e;
+    }
     S.last_changed = 0;
     Edit* join = text(p, "stroke") == "continue" && S.stroke_open && !S.undo.empty() ? &S.undo.back() : nullptr;
     paint_page(li, pi, a, erase, value, list, soft, fill, join, rec, flag(p, "set", false));
@@ -1507,7 +1665,10 @@ std::string rpc(const Json& params, std::string* result)
         for (const studio_brush::UvTri& t : tris)
             for (int k = 0; k < 3; k++)
                 list.items.push_back(Json::num(t.uv[k][0])), list.items.push_back(Json::num(t.uv[k][1]));
-        *result = ",\"tris\":" + compact(list);
+        Json polygons = Json::array(); /* each triangle's polygon (a quad's two triangles share one; -1 unknown) */
+        for (const studio_brush::UvTri& t : tris)
+            polygons.items.push_back(Json::num(t.polygon));
+        *result = ",\"tris\":" + compact(list) + ",\"polygons\":" + compact(polygons);
         return "";
     } else if (op == "get_plane") {
         int pi, a = -1;
@@ -1797,11 +1958,29 @@ Json stroke_dabs(float u0, float v0, float u1, float v1, bool first)
 
 } // namespace
 
-bool split_start(float x0, float x1, float* texture_x0)
+namespace {
+/* Split's two parts of the picture area: the model's and the texture's (layers.view.split_layout: "below" the texture under the model, "right" beside it;
+ * split is the texture's share of the height or width). Texture view: the texture is the whole area; Model view: the model is. */
+void split_rects(float x0, float y0, float x1, float y1, float model[4], float tex[4])
 {
-    if (!S.open || V.view != ViewState::split)
+    const float all[4] = { x0, y0, x1, y1 };
+    memcpy(model, all, sizeof all), memcpy(tex, all, sizeof all);
+    if (V.view != ViewState::split)
+        return;
+    if (S.src.view_split_below) {
+        model[3] = tex[1] = y0 + (y1 - y0) * (1 - S.src.view_split);
+    } else {
+        model[2] = tex[0] = x0 + (x1 - x0) * (1 - S.src.view_split);
+    }
+}
+} // namespace
+
+bool model_area(float x0, float y0, float x1, float y1, float rect[4])
+{
+    float t[4];
+    if (!S.open || V.view == ViewState::texture)
         return false;
-    *texture_x0 = x0 + (x1 - x0) * (1 - S.src.view_split);
+    split_rects(x0, y0, x1, y1, rect, t);
     return true;
 }
 
@@ -1875,15 +2054,36 @@ bool model_brush(float x0, float y0, float x1, float y1, bool pointer_free)
             stroking = false;
         }
     };
-    if (!S.open || V.view == ViewState::texture || V.tool != ViewState::brush) {
+    if (!S.open || V.view == ViewState::texture || (V.tool != ViewState::brush && V.tool != ViewState::fill)) {
         end();
         return false;
     }
-    if (V.view == ViewState::split)
-        x1 = x0 + (x1 - x0) * (1 - S.src.view_split);
+    {
+        float mr[4], tr[4];
+        split_rects(x0, y0, x1, y1, mr, tr);
+        x0 = mr[0], y0 = mr[1], x1 = mr[2], y1 = mr[3];
+    }
     const ImVec2 m = io.MousePos;
     const bool inside = m.x >= x0 && m.x < x1 && m.y >= y0 && m.y < y1 && pointer_free;
     const bool layer_ok = V.layer >= 0 && V.layer < (int)S.stack.layers.size();
+    if (V.tool == ViewState::fill) { /* the texel under the pointer is the seed (Region), the island or polygon it is on (the hover's pick) */
+        if (inside && !io.KeyAlt && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            if (!layer_ok) {
+                V.message = "add a layer first (Add in the Layers panel)";
+            } else if (H.on && H.from_model && H.page >= 0 && H.page < (int)S.stack.pages.size()) {
+                Json j = layer_params(V.layer);
+                static const char* const bys[] = { "region", "island", "polygon" };
+                Json at = Json::array();
+                at.items.push_back(Json::num(H.x)), at.items.push_back(Json::num(H.y));
+                j.set("target", Json::str(V.target < 0 ? "mask" : attr_name((Attr)V.target))), j.set("page", Json::num(H.page)), j.set("erase", Json::boolean_(V.erase));
+                j.set("value", Json::num(V.target < 0 ? 255 : V.value * 255)), j.set("at", at), j.set("by", Json::str(bys[V.fill_by])), j.set("tolerance", Json::num(V.tolerance));
+                V.message = call("fill", j);
+            } else {
+                V.message = "no texel of the model under the pointer";
+            }
+        }
+        return !io.KeyAlt;
+    }
     if (stroking && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
         end();
         return false;
@@ -1940,58 +2140,126 @@ bool take_redraw()
     return r;
 }
 
+namespace {
+/* The polygon overlay: the model's UV polygons on the page as thin lines (a quad's diagonal left out), and the polygon under the pointer filled
+ * while Fill by Polygon is the tool. Colour, alpha and width: layers.view.polygons. */
+void draw_polygons(ImDrawList* d, const Geometry& g, bool pointer_free)
+{
+    const bool pick = V.tool == ViewState::fill && V.fill_by == ViewState::polygon && pointer_free;
+    if (!V.polygons && !pick)
+        return;
+    const std::vector<studio_brush::UvTri>& tris = S.src.pages[S.source_page[V.page]].tris;
+    static std::vector<std::array<uint8_t, 4>> edges;
+    static std::string made_key;
+    static int made_page = -1;
+    static size_t made_n = 0;
+    static unsigned made_serial = ~0u;
+    if (made_key != S.src.key || made_page != V.page || made_n != tris.size() || made_serial != (unsigned)S.src.pages.size()) {
+        made_key = S.src.key, made_page = V.page, made_n = tris.size(), made_serial = (unsigned)S.src.pages.size();
+        edges.clear();
+        std::map<std::array<int, 4>, std::pair<int, int>> seen; /* an edge (ordered corners) -> its first triangle's polygon, how many triangles of that polygon have it */
+        for (const studio_brush::UvTri& t : tris)
+            for (int k = 0; k < 3; k++) {
+                const uint8_t *a = t.uv[k], *b = t.uv[(k + 1) % 3];
+                std::array<int, 4> key = a[0] < b[0] || (a[0] == b[0] && a[1] <= b[1]) ? std::array<int, 4>{ a[0], a[1], b[0], b[1] } : std::array<int, 4>{ b[0], b[1], a[0], a[1] };
+                auto f = seen.find(key);
+                if (f == seen.end()) {
+                    seen[key] = { t.polygon, 1 };
+                    edges.push_back({ (uint8_t)key[0], (uint8_t)key[1], (uint8_t)key[2], (uint8_t)key[3] });
+                } else if (t.polygon >= 0 && f->second.first == t.polygon) {
+                    f->second.second++; /* the diagonal of a quad: two triangles of one polygon */
+                }
+            }
+        std::vector<std::array<uint8_t, 4>> kept;
+        for (const auto& e : edges)
+            if (seen[{ e[0], e[1], e[2], e[3] }].second < 2)
+                kept.push_back(e);
+        edges.swap(kept);
+    }
+    d->PushClipRect(ImVec2(g.x0, g.y0), ImVec2(g.x1, g.y1), true);
+    const float* c = S.src.polygons_colour;
+    auto colour = [&](float alpha) { return IM_COL32((int)(c[0] * 255), (int)(c[1] * 255), (int)(c[2] * 255), (int)(std::min(std::max(alpha, 0.0f), 1.0f) * 255)); };
+    if (V.polygons) {
+        const ImU32 line = colour(S.src.polygons_alpha);
+        for (const auto& e : edges)
+            d->AddLine(ImVec2(g.ox + e[0] * g.scale, g.oy + e[1] * g.scale), ImVec2(g.ox + e[2] * g.scale, g.oy + e[3] * g.scale), line, S.src.polygons_width);
+    }
+    if (pick) {
+        const ImVec2 m = ImGui::GetIO().MousePos;
+        if (m.x >= g.x0 && m.x < g.x1 && m.y >= g.y0 && m.y < g.y1)
+            for (int i : studio_brush::polygon_tris(tris, (int)floorf((m.x - g.ox) / g.scale), (int)floorf((m.y - g.oy) / g.scale))) {
+                ImVec2 q[3];
+                for (int k = 0; k < 3; k++)
+                    q[k] = ImVec2(g.ox + tris[i].uv[k][0] * g.scale, g.oy + tris[i].uv[k][1] * g.scale);
+                d->AddConvexPolyFilled(q, 3, colour(S.src.polygons_hover_alpha));
+                d->AddPolyline(q, 3, colour(1.0f), ImDrawFlags_Closed, std::max(S.src.polygons_width, 1.0f) + 1);
+            }
+    }
+    d->PopClipRect();
+}
+} // namespace
+
 bool viewport(float x0, float y0, float x1, float y1, bool pointer_free)
 {
-    static bool stroking;
+    static bool stroking, shaping; /* shaping: a Rectangle or Line drag from texel (sx, sy) is on */
+    static int sx, sy;
     static float last_u, last_v;
     ImGuiIO& io = ImGui::GetIO();
     TV.valid = false;
     if (!S.open || V.view == ViewState::model || S.stack.pages.empty()) {
+        shaping = false;
         if (stroking)
             call("paint", [] { Json j = Json::object(); j.set("stroke", Json::str("end")); return j; }()), stroking = false;
         return false;
     }
-    float tx0 = V.view == ViewState::split ? x0 + (x1 - x0) * (1 - S.src.view_split) : x0;
+    float tmr[4], ttr[4];
+    split_rects(x0, y0, x1, y1, tmr, ttr);
+    const float tx0 = ttr[0], ty0 = ttr[1];
+    const bool below = S.src.view_split_below;
     V.page = std::min(std::max(V.page, 0), (int)S.stack.pages.size() - 1);
     ImDrawList* d = ImGui::GetBackgroundDrawList();
-    Geometry g = geometry(tx0, y0, x1, y1);
+    Geometry g = geometry(tx0, ty0, x1, y1);
     draw_backdrop(d, g);
     draw_texture(d, g);
+    draw_polygons(d, g, pointer_free && ImGui::GetIO().MousePos.x >= tx0 && ImGui::GetIO().MousePos.y >= ty0);
     TV = { true, g.x0, g.y0, g.x1, g.y1, g.scale, g.ox, g.oy };
     if (V.view == ViewState::split) { /* the divider between the model and the texture: drag to move it */
         const float strip = std::max(6.0f, ImGui::GetFontSize() * 0.5f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
-        ImGui::SetNextWindowPos(ImVec2(tx0 - strip * 0.5f, y0));
-        ImGui::SetNextWindowSize(ImVec2(strip, y1 - y0));
+        const ImVec2 bar = below ? ImVec2(x1 - x0, strip) : ImVec2(strip, y1 - y0);
+        ImGui::SetNextWindowPos(below ? ImVec2(x0, ty0 - strip * 0.5f) : ImVec2(tx0 - strip * 0.5f, y0));
+        ImGui::SetNextWindowSize(bar);
         static bool dragging;
         if (ImGui::Begin("rood-studio split divider", nullptr,
                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar
                     | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-            ImGui::InvisibleButton("##divide", ImVec2(strip, y1 - y0));
+            ImGui::InvisibleButton("##divide", bar);
             const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
             if (hot)
-                ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+                ImGui::SetMouseCursor(below ? ImGuiMouseCursor_ResizeNS : ImGuiMouseCursor_ResizeEW);
             if (ImGui::IsItemActive()) {
                 dragging = true;
-                S.src.view_split = std::min(std::max(1 - (io.MousePos.x - x0) / std::max(x1 - x0, 1.0f), S.src.view_split_min), S.src.view_split_max);
+                const float along = below ? (io.MousePos.y - y0) / std::max(y1 - y0, 1.0f) : (io.MousePos.x - x0) / std::max(x1 - x0, 1.0f);
+                S.src.view_split = std::min(std::max(1 - along, S.src.view_split_min), S.src.view_split_max);
             } else if (dragging) {
                 dragging = false;
                 studio_layers_user_set("layers.view.split", S.src.view_split);
             }
-            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(tx0 - (hot ? 1.5f : 0.5f), y0), ImVec2(tx0 + (hot ? 1.5f : 0.5f), y1), hot ? IM_COL32(110, 170, 255, 220) : IM_COL32(255, 255, 255, 60));
+            const float th = hot ? 1.5f : 0.5f;
+            ImGui::GetWindowDrawList()->AddRectFilled(below ? ImVec2(x0, ty0 - th) : ImVec2(tx0 - th, y0), below ? ImVec2(x1, ty0 + th) : ImVec2(tx0 + th, y1), hot ? IM_COL32(110, 170, 255, 220) : IM_COL32(255, 255, 255, 60));
         }
         ImGui::End();
         ImGui::PopStyleVar(2);
     }
     const ImVec2 m = io.MousePos;
-    const bool inside = m.x >= tx0 && m.x < x1 && m.y >= y0 && m.y < y1;
+    const bool inside = m.x >= tx0 && m.x < x1 && m.y >= ty0 && m.y < y1;
     const bool over = inside && pointer_free;
     float u = (m.x - g.ox) / g.scale, v = (m.y - g.oy) / g.scale;
     if (over && V.tool == ViewState::brush) {
         float r = std::max(V.size * 0.5f, 0.5f) * g.scale;
         d->AddCircle(m, r, IM_COL32(255, 255, 255, 200), 32);
-    } else if (over && V.tool == ViewState::island) {
+    } else if (over && (V.tool == ViewState::fill || V.tool == ViewState::rect || V.tool == ViewState::line)) {
         d->AddCircle(m, 4, IM_COL32(255, 255, 255, 220), 12);
     }
     if (over) { /* wheel zooms about the pointer, middle drag pans */
@@ -1999,7 +2267,7 @@ bool viewport(float x0, float y0, float x1, float y1, bool pointer_free)
             float before = V.zoom;
             V.zoom = std::min(std::max(V.zoom * powf(S.src.view_zoom_step, io.MouseWheel), 0.2f), S.src.view_max_zoom);
             if (V.zoom != before) {
-                Geometry n = geometry(tx0, y0, x1, y1);
+                Geometry n = geometry(tx0, ty0, x1, y1);
                 V.pan[0] += m.x - (n.ox + u * n.scale), V.pan[1] += m.y - (n.oy + v * n.scale);
             }
         }
@@ -2015,14 +2283,67 @@ bool viewport(float x0, float y0, float x1, float y1, bool pointer_free)
         j.set("value", Json::num(V.target < 0 ? 255 : V.value * 255));
         return j;
     };
+    /* Rectangle and Line: the drag's corner texels (Shift: a square, or a line in 45 degree steps), drawn as it goes, painted on release */
+    int ex = (int)floorf(u), ey = (int)floorf(v);
+    if (shaping) {
+        const int dx = ex - sx, dy = ey - sy;
+        if (io.KeyShift && V.tool == ViewState::rect) {
+            const int n = std::max(abs(dx), abs(dy));
+            ex = sx + (dx < 0 ? -n : n), ey = sy + (dy < 0 ? -n : n);
+        } else if (io.KeyShift && V.tool == ViewState::line) {
+            const float step = 0.78539816f, a = roundf(atan2f((float)dy, (float)dx) / step) * step, len = hypotf((float)dx, (float)dy);
+            ex = sx + (int)lroundf(len * cosf(a)), ey = sy + (int)lroundf(len * sinf(a));
+        }
+    }
+    if (shaping && ((V.tool != ViewState::rect && V.tool != ViewState::line) || !layer_ok))
+        shaping = false;
+    if (shaping && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        d->PushClipRect(ImVec2(TV.x0, TV.y0), ImVec2(TV.x1, TV.y1), true);
+        const float* sc = S.src.sync_colour;
+        auto tone = [&](float alpha) { return IM_COL32((int)(sc[0] * 255), (int)(sc[1] * 255), (int)(sc[2] * 255), (int)(std::min(std::max(alpha, 0.0f), 1.0f) * 255)); };
+        const ImU32 fill = tone(S.src.sync_fill + 0.2f), edge = tone(S.src.sync_outline);
+        if (V.tool == ViewState::rect) {
+            const int xa = std::min(sx, ex), xb = std::max(sx, ex), ya = std::min(sy, ey), yb = std::max(sy, ey);
+            const float w = std::max(1.0f, roundf(V.size)), px0 = g.ox + xa * g.scale, py0 = g.oy + ya * g.scale, px1 = g.ox + (xb + 1) * g.scale, py1 = g.oy + (yb + 1) * g.scale;
+            if (!V.outline) {
+                d->AddRectFilled(ImVec2(px0, py0), ImVec2(px1, py1), fill);
+            } else {
+                const float t = std::min(w * g.scale, std::min(px1 - px0, py1 - py0) * 0.5f);
+                d->AddRectFilled(ImVec2(px0, py0), ImVec2(px1, py0 + t), fill), d->AddRectFilled(ImVec2(px0, py1 - t), ImVec2(px1, py1), fill);
+                d->AddRectFilled(ImVec2(px0, py0 + t), ImVec2(px0 + t, py1 - t), fill), d->AddRectFilled(ImVec2(px1 - t, py0 + t), ImVec2(px1, py1 - t), fill);
+            }
+            d->AddRect(ImVec2(px0, py0), ImVec2(px1, py1), edge);
+        } else {
+            d->AddLine(ImVec2(g.ox + (sx + 0.5f) * g.scale, g.oy + (sy + 0.5f) * g.scale), ImVec2(g.ox + (ex + 0.5f) * g.scale, g.oy + (ey + 0.5f) * g.scale), fill, std::max(V.size * g.scale, 1.0f));
+            d->AddLine(ImVec2(g.ox + (sx + 0.5f) * g.scale, g.oy + (sy + 0.5f) * g.scale), ImVec2(g.ox + (ex + 0.5f) * g.scale, g.oy + (ey + 0.5f) * g.scale), edge, 1.0f);
+        }
+        d->PopClipRect();
+    } else if (shaping) { /* released: one paint call, one undo step */
+        shaping = false;
+        Json j = base();
+        Json c = Json::array();
+        if (V.tool == ViewState::rect) {
+            for (int k : { std::min(sx, ex), std::min(sy, ey), std::max(sx, ex), std::max(sy, ey) })
+                c.items.push_back(Json::num(k));
+            j.set("rect", c), j.set("outline", Json::boolean_(V.outline)), j.set("width", Json::num(std::max(1.0f, roundf(V.size))));
+        } else {
+            for (int k : { sx, sy, ex, ey })
+                c.items.push_back(Json::num(k));
+            j.set("line", c), j.set("width", Json::num(V.size));
+        }
+        call("paint", j);
+    }
     if (over && V.tool != ViewState::off && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !io.KeyAlt) {
         if (!layer_ok) {
             V.message = "add a layer first (Add in the Layers panel)";
-        } else if (V.tool == ViewState::island) {
+        } else if (V.tool == ViewState::rect || V.tool == ViewState::line) {
+            shaping = true, sx = (int)floorf(u), sy = (int)floorf(v);
+        } else if (V.tool == ViewState::fill) {
             Json j = base();
             Json at = Json::array();
             at.items.push_back(Json::num(floorf(u))), at.items.push_back(Json::num(floorf(v)));
-            j.set("island", at);
+            static const char* const bys[] = { "region", "island", "polygon" };
+            j.set("at", at), j.set("by", Json::str(bys[V.fill_by])), j.set("tolerance", Json::num(V.tolerance));
             call("fill", j);
         } else {
             Json j = base();
@@ -2044,14 +2365,15 @@ bool viewport(float x0, float y0, float x1, float y1, bool pointer_free)
         stroking = false;
     }
     /* the pointer is the texture view's where it is over it (the model's camera stays still) */
-    return inside || stroking;
+    return inside || stroking || shaping;
 }
 
-bool texture_start(float x0, float x1, float* texture_x0)
+bool texture_area(float x0, float y0, float x1, float y1, float rect[4])
 {
+    float m[4];
     if (!S.open || V.view == ViewState::model)
         return false;
-    *texture_x0 = V.view == ViewState::split ? x0 + (x1 - x0) * (1 - S.src.view_split) : x0;
+    split_rects(x0, y0, x1, y1, m, rect);
     return true;
 }
 
@@ -2114,17 +2436,18 @@ void hover_sync(float x0, float y0, float x1, float y1, bool pointer_free)
 {
     H.on = false, H.region = 0;
     ImGuiIO& io = ImGui::GetIO();
-    float tx0 = 0;
-    const bool tex = texture_start(x0, x1, &tx0) && TV.valid && V.page >= 0 && V.page < (int)S.stack.pages.size();
+    float tr[4], mr[4];
+    split_rects(x0, y0, x1, y1, mr, tr);
+    const float tx0 = tr[0], ty0 = tr[1];
+    float tq[4];
+    const bool tex = texture_area(x0, y0, x1, y1, tq) && TV.valid && V.page >= 0 && V.page < (int)S.stack.pages.size();
     if (!S.open || S.stack.pages.empty() || !pointer_free || io.WantCaptureMouse) {
         studio_layers_mark(-1, 0, 0, 0, false, nullptr);
         return;
     }
-    const float mx1 = V.view == ViewState::split ? tx0 : x1;
     const ImVec2 m = io.MousePos;
-    const bool in_y = m.y >= y0 && m.y < y1;
-    const bool in_model = V.view != ViewState::texture && in_y && m.x >= x0 && m.x < mx1;
-    const bool in_tex = tex && in_y && m.x >= tx0 && m.x < x1;
+    const bool in_model = V.view != ViewState::texture && m.y >= mr[1] && m.y < mr[3] && m.x >= mr[0] && m.x < mr[2];
+    const bool in_tex = tex && m.y >= ty0 && m.y < tr[3] && m.x >= tx0 && m.x < tr[2];
     const bool split = V.view == ViewState::split;
     ImDrawList* d = ImGui::GetForegroundDrawList();
     if (in_model) {
@@ -2185,7 +2508,7 @@ void hover_sync(float x0, float y0, float x1, float y1, bool pointer_free)
                 const std::vector<studio_brush::Texel> dab = studio_brush::dab_2d(u, v, V.size, V.hardness, 1.0f);
                 for (const studio_brush::Texel& t : dab)
                     cover[(size_t)t.y * PAGE + t.x] = (uint8_t)t.cover;
-                d->PushClipRect(ImVec2(x0, y0), ImVec2(tx0, y1), true);
+                d->PushClipRect(ImVec2(mr[0], mr[1]), ImVec2(mr[2], mr[3]), true);
                 auto colour = [&](int px_x, int px_y) -> ImU32 { /* 0: not a pixel of the brush's texels */
                     const studio_locate::PixelTexel& t = (*px)[(size_t)(px_y - rect[1]) * rect[2] + (px_x - rect[0])];
                     if (t.page != ps.page || t.clut != ps.clut || t.mesh < 0 || !(mask >> t.mesh & 1))
@@ -2193,8 +2516,8 @@ void hover_sync(float x0, float y0, float x1, float y1, bool pointer_free)
                     const int c = cover[(size_t)t.y * PAGE + t.x];
                     return c ? sync_colour(S.src.sync_fill * (0.35f + 0.65f * c / 255.0f)) : 0;
                 };
-                const int ya = std::max(rect[1], (int)floorf(y0)), yb = std::min(rect[1] + rect[3], (int)ceilf(y1));
-                const int xa = std::max(rect[0], (int)floorf(x0)), xb = std::min(rect[0] + rect[2], (int)ceilf(tx0));
+                const int ya = std::max(rect[1], (int)floorf(mr[1])), yb = std::min(rect[1] + rect[3], (int)ceilf(mr[3]));
+                const int xa = std::max(rect[0], (int)floorf(mr[0])), xb = std::min(rect[0] + rect[2], (int)ceilf(mr[2]));
                 for (int yy = ya; yy < yb; yy++) {
                     int xx = xa;
                     while (xx < xb) {
@@ -2231,7 +2554,13 @@ bool keys()
     else if (pressed(S.src.key_eraser, false))
         V.tool = ViewState::brush, V.erase = true;
     else if (pressed(S.src.key_fill, false))
-        V.tool = ViewState::island;
+        V.tool = ViewState::fill;
+    else if (pressed(S.src.key_rect, false))
+        V.tool = ViewState::rect;
+    else if (pressed(S.src.key_line, false))
+        V.tool = ViewState::line;
+    else if (pressed(S.src.key_polygons, false))
+        V.polygons = !V.polygons;
     else if (pressed(S.src.key_pointer, false))
         V.tool = ViewState::off;
     else if (pressed(S.src.key_mask, false))
@@ -2396,12 +2725,17 @@ void panel(bool paint_tools)
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("What the Texture view shows outside the model's textures.");
             }
-            const std::string label = key_label("Transparency", S.src.key_transparency);
-            same_line_if_fits(ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
-            if (ImGui::Checkbox((label + "##transparency").c_str(), &S.src.view_transparency))
+            const std::string tlabel = key_label("Transparency", S.src.key_transparency);
+            same_line_if_fits(ImGui::CalcTextSize(tlabel.c_str()).x + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
+            if (ImGui::Checkbox((tlabel + "##transparency").c_str(), &S.src.view_transparency))
                 studio_layers_user_set("layers.view.transparency", S.src.view_transparency ? 1 : 0);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s: texels the game leaves clear (colour 0) as a checker, not the backdrop. They paint like any other texel.", label.c_str());
+                ImGui::SetTooltip("%s: texels the game leaves clear (colour 0) as a checker, not the backdrop. They paint like any other texel.", tlabel.c_str());
+            const std::string label = key_label("Polygons", S.src.key_polygons);
+            same_line_if_fits(ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
+            ImGui::Checkbox((label + "##polygons").c_str(), &V.polygons);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s: the model's UV polygons as thin lines over the Texture view (Texture and the texture half of Split).", label.c_str());
         }
         // the brush bar
         ImGui::Separator();
@@ -2423,7 +2757,9 @@ void panel(bool paint_tools)
         } tool_radios[] = {
             { "Pointer", "Tool off: left orbits the model.", &S.src.key_pointer, ViewState::off },
             { "Brush", "Paints with the brush (mode Add).", &S.src.key_brush, ViewState::brush },
-            { "Fill island", "Fills the UV island under the pointer (Texture or Split).", &S.src.key_fill, ViewState::island },
+            { "Fill", "Bucket fill by Region, Island or Polygon (the choice below).", &S.src.key_fill, ViewState::fill },
+            { "Rectangle", "Drag corner to corner on the Texture view (Shift: a square).", &S.src.key_rect, ViewState::rect },
+            { "Line", "Drag from end to end on the Texture view, as wide as Size (Shift: 45 degree steps).", &S.src.key_line, ViewState::line },
         };
         for (const auto& r : tool_radios) {
             const std::string label = key_label(r.name, *r.key);
@@ -2436,8 +2772,38 @@ void panel(bool paint_tools)
                 ImGui::SetTooltip("%s%s", label.c_str(), (std::string(": ") + r.about).c_str());
         }
         V.tool = (decltype(V.tool))tool;
-        if (V.tool == ViewState::island && V.view == ViewState::model)
-            ImGui::TextColored(ImVec4(1, 0.8f, 0.4f, 1), "Fill island works on the Texture view: switch to Texture or Split.");
+        if (V.tool == ViewState::fill) {
+            static const char* const by_names[] = { "Region", "Island", "Polygon" };
+            ImGui::TextDisabled("Fill by");
+            for (int k = 0; k < 3; k++) {
+                ImGui::SameLine();
+                int by = V.fill_by;
+                if (ImGui::RadioButton((std::string(by_names[k]) + "##fill_by").c_str(), &by, k))
+                    V.fill_by = (decltype(V.fill_by))by;
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", k == 0 ? "The connected texels whose value matches the clicked one, stopping at the edge of the UV islands: click inside a drawn box to fill the box."
+                                        : k == 1 ? "The whole UV island under the pointer."
+                                                 : "The one polygon (triangle or quad) under the pointer.");
+            }
+            if (V.fill_by == ViewState::region) {
+                ImGui::SetNextItemWidth(-unit * 5);
+                ImGui::SliderInt("Tolerance", &V.tolerance, 0, 255);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Region fill: how far (0..255) a texel's value may differ from the clicked one.");
+            }
+        } else if (V.tool == ViewState::rect) {
+            ImGui::TextDisabled("Shape");
+            ImGui::SameLine();
+            if (ImGui::RadioButton("Filled##rect_mode", !V.outline))
+                V.outline = false;
+            ImGui::SameLine();
+            if (ImGui::RadioButton("Outline##rect_mode", V.outline))
+                V.outline = true;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("An outline is as wide as Size, in texels.");
+        }
+        if ((V.tool == ViewState::rect || V.tool == ViewState::line) && V.view == ViewState::model)
+            ImGui::TextColored(ImVec4(1, 0.8f, 0.4f, 1), "Rectangle and Line draw on the Texture view: switch to Texture or Split.");
         else if (V.tool == ViewState::brush && V.view != ViewState::texture)
             ImGui::TextDisabled("Left paints the model; Alt+left orbits, middle pans, wheel zooms.");
         if (V.view != ViewState::texture) {

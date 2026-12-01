@@ -57,7 +57,7 @@ Under **View** choose where you paint:
 
 - **Model**: you brush straight on the model.
 - **Texture**: you brush on the flat texture page, nearest pixel (the textures are small; a size 1 brush is one pixel).
-- **Split**: both side by side. Drag the line between them to give one more room. Painting in either shows in both.
+- **Split**: the model on top and the texture below it. Drag the line between them up or down to give one more room (`layers.view.split_layout` `right` puts them side by side instead). Painting in either shows in both.
 
 If the model has several texture pages, a **Page** list appears. The Texture view shows the page you pick there.
 
@@ -69,11 +69,19 @@ Under **Brush paints**, pick **Mask**. Under **Tool**, pick **Brush** (the tool 
 
 The other brush settings: **Hardness** (how much of the brush is at full strength; low is soft-edged), **Flow** (how strongly a pass paints), **Add** or **Erase** (erase takes the mask away). **Fill the page** sets the whole page's mask in one click (or, in Erase, clears it).
 
-**Hotkeys** (Photoshop's; `layers.keys` in the studio data): **B** the brush (Add), **E** the eraser (the brush in Erase), **G** Fill island, **V** the pointer (tool Off: plain left orbits), **Q** Show mask (see below), **X** Transparency (see below), **[** and **]** make the brush smaller and larger (Size on the Texture view, Radius on the Model view; in Split, the half the pointer is on; `layers.keys.size_step` times each press). The panel shows the key next to each tool ("Brush (B)"). The keys do nothing while a text field has focus (the layer Name) or with Ctrl or Alt held.
+**Hotkeys** (Photoshop's; `layers.keys` in the studio data): **B** the brush (Add), **E** the eraser (the brush in Erase), **G** Fill, **U** Rectangle, **L** Line, **W** the polygon overlay, **V** the pointer (tool Off: plain left orbits), **Q** Show mask (see below), **X** Transparency (see below), **[** and **]** make the brush smaller and larger (Size on the Texture view, Radius on the Model view; in Split, the half the pointer is on; `layers.keys.size_step` times each press). The panel shows the key next to each tool ("Brush (B)"). The keys do nothing while a text field has focus (the layer Name) or with Ctrl or Alt held.
 
 **Seeing the same pixel in both halves (Split).** Hover the model and the texture half outlines the texel under the pointer (the texture does not scroll or zoom); hover the texture and every place that texel lands on the model is marked. While painting, the texture half tints the texels under the model brush, and the model half tints the pixels of the texels under the texture brush. Colours: `layers.sync`, `locate.sync`.
 
-To fill a whole piece in one click, pick the **Fill island** tool and click the piece (a buckle, a strap, a plate) in the **Texture** view. An island is a connected piece of the texture. Fill island only works in the Texture or Split view; in the Model view the panel tells you to switch.
+**Rectangle (U)** and **Line (L)** draw on the Texture view (and the texture half of Split). Drag corner to corner for a rectangle (Shift makes a square) and pick **Filled** or **Outline** (the outline is as wide as **Size**); drag end to end for a line (as wide as Size, with the brush's Hardness and Flow; Shift snaps it to 45 degree steps). A preview follows the pointer and the whole shape is one undo step. They paint whatever **Brush paints** says (the mask or an attribute), in Add or Erase.
+
+**Fill (G)** is a bucket. Pick what it fills under **Fill by**:
+
+- **Region** (the default): the connected texels around the one you click whose value is the same as the clicked one's (**Tolerance** lets close values count too), stopping at the edge of the UV islands. Draw a box outline with Rectangle, click inside it, and the box fills. Works on the Texture view and, with the texel under the pointer as the start, on the Model view.
+- **Island**: the whole connected piece of the texture (a buckle, a strap, a plate).
+- **Polygon**: the single polygon under the pointer (a triangle, or a whole quad where the model's face is a quad).
+
+**Polygons (W)** in the view controls draws the model's UV polygons as thin lines over the Texture view, so you can see which pieces a Polygon fill or a shape lands on. With Fill by Polygon the polygon under the pointer is highlighted.
 
 The mask only shows up once the layer has values. To see it straight away, turn on **ID colours** (see below).
 
@@ -153,7 +161,7 @@ If the model's id changes, or the stack's pages do not match what the model show
 
 - **Frame swaps are not all baked.** Some textures change while a model animates (Ashley's mouth: the game copies other pictures over part of the page). Each of those pictures is a separate texture to the game. A bake writes the maps for the frame the studio is showing; the other frames are not painted, and rood-studio does not run these animations. Paint such a part and check it in the game.
 - **The in-game studio has no painting.** The Studio window inside the game shows the Material layers list and properties (add, presets, modes, undo, save) but no brush, views or fill: painting is in rood-studio only.
-- **Fill island needs the Texture or Split view.** On the Model view, fill a piece by painting it, or switch to Split.
+- **Rectangle and Line need the Texture or Split view.** On the Model view use the brush or Fill.
 - No base colour. The game's texture colour is never changed.
 
 ## Detail editors: PhotoCraft and Aseprite, one layer at a time
