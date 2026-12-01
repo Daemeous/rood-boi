@@ -644,7 +644,12 @@ suites = ["material_smoke", "paint_roundtrip_smoke", "studio_layers_smoke"]
 # ---- the model studio (in-game and rood-studio) ----
 [[rule]]
 paths = ["pc/src/studio.h", "pc/src/studio_stage.h", "pc/assets/studio/*"]
-suites = ["studio_smoke", "rood_studio_smoke", "open_in_studio_smoke", "studio_layers_smoke", "studio_names_smoke"]
+suites = ["studio_smoke", "rood_studio_smoke", "open_in_studio_smoke", "studio_layers_smoke", "studio_names_smoke", "studio_lights_smoke"]
+
+# the studio's light setups (looks' lights, the pointer light) and the light list they join
+[[rule]]
+paths = ["pc/src/lights.cpp", "pc/tests/studio_lights_smoke.py"]
+suites = ["studio_lights_smoke"]
 
 [[rule]]
 paths = ["pc/tests/studio_names_smoke.py", "pc/src/ui/item_names.*"]

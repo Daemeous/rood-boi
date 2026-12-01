@@ -17,6 +17,7 @@
 #include "studio_stage.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -609,6 +610,12 @@ bool clean_seen;     // that render has begun
 std::string look_name = "neutral";
 // The plane's background (0xBBGGRR), the colour the lit floor has far away: the look's `horizon` (r, g, b 0..255), else its `horizon_gain` times the stage's grey (the
 // light's gain on the floor: 1 for ambient light only), else stage.plane.horizon_gain.
+// The stage's grey (0..255): the look's own `stage_grey` (a dark floor for the strips), else stage.grey.
+float stage_grey()
+{
+    const Json* g = at("looks." + look_name + ".stage_grey");
+    return g && g->type == Json::Number ? (float)g->number : num("stage.grey", 95);
+}
 bool plane_horizon(int* rgb)
 {
     if (const Json* h = at("looks." + look_name + ".horizon")) {
@@ -618,7 +625,7 @@ bool plane_horizon(int* rgb)
         return true;
     }
     float gain = num("looks." + look_name + ".horizon_gain", num("stage.plane.horizon_gain", 1));
-    int level = (int)fminf(255.0f, fmaxf(0.0f, num("stage.grey", 95) * gain + 0.5f));
+    int level = (int)fminf(255.0f, fmaxf(0.0f, stage_grey() * gain + 0.5f));
     *rgb = level | level << 8 | level << 16;
     return true;
 }
@@ -933,6 +940,93 @@ void remove_render()
     render_state.applied_aa.clear();
 }
 
+// ---------------------------------------------------------------- the look's lights
+//
+// A look may carry lights of its own (looks.<name>.lights: softboxes, key, fill and rim lights) and every look has the pointer light
+// (pointer_light: a light that follows the pointer while its key is held, or always with `on`). They are the room's light list's (lights.cpp
+// pc_lights_studio): ray-traced and shaded like the game's own, so a polished surface mirrors a rect light as a crisp shape and a rough one
+// smears it. Placed about the model: azimuth in degrees from the side the camera first looks from (positive towards the viewer's left, as
+// the sun's azimuth turns), elevation above the floor, distance, size and reach in model radii (the box's half diagonal), so the same look
+// suits a dagger and a dragon. They go round with the turntable's light angle (turntable: false keeps one still).
+int studio_light_count;                  // the lights handed to the renderers by the last render (the look's and the pointer's)
+float model_reach;                       // the model's box's half diagonal, world units (0: not measured)
+struct PointerLight {
+    bool active = false, have = false;  // lit now; the world point under the pointer is known
+    float at[3] = { 0, 0, 0 };
+} pointer_light;
+float default_view_yaw();
+// One look light (or the pointer's) from its data; false when it is off.
+bool studio_light_of(const Json& j, const float target[3], float reach, float floor_y, float turn, const float* at_world, pc_studio_light* out)
+{
+    auto number = [&](const char* k, float fb) { const Json* v = j.get(k); return v && v->type == Json::Number ? (float)v->number : fb; };
+    auto on = [&](const char* k, bool fb) { const Json* v = j.get(k); return v && v->type == Json::Bool ? v->boolean : v && v->type == Json::Number ? v->number != 0 : fb; };
+    auto triple = [&](const char* k, float fb, float* o) {
+        const Json* v = j.get(k);
+        for (int i = 0; i < 3; i++)
+            o[i] = v && v->type == Json::Array && v->items.size() >= 3 ? (float)v->items[i].number : fb;
+    };
+    if (!on("enabled", true))
+        return false;
+    memset(out, 0, sizeof *out);
+    const Json* t = j.get("type");
+    out->type = t && t->type == Json::String ? (t->string == "rect" ? 2 : t->string == "spot" ? 1 : 0) : 0;
+    float reach_u = fmaxf(reach, 1.0f);
+    if (at_world)
+        memcpy(out->position, at_world, sizeof out->position);
+    else {
+        float az = number("azimuth", 0) + (on("turntable", true) ? turn : 0) + num("model.facing", 0) * 360.0f / 4096 + default_view_yaw() + 180.0f;
+        float el = number("elevation", 30) * PI_F / 180, a = az * PI_F / 180;
+        float d[3] = { cosf(el) * sinf(a), -sinf(el), cosf(el) * cosf(a) }; // toward the light (the sun's convention)
+        float dist = number("distance", 3) * reach_u;
+        for (int k = 0; k < 3; k++)
+            out->position[k] = target[k] + d[k] * dist;
+        out->position[1] = fminf(out->position[1], floor_y - 0.02f * reach_u); // (never under the floor)
+    }
+    float to[3], len = 0;
+    for (int k = 0; k < 3; k++)
+        to[k] = target[k] - out->position[k], len += to[k] * to[k];
+    len = sqrtf(len);
+    for (int k = 0; k < 3; k++)
+        out->direction[k] = len > 1e-4f ? to[k] / len : (k == 1);
+    float rgb[3];
+    triple("color", 1.0f, rgb);
+    for (int k = 0; k < 3; k++)
+        out->color[k] = rgb[k];
+    out->intensity = number("intensity", 1);
+    out->radius = number("radius", 6) * reach_u;
+    const Json* sz = j.get("size");
+    out->size[0] = (sz && sz->type == Json::Array && sz->items.size() >= 2 ? (float)sz->items[0].number : 1.0f) * reach_u;
+    out->size[1] = (sz && sz->type == Json::Array && sz->items.size() >= 2 ? (float)sz->items[1].number : 1.0f) * reach_u;
+    out->cone = number("cone", 45), out->inner = number("inner", 0);
+    out->shadows = on("shadows", false) ? 1 : 0;
+    return out->intensity > 0;
+}
+void apply_studio_lights(const Json* look)
+{
+    std::vector<pc_studio_light> list;
+    const float target[3] = { camera.target[0], camera.target[1], camera.target[2] };
+    const float floor_y = have_centre ? centre[1] : 0.0f;
+    const float reach = model_reach > 1 ? model_reach : 150.0f;
+    pc_studio_light one;
+    if (look)
+        if (const Json* lights = look->get("lights"); lights && lights->type == Json::Array)
+            for (const Json& j : lights->items)
+                if (j.type == Json::Object && studio_light_of(j, target, reach, floor_y, light_angle, nullptr, &one))
+                    list.push_back(one);
+    if (pointer_light.active && pointer_light.have)
+        if (const Json* base = at("pointer_light")) {
+            Json merged = *base;
+            if (look)
+                if (const Json* over = look->get("pointer_light"))
+                    for (const auto& m : over->members)
+                        merged.set(m.first.c_str(), m.second);
+            if (studio_light_of(merged, target, reach, floor_y, 0, pointer_light.at, &one))
+                list.push_back(one);
+        }
+    studio_light_count = (int)list.size();
+    pc_lights_studio(list.data(), (int)list.size());
+}
+
 // The look's room settings (room_settings.cpp's keys) as a transient layer over the room's, the sun and sky, the fog.
 void apply_look()
 {
@@ -953,6 +1047,7 @@ void apply_look()
         env.set("sky", *s);
     pc_env_studio(prefab::json_write(env).c_str());
     pc_room_look_clear();
+    apply_studio_lights(look);
     if (const Json* room = look->get("room"))
         for (const auto& m : room->members)
             if (m.second.type == Json::Number)
@@ -975,6 +1070,8 @@ void remove_look()
     if (!looks_applied)
         return;
     pc_env_studio(nullptr);
+    pc_lights_studio(nullptr, 0);
+    studio_light_count = 0;
     pc_room_look_clear();
     pc_fog_global = saved_fog_global;
     pc_occlusion = saved_occlusion;
@@ -1019,6 +1116,7 @@ void put_camera()
         eye[k] = camera.target[k] - f[k] * d;
     pc_editor_photo_set(eye, yaw, pitch, 0, camera.fov);
 }
+float default_view_yaw() { return current && current->kind == "weapon" ? num("camera.weapon_yaw", 90) : num("camera.yaw", 20); }
 void read_camera_defaults()
 {
     camera.yaw = current && current->kind == "weapon" ? num("camera.weapon_yaw", 90) : num("camera.yaw", 20);
@@ -1036,6 +1134,7 @@ void fit_camera()
     for (int k = 0; k < 3; k++)
         mid[k] = (lo[k] + hi[k]) * 0.5f, half[k] = (hi[k] - lo[k]) * 0.5f;
     float radius = sqrtf(half[0] * half[0] + half[1] * half[1] + half[2] * half[2]);
+    model_reach = radius;
     float margin = num("camera.fit", 1.25f);
     camera.target[0] = mid[0], camera.target[1] = mid[1], camera.target[2] = mid[2];
     camera.distance = fmaxf(radius * margin / sinf(camera.fov * 0.5f * PI_F / 180), num("camera.min_distance", 40));
@@ -1243,6 +1342,67 @@ PickedTexel pick_at(float px, float py)
     texture_of(r.pick.page, r.pick.clut, r.pick.x, r.pick.y, &r.key, &r.lx, &r.ly);
     return r;
 }
+// The world point under window pixel (x, y) on the plane through the camera's target square to the view (the pointer light's place, before its lift
+// toward the camera). The picture's own projection gives the pixels a world step makes, so the picture's shift and zoom are included.
+bool pointer_world(float x, float y, float out[3])
+{
+    if (!capture.view.valid || model_reach <= 0)
+        return false;
+    float yaw = (camera.yaw + num("model.facing", 0) * 360.0f / 4096) * PI_F / 180, pitch = -camera.elevation * PI_F / 180, f[3];
+    forward(yaw, pitch, f);
+    float r[3] = { f[2], 0, -f[0] }, rl = sqrtf(r[0] * r[0] + r[2] * r[2]);
+    for (float& v : r)
+        v /= rl > 1e-6f ? rl : 1;
+    const float u[3] = { r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0] };
+    const float step = model_reach;
+    float c[3] = { camera.target[0], camera.target[1], camera.target[2] }, pc[2], pr[2], pu[2];
+    float wr[3], wu[3];
+    for (int k = 0; k < 3; k++)
+        wr[k] = c[k] + r[k] * step, wu[k] = c[k] + u[k] * step;
+    if (!studio_locate::project(capture.view, c, pc, nullptr) || !studio_locate::project(capture.view, wr, pr, nullptr) || !studio_locate::project(capture.view, wu, pu, nullptr))
+        return false;
+    const float ar[2] = { pr[0] - pc[0], pr[1] - pc[1] }, au[2] = { pu[0] - pc[0], pu[1] - pc[1] };
+    const float det = ar[0] * au[1] - ar[1] * au[0];
+    if (fabsf(det) < 1e-6f)
+        return false;
+    const float dx = x - pc[0], dy = y - pc[1];
+    const float a = (dx * au[1] - dy * au[0]) / det, b = (ar[0] * dy - ar[1] * dx) / det;
+    for (int k = 0; k < 3; k++)
+        out[k] = c[k] + (r[k] * a + u[k] * b) * step;
+    return true;
+}
+// Puts the pointer light at the pixel (lifted toward the camera by pointer_light.lift model radii); true when it moved.
+bool pointer_light_to(float x, float y)
+{
+    float w[3];
+    if (!pointer_world(x, y, w))
+        return false;
+    float yaw = (camera.yaw + num("model.facing", 0) * 360.0f / 4096) * PI_F / 180, pitch = -camera.elevation * PI_F / 180, f[3];
+    forward(yaw, pitch, f);
+    float lift = num("pointer_light.lift", 0.6f) * model_reach, d = 0;
+    for (int k = 0; k < 3; k++) {
+        w[k] -= f[k] * lift;
+        d += (w[k] - pointer_light.at[k]) * (w[k] - pointer_light.at[k]);
+    }
+    bool moved = !pointer_light.have || d > 0.01f;
+    memcpy(pointer_light.at, w, sizeof w);
+    pointer_light.have = true;
+    return moved;
+}
+// The pointer light each frame: lit while its key is held or `pointer_light.on`, following the pointer over the picture.
+void pointer_light_update(const ImGuiIO& io, bool pointer_in_picture)
+{
+    const Json* key = at("pointer_light.key");
+    bool held = false;
+    if (key && key->type == Json::String && key->string.size() == 1 && isalpha((unsigned char)key->string[0]) && !io.WantTextInput)
+        held = ImGui::IsKeyDown((ImGuiKey)(ImGuiKey_A + (toupper((unsigned char)key->string[0]) - 'A')));
+    bool active = flag("pointer_light.on") || held, changed = active != pointer_light.active;
+    pointer_light.active = active;
+    if (active && pointer_in_picture && !io.WantCaptureMouse)
+        changed |= pointer_light_to(io.MousePos.x, io.MousePos.y);
+    if (changed)
+        request();
+}
 ImU32 marker_colour(const char* path, float alpha_scale, const char* alpha_path, float alpha_fallback)
 {
     float c[3] = { 255, 60, 200 };
@@ -1376,7 +1536,7 @@ void studio_render()
         c.ring_max = num("stage.plane.ring_max", 700), c.ring_growth = num("stage.plane.ring_growth", 0.35f);
         c.facet_growth = num("stage.plane.facet_growth", 0.05f);
     }
-    c.grey = (int)num("stage.grey", 95), c.facet = num("stage.facet", 400);
+    c.grey = (int)stage_grey(), c.facet = num("stage.facet", 400);
     c.floor_step = num("stage.floor_step", 450), c.wall_step = num("stage.wall_step", 800);
     c.actor_light = (int)num("stage.actor_light", 0x808080);
     c.hide_others = 1;
@@ -1696,6 +1856,9 @@ std::string state_json()
             + "," + jnum(hi[2]) + "]}";
     if (&pc_gi_progress_target)
         j += ",\"progress\":{\"samples\":" + std::to_string(pc_gi_progress_count) + ",\"target\":" + std::to_string(pc_gi_progress_target) + "}";
+    j += ",\"lights\":" + std::to_string(studio_light_count);
+    j += std::string(",\"pointer_light\":{\"on\":") + (flag("pointer_light.on") ? "true" : "false") + ",\"active\":" + (pointer_light.active ? "true" : "false") + ",\"at\":["
+        + jnum(pointer_light.at[0]) + "," + jnum(pointer_light.at[1]) + "," + jnum(pointer_light.at[2]) + "]}";
     j += ",\"turntable\":{\"model_angle\":" + jnum(model_angle) + ",\"light_angle\":" + jnum(light_angle) + ",\"running\":";
     j += turntable_running() ? "true}" : "false}";
     if (app_mode) {
@@ -1868,6 +2031,7 @@ extern "C" void pc_studio_overlay(void)
             picked = p;
         }
     }
+    pointer_light_update(io, in_view);
     ImDrawList* d = ImGui::GetForegroundDrawList();
     locate_update();
     if (located.on)
@@ -1911,6 +2075,26 @@ bool rows(Json& node, const std::string& path, int depth)
                 v.number = f, changed = true;
         } else if (v.type == Json::Bool) {
             changed |= ImGui::Checkbox(key, &v.boolean);
+        } else if (v.type == Json::Array && !v.items.empty() && v.items[0].type == Json::Object) {
+            if (ImGui::TreeNodeEx(key, ImGuiTreeNodeFlags_DefaultOpen)) {
+                for (size_t i = 0; i < v.items.size(); i++) {
+                    const Json* kind = v.items[i].get("type");
+                    std::string label = std::to_string(i + 1) + (kind && kind->type == Json::String ? " " + kind->string : std::string());
+                    ImGui::PushID((int)i);
+                    if (ImGui::TreeNode(label.c_str())) {
+                        changed |= rows(v.items[i], path + key + ".", depth + 1);
+                        ImGui::TreePop();
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::TreePop();
+            }
+        } else if (v.type == Json::Array && v.items.size() == 2 && v.items[0].type == Json::Number) {
+            float c[2] = { (float)v.items[0].number, (float)v.items[1].number };
+            if (ImGui::DragFloat2(key, c, 0.01f)) {
+                v.items[0].number = c[0], v.items[1].number = c[1];
+                changed = true;
+            }
         } else if (v.type == Json::Array && v.items.size() == 3 && v.items[0].type == Json::Number) {
             float c[3] = { (float)v.items[0].number, (float)v.items[1].number, (float)v.items[2].number };
             if (ImGui::ColorEdit3(key, c, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR)) {
@@ -1920,6 +2104,11 @@ bool rows(Json& node, const std::string& path, int depth)
             }
         } else if (v.type == Json::String && m.first == "about") {
             ImGui::TextDisabled("%s", v.string.c_str());
+        } else if (v.type == Json::String && m.first == "type") { // a light's kind
+            static const char* const kinds[] = { "point", "spot", "rect" };
+            int k = v.string == "rect" ? 2 : v.string == "spot" ? 1 : 0;
+            if (ImGui::Combo(key, &k, "point\0spot\0rect\0"))
+                v.string = kinds[k], changed = true;
         }
     }
     return changed;
@@ -1978,6 +2167,20 @@ static void controls_body()
             if (ImGui::Combo("Look", &selected, names.c_str()) && selected < n) {
                 look_name = looks->members[(size_t)selected].first;
                 request();
+            }
+            if (const Json* about = at("looks." + look_name + ".about"); about && about->type == Json::String)
+                ImGui::TextDisabled("%s", about->string.c_str());
+        }
+        {
+            bool on = flag("pointer_light.on");
+            if (ImGui::Checkbox("Pointer light", &on)) {
+                set_at("pointer_light.on", Json::boolean_(on));
+                request();
+            }
+            if (ImGui::IsItemHovered()) {
+                const Json* key = at("pointer_light.key");
+                ImGui::SetTooltip("A light that follows the pointer over the picture: always with this on, or while %s is held (pointer_light in the studio data: colour, intensity, reach, lift)",
+                    key && key->type == Json::String && !key->string.empty() ? key->string.c_str() : "its key");
             }
         }
         // the camera
@@ -2064,7 +2267,7 @@ static void controls_body()
         bool changed = false;
         if (ImGui::CollapsingHeader("Stage, camera and look values")) {
             Json& root = cfg();
-            for (const char* group : { "window", "stage", "camera", "model", "animation", "turntable", "backdrop", "locate" })
+            for (const char* group : { "window", "stage", "camera", "model", "animation", "turntable", "backdrop", "locate", "pointer_light" })
                 if (Json* g = root.get(group))
                     if (ImGui::TreeNode(group)) {
                         changed |= rows(*g, std::string(group) + ".", 1);
@@ -2688,6 +2891,22 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
             light_angle = wrap360(v);
         if (entered)
             request();
+    } else if (action == "pointer_light") {
+        // {on: the light follows the pointer always (the data pointer_light.on); x, y: put it where window pixel (x, y) is (what the pointer would do; for tests);
+        //  clear: forget the place}; the key held does the same by hand
+        if (const Json* v = p.get("on"))
+            set_at("pointer_light.on", Json::boolean_(v->type == Json::Bool ? v->boolean : v->number != 0));
+        float x, y;
+        pointer_light.active = flag("pointer_light.on");
+        if (number("x", &x) && number("y", &y)) {
+            if (!pointer_light_to(x, y))
+                if (!pointer_light.have)
+                    why = "no place for the light yet: the model is not drawn";
+        }
+        if (const Json* c = p.get("clear"); c && (c->type == Json::Bool ? c->boolean : c->number != 0))
+            pointer_light.have = false;
+        if (entered)
+            request();
     } else if (action == "live") {
         // live {kind, id}: for tests: the model built once in the game as it runs (not held), by the same scene the renders build; the game's own frames then
         // play it (live_dump writes what the renderer draws of it, frame by frame)
@@ -2869,7 +3088,7 @@ extern "C" int pc_studio_rpc(const char* params_text, char* out, int size)
         else
             request();
     } else if (action != "state") {
-        why = "action: state, enter, leave, summon (kind and id, or key), open, launch_app, clear, camera, look, turntable, backdrop, locate, pick, picked, get, list, names";
+        why = "action: state, enter, leave, summon (kind and id, or key), open, launch_app, clear, camera, look, turntable, pointer_light, backdrop, locate, pick, picked, get, list, names";
     }
     if (!why.empty()) {
         snprintf(out, (size_t)size, "%s", why.c_str());
@@ -2917,7 +3136,7 @@ extern "C" void pc_studio_app_stage(pc_stage_cfg* k, int* actor_light)
 {
     memset(k, 0, sizeof *k);
     k->radius = num("stage.radius", 900), k->fillet = num("stage.fillet", 450), k->height = num("stage.height", 1600);
-    k->grey = (int)num("stage.grey", 95), k->facet = num("stage.facet", 400);
+    k->grey = (int)stage_grey(), k->facet = num("stage.facet", 400);
     k->floor_step = num("stage.floor_step", 450), k->wall_step = num("stage.wall_step", 800);
     if (stage_is_plane()) {
         k->shape = PC_STAGE_PLANE, k->radius = num("stage.plane.radius", 30000);

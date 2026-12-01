@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include "pc_paths.h"
 #include "light_list.h"
+#include "studio.h"
 #include "window_pattern.h"
 #include "emissive.h"
 #include "emissive_internal.h"
@@ -1680,8 +1681,10 @@ struct Candidate {
     float importance; /* higher first; < 0: always kept */
     float shadow_skip; /* extent_up.w: shadow rays stop this short of the light (its fixture) */
     std::string key; /* actor id / light index: the hysteresis */
+    bool studio = false; /* the model studio's own light (pc_lights_studio): the room's light_intensity does not scale it */
 };
 std::vector<Candidate> candidates;
+std::vector<Light> studio_lights; /* the studio look's lights and the pointer light, set by studio.cpp each render */
 int dropped_lights; /* left out by the present path's budget last frame */
 int wanted_lights; /* lights the room wants (before any budget) */
 /* Per budget: the lights it kept last frame (hysteresis). */
@@ -1732,6 +1735,21 @@ extern "C" int pc_lights_wanted(void) { return wanted_lights; }
 static int last_dropped;
 extern "C" int pc_lights_last_dropped(void) { return last_dropped; }
 extern "C" void pc_lights_set_dropped(int n) { dropped_lights = n; }
+extern "C" void pc_lights_studio(const pc_studio_light* in, int n)
+{
+    std::vector<Light> next;
+    for (int i = 0; i < n; i++) {
+        Light l;
+        l.type = in[i].type < 0 ? 0 : in[i].type > 2 ? 2 : in[i].type;
+        for (int k = 0; k < 3; k++)
+            l.position[k] = in[i].position[k], l.direction[k] = in[i].direction[k], l.color[k] = in[i].color[k];
+        l.intensity = in[i].intensity, l.radius = in[i].radius, l.size[0] = in[i].size[0], l.size[1] = in[i].size[1];
+        l.cone = in[i].cone > 0 ? in[i].cone : 45, l.inner = in[i].inner;
+        l.shadows = in[i].shadows != 0;
+        next.push_back(l);
+    }
+    studio_lights.swap(next);
+}
 extern "C" int pc_lights_world(float position[][4], float color[][4], float direction[][4],
     float extent_right[][4], float extent_up[][4], int shadows[], int max)
 {
@@ -1799,6 +1817,8 @@ extern "C" int pc_lights_world(float position[][4], float color[][4], float dire
             if (e.enabled)
                 candidates.push_back({ from_eval(e), e.light_size, -1, e.shadow_skip, std::string() });
     }
+    for (const Light& l : studio_lights)
+        candidates.push_back({ l, 0, -1, 0, std::string(), true });
     wanted_lights = (int)candidates.size();
     if ((int)candidates.size() > max) {
         /* Over this path's budget: the most important, with hysteresis. */
@@ -1843,7 +1863,7 @@ extern "C" int pc_lights_world(float position[][4], float color[][4], float dire
         light_frame(l, forward, right, up);
         for (int i = 0; i < 3; i++) {
             position[n][i] = l.position[i];
-            color[n][i] = l.color[i] * l.intensity * pc_lights_master;
+            color[n][i] = l.color[i] * l.intensity * (c.studio ? 1.0f : pc_lights_master);
             direction[n][i] = forward[i];
             extent_right[n][i] = right[i] * l.size[0] * 0.5f;
             extent_up[n][i] = up[i] * l.size[1] * 0.5f;

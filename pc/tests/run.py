@@ -747,7 +747,14 @@ def suites(args, mode="egl"):
                       "and natural name, hidden only with all=true, a model key resolving to the enemy entry, RPC names reload applying an edit and reporting a "
                       "malformed entry or file",
                  sources=[TESTS / "studio_names_smoke.py", ROOT / "pc/src/studio.cpp", ROOT / "pc/assets/studio/names.json",
-                          ROOT / "pc/assets/studio/catalog.json"])]
+                          ROOT / "pc/assets/studio/catalog.json"]),
+              Suite("studio_lights_smoke", [PY, str(TESTS / "studio_lights_smoke.py")], 900,
+                 note="the studio's light setups in rood-studio: the looks strips (softbox rect lights on a dark surround) and three_point (key, fill, rim) load and "
+                      "draw the empty stage and the Arbalest with no black hole; polished steel differs clearly from rough steel over the model's pixels on strips, "
+                      "more in the shape of its light than on neutral, and on three_point; the key's shadow is on the floor; the lights go round with the turntable's "
+                      "light angle; the pointer light (RPC studio pointer_light) lights the model near it, follows the pointer to the other side and is gone when off",
+                 sources=[TESTS / "studio_lights_smoke.py", ROOT / "pc/src/studio.cpp", ROOT / "pc/src/studio.h", ROOT / "pc/src/lights.cpp",
+                          ROOT / "pc/assets/studio/studio.json", ROOT / "pc/assets/materials/paint-presets.json"])]
           if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
         *([Suite("studio_layers_smoke", [PY, str(TESTS / "studio_layers_smoke.py")], 900,
                  note="the material layer stack in rood-studio (RPC studio layers): open makes the summoned model's stack and its stack.json, "
@@ -1207,7 +1214,7 @@ CHECKPOINT_SUITES = {
 # those: in a full run the capped ones form a queue of their own (their
 # summed time / --heavy-jobs is a floor for the run's wall time).
 HEAVY_SUITES = {
-    "rood_studio_smoke",
+    "rood_studio_smoke", "studio_lights_smoke",
     "glow_stability_smoke", "save_point_glow_smoke", "probe_gi_smoke", "gi_smoke", "gi_repeat_smoke", "gi_lag_smoke", "nrd_smoke",
     "rt_camera_smoke", "vk_validation_menu_smoke", "studio_smoke", "studio_locate_smoke", "open_in_studio_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
 }

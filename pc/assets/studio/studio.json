@@ -142,6 +142,17 @@
     "sync": { "about": "The pointer's texel on the other half of Split: the texture texel a model pixel is on (and the texels under the model brush) outlined on the texture, the model's pixels of the texture brush's texels tinted; color r, g, b 0..255, alphas 0..1.",
       "color": [60, 255, 120], "fill_alpha": 0.4, "outline_alpha": 1 }
   },
+  "pointer_light": {
+    "about": "The pointer light (any look; the Pointer light box in the controls, or hold key over the picture, RPC studio pointer_light): a light that follows the pointer, in the plane through the model's middle square to the view and lift model radii toward the camera. type (point, spot, rect), colour, intensity, radius (its reach) and size (a rect's width and height) are in model radii where they are lengths; a look may override any of them in its own pointer_light. on: lit always (remembered in the user overlay), else only while key is held.",
+    "on": false,
+    "key": "K",
+    "type": "point",
+    "color": [1, 0.93, 0.82],
+    "intensity": 2.5,
+    "radius": 3,
+    "lift": 0.6,
+    "shadows": false
+  },
   "looks": {
     "neutral": {
       "about": "A key light and a flat sky: the model read in clean light. The room's own lights, glows, haze and fog are off.",
@@ -150,6 +161,35 @@
       "sky": { "enabled": true, "zenith": [0.62, 0.64, 0.68], "horizon": [0.66, 0.66, 0.68], "ground": [0.3, 0.3, 0.3], "intensity": 1, "ambient": 0.5 },
       "room": { "light_intensity": 0, "glow_light": 0, "haze_density": 0, "contact_radius": 0, "gi_strength": 0.5, "glow_fixtures_enabled": 0, "glow_magic_enabled": 0, "glow_effects_enabled": 0 },
       "fog": false
+    },
+    "strips": {
+      "about": "Product-photo strips: a dark surround and four bright softboxes (rect lights: a top strip, two tall side strips, a thin strip behind). A polished surface mirrors each strip as a crisp bright shape and a rough one smears it, so polish reads at a glance. The strips are lights of this look (lights: azimuth in degrees from the side the camera first looks from, positive to the viewer's left; elevation above the floor; distance, size and radius in model radii; colour and intensity; turntable: false keeps one still); they go round with the turntable's light angle.",
+      "stage_grey": 12,
+      "horizon": [10, 10, 12],
+      "sun": { "enabled": false },
+      "sky": { "enabled": true, "zenith": [0.03, 0.03, 0.035], "horizon": [0.03, 0.03, 0.035], "ground": [0.012, 0.012, 0.014], "intensity": 1, "ambient": 0.5 },
+      "room": { "baked_lighting": 0.1, "light_intensity": 0, "glow_light": 0, "haze_density": 0, "contact_radius": 0, "gi_strength": 0.5, "glow_fixtures_enabled": 0, "glow_magic_enabled": 0, "glow_effects_enabled": 0 },
+      "fog": false,
+      "lights": [
+        { "about": "top strip", "type": "rect", "azimuth": 0, "elevation": 72, "distance": 3, "size": [3.2, 0.7], "radius": 9, "color": [1, 1, 1], "intensity": 1.8, "shadows": false },
+        { "about": "left strip", "type": "rect", "azimuth": 65, "elevation": 22, "distance": 3, "size": [0.6, 3.2], "radius": 9, "color": [1, 0.97, 0.92], "intensity": 1.8, "shadows": false },
+        { "about": "right strip", "type": "rect", "azimuth": -65, "elevation": 22, "distance": 3, "size": [0.6, 3.2], "radius": 9, "color": [0.92, 0.96, 1], "intensity": 1.8, "shadows": false },
+        { "about": "strip behind", "type": "rect", "azimuth": 180, "elevation": 28, "distance": 3, "size": [3.2, 0.5], "radius": 9, "color": [1, 1, 1], "intensity": 1.5, "shadows": false }
+      ]
+    },
+    "three_point": {
+      "about": "Key, fill and rim: three lights near the model on a dim sky. The key (warm, strong, from the viewer's left and above) shapes it, the fill (cool, soft, from the right) lifts the shadow side, the rim (from behind and above) catches the edges. The lights are this look's (lights: azimuth in degrees from the side the camera first looks from, positive to the viewer's left; elevation above the floor; distance, size and radius in model radii; colour and intensity; shadows: the light's shadow rays; turntable: false keeps one still).",
+      "stage_grey": 60,
+      "horizon_gain": 0.8,
+      "sun": { "enabled": false },
+      "sky": { "enabled": true, "zenith": [0.2, 0.21, 0.24], "horizon": [0.2, 0.2, 0.22], "ground": [0.08, 0.08, 0.08], "intensity": 1, "ambient": 0.5 },
+      "room": { "baked_lighting": 0.45, "light_intensity": 0, "glow_light": 0, "haze_density": 0, "contact_radius": 0, "gi_strength": 0.5, "glow_fixtures_enabled": 0, "glow_magic_enabled": 0, "glow_effects_enabled": 0 },
+      "fog": false,
+      "lights": [
+        { "about": "key", "type": "spot", "azimuth": 45, "elevation": 40, "distance": 3, "radius": 7, "cone": 70, "inner": 35, "color": [1, 0.93, 0.82], "intensity": 2.2, "shadows": true },
+        { "about": "fill", "type": "point", "azimuth": -60, "elevation": 15, "distance": 3, "radius": 6, "color": [0.7, 0.8, 1], "intensity": 0.8, "shadows": false },
+        { "about": "rim", "type": "spot", "azimuth": 160, "elevation": 35, "distance": 3, "radius": 7, "cone": 70, "inner": 35, "color": [1, 1, 1], "intensity": 2.4, "shadows": false }
+      ]
     },
     "flat": {
       "about": "Ambient light only, from every side alike: the model's colour with no shading to read it by.",

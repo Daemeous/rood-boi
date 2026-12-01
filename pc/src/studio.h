@@ -13,6 +13,22 @@
 extern "C" {
 #endif
 
+/* The look's own lights (studio.cpp looks.<name>.lights, the pointer light), handed to the light list (lights.cpp pc_lights_studio): world units, y down.
+ * They are lit apart from the room's: the look's room.light_intensity (the room's own lights) does not scale them. */
+typedef struct {
+    int type;           /* 0 point, 1 spot, 2 rect */
+    float position[3];
+    float direction[3]; /* where it faces (spot, rect) */
+    float color[3];     /* 0..1 */
+    float intensity;
+    float radius;       /* the reach: nothing beyond it is lit */
+    float size[2];      /* rect: width, height */
+    float cone, inner;  /* spot: full angle, degrees */
+    int shadows;        /* the light's shadow rays (the ray-traced paths) */
+} pc_studio_light;
+/* Replaces the studio's lights (n = 0 clears them). */
+void pc_lights_studio(const pc_studio_light* lights, int n);
+
 /* What pc_studio_scene builds. The files are host memory (read from the disc by studio.cpp). */
 enum { PC_STUDIO_NONE = 0, PC_STUDIO_SHP = 1, PC_STUDIO_ZUD = 2, PC_STUDIO_WEP = 3 };
 typedef struct {
