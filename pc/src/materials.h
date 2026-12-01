@@ -247,6 +247,11 @@ bool put_user_entry(const Entry& e, std::string* error);
  * and the unsaved edits, live at once, never saved (empty: none). */
 void set_preview(const std::vector<Entry>& entries);
 std::vector<Entry> preview_entries();
+/* One temporary entry of the material layers editor (studio_layers): a model's texture with live maps (set_live) and no catalog entry of its
+ * own gets one in memory so the renderer reads the maps at once; never saved, apart from the review window's previews. By id; same entry
+ * again: nothing changes. */
+void set_live_entry(const Entry& e);
+void clear_live_entry(const std::string& id);
 bool remove_user_entry(const std::string& id, std::string* error);
 std::string entry_json(const Entry& e);
 

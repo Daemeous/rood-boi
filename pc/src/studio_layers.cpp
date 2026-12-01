@@ -91,6 +91,7 @@ struct State {
     std::vector<Result> evaluated;           /* per page: the stack's maps now */
     std::vector<std::array<bool, ATTRS>> pushed; /* per page and attribute: a live map is set for its slices */
     std::vector<char> pushed_rgb;            /* per page: a live emissive_rgb map is set for its slices */
+    std::map<std::string, materials::Surface> base_value; /* a live entry's value by id: the texture's own, read once (before the entry stands in for it) */
     bool dirty = false;                       /* edits since the last bake (no bake yet: since the stack was made) */
     std::string save_error;
     bool stroke_open = false; /* the newest history entry is a stroke whose later dabs join it */
@@ -317,6 +318,39 @@ const std::vector<uint8_t>& overlay_plane(int p)
 
 /* ------------------------------------------------------------------ live preview */
 
+/* A model's texture with no catalog entry of its own has nothing for the renderer to hang a live map on (maps are read through an object's
+ * entry): while a page has live maps, each of its slices gets a temporary entry in memory (the bake's own, with the texture's value), never
+ * saved; gone with the last live map (and replaced by the file's entry at Save). */
+std::string live_entry_id(const Slice& s) { return "LIVE-PT-" + s.key + "-" + object_text(); }
+bool page_has_live(int p)
+{
+    for (int a = 0; a < ATTRS; a++)
+        if (S.pushed[p][a])
+            return true;
+    return S.pushed_rgb[p] != 0;
+}
+void set_live_entries(int p, bool any)
+{
+    for (const Slice& s : S.src.pages[S.source_page[p]].slices) {
+        if (!any) {
+            materials::clear_live_entry(live_entry_id(s));
+            continue;
+        }
+        int bw = s.box[2] - s.box[0] + 1, bh = s.box[3] - s.box[1] + 1;
+        materials::Entry e;
+        e.id = live_entry_id(s);
+        e.name = "live " + s.key + " on " + object_text();
+        e.where = "material_layers";
+        e.key = s.key, e.w = bw, e.h = bh;
+        e.object.models.push_back(S.src.key);
+        e.value = S.base_value.count(e.id) ? S.base_value[e.id] : (S.base_value[e.id] = slice_surface(s));
+        e.explicit_fields = 31;
+        if (e.value.bump <= 0)
+            e.value.bump = 1.0f;
+        materials::set_live_entry(e);
+    }
+}
+
 void push_page(int p)
 {
     const Page& pg = S.stack.pages[p];
@@ -345,8 +379,10 @@ void push_page(int p)
     }
     /* The glow colour (emissive_rgb, RGB8 per texel): where the stack's colour differs from the game layer's. */
     bool differs = r.emissive_rgb.v != pg.base_emissive_rgb.v;
-    if (!differs && !S.pushed_rgb[p])
+    if (!differs && !S.pushed_rgb[p]) {
+        set_live_entries(p, page_has_live(p));
         return;
+    }
     for (const Slice& s : ps.slices) {
         std::string error;
         if (!differs) {
@@ -364,6 +400,7 @@ void push_page(int p)
         materials::set_live(s.key, object_text(), "emissive_rgb", bw, bh, crop.data(), &error);
     }
     S.pushed_rgb[p] = differs;
+    set_live_entries(p, page_has_live(p));
 }
 
 void refresh(int p, Rect r)
@@ -394,6 +431,8 @@ void clear_live_all()
                 std::string error;
                 materials::clear_live(s.key, object_text(), "emissive_rgb", &error);
             }
+    for (int p = 0; p < (int)S.pushed.size() && p < (int)S.source_page.size(); p++)
+        set_live_entries(p, false);
 }
 
 /* ------------------------------------------------------------------ undo */
@@ -1387,6 +1426,8 @@ std::string bake(std::string* result)
 {
     Json maps = Json::array(), entries = Json::array();
     std::vector<std::string> keys_written;
+    for (int p = 0; p < (int)S.source_page.size(); p++)
+        set_live_entries(p, false); /* (the live entries stand in for the texture's own: the bake reads that, and the entry it writes takes over) */
     for (size_t p = 0; p < S.stack.pages.size(); p++) {
         const Page& pg = S.stack.pages[p];
         const Result& r = S.evaluated[p];
@@ -1475,6 +1516,9 @@ std::string bake(std::string* result)
         }
     }
     materials::reload();
+    for (int p = 0; p < (int)S.source_page.size(); p++)
+        if (page_has_live(p))
+            set_live_entries(p, true); /* (a map the bake did not write stays live) */
     S.dirty = false;
     *result = ",\"baked\":{\"maps\":" + compact(maps) + ",\"entries\":" + compact(entries) + "},\"layers\":" + summary();
     return "";

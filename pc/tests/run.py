@@ -781,7 +781,12 @@ def suites(args, mode="egl"):
                       "(the game layer is the snapshot, not the earlier bake)",
                  sources=[TESTS / "material_layers_bake_test.py", TESTS / "material_stack_io_test.py", ROOT / "pc/src/studio_layers.cpp",
                           ROOT / "pc/src/material_stack.cpp", ROOT / "pc/src/png_io.cpp", ROOT / "pc/src/materials.cpp", ROOT / "pc/src/studio.cpp",
-                          ROOT / "pc/tools/paint_roundtrip.py", ROOT / "pc/tools/paint_channels.py", ROOT / "pc/tools/aseprite/channels.json"])]
+                          ROOT / "pc/tools/paint_roundtrip.py", ROOT / "pc/tools/paint_channels.py", ROOT / "pc/tools/aseprite/channels.json"]),
+              Suite("studio_layers_live", [PY, str(TESTS / "studio_layers_live_test.py")], 600,
+                 note="a material layer edit shows on a model with no catalog entry before any Save (the Arbalest: polished steel changes the "
+                      "picture, nothing is written; hidden or undone, the game's own look is back; Save keeps the preview's look)",
+                 sources=[TESTS / "studio_layers_live_test.py", ROOT / "pc/src/studio_layers.cpp", ROOT / "pc/src/materials.cpp",
+                          ROOT / "pc/src/emissive.cpp", ROOT / "pc/src/studio.cpp"])]
           if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
         *([Suite("studio_window_smoke", [PY, str(TESTS / "studio_window_smoke.py"), "--card", str(args.save)], 600,
                  note="the model studio as used in the editor: the game running live (not RPC-paused), Window > Studio docked "

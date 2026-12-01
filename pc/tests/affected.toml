@@ -624,7 +624,7 @@ suites = ["asset_catalog", "rood_studio_smoke"]
 # ---- the material layer stack (core: ctest through pc/CMakeLists.txt; the studio's side and its file against rood-studio) ----
 [[rule]]
 paths = ["pc/src/studio_layers.*", "pc/src/material_stack*", "pc/tests/material_stack_io_test.py"]
-suites = ["studio_layers_smoke", "material_stack_io", "material_layers_bake", "rood_studio_smoke"]
+suites = ["studio_layers_smoke", "material_stack_io", "material_layers_bake", "studio_layers_live", "rood_studio_smoke"]
 
 # the channel table and the painter's import: the bake must write what the import writes
 [[rule]]

@@ -661,6 +661,7 @@ unsigned catalog_reads = 0; /* catalog files read (RPC material_instance status)
 std::vector<Instance> pending_list; /* unsaved editor instances (set_pending) */
 std::vector<std::string> pending_removed;
 std::vector<Instance> preview_list; /* set_preview: temporary, never saved */
+std::vector<Instance> live_entry_list; /* set_live_entry: the editor's live preview entries, temporary, never saved */
 uint32_t pending_serial = 1, applied_pending = 0;
 std::string catalog_path()
 {
@@ -964,6 +965,7 @@ void rebuild_catalog()
             [&](const Instance& e) { return e.id == id && e.user; }), cc.instances.end());
     for (const Instance& p : pending_list) upsert(cc.instances, p);
     for (const Instance& p : preview_list) upsert(cc.instances, p);
+    for (const Instance& p : live_entry_list) upsert(cc.instances, p);
     cc.by_id.clear();
     for (size_t i = 0; i < cc.instances.size(); i++) cc.by_id[cc.instances[i].id] = i;
     /* The entries: every assigned instance that resolves (one that does
@@ -1046,6 +1048,8 @@ bool patch_values(const Instance& edited)
     auto at = cc.by_id.find(edited.id);
     if (at == cc.by_id.end() || !values_only(cc.instances[at->second], edited)) return false;
     for (const Instance& p : preview_list)
+        if (p.id == edited.id) return false;
+    for (const Instance& p : live_entry_list)
         if (p.id == edited.id) return false;
     if (std::find(pending_removed.begin(), pending_removed.end(), edited.id) != pending_removed.end()) return false;
     cc.instances[at->second] = edited;
@@ -1638,6 +1642,27 @@ void set_preview(const std::vector<Entry>& entries)
         preview_list.push_back(i);
     }
     ++pending_serial;
+}
+void set_live_entry(const Entry& e)
+{
+    Instance i = instance_of(e);
+    i.preview = true, i.user = false;
+    for (Instance& have : live_entry_list)
+        if (have.id == i.id) {
+            if (instance_json(have) == instance_json(i)) return; /* (as it is: nothing changes) */
+            have = i;
+            ++pending_serial;
+            return;
+        }
+    live_entry_list.push_back(i);
+    ++pending_serial;
+}
+void clear_live_entry(const std::string& id)
+{
+    size_t n = live_entry_list.size();
+    live_entry_list.erase(std::remove_if(live_entry_list.begin(), live_entry_list.end(), [&](const Instance& x) { return x.id == id; }),
+        live_entry_list.end());
+    if (live_entry_list.size() != n) ++pending_serial;
 }
 std::vector<Entry> preview_entries()
 {
