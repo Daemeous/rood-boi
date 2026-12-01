@@ -258,7 +258,7 @@ const Channel* channel(const std::string& key, const std::string& name, const st
     if (object.empty())
         return channel(key, name);
     if (!valid_key(key) || !valid_name(name) || object.size() > 120
-        || object.find_first_not_of("0123456789abcdefgmp+") != std::string::npos)
+        || object.find_first_not_of("0123456789abcdefgmp+-") != std::string::npos)
         return nullptr;
     check_baked();
     /* (the cache is by key and name: the object is a folder under the key) */
@@ -274,7 +274,7 @@ namespace { std::string read_text(const std::string& path); bool number_field(co
 static std::map<std::string, long long> json_watch; /* the normal.json files read, by path: their stamp when read */
 float normal_strength(const std::string& key, const std::string& object)
 {
-    if (!valid_key(key) || object.size() > 120 || object.find_first_not_of("0123456789abcdefgmp+") != std::string::npos)
+    if (!valid_key(key) || object.size() > 120 || object.find_first_not_of("0123456789abcdefgmp+-") != std::string::npos)
         return 2.0f;
     std::string path = user_dir() + "/" + key + (object.empty() ? "" : "/@" + object) + "/normal.json";
     json_watch[path] = stamp(path); /* (poll() looks at it: an edit of the strength is read again at once) */
@@ -360,7 +360,7 @@ bool set_live(const std::string& key, const std::string& object, const std::stri
     const uint8_t* values, std::string* error)
 {
     if (!valid_key(key) || !valid_name(name) || object.size() > 120
-        || object.find_first_not_of("0123456789abcdefgmp+") != std::string::npos || w <= 0 || h <= 0) {
+        || object.find_first_not_of("0123456789abcdefgmp+-") != std::string::npos || w <= 0 || h <= 0) {
         if (error)
             *error = "bad texture key, object, channel name or size";
         return false;
@@ -384,7 +384,7 @@ bool set_live(const std::string& key, const std::string& object, const std::stri
 bool clear_live(const std::string& key, const std::string& object, const std::string& name, std::string* error)
 {
     if (!valid_key(key) || !valid_name(name) || object.size() > 120
-        || object.find_first_not_of("0123456789abcdefgmp+") != std::string::npos) {
+        || object.find_first_not_of("0123456789abcdefgmp+-") != std::string::npos) {
         if (error)
             *error = "bad texture key, object or channel name";
         return false;
@@ -1314,13 +1314,21 @@ const Entry* find_object_match(const ObjectId& obj, const std::string& key, int 
         if (e.clut.empty()) return true;
         return std::find(cluts.begin(), cluts.end(), e.clut) != cluts.end();
     };
-    for (auto i = catalog_cache.object_at.rbegin(); i != catalog_cache.object_at.rend(); ++i) {
-        const Entry& e = entries[*i];
-        if (!e.in_scope(zone, room) || !object_matches(e.object, obj)) continue;
-        if (e.key.empty() ? clut_ok(e) && (e.w == 0 || (e.w == w && e.h == h)) : e.key == key && e.w == w && e.h == h && clut_ok(e))
-            return &e;
-    }
+    /* An entry with a palette of its own wins over one for every palette of the same texture (a weapon's Bronze over its all-materials look);
+     * within each kind, the last matching one. */
+    for (int own_palette = 1; own_palette >= 0; own_palette--)
+        for (auto i = catalog_cache.object_at.rbegin(); i != catalog_cache.object_at.rend(); ++i) {
+            const Entry& e = entries[*i];
+            if (e.clut.empty() == (own_palette != 0) || !e.in_scope(zone, room) || !object_matches(e.object, obj)) continue;
+            if (e.key.empty() ? clut_ok(e) && (e.w == 0 || (e.w == w && e.h == h)) : e.key == key && e.w == w && e.h == h && clut_ok(e))
+                return &e;
+        }
     return nullptr;
+}
+std::string entry_maps_object(const Entry& e)
+{
+    /* A texture's entry for an object and one palette keeps its maps in a folder of its own: @m<model>-c<palette key> */
+    return e.object.text() + (!e.clut.empty() && !e.key.empty() && !e.object.empty() ? "-c" + e.clut : std::string());
 }
 bool catalog_has_objects()
 {

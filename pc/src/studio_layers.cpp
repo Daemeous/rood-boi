@@ -96,6 +96,8 @@ struct State {
     bool open = false;
     ModelSource src;
     Stack stack;
+    std::string id;    /* the stack's id (stack_id): the model's key, or with its palette */
+    std::string scope; /* the palette (content key) the stack is for; empty: every palette of the model */
     std::vector<int> source_page;            /* stack page -> src.pages index */
     std::vector<Result> evaluated;           /* per page: the stack's maps now */
     std::vector<std::array<bool, ATTRS>> pushed; /* per page and attribute: a live map is set for its slices */
@@ -109,7 +111,9 @@ struct State {
     std::deque<Edit> undo, redo; /* the edit history (oldest first in undo; the newest undone edit last in redo) */
 } S;
 
-std::string object_text() { return "m" + S.src.key; }
+/* The object the stack's maps and entries are for: the model, and for a stack of one palette that palette too ("m<model>-c<palette>": the folder the
+ * maps are in, after the texture's key, and what a catalog entry of the object and palette reads its maps from, materials::entry_maps_object). */
+std::string object_text() { return "m" + S.src.key + (S.scope.empty() ? "" : "-c" + S.scope); }
 std::string page_label(const std::string& key, int page, int clut)
 {
     char text[64];
@@ -172,7 +176,10 @@ materials::Surface slice_surface(const Slice& s)
     int bw = s.box[2] - s.box[0] + 1, bh = s.box[3] - s.box[1] + 1;
     materials::ObjectId obj;
     obj.model = S.src.key, obj.legacy = S.src.legacy;
-    const materials::Entry* e = materials::find_object_match(obj, s.key, bw, bh, {}, -1, -1);
+    std::vector<std::string> cluts; /* (a stack of one palette sees the entries of that palette over the all-palette ones) */
+    if (!S.scope.empty())
+        cluts.push_back(S.scope);
+    const materials::Entry* e = materials::find_object_match(obj, s.key, bw, bh, cluts, -1, -1);
     if (!e)
         e = materials::find_match(s.key, bw, bh, "", -1, -1);
     return e ? e->value : materials::Surface();
@@ -256,9 +263,9 @@ const std::vector<uint8_t>& display_rgb(int p)
         std::vector<std::vector<uint8_t>> pages;
     } C;
     const unsigned sig = stack_signature();
-    if (C.serial != S.serial || C.signature != sig || C.display != V.display || C.channel != V.channel || C.key != S.src.key
+    if (C.serial != S.serial || C.signature != sig || C.display != V.display || C.channel != V.channel || C.key != S.id
         || C.pages.size() != S.stack.pages.size()) {
-        C.serial = S.serial, C.signature = sig, C.display = V.display, C.channel = V.channel, C.key = S.src.key;
+        C.serial = S.serial, C.signature = sig, C.display = V.display, C.channel = V.channel, C.key = S.id;
         C.pages.assign(S.stack.pages.size(), {});
     }
     std::vector<uint8_t>& out = C.pages[p];
@@ -308,8 +315,8 @@ const std::vector<uint8_t>& overlay_plane(int p)
         std::vector<std::vector<uint8_t>> pages;
     } C;
     const unsigned sig = stack_signature();
-    if (C.serial != S.serial || C.signature != sig || C.layer != V.layer || C.key != S.src.key || C.pages.size() != S.stack.pages.size()) {
-        C.serial = S.serial, C.signature = sig, C.layer = V.layer, C.key = S.src.key;
+    if (C.serial != S.serial || C.signature != sig || C.layer != V.layer || C.key != S.id || C.pages.size() != S.stack.pages.size()) {
+        C.serial = S.serial, C.signature = sig, C.layer = V.layer, C.key = S.id;
         C.pages.assign(S.stack.pages.size(), {});
     }
     std::vector<uint8_t>& out = C.pages[p];
@@ -350,7 +357,7 @@ void set_live_entries(int p, bool any)
         e.id = live_entry_id(s);
         e.name = "live " + s.key + " on " + object_text();
         e.where = "material_layers";
-        e.key = s.key, e.w = bw, e.h = bh;
+        e.key = s.key, e.clut = S.scope, e.w = bw, e.h = bh;
         e.object.models.push_back(S.src.key);
         e.value = S.base_value.count(e.id) ? S.base_value[e.id] : (S.base_value[e.id] = slice_surface(s));
         e.explicit_fields = 31;
@@ -554,12 +561,72 @@ bool painted(const AttrState& st)
     return false;
 }
 
+/* What the open stack is for: "All materials" (made before palettes, or for a model with no one palette), or "This material: Iron" (a weapon's game
+ * material, from layers.material_names; else the palette's key). */
+std::string scope_label()
+{
+    if (S.scope.empty())
+        return "All materials";
+    if (S.scope == S.src.palette_key && !S.src.palette_name.empty())
+        return "This material: " + S.src.palette_name;
+    return "This material: palette " + S.scope;
+}
+/* An all-materials stack can be copied to one for the picture's palette while that one has none. */
+bool can_copy_scope()
+{
+    if (!S.open || !S.scope.empty() || S.src.palette_key.empty())
+        return false;
+    auto existing = list_stacks();
+    return std::find(existing.begin(), existing.end(), stack_id(S.src.key, S.src.palette_key)) == existing.end();
+}
+/* Copy: the open all-materials stack, saved as the stack of the picture's palette (the old one stays exactly as it is) and opened; its layers show on
+ * this material alone from now on, and a bake writes this material's own maps and entry. */
+std::string copy_scope()
+{
+    if (!S.open)
+        return "no stack is open";
+    if (!S.scope.empty())
+        return "the open stack is for one material already";
+    if (S.src.palette_key.empty())
+        return "the picture shows no single palette to make the copy for";
+    if (!can_copy_scope())
+        return "a stack for this material exists already (it opens with layers open)";
+    Stack copy = S.stack;
+    copy.palette_key = S.src.palette_key;
+    for (size_t p = 0; p < copy.pages.size(); p++) {
+        const PageSource& ps = S.src.pages[S.source_page[p]];
+        copy.pages[p].label = page_label(S.src.key, ps.page, ps.clut);
+    }
+    std::string error;
+    if (!save(copy, &error))
+        return "cannot save the copy: " + error;
+    clear_live_all(); /* (the all-materials stack's live maps, under its own object) */
+    S.stack = std::move(copy);
+    S.scope = S.src.palette_key, S.id = stack_id(S.src.key, S.scope);
+    S.pushed.assign(S.stack.pages.size(), std::array<bool, ATTRS>{ false, false, false, false });
+    S.pushed_rgb.assign(S.stack.pages.size(), 0);
+    S.base_value.clear();
+    S.dirty = true; /* (nothing of this material is baked yet) */
+    refresh_all();
+    return "";
+}
+
 std::string summary()
 {
     Json j = Json::object();
     j.set("model_key", Json::str(S.src.key));
     j.set("model_legacy", Json::str(S.stack.model_legacy));
     j.set("placed", Json::boolean_(true));
+    {
+        Json sc = Json::object();
+        sc.set("kind", Json::str(S.scope.empty() ? "all" : "palette"));
+        sc.set("id", Json::str(S.id));
+        sc.set("palette_key", Json::str(S.scope));
+        sc.set("label", Json::str(scope_label()));
+        sc.set("picture_palette_key", Json::str(S.src.palette_key));
+        sc.set("can_copy", Json::boolean_(can_copy_scope()));
+        j.set("scope", sc);
+    }
     Json pages = Json::array();
     for (size_t p = 0; p < S.stack.pages.size(); p++) {
         const Page& pg = S.stack.pages[p];
@@ -635,20 +702,46 @@ std::string commit()
     return "";
 }
 
+/* The page number a label names (m<key>_p<page>_c<clut>), -1 when it names none. */
+int label_page(const std::string& label)
+{
+    size_t at = label.find("_p");
+    int page = -1;
+    return at != std::string::npos && sscanf(label.c_str() + at + 2, "%d", &page) == 1 ? page : -1;
+}
+/* Which stack the picture opens: the one for its palette when there is one, else the model's own (made for every palette), else, for a new one,
+ * the picture's palette (or the model's, when the picture has no single palette). */
+void choose_stack(const ModelSource& src, std::string* id, std::string* scope)
+{
+    auto existing = list_stacks();
+    auto has = [&](const std::string& what) { return std::find(existing.begin(), existing.end(), what) != existing.end(); };
+    if (!src.palette_key.empty() && has(stack_id(src.key, src.palette_key)))
+        *scope = src.palette_key;
+    else if (has(src.key))
+        scope->clear();
+    else
+        *scope = src.palette_key;
+    *id = stack_id(src.key, *scope);
+}
+
 std::string open_stack()
 {
     ModelSource src;
     std::string why;
     if (!studio_layers_source(&src, &why))
         return S.open ? "" : why; /* (an open stack stays open while a new picture is on its way) */
-    if (S.open && S.src.key == src.key) {
+    std::string id, scope;
+    choose_stack(src, &id, &scope);
+    if (S.open && S.src.key == src.key && S.id == id) {
         S.src.pages = src.pages; /* (the textures the picture has now) */
+        S.src.palette_key = src.palette_key, S.src.palette_name = src.palette_name;
         return "";
     }
     if (S.open)
         clear_live_all();
     S = State();
     S.src = src;
+    S.id = id, S.scope = scope; /* (the stack's own scope: the live maps, the entries and the bake follow it) */
     Stack stack;
     std::string error;
     std::vector<int> map;
@@ -657,29 +750,44 @@ std::string open_stack()
         if (!ps.slices.empty())
             usable.push_back(ps);
     S.src.pages = usable;
+    auto fail = [&](const std::string& why_not) {
+        S.id.clear(), S.scope.clear();
+        return why_not;
+    };
     if (usable.empty())
-        return "the model has no textures to put layers on";
+        return fail("the model has no textures to put layers on");
     auto existing = list_stacks();
-    if (std::find(existing.begin(), existing.end(), src.key) != existing.end()) {
-        if (!load(src.key, &stack, &error))
-            return "the stack of model " + src.key + " exists but cannot be read (left as it is): " + error;
+    if (std::find(existing.begin(), existing.end(), id) != existing.end()) {
+        if (!load(id, &stack, &error))
+            return fail("the stack of model " + id + " exists but cannot be read (left as it is): " + error);
+        std::vector<char> taken(usable.size(), 0);
         for (const Page& pg : stack.pages) {
             int found = -1;
             for (size_t i = 0; i < usable.size(); i++)
-                if (page_label(src.key, usable[i].page, usable[i].clut) == pg.label)
+                if (!taken[i] && page_label(src.key, usable[i].page, usable[i].clut) == pg.label)
                     found = (int)i;
+            /* (a stack made for every palette names the palette its picture had; another palette of the model's texture is the same page) */
+            if (found < 0 && stack.palette_key.empty()) {
+                int same = 0;
+                for (size_t i = 0; i < usable.size(); i++)
+                    if (!taken[i] && usable[i].page == label_page(pg.label))
+                        found = (int)i, same++;
+                if (same != 1)
+                    found = -1;
+            }
             if (found < 0)
-                return "the stack of model " + src.key + " has a page (" + pg.label + ") this model does not show now; the stack is left as it is";
+                return fail("the stack of model " + id + " has a page (" + pg.label + ") this model does not show now; the stack is left as it is");
+            taken[(size_t)found] = 1;
             map.push_back(found);
         }
     } else {
-        stack.model_key = src.key, stack.model_legacy = src.legacy;
+        stack.model_key = src.key, stack.model_legacy = src.legacy, stack.palette_key = scope;
         for (size_t i = 0; i < usable.size(); i++) {
             stack.pages.push_back(snapshot_page(usable[i]));
             map.push_back((int)i);
         }
         if (!save(stack, &error))
-            return "cannot save the new stack: " + error;
+            return fail("cannot save the new stack: " + error);
     }
     S.stack = std::move(stack);
     S.source_page = map;
@@ -706,30 +814,33 @@ std::string open_stack()
 /* Autoload (layers.autoload in studio.json): the summoned model's saved stack opens by itself once its picture has landed; a model without one
  * closes the open stack (no stack is ever made here: that is the button's). A stack that cannot be opened keeps its error here and in the panel. */
 std::string autoload_error;
-std::string autoload_seen;  /* the summoned key the last pass resolved (opened, closed, or failed: not retried until the model changes) */
+std::string autoload_seen;  /* the summoned key and palette the last pass resolved (opened, closed, or failed: not retried until the model changes) */
 
 void autoload_tick()
 {
-    std::string key;
+    std::string key, palette;
     bool enabled = true;
-    if (!studio_layers_summoned_key(&key, &enabled) || !enabled || key.empty() || key == autoload_seen)
+    if (!studio_layers_summoned_key(&key, &palette, &enabled) || !enabled || key.empty() || key + "/" + palette == autoload_seen)
         return;
-    if (S.open && S.src.key == key) {
-        autoload_seen = key;
-        return;
-    }
-    auto existing = list_stacks();
-    if (std::find(existing.begin(), existing.end(), key) == existing.end()) {
-        if (S.open)
-            clear_live_all(), S = State();
-        autoload_seen = key, autoload_error.clear(), V.message.clear(), g_redraw = true;
-        return;
-    }
     ModelSource src;
     std::string why;
     if (!studio_layers_source(&src, &why))
         return; /* (the picture is on its way: try again next frame) */
-    autoload_seen = key;
+    const std::string seen = key + "/" + palette;
+    std::string id, scope;
+    choose_stack(src, &id, &scope);
+    if (S.open && S.id == id) {
+        autoload_seen = seen;
+        return;
+    }
+    auto existing = list_stacks();
+    if (std::find(existing.begin(), existing.end(), id) == existing.end()) {
+        if (S.open)
+            clear_live_all(), S = State();
+        autoload_seen = seen, autoload_error.clear(), V.message.clear(), g_redraw = true;
+        return;
+    }
+    autoload_seen = seen;
     autoload_error = open_stack();
     V.message = autoload_error;
     g_redraw = true;
@@ -1301,10 +1412,10 @@ std::string colour_select(int pi, int x, int y, int tolerance, bool contiguous, 
     static size_t slices = 0;
     static std::vector<uint32_t> tex;
     const size_t n = S.src.pages[S.source_page[pi]].slices.size();
-    if (key != S.src.key || page != pi || slices != n || tex.empty()) {
+    if (key != S.id || page != pi || slices != n || tex.empty()) {
         if (!build_texels(pi, &tex))
             return "the page's texture is not ready yet";
-        key = S.src.key, page = pi, slices = n;
+        key = S.id, page = pi, slices = n;
     }
     if (x < 0 || y < 0 || x >= PAGE || y >= PAGE)
         return "at: a texel of the page";
@@ -1631,7 +1742,7 @@ std::string bake(std::string* result)
             e.id = id;
             e.name = "painted " + s.key + " on " + object_text();
             e.where = "material_layers";
-            e.key = s.key, e.w = bw, e.h = bh;
+            e.key = s.key, e.clut = S.scope, e.w = bw, e.h = bh;
             e.object.models.push_back(S.src.key);
             e.value = slice_surface(s);
             e.explicit_fields = 31;
@@ -1681,13 +1792,18 @@ std::string rpc(const Json& params, std::string* result)
     if (op == "list") {
         Json stacks = Json::array();
         std::vector<std::string> keys = list_stacks();
-        if (S.open && std::find(keys.begin(), keys.end(), S.src.key) == keys.end())
-            keys.push_back(S.src.key);
-        for (const std::string& key : keys) {
+        if (S.open && std::find(keys.begin(), keys.end(), S.id) == keys.end())
+            keys.push_back(S.id);
+        for (const std::string& id : keys) {
             Json o = Json::object();
+            size_t at = id.find("-c"); /* (a stack of one palette: <model key>-c<palette key>) */
+            const std::string key = at == std::string::npos ? id : id.substr(0, at);
+            o.set("id", Json::str(id));
             o.set("model_key", Json::str(key));
-            o.set("placed", Json::boolean_((S.open && S.src.key == key) || studio_layers_key_known(key)));
-            if (S.open && S.src.key == key)
+            if (at != std::string::npos)
+                o.set("palette_key", Json::str(id.substr(at + 2)));
+            o.set("placed", Json::boolean_((S.open && S.id == id) || studio_layers_key_known(key)));
+            if (S.open && S.id == id)
                 o.set("open", Json::boolean_(true));
             stacks.items.push_back(o);
         }
@@ -1896,6 +2012,9 @@ std::string rpc(const Json& params, std::string* result)
         return plane_reply(params, plane->v.data(), plane->w, plane->h, "", result);
     } else if (op == "bake") {
         return bake(result);
+    } else if (op == "scope_copy") {
+        if (std::string e = copy_scope(); !e.empty())
+            return e;
     } else if (op == "undo" || op == "redo") {
         std::string label;
         if (std::string e = step(op == "redo", &label); !e.empty())
@@ -1903,7 +2022,7 @@ std::string rpc(const Json& params, std::string* result)
         *result = ",\"label\":" + compact(Json::str(label)) + ",\"layers\":" + summary();
         return S.save_error.empty() ? "" : "the edit is made but the stack could not be saved: " + S.save_error;
     } else {
-        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, paint_screen, fill, uv_tris, get_plane, view, bake, undo, redo";
+        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, paint_screen, fill, uv_tris, get_plane, view, bake, scope_copy, undo, redo";
     }
     *result = ",\"layers\":" + summary();
     return error;
@@ -1942,11 +2061,11 @@ void ensure_texture()
     if (V.page < 0 || V.page >= (int)S.source_page.size())
         return;
     const PageSource& ps = S.src.pages[S.source_page[V.page]];
-    if (T.key == S.src.key && T.page == V.page && T.slices == ps.slices.size() && !T.texel.empty())
+    if (T.key == S.id && T.page == V.page && T.slices == ps.slices.size() && !T.texel.empty())
         return;
-    if (T.key == S.src.key && T.page == V.page && T.slices == ps.slices.size() && T.wait-- > 0)
+    if (T.key == S.id && T.page == V.page && T.slices == ps.slices.size() && T.wait-- > 0)
         return; /* (the game had no texels yet: asked again in a moment) */
-    T.key = S.src.key, T.page = V.page, T.slices = ps.slices.size(), T.wait = 30;
+    T.key = S.id, T.page = V.page, T.slices = ps.slices.size(), T.wait = 30;
     build_texels(V.page, &T.texel); /* (empty: not ready, tried again) */
 }
 
@@ -2162,7 +2281,7 @@ void model_tint()
     std::string sig = "off";
     if (want) {
         char text[160];
-        snprintf(text, sizeof text, "%s %u %u %d %d %d %d %.4f %zu", S.src.key.c_str(), S.serial, stack_signature(), V.display, V.channel,
+        snprintf(text, sizeof text, "%s %u %u %d %d %d %d %.4f %zu", S.id.c_str(), S.serial, stack_signature(), V.display, V.channel,
             overlay ? V.layer : -1, (int)overlay, S.src.view_mask_overlay, S.stack.pages.size());
         sig = text + (previewing ? " preview " + P.sig : "");
     }
@@ -2328,8 +2447,8 @@ void draw_polygons(ImDrawList* d, const Geometry& g, bool pointer_free)
     static int made_page = -1;
     static size_t made_n = 0;
     static unsigned made_serial = ~0u;
-    if (made_key != S.src.key || made_page != V.page || made_n != tris.size() || made_serial != (unsigned)S.src.pages.size()) {
-        made_key = S.src.key, made_page = V.page, made_n = tris.size(), made_serial = (unsigned)S.src.pages.size();
+    if (made_key != S.id || made_page != V.page || made_n != tris.size() || made_serial != (unsigned)S.src.pages.size()) {
+        made_key = S.id, made_page = V.page, made_n = tris.size(), made_serial = (unsigned)S.src.pages.size();
         edges.clear();
         std::map<std::array<int, 4>, std::pair<int, int>> seen; /* an edge (ordered corners) -> its first triangle's polygon, how many triangles of that polygon have it */
         for (const studio_brush::UvTri& t : tris)
@@ -2726,7 +2845,7 @@ void colour_preview(float x0, float y0, float x1, float y1)
         return;
     }
     char text[160];
-    snprintf(text, sizeof text, "%s %d %d %d %d %d %u", S.src.key.c_str(), H.page, H.x, H.y, V.colour_tolerance, (int)V.contiguous, S.serial);
+    snprintf(text, sizeof text, "%s %d %d %d %d %d %u", S.id.c_str(), H.page, H.x, H.y, V.colour_tolerance, (int)V.contiguous, S.serial);
     if (P.sig != text) {
         P.sig = text;
         P.page = H.page;
@@ -2839,9 +2958,9 @@ void panel(bool paint_tools)
     }
     if (S.open) {
         const int n = (int)S.stack.layers.size();
-        std::string line = "Layers of " + S.src.key + " (" + std::to_string(n) + (n == 1 ? " layer" : " layers");
+        std::string line = "Layers of " + S.id + " (" + std::to_string(n) + (n == 1 ? " layer" : " layers");
         struct stat st;
-        if (stat((stack_dir(S.src.key) + "/stack.json").c_str(), &st) == 0) {
+        if (stat((stack_dir(S.id) + "/stack.json").c_str(), &st) == 0) {
             time_t t = (time_t)st.st_mtime;
             char when[16] = "";
             if (const struct tm* lt = localtime(&t))
@@ -2849,11 +2968,24 @@ void panel(bool paint_tools)
             line += std::string(", saved ") + when;
         }
         ImGui::TextUnformatted((line + ")").c_str());
+        ImGui::TextDisabled("Scope: %s", scope_label().c_str());
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip(S.scope.empty() ? "This stack and its bake show on every palette of the model (every game material of a weapon)."
+                                              : "This stack and its bake show on this palette of the model only; the other materials have their own.");
+        if (can_copy_scope()) {
+            const std::string name = S.src.palette_name.empty() ? "this material" : S.src.palette_name;
+            if (ImGui::SmallButton(("Copy to " + name).c_str())) {
+                V.message = copy_scope();
+                g_redraw = true;
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Makes a stack of this material from the open one (the all-materials stack stays as it is): its layers then show on this material alone.");
+        }
         ImGui::SameLine();
     }
     if (ImGui::Button(S.open ? "Use the summoned model" : "Make layers for this model")) {
         autoload_error = open_stack();
-        autoload_seen = S.open ? S.src.key : std::string();
+        autoload_seen = S.open ? S.src.key + "/" + S.src.palette_key : std::string();
         V.message = autoload_error;
         g_redraw = true;
     }

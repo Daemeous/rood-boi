@@ -199,6 +199,9 @@ const Entry* find_match(const std::string& key, int w, int h, const std::string&
  * the first variant that has one. One variant: find_match above. */
 const Entry* find_match(const std::string& key, int w, int h, const std::vector<std::string>& cluts, int zone,
     int room);
+/* The folder name (under the texture's key, after "@") an object entry's maps are read from: its object's text, and for a texture's entry
+ * for one palette "-c<palette key>" after it, so each palette of a model's texture keeps its own maps. */
+std::string entry_maps_object(const Entry& e);
 /* The object entries: the entry for a polygon of `obj` drawn with this texture (key, size, palette variants), in the
  * room, that is for that object (the last matching one), or nullptr: valid until the catalog is next read. It wins
  * over find_match for those polygons only. */

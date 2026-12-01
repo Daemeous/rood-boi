@@ -1306,7 +1306,7 @@ enters a model only there). The same model has the same key at any slot, in any 
 
 - `object.models` in an entry takes either: a 10 digit content key, or an 8 digit legacy id. A legacy id matches the model drawn with that id (as before) and
   any model its alias names: `<lighting>/model_aliases.json` (`$ROOD_MODEL_ALIASES`), `{"4b8870d7": "1a2b3c4d5e"}`, read with the catalogs (RPC `material
-  action=reload` re-reads it), plus the pairs the game has seen drawn this run. Map folders are the entry's own text (`<texture>/@m<id>/`), so an unmigrated tree
+  action=reload` re-reads it), plus the pairs the game has seen drawn this run. Map folders are the entry's own text (`<texture>/@m<id>/`; a texture's object entry that names a palette adds `-c<palette key>`, `materials::entry_maps_object`, and wins over the object's entry for every palette), so an unmigrated tree
   keeps working untouched.
 - `material pick` names a model by its content key (`object.text` = `m<key>`, `object.legacy` the legacy id). `material model_ids` lists every model mesh known:
   `{legacy, content}`. `model_dump` takes either id. New exports (`paint_roundtrip.py export model`) key the package, its entries and its map folders by the content

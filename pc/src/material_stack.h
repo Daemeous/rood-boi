@@ -57,6 +57,7 @@ struct Page {
 
 struct Stack {
     std::string model_key, model_legacy;
+    std::string palette_key; /* empty: the stack is for every palette of the model (the files made before palettes); else the content key of the one palette it is for */
     std::vector<Page> pages;
     std::vector<Layer> layers; /* bottom to top, above the game layer */
 };
@@ -83,13 +84,15 @@ float blend(Blend b, Attr a, float below, float value);
 
 /* ---- the stack file (material_stack_io.cpp) ---- */
 
-/* <stacks root>/<model key>/ ; the root is ROOD_PAINT_STACKS, else pc/user/paint/stacks. */
-std::string stack_dir(const std::string& model_key);
+/* <stacks root>/<stack id>/ ; the root is ROOD_PAINT_STACKS, else pc/user/paint/stacks. The stack id is the model key, and for a stack for
+ * one palette "<model key>-c<palette key>" (stack_id). */
+std::string stack_dir(const std::string& id);
+std::string stack_id(const std::string& model_key, const std::string& palette_key);
 /* stack.json (format 1) and one PNG per plane. Every file is written under a .tmp name first and renamed into place
  * after all of them were written, stack.json last: a failed save leaves the previous stack as it was. */
 bool save(const Stack& s, std::string* error);
-bool load(const std::string& model_key, Stack* out, std::string* error);
-/* The model keys that have a stack.json, sorted. */
+bool load(const std::string& id, Stack* out, std::string* error);
+/* The stack ids that have a stack.json, sorted. */
 std::vector<std::string> list_stacks();
 
 /* Names in the file. */

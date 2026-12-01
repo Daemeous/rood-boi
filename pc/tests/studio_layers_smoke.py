@@ -1555,7 +1555,7 @@ def main():
     shutil.rmtree(auto, ignore_errors=True)
     auto.mkdir(parents=True)
     models = [("character", 0), ("character", 3), ("weapon", 1)]
-    keys = []
+    keys, ids = [], []
     g = launch("work_auto1", auto, {})
     try:
         for n, (kind, id_) in enumerate(models):
@@ -1572,6 +1572,7 @@ def main():
             if not check(r is not None, f"autoload: model {kind} {id_} has a stack made by the explicit open"):
                 return 1
             keys.append(r["layers"]["model_key"])
+            ids.append(r["layers"]["scope"]["id"])  # (a weapon's stack is the palette's: <key>-c<palette key>)
             for _ in range(n + 1 if n < 2 else 0):
                 g.call("studio", action="layers", op="add", name=f"layer{n}")
             if n == 0:
@@ -1582,7 +1583,7 @@ def main():
         rood_rpc.BINARY = old_binary
     key_a, key_b, key_c = keys
     check(len(set(keys)) == 3, "autoload: three different models")
-    shutil.rmtree(auto / key_c)  # (the third model has no stack from here on)
+    shutil.rmtree(auto / ids[2])  # (the third model has no stack from here on)
     before = {k: hashes(auto / k) for k in (key_a, key_b)}
 
     g = launch("work_auto2", auto, {})

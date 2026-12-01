@@ -123,6 +123,10 @@ void pc_emissive_note_instance(uint32_t mesh, const void* polygons, int count, i
     unsigned clut);
 /* render.c: the mesh is gone (its uses go with it). */
 void pc_emissive_mesh_gone(uint32_t mesh);
+/* The model studio: a CLUT slot no use draws any more forgets its palette variants (pc/docs/Materials.md, Animated palettes), so a model's next
+ * game material loaded into the same slot is its own palette and not a variant of the last one's (a per-palette material entry then matches
+ * exactly). In the game a slot keeps its variants for the room. */
+void pc_emissive_forget_unused_palettes(int on);
 void pc_emissive_frame_room(int valid, int zone, int room); /* hw_cmd.c: the room the frame is drawn in */
 /* Scopes (pc/docs/Emissive.md): room_native.c built a mesh of the current
  * room's geometry block at byte `offset` of the room data (polygon i lies at

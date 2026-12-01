@@ -804,7 +804,13 @@ def suites(args, mode="egl"):
                  note="a material layer edit shows on a model with no catalog entry before any Save (the Arbalest: polished steel changes the "
                       "picture, nothing is written; hidden or undone, the game's own look is back; Save keeps the preview's look)",
                  sources=[TESTS / "studio_layers_live_test.py", ROOT / "pc/src/studio_layers.cpp", ROOT / "pc/src/materials.cpp",
-                          ROOT / "pc/src/emissive.cpp", ROOT / "pc/src/studio.cpp"])]
+                          ROOT / "pc/src/emissive.cpp", ROOT / "pc/src/studio.cpp"]),
+              Suite("studio_layers_palette", [PY, str(TESTS / "studio_layers_palette_test.py")], 1200,
+                 note="material layers per palette: a weapon's game materials are palettes of one texture and each has its own stack, maps and catalog "
+                      "entry (a bake in Wood leaves Hagane as it was, Hagane's own bake leaves Wood's); a stack made before palettes opens as All materials, "
+                      "shows on every material, and Copy to this material makes the material's own stack and leaves the old files byte for byte",
+                 sources=[TESTS / "studio_layers_palette_test.py", ROOT / "pc/src/studio_layers.cpp", ROOT / "pc/src/material_stack_io.cpp",
+                          ROOT / "pc/src/materials.cpp", ROOT / "pc/src/emissive.cpp", ROOT / "pc/src/studio.cpp"])]
           if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
         *([Suite("studio_window_smoke", [PY, str(TESTS / "studio_window_smoke.py"), "--card", str(args.save)], 600,
                  note="the model studio as used in the editor: the game running live (not RPC-paused), Window > Studio docked "

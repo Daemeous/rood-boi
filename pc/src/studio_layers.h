@@ -24,12 +24,15 @@ struct Slice {
 struct PageSource {
     int page, clut;
     std::vector<Slice> slices;
+    std::string palette; /* the palette's content key (emissive clut_key; empty when it has none) */
     std::vector<studio_brush::UvTri> tris; /* the model's triangles on the page (each once): Fill island */
 };
 /* What studio.cpp knows of the summoned model. */
 struct ModelSource {
     std::string key, legacy; /* the content key (10 hex digits) and the legacy id (8, maybe empty) */
     std::vector<PageSource> pages;
+    std::string palette_key;  /* a weapon shown alone: its one palette (content key), else empty: a stack is then for the model, whatever palette */
+    std::string palette_name; /* what the picture calls that palette (a weapon's game material), else empty */
     std::vector<uint32_t> palette; /* layers.id_palette (0xrrggbb) */
     int undo_limit = 200;
     float brush_size = 3, brush_hardness = 0.8f, brush_flow = 1; /* layers.brush in studio.json: a brush's start values */
@@ -130,5 +133,6 @@ void studio_layers_user_set(const std::string& path, double value);
 void studio_layers_user_set_text(const std::string& path, const std::string& value);
 /* Whether some model of the disc has this content key (the key's stack is "placed"). */
 bool studio_layers_key_known(const std::string& key);
-/* studio.cpp: the summoned model's content key (cheap) and layers.autoload; false while there is no picture of a model. */
-bool studio_layers_summoned_key(std::string* key, bool* autoload);
+/* studio.cpp: the summoned model's content key and the one palette its picture uses (its content key; empty when it has none or several), cheap
+ * (made once per picture), and layers.autoload; false while there is no picture of a model. */
+bool studio_layers_summoned_key(std::string* key, std::string* palette, bool* autoload);

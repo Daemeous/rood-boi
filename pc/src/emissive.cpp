@@ -2352,6 +2352,8 @@ extern "C" void pc_emissive_note_instance(uint32_t mesh, const void* polygons, i
         it->second.refs++;
     }
 }
+static std::atomic<int> forget_unused_palettes{ 0 };
+extern "C" void pc_emissive_forget_unused_palettes(int on) { forget_unused_palettes = on; }
 extern "C" void pc_emissive_mesh_gone(uint32_t mesh)
 {
     mesh_info.erase(mesh);
@@ -2376,6 +2378,13 @@ extern "C" void pc_emissive_mesh_gone(uint32_t mesh)
         instance_uses.erase(ii);
     }
     mesh_instances.erase(mi);
+    if (forget_unused_palettes) { /* (the studio: a slot nothing draws has no animation to keep) */
+        std::unordered_set<uint32_t> used;
+        for (const auto& kv : uses)
+            used.insert((uint32_t)((kv.second.page >> 7) & 3) << 16 | kv.second.clut);
+        for (auto it = palette_keys.begin(); it != palette_keys.end();)
+            it = used.count(it->first) ? std::next(it) : palette_keys.erase(it);
+    }
 }
 extern "C" void pc_emissive_room_mesh(uint32_t mesh, unsigned offset, unsigned tris, unsigned quads)
 {
@@ -2568,7 +2577,7 @@ static void rebuild_variants()
                 }
                 Use tmp = u; /* the use as if the object's entry were its entry */
                 tmp.mat_value = e->value, tmp.mat_slot = pc_material_graph_slot(e->id.c_str());
-                tmp.mat_object = e->object.text();
+                tmp.mat_object = materials::entry_maps_object(*e);
                 MaterialStamp st;
                 make_stamp(tmp, st);
                 VariantBlock b;

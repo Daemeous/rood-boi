@@ -1782,6 +1782,7 @@ std::string leave()
     if (!entered || app_mode)
         return "";
     entered = false;
+    pc_emissive_forget_unused_palettes(0);
     pc_studio_hide_bodies = 0;
     capture_clear();
     if (pc_studio_bounds_stop)
@@ -1806,6 +1807,7 @@ std::string leave()
 }
 std::string summon(const std::string& kind, int id)
 {
+    pc_emissive_forget_unused_palettes(1); // (the model's next game material, loaded into the slot of the last, is a palette of its own: see emissive.h)
     const Item* item = find_item(kind, id);
     if (!item)
         return "no " + kind + " " + std::to_string(id) + " in the catalog";
@@ -2764,6 +2766,28 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
             page->slices.push_back({ best->key, { best->box[0], best->box[1], best->box[2], best->box[3] }, best->page });
     }
     std::sort(out->pages.begin(), out->pages.end(), [](const auto& a, const auto& b) { return a.page != b.page ? a.page < b.page : a.clut < b.clut; });
+    /* A page's palette key; the model's, when every page that has a texture on it shares one and it is a weapon shown alone in a game material (the only models that come in several palettes of one texture). */
+    for (auto& ps : out->pages)
+        for (const emissive::UseInfo& u : uses)
+            if (ps.palette.empty() && (int)(u.page & 31) == ps.page && (int)u.clut == ps.clut && !u.key.empty())
+                ps.palette = emissive::clut_key(u.page, u.clut);
+    for (const auto& ps : out->pages) {
+        if (ps.slices.empty())
+            continue;
+        if (ps.palette.empty() || (!out->palette_key.empty() && out->palette_key != ps.palette)) {
+            out->palette_key.clear();
+            break;
+        }
+        out->palette_key = ps.palette;
+    }
+    if (!current || current->kind != "weapon")
+        out->palette_key.clear(); /* (a character or an enemy has one palette: its stack stays the model's, as before) */
+    if (!out->palette_key.empty()) {
+        const int material = (int)num("model.weapon_material", 0);
+        const Json* names = at("layers.material_names");
+        if (material >= 1 && names && names->type == Json::Array && material <= (int)names->items.size() && names->items[(size_t)material - 1].type == Json::String)
+            out->palette_name = names->items[(size_t)material - 1].string;
+    }
     if (const Json* pal = at("layers.id_palette"); pal && pal->type == Json::Array)
         for (const Json& c : pal->items)
             if (c.type == Json::String && c.string.size() == 7 && c.string[0] == '#')
@@ -2912,12 +2936,21 @@ int studio_layers_mark(int page, int clut, int x, int y, bool draw, int* visible
 unsigned studio_layers_capture_serial() { return capture.serial; }
 void studio_layers_user_set(const std::string& path, double value) { save_user_value(path, Json::num(value)); }
 void studio_layers_user_set_text(const std::string& path, const std::string& value) { save_user_value(path, Json::str(value)); }
-bool studio_layers_summoned_key(std::string* key, bool* autoload)
+bool studio_layers_summoned_key(std::string* key, std::string* palette, bool* autoload)
 {
     if (!capture.valid || capture.tris.empty())
         return false;
     const std::vector<std::string> keys = capture_model_keys();
     *key = keys.empty() ? std::string() : keys.front();
+    static unsigned palette_serial = ~0u;
+    static std::string palette_now;
+    if (palette_serial != capture.serial) {
+        studio_layers::ModelSource src;
+        std::string why;
+        palette_now = studio_layers_source(&src, &why) ? src.palette_key : std::string();
+        palette_serial = capture.serial;
+    }
+    *palette = palette_now;
     const Json* j = at("layers.autoload");
     *autoload = !j || (j->type == Json::Bool ? j->boolean : j->type != Json::Number || j->number != 0);
     return true;

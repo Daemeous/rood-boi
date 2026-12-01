@@ -126,6 +126,11 @@ bool plane_ok(const Plane& p, int w, int h, int channels) { return p.w == w && p
 
 } // namespace
 
+std::string stack_id(const std::string& model_key, const std::string& palette_key)
+{
+    return palette_key.empty() ? model_key : model_key + "-c" + palette_key;
+}
+
 std::string stack_dir(const std::string& model_key)
 {
     const char* e = getenv("ROOD_PAINT_STACKS");
@@ -143,13 +148,15 @@ bool save(const Stack& s, std::string* error)
 {
     std::string scratch;
     std::string& err = error ? *error : scratch;
-    if (!safe_name(s.model_key))
+    if (!safe_name(s.model_key) || (!s.palette_key.empty() && !safe_name(s.palette_key)))
         return err = "bad model key", false;
     std::vector<Out> files;
     Json root = Json::object();
     root.set("format", Json::num(1));
     root.set("model_key", Json::str(s.model_key));
     root.set("model_legacy", Json::str(s.model_legacy));
+    if (!s.palette_key.empty())
+        root.set("palette_key", Json::str(s.palette_key));
     Json pages = Json::array();
     for (const Page& pg : s.pages) {
         if (!safe_name(pg.label))
@@ -218,7 +225,7 @@ bool save(const Stack& s, std::string* error)
     }
     root.set("layers", layers);
 
-    std::string dir = stack_dir(s.model_key);
+    std::string dir = stack_dir(stack_id(s.model_key, s.palette_key));
     std::error_code ec;
     fs::create_directories(dir, ec);
     if (ec)
@@ -290,6 +297,8 @@ bool load(const std::string& model_key, Stack* out, std::string* error)
     if (!str(root, "model_key", &s.model_key) || !str(root, "model_legacy", &s.model_legacy) || !pages ||
         pages->type != Json::Array || !layers || layers->type != Json::Array)
         return err = dir + "stack.json: missing fields", false;
+    if (const Json* pk = root.get("palette_key"); pk && pk->type == Json::String && safe_name(pk->string))
+        s.palette_key = pk->string;
     for (const Json& p : pages->items) {
         Page pg;
         double w = 0, h = 0;
