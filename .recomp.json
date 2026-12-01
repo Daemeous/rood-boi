@@ -1,0 +1,21 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Vagrant Story",
+  "wikidata": "Q1536626",
+  "system": "PS1",
+  "type": "port",
+  "targets": ["Linux", "Windows"],
+  "approach": "Native 64-bit source port built from the rood-reverse decompilation: C23 and Zig, SDL3, a Vulkan renderer with ray-traced lighting.",
+  "original": {"region": "USA", "revision": "", "serial": "SLUS-01040", "sha1": "38c63db6c49a06b91d87cd5a4e31b1ec68fe212c"},
+  "launchers": [],
+  "maintainers": [],
+  "help": [
+    "Testing on Windows with NVIDIA and AMD graphics cards",
+    "Material and texture packs painted with the model studio",
+    "Lua plugins and mods"
+  ],
+  "links": [
+    {"label": "Decompilation", "url": "https://github.com/ser-pounce/rood-reverse"}
+  ],
+  "notes": "Runs natively on Linux and Windows from the player's own disc. Adds modern rendering (ray-traced lighting, materials), modern menus, Lua plugins and a model studio for painting materials."
+}
