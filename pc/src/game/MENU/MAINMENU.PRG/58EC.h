@@ -405,3 +405,8 @@ void pc_mainMenu_setCursorMemory(int subMenu, int row, int page);
 /* the page a list reopens at: the cursor memory's byte, or the whole page kept beside it while the byte is its low half */
 int pc_mainMenu_rememberedPage(int subMenu, int bytePage);
 #endif
+
+#ifdef ROOD_PC
+extern char vs_mainMenu_itemsListSquare;
+extern char vs_mainMenu_itemsListSquared;
+#endif

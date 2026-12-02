@@ -524,9 +524,18 @@ void vs_mainMenu_exec(int arg0)
     }
 }
 
+#ifdef ROOD_PC
+extern void pc_sort_name_text(char** label, char** help);
+extern void pc_bag_sort(int category, int row); /* pc/src/ui/items_bridge.c */
+#endif
+
 void vs_mainMenu_miscItemsShortcutMenu(int initialize)
 {
-    enum state { init, waitTitle, initItemRows, waitForInput, quit };
+    enum state { init, waitTitle, initItemRows, waitForInput, quit
+#ifdef ROOD_PC
+        , sortInit, sortChoose, sortLeave
+#endif
+    };
 
 #pragma vsstring(start)
     static char misc[] = "MISC\00000|0xF8|";
@@ -644,6 +653,9 @@ void vs_mainMenu_miscItemsShortcutMenu(int initialize)
                 vs_main_settings.cursorMemory = 1;
             }
 
+#ifdef ROOD_PC
+            vs_mainMenu_itemsListSquare = 1; /* Square on a row: Sort (sortInit) */
+#endif
             vs_mainmenu_setMenuRows(
                 rowCount, (25 << 12) | (2 << 8) | 36, menuText, rowTypes);
 
@@ -677,6 +689,15 @@ void vs_mainMenu_miscItemsShortcutMenu(int initialize)
 
             if (selectedRow != 0) {
 
+#ifdef ROOD_PC
+                if (vs_mainMenu_itemsListSquared) {
+                    /* Square: the Items menu's Sort list, over the rows (pc_bag_sort: the same sorts) */
+                    vs_mainMenu_itemsListSquared = 0;
+                    vs_mainMenu_initInformationBox();
+                    state = sortInit;
+                    break;
+                }
+#endif
                 vs_mainMenu_clearMenuExcept(vs_mainMenu_menuItemIds_none);
                 vs_mainMenu_dismissInformationBox();
 
@@ -692,6 +713,73 @@ void vs_mainMenu_miscItemsShortcutMenu(int initialize)
             }
         }
         break;
+
+#ifdef ROOD_PC
+    case sortInit:
+        /* MENU3's _sortItems (items1.h) for the misc category: the same rows (ITEMHELP's sort stats 0 and 56)
+         * and By name, the same flyout and cursor memory */
+        if (vs_mainmenu_ready() != 0) {
+            static const u_char miscSortStats[] = { 0, 56 };
+            char* sortText[2 * 4];
+            int sortRowTypes[4];
+
+            for (i = 0; i < 2; ++i) {
+                sortText[i * 2] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
+                        [miscSortStats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRange - 4]];
+                sortText[i * 2 + 1] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
+                        [miscSortStats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRangeDesc - 4]];
+                sortRowTypes[i] = 0;
+            }
+
+            pc_sort_name_text(&sortText[i * 2], &sortText[i * 2 + 1]);
+            sortRowTypes[i++] = 0;
+            vs_mainMenu_addMenuActions(i, itemCategoryMisc + actionMenuSort, sortText, sortRowTypes);
+
+            state = sortChoose;
+        }
+        break;
+
+    case sortChoose:
+        vs_mainMenu_renderItemActionMenu();
+
+        i = vs_mainMenu_actionInputProcessed();
+
+        if ((i + 1) != 0) {
+            if (i >= 0) {
+                vs_battle_playMenuSelectSfx();
+                pc_bag_sort(itemCategoryMisc, i);
+            } else {
+                vs_battle_playMenuLeaveSfx();
+            }
+
+            if (i == -3) {
+                /* Triangle (Cross, -2, goes back to the rows, as in the Items menu): out of the list */
+                vs_mainMenu_flyoutLeftExcept(40);
+                vs_mainMenu_clearMenuExcept(vs_mainMenu_menuItemIds_none);
+                vs_mainMenu_dismissInformationBox();
+                selectedRow = -1;
+                state = quit;
+                break;
+            }
+
+            /* the rows leave (the headers stay) and come back in the new order */
+            vs_mainMenu_flyoutLeftExcept(40);
+            for (j = 1; j < 32; ++j) {
+                if (j != 10) {
+                    vs_mainMenu_menuItemFlyoutRight(j);
+                }
+            }
+            vs_mainMenu_initInformationBox();
+            state = sortLeave;
+        }
+        break;
+
+    case sortLeave:
+        if (vs_mainmenu_ready()) {
+            state = initItemRows;
+        }
+        break;
+#endif
 
     case quit:
         if (!vs_mainmenu_ready() || !vs_mainMenu_ensureItemTextUnloaded()) {

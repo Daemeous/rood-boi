@@ -792,6 +792,13 @@ void vs_mainMenu_unpackMenubg(u_int* buf)
 }
 
 char vs_mainMenu_itemsListRow = 0;
+#ifdef ROOD_PC
+/* A list that lets Square pick the highlighted row the way Circle does, and says it was Square (the quick misc list's
+ * Sort: C48.c sets the first, reads and clears the second). Zero for every other list. */
+char vs_mainMenu_itemsListSquare = 0;
+char vs_mainMenu_itemsListSquared = 0;
+static char _squareList; /* the list on screen takes Square: vs_mainMenu_itemsListSquare as vs_mainmenu_setMenuRows found it */
+#endif
 static u_short* _itemsText = NULL;
 static int _selectedRow = 0;
 static u_char _subMenuId = 0;
@@ -854,6 +861,10 @@ void vs_mainmenu_setMenuRows(int rowCount, int rowInfo, char* strings[], int row
     int i = 0;
     int page = 0;
     int subMenuId = rowInfo & 0xFF;
+#ifdef ROOD_PC
+    _squareList = vs_mainMenu_itemsListSquare;
+    vs_mainMenu_itemsListSquare = 0;
+#endif
     _menuRowYOffset = (rowInfo >> 0xC);
     _subMenuId = subMenuId;
     rowInfo = (rowInfo >> 8) & 0xF;
@@ -1094,6 +1105,23 @@ void vs_mainMenu_renderItemsList(void)
 
                 return;
             }
+
+#ifdef ROOD_PC
+            if (_squareList && (vs_main_buttonsPressed.all & PADRleft)) {
+
+                menuItem->selected = 1;
+
+                vs_battle_playMenuSelectSfx();
+                _freeItemsText();
+
+                _itemsText = NULL;
+                _storeCursorMemory();
+                _selectedRow = absRow;
+                vs_mainMenu_itemsListSquared = 1;
+
+                return;
+            }
+#endif
 
             if (vs_main_buttonsPressed.all & PADRright) {
                 if (menuItem->unselectable == 0) {

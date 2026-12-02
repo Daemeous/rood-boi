@@ -743,6 +743,12 @@ void pc_sort_name_text(char** label, char** help)
 }
 
 /* _sortItems' sort state (1155): the stat of row i of the category's list. */
+static void sort_items(int itemCategory, int i);
+/* The classic quick misc list's Sort (MAINMENU C48.c: Square on the L2 + Up list) runs the same sort of its row i. */
+void pc_bag_sort(int itemCategory, int i)
+{
+    sort_items(itemCategory, i);
+}
 static void sort_items(int itemCategory, int i)
 {
     if (sortStats[itemCategory][i] == PC_SORT_NAME) {
