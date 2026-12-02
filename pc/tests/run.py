@@ -330,6 +330,9 @@ def suites(args, mode="egl"):
               + (["--card", str(args.save)] if args.save.exists() else []), 300,
               note="character in-betweens: held poses, fast rotations, weapons in hand"),
         Suite("movie_smoke", [PY, str(TESTS / "movie_smoke.py")], 300),
+        Suite("stream_smoke", [PY, str(TESTS / "stream_smoke.py"), "--card", str(args.save)], 300,
+              note="the intro movie (TITLE.STR) and the ending's XA (ENDING.XA) through the catalog: pictures and sound, "
+                   "the same from the image, the tree (ROOD_ASSETS=files) and with no image (ROOD_DISC=a missing file)"),
         Suite("skip_intro_smoke", [PY, str(TESTS / "skip_intro_smoke.py")], 300,
               note="skip_intro 1: straight to the title (no logos, no movie), same title; off = the original start"),
         Suite("verify_args_test", [PY, str(TESTS / "verify_args_test.py")], 60, binary=None,
@@ -1251,7 +1254,7 @@ def stale_binaries(selected):
 # a suite that does not.
 CHECKPOINT_SUITES = {
     "hw_calls_smoke", "probe_gi_smoke", "animation_smoke", "editor_cutaway_smoke", "editor_undo_smoke", "editor_selection_smoke", "editor_schema_smoke", "editor_transform_smoke", "barn_doors_smoke", "editor_handles_smoke", "facing_cutaway_smoke",
-    "camera_stick_smoke", "camera_stick_menus_smoke", "editor_snap_smoke", "editor_roomload_smoke", "room_browser_smoke", "room_entry_sound_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke",
+    "camera_stick_smoke", "camera_stick_menus_smoke", "editor_snap_smoke", "editor_roomload_smoke", "room_browser_smoke", "room_entry_sound_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "glow_stability_smoke", "lighting_presets_smoke",
     "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "weapon_slots_smoke", "ui_menus_smoke",
     "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "menu_list_end_fade_smoke", "menu_gradient_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke",
@@ -1504,7 +1507,7 @@ def run_suite(suite, index, args, mode, results, lock):
     out.mkdir(parents=True)
     log = out / "output.log"
     env = {k: v for k, v in os.environ.items()
-           if (not k.startswith("ROOD_") or k == "ROOD_ASSETS")  # ROOD_ASSETS: where file loads read from (asset_catalog.c), a lane's choice
+           if (not k.startswith("ROOD_") or k in ("ROOD_ASSETS", "ROOD_DISC"))  # where file loads read from, and the image's path (asset_catalog.c): a lane's choice
            and k not in ("DISPLAY", "WAYLAND_DISPLAY", "SDL_VIDEO_DRIVER")}
     env.update(
         ROOD_OUT=str(out),

@@ -65,12 +65,30 @@ static int source(void)
     return mode;
 }
 
+/* The image's path: ROOD_DISC when set, else the default. */
+static const char* image_path(void)
+{
+    const char* named = getenv("ROOD_DISC");
+    return named && *named ? named : "disks/SLUS-01040.bin";
+}
+
+/* The image could not be opened and a read needs it: what asked, and the two ways to run without it. */
+static void image_missing(const char* what)
+{
+    fprintf(stderr,
+        "[disc] cannot open the disc image '%s' (needed for %s). Set ROOD_DISC to the image's path, "
+        "or extract the disc into data/ and run with ROOD_ASSETS=files.\n",
+        image_path(), what);
+}
+
 /* `n` bytes (<= 2048) of sector `lba`'s data from the image into `out`. */
 static int read_disc(FILE** image, int lba, unsigned char* out, unsigned n)
 {
-    const char* named = getenv("ROOD_DISC"); /* the image's path, when it is not the default */
-    if (!*image && !(*image = fopen(named && *named ? named : "disks/SLUS-01040.bin", "rb"))) {
-        perror("disc image");
+    if (!*image && !(*image = fopen(image_path(), "rb"))) {
+        char what[300];
+        int id = pc_asset_at(lba, NULL);
+        snprintf(what, sizeof what, "sector %d (%s)", lba, id >= 0 ? pc_assets[id].path : "outside the catalog");
+        image_missing(what);
         exit(1);
     }
     unsigned char sector[2352];
@@ -113,12 +131,19 @@ int pc_asset_read(int asset, int lba, unsigned int size, void* dest)
     fprintf(stderr, "[disc] %s LBA %d, %u bytes -> %p (%s)\n", pc_asset_path(asset) ? pc_asset_path(asset) : "?", lba, size, dest,
         source() == FROM_FILES ? "extracted files" : source() == CHECK ? "image, checked against the files" : "image");
     FILE* image = NULL;
+    int from_image = 0; /* sectors of this read the tree lacked (logged once) */
     while (size) {
         unsigned char data[2048];
         unsigned n = size < 2048 ? size : 2048;
         if (source() == FROM_FILES) {
-            if (!read_file(lba, data, n))
+            if (!read_file(lba, data, n)) {
+                if (!from_image++) {
+                    int id = pc_asset_at(lba, NULL);
+                    fprintf(stderr, "[disc] sector %d (%s) is not in the extracted files: read from the image\n", lba,
+                        id >= 0 ? pc_assets[id].path : "outside the catalog");
+                }
                 read_disc(&image, lba, data, n);
+            }
         } else {
             read_disc(&image, lba, data, n);
             if (source() == CHECK) {
@@ -160,10 +185,113 @@ unsigned char* pc_asset_load(const char* path, unsigned* size)
  * A reader that wants to fail softly asks first; pc_asset_read stops the process on a missing source. */
 int pc_asset_source_present(void)
 {
-    const char* named = getenv("ROOD_DISC");
-    FILE* f = source() == FROM_FILES ? fopen("data/SLUS_010.40", "rb") : fopen(named && *named ? named : "disks/SLUS-01040.bin", "rb");
+    FILE* f = source() == FROM_FILES ? fopen("data/SLUS_010.40", "rb") : fopen(image_path(), "rb");
     if (!f)
         return 0;
     fclose(f);
+    return 1;
+}
+
+/* ---- Streams: the drive's raw sectors (cd_drive.c) --------------------------------------------------------------------------
+ * A stream asset (kind 'X': TITLE.STR, ENDING.XA) is stored in the tree as 2336-byte sectors, a CD-ROM XA sector without its sync
+ * and header: the 8-byte subheader (file, channel, submode, coding, twice), 2324 bytes of data and the EDC/ECC. The drive's sector
+ * is those bytes behind 12 bytes of sync and the 4-byte header (minute, second, frame in BCD, mode 2), both derived from the
+ * sector's number: byte for byte what the image holds (ROOD_ASSETS=check proves it for every sector served). */
+enum { RAW = 2352, TREE_SECTOR = 2336 };
+static struct {
+    FILE* image; /* kept open: a stream reads 75 or 150 sectors a second */
+    FILE* tree;
+    int tree_asset;
+    int warned;
+    int next; /* the sector after the last one served: a different one starts a new read, which is logged */
+    unsigned served, from_tree; /* sectors served, and of them from the tree (the process's end logs both) */
+} stream = { .tree_asset = -1 };
+
+/* The stream asset's file in the tree, or NULL (absent, or not in 2336-byte sectors: it cannot give a sector's subheader). */
+static FILE* stream_tree(int id)
+{
+    if (stream.tree && stream.tree_asset == id)
+        return stream.tree;
+    if (stream.tree)
+        fclose(stream.tree);
+    stream.tree = NULL;
+    stream.tree_asset = id;
+    char path[300];
+    snprintf(path, sizeof path, "data/%s", pc_assets[id].path);
+    FILE* f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    if (fseek(f, 0, SEEK_END) || ftell(f) != (long)pc_assets[id].sectors * TREE_SECTOR) {
+        fprintf(stderr, "[disc] %s is not %d sectors of %d bytes; read from the image\n", path, pc_assets[id].sectors, TREE_SECTOR);
+        fclose(f);
+        return NULL;
+    }
+    return stream.tree = f;
+}
+
+/* Closes the files a stream keeps open (before the process's state is replaced; the next sector opens them again). */
+void pc_asset_stream_close(void)
+{
+    if (stream.image)
+        fclose(stream.image);
+    if (stream.tree)
+        fclose(stream.tree);
+    stream.image = stream.tree = NULL;
+    stream.tree_asset = -1;
+}
+
+static void stream_totals(void)
+{
+    fprintf(stderr, "[disc] stream sectors served: %u, from the extracted files %u\n", stream.served, stream.from_tree);
+}
+
+static int image_sector(int lba, unsigned char* out)
+{
+    if (!stream.image && !(stream.image = fopen(image_path(), "rb"))) {
+        if (!stream.warned++) {
+            int id = pc_asset_at(lba, NULL);
+            char what[300];
+            snprintf(what, sizeof what, "stream sector %d (%s)", lba, id >= 0 ? pc_assets[id].path : "outside the catalog");
+            image_missing(what);
+        }
+        return 0;
+    }
+    return !fseek(stream.image, (long)lba * RAW, SEEK_SET) && fread(out, 1, RAW, stream.image) == RAW;
+}
+
+/* Sector `lba` as the drive delivers it: all 2352 bytes into `out`; 0 when there is none (the end of the data). Streams come from
+ * the tree under ROOD_ASSETS=files|check, everything else (and every sector without the tree) from the image. */
+int pc_asset_stream_sector(int lba, unsigned char* out)
+{
+    int offset, id = lba < 0 ? -1 : pc_asset_at(lba, &offset);
+    if (!stream.served && lba != stream.next)
+        atexit(stream_totals);
+    ++stream.served;
+    if (lba != stream.next) {
+        fprintf(stderr, "[disc] stream %s sector %d (%s)\n", id >= 0 ? pc_assets[id].path : "?", lba,
+            source() == FROM_FILES ? "extracted files" : source() == CHECK ? "image, checked against the files" : "image");
+    }
+    stream.next = lba + 1;
+    FILE* tree = source() != FROM_DISC && id >= 0 && pc_assets[id].kind == 'X' ? stream_tree(id) : NULL;
+    if (!tree)
+        return lba >= 0 && image_sector(lba, out);
+    unsigned char* body = out + 16;
+    if (fseek(tree, (long)offset * TREE_SECTOR, SEEK_SET) || fread(body, 1, TREE_SECTOR, tree) != TREE_SECTOR)
+        pc_unimplemented("extracted stream short");
+    int msf = lba + 150;
+    memset(out, 0xFF, 12);
+    out[0] = out[11] = 0;
+    out[12] = (unsigned char)(msf / 4500 / 10 << 4 | msf / 4500 % 10);
+    out[13] = (unsigned char)(msf / 75 % 60 / 10 << 4 | msf / 75 % 60 % 10);
+    out[14] = (unsigned char)(msf % 75 / 10 << 4 | msf % 75 % 10);
+    out[15] = 2;
+    ++stream.from_tree;
+    if (source() == CHECK) {
+        unsigned char other[RAW];
+        if (!image_sector(lba, other) || memcmp(other, out, RAW)) {
+            fprintf(stderr, "[assets] stream sector %d differs from data/%s\n", lba, pc_assets[id].path);
+            pc_unimplemented("extracted stream differs from the disc");
+        }
+    }
     return 1;
 }

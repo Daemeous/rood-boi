@@ -1,5 +1,6 @@
 /* Host CD drive: the libds command layer, its ready-callback system and the
- * libcd streaming library (St*), over the user's disc image.
+ * libcd streaming library (St*), over the disc's streams (asset_catalog.c serves
+ * the sectors: the extracted tree's TITLE.STR and ENDING.XA, or the image).
  *
  * Normal file loads stay synchronous (pc_asset_read in asset_catalog.c, from
  * main.c's _diskInitRead). This drive serves what must run in time with the
@@ -30,6 +31,9 @@ typedef void (*ready_cb)(unsigned char, unsigned char*);
 typedef void (*system_cb)(unsigned char, unsigned char*, psx_ulong*);
 typedef void (*stream_cb)(void);
 
+int pc_asset_stream_sector(int lba, unsigned char* out); /* asset_catalog.c: a raw 2352-byte sector, 0 past the data */
+void pc_asset_stream_close(void);
+
 extern void pc_log(const char*);
 extern void pc_vblank_wait(void);
 void pc_xa_play_sector(const unsigned char* sector, const unsigned char atv[4]);
@@ -39,9 +43,9 @@ void pc_spu_clear_cd(void);
 enum {
     SECTOR = 2352,
     /* libds commands, mode bits and interrupt kinds (include/psx/libds.h). */
-    Nop = 0x01, Setloc = 0x02, Play = 0x03, ReadN = 0x06, Standby = 0x07, Stop = 0x08,
+    Nop = 0x01, Setloc = 0x02, ReadN = 0x06, Standby = 0x07, Stop = 0x08,
     Pause = 0x09, Init = 0x0A, Mute = 0x0B, Demute = 0x0C, Setfilter = 0x0D, Setmode = 0x0E,
-    Getparam = 0x0F, GetlocL = 0x10, GetlocP = 0x11, GetTN = 0x13, GetTD = 0x14, SeekL = 0x15,
+    Getparam = 0x0F, GetlocL = 0x10, GetlocP = 0x11, SeekL = 0x15,
     SeekP = 0x16, ReadS = 0x1B,
     ModeStream = 0x100, ModeSpeed = 0x80, ModeRT = 0x40, ModeSize1 = 0x20, ModeSize0 = 0x10,
     ModeSF = 0x08,
@@ -51,8 +55,6 @@ enum {
 };
 
 static struct {
-    FILE* disc;
-    psx_long sectors;          /* image size */
     int reading, stream, muted;
     int lba, setloc;       /* next sector; Setloc target */
     int mode;              /* Setmode byte */
@@ -90,40 +92,9 @@ static void lba_to_loc(int lba, unsigned char* p)
     p[3] = 0;
 }
 
-static int open_disc(void)
-{
-    if (cd.disc)
-        return 1;
-    cd.disc = fopen("disks/SLUS-01040.bin", "rb");
-    if (!cd.disc) {
-        perror("[cd] disc image");
-        return 0;
-    }
-    fseek(cd.disc, 0, SEEK_END);
-    cd.sectors = ftell(cd.disc) / SECTOR;
-    return 1;
-}
-
-/* snapshot.c and state_rewind.c, before restoring a state into this process:
- * the open disc is closed (the restored state's FILE* is not this one, or is
- * this one closed; pc_cd_restored opens it again), so loads do not leak one
- * file each. */
-void pc_cd_release(void)
-{
-    if (cd.disc)
-        fclose(cd.disc);
-    cd.disc = NULL;
-}
-
-/* snapshot.c restored the drive's state from another process: its FILE*
- * was that process's; open our own (each read seeks first). */
-void pc_cd_restored(void)
-{
-    int had = cd.disc != NULL;
-    cd.disc = NULL;
-    if (had)
-        open_disc();
-}
+/* snapshot.c and state_rewind.c, before restoring a state into this process: the
+ * sector files a stream keeps open are closed (the next sector opens them again). */
+void pc_cd_release(void) { pc_asset_stream_close(); }
 
 static unsigned char status(void)
 {
@@ -161,8 +132,6 @@ static void execute(unsigned char com, const unsigned char* param, unsigned char
         break;
     case ReadN:
     case ReadS:
-        if (!open_disc())
-            break;
         if (!cd.reading)
             cd.fraction = 0;
         cd.lba = cd.setloc;
@@ -220,26 +189,6 @@ static void execute(unsigned char com, const unsigned char* param, unsigned char
         memcpy(result + 2, rel, 3);
         memcpy(result + 5, abs, 3);
         return;
-    }
-    case GetTN:
-        result[1] = 1;
-        result[2] = 1;
-        break;
-    case GetTD:
-        if (param && from_bcd(param[0]) == 0 && open_disc()) {
-            unsigned char end[4];
-            lba_to_loc((int)cd.sectors, end);
-            result[1] = end[0];
-            result[2] = end[1];
-        } else {
-            result[2] = 2; /* track 1 at 00:02 */
-        }
-        break;
-    case Play: {
-        static int warned;
-        if (!warned++)
-            pc_log("CD-DA play requested; the disc image has no audio tracks");
-        break;
     }
     default:
         break;
@@ -359,7 +308,7 @@ int DsMix(unsigned char* attenuation)
 
 int DsInit(void)
 {
-    pc_log("CD drive: disc image streaming and XA audio (pc/src/cd_drive.c)");
+    pc_log("CD drive: movie streaming and XA audio (pc/src/cd_drive.c)");
     return 1;
 }
 
@@ -572,8 +521,7 @@ int StGetBackloc(unsigned char* loc)
 /* ---- Drive clock --------------------------------------------------------- */
 static void deliver_sector(void)
 {
-    if (cd.lba < 0 || cd.lba >= cd.sectors || fseek(cd.disc, (long)cd.lba * SECTOR, SEEK_SET)
-        || fread(cd.sector, 1, SECTOR, cd.disc) != SECTOR) {
+    if (!pc_asset_stream_sector(cd.lba, cd.sector)) {
         unsigned char result[8] = { status() };
         cd.reading = 0;
         if (cd.system.active && cd.system.func)

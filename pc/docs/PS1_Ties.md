@@ -346,19 +346,20 @@ priorities and frame countdowns) that the game polls every frame. On the PC the 
 synchronous from a raw 2352-byte-sector disc image the user supplies; the queue's states still run so
 the game's own logic keeps its timing.
 
-The same disc image is opened by other code: overlay statics (T10), the CD drive for movies and XA
-audio (T19, T21), the room catalog tool, and the item name reader.
+Every load goes through the asset catalog (`pc_asset_read`; `ROOD_ASSETS=files` reads the extracted tree `data/`). Since 2026-12-02
+nothing needs the disc image when the tree is there: the CD drive's two streams (T19, T21) are served from it too, and an absent image is one message
+naming what asked for it, only when a read really reaches it. (Plan: plans/2026-11-29-t9-disc-assets.md, step 5f.)
 
 **Player feels.** The original loading structure ("NOW LOADING", loads at room and menu changes). It
-needs the user's disc image at runtime; there is no extracted-file mode.
+needs the user's game files at runtime: the extracted tree (`data/`) or the disc image.
 
 **Evidence.**
 - `pc/src/asset_catalog.c`: `pc_asset_read`, the disc catalog (T9 steps 1-3 in plans/2026-11-29-t9-disc-assets.md).
 - `pc/src/game/SLUS_010.40/main.c`: `_diskInitRead` (the PC branch under `ROOD_PC_BOOT_DIAGNOSTIC`, a
   define the PC build always passes: `pc/tools/build_boot.py`), `_processCdQueue`,
   `vs_main_diskLoadFile`, `pc_cd_queue_load`.
-- `pc/src/overlay_statics.c`, `pc/src/cd_drive.c`, `pc/src/room_catalog.c`, `pc/src/ui/item_names.c`
-  each open the image by name.
+- `pc/src/asset_catalog.c` is the only code that opens the image (loads, and the drive's raw stream sectors:
+  `pc_asset_stream_sector`); `cd_drive.c`, `room_catalog.c`, `ui/item_names.c` no longer do.
 - A count (by grep, 2026-11-08): 566 distinct `VS_*_LBA` constants referenced in `pc/src/game` C files.
 
 **Status.** Fully PS1-shaped.
@@ -714,9 +715,12 @@ disc's rate; `xa_audio.c` decodes them, resamples to 44.1 kHz and feeds the soft
 
 **Evidence.** `pc/src/cd_drive.c` (`pc_cd_tick`), `pc/src/xa_audio.c`.
 
-**Status.** Fully PS1-shaped. What else uses XA besides movie sound is **unconfirmed**.
+**Status.** Fully PS1-shaped, but served through the catalog (2026-12-02): the drive's sectors come from the extracted tree's `ENDING/ENDING.XA`
+(or the image), so no disc image is needed. XA users, confirmed from the code and the catalog: the intro movie's sound (inside TITLE.STR) and the
+ending's music (`vs_main_streamXa`); nothing else. CD-DA is unused and was removed from `cd_drive.c`.
 
-**To replace.** Medium: convert once to a modern codec at build time, and play it through the host mixer.
+**To replace.** Medium: play the sectors from the catalog through our own decoder outside the emulated drive into the host mixer (design:
+plans/2026-12-02-streams-host-path.md); a modern codec only as an optional replacement file.
 
 **Depends on.** T9.
 
@@ -761,10 +765,11 @@ no upscale or replacement).
 **Evidence.** `pc/src/mdec.c`, `pc/src/cd_drive.c`, `pc/src/game/TITLE/TITLE.PRG/22C.c` (`_playMovie`),
 `pc/src/boot_runtime.c` (`pc_skip_movies`).
 
-**Status.** Fully PS1-shaped.
+**Status.** Fully PS1-shaped; the sectors come from the extracted tree's `MOV/TITLE.STR` through the catalog (2026-12-02), so no disc image is
+needed (`stream_smoke`).
 
-**To replace.** Medium: re-encode the movies offline, play them through a host video path, and keep the
-game's wait-for-end logic with a simple end signal.
+**To replace.** Medium: a host stream player with our own decoder (the existing Huffman + IDCT) outside the emulated drive, the game's timing words
+kept; a re-encoded movie only as an optional replacement (design: plans/2026-12-02-streams-host-path.md).
 
 **Depends on.** T9.
 

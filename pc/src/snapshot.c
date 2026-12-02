@@ -343,7 +343,6 @@ extern int pc_spu_state_load(const void* in, int size) __attribute__((weak));
 extern int pc_fog_state_size(void) __attribute__((weak));
 extern void pc_fog_state_save(void* out) __attribute__((weak));
 extern int pc_fog_state_load(const void* in, int size) __attribute__((weak));
-extern void pc_cd_restored(void) __attribute__((weak));   /* cd_drive.c: reopen the disc */
 extern void pc_cd_release(void) __attribute__((weak));    /* cd_drive.c: close it before a load */
 extern const uint16_t* pc_texmem_state_view(void) __attribute__((weak));          /* boot_runtime.c: the game's texture memory, to save */
 extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak)); /* boot_runtime.c: put a saved one back (the renderer's follows by the resync) */
@@ -953,8 +952,6 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
         pc_texmem_state_restore(restored_texmem);
     if (pc_sound_unlock)
         pc_sound_unlock();
-    if (pc_cd_restored)
-        pc_cd_restored();
     if (pc_photo_state_replaced)
         pc_photo_state_replaced();
     if (pc_hw_forget_timeline)
@@ -1031,7 +1028,7 @@ static __attribute__((noreturn)) void load_on_side_stack(void)
 {
     size_t stack_bytes;
     if (pc_cd_release)
-        pc_cd_release(); /* this process's disc file: closed, not leaked */
+        pc_cd_release(); /* the sector files a stream holds open: closed, not leaked */
     char* stack_image = apply(&pending, pending_path, 0, &stack_bytes);
     if (pc_input_rewound)
         pc_input_rewound(); /* a replay seeks again; held RPC input is dropped */

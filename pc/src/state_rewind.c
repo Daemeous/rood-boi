@@ -42,7 +42,6 @@ extern int pc_spu_state_load(const void*, int) __attribute__((weak));
 extern int pc_fog_state_size(void) __attribute__((weak));
 extern void pc_fog_state_save(void*) __attribute__((weak));
 extern int pc_fog_state_load(const void*, int) __attribute__((weak));
-extern void pc_cd_restored(void) __attribute__((weak));
 extern void pc_scene_camera_state_save(void*) __attribute__((weak)); /* scene_capture.c: the camera of the moment */
 extern void pc_scene_camera_state_load(const void*) __attribute__((weak));
 extern void pc_cd_release(void) __attribute__((weak));
@@ -225,7 +224,7 @@ static __attribute__((noreturn)) void restore(void)
     struct rewind_mark* m = marks[restoring];
 #define mark (*m)
     if (pc_cd_release)
-        pc_cd_release(); /* the open disc file: closed, not leaked (pc_cd_restored opens it) */
+        pc_cd_release(); /* the sector files a stream holds open: closed, not leaked (the next sector opens them again) */
     if (pc_sound_lock)
         pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
     const char* p = mark.memory;
@@ -246,7 +245,6 @@ static __attribute__((noreturn)) void restore(void)
         pc_sound_unlock();
     if (mark.fog_size) pc_fog_state_load(mark.fog, mark.fog_size);
     if (pc_scene_camera_state_load) pc_scene_camera_state_load(mark.camera);
-    if (pc_cd_restored) pc_cd_restored();
     if (pc_input_rewound) pc_input_rewound();
     /* The photo mode's slot keeps the hardware target (the render's picture: photo.cpp resyncs before
      * the next one and at resume) and the RPC as it is (photo.cpp knows it landed). */

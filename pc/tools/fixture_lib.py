@@ -43,20 +43,34 @@ CATALOG = ROOT / "pc/assets/fixtures/catalog.json"
 # ---- the disc ----
 
 
+LBA_LOG = ROOT / "build/config/SLUS-01040_LBA.txt"  # the disc's layout (mkpsxiso's log): kind, name, sectors, first sector, time, bytes, tree path
+
+
 class Disc:
-    """Files of the game's disc image (ISO 9660, 2352-byte sectors)."""
+    """Files of the game's disc: the image (ISO 9660, 2352-byte sectors), or with ROOD_ASSETS=files (or no image where
+    ROOD_DISC / disks/SLUS-01040.bin says) the extracted tree data/, whose directories and first sectors come from the layout log."""
 
     def __init__(self, path=None):
         path = path or os.environ.get("ROOD_DISC") or str(ROOT / "disks/SLUS-01040.bin")
         self.path = path
-        self.f = open(path, "rb")
         self._dirs = {}
+        self._by_lba = None
+        self.tree = os.environ.get("ROOD_ASSETS") == "files" or not os.path.exists(path)
+        if self.tree:
+            if not LBA_LOG.exists() or not (ROOT / "data").is_dir():
+                raise OSError(f"{path}: no disc image, and no extracted tree (data/) with {LBA_LOG.relative_to(ROOT)} to read instead")
+            self._files = {}  # "MAP/ZONE001.ZND" -> (first sector, bytes)
+            for line in LBA_LOG.read_text().splitlines():
+                cols = [c.strip() for c in line.split("|")]
+                if len(cols) == 7 and cols[0] in ("File", "XA") and cols[6].startswith("data/"):
+                    self._files[cols[6][5:]] = (int(cols[3]), int(cols[5]))
+            return
+        self.f = open(path, "rb")
         pvd = self.sector(16)
         if pvd[1:6] != b"CD001":
             raise OSError(f"{path}: not an ISO 9660 image")
         root = pvd[156:156 + 34]
         self.root = (struct.unpack("<I", root[2:6])[0], struct.unpack("<I", root[10:14])[0])
-        self._by_lba = None
 
     def sector(self, n):
         self.f.seek(n * 2352)
@@ -79,6 +93,9 @@ class Disc:
         return out
 
     def directory(self, path):
+        if self.tree and path not in self._dirs:
+            prefix = path.strip("/") + "/" if path.strip("/") else ""
+            self._dirs[path] = {f[len(prefix):]: v for f, v in self._files.items() if f.startswith(prefix) and "/" not in f[len(prefix):]}
         if path not in self._dirs:
             lba, size = self.root
             for part in [p for p in path.split("/") if p]:
@@ -90,6 +107,11 @@ class Disc:
         return self._dirs[path]
 
     def read_at(self, lba, size):
+        if self.tree:  # the file holding the sector, its bytes from there on (a read may begin inside a file, as the game's do)
+            name, (first, nbytes) = max(((n, v) for n, v in self._files.items() if v[0] <= lba), key=lambda e: e[1][0])
+            with open(ROOT / "data" / name, "rb") as f:
+                f.seek((lba - first) * 2048)
+                return f.read(size)
         out = bytearray()
         for s in range((size + 2047) // 2048):
             out += self.sector(lba + s)

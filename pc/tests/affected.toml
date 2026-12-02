@@ -613,7 +613,7 @@ suites = ["weapon_slots_smoke", "animation_smoke", "ui_equip_smoke", "ui_ashley_
 
 [[rule]]
 paths = ["pc/src/mdec.c", "pc/src/xa_audio.c"]
-suites = ["movie_smoke", "skip_intro_smoke", "ctest"]
+suites = ["movie_smoke", "stream_smoke", "skip_intro_smoke", "ctest"]
 
 # ---- LP64 tools ----
 [[rule]]
@@ -634,7 +634,7 @@ suites = ["material_graph_smoke", "material_instances_smoke", "shader_reload_smo
 # ---- the asset catalog (T9) and the standalone studio's host ----
 [[rule]]
 paths = ["pc/src/asset_catalog.*", "pc/src/rood_studio_host.c"]
-suites = ["asset_catalog", "rood_studio_smoke"]
+suites = ["asset_catalog", "rood_studio_smoke", "movie_smoke", "stream_smoke"]
 
 # ---- the material layer stack (core: ctest through pc/CMakeLists.txt; the studio's side and its file against rood-studio) ----
 [[rule]]
