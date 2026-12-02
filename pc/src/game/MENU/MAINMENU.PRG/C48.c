@@ -526,6 +526,7 @@ void vs_mainMenu_exec(int arg0)
 
 #ifdef ROOD_PC
 extern void pc_sort_name_text(char** label, char** help);
+extern void pc_sort_stat_text(int stat, char** label);
 extern void pc_bag_sort(int category, int row); /* pc/src/ui/items_bridge.c */
 extern int pc_quick_sort_hint; /* settings quick_sort_hint (project_settings.cpp) */
 
@@ -746,6 +747,7 @@ void vs_mainMenu_miscItemsShortcutMenu(int initialize)
                 sortText[i * 2 + 1] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
                         [miscSortStats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRangeDesc - 4]];
                 sortRowTypes[i] = 0;
+                pc_sort_stat_text(miscSortStats[i], &sortText[i * 2]);
             }
 
             pc_sort_name_text(&sortText[i * 2], &sortText[i * 2 + 1]);

@@ -1786,21 +1786,22 @@ static void mark_columns(const int* order, int glyphs)
             if (column_record[i].frame + COLUMN_AGE < column_frame) /* (stale) */
                 free_slot = i;
             else if (column_record[i].style == r->m.g.style && column_record[i].k == r->k
-                && fabsf(column_record[i].offset - offset) <= COLUMN_SAME
-                && fabsf(column_record[i].start - run[order[start]].x) <= COLUMN_SAME * r->k) {
-                ++rows;
+                && fabsf(column_record[i].offset - offset) <= COLUMN_SAME) {
+                /* (the offset within the row, not where the row is: a list sliding in has its rows staggered, row by row) */
                 wide |= column_record[i].wide;
                 if (column_record[i].top == r->top)
                     column_record[i].frame = column_frame, column_record[i].wide |= gap >= COLUMN_PADDING, found = 1;
+                else
+                    ++rows; /* another row of the list */
             }
         }
+        ++rows; /* (this one) */
         if (!found) {
             column_record[free_slot].offset = offset, column_record[free_slot].top = r->top;
             column_record[free_slot].start = run[order[start]].x;
             column_record[free_slot].k = r->k, column_record[free_slot].style = r->m.g.style;
             column_record[free_slot].frame = column_frame;
             column_record[free_slot].wide = gap >= COLUMN_PADDING;
-            ++rows;
         }
         if (rows >= COLUMN_ROWS && wide)
             run[order[j]].column = 1;

@@ -1304,6 +1304,10 @@ int main(int argc, char** argv)
     if (argc > 2 && !strcmp(argv[1], "--import"))
         return import_check(argv[2]);
     st = calloc(1, sizeof *st);
+    /* the classic Sort lists' port-side labels: all capitals like the game's, the SORT criterion shown as what it does */
+    CHECK(!strcmp(pc_sort_category_label_classic(), "CATEGORY"), "classic sort list: the SORT criterion reads CATEGORY");
+    CHECK(!strcmp(pc_sort_name_label_classic(), "NAME"), "classic sort list: the By name row reads NAME");
+    CHECK(!strcmp(pc_sort_name_label(), "Name"), "the modern lists keep their own casing (Name)");
     test_layout();
     test_misc();
     test_weapon_shield();

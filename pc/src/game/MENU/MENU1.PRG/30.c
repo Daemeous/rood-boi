@@ -6,6 +6,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "build/assets/MENU/MENU1.PRG/strings.h"
 #include "build/assets/BATTLE/BATTLE.PRG/menuStrings.h"
+#include "pc/src/widescreen.h"
 
 /**
  * Prints the HP cost of a Break Art using action data.
@@ -83,8 +84,10 @@ static void _setNextArtUnlockPointsRemaining(int xOffset, int weaponCategory, in
     pointsStr = pointsBuf + i;
     pointsStr[0] = '#';
 
-    vs_battle_renderTextRaw("NEXT", pos, NULL);
-    vs_battle_renderTextRaw(pointsStr, pos + 96, NULL);
+    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, { /* (the points line belongs to the rows at the right edge) */
+        vs_battle_renderTextRaw("NEXT", pos, NULL);
+        vs_battle_renderTextRaw(pointsStr, pos + 96, NULL);
+    });
 }
 
 static u_short _strings[] = {

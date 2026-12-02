@@ -101,12 +101,16 @@ extern int pc_scene_serial(void) __attribute__((weak));
 
 #define GAME_FAR 0x900 /* the game's own farthest follow distance (Select) */
 #define ACTIVE_VSYNCS 8 /* turn input this recent: the stick has the camera */
+#define LOCK_GRACE 8 /* vsyncs a lock may last before the stick lets go: the game locks the camera's input for a few frames at the end of an
+                      * action (the targeting sphere's close: field mode 2, camera mode 11, then field mode 12 with no tick) and gives it back
+                      * at once; a scripted camera locks for longer */
 #define R3_BIT (1u << 10)
 #define PI 3.14159265358979f
 
 static struct {
     unsigned last_tick, last_place, last_input, r3_vsync;
     int ticked, placed, r3_down, r3_latched, reset, offset, locked;
+    unsigned locked_since; /* the vsync the current lock began */
     float rate, fraction; /* yaw: smoothed units per second, sub-unit carry */
     float zoom, zoom_applied, arm; /* the stick's zoom; the zoom placed; spring arm distance */
     float stick[2], shaped[2];
@@ -271,6 +275,8 @@ static void tick(pc_spherical_camera* camera, int locked, int menu)
     unsigned gap = s.ticked ? t - s.last_tick : 2;
     s.ticked = 1;
     s.last_tick = t;
+    if (locked && !s.locked)
+        s.locked_since = t;
     s.locked = locked;
     s.ticks++;
     float dt = (gap < 1 ? 1 : gap > 8 ? 2 : gap) / 59.94f;
@@ -525,7 +531,7 @@ void pc_camera_stick_place(void* spherical_values, const int* look_at)
     s.last_place = t;
     float dt = (gap > 4 ? 4 : gap) / 59.94f;
     unsigned held = s.menu_seen > s.last_tick ? s.menu_seen : s.last_tick; /* the stick's last tick, or the last frame of a menu */
-    int active = pc_camera_stick && s.ticked && !s.locked && t - held <= ACTIVE_VSYNCS;
+    int active = pc_camera_stick && s.ticked && (!s.locked || t - s.locked_since <= LOCK_GRACE) && t - held <= ACTIVE_VSYNCS;
     float target = active ? s.zoom : 1;
     float k = dt / 0.1f;
     s.zoom_applied += (target - s.zoom_applied) * (k > 1 ? 1 : k);
@@ -588,7 +594,7 @@ int pc_camera_stick_json(char* out, int size)
 {
     unsigned t = now();
     unsigned held = s.menu_seen > s.last_tick ? s.menu_seen : s.last_tick;
-    int active = pc_camera_stick && s.ticked && !s.locked && t - held <= ACTIVE_VSYNCS;
+    int active = pc_camera_stick && s.ticked && (!s.locked || t - s.locked_since <= LOCK_GRACE) && t - held <= ACTIVE_VSYNCS;
     return snprintf(out, (size_t)size,
         "{\"enabled\":%d,\"speed\":%g,\"deadzone\":%g,\"curve\":%g,\"invert_x\":%d,\"invert_y\":%d,"
         "\"zoom\":%d,\"zoom_speed\":%g,\"zoom_min\":%g,\"zoom_max\":%g,\"zoom_pitch\":%g,\"collision\":%d,"

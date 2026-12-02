@@ -736,10 +736,22 @@ void pc_sort_name_text(char** label, char** help)
     /* the game's labels start with its indent code (0xFA 0x10) */
     ((unsigned char*)l)[0] = 0xFA;
     ((unsigned char*)l)[1] = 0x10;
-    vs_encode(pc_sort_name_label(), (unsigned char*)l + 2, (int)sizeof l - 2, NULL);
+    vs_encode(pc_sort_name_label_classic(), (unsigned char*)l + 2, (int)sizeof l - 2, NULL);
     vs_encode(pc_sort_name_help(), (unsigned char*)h, (int)sizeof h, NULL);
     *label = (char*)l;
     *help = (char*)h;
+}
+
+/* The classic sort list's row of a game stat: the SORT criterion (stat 0) reads CATEGORY (what it does). */
+void pc_sort_stat_text(int stat, char** label)
+{
+    static unsigned short l[16];
+    if (stat != 0)
+        return;
+    ((unsigned char*)l)[0] = 0xFA;
+    ((unsigned char*)l)[1] = 0x10;
+    vs_encode(pc_sort_category_label_classic(), (unsigned char*)l + 2, (int)sizeof l - 2, NULL);
+    *label = (char*)l;
 }
 
 /* _sortItems' sort state (1155): the stat of row i of the category's list. */

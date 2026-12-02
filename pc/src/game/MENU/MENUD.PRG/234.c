@@ -43,6 +43,7 @@ enum { PC_LIST_TEXT = VS_MENU_CONTAINER_SLOTS * 0x60, PC_LIST_TYPES = VS_MENU_CO
 static char _pcListBuffer[PC_LIST_TEXT + PC_LIST_TYPES + PC_LIST_POINTERS];
 /* By name (pc/src/ui/name_sort.h, container_bridge.c): the sort list's extra row, and its sort */
 extern void pc_sort_name_text(char** label, char** help);
+extern void pc_sort_stat_text(int stat, char** label);
 #endif
 
 enum copyContainerFlags { copyContainerFlagsCopy = 0x10 };
@@ -1008,6 +1009,9 @@ static int _displaySortMenu(int arg0)
                 sp10[i * 2 + 1] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
                         [new_var[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortMenuDesc]];
                 spD0[i] = 0;
+#ifdef ROOD_PC
+                pc_sort_stat_text(new_var[i], &sp10[i * 2]);
+#endif
             }
 #ifdef ROOD_PC
             pc_sort_name_text(&sp10[i * 2], &sp10[i * 2 + 1]);

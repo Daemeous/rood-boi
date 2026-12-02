@@ -6,6 +6,8 @@
 enum { KEY = 64 };
 
 const char* pc_sort_name_label(void) { return "Name"; }
+const char* pc_sort_name_label_classic(void) { return "NAME"; }
+const char* pc_sort_category_label_classic(void) { return "CATEGORY"; }
 const char* pc_sort_name_help(void) { return "Sorts A to Z by name."; }
 
 /* The name folded for comparing: ASCII and the Latin-1 capitals (C3 80..9E, but

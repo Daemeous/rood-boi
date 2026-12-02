@@ -21,6 +21,14 @@ extern "C" {
 /* The row's label and description (UTF-8, PC-authored: the disc has no text for it). */
 const char* pc_sort_name_label(void);
 const char* pc_sort_name_help(void);
+/* The classic lists' labels, in the game's own all-capitals style: the By name row's (NAME), and the one the game's SORT criterion
+ * (ITEMHELP stat 0, whose help text says "Sorts items by category.") is shown under (CATEGORY; the game's data and the SORT
+ * command's name are untouched). The modern menus keep their own casing (pc_sort_name_label). */
+const char* pc_sort_name_label_classic(void);
+const char* pc_sort_category_label_classic(void);
+/* The classic list's label of the game's stat `stat` (a sort criterion's ITEMHELP stat id) in the game's text encoding: *label is
+ * set for the stat that is shown under another name (the SORT criterion), else left. */
+void pc_sort_stat_text(int stat, char** label);
 /* The same in the game's text encoding for the classic sort list (items_bridge.c;
  * static buffers, valid until exit, aligned for the game's copies). */
 void pc_sort_name_text(char** label, char** help);

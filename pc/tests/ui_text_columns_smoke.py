@@ -54,9 +54,10 @@ def parens(lines):
         text = "".join(chr(g["c"]) for g in glyphs)
         if not re.fullmatch(r"[A-Z]+\([A-Z]{3}\)", text):
             continue  # (the class rows: not the help line)
+        first = min((r[1] for g in glyphs for r in g["rows"]), default=None)
         for g in glyphs:
             if g["c"] == ord("(") and g["rows"]:
-                out.append((g["x"], min(r[1] for r in g["rows"]), text))
+                out.append((g["x"], min(r[1] for r in g["rows"]), text, first))
                 break
     return out
 
@@ -87,17 +88,31 @@ def main():
         g.press("triangle", vsyncs=3, settle=10)
         s.wait_ready(m.MAGIC_ITEM)
         s.nav(range(0, 10), m.MAGIC_ITEM)
-        g.press("circle", vsyncs=3, settle=10)
+        g.press("circle", vsyncs=3, settle=0)
+        slide = []  # per game frame: {row text: "(" ink - row's first ink} of the rows seen
+        for _ in range(40):
+            g.run(1)
+            slide.append({t: round(i - f, 2) for _, i, t, f in parens(rows(g, out)) if f is not None})
         s.wait_ready(m.WARLOCK_ITEM)
         g.run(30)
         s.frame("class_list")
         found = parens(rows(g, out))
-        for x, ink, text in found:
+        for x, ink, text, _ in found:
             print(f"      '{text}': game x {x:.1f}, laid-out ink {ink:.2f}")
         check(len(found) >= 4, f"the class list's rows with a column are found ({len(found)})")
-        check(len({round(x, 1) for x, _, _ in found}) == 1, "the game pads every row's \"(\" to one x")
-        spread = max(i for _, i, _ in found) - min(i for _, i, _ in found) if found else 99
+        check(len({round(x, 1) for x, _, _, _ in found}) == 1, "the game pads every row's \"(\" to one x")
+        spread = max(i for _, i, _, _ in found) - min(i for _, i, _, _ in found) if found else 99
         check(spread <= 0.5, f"the laid-out \"(\" start at one x (spread {spread:.2f} PS1 pixels)")
+        # the list slides in with its rows staggered: nothing moves relative to its row (the abbreviation's offset from the row's start
+        # is the one it has at rest, in every frame, for every row)
+        rest = {t: round(i - f, 2) for _, i, t, f in found if f is not None}
+        check(len(rest) >= 4, f"the rows at rest: {rest}")
+        seen = [f for f in slide if f]
+        check(len(seen) >= 6, f"the rows are seen in {len(seen)} frames of the slide")
+        bad = [(n, t, o, rest[t]) for n, f in enumerate(slide) for t, o in f.items() if t in rest and abs(o - rest[t]) > 0.5]
+        check(not bad, f"during the slide every row's abbreviation keeps its offset from the row's start ({len(bad)} off: {bad[:4]})")
+        full = [f for f in seen if len(f) >= 4]
+        check(len(full) >= 3, f"frames of the slide with all four rows laid out as columns: {len(full)} of {len(seen)}")
     finally:
         s.close()
     print("FAIL" if failures else "PASS")

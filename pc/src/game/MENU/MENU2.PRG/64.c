@@ -651,8 +651,10 @@ static void _setNextAbilityUnlockPointsRemaining(int row)
     pointsStr = pointsBuf + i;
     *pointsStr = '#';
 
-    vs_battle_renderTextRaw("NEXT", pos, 0);
-    vs_battle_renderTextRaw(pointsStr, pos + 0x60, 0);
+    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, { /* (the points line belongs to the rows at the right edge) */
+        vs_battle_renderTextRaw("NEXT", pos, 0);
+        vs_battle_renderTextRaw(pointsStr, pos + 0x60, 0);
+    });
 }
 
 /**

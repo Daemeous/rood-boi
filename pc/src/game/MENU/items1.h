@@ -10,6 +10,7 @@
 #ifdef ROOD_PC
 /* By name (pc/src/ui/name_sort.h, items_bridge.c): the sort list's extra row, and its sort */
 extern void pc_sort_name_text(char** label, char** help);
+extern void pc_sort_stat_text(int stat, char** label);
 extern void pc_bag_sort_by_name(int category);
 #endif
 
@@ -1148,6 +1149,9 @@ static int _sortItems(int initItemCategory)
                 menuText[i * 2 + 1] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
                         [categoryStats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRangeDesc - 4]];
                 rowTypes[i] = 0;
+#ifdef ROOD_PC
+                pc_sort_stat_text(categoryStats[i], &menuText[i * 2]);
+#endif
             }
 
 #ifdef ROOD_PC

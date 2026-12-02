@@ -31,7 +31,7 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from options_classic_smoke import OPTION_COMMAND, VANILLA_ROWS  # noqa: E402
-from menu_nav import top_command  # noqa: E402
+from menu_nav import ABILITIES_COMMAND, top_command  # noqa: E402
 
 failures = []
 
@@ -111,6 +111,25 @@ def session(out, name, wide, card, plugins=True):
             g.call("settings", apply=f"menu_edges {edges}")
             g.run(8)
             pics["items", edges] = shot(g, out / name / f"items_{edges}.png")
+    finally:
+        g.close()
+    return pics
+
+
+def nextline(out, name, wide, card):
+    """The Abilities menu (MENU2.PRG): its NEXT / points line, with menu_edges 1 and 0."""
+    g = launch(out, name, wide, card)
+    pics = {}
+    try:
+        g.press("triangle", vsyncs=3, settle=10)
+        g.run(40)
+        top_command(g, ABILITIES_COMMAND)
+        g.press("circle", vsyncs=3, settle=10)
+        g.run(60)
+        for edges in (1, 0):
+            g.call("settings", apply=f"menu_edges {edges}")
+            g.run(8)
+            pics[edges] = shot(g, out / name / f"next_{edges}.png")
     finally:
         g.close()
     return pics
@@ -274,6 +293,13 @@ def main():
         rows = [r for r in range(1, 7) if gaps[1, r] is not None and gaps[0, r] is not None]
         check(len(rows) >= 4 and all(abs(gaps[1, r] - gaps[0, r]) <= 3 for r in rows),
               f"{tag}: Options > Graphics: the values stay beside their labels ({[(round(gaps[1, r]), round(gaps[0, r])) for r in rows]})")
+    # the NEXT / points line below the Abilities rows: the ink's last column keeps its 4:3 distance to the right edge
+    n43, n169 = nextline(out, "next43", False, args.card), nextline(out, "next169", True, args.card)
+    band = (64, 82)
+    r43 = distances(n43[1], band, 0.45, 1.0)
+    r_on, r_off = distances(n169[1], band, 0.45, 1.0), distances(n169[0], band, 0.45, 1.0)
+    check(abs(r_on[1] - r43[1]) <= 2, f"NEXT line holds the right edge: {r_on[1]:.1f} game px (4:3 {r43[1]:.1f})")
+    check(abs(r_off[1] - r43[1]) > 8, f"NEXT line, menu_edges 0: the old layout, {r_off[1]:.1f} game px from the right edge")
     slide(out, args.card)
     print("FAIL: " + "; ".join(failures) if failures else "PASS: menu_edges")
     return 1 if failures else 0
