@@ -1,6 +1,6 @@
 # T2: the classic UI at the display's rate, by native presenters (plan, 2026-12-01, revised with the owner's decisions)
 
-Status: slice 0 (the harness) is done; slices 1 to 5 are the work. The measurements came from `pc/tools/present_steps.py`, and
+Status: slice 0 (the harness) is done; slice 1 (the battle HUD) has its seam and its first element (the numbers over the actors and MISS, see "Slice 1: the presenter seam" below); slices 2 to 5 are the work. The measurements came from `pc/tools/present_steps.py`, and
 `pc/tests/display_rate_smoke.py` now records them as the baseline. Ties: `pc/docs/PS1_Ties.md` T2; the earlier line of this plan is
 `pc/docs/plans/2026-11-29-de-ps1-velocity.md` ("T2: logic at its fixed rate, everything else presented at the display's rate";
 "Feel: highest: menus, HUD and effects at the display's rate") and `pc/docs/plans/2026-11-12-t1-renderer-thread.md` (R5).
@@ -187,6 +187,47 @@ always on screen in a fight) and builds the shared parts (phase, sprite emit, ea
 2 to 5 reuse; slice 2 is the largest and follows MENU's in-place modernization; slice 3 needs slice 2's window and glide parts; slice 4
 is small but waits on the other worker's fade; slice 5 starts after its measurements. Slices 1 and 4 touch no common code and can run in
 parallel; 2 and 3 share the window parts and run in order.
+
+### Slice 1: the presenter seam, as built (2026-12-01, second form)
+
+One seam for every presenter (the HUD now; gauges, menus, cursor glide, text and fades reuse it). A presenter is **state captured at
+the tick, a path evaluated per image**:
+
+1. **State at the tick (game thread, host copies only).** The game's tick builds the piece as it always did (draw items: the sprites,
+   their UVs, colours, layout: the game's picture at this frame). The hook that already reads the piece after it is built (for the numbers
+   over actors `hud_bridge.c` `pc_hud_element` / `pc_hud_actor_word`, reached from the label loop; rood.classic's draw and the game's own
+   go through the same one) copies what the game decided: the label's content, its age, its place, and the point in the world the loop
+   placed it over (`pc_hud_label_world`, a weak call from `func_800941FC.zig`). It keeps the same label's copy from the game frame before
+   (a ring of 64, keyed by content and `pc_frame_serial()`; nothing is written to the game's memory).
+2. **The path (`present_path.h`).** From the two copies the hook builds, for each item of the piece, a path: the game's own curve of the
+   piece's age (the bounce table and a digit's rank, a stat change's drift, MISS's half height by step: the game's tables and functions)
+   sampled at the ages around the previous frame and this one, for the item's top and bottom edges, and the actor's world position at both
+   frames. `pc_frame_present(item, &path)` tags the item (host scratch of the frame, dropped by `pc_frame_begin`, not saved state).
+3. **Carrier to the renderer thread.** At `draw_run` the item's path rides with its draw in the renderer attributes (`pc_hw_attr.present`,
+   `pc_hwc_set_attr`) like an anchor or opacity, and is recorded for its triangles in the frame's recording (a table of paths, one byte per
+   triangle).
+4. **Per presented image.** `replay_frame(a, b, t)` (`gpu_hw.c`) is the renderer's per-image pass and `t` is the image's phase (the one the
+   camera and the bodies use). For a tagged 2D triangle it evaluates the path at `t` (`present_move`): the curve at the fractional age
+   (Catmull-Rom through the game's samples: at whole ages it is the game's own value, between them the curve, not a line) for the top
+   and bottom edges, plus the actor's in-between screen shift (its world position lerped by `t`, projected by the image's camera, less
+   the one projected by the frame's: how the replay moves a character's triangles), and draws the sprite there. At `t = 1` and for
+   every image that shows a frame as drawn (`hw_target` returns the frame buffer itself) the picture is the game's, pixel for pixel. A
+   frame of 3 or 4 fields (the 20 and 15 a second scenes) is the same code (`t` spans the longer interval).
+5. **Ownership, no double draw.** With the presenter on, the in-between images draw the piece only through the path (the sprite the
+   game's tick built is the template the path places; nothing else is drawn at its tick position). With the setting off nothing is
+   tagged: the replay is as it was and the piece steps once per game frame.
+6. **Switch.** `interp_ui` (master) and `interp_ui_hud`, default 1, in `project_settings.cpp`, the dev panel, the settings RPC; read on
+   the game thread when it tags (`pc_present_hud_on`). History resets: no path for a label's first frame, a jump over 40 pixels, a label
+   the loop clamps (its world point is dropped, the curve stays), or after `pc_hw_history_cut` and a restore (the renderer shows the frame
+   as drawn).
+
+Converted: the damage, heal and MP numbers, a stat change's drift, and MISS. Not yet: the gauges (a fill path: the fill's width at the two
+frames, the sprite clipped per image), the BATTLE MODE badge, the figure, risk, the status words, and the digits under `ui_text font`
+(drawn from the held-back text overlay, not through this path: still stepped). What a later presenter adds is a new hook that builds
+a path for its pieces (and, where a piece is not a translation of its sprite, such as a gauge's fill, a second kind of path evaluated in
+`present_move`); the carrier, the recording and the per-image pass are shared.
+Proofs: `ui_present_smoke.py`, the `display_rate_smoke.py` digit rows (SMOOTH class), `damage_numbers_smoke`, `miss_stroke_smoke`,
+`build_compare --present` against a main build.
 
 ## 5. Measuring again
 

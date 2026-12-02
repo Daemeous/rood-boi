@@ -461,6 +461,9 @@ static void parity(int kind, int element_anchor)
     pc_frame_rewind(items);
 }
 
+static void present_miss(const pc_classic_actor_word* word, int x, int y);
+static int shown_first, shown_end; /* the items classic_finish's element ended up drawn as (the claim's, or the game's own) */
+
 /* After a hook's statement, its fields read: the capture (RPC packets, the gate), the record, then the
  * parity gate, the classic claim's draw (the game's packets suppressed) or the game's own drawing.
  * slots: the game's (bytes from vs_scratch.unk4), drawing order sorted by the walk; enclosing: the
@@ -470,6 +473,7 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
 {
     int amount, items_first, items_end, packets = first != end;
     pc_classic_site_items(&items_first, &items_end);
+    shown_first = shown_end = 0;
     /* The claim's draws are items, whatever the game's own were: placed in the ordering table by markers when the game's drawing
      * here was (or was packets, or nothing: the table is there), else a frame of items alone, drawn by their order. */
     emit_items = 1;
@@ -516,8 +520,11 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
             if (kind == PC_HUD_ABILITY_ICONS)
                 pc_classic_suppress_linked((const unsigned*)vs_scratch.unk8, first, end);
         }
+        shown_first = pc_frame_count();
         classic_packets(cmds, count, f->anchor, kind, 0);
-    }
+        shown_end = pc_frame_count();
+    } else
+        shown_first = items_first, shown_end = items_end;
     emit_items = emit_placed = 0;
     return amount;
 }
@@ -588,7 +595,8 @@ void pc_hud_actor_word(void* record, int x, int y, void* first, void* end)
         number(append(f.text, f.text + sizeof f.text, "label "), f.text + sizeof f.text, f.word_label);
     f.life = DAMAGE_LIFE;
     f.anchor = PC_HUD_ANCHOR_CENTRE;
-    classic_finish(PC_HUD_ACTOR_WORD, &f, first, end, slots, 1, 0);
+    if (classic_finish(PC_HUD_ACTOR_WORD, &f, first, end, slots, 1, 0) != 1 && word->miss)
+        present_miss(word, x, y);
 }
 
 /* An image (vs_render_drawGimLayer): which, its drawer, CLUT word and slot, as the game called the drawer; one element per
@@ -1183,6 +1191,169 @@ void pc_hud_figure(void* record, int stance, void* first, void* end)
     classic_finish(PC_HUD_FIGURE, &f, first, end, slots, 1, 1);
 }
 
+/* ---- T2 slice 1: the number over an actor, placed at the display's time ----
+ * The game moves a damage or heal number by its age (func_80094B0C: the bounce table by frame, each digit to the left half the one
+ * before; a stat change drifts by half the age; MISS squashes by a step of its age), once a game frame. This is the presenter's side of it.
+ * Per game frame the label loop's state is copied: the label's content and age, its place on the screen and the point in the world the
+ * game placed it over (pc_hud_label_world, from the label loop), together with the same label's copy from the game frame before
+ * (host memory, nothing written to the game's). From them each item the game built this frame gets a path (present_path.h): the game's
+ * own curve of its age sampled at the ages around the previous frame and this one, and the actor's place at both. The renderer places the
+ * item for every presented image from the image's phase: the curve at the fractional age, the anchor through the 3D in-between (gpu_hw.c
+ * replay_frame). The items this frame built are the game's picture (and rood.classic's: the same hook) and the sprites the presenter
+ * places; at the frame's own instant the placement is the item. Settings: interp_ui, interp_ui_hud (pc_present_hud_on). */
+extern int pc_present_hud_on(void) __attribute__((weak));
+extern unsigned pc_frame_serial(void);
+extern void pc_frame_present(int index, const pc_present_path* path);
+#define NUMBER_PREV 64
+static struct {
+    unsigned key, serial;
+    int x, y, age;
+    short world[3];
+    int has_world;
+} number_prev[NUMBER_PREV];
+static unsigned number_prev_n;
+static int world_on;
+static short world_at[3];
+/* The label loop's world point for the label whose draw follows (func_800941FC.zig labelWorld): kept for this label alone. */
+void pc_hud_label_world(int on, int x, int y, int z)
+{
+    world_on = on;
+    world_at[0] = (short)x, world_at[1] = (short)y, world_at[2] = (short)z;
+}
+/* Where func_80094B0C puts a digit (rank: the digits to its right) above its place: the bounce by age, halved toward zero a digit. */
+static float number_bounce(int age, int gain, int rank)
+{
+    int frame = age < 0 ? 0 : age < 16 ? age : 15, offset = gain ? bounce[frame] : bounce[frame + 4];
+    return (float)(offset >= 0 ? offset >> rank : -((-offset) >> rank));
+}
+static float number_drift(int age, int gain)
+{
+    return (float)(gain ? -(age >> 1) : age >> 1);
+}
+/* MISS's half height by its age (func_8009506C's step). */
+extern short vs_battle_lockedLabelHalfHeights[];
+static float miss_half(int age)
+{
+    int step = age < 4 ? age : age >= 27 ? 30 - age : 4;
+    return (float)vs_battle_lockedLabelHalfHeights[step < 0 ? 0 : step > 4 ? 4 : step];
+}
+static int place_gap(int entry, int x, int y)
+{
+    int dx = number_prev[entry].x - x, dy = number_prev[entry].y - y;
+    return (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+}
+/* The same label at the frame before (same key, an age before this one's, the nearest place): into `was`. 0 when it was not, or no
+ * presenter runs this frame. This frame's is kept. */
+typedef struct {
+    int x, y, age, has_world;
+    short world[3];
+} label_was;
+static int number_history(unsigned key, int x, int y, int age, label_was* was)
+{
+    unsigned serial = pc_frame_serial(), at = number_prev_n++ % NUMBER_PREV;
+    int found = -1, i, clamped = x <= 32 || x >= 288 || y <= 48 || y >= 208; /* (the loop's clamps: the label is not where the world point says) */
+    for (i = 0; i < NUMBER_PREV; ++i)
+        if (number_prev[i].key == key && number_prev[i].serial + 1 == serial && number_prev[i].age < age
+            && (found < 0 || place_gap(i, x, y) < place_gap(found, x, y)))
+            found = i; /* (the nearest: two labels alike over two actors are told apart by their places) */
+    memset(was, 0, sizeof *was);
+    if (found >= 0) {
+        was->x = number_prev[found].x, was->y = number_prev[found].y, was->age = number_prev[found].age;
+        was->has_world = number_prev[found].has_world;
+        memcpy(was->world, number_prev[found].world, sizeof was->world);
+    }
+    number_prev[at].key = key, number_prev[at].serial = serial, number_prev[at].x = x, number_prev[at].y = y,
+    number_prev[at].age = age, number_prev[at].has_world = world_on && !clamped;
+    memcpy(number_prev[at].world, world_at, sizeof world_at);
+    if (found < 0 || !pc_present_hud_on || !pc_present_hud_on())
+        return 0; /* (its first frame, or the presenter is off: the game's picture, as it is) */
+    was->has_world = was->has_world && world_on && !clamped;
+    /* (a cut: the label was somewhere else) */
+    return !(was->x - x > 40 || x - was->x > 40 || was->y - y > 40 || y - was->y > 40);
+}
+/* The path of an item whose offset is `curve(age)` (the top edge's, `bottom` the bottom's): the samples around the two frames. */
+static void path_samples(pc_present_path* path, const label_was* was, int age, float (*top)(int, void*), float (*bottom)(int, void*),
+    void* arg)
+{
+    int ages[4], i;
+    ages[0] = was->age > 0 ? was->age - 1 : 0, ages[1] = was->age, ages[2] = age, ages[3] = age + 1;
+    memset(path, 0, sizeof *path);
+    for (i = 0; i < 4; ++i)
+        path->top[i] = top(ages[i], arg), path->bottom[i] = bottom(ages[i], arg);
+    if (was->has_world) {
+        path->has_world = 1;
+        memcpy(path->world_prev, was->world, sizeof path->world_prev);
+        memcpy(path->world_now, world_at, sizeof path->world_now);
+    }
+}
+typedef struct {
+    int gain, rank;
+} number_arg;
+static float digit_curve(int age, void* arg)
+{
+    const number_arg* a = arg;
+    return number_bounce(age, a->gain, a->rank);
+}
+static float drift_curve(int age, void* arg)
+{
+    return number_drift(age, ((const number_arg*)arg)->gain);
+}
+static float miss_top(int age, void* arg)
+{
+    (void)arg;
+    return -miss_half(age);
+}
+static float miss_bottom(int age, void* arg)
+{
+    (void)arg;
+    return miss_half(age);
+}
+static void present_number(const pc_hud_fields* f, int x, int y)
+{
+    int age = f->age, pool = f->pool, i, first = shown_first, end = shown_end;
+    int digits[16], count = 0, order[16];
+    unsigned key = (unsigned)f->value | (unsigned)(f->sign > 0) << 16 | (unsigned)pool << 17 | (unsigned)f->stat << 19;
+    label_was was;
+    pc_present_path path;
+    number_arg arg = { f->sign > 0, 0 };
+    if (!number_history(key, x, y, age, &was))
+        return;
+    for (i = first; i < end; ++i) {
+        const pc_item* it = pc_frame_item(i);
+        int w, h;
+        if (!it || (it->kind != PC_ITEM_POLY && it->kind != PC_ITEM_SPRITE) || !(it->flags & PC_ITEM_TEXTURED || it->kind == PC_ITEM_SPRITE))
+            continue;
+        w = it->kind == PC_ITEM_SPRITE ? it->w : it->x[1] - it->x[0];
+        h = it->kind == PC_ITEM_SPRITE ? it->h : it->y[2] - it->y[0];
+        if (pool < 2 && w == 8 && h == 12 && it->clut == (223 << 6 | 832 >> 4) && count < 16)
+            digits[count] = i, order[count++] = it->x[0];
+        else if (pool == 2) { /* (a stat change: its icon, sign and digits drift together) */
+            path_samples(&path, &was, age, drift_curve, drift_curve, &arg);
+            pc_frame_present(i, &path);
+        }
+    }
+    for (i = 0; i < count; ++i) { /* (a digit's rank: the digits to its right) */
+        int k;
+        arg.rank = 0;
+        for (k = 0; k < count; ++k)
+            arg.rank += order[k] > order[i];
+        path_samples(&path, &was, age, digit_curve, digit_curve, &arg);
+        pc_frame_present(digits[i], &path);
+    }
+}
+/* MISS (func_8009506C): its letters squashed open over its first ages and shut over its last, about the line it is placed on. */
+static void present_miss(const pc_classic_actor_word* word, int x, int y)
+{
+    label_was was;
+    pc_present_path path;
+    int i;
+    if (!number_history(0x4d495353u ^ (unsigned)word->index, x, y, word->age, &was))
+        return;
+    path_samples(&path, &was, word->age, miss_top, miss_bottom, NULL);
+    for (i = shown_first; i < shown_end; ++i)
+        pc_frame_present(i, &path);
+}
+
 void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end)
 {
     static pc_hud_fields f; /* (reused: no stack churn of a 200-byte record per label) */
@@ -1266,6 +1437,8 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
         break;
     }
     amount = classic_finish(kind, &f, first, end, &kind_slot[kind], 1, 0);
+    if (kind == PC_HUD_DAMAGE && amount != 1 && f.pool <= 2)
+        present_number(&f, x, y);
     if (amount == 1) /* the modern look: the claim draws over the picture */
         for (i = 0; i < n; ++i)
             q[i].packet ? (void)(q[i].packet[0] &= 0x00ffffff) : (void)pc_frame_suppress(q[i].item, q[i].item + 1);

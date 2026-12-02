@@ -141,6 +141,12 @@ float pc_menu_fade_dip = 0.5f;
  * needs 2D at an opacity (opacity_2d, the hardware renderer): without it the steps are drawn. */
 int pc_menu_gradient = 1;
 extern "C" int pc_hw_opacity_on(void) __attribute__((weak)); /* hw_registry.c */
+/* interp_ui, interp_ui_hud (T2 slice 1, pc/docs/plans/2026-12-01-t2-display-rate.md): the classic UI at the display's rate by presenters.
+ * interp_ui is the master (0 | 1, default 1), interp_ui_hud the battle HUD's (the numbers over the actors: 0 | 1, default 1). Off, the
+ * game's own per-frame drawing alone (the picture of every image is the game's frame, held). Read on the game thread when the frame is
+ * built: a presenter's items carry their offset to the renderer (draw_items.h pc_frame_present). */
+int pc_interp_ui = 1, pc_interp_ui_hud = 1;
+extern "C" int pc_present_hud_on(void) { return pc_interp_ui && pc_interp_ui_hud; }
 extern "C" int pc_menu_gradient_smooth(void)
 {
     return pc_menu_gradient && pc_hw_opacity_on && pc_hw_opacity_on();
@@ -717,6 +723,13 @@ int apply_line(const char* line, int* scale, bool now)
             pc_menu_gradient = 1;
         return 1;
     }
+    if (!strcmp(key, "interp_ui") || !strcmp(key, "interp_ui_hud")) { /* 0 | 1 (or off | on) */
+        char name[32] = "";
+        sscanf(rest, "%31s", name);
+        int on = !(!strcmp(name, "off") || !strcmp(name, "0") || !strcmp(name, "false"));
+        (!strcmp(key, "interp_ui") ? pc_interp_ui : pc_interp_ui_hud) = on;
+        return 1;
+    }
     if (!strcmp(key, "gameplay_walls")) { /* original | smart (or 0 / 1) */
         char name[32] = "";
         sscanf(rest, "%31s", name);
@@ -1049,6 +1062,7 @@ extern "C" void pc_settings_write(FILE* f)
     pc_button_prompts_settings_write(f);
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
     fprintf(f, "menu_gradient %s\n", pc_menu_gradient ? "smooth" : "original");
+    fprintf(f, "interp_ui %d\ninterp_ui_hud %d\n", pc_interp_ui, pc_interp_ui_hud);
     fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");
     fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls ? "smart" : "original");
     pc_occlusion_settings_write(f);

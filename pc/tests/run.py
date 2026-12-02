@@ -874,6 +874,10 @@ def suites(args, mode="egl"):
                       "HUD, pop-up digits, the sphere, talk bubbles), the host's field (modern menu glides) or the display's (3D); "
                       "a landed attack's number, badge and sparks")]
           if args.save.exists() else []),
+        *([Suite("ui_present_smoke", [PY, str(TESTS / "ui_present_smoke.py"), "--card", str(args.save)], 900,
+                 note="T2 slice 1 presenters (simulated 144 Hz display): a battle number and MISS float between the game's frames "
+                      "(interp_ui 1) and at the game's frames are the game's picture; nothing outside the number changes")]
+          if args.save.exists() else []),
         *([Suite("button_roles_smoke", [PY, str(TESTS / "button_roles_smoke.py"), "--card", str(args.save)], 300,
                  note="QoL button roles: Cross confirms (settings file, title and loading, menus, the modern "
                       "menus' tabs), Cross attacks in the field; each alone, both, neither; the ability lists")]
@@ -1259,7 +1263,7 @@ CHECKPOINT_SUITES = {
     "options_classic_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
-    "ui_ashley_detail_smoke", "ui_score_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke",
+    "ui_ashley_detail_smoke", "ui_score_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "ui_present_smoke",
     "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke",
     "repl_smoke", "lua_imgui_smoke", "photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pose_smoke", "photo_firstmove_smoke", "photo_savepoint_smoke", "photo_pace_smoke", "photo_full_room_smoke", "studio_smoke", "studio_window_smoke", "studio_locate_smoke",
     "cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "cutscene_freecam_smoke",

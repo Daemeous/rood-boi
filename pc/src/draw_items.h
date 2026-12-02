@@ -21,6 +21,7 @@
 #define ROOD_DRAW_ITEMS_H
 /* (plain C types: the game's own headers, which do not have stdint.h, include it) */
 
+#include "present_path.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -242,6 +243,11 @@ void pc_frame_span(int item, int length, float top_left, float top_right, float 
 /* A copy of the VRAM rectangle `rect` (x, y, w, h: four shorts) to (x, y), drawn after what the top slot of the frame's table holds (the effects' texture
  * moves): a PC_ITEM_COPY item placed at the end of that slot by a marker made at `packet`. A copy with no size draws nothing. */
 void pc_frame_move(unsigned* packet, const short* rect, int x, int y);
+/* A presenter (T2 slice 1): item `index` (a sprite the frame built as the game's picture of the piece at this game frame) is placed by the
+ * path (present_path.h) in the renderer's in-between images; the image at t = 1 and every image that shows the frame as drawn are the
+ * item itself. The tags are dropped with the frame (pc_frame_begin); the frame's serial counts the frames built. */
+void pc_frame_present(int index, const pc_present_path* path);
+unsigned pc_frame_serial(void);
 /* Draws the frame's items in order: what DrawOTag did for a table. */
 void pc_frame_draw(void);
 /* Links a marker for items [first, first + count) at the head of `*ot_entry`

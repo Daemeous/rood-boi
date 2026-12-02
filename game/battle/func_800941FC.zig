@@ -41,6 +41,14 @@ fn hudSite(kind: c_int, label: *v.D_800F1BAC_t, x: c_int, y: c_int, first: ?*any
     if (psx.weak(SiteFn, "pc_classic_site")) |site| site(kind, label, x, y, first, scratchPtr());
 }
 
+const WorldFn = *const fn (c_int, c_int, c_int, c_int) callconv(.c) void;
+
+/// The point in the world a label is placed over (an actor's anchor with the label's spread), for the host's presenter
+/// (hud_bridge.c pc_hud_label_world: a host copy; nothing is written); `on` 0: this label has none.
+fn labelWorld(on: c_int, x: c_int, y: c_int, z: c_int) void {
+    if (psx.weak(WorldFn, "pc_hud_label_world")) |hook| hook(on, x, y, z);
+}
+
 /// classic_hook.h PC_CLASSIC_SITE_ACTOR_WORD (a macro: not in `c`).
 const site_actor_word: c_int = 13;
 
@@ -113,6 +121,7 @@ pub fn func_800941FC() callconv(.c) void {
         var position: c.SVECTOR = std.mem.zeroes(c.SVECTOR);
         var screen: [2]i16 align(4) = .{ 0, 0 };
         var visible: c_int = 0;
+        labelWorld(0, 0, 0, 0);
 
         remove: {
             if (label.unk8.u8[0] < 3) {
@@ -121,6 +130,7 @@ pub fn func_800941FC() callconv(.c) void {
                 position.vx = psx.conv(i16, @as(c_int, position.vx) +% label.unk0);
                 position.vy = psx.conv(i16, @as(c_int, position.vy) +% label.unk2);
                 position.vz = psx.conv(i16, @as(c_int, position.vz) +% label.unk4);
+                labelWorld(1, position.vx, position.vy, position.vz);
                 v.g.pc_gte_anchored().* +%= 1;
                 const frame = gte.frame();
                 const projected = gte.project(&frame, &position);

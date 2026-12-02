@@ -5255,10 +5255,12 @@ float pc_present_phase;
 #define MAX_RECORDED_OPS 4096
 #define MAX_RECORDED_WRITES 256 /* a frame's VRAM writes of 64 halfwords or more (finish_recording: a write onto what the frame drew makes it unusable) */
 #define MATCH_SLOTS 131072
+#define MAX_PRESENT_PATHS 200
 typedef struct {
     float world[9];
     uint32_t surface;  /* hash of code, tpage, clut and UVs */
     uint8_t has_world, keyed;
+    uint8_t present; /* a presenter's item (draw_items.h pc_frame_present): its path's place in the recording's table + 1, 0 none */
 } recorded_triangle;
 typedef struct {
     /* 1: fill (rect, rgb in vertex fields); 2: native list (first = id,
@@ -5280,6 +5282,8 @@ typedef struct {
     recorded_triangle triangles[MAX_RECORDED_VERTICES / 3];
     recorded_op ops[MAX_RECORDED_OPS];
     int vertex_count, triangle_count, op_count, overflow, writes, bind_count;
+    int presents; /* the presenter paths of the frame (recorded_triangle.present) */
+    pc_present_path present_path[MAX_PRESENT_PATHS];
     int write_rect[MAX_RECORDED_WRITES][5]; /* x, y, w, h, ops the recording had drawn before it */
     uint32_t seq; /* which recording it is (tex_frame: a layer or slot is kept while a recording from B on drew with it) */
     res_bind binds[MAX_BINDS];
@@ -5502,6 +5506,17 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
         h = (h ^ parts[i]) * 16777619u;
     t->surface = h;
     t->keyed = current_packet != 0;
+    t->present = 0;
+    if (cur_attr.has_present) { /* (the paths of a frame are few: the last one is the same as the next more often than not) */
+        int k = rec->presents - 1;
+        if (k < 0 || memcmp(&rec->present_path[k], &cur_attr.present, sizeof cur_attr.present)) {
+            if (rec->presents < MAX_PRESENT_PATHS)
+                rec->present_path[k = rec->presents++] = cur_attr.present;
+            else
+                k = -1;
+        }
+        t->present = (uint8_t)(k + 1);
+    }
 }
 static void record_batch(void) { record_vertices(batch, batch_count, batch_blend, batch_clip, 0); }
 /* Held-back text leaves the frame's triangle records (the current batch's,
@@ -5957,6 +5972,32 @@ static void replay_sample_own(const int16_t* texels, uint32_t restore[16])
     if (own_from_target(1, x0, y0, x1, y1))
         bands_for(x0, y0, x1 - 1, y1 - 1, restore); /* native VRAM there again after the draw */
 }
+/* A presenter path (present_path.h) at the image's place t between the previous game frame and this one (b's): how far from where the item
+ * was built its top edge (move[0]) and its bottom edge (move[1]) are, x and y in VRAM pixels. The curve is Catmull-Rom through the game's
+ * own samples; the anchor, the actor's world position lerped by t and projected by the replay's camera, less the one projected by b's. */
+static float catmull_rom(const float c[4], float t)
+{
+    return 0.5f * (2.0f * c[1] + (c[2] - c[0]) * t + (2.0f * c[0] - 5.0f * c[1] + 4.0f * c[2] - c[3]) * t * t
+        + (3.0f * c[1] - c[0] - 3.0f * c[2] + c[3]) * t * t * t);
+}
+static void present_move(const pc_present_path* p, const recording* b, float t, float move[2][2])
+{
+    float shift[2] = { 0, 0 };
+    if (p->has_world) {
+        float hx = b->h * (b->widescreen ? 0.75f : 1.0f), replay_hx = replay_h * (b->widescreen ? 0.75f : 1.0f);
+        float w[3], was[3], now[3];
+        for (int k = 0; k < 3; k++)
+            w[k] = p->world_prev[k] + (p->world_now[k] - p->world_prev[k]) * t;
+        float here[3] = { (float)p->world_now[0], (float)p->world_now[1], (float)p->world_now[2] };
+        project(b->r, b->t, here, b->h, hx, b->ofx, b->ofy, was);
+        project(replay_r, replay_t, w, replay_h, replay_hx, replay_ofx, replay_ofy, now);
+        if (was[2] > 1 && now[2] > 1)
+            shift[0] = now[0] - was[0], shift[1] = now[1] - was[1];
+    }
+    move[0][0] = move[1][0] = shift[0];
+    move[0][1] = shift[1] + catmull_rom(p->top, t) - p->top[2];
+    move[1][1] = shift[1] + catmull_rom(p->bottom, t) - p->bottom[2];
+}
 /* Draw B as it would look at fraction `t` of the way from A. */
 static void replay_frame(const recording* a, const recording* b, float t)
 {
@@ -6022,8 +6063,20 @@ static void replay_frame(const recording* a, const recording* b, float t)
         memcpy(scratch, b->vertices + op->first, (size_t)op->count * sizeof *scratch);
         for (int v = 0; v < op->count; v += 3) {
             const recorded_triangle* tri = &b->triangles[(op->first + v) / 3];
-            if (!tri->has_world)
+            if (!tri->has_world) {
+                /* A presenter's 2D item (a battle number: present_path.h): placed at the image's own time. */
+                if (tri->present) {
+                    float lo = fminf(scratch[v].y, fminf(scratch[v + 1].y, scratch[v + 2].y)),
+                          hi = fmaxf(scratch[v].y, fmaxf(scratch[v + 1].y, scratch[v + 2].y));
+                    float move[2][2];
+                    present_move(&b->present_path[tri->present - 1], b, t, move);
+                    for (int k = 0; k < 3; k++) { /* (a vertex in the upper half of the triangle's height is the item's top edge) */
+                        const float* d = move[scratch[v + k].y <= (lo + hi) * 0.5f ? 0 : 1];
+                        scratch[v + k].x += d[0], scratch[v + k].y += d[1];
+                    }
+                }
                 continue;
+            }
             const recorded_triangle* old = tri->keyed ? find_match(a, tri) : NULL;
             ++replay_tri[5];
             replay_tri[!tri->keyed ? 0 : !old ? 1 : find_match_candidates == 1 ? 2 : 3] += 1;
@@ -6434,7 +6487,7 @@ static void close_frame(unsigned vsync)
         arrival[newest] = vsync;
         recording_index = 3 - previous - newest;
         recording* next = recording_now();
-        next->vertex_count = next->triangle_count = next->op_count = next->overflow = next->writes = next->bind_count = 0;
+        next->vertex_count = next->triangle_count = next->op_count = next->overflow = next->writes = next->bind_count = next->presents = 0;
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
         next->fade = 0;
@@ -6620,7 +6673,7 @@ static void forget_recordings(void)
     presenting_replay = 0;
     for (int i = 0; i < 3; i++) {
         recording* rec = &recordings[i];
-        rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = 0;
+        rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = rec->presents = 0;
         rec->valid = rec->menu_model = 0;
     }
 }

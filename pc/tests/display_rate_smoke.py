@@ -14,6 +14,8 @@ share of image pairs in which it changed times the display's rate. The classes:
              plan; kept for a native presenter that steps per field)
     DISPLAY  120 and up: every image (smooth: the 3D at R5, and whatever slices 1 to 5 make smooth)
     ABOVE    60 and up: not stepped at the game's rate, mixed with other motion (the sparks of a hit)
+    SMOOTH   90 and up: a thing's place changes on most images but rests at the ends of its path (a bouncing number: it holds still at the
+             top and bottom of its bounce and when it has settled, so its rate stays under the display's)
 
 Edit the class of an expectation when its slice lands (the comment on each names the slice that flips it); --table prints every
 measured region of the scenes it ran (what to read when choosing a new expectation). A region with no value (the thing did not
@@ -32,7 +34,7 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
 
 HZ = 144.0
-CLASSES = {"GAME": (20.0, 45.0), "FIELD": (48.0, 75.0), "DISPLAY": (120.0, 1e9), "ABOVE": (60.0, 1e9)}
+CLASSES = {"GAME": (20.0, 45.0), "FIELD": (48.0, 75.0), "DISPLAY": (120.0, 1e9), "ABOVE": (60.0, 1e9), "SMOOTH": (90.0, 1e9)}
 
 # (scene, burst label, region, class[, key]): the region's per_second (key "per_second" by default) must lie in the class's range.
 # Slice flips (plan section 4, the classic UI as native presenters): 1 = battle HUD (gauges, the pop-up digits and MISS, the badge, the limb
@@ -53,8 +55,8 @@ EXPECT = [
     ("battle_mode", "attack", "sphere_left", "GAME"),  # the targeting sphere (slice 3)
     ("battle_mode", "attack", "centre", "DISPLAY"),
     # Pop-up digits' bounce (slice 1)
-    ("popups", "classic damage digit", "", "GAME", "moves_per_second"),
-    ("popups", "classic heal digit", "", "GAME", "moves_per_second"),
+    ("popups", "classic damage digit", "", "SMOOTH", "moves_per_second"),  # slice 1 (the presenter): was GAME
+    ("popups", "classic heal digit", "", "SMOOTH", "moves_per_second"),
     # Title and a talk bubble (slice 3; the title's fade is slice 4)
     ("title", "title cursor", "all", "GAME"),
     ("dialogue", "bubble zoom in", "all", "GAME"),
@@ -62,7 +64,7 @@ EXPECT = [
     # A landed attack (zone 9 room 18's Zombie in front of Ashley): the number's bounce and the badge step (slice 1); the picture
     # (camera, bodies) is smooth; the sparks are not stepped at the game's rate (native particles at the display's, some fixed layers
     # mixed in: slice 5 measures them one by one)
-    ("hit", "hit strike", "digit", "GAME", "moves_per_second"),
+    ("hit", "hit strike", "digit", "SMOOTH", "moves_per_second"),  # slice 1: was GAME
     ("hit", "hit strike", "battle_mode", "GAME"),
     ("hit", "hit strike", "centre", "DISPLAY"),
     ("hit", "hit strike", "red_sparks", "ABOVE"),

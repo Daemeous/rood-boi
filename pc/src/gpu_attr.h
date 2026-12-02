@@ -5,6 +5,7 @@
  * stays there). */
 #ifndef ROOD_GPU_ATTR_H
 #define ROOD_GPU_ATTR_H
+#include "present_path.h"
 typedef struct {
     short effect;  /* the drop shadow or effect range holding it (gpu_hw.c active_effects), -1 none */
     short span;    /* its scanline fill shape (pc_hw_span_shape), -1 none */
@@ -21,5 +22,8 @@ typedef struct {
     float span_shape[5];
     unsigned char has_wire; /* a draw item's line ends, unrounded (draw_items.h PC_ITEM_WIRE): wire = x0, y0, x1, y1 before the drawing offset */
     float wire[4];
+    unsigned char has_present; /* a draw item a presenter places (draw_items.h pc_frame_present) */
+    pc_present_path present;
+
 } pc_hw_attr;
 #endif

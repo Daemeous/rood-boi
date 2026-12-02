@@ -1717,6 +1717,15 @@ steps as they were. Needs 2D at an opacity (`opacity_2d`, the hardware renderer)
 null renderer and `opacity_2d 0` draw the steps. Dev tools panel (Graphics), settings
 RPC (`menu_gradient`). Test: `pc/tests/menu_gradient_smoke.py`.
 
+**Classic UI at the display's rate (`interp_ui 0 | 1` default 1, `interp_ui_hud 0 | 1` default 1).** The classic UI is drawn
+once per game frame (30 a second); with frame interpolation on, a presenter shows each piece between two game frames at the
+image's own time (T2, `pc/docs/plans/2026-12-01-t2-display-rate.md`). Slice 1 so far: the battle numbers over the actors (damage,
+healing, MP, a stat change; rood.classic's draw and the game's own alike) float along the game's bounce curve at the display's rate, and
+MISS opens and shuts its letters likewise. The frame itself, and the image that shows a game frame as drawn, are the game's picture,
+pixel for pixel; `interp_ui_hud 0` (or the master `interp_ui 0`) leaves the numbers stepping once per game frame as they did. The
+modern look's claims are not presenters (out of scope of T2). Dev tools panel (Graphics), settings RPC (`interp_ui`, `interp_ui_hud`).
+Tests: `pc/tests/ui_present_smoke.py`, the `display_rate_smoke.py` digit rows.
+
 **Screen copies (`screen_copy native | ps1`, default native).** A sprite that samples a
 frame buffer as a 16-bit texture (the menus' blend with the previous screen, the feathers
 and rows the menus and the battle text bands darken from the frame, the map's darkening and

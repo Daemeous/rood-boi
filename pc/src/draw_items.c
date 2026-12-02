@@ -210,6 +210,20 @@ extern void pc_hwc_begin_ot(void); /* hw_cmd.c */
 extern void pc_hwc_end_ot(void);
 extern void pc_gte_new_generation(void);
 
+/* Presenters (pc/docs/plans/2026-12-01-t2-display-rate.md, slice 1): an item a presenter places carries its path (present_path.h). Host scratch
+ * of the frame being built, not state: a frame restored from a save state has none (it is drawn as the game draws it). */
+static unsigned frame_serial;
+static pc_present_path present_d[ITEMS];
+static unsigned char present_on[ITEMS];
+unsigned pc_frame_serial(void) { return frame_serial; }
+void pc_frame_present(int index, const pc_present_path* path)
+{
+    if (index < 0 || index >= pc_item_frame.count || index >= ITEMS)
+        return;
+    present_d[index] = *path;
+    present_on[index] = 1;
+}
+const pc_present_path* pc_frame_drawing_present; /* the item being drawn's presenter offset (boot_runtime.c), NULL none */
 void pc_frame_begin(void)
 {
     if (pc_item_frame.count > peak)
@@ -222,6 +236,8 @@ void pc_frame_begin(void)
     }
     pc_item_frame.count = 0;
     pc_item_frame.full = 0;
+    ++frame_serial;
+    memset(present_on, 0, sizeof present_on);
     marker_count = 0;
     memset(splice_of, 0, sizeof splice_of);
 }
@@ -1043,6 +1059,7 @@ static void draw_run(int first, int count)
             pc_frame_drawing_fade[4] = 0;
         pc_frame_drawing_span = it->flags & PC_ITEM_SPAN ? it->span : NULL;
         pc_frame_drawing_wire = it->flags & PC_ITEM_WIRE ? it->wire : NULL;
+        pc_frame_drawing_present = present_on[index] ? &present_d[index] : NULL;
         if ((it->flags & PC_ITEM_WINDOW) && it->tw != window) {
             at[18] = 0x01ffffffu; /* one word: GP0 E2, the texture window */
             at[19] = 0xe2000000u | (it->tw & 0xfffffu);
@@ -1078,6 +1095,7 @@ static void draw_run(int first, int count)
         pc_frame_drawing_fade[4] = 0;
         pc_frame_drawing_span = NULL;
         pc_frame_drawing_wire = NULL;
+        pc_frame_drawing_present = NULL;
         if (it->flags & PC_ITEM_AFTER)
             mode = it->after; /* (left set after it) */
     }

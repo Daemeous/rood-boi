@@ -1755,6 +1755,7 @@ extern int pc_frame_drawing_fade[5] __attribute__((weak));
 extern int pc_frame_drawing_screen __attribute__((weak));
 extern const float* pc_frame_drawing_span __attribute__((weak));
 extern const float* pc_frame_drawing_wire __attribute__((weak));
+extern const pc_present_path* pc_frame_drawing_present __attribute__((weak));
 /* Typed draw items (draw_items.c) placed in the ordering table by marker packets: drawn where the marker is. */
 extern int pc_frame_marker(const uint32_t*, int*, int*) __attribute__((weak));
 extern void pc_frame_draw_run(int, int) __attribute__((weak));
@@ -2046,6 +2047,8 @@ static void draw_packet(void* data, int chain)
                 single.has_span = 1, memcpy(single.span_shape, pc_frame_drawing_span, sizeof single.span_shape);
             if (&pc_frame_drawing_wire && pc_frame_drawing_wire)
                 single.has_wire = 1, memcpy(single.wire, pc_frame_drawing_wire, sizeof single.wire);
+            if (&pc_frame_drawing_present && pc_frame_drawing_present)
+                single.has_present = 1, single.present = *pc_frame_drawing_present;
         }
         /* An item marker is not a GPU packet: what it places is hashed as the items are lowered and drawn, so a run's index
          * (which moves when a producer becomes items) and its packet's own notes are not part of the digest. */

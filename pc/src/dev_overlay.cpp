@@ -872,6 +872,22 @@ static void graphics_panel()
             }
         }
         {
+            extern int pc_interp_ui, pc_interp_ui_hud; /* project_settings.cpp */
+            bool master = pc_interp_ui != 0, hud = pc_interp_ui_hud != 0;
+            if (ImGui::Checkbox("Classic UI at the display's rate", &master))
+                pc_interp_ui = master;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("The classic look's pieces move between the game's frames (presenters, T2): off, they\n"
+                                  "step once per game frame as the original's. Settings key interp_ui.");
+            if (master) {
+                ImGui::SameLine();
+                if (ImGui::Checkbox("Battle HUD", &hud))
+                    pc_interp_ui_hud = hud;
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The numbers over the actors float at the display's rate. Settings key interp_ui_hud.");
+            }
+        }
+        {
             extern int pc_menu_gradient; /* project_settings.cpp */
             static const char* gradients[] = { "Original", "Smooth" };
             ImGui::SetNextItemWidth(120);
