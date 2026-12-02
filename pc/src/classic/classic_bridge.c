@@ -112,7 +112,7 @@ extern int pc_photo_hud_words __attribute__((weak)), pc_photo_hud_timer __attrib
 
 /* The site's draw items (PC_CLASSIC set them for the call: draw_items.h pc_frame_site; a site called without them has
  * none), read by the layer below for the call's length. */
-static int site_first, site_end;
+static int site_first __attribute__((section(".data.rood_host"))), site_end __attribute__((section(".data.rood_host")));
 void pc_classic_site_items(int* first, int* end) { *first = site_first, *end = site_end; }
 /* The game's drawing of the site hidden: its packets no-ops and its items not drawn. */
 static void hide_site(void* first)
@@ -123,7 +123,7 @@ static void hide_site(void* first)
 
 static void site(int kind, void* record, int x, int y, void* first, void* end)
 {
-    static pc_classic_packet captured[PC_CLASSIC_CAPTURE];
+    static pc_classic_packet captured[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host")));
     pc_frame_site_range(&site_first, &site_end);
     pc_frame_site(0, 0);
     if (site_first == site_end && first != end) /* (a site reported without its items: those the printers placed in its range) */
@@ -239,7 +239,7 @@ static void site(int kind, void* record, int x, int y, void* first, void* end)
     }
     if (kind == PC_CLASSIC_STATUS_PANEL && pc_classic_capturing()) {
         int n = pc_classic_walk_slots(panel_slots, 4, 1, 0, first, end, captured, PC_CLASSIC_CAPTURE);
-        static pc_classic_packet scanned[PC_CLASSIC_CAPTURE];
+        static pc_classic_packet scanned[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host")));
         pc_classic_capture_game(kind, captured, n, pc_vsync_count ? pc_vsync_count() : 0, "");
         pc_classic_walker guest = pc_classic_guest();
         pc_classic_capture_allocated(kind, pc_classic_scan(&guest, first, end, scanned, PC_CLASSIC_CAPTURE));

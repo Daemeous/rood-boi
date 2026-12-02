@@ -885,6 +885,18 @@ static int display_rate(void)
     int rate = m && m->refresh_rate > 0 ? (int)(m->refresh_rate / 59.94f + 0.5f) : 1;
     return rate < 1 ? 1 : rate > 8 ? 8 : rate;
 }
+/* The images a game frame's vsync can show at the display's refresh (or the simulated display's: ROOD_PRESENT_SIM_HZ), rounded up: what the classic UI's
+ * phase lists are sized by (project_settings.cpp pc_present_phases). */
+int pc_window_display_images(void)
+{
+    double hz = sim_hz() > 0 ? (double)sim_hz() : 0;
+    if (hz <= 0) {
+        const SDL_DisplayMode* m = window ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
+        hz = m && m->refresh_rate > 0 ? (double)m->refresh_rate : 59.94;
+    }
+    int n = (int)ceil(hz / 59.94 - 0.05);
+    return n < 1 ? 1 : n > 8 ? 8 : n;
+}
 int pc_window_present_rate(void)
 {
     int rate = &pc_present_rate ? pc_present_rate : 1;

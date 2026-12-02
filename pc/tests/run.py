@@ -645,6 +645,9 @@ def suites(args, mode="egl"):
         *([Suite("tex_resources_smoke", [PY, str(TESTS / "tex_resources_smoke.py"), "--card", str(args.save)], 300,
                  note="T5-7b: the page and palette resources (ROOD_TEX_CHECK) equal the sampled copy of VRAM over every box a draw samples")]
           if args.save.exists() and args.renderer == "vulkan" else []),
+        *([Suite("tex_list_halved_smoke", [PY, str(TESTS / "tex_list_halved_smoke.py"), "--card", str(args.save)], 600,
+                 note="a native list that reads the resources has the pages its polygons halve to (tpage - 1) current too, after a rewind (ROOD_TEX_CHECK list audit)")]
+          if args.save.exists() and args.renderer == "vulkan" else []),
         *([Suite("port_arena_smoke", [PY, str(TESTS / "port_arena_smoke.py"), "--card", str(args.save)], 300,
                  note="memory lane S6: the port arena is a snapshot range, holds the decoded weapon file's header "
                       "and nothing left over, and a rewind restores it")]
@@ -882,6 +885,15 @@ def suites(args, mode="egl"):
         *([Suite("ui_present_smoke", [PY, str(TESTS / "ui_present_smoke.py"), "--card", str(args.save)], 900,
                  note="T2 slice 1 presenters (simulated 144 Hz display): a battle number and MISS float between the game's frames "
                       "(interp_ui 1) and at the game's frames are the game's picture; nothing outside the number changes")]
+          if args.save.exists() else []),
+        *([Suite("gauge_present_smoke", [PY, str(TESTS / "gauge_present_smoke.py"), "--card", str(args.save)], 900,
+                 note="T2 slice 1 gauges (simulated 144 Hz display): the HP, MP and risk bars are drawn from the record at each image's moment "
+                      "(interp_ui 1): drain, appear and empty between the game's frames, the game's picture at its frames; nothing outside "
+                      "the bar changes; the game's memory is the same")]
+          if args.save.exists() else []),
+        *([Suite("phase_robust_smoke", [PY, str(TESTS / "phase_robust_smoke.py"), "--card", str(args.save)], 600,
+                 note="T2 phase lists while a gauge animates: a Lua error in the claim's `at`, a plugin reload, a rewind and an engine reload each fall back "
+                      "to the tick's list with nothing of the drain left over")]
           if args.save.exists() else []),
         *([Suite("button_roles_smoke", [PY, str(TESTS / "button_roles_smoke.py"), "--card", str(args.save)], 300,
                  note="QoL button roles: Cross confirms (settings file, title and loading, menus, the modern "
@@ -1281,7 +1293,7 @@ CHECKPOINT_SUITES = {
     "options_classic_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
-    "ui_ashley_detail_smoke", "ui_score_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "ui_present_smoke",
+    "ui_ashley_detail_smoke", "ui_score_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "ui_present_smoke", "gauge_present_smoke", "phase_robust_smoke",
     "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke",
     "repl_smoke", "lua_imgui_smoke", "photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pose_smoke", "photo_firstmove_smoke", "photo_savepoint_smoke", "photo_pace_smoke", "photo_full_room_smoke", "studio_smoke", "studio_window_smoke", "studio_locate_smoke",
     "cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "cutscene_freecam_smoke",

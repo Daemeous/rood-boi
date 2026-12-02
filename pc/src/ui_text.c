@@ -1133,14 +1133,15 @@ static unsigned popup_digit_vsync;
 extern unsigned pc_vsync_count(void) __attribute__((weak));
 
 #define MAX_POPUP_PIECES 8
+extern int pc_frame_packet_is_variant(const void* packet) __attribute__((weak)); /* draw_items.c */
 int pc_ui_text_popup_place(const uint32_t* tag, const uint32_t* (*next)(const uint32_t*), float xy[8])
 {
     static const uint32_t* members[MAX_POPUP_PIECES];
     static int member_count;
     static float anchor[2];
     int r[4], kind = popup_piece(tag, r);
-    if (kind == PIECE_NONE)
-        return 0;
+    if (kind == PIECE_NONE || (pc_frame_packet_is_variant && pc_frame_packet_is_variant(tag)))
+        return 0; /* (a phase list's popup is the presenter's: only the game frame's is the frame's popup) */
     if (kind == PIECE_DIGIT) {
         unsigned now = pc_vsync_count ? pc_vsync_count() : 0;
         if (now != popup_digit_vsync)

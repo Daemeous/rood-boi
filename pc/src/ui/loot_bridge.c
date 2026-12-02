@@ -156,7 +156,7 @@ static struct {
     int focus;                      /* the focus the focused row's texts and card were filled for */
 } L;
 
-static pc_ui_loot snap;
+static pc_ui_loot snap __attribute__((section(".data.rood_host"))); /* (a host copy of what the game holds, made each frame: not the game's memory) */
 static vs_main_inventory_t swap_buf; /* _populateLootItem's swap, host side */
 
 /* ---- MENUB, ported (260.c) ---- */

@@ -467,8 +467,11 @@ void pc_hwc_resync(void) { pc_hwc_resync_picture(NULL); }
 void pc_hwc_resync_picture(const uint8_t* picture) { pc_hwc_resync_texmem(NULL, picture); }
 /* The same from a given texture memory (1024 x 512 halfwords, valid until it returns): the image a state file's chunk gave, which the renderer's store is
  * rebuilt from as its cells; NULL: the renderer's own texture memory stays and the target is made from it. */
+extern void pc_frame_restored(void) __attribute__((weak)); /* draw_items.c */
 void pc_hwc_resync_texmem(const uint16_t* image, const uint8_t* picture)
 {
+    if (pc_frame_restored)
+        pc_frame_restored(); /* (a save state put back: the classic UI's records of the frame before are another time's) */
     pc_rq rq = { .kind = PC_RQ_RESYNC, .in = image, .in_bytes = 1024 * 512 * sizeof(uint16_t), .in2 = picture };
     pc_renderer_rq(&rq);
 }

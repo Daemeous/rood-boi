@@ -98,6 +98,8 @@ typedef struct {
     short fade_y[2];          /* PC_ITEM_FADE: the two screen lines (draw coordinates) the opacity is given at */
     unsigned char fade_a[2];  /* PC_ITEM_FADE: the opacity (0..255) at each; past them the nearer one's */
     int anchor_span;          /* the items in the range that set `anchor` (the innermost range wins) */
+    float sub[3];             /* a phase list's item (has_sub): where it lies past the whole pixels of its corners, in game pixels: x, the top's y, the bottom's y */
+    unsigned char has_sub;
     float wire[4];            /* PC_ITEM_WIRE */
     float span[5];            /* PC_ITEM_SPAN: the row's length (x1 - x0) and how its ends join the rows above and below: top left, top right, bottom left, bottom right */
 } pc_item;
@@ -166,6 +168,21 @@ int pc_frame_lower(int index, unsigned words[3][16], int lengths[3]);
 /* Widescreen: items [first, end) anchored as pc_hw_anchor_packets does a range of packets (their lowered packets have
  * a stable address per index). */
 void pc_frame_anchor(int first, int end, int anchor);
+/* Phase lists (draw_items.c): the tick's items [first, end) of an element the classic draw animates are phase `phases` of its lists (the call
+ * returns the element's number, 0: none); the items [first, count) just built (host-side, for the phase: a list the draw function evaluated at
+ * phase / phases of the way from the previous game frame) are kept by pc_frame_variant_take, and drawn tagged with their phase where the tick's
+ * items of their depth are. The frame is put back as it was after a list is built in it (scratch_begin / end: end returns 0 when the list was too
+ * large to keep it whole). An element over an actor follows it (pc_frame_variants_world: present_path.h); text that holds is the tick's in every
+ * image (pc_frame_variants_hold); an element that cannot have all its phases is cancelled. */
+int pc_frame_variants_begin(int first, int end, int phases);
+void pc_frame_variant_take(int element, int phase, int first, int tick_first, int tick_end);
+void pc_frame_variants_cancel(int element);
+void pc_frame_variants_hold(int first, int end);
+void pc_frame_variants_world(int element, const short prev[3], const short now[3]);
+unsigned long long pc_frame_variants_cost_begin(void); /* the cost section of the lists' build (ROOD_PERF) */
+void pc_frame_variants_cost_end(unsigned long long start);
+void pc_frame_scratch_begin(void);
+int pc_frame_scratch_end(void);
 /* Item `index`, to read or change before the frame is drawn; NULL out of range. */
 pc_item* pc_frame_item(int index);
 /* The items from `first` on drawn at once, as one packet through DrawPrim, then dropped (a screen that drew with DrawPrim). */
@@ -243,11 +260,9 @@ void pc_frame_span(int item, int length, float top_left, float top_right, float 
 /* A copy of the VRAM rectangle `rect` (x, y, w, h: four shorts) to (x, y), drawn after what the top slot of the frame's table holds (the effects' texture
  * moves): a PC_ITEM_COPY item placed at the end of that slot by a marker made at `packet`. A copy with no size draws nothing. */
 void pc_frame_move(unsigned* packet, const short* rect, int x, int y);
-/* A presenter (T2 slice 1): item `index` (a sprite the frame built as the game's picture of the piece at this game frame) is placed by the
- * path (present_path.h) in the renderer's in-between images; the image at t = 1 and every image that shows the frame as drawn are the
- * item itself. The tags are dropped with the frame (pc_frame_begin); the frame's serial counts the frames built. */
-void pc_frame_present(int index, const pc_present_path* path);
+/* The frame's serial: the classic UI's presenters keep what they read from one game frame for the next, and the frames built are counted. */
 unsigned pc_frame_serial(void);
+void pc_frame_restored(void); /* the game's state was put back: the presenters' records of the frame before are not this frame's */
 /* Draws the frame's items in order: what DrawOTag did for a table. */
 void pc_frame_draw(void);
 /* Links a marker for items [first, first + count) at the head of `*ot_entry`

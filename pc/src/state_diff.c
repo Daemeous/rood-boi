@@ -133,6 +133,7 @@ void pc_state_image_free(pc_state_image* m)
         free(m);
     }
 }
+extern void pc_frame_restored(void) __attribute__((weak)); /* draw_items.c */
 int pc_state_restore(const pc_state_image* m)
 {
     pc_state_image live;
@@ -154,6 +155,8 @@ int pc_state_restore(const pc_state_image* m)
     }
     if (pc_sound_unlock)
         pc_sound_unlock();
+    if (pc_frame_restored)
+        pc_frame_restored();
     return 0;
 }
 static int masked(uintptr_t address)

@@ -1,6 +1,6 @@
 # T2: the classic UI at the display's rate, by native presenters (plan, 2026-12-01, revised with the owner's decisions)
 
-Status: slice 0 (the harness) is done; slice 1 (the battle HUD) has its seam and its first element (the numbers over the actors and MISS, see "Slice 1: the presenter seam" below); slices 2 to 5 are the work. The measurements came from `pc/tools/present_steps.py`, and
+Status: slice 0 (the harness) is done; slice 1 (the battle HUD) has its seam (phase lists) and its first elements (the gauges, the numbers over the actors and MISS, see "Slice 1: the seam" below); slices 2 to 5 are the work. The measurements came from `pc/tools/present_steps.py`, and
 `pc/tests/display_rate_smoke.py` now records them as the baseline. Ties: `pc/docs/PS1_Ties.md` T2; the earlier line of this plan is
 `pc/docs/plans/2026-11-29-de-ps1-velocity.md` ("T2: logic at its fixed rate, everything else presented at the display's rate";
 "Feel: highest: menus, HUD and effects at the display's rate") and `pc/docs/plans/2026-11-12-t1-renderer-thread.md` (R5).
@@ -188,46 +188,60 @@ always on screen in a fight) and builds the shared parts (phase, sprite emit, ea
 is small but waits on the other worker's fade; slice 5 starts after its measurements. Slices 1 and 4 touch no common code and can run in
 parallel; 2 and 3 share the window parts and run in order.
 
-### Slice 1: the presenter seam, as built (2026-12-01, second form)
+### Slice 1: the seam, as built (2026-12-02: phase lists; replaces the sprite-placing presenter)
 
-One seam for every presenter (the HUD now; gauges, menus, cursor glide, text and fades reuse it). A presenter is **state captured at
-the tick, a path evaluated per image**:
+Two earlier forms of this slice moved or stretched the sprites the game's tick had built (a per-triangle path in the replay; a lerped gauge
+quad). Both are gone: nothing the tick built is moved. The native presenter already existed: rood.classic's draw functions
+(`M.draw.gauges(e, d)` ...) draw a classic element from a small record `e` through `d.*`. The seam evaluates **that** function per presented
+image, with the record at the image's time.
 
-1. **State at the tick (game thread, host copies only).** The game's tick builds the piece as it always did (draw items: the sprites,
-   their UVs, colours, layout: the game's picture at this frame). The hook that already reads the piece after it is built (for the numbers
-   over actors `hud_bridge.c` `pc_hud_element` / `pc_hud_actor_word`, reached from the label loop; rood.classic's draw and the game's own
-   go through the same one) copies what the game decided: the label's content, its age, its place, and the point in the world the loop
-   placed it over (`pc_hud_label_world`, a weak call from `func_800941FC.zig`). It keeps the same label's copy from the game frame before
-   (a ring of 64, keyed by content and `pc_frame_serial()`; nothing is written to the game's memory).
-2. **The path (`present_path.h`).** From the two copies the hook builds, for each item of the piece, a path: the game's own curve of the
-   piece's age (the bounce table and a digit's rank, a stat change's drift, MISS's half height by step: the game's tables and functions)
-   sampled at the ages around the previous frame and this one, for the item's top and bottom edges, and the actor's world position at both
-   frames. `pc_frame_present(item, &path)` tags the item (host scratch of the frame, dropped by `pc_frame_begin`, not saved state).
-3. **Carrier to the renderer thread.** At `draw_run` the item's path rides with its draw in the renderer attributes (`pc_hw_attr.present`,
-   `pc_hwc_set_attr`) like an anchor or opacity, and is recorded for its triangles in the frame's recording (a table of paths, one byte per
-   triangle).
-4. **Per presented image.** `replay_frame(a, b, t)` (`gpu_hw.c`) is the renderer's per-image pass and `t` is the image's phase (the one the
-   camera and the bodies use). For a tagged 2D triangle it evaluates the path at `t` (`present_move`): the curve at the fractional age
-   (Catmull-Rom through the game's samples: at whole ages it is the game's own value, between them the curve, not a line) for the top
-   and bottom edges, plus the actor's in-between screen shift (its world position lerped by `t`, projected by the image's camera, less
-   the one projected by the frame's: how the replay moves a character's triangles), and draws the sprite there. At `t = 1` and for
-   every image that shows a frame as drawn (`hw_target` returns the frame buffer itself) the picture is the game's, pixel for pixel. A
-   frame of 3 or 4 fields (the 20 and 15 a second scenes) is the same code (`t` spans the longer interval).
-5. **Ownership, no double draw.** With the presenter on, the in-between images draw the piece only through the path (the sprite the
-   game's tick built is the template the path places; nothing else is drawn at its tick position). With the setting off nothing is
-   tagged: the replay is as it was and the piece steps once per game frame.
-6. **Switch.** `interp_ui` (master) and `interp_ui_hud`, default 1, in `project_settings.cpp`, the dev panel, the settings RPC; read on
-   the game thread when it tags (`pc_present_hud_on`). History resets: no path for a label's first frame, a jump over 40 pixels, a label
-   the loop clamps (its world point is dropped, the curve stays), or after `pc_hw_history_cut` and a restore (the renderer shows the frame
-   as drawn).
+1. **The element's time function.** Next to its draw function, in Lua data: `rood.hud.claim(kind, draw, { flavour = "classic", at = fn })`
+   with `fn(previous record, this record, t) -> record at t` (`M.at.gauges`, `M.at.damage`, `M.at.actor_word`). A value that exists per tick
+   (HP, MP, risk) is lerped as a value and the draw function computes the bar's width and colour by its own rules, including a bar
+   that appears (maximum 0 before) or empties (0 now); a curve of its own (the number's bounce, the stat drift, MISS's squash) is evaluated at the
+   fractional age (`curve_at`, the game's tables, in `look`); a discrete thing holds (the numerals and RISK ZERO: below). `fn` returns nil when
+   the two records are not one continuing element (another value, a label that jumped); then there is no list in between.
+2. **Phases, not per image.** The game thread runs the claim's `at` and draw at `ui_phases` (default 0: four for each image a vsync can show at the display's refresh: 4 at 60 Hz, 8 at 90 Hz, 12 at 120 to 175 Hz, 16 from 180 Hz; or 2 to 16; settings and dev panel) moments
+   of the way from the previous game frame to this one, once per game frame, only while the element changed. The phase of an image is not known
+   at the tick (the renderer thread paces its images by the real vblank after the tick: 90 Hz gives 1, 2, 1, 2 images a frame, 144 Hz 2, 3, 2, 3,
+   and the image's `t` is `present_display_images`'s), so a fixed set it is: the image takes the nearest, `round(t * phases)`; `phases` itself is
+   the tick's own list, so at the game's frame and at `t` of 1 the picture is today's.
+3. **What is kept, where.** Each phase's commands become draw items built into a private arena and ordering table (the parity gate's shadowing),
+   are copied out as host memory (`draw_items.c` `variants`) and the frame is put back as it was (`pc_frame_scratch_begin / end`: items,
+   markers, counts: snapshot hash equal). They are never in the frame's list, in the guest's packets or in anything saved. At draw each phase's
+   items are lowered where the tick's items of their depth are, tagged with the phase; the tick's items of the element are tagged `phases`.
+   A phase's quad (`d.quad` while the claim's `at` is evaluated) keeps the fraction of a game pixel its place has (the draw function computes
+   `y + curve(age)` in floats; the tick's pass still rounds): the item carries it (`pc_item.sub`: x, the top's y, the bottom's y) and the renderer
+   adds it to the vertices, so a bounce moves at the image's rate and not in whole game pixels.
+4. **The renderer.** The recording keeps every phase's triangles; the live target is drawn without the phases that are not the tick's
+   (`flush`: the frame as drawn is the game's), and `replay_frame(a, b, t)` draws, for an image at `t`, the triangles of the phase it is at and
+   leaves out the others of the element (`phase_pick`). An element over an actor (a damage number, MISS) carries the actor's world point at both
+   frames (`present_path.h`, now nothing else) and its triangles follow the 3D in-between like a character's. The held-back text overlay
+   (`ui_text` font) filters by the same tags.
+5. **Text.** What the game's printers set and `ui_text` takes over (`d.value`, `d.digit`, `d.text_raw`, a font text: the numerals of a gauge,
+   RISK ZERO) is not in the phase lists: ui_text builds its font text from the printers' reports at the tick, per game frame, and a list built
+   without reports would draw the PS1 glyphs beside it. Those items stay the tick's in every image (they hold: a numeral is a discrete value).
+   To vary per image (a count-up) ui_text would need the reports tagged with a phase (`pc_text_glyph`'s command words, the held pieces
+   `text_run_flush` makes, then `overlay_triangle.tag`): the tags are already carried by the overlay, the reports are not.
+6. **Off.** `interp_ui`, `interp_ui_hud` 0, interpolation off (no replay), no hardware path or rood.classic off: no claim draws, no list is
+   made, nothing is tagged; a first appearance, a record with no previous one, a cut (a history cut shows the frame as drawn) hold the tick's list.
 
-Converted: the damage, heal and MP numbers, a stat change's drift, and MISS. Not yet: the gauges (a fill path: the fill's width at the two
-frames, the sprite clipped per image), the BATTLE MODE badge, the figure, risk, the status words, and the digits under `ui_text font`
-(drawn from the held-back text overlay, not through this path: still stepped). What a later presenter adds is a new hook that builds
-a path for its pieces (and, where a piece is not a translation of its sprite, such as a gauge's fill, a second kind of path evaluated in
-`present_move`); the carrier, the recording and the per-image pass are shared.
-Proofs: `ui_present_smoke.py`, the `display_rate_smoke.py` digit rows (SMOOTH class), `damage_numbers_smoke`, `miss_stroke_smoke`,
-`build_compare --present` against a main build.
+Converted: the HP, MP and risk gauges (bar fill, colour by the game's own function of the fill), the damage, heal and MP numbers and stat
+changes, and MISS. Deleted with them: the sprite-placing presenter (`present_move`'s curve, the per-triangle `top / bottom` samples,
+`hud_bridge.c`'s per-label copies, `number_history` and the game's-curve duplicates) and `pc_frame_present`. Not yet on the seam: the battle
+mode badge, the limb figure, status icons, combat labels (the words other than MISS), the text boxes, menus, cursor, sphere, fades: each is an
+`at` function and its record: see the go / no-go below.
+Go / no-go for the rest. **Go** (an `at` function and its record each; the draw function exists): the battle badge (slide lerped, the pulse a curve
+of the frame), status icons (`offset`, `slide`), the limb figure (discrete: holds, no phases), the menu cursor (its cell's place lerped), window and
+band slides, list scroll, menu fade levels, the map's cursor and scroll. Watch the cost: a phase is one Lua draw and its items, per changed
+element, so a menu of twenty rows that all move is 20 x `ui_phases` draws a game frame; the phases follow the display (`ui_phases` auto); leave still elements out (they are: no change, no list). A claim whose draw
+calls a game routine that steps state (`d.menu_row`'s emit, `d.frame`) must keep to the copy of the record it is given: the gate is the snapshot hash.
+**No-go for this seam**: the targeting sphere and anything the game's C builds as lines or polygons from 3D at the tick without a claim (the
+sphere's wire, a fade's screen quad, the effects): there is no element and no record to evaluate, the geometry is the tick's; those need their
+inputs lifted into a record first (slices 3 and 4) or the renderer's 3D replay. Text that varies per image (ui_text font): the reports are the tick's
+(point 5). The numerals of a gauge hold, which is the rule.
+Proofs: `gauge_present_smoke.py` (drain, appear, empty), `ui_present_smoke.py`, `display_rate_smoke.py`, the classic HUD smokes and
+`classic_parity`, `snapshot_equivalence`, `build_compare --present --interp N` against a main build with the setting off.
 
 ## 5. Measuring again
 

@@ -103,7 +103,7 @@ static void keep(const pc_classic_walker* walker, const unsigned* tag, const voi
 
 int pc_classic_force_items(void)
 {
-    static int forced = -1;
+    static int forced __attribute__((section(".data.rood_host"))) = -1;
     if (forced < 0) {
         const char* v = getenv("ROOD_CLASSIC_ITEMS");
         forced = v && *v == '1';
@@ -115,8 +115,8 @@ int pc_classic_force_items(void)
  * told in the log at each power of ten. */
 void pc_classic_items_note(int converted, int type)
 {
-    static int counts[2], next[2] = { 1, 1 };
-    static unsigned long long seen[2];
+    static int counts[2] __attribute__((section(".data.rood_host"))), next[2] __attribute__((section(".data.rood_host"))) = { 1, 1 };
+    static unsigned long long seen[2] __attribute__((section(".data.rood_host")));
     if (pc_classic_force_items() && type >= 0 && type < 64 && !(seen[converted != 0] >> type & 1)) {
         seen[converted != 0] |= 1ull << type;
         fprintf(stderr, "[classic] command type %d: %s\n", type, converted ? "items" : "packets");
@@ -134,7 +134,7 @@ void pc_classic_items_note(int converted, int type)
 static int item_packets(const pc_classic_walker* walker, const unsigned* tag, const void* lo, int first, int count,
     int unplaced, pc_classic_packet* out, int max)
 {
-    static int order[ITEM_RUN];
+    static int order[ITEM_RUN] __attribute__((section(".data.rood_host")));
     int n, k, m = 0;
     if (!pc_frame_order || !pc_frame_lower)
         return 0;
@@ -221,8 +221,8 @@ static struct {
     const unsigned* tag;
     unsigned char n;
 } suppressed[1024];
-static int suppressed_count;
-static unsigned suppressed_frame;
+static int suppressed_count __attribute__((section(".data.rood_host")));
+static unsigned suppressed_frame __attribute__((section(".data.rood_host")));
 
 static unsigned suppressed_length(const unsigned* tag)
 {
@@ -555,8 +555,8 @@ typedef struct {
     int first_game_ok, first_lua_ok;
     char skip_why[64];
 } kind_state;
-static kind_state kinds[PC_CLASSIC_KINDS];
-static int parity = -1, capturing;
+static kind_state kinds[PC_CLASSIC_KINDS] __attribute__((section(".data.rood_host")));
+static int parity __attribute__((section(".data.rood_host"))) = -1, capturing __attribute__((section(".data.rood_host")));
 
 static int dev_mode(void)
 {
@@ -671,7 +671,7 @@ void pc_classic_parity_compare(int kind, const pc_classic_packet* lua, int count
     k->lua_count = count;
     k->lua_vsync = vsync;
     ++k->frames;
-    static pc_classic_packet canon_game[CANON_MAX], canon_lua[CANON_MAX];
+    static pc_classic_packet canon_game[CANON_MAX] __attribute__((section(".data.rood_host"))), canon_lua[CANON_MAX] __attribute__((section(".data.rood_host")));
     int game_n = canonicalise(k->game, k->game_count, canon_game, CANON_MAX), lua_n = canonicalise(lua, count, canon_lua, CANON_MAX);
     if (!pc_classic_compare(canon_game, game_n, canon_lua, lua_n, &d)) {
         ++k->matched;
@@ -824,7 +824,7 @@ unsigned short* pc_classic_image_buffer(int** rect)
 
 /* MENUF's calls this frame (classic_hook.h pc_classic_menuf; hud_bridge.c pc_hud_menuf copies them here, out of the
  * save state's sections: the Lua side reads them as the element's). */
-static pc_classic_menuf menuf_calls;
+static pc_classic_menuf menuf_calls __attribute__((section(".data.rood_host")));
 pc_classic_menuf* pc_classic_menuf_calls(void) { return &menuf_calls; }
 
 #define HELD_POOL (160 * 1024) /* bytes of held or kept uploads (a CLUT row is 512; MENUF's three TIMs 32,640 each) */

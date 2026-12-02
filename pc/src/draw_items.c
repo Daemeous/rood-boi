@@ -210,20 +210,145 @@ extern void pc_hwc_begin_ot(void); /* hw_cmd.c */
 extern void pc_hwc_end_ot(void);
 extern void pc_gte_new_generation(void);
 
-/* Presenters (pc/docs/plans/2026-12-01-t2-display-rate.md, slice 1): an item a presenter places carries its path (present_path.h). Host scratch
- * of the frame being built, not state: a frame restored from a save state has none (it is drawn as the game draws it). */
+/* The frame's serial (a game frame's number: the classic UI's presenters keep what they read from one game frame for the next). */
 static unsigned frame_serial;
-static pc_present_path present_d[ITEMS];
-static unsigned char present_on[ITEMS];
 unsigned pc_frame_serial(void) { return frame_serial; }
-void pc_frame_present(int index, const pc_present_path* path)
+/* The game's state was put back (a save state loaded, a rewind, an engine reload resumed): what the presenters kept from the game frame before is another
+ * time's. The serial skips, so no record is the frame before's of this one. */
+void pc_frame_restored(void)
 {
-    if (index < 0 || index >= pc_item_frame.count || index >= ITEMS)
-        return;
-    present_d[index] = *path;
-    present_on[index] = 1;
+    frame_serial += 2;
 }
-const pc_present_path* pc_frame_drawing_present; /* the item being drawn's presenter offset (boot_runtime.c), NULL none */
+const pc_present_path* pc_frame_drawing_present; /* the item being drawn's actor anchor (present_path.h; boot_runtime.c), NULL none */
+int pc_frame_drawing_phase, pc_frame_drawing_phases; /* the item being drawn's phase tag (boot_runtime.c), 0 none */
+const float* pc_frame_drawing_sub; /* the item being drawn's sub-pixel place (pc_item sub; boot_runtime.c), NULL none */
+
+/* Phase lists (pc/docs/plans/2026-12-01-t2-display-rate.md, slice 1): an element the classic draw animates is drawn again by its own draw
+ * function at the phases of the game frame the coming images show (k / phases of the way from the previous game frame), and each of
+ * those lists is kept here with the tick's own items (phase `phases`, those of [first, end) of the frame). Host scratch of the frame being
+ * built, not state: the items of the lists are never in the frame's list, the markers or the guest's packets; a frame restored from a
+ * save state has none and is drawn as the game draws it. At draw a list is lowered where the tick's items of its depth are (before the
+ * last of them drawn at that depth), each triangle tagged with its phase, and the renderer draws the one list its image is at. */
+#define PHASE_ITEMS 4096
+#define PHASE_ELEMENTS 64
+static struct {
+    int phases, elements, count;
+    struct {
+        int first, end; /* the tick's items of the element */
+        pc_present_path path; /* its anchor over an actor (present_path.h): its triangles follow it */
+    } element[PHASE_ELEMENTS + 1];
+    struct {
+        pc_item item;
+        int element, phase, attach; /* the element (1 ..); the phase (1 .. phases - 1); the tick's item index it draws before */
+    } list[PHASE_ITEMS];
+} variants;
+static unsigned char variant_tick[ITEMS]; /* the tick's items of an element with phase lists: its number, tagged `phases` when drawn */
+static unsigned char variant_attach[ITEMS];
+/* An element's tick items [first, end) are phase `phases` of its lists. Returns its number (0: none, too many elements in the frame). */
+int pc_frame_variants_begin(int first, int end, int phases)
+{
+    if ((variants.phases && variants.phases != phases) || variants.elements == PHASE_ELEMENTS)
+        return 0; /* (one set of phases a frame) */
+    variants.phases = phases;
+    int id = ++variants.elements;
+    variants.element[id].first = first, variants.element[id].end = end, variants.element[id].path.has_world = 0;
+    for (int i = first; i < end && i < pc_item_frame.count && i < ITEMS; i++)
+        variant_tick[i] = (unsigned char)id;
+    return id;
+}
+/* The element is drawn over an actor: the world point it is placed over at the previous frame and at this one (its triangles follow it). */
+void pc_frame_variants_world(int element, const short prev[3], const short now[3])
+{
+    if (element < 1 || element > variants.elements)
+        return;
+    memcpy(variants.element[element].path.world_prev, prev, sizeof variants.element[element].path.world_prev);
+    memcpy(variants.element[element].path.world_now, now, sizeof variants.element[element].path.world_now);
+    variants.element[element].path.has_world = 1;
+}
+/* The items [first, count) just built (host-side, for phase k of the element whose tick's items are [tick_first, tick_end)): kept as the phase's list,
+ * each attached to the tick's item of its depth (the nearest depth when the tick has none). */
+void pc_frame_variant_take(int element, int phase, int first, int tick_first, int tick_end)
+{
+    for (int i = first; i < pc_item_frame.count && variants.count < PHASE_ITEMS; i++) {
+        const pc_item* it = &pc_item_frame.item[i];
+        int best = -1;
+        for (int j = tick_first; j < tick_end && j < pc_item_frame.count; j++) { /* (the last of the nearest depth: it draws first in its depth) */
+            if (pc_item_frame.item[j].kind == PC_ITEM_NONE)
+                continue;
+            if (best < 0) {
+                best = j;
+                continue;
+            }
+            int d_best = pc_item_frame.item[best].depth - it->depth, d_j = pc_item_frame.item[j].depth - it->depth;
+            d_best = d_best < 0 ? -d_best : d_best, d_j = d_j < 0 ? -d_j : d_j;
+            if (d_j <= d_best)
+                best = j;
+        }
+        if (best < 0)
+            return;
+        variants.list[variants.count].item = *it;
+        variants.list[variants.count].item.flags &= (unsigned short)~PC_ITEM_PLACED;
+        variants.list[variants.count].element = element;
+        variants.list[variants.count].phase = phase;
+        variants.list[variants.count].attach = best;
+        variant_attach[best] = 1;
+        ++variants.count;
+    }
+}
+/* Items [first, end) of the tick's are not in the phase lists (text that holds): drawn in every image. */
+void pc_frame_variants_hold(int first, int end)
+{
+    for (int i = first; i < end && i < ITEMS; i++)
+        variant_tick[i] = 0;
+}
+/* The element's phase lists are given up (one of them could not be made): its images show the tick's list alone. */
+void pc_frame_variants_cancel(int element)
+{
+    if (element < 1 || element > variants.elements)
+        return;
+    int kept = 0;
+    for (int i = variants.element[element].first; i < variants.element[element].end && i < ITEMS; i++)
+        if (variant_tick[i] == element)
+            variant_tick[i] = 0;
+    for (int i = 0; i < variants.count; i++) {
+        if (variants.list[i].element == element) {
+            variant_attach[variants.list[i].attach] = 0;
+            continue;
+        }
+        variants.list[kept++] = variants.list[i];
+    }
+    variants.count = kept;
+}
+/* A phase list is built in the frame's own list and taken out (pc_frame_variant_take): the items and markers it makes past the frame's end, and
+ * the frame's counts, are saved before and put back after, so the frame (saved state, hashed: the slots past its end hold the frame before's
+ * items) is as it was. A list that makes more than SCRATCH_KEPT items is dropped (it overwrote what the frame holds past its end; pc_frame_scratch_end
+ * returns 0 and puts back what it kept). */
+#define SCRATCH_KEPT 384
+static struct {
+    int count, full, marks;
+    pc_item item[SCRATCH_KEPT];
+    __typeof__(markers[0]) marker[SCRATCH_KEPT];
+} scratch_kept;
+void pc_frame_scratch_begin(void)
+{
+    int n = ITEMS - pc_item_frame.count < SCRATCH_KEPT ? ITEMS - pc_item_frame.count : SCRATCH_KEPT;
+    scratch_kept.count = pc_item_frame.count, scratch_kept.full = pc_item_frame.full, scratch_kept.marks = marker_count;
+    memcpy(scratch_kept.item, &pc_item_frame.item[pc_item_frame.count], (size_t)n * sizeof scratch_kept.item[0]);
+    n = ITEMS - marker_count < SCRATCH_KEPT ? ITEMS - marker_count : SCRATCH_KEPT;
+    memcpy(scratch_kept.marker, &markers[marker_count], (size_t)n * sizeof scratch_kept.marker[0]);
+}
+int pc_frame_scratch_end(void)
+{
+    int made = pc_item_frame.count - scratch_kept.count, marks = marker_count - scratch_kept.marks;
+    int n = ITEMS - scratch_kept.count < SCRATCH_KEPT ? ITEMS - scratch_kept.count : SCRATCH_KEPT;
+    memcpy(&pc_item_frame.item[scratch_kept.count], scratch_kept.item, (size_t)n * sizeof scratch_kept.item[0]);
+    n = ITEMS - scratch_kept.marks < SCRATCH_KEPT ? ITEMS - scratch_kept.marks : SCRATCH_KEPT;
+    memcpy(&markers[scratch_kept.marks], scratch_kept.marker, (size_t)n * sizeof scratch_kept.marker[0]);
+    pc_item_frame.count = scratch_kept.count, pc_item_frame.full = scratch_kept.full, marker_count = scratch_kept.marks;
+    return made <= SCRATCH_KEPT && marks <= SCRATCH_KEPT;
+}
+unsigned long long pc_frame_variants_cost_begin(void) { return pc_cost_begin(); }
+void pc_frame_variants_cost_end(unsigned long long start) { pc_cost_end(PC_COST_PHASES, start); }
 void pc_frame_begin(void)
 {
     if (pc_item_frame.count > peak)
@@ -237,7 +362,9 @@ void pc_frame_begin(void)
     pc_item_frame.count = 0;
     pc_item_frame.full = 0;
     ++frame_serial;
-    memset(present_on, 0, sizeof present_on);
+    if (variants.phases)
+        memset(variant_tick, 0, sizeof variant_tick), memset(variant_attach, 0, sizeof variant_attach);
+    variants.phases = variants.elements = variants.count = 0;
     marker_count = 0;
     memset(splice_of, 0, sizeof splice_of);
 }
@@ -1037,6 +1164,114 @@ void pc_frame_immediate(int first)
 
 /* Draws a run. `mode` is the draw mode the GPU is in; a packet sets it only when an item needs another
  * (a textured polygon sets its page itself, as it did). */
+/* One item lowered at `at` of the arena and drawn; `mode` and `window` are the draw mode and texture window the GPU is in. */
+static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* window_in, int index, int element)
+{
+    int mode = *mode_in;
+    unsigned window = *window_in;
+    int textured_poly = it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED);
+    pc_frame_drawing_anchor = it->flags & PC_ITEM_ANCHORED ? it->anchor : -1;
+    pc_frame_drawing_opacity = it->flags & PC_ITEM_OPACITY ? it->opacity : -1;
+    pc_frame_drawing_screen = it->kind == PC_ITEM_SCREEN;
+    if (it->flags & PC_ITEM_FADE)
+        pc_frame_drawing_fade[0] = it->fade_y[0], pc_frame_drawing_fade[1] = it->fade_y[1], pc_frame_drawing_fade[2] = it->fade_a[0],
+            pc_frame_drawing_fade[3] = it->fade_a[1], pc_frame_drawing_fade[4] = 1;
+    else
+        pc_frame_drawing_fade[4] = 0;
+    pc_frame_drawing_span = it->flags & PC_ITEM_SPAN ? it->span : NULL;
+    pc_frame_drawing_wire = it->flags & PC_ITEM_WIRE ? it->wire : NULL;
+    pc_frame_drawing_sub = it->has_sub ? it->sub : NULL;
+    if (index >= 0 && variant_tick[index]) {
+        element = variant_tick[index];
+        pc_frame_drawing_phase = pc_frame_drawing_phases = variants.phases; /* (the tick's own list: the phase the frame itself is) */
+    }
+    pc_frame_drawing_present = element > 0 && variants.element[element].path.has_world ? &variants.element[element].path : NULL;
+    if ((it->flags & PC_ITEM_WINDOW) && it->tw != window) {
+        at[18] = 0x01ffffffu; /* one word: GP0 E2, the texture window */
+        at[19] = 0xe2000000u | (it->tw & 0xfffffu);
+        window = (int)it->tw;
+        pc_draw_item_packet(at + 18);
+    }
+    if (textured_poly && (it->flags & PC_ITEM_BEFORE) && it->before != mode) {
+        at[0] = 0x01ffffffu; /* one word: GP0 E1, set before the polygon (its dither bits stay) */
+        at[1] = 0xe1000000u | it->before;
+        mode = it->before;
+        pc_draw_item_packet(at);
+    }
+    if (it->kind == PC_ITEM_MODE_SET && it->mode != PC_ITEM_INHERIT)
+        mode = it->mode; /* (its packet is the mode) */
+    if (it->kind == PC_ITEM_AREA || it->kind == PC_ITEM_MODE_SET || it->kind == PC_ITEM_MASK || it->kind == PC_ITEM_COPY || it->kind == PC_ITEM_NATIVE) {
+        /* (a state: no draw mode of its own) */
+    } else if (it->flags & PC_ITEM_BRACKET)
+        mode = 0x200; /* (its words end with the mode set) */
+    else if (!textured_poly && it->mode != PC_ITEM_INHERIT && it->mode != mode) {
+        at[0] = 0x01ffffffu; /* one word: GP0 E1, as SetDrawTPage wrote */
+        at[1] = 0xe1000000u | it->mode;
+        mode = it->mode;
+        pc_draw_item_packet(at);
+    } else if (textured_poly && mode >= 0)
+        mode = (mode & ~0x1ff) | (it->mode & 0x1ff);
+    unsigned words = lower(it, at + 3);
+    at[2] = words << 24;
+    pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0; /* (boot_runtime.c draw_packet leaves it out of the hardware picture) */
+    pc_draw_item_packet(at + 2);
+    pc_frame_drawing_hidden = 0;
+    pc_frame_drawing_anchor = pc_frame_drawing_opacity = -1;
+    pc_frame_drawing_screen = 0;
+    pc_frame_drawing_fade[4] = 0;
+    pc_frame_drawing_span = NULL;
+    pc_frame_drawing_wire = NULL;
+    pc_frame_drawing_present = NULL;
+    pc_frame_drawing_sub = NULL;
+    pc_frame_drawing_phase = pc_frame_drawing_phases = 0;
+    if (it->flags & PC_ITEM_AFTER)
+        mode = it->after; /* (left set after it) */
+    *mode_in = mode;
+    *window_in = window;
+}
+
+/* The lists of the phases attached to tick item `index`: each phase's items of its attachment, in the order a frame draws items of one depth
+ * (the later submission first), lowered in a part of the arena of their own (a packet address names a draw: ui_text and the anchors read it) and
+ * tagged with the phase. */
+static uint32_t* variant_arena;
+/* Whether a lowered packet is one of a phase list's (ui_text's popup record is the game frame's alone). */
+int pc_frame_packet_is_variant(const void* packet)
+{
+    return variant_arena && (const uint32_t*)packet >= variant_arena && (const uint32_t*)packet < variant_arena + (size_t)(PHASE_ITEMS + 1) * STRIDE;
+}
+static void draw_variants(int index, int* mode, unsigned* window)
+{
+    if (!variant_arena && !(variant_arena = malloc((size_t)(PHASE_ITEMS + 1) * STRIDE * sizeof *variant_arena)))
+        return;
+    int mode_was = *mode;
+    unsigned window_was = *window;
+    for (int v = variants.count - 1; v >= 0; v--) {
+        if (variants.list[v].attach != index)
+            continue;
+        pc_frame_drawing_phase = variants.list[v].phase, pc_frame_drawing_phases = variants.phases;
+        draw_one(&variants.list[v].item, variant_arena + (size_t)v * STRIDE, mode, window, -1, variants.list[v].element);
+    }
+    /* The GPU is left as the tick's items found it (what the next of them relies on is the state its predecessor left, with or without
+     * the lists): the draw mode and window set back, by words no phase's image has a triangle of. */
+    uint32_t* spare = variant_arena + (size_t)PHASE_ITEMS * STRIDE;
+    pc_frame_drawing_phase = 1, pc_frame_drawing_phases = variants.phases;
+    if (*window != window_was && window_was != ~0u) {
+        spare[18] = 0x01ffffffu;
+        spare[19] = 0xe2000000u | (window_was & 0xfffffu);
+        pc_draw_item_packet(spare + 18);
+    }
+    if (*mode != mode_was && mode_was >= 0) {
+        spare[0] = 0x01ffffffu;
+        spare[1] = 0xe1000000u | (unsigned)mode_was;
+        pc_draw_item_packet(spare);
+    }
+    pc_frame_drawing_phase = pc_frame_drawing_phases = 0;
+    *mode = mode_was;
+    *window = window_was;
+}
+
+/* Draws a run. `mode` is the draw mode the GPU is in; a packet sets it only when an item needs another
+ * (a textured polygon sets its page itself, as it did). */
 static void draw_run(int first, int count)
 {
     uint64_t keys[ITEMS];
@@ -1046,58 +1281,9 @@ static void draw_run(int first, int count)
         return;
     for (int k = 0; k < n; k++) {
         int index = (int)(0xffffffffu - (uint32_t)keys[k]);
-        const pc_item* it = &pc_item_frame.item[index];
-        uint32_t* at = arena + (size_t)index * STRIDE;
-        int textured_poly = it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED);
-        pc_frame_drawing_anchor = it->flags & PC_ITEM_ANCHORED ? it->anchor : -1;
-        pc_frame_drawing_opacity = it->flags & PC_ITEM_OPACITY ? it->opacity : -1;
-        pc_frame_drawing_screen = it->kind == PC_ITEM_SCREEN;
-        if (it->flags & PC_ITEM_FADE)
-            pc_frame_drawing_fade[0] = it->fade_y[0], pc_frame_drawing_fade[1] = it->fade_y[1], pc_frame_drawing_fade[2] = it->fade_a[0],
-                pc_frame_drawing_fade[3] = it->fade_a[1], pc_frame_drawing_fade[4] = 1;
-        else
-            pc_frame_drawing_fade[4] = 0;
-        pc_frame_drawing_span = it->flags & PC_ITEM_SPAN ? it->span : NULL;
-        pc_frame_drawing_wire = it->flags & PC_ITEM_WIRE ? it->wire : NULL;
-        pc_frame_drawing_present = present_on[index] ? &present_d[index] : NULL;
-        if ((it->flags & PC_ITEM_WINDOW) && it->tw != window) {
-            at[18] = 0x01ffffffu; /* one word: GP0 E2, the texture window */
-            at[19] = 0xe2000000u | (it->tw & 0xfffffu);
-            window = (int)it->tw;
-            pc_draw_item_packet(at + 18);
-        }
-        if (textured_poly && (it->flags & PC_ITEM_BEFORE) && it->before != mode) {
-            at[0] = 0x01ffffffu; /* one word: GP0 E1, set before the polygon (its dither bits stay) */
-            at[1] = 0xe1000000u | it->before;
-            mode = it->before;
-            pc_draw_item_packet(at);
-        }
-        if (it->kind == PC_ITEM_MODE_SET && it->mode != PC_ITEM_INHERIT)
-            mode = it->mode; /* (its packet is the mode) */
-        if (it->kind == PC_ITEM_AREA || it->kind == PC_ITEM_MODE_SET || it->kind == PC_ITEM_MASK || it->kind == PC_ITEM_COPY || it->kind == PC_ITEM_NATIVE) {
-            /* (a state: no draw mode of its own) */
-        } else if (it->flags & PC_ITEM_BRACKET)
-            mode = 0x200; /* (its words end with the mode set) */
-        else if (!textured_poly && it->mode != PC_ITEM_INHERIT && it->mode != mode) {
-            at[0] = 0x01ffffffu; /* one word: GP0 E1, as SetDrawTPage wrote */
-            at[1] = 0xe1000000u | it->mode;
-            mode = it->mode;
-            pc_draw_item_packet(at);
-        } else if (textured_poly && mode >= 0)
-            mode = (mode & ~0x1ff) | (it->mode & 0x1ff);
-        unsigned words = lower(it, at + 3);
-        at[2] = words << 24;
-        pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0; /* (boot_runtime.c draw_packet leaves it out of the hardware picture) */
-        pc_draw_item_packet(at + 2);
-        pc_frame_drawing_hidden = 0;
-        pc_frame_drawing_anchor = pc_frame_drawing_opacity = -1;
-        pc_frame_drawing_screen = 0;
-        pc_frame_drawing_fade[4] = 0;
-        pc_frame_drawing_span = NULL;
-        pc_frame_drawing_wire = NULL;
-        pc_frame_drawing_present = NULL;
-        if (it->flags & PC_ITEM_AFTER)
-            mode = it->after; /* (left set after it) */
+        if (variants.phases && variant_attach[index])
+            draw_variants(index, &mode, &window);
+        draw_one(&pc_item_frame.item[index], arena + (size_t)index * STRIDE, &mode, &window, index, 0);
     }
 }
 

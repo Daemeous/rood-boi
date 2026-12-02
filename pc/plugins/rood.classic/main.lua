@@ -685,7 +685,7 @@ local function digits(v)
   while v >= 10 do v, n = v // 10, n + 1 end
   return n
 end
-local function gauge(d, g, i, current, max, dy)
+local function gauge(d, g, i, current, max, dy, fill)
   local p = g.pools[i]
   if max == 0 then return end -- (the game draws nothing for a pool with no maximum)
   local bx, by = xy(p.bar[1] + g.place.dx, p.bar[2] + g.place.dy, dy << 16)
@@ -709,7 +709,7 @@ local function gauge(d, g, i, current, max, dy)
     d.value(0, mx, my, max)
   end
   d.layer(g.layers.bars)
-  d.bar(bx, by, current, max, p.pool)
+  d.bar(bx, by, fill or current, max, p.pool) -- (the bar's own fill: between two game frames it is not the digits')
 end
 M.draw.gauges = function(e, d)
   local g = look.gauges
@@ -719,10 +719,39 @@ M.draw.gauges = function(e, d)
     d.layer(g.layers.bars)
     d.text_raw(g.zero.text, g.zero.x + g.place.dx, g.zero.y + g.place.dy + dy, g.zero.colour)
   else
-    gauge(d, g, 3, e.risk, g.risk_max, dy)
+    gauge(d, g, 3, e.risk, g.risk_max, dy, e.fill_risk)
   end
-  gauge(d, g, 2, e.mp, e.max_mp, dy)
-  gauge(d, g, 1, e.hp, e.max_hp, dy)
+  gauge(d, g, 2, e.mp, e.max_mp, dy, e.fill_mp)
+  gauge(d, g, 1, e.hp, e.max_hp, dy, e.fill_hp)
+end
+
+-- The record at a moment between two game frames (a claim's `at`: previous record, this record, t = 0 .. 1 of the way): what M.draw.gauges is
+-- given for an image there. The values that exist per game frame (HP, MP, risk) move from one record's to the other's, and the draw function
+-- computes the bar's width, its colour and the rest by its own rules from them; the numerals and the label are discrete and hold. A pool
+-- the record before did not have (its maximum 0; risk 0: RISK ZERO) appears with its bar growing from empty; one that this record does not
+-- have empties, its numerals those of the record that had it. t = 1 is never asked for: that is this record, drawn as always.
+M.at = {}
+local function round(v) return math.floor(v + 0.5) end
+-- One pool: its numerals' value and maximum, and the fill the bar shows (the fraction moves; the maximum may change at a level).
+local function pool_at(a_cur, a_max, b_cur, b_max, t)
+  if b_max > 0 then
+    if a_max > 0 then
+      return b_cur, b_max, round(((a_cur / a_max) * (1 - t) + (b_cur / b_max) * t) * b_max)
+    end
+    return b_cur, b_max, round(b_cur * t)
+  end
+  if a_max > 0 then return a_cur, a_max, round(a_cur * (1 - t)) end
+  return b_cur, b_max, 0
+end
+local at_gauges = {}
+M.at.gauges = function(a, b, t)
+  local e, g = at_gauges, look.gauges
+  e.slide = round(a.slide + (b.slide - a.slide) * t)
+  e.hp, e.max_hp, e.fill_hp = pool_at(a.hp, a.max_hp, b.hp, b.max_hp, t)
+  e.mp, e.max_mp, e.fill_mp = pool_at(a.mp, a.max_mp, b.mp, b.max_mp, t)
+  local r_max
+  e.risk, r_max, e.fill_risk = pool_at(a.risk, a.risk > 0 and g.risk_max or 0, b.risk, b.risk > 0 and g.risk_max or 0, t)
+  return e
 end
 
 -- Commands are in drawing order: the game's last limb is at the head of the slot.
@@ -871,6 +900,21 @@ end
 -- damage: func_80094B0C (x, y: where the label loop placed it, its record's spread applied). The digits from
 -- the left (the game's last linked), each off the screen left out as the game leaves it; a stat's sign and
 -- icon after them.
+-- The game's curves of a label's age (the bounce table, the stat change's drift, MISS's squash), at a fractional age: a phase's record (`age_f`, the
+-- time function below) is between two game frames; at a whole age the curve is the table's own value.
+local function curve_at(fn, a, b, age)
+  local i = math.floor(age)
+  local v = fn(a, b, i)
+  if i == age then return v end
+  return v + (fn(a, b, i + 1) - v) * (age - i)
+end
+local rank = 0 -- (the digit being placed: the digits to its right)
+local function bounce_of(m, gain, i) -- a digit's offset at a whole age: the table's, halved by its rank towards zero as the game does
+  local frame = i < m.last_frame + 1 and i or m.last_frame
+  local v = m.bounce[frame + (gain and 0 or m.loss_frame) + 1]
+  return v >= 0 and v >> rank or -((-v) >> rank)
+end
+local function drift_of(gain, _, i) return gain and -(i >> 1) or i >> 1 end
 M.draw.damage = function(e, d)
   local m, f = look.damage, look.damage.digits
   local gain = e.sign > 0
@@ -878,16 +922,15 @@ M.draw.damage = function(e, d)
   local n, offset, colour, width = digits(e.value), 0, 0, 0
   local st = e.pool == "stat" and m.stat or nil
   local icon = st and st.icons[e.stat + 1]
+  local age = e.age_f or e.age
   if st then
     if not icon then return end
-    y = y + (gain and -(e.age >> 1) or e.age >> 1) -- (its drift)
+    y = y + curve_at(drift_of, gain, nil, age) -- (its drift)
     width = (n * f.step + icon[3] + st.padding) // 2
     colour = m.colours.stat.gain
   else
     local pool = m.colours[e.pool]
     if not pool then return end
-    local frame = e.age < m.last_frame + 1 and e.age or m.last_frame
-    offset = m.bounce[frame + (gain and 0 or m.loss_frame) + 1]
     colour = gain and pool.gain or pool.loss
     width = n * f.centre
   end
@@ -901,8 +944,8 @@ M.draw.damage = function(e, d)
     div = div // 10
     local dx = right - i * f.step
     if dx + f.w >= 0 and dx + f.w < f.clip then
-      local bounce = offset >= 0 and offset >> i or -((-offset) >> i)
-      quad(d, m.figures, dx, y + bounce - f.half, f.w, f.h, digit * f.u_step + f.u, f.v, f.w, f.h, colour)
+      if not st then rank = i; offset = curve_at(bounce_of, m, gain, age) end -- (each digit's curve: halved at the whole ages, then between them)
+      quad(d, m.figures, dx, y + offset - f.half, f.w, f.h, digit * f.u_step + f.u, f.v, f.w, f.h, colour)
     end
   end
   if st then
@@ -919,11 +962,14 @@ local function word_quad(d, q, x, y, w, h, u, v, th, bgr, alpha)
   q.u, q.v, q.w, q.h, q.bgr = u, v, w, th, bgr
   d.quad(x, y, w, h, q, alpha)
 end
+local function squash_of(m, a, i)
+  return m.squash[(i < a.enter and i or i >= a.leave and a.life - i or a.enter) + 1]
+end
 local function miss(e, d, a)
   local m = a.miss
-  local step = e.age < a.enter and e.age or e.age >= a.leave and a.life - e.age or a.enter
+  local squash = curve_at(squash_of, m, a, e.age_f or e.age)
   local x = e.call_x + m.dx + a.place.dx
-  local y0, y1 = e.call_y + a.place.dy - m.squash[step + 1], e.call_y + a.place.dy + m.squash[step + 1]
+  local y0, y1 = e.call_y + a.place.dy - squash, e.call_y + a.place.dy + squash
   local right = x
   for i = 1, #m.letters do right = right + m.letters[i][3] end
   for i = #m.letters, 1, -1 do
@@ -981,6 +1027,30 @@ M.draw.actor_word = function(e, d)
   d.anchor(anch(a.place.anchor))
   d.layer(a.layer)
   if e.word == "miss" then miss(e, d, a) else label(e, d, a) end
+end
+
+-- A label's record one game frame on (a claim's `at`: previous record, this record, t): the same label, its age moved to the fraction of the way
+-- from the previous frame's (a number's bounce, drift or MISS's squash at that age: the curves above). It is not the same label (another value, a
+-- jump of its place: the label loop clamped or moved it) when the previous record's place is far, and there is nothing in between then. The place
+-- it is over an actor follows the actor through the 3D in-between: the host's (present_path.h).
+local function same_label(a, b)
+  return a.age < b.age and math.abs(a.call_x - b.call_x) <= 40 and math.abs(a.call_y - b.call_y) <= 40
+end
+local at_damage = {}
+M.at.damage = function(a, b, t)
+  if a.value ~= b.value or a.sign ~= b.sign or a.pool ~= b.pool or a.stat ~= b.stat or not same_label(a, b) then return nil end
+  local e = at_damage
+  e.value, e.sign, e.pool, e.stat, e.call_x, e.call_y, e.age = b.value, b.sign, b.pool, b.stat, b.call_x, b.call_y, b.age
+  e.age_f = a.age + (b.age - a.age) * t
+  return e
+end
+local at_word = {}
+M.at.actor_word = function(a, b, t)
+  if a.word ~= "miss" or b.word ~= "miss" or not same_label(a, b) then return nil end
+  local e = at_word
+  e.word, e.call_x, e.call_y, e.age = b.word, b.call_x, b.call_y, b.age
+  e.age_f = a.age + (b.age - a.age) * t
+  return e
 end
 
 -- timer: _renderTimer's vs_battle_renderTextRaw (its string, as the game composed it: e.text).
@@ -2207,7 +2277,9 @@ for _, kind in ipairs({ "status", "chain", "gauges", "figure", "status_icons", "
                         "dp_pp_bars", "gem_slots", "stat_page", "ok_mark", "storage_buttons",
                         "storage_counts", "loot_capacities", "discard_count", "rename_grid", "rename_box", "file_menu",
                         "file_element", "menuf", "menuf_load" }) do
-  rood.hud.claim(kind, function(e, d) return M.draw[kind](e, d) end, { flavour = "classic" })
+  local at = M.at[kind]
+  rood.hud.claim(kind, function(e, d) return M.draw[kind](e, d) end, { flavour = "classic",
+    at = at and function(a, b, t) return at(a, b, t) end })
 end
 
 return M

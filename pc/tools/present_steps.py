@@ -153,8 +153,11 @@ class Run:
         shutil.rmtree(d, ignore_errors=True)
         d.mkdir(parents=True)
         self.dir = d
+        # PRESENT_STEPS_SETTINGS: more settings lines (";" for a newline) for every run, e.g. the owner's setup (ROOD_WINDOW and ROOD_SCALE
+        # in the environment make the window and the internal resolution): "aa msaa2 fxaa;ui_text font;..."; they come last and win.
+        extra = os.environ.get("PRESENT_STEPS_SETTINGS", "").replace(";", "\n")
         (d / "settings.cfg").write_text("render_thread 2\npresent_pacing 1\naa off\nscreen_copy native\n"
-                                        f"ui_menus {ui_menus}\ninterpolate {int(interp)}\n" + settings)
+                                        f"ui_menus {ui_menus}\ninterpolate {int(interp)}\n" + settings + extra + "\n")
         copy = d / "card1.mcd"
         shutil.copyfile(card, copy)
         env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_AUDIO": "none", "ROOD_GI": "0", "ROOD_PRESENT_SIM_HZ": str(hz),

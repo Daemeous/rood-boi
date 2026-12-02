@@ -54,6 +54,7 @@ extern "C" int pc_menu_row_edge(int id, const void* item) __attribute__((weak));
 extern "C" int pc_menu_edges_held(void) __attribute__((weak)); // 58EC.c
 extern "C" int pc_menu_info_edge(int id) __attribute__((weak)); // 5BF94.c (menu_edges: the edge a text box holds)
 extern "C" int pc_menu_cursor_edge(int x, int y) __attribute__((weak));
+extern "C" unsigned pc_frame_serial(void) __attribute__((weak)); // draw_items.c (absent in lua_probe)
 extern "C" int vs_encode(const char* utf8, unsigned char* out, int cap, int* bad);
 extern "C" char vs_battle_characterWidths[];
 
@@ -90,6 +91,7 @@ struct Claim {
     bool failed = false;   // its draw raised an error: not honoured until the plugin reloads (or retry_at)
     double retry_at = 0;   // a shipped plugin's failed claim is honoured again from then (fault_cooldown_s)
     int flavours = FLAVOUR_BOTH; // the looks it draws in
+    int at_ref = LUA_NOREF; // its time function (the claim's `at` option: the record at a moment between two game frames), if any
 };
 // Whether a claim is down now: failed, and (a shipped plugin's) not yet due to be tried again.
 bool claim_down(Claim* c)
@@ -370,6 +372,7 @@ struct Drawing {
 bool in_draw; // inside a claim's draw function
 // The classic flavour (hud.h pc_hud_classic_cmd): a draw run at the game's hook, into these.
 bool classic_pass;
+bool phase_pass; // drawing a phase of an element (the claim's `at`): quads are placed finer than whole pixels
 pc_hud_classic_cmd classic_buffer[PC_HUD_CLASSIC_COMMANDS];
 int classic_used;
 char classic_arena[8192];
@@ -789,6 +792,11 @@ int api_quad(lua_State* L)
         std::memcpy(k->corner, corner, sizeof corner);
         std::memcpy(k->uv, uv, sizeof uv);
         k->x = pixel(x), k->y = pixel(y), k->w = pixel(w), k->h = pixel(h);
+        if (phase_pass) { // a phase list's quad is placed finer than the game's pixels: the whole pixel and the part of one (the renderer adds it)
+            int fx = (int)std::floor(x), top = (int)std::floor(y), bottom = (int)std::floor(y + h);
+            k->x = fx, k->y = top, k->h = bottom - top;
+            k->sub[0] = x - (float)fx, k->sub[1] = y - (float)top, k->sub[2] = y + h - (float)bottom;
+        }
         k->a = (px / 64) | (py / 256) << 4 | abr << 5 | (bits == 4 ? 0 : bits == 8 ? 1 : 2) << 7; // setTPage's word
         k->b = (cx / 16) | cy << 6;                                                                 // setClut's
         k->c = u, k->d = v, k->font = tw, k->align = th;
@@ -1663,8 +1671,14 @@ int api_claim(lua_State* L)
             hud::kind_name(kind), hud::kind_name(kind));
     luaL_checktype(L, 2, LUA_TFUNCTION);
     int flavours = FLAVOUR_BOTH;
+    bool has_at = false;
     if (!lua_isnoneornil(L, 3)) {
         luaL_checktype(L, 3, LUA_TTABLE);
+        lua_getfield(L, 3, "at");
+        has_at = !lua_isnil(L, -1);
+        if (has_at && !lua_isfunction(L, -1))
+            return luaL_error(L, "rood.hud.claim: at must be a function (previous record, this record, t) -> the record at t");
+        lua_pop(L, 1);
         lua_getfield(L, 3, "flavour");
         static const char* const names[] = { "modern", "classic", "both", nullptr };
         if (!lua_isnil(L, -1))
@@ -1680,10 +1694,16 @@ int api_claim(lua_State* L)
     const Claim* had = owner(kind);
     Plugin* before = had ? had->plugin : nullptr;
     drop_claim(kind, p, L);
+    int at_ref = LUA_NOREF;
+    if (has_at) {
+        lua_getfield(L, 3, "at");
+        at_ref = luaL_ref(L, LUA_REGISTRYINDEX);
+    }
     lua_settop(L, 2);
     int ref = luaL_ref(L, LUA_REGISTRYINDEX);
     Claim made{ p, p->generation, ref, next_claim++ };
     made.flavours = flavours;
+    made.at_ref = at_ref;
     claims[kind].push_back(made);
     choose(kind);
     const Claim* now = owner(kind);
@@ -2718,6 +2738,47 @@ void draw_element(lua_State* L)
     job.ok = true;
 }
 
+// ---- phase lists (T2: a classic element drawn at the moments between two game frames) ----
+// A claim with an `at` function (rood.hud.claim(kind, draw, { at = fn })) is drawn again by its own draw function for each phase of the game
+// frame the coming images show: the record at that moment (at(previous record, this record, t)) is what the draw function is given. The
+// previous record is the same kind's at the game frame before (host memory: nothing the game reads or a snapshot holds).
+struct PhaseKeep {
+    bool have = false;
+    int kind = 0;
+    const void* key = nullptr; // the element's record (pc_hud_fields key): the same label at the game frame before has the same one
+    unsigned serial = 0;
+    hud::Element elem;
+};
+#define PHASE_KEEP 24
+PhaseKeep phase_keep[PHASE_KEEP]; // the last game frame's records of the elements with a time function (a ring: labels come in dozens)
+unsigned phase_keep_next;
+hud::Element phase_prev, phase_cur;
+Claim* phase_claim = nullptr;
+bool phase_ready = false, phase_skipped = false;
+float phase_t = 1.0f;
+
+void draw_phase(lua_State* L)
+{
+    lua_rawgeti(L, LUA_REGISTRYINDEX, job.claim->at_ref);
+    lua_createtable(L, 0, 24);
+    fill_element(L, phase_prev, true);
+    lua_createtable(L, 0, 24);
+    fill_element(L, phase_cur, true);
+    lua_pushnumber(L, phase_t);
+    lua_call(L, 3, 1);
+    if (!lua_istable(L, -1)) { // (nothing at this moment: the tick's list alone)
+        lua_pop(L, 1);
+        phase_skipped = true;
+        job.ok = true;
+        return;
+    }
+    lua_rawgeti(L, LUA_REGISTRYINDEX, job.claim->ref);
+    lua_insert(L, -2);
+    lua_getfield(L, LUA_REGISTRYINDEX, "rood.hud.draw");
+    lua_call(L, 2, 0);
+    job.ok = true;
+}
+
 void drop_hud(Plugin* p)
 {
     for (int i = 0; i < 8; ++i)
@@ -3071,6 +3132,7 @@ unsigned classic_frames;
 unsigned classic_frame_vsync = ~0u;
 int classic_draw(bool parity = false, const char** why = nullptr)
 {
+    phase_ready = false; // (a draw that does not finish leaves no phases of an earlier one)
     classic_used = 0;
     classic_arena_used = 0;
     classic_anchor = -1;
@@ -3127,7 +3189,56 @@ int classic_draw(bool parity = false, const char** why = nullptr)
     }
     ++s.drawn;
     ++e->drawn;
+    phase_ready = false;
+    if (!parity && c->at_ref != LUA_NOREF && e->f.kind > 0 && e->f.kind < PC_HUD_KINDS) {
+        // (the record at the game frame before, kept for the phases: the same element's, only when this is the frame after it)
+        unsigned serial = pc_frame_serial ? pc_frame_serial() : 0;
+        PhaseKeep* was = nullptr;
+        for (PhaseKeep& k : phase_keep)
+            if (k.have && k.kind == e->f.kind && k.key == e->f.key && k.serial + 1 == serial && (!was || k.serial > was->serial))
+                was = &k;
+        if (was && std::memcmp(&was->elem.f, &e->f, sizeof e->f) != 0)
+            phase_prev = was->elem, phase_cur = *e, phase_claim = c, phase_ready = true;
+        PhaseKeep* keep = was; // (a label's record of the frame before is replaced by this frame's; else the oldest entry)
+        if (!keep) {
+            keep = &phase_keep[phase_keep_next++ % PHASE_KEEP];
+            for (PhaseKeep& k : phase_keep)
+                if (!k.have || k.serial + 1 < serial) {
+                    keep = &k;
+                    break;
+                }
+        }
+        keep->elem = *e, keep->kind = e->f.kind, keep->key = e->f.key, keep->serial = serial, keep->have = true;
+    }
     return classic_used;
+}
+// The element just drawn at phase k of `phases`, in classic_buffer: its commands' count, or -1 (none: the tick's list alone, or it failed).
+int classic_phase(int k, int phases)
+{
+    struct PassScope { PassScope() { phase_pass = true; } ~PassScope() { phase_pass = false; } } scope;
+    if (!phase_ready || !phase_claim || claim_down(phase_claim) || !valid(*phase_claim))
+        return -1;
+    Claim* c = phase_claim;
+    classic_used = 0;
+    classic_arena_used = 0;
+    classic_anchor = -1;
+    classic_layer = PC_HUD_LAYER_KIND;
+    classic_opacity = 0;
+    phase_t = (float)k / (float)phases;
+    phase_skipped = false;
+    job = { c, &phase_cur, false };
+    drawing.anchor = drawing.element_anchor = phase_cur.f.anchor;
+    in_draw = classic_pass = true;
+    std::string error;
+    bool ok = run(c->plugin, "hud draw", BUDGET_CALL, draw_phase, &error) && job.ok;
+    in_draw = classic_pass = false;
+    if (!ok) {
+        ++hud::stats(phase_cur.f.kind).faults;
+        claim_fault(c, phase_cur.f.kind, "phase draw");
+        phase_ready = false;
+        return -1;
+    }
+    return phase_skipped ? -1 : classic_used;
 }
 
 namespace {
@@ -3343,6 +3454,20 @@ extern "C" int pc_hud_classic_parity_draw(const pc_hud_classic_cmd** out, const 
     return rl::initialized() ? rl::classic_draw(true, why) : -1;
 }
 extern "C" int pc_hud_classic_anchor(void) { return rl::classic_anchor; }
+extern "C" int pc_hud_classic_phased(void) { return rl::phase_ready; }
+extern "C" int pc_hud_classic_phase_world(short prev[3], short now[3])
+{
+    if (!rl::phase_ready || !rl::phase_prev.f.has_world || !rl::phase_cur.f.has_world)
+        return 0;
+    std::memcpy(prev, rl::phase_prev.f.world, 3 * sizeof(short));
+    std::memcpy(now, rl::phase_cur.f.world, 3 * sizeof(short));
+    return 1;
+}
+extern "C" int pc_hud_classic_phase(int k, int phases, const pc_hud_classic_cmd** out)
+{
+    *out = rl::classic_buffer;
+    return rl::initialized() ? rl::classic_phase(k, phases) : -1;
+}
 extern "C" int pc_hud_classic_panel(int* cursor, const pc_hud_classic_cmd** out, int* anchor)
 {
     *out = rl::classic_buffer;

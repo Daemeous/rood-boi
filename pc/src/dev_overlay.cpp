@@ -885,6 +885,11 @@ static void graphics_panel()
                     pc_interp_ui_hud = hud;
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("The numbers over the actors float at the display's rate. Settings key interp_ui_hud.");
+                extern int pc_ui_phases; /* project_settings.cpp */
+                ImGui::SliderInt("Phases per game frame", &pc_ui_phases, 0, 16, pc_ui_phases ? "%d" : "auto");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("An animated piece (the gauges) is drawn at this many moments between the game's frames; an image\n"
+                                      "shows the nearest. Settings key ui_phases.");
             }
         }
         {

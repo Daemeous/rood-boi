@@ -202,7 +202,7 @@ static const u_char* const sortStats[] = { weaponSortStats, weaponSortStats, bla
  * save. */
 #define LISTED(index, capacity) ((index) != 0 && (u_char)(index) <= (capacity))
 
-static pc_ui_items snap;
+static pc_ui_items snap __attribute__((section(".data.rood_host"))); /* (a host copy of what the game holds, made each frame: not the game's memory) */
 static struct {
     int taken;     /* a Use was accepted on this tick (pc_ui_items_cast hands it over) */
     int row, rows; /* its row in the misc list, the list's rows */

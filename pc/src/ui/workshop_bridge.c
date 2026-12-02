@@ -169,7 +169,7 @@ static u_short rename_text[] = {
 #define COMBINE_MEMORY 61      /* _combineTopMenu (0x23D) */
 #define ITEM_MASK 7            /* vs_menu_frameworkActionRestrictions bits that grey the Items menu (and so Setup) */
 
-static pc_ui_workshop snap;
+static pc_ui_workshop snap __attribute__((section(".data.rood_host"))); /* (a host copy of what the game holds, made each frame: not the game's memory) */
 static int resident;
 static int filled;   /* the snapshot was filled on this tick */
 static int shown;    /* the sub-tab showed on the last fill */

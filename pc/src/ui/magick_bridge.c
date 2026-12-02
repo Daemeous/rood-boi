@@ -121,7 +121,7 @@ static const u_char levelled[7] = { vs_battle_spell_explosion, vs_battle_spell_t
     vs_battle_spell_flameSphere, vs_battle_spell_gaeaStrike, vs_battle_spell_avalanche, vs_battle_spell_radialSurge,
     vs_battle_spell_meteor };
 
-static pc_ui_magick snap;
+static pc_ui_magick snap __attribute__((section(".data.rood_host"))); /* (a host copy of what the game holds, made each frame: not the game's memory) */
 static struct {
     int kind;   /* 0 none, 1 spell, 2 teleport (handed over by pc_ui_magick_cast) */
     int id;     /* spell: action id; teleport: the packed executeAbility */

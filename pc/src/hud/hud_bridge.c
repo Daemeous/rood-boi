@@ -43,6 +43,9 @@
 #include "../classic/classic_hook.h"
 #include "../../../pc/src/game/include/gpu.h" /* (vs_mainmenu_renderButtonBackground's packets) */
 #include "hud.h"
+/* The element records the hooks build each call (their statics): scratch of the host, fully made again every call, read by the claim; not the game's
+ * memory, which the state proofs (classic_parity) compare between a claim's draw and the game's own. */
+#define HUD_HOST __attribute__((section(".data.rood_host")))
 
 
 extern short vs_battle_floatingLabelCount; /* the labels in vs_battle_floatingLabels */
@@ -80,7 +83,7 @@ static const int kind_slot[PC_HUD_KINDS] = { 0, -16, -16, 8, -20, 0, 0, 0, -12, 
     PC_HUD_LAYER_ELEMENT, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8,
     PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, -24, -12, PC_HUD_LAYER_UNK8, -12, -12, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8,
     PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, 0, 0, -28, 0 };
-static int element_slot; /* PC_HUD_LAYER_ELEMENT: the slot the element just recorded was linked into */
+static int element_slot HUD_HOST; /* PC_HUD_LAYER_ELEMENT: the slot the element just recorded was linked into */
 static const int gauge_slots[2] = { -12, -16 };
 /* (the classic layer's kinds are the HUD layer's, by number) */
 typedef char pc_hud_classic_kinds_agree[PC_CLASSIC_STATUS == PC_HUD_STATUS && PC_CLASSIC_CHAIN == PC_HUD_CHAIN
@@ -312,7 +315,8 @@ static int site_empty(const void* first, const void* end)
     return first == end && a == b;
 }
 static u_long* packet_cursor(void) { return vs_scratch.unk0; }
-static int lua_anchor;
+static void packet_cursor_set(u_long* p) { vs_scratch.unk0 = p; }
+static int lua_anchor HUD_HOST;
 static int shadow_anchor(const unsigned* tag, void* user)
 {
     (void)tag, (void)user;
@@ -324,11 +328,11 @@ static int shadow_anchor(const unsigned* tag, void* user)
 static struct {
     int offset; /* bytes from vs_scratch.unk4 */
     u_long head;
-} shadows[SHADOW_SLOTS];
-static int shadow_count, shadowing;
+} shadows[SHADOW_SLOTS] __attribute__((section(".data.rood_host"))); /* (host scratch: the phase lists use them too, and the game's state is not theirs) */
+static int shadow_count __attribute__((section(".data.rood_host"))), shadowing __attribute__((section(".data.rood_host")));
 /* A claim's draws as draw items (the game's own were: classic_finish): placed in the ordering table by markers
  * (a frame that has one) or not (items alone); `depth` the slot the command draws at, in words from vs_scratch.unk4. */
-static int emit_items, emit_placed, emit_depth;
+static int emit_items HUD_HOST, emit_placed HUD_HOST, emit_depth HUD_HOST;
 /* vs_scratch.unk8 from unk4, in bytes: the battle's own table's 16 words before it, and a frame of items alone has
  * neither pointer set. */
 static int unk8_offset(void)
@@ -368,16 +372,16 @@ static u_long* slot_for(int kind, int layer)
  * the draw modes). A classic frame drawn in the parity mode goes into a table of its own (box_shadow, never
  * spliced). */
 extern u_long* vs_menu_activeTextBoxOrderingTable; /* 5BF94.c */
-static u_long box_shadow[34], band_icon_shadow; /* (band_icon_shadow: vs_scratch.unk8's for the band's icon) */
-static int box_shadow_id = -1;
+static u_long box_shadow[34] HUD_HOST, band_icon_shadow HUD_HOST; /* (band_icon_shadow: vs_scratch.unk8's for the band's icon) */
+static int box_shadow_id HUD_HOST = -1;
 /* A menu row's emit links at vs_scratch.unk8 - 4, + 0, + 4, + 8 and + 12 (its glyphs, the scroll arrow and the
  * material, the row icon, the window and its sprites, the tile): in the parity mode d.menu_row runs with unk8 pointed
  * at menu_shadow + 2 (never drawn). */
-static u_long menu_shadow[8];
-static int menu_shadowed;
+static u_long menu_shadow[8] HUD_HOST;
+static int menu_shadowed HUD_HOST;
 extern int pc_hw_anchor_muted __attribute__((weak)), pc_hw_anchor_muted_as __attribute__((weak));
-static int text_recording, text_glyph_count, text_box_id; /* the text boxes' glyphs (below, char_packets) */
-static void* image_records[3]; /* the images recorded this frame (pc_hud_image, image_packets) */
+static int text_recording HUD_HOST, text_glyph_count HUD_HOST, text_box_id HUD_HOST; /* the text boxes' glyphs (below, char_packets) */
+static void* image_records[3] HUD_HOST; /* the images recorded this frame (pc_hud_image, image_packets) */
 /* A kind's entries: the frames' 1 and 2, the text's 3 (vs_battle_printVariableWidthFontChar links at the box's
  * entry 3). Then the head of `icon` (vs_scratch.unk8: the band's icon, func_800CD0FC, links there), when it is of
  * this range. */
@@ -397,7 +401,7 @@ static int box_entries(int kind, const u_long* table, int id, const u_long* icon
 
 static void parity(int kind, int element_anchor)
 {
-    static pc_classic_packet lua[PC_CLASSIC_CAPTURE];
+    static pc_classic_packet lua[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host")));
     const pc_hud_classic_cmd* cmds;
     const char* why = "no Lua";
     int count = pc_hud_classic_parity_draw ? pc_hud_classic_parity_draw(&cmds, &why) : -1, anchor, n = 0, i, j;
@@ -457,12 +461,81 @@ static void parity(int kind, int element_anchor)
             PC_CLASSIC_CAPTURE - n);
     n += pc_classic_walk_items(&walker, items, pc_frame_count(), lua + n, PC_CLASSIC_CAPTURE - n); /* (items alone) */
     pc_classic_parity_compare(kind, lua, n, pc_vsync_count ? pc_vsync_count() : 0);
-    vs_scratch.unk0 = start; /* (given back: nothing links to them) */
+    packet_cursor_set(start); /* (given back: nothing links to them) */
     pc_frame_rewind(items);
 }
 
-static void present_miss(const pc_classic_actor_word* word, int x, int y);
-static int shown_first, shown_end; /* the items classic_finish's element ended up drawn as (the claim's, or the game's own) */
+static int shown_first HUD_HOST, shown_end HUD_HOST; /* the items classic_finish's element ended up drawn as (the claim's, or the game's own) */
+
+/* The commands whose items are text the game's printers set and ui_text takes over (reports by the printers: the font's text, drawn from the tick's
+ * reports): a phase list leaves them out, and the tick's items of them are drawn in every image (they hold the tick's value: pc_hud_classic_phased's
+ * contract). tick_text: the item ranges of the last tick's classic draw's (a draw with shadowed 0). */
+static int text_command(int type)
+{
+    return type == PC_HUD_CMD_VALUE || type == PC_HUD_CMD_DIGIT || type == PC_HUD_CMD_TEXT || type == PC_HUD_CMD_TEXT_RAW
+        || type == PC_HUD_CMD_FONT_TEXT || type == PC_HUD_CMD_MENU_INT;
+}
+#define TICK_TEXT 32
+static int tick_text[TICK_TEXT][2] __attribute__((section(".data.rood_host"))), tick_text_count __attribute__((section(".data.rood_host")));
+static int phase_list __attribute__((section(".data.rood_host"))); /* a phase list is being made: its text is left to the tick's */
+/* The phase lists (pc/docs/plans/2026-12-01-t2-display-rate.md, slice 1): an element whose claim has a time function (the claim's `at`) and that
+ * changed since the game frame before is drawn by its own draw function again at each phase of the way between the two game frames (the claim's
+ * draw is given the record at that moment), and each list's items are kept with the frame as host scratch (draw_items.h pc_frame_variants_begin):
+ * built into a private arena of packets and an ordering table of their own (the shadowing the parity gate uses), taken out of the frame's list,
+ * and the list rewound. Nothing is added to the game's frame, its packets, its markers or its memory; the tick's list is as it was. The
+ * renderer draws, for each image, the one list its time is nearest. */
+extern int pc_present_phases(void) __attribute__((weak));
+static void classic_phases(int kind, int anchor)
+{
+    static u_long arena[4096] __attribute__((section(".data.rood_host")));
+    int phases = pc_present_phases ? pc_present_phases() : 0, k, t, element;
+    unsigned long long cost;
+    short prev[3], now[3];
+    if (phases < 2 || !pc_hud_classic_phased || !pc_hud_classic_phased() || shown_end <= shown_first)
+        return;
+    cost = pc_frame_variants_cost_begin();
+    element = pc_frame_variants_begin(shown_first, shown_end, phases);
+    if (!element)
+        return;
+    for (t = 0; t < tick_text_count; ++t) /* (the tick's text holds: drawn in every image) */
+        pc_frame_variants_hold(tick_text[t][0], tick_text[t][1]);
+    if (pc_hud_classic_phase_world(prev, now)) /* (over an actor: followed through the 3D in-between) */
+        pc_frame_variants_world(element, prev, now);
+    for (k = 1; k < phases; ++k) {
+        const pc_hud_classic_cmd* cmds;
+        int count = pc_hud_classic_phase(k, phases, &cmds), items, placed = emit_placed, a, kept;
+        u_long* cursor = packet_cursor();
+        if (count < 0) { /* (a phase without a list would show nothing there: the element keeps its tick's list alone) */
+            pc_frame_variants_cancel(element);
+            break;
+        }
+        pc_frame_scratch_begin();
+        items = pc_frame_count();
+        packet_cursor_set(arena);
+        emit_placed = 0;
+        shadow_count = 0;
+        shadowing = 1;
+        box_shadow_id = -1;
+        phase_list = 1;
+        classic_packets(cmds, count, anchor, kind, 1);
+        phase_list = 0;
+        shadowing = 0;
+        a = pc_hud_classic_anchor && pc_hud_classic_anchor() >= 0 ? pc_hud_classic_anchor() : anchor;
+        if (a != PC_HUD_ANCHOR_GAME) /* (placed by data, exactly: as the tick's list is) */
+            pc_frame_anchor(items, pc_frame_count(),
+                (a == PC_HUD_ANCHOR_LEFT ? PC_ANCHOR_LEFT_EDGE : a == PC_HUD_ANCHOR_RIGHT ? PC_ANCHOR_RIGHT_EDGE : PC_ANCHOR_CENTRE)
+                    | PC_ANCHOR_EXACT);
+        pc_frame_variant_take(element, k, items, shown_first, shown_end);
+        kept = pc_frame_scratch_end();
+        packet_cursor_set(cursor);
+        emit_placed = placed;
+        if (!kept) { /* (a list that overwrote more of the frame than is kept: given up) */
+            pc_frame_variants_cancel(element);
+            break;
+        }
+    }
+    pc_frame_variants_cost_end(cost);
+}
 
 /* After a hook's statement, its fields read: the capture (RPC packets, the gate), the record, then the
  * parity gate, the classic claim's draw (the game's packets suppressed) or the game's own drawing.
@@ -479,7 +552,7 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
     emit_items = 1;
     emit_placed = items_end > items_first ? pc_frame_is_placed(items_first) : 1;
     if (pc_classic_capturing()) { /* (RPC packets, the parity gate) */
-        static pc_classic_packet game[PC_CLASSIC_CAPTURE], scanned[PC_CLASSIC_CAPTURE];
+        static pc_classic_packet game[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host"))), scanned[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host")));
         int count = 0;
         if (!packets) {
             /* (items alone: nothing is linked into a table) */
@@ -523,6 +596,7 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
         shown_first = pc_frame_count();
         classic_packets(cmds, count, f->anchor, kind, 0);
         shown_end = pc_frame_count();
+        classic_phases(kind, f->anchor);
     } else
         shown_first = items_first, shown_end = items_end;
     emit_items = emit_placed = 0;
@@ -534,7 +608,7 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
 extern int vs_battle_hudSlideOffset; /* the status display's slide (5BF94.c) */
 void pc_hud_gauges(void* record, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     vs_battle_actor2* actor = record;
     if (!actor || site_empty(first, end))
         return;
@@ -558,7 +632,7 @@ void pc_hud_gauges(void* record, void* first, void* end)
 /* Each group excludes pc_weapon_slots_label's own packets/side effects. Nine stable keys. */
 void pc_hud_ability_icons(void* record, void* first, void* end)
 {
-    static pc_hud_fields fields[9];
+    static pc_hud_fields fields[9] HUD_HOST;
     const pc_classic_ability_icons* icons = record;
     pc_hud_fields* f = &fields[icons->group];
     *f = (pc_hud_fields) { 0 };
@@ -574,9 +648,10 @@ void pc_hud_ability_icons(void* record, void* first, void* end)
 
 /* A word over an actor (2842C.c's label loop): which draw the game chose and its inputs, copied at the call;
  * x, y the place the loop gave it. One element per label record. */
+static void label_world(pc_hud_fields* f, int x, int y);
 void pc_hud_actor_word(void* record, int x, int y, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     static const int slots[] = { -20 };
     const pc_classic_actor_word* word = record;
     if (!word || site_empty(first, end))
@@ -595,8 +670,8 @@ void pc_hud_actor_word(void* record, int x, int y, void* first, void* end)
         number(append(f.text, f.text + sizeof f.text, "label "), f.text + sizeof f.text, f.word_label);
     f.life = DAMAGE_LIFE;
     f.anchor = PC_HUD_ANCHOR_CENTRE;
-    if (classic_finish(PC_HUD_ACTOR_WORD, &f, first, end, slots, 1, 0) != 1 && word->miss)
-        present_miss(word, x, y);
+    label_world(&f, x, y);
+    classic_finish(PC_HUD_ACTOR_WORD, &f, first, end, slots, 1, 0);
 }
 
 /* An image (vs_render_drawGimLayer): which, its drawer, CLUT word and slot, as the game called the drawer; one element per
@@ -604,7 +679,7 @@ void pc_hud_actor_word(void* record, int x, int y, void* first, void* end)
  * credits' wipes, ...) stay the game's until a scene the gate plays shows them. */
 void pc_hud_image(void* record, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     static char keys[3];
     const pc_classic_image* image = record;
     if (!image || site_empty(first, end) || image->image < 0 || image->image > 2 || image->mode != 0)
@@ -624,7 +699,7 @@ void pc_hud_image(void* record, void* first, void* end)
  * it) and colour bank, and the slot it linked into. One element per row. */
 void pc_hud_target_row(void* record, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     const pc_classic_target_row* row = record;
     if (!row || site_empty(first, end))
         return;
@@ -644,7 +719,7 @@ void pc_hud_target_row(void* record, void* first, void* end)
 /* A selected row's leader lines (func_800C1DC4): their start, the row's place and their age. One element per row. */
 void pc_hud_target_line(void* record, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     const pc_classic_target_line* line = record;
     int slot;
     if (!line || site_empty(first, end))
@@ -665,7 +740,7 @@ void pc_hud_target_line(void* record, void* first, void* end)
 /* The area target's marker (func_800C28AC): its place, lock and brightness step. */
 void pc_hud_target_marker(void* record, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     static const int slots[] = { -4 };
     const pc_classic_target_marker* marker = record;
     if (!marker || site_empty(first, end))
@@ -720,12 +795,12 @@ static const unsigned short PANEL_SCREENS[PC_HUD_KINDS - PC_HUD_ITEMS_CATEGORY] 
     [PC_HUD_RENAME_GRID - PC_HUD_ITEMS_CATEGORY] = 1u << 8, /* MENU8 _renderRenameMenu */
     [PC_HUD_RENAME_BOX - PC_HUD_ITEMS_CATEGORY] = 1u << 8,  /* MENU8 _highlightSelection */
 };
-static unsigned char menu_row_item[PC_CLASSIC_MENU_ITEM_BYTES];
+static unsigned char menu_row_item[PC_CLASSIC_MENU_ITEM_BYTES] HUD_HOST;
 _Static_assert(sizeof(vs_battle_menuItem_t) == PC_CLASSIC_MENU_ITEM_BYTES, "menu item record");
 _Static_assert(sizeof(((pc_hud_fields*)0)->menu_item) == PC_CLASSIC_MENU_ITEM_BYTES, "hud.h menu_item"); /* the row the element just recorded drew: d.menu_row's copy */
 void pc_hud_menu(int kind, void* record, void* first, void* end)
 {
-    static pc_hud_fields rows[40], one[5];
+    static pc_hud_fields rows[40] HUD_HOST, one[5] HUD_HOST;
     pc_hud_fields* f;
     int slots[5], nslots = 1, unk8 = (int)((char*)vs_scratch.unk8 - (char*)vs_scratch.unk4);
     if (!record || site_empty(first, end))
@@ -745,7 +820,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
         && !(BATTLE_CURSOR_SCREENS & (1u << (vs_battle_menuState.currentMenu & 0x3F))))
         return;
     if (kind == PC_HUD_STAT_PAGE) {
-        static pc_hud_fields page;
+        static pc_hud_fields page HUD_HOST;
         const pc_classic_stat_page* p = record;
         typedef char pc_hud_stat_page_agrees[sizeof page.stat_page == sizeof *p ? 1 : -1];
         f = &page;
@@ -756,7 +831,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
         slots[0] = -12, slots[1] = -16;
         nslots = 2;
     } else if (kind == PC_HUD_EQUIP_STATS || kind == PC_HUD_DP_PP_BARS || kind == PC_HUD_GEM_SLOTS) {
-        static pc_hud_fields panels[3];
+        static pc_hud_fields panels[3] HUD_HOST;
         f = &panels[kind - PC_HUD_EQUIP_STATS];
         *f = (pc_hud_fields) { 0 };
         f->key = f;
@@ -779,7 +854,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
             nslots = 2;
         }
     } else if (kind == PC_HUD_ITEMS_CATEGORY || kind == PC_HUD_ITEMS_STATUS_BUTTON) {
-        static pc_hud_fields items[2];
+        static pc_hud_fields items[2] HUD_HOST;
         f = &items[kind - PC_HUD_ITEMS_CATEGORY];
         *f = (pc_hud_fields) { 0 };
         f->key = f;
@@ -798,7 +873,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
             nslots = 2;
         }
     } else if (kind >= PC_HUD_OK_MARK && kind <= PC_HUD_DISCARD_COUNT) { /* Setup's, Storage's and Loot's own */
-        static pc_hud_fields own[PC_HUD_DISCARD_COUNT - PC_HUD_OK_MARK + 1];
+        static pc_hud_fields own[PC_HUD_DISCARD_COUNT - PC_HUD_OK_MARK + 1] HUD_HOST;
         f = &own[kind - PC_HUD_OK_MARK];
         *f = (pc_hud_fields) { 0 };
         f->key = f;
@@ -835,7 +910,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
             f->x = l->x + 176, f->y = 12, f->w = 136, f->h = 128;
         }
     } else if (kind == PC_HUD_RENAME_GRID) { /* MENU8's rename grid */
-        static pc_hud_fields grid;
+        static pc_hud_fields grid HUD_HOST;
         const pc_classic_rename_grid* r = record;
         typedef char pc_hud_rename_agrees[sizeof grid.rename == sizeof *r ? 1 : -1];
         f = &grid;
@@ -846,7 +921,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
         slots[0] = -4, slots[1] = -8, slots[2] = unk8, slots[3] = unk8 + 4;
         nslots = 4;
     } else if (kind == PC_HUD_RENAME_BOX) { /* a highlight box on it: the character's (10 wide), the name's pen */
-        static pc_hud_fields boxes[2];
+        static pc_hud_fields boxes[2] HUD_HOST;
         const pc_classic_rename_box* b = record;
         typedef char pc_hud_rename_box_agrees[sizeof boxes[0].rename_box == sizeof *b ? 1 : -1];
         f = &boxes[b->w == 10 ? 0 : 1];
@@ -857,7 +932,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
         slots[0] = unk8;
         nslots = 1;
     } else if (kind == PC_HUD_OPTION_VALUE) { /* our Option pages' value column (classic_options.c) */
-        static pc_hud_fields values[16];
+        static pc_hud_fields values[16] HUD_HOST;
         const pc_classic_option_value* v = record;
         f = &values[v->row % 16];
         *f = (pc_hud_fields) { 0 };
@@ -924,7 +999,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
  * with more calls than the record holds is the game's. */
 void pc_hud_menuf(void* record, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     const pc_classic_menuf* m = record;
     int slots[2], unk8 = (int)((char*)vs_scratch.unk8 - (char*)vs_scratch.unk4), items_first, items_end;
     pc_classic_site_items(&items_first, &items_end);
@@ -1010,14 +1085,14 @@ static void button_background_packets(u_long* ot, int x, int y, int w, int h)
         it->x[0] = (short)x, it->y[0] = (short)(y + i), it->x[1] = (short)((x + w) - i), it->y[1] = (short)(y + i);
         it->rgb[0][0] = 64, it->rgb[0][1] = 56, it->rgb[0][2] = 32;
         it->rgb[1][0] = 16, it->rgb[1][1] = 16, it->rgb[1][2] = 8;
-        vs_scratch.unk0 = emit_placed ? (u_long*)pc_frame_place(first, pc_frame_count() - first, (unsigned*)ot, (unsigned*)mark) : mark;
+        packet_cursor_set(emit_placed ? (u_long*)pc_frame_place(first, pc_frame_count() - first, (unsigned*)ot, (unsigned*)mark) : mark);
     }
 }
 
 /* A text box's text (_printVariableWidthFont): the glyphs it set this frame (recorded as it set them); the box. */
 void pc_hud_box_text(void* record, int id, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     static char keys[8];
     text_recording = 0;
     if (!record || site_empty(first, end) || id < 0 || id > 7)
@@ -1037,7 +1112,7 @@ void pc_hud_box_text(void* record, int id, void* first, void* end)
  * whether it has settled and its icon), copied after the call (the routine changes nothing of it). */
 void pc_hud_text_band(void* record, int id, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     static char keys[8];
     const vs_battle_textBox* box = record;
     if (!box || site_empty(first, end) || id < 0 || id > 7)
@@ -1059,7 +1134,7 @@ void pc_hud_text_band(void* record, int id, void* first, void* end)
  * shape, the flip, the tail), copied after the call (the routine changes nothing of it). */
 void pc_hud_text_frame(void* record, int id, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     static char keys[8];
     const vs_battle_textBox* box = record;
     if (!box || site_empty(first, end) || id < 0 || id > 7)
@@ -1085,7 +1160,7 @@ pc_classic_emote pc_emote_record;
  * sprite 0). One element per actor. */
 void pc_hud_emote(void* record, int actor, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     static char keys[16];
     const pc_classic_emote* emote = record;
     int slot;
@@ -1116,7 +1191,7 @@ void pc_hud_emote(void* record, int actor, void* first, void* end)
  * the call's place. */
 void pc_hud_timer(void* record, int x, int y, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     static const int slots[] = { -4 };
     const char* text = record;
     int i;
@@ -1140,7 +1215,7 @@ void pc_hud_timer(void* record, int x, int y, void* first, void* end)
 
 void pc_hud_battle_mode(void* record, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     static const int slots[] = { -12 };
     const pc_classic_battle_mode* notice = record;
     f = (pc_hud_fields) { 0 };
@@ -1156,7 +1231,7 @@ void pc_hud_battle_mode(void* record, void* first, void* end)
 /* A copy of the carousel's already-stepped inputs: no writes or decisions here. */
 void pc_hud_status_icons(void* record, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     static const int slots[] = { -4, -8 };
     const pc_classic_status_icons* icons = record;
     f = (pc_hud_fields) { 0 };
@@ -1176,7 +1251,7 @@ void pc_hud_status_icons(void* record, void* first, void* end)
 /* The figure's visibility and limb-condition decisions stay in the game. */
 void pc_hud_figure(void* record, int stance, void* first, void* end)
 {
-    static pc_hud_fields f;
+    static pc_hud_fields f HUD_HOST;
     static const int slots[] = { -4 };
     vs_battle_actor2* actor = record;
     if (!actor || site_empty(first, end))
@@ -1191,172 +1266,27 @@ void pc_hud_figure(void* record, int stance, void* first, void* end)
     classic_finish(PC_HUD_FIGURE, &f, first, end, slots, 1, 1);
 }
 
-/* ---- T2 slice 1: the number over an actor, placed at the display's time ----
- * The game moves a damage or heal number by its age (func_80094B0C: the bounce table by frame, each digit to the left half the one
- * before; a stat change drifts by half the age; MISS squashes by a step of its age), once a game frame. This is the presenter's side of it.
- * Per game frame the label loop's state is copied: the label's content and age, its place on the screen and the point in the world the
- * game placed it over (pc_hud_label_world, from the label loop), together with the same label's copy from the game frame before
- * (host memory, nothing written to the game's). From them each item the game built this frame gets a path (present_path.h): the game's
- * own curve of its age sampled at the ages around the previous frame and this one, and the actor's place at both. The renderer places the
- * item for every presented image from the image's phase: the curve at the fractional age, the anchor through the 3D in-between (gpu_hw.c
- * replay_frame). The items this frame built are the game's picture (and rood.classic's: the same hook) and the sprites the presenter
- * places; at the frame's own instant the placement is the item. Settings: interp_ui, interp_ui_hud (pc_present_hud_on). */
-extern int pc_present_hud_on(void) __attribute__((weak));
-extern unsigned pc_frame_serial(void);
-extern void pc_frame_present(int index, const pc_present_path* path);
-#define NUMBER_PREV 64
-static struct {
-    unsigned key, serial;
-    int x, y, age;
-    short world[3];
-    int has_world;
-} number_prev[NUMBER_PREV];
-static unsigned number_prev_n;
-static int world_on;
-static short world_at[3];
-/* The label loop's world point for the label whose draw follows (func_800941FC.zig labelWorld): kept for this label alone. */
+/* ---- the label over an actor: where in the world the label loop placed it ----
+ * A damage number or MISS is placed over an actor by the label loop (func_800941FC.zig: the actor's point projected, clamped to the screen); its
+ * element's phase lists (classic_phases) follow the actor through the 3D in-between from that point (present_path.h). The loop reports the point
+ * for the label whose draw follows (host copy, nothing is written to the game); the label's record keeps it with its other fields. */
+static int world_on HUD_HOST;
+static short world_at[3] HUD_HOST;
 void pc_hud_label_world(int on, int x, int y, int z)
 {
     world_on = on;
     world_at[0] = (short)x, world_at[1] = (short)y, world_at[2] = (short)z;
 }
-/* Where func_80094B0C puts a digit (rank: the digits to its right) above its place: the bounce by age, halved toward zero a digit. */
-static float number_bounce(int age, int gain, int rank)
+static void label_world(pc_hud_fields* f, int x, int y)
 {
-    int frame = age < 0 ? 0 : age < 16 ? age : 15, offset = gain ? bounce[frame] : bounce[frame + 4];
-    return (float)(offset >= 0 ? offset >> rank : -((-offset) >> rank));
-}
-static float number_drift(int age, int gain)
-{
-    return (float)(gain ? -(age >> 1) : age >> 1);
-}
-/* MISS's half height by its age (func_8009506C's step). */
-extern short vs_battle_lockedLabelHalfHeights[];
-static float miss_half(int age)
-{
-    int step = age < 4 ? age : age >= 27 ? 30 - age : 4;
-    return (float)vs_battle_lockedLabelHalfHeights[step < 0 ? 0 : step > 4 ? 4 : step];
-}
-static int place_gap(int entry, int x, int y)
-{
-    int dx = number_prev[entry].x - x, dy = number_prev[entry].y - y;
-    return (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
-}
-/* The same label at the frame before (same key, an age before this one's, the nearest place): into `was`. 0 when it was not, or no
- * presenter runs this frame. This frame's is kept. */
-typedef struct {
-    int x, y, age, has_world;
-    short world[3];
-} label_was;
-static int number_history(unsigned key, int x, int y, int age, label_was* was)
-{
-    unsigned serial = pc_frame_serial(), at = number_prev_n++ % NUMBER_PREV;
-    int found = -1, i, clamped = x <= 32 || x >= 288 || y <= 48 || y >= 208; /* (the loop's clamps: the label is not where the world point says) */
-    for (i = 0; i < NUMBER_PREV; ++i)
-        if (number_prev[i].key == key && number_prev[i].serial + 1 == serial && number_prev[i].age < age
-            && (found < 0 || place_gap(i, x, y) < place_gap(found, x, y)))
-            found = i; /* (the nearest: two labels alike over two actors are told apart by their places) */
-    memset(was, 0, sizeof *was);
-    if (found >= 0) {
-        was->x = number_prev[found].x, was->y = number_prev[found].y, was->age = number_prev[found].age;
-        was->has_world = number_prev[found].has_world;
-        memcpy(was->world, number_prev[found].world, sizeof was->world);
-    }
-    number_prev[at].key = key, number_prev[at].serial = serial, number_prev[at].x = x, number_prev[at].y = y,
-    number_prev[at].age = age, number_prev[at].has_world = world_on && !clamped;
-    memcpy(number_prev[at].world, world_at, sizeof world_at);
-    if (found < 0 || !pc_present_hud_on || !pc_present_hud_on())
-        return 0; /* (its first frame, or the presenter is off: the game's picture, as it is) */
-    was->has_world = was->has_world && world_on && !clamped;
-    /* (a cut: the label was somewhere else) */
-    return !(was->x - x > 40 || x - was->x > 40 || was->y - y > 40 || y - was->y > 40);
-}
-/* The path of an item whose offset is `curve(age)` (the top edge's, `bottom` the bottom's): the samples around the two frames. */
-static void path_samples(pc_present_path* path, const label_was* was, int age, float (*top)(int, void*), float (*bottom)(int, void*),
-    void* arg)
-{
-    int ages[4], i;
-    ages[0] = was->age > 0 ? was->age - 1 : 0, ages[1] = was->age, ages[2] = age, ages[3] = age + 1;
-    memset(path, 0, sizeof *path);
-    for (i = 0; i < 4; ++i)
-        path->top[i] = top(ages[i], arg), path->bottom[i] = bottom(ages[i], arg);
-    if (was->has_world) {
-        path->has_world = 1;
-        memcpy(path->world_prev, was->world, sizeof path->world_prev);
-        memcpy(path->world_now, world_at, sizeof path->world_now);
-    }
-}
-typedef struct {
-    int gain, rank;
-} number_arg;
-static float digit_curve(int age, void* arg)
-{
-    const number_arg* a = arg;
-    return number_bounce(age, a->gain, a->rank);
-}
-static float drift_curve(int age, void* arg)
-{
-    return number_drift(age, ((const number_arg*)arg)->gain);
-}
-static float miss_top(int age, void* arg)
-{
-    (void)arg;
-    return -miss_half(age);
-}
-static float miss_bottom(int age, void* arg)
-{
-    (void)arg;
-    return miss_half(age);
-}
-static void present_number(const pc_hud_fields* f, int x, int y)
-{
-    int age = f->age, pool = f->pool, i, first = shown_first, end = shown_end;
-    int digits[16], count = 0, order[16];
-    unsigned key = (unsigned)f->value | (unsigned)(f->sign > 0) << 16 | (unsigned)pool << 17 | (unsigned)f->stat << 19;
-    label_was was;
-    pc_present_path path;
-    number_arg arg = { f->sign > 0, 0 };
-    if (!number_history(key, x, y, age, &was))
-        return;
-    for (i = first; i < end; ++i) {
-        const pc_item* it = pc_frame_item(i);
-        int w, h;
-        if (!it || (it->kind != PC_ITEM_POLY && it->kind != PC_ITEM_SPRITE) || !(it->flags & PC_ITEM_TEXTURED || it->kind == PC_ITEM_SPRITE))
-            continue;
-        w = it->kind == PC_ITEM_SPRITE ? it->w : it->x[1] - it->x[0];
-        h = it->kind == PC_ITEM_SPRITE ? it->h : it->y[2] - it->y[0];
-        if (pool < 2 && w == 8 && h == 12 && it->clut == (223 << 6 | 832 >> 4) && count < 16)
-            digits[count] = i, order[count++] = it->x[0];
-        else if (pool == 2) { /* (a stat change: its icon, sign and digits drift together) */
-            path_samples(&path, &was, age, drift_curve, drift_curve, &arg);
-            pc_frame_present(i, &path);
-        }
-    }
-    for (i = 0; i < count; ++i) { /* (a digit's rank: the digits to its right) */
-        int k;
-        arg.rank = 0;
-        for (k = 0; k < count; ++k)
-            arg.rank += order[k] > order[i];
-        path_samples(&path, &was, age, digit_curve, digit_curve, &arg);
-        pc_frame_present(digits[i], &path);
-    }
-}
-/* MISS (func_8009506C): its letters squashed open over its first ages and shut over its last, about the line it is placed on. */
-static void present_miss(const pc_classic_actor_word* word, int x, int y)
-{
-    label_was was;
-    pc_present_path path;
-    int i;
-    if (!number_history(0x4d495353u ^ (unsigned)word->index, x, y, word->age, &was))
-        return;
-    path_samples(&path, &was, word->age, miss_top, miss_bottom, NULL);
-    for (i = shown_first; i < shown_end; ++i)
-        pc_frame_present(i, &path);
+    int clamped = x <= 32 || x >= 288 || y <= 48 || y >= 208; /* (the loop's clamps: the label is not where the world point says) */
+    f->has_world = world_on && !clamped;
+    memcpy(f->world, world_at, sizeof f->world);
 }
 
 void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end)
 {
-    static pc_hud_fields f; /* (reused: no stack churn of a 200-byte record per label) */
+    static pc_hud_fields f HUD_HOST; /* (reused: no stack churn of a 200-byte record per label) */
     hud_quad q[MAX_QUADS];
     D_800F1BAC_t* p = record;
     int n, i, amount;
@@ -1436,9 +1366,9 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
         f.anchor = PC_HUD_ANCHOR_CENTRE;
         break;
     }
+    if (kind == PC_HUD_DAMAGE)
+        label_world(&f, x, y);
     amount = classic_finish(kind, &f, first, end, &kind_slot[kind], 1, 0);
-    if (kind == PC_HUD_DAMAGE && amount != 1 && f.pool <= 2)
-        present_number(&f, x, y);
     if (amount == 1) /* the modern look: the claim draws over the picture */
         for (i = 0; i < n; ++i)
             q[i].packet ? (void)(q[i].packet[0] &= 0x00ffffff) : (void)pc_frame_suppress(q[i].item, q[i].item + 1);
@@ -1631,7 +1561,7 @@ extern void pc_text_status_typeset(const void* first, const void* end, const pc_
 extern void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
     __attribute__((weak));
 
-static int restyle = 1; /* text reported to ui_text (not for the parity gate's shadow packets) */
+static int restyle HUD_HOST = 1; /* text reported to ui_text (not for the parity gate's shadow packets) */
 
 /* (the collection is scratch of one command: host-owned, so the parity gate's state proof does not see it)
  * A claim command whose packets are only words (a rectangle, a gradient, a quad, a window, a plate, a raw packet): its builders
@@ -2012,7 +1942,7 @@ static void band_packets(const pc_hud_classic_cmd* c, int shadowed)
  * (its table, colour style, brightness) and the place; a classic draw sets them again by the same printer, in the
  * element's box (text_box_id), its font state set for each and given back after. */
 #define BOX_GLYPHS 512
-static int text_glyphs[BOX_GLYPHS][6];
+static int text_glyphs[BOX_GLYPHS][6] __attribute__((section(".data.rood_host"))); /* (host capture state: the claim and the game record it alike, and the state proofs compare the game's memory) */
 extern char vs_battle_fontBank, D_800F4CB8;
 extern int _fontBrightness;
 int vs_battle_printVariableWidthFontChar(u_int glyphId, int x, int y, u_long* ot); /* 5BF94.c */
@@ -2127,10 +2057,16 @@ static void emit_command_inner(const pc_hud_classic_cmd* c, u_long* ot, int kind
     }
     if (primitive_command(c->type)) { /* only primitives: items made directly, the last made drawn first as a table's packets are */
         u_long* mark = packet_cursor();
-        int first = -1, count = primitive_items(c, 0, &first);
+        int first = -1, count = primitive_items(c, 0, &first), i;
+        if (c->type == PC_HUD_CMD_QUAD && (c->sub[0] != 0 || c->sub[1] != 0 || c->sub[2] != 0)) /* (a phase list's quad, placed finer than the pixel) */
+            for (i = 0; i < count; ++i) {
+                pc_item* it = pc_frame_item(first + i);
+                if (it)
+                    it->has_sub = 1, memcpy(it->sub, c->sub, sizeof it->sub);
+            }
         pc_classic_items_note(count > 0, c->type);
         if (count > 0)
-            vs_scratch.unk0 = emit_placed ? (u_long*)pc_frame_place(first, count, (unsigned*)ot, (unsigned*)mark) : mark;
+            packet_cursor_set(emit_placed ? (u_long*)pc_frame_place(first, count, (unsigned*)ot, (unsigned*)mark) : mark);
         return;
     }
     switch (c->type) {
@@ -2148,7 +2084,7 @@ static void emit_command_inner(const pc_hud_classic_cmd* c, u_long* ot, int kind
             }
             if (n && (count = pc_frame_add_packets(emit_depth, words, n, &first)) > 0) {
                 pc_classic_items_note(1, c->type);
-                vs_scratch.unk0 = emit_placed ? (u_long*)pc_frame_place(first, count, (unsigned*)ot, (unsigned*)mark) : mark;
+                packet_cursor_set(emit_placed ? (u_long*)pc_frame_place(first, count, (unsigned*)ot, (unsigned*)mark) : mark);
                 return;
             }
         }
@@ -2166,7 +2102,7 @@ static void emit_command_inner(const pc_hud_classic_cmd* c, u_long* ot, int kind
         if (pc_classic_force_items())
             pc_classic_items_note(only_markers(mark, packet_cursor()), c->type); /* (the test mode's log: ROOD_CLASSIC_ITEMS) */
         if (!emit_placed)
-            vs_scratch.unk0 = mark;
+            packet_cursor_set(mark);
     }
 }
 /* A command at an opacity (d.opacity): the items it made are drawn at it. */
@@ -2298,12 +2234,20 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
     restyle = !shadowed;
     if (!shadowed && pc_hud_classic_anchor && pc_hud_classic_anchor() >= 0)
         anchor = pc_hud_classic_anchor();
+    if (!shadowed)
+        tick_text_count = 0;
     for (i = n - 1; i >= 0; --i) {
         const pc_hud_classic_cmd* c = &cmds[i];
+        int before;
         if (c->alpha <= 0.01f && c->type != PC_HUD_CMD_WINDOW && c->type != PC_HUD_CMD_BAR && c->type != PC_HUD_CMD_CURSOR)
             continue;
+        if (phase_list && text_command(c->type))
+            continue;
         emit_depth = slot_offset(kind, c->layer) / 4;
+        before = pc_frame_count();
         emit_command(c, slot_for(kind, c->layer), kind, shadowed);
+        if (!shadowed && text_command(c->type) && tick_text_count < TICK_TEXT && pc_frame_count() > before)
+            tick_text[tick_text_count][0] = before, tick_text[tick_text_count++][1] = pc_frame_count();
     }
     restyle = 1;
     emit_depth = 0; /* (a claim's scratch: the state proofs see none of it) */
@@ -2340,7 +2284,7 @@ static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, in
     pc_classic_walker walker = pc_classic_guest();
     int count = 0, i;
     restyle = draw;
-    vs_scratch.unk0 = (u_long*)pc_classic_immediate_arena(); /* (classic_parity.c's: not the game's) */
+    packet_cursor_set((u_long*)pc_classic_immediate_arena()); /* (classic_parity.c's: not the game's) */
     for (i = 0; i < n; ++i) {
         const pc_hud_classic_cmd* c = &cmds[i];
         u_long *from, *to, *p;
@@ -2434,7 +2378,7 @@ static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, in
                 pc_draw_packet(p, 0);
         }
     }
-    vs_scratch.unk0 = start; /* (given back: nothing links to them) */
+    packet_cursor_set(start); /* (given back: nothing links to them) */
     restyle = 1;
     return count;
 }
@@ -2442,7 +2386,7 @@ static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, in
 /* The file menu: MENU7's on currentMenu 7 (the Data screen, the save list after Storage, the game over's LOAD), the
  * title's copy (TITLE 22C.c: LOAD, the clear-data save) while its ranges say so (pc_classic_immediate_screen; the
  * title runs with no menu state of BATTLE's to read). MENUF's uploads: on its screens (currentMenu 15). */
-static int immediate_title;
+static int immediate_title HUD_HOST;
 void pc_classic_immediate_screen(int title) { immediate_title = title; }
 static int immediate_screen_of(int kind)
 {
@@ -2459,8 +2403,8 @@ void pc_classic_immediate_begin(int kind)
 }
 void pc_classic_immediate_site(int kind, void* record)
 {
-    static pc_hud_fields menu_parts[3], elements[10], menuf_load;
-    static pc_classic_packet lua[PC_CLASSIC_CAPTURE];
+    static pc_hud_fields menu_parts[3] HUD_HOST, elements[10] HUD_HOST, menuf_load HUD_HOST;
+    static pc_classic_packet lua[PC_CLASSIC_CAPTURE] __attribute__((section(".data.rood_host")));
     const pc_classic_packet* game;
     pc_hud_fields* f;
     int n = pc_classic_immediate_close(&game), amount;
@@ -2534,7 +2478,7 @@ void pc_classic_immediate_site(int kind, void* record)
  * nothing of the game's is suppressed. Only where the table is the scene's (vs_scratch.unk4 below its top),
  * and not in a photo's render. */
 extern int pc_photo_rendering __attribute__((weak));
-static unsigned long long panel_first, panel_last; /* the last frame's panel packets (addresses), RPC hud stats */
+static unsigned long long panel_first HUD_HOST, panel_last HUD_HOST; /* the last frame's panel packets (addresses), RPC hud stats */
 void pc_hud_panel_range(unsigned long long* first, unsigned long long* last)
 {
     *first = panel_first, *last = panel_last;

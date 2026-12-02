@@ -112,7 +112,7 @@ extern _mpdRoomDoorSection_t vs_field_pendingDestinationDoor; /* the live room (
 #define EFFECT_COUNT 32
 #define BUFF_MASK 0x0F0F906Au /* MENU4 _renderStatusIcons: set bit = the buff palette */
 
-static pc_ui_ashley snap;
+static pc_ui_ashley snap __attribute__((section(".data.rood_host"))); /* (a host copy of what the game holds, made each frame: not the game's memory) */
 
 /* The model (see the file comment). */
 #define YAW_START 0xB00 /* MENU4's _xPos: ONE / 16 * 11 */

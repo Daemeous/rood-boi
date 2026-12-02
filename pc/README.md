@@ -1738,14 +1738,16 @@ holds the left edge, its band still spans the view; dialogue and speech boxes an
 scene message do not move. Dev tools panel (Graphics, beside Text box fade), settings RPC
 (`menu_edges`). Test: `pc/tests/menu_edges_smoke.py`.
 
-**Classic UI at the display's rate (`interp_ui 0 | 1` default 1, `interp_ui_hud 0 | 1` default 1).** The classic UI is drawn
-once per game frame (30 a second); with frame interpolation on, a presenter shows each piece between two game frames at the
-image's own time (T2, `pc/docs/plans/2026-12-01-t2-display-rate.md`). Slice 1 so far: the battle numbers over the actors (damage,
-healing, MP, a stat change; rood.classic's draw and the game's own alike) float along the game's bounce curve at the display's rate, and
-MISS opens and shuts its letters likewise. The frame itself, and the image that shows a game frame as drawn, are the game's picture,
-pixel for pixel; `interp_ui_hud 0` (or the master `interp_ui 0`) leaves the numbers stepping once per game frame as they did. The
-modern look's claims are not presenters (out of scope of T2). Dev tools panel (Graphics), settings RPC (`interp_ui`, `interp_ui_hud`).
-Tests: `pc/tests/ui_present_smoke.py`, the `display_rate_smoke.py` digit rows.
+**Classic UI at the display's rate (`interp_ui 0 | 1` default 1, `interp_ui_hud 0 | 1` default 1, `ui_phases 0 | 2..16` default 0, auto: four for each image a vsync can show).** The classic
+UI is drawn once per game frame (30 a second); with frame interpolation on, a classic piece is drawn again by its own draw function
+(rood.classic's `M.draw.*`) at moments between two game frames, from the record at that moment (the claim's `at` function: `M.at.gauges`,
+`M.at.damage`, `M.at.actor_word`), and each presented image shows the moment nearest its own time (T2, `pc/docs/plans/2026-12-01-t2-display-rate.md`,
+"phase lists"). So far: the HP, MP and risk gauges (the bar drains, fills, appears and empties; the numerals hold the game frame's) and the battle
+numbers over the actors (damage, healing, MP, a stat change) and MISS (float along the game's bounce curve, following the actor). The frame itself,
+and the image that shows a game frame as drawn, are the game's picture, pixel for pixel; `interp_ui_hud 0` (or the master `interp_ui 0`) leaves
+the pieces stepping once per game frame as they did. The modern look's claims are not drawn this way (out of scope of T2). Dev tools panel
+(Graphics), settings RPC (`interp_ui`, `interp_ui_hud`, `ui_phases`). Tests: `pc/tests/gauge_present_smoke.py`, `pc/tests/ui_present_smoke.py`,
+the `display_rate_smoke.py` rows.
 
 **Screen copies (`screen_copy native | ps1`, default native).** A sprite that samples a
 frame buffer as a 16-bit texture (the menus' blend with the previous screen, the feathers

@@ -24,6 +24,9 @@ typedef struct {
     float wire[4];
     unsigned char has_present; /* a draw item a presenter places (draw_items.h pc_frame_present) */
     pc_present_path present;
+    unsigned char has_sub; /* a phase list's item placed finer than whole pixels (draw_items.h pc_item sub): the offsets */
+    float sub[3];
+    unsigned char phase, phases; /* a draw item of an element with phase lists (draw_items.h pc_frame_variants_begin): its list's phase (the tick's own: phases) of phases, 0 none */
 
 } pc_hw_attr;
 #endif

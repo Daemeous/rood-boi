@@ -709,6 +709,11 @@ void pc_hw_set_precise(const float* xy)
 }
 static hw_vertex batch[MAX_VERTICES];
 static int batch_count, batch_blend = -2;
+/* Phase lists (draw_items.h): per triangle of the batch, its list's phase | phases << 8 (0 none); the triangles of a list that is not the tick's are
+ * recorded with the frame (the replay draws the one its image is at) and left out of what the target is drawn with. */
+static uint16_t batch_tag[MAX_VERTICES / 3];
+static int batch_variants;
+#define TAG_VARIANT(tag) ((tag) && ((tag) & 255) != ((tag) >> 8))
 static int batch_clip[4] = { -1, -1, -1, -1 };
 /* Native VRAM the sampled copy (native_texture) lacks, in bands of 16 rows
  * of each tile column (64 halfwords): bit b of dirty_bands[column] is rows
@@ -1771,6 +1776,7 @@ static void record_translucent(uint32_t list, int first, int count, const int* c
     int mask);
 static int overlay_on, overlay_count;
 static void overlay_hold(void);
+static const uint16_t* record_tags; /* record_vertices, triangles: the phase tag of each (batch_tag's) */
 static void overlay_bake_under(const hw_vertex* v, int count, const int* clip);
 static int overlay_bake_rect(int x0, int y0, int x1, int y1);
 static void overlay_bake_all(void);
@@ -1785,9 +1791,18 @@ static void flush(void)
         else {
             overlay_bake_under(batch, batch_count, batch_clip);
             record_batch();
-            draw_batch(target_fbo, batch, batch_count, batch_blend, batch_clip);
+            if (batch_variants) { /* (the frame as drawn is the tick's lists: the others are in the recording alone) */
+                static hw_vertex live[MAX_VERTICES];
+                int n = 0;
+                for (int t = 0; t < batch_count / 3; t++)
+                    if (!TAG_VARIANT(batch_tag[t]))
+                        memcpy(live + 3 * n++, batch + 3 * t, 3 * sizeof *batch);
+                if (n)
+                    draw_batch(target_fbo, live, 3 * n, batch_blend, batch_clip);
+            } else
+                draw_batch(target_fbo, batch, batch_count, batch_blend, batch_clip);
         }
-        batch_count = 0;
+        batch_count = batch_variants = 0;
     }
     if (has_pending_translucent) {
         has_pending_translucent = 0;
@@ -1822,6 +1837,7 @@ typedef struct {
     int clip[4];      /* its drawing area */
     int blend;        /* BLEND_TEXT + mode */
     int box[4];       /* x0, y0, x1, y1 (exclusive): where it can draw, VRAM pixels, a pixel around */
+    uint16_t tag;     /* a phase list's item: batch_tag */
 } overlay_triangle;
 static overlay_triangle* overlay; /* overlay_cap entries, grown by overlay_reserve */
 static int overlay_cap;
@@ -1856,7 +1872,8 @@ static int overlay_cells_hit(int x0, int y0, int x1, int y1)
  * frame being recorded (where they are drawn now). */
 static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
 {
-    static hw_vertex v[MAX_VERTICES];
+    static hw_vertex v[MAX_VERTICES], live[MAX_VERTICES];
+    static uint16_t tags[MAX_VERTICES / 3];
     int n = 0, blend = 0, clip[4] = { 0, 0, 0, 0 };
     for (int i = 0; i <= overlay_count; i++) {
         const overlay_triangle* o = i < overlay_count && overlay_pick[i] ? &overlay[i] : NULL;
@@ -1874,10 +1891,18 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
         if (i < overlay_count && !o)
             continue;
         if (n && (!o || o->blend != blend || memcmp(oc, clip, sizeof clip) || n + 3 > MAX_VERTICES)) {
-            if (record)
+            if (record) {
+                record_tags = tags;
                 record_vertices(v, n, blend, clip, 1);
+                record_tags = NULL;
+            }
             pc_ui_upscale_prepare();
-            draw_batch(fbo, v, n, blend, clip);
+            int m = 0; /* (a phase list's text that is not the tick's is in the recording alone) */
+            for (int k = 0; k < n / 3; k++)
+                if (!TAG_VARIANT(tags[k]))
+                    memcpy(live + 3 * m++, v + 3 * k, 3 * sizeof *v);
+            if (m)
+                draw_batch(fbo, live, 3 * m, blend, clip);
             n = 0;
         }
         if (!o)
@@ -1885,6 +1910,7 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
         blend = o->blend;
         memcpy(clip, oc, sizeof clip);
         memcpy(v + n, o->v, sizeof o->v);
+        tags[n / 3] = o->tag;
         n += 3;
     }
 }
@@ -2046,6 +2072,7 @@ static void overlay_hold(void)
         for (int k = 0; k < 3; k++)
             o->v[k].window &= ~WINDOW_RESOURCE; /* (drawn later, once the resources may have moved on: the VRAM image it samples then, as before) */
         memcpy(o->clip, batch_clip, sizeof o->clip);
+        o->tag = batch_tag[t];
         o->blend = batch_blend;
         float x0 = fminf(o->v[0].x, fminf(o->v[1].x, o->v[2].x)), x1 = fmaxf(o->v[0].x, fmaxf(o->v[1].x, o->v[2].x));
         float y0 = fminf(o->v[0].y, fminf(o->v[1].y, o->v[2].y)), y1 = fmaxf(o->v[0].y, fmaxf(o->v[1].y, o->v[2].y));
@@ -2142,6 +2169,7 @@ static unsigned long long tex_how[3]; /* textured vertices (3 a triangle) by wha
 static unsigned long long tex_why[4]; /* (why a draw read the VRAM image: the resources off or not ready, the renderer's image not the frame's, an own copy under it, no free layer or palette slot) */
 static unsigned long long tex_stat_boxes, tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists, tex_stat_vram, tex_stat_vram_lists;
 static unsigned long long tex_stat_replay_copy; /* replayed batches that sampled a copy of the replay target in the sampled VRAM (not a capture) */
+static unsigned long long tex_stat_audited, tex_stat_audit_bad; /* ROOD_TEX_CHECK: pages a resource list can read (and their halved pages), those not current */
 static unsigned long long tex_stat_tlists[2]; /* translucent native list draws that read the resources, that read the VRAM image */
 #define tex_stat_overlay_at(res) tex_stat_overlay[(res) != 0]
 static unsigned long long tex_stat_overlay[2]; /* held text triangles presented whose CLUT is read from the VRAM image, from the palette resource */
@@ -2174,6 +2202,8 @@ static void tex_report(void)
     }
     if (tex_stat_overlay[0] || tex_stat_overlay[1])
         fprintf(stderr, "[tex] held text overlay: %llu triangles read the CLUT from the VRAM image, %llu from the palette resource\n", tex_stat_overlay[0], tex_stat_overlay[1]);
+    if (tex_stat_audited)
+        fprintf(stderr, "[tex] list audit: %llu pages and their halved pages checked, %llu were not current resources\n", tex_stat_audited, tex_stat_audit_bad);
     if (tex_stat_tlists[0] || tex_stat_tlists[1])
         fprintf(stderr, "[tex] translucent native list draws: %llu read the resources, %llu the VRAM image\n", tex_stat_tlists[0], tex_stat_tlists[1]);
     if (tex_stat_boxes || tex_stat_bad || tex_stat_draws || tex_stat_lists || tex_stat_vram || tex_stat_vram_lists)
@@ -2181,6 +2211,8 @@ static void tex_report(void)
             tex_stat_texels, tex_stat_bad, tex_stat_skipped, tex_stat_fills, tex_stat_draws, tex_stat_lists, tex_stat_vram, tex_stat_vram_lists, tex_why[0], tex_why[1], tex_why[2], tex_why[3], tex_how[0], tex_how[1], tex_how[2], tex_own_tri);
 }
 static int tex_pure; /* the textured draw being made reads the resources (tex_note; WINDOW_RESOURCE) */
+/* The page a polygon's UVs halve to (native.geom: tpage - 1). */
+static unsigned halved_page(unsigned tpage) { return (tpage - 1u) & 0xffffu; }
 static int tex_layer_of(unsigned tpage)
 {
     int depth = pc_tex_depth(tpage);
@@ -2320,7 +2352,40 @@ static int tex_list_visit(void* context, unsigned tpage, unsigned clut)
     pc_tex_sampling s;
     int layer, slot;
     (void)context;
-    return !tex_ensure(tpage, clut, 0, whole, &s, &layer, &slot); /* nonzero stops the walk */
+    if (!tex_ensure(tpage, clut, 0, whole, &s, &layer, &slot))
+        return 1; /* nonzero stops the walk */
+    /* The geometry shader reads the page before this one for a polygon whose UVs it halves with distance (native.geom: tpage - 1, the same CLUT; the room's, and a translucent
+     * marker's own decision): a page no polygon names, filled only when something else samples it, else the table holds none (layer 0) or a version long gone. */
+    return !tex_ensure(halved_page(tpage), clut, 0, whole, &s, &layer, &slot);
+}
+/* Whether every page and palette a list can read are current resources, with no fill (ROOD_TEX_CHECK: the audit of tex_list_pure's answer). */
+static int tex_pair_current(unsigned tpage, unsigned clut)
+{
+    static const int whole[4] = { 0, 0, 255, 255 };
+    pc_tex_sampling s = pc_tex_describe(&rvram_versions, tpage, clut, 0, whole);
+    int layer = tex_layer_of(tpage);
+    if (!tex_layer_filled[layer] || tex_layer_version[layer] != s.page.version)
+        return 0;
+    if (s.mode == PC_TEX_DIRECT16)
+        return 1;
+    int slot = tex_slot_of[(clut & 0x7fff) | (unsigned)(pc_tex_depth(tpage) == 1) << 15] - 1;
+    return slot >= 0 && tex_slot_version[slot] == s.palette.version;
+}
+static int tex_audit_visit(void* context, unsigned tpage, unsigned clut)
+{
+    (void)context;
+    for (int h = 0; h < 2; h++) {
+        unsigned page = h ? halved_page(tpage) : tpage;
+        ++tex_stat_audited;
+        if (!tex_pair_current(page, clut) && ++tex_stat_audit_bad <= 8)
+            fprintf(stderr, "[tex] a list reads page %x clut %x as a resource, which is not current%s\n", page, clut, h ? " (the halved page of a polygon)" : "");
+    }
+    return 0;
+}
+static void tex_list_audit(uint32_t list)
+{
+    if (tex_check)
+        render_list_pages(list, tex_audit_visit, NULL);
 }
 static int tex_list_pure(uint32_t list)
 {
@@ -2529,6 +2594,7 @@ static void tex_rebind(const res_bind* binds, int count) { (void)binds, (void)co
 static void tex_restore(void) { }
 static void tex_frame(uint32_t recording_seq, uint32_t newest_seq) { (void)recording_seq, (void)newest_seq; }
 static int tex_list_pure(uint32_t list) { (void)list; return 0; }
+static void tex_list_audit(uint32_t list) { (void)list; }
 int pc_tex_resource_for(unsigned tpage, unsigned clut) { (void)tpage, (void)clut; return 0; }
 void pc_tex_resources_refresh(void) { }
 #endif
@@ -2880,6 +2946,13 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         memcpy(pos, exact_xy, sizeof pos);
     if (has_text_xy)
         memcpy(pos, text_xy, sizeof pos);
+    if (cur_attr.has_sub) { /* a phase list's item, finer than the whole pixels of its corners: the top's corners by the top's offset, the bottom's by the bottom's */
+        float mid = (fminf(pos[1], fminf(pos[3], pos[5])) + fmaxf(pos[1], fmaxf(pos[3], pos[5]))) * 0.5f;
+        for (int i = 0; i < 3; i++) {
+            pos[i * 2] += cur_attr.sub[0];
+            pos[i * 2 + 1] += pos[i * 2 + 1] <= mid ? cur_attr.sub[1] : cur_attr.sub[2];
+        }
+    }
     /* View-space face normal from the projected vertices: invert the GTE
      * projection (sx = ofx + H x / z, X narrowed by 3/4 in widescreen). The
      * drawing area's origin is the framebuffer's screen origin. */
@@ -2989,6 +3062,8 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         v->uv_max[0] = (uint8_t)bounds[2], v->uv_max[1] = (uint8_t)bounds[3];
         v->ui[0] = ui_offset[0], v->ui[1] = ui_offset[1];
     }
+    batch_tag[(batch_count - 3) / 3] = cur_attr.phases ? (uint16_t)(cur_attr.phase | cur_attr.phases << 8) : 0;
+    batch_variants += TAG_VARIANT(batch_tag[(batch_count - 3) / 3]);
     if (blend == BLEND_FADE || blend == BLEND_FADE_ADD) { /* the fade and the part of the drawing area it covers (widescreen: the view, or not) */
         const hw_vertex* t = &batch[batch_count - 3];
         float rect[4] = { (fminf(t[0].x, fminf(t[1].x, t[2].x)) - clip[0]) / clip[2],
@@ -3004,6 +3079,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             memcpy(&batch[batch_count], &batch[batch_count - 3], 3 * sizeof *batch);
             for (int i = 0; i < 3; i++)
                 batch[batch_count + i].z = 65536.0f;
+            batch_tag[batch_count / 3] = 0;
             batch_count += 3;
             record_triangle(NULL, code, tpage, clut, uv);
         }
@@ -3065,6 +3141,9 @@ typedef struct {
     int edge_fade; /* the packet's edge fade (primitive_edge_fade, edge_fade_*) */
     float edge_y[2], edge_a[2];
     int sprite; /* a sprite (else a scaled quad) */
+    uint8_t has_sub;
+    float sub[3]; /* its sprite's sub-pixel place (pc_hw_attr) */
+    uint8_t phase, phases; /* the phase list its glyph belongs to (draw_items.h pc_frame_variants_begin; 0: none): its quad is that list's too */
 } text_piece;
 static text_piece text_pieces[TEXT_PIECES];
 
@@ -3107,6 +3186,8 @@ static void text_emit(int count, const pc_ui_text_quad* quads)
         primitive_2d = p->is_2d, primitive_cover = p->cover;
         primitive_extend = p->extend, primitive_narrowed = p->narrowed, primitive_anchor = p->anchor;
         primitive_opacity = p->opacity;
+        cur_attr.has_sub = p->has_sub, memcpy(cur_attr.sub, p->sub, sizeof p->sub);
+        cur_attr.phase = p->phase, cur_attr.phases = p->phases; /* (a phase list's text is that list's: text_run_flush puts cur_attr back) */
         primitive_edge_fade = p->edge_fade;
         memcpy(edge_fade_y, p->edge_y, sizeof p->edge_y), memcpy(edge_fade_a, p->edge_a, sizeof p->edge_a);
         primitive_uv_shift[0] = p->uv_shift[0], primitive_uv_shift[1] = p->uv_shift[1];
@@ -3213,6 +3294,8 @@ static void text_piece_add(const pc_ui_text_piece_info* info, int sprite, unsign
     else
         pc_ui_text_piece_call(&pc_gpu_command ? pc_gpu_command : NULL, &p->info);
     p->sprite = sprite;
+    p->phase = cur_attr.phases ? cur_attr.phase : 0, p->phases = cur_attr.phases;
+    p->has_sub = cur_attr.has_sub, memcpy(p->sub, cur_attr.sub, sizeof p->sub);
     p->rgb = rgb, p->code = code, p->window = window, p->mask_set = mask_set, p->mask_check = mask_check;
     p->is_2d = primitive_2d, p->cover = primitive_cover, p->extend = primitive_extend;
     p->narrowed = primitive_narrowed, p->anchor = primitive_anchor, p->opacity = primitive_opacity;
@@ -4672,8 +4755,10 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
     memcpy(target.clip, clip, sizeof target.clip);
     target.ox = ox, target.oy = oy;
     target.window = window;
-    if (tex_list_pure(list))
+    if (tex_list_pure(list)) {
+        tex_list_audit(list);
         target.window |= WINDOW_RESOURCE; /* every page the list samples is a current pure-upload resource (a replay's lists too: they have no history) */
+    }
     target.mask_set = mask;
     target.vram = native_texture;
     target.perspective = pc_hw_draw_perspective;
@@ -4853,9 +4938,11 @@ static int draw_translucent(GLuint fbo, uint32_t list, int first, int count, con
     memcpy(target.clip, clip, sizeof target.clip);
     target.ox = ox, target.oy = oy;
     target.window = window;
-    /* (The VRAM image, not the resources, unlike draw_native: a save point's column on a page the game rewrites every few ticks drew thin
-     * or not at all for seconds through them, with every resource equal to the image. Until that is explained its picture is this one.) */
-    ++tex_stat_tlists[1];
+    if (tex_list_pure(list)) { /* (as draw_native: its translucent polygons read the resources too, a replay's as well) */
+        target.window |= WINDOW_RESOURCE, ++tex_stat_tlists[0];
+        tex_list_audit(list);
+    } else
+        ++tex_stat_tlists[1];
     target.mask_set = mask;
     target.vram = native_texture;
     target.perspective = pc_hw_draw_perspective;
@@ -5300,7 +5387,8 @@ typedef struct {
     float world[9];
     uint32_t surface;  /* hash of code, tpage, clut and UVs */
     uint8_t has_world, keyed;
-    uint8_t present; /* a presenter's item (draw_items.h pc_frame_present): its path's place in the recording's table + 1, 0 none */
+    uint8_t present; /* an element's item drawn over an actor (draw_items.h pc_frame_variants_world): its anchor's place in the recording's table + 1, 0 none */
+    uint8_t phase, phases; /* a phase list's item (draw_items.h pc_frame_variants_begin): its list's phase of phases (the tick's own: phases), 0 none */
 } recorded_triangle;
 typedef struct {
     /* 1: fill (rect, rgb in vertex fields); 2: native list (first = id,
@@ -5547,6 +5635,7 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
     t->surface = h;
     t->keyed = current_packet != 0;
     t->present = 0;
+    t->phase = cur_attr.phases ? cur_attr.phase : 0, t->phases = cur_attr.phases;
     if (cur_attr.has_present) { /* (the paths of a frame are few: the last one is the same as the next more often than not) */
         int k = rec->presents - 1;
         if (k < 0 || memcmp(&rec->present_path[k], &cur_attr.present, sizeof cur_attr.present)) {
@@ -5587,6 +5676,8 @@ static void record_vertices(const hw_vertex* batch, int batch_count, int batch_b
             recorded_triangle* t = &rec->triangles[at + i];
             memset(t, 0, sizeof *t);
             t->surface = 0x7e47u; /* (2D: never matched between frames) */
+            if (record_tags && record_tags[i])
+                t->phase = record_tags[i] & 255, t->phases = record_tags[i] >> 8;
         }
         rec->triangle_count += n;
     }
@@ -6012,17 +6103,12 @@ static void replay_sample_own(const int16_t* texels, uint32_t restore[16])
     if (own_from_target(1, x0, y0, x1, y1))
         bands_for(x0, y0, x1 - 1, y1 - 1, restore); /* native VRAM there again after the draw */
 }
-/* A presenter path (present_path.h) at the image's place t between the previous game frame and this one (b's): how far from where the item
- * was built its top edge (move[0]) and its bottom edge (move[1]) are, x and y in VRAM pixels. The curve is Catmull-Rom through the game's
- * own samples; the anchor, the actor's world position lerped by t and projected by the replay's camera, less the one projected by b's. */
-static float catmull_rom(const float c[4], float t)
+/* An element drawn over an actor (present_path.h) at the image's place t between the previous game frame and this one (b's): how far from where its
+ * list was built it moves, x and y in VRAM pixels: the actor's world position lerped by t and projected by the replay's camera, less the one projected by
+ * b's. */
+static void present_shift(const pc_present_path* p, const recording* b, float t, float shift[2])
 {
-    return 0.5f * (2.0f * c[1] + (c[2] - c[0]) * t + (2.0f * c[0] - 5.0f * c[1] + 4.0f * c[2] - c[3]) * t * t
-        + (3.0f * c[1] - c[0] - 3.0f * c[2] + c[3]) * t * t * t);
-}
-static void present_move(const pc_present_path* p, const recording* b, float t, float move[2][2])
-{
-    float shift[2] = { 0, 0 };
+    shift[0] = shift[1] = 0;
     if (p->has_world) {
         float hx = b->h * (b->widescreen ? 0.75f : 1.0f), replay_hx = replay_h * (b->widescreen ? 0.75f : 1.0f);
         float w[3], was[3], now[3];
@@ -6034,9 +6120,12 @@ static void present_move(const pc_present_path* p, const recording* b, float t, 
         if (was[2] > 1 && now[2] > 1)
             shift[0] = now[0] - was[0], shift[1] = now[1] - was[1];
     }
-    move[0][0] = move[1][0] = shift[0];
-    move[0][1] = shift[1] + catmull_rom(p->top, t) - p->top[2];
-    move[1][1] = shift[1] + catmull_rom(p->bottom, t) - p->bottom[2];
+}
+/* The phase list an image at fraction t of the way from the previous game frame shows: the nearest of phases (the tick's own is phases, at t = 1). */
+static int phase_pick(float t, int phases)
+{
+    int m = (int)floorf(t * (float)phases + 0.5f);
+    return m < 1 ? 1 : m > phases ? phases : m;
 }
 /* Draw B as it would look at fraction `t` of the way from A. */
 static void replay_frame(const recording* a, const recording* b, float t)
@@ -6101,19 +6190,19 @@ static void replay_frame(const recording* a, const recording* b, float t)
             continue;
         }
         memcpy(scratch, b->vertices + op->first, (size_t)op->count * sizeof *scratch);
+        int listed = 0; /* triangles of the phase lists the image is not at: left out below */
+        static uint8_t not_shown[MAX_VERTICES / 3];
         for (int v = 0; v < op->count; v += 3) {
             const recorded_triangle* tri = &b->triangles[(op->first + v) / 3];
+            not_shown[v / 3] = tri->phases && tri->phase != phase_pick(t, tri->phases);
+            listed += not_shown[v / 3];
             if (!tri->has_world) {
-                /* A presenter's 2D item (a battle number: present_path.h): placed at the image's own time. */
+                /* An element's triangle drawn over an actor (present_path.h): followed with the actor through the 3D in-between. */
                 if (tri->present) {
-                    float lo = fminf(scratch[v].y, fminf(scratch[v + 1].y, scratch[v + 2].y)),
-                          hi = fmaxf(scratch[v].y, fmaxf(scratch[v + 1].y, scratch[v + 2].y));
-                    float move[2][2];
-                    present_move(&b->present_path[tri->present - 1], b, t, move);
-                    for (int k = 0; k < 3; k++) { /* (a vertex in the upper half of the triangle's height is the item's top edge) */
-                        const float* d = move[scratch[v + k].y <= (lo + hi) * 0.5f ? 0 : 1];
-                        scratch[v + k].x += d[0], scratch[v + k].y += d[1];
-                    }
+                    float shift[2];
+                    present_shift(&b->present_path[tri->present - 1], b, t, shift);
+                    for (int k = 0; k < 3; k++)
+                        scratch[v + k].x += shift[0], scratch[v + k].y += shift[1];
                 }
                 continue;
             }
@@ -6194,7 +6283,15 @@ static void replay_frame(const recording* a, const recording* b, float t)
         if (captured)
             pc_vk_hw_capture(1, op->texels[0], op->texels[1], op->texels[2], op->texels[3]);
 #endif
-        draw_batch(replay.fbo, scratch, op->count, op->blend, op->clip);
+        int count = op->count;
+        if (listed) { /* (the one list of an animated element the image is at: the others are not drawn) */
+            count = 0;
+            for (int v = 0; v < op->count; v += 3)
+                if (!not_shown[v / 3])
+                    memmove(scratch + count, scratch + v, 3 * sizeof *scratch), count += 3;
+        }
+        if (count)
+            draw_batch(replay.fbo, scratch, count, op->blend, op->clip);
         upload_bands(restore);
     }
     tex_restore();
@@ -6406,10 +6503,11 @@ void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_v
     unsigned memo_key = ~0u;
     int memo_res = 0;
     float snap_delta[2] = { 0, 0 };
+    float image_t = presenting_replay ? present_blend : 1.0f; /* (the phase list the image shows: the replay's, else the tick's) */
     for (int i = 0; i <= overlay_count; i++) {
         const overlay_triangle* o = i < overlay_count ? &overlay[i] : NULL;
         if (o && (o->box[2] <= r[0] || o->box[0] >= r[0] + r[2] || o->box[3] <= r[1] || o->box[1] >= r[1] + r[3]
-                     || (o->v[0].window & drop)))
+                     || (o->v[0].window & drop) || (o->tag && (o->tag & 255) != phase_pick(image_t, o->tag >> 8))))
             continue;
         if (n && (!o || o->blend != blend || memcmp(o->clip, clip, sizeof clip) || n + 3 > MAX_VERTICES)) {
             /* The drawing area in window pixels from the view's top-left. */

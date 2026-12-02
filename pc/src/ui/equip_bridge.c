@@ -75,7 +75,7 @@ void pc_ui_equip_describe(int kind, int index, pc_ui_item* out);
 #define N_ARMOR 16
 #define ACCESSORY_LIMB 7
 
-static pc_ui_equipment snap;
+static pc_ui_equipment snap __attribute__((section(".data.rood_host"))); /* (a host copy of what the game holds, made each frame: not the game's memory) */
 static int loading;  /* a model reload of ours is under way */
 static int resident; /* MAINMENU.PRG drives the top level (menu_bridge.c mainmenu_resident) */
 

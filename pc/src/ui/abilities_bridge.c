@@ -103,7 +103,7 @@ static u_short arts_text[] = {
 #define TOP_LEVEL_BREAK_ARTS (2 | 0x40) /* currentMenu while MENU1 runs from the top level */
 #define BREAK_ARTS_COMMAND 1           /* the top level's row (vs_battle_submenuStates[0]) */
 
-static pc_ui_abilities snap;
+static pc_ui_abilities snap __attribute__((section(".data.rood_host"))); /* (a host copy of what the game holds, made each frame: not the game's memory) */
 static int cast_id;  /* the art accepted on this tick (pc_ui_abilities_cast hands it over), 0 none */
 static int resident; /* MAINMENU.PRG drives the top level (menu_bridge.c mainmenu_resident) */
 static int filled;   /* the snapshot was filled on this tick */

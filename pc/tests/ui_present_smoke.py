@@ -32,6 +32,7 @@ import numpy as np  # noqa: E402
 import present_steps as PS  # noqa: E402
 import damage_numbers_smoke as D  # noqa: E402
 
+GAUGES = (0.0, 0.0, 0.5, 0.2)  # picture fractions: the status display's gauges (HP, MP, risk)
 BOX = {"damage": (0.46, 0.22, 0.56, 0.64), "miss": (0.36, 0.22, 0.60, 0.64)}  # picture fractions around the number
 failures = []
 
@@ -94,11 +95,15 @@ def main():
         check(held_state == moving_state, f"{kind}: the game's memory (statics, heap, overlays) is the same with and without the presenter")
         n = min(len(held), len(moving))
         check(n >= 40, f"{kind}: both runs gave their images ({len(held)}, {len(moving)})")
-        box = BOX[kind]
         h, w, _ = held[0].shape
+        k = (4.0 / 3.0) / (w / h)  # (16:9: the numbers over the actors are anchored at the centre, the gauges at the left edge)
+        box = tuple(0.5 + (v - 0.5) * k if i % 2 == 0 else v for i, v in enumerate(BOX[kind]))
+        gauges = (0.0, GAUGES[1], GAUGES[2] * k, GAUGES[3])
         mask = np.ones((h, w), bool)
         mask[int(box[1] * h):int(box[3] * h), int(box[0] * w):int(box[2] * w)] = False
-        # (the rest of the picture is the same image by image: the presenter touches only the number)
+        mask[int(gauges[1] * h):int(gauges[3] * h), int(gauges[0] * w):int(gauges[2] * w)] = False
+        # (the rest of the picture is the same image by image: the presenter touches only the number, and the gauges, whose bars follow the HP
+        # the hit or the poison takes: gauge_present_smoke.py is theirs)
         outside = sum(1 for a, b in zip(held[:n], moving[:n]) if (a[mask] != b[mask]).any())
         check(outside == 0, f"{kind}: outside the number's box every image is the same in both runs ({outside} of {n} differ)")
         differ = [i for i in range(n) if (crop(held[i], box) != crop(moving[i], box)).any()]

@@ -154,6 +154,21 @@ extern "C" int pc_hw_opacity_on(void) __attribute__((weak)); /* hw_registry.c */
  * built: a presenter's items carry their offset to the renderer (draw_items.h pc_frame_present). */
 int pc_interp_ui = 1, pc_interp_ui_hud = 1;
 extern "C" int pc_present_hud_on(void) { return pc_interp_ui && pc_interp_ui_hud; }
+/* ui_phases (0 or 2 to 16, default 0: four for each image a vsync can show: 4 at 60 Hz, 8 at 90 Hz, 12 at 120 to 175 Hz, 16 from 180 Hz): the lists an animated classic element is drawn in per game frame (draw_items.h pc_frame_variants_begin): the
+ * images of a game frame are at the nearest of k / ui_phases of the way from the previous frame to this one. The more, the finer a fill or a
+ * slide moves between them (the draws cost one more Lua call each, per game frame, while the element changes). */
+int pc_ui_phases = 0; /* 0: from the images a game frame gets */
+extern int pc_hw_active __attribute__((weak));
+extern "C" int pc_window_display_images(void) __attribute__((weak)); /* boot_window.c: images a vsync can show at the display's refresh */
+extern "C" int pc_present_phases(void)
+{
+    if (!(pc_present_hud_on() && pc_hw_interpolate && &pc_hw_active && pc_hw_active))
+        return 0;
+    if (pc_ui_phases > 0)
+        return pc_ui_phases;
+    int rate = pc_window_display_images ? pc_window_display_images() : 1; /* a game frame is two vsyncs: four phases per image per vsync, the images falling between */
+    return rate * 4 < 2 ? 2 : rate * 4 > 16 ? 16 : rate * 4;
+}
 extern "C" int pc_menu_gradient_smooth(void)
 {
     return pc_menu_gradient && pc_hw_opacity_on && pc_hw_opacity_on();
@@ -746,6 +761,12 @@ int apply_line(const char* line, int* scale, bool now)
         (!strcmp(key, "interp_ui") ? pc_interp_ui : pc_interp_ui_hud) = on;
         return 1;
     }
+    if (!strcmp(key, "ui_phases")) { /* 0 (auto) | 2 .. 16 */
+        int n = 0;
+        if (sscanf(rest, "%d", &n) == 1)
+            pc_ui_phases = n <= 0 ? 0 : n < 2 ? 2 : n > 16 ? 16 : n;
+        return 1;
+    }
     if (!strcmp(key, "gameplay_walls")) { /* original | smart (or 0 / 1) */
         char name[32] = "";
         sscanf(rest, "%31s", name);
@@ -1080,7 +1101,7 @@ extern "C" void pc_settings_write(FILE* f)
     pc_button_prompts_settings_write(f);
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
     fprintf(f, "menu_gradient %s\n", pc_menu_gradient ? "smooth" : "original");
-    fprintf(f, "interp_ui %d\ninterp_ui_hud %d\n", pc_interp_ui, pc_interp_ui_hud);
+    fprintf(f, "interp_ui %d\ninterp_ui_hud %d\nui_phases %d\n", pc_interp_ui, pc_interp_ui_hud, pc_ui_phases);
     fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");
     fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls ? "smart" : "original");
     pc_occlusion_settings_write(f);
