@@ -17,7 +17,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-extern int pc_render_thread; /* settings render_thread (ROOD_RENDER_THREAD overrides at start) */
+extern int pc_render_thread; /* settings render_thread, default 2 (ROOD_RENDER_THREAD overrides at start; 0 is the escape hatch) */
 /* Run fn(arg) on the renderer thread and wait for it (inline when the thread is off, not started, or this is it). */
 void pc_rt_call(void (*fn)(void*), void* arg);
 /* Queue fn(copy of arg) (at most 512 bytes) for the thread, in order after everything posted before: lockstep waits for it, async does not. */

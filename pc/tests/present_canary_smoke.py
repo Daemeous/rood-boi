@@ -33,7 +33,7 @@ def play(route, canary, work, settings=()):
     out = pathlib.Path(tempfile.mkdtemp(prefix=f"canary-{route}-", dir=work))
     env = dict(os.environ, BUILD_COMPARE_REPLAY="1")
     env.pop("ROOD_PRESENT_CANARY", None)
-    if env.get("ROOD_RENDER_THREAD") == "2":
+    if env.get("ROOD_RENDER_THREAD", "2") == "2":  # (unset: the default, async)
         env["ROOD_RENDER_THREAD"] = "1"  # (the poison is the game's variables overwritten while the presenter runs: only meaningful while the game waits, as in lockstep)
     if canary:
         env["ROOD_PRESENT_CANARY"] = str(canary)

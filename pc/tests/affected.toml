@@ -521,9 +521,9 @@ suites = ["aa_smoke", "ui_lines_smoke", "ui_text_smoke", "post_smoke", "flipped_
 
 # ---- 2D: text, fonts, bubbles, prompts, upscaling ----
 [[rule]]
-paths = ["pc/src/ui_text.*", "pc/src/fixed_font.c", "pc/src/text_lines.c", "pc/src/ui_labels.h",
+paths = ["pc/src/ui_text.*", "pc/src/fixed_font.c", "pc/src/text_lines.c", "pc/src/ui_labels.h", "pc/tests/miss_stroke_smoke.py",
          "pc/shaders/vulkan/text_*"]
-suites = ["text_fade_smoke", "ui_text_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "button_prompts_smoke",
+suites = ["text_fade_smoke", "ui_text_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "button_prompts_smoke",
           "button_roles_symbols_smoke", "ui_manual_smoke", "ui_score_smoke", "ctest", "classic_hud_smoke"]
 
 [[rule]]

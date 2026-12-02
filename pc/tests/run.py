@@ -1122,6 +1122,10 @@ def suites(args, mode="egl"):
                  note="battle number popups (poison damage, regen heal; a stat change): original = PS1 digits; "
                       "font draws them in place, legible, the game's value; UI text scale 2 about their middle")]
           if args.save.exists() else []),
+        *([Suite("miss_stroke_smoke", [PY, str(TESTS / "miss_stroke_smoke.py"), "--card", str(args.save)], 300,
+                 note="the MISS pop-up at ui_text font: its outline is solid (the CLUT's STP bit on the outline is the "
+                      "lettering's to decide, not the stroke's), over a backdrop shown the stroke is near black")]
+          if args.save.exists() else []),
         *([Suite("button_prompts_smoke", [PY, str(TESTS / "button_prompts_smoke.py"), "--card", str(args.save)], 400,
                  note="button prompts: original = PS1 glyphs; xbox/playstation/nintendo/keyboard icons only inside "
                       "the glyph boxes; auto follows the device; rebinding changes the icon; 1x; settings")]
@@ -1235,7 +1239,7 @@ CHECKPOINT_SUITES = {
     "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "occlusion_smoke",
     "transition_fade_smoke", "title_fade_smoke", "ui_loot_smoke", "ui_workshop_smoke", "player_state_smoke", "window_mode_smoke",
     "options_classic_smoke", "options_confirm_smoke", "quit_smoke",
-    "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "platform_shadow_smoke",
+    "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
     "ui_ashley_detail_smoke", "ui_score_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke",
     "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke",

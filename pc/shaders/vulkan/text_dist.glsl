@@ -34,6 +34,16 @@ uint text_palette(bool res, uint clut, int cx, int cy, uint i) {
     return fetch(cx + int(i), cy);
 }
 
+// The PS1 word of an outlined glyph's pixel: `picked` (the outline's CLUT entry or the lettering's) for the colour key, the lettering's `body`
+// word for the semi-transparency bit. The outline is a band of the glyph, not texels of its own: the original's outline entries carry the STP bit
+// (the info CLUT's black, index 1, is 0x8000) so that black is not the colour key, and a semi-transparent sprite (the MISS pop-up) blended that
+// outline half and half, while the fill stayed solid. As the CPU twin (pc_ui_dist_colour's blend555), the lettering decides.
+uint outline_word(uint picked, uint body) {
+    if (picked == 0u) return 0u;
+    uint word = (picked & 0x7fffu) | (body & 0x8000u);
+    return word == 0u ? 1u : word; // (black without the bit is still not the colour key)
+}
+
 // Texel t at distance d drawn with edges w PS1 pixels wide (a pixel's
 // footprint) through CLUT `clut`: its coverage (returned), its colour (5-bit
 // rgb, blended between the CLUT's) and the PS1 word that stands for it
@@ -61,7 +71,7 @@ float text_colour(uint t, float d, float w, uint clut, bool res, out vec3 colour
             return b == 0u ? 0.0 : body;
         }
         uint o = text_palette(res, clut, cx, cy, lo);
-        word = body >= 0.5 ? b : o;
+        word = outline_word(body >= 0.5 ? b : o, b);
         colour = mix(rgb(o), rgb(b), body);
         return word == 0u ? 0.0 : outer;
     }
@@ -73,7 +83,7 @@ float text_colour(uint t, float d, float w, uint clut, bool res, out vec3 colour
         return b == 0u ? 0.0 : body;
     }
     uint o = text_palette(res, clut, cx, cy, 1u); // outlined: CLUT index 1 around it
-    word = body >= 0.5 ? b : o;
+    word = outline_word(body >= 0.5 ? b : o, b);
     colour = mix(rgb(o), rgb(b), body);
     return word == 0u ? 0.0 : outer;
 }

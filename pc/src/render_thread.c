@@ -11,7 +11,7 @@
 #include <execinfo.h> /* (ROOD_RT_TRACE=2: where the first direct call of each hook came from) */
 #endif
 
-int pc_render_thread;
+int pc_render_thread = 2; /* the default: async (settings render_thread 0 puts the renderer back on the game's thread; ROOD_RENDER_THREAD overrides at start) */
 /* The mailbox: messages run in order on the thread. A message carries a function and either a pointer the caller keeps valid until it
  * returns (pc_rt_call, which waits) or a copy of the argument (pc_rt_post). */
 enum { RING = 32, COPY_MAX = 512 };

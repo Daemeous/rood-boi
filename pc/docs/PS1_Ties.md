@@ -36,7 +36,7 @@ path exists next to the PS1 one), **native**.
 
 | ID | Tie | Player feels | Status | Size to replace | Depends on |
 |---|---|---|---|---|---|
-| T1 | The game's loop blocks in `VSync`; host work runs inside it, on one thread | Frame hitches stall sound and input; no unlocked frame rate | partly: the renderer can run on its own thread (setting render_thread, off by default; 2026-11-29 velocity note) | very large | T4, T7, T13 |
+| T1 | The game's loop blocks in `VSync`; host work runs inside it, on one thread | Frame hitches stall sound and input; no unlocked frame rate | partly: the renderer runs on its own thread by default (setting render_thread 2; 0 puts it back on the game's thread) | very large | T4, T7, T13 |
 | T2 | Logic runs at 30 or 20 per second; the host interpolates some things, paced to the display | Characters smooth, HUD, menus and many effects step at 30 | partly | large | T1, T4 |
 | T3 | Wall-clock time read as PS1 "scanlines" | Done 2026-11-08 | native | done | none |
 | T4 | GPU packets and ordering tables built in RAM, then walked | Draw order and effects follow PS1 rules; widescreen and 2D compromises | native but for `lift_bridge` 3 (no packets or ordering tables) | very large | T13, T14 |
