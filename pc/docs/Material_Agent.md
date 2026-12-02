@@ -72,6 +72,8 @@ The shipped entry is the Hoplite Shield. Its face is a decorative inlay pattern,
 
 **max_metal.** A fully metallic layer shows only reflections: on the painted 16-colour art it mirrors the room, so a shaft facing a softbox goes white and gold facing the dark surround goes black, and the painting is lost. `apply` therefore lowers every Codex layer's metal (its own value, else its preset's) to `max_metal`, a top-level setting of the hint files (shipped 0.4; the user's file may set its own; `apply --max-metal` overrides). Hint layers set their own values and are not capped; the sheet marks a capped layer.
 
+Presets now vary by the texture (a range per attribute and `Vary by texture` on the layer, `pc/docs/Model_Studio.md`), and the tool gets that through the studio's `preset` op like any other caller. A value the plan or the hints give (`values`, `by_material`, a hint layer's metal and roughness) is meant as that value, so `apply` sets it flat and takes that attribute's range away: the capped metal and the Hoplite Shield's 0.3 and 0.6 stay exactly as they were. A layer that only names a preset keeps the preset's ranges. Because a varied preset keeps its dark texels low and its bright texels smooth instead of one mirror value, the `max_metal` cap (0.4 in `agent-hints.json`) may be raised, or Codex layers allowed to take the preset's metal range, once the varied look has been judged on the sheets; it is left at 0.4 for now.
+
 `pc/tests/material_agent_hints_smoke.py` (suite `material_agent_hints_smoke`, with the disc and a rood-studio build) checks the masks with the studio: disjoint, 1430 texels together, the glow only on vein colours, each selection method.
 
 ## Proof

@@ -696,7 +696,8 @@ def mask_info(layers, masks, numbers, counts):
 
 
 def apply_values(s, k, preset, values, presets, warnings, name):
-    """A layer's preset then its value overrides, as a plan's layer takes them."""
+    """A layer's preset then its value overrides, as a plan's layer takes them. A preset's metal and roughness vary by the texture (a range on the layer);
+    a value the plan or the hints give is meant as that value, so it takes the attribute's range away: explicit values stay flat, a preset alone varies."""
     if preset and preset not in presets:
         warnings.append(f"layer {name!r}: no preset {preset!r}")
         preset = None
@@ -705,7 +706,7 @@ def apply_values(s, k, preset, values, presets, warnings, name):
     values = values or {}
     for attr in ("metal", "roughness", "emissive"):
         if values.get(attr) is not None:
-            s.layers("set", layer=k, attr=attr, flat=float(values[attr]))
+            s.layers("set", layer=k, attr=attr, flat=float(values[attr]), range=None)
     if values.get("emissive_rgb") is not None:
         s.layers("set", layer=k, emissive_rgb=[float(c) for c in values["emissive_rgb"]])
     return preset

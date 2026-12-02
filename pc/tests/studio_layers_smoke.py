@@ -176,6 +176,7 @@ def main():
         before = {a: live(a) for a in ("metal", "roughness")}
         call("fill", layer=0, target="mask", page=0)
         call("preset", layer=0, id="worn_steel")
+        call("set", layer=0, vary=0, noise=0)  # (flat maps: these checks are about the live push, not the variation, which studio_layers_vary covers)
         metal, rough = live("metal"), live("roughness")
         check(metal is not None and set(metal[2]) == {255}, "worn steel over the whole mask: the live metal map is 255 everywhere")
         check(rough is not None and set(rough[2]) == {107}, "worn steel: the live roughness map is 107 (0.42 of 255) everywhere")
@@ -1578,6 +1579,7 @@ def main():
             if n == 0:
                 g.call("studio", action="layers", op="fill", layer=0, target="mask", page=0)
                 g.call("studio", action="layers", op="preset", layer=0, id="worn_steel")
+                g.call("studio", action="layers", op="set", layer=0, vary=0, noise=0)  # (flat maps: this check is about the pushing, not the variation)
     finally:
         g.close()
         rood_rpc.BINARY = old_binary

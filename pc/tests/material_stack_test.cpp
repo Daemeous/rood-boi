@@ -410,6 +410,64 @@ static void save_load_round_trip()
     assert(!load("ffffffffff", &none, &error) && !error.empty());
 }
 
+/* Vary by texture: a flat layer with a range follows the page's brightness, the noise is fixed per texel, and a layer without a range is flat. */
+static void vary_by_texture()
+{
+    Stack s = make_stack();
+    Page& pg = s.pages[0];
+    pg.luma = plane(W, H, 0);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+            pg.luma.v[(size_t)y * W + x] = (uint8_t)(x * 255 / (W - 1)); /* dark on the left, bright on the right */
+    Layer l = make_layer(s, "worn");
+    fill_mask(l, 0, 0, W, 255);
+    set_attr(l, Attr::metal, 0.8f), set_attr(l, Attr::roughness, 0.5f);
+    s.layers.push_back(l);
+    Result flat = evaluate(s, 0);
+    for (size_t i = 0; i < (size_t)W * H; i++)
+        assert(near(flat.attr[(int)Attr::metal].v[i], 204, 1) && near(flat.attr[(int)Attr::roughness].v[i], 128, 1)); /* no range: flat as ever */
+    Layer& w = s.layers[0];
+    w.attr[(int)Attr::metal].ranged = true, w.attr[(int)Attr::metal].lo = 0.5f, w.attr[(int)Attr::metal].hi = 0.9f;
+    w.attr[(int)Attr::roughness].ranged = true, w.attr[(int)Attr::roughness].lo = 0.3f, w.attr[(int)Attr::roughness].hi = 0.7f;
+    w.attr[(int)Attr::roughness].dir = -1;
+    Result same = evaluate(s, 0);
+    assert(same_plane(same.attr[(int)Attr::metal], flat.attr[(int)Attr::metal])); /* vary 0, noise 0: still flat */
+    w.vary = 1;
+    Result v = evaluate(s, 0);
+    const Plane& m = v.attr[(int)Attr::metal];
+    const Plane& r = v.attr[(int)Attr::roughness];
+    assert(near(m.v[0], 128, 1) && near(m.v[W - 1], 230, 1));       /* dark -> lo, bright -> hi */
+    assert(near(r.v[0], 179, 1) && near(r.v[W - 1], 77, 1));        /* dir -1: dark -> rougher */
+    assert(m.v[2] < m.v[5] && r.v[2] > r.v[5]);
+    w.vary = 0.5f;
+    assert(near(evaluate(s, 0).attr[(int)Attr::metal].v[0], (204 + 128) / 2, 1));
+    w.vary = 0, w.noise = 1;
+    Result n1 = evaluate(s, 0), n2 = evaluate(s, 0);
+    assert(same_plane(n1.attr[(int)Attr::metal], n2.attr[(int)Attr::metal]));
+    assert(!same_plane(n1.attr[(int)Attr::metal], flat.attr[(int)Attr::metal]));
+    for (size_t i = 0; i < (size_t)W * H; i++)
+        assert(near(n1.attr[(int)Attr::metal].v[i], 204, 51)); /* +- noise x width / 2 = 0.2 */
+    /* the same texture key gives the same scatter; another one does not */
+    s.pages[0].texture_key = "other";
+    assert(!same_plane(evaluate(s, 0).attr[(int)Attr::metal], n1.attr[(int)Attr::metal]));
+    /* the file: a layer with variation round-trips; a format 1 file (no variation) loads and stays flat */
+    temp_root();
+    w.vary = 0.7f, w.noise = 0.2f;
+    std::string error;
+    assert(save(s, &error));
+    Stack back;
+    assert(load(s.model_key, &back, &error));
+    const Layer& b = back.layers[0];
+    assert(b.vary == w.vary && b.noise == w.noise && b.attr[(int)Attr::metal].ranged && b.attr[(int)Attr::metal].lo == 0.5f &&
+           b.attr[(int)Attr::metal].hi == 0.9f && b.attr[(int)Attr::roughness].dir == -1 && !b.attr[(int)Attr::height].ranged);
+    s.layers[0] = make_layer(s, "plain");
+    set_attr(s.layers[0], Attr::metal, 0.4f);
+    assert(save(s, &error));
+    Stack plain;
+    assert(load(s.model_key, &plain, &error));
+    assert(plain.layers[0].vary == 0 && !plain.layers[0].attr[(int)Attr::metal].ranged);
+}
+
 static void save_is_atomic()
 {
     temp_root();
@@ -515,6 +573,7 @@ int main()
     emissive_colours_blend_by_coverage();
     evaluate_rect_matches_full();
     save_load_round_trip();
+    vary_by_texture();
     save_is_atomic();
     reads_png_made_elsewhere();
     if (!temp_root().empty())

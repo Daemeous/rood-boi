@@ -1,4 +1,4 @@
-// The material layer stack's file (material_stack.h): stack.json (format 1) and one 8-bit PNG per plane, in
+// The material layer stack's file (material_stack.h): stack.json (format 2, 1 loads) and one 8-bit PNG per plane, in
 // <stacks root>/<model key>/. Plain JSON and PNG, so tools and Lua can read it without the studio. The PNGs are grey
 // (RGB for the emissive colour), written and read by png_io.cpp, so a plane edited elsewhere still loads.
 #include "material_stack.h"
@@ -152,7 +152,7 @@ bool save(const Stack& s, std::string* error)
         return err = "bad model key", false;
     std::vector<Out> files;
     Json root = Json::object();
-    root.set("format", Json::num(1));
+    root.set("format", Json::num(2));
     root.set("model_key", Json::str(s.model_key));
     root.set("model_legacy", Json::str(s.model_legacy));
     if (!s.palette_key.empty())
@@ -192,9 +192,19 @@ bool save(const Stack& s, std::string* error)
             Json st = Json::object();
             st.set("set", Json::boolean_(l.attr[a].set));
             st.set("flat", Json::num(l.attr[a].flat));
+            if (l.attr[a].ranged) {
+                Json range = Json::array();
+                range.items.push_back(Json::num(l.attr[a].lo)), range.items.push_back(Json::num(l.attr[a].hi));
+                st.set("range", range);
+                st.set("dir", Json::num(l.attr[a].dir < 0 ? -1 : 1));
+            }
             attrs.set(ATTR_NAMES[a], st);
         }
         j.set("attrs", attrs);
+        if (l.vary > 0 || l.noise > 0) {
+            j.set("vary", Json::num(l.vary));
+            j.set("noise", Json::num(l.noise));
+        }
         Json rgb = Json::array();
         for (float c : l.emissive_rgb)
             rgb.items.push_back(Json::num(c));
@@ -289,7 +299,7 @@ bool load(const std::string& model_key, Stack* out, std::string* error)
         return j && j->type == Json::Number ? (*v = j->number, true) : false;
     };
     double format = 0;
-    if (!num(root, "format", &format) || format != 1)
+    if (!num(root, "format", &format) || (format != 1 && format != 2))
         return err = dir + "stack.json: unknown format", false;
     Stack s;
     const Json* pages = root.get("pages");
@@ -346,7 +356,17 @@ bool load(const std::string& model_key, Stack* out, std::string* error)
             if (!st || !set || set->type != Json::Bool || !num(*st, "flat", &flat))
                 return err = dir + "stack.json: bad layer " + std::to_string(li) + " attribute " + ATTR_NAMES[a], false;
             l.attr[a].set = set->boolean, l.attr[a].flat = (float)flat;
+            if (const Json* range = st->get("range"); range && range->type == Json::Array && range->items.size() == 2) {
+                double dir = 1;
+                l.attr[a].ranged = true;
+                l.attr[a].lo = (float)range->items[0].number, l.attr[a].hi = (float)range->items[1].number;
+                num(*st, "dir", &dir);
+                l.attr[a].dir = dir < 0 ? -1.0f : 1.0f;
+            }
         }
+        double vary = 0, noise = 0;
+        num(j, "vary", &vary), num(j, "noise", &noise);
+        l.vary = (float)std::min(std::max(vary, 0.0), 1.0), l.noise = (float)std::min(std::max(noise, 0.0), 1.0);
         for (const Page& pg : s.pages) {
             std::string stem = dir + "L" + std::to_string(li) + "_" + pg.label + "_";
             auto plane = [&](const std::string& suffix, Plane* pl) {

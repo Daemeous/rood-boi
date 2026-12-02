@@ -66,12 +66,42 @@ static bool sized(const Plane& p, int w, int h, int channels)
     return p.w == w && p.h == h && p.v.size() == (size_t)w * h * channels;
 }
 
-static float layer_value(const AttrState& a, int page, size_t i)
+static uint32_t hash_text(const std::string& s)
 {
-    if (page < (int)a.value.size() && page < (int)a.touched.size() && i < a.touched[page].v.size() &&
-        i < a.value[page].v.size() && a.touched[page].v[i])
-        return a.value[page].v[i] / 255.0f;
-    return a.flat;
+    uint32_t h = 2166136261u; /* FNV-1a */
+    for (unsigned char c : s)
+        h = (h ^ c) * 16777619u;
+    return h;
+}
+/* 0..1, the same for the same (seed, texel, attribute) on every machine. */
+static float texel_hash(uint32_t seed, int x, int y, int a)
+{
+    uint32_t h = seed ^ (uint32_t)x * 0x9e3779b1u ^ (uint32_t)y * 0x85ebca6bu ^ (uint32_t)(a + 1) * 0xc2b2ae35u;
+    h ^= h >> 16, h *= 0x7feb352du, h ^= h >> 15, h *= 0x846ca68bu, h ^= h >> 16;
+    return (h >> 8) / 16777216.0f;
+}
+
+/* The layer's value of attribute `a` at texel (x, y) of the page: painted as painted; else the flat value, moved by the texture's
+ * brightness and the noise where the attribute has a range (Layer::vary). */
+static float layer_value(const Layer& l, int a, const Page& pg, int page, int x, int y, uint32_t seed)
+{
+    const AttrState& st = l.attr[a];
+    const size_t i = (size_t)y * pg.w + x;
+    if (page < (int)st.value.size() && page < (int)st.touched.size() && i < st.touched[page].v.size() &&
+        i < st.value[page].v.size() && st.touched[page].v[i])
+        return st.value[page].v[i] / 255.0f;
+    float v = st.flat;
+    if (!st.ranged || (l.vary <= 0 && l.noise <= 0))
+        return v;
+    if (l.vary > 0) {
+        float t = pg.luma.v.size() > i ? pg.luma.v[i] / 255.0f : 0.5f;
+        if (st.dir < 0)
+            t = 1 - t;
+        v += (st.lo + (st.hi - st.lo) * t - v) * clamp01(l.vary);
+    }
+    if (l.noise > 0)
+        v += (texel_hash(seed, x, y, a) * 2 - 1) * clamp01(l.noise) * fabsf(st.hi - st.lo) * 0.5f;
+    return v;
 }
 
 void evaluate_rect(const Stack& s, int page, Rect r, Result& inout)
@@ -79,6 +109,7 @@ void evaluate_rect(const Stack& s, int page, Rect r, Result& inout)
     if (page < 0 || page >= (int)s.pages.size())
         return;
     const Page& pg = s.pages[page];
+    const uint32_t seed = hash_text(pg.texture_key);
     for (int a = 0; a < ATTRS; a++)
         if (!sized(inout.attr[a], pg.w, pg.h, 1))
             inout.attr[a] = pg.base[a];
@@ -107,7 +138,7 @@ void evaluate_rect(const Stack& s, int page, Rect r, Result& inout)
                 for (int a = 0; a < ATTRS; a++) {
                     if (!l.attr[a].set)
                         continue;
-                    float v = clamp01(layer_value(l.attr[a], page, i));
+                    float v = clamp01(layer_value(l, a, pg, page, x, y, seed));
                     value[a] += (blend(l.blend, (Attr)a, value[a], v) - value[a]) * cov;
                     untouched[a] = false;
                 }

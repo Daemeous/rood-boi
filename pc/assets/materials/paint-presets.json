@@ -1,18 +1,18 @@
 {
  "format": 1,
- "comment": "Material presets for painting in Aseprite (pc/tools/material_presets.py): paint a swatch on the Material layer and the bridge sets the metal and roughness maps from it. CC0, no game data. Add or override presets in the user file (pc/user/lighting/paint-presets.json, $ROOD_PAINT_PRESETS_USER): an entry with the same id replaces this one, a new id adds a swatch, \"disabled\": true drops one. colour: a distinct swatch (never a gray), metal and roughness 0..1; optional height (0..1, 0.5 is flat), emissive (glow strength 0..1) and emissive_rgb (the glow's colour [r, g, b] 0..1: the material layer stack uses it) are carried as they are, and other channels can be added later.",
+ "comment": "Material presets for painting in Aseprite (pc/tools/material_presets.py): paint a swatch on the Material layer and the bridge sets the metal and roughness maps from it. CC0, no game data. Add or override presets in the user file (pc/user/lighting/paint-presets.json, $ROOD_PAINT_PRESETS_USER): an entry with the same id replaces this one, a new id adds a swatch, \"disabled\": true drops one. colour: a distinct swatch (never a gray), metal and roughness 0..1; optional height (0..1, 0.5 is flat), emissive (glow strength 0..1) and emissive_rgb (the glow's colour [r, g, b] 0..1: the material layer stack uses it) are carried as they are, and other channels can be added later. Variation by the texture: <channel>_range [lo, hi] (metal, roughness; the single value stays the flat value, what a layer has at Vary 0 and what the painter bridge paints), vary 0..1 (how far a flat texel follows the PS1 texture's brightness inside the range: a dark texel goes to the range's low end, a bright one to the high end; 0 is flat), vary_dir {channel: 1 | -1} (-1 turns it round; default roughness -1 so grime is rougher and worn edges smoother, the other channels +1) and noise 0..1 (a fixed per-texel scatter of +-noise x range width / 2, seeded by the texture and the texel so every bake is the same). A preset without ranges is flat, as before; the painter bridge ignores these fields.",
  "presets": [
-  {"id": "polished_steel", "name": "Polished steel", "colour": "#82b1ff", "metal": 1.0, "roughness": 0.12, "notes": "mirror-like blades and plate"},
-  {"id": "worn_steel", "name": "Worn steel", "colour": "#2962ff", "metal": 1.0, "roughness": 0.42, "notes": "scuffed, used weapons and armour"},
-  {"id": "dark_iron", "name": "Dark iron", "colour": "#651fff", "metal": 0.9, "roughness": 0.62, "notes": "blackened, cast or wrought iron"},
-  {"id": "rusted_iron", "name": "Rusted iron", "colour": "#ff1744", "metal": 0.4, "roughness": 0.85, "notes": "corroded: mostly oxide, a little bare metal"},
-  {"id": "gold", "name": "Gold", "colour": "#ffea00", "metal": 1.0, "roughness": 0.2},
-  {"id": "bronze_brass", "name": "Bronze / brass", "colour": "#ff9100", "metal": 1.0, "roughness": 0.32},
-  {"id": "silver", "name": "Silver", "colour": "#64ffda", "metal": 1.0, "roughness": 0.15},
-  {"id": "leather", "name": "Leather", "colour": "#d500f9", "metal": 0.0, "roughness": 0.6},
-  {"id": "cloth", "name": "Cloth", "colour": "#ff80ab", "metal": 0.0, "roughness": 0.92},
-  {"id": "stone", "name": "Stone", "colour": "#76ff03", "metal": 0.0, "roughness": 0.85},
-  {"id": "wood", "name": "Wood", "colour": "#00c853", "metal": 0.0, "roughness": 0.72},
-  {"id": "skin", "name": "Skin", "colour": "#ffab91", "metal": 0.0, "roughness": 0.55}
+  {"id": "polished_steel", "name": "Polished steel", "colour": "#82b1ff", "metal": 1.0, "roughness": 0.12, "notes": "mirror-like blades and plate", "metal_range": [0.9, 1.0], "roughness_range": [0.08, 0.22], "vary": 0.5, "noise": 0.1},
+  {"id": "worn_steel", "name": "Worn steel", "colour": "#2962ff", "metal": 1.0, "roughness": 0.42, "notes": "scuffed, used weapons and armour", "metal_range": [0.55, 0.95], "roughness_range": [0.28, 0.72], "vary": 0.85, "noise": 0.2},
+  {"id": "dark_iron", "name": "Dark iron", "colour": "#651fff", "metal": 0.9, "roughness": 0.62, "notes": "blackened, cast or wrought iron", "metal_range": [0.6, 0.95], "roughness_range": [0.45, 0.8], "vary": 0.7, "noise": 0.15},
+  {"id": "rusted_iron", "name": "Rusted iron", "colour": "#ff1744", "metal": 0.4, "roughness": 0.85, "notes": "corroded: mostly oxide, a little bare metal", "metal_range": [0.1, 0.7], "roughness_range": [0.6, 1.0], "vary": 0.9, "noise": 0.25},
+  {"id": "gold", "name": "Gold", "colour": "#ffea00", "metal": 1.0, "roughness": 0.2, "metal_range": [0.85, 1.0], "roughness_range": [0.12, 0.34], "vary": 0.5, "noise": 0.1},
+  {"id": "bronze_brass", "name": "Bronze / brass", "colour": "#ff9100", "metal": 1.0, "roughness": 0.32, "metal_range": [0.7, 1.0], "roughness_range": [0.2, 0.5], "vary": 0.6, "noise": 0.15},
+  {"id": "silver", "name": "Silver", "colour": "#64ffda", "metal": 1.0, "roughness": 0.15, "metal_range": [0.9, 1.0], "roughness_range": [0.08, 0.26], "vary": 0.5, "noise": 0.1},
+  {"id": "leather", "name": "Leather", "colour": "#d500f9", "metal": 0.0, "roughness": 0.6, "roughness_range": [0.45, 0.78], "vary": 0.5, "noise": 0.15},
+  {"id": "cloth", "name": "Cloth", "colour": "#ff80ab", "metal": 0.0, "roughness": 0.92, "roughness_range": [0.82, 1.0], "vary": 0.4, "noise": 0.1},
+  {"id": "stone", "name": "Stone", "colour": "#76ff03", "metal": 0.0, "roughness": 0.85, "roughness_range": [0.65, 0.98], "vary": 0.6, "noise": 0.2},
+  {"id": "wood", "name": "Wood", "colour": "#00c853", "metal": 0.0, "roughness": 0.72, "roughness_range": [0.5, 0.85], "vary": 0.5, "noise": 0.15},
+  {"id": "skin", "name": "Skin", "colour": "#ffab91", "metal": 0.0, "roughness": 0.55, "roughness_range": [0.42, 0.68], "vary": 0.4, "noise": 0.08}
  ]
 }

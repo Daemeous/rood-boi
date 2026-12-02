@@ -32,6 +32,10 @@ struct Plane {
 struct AttrState {
     bool set = false;
     float flat = 0;
+    /* Variation by the page's texture: where `ranged`, the layer's `vary` and `noise` move a flat texel (a painted one stays as painted)
+     * inside lo..hi. `dir` +1: a bright texel goes to hi, a dark one to lo; -1: the other way round. See Layer::vary. */
+    bool ranged = false;
+    float lo = 0, hi = 0, dir = 1;
     std::vector<Plane> value, touched;
 };
 
@@ -45,6 +49,10 @@ struct Layer {
     std::vector<Plane> mask; /* per page, 0..255 coverage; a missing page plane is no coverage */
     AttrState attr[ATTRS];
     float emissive_rgb[3] = { 1, 1, 1 }; /* the glow colour, one per layer */
+    /* "Vary by texture", for the attributes with a range: `vary` 0..1 is how far the flat texels follow the texture's brightness
+     * (value = flat + (lerp(lo, hi, brightness) - flat) x vary; 0 is the flat value, as layers always were); `noise` 0..1 adds a
+     * per-texel hash of +-noise x (hi - lo) / 2, the same every time (the page's texture key and the texel's place seed it). */
+    float vary = 0, noise = 0;
 };
 
 /* A texture page of the model and the game layer's maps on it, snapshotted when the stack was made. */
@@ -53,6 +61,9 @@ struct Page {
     int w = 0, h = 0;
     Plane base[ATTRS];
     Plane base_emissive_rgb; /* 3 bytes per texel */
+    /* The texture's brightness for Vary by texture, 0..255 stretched so the page's darkest twentieth of texels is about 0 and its brightest about
+     * 255 (made by the studio from the game's texture, not part of the stack file); empty: every texel is a middle one. */
+    Plane luma;
 };
 
 struct Stack {
@@ -88,7 +99,7 @@ float blend(Blend b, Attr a, float below, float value);
  * one palette "<model key>-c<palette key>" (stack_id). */
 std::string stack_dir(const std::string& id);
 std::string stack_id(const std::string& model_key, const std::string& palette_key);
-/* stack.json (format 1) and one PNG per plane. Every file is written under a .tmp name first and renamed into place
+/* stack.json (format 2; format 1, the stacks made before Vary by texture, loads with no variation) and one PNG per plane. Every file is written under a .tmp name first and renamed into place
  * after all of them were written, stack.json last: a failed save leaves the previous stack as it was. */
 bool save(const Stack& s, std::string* error);
 bool load(const std::string& id, Stack* out, std::string* error);

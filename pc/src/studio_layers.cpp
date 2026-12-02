@@ -419,9 +419,47 @@ void push_page(int p)
     set_live_entries(p, page_has_live(p));
 }
 
+constexpr uint32_t TEXEL_CLEAR = 0x01000000u; /* (see build_texels) */
+bool build_texels(int pi, std::vector<uint32_t>* out);
+
+/* The page's texture brightness for Vary by texture (Page::luma), made when a layer of the stack needs it and the game's texels are there. */
+void ensure_luma(int p)
+{
+    Page& pg = S.stack.pages[p];
+    if (!pg.luma.v.empty())
+        return;
+    bool used = false;
+    for (const Layer& l : S.stack.layers)
+        used |= l.vary > 0;
+    if (!used)
+        return;
+    std::vector<uint32_t> tex;
+    if (!build_texels(p, &tex))
+        return;
+    std::vector<uint8_t> y(tex.size(), 128);
+    int hist[256] = {};
+    size_t opaque = 0;
+    for (size_t i = 0; i < tex.size(); i++) {
+        const uint32_t c = tex[i];
+        if (c == 0 || c == TEXEL_CLEAR)
+            continue;
+        y[i] = (uint8_t)(((c & 255) * 299 + (c >> 8 & 255) * 587 + (c >> 16 & 255) * 114 + 500) / 1000);
+        hist[y[i]]++, opaque++;
+    }
+    int lo = 0, hi = 255;
+    for (size_t acc = 0; lo < 255 && (acc += hist[lo]) < opaque / 20; lo++) {}
+    for (size_t acc = 0; hi > 0 && (acc += hist[hi]) < opaque / 20; hi--) {}
+    const int span = std::max(hi - lo, 40);
+    for (size_t i = 0; i < tex.size(); i++)
+        if (tex[i] != 0 && tex[i] != TEXEL_CLEAR)
+            y[i] = (uint8_t)std::min(std::max((y[i] - lo) * 255 / span, 0), 255);
+    pg.luma.w = pg.w, pg.luma.h = pg.h, pg.luma.v = std::move(y);
+}
+
 void refresh(int p, Rect r)
 {
     S.serial++;
+    ensure_luma(p);
     evaluate_rect(S.stack, p, r, S.evaluated[p]);
     push_page(p);
 }
@@ -666,9 +704,17 @@ std::string summary()
             st.set("set", Json::boolean_(l.attr[a].set));
             st.set("flat", Json::num(l.attr[a].flat));
             st.set("painted", Json::boolean_(painted(l.attr[a])));
+            if (l.attr[a].ranged) {
+                Json range = Json::array();
+                range.items.push_back(Json::num(l.attr[a].lo)), range.items.push_back(Json::num(l.attr[a].hi));
+                st.set("range", range);
+                st.set("dir", Json::num(l.attr[a].dir));
+            }
             attrs.set(attr_name((Attr)a), st);
         }
         o.set("attrs", attrs);
+        o.set("vary", Json::num(l.vary));
+        o.set("noise", Json::num(l.noise));
         Json rgb = Json::array();
         for (float c : l.emissive_rgb)
             rgb.items.push_back(Json::num(c));
@@ -854,6 +900,10 @@ struct Preset {
     float value[ATTRS] = { 0, 0, 0, 0 };
     bool has_rgb = false;
     float rgb[3] = { 1, 1, 1 };
+    bool ranged[ATTRS] = { false, false, false, false }; /* <attr>_range [lo, hi]: Vary by texture moves the flat value inside it */
+    float lo[ATTRS] = { 0, 0, 0, 0 }, hi[ATTRS] = { 0, 0, 0, 0 };
+    float dir[ATTRS] = { -1, 1, 1, 1 }; /* vary_dir: a bright texel goes to hi (+1) or lo (-1); roughness defaults to -1 (bright is smoother) */
+    float vary = 0, noise = 0;
 };
 bool read_json(const std::string& path, Json& out)
 {
@@ -896,6 +946,22 @@ std::vector<Preset> presets()
             for (int a = 0; a < ATTRS; a++)
                 if (const Json* v = e.get(attr_name((Attr)a)); v && v->type == Json::Number)
                     p.has[a] = true, p.value[a] = (float)v->number;
+            auto clamp01f = [](double v) { return (float)std::min(std::max(v, 0.0), 1.0); };
+            for (int a = 0; a < ATTRS; a++) {
+                const std::string name = attr_name((Attr)a);
+                if (const Json* r = e.get((name + "_range").c_str()); r && r->type == Json::Array && r->items.size() == 2 && p.has[a]) {
+                    p.ranged[a] = true;
+                    p.lo[a] = clamp01f(std::min(r->items[0].number, r->items[1].number));
+                    p.hi[a] = clamp01f(std::max(r->items[0].number, r->items[1].number));
+                }
+                if (const Json* d = e.get("vary_dir"); d && d->type == Json::Object)
+                    if (const Json* v = d->get(name.c_str()); v && v->type == Json::Number && v->number != 0)
+                        p.dir[a] = v->number < 0 ? -1.0f : 1.0f;
+            }
+            if (const Json* v = e.get("vary"); v && v->type == Json::Number)
+                p.vary = clamp01f(v->number);
+            if (const Json* v = e.get("noise"); v && v->type == Json::Number)
+                p.noise = clamp01f(v->number);
             if (const Json* c = e.get("emissive_rgb"); c && c->type == Json::Array && c->items.size() == 3) {
                 p.has_rgb = true;
                 for (int k = 0; k < 3; k++)
@@ -1174,12 +1240,29 @@ std::string op_set(const Json& p, int li)
         for (int k = 0; k < 3; k++)
             l.emissive_rgb[k] = (float)std::min(std::max(c->items[k].number, 0.0), 1.0);
     }
+    if (number(p, "vary", &v))
+        l.vary = (float)std::min(std::max(v, 0.0), 1.0);
+    if (number(p, "noise", &v))
+        l.noise = (float)std::min(std::max(v, 0.0), 1.0);
     if (std::string an = text(p, "attr"); !an.empty()) {
         int a;
         if (!attr_of(an, &a))
             return "attr: roughness, metal, height or emissive";
         if (number(p, "flat", &v))
             l.attr[a].flat = (float)std::min(std::max(v, 0.0), 1.0), l.attr[a].set = true;
+        if (const Json* r = p.get("range")) { /* [lo, hi]: Vary by texture moves the flat value inside it; null or [] takes the range away */
+            if (r->type == Json::Array && r->items.size() == 2) {
+                l.attr[a].ranged = true;
+                l.attr[a].lo = (float)std::min(std::max(std::min(r->items[0].number, r->items[1].number), 0.0), 1.0);
+                l.attr[a].hi = (float)std::min(std::max(std::max(r->items[0].number, r->items[1].number), 0.0), 1.0);
+                l.attr[a].set = true;
+            } else if (r->type == Json::Null || (r->type == Json::Array && r->items.empty()))
+                l.attr[a].ranged = false;
+            else
+                return "range: [lo, hi] 0..1, or null for none";
+        }
+        if (number(p, "dir", &v))
+            l.attr[a].dir = v < 0 ? -1.0f : 1.0f;
         if (p.get("set"))
             l.attr[a].set = flag(p, "set", true);
         if (flag(p, "clear_painted", false))
@@ -1369,7 +1452,6 @@ void paint_page(int li, int pi, int a, bool erase, double value, const std::vect
  * The colours are the game's own 15-bit PS1 colours widened to 8 bits, so two texels have one colour exactly when their PS1 colours are equal, whatever
  * palette entries they come from: Fill by Colour compares these (the palette index is not in the texture cache, and two entries of one colour are one
  * colour to the eye and to a mask). */
-constexpr uint32_t TEXEL_CLEAR = 0x01000000u;
 
 /* Page pi's texture colours into *out (PAGE * PAGE); false when the game has no texels for it yet. */
 bool build_texels(int pi, std::vector<uint32_t>* out)
@@ -1903,8 +1985,12 @@ std::string rpc(const Json& params, std::string* result)
         Edit rec;
         rec.kind = Edit::replace, rec.layer = li, rec.before = l, rec.label = "Preset " + id + " on " + l.name;
         for (int a = 0; a < ATTRS; a++)
-            if (found->has[a])
-                l.attr[a].set = true, l.attr[a].flat = std::min(std::max(found->value[a], 0.0f), 1.0f);
+            if (found->has[a]) {
+                AttrState& st = l.attr[a];
+                st.set = true, st.flat = std::min(std::max(found->value[a], 0.0f), 1.0f);
+                st.ranged = found->ranged[a], st.lo = found->lo[a], st.hi = found->hi[a], st.dir = found->dir[a];
+            }
+        l.vary = found->vary, l.noise = found->noise; /* (a preset without ranges: no variation, the flat values as before) */
         if (found->has_rgb)
             for (int k = 0; k < 3; k++)
                 l.emissive_rgb[k] = std::min(std::max(found->rgb[k], 0.0f), 1.0f);
@@ -3383,8 +3469,71 @@ void panel(bool paint_tools)
                     j.set("attr", Json::str(an)), j.set("flat", Json::num(flat));
                     call("set", j);
                 }
+                if (!painted(st) && (a == (int)Attr::roughness || a == (int)Attr::metal)) { /* Vary by texture: the range the flat value moves in */
+                    if (!st.ranged) {
+                        if (ImGui::SmallButton("Add range")) {
+                            Json j = layer_params(i), r = Json::array();
+                            r.items.push_back(Json::num(std::max(st.flat - 0.2f, 0.0f))), r.items.push_back(Json::num(std::min(st.flat + 0.2f, 1.0f)));
+                            j.set("attr", Json::str(an)), j.set("range", r);
+                            if (l.vary <= 0)
+                                j.set("vary", Json::num(0.8));
+                            call("set", j);
+                        }
+                        if (ImGui::IsItemHovered())
+                            ImGui::SetTooltip("Let the texture's brightness (and the noise) move this value inside a range: Vary by texture");
+                    } else {
+                        float lo = st.lo, hi = st.hi;
+                        ImGui::SetNextItemWidth(-unit * 9);
+                        ImGui::DragFloatRange2("##range", &lo, &hi, 0.005f, 0, 1, "%.2f", "%.2f");
+                        if (ImGui::IsItemDeactivatedAfterEdit()) {
+                            Json j = layer_params(i), r = Json::array();
+                            r.items.push_back(Json::num(lo)), r.items.push_back(Json::num(hi));
+                            j.set("attr", Json::str(an)), j.set("range", r);
+                            call("set", j);
+                        }
+                        ImGui::SameLine();
+                        bool up = st.dir >= 0;
+                        if (ImGui::Checkbox("Bright = high", &up)) {
+                            Json j = layer_params(i);
+                            j.set("attr", Json::str(an)), j.set("dir", Json::num(up ? 1 : -1));
+                            call("set", j);
+                        }
+                        ImGui::SameLine();
+                        if (ImGui::SmallButton("x")) {
+                            Json j = layer_params(i);
+                            j.set("attr", Json::str(an)), j.set("range", Json());
+                            call("set", j);
+                        }
+                        if (ImGui::IsItemHovered())
+                            ImGui::SetTooltip("Take the range away: the flat value everywhere");
+                    }
+                }
             }
             ImGui::PopID();
+        }
+        bool any_range = false;
+        for (const AttrState& st : l.attr)
+            any_range |= st.set && st.ranged;
+        if (any_range) {
+            float vary = l.vary, noise = l.noise;
+            ImGui::SetNextItemWidth(-unit * 7);
+            ImGui::SliderFloat("Vary by texture", &vary, 0, 1, "%.2f");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("How far the flat values follow the texture's brightness inside their ranges (0: flat)");
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                Json j = layer_params(i);
+                j.set("vary", Json::num(vary));
+                call("set", j);
+            }
+            ImGui::SetNextItemWidth(-unit * 7);
+            ImGui::SliderFloat("Noise", &noise, 0, 1, "%.2f");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("A fixed per-texel scatter inside the ranges (the same every bake)");
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                Json j = layer_params(i);
+                j.set("noise", Json::num(noise));
+                call("set", j);
+            }
         }
         if (l.attr[(int)Attr::emissive].set) {
             float c[3] = { l.emissive_rgb[0], l.emissive_rgb[1], l.emissive_rgb[2] };

@@ -805,6 +805,12 @@ def suites(args, mode="egl"):
                       "picture, nothing is written; hidden or undone, the game's own look is back; Save keeps the preview's look)",
                  sources=[TESTS / "studio_layers_live_test.py", ROOT / "pc/src/studio_layers.cpp", ROOT / "pc/src/materials.cpp",
                           ROOT / "pc/src/emissive.cpp", ROOT / "pc/src/studio.cpp"]),
+              Suite("studio_layers_vary", [PY, str(TESTS / "studio_layers_vary_test.py")], 900,
+                 note="presets with variation: worn_steel on a weapon's layer gives metal and roughness maps that vary across the texels and follow the "
+                      "texture's brightness (bright = smoother, more metallic), vary 0 and noise 0 give the flat maps exactly, a second bake writes the same "
+                      "files, a preset without ranges is flat as before, and a format 1 stack file (no variation) loads and bakes flat",
+                 sources=[TESTS / "studio_layers_vary_test.py", ROOT / "pc/src/studio_layers.cpp", ROOT / "pc/src/material_stack.cpp",
+                          ROOT / "pc/src/material_stack.h", ROOT / "pc/src/material_stack_io.cpp", ROOT / "pc/assets/materials/paint-presets.json"]),
               Suite("studio_layers_palette", [PY, str(TESTS / "studio_layers_palette_test.py")], 1200,
                  note="material layers per palette: a weapon's game materials are palettes of one texture and each has its own stack, maps and catalog "
                       "entry (a bake in Wood leaves Hagane as it was, Hagane's own bake leaves Wood's); a stack made before palettes opens as All materials, "
