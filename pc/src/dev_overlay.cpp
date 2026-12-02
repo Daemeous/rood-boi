@@ -12,6 +12,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "frame_cost.h"
 #include "emissive.h"
 #include "imgui.h"
 #include "imgui_internal.h" /* ClearActiveID (RPC editor_input) */
@@ -2511,9 +2512,11 @@ extern "C" void pc_overlay_build(void)
 #ifdef ROOD_VULKAN
     int w = 0, h = 0;
     pc_vk_window_size(&w, &h);
+    uint64_t cost = pc_cost_begin();
     if (w > 0 && h > 0)
         pc_overlay_frame(w, h);
     pc_vk_overlay_snapshot();
+    pc_cost_end(PC_COST_OVERLAY, cost);
 #endif
 }
 extern "C" void pc_overlay_frame(int width, int height)

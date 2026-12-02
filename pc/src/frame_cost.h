@@ -34,6 +34,7 @@ enum {
     PC_COST_IDLE,      /* vkDeviceWaitIdle / vkQueueWaitIdle */
     PC_COST_POOL,      /* vkResetCommandPool and vkBeginCommandBuffer of a frame */
     PC_COST_SWAPCHAIN, /* the swapchain recreated (make_swapchain, waits for idle included) */
+    PC_COST_OVERLAY,   /* the overlay's build (pc_overlay_frame: modern menus, HUD claims, panels, prompts, dev windows), once per game field */
     PC_COST_SECTIONS
 };
 enum {

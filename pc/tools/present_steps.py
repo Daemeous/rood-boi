@@ -17,7 +17,7 @@ region is the number to trust, and the pop-up scene tracks one digit's place dir
 
 --control also plays every scene with interpolation off (the reference: one image per field, changes only on game frames).
 Needs the 64-bit build (pc/build/boot64) and the pinned test card (pc/build/test-card1.mcd). --out gets heat maps (PNG) and
-present_steps.json: game imagery, keep it out of git. Scenes: field_walk, menu_classic, menu_modern, battle_mode, fight, combat,
+present_steps.json: game imagery, keep it out of git. Scenes: field_walk, menu_classic, menu_modern, battle_mode, fight, combat, hit (attacks that land),
 popups, hud_elements, map_screen, title, dialogue (combat and hud_elements found nothing a hit or a held element could show:
 the first never lands an attack, the second's synthetic elements are not drawn outside a fight; kept as the starting points).
 """
@@ -158,7 +158,11 @@ class Run:
         copy = d / "card1.mcd"
         shutil.copyfile(card, copy)
         env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_AUDIO": "none", "ROOD_GI": "0", "ROOD_PRESENT_SIM_HZ": str(hz),
-               "ROOD_OUT": str(d)}
+               "ROOD_OUT": str(d),
+               # nothing of this machine's: the lights, prefabs, plugins and baked maps change the picture (run.py isolates them the same way)
+               "ROOD_LIGHTS": str(d / "lights"), "ROOD_PREFABS": str(d / "prefabs"), "ROOD_PLUGINS": str(d / "plugins"),
+               "ROOD_PLUGIN_DATA": str(d / "plugin_data"), "ROOD_MATERIALS_BAKED": str(d / "baked"), "ROOD_IMGUI_INI": str(d / "imgui.ini"),
+               "ROOD_BUTTON_PROMPTS": "original"}
         self.game = launch_at(checkpoint, card=copy, fast=True, log=d / "game.log", extra_env=env)
         self.game.call("graphics", interpolate=bool(interp), present_rate=0, present_pacing=1)
         self.interp = interp
@@ -335,6 +339,23 @@ def track_digit(frames, box, hz, colour):
     return moved, len(seen), len(seen) / hz
 
 
+def track_mask(frames, box, hz, colour, min_pixels=6):
+    """How often a colour's pixels (the red sparks of a hit) differ from the image before, inside `box`: (image pairs where they changed,
+    image pairs where the colour was present in both, changes per second over those)."""
+    masks = []
+    for f in frames:
+        h, w, _ = f.shape
+        c = f[int(box[1] * h):int(box[3] * h), int(box[0] * w):int(box[2] * w)].astype(int)
+        m = colour(c)
+        masks.append(m if m.sum() >= min_pixels else None)
+    pairs = [(a, b) for a, b in zip(masks, masks[1:]) if a is not None and b is not None]
+    changed = sum(1 for a, b in pairs if (a != b).sum() >= 3)
+    return changed, len(pairs), round(changed / max(len(pairs), 1) * hz, 1)
+
+
+POPUP_LOOKS = (0, 1)  # the looks the pop-up scene plays (classic, modern); display_rate_smoke plays the classic one
+
+
 @scene
 def popups(out, card, hz, interp):
     """Battle number pop-ups over Ashley in the save room, made by the game's own status ticks (damage_numbers_smoke.py's route):
@@ -342,7 +363,7 @@ def popups(out, card, hz, interp):
     image (its colour inside a box over Ashley's right shoulder): how many images show it somewhere new, per second."""
     import damage_numbers_smoke as D
     results = {}
-    for look in (0, 1):
+    for look in POPUP_LOOKS:
         r = Run(out, card, hz, interp, ui_menus=look, tag=f"popups_{look}" + ("" if interp else "_c"))
         try:
             g = r.g
@@ -462,7 +483,81 @@ def fight(out, card, hz, interp):
     return results
 
 
+def enemy_near(g, slot=3, ahead=90):
+    """The prologue-less route to a landed hit: zone 9 room 18's Zombie (slot 3, scripts off, so it stands where it spawned, 380 units
+    off) put `ahead` units in front of Ashley, inside the weapon's reach; its tile stays (the hit tests the position). The attacks then land
+    (HP 133 -> 97 -> 60 -> 25 on the Zombie; it hits back)."""
+    rec = f"vs_actors_actorRecords[{slot}]->unk0"
+    g.store(rec + ".position.vx", g.value("vs_actors_actorRecords[0]->unk0.position.vx"))
+    g.store(rec + ".position.vz", g.value("vs_actors_actorRecords[0]->unk0.position.vz") + ahead)
+    g.run(30)
 
+
+def hp_of(g, slot):
+    for a in g.call("battle_state")["actors"]:
+        if (a.get("actor") or {}).get("id") == slot:
+            return a["actor"].get("currentHP")
+    return None
+
+
+def digit_mask(c):
+    """The damage number's own white, exactly (230, 230, 222) at the pixels the game draws it with: bright armour, the hit's flash and
+    sparks are other whites (a threshold took them for the digit when the room's lights differed)."""
+    return (c[..., 0] == 230) & (c[..., 1] == 230) & (c[..., 2] == 222)
+
+
+# Where a landed hit shows (Ashley's strike on the Zombie in front of her, 4:3 picture): the damage number, the sparks beside it.
+HIT = {"number": (0.55, 0.38, 0.63, 0.56), "sparks": (0.62, 0.40, 0.72, 0.60), "gauges": BATTLE["gauges"], "battle_mode": BATTLE["battle_mode"],
+       "figure": BATTLE["figure"], "centre": CENTRE}
+
+
+@scene
+def hit(out, card, hz, interp):
+    """A landed attack: zone 9 room 18, the Zombie brought in front of Ashley (enemy_near), weapon drawn, Circle into the targeting
+    sphere, Circle to strike. The burst starts when the game makes the damage number (RPC: vs_battle_floatingLabelCount): per region
+    the duties of the number, the sparks, the gauges and the badge, the number's bounce tracked (white pixels in its box), and the
+    Zombie's HP before and after (the proof the hit landed). The strike's camera is steady here, so the 2D reads cleanly."""
+    r = Run(out, card, hz, interp, tag="hit" + ("" if interp else "_c"))
+    r.regions = HIT
+    try:
+        g = r.g
+        g.call("room_goto", zone=9, room=18, enemies=True, scripts=False)
+        for _ in range(80):
+            g.run(20)
+            if g.call("room_goto", action="status")["phase"] in (0, 4):
+                break
+        g.press("circle", 3, 30)
+        g.run(560)
+        enemy_near(g)
+        g.store("randIndex", 0)  # the strike's rolls (damage, the flash, the sparks) must not depend on how many frames the route spent
+        before = hp_of(g, 3)
+        r.measure("sphere opens", lambda: (g.call("input", buttons=["circle"], vsyncs=3), g.run(30)), count=COUNT // 2)
+        g.call("input", buttons=["circle"], vsyncs=3)
+        for _ in range(400):
+            g.run(1)
+            if g.value("vs_battle_floatingLabelCount"):
+                break
+        rate = hz if interp else FIELD_HZ
+        frames = burst(g, "hit", 90 if interp else 45, lambda: g.run(36), r.dir)
+        res, cls, _ = analyse(frames, rate, HIT)
+        heatmap(frames[-1], cls, r.dir / "heat-hit.png")
+        if os.environ.get("PRESENT_STEPS_KEEP"):  # (the strike's images, for looking at a number the tracker misread)
+            from PIL import Image
+            for i, f in enumerate(frames):
+                Image.fromarray(f).save(r.dir / f"hit-{i:03d}.png")
+        moved, seen, seconds = track_digit(frames, (0.56, 0.41, 0.60, 0.52), rate, digit_mask)
+        res["digit"] = {"images_with_digit": seen, "images_that_moved_it": moved, "moves_per_second": round(moved / max(seconds, 1e-9), 1)}
+        changed, pairs, per_second = track_mask(frames, HIT["sparks"], rate, lambda c: (c[..., 0] > 190) & (c[..., 1] < 120) & (c[..., 2] < 120))
+        res["red_sparks"] = {"image_pairs_with_sparks": pairs, "pairs_changed": changed, "per_second": per_second}
+        res["enemy_hp"] = [before, hp_of(g, 3)]
+        r.results["hit strike"] = res
+        r.measure("hit aftermath", lambda: g.run(60))
+    except Exception:
+        import traceback
+        traceback.print_exc()
+    finally:
+        results = r.close()
+    return results
 
 
 def main():

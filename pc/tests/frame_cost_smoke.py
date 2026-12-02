@@ -98,7 +98,7 @@ def run(args, out, card):
     # The present path's sections (#28 diagnostics): one call each on the CPU, the presenter's passes on the GPU.
     perf = new["field_perf"]
     cpu = perf.get("cpu_sections", {})
-    missing = [n for n in ("acquire", "submit", "queue_present", "gpu_alloc", "pipeline", "idle", "pool_reset", "swapchain")
+    missing = [n for n in ("acquire", "submit", "queue_present", "gpu_alloc", "pipeline", "idle", "pool_reset", "swapchain", "overlay")
                if n not in cpu]
     check(not missing, f"cpu_sections name the present path's calls (missing: {missing})")
     gpu = perf.get("sections", {})

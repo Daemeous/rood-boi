@@ -286,6 +286,11 @@ suites = ["ownership_smoke", "ctest"]
 paths = ["pc/src/frame_cost.*", "pc/tools/frame_cost_bench.py"]
 suites = ["frame_cost_smoke", "rpc_smoke", "ctest"]
 
+# ---- display-rate baseline (T2 plan) ----
+[[rule]]
+paths = ["pc/tools/present_steps.py", "pc/tests/display_rate_smoke.py", "pc/src/dev_overlay.cpp", "pc/src/vk_overlay.cpp", "pc/src/present_header.*"]
+suites = ["display_rate_smoke"]
+
 # ---- Lua plugins ----
 [[rule]]
 paths = ["pc/src/lua/*", "pc/plugins/*", "pc/tests/lua/*", "pc/third_party/lua*"]
