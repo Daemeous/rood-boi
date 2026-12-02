@@ -482,7 +482,28 @@ Left:
    failed by 1. The bound is now on the surround: the picture's period less its render stays under a field and a quarter (11 to 13 ms fixed, 28 to 30 with the bug).
    Both modes pass, `photo_mode_smoke`, `photo_foundation_smoke`, `photo_full_room_smoke` pass in mode 2. A render in mode 2 is 1 to 2 ms longer than inline (the cause of the rest was not isolated; the thread's hand-offs are the likely one;
    the game thread waits 11 of the 16 ms), which is what moved the old bound.
-2. `ui_map_smoke` (reads a removed `vram` symbol) and `options_classic_smoke` (a label cut) fail in mode 0 too: not the thread's, but not green.
-3. No whole-engine ThreadSanitizer run; no run on a real window (swapchain, resize, real vblank pacing: `window_mode_smoke` needs the desktop).
-4. The light proof for the flip (build_compare fight lane and menus 4:3 against main's binary, 0 frames differ) was not run; the jitter routes cover menus only, not a fight or photo.
-5. Exit paths other than quit and rood-studio's still rely on the exit handler running before other teardown (the thread's `finished` flag keeps later calls inline).
+2. ~~`ui_map_smoke` and `options_classic_smoke`~~ (done, 2026-12-01, main 7874b0049): both pass on today's main in render_thread 0 and in 2 (Vulkan, EGL headless;
+   they were fixed by other work, nothing to do here).
+3. No whole-engine ThreadSanitizer run (not feasible as a recipe, 2026-12-01): the game thread runs on a stack of its own switched by `swapcontext` (boot_runtime.c),
+   which ThreadSanitizer does not follow without its fiber annotations, the guest's memory sits in fixed arenas, and the battle code (Zig) and the
+   generated units would be uninstrumented or ~10x slower on four cores: a TSan engine would first need `__tsan_*_fiber` calls around the context switch and a
+   suppression list, a task of its own. What stands in its place: `render_thread_tsan` (the mailbox and the noise module under TSan, lockstep and async), and
+   every suite in mode 2 fails if the game thread calls a renderer hook directly (`Game.close` reads RPC `render_thread`'s direct list), which is the race the
+   mailbox does not cover. A run on a real window (swapchain, resize, real vblank pacing: `window_mode_smoke`) needs the desktop: the user's check (and Windows
+   at run time: it builds, it has not been played).
+4. ~~The light proof for the flip~~ (done, 2026-12-01, binary of main 7874b0049; NEW = the same binary with `--new-env ROOD_RENDER_THREAD=2`, OLD a copy with the thread off; the lane prints each
+   build's thread `[mode, active]`: old `[0, False]`, new `[2, True]`): fight lane (`build_compare.py OLD --new-env ROOD_RENDER_THREAD=2 --control`, 30 s, room 48,10): 0 of 120 frames differ
+   (control 0), casts 3 = 3, drops equal, every actor field equal at 120 steps, the recorded sound byte for byte (11748216 bytes); the same with `--present` (the presented
+   picture): 0 of 120. Menus lane at 4:3 (`--menus` mainmenu, items, magic, arts, abilities, status, score, map, data, setup, loot, storage, ending, menuf, dialogue, title,
+   gameover, buff, emote_arrow, `--control`): 6617 frames hashed every 10 vsyncs, 0 differ old against new and 0 differ in the control, in every route. (`--new-env` now applies to the fight lane too.)
+5. ~~Exit paths~~ (done, 2026-12-01): `render_exit_smoke` (mode 2) ends a running game each way: RPC quit (exit 0, "renderer thread stopped"); `exit()` on the game's thread
+   with no `quit_exit` (the `--title-checkpoint` exit: the exit handler `exit_stop`, registered when the thread starts, runs `pc_rt_finish` first; "stopped" in the log);
+   SIGTERM, SIGINT, SIGHUP (the note, then the default action: the kernel ends every thread together, nothing is torn down under a frame, killed by the signal at once); a fatal
+   signal (SIGSEGV sent from outside: the `[crash]` line, dies by it). By reading: the window's close button and SDL_EVENT_QUIT (boot_window.c), the options menu's and a
+   plugin's quit (`pc_quit_now`) and the snapshot-then-exit all call `pc_quit` -> `quit_exit` -> `pc_rt_finish` before the device goes (Lua has no exit of its own: `quit` is refused
+   to the dev tools' Lua); aborts (vk_core, tex_provider) are SIGABRT -> the crash handler. Engine reload: a refused reload returns before `pc_rt_stop`; a successful one, and one
+   whose new library does not load (the previous one runs again, `engine_reload_smoke`'s broken library), stop the thread first and the next library starts its own; the old
+   library's `atexit` entry runs at its `dlclose`. `engine_reload_smoke`, `photo_engine_reload_smoke` pass in mode 2.
+Not removed: atexit handlers registered after the thread starts (`present_header` report, `tex_report`, `shader_reload`) run before `exit_stop`; they read diagnostics or wait for their own
+threads and touch nothing the renderer thread owns.
+**To flip:** a four-line patch (the default 2 in render_thread.c, its comments, PS1_Ties.md), held uncommitted. Left for the user: a played session on a real window (and Windows).

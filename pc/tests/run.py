@@ -308,6 +308,8 @@ def suites(args, mode="egl"):
               note="interpolated frames move the camera (opening pan)"),
         Suite("render_thread_tsan", [PY, str(TESTS / "render_thread_tsan.py")], 300,
               note="the renderer thread's mailbox under ThreadSanitizer, lockstep and async (order, copies, calls, drains)"),
+        Suite("render_exit_smoke", [PY, str(TESTS / "render_exit_smoke.py")], 300,
+              note="every way the game ends with the renderer thread on (quit, exit(), SIGTERM/SIGINT/SIGHUP, a fatal signal): ends at once, thread stopped where the process tears down, no hang"),
         Suite("stack_selftest_smoke", [PY, str(TESTS / "stack_selftest_smoke.py")], 180,
               note="the present-thread stack switch (context code) runs and returns"),
         Suite("present_pacing_smoke", [PY, str(TESTS / "present_pacing_smoke.py")], 600,

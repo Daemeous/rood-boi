@@ -2,7 +2,8 @@
 """Does a change alter the game? The same fight on two builds, frame by frame.
 
     python3 pc/tools/build_compare.py OLD_BINARY [NEW_BINARY] [--card CARD] [--seconds 30]
-    (the fight's extra settings.cfg lines: BUILD_COMPARE_SETTINGS=$'render_thread 2\n')
+    (the fight's extra settings.cfg lines, for both builds: BUILD_COMPARE_SETTINGS=$'render_thread 2\n'; for NEW only: --new-env ROOD_RENDER_THREAD=2,
+     which also prints each build's renderer thread [mode, active] so a lane that never started the thread says so)
 
 Every step the named fields of every actor (RPC battle_state: its record, stats, object and AI state) are
 compared too, which shows what an off-screen actor does. Afterwards every enemy is defeated (its HP written to 0) and the loot the game builds
@@ -290,6 +291,10 @@ def play(binary, seconds, card, out):
         census_write(g, "fight")
         ended = g.call("skip_charging").get("ended", "")
         try:
+            thread = g.call("render_thread")
+        except Exception:
+            thread = None
+        try:
             sites = g.call("effect_sites")["sites"]
         except Exception:
             pass
@@ -308,7 +313,7 @@ def play(binary, seconds, card, out):
         pathlib.Path(keep_logs).mkdir(parents=True, exist_ok=True)
         for log in out.glob("*.log"):
             (pathlib.Path(keep_logs) / f"{os.getpid()}-{log.name}").write_bytes(log.read_bytes())
-    print("RESULT" + json.dumps({"frames": frames, "casts": casts, "drops": drops, "states": states, "sites": sites, "stream": taken[1]}))
+    print("RESULT" + json.dumps({"frames": frames, "casts": casts, "drops": drops, "states": states, "sites": sites, "stream": taken[1], "render_thread": thread and [thread.get("mode"), thread.get("active")]}))
 
 
 def engine_image(pid):
@@ -1672,6 +1677,13 @@ def run(binary, args, env=None):
     return json.loads(lines[-1][6:])
 
 
+def new_env(args):
+    """The process environment of NEW's fight (--new-env's KEY=VALUEs added), or None for as it is."""
+    if not args.new_env:
+        return None
+    return {**os.environ, **dict(kv.split("=", 1) for kv in args.new_env)}
+
+
 def differing(a, b, view=view):
     return [i for i, (x, y) in enumerate(zip(a["frames"], b["frames"])) if view(x) != view(y)] + list(range(min(len(a["frames"]), len(b["frames"])), max(len(a["frames"]), len(b["frames"]))))
 
@@ -1887,7 +1899,7 @@ def main():
     parser.add_argument("--menus", nargs="?", const="ending,menuf", help="the menus' lane: the routes to play (see the top of this file)")
     parser.add_argument("--menu-sample", type=int, default=MENU_SAMPLE, help="--menus: vsyncs between display hashes")
     parser.add_argument("--claims", choices=["on", "off"], default="on", help="--menus: rood.classic's claims on or off")
-    parser.add_argument("--new-env", action="append", default=[], metavar="KEY=VALUE", help="--menus: set in NEW's game (a dev flag such as ROOD_CLASSIC_ITEMS=1)")
+    parser.add_argument("--new-env", action="append", default=[], metavar="KEY=VALUE", help="the fight and --menus: set in NEW's game (a dev flag such as ROOD_CLASSIC_ITEMS=1)")
     parser.add_argument("--env", action="append", default=[], help=argparse.SUPPRESS)
     parser.add_argument("--renderer", choices=["vulkan", "null"], default="vulkan", help="--menus: null draws no pixels (no GPU, no CPU rasterizer): the sample is the drawing stream's chain, the items the game made; no ui_text")
     parser.add_argument("--setting", action="append", default=[], metavar="'KEY VALUE'", help="--menus: a settings.cfg line (ui_text original)")
@@ -1940,12 +1952,13 @@ def main():
     if args.casts:
         return compare_casts(args)
     first = run(args.old, args)
-    control, new = control_run(args, first, lambda: run(args.old, args)), run(args.new, args)
+    control, new = control_run(args, first, lambda: run(args.old, args)), run(args.new, args, new_env(args))
     noise, changed = differing(first, control), differing(first, new)
     stream = stream_verdict("fight", first.get("stream"), control.get("stream"), new.get("stream")) if STREAM else 0
     if stream == 2:
         return 2
     print(f"control (old against old): {len(noise)} of {len(first['frames'])} frames differ" if args.control else "control (old against old): skipped (--control)")
+    print(f"render thread [mode, active] (old, new): {first.get('render_thread')}, {new.get('render_thread')}")
     print(f"old against new: {len(changed)} of {len(first['frames'])} frames differ{f' (first at {changed[0] / 4:.2f} s)' if changed else ''}")
     print(f"casts: old {len(first['casts'])}, new {len(new['casts'])}; the same: {first['casts'] == new['casts']}")
     print(f"drops: old {len(first['drops'])}, new {len(new['drops'])}; the same: {first['drops'] == new['drops']}; control the same: {first['drops'] == control['drops']}")
