@@ -3,7 +3,7 @@
 
     material_agent.py inputs WEAPON MATERIAL OUT/        pictures and facts of one weapon in one game material
     material_agent.py ask OUT/ [--model M]               codex exec reads them and writes OUT/plan.json
-    material_agent.py apply OUT/ STAGING/                builds the plan's layers in a staging tree and bakes them
+    material_agent.py apply OUT/ STAGING/ [--max-metal M] builds the plan's layers in a staging tree and bakes them (Codex layers capped at max_metal)
     material_agent.py sheet STAGING/ OUT.png [OUT/...]   before / after contact sheet, each layer's reasons under it
     material_agent.py hints [WEAPON [MATERIAL]]          dry run: the merged hints (no studio, no Codex) for a weapon file id (OBJ/61.WEP) or name, in a material
 
@@ -457,6 +457,32 @@ def hints_paths(override=None):
     return [HINTS, pathlib.Path(os.environ.get("ROOD_AGENT_HINTS_USER") or ROOT / "pc/user/materials/agent-hints.json")]
 
 
+def hint_setting(paths, name, default=None):
+    """A top-level setting of the hint files (as max_metal): the last file that sets it wins, else `default`."""
+    value = default
+    for path in paths:
+        path = pathlib.Path(path)
+        if path.exists():
+            data = json.loads(path.read_text())
+            if data.get(name) is not None:
+                value = data[name]
+    return value
+
+
+def cap_metal(layer, presets, cap):
+    """A Codex layer's values with its metal lowered to `cap` (its own value, else its preset's); (values, True when lowered). None: no cap."""
+    values = dict(layer.get("values") or {})
+    if cap is None:
+        return values, False
+    metal = values.get("metal")
+    if metal is None:
+        metal = (presets.get(layer.get("preset")) or {}).get("metal")
+    if metal is None or float(metal) <= float(cap):
+        return values, False
+    values["metal"] = float(cap)
+    return values, True
+
+
 def merge_entry(base, over):
     """One weapon's entry with the later file's over the earlier's: `name` and `notes` replaced when given, `lock` joined, `layers` by name (the same name
     replaces, a layer with "disabled": true is dropped, a new name is added after); an entry with "disabled": true is dropped by the caller."""
@@ -901,6 +927,7 @@ def cmd_apply(args):
         ids = id_colours(max(len(ordered), 1))
         report = []
         hint_iter = iter(hmasks)
+        cap = args.max_metal if args.max_metal is not None else hint_setting(hints_paths(args.hints), "max_metal")
         plan_masks = []
         for k, (source, layer) in enumerate(ordered):
             if source == "codex":
@@ -916,8 +943,11 @@ def cmd_apply(args):
             else:
                 warnings.append(f"layer {layer['name']!r}: an empty mask")
             values = layer.get("values") or {}
+            capped = False
+            if source == "codex":  # (hint layers set their own values: not capped)
+                values, capped = cap_metal(layer, presets, cap)
             preset = apply_values(s, k, layer.get("preset"), values, presets, warnings, layer["name"])
-            report.append({"name": layer["name"], "source": source, "texels": int(mask.sum()), "preset": preset, "values": values or None, "confidence": layer.get("confidence"),
+            report.append({"name": layer["name"], "source": source, "texels": int(mask.sum()), "preset": preset, "values": values or None, "metal_capped": cap if capped else None, "confidence": layer.get("confidence"),
                            "detail": layer if source == "codex" else {k: v for k, v in layer.items() if k != "texels"}})
         baked = s.layers("bake")["baked"]
         summary = s.layers("get")["layers"]
@@ -1014,7 +1044,8 @@ def sheet_block(staging, binary, width):
             head = f"{plain(layer['name'])}   [hint]   preset: {rep.get('preset') or 'none'}" + (f"   values: {over}" if over else "")
             rows.append((head, wrap(f"{rep['texels']} texels. " + (layer.get("about") or ""), f_small, width - 40, scratch)))
             continue
-        head = f"{plain(layer['name'])}   [{layer['confidence']}]   preset: {layer.get('preset') or 'none'}" + (f"   overrides: {over}" if over else "")
+        head = f"{plain(layer['name'])}   [{layer['confidence']}]   preset: {layer.get('preset') or 'none'}" + (f"   overrides: {over}" if over else "") \
+            + (f"   (metal capped at {rep['metal_capped']})" if rep.get("metal_capped") is not None else "")
         detail = f"colours {layer.get('colours')}" + (f", only islands {layer['only_islands']}" if layer.get("only_islands") else "") + \
                  (f", minus islands {layer['minus_islands']}" if layer.get("minus_islands") else "") + f", {rep['texels']} texels"
         rows.append((head, wrap(detail, f_small, width - 40, scratch) + wrap(layer["reason"], f_small, width - 40, scratch)))
@@ -1092,6 +1123,8 @@ def main(argv=None):
     p.add_argument("out")
     p.add_argument("staging")
     p.add_argument("--binary")
+    p.add_argument("--max-metal", type=float, help="the most metal a Codex layer gets (default: the hint files' max_metal)")
+    p.add_argument("--hints", help="a hints file in place of the shipped and the user's (for max_metal)")
     p.set_defaults(fn=cmd_apply)
     p = sub.add_parser("sheet", help="before / after contact sheet of one or more staging trees")
     p.add_argument("paths", nargs="+", help="STAGING... OUT.png")

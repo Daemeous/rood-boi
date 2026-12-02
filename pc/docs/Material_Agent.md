@@ -55,20 +55,22 @@ Codex reads most weapons well and misses what 16-colour art does not say (the Ho
   "notes": "text for the prompt",
   "lock": ["glow"],                       Codex layers whose name holds one of these words are dropped (case-insensitive)
   "layers": [{
-    "name": "Lava glow", "about": "for readers and the sheet",
+    "name": "Gold inlay", "about": "for readers and the sheet",
     "preset": "dark_iron",                an id of paint-presets.json
     "values": {"metal": 0, "roughness": 0.6, "emissive": 0.8, "emissive_rgb": [1, 0.38, 0.03]},
     "by_material": {"Bronze": {"preset": "bronze_brass", "emissive_rgb": [0.35, 0.95, 0.8]}},   per game material (name or number): a preset and/or values
     "materials": ["Bronze", "Iron", "Damascus"],   the game materials it applies to (none: all)
     "select_material": "Iron",            the palette whose colours the selections read (a weapon's palettes share the texels' places and differ in colour)
     "select":   [{"by": "colour", "colours": [[98, 24, 0], ...], "colour_tolerance": 0, "contiguous": false}],
-    "subtract": [{"by": "rect", "rect": [0, 0, 8, 8]}, "Lava embers"]     a string is another hint layer: its selection comes off this one
+    "subtract": [{"by": "rect", "rect": [0, 0, 8, 8]}, "Inlay edges"]     a string is another hint layer: its selection comes off this one
   }]}]}
 ```
 
 A selection is the studio's own Fill (`studio layers fill`, nothing reimplemented): `by` `colour` (`colour` [r, g, b] of a texel of the model in `select_material`'s palette, or `colours` for several, or `at` [x, y]; `colour_tolerance`, `contiguous`), `island` or `polygon` (`at`), `region` (`at`, `tolerance`), `rect` ([x, y, w, h]) or `all`; a layer's mask is the union of its selections less its `subtract`, inside the model's opaque texels. `inputs` makes the masks (two scratch layers in the studio, gone again), counts them against the numbered colours and stores `hints.json` (the entry as it applies to this material, the prompt section, warnings) and the masks in `data.npz`; `ask` puts the section in the prompt (the notes, each decided layer with its preset, values and the colour numbers it holds, the lock) so Codex does not repeat them; `apply` drops Codex layers that name a locked part, makes Codex's layers and then the hint layers on top, so they win where they paint, and `sheet` lists them as `[hint]`. Merging, entry by entry, file after file: `name`, `notes` replaced; `lock` joined; `layers` by name (the same name replaces the whole layer, `"disabled": true` drops one, a new name is added after); `"disabled": true` on an entry drops it. A colour no texel of the model has is a warning and an empty layer.
 
-The shipped entry is the Hoplite Shield. Its face is a lava pattern, the same texels in every game material: Iron's palette shows it orange-red (the first trial called it rust), Damascus amber, Bronze blue-green, the others plain. In Bronze, Iron and Damascus three layers: `Shield body` (every texel but the veins, `dark_iron`, `bronze_brass` or `worn_steel`), `Lava embers` (the two dark red colours, 242 texels, emissive 0.25) and `Lava glow` (the eight bright vein colours, 313 texels, emissive 0.8), the glow colours read off the palettes' bright vein texels and the glowing layers not metal (metal 0, roughness 0.6: on a metal preset the body's reflection swallowed the glow in a render). The other materials are Codex's alone. Nothing here touches the game's own lantern, candle or glow settings: it is a studio material layer.
+The shipped entry is the Hoplite Shield. Its face is a decorative inlay pattern, the same texels in every game material: Iron's palette shows it orange-red (the first trial called it rust; a later version made it glowing lava, which read badly), Damascus amber, Bronze blue-green, the others plain. In Bronze, Iron and Damascus three layers: `Shield body` (every texel but the veins, `dark_iron`, `bronze_brass` or `worn_steel`, at metal 0.3 and roughness 0.6), `Inlay edges` (the two dark red colours, 242 texels, `gold` at metal 0.25, roughness 0.5) and `Gold inlay` (the eight bright vein colours, 313 texels, `gold` at metal 0.35, roughness 0.35): the art kept, a little shinier. Nothing glows. The other materials are Codex's alone.
+
+**max_metal.** A fully metallic layer shows only reflections: on the painted 16-colour art it mirrors the room, so a shaft facing a softbox goes white and gold facing the dark surround goes black, and the painting is lost. `apply` therefore lowers every Codex layer's metal (its own value, else its preset's) to `max_metal`, a top-level setting of the hint files (shipped 0.4; the user's file may set its own; `apply --max-metal` overrides). Hint layers set their own values and are not capped; the sheet marks a capped layer.
 
 `pc/tests/material_agent_hints_smoke.py` (suite `material_agent_hints_smoke`, with the disc and a rood-studio build) checks the masks with the studio: disjoint, 1430 texels together, the glow only on vein colours, each selection method.
 

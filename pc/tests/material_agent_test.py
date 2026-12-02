@@ -113,18 +113,24 @@ def main():
     check(key == "OBJ/61.WEP" and ma.find_hint(shipped, "obj/61.wep")[0] == key and ma.find_hint(shipped, "OBJ/62.WEP") == (None, None), "an entry is found by file id or name (any case); another weapon has none")
     presets = {p["id"] for p in ma.preset_list()}
     layers = entry["layers"]
-    check([l["name"] for l in layers] == ["Shield body", "Lava embers", "Lava glow"], "the Hoplite entry: the body, the dim embers, the glow (bottom first)")
+    check([l["name"] for l in layers] == ["Shield body", "Inlay edges", "Gold inlay"], "the Hoplite entry: the body, the inlay's dim edges, the gold inlay (bottom first)")
     ok = all(l.get("preset") in presets and all(v.get("preset", "dark_iron") in presets for v in (l.get("by_material") or {}).values()) for l in layers)
     check(ok, "every preset the entry names is in paint-presets.json")
-    glow = [l for l in layers if l["name"] == "Lava glow"][0]
-    check(glow["values"]["emissive"] > 0 and len(glow["values"]["emissive_rgb"]) == 3 and glow["select"][0]["by"] == "colour" and glow["select_material"] == "Iron",
-          "the glow is emissive, masked by colour in the Iron palette")
+    inlay = [l for l in layers if l["name"] == "Gold inlay"][0]
+    check(inlay["preset"] == "gold" and not inlay["values"].get("emissive") and inlay["values"]["metal"] <= 0.4 and inlay["select"][0]["by"] == "colour"
+          and inlay["select_material"] == "Iron", "the inlay is gold, no glow, a little metal, masked by colour in the Iron palette")
+    check(all(not (l.get("values") or {}).get("emissive") for l in layers), "nothing on the Hoplite glows")
     iron = ma.resolve_hints(entry, 4)
-    check(len(iron["layers"]) == 3 and [l["preset"] for l in iron["layers"]] == ["dark_iron"] * 3 and iron["layers"][2]["values"]["emissive_rgb"] == glow["values"]["emissive_rgb"],
-          "in Iron: three layers, dark iron, the glow's own colour")
+    check(len(iron["layers"]) == 3 and [l["preset"] for l in iron["layers"]] == ["dark_iron", "gold", "gold"] and iron["layers"][0]["values"]["metal"] == 0.3,
+          "in Iron: three layers, the body dark iron at metal 0.3, gold on the veins")
     bronze = ma.resolve_hints(entry, 3)
-    check([l["preset"] for l in bronze["layers"]] == ["bronze_brass"] * 3 and bronze["layers"][2]["values"]["emissive_rgb"] != glow["values"]["emissive_rgb"]
-          and bronze["layers"][2]["values"]["emissive"] == glow["values"]["emissive"], "in Bronze: bronze preset, a blue-green glow colour, the strength kept")
+    check([l["preset"] for l in bronze["layers"]] == ["bronze_brass", "gold", "gold"], "in Bronze: a bronze body, the same gold veins")
+    check(ma.hint_setting(ma.hints_paths(), "max_metal") == 0.4, "the shipped max_metal is 0.4")
+    pr = {"worn_steel": {"metal": 1.0}, "leather": {"metal": 0.0}}
+    check(ma.cap_metal({"preset": "worn_steel"}, pr, 0.4) == ({"metal": 0.4}, True), "a fully metallic preset is lowered to the cap")
+    check(ma.cap_metal({"preset": "worn_steel", "values": {"metal": 0.2, "roughness": 0.5}}, pr, 0.4) == ({"metal": 0.2, "roughness": 0.5}, False), "a value under the cap is kept")
+    check(ma.cap_metal({"preset": "leather"}, pr, 0.4) == ({}, False), "a non-metal preset is left alone")
+    check(ma.cap_metal({"preset": "worn_steel"}, pr, None) == ({}, False), "no cap: nothing changes")
     check(ma.resolve_hints(entry, 5)["layers"] == [] and ma.resolve_hints(entry, 1)["layers"] == [] and ma.resolve_hints(None, 4) is None, "no hint layers in Hagane or Wood (Codex's alone); no entry, none")
     check("by_material" not in iron["layers"][0] and "materials" not in iron["layers"][0], "a resolved layer has no per-material tables left")
 
@@ -132,15 +138,15 @@ def main():
     user = tmp / "user.json"
     user.write_text(json.dumps({"format": 1, "weapons": [
         {"id": "OBJ/61.WEP", "notes": "mine", "lock": ["rune"], "layers": [
-            {"name": "Lava glow", "preset": "gold", "values": {"emissive": 0.5}, "select": [{"by": "all"}]},
-            {"name": "Lava embers", "disabled": True},
+            {"name": "Gold inlay", "preset": "gold", "values": {"emissive": 0.5}, "select": [{"by": "all"}]},
+            {"name": "Inlay edges", "disabled": True},
             {"name": "Rim", "preset": "silver", "select": [{"by": "rect", "rect": [0, 0, 4, 4]}]}]},
         {"id": "OBJ/10.WEP", "name": "Test blade", "notes": "A", "lock": ["glow"], "layers": []},
     ]}))
     merged = ma.load_hints([ma.HINTS, user])
     h = merged["OBJ/61.WEP"]
     check(h["notes"] == "mine" and h["name"] == "Hoplite Shield" and h["lock"] == ["rune"], "a user entry replaces the notes, keeps the shipped name, joins the lock")
-    check([l["name"] for l in h["layers"]] == ["Shield body", "Lava glow", "Rim"], "layers merge by name: replaced in place, disabled dropped, a new one added after")
+    check([l["name"] for l in h["layers"]] == ["Shield body", "Gold inlay", "Rim"], "layers merge by name: replaced in place, disabled dropped, a new one added after")
     check(h["layers"][1]["preset"] == "gold" and h["layers"][1]["select"] == [{"by": "all"}], "a replaced layer is the user's whole layer")
     check("OBJ/10.WEP" in merged and shipped["OBJ/61.WEP"]["notes"] != "mine", "a user entry for another weapon is added; the shipped data is not changed by a merge")
     user2 = tmp / "user2.json"
@@ -164,8 +170,8 @@ def main():
     check(ma.seed_texel(rgba2, cov2, [9, 8, 7]) == (2, 1) and ma.seed_texel(rgba2, cov2, [1, 1, 1]) is None, "a colour's seed texel: the first model texel of it in reading order, none if absent")
 
     resolved = ma.resolve_hints(entry, 4)
-    prompt = ma.hints_prompt(resolved, {"Lava glow": {"texels": 313, "colours": [6, 7], "share": "6: 89/89"}})
-    check(entry["notes"][:40] in prompt and "Lava glow: preset dark_iron" in prompt and "[6, 7]" in prompt and "313" in prompt and "do not make layers for the same parts" in prompt,
+    prompt = ma.hints_prompt(resolved, {"Gold inlay": {"texels": 313, "colours": [6, 7], "share": "6: 89/89"}})
+    check(entry["notes"][:40] in prompt and "Gold inlay: preset gold" in prompt and "[6, 7]" in prompt and "313" in prompt and "do not make layers for the same parts" in prompt,
           "the prompt text has the notes and the decided layers with their colour numbers")
     check(ma.hints_prompt(None) == "" and ma.hints_prompt({"notes": "", "layers": [], "lock": []}) == "", "nothing to say: an empty prompt section")
     check("Do not override or re-describe: rune; glow." in ma.hints_prompt({"notes": "", "layers": [], "lock": ["rune", "glow"]}), "the lock is told to Codex")

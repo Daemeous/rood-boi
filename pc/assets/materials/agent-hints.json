@@ -1,15 +1,16 @@
 {
  "format": 1,
- "comment": "Hints for pc/tools/material_agent.py (AI-assisted material layers, a trial: pc/docs/Material_Agent.md). One entry for each weapon FILE, by the id names.json and the studio list use. The user's pc/user/materials/agent-hints.json ($ROOD_AGENT_HINTS_USER) is merged over this by id (name and notes replaced, lock joined, layers by name). An entry: notes (text added to the prompt), lock (words: a Codex layer whose name holds one is dropped), layers (made after Codex's, on top). A layer: name, about, preset (an id of pc/assets/materials/paint-presets.json), values (metal, roughness, emissive, emissive_rgb), by_material (per game material, by name or number: a preset and/or values), materials (the game materials it applies to; none = all), select_material (the palette whose colours the selections read: a weapon's palettes share their texels' places and differ in colour), select and subtract (lists of selections made by the studio's fill: by colour with colour [r,g,b] (or colours [[r,g,b],..]) or at [x,y], colour_tolerance, contiguous; by island or polygon with at [x,y]; by region with at and tolerance; by rect with rect [x,y,w,h]; by all; a subtract entry that is a layer's name takes that layer's selection off). CC0, no game data.",
+ "comment": "Hints for pc/tools/material_agent.py (AI-assisted material layers, a trial: pc/docs/Material_Agent.md). One entry for each weapon FILE, by the id names.json and the studio list use. The user's pc/user/materials/agent-hints.json ($ROOD_AGENT_HINTS_USER) is merged over this by id (name and notes replaced, lock joined, layers by name). An entry: notes (text added to the prompt), lock (words: a Codex layer whose name holds one is dropped), layers (made after Codex's, on top). A layer: name, about, preset (an id of pc/assets/materials/paint-presets.json), values (metal, roughness, emissive, emissive_rgb), by_material (per game material, by name or number: a preset and/or values), materials (the game materials it applies to; none = all), select_material (the palette whose colours the selections read: a weapon's palettes share their texels' places and differ in colour), select and subtract (lists of selections made by the studio's fill: by colour with colour [r,g,b] (or colours [[r,g,b],..]) or at [x,y], colour_tolerance, contiguous; by island or polygon with at [x,y]; by region with at and tolerance; by rect with rect [x,y,w,h]; by all; a subtract entry that is a layer's name takes that layer's selection off). CC0, no game data. max_metal (top level, the last file that sets it wins; apply --max-metal overrides): the most metal a Codex layer gets (its preset or value is lowered to it): fully metallic presets mirror the room and throw away the painted shading of the 16-colour art, so a little sheen over the painting reads better. Hint layers set their own values and are not capped.",
+ "max_metal": 0.4,
  "weapons": [
   {
    "id": "OBJ/61.WEP",
    "name": "Hoplite Shield",
-   "notes": "The Hoplite Shield's face is lava. In Bronze, Iron and Damascus its veins (orange, red and yellow in Iron, amber in Damascus, blue-green in Bronze) GLOW: they are not rust, corroded metal or paint, and they are decided for you (below). The veins are the same texels in every game material (the palettes recolour them); the dark grey and black plates between them are the shield's metal. In the other materials (Wood, Leather, Hagane, Silver) nothing is decided for you: judge the face from the pictures.",
+   "notes": "The Hoplite Shield's face is a decorative inlay pattern: the veins (orange, red and yellow in Iron, amber in Damascus, blue-green in Bronze) are inlaid gold, not rust, corroded metal, paint or lava, and they do not glow. In Bronze, Iron and Damascus they and the plates between them are decided for you (below). The veins are the same texels in every game material (the palettes recolour them). In the other materials (Wood, Leather, Hagane, Silver) nothing is decided for you: judge the face from the pictures.",
    "layers": [
     {
      "name": "Shield body",
-     "about": "everything but the veins, in the game material's own metal (Bronze, Iron, Damascus steel)",
+     "about": "everything but the veins, the game material's own metal (Bronze, Iron, Damascus steel), a little sheen over the painted art",
      "select_material": "Iron",
      "select": [
       {
@@ -17,8 +18,8 @@
       }
      ],
      "subtract": [
-      "Lava glow",
-      "Lava embers"
+      "Gold inlay",
+      "Inlay edges"
      ],
      "preset": "dark_iron",
      "by_material": {
@@ -36,11 +37,15 @@
       "Bronze",
       "Iron",
       "Damascus"
-     ]
+     ],
+     "values": {
+      "metal": 0.3,
+      "roughness": 0.6
+     }
     },
     {
-     "name": "Lava embers",
-     "about": "the dim edges of the veins (dark red in Iron), a faint glow; not a metal, so the body's metal does not swallow the glow",
+     "name": "Inlay edges",
+     "about": "the dim edges of the veins (dark red in Iron), darker gold, slightly shinier than the art",
      "materials": [
       "Bronze",
       "Iron",
@@ -66,40 +71,15 @@
        "contiguous": false
       }
      ],
-     "preset": "dark_iron",
+     "preset": "gold",
      "values": {
-      "emissive": 0.25,
-      "emissive_rgb": [
-       0.9,
-       0.2,
-       0.0
-      ],
-      "metal": 0,
-      "roughness": 0.6
-     },
-     "by_material": {
-      "Bronze": {
-       "preset": "bronze_brass",
-       "emissive_rgb": [
-        0.3,
-        0.7,
-        0.6
-       ]
-      },
-      "Damascus": {
-       "preset": "worn_steel",
-       "emissive_rgb": [
-        0.9,
-        0.4,
-        0.1
-       ],
-       "emissive": 0.2
-      }
+      "metal": 0.25,
+      "roughness": 0.5
      }
     },
     {
-     "name": "Lava glow",
-     "about": "the bright orange to yellow veins of the Iron palette (the same texels in the others); not a metal, so the body's metal does not swallow the glow",
+     "name": "Gold inlay",
+     "about": "the bright veins (orange to yellow in Iron; the same texels in the others), gold, slightly shinier than the art",
      "materials": [
       "Bronze",
       "Iron",
@@ -155,35 +135,10 @@
        "contiguous": false
       }
      ],
-     "preset": "dark_iron",
+     "preset": "gold",
      "values": {
-      "emissive": 0.8,
-      "emissive_rgb": [
-       1.0,
-       0.38,
-       0.03
-      ],
-      "metal": 0,
-      "roughness": 0.6
-     },
-     "by_material": {
-      "Bronze": {
-       "preset": "bronze_brass",
-       "emissive_rgb": [
-        0.35,
-        0.95,
-        0.8
-       ]
-      },
-      "Damascus": {
-       "preset": "worn_steel",
-       "emissive_rgb": [
-        1.0,
-        0.62,
-        0.2
-       ],
-       "emissive": 0.7
-      }
+      "metal": 0.35,
+      "roughness": 0.35
      }
     }
    ]

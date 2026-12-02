@@ -4,8 +4,8 @@
     python3 pc/tests/material_agent_hints_smoke.py
 
 rood-studio headless on temporary trees (never the real pc/user) summons the Hoplite Shield (OBJ/61.WEP) and checks, with the shipped hints:
-  - the Hoplite entry's three masks (Shield body, Lava embers, Lava glow) are disjoint and together are every texel of the model (1430), with the veins' counts;
-  - the glow's texels are the Iron palette's bright vein colours and nothing else, the body holds no vein colour (the mask hits the glowing parts, not the metal);
+  - the Hoplite entry's three masks (Shield body, Inlay edges, Gold inlay) are disjoint and together are every texel of the model (1430), with the veins' counts;
+  - the gold inlay's texels are the Iron palette's bright vein colours and nothing else, the body holds no vein colour (the mask hits the inlaid veins, not the metal);
   - the masks are the same texels when the layers are read from the Bronze palette (the colours are read in Iron, the result painted in any palette);
   - each selection method of the studio: Colour with a tolerance and Contiguous, Island, Polygon, Region and Rect, `all`, and `subtract` by a layer's name, with
     the studio's own counts (Island is the UV island's texels);
@@ -63,21 +63,21 @@ def main():
             body, ember, glow = masks
             check(not (body & ember).any() and not (body & glow).any() and not (ember & glow).any(), f"material {number}: the three masks are disjoint")
             check(int((body | ember | glow).sum()) == int(model.sum()) == 1430, f"material {number}: together they are the model's 1430 texels ({int((body | ember | glow).sum())})")
-            check((int(body.sum()), int(ember.sum()), int(glow.sum())) == (875, 242, 313), f"material {number}: body 875, embers 242, glow 313 texels ({int(body.sum())}, {int(ember.sum())}, {int(glow.sum())})")
+            check((int(body.sum()), int(ember.sum()), int(glow.sum())) == (875, 242, 313), f"material {number}: body 875, inlay edges 242, inlay 313 texels ({int(body.sum())}, {int(ember.sum())}, {int(glow.sum())})")
             check(not [l for l in s.layers("get")["layers"]["layers"]], f"material {number}: the stack is empty again")
             check(s.call()["item"]["id"] == 97, "the studio still shows the shield")
-        # the glow is where the Iron palette's bright vein colours are, and only there
+        # the gold inlay is where the Iron palette's bright vein colours are, and only there
         masks, rgba, model = results[4]
         body, ember, glow = masks
         want = {tuple(c) for c in entry["layers"][2]["select"][0]["colours"]}
         in_glow = {tuple(int(v) for v in c) for c in rgba[glow][:, :3]}
-        check(in_glow == want, f"Iron: the glow mask holds exactly the eight bright vein colours ({sorted(in_glow)})")
+        check(in_glow == want, f"Iron: the inlay mask holds exactly the eight bright vein colours ({sorted(in_glow)})")
         vein_colours = want | {tuple(c) for c in entry["layers"][1]["select"][0]["colours"]}
         check(not ({tuple(int(v) for v in c) for c in rgba[body][:, :3]} & vein_colours), "Iron: the body mask holds no vein colour (it is the metal)")
         warm = (rgba[..., 0].astype(int) > rgba[..., 2].astype(int) + 60) & model
-        check(int((glow & warm).sum()) == int(glow.sum()) and int((body & warm).sum()) == 0, "Iron: every glow texel is orange or red, no body texel is")
+        check(int((glow & warm).sum()) == int(glow.sum()) and int((body & warm).sum()) == 0, "Iron: every inlay texel is orange or red, no body texel is")
         check(all((a == b).all() for a, b in zip(results[3][0], results[4][0])), "Bronze: the same three masks (the colours are read in Iron, the result painted in any palette)")
-        check(not (rgba[glow][:, 3] != 255).any(), "no clear texel in the glow")
+        check(not (rgba[glow][:, 3] != 255).any(), "no clear texel in the inlay")
 
         # ---- every selection method, with the studio's own counts
         s.summon(item, 4)
