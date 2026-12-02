@@ -42,7 +42,10 @@ typedef struct {
     /* Depth of field, tilt-shift, depth fog (the present shader's `post` bits 1, 2, 4). */
     int flags;
     float focus_sz; /* 0: the shader picks (screen centre) */
-    /* The blur radius at view depth z: dof_radius * clamp(aperture * (1 - focus / z), -1, 1) (px at 720 lines;
+    /* The focus range's far edge (view depth): zero blur from focus_sz to focus_far, the blur growing outside from the
+     * nearer / farther edge; 0 or at most focus_sz: the single plane at focus_sz (the camera subject "actor and target"). */
+    float focus_far;
+    /* The blur radius at view depth z: dof_radius * clamp(aperture * (1 - edge / z), -1, 1), edge the focus range's nearer or farther edge, 0 between (px at 720 lines;
      * the physical camera folds its lens into aperture); near: the share of it in front of the focus. */
     float dof_radius, aperture, near_blur;
     float tilt[3]; /* centre, half width, radius (px at 720) */

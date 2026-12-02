@@ -119,6 +119,11 @@ int pc_dev_battle_action(struct pc_dev_action* out)
     out->aim[0] = (float)aim[0], out->aim[1] = (float)aim[1], out->aim[2] = (float)aim[2];
     return 1;
 }
+extern int pc_battle_action_targets(int* out, int max);
+int pc_dev_battle_targets(int* out, int max)
+{
+    return pc_battle_action_targets(out, max);
+}
 extern void pc_battle_camera_focus(int out[14]);
 int pc_dev_battle_camera(struct pc_dev_camera* out)
 {

@@ -148,14 +148,25 @@ std::vector<Field>& fields()
         "Seconds the focus takes to follow a change (0: at once). Camera cuts and room changes snap.", nullptr, nullptr, 0 });
     /* The camera subject's rules: which situation follows which actor (camera_subject() below; data, so a
      * room, a preset or the user, and later a Lua plugin through the same fields, can change them). */
-    add({ "dof_subject_others", ENUM, V1(0), 0, 3, "Lens|Camera subject", "Another actor's action",
+    add({ "dof_subject_others", ENUM, V1(4), 0, 4, "Lens|Camera subject", "Another actor's action",
         "Camera subject focus while an enemy (any actor but Ashley) acts, from its wind-up to the camera's return:\n"
-        "the actor (the caster), its target, the game camera's look-at point (between the two), or Ashley.",
-        "actor\0target\0look_at\0ashley\0", "The actor\0Its target\0The camera's look-at\0Ashley\0", 0 });
-    add({ "dof_subject_ashley", ENUM, V1(0), 0, 3, "Lens|Camera subject", "Ashley's action",
+        "the actor (the caster), its target, the game camera's look-at point (between the two), Ashley, or the actor\n"
+        "and its targets together (one in-focus zone spanning their depths; the actor alone when no target has one).",
+        "actor\0target\0look_at\0ashley\0actor_target\0",
+        "The actor\0Its target\0The camera's look-at\0Ashley\0The actor and its targets\0", 0 });
+    add({ "dof_subject_ashley", ENUM, V1(4), 0, 4, "Lens|Camera subject", "Ashley's action",
         "Camera subject focus while Ashley acts (an attack, a chain, a spell, an item): Ashley herself, her target,\n"
-        "the game camera's look-at point, or Ashley.",
-        "actor\0target\0look_at\0ashley\0", "Ashley (the actor)\0Her target\0The camera's look-at\0Ashley\0", 0 });
+        "the game camera's look-at point, Ashley, or Ashley and her targets together (one in-focus zone spanning\n"
+        "their depths; Ashley alone when no target has one).",
+        "actor\0target\0look_at\0ashley\0actor_target\0",
+        "Ashley (the actor)\0Her target\0The camera's look-at\0Ashley\0Ashley and her targets\0", 0 });
+    add({ "dof_subject_range_margin", FLOAT, V1(0.08f), 0, 1, "Lens|Camera subject", "Range margin",
+        "The actor-and-targets zone reaches this share of the nearest depth in front of it and of the farthest behind it,\n"
+        "so each actor's whole body stays sharp, not only its chest plane (0: exactly their chest depths).", nullptr,
+        nullptr, 0 });
+    add({ "dof_subject_range_max", FLOAT, V1(0), 0, 8192, "Lens|Camera subject", "Range depth cap",
+        "The deepest the actor-and-targets zone may get, in view depth (GTE SZ) units: past it the zone keeps the\n"
+        "actor and reaches toward the targets only that far (0: no cap).", nullptr, nullptr, 0 });
     add({ "dof_subject_keep_ashley", BOOL, V1(0), 0, 1, "Lens|Camera subject",
         "Keep Ashley when targeted", "Camera subject: an enemy's action aimed at Ashley keeps the focus on her\n"
         "(off: on the enemy, as Another actor's action says).", nullptr, nullptr, 0 });
@@ -841,7 +852,7 @@ bool camera_cut()
 }
 
 /* ---- focus ---- */
-float focus_eased = -1;
+float focus_eased = -1, focus_far_eased = -1; /* the focus (the range's near edge) and its far edge, eased */
 int focus_room = -1, focus_mode = -1;
 bool focus_fp, focus_snap;
 enum { FOCUS_ASHLEY, FOCUS_CENTRE, FOCUS_MANUAL, FOCUS_CURSOR, FOCUS_SUBJECT };
@@ -907,9 +918,9 @@ struct Situation {
     int performer, target; /* actor slots (-1 none) */
     bool targeting, area; /* modes 1 / 3 with a candidate; mode 2 */
 };
-enum Choice { CHOOSE_ASHLEY, CHOOSE_ACTOR, CHOOSE_TARGET, CHOOSE_LOOK_AT, CHOOSE_CANDIDATE, CHOOSE_AREA };
+enum Choice { CHOOSE_ASHLEY, CHOOSE_ACTOR, CHOOSE_TARGET, CHOOSE_LOOK_AT, CHOOSE_CANDIDATE, CHOOSE_AREA, CHOOSE_BOTH };
 struct Rules {
-    int others, ashley; /* 0 the actor, 1 its target, 2 the look-at, 3 Ashley */
+    int others, ashley; /* 0 the actor, 1 its target, 2 the look-at, 3 Ashley, 4 the actor and its targets */
     bool keep_ashley; /* an action aimed at Ashley keeps her */
     int targeting; /* 0 the target, 1 Ashley */
 };
@@ -926,6 +937,7 @@ Choice pick_subject(const Situation& s, const Rules& r, const char** why)
         case 0: return s.performer == 0 ? CHOOSE_ASHLEY : CHOOSE_ACTOR;
         case 1: return s.target >= 0 ? CHOOSE_TARGET : CHOOSE_LOOK_AT; /* a point aimed at: the camera frames it */
         case 2: return CHOOSE_LOOK_AT;
+        case 4: return CHOOSE_BOTH;
         default: return CHOOSE_ASHLEY;
         }
     }
@@ -937,13 +949,22 @@ Choice pick_subject(const Situation& s, const Rules& r, const char** why)
 }
 /* The subject this present (RPC `post` subject, the panel's readout). */
 struct SubjectNow {
-    const char* kind = "ashley"; /* ashley, actor (the performer), target, look_at, point (an area's) */
+    const char* kind = "ashley"; /* ashley, actor (the performer), target, look_at, point (an area's), actor_target (a range) */
     const char* why = "field";
     int actor = 0; /* its actor slot (-1: a point) */
     float depth = -1; /* its view depth (GTE SZ; <= 0 unknown) */
-    bool fallback; /* the choice had no depth: Ashley instead */
+    bool fallback = false; /* the choice had no depth: Ashley instead */
+    float near = -1, far = -1; /* the in-focus range's edges (view depth; the actor_target kind, else both = depth) */
+    int targets[8] = {}, target_count = 0; /* the action's target actors with a depth, in the range */
     int state = -1, mode = 0, performer = -1, target = -1; /* the game's: D_800F196C, _cameraMode, the action's */
 } subject_now;
+std::string targets_json()
+{
+    std::string t = "[";
+    for (int i = 0; i < subject_now.target_count; i++)
+        t += (i ? "," : "") + std::to_string(subject_now.targets[i]);
+    return t + "]";
+}
 std::string subject_key; /* what the focus follows: a change eases over dof_subject_speed */
 bool subject_pulling;
 /* A world point's view depth (GTE SZ), or <= 0 when there is no camera. */
@@ -965,6 +986,14 @@ bool actor_chest(int slot, float out[3])
             return true;
         }
     return false;
+}
+/* An actor's view depth (its chest; Ashley's tracked one), or -1 when it has none. */
+float actor_depth(int slot)
+{
+    float p[3];
+    if (slot == 0)
+        return ashley_depth();
+    return actor_chest(slot, p) ? point_depth(p) : -1;
 }
 /* The camera subject's depth now (and subject_now); falls back to Ashley's whenever the subject's is unknown. */
 float subject_depth(const Values& v)
@@ -994,6 +1023,33 @@ float subject_depth(const Values& v)
     float p[3];
     bool have = false;
     switch (c) {
+    case CHOOSE_BOTH: { /* the actor's and its targets' depths: one zone around them all */
+        now.kind = "actor", now.actor = sit.performer;
+        float a = actor_depth(sit.performer), lo = a, hi = a;
+        int ids[8], n = pc_dev_battle_targets ? pc_dev_battle_targets(ids, 8) : 0;
+        if (n == 0 && sit.target >= 0)
+            ids[n++] = sit.target;
+        float cap = get(v, "dof_subject_range_max");
+        for (int i = 0; i < n; i++) {
+            float d = ids[i] == sit.performer ? -1 : actor_depth(ids[i]);
+            if (!(d > 16) || !(a > 16))
+                continue;
+            if (cap > 0 && fabsf(d - a) > cap) /* too deep: reach toward it only as far as the cap */
+                d = a + (d > a ? cap : -cap);
+            if (now.target_count < 8)
+                now.targets[now.target_count++] = ids[i];
+            lo = fminf(lo, d), hi = fmaxf(hi, d);
+        }
+        if (now.target_count > 0) {
+            float m = get(v, "dof_subject_range_margin");
+            now.kind = "actor_target";
+            now.near = lo * (1 - m), now.far = hi * (1 + m);
+        }
+        have = sit.performer != 0 && actor_chest(sit.performer, p);
+        if (now.target_count == 0 && sit.performer == 0)
+            now.kind = "ashley"; /* Ashley alone: her own tracked depth */
+        break;
+    }
     case CHOOSE_ACTOR:
     case CHOOSE_TARGET:
         now.kind = c == CHOOSE_ACTOR ? "actor" : "target";
@@ -1021,14 +1077,19 @@ float subject_depth(const Values& v)
         break;
     }
     float d = have ? point_depth(p) : -1;
+    if (c == CHOOSE_BOTH && sit.performer == 0)
+        d = ashley_depth();
     if (!(d > 16)) { /* Ashley (her choice, or no subject known) */
         now.fallback = strcmp(now.kind, "ashley") != 0;
         if (now.fallback)
             now.why = "fallback";
         now.kind = "ashley", now.actor = 0;
+        now.target_count = 0, now.near = -1;
         d = ashley_depth();
     }
     now.depth = d;
+    if (strcmp(now.kind, "actor_target") != 0)
+        now.near = now.far = d; /* a single plane */
     subject_now = now;
     return d;
 }
@@ -1378,17 +1439,20 @@ extern "C" void pc_post_frame_get(pc_post_frame* out)
         subject_now.why = "";
     }
     if (!(f.flags & 1)) {
-        focus_eased = probe_sz = -1;
+        focus_eased = focus_far_eased = probe_sz = -1;
     } else if (mode == FOCUS_MANUAL) {
         f.focus_sz = get(v, "dof_focus_depth");
-        focus_eased = -1;
+        focus_eased = focus_far_eased = -1;
     } else {
         float d = -1;
+        float d_far = -1; /* the focus range's far edge (the camera subject "actor and target"); <= 0 none */
         bool subject_pull = false; /* easing to a new camera subject: dof_subject_speed */
         if (mode == FOCUS_ASHLEY)
             d = ashley_depth();
         else if (mode == FOCUS_SUBJECT) {
             d = subject_depth(v);
+            if (subject_now.near > 16 && subject_now.far > 16) /* a range: its near edge is the focus */
+                d = subject_now.near, d_far = subject_now.far;
             std::string key = std::string(subject_now.kind) + ":" + std::to_string(subject_now.actor);
             if (key != subject_key && !subject_key.empty())
                 subject_pulling = true;
@@ -1411,16 +1475,22 @@ extern "C" void pc_post_frame_get(pc_post_frame* out)
             focus_snap = true;
         if (d > 16) {
             float speed = get(v, fp ? "dof_fp_focus_speed" : subject_pull ? "dof_subject_speed" : "dof_focus_speed");
-            if (focus_eased <= 0 || focus_snap || speed <= 0)
+            float far_to = d_far > d ? d_far : d; /* (a single plane: both edges are the focus) */
+            if (focus_eased <= 0 || focus_far_eased <= 0 || focus_snap || speed <= 0) {
                 focus_eased = d;
-            else
-                focus_eased += (d - focus_eased) * (1.0f - expf(-dt / speed));
+                focus_far_eased = far_to;
+            } else {
+                float k = 1.0f - expf(-dt / speed);
+                focus_eased += (d - focus_eased) * k;
+                focus_far_eased += (far_to - focus_far_eased) * k;
+            }
             focus_snap = false;
             /* the subject change is done once the focus is there (then the ordinary pull time again) */
-            if (subject_pulling && fabsf(d - focus_eased) <= 0.02f * d)
+            if (subject_pulling && fabsf(d - focus_eased) <= 0.02f * d && fabsf(far_to - focus_far_eased) <= 0.02f * far_to)
                 subject_pulling = false;
         }
         f.focus_sz = focus_eased > 0 ? focus_eased : 0;
+        f.focus_far = f.focus_sz > 0 && focus_far_eased > f.focus_sz ? focus_far_eased : 0;
     }
     /* The blur: radius = dof_radius * clamp(aperture * (1 - focus / z), -1, 1) (the present shaders). The
      * physical camera is a thin lens: a blur circle of f^2 / (N (S1 - f)) * (1 - S1 / S2) on the sensor
@@ -1436,7 +1506,7 @@ extern "C" void pc_post_frame_get(pc_post_frame* out)
             float lines = &pc_gl_display && pc_gl_display[3] > 0 ? (float)pc_gl_display[3] : 240.0f;
             focal = pc_scene_camera_get(r, t, &h, &ox, &oy) && h > 0 ? sensor * h / lines : 50.0f;
         }
-        float focus = f.focus_sz;
+        float focus = f.focus_far > f.focus_sz ? 0.5f * (f.focus_sz + f.focus_far) : f.focus_sz; /* (a range: its middle) */
         if (focus <= 0) { /* not measured yet (the shader picks the centre): Ashley, else a room's typical depth */
             float d = ashley_depth();
             focus = d > 16 ? d : 1024.0f;
@@ -1988,9 +2058,12 @@ extern "C" int pc_post_rpc(const char* params_text, char* out, int size)
                                                                                : "none")
         + ",\"fft_available\":" + (pc_post_fft_available ? "true" : "false") + ",\"fft_size\":"
         + std::to_string(pc_post_fft_size) + ",\"ev\":" + number(pc_post_active_ev) + ",\"focus\":"
-        + number(frame.focus_sz) + ",\"subject\":{\"kind\":" + jstr(subject_now.why[0] ? subject_now.kind : "")
+        + number(frame.focus_sz) + ",\"focus_far\":"
+        + number(frame.focus_far > 0 ? frame.focus_far : frame.focus_sz) + ",\"subject\":{\"kind\":" + jstr(subject_now.why[0] ? subject_now.kind : "")
         + ",\"why\":" + jstr(subject_now.why) + ",\"actor\":" + std::to_string(subject_now.actor) + ",\"depth\":"
-        + number(subject_now.depth) + ",\"fallback\":" + (subject_now.fallback ? "true" : "false") + ",\"pulling\":"
+        + number(subject_now.depth) + ",\"near\":" + number(subject_now.near) + ",\"far\":" + number(subject_now.far)
+        + ",\"targets\":"
+        + targets_json() + ",\"fallback\":" + (subject_now.fallback ? "true" : "false") + ",\"pulling\":"
         + (subject_pulling ? "true" : "false") + ",\"state\":" + std::to_string(subject_now.state) + ",\"mode\":"
         + std::to_string(subject_now.mode) + ",\"performer\":" + std::to_string(subject_now.performer)
         + ",\"action_target\":" + std::to_string(subject_now.target) + "}"

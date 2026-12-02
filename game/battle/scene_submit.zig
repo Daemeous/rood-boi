@@ -150,12 +150,23 @@ fn roomState() u16 {
     return p.*;
 }
 
+/// The action request running now (the action state's queue head), or null outside the action state.
+fn runningAction() ?*v.vs_battle_ActionRequest {
+    if (v.g.D_800F196C().* != 2 or v.g.vs_battle_actionState().* == null) return null;
+    const block = v.g.vs_battle_actionState().*.?;
+    return &block.queue[block.unk0 & 3];
+}
+
+/// Whether a target entry is an actor (the others are points).
+fn targetsActor(entry: anytype) bool {
+    return entry.unk40 == 0;
+}
+
 /// orig: pc_battle_action (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Host query for the interactive fog: the battle action running now (performer, action, phase, chain step, kind, aim point and first target actor); 0 when none runs.
 pub fn battleAction(actor: *c_int, action: *c_int, phase: *c_int, chain: *c_int, kind: *c_int, plain: *c_int, aim: *[3]c_int, target: *c_int) callconv(.c) c_int {
-    if (v.g.D_800F196C().* != 2 or v.g.vs_battle_actionState().* == null) return 0;
+    const a = runningAction() orelse return 0;
     const block = v.g.vs_battle_actionState().*.?;
-    const a = &block.queue[block.unk0 & 3];
     actor.* = a.primaryTarget.target.targetActor;
     action.* = a.actionIndex;
     phase.* = psx.conv(c_int, v.g._cameraMode().*);
@@ -166,8 +177,23 @@ pub fn battleAction(actor: *c_int, action: *c_int, phase: *c_int, chain: *c_int,
     aim[0] = block.unk8.unk844.vx;
     aim[1] = block.unk8.unk844.vy;
     aim[2] = block.unk8.unk844.vz;
-    target.* = if (a.targetCount != 0 and a.targets[0].unk40 == 0) @as(c_int, a.targets[0].target.targetActor) else -1;
+    target.* = if (a.targetCount != 0 and targetsActor(a.targets[0])) @as(c_int, a.targets[0].target.targetActor) else -1;
     return 1;
+}
+
+/// orig: pc_battle_action_targets (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
+/// Host query for the depth of field's camera subject: every actor the running action targets (the actor slots, at most `max`; area and point targets are left out); returns their count, 0 when no action runs.
+pub fn battleActionTargets(out: [*]c_int, max: c_int) callconv(.c) c_int {
+    const a = runningAction() orelse return 0;
+    var n: c_int = 0;
+    var i: c_int = 0;
+    while (i < @as(c_int, a.targetCount) and n < max) : (i +%= 1) {
+        const entry = psx.at(&a.targets, i);
+        if (!targetsActor(entry)) continue;
+        out[@intCast(n)] = @as(c_int, entry.target.targetActor);
+        n += 1;
+    }
+    return n;
 }
 
 /// orig: pc_battle_event_running (pc/src/game/BATTLE/BATTLE.PRG/146C.c)

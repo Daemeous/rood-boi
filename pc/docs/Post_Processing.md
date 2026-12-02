@@ -171,7 +171,7 @@ sensor or a smaller scene scale (the miniature look) give more.
 `dof_model artistic` (the default, so existing DoF settings keep their look) keeps the earlier control: blur grows with
 `dof_aperture` from the focal plane, whatever the lens. Both share the
 present shader's formula (radius = `dof_radius` x clamp(`aperture` x
-(1 - focus / z), -1, 1)): the CPU folds the lens into those two numbers.
+(1 - focus / z), -1, 1); the camera subject "actor and target" widens the focus to a range, below)): the CPU folds the lens into those two numbers.
 
 Focus (`dof_focus`): **Camera subject** (`subject`, the default; next
 section), **On Ashley** (her tracked position), **Screen
@@ -201,8 +201,10 @@ game's state every present and never written (`scene_submit.inc`
   steps (8) and the end (9, 10); mode 11 is the camera's return to Ashley.
   That look-at is between two actors, nobody's: the subject is the performer
   (the caster; Ashley for her own attacks, chains and spells), at its chest
-  (its feet 96 units up, as Ashley's). An enemy's plain attack goes through
-  mode 4 too, so the attacker is the subject from its wind-up.
+  (its feet 96 units up, as Ashley's), or both: the default rule is
+  `actor_target`, "the actor and its targets" (below). An enemy's plain
+  attack goes through mode 4 too, so the attacker is the subject from its
+  wind-up.
 - **Targeting.** In modes 1 and 3 with a target candidate chosen (the
   targeting sphere; `vs_field_trackActionCameraTarget` steps the camera toward it) the subject
   is the targeted actor, at the body part (or the point) the camera turns to;
@@ -216,24 +218,42 @@ The rules are post fields (any layer sets them: presets, rooms, the user's
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `dof_subject_others` | `actor` | an enemy's (any other actor's) action: `actor` (the caster), `target` (its target), `look_at` (the game camera's look-at point), `ashley` |
-| `dof_subject_ashley` | `actor` | Ashley's action: the same choices (`actor` is Ashley) |
+| `dof_subject_others` | `actor_target` | an enemy's (any other actor's) action: `actor` (the caster), `target` (its target), `look_at` (the game camera's look-at point), `ashley`, `actor_target` (the caster and its targets together) |
+| `dof_subject_ashley` | `actor_target` | Ashley's action: the same choices (`actor` is Ashley) |
+| `dof_subject_range_margin` | 0.08 | `actor_target`: the zone reaches this share of the nearest depth in front and of the farthest behind, so a whole body is sharp, not its chest plane |
+| `dof_subject_range_max` | 0 | `actor_target`: the deepest the zone may get (view depth units; 0 no cap); past it the zone keeps the actor and reaches toward the targets only that far |
 | `dof_subject_keep_ashley` | 0 | an enemy's action aimed at Ashley keeps the focus on her |
 | `dof_subject_targeting` | `target` | while targeting: `target`, `ashley` |
 | `dof_subject_speed` | 0.4 | seconds the focus takes to move to a new subject (the ordinary pull time again once there; a camera cut snaps) |
+
+**Actor and target.** `actor_target` (the default for both rules, so an
+attack keeps the attacker and everyone it hits sharp, not only the attacker)
+makes the in-focus zone a range, not a plane: from the nearest to the
+farthest of the performer's chest depth and its targets' (every actor the
+action targets, `pc_battle_action_targets`; an area or point target has no
+actor and is left out; none left: the performer alone), widened by the
+margin and held to the cap. The present shaders take the range as `focus_sz`
+(the near edge) and `focus_far` (post.h; `pc_post_frame`): no blur between
+them, blur growing outside as it does from a plane, from the nearer or the
+farther edge (`focus_far` 0, or at most `focus_sz`, is the single plane,
+exactly the picture without a range). Both edges ease as the focus does
+(`dof_subject_speed` for a new subject, `dof_focus_speed` for the range
+following moving actors) and snap on cuts; the physical lens focuses at the
+middle of the range. `dof_subject_*` set to `actor` is the old behaviour.
 
 The choice is one pure function of the situation (action, performer, target,
 targeting) and the rules (`pick_subject`), separate from measuring depth, so
 a Lua plugin can later replace or extend the rules (e.g. per enemy or per
 action) without touching the focus code; no Lua API exposes it yet. RPC
 `post` reports the subject: `subject` {`kind` (`ashley`, `actor`, `target`,
-`look_at`, `point`; "" when another focus mode is on), `why` (`field`,
+`look_at`, `point`, `actor_target`; "" when another focus mode is on), `why` (`field`,
 `action`, `ashley_action`, `targets_ashley`, `targeting`, `fallback`),
-`actor` (its slot, -1 a point), `depth` (its view depth, GTE SZ),
-`fallback`, `pulling` (easing to a new subject), `state` / `mode` (the
-game's `D_800F196C` / `_cameraMode`), `performer`, `action_target`}; `focus`
-is the focal depth used. Details > Post-processing shows it under the lens
-readout. Test: `dof_subject_smoke`.
+`actor` (its slot, -1 a point; the performer for `actor_target`), `depth`
+(its view depth, GTE SZ), `near` / `far` (the in-focus range's edges, equal
+for a single plane), `targets` (the slots in the range), `fallback`, `pulling` (easing to a new subject), `state` / `mode` (the
+game's `D_800F196C` / `_cameraMode`), `performer`, `action_target`}; `focus` and `focus_far`
+are the focal range used (equal for a single plane). Details > Post-processing shows it under the lens
+readout. Tests: `dof_subject_smoke`, `dof_range_smoke`.
 
 ### Bokeh
 
@@ -450,4 +470,7 @@ title, attract demo, cutscenes and menus unblurred; the first-person focus
 following the centre of the view; Vulkan's GPU time);
 `pc/tests/dof_subject_smoke.py` (the camera subject: the default, Ashley in
 the field, an enemy's caster from its wind-up and Ashley again after, eased,
-a rule, the targeted actor).
+a rule, the targeted actor);
+`pc/tests/dof_range_smoke.py` (actor and target: both actors and a range
+holding both depths in the readout, both sharp in the picture, the single
+plane unchanged, margin and cap).

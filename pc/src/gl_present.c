@@ -172,6 +172,7 @@ static const char* scaled_fragment_source =
     "uniform sampler2D depth_tex;\n"
     "uniform int post;\n" /* bit 0 depth of field, 1 tilt-shift, 2 fog, 3 HDR out (the grade pass tone maps) */
     "uniform float focus_sz;\n" /* 0 = auto (screen centre) */
+    "uniform float focus_far;\n" /* the focus range's far edge (post.h; 0: the single plane) */
     "uniform float dof_radius;\n" /* maximum blur radius in window pixels */
     "uniform float aperture;\n" /* blur growth away from the focal plane */
     "uniform float near_blur;\n" /* the share of it in front of the focal plane */
@@ -709,7 +710,8 @@ static const char* scaled_fragment_source =
     "            }\n"
     "            focus = n > 0.0 ? exp2(sum / n) : 1024.0;\n"
     "        }\n"
-    "        coc = dof_radius * clamp(aperture * (1.0 - focus / sz), -1.0, 1.0);\n"
+    "        float focus_edge = sz > focus ? max(focus, focus_far) : focus;\n"
+    "        coc = sz > focus && sz <= focus_edge ? 0.0 : dof_radius * clamp(aperture * (1.0 - focus_edge / sz), -1.0, 1.0);\n"
     "        if (coc < 0.0) coc *= near_blur;\n"
     "    }\n"
     "    if ((post & 2) != 0) {\n"
@@ -967,6 +969,7 @@ typedef struct {
     int w, h;
 } view_target;
 static view_target chain[2], smaa_edges, smaa_weights;
+static GLint u_focus_far;
 static GLint u_scaled_show_depth, u_scaled_depth, u_post, u_focus, u_dof_radius, u_tilt, u_look, u_fog, u_fog_range;
 static GLint u_backdrop_tex, u_backdrop_color, u_backdrop_mode, u_menu_studio_on, u_menu_studio_rig;
 /* Post effects: this present's resolved profile (post.h, post_profile.cpp). */
@@ -1159,6 +1162,7 @@ SDL_Window* pc_gl_create_window(const char* title, int width, int height)
         u_shadow[i] = gl_GetUniformLocation(scaled_program, name);
     }
     u_focus = gl_GetUniformLocation(scaled_program, "focus_sz");
+    u_focus_far = gl_GetUniformLocation(scaled_program, "focus_far");
     u_dof_radius = gl_GetUniformLocation(scaled_program, "dof_radius");
     u_aperture = gl_GetUniformLocation(scaled_program, "aperture");
     u_near_blur = gl_GetUniformLocation(scaled_program, "near_blur");
@@ -1889,6 +1893,7 @@ void pc_gl_present(const uint16_t* vram, int x, int y, int w, int h)
             gl_Uniform1i(u_post, pf->flags | (pf->hdr && !pc_gl_show_depth && grade_ready ? 8 : 0)
                     | (pc_emissive_active() ? 16 : 0) | (!pc_gl_show_depth && grade_ready ? 32 : 0));
             gl_Uniform1f(u_focus, pf->focus_sz);
+            gl_Uniform1f(u_focus_far, pf->focus_far);
             gl_Uniform1f(u_dof_radius, pf->dof_radius * lit_h / 720.0f);
             gl_Uniform1f(u_aperture, pf->aperture);
             gl_Uniform1f(u_near_blur, pf->near_blur);

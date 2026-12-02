@@ -34,6 +34,8 @@ struct pc_dev_action {
     int target; /* its first target's actor slot (-1: none, or a point) */
 };
 int pc_dev_battle_action(struct pc_dev_action* out) __attribute__((weak));
+/* Every actor the running action targets (slots, area and point targets left out; at most `max`): the count. */
+int pc_dev_battle_targets(int* out, int max) __attribute__((weak));
 /* What BATTLE's camera steps toward now (scene_submit.inc
  * pc_battle_camera_focus), for the depth of field's camera subject
  * (post_profile.cpp): returns 0 outside the battle overlay's states. */

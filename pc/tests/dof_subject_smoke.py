@@ -55,8 +55,9 @@ POSITION = 28  # D_800F4538_t unk0.position (3 shorts, world units, y down)
 CHEST = 96  # the subject's point above its feet (post_profile.cpp ashley_depth, actor_chest)
 # A long lens wide open, the foreground blurred as much as the background: a few pixels of blur at the
 # 10% depth difference between the caster and Ashley.
+# (the rules on "the actor": this smoke is the single plane; dof_range_smoke is the actor-and-target zone)
 LENS = {"dof": True, "dof_model": "physical", "dof_fstop": 1.2, "dof_focal_length": 300, "dof_max_blur": 24,
-        "dof_near_blur": 1}
+        "dof_near_blur": 1, "dof_subject_others": "actor", "dof_subject_ashley": "actor"}
 failures = []
 
 
@@ -169,7 +170,8 @@ def run(game, out, save):
     # ---- 1. Field play: the default is the camera subject, which is Ashley there ----
     r = game.call("post")
     t = r["target"]
-    check(t["dof_focus"] == "subject" and t["dof_subject_others"] == "actor" and t["dof_subject_ashley"] == "actor"
+    check(t["dof_focus"] == "subject" and t["dof_subject_others"] == "actor_target"
+          and t["dof_subject_ashley"] == "actor_target"
           and not t["dof_subject_keep_ashley"] and t["dof_subject_targeting"] == "target",
           f"default focus: the camera subject ({t['dof_focus']}; others {t['dof_subject_others']}, ashley "
           f"{t['dof_subject_ashley']}, keep {t['dof_subject_keep_ashley']}, targeting {t['dof_subject_targeting']})")

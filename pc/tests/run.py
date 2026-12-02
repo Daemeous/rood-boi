@@ -1158,6 +1158,10 @@ def suites(args, mode="egl"):
               note="depth of field on the camera subject (the default): Ashley in the field (as On Ashley), an "
                    "enemy's caster from its wind-up (eased, sharper than on Ashley), Ashley after; a rule as data; "
                    "the targeted actor"),
+        Suite("dof_range_smoke", [PY, str(TESTS / "dof_range_smoke.py"), "--card", str(args.save)], 300,
+              note="depth of field on actor and target (the default): an enemy's cast reports both actors and a depth "
+                   "range holding both, both sharp in the picture (the target soft on the actor alone), near = far "
+                   "equals today's single plane, margin and cap as data"),
         Suite("dof_loading_smoke", [PY, str(TESTS / "dof_loading_smoke.py"), "--card", str(args.save)], 300,
               note="depth of field on, a save loaded from the title: the loading screen (no 3D) keeps the lens "
                    "blur off (no_3d), the room after it has it again"),
@@ -1241,7 +1245,7 @@ CHECKPOINT_SUITES = {
     "void_fog_smoke",
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",
-    "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "occlusion_smoke",
+    "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "dof_range_smoke", "occlusion_smoke",
     "transition_fade_smoke", "title_fade_smoke", "ui_loot_smoke", "ui_workshop_smoke", "player_state_smoke", "window_mode_smoke",
     "options_classic_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "platform_shadow_smoke",

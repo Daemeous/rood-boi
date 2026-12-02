@@ -53,7 +53,7 @@ layout(std140, binding = 0) uniform Present {
     ivec4 backdrop; // y: the model view's studio light (menu_studio.glsl)
     vec4 studio_[9]; // its rig (ui/menu_light.h pc_menu_light_pack: PC_MENU_LIGHT_VEC4S)
     ivec4 particles_; // the particles (vk_particles.inc): on, the display's size in game pixels
-    vec4 look_; // post.h pc_post_frame: the soft shoulder's start and width, tilt-shift's feather
+    vec4 look_; // post.h pc_post_frame: the soft shoulder's start and width, tilt-shift's feather, the focus range's far edge
     // Material response (emissive.h, pc/docs/Materials.md): x global specular
     // strength, y roughness bias, z 1 the material target is lit (0: the
     // specular lobe off, the picture exactly as without materials), w 1 a
@@ -175,6 +175,7 @@ vec3 baked_shadow(vec3 vertex_light, float shade_a, float surface)
 #define tilt u.tilt_.xyz
 #define shoulder u.look_.xy
 #define tilt_feather u.look_.z
+#define focus_far u.look_.w
 #define fog u.fog_
 #define fog_range u.fog_range_.xy
 #define room_lo u.room_lo_.xyz
@@ -943,7 +944,9 @@ void main() {
             }
             focus = n > 0.0 ? exp2(sum / n) : 1024.0;
         }
-        coc = dof_radius * clamp(aperture * (1.0 - focus / sz), -1.0, 1.0);
+        // A focus range (post.h focus_far): no blur between its edges, growing outside from the nearer or the farther one.
+        float focus_edge = sz > focus ? max(focus, focus_far) : focus;
+        coc = sz > focus && sz <= focus_edge ? 0.0 : dof_radius * clamp(aperture * (1.0 - focus_edge / sz), -1.0, 1.0);
         if (coc < 0.0) coc *= u.tilt_.w; // the share in front of the focal plane (post.h near_blur)
     }
     if ((post & 2) != 0) {
