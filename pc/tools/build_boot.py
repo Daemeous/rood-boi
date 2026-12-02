@@ -387,7 +387,7 @@ STATE_HOST_UNITS = {"analog_state", "runtime", "cd_drive", "mdec", "xa_audio", "
 # skip), the audio output and the software SPU (spu_*: the audio thread never
 # runs library code), and the library's loader. Every other unit is the
 # engine library's (pc/docs/plans/2026-10-19-engine-reload.md).
-HOST_UNITS = STATE_HOST_UNITS | {"snapshot", "state_diff", "state_rewind", "savestate_slots", "overlay_statics", "asset_catalog", "ownership", "routing",
+HOST_UNITS = STATE_HOST_UNITS | {"snapshot", "state_diff", "state_rewind", "savestate_slots", "overlay_modules", "asset_catalog", "ownership", "routing",
                                  "memory_card", "input_record", "charge_skip", "audio_output", "engine_host", "render_state", "draw_items",
                                  "action_driver"}
 engine_units = {}  # --engine-library: object -> its compile command (position-independent)
@@ -1177,7 +1177,7 @@ for source, name in sources:
             # COFF: .data$<name> (GCC on MinGW puts zero-initialised statics
             # there too). ld sorts grouped .data$ sections by name, so
             # .data$rood_ovl_<key>_data_m sits between the _a and _z markers
-            # of overlay_statics_win.c.
+            # of overlay_modules_win.c.
             renames = []
             headers = query([MINGW + "objdump", "-h", str(twin(obj))])
             for section, kind, size in re.findall(r"^\s*\d+\s+(\.(data|bss)(?:\$\S+)?)\s+([0-9a-f]+)\s", headers, re.M):
@@ -1209,7 +1209,7 @@ for source, name in sources:
 def host_only_objects():
     """The objects of rood-studio's own executable: every object that is not the game's (the game's C and Zig units, their tables and
     glue). The host's units name a few game symbols; pc/src/rood_studio_host.c answers them."""
-    own = {"game_core.o", "function_tables.o", "plg_entries.o", "traps.o", "overlay_statics_table.o", "asset_catalog_table.o"}
+    own = {"game_core.o", "function_tables.o", "plg_entries.o", "traps.o", "overlay_modules_table.o", "asset_catalog_table.o"}
     return [o for o in objects if o not in game_objects and o.name not in own]
 # The host's own C (pc/src) declares what it calls: an implicit declaration returns int, which on a 64-bit build cuts a returned
 # pointer to 32 bits and sign-extends it (a missing <string.h> made strchr crash this way). GCC 14+ makes it an error, and the
@@ -1221,7 +1221,7 @@ for name in ["runtime", "window", "controller", "gamepad"]:
             and name in STATE_HOST_UNITS:
         state_sections(obj)
     objects.append(obj)
-for name in ["ownership", "audio_libspu", "audio_output", "input_record", "cd_drive", "asset_catalog", "xa_audio", "mdec", "memory_card", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_statics", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
+for name in ["ownership", "audio_libspu", "audio_output", "input_record", "cd_drive", "asset_catalog", "xa_audio", "mdec", "memory_card", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_modules", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
         + (["engine_host", "engine_reload", "engine_alloc"] if engine_library else []):
     obj = out / (name.replace("/", "_") + ".o")
     # ui_text rasterizes fonts with the stb_truetype that Dear ImGui vendors.
@@ -1983,7 +1983,7 @@ for library in host_libraries:
 libc.update({"_GLOBAL_OFFSET_TABLE_", "__dso_handle", "__data_start", "_end", "__executable_start", "etext",
              "__start_rood_state_data", "__stop_rood_state_data", "__start_rood_state_bss",
              "__stop_rood_state_bss"})  # linker-provided (snapshot.c: code hash, state sections)
-libc.update({"pc_overlay_statics", "pc_overlay_statics_count", "pc_assets", "pc_asset_count"})  # generated before linking
+libc.update({"pc_overlay_modules", "pc_overlay_modules_count", "pc_assets", "pc_asset_count"})  # generated before linking
 if engine_library:  # engine_boundary.S (generated before linking the host)
     libc.update({"rood_engine_slots", "rood_engine_slot_names", "rood_engine_slot_count", "rood_engine_owned",
                  "rood_engine_owned_count", "rood_engine_unbound"})
@@ -2748,7 +2748,7 @@ if shadowed:
 )
 compile_generated(["gcc", *flags, "-c", str(out / "traps.c"), "-o", str(out / "traps.o")])
 # Bounds of each overlay's native statics (linker-provided __start_/__stop_ of
-# the sections renamed above), for overlay_statics.c. Byte-identical PLG copies
+# the sections renamed above), for overlay_modules.c. Byte-identical PLG copies
 # (config/EFFECT/Makefile duplicate rules) load the same statics.
 statics_files = {f: f for f in (win_overlay_statics if coff else overlay_statics)}
 makefile = (root / "config/EFFECT/Makefile").read_text().replace("\\\n", " ")
@@ -2756,6 +2756,12 @@ for copies, original in re.findall(r"\$\(call PLGBINS,([\d ]+)\):\s*\$\(call PLG
     for copy in copies.split():
         if f"EFFECT/PLG{original}.BIN" in statics_files:
             statics_files[f"EFFECT/PLG{copy}.BIN"] = f"EFFECT/PLG{original}.BIN"
+def module_name(path):
+    """A module's name: its file's directory and stem, lowercase (MENU/MAINMENU.PRG -> menu/mainmenu); the saved
+    state's range names, so one module's statics are found by it."""
+    return re.sub(r"\.\w+$", "", path).lower()
+
+
 statics_rows, statics_externs = [], []
 for path, owner in sorted(statics_files.items()):
     key = re.sub(r"\W", "_", owner).lower()
@@ -2767,20 +2773,20 @@ for path, owner in sorted(statics_files.items()):
             bounds += [start, stop]
         else:
             bounds += ["0", "0"]
-    statics_rows.append(f'    {{ "{path}", {", ".join(bounds)} }},\n')
-(out / "overlay_statics_table.c").write_text(
+    statics_rows.append(f'    {{ "{module_name(path)}", "{path}", {", ".join(bounds)}, 0, 0 }},\n')
+(out / "overlay_modules_table.c").write_text(
     "/* Generated by build_boot.py: native statics of each overlay file. */\n"
     + "".join(f"extern char {n}[];\n" for n in sorted(set(statics_externs)))
-    + "const struct { const char* path; char *data_start, *data_end, *bss_start, *bss_end; }"
-    + " pc_overlay_statics[] = {\n"
+    + "const struct { const char *name, *path; char *data_start, *data_end, *bss_start, *bss_end; void (*init)(void), (*reset)(void); }"
+    + " pc_overlay_modules[] = {\n"
     + "".join(statics_rows)
     + "    { 0 } };\n"
-    + f"const int pc_overlay_statics_count = {len(statics_rows)};\n"
+    + f"const int pc_overlay_modules_count = {len(statics_rows)};\n"
 )
 # The disc's catalog is its own object, linked wherever asset_catalog.o is (the game, the engine host, rood-studio).
 (out / "asset_catalog_table.c").write_text(asset_ids.table_source())
 if not coff:
-    run(["gcc", *flags, "-c", str(out / "overlay_statics_table.c"), "-o", str(out / "overlay_statics_table.o")])
+    run(["gcc", *flags, "-c", str(out / "overlay_modules_table.c"), "-o", str(out / "overlay_modules_table.o")])
     run(["gcc", *flags, "-c", str(out / "asset_catalog_table.c"), "-o", str(out / "asset_catalog_table.o")])
 if win:
     # PE has no __start_/__stop_ section symbols: zero-length markers in
@@ -2799,14 +2805,14 @@ if win:
                 bounds += [start, stop]
             else:
                 bounds += ["0", "0"]
-        rows.append(f'    {{ "{path}", {", ".join(bounds)} }},\n')
-    (out / "overlay_statics_win.c").write_text(
+        rows.append(f'    {{ "{module_name(path)}", "{path}", {", ".join(bounds)}, 0, 0 }},\n')
+    (out / "overlay_modules_win.c").write_text(
         "/* Generated by build_boot.py --target windows: native statics of each overlay file. */\n"
         + "\n".join(sorted(set(markers))) + "\n"
-        + "const struct { const char* path; char *data_start, *data_end, *bss_start, *bss_end; }"
-        + " pc_overlay_statics[] = {\n" + "".join(rows) + "    { 0 } };\n"
-        + f"const int pc_overlay_statics_count = {len(rows)};\n")
-    run(win_command(["gcc", *flags, "-c", str(out / "overlay_statics_win.c"), "-o", str(out / "overlay_statics_table.o")]))
+        + "const struct { const char *name, *path; char *data_start, *data_end, *bss_start, *bss_end; void (*init)(void), (*reset)(void); }"
+        + " pc_overlay_modules[] = {\n" + "".join(rows) + "    { 0 } };\n"
+        + f"const int pc_overlay_modules_count = {len(rows)};\n")
+    run(win_command(["gcc", *flags, "-c", str(out / "overlay_modules_win.c"), "-o", str(out / "overlay_modules_table.o")]))
     run(win_command(["gcc", *flags, "-c", str(out / "asset_catalog_table.c"), "-o", str(out / "asset_catalog_table.o")]))
     # The MinGW runtime provides the unwinder (libgcc_eh); it is never a
     # trap (Lua's errors are C++ exceptions).
@@ -2843,7 +2849,7 @@ if win:
                     strong.add(parts[2])
         path.write_text("".join(f'{name} = "{alias}";\n' for name, alias in sorted(weak_defs.items()) if name not in strong))
 
-    weak_defs_script([*objects, out / "traps.o", out / "overlay_statics_table.o", out / "asset_catalog_table.o"], out / "weak_defs.ld")
+    weak_defs_script([*objects, out / "traps.o", out / "overlay_modules_table.o", out / "asset_catalog_table.o"], out / "weak_defs.ld")
     exe = out / "rood.exe"
     run_long([
         MINGW_GXX,
@@ -2862,7 +2868,7 @@ if win:
                        text=True).stdout.strip(),
         *[str(twin(o)) for o in objects],
         str(twin(out / "traps.o")),
-        str(twin(out / "overlay_statics_table.o")),
+        str(twin(out / "overlay_modules_table.o")),
         str(twin(out / "asset_catalog_table.o")),
         str(out / "imports.ld"),
         str(out / "weak_defs.ld"),
@@ -2908,7 +2914,7 @@ if arch64:
 
     # The loader and the library's reload side (--engine-library) hold no
     # game state: left out, the keys equal the static build's.
-    linked = [o for o in [*objects, out / "traps.o", out / "overlay_statics_table.o", out / "asset_catalog_table.o"]
+    linked = [o for o in [*objects, out / "traps.o", out / "overlay_modules_table.o", out / "asset_catalog_table.o"]
               if o.stem not in ("engine_host", "engine_reload", "engine_alloc")]
     # The owned code (game/) is the game's too: its frames sit below the boundary
     # (battle's main loop holds one across the vsync when owned: battle_frame).
@@ -2924,7 +2930,7 @@ if engine_library:
     # the same objects as the static build's, so save states move between them.
     import engine_boundary
 
-    linked = [*objects, out / "traps.o", out / "overlay_statics_table.o", out / "asset_catalog_table.o"]
+    linked = [*objects, out / "traps.o", out / "overlay_modules_table.o", out / "asset_catalog_table.o"]
     engine_objects = [o for o in objects if o in engine_units]
     host_objects = [o for o in linked if o not in engine_units]
     # SDL is the host's (the window, audio and input outlive the library);
@@ -3036,7 +3042,7 @@ link = (
         *link_compress_flags,
         *[str(o) for o in objects],
         str(out / "traps.o"),
-        str(out / "overlay_statics_table.o"),
+        str(out / "overlay_modules_table.o"),
         str(out / "asset_catalog_table.o"),
         *pin_args,
         str(out / "imports.ld"),

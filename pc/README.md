@@ -2800,7 +2800,7 @@ uses fixed mappings instead, as described below.
   overlay image and restart whenever the file is reloaded (MAINMENU.PRG at every
   menu open). The build puts each overlay's `.data`/`.bss` in its own sections
   and writes the table of overlay files with each file's first sector (the
-  game's own `VS_<NAME>_LBA`); `pc/src/overlay_statics.c` snapshots the statics
+  game's own `VS_<NAME>_LBA`); `pc/src/overlay_modules.c` snapshots the statics
   at startup and restores them when the game's loader finishes reading the file.
 - Unsupported function imports log `[UNIMPLEMENTED] name` and exit 2. This keeps
   missing behavior visible. Successful title boot must not be described as

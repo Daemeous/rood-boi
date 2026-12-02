@@ -5,7 +5,7 @@
 
 /* The container menu's working containers (vs_menu_inventoryStorage): 999 slots of every category, far more than the game's
  * heap holds. Not an overlay's static: MENU7 is reloaded when MENUD hands back, and an overlay's statics start again at every
- * load (overlay_statics.c); the heap block it was lived on. */
+ * load (overlay_modules.c); the heap block it was lived on. */
 static vs_menu_inventoryStorage_t working;
 
 vs_menu_inventoryStorage_t* pc_resident_working_storage(void) { return &working; }

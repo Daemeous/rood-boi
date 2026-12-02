@@ -75,8 +75,8 @@ int vs_battle_spriteItem(unsigned* ot, int brightness, int xy, int wh, int mode,
 /* ---- game data the host reads ---- */
 const uint32_t rood_game_abi = 1;
 uint16_t pc_spu_regs[0x100];
-const int pc_overlay_statics_count;
-const char pc_overlay_statics[1];
+const int pc_overlay_modules_count;
+const char pc_overlay_modules[1];
 int pc_battle_overlay_loaded; /* no overlay is loaded in the studio */
 static unsigned char overlay_zero[16];
 void* const vs_overlay_slots[5] = {overlay_zero};

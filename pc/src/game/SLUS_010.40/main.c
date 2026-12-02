@@ -23,7 +23,7 @@ extern void pc_unimplemented(const char*) __attribute__((noreturn));
 #include "pc/src/gte_value.h"
 
 /* Where a loaded overlay file lands (overlay.c on the PS1). The files' code and data are linked natively, so
- * a read of an overlay file copies nothing (_diskInitRead: pc_overlay_statics_loaded restarts its statics and
+ * a read of an overlay file copies nothing (_diskInitRead: pc_overlay_modules_loaded restarts its statics and
  * that is all); the slot pointers the loaders pass are tokens. The one exception is the main menu's read
  * (MAINMENU.PRG's 0x9000 bytes and the menu background after it, 0xF000 in all): the background is data, so slot 1
  * is a buffer of this program. */
@@ -9222,10 +9222,10 @@ static int _diskInitRead(int sector, u_int bytes, void* vram, int asset)
 {
 #ifdef ROOD_PC_BOOT_DIAGNOSTIC
     extern int pc_asset_read(int asset, int lba, unsigned int size, void* dest); /* asset_catalog.c */
-    extern int pc_overlay_statics_loaded(int);
+    extern int pc_overlay_modules_loaded(int);
     /* An overlay file's code and data are native: its load restarts its statics, as its image's do on the PS1, and
      * reads nothing (only the main menu's file does: its background). */
-    int overlay = pc_overlay_statics_loaded(asset); /* what the file is (overlay_statics.c) */
+    int overlay = pc_overlay_modules_loaded(asset); /* what the file is (overlay_modules.c) */
     if (overlay >= 3) {
         pc_battle_overlay_loaded = overlay == 3;
     }

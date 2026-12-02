@@ -85,7 +85,7 @@ paths = [
     "pc/third_party/SDL3/*", "pc/third_party/psycross/*", "pc/third_party/psycross-audio/*",
     # the runtime: guest memory, the boot path, the SDK shims, the disc, the window, save states
     "pc/src/boot_runtime.c", "pc/src/boot_sdk.c", "pc/src/boot_window.c", "pc/src/boot_*.inc",
-    "pc/src/snapshot.*", "pc/src/memory.*", "pc/src/overlay_statics.c", "pc/src/psx_*", "pc/src/platform.h",
+    "pc/src/snapshot.*", "pc/src/memory.*", "pc/src/overlay_module*", "pc/src/psx_*", "pc/src/platform.h",
     "pc/src/win_compat.h", "pc/src/pc_paths.h", "pc/src/cd_drive.c",
     # the game's main executable and headers, shared by every scene
     "pc/src/game/SLUS_010.40/*", "pc/src/game/include/*", "pc/src/game/GIM/*", "pc/src/game/renderTextures.h", "pc/src/game/menufLeaf.h",

@@ -7,7 +7,7 @@
  *    built like them, the SDK layer, the CPU rasterizer, GTE, CD
  *    drive, MDEC, XA): build_boot.py moves their .data/.bss into the sections
  *    rood_state_data / rood_state_bss; the overlays' statics are their
- *    rood_ovl_* sections (overlay_statics.c);
+ *    rood_ovl_* sections (overlay_modules.c);
  *  - the texture memory (CHUNK_TEXMEM, state_cells.h): the game's 1024 x 512
  *    texel array is not one of the saved statics; a state holds it as 64 x 16
  *    cells (the texture provider's grid, empty cells absent) and a load hands
@@ -62,6 +62,7 @@
  * {action:"autosave"} and RPC restart (dev_rpc.c). */
 #define _GNU_SOURCE
 #include "psx_types.h"
+#include "overlay_module.h"
 #include "platform.h" /* pc_replace_file */
 #include "snapshot_context.h"
 #include "state_cells.h"
@@ -325,12 +326,8 @@ static const char* text_range(size_t* size)
 /* snapshot_key.c (build_boot.py, 64 bits): the game's code and state layout. */
 extern const unsigned long long pc_snapshot_code_key __attribute__((weak));
 extern const unsigned long long pc_snapshot_layout_key __attribute__((weak));
-struct pc_overlay_statics {
-    const char* path;
-    char *data_start, *data_end, *bss_start, *bss_end;
-};
-extern const struct pc_overlay_statics pc_overlay_statics[] __attribute__((weak));
-extern const int pc_overlay_statics_count __attribute__((weak));
+#pragma weak pc_overlay_modules /* absent in builds without the overlays (the studio host) */
+#pragma weak pc_overlay_modules_count
 extern char* pc_game_stack(size_t* size); /* boot_runtime.c */
 extern void pc_game_stack_entered(void);  /* boot_runtime.c: Windows' stack bounds for it */
 extern void pc_input_rewound(void) __attribute__((weak)); /* input_record.c */
@@ -376,18 +373,18 @@ static int ranges(range* out)
         out[n++] = (range) { __start_rood_state_data, (size_t)(__stop_rood_state_data - __start_rood_state_data), "state_data" };
     if (__start_rood_state_bss)
         out[n++] = (range) { __start_rood_state_bss, (size_t)(__stop_rood_state_bss - __start_rood_state_bss), "state_bss" };
-    if (&pc_overlay_statics_count)
-        for (int i = 0; i < pc_overlay_statics_count && n + 2 <= MAX_RANGES; i++) {
-            const struct pc_overlay_statics* o = &pc_overlay_statics[i];
+    if (&pc_overlay_modules_count)
+        for (int i = 0; i < pc_overlay_modules_count && n + 2 <= MAX_RANGES; i++) {
+            const struct pc_overlay_module* o = &pc_overlay_modules[i];
             int seen = 0; /* byte-identical overlay copies share one region */
             for (int j = 0; j < i; j++)
-                seen |= pc_overlay_statics[j].data_start == o->data_start;
+                seen |= pc_overlay_modules[j].data_start == o->data_start;
             if (seen)
                 continue;
             if (o->data_end > o->data_start)
-                out[n++] = (range) { o->data_start, (size_t)(o->data_end - o->data_start), o->path };
+                out[n++] = (range) { o->data_start, (size_t)(o->data_end - o->data_start), o->name };
             if (o->bss_end > o->bss_start)
-                out[n++] = (range) { o->bss_start, (size_t)(o->bss_end - o->bss_start), o->path };
+                out[n++] = (range) { o->bss_start, (size_t)(o->bss_end - o->bss_start), o->name };
         }
     return n;
 }
