@@ -3,6 +3,8 @@
  * to draw; this file only draws it, in the order it is asked to. */
 #define _POSIX_C_SOURCE 200809L
 #include "vk_hw.h"
+/* ROOD_VK_VALIDATE/ROOD_VK_CHECKS: every graphics bind is compared with the open pass's sample count (vk_core.c). */
+#define vkCmdBindPipeline(cmd, point, pipeline) (vk_check_bind((point), (pipeline), __builtin_return_address(0)), (vkCmdBindPipeline)((cmd), (point), (pipeline)))
 #include "emissive.h"
 #include "vk_hooks.h"
 #include "vk_shaders.h"
@@ -335,7 +337,7 @@ int pc_vk_hw_init(int scale, size_t vertex_size)
 }
 
 void pc_vk_hw_idle(void) { vkDeviceWaitIdle(vk.device); }
-void pc_vk_hw_resize(int scale)
+static void destroy_targets(void)
 {
     destroy_target(&vk_hw.live);
     destroy_target(&vk_hw.replay);
@@ -345,9 +347,25 @@ void pc_vk_hw_resize(int scale)
     vk_image_destroy_later(&vk_hw.before);
     vk_image_destroy_later(&vk_hw.room_key);
     vk_image_destroy_later(&vk_hw.room_only);
+}
+/* Rebuilds the targets at `scale`; when that cannot be made (memory) at the next lower one, and so on. Returns the
+ * scale made (0: none: the old targets are gone, the caller must not draw). A half-made set is never kept: the
+ * attachments always name images of the size they say. */
+int pc_vk_hw_resize(int scale)
+{
+    destroy_targets();
     vk_end_rendering();
-    if (!make_targets(scale))
-        fprintf(stderr, "[vk] cannot make %dx targets\n", scale);
+    for (; scale >= 1; scale--) {
+        if (make_targets(scale))
+            return scale;
+        fprintf(stderr, "[vk] cannot make %dx targets: trying %dx\n", scale, scale - 1);
+        destroy_targets();
+    }
+    memset(&live_attachments, 0, sizeof live_attachments);
+    memset(&replay_attachments, 0, sizeof replay_attachments);
+    memset(&object_attachments, 0, sizeof object_attachments);
+    memset(&object_replay_attachments, 0, sizeof object_replay_attachments);
+    return 0;
 }
 
 /* ---- native VRAM ---- */
@@ -887,7 +905,7 @@ void pc_vk_hw_clear_depth(unsigned token, int x0, int y0, int x1, int y1)
     const vk_image* depth = vk_hw_depth(token);
     if (!depth || !clamp_rect(&x0, &y0, &x1, &y1))
         return;
-    vk_attachments a = { .depth = depth->view, .width = vk_hw.width, .height = vk_hw.height };
+    vk_attachments a = { .depth = depth->view, .width = depth->width, .height = depth->height }; /* its own size: a twin may be smaller than the target */
     vk_begin_rendering(&a);
     VkClearAttachment clear = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, { .depthStencil = { 1.0f, 0 } } };
     VkClearRect rect = { { { x0, y0 }, { (uint32_t)(x1 - x0), (uint32_t)(y1 - y0) } }, 0, 1 };
@@ -1061,6 +1079,15 @@ int pc_vk_hw_ms_max(void)
             return samples;
     return 0;
 }
+double pc_vk_hw_ms_budget(void)
+{
+    double heap = 0;
+    for (uint32_t i = 0; i < vk.memory.memoryHeapCount; i++)
+        if ((vk.memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && (double)vk.memory.memoryHeaps[i].size > heap)
+            heap = (double)vk.memory.memoryHeaps[i].size;
+    double budget = heap / 8;
+    return budget < 1073741824.0 ? 1073741824.0 : budget > 6442450944.0 ? 6442450944.0 : budget;
+}
 static void ms_destroy(void)
 {
     vk_image_destroy_later(&vk_hw.ms.color);
@@ -1075,30 +1102,32 @@ static void ms_destroy(void)
     vk_image_destroy_later(&vk_hw.ms_room_only);
     vk_hw.ms_samples = vk_hw.ms_width = vk_hw.ms_height = 0;
 }
-/* The packet pipelines at `samples`, and load/resolve (made once per count). */
+/* The packet pipelines at `samples`, and load/resolve: made once per count and kept. A pipeline is never
+ * destroyed while the program runs: a frame being recorded (and frames in flight) bind the pipelines of the
+ * count they drew with, and a change of the count mid-frame (the Options row's live preview, a scope that
+ * falls back to fewer samples under the memory cap) used to destroy those under the recording: a command
+ * buffer that binds a destroyed pipeline is invalid when it is submitted. */
+typedef struct {
+    VkPipeline opaque[2], blend[2][4], cover, text_solid, text_add, text_sub, load, depth, resolve, sync;
+    int made;
+} ms_pipeline_set;
+static ms_pipeline_set ms_pipeline_cache[4]; /* by log2(samples) - 1: 2, 4, 8 */
+static int ms_set_index(int samples) { return samples == 2 ? 0 : samples == 4 ? 1 : samples == 8 ? 2 : 3; }
 static int ms_make_pipelines(int samples)
 {
     if (ms_pipeline_samples == samples)
         return 1;
-    vkDeviceWaitIdle(vk.device);
-    for (int c = 0; c < 2; c++) {
-        if (ms_opaque[c])
-            vkDestroyPipeline(vk.device, ms_opaque[c], NULL);
-        for (int m = 0; m < 4; m++)
-            if (ms_blend[c][m])
-                vkDestroyPipeline(vk.device, ms_blend[c][m], NULL);
+    ms_pipeline_set* cached = &ms_pipeline_cache[ms_set_index(samples)];
+    if (cached->made) {
+        memcpy(ms_opaque, cached->opaque, sizeof ms_opaque);
+        memcpy(ms_blend, cached->blend, sizeof ms_blend);
+        ms_cover = cached->cover, ms_text_solid = cached->text_solid, ms_text_add = cached->text_add;
+        ms_text_sub = cached->text_sub, ms_load_pipeline = cached->load, ms_depth_pipeline = cached->depth;
+        ms_resolve_pipeline = cached->resolve, ms_sync_pipeline = cached->sync;
+        ms_pipeline_samples = samples;
+        return 1;
     }
-    VkPipeline old[4] = { ms_load_pipeline, ms_depth_pipeline, ms_resolve_pipeline, ms_sync_pipeline };
-    for (int i = 0; i < 4; i++)
-        if (old[i])
-            vkDestroyPipeline(vk.device, old[i], NULL);
-    if (ms_cover)
-        vkDestroyPipeline(vk.device, ms_cover, NULL);
     ms_cover = VK_NULL_HANDLE;
-    VkPipeline text[3] = { ms_text_solid, ms_text_add, ms_text_sub };
-    for (int i = 0; i < 3; i++)
-        if (text[i])
-            vkDestroyPipeline(vk.device, text[i], NULL);
     ms_text_solid = ms_text_add = ms_text_sub = VK_NULL_HANDLE;
     memset(ms_opaque, 0, sizeof ms_opaque);
     memset(ms_blend, 0, sizeof ms_blend);
@@ -1169,8 +1198,26 @@ static int ms_make_pipelines(int samples)
     for (int i = 0; i < 7; i++)
         vkDestroyShaderModule(vk.device, modules[i], NULL);
     ok = ok && ms_load_pipeline && ms_depth_pipeline && ms_resolve_pipeline && ms_sync_pipeline;
-    if (ok)
+    if (ok) {
+        memcpy(cached->opaque, ms_opaque, sizeof ms_opaque);
+        memcpy(cached->blend, ms_blend, sizeof ms_blend);
+        cached->cover = ms_cover, cached->text_solid = ms_text_solid, cached->text_add = ms_text_add;
+        cached->text_sub = ms_text_sub, cached->load = ms_load_pipeline, cached->depth = ms_depth_pipeline;
+        cached->resolve = ms_resolve_pipeline, cached->sync = ms_sync_pipeline;
+        cached->made = 1;
         ms_pipeline_samples = samples;
+    } else { /* never bound: safe to destroy */
+        VkPipeline all[] = { ms_opaque[0], ms_opaque[1], ms_blend[0][0], ms_blend[0][1], ms_blend[0][2], ms_blend[0][3],
+            ms_blend[1][0], ms_blend[1][1], ms_blend[1][2], ms_blend[1][3], ms_cover, ms_text_solid, ms_text_add,
+            ms_text_sub, ms_load_pipeline, ms_depth_pipeline, ms_resolve_pipeline, ms_sync_pipeline };
+        for (size_t i = 0; i < sizeof all / sizeof *all; i++)
+            if (all[i])
+                vkDestroyPipeline(vk.device, all[i], NULL);
+        memset(ms_opaque, 0, sizeof ms_opaque);
+        memset(ms_blend, 0, sizeof ms_blend);
+        ms_cover = ms_text_solid = ms_text_add = ms_text_sub = VK_NULL_HANDLE;
+        ms_load_pipeline = ms_depth_pipeline = ms_resolve_pipeline = ms_sync_pipeline = VK_NULL_HANDLE;
+    }
     return ok;
 }
 int pc_vk_hw_ms_make(int samples, int width, int height)

@@ -45,7 +45,7 @@ enum {
 
 /* ---- gpu_hw.c -> vk_hw.c ---- */
 int pc_vk_hw_init(int scale, size_t vertex_size);
-void pc_vk_hw_resize(int scale);
+int pc_vk_hw_resize(int scale); /* the scale made (lower than asked when memory is short), 0: none */
 void pc_vk_hw_idle(void); /* the GPU has finished everything submitted (a drain) */
 /* Native VRAM rectangles (x, y, w, h; inside VRAM) into its sampled copy (VK_TOKEN_VRAM). */
 void pc_vk_hw_upload_rects(const uint16_t* vram, const int (*rects)[4], int count);
@@ -112,6 +112,8 @@ int pc_vk_hw_sync_read(int replay, int x0, int y0, int x1, int y1, unsigned char
  * the native surfaces' depth too); resolve them back into it; and copy the
  * multisampled surfaces' depth into the single-sampled one (sample 0). */
 int pc_vk_hw_ms_max(void);
+/* Bytes the multisampled twins may take: an eighth of the largest device-local heap, 1 to 6 GiB. */
+double pc_vk_hw_ms_budget(void);
 int pc_vk_hw_ms_make(int samples, int width, int height);
 void pc_vk_hw_ms_load(unsigned fbo, int x0, int y0, int x1, int y1, int room);
 void pc_vk_hw_ms_resolve(unsigned fbo, int x0, int y0, int x1, int y1);

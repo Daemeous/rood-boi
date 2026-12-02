@@ -15,7 +15,7 @@
 
 extern "C" {
 extern int pc_gl_filter, pc_gl_aspect, pc_gte_widescreen, pc_hw_perspective, pc_hw_subpixel,
-    pc_hw_interpolate, pc_hw_texture_filter, pc_hw_scale, pc_hw_scale_setting, pc_interp_skeleton, pc_interp_holds, pc_interp_uv,
+    pc_hw_interpolate, pc_hw_texture_filter, pc_hw_scale, pc_hw_scale_setting, pc_hw_scale_hold, pc_interp_skeleton, pc_interp_holds, pc_interp_uv,
     pc_present_rate, pc_present_pacing, pc_render_thread;
 int pc_hw_set_scale(int scale);
 extern int pc_gi_enabled, pc_rt_shadows, pc_baked_shadows, pc_shadow_samples, pc_gi_bounces, pc_gi_rays,
@@ -331,6 +331,7 @@ struct Entry {
 #define IN(key, var, n) { key, var, nullptr, n, nullptr }
 #define B(key, var) { key, nullptr, nullptr, 1, &(var) }
 const Entry entries[] = {
+    I("internal_resolution_hold", pc_hw_scale_hold), /* presents a lower need must hold before the targets shrink */
     I("filter", pc_gl_filter),
     I("aspect", pc_gl_aspect),
     I("widescreen", pc_gte_widescreen),
@@ -669,6 +670,12 @@ int apply_line(const char* line, int* scale, bool now)
     }
     if (!strcmp(key, "antialiasing")) { /* before aa: 1 FXAA, 0 off */
         pc_gl_aa = atoi(rest) ? PC_AA_FXAA : PC_AA_OFF;
+        return 1;
+    }
+    if (!strcmp(key, "aa_device_lost")) { /* the aa value the last session lost the graphics device with (antialias.h) */
+        char text[64] = "";
+        sscanf(rest, "%63s", text);
+        snprintf(pc_aa_lost_note, sizeof pc_aa_lost_note, "%s", text);
         return 1;
     }
     if (!strcmp(key, "aa_downsample")) { /* area | lanczos | bilinear */
@@ -1060,6 +1067,8 @@ extern "C" void pc_settings_write(FILE* f)
     else
         fprintf(f, "internal_resolution %d\n", pc_hw_scale_setting);
     fprintf(f, "aa %s\n", pc_aa_string());
+    if (pc_aa_lost_note[0])
+        fprintf(f, "aa_device_lost %s\n", pc_aa_lost_note);
     fprintf(f, "aa_downsample %s\n", pc_aa_downsample_names[pc_aa_downsample]);
     if (&pc_drop_shadow_mode)
         fprintf(f, "drop_shadows %d\n", pc_drop_shadow_mode);

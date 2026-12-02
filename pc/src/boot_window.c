@@ -22,6 +22,7 @@ extern void pc_jitter(int) __attribute__((weak)); /* render_jitter.c (the R4 har
 #include "button_prompts.h"
 #include "ui/ui_settings.h" /* binding capture: PC_UI_CAPTURE_* */
 #ifdef ROOD_VULKAN
+#include "antialias.h"
 #include "vk_hooks.h" /* ROOD_RENDERER=vulkan: vk_present.c */
 #include "shader_reload.h"
 #endif
@@ -344,12 +345,66 @@ static void test_stall(void)
         nanosleep(&at, NULL);
     }
 }
+/* A lost graphics device (vk_core.c: a driver fault, a GPU reset) used to leave a frozen picture and a game that went on
+ * unseen. Now, once: the aa value in use is put aside when it was not proven (antialias.h; the next start runs the previous
+ * one), the window says so, a message is shown (not under test: no RPC), and the session is saved to the auto-snapshot and
+ * the game runs again resuming it with a fresh device. A second loss in that run (ROOD_DEVICE_RESTARTS) does not loop: the
+ * session is saved, the player told, the game closes. */
+extern int pc_vk_device_lost(void) __attribute__((weak));
+extern int pc_rpc_leave_saved(int restart);
+extern void pc_settings_save(void) __attribute__((weak));
+static void device_lost_tick(void)
+{
+    static int handled, noted;
+    pc_aa_track();
+    if (!noted) {
+        char lost[64];
+        noted = 1;
+        if (pc_aa_lost_note_take(lost, sizeof lost)) {
+            char text[256];
+            snprintf(text, sizeof text, "The graphics device was lost last time with aa '%s': this start uses aa '%s' instead (Options > Graphics).", lost, pc_aa_string());
+            fprintf(stderr, "[aa] %s\n", text);
+            SDL_SetWindowTitle(window, "rood-boi - the last session lost the graphics device; anti-aliasing was set back");
+            if (!getenv("ROOD_RPC"))
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "rood-boi", text, window);
+            if (pc_settings_save)
+                pc_settings_save(); /* the note is said once: gone from the file */
+        }
+    }
+    if (handled || !pc_vk_device_lost || !pc_vk_device_lost())
+        return;
+    handled = 1;
+    int changed = pc_aa_device_lost();
+    if (changed && pc_settings_save)
+        pc_settings_save();
+    const char* count = getenv("ROOD_DEVICE_RESTARTS");
+    int again = count && atoi(count) > 0;
+    fprintf(stderr, "[vk] the graphics device was lost%s; saving the session and %s\n",
+        changed ? " (the anti-aliasing setting goes back to the last working one)" : "", again ? "closing" : "restarting");
+    SDL_SetWindowTitle(window, again ? "rood-boi - the graphics device was lost again: your session is saved, closing"
+                                     : "rood-boi - the graphics device was lost: saving your session and restarting");
+    if (!getenv("ROOD_RPC"))
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "rood-boi",
+            again ? "The graphics device was lost again. Your session is saved; the game closes now. Start it again to continue."
+                  : "The graphics device was lost (a driver or GPU fault). Your session is being saved and the game restarts to continue where you were.",
+            window);
+#ifdef _WIN32
+    _putenv_s("ROOD_DEVICE_RESTARTS", "1");
+#else
+    setenv("ROOD_DEVICE_RESTARTS", "1", 1);
+#endif
+    if (!pc_rpc_leave_saved(!again)) {
+        fprintf(stderr, "[vk] the session could not be saved for the restart; the game goes on without rendering\n");
+        pc_quit(); /* the auto-snapshot when ROOD_AUTOSNAP is set */
+    }
+}
 void pc_window_tick(void)
 {
     long long paced_start = 0;
     if (!window)
         return;
     test_stall();
+    device_lost_tick();
     window_mode_apply(); /* a switch asked for since the last tick (pc_window_mode_set) */
     SDL_Event event;
     while (SDL_PollEvent(&event)) {

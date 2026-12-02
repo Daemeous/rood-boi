@@ -621,6 +621,8 @@ exclusive modes of their own with `ROOD_TEST_FULLSCREEN_MODES=1920x1080@60,...`
 | `vsync` | `0` (default), `1` | images wait for the display's refresh (OpenGL swap interval, Vulkan FIFO) |
 | `remember_window` | `0` (default), `1` | the window opens where and as large as it was last left (`window_rect x y w h`, written as it moves; `ROOD_WINDOW` wins) |
 | `internal_resolution` | `1`..`8`, `auto` | Render quality; `auto` is "Match window": one 3D pixel per window pixel or finer |
+| `internal_resolution_hold` | presents (default 240; 0: at once) | How long a lower need of `auto` / supersampling must hold before the targets shrink (they grow at once): the display's height changes within a scene, and following it rebuilt the 8x targets each time |
+| `aa_device_lost` | an `aa` value | Written by the game when the graphics device was lost with that value in use; the next start runs the previous working `aa`, says so once and removes the line |
 | `present_rate` | `1`..`8`, `0` | Frame rate with frame interpolation: 60, 120, 180, 240 fps, or `0` the display's refresh; with vsync never above it. The game itself runs at 59.94 Hz |
 
 RPC `options` reports the classic screen (page, rows, focus, the question) and

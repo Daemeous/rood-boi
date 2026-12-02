@@ -4022,6 +4022,7 @@ void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int 
  * overlay, RPC scale); supersampling (antialias.h) may run pc_hw_scale
  * above it, by the scale it last asked for. */
 int pc_hw_scale_setting = 4;
+int pc_hw_scale_hold = 240; /* presents a lower need of the internal resolution must hold before the targets shrink (settings internal_resolution_hold; 0: at once) */
 /* internal_resolution auto ("Match window", pc_hw_set_scale(0)): the
  * setting follows the window, one internal pixel per window pixel or finer
  * (up to 8x), at the view size the presenters last gave. */
@@ -4065,6 +4066,18 @@ void pc_hw_supersample_now(int view_h, int display_h)
             supersample_scale = detail;
     }
     int want = supersample_scale > pc_hw_scale_setting ? supersample_scale : pc_hw_scale_setting;
+    /* Up at once, down only after the smaller need has held for pc_hw_scale_hold presents (to the highest need seen
+     * meanwhile): the display's height changes within a scene (battle intros, letterboxes, the editor's view), and
+     * `auto` followed it, rebuilding the 8192 x 4096 targets each time: a hitch of its own. */
+    static int down_waited, down_peak;
+    if (want < pc_hw_scale && pc_hw_scale_hold > 0) {
+        if (want > down_peak)
+            down_peak = want;
+        if (++down_waited < pc_hw_scale_hold)
+            return;
+        want = down_peak;
+    }
+    down_waited = down_peak = 0;
     if (want != pc_hw_scale)
         apply_scale(want);
 }
@@ -4189,8 +4202,11 @@ void pc_hw_drain(void)
 }
 /* Change the internal resolution at runtime: rebuild the targets and refill
  * them from native VRAM (one frame shows native-resolution content). */
+static int scale_limit; /* the most the device could make (a lower scale was made when this was asked): 0 none */
 static int apply_scale(int scale)
 {
+    if (scale_limit && scale > scale_limit)
+        scale = scale_limit;
     if (!pc_hw_active || scale < 1 || scale > 8 || scale == pc_hw_scale)
         return pc_hw_scale;
     flush();
@@ -4199,14 +4215,22 @@ static int apply_scale(int scale)
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         occlusion_on = surface_valid = 0;
+        uint32_t epoch_before = rvram_versions.epoch;
+        int made = pc_vk_hw_resize(scale);
+        if (made < 1)
+            made = 1; /* (nothing could be made: the 1x attempt failed too; draws into empty attachments are refused by the checks) */
+        if (made < scale)
+            scale_limit = made;
+        scale = made;
         pc_hw_scale = scale;
-        pc_vk_hw_resize(scale);
         forget_recordings();
         mark_dirty_tiles(0xffffffffu);
         refill_targets = 1;
         pc_hw_upload(0, 0, 1024, 512, NULL);
         refill_targets = 0;
-        fprintf(stderr, "[gpu] internal resolution %dx\n", scale);
+        /* (the texture store's versions moved by the change: 0, or every page and palette in use is read and filled again at once: 35 fills in the
+         * next picture, after which a save point's column blinked out for seconds; resolution_switch_smoke.py) */
+        fprintf(stderr, "[gpu] internal resolution %dx (texture versions moved: %u)\n", scale, (unsigned)(rvram_versions.epoch - epoch_before));
         return scale;
     }
 #endif
@@ -4530,10 +4554,20 @@ static int ms_begin(GLuint fbo, const int* clip)
     /* The twins cover the target from (0, 0) to past the area (64-pixel steps). */
     int s = pc_hw_scale, w = ((x1 + 63) & ~63) * s, h = ((y1 + 63) & ~63) * s;
     w = w > 1024 * s ? 1024 * s : w, h = h > 512 * s ? 512 * s : h;
-    /* At most 1 GiB of twins (four colour images, two depths): fewer samples past that. */
-    while (samples > 2 && (double)w * h * samples * 24 > 1073741824.0)
+    /* The twins' memory budget (four colour images, two depths, six more at 24 bytes a sample): fewer samples past it. It is
+     * decided over the WHOLE target, not the area: the area changes within a frame (the field, a menu's panel, the replay),
+     * and a count that followed it re-made the twins and their pipelines several times a frame (a pipeline destroyed under
+     * the commands that bound it was the device loss of `aa msaa8` flipping). One count for the frame, and the same one
+     * msaa_active reports. */
+    double budget = 1073741824.0;
+#ifdef ROOD_VULKAN
+    if (pc_vk_on())
+        budget = pc_vk_hw_ms_budget();
+#endif
+    double full = (double)(1024 * s) * (512 * s) * 24;
+    while (samples > 2 && full * samples > budget)
         samples /= 2;
-    if ((double)w * h * samples * 24 > 1073741824.0)
+    if (full * samples > budget)
         return 0;
     int made;
 #ifdef ROOD_VULKAN

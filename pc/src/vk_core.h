@@ -258,6 +258,9 @@ typedef struct {
     int width, height;
 } vk_attachments;
 void vk_begin_rendering(const vk_attachments* attachments);
+int vk_checks_on(void); /* ROOD_VK_VALIDATE=1 / ROOD_VK_CHECKS=1: attachments are checked at every pass */
+int vk_check_failures(void);
+void vk_check_bind(VkPipelineBindPoint point, VkPipeline pipeline, void* caller); /* a pipeline's samples against the open pass's */
 void vk_end_rendering(void); /* ends an open scope (and barriers) */
 int vk_rendering_open(void);
 /* ROOD_PERF: a named GPU section starts here and lasts until the next

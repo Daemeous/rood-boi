@@ -530,9 +530,11 @@ paths = ["pc/src/post*", "pc/src/post_*.inc", "pc/assets/post/*", "pc/shaders/vu
 suites = ["post_smoke", "dof_smoke", "dof_subject_smoke", "dof_range_smoke", "dof_loading_smoke", "aa_smoke", "transition_fade_smoke", "tunables_smoke"]
 
 [[rule]]
-paths = ["pc/src/antialias.*", "pc/shaders/vulkan/smaa*", "pc/shaders/vulkan/fxaa.frag",
+paths = ["pc/src/antialias.*", "pc/src/vk_hw.c", "pc/src/vk_render.inc", "pc/src/vk_core.*", "pc/src/gpu_hw.c", "pc/tests/aa_flip_smoke.py",
+         "pc/tests/resolution_switch_smoke.py",
+         "pc/shaders/vulkan/smaa*", "pc/shaders/vulkan/fxaa.frag",
          "pc/shaders/vulkan/aa_geometry.glsl", "pc/shaders/vulkan/ms_*", "pc/third_party/smaa/*"]
-suites = ["aa_smoke", "ui_lines_smoke", "ui_text_smoke", "post_smoke", "flipped_sprite_smoke"]
+suites = ["aa_smoke", "aa_flip_smoke", "resolution_switch_smoke", "ui_lines_smoke", "ui_text_smoke", "post_smoke", "flipped_sprite_smoke"]
 
 # ---- 2D: text, fonts, bubbles, prompts, upscaling ----
 [[rule]]

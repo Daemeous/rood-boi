@@ -1593,6 +1593,16 @@ static void handle_method(int fd, const char* request)
         reload_zig = zig;
         reload_client = current_client;
         strcpy(reload_id, id); /* the host swaps at vsync after this poll returns */
+    } else if (!strcmp(method, "device_lose")) {
+        /* Tests: the Vulkan device taken as lost (vk_device_lost), as a driver fault does: rendering stops and the
+         * game's own handling runs (a message, the session saved, a restart; boot_window.c). */
+        extern void vk_device_lost(const char*) __attribute__((weak));
+        if (!vk_device_lost) {
+            fail(fd, id, -32000, "no Vulkan device");
+            return;
+        }
+        vk_device_lost("RPC device_lose");
+        reply(fd, id, "{\"lost\":true}");
     } else if (!strcmp(method, "restart")) {
         if (!pc_snapshot_available() || !current_client || strlen(id) >= sizeof snapshot_id) {
             fail(fd, id, -32000, "restart needs save states (see the log)");
@@ -5657,6 +5667,19 @@ static void take_snapshot(void)
         quit_exit();
     if (snapshot_then == THEN_RESTART && status == 0)
         pc_snapshot_restart(snapshot_path, restart_paused); /* returns only when the exec failed */
+}
+/* The graphics device was lost (boot_window.c): the session is saved to the auto-snapshot at the next vsync boundary,
+ * then the game runs again resuming it (a new process, a new device) or exits. 0: a save is pending already. */
+int pc_rpc_leave_saved(int restart)
+{
+    if (snapshot_pending || !pc_snapshot_available())
+        return 0;
+    snprintf(snapshot_path, sizeof snapshot_path, "%s", pc_snapshot_autosave_path());
+    snapshot_client = NULL;
+    snapshot_pending = 1;
+    snapshot_then = restart ? THEN_RESTART : THEN_EXIT;
+    restart_paused = 0;
+    return 1;
 }
 /* rood.dev.bench (pc/src/lua/lua_bench.cpp): a save state written at the next vsync boundary
  * (as RPC snapshot save, nobody to answer): 0 when one is pending already. */

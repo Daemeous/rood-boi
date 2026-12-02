@@ -315,6 +315,119 @@ static struct {
 } section_rpc[VK_SECTIONS];
 static int section_rpc_count, section_rpc_frames;
 static vk_attachments current_attachments;
+/* Attachment checks (ROOD_VK_VALIDATE=1 or ROOD_VK_CHECKS=1): every 2D image's view is registered with its size
+ * and sample count, and every vkCmdBeginRendering checks each attachment against the render area and the others'
+ * sample count, naming the pass (the last vk_section) and the caller. A depth image shorter than the render area
+ * is a GPU fault ("3D HEIGHT ZT Violation"), not a validation message on every driver. */
+#define VK_VIEW_REGISTRY 2048
+static struct {
+    VkImageView view;
+    int width, height, samples;
+} view_registry[VK_VIEW_REGISTRY];
+static int checks_state = -1; /* -1: not asked yet */
+static const char* check_section = "frame";
+int vk_checks_on(void)
+{
+    if (checks_state < 0) {
+        const char* a = getenv("ROOD_VK_VALIDATE");
+        const char* b = getenv("ROOD_VK_CHECKS");
+        checks_state = (a && *a == '1') || (b && *b == '1');
+    }
+    return checks_state;
+}
+static void check_track(VkImageView view, int width, int height, int samples)
+{
+    if (!view || !vk_checks_on())
+        return;
+    for (int i = 0; i < VK_VIEW_REGISTRY; i++)
+        if (!view_registry[i].view) {
+            view_registry[i].view = view;
+            view_registry[i].width = width, view_registry[i].height = height, view_registry[i].samples = samples;
+            return;
+        }
+    fprintf(stderr, "[vk] CHECK: the view registry is full (%d)\n", VK_VIEW_REGISTRY);
+}
+static void check_untrack(VkImageView view)
+{
+    if (!view || checks_state <= 0)
+        return;
+    for (int i = 0; i < VK_VIEW_REGISTRY; i++)
+        if (view_registry[i].view == view)
+            memset(&view_registry[i], 0, sizeof view_registry[i]);
+}
+/* Whether the attachments fit the render area and agree in sample count; a log line per failure. */
+static int check_rendering(const vk_attachments* a, void* caller)
+{
+    int ok = 1, samples = 0;
+    VkImageView views[6];
+    int count = 0;
+    for (int i = 0; i < a->color_count; i++)
+        views[count++] = a->colors[i];
+    if (a->depth)
+        views[count++] = a->depth;
+    for (int k = 0; k < count; k++) {
+        const char* what = k < a->color_count ? "colour" : "depth";
+        int slot = -1;
+        for (int i = 0; i < VK_VIEW_REGISTRY && slot < 0; i++)
+            if (view_registry[i].view == views[k])
+                slot = i;
+        if (slot < 0) {
+            fprintf(stderr, "[vk] CHECK: pass '%s' (%p): %s attachment %d is not a live image (destroyed or never made)\n",
+                check_section, caller, what, k);
+            ok = 0;
+            continue;
+        }
+        if (view_registry[slot].width < a->width || view_registry[slot].height < a->height) {
+            fprintf(stderr, "[vk] CHECK: pass '%s' (%p): %s attachment %d is %d x %d, the render area %d x %d\n",
+                check_section, caller, what, k, view_registry[slot].width, view_registry[slot].height, a->width,
+                a->height);
+            ok = 0;
+        }
+        if (samples && view_registry[slot].samples != samples) {
+            fprintf(stderr, "[vk] CHECK: pass '%s' (%p): %s attachment %d has %d samples, another has %d\n",
+                check_section, caller, what, k, view_registry[slot].samples, samples);
+            ok = 0;
+        }
+        samples = view_registry[slot].samples;
+    }
+    return ok;
+}
+static int check_failures;
+int vk_check_failures(void) { return check_failures; }
+/* Pipelines: the sample count each was made for (vk_pipeline), compared at every bind with the open pass's. */
+static struct {
+    VkPipeline pipeline;
+    int samples;
+} pipeline_registry[1024];
+static void check_track_pipeline(VkPipeline pipeline, int samples)
+{
+    if (!pipeline || !vk_checks_on())
+        return;
+    for (int i = 0; i < 1024; i++)
+        if (!pipeline_registry[i].pipeline || pipeline_registry[i].pipeline == pipeline) {
+            pipeline_registry[i].pipeline = pipeline;
+            pipeline_registry[i].samples = samples < 1 ? 1 : samples;
+            return;
+        }
+}
+void vk_check_bind(VkPipelineBindPoint point, VkPipeline pipeline, void* caller)
+{
+    if (!vk_checks_on() || point != VK_PIPELINE_BIND_POINT_GRAPHICS || !rendering)
+        return;
+    int want = 0;
+    for (int i = 0; i < 1024 && !want; i++)
+        if (pipeline_registry[i].pipeline == pipeline)
+            want = pipeline_registry[i].samples;
+    if (!want)
+        return; /* made elsewhere (not tracked) */
+    VkImageView view = current_attachments.color_count ? current_attachments.colors[0] : current_attachments.depth;
+    for (int i = 0; i < VK_VIEW_REGISTRY; i++)
+        if (view_registry[i].view == view && view_registry[i].samples != want) {
+            fprintf(stderr, "[vk] CHECK: pass '%s' (%p): a %d-sample pipeline drawn into %d-sample attachments\n",
+                check_section, caller, want, view_registry[i].samples);
+            check_failures++;
+        }
+}
 static VkDebugUtilsMessengerEXT messenger;
 
 static VKAPI_ATTR VkBool32 VKAPI_CALL debug_message(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
@@ -1033,6 +1146,7 @@ viewless:
     image->format = format;
     image->width = width;
     image->height = height;
+    check_track(image->view, width, height, samples);
     /* Every image lives in GENERAL; start it cleared (colour 0, depth far). */
     vk_end_rendering();
     VkCommandBuffer cmd = vk_cmd();
@@ -1121,6 +1235,7 @@ int vk_image_create_3d(vk_image* image, int width, int height, int depth, VkForm
 }
 void vk_image_destroy(vk_image* image)
 {
+    check_untrack(image->view);
     if (image->view)
         vkDestroyImageView(vk.device, image->view, NULL);
     if (image->image)
@@ -1266,6 +1381,8 @@ void vk_begin_rendering(const vk_attachments* a)
     if (rendering && !memcmp(a, &current_attachments, sizeof *a))
         return;
     vk_end_rendering();
+    if (vk_checks_on() && !check_rendering(a, __builtin_return_address(0)))
+        check_failures++;
     VkRenderingAttachmentInfo colors[5], depth;
     for (int i = 0; i < a->color_count; i++)
         colors[i] = (VkRenderingAttachmentInfo){ .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
@@ -1436,6 +1553,7 @@ int pc_vk_perf_objects(char* out, int size)
 }
 void vk_section(const char* name)
 {
+    check_section = name;
     if (perf <= 0 || !section_pool || !frame_started[vk.frame] || section_count[vk.frame] >= VK_SECTIONS)
         return;
     vk_end_rendering();
@@ -2071,7 +2189,14 @@ static int hot_fallback(VkShaderModule* modules, int count)
     }
     return 1;
 }
+static VkPipeline vk_pipeline_made(const vk_pipeline_desc* d);
 VkPipeline vk_pipeline(const vk_pipeline_desc* d)
+{
+    VkPipeline pipeline = vk_pipeline_made(d);
+    check_track_pipeline(pipeline, d->samples);
+    return pipeline;
+}
+static VkPipeline vk_pipeline_made(const vk_pipeline_desc* d)
 {
     VkPipeline pipeline = create_graphics(d);
     if (!pipeline && hot_on > 0) {

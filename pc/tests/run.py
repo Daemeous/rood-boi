@@ -1191,6 +1191,14 @@ def suites(args, mode="egl"):
                    "solid), silhouettes tint her hidden pixels; in battle a wall hiding an enemy near her fades"),
         Suite("aa_smoke", [PY, str(TESTS / "aa_smoke.py")], 300,
               note="anti-aliasing: each method renders, smooths edges, keeps texels and 2D; interpolation"),
+        *([Suite("resolution_switch_smoke", [PY, str(TESTS / "resolution_switch_smoke.py"), "--card", str(args.save)], 300,
+                 note="a change of internal resolution leaves the texture store's versions alone (no refill burst: a save point's "
+                      "column blinked out), and a lower need of auto/supersampling waits (internal_resolution_hold) (Vulkan)")]
+          if args.save.exists() else []),
+        *([Suite("aa_flip_smoke", [PY, str(TESTS / "aa_flip_smoke.py"), "--card", str(args.save)], 900,
+                 note="flipping the aa setting (MSAA/SSAA/SMAA, photo mode, presets, menus) at real pace under the validation layer "
+                      "with attachment checks: no device loss; a lost device is said, saved and restarted once (Vulkan)")]
+          if args.save.exists() else []),
         Suite("coplanar_order_smoke", [PY, str(TESTS / "coplanar_order_smoke.py"),
                                        *(["--card", str(args.save)] if args.save.exists() else [])], 420,
               note="coplanar room surfaces (attract cutscene papers; decals in rooms) paint in PS1 order, stable"),
@@ -1287,7 +1295,7 @@ CHECKPOINT_SUITES = {
 HEAVY_SUITES = {
     "rood_studio_smoke", "studio_lights_smoke", "studio_orient_smoke", "material_agent_hints_smoke",
     "glow_stability_smoke", "save_point_glow_smoke", "probe_gi_smoke", "gi_smoke", "gi_repeat_smoke", "gi_lag_smoke", "nrd_smoke",
-    "rt_camera_smoke", "vk_validation_menu_smoke", "studio_smoke", "studio_locate_smoke", "open_in_studio_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
+    "rt_camera_smoke", "vk_validation_menu_smoke", "aa_flip_smoke", "studio_smoke", "studio_locate_smoke", "open_in_studio_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
 }
 
 

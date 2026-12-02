@@ -283,13 +283,28 @@ static int vk_native_set_for(int samples)
     if (samples <= 1)
         return 0;
     if (vk_native_ms_samples != samples) {
-        vkDeviceWaitIdle(vk.device);
-        VkPipeline* all[6] = { &vk_native_opaque[1], &vk_native_depth_only[1], &vk_native_blend[1][0],
-            &vk_native_blend[1][1], &vk_native_blend[1][2], &vk_native_blend[1][3] };
-        for (int i = 0; i < 6; i++)
-            if (*all[i])
-                vkDestroyPipeline(vk.device, *all[i], NULL), *all[i] = VK_NULL_HANDLE;
-        vk_native_ms_samples = vk_native_pipelines(1, samples) ? samples : 0;
+        /* One set per sample count, kept: never destroyed (a pipeline destroyed under the commands of the frame being
+         * recorded, or of the frames in flight, invalidates them: the device loss of flipping `aa msaa`). */
+        static struct {
+            VkPipeline opaque, depth_only, blend[4];
+            int made;
+        } kept[4]; /* by sample count: 2, 4, 8 */
+        int k = samples == 2 ? 0 : samples == 4 ? 1 : samples == 8 ? 2 : 3;
+        if (!kept[k].made) {
+            vk_native_opaque[1] = vk_native_depth_only[1] = VK_NULL_HANDLE;
+            memset(vk_native_blend[1], 0, sizeof vk_native_blend[1]);
+            if (vk_native_pipelines(1, samples)) {
+                kept[k].opaque = vk_native_opaque[1], kept[k].depth_only = vk_native_depth_only[1];
+                memcpy(kept[k].blend, vk_native_blend[1], sizeof kept[k].blend);
+                kept[k].made = 1;
+            }
+        }
+        if (kept[k].made) {
+            vk_native_opaque[1] = kept[k].opaque, vk_native_depth_only[1] = kept[k].depth_only;
+            memcpy(vk_native_blend[1], kept[k].blend, sizeof kept[k].blend);
+            vk_native_ms_samples = samples;
+        } else
+            vk_native_ms_samples = 0;
     }
     return vk_native_ms_samples == samples ? 1 : -1;
 }
