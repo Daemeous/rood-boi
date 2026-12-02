@@ -13,6 +13,7 @@
 #define ROOD_WIDESCREEN_H
 #ifdef ROOD_PC
 #include "pc/src/draw_items.h"
+#include "pc/src/menu_edges.h"
 extern int pc_gte_anchored; /* > 0: projections are not narrowed */
 int pc_gte_unnarrow_x(int sx); /* a narrowed screen X as the 4:3 projection gives it */
 void pc_hw_anchor_packets(const void* start, const void* end, int anchor) __attribute__((weak));
@@ -73,5 +74,22 @@ extern int pc_gte_widescreen;
             pc_frame_anchor(pc_anchor_items, pc_frame_count(), anchor); \
         } \
     } while (0)
+/* PC_MENU_EDGE (menu_edges.h): a classic menu piece holds the edge it holds in 4:3 (PC_MENU_EDGE_LEFT / _RIGHT; _GAME: as the game
+ * places it). The packets and draw items the statements allocate are anchored to that edge of the view, when the setting
+ * menu_edges is on (default); off, nothing is recorded: the layout of before. */
+extern int pc_menu_edges; /* project_settings.cpp */
+#define PC_MENU_EDGE(edge, ...) \
+    do { \
+        int pc_edge_side = pc_menu_edges ? (edge) : 0; \
+        if (pc_edge_side) { \
+            PC_ANCHOR_PACKETS(pc_edge_side == 1 ? PC_ANCHOR_LEFT_EDGE : pc_edge_side == 2 ? PC_ANCHOR_RIGHT_EDGE : PC_ANCHOR_CENTRE, __VA_ARGS__); \
+        } else { \
+            __VA_ARGS__; \
+        } \
+    } while (0)
+/* PC_MENU_EDGE for code that is not C (the battle's Zig): `fn(arg)` anchored to the edge (5BF94.c). */
+void pc_menu_edge_call(int edge, void (*fn)(void*), void* arg);
+#else
+#define PC_MENU_EDGE(edge, ...) __VA_ARGS__ /* (the PS1 build: no widescreen) */
 #endif
 #endif

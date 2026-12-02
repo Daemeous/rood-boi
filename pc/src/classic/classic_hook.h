@@ -18,6 +18,8 @@
 #ifdef ROOD_PC
 #include "classic_parity.h"
 #include "pc/src/draw_items.h"
+#include "pc/src/widescreen.h"
+#include "pc/src/menu_edges.h"
 #define PC_CLASSIC_SITE_GAUGES 8       /* classic_parity.h PC_CLASSIC_GAUGES: vs_battle_drawBattleHud's gauges */
 #define PC_CLASSIC_SITE_FIGURE 9       /* Ashley's five limb sprites */
 /* Snapshot at the status carousel's emit boundary; no game pointers escape. */
@@ -249,5 +251,9 @@ void pc_classic_site_items(int* first, int* end);
             pc_classic_site(kind, record, x, y, pc_classic_first, vs_scratch.unk0); \
         } \
     } while (0)
+/* PC_CLASSIC_EDGE: PC_CLASSIC for a menu piece that holds a screen edge in 4:3 (menu_edges, pc/src/menu_edges.h: PC_MENU_EDGE_LEFT /
+ * _RIGHT): the game's own draw is anchored to that edge of the 16:9 view, and so is the classic look's (rood.classic: the kind's
+ * place.anchor "edge_left" / "edge_right"). */
+#define PC_CLASSIC_EDGE(kind, record, x, y, edge, ...) PC_CLASSIC(kind, record, x, y, PC_MENU_EDGE(edge, __VA_ARGS__))
 #endif
 #endif

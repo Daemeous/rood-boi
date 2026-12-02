@@ -50,6 +50,10 @@ extern "C" int pc_ui_text_override(int style, const char* field, const char* val
 extern "C" void pc_ui_text_override_clear(int style) __attribute__((weak));
 extern "C" unsigned pc_ui_text_overridden(int style) __attribute__((weak));
 /* (At file scope: a C-linkage variable declared inside rl's anonymous namespace gets a mangled name.) */
+extern "C" int pc_menu_row_edge(int id, const void* item) __attribute__((weak)); // 58EC.c (menu_edges: the edge a row holds)
+extern "C" int pc_menu_edges_held(void) __attribute__((weak)); // 58EC.c
+extern "C" int pc_menu_info_edge(int id) __attribute__((weak)); // 5BF94.c (menu_edges: the edge a text box holds)
+extern "C" int pc_menu_cursor_edge(int x, int y) __attribute__((weak));
 extern "C" int vs_encode(const char* utf8, unsigned char* out, int cap, int* bad);
 extern "C" char vs_battle_characterWidths[];
 
@@ -1946,10 +1950,18 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         set_int(L, "dim", f.menu_dim);
         set_int(L, "open", f.menu_open);
     } else if (k == PC_HUD_MENU_COMMAND) {
+        lua_pushstring(L, pc_menu_edges_held && pc_menu_edges_held() ? "right" : "game"); // (menu_edges: the title holds the right edge, but on the Data screens)
+        lua_setfield(L, -2, "edge");
         set_int(L, "action", f.menu_action);
     } else if (k == PC_HUD_MENU_CURSOR) {
         set_int(L, "step", f.menu_step);
         set_int(L, "color", f.menu_color);
+        { // the edge the hand holds in 16:9 (menu_edges: the row it points at's)
+            static const char* const edges[] = { "game", "left", "right" };
+            int edge = pc_menu_cursor_edge ? pc_menu_cursor_edge(f.call_x, f.call_y) : 0;
+            lua_pushstring(L, edges[edge >= 0 && edge < 3 ? edge : 0]);
+            lua_setfield(L, -2, "edge");
+        }
     } else if (k == PC_HUD_MENU_TABS) {
         set_int(L, "step", f.menu_step);
         set_int(L, "mode", f.menu_mode);
@@ -1978,6 +1990,13 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         set_int(L, "max", u16(18));
         set_int(L, "x", s16(20));
         set_int(L, "y", s16(22));
+        set_int(L, "target", s16(24));
+        { // the edge the row holds in 16:9 (menu_edges, pc/src/menu_edges.h: the game's own drawing places it by the same call)
+            static const char* const edges[] = { "game", "left", "right" };
+            int edge = pc_menu_row_edge ? pc_menu_row_edge(f.menu_id, f.menu_item) : 0;
+            lua_pushstring(L, edges[edge >= 0 && edge < 3 ? edge : 0]);
+            lua_setfield(L, -2, "edge");
+        }
         lock_table(L);
         lua_setfield(L, -2, "row");
     } else if (k == PC_HUD_OPTION_VALUE) { // our Option pages' value column: what classic_options.c draws it from
@@ -2410,6 +2429,12 @@ void fill_element(lua_State* L, const hud::Element& e, bool fresh = false)
         const int* g = nullptr;
         int n = pc_hud_box_text_glyphs ? pc_hud_box_text_glyphs(&g) : 0;
         set_int(L, "box", f.box_id);
+        { // the edge the box's text holds in 16:9 (menu_edges: a menu's information box, pc_menu_info_edge)
+            static const char* const edges[] = { "game", "left", "right" };
+            int edge = pc_menu_info_edge ? pc_menu_info_edge(f.box_id) : 0;
+            lua_pushstring(L, edges[edge >= 0 && edge < 3 ? edge : 0]);
+            lua_setfield(L, -2, "edge");
+        }
         lua_getfield(L, -1, "glyphs");
         if (!lua_istable(L, -1)) {
             lua_pop(L, 1);

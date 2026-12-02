@@ -879,8 +879,21 @@ static void _drawLimbLeaderLine(
 
     temp_v0 = ((x + ((limb * 2) / 3)) & 0xFFFF) | (temp_t2 << 0x10);
     /* (the line and its second leg: the draw mode set, then the horizontal line; the second leg first as submitted) */
+#ifdef ROOD_PC
+    /* menu_edges: the limb list (its label end of the line) holds the right edge in 16:9; the end on the model stays on it. The line
+     * stays centre-compressed, as before (PC_ANCHOR_CENTRE inside the list's range), and its label end moves out by what the list
+     * does (anchored to the edge a point lands 160 / 3 game pixels further out than compressed about the centre). */
+    {
+        int pcLabelEnd = 216 + (pc_menu_edges && pc_gte_widescreen ? 160 / 3 : 0);
+        PC_MENU_EDGE(PC_MENU_EDGE_CENTRE, {
+            vs_menu_line(-1, 0xE1000000, (opaque >> 24) & 2, opaque, temp_v0, (temp_t2 << 0x10) | pcLabelEnd);
+            vs_menu_line(-1, 0xE1000000, (opaque >> 24) & 2, opaque, xy, temp_v0);
+        });
+    }
+#else
     vs_menu_line(-1, 0xE1000000, (opaque >> 24) & 2, opaque, temp_v0, (temp_t2 << 0x10) | 216);
     vs_menu_line(-1, 0xE1000000, (opaque >> 24) & 2, opaque, xy, temp_v0);
+#endif
 }
 
 /**
@@ -1115,7 +1128,16 @@ enum _renderLimbUiState { _renderLimbUiNone, _renderLimbUiInit };
  * @param init
  * @return Current state if init == -3, 0 otherwise.
  */
+static int _renderLimbUiBody(int init);
+/* menu_edges: the limb list holds the screen's right edge (the slide's anchor is the weaker). */
 static int _renderLimbUi(int init)
+{
+    int result;
+    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, result = _renderLimbUiBody(init));
+    return result;
+}
+
+static int _renderLimbUiBody(int init)
 {
     static char state = 0;
     static u_char tempSelectedActor = 0;
@@ -2782,10 +2804,12 @@ int vs_menu4_exec(u_char* state)
 
         userInput = vs_battle_rowAnimationSteps[_animationIndex];
 
-        vs_mainmenu_renderButtonBackground(16 - userInput, 38, 88, 10);
-        vs_mainmenu_renderButton(buttonIdSquare, 8 - userInput, 36, 0);
-        vs_battle_renderTextRawColor(
-            "STATUS", ((0x1C - userInput) & 0xFFFF) | 0x260000, 0x404040 << var_s6, 0);
+        PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the STATUS strip holds the left edge) */
+            vs_mainmenu_renderButtonBackground(16 - userInput, 38, 88, 10);
+            vs_mainmenu_renderButton(buttonIdSquare, 8 - userInput, 36, 0);
+            vs_battle_renderTextRawColor(
+                "STATUS", ((0x1C - userInput) & 0xFFFF) | 0x260000, 0x404040 << var_s6, 0);
+        });
     }
 
     return 0;

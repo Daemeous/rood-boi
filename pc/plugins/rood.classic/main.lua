@@ -34,7 +34,18 @@
 -- game draws them itself (the fallback, typography from ui_text's defaults).
 local M = { draw = {} }
 local S = rood.settings.get
-local function widescreen() return S("widescreen") == true end -- (the 16:9 view; the "edges" anchors' test)
+local function widescreen() return S("widescreen") == true end -- (the 16:9 view; the target rows' "edges" test)
+-- Anchors (place.anchor): "game" as the game's own 2D (16:9: centre-compressed, its bars stretched to the view's edges); "left",
+-- "right", "centre": scaled about that edge of the view (the HUD); and for the classic menus (menu_edges, pc/src/menu_edges.h):
+-- "edge_left", "edge_right": the edge the piece holds in 4:3 when menu_edges is on (else "game"); "edges": the edge the piece's own
+-- record names (a row's `edge`, the hand's: the same call the game's drawing makes), so both draw the same place.
+local menu_edges_on = true
+local function anch(a, edge)
+  if a == "edges" then return menu_edges_on and edge or "game" end
+  if a == "edge_left" then return menu_edges_on and "left" or "game" end
+  if a == "edge_right" then return menu_edges_on and "right" or "game" end
+  return a
+end
 
 local function make_look()
   return {
@@ -264,7 +275,7 @@ local function make_look()
     -- continuation arrow, sounds and buttons are the game's): each glyph again by the same printer (d.char), with
     -- the font table, colour style and brightness it had. Its typography is ui_text's (the dialogue and menu
     -- styles; ui_text_layout, ui_text_bubble_align: the settings).
-    box_text = { place = { anchor = "game", dx = 0, dy = 0 } },
+    box_text = { place = { anchor = "edges", dx = 0, dy = 0 } },
     -- A portrait or still (vs_render_drawGimLayer; the opening's cards), by the game's own tiled drawer as the game calls it,
     -- placed as the game's (its full-screen stills fill 16:9 as the drawer itself decides).
     image = { place = { anchor = "game" } },
@@ -323,11 +334,13 @@ local function make_look()
     -- (anchor "game": 16:9 as today); dx, dy move a piece (a placement override).
     -- A row of vs_battle_menuItems (its window, label, counts, icons; _renderMenuItems' emit by the game's own
     -- code on a copy of the row: d.menu_row).
-    menu_row = { place = { anchor = "game", dx = 0, dy = 0 } },
+    -- anchor "edges" (16:9): a row that reaches the 4:3 screen's right edge is held to the view's right edge, one that
+    -- starts at the left edge to the left (`half`: the x that tells them apart), as in 4:3; a row of neither stays the game's.
+    menu_row = { place = { anchor = "edges", dx = 0, dy = 0 } },
     -- The pointing hand (vs_mainMenu_renderCursor): a sprite of the menu page, pulsing by its step
     -- (vs_battle_cursorBrightnessAnimation), the CLUT by its colour (0 white, 1 the other).
     menu_cursor = {
-      place = { anchor = "game", dx = 0, dy = 0 },
+      place = { anchor = "edges", dx = 0, dy = 0 },
       sprite = { page_x = 768, page_y = 0, bits = 4, u = 32, v = 48, w = 16, h = 16, clut_x = 896, clut_y = 223,
         bgr = 0x808080 },
       cluts = { 896, 928 },
@@ -336,7 +349,7 @@ local function make_look()
     -- The command title (_renderMenuCommand): the action's sprite (uvs, sizes: its tables) right-aligned at
     -- `right`, sliding down to y 12 - 4, semi-transparent.
     menu_command = {
-      place = { anchor = "game", dx = 0, dy = 0 },
+      place = { anchor = "edges", dx = 0, dy = 0 }, -- (the title ends 8 pixels from the screen's right edge: right, but not on the Data screens)
       right = 312, top = -4,
       sizes = { { 62, 10 }, { 36, 10 }, { 30, 10 }, { 56, 10 }, { 30, 10 }, { 32, 10 } }, -- actions 1..6 (w, h)
       uvs = { { 0, 64 }, { 64, 64 }, { 100, 64 }, { 132, 64 }, { 188, 64 }, { 0, 74 } },
@@ -346,7 +359,7 @@ local function make_look()
     -- The tab arrows (vs_mainMenu_renderTabNavigation): mode 1 the L1 / R1 labels and the arrows by them, mode 0
     -- the arrows at the list's corners; bobbing by step // 4; lit (animating) or dim.
     menu_tabs = {
-      place = { anchor = "game", dx = 0, dy = 0 },
+      place = { anchor = "edges", dx = 0, dy = 0 }, -- (the arrows and L1 / R1 at the right in the mode with labels, the pair at the left)
       labels = { { "1", 216, 8 }, { "L", 210, 8 }, { "1", 288, 8 }, { "R", 282, 8 } },
       colours = { [false] = 0x404040, [true] = 0x808080 },
       arrows = { [0] = { { 16, 16 }, { 162, 17 } }, [1] = { { 200, 5 }, { 292, 6 } } },
@@ -376,7 +389,7 @@ local function make_look()
     -- row 31 (drawn by it). Their texels from u = u0 + i * 16, v. (Storage draws its own copy: the same, the dim
     -- icons in its slot, e.items.slot.)
     items_category = {
-      place = { anchor = "game", dx = 0, dy = 0 },
+      place = { anchor = "edge_left", dx = 0, dy = 0 },
       left = 32, gap = 16, raised_y = 16, u0 = 120, v = 128, cluts = { lit = 976, dim = 992 },
       sprite = { page_x = 768, page_y = 0, bits = 4, u = 0, v = 0, w = 16, h = 16, clut_x = 992, clut_y = 223,
         bgr = 0x808080 },
@@ -386,7 +399,7 @@ local function make_look()
     -- AGI (their names by the subtype: the item's own, ATTACK or DEFENSE), each with its value and the equipped
     -- total at `columns`; numbers above or below their threshold in `up` / `down`; "#??" when not known.
     equip_stats = {
-      place = { anchor = "game", dx = 0, dy = 0 },
+      place = { anchor = "edge_right", dx = 0, dy = 0 },
       layer = -24, line = 10, header_x = 4, columns = { 28, 60 }, colour = 0x808080, up = 0x804020,
       down = 0x204080, header = "ORG/EQP", unknown = "#??", range_risk = { "#RANGE", "#RISK" },
       names = { [0] = "#STRENGTH", "#INTELLIGENCE", "#AGILITY", false, "#ATTACK/STR", "#ATTACK/INT", "#AGILITY",
@@ -395,7 +408,7 @@ local function make_look()
     -- The DP / PP bars (vs_mainMenu_renderDpPpBars): sliding down by the step (8 a step, from -8), each a word, its
     -- maximum (small digits), the slash and the current value (large), and its gauge 8 lower.
     dp_pp_bars = {
-      place = { anchor = "game", dx = 0, dy = 0 },
+      place = { anchor = "edge_left", dx = 0, dy = 0 },
       layer = -12, colour = 0x808080,
       bars = { { word = "DP", x = 10, digits = 66, gauge = 0 }, { word = "PP", x = 80, digits = 136, gauge = 1 } },
     },
@@ -413,7 +426,7 @@ local function make_look()
     -- and the draw modes between; then the Square button over its window and the header CLASS / AFFINITY / TYPE in
     -- the text boxes' font, each name in its style (1 shown, 0 enabled, 3 not; `styles` + the font's 4).
     stat_page = {
-      place = { anchor = "game", dx = 0, dy = 0 },
+      place = { anchor = "edge_left", dx = 0, dy = 0 },
       rows = { [0] = { 0, 8, 0x30, 0x60 }, { 16, 24, 56, 0x70 }, { 33, 33, nil, 48 } }, -- each page: its values,
       -- the compared ones, the equipped ones (offsets in the stats) and its rows' extent (16 a row)
       top = 0x40, name_x = 0x40, value_x = 88, diff_x = 0xA4, gauge_x = 116,
@@ -434,7 +447,7 @@ local function make_look()
     -- (vs_mainmenu_renderButton: its texels by the button's id) and the word, lit by the state (colour << state),
     -- all sliding in by `row` (x - row).
     items_status_button = {
-      place = { anchor = "game", dx = 0, dy = 0 },
+      place = { anchor = "edge_left", dx = 0, dy = 0 },
       window = { 16, 38, 88, 10 }, button = { 8, 36 }, word = { "STATUS", 28, 38 }, colour = 0x202020,
       sprite = { page_x = 768, page_y = 0, bits = 4, u = 16, v = 128, w = 16, h = 16, clut_x = 944, clut_y = 223,
         bgr = 0x808080 },
@@ -552,7 +565,7 @@ local function make_look()
     -- `window_layer`), the buttons (`buttons`: which, x offset, y) and the words (`words`: text, x offset, y, colour
     -- and how the state lights it: STATUS `colour << (state & 3)`, END `colour >> (state >> 2)`).
     storage_buttons = {
-      place = { anchor = "game", dx = 0, dy = 0 }, window_layer = -12,
+      place = { anchor = "edge_left", dx = 0, dy = 0 }, window_layer = -12,
       windows = { { 0, 0x26, 0x90, 0xA }, { 0, 0x36, 0x48, 0xA } },
       buttons = { { "square", -8, 0x24 }, { "triangle", 0x40, 0x24 }, { "cross", -8, 0x34 } },
       words = { { "STATUS", 12, 0x26, 0x202020, "lit" }, { "CANCEL", 12 + 0x48, 0x26, 0x808080 },
@@ -564,7 +577,7 @@ local function make_look()
     -- last row the transfer list's. The top menu's (layout 1): `heads` at `head_x`, `head_y`; per category the bag's
     -- counts (column 1), the name centred (`$`) at `name_x` and the container's counts (column 2), from `top`.
     storage_counts = {
-      place = { anchor = "game", dx = 0, dy = 0 }, colour = 0x808080, low = 0x804020, slash = "/", slash_dx = -0x20,
+      place = { anchor = "edges", dx = 0, dy = 0 }, colour = 0x808080, low = 0x804020, slash = "/", slash_dx = -0x20,
       strip = { names = { [0] = "GADGET BAG", "CONTAINER" }, name_y = 0x4C, top = 0x58, line = 12, name_x = 8,
         count_x = 0x70, categories = { "WEAPON", "BLADE", "GRIP", "SHIELD", "ARMOR", "GEM", "MISC" } },
       summary = { heads = { "GADGET BAG", "CONTAINER" }, head_x = { 0x3A, 0xBA }, head_y = 0x58, top = 0x64, line = 12,
@@ -576,7 +589,7 @@ local function make_look()
     -- row looked at does not touch; a count under half its capacity `low`, one the item would overflow `over`. Then
     -- the windows and the GET / ALL / END buttons and words (lit by the controls; ALL by ALL's state too).
     loot_capacities = {
-      place = { anchor = "game", dx = 0, dy = 0 }, colour = 0x808080, dim = 0x404040, low = 0x804020,
+      place = { anchor = "edge_right", dx = 0, dy = 0 }, colour = 0x808080, dim = 0x404040, low = 0x804020,
       over = 0x204080, window_layer = -12, head = { "GADGET BAG", 176, 12 }, top = 24, line = 12,
       name_x = 192, slash_x = 272, capacity_x = 296, count_x = 272, slash = "/",
       categories = { "WEAPON", "BLADE", "GRIP", "SHIELD", "ARMOR", "GEM", "MISC" },
@@ -612,12 +625,14 @@ local function make_look()
   }
 end
 
-local SETTINGS = { "ui_text_edge_margin", "ui_text_word_space", "ui_text_descender_lift" }
+local SETTINGS = { "ui_text_edge_margin", "ui_text_word_space", "ui_text_descender_lift", "menu_edges" }
 local look
 local chain_text = {} -- "$3 CHAINS" by count, made once (no string per frame)
 
 local function refresh()
   look = make_look()
+  local edges = S("menu_edges")
+  menu_edges_on = edges == nil or (edges ~= 0 and edges ~= false)
   M.look = look
   chain_text = {}
   for style, fields in pairs(look.typography) do
@@ -643,7 +658,7 @@ M.draw.status = function(e, d)
   local s = look.status
   local text = e.timing == "success" and s.success[(e.variant or 0) + 1] or s.words[e.timing]
   if not text then return end
-  d.anchor(s.place.anchor)
+  d.anchor(anch(s.place.anchor))
   local x = slid(e.call_x, e.age, s.slide, s.slide_out, true)
   d.text_raw(text, x + s.place.dx, e.call_y + s.place.dy, s.colours[e.timing], look.typeset)
 end
@@ -656,7 +671,7 @@ M.draw.chain = function(e, d)
     text = e.value == 1 and c.one or string.format(c.many, e.value)
     chain_text[e.value] = text
   end
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor))
   local x = slid(e.call_x, e.age, c.slide, c.slide_out, e.value == 1)
   d.text_raw(text, x + c.place.dx, e.call_y + c.place.dy, c.colour, look.typeset)
 end
@@ -699,7 +714,7 @@ end
 M.draw.gauges = function(e, d)
   local g = look.gauges
   local dy = -(e.slide >> 16) -- (the display slides up 8 pixels a step)
-  d.anchor(g.place.anchor)
+  d.anchor(anch(g.place.anchor))
   if e.risk == 0 then
     d.layer(g.layers.bars)
     d.text_raw(g.zero.text, g.zero.x + g.place.dx, g.zero.y + g.place.dy + dy, g.zero.colour)
@@ -714,7 +729,7 @@ end
 local limb_fields = { "limb_0_status", "limb_1_status", "limb_2_status", "limb_3_status", "limb_4_status" }
 M.draw.figure = function(e, d)
   local f = look.figure
-  d.anchor(f.place.anchor)
+  d.anchor(anch(f.place.anchor))
   d.layer(f.layer)
   for i = 5, 1, -1 do
     local p = f.stances[e.stance + 1][i]
@@ -754,7 +769,7 @@ local function status_cell(d, s, id, offset, side)
 end
 M.draw.status_icons = function(e, d)
   local s, o = look.status_icons, e.offset
-  d.anchor(s.place.anchor)
+  d.anchor(anch(s.place.anchor))
   d.layer(s.layers.icons)
   if e.slide == 0 then
     status_cell(d, s, e.previous, o, 0)
@@ -783,7 +798,7 @@ end
 
 M.draw.battle_mode = function(e, d)
   local b = look.battle_mode
-  d.anchor(b.place.anchor)
+  d.anchor(anch(b.place.anchor))
   d.layer(b.layer)
   -- The game adds sine>>5 to the packed BGR word, NOT to every channel.
   b.sprite.bgr = (b.colour + e.pulse) & 0xFFFFFF
@@ -797,7 +812,7 @@ local function ability_sprite(d, a, sprite, x, y, w, h, u, v, colour, alpha)
 end
 M.draw.ability_icons = function(e, d)
   local a, id, offset = look.ability_icons, e.group, e.offset
-  d.anchor(a.place.anchor)
+  d.anchor(anch(a.place.anchor))
   d.layer(a.layer)
   if id == 8 then
     local c = a.cross
@@ -841,7 +856,7 @@ M.draw.buff = function(e, d)
   local right = sign_x + s.after + n * f.step -- (the rightmost digit's x)
   local div = 1
   for _ = 2, n do div = div * 10 end
-  d.anchor(b.place.anchor)
+  d.anchor(anch(b.place.anchor))
   d.layer(b.layer)
   for i = n - 1, 0, -1 do
     local digit = e.value // div % 10
@@ -879,7 +894,7 @@ M.draw.damage = function(e, d)
   local right = x + width - f.step -- (the rightmost digit's x)
   local div = 1
   for _ = 2, n do div = div * 10 end
-  d.anchor(m.place.anchor)
+  d.anchor(anch(m.place.anchor))
   d.layer(m.layer)
   for i = n - 1, 0, -1 do -- (i: the digits to its right; each halves the bounce, towards zero)
     local digit = e.value // div % 10
@@ -963,7 +978,7 @@ local function label(e, d, a)
 end
 M.draw.actor_word = function(e, d)
   local a = look.actor_word
-  d.anchor(a.place.anchor)
+  d.anchor(anch(a.place.anchor))
   d.layer(a.layer)
   if e.word == "miss" then miss(e, d, a) else label(e, d, a) end
 end
@@ -971,7 +986,7 @@ end
 -- timer: _renderTimer's vs_battle_renderTextRaw (its string, as the game composed it: e.text).
 M.draw.timer = function(e, d)
   local t = look.timer
-  d.anchor(t.place.anchor)
+  d.anchor(anch(t.place.anchor))
   d.layer(t.layer)
   d.text_raw(e.text, t.x + t.place.dx, t.y + t.place.dy, t.colour)
 end
@@ -990,7 +1005,7 @@ end
 local ARROW_TURNS = { 0, 2, 6, 4 } -- (the arrow's vertices 0, 1, 3, 2 are its points turned by two each)
 M.draw.emote = function(e, d)
   local m = look.emote
-  d.anchor(m.place.anchor)
+  d.anchor(anch(m.place.anchor))
   if e.draw == "arrow" then
     local a = m.arrow
     local i, c = a.directions[e.direction], a.quad.corners
@@ -1022,7 +1037,7 @@ local frame = {}
 M.draw.text_frame = function(e, d)
   local t = look.text_frame
   frame.box, frame.shape, frame.flip, frame.tail = e.box, e.shape, e.flip, e.tail
-  d.anchor(t.place.anchor)
+  d.anchor(anch(t.place.anchor))
   d.frame(e.box_x + t.place.dx, e.box_y + t.place.dy, e.box_w, e.box_h, frame)
 end
 
@@ -1030,7 +1045,7 @@ end
 local band = {}
 M.draw.text_band = function(e, d)
   band.top, band.edge, band.lines, band.settled, band.icon = e.top, e.edge, e.lines, e.settled, e.icon
-  d.anchor(look.text_band.place.anchor)
+  d.anchor(anch(look.text_band.place.anchor))
   d.band(e.box, band)
 end
 
@@ -1038,14 +1053,14 @@ end
 -- them; each links at the head of the box's entry, so the commands go last glyph first.
 M.draw.box_text = function(e, d)
   local p, g = look.box_text.place, e.glyphs
-  d.anchor(p.anchor)
+  d.anchor(anch(p.anchor, e.edge)) -- (a menu's information box holds the left edge: "edges" takes the record's)
   for i = #g - 5, 1, -6 do
     d.char(g[i], g[i + 3] + p.dx, g[i + 4] + p.dy, g[i + 1], g[i + 2], g[i + 5])
   end
 end
 
 M.draw.image = function(e, d)
-  d.anchor(look.image.place.anchor)
+  d.anchor(anch(look.image.place.anchor))
   d.image(e.image, e.drawer, e.clut)
 end
 
@@ -1070,7 +1085,7 @@ M.draw.target_row = function(e, d)
   if left then left_c, right_c = right_c, left_c end
   local x, y = e.call_x + p.dx, e.call_y + p.dy
   local wider = left and sh.wider or 0
-  if p.anchor == "edges" then d.anchor(widescreen() and (left and "left" or "right") or "game") else d.anchor(p.anchor) end
+  if p.anchor == "edges" then d.anchor(widescreen() and (left and "left" or "right") or "game") else d.anchor(anch(p.anchor)) end
   d.plate(x, y, plate.w, plate.h, left_c, right_c, x + sh.dx - wider, y + sh.dy, plate.w + wider, plate.h)
   d.text_raw(e.text, x + (left and n.left or n.right), y + n.dy, e.selected and n.selected or n.colour)
 end
@@ -1087,7 +1102,7 @@ M.draw.target_line = function(e, d)
     if widescreen() then x1 = x1 + (left and -l.edge_shift or l.edge_shift) end
     d.anchor("game")
   else
-    d.anchor(p.anchor)
+    d.anchor(anch(p.anchor))
   end
   if e.age >= l.trail then d.leader(x0, y0, x1, y1, (e.age + l.step) % l.cycle, left) end
   d.leader(x0, y0, x1, y1, e.age - l.lag, left)
@@ -1099,7 +1114,7 @@ M.draw.target_marker = function(e, d)
   local m = look.target_marker
   local x, y = e.call_x + m.place.dx, e.call_y + m.place.dy
   local first = e.lock and m.locked or 0
-  d.anchor(m.place.anchor)
+  d.anchor(anch(m.place.anchor))
   d.layer(m.layer)
   local s = m.sprite
   for i = 2, 0, -1 do
@@ -1126,7 +1141,7 @@ end
 -- MAINMENU's shared frame (58EC.c). A row: the game's own emit on a copy of the row (d.menu_row).
 M.draw.menu_row = function(e, d)
   local p = look.menu_row.place
-  d.anchor(p.anchor)
+  d.anchor(anch(p.anchor, e.row.edge))
   if p.dx ~= 0 or p.dy ~= 0 then
     d.menu_row({ x = e.row.x + p.dx, y = e.row.y + p.dy })
   else
@@ -1138,7 +1153,7 @@ end
 M.draw.menu_cursor = function(e, d)
   local c = look.menu_cursor
   local s = c.sprite
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor, e.edge))
   d.layer("unk8")
   s.clut_x = c.cluts[e.color + 1] or c.cluts[1]
   s.bgr = c.pulse[e.step + 1] * 0x010101
@@ -1151,7 +1166,7 @@ M.draw.menu_command = function(e, d)
   local size, uv = c.sizes[e.action], c.uvs[e.action]
   if not size then return end
   local s = c.sprite
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor, e.edge))
   d.layer("unk8")
   s.w, s.h, s.u, s.v = size[1], size[2], uv[1], uv[2]
   d.sprite(c.right - size[1] + c.place.dx, e.call_y + c.top + c.place.dy, s, nil, 0.5)
@@ -1163,7 +1178,7 @@ M.draw.menu_tabs = function(e, d)
   local t = look.menu_tabs
   local s, at, bob = t.sprite, t.arrows[e.mode ~= 0 and 1 or 0], e.step // 4
   local dx, dy = t.place.dx, t.place.dy
-  d.anchor(t.place.anchor)
+  d.anchor(anch(t.place.anchor, e.mode ~= 0 and "right" or "left")) -- (the arrows by the tab's labels at the right, the pair above the list's icons at the left)
   d.layer("unk8")
   s.clut_x = t.cluts[e.lit]
   s.u = 16
@@ -1184,7 +1199,7 @@ M.draw.menu_background = function(e, d)
   local dx, dy = b.place.dx, b.place.dy
   local opaque = e.fade == 16
   local level = opaque and e.brightness or e.fade * 8
-  d.anchor(b.place.anchor)
+  d.anchor(anch(b.place.anchor))
   if e.dim and e.dim >= 0 then
     -- menu_fade plain: the field dims to black under a black tile (e.dim of 256 opaque), then the picture comes in
     -- from black (e.open of 256), both at the game's own brightness for the picture; no previous screen blended in.
@@ -1233,7 +1248,7 @@ M.draw.option_value = function(e, d)
   local dx, dy = l.place.dx, l.place.dy
   local x, y, right, up = e.call_x + dx, e.call_y + dy, e.option.right + dx, { upper = e.option.upper }
   local k = o.kind
-  d.anchor(l.place.anchor)
+  d.anchor(anch(l.place.anchor))
   if k == "toggle" then
     local off_x = x + d.option_width(o.on, up) + o.gap
     d.option_text(o.off, off_x, y, o.index == 0 and o.lit or o.other, up)
@@ -1263,7 +1278,7 @@ end
 M.draw.items_category = function(e, d)
   local c, it = look.items_category, e.items
   local s, dx, dy = c.sprite, c.place.dx, c.place.dy
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor))
   for i = 7, 0, -1 do
     local x = ((i + 1) % 8) * c.gap + c.left
     s.u, s.v = c.u0 + i * 16, c.v
@@ -1288,7 +1303,7 @@ M.draw.equip_stats = function(e, d)
   local c, q = look.equip_stats, e.equip
   local x, y = q.x + c.place.dx, q.y + c.place.dy
   local known, cols = q.known ~= 0, c.columns
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor))
   d.layer(c.layer)
   local name = (q.subtype & 7) ~= 0 and 4 or 0
   for i = 2, 0, -1 do
@@ -1338,7 +1353,7 @@ M.draw.dp_pp_bars = function(e, d)
   local dx, dy = c.place.dx, c.place.dy
   local top = b.step * 8 - 8 + dy
   local values = { { b.dp, b.max_dp }, { b.pp, b.max_pp } }
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor))
   d.layer(c.layer)
   for k = 2, 1, -1 do
     if b.target & k ~= 0 then
@@ -1364,7 +1379,7 @@ end
 M.draw.gem_slots = function(e, d)
   local c = look.gem_slots
   local dx, dy = c.place.dx, c.place.dy
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor))
   d.layer("unk8")
   d.text_raw(c.prefix .. string.char(48 + e.gems.count), c.text[1] + dx, c.text[2] + dy, c.colour)
   d.layer("unk8", 4)
@@ -1484,7 +1499,7 @@ M.draw.stat_page = function(e, d)
     page_op("font", -16, part[1], x, c.header.y + dy, style + c.font_style)
     x = d.font_width(part[1], x)
   end
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor))
   for i = page_n, 1, -1 do
     local o = page_ops[i]
     local k = o[1]
@@ -1505,7 +1520,7 @@ end
 M.draw.items_status_button = function(e, d)
   local c, row = look.items_status_button, e.items.row
   local dx, dy = c.place.dx, c.place.dy
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor))
   d.layer("unk8")
   d.text_raw(c.word[1], c.word[2] - row + dx, c.word[3] + dy, (c.colour << e.items.state) & 0xFFFFFF)
   d.sprite(c.button[1] - row + dx, c.button[2] + dy, c.sprite)
@@ -1542,7 +1557,7 @@ local function s16(v) v = v & 0xFFFF return v >= 0x8000 and v - 0x10000 or v end
 -- ok_mark: the word in its pulse's grey.
 M.draw.ok_mark = function(e, d)
   local c, o = look.ok_mark, e.ok
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor))
   d.layer(c.layer)
   d.text_raw(c.word, o.x + c.place.dx, o.y + c.place.dy, o.level * c.grey)
 end
@@ -1557,7 +1572,7 @@ M.draw.discard_count = function(e, d)
   local b = to_bcd(q.count)
   local units = b & 0xF
   b = to_bcd(b >> 4)
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor))
   d.layer("unk8")
   d.font_text(digit_chars[b >> 4], x - 2 * c.step, y, c.style)
   d.font_text(digit_chars[b & 0xF], x - c.step, y, c.style)
@@ -1569,7 +1584,7 @@ end
 M.draw.storage_buttons = function(e, d)
   local c, b = look.storage_buttons, e.storage
   local dx, dy, x = c.place.dx, c.place.dy, e.storage.x
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor))
   for _, w in ipairs(c.windows) do strip_op("window", c.window_layer, x + w[1] + dx, w[2] + dy, w[3], w[4]) end
   for _, t in ipairs(c.buttons) do strip_op("button", nil, t[1], x + t[2] + dx, t[3] + dy) end
   for _, t in ipairs(c.words) do
@@ -1590,7 +1605,7 @@ end
 M.draw.storage_counts = function(e, d)
   local c, t = look.storage_counts, e.storage
   local dx, dy = c.place.dx, c.place.dy
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor, t.layout == 0 and "left" or "game")) -- (the strip's counts hold the left edge; the top menu's two columns stay centred)
   if t.layout == 0 then
     local s, x = c.strip, t.x
     local nx, ny = d.xy(dx, s.name_y + dy, x)
@@ -1619,7 +1634,7 @@ end
 M.draw.loot_capacities = function(e, d)
   local c, l = look.loot_capacities, e.loot
   local x, dy = l.x + c.place.dx, c.place.dy
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor))
   strip_op("text", nil, c.head[1], x + c.head[2], c.head[3] + dy, c.colour)
   for i = 1, 7 do
     local colour, capacity, count = c.colour, l.capacity[i], l.count[i]
@@ -1682,7 +1697,7 @@ M.draw.rename_grid = function(e, d)
   local c, r = look.rename_grid, e.rename
   local xo, dx, dy = r.x_offset, c.place.dx, c.place.dy
   local nw = 0
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor))
   for _, b in ipairs(c.buttons) do grid_op("button", 0, true, b[1], -xo + b[2] + dx, b[3] + dy) end
   grid_op("sprite", 0, true, c.pad.sprite, -xo + c.pad.x + dx, c.pad.y + dy)
   local bar = c.bar
@@ -1750,7 +1765,7 @@ end
 M.draw.rename_box = function(e, d)
   local c, b = look.rename_box, e.highlight
   local x, y = b.x + c.place.dx, b.y + c.place.dy
-  d.anchor(c.place.anchor)
+  d.anchor(anch(c.place.anchor))
   d.layer("unk8")
   d.packet(c.mode, c.code, x | (y << 16), 0, (x + b.w) | (y << 16), 0, x | ((y + b.h) << 16), c.colour,
     (x + b.w) | ((y + b.h) << 16))

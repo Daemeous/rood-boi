@@ -227,7 +227,7 @@ static int _topLevelMenuTransition(int category)
         /* PC_CLASSIC (classic_hook.h): the STATUS strip (MENU3's, 16C.c, copied here),
          * from its slide and its state. */
         pc_classic_items_status_button pcStatus = { stepValue, _statusCommandState };
-        PC_CLASSIC(PC_CLASSIC_SITE_ITEMS_STATUS_BUTTON, &pcStatus, 0, 0, {
+        PC_CLASSIC_EDGE(PC_CLASSIC_SITE_ITEMS_STATUS_BUTTON, &pcStatus, 0, 0, PC_MENU_EDGE_LEFT, {
 #endif
         vs_mainmenu_renderButtonBackground(0x10 - stepValue, 0x26, 0x58, 10);
         vs_mainmenu_renderButton(buttonIdSquare, 8 - stepValue, 0x24, NULL);
@@ -1002,7 +1002,7 @@ void _displayInventoryCapacities(int edgeX)
             pcLoot.incoming[i] =
                 pcLoot.looking == 2 ? _itemIncludesItemsInCategory(i, item) : 0;
         }
-        PC_CLASSIC(PC_CLASSIC_SITE_LOOT_CAPACITIES, &pcLoot, 0, 0, {
+        PC_CLASSIC_EDGE(PC_CLASSIC_SITE_LOOT_CAPACITIES, &pcLoot, 0, 0, PC_MENU_EDGE_RIGHT, {
 #endif
     vs_battle_renderTextRaw("GADGET BAG", (edgeX + 176) | (12 << 16), NULL);
 

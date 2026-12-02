@@ -3,6 +3,23 @@ const psx = @import("common").psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
+const RowEdge = *const fn (c_int, ?*const anyopaque) callconv(.c) c_int;
+const EdgeCall = *const fn (c_int, *const fn (?*anyopaque) callconv(.c) void, ?*anyopaque) callconv(.c) void;
+fn drawRow(arg: ?*anyopaque) callconv(.c) void {
+    c.vs_battle_renderMenuItem(@ptrCast(@alignCast(arg.?)));
+}
+
+/// A row of the command menu the battle framework draws (while the main menu's overlay loads, and in the battle) holds the edge it holds in 4:3
+/// (menu_edges, pc/src/menu_edges.h: the same call the main menu's rows make, so the rows do not jump when that overlay takes over).
+fn renderRow(row: [*c]v.vs_battle_menuItem_t, id: c_int) void {
+    const edge: c_int = if (psx.weak(RowEdge, "pc_menu_row_edge")) |edge_of| edge_of(id, row) else 0;
+    if (edge != 0) if (psx.weak(EdgeCall, "pc_menu_edge_call")) |call| {
+        call(edge, &drawRow, row);
+        return;
+    };
+    drawRow(row);
+}
+
 /// orig: vs_menu_frameworkUpdateMenuOverlay (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Runs the current battle menu and renders its ten item rows when they are shown.
 pub fn vs_menu_frameworkUpdateMenuOverlay() callconv(.c) void {
@@ -45,7 +62,7 @@ pub fn vs_menu_frameworkUpdateMenuOverlay() callconv(.c) void {
         if ((s0 >= 0x1F or temp_s1 == 0) and c.pc_ui_menu_hide_rows() == 0) {
             var i: c_int = 0;
             while (i < 10) : (i += 1) {
-                c.vs_battle_renderMenuItem(@ptrCast(s2));
+                renderRow(s2, i);
                 s2 += 1;
             }
         }

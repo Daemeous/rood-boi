@@ -527,6 +527,18 @@ void vs_mainMenu_exec(int arg0)
 #ifdef ROOD_PC
 extern void pc_sort_name_text(char** label, char** help);
 extern void pc_bag_sort(int category, int row); /* pc/src/ui/items_bridge.c */
+extern int pc_quick_sort_hint; /* settings quick_sort_hint (project_settings.cpp) */
+
+/* The quick list's Square prompt: the Items menu's STATUS strip (MENU3 16C.c), the word SORT, on the information box's
+ * title line, at the right, under the rows. */
+static void _renderSortHint(void)
+{
+    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, {
+        vs_mainmenu_renderButtonBackground(256, 179, 64, 10);
+        vs_mainmenu_renderButton(buttonIdSquare, 248, 177, NULL);
+        vs_battle_renderTextRawColor("SORT", vs_getXY(268, 179), vs_getRGB888(128, 128, 128), NULL);
+    });
+}
 #endif
 
 void vs_mainMenu_miscItemsShortcutMenu(int initialize)
@@ -685,6 +697,11 @@ void vs_mainMenu_miscItemsShortcutMenu(int initialize)
                 }
             }
         } else {
+#ifdef ROOD_PC
+            if (pc_quick_sort_hint) {
+                _renderSortHint();
+            }
+#endif
             selectedRow = vs_mainmenu_getSelectedRow() + 1;
 
             if (selectedRow != 0) {
@@ -1098,7 +1115,7 @@ void vs_mainMenu_drawClassAffinityType(int arg0)
         pc_classic_stat_page pcPage = { var_s1, vs_mainMenu_itemStatPage,
             vs_mainMenu_enabledStatPages, vs_mainMenu_equipmentSubtype };
         vs_battle_memcpy(pcPage.stats, vs_mainMenu_equipmentStats, sizeof pcPage.stats);
-        PC_CLASSIC(PC_CLASSIC_SITE_STAT_PAGE, &pcPage, 0, 0, {
+        PC_CLASSIC_EDGE(PC_CLASSIC_SITE_STAT_PAGE, &pcPage, 0, 0, PC_MENU_EDGE_LEFT, {
 #endif
         _renderStatPage(var_s1);
 #ifdef ROOD_PC
@@ -1240,7 +1257,7 @@ void vs_mainMenu_renderEquipStats(int animate)
             pcStats.total[i] = D_80102488[i + 4];
             pcStats.accessory[i] = vs_menu_frameworkComparisonAccessoryStats[i];
         }
-        PC_CLASSIC(PC_CLASSIC_SITE_EQUIP_STATS, &pcStats, 0, 0, {
+        PC_CLASSIC_EDGE(PC_CLASSIC_SITE_EQUIP_STATS, &pcStats, 0, 0, PC_MENU_EDGE_RIGHT, {
 #endif
 
     if (_rangeRiskData[3] != 0) {
@@ -1367,7 +1384,7 @@ void vs_mainMenu_renderDpPpBars(int flags)
              * values (DP in hundreds, as set). */
             pc_classic_dp_pp_bars pcBars = { dpPpBarAnimState, target, _currentDp, _maxDp,
                 _currentPp, _maxPp };
-            PC_CLASSIC(PC_CLASSIC_SITE_DP_PP_BARS, &pcBars, 0, 0, {
+            PC_CLASSIC_EDGE(PC_CLASSIC_SITE_DP_PP_BARS, &pcBars, 0, 0, PC_MENU_EDGE_LEFT, {
 #endif
 
             if (target & 1) {

@@ -946,6 +946,11 @@ def suites(args, mode="egl"):
                       "smooth is one steady ramp from the picture to black (monotonic, no step over 0.15 of the picture, no flat "
                       "runs); original keeps the game's bands (steps up to 0.2, rows repeating)")]
           if args.save.exists() else []),
+        *([Suite("menu_edges_smoke", [PY, str(TESTS / "menu_edges_smoke.py"), "--card", str(args.save)], 300,
+                 note="16:9 classic menus hold the 4:3 screen edge (menu_edges): the COMMAND rows' labels keep their 4:3 distance to the "
+                      "right edge, the information label and the tab arrow to the left, in the plugin's drawing and the game's own; "
+                      "menu_edges 0 is the old layout; 4:3 is identical with the setting on and off")]
+          if args.save.exists() else []),
         *([Suite("cast_speed_smoke", [PY, str(TESTS / "cast_speed_smoke.py"), "--card", str(args.save)], 300,
                  note="battle charging skip at fractional holds (0.75 s, 0.4 s, 1.3 s, mine and enemy, issue 25): "
                       "Ashley's Solid Shock and the casters' room (Information on and off) never hang (a 2400-vsync "
@@ -1257,7 +1262,7 @@ CHECKPOINT_SUITES = {
     "camera_stick_smoke", "camera_stick_menus_smoke", "editor_snap_smoke", "editor_roomload_smoke", "room_browser_smoke", "room_entry_sound_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "glow_stability_smoke", "lighting_presets_smoke",
     "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "weapon_slots_smoke", "ui_menus_smoke",
-    "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "menu_list_end_fade_smoke", "menu_gradient_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke",
+    "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "menu_list_end_fade_smoke", "menu_gradient_smoke", "menu_edges_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke",
     "void_fog_smoke",
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",

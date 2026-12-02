@@ -13,6 +13,14 @@
 #include <libetc.h>
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
+#include "pc/src/menu_edges.h"
+/* menu_edges: the Data screens (MENU7: Save, Load, the file list) draw their stack of rows and their frame at once (DrawPrim, no ordering
+ * table: pc/src/classic/classic_hook.h PC_CLASSIC_IMMEDIATE), which no packet range can anchor; the whole screen, its title and its rows
+ * included, stays the game's, so its headers keep lining up. */
+int pc_menu_edges_held(void)
+{
+    return pc_menu_edges && (vs_battle_menuState.currentMenu & 0x3F) != 7;
+}
 #endif
 
 typedef struct {
@@ -450,11 +458,12 @@ static void _renderMenuCommand(void)
         PC_CLASSIC(PC_CLASSIC_SITE_MENU_COMMAND, &pcCommand, 0, 0, {
 #endif
     if (action != 0) {
-        vs_battle_spriteItem(NULL, (1 << 8) | 128,
-            (312 - (menuActionRenderPostitions[action] & 0xFF)) | ((actionYPos - 4) << 16),
-            menuActionRenderPostitions[action],
-            vs_getTpage(768, 0, clut4Bit, semiTransparencyFull, ditheringOff),
-            menuActionUvs[action] | vs_getUV0Clut(0, 0, 848, 223));
+        PC_MENU_EDGE(pc_menu_edges_held() ? PC_MENU_EDGE_RIGHT : PC_MENU_EDGE_GAME, /* (the title ends 8 pixels from the screen's right edge) */
+            vs_battle_spriteItem(NULL, (1 << 8) | 128,
+                (312 - (menuActionRenderPostitions[action] & 0xFF)) | ((actionYPos - 4) << 16),
+                menuActionRenderPostitions[action],
+                vs_getTpage(768, 0, clut4Bit, semiTransparencyFull, ditheringOff),
+                menuActionUvs[action] | vs_getUV0Clut(0, 0, 848, 223)));
     }
 #ifdef ROOD_PC
         });
@@ -529,8 +538,9 @@ int vs_mainMenu_renderCursor(u_int animStep, int xy)
         clut = vs_getUV0Clut(32, 48, 928, 223);
     }
 
-    vs_battle_spriteItem(NULL, vs_battle_cursorBrightnessAnimation[cursorAnimStep], xy,
-        vs_getWH(16, 16), VS_SPRITE_PAGE, clut);
+    PC_MENU_EDGE(pc_menu_cursor_edge((short)xy, xy >> 16),
+        vs_battle_spriteItem(NULL, vs_battle_cursorBrightnessAnimation[cursorAnimStep], xy,
+            vs_getWH(16, 16), VS_SPRITE_PAGE, clut));
     vs_mainMenu_cursorColor = 0;
 #ifdef ROOD_PC
     if (pc_classic_site) {
@@ -707,20 +717,22 @@ static void _renderAbilityCost(void)
         int pcSlideFirst = pc_frame_count(); /* the cost element slides in from the left while x1 is not 0 (PC_ANCHOR_SLIDE) */
 #endif
 
-        for (i = 0; i < 2; ++i) {
-            vs_battle_renderTextRawColor(_textHeaders[i].text,
-                ((x1 + _textHeaders[i].x) & 0xFFFF) | (160 << 16),
-                vs_getRGB888(128, 128, 128) >> _textHeaders[i].disabled, NULL);
-        }
+        PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the cost strip, RISK, holds the left edge: its text stays at the bar's end) */
+            for (i = 0; i < 2; ++i) {
+                vs_battle_renderTextRawColor(_textHeaders[i].text,
+                    ((x1 + _textHeaders[i].x) & 0xFFFF) | (160 << 16),
+                    vs_getRGB888(128, 128, 128) >> _textHeaders[i].disabled, NULL);
+            }
 
-        x0 = x1 & 0xFFFF;
+            x0 = x1 & 0xFFFF;
 
-        vs_menu_g4_after(vs_menu_depth(scratch), vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOn),
-            vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOff), vs_getRGB0(primPolyG4, 8, 8, 32),
-            x0 | (160 << 16), vs_getRGB888(64, 48, 102), (x1 + 80) | (160 << 16), vs_getRGB888(8, 8, 32),
-            x0 | (171 << 16), vs_getRGB888(64, 48, 102), (x1 + 80) | (171 << 16));
+            vs_menu_g4_after(vs_menu_depth(scratch), vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOn),
+                vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOff), vs_getRGB0(primPolyG4, 8, 8, 32),
+                x0 | (160 << 16), vs_getRGB888(64, 48, 102), (x1 + 80) | (160 << 16), vs_getRGB888(8, 8, 32),
+                x0 | (171 << 16), vs_getRGB888(64, 48, 102), (x1 + 80) | (171 << 16));
 
-        vs_battle_tileFlatItem(scratch, 0, 0, x0 | (162 << 16), vs_getWH(82, 11));
+            vs_battle_tileFlatItem(scratch, 0, 0, x0 | (162 << 16), vs_getWH(82, 11));
+        });
 #ifdef ROOD_PC
         if (x1 != 0)
             pc_frame_anchor(pcSlideFirst, pc_frame_count(), PC_ANCHOR_SLIDE);
@@ -1493,7 +1505,7 @@ void vs_mainMenu_renderTabNavigation(int mode)
     {
         pc_classic_menu_tabs pcTabs = { mode, arrowAnimState,
             color != vs_getRGB888(64, 64, 64) };
-        PC_CLASSIC(PC_CLASSIC_SITE_MENU_TABS, &pcTabs, 0, 0, {
+        PC_CLASSIC(PC_CLASSIC_SITE_MENU_TABS, &pcTabs, 0, 0, PC_MENU_EDGE(mode != 0 ? PC_MENU_EDGE_RIGHT : PC_MENU_EDGE_LEFT, {
 #endif
 
     if (mode != 0) {
@@ -1515,7 +1527,7 @@ void vs_mainMenu_renderTabNavigation(int mode)
 
     vs_battle_spriteItem(NULL, 128, i + xy, vs_getWH(16, 16), VS_SPRITE_PAGE, clut | vs_getUV(16, 48));
 #ifdef ROOD_PC
-        });
+        }));
     }
 #endif
 }
@@ -1681,6 +1693,43 @@ static void _renderMenuItem(vs_battle_menuItem_t* menuItem);
 /* The classic look's copy of a row (pc/src/hud/hud_bridge.c: d.menu_row): the row's emit
  * (below) on a copy of its record; nothing of the live rows is written. */
 void pc_mainmenu_render_row(vs_battle_menuItem_t* copy) { _renderMenuItem(copy); }
+
+/* menu_edges (pc/src/menu_edges.h): the edge a row holds, from its resting extent; where each row rested is kept so a row sliding out is
+ * drawn where it was. The classic look reads the same (lua_api_hud.cpp: a row's `edge`). */
+static unsigned char _rowEdgeRested[40] __attribute__((section(".data.rood_host"))); /* (host-only memory of the layout: not game state, not snapshotted or state-compared) */
+int pc_menu_row_edge(int id, const void* item)
+{
+    const vs_battle_menuItem_t* row = item;
+    int edge;
+    if (!pc_menu_edges_held())
+        return PC_MENU_EDGE_GAME;
+    if (id < 0 || id >= 40) /* (a row of another array: no memory of where it rested) */
+        return pc_menu_row_edge_of(row->state, row->x, row->w, row->targetPosition0, 0);
+    edge = pc_menu_row_edge_of(row->state, row->x, row->w, row->targetPosition0, _rowEdgeRested[id]);
+    if (row->state != menuItemStateDismiss)
+        _rowEdgeRested[id] = (unsigned char)edge;
+    return edge;
+}
+
+/* The hand holds the edge of the row it points at (the nearest row to it), else the extent rule on its own 16 pixels. */
+int pc_menu_cursor_edge(int x, int y)
+{
+    const vs_battle_menuItem_t* row = vs_battle_menuItems;
+    int best = -1, bestDistance = 1 << 30, i;
+    if (!pc_menu_edges_held())
+        return PC_MENU_EDGE_GAME;
+    for (i = 0; i < 40; ++i, ++row) {
+        int dx = x - row->x, dy = y - (row->y - 2), distance;
+        if (row->state == 0 || row->x >= 320 || dx < -40 || dx > 30 || dy < -10 || dy > 10)
+            continue;
+        distance = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy) * 4;
+        if (distance < bestDistance)
+            best = i, bestDistance = distance;
+    }
+    if (best >= 0 && _rowEdgeRested[best])
+        return _rowEdgeRested[best];
+    return pc_menu_edge_of(x, x + 16);
+}
 #endif
 
 static void _renderMenuItems(void)
@@ -1872,7 +1921,7 @@ static void _renderMenuItems(void)
             pcRow.id = i;
             vs_battle_memcpy(pcRow.item, menuItem, sizeof pcRow.item);
             PC_CLASSIC(PC_CLASSIC_SITE_MENU_ROW, &pcRow, menuItem->x, menuItem->y,
-                _renderMenuItem(menuItem));
+                PC_MENU_EDGE(pc_menu_row_edge(i, menuItem), _renderMenuItem(menuItem)));
         }
     }
 }

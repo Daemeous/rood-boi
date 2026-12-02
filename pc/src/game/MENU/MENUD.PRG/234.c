@@ -246,7 +246,7 @@ void func_80103E24(int arg0, int arg1)
                 ? temp_s4
                 : -1,
             -12 };
-        PC_CLASSIC(PC_CLASSIC_SITE_ITEMS_CATEGORY, &pcCategory, 0, 0, {
+        PC_CLASSIC_EDGE(PC_CLASSIC_SITE_ITEMS_CATEGORY, &pcCategory, 0, 0, PC_MENU_EDGE_LEFT, {
 #endif
 
     for (i = 0; i < 8; ++i) {
@@ -2579,7 +2579,7 @@ int vs_menuD_exec(u_char* arg0)
         /* PC_CLASSIC (classic_hook.h): the button strip, from its slide and state. */
         {
             pc_classic_storage_buttons pcButtons = { i, D_80109A7D };
-            PC_CLASSIC(PC_CLASSIC_SITE_STORAGE_BUTTONS, &pcButtons, 0, 0, {
+            PC_CLASSIC_EDGE(PC_CLASSIC_SITE_STORAGE_BUTTONS, &pcButtons, 0, 0, PC_MENU_EDGE_LEFT, {
 #endif
         vs_mainmenu_renderButtonBackground(i, 0x26, 0x90, 0xA);
         vs_mainmenu_renderButtonBackground(i, 0x36, 0x48, 0xA);
@@ -2626,7 +2626,7 @@ int vs_menuD_exec(u_char* arg0)
             }
             pcCounts.capacity[0][6] = D_80109A7A != 0 ? 0x100 : 0x40;
             pcCounts.count[0][6] = D_80109A82;
-            PC_CLASSIC(PC_CLASSIC_SITE_STORAGE_COUNTS, &pcCounts, 0, 0, {
+            PC_CLASSIC_EDGE(PC_CLASSIC_SITE_STORAGE_COUNTS, &pcCounts, 0, 0, PC_MENU_EDGE_LEFT, {
 #endif
         vs_battle_renderTextRaw(vs_menu_containerStorageNames[D_80109A7A], vs_getXY_4(i, 0x4C), NULL);
         s3 = 0;

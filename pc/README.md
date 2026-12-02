@@ -1717,6 +1717,25 @@ steps as they were. Needs 2D at an opacity (`opacity_2d`, the hardware renderer)
 null renderer and `opacity_2d 0` draw the steps. Dev tools panel (Graphics), settings
 RPC (`menu_gradient`). Test: `pc/tests/menu_gradient_smoke.py`.
 
+**Menu edges (`menu_edges 0 | 1`, default 1).** In 4:3 every piece of a classic menu is pinned to a
+screen edge: the rows of the right-hand column end at the right edge, the pointing hand sits beside
+them, the HP strip, the Items icon row, the STATUS strip and the information box start at the left.
+In 16:9 the game's 2D is compressed about the screen's centre and the bars that touch an edge are
+stretched out to the new one, which strands a row's label and count in the middle of its bar. With
+`menu_edges` each piece is scaled about the edge it holds in 4:3 (`PC_ANCHOR_LEFT_EDGE` /
+`PC_ANCHOR_RIGHT_EDGE`), so it keeps its 4:3 distance to that edge, and a panel and the rows that
+belong to it move together; 0 is the layout of before, exactly, and 4:3 is the same either way.
+A row's edge comes from its resting extent (`pc/src/menu_edges.h`: within 20 pixels of an edge holds
+it, within 20 of both is a bar across the screen and stays the game's, a piece between holds the
+nearer edge unless it is centred; a row sliding in is placed by where it is going, one sliding out
+by where it rested, and the hand by the row it points at); the other pieces name their edge
+(`PC_MENU_EDGE`, `PC_CLASSIC_EDGE`). Both drawing paths place alike: rood.classic's `place.anchor`
+(`"edge_left"`, `"edge_right"`, `"edges"` for a record's own `edge`: a row's, the hand's, the
+information box's text) and the game's own drawing. A menu's information box (its header and text)
+holds the left edge, its band still spans the view; dialogue and speech boxes and the field's
+scene message do not move. Dev tools panel (Graphics, beside Text box fade), settings RPC
+(`menu_edges`). Test: `pc/tests/menu_edges_smoke.py`.
+
 **Classic UI at the display's rate (`interp_ui 0 | 1` default 1, `interp_ui_hud 0 | 1` default 1).** The classic UI is drawn
 once per game frame (30 a second); with frame interpolation on, a presenter shows each piece between two game frames at the
 image's own time (T2, `pc/docs/plans/2026-12-01-t2-display-rate.md`). Slice 1 so far: the battle numbers over the actors (damage,

@@ -459,6 +459,11 @@ int vs_battle_setTextBox(int boxId, char* str);
 int vs_battle_selectTextBox(u_char boxMask);
 
 #ifdef ROOD_PC
+/* menu_edges (pc/src/menu_edges.h): the edge text box `id` holds in 16:9: a menu's information box (box 7: its header, its text) holds the
+ * screen's left edge, under the HP strip, as in 4:3; its band still spans the view. Every other box (talk, scene message) stays where it is. */
+extern int pc_battle_field_menu_open(void);
+void pc_menu_edge_call(int edge, void (*fn)(void*), void* arg) { PC_MENU_EDGE(edge, fn(arg)); }
+int pc_menu_info_edge(int id) { return pc_menu_edges && id == 7 && pc_battle_field_menu_open() ? 1 /* PC_MENU_EDGE_LEFT */ : 0; }
 /* ui_text_layout line (pc/src/ui_text.c): each character this printer sets. */
 extern void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y,
     int next_x, int advance) __attribute__((weak));

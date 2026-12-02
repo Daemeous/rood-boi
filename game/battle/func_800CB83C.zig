@@ -8,6 +8,13 @@ const Splice = *const fn (?*const anyopaque, ?*const anyopaque, ?*const anyopaqu
 const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
 const BubbleRect = *const fn (c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
 const TextBegin = *const fn () callconv(.c) void;
+const InfoEdge = *const fn (c_int) callconv(.c) c_int;
+const EdgeCall = *const fn (c_int, *const fn (?*anyopaque) callconv(.c) void, ?*anyopaque) callconv(.c) void;
+const TextArgs = extern struct { box: *v.vs_battle_textBox, id: c_int, state: c_int, duration: c_int, scale: c_int };
+fn textBody(arg: ?*anyopaque) callconv(.c) void {
+    const a: *const TextArgs = @ptrCast(@alignCast(arg.?));
+    textDraw(a.box, a.id, a.state, a.duration, a.scale);
+}
 
 /// The packet cursor (PC_CLASSIC's first and end).
 fn cursor() ?*anyopaque {
@@ -19,8 +26,20 @@ fn classic(kind: c_int, record: ?*anyopaque, x: c_int, y: c_int, first: ?*anyopa
     if (psx.weak(Site, "pc_classic_site")) |site| site(kind, record, x, y, first, cursor());
 }
 
-/// The box's text: the typewriter once it has opened, the fixed-width font while it closes.
+/// The box's text: a menu's information box (menu_edges, pc_menu_info_edge) holds the screen's left edge with it: its packets and draw items
+/// are anchored there (pc_menu_edge_call, 5BF94.c).
 fn text(box: *v.vs_battle_textBox, id: c_int, state: c_int, duration: c_int, scale: c_int) void {
+    const edge: c_int = if (psx.weak(InfoEdge, "pc_menu_info_edge")) |e| e(id) else 0;
+    if (edge != 0) if (psx.weak(EdgeCall, "pc_menu_edge_call")) |call| {
+        var args = TextArgs{ .box = box, .id = id, .state = state, .duration = duration, .scale = scale };
+        call(edge, &textBody, &args);
+        return;
+    };
+    textDraw(box, id, state, duration, scale);
+}
+
+/// The text: the typewriter once the box has opened, the fixed-width font while it closes.
+fn textDraw(box: *v.vs_battle_textBox, id: c_int, state: c_int, duration: c_int, scale: c_int) void {
     if (state == duration + 1) {
         if (psx.weak(TextBegin, "pc_classic_text_begin")) |begin| begin();
         const first = cursor();

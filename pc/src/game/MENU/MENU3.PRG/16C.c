@@ -1545,7 +1545,7 @@ int vs_menu3_exec(u_char* state)
         int pcSlideFirst = pc_frame_count(); /* the strip slides in from the screen's left edge while `row` is not 0 (PC_ANCHOR_SLIDE) */
         /* PC_CLASSIC (classic_hook.h): the STATUS strip, from its slide and its state. */
         pc_classic_items_status_button pcStatus = { row, _statusCommandState };
-        PC_CLASSIC(PC_CLASSIC_SITE_ITEMS_STATUS_BUTTON, &pcStatus, 0, 0, {
+        PC_CLASSIC_EDGE(PC_CLASSIC_SITE_ITEMS_STATUS_BUTTON, &pcStatus, 0, 0, PC_MENU_EDGE_LEFT, {
 #endif
         vs_mainmenu_renderButtonBackground(16 - row, 38, 88, 10);
         vs_mainmenu_renderButton(buttonIdSquare, 8 - row, 36, NULL);

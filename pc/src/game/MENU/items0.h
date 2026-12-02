@@ -68,7 +68,7 @@ static void _renderItemCategory(int animationStep, int highlightSelected)
                            >= vs_battle_getMenuItem(31)->x - 12
                 ? selectedCategory
                 : -1 };
-        PC_CLASSIC(PC_CLASSIC_SITE_ITEMS_CATEGORY, &pcCategory, 0, 0, {
+        PC_CLASSIC_EDGE(PC_CLASSIC_SITE_ITEMS_CATEGORY, &pcCategory, 0, 0, PC_MENU_EDGE_LEFT, {
 #endif
 
     for (i = 0; i < 8; ++i) {

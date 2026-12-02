@@ -57,7 +57,7 @@ def open_items(out, name, wide, slide, claims=False):
     d.mkdir(parents=True)
     (d / "settings.cfg").write_text("ui_upscale mmpx\nui_text font\nui_text_layout line\nui_text_overlay auto\n"
                                     f"widescreen {int(wide)}\naspect {'16:9' if wide else '4:3'}\naa msaa2+fxaa\nmenu_fade plain\n"
-                                    f"screen_copy native\nrender_thread 2\npresent_pacing 1\nui_menus 0\ninterpolate 0\nmenu_slide {slide}\n")
+                                    f"screen_copy native\nrender_thread 2\npresent_pacing 1\nui_menus 0\ninterpolate 0\nmenu_slide {slide}\nmenu_edges 0\n")
     card = d / "card1.mcd"
     shutil.copyfile(default_card(), card)
     env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_WINDOW": "1760x1216" if wide else "960x720", "ROOD_AUDIO": "none", "ROOD_GI": "0"}

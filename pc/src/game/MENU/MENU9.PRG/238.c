@@ -1,6 +1,7 @@
 #include "common.h"
 #include "pc/src/game/spriteItem.h"
 #include "pc/src/draw_items.h"
+#include "pc/src/widescreen.h"
 #include "238.h"
 #include "pc/src/gte_value.h"
 #include "57BC.h"
@@ -1651,17 +1652,19 @@ void _renderTopMenu(int animStep)
     sprintf(sp28, "#%ld", _score);
 
 
-    vs_battle_renderTextRawColor("SCORE", (((animStep * 16) - 120) & 0xFFFF) | (16 << 16),
-        vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 0x1C);
-    vs_battle_renderTextRawColor(sp28, ((animStep * 16) & 0xFFFF) | (16 << 16),
-        vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 0x1C);
+    PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the score and rank bars hold the left edge) */
+        vs_battle_renderTextRawColor("SCORE", (((animStep * 16) - 120) & 0xFFFF) | (16 << 16),
+            vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 0x1C);
+        vs_battle_renderTextRawColor(sp28, ((animStep * 16) & 0xFFFF) | (16 << 16),
+            vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 0x1C);
 
-    _renderGradientQuad((animStep * 16) - 128, 16, 136, 12, 2);
-    vs_battle_renderTextRawColor("RISK   BREAKER   RANK",
-        (((animStep * 16) - 120) & 0xFFFF) | (184 << 16), vs_getRGB888(128, 128, 128),
-        vs_scratch.unk4 + 0x1C);
+        _renderGradientQuad((animStep * 16) - 128, 16, 136, 12, 2);
+        vs_battle_renderTextRawColor("RISK   BREAKER   RANK",
+            (((animStep * 16) - 120) & 0xFFFF) | (184 << 16), vs_getRGB888(128, 128, 128),
+            vs_scratch.unk4 + 0x1C);
 
-    _renderGradientQuad((animStep * 16) - 128, 184, 136, 12, 1);
+        _renderGradientQuad((animStep * 16) - 128, 184, 136, 12, 1);
+    });
     _renderFooterBg(236 - (animStep * 6));
 }
 

@@ -41,10 +41,10 @@ def label_edge(path):
     return int(columns.min()) if len(columns) else None, image.shape[1]
 
 
-def shot(aspect, card, out, menu=False):
+def shot(aspect, card, out, menu=False, edges=1):
     work = pathlib.Path(tempfile.mkdtemp(prefix=f"label-{aspect[0]}-", dir=out))
     (work / "prefabs").mkdir()
-    (work / "settings.cfg").write_text(f"aspect {aspect}\nui_menus 0\ninterpolate 0\n")
+    (work / "settings.cfg").write_text(f"aspect {aspect}\nui_menus 0\ninterpolate 0\nmenu_edges {edges}\n")
     env = {"ROOD_WINDOW": "1280x720" if aspect == "16:9" else "960x720", "ROOD_LIGHTS": str(work / "lights"),
            "ROOD_PREFABS": str(work / "prefabs"), "ROOD_GI": "0", "ROOD_OUT": str(work),
            "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_SCALE": "1"}
@@ -92,10 +92,15 @@ def main():
         ok = edge is not None and edge < LEFT_MAX
         print(("ok:   " if ok else "FAIL: ") + f"{aspect}: the header label's first ink column {edge} of {width} (< {LEFT_MAX})")
         failures += not ok
-    # A menu's information box (16:9): the label is above its text, in the 4:3 screen's middle, not at the view's edge.
-    edge, width = label_edge(shot("16:9", card, out, menu=True))
+    # A menu's information box (16:9): menu_edges 0, the label is above its text, in the 4:3 screen's middle; menu_edges 1 (default),
+    # both hold the view's left edge, under the HP strip, as in 4:3.
+    edge, width = label_edge(shot("16:9", card, out, menu=True, edges=0))
     ok = edge is not None and edge > 120
-    print(("ok:   " if ok else "FAIL: ") + f"16:9 menu: the information label's first ink column {edge} of {width} (> 120: with its text)")
+    print(("ok:   " if ok else "FAIL: ") + f"16:9 menu, menu_edges 0: the information label's first ink column {edge} of {width} (> 120: with its text)")
+    failures += not ok
+    edge, width = label_edge(shot("16:9", card, out, menu=True))
+    ok = edge is not None and edge < LEFT_MAX
+    print(("ok:   " if ok else "FAIL: ") + f"16:9 menu: the information label's first ink column {edge} of {width} (< {LEFT_MAX}: at the left edge)")
     failures += not ok
     print("FAIL" if failures else "PASS")
     return 1 if failures else 0

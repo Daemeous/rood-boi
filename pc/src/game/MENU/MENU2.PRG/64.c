@@ -8,6 +8,13 @@
 #include "build/assets/MENU/MENU2.PRG/battleAbilities.h"
 #include "vs_string.h"
 #include <libetc.h>
+#include "pc/src/widescreen.h"
+
+/* The button a chain / defense ability is assigned to, beside its row: it holds the edge the row holds (menu_edges). */
+static void _renderAbilityButton(enum vs_mainMenu_buttonIDs buttonId, int x, int y, u_long* before)
+{
+    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, vs_mainmenu_renderButton(buttonId, x, y, before));
+}
 
 /**
  * Prints the HP cost of an Ability using action data.
@@ -277,17 +284,17 @@ static int _abilityMenu(void)
                     ability = _unlockedChainAbilities[i];
 
                     if (vs_main_settings.mappedChainAbilities[0] == ability) {
-                        vs_mainmenu_renderButton(
+                        _renderAbilityButton(
                             buttonIdCircle, 199, i * 16 + 48, scratch);
                     }
 
                     if (vs_main_settings.mappedChainAbilities[1] == ability) {
-                        vs_mainmenu_renderButton(
+                        _renderAbilityButton(
                             buttonIdTriangle, 199, i * 16 + 48, scratch);
                     }
 
                     if (vs_main_settings.mappedChainAbilities[2] == ability) {
-                        vs_mainmenu_renderButton(
+                        _renderAbilityButton(
                             buttonIdSquare, 199, i * 16 + 48, scratch);
                     }
                 } else {
@@ -295,17 +302,17 @@ static int _abilityMenu(void)
                     ability = _unlockedDefenseAbilities[i];
 
                     if (vs_main_settings.mappedDefenseAbilities[0] == ability) {
-                        vs_mainmenu_renderButton(
+                        _renderAbilityButton(
                             buttonIdCircle, 199, i * 16 + 48, scratch);
                     }
 
                     if (vs_main_settings.mappedDefenseAbilities[1] == ability) {
-                        vs_mainmenu_renderButton(
+                        _renderAbilityButton(
                             buttonIdTriangle, 199, i * 16 + 48, scratch);
                     }
 
                     if (vs_main_settings.mappedDefenseAbilities[2] == ability) {
-                        vs_mainmenu_renderButton(
+                        _renderAbilityButton(
                             buttonIdSquare, 199, i * 16 + 48, scratch);
                     }
                 }
@@ -317,17 +324,17 @@ static int _abilityMenu(void)
                     ability = _unlockedChainAbilities[i + _firstAbility];
 
                     if (vs_main_settings.mappedChainAbilities[0] == ability) {
-                        vs_mainmenu_renderButton(
+                        _renderAbilityButton(
                             buttonIdCircle, 199, i * 16 + 48, scratch);
                     }
 
                     if (vs_main_settings.mappedChainAbilities[1] == ability) {
-                        vs_mainmenu_renderButton(
+                        _renderAbilityButton(
                             buttonIdTriangle, 199, i * 16 + 48, scratch);
                     }
 
                     if (vs_main_settings.mappedChainAbilities[2] == ability) {
-                        vs_mainmenu_renderButton(
+                        _renderAbilityButton(
                             buttonIdSquare, 199, i * 16 + 48, scratch);
                     }
                 } else {
@@ -335,17 +342,17 @@ static int _abilityMenu(void)
                     ability = _unlockedDefenseAbilities[i + _firstAbility];
 
                     if (vs_main_settings.mappedDefenseAbilities[0] == ability) {
-                        vs_mainmenu_renderButton(
+                        _renderAbilityButton(
                             buttonIdCircle, 199, i * 16 + 48, scratch);
                     }
 
                     if (vs_main_settings.mappedDefenseAbilities[1] == ability) {
-                        vs_mainmenu_renderButton(
+                        _renderAbilityButton(
                             buttonIdTriangle, 199, i * 16 + 48, scratch);
                     }
 
                     if (vs_main_settings.mappedDefenseAbilities[2] == ability) {
-                        vs_mainmenu_renderButton(
+                        _renderAbilityButton(
                             buttonIdSquare, 199, i * 16 + 48, scratch);
                     }
                 }

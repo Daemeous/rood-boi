@@ -899,6 +899,16 @@ static void graphics_panel()
                                   "(needs 2D at an opacity, above). Settings key menu_gradient.");
         }
         {
+            extern int pc_menu_edges; /* project_settings.cpp */
+            bool edges = pc_menu_edges != 0;
+            if (ImGui::Checkbox("16:9: classic menu pieces hold their screen edge", &edges))
+                pc_menu_edges = edges;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("In 4:3 every piece of a classic menu is pinned to a screen edge. On: in 16:9 each piece (a row's label and\n"
+                                  "count, the pointing hand, the HP strip, the information box) keeps its distance to that edge of the view.\n"
+                                  "Off: the 4:3 layout compressed in the middle, its bars stretched to the edges. Settings key menu_edges.");
+        }
+        {
             bool native = pc_hw_screen_copy != 0;
             if (ImGui::Checkbox("Screen copies at the target's resolution", &native))
                 pc_hw_screen_copy = native;

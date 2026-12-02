@@ -140,6 +140,13 @@ float pc_menu_fade_dip = 0.5f;
  * smooth (default): the same lines drawn as one ramp of opacity over black, the same start and end; original: the steps. Smooth
  * needs 2D at an opacity (opacity_2d, the hardware renderer): without it the steps are drawn. */
 int pc_menu_gradient = 1;
+/* quick_sort_hint: the classic quick item list (L2 + Up) shows the game's Square button and SORT (MAINMENU C48.c). */
+extern "C" int pc_quick_sort_hint;
+int pc_quick_sort_hint = 1;
+/* menu_edges (pc/src/menu_edges.h): 16:9: the classic menus' pieces hold the edge they hold in 4:3 (1, default; the text and counts of a row
+ * stay at the row's end, the hand beside it) instead of the 4:3 layout compressed in the middle with its bars stretched (0). */
+extern "C" int pc_menu_edges;
+int pc_menu_edges = 1;
 extern "C" int pc_hw_opacity_on(void) __attribute__((weak)); /* hw_registry.c */
 /* interp_ui, interp_ui_hud (T2 slice 1, pc/docs/plans/2026-12-01-t2-display-rate.md): the classic UI at the display's rate by presenters.
  * interp_ui is the master (0 | 1, default 1), interp_ui_hud the battle HUD's (the numbers over the actors: 0 | 1, default 1). Off, the
@@ -473,6 +480,7 @@ const Entry entries[] = {
     F("menu_end_fade", pc_menu_end_fade), /* 0..1: how far a menu list's end rows fade out toward the list's edge; 0 is the game's own twelve stepped lines */
     F("menu_end_fade_length", pc_menu_end_fade_length), /* the lines (of 240) that take to fade out (the row is 12 high) */
     I("menu_slide", pc_menu_slide), /* 16:9: the menus' rows slide in from the view's edges (1) or from the 4:3 screen's (0, the original's clip) */
+    I("menu_edges", pc_menu_edges), /* 16:9: the classic menus' rows, hand, panels and information box hold the edge they hold in 4:3 (1) or the 4:3 layout is compressed in the middle (0) */
     I("qol_confirm_cross", pc_qol_confirm_cross),
     I("qol_field_cross_attack", pc_qol_field_cross_attack),
     I("qol_storage_anywhere", pc_qol_storage_anywhere),
@@ -525,6 +533,7 @@ const Entry entries[] = {
     F("ui_prompt_tracking", pc_ui_prompt_tracking), /* em */
     I("skip_intro", pc_skip_intro),
     I("ui_menus", pc_ui_menus),
+    I("quick_sort_hint", pc_quick_sort_hint),
     I("hud_classic_override", pc_hud_classic_override), /* HUD claims honoured with ui_menus 0 too (hud.h) */
     /* the classic look drawn in Lua per kind (a claim made for the classic flavour: rood.classic; hud.h);
      * on for the kinds through the parity gate (pc/src/classic/classic_parity.h) */

@@ -6,6 +6,13 @@ const c = @import("c_5BF94");
 const sprite_item = @import("common").sprite_item;
 
 const Smooth = *const fn () callconv(.c) c_int;
+const InfoEdge = *const fn (c_int) callconv(.c) c_int;
+const EdgeCall = *const fn (c_int, *const fn (?*anyopaque) callconv(.c) void, ?*anyopaque) callconv(.c) void;
+const Header = extern struct { y: c_int, flags: c_uint };
+fn drawHeader(arg: ?*anyopaque) callconv(.c) void {
+    const h: *const Header = @ptrCast(@alignCast(arg.?));
+    c.func_800CD0FC(h.y, h.flags);
+}
 
 /// The fade's `count` lines as two textured Gouraud quads (the sprites' two pieces: the screen's first 256 columns and last 64, a page
 /// apart), their brightness running down them: line i of the game's is (count - i) / (count + 1) of the screen copy, so it is
@@ -94,7 +101,14 @@ pub fn func_800CD158(id: c_int) callconv(.c) void {
             sprite_item.tileFlat(ot, false, 0, y << 16, (0xF00000 -% (y << 16)) | 320);
         }
         if (box.state == @as(c_int, box.unk22) + 1) {
-            c.func_800CD0FC(y -% 7, @bitCast(@as(c_int, psx.getBits(&box.flags, "unk0_8")) - 1));
+            // menu_edges: a menu's information box (box 7) holds the screen's left edge with its header (pc_menu_info_edge, 5BF94.c).
+            const header = Header{ .y = y -% 7, .flags = @bitCast(@as(c_int, psx.getBits(&box.flags, "unk0_8")) - 1) };
+            const infoEdge: c_int = if (psx.weak(InfoEdge, "pc_menu_info_edge")) |e| e(id) else 0;
+            if (infoEdge != 0 and psx.weak(EdgeCall, "pc_menu_edge_call") != null) {
+                psx.weak(EdgeCall, "pc_menu_edge_call").?(infoEdge, &drawHeader, @constCast(&header));
+            } else {
+                drawHeader(@constCast(&header));
+            }
         }
     }
 }
