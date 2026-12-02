@@ -90,7 +90,11 @@ def run(args, out, card):
     from PIL import Image
     settings = out / "settings.cfg"
     settings.write_text("aspect 4:3\n")
-    env = {"ROOD_WINDOW": "960x720", "ROOD_SETTINGS": str(settings)}
+    # nothing of this machine's (the lights, prefabs, plugins, baked maps and window layout change the ground behind the labels, so the
+    # mean change below read 11.6 in a tree with no pc/user and 13.2 under run.py, which isolates them the same way)
+    env = {"ROOD_WINDOW": "960x720", "ROOD_SETTINGS": str(settings), "ROOD_LIGHTS": str(out / "lights"), "ROOD_PREFABS": str(out / "prefabs"),
+           "ROOD_PLUGINS": str(out / "plugins"), "ROOD_PLUGIN_DATA": str(out / "plugin_data"), "ROOD_MATERIALS_BAKED": str(out / "baked"),
+           "ROOD_IMGUI_INI": str(out / "imgui.ini")}
     failures = []
 
     def check(ok, message):
