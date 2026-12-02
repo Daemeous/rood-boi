@@ -3910,8 +3910,7 @@ static void side_paint_primitive(int x0, int y0, int x1, int y1, unsigned code, 
 }
 static int widescreen_screen_upload(int x, int y, int w, int h);
 /* Native VRAM rectangle (already written by the CPU) into the scaled target. */
-/* apply_scale's whole-image upload: the new targets get the picture memory, and the textures are left as they were: fed to the
- * texture store again as one upload, a save point's column blinked out for seconds at a time as its texture scrolled. */
+/* apply_scale's whole-image upload: the new targets get the picture memory; the textures are as they were (not fed to the store again). */
 static int refill_targets;
 void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels)
 { PC_HW_METER(upload);
@@ -4820,10 +4819,9 @@ static int draw_translucent(GLuint fbo, uint32_t list, int first, int count, con
     memcpy(target.clip, clip, sizeof target.clip);
     target.ox = ox, target.oy = oy;
     target.window = window;
-    if (tex_list_pure(list)) /* (as draw_native: its translucent polygons read the resources too, a replay's as well) */
-        target.window |= WINDOW_RESOURCE, ++tex_stat_tlists[0];
-    else
-        ++tex_stat_tlists[1];
+    /* (The VRAM image, not the resources, unlike draw_native: a save point's column on a page the game rewrites every few ticks drew thin
+     * or not at all for seconds through them, with every resource equal to the image. Until that is explained its picture is this one.) */
+    ++tex_stat_tlists[1];
     target.mask_set = mask;
     target.vram = native_texture;
     target.perspective = pc_hw_draw_perspective;
