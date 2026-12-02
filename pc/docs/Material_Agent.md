@@ -43,7 +43,7 @@ The model asked for in the trial (`gpt-6.2-sol`, the one in `~/.codex/config.tom
 
 `apply` computes each layer's mask in Python (`layer_mask`), then in a studio on `STAGING/{stacks,materials,catalog.json}` makes a layer for each plan entry (name, an ID colour), paints the mask with `paint texels`, applies the preset and the value overrides (`set attr flat`, `set emissive_rgb`) and bakes; it refuses a page that is not the one the plan was made for. `STAGING/applied.json` has the layers, the texels in them and the colours in no layer. One staging tree for each weapon/material: a weapon's two materials share the model's stack key.
 
-`sheet` renders each staging tree twice on the strips look from two angles, the pictures' own framing: before (no stack, no catalog entry) and after (the baked maps and catalog entry alone, an empty stacks tree), and lists each layer's name, colours, preset, overrides, confidence and reason, then Codex's `unclear` notes.
+`sheet` renders each staging tree twice on the strips look (its own dark surround, so polished metal has the softboxes to mirror; only the pictures for Codex use a black backdrop, for cropping) from two angles, the pictures' own framing: before (no stack, no catalog entry) and after (the baked maps and catalog entry alone, an empty stacks tree), and lists each layer's name, colours, preset, overrides, confidence and reason, then Codex's `unclear` notes.
 
 ## Hints (glow and special parts)
 

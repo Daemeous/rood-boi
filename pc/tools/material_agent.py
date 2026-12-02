@@ -958,8 +958,7 @@ def render_views(staging, source, item, number, baked, binary):
     kw = dict(stacks=work / "no-stacks", maps=staging / "materials", catalog=staging / "catalog.json") if baked else dict(stacks=work / "stacks", maps=work / "materials", catalog=work / "catalog.json")
     with Studio(work, binary=binary, **kw) as s:
         s.summon(item, number, open_stack=False)
-        s.call(action="look", name="strips")
-        s.call(action="backdrop", mode="solid", preset="black")
+        s.call(action="look", name="strips")  # the look's own dark surround, not a black backdrop: polished metal needs something to mirror
         for name in SHEET_VIEWS:
             f = frames[name]
             s.call(action="camera", frame=True)
