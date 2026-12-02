@@ -106,6 +106,7 @@ typedef struct { int mode, step, lit; } pc_classic_menu_tabs;
 typedef struct {
     int row, kind, enabled, focused, index, x, right, lit, other, gap, bar_colour, bar_width, fill, link, upper,
         window_x, y;
+    int edge; /* the edge the row holds in 16:9 (menu_edges.h PC_MENU_EDGE_*): its value holds the same */
     const char *value, *on, *off, *label;
 } pc_classic_option_value;
 #define PC_CLASSIC_SITE_OPTION_VALUE 28

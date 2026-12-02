@@ -146,7 +146,7 @@ typedef struct {
                                                                   * menu_cursor: step, colour; menu_tabs: mode, step, lit */
     unsigned char menu_item[0x48]; /* menu_row: a copy of its record (vs_battle_menuItem_t) before the emit */
     int opt_row, opt_kind, opt_enabled, opt_focused, opt_index, opt_right, opt_lit, opt_other, opt_gap, opt_bar_colour,
-        opt_bar_width, opt_fill, opt_link, opt_upper, opt_window_x; /* option_value: pc_classic_option_value's (call_x
+        opt_bar_width, opt_fill, opt_link, opt_upper, opt_window_x, opt_edge; /* option_value: pc_classic_option_value's (call_x
                                                                     * the column's x, call_y the row's y) */
     char opt_value[64], opt_on[24], opt_off[24], opt_label[96];
     struct { /* equip_stats: pc_classic_equip_stats's (classic_hook.h) */

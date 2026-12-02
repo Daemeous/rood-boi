@@ -54,6 +54,8 @@
 #include "../quit_options.h"
 #include "../host_format.h" /* pc_format, pc_log_line, pc_host_seconds */
 #include "../classic/classic_hook.h"
+#include "../menu_edges.h"
+#include "../widescreen.h"
 #include <libetc.h>
 #include <string.h>
 
@@ -525,12 +527,18 @@ static void draw_values(void)
         if (right > 316 + item->x - style(PC_STYLE_ROW_X))
             right = 316 + item->x - style(PC_STYLE_ROW_X);
         c = r.row.enabled ? style(PC_STYLE_LIT) : 3;
+        /* the edge its row holds (menu_edges.h); a note has no bar (its row is 0 wide): the column's */
+        int column = style(PC_STYLE_ROW_X);
+        int edge = r.row.kind == PC_UI_SET_NOTE
+                       ? pc_menu_edges_held() ? pc_menu_edge_of(column, column + style(PC_STYLE_ROW_W)) : PC_MENU_EDGE_GAME
+                       : pc_menu_row_edge(ROW_BASE + i, item);
         /* PC_CLASSIC (classic_hook.h): the row's value as drawn below, from what it is drawn from */
         pc_classic_option_value value = { abs, r.row.kind, r.row.enabled, abs == S.cursor && r.row.enabled,
             r.row.index, x, right, c, r.row.enabled ? style(PC_STYLE_OTHER) : 3, style(PC_STYLE_TOGGLE_GAP),
             style(PC_STYLE_BAR_COLOUR), style(PC_STYLE_BAR_WIDTH), 0, r.row.enabled && r.link >= 0,
-            style(PC_STYLE_UPPERCASE), item->x, y, r.row.value, "On", "Off", r.row.label };
+            style(PC_STYLE_UPPERCASE), item->x, y, edge, r.row.value, "On", "Off", r.row.label };
         void* first = vs_scratch.unk0;
+        int first_item = pc_frame_count();
         if (r.row.kind == PC_UI_SET_TOGGLE) {
             pc_ui_settings_catalog_choice(r.catalog, 1, &value.on, NULL);
             pc_ui_settings_catalog_choice(r.catalog, 0, &value.off, NULL);
@@ -586,9 +594,15 @@ static void draw_values(void)
         default:
             break;
         }
+        void* last = vs_scratch.unk0;
+        if (value.edge && pc_menu_edges && pc_hw_anchor_packets) { /* (with its row: menu_edges.h) */
+            int anchor = value.edge == PC_MENU_EDGE_LEFT ? PC_ANCHOR_LEFT_EDGE : PC_ANCHOR_RIGHT_EDGE;
+            pc_hw_anchor_packets(first, last, anchor);
+            pc_frame_anchor(first_item, pc_frame_count(), anchor);
+        }
         if (pc_classic_site)
             pc_classic_site(PC_CLASSIC_SITE_OPTION_VALUE, &value, value.x, y, first,
-                vs_scratch.unk0);
+                last);
     }
 }
 

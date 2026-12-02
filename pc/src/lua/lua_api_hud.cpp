@@ -2019,6 +2019,11 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         set_bool(L, "link", f.opt_link != 0);
         set_bool(L, "upper", f.opt_upper != 0);
         set_int(L, "window_x", f.opt_window_x);
+        { // the edge its row holds in 16:9 (menu_edges): the value holds the same
+            static const char* const edges[] = { "game", "left", "right" };
+            lua_pushstring(L, edges[f.opt_edge >= 0 && f.opt_edge < 3 ? f.opt_edge : 0]);
+            lua_setfield(L, -2, "edge");
+        }
         lua_pushstring(L, f.opt_value);
         lua_setfield(L, -2, "value");
         lua_pushstring(L, f.opt_on);

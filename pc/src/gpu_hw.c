@@ -3910,6 +3910,9 @@ static void side_paint_primitive(int x0, int y0, int x1, int y1, unsigned code, 
 }
 static int widescreen_screen_upload(int x, int y, int w, int h);
 /* Native VRAM rectangle (already written by the CPU) into the scaled target. */
+/* apply_scale's whole-image upload: the new targets get the picture memory, and the textures are left as they were: fed to the
+ * texture store again as one upload, a save point's column blinked out for seconds at a time as its texture scrolled. */
+static int refill_targets;
 void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels)
 { PC_HW_METER(upload);
     if (!pc_hw_active && pc_hw_store && w > 0 && h > 0) {
@@ -3918,7 +3921,8 @@ void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels)
     }
     if (!pc_hw_active || w <= 0 || h <= 0)
         return;
-    rvram_put(x, y, w, h, pixels); /* the stream's upload event */
+    if (!refill_targets)
+        rvram_put(x, y, w, h, pixels); /* the stream's upload event */
     flush();
     overlay_bake_rect(x, y, x + w, y + h);
     if (ms_scope == target_fbo)
@@ -4200,7 +4204,9 @@ static int apply_scale(int scale)
         pc_vk_hw_resize(scale);
         forget_recordings();
         mark_dirty_tiles(0xffffffffu);
+        refill_targets = 1;
         pc_hw_upload(0, 0, 1024, 512, NULL);
+        refill_targets = 0;
         fprintf(stderr, "[gpu] internal resolution %dx\n", scale);
         return scale;
     }
@@ -4243,7 +4249,9 @@ static int apply_scale(int scale)
     forget_recordings();
     gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
     mark_dirty_tiles(0xffffffffu);
+    refill_targets = 1;
     pc_hw_upload(0, 0, 1024, 512, NULL);
+    refill_targets = 0;
     fprintf(stderr, "[gpu] internal resolution %dx\n", scale);
     return scale;
 }

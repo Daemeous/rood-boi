@@ -865,7 +865,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
         f->opt_row = v->row, f->opt_kind = v->kind, f->opt_enabled = v->enabled, f->opt_focused = v->focused;
         f->opt_index = v->index, f->opt_right = v->right, f->opt_lit = v->lit, f->opt_other = v->other;
         f->opt_gap = v->gap, f->opt_bar_colour = v->bar_colour, f->opt_bar_width = v->bar_width, f->opt_fill = v->fill;
-        f->opt_link = v->link, f->opt_upper = v->upper, f->opt_window_x = v->window_x;
+        f->opt_link = v->link, f->opt_upper = v->upper, f->opt_window_x = v->window_x, f->opt_edge = v->edge;
         f->call_x = v->x, f->call_y = v->y;
         f->x = v->x, f->y = v->y, f->w = v->right - v->x, f->h = 12;
         append(f->opt_value, f->opt_value + sizeof f->opt_value, v->value ? v->value : "");

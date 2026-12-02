@@ -10,6 +10,7 @@ From a copy of the card, in the save room, ui_menus 0 (the game's own screens), 
   - the Items menu's information box: its label (INFORMATION) keeps its 4:3 distance to the LEFT edge likewise
   - the Items menu's tab arrows (a coloured arrow at the screen's left) likewise
   - 4:3: menu_edges 0 and 1 draw the same pictures (pixel for pixel)
+  - our Options pages (Graphics): a row's value keeps its distance to its label with menu_edges 1 and 0, the plugin on and off
   - the plugin off (the game's own drawing: ROOD_PLUGINS empty) places the rows and the information box as the plugin does
 Distances are the first / last ink column of a band of rows, in game pixels (320 across the 4:3 screen).
 --out keeps the screenshots (game imagery: keep it out of git)."""
@@ -29,6 +30,7 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
+from options_classic_smoke import OPTION_COMMAND, VANILLA_ROWS  # noqa: E402
 from menu_nav import top_command  # noqa: E402
 
 failures = []
@@ -177,6 +179,47 @@ def slide(out, card):
           f"slide: the hand rests beside the rows ({yellow.max() * s if len(yellow) else None} of the rows at {rest_x})")
 
 
+def options(out, name, card, plugins):
+    """16:9, our Graphics page: per row the game pixels from the label's first light to the value's (yellow), menu_edges 1 and 0."""
+    g = launch(out, name, True, card, plugins)
+    gaps = {}
+
+    def wait(screen):
+        for _ in range(400):
+            o = g.call("options")["classic"]
+            if o["screen"] == screen and o["ready"]:
+                return o
+            g.run(1)
+        raise AssertionError(f"options screen {screen}")
+    try:
+        g.press("triangle", vsyncs=3, settle=30)
+        top_command(g, OPTION_COMMAND)
+        g.press("circle", vsyncs=2, settle=40)
+        index = VANILLA_ROWS + wait("list")["entries"].index("rood.options/graphics")
+        for _ in range(40):
+            if wait("list")["list_focus"] == index:
+                break
+            g.press("down", vsyncs=2, settle=4)
+        g.press("circle", vsyncs=2, settle=40)
+        wait("page")
+        g.run(20)
+        for edges in (1, 0):
+            g.call("settings", apply=f"menu_edges {edges}")
+            g.run(8)
+            image = shot(g, out / name / f"graphics_{edges}.png")
+            s = gp(image)
+            for row in range(1, 7):  # (not the focused one: the hand is yellow)
+                band = image[int((58 + 17 * row) / s):int((68 + 17 * row) / s)]
+                half = band.shape[1] * 0.25
+                white = np.nonzero((band.min(axis=2) > 170).any(axis=0))[0]
+                yellow = np.nonzero(((band[..., 0] > 180) & (band[..., 1] > 170) & (band[..., 2] < 110)).any(axis=0))[0]
+                white, yellow = white[white > half], yellow[yellow > half]
+                gaps[edges, row] = (yellow[0] - white[0]) * s if len(white) and len(yellow) else None
+    finally:
+        g.close()
+    return gaps
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
@@ -226,6 +269,11 @@ def main():
     on, off = fixed(out, "n43_on", 1, args.card), fixed(out, "n43_off", 0, args.card)
     for key in ("command", "items"):
         check(np.array_equal(on[key], off[key]), f"4:3: {key} identical with menu_edges 0 and 1")
+    for tag, plugins in (("plugin", True), ("game's own", False)):
+        gaps = options(out, f"options_{'plugin' if plugins else 'game'}", args.card, plugins)
+        rows = [r for r in range(1, 7) if gaps[1, r] is not None and gaps[0, r] is not None]
+        check(len(rows) >= 4 and all(abs(gaps[1, r] - gaps[0, r]) <= 3 for r in rows),
+              f"{tag}: Options > Graphics: the values stay beside their labels ({[(round(gaps[1, r]), round(gaps[0, r])) for r in rows]})")
     slide(out, args.card)
     print("FAIL: " + "; ".join(failures) if failures else "PASS: menu_edges")
     return 1 if failures else 0

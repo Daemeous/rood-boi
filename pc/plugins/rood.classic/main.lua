@@ -382,7 +382,7 @@ local function make_look()
     -- Our Option pages' value column (pc/src/ui/classic_options.c's draws: the game's menu font and gauge; its
     -- numbers are rood.options' M.style, read as the page draws them): ON / OFF, a choice between arrows, a
     -- slider's gauge and value, a binding's or an info's text, a link's arrow, a note.
-    option_value = { place = { anchor = "game", dx = 0, dy = 0 }, arrow_gap = 2, note_x = 6, bar_room = 8 },
+    option_value = { place = { anchor = "edges", dx = 0, dy = 0 }, arrow_gap = 2, note_x = 6, bar_room = 8 },
     -- The Items screen's own panels (MENU3). The category icons (items0.h _renderItemCategory): eight 16 x 16 icons
     -- from x = left + ((i + 1) % 8) * gap (the Manage page's first), at the loop's step (y); the selected one in
     -- `lit` CLUT, the others `dim`; with the highlight on, the selected one raised to `raised_y` (unk8) or handed to
@@ -1248,7 +1248,7 @@ M.draw.option_value = function(e, d)
   local dx, dy = l.place.dx, l.place.dy
   local x, y, right, up = e.call_x + dx, e.call_y + dy, e.option.right + dx, { upper = e.option.upper }
   local k = o.kind
-  d.anchor(anch(l.place.anchor))
+  d.anchor(anch(l.place.anchor, o.edge))
   if k == "toggle" then
     local off_x = x + d.option_width(o.on, up) + o.gap
     d.option_text(o.off, off_x, y, o.index == 0 and o.lit or o.other, up)
