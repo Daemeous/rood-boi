@@ -135,7 +135,16 @@ int pc_menu_fade = 1;
  * VRAM as it was (ps1; gpu_hw.c; ROOD_SCREEN_COPY overrides it). */
 extern "C" int pc_hw_screen_copy;
 float pc_menu_fade_dip = 0.5f;
+/* menu_gradient smooth | original: the fading edge of the battle's text boxes (the scene message "No target in range!" and the like,
+ * BATTLE func_800CD158) is a few lines of the frame darkened one step to a line, which at a higher resolution is a stair of bands.
+ * smooth (default): the same lines drawn as one ramp of opacity over black, the same start and end; original: the steps. Smooth
+ * needs 2D at an opacity (opacity_2d, the hardware renderer): without it the steps are drawn. */
+int pc_menu_gradient = 1;
 extern "C" int pc_hw_opacity_on(void) __attribute__((weak)); /* hw_registry.c */
+extern "C" int pc_menu_gradient_smooth(void)
+{
+    return pc_menu_gradient && pc_hw_opacity_on && pc_hw_opacity_on();
+}
 /* The plain fade at a step of the game's (1..15 of 16: the main menu's _renderBackground, and the classic Lua's menu_background):
  * 1 and the opacity (0..256) of the black tile over the field (dim) and of the menu's picture (open) at this step; 0 when the
  * game's own cross-fade runs (menu_fade original, or no 2D at an opacity: the null renderer, opacity_2d 0). */
@@ -699,6 +708,15 @@ int apply_line(const char* line, int* scale, bool now)
             pc_menu_fade = 1;
         return 1;
     }
+    if (!strcmp(key, "menu_gradient")) { /* original | smooth (or 0 / 1) */
+        char name[32] = "";
+        sscanf(rest, "%31s", name);
+        if (!strcmp(name, "original") || !strcmp(name, "0"))
+            pc_menu_gradient = 0;
+        else if (!strcmp(name, "smooth") || !strcmp(name, "1"))
+            pc_menu_gradient = 1;
+        return 1;
+    }
     if (!strcmp(key, "gameplay_walls")) { /* original | smart (or 0 / 1) */
         char name[32] = "";
         sscanf(rest, "%31s", name);
@@ -1030,6 +1048,7 @@ extern "C" void pc_settings_write(FILE* f)
     fprintf(f, "ui_bubbles %s\n", pc_ui_bubbles_names[pc_ui_bubbles ? 1 : 0]);
     pc_button_prompts_settings_write(f);
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
+    fprintf(f, "menu_gradient %s\n", pc_menu_gradient ? "smooth" : "original");
     fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");
     fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls ? "smart" : "original");
     pc_occlusion_settings_write(f);

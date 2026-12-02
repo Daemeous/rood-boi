@@ -1705,6 +1705,18 @@ it was. Without 2D at an opacity (the null renderer, `opacity_2d 0`) the
 original runs. Dev tools panel (Graphics), settings RPC (`menu_fade`,
 `menu_fade_dip`). Test: `pc/tests/menu_fade_smoke.py`.
 
+**Text box fade (`menu_gradient smooth | original`, default smooth).** The battle's
+text boxes (the scene message "No target in range!" / "This command cannot be used
+when Silenced." with its CAUTION header, and the other bands across the top or bottom
+of the screen drawn by `func_800CD158`: the name window's, a talk box's) end in a fade of
+the frame to black: up to 16 one-line copies of the screen, each one step darker. At a
+higher internal resolution each step is a hard band. `smooth` draws the same lines whole
+over a black tile and runs their opacity down them as one ramp (`pc_frame_fade`, one
+value to a vertex): the same start, end and extent, no steps. `original` is the game's
+steps as they were. Needs 2D at an opacity (`opacity_2d`, the hardware renderer): the
+null renderer and `opacity_2d 0` draw the steps. Dev tools panel (Graphics), settings
+RPC (`menu_gradient`). Test: `pc/tests/menu_gradient_smoke.py`.
+
 **Screen copies (`screen_copy native | ps1`, default native).** A sprite that samples a
 frame buffer as a 16-bit texture (the menus' blend with the previous screen, the feathers
 and rows the menus and the battle text bands darken from the frame, the map's darkening and

@@ -871,6 +871,17 @@ static void graphics_panel()
             }
         }
         {
+            extern int pc_menu_gradient; /* project_settings.cpp */
+            static const char* gradients[] = { "Original", "Smooth" };
+            ImGui::SetNextItemWidth(120);
+            if (ImGui::Combo("Text box fade", &pc_menu_gradient, gradients, 2))
+                pc_menu_gradient = pc_menu_gradient != 0;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("The fading edge of the battle's text boxes. Original: the game's lines, one step\n"
+                                  "darker each (bands at a higher resolution). Smooth: the same fade as one ramp\n"
+                                  "(needs 2D at an opacity, above). Settings key menu_gradient.");
+        }
+        {
             bool native = pc_hw_screen_copy != 0;
             if (ImGui::Checkbox("Screen copies at the target's resolution", &native))
                 pc_hw_screen_copy = native;

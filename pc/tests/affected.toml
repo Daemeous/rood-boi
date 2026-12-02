@@ -234,6 +234,11 @@ paths = ["pc/src/project_settings.cpp"]
 suites = ["system_settings_smoke", "ui_system_smoke", "options_*", "window_mode_smoke", "tunables_smoke", "vsync_row_smoke",
           "camera_options_smoke", "analog_move_smoke", "skip_intro_smoke", "rpc_smoke"]
 
+# ---- the battle text boxes' fading edge (menu_gradient) ----
+[[rule]]
+paths = ["game/battle/func_800CD158.zig", "game/battle/func_800CD0FC.zig"]
+suites = ["menu_gradient_smoke", "battle_message_label_smoke", "text_fade_smoke", "classic_hud_smoke"]
+
 # ---- sound ----
 [[rule]]
 paths = ["pc/src/audio*"]
