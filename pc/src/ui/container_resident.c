@@ -16,6 +16,7 @@ static pc_store staged; /* what the container menu made, until the save that car
 static int have_staged;
 static int pending;               /* a package filled from the store: its section's digest, for the sidecar */
 static unsigned long long pending_digest;
+static const pc_store* pending_store; /* the store the package was filled from (the bigger bag adds to a copy) */
 
 static void key_now(void)
 {
@@ -68,6 +69,7 @@ pc_store* pc_resident_save_begin(void) { return have_staged ? &staged : pc_resid
 void pc_resident_save_fill(pc_store* s, void* section)
 {
     pc_store_to_card(s, section);
+    pending_store = s;
     pending_digest = pc_store_digest(section);
     pending = 1;
 }
@@ -84,7 +86,7 @@ void pc_resident_saved(int port, int file)
     }
     /* the image just written was packaged from the store (rekeyed after the package) */
     if (pending && s->valid && pc_memory_card_sidecar_path(port, file, path, sizeof path))
-        pc_store_write_sidecar(s, pending_digest, path);
+        pc_store_write_sidecar(pending_store ? pending_store : s, pending_digest, path);
     pending = 0;
 }
 
