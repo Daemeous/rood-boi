@@ -10,7 +10,8 @@
 
 enum { WEAPON, BLADE, GRIP, SHIELD, ARMOR, GEM, MISC };
 
-static const int bag_caps[7] = { 8, 16, 16, 8, 16, 48, 64 };
+static const int bag_caps[7] = { VS_INVENTORY_WEAPONS, VS_INVENTORY_BLADES, VS_INVENTORY_GRIPS,
+    VS_INVENTORY_SHIELDS, VS_INVENTORY_ARMOR, VS_INVENTORY_GEMS, VS_INVENTORY_MISC }; /* {8, 16, 16, 8, 16, 48, 64} */
 static const size_t rec_size[7] = { sizeof(vs_main_inventoryWeapon), sizeof(vs_main_inventoryBlade),
     sizeof(vs_main_inventoryGrip), sizeof(vs_main_inventoryShield), sizeof(vs_main_inventoryArmor),
     sizeof(vs_main_inventoryGem), sizeof(vs_main_inventoryMisc) };
