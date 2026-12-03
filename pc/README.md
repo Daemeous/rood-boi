@@ -1729,8 +1729,16 @@ by where it rested, and the hand by the row it points at); the other pieces name
 (`"edge_left"`, `"edge_right"`, `"edges"` for a record's own `edge`: a row's, the hand's, the
 information box's text) and the game's own drawing. A menu's information box (its header and text)
 holds the left edge, its band still spans the view; dialogue and speech boxes and the field's
-scene message do not move. Dev tools panel (Graphics, beside Text box fade), settings RPC
-(`menu_edges`). Test: `pc/tests/menu_edges_smoke.py`.
+scene message do not move. The file menu (MENU7: Data's SAVE and LOAD; the title's copy of it: LOAD)
+draws at once (`DrawPrim`, no ordering table), so there a piece is drawn held to its edge
+(`PC_MENU_EDGE_NOW`, the classic look's `d.edge`): the card and command bars that slide in from the
+right edge, the Yes / No bars from the left edge and the caution and message hold their edge, a
+file's panel and its picture span the screen and stay the game's. The rename grid holds the left
+edge for its commands and the right for the name and the table (the hand in the table as well), and
+MENUF's time attack results the left for the rating and time, the right for the stored times
+(the PRESS BUTTON prompt of its screens slides in from the right edge); the other MENUF screens are
+centred compositions and stay the game's. Dev tools panel (Graphics, beside Text box fade), settings RPC
+(`menu_edges`). Tests: `pc/tests/menu_edges_smoke.py`, `pc/tests/menu_edges_screens_smoke.py`.
 
 **Classic UI at the display's rate (`interp_ui 0 | 1` default 1, `interp_ui_hud 0 | 1` default 1, `ui_phases 0 | 2..16` default 0, auto: four for each image a vsync can show).** The classic
 UI is drawn once per game frame (30 a second); with frame interpolation on, a classic piece is drawn again by its own draw function

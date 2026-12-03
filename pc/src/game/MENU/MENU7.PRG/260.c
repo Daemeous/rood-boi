@@ -1869,11 +1869,13 @@ static void _pcFileElement(fileMenuElements_t* element)
     static pc_classic_file_element record;
     saveFileInfo_t* info;
     int slot;
+    int edge = pc_menu_file_element_edge(element->slotId, element->x, element->w);
     if (_pcNoDraw || !pc_classic_immediate_begin) {
-        _drawFileMenuElement(element);
+        PC_MENU_EDGE_NOW(edge, _drawFileMenuElement(element));
         return;
     }
     memset(&record, 0, sizeof record);
+    record.edge = pc_menu_edges ? edge : 0;
     record.id = element - _fileMenuElements;
     record.inner = element->innertextBlendFactor;
     record.arrow = _pcArrowState ? *_pcArrowState : 0;
@@ -1918,7 +1920,7 @@ static void _pcFileElement(fileMenuElements_t* element)
         memcpy(record.cluts, _mcData->locationCluts, sizeof record.cluts);
     }
     pc_classic_immediate_begin(PC_CLASSIC_SITE_FILE_ELEMENT);
-    _drawFileMenuElement(element);
+    PC_MENU_EDGE_NOW(edge, _drawFileMenuElement(element));
     record.x = element->x;
     record.y = element->y;
     record.w = element->w;
@@ -1947,10 +1949,25 @@ static void _pcFileMenuBegin(int part)
     _pcFileMenu.arrow = _pcArrowState ? *_pcArrowState : 0;
     pc_classic_immediate_begin(PC_CLASSIC_SITE_FILE_MENU);
 }
+/* menu_edges: the edge the hand holds, that of the Yes / No bar it points at (the files' hand stays the game's with their panels). */
+static int _pcHandEdge(void)
+{
+    int hy = _selectCursorXy >> 16, best = PC_MENU_EDGE_GAME, nearest = 13, i;
+    for (i = 3; i < 5; ++i) {
+        int d = hy - (_fileMenuElements[i].y + 6);
+        d = d < 0 ? -d : d;
+        if (_fileMenuElements[i].state != fileMenuElementStateInactive && d < nearest) {
+            nearest = d;
+            best = pc_menu_file_element_edge(_fileMenuElements[i].slotId, _fileMenuElements[i].x, _fileMenuElements[i].w);
+        }
+    }
+    return best;
+}
 static void _pcFileMenuEnd(int framebuf)
 {
     if (!_pcFileMenuOn)
         return;
+    _pcFileMenu.hand_edge = pc_menu_edges ? _pcHandEdge() : 0;
     _pcFileMenu.x = framebuf != 0 ? 320 : 0;
     _pcFileMenu.cursor_xy = _selectCursorXy;
     _pcFileMenu.fade = _fileMenuScreenFade;
@@ -2060,8 +2077,9 @@ static void _drawFileMenu(int framebuf)
         _drawSprt(vs_getXY(256, 187 - i), (187 - i) << 8, vs_getWH(64, 1),
             (((int)(x + new_var)) >> 6) | (((4 - i) << 21) | new_var));
     }
-    _drawSprt(vs_getXY(10, 181), vs_getUV0Clut(64, 145, 848, 223), vs_getWH(33, 7),
-        getTPage(clut4Bit, semiTransparencyHalf, 768, 0)); // "Caution"
+    PC_MENU_EDGE_NOW(PC_MENU_EDGE_LEFT, /* (the caution and the message hold the left edge) */
+        _drawSprt(vs_getXY(10, 181), vs_getUV0Clut(64, 145, 848, 223), vs_getWH(33, 7),
+            getTPage(clut4Bit, semiTransparencyHalf, 768, 0))); // "Caution"
     {
         int first = vs_now_begin();
         DrawSync(0);
@@ -2069,9 +2087,10 @@ static void _drawFileMenu(int framebuf)
         vs_now_end(first); // Message dialog background
     }
     if (_selectCursorXy != 0) {
-        _drawSprt(_selectCursorXy, vs_getUV0Clut(32, 48, 896, 223), vs_getWH(16, 16),
-            (_cursorFileOpSaturation[_selectCursorColor] << 16)
-                | getTPage(clut4Bit, semiTransparencyHalf, 768, 0));
+        PC_MENU_EDGE_NOW(_pcHandEdge(),
+            _drawSprt(_selectCursorXy, vs_getUV0Clut(32, 48, 896, 223), vs_getWH(16, 16),
+                (_cursorFileOpSaturation[_selectCursorColor] << 16)
+                    | getTPage(clut4Bit, semiTransparencyHalf, 768, 0)));
         _selectCursorColor = (_selectCursorColor + 1) & 0xF;
         if (vs_main_buttonsPressed.all & PADRup) {
             vs_main_playSfxDefault(0x7E, VS_SFX_INVALID);
@@ -2080,7 +2099,7 @@ static void _drawFileMenu(int framebuf)
         _selectCursorColor = 0;
     }
     if (_memoryCardMessage != 0) {
-        _printString(_memoryCardMessage, 16, 192, 0);
+        PC_MENU_EDGE_NOW(PC_MENU_EDGE_LEFT, _printString(_memoryCardMessage, 16, 192, 0));
     }
     if (_fileMenuScreenFade != 0) {
         int first = vs_now_begin();

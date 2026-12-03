@@ -87,9 +87,23 @@ extern int pc_menu_edges; /* project_settings.cpp */
             __VA_ARGS__; \
         } \
     } while (0)
+/* PC_MENU_EDGE for what is drawn at once (DrawPrim: MENU7's file menu, the title's copy of it): no packet or draw item stays to
+ * anchor, so what the statements draw is held to the edge as it is drawn (draw_items.c pc_frame_immediate_hold). */
+#define PC_MENU_EDGE_NOW(edge, ...) \
+    do { \
+        int pc_edge_side = pc_menu_edges ? (edge) : 0; \
+        if (pc_edge_side) { \
+            pc_frame_immediate_hold(pc_edge_side == 1 ? PC_ANCHOR_LEFT_EDGE : pc_edge_side == 2 ? PC_ANCHOR_RIGHT_EDGE : PC_ANCHOR_CENTRE); \
+            __VA_ARGS__; \
+            pc_frame_immediate_hold(-1); \
+        } else { \
+            __VA_ARGS__; \
+        } \
+    } while (0)
 /* PC_MENU_EDGE for code that is not C (the battle's Zig): `fn(arg)` anchored to the edge (5BF94.c). */
 void pc_menu_edge_call(int edge, void (*fn)(void*), void* arg);
 #else
 #define PC_MENU_EDGE(edge, ...) __VA_ARGS__ /* (the PS1 build: no widescreen) */
+#define PC_MENU_EDGE_NOW(edge, ...) __VA_ARGS__
 #endif
 #endif

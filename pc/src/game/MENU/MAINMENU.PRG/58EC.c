@@ -1711,13 +1711,21 @@ int pc_menu_row_edge(int id, const void* item)
     return edge;
 }
 
-/* The hand holds the edge of the row it points at (the nearest row to it), else the extent rule on its own 16 pixels. */
+/* The hand holds the edge of the row it points at (the nearest row to it), else the extent rule on its own 16 pixels; a screen whose hand
+ * points at something that is no row (the rename grid's characters) names the edge for the hand it draws (pc_menu_cursor_hold). */
+static int _cursorHeld __attribute__((section(".data.rood_host"))); /* (host-only, set and cleared around one draw) */
+void pc_menu_cursor_hold(int edge)
+{
+    _cursorHeld = edge;
+}
 int pc_menu_cursor_edge(int x, int y)
 {
     const vs_battle_menuItem_t* row = vs_battle_menuItems;
     int best = -1, bestDistance = 1 << 30, i;
     if (!pc_menu_edges_held())
         return PC_MENU_EDGE_GAME;
+    if (_cursorHeld)
+        return _cursorHeld;
     for (i = 0; i < 40; ++i, ++row) {
         int dx = x - row->x, dy = y - (row->y - 2), distance;
         if (row->state == 0 || row->x >= 320 || dx < -40 || dx > 30 || dy < -10 || dy > 10)

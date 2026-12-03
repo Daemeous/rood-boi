@@ -170,13 +170,13 @@ typedef struct {
     } rename;                                         /* rename_grid: pc_classic_rename_grid's */
     struct { int x, y, w, h; } rename_box;            /* rename_box: pc_classic_rename_box's */
     struct {
-        int part, x, cursor_xy, cursor_color, fade, arrow, has_message;
+        int part, x, cursor_xy, cursor_color, fade, arrow, has_message, hand_edge;
         unsigned char message[256];
     } file_menu;                                      /* file_menu: pc_classic_file_menu's */
     struct {
         int id, x, y, w, h, selected, unavailable, outer, inner, slot, location, saving, arrow;
         int slot_state, map, saves, clears, hours, minutes, seconds, hp, hp_max, mp, mp_max;
-        int progress, progress_x, progress_colour;
+        int progress, progress_x, progress_colour, edge;
         unsigned char text[32], place[48], in_use[32], empty[32], fresh[32];
         unsigned short cluts[2][256];
     } file;                                           /* file_element: pc_classic_file_element's */
@@ -337,6 +337,7 @@ typedef struct {
     int opacity;             /* 1..255 of 256: drawn at that opacity over what is behind it (d.opacity: a fade); 0 none */
     int layer;               /* the ordering-table slot (bytes from vs_scratch.unk4, d.layer); PC_HUD_LAYER_KIND: the
                               * kind's own */
+    int edge;                /* d.anchor when the command was made (PC_HUD_ANCHOR_*), -1: the element's (read by the draws made at once) */
 } pc_hud_classic_cmd;
 #define PC_HUD_LAYER_KIND (-0x7FFF)
 #define PC_HUD_LAYER_UNK8 (-0x7FFE) /* resolve the actual scratchpad OT pointer each draw */

@@ -779,6 +779,7 @@ static int _incrementingMapCompletion;
  * (before its own tests), with the _disMap entry it names (pc_classic_menuf; read by rood.classic's menuf). */
 static pc_classic_menuf _pcMenuF;
 static int _pcMenuFOn;
+static int _pcMenuFEdge; /* (menu_edges: the edge of the piece being drawn, noted with each of its calls) */
 static void _pcMenuFCall(int op, int x, int y, int tex, int a, int b, P_CODE* colours)
 {
     pc_classic_menuf_call* c;
@@ -791,6 +792,7 @@ static void _pcMenuFCall(int op, int x, int y, int tex, int a, int b, P_CODE* co
     c = &_pcMenuF.call[_pcMenuF.count++];
     memset(c, 0, sizeof *c);
     c->op = op;
+    c->edge = (unsigned char)(pc_menu_edges ? _pcMenuFEdge : 0);
     c->tex = tex < 0 ? 0xFF : tex;
     if (tex >= 0) {
         c->u = _disMap[tex].x;
@@ -813,9 +815,18 @@ static void _pcMenuFCall(int op, int x, int y, int tex, int a, int b, P_CODE* co
     _pcMenuFCall(PC_CLASSIC_MENUF_##op, x, y, tex, a, b, colours)
 #define PC_MENUF_PROMPT(first, second) \
     (strncpy((char*)_pcMenuF.prompt[0], first, 7), strncpy((char*)_pcMenuF.prompt[1], second, 7))
+/* A piece of a screen that holds a screen edge (menu_edges): its drawing anchored to it, and its calls say so for the classic look. */
+#define PC_MENUF_EDGE(edge, ...) \
+    do { \
+        int pcPrevEdge = _pcMenuFEdge; \
+        _pcMenuFEdge = (edge); \
+        PC_MENU_EDGE(edge, __VA_ARGS__); \
+        _pcMenuFEdge = pcPrevEdge; \
+    } while (0)
 #else
 #define PC_MENUF_CALL(op, x, y, tex, a, b, colours)
 #define PC_MENUF_PROMPT(first, second)
+#define PC_MENUF_EDGE(edge, ...) __VA_ARGS__
 #endif
 
 int _renderCongratulationsScreen(void)
@@ -987,11 +998,11 @@ int _renderTimeAttackEnd(void)
         }
 
         _renderTimeAttackResultsHeader(160, 52, _screenTimer);
-        _renderHeaderAndIncrementalTime(16, 164, _screenTimer - 32);
-        _renderTimeAttackRatingWipe(16, 144, _screenTimer - 96);
+        PC_MENUF_EDGE(PC_MENU_EDGE_LEFT, _renderHeaderAndIncrementalTime(16, 164, _screenTimer - 32));
+        PC_MENUF_EDGE(PC_MENU_EDGE_LEFT, _renderTimeAttackRatingWipe(16, 144, _screenTimer - 96));
 
         if (_newTimeSlot == 0) {
-            _renderNewRecord(70, 184, _screenTimer - 128);
+            PC_MENUF_EDGE(PC_MENU_EDGE_LEFT, _renderNewRecord(70, 184, _screenTimer - 128));
         }
 
         if ((_screenTimer == 128) && (_newTimeSlot == 0)) {
@@ -1010,9 +1021,9 @@ int _renderTimeAttackEnd(void)
             vs_main_playSfxDefault(0x7E, 0x73);
         }
 
-        _renderStoredTime(304, 144, 0, _screenTimer - 160);
-        _renderStoredTime(304, 144, 1, _screenTimer - 168);
-        _renderStoredTime(304, 144, 2, _screenTimer - 176);
+        PC_MENUF_EDGE(PC_MENU_EDGE_RIGHT, _renderStoredTime(304, 144, 0, _screenTimer - 160));
+        PC_MENUF_EDGE(PC_MENU_EDGE_RIGHT, _renderStoredTime(304, 144, 1, _screenTimer - 168));
+        PC_MENUF_EDGE(PC_MENU_EDGE_RIGHT, _renderStoredTime(304, 144, 2, _screenTimer - 176));
 
         ++_screenTimer;
 
@@ -1026,14 +1037,14 @@ int _renderTimeAttackEnd(void)
     } else if (_screenState == 1) {
 
         _renderTimeAttackResultsHeader(160, 52, 64);
-        _renderHeaderAndTime(16, 164, 64);
-        _renderTimeAttackRating(16, 144, 64);
+        PC_MENUF_EDGE(PC_MENU_EDGE_LEFT, _renderHeaderAndTime(16, 164, 64));
+        PC_MENUF_EDGE(PC_MENU_EDGE_LEFT, _renderTimeAttackRating(16, 144, 64));
 
         if (_newTimeSlot == 0) {
-            _renderNewRecord(70, 184, 64);
+            PC_MENUF_EDGE(PC_MENU_EDGE_LEFT, _renderNewRecord(70, 184, 64));
         }
 
-        _renderAllStoredTimes(304, 144, 64);
+        PC_MENUF_EDGE(PC_MENU_EDGE_RIGHT, _renderAllStoredTimes(304, 144, 64));
 
         ++_screenTimer;
 
@@ -1049,14 +1060,14 @@ int _renderTimeAttackEnd(void)
     } else if (_screenState == 2) {
 
         _renderTimeAttackResultsHeader(160, 52, _screenTimer);
-        _renderHeaderAndTime(16, 164, _screenTimer);
-        _renderTimeAttackRating(16, 144, _screenTimer);
+        PC_MENUF_EDGE(PC_MENU_EDGE_LEFT, _renderHeaderAndTime(16, 164, _screenTimer));
+        PC_MENUF_EDGE(PC_MENU_EDGE_LEFT, _renderTimeAttackRating(16, 144, _screenTimer));
 
         if (_newTimeSlot == 0) {
-            _renderNewRecord(70, 184, _screenTimer);
+            PC_MENUF_EDGE(PC_MENU_EDGE_LEFT, _renderNewRecord(70, 184, _screenTimer));
         }
 
-        _renderAllStoredTimes(304, 144, _screenTimer);
+        PC_MENUF_EDGE(PC_MENU_EDGE_RIGHT, _renderAllStoredTimes(304, 144, _screenTimer));
 
         if (_screenTimer > 0) {
             --_screenTimer;
@@ -2151,7 +2162,12 @@ void _renderStatWheel(int x, int y, int timer, int arg3)
     }
 }
 
+static void _renderPressButtonPromptDraw(int x, int y, int arg2, int arg3);
 void _renderPressButtonPrompt(int x, int y, int arg2, int arg3)
+{
+    PC_MENUF_EDGE(PC_MENU_EDGE_RIGHT, _renderPressButtonPromptDraw(x, y, arg2, arg3)); /* (it slides in from the right edge) */
+}
+static void _renderPressButtonPromptDraw(int x, int y, int arg2, int arg3)
 {
     pc_item* poly;
     int v1;

@@ -191,6 +191,8 @@ void pc_frame_immediate(int first);
 /* The items from `first` on, a run (pc_frame_run_end), drawn at once in the order the run made them, as one packet through DrawPrim, then
  * given back. */
 void pc_frame_immediate_run(int first);
+/* The anchor (PC_ANCHOR_*, widescreen.h; -1 none) of what is drawn at once from here on, until the next hold. */
+void pc_frame_immediate_hold(int anchor);
 /* Words the game wrote that are no item (a code the colour overflowed into): drawn as they are, as one packet. */
 void pc_frame_immediate_words(const unsigned* words, int n);
 /* The packet's last primitive's first word (the command word ui_text keys on), the packet built as pc_frame_immediate draws it. */

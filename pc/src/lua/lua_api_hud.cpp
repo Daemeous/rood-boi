@@ -378,6 +378,7 @@ int classic_used;
 char classic_arena[8192];
 unsigned classic_arena_used;
 int classic_anchor = -1; // d.anchor in the last classic draw (PC_HUD_ANCHOR_*), -1: the element's
+int classic_piece = -1;  // d.edge: the edge the commands that follow hold (PC_HUD_ANCHOR_LEFT, _RIGHT, _GAME), -1: the draw's
 int classic_layer = PC_HUD_LAYER_KIND; // d.layer: the slot of the commands that follow
 int classic_opacity = 0;               // d.opacity: 1..255 of 256 for the commands that follow, 0 none
 
@@ -392,6 +393,7 @@ pc_hud_classic_cmd* next_classic(int type)
     c->type = type;
     c->alpha = 1;
     c->layer = classic_layer;
+    c->edge = classic_piece;
     c->opacity = classic_opacity;
     return c;
 }
@@ -1492,6 +1494,21 @@ int api_anchor(lua_State* L)
     return 0;
 }
 
+// d.edge(where): classic only: the screen edge the commands that follow hold in 16:9 (menu_edges: "left", "right"), "game" the
+// game's own placing, "element" the draw's (d.anchor's). A piece of a draw that holds its own edge: its packets and items are
+// anchored as a range of their own inside the draw's, or, in a draw made at once, drawn held to it.
+int api_edge(lua_State* L)
+{
+    const char* fn = "rood.draw.edge";
+    static const char* const names[] = { "game", "left", "right", "element", nullptr };
+    int i = luaL_checkoption(L, 1, nullptr, names);
+    need_draw(L, fn);
+    if (!classic_pass)
+        return luaL_error(L, "%s: the classic flavour's", fn);
+    classic_piece = i == 0 ? PC_HUD_ANCHOR_GAME : i == 1 ? PC_HUD_ANCHOR_LEFT : i == 2 ? PC_HUD_ANCHOR_RIGHT : -1;
+    return 0;
+}
+
 // d.layer(offset | nil): classic only: the ordering-table slot the commands that follow link into, as the
 // game names its slots: bytes from vs_scratch.unk4 (-64..64, a multiple of 4; the status words' -16, the
 // gauges' bars -12 and digits -16), "unk8" (vs_scratch.unk8: the menus'), "unk8", n (unk8 + n bytes, -64..64,
@@ -2182,6 +2199,11 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         set_int(L, "cursor_color", m.cursor_color);
         set_int(L, "fade", m.fade);
         set_int(L, "arrow", m.arrow);
+        { // the edge the hand holds in 16:9 (menu_edges, menu_edges.h: the element it points at's)
+            static const char* const edges[] = { "game", "left", "right" };
+            lua_pushstring(L, edges[m.hand_edge >= 0 && m.hand_edge < 3 ? m.hand_edge : 0]);
+            lua_setfield(L, -2, "hand_edge");
+        }
         if (m.has_message) { // (its codes as the game keeps them: to 0xE7, the control pairs with it)
             int n = 0;
             while (n < (int)sizeof m.message && m.message[n] != 0xE7)
@@ -2237,6 +2259,11 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         set_int(L, "progress", e.progress);
         set_int(L, "progress_x", e.progress_x);
         set_int(L, "progress_colour", e.progress_colour);
+        { // the edge the panel holds in 16:9 (menu_edges, menu_edges.h: the game's own drawing places it by the same rule)
+            static const char* const edges[] = { "game", "left", "right" };
+            lua_pushstring(L, edges[e.edge >= 0 && e.edge < 3 ? e.edge : 0]);
+            lua_setfield(L, -2, "edge");
+        }
         codes(e.text, (int)sizeof e.text, 0xFF);
         lua_setfield(L, -2, "text");
         codes(e.place, (int)sizeof e.place, 0xE7);
@@ -2279,7 +2306,12 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         lua_createtable(L, n, 0);
         for (int i = 0; i < n; ++i) {
             const pc_classic_menuf_call& c = m->call[i];
-            lua_createtable(L, 0, 14);
+            lua_createtable(L, 0, 15);
+            { // the edge the piece holds in 16:9 (menu_edges: the game's drawing of it is anchored to the same)
+                static const char* const edges[] = { "game", "left", "right" };
+                lua_pushstring(L, edges[c.edge < 3 ? c.edge : 0]);
+                lua_setfield(L, -2, "edge");
+            }
             set_int(L, "op", c.op);
             set_int(L, "tex", c.tex);
             set_int(L, "u", c.u);
@@ -2867,6 +2899,7 @@ void open_hud(lua_State* L, Plugin* p)
     set_cfunction(L, -1, "bar", api_bar);
     set_cfunction(L, -1, "text_raw", api_text_raw);
     set_cfunction(L, -1, "anchor", api_anchor);
+    set_cfunction(L, -1, "edge", api_edge);
     set_cfunction(L, -1, "layer", api_layer);
     set_cfunction(L, -1, "opacity", api_opacity);
     set_cfunction(L, -1, "value", api_value);
@@ -3108,6 +3141,7 @@ int panels_classic_next(int* cursor, int* anchor)
         classic_used = 0;
         classic_arena_used = 0;
         classic_anchor = -1;
+        classic_piece = -1;
         classic_layer = PANEL_LAYER;
         classic_opacity = 0;
         draw_panel(i, panel_width, 240.0f, true);
@@ -3141,6 +3175,7 @@ int classic_draw(bool parity = false, const char** why = nullptr)
     classic_used = 0;
     classic_arena_used = 0;
     classic_anchor = -1;
+    classic_piece = -1;
     classic_layer = PC_HUD_LAYER_KIND;
     classic_opacity = 0;
     hud::Element* e = hud::last_recorded();
@@ -3227,6 +3262,7 @@ int classic_phase(int k, int phases)
     classic_used = 0;
     classic_arena_used = 0;
     classic_anchor = -1;
+    classic_piece = -1;
     classic_layer = PC_HUD_LAYER_KIND;
     classic_opacity = 0;
     phase_t = (float)k / (float)phases;

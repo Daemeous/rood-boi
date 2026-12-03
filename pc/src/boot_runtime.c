@@ -1758,6 +1758,7 @@ extern void pc_ui_bubble_packet(int, const void*, int, int, const int*) __attrib
 extern int pc_hw_suppress __attribute__((weak)); /* gpu_hw.c: the packet is left out of the hardware picture */
 extern int pc_frame_drawing_hidden __attribute__((weak)); /* draw_items.c */
 extern int pc_frame_drawing_anchor __attribute__((weak)), pc_frame_drawing_opacity __attribute__((weak));
+extern int pc_frame_immediate_anchor __attribute__((weak)); /* draw_items.c: the hold on what DrawPrim draws at once */
 extern int pc_frame_drawing_fade[5] __attribute__((weak));
 extern int pc_frame_drawing_screen __attribute__((weak));
 extern const float* pc_frame_drawing_span __attribute__((weak));
@@ -2065,6 +2066,8 @@ static void draw_packet(void* data, int chain)
             if (&pc_frame_drawing_phases && pc_frame_drawing_phases)
                 single.phase = (unsigned char)pc_frame_drawing_phase, single.phases = (unsigned char)pc_frame_drawing_phases;
         }
+        if (!en && chain == 0 && &pc_frame_immediate_anchor && pc_frame_immediate_anchor >= 0)
+            single.anchor = pc_frame_immediate_anchor & ~0x20, single.exact = (pc_frame_immediate_anchor & 0x20) != 0;
         /* An item marker is not a GPU packet: what it places is hashed as the items are lowered and drawn, so a run's index
          * (which moves when a producer becomes items) and its packet's own notes are not part of the digest. */
         int marker_first, marker_count;

@@ -58,6 +58,15 @@ static inline int pc_menu_row_edge_of(int state, int x, int w, int target, int r
     return pc_menu_edge_of(x, x + w);
 }
 
+/* The edge a panel of MENU7's file menu holds (260.c; the title's copy of it, 22C.c: the same rule), from its place and size at the moment:
+ * a file's panel (slot 0 .. 4) carries its picture 64 pixels before it, so the panel and its picture span the screen (the game's
+ * own, stretched); the card and command bars (slot 255) slide in from the right edge and end at it (right), the Yes / No bars from
+ * the left (left). Their x runs from off the screen to rest, which does not change the edge. */
+static inline int pc_menu_file_element_edge(int slot, int x, int w)
+{
+    return pc_menu_edge_of(slot < 5 ? x - 64 : x, x + w);
+}
+
 /* The edge of the row with this id (a copy of its record: pc/src/classic/classic_hook.h); remembers where it rests
  * (58EC.c). menu_edges off: PC_MENU_EDGE_GAME. */
 int pc_menu_row_edge(int id, const void* item);
@@ -65,6 +74,8 @@ int pc_menu_row_edge(int id, const void* item);
 int pc_menu_edges_held(void);
 /* The edge the hand at (x, y) holds: that of the row it points at, else the extent rule. */
 int pc_menu_cursor_edge(int x, int y);
+/* The edge the hands drawn from now on hold (PC_MENU_EDGE_*), until 0: for a hand that points at no row (58EC.c). */
+void pc_menu_cursor_hold(int edge);
 
 #ifdef __cplusplus
 }

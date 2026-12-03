@@ -943,6 +943,13 @@ void pc_frame_wire_take(pc_item* it)
     memcpy(it->wire, wire_pending, sizeof it->wire);
 }
 int pc_frame_drawing_anchor = -1, pc_frame_drawing_opacity = -1; /* the item being drawn's anchor and opacity (boot_runtime.c), -1 none */
+/* The anchor the packets drawn at once (DrawPrim: the file menu, the title's copy of it) carry while a hold is set: they sit in no range of
+ * packets or items, nothing is linked, so the hold is what places them (boot_runtime.c reads it for a packet drawn with no chain). */
+int pc_frame_immediate_anchor = -1;
+void pc_frame_immediate_hold(int anchor)
+{
+    pc_frame_immediate_anchor = anchor < 0 || !pc_hw_item_anchor ? -1 : pc_hw_item_anchor(anchor);
+}
 void pc_frame_fade_extent(int first, int end, int a0, int a1)
 {
     int lo = 0x7fff, hi = -0x7fff;

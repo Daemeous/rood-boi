@@ -235,6 +235,7 @@ typedef struct {
     short x, y;
     int a, b;
     unsigned colour[2];
+    unsigned char edge; /* the edge the piece it draws holds (menu_edges.h PC_MENU_EDGE_*; 0 the game's) */
 } pc_classic_menuf_call;
 #define PC_CLASSIC_MENUF_CALLS 128
 #define PC_CLASSIC_MENUF_ENDING 16 /* (a screen: ENDING's, past MENUF's submenus 0..6) */

@@ -317,9 +317,21 @@ static int site_empty(const void* first, const void* end)
 static u_long* packet_cursor(void) { return vs_scratch.unk0; }
 static void packet_cursor_set(u_long* p) { vs_scratch.unk0 = p; }
 static int lua_anchor HUD_HOST;
+/* The parity mode's pieces that hold an edge of their own (d.edge): the packets [from, to) and the items' packets [item_from, item_to] of a
+ * run of commands, and the anchor a range of them records (classic_packets). */
+static struct {
+    const void *from, *to, *item_from, *item_to;
+    int anchor;
+} shadow_runs[16] HUD_HOST;
+static int shadow_run_count HUD_HOST;
 static int shadow_anchor(const unsigned* tag, void* user)
 {
-    (void)tag, (void)user;
+    int i;
+    (void)user;
+    for (i = 0; i < shadow_run_count; ++i)
+        if (((const void*)tag >= shadow_runs[i].from && (const void*)tag < shadow_runs[i].to)
+            || (shadow_runs[i].item_from && (const void*)tag >= shadow_runs[i].item_from && (const void*)tag <= shadow_runs[i].item_to))
+            return shadow_runs[i].anchor;
     return lua_anchor;
 }
 /* The parity mode's shadow slots: one word per slot a classic draw links into (its d.layer's), in place of
@@ -414,6 +426,7 @@ static void parity(int kind, int element_anchor)
     }
     anchor = pc_hud_classic_anchor && pc_hud_classic_anchor() >= 0 ? pc_hud_classic_anchor() : element_anchor;
     shadow_count = 0;
+    shadow_run_count = 0;
     shadowing = 1;
     box_shadow_id = -1;
     if (&pc_hw_anchor_muted_as)
@@ -2242,11 +2255,29 @@ static void emit_command_packets(const pc_hud_classic_cmd* c, u_long* ot, int ki
             break;
         }
 }
+/* The packets [from, to) and the items [items, items_end) of a run of a draw's commands that hold a screen edge (PC_HUD_ANCHOR_LEFT / _RIGHT), placed exactly. */
+static void classic_edge_range(void* from, void* to, int items, int items_end, int edge, int shadowed)
+{
+    int anchor = (edge == PC_HUD_ANCHOR_LEFT ? PC_ANCHOR_LEFT_EDGE : PC_ANCHOR_RIGHT_EDGE) | PC_ANCHOR_EXACT;
+    if (shadowed) { /* (the parity mode: noted for the walk of the shadow, which reads each packet's anchor) */
+        if (shadow_run_count < 16 && pc_hw_anchor_recorded) {
+            shadow_runs[shadow_run_count].from = from, shadow_runs[shadow_run_count].to = to;
+            shadow_runs[shadow_run_count].item_from = items_end > items && pc_frame_packet ? pc_frame_packet(items) : NULL;
+            shadow_runs[shadow_run_count].item_to = items_end > items && pc_frame_packet ? pc_frame_packet(items_end - 1) : NULL;
+            shadow_runs[shadow_run_count++].anchor = pc_hw_anchor_recorded(anchor & ~PC_ANCHOR_EXACT);
+        }
+        return;
+    }
+    if (pc_hw_anchor_packets)
+        pc_hw_anchor_packets(from, to, anchor);
+    pc_frame_anchor(items, items_end, anchor);
+}
 static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, int kind, int shadowed)
 {
     void* start = packet_cursor();
     int items_start = pc_frame_count();
-    int i;
+    int i, run_edge = -1, run_items = 0;
+    void* run_start = start;
     restyle = !shadowed;
     if (!shadowed && pc_hud_classic_anchor && pc_hud_classic_anchor() >= 0)
         anchor = pc_hud_classic_anchor();
@@ -2254,17 +2285,27 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
         tick_text_count = 0;
     for (i = n - 1; i >= 0; --i) {
         const pc_hud_classic_cmd* c = &cmds[i];
-        int before;
+        int before, edge;
         if (c->alpha <= 0.01f && c->type != PC_HUD_CMD_WINDOW && c->type != PC_HUD_CMD_BAR && c->type != PC_HUD_CMD_CURSOR)
             continue;
         if (phase_list && text_command(c->type))
             continue;
+        /* A piece of the draw that holds a screen edge of its own (d.edge: menu_edges): a run of such commands is a range of its own
+         * inside the draw's (the innermost range places a packet). */
+        edge = c->edge == PC_HUD_ANCHOR_LEFT || c->edge == PC_HUD_ANCHOR_RIGHT ? c->edge : -1;
+        if (edge != run_edge) {
+            if (run_edge >= 0)
+                classic_edge_range(run_start, packet_cursor(), run_items, pc_frame_count(), run_edge, shadowed);
+            run_edge = edge, run_start = packet_cursor(), run_items = pc_frame_count();
+        }
         emit_depth = slot_offset(kind, c->layer) / 4;
         before = pc_frame_count();
         emit_command(c, slot_for(kind, c->layer), kind, shadowed);
         if (!shadowed && text_command(c->type) && tick_text_count < TICK_TEXT && pc_frame_count() > before)
             tick_text[tick_text_count][0] = before, tick_text[tick_text_count++][1] = pc_frame_count();
     }
+    if (run_edge >= 0)
+        classic_edge_range(run_start, packet_cursor(), run_items, pc_frame_count(), run_edge, shadowed);
     restyle = 1;
     emit_depth = 0; /* (a claim's scratch: the state proofs see none of it) */
     if (!shadowed && pc_hw_anchor_packets && anchor != PC_HUD_ANCHOR_GAME) /* placed by data: exactly, no heuristics */
@@ -2304,6 +2345,10 @@ static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, in
     for (i = 0; i < n; ++i) {
         const pc_hud_classic_cmd* c = &cmds[i];
         u_long *from, *to, *p;
+        if (draw) /* (a screen's piece that holds a screen edge: d.anchor, as the commands that follow it) */
+            pc_frame_immediate_hold(c->edge == PC_HUD_ANCHOR_LEFT ? PC_ANCHOR_LEFT_EDGE | PC_ANCHOR_EXACT
+                    : c->edge == PC_HUD_ANCHOR_RIGHT          ? PC_ANCHOR_RIGHT_EDGE | PC_ANCHOR_EXACT
+                                                              : -1);
         if (c->type == PC_HUD_CMD_TEXT_GLYPH) {
             if (c->a >= 0)
                 glyph = c;
@@ -2394,6 +2439,8 @@ static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, in
                 pc_draw_packet(p, 0);
         }
     }
+    if (draw)
+        pc_frame_immediate_hold(-1);
     packet_cursor_set(start); /* (given back: nothing links to them) */
     restyle = 1;
     return count;

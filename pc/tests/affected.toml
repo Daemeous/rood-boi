@@ -699,5 +699,6 @@ suites = ["studio_names_smoke"]
 [[rule]]
 paths = ["pc/src/menu_edges.h", "pc/src/widescreen.h", "pc/src/classic/classic_hook.h", "pc/src/game/MENU/**", "pc/plugins/rood.classic/**",
          "game/battle/draw_cursor.zig", "game/battle/func_800CB83C.zig", "game/battle/func_800CD0FC.zig",
-         "game/battle/vs_menu_frameworkUpdateMenuOverlay.zig", "pc/src/game/BATTLE/BATTLE.PRG/5BF94.c"]
-suites = ["menu_edges_smoke", "menu_open_slide_smoke", "battle_message_label_smoke", "quick_sort_smoke", "ui_items_smoke", "classic_hud_smoke"]
+         "game/battle/vs_menu_frameworkUpdateMenuOverlay.zig", "pc/src/game/BATTLE/BATTLE.PRG/5BF94.c",
+         "pc/src/game/TITLE/**", "pc/src/hud/hud_bridge.c", "pc/tests/menu_edges_screens_smoke.py"]
+suites = ["menu_edges_smoke", "menu_edges_screens_smoke", "menu_open_slide_smoke", "battle_message_label_smoke", "quick_sort_smoke", "ui_items_smoke", "classic_hud_smoke"]

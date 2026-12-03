@@ -201,15 +201,18 @@ static void _renderRenameMenu(int xOffset)
     }
 #endif
 
-    vs_mainmenu_renderButton(buttonIdCross, (-xOffset + 16), 50, 0);
-    vs_mainmenu_renderButton(buttonIdSquare, (-xOffset + 16), 66, 0);
-    vs_mainmenu_renderButton(buttonIdTriangle, (-xOffset + 16), 82, 0);
-    vs_battle_spriteItem(NULL, 128, ((-xOffset + 16) & 0xFFFF) | (34 << 16), vs_getWH(16, 16), VS_SPRITE_PAGE,
-        vs_getUV0Clut(176, 112, 944, 223));
+    PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the commands hold the left edge: the buttons, the pad, the bars, their words) */
+        vs_mainmenu_renderButton(buttonIdCross, (-xOffset + 16), 50, 0);
+        vs_mainmenu_renderButton(buttonIdSquare, (-xOffset + 16), 66, 0);
+        vs_mainmenu_renderButton(buttonIdTriangle, (-xOffset + 16), 82, 0);
+        vs_battle_spriteItem(NULL, 128, ((-xOffset + 16) & 0xFFFF) | (34 << 16), vs_getWH(16, 16), VS_SPRITE_PAGE,
+            vs_getUV0Clut(176, 112, 944, 223));
+    });
 
     _controllerActionAnimationCounters[_selectedControllerAction] = 8;
     _selectedControllerAction = 0;
 
+    PC_MENU_EDGE(PC_MENU_EDGE_LEFT, {
     for (i = 1; i < 5; ++i) {
 
         counter = _controllerActionAnimationCounters[i];
@@ -245,9 +248,11 @@ static void _renderRenameMenu(int xOffset)
             x += 6;
         }
     }
+    });
 
     vs_battle_setMenuItem(29, xOffset + 156, 48, 164, 0, namePlaceHolder)->selected = 1;
 
+    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, { /* (the name, the grid and its background hold the right edge, as the name's row does) */
     for (j = 0; j < 20; ++j) {
         counter = _stringBuf[j];
 
@@ -259,6 +264,7 @@ static void _renderRenameMenu(int xOffset)
                 counter, xOffset + new_var3, 0x30, vs_scratch.unk8 - 8);
         }
     }
+    });
 
     if (xOffset == 0) {
         int color = vs_getRGB888(64, 64, 64);
@@ -278,6 +284,7 @@ static void _renderRenameMenu(int xOffset)
         D_80105DB0 = 0;
         j = (_nameNavIconAnim >> 2);
 
+        PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, {
         vs_battle_renderTextRawColor("1", vs_getXY(152, 51), color, 0);
         vs_battle_renderTextRawColor("L", vs_getXY(146, 51), color, 0);
         vs_battle_spriteItem(NULL, 128, (136 - j) | (48 << 16), vs_getWH(16, 16), VS_SPRITE_PAGE,
@@ -289,6 +296,7 @@ static void _renderRenameMenu(int xOffset)
 
         vs_menu_g4(-16, vs_getTpage(0, 0, 0, 0, 1), 0, vs_getRGB0(primPolyG4, 0, 0, 0), vs_getRGB888(208, 0, 30), 0,
             vs_getRGB888(232, 0, 32), 0xC0A080, vs_getRGB888(232, 0, 46), 0, vs_getRGB888(0, 1, 30));
+        });
 
         if (++vs_menu_renameUnusedFrameCycle >= 12) {
             vs_menu_renameUnusedFrameCycle = 0;
@@ -297,6 +305,7 @@ static void _renderRenameMenu(int xOffset)
 
     commandString = (char*)(_renderRenameMenuStrings + VS_rename_OFFSET_charTable);
 
+    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, {
     for (i = 0; i < 9; ++i) {
         for (j = 0; j < 14; ++j) {
 
@@ -312,6 +321,7 @@ static void _renderRenameMenu(int xOffset)
             vs_getRGB888(0, 5, 51), xOffset + _backgroundHexCoords[j + 1], vs_getRGB888(0, 5, 51),
             xOffset + _backgroundHexCoords[j + 2], vs_getRGB888(0, 5, 51), xOffset + _backgroundHexCoords[j + 3]);
     }
+    });
 #ifdef ROOD_PC
     if (pc_classic_site) {
         pc_frame_site(pcGridItems, pc_frame_count()); /* (its draw items too) */
@@ -333,9 +343,10 @@ static void _highlightSelection(int x, int y, int w, int h)
     int pcBoxItems = pc_frame_count();
 #endif
 
-    vs_menu_g4(-16, vs_getTpage(0, 0, 0, semiTransparencyFull, ditheringOn), 1,
-        vs_getRGB0(primPolyG4SemiTrans, 128, 160, 192), (x | (y << 16)), 0, (x + w) | (y << 16), 0, x | ((y + h) << 16),
-        vs_getRGB888(128, 160, 192), (x + w) | ((y + h) << 16));
+    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, /* (the grid's and the name's boxes hold the grid's edge) */
+        vs_menu_g4(-16, vs_getTpage(0, 0, 0, semiTransparencyFull, ditheringOn), 1,
+            vs_getRGB0(primPolyG4SemiTrans, 128, 160, 192), (x | (y << 16)), 0, (x + w) | (y << 16), 0, x | ((y + h) << 16),
+            vs_getRGB888(128, 160, 192), (x + w) | ((y + h) << 16)));
 #ifdef ROOD_PC
     if (pc_classic_site) {
         pc_frame_site(pcBoxItems, pc_frame_count());
@@ -360,7 +371,14 @@ static int _highlightCharSelection(int cursorState, int column, int row)
 
     _highlightSelection(x + 128, y + 76, 10, 18);
 
+#ifdef ROOD_PC
+    pc_menu_cursor_hold(PC_MENU_EDGE_RIGHT); /* (the hand in the grid points at no row: it holds the grid's edge) */
+    cursorState = vs_mainMenu_renderCursor(cursorState, (x + 112) | ((y + 66) << 16));
+    pc_menu_cursor_hold(0);
+    return cursorState;
+#else
     return vs_mainMenu_renderCursor(cursorState, (x + 112) | ((y + 66) << 16));
+#endif
 }
 
 /**

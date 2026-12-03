@@ -188,7 +188,7 @@ typedef struct { int x, y, w, h; } pc_classic_rename_box;
  * before the draw) and the screen's fade. Part 2: the background's two sprites (_drawFileMenuBg: the title's LOAD and
  * clear-data save, the game over's LOAD; drawn before the frame). */
 typedef struct {
-    int part, x, cursor_xy, cursor_color, fade, arrow, has_message;
+    int part, x, cursor_xy, cursor_color, fade, arrow, has_message, hand_edge;
     unsigned char message[256];
 } pc_classic_file_menu;
 #define PC_CLASSIC_SITE_FILE_MENU 42
@@ -196,13 +196,14 @@ typedef struct {
  * place and size, selected, unavailable, the blend factors as the draw uses them (outer after its step, inner before),
  * slot (its file 0..4; 255 none), its location (saveLocation), saving (_isSaving), arrow (_printString's step before);
  * the file's (slot under 5): slot_state, map %, saves, clears, the play time, HP / MP; the progress animation the draw
- * shows (0 none, 1 processing at progress_x, 2 complete in progress_colour); the codes of its words (text: the panel's,
+ * shows (0 none, 1 processing at progress_x, 2 complete in progress_colour); the edge it holds (menu_edges.h
+ * pc_menu_file_element_edge); the codes of its words (text: the panel's,
  * with its 0xFA spacing pairs, to 0xFF; place: the location's name; in_use, empty, fresh: the slot's words), and the
  * two location CLUTs the draw uploads (_mcData's: the pictures' palettes, data for d.image_load). */
 typedef struct {
     int id, x, y, w, h, selected, unavailable, outer, inner, slot, location, saving, arrow;
     int slot_state, map, saves, clears, hours, minutes, seconds, hp, hp_max, mp, mp_max;
-    int progress, progress_x, progress_colour;
+    int progress, progress_x, progress_colour, edge;
     unsigned char text[32], place[48], in_use[32], empty[32], fresh[32];
     unsigned short cluts[2][256];
 } pc_classic_file_element;

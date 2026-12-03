@@ -494,7 +494,7 @@ local function make_look()
     -- A highlight box on the rename grid (21A0.c _highlightSelection): a semi-transparent shaded polygon, its draw mode
     -- (`mode`), the top-left's colour word (`code`: with the polygon's code), the bottom-left's (`colour`); the others
     -- black.
-    rename_box = { place = { anchor = "game", dx = 0, dy = 0 }, mode = 0xE1000220, code = 0x3AC0A080,
+    rename_box = { place = { anchor = "edge_right", dx = 0, dy = 0 }, mode = 0xE1000220, code = 0x3AC0A080,
       colour = 0xC0A080 },
     -- MENU7's file menu (260.c _drawFileMenu: the save list after Storage, Data's SAVE / LOAD), drawn at once. `font`:
     -- its printer's (_printCharacter: 12 x 12 cells, `columns` a row of the page at page_x, the CLUT row clut_y from
@@ -507,7 +507,7 @@ local function make_look()
     -- colours, the full one's, its back tile), the location pictures (`picture`: 64 x 32 by location, the CLUT row
     -- read, swapped and put back), the frame (`frame`: the band, its shaded rows, the caution, the message tile, the
     -- hand, the fade; `background`: the title's and the game over's) and the progress animations (`progress`).
-    -- Places are the game's (320 x 240, no anchor: the file menu is drawn as the game's own 2D is).
+    -- Places are the game's (320 x 240); the pieces that hold a screen edge (menu_edges) say so with d.edge, the rest are the game's 2D.
     file_menu = {
       font = { page_x = 832, columns = 21, cell = 12, clut_x = 896, clut_y = 222, mode = 0xE100002D,
         colour = 0x66808080, space = 0x8F, arrow = 0xBC, line = 13,
@@ -1766,17 +1766,19 @@ end
 
 -- rename_grid: _renderRenameMenu's calls in its order (op: kind, slot, arguments), made last to first.
 local grid_ops, grid_n = {}, 0
+local grid_edge = "game" -- (the edge the ops made next hold, menu_edges: the commands at the left, the name and the grid at the right)
 local function grid_op(kind, layer, unk8, a, b, c, d)
   grid_n = grid_n + 1
   local o = grid_ops[grid_n]
   if not o then o = {} grid_ops[grid_n] = o end
-  o.kind, o.layer, o.unk8, o.a, o.b, o.c, o.d = kind, layer, unk8, a, b, c, d
+  o.kind, o.layer, o.unk8, o.a, o.b, o.c, o.d, o.edge = kind, layer, unk8, a, b, c, d, grid_edge
   return o
 end
 local function grid_flush(d)
   local buttons = look.buttons
   for i = grid_n, 1, -1 do
     local o = grid_ops[i]
+    d.edge(o.edge)
     if o.unk8 then d.layer("unk8", o.layer) else d.layer(o.layer) end
     local k = o.kind
     if k == "packet" then
@@ -1802,6 +1804,7 @@ M.draw.rename_grid = function(e, d)
   local xo, dx, dy = r.x_offset, c.place.dx, c.place.dy
   local nw = 0
   d.anchor(anch(c.place.anchor))
+  grid_edge = anch("edge_left")
   for _, b in ipairs(c.buttons) do grid_op("button", 0, true, b[1], -xo + b[2] + dx, b[3] + dy) end
   grid_op("sprite", 0, true, c.pad.sprite, -xo + c.pad.x + dx, c.pad.y + dy)
   local bar = c.bar
@@ -1824,6 +1827,7 @@ M.draw.rename_grid = function(e, d)
   for i = 0, 3 do
     grid_op("font", -8, false, r.commands[i + 1], wd.x - xo + dx, wd.y - i * wd.line + dy, c.style).step = wd.step
   end
+  grid_edge = anch("edge_right")
   local nm = c.name
   for j = 1, 20 do
     local code = r.name[j]
@@ -1984,6 +1988,7 @@ M.draw.file_element = function(e, d)
     for i = 1, #w, 2 do for _ = 1, w[i + 1] do file_widths[#file_widths + 1] = w[i] end end
   end
   if not (f.slot >= 5 or ((f.y - c.panel.top) & W) < c.panel.rows) then return end
+  d.edge(anch("edges", f.edge)) -- (a card's or a command bar holds the edge it slides from; a file's panel and its picture span the screen)
   local p, outer, arrow = c.panel, f.outer, f.arrow
   local v1, v2 = file_panel_colour(p, 8 - outer, f.inner), file_panel_colour(p, outer, f.inner)
   local y = f.y << 16
@@ -2100,16 +2105,23 @@ M.draw.file_menu = function(e, d)
     file_sprite(d, y << 16, y << 8, r.w[1] | (1 << 16), (m.x >> 6) | (((4 - i) << 21) | 256))
     file_sprite(d, 256 | (y << 16), y << 8, r.w[2] | (1 << 16), ((m.x + 256) >> 6) | (((4 - i) << 21) | 256))
   end
+  -- (menu_edges: the caution and the message hold the left edge, the hand that of the bar it points at; the rows' shading, the
+  -- message's tile and the fade span the screen)
+  d.edge(anch("edge_left"))
   local k = fr.caution
   file_sprite(d, k[1] | (k[2] << 16), file_uvc(k[3], k[4], k[5], c.info.clut_y), k[6] | (k[7] << 16), c.digits.page)
+  d.edge("game")
   local msg = fr.message
   d.packet(msg.tile, msg.y << 16, 320 | (msg.h << 16))
   if m.cursor_xy ~= 0 then
     local h = fr.hand
+    d.edge(anch("edges", m.hand_edge))
     file_sprite(d, m.cursor_xy, file_uvc(h.u, h.v, h.clut_x, c.info.clut_y), h.w | (h.h << 16),
       (h.saturation[m.cursor_color + 1] << 16) | c.digits.page)
   end
+  d.edge(anch("edge_left"))
   if m.message then file_string(d, c.font, m.message, msg.x, msg.text_y, 0, m.arrow) end
+  d.edge("game")
   if m.fade ~= 0 then
     local z = fr.fade
     d.packet(z.mode, (z.code | (m.fade * z.step)) & W, 0, z.w | (z.h << 16))
@@ -2130,11 +2142,12 @@ local function scaled(c, k, n) -- each channel * k // n (non-negative, C's divis
   return rgb(r * k // n, g * k // n, b * k // n)
 end
 local mf_ops, mf_n = {}, 0
+local mf_edge = "game" -- (the edge of the call being replayed: menu_edges, a piece that holds a screen edge)
 local function mf_op(slot)
   mf_n = mf_n + 1
   local o = mf_ops[mf_n]
   if not o then o = { w = {} } mf_ops[mf_n] = o end
-  o.slot, o.text, o.count = slot, nil, 0
+  o.slot, o.text, o.count, o.edge = slot, nil, 0, mf_edge
   return o
 end
 -- A textured four-point polygon: flat (POLY_FT4, 9 words) or shaded (POLY_GT4, 12: the colours by corner).
@@ -2282,11 +2295,13 @@ M.draw.menuf = function(e, d)
   mf_words[1], mf_words[2] = mf_string(r.prompt[1]), mf_string(r.prompt[2])
   mf_n = 0
   for _, c in ipairs(r.calls) do
+    mf_edge = anch("edges", c.edge)
     if c.op == 8 then mf_prompt(c, mf_words) else ops[c.op](c) end
   end
   d.anchor("game")
   for i = mf_n, 1, -1 do
     local o = mf_ops[i]
+    d.edge(o.edge)
     if o.slot == "unk8" then d.layer("unk8") else d.layer(o.slot) end
     if o.text then d.text_raw(o.text, o.x, o.y, look.menuf.prompt.colour)
     else
