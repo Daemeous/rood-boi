@@ -10,6 +10,8 @@ and the studio gives both the same way the game draws them in play. In a copy of
   (RPC material `variants`: the entries of both, 39 of them);
 - a Short Sword and a Tower Shield in Hagane (the weapon slots' swap, as weapon_slots_smoke): the drawn models are the ones the entries name
   (the shield sits in the game's odd weapon slot, whose texture column the key leaves out), and the variants grow by the entries of both;
+- the shipped maps of those two (`<texture>/@m<model>-c<palette>/`) are what the pixels read: in the material view, a user copy of each of their maps
+  turned over in value changes the frame's pixels (the pause holds everything else still);
 - the same pair in the model studio (a weapon shown alone): the palette key the studio reports for each is the `clut` of the shipped entries of its model.
 Skips (77) without a card."""
 import argparse
@@ -20,6 +22,9 @@ import shutil
 import sys
 import tempfile
 
+import numpy as np
+from PIL import Image
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 os.environ.setdefault("ROOD_ARCH", "64")
 os.environ.setdefault("ROOD_RENDERER", "vulkan")
@@ -27,6 +32,7 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from checkpoints import launch_at  # noqa: E402
 from rood_rpc import OUT  # noqa: E402
+from material_instances_smoke import frame, settle  # noqa: E402
 
 ROOM = (9, 4)
 SWORD = {"id": 13, "name": "Short Sword", "wep": 13, "material": 5}  # a blade's wepId is its weapon file number (OBJ/0D.WEP); materials: Wood 1 ... Hagane 5
@@ -126,18 +132,44 @@ def main():
         g.run(60)
         draw_weapon()
         held = models()
-        sword_key = next((k for k in held if k in catalog and k not in card_models), None)
-        shield_keys = [k for k in held if k in catalog and k != sword_key and k not in card_models]
+        drawn = [k for k in held if k in catalog and k not in card_models]  # (the order models_ids lists them in is not fixed)
+        sword_key, shield_keys = (drawn[0] if drawn else None), drawn[1:]
         check(sword_key is not None and shield_keys, f"the swap drew models the shipped entries name (models {held})")
         after = variants()
         check(after > before, f"the Short Sword and Tower Shield in Hagane add variants ({before} -> {after})")
         held_variants = after
         (out / "held.json").write_text(json.dumps({"models": held, "variants": held_variants}))
 
+        # The shipped maps are read: a user copy of each (the user's layer wins by map file) with every value turned over changes the frame.
+        g.call("editor_ui", visible=False)
+        g.call("graphics", interpolate=False, specular=1, view_mode=6)  # (the material view: the G-buffer's material target)
+        settle(g)
+        base = frame(g, out / "maps-base.png")
+        quiet = np.abs(base - frame(g, out / "maps-base2.png")).max(2) == 0
+        turned = 0
+        for key in [sword_key] + shield_keys:
+            for folder in (ROOT / "pc/assets/materials").glob(f"*/@m{key}-c*"):
+                for name in ("metal", "roughness"):
+                    src = folder / f"{name}.png"
+                    if not src.exists():
+                        continue
+                    dst = tmp / "m" / folder.relative_to(ROOT / "pc/assets/materials") / f"{name}.png"
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    Image.fromarray(255 - np.asarray(Image.open(src).convert("L"))).save(dst)
+                    turned += 1
+        settle(g)
+        g.run(130)  # (the maps are looked at every 60 frames)
+        settle(g)
+        moved = int(((np.abs(base - frame(g, out / "maps-turned.png")).max(2) > 0) & quiet).sum())
+        check(turned > 0 and moved > 50, f"the shipped maps of the sword and the shield are read: {turned} turned over, {moved} pixels of the frame change")
+        g.call("graphics", view_mode=0)
+        g.call("editor_ui", visible=True)
+
         # The studio's key for each (a weapon shown alone) is one the entries of its model name.
         g.call("studio", action="enter")
         g.wait_presents(10)
-        for item, key in ((SWORD, sword_key), (SHIELD, shield_keys[0] if shield_keys else None)):
+        studio_keys = []
+        for item in (SWORD, SHIELD):
             g.call("studio", action="look", set="model.weapon_material", value=item["material"])
             g.call("studio", action="summon", kind="weapon", id=item["id"])
             palette = None
@@ -152,8 +184,9 @@ def main():
                         break
                 g.run(6)
             shown = g.call("studio")["item"]["key"]
-            check(shown == key and palette in catalog.get(shown, ()),
-                  f"studio, {item['name']}: its key {shown} is the one drawn in play ({key}) and its palette {palette} is a shipped entry's clut")
+            check(shown in drawn and shown not in studio_keys and palette in catalog.get(shown, ()),
+                  f"studio, {item['name']}: its key {shown} is one drawn in play ({drawn}) and its palette {palette} is a shipped entry's clut")
+            studio_keys.append(shown)
     finally:
         g.close()
         shutil.rmtree(tmp, ignore_errors=True)

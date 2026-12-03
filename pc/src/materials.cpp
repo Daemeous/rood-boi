@@ -1377,8 +1377,11 @@ const Entry* find_object_match(const ObjectId& obj, const std::string& key, int 
 }
 std::string entry_maps_object(const Entry& e)
 {
-    /* A texture's entry for an object and one palette keeps its maps in a folder of its own: @m<model>-c<palette key> */
-    return e.object.text() + (!e.clut.empty() && !e.key.empty() && !e.object.empty() ? "-c" + e.clut : std::string());
+    /* A texture's entry for a model and one palette keeps its maps in a folder of its own: @m<model>-c<palette key>. A room's group or polygon
+     * is one place: its maps are @g<offset> / @p<offset> whatever palette the entry names (an entry made on the selection names the texture's
+     * palette, so that suffix would hide the folder the Blender import and the user write). */
+    bool model_only = e.object.groups.empty() && e.object.polygons.empty() && !e.object.models.empty();
+    return e.object.text() + (model_only && !e.clut.empty() && !e.key.empty() ? "-c" + e.clut : std::string());
 }
 std::vector<std::pair<int, int>> generated_sizes()
 {
