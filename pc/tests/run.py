@@ -1178,6 +1178,9 @@ def suites(args, mode="egl"):
               + (["--card", str(args.save)] if args.save.exists() else []), 300,
               note="the title's fade after Continue = the original frame by frame (4:3: no black box over the "
                    "menu, the backdrop fades; 16:9 brightness)"),
+        Suite("load_screen_smoke", [PY, str(TESTS / "load_screen_smoke.py")], 400,
+              note="NOW LOADING: auto loads straight through (no fixed waits, no picture; the restart fades out), always is the "
+                   "original's picture and waits, a passed load_screen_delay shows the picture"),
         Suite("post_smoke", [PY, str(TESTS / "post_smoke.py"), "--card", str(args.save)], 600,
               note="post stack: each effect changes only the 3D, defaults neutral, presets, profiles save/load and "
                    "blend, lens blur only in field play (not title, attract, cutscene, menu)"),

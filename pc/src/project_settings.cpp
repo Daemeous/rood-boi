@@ -169,6 +169,14 @@ extern "C" int pc_present_phases(void)
     int rate = pc_window_display_images ? pc_window_display_images() : 1; /* a game frame is two vsyncs: four phases per image per vsync, the images falling between */
     return rate * 4 < 2 ? 2 : rate * 4 > 16 ? 16 : rate * 4;
 }
+/* load_screen auto | always, load_screen_delay (seconds; T9, pc/docs/plans/2026-11-29-t9-disc-assets.md): the NOW LOADING picture and the waits
+ * of the load paths (start-up, the restart from play, title into the game). auto (default): the load completes as soon as its work is done
+ * (a file is read when asked for; the game's per-vsync countdowns and the fixed waits are not slept through) and the picture appears only
+ * when a load is still going after load_screen_delay (default 0.5 s); always: the original picture and waits, as main's. */
+int pc_load_screen = 0; /* 0 auto, 1 always */
+float pc_load_screen_delay = 0.5f;
+extern "C" int pc_load_screen_auto(void) { return pc_load_screen == 0; }
+extern "C" float pc_load_screen_delay_seconds(void) { return pc_load_screen_delay; }
 extern "C" int pc_menu_gradient_smooth(void)
 {
     return pc_menu_gradient && pc_hw_opacity_on && pc_hw_opacity_on();
@@ -745,6 +753,21 @@ int apply_line(const char* line, int* scale, bool now)
             pc_menu_fade = 1;
         return 1;
     }
+    if (!strcmp(key, "load_screen")) { /* auto | always */
+        char name[32] = "";
+        sscanf(rest, "%31s", name);
+        if (!strcmp(name, "auto") || !strcmp(name, "0"))
+            pc_load_screen = 0;
+        else if (!strcmp(name, "always") || !strcmp(name, "1"))
+            pc_load_screen = 1;
+        return 1;
+    }
+    if (!strcmp(key, "load_screen_delay")) { /* seconds */
+        float seconds = pc_load_screen_delay;
+        if (sscanf(rest, "%f", &seconds) == 1)
+            pc_load_screen_delay = seconds < 0 ? 0 : seconds > 30 ? 30 : seconds;
+        return 1;
+    }
     if (!strcmp(key, "menu_gradient")) { /* original | smooth (or 0 / 1) */
         char name[32] = "";
         sscanf(rest, "%31s", name);
@@ -1101,6 +1124,7 @@ extern "C" void pc_settings_write(FILE* f)
     pc_button_prompts_settings_write(f);
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
     fprintf(f, "menu_gradient %s\n", pc_menu_gradient ? "smooth" : "original");
+    fprintf(f, "load_screen %s\nload_screen_delay %g\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay);
     fprintf(f, "interp_ui %d\ninterp_ui_hud %d\nui_phases %d\n", pc_interp_ui, pc_interp_ui_hud, pc_ui_phases);
     fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");
     fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls ? "smart" : "original");

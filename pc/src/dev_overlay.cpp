@@ -893,6 +893,24 @@ static void graphics_panel()
             }
         }
         {
+            extern int pc_load_screen; /* project_settings.cpp */
+            extern float pc_load_screen_delay;
+            static const char* screens[] = { "Auto", "Always" };
+            ImGui::SetNextItemWidth(120);
+            ImGui::Combo("NOW LOADING", &pc_load_screen, screens, 2);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Auto: a load finishes as soon as its work is done and the picture appears only when it\n"
+                                  "takes longer than the delay. Always: the original picture and waits.\n"
+                                  "Settings key load_screen.");
+            if (pc_load_screen == 0) {
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(100);
+                ImGui::SliderFloat("Delay (s)", &pc_load_screen_delay, 0.0f, 5.0f, "%.2f");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("How long a load runs before the picture shows. Settings key load_screen_delay.");
+            }
+        }
+        {
             extern int pc_menu_gradient; /* project_settings.cpp */
             static const char* gradients[] = { "Original", "Smooth" };
             ImGui::SetNextItemWidth(120);

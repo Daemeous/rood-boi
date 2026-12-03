@@ -6,6 +6,7 @@
 #include <libgpu.h>
 #include <libetc.h>
 #include <libpad.h>
+#include "host_format.h"
 extern void pc_log(const char*);
 extern void pc_present(void);
 extern void pc_vram_transfer(int, int, int, int, void*, int);
@@ -140,8 +141,12 @@ extern void pc_controller_rumble(int small, int large) __attribute__((weak)); /*
  * links this unit with its own pc_tick. */
 extern void pc_vsync_boundary(void) __attribute__((weak));
 /* One vertical blank: the field is presented and the VSync handler runs. */
+static int pc_load_trace_on(void);
+static void pc_load_slow_check(void);
 void pc_vblank_wait(void)
 {
+    if (pc_load_trace_on())
+        pc_load_slow_check();
     ++ticks;
     if (pc_vsync_boundary)
         pc_vsync_boundary();
@@ -158,6 +163,41 @@ void pc_vblank_wait(void)
         pc_controller_rumble(act0[0], act0[1]);
     if (vsync_callback)
         vsync_callback();
+}
+/* ROOD_LOAD_TRACE=1: "[load] <label> tick=<vsyncs> ms=<since the first mark>" at the marks the game's load paths place (main.c). */
+/* read once at load of the program: the game's frames call pc_load_mark often, and a first-call getenv would leave a host return address
+ * in a dead part of the game's stack (snapshot_resume_smoke compares that stack between two builds of the host) */
+static int load_trace __attribute__((section(".data.rood_host")));
+__attribute__((constructor)) static void pc_load_trace_init(void) { load_trace = getenv("ROOD_LOAD_TRACE") != 0; }
+static int pc_load_trace_on(void) { return load_trace; }
+extern float pc_load_screen_delay_seconds(void); /* project_settings.cpp */
+static double load_clock_start __attribute__((section(".data.rood_host")));
+void pc_load_clock_begin(void) { load_clock_start = pc_host_seconds(); }
+int pc_load_clock_due(void) { return pc_host_seconds() - load_clock_start >= pc_load_screen_delay_seconds(); }
+/* ROOD_LOAD_TRACE: a vsync that took over 40 ms is a real cost. (A function of its own: pc_vblank_wait's frame, and the host calls under it, keep
+ * their place on the game's stack, which snapshot_resume_smoke compares between two builds.) */
+__attribute__((noinline)) static void pc_load_slow_check(void)
+{
+    static double last_t __attribute__((section(".data.rood_host")));
+    double t = pc_host_seconds() * 1000.0;
+    if (last_t != 0 && t - last_t > 40) {
+        char line[96];
+        pc_format(line, sizeof line, "[load] slow vsync tick=%d took %.0f ms", ticks, t - last_t);
+        pc_log_line(line);
+    }
+    last_t = t;
+}
+void pc_load_mark(const char* label)
+{
+    static double t0 __attribute__((section(".data.rood_host")));
+    char line[96];
+    if (!pc_load_trace_on())
+        return;
+    double t = pc_host_seconds() * 1000.0;
+    if (t0 == 0)
+        t0 = t;
+    pc_format(line, sizeof line, "[load] %-28s tick=%d ms=%.0f", label, ticks, t - t0);
+    pc_log_line(line);
 }
 int VSync(int mode)
 {
@@ -193,8 +233,13 @@ extern void pc_display_env(int, int, int, int);
 extern int pc_display_rgb24;
 /* disp.w counts screen pixels; in 24-bit mode they take 1.5 VRAM pixels each
  * (the movie shows 320 pixels from 480 VRAM columns). */
+int pc_load_watch; /* the next PutDispEnv calls to put in the load trace */
 DISPENV* PutDispEnv(DISPENV* env)
 {
+    if (pc_load_watch > 0) {
+        --pc_load_watch;
+        pc_load_mark("PutDispEnv after load");
+    }
     pc_display_rgb24 = env->isrgb24 != 0;
     pc_display_env(env->disp.x, env->disp.y, env->disp.w,
         (env->screen.h > 0 && env->screen.h * (env->isinter ? 2 : 1) < env->disp.h)

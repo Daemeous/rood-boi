@@ -1688,6 +1688,18 @@ it was. Without 2D at an opacity (the null renderer, `opacity_2d 0`) the
 original runs. Dev tools panel (Graphics), settings RPC (`menu_fade`,
 `menu_fade_dip`). Test: `pc/tests/menu_fade_smoke.py`.
 
+**NOW LOADING (`load_screen auto | always`, default auto; `load_screen_delay` seconds, default 0.5).** The three loads the
+original covers with its NOW LOADING picture (start-up, the restart from play, title into the game with New Game, Continue and
+the idle cutscenes) were almost all waiting: the files are read at once on the PC, but the game then sat through its file
+queue's frame countdowns, the `VSync(2)` / `VSync(3)` / `VSync(10)` calls and the per-vblank loops of the battle overlay's start
+(about 4, 14 and 48 vblanks: 0.07, 0.23 and 0.8 s at the display's pace). `auto`: a wait for the next vblank during one of
+those loads takes none (the loops run as often as before, so the game's own counters and the queue's order are the same), the
+screen is black (the title's fade ends there; the restart has blanked the display) until the game's first frame, and the
+picture appears only if the load is still going after `load_screen_delay` seconds, with the window presenting meanwhile.
+`always` is the original: the picture, the fixed waits. Dev tools panel (Graphics), settings RPC (`load_screen`,
+`load_screen_delay`), `ROOD_LOAD_TRACE=1` logs the marks and the vblanks that took over 40 ms. Test:
+`pc/tests/load_screen_smoke.py`.
+
 **Text box fade (`menu_gradient smooth | original`, default smooth).** The battle's
 text boxes (the scene message "No target in range!" / "This command cannot be used
 when Silenced." with its CAUTION header, and the other bands across the top or bottom

@@ -1,5 +1,7 @@
 #include "main.h"
 #include "common.h"
+#include "pc/src/game/immediateItem.h"
+#include "gpu.h"
 #include "overlay.h"
 #include "../TITLE/TITLE.PRG/22C.h"
 #include "../BATTLE/BATTLE.PRG/146C.h"
@@ -8021,6 +8023,34 @@ extern int vs_audio_nextSfxChannelGroupFF000;
 extern int vs_audio_nextSfxChannelGroupF00000;
 extern int vs_main_buttonsReleased;
 
+#ifdef ROOD_PC
+int pc_cd_queue_load(vs_main_CdQueueSlot* slot);
+/* The load paths' state (host, not game state: a resumed save state is not in a load): 1 from a load's start (_loadBegin) until its end
+ * (_loadEnd). While it runs and load_screen is auto, a wait for the next vertical blank (vs_main_gametimeUpdate(0): the file queue's
+ * frame countdowns and the loops that wait for it) takes none: the loops run as often as before, so the game's counters and the queue's
+ * order are the same, they just do not sleep. The picture (_showLoadingPicture) comes when the load has gone on for load_screen_delay. */
+extern int pc_load_screen_auto(void);
+extern void pc_load_clock_begin(void); /* boot_sdk.c: the load's start, kept in the host (no wall-clock value on the game's stack) */
+extern int pc_load_clock_due(void);   /* 1 when load_screen_delay has passed since it */
+void pc_load_mark(const char*); /* boot_sdk.c: the ROOD_LOAD_TRACE log */
+static int _loadPhase __attribute__((section(".data.rood_host")));
+static int _loadShown __attribute__((section(".data.rood_host")));
+static int _loadSkipped __attribute__((section(".data.rood_host")));
+static void _showLoadingPicture(void);
+#endif
+
+static void _awaitLoad(vs_main_CdQueueSlot* slot)
+{
+#ifdef ROOD_PC
+    if (_loadPhase == 1 && pc_cd_queue_load(slot)) {
+        return;
+    }
+#endif
+    while (slot->state != vs_main_CdQueueStateLoaded) {
+        vs_main_gametimeUpdate(0);
+    }
+}
+
 static void _loadBattlePrg(void)
 {
     vs_main_CdQueueSlot* slot;
@@ -8028,18 +8058,14 @@ static void _loadBattlePrg(void)
     slot = vs_main_allocateAssetSlot(VS_BATTLE_PRG_ASSET, VS_BATTLE_PRG_SIZE);
     vs_main_cdEnqueuePriority(slot, vs_overlay_slots[0]);
 
-    while (slot->state != vs_main_CdQueueStateLoaded) {
-        vs_main_gametimeUpdate(0);
-    }
+    _awaitLoad(slot);
 
     vs_main_freeCdQueueSlot(slot);
 
     slot = vs_main_allocateAssetSlot(VS_INITBTL_PRG_ASSET, VS_INITBTL_PRG_SIZE);
     vs_main_cdEnqueuePriority(slot, vs_overlay_slots[1]);
 
-    while (slot->state != vs_main_CdQueueStateLoaded) {
-        vs_main_gametimeUpdate(0);
-    }
+    _awaitLoad(slot);
 
     vs_main_freeCdQueueSlot(slot);
     vs_main_wait();
@@ -8052,9 +8078,7 @@ static void _loadTitlePrg(void)
     slot = vs_main_allocateAssetSlot(VS_TITLE_PRG_ASSET, VS_TITLE_PRG_SIZE);
     vs_main_cdEnqueuePriority(slot, vs_overlay_slots[0]);
 
-    while (slot->state != vs_main_CdQueueStateLoaded) {
-        vs_main_gametimeUpdate(0);
-    }
+    _awaitLoad(slot);
 
     vs_main_freeCdQueueSlot(slot);
     vs_main_wait();
@@ -8067,9 +8091,7 @@ static void _loadEndingPrg(void)
     slot = vs_main_allocateAssetSlot(VS_ENDING_PRG_ASSET, VS_ENDING_PRG_SIZE);
     vs_main_cdEnqueuePriority(slot, vs_overlay_slots[0]);
 
-    while (slot->state != vs_main_CdQueueStateLoaded) {
-        vs_main_gametimeUpdate(0);
-    }
+    _awaitLoad(slot);
 
     vs_main_freeCdQueueSlot(slot);
     vs_main_wait();
@@ -8092,15 +8114,80 @@ int pc_gim_text_loading(void);
 void pc_gim_text_loading_draw(int w, int h);
 #endif
 
+void pc_load_mark(const char*);
+static void _drawLoadingPicture(void);
+
+#ifdef ROOD_PC
+static void _loadBegin(void)
+{
+    _loadPhase = pc_load_screen_auto() ? 1 : 2; /* 2: load_screen always, only traced */
+    _loadShown = 0;
+    _loadSkipped = 0;
+    pc_load_clock_begin();
+}
+
+static void _loadEnd(int unmask)
+{
+    if (_loadPhase) {
+        int was = _loadPhase;
+
+        _loadPhase = 0;
+        if (unmask && !_loadShown && was == 1) {
+            SetDispMask(1);
+        }
+        pc_load_mark("load ended");
+    }
+}
+
+/* One wait for a vertical blank during a load: 1 when it is not slept. */
+static int _loadSkipsVSync(void)
+{
+    if (!_loadShown && pc_load_clock_due()) {
+        _loadShown = 1;
+        _showLoadingPicture();
+    }
+    /* once the picture is up (the load has outlasted the delay) every wait is a real vblank, the window presents; before that no wait is
+     * slept, whatever the host's timing: a load shorter than the delay takes the same vblanks on every run (a wall-clock rule here would
+     * make the vsync of the game's first frame vary with the machine's load). The count is a guard against a loop that never ends. */
+    if (_loadShown || ++_loadSkipped > 2000) {
+        return 0;
+    }
+    return 1;
+}
+#endif
+
 static void _displayLoadingScreen(void)
 {
     RECT rect;
+#ifdef ROOD_PC
+    if (pc_load_screen_auto()) {
+        /* load_screen auto: the screen is black (the title's fade ends there; a restart has blanked the display) and the picture waits for
+         * load_screen_delay (_loadSkipsVSync). */
+        _initScreen(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
+        setRECT(&rect, 0, 0, 1024, 512);
+        ClearImage2(&rect, 0, 0, 0);
+        DrawSync(0);
+        SetDispMask(0);
+        _loadBegin();
+        return;
+    }
+#endif
+#ifdef ROOD_PC
+    pc_load_mark("loading screen begin");
+    _loadBegin();
+#endif
 
     _initScreen(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
     setRECT(&rect, 0, 0, 1024, 512);
     ClearImage2(&rect, 0, 0, 0);
     DrawSync(0);
     VSync(2);
+    _drawLoadingPicture();
+}
+
+static void _drawLoadingPicture(void)
+{
+    RECT rect;
 #ifdef ROOD_PC
     /* The words as real text (pc/src/gim_text.cpp): with the modern fonts and the player's NOWLOADING text pack the picture is not uploaded; its
      * lines are drawn into the frame buffer shown (carrier sprites drawn at once, ui_text.c). */
@@ -8125,7 +8212,24 @@ static void _displayLoadingScreen(void)
     LoadImage(&rect, (u_long*)&_nowLoading_header + 1);
     DrawSync(0);
     SetDispMask(1);
+#ifdef ROOD_PC
+    pc_load_mark("loading screen drawn");
+#endif
 }
+
+#ifdef ROOD_PC
+static void _showLoadingPicture(void)
+{
+    RECT rect;
+
+    _initScreen(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
+    setRECT(&rect, 0, 0, 1024, 512);
+    ClearImage2(&rect, 0, 0, 0);
+    DrawSync(0);
+    pc_load_mark("loading screen shown (delay)");
+    _drawLoadingPicture();
+}
+#endif
 
 static void _bufferLoadingScreen(void)
 {
@@ -8144,8 +8248,42 @@ static void _bufferLoadingScreen(void)
     DrawSync(0);
 }
 
+#ifdef ROOD_PC
+/* load_screen auto: the restart from play leaves the picture by a fade to black (the game's own kind: the title's, 22C.c, draws the same
+ * subtractive tile over a picture it no longer redraws; the hardware renderer fades the 2D under it and the lit 3D after lighting) instead
+ * of the cut to black the original's soft reset is. 12 vblanks of 24 darken it fully; always keeps the cut. The draw area is both frame
+ * buffers (the displayed one is whichever the game swapped to last). */
+static void _fadeOutDisplay(void)
+{
+    DRAWENV draw;
+    int i;
+
+    DrawSync(0);
+    SetDefDrawEnv(&draw, 0, 0, 640, 224);
+    PutDrawEnv(&draw);
+    for (i = 0; i < 12; ++i) {
+        int first;
+
+        VSync(0);
+        first = vs_now_begin();
+        vs_now_tile(vs_getTpage(0, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
+            vs_getRGB0(primTileSemiTrans, 24, 24, 24), vs_getXY(0, 0), vs_getWH(640, 224));
+        vs_now_end(first);
+    }
+    VSync(0);
+}
+#endif
+
 void vs_main_resetGame(void)
 {
+#ifdef ROOD_PC
+    if (pc_load_screen_auto() && _inGame) {
+        _fadeOutDisplay();
+    }
+#endif
+#ifdef ROOD_PC
+    pc_load_mark("resetGame");
+#endif
     DrawSync(0);
     DrawSync(0);
     SetDispMask(0);
@@ -8159,12 +8297,23 @@ void vs_main_resetGame(void)
     TeardownSound();
     SpuQuit();
     ResetGraph(3);
-    VSync(10);
+#ifdef ROOD_PC
+    if (!pc_load_screen_auto())
+#endif
+    {
+        VSync(10);
+    }
+#ifdef ROOD_PC
+    pc_load_mark("resetGame after VSync10");
+#endif
     vs_overlay_jumpToTitle(&sp2);
 }
 
 void vs_main_jumpToBattle(void)
 {
+#ifdef ROOD_PC
+    pc_load_mark("jumpToBattle");
+#endif
     DrawSync(0);
     DrawSync(0);
     SetDispMask(0);
@@ -8179,6 +8328,9 @@ void vs_main_jumpToBattle(void)
     vs_audio_samplesClearMusicBankIds();
     _displayLoadingScreen();
     _loadBattlePrg();
+#ifdef ROOD_PC
+    pc_load_mark("jumpToBattle loaded");
+#endif
     vs_main_startState = 1;
     vs_overlay_jumpToBattle(&sp);
 }
@@ -8213,12 +8365,32 @@ void vs_main_showEndingAndReturnToTitle(void)
     vs_overlay_jumpToTitle(&sp2);
 }
 
+#ifdef ROOD_PC
+/* The wait for the vblank of vs_main_gametimeUpdate: VSync(vsync), but during a load that load_screen auto speeds up it is not slept (a
+ * function of its own: the stack frames of the game's loop stay what they were, which snapshot_resume_smoke compares). */
+__attribute__((noinline)) static int _gametimeVSync(int vsync)
+{
+    if (_loadPhase) {
+        if (vsync != 0) { /* the game's own frames begin: the load is over */
+            _loadEnd(1);
+        } else if (_loadPhase == 1 && _loadSkipsVSync()) {
+            return VSync(-1);
+        }
+    }
+    return VSync(vsync);
+}
+#endif
+
 int vs_main_gametimeUpdate(int vsync)
 {
+#ifdef ROOD_PC
+    int vs = _gametimeVSync(vsync);
+#else
     int vs = VSync(vsync);
     if (vsync != 1) {
         _asmNop();
     }
+#endif
 
     _processCdQueue();
 
@@ -8353,8 +8525,17 @@ static void _sysReinit(void)
     VSyncCallback(_vSyncVoidCallback);
     vs_main_initHeap((vs_main_HeapHeader*)ROOD_HEAP_BASE, VS_MAIN_HEAP_SIZE);
     _initCdQueue();
+#ifdef ROOD_PC
+    pc_load_mark("before diskReset");
+#endif
     _diskReset();
+#ifdef ROOD_PC
+    pc_load_mark("diskReset done");
+#endif
     _loadMenuSound();
+#ifdef ROOD_PC
+    pc_load_mark("menu sound loaded");
+#endif
     vs_main_resetPadAct();
     _inGame = 0;
     _unlockPadModeSwitch();
@@ -8371,9 +8552,23 @@ static void _sysReinit(void)
 
 int vs_main_execTitle(void)
 {
+#ifdef ROOD_PC
+    pc_load_mark("execTitle");
+#endif
     vs_overlay_getSp(&sp);
     _sysReinit();
+#ifdef ROOD_PC
+    pc_load_mark("sysReinit done");
+#endif
     _loadTitlePrg();
+#ifdef ROOD_PC
+    _loadEnd(0);
+    pc_load_mark("title prg loaded");
+    {
+        extern int pc_load_watch;
+        pc_load_watch = 4;
+    }
+#endif
     vs_main_startState = vs_title_exec();
 #ifdef ROOD_PC
     {
@@ -8385,8 +8580,18 @@ int vs_main_execTitle(void)
     }
 #endif
     vs_main_saveGameClearData = 0;
+#ifdef ROOD_PC
+    pc_load_mark("title left");
+#endif
     _displayLoadingScreen();
     _loadBattlePrg();
+#ifdef ROOD_PC
+    pc_load_mark("battle prg loaded");
+    {
+        extern int pc_load_watch;
+        pc_load_watch = 4;
+    }
+#endif
     vs_overlay_getSp(&sp);
 #ifdef ROOD_PC
     /* vs_overlay_jumpToBattle resumes here with this frame's stack. */
