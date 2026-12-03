@@ -704,6 +704,11 @@ int api_sprite(lua_State* L)
     pc_hud_classic_cmd* k = next_classic(PC_HUD_CMD_SPRITE);
     if (k) {
         k->x = pixel(x), k->y = pixel(y), k->w = w, k->h = h;
+        if (phase_pass) { // a phase list's sprite is placed finer than the game's pixels too (a gliding hand): the part of a pixel the renderer adds
+            int fx = (int)std::floor(x), top = (int)std::floor(y);
+            k->x = fx, k->y = top;
+            k->sub[0] = x - (float)fx, k->sub[1] = k->sub[2] = y - (float)top;
+        }
         k->a = (px / 64) | (py / 256) << 4 | abr << 5 | (bits == 4 ? 0 : bits == 8 ? 1 : 2) << 7; // the page word (GP0 E1)
         k->b = (cx / 16) | cy << 6;                                                     // the CLUT word
         k->c = u, k->d = v;
@@ -2749,8 +2754,8 @@ struct PhaseKeep {
     unsigned serial = 0;
     hud::Element elem;
 };
-#define PHASE_KEEP 24
-PhaseKeep phase_keep[PHASE_KEEP]; // the last game frame's records of the elements with a time function (a ring: labels come in dozens)
+#define PHASE_KEEP 64
+PhaseKeep phase_keep[PHASE_KEEP]; // the last game frame's records of the elements with a time function (a ring: labels and a menu's rows come in dozens)
 unsigned phase_keep_next;
 hud::Element phase_prev, phase_cur;
 Claim* phase_claim = nullptr;

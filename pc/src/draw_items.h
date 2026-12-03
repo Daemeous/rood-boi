@@ -175,7 +175,8 @@ void pc_frame_anchor(int first, int end, int anchor);
  * large to keep it whole). An element over an actor follows it (pc_frame_variants_world: present_path.h); text that holds is the tick's in every
  * image (pc_frame_variants_hold); an element that cannot have all its phases is cancelled. */
 int pc_frame_variants_begin(int first, int end, int phases);
-void pc_frame_variant_take(int element, int phase, int first, int tick_first, int tick_end);
+int pc_frame_variant_take(int element, int phase, int first, int tick_first, int tick_end);
+int pc_frame_variant_take_placed(int element, int phase, int first, int tick_first, int tick_end, const void* table, int entries);
 void pc_frame_variants_cancel(int element);
 void pc_frame_variants_hold(int first, int end);
 void pc_frame_variants_world(int element, const short prev[3], const short now[3]);

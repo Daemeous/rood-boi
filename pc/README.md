@@ -1737,10 +1737,14 @@ UI is drawn once per game frame (30 a second); with frame interpolation on, a cl
 (rood.classic's `M.draw.*`) at moments between two game frames, from the record at that moment (the claim's `at` function: `M.at.gauges`,
 `M.at.damage`, `M.at.actor_word`), and each presented image shows the moment nearest its own time (T2, `pc/docs/plans/2026-12-01-t2-display-rate.md`,
 "phase lists"). So far: the HP, MP and risk gauges (the bar drains, fills, appears and empties; the numerals hold the game frame's) and the battle
-numbers over the actors (damage, healing, MP, a stat change) and MISS (float along the game's bounce curve, following the actor). The frame itself,
+numbers over the actors (damage, healing, MP, a stat change) and MISS (float along the game's bounce curve, following the actor); and, with `interp_ui_menus 0 | 1`
+(default 1), the classic menus' pointing hand (`M.at.menu_cursor`: it glides from the cell it pointed at to the one the game moved it to, an ease-out over
+the game frame it moved in, so it arrives with the game's picture; `ui_glide_curve` is the ease's exponent, 1 linear, default 2, and `ui_glide_max` the farthest
+it glides in game pixels, default 48: a longer move, or one between two rows of different edges in 16:9, jumps; the pulse and colour stay the game frame's). The
+field's command list's hand is claimed too (its rows stay the game's). The rows of the MAINMENU screens slide in and out at the display's rate too (`M.at.menu_row`: x, y and width a straight line between two game frames' places; the row's pieces draw in the order the game's slots give them, `pc_frame_variant_take_placed`). The frame itself,
 and the image that shows a game frame as drawn, are the game's picture, pixel for pixel; `interp_ui_hud 0` (or the master `interp_ui 0`) leaves
 the pieces stepping once per game frame as they did. The modern look's claims are not drawn this way (out of scope of T2). Dev tools panel
-(Graphics), settings RPC (`interp_ui`, `interp_ui_hud`, `ui_phases`). Tests: `pc/tests/gauge_present_smoke.py`, `pc/tests/ui_present_smoke.py`,
+(Graphics), settings RPC (`interp_ui`, `interp_ui_hud`, `interp_ui_menus`, `ui_glide_curve`, `ui_glide_max`, `ui_phases`). Tests: `pc/tests/gauge_present_smoke.py`, `pc/tests/menu_present_smoke.py`, `pc/tests/ui_present_smoke.py`,
 the `display_rate_smoke.py` rows.
 
 **Screen copies (`screen_copy native | ps1`, default native).** A sprite that samples a

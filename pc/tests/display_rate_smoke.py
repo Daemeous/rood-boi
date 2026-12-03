@@ -44,7 +44,7 @@ CLASSES = {"GAME": (20.0, 45.0), "FIELD": (48.0, 75.0), "DISPLAY": (120.0, 1e9),
 EXPECT = [
     # Classic menus: the whole picture steps at the game's frame with the 3D behind them frozen (slice 2)
     ("menu_classic", "cursor down", "all", "GAME"),
-    ("menu_classic", "cursor held down", "all", "GAME"),
+    ("menu_classic", "cursor held down", "hand", "FIELD"),  # slice 2: the hand glides while it repeats and pulses at the game's rate between (a mix: 51; was GAME 30); menu_present_smoke measures the glide itself
     ("menu_classic", "submenu cursor", "all", "GAME"),
     # The battle HUD of the classic look (slice 1; the targeting sphere is slice 3)
     ("battle_mode", "battle idle", "battle_mode", "GAME"),

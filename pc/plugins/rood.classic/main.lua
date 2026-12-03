@@ -625,14 +625,17 @@ local function make_look()
   }
 end
 
-local SETTINGS = { "ui_text_edge_margin", "ui_text_word_space", "ui_text_descender_lift", "menu_edges" }
+local SETTINGS = { "ui_text_edge_margin", "ui_text_word_space", "ui_text_descender_lift", "menu_edges", "ui_glide_curve",
+  "ui_glide_max" }
 local look
+local glide_curve, glide_max = 2, 48 -- the hand's glide (settings ui_glide_curve, ui_glide_max)
 local chain_text = {} -- "$3 CHAINS" by count, made once (no string per frame)
 
 local function refresh()
   look = make_look()
   local edges = S("menu_edges")
   menu_edges_on = edges == nil or (edges ~= 0 and edges ~= false)
+  glide_curve, glide_max = S("ui_glide_curve") or 2, S("ui_glide_max") or 48
   M.look = look
   chain_text = {}
   for style, fields in pairs(look.typography) do
@@ -1212,7 +1215,9 @@ end
 M.draw.menu_row = function(e, d)
   local p = look.menu_row.place
   d.anchor(anch(p.anchor, e.row.edge))
-  if p.dx ~= 0 or p.dy ~= 0 then
+  if e.fine then -- (a moment between two game frames: the row's place and width there)
+    d.menu_row({ x = e.row.x + p.dx, y = e.row.y + p.dy, w = e.row.w })
+  elseif p.dx ~= 0 or p.dy ~= 0 then
     d.menu_row({ x = e.row.x + p.dx, y = e.row.y + p.dy })
   else
     d.menu_row()
@@ -1228,6 +1233,35 @@ M.draw.menu_cursor = function(e, d)
   s.clut_x = c.cluts[e.color + 1] or c.cluts[1]
   s.bgr = c.pulse[e.step + 1] * 0x010101
   d.sprite(e.call_x + c.place.dx, e.call_y + c.place.dy, s)
+end
+
+-- A row one game frame on (a claim's `at`): the same row, its place and width (x, y, w) a straight line between the two game frames' (the game
+-- itself eases them: its own steps per frame), the rest the game frame's. A row that does not move holds (nothing in between); one that holds a
+-- different edge in 16:9 than the frame before did (it is not the same piece there) jumps.
+local at_row_rec = {}
+local at_row = { fine = true, row = at_row_rec }
+M.at.menu_row = function(a, b, t)
+  local ra, rb = a.row, b.row
+  if ra.id ~= rb.id or ra.edge ~= rb.edge or (ra.x == rb.x and ra.y == rb.y and ra.w == rb.w) then return nil end
+  local r = at_row_rec
+  r.id, r.edge = rb.id, rb.edge
+  r.x, r.y, r.w = round(ra.x + (rb.x - ra.x) * t), round(ra.y + (rb.y - ra.y) * t), round(ra.w + (rb.w - ra.w) * t)
+  return at_row
+end
+
+-- The hand one game frame on (a claim's `at`: previous record, this record, t): between the two cells it points at, the same sprite at the place
+-- an ease-out of the move has at t (1 - (1 - t) ^ ui_glide_curve; the pulse and the colour are the tick's: a blink stays a blink). The glide takes
+-- the game frame the game moved the hand in, so the image at a game frame is the game's own. A move farther than ui_glide_max, or from one
+-- edge's row to another's in 16:9 (the anchor differs), is a jump: nothing in between.
+local at_cursor = {}
+M.at.menu_cursor = function(a, b, t)
+  local dx, dy = b.call_x - a.call_x, b.call_y - a.call_y
+  if (dx == 0 and dy == 0) or a.edge ~= b.edge or dx * dx + dy * dy > glide_max * glide_max then return nil end
+  local s = 1 - (1 - t) ^ glide_curve
+  local e = at_cursor
+  e.step, e.color, e.edge = b.step, b.color, b.edge
+  e.call_x, e.call_y = a.call_x + dx * s, a.call_y + dy * s
+  return e
 end
 
 -- menu_command: _renderMenuCommand's sprite (setSprite 0x180: semi-transparent).

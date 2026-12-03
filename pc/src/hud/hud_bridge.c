@@ -485,6 +485,7 @@ static int phase_list __attribute__((section(".data.rood_host"))); /* a phase li
  * and the list rewound. Nothing is added to the game's frame, its packets, its markers or its memory; the tick's list is as it was. The
  * renderer draws, for each image, the one list its time is nearest. */
 extern int pc_present_phases(void) __attribute__((weak));
+extern int pc_present_menus_on(void) __attribute__((weak));
 static void classic_phases(int kind, int anchor)
 {
     static u_long arena[4096] __attribute__((section(".data.rood_host")));
@@ -492,6 +493,8 @@ static void classic_phases(int kind, int anchor)
     unsigned long long cost;
     short prev[3], now[3];
     if (phases < 2 || !pc_hud_classic_phased || !pc_hud_classic_phased() || shown_end <= shown_first)
+        return;
+    if (kind >= PC_HUD_MENU_BACKGROUND && pc_present_menus_on && !pc_present_menus_on()) /* (the classic menus' own switch: interp_ui_menus) */
         return;
     cost = pc_frame_variants_cost_begin();
     element = pc_frame_variants_begin(shown_first, shown_end, phases);
@@ -516,6 +519,9 @@ static void classic_phases(int kind, int anchor)
         shadow_count = 0;
         shadowing = 1;
         box_shadow_id = -1;
+        for (a = 0; a < 8; ++a) /* (a menu row's emit links into menu_shadow: the table that orders its pieces) */
+            menu_shadow[a] = 0;
+        menu_shadowed = 0;
         phase_list = 1;
         classic_packets(cmds, count, anchor, kind, 1);
         phase_list = 0;
@@ -525,7 +531,14 @@ static void classic_phases(int kind, int anchor)
             pc_frame_anchor(items, pc_frame_count(),
                 (a == PC_HUD_ANCHOR_LEFT ? PC_ANCHOR_LEFT_EDGE : a == PC_HUD_ANCHOR_RIGHT ? PC_ANCHOR_RIGHT_EDGE : PC_ANCHOR_CENTRE)
                     | PC_ANCHOR_EXACT);
-        pc_frame_variant_take(element, k, items, shown_first, shown_end);
+        if (!(menu_shadowed ? pc_frame_variant_take_placed(element, k, items, shown_first, shown_end, menu_shadow, 8)
+                            : pc_frame_variant_take(element, k, items, shown_first, shown_end))) { /* (the lists are full: this element has none) */
+            pc_frame_scratch_end();
+            packet_cursor_set(cursor);
+            emit_placed = placed;
+            pc_frame_variants_cancel(element);
+            break;
+        }
         kept = pc_frame_scratch_end();
         packet_cursor_set(cursor);
         emit_placed = placed;
@@ -778,7 +791,10 @@ void pc_hud_target_marker(void* record, void* first, void* end)
  * screen's own menus draw no BATTLE hand), 7 MENU7's container prompts (_promptYesNo: before Storage, and its warning
  * after; the Data screen's file menu draws its own hand, by DrawPrim), 3 Battle Abilities (MENU2's learned list).
  * Not: the battle command list (the menu closed): no MAINMENU screen. */
-#define BATTLE_CURSOR_SCREENS (1u << 3 | 1u << 7 | 1u << 8 | 1u << 12 | 1u << 13)
+/* The field's command list (MAGIC .. QUICK MANUAL, currentMenu 0: vs_menu_frameworkUpdateMainMenuSelection, BATTLE's hand): only its hand is a
+ * claim (the T2 glide); its rows and title are the game's own. */
+#define COMMAND_LIST_SCREEN 1u
+#define BATTLE_CURSOR_SCREENS (COMMAND_LIST_SCREEN | 1u << 3 | 1u << 7 | 1u << 8 | 1u << 12 | 1u << 13)
 static const unsigned short PANEL_SCREENS[PC_HUD_KINDS - PC_HUD_ITEMS_CATEGORY] = {
     [PC_HUD_ITEMS_CATEGORY - PC_HUD_ITEMS_CATEGORY] = 1u << 4 | 1u << 12 | 1u << 14, /* (14: MENUD's copy, 234.c) */
     [PC_HUD_ITEMS_STATUS_BUTTON - PC_HUD_ITEMS_CATEGORY] = 1u << 4 | 1u << 12,
@@ -808,7 +824,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
     /* Only the screens the gate tours (MENU_TOURED_SCREENS): every other MAINMENU screen keeps the game's own
      * drawing (no element, no claim) until its tour is green (the Quick Manual crashed with Lua's rows). */
     if ((vs_battle_menuState.currentMenu & 0x3F) > 31
-        || !(MENU_TOURED_SCREENS & (1u << (vs_battle_menuState.currentMenu & 0x3F))))
+        || !((MENU_TOURED_SCREENS | (kind == PC_HUD_MENU_CURSOR ? COMMAND_LIST_SCREEN : 0u)) & (1u << (vs_battle_menuState.currentMenu & 0x3F))))
         return;
     /* The Items screen's own panels (piece 2): each on the screens whose tour covers it in every state (PANEL_SCREENS);
      * elsewhere the game draws it (items0.h / items1.h are MENUB's too; C48.c's panels are MENU4's, MENUC's, MENUD's). */
@@ -2058,7 +2074,7 @@ static void emit_command_inner(const pc_hud_classic_cmd* c, u_long* ot, int kind
     if (primitive_command(c->type)) { /* only primitives: items made directly, the last made drawn first as a table's packets are */
         u_long* mark = packet_cursor();
         int first = -1, count = primitive_items(c, 0, &first), i;
-        if (c->type == PC_HUD_CMD_QUAD && (c->sub[0] != 0 || c->sub[1] != 0 || c->sub[2] != 0)) /* (a phase list's quad, placed finer than the pixel) */
+        if ((c->type == PC_HUD_CMD_QUAD || c->type == PC_HUD_CMD_SPRITE) && (c->sub[0] != 0 || c->sub[1] != 0 || c->sub[2] != 0)) /* (a phase list's quad or sprite, placed finer than the pixel) */
             for (i = 0; i < count; ++i) {
                 pc_item* it = pc_frame_item(first + i);
                 if (it)

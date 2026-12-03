@@ -267,33 +267,76 @@ void pc_frame_variants_world(int element, const short prev[3], const short now[3
 }
 /* The items [first, count) just built (host-side, for phase k of the element whose tick's items are [tick_first, tick_end)): kept as the phase's list,
  * each attached to the tick's item of its depth (the nearest depth when the tick has none). */
-void pc_frame_variant_take(int element, int phase, int first, int tick_first, int tick_end)
+/* One item of a phase list kept for the element: it is lowered at the tick's item of the nearest depth (the last of them). 0: the lists are full. */
+static int variant_add(int element, int phase, const pc_item* it, int tick_first, int tick_end)
 {
-    for (int i = first; i < pc_item_frame.count && variants.count < PHASE_ITEMS; i++) {
-        const pc_item* it = &pc_item_frame.item[i];
-        int best = -1;
-        for (int j = tick_first; j < tick_end && j < pc_item_frame.count; j++) { /* (the last of the nearest depth: it draws first in its depth) */
-            if (pc_item_frame.item[j].kind == PC_ITEM_NONE)
-                continue;
-            if (best < 0) {
-                best = j;
-                continue;
-            }
-            int d_best = pc_item_frame.item[best].depth - it->depth, d_j = pc_item_frame.item[j].depth - it->depth;
-            d_best = d_best < 0 ? -d_best : d_best, d_j = d_j < 0 ? -d_j : d_j;
-            if (d_j <= d_best)
-                best = j;
+    int best = -1;
+    if (variants.count >= PHASE_ITEMS)
+        return 0;
+    for (int j = tick_first; j < tick_end && j < pc_item_frame.count; j++) { /* (the last of the nearest depth: it draws first in its depth) */
+        if (pc_item_frame.item[j].kind == PC_ITEM_NONE)
+            continue;
+        if (best < 0) {
+            best = j;
+            continue;
         }
-        if (best < 0)
-            return;
-        variants.list[variants.count].item = *it;
-        variants.list[variants.count].item.flags &= (unsigned short)~PC_ITEM_PLACED;
-        variants.list[variants.count].element = element;
-        variants.list[variants.count].phase = phase;
-        variants.list[variants.count].attach = best;
-        variant_attach[best] = 1;
-        ++variants.count;
+        int d_best = pc_item_frame.item[best].depth - it->depth, d_j = pc_item_frame.item[j].depth - it->depth;
+        d_best = d_best < 0 ? -d_best : d_best, d_j = d_j < 0 ? -d_j : d_j;
+        if (d_j <= d_best)
+            best = j;
     }
+    if (best < 0)
+        return 1;
+    variants.list[variants.count].item = *it;
+    variants.list[variants.count].item.flags &= (unsigned short)~PC_ITEM_PLACED;
+    variants.list[variants.count].element = element;
+    variants.list[variants.count].phase = phase;
+    variants.list[variants.count].attach = best;
+    variant_attach[best] = 1;
+    ++variants.count;
+    return 1;
+}
+/* The items made from `first` on are the phase's list, in the order they were made (the last made draws first). 0: the lists are full. */
+int pc_frame_variant_take(int element, int phase, int first, int tick_first, int tick_end)
+{
+    for (int i = first; i < pc_item_frame.count; i++)
+        if (!variant_add(element, phase, &pc_item_frame.item[i], tick_first, tick_end))
+            return 0;
+    return 1;
+}
+/* The same for a list whose items were placed in an ordering table of the caller's (`base`, `n` entries, drawn from its last: a menu row's emit
+ * links its glyphs, window, tile and gradient into five slots, which is what orders them, not the order they were made in): the runs placed
+ * in it in the order they draw (the slot reached first, at one slot the run placed last), then any item not placed in it. 0: the lists are full. */
+int pc_frame_variant_take_placed(int element, int phase, int first, int tick_first, int tick_end, const void* base, int n)
+{
+    static keyed run[ITEMS];
+    static int order[ITEMS];
+    static unsigned char taken[ITEMS];
+    int runs = 0, count = 0;
+    const uint32_t* b = base;
+    for (int i = 0; i < marker_count && runs < ITEMS; i++) {
+        const uint32_t* e = markers[i].entry;
+        if (!e || e < b || e >= b + n || markers[i].first < first)
+            continue;
+        long long slot = e - b, sub = markers[i].tail ? (1LL << 19) + ITEMS + i : (1LL << 19) + (ITEMS - 1 - i);
+        run[runs].key = ((-slot) << 20) + sub, run[runs].marker = i, run[runs].at = NULL;
+        runs++;
+    }
+    qsort(run, (size_t)runs, sizeof run[0], keyed_cmp);
+    memset(taken, 0, sizeof taken);
+    for (int k = 0; k < runs; k++) {
+        int m = run[k].marker;
+        for (int i = markers[m].first; i < markers[m].first + markers[m].count && i < pc_item_frame.count; i++)
+            if (!taken[i] && count < ITEMS)
+                taken[i] = 1, order[count++] = i;
+    }
+    for (int i = pc_item_frame.count - 1; i >= first; i--) /* (what was not placed: drawn by the order it was made in, the last first) */
+        if (!taken[i] && count < ITEMS)
+            order[count++] = i;
+    for (int k = count - 1; k >= 0; k--) /* (the list is drawn from its last: the first to draw goes in last) */
+        if (!variant_add(element, phase, &pc_item_frame.item[order[k]], tick_first, tick_end))
+            return 0;
+    return 1;
 }
 /* Items [first, end) of the tick's are not in the phase lists (text that holds): drawn in every image. */
 void pc_frame_variants_hold(int first, int end)

@@ -129,6 +129,7 @@ COUNT = 120  # images per burst (a second at 120 Hz; the actions run 60 fields =
 # Picture regions (x0, y0, x1, y1), fractions of the window at 4:3: the whole picture is the 3D plus everything drawn over it.
 TOP, BOTTOM, LEFT, RIGHT = (0, 0, 1, 0.2), (0, 0.8, 1, 1), (0, 0, 0.25, 1), (0.75, 0, 1, 1)
 CENTRE = (0.25, 0.2, 0.75, 0.8)
+HAND = (0.555, 0.04, 0.605, 0.9)  # the field's command list: the column the pointing hand moves in (its rows start right of it)
 REGIONS = {"top": TOP, "bottom": BOTTOM, "left": LEFT, "right": RIGHT, "centre": CENTRE}
 # The battle HUD (4:3 picture): gauges, BATTLE MODE, the figure, the lower-right panel, the targeting sphere's left edge and the 3D.
 BATTLE = {"gauges": (0.02, 0.03, 0.47, 0.15), "battle_mode": (0.73, 0.03, 0.97, 0.10), "figure": (0.02, 0.82, 0.15, 1.0),
@@ -230,7 +231,7 @@ def menu_modern(out, card, hz, interp):
 
 def menu(out, card, hz, interp, modern, tag):
     r = Run(out, card, hz, interp, ui_menus=modern, tag=tag + ("" if interp else "_c"))
-    r.regions = MODERN if modern else None
+    r.regions = MODERN if modern else {**REGIONS, "hand": HAND}  # (classic: the command list's pointing hand, slice 2's glide)
     try:
         g = r.g
         g.run(120)
