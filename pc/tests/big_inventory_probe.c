@@ -1,23 +1,69 @@
-/* The bigger bag's saving and loading (pc/src/game/BATTLE/BATTLE.PRG/mod/inventory.h), on random bags
- * and containers. Built with the game's headers and -DVS_BIG_INVENTORY=1 -DVS_CALLO.
+/* The bigger bag's saving and loading (pc/src/game/BATTLE/BATTLE.PRG/mod/inventory.h for the save's bag,
+ * pc/src/bigbag_tail.h + bigbag_file.c for the second half in the store and the bag file), on random bags.
+ * A host build like container_ops_probe (-DPC_CONTAINER_OPS_PROBE, the game's record types):
  *
- * Each item carries a unique tag (a weapon its name, every other item a field the code never
- * changes), and every weapon and shield is described by its parts' tags, so a round trip can be
- * checked whatever slots things end up in. For many random cases:
- *   1. an old save (original bag, a container that may hold a weapon in the slots the bigger bag
- *      takes with its blade outside them, or the reverse) is loaded;
- *   2. nothing is lost or doubled: the bag plus what the container screen shows is exactly the
- *      save's bag plus its container, with every weapon and shield whole;
- *   3. the bag is changed (an item of the second half equipped), saved and loaded again: the
- *      same bag and container, the equipped ones in the first half;
- *   4. the save as a game without the bigger bag sees it is consistent: its bag (first half)
- *      and its whole container link only within themselves, every link both ways. */
-#include "common.h"
-#include "pc/src/game/SLUS_010.40/main.h"
-#include "pc/src/game/BATTLE/BATTLE.PRG/mod/inventory.h"
+ *     gcc -std=gnu11 -funsigned-char -fsanitize=address,undefined -g -I. -Ipc/src -Ipc/src/ui \
+ *         -DPC_CONTAINER_OPS_PROBE -DVS_BIG_INVENTORY=1 -DVS_CALLO pc/tests/big_inventory_probe.c \
+ *         pc/src/ui/container_caps.c pc/src/ui/container_store.c pc/src/ui/container_store_file.c \
+ *         pc/src/bigbag_file.c -o big_inventory_probe
+ *
+ * Each item carries a unique tag (a weapon its name, every other item a field the code never changes), and
+ * every weapon and shield is described by its parts' tags, so a round trip can be checked whatever slots
+ * things end up in. For many random bags (a store of the player's own items beside them):
+ *   1. the bag is saved: the save's bag (first half) links only within itself, Ashley's equipped weapon and
+ *      armour and Merlose's loadout are in it; the store the save carries is the player's items, then the
+ *      second half, every reference sound, and it survives the sidecar's format; the bag file survives its own;
+ *   2. what a build without the bigger bag sees: the save's bag plus the store hold everything;
+ *   3. loading with the bigger bag: the store is the player's items again, the bag is the bag that was saved;
+ *   4. a store that lost the second half (an upstream change): restored from the bag file, nothing doubled;
+ *      one that kept only part of it at its end: that part leaves the store, nothing doubled;
+ *   5. damaged saves and damaged bag files finish and stay in bounds (ASan). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/types.h>
+#include "pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h"
 
-int printf(const char*, ...);
-void exit(int);
+/* the probe has no main.h: the bag's layouts (main.h) */
+typedef struct {
+    vs_main_inventoryWeapon weapons[8];
+    vs_main_inventoryShield shields[8];
+    vs_main_inventoryBlade blades[16];
+    vs_main_inventoryGrip grips[16];
+    vs_main_inventoryArmor armor[16];
+    vs_main_inventoryGem gems[48];
+    vs_main_inventoryMisc misc[64];
+} vs_main_savedInventory_t;
+typedef struct {
+    vs_main_inventoryWeapon weapons[VS_INVENTORY_WEAPONS];
+    vs_main_inventoryShield shields[VS_INVENTORY_SHIELDS];
+    vs_main_inventoryBlade blades[VS_INVENTORY_BLADES];
+    vs_main_inventoryGrip grips[VS_INVENTORY_GRIPS];
+    vs_main_inventoryArmor armor[VS_INVENTORY_ARMOR];
+    vs_main_inventoryGem gems[VS_INVENTORY_GEMS];
+    vs_main_inventoryMisc misc[VS_INVENTORY_MISC];
+} vs_main_inventory_t;
+
+#include "pc/src/game/BATTLE/BATTLE.PRG/mod/inventory.h"
+#include "pc/src/bigbag_tail.h"
+
+/* the host side's game hooks */
+static unsigned char card_file[0x5C00];
+int pc_memory_card_sidecar_path(int port, int file, char* out, int size)
+{
+    (void)port;
+    return snprintf(out, (size_t)size, "big_inventory_probe.mcd.container%d", file) < size;
+}
+int pc_memory_card_read_file(int port, int file, unsigned offset, void* buf, unsigned size)
+{
+    (void)port, (void)file, (void)offset;
+    if (size > sizeof card_file)
+        size = sizeof card_file;
+    memcpy(buf, card_file, size);
+    return (int)size;
+}
+void pc_log(const char* text) { (void)text; }
+int pc_bigbag_reserve(int c) { return c >= 0 && c < PC_BIGBAG_CATEGORIES ? _bbCaps[c] / 2 : 0; }
 
 static u_int seed = 12345;
 static u_int rnd(u_int n)
@@ -76,9 +122,14 @@ static int freeSlot(_invStore* s, int category, int first, int last)
     return -1;
 }
 
-static int addPart(_invStore* s, int category, int first, int last)
+static void clearSlot(_invStore* s, int category, int slot)
 {
-    int slot = freeSlot(s, category, first, last);
+    memset(_invRecord(s, category, slot), 0, _invRecordSize(category));
+}
+
+static int addPart(_invStore* s, int category)
+{
+    int slot = freeSlot(s, category, 0, s->count[category]);
     int tag = nextTag++;
     if (slot < 0)
         return -1;
@@ -99,21 +150,20 @@ static int addPart(_invStore* s, int category, int first, int last)
     return slot;
 }
 
-/* where: a slot range for the owner, a range for each part (first/last) */
-static void addWeapon(_invStore* s, int first, int last, int partFirst[3], int partLast[3])
+static void addWeapon(_invStore* s)
 {
-    int slot = freeSlot(s, _invWeapon, first, last);
+    int slot = freeSlot(s, _invWeapon, 0, s->count[_invWeapon]);
     int blade, grip, gems, i;
     int tag = nextTag++;
     vs_main_inventoryWeapon* w;
     if (slot < 0)
         return;
-    blade = addPart(s, _invBlade, partFirst[0], partLast[0]);
+    blade = addPart(s, _invBlade);
     if (blade < 0)
         return;
-    grip = addPart(s, _invGrip, partFirst[1], partLast[1]);
+    grip = addPart(s, _invGrip);
     if (grip < 0) {
-        _invClear(s, _invBlade, blade);
+        clearSlot(s, _invBlade, blade);
         return;
     }
     w = &s->weapons[slot];
@@ -124,15 +174,15 @@ static void addWeapon(_invStore* s, int first, int last, int partFirst[3], int p
     w->gems[3] = rnd(9); /* a QoL weapon slot: must travel with the weapon */
     gems = s->grips[grip].gemSlots;
     for (i = 0; i < gems; ++i) {
-        int g = rnd(2) ? addPart(s, _invGem, partFirst[2], partLast[2]) : -1;
+        int g = rnd(2) ? addPart(s, _invGem) : -1;
         w->gems[i] = g + 1;
     }
     _invSetIndex(s, _invWeapon, slot, slot);
 }
 
-static void addShield(_invStore* s, int first, int last, int gemFirst, int gemLast)
+static void addShield(_invStore* s)
 {
-    int slot = freeSlot(s, _invShield, first, last);
+    int slot = freeSlot(s, _invShield, 0, s->count[_invShield]);
     vs_main_inventoryShield* sh;
     int i;
     if (slot < 0)
@@ -142,16 +192,16 @@ static void addShield(_invStore* s, int first, int last, int gemFirst, int gemLa
     sh->base.material = nextTag++;
     sh->base.gemSlots = rnd(4);
     for (i = 0; i < sh->base.gemSlots; ++i) {
-        int g = rnd(2) ? addPart(s, _invGem, gemFirst, gemLast) : -1;
+        int g = rnd(2) ? addPart(s, _invGem) : -1;
         sh->gems[i] = g + 1;
     }
     sh->gems[3] = rnd(256); /* QoL shield slot bits */
     _invSetIndex(s, _invShield, slot, slot);
 }
 
-static void addArmor(_invStore* s, int first, int last)
+static void addArmor(_invStore* s)
 {
-    int slot = freeSlot(s, _invArmor, first, last);
+    int slot = freeSlot(s, _invArmor, 0, s->count[_invArmor]);
     if (slot < 0)
         return;
     s->armor[slot].id = 1 + rnd(60);
@@ -161,7 +211,7 @@ static void addArmor(_invStore* s, int first, int last)
 
 /* ---- Checks ---- */
 
-/* Every link inside the store, both ways */
+/* Every link inside a bag, both ways */
 static void checkLinks(_invStore* s, const char* what)
 {
     int i, j;
@@ -191,13 +241,11 @@ static void checkLinks(_invStore* s, const char* what)
             if (g)
                 CHECK(g <= s->count[_invGem] && _invOccupied(s, _invGem, g - 1)
                         && s->gems[g - 1].setItemIndex == ((i + 1) | 0x80),
-                    "%s: shield %d gem %d (its owner %#x)", what, i + 1, g,
-                    g <= s->count[_invGem] ? s->gems[g - 1].setItemIndex : -1);
+                    "%s: shield %d gem %d", what, i + 1, g);
         }
     }
-    /* back-links point at an owner that links back */
     for (i = 0; i < s->count[_invBlade]; ++i) {
-        int o = s->blades[i].assembledWeaponIndex;
+        int o = (u_char)s->blades[i].assembledWeaponIndex;
         if (_invOccupied(s, _invBlade, i) && o)
             CHECK(o <= s->count[_invWeapon] && s->weapons[o - 1].blade == i + 1, "%s: blade %d owner %d", what, i + 1, o);
     }
@@ -224,9 +272,31 @@ static void checkLinks(_invStore* s, const char* what)
     }
 }
 
-/* A store's contents, independent of slots: per category the sorted tags; weapons as "tag:
- * blade grip gem gem gem qol", shields "tag: gems qol" */
-#define MAXITEMS 512
+/* Every reference in a store, both ways (what the store's sidecar and moves rely on) */
+static void checkStore(const pc_store* s, const char* what)
+{
+    int c, i, f;
+    for (c = 0; c < PC_BIGBAG_CATEGORIES; ++c) {
+        for (i = 0; i < s->count[c]; ++i) {
+            const pc_store_item* it = &s->item[c][i];
+            for (f = 0; f < _bbRefCount(c); ++f) {
+                int t = _bbRefTarget(c, f);
+                if (!it->ref[f])
+                    continue;
+                CHECK(it->ref[f] <= s->count[t], "%s: %d/%d ref %d past %d", what, c, i, f, s->count[t]);
+                if (it->ref[f] <= s->count[t]) {
+                    const pc_store_item* p = &s->item[t][it->ref[f] - 1];
+                    CHECK(p->parent == i + 1 && (t != _bbGem || p->parent_shield == (c == _bbShield)),
+                        "%s: %d/%d ref %d: its part names %d", what, c, i, f, p->parent);
+                }
+            }
+        }
+    }
+}
+
+/* A bag's (or saved bag's) contents, independent of slots: per category the sorted tags; weapons as
+ * "tag: blade grip gem gem gem qol", shields "tag: gems qol" */
+#define MAXITEMS 2048
 typedef struct {
     int n[_invCategories];
     unsigned long long items[_invCategories][MAXITEMS];
@@ -258,24 +328,58 @@ static void addContents(Contents* c, _invStore* s)
     }
 }
 
-static void sortContents(Contents* c)
+/* the same for a store's items from `from` on (the player's own items are not tagged: skipped) */
+static void addStoreContents(Contents* out, const pc_store* s, const int* from)
 {
-    int k, i, j;
-    for (k = 0; k < _invCategories; ++k)
-        for (i = 1; i < c->n[k]; ++i)
-            for (j = i; j > 0 && c->items[k][j - 1] > c->items[k][j]; --j) {
-                unsigned long long t = c->items[k][j];
-                c->items[k][j] = c->items[k][j - 1];
-                c->items[k][j - 1] = t;
+    static const int toInv[6] = { _invWeapon, _invBlade, _invGrip, _invShield, _invArmor, _invGem };
+    int c, i, j;
+    for (c = 0; c < PC_BIGBAG_CATEGORIES; ++c) {
+        for (i = from[c]; i < s->count[c]; ++i) {
+            const pc_store_item* it = &s->item[c][i];
+            unsigned long long v;
+#define REC(cat, n) ((const void*)s->item[cat][(n) - 1].rec)
+            switch (c) {
+            case _bbWeapon: {
+                const vs_main_inventoryWeapon* w = (const void*)it->rec;
+                v = (u_char)w->name[0] | (u_char)w->name[1] << 8;
+                v = v * 100003LL + ((const vs_main_inventoryBlade*)REC(_bbBlade, it->ref[0]))->material;
+                v = v * 100003LL + ((const vs_main_inventoryGrip*)REC(_bbGrip, it->ref[1]))->id;
+                for (j = 0; j < 3; ++j)
+                    v = v * 1009 + (it->ref[2 + j] ? ((const vs_main_inventoryGem*)REC(_bbGem, it->ref[2 + j]))->id % 1009 : 0);
+                v = v * 11 + w->gems[3];
+                break;
             }
+            case _bbShield: {
+                const vs_main_inventoryShield* sh = (const void*)it->rec;
+                v = sh->base.material;
+                for (j = 0; j < 3; ++j)
+                    v = v * 1009 + (it->ref[j] ? ((const vs_main_inventoryGem*)REC(_bbGem, it->ref[j]))->id % 1009 : 0);
+                v = v * 257 + sh->gems[3];
+                break;
+            }
+            case _bbBlade: v = ((const vs_main_inventoryBlade*)it->rec)->material; break;
+            case _bbGrip: v = ((const vs_main_inventoryGrip*)it->rec)->id; break;
+            case _bbArmor: v = ((const vs_main_inventoryArmor*)it->rec)->material; break;
+            default: v = ((const vs_main_inventoryGem*)it->rec)->id; break;
+            }
+#undef REC
+            out->items[toInv[c]][out->n[toInv[c]]++] = v;
+        }
+    }
+}
+
+static int cmpULL(const void* a, const void* b)
+{
+    unsigned long long x = *(const unsigned long long*)a, y = *(const unsigned long long*)b;
+    return x < y ? -1 : x > y;
 }
 
 static int sameContents(Contents* a, Contents* b)
 {
     int k, i;
-    sortContents(a);
-    sortContents(b);
     for (k = 0; k < _invCategories; ++k) {
+        qsort(a->items[k], a->n[k], sizeof a->items[k][0], cmpULL);
+        qsort(b->items[k], b->n[k], sizeof b->items[k][0], cmpULL);
         if (a->n[k] != b->n[k]) {
             printf("  category %d: %d vs %d items\n", k, a->n[k], b->n[k]);
             return 0;
@@ -289,7 +393,7 @@ static int sameContents(Contents* a, Contents* b)
     return 1;
 }
 
-/* Every item listed exactly once in the bag's order lists */
+/* Every item listed exactly once in the bag's order lists, without gaps */
 static void checkOrder(_invStore* s, const char* what)
 {
     int k, i, j;
@@ -335,104 +439,91 @@ static vs_main_inventory_t bag, bag2;
 static vs_main_inventoryIndices_t order, order2;
 static vs_main_savedInventory_t savedBag;
 static vs_main_savedInventoryIndices_t savedOrder;
-static vs_menu_containerData container, savedContainer, view;
 static char scratch[sizeof(vs_main_inventory_t) + sizeof(vs_main_inventoryIndices_t)];
 static u_char stateFlags[0x440];
+static pc_store journey, saved, reloaded;
+static pc_bigbag bb, bbRead;
+static unsigned char sidecar[8 << 20];
 
-static void zero(void* p, int n)
+/* the player's own stored items: untagged records, no references (n[] of each) */
+static void randomJourney(pc_store* s, int fill)
 {
-    for (int i = 0; i < n; ++i)
-        ((char*)p)[i] = 0;
+    int c, i;
+    pc_store_reset(s);
+    s->valid = 1;
+    for (c = 0; c < 6; ++c) {
+        int n = fill == 3 ? PC_CTR_CAP_MAX - pc_bigbag_reserve(c) : (int)rnd(1 + fill * 40);
+        for (i = 0; i < n; ++i) {
+            pc_store_item it;
+            memset(&it, 0, sizeof it);
+            it.rec[4] = 0xEE, it.rec[5] = (unsigned char)i, it.rec[6] = (unsigned char)(i >> 8);
+            pc_store_push(s, c, &it);
+        }
+    }
 }
-static void copy(void* to, const void* from, int n)
+
+/* the store and bag file a save writes, read back the way a load reads them (the sidecar's and the bag
+ * file's formats); returns the save's bag file */
+static void saveAndRead(int n)
 {
-    for (int i = 0; i < n; ++i)
-        ((char*)to)[i] = ((const char*)from)[i];
+    unsigned long long d1, d2;
+    size_t len;
+    int ok;
+    char path[256];
+
+    vs_inventory_save(&savedBag, &savedOrder, stateFlags, &bag, &order, scratch);
+    pc_bigbag_from_bag(&bb, (vs_main_inventory_t*)scratch, (vs_main_inventoryIndices_t*)(scratch + sizeof(vs_main_inventory_t)));
+    pc_store_copy(&saved, &journey);
+    bb.in_store = pc_bigbag_append(&saved, &bb);
+    CHECK(bb.in_store, "case %d: no room in the store for the second half", n);
+    checkStore(&saved, "the saved store");
+    /* the sidecar's format */
+    len = pc_store_serialize(&saved, 77, sidecar, sizeof sidecar);
+    CHECK(len <= sizeof sidecar, "sidecar too big");
+    CHECK(pc_store_deserialize(&reloaded, sidecar, len, &d1) == 0 && d1 == 77, "case %d: the sidecar refuses the saved store", n);
+    /* the bag file's */
+    for (size_t i = 0; i < sizeof card_file; ++i)
+        card_file[i] = (unsigned char)rnd(256);
+    bb.save_digest = pc_bigbag_save_digest(0, 1, &ok);
+    CHECK(ok, "digest");
+    CHECK(pc_bigbag_path(0, 1, path, sizeof path) && strstr(path, ".bigbag1"), "path %s", path);
+    CHECK(pc_bigbag_write(path, &bb), "write");
+    CHECK(pc_bigbag_read(path, &bbRead) == 1, "case %d: the bag file does not read back", n);
+    d2 = pc_bigbag_save_digest(0, 1, &ok);
+    CHECK(bbRead.save_digest == d2, "digest");
+    CHECK(memcmp(bbRead.count, bb.count, sizeof bb.count) == 0 && memcmp(bbRead.slot, bb.slot, sizeof bb.slot) == 0
+            && memcmp(bbRead.item, bb.item, sizeof bb.item) == 0 && bbRead.in_store == bb.in_store,
+        "case %d: the bag file changed on the way", n);
 }
 
 static void oneCase(int n)
 {
-    _invStore b, s, c, v;
+    _invStore b;
+    _invStore s;
     Contents before, after;
     int i, k;
+    int journeyCount[6];
 
-    /* 1. an old save: an original bag and a container */
+    /* a bag: anything anywhere, parts in either half */
     nextTag = 1;
-    zero(&savedBag, sizeof savedBag);
-    zero(&savedOrder, sizeof savedOrder);
-    zero(&container, sizeof container);
-    _invSavedStore(&s, &savedBag);
-    _invContainer(&c, &container);
-    {
-        int pf[3] = { 0, 0, 0 }, pl[3] = { 16, 16, 48 };
-        for (i = rnd(9); i > 0; --i)
-            addWeapon(&s, 0, 8, pf, pl);
-        for (i = rnd(9); i > 0; --i)
-            addShield(&s, 0, 8, 0, 48);
-        for (i = rnd(17); i > 0; --i)
-            addArmor(&s, 0, 16);
-        for (i = rnd(10); i > 0; --i)
-            addPart(&s, _invBlade, 0, 16), addPart(&s, _invGrip, 0, 16), addPart(&s, _invGem, 0, 48);
-        if (s.weapons[0].blade)
-            s.weapons[0].isEquipped = 1;
-        _invRelinkParts(&s);
-    }
-    {
-        /* anywhere in the container, parts too: weapons straddle the last slots */
-        int pf[3] = { 0, 0, 0 }, pl[3] = { 64, 64, 192 };
-        int fill = rnd(4); /* 0 empty .. 3 nearly full */
-        for (i = rnd(1 + fill * 10); i > 0; --i)
-            addWeapon(&c, 0, 32, pf, pl);
-        for (i = rnd(1 + fill * 10); i > 0; --i)
-            addShield(&c, 0, 32, 0, 192);
-        for (i = rnd(1 + fill * 21); i > 0; --i)
-            addArmor(&c, 0, 64);
-        for (i = rnd(1 + fill * 12); i > 0; --i)
-            addPart(&c, _invBlade, 0, 64), addPart(&c, _invGrip, 0, 64), addPart(&c, _invGem, 0, 192);
-        _invRelinkParts(&c);
-    }
-    /* the original order lists: the occupied slots */
-    {
-        u_char* lists[] = { savedOrder.weapons, savedOrder.shields, savedOrder.blades,
-            savedOrder.grips, savedOrder.armor, savedOrder.gems };
-        for (k = 0; k < _invCategories; ++k) {
-            int m = 0;
-            for (i = 0; i < s.count[k]; ++i)
-                if (_invOccupied(&s, k, i))
-                    lists[k][m++] = i + 1;
-        }
-    }
-    checkLinks(&s, "old save's bag");
-    checkLinks(&c, "old save's container");
-    zero(&before, sizeof before);
-    addContents(&before, &s);
-    addContents(&before, &c);
-
-    /* 2. load: the bag, plus what the container screen shows, is the save */
-    vs_inventory_load(&bag, &order, &savedBag, &savedOrder, &container);
-    copy(&view, &container, sizeof view);
-    vs_inventory_containerView(&view);
+    memset(&bag, 0, sizeof bag);
+    memset(&order, 0, sizeof order);
     _invBag(&b, &bag, &order);
-    _invContainer(&v, &view);
-    checkLinks(&b, "loaded bag");
-    checkLinks(&v, "container screen");
-    checkOrder(&b, "loaded bag");
-    for (k = 0; k < _invCategories; ++k)
-        for (i = v.split[k]; i < v.count[k]; ++i)
-            CHECK(!_invOccupied(&v, k, i), "container screen shows reserved slot %d of %d", i + 1, k);
-    zero(&after, sizeof after);
-    addContents(&after, &b);
-    addContents(&after, &v);
-    CHECK(sameContents(&before, &after), "case %d: load lost, doubled or broke items", n);
-
-    /* 3. change it: equip an item of the second half, then save and load */
+    for (i = rnd(17); i > 0; --i)
+        addWeapon(&b);
+    for (i = rnd(17); i > 0; --i)
+        addShield(&b);
+    for (i = rnd(33); i > 0; --i)
+        addArmor(&b);
+    for (i = rnd(12); i > 0; --i)
+        addPart(&b, _invBlade), addPart(&b, _invGrip), addPart(&b, _invGem);
+    _invRelinkParts(&b);
+    /* Ashley and Merlose hold things in the second half */
     for (i = b.split[_invWeapon]; i < b.count[_invWeapon]; ++i)
         if (_invOccupied(&b, _invWeapon, i)) {
-            for (k = 0; k < b.count[_invWeapon]; ++k)
-                b.weapons[k].isEquipped = 0;
             b.weapons[i].isEquipped = 1;
             stateFlags[0x400] = 'C';
-            stateFlags[0x401] = i + 1; /* Merlose had it too: her loadout must follow */
+            stateFlags[0x401] = i + 1;
             stateFlags[0x402] = b.blades[b.weapons[i].blade - 1].id;
             break;
         }
@@ -442,91 +533,142 @@ static void oneCase(int n)
             break;
         }
     bagOrder(&b);
-    zero(&before, sizeof before);
+    checkLinks(&b, "the bag");
+    memset(&before, 0, sizeof before);
     addContents(&before, &b);
-    addContents(&before, &v);
+    randomJourney(&journey, (int)rnd(4));
+    for (k = 0; k < 6; ++k)
+        journeyCount[k] = journey.count[k];
 
-    copy(&savedContainer, &container, sizeof container);
-    vs_inventory_save(&savedBag, &savedOrder, &savedContainer, stateFlags, &bag, &order, scratch);
-
-    /* 4. what a game without the bigger bag sees */
+    /* 1. save */
+    saveAndRead(n);
     _invSavedStore(&s, &savedBag);
-    _invContainer(&c, &savedContainer);
-    for (k = 0; k < _invCategories; ++k)
-        c.split[k] = c.count[k]; /* the whole container */
-    checkLinks(&s, "saved bag");
-    checkLinks(&c, "saved container, as the original game reads it");
+    checkLinks(&s, "the save's bag");
     {
         int equipped = 0;
         for (i = 0; i < 8; ++i)
             equipped += savedBag.weapons[i].isEquipped && savedBag.weapons[i].blade;
-        for (i = 0; i < 32; ++i)
-            CHECK(!(c.weapons[i].isEquipped && c.weapons[i].blade), "an equipped weapon in the container");
         if (stateFlags[0x401]) {
-            CHECK(equipped == 1, "the equipped weapon isn't in the saved bag");
+            CHECK(equipped == 1, "case %d: the equipped weapon is not in the save's bag", n);
             CHECK(stateFlags[0x401] <= 8 && savedBag.weapons[stateFlags[0x401] - 1].isEquipped,
-                "Merlose's loadout didn't follow her weapon (slot %d)", stateFlags[0x401]);
+                "case %d: Merlose's loadout didn't follow her weapon (slot %d)", n, stateFlags[0x401]);
         }
     }
+    /* 2. a build without the bigger bag: the save's bag + the store's new items = the bag */
+    memset(&after, 0, sizeof after);
+    addContents(&after, &s);
+    addStoreContents(&after, &reloaded, journeyCount);
+    CHECK(sameContents(&before, &after), "case %d: without the bigger bag items are lost or doubled", n);
 
-    vs_inventory_load(&bag2, &order2, &savedBag, &savedOrder, &savedContainer);
-    copy(&view, &savedContainer, sizeof view);
-    vs_inventory_containerView(&view);
+    /* 3. load with it */
+    vs_inventory_load(&bag2, &order2, &savedBag, &savedOrder);
+    CHECK(pc_bigbag_matches(&reloaded, &bbRead), "case %d: the store does not end with the second half", n);
+    pc_bigbag_remove_tail(&reloaded, &bbRead);
+    for (k = 0; k < 6; ++k)
+        CHECK(reloaded.count[k] == journeyCount[k], "case %d: the store keeps %d of %d", n, reloaded.count[k], journeyCount[k]);
+    CHECK(pc_bigbag_to_bag(&bbRead, &bag2, &order2) == 0, "case %d: items left out", n);
     _invBag(&b, &bag2, &order2);
-    _invContainer(&v, &view);
-    checkLinks(&b, "reloaded bag");
-    checkLinks(&v, "reloaded container screen");
-    checkOrder(&b, "reloaded bag");
-    zero(&after, sizeof after);
+    checkLinks(&b, "the loaded bag");
+    checkOrder(&b, "the loaded bag");
+    memset(&after, 0, sizeof after);
     addContents(&after, &b);
-    addContents(&after, &v);
     CHECK(sameContents(&before, &after), "case %d: save + load lost, doubled or broke items", n);
-    {
-        int equipped = 0;
-        for (i = 0; i < b.count[_invWeapon]; ++i)
-            equipped += (b.weapons[i].isEquipped != 0) && _invOccupied(&b, _invWeapon, i);
-        if (stateFlags[0x401])
-            CHECK(equipped == 1, "case %d: %d equipped weapons after reloading", n, equipped);
+    if (stateFlags[0x401])
+        CHECK(stateFlags[0x401] <= 16 && bag2.weapons[stateFlags[0x401] - 1].blade
+                && bag2.blades[bag2.weapons[stateFlags[0x401] - 1].blade - 1].id == stateFlags[0x402],
+            "case %d: Merlose's loadout names another weapon after loading", n);
+
+    /* 4. a store without the second half (the sidecar lost, an upstream change): from the bag file */
+    pc_store_copy(&reloaded, &journey);
+    vs_inventory_load(&bag2, &order2, &savedBag, &savedOrder);
+    if (bbRead.count[_bbArmor] || bbRead.count[_bbWeapon])
+        CHECK(!pc_bigbag_matches(&reloaded, &bbRead), "case %d: a store without it matches", n);
+    pc_bigbag_drop_copies(&reloaded, &bbRead);
+    for (k = 0; k < 6; ++k)
+        CHECK(reloaded.count[k] == journeyCount[k], "case %d: the player's items were dropped", n);
+    pc_bigbag_to_bag(&bbRead, &bag2, &order2);
+    _invBag(&b, &bag2, &order2);
+    checkLinks(&b, "the bag restored from its file");
+    memset(&after, 0, sizeof after);
+    addContents(&after, &b);
+    CHECK(sameContents(&before, &after), "case %d: restoring from the bag file lost or doubled items", n);
+    /* ... and one that kept the first armour of it at its end (a card window cut the rest) */
+    if (bbRead.count[_bbArmor] > 1) {
+        pc_store_copy(&reloaded, &journey);
+        pc_store_push(&reloaded, _bbArmor, &bbRead.item[_bbArmor][0]);
+        pc_bigbag_drop_copies(&reloaded, &bbRead);
+        CHECK(reloaded.count[_bbArmor] == journeyCount[_bbArmor], "case %d: a copy stayed in the store", n);
     }
-    zero(stateFlags, sizeof stateFlags);
+    memset(stateFlags, 0, sizeof stateFlags);
 }
 
-/* A damaged save: random bytes everywhere, links included. Loading, saving and the container
- * screen must still finish and stay inside their stores (run under -fsanitize=address). */
+/* Damaged saves and bag files: random bytes everywhere, links included. Everything must finish and stay in
+ * bounds (-fsanitize=address). */
 static void damagedCase(void)
 {
     u_char* p;
-    int i;
+    int i, k;
+    char path[256];
+    FILE* f;
+
     for (p = (u_char*)&savedBag, i = 0; i < (int)sizeof savedBag; ++i)
         p[i] = rnd(4) ? 0 : rnd(256);
     for (p = (u_char*)&savedOrder, i = 0; i < (int)sizeof savedOrder; ++i)
         p[i] = rnd(256);
-    for (p = (u_char*)&container, i = 0; i < (int)sizeof container; ++i)
-        p[i] = rnd(4) ? 0 : rnd(256);
-    vs_inventory_load(&bag, &order, &savedBag, &savedOrder, &container);
-    copy(&view, &container, sizeof view);
-    vs_inventory_containerView(&view);
+    vs_inventory_load(&bag, &order, &savedBag, &savedOrder);
     for (p = (u_char*)&bag, i = 0; i < (int)sizeof bag; ++i)
         if (!rnd(8))
             p[i] = rnd(256);
-    copy(&savedContainer, &container, sizeof container);
-    vs_inventory_save(&savedBag, &savedOrder, &savedContainer, stateFlags, &bag, &order, scratch);
-    zero(stateFlags, sizeof stateFlags);
+    for (p = (u_char*)&order, i = 0; i < (int)sizeof order; ++i)
+        if (!rnd(8))
+            p[i] = rnd(256);
+    randomJourney(&journey, (int)rnd(4));
+    vs_inventory_save(&savedBag, &savedOrder, stateFlags, &bag, &order, scratch);
+    pc_bigbag_from_bag(&bb, (vs_main_inventory_t*)scratch, (vs_main_inventoryIndices_t*)(scratch + sizeof(vs_main_inventory_t)));
+    pc_store_copy(&saved, &journey);
+    pc_bigbag_append(&saved, &bb);
+    pc_bigbag_matches(&saved, &bb);
+    vs_inventory_load(&bag2, &order2, &savedBag, &savedOrder);
+    pc_bigbag_to_bag(&bb, &bag2, &order2);
+    /* a damaged bag file: it is refused, or what it holds stays in bounds */
+    pc_bigbag_path(0, 1, path, sizeof path);
+    pc_bigbag_write(path, &bb);
+    f = fopen(path, "r+b");
+    if (f) {
+        unsigned char buf[4096];
+        size_t len = fread(buf, 1, sizeof buf, f);
+        for (k = rnd(6); k >= 0 && len > 0; --k)
+            buf[rnd((u_int)len)] = (unsigned char)rnd(256);
+        fseek(f, 0, SEEK_SET);
+        fwrite(buf, 1, len, f);
+        fclose(f);
+    }
+    if (pc_bigbag_read(path, &bbRead) == 1) {
+        pc_bigbag_matches(&saved, &bbRead);
+        pc_bigbag_drop_copies(&saved, &bbRead);
+        vs_inventory_load(&bag2, &order2, &savedBag, &savedOrder);
+        pc_bigbag_to_bag(&bbRead, &bag2, &order2);
+    }
+    memset(stateFlags, 0, sizeof stateFlags);
 }
 
 int main(void)
 {
     int n;
+    char path[256];
+
     for (n = 0; n < 1000; ++n)
         damagedCase();
-    printf("PASS: 1000 damaged saves loaded, viewed and saved without hanging\n");
+    printf("PASS: 1000 damaged saves and bag files loaded and saved without hanging\n");
     for (n = 0; n < 3000; ++n)
         oneCase(n);
+    pc_bigbag_path(0, 1, path, sizeof path);
+    remove(path);
     if (failures) {
         printf("FAIL: %d problems\n", failures);
         return 1;
     }
-    printf("PASS: bigger bag: 3000 random old saves loaded, changed, saved and reloaded: nothing lost or "
-           "doubled, weapons and shields whole, saves readable without it\n");
+    printf("PASS: bigger bag: 3000 random bags saved and loaded (store + bag file, and from the bag file alone):"
+           " nothing lost or doubled, weapons and shields whole, saves whole without it\n");
     return 0;
 }
