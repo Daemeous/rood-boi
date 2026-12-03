@@ -1927,6 +1927,13 @@ static void _renderMenuItems(void)
             _Static_assert(sizeof(vs_battle_menuItem_t) == PC_CLASSIC_MENU_ITEM_BYTES, "menu item record");
             pcRow.row = menuItem;
             pcRow.id = i;
+            pcRow.scroll = pcRow.first = pcRow.slots = 0;
+            if (i >= 32 && _sortItemsTextBuf != NULL && _itemActionCount > 7) {
+                pcRow.scroll = _itemActionListOffset, pcRow.first = 32, pcRow.slots = 7;
+            } else if (i >= _subMenuRowInfo * 10 && i < _subMenuRowInfo * 10 + 10 && _itemsText != NULL
+                && _subMenuRowCount > 10 - _subMenuRowInfo) {
+                pcRow.scroll = _subMenuPage, pcRow.first = _subMenuRowInfo * 10, pcRow.slots = 10 - _subMenuRowInfo;
+            }
             vs_battle_memcpy(pcRow.item, menuItem, sizeof pcRow.item);
             PC_CLASSIC(PC_CLASSIC_SITE_MENU_ROW, &pcRow, menuItem->x, menuItem->y,
                 PC_MENU_EDGE(pc_menu_row_edge(i, menuItem), _renderMenuItem(menuItem)));

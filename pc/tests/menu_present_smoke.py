@@ -5,7 +5,8 @@ two game frames (phase lists), and at the game's own frames the picture is the g
 
     python3 pc/tests/menu_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes hand_command,...] [--pics DIR]
 
-Each scene is played twice on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run), with interp_ui_menus 1 (the default) and 0
+Scenes: the hand (command list, Abilities, Items, Status, Options, quick list, Container), rows sliding in and out, and the Items list scrolling a row
+(setup_items_list: the misc bag filled to fourteen kinds). Each scene is played twice on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run), with interp_ui_menus 1 (the default) and 0
 (the game's picture held between its frames), the same inputs, the burst of images around the move compared image by image:
 
 - the game's memory (RPC snapshot hash: statics, heap, overlays) is the same in both runs;
@@ -69,6 +70,11 @@ def act_down(g):
     g.run(40)
 
 
+def act_up(g):
+    g.call("input", buttons=["up"], vsyncs=3)
+    g.run(40)
+
+
 def setup_into(command, want, rest=0):
     def setup(g):
         setup_command(g)
@@ -119,6 +125,31 @@ def setup_at_command(command):
     return setup
 
 
+def setup_items_list(downs, ups=0):
+    """Items, the misc category with fourteen kinds in the bag (more rows than a page shows), the hand `downs` rows down, then `ups` rows up."""
+    def setup(g):
+        import struct
+        import classic_parity as CP
+        g.run(120)
+        bag = [(323 + k, 3 + k) for k in range(14)]
+        g.store_data("vs_main_inventory.misc", b"".join(struct.pack("<HBB", i, n, k + 1) for k, (i, n) in enumerate(bag))
+                     + b"".join(struct.pack("<HBB", 0, 0, k + 1) for k in range(len(bag), 64)))
+        g.store_data("vs_main_inventoryIndices.misc", bytes(range(1, len(bag) + 1)) + bytes(64 - len(bag)))
+        g.store("vs_main_settings.cursorMemory", 0)
+        CP.items_open(g)
+        for _ in range(9):
+            if (g.value("vs_menu_frameworkMenuMemory.unk3A.currentItemCategory") - 1) & 7 == 6:
+                break
+            g.call("input", buttons=["r1"], vsyncs=3)
+            g.run(10)
+            CP.items_ready(g)
+        for button in ["down"] * downs + ["up"] * ups:
+            g.call("input", buttons=[button], vsyncs=3)
+            g.run(30)
+        g.run(40)
+    return setup
+
+
 SCENES = {
     # name: (setup, act, what moves)
     "hand_command": (setup_command, act_down, "the field's command list, the hand down one row"),
@@ -132,6 +163,11 @@ SCENES = {
     "rows_abilities_in": (setup_at_command(2), act_button("circle"), "Battle Abilities' rows slide in", ROWS),
     "rows_abilities_out": (setup_into(2, 3, 120), act_button("cross"), "Battle Abilities' rows slide out", ROWS),
     "rows_items_in": (setup_at_command(3), act_button("circle"), "Items' rows slide in", ROWS),
+    # Piece 3: a list scrolls (the game rewrites each row's text a place on at once; the images between slide it)
+    "scroll_items_down": (setup_items_list(8), act_down, "the Items list scrolls down a row", {"box": None, "count": 90}),
+    "scroll_items_up": (setup_items_list(12, 5), act_up, "the Items list scrolls up a row", {"box": None, "count": 90}),
+    "scroll_items_last": (setup_items_list(11), act_down, "the Items list scrolls down onto its last page", {"box": None, "count": 90}),
+    "scroll_items_first": (setup_items_list(12, 10), act_up, "the Items list scrolls up onto its first page", {"box": None, "count": 90}),
     "rows_options_in": (setup_at_command(7), act_button("circle"), "the Options list slides in", ROWS),
 }
 

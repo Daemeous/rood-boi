@@ -144,6 +144,7 @@ typedef struct {
                                                                      * the fade step, brightness, slot, frame buffer */
     int menu_action, menu_step, menu_color, menu_mode, menu_lit; /* menu_command: the action (call_y its slide);
                                                                   * menu_cursor: step, colour; menu_tabs: mode, step, lit */
+    int menu_scroll, menu_first, menu_slots; /* menu_row: the list's scroll state (classic_hook.h pc_classic_menu_row) */
     unsigned char menu_item[0x48]; /* menu_row: a copy of its record (vs_battle_menuItem_t) before the emit */
     int opt_row, opt_kind, opt_enabled, opt_focused, opt_index, opt_right, opt_lit, opt_other, opt_gap, opt_bar_colour,
         opt_bar_width, opt_fill, opt_link, opt_upper, opt_window_x, opt_edge; /* option_value: pc_classic_option_value's (call_x
@@ -334,6 +335,7 @@ typedef struct {
     float sub[3];            /* quad of a phase list (the claim's `at` pass): the offsets from the whole pixel x, y, and y + h are at, in game pixels (x, the top's y, the bottom's y) */
     short corner[8];         /* quad with fit 1: x0, y0 .. x3, y3 from x, y, in the packet's vertex order */
     unsigned char uv[8];     /* and their texels u0, v0 .. u3, v3 */
+    int fade_on, fade_y0, fade_a0, fade_y1, fade_a1; /* d.fade: opacity (0..255) running from fade_a0 at screen line fade_y0 to fade_a1 at fade_y1 */
     int opacity;             /* 1..255 of 256: drawn at that opacity over what is behind it (d.opacity: a fade); 0 none */
     int layer;               /* the ordering-table slot (bytes from vs_scratch.unk4, d.layer); PC_HUD_LAYER_KIND: the
                               * kind's own */

@@ -1216,7 +1216,10 @@ M.draw.menu_row = function(e, d)
   local p = look.menu_row.place
   d.anchor(anch(p.anchor, e.row.edge))
   if e.fine then -- (a moment between two game frames: the row's place and width there)
+    local f = e.fade
+    if f then d.fade(f[1] + p.dy, f[2], f[3] + p.dy, f[4]) end
     d.menu_row({ x = e.row.x + p.dx, y = e.row.y + p.dy, w = e.row.w })
+    if f then d.fade(nil) end
   elseif p.dx ~= 0 or p.dy ~= 0 then
     d.menu_row({ x = e.row.x + p.dx, y = e.row.y + p.dy })
   else
@@ -1235,15 +1238,38 @@ M.draw.menu_cursor = function(e, d)
   d.sprite(e.call_x + c.place.dx, e.call_y + c.place.dy, s)
 end
 
--- A row one game frame on (a claim's `at`): the same row, its place and width (x, y, w) a straight line between the two game frames' (the game
--- itself eases them: its own steps per frame), the rest the game frame's. A row that does not move holds (nothing in between); one that holds a
--- different edge in 16:9 than the frame before did (it is not the same piece there) jumps.
+-- A row one game frame on (a claim's `at`: previous record, this record, t). The same row, its place and width (x, y, w) a straight line between
+-- the two game frames' (the game itself eases them: its own steps per frame), the rest the game frame's. A row that does not move holds (nothing
+-- in between); one that holds a different edge in 16:9 than the frame before did (it is not the same piece there) jumps.
+-- A list that scrolls: the game keeps the list's top row (row.scroll, the page) and rewrites each row's text a place on at once when it changes. A
+-- list that went one place (row.scroll one more or less than the game frame before's) slides: each row is drawn, with its own record, from the
+-- place `scroll change` rows away (its slot's y + the change * 16) to its slot, the hand's ease-out; the row that comes in at the list's end
+-- comes from beyond the list's window and is clear outside it (d.fade across the window's edge), so it appears as it crosses it. A move of
+-- more than a place (the list wraps) jumps.
+local ROW_PITCH = 16
 local at_row_rec = {}
 local at_row = { fine = true, row = at_row_rec }
 M.at.menu_row = function(a, b, t)
   local ra, rb = a.row, b.row
-  if ra.id ~= rb.id or ra.edge ~= rb.edge or (ra.x == rb.x and ra.y == rb.y and ra.w == rb.w) then return nil end
+  if ra.id ~= rb.id or ra.edge ~= rb.edge then return nil end
   local r = at_row_rec
+  at_row.fade = nil
+  local delta = rb.scroll - ra.scroll
+  if rb.slots > 0 and delta ~= 0 and ra.first == rb.first and ra.slots == rb.slots and ra.x == rb.x and ra.y == rb.y then
+    if delta ~= 1 and delta ~= -1 then return nil end
+    local s = 1 - (1 - t) ^ glide_curve
+    local slot = rb.id - rb.first
+    r.id, r.edge, r.x, r.w = rb.id, rb.edge, rb.x, rb.w
+    r.y = round(rb.y + delta * ROW_PITCH * (1 - s))
+    local from = slot + delta -- (the place its text was at, in the list's slots)
+    if from < 0 or from >= rb.slots then -- (from beyond the window: the top row's top line, the bottom row's bottom line)
+      local top = rb.y - slot * ROW_PITCH
+      if from < 0 then at_row.fade = { top, 0, top + 12, 1 }
+      else at_row.fade = { top + (rb.slots - 1) * ROW_PITCH + 12, 0, top + (rb.slots - 1) * ROW_PITCH, 1 } end
+    end
+    return at_row
+  end
+  if ra.x == rb.x and ra.y == rb.y and ra.w == rb.w then return nil end
   r.id, r.edge = rb.id, rb.edge
   r.x, r.y, r.w = round(ra.x + (rb.x - ra.x) * t), round(ra.y + (rb.y - ra.y) * t), round(ra.w + (rb.w - ra.w) * t)
   return at_row

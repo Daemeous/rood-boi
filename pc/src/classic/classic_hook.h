@@ -88,6 +88,9 @@ typedef struct { int action, y; } pc_classic_menu_command;
 typedef struct {
     const void* row;
     int id;
+    /* A scrolling list's state (the items list, an action list longer than its window): its top row's index in the list (the page), the first
+     * row id of its window, how many rows the window shows; slots 0: the row is in no scrolling list. The rows are 16 apart. */
+    int scroll, first, slots;
     unsigned char item[PC_CLASSIC_MENU_ITEM_BYTES];
 } pc_classic_menu_row;
 #define PC_CLASSIC_SITE_MENU_ROW 25

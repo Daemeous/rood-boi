@@ -381,6 +381,7 @@ int classic_anchor = -1; // d.anchor in the last classic draw (PC_HUD_ANCHOR_*),
 int classic_piece = -1;  // d.edge: the edge the commands that follow hold (PC_HUD_ANCHOR_LEFT, _RIGHT, _GAME), -1: the draw's
 int classic_layer = PC_HUD_LAYER_KIND; // d.layer: the slot of the commands that follow
 int classic_opacity = 0;               // d.opacity: 1..255 of 256 for the commands that follow, 0 none
+int classic_fade[5] = { 0 };           // d.fade: on, y0, a0, y1, a1 for the commands that follow
 
 pc_hud_classic_cmd* next_classic(int type)
 {
@@ -395,6 +396,7 @@ pc_hud_classic_cmd* next_classic(int type)
     c->layer = classic_layer;
     c->edge = classic_piece;
     c->opacity = classic_opacity;
+    c->fade_on = classic_fade[0], c->fade_y0 = classic_fade[1], c->fade_a0 = classic_fade[2], c->fade_y1 = classic_fade[3], c->fade_a1 = classic_fade[4];
     return c;
 }
 int pixel(float v) { return (int)std::floor(v + 0.5f); }
@@ -1553,6 +1555,24 @@ int api_opacity(lua_State* L)
     return 0;
 }
 
+// d.fade(y0, a0, y1, a1 | nil): classic only: the commands that follow draw at an opacity that runs from a0 (0..1) at screen line y0 to a1 at line y1
+// (clamped beyond them): a window's edge a row slides across (the game's own end fade is this: menu_end_fade); nil: whole.
+int api_fade(lua_State* L)
+{
+    const char* fn = "rood.draw.fade";
+    need_classic(L, fn);
+    if (lua_isnoneornil(L, 1)) {
+        classic_fade[0] = 0;
+        return 0;
+    }
+    double y0 = luaL_checknumber(L, 1), a0 = luaL_checknumber(L, 2), y1 = luaL_checknumber(L, 3), a1 = luaL_checknumber(L, 4);
+    if (!(a0 >= 0.0 && a0 <= 1.0 && a1 >= 0.0 && a1 <= 1.0))
+        return luaL_error(L, "%s: an opacity is 0..1", fn);
+    classic_fade[0] = 1, classic_fade[1] = (int)std::floor(y0 + 0.5), classic_fade[2] = (int)std::floor(a0 * 255.0 + 0.5);
+    classic_fade[3] = (int)std::floor(y1 + 0.5), classic_fade[4] = (int)std::floor(a1 * 255.0 + 0.5);
+    return 0;
+}
+
 // The game's packed screen position (x in the low half, y in the high: its arithmetic carries between them).
 uint32_t packed_xy(lua_Integer x, lua_Integer y) { return (uint32_t)(x & 0xFFFF) + ((uint32_t)(y & 0xFFFF) << 16); }
 void push_xy(lua_State* L, uint32_t xy)
@@ -2014,6 +2034,9 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         auto u16 = [&](int at) { return (int)(b[at] | b[at + 1] << 8); };
         lua_createtable(L, 0, 20);
         set_int(L, "id", f.menu_id);
+        set_int(L, "scroll", f.menu_scroll);
+        set_int(L, "first", f.menu_first);
+        set_int(L, "slots", f.menu_slots);
         set_int(L, "state", b[0]);
         set_int(L, "w", b[1]);
         set_int(L, "background", b[2]);
@@ -2902,6 +2925,7 @@ void open_hud(lua_State* L, Plugin* p)
     set_cfunction(L, -1, "edge", api_edge);
     set_cfunction(L, -1, "layer", api_layer);
     set_cfunction(L, -1, "opacity", api_opacity);
+    set_cfunction(L, -1, "fade", api_fade);
     set_cfunction(L, -1, "value", api_value);
     set_cfunction(L, -1, "digit", api_digit);
     set_cfunction(L, -1, "xy", api_xy);
@@ -3144,6 +3168,7 @@ int panels_classic_next(int* cursor, int* anchor)
         classic_piece = -1;
         classic_layer = PANEL_LAYER;
         classic_opacity = 0;
+        classic_fade[0] = 0;
         draw_panel(i, panel_width, 240.0f, true);
         panel_remember(*cursor);
         *cursor = (int)i + 1;
@@ -3178,6 +3203,7 @@ int classic_draw(bool parity = false, const char** why = nullptr)
     classic_piece = -1;
     classic_layer = PC_HUD_LAYER_KIND;
     classic_opacity = 0;
+    classic_fade[0] = 0;
     hud::Element* e = hud::last_recorded();
     if (!e || !e->used || (!parity && !e->suppressed)) {
         if (why)
@@ -3265,6 +3291,7 @@ int classic_phase(int k, int phases)
     classic_piece = -1;
     classic_layer = PC_HUD_LAYER_KIND;
     classic_opacity = 0;
+    classic_fade[0] = 0;
     phase_t = (float)k / (float)phases;
     phase_skipped = false;
     job = { c, &phase_cur, false };

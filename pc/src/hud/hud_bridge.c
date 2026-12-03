@@ -984,6 +984,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
         *f = (pc_hud_fields) { 0 };
         f->key = row->row;
         f->menu_id = row->id;
+        f->menu_scroll = row->scroll, f->menu_first = row->first, f->menu_slots = row->slots;
         memcpy(f->menu_item, row->item, sizeof f->menu_item);
         memcpy(menu_row_item, row->item, sizeof menu_row_item);
         {
@@ -2141,6 +2142,8 @@ static void emit_command(const pc_hud_classic_cmd* c, u_long* ot, int kind, int 
     emit_command_inner(c, ot, kind, shadowed);
     if (c->opacity > 0 && c->opacity < 256 && pc_frame_count() > before)
         pc_frame_opacity(before, pc_frame_count(), c->opacity << 8);
+    if (c->fade_on && pc_frame_count() > before)
+        pc_frame_fade(before, pc_frame_count(), c->fade_y0, c->fade_a0, c->fade_y1, c->fade_a1);
 }
 static void emit_command_packets(const pc_hud_classic_cmd* c, u_long* ot, int kind, int shadowed)
 {

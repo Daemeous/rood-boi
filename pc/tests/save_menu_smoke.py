@@ -178,18 +178,25 @@ def check_save_confirm(args, out, card, check):
                 game.run(4)
             return previous
 
-        for focus, press in (("NO", None), ("YES", "up")):
-            if press:
-                game.press(press, vsyncs=3, settle=30)
-            image = at_rest(f"confirm-{focus.lower()}")
-            h, w = image.shape[:2]
-            top = image[: h // 4]  # the rows sit at the top (PS1 y 18..46 of 224)
-            side, inside = bands(top[:, w // 64]), bands(top[:, w * 3 // 8])
-            rows = [b for b in inside if b[1] - b[0] >= h // 40][:2]  # YES and NO (the file list starts below)
-            matched = [any(abs(s[0] - r[0]) <= 2 and abs(s[1] - r[1]) <= 2 for s in side) for r in rows]
-            check(len(rows) == 2 and all(matched),
-                  f"16:9 save confirm, {focus} focused: both rows' extensions at the rows' heights (inside "
-                  f"{rows}, beside the screen {side})")
+        # menu_edges 0: the rows sit in the centred 4:3 box, their extensions run out to the screen's left edge. menu_edges 1 (the
+        # default): the rows hold the left edge as in 4:3 (MENU7's Yes/No bars), so the rows themselves reach it; sampled inside
+        # each layout's row.
+        # (menu_edges 1: the edge sample sits just past the pointing hand, which holds the screen's edge beside the focused row)
+        for edges, side_x, inside_x in ((0, 1 / 64, 3 / 8), (1, 5 / 64, 3 / 16)):
+            game.call("settings", apply=f"menu_edges {edges}")
+            game.run(4)
+            for focus, press in (("NO", "down" if edges else None), ("YES", "up")):  # (the ask opens on NO; from YES, down is NO)
+                if press:
+                    game.press(press, vsyncs=3, settle=30)
+                image = at_rest(f"confirm-e{edges}-{focus.lower()}")
+                h, w = image.shape[:2]
+                top = image[: h // 4]  # the rows sit at the top (PS1 y 18..46 of 224)
+                side, inside = bands(top[:, int(w * side_x)]), bands(top[:, int(w * inside_x)])
+                rows = [b for b in inside if b[1] - b[0] >= h // 40][:2]  # YES and NO (the file list starts below)
+                matched = [any(abs(s[0] - r[0]) <= 2 and abs(s[1] - r[1]) <= 2 for s in side) for r in rows]
+                check(len(rows) == 2 and all(matched),
+                      f"16:9 save confirm, menu_edges {edges}, {focus} focused: both rows reach the screen's edge at the rows' "
+                      f"heights (inside {rows}, beside the screen {side})")
         game.press("cross", vsyncs=3, settle=60)  # NO: nothing saved
     finally:
         game.close()
@@ -251,6 +258,9 @@ def check_game_over_load(args, out, card, check):
 
     try:
         game.call("graphics", widescreen=True, interpolate=True, present_rate=1)
+        # The pieces sit where the centred 4:3 file menu has them (this checks the frame buffers, not the edges; menu_edges_screens_smoke
+        # covers MENU7's edges).
+        game.call("settings", apply="menu_edges 0")
         # Ashley's HP to 0: the game's own Game Over follows.
         game.store("vs_battle_actors[0]->stats->currentHP", 0)
         game.until(lambda: game.state()["game_over"], step=10, guard=120, what="Game Over")

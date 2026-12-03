@@ -900,7 +900,8 @@ def suites(args, mode="egl"):
         *([Suite("menu_present_smoke", [PY, str(TESTS / "menu_present_smoke.py"), "--card", str(args.save)], 1500,
                  note="T2 slice 2 classic menus (simulated 144 Hz display): the pointing hand glides between cells (the command list, Battle "
                       "Abilities, Items, Status, Options, the quick list, Container) at the display's rate (interp_ui_menus 1) and is the game's "
-                      "picture at its frames; only the hand's path changes; the game's memory is the same")]
+                      "picture at its frames; rows slide in and out and a list's rows slide a place when it scrolls; only the piece's path changes; "
+                      "the game's memory is the same")]
           if args.save.exists() else []),
         *([Suite("phase_robust_smoke", [PY, str(TESTS / "phase_robust_smoke.py"), "--card", str(args.save)], 600,
                  note="T2 phase lists while a gauge animates: a Lua error in the claim's `at`, a plugin reload, a rewind and an engine reload each fall back "
