@@ -1,21 +1,16 @@
 /* The bigger bag (VS_BIG_INVENTORY): twice the weapons, shields, blades, grips, armour and gems.
  *
- * In RAM the bag is vs_main_bigInventory (main.h): the original categories, each twice as long.
- * Saves keep the original layout, so any version of the game can load them:
- *   - the bag's first half is the save's bag, its order lists those slots' order;
- *   - its second half goes in the container's last slots (VS_CONTAINER_BAG_*), numbered as
- *     container items, so a game without the bigger bag shows them in its container. With
- *     VS_BIG_INVENTORY_SPARE weapons, shields and blades go in save space instead (not done yet).
- * The container keeps the slots the bag doesn't use (VS_CONTAINER_*).
+ * In RAM the bag is vs_main_inventory with the original categories, each twice as long
+ * (pc/src/big_inventory.c). Saves keep the original layout, so any version of the game can load them:
+ * the bag's first half is the save's bag, its order lists those slots' order. The second half is
+ * the PC's to keep (pc/src/bigbag.h): appended to the save's storage container, so a build without
+ * the bigger bag finds it there, and in a file next to the card that brings it back.
  *
  * Items refer to each other by slot (a weapon to its blade, grip and gems, a shield to its gems,
  * and back), so a weapon must stay in one half with its parts. Before it is written the saved
  * copy is put in order: Ashley's equipped weapon, shield and armour move to the first half (the
  * Merlose loadout's slot numbers follow), then blades, grips and gems move to their weapon's or
- * shield's half. Loading puts a container in order the same way before its last slots are taken
- * into the bag, so a weapon that an old save keeps in the container with its blade in those slots
- * stays whole; and the container screen does it again before it hides those slots. The order
- * only depends on the container's contents, so all three agree.
+ * shield's half.
  *
  * Only for TITLE.PRG and MENU7.PRG (and the PC build), each with its own copy: static functions,
  * no data. */
@@ -23,6 +18,9 @@
 #ifdef VS_BIG_INVENTORY
 
 #include "../func_8006B57C_t.h"
+#ifdef ROOD_PC
+#include "pc/src/bigbag.h"
+#endif
 
 #if VS_BIG_INVENTORY == VS_BIG_INVENTORY_SPARE
 #error "VS_BIG_INVENTORY_SPARE: saving weapons, shields and blades in save space isn't written yet"
@@ -31,7 +29,7 @@ _Static_assert(sizeof(vs_main_inventory_t) == VS_INVENTORY_BYTES, "VS_INVENTORY_
 
 enum { _invWeapon, _invShield, _invBlade, _invGrip, _invArmor, _invGem, _invCategories };
 
-/* One store of items: the bag, its saved copy or the container */
+/* One store of items: the bag or its saved copy */
 typedef struct {
     vs_main_inventoryWeapon* weapons;
     vs_main_inventoryShield* shields;
@@ -39,7 +37,7 @@ typedef struct {
     vs_main_inventoryGrip* grips;
     vs_main_inventoryArmor* armor;
     vs_main_inventoryGem* gems;
-    u_char* order[_invCategories]; /* the bag's order lists (NULL for the container) */
+    u_char* order[_invCategories]; /* the bag's order lists (NULL for a saved copy) */
     short count[_invCategories];
     short split[_invCategories]; /* slots below it are the first half */
 } _invStore;
@@ -50,15 +48,6 @@ static int _invBagHalf(int category)
         VS_INVENTORY_BLADES / 2, VS_INVENTORY_GRIPS / 2, VS_INVENTORY_ARMOR / 2,
         VS_INVENTORY_GEMS / 2 };
     return halves[category];
-}
-
-/* How many of the container's last slots hold the bag's second half */
-static int _invInContainer(int category)
-{
-    static const u_char counts[] = { VS_CONTAINER_BAG_WEAPONS, VS_CONTAINER_BAG_SHIELDS,
-        VS_CONTAINER_BAG_BLADES, VS_CONTAINER_BAG_GRIPS, VS_CONTAINER_BAG_ARMOR,
-        VS_CONTAINER_BAG_GEMS };
-    return counts[category];
 }
 
 static void _invBag(_invStore* store, vs_main_inventory_t* bag, vs_main_inventoryIndices_t* order)
@@ -85,24 +74,6 @@ static void _invBag(_invStore* store, vs_main_inventory_t* bag, vs_main_inventor
     store->count[_invGem] = VS_INVENTORY_GEMS;
     for (i = 0; i < _invCategories; ++i) {
         store->split[i] = _invBagHalf(i);
-    }
-}
-
-static void _invContainer(_invStore* store, vs_menu_containerData* container)
-{
-    static const u_char counts[] = { 32, 32, 64, 64, 64, 192 };
-    int i;
-
-    store->weapons = container->weapons;
-    store->shields = container->shields;
-    store->blades = container->blades;
-    store->grips = container->grips;
-    store->armor = container->armor;
-    store->gems = container->gems;
-    for (i = 0; i < _invCategories; ++i) {
-        store->order[i] = NULL;
-        store->count[i] = counts[i];
-        store->split[i] = counts[i] - _invInContainer(i);
     }
 }
 
@@ -454,80 +425,7 @@ static void _invEquippedFirst(_invStore* s, u_char* stateFlags)
     (void)stateFlags;
 }
 
-/* ---- Between the bag and a save or container ---- */
-
-/* A link from one numbering to another: the second half (from slot `fromSplit`) maps to the
- * other store's slots from `toSplit`; the first half is the same in both */
-static int _invMapLink(int link, int fromSplit, int toSplit)
-{
-    if (link > fromSplit) {
-        return link - fromSplit + toSplit;
-    }
-    return link;
-}
-
-/* Copies one record between stores, renumbering its own slot and its links */
-static void _invCopy(_invStore* to, int category, int toSlot, _invStore* from, int fromSlot)
-{
-    char* t = _invRecord(to, category, toSlot);
-    char* f = _invRecord(from, category, fromSlot);
-    int size = _invRecordSize(category);
-    int i;
-
-#define _INV_MAP(field, c) ((field) = _invMapLink((field), from->split[c], to->split[c]))
-
-    for (i = 0; i < size; ++i) {
-        t[i] = f[i];
-    }
-    _invSetIndex(to, category, toSlot, fromSlot);
-    switch (category) {
-    case _invWeapon: {
-        vs_main_inventoryWeapon* w = &to->weapons[toSlot];
-        _INV_MAP(w->blade, _invBlade);
-        _INV_MAP(w->grip, _invGrip);
-        for (i = 0; i < 3; ++i) {
-            _INV_MAP(w->gems[i], _invGem);
-        }
-        break;
-    }
-    case _invShield:
-        for (i = 0; i < 3; ++i) {
-            _INV_MAP(to->shields[toSlot].gems[i], _invGem);
-        }
-        break;
-    case _invBlade:
-        _INV_MAP(to->blades[toSlot].assembledWeaponIndex, _invWeapon);
-        break;
-    case _invGrip:
-        _INV_MAP(to->grips[toSlot].assembledWeaponIndex, _invWeapon);
-        break;
-    case _invGem: {
-        vs_main_inventoryGem* g = &to->gems[toSlot];
-        if (g->setItemIndex & _INV_SHIELD_GEM) {
-            int owner = g->setItemIndex & ~_INV_SHIELD_GEM;
-            g->setItemIndex = _invMapLink(owner, from->split[_invShield], to->split[_invShield])
-                | _INV_SHIELD_GEM;
-        } else {
-            _INV_MAP(g->setItemIndex, _invWeapon);
-        }
-        break;
-    }
-    }
-#undef _INV_MAP
-}
-
-/* An empty slot, as the container screens leave one (MENUD _initContainerObject) */
-static void _invClear(_invStore* s, int category, int slot)
-{
-    char* r = _invRecord(s, category, slot);
-    int size = _invRecordSize(category);
-    int i;
-
-    for (i = 0; i < size; ++i) {
-        r[i] = 0;
-    }
-    _invSetIndex(s, category, slot, slot);
-}
+/* ---- Between the bag and a save ---- */
 
 /* Every blade, grip and gem's link back to its weapon or shield, from the weapons' and shields'
  * links (they're the ones the game reads) */
@@ -608,34 +506,14 @@ static void _invSavedStore(_invStore* store, vs_main_savedInventory_t* bag)
     }
 }
 
-/* ---- What the save, load and container code calls ---- */
+/* ---- What the save and load code calls ---- */
 
-/* Puts a container (from a save) in order and empties the slots that hold the bag's second
- * half: the container screens work on what remains */
-static void vs_inventory_containerView(vs_menu_containerData* container)
-{
-    _invStore c;
-    int category;
-    int slot;
-
-    _invContainer(&c, container);
-    _invSortParts(&c);
-    for (category = 0; category < _invCategories; ++category) {
-        for (slot = c.split[category]; slot < c.count[category]; ++slot) {
-            _invClear(&c, category, slot);
-        }
-    }
-}
-
-/* The bag from a save: its bag, order lists and container (whose last slots hold the bag's
- * second half; they are put in order first, which the save's container keeps) */
+/* The bag from a save: its bag and order lists (the first half; the second half: pc/src/bigbag.h) */
 static void vs_inventory_load(vs_main_inventory_t* bag, vs_main_inventoryIndices_t* order,
-    const vs_main_savedInventory_t* savedBag, const vs_main_savedInventoryIndices_t* savedOrder,
-    vs_menu_containerData* container)
+    const vs_main_savedInventory_t* savedBag, const vs_main_savedInventoryIndices_t* savedOrder)
 {
     _invStore b;
     _invStore saved;
-    _invStore c;
     int category;
     int k;
     int i;
@@ -676,54 +554,21 @@ static void vs_inventory_load(vs_main_inventory_t* bag, vs_main_inventoryIndices
         order->misc[i] = savedOrder->misc[i];
     }
 
-    if (container != NULL) {
-        _invContainer(&c, container);
-        _invSortParts(&c);
-        for (category = 0; category < _invCategories; ++category) {
-            int inContainer = _invInContainer(category);
-            int n = 0;
-            u_char* list = b.order[category];
-
-            while ((n < b.count[category]) && (list[n] != 0)) {
-                ++n;
-            }
-            for (k = 0; k < inContainer; ++k) {
-                int from = c.split[category] + k;
-                int to = b.split[category] + k;
-                if (!_invOccupied(&c, category, from)) {
-                    continue;
-                }
-                _invCopy(&b, category, to, &c, from);
-                if (category == _invWeapon) {
-                    b.weapons[to].isEquipped = 0;
-                } else if (category == _invShield) {
-                    b.shields[to].isEquipped = 0;
-                } else if (category == _invArmor) {
-                    b.armor[to].limb = 0;
-                }
-                if (n < b.count[category]) {
-                    list[n++] = to + 1; /* listed after the first half's items */
-                }
-            }
-        }
-    }
     _invRelinkParts(&b);
 }
 
-/* A save's bag, order lists and container from the bag: the bag is put in order on a copy
- * (`scratch`, sizeof(vs_main_inventory_t) + sizeof(vs_main_inventoryIndices_t) bytes), its first
- * half written to the save's bag and the second to the container's last slots. stateFlags: the
- * save's copy (the Merlose loadout follows the slots that move). */
+/* A save's bag and order lists from the bag: the bag is put in order on a copy (`scratch`,
+ * sizeof(vs_main_inventory_t) + sizeof(vs_main_inventoryIndices_t) bytes: the bag, then its order
+ * lists), its first half written to the save's bag. The copy keeps the second half for the caller
+ * (pc/src/bigbag.h). stateFlags: the save's copy (the Merlose loadout follows the slots that move). */
 static void vs_inventory_save(vs_main_savedInventory_t* savedBag,
-    vs_main_savedInventoryIndices_t* savedOrder, vs_menu_containerData* container,
-    u_char* stateFlags, const vs_main_inventory_t* bag, const vs_main_inventoryIndices_t* order,
-    void* scratch)
+    vs_main_savedInventoryIndices_t* savedOrder, u_char* stateFlags,
+    const vs_main_inventory_t* bag, const vs_main_inventoryIndices_t* order, void* scratch)
 {
     vs_main_inventory_t* copy = scratch;
     vs_main_inventoryIndices_t* copyOrder = (void*)(copy + 1);
     _invStore b;
     _invStore saved;
-    _invStore c;
     int category;
     int k;
     int i;
@@ -760,20 +605,6 @@ static void vs_inventory_save(vs_main_savedInventory_t* savedBag,
     for (i = 0; i < VS_INVENTORY_MISC; ++i) {
         savedOrder->misc[i] = copyOrder->misc[i];
     }
-
-    _invContainer(&c, container);
-    _invSortParts(&c);
-    for (category = 0; category < _invCategories; ++category) {
-        for (k = 0; k < _invInContainer(category); ++k) {
-            int to = c.split[category] + k;
-            int from = b.split[category] + k;
-            if (_invOccupied(&b, category, from)) {
-                _invCopy(&c, category, to, &b, from);
-            } else {
-                _invClear(&c, category, to);
-            }
-        }
-    }
 }
 
 /* A new game's bag: the starting bag in the first half */
@@ -782,7 +613,7 @@ static void vs_inventory_newGame(vs_main_inventory_t* bag, const vs_main_savedIn
     static const vs_main_savedInventoryIndices_t noOrder;
     vs_main_inventoryIndices_t order;
 
-    vs_inventory_load(bag, &order, start, &noOrder, NULL);
+    vs_inventory_load(bag, &order, start, &noOrder);
 }
 
 #endif
