@@ -14,11 +14,11 @@
 #include <memory.h>
 
 #ifdef ROOD_PC
-/* the Organize menu's third row, Send to storage (the PC's), beside the original's 30 and 31: menu item 29 (32 on are the loot's rows) */
-#define STORE_MENU_ITEM 29
-#include "pc/src/ui/container_move.h"
-#include "pc/src/ui/loot_storage.h"
-#include "pc/src/ui/storage_send.h"
+/* the Organize menu's third row, a plugin's (menu_ext.h menu.loot_organize), beside the original's 30 and 31: menu item 29 (32 on
+ * are the loot's rows) */
+#define EXT_MENU_ITEM 29
+#include "pc/src/ui/menu_effects.h"
+#include "pc/src/ui/menu_ext.h"
 #endif
 #include "pc/src/game/MENU/items0.h"
 
@@ -1438,6 +1438,10 @@ static int _discardItems(int init)
     return 0;
 }
 
+#ifdef ROOD_PC
+static pc_ext_def _organizeExt; /* the plugin's Organize row of the loot row being organized (its id for the run) */
+#endif
+
 static int _organizeInventory(_lootListItem* loot)
 {
     static char cursorAnimState = 0;
@@ -1447,7 +1451,7 @@ static int _organizeInventory(_lootListItem* loot)
     static char selectedRow;
     static char availableAction;
 #ifdef ROOD_PC
-    static char storable; /* Send to storage is offered (a third row: the loot row can go to the journey's container) */
+    static char storable; /* a plugin's row is offered (a third row, its query said yes for this loot row) */
 #endif
 
     vs_battle_menuItem_t* menuItem;
@@ -1460,7 +1464,13 @@ static int _organizeInventory(_lootListItem* loot)
         selectedRow = 0;
         availableAction = 0;
 #ifdef ROOD_PC
-        storable = pc_storage_extras() && pc_loot_can_store(_inventory, loot->itemCategory, loot->itemIndex) == PC_MOVE_OK;
+        {
+            pc_ext_status st;
+
+            storable = pc_ext_defs(PC_EXT_ORGANIZE, &_organizeExt, 1) > 0
+                && pc_ext_state(PC_EXT_ORGANIZE, _organizeExt.id, _inventory, loot->itemCategory, loot->itemIndex, &st) != 0
+                && st.enabled;
+        }
 #endif
 
         if (itemCategory == itemCategoryWeapon) {
@@ -1492,7 +1502,7 @@ static int _organizeInventory(_lootListItem* loot)
         menuItem->targetPosition0 = 0xC2;
 #ifdef ROOD_PC
         if (storable) {
-            menuItem = vs_battle_setMenuItem(STORE_MENU_ITEM, 0x140, 0xB2, 0x7E, 0, pc_storage_menu_label());
+            menuItem = vs_battle_setMenuItem(EXT_MENU_ITEM, 0x140, 0xB2, 0x7E, 0, pc_ext_classic_label(0, _organizeExt.label, 0));
             menuItem->state = 2;
             menuItem->targetPosition0 = 0xC2;
         }
@@ -1510,7 +1520,7 @@ static int _organizeInventory(_lootListItem* loot)
             int row;
 
             for (row = 0; row < 3; ++row) {
-                vs_battle_getMenuItem(row == 2 ? STORE_MENU_ITEM : 30 + row)->selected = row == selectedRow;
+                vs_battle_getMenuItem(row == 2 ? EXT_MENU_ITEM : 30 + row)->selected = row == selectedRow;
             }
         }
 #else
@@ -1524,7 +1534,7 @@ static int _organizeInventory(_lootListItem* loot)
             vs_mainMenu_menuItemFlyoutRight(31);
 #ifdef ROOD_PC
             if (storable) {
-                vs_mainMenu_menuItemFlyoutRight(STORE_MENU_ITEM);
+                vs_mainMenu_menuItemFlyoutRight(EXT_MENU_ITEM);
             }
 #endif
 
@@ -1537,7 +1547,7 @@ static int _organizeInventory(_lootListItem* loot)
 
 #ifdef ROOD_PC
             if (selectedRow == 2) {
-                return 4; /* Send to storage */
+                return 4; /* the plugin's row */
             }
 #endif
             if (selectedRow == 0) {
@@ -1548,7 +1558,7 @@ static int _organizeInventory(_lootListItem* loot)
         }
 
 #ifdef ROOD_PC
-        /* the rows on offer (the first action if any, Organize inventory, Send to storage if it can go): Up and Down walk them,
+        /* the rows on offer (the first action if any, Organize inventory, the plugin's if it is on offer): Up and Down walk them,
          * as the original's two-row toggle does with two */
         if (((availableAction != 0) + storable) != 0 && (vs_main_buttonRepeat & (PADLup | PADLdown))) {
             int step = (vs_main_buttonRepeat & PADLdown) ? 1 : 2;
@@ -1560,11 +1570,7 @@ static int _organizeInventory(_lootListItem* loot)
         }
 
         if (selectedRow == 2) {
-            char* label;
-            char* help;
-
-            pc_storage_action_text(PC_MOVE_OK, &label, &help);
-            vs_mainmenu_setInformationMessage(help);
+            vs_mainmenu_setInformationMessage(pc_ext_classic_help(0, _organizeExt.help));
         } else
 #else
         if (availableAction != 0) {
@@ -1595,10 +1601,38 @@ static int _organizeInventory(_lootListItem* loot)
 static void _setKeyFlag(int arg0);
 
 #ifdef ROOD_PC
+static pc_ext_ref _left[160];         /* the rows Take all leaves behind (menu_ext.h's take_all_hook) */
+static unsigned char _leftRow[160];   /* their places in _lootList */
+static unsigned char _leftStored[160];
+static char _overflowQuestion[160];   /* the hook's question (UTF-8) */
+
+/* The rows Take all would leave behind: the claim loop run on a copy of the bag. Returns how many. */
+static int _lootLeft(void)
+{
+    static vs_main_inventory_t bagCopy;
+    int i;
+    int left = 0;
+
+    vs_battle_memcpy(&bagCopy, &vs_main_inventory, sizeof bagCopy);
+
+    for (i = 0; i < _lootListCount && left < 160; ++i) {
+        _lootListItem* loot = &_lootList[i];
+
+        if (vs_mainMenu_copyItem(loot->itemCategory | copyItemFlagsWrite, &bagCopy, loot->itemIndex, _inventory) == 0) {
+            _left[left].category = loot->itemCategory;
+            _left[left].index = loot->itemIndex;
+            _leftRow[left] = i;
+            ++left;
+        }
+    }
+
+    return left;
+}
+
 /* Take all (the claim loop of processInput's Square, taken out so the question can come first): every row copied into the bag that
- * fits at its turn, keys' flags set; with `toStorage` the rows left over that the container can take go there (the PC's). Returns how
- * many rows were claimed. */
-static int _takeAllLoot(int toStorage)
+ * fits at its turn, keys' flags set; with `hook` the rows left over go to the plugin's Take all hook, which the container takes them
+ * with (the rows it stored are claimed as a Take claims them). Returns how many rows were claimed. */
+static int _takeAllLoot(int hook)
 {
     int i;
     int claimed = _lootClaimed;
@@ -1623,43 +1657,43 @@ static int _takeAllLoot(int toStorage)
         }
     }
 
-    for (i = 0; toStorage && i < _lootListCount; ++i) {
-        _lootListItem* loot = &_lootList[i];
+    if (hook) {
+        int left = 0;
 
-        if (loot->unk2 == 0 && pc_loot_store(_inventory, loot->itemCategory, loot->itemIndex) == PC_MOVE_OK) {
-            loot->unk2 = 1;
-            ++_lootClaimed;
+        for (i = 0; i < _lootListCount && left < 160; ++i) {
+            _lootListItem* loot = &_lootList[i];
+
+            if (loot->unk2 == 0) {
+                _left[left].category = loot->itemCategory;
+                _left[left].index = loot->itemIndex;
+                _leftRow[left] = i;
+                ++left;
+            }
+        }
+
+        pc_ext_take_all_apply(_inventory, _left, left, _leftStored);
+
+        for (i = 0; i < left; ++i) {
+            if (_leftStored[i]) {
+                _lootList[_leftRow[i]].unk2 = 1;
+                ++_lootClaimed;
+            }
         }
     }
 
     return _lootClaimed - claimed;
 }
 
-/* How many rows Take all would leave behind that the container could take: the claim loop run on a copy of the bag. */
+/* Whether Take all would leave rows behind that a plugin's hook wants to ask about (its question in _overflowQuestion). */
 static int _lootOverflow(void)
 {
-    static vs_main_inventory_t bagCopy;
-    int i;
-    int over = 0;
+    int left = _lootLeft();
 
-    if (!pc_storage_extras())
-        return 0;
-    vs_battle_memcpy(&bagCopy, &vs_main_inventory, sizeof bagCopy);
-
-    for (i = 0; i < _lootListCount; ++i) {
-        _lootListItem* loot = &_lootList[i];
-
-        if (vs_mainMenu_copyItem(loot->itemCategory | copyItemFlagsWrite, &bagCopy, loot->itemIndex, _inventory) == 0
-            && pc_loot_can_store(_inventory, loot->itemCategory, loot->itemIndex) == PC_MOVE_OK) {
-            ++over;
-        }
-    }
-
-    return over;
+    return left > 0 && pc_ext_take_all_ask(_inventory, _left, left, _overflowQuestion, (int)sizeof _overflowQuestion) != 0;
 }
 
-/* Take all's question (the PC's, in the discard question's frame: MENUB's Yes / No rows and its information box). Returns 0 while it
- * waits, 1 Yes (the rest goes to storage), 2 No (only what fits is taken), -1 backed out (nothing taken). */
+/* Take all's question (a plugin's hook, in the discard question's frame: MENUB's Yes / No rows and its information box). Returns 0 while it
+ * waits, 1 Yes (the plugin's hook acts on the rest), 2 No (only what fits is taken), -1 backed out (nothing taken). */
 static int _overflowPrompt(int init)
 {
     static char cursorAnimStep = 0;
@@ -1685,14 +1719,13 @@ static int _overflowPrompt(int init)
         break;
 
     case 1: {
-        char* question;
+        char* question = pc_ext_classic_question(_overflowQuestion);
 
         menuItem = vs_battle_setMenuItem(
             31, 0x140, 0xA2, 0x7E, 0, (char*)&_menuText[VS_menuText_OFFSET_optionNo]);
         menuItem->state = 2;
         menuItem->targetPosition0 = 0xC2;
 
-        pc_loot_overflow_text(&question);
         vs_battle_initInformationTextBox(1);
         vs_mainmenu_setInformationMessage(question);
         state = 2;
@@ -1801,7 +1834,7 @@ int _processLootMenu(int initialize)
         } else if (vs_main_buttonsPressed.all & PADRleft) {
 
 #ifdef ROOD_PC
-            if (_lootOverflow() != 0) { /* some rows would stay behind, and the container can take them: ask */
+            if (_lootOverflow() != 0) { /* some rows would stay behind, and a plugin's hook wants to ask */
                 _controlsEnabled = 0;
                 _overflowPrompt(1);
                 state = overflowPrompt;
@@ -1988,14 +2021,21 @@ int _processLootMenu(int initialize)
                 break;
 
 #ifdef ROOD_PC
-            case 4: /* Send to storage: the row goes to the journey's container, claimed as a Take claims it */
-                vs_main_playSfxDefault(0x7E, 0xD);
-                pc_loot_store(_inventory, _lootList[temp_s2].itemCategory, _lootList[temp_s2].itemIndex);
-                _lootList[temp_s2].unk2 = 1;
-                updateLootDelay = 3;
-                ++_lootClaimed;
-                _controlsEnabled = 1;
-                state = updateLoot;
+            case 4: /* the plugin's row: its action asks the core to store the row, which is claimed as a Take claims it */
+                pc_ext_run(PC_EXT_ORGANIZE, _organizeExt.id, _inventory, _lootList[temp_s2].itemCategory,
+                    _lootList[temp_s2].itemIndex);
+
+                if (pc_effect_loot_stored(_lootList[temp_s2].itemCategory, _lootList[temp_s2].itemIndex)) {
+                    vs_main_playSfxDefault(0x7E, 0xD);
+                    _lootList[temp_s2].unk2 = 1;
+                    updateLootDelay = 3;
+                    ++_lootClaimed;
+                    _controlsEnabled = 1;
+                    state = updateLoot;
+                } else {
+                    vs_battle_playInvalidSfx();
+                    state = init;
+                }
                 break;
 #endif
             }

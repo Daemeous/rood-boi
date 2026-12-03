@@ -160,7 +160,7 @@ add_executable(ui_shell_probe tests/ui_shell_probe.cpp src/ui/ui_shell.cpp src/u
     src/ui/ui_data.cpp src/ui/data_plan.c src/ui/ui_container.cpp
     src/ui/ui_manual.cpp src/ui/manual_parse.c
     src/ui/ui_score.cpp src/ui/score_nav.c
-    src/ui/ui_theme.cpp src/ui/menu_light.cpp src/ui/ui_tint.cpp
+    src/ui/ui_theme.cpp src/ui/menu_light.cpp src/ui/ui_tint.cpp src/ui/menu_ext.c
     src/light_prefabs.cpp src/display_confirm.c)
 target_include_directories(ui_shell_probe PRIVATE src)
 target_compile_features(ui_shell_probe PRIVATE cxx_std_17)
@@ -335,7 +335,7 @@ set(ROOD_LUA_RUNTIME src/lua/lua_limits.cpp src/lua/lua_value.cpp src/lua/lua_ru
     src/lua/lua_api_core.cpp src/light_prefabs.cpp src/lua/lua_events.cpp
     src/lua/lua_registry.cpp src/lua/lua_files.cpp src/lua/sha256.cpp
     src/lua/lua_plugins.cpp src/lua/lua_caps.cpp src/lua/lua_storage.cpp
-    src/lua/lua_test.cpp src/lua/lua_rpc.cpp src/lua/lua_api_hud.cpp src/lua/lua_api_game.cpp src/lua/lua_api_player.cpp src/lua/lua_bench.cpp src/lua/lua_repl.cpp
+    src/lua/lua_test.cpp src/lua/lua_rpc.cpp src/lua/lua_api_hud.cpp src/lua/lua_api_game.cpp src/lua/lua_api_menu_ext.cpp src/lua/lua_api_plugins.cpp src/lua/lua_api_player.cpp src/lua/lua_bench.cpp src/lua/lua_repl.cpp
     src/lua/lua_api_photo.cpp src/lua/lua_photo_camera.cpp src/lua/lua_photo_post.cpp src/lua/lua_photo_ui.cpp
     src/lua/lua_photo_capture.cpp src/lua/lua_photo_input.cpp
     src/hud/hud_elements.cpp)

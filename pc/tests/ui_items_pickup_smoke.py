@@ -58,7 +58,7 @@ LONGEST = 10          # the longest wait for MAINMENU a menu open may take (tick
 class Session:
     def __init__(self, out, card, env):
         self.g = launch_at("save_room", card=card, fast=True, log=out / "game.log", extra_env=env)
-        self.g.call("settings", apply="qol_storage_anywhere 1")  # the extras are optional (off by default)
+        self.g.call("lua", action="enable", plugin="rood.storage", enabled=True)  # Send to storage and the Take all question are the optional plugin (off by default)
         self.log = out / "game.log"
         self.g.call("ui_menu", modern=True)
         self.g.run(2)

@@ -17,7 +17,8 @@ t.case("the pages: stable ids, the Option screen's order, Bindings under Control
   for _, p in ipairs(rood.menu.pages()) do
     if p.source == "rood.options" then core[#core + 1] = p end
   end
-  t.eq(#core, #ids)
+  t.eq(#core, #ids + 1) -- and the Plugins page after them
+  t.eq(core[#ids + 1].id, "rood.options/plugins")
   for i, id in ipairs(ids) do
     t.eq(core[i].id, "rood.options/" .. id)
   end
@@ -71,4 +72,19 @@ t.case("values read through a page follow the setting", function()
   t.eq(text(), before and "Off" or "On")
   rood.settings.set("qol_map_invert", before)
   t.eq(text(), before and "On" or "Off")
+end)
+
+t.case("the Plugins page lists the optional plugins only, one switch each", function()
+  local want = {}
+  for _, p in ipairs(rood.plugins.list()) do
+    if p.optional then want[#want + 1] = "plugin:rood.options/on_" .. p.id:gsub("[^%w]", "_") end
+  end
+  local got = {}
+  for _, r in ipairs(rood.menu.rows("rood.options/plugins", "all") or {}) do
+    if r.form == "setting" then got[#got + 1] = r.id end
+  end
+  t.eq(table.concat(got, ","), table.concat(want, ","))
+  for _, id in ipairs(got) do
+    t.ok(not id:find("rood_options") and not id:find("rood_classic"), id)
+  end
 end)

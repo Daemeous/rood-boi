@@ -2192,7 +2192,7 @@ static void handle_method(int fd, const char* request)
          * (a loaded save's, a new game's, or what the container menu made) and its counts per category, the
          * references' extent (the highest position any reference names) and what the container menu staged for the next
          * save (counts, or null). Params: invalidate / new (below), send_category + send_slot (the bag's item sent as the menus'
-         * Send to storage does: "sent" is its PC_MOVE_* result, -1 when nothing was asked). */
+         * the store_bag_item effect does: "sent" is its PC_MOVE_* result, -1 when nothing was asked). */
         extern pc_store* pc_store_resident(void) __attribute__((weak));
         extern pc_store* pc_resident_get(void) __attribute__((weak));
         extern pc_store* pc_resident_staged(void) __attribute__((weak));
@@ -2212,13 +2212,13 @@ static void handle_method(int fd, const char* request)
             pc_resident_invalidate();
         if (params && pc_resident_new_game && !strncmp(member(params, "new") ? member(params, "new") : "", "true", 4))
             pc_resident_new_game();
-        /* {send_category, send_slot}: the bag's item into the container as the menus' Send to storage does (storage_send.h) */
-        extern int pc_storage_send(int category, int slot) __attribute__((weak));
+        /* {send_category, send_slot}: the bag's item into the container as the core's container.store_bag_item effect does (menu_effects.h) */
+        extern int pc_effect_store_bag_item(int category, int slot) __attribute__((weak));
         long long send_category = -1, send_slot = -1;
         int sent = -1;
-        if (params && pc_storage_send && number_value(member(params, "send_category"), &send_category)
+        if (params && pc_effect_store_bag_item && number_value(member(params, "send_category"), &send_category)
             && number_value(member(params, "send_slot"), &send_slot))
-            sent = pc_storage_send((int)send_category, (int)send_slot);
+            sent = pc_effect_store_bag_item((int)send_category, (int)send_slot);
         held = pc_resident_get ? pc_resident_get() : NULL;
         for (int c = 0; c < PC_STORE_CATEGORIES; ++c)
             for (int i = 0; i < any->count[c]; ++i) {

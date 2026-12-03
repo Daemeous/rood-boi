@@ -322,6 +322,13 @@ bool parse_manifest(const Value& v, Manifest& m, std::string* error)
         }
         m.default_enabled = on->b;
     }
+    if (const Value* opt = v.get("optional")) {
+        if (opt->kind != Value::BOOLEAN) {
+            *error = "optional must be true or false";
+            return false;
+        }
+        m.optional = opt->b ? 1 : 0;
+    }
     if (const Value* deps = v.get("depends")) {
         if (deps->kind != Value::TABLE) {
             *error = "depends must be a list";
@@ -513,6 +520,11 @@ bool plugin_enabled(const Plugin* p)
 {
     auto it = enabled_override.find(p->id());
     return it != enabled_override.end() ? it->second : p->manifest.default_enabled;
+}
+
+bool plugin_optional(const Plugin* p)
+{
+    return p->manifest.optional >= 0 ? p->manifest.optional != 0 : !p->shipped;
 }
 
 void set_enabled(const std::string& id, bool enabled)
@@ -915,8 +927,14 @@ extern "C" void pc_lua_frame(double dt)
         rl::frame(dt);
 }
 
+/* The old setting qol_storage_anywhere (Options > Gameplay > Storage anywhere, before Send to storage and Take all's overflow
+ * question became the shipped plugin rood.storage, off by default): a file that has it on turns the plugin on, unless the file
+ * says plugin_enabled rood.storage itself; the key is not written back. */
+static int legacy_storage_anywhere;
+
 extern "C" void pc_lua_settings_begin(void)
 {
+    legacy_storage_anywhere = 0;
     rl::enabled_override.clear();
     rl::order.clear();
     rl::grants().clear();
@@ -936,6 +954,10 @@ extern "C" int pc_lua_settings_parse(const char* key, const char* rest)
         if (std::sscanf(rest, "%lld", &n) == 1)
             rl::config.elevated = n != 0;
         rl::config_changed();
+        return 1;
+    }
+    if (!std::strcmp(key, "qol_storage_anywhere")) {
+        legacy_storage_anywhere = std::sscanf(rest, "%lld", &n) == 1 && n != 0;
         return 1;
     }
     if (!std::strcmp(key, "plugin_enabled")) {
@@ -980,7 +1002,13 @@ extern "C" int pc_lua_settings_parse(const char* key, const char* rest)
     return 0;
 }
 
-extern "C" void pc_lua_settings_end(void) { rl::config_changed(); }
+extern "C" void pc_lua_settings_end(void)
+{
+    if (legacy_storage_anywhere && !rl::enabled_override.count("rood.storage"))
+        rl::enabled_override["rood.storage"] = true;
+    legacy_storage_anywhere = 0;
+    rl::config_changed();
+}
 
 extern "C" void pc_lua_settings_write(FILE* f)
 {

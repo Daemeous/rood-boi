@@ -293,9 +293,9 @@ const pc_ui_magick* pc_ui_shell_magick(void);
  * all (misc: CONFIRM, then PC_UI_REQ_ITEM_DISCARD_ALL), Sort (SORT: the
  * category's stats, Circle PC_UI_REQ_ITEM_SORT {cat, row, stat}), Move (MOVE:
  * Up/Down pick the target row, Circle PC_UI_REQ_ITEM_MOVE {cat, from, to}:
- * swap, or a misc merge), Send to storage (the PC's: PC_UI_REQ_ITEM_STORE {cat, row}:
- * the item into the journey's container, storage_send.h; greyed with the reason
- * when it cannot go), and Original screen (result 4: the original Items
+ * swap, or a misc merge), the plugins' rows (menu_ext.h menu.item_action, each after
+ * the core row it names, by default after Move: PC_UI_REQ_ITEM_EXT {cat, row, flags =
+ * the plugin's row}; greyed with the plugin's reason when its query says no), and Original screen (result 4: the original Items
  * menu, also the way to its Options > Setup). A refused Use (greyed, or the
  * bridge refuses it) keeps the action menu with its reason. Cross steps back
  * one level (out of a menu: to ACTIONS, the picker or the list; the
@@ -308,7 +308,9 @@ const pc_ui_magick* pc_ui_shell_magick(void);
 enum { PC_UI_IT_LIST, PC_UI_IT_ACTIONS, PC_UI_IT_QUANTITY, PC_UI_IT_CONFIRM, PC_UI_IT_SORT, PC_UI_IT_MOVE,
        PC_UI_IT_DETAILS };
 enum { PC_UI_ITA_USE, PC_UI_ITA_SEARCH, PC_UI_ITA_DISCARD, PC_UI_ITA_DISCARD_ALL, PC_UI_ITA_SORT, PC_UI_ITA_MOVE,
-       PC_UI_ITA_STORE, PC_UI_ITA_ORIGINAL, PC_UI_ITA_COUNT };
+       PC_UI_ITA_ORIGINAL, PC_UI_ITA_COUNT,
+       PC_UI_ITA_EXT = PC_UI_ITA_COUNT, /* a plugin's rows (PC_UI_ITA_EXT + k, k < PC_EXT_MAX; the model's ext[k]) */
+       PC_UI_ITA_MAX = PC_UI_ITA_EXT + PC_EXT_MAX };
 typedef struct {
     int category;                 /* PC_UI_IC_* */
     int mode;                     /* PC_UI_IT_* */
@@ -319,10 +321,10 @@ typedef struct {
     int locked;                   /* the menu's disable mask greys the list (browse only) */
     const char* reason;           /* why locked, or null */
     int actions;                  /* ACTIONS (and the modes after it): the menu's entries */
-    int action_kind[PC_UI_ITA_COUNT];       /* PC_UI_ITA_* */
-    int action_enabled[PC_UI_ITA_COUNT];
-    const char* action_label[PC_UI_ITA_COUNT];
-    const char* action_reason[PC_UI_ITA_COUNT]; /* greyed: why, else null */
+    int action_kind[PC_UI_ITA_MAX];       /* PC_UI_ITA_* */
+    int action_enabled[PC_UI_ITA_MAX];
+    const char* action_label[PC_UI_ITA_MAX];
+    const char* action_reason[PC_UI_ITA_MAX]; /* greyed: why, else null */
     int action;                   /* the focused entry */
     int confirm_kind;             /* CONFIRM: PC_UI_ITA_DISCARD or PC_UI_ITA_DISCARD_ALL */
     int confirm;                  /* CONFIRM: 0 Yes, 1 No */
@@ -399,16 +401,16 @@ void pc_ui_shell_system_value(int row, int delta, double value, int set);
  * (PC_UI_REQ_LOOT_TAKE) when the bag has room for it, else opens ORGANIZE
  * (the select sound): the row's own action first when it has one
  * (Disassemble: weapons and shields; Consolidate: misc but keys), then
- * Organize inventory, then (the PC's) Send to storage when the journey's
- * container can take the row (loot_storage.h; PC_UI_REQ_LOOT_STORE: the row
- * is claimed as a Take claims it); Circle on Disassemble / Consolidate asks
+ * Organize inventory, then a plugin's row (menu_ext.h menu.loot_organize) while its
+ * query says the row is on offer (PC_UI_REQ_LOOT_EXT: the row is claimed as a Take
+ * claims it when the plugin's action stored it with the core's effect); Circle on Disassemble / Consolidate asks
  * (CONFIRM, on Yes as the original's) and sends PC_UI_REQ_LOOT_DISASSEMBLE /
  * _CONSOLIDATE on Yes; Organize inventory opens BAG (PC_UI_REQ_LOOT_BAG 1, item the
  * category): the bag by category (L2/R2, L1/R1 or Left/Right: each change
  * PC_UI_REQ_LOOT_BAG 1 with the new category; Up/Down). Circle on a row
  * opens BAG_ACTIONS, the actions MENUB's Items menu offers (items2.h
  * populateActions, its Use never selectable left out): Discard, Discard all
- * (misc), Sort, Move, Send to storage (PC_UI_REQ_ITEM_STORE, the Items screen's). Discard asks (BAG_CONFIRM, on No as the Items
+ * (misc), Sort, Move, the plugins' rows (PC_UI_REQ_ITEM_EXT, the Items screen's). Discard asks (BAG_CONFIRM, on No as the Items
  * screen's; PC_UI_REQ_ITEM_DISCARD), a misc stack of two or more first
  * through the quantity picker (BAG_QUANTITY: Up/Down by the step, Left/Right
  * the step; none: PC_UI_REQ_ITEM_CANCEL); Discard all asks for the stack
@@ -419,10 +421,10 @@ void pc_ui_shell_system_value(int row, int delta, double value, int set);
  * moved stack, see loot_bridge.c). Cross backs
  * out one level; in BAG it closes the panel (PC_UI_REQ_LOOT_BAG 0). Square
  * takes everything the bag has room for (PC_UI_REQ_LOOT_TAKE_ALL); when rows
- * would stay behind that the container could take (the model's overflow) it
- * asks first (CONFIRM, ASK_OVERFLOW, on Yes): Yes sends TAKE_ALL with count 1
- * (what does not fit goes to storage), No with count 0 (only what fits is
- * taken), Cross takes nothing. Cross
+ * would stay behind and a plugin's Take all hook wants to ask (the model's
+ * overflow, its question) it asks first (CONFIRM, ASK_OVERFLOW, on Yes): Yes
+ * sends TAKE_ALL with count 1 (the hook acts on what does not fit), No with
+ * count 0 (only what fits is taken), Cross takes nothing. Cross
  * (PC_UI_REQ_LOOT_LEAVE 0; the bridge plays the leave sound and ends the
  * session at once when nothing is left, or at a chest nothing was taken
  * from) asks to leave the rest (CONFIRM on No: Yes PC_UI_REQ_LOOT_LEAVE 1),
@@ -436,9 +438,9 @@ enum { PC_UI_LOOT_LIST, PC_UI_LOOT_ORGANIZE, PC_UI_LOOT_CONFIRM, PC_UI_LOOT_MESS
        PC_UI_LOOT_BAG_MOVE };
 /* The Organize panel's modes (BAG and the modes after it). */
 #define PC_UI_LOOT_IN_BAG(mode) ((mode) == PC_UI_LOOT_BAG || (mode) >= PC_UI_LOOT_BAG_CONFIRM)
-enum { PC_UI_LOOT_BAG_ACTION_MAX = 5 };
+enum { PC_UI_LOOT_BAG_ACTION_MAX = 4 + PC_EXT_MAX };
 enum { PC_UI_LOOT_ASK_DISASSEMBLE, PC_UI_LOOT_ASK_CONSOLIDATE, PC_UI_LOOT_ASK_LEAVE, PC_UI_LOOT_ASK_KEYS,
-       PC_UI_LOOT_ASK_EMPTY, PC_UI_LOOT_ASK_OVERFLOW /* the PC's Take all question: Yes sends what does not fit to storage */ };
+       PC_UI_LOOT_ASK_EMPTY, PC_UI_LOOT_ASK_OVERFLOW /* a plugin's Take all question: Yes lets its hook act on what does not fit */ };
 typedef struct {
     int mode;          /* PC_UI_LOOT_* */
     int cursor;        /* the list's row (0 when empty) */
@@ -458,6 +460,7 @@ typedef struct {
     int bag_action_kind[PC_UI_LOOT_BAG_ACTION_MAX];
     int bag_action_enabled[PC_UI_LOOT_BAG_ACTION_MAX];
     const char* bag_action_reason[PC_UI_LOOT_BAG_ACTION_MAX];
+    const char* bag_action_label[PC_UI_LOOT_BAG_ACTION_MAX]; /* a plugin's row's label (PC_UI_ITA_EXT + k), else null */
     int confirm_kind;  /* BAG_CONFIRM: PC_UI_ITA_DISCARD or PC_UI_ITA_DISCARD_ALL */
     int count, count_max, step; /* BAG_QUANTITY / BAG_CONFIRM: the quantity, the stack, the step (0 1, 1 10, 2 100) */
     int sort;          /* BAG_SORT: the focused stat's row (pc_ui_items sort_stats) */

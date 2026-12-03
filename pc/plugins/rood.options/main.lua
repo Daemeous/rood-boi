@@ -19,7 +19,6 @@ M.pages = {
       "qol_skip_charging_hold_mine", "qol_skip_charging_hold_enemy",
       "qol_fast_travel", "qol_fast_travel_cost", "qol_fast_travel_flat", "qol_fast_travel_scale",
       "qol_fast_travel_prompt",
-      "qol_storage_anywhere",
       "gameplay_walls", "gameplay_walls_ghost",
       "skip_intro",
       "save_states",
@@ -100,6 +99,62 @@ end
 
 for _, page in ipairs(M.pages) do
   M.define(page)
+end
+
+-- The Plugins page: a switch for each optional plugin (the manifest's `optional`; the shipped core ones, rood.classic,
+-- rood.options and the like, are not listed and cannot be switched here). A switch writes settings.cfg's plugin_enabled
+-- through rood.plugins.set_enabled and the plugin loads or unloads at once. The rows are made from the plugin list when
+-- this plugin loads and again when a plugin appears or goes.
+local function slug(id)
+  return "on_" .. id:gsub("[^%w]", "_")
+end
+
+local function optional_plugins()
+  local list = {}
+  for _, p in ipairs(rood.plugins.list()) do
+    if p.optional then list[#list + 1] = p end
+  end
+  return list
+end
+
+local watching = {}
+
+function M.plugins_page()
+  local rows = {}
+  local list = optional_plugins()
+  for _, p in ipairs(list) do
+    local help = p.description ~= "" and p.description or "Turns " .. p.name .. " on or off."
+    rows[#rows + 1] = { define = slug(p.id), kind = "toggle", default = p.enabled, label = p.name,
+      help = help .. " Takes effect at once." }
+  end
+  if #rows == 0 then rows[1] = { help = "No optional plugins are installed." } end
+  return { id = "plugins", title = "Plugins", help = "Turn the optional plugins on or off.", rows = rows }, list
+end
+
+local function sync(p)
+  local id = "plugin:rood.options/" .. slug(p.id)
+  if rood.settings.get(id) ~= p.enabled then rood.settings.set(id, p.enabled) end
+end
+
+function M.refresh()
+  local page, list = M.plugins_page()
+  M.define(page)
+  for _, p in ipairs(list) do
+    sync(p)
+    if not watching[p.id] then
+      watching[p.id] = true
+      rood.settings.on_change("plugin:rood.options/" .. slug(p.id), function(value)
+        rood.plugins.set_enabled(p.id, value == true)
+      end)
+    end
+  end
+end
+
+if rood.plugins and rood.settings then -- (not in the Lua probes: no settings there)
+  M.refresh()
+  local function again() M.refresh() end
+  rood.on("plugin.loaded", again)
+  rood.on("plugin.unloaded", again)
 end
 
 return M

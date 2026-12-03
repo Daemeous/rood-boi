@@ -124,7 +124,7 @@ mostly zero pages.
   set 8: 999 per category (700 weapons, 500 shields) from a sidecar, the 700th weapon reached by Up at the top of its list, details,
   taken into the bag, saved: the sidecar written is sound, the same bytes from MENUD and from the native screen.
 - Move API: both directions, probe-tested at 999 with references past 255 (998, 999), refusals changing nothing.
-- (2026-11-29: Send to storage and the Take all overflow ask are optional, setting `qol_storage_anywhere`, off by default; the container is stock.)
+- (2026-11-29: Send to storage and the Take all overflow ask are optional; since 2026-12-03 they are the shipped plugin `rood.storage` (off by default) on the general menu-extension API (pc/docs/Extensions.md), the setting `qol_storage_anywhere` is gone; the container is stock.)
 - Send to storage: an action of the bag's menus (after Sort, greyed with a reason), a third row of the loot's Organize menu for rows
   that do not fit, and Take all asks before it leaves rows behind that the container could take (Yes: the rest goes to storage; No:
   only what fits; Cross: nothing). Classic (items2.h, MENUB 260.c: the game's sprites, layout and capital labels, PC-authored text) and

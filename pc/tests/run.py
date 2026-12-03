@@ -1122,6 +1122,10 @@ def suites(args, mode="egl"):
                       "skipped, action, hot reload), cursor memory past nine, Triangle; vs_main_settings and the "
                       "card unchanged; goldens of the Display page (original, font) when present")]
           if args.save.exists() else []),
+        *([Suite("plugins_page_smoke", [PY, str(TESTS / "plugins_page_smoke.py"), "--card", str(args.save)], 400,
+                 note="Options > Plugins (classic): the optional plugins listed with a switch each and no core one, a switch "
+                      "turns rood.storage on and off at once (settings.cfg plugin_enabled) and the Items action menu follows")]
+          if args.save.exists() else []),
         *([Suite("options_confirm_smoke", [PY, str(TESTS / "options_confirm_smoke.py"), "--card", str(args.save)], 400,
                  note="Keep these settings? (classic and modern): applied at once, the old value saved until kept, "
                       "KEEP / Cross / no answer (3 s, real time) / RPC keep; modern and classic rows = the page "
@@ -1314,7 +1318,7 @@ CHECKPOINT_SUITES = {
     "ui_equip_smoke",
     "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke",
     "transition_fade_smoke", "title_fade_smoke", "ui_loot_smoke", "ui_workshop_smoke", "player_state_smoke", "window_mode_smoke",
-    "options_classic_smoke", "options_confirm_smoke", "quit_smoke",
+    "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
     "ui_ashley_detail_smoke", "ui_score_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "phase_robust_smoke",

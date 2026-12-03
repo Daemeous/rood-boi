@@ -3,7 +3,7 @@
 #include "pc/src/game/MENU/MAINMENU.PRG/C48.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/2D10.h"
 #ifdef ROOD_PC
-#include "pc/src/ui/storage_send.h"
+#include "pc/src/ui/menu_ext.h"
 #endif
 
 /**
@@ -222,11 +222,14 @@ static int _itemNavigation(int initialize)
         discardAllItems,
         sortItems,
 #ifdef ROOD_PC
-        storeItem,
+        extItem, /* a plugin's rows (menu_ext.h): extItem + k, k < PC_EXT_MAX */
 #endif
     };
 
     static char availableActions[8];
+#ifdef ROOD_PC
+    static char extIds[PC_EXT_MAX][64]; /* the plugins' rows of the open action list */
+#endif
     static char state;
     static char noItems;
     static char _ignoreCursorMemory;
@@ -804,15 +807,48 @@ loop_1:
         availableActions[rowCount] = sortItems;
 
 #ifdef ROOD_PC
-        if (pc_storage_extras()) {
-            /* Send to storage (PC), after Sort so the original's rows keep their places: the item into the journey's container;
-             * greyed, with why, when it cannot go */
-            int reason = pc_storage_can_send(itemCategory, index);
+        {
+            /* the plugins' rows (menu_ext.h), each after the core row it names (else last): the original's rows keep their
+             * places, and the cursor memory of a row is its place. Greyed, with why, when the plugin's query says no. */
+            pc_ext_def defs[PC_EXT_MAX];
+            int count = pc_ext_defs(PC_EXT_ITEM, defs, PC_EXT_MAX);
+            int placed = 0;
+            int k;
 
-            pc_storage_action_text(reason, &sp310[rowCount * 2], &sp310[rowCount * 2 + 1]);
-            vs_battle_rowTypeBuf[rowCount] = reason != 0;
-            ++rowCount;
-            availableActions[rowCount] = storeItem;
+            for (k = 0; k < count && rowCount < 5; ++k) { /* (the list holds five rows) */
+                static const char* const coreNames[] = { "", "core/use", "core/search", "core/discard", "core/discard_all",
+                    "core/sort" };
+                const char* ids[5];
+                pc_ext_status st;
+                int at, r;
+
+                if (!pc_ext_state(PC_EXT_ITEM, defs[k].id, NULL, itemCategory, index, &st)) {
+                    continue;
+                }
+
+                for (r = 0; r < rowCount; ++r) {
+                    ids[r] = availableActions[r + 1] < extItem ? coreNames[(int)availableActions[r + 1]] : "";
+                }
+
+                at = pc_ext_place(defs[k].after, ids, rowCount);
+
+                for (r = rowCount; r > at; --r) {
+                    sp310[r * 2] = sp310[(r - 1) * 2];
+                    sp310[r * 2 + 1] = sp310[(r - 1) * 2 + 1];
+                    vs_battle_rowTypeBuf[r] = vs_battle_rowTypeBuf[r - 1];
+                    availableActions[r + 1] = availableActions[r];
+                }
+
+                sp310[at * 2] = pc_ext_classic_label(placed, defs[k].label, 1);
+                sp310[at * 2 + 1] = pc_ext_classic_help(placed, st.enabled ? defs[k].help : st.reason);
+                vs_battle_rowTypeBuf[at] = !st.enabled;
+                availableActions[at + 1] = extItem + placed;
+                for (r = 0; r < (int)sizeof extIds[placed]; ++r) {
+                    extIds[placed][r] = defs[k].id[r];
+                }
+                ++placed;
+                ++rowCount;
+            }
         }
 #endif
 
@@ -900,9 +936,10 @@ loop_1:
                     break;
 
 #ifdef ROOD_PC
-                case storeItem:
-                    if (pc_storage_extras())
-                        pc_storage_send(itemCategory, indices[selectedRow - 1] - 1);
+                case extItem:
+                case extItem + 1:
+                    pc_ext_run(PC_EXT_ITEM, extIds[availableActions[index] - extItem], NULL, itemCategory,
+                        indices[selectedRow - 1] - 1);
                     vs_mainMenu_initInformationBox();
                     vs_mainMenu_clearMenuExcept(3);
 

@@ -1557,9 +1557,12 @@ const char* const IT_CATEGORY_IDS[PC_UI_ITEM_CATEGORIES] = {"weapons", "blades",
     "misc"};
 const char* const IT_MODE_IDS[] = {"list", "actions", "quantity", "confirm", "sort", "move", "details"};
 const char* const IT_ACTION_IDS[PC_UI_ITA_COUNT] = {"use", "search", "discard", "discard_all", "sort", "move",
-    "store", "original"};
+    "original"};
 const char* const IT_ACTION_LABELS[PC_UI_ITA_COUNT] = {"Use", "Search", "Discard", "Discard all", "Sort", "Move",
-    "Send to storage", "Original screen"};
+    "Original screen"};
+// The core rows' ids as the plugins' `after` names them (menu_ext.h).
+const char* const IT_CORE_NAMES[PC_UI_ITA_COUNT] = {"core/use", "core/search", "core/discard", "core/discard_all",
+    "core/sort", "core/move", "core/original"};
 const int IT_STEPS[3] = {1, 10, 100}; // _discardMenu discardSteps
 bool on_items() { return TABS[s.tab].screen == SCREEN_ITEMS; }
 int it_category()
@@ -1602,6 +1605,8 @@ struct ItAction {
     int kind;
     bool enabled;
     const char* reason;
+    const char* label = nullptr; // a plugin's row (PC_UI_ITA_EXT + k): its label and id
+    const char* id = nullptr;
 };
 int it_actions(ItAction* out)
 {
@@ -1621,8 +1626,22 @@ int it_actions(ItAction* out)
         out[n++] = {PC_UI_ITA_SORT, !lock && it_sorts(c) > 0, lock};
         bool two = it_rows(c) >= 2;
         out[n++] = {PC_UI_ITA_MOVE, !lock && two, lock ? lock : two ? nullptr : "Nothing else here to move it to."};
-        if (!r->store_hidden)
-            out[n++] = {PC_UI_ITA_STORE, r->store != 0, r->store ? nullptr : r->store_reason};
+        // the plugins' rows (menu_ext.h), each after the core row it names, else after Move
+        const char* ids[PC_UI_ITA_MAX];
+        for (int i = 0; i < n; ++i)
+            ids[i] = IT_CORE_NAMES[out[i].kind];
+        for (int k = 0; k < s.it_model.ext_count && k < PC_EXT_MAX && n < PC_UI_ITA_MAX; ++k) {
+            if (!((r->ext_listed >> k) & 1))
+                continue;
+            bool ok = (r->ext_enabled >> k) & 1;
+            int at = pc_ext_place(s.it_model.ext[k].after, ids, n);
+            for (int i = n; i > at; --i)
+                out[i] = out[i - 1], ids[i] = ids[i - 1];
+            out[at] = {PC_UI_ITA_EXT + k, ok, ok ? nullptr : r->ext_reason[k], s.it_model.ext[k].label,
+                s.it_model.ext[k].id};
+            ids[at] = "";
+            ++n;
+        }
     }
     out[n++] = {PC_UI_ITA_ORIGINAL, true, nullptr};
     return n;
@@ -1643,7 +1662,7 @@ void it_clamp()
         t.mode = PC_UI_IT_LIST; // the list emptied under a sub-mode
     if (t.mode == PC_UI_IT_MOVE && (t.move_from < 0 || t.move_from >= rows))
         t.mode = PC_UI_IT_LIST;
-    ItAction a[PC_UI_ITA_COUNT];
+    ItAction a[PC_UI_ITA_MAX];
     int n = it_actions(a);
     if (t.action >= n || t.action < 0)
         t.action = 0;
@@ -1758,12 +1777,14 @@ int it_do(const ItAction& a)
             t.move_from = row;
         }
         return 0;
-    case PC_UI_ITA_STORE: // the bridge sends it (or buzzes: the row says why not, and the menu stays)
-        push(PC_UI_REQ_ITEM_STORE, c, row, it_inventory());
-        if (a.enabled)
-            it_base();
-        return 0;
     default:
+        if (a.kind >= PC_UI_ITA_EXT) { // a plugin's row: the bridge runs its action (or buzzes: the row says why not, and the menu stays)
+            pc_ui_request q = {};
+            q.kind = PC_UI_REQ_ITEM_EXT, q.slot = c, q.item = row, q.shield = it_inventory(), q.flags = a.kind - PC_UI_ITA_EXT;
+            push_request(q);
+            if (a.enabled)
+                it_base();
+        }
         return 0;
     }
 }
@@ -1929,24 +1950,24 @@ void items_json(std::string& j)
         const pc_ui_item_row& e = *it_row(c, r);
         std::snprintf(buf, sizeof buf,
             "%s{\"row\":%d,\"inventory\":%d,\"id\":%d,\"count\":%d,\"mark\":%d,\"material\":%d,\"parent_category\":%d,"
-            "\"parent\":%d,\"discard\":%s,\"discard_all\":%s,\"usable\":%s,\"store\":%s,\"action\":%d,\"name\":\"",
+            "\"parent\":%d,\"discard\":%s,\"discard_all\":%s,\"usable\":%s,\"ext_listed\":%u,\"ext_enabled\":%u,\"action\":%d,\"name\":\"",
             r ? "," : "", r, e.inventory, e.id, e.count, e.mark, e.material, e.parent_category, e.parent,
             e.discard ? "true" : "false", e.discard_all ? "true" : "false", e.usable ? "true" : "false",
-            e.store ? "true" : "false", e.action);
+            e.ext_listed, e.ext_enabled, e.action);
         j += buf;
         j += escape(e.name) + "\",\"sub\":\"" + escape(e.sub) + "\",\"help\":\"" + escape(e.help) +
             "\",\"discard_reason\":\"" + escape(e.discard_reason) + "\",\"discard_all_reason\":\"" +
-            escape(e.discard_all_reason) + "\",\"use_reason\":\"" + escape(e.use_reason) + "\",\"store_reason\":\"" +
-            escape(e.store_reason) + "\"}";
+            escape(e.discard_all_reason) + "\",\"use_reason\":\"" + escape(e.use_reason) + "\",\"ext_reason\":[\"" +
+            escape(e.ext_reason[0]) + "\",\"" + escape(e.ext_reason[1]) + "\"]}";
     }
     j += "]";
     if (t.mode != PC_UI_IT_LIST && t.mode != PC_UI_IT_DETAILS) {
-        ItAction a[PC_UI_ITA_COUNT];
+        ItAction a[PC_UI_ITA_MAX];
         int n = it_actions(a);
         std::snprintf(buf, sizeof buf, ",\"action\":%d,\"actions\":[", t.action);
         j += buf;
         for (int i = 0; i < n; ++i) {
-            j += std::string(i ? "," : "") + "{\"id\":\"" + IT_ACTION_IDS[a[i].kind] + "\",\"enabled\":" +
+            j += std::string(i ? "," : "") + "{\"id\":\"" + (a[i].id ? a[i].id : IT_ACTION_IDS[a[i].kind]) + "\",\"enabled\":" +
                 (a[i].enabled ? "true" : "false");
             if (a[i].reason)
                 j += ",\"reason\":\"" + escape(a[i].reason) + "\"";
@@ -2106,7 +2127,7 @@ bool mouse_focus(int kind, int index)
             return false;
         It& t = s.it;
         if (t.mode == PC_UI_IT_ACTIONS) {
-            ItAction a[PC_UI_ITA_COUNT];
+            ItAction a[PC_UI_ITA_MAX];
             if (index >= it_actions(a))
                 return false;
             t.action = index;
@@ -2918,12 +2939,12 @@ extern "C" void pc_ui_shell_items_view(pc_ui_items_view* v)
     v->row = it_row(c, t.cursor[c]);
     v->locked = it_locked();
     v->reason = it_lock_reason();
-    ItAction a[PC_UI_ITA_COUNT];
+    ItAction a[PC_UI_ITA_MAX];
     v->actions = it_actions(a);
     for (int i = 0; i < v->actions; ++i) {
         v->action_kind[i] = a[i].kind;
         v->action_enabled[i] = a[i].enabled;
-        v->action_label[i] = IT_ACTION_LABELS[a[i].kind];
+        v->action_label[i] = a[i].label ? a[i].label : IT_ACTION_LABELS[a[i].kind];
         v->action_reason[i] = a[i].reason && a[i].reason[0] ? a[i].reason : nullptr;
     }
     v->action = t.action;

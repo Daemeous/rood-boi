@@ -14,10 +14,13 @@ const char* const CATEGORY_IDS[PC_UI_ITEM_CATEGORIES] = {"weapons", "blades", "g
 const char* const MODE_IDS[] = {"list", "organize", "confirm", "message", "bag", "bag_confirm", "bag_actions",
     "bag_quantity", "bag_sort", "bag_move"};
 const char* const BAG_ACTION_IDS[PC_UI_ITA_COUNT] = {"use", "search", "discard", "discard_all", "sort", "move",
-    "store", "original"};
+    "original"};
+// The core rows' ids as the plugins' `after` names them (menu_ext.h).
+const char* const BAG_CORE_NAMES[PC_UI_ITA_COUNT] = {"core/use", "core/search", "core/discard", "core/discard_all",
+    "core/sort", "core/move", "core/original"};
 const int STEPS[3] = {1, 10, 100}; // _discardMenu discardSteps
 const char* const ASK_IDS[] = {"disassemble", "consolidate", "leave", "keys", "empty", "overflow"};
-const char* const ORG_IDS[] = {"organize", "disassemble", "consolidate", "store"};
+const char* const ORG_IDS[] = {"organize", "disassemble", "consolidate", "ext"};
 
 struct Mouse {
     int hover_kind = PC_UI_MOUSE_NONE, hover_index = 0;
@@ -47,13 +50,13 @@ struct State {
 pc_ui_loot model;
 pc_ui_items bag;
 
-void push(int kind, int slot, int item, int shield, int count = 0)
+void push(int kind, int slot, int item, int shield, int count = 0, int flags = 0)
 {
     if (s.q_count == QUEUE)
         return;
     pc_ui_request& r = s.queue[(s.q_head + s.q_count++) % QUEUE];
     r = pc_ui_request();
-    r.kind = kind, r.slot = slot, r.item = item, r.shield = shield, r.count = count;
+    r.kind = kind, r.slot = slot, r.item = item, r.shield = shield, r.count = count, r.flags = flags;
 }
 
 int rows() { return model.valid ? (model.count < PC_UI_LOOT_ROWS ? model.count : PC_UI_LOOT_ROWS) : 0; }
@@ -71,8 +74,7 @@ void clamp()
         s.cursor = 0;
 }
 
-// ORGANIZE's entries: the row's own action (if any), Organize inventory, then Send to storage (the PC's) when the container
-// can take the row.
+// ORGANIZE's entries: the row's own action (if any), Organize inventory, then a plugin's row when its query listed it.
 int org_entries(int* kinds)
 {
     const pc_ui_loot_row* r = row();
@@ -80,8 +82,8 @@ int org_entries(int* kinds)
     if (r && r->organize != PC_UI_LOOT_ORG_NONE)
         kinds[n++] = r->organize;
     kinds[n++] = PC_UI_LOOT_ORG_NONE;
-    if (r && r->store)
-        kinds[n++] = PC_UI_LOOT_ORG_STORE;
+    if (r && r->ext)
+        kinds[n++] = PC_UI_LOOT_ORG_EXT;
     return n;
 }
 
@@ -113,6 +115,8 @@ struct BagAction {
     int kind;
     bool enabled;
     const char* reason;
+    const char* label = nullptr; // a plugin's row (PC_UI_ITA_EXT + k): its label and id
+    const char* id = nullptr;
 };
 int bag_actions(BagAction* out)
 {
@@ -126,8 +130,21 @@ int bag_actions(BagAction* out)
     out[n++] = {PC_UI_ITA_SORT, bag_sorts(c) > 0, nullptr};
     bool two = bag_rows(c) >= 2;
     out[n++] = {PC_UI_ITA_MOVE, two, two ? nullptr : "Nothing else here to move it to."};
-    if (!e->store_hidden)
-        out[n++] = {PC_UI_ITA_STORE, e->store != 0, e->store ? nullptr : e->store_reason};
+    // the plugins' rows (menu_ext.h), each after the core row it names, else last
+    const char* ids[PC_UI_LOOT_BAG_ACTION_MAX];
+    for (int i = 0; i < n; ++i)
+        ids[i] = BAG_CORE_NAMES[out[i].kind];
+    for (int k = 0; k < bag.ext_count && k < PC_EXT_MAX && n < PC_UI_LOOT_BAG_ACTION_MAX; ++k) {
+        if (!((e->ext_listed >> k) & 1))
+            continue;
+        bool ok = (e->ext_enabled >> k) & 1;
+        int at = pc_ext_place(bag.ext[k].after, ids, n);
+        for (int i = n; i > at; --i)
+            out[i] = out[i - 1], ids[i] = ids[i - 1];
+        out[at] = {PC_UI_ITA_EXT + k, ok, ok ? nullptr : e->ext_reason[k], bag.ext[k].label, bag.ext[k].id};
+        ids[at] = "";
+        ++n;
+    }
     return n;
 }
 int bag_inventory()
@@ -191,7 +208,7 @@ void list_tick(const pc_ui_input* in)
         return;
     }
     if (in->pressed & PC_UI_ALT) {
-        if (model.overflow > 0) { // rows would stay behind and the container can take them: ask (Yes first)
+        if (model.overflow > 0) { // rows would stay behind and a plugin's Take all hook wants to ask (Yes first)
             s.ask = PC_UI_LOOT_ASK_OVERFLOW;
             s.mode = PC_UI_LOOT_CONFIRM;
             s.menu = 0;
@@ -230,8 +247,8 @@ void organize_tick(const pc_ui_input* in)
         return;
     push(PC_UI_REQ_LOOT_SOUND, 1, 0, 0);
     switch (kinds[s.menu]) {
-    case PC_UI_LOOT_ORG_STORE: // the row goes to the container (the bridge claims it as Take does)
-        push(PC_UI_REQ_LOOT_STORE, r->category, s.cursor, r->record);
+    case PC_UI_LOOT_ORG_EXT: // the plugin's row's action runs (the bridge claims the row as Take does when it stored it)
+        push(PC_UI_REQ_LOOT_EXT, r->category, s.cursor, r->record);
         s.mode = PC_UI_LOOT_LIST;
         break;
     case PC_UI_LOOT_ORG_DISASSEMBLE:
@@ -257,7 +274,7 @@ void confirm_tick(const pc_ui_input* in)
     if (!back && !(in->pressed & PC_UI_CONFIRM))
         return;
     const pc_ui_loot_row* r = row();
-    if (s.ask == PC_UI_LOOT_ASK_OVERFLOW) { // Yes: the rest goes to storage; No: only what fits is taken; back: nothing is
+    if (s.ask == PC_UI_LOOT_ASK_OVERFLOW) { // Yes: the hook acts on the rest; No: only what fits is taken; back: nothing is
         if (back)
             push(PC_UI_REQ_LOOT_SOUND, 0, 0, 0);
         else
@@ -373,12 +390,12 @@ void bag_do(const BagAction& a)
         s.mode = PC_UI_LOOT_BAG_MOVE;
         s.move_from = row;
         return;
-    case PC_UI_ITA_STORE: // the bridge sends it (or buzzes: the row says why not, and the menu stays)
-        push(PC_UI_REQ_ITEM_STORE, c, row, e->inventory);
-        if (a.enabled)
-            bag_base();
-        return;
     default:
+        if (a.kind >= PC_UI_ITA_EXT) { // a plugin's row: the bridge runs its action (or buzzes: the row says why not, and the menu stays)
+            push(PC_UI_REQ_ITEM_EXT, c, row, e->inventory, 0, a.kind - PC_UI_ITA_EXT);
+            if (a.enabled)
+                bag_base();
+        }
         return;
     }
 }
@@ -669,6 +686,7 @@ extern "C" void pc_ui_loot_view_get(pc_ui_loot_view* v)
         v->bag_action_kind[i] = a[i].kind;
         v->bag_action_enabled[i] = a[i].enabled;
         v->bag_action_reason[i] = a[i].reason;
+        v->bag_action_label[i] = a[i].label;
     }
     if (s.mode == PC_UI_LOOT_BAG_ACTIONS)
         v->menu = s.bag_menu < v->bag_actions ? s.bag_menu : 0;
@@ -737,10 +755,10 @@ extern "C" void pc_ui_loot_json(char* out, unsigned size)
         const pc_ui_loot_row& e = model.rows[r];
         std::snprintf(buf, sizeof buf,
             "%s{\"row\":%d,\"category\":\"%s\",\"record\":%d,\"id\":%d,\"count\":%d,\"fits\":%s,\"key\":%s,"
-            "\"organize\":\"%s\",\"store\":%s,\"name\":\"",
+            "\"organize\":\"%s\",\"ext\":%s,\"name\":\"",
             r ? "," : "", r, e.category >= 0 && e.category < PC_UI_ITEM_CATEGORIES ? CATEGORY_IDS[e.category] : "",
             e.record, e.id, e.count, e.fits ? "true" : "false", e.key ? "true" : "false",
-            ORG_IDS[e.organize >= 0 && e.organize <= 2 ? e.organize : 0], e.store ? "true" : "false");
+            ORG_IDS[e.organize >= 0 && e.organize <= 2 ? e.organize : 0], e.ext ? "true" : "false");
         j += buf;
         j += escape(e.name) + "\"}";
     }
@@ -763,7 +781,9 @@ extern "C" void pc_ui_loot_json(char* out, unsigned size)
         j += buf;
         for (int i = 0; i < v.bag_actions; ++i) {
             std::snprintf(buf, sizeof buf, "%s{\"id\":\"%s\",\"enabled\":%s}", i ? "," : "",
-                BAG_ACTION_IDS[v.bag_action_kind[i]], v.bag_action_enabled[i] ? "true" : "false");
+                v.bag_action_kind[i] >= PC_UI_ITA_EXT ? bag.ext[v.bag_action_kind[i] - PC_UI_ITA_EXT].id
+                                                      : BAG_ACTION_IDS[v.bag_action_kind[i]],
+                v.bag_action_enabled[i] ? "true" : "false");
             j += buf;
         }
         j += "]";

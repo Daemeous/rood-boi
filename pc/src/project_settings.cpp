@@ -224,9 +224,6 @@ float pc_qol_skip_charging_hold_mine = 0.0f, pc_qol_skip_charging_hold_enemy = 0
  * Circle interacts and sheathes. Off by default; button_roles.c exchanges the
  * two buttons in the pad word where the game's context calls for it. */
 int pc_qol_confirm_cross, pc_qol_field_cross_attack;
-/* qol_storage_anywhere 0 (default) | 1: the extras the large storage container brings that change how the game plays: Send to storage
- * in the Items menu and in loot, and Take all's overflow question (storage_send.c pc_storage_extras). Off, those are the original's. */
-int pc_qol_storage_anywhere;
 /* Fast travel (fast_travel.h, pc/docs/Fast_Travel.md): qol_fast_travel offers
  * the game's Teleportation from the first Circle of Magic once the prologue is
  * over (on by default; the game's own unlock always applies); while it is
@@ -513,7 +510,6 @@ const Entry entries[] = {
     I("menu_edges", pc_menu_edges), /* 16:9: the classic menus' rows, hand, panels and information box hold the edge they hold in 4:3 (1) or the 4:3 layout is compressed in the middle (0) */
     I("qol_confirm_cross", pc_qol_confirm_cross),
     I("qol_field_cross_attack", pc_qol_field_cross_attack),
-    I("qol_storage_anywhere", pc_qol_storage_anywhere),
     /* Gameplay. */
     I("qol_weapon_slots", pc_qol_weapon_slots),
     I("container_capacity", pc_container_capacity), /* the storage container: items per category, 1..999 */

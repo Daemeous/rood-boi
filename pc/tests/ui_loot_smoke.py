@@ -69,7 +69,7 @@ sessions:
     equal again
   13 a shield's disassembly (the shields bag full): its gem becomes a row,
     taken; the rest left
-The PC's Send to storage (loot_storage.h; the journey's container, RPC resident): sessions 1-13 and the real chests run with
+The rood.storage plugin's Send to storage (the core's container.store_loot_row effect, loot_storage.h; the journey's container, RPC resident): sessions 1-13 and the real chests run with
 the game knowing no container (the menus offer none: the original's rows, as before); then a new, empty one begins:
  14 a drop that does not fit (the misc bag full): Organize, Send to storage (the third row): it is claimed, the bag
     untouched, the container holds it
@@ -215,7 +215,7 @@ class Session:
     def __init__(self, name, out, card, env, shots):
         self.name, self.out, self.shots = name, out, shots
         self.g = launch_at("save_room", card=card, fast=True, log=out / f"{name}.log", extra_env=env)
-        self.g.call("settings", apply="qol_storage_anywhere 1")  # the extras are optional (off by default)
+        self.g.call("lua", action="enable", plugin="rood.storage", enabled=True)  # Send to storage and the Take all question are the optional plugin (off by default)
         self.inventory, self.indices = "vs_main_inventory", "vs_main_inventoryIndices"  # (byte images: card layout)
 
     def close(self):
@@ -572,10 +572,22 @@ def original_session(a, s):
         elif kind == "all":
             n = a.o_count()
             a.press("square")
+            a.g.run(8)
+            a.shot("take-all")  # (with rood.storage off: no question, only what fits is taken)
             a.wait(lambda: a.o_count() < n or a.menu() != LOOT_MENU, 120, "rows are taken", step=2)
             if a.menu() == LOOT_MENU and a.o_count() > 0:
                 a.o_input()
-        elif kind == "store_row":  # Organize's third row: Send to storage (the PC's, menu item 29)
+        elif kind == "store_absent":  # rood.storage off: Organize has no third row (menu item 29), and backs out as ever
+            a.o_row(st[1])
+            a.press("circle")
+            a.wait_ready(want=31)
+            a.g.run(20)
+            assert 29 not in a.menu_items(), f"{name}: Organize shows a third row with the plugin off ({a.menu_items()})"
+            a.shot("organize-off")
+            a.press("cross")
+            a.wait_ready()
+            a.o_input()
+        elif kind == "store_row":  # Organize's third row: a plugin's Send to storage (menu item 29)
             a.o_row(st[1])
             n = a.o_count()
             a.press("circle")
@@ -690,13 +702,13 @@ def shell_session(b, s, check):
             b.s_row(st[1])
             n = b.lt().get("rows")
             row = b.lt()["list"][st[1]]
-            check(not row["fits"] and row["store"], f"{name}: row {st[1]} does not fit and can be stored ({row})")
+            check(not row["fits"] and row["ext"], f"{name}: row {st[1]} does not fit and can be stored ({row})")
             b.press("circle", settle=4)
             b.s_mode("organize")
             m = b.lt()
-            check(m.get("entries", [])[-2:] == ["organize", "store"], f"{name}: Organize: {m.get('entries')}")
+            check(m.get("entries", [])[-2:] == ["organize", "ext"], f"{name}: Organize: {m.get('entries')}")
             for _ in range(3):
-                if m.get("entries")[b.lt().get("menu", 0)] == "store":
+                if m.get("entries")[b.lt().get("menu", 0)] == "ext":
                     break
                 b.press("down", settle=4)
             b.shot("organize-store")
@@ -705,11 +717,12 @@ def shell_session(b, s, check):
         elif kind == "store_absent":  # the setting off: no store flag, no overflow, Organize without Send to storage
             b.s_row(st[1])
             row = b.lt()["list"][st[1]]
-            check(not row["fits"] and not row["store"] and b.lt().get("overflow", 0) == 0,
+            check(not row["fits"] and not row["ext"] and b.lt().get("overflow", 0) == 0,
                   f"{name}: row {st[1]} cannot be stored, Take all has no overflow ({row}, {b.lt().get('overflow')})")
             b.press("circle", settle=4)
             b.s_mode("organize")
-            check("store" not in b.lt().get("entries", []), f"{name}: Organize: {b.lt().get('entries')}")
+            check("ext" not in b.lt().get("entries", []), f"{name}: Organize: {b.lt().get('entries')}")
+            b.shot("organize-off")
             b.press("cross", settle=4)
             b.s_mode("list")
         elif kind in ("all_yes", "all_no", "all_cancel"):
@@ -1011,7 +1024,7 @@ def plan(inv, idx, difficulty):
         """The same with the optional storage extras off."""
         def prep(s):
             with_store(fill)(s)
-            s.g.call("settings", apply="qol_storage_anywhere 0")
+            s.g.call("lua", action="enable", plugin="rood.storage", enabled=False)
         return prep
 
     if shields:
@@ -1027,7 +1040,7 @@ def plan(inv, idx, difficulty):
          [("all_no",), ("leave_yes",)], dict(taken=1, unk2=1, more={4: 1}, stored={})),
         ("17 take all asks, backed out", [Loot().armor(inv, a).misc((340, 5))], False, with_store(fill_misc),
          [("all_cancel",), ("leave_yes",)], dict(taken=0, unk2=0, stored={})),
-        # qol_storage_anywhere off (the default): no Send to storage row, Take all asks nothing and takes only what fits
+        # rood.storage off (the default): no Send to storage row, Take all asks nothing and takes only what fits
         ("18 storage extras off", [Loot().armor(inv, a).misc((340, 5))], False, with_store_off(fill_misc),
          [("store_absent", 1), ("all",), ("leave_yes",)], dict(taken=1, unk2=1, more={4: 1}, stored={})),
     ]

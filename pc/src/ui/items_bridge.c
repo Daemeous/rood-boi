@@ -120,7 +120,8 @@
 #include "item_names.h"
 #include "name_sort.h"
 #include "container_move.h"
-#include "storage_send.h"
+#include "container_resident.h"
+#include "menu_ext.h"
 #include "vs_encode.h"
 #include "ui_shell.h"
 #include <limits.h>
@@ -907,6 +908,17 @@ static void row_text(pc_ui_item_row* e, int c, int index)
     }
 }
 
+/* The plugins' queries per row, kept while nothing they could read changed (ext_key). */
+static struct {
+    int valid;      /* this fill reads the rows' answers from here */
+    unsigned key;   /* the key of the answers held */
+    int ticks;      /* fills since they were asked */
+    struct {
+        unsigned listed, enabled;
+        char reason[PC_EXT_MAX][96];
+    } row[PC_UI_ITEM_ROWS];
+} ext_cache;
+
 static void fill_row(pc_ui_item_row* e, int c, int index)
 {
     int t, p;
@@ -958,18 +970,36 @@ static void fill_row(pc_ui_item_row* e, int c, int index)
         e->usable = e->use_reason[0] == 0;
     }
 
-    /* Send to storage (the PC's, last in the menu): the move to the journey's container (storage_send.h) */
-    e->store_hidden = !pc_storage_extras();
-    if (e->store_hidden) {
-        e->store = 0;
-    } else if (snap.locked) {
-        copy_text(e->store_reason, sizeof e->store_reason, snap.locked_reason);
-    } else {
-        int why = pc_storage_can_send(c, index);
-        e->store = why == PC_MOVE_OK;
-        if (why != PC_MOVE_OK)
-            copy_text(e->store_reason, sizeof e->store_reason, pc_storage_reason(why));
+    /* a plugin's rows (menu_ext.h): listed or not, enabled, and why not. The queries run in the plugins' Lua, and the snapshot is
+     * filled every tick: they are asked again when the bag, the container or the rows changed, or every so often (ext_key) */
+    e->ext_listed = e->ext_enabled = 0;
+    if (ext_cache.valid) {
+        e->ext_listed = ext_cache.row[e - snap.rows].listed;
+        e->ext_enabled = ext_cache.row[e - snap.rows].enabled;
+        for (t = 0; t < PC_EXT_MAX; ++t)
+            copy_text(e->ext_reason[t], sizeof e->ext_reason[t], ext_cache.row[e - snap.rows].reason[t]);
+        return;
     }
+    for (t = 0; t < snap.ext_count; ++t) {
+        pc_ext_status st;
+
+        e->ext_reason[t][0] = 0;
+        if (!pc_ext_state(PC_EXT_ITEM, snap.ext[t].id, NULL, c, index, &st))
+            continue;
+        e->ext_listed |= 1u << t;
+        if (snap.locked) {
+            copy_text(e->ext_reason[t], sizeof e->ext_reason[t], snap.locked_reason);
+        } else {
+            if (st.enabled)
+                e->ext_enabled |= 1u << t;
+            else
+                copy_text(e->ext_reason[t], sizeof e->ext_reason[t], st.reason);
+        }
+    }
+    ext_cache.row[e - snap.rows].listed = e->ext_listed;
+    ext_cache.row[e - snap.rows].enabled = e->ext_enabled;
+    for (t = 0; t < PC_EXT_MAX; ++t)
+        copy_text(ext_cache.row[e - snap.rows].reason[t], sizeof ext_cache.row[0].reason[t], e->ext_reason[t]);
 }
 
 /* ---- Details (the focused row's card) ---- */
@@ -1149,6 +1179,22 @@ static void fill(void)
     snap.mask = (u_int)vs_menu_frameworkActionRestrictions & ITEM_MASK;
     snap.locked = snap.mask != 0;
     mask_reason(snap.locked_reason, sizeof snap.locked_reason);
+    snap.ext_count = pc_ext_defs(PC_EXT_ITEM, snap.ext, PC_EXT_MAX);
+    ext_cache.valid = 0;
+    if (snap.ext_count) {
+        unsigned key = hash_bytes(2166136261u, &vs_main_inventory, sizeof vs_main_inventory);
+        pc_store* held = pc_resident_get();
+
+        key = hash_bytes(key, &vs_main_inventoryIndices, sizeof vs_main_inventoryIndices);
+        key = hash_bytes(key, snap.ext, sizeof snap.ext[0] * snap.ext_count);
+        key = hash_bytes(key, &snap.locked, sizeof snap.locked);
+        key = hash_bytes(key, &held, sizeof held);
+        if (held)
+            key = hash_bytes(key, held->count, sizeof held->count);
+        ext_cache.valid = key == ext_cache.key && ext_cache.ticks < 30;
+        ext_cache.key = key;
+        ext_cache.ticks = ext_cache.valid ? ext_cache.ticks + 1 : 0;
+    }
     for (c = 0; c < PC_UI_ITEM_CATEGORIES; ++c) {
         u_char* indices = lists[c];
         snap.capacity[c] = capacities[c];
@@ -1307,40 +1353,44 @@ static void list_cursor(int c, int row, int rows)
     cursor_at(LIST_MEMORY + c, rows, 10 - LIST_INFO, row, 1);
 }
 
-/* An action of populateActions' menu confirmed: its row there (Use for
- * misc; Search for blades, grips, gems; Discard; Discard all for misc; Sort; the PC's Send to storage after it). */
-static void action_cursor(int c, int action)
+/* An action of populateActions' menu confirmed: its row there (Use for misc; Search for blades, grips, gems; Discard; Discard all
+ * for misc; Sort; then the plugins' rows each after the core row it names, as items2.h places them: `e` is the row's, whose
+ * listed plugin rows count, NULL for none). `action` is a core PC_UI_ITA_* or PC_UI_ITA_EXT + k. At most five rows: no page. */
+static void action_cursor(int c, int action, const pc_ui_item_row* e)
 {
-    int row = 0;
+    static const char* const names[] = { "core/use", "core/search", "core/discard", "core/discard_all", "core/sort" };
+    const char* ids[8];
+    int kinds[8];
+    int n = 0, k, row = 0;
 
     if (c == PC_UI_IC_MISC) {
-        if (action == PC_UI_ITA_USE) {
-            goto found;
-        }
-        ++row;
+        ids[n] = names[0], kinds[n++] = PC_UI_ITA_USE;
     }
     if (c == PC_UI_IC_BLADE || c == PC_UI_IC_GRIP || c == PC_UI_IC_GEM) {
-        if (action == PC_UI_ITA_SEARCH) {
-            goto found;
-        }
-        ++row;
+        ids[n] = names[1], kinds[n++] = PC_UI_ITA_SEARCH;
     }
-    if (action == PC_UI_ITA_DISCARD) {
-        goto found;
-    }
-    ++row;
+    ids[n] = names[2], kinds[n++] = PC_UI_ITA_DISCARD;
     if (c == PC_UI_IC_MISC) {
-        if (action == PC_UI_ITA_DISCARD_ALL) {
-            goto found;
+        ids[n] = names[3], kinds[n++] = PC_UI_ITA_DISCARD_ALL;
+    }
+    ids[n] = names[4], kinds[n++] = PC_UI_ITA_SORT;
+    for (k = 0; e && k < snap.ext_count && n < 5; ++k) {
+        int at, i;
+
+        if (!((e->ext_listed >> k) & 1))
+            continue;
+        at = pc_ext_place(snap.ext[k].after, ids, n);
+        for (i = n; i > at; --i) {
+            ids[i] = ids[i - 1];
+            kinds[i] = kinds[i - 1];
         }
-        ++row;
+        ids[at] = "";
+        kinds[at] = PC_UI_ITA_EXT + k;
+        ++n;
     }
-    if (action == PC_UI_ITA_SORT) {
-        goto found;
+    for (row = 0; row < n && kinds[row] != action; ++row) {
     }
-    ++row; /* Send to storage */
-found: /* at most six rows: no page */
-    remember(ACTION_MEMORY + c, row, 0);
+    remember(ACTION_MEMORY + c, row < n ? row : 0, 0);
 }
 
 /* ---- The tick ---- */
@@ -1431,7 +1481,7 @@ int pc_ui_items_request(const pc_ui_request* r)
         if (snap.valid && !snap.locked && c >= 0 && c < PC_UI_ITEM_CATEGORIES && row >= 0 && row < snap.count[c]
             && (r->shield < 0 || r->shield == snap.rows[snap.first[c] + row].inventory)) {
             list_cursor(c, row, snap.count[c]);
-            action_cursor(c, r->count == 2 ? PC_UI_ITA_DISCARD_ALL : PC_UI_ITA_DISCARD);
+            action_cursor(c, r->count == 2 ? PC_UI_ITA_DISCARD_ALL : PC_UI_ITA_DISCARD, &snap.rows[snap.first[c] + row]);
             if (r->count != 0)
                 remember(DISCARD_MEMORY, 1, 0);
         }
@@ -1472,7 +1522,7 @@ int pc_ui_items_request(const pc_ui_request* r)
         if (i == sortStatSizes[c])
             goto refused;
         list_cursor(c, row, snap.count[c]);
-        action_cursor(c, PC_UI_ITA_SORT);
+        action_cursor(c, PC_UI_ITA_SORT, e);
         cursor_at(SORT_MEMORY + c, sortStatSizes[c], ACTION_SHOWN, i, vs_main_settings.cursorMemory != 0);
         vs_battle_playMenuSelectSfx();
         sort_items(c, i);
@@ -1500,7 +1550,7 @@ int pc_ui_items_request(const pc_ui_request* r)
             if (r->count < 1 || r->count > vs_main_inventory.misc[index].count)
                 goto refused;
             list_cursor(c, row, snap.count[c]);
-            action_cursor(c, PC_UI_ITA_DISCARD);
+            action_cursor(c, PC_UI_ITA_DISCARD, e);
             remember(DISCARD_MEMORY, 0, 0); /* Yes */
             vs_main_playSfxDefault(SFX_DISCARD);
             if (vs_main_inventory.misc[index].count == r->count) {
@@ -1511,7 +1561,7 @@ int pc_ui_items_request(const pc_ui_request* r)
         } else {
             /* discardOne */
             list_cursor(c, row, snap.count[c]);
-            action_cursor(c, PC_UI_ITA_DISCARD);
+            action_cursor(c, PC_UI_ITA_DISCARD, e);
             remember(DISCARD_MEMORY, 0, 0);
             vs_main_playSfxDefault(SFX_DISCARD);
             if (c == PC_UI_IC_WEAPON) {
@@ -1523,22 +1573,25 @@ int pc_ui_items_request(const pc_ui_request* r)
         }
         changed();
         return 1;
-    case PC_UI_REQ_ITEM_STORE:
-        /* items2.h's storeItem: the list confirmed on the row, then the action, the item into the container */
-        if (!e->store || e->store_hidden)
+    case PC_UI_REQ_ITEM_EXT: {
+        /* items2.h's extItem: the list confirmed on the row, then the plugin's action (its request to the core's effects) */
+        int k = r->flags;
+
+        if (k < 0 || k >= snap.ext_count || !((e->ext_enabled >> k) & 1))
             goto refused;
         list_cursor(c, row, snap.count[c]);
-        action_cursor(c, PC_UI_ITA_STORE);
+        action_cursor(c, PC_UI_ITA_EXT + k, e);
         vs_battle_playMenuSelectSfx();
-        if (pc_storage_send(c, index) != PC_MOVE_OK)
+        if (pc_ext_run(PC_EXT_ITEM, snap.ext[k].id, NULL, c, index) <= 0)
             goto refused;
         changed();
         return 1;
+    }
     case PC_UI_REQ_ITEM_DISCARD_ALL:
         if (c != PC_UI_IC_MISC || !e->discard_all)
             goto refused;
         list_cursor(c, row, snap.count[c]);
-        action_cursor(c, PC_UI_ITA_DISCARD_ALL);
+        action_cursor(c, PC_UI_ITA_DISCARD_ALL, e);
         remember(DISCARD_MEMORY, 0, 0);
         vs_main_playSfxDefault(SFX_DISCARD);
         init_item(c, index + 1);
@@ -1567,7 +1620,7 @@ void pc_ui_items_cast(int go)
         return;
     vs_battle_submenuStates[0] = ITEMS_COMMAND;
     list_cursor(PC_UI_IC_MISC, use.row, use.rows);
-    action_cursor(PC_UI_IC_MISC, PC_UI_ITA_USE);
+    action_cursor(PC_UI_IC_MISC, PC_UI_ITA_USE, NULL);
     /* _itemNavigation processAction useItem */
     vs_battle_miscItemInvoked = use.index;
     vs_menu_frameworkActionSelection.executeAbility.u16[0] = (short)(u_char)use.action;

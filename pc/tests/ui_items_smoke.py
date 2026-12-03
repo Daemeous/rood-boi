@@ -153,7 +153,7 @@ class Session:
     def __init__(self, name, out, card, env, shots):
         self.name, self.out, self.shots = name, out, shots
         self.g = launch_at("save_room", card=card, fast=True, log=out / f"{name}.log", extra_env=env)
-        self.g.call("settings", apply="qol_storage_anywhere 1")  # the extras are optional (off by default)
+        self.g.call("lua", action="enable", plugin="rood.storage", enabled=True)  # Send to storage and the Take all question are the optional plugin (off by default)
         self.inventory, self.indices = "vs_main_inventory", "vs_main_inventoryIndices"  # (byte images: card layout)
         self.selected_action = "_selectedItemAction" if self.g.symbols_like("_selectedItemAction") else None
         self.action_offset = "_itemActionListOffset"
@@ -446,6 +446,9 @@ def discard_action(c):
     return 1 if c in (1, 2, 5, MISC_C) else 0
 
 
+STORE_ID = "rood.storage/send"  # the plugin's action in the shell's list
+
+
 def store_action(c):
     """Send to storage's row in MENU3's action menu (the PC's: after Sort, which follows Discard (all))."""
     return discard_action(c) + 2 + (c == MISC_C)
@@ -547,11 +550,11 @@ def shell_op(b, op):
         return None
     r = row_of(idx, c, args[0])
     if kind == "store":
-        b.s_actions(c, r, "store")
+        b.s_actions(c, r, STORE_ID)
         b.press("circle", settle=4)
         return None
     if kind == "refused":
-        b.s_actions(c, r, args[1])
+        b.s_actions(c, r, STORE_ID if args[1] == "store" else args[1])
         b.press("circle", settle=4)
         b.g.run(6)
         if b.it().get("mode") != "list":
@@ -593,7 +596,7 @@ def plan(inv, idx, gem_weapon):
         ("discard the equipped weapon (refused)", "refused", WEAPON_C, (equipped, "discard")),
         ("discard a key (refused)", "refused", MISC_C, (4, "discard")),
         ("discard all of a sigil (refused)", "refused", MISC_C, (5, "discard_all")),
-        # Send to storage (the PC's, storage_send.h): into the journey's container, the bag as the discards leave it
+        # Send to storage (the rood.storage plugin's, the core's container.store_bag_item effect): into the journey's container, the bag as the discards leave it
         ("store the equipped weapon (refused)", "refused", WEAPON_C, (equipped, "store")),
         ("store a key (refused)", "refused", MISC_C, (4, "store")),
         ("store a weapon (its blade and grip go with it)", "store", WEAPON_C, (other,)),
@@ -818,25 +821,25 @@ def main():
 
 
 def store_off_checks(b, check):
-    """qol_storage_anywhere off (the default): the action menu has no Send to storage row, only the original's plus Move."""
+    """rood.storage off (the default): the action menu has no Send to storage row, only the original's plus Move."""
     b.s_close()
     b.g.run(30)
-    b.g.call("settings", apply="qol_storage_anywhere 0")
+    b.g.call("lua", action="enable", plugin="rood.storage", enabled=False)
     b.s_open()
     b.s_goto(MISC_C)
     b.s_row(0)
     b.press("circle", settle=4)
     m = b.it()
     ids = [x["id"] for x in m.get("actions", [])]
-    check(m.get("mode") == "actions" and "move" in ids and "store" not in ids and ids[-1] == "original",
+    check(m.get("mode") == "actions" and "move" in ids and STORE_ID not in ids and ids[-1] == "original",
           f"shell: storage extras off: the action menu {ids}")
     b.press("cross", settle=4)
-    b.g.call("settings", apply="qol_storage_anywhere 1")
+    b.g.call("lua", action="enable", plugin="rood.storage", enabled=True)
 
 
 def original_store_off(a, check):
-    """qol_storage_anywhere off: MENU3's misc action menu ends at Sort (Down from it wraps to Use, not to Send to storage)."""
-    a.g.call("settings", apply="qol_storage_anywhere 0")
+    """rood.storage off: MENU3's misc action menu ends at Sort (Down from it wraps to Use, not to Send to storage)."""
+    a.g.call("lua", action="enable", plugin="rood.storage", enabled=False)
     a.o_open()
     sort = discard_action(MISC_C) + 1 + 1
     a.o_actions(MISC_C, 0, sort)

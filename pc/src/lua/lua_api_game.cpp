@@ -297,6 +297,7 @@ void open_game(lua_State* L, Plugin* p)
     set_cfunction(L, -1, "menu", api_menu);
     open_game_pause(L, p); /* paused; pause and resume with the game.pause grant (lua_api_photo.cpp) */
     open_game_player(L);   /* the bag, equipment, workshop, combine (lua_api_player.cpp) */
+    open_game_effects(L);  /* effect.check / run: the core's named effects (lua_api_menu_ext.cpp) */
     lock_table(L);
     lua_setfield(L, -2, "game");
 }

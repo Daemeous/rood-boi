@@ -90,6 +90,7 @@ struct Manifest {
     std::string id, name, version = "0.0.0", entry = "main.lua", description, author, tests = "tests";
     int api_version = RL_API_VERSION;
     bool default_enabled = true;
+    int optional = -1; /* the manifest's `optional`: 1 / 0, -1 unsaid (then: yes for a plugin of the player's, no for a shipped one) */
     std::vector<Dependency> depends;
     std::vector<std::string> capabilities; /* "fs.read", "fs.write:pc/user/x", "net:example.com", ... */
 };
@@ -342,6 +343,7 @@ void unload_with_dependents(Plugin* p, int new_state, const std::string& status)
 void reload(Plugin* p); /* and what depends on it */
 void request_reload_all();
 bool plugin_enabled(const Plugin* p);
+bool plugin_optional(const Plugin* p); /* listed on the Plugins page and switchable there (manifest `optional`) */
 void set_enabled(const std::string& id, bool enabled); /* settings plugin_enabled; saves settings.cfg */
 void config_changed(); /* settle() reconciles: enabled set, grants, memory caps */
 void save_settings_now(); /* pc_settings_save when the game has it (enable, grants) */
@@ -387,6 +389,8 @@ void drop_tests(const std::string& plugin); /* its waiting cases fail: the plugi
 void open_game_pause(lua_State* L, Plugin* p); /* adds pause, resume, paused to the rood.game table on top */
 /* ---- lua_api_player.cpp: inventory, weapons, ..., combine, craftable on the rood.game table on top ---- */
 void open_game_player(lua_State* L);
+/* ---- lua_api_menu_ext.cpp: rood.game.effect (the core's named effects a menu action may request) on the rood.game table on top ---- */
+void open_game_effects(lua_State* L);
 
 /* ---- lua_api_hud.cpp ---- */
 /* The claims' draws of the live HUD elements into the command buffer (pc_hud_frame, then

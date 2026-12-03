@@ -56,6 +56,7 @@ pc/user/plugin_data/<id>/     its storage, its settings.json; ROOD_PLUGIN_DATA o
 | `tests` | `tests` | the folder of its Lua tests |
 | `default_enabled` | `true` | on until the player turns it off |
 | `depends` | | ids, or `{ id = "a.b", version = ">=1.2.0" }`; they load first |
+| `optional` | shipped: `false`; yours: `true` | the player may switch it on and off on Options > Plugins (below); `false` keeps a core plugin (rood.classic, rood.options, rood.hud, ...) off that page |
 | `capabilities` | | what it asks for beyond the sandbox (below) |
 
 A main chunk may `return` a table: the plugin's module. The host keeps it
@@ -162,7 +163,9 @@ reloads). Every elevated call is logged (`<plugin_data>/audit.log`).
 | `fs.write`, `fs.write:<folder>` | yes | `rood.fs.write`, `remove` |
 | `net:<host>`, `exec`, `memory.read`, `memory.write`, `flags.write`, `native` | declared only | exist when granted and refuse: "not available in this version" |
 | `game.pause`, `camera`, `post`, `ui.hide`, `capture`, `input.capture` | the photo mode foundation | below ("Photo mode foundation"); not elevated |
-| `dev.tools` | yes | `rood.imgui`, `rood.dev.window`, `rood.dev.rpc` (below, "Developer tool windows"); not elevated; in dev mode declared is granted |
+| `dev.tools` | yes | `rood.plugins.list()`, `rood.plugins.set_enabled(id, on)` | every plugin found (`id name description optional enabled state`), and the switch (shipped plugins only; the target must be `optional`): settings.cfg's `plugin_enabled`, applied at the next safe point without a restart |
+| `rood.game.effect.check/run(name, args)` | the core's named effects a menu action may request ("Menu extensions") |
+| `rood.imgui`, `rood.dev.window`, `rood.dev.rpc` (below, "Developer tool windows"); not elevated; in dev mode declared is granted |
 
 The photo mode's capabilities are not elevated: they need their grant (tied
 to the code's hash, as every grant) but not `plugins_elevated`, and a shipped
@@ -1567,6 +1570,56 @@ in the catalog: the classic Option screen has its own rows for them. With it
 off, broken or without Lua, `option_pages.cpp` builds the same pages from each
 catalog row's home page; `lua_menu_probe` checks they are equal row for row
 and its Lua tests check every catalog row is on exactly one page.
+
+## Menu extensions
+
+A plugin adds to the bag's menus and the loot through three registry kinds (`rood.registry.register`: ids `<plugin id>/<name>`,
+ordered by `after` / `before`, gone when the plugin unloads) and asks the core for effects by name. The design: the registry holds
+data (a label, a help line) and the plugin's own functions; vanilla rows stay the core's, named for the relations as `core/<id>`
+(`core/use`, `core/search`, `core/discard`, `core/discard_all`, `core/sort`, `core/move`); the plugin's functions are queries (state,
+read only) and actions; an action changes the game only by requesting a core effect, which the core validates and executes with the
+game's own logic, so a save stays valid whatever a plugin does. Off or without a plugin, every menu is the original's.
+
+| Kind | Data | Where |
+|---|---|---|
+| `menu.item_action` | `label`, `help`, `state(item) -> ok, reason`, `run(item)` | a row of the Items action list: MENU3's Items menu and MENUB's Organize inventory (classic), the Items screen and the Loot screen's bag panel (modern). `item = {category, slot}` (category: `weapon blade grip shield armor gem misc`, slot: the bag record, 0-based). Placed after the core row `after` names (`core/move` by default means after Move where the menu has one, else last); at most two rows (the classic list holds five) |
+| `menu.loot_organize` | the same; `item = {category, record}` (the loot's own record) | the loot's Organize menu (the one with Disassemble, Consolidate and Organize inventory), for a row the bag has no room for; listed only while `state` says ok; one row (the classic menu has one free slot) |
+| `menu.take_all_hook` | `ask(left) -> question or nil`, `apply(row)` | Take all would leave rows behind (`left = {{category, record}, ...}`): `ask` may return a question, which the menu puts in the game's Yes / No frame (`\n` breaks a line); Yes takes what fits and calls `apply(row)` for each row left; No takes only what fits (the original's); backing out takes nothing. The first hook decides |
+
+`state` returns `ok` (a missing function means enabled) and, when not ok, the reason shown as the row's information line; the menus grey
+the row (classic: the game's grey row; modern: the reason under the list) and refuse it. Queries and actions run in the plugin's sandbox
+under its budget; a query that errors greys its row. A locked Items menu (a disable mask: the game says why) greys every plugin row.
+
+`rood.game.effect.check(name, args) -> ok, code` and `rood.game.effect.run(name, args) -> ok, code` (`run` only inside an action's `run`
+or a hook's `apply`: elsewhere it raises). `args = {category, slot | record}`. The codes: `ok`, `full`, `no_item`, `assembled`
+(a blade, grip or gem that is part of a weapon or shield), `equipped`, `no_store` (the game holds no container for the journey), `key`
+(a key or sigil is a flag of the journey). The effects:
+
+| Effect | Does |
+|---|---|
+| `container.store_bag_item {category, slot}` | the bag's item (a weapon with its blade, grip and gems, a shield with its gems, a misc stack whole) into the journey's resident container (`menu_effects.c`, the move API); the bag's records keep their slots and its display order closes up |
+| `container.store_loot_row {category, record}` | a loot row into the container (a copy of the loot's inventory is what is emptied, the loot's records stay as Take leaves them); the menu then claims the row as a Take claims it |
+
+The C side is `pc/src/ui/menu_ext.h` (the menus' view: defs, state, run, the Take all hook, placement among the core rows), the
+effects `menu_effects.h`, the provider `lua_api_menu_ext.cpp`. The classic menus (`items2.h`, MENUB `260.c`) keep the game's sprites and
+layout, with the label in the game's capitals and the plugin's text encoded (`menu_ext_text.c`).
+
+### Options > Plugins
+
+`rood.options` adds a page, Plugins, to the Option screens (the game's own, classic, and the modern System tab): a switch row for each plugin
+whose manifest says `optional = true` (unsaid: true for the player's own plugins, false for the shipped ones, so rood.classic, rood.options
+and the other core plugins are neither listed nor switchable there; `rood.plugins.set_enabled` refuses them). The row's label is the
+manifest's `name`, its help the `description`. Circle flips it: `plugin_enabled <id> 0|1` is written through the normal settings save and the
+plugin loads or unloads at once, no restart. The rows are made when rood.options loads and again when a plugin appears or goes. Without
+rood.options (the C++ fallback) there is no page: the Lua console's table and RPC `lua enable` still switch plugins.
+
+### rood.storage (shipped, off)
+
+`pc/plugins/rood.storage/main.lua`: Send to storage (an item action after Move, the loot's Organize row, and Take all's overflow
+question), the three registrations above with the words in a table (`M.words`, hot-reloaded). Gameplay-changing, so off until the
+player turns it on, in Options > Plugins (below) or `lua enable`, the Lua console's table, `plugin_enabled rood.storage 1` in `settings.cfg`; the large
+container itself (999 per category) is stock. The old setting `qol_storage_anywhere` is gone: a settings file that has it on enables
+the plugin on load (unless it also says `plugin_enabled rood.storage` itself), and the key is dropped when the file is next saved.
 
 ## The REPL
 

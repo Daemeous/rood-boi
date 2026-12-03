@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The journey's container through an ordinary save and a load (pc/src/ui/container_resident.c, storage_send.c).
+"""The journey's container through an ordinary save and a load (pc/src/ui/container_resident.c, menu_effects.c).
 
 The game holds the container of the journey being played. Here: an armor and a misc stack of the bag are sent to storage as
 the menus' Send to storage does (RPC resident, send_category / send_slot), the game is saved over a file by the original

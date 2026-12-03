@@ -1563,6 +1563,15 @@ static void magick_tests()
 
 // ---- Items ----
 static pc_ui_items items_model_storage;
+// A plugin's item action as the bridge hands it over (what rood.storage registers): after Move, listed on every row.
+static void ext_def(pc_ext_def& d)
+{
+    std::snprintf(d.id, sizeof d.id, "rood.storage/send");
+    std::snprintf(d.label, sizeof d.label, "Send to storage");
+    std::snprintf(d.help, sizeof d.help, "Sends it to your storage container.");
+    std::snprintf(d.after, sizeof d.after, "core/move");
+}
+
 static pc_ui_items& items_model()
 {
     pc_ui_items& m = items_model_storage;
@@ -1582,19 +1591,21 @@ static pc_ui_items& items_model()
             e.parent = e.parent_category = -1;
             std::snprintf(e.name, sizeof e.name, "c%dr%d", c, r);
             e.discard = 1;
-            e.store = 1; // Send to storage: offered unless a test says why not
+            e.ext_listed = e.ext_enabled = 1; // the plugin's Send to storage: offered unless a test says why not
         }
         m.sort_count[c] = c == PC_UI_IC_MISC ? 2 : 3;
         m.sort_stats[c][0] = 0;
         m.sort_stats[c][1] = c == PC_UI_IC_MISC ? 56 : 8;
         m.sort_stats[c][2] = 9;
     }
+    m.ext_count = 1;
+    ext_def(m.ext[0]);
     // weapons: row 0 equipped (not discardable); blades: row 0 in weapon 1 (row 1 of weapons)
     m.rows[0].mark = PC_UI_MARK_EQUIPPED;
     m.rows[0].discard = 0;
     std::snprintf(m.rows[0].discard_reason, sizeof m.rows[0].discard_reason, "Equipped.");
-    m.rows[0].store = 0;
-    std::snprintf(m.rows[0].store_reason, sizeof m.rows[0].store_reason, "Equipped.");
+    m.rows[0].ext_enabled = 0;
+    std::snprintf(m.rows[0].ext_reason[0], sizeof m.rows[0].ext_reason[0], "Equipped.");
     pc_ui_item_row& blade = m.rows[m.first[PC_UI_IC_BLADE]];
     blade.mark = PC_UI_MARK_SET;
     blade.discard = 0;
@@ -2400,7 +2411,10 @@ static void loot_tests()
         bag.first[PC_UI_IC_MISC] = 0;
         std::snprintf(bag.rows[0].name, sizeof bag.rows[0].name, "Cure Root");
         bag.rows[0].inventory = 4, bag.rows[0].count = 12, bag.rows[0].discard = 1, bag.rows[0].discard_all = 1;
-        bag.rows[0].store = 1; // the stack can go to storage; the key cannot
+        bag.ext_count = 1; // the plugin's Send to storage: the stack can go, the key cannot (listed, greyed)
+        ext_def(bag.ext[0]);
+        bag.rows[0].ext_listed = bag.rows[1].ext_listed = 1;
+        bag.rows[0].ext_enabled = 1;
         std::snprintf(bag.rows[1].name, sizeof bag.rows[1].name, "Silver Key");
         bag.rows[1].inventory = 7, bag.rows[1].count = 1;
         std::snprintf(bag.discard_prompt[2], sizeof bag.discard_prompt[2], "Discard all?");
@@ -2416,14 +2430,14 @@ static void loot_tests()
                                                                  "{\"id\":\"discard_all\",\"enabled\":false},"
                                                                  "{\"id\":\"sort\",\"enabled\":false},"
                                                                  "{\"id\":\"move\",\"enabled\":true},"
-                                                                 "{\"id\":\"store\",\"enabled\":false}]"));
+                                                                 "{\"id\":\"rood.storage/send\",\"enabled\":false}]"));
         // a key: Discard not selectable (sent: the bridge buzzes), the menu stays
         loot_tick(PC_UI_CONFIRM);
         CHECK(loot_req(PC_UI_REQ_ITEM_DISCARD, PC_UI_IC_MISC, 1, 7, 0) && loot_has("\"mode\":\"bag_actions\""));
         // Send to storage (the last row; greyed for the key: sent anyway, the bridge buzzes, the menu stays)
         loot_tick(PC_UI_UP);
         loot_tick(PC_UI_CONFIRM);
-        CHECK(loot_req(PC_UI_REQ_ITEM_STORE, PC_UI_IC_MISC, 1, 7, 0) && loot_has("\"mode\":\"bag_actions\""));
+        CHECK(loot_req(PC_UI_REQ_ITEM_EXT, PC_UI_IC_MISC, 1, 7, 0) && loot_has("\"mode\":\"bag_actions\""));
         loot_tick(PC_UI_BACK);
         CHECK(loot_empty_queue() && loot_has("\"mode\":\"bag\""));
         // a stack: Discard all asks on No; No cancels (what 2), Yes discards it
@@ -2464,7 +2478,7 @@ static void loot_tests()
         loot_tick(PC_UI_CONFIRM);
         loot_tick(PC_UI_UP); // wraps to Send to storage (enabled for the stack): the request, back to the list
         loot_tick(PC_UI_CONFIRM);
-        CHECK(loot_req(PC_UI_REQ_ITEM_STORE, PC_UI_IC_MISC, 0, 4, 0) && loot_has("\"mode\":\"bag\""));
+        CHECK(loot_req(PC_UI_REQ_ITEM_EXT, PC_UI_IC_MISC, 0, 4, 0) && loot_has("\"mode\":\"bag\""));
         loot_tick(PC_UI_CONFIRM);
         loot_tick(PC_UI_UP);
         loot_tick(PC_UI_UP);
@@ -2537,17 +2551,17 @@ static void loot_tests()
     pc_ui_loot_close();
     pc_ui_loot_open();
     lm = loot_model(0, 0, 0);
-    lm.rows[0].store = 1;
+    lm.rows[0].ext = 1;
     lm.overflow = 1;
     pc_ui_loot_set(&lm);
-    CHECK(loot_has("\"overflow\":1") && loot_has("\"store\":true"));
+    CHECK(loot_has("\"overflow\":1") && loot_has("\"ext\":true"));
     loot_tick(PC_UI_CONFIRM);
     CHECK(loot_req(PC_UI_REQ_LOOT_SOUND, 1, 0, 0));
-    CHECK(loot_has("\"entries\":[\"disassemble\",\"organize\",\"store\"]"));
+    CHECK(loot_has("\"entries\":[\"disassemble\",\"organize\",\"ext\"]"));
     loot_tick(PC_UI_UP); // wraps to the last row
     loot_tick(PC_UI_CONFIRM);
     CHECK(loot_req(PC_UI_REQ_LOOT_SOUND, 1, 0, 0));
-    CHECK(loot_req(PC_UI_REQ_LOOT_STORE, PC_UI_IC_WEAPON, 0, 0) && loot_has("\"mode\":\"list\""));
+    CHECK(loot_req(PC_UI_REQ_LOOT_EXT, PC_UI_IC_WEAPON, 0, 0) && loot_has("\"mode\":\"list\""));
     // Take all with rows that would stay behind asks first (Yes first): Yes sends them to storage, No takes what fits
     loot_tick(PC_UI_ALT);
     CHECK(loot_empty_queue() && loot_has("\"mode\":\"confirm\"") && loot_has("\"ask\":\"overflow\",\"yes\":true"));
@@ -2564,10 +2578,10 @@ static void loot_tests()
     CHECK(json_has(",\"loot\":{"));
     pc_ui_loot_close();
     CHECK(!pc_ui_loot_visible() && !json_has(",\"loot\":{"));
-    // qol_storage_anywhere off (the bridge sends no store flags and no overflow): Organize has no Send to storage, Take all asks nothing
+    // no plugin's row or hook (the bridge sends no ext flags and no overflow): Organize has no third row, Take all asks nothing
     pc_ui_loot_open();
     lm = loot_model(0, 0, 0);
-    lm.rows[0].store = 0;
+    lm.rows[0].ext = 0;
     lm.overflow = 0;
     pc_ui_loot_set(&lm);
     loot_tick(PC_UI_CONFIRM);
@@ -2605,7 +2619,7 @@ static void items_tests()
     tick(PC_UI_UP);
     CHECK(tick(PC_UI_CONFIRM) == 0 && json_has("\"mode\":\"actions\""));
     CHECK(json_has("\"actions\":[{\"id\":\"discard\",\"enabled\":false,\"reason\":\"Equipped.\"},{\"id\":\"sort\","
-                   "\"enabled\":true},{\"id\":\"move\",\"enabled\":true},{\"id\":\"store\",\"enabled\":false,"
+                   "\"enabled\":true},{\"id\":\"move\",\"enabled\":true},{\"id\":\"rood.storage/send\",\"enabled\":false,"
                    "\"reason\":\"Equipped.\"},{\"id\":\"original\",\"enabled\":true}]"));
     tick(PC_UI_CONFIRM);
     CHECK(item_req(PC_UI_REQ_ITEM_DISCARD, PC_UI_IC_WEAPON, 0, 2));
@@ -2679,7 +2693,7 @@ static void items_tests()
     tick(PC_UI_CONFIRM);
     CHECK(json_has("\"actions\":[{\"id\":\"use\",\"enabled\":true},{\"id\":\"discard\",\"enabled\":true},"
                    "{\"id\":\"discard_all\",\"enabled\":true},{\"id\":\"sort\",\"enabled\":true},{\"id\":\"move\","
-                   "\"enabled\":true},{\"id\":\"store\",\"enabled\":true},{\"id\":\"original\",\"enabled\":true}]"));
+                   "\"enabled\":true},{\"id\":\"rood.storage/send\",\"enabled\":true},{\"id\":\"original\",\"enabled\":true}]"));
     CHECK(tick(PC_UI_CONFIRM) == 0 && pc_ui_shell_visible());
     CHECK(item_req(PC_UI_REQ_ITEM_USE, PC_UI_IC_MISC, 0, 2));
     CHECK(json_has("\"mode\":\"actions\"")); // the bridge closes the menu for it; refused, the menu stays
@@ -2791,8 +2805,8 @@ static void items_tests()
         m.mask = 2;
         std::snprintf(m.locked_reason, sizeof m.locked_reason, "Not while carrying a cube.");
         for (int i = 0; i < PC_UI_ITEM_ROWS; ++i) {
-            m.rows[i].discard = m.rows[i].discard_all = m.rows[i].usable = m.rows[i].store = 0;
-            std::snprintf(m.rows[i].store_reason, sizeof m.rows[i].store_reason, "Not while carrying a cube.");
+            m.rows[i].discard = m.rows[i].discard_all = m.rows[i].usable = 0, m.rows[i].ext_enabled = 0;
+            std::snprintf(m.rows[i].ext_reason[0], sizeof m.rows[i].ext_reason[0], "Not while carrying a cube.");
             std::snprintf(m.rows[i].use_reason, sizeof m.rows[i].use_reason, "Not while carrying a cube.");
             std::snprintf(m.rows[i].discard_reason, sizeof m.rows[i].discard_reason, "Not while carrying a cube.");
         }
@@ -2800,8 +2814,24 @@ static void items_tests()
         CHECK(json_has("\"locked\":true") && json_has("\"reason\":\"Not while carrying a cube.\""));
         tick(PC_UI_CONFIRM);
         CHECK(json_has("{\"id\":\"sort\",\"enabled\":false,\"reason\":\"Not while carrying a cube.\"},{\"id\":\"move\","
-                       "\"enabled\":false,\"reason\":\"Not while carrying a cube.\"},{\"id\":\"store\",\"enabled\":false,"
+                       "\"enabled\":false,\"reason\":\"Not while carrying a cube.\"},{\"id\":\"rood.storage/send\",\"enabled\":false,"
                        "\"reason\":\"Not while carrying a cube.\"},{\"id\":\"original\",\"enabled\":true}"));
+        tick(PC_UI_BACK);
+        pc_ui_shell_set_items(&items_model());
+    }
+    // no plugin's rows (the plugin is off: nothing registered, so the bridge lists none): the original's list and Move only
+    {
+        pc_ui_items& m = items_model();
+        m.ext_count = 0;
+        for (int i = 0; i < PC_UI_ITEM_ROWS; ++i)
+            m.rows[i].ext_listed = m.rows[i].ext_enabled = 0;
+        pc_ui_shell_set_items(&m);
+        tick(PC_UI_CONFIRM);
+        CHECK(json_has("\"mode\":\"actions\"") && !json_has("rood.storage") && json_has("{\"id\":\"original\",\"enabled\":true}"));
+        pc_ui_items_view none;
+        pc_ui_shell_items_view(&none);
+        CHECK(none.actions > 0 && none.action_kind[none.actions - 1] == PC_UI_ITA_ORIGINAL
+            && none.action_kind[none.actions - 2] == PC_UI_ITA_MOVE);
         tick(PC_UI_BACK);
         pc_ui_shell_set_items(&items_model());
     }
