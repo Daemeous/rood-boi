@@ -1,4 +1,5 @@
-/* The bag a bigger-bag game should have after loading a save: runs vs_inventory_load
+/* The bag a bigger-bag game should have after loading a save that has no bag file beside it (the first
+ * half: the second comes from pc/src/bigbag.h's file): runs vs_inventory_load
  * (pc/src/game/BATTLE/BATTLE.PRG/mod/inventory.h) on a decoded save (tools/mod/vs_save.py decode).
  *
  *     big_inventory_expect SAVE.bin OUT.bin
@@ -31,7 +32,7 @@ int main(int argc, char** argv)
         return 1;
     fclose(f);
     vs_inventory_load(&bag, &order, (vs_main_savedInventory_t*)(save + 0x7C8),
-        (vs_main_savedInventoryIndices_t*)(save + 0x16C8), (vs_menu_containerData*)(save + 0x1DE0));
+        (vs_main_savedInventoryIndices_t*)(save + 0x16C8));
     f = fopen(argv[2], "wb");
     if (!f)
         return 1;
