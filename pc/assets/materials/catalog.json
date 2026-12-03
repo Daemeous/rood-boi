@@ -17,7 +17,8 @@
     "grass": { "roughness": 0.9, "specular": 0.6, "metal": 0, "auto_height": true, "bump": 0.5 },
     "earth": { "roughness": 0.95, "specular": 0.7, "metal": 0, "auto_height": true, "bump": 0.6 },
     "bark": { "roughness": 0.88, "specular": 0.8, "metal": 0, "auto_height": true, "bump": 1.2 },
-    "moss": { "roughness": 0.97, "specular": 0.5, "metal": 0, "auto_height": true, "bump": 0.4 }
+    "moss": { "roughness": 0.97, "specular": 0.5, "metal": 0, "auto_height": true, "bump": 0.4 },
+    "paper": { "roughness": 0.9, "specular": 0.6, "metal": 0, "bump": 0 }
   },
   "entries": [
     {
@@ -99,6 +100,61 @@
       "id": "M016", "name": "Keep glyph floor tile", "where": "zone 29 room 3 (the Keep); the stone floor tile with the blue glyph by the doors (it glows: emissive E006)",
       "match": { "key": "dfcfeabea7", "size": [31, 31], "clut": "9987540535" },
       "scope": { "room": [29, 3] }, "preset": "flagstone", "review": "new"
+    },
+    {
+      "id": "M017", "name": "Council table page", "where": "zone 20 room 0 (the VKP headquarters: the council table of the title's attract cutscene); a printed page on the table: flat paper with no relief (its own entry: a palette entry for the pages' palette a37a2d1390 would give the print an estimated relief)",
+      "match": { "key": "197d407028", "size": [27, 55], "clut": "a37a2d1390" },
+      "scope": { "room": [20, 0] }, "preset": "paper", "review": "new"
+    },
+    {
+      "id": "M018", "name": "Council table page", "where": "zone 20 room 0 (the VKP headquarters: the council table of the title's attract cutscene); a printed page on the table: flat paper with no relief (its own entry: a palette entry for the pages' palette a37a2d1390 would give the print an estimated relief)",
+      "match": { "key": "183c720a3e", "size": [23, 55], "clut": "a37a2d1390" },
+      "scope": { "room": [20, 0] }, "preset": "paper", "review": "new"
+    },
+    {
+      "id": "M019", "name": "Council table page", "where": "zone 20 room 0 (the VKP headquarters: the council table of the title's attract cutscene); a printed page on the table: flat paper with no relief (its own entry: a palette entry for the pages' palette a37a2d1390 would give the print an estimated relief)",
+      "match": { "key": "d1daf9856c", "size": [31, 55], "clut": "a37a2d1390" },
+      "scope": { "room": [20, 0] }, "preset": "paper", "review": "new"
+    },
+    {
+      "id": "M020", "name": "Council table page", "where": "zone 20 room 0 (the VKP headquarters: the council table of the title's attract cutscene); a printed page on the table: flat paper with no relief (its own entry: a palette entry for the pages' palette a37a2d1390 would give the print an estimated relief)",
+      "match": { "key": "a9aa70625f", "size": [23, 55], "clut": "a37a2d1390" },
+      "scope": { "room": [20, 0] }, "preset": "paper", "review": "new"
+    },
+    {
+      "id": "M021", "name": "Council table page", "where": "zone 20 room 0 (the VKP headquarters: the council table of the title's attract cutscene); a printed page on the table: flat paper with no relief (its own entry: a palette entry for the pages' palette a37a2d1390 would give the print an estimated relief)",
+      "match": { "key": "fa52766d61", "size": [31, 55], "clut": "a37a2d1390" },
+      "scope": { "room": [20, 0] }, "preset": "paper", "review": "new"
+    },
+    {
+      "id": "M022", "name": "Council table page", "where": "zone 20 room 0 (the VKP headquarters: the council table of the title's attract cutscene); a printed page on the table: flat paper with no relief (its own entry: a palette entry for the pages' palette a37a2d1390 would give the print an estimated relief)",
+      "match": { "key": "f18d22e943", "size": [25, 55], "clut": "a37a2d1390" },
+      "scope": { "room": [20, 0] }, "preset": "paper", "review": "new"
+    },
+    {
+      "id": "M023", "name": "Council table page", "where": "zone 20 room 0 (the VKP headquarters: the council table of the title's attract cutscene); a printed page on the table: flat paper with no relief (its own entry: a palette entry for the pages' palette a37a2d1390 would give the print an estimated relief)",
+      "match": { "key": "baed81a346", "size": [31, 53], "clut": "a37a2d1390" },
+      "scope": { "room": [20, 0] }, "preset": "paper", "review": "new"
+    },
+    {
+      "id": "M024", "name": "Council table page", "where": "zone 20 room 0 (the VKP headquarters: the council table of the title's attract cutscene); a printed page on the table: flat paper with no relief (its own entry: a palette entry for the pages' palette a37a2d1390 would give the print an estimated relief)",
+      "match": { "key": "c5d0308639", "size": [31, 17], "clut": "a37a2d1390" },
+      "scope": { "room": [20, 0] }, "preset": "paper", "review": "new"
+    },
+    {
+      "id": "M025", "name": "Council table page", "where": "zone 20 room 0 (the VKP headquarters: the council table of the title's attract cutscene); a printed page on the table: flat paper with no relief (its own entry: a palette entry for the pages' palette a37a2d1390 would give the print an estimated relief)",
+      "match": { "key": "10f0e296b0", "size": [31, 9], "clut": "a37a2d1390" },
+      "scope": { "room": [20, 0] }, "preset": "paper", "review": "new"
+    },
+    {
+      "id": "M026", "name": "Council table page", "where": "zone 20 room 0 (the VKP headquarters: the council table of the title's attract cutscene); a printed page on the table: flat paper with no relief (its own entry: a palette entry for the pages' palette a37a2d1390 would give the print an estimated relief)",
+      "match": { "key": "acaf371b13", "size": [27, 55], "clut": "a37a2d1390" },
+      "scope": { "room": [20, 0] }, "preset": "paper", "review": "new"
+    },
+    {
+      "id": "M027", "name": "Council table page", "where": "zone 20 room 0 (the VKP headquarters: the council table of the title's attract cutscene); a printed page on the table: flat paper with no relief (its own entry: a palette entry for the pages' palette a37a2d1390 would give the print an estimated relief)",
+      "match": { "key": "b23cfb204c", "size": [9, 53], "clut": "a37a2d1390" },
+      "scope": { "room": [20, 0] }, "preset": "paper", "review": "new"
     }
   ]
 }

@@ -240,7 +240,9 @@ static float stroke_distance(float d, float stroke)
 #define WORD_SPACE_DEFAULT 1.5f
 #define EDGE_MARGIN_DEFAULT 0.15f
 #define DESCENDER_LIFT_DEFAULT 1.0f
+#define WORD_GAP_DEFAULT 3.0f
 float pc_ui_text_word_space = WORD_SPACE_DEFAULT, pc_ui_text_edge_margin = EDGE_MARGIN_DEFAULT;
+float pc_ui_text_word_gap = WORD_GAP_DEFAULT; /* PS1 pixels of blank ink a space the game left keeps at least (line layout) */
 float pc_ui_text_descender_lift = DESCENDER_LIFT_DEFAULT;
 /* Small-capital words (info_words, below): on; the PS1 pixels a word set in
  * the font may run past the game's before it is condensed; the most tracking
@@ -257,7 +259,7 @@ float pc_ui_text_info_tracking = INFO_TRACKING_DEFAULT;
 #define SDF_EM 64   /* distance field pixels per em (cap height ~45: upsampled smoothly at 8x) */
 #define SDF_PAD 16  /* field reaches this many of its pixels outside the outline (> one original pixel) */
 #define SDF_SCALE (127.0f / SDF_PAD)
-#define MSDF_NEAR 1.5f /* field pixels outside the edge where the median is the distance, then blended to the exact one over as many */
+#define MSDF_NEAR PC_MSDF_NEAR /* field pixels outside the edge where the median is the distance, then blended to the exact one over as many */
 
 /* What an outlined glyph needs beside its body inside the box it is drawn
  * in: the stroke, its anti-aliased edge (ui_text_edge_margin) and the
@@ -357,7 +359,8 @@ static unsigned char* msdf_of(const stbtt_fontinfo* info, float scale, int index
     int count = stbtt_GetGlyphShape(info, index, &vertices);
     unsigned char* field = NULL;
     if (count > 0 && sizeof(stbtt_vertex) == sizeof(pc_msdf_vertex))
-        field = pc_msdf_glyph((const pc_msdf_vertex*)vertices, count, scale, ix0, iy0, ix1, iy1, SDF_PAD, 128, SDF_SCALE);
+        field = pc_msdf_glyph((const pc_msdf_vertex*)vertices, count, scale, ix0, iy0, ix1, iy1, SDF_PAD, 128, SDF_SCALE, g->sdf,
+            PC_MSDF_AGREE, 2.0f * MSDF_NEAR);
     if (vertices)
         stbtt_FreeShape(info, vertices);
     return field;
@@ -1877,8 +1880,11 @@ static void set_pens(run_glyph* const* line, int n, float slant, int mode, int s
                 } else if (q->font == m->font)
                     pen += stbtt_GetGlyphKernAdvance(&m->font->info, q->index, m->index) * m->font->scale
                          * (q->sx + m->sx) * 0.5f * k;
-                /* Tightened where the font runs ahead, never into the previous glyph. */
-                r->pen = fmaxf(fminf(pen, cap), prev->pen + apart(q, m, slant) * k);
+                /* Tightened where the font runs ahead, never into the previous glyph, and a space the game left stays a space
+                 * (ui_text_word_gap of blank ink, not just MIN_GAP: the font's capitals are wider than the game's, a long word
+                 * ate the space after it); the segment is condensed afterwards (fit_segment) where that runs it past the game's end. */
+                float floor_ = prev->pen + (apart(q, m, slant) + (spaces ? fmaxf(pc_ui_text_word_gap - MIN_GAP, 0.0f) : 0.0f)) * k;
+                r->pen = fmaxf(fminf(pen, cap), floor_);
             }
         }
         if (!prev) { /* a segment's first glyph: its ink starts where the original's does */
@@ -2819,7 +2825,7 @@ static const struct {
     { "stroke", offsetof(pc_ui_text_style, stroke), 0, 0.0f, 4.0f },
     { "tracking", offsetof(pc_ui_text_style, tracking), 0, -0.5f, 1.0f },
 };
-#define TUNABLES 7
+#define TUNABLES 8
 static const struct {
     const char* name;
     float* value;
@@ -2832,6 +2838,7 @@ static const struct {
     { "info_words", &pc_ui_text_info_words, INFO_WORDS_DEFAULT, 0.0f, 1.0f },
     { "info_slack", &pc_ui_text_info_slack, INFO_SLACK_DEFAULT, 0.0f, 4.0f },
     { "info_tracking", &pc_ui_text_info_tracking, INFO_TRACKING_DEFAULT, 0.0f, 3.0f },
+    { "word_gap", &pc_ui_text_word_gap, WORD_GAP_DEFAULT, 0.0f, 6.0f },
 };
 
 /* "ui_text_<style>_<field>": its style and field. */
@@ -2911,7 +2918,7 @@ int pc_ui_text_style_index(const char* name)
 /* The tunables (word_space, edge_margin, popup_scale, descender_lift) a plugin's typography overrides
  * too, through a style (the digits' descender lift is rood.classic's): the style that holds each (-1:
  * none) and the settings' value under it. */
-static int tunable_holder[TUNABLES] = { -1, -1, -1, -1, -1, -1, -1 };
+static int tunable_holder[TUNABLES] = { -1, -1, -1, -1, -1, -1, -1, -1 };
 static float tunable_base[TUNABLES];
 #define TUNABLE_OVERRIDDEN (1u << 31) /* pc_ui_text_overridden's bit for them */
 

@@ -106,6 +106,12 @@ void hud_typography()
         set("ui_text_popup_scale", popup);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("ui_text_popup_scale: battle number popups (damage, heal, a stat change) x this");
+    float gap = pc_ui_text_word_gap;
+    if (ImGui::SliderFloat("Word gap", &gap, 0.0f, 6.0f, "%.2f px"))
+        set("ui_text_word_gap", gap);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("ui_text_word_gap: PS1 pixels of blank ink a space the game left keeps at least (line layout):\n"
+                          "the font's capitals run wider than the game's, and a long word used to eat the space after it");
     bool words = pc_ui_text_info_words >= 0.5f;
     if (ImGui::Checkbox("Small-capital words", &words))
         set("ui_text_info_words", words ? 1.0f : 0.0f);

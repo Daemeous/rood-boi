@@ -415,7 +415,7 @@ local function make_look()
     -- A grip's gem slots (items1.h _gripStatusView): the gem row icon (vs_mainMenu_renderMenuRowIcon: unk8 + 4) and
     -- "X     n" by the raw printer.
     gem_slots = {
-      place = { anchor = "game", dx = 0, dy = 0 },
+      place = { anchor = "edge_right", dx = 0, dy = 0 },
       icon = { 256, 32 }, text = { 280, 36 }, prefix = "X     ", colour = 0x808080,
       sprite = { page_x = 768, page_y = 0, bits = 4, u = 32, v = 96, w = 16, h = 16, clut_x = 992, clut_y = 223,
         bgr = 0x808080 },

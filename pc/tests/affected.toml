@@ -548,6 +548,10 @@ suites = ["text_fade_smoke", "ui_text_smoke", "hud_label_solid_smoke", "damage_n
           "button_roles_symbols_smoke", "ui_manual_smoke", "ui_score_smoke", "ctest", "classic_hud_smoke"]
 
 [[rule]]
+paths = ["pc/src/ui_msdf.*", "pc/third_party/msdfgen/*", "pc/tests/ui_msdf_probe.cpp", "pc/tests/ui_text_msdf_smoke.py", "pc/tests/ui_text_snap_smoke.py"]
+suites = ["ui_text_msdf_smoke", "ui_text_snap_smoke", "ui_text_smoke", "ctest"]
+
+[[rule]]
 paths = ["pc/src/ui_bubbles.*", "pc/src/ui_emotes.c"]
 suites = ["ui_lines_smoke", "ui_text_smoke", "interp_menu_2d_smoke", "opening_smoke", "scene_smoke"]
 

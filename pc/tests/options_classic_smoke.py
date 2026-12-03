@@ -156,6 +156,32 @@ def main():
         check(not [c for c in o["cut"] if c], f"no label cut in the classic column ({o['cut']})")
         display = VANILLA_ROWS + entries.index("rood.options/display")
 
+        # ---- the pages' labels with the modern font: every space the game left stays a space (a long word used to eat it:
+        # WEAPONQUICK SLOTS, DOWNSAMPLEFILTER, SEE-THROUGHWALLS) and the words are whole, on every core page, each row ----
+        from ui_text_smoke import LETTER_GAP, WORD_GAP, word_gaps
+        game.call("settings", apply="ui_text font")
+        for page in CORE_PAGES:
+            list_to(VANILLA_ROWS + entries.index(page))
+            press("circle")
+            o = wait("page")
+            worst_word, worst_space, pairs = 0.0, 1e9, 0
+            for _ in range(len(o["rows"])):
+                game.run(40)
+                game.call("ui_text", lines=str(work / "lines.json"))
+                lines = json.loads((work / "lines.json").read_text())["lines"]
+                word, space, count = word_gaps([ln for ln in lines if ln["style"] == "menu"])
+                worst_word, worst_space, pairs = max(worst_word, word), min(worst_space, space), pairs + count
+                if o["focus_id"] == o["rows"][-1]["id"]:
+                    break
+                press("down")
+                o = wait("page")
+            check(pairs > 0 and worst_word <= LETTER_GAP and (worst_space == 1e9 or worst_space >= WORD_GAP),
+                  f"{page}: the labels' words stay whole ({pairs} neighbours; widest gap in a word {worst_word:.2f}, "
+                  f"narrowest space {worst_space if worst_space < 1e9 else 0:.2f} PS1 pixels)")
+            press("cross")
+            wait("list")
+        game.call("settings", apply="ui_text original")
+
         # ---- Display ----
         list_to(display)
         press("circle")

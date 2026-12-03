@@ -63,6 +63,20 @@ else()
     message(STATUS "Zig not installed (pc/tools/zig_toolchain.py): zig unit tests skipped")
 endif()
 
+# ui_text's multi-channel glyph fields (src/ui_msdf.cpp, msdfgen's core vendored in third_party/msdfgen) against the outline: the digits of
+# the shipped fonts have no speck (tests/ui_msdf_probe.cpp). The generator's own sources are built without the probe's warning flags.
+file(GLOB ROOD_MSDFGEN_CORE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/msdfgen/core/*.cpp)
+add_library(rood_msdfgen OBJECT ${ROOD_MSDFGEN_CORE})
+target_include_directories(rood_msdfgen PRIVATE third_party/msdfgen)
+target_compile_definitions(rood_msdfgen PRIVATE MSDFGEN_PUBLIC=)
+target_compile_features(rood_msdfgen PRIVATE cxx_std_17)
+add_executable(ui_msdf_probe tests/ui_msdf_probe.cpp src/ui_msdf.cpp $<TARGET_OBJECTS:rood_msdfgen>)
+target_include_directories(ui_msdf_probe PRIVATE src third_party/msdfgen third_party/imgui)
+target_compile_definitions(ui_msdf_probe PRIVATE MSDFGEN_PUBLIC=)
+target_compile_features(ui_msdf_probe PRIVATE cxx_std_17)
+target_compile_options(ui_msdf_probe PRIVATE -Wall -Wextra -Werror)
+add_test(NAME ui_msdf_probe COMMAND ui_msdf_probe ${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts)
+
 # Light actor prefabs (JSON, expressions, deterministic animation, the
 # built-in library in pc/assets/prefabs) without the game.
 enable_language(CXX)

@@ -12,6 +12,7 @@
 #include "build/src/include/asset_ids.h"
 #include "vs_string.h"
 #include "pc/src/game/menuItem.h"
+#include "pc/src/widescreen.h"
 #include <libetc.h>
 #include <stdio.h>
 #include <libgpu.h>
@@ -382,6 +383,7 @@ static int _showMenu(void)
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
             }
         }
+        PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the controls hold the left edge) */
         vs_mainmenu_renderButton(buttonIdSquare, 8, 16, (u_long*)vs_scratch.unk4 + 6);
         vs_battle_renderTextRawColor(
             "TURN    PAGE", 0x12001C, 0x808080, (u_long*)vs_scratch.unk4 + 6);
@@ -390,6 +392,8 @@ static int _showMenu(void)
         vs_battle_renderTextRawColor(
             "MENU", 0x24001C, 0x808080, (u_long*)vs_scratch.unk4 + 6);
         _drawControlsBg(0x10, 0x24, 0x40, 0xC);
+        });
+        PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, { /* (the page counter holds the right edge) */
         vs_battle_renderTextRawColor(
             "PAGE", 0xC400D8, 0x808080, (u_long*)vs_scratch.unk4 + 7);
         sprintf(charBuf, "#%d/", currentPage + 1);
@@ -398,6 +402,7 @@ static int _showMenu(void)
         sprintf(charBuf, "#%d", lastPage + 1);
         vs_battle_renderTextRawColor(
             charBuf, 0xC40130, 0x808080, (u_long*)vs_scratch.unk4 + 7);
+        });
         vs_battle_manualDisplayState
             .scrollPositions[vs_battle_manualDisplayState.currentManual] =
             _scrollPosition;

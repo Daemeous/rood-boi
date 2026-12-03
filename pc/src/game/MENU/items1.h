@@ -359,7 +359,7 @@ static int _gripStatusView(int itemInfo)
         /* PC_CLASSIC (classic_hook.h): the gem icon and the slot count, from the count. */
         {
             pc_classic_gem_slots pcGems = { gemSlotCountBuf[6] - '0' };
-            PC_CLASSIC(PC_CLASSIC_SITE_GEM_SLOTS, &pcGems, 0, 0, {
+            PC_CLASSIC_EDGE(PC_CLASSIC_SITE_GEM_SLOTS, &pcGems, 0, 0, PC_MENU_EDGE_RIGHT, {
 #endif
         vs_mainMenu_renderMenuRowIcon(mainMenuIconGem | (1 << 8), 256, 32);
         vs_battle_renderTextRaw(gemSlotCountBuf, vs_getXY(280, 36), NULL);

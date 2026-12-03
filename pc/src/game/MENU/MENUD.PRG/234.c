@@ -575,7 +575,7 @@ int _gripNavigation(int arg0)
          * copied here), from the count. */
         {
             pc_classic_gem_slots pcGems = { D_80109954[6] - '0' };
-            PC_CLASSIC(PC_CLASSIC_SITE_GEM_SLOTS, &pcGems, 0, 0, {
+            PC_CLASSIC_EDGE(PC_CLASSIC_SITE_GEM_SLOTS, &pcGems, 0, 0, PC_MENU_EDGE_RIGHT, {
 #endif
         vs_mainMenu_renderMenuRowIcon(mainMenuIconGem | (1 << 8), 256, 32);
         vs_battle_renderTextRaw(D_80109954, vs_getXY(280, 36), NULL);

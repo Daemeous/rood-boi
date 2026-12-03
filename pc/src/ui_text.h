@@ -231,6 +231,8 @@ unsigned pc_ui_text_overridden(int style);
  * the room the HUD digits' descenders lack they take by rising into the room
  * above them before being squeezed (ui_text_descender_lift, 0..1, 1). */
 extern float pc_ui_text_word_space, pc_ui_text_edge_margin, pc_ui_text_descender_lift;
+/* The PS1 pixels of blank ink a space the game left keeps at least in line layout, whatever the words before it did (ui_text_word_gap, 3). */
+extern float pc_ui_text_word_gap;
 /* Small-capital words (pc_ui_text_word_quad): on (ui_text_info_words 1), the
  * PS1 pixels a word may run past the game's (ui_text_info_slack 0.5), the
  * most tracking opened a gap towards the game's width (ui_text_info_tracking

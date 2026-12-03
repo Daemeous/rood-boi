@@ -375,13 +375,8 @@ LETTER_GAP = 2.25  # PS1 pixels: letters and digits of a word at most this far a
 WORD_GAP = 2.5  # and words at least this far
 
 
-def check_words(lines, label):
-    """Words stay whole: on each line (by x), letters and digits the game set
-    without a space between them (their gap after the printer's advance
-    under half a space) keep their ink within LETTER_GAP of each other (on
-    the rows they share, or between their ink boxes: an F's arm over an a;
-    punctuation, ' / : ., may stand further off); neighbours with a space at
-    least WORD_GAP apart on every row they share."""
+def word_gaps(lines):
+    """(widest gap inside a word, narrowest gap at a space, neighbour pairs) of laid-out lines (RPC ui_text lines): see check_words."""
     worst_word, worst_space, pairs = 0.0, 1e9, 0
     for ln in lines:
         k = ln["k"]
@@ -401,6 +396,17 @@ def check_words(lines, label):
                     worst_word = max(worst_word, min(gap, boxes))
             else:
                 worst_space = min(worst_space, gap)
+    return worst_word, worst_space, pairs
+
+
+def check_words(lines, label):
+    """Words stay whole: on each line (by x), letters and digits the game set
+    without a space between them (their gap after the printer's advance
+    under half a space) keep their ink within LETTER_GAP of each other (on
+    the rows they share, or between their ink boxes: an F's arm over an a;
+    punctuation, ' / : ., may stand further off); neighbours with a space at
+    least WORD_GAP apart on every row they share."""
+    worst_word, worst_space, pairs = word_gaps(lines)
     check(pairs > 0 and worst_word <= LETTER_GAP and (worst_space == 1e9 or worst_space >= WORD_GAP),
           f"{label}: words stay whole ({pairs} neighbours; widest gap in a word {worst_word:.2f}, narrowest space "
           f"{worst_space if worst_space < 1e9 else 0:.2f} PS1 pixels)")

@@ -9,6 +9,8 @@ The Equip screen (the Status command's, Ashley's equipment) at 2560 x 1440 with 
    corners only: at most MAX_CHANGED of its pixels differ by more than 64 of 255 in a channel, and at least MIN_CHANGED differ at all;
  - the glyphs stay where they are: each of WEAPON's letters keeps its ink's centroid within MAX_SHIFT PS1 pixels (the field
    changes the distance a texel holds, never where the glyph is), and the label's ink within 2 % of sdf's.
+The menus' layout is pinned to the compressed 4:3 one (menu_edges 0): the label's place and the picture behind it are those the bounds below were
+measured on (edge-held, the label lies elsewhere and the crop would need to follow it).
 (The last letter is left out: the picture behind it shows through the thresholds.)"""
 import argparse
 import os
@@ -29,7 +31,7 @@ WINDOW = (2560, 1440)
 LABEL = (478, 112, 640, 150)  # WEAPON, in a 1280 wide picture's pixels
 MAX_SHIFT = 0.1       # PS1 pixels
 MIN_CHANGED, MAX_CHANGED = 50, 4000
-SETTINGS = "ui_upscale mmpx\nui_text font\nui_text_overlay auto\nwidescreen 1\naa msaa2+fxaa\nmenu_fade original\n"
+SETTINGS = "ui_upscale mmpx\nui_text font\nui_text_overlay auto\nwidescreen 1\naa msaa2+fxaa\nmenu_fade original\nmenu_edges 0\n"
 
 failures = []
 

@@ -13,6 +13,8 @@ same held picture presented with ui_text_snap 0 and 1 (RPC graphics ui_text_snap
    brightness is not more than with snap off (a guard. Snap fixes where a letter starts; a stroke narrower than a window pixel
    stays dim whatever the pixel it lands on, because the glyph's CLUT ramp follows its coverage: not the subject here);
  - snap 0 reproduces the picture the build drew before the setting (the same frame twice with the setting off: the same pixels).
+The menus' layout is pinned to the compressed 4:3 one (menu_edges 0): these checks are about the glyphs, and the equipment list's labels hold the
+view's right edge otherwise, away from the place and the picture the bounds below were measured on.
 --out keeps the frames (game imagery: keep it out of git)."""
 import argparse
 import os
@@ -31,7 +33,7 @@ from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 SIZES = ((1920, 1080), (2560, 1440))
-SETTINGS = "ui_upscale mmpx\nui_text font\nui_text_overlay auto\nui_text_layout line\nwidescreen 1\naa msaa2+fxaa\nmenu_fade original\n"
+SETTINGS = "ui_upscale mmpx\nui_text font\nui_text_overlay auto\nui_text_layout line\nwidescreen 1\naa msaa2+fxaa\nmenu_fade original\nmenu_edges 0\n"
 failures = []
 
 

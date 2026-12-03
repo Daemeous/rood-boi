@@ -143,7 +143,11 @@ specular 0.5); organic: `foliage` (0.7, specular 0.7: leaves, a faint waxy
 sheen, no relief: they are cut-outs), `grass` (0.9, specular 0.6,
 auto_height, bump 0.5), `earth` (0.95, specular 0.7, auto_height, bump
 0.6), `bark` (0.88, specular 0.8, auto_height, bump 1.2: deep furrows),
-`moss` (0.97, specular 0.5, auto_height, bump 0.4).
+`moss` (0.97, specular 0.5, auto_height, bump 0.4); `paper` (0.9, specular 0.6, no auto_height, bump 0: flat printed pages).
+
+The council table's printed pages (zone 20 room 0, the title's attract cutscene; M017-M027) have entries of their own, `paper`:
+the eleven textures of their palette are the pages', and a palette entry for it (flagstone, in a review) gave the print an estimated
+relief. A texture's own entry wins over a palette entry of any layer, so the pages stay flat paper whatever the palette says.
 
 The seeded entries (M001-M011) are provisional (`review: "new"`): wet stone
 in the rain (the manor courtyard 2/0, Snowfly Forest 40/13), a damp cellar

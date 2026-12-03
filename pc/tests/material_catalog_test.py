@@ -37,6 +37,13 @@ def main():
     assert {"wet stone", "worn wood", "polished metal", "glass", "gel", "rough stone", "flagstone", "plaster",
             "cloth"} <= data["presets"].keys()
     assert data["entries"]
+    # The council table's printed pages (zone 20 room 0): their own entries, flat paper: no estimated relief or bump whatever a
+    # palette entry for the pages' palette says (a texture's own entry wins).
+    paper = data["presets"]["paper"]
+    assert not paper.get("auto_height") and paper.get("bump", 1) == 0 and paper["metal"] == 0
+    pages = [e for e in data["entries"] if e.get("preset") == "paper"]
+    assert len(pages) == 11 and all(e["match"].get("key") and e["match"]["clut"] == "a37a2d1390" and e["scope"] == {"room": [20, 0]}
+                                    and not e.get("auto_height") and "bump" not in e for e in pages)
     ids = set()
     for entry in data["entries"]:
         assert entry["id"] not in ids
