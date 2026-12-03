@@ -656,6 +656,11 @@ suites = ["studio_layers_smoke", "material_stack_io", "material_layers_bake", "s
 paths = ["pc/tools/material_agent*", "pc/tools/material_agent_*.json", "pc/tools/material_agent_prompt.md", "pc/tests/material_agent_test.py"]
 suites = ["material_agent"]
 
+# the shipped weapon materials: the tool that plans, runs, re-keys and ships them, and what it ships (entries and flat maps)
+[[rule]]
+paths = ["pc/tools/weapon_materials.py", "pc/assets/materials/*/@m*"]
+suites = ["material_catalog", "material_agent"]
+
 # the channel table and the painter's import: the bake must write what the import writes
 [[rule]]
 paths = ["pc/tools/aseprite/channels.json", "pc/tools/paint_channels.py", "pc/tools/paint_roundtrip.py", "pc/tests/material_layers_bake_test.py"]

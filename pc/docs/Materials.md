@@ -92,6 +92,10 @@ with `pc/tools/check_material_maps.py`) lets only
 only as single-channel grayscale PNGs of at most 256 x 256; every other
 image still fails the publish. References never leave the export folder.
 
+## Shipped weapon materials
+
+`pc/assets/materials/catalog.json` also holds 13,930 entries (`where: weapon_materials`) for every weapon blade and shield in the game materials it comes in: one per texture of a model and palette (`PT-<texture key>-m<model key>-c<palette key>`, `match {key, size, clut}`, `object {models}`), with their maps in `<texture key>/@m<model key>-c<palette key>/{metal,roughness}.png` (26,032 flat, single-channel files, 2.2 MB: a layer's mask times one value, nothing of the texture's brightness or colour). The user's layer wins by entry id and by map file; `find_object_match` indexes entries that name content-keyed models only. How they are made and why they hold no art: `Material_Agent.md`, "Shipped". `check_material_maps.py` and `publish.sh` allow the `@<object>` folder.
+
 ## Roughness and the catalog
 
 `roughness.png` is exactly one 8-bit value per source texel: 0 is mirror

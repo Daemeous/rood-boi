@@ -74,7 +74,7 @@ else
     # No binaries or media: the repo ships code and data files only.
     # Vendored, licensed fonts are the only binaries allowed, and hand-made
     # material maps (pc/docs/Materials.md), which must pass their own check.
-    maps='^pc/assets/materials/[^/]+/[^/]+\.png$'
+    maps='^pc/assets/materials/[^/]+/(@[^/]+/)?[^/]+\.png$'
     allow="^pc/third_party/fonts/[^/]+/[^/]+\.(ttf|otf)$|$maps"
     bins=$(git diff --numstat public main | awk '$1=="-"{print $3}' | grep -vE "$allow" || true)
     media=$(git diff --name-only --diff-filter=AM public main |
@@ -87,7 +87,7 @@ else
     # grayscale only (a texture's own colours, the game's art, never ship).
     added_maps=$(git diff --name-only --diff-filter=AM public main | grep -E "$maps" || true)
     if [ -n "$added_maps" ] && ! python3 pc/tools/check_material_maps.py --rev main $added_maps; then
-        echo "!! material maps must be pc/assets/materials/<key>/<channel>.png, single-channel grayscale" >&2; fail=1
+        echo "!! material maps must be pc/assets/materials/<key>/[@<object>/]<channel>.png, single-channel grayscale" >&2; fail=1
     fi
     [ "$fail" = 0 ] || { echo "leak scan failed; nothing published" >&2; exit 1; }
     echo "leak scan clean"

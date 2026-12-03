@@ -483,6 +483,7 @@ bool export_reference(const std::string& key, int w, int h, const uint8_t* rgba,
  * instances"); the Entry list is derived from the assigned ones. */
 namespace {
 using prefab::Json;
+const char* const GENERATED_WHERE = "weapon_materials"; /* an entry of the shipped catalog with this `where` is generated (pc/tools/weapon_materials.py) */
 
 /* ---- masters ---- */
 const char* const STANDARD = "standard_surface";
@@ -640,6 +641,14 @@ struct CatalogState {
     std::unordered_map<std::string, std::vector<size_t>> by_key, by_clut;
     std::unordered_set<std::string> clut_keys; /* keys some entry names with a palette */
     std::vector<size_t> object_at; /* the entries that are for objects (find_object_match; never in by_key/by_clut) */
+    /* find_object_match's index: an object entry that names only models by content key (10 hex digits) is found by the drawn model's key, the rest
+     * (a group, a polygon, a legacy model id) are scanned: the shipped weapon materials are thousands of entries, a room's polygons ask for each. */
+    std::unordered_map<std::string, std::vector<size_t>> object_by_model;
+    std::vector<size_t> object_scanned;
+    /* The generated entries (the shipped weapon materials: thousands of per-palette texture entries of models): derived apart from the instances so the
+     * editor's lists, the RPC replies and the saves never meet them; found by find_object_match after every other entry (below the user's layer). */
+    std::vector<Entry> generated;
+    std::unordered_map<std::string, std::vector<size_t>> generated_by_model;
     bool object_wide = false; /* an object entry names no texture: every size counts */
     bool palette_clut = false; /* a palette entry with a palette (then every key needs it) */
     std::vector<std::string> problems;
@@ -652,6 +661,7 @@ CatalogState catalog_cache;
  * laid over this copy in memory (pending_list), never by reading the files. */
 struct FileLayer {
     std::vector<Instance> instances;
+    std::vector<Instance> generated; /* the shipped weapon materials (generated(): never an instance, never listed or edited) */
     std::vector<std::string> problems;
     long long shipped_stamp = -1, user_stamp = -1, masters_seen = -3;
     bool stale = true;
@@ -845,7 +855,7 @@ void upsert(std::vector<Instance>& list, const Instance& e)
     if (existing == list.end()) list.push_back(e);
     else *existing = e;
 }
-void read_catalog(const std::string& path, std::vector<Instance>& out, bool user, std::vector<std::string>& problems)
+void read_catalog(const std::string& path, std::vector<Instance>& out, bool user, std::vector<std::string>& problems, std::vector<Instance>* generated = nullptr)
 {
     ++catalog_reads;
     std::string text = read_text(path);
@@ -883,6 +893,7 @@ void read_catalog(const std::string& path, std::vector<Instance>& out, bool user
                 continue;
             }
             e.user = user;
+            if (generated && e.where == GENERATED_WHERE && !e.object.empty() && e.parent.empty()) { generated->push_back(e); continue; }
             auto existing = std::find_if(out.begin(), out.end(), [&](const Instance& old) { return old.id == e.id; });
             if (existing != out.end() && existing->root)
                 problems.push_back(path + ": entry " + e.id + " has a preset's name (the entry wins)");
@@ -983,10 +994,28 @@ void rebuild_catalog()
     }
     cc.palette_entries = cc.palette_clut = false;
     cc.by_key.clear(), cc.by_clut.clear(), cc.clut_keys.clear(), cc.object_at.clear(), cc.object_wide = false;
+    cc.object_by_model.clear(), cc.object_scanned.clear();
+    cc.generated.clear(), cc.generated_by_model.clear();
+    {
+        std::unordered_map<std::string, size_t> g_by_id;
+        for (size_t k = 0; k < file_layer.generated.size(); k++) g_by_id[file_layer.generated[k].id] = k;
+        for (const Instance& i : file_layer.generated) {
+            Entry e; std::string error;
+            if (!derive_entry(file_layer.generated, g_by_id, i, e, &error)) continue;
+            for (const std::string& m : e.object.models) cc.generated_by_model[m].push_back(cc.generated.size());
+            if (e.w > 0) cc.sizes[(e.w - 1) << 8 | (e.h - 1)] = true;
+            if (!e.clut.empty() && !e.key.empty()) cc.clut_keys.insert(e.key);
+            cc.generated.push_back(e);
+        }
+    }
     for (size_t i = 0; i < cc.entries.size(); i++) {
         const Entry& e = cc.entries[i];
         if (!e.object.empty()) { /* for objects: found by find_object_match, never by the texture's own lookup */
             cc.object_at.push_back(i);
+            bool by_content_key = e.object.groups.empty() && e.object.polygons.empty() && !e.object.models.empty();
+            for (const std::string& m : e.object.models) by_content_key = by_content_key && m.size() == 10;
+            if (by_content_key) for (const std::string& m : e.object.models) cc.object_by_model[m].push_back(i);
+            else cc.object_scanned.push_back(i);
             if (e.w > 0) cc.sizes[(e.w - 1) << 8 | (e.h - 1)] = true;
             else cc.object_wide = true;
             if (!e.clut.empty() && e.key.empty()) cc.palette_clut = true;
@@ -1017,8 +1046,8 @@ const std::vector<Entry>& current_catalog()
         if (files) {
             f.stale = false;
             f.shipped_stamp = a, f.user_stamp = b, f.masters_seen = c;
-            f.instances.clear(), f.problems.clear();
-            read_catalog(catalog_path(), f.instances, false, f.problems);
+            f.instances.clear(), f.generated.clear(), f.problems.clear();
+            read_catalog(catalog_path(), f.instances, false, f.problems, &f.generated);
             read_catalog(catalog_user_path(), f.instances, true, f.problems);
         }
     }
@@ -1306,6 +1335,12 @@ bool object_matches(const ObjectRef& r, const ObjectId& o)
     }
     return false;
 }
+static const std::vector<size_t>* by_model_gen(const std::string& model)
+{
+    if (model.empty()) return nullptr;
+    auto found = catalog_cache.generated_by_model.find(model);
+    return found != catalog_cache.generated_by_model.end() ? &found->second : nullptr;
+}
 const Entry* find_object_match(const ObjectId& obj, const std::string& key, int w, int h,
     const std::vector<std::string>& cluts, int zone, int room)
 {
@@ -1316,12 +1351,27 @@ const Entry* find_object_match(const ObjectId& obj, const std::string& key, int 
     };
     /* An entry with a palette of its own wins over one for every palette of the same texture (a weapon's Bronze over its all-materials look);
      * within each kind, the last matching one. */
-    for (int own_palette = 1; own_palette >= 0; own_palette--)
-        for (auto i = catalog_cache.object_at.rbegin(); i != catalog_cache.object_at.rend(); ++i) {
-            const Entry& e = entries[*i];
-            if (e.clut.empty() == (own_palette != 0) || !e.in_scope(zone, room) || !object_matches(e.object, obj)) continue;
+    const std::vector<size_t>* by_model = nullptr;
+    if (!obj.model.empty())
+        if (auto found = catalog_cache.object_by_model.find(obj.model); found != catalog_cache.object_by_model.end()) by_model = &found->second;
+    for (int own_palette = 1; own_palette >= 0; own_palette--) {
+        const Entry* best = nullptr;
+        size_t best_at = 0;
+        auto consider = [&](size_t at) {
+            const Entry& e = entries[at];
+            if ((best && at < best_at) || e.clut.empty() == (own_palette != 0) || !e.in_scope(zone, room) || !object_matches(e.object, obj)) return;
             if (e.key.empty() ? clut_ok(e) && (e.w == 0 || (e.w == w && e.h == h)) : e.key == key && e.w == w && e.h == h && clut_ok(e))
-                return &e;
+                best = &e, best_at = at;
+        };
+        for (size_t at : catalog_cache.object_scanned) consider(at);
+        if (by_model) for (size_t at : *by_model) consider(at);
+        if (best) return best;
+    }
+    /* Last, the generated entries (the shipped weapon materials), a model's by its key and palette: every entry of the catalog and the user's layer wins over them. */
+    if (by_model_gen(obj.model))
+        for (size_t at : *by_model_gen(obj.model)) {
+            const Entry& e = catalog_cache.generated[at];
+            if (e.key == key && e.w == w && e.h == h && clut_ok(e)) return &e;
         }
     return nullptr;
 }
@@ -1330,10 +1380,18 @@ std::string entry_maps_object(const Entry& e)
     /* A texture's entry for an object and one palette keeps its maps in a folder of its own: @m<model>-c<palette key> */
     return e.object.text() + (!e.clut.empty() && !e.key.empty() && !e.object.empty() ? "-c" + e.clut : std::string());
 }
+std::vector<std::pair<int, int>> generated_sizes()
+{
+    current_catalog();
+    std::vector<std::pair<int, int>> out;
+    for (const Entry& e : catalog_cache.generated)
+        if (e.w > 0 && std::find(out.begin(), out.end(), std::make_pair(e.w, e.h)) == out.end()) out.push_back({ e.w, e.h });
+    return out;
+}
 bool catalog_has_objects()
 {
     current_catalog();
-    return !catalog_cache.object_at.empty();
+    return !catalog_cache.object_at.empty() || !catalog_cache.generated.empty();
 }
 bool catalog_needs_clut(const std::string& key)
 {

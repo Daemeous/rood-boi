@@ -213,6 +213,8 @@ bool catalog_has_objects();
 /* Whether any entry names a texture of this size (and so its key is worth
  * hashing), and whether any entry needs the palette's key. */
 bool catalog_has_size(int w, int h);
+/* The texture sizes the generated entries (the shipped weapon materials, `where: weapon_materials`, kept apart from the instances) match. */
+std::vector<std::pair<int, int>> generated_sizes();
 /* Whether any entry matches by palette alone (no key): then every size counts. */
 bool catalog_has_palette_entries();
 /* Whether matching a texture of this key needs its palette's key (an entry

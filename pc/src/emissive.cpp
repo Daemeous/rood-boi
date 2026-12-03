@@ -2784,6 +2784,8 @@ static int emissive_sync_body(int* row0, int* row1)
         for (const materials::Entry& e : materials::catalog_entries())
             if (e.w > 0) /* palette entries: every size (match_use) */
                 sizes.insert((e.w - 1) << 8 | (e.h - 1));
+        for (const auto& wh : materials::generated_sizes()) /* (the shipped weapon materials) */
+            sizes.insert((wh.first - 1) << 8 | (wh.second - 1));
         for (auto& kv : uses)
             kv.second.state = 0;
         marks_changed = params_changed = true;

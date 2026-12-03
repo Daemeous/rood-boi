@@ -3,7 +3,7 @@
 
     material_agent.py inputs WEAPON MATERIAL OUT/        pictures and facts of one weapon in one game material
     material_agent.py ask OUT/ [--model M]               codex exec reads them and writes OUT/plan.json
-    material_agent.py apply OUT/ STAGING/ [--max-metal M] builds the plan's layers in a staging tree and bakes them (Codex layers capped at max_metal)
+    material_agent.py apply OUT/ STAGING/ [--max-metal M] [--flat] builds the plan's layers in a staging tree and bakes them (Codex layers capped at max_metal)
     material_agent.py sheet STAGING/ OUT.png [OUT/...]   before / after contact sheet, each layer's reasons under it
     material_agent.py hints [WEAPON [MATERIAL]]          dry run: the merged hints (no studio, no Codex) for a weapon file id (OBJ/61.WEP) or name, in a material
 
@@ -41,6 +41,8 @@ HINTS = ROOT / "pc/assets/materials/agent-hints.json"
 DEFAULT_MODEL = "gpt-6.1-sol"
 EFFORT = "medium"
 SIZE = 512  # the side of a picture sent to Codex
+SETTLE = float(os.environ.get("ROOD_AGENT_SETTLE", "1.2"))  # seconds the studio's picture settles before a shot (the camera moves wait half as long again)
+CAMERA_WAIT = SETTLE * 0.4
 # The game's material names by number (the weapon file's palette table, pc/src/rood_studio.c material_palette).
 MATERIALS = ["Wood", "Leather", "Bronze", "Iron", "Hagane", "Silver", "Damascus"]
 # (name, camera yaw, elevation): the studio's yaw 90 is where the camera first looks from.
@@ -285,7 +287,7 @@ class Studio:
 
     def shot(self, name=None):
         """The model's picture between the side columns, as an array (the picture settles first)."""
-        time.sleep(1.2)
+        time.sleep(SETTLE)
         p = self.work / "shot.ppm"
         p.unlink(missing_ok=True)
         self.game.call("present_dump", path=str(p))
@@ -695,7 +697,7 @@ def mask_info(layers, masks, numbers, counts):
     return info
 
 
-def apply_values(s, k, preset, values, presets, warnings, name):
+def apply_values(s, k, preset, values, presets, warnings, name, flat=False):
     """A layer's preset then its value overrides, as a plan's layer takes them. A preset's metal and roughness vary by the texture (a range on the layer);
     a value the plan or the hints give is meant as that value, so it takes the attribute's range away: explicit values stay flat, a preset alone varies."""
     if preset and preset not in presets:
@@ -704,6 +706,12 @@ def apply_values(s, k, preset, values, presets, warnings, name):
     if preset:
         s.layers("preset", layer=k, id=preset)
     values = values or {}
+    if flat and preset:  # the shipped form: no variation by the texture's brightness, so no map carries the art's luminance
+        for attr in ("metal", "roughness"):
+            base = presets[preset].get(attr)
+            if values.get(attr) is None and base is not None:
+                s.layers("set", layer=k, attr=attr, flat=float(base), range=None)
+        s.layers("set", layer=k, vary=0, noise=0)
     for attr in ("metal", "roughness", "emissive"):
         if values.get(attr) is not None:
             s.layers("set", layer=k, attr=attr, flat=float(values[attr]), range=None)
@@ -792,11 +800,12 @@ def cmd_inputs(args):
         for name, yaw, elevation in VIEWS:
             s.call(action="camera", frame=True)  # (the fit first: it also puts the yaw back to the default)
             s.call(action="camera", yaw=yaw, elevation=elevation, zoom=1)
-            time.sleep(0.5)
-            box, bbox = model_box(s.shot())
+            time.sleep(CAMERA_WAIT)
+            a0 = s.shot()
+            box, bbox = model_box(a0)
             if box is None:
                 raise SystemExit(f"the {name} picture of the weapon is empty")
-            va = s.shot().shape
+            va = a0.shape
             # zoom so the model fills ~80% of the picture's smaller side, kept inside the picture
             side = max(bbox[2] - bbox[0], bbox[3] - bbox[1])
             zoom = 0.8 * min(va[0], va[1]) / side
@@ -804,10 +813,16 @@ def cmd_inputs(args):
             half = max(bbox[2] - bbox[0], bbox[3] - bbox[1]) / 2
             fit = min(((va[1] / 2 - 30) / (abs(cx) + (bbox[2] - bbox[0]) / 2)), ((va[0] / 2 - 10) / (abs(cy) + (bbox[3] - bbox[1]) / 2)))
             zoom = max(1.0, min(zoom, fit, 6.0))
-            s.call(action="camera", zoom=zoom)
-            time.sleep(0.5)
-            a = s.shot()
-            box, _ = model_box(a)
+            for _ in range(6):  # (a long weapon can leave the picture at the fitted zoom: back off until it is in)
+                s.call(action="camera", zoom=zoom)
+                time.sleep(CAMERA_WAIT)
+                a = s.shot()
+                box, _ = model_box(a)
+                if box is not None:
+                    break
+                zoom = max(zoom * 0.75, 0.2)
+            else:
+                raise SystemExit(f"the {name} picture of the weapon is empty at every zoom")
             frames[name] = (yaw, elevation, zoom, box)
             crop_to(a, box).save(out / f"lit_{name}.png")
         # ---- the flat ID colours: a layer for each colour (its texels), then for each island
@@ -820,7 +835,7 @@ def cmd_inputs(args):
             s.layers("view", view="model", show="id")
             for name, (yaw, elevation, zoom, box) in frames.items():
                 s.call(action="camera", yaw=yaw, elevation=elevation, zoom=zoom)
-                time.sleep(0.5)
+                time.sleep(CAMERA_WAIT)
                 pic = crop_to(s.shot(), box)
                 strip = legend_strip(entries, SIZE, 6 if entries[0][2] is not None else 8)
                 sheet = Image.new("RGB", (SIZE, SIZE + strip.height))
@@ -930,9 +945,18 @@ def cmd_apply(args):
         hint_iter = iter(hmasks)
         cap = args.max_metal if args.max_metal is not None else hint_setting(hints_paths(args.hints), "max_metal")
         plan_masks = []
+        fills = {}
+        if args.fill:
+            taken = {n for n in range(1, len(facts["colours"]) + 1) if hmasks and ((numbers == n) & np.any(hmasks, axis=0)).sum() * 2 >= (numbers == n).sum()}
+            fills = fill_assignments(facts, plan_layers, taken)
+            if fills:
+                warnings.append(f"colours {sorted(fills)} were in no layer: each joined the layer of its nearest colour")
         for k, (source, layer) in enumerate(ordered):
             if source == "codex":
                 mask = layer_mask(layer, numbers, masks)
+                for n, at in fills.items():
+                    if at == k:
+                        mask = mask | (numbers == n)
                 plan_masks.append(mask)
             else:
                 mask = next(hint_iter)
@@ -947,7 +971,10 @@ def cmd_apply(args):
             capped = False
             if source == "codex":  # (hint layers set their own values: not capped)
                 values, capped = cap_metal(layer, presets, cap)
-            preset = apply_values(s, k, layer.get("preset"), values, presets, warnings, layer["name"])
+                if args.no_glow and (values.get("emissive") or 0) > 0:  # a glow is a design decision: only the hints give one
+                    warnings.append(f"layer {layer['name']!r}: Codex's glow (emissive {values['emissive']}) dropped")
+                    values = {**values, "emissive": None, "emissive_rgb": None}
+            preset = apply_values(s, k, layer.get("preset"), values, presets, warnings, layer["name"], flat=args.flat)
             report.append({"name": layer["name"], "source": source, "texels": int(mask.sum()), "preset": preset, "values": values or None, "metal_capped": cap if capped else None, "confidence": layer.get("confidence"),
                            "detail": layer if source == "codex" else {k: v for k, v in layer.items() if k != "texels"}})
         baked = s.layers("bake")["baked"]
@@ -956,7 +983,7 @@ def cmd_apply(args):
     for m in plan_masks + hmasks:
         assigned |= m
     model_texels = int((numbers > 0).sum())
-    listed = sorted({int(c) for layer in plan_layers for c in layer.get("colours") or []}
+    listed = sorted({int(c) for layer in plan_layers for c in layer.get("colours") or []} | set(fills)
                     | {n for n in range(1, len(facts["colours"]) + 1) if hmasks and ((numbers == n) & np.any(hmasks, axis=0)).sum() * 2 >= (numbers == n).sum()})
     missing = [n for n in range(1, len(facts["colours"]) + 1) if n not in listed]
     result = {"weapon": facts["weapon"], "id": facts["id"], "material": facts["material"], "source": str(out), "layers": report, "warnings": warnings,
@@ -966,6 +993,27 @@ def cmd_apply(args):
     print(f"{facts['weapon']} / {facts['material']['name']}: {len(report)} layers baked, {result['assigned_texels']} of {model_texels} model texels assigned"
           + (f", {len(warnings)} warnings" if warnings else "") + f" -> {staging}")
     return 0
+
+
+def fill_assignments(facts, plan_layers, hint_taken):
+    """{colour number: index of the plan layer it joins} for the colours no layer holds (Codex lists the dark and the odd shades under `unclear`): each joins
+    the layer holding the nearest colour (RGB) among those it shares an island with, else among all. Colours a hint layer holds are not touched."""
+    colours = facts["colours"]
+    held = {}
+    for i, l in enumerate(plan_layers):
+        for c in l.get("colours") or []:
+            held.setdefault(int(c), i)
+    out = {}
+    for c in colours:
+        n = c["n"]
+        if n in held or n in hint_taken:
+            continue
+        same = [o for o in colours if o["n"] in held and set(o["islands"]) & set(c["islands"])] or [o for o in colours if o["n"] in held]
+        if not same:
+            continue
+        best = min(same, key=lambda o: sum((a - b) ** 2 for a, b in zip(o["rgb"], c["rgb"])))
+        out[n] = held[best["n"]]
+    return out
 
 
 def shutil_rmtree(path):
@@ -994,7 +1042,7 @@ def render_views(staging, source, item, number, baked, binary):
             f = frames[name]
             s.call(action="camera", frame=True)
             s.call(action="camera", yaw=f["yaw"], elevation=f["elevation"], zoom=f["zoom"])
-            time.sleep(0.5)
+            time.sleep(CAMERA_WAIT)
             pics[name] = crop_to(s.shot(), tuple(f["box"]))
     return pics
 
@@ -1126,6 +1174,9 @@ def main(argv=None):
     p.add_argument("--binary")
     p.add_argument("--max-metal", type=float, help="the most metal a Codex layer gets (default: the hint files' max_metal)")
     p.add_argument("--hints", help="a hints file in place of the shipped and the user's (for max_metal)")
+    p.add_argument("--fill", action="store_true", help="the colours Codex left in no layer join the layer of their nearest colour (among those sharing an island)")
+    p.add_argument("--no-glow", action="store_true", help="drop the glow (emissive) of Codex's layers: only hint layers may glow")
+    p.add_argument("--flat", action="store_true", help="the shipped form: every layer's metal and roughness one flat value (the preset's, or the plan's), nothing varied by the texture's brightness")
     p.set_defaults(fn=cmd_apply)
     p = sub.add_parser("sheet", help="before / after contact sheet of one or more staging trees")
     p.add_argument("paths", nargs="+", help="STAGING... OUT.png")

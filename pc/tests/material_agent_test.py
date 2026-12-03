@@ -187,6 +187,24 @@ def main():
     check([(src, l["name"]) for src, l in order] == [("codex", "a"), ("codex", "b"), ("hint", "h1"), ("hint", "h2")], "the hint layers come after Codex's (on top), in their own order")
     info = ma.mask_info([{"name": "g"}], [numbers == 1], numbers, [int((numbers == n).sum()) for n in range(1, len(colours) + 1)])
     check(info["g"]["colours"] == [1] and info["g"]["texels"] == 27, "a hint mask's colour numbers: the colours mostly inside it")
+    # the shipped form (apply --flat): metal and roughness one flat value each, no range, so no map carries the texture's brightness
+    class Recorder:
+        def __init__(self):
+            self.calls = []
+
+        def layers(self, op, **kw):
+            self.calls.append((op, kw))
+
+    presets = {p["id"]: p for p in ma.preset_list()}
+    rec = Recorder()
+    ma.apply_values(rec, 0, "worn_steel", {"metal": 0.4}, presets, [], "blade", flat=True)
+    sets = {kw["attr"]: kw for op, kw in rec.calls if op == "set" and "attr" in kw}
+    check(sets["roughness"]["flat"] == presets["worn_steel"]["roughness"] and sets["roughness"]["range"] is None and sets["metal"]["flat"] == 0.4 and sets["metal"]["range"] is None,
+          "flat: the preset's roughness and the plan's metal, each with its range taken away")
+    check(("set", {"layer": 0, "vary": 0, "noise": 0}) in rec.calls, "flat: no variation by the texture")
+    rec = Recorder()
+    ma.apply_values(rec, 0, "worn_steel", {}, presets, [], "blade", flat=False)
+    check(not any(kw.get("range", 0) is None for op, kw in rec.calls), "not flat: a preset alone keeps its ranges")
     print("ok" if not failures else f"{len(failures)} failed")
     return 1 if failures else 0
 

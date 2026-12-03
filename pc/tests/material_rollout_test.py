@@ -222,7 +222,7 @@ def main():
     ]}
     new, added, skipped = ma.apply(review, text)
     after = json.loads(new)
-    top = max(int(e["id"][1:]) for e in before["entries"])
+    top = max(int(e["id"][1:]) for e in before["entries"] if e["id"][1:].isdigit())
     check(len(added) == 3 and skipped == 1, f"3 entries added, the shipped one skipped ({len(added)}, {skipped})")
     check([e["id"] for e in added] == [f"M{top + i:03d}" for i in range(1, 4)], f"ids follow the catalog's: "
           f"{[e['id'] for e in added]}")

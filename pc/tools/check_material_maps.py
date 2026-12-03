@@ -4,7 +4,9 @@
     python3 pc/tools/check_material_maps.py [--rev REV] PATH...
 
 Each PATH (repository-relative) under pc/assets/materials/ must be
-<texture key>/<channel>.png: a 10-hex-digit content key, a channel from the
+<texture key>/<channel>.png, or <texture key>/@<object>/<channel>.png for an
+object's own map (a weapon's, `@m<model key>-c<palette key>`): a 10-hex-digit
+content key, a channel from the
 allowed list (pc/src/materials.cpp known_channel), and a single-channel PNG
 (emissive_rgb: an RGB PNG; grayscale, 8 bits or fewer per texel, at most 256 x 256: a hand-made map
 over one texture, never the texture's own colours). The file is read from
@@ -19,7 +21,7 @@ import subprocess
 import sys
 
 ALLOWED = {"emissive", "emissive_rgb", "roughness", "height", "metal"}
-PATTERN = re.compile(r"^pc/assets/materials/([0-9a-f]{10})/([a-z0-9_]+)\.png$")
+PATTERN = re.compile(r"^pc/assets/materials/([0-9a-f]{10})/(?:@([0-9a-fgmp+-]{1,120})/)?([a-z0-9_]+)\.png$")
 
 
 def read(path, rev):
@@ -31,16 +33,16 @@ def read(path, rev):
 def problem(path, data):
     m = PATTERN.match(path)
     if not m:
-        return "not pc/assets/materials/<10-hex-digit texture key>/<channel>.png"
-    if m.group(2) not in ALLOWED:
-        return f"channel {m.group(2)!r} is not one of {sorted(ALLOWED)}"
+        return "not pc/assets/materials/<10-hex-digit texture key>/[@<object>/]<channel>.png"
+    if m.group(3) not in ALLOWED:
+        return f"channel {m.group(3)!r} is not one of {sorted(ALLOWED)}"
     if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
         return "not a PNG"
     width, height, depth, colour = struct.unpack(">IIBB", data[16:26])
-    if colour != (2 if m.group(2) == "emissive_rgb" else 0):
+    if colour != (2 if m.group(3) == "emissive_rgb" else 0):
         kinds = {2: "RGB", 3: "palette", 4: "grayscale + alpha", 6: "RGBA"}
         return (f"{kinds.get(colour, colour)} PNG: a map must be single-channel grayscale "
-                "(import it in the editor, which writes it so)" if m.group(2) != "emissive_rgb" else "an RGB PNG (the glow colour of each texel)")
+                "(import it in the editor, which writes it so)" if m.group(3) != "emissive_rgb" else "an RGB PNG (the glow colour of each texel)")
     if depth > 8:
         return f"{depth} bits per texel (8 at most)"
     if not (0 < width <= 256 and 0 < height <= 256):
