@@ -270,10 +270,10 @@ static void _resetCalloAnimation(void)
         wep = vs_battle_wepModels[_calloSlot * 2 + i];
         if (wep != NULL) {
             if (model->unk0.weaponDrawn) {
-                wep->unk11 = 0x40;
+                wep->scale = 0x40;
                 wep->unk8_4 = 1;
             } else {
-                wep->unk11 = 0;
+                wep->scale = 0;
             }
         }
     }
