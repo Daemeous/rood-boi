@@ -466,6 +466,9 @@ static void _pcHydrateResident(void)
     }
     _decodeImage(sd);
     pc_resident_loaded(_pcLoadPort, _pcLoadFile, &sd->containerData);
+#ifdef VS_BIG_INVENTORY
+    pc_bigbag_loaded(_pcLoadPort, _pcLoadFile);
+#endif
 }
 #endif
 
@@ -501,11 +504,10 @@ static int _applyLoadedSaveFile(int verifyOnly)
     _rMemcpy(&vs_main_settings, &spmcimg[1].settings, sizeof vs_main_settings);
     _rMemcpy(&vs_state_ashleySnapshot, &spmcimg[1].ashleySnapshot, sizeof vs_state_ashleySnapshot);
 #ifdef VS_BIG_INVENTORY
+    /* the first half; the second joins it once the save's container is resident (pc_bigbag_loaded) */
     vs_inventory_load(&vs_main_inventory, &vs_main_inventoryIndices,
         (vs_main_savedInventory_t*)spmcimg[1].inventory,
-        (vs_main_savedInventoryIndices_t*)spmcimg[1].inventoryIndices,
-        /* the container's blocks too: a damaged one leaves the bag's second half empty */
-        _verifySaveChecksums(spmcimg + 1, 92) == 0 ? &spmcimg[1].containerData : NULL);
+        (vs_main_savedInventoryIndices_t*)spmcimg[1].inventoryIndices);
 #else
     _rMemcpy(&vs_main_inventory, spmcimg[1].inventory, sizeof vs_main_inventory);
     _rMemcpy(
@@ -631,9 +633,10 @@ static void _packageGameSaveData(int targetFile)
         void* scratch =
             vs_main_allocHeapR(sizeof vs_main_inventory + sizeof vs_main_inventoryIndices);
         vs_inventory_save((vs_main_savedInventory_t*)savedata->inventory,
-            (vs_main_savedInventoryIndices_t*)savedata->inventoryIndices, &savedata->containerData,
-            (u_char*)savedata->stateFlags, &vs_main_inventory, &vs_main_inventoryIndices,
-            scratch);
+            (vs_main_savedInventoryIndices_t*)savedata->inventoryIndices, (u_char*)savedata->stateFlags,
+            &vs_main_inventory, &vs_main_inventoryIndices, scratch);
+        /* this save carries the old slot's container: the second half is in the bag file only */
+        pc_bigbag_save_prepare(scratch, (char*)scratch + sizeof vs_main_inventory, NULL);
         vs_main_freeHeapR(scratch);
     }
 #endif
@@ -822,6 +825,9 @@ static int _saveFile(int portFile)
             errors = (renameErrors >> 4);
             break;
         }
+#ifdef VS_BIG_INVENTORY
+        pc_bigbag_saved(port != 0, file);
+#endif
         return 1;
     }
     return errors == 3 ? -1 : 0;

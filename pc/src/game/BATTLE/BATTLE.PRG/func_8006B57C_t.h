@@ -176,41 +176,11 @@ typedef struct {
 #define VS_INVENTORY_ARMOR (16 * VS_INVENTORY_SCALE)
 #define VS_INVENTORY_GEMS (48 * VS_INVENTORY_SCALE)
 #define VS_INVENTORY_MISC 64
-/* Where the bigger bag's extra half is saved (mod/inventory.h): VS_BIG_INVENTORY is
- * VS_BIG_INVENTORY_CONTAINER (all of it in the container's last slots, so any game that loads
- * the save finds those items in its container) or VS_BIG_INVENTORY_SPARE (weapons, shields and
- * blades in save space the game never uses, the rest in the container). The container keeps
- * the slots the bag doesn't use. */
+/* Where the bigger bag's extra half is saved (mod/inventory.h, pc/src/bigbag.h): VS_BIG_INVENTORY is
+ * VS_BIG_INVENTORY_CONTAINER (the PC's storage container and a file beside the card) or
+ * VS_BIG_INVENTORY_SPARE (save space the game never uses: not written). */
 #define VS_BIG_INVENTORY_CONTAINER 1
 #define VS_BIG_INVENTORY_SPARE 2
-#ifdef VS_BIG_INVENTORY
-#define VS_CONTAINER_BAG_GRIPS 16
-#define VS_CONTAINER_BAG_ARMOR 16
-#define VS_CONTAINER_BAG_GEMS 48
-#if VS_BIG_INVENTORY == VS_BIG_INVENTORY_SPARE
-#define VS_CONTAINER_BAG_WEAPONS 0
-#define VS_CONTAINER_BAG_SHIELDS 0
-#define VS_CONTAINER_BAG_BLADES 0
-#else
-#define VS_CONTAINER_BAG_WEAPONS 8
-#define VS_CONTAINER_BAG_SHIELDS 8
-#define VS_CONTAINER_BAG_BLADES 16
-#endif
-#else
-#define VS_CONTAINER_BAG_WEAPONS 0
-#define VS_CONTAINER_BAG_SHIELDS 0
-#define VS_CONTAINER_BAG_BLADES 0
-#define VS_CONTAINER_BAG_GRIPS 0
-#define VS_CONTAINER_BAG_ARMOR 0
-#define VS_CONTAINER_BAG_GEMS 0
-#endif
-/* How many items the container may hold per category */
-#define VS_CONTAINER_WEAPONS (32 - VS_CONTAINER_BAG_WEAPONS)
-#define VS_CONTAINER_SHIELDS (32 - VS_CONTAINER_BAG_SHIELDS)
-#define VS_CONTAINER_BLADES (64 - VS_CONTAINER_BAG_BLADES)
-#define VS_CONTAINER_GRIPS (64 - VS_CONTAINER_BAG_GRIPS)
-#define VS_CONTAINER_ARMOR (64 - VS_CONTAINER_BAG_ARMOR)
-#define VS_CONTAINER_GEMS (192 - VS_CONTAINER_BAG_GEMS)
 
 /* The longest list the item menus show (misc, or the gems when doubled) */
 #define VS_INVENTORY_MAX_ROWS (VS_INVENTORY_GEMS > VS_INVENTORY_MISC ? VS_INVENTORY_GEMS : VS_INVENTORY_MISC)
