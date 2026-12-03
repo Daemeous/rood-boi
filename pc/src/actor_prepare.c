@@ -139,6 +139,15 @@ int pc_weapon_pose_state(const void* weapon, pc_nm_weapon_pose* pose)
     return 0;
 }
 
+/* The column the loader added to a loaded weapon record's texture coordinates ((slot & 1) * 64: pc_nm_weapon_texture_slot), 0 for any other model. */
+int pc_weapon_texture_column(const void* weapon)
+{
+    for (int slot = 0; slot < 20; slot++)
+        if (vs_battle_wepModels[slot] && (const void*)vs_battle_wepModels[slot] == weapon)
+            return (slot & 1) * 64;
+    return 0;
+}
+
 void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
 {
     D_800F4538_t* actor = actorData;

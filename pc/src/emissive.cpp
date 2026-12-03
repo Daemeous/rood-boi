@@ -310,6 +310,57 @@ std::string clut_key(unsigned tpage, unsigned clut)
     return hex;
 }
 
+/* How much of a 256-colour CLUT a texture really uses: the highest palette index of any texel in the box, plus one (0 for any other depth).
+ * A model's palette is a few dozen entries laid in a 256-wide CLUT row; the rest of the row is whatever the game keeps next to it (an actor's
+ * shield palette, another model's) and zeros in the studio, so only the used entries say which palette it is. */
+int palette_extent(unsigned tpage, unsigned clut, const uint8_t box[4])
+{
+    if (((tpage >> 7) & 3) != 1)
+        return 0;
+    pc_tex_view view = emissive_view();
+    if (!view.image)
+        return 0;
+    int b[4] = { box[0], box[1], box[2], box[3] };
+    pc_tex_sampling s = sampling_of(view, tpage, clut, b);
+    int width = b[2] - b[0] + 1, height = b[3] - b[1] + 1;
+    if (width <= 0 || height <= 0)
+        return 0;
+    std::vector<uint16_t> indices((size_t)width * (size_t)height);
+    indices.resize(pc_tex_box_indices(view, &s, indices.data(), indices.size()));
+    unsigned most = 0;
+    for (uint16_t i : indices)
+        most = i > most ? i : most;
+    return (int)most + 1;
+}
+/* The palette key of a model's palette (what object entries name in `clut`): the key of its first `extent` colours (palette_extent: the most
+ * any texture of the model uses), the same whether the model is shown alone or drawn in a room beside other palettes. Without an extent, or
+ * at another depth than 256 colours, the CLUT's own key (clut_key). */
+std::string object_palette_key(unsigned tpage, unsigned clut, int extent)
+{
+    if (((tpage >> 7) & 3) != 1 || extent <= 0 || extent >= 256)
+        return clut_key(tpage, clut);
+    pc_tex_view view = emissive_view();
+    static const int whole[4] = { 0, 0, 255, 255 };
+    pc_tex_sampling s = sampling_of(view, tpage, clut, whole);
+    std::array<uint32_t, 8> at = { 3, s.palette.id, (uint32_t)extent, 0, 0, 0, 0, 0 };
+    std::string cached;
+    if (view.versions && s.palette.version && memo_get(at, s, true, &cached))
+        return cached;
+    uint16_t colours[256] = {};
+    if (view.image)
+        pc_tex_palette_colours(view, &s, colours, 256);
+    Md5 m;
+    for (int i = 0; i < extent; i++) {
+        uint8_t b[2] = { (uint8_t)colours[i], (uint8_t)(colours[i] >> 8) };
+        m.add(b, 2);
+    }
+    char hex[11];
+    m.hex(hex, 10);
+    if (view.versions && s.palette.version)
+        memo_put(at, s, hex);
+    return hex;
+}
+
 /* ---------------------------------------------------------------- catalog */
 
 namespace {
@@ -2495,11 +2546,13 @@ struct VariantBlock {
     std::vector<uint8_t> cells; /* w * h * PC_MATERIAL_PLANES, as a stamp's */
 };
 /* The palette keys a use's entry lookup reads (as resolve_material). */
-std::vector<std::string> use_palette_keys(const Use& u)
+std::vector<std::string> use_palette_keys(const Use& u, int extent = 0)
 {
     std::vector<std::string> cluts;
     if (!materials::catalog_needs_clut(u.key))
         return cluts;
+    if (extent > 0) /* a model's palette: the colours its textures use (object_palette_key), the key the studio gives it too */
+        cluts.push_back(object_palette_key(u.page, u.clut, extent));
     std::vector<uint16_t> clut = use_clut(u);
     const PaletteKey& k = palette_key(u, clut);
     cluts.push_back(k.key);
@@ -2538,6 +2591,24 @@ static void rebuild_variants()
             for (uint64_t ik : mi->second)
                 if (!over && (uint32_t)ik != 0xffffffffu)
                     over = true, over_page = (unsigned)(ik >> 16) & 0xffff, over_clut = (unsigned)ik & 0xffff;
+        /* A model's palettes are told by the colours its textures use (object_palette_key): per (page, CLUT), the most any of its textures index. */
+        std::map<uint32_t, int> extents;
+        if (info.kind == SURFACE_MODEL) {
+            std::unordered_set<uint64_t> counted;
+            for (int i = 0; i < n; i++) {
+                unsigned page, clut;
+                unsigned char box[4];
+                if (!render_mesh_polygon_texture(kv.first, i, &page, &clut, box))
+                    continue;
+                if (over)
+                    page = (page | over_page) & 0x19f, clut = (over_clut + clut) & 0xffff;
+                uint64_t k = use_key(page, clut, box);
+                if (uses.find(k) == uses.end() || !counted.insert(k).second)
+                    continue;
+                int& most = extents[(uint32_t)((page >> 7) & 3) << 16 | clut];
+                most = std::max(most, palette_extent(page, clut, box));
+            }
+        }
         for (int i = 0; i < n; i++) {
             unsigned page, clut;
             unsigned char box[4];
@@ -2565,7 +2636,8 @@ static void rebuild_variants()
                 }
             }
             int w = u.box[2] - u.box[0] + 1, h = u.box[3] - u.box[1] + 1;
-            const materials::Entry* e = materials::find_object_match(id, u.key, w, h, use_palette_keys(u), zone, room);
+            const materials::Entry* e = materials::find_object_match(id, u.key, w, h,
+                use_palette_keys(u, extents[(uint32_t)((page >> 7) & 3) << 16 | clut]), zone, room);
             if (!e)
                 continue;
             auto key = std::make_pair(e->id, k);

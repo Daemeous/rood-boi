@@ -2725,6 +2725,7 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
         if (row[2] == out->key)
             out->legacy = row[1];
     const std::vector<emissive::UseInfo>& uses = capture_uses();
+    std::map<std::pair<int, int>, int> extents; /* (page, palette) -> the palette entries the textures drawn with it index (a model's palette key) */
     for (const studio_locate::Tri& t : capture.tris) {
         char key[16];
         if (t.mesh >= capture.meshes || !capture.keys[t.mesh])
@@ -2759,6 +2760,8 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
             page->tris.push_back(uv);
         if (!best)
             continue;
+        int& most = extents[{ t.page, t.clut }];
+        most = std::max(most, emissive::palette_extent(best->page, best->clut, best->box));
         bool known = false;
         for (const auto& s : page->slices)
             known |= s.key == best->key && s.box[0] == best->box[0] && s.box[1] == best->box[1];
@@ -2770,7 +2773,7 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
     for (auto& ps : out->pages)
         for (const emissive::UseInfo& u : uses)
             if (ps.palette.empty() && (int)(u.page & 31) == ps.page && (int)u.clut == ps.clut && !u.key.empty())
-                ps.palette = emissive::clut_key(u.page, u.clut);
+                ps.palette = emissive::object_palette_key(u.page, u.clut, extents[{ ps.page, ps.clut }]);
     for (const auto& ps : out->pages) {
         if (ps.slices.empty())
             continue;

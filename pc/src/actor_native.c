@@ -63,6 +63,7 @@ extern int pc_dev_actor_body_of(const void* p) __attribute__((weak));
 extern int pc_actor_pose_state(const void* object, pc_nm_actor_pose* state) __attribute__((weak));
 /* actor_prepare.c: the pose state of a loaded weapon's record (0: not a weapon's record). */
 extern int pc_weapon_pose_state(const void* weapon, pc_nm_weapon_pose* pose) __attribute__((weak));
+extern int pc_weapon_texture_column(const void* weapon) __attribute__((weak)); /* actor_prepare.c */
 /* editor_inspect.cpp: which actor slot a model mesh was drawn for (-1: none known). */
 extern void pc_inspect_model_actor(uint32_t mesh, int slot) __attribute__((weak));
 
@@ -299,7 +300,8 @@ static model_mesh* mesh_for(const void* object, const void* model, int kind, uin
     c->hash = hash;
     c->used = serial;
     if (words)
-        c->key = pc_model_content_key(kind, obj, m.groups, m.group_count, m.vertices, m.vertex_count, (const unsigned*)model, m.records, m.counts);
+        c->key = pc_model_content_key(kind, obj, m.groups, m.group_count, m.vertices, m.vertex_count, (const unsigned*)model, m.records, m.counts,
+            pc_weapon_texture_column ? pc_weapon_texture_column(object) : 0);
     if (!words && (m.counts[0] || m.counts[1] || m.counts[2])) {
         static int logged;
         if (logged++ < 8)

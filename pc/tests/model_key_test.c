@@ -35,9 +35,20 @@ static void make(Model* m, unsigned seed, int v0)
     r[6] = (unsigned)(4 | ((v0 + 1) << 8)) | (unsigned)((5 | ((v0 + 2) << 8)) << 16);
     r[7] = (unsigned)(6 | ((v0 + 40) << 8)) | (unsigned)((7 | ((v0 + 50) << 8)) << 16);
 }
-static unsigned long long key(const Model* m)
+static unsigned long long key_slot(const Model* m, int u_add)
 {
-    return pc_model_content_key(1, m->obj, m->groups, 1, &m->vertices[0][0], 3, m->group_counts, m->records, m->counts);
+    return pc_model_content_key(1, m->obj, m->groups, 1, &m->vertices[0][0], 3, m->group_counts, m->records, m->counts, u_add);
+}
+static unsigned long long key(const Model* m) { return key_slot(m, 0); }
+/* The loader's column of an odd weapon slot: `du` added to every u of the records. */
+static void add_columns(Model* m, unsigned du)
+{
+    static const struct { int word, high_only; } lanes[] = { { 5, 0 }, { 1, 1 }, { 12, 0 }, { 13, 0 } };
+    for (unsigned i = 0; i < sizeof lanes / sizeof *lanes; i++) {
+        if (!lanes[i].high_only)
+            m->records[lanes[i].word] += du;
+        m->records[lanes[i].word] += du << 16;
+    }
 }
 
 int main(void)
@@ -50,6 +61,10 @@ int main(void)
         make(&b, 5, 0x40 * page + 0x00);
         assert(key(&b) == k);
     }
+    make(&b, 5, 0); /* the same model in an odd weapon slot (a shield's): its columns + 64, the key takes them out */
+    add_columns(&b, 64);
+    assert(key(&b) != k);
+    assert(key_slot(&b, 64) == k);
     make(&b, 5, 0);
     b.records[5] ^= 1; /* a U changed */
     assert(key(&b) != k);

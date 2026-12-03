@@ -455,6 +455,11 @@ def suites(args, mode="egl"):
                        "only, the file keeps `object`, groups without a room are refused",
                   sources=[TESTS / "material_object_smoke.py", ROOT / "pc/src/materials.cpp",
                            ROOT / "pc/src/material_instances.cpp", ROOT / "pc/src/material_editor.cpp"]),
+            Suite("weapon_held_smoke", [PY, str(TESTS / "weapon_held_smoke.py"), "--card", str(args.save)], 600,
+                  note="the shipped weapon materials apply in play: the card's weapon and shield in battle mode, then a Short Sword and a Tower Shield in "
+                       "Hagane (the weapon slots' swap) carry variants of the shipped entries, and the model studio gives the same model and palette keys",
+                  sources=[TESTS / "weapon_held_smoke.py", ROOT / "pc/src/model_key.c", ROOT / "pc/src/emissive.cpp", ROOT / "pc/src/studio.cpp",
+                           ROOT / "pc/src/actor_prepare.c", ROOT / "pc/tools/weapon_materials.py", ROOT / "pc/assets/materials/catalog.json"]),
             Suite("paint_roundtrip_smoke", [PY, str(TESTS / "paint_roundtrip_smoke.py"), "--card", str(args.save)], 900,
                   note="the paint round trip: the room as a glTF per object, imported unpainted writes nothing, one texel painted metal lands "
                        "on one object, painting while the game runs shows without a reload, maps found by name",

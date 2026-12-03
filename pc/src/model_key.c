@@ -36,7 +36,7 @@ static int uv_lanes(int colored, int quad, int word[4], int half[4])
 }
 
 uint64_t pc_model_content_key(int kind, const unsigned char* obj, const unsigned* groups, unsigned group_count, const short* vertices,
-    unsigned vertex_count, const unsigned* group_counts, const unsigned* records, const unsigned short counts[3])
+    unsigned vertex_count, const unsigned* group_counts, const unsigned* records, const unsigned short counts[3], int u_add)
 {
     int colored = kind == 1 || kind == 3;
     uint64_t h = (14695981039346656037ull ^ (unsigned)kind) * FNV64;
@@ -74,7 +74,7 @@ uint64_t pc_model_content_key(int kind, const unsigned char* obj, const unsigned
                 int u = (int)(lane & 255), v = (int)(lane >> 8);
                 if (ref < 0)
                     ref = v & 0xC0;
-                unsigned moved = (unsigned)u | (unsigned)((v - ref) & 255) << 8;
+                unsigned moved = (unsigned)((u - u_add) & 255) | (unsigned)((v - ref) & 255) << 8;
                 w[lw[k]] = (w[lw[k]] & ~(0xffffu << shift)) | (moved << shift);
             }
             h = mix_words(h, w, n);

@@ -361,8 +361,9 @@ uint64_t pc_nm_content_key(const pc_nm_model* m, int u_add, int v_add)
 {
     unsigned short counts[3] = { (unsigned short)m->counts[0], (unsigned short)m->counts[1], (unsigned short)m->counts[2] };
     uint32_t* records = fixed_records(m, u_add, v_add);
+    pc_nm_weapon_pose pose;
     uint64_t key = pc_model_content_key(m->kind + (m->grouped ? 2 : 0), m->object_head, m->group_words, (unsigned)m->groups, &m->vertex[0][0],
-        (unsigned)m->vertices, m->model_head, records, counts);
+        (unsigned)m->vertices, m->model_head, records, counts, pc_nm_weapon_pose_of(m, &pose) >= 0 ? u_add : 0); /* (a weapon's slot column is not its) */
     free(records);
     return key;
 }

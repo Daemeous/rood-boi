@@ -451,7 +451,7 @@ paths = ["pc/src/emissive*", "pc/assets/emissive/*", "pc/assets/materials/*", "p
 suites = ["emissive_smoke", "emissive_colour_map_smoke", "emissive_entries_smoke", "emissive_tools_smoke", "emissive_metadata", "editor_selection_smoke", "editor_undo_smoke",
           "editor_schema_smoke", "editor_inspect_smoke", "material_smoke", "material_relief_smoke", "material_survey_smoke",
           "material_catalog", "material_instances_smoke", "material_palette_anim_smoke",
-          "emissive_palette_anim_smoke", "material_key_light_smoke"]
+          "emissive_palette_anim_smoke", "material_key_light_smoke", "weapon_held_smoke"]
 
 # Shader hot reload (pc/docs/Vulkan_Renderer.md "Hot reload"): the in-process compiler.
 [[rule]]
@@ -659,7 +659,12 @@ suites = ["material_agent"]
 # the shipped weapon materials: the tool that plans, runs, re-keys and ships them, and what it ships (entries and flat maps)
 [[rule]]
 paths = ["pc/tools/weapon_materials.py", "pc/assets/materials/*/@m*"]
-suites = ["material_catalog", "material_agent"]
+suites = ["material_catalog", "material_agent", "weapon_held_smoke"]
+
+# what makes the shipped weapon materials match the weapon in play: the model's key and the palette's (the studio and the game give the same ones)
+[[rule]]
+paths = ["pc/src/model_key.*", "pc/src/actor_prepare.c", "pc/src/native_model/native_model.c", "pc/tests/weapon_held_smoke.py"]
+suites = ["weapon_held_smoke", "model_key_smoke", "ctest"]
 
 # the channel table and the painter's import: the bake must write what the import writes
 [[rule]]

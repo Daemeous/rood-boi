@@ -130,6 +130,8 @@ std::vector<uint16_t> clut_colours(unsigned tpage, unsigned clut); /* a CLUT's c
 uint16_t texel(unsigned u, unsigned v, unsigned tpage, unsigned clut, unsigned* index);
 std::string content_key(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1);
 std::string clut_key(unsigned tpage, unsigned clut);
+int palette_extent(unsigned tpage, unsigned clut, const uint8_t box[4]); /* the palette entries a texture's texels index (256 colours; else 0) */
+std::string object_palette_key(unsigned tpage, unsigned clut, int extent); /* a model's palette key: its first `extent` colours (clut_key without one) */
 const std::vector<UseInfo> use_list(bool compute_keys);
 int marked_use_count();
 int marked_cell_count();
