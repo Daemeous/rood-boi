@@ -59,7 +59,7 @@ extern int pc_photo_history_take_stick(int which, unsigned vsync, float v[2], in
 /* The left stick (-1..1, down +y): the RPC's hold, else the gamepad. While the photo mode has the input its camera is
  * the stick's. A render that replays the lead's frames (photo.cpp) reads the stick as it was read live at each vsync.
  * One that has no lead (the hold was asked while the RPC held the game) runs from the held moment instead, and would
- * walk Ashley and run her stride at the stick's pace, camera step after step: it sees the stick as the last live frame
+ * walk Ashley and run his stride at the stick's pace, camera step after step: it sees the stick as the last live frame
  * read it (frozen at capture), and her pose is the one play would draw next, at the blend fraction she was last drawn at. */
 static void stick(float out[2])
 {

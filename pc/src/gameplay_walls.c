@@ -5,7 +5,7 @@
  * camera's three bits (vs_render_drawRoomGeometry), whether or not the group stands
  * between the camera and Ashley. Rooms that are not a simple box then lose
  * walls that block nothing: a wall behind crates leaves black void, a wall
- * beside Ashley is not drawn while she walks into it. With gameplay_walls 1
+ * beside Ashley is not drawn while he walks into it. With gameplay_walls 1
  * ("smart") vs_render_drawRoomGeometry asks here about each group the mask leaves out
  * and draws it unless it gets in the way:
  *
@@ -16,7 +16,7 @@
  *   groups the game's own test keeps forming the "base" picture;
  * - a masked group (not a black shell, not hidden by the room's flags)
  *   *occludes* when a front face of it lies in the focus region nearer
- *   than the focus: Ashley's body, a capsule from her feet to her head
+ *   than the focus: Ashley's body, a capsule from his feet to his head
  *   widened by gameplay_walls_radius (and in battle the camera's target, a
  *   sphere), projected on the screen; or when more than a few of its
  *   cells would be seen (over the base picture or over void) more than 96

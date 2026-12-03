@@ -1904,7 +1904,7 @@ static void draw_packet(void* data, int chain);
  * unk4 - 12, unk8 = ot + 2). So a primitive in a front slot is 2D however
  * its vertices fall: the projection log (narrowed_2d) matches any pixel the
  * GTE projected to this frame, and with a model on screen (the menus'
- * Ashley) a menu's lines and bars landed on her vertices often enough that
+ * Ashley) a menu's lines and bars landed on his vertices often enough that
  * pieces of them were taken for 3D and drawn uncompressed in widescreen
  * (bars came apart, slivers beside the screen). ot_scene: that base when
  * the ordering table being drawn has it (it lies below the table's last

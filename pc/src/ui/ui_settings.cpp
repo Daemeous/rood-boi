@@ -407,7 +407,7 @@ void build()
         // Occlusion in play (occlusion.h): both looks (it is the 3D view's).
         static const char* const occlusion[] = {"Off", "Fade", "Fade + silhouettes", "Silhouettes"};
         g.push_back(choice("occlusion", "See-through walls",
-            "Walls and props between the camera and Ashley (in battle also her target and the enemies near her) fade "
+            "Walls and props between the camera and Ashley (in battle also his target and the enemies near him) fade "
             "in a soft circle around her while they hide her. Silhouettes: what still hides a character shows its "
             "shape faintly. Off: as the PS1 drew them. To preview it here, stand behind something first.",
             &pc_occlusion, occlusion, 4)
@@ -423,7 +423,7 @@ void build()
             &pc_occlusion_visibility, 0, 0.9f, 0.05f, "%.2f")
                         .grey(fades));
         g.push_back(fslider("occlusion_radius", "See-through size",
-            "How wide the see-through circle is around Ashley (world units at her; larger enemies get larger ones).",
+            "How wide the see-through circle is around Ashley (world units at him; larger enemies get larger ones).",
             &pc_occlusion_radius, 32, 320, 8, "%.0f")
                         .grey(fades));
         g.push_back(fslider("occlusion_softness", "See-through softness",
@@ -733,12 +733,12 @@ void build()
         &pc_analog_dead_zone, 0, 60, "%d%%")
                     .grey(need_analog));
     c.push_back(toggle("analog_pace", "Pressure sets speed",
-        "How hard the stick is pushed is how fast Ashley goes, and her stride keeps pace. Off: the original's two "
+        "How hard the stick is pushed is how fast Ashley goes, and his stride keeps pace. Off: the original's two "
         "paces, a walk and a run.",
         &pc_analog_pace)
                     .grey(need_analog));
     c.push_back(islider("analog_run", "Analog run from",
-        "With two paces: the stick's travel at which Ashley runs; below it she walks (the pace R2 held gives).",
+        "With two paces: the stick's travel at which Ashley runs; below it he walks (the pace R2 held gives).",
         &pc_analog_run, 10, 100, "%d%%")
                     .grey(need_analog));
     c.push_back(islider("analog_curve", "Analog pressure curve",
@@ -851,7 +851,7 @@ void build()
         &pc_qol_skip_charging_name, 0, 2, 0.1f, "%.1f s")
                     .grey([](const Row&) -> const char* { return pc_qol_skip_charging ? nullptr : "Needs Battle charging"; }));
     p.push_back(fslider("qol_skip_charging_hold_mine", "Skip: my wind-up",
-        "How much of Ashley's own charging still plays before the skip, in seconds, once the camera reaches her. "
+        "How much of Ashley's own charging still plays before the skip, in seconds, once the camera reaches him. "
         "0 skips it all; never longer than the original's.",
         &pc_qol_skip_charging_hold_mine, 0, 1.5f, 0.05f, "%.2f s")
                     .grey([](const Row&) -> const char* { return pc_qol_skip_charging ? nullptr : "Needs Battle charging"; }));

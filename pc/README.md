@@ -940,7 +940,7 @@ knows pixels, so screen furniture never counts as projected: the battle
 code links its menus and HUD in the ordering table's slots in front of the
 scene's (the scratchpad's OT pointer, `ot + 18`), and a primitive there is
 2D however its vertices fall (`boot_runtime.c` `ot_front`; with the menu's
-Ashley on screen, menu lines and bars landing on her vertices were drawn
+Ashley on screen, menu lines and bars landing on his vertices were drawn
 uncompressed: stat bars came apart and header bands left slivers beside the
 screen; a battle number's digit landing on an enemy's vertices jumped about
 180 pixels aside for that frame). RPC `render_stats` `narrowed_triangles` counts what was drawn as
@@ -1111,7 +1111,7 @@ camera's return; while targeting it is the targeted actor (the body part the
 camera turns to). Which situation follows whom is data, the post fields
 `dof_subject_others` (an enemy's action: `actor`, `target`, `look_at`,
 `ashley`), `dof_subject_ashley` (Ashley's action, the same choices),
-`dof_subject_keep_ashley` (an enemy's action aimed at Ashley keeps her; off)
+`dof_subject_keep_ashley` (an enemy's action aimed at Ashley keeps him; off), `dof_subject_hold_ashley` (a handover to a zone that holds him keeps him sharp on the way; on)
 and `dof_subject_targeting` (`target`, `ashley`), so presets, rooms and the
 user can change them (`post_dof_subject_*` in the settings). The focus eases
 to a new subject over `dof_subject_speed` seconds (0.4), and falls back to
@@ -1381,7 +1381,7 @@ keys below, RPC `graphics`) chooses:
 | `gameplay_walls_radius` | 64 | world units around Ashley's body a wall must keep clear of |
 | `gameplay_walls_fade_out`, `gameplay_walls_fade_in` | 4, 7 | game frames a wall takes to fade out when it gets in the way, and to come back |
 | `gameplay_walls_clear` | 10 | game frames a wall must stay clear of a slightly wider region before it stops counting as in the way (no flicker) |
-| `occlusion` | `fade` | see-through walls (Option page Graphics, "See-through walls"; `pc/docs/Native_Rendering.md` "Occlusion"): `off`; `fade`: what stands between the camera and a subject (Ashley; in battle the target, the action's actors, enemies near her) and hides it is dithered away in a soft ellipse around the subject, eased; `fade_silhouette`: also the subject's still hidden pixels as a faint tinted silhouette; `silhouette`: silhouettes only. Both looks (it is the 3D view's); cutscenes and the editor's free camera keep the original |
+| `occlusion` | `fade` | see-through walls (Option page Graphics, "See-through walls"; `pc/docs/Native_Rendering.md` "Occlusion"): `off`; `fade`: what stands between the camera and a subject (Ashley; in battle the target, the action's actors, enemies near him) and hides it is dithered away in a soft ellipse around the subject, eased; `fade_silhouette`: also the subject's still hidden pixels as a faint tinted silhouette; `silhouette`: silhouettes only. Both looks (it is the 3D view's); cutscenes and the editor's free camera keep the original |
 | `occlusion_visibility` | 0.35 | share of a faded occluder's pixels kept at the ellipse's middle |
 | `occlusion_radius`, `occlusion_aspect`, `occlusion_softness` | 96, 1.3, 0.45 | the ellipse: half width at the subject (world units, scaled with an enemy's size), height / width, share of the radius the falloff to solid takes |
 | `occlusion_ease`, `occlusion_hold` | 0.2, 0.25 | seconds a fade takes in or out; seconds a subject still counts as hidden after its rays clear (no flicker at an edge) |
@@ -2121,7 +2121,7 @@ where it checks doors (`src/BATTLE/BATTLE.PRG/146C.c`, a hook under
 `ROOD_PC`; game side `pc/src/room_warp.c`) and starts the game's own door
 transition (`vs_field_beginRoomTransition` within a zone, `vs_field_beginZoneTransition` across zones,
 which loads the other zone file first) with a door record taken from a real
-door into the target room, so Ashley arrives where that door puts her, from
+door into the target room, so Ashley arrives where that door puts him, from
 any room. The editor stays open; the free camera and the pause come back
 after the fade-in. While the room loads (a second hook in `vs_field_finishRoomLoad`)
 the warp leaves its enemies out and its scripts unrun by default (toggles:
@@ -2703,7 +2703,8 @@ what limits a full run.
 | `golden_frames` | fixed scenes and camera poses against reference frames |
 | `transition_fade_smoke` | room transitions (a door in the card's zone, another zone): the fade darkens the lit picture monotonically to black and back, lit until black, the 3D keeping its depth (needs `pc/save/card1.mcd`) |
 | `title_fade_smoke` | the title's fade after Continue (New Game without a card) against the software rasteriser frame by frame: in 4:3 no black box over the menu and the backdrop fades; in 16:9 the brightness follows the original's |
-| `dof_subject_smoke` | depth of field on the camera subject (the default): Ashley in the field (identical to On Ashley), in zone 48 room 10 an enemy's caster from its wind-up (the focus eased there, its chest depth during the cast, its pixels sharper than with focus on Ashley), Ashley again after; `dof_subject_keep_ashley` keeps her; the targeted actor while targeting (zone 9 room 18); needs the test card |
+| `dof_subject_smoke` | depth of field on the camera subject (the default): Ashley in the field (identical to On Ashley), in zone 48 room 10 an enemy's caster from its wind-up (the focus eased there, its chest depth during the cast, its pixels sharper than with focus on Ashley), Ashley again after; `dof_subject_keep_ashley` keeps him; the targeted actor while targeting (zone 9 room 18); needs the test card |
+| `dof_handover_smoke` | depth of field handovers keep Ashley sharp: on every image of his attack (zone 9 room 18, from the action's first image to 1.5 s after the camera's return) and of an enemy's action returning to him (zone 48 room 10, single plane on the caster) his chest depth is inside the in-focus zone (blur on him under 0.1 px); `dof_subject_hold_ashley` off brings the soft return back |
 | `post_smoke` | the post stack: each effect changes the 3D as it should and leaves the 2D/UI exact, defaults neutral, presets, profile save/load, a room item, blending, auto exposure, the convolution bloom (Vulkan); depth of field stays off on the title, in the attract demo, the opening (a cutscene) and a field menu (field play needs `pc/save/card1.mcd`) |
 | `camera_stick_smoke` | the right-stick camera in the save room: continuous yaw proportional to the stick, facing masks, L1/R1, zoom limits, no camera behind drawn walls, R3, idle reset, first-person view and targeting sphere, the RT camera (Vulkan); the opening's scripted camera unchanged (needs `pc/save/card1.mcd`) |
 | `fixture_lighting_smoke` | generated fixture lights in zone 9: types, lit, shadow exclusion, glow links, suppressed glows, live type edits, catalog save, regenerate (needs `pc/save/card1.mcd`); the catalog's schema, round trip and generator determinism are the CTest `fixture_catalog` |

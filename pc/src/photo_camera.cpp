@@ -146,7 +146,7 @@ extern "C" int pc_photo_camera_begin(const char* owner, char* why, int size)
     }
     camera_owner = owner;
     collision = false;
-    /* The orbit's target: Ashley (her middle) when she is in view, else a point ahead. */
+    /* The orbit's target: Ashley (his middle) when he is in view, else a point ahead. */
     float eye[3], yaw, pitch, roll, fov, f[3];
     pc_editor_photo_get(eye, &yaw, &pitch, &roll, &fov);
     forward(yaw, pitch, f);

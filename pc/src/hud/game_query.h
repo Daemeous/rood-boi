@@ -20,7 +20,7 @@ typedef struct {
 
 typedef struct {
     int field;       /* a room is loaded and the battle overlay's world runs */
-    int ashley;      /* Ashley's records are there (the fields below are hers) */
+    int ashley;      /* Ashley's records are there (the fields below are his) */
     int hp, max_hp, mp, max_mp, risk;
     int str, intel, agl; /* as the Status screen's EQP column: the record's value plus the accessory's */
     int x, y, z;     /* her feet, world units (y down) */

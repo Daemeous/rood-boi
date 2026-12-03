@@ -336,7 +336,7 @@ void pc_ui_ashley_fill(void)
 #define FILL 0.8f
 #define ASHLEY_AT_512 145.0f
 /* The orbit looks at the model's middle by its own height offset; Ashley's
- * outline (antennae to soles) is centred this share of her height below it. */
+ * outline (antennae to soles) is centred this share of his height below it. */
 #define LOOK_UP 0.09f
 
 static void backup_world_view(void)
@@ -478,7 +478,7 @@ static void turn(void)
     pc_ui_shell_model_turn(&dx, &dy);
     step = pc_camera_stick_speed * (4096.0f / 360.0f) * dt;
     /* Stick right / drag right: the model turns right (its front follows the
-     * pointer); stick down / drag down: the view rises above her. 1 layout
+     * pointer); stick down / drag down: the view rises above him. 1 layout
      * unit of drag = 8 angle units. */
     model.yaw_frac += -x * step - dx * 8.0f;
     model.pitch_frac += y * step + dy * 8.0f;

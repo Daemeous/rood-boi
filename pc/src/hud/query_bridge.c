@@ -2,8 +2,8 @@
  * game headers): what rood.game reads, copied out of the game's records.
  *   field     vs_battle_roomData.unk0 1 and the character state there (as the
  *             HUD bridge's field check)
- *   Ashley    her HUD record (vs_battle_characterState->unk3C, as MENU4's
- *             _renderBasicStats and the Ashley tab read it) and her actor
+ *   Ashley    his HUD record (vs_battle_characterState->unk3C, as MENU4's
+ *             _renderBasicStats and the Ashley tab read it) and his actor
  *             (vs_actors_actorRecords[0]: position, facing, weaponDrawn); statuses as the
  *             Status screen lists them (ashley_bridge.c)
  *   room      the live room (vs_field_pendingDestinationDoor, else the saved one, as dev_state.c)

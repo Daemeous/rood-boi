@@ -141,9 +141,9 @@ turn them on (the hook for authored cutscene depth of field, below).
 
 When on: the default focus, "Camera subject", follows whom the game's
 camera frames (below): Ashley in the field, where it is exactly "On Ashley"
-(her tracked position, her chest's view depth). Neither uses the depth under
+(his tracked position, his chest's view depth). Neither uses the depth under
 a screen point, so a wall in front does not steal the focus; the focus eases
-over `dof_focus_speed` seconds of game time, holds while she is briefly
+over `dof_focus_speed` seconds of game time, holds while he is briefly
 missing, and snaps on a camera cut or a room change. In front of the focus the blur is `dof_near_blur` of the maximum
 (0.5): walls and props between the camera and Ashley become a soft veil
 rather than a smear (0: no foreground layer at all).
@@ -174,7 +174,7 @@ present shader's formula (radius = `dof_radius` x clamp(`aperture` x
 (1 - focus / z), -1, 1); the camera subject "actor and target" widens the focus to a range, below)): the CPU folds the lens into those two numbers.
 
 Focus (`dof_focus`): **Camera subject** (`subject`, the default; next
-section), **On Ashley** (her tracked position), **Screen
+section), **On Ashley** (his tracked position), **Screen
 centre** and **Cursor** (the mouse over the picture; RPC `post`
 `focus_point` [u, v] sets a point instead), **Manual** (`dof_focus_depth`,
 GTE SZ). Centre and cursor read the depth there on the GPU: the focus probe
@@ -200,7 +200,7 @@ game's state every present and never written (`scene_submit.inc`
   point), and holds through the cast (5, 6), the release and hits (7), chain
   steps (8) and the end (9, 10); mode 11 is the camera's return to Ashley.
   That look-at is between two actors, nobody's: the subject is the performer
-  (the caster; Ashley for her own attacks, chains and spells), at its chest
+  (the caster; Ashley for his own attacks, chains and spells), at its chest
   (its feet 96 units up, as Ashley's), or both: the default rule is
   `actor_target`, "the actor and its targets" (below). An enemy's plain
   attack goes through mode 4 too, so the attacker is the subject from its
@@ -222,8 +222,9 @@ The rules are post fields (any layer sets them: presets, rooms, the user's
 | `dof_subject_ashley` | `actor_target` | Ashley's action: the same choices (`actor` is Ashley) |
 | `dof_subject_range_margin` | 0.08 | `actor_target`: the zone reaches this share of the nearest depth in front and of the farthest behind, so a whole body is sharp, not its chest plane |
 | `dof_subject_range_max` | 0 | `actor_target`: the deepest the zone may get (view depth units; 0 no cap); past it the zone keeps the actor and reaches toward the targets only that far |
-| `dof_subject_keep_ashley` | 0 | an enemy's action aimed at Ashley keeps the focus on her |
+| `dof_subject_keep_ashley` | 0 | an enemy's action aimed at Ashley keeps the focus on him |
 | `dof_subject_targeting` | `target` | while targeting: `target`, `ashley` |
+| `dof_subject_hold_ashley` | on | while the focus moves to a new subject whose zone holds Ashley (an action's end and the camera's return, the start of his own action), the zone stretches to keep him inside it on every image, so he is never blurred on the way (off: the focus simply eases) |
 | `dof_subject_speed` | 0.4 | seconds the focus takes to move to a new subject (the ordinary pull time again once there; a camera cut snaps) |
 
 **Actor and target.** `actor_target` (the default for both rules, so an
@@ -270,7 +271,7 @@ shared by `dof.frag` and OpenGL):
 4. **background layer**: each texel gathers over its own radius the texels
    whose own blur reaches it (scatter as gather), skipping the foreground
    and anything sharper: an in-focus Ashley neither spreads into the
-   blurred room behind her nor is covered by it;
+   blurred room behind him nor is covered by it;
 5. **foreground layer**: blurred foreground over whatever is behind, out
    to the tile's radius, premultiplied with its coverage (each foreground
    texel spreads over its disc's area);

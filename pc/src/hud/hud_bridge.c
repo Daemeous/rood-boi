@@ -1474,7 +1474,7 @@ int pc_hud_bridge_spawn(int kind, const pc_hud_spawn* s)
     case PC_HUD_DAMAGE: {
         int amount = (s->value & 0x7FFF) | (s->sign < 0 ? INT_MIN : 0);
         int type = s->pool == 2 ? 3 + s->stat : s->pool;
-        /* on Ashley: her body's first part, else her centre */
+        /* on Ashley: his body's first part, else his centre */
         if (func_80093B68(0, 0, amount, type) != 0 && func_80093B68(0, -1, amount, type) != 0)
             return 0;
         return find(kind, s) != NULL;

@@ -808,7 +808,7 @@ room's groups (RPC `room_groups`, `scene_dump`) shows what they are:
   (the game's "cutaway walls"). The free camera kept every group.
 
   The masks are per wall orientation, not per distance: in rooms that are
-  not a simple box a wall can be cut while it stands beside Ashley, and she
+  not a simple box a wall can be cut while it stands beside Ashley, and he
   then walks into a wall that is not drawn (zone 9 room 13 at yaw 0xE00:
   groups 6, 7, 9, 12-21, 50, 51, 56-59 cut, the wall right of the arched
   door among them). The original does the same: the mask in
@@ -984,7 +984,7 @@ the game camera):
   *base* picture; each cut group (not a black shell, not a camera-facing
   plane, not hidden by the room's flags) is then tested against it.
 - A cut group is **in the way** when a front face of it lies, nearer than
-  Ashley, in her screen region: a capsule from her feet to her head widened
+  Ashley, in his screen region: a capsule from his feet to his head widened
   by `gameplay_walls_radius` (64) plus her half width; in battle with a
   target chosen (the point the battle camera follows) a disc around it too.
   It is also in the way when 6 or more of its cells are seen (over the base
@@ -1012,9 +1012,9 @@ the game camera):
   (they always held every group).
 
 RPC `room_groups` adds per group `shown` (drawn share), `occluding` and
-`cells` (this frame's grid cells: in Ashley's region nearer than her, seen in
+`cells` (this frame's grid cells: in Ashley's region nearer than him, seen in
 front of the play area, over void, all front-facing). In zone 9 room 13 at
-yaw 0xE00 (Ashley where the Room Browser's warp puts her) the mask cuts 19
+yaw 0xE00 (Ashley where the Room Browser's warp puts him) the mask cuts 19
 groups; smart draws 14 of them (most face away from the camera and show
 nothing; group 19, a wall piece right of the arched door, shows) and keeps
 13, 14 and 57, which stand between the camera and Ashley, hidden.
@@ -1024,13 +1024,13 @@ draw the same groups.
 
 ## Occlusion in play (`occlusion`, 2026-10-21)
 
-What hides Ashley (a beam across her legs at the Undercity save point,
+What hides Ashley (a beam across his legs at the Undercity save point,
 a pillar, a wall's edge) and, in battle, the enemies near her, fades in a
 soft ellipse around each of them while it hides them, the rest of the wall
 solid: Baldur's Gate 3's idea, in the PS1's own terms.
 
 - **Who** (`occlusion.c`, once per game frame from `vs_render_drawRoomGeometry` for the
-  current room): Ashley; in battle (her weapon drawn, or BATTLE's action
+  current room): Ashley; in battle (his weapon drawn, or BATTLE's action
   state, the same state the depth of field's camera subject reads:
   `pc_dev_battle_camera`/`_action`, `post_profile.cpp pick_subject`) the
   targeting sphere's candidate, the action's performer and first target,
@@ -1083,7 +1083,7 @@ solid: Baldur's Gate 3's idea, in the PS1's own terms.
   `occlusion_silhouette_rim`) in the subject's tint, at the surface's
   depth: a faint stippled shape. Defaults: off (the mode is `fade`); when
   chosen, Ashley 0.3 in a cool neutral, enemies 0.45 in a muted rust.
-  With the fade on Ashley is mostly visible already, so her silhouette only
+  With the fade on Ashley is mostly visible already, so his silhouette only
   shows on the kept share.
 - **Smart walls**: `gameplay_walls` stays its own option and defaults to
   `original`; with the fade on it is not needed for seeing Ashley (smart

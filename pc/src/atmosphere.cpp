@@ -1470,7 +1470,7 @@ bool show_field = true; /* the selected volume's field on its floor in the view 
 bool ghost_mode; /* the surface point under the mouse is a source (preview) */
 const char* const SOURCE_LABELS[4] = { "Ashley", "Other characters", "Attacks", "Spells" };
 const char* const SOURCE_TIPS[4] = {
-    "Ashley clears it around her feet and leaves a wake when she moves.",
+    "Ashley clears it around his feet and leaves a wake when he moves.",
     "Enemies and other characters do the same (their own footprint sizes).",
     "Weapon swings (any actor's, chain steps too) swirl an arc in front of the swinger.",
     "Spells and items burst it where they land; casting pushes a ring around the caster.",

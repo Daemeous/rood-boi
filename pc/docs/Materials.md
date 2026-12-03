@@ -299,7 +299,7 @@ times `bump_strength` and `material_preview_relief`; the cavity darkens the
 ambient by `bump_occlusion`); a texture drawn by another entry uses the
 instance's own painted maps. **Lit like the room** (`material_preview_room`,
 on by default): the key light is the room's light that delivers most at
-Ashley (`material_preview_room_height` units above her feet; its colour
+Ashley (`material_preview_room_height` units above his feet; its colour
 times the renderers' window (1 - x^2)^2; the environment's sun competes by
 its colour), turned into the game camera's view, times
 `material_preview_room_key`; the ambient is the game's own room light

@@ -368,7 +368,7 @@ read-only table per query per vsync (the same table until the next one, so
 
 | | |
 |---|---|
-| `rood.game.ashley()` | nil, or `{hp, max_hp, mp, max_mp, risk, str, int, agl, position = {x, y, z}, facing, battle, statuses = {{name, buff, seconds}, ...}}` (her HUD record and actor; `battle`: the weapon drawn; statuses as the Status screen lists them, in the game's words) |
+| `rood.game.ashley()` | nil, or `{hp, max_hp, mp, max_mp, risk, str, int, agl, position = {x, y, z}, facing, battle, statuses = {{name, buff, seconds}, ...}}` (his HUD record and actor; `battle`: the weapon drawn; statuses as the Status screen lists them, in the game's words) |
 | `rood.game.mode()` | `title`, `attract`, `cutscene` (an event script), `menu` (the field menu or the modern menus), `battle`, `field`, or `none` (no room: loading) |
 | `rood.game.room()` | nil, or `{zone, room, area, name}` (the game's names) |
 | `rood.game.first_person()` | the first-person view |

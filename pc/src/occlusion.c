@@ -353,7 +353,7 @@ void pc_occlusion_frame(int free_camera)
         s->hidden = smooth01(s->hidden_linear);
     }
 
-    /* The subjects drawn: Ashley first, then the wanted ones nearest her,
+    /* The subjects drawn: Ashley first, then the wanted ones nearest him,
      * then the ones still easing out. */
     subject_count = 0;
     for (int pass = 0; pass < 3 && subject_count < PC_OCCLUSION_SUBJECTS; pass++) {

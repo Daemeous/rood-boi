@@ -1274,7 +1274,7 @@ resolution 3 (960x672 GI pixels), a test point light.
   indirect alone): frame-to-frame 3.31 (filter) vs 2.83 (NRD); error
   against a 16-ray raw reference 3.92 vs 3.90 at full resolution, 1.36 vs
   1.43 after a 4 px blur. The filter's indirect light shows mottled
-  low-frequency blotches on walls and floor around Ashley while she moves;
+  low-frequency blotches on walls and floor around Ashley while he moves;
   NRD's is clean.
 - Opening camera pan (first room, a light added 90 vsyncs before): error
   against the 16-ray reference 10.08 (filter) vs 9.66 (NRD), blurred 4.81

@@ -1147,7 +1147,7 @@ int pc_glows_update(const pc_glow_fragment* fragments, int count, const float (*
          * of the radius of a disc of its area (0.8: inside a square face's
          * edges; 0 leaves it a sphere), so whoever
          * stands on it or beside it is lit by all of it, not by a point at its
-         * middle (under Ashley's feet: her legs got none of it). */
+         * middle (under Ashley's feet: his legs got none of it). */
         unsigned side = t->origin == PC_GLOW_ORIGIN_OBJECT ? PC_GLOW_SIDE(t->source) : 0;
         if (pc_glow_shapes > 0 && side >= 1 && side <= 6 && shape != PC_GLOW_SHAPE_SPHERE && t->obs_area > 0
             && (size_override > 0 || pc_glow_emissive_disc > 0)) {

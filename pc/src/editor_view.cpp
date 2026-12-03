@@ -668,7 +668,7 @@ extern "C" int pc_live_camera_active(void) { return (active && live) || photo; }
 extern "C" int pc_editor_photo_camera(void) { return photo; }
 
 /* The cutaway's focus: fixed over RPC (editor_view focus), else the selected
- * light or glow, else Ashley (the middle of her body). */
+ * light or glow, else Ashley (the middle of his body). */
 static bool focus_fixed;
 static float focus_point[3];
 static bool cutaway_focus(float out[3])

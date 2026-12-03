@@ -90,7 +90,7 @@ int pc_qol_map_invert, pc_qol_fp_invert_y;
  * Ashley at any angle (analog_move.c; on by default, a gamepad's stick: the d-pad's eight
  * directions stay the original's); analog_dead_zone and analog_run are percent of
  * the stick's travel: below the dead zone nothing moves, from analog_run up
- * Ashley runs (the D-pad's pace), between she walks (the pace R2 held gives). */
+ * Ashley runs (the D-pad's pace), between he walks (the pace R2 held gives). */
 int pc_rumble_strength = 100;
 /* audio_latency_ms: how much sound the audio thread keeps queued ahead of the audio device
  * (audio_output.c; 10..500). More rides out a longer stall of that thread on a loaded machine, and

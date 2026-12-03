@@ -113,7 +113,7 @@ std::vector<Field>& fields()
         "Camera subject (the default): whom the game's camera frames. Ashley in the field; in a battle action the\n"
         "actor the action camera turns to (an enemy's wind-up and cast, Ashley's chain, a counter), the target\n"
         "while targeting (the rules below); eased between them, Ashley whenever no subject is known.\n"
-        "On Ashley: her tracked position always. Neither lets a wall in front steal the focus.\n"
+        "On Ashley: his tracked position always. Neither lets a wall in front steal the focus.\n"
         "Screen centre and Cursor: the depth there (the mouse over the picture), measured each frame and eased.\n"
         "Manual: a fixed depth.",
         "ashley\0centre\0manual\0cursor\0subject\0",
@@ -155,11 +155,11 @@ std::vector<Field>& fields()
         "actor\0target\0look_at\0ashley\0actor_target\0",
         "The actor\0Its target\0The camera's look-at\0Ashley\0The actor and its targets\0", 0 });
     add({ "dof_subject_ashley", ENUM, V1(4), 0, 4, "Lens|Camera subject", "Ashley's action",
-        "Camera subject focus while Ashley acts (an attack, a chain, a spell, an item): Ashley herself, her target,\n"
-        "the game camera's look-at point, Ashley, or Ashley and her targets together (one in-focus zone spanning\n"
+        "Camera subject focus while Ashley acts (an attack, a chain, a spell, an item): Ashley himself, his target,\n"
+        "the game camera's look-at point, Ashley, or Ashley and his targets together (one in-focus zone spanning\n"
         "their depths; Ashley alone when no target has one).",
         "actor\0target\0look_at\0ashley\0actor_target\0",
-        "Ashley (the actor)\0Her target\0The camera's look-at\0Ashley\0Ashley and her targets\0", 0 });
+        "Ashley (the actor)\0His target\0The camera's look-at\0Ashley\0Ashley and his targets\0", 0 });
     add({ "dof_subject_range_margin", FLOAT, V1(0.08f), 0, 1, "Lens|Camera subject", "Range margin",
         "The actor-and-targets zone reaches this share of the nearest depth in front of it and of the farthest behind it,\n"
         "so each actor's whole body stays sharp, not only its chest plane (0: exactly their chest depths).", nullptr,
@@ -168,8 +168,12 @@ std::vector<Field>& fields()
         "The deepest the actor-and-targets zone may get, in view depth (GTE SZ) units: past it the zone keeps the\n"
         "actor and reaches toward the targets only that far (0: no cap).", nullptr, nullptr, 0 });
     add({ "dof_subject_keep_ashley", BOOL, V1(0), 0, 1, "Lens|Camera subject",
-        "Keep Ashley when targeted", "Camera subject: an enemy's action aimed at Ashley keeps the focus on her\n"
+        "Keep Ashley when targeted", "Camera subject: an enemy's action aimed at Ashley keeps the focus on him\n"
         "(off: on the enemy, as Another actor's action says).", nullptr, nullptr, 0 });
+    add({ "dof_subject_hold_ashley", BOOL, V1(1), 0, 1, "Lens|Camera subject", "Keep Ashley sharp in a handover",
+        "While the focus moves to a new camera subject whose in-focus zone holds Ashley (the action's end, the camera's\n"
+        "return, the start of his own action), the zone stretches to keep him in it, so that he is never blurred on the\n"
+        "way (off: the focus simply eases, over Subject change time).", nullptr, nullptr, 0 });
     add({ "dof_subject_targeting", ENUM, V1(0), 0, 1, "Lens|Camera subject", "Targeting",
         "Camera subject focus while a target is chosen (the targeting sphere, an area point): the target, or Ashley.",
         "target\0ashley\0", "The target\0Ashley\0", 0 });
@@ -877,8 +881,8 @@ void cursor_point(float out[2])
     }
     out[0] = cursor_uv[0], out[1] = cursor_uv[1];
 }
-/* The scene's scale for the physical camera: Ashley's height in world units (her standing model, soles to
- * the top of her head, measured from the save room's picture and depth); dof_ashley_height gives it in
+/* The scene's scale for the physical camera: Ashley's height in world units (his standing model, soles to
+ * the top of his head, measured from the save room's picture and depth); dof_ashley_height gives it in
  * metres. */
 constexpr float ASHLEY_HEIGHT_UNITS = 180.0f;
 /* The lens this present used (RPC `post` lens, the panel's readout). */
@@ -921,7 +925,7 @@ struct Situation {
 enum Choice { CHOOSE_ASHLEY, CHOOSE_ACTOR, CHOOSE_TARGET, CHOOSE_LOOK_AT, CHOOSE_CANDIDATE, CHOOSE_AREA, CHOOSE_BOTH };
 struct Rules {
     int others, ashley; /* 0 the actor, 1 its target, 2 the look-at, 3 Ashley, 4 the actor and its targets */
-    bool keep_ashley; /* an action aimed at Ashley keeps her */
+    bool keep_ashley; /* an action aimed at Ashley keeps him */
     int targeting; /* 0 the target, 1 Ashley */
 };
 Choice pick_subject(const Situation& s, const Rules& r, const char** why)
@@ -1047,7 +1051,7 @@ float subject_depth(const Values& v)
         }
         have = sit.performer != 0 && actor_chest(sit.performer, p);
         if (now.target_count == 0 && sit.performer == 0)
-            now.kind = "ashley"; /* Ashley alone: her own tracked depth */
+            now.kind = "ashley"; /* Ashley alone: his own tracked depth */
         break;
     }
     case CHOOSE_ACTOR:
@@ -1055,7 +1059,7 @@ float subject_depth(const Values& v)
         now.kind = c == CHOOSE_ACTOR ? "actor" : "target";
         now.actor = c == CHOOSE_ACTOR ? sit.performer : sit.target;
         have = now.actor != 0 && actor_chest(now.actor, p);
-        if (now.actor == 0) /* Ashley: her own tracked depth */
+        if (now.actor == 0) /* Ashley: his own tracked depth */
             now.kind = "ashley";
         break;
     case CHOOSE_LOOK_AT:
@@ -1079,7 +1083,7 @@ float subject_depth(const Values& v)
     float d = have ? point_depth(p) : -1;
     if (c == CHOOSE_BOTH && sit.performer == 0)
         d = ashley_depth();
-    if (!(d > 16)) { /* Ashley (her choice, or no subject known) */
+    if (!(d > 16)) { /* Ashley (his choice, or no subject known) */
         now.fallback = strcmp(now.kind, "ashley") != 0;
         if (now.fallback)
             now.why = "fallback";
@@ -1421,7 +1425,7 @@ extern "C" void pc_post_frame_get(pc_post_frame* out)
         f.fog[k] = get(v, "depth_fog_color", k);
     f.fog[3] = get(v, "depth_fog_amount") * fog;
     f.fog_range[0] = get(v, "depth_fog_start"), f.fog_range[1] = get(v, "depth_fog_end");
-    /* Focus: on Ashley from her tracked position (held while she is not there); the screen centre or the
+    /* Focus: on Ashley from his tracked position (held while he is not there); the screen centre or the
      * cursor from the probe (the depth there, measured on the GPU, a few frames late); eased with time. A
      * camera cut, a room change, a change of mode or view snaps (to the probe's first fresh result). */
     int mode = fp ? FOCUS_CENTRE : (int)get(v, "dof_focus");
@@ -1438,6 +1442,7 @@ extern "C" void pc_post_frame_get(pc_post_frame* out)
         subject_now = SubjectNow();
         subject_now.why = "";
     }
+    float hold_ashley = -1; /* Ashley's depth while a camera subject handover keeps him in the zone (<= 0: no) */
     if (!(f.flags & 1)) {
         focus_eased = focus_far_eased = probe_sz = -1;
     } else if (mode == FOCUS_MANUAL) {
@@ -1485,12 +1490,25 @@ extern "C" void pc_post_frame_get(pc_post_frame* out)
                 focus_far_eased += (far_to - focus_far_eased) * k;
             }
             focus_snap = false;
+            /* A handover to a zone that holds Ashley keeps him in the zone on the way (the frame's edges only: the
+             * eased ones go on to the new zone): the focus never passes through depths where he is soft. */
+            if (subject_pull && get(v, "dof_subject_hold_ashley") > 0.5f) {
+                float a = ashley_depth();
+                if (a > 16 && d <= a * 1.005f && far_to >= a * 0.995f)
+                    hold_ashley = a;
+            }
             /* the subject change is done once the focus is there (then the ordinary pull time again) */
             if (subject_pulling && fabsf(d - focus_eased) <= 0.02f * d && fabsf(far_to - focus_far_eased) <= 0.02f * far_to)
                 subject_pulling = false;
         }
         f.focus_sz = focus_eased > 0 ? focus_eased : 0;
         f.focus_far = f.focus_sz > 0 && focus_far_eased > f.focus_sz ? focus_far_eased : 0;
+        if (hold_ashley > 0 && f.focus_sz > 0) {
+            float far = f.focus_far > 0 ? f.focus_far : f.focus_sz;
+            f.focus_sz = fminf(f.focus_sz, hold_ashley);
+            far = fmaxf(far, hold_ashley);
+            f.focus_far = far > f.focus_sz ? far : 0;
+        }
     }
     /* The blur: radius = dof_radius * clamp(aperture * (1 - focus / z), -1, 1) (the present shaders). The
      * physical camera is a thin lens: a blur circle of f^2 / (N (S1 - f)) * (1 - S1 / S2) on the sensor
