@@ -492,6 +492,9 @@ static void _pcHydrateResident(void)
     }
     _decodeImage(sd);
     pc_resident_loaded(_pcLoadPort, _pcLoadFile, &sd->containerData);
+#ifdef VS_BIG_INVENTORY
+    pc_bigbag_loaded(_pcLoadPort, _pcLoadFile);
+#endif
 }
 #endif
 
@@ -528,10 +531,9 @@ static int _applyLoadedSaveFile(int write)
     _rMemcpy(&vs_main_settings, &spmcimg[1].settings, sizeof vs_main_settings);
     _rMemcpy(&vs_state_ashleySnapshot, &spmcimg[1].ashleySnapshot, sizeof vs_state_ashleySnapshot);
 #ifdef VS_BIG_INVENTORY
+    /* the first half; the second joins it once the save's container is resident (pc_bigbag_loaded) */
     vs_inventory_load(&vs_main_inventory, &vs_main_inventoryIndices, &spmcimg[1].inventory,
-        &spmcimg[1].inventoryIndices,
-        /* the container's blocks too: a damaged one leaves the bag's second half empty */
-        _verifySaveChecksums(spmcimg + 1, 92) == 0 ? &spmcimg[1].containerData : NULL);
+        &spmcimg[1].inventoryIndices);
 #else
     _rMemcpy(&vs_main_inventory, &spmcimg[1].inventory, sizeof vs_main_inventory);
     _rMemcpy(
@@ -652,6 +654,19 @@ static void _packageGameSaveData(int targetFile)
 #endif
     _rMemcpy(&savedata->entryDoor, &vs_state_savedEntryDoor, sizeof savedata->entryDoor);
     _rMemcpy(&savedata->scoreData, &vs_main_scoredata, sizeof savedata->scoreData);
+#ifdef VS_BIG_INVENTORY
+    {
+        /* the first half to the save's bag; the second appended to the container it carries */
+        void* scratch =
+            vs_main_allocHeapR(sizeof vs_main_inventory + sizeof vs_main_inventoryIndices);
+        vs_inventory_save(&savedata->inventory, &savedata->inventoryIndices,
+            (u_char*)savedata->stateFlags, &vs_main_inventory, &vs_main_inventoryIndices,
+            scratch);
+        resident = pc_bigbag_save_prepare(
+            scratch, (char*)scratch + sizeof vs_main_inventory, resident);
+        vs_main_freeHeapR(scratch);
+    }
+#endif
 #ifdef ROOD_PC
     if (resident != NULL) {
         pc_resident_save_fill(resident, &savedata->containerData);
@@ -659,16 +674,6 @@ static void _packageGameSaveData(int targetFile)
 #endif
     _rMemcpy(&savedata->containerData, &savedata2->containerData,
         sizeof savedata->containerData);
-#ifdef VS_BIG_INVENTORY
-    {
-        void* scratch =
-            vs_main_allocHeapR(sizeof vs_main_inventory + sizeof vs_main_inventoryIndices);
-        vs_inventory_save(&savedata->inventory, &savedata->inventoryIndices, &savedata->containerData,
-            (u_char*)savedata->stateFlags, &vs_main_inventory, &vs_main_inventoryIndices,
-            scratch);
-        vs_main_freeHeapR(scratch);
-    }
-#endif
     savedata->currentRoomStateSlot = vs_state_currentRoomStateSlot;
     _rMemcpy(savedata->roomEnemyStates, D_80061078, sizeof savedata->roomEnemyStates);
     _rMemcpy(&savedata->artsStatus, &vs_main_artsStatus, sizeof savedata->artsStatus);
@@ -869,6 +874,9 @@ static int _saveFile(int portFile)
         }
 #ifdef ROOD_PC
         pc_resident_saved(port != 0, file);
+#ifdef VS_BIG_INVENTORY
+        pc_bigbag_saved(port != 0, file);
+#endif
 #endif
         return 1;
     }
@@ -3718,6 +3726,9 @@ int vs_menu7_saveContainerMenu(u_char* state)
         if (!(*(u_int*)&vs_main_settings & 0x10)) {
             if (!pc_resident_get()) {
                 pc_resident_loaded(_pcLoadPort, _pcLoadFile, _spmcimg + 0x79E0);
+#ifdef VS_BIG_INVENTORY
+                pc_bigbag_strip(_pcLoadPort, _pcLoadFile); /* the bag holds its second half */
+#endif
             }
             pc_resident_open(&storage->storedContainer, NULL);
         }
