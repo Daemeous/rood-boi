@@ -330,6 +330,7 @@ def suites(args, mode="egl"):
               + (["--card", str(args.save)] if args.save.exists() else []), 300,
               note="character in-betweens: held poses, fast rotations, weapons in hand"),
         Suite("movie_smoke", [PY, str(TESTS / "movie_smoke.py")], 300),
+        Suite("movie_resume_smoke", [PY, str(TESTS / "movie_resume_smoke.py")], 600),
         Suite("stream_smoke", [PY, str(TESTS / "stream_smoke.py"), "--card", str(args.save)], 300,
               note="the intro movie (TITLE.STR) and the ending's XA (ENDING.XA) through the catalog: pictures and sound, "
                    "the same from the image, the tree (ROOD_ASSETS=files) and with no image (ROOD_DISC=a missing file)"),

@@ -379,7 +379,7 @@ def objcopy(args, obj):
 
 
 # Host units whose statics are game state (state_sections).
-STATE_HOST_UNITS = {"analog_state", "runtime", "cd_drive", "mdec", "xa_audio", "audio_libspu", "gte", "gte_value", "libgte", "inline"}
+STATE_HOST_UNITS = {"analog_state", "runtime", "cd_drive", "movie", "str_decode", "xa_audio", "audio_libspu", "gte", "gte_value", "libgte", "inline"}
 # --engine-library: the host executable's units besides the game's own (src/
 # and the pc/src units built like them) and the generated tables: those whose
 # state is game state, or that read or drive it outside a frame (save states,
@@ -1221,7 +1221,7 @@ for name in ["runtime", "window", "controller", "gamepad"]:
             and name in STATE_HOST_UNITS:
         state_sections(obj)
     objects.append(obj)
-for name in ["ownership", "audio_libspu", "audio_output", "input_record", "cd_drive", "asset_catalog", "xa_audio", "mdec", "memory_card", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_modules", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
+for name in ["ownership", "audio_libspu", "audio_output", "input_record", "cd_drive", "movie", "asset_catalog", "xa_audio", "str_decode", "memory_card", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_modules", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
         + (["engine_host", "engine_reload", "engine_alloc"] if engine_library else []):
     obj = out / (name.replace("/", "_") + ".o")
     # ui_text rasterizes fonts with the stb_truetype that Dear ImGui vendors.
@@ -1343,10 +1343,6 @@ if not arch64:
     run(["gcc", "-m32", "-O2", "-fno-pie", "-no-pie", "pc/tests/memory_card_probe.c", str(out / "memory_card.o"),
         "-o", str(out / "memory_card_probe")])
     run([str(out / "memory_card_probe")])
-    # Movie decoding: synthetic MDEC/XA cases, then TITLE.STR frames from the disc.
-    run(["gcc", "-m32", "-O2", "-fno-pie", "-no-pie", "pc/tests/movie_probe.c", str(out / "mdec.o"),
-        str(out / "xa_audio.o"), str(out / "title_vlc_build.o"), "-lm", "-o", str(out / "movie_probe")])
-    run([str(out / "movie_probe")])
 # Software SPU (C++). Without g++-multilib the 32-bit C++ config header is
 # missing; fall back to the 64-bit one, which only differs in word-size macros
 # the compiler itself provides. Install g++-multilib to avoid the fallback.

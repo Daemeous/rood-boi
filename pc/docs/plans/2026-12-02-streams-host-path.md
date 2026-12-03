@@ -1,7 +1,7 @@
 # T19 / T21: movies and XA without the emulated drive (design, 2026-12-02)
 
 Companion to PS1_Ties.md T19 and T21 and [2026-11-29-t9-disc-assets.md](2026-11-29-t9-disc-assets.md) (step 5f: the drive serves both streams from the
-extracted tree, so a run needs no disc image). Design only; no code. Measured on the data-streams branch.
+extracted tree, so a run needs no disc image). Step 1 (the movie half of A) is built (see "Status" at the end); the ending's XA is still the drive's. Measured on the data-streams branch.
 
 ## What plays today, from the code
 
@@ -80,3 +80,18 @@ question. Total A about 2.5 days.
 1. A only, or A then B? (B adds a library and an external converter.)
 2. XA into the SPU CD input (exact, keeps T18 as is) or a host mixer channel now (cleaner, needs the volume words wired)?
 3. Is a 15 fps picture shown at the display rate by holding frames enough, or should a motion-interpolated option exist?
+
+## Status (2026-12-02, host-streams)
+
+Built: A for the movie. `pc/src/movie.c` is the host stream player (catalog sectors, the 150-sectors-a-second clock from the vsync tick, XA through
+`xa_audio.c` with the game's `DsMix` attenuation, whole-frame assembly, the game's frame/vsync rhythm reproduced), `pc/src/str_decode.c` the
+carved-out Huffman + IDCT (the MDEC chip's arithmetic, 24-bit only). `22C.c` calls `pc_movie_start`, `pc_movie_play(poll, shown_at, 0x8F5, Start|Circle)`
+and `pc_movie_stop`; its ring, buffers, strip callback, `_playMovie` and `_waitForFrame` are gone. Culled in `cd_drive.c`: DsRead2 and the whole
+St* ring (about 270 lines); `mdec.c` became `str_decode.c` without the MDEC state machine, strips, callbacks and the 4/8/15-bit modes;
+`movie_probe.c` (32-bit-only, tested the removed API) is gone.
+The picture does not go through VRAM: no LoadImage strips, no `isrgb24` DISPENV. Still PS1-shaped: the presenters' 24-bit mode (the host sets
+`pc_display_rgb24` and hands them `pc_movie_surface`, a 1024x512 halfword surface holding the RGB rows in the old packing); retiring it needs an RGB
+input in the GL and Vulkan present shaders. The save state carries the stream position and pictures (they live in a game-heap work area plus a
+small host struct); the packed surface is rebuilt from the picture by its hash.
+Not done: the ending's XA state machine (steps 3-4), settings (`movie_filter` etc.: the default picture is unchanged and nothing needed them),
+option B.

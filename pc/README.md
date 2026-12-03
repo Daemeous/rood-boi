@@ -836,43 +836,24 @@ and rows are `pc/assets/ui/theme.json`'s "score" group (`ui_score_smoke`).
 
 ## Intro movie and CD drive
 
-The title's own movie code (`src/TITLE/TITLE.PRG/22C.c`) plays MOV/TITLE.STR
-(320x224 MDEC frames at 15 fps with interleaved 37.8 kHz stereo XA audio) on
-host versions of the SDK calls it makes:
+The title's code (`pc/src/game/TITLE/TITLE.PRG/22C.c`) plays MOV/TITLE.STR (320x224 frames at 15 fps with interleaved 37.8 kHz stereo XA
+audio) through one host call, `pc_movie_play`, and keeps its own timing words (the display limit, Start to skip, the stop at 4401 vsyncs):
 
-- `pc/src/cd_drive.c` is the CD drive: libds commands (Setloc, Setmode,
-  Setfilter, ReadN/ReadS, Pause, Getloc..., DsPacket/DsCommand with
-  completion callbacks one tick later, DsReadyCallback and the ready system,
-  DsGetSector), DsRead2 streaming and the libcd streaming library
-  (StSetRing, StSetStream, StGetNext, StFreeRing, StGetBackloc, ...). A read
-  delivers sectors from the vsync tick at the disc's rate (150 sectors a
-  second at double speed), so the movie and its audio advance in real time as
-  on the PS1. Stream data sectors are assembled into whole frames in the
-  game's ring buffer; while the drive is filling it, a StGetNext poll lets a
-  vertical blank pass (the PS1 loop busy-waits on the CPU meanwhile).
+- `pc/src/movie.c` is the host stream player. It reads the stream from the asset catalog, runs the sector clock (150 sectors a second at
+  double speed, from the vsync tick), plays the audio sectors through `xa_audio.c` with the game's CD attenuation, assembles the video
+  sectors into whole frames, and decodes them into a 320x224 RGB picture. The picture is shown through the presenters' 24-bit packing of a
+  host surface (`pc_movie_surface`), not the game's VRAM: the game no longer loads strips or enters the 24-bit display mode. Its state
+  (stream position, frames waiting, pictures) is saved with a save state, so a state taken during the movie resumes at the same frame
+  with sound.
+- `pc/src/str_decode.c` is the picture decoder: `DecDCTvlc2` is a label-by-label translation of Sony's MIPS (`libpress/VLC_C.s`, BS v2 and
+  v3) over the table from the game's own `DecDCTvlcBuild` (`libpress/BUILD.c`, compiled natively), and `pc_str_decode_picture` is the
+  MDEC chip's arithmetic (dequantisation, integer IDCT, YCbCr to 24-bit RGB; psx-spx).
+- `pc/src/cd_drive.c` is the CD drive for what is left: libds commands, the ready system and real-time XA audio (the ending's music).
   Ordinary file loads stay synchronous (`pc_asset_read`).
-- `pc/src/xa_audio.c` decodes XA-ADPCM sectors that the drive plays in
-  real-time mode (filtered by file/channel with DslModeSF), applies the
-  DsMix/CdMix attenuators, resamples to 44.1 kHz and feeds the software SPU's
-  CD-audio input, which applies the CD volume and enable bits the game sets.
-  The movie's audio track keeps playing under the title menu until the game
-  stops the stream, as on the PS1. The decoder matches ffmpeg's `adpcm_xa`
-  sample for sample.
-- `pc/src/mdec.c` is libpress over a software MDEC (psx-spx: dequantisation,
-  integer IDCT with the uploaded scale table, YCbCr to 4/8/15/24-bit RGB).
-  `DecDCTvlc2` is a label-by-label translation of Sony's MIPS
-  (`libpress/VLC_C.s`, BS v2 and v3) over the table from the game's own
-  `DecDCTvlcBuild` (`libpress/BUILD.c`, compiled natively). DecDCTout
-  decodes before it returns and then raises the output callback; callbacks
-  that start the next strip run from a loop, not recursively.
-- `PutDispEnv` passes `isrgb24`; the presenters (OpenGL, software and the PPM
-  screenshots) show 24-bit display mode from native VRAM, since the scaled
-  hardware target only holds 15-bit pixels.
-
-`pc/build/boot/movie_probe` (run by the builder) checks synthetic macroblocks,
-XA sound groups and the first 60 frames of TITLE.STR; `--dump DIR` and
-`--wav PATH` write frames and audio, which matched ffmpeg's `psxstr` decoding
-at about 49-50 dB PSNR (rounding) and exactly for audio.
+- `pc/src/xa_audio.c` decodes XA-ADPCM sectors in real-time mode (filtered by file/channel with DslModeSF), applies the DsMix/CdMix
+  attenuators, resamples to 44.1 kHz and feeds the software SPU's CD-audio input, which applies the CD volume and enable bits the game
+  sets. The movie's audio track keeps playing under the title menu until the game stops the stream, as on the PS1. The decoder matches
+  ffmpeg's `adpcm_xa` sample for sample, and the frames matched ffmpeg's `psxstr` decoding at about 49-50 dB PSNR (rounding).
 `python3 pc/tests/movie_smoke.py` plays the movie headless: 24-bit frames
 advancing at 15 fps, XA audio in the recorded output, Start to the title and
 New Game after the stream stops. `Game.launch(movies=True)` (or `rood_rpc.py

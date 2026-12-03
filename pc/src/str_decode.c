@@ -1,23 +1,13 @@
-/* libpress (movie decoding) over a software MDEC, for the intro movie
- * (TITLE 22C.c). The PS1 decodes a movie frame in two steps:
- *  - DecDCTvlc2, on the CPU, expands the frame's Huffman bitstream (BS v2/v3)
- *    into MDEC run-length codes. Below is a translation of Sony's MIPS
- *    (pc/src/game/TITLE/TITLE.PRG/libpress/VLC_C.s); its lookup table comes from the
- *    game's own DecDCTvlcBuild (libpress/BUILD.c, compiled natively).
- *  - The MDEC chip turns the codes into pixels: DecDCTin feeds it a command
- *    and codes by DMA, DecDCTout receives decoded macroblocks by DMA, and the
- *    DecDCToutCallback handler runs when each output transfer completes.
- * The chip follows the psx-spx description of the MDEC: dequantisation with
- * the uploaded tables, an integer IDCT with the uploaded scale table, and
- * YCbCr to RGB in 4, 8, 15 or 24 bits. Host transfers complete at once, so
- * DecDCTout decodes before it returns and then raises the callback; a
- * callback that starts the next transfer (the game decodes a frame strip by
- * strip this way) is run from a loop rather than recursively. */
+/* The intro movie's picture decoder (movie.c): the arithmetic of the PS1's movie decoding, carved out of the software MDEC that
+ * stood behind libpress, and nothing else of it. A frame's Huffman bitstream (BS v2/v3) is expanded into run-length codes by
+ * DecDCTvlc2, a translation of Sony's MIPS (pc/src/game/TITLE/TITLE.PRG/libpress/VLC_C.s; its lookup table comes from the game's own
+ * DecDCTvlcBuild, libpress/BUILD.c, compiled natively); pc_str_decode_picture then turns the codes into pixels the way the MDEC chip
+ * did (psx-spx): dequantisation with the default tables, an integer IDCT with the default scale table, YCbCr to 24-bit RGB, macroblock
+ * by macroblock down each 16-pixel column. The same arithmetic, so the same bits, as the chip's output the game used to LoadImage
+ * into VRAM: movie.c keeps the picture in a host buffer. */
 #include "psx_types.h" /* psx_long: the SDK's 32-bit long on every build */
 #include <stdint.h>
 #include <string.h>
-
-typedef void (*callback_t)(void);
 
 /* DecDCTReset's tables (LIBPRESS.c D_80075B48 / D_80075B88, both the MPEG
  * intra matrix in zigzag order, and the IDCT scale table D_80075BCC). */
@@ -40,18 +30,8 @@ static const unsigned char zigzag[64] = { 0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 
     62, 63 };
 
 static struct {
-    unsigned char iq_y[64], iq_c[64];
-    int16_t scale[64];
-    /* Current decode command: codes still to read, output format. */
-    const uint16_t *in, *in_end;
-    int depth, is_signed, stp;
-    /* One decoded macroblock (or 8x8 block in 4/8-bit modes) being read out. */
-    unsigned char out[16 * 16 * 3];
-    int out_len, out_pos;
+    const uint16_t *in, *in_end; /* the codes still to read */
 } mdec;
-
-static callback_t out_callback, in_callback;
-static int dispatching, callbacks_due;
 
 static int signed10(int v) { return (v & 0x3FF) - ((v & 0x200) << 1); }
 
@@ -65,7 +45,7 @@ static void idct(int* block)
             for (int y = 0; y < 8; y++) {
                 int64_t sum = 0;
                 for (int z = 0; z < 8; z++)
-                    sum += (int64_t)src[y + z * 8] * (mdec.scale[x + z * 8] / 8);
+                    sum += (int64_t)src[y + z * 8] * ((int16_t)default_scale[x + z * 8] / 8);
                 dst[x + y * 8] = (int)((sum + 0xFFF) >> 13);
             }
         int* swap = src;
@@ -76,8 +56,9 @@ static void idct(int* block)
 
 /* Reads one block's codes into coefficients and transforms it. Returns 0 when
  * the input ran out first. */
-static int decode_block(int* block, const unsigned char* qt)
+static int decode_block(int* block)
 {
+    const unsigned char* qt = default_iq;
     memset(block, 0, 64 * sizeof *block);
     unsigned n;
     do {
@@ -106,40 +87,18 @@ static int decode_block(int* block, const unsigned char* qt)
 
 static int clamp8(int v) { return v < -128 ? -128 : v > 127 ? 127 : v; }
 
-/* Decodes the next macroblock into mdec.out (zeros once the codes run out). */
-static void decode_macroblock(void)
+/* Decodes the next macroblock to 16 x 16 pixels of R, G, B bytes (zeros once the codes run out). */
+static void decode_macroblock(unsigned char* out)
 {
     static int cr[64], cb[64], y[4][64];
-    int ok;
-    mdec.out_pos = 0;
-    if (mdec.depth < 2) {
-        /* Monochrome: one luma block, 8 or 4 bits per pixel. */
-        ok = decode_block(y[0], mdec.iq_y);
-        mdec.out_len = mdec.depth ? 64 : 32;
-        for (int i = 0; i < 64; i++) {
-            int v = ok ? clamp8(y[0][i]) : 0;
-            if (!mdec.is_signed)
-                v ^= 0x80;
-            v &= 0xFF;
-            if (mdec.depth)
-                mdec.out[i] = v;
-            else if (i & 1)
-                mdec.out[i >> 1] |= (v >> 4) << 4;
-            else
-                mdec.out[i >> 1] = v >> 4;
-        }
-        return;
-    }
-    ok = decode_block(cr, mdec.iq_c) && decode_block(cb, mdec.iq_c);
+    int ok = decode_block(cr) && decode_block(cb);
     for (int i = 0; i < 4; i++)
-        ok = ok && decode_block(y[i], mdec.iq_y);
-    int bytes = mdec.depth == 2 ? 3 : 2;
-    mdec.out_len = 256 * bytes;
+        ok = ok && decode_block(y[i]);
     for (int py = 0; py < 16; py++)
         for (int px = 0; px < 16; px++) {
-            unsigned char* p = mdec.out + (py * 16 + px) * bytes;
+            unsigned char* p = out + (py * 16 + px) * 3;
             if (!ok) {
-                memset(p, 0, bytes);
+                memset(p, 0, 3);
                 continue;
             }
             int c = (px >> 1) + (py >> 1) * 8;
@@ -148,138 +107,27 @@ static void decode_macroblock(void)
             r = (1436 * r) >> 10;               /* 1.402 Cr */
             b = (1815 * b) >> 10;               /* 1.772 Cb */
             int luma = y[(px >> 3) + (py >> 3) * 2][(px & 7) + (py & 7) * 8];
-            int rgb[3] = { clamp8(luma + r), clamp8(luma + g), clamp8(luma + b) };
-            for (int i = 0; i < 3; i++)
-                rgb[i] = (mdec.is_signed ? rgb[i] : rgb[i] ^ 0x80) & 0xFF;
-            if (bytes == 3) {
-                p[0] = rgb[0];
-                p[1] = rgb[1];
-                p[2] = rgb[2];
-            } else {
-                /* 15-bit: signed output is converted as unsigned's bit pattern. */
-                int c15 = 0;
-                for (int i = 0; i < 3; i++) {
-                    int v = (rgb[i] + 4) >> 3;
-                    c15 |= (v > 31 ? 31 : v) << (i * 5);
-                }
-                c15 |= mdec.stp << 15;
-                p[0] = c15;
-                p[1] = c15 >> 8;
-            }
+            p[0] = clamp8(luma + r) ^ 0x80; /* unsigned output */
+            p[1] = clamp8(luma + g) ^ 0x80;
+            p[2] = clamp8(luma + b) ^ 0x80;
         }
 }
 
-/* Executes an MDEC command block (command word, then its parameter words). */
-void pc_mdec_command(const uint32_t* words)
+/* The picture of one frame's codes (`codes`: the command word the VLC step wrote, then its parameter words): width x height pixels
+ * (multiples of 16) of R, G, B bytes in `rgb`, decoded in 16-pixel columns of macroblocks top to bottom as the title fed the chip. The
+ * command word's size is the codes' length; a stream that ends early leaves the rest black. */
+void pc_str_decode_picture(const uint32_t* codes, int width, int height, unsigned char* rgb)
 {
-    uint32_t command = words[0];
-    switch (command >> 29) {
-    case 1: /* decode macroblocks */
-        mdec.depth = (command >> 27) & 3;
-        mdec.is_signed = (command >> 26) & 1;
-        mdec.stp = (command >> 25) & 1;
-        mdec.in = (const uint16_t*)(words + 1);
-        mdec.in_end = mdec.in + (command & 0xFFFF) * 2;
-        mdec.out_len = mdec.out_pos = 0;
-        break;
-    case 2: /* quantisation tables: luma, and chroma when bit 0 is set */
-        memcpy(mdec.iq_y, words + 1, 64);
-        memcpy(mdec.iq_c, (command & 1) ? (const unsigned char*)(words + 17) : mdec.iq_y, 64);
-        break;
-    case 3: /* IDCT scale table */
-        memcpy(mdec.scale, words + 1, sizeof mdec.scale);
-        break;
-    }
+    unsigned char macroblock[16 * 16 * 3];
+    mdec.in = (const uint16_t*)(codes + 1);
+    mdec.in_end = mdec.in + (codes[0] & 0xFFFF) * 2;
+    for (int x = 0; x < width; x += 16)
+        for (int y = 0; y < height; y += 16) {
+            decode_macroblock(macroblock);
+            for (int row = 0; row < 16; row++)
+                memcpy(rgb + ((size_t)(y + row) * width + x) * 3, macroblock + row * 48, 48);
+        }
 }
-
-/* Reads `bytes` of decoded output, decoding macroblocks as needed. */
-void pc_mdec_read(void* buffer, int bytes)
-{
-    unsigned char* dst = buffer;
-    while (bytes > 0) {
-        if (mdec.out_pos == mdec.out_len)
-            decode_macroblock();
-        int n = mdec.out_len - mdec.out_pos;
-        n = n < bytes ? n : bytes;
-        memcpy(dst, mdec.out + mdec.out_pos, n);
-        mdec.out_pos += n;
-        dst += n;
-        bytes -= n;
-    }
-}
-
-static void raise_out_callback(void)
-{
-    if (!out_callback)
-        return;
-    ++callbacks_due;
-    if (dispatching)
-        return;
-    dispatching = 1;
-    while (callbacks_due) {
-        --callbacks_due;
-        if (out_callback)
-            out_callback();
-    }
-    dispatching = 0;
-}
-
-/* Mode 0 also restores the default tables. DecDCTReset(0) calls ResetCallback
- * on the PS1, where it changes nothing once the interrupt system is set up;
- * the host ResetCallback would drop the game's VSync/DrawSync handlers. */
-void DecDCTReset(int mode)
-{
-    mdec.in = mdec.in_end = 0;
-    mdec.out_len = mdec.out_pos = 0;
-    callbacks_due = 0;
-    if (mode == 0) {
-        memcpy(mdec.iq_y, default_iq, 64);
-        memcpy(mdec.iq_c, default_iq, 64);
-        memcpy(mdec.scale, default_scale, sizeof mdec.scale);
-    }
-}
-
-/* LIBPRESS.c DecDCTin: mode bit 0 selects 24-bit output (else 15-bit), bit 1
- * the STP bit; both are patched into the command word in place. */
-void DecDCTin(psx_ulong* buf, int mode)
-{
-    if (mode & 1)
-        *buf &= 0xF7FFFFFF;
-    else
-        *buf |= 0x08000000;
-    if (mode & 2)
-        *buf |= 0x02000000;
-    else
-        *buf &= 0xFDFFFFFF;
-    pc_mdec_command((const uint32_t*)buf);
-    if (in_callback)
-        in_callback();
-}
-
-/* size is in words. */
-void DecDCTout(psx_ulong* buf, int size)
-{
-    pc_mdec_read(buf, size * 4);
-    raise_out_callback();
-}
-
-int DecDCToutCallback(callback_t func)
-{
-    callback_t old = out_callback;
-    out_callback = func;
-    return (int)(intptr_t)old;
-}
-
-int DecDCTinCallback(callback_t func)
-{
-    callback_t old = in_callback;
-    in_callback = func;
-    return (int)(intptr_t)old;
-}
-
-/* Transfers finish before DecDCTin/DecDCTout return. */
-int DecDCTinSync(int mode) { return (void)mode, 0; }
-int DecDCToutSync(int mode) { return (void)mode, 0; }
 
 /* ---- DecDCTvlc2: VLC_C.s, label for label ------------------------------
  * Registers keep their roles: a0 bitstream, a1 output (bytes), v0 the 32-bit
@@ -289,21 +137,8 @@ int DecDCToutSync(int mode) { return (void)mode, 0; }
  * predictors. The table (DECDCTTAB, from DecDCTvlcBuild) holds two v3 DC
  * tables, a 13-bit main table of 8-byte entries (bits to consume; up to three
  * codes) and a 9-bit table for longer codes. */
-static uint32_t decode_size = 0xFFFFFF; /* decodeSize: DecDCTvlcSize2 */
-static struct {
-    const uint16_t* a0;
-    unsigned char* a1;
-    uint32_t v0, v1, t4;
-    int t5, t7, t8, t9;
-} vlc_state;                 /* D_80075C98: a partial decode, resumed by bs == NULL */
-static unsigned char* vlc_end; /* D_80075CBC: end of the frame's run-length codes */
-
-int DecDCTvlcSize2(int size)
-{
-    int previous = decode_size;
-    decode_size = size - 1 > 0 ? (uint32_t)size * 2 : 0xFFFFFF;
-    return previous;
-}
+static const uint32_t decode_size = 0xFFFFFF; /* the whole frame in one call (libpress's default) */
+static unsigned char* vlc_end;                /* D_80075CBC: end of the frame's run-length codes */
 
 #define STORE(p, v) (*(uint16_t*)(p) = (uint16_t)(v))
 #define REFILL()                                                                                   \
@@ -322,19 +157,6 @@ int DecDCTvlc2(psx_ulong* bs, psx_ulong* buf, uint16_t* table)
     unsigned char *a1, *t6;
     uint32_t v0, v1, t4, t0, t1, t2, t3, at;
     int t5, t7, t8, t9;
-    if (!bs) {
-        a0 = vlc_state.a0;
-        a1 = vlc_state.a1;
-        v0 = vlc_state.v0;
-        v1 = vlc_state.v1;
-        t4 = vlc_state.t4;
-        t5 = vlc_state.t5;
-        t7 = vlc_state.t7;
-        t8 = vlc_state.t8;
-        t9 = vlc_state.t9;
-        t6 = a1 + decode_size * 2;
-        goto l13;
-    }
     t5 = t7 = t8 = t9 = 0;
     t6 = (unsigned char*)buf + decode_size * 2;
     {
@@ -408,9 +230,9 @@ l12:
         a1 += 2;
         goto l19;
     }
-    if ((int32_t)(a1 - t6) >= 0) {
+    if ((int32_t)(a1 - t6) >= 0) { /* (the size limit of a partial decode: never reached with the whole frame's size) */
         a1 += 2;
-        goto l22;
+        goto l19;
     }
     a1 += 2;
 l13:
@@ -472,15 +294,5 @@ l19:
         a1 += 2;
     }
     return 0;
-l22:
-    vlc_state.a0 = a0;
-    vlc_state.a1 = a1;
-    vlc_state.v0 = v0;
-    vlc_state.v1 = v1;
-    vlc_state.t4 = t4;
-    vlc_state.t5 = t5;
-    vlc_state.t7 = t7;
-    vlc_state.t8 = t8;
-    vlc_state.t9 = t9;
-    return 1;
 }
+

@@ -1,26 +1,16 @@
-/* Host CD drive: the libds command layer, its ready-callback system and the
- * libcd streaming library (St*), over the disc's streams (asset_catalog.c serves
- * the sectors: the extracted tree's TITLE.STR and ENDING.XA, or the image).
+/* Host CD drive: the libds command layer and its ready-callback system, over the disc's streams (asset_catalog.c serves the sectors:
+ * the extracted tree's ENDING.XA, or the image). The intro movie is not here: movie.c plays TITLE.STR itself.
  *
- * Normal file loads stay synchronous (pc_asset_read in asset_catalog.c, from
- * main.c's _diskInitRead). This drive serves what must run in time with the
- * game: movie streaming (DsRead2 into the St* ring buffer, TITLE 22C.c) and
- * real-time XA audio. A read command makes the drive deliver sectors from
- * the vsync tick (pc_cd_tick) at the disc's rate, 75 or 150 sectors a second
- * for normal or double speed, as the PS1 drive does:
- *  - in real-time ADPCM mode (DslModeRT), XA audio sectors (matching the
- *    Setfilter file/channel when DslModeSF is set) play through the SPU's CD
- *    input (xa_audio.c) and never reach the CPU;
- *  - other sectors are data: in streaming mode (DsRead2 with DslModeStream)
- *    they go to the St* ring, otherwise the ready callback (or the
- *    DsStartReadySystem handler) gets DslDataReady and can copy the sector
- *    with DsGetSector.
- * Commands take effect at once; their completion callbacks (DslComplete) are
- * delivered at the next tick, as interrupts that follow the command. The
- * streaming library's polling (StGetNext) lets a vertical blank pass while
- * the drive is still filling the ring: on the PS1 the movie loop busy-waits
- * on the CPU while the drive delivers, and the host would otherwise spin
- * through the game's poll budget in an instant. */
+ * Normal file loads stay synchronous (pc_asset_read in asset_catalog.c, from main.c's _diskInitRead). This drive serves what must run
+ * in time with the game: real-time XA audio (the ending's music, main.c's state machine). A read command makes the drive deliver
+ * sectors from the vsync tick (pc_cd_tick) at the disc's rate, 75 or 150 sectors a second for normal or double speed, as the PS1
+ * drive does:
+ *  - in real-time ADPCM mode (DslModeRT), XA audio sectors (matching the Setfilter file/channel when DslModeSF is set) play through
+ *    the SPU's CD input (xa_audio.c) and never reach the CPU;
+ *  - other sectors are data: the ready callback (or the DsStartReadySystem handler) gets DslDataReady and can copy the sector with
+ *    DsGetSector.
+ * Commands take effect at once; their completion callbacks (DslComplete) are delivered at the next tick, as interrupts that follow
+ * the command. */
 #include "psx_types.h" /* psx_long: the SDK's 32-bit long on every build */
 #include <stdint.h>
 #include <stdio.h>
@@ -29,13 +19,11 @@
 
 typedef void (*ready_cb)(unsigned char, unsigned char*);
 typedef void (*system_cb)(unsigned char, unsigned char*, psx_ulong*);
-typedef void (*stream_cb)(void);
 
 int pc_asset_stream_sector(int lba, unsigned char* out); /* asset_catalog.c: a raw 2352-byte sector, 0 past the data */
 void pc_asset_stream_close(void);
 
 extern void pc_log(const char*);
-extern void pc_vblank_wait(void);
 void pc_xa_play_sector(const unsigned char* sector, const unsigned char atv[4]);
 void pc_xa_reset(void);
 void pc_spu_clear_cd(void);
@@ -47,7 +35,7 @@ enum {
     Pause = 0x09, Init = 0x0A, Mute = 0x0B, Demute = 0x0C, Setfilter = 0x0D, Setmode = 0x0E,
     Getparam = 0x0F, GetlocL = 0x10, GetlocP = 0x11, SeekL = 0x15,
     SeekP = 0x16, ReadS = 0x1B,
-    ModeStream = 0x100, ModeSpeed = 0x80, ModeRT = 0x40, ModeSize1 = 0x20, ModeSize0 = 0x10,
+    ModeSpeed = 0x80, ModeRT = 0x40, ModeSize1 = 0x20, ModeSize0 = 0x10,
     ModeSF = 0x08,
     DataReady = 1, Complete = 2, DataEnd = 4, DiskError = 5,
     StatRead = 0x20, StatStandby = 0x02,
@@ -55,7 +43,7 @@ enum {
 };
 
 static struct {
-    int reading, stream, muted;
+    int reading, muted;
     int lba, setloc;       /* next sector; Setloc target */
     int mode;              /* Setmode byte */
     unsigned char filter_file, filter_chan;
@@ -229,17 +217,7 @@ int DsPacket(unsigned char mode, unsigned char* pos, unsigned char com, ready_cb
     execute(Setmode, &mode, result);
     if (pos)
         execute(Setloc, pos, result);
-    cd.stream = 0;
     return DsCommand(com, 0, func, count);
-}
-
-/* Streaming read (libds DSREAD2.c): with DslModeStream the data sectors go to
- * the St* ring buffer; the mode's low byte is the drive mode. */
-int DsRead2(unsigned char* pos, int mode)
-{
-    int id = DsPacket(mode & 0xFF, pos, ReadS, 0, -1);
-    cd.stream = (mode & ModeStream) != 0;
-    return id;
 }
 
 ready_cb DsReadyCallback(ready_cb func)
@@ -305,217 +283,13 @@ int DsMix(unsigned char* attenuation)
     memcpy(cd.atv, attenuation, 4);
     return 1;
 }
+/* The CD-to-SPU attenuation the game last set (movie.c plays the movie's XA sectors with it, as the drive does the ending's). */
+void pc_cd_attenuation(unsigned char atv[4]) { memcpy(atv, cd.atv, 4); }
 
 int DsInit(void)
 {
-    pc_log("CD drive: movie streaming and XA audio (pc/src/cd_drive.c)");
+    pc_log("CD drive: XA audio (pc/src/cd_drive.c)");
     return 1;
-}
-
-/* ---- Streaming library (libcd St*) -------------------------------------
- * The ring holds whole frames contiguously (the decoder reads a frame's
- * bitstream in one piece); each sector's 32-byte STR header stays with the
- * frame's header, the 2016 data bytes go to the ring. */
-typedef struct {
-    uint16_t id, type, secCount, nSectors;
-    uint32_t frameCount, frameSize;
-    uint16_t width, height;
-    uint32_t dummy1, dummy2;
-    unsigned char loc[4];
-} st_header;
-
-enum { MAX_FRAMES = 32, FRAME_DATA = 2016, FREE = 0, FILLING, COMPLETE, LOCKED };
-static struct {
-    unsigned char* base;
-    unsigned bytes;
-    struct {
-        int state;
-        unsigned offset, size, received;
-        st_header header;
-    } frames[MAX_FRAMES];
-    int head, count;
-    unsigned write;      /* end of the newest frame */
-    uint32_t start, end; /* StSetStream frame range */
-    stream_cb on_frame, on_end;
-    uint32_t back_frame;
-    int back_lba;
-} st;
-
-static void st_clear(void)
-{
-    st.head = st.count = 0;
-    st.write = 0;
-    st.back_frame = 0;
-}
-
-static void st_pop_free(void)
-{
-    while (st.count && st.frames[st.head].state == FREE) {
-        st.head = (st.head + 1) % MAX_FRAMES;
-        --st.count;
-    }
-    if (!st.count)
-        st.write = 0;
-}
-
-/* Reserves `size` contiguous bytes after the newest frame, wrapping to the
- * start of the ring; fails when they would overlap a live frame. */
-static int st_reserve(unsigned size, unsigned* offset)
-{
-    if (size > st.bytes)
-        return 0;
-    if (!st.count) {
-        *offset = 0;
-        return 1;
-    }
-    unsigned oldest = st.frames[st.head].offset;
-    if (st.write > oldest) {
-        if (st.write + size <= st.bytes) {
-            *offset = st.write;
-            return 1;
-        }
-        if (size <= oldest) {
-            *offset = 0;
-            return 1;
-        }
-        return 0;
-    }
-    if (st.write + size <= oldest) {
-        *offset = st.write;
-        return 1;
-    }
-    return 0;
-}
-
-static void st_sector(const unsigned char* raw, int lba)
-{
-    const unsigned char* data = raw + (raw[15] == 2 ? 24 : 16);
-    st_header h;
-    memcpy(&h, data, 32);
-    if (!st.base || h.id != 0x0160 || h.nSectors == 0 || h.nSectors > 32 || h.secCount >= h.nSectors)
-        return;
-    if (h.frameCount < st.start || (st.end != 0xFFFFFFFF && h.frameCount > st.end))
-        return;
-    int newest = (st.head + st.count - 1) % MAX_FRAMES;
-    if (!st.count || st.frames[newest].state != FILLING || st.frames[newest].header.frameCount != h.frameCount) {
-        /* A new frame: drop an incomplete one, start only at its first sector. */
-        if (st.count && st.frames[newest].state == FILLING) {
-            st.frames[newest].state = FREE;
-            st.write = st.frames[newest].offset;
-            if (newest == st.head)
-                st_pop_free();
-            else
-                --st.count;
-        }
-        unsigned offset, size = h.nSectors * FRAME_DATA;
-        if (h.secCount != 0 || st.count == MAX_FRAMES || !st_reserve(size, &offset))
-            return; /* ring full: the frame is dropped, as on the PS1 */
-        newest = (st.head + st.count) % MAX_FRAMES;
-        ++st.count;
-        st.frames[newest].state = FILLING;
-        st.frames[newest].offset = offset;
-        st.frames[newest].size = size;
-        st.frames[newest].received = 0;
-        st.frames[newest].header = h;
-        lba_to_loc(lba, st.frames[newest].header.loc);
-        st.write = offset + size;
-    }
-    unsigned bit = 1u << h.secCount;
-    if (st.frames[newest].received & bit)
-        return;
-    st.frames[newest].received |= bit;
-    memcpy(st.base + st.frames[newest].offset + h.secCount * FRAME_DATA, data + 32, FRAME_DATA);
-    if (st.frames[newest].received == (h.nSectors == 32 ? 0xFFFFFFFFu : (1u << h.nSectors) - 1)) {
-        st.frames[newest].state = COMPLETE;
-        st.back_frame = h.frameCount;
-        st.back_lba = lba + 1;
-        if (st.on_frame)
-            st.on_frame();
-        if (h.frameCount == st.end && st.on_end)
-            st.on_end();
-    }
-}
-
-void StSetRing(psx_ulong* ring_addr, psx_ulong ring_size)
-{
-    st.base = (unsigned char*)ring_addr;
-    st.bytes = ring_size * 2048;
-    st_clear();
-}
-
-void StClearRing(void) { st_clear(); }
-
-void StUnSetRing(void)
-{
-    st.base = 0;
-    st_clear();
-}
-
-void StSetStream(psx_ulong mode, psx_ulong start_frame, psx_ulong end_frame,
-    stream_cb func1, stream_cb func2)
-{
-    (void)mode; /* 16/24-bit: the decoder's concern (DecDCTin) */
-    st.start = start_frame;
-    st.end = end_frame;
-    st.on_frame = func1;
-    st.on_end = func2;
-    st_clear();
-}
-
-static int st_next(psx_ulong** addr, psx_ulong** header)
-{
-    for (int i = 0; i < st.count; i++) {
-        int index = (st.head + i) % MAX_FRAMES;
-        int state = st.frames[index].state;
-        if (state == FILLING)
-            break;
-        if (state == COMPLETE) {
-            st.frames[index].state = LOCKED;
-            *addr = (unsigned long*)(st.base + st.frames[index].offset);
-            *header = (unsigned long*)&st.frames[index].header;
-            return 0;
-        }
-    }
-    return 1;
-}
-
-/* 0 and the oldest complete frame (data, header), or 1 when none is ready.
- * While the drive is still streaming, a poll waits one vertical blank. */
-int StGetNext(psx_ulong** addr, psx_ulong** header)
-{
-    if (!st_next(addr, header))
-        return 0;
-    if (!st.base || !cd.reading || !cd.stream)
-        return 1;
-    pc_vblank_wait();
-    return st_next(addr, header);
-}
-
-int StFreeRing(psx_ulong* base)
-{
-    for (int i = 0; i < st.count; i++) {
-        int index = (st.head + i) % MAX_FRAMES;
-        if (st.frames[index].state != FREE
-            && st.base + st.frames[index].offset == (unsigned char*)base) {
-            st.frames[index].state = FREE;
-            st_pop_free();
-            return 0;
-        }
-    }
-    return 1;
-}
-
-/* Sectors reach the ring from the drive tick; nothing is deferred. */
-void StCdInterrupt(void) { }
-
-/* The newest complete frame's number, and the sector after it in loc (where
- * a stalled stream resumes); 0 when no frame has arrived. */
-int StGetBackloc(unsigned char* loc)
-{
-    if (!st.back_frame)
-        return 0;
-    lba_to_loc(st.back_lba, loc);
-    return (int)st.back_frame;
 }
 
 /* ---- Drive clock --------------------------------------------------------- */
@@ -541,10 +315,6 @@ static void deliver_sector(void)
     }
     cd.sector_lba = lba;
     cd.sector_read = 0;
-    if (cd.stream) {
-        st_sector(cd.sector, lba);
-        return;
-    }
     unsigned char result[8];
     result[0] = status();
     memcpy(result + 1, cd.sector + 12, 7); /* position and subheader */

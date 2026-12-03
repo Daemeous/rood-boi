@@ -21,6 +21,7 @@ void pc_frame_table_draw(unsigned* head);
 #include "pc/src/widescreen.h"
 #include "pc/src/classic/classic_hook.h"
 #include "pc/src/ui/container_resident.h"
+#include "pc/src/movie.h"
 #include <memory.h>
 #include <string.h>
 #endif
@@ -3590,179 +3591,9 @@ static void _gameSaveScreen(void)
     }
 }
 
-typedef struct {
-    u_long* encodedData[2];
-    int encodedDataIndex;
-    void* decodedData[2];
-    int decodedDataIndex;
-    RECT frameBufs[2];
-    u_int frameBufIndex;
-    RECT renderTarget;
-    int frameComplete;
-} MovieData_t;
-
-static void _playMovie(DslLOC*);
-static u_short* _getNextMovieFrame(MovieData_t* arg0);
-
 static u_int _introMovieDisplayedAt;
 static int _introMoviePlaying;
-static int _dslMode;
-static char _4[4] __attribute__((unused));
-static DslLOC _introMovieLoc;
-static char _5[28] __attribute__((unused));
-static MovieData_t _movieData;
-static u_long* _movieRingBuf;
-static char _6[4] __attribute__((unused));
-static DECDCTTAB _vlcTable;
-static void* _encodedDataBuf0;
-static void* _encodedDataBuf1;
-static void* _decodedDataBuf0;
-static void* _decodedDataBuf1;
-
-static void _initMovieData(MovieData_t* arg0, short x0, short y0, short x1, int y1)
-{
-    arg0->frameBufs[0].x = x0;
-    arg0->renderTarget.x = x0;
-    arg0->frameBufs[0].y = y0;
-    arg0->renderTarget.y = y0;
-    arg0->encodedDataIndex = 0;
-    arg0->decodedDataIndex = 0;
-    arg0->frameBufs[1].x = x1;
-    arg0->frameBufIndex = 0;
-    arg0->renderTarget.w = 24;
-    arg0->frameComplete = 0;
-    arg0->encodedData[0] = _encodedDataBuf0;
-    arg0->encodedData[1] = _encodedDataBuf1;
-    arg0->decodedData[0] = _decodedDataBuf0;
-    arg0->decodedData[1] = _decodedDataBuf1;
-    arg0->frameBufs[1].y = y1;
-}
-
-static void _initMoviePlayback(DslLOC* loc, void (*dctoutCb)(void))
-{
-    DecDCTReset(0);
-    DecDCToutCallback(dctoutCb);
-    StSetRing(_movieRingBuf, 64);
-    StSetStream(1, 1, -1, NULL, NULL);
-    _playMovie(loc);
-}
-
-static void _decDCToutCallback(void)
-{
-    RECT rect;
-    short rightEdge;
-    int index;
-    u_int dataSize;
-
-    if (StCdIntrFlag != 0) {
-        StCdInterrupt();
-        StCdIntrFlag = 0;
-    }
-
-    index = _movieData.decodedDataIndex;
-    rect = _movieData.renderTarget;
-    rightEdge = _movieData.renderTarget.x + _movieData.renderTarget.w;
-    _movieData.decodedDataIndex = _movieData.decodedDataIndex == 0;
-    _movieData.renderTarget.x = rightEdge;
-
-    if (rightEdge < (_movieData.frameBufs[_movieData.frameBufIndex].x
-                     + _movieData.frameBufs[_movieData.frameBufIndex].w)) {
-        dataSize = _movieData.renderTarget.w * _movieData.renderTarget.h;
-        DecDCTout(_movieData.decodedData[_movieData.decodedDataIndex],
-            ((int)(dataSize + (dataSize >> 31))) >> 1);
-    } else {
-        _movieData.frameComplete = 1;
-        _movieData.frameBufIndex = _movieData.frameBufIndex < 1;
-        _movieData.renderTarget.x = _movieData.frameBufs[_movieData.frameBufIndex].x;
-        _movieData.renderTarget.y = _movieData.frameBufs[_movieData.frameBufIndex].y;
-    }
-    LoadImage(&rect, _movieData.decodedData[index]);
-}
-
-static int _decodeNextMovieFrame(MovieData_t* movie)
-{
-    u_long* frameData;
-    int i;
-
-    i = 2000;
-
-    while ((frameData = (u_long*)_getNextMovieFrame(movie)) == 0) {
-        if (--i == 0) {
-            return -1;
-        }
-    }
-
-    movie->encodedDataIndex = movie->encodedDataIndex == 0;
-    DecDCTvlc2(frameData, movie->encodedData[movie->encodedDataIndex], _vlcTable);
-    StFreeRing(frameData);
-    return 0;
-}
-
-static u_short* _getNextMovieFrame(MovieData_t* movie)
-{
-    RECT rect;
-    void* addr;
-    StHEADER* header;
-    int i;
-    u_int temp_v1;
-
-    for (i = 2000; StGetNext((u_long**)&addr, (u_long**)&header) != 0;) {
-        if (--i == 0) {
-            return 0;
-        }
-    }
-
-    if ((_movieWidth != header->width) || (_movieHeight != header->height)) {
-        setRECT(&rect, 0, 0, 480, 448);
-        ClearImage(&rect, 0, 0, 0);
-        _movieWidth = header->width;
-        _movieHeight = header->height;
-    }
-    temp_v1 = _movieWidth * 3;
-    movie->frameBufs[1].w = (int)(temp_v1 + (temp_v1 >> 31)) >> 1;
-    movie->frameBufs[0].w = (int)(temp_v1 + (temp_v1 >> 31)) >> 1;
-    movie->frameBufs[1].h = _movieHeight;
-    movie->frameBufs[0].h = _movieHeight;
-    movie->renderTarget.h = _movieHeight;
-    return addr;
-}
-
-static void _waitForFrame(MovieData_t* movie, int arg1 __attribute__((unused)))
-{
-    volatile int sp0[2];
-    int* new_var;
-    int i = movie->frameComplete;
-    sp0[0] = 0x800000;
-
-    while ((*(new_var = &i)) == 0) {
-        if ((--sp0[0]) == 0) {
-            movie->frameComplete = 1;
-            movie->frameBufIndex = movie->frameBufIndex == 0;
-            movie->renderTarget.x = movie->frameBufs[movie->frameBufIndex].x;
-            movie->renderTarget.y = movie->frameBufs[movie->frameBufIndex].y;
-        }
-        i = movie->frameComplete;
-    }
-
-    movie->frameComplete = 0;
-}
-
-static void _playMovie(DslLOC* loc)
-{
-    u_char params[4];
-
-    params[0] = DslModeSpeed;
-    params[1] = 0;
-    params[2] = 0;
-    params[3] = 0;
-    do {
-        while (DsControl(DslSetloc, (u_char*)loc, NULL) == 0)
-            ;
-        while (DsControl(DslSetmode, params, NULL) == 0)
-            ;
-        VSync(3);
-    } while (DsRead2(loc, _dslMode) == 0);
-}
+static void* _movieWork;
 
 static void _displayPublisherAndDeveloper()
 {
@@ -3853,21 +3684,9 @@ static void _initIntroMovie(void)
     }
 #endif
 
-    _dslMode = DslModeStream2 | DslModeSpeed | DslModeRT;
-    DsIntToPos(VS_TITLE_STR_LBA, &_introMovieLoc);
-    _movieRingBuf = vs_main_allocHeap(0x20000);
-    _encodedDataBuf0 = vs_main_allocHeap(0x23000);
-    _encodedDataBuf1 = vs_main_allocHeap(0x23000);
-    _decodedDataBuf0 = vs_main_allocHeap(0x2A00);
-    _decodedDataBuf1 = vs_main_allocHeap(0x2A00);
-    _initMovieData(&_movieData, 0, 0, 0, 224);
-    _initMoviePlayback(&_introMovieLoc, _decDCToutCallback);
-    DecDCTvlcBuild(_vlcTable);
-
-    while (_decodeNextMovieFrame(&_movieData) == -1) {
-        DslLOC loc = _introMovieLoc;
-        _playMovie(&loc);
-    }
+    _movieWork = vs_main_allocHeap(pc_movie_work_size());
+    VSync(3);
+    pc_movie_start(VS_TITLE_STR_ASSET, _movieWork, (void (*)(unsigned short*))DecDCTvlcBuild);
     _introMoviePlaying = 1;
     _introMovieDisplayedAt = VSync(-1);
 }
@@ -3883,15 +3702,8 @@ static void _stopIntroMovie(void)
 
     SpuSetCommonMasterVolume(0, 0);
     _introMoviePlaying = 0;
-    DecDCToutCallback(0);
-    StUnSetRing();
-    while (DsControlB(DslPause, 0, 0) == 0)
-        ;
-    vs_main_freeHeap(_decodedDataBuf1);
-    vs_main_freeHeap(_decodedDataBuf0);
-    vs_main_freeHeap(_encodedDataBuf1);
-    vs_main_freeHeap(_encodedDataBuf0);
-    vs_main_freeHeap(_movieRingBuf);
+    pc_movie_stop();
+    vs_main_freeHeap(_movieWork);
     SpuSetCommonMasterVolume(0x3FFF, 0x3FFF);
 }
 
@@ -3902,6 +3714,14 @@ static void _stopMovieIfComplete(void)
     }
 }
 
+static u_int _pollMoviePad(void)
+{
+    vs_main_processPadState();
+    return vs_main_buttonsPressed.all;
+}
+
+static void _unmaskDisplay(void) { SetDispMask(1); }
+
 static int _playIntroMovie(void)
 {
 #ifdef ROOD_PC_BOOT_DIAGNOSTIC
@@ -3911,50 +3731,7 @@ static int _playIntroMovie(void)
     }
 #endif
 
-    DslLOC loc;
-    DISPENV disp;
-    int var_s2;
-    u_int dataSize;
-
-    var_s2 = 0;
-
-    while (1) {
-        DecDCTin(_movieData.encodedData[_movieData.encodedDataIndex], 3);
-        dataSize = _movieData.renderTarget.w * _movieData.renderTarget.h;
-        DecDCTout(_movieData.decodedData[_movieData.decodedDataIndex],
-            (int)(dataSize + (dataSize >> 0x1F)) >> 1);
-
-        while (_decodeNextMovieFrame(&_movieData) == -1) {
-            if ((u_int)(StGetBackloc(&loc) - 1) >= 0x44CU) {
-                loc = _introMovieLoc;
-            }
-            _playMovie(&loc);
-        }
-
-        _waitForFrame(&_movieData, 0);
-        VSync(0);
-        vs_main_processPadState();
-
-        if ((VSync(-1) - _introMovieDisplayedAt) >= 0x8F5) {
-            return 0;
-        }
-
-        SetDefDispEnv(&disp, 0, _movieData.frameBufIndex == 0 ? 224 : 0, 480, 224);
-        disp.screen.h = 224;
-        disp.screen.y = 8;
-        disp.isrgb24 = 1;
-        disp.disp.w = (disp.disp.w * 2) / 3;
-        PutDispEnv(&disp);
-
-        if (++var_s2 != 1) {
-            SetDispMask(1);
-        }
-
-        if ((vs_main_buttonsPressed.all & (PADRright | PADstart))) {
-            return 1;
-        }
-    }
-    return 0;
+    return pc_movie_play(_pollMoviePad, _unmaskDisplay, _introMovieDisplayedAt, 0x8F5, PADRright | PADstart);
 }
 
 enum menuItemState_e {

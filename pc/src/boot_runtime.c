@@ -675,8 +675,14 @@ static pc_rq_readback* display_view __attribute__((section(".data.rood_host"))) 
 /* The image the presenter shows when it does not show the target (the movie's 24-bit frames, no hardware renderer): the texture memory as the renderer has it, as a copy
  * of every record made so far (hw_calls.c). With the target shown the presenter reads no image. */
 extern const uint16_t* pc_hw_renderer_vram(void) __attribute__((weak));
+const uint16_t* pc_movie_surface(void); /* movie.c: the intro movie's picture, in the 24-bit packing */
 static const uint16_t* present_vram(void)
 {
+    if (pc_display_rgb24) {
+        const uint16_t* picture = pc_movie_surface();
+        if (picture)
+            return picture;
+    }
     if (&pc_hw_active && pc_hw_active && !pc_display_rgb24)
         return NULL;
     return pc_hw_renderer_vram && (&pc_hw_store && pc_hw_store || &pc_hw_active && pc_hw_active) ? pc_hw_renderer_vram() : NULL;
@@ -704,9 +710,10 @@ static void display_pixel(int x, int y, unsigned char* rgb)
     if (x == 0)
         display_row_at = -1;
     if (pc_display_rgb24) {
+        const uint16_t* picture = pc_movie_surface();
         int byte = display_x * 2 + x * 3;
         for (int i = 0; i < 3; i++, byte++) {
-            uint16_t p = display_word(y + display_y, byte >> 1);
+            uint16_t p = picture ? picture[((y + display_y) & 511) * 1024 + ((byte >> 1) & 1023)] : display_word(y + display_y, byte >> 1);
             rgb[i] = byte & 1 ? p >> 8 : p & 0xFF;
         }
         return;
@@ -2133,6 +2140,7 @@ void pc_title_menu_ready(void)
 
 extern void pc_rpc_poll(void);
 extern void pc_cd_tick(void) __attribute__((weak));
+void pc_movie_tick(void);
 extern void pc_fog_vsync(void) __attribute__((weak)); /* atmosphere.cpp: the interactive fog steps */
 static unsigned vsyncs;
 unsigned pc_vsync_count(void) { return vsyncs; }
@@ -2224,6 +2232,7 @@ static void tick_frame_work(void)
     pc_window_tick();
     if (pc_cd_tick)
         pc_cd_tick(); /* before the audio: this field's XA sectors */
+    pc_movie_tick();  /* (the intro movie's: movie.c) */
     pc_audio_frame();
     if (photo || (pc_charge_skip_hidden && pc_charge_skip_hidden())) {
         /* Not presented: the window keeps the last picture; the frame ends as at a present. */

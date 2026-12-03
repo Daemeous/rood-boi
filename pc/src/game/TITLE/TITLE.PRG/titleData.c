@@ -1,7 +1,5 @@
 #include "gpu.h"
 
-int _movieWidth = 0;
-int _movieHeight = 0;
 
 /* The menu items' palettes: rows 0 and 1 the text, rows 2 and 3 the outline (the game's two arrays lay side by side; the menu reads row 3 as
  * the second text blend: _setMenuItemClut(.., 1, 3), so they are one table). */

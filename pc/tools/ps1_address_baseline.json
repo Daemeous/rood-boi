@@ -18,7 +18,7 @@
  "lift_bridge": 3,
  "vram_direct": 0,
  "vram_pointer": 0,
- "vram_sdk_calls": 71,
+ "vram_sdk_calls": 69,
  "vram_frame_readers": 0,
  "cpu_raster": 0,
  "stale_area": 0,

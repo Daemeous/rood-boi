@@ -1,8 +1,6 @@
 #pragma once
 #include <stddef.h>
 
-extern int _movieWidth;
-extern int _movieHeight;
 extern u_short _menuItemTextClut[4][16];
 extern int textUvs[];
 extern int textTpages[];

@@ -56,7 +56,7 @@ path exists next to the PS1 one), **native**.
 | T18 | Sound: the PS1 sound driver writes chip registers; a software SPU renders them | Sound is the PS1's; off the game thread with a device | partly | large | T9, T1 |
 | T19 | CD-XA audio decoded from the disc's sectors | Nothing directly | PS1 | medium | T9 |
 | T20 | Controller seen as a 16-button digital pad, one read per field | No analog movement; input latency of the game's frame rate | partly | small | T1 for latency |
-| T21 | Movies: PS1 STR video decoded by a software MDEC, from disc | 15-year-old video quality | PS1 | medium | T9 |
+| T21 | Movies: PS1 STR video, decoded on the host by the PS1's arithmetic, shown as a host picture | 15-year-old video quality | partly | small | T9 |
 | T22 | Saves through the BIOS memory-card calls into 128 KB card images | Saves look like memory cards (and move between emulators) | PS1 | medium | T13 |
 | T23 | Threading: the game, the renderer's CPU side, the SPU and the RPC share one thread | Anything slow anywhere costs a game frame | PS1 | part of T1 | T1, T7 |
 
@@ -621,7 +621,7 @@ guest, everything else can move), and wire restart for the plug-in and menu slot
 **What it is.** The original program calls Sony's library (GPU, GTE, CD, sound, pad, memory card) and
 the BIOS (events, interrupts, root counters). The PC build keeps the game's calling code but supplies
 the hardware side itself: `boot_sdk.c` (draw and display calls, pad calls, events, the single
-critical-section flag, `rand`), `cd_drive.c`, `audio_libspu.c`, `memory_card.c`, `mdec.c`, and the
+critical-section flag, `rand`), `cd_drive.c`, `audio_libspu.c`, `memory_card.c`, `movie.c`, and the
 PsyCross GTE. The events and root counters cover only what this game uses; anything else stops with
 `pc_unimplemented` and a message. The hand-written MIPS assembly of the original was translated by
 hand into C and Zig in `pc/src` and `game/` (for example `battle_gte.c`, `battle_movement.c`,
@@ -637,7 +637,7 @@ replaces (a grep count, includes conditional ones).
 (T9, T18, T20, T21, T22).
 
 **Evidence.** `pc/src/boot_sdk.c`, `pc/src/cd_drive.c`, `pc/src/audio_libspu.c`, `pc/src/memory_card.c`,
-`pc/src/mdec.c`, `pc/docs/Unimplemented_Paths.md`, `pc/ASSEMBLY_INVENTORY.md`.
+`pc/src/movie.c`, `pc/docs/Unimplemented_Paths.md`, `pc/ASSEMBLY_INVENTORY.md`.
 
 **Depends on.** T9, T20 (and the others per library).
 
@@ -707,8 +707,9 @@ mixer project, and the driver is original code that calls the chip directly.
 
 ## T19. CD-XA audio
 
-**What it is.** Streamed audio (movie sound and any XA streams) is stored as ADPCM sectors and played by
-the drive without the CPU. The host's drive (`cd_drive.c`) delivers sectors from the vsync tick at the
+**What it is.** Streamed audio (movie sound and the ending's XA) is stored as ADPCM sectors and played by
+the drive without the CPU. The host's drive (`cd_drive.c`; the intro movie's own sectors come from `movie.c`, which uses the same
+decode and the drive's attenuation) delivers sectors from the vsync tick at the
 disc's rate; `xa_audio.c` decodes them, resamples to 44.1 kHz and feeds the software SPU's CD input.
 
 **Player feels.** Nothing directly.
@@ -717,7 +718,7 @@ disc's rate; `xa_audio.c` decodes them, resamples to 44.1 kHz and feeds the soft
 
 **Status.** Fully PS1-shaped, but served through the catalog (2026-12-02): the drive's sectors come from the extracted tree's `ENDING/ENDING.XA`
 (or the image), so no disc image is needed. XA users, confirmed from the code and the catalog: the intro movie's sound (inside TITLE.STR) and the
-ending's music (`vs_main_streamXa`); nothing else. CD-DA is unused and was removed from `cd_drive.c`.
+ending's music (`vs_main_streamXa`); nothing else. The movie's sound no longer passes the drive (the host stream player, `movie.c`, feeds `xa_audio.c` at the same sector clock); the ending's XA state machine is still the drive's. CD-DA is unused and was removed from `cd_drive.c`.
 
 **To replace.** Medium: play the sectors from the catalog through our own decoder outside the emulated drive into the host mixer (design:
 plans/2026-12-02-streams-host-path.md); a modern codec only as an optional replacement file.
@@ -755,21 +756,22 @@ left stick is not in its event log), so a replay of a recording made with the se
 
 ## T21. Movies
 
-**What it is.** The intro movie (and any other) is PS1 STR video: the host's drive streams its sectors,
-the game's code decodes the Huffman stream (a hand translation of the PS1 routine) and a software MDEC
-turns it into pixels in VRAM, in 24-bit mode, which the display shows.
+**What it is.** The intro movie is PS1 STR video. The host's stream player (`pc/src/movie.c`) reads `MOV/TITLE.STR` from the catalog, assembles
+and decodes the frames with the PS1's own arithmetic (`pc/src/str_decode.c`: Sony's Huffman routine translated, the MDEC chip's IDCT and
+colour conversion) and shows them as a host picture through the presenters; the game calls `pc_movie_play` with its own timing words.
 
-**Player feels.** The original video, at its original quality and frame rate (**unconfirmed** that there is
-no upscale or replacement).
+**Player feels.** The original video, at its original quality and frame rate.
 
-**Evidence.** `pc/src/mdec.c`, `pc/src/cd_drive.c`, `pc/src/game/TITLE/TITLE.PRG/22C.c` (`_playMovie`),
-`pc/src/boot_runtime.c` (`pc_skip_movies`).
+**Evidence.** `pc/src/movie.c`, `pc/src/str_decode.c`, `pc/src/game/TITLE/TITLE.PRG/22C.c` (`_initIntroMovie`, `_playIntroMovie`),
+`pc/src/boot_runtime.c` (`present_vram`, `pc_skip_movies`).
 
-**Status.** Fully PS1-shaped; the sectors come from the extracted tree's `MOV/TITLE.STR` through the catalog (2026-12-02), so no disc image is
-needed (`stream_smoke`).
+**Status.** Off the drive, the MDEC and the VRAM strips (2026-12-02): no LoadImage of the picture and the game no longer enters the 24-bit
+display mode (every frame of the intro is bit-identical to the old path). What is still PS1-shaped: the presenters show the picture through
+their 24-bit packed-halfword surface (`pc_display_rgb24` is set by the host), the Huffman routine is a translation of Sony's MIPS, and the
+timing is the drive's sector clock (150 sectors a second, 10 a frame) reproduced exactly.
 
-**To replace.** Medium: a host stream player with our own decoder (the existing Huffman + IDCT) outside the emulated drive, the game's timing words
-kept; a re-encoded movie only as an optional replacement (design: plans/2026-12-02-streams-host-path.md).
+**To replace.** Small: a presenter input that takes RGB directly (retiring the packing and `pc_display_rgb24`), and a re-encoded movie only as an
+optional replacement (design: plans/2026-12-02-streams-host-path.md).
 
 **Depends on.** T9.
 
