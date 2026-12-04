@@ -16,6 +16,8 @@
 
 /* The actor record's first member: the body (position, facing, model, tint). */
 #define ACTOR_BODY(a) ((a)->unk0)
+/* The actor's size (4096 = full), the scale its root offset and bones are drawn at. */
+#define ACTOR_SIZE(a) ((a)->unk183C)
 
 
 typedef struct {
@@ -111,7 +113,7 @@ int pc_actor_pose_state(const void* object, pc_nm_actor_pose* state)
             state->scale_keys[i][0] = (u_short)actor->blendPose.scaleKeys[i].vx, state->scale_keys[i][1] = (u_short)actor->blendPose.scaleKeys[i].vy,
             state->scale_keys[i][2] = (u_short)actor->blendPose.scaleKeys[i].vz;
         }
-        state->actor_scale = actor->unk183C;
+        state->actor_scale = ACTOR_SIZE(actor);
         state->rotation_x = ACTOR_BODY(actor).rotationX, state->facing = ACTOR_BODY(actor).facing, state->rotation_z = ACTOR_BODY(actor).rotationZ;
         return 1;
     }
@@ -134,17 +136,50 @@ extern int pc_actor_subunit_offset(int index, int x, int y, int z, float out[3])
 /* The fraction of a unit each actor's body was last drawn past the game's offset, and the position it was for, is kept by analog_move.c (this
  * unit's statics are the game's state, so not here): what its drop shadow and the weapon it holds (drawn after the
  * body, in the same frame) follow it with (pc_actor_drawn_fraction). */
-extern void pc_actor_drawn_note(int slot, const int at[3], const float fraction[3]); /* analog_move.c */
-extern int pc_actor_drawn_get(int slot, const int at[3], float out[3]);
+extern void pc_actor_drawn_note(int slot, const int at[3], const float fraction[3], const float carried[3]); /* analog_move.c */
+extern int pc_actor_drawn_get(int slot, const int at[3], int carried, float out[3]);
+extern int pc_vertex_snap;
+
+/* The part of a unit the game's root offset drops. The root bone hangs at the animation's root track (blendPose.turns[41], the doubled offset
+ * of the root in the actor's own frame): the game halves it, scales it by the actor's size, turns it by the actor's rotation (the GTE's
+ * 4096ths) and truncates, each to whole units (vs_actors_actorRootOffset, vs_actors_updateMotionAndLookAt), so the root of a walking
+ * actor moves in whole units whatever the track does. Here the same sum is taken in float and `out` is what it has past the whole-unit
+ * offset the game drew the root at (scratch->offset). Draw only: nothing of the game's is written, and it is a function of the actor's record
+ * (the track, size, rotation and position) at the draw, so there is nothing to keep, rewind or void. Zeros for an actor drawn at another size
+ * (the game's own two ways of reading it differ there) and when the sum is not within what truncation allows (3.5 units on an axis: the
+ * offset is not this actor's root). Returns 1 when it adds anything. */
+static int root_track_fraction(const D_800F4538_t* actor, const actorTransformScratch* scratch, float out[3])
+{
+    out[0] = out[1] = out[2] = 0;
+    if (pc_vertex_snap || ACTOR_BODY(actor).scaleX != 0x1000 || ACTOR_BODY(actor).scaleY != 0x1000 || ACTOR_BODY(actor).scaleZ != 0x1000)
+        return 0;
+    SVECTOR rotation = { ACTOR_BODY(actor).rotationX, ACTOR_BODY(actor).facing, ACTOR_BODY(actor).rotationZ, 0 };
+    MATRIX turn;
+    RotMatrixYXZ_gte(&rotation, &turn);
+    const double track[3] = { actor->blendPose.turns[41].vx, actor->blendPose.turns[41].vy, actor->blendPose.turns[41].vz };
+    const double size = ACTOR_SIZE(actor) / 4096.0 / 2.0 / 4096.0;
+    const int at[3] = { ACTOR_BODY(actor).position.vx, ACTOR_BODY(actor).position.vy, ACTOR_BODY(actor).position.vz };
+    const short offset[3] = { scratch->offset.vx, scratch->offset.vy, scratch->offset.vz };
+    float result[3];
+    for (int a = 0; a < 3; a++) {
+        double exact = at[a] + size * (turn.m[a][0] * track[0] + turn.m[a][1] * track[1] + turn.m[a][2] * track[2]);
+        double dropped = exact - offset[a];
+        if (dropped > 3.5 || dropped < -3.5)
+            return 0;
+        result[a] = (float)dropped;
+    }
+    out[0] = result[0], out[1] = result[1], out[2] = result[2];
+    return 1;
+}
 /* `fraction`: the part of a unit the actor truly is past the whole-unit offset the game draws it at (analog_move.c pc_actor_subunit_offset: the
- * game's position, and the offset, stay whole). */
+ * game's position, and the offset, stay whole) and the part the root track's whole-unit sum drops (root_track_fraction). */
 int pc_actor_bone_links(const void* object, const void* model, int bones, int* parent, int* length, int* locked, int offset[3], float fraction[3])
 {
     for (int slot = 0; slot < 17; slot++) {
         const D_800F4538_t* actor = vs_actors_actorRecords[slot];
         if (!actor || (const void*)actor != object)
             continue;
-        pc_actor_drawn_note(slot, 0, 0);
+        pc_actor_drawn_note(slot, 0, 0, 0);
         actorTransformScratch* scratch = VS_XFORM(actorTransformScratch);
         if (!model || (const void*)scratch->model != model || bones < 1 || bones > 42)
             return 0;
@@ -160,21 +195,29 @@ int pc_actor_bone_links(const void* object, const void* model, int bones, int* p
         offset[0] = scratch->offset.vx, offset[1] = scratch->offset.vy, offset[2] = scratch->offset.vz;
         pc_actor_subunit_offset(slot, ACTOR_BODY(actor).position.vx, ACTOR_BODY(actor).position.vy, ACTOR_BODY(actor).position.vz, fraction);
         const int at[3] = { ACTOR_BODY(actor).position.vx, ACTOR_BODY(actor).position.vy, ACTOR_BODY(actor).position.vz };
-        pc_actor_drawn_note(slot, at, fraction);
+        /* the body is drawn past the offset by the actor's fraction and by what the root track drops (the shadow lies under the actor's own position, the
+         * weapon it holds goes with the bones) */
+        float root[3], carried[3];
+        root_track_fraction(actor, scratch, root);
+        for (int a = 0; a < 3; a++)
+            carried[a] = fraction[a] + root[a];
+        pc_actor_drawn_note(slot, at, fraction, carried);
+        for (int a = 0; a < 3; a++)
+            fraction[a] = carried[a];
         return 1;
     }
     return 0;
 }
 
-/* The fraction of a unit actor `slot` was drawn past where the game puts it (zeros: where it says). */
-static int fraction_of_slot(int slot, float out[3])
+/* The fraction of a unit actor `slot` was drawn past where the game puts it (zeros: where it says); `carried`: the bones' (what a weapon follows). */
+static int fraction_of_slot(int slot, int carried, float out[3])
 {
     out[0] = out[1] = out[2] = 0;
     if (slot < 0 || slot >= 17 || !vs_actors_actorRecords[slot])
         return 0;
     const short* position = &ACTOR_BODY(vs_actors_actorRecords[slot]).position.vx;
     const int at[3] = { position[0], position[1], position[2] };
-    return pc_actor_drawn_get(slot, at, out);
+    return pc_actor_drawn_get(slot, at, carried, out);
 }
 /* The follow camera's look-at is Ashley's position (x, z; y less 0x5A units) while it is within reach of it (vs_field_updateAshleyFollowCamera:
  * _snapLookAtToPosition sets it to the position exactly, zone clamp and distant-target steps aside), and the camera sits at a fixed offset from the
@@ -203,7 +246,7 @@ int pc_actor_drawn_fraction(const void* actor, float out[3])
 {
     for (int i = 0; i < 17; i++)
         if (vs_actors_actorRecords[i] && (const void*)vs_actors_actorRecords[i] == actor)
-            return fraction_of_slot(i, out);
+            return fraction_of_slot(i, 0, out);
     out[0] = out[1] = out[2] = 0;
     return 0;
 }
@@ -212,7 +255,7 @@ int pc_actor_weapon_fraction(const void* weapon, float out[3])
 {
     for (int i = 0; i < 20; i++)
         if (vs_battle_wepModels[i] && (const void*)vs_battle_wepModels[i] == weapon)
-            return fraction_of_slot(vs_battle_wepModels[i]->actorId, out);
+            return fraction_of_slot(vs_battle_wepModels[i]->actorId, 1, out);
     out[0] = out[1] = out[2] = 0;
     return 0;
 }

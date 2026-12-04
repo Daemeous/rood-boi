@@ -167,7 +167,10 @@ the fraction the game drops being kept beside it. The classic look (`vertex_snap
    that much further (the game's camera, its look-at and position, stay whole; nothing new is state, the fraction is the actor's
    record, so a rewind or teleport leaves no stale offset). The camera's world path through a walk (`vertex_jitter.py walk`,
    cubic residual over 10 presented images) fits to 0.000 units from the moment it has caught up (0.15 units before) and the room's typical screen path jitters 0.021 px
-   (0.033 before); the character's typical path 0.073 px (0.084 before), what stays whole bounds it: the animation's root track (`blendPose.turns[41]`, whole units after the actor's scales and the GTE's rotation); the
+   (0.033 before); the character's typical path 0.073 px (0.084 before).
+   The animation's root track (`blendPose.turns[41]`, the root's doubled offset in the actor's frame) is truncated to whole units by the game (halved, scaled by the actor's size, turned by its rotation and truncated at each step:
+   `vs_actors_actorRootOffset`), so the root bone moves in whole units whatever the track does. `root_track_fraction` (actor_prepare.c) sums it again in float at the draw and `pc_actor_bone_links` adds the part the game dropped (under 3.5 units, else nothing) to the actor's fraction, so
+   the root, and every bone and weapon hung on it, is drawn at the exact sum: draw only, a function of the actor's record at the draw (nothing is kept, so there is no state to rewind or void), only at the game's own size for the actor and under `vertex_snap 0` (`vertex_snap 1`: the game's whole units, bit for bit). The shadow keeps the position's fraction alone (it lies under the actor, not its root). The character's typical walking path falls to 0.070 px: most of what is left is the animation's own motion (its keyframes are whole half-units, 15 poses a second), which a cubic over 10 images does not fit. The
    game's matrices are 4096ths.
 
 Why seams opened, and how they stay closed: the sub-unit gaps seen at 4x came from the groups' origins

@@ -221,10 +221,9 @@ def trace(game, out, name, frames, step=1):
 
 
 def run_pan(out, snap):
-    from rood_rpc import Game
-    game = Game.launch(extra_env={"ROOD_GI": "0", "ROOD_WINDOW": "960x720"}, fast=True)
+    from checkpoints import launch_at
+    game = launch_at("title", extra_env={"ROOD_GI": "0", "ROOD_WINDOW": "960x720"}, fast=True)  # Start on the same vsync every run
     try:
-        game.wait_title()
         game.press("start")
         game.run(2400 - game.status()["vsync"])
         game.call("graphics", interpolate=True, **({"vertex_snap": snap} if snap is not None else {}))

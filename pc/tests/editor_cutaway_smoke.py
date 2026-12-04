@@ -19,7 +19,8 @@ tops). Checks:
 - from a low pose behind props, the cutaway alone cuts the surfaces between
   the eye and the focus (Ashley), only around the line of sight, and draws
   them as a ghost (part of their pixels and their edges stay; opacity 0 is
-  the old hole);
+  the old hole); the cut is measured with Ashley moved away (her figure, ghost and light move the share by a point with her pose): over
+  41.5% of the centre changes, where the old pose measured 42.7% and a cutaway that cuts nothing 0;
 - from inside the room with the focus beyond a wall, the cut no longer
   opens onto the black void: the ghost is well brighter than the hole;
 - the cut follows whether the focus is hidden: none where Ashley is in plain
@@ -47,6 +48,7 @@ from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 import golden_frames as gf  # noqa: E402
 
+BAR = 0.415  # the old pose measured 0.427 here, today's 0.424 (the share with Ashley counted: 0.310 and 0.300)
 OFF = {"editor_hide_masks": False, "editor_game_cutaway": False, "editor_cutaway": False}
 ON = {"editor_hide_masks": True, "editor_game_cutaway": True, "editor_cutaway": True, "editor_cutaway_radius": 320,
       "editor_cutaway_opacity": 0.3, "editor_cutaway_auto": True}
@@ -160,9 +162,20 @@ def main():
         corner = (slice(h // 8, h // 3), slice(0, w // 8))  # the wall left of the props
         _, cshare = diff(plain[centre], cut[centre])
         far, _ = diff(plain[corner], cut[corner])
+        # the same two frames with Ashley moved off (the focus stays where she was: set, not automatic; her figure, her ghost and the light she carries are in the first pair, and her pose
+        # moves the first share by a point: the cut itself is what the second measures); the game is put back after
+        game.call("editor_view", focus=list(focus))
+        game.mark()
+        game.call("field", path="vs_actors_actorRecords[0]->unk0.position.vx", value=player["x"] + 6000)
+        apart_plain = shot("low-off-apart", OFF, low)
+        apart_cut = shot("low-cut-apart", {**OFF, "editor_cutaway": True, "editor_cutaway_radius": 320}, low)
+        game.rewind()
+        game.call("editor_view", focus=None)
+        _, share = diff(apart_plain[centre], apart_cut[centre])
+        print(f"cut share of the centre without Ashley {share:.4f}; with her {cshare:.4f}")
         check(stats["low-cut"]["instances"] == stats["low-off"]["instances"],
               "cutaway: the same groups drawn (it cuts pixels, not groups)")
-        check(cshare > 0.3, f"cutaway: what stands before the focus is cut ({cshare * 100:.0f}% of the centre)")
+        check(share > BAR, f"cutaway: what stands before the focus is cut ({share * 100:.1f}% of the centre with Ashley moved away, over {BAR * 100:.1f}%)")
         check(far < 3.0, f"cutaway: away from the line of sight little changes (mean {far:.2f})")
         view = game.call("editor_view")
         check(view["focus"] == [float(v) for v in focus], f"cutaway focus is Ashley ({view['focus']})")

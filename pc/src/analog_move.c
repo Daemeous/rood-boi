@@ -262,16 +262,16 @@ void pc_actor_ease_stepped(int index, const int position[3], const int left[3], 
 }
 
 /* What each actor's body was last drawn past the game's offset (actor_prepare.c), for the drop shadow and the weapon drawn after it. */
-static struct { int at[3], valid; float fraction[3]; } drawn[PC_ANALOG_ACTORS];
-void pc_actor_drawn_note(int slot, const int at[3], const float fraction[3])
+static struct { int at[3], valid; float fraction[3], carried[3]; } drawn[PC_ANALOG_ACTORS];
+void pc_actor_drawn_note(int slot, const int at[3], const float fraction[3], const float carried[3])
 {
     if (slot < 0 || slot >= ACTORS)
         return;
     drawn[slot].valid = at != 0;
     for (int a = 0; at && a < 3; a++)
-        drawn[slot].at[a] = at[a], drawn[slot].fraction[a] = fraction[a];
+        drawn[slot].at[a] = at[a], drawn[slot].fraction[a] = fraction[a], drawn[slot].carried[a] = carried[a];
 }
-int pc_actor_drawn_get(int slot, const int at[3], float out[3])
+int pc_actor_drawn_get(int slot, const int at[3], int carried, float out[3])
 {
     out[0] = out[1] = out[2] = 0;
     if (pc_vertex_snap || slot < 0 || slot >= ACTORS || !drawn[slot].valid)
@@ -279,7 +279,8 @@ int pc_actor_drawn_get(int slot, const int at[3], float out[3])
     for (int a = 0; a < 3; a++)
         if (drawn[slot].at[a] != at[a])
             return 0;
-    out[0] = drawn[slot].fraction[0], out[1] = drawn[slot].fraction[1], out[2] = drawn[slot].fraction[2];
+    const float* from = carried ? drawn[slot].carried : drawn[slot].fraction;
+    out[0] = from[0], out[1] = from[1], out[2] = from[2];
     return 1;
 }
 

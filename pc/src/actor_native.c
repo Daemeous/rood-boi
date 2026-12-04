@@ -575,6 +575,7 @@ static void float_bone_chain(const void* object, const void* model, int bones, r
         return;
     double out[RENDER_MAX_BONES][3];
     render_transform chain[RENDER_MAX_BONES];
+    double slack = fmax(fabs(fraction[0]), fmax(fabs(fraction[1]), fabs(fraction[2]))); /* the root is drawn that far past the game's offset */
     memcpy(chain, palette, (size_t)bones * sizeof *chain);
     for (int i = 0; i < bones; i++) {
         double w[3];
@@ -591,7 +592,7 @@ static void float_bone_chain(const void* object, const void* model, int bones, r
         /* each link of the game's chain truncates by up to a unit, so the two drift apart down it (and the root's own whole-unit
          * view of the offset is up to a unit off): beyond that it is not this actor's chain, and the game's stays whole */
         for (int a = 0; a < 3; a++)
-            if (fabs(w[a] - palette[i].translation[a]) > 2.5 + i)
+            if (fabs(w[a] - palette[i].translation[a]) > 2.5 + i + slack)
                 return;
         for (int a = 0; a < 3; a++)
             out[i][a] = w[a], chain[i].translation[a] = (float)w[a];

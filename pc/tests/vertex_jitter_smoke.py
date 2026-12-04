@@ -13,7 +13,8 @@ a cubic fit's residual over windows of 10 images (pc/tools/vertex_jitter.py). Ch
 - the control: with vertex_snap 1 the path as drawn (the floored position) is off the unsnapped one by whole units
   (0.3 pixels RMS at 320 x 240) and the camera's translation moves by whole units
 - smooth: the camera's translation is no longer whole units, the room's and the characters' paths jitter less than
-  half as much as the snapped ones did, and by a stated amount (0.15 pixels RMS at 320 x 240)
+  half as much as the snapped ones did, and by a stated amount (0.08 pixels RMS for the characters, 0.04 for the room, at 320 x 240; the pan starts from the title
+  checkpoint's vsync, so every run measures the same frames)
 - Ashley walking (vertex_jitter.py walk): the follow camera's world path is smooth once it has caught up, and the characters' and the
   room's screen paths stay under stated amounts
 - the room's group origins are exact integers with the identity rotation (so coincident vertices of two groups
@@ -25,7 +26,8 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
-from rood_rpc import OUT, Game  # noqa: E402
+from rood_rpc import OUT  # noqa: E402
+from checkpoints import launch_at  # noqa: E402
 import vertex_jitter as vj  # noqa: E402
 
 PAN_START = 2400
@@ -68,9 +70,9 @@ def main():
         if not ok:
             failures.append(message)
 
-    game = Game.launch(extra_env={"ROOD_GI": "0"}, fast=True, log=out / "game.log")
+    # from the title checkpoint (a fixed vsync): Start is pressed on the same vsync every run, so the pan is the same stretch of frames
+    game = launch_at("title", extra_env={"ROOD_GI": "0"}, fast=True, log=out / "game.log")
     try:
-        game.wait_title()
         game.press("start")
         game.run(PAN_START - game.status()["vsync"])
         state = game.state()
@@ -121,7 +123,8 @@ def main():
     for name in ("characters", "room"):
         before, after = stats[1, name]["typical"]["floored"], stats[0, name]["typical"]["raw"]
         check(after < 0.8 * before, f"smooth: {name} vertex paths jitter {before:.3f} -> {after:.3f} pixels RMS for the typical path (under 80%)")
-        check(after < 0.15, f"smooth: {name} jitter {after:.3f} pixels RMS for the typical path stays under 0.15")
+        bar = {"characters": 0.08, "room": 0.04}[name]  # 0.068 and 0.032 measured, the same every run
+        check(after < bar, f"smooth: {name} jitter {after:.3f} pixels RMS for the typical path stays under {bar}")
 
     # Ashley walking in the save room (vertex_jitter.py walk): the follow camera is rigid on her once it has caught up, and is drawn
     # where she is drawn (her fraction of a unit past her whole-unit position), so its path through the world is a straight smooth one
@@ -134,7 +137,7 @@ def main():
         check(walk[1]["smooth"] < 0.1, f"control: the game's whole-unit camera is not a smooth path ({walk[1]['smooth'] * 100:.0f}% of its windows)")
         check(walk[0]["smooth"] > 0.7, f"smooth: the follow camera's path is smooth to 0.01 unit in {walk[0]['smooth'] * 100:.0f}% of its windows (over 70%)")
         check(walk[0]["rms"] < 0.6 * walk[1]["rms"], f"smooth: its cubic residual falls from {walk[1]['rms']:.3f} to {walk[0]['rms']:.3f} units")
-        for name, kind, bar in (("characters", 1, 0.08), ("room", 0, 0.026)):
+        for name, kind, bar in (("characters", 1, 0.072), ("room", 0, 0.026)):
             typical = vj.analyze(walks[0], f"walk vertex_snap 0 {name}: ", kind)["typical"]["raw"]
             check(typical < bar, f"smooth: walking, {name} jitter {typical:.3f} pixels RMS for the typical path stays under {bar}")
 
