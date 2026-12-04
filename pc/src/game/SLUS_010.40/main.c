@@ -8032,11 +8032,16 @@ int pc_cd_queue_load(vs_main_CdQueueSlot* slot);
  * order are the same, they just do not sleep. The picture (_showLoadingPicture) comes when the load has gone on for load_screen_delay. */
 extern int pc_load_screen_auto(void);
 extern void pc_load_clock_begin(void); /* boot_sdk.c: the load's start, kept in the host (no wall-clock value on the game's stack) */
+extern void pc_scanlines_new_field(void); /* boot_runtime.c */
+extern void pc_audio_frame(void);       /* audio_libspu.c */
+extern int pc_audio_device_clocked(void); /* audio_output.c */
 extern int pc_load_clock_due(void);   /* 1 when load_screen_delay has passed since it */
 void pc_load_mark(const char*); /* boot_sdk.c: the ROOD_LOAD_TRACE log */
 static int _loadPhase __attribute__((section(".data.rood_host")));
 static int _loadShown __attribute__((section(".data.rood_host")));
 static int _loadSkipped __attribute__((section(".data.rood_host")));
+static int _loadAudible __attribute__((section(".data.rood_host"))); /* 1: waits that play sound on a device's clock (pc_room_load_audible) */
+static int _loadRoom __attribute__((section(".data.rood_host"))); /* 1: a room-to-room load (pc_room_load_begin): no picture, the screen stays black */
 static void _showLoadingPicture(void);
 #endif
 
@@ -8124,7 +8129,25 @@ static void _loadBegin(void)
     _loadPhase = pc_load_screen_auto() ? 1 : 2; /* 2: load_screen always, only traced */
     _loadShown = 0;
     _loadSkipped = 0;
+    _loadRoom = 0;
+    _loadAudible = 0;
     pc_load_clock_begin();
+}
+
+/* A room change (battle_exec, after the screen transition has covered the screen, before the room is unloaded): the zone and room files, the
+ * sound slots and the object-data queue's drain wait for vblanks as the PS1's reads did (about 22 vblanks per room entry). The same
+ * load as the title's into the game: while it runs its waits are not slept (_loadSkipsVSync), it ends at the first field frame. Past
+ * load_screen_delay the waits are real vblanks again so the window presents (the screen is still the transition's black: no picture). */
+/* The room load's waits during which the sound that is playing is still heard to change (the old music's fade-out while the zone file loads:
+ * finish_load_znd.zig). With an audio device the sound runs by the wall clock (its own thread), where no field can be added, so these waits
+ * stay real vblanks there; the other sound's clock is the fields, and each skipped wait runs one (_loadSkipsVSync). */
+void pc_room_load_audible(int on) { _loadAudible = on; }
+
+void pc_room_load_begin(void)
+{
+    _loadBegin();
+    _loadRoom = 1;
+    pc_load_mark("room load begin");
 }
 
 static void _loadEnd(int unmask)
@@ -8136,7 +8159,7 @@ static void _loadEnd(int unmask)
         if (unmask && !_loadShown && was == 1) {
             SetDispMask(1);
         }
-        pc_load_mark("load ended");
+        pc_load_mark(_loadRoom ? "room load ended" : "load ended");
     }
 }
 
@@ -8145,7 +8168,9 @@ static int _loadSkipsVSync(void)
 {
     if (!_loadShown && pc_load_clock_due()) {
         _loadShown = 1;
-        _showLoadingPicture();
+        if (!_loadRoom) {
+            _showLoadingPicture();
+        }
     }
     /* once the picture is up (the load has outlasted the delay) every wait is a real vblank, the window presents; before that no wait is
      * slept, whatever the host's timing: a load shorter than the delay takes the same vblanks on every run (a wall-clock rule here would
@@ -8153,6 +8178,13 @@ static int _loadSkipsVSync(void)
     if (_loadShown || ++_loadSkipped > 2000) {
         return 0;
     }
+    if (_loadRoom && _loadAudible && pc_audio_device_clocked()) {
+        return 0;
+    }
+    if (_loadRoom) {
+        pc_audio_frame(); /* the field's sound as the vblank would have played it (field-clocked sound: recordings, no device; a device's thread runs on its own) */
+    }
+    pc_scanlines_new_field(); /* the vblank this wait stands for would have begun a new field's scanline budget (boot_runtime.c) */
     return 1;
 }
 #endif

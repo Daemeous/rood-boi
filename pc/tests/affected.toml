@@ -443,8 +443,9 @@ suites = ["glow_stability_smoke", "damage_numbers_smoke", "skip_charging_smoke",
           "particles_smoke", "save_point_glow_smoke", "ctest", "soak:save"]
 
 [[rule]]
-paths = ["pc/src/game/SLUS_010.40/main.c", "pc/src/boot_sdk.c", "pc/src/project_settings.cpp"]
-suites = ["load_screen_smoke", "title_fade_smoke", "opening_smoke", "quit_smoke"]
+paths = ["pc/src/game/SLUS_010.40/main.c", "pc/src/boot_sdk.c", "pc/src/project_settings.cpp", "game/battle/vs_field_unloadCurrentRoom.zig",
+         "game/battle/vs_field_finishRoomLoad.zig", "game/battle/finish_load_znd.zig"]
+suites = ["load_screen_smoke", "room_load_smoke", "title_fade_smoke", "opening_smoke", "quit_smoke"]
 
 [[rule]]
 paths = ["pc/src/game/TITLE/*", "config/TITLE/*"]

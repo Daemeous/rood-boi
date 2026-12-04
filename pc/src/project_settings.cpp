@@ -177,7 +177,7 @@ extern "C" int pc_present_phases(void)
     return rate * 4 < 2 ? 2 : rate * 4 > 16 ? 16 : rate * 4;
 }
 /* load_screen auto | always, load_screen_delay (seconds; T9, pc/docs/plans/2026-11-29-t9-disc-assets.md): the NOW LOADING picture and the waits
- * of the load paths (start-up, the restart from play, title into the game). auto (default): the load completes as soon as its work is done
+ * of the load paths (start-up, the restart from play, title into the game, and a room change: no picture there, the screen stays the transition's black). auto (default): the load completes as soon as its work is done
  * (a file is read when asked for; the game's per-vsync countdowns and the fixed waits are not slept through) and the picture appears only
  * when a load is still going after load_screen_delay (default 0.5 s); always: the original picture and waits, as main's. */
 int pc_load_screen = 0; /* 0 auto, 1 always */

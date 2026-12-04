@@ -2277,15 +2277,19 @@ void pc_title_selection(int item)
 /* The cutscene player's take (cutscene.cpp) logs what this returned per vsync and, replaying a part of
  * the take, returns the logged values instead: the one host-clock input of game state, made exact. */
 extern int pc_take_scanlines(int value) __attribute__((weak));
+static unsigned scanlines_lines, scanlines_vblank;
+/* A wait for a vertical blank that a load does not sleep (main.c _loadSkipsVSync): the next read starts a new field's count, as the vblank
+ * it stands for would have. Without it the first frame of a room reads the count the load's own reads left in the same field, and an
+ * enemy's first AI step differs from the one after the PS1's waits. */
+void pc_scanlines_new_field(void) { scanlines_lines = 0; scanlines_vblank = vsyncs; }
 static int scanlines_now(void)
 {
-    static unsigned lines, vblank;
-    if (vblank != vsyncs) {
-        vblank = vsyncs;
-        lines = 0;
+    if (scanlines_vblank != vsyncs) {
+        scanlines_vblank = vsyncs;
+        scanlines_lines = 0;
     }
-    lines += 8;
-    return lines < 263 ? (int)lines : 262; /* an NTSC field's lines */
+    scanlines_lines += 8;
+    return scanlines_lines < 263 ? (int)scanlines_lines : 262; /* an NTSC field's lines */
 }
 int vs_core_elapsedFrameCounterTicks(void)
 {

@@ -1713,7 +1713,10 @@ screen is black (the title's fade ends there; the restart has blanked the displa
 picture appears only if the load is still going after `load_screen_delay` seconds, with the window presenting meanwhile.
 `always` is the original: the picture, the fixed waits. Dev tools panel (Graphics), settings RPC (`load_screen`,
 `load_screen_delay`), `ROOD_LOAD_TRACE=1` logs the marks and the vblanks that took over 40 ms. Test:
-`pc/tests/load_screen_smoke.py`.
+`pc/tests/load_screen_smoke.py`. A room change (a door, the Room Browser's warp) is the same load: after the screen transition has
+covered the screen and the two cover frames are shown, its waits (the zone and room files, the sound slots, the object-data queue's
+drain: 15 to 30 vblanks, 0.3 to 0.6 s) are not slept in auto and it ends at the new room's first frame; past `load_screen_delay`
+the waits are real vblanks again (no picture over a room change). Each skipped wait runs the field's sound, so a recording of a room change is the same bytes as the original's waits; with an audio device (its own thread, by the clock) the waits under the old music's fade-out stay real vblanks (none on the disc's rooms: the zone file is ready at once). Test: `pc/tests/room_load_smoke.py`.
 
 **Text box fade (`menu_gradient smooth | original`, default smooth).** The battle's
 text boxes (the scene message "No target in range!" / "This command cannot be used

@@ -11,9 +11,17 @@ pub fn finishLoadZnd(id: c_int) callconv(.c) void {
     if (psx.get(zone.zndCdFile) == null) {
         loadZnd(id);
     }
+    // ROOD_PC: while the old music fades out under this wait (loadZnd's fade, or the door's earlier one) the waits are heard: on an audio
+    // device they stay real vblanks (pc/src/game/SLUS_010.40/main.c pc_room_load_audible).
+    const musicOn = zone.unk30 != 0;
+    const heard = musicOn and c.vs_main_getCurrentMusicId() != psx.at(psx.GlobalMany(u8, "vs_field_zoneMusicIds").ptr(), id).*;
+    c.pc_load_mark(if (heard) "znd wait (music fades)" else "znd wait");
+    if (heard) c.pc_room_load_audible(1);
     while (psx.get(zone.zndCdFile).?.state != c.vs_main_CdQueueStateLoaded) {
         _ = c.vs_main_gametimeUpdate(0);
     }
+    if (heard) c.pc_room_load_audible(0);
+    c.pc_load_mark("znd wait done");
     c.vs_main_freeCdQueueSlot(@ptrCast(@alignCast(psx.get(zone.zndCdFile))));
     psx.put(&zone.zndCdFile, null);
     if (v.g.vs_state_sceneTimer().resetScope == 1) {
@@ -34,7 +42,7 @@ pub fn finishLoadZnd(id: c_int) callconv(.c) void {
         c.vs_state_scriptFlagsResetZone(0);
     }
     if (c.vs_main_getCurrentMusicId() != musicId) {
-        if (v.g._zoneContext().unk30 != 0) {
+        if (musicOn) {
             c.vs_main_stopMusic();
             var i: c_int = 0;
             while (i < 4) {
