@@ -183,7 +183,10 @@ def play(out, card, hz, menus, scene, interp=True, wide=False, plugins=True, tag
         os.environ["ROOD_WINDOW"] = "1600x900"
     else:
         os.environ.pop("ROOD_WINDOW", None)
-    r = PS.Run(out, card, hz, interp, settings=f"interp_ui_menus {menus}\n",
+    # Fades are their own switch (interp_ui_fades, T2 slice 4, default on; fade_present_smoke.py checks that the Items background's fade ramps). Here
+    # both runs hold them at the game's steps: pinned in the menus-0 run alone, the two runs would differ over the whole screen by the fade, and
+    # the box and the counts below would no longer be about the menus' switch.
+    r = PS.Run(out, card, hz, interp, settings=f"interp_ui_menus {menus}\ninterp_ui_fades 0\n",
                tag=tag or f"menu_{scene}_{menus}{'w' if wide else ''}{'' if plugins else 'p'}{'' if interp else 'c'}")
     try:
         g = r.g

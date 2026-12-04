@@ -25,6 +25,7 @@ extern void pc_hw_set_sphere(const pc_hw_sphere_seg*);
 extern int pc_sphere_segment(int, pc_hw_sphere_seg*);
 extern void pc_hw_set_widescreen(int);
 extern void pc_hw_set_settings(const int*);
+extern int pc_present_fades_on(void) __attribute__((weak)); /* project_settings.cpp: interp_ui_fades under the master */
 extern void pc_hw_set_exact(const float*, int);
 extern void pc_hw_clear_exact(void);
 extern void pc_hw_skip_present_now(unsigned);
@@ -68,7 +69,7 @@ extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws 
 
 enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_WIDESCREEN, C_UPLOAD_MODE, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT, C_SPHERE };
 
-struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
+struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
 int pc_hwc_pending;
 /* ROOD_HWC_INLINE=1: every record is applied at once, as the walk called the hooks before the buffer (the proof's reference:
  * the same binary, identical frames expected with and without). */
@@ -128,7 +129,7 @@ void pc_hwc_sync_suppress(void)
  * reads the game's variables (the settings code and the overlay write them on the game thread). */
 void pc_hwc_sync_settings(void)
 {
-    int now[5] = { pc_hw_perspective, pc_hw_texture_filter, pc_hw_subpixel, pc_hw_interpolate, pc_hw_menu_studio };
+    int now[6] = { pc_hw_perspective, pc_hw_texture_filter, pc_hw_subpixel, pc_hw_interpolate, pc_hw_menu_studio, pc_present_fades_on ? pc_present_fades_on() : 1 };
     if (!memcmp(now, pc_hwc_mirror.settings, sizeof now) || pc_present_inside || pc_rt_on_thread())
         return;
     memcpy(pc_hwc_mirror.settings, now, sizeof now);
@@ -840,7 +841,7 @@ static void apply_batch(batch* b)
             break;
         }
         case C_SET_SETTINGS: {
-            int v[5];
+            int v[6];
             memcpy(v, r, sizeof v);
             pc_hw_set_settings(v);
             at += 1 + (int)sizeof v;

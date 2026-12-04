@@ -45,6 +45,7 @@ extern int pc_gl_display[4] __attribute__((weak)); /* the display area in VRAM *
 extern int pc_ui_menu_active(void) __attribute__((weak)); /* ui/menu_bridge.c: the modern menus */
 extern int pc_option_peek_active(void) __attribute__((weak)); /* ui/option_peek.h: the Option pages' preview */
 extern float pc_hw_present_fade(float rect[4]) __attribute__((weak)); /* gpu_hw.c: the shown picture's screen fade */
+extern "C" int pc_hw_present_fade_now(float* fade, float rect[4]) __attribute__((weak)); /* gpu_hw.c: the same, at the image being presented (interp_ui_fades) */
 extern int pc_hw_present_menu_model(void) __attribute__((weak)); /* gpu_hw.c: the shown picture is the menu's model view */
 extern int pc_hw_present_world(void) __attribute__((weak)); /* gpu_hw.c: the shown frame drew 3D */
 extern int pc_hw_active;
@@ -1715,6 +1716,11 @@ extern "C" void pc_post_gpu_pack(pc_post_gpu* out, int lit_w, int lit_h, int vie
     g[27][3] = g[0][2] > 0 ? 1.0f : 0.0f;
     g[28][0] = frame.fade;
     memcpy(g[29], frame.fade_rect, sizeof g[29]);
+    { /* the fade at this image's own moment (interp_ui_fades; gpu_hw.c): `frame` was taken once per game frame */
+        float live, rect[4];
+        if (pc_hw_present_fade_now && pc_hw_present_fade_now(&live, rect))
+            g[28][0] = live, memcpy(g[29], rect, sizeof g[29]);
+    }
     g[30][0] = get(v, "sharpen_gain"), g[30][1] = get(v, "vignette_gain");
     g[30][2] = frame.shoulder[0], g[30][3] = frame.shoulder[1];
     g[31][0] = get(v, "vignette_roundness"), g[31][1] = get(v, "lens_distortion");

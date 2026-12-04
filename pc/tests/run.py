@@ -924,6 +924,11 @@ def suites(args, mode="egl"):
                       "game's picture at its frames; only the bubble's rectangle changes; the game's memory is the same; interpolation off: "
                       "the same whole images")]
           if args.save.exists() else []),
+        *([Suite("fade_present_smoke", [PY, str(TESTS / "fade_present_smoke.py"), "--card", str(args.save)], 1500,
+                 note="T2 slice 4 fades (simulated 144 Hz display): the title's fade-out, a door's screen fade and the Items screen's background fade change the "
+                      "picture on every image (interp_ui_fades 1) and step at the game's rate with it 0; the first and last pictures and the game's memory are the "
+                      "same; on a 60 Hz display every image is the game's")]
+          if args.save.exists() else []),
         *([Suite("sphere_present_smoke", [PY, str(TESTS / "sphere_present_smoke.py"), "--card", str(args.save)], 900,
                  note="T2 slice 3 targeting sphere (simulated 144 Hz display): the wire is drawn from the shape's records between the game's frames "
                       "(native_sphere 1: the lines change on every image, 144 a second, against the game's 35) and at a game frame is the game's picture; "

@@ -26,7 +26,7 @@ extern "C" {
 extern struct pc_hwc_mirror_t {
     int is_2d, cur_effect, poly_effect; /* the current packet's effect range (pc_hwc_set_attr), and its value at the last set_packet */
     int widescreen, suppress; /* (widescreen: the flag the renderer last got, pc_gte_widescreen as of the last record) */
-    int settings[5];          /* the draw settings the renderer last got (pc_hwc_sync_settings: perspective, texture filter, subpixel, interpolate, menu studio) */
+    int settings[6];          /* the draw settings the renderer last got (pc_hwc_sync_settings: perspective, texture filter, subpixel, interpolate, menu studio, screen fades) */
 } pc_hwc_mirror;
 /* A triangle's treatment, decided on the producer side (gpu_hw.c pc_hw_triangle_decide): ignore it (the renderer is off), drop
  * the pending depth and precise positions (left out, or suppressed), or draw it with this classification. */

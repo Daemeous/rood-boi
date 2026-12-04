@@ -95,6 +95,7 @@ enum { FLAG_TEXTURED = 1, FLAG_RAW = 2, FLAG_SEMI = 4, FLAG_MASK = 8, FLAG_UI = 
 /* The same for a screen fade that adds (a flash, a fade to white): B + F over the 2D under it, and over the 3D at the presenter (a negative fade). */
 #define BLEND_FADE_ADD 14
 static void record_fade(float amount, const float rect[4]);
+extern int pc_window_display_images(void) __attribute__((weak)); /* boot_window.c: the images a vsync can show at the display's refresh */
 static uint32_t edge_generation; /* 2D polygon edges of this ordering table (pc_hw_line) */
 #define MAX_VERTICES 65536
 
@@ -656,16 +657,16 @@ static GLint u_draw_ui_scale, u_draw_ui_atlas, u_draw_text_factor, u_draw_emissi
 int pc_hw_perspective = 1; /* the settings' variable: the game side's (the renderer reads its own copy, pc_hw_draw_perspective) */
 /* Bilinear texture filtering on 3D surfaces (off: the PS1 samples nearest). */
 int pc_hw_texture_filter; /* (the game side's; the renderer's copy is pc_hw_draw_filter) */
-/* The renderer's copies of the draw settings, set by the stream (hw_cmd.c C_SET_SETTINGS): perspective, texture filter, subpixel, interpolate, menu studio. */
+/* The renderer's copies of the draw settings, set by the stream (hw_cmd.c C_SET_SETTINGS): perspective, texture filter, subpixel, interpolate, menu studio, screen fades. */
 #ifndef ROOD_DRAW_PERSPECTIVE_DEFAULT
 #define ROOD_DRAW_PERSPECTIVE_DEFAULT 1 /* (engine_reload_render_smoke builds the library with 0: a visible engine edit) */
 #endif
 int pc_hw_draw_perspective = ROOD_DRAW_PERSPECTIVE_DEFAULT, pc_hw_draw_filter;
 int pc_hw_draw_interpolate = 1; /* (render.c reads it too) */
-static int r_subpixel = 1, r_menu_studio = 1;
+static int r_subpixel = 1, r_menu_studio = 1, r_fades = 1; /* r_fades: interp_ui_fades (T2 slice 4): a screen fade is shown at the image's own moment */
 void pc_hw_set_settings(const int* v)
 {
-    pc_hw_draw_perspective = v[0], pc_hw_draw_filter = v[1], r_subpixel = v[2], pc_hw_draw_interpolate = v[3], r_menu_studio = v[4];
+    pc_hw_draw_perspective = v[0], pc_hw_draw_filter = v[1], r_subpixel = v[2], pc_hw_draw_interpolate = v[3], r_menu_studio = v[4], r_fades = v[5];
 }
 static int pending_depth[3], has_pending_depth;
 static float pending_precise[6];
@@ -5464,6 +5465,7 @@ typedef struct {
     float r[3][3], t[3], h, ofx, ofy;
     int widescreen, valid;
     float fade, fade_rect[4]; /* a screen fade's amount (0..1; record_fade) and where it covers */
+    int fade_triangles; /* the triangles of the fade quads among the frame's (a frame of nothing else draws only the fade: the title's 64 tiles) */
     int menu_model; /* the modern menu's Ashley model view (pc_hw_frame_menu_model) */
     uint32_t slots[MATCH_SLOTS]; /* surface -> start of its run in by_surface + 1 */
     int by_surface[MAX_RECORDED_VERTICES / 3], grouped; /* keyed triangles sorted by surface */
@@ -5630,8 +5632,11 @@ static void record_fade(float amount, const float rect[4])
         rec->fade_rect[k + 2] = fmaxf(rec->fade_rect[k + 2], fminf(rect[k + 2], 1.0f));
     }
     rec->fade = fabsf(amount) > fabsf(rec->fade) ? amount : rec->fade;
+    rec->fade_triangles += amount < 0 ? 1 : 2; /* (the triangle, and its copy at far depth when it subtracts) */
 }
 static float present_fade, present_fade_rect[4]; /* the shown picture's (hw_target) */
+static float fade_image; /* interp_ui_fades: the fade of the image being presented where it is not present_fade (the RPC and the header read present_fade: the game frame's) */
+static int fade_image_on;
 /* The modern menu's Ashley model view (ui/ashley_bridge.c): the frame just
  * drawn (its ordering table) is the menu's model alone over a flat 2D tile,
  * the world frozen and not drawn. Tagged per frame, so what a present shows
@@ -5669,6 +5674,16 @@ int pc_hw_present_menu_model_now(void) { PC_HW_METER(present_menu_model); return
  * as a rim); 0 the game's, lit by the room (RPC graphics menu_studio). */
 int pc_hw_menu_studio = 1;
 int pc_hw_present_menu_studio(void) { PC_HW_METER(present_menu_studio); return r_menu_studio && pc_hw_present_menu_model(); }
+/* The fade of the image being presented, at its own moment (interp_ui_fades; the renderer's call, after pc_hw_target): the header's `post.fade` was
+ * filled once per game frame, so every image of it would show the same. 1 and the fade and where it lands, or 0 (the header's stands). */
+int pc_hw_present_fade_now(float* fade, float rect[4])
+{ PC_HW_METER(present_fade_now);
+    if (!pc_hw_active || !r_fades)
+        return 0;
+    *fade = fade_image_on ? fade_image : present_fade;
+    memcpy(rect, present_fade_rect, sizeof present_fade_rect);
+    return 1;
+}
 /* The shown picture's screen fade (0: none) and where it lands (u0, v0, u1, v1 of the display area). */
 float pc_hw_present_fade(float rect[4])
 { PC_HW_METER(present_fade);
@@ -6798,7 +6813,7 @@ static void close_frame(unsigned vsync)
         memset(next->segment_of, 0, sizeof next->segment_of);
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
-        next->fade = 0;
+        next->fade = 0, next->fade_triangles = 0;
         next->menu_model = 0;
         next->valid = 0;
         redraw_shown = 0; /* a new frame: the redrawn one is history */
@@ -6816,6 +6831,7 @@ void pc_hw_skip_present_now(unsigned vsync)
 }
 static GLuint hw_target(void)
 {
+    fade_image_on = 0;
     if (photo_restored || photo_preparing)
         return presenting_replay ? replay.color : target_texture;
     overlay_update(); /* (for this view: whether the next frame's text is held back) */
@@ -6854,6 +6870,23 @@ static GLuint hw_target(void)
     /* At 60 fps there is nothing between vsyncs to show, unless images are
      * presented between them (pc_present_rate). */
     unsigned shortest = pc_present_phase > 0 ? 1 : 2;
+    /* A screen fade at the image's own moment (interp_ui_fades): a frame that draws nothing but the fade quad (the title's 64 tiles over a
+     * picture it no longer redraws, which accumulates in the target) shows the fade's step by its fraction of the game frame: the grade pass
+     * takes `t` of the tile's amount (t = 1 is today's picture), so the picture falls a step over the game frame and not once at its start. */
+    if (r_fades && !cut && b->fade != 0 && b->triangle_count <= b->fade_triangles && interval >= 1 && interval <= 8
+        && (interval >= 2 || (pc_window_display_images && pc_window_display_images() > 1))) {
+        float t = ((float)(vsync - arrival[newest]) + pc_present_phase) / (float)interval;
+        fade_image = b->fade * (t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t), fade_image_on = 1;
+        return target_texture;
+    }
+    /* ... and a fade that goes on across two frames the picture cannot be replayed between (a camera cut: the menu's close, a new room): the
+     * fade's level alone is the line between the two frames' (a fade that starts there, A without one, shows the new picture as drawn). */
+    if (r_fades && !matching && !cut && a->fade != 0 && interval >= 1 && interval <= 8
+        && (interval >= 2 || (pc_window_display_images && pc_window_display_images() > 1))) {
+        float t = ((float)(vsync - arrival[newest]) + pc_present_phase) / (float)interval;
+        fade_image = a->fade + (b->fade - a->fade) * (t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t), fade_image_on = 1;
+        return target_texture;
+    }
     if (!pc_hw_draw_interpolate || !matching || interval < shortest || interval > 8 || cut)
         return target_texture; /* 60 fps, a cut, stale, or after a skip: the newest frame as drawn */
     /* Where B is. The game double-buffers: it draws B into the buffer that
@@ -6984,6 +7017,7 @@ static void forget_recordings(void)
         rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = rec->presents = rec->wire_count = rec->segment_count = 0;
         memset(rec->segment_of, 0, sizeof rec->segment_of);
         rec->valid = rec->menu_model = 0;
+        rec->fade = 0, rec->fade_triangles = 0;
     }
 }
 

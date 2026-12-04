@@ -38,6 +38,17 @@ extern char pc_present_capture[400];
 extern int pc_present_burst;
 extern void pc_hw_init(void);
 extern unsigned pc_hw_target(void);
+extern int pc_hw_present_fade_now(float* fade, float rect[4]); /* gpu_hw.c */
+static void apply_present_fade(pc_post_frame* f)
+{
+    float fade, rect[4];
+    if (!pc_hw_present_fade_now(&fade, rect))
+        return;
+    f->fade = fade;
+    memcpy(f->fade_rect, rect, sizeof f->fade_rect);
+    if (fade != 0)
+        f->grade = 1;
+}
 extern void pc_hw_present_done(void);
 extern void pc_hw_set_display(int x, int y, int w, int h);
 extern void pc_hw_supersample(int view_h, int display_h);
@@ -1108,6 +1119,8 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
         pc_hw_set_display(x, y, w, h);
     unsigned target = pc_hw_active ? pc_hw_target() : 0;
     post_frame = pc_ph()->post; /* the post profile for this present */
+    if (pc_hw_active) /* the screen fade at this image's own moment (interp_ui_fades): the header's was filled once per game frame */
+        apply_present_fade(&post_frame);
     /* 24-bit display (movie frames): the scaled target only holds 15-bit
      * pixels, so present native VRAM. */
     if (pc_ph()->display_rgb24)

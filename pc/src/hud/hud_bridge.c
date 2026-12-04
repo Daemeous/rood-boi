@@ -503,13 +503,16 @@ extern int pc_present_menus_on(void) __attribute__((weak));
 extern int pc_present_hud_on(void) __attribute__((weak));
 extern int pc_present_text_on(void) __attribute__((weak));
 extern int pc_present_map_on(void) __attribute__((weak));
+extern int pc_present_fades_on(void) __attribute__((weak));
 extern int pc_ui_bubbles __attribute__((weak)); /* ui_bubbles.c: 1 vector (the bubbles' frames redrawn from the tick's geometry) */
-/* A kind's own switch (settings interp_ui_hud, interp_ui_menus, interp_ui_text, under the master interp_ui that pc_present_phases reads). */
+/* A kind's own switch (settings interp_ui_hud, interp_ui_menus, interp_ui_text, interp_ui_fades, under the master interp_ui that pc_present_phases reads). */
 static int phase_kind_on(int kind)
 {
     if (kind == PC_HUD_MAP_ROOMS) /* (the map's own switch: interp_ui_map) */
         return !pc_present_map_on || pc_present_map_on();
-    if (kind >= PC_HUD_MENU_BACKGROUND)
+    if (kind == PC_HUD_MENU_BACKGROUND) /* (the menu background's fade: the fades' switch, interp_ui_fades) */
+        return !pc_present_fades_on || pc_present_fades_on();
+    if (kind > PC_HUD_MENU_BACKGROUND)
         return !pc_present_menus_on || pc_present_menus_on();
     if (kind == PC_HUD_TEXT_FRAME && &pc_ui_bubbles && pc_ui_bubbles) /* (the vector bubbles redraw the tick's frame: the game's polygons of a phase would show beside it) */
         return 0;
@@ -856,7 +859,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
     /* Only the screens the gate tours (MENU_TOURED_SCREENS): every other MAINMENU screen keeps the game's own
      * drawing (no element, no claim) until its tour is green (the Quick Manual crashed with Lua's rows). */
     if ((vs_battle_menuState.currentMenu & 0x3F) > 31
-        || !((MENU_TOURED_SCREENS | (kind == PC_HUD_MENU_CURSOR ? COMMAND_LIST_SCREEN : 0u)) & (1u << (vs_battle_menuState.currentMenu & 0x3F))))
+        || !((MENU_TOURED_SCREENS | (kind == PC_HUD_MENU_CURSOR || kind == PC_HUD_MENU_BACKGROUND ? COMMAND_LIST_SCREEN : 0u)) & (1u << (vs_battle_menuState.currentMenu & 0x3F))))
         return;
     /* The Items screen's own panels (piece 2): each on the screens whose tour covers it in every state (PANEL_SCREENS);
      * elsewhere the game draws it (items0.h / items1.h are MENUB's too; C48.c's panels are MENU4's, MENUC's, MENUD's). */

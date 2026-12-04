@@ -61,6 +61,7 @@ extern "C" {
     X(present_menu_model, 'P') \
     X(present_menu_studio, 'P') \
     X(present_fade, 'P') \
+    X(present_fade_now, 'P') \
     X(before_write, 'V') \
     X(replay_camera, 'S') \
     X(replay_projection, 'S') \

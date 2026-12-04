@@ -1,6 +1,6 @@
 # T2: the classic UI at the display's rate, by native presenters (plan, 2026-12-01, revised with the owner's decisions)
 
-Status: slice 0 (the harness) is done; slice 1 (the battle HUD) has its seam (phase lists) and its first elements (the gauges, the numbers over the actors and MISS, see "Slice 1: the seam" below); slice 2 (the classic menus) is built (hand, rows, scroll); slice 3 has the talk bubbles' zoom and the windows' growth (`interp_ui_text`), the targeting sphere (`native_sphere`) and the map's rooms (`interp_ui_map`: see "Slice 3: as built") and one open piece (the title's cursor) with its finding; slices 4 and 5 are the work. The measurements came from `pc/tools/present_steps.py`, and
+Status: slice 0 (the harness) is done; slice 1 (the battle HUD) has its seam (phase lists) and its first elements (the gauges, the numbers over the actors and MISS, see "Slice 1: the seam" below); slice 2 (the classic menus) is built (hand, rows, scroll); slice 3 has the talk bubbles' zoom and the windows' growth (`interp_ui_text`), the targeting sphere (`native_sphere`) and the map's rooms (`interp_ui_map`: see "Slice 3: as built") and one open piece (the title's cursor) with its finding; slice 4 (fades, `interp_ui_fades`) is built (see "Slice 4: as built"), slice 5 is the work. The measurements came from `pc/tools/present_steps.py`, and
 `pc/tests/display_rate_smoke.py` now records them as the baseline. Ties: `pc/docs/PS1_Ties.md` T2; the earlier line of this plan is
 `pc/docs/plans/2026-11-29-de-ps1-velocity.md` ("T2: logic at its fixed rate, everything else presented at the display's rate";
 "Feel: highest: menus, HUD and effects at the display's rate") and `pc/docs/plans/2026-11-12-t1-renderer-thread.md` (R5).
@@ -297,6 +297,44 @@ game steps the zoom every other frame, and the PS1-resolution copy's afterimage 
   presenter would be a record of the items' states and a claim over the strips' draws (the map's way, below), which is its own piece of work (about 2 days, not half a day) and is left for later; it is not in this branch. `display_rate_smoke`'s `title cursor` row stays GAME.
 - **The in-between of a vector bubble.** With `ui_bubbles vector` the zoom still steps. The vector path takes the rectangle at 16.16 from `pc_bubble_rect` once per tick; giving each phase its
   own rectangle (and not muting the shape report) would make that look smooth too and subpixel. Optional.
+
+### Slice 4: as built (2026-12-04)
+
+`interp_ui_fades` (default 1, under the master `interp_ui`; Dev tools panel, Graphics: "Fades"; settings RPC). Three mechanisms, one per kind of fade the game has, and
+the picture at a game frame is the game's in all of them (a fade between two frames is a line between the two frames' amounts; `t = 1` is today's).
+
+1. **The renderer's screen fade** (`gpu_hw.c hw_target`): `record_fade` already gave each frame its fade amount, and a replayed 3D frame lerped it, but the value reached the grade
+   pass from the frame header (filled once per game frame on the game thread), so every image of a game frame showed the same one. The grade pass now asks the renderer for the
+   image's own (`pc_hw_present_fade_now`, read after `pc_hw_target` on the render thread: `post_profile.cpp pc_post_gpu_pack`; `vk_present.c` turns the grade on when it is not 0). Where
+   the value comes from, by case: a replayed frame (a door over the room: A and B match) lerps A's and B's amount by the replay's `t` (as before, now per image); two frames the picture
+   cannot be replayed between (a camera cut) with a fade already going on in A lerp the level alone by the phase of the game frame; a frame that draws nothing but the fade quad
+   (the title's 64 tiles over a picture it no longer redraws: the fade accumulates in the target, a step a game frame) takes `t` of the tile's amount in the grade pass, so the
+   picture falls one step over the game frame instead of at its start (`recording.fade_triangles`: every triangle of the frame is the fade's). The setting reaches the renderer in the
+   stream's settings record (`hw_cmd.c`, six ints now). The RPC `post` fade and the header keep the game frame's value (`fade_image` is the image's alone). A 60 Hz display with a one-vsync game frame shows no image between: the setting changes nothing there.
+2. **The menu background's fade** (the Items screen and the other MAINMENU screens): `M.at.menu_background` (rood.classic) evaluates the claim's draw at the fractional fade step
+   (`a.fade + (b.fade - a.fade) * t`; brightness `step * 8`, the frame behind it `128 - that`, and menu_fade plain's two opacities by `pc_menu_fade_levels`'s maths with
+   `menu_fade_dip`, all functions of the step). The kind's switch in `hud_bridge.c phase_kind_on` is `interp_ui_fades` (it was the menus').
+3. Nothing is derived from the last image: both evaluate the game's frame values at a phase.
+
+Measured (144 Hz simulated display, `present_steps.py title fades`: the picture's mean luminance per image, the share of image pairs of the fade's stretch, the picture not
+black, in which it changed; `interp_ui_fades 0` is the "before", today's):
+
+| fade | before (0) | after (1) |
+|---|---|---|
+| the title's fade-out (64 game frames) | 0.43 of the pairs, 62.6 a second | 1.00, 144.0 a second |
+| a door's screen fade (room_goto, save room's zone) | 0.42, 61.0 | 0.92, 133.0 |
+| the Items screen's background fade in (plain) | 0.52, 75.3 | 0.89, 128.3 |
+
+Proof: `fade_present_smoke.py` (fails on a stepped fade: with the setting on the luminance must change on at least 0.9 / 0.85 / 0.8 of the pairs, off at most 0.6; the game's memory, the first
+and last pictures equal; the title only falls; on a 60 Hz display every image is the game's but the one between in the fade's first two-vsync game frame); `transition_fade_smoke.py`,
+`menu_fade_smoke.py`, `title_fade_smoke.py` pass with it on and off (the slice's report: all three pass with the setting at 0 and at 1; `snapshot_equivalence`, `interpolation_smoke`, `present_pacing_smoke`, `hw_calls_smoke`, `text_present_smoke` pass with it on). **Not mine, found while testing:** `display_rate_smoke.py`'s `battle_mode / attack / figure` (expects GAME, measures 114 to 118 a second) fails with the setting 0 and 1 alike.
+
+**Stays stepped, and why:** (a) the first image of a fade that starts from nothing (the frame before has no fade: a lerp from 0 would show the next picture unfaded) and the step at which the
+menu background's element is gone (fade step 0: nothing is drawn, so no record to evaluate); (b) fades that are not polygons the renderer recognises (`record_fade` takes a flat full-screen
+subtract or add quad): the field command menu's dimming of the field (measured 31.8 a second: no fade quad is recorded (`fade` 0), the room's own tint steps a game frame but a replay between its values changes the picture by under a level, and the minimap leaving the screen is a HUD element; the dim is not one number a frame the renderer holds, so it is the game's steps), the field's own lighting settling for about a second after the Items screen closes (the luminance climbs from about 20 to 25 in game-frame steps with no recorded fade, tint or op change: not a fade, a second look at what accumulates over game frames is open), flashes drawn as shaded or textured polygons, the in-battle `fade` of status labels and rows (their own `at`s: slice 1 and 2); (c) a fade over
+two frames the picture is replayed between but whose amount is the same in both (nothing to lerp) is a constant by definition. **Found by looking, and since fixed:** the Items screen's closing fade: the claim was refused on the field command list's screen (currentMenu 0, where the screen is left) so the last fade steps (6, 4, 2) were the game's own draw; `menu_background` is now claimed there too, and `fade_present_smoke` `items_out` measures it (0.969 of the image pairs change with the fades on, 0.333 off). `menu_present_smoke.py`'s
+`rows_items_in` check "without it only at the game's frames" (menus 0) counts the Items screen's background fade, which now ramps by default: 40 image pairs change against 19 with
+`interp_ui_fades 0` (it passes with the fades off; the existing check was not changed: pinned off in both of its runs now, with a comment: pinned in the menus-0 run alone the two runs would differ over the whole screen).
 
 ## 5. Measuring again
 

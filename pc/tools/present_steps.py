@@ -18,7 +18,7 @@ region is the number to trust, and the pop-up scene tracks one digit's place dir
 --control also plays every scene with interpolation off (the reference: one image per field, changes only on game frames).
 Needs the 64-bit build (pc/build/boot64) and the pinned test card (pc/build/test-card1.mcd). --out gets heat maps (PNG) and
 present_steps.json: game imagery, keep it out of git. Scenes: field_walk, menu_classic, menu_modern, battle_mode, fight, combat, hit (attacks that land),
-popups, hud_elements, map_screen, title, dialogue (combat and hud_elements found nothing a hit or a held element could show:
+popups, hud_elements, map_screen, title (its fade out: the luma series), fades (the Items screen's and a door's fades, the luma series), dialogue (combat and hud_elements found nothing a hit or a held element could show:
 the first never lands an attack, the second's synthetic elements are not drawn outside a fight; kept as the starting points).
 """
 import argparse
@@ -35,6 +35,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 FIELD_HZ = 59.94
+LUMA_STEP = 0.02  # a change of the picture's mean luminance (0..255) that counts as a new level of a fade
+LUMA_BLACK = 1.0  # a picture this dark (mean, 0..255) steps by less than a level: not counted
+LUMA_REST = 6  # image pairs without a change that end a fade's stretch
 THRESHOLD = 4  # a channel's difference that counts as a changed pixel
 
 
@@ -114,6 +117,27 @@ def analyse(frames, hz, regions=None, skip=2):
     return result, cls, count
 
 
+def luma_series(frames, hz, step=LUMA_STEP):
+    """Mean luminance of each image, and how often it changes: `changing` is the share of the image pairs of the fade's stretch (from the first
+    change to a rest of LUMA_REST pairs; only pairs where the picture is not near black, mean over LUMA_BLACK, where a step is under one level)
+    whose mean moved by more than LUMA_STEP (1.0: every image, a continuous ramp), `per_second` that share times the display's rate (a fade
+    stepped at the game's frames: 30 a second, at the field's 60)."""
+    mean = np.array([f.astype(np.float32).mean() for f in frames])
+    moved = np.abs(np.diff(mean)) > step
+    lit = np.maximum(mean[:-1], mean[1:]) > LUMA_BLACK
+    at = np.nonzero(moved)[0]
+    result = {"images": len(frames), "min": round(float(mean.min()), 2), "max": round(float(mean.max()), 2)}
+    if len(at) >= 2:
+        stop = np.nonzero(np.diff(at) > LUMA_REST)[0]
+        at = at[:stop[0] + 1] if len(stop) else at
+        pairs = np.arange(at[0], at[-1] + 1)
+        pairs = pairs[lit[pairs]]
+        if len(pairs) >= 2:
+            changing = float(moved[pairs].sum()) / len(pairs)
+            result.update(span_pairs=int(len(pairs)), changing=round(changing, 3), per_second=round(changing * hz, 1))
+    return result, mean
+
+
 def heatmap(frame, cls, path):
     """The last image dimmed, each moving pixel coloured by its class: green display rate, yellow 60/s, blue 30/s, magenta slower."""
     from PIL import Image
@@ -183,6 +207,7 @@ class Run:
             before()
         frames = burst(self.g, label.replace(" ", "_"), count, action, self.dir)
         res, cls, rate = analyse(frames, self.hz if self.interp else FIELD_HZ, regions or self.regions or REGIONS)
+        res["luma"] = luma_series(frames, self.hz if self.interp else FIELD_HZ)[0]
         heatmap(frames[-1], cls, self.dir / f"heat-{label.replace(' ', '_')}.png")
         self.results[label] = res
         return frames if keep else res
@@ -490,8 +515,37 @@ def title(out, card, hz, interp):
         g = r.g
         r.measure("title rest", lambda: g.run(60))
         r.measure("title cursor", lambda: (g.call("input", buttons=["down"], vsyncs=3), g.run(60)))
-        r.measure("new game fade", lambda: (g.call("input", buttons=["up"], vsyncs=3), g.run(10), g.call("input", buttons=["circle"], vsyncs=3), g.run(100)),
-                  count=2 * COUNT)
+        # leaving the title: Start on the cursor's item (title_fade_smoke's route): the picture fades to black (64 game frames)
+        r.measure("title fade", before=lambda: (g.call("input", buttons=["up"], vsyncs=3), g.run(30)), action=lambda: (g.call("input", buttons=["start"], vsyncs=4), g.run(100)), count=2 * COUNT)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+    finally:
+        results = r.close()
+    return results
+
+
+@scene
+def fades(out, card, hz, interp):
+    """The screen and menu fades: the Items screen's background fading in and out (the menu's fade, circle and cross on the command list's
+    Items) and a door in the save room's zone (the game's own warp, as transition_fade_smoke.py: the screen fade out and in over the field)."""
+    r = Run(out, card, hz, interp, tag="fades" + ("" if interp else "_c"))
+    try:
+        import classic_parity as cp
+        from menu_nav import top_command
+        g = r.g
+        g.run(120)
+        state = g.state()
+        rooms = [x for x in g.call("rooms")["rooms"] if x["zone"] == state["zone"] and x["room"] != state["room"] and x.get("entries")]
+        r.measure("door fade", lambda: (g.call("room_goto", zone=state["zone"], room=rooms[0]["room"]), g.run(200)), count=3 * COUNT)
+        g.run(120)
+        open_menu(g)
+        g.run(40)
+        top_command(g, cp.ITEMS_COMMAND)
+        r.measure("items fade in", lambda: (g.press("circle", vsyncs=2, settle=0), g.run(40)))
+        cp.items_ready(g)
+        g.run(40)
+        r.measure("items fade out", lambda: (g.press("cross", vsyncs=2, settle=0), g.run(40)))
     except Exception:
         import traceback
         traceback.print_exc()

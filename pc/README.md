@@ -1775,8 +1775,15 @@ which segment of which shape it is. In an image between two game frames the rend
 (the shape's own opening and turning), put in the world by the matrix and the place, projected by the image's camera (so the sphere also follows a moving camera), the line's corners
 hanging off its ends as drawn, its brightness following the depths by the game's own rule (`gpu_hw.c` `sphere_wire`). At a game frame the picture is the game's; a sphere that is new, of another
 kind or size, or has moved 256 units follows the camera only. Needs the hardware renderer's wire (`ui_wire_width` above 0, an internal resolution above 1x); otherwise, and with
-interpolation off, the lines step as the game's. Test: `pc/tests/sphere_present_smoke.py`. The modern look's claims are not drawn this way (out of scope of T2). Dev tools panel
-(Graphics), settings RPC (`interp_ui`, `interp_ui_hud`, `interp_ui_menus`, `interp_ui_text`, `interp_ui_map`, `ui_glide_curve`, `ui_glide_max`, `ui_phases`, `native_sphere`). Tests: `pc/tests/gauge_present_smoke.py`, `pc/tests/menu_present_smoke.py`, `pc/tests/text_present_smoke.py`, `pc/tests/ui_present_smoke.py`,
+interpolation off, the lines step as the game's. Test: `pc/tests/sphere_present_smoke.py`. With `interp_ui_fades 0 | 1` (default 1) the fades are continuous ramps at the display's
+rate: each image shows the fade at its own moment between two game frames. The renderer evaluates it (`gpu_hw.c` `hw_target`; the grade pass takes the image's value, `pc_hw_present_fade_now`, not the one the
+frame header took once per game frame): a screen fade over a picture that is replayed between (a door) lerps the quad's level; a frame that draws nothing but the fade (the title's 64 tiles
+over a picture it no longer redraws, which accumulates in the target) takes `t` of the tile's amount in the grade pass; two frames the picture cannot be replayed between with a fade going on
+lerp the level alone. The Items screen's (the menu background's) fade is the claim's own (`M.at.menu_background`: the fade step lerped, and the brightness, the frame behind and the plain
+fade's two opacities, `menu_fade_dip`'s, are the same functions of it). At a game frame the picture is the game's; a fade that starts (the first frame has no frame before it) or ends
+(the element is gone the frame its step reaches 0), and the fades that are not a full-screen quad the renderer recognises (measured stepping: the field's brightness coming back after the Items screen closes, the field command menu's
+dimming) step as the game's. Test: `pc/tests/fade_present_smoke.py`. The modern look's claims are not drawn this way (out of scope of T2). Dev tools panel
+(Graphics), settings RPC (`interp_ui`, `interp_ui_hud`, `interp_ui_menus`, `interp_ui_text`, `interp_ui_map`, `interp_ui_fades`, `ui_glide_curve`, `ui_glide_max`, `ui_phases`, `native_sphere`). Tests: `pc/tests/gauge_present_smoke.py`, `pc/tests/menu_present_smoke.py`, `pc/tests/text_present_smoke.py`, `pc/tests/ui_present_smoke.py`, `pc/tests/fade_present_smoke.py`,
 the `display_rate_smoke.py` rows.
 
 **Screen copies (`screen_copy native | ps1`, default native).** A sprite that samples a

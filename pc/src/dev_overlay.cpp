@@ -872,10 +872,10 @@ static void graphics_panel()
             }
         }
         {
-            extern int pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text, pc_interp_ui_map; /* project_settings.cpp */
+            extern int pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text, pc_interp_ui_map, pc_interp_ui_fades; /* project_settings.cpp */
             extern float pc_ui_glide_curve, pc_ui_glide_max;
             extern int pc_native_sphere; /* draw_items.c */
-            bool master = pc_interp_ui != 0, hud = pc_interp_ui_hud != 0, menus = pc_interp_ui_menus != 0, text = pc_interp_ui_text != 0, map = pc_interp_ui_map != 0;
+            bool master = pc_interp_ui != 0, hud = pc_interp_ui_hud != 0, menus = pc_interp_ui_menus != 0, text = pc_interp_ui_text != 0, map = pc_interp_ui_map != 0, fades = pc_interp_ui_fades != 0;
             if (ImGui::Checkbox("Classic UI at the display's rate", &master))
                 pc_interp_ui = master;
             if (ImGui::IsItemHovered())
@@ -897,6 +897,11 @@ static void graphics_panel()
                     pc_interp_ui_text = text;
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Talk bubbles zoom and text windows grow at the display's rate (the text itself still comes at the game's pace).\nSettings key interp_ui_text.");
+                ImGui::SameLine();
+                if (ImGui::Checkbox("Fades", &fades))
+                    pc_interp_ui_fades = fades;
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Screen fades (the title's, a door's) and the menu background's fade ramp at the display's rate.\nSettings key interp_ui_fades.");
                 ImGui::SameLine();
                 bool sphere = pc_native_sphere != 0;
                 if (ImGui::Checkbox("Targeting sphere", &sphere))
