@@ -525,6 +525,10 @@ What changed, in order (each its own commit, each checked before the next):
 2. Provider: `pc_tex_read` copies whole layer runs; `pc_tex_reset` and `pc_tex_feed_cells` (a reset store given an image as its non-zero 64 x 16 cells, each fed as an upload).
 3. A state or a rewind mark holds the texture memory as the provider's layers give it (`pc_hwc_texmem_view`), and a restore rebuilds the renderer's store from the state's cells
    (`pc_hwc_resync_texmem`); the renderer is no longer started from, or resynced from, the game's array. The read windows load from the state's image.
+   Photo mode's camera steps (found by bisect, 2026-12-04: render 10-11 ms before `6271a1f38`, 17 after, 19-20 on main): each step replays the held frame between two rewinds, and the eager layers made
+   the rewind's whole-store rebuild and every replayed write cost three decodings of their words. The fix keeps the layers exact and writes less: `pc_tex_feed_cells_over` feeds an eager store only the
+   cells that differ from the image its layers equal; a whole-image resync from the renderer's own VRAM writes nothing; `rvram_put` and `rvram_copy` return when the rectangle already holds the
+   words (no version moves); the rows of a copy come from one kept buffer. `tex_provider_test` proves the cells-over layers equal the rebuild's; `photo_pace_smoke` holds the pictures a second.
 4. The game's reads of the drawn frame (`pc_vram_transfer` read, fenced: TITLE's and MENU5's StoreImage, the HUD draw's `image_store`, the text box's) take the capture's reply rows
    (`pc_hwc_frame_read`); `pc_rq_readback_apply` and `pc_hwc_fence_sync` are gone. That the reply is what the array gave is by construction (the old path copied the same reply's rows into the
    array and read them out again); checked by `build_compare` against main below.

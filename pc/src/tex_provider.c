@@ -568,6 +568,33 @@ void pc_tex_feed_cells(pc_tex_versions* t, const uint16_t* image)
                 pc_tex_uploaded(t, cx * 64, cy * 16, 64, 16, cell);
         }
 }
+/* An image that replaces the one the eager store was made from (`current`: the image its layers equal), fed as the 64 x 16 cells that differ, each as an upload of its rows: a cell
+ * the same in both is not written (its layers, palettes and versions stay as they are, so what is cached from them stays valid), which gives the layers pc_tex_feed_cells gives. A store
+ * that is not eager is rebuilt from the cells as pc_tex_feed_cells does. Returns the number of cells fed. */
+int pc_tex_feed_cells_over(pc_tex_versions* t, const uint16_t* image, const uint16_t* current)
+{
+    store* st = store_of(t);
+    if (!st || !st->eager || !current) {
+        pc_tex_feed_cells(t, image);
+        return PC_TEX_CELLS_X * PC_TEX_CELLS_Y;
+    }
+    int fed_cells = 0;
+    for (int cy = 0; cy < PC_TEX_CELLS_Y; cy++)
+        for (int cx = 0; cx < PC_TEX_CELLS_X; cx++) {
+            uint16_t cell[64 * 16];
+            int differs = 0;
+            for (int r = 0; r < 16; r++) {
+                const uint16_t* row = image + (size_t)(cy * 16 + r) * 1024 + (size_t)cx * 64;
+                differs |= memcmp(row, current + (size_t)(cy * 16 + r) * 1024 + (size_t)cx * 64, 64 * sizeof *cell) != 0;
+                memcpy(cell + r * 64, row, 64 * sizeof *cell);
+            }
+            if (!differs)
+                continue;
+            pc_tex_uploaded(t, cx * 64, cy * 16, 64, 16, cell);
+            ++fed_cells;
+        }
+    return fed_cells;
+}
 /* Debug (ROOD_TEX_CHECK): what the last pc_tex_uploaded made from the pixels is what the image says now (call after the pixels are written). Returns the
  * number of differing texels and colours. */
 long pc_tex_feed_verify(pc_tex_view view)

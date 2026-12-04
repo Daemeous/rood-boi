@@ -19,6 +19,15 @@ of a picture less its render's measured time stays under a field and a quarter
 (the fixed code about 11 to 13 ms, the bug 28 to 30). A loaded machine, or
 render_thread 2 (a render's time is the renderer's own, the game waits for it),
 slows the renders and moves the rate; the surround does not follow.
+
+The camera also keeps the display's rate: turning, the presents per second and the
+pictures per second (a render each) stay within reach of play's. They fell to about
+25 a second against play's 60 when the texture provider's layers were filled by every
+write (each camera step replays the held frame, and its replayed writes and the
+rewind's whole-image resync were fed and rebuilt again each time) and returned to
+about 45 to 55 when a replayed write that leaves the words as they are, and a restore
+that puts back the image it has, write nothing. The bound is a floor on the best of
+three windows, so another worker's load does not fail it (the regression's best was 30).
 """
 import argparse
 import pathlib
@@ -33,16 +42,20 @@ from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 SECONDS = 3
+FLOOR = 0.6  # of play's rate: the presents and the pictures a second turning (best of WINDOWS windows)
+WINDOWS = 3
 SURROUND = 1.25  # fields: the bug put a whole one (and the unmeasured work, 11 to 13 ms) on top of the render
 
 
 def rate(g, seconds=SECONDS):
-    """Presents per second, and the photo renders' mean time (ms) meanwhile."""
+    """Presents per second, the photo renders' mean time (ms), and the renders (pictures) per second meanwhile."""
     s0, t0, ms = g.status()["presents"], time.monotonic(), []
+    r0 = g.call("photo")["renders"]
     while time.monotonic() - t0 < seconds:
         ms.append(g.call("photo")["last_render_ms"])
         time.sleep(0.05)
-    return (g.status()["presents"] - s0) / (time.monotonic() - t0), sum(ms) / len(ms)
+    elapsed = time.monotonic() - t0
+    return (g.status()["presents"] - s0) / elapsed, sum(ms) / len(ms), (g.call("photo")["renders"] - r0) / elapsed
 
 
 def main():
@@ -67,7 +80,7 @@ def main():
         try:
             g.pause(False)
             time.sleep(1)
-            play, _ = rate(g)
+            play = rate(g)[0]
             g.call("system", key="f12", down=True)
             g.wait_presents(2)
             g.call("system", key="f12", down=False)
@@ -78,8 +91,9 @@ def main():
             renders0 = g.call("photo")["renders"]
             g.call("system", key="f", down=True)  # (rood.photo data.lua: yaw_left)
             time.sleep(0.5)
-            photo, render_ms = rate(g)
+            windows = [rate(g) for _ in range(WINDOWS)]
             g.call("system", key="f", down=False)
+            photo, render_ms, _ = min(windows, key=lambda w: 1000 / w[0] - w[1])  # (the window with the least around each render)
             renders = g.call("photo")["renders"] - renders0
             check(renders > SECONDS * 20, f"the camera turned: a render per step ({renders} renders)")
             field_ms = 1000 / play
@@ -87,6 +101,12 @@ def main():
             check(surround <= SURROUND * field_ms,
                   f"turning, {photo:.1f} pictures a second (play {play:.1f}; renders {render_ms:.1f} ms, so {surround:.1f} ms "
                   f"around each; the bug's {field_ms + 12:.1f} or more, the bound {SURROUND * field_ms:.1f})")
+            best_presents = max(w[0] for w in windows)
+            best_pictures = max(w[2] for w in windows)
+            check(best_presents >= FLOOR * play,
+                  f"turning, the display's rate: {best_presents:.1f} presents a second at best (play {play:.1f}, the floor {FLOOR * play:.1f})")
+            check(best_pictures >= FLOOR * play,
+                  f"turning, a new picture each: {best_pictures:.1f} renders a second at best (the floor {FLOOR * play:.1f})")
         finally:
             g.close()
     print(f"photo_pace_smoke: {'FAIL (%d failure(s))' % failures if failures else 'ok'}")

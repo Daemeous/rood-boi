@@ -56,6 +56,8 @@ void pc_tex_read(pc_tex_view view, int x, int y, int w, int h, uint16_t* out);
 /* The store back to an all-zero image's state (every version moves on), and an image given to it as its non-zero 64 x 16 cells, each fed as an upload. */
 void pc_tex_reset(pc_tex_versions* versions);
 void pc_tex_feed_cells(pc_tex_versions* versions, const uint16_t* image);
+/* As pc_tex_feed_cells for an eager store whose layers equal `current`: only the 64 x 16 cells that differ from it are fed (the layers come out the same), nothing else is touched; returns the cells fed. */
+int pc_tex_feed_cells_over(pc_tex_versions* versions, const uint16_t* image, const uint16_t* current);
 /* ROOD_TEX_CHECK: after the pixels are in the image, whether what the last pc_tex_uploaded made equals what the image decodes to (differences counted). */
 long pc_tex_feed_verify(pc_tex_view view);
 /* ROOD_TEX_CHECK, at exit: every band and palette the store keeps as current equals what the image decodes to (count of those that differ). */

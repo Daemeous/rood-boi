@@ -772,6 +772,28 @@ pc_tex_view pc_hw_emissive_tex_view_now(void)
  * rows in order as the game wrote them when the event happened (the records carry them: nothing here reads the game's
  * memory), or, with NULL, from the renderer's own VRAM as it is (the target made from it again). */
 #define RVRAM_CURRENT ((const uint16_t*)1) /* (rvram_put: the renderer's copy has the rectangle already) */
+/* The renderer's scratch for a write's rows (one buffer, kept: a copy or a re-fed rectangle of the replay is not allocated for each time). */
+static uint16_t* rvram_scratch(size_t halfwords)
+{
+    static uint16_t* buf;
+    static size_t cap;
+    if (halfwords > cap) {
+        free(buf);
+        cap = halfwords;
+        buf = malloc(cap * sizeof *buf);
+        if (!buf)
+            abort();
+    }
+    return buf;
+}
+/* Whether the words of a rectangle that lies in the image (no wrapping) are the ones `pixels` holds (rows in order, w each). */
+static int rvram_same(int x, int y, int w, int h, const uint16_t* pixels)
+{
+    for (int row = 0; row < h; row++)
+        if (memcmp(rvram + (size_t)(y + row) * 1024 + x, pixels + (size_t)row * w, (size_t)w * sizeof *rvram))
+            return 0;
+    return 1;
+}
 static int resync_whole; /* pc_hw_resync's whole-image upload: the provider's store is rebuilt from the image's cells (pc_tex_feed_cells), not fed as one upload */
 static void rvram_put(int x, int y, int w, int h, const uint16_t* pixels)
 {
@@ -786,21 +808,23 @@ static void rvram_put(int x, int y, int w, int h, const uint16_t* pixels)
         pixels = RVRAM_CURRENT; /* (no pixels: the renderer's own VRAM is the source, as it is) */
     /* A write with its pixels in hand (an upload, a fill, a read-back of the target) makes the layers and palettes read from its rectangle from them: not decoded from the image again. */
     int fed = feed && pixels && pixels != RVRAM_CURRENT;
+    if (pixels == RVRAM_CURRENT && feed && resync_whole && x == 0 && y == 0 && w == 1024 && h == 512)
+        return; /* (a resync from the renderer's own image: the layers equal it already, so no band or palette is written, no version moves, and what is cached from them stays valid) */
     if (pixels == RVRAM_CURRENT) { /* (a wrapping copy's non-wrapping part, whose copy the renderer's own array has done: its words are read from there) */
-        size_t n = (size_t)w * (size_t)h;
-        uint16_t* now = feed && x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512 ? malloc(n * sizeof *now) : NULL;
+        uint16_t* now = feed && x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512 ? rvram_scratch((size_t)w * (size_t)h) : NULL;
         if (now) {
             for (int row = 0; row < h; row++)
                 memcpy(now + (size_t)row * w, rvram + (size_t)(y + row) * 1024 + x, (size_t)w * sizeof *now);
             pc_tex_uploaded(&rvram_versions, x, y, w, h, now);
-            free(now);
         } else
             pc_tex_written_as(&rvram_versions, x, y, w, h, PC_TEX_BY_RESYNC);
         return;
     }
     fed = feed && w > 0 && h > 0 && w <= 1024 && h <= 512;
+    if (fed && !resync_whole && x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512 && rvram_same(x, y, w, h, pixels))
+        return; /* (the words the image holds already: the layers equal them, nothing is written and no version moves; a replayed frame writes mostly what it wrote before) */
     if (fed && resync_whole && x == 0 && y == 0 && w == 1024 && h == 512)
-        pc_tex_feed_cells(&rvram_versions, pixels);
+        pc_tex_feed_cells_over(&rvram_versions, pixels, rvram); /* (rvram is the image the layers equal: only the cells that differ are fed) */
     else if (fed)
         pc_tex_uploaded(&rvram_versions, x, y, w, h, pixels);
     else
@@ -851,9 +875,7 @@ static void rvram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_se
     /* The words come from the provider's 16-bit layers (mask bit included), not from the image: `now` holds the destination's words (as they were, then as the copy
      * leaves them); a source word that lies in the destination is read from there (the others from `src`, the source as it was), so a copy that overlaps itself sees the rows it has written as the loop above does. */
     pc_tex_view view = { rvram, &rvram_versions };
-    uint16_t* now = malloc((size_t)w * (size_t)h * 2 * sizeof *now);
-    if (!now)
-        abort();
+    uint16_t* now = rvram_scratch((size_t)w * (size_t)h * 2);
     uint16_t* src = now + (size_t)w * (size_t)h; /* the source rectangle as it was before the copy */
     pc_tex_read(view, dx, dy, w, h, now);
     pc_tex_read(view, sx, sy, w, h, src);
@@ -874,13 +896,14 @@ static void rvram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_se
                     *dst = (uint16_t)(block[j] | (mask_set ? 0x8000 : 0));
             }
         }
+    if (dx >= 0 && dy >= 0 && dx + w <= 1024 && dy + h <= 512 && rvram_same(dx, dy, w, h, now))
+        return; /* (the copy leaves the destination's words as they are: nothing is written and no version moves) */
     pc_tex_uploaded(&rvram_versions, dx, dy, w, h, now);
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++)
             rvram[(size_t)((dy + y) & 511) * 1024 + (size_t)((dx + x) & 1023)] = now[(size_t)y * w + x];
     if (check_copies)
         pc_tex_feed_verify(renderer_view());
-    free(now);
 }
 
 static const char* draw_vertex_source =

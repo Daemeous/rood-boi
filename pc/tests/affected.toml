@@ -332,6 +332,11 @@ paths = ["pc/src/photo*", "pc/src/*_photo.inc", "pc/src/lua/lua_api_photo.cpp", 
          "pc/src/editor_view.cpp", "pc/src/post_profile.cpp", "pc/src/post.h"]
 suites = ["photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pace_smoke", "photo_full_room_smoke", "ctest"]
 
+# ---- the photo mode's camera steps replay the held frame through the renderer's writes and its texture provider ----
+[[rule]]
+paths = ["pc/src/gpu_hw.c", "pc/src/tex_provider.*"]
+suites = ["photo_pace_smoke"]
+
 # ---- the free camera's view of the room and the sky (photo_full_room; the background sphere) ----
 [[rule]]
 paths = ["pc/src/room_geometry.c", "pc/src/room_native.c", "pc/src/room_editor.h", "pc/src/boot_sdk.c",
