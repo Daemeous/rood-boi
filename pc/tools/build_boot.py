@@ -388,7 +388,7 @@ STATE_HOST_UNITS = {"analog_state", "runtime", "cd_drive", "movie", "str_decode"
 # runs library code), and the library's loader. Every other unit is the
 # engine library's (pc/docs/plans/2026-10-19-engine-reload.md).
 HOST_UNITS = STATE_HOST_UNITS | {"snapshot", "state_diff", "state_rewind", "savestate_slots", "overlay_modules", "asset_catalog", "ownership", "routing",
-                                 "memory_card", "input_record", "charge_skip", "audio_output", "engine_host", "render_state", "draw_items",
+                                 "memory_card", "save_store", "input_record", "charge_skip", "audio_output", "engine_host", "render_state", "draw_items",
                                  "action_driver"}
 engine_units = {}  # --engine-library: object -> its compile command (position-independent)
 host_units = {}  # --engine-library: the host's other compiled units -> command (engine_lib.py reads their headers)
@@ -1222,7 +1222,7 @@ for name in ["runtime", "window", "controller", "gamepad"]:
             and name in STATE_HOST_UNITS:
         state_sections(obj)
     objects.append(obj)
-for name in ["ownership", "audio_libspu", "audio_output", "input_record", "cd_drive", "movie", "asset_catalog", "xa_audio", "str_decode", "memory_card", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_modules", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/menu_ext", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
+for name in ["ownership", "audio_libspu", "audio_output", "input_record", "cd_drive", "movie", "asset_catalog", "xa_audio", "str_decode", "memory_card", "save_store", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_modules", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/menu_ext", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
         + (["engine_host", "engine_reload", "engine_alloc"] if engine_library else []):
     obj = out / (name.replace("/", "_") + ".o")
     # ui_text rasterizes fonts with the stb_truetype that Dear ImGui vendors.
@@ -1341,7 +1341,7 @@ if not arch64:
         "pc/tests/controller_probe.c", str(out / "controller.o"), str(out / "gamepad.o"), str(sdl_library),
         "-lm", "-ldl", "-lpthread", "-o", str(out / "controller_probe")])
     run([str(out / "controller_probe")])
-    run(["gcc", "-m32", "-O2", "-fno-pie", "-no-pie", "pc/tests/memory_card_probe.c", str(out / "memory_card.o"),
+    run(["gcc", "-m32", "-O2", "-fno-pie", "-no-pie", "pc/tests/memory_card_probe.c", str(out / "memory_card.o"), str(out / "save_store.o"),
         "-o", str(out / "memory_card_probe")])
     run([str(out / "memory_card_probe")])
 # Software SPU (C++). Without g++-multilib the 32-bit C++ config header is

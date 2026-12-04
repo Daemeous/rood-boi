@@ -333,6 +333,10 @@ extern int pc_hw_scale_auto; /* gpu_hw.c: internal_resolution auto ("Match windo
 /* card1 / card2: the memory card files (memory_card.c), "" for pc/save/cardN.mcd. */
 void pc_memory_card_set_path(int slot, const char* path);
 const char* pc_memory_card_path_setting(int slot);
+/* native_saves / save_dir: the native save store (memory_card.c, save_store.h) */
+extern int pc_save_native;
+void pc_save_dir_set(const char* path);
+const char* pc_save_dir_setting(void);
 }
 static const char* const window_mode_names[3] = { "windowed", "borderless", "fullscreen" };
 
@@ -512,6 +516,7 @@ const Entry entries[] = {
     I("qol_field_cross_attack", pc_qol_field_cross_attack),
     /* Gameplay. */
     I("qol_weapon_slots", pc_qol_weapon_slots),
+    I("native_saves", pc_save_native), /* 1: saves are native files, one per save (save_dir); 0: card image files (card1, card2) */
     I("container_capacity", pc_container_capacity), /* the storage container: items per category, 1..999 */
     I("qol_file_flash_fix", pc_qol_file_flash_fix),
     I("qol_weapon_slots_name_ticks", pc_qol_weapon_slots_name_ticks), /* game ticks */
@@ -881,6 +886,10 @@ int apply_line(const char* line, int* scale, bool now)
         pc_memory_card_set_path(key[4] - '1', rest);
         return 1;
     }
+    if (!strcmp(key, "save_dir")) { /* the rest of the line: a folder, spaces allowed */
+        pc_save_dir_set(rest);
+        return 1;
+    }
     if (rood_library::parse_setting(key, rest)) /* editor state: the library's view, place and favourites */
         return 1;
     if (rood_fit::parse_setting(key, rest)) /* editor tools: fit to window's offset and colour */
@@ -1159,6 +1168,7 @@ extern "C" void pc_settings_write(FILE* f)
         const char* card = pc_memory_card_path_setting(slot);
         fprintf(f, "card%d %s\n", slot + 1, *card ? card : "default");
     }
+    fprintf(f, "save_dir %s\n", *pc_save_dir_setting() ? pc_save_dir_setting() : "default");
     pc_post_settings_write(f);
     fprintf(f, "lighting_packs %s\n", lighting::packs_setting().c_str());
     fprintf(f, "lighting_active_pack %s\n", lighting::active_pack_setting().c_str());

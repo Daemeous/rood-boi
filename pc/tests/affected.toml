@@ -625,8 +625,8 @@ suites = ["fast_travel_*", "ctest"]
 
 # ---- saves, weapons, movies ----
 [[rule]]
-paths = ["pc/src/memory_card.c"]
-suites = ["save_menu_smoke", "ui_data_smoke", "ui_container_smoke", "replace_file_test", "fast_travel_smoke",
+paths = ["pc/src/memory_card.c", "pc/src/save_store.*", "pc/tests/save_store_test.c", "pc/tests/save_native_smoke.py"]
+suites = ["save_native_smoke", "save_menu_smoke", "ui_data_smoke", "ui_container_smoke", "replace_file_test", "fast_travel_smoke",
           "weapon_slots_smoke", "snapshot_equivalence", "input:data-menu*", "ctest"]
 
 [[rule]]

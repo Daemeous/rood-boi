@@ -8,6 +8,7 @@ card_guard(): a test that can write a card runs inside it.
 
   - before: the sha256 and mtime of every player card (pc/save/card1.mcd and
     card2.mcd here and in the main checkout, found through git's common dir)
+    and of every file in the native save folder (pc/save/saves)
   - ROOD_CARD1 is a copy of the tests' pinned card (run.py default_save(),
     never the live card) in the guard's directory, ROOD_CARD2 a missing temp
     path (slot 2 empty) or a copy, set in os.environ before any launch, so a
@@ -59,8 +60,9 @@ def checkouts():
 
 
 def player_cards():
-    """Every player card path (existing or not: a card made during the test is a change too)."""
-    return [root / "pc/save" / name for root in checkouts() for name in ("card1.mcd", "card2.mcd")]
+    """Every player card path and native save folder (pc/save/saves: existing or not: a card made during the test is a
+    change too)."""
+    return [root / "pc/save" / name for root in checkouts() for name in ("card1.mcd", "card2.mcd", "saves")]
 
 
 def _descendants(pid):
@@ -104,6 +106,9 @@ def _players_in(root):
 def _fingerprint(path):
     if not path.exists():
         return None
+    if path.is_dir():  # a native save folder: every file's hash and mtime
+        return tuple((str(f.relative_to(path)), hashlib.sha256(f.read_bytes()).hexdigest(), f.stat().st_mtime_ns)
+                     for f in sorted(path.rglob("*")) if f.is_file())
     return hashlib.sha256(path.read_bytes()).hexdigest(), path.stat().st_mtime_ns
 
 
@@ -162,7 +167,7 @@ def card_guard(directory, source=None, card2=None):
         if elsewhere:
             notes = []
             for p in elsewhere:
-                root = p.parents[2]  # <checkout>/pc/save/cardN.mcd
+                root = p.parents[2]  # <checkout>/pc/save/cardN.mcd (or .../saves)
                 players = _players_in(root)
                 notes.append(f"{p} (" + (f"running in that checkout outside this test: {', '.join(players)}; "
                                          "a save made there while the test ran changes it too"

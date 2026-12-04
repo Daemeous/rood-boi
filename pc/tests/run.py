@@ -624,6 +624,10 @@ def suites(args, mode="egl"):
                  note="DATA > LOAD slot images = disc data decode, on interpolated frames too (CLUT swaps); "
                       "16:9 save confirm rows; Game Over > LOAD without the room flickering in the side")]
           if args.save.exists() else []),
+        *([Suite("save_native_smoke", [PY, str(TESTS / "save_native_smoke.py"), "--card", str(args.save)], 420,
+                 note="native saves: the card is imported once (card untouched), the game Continues from it, DATA > SAVE "
+                      "writes a native file, export to a card image, a second start loads the new save")]
+          if args.save.exists() else []),
         *([Suite("screen_owner_smoke", [PY, str(TESTS / "screen_owner_smoke.py"), "--card", str(args.save)], 300,
                  note="16:9: Game Over (opaque 2D over the whole 4:3 screen) clears the room from the view's sides; "
                       "a field frame with the command menu never completes a screen")]

@@ -261,8 +261,10 @@ static int unreadable_case(void)
     return 0;
 }
 
+extern int pc_save_native;
 int main(void)
 {
+    pc_save_native = 0; /* these are the card files' cases; the native store is pc/tests/save_store_test.c */
     if (path_setting_case() || same_file_case() || unreadable_case())
         return 1;
     if (format_case("DexDrive .gme card: saved in place, header kept and its directory copy updated",

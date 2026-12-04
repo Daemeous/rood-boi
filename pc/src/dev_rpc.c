@@ -3289,8 +3289,31 @@ static void handle_method(int fd, const char* request)
             fresh = n != 0;
         pc_card_test_flags(fail, fresh);
         pc_card_test_state(&fail, &fresh);
-        snprintf(result, sizeof result, "{\"writes\":%u,\"fail_writes\":%d,\"unformatted\":%d}",
-            pc_card_write_count(), fail, fresh);
+        /* {slot: 0|1, export: "path"} writes the slot's saves as a card image (a file that is not there yet);
+         * {slot, import: "path"} adds a card image's saves to the native store: "message" says what happened. */
+        extern int pc_save_export_card(int slot, const char* path, char* msg, unsigned size);
+        extern int pc_save_import_card(int slot, const char* path, char* msg, unsigned size);
+        char path[512], message[400] = "", escaped[800];
+        long long slot = 0;
+        int done = 0;
+        if (params)
+            number_value(member(params, "slot"), &slot);
+        if (params && string_value(member(params, "export"), path, sizeof path))
+            done = pc_save_export_card((int)slot, path, message, sizeof message) == 0 ? 1 : -1;
+        else if (params && string_value(member(params, "import"), path, sizeof path))
+            done = pc_save_import_card((int)slot, path, message, sizeof message) >= 0 ? 1 : -1;
+        for (size_t i = 0, o = 0; ; i++) { /* the message (400 bytes at most) as a JSON string: 800 hold it */
+            if (!message[i]) {
+                escaped[o] = 0;
+                break;
+            }
+            if (message[i] == '"' || message[i] == '\\')
+                escaped[o++] = '\\';
+            escaped[o++] = (unsigned char)message[i] < 0x20 ? ' ' : message[i];
+        }
+        snprintf(result, sizeof result,
+            "{\"writes\":%u,\"fail_writes\":%d,\"unformatted\":%d,\"done\":%d,\"message\":\"%s\"}",
+            pc_card_write_count(), fail, fresh, done, escaped);
         reply(fd, id, result);
     } else if (!strcmp(method, "spu")) {
         extern int pc_spu_status_json(char*, int) __attribute__((weak)); /* audio_spu.cpp */

@@ -57,7 +57,7 @@ path exists next to the PS1 one), **native**.
 | T19 | CD-XA audio decoded from the disc's sectors | Nothing directly | PS1 | medium | T9 |
 | T20 | Controller seen as a 16-button digital pad, one read per field | No analog movement; input latency of the game's frame rate | partly | small | T1 for latency |
 | T21 | Movies: PS1 STR video, decoded on the host by the PS1's arithmetic, shown as a host picture | 15-year-old video quality | partly | small | T9 |
-| T22 | Saves through the BIOS memory-card calls into 128 KB card images | Saves look like memory cards (and move between emulators) | PS1 | medium | T13 |
+| T22 | Saves through the BIOS memory-card calls (the game's screens still see a card) | Saves look like memory cards (and move between emulators) | partly: native save files, card images imported once and exportable; setting native_saves 0 gives card files | small | T13 |
 | T23 | Threading: the game, the renderer's CPU side, the SPU and the RPC share one thread | Anything slow anywhere costs a game frame | PS1 | part of T1 | T1, T7 |
 
 ## T1. The game's loop blocks in `VSync`; the host runs inside it
@@ -785,11 +785,16 @@ can move between this port and emulators. Every card operation completes at once
 
 **Evidence.** `pc/src/memory_card.c`.
 
-**Status.** Fully PS1-shaped; native I/O.
+**Status.** Partly: the saves are native files (`pc/src/save_store.c`, one file per save in
+`pc/save/saves/slot1`, with a small header and the game's bytes unchanged; setting `native_saves`, default 1),
+the existing card images are imported once and never changed, and a slot exports to a card image. The game
+still talks to a card: `memory_card.c` serves its BIOS card calls from an in-memory card built from the files,
+so the load and save screens are unchanged. A slot with `ROOD_CARDn` set stays a card file (the tests). Plan:
+plans/2026-12-04-t22-native-saves.md.
 
-**To replace.** Medium: a native save file with the same fields, plus an importer and exporter for card
-images if portability should stay. The game's save and load screens would be talking to something other
-than a card, which touches the card UI code.
+**To replace.** Small, after the owner redesigns the load and save screens: they list the native saves directly
+(the header carries the play time, location and counts), the card layer shrinks to the importer and exporter
+(or goes with emulator portability), and the save's own fields become native with T13.
 
 **Depends on.** T13 (the save structures are PS1-layout).
 

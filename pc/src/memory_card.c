@@ -25,7 +25,14 @@
  * saves, so a wrong path can't destroy it. A missing (or empty) file becomes a
  * raw image on the first write.
  * Every operation completes immediately; asynchronous ones raise their
- * completion event at once. */
+ * completion event at once.
+ *
+ * The native save store (settings native_saves, save_dir; save_store.h) is where a slot's saves live unless that slot's
+ * $ROOD_CARDn names a card file: the card the game talks to is kept in memory, built from one file per save in
+ * <save dir>/slot1 (slot2), and every change to it writes or removes those files. The first time a slot starts
+ * natively, the card file it used to have (the setting's card1 / card2, else pc/save/cardN.mcd) is imported once
+ * (never changed or deleted), and a slot's saves can be exported to a card image for an emulator
+ * (pc_save_export_card). pc/docs/plans/2026-12-04-t22-native-saves.md. */
 #include "psx_types.h" /* psx_long: the SDK's 32-bit long on every build */
 #include <errno.h>
 #include <stdint.h>
@@ -33,7 +40,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include "platform.h"
+#include "save_store.h"
 
 extern void pc_deliver_event(psx_ulong event, psx_long spec);
 
@@ -78,6 +87,12 @@ static const struct {
 
 static struct card {
     int loaded, present, writable, swap, fresh; /* fresh: no file yet */
+    int native;      /* served from the native store: path is the slot's folder */
+    int known_count; /* native: the saves as the folder holds them (what the next sync compares) */
+    struct {
+        char name[SS_NAME];
+        unsigned long long digest;
+    } known[16];
     enum card_format format;
     char path[512];
     unsigned char header[MAX_HEADER];
@@ -206,12 +221,46 @@ static const char* chosen_path(int slot)
 static int find(struct card* card, const char* name);
 static int next_block(struct card* card, int block);
 static struct card* slot_card(int slot);
+static void load_native(struct card* card, int slot);
+static void sync_native(struct card* card);
+
+/* ---- Which slots use the native store, and where ---- */
+int pc_save_native = 1; /* settings native_saves: 1 the native store, 0 card files (the slot's ROOD_CARDn always means a card file) */
+static char save_dir_setting[512]; /* settings save_dir; "" for pc/save/saves */
+static int env_set(const char* name)
+{
+    const char* value = getenv(name);
+    return value && *value;
+}
+static int use_native(int slot) { return pc_save_native && !env_set(slot ? "ROOD_CARD2" : "ROOD_CARD1"); }
+static const char* save_root(void)
+{
+    const char* path = getenv("ROOD_SAVE_DIR");
+    if (path && *path)
+        return path;
+    return save_dir_setting[0] ? save_dir_setting : "pc/save/saves";
+}
+static void slot_dir(int slot, char* out, size_t size) { snprintf(out, size, "%.480s/slot%d", save_root(), slot + 1); }
+/* The card file a slot's native store imports from, once: $ROOD_SAVE_IMPORTn; else the setting's card (or the default
+ * pc/save/cardN.mcd), unless the save folder is $ROOD_SAVE_DIR's (a test's own folder never reaches for a player's card). */
+static const char* import_source(int slot)
+{
+    const char* env = getenv(slot ? "ROOD_SAVE_IMPORT2" : "ROOD_SAVE_IMPORT1");
+    if (env && *env)
+        return env;
+    return env_set("ROOD_SAVE_DIR") ? NULL : chosen_path(slot);
+}
 /* Where save file `file` of the card in `port` keeps its native container (ui/container_store.c): next to the card
  * image, "<card>.container<file>". */
 int pc_memory_card_sidecar_path(int port, int file, char* out, int size)
 {
     if (port < 0 || port > 1 || file < 0 || file > 9)
         return 0;
+    if (use_native(port)) { /* next to the save: <folder>/BASLUS-01040VAG<file>.container */
+        char dir[512];
+        slot_dir(port, dir, sizeof dir);
+        return snprintf(out, (size_t)size, "%s/BASLUS-01040VAG%d.container", dir, file) < size;
+    }
     return snprintf(out, (size_t)size, "%s.container%d", chosen_path(port), file) < size;
 }
 /* Bytes of save file `file` (BASLUS-01040VAG<file>) of the card in `port`, as the card holds them. */
@@ -269,6 +318,11 @@ static struct card* slot_card(int slot)
     struct card* card = &cards[slot];
     if (!card->loaded) {
         card->loaded = 1;
+        card->native = use_native(slot);
+        if (card->native) {
+            load_native(card, slot);
+            return card->present ? card : NULL;
+        }
         snprintf(card->path, sizeof card->path, "%s", chosen_path(slot));
         struct card* other = &cards[!slot];
         if (other->loaded && other->present && same_file(card->path, other->path)) {
@@ -371,6 +425,17 @@ void pc_memory_card_describe(int slot, char* out, unsigned size)
     const char* note = env && *env ? (slot ? " (ROOD_CARD2 overrides the setting)" : " (ROOD_CARD1 overrides the setting)") : "";
     struct card* card = slot_card(slot);
     char state[600];
+    if (cards[slot].native) {
+        const char* source = import_source(slot);
+        if (!card)
+            snprintf(state, sizeof state, "Native saves: no folder at %s yet", cards[slot].path);
+        else
+            snprintf(state, sizeof state, "Native saves: %s (%d save file%s)", card->path, card->known_count,
+                card->known_count == 1 ? "" : "s");
+        snprintf(out, size, "%s%s%s%s", state, source ? "; card imported once from " : "", source ? source : "",
+            cards[slot].swap ? "; switching at the game's next card check" : "");
+        return;
+    }
     if (!card)
         snprintf(state, sizeof state, "Not inserted: no file at %s", slot ? cards[1].path : cards[0].path);
     else if (card->format == FORMAT_UNKNOWN)
@@ -391,6 +456,10 @@ static void save(struct card* card)
     char temp[600];
     if (!card->writable)
         return;
+    if (card->native) {
+        sync_native(card);
+        return;
+    }
     char* slash = strrchr(card->path, '/');
     if (slash) {
         *slash = 0;
@@ -480,6 +549,353 @@ static int create(struct card* card, const char* name, int blocks)
         memset(card->image + (chosen[i] + 1) * BLOCK_SIZE, 0, BLOCK_SIZE);
     }
     return chosen[0];
+}
+
+/* ---- The native store: the card in memory is built from the folder and every change goes back to it ---- */
+
+#define VS_PREFIX "BASLUS-01040"
+
+/* A copy of the file whose directory entry is `block` (malloc'd; *size its bytes), NULL when it is empty, not whole
+ * blocks, or its chain is short. */
+static unsigned char* file_bytes(struct card* card, int block, unsigned* size)
+{
+    unsigned n = get32(frame(card, block + 1) + 4);
+    unsigned char* out;
+    if (n == 0 || n % BLOCK_SIZE || n > 15 * BLOCK_SIZE || !(out = malloc(n)))
+        return NULL;
+    for (unsigned done = 0; done < n; done += BLOCK_SIZE, block = next_block(card, block)) {
+        if (block < 0) {
+            free(out);
+            return NULL;
+        }
+        memcpy(out + done, card->image + (block + 1) * BLOCK_SIZE, BLOCK_SIZE);
+    }
+    *size = n;
+    return out;
+}
+/* A new file `name` holding `data` (whole blocks): 0, or -1 (no room, or the name is taken). */
+static int put_file(struct card* card, const char* name, const unsigned char* data, unsigned size)
+{
+    int block = create(card, name, (int)(size / BLOCK_SIZE));
+    if (block < 0)
+        return -1;
+    for (unsigned done = 0; done < size; done += BLOCK_SIZE, block = next_block(card, block))
+        memcpy(card->image + (block + 1) * BLOCK_SIZE, data + done, BLOCK_SIZE);
+    return 0;
+}
+static int copy_file_absent(const char* from, const char* to)
+{
+    char temp[720];
+    struct stat st;
+    FILE *in, *out;
+    char buffer[4096];
+    size_t n;
+    int ok = 1;
+    if (!stat(to, &st) || !(in = fopen(from, "rb")))
+        return 0;
+    snprintf(temp, sizeof temp, "%s.tmp", to);
+    if (!(out = fopen(temp, "wb"))) {
+        fclose(in);
+        return 0;
+    }
+    while (ok && (n = fread(buffer, 1, sizeof buffer, in)) > 0)
+        ok = fwrite(buffer, 1, n, out) == n;
+    fclose(in);
+    ok = fclose(out) == 0 && ok;
+    if (ok)
+        ok = pc_replace_file(temp, to) == 0;
+    if (!ok)
+        remove(temp);
+    return ok;
+}
+
+/* <folder>/imported.txt: the card files already imported there, a path a line. */
+static int was_imported(const char* dir, const char* source)
+{
+    char path[600], line[700];
+    FILE* f;
+    int found = 0;
+    snprintf(path, sizeof path, "%s/imported.txt", dir);
+    if (!(f = fopen(path, "r")))
+        return 0;
+    while (!found && fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        found = !strcmp(line, source);
+    }
+    fclose(f);
+    return found;
+}
+static void mark_imported(const char* dir, const char* source)
+{
+    char path[600];
+    FILE* f;
+    snprintf(path, sizeof path, "%s/imported.txt", dir);
+    if ((f = fopen(path, "a"))) {
+        fprintf(f, "%s\n", source);
+        fclose(f);
+    }
+}
+
+/* Copies the game's saves (BASLUS-01040*) of the card file `path` into `dir` as native saves, those not there yet only;
+ * a save's container sidecar comes along. The card file is only read. Returns how many saves were added, or -1 when the
+ * file is no card image this port reads (or the folder cannot be made). */
+static int import_card_file(const char* path, const char* dir)
+{
+    static struct card scratch;
+    struct stat st;
+    FILE* f = fopen(path, "rb");
+    int added = 0;
+
+    if (!f)
+        return -1;
+    scratch.format = load_image(&scratch, f);
+    fclose(f);
+    if (scratch.format == FORMAT_UNKNOWN) {
+        fprintf(stderr, "[card] %s is not a memory card image this port reads: nothing imported from it\n", path);
+        return -1;
+    }
+    if (ss_mkdirs(dir)) {
+        fprintf(stderr, "[card] cannot make %s: %s\n", dir, strerror(errno));
+        return -1;
+    }
+    long long when = !stat(path, &st) ? (long long)st.st_mtime : (long long)time(NULL);
+    for (int block = 0; block < 15; block++) {
+        unsigned char* entry = frame(&scratch, block + 1);
+        char name[SS_NAME] = { 0 };
+        unsigned size;
+        unsigned char* bytes;
+        ss_info info;
+
+        if (get32(entry) != 0x51 || strncmp((char*)entry + 10, VS_PREFIX, sizeof VS_PREFIX - 1))
+            continue;
+        strncpy(name, (char*)entry + 10, 20);
+        if (!ss_name_ok(name) || ss_exists(dir, name) || !(bytes = file_bytes(&scratch, block, &size)))
+            continue;
+        memset(&info, 0, sizeof info);
+        memcpy(info.name, name, sizeof info.name);
+        info.saved_at = when;
+        if (!ss_write(dir, &info, bytes, size)) {
+            added++;
+            if (!strncmp(name, VS_PREFIX "VAG", sizeof VS_PREFIX + 2) && name[15] >= '0' && name[15] <= '9' && !name[16]) {
+                char from[600], to[700];
+                snprintf(from, sizeof from, "%s.container%c", path, name[15]);
+                snprintf(to, sizeof to, "%s/%s.container", dir, name);
+                copy_file_absent(from, to);
+            }
+        }
+        free(bytes);
+    }
+    mark_imported(dir, path);
+    fprintf(stderr, "[card] imported %d save%s from %s into %s (the card file is left as it was)\n", added,
+        added == 1 ? "" : "s", path, dir);
+    return added;
+}
+
+static void load_native(struct card* card, int slot)
+{
+    char dir[512], names[16][SS_NAME];
+    struct stat st;
+    const char* source = import_source(slot);
+    int count, exists;
+
+    slot_dir(slot, dir, sizeof dir);
+    snprintf(card->path, sizeof card->path, "%s", dir);
+    card->format = FORMAT_RAW;
+    card->writable = 1;
+    card->known_count = 0;
+    format(card);
+    if (source && !stat(source, &st) && S_ISREG(st.st_mode) && !was_imported(dir, source))
+        import_card_file(source, dir);
+    exists = !stat(dir, &st) && S_ISDIR(st.st_mode);
+    card->fresh = !exists; /* slot 1 is always inserted; its folder is made by the first save */
+    card->present = slot == 0 || exists;
+    if (!exists)
+        return;
+    count = ss_list(dir, names, 16);
+    for (int i = 0; i < count && i < 16; i++) {
+        ss_info info;
+        unsigned char* data;
+        int result = ss_read(dir, names[i], &info, &data);
+        if (result) {
+            fprintf(stderr, "[card] slot %d: %s/%s.rsav is %s: left alone\n", slot + 1, dir, names[i],
+                result == -2 ? "from a newer version" : result == -3 ? "damaged (its digest differs)" : "unreadable");
+            continue;
+        }
+        if (info.size % BLOCK_SIZE || put_file(card, names[i], data, info.size))
+            fprintf(stderr, "[card] slot %d: %s/%s.rsav does not fit the card (whole 8 KiB blocks, 15 in all): left alone\n",
+                slot + 1, dir, names[i]);
+        else {
+            memcpy(card->known[card->known_count].name, names[i], SS_NAME);
+            card->known[card->known_count++].digest = info.digest;
+        }
+        free(data);
+    }
+    if (count > 16)
+        fprintf(stderr, "[card] slot %d: %d save files in %s; the first 16 are used\n", slot + 1, count, dir);
+    fprintf(stderr, "[card] slot %d: native saves in %s (%d)\n", slot + 1, dir, card->known_count);
+}
+
+/* The card in memory -> the folder: files whose bytes changed are written, files that left the card are removed. */
+static void sync_native(struct card* card)
+{
+    struct {
+        char name[SS_NAME];
+        unsigned long long digest;
+    } now[16];
+    int count = 0;
+
+    for (int block = 0; block < 15; block++) {
+        unsigned char* entry = frame(card, block + 1);
+        char name[SS_NAME] = { 0 };
+        unsigned size;
+        unsigned char* bytes;
+        unsigned long long digest;
+        int prev = -1;
+
+        if (get32(entry) != 0x51)
+            continue;
+        strncpy(name, (char*)entry + 10, 20);
+        if (!ss_name_ok(name) || !(bytes = file_bytes(card, block, &size)))
+            continue;
+        digest = ss_digest(bytes, size);
+        for (int i = 0; i < card->known_count; i++)
+            if (!strcmp(card->known[i].name, name))
+                prev = i;
+        if (prev < 0 || card->known[prev].digest != digest) {
+            ss_info info;
+            memset(&info, 0, sizeof info);
+            memcpy(info.name, name, sizeof info.name);
+            info.saved_at = (long long)time(NULL);
+            if (ss_write(card->path, &info, bytes, size)) {
+                fprintf(stderr, "[card] cannot write %s/%s.rsav: %s\n", card->path, name, strerror(errno));
+                if (prev >= 0) { /* the old file stays and is tried again at the next change */
+                    memcpy(now[count].name, name, SS_NAME);
+                    now[count++].digest = card->known[prev].digest;
+                }
+                free(bytes);
+                continue;
+            }
+        }
+        free(bytes);
+        memcpy(now[count].name, name, SS_NAME);
+        now[count++].digest = digest;
+    }
+    for (int i = 0; i < card->known_count; i++) {
+        int kept = 0;
+        for (int j = 0; j < count; j++)
+            kept |= !strcmp(now[j].name, card->known[i].name);
+        if (!kept)
+            ss_remove(card->path, card->known[i].name);
+    }
+    for (int i = 0; i < count; i++) {
+        memcpy(card->known[i].name, now[i].name, SS_NAME);
+        card->known[i].digest = now[i].digest;
+    }
+    card->known_count = count;
+    card->fresh = 0;
+}
+
+/* The slot's folder, and the slot's card taken on again at the game's next card check (a changed folder or import). */
+void pc_save_dir_set(const char* path)
+{
+    char value[512];
+    size_t n;
+    if (!path)
+        return;
+    while (*path == ' ' || *path == '\t')
+        path++;
+    snprintf(value, sizeof value, "%s", path);
+    n = strlen(value);
+    while (n && strchr(" \t\r\n", value[n - 1]))
+        value[--n] = 0;
+    if (n >= 2 && value[0] == '"' && value[n - 1] == '"') {
+        memmove(value, value + 1, n - 2);
+        value[n - 2] = 0;
+    }
+    if (!strcmp(value, "default"))
+        value[0] = 0;
+    if (!strcmp(value, save_dir_setting))
+        return;
+    snprintf(save_dir_setting, sizeof save_dir_setting, "%s", value);
+    for (int slot = 0; slot < 2; slot++)
+        if (cards[slot].loaded)
+            cards[slot].swap = 1;
+}
+const char* pc_save_dir_setting(void) { return save_dir_setting; }
+void pc_memory_card_reload(int slot)
+{
+    if (slot >= 0 && slot <= 1 && cards[slot].loaded)
+        cards[slot].swap = 1;
+}
+
+/* The slot's saves as a raw 128 KiB card image at `path` (a new file: one that exists is never replaced), for an
+ * emulator. 0, or -1 with the reason in msg. */
+int pc_save_export_card(int slot, const char* path, char* msg, unsigned size)
+{
+    static struct card out;
+    struct card* card = slot_card(slot);
+    struct stat st;
+    char temp[600], folder[600];
+    FILE* f;
+    int files = 0, ok;
+
+    if (!card)
+        return snprintf(msg, size, "Slot %d has no card", slot + 1), -1;
+    if (!*path || !stat(path, &st))
+        return snprintf(msg, size, "%s exists already; choose a new file", *path ? path : "No file named"), -1;
+    memset(&out, 0, sizeof out);
+    format(&out);
+    for (int block = 0; block < 15; block++) {
+        unsigned char* entry = frame(card, block + 1);
+        char name[SS_NAME] = { 0 };
+        unsigned bytes_size;
+        unsigned char* bytes;
+        if (get32(entry) != 0x51)
+            continue;
+        strncpy(name, (char*)entry + 10, 20);
+        if (!(bytes = file_bytes(card, block, &bytes_size)))
+            continue;
+        ok = !put_file(&out, name, bytes, bytes_size);
+        free(bytes);
+        if (!ok)
+            return snprintf(msg, size, "%s does not fit a card", name), -1;
+        files++;
+    }
+    snprintf(folder, sizeof folder, "%s", path);
+    char* slash = strrchr(folder, '/');
+    if (slash) {
+        *slash = 0;
+        ss_mkdirs(folder);
+    }
+    snprintf(temp, sizeof temp, "%s.tmp", path);
+    f = fopen(temp, "wb");
+    ok = f && fwrite(out.image, 1, CARD_SIZE, f) == CARD_SIZE;
+    if (f)
+        ok = fclose(f) == 0 && ok;
+    if (ok)
+        ok = pc_replace_file(temp, path) == 0;
+    if (!ok) {
+        remove(temp);
+        return snprintf(msg, size, "Cannot write %s: %s", path, strerror(errno)), -1;
+    }
+    snprintf(msg, size, "Exported %d save file%s to %s", files, files == 1 ? "" : "s", path);
+    return 0;
+}
+
+/* Adds the saves of the card file at `path` that the slot's folder does not have yet (the one-time import, again by
+ * hand). Returns how many, or -1 with the reason in msg. */
+int pc_save_import_card(int slot, const char* path, char* msg, unsigned size)
+{
+    char dir[512];
+    int added;
+    if (slot < 0 || slot > 1 || !use_native(slot))
+        return snprintf(msg, size, "Slot %d is not on the native store", slot + 1), -1;
+    slot_dir(slot, dir, sizeof dir);
+    if ((added = import_card_file(path, dir)) < 0)
+        return snprintf(msg, size, "%s is not a card image this port reads", path), -1;
+    pc_memory_card_reload(slot);
+    snprintf(msg, size, "Imported %d save file%s from %s", added, added == 1 ? "" : "s", path);
+    return added;
 }
 
 psx_long _card_info(psx_long port)
