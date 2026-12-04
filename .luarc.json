@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "runtime.version": "Lua 5.4",
+  "runtime.builtin": { "basic": "disable", "io": "disable", "os": "disable", "debug": "disable", "package": "disable" },
+  "workspace.library": ["pc/docs/lua"],
+  "workspace.checkThirdParty": false,
+  "workspace.ignoreDir": ["pc/third_party", "pc/build", "build", "pc/tools/aseprite", "pc/tests/aseprite_extension_test.lua"],
+  "telemetry.enable": false
+}

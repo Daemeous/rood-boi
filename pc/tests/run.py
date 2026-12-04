@@ -289,6 +289,10 @@ def suites(args, mode="egl"):
         Suite("lua_smoke", [PY, str(TESTS / "lua_smoke.py")], 300,
               note="plugins in one game: every Lua test (rood.test), runaway and failing scripts stopped "
                    "within their budgets, sandbox, capabilities, hot reload, settings from Lua"),
+        Suite("lua_stub_test", [PY, str(TESTS / "lua_stub_test.py")], 180,
+              note="the editor's type stub (pc/docs/lua) names exactly what the game binds into rood: a plugin with every "
+                   "capability walks the real table, every name and type must match the stub, and the HUD kinds the source's",
+              sources=[*sorted((ROOT / "pc/docs/lua").glob("*.lua")), ROOT / "pc/src/hud/hud_elements.cpp"]),
         Suite("gi_smoke", [PY, str(TESTS / "gi_smoke.py")], 300),
         Suite("rt_camera_smoke", [PY, str(TESTS / "rt_camera_smoke.py")], 300,
               note="ray-traced surfaces follow the picture's camera (Vulkan)"),

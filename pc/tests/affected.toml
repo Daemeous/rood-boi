@@ -296,6 +296,11 @@ suites = ["display_rate_smoke"]
 paths = ["pc/src/hud/hud_bridge.c", "pc/src/draw_items.*", "pc/src/gpu_attr.h", "pc/src/present_path.h", "pc/tests/ui_present_smoke.py", "pc/tests/gauge_present_smoke.py", "pc/tests/menu_present_smoke.py", "pc/tests/phase_robust_smoke.py", "pc/src/project_settings.cpp", "pc/src/lua/lua_api_hud.cpp", "pc/plugins/rood.classic/main.lua"]
 suites = ["ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "phase_robust_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "classic_hud_smoke"]
 
+# ---- The editor's type stub for rood (pc/docs/lua, .luarc.json) ----
+[[rule]]
+paths = ["pc/src/lua/**", "pc/docs/lua/**", "*.luarc.json", "pc/src/hud/hud_elements.cpp", "pc/tests/lua_stub_test.py"]
+suites = ["lua_stub_test"]
+
 # ---- Lua plugins ----
 [[rule]]
 paths = ["pc/src/lua/*", "pc/plugins/*", "pc/tests/lua/*", "pc/third_party/lua*"]

@@ -18,6 +18,11 @@ windows"), and the shipped `rood.material_review` (off) the Material review
 window in Lua, replacing the C++ one while on; the shipped `rood.materials`
 (off) is Window > Materials in Lua, replacing the C++ one while on.
 
+Editor setup: `pc/docs/lua/` is a type stub for `rood` (and the sandbox's base library) and the `.luarc.json` at the
+repository root points a LuaLS language server at it, so a plugin opened from the repo (Neovim, VS Code, any LuaLS editor) has no
+undefined `rood`, completes the API and flags what the sandbox lacks (`io`, `os`, `debug`, `package`, `dofile`, `loadfile`,
+`warn`); `pc/tests/lua_stub_test.py` holds the stub against the running game's own `rood`, so a new binding needs its stub line.
+
 ## Where Lua runs
 
 Single-threaded, on the game thread (`rl::run` refuses any other):
