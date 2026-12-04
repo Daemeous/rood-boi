@@ -88,6 +88,28 @@ def analyze(path, label="", objects=None):
     return {"raw": r, "floored": f, "offset": o, "paths": used, "typical": typical}
 
 
+def camera_path(path, label=""):
+    """How smoothly the presented camera moves through the world: its world position (-R^T t) per presented image, the cubic fit's
+    residual over windows of 10 images as in analyze, and the share of windows that fit to a hundredth of a unit. The follow camera
+    (rigid on Ashley while she walks, no dead zone) is a straight smooth path once it has caught up, and must be drawn as one
+    (a whole-unit camera over a character drawn at its precise position wobbles by the fraction). Returns {"rms", "smooth"}."""
+    positions = []
+    for line in pathlib.Path(path).read_text().splitlines():
+        f = line.split()
+        if len(f) > 15 and f[0] == "#" and f[1] == "camera":
+            positions.append(-np.array([float(x) for x in f[4:13]]).reshape(3, 3).T @ np.array([float(x) for x in f[13:16]]))
+    p = np.array(positions)
+    x = np.arange(WINDOW, dtype=float)
+    windows = []
+    for i in range(0, len(p) - WINDOW + 1, WINDOW // 2):
+        windows.append(np.concatenate([p[i:i + WINDOW, a] - np.polyval(np.polyfit(x, p[i:i + WINDOW, a], 3), x) for a in range(3)]))
+    rms = [float(np.sqrt(np.mean(w * w))) for w in windows]
+    smooth = float(np.mean([r < 0.01 for r in rms])) if rms else 0.0
+    total = float(np.sqrt(np.mean(np.concatenate(windows) ** 2))) if windows else 0.0
+    print(f"{label}camera world path: cubic residual {total:.3f} units RMS, {smooth * 100:.0f}% of the windows smooth to 0.01 unit", flush=True)
+    return {"rms": total, "smooth": smooth}
+
+
 def evenness(path, label=""):
     """How evenly the characters' roots move from one game frame to the next. The root is the instance's first palette entry (the
     trace's "# origin" line, world position); the step is its ground distance (x, z) between consecutive game frames (images drawn at
@@ -212,7 +234,7 @@ def run_pan(out, snap):
         game.close()
 
 
-def run_walk(out, snap):
+def run_walk(out, snap, steps=True):
     from analog_common import field_game, prepare, stick_at, warp
     from weapon_slots_smoke import default_card
     ready = prepare(str(default_card()), str(out), "vertex-jitter")
@@ -228,7 +250,7 @@ def run_walk(out, snap):
         game.call("input", vsyncs=200, left_stick=stick_at(160, 0.5))
         game.run(24)
         path = trace(game, out, f"walk-snap{snap}", 64)
-        for travel in (0.5, 0.3):
+        for travel in (0.5, 0.3) if steps else ():
             position_steps(game, travel)
         return path
     finally:
@@ -255,6 +277,7 @@ def main():
         for kind, name in ((0, "room"), (1, "characters")):
             analyze(path, f"{args.mode} (vertex_snap {args.snap}) {name}: ", kind)
         evenness(path, f"{args.mode} (vertex_snap {args.snap}) characters: ")
+        camera_path(path, f"{args.mode} (vertex_snap {args.snap}) ")
     return 0
 
 

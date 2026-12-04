@@ -443,6 +443,7 @@ static struct {
     double rotation[3][3], translation[3];
     int valid;
 } float_view;
+extern int pc_camera_follow_offset(const int look_at[4], float out[3]) __attribute__((weak)); /* actor_prepare.c */
 void pc_camera_view_built(const int position[4], const int look_at[4], int roll, int far_clip, const void* view_matrix)
 {
     const gte_matrix* view = view_matrix;
@@ -475,6 +476,11 @@ void pc_camera_view_built(const int position[4], const int look_at[4], int roll,
     /* Roll (angles.vz, 4096 to the turn) with the 4608/4096 stretch across (ScaleMatrix scales the columns). */
     double angle = roll * (2.0 * 3.14159265358979323846 / 4096.0), c = cos(angle), sn = sin(angle);
     double rollm[3][3] = { { c * 4608.0 / 4096.0, -sn, 0 }, { sn * 4608.0 / 4096.0, c, 0 }, { 0, 0, 1 } };
+    /* The follow camera is rigid on Ashley; she is drawn her fraction of a unit past her whole-unit position, and so is the camera
+     * (the view only: the game's camera stays whole). Not under the classic setting (the hook's matrix is not read then). */
+    float follow[3] = { 0, 0, 0 };
+    if (!pc_vertex_snap && pc_camera_follow_offset)
+        pc_camera_follow_offset(look_at, follow);
     double scale = far_clip / 4096.0, v[3][3];
     for (int a = 0; a < 3; a++)
         for (int b = 0; b < 3; b++)
@@ -483,7 +489,7 @@ void pc_camera_view_built(const int position[4], const int look_at[4], int roll,
         double t = 0;
         for (int b = 0; b < 3; b++) {
             float_view.rotation[a][b] = v[a][b] * scale;
-            t += v[a][b] * (-position[b] / 4096.0);
+            t += v[a][b] * (-position[b] / 4096.0 - follow[b]);
         }
         float_view.translation[a] = t * scale;
     }

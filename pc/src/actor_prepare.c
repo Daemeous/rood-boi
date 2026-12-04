@@ -176,6 +176,28 @@ static int fraction_of_slot(int slot, float out[3])
     const int at[3] = { position[0], position[1], position[2] };
     return pc_actor_drawn_get(slot, at, out);
 }
+/* The follow camera's look-at is Ashley's position (x, z; y less 0x5A units) while it is within reach of it (vs_field_updateAshleyFollowCamera:
+ * _snapLookAtToPosition sets it to the position exactly, zone clamp and distant-target steps aside), and the camera sits at a fixed offset from the
+ * look-at: the camera is rigid on her. While that holds on an axis, the view is drawn that much further, by the fraction of a unit she is drawn past her
+ * whole-unit position (out, units, world; the game's camera, its look-at and position, stay whole): the chase's filter is the identity there. A look-at
+ * that is anywhere else on an axis (clamped to the zone, still catching up, another camera mode) gets 0 on it. Returns 0 when nothing is added. */
+int pc_camera_follow_offset(const int look_at[4], float out[3])
+{
+    const D_800F4538_t* actor = vs_actors_actorRecords[0];
+    out[0] = out[1] = out[2] = 0;
+    if (!actor)
+        return 0;
+    const int at[3] = { ACTOR_BODY(actor).position.vx, ACTOR_BODY(actor).position.vy, ACTOR_BODY(actor).position.vz };
+    float sub[3];
+    if (!pc_actor_subunit_offset(0, at[0], at[1], at[2], sub))
+        return 0;
+    const int target[3] = { at[0] * 4096, at[1] * 4096 - 0x5A000, at[2] * 4096 };
+    int any = 0;
+    for (int a = 0; a < 3; a++)
+        if (look_at[a] == target[a])
+            out[a] = sub[a], any = 1;
+    return any;
+}
 /* An actor's drop shadow (`actor` is its record) lies under the body: the body's fraction. */
 int pc_actor_drawn_fraction(const void* actor, float out[3])
 {

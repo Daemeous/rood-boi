@@ -159,10 +159,15 @@ the fraction the game drops being kept beside it. The classic look (`vertex_snap
    held weapon or shield (`weapon_fraction`, actor_native.c) take the body's (`pc_actor_drawn_fraction`, `pc_actor_weapon_fraction`; the last drawn fraction of each actor is cached in `analog_move.c`, outside the game-linked units whose statics are game state).
    `vertex_snap 1` ignores it. RPC `state` reports each actor's whole position and fraction (`actors`, `player.sub_*`).
    Slow walks in the save room (`vertex_jitter.py walk`, `actor_subunit_smoke`): the path Ashley is drawn at jitters 0.000 units
-   RMS against the game's 0.08 (half push) and 0.16 (slow), step CV 0.02 and 0.11 to 0.000. What stays whole: the camera follows
-   the game's whole-unit target with its own speed rule (game state), so on screen a smooth character against a camera that wobbles by
-   a third of a unit measures as about 0.085 px for the typical path (0.074 before: the character's and the camera's steps used to wobble
-   together); the animation's root track (`blendPose.turns[41]`, whole units after the actor's scales and the GTE's rotation); the
+   RMS against the game's 0.08 (half push) and 0.16 (slow), step CV 0.02 and 0.11 to 0.000. The follow camera is drawn there too: its look-at is Ashley's whole-unit
+   position (x, z; y less 0x5A units) whenever it has caught up (`_snapLookAtToPosition` sets it to the target exactly within 18
+   units; a zone clamp, the dead zone's slower catch-up and other camera modes leave it elsewhere), and its position sits at a fixed
+   offset from it, so the chase is the identity there. `pc_camera_follow_offset` (actor_prepare.c) hands `pc_camera_view_built` the
+   fraction she is drawn past her position on each axis where the look-at equals the target, and the double view is built
+   that much further (the game's camera, its look-at and position, stay whole; nothing new is state, the fraction is the actor's
+   record, so a rewind or teleport leaves no stale offset). The camera's world path through a walk (`vertex_jitter.py walk`,
+   cubic residual over 10 presented images) fits to 0.000 units from the moment it has caught up (0.15 units before) and the room's typical screen path jitters 0.021 px
+   (0.033 before); the character's typical path 0.073 px (0.084 before), what stays whole bounds it: the animation's root track (`blendPose.turns[41]`, whole units after the actor's scales and the GTE's rotation); the
    game's matrices are 4096ths.
 
 Why seams opened, and how they stay closed: the sub-unit gaps seen at 4x came from the groups' origins
