@@ -1,6 +1,6 @@
 # T2: the classic UI at the display's rate, by native presenters (plan, 2026-12-01, revised with the owner's decisions)
 
-Status: slice 0 (the harness) is done; slice 1 (the battle HUD) has its seam (phase lists) and its first elements (the gauges, the numbers over the actors and MISS, see "Slice 1: the seam" below); slice 2 (the classic menus) is built (hand, rows, scroll); slice 3 has its first piece (the talk bubbles' zoom and the windows' growth, `interp_ui_text`: see "Slice 3: as built") and three open ones (the targeting sphere, the map, the title's cursor) with their findings and the decisions they need; slices 4 and 5 are the work. The measurements came from `pc/tools/present_steps.py`, and
+Status: slice 0 (the harness) is done; slice 1 (the battle HUD) has its seam (phase lists) and its first elements (the gauges, the numbers over the actors and MISS, see "Slice 1: the seam" below); slice 2 (the classic menus) is built (hand, rows, scroll); slice 3 has its first piece (the talk bubbles' zoom and the windows' growth, `interp_ui_text`: see "Slice 3: as built"), the targeting sphere (`native_sphere`) and two open ones (the map, the title's cursor) with their findings and the decisions they need; slices 4 and 5 are the work. The measurements came from `pc/tools/present_steps.py`, and
 `pc/tests/display_rate_smoke.py` now records them as the baseline. Ties: `pc/docs/PS1_Ties.md` T2; the earlier line of this plan is
 `pc/docs/plans/2026-11-29-de-ps1-velocity.md` ("T2: logic at its fixed rate, everything else presented at the display's rate";
 "Feel: highest: menus, HUD and effects at the display's rate") and `pc/docs/plans/2026-11-12-t1-renderer-thread.md` (R5).
@@ -261,14 +261,15 @@ only the bubble's box differs, the outline changes on most images, off it only a
 
 **Open, with what was found** (each needs a decision before more work):
 
-- **The targeting sphere's wire.** Not an element: `vs_battle_drawSphereVolumeWireframe` (58350.s, hand-written, no C body) transforms the shape's 50 points (`D_800EB9B8` block: shape
-  type, angle, scale bytes, origin; the points built by `func_800C0700` / `func_800C0758`'s trig basis and a `phase`) through the GTE and emits one line packet per segment
-  (`func_800C0990`, 573B8.c) into the frame's table. Nothing is lifted: the line packets carry screen points and a depth, no world point, and the renderer's in-between only moves
-  triangles that have one (`has_world`: depth-bearing 3D triangles, and elements with an actor's point). What moves at 30 a second is the shape's own animation (open and close scale,
-  the rotating phase, the target's move) plus the camera. Options: (a) a record per sphere (shape, scale, angle, origin, phase, colour) at each tick and a claim whose `at` lerps it and
-  re-emits the wire (needs the asm's point generation and projection in Lua or C, exact at the tick: new kind, hook in the caller, ~3 to 4 days); (b) lines with world points for
-  the renderer's replay (the lines' endpoints inverse-projected as the triangles are; follows the camera only, the sphere's own animation stays stepped, ~1 to 2 days); (c) leave it
-  (it is on screen only while aiming). Owner's choice.
+- **The targeting sphere's wire: done, as a world object** (`native_sphere`, default 1; owner's decision 2026-12-04: not a lift of the asm's projection). The game still makes its line items
+  per tick (the game's memory is the same on and off: the items and their ordering-table slots are what they were), but `drawMenuTargetShape` also hands the renderer each shape's state
+  (`pc_sphere_begin`: the model points, the matrix that turns them, the place, the colour and the brightness rule) and names each line item as the segment of a shape (`pc_frame_sphere_next`;
+  the tag lives beside the frame's items, not in them, so the saved state is unchanged). The tag and the segment's own copy of the shape travel down the draw stream (`C_SPHERE`, `pc_hw_sphere_seg`), the
+  recording keeps each segment and the triangles of its line (the ends as drawn, each corner's end and offset), and `replay_frame` draws a segment again at an image's moment (`sphere_wire`): its two
+  points are the two game frames' shapes lerped (the opening, the turning), put in the world and projected by the image's camera, so the sphere follows a moving camera too; its brightness
+  moves with the depths by the game's own rule. At a game frame it is the game's picture (the replay at t = 1 changes nothing). A sphere that is new, of another kind or size, or has moved 256
+  units follows the camera only. Measured (144 Hz, `present_steps.py battle_mode`, `attack`, `sphere_left`): the lines changed on 21% of the image pairs (30.4 a second where they moved) before, on 72% (103.8)
+  after; `sphere_present_smoke.py`: the wire changes 144 a second against 35, the memory and the pictures at a game frame equal. Costs: 288 segments of the full sphere, 1728 triangles recorded a frame.
 - **The map (MENU5).** The rooms' polygons and lines are projected by the GTE from MENU5's own camera (`_setCamera`: yaw, pitch, distance, pan; `_cameraView`) and drawn in the menu's
   layer, which the draw walk treats as 2D whatever its vertices (`front`, boot_runtime.c): no depth, no world point, so the renderer's replay never moves them. Registering MENU5's
   camera as the scene's (`pc_scene_camera`) changed nothing (tried: the polygons are 2D). Making them world-bearing needs a layer flag the menus' map draw can unset for its rooms (renderer

@@ -293,8 +293,12 @@ suites = ["display_rate_smoke"]
 
 # ---- the classic UI's presenters (T2 slice 1: pc/docs/plans/2026-12-01-t2-display-rate.md) ----
 [[rule]]
-paths = ["pc/src/hud/hud_bridge.c", "pc/src/draw_items.*", "pc/src/gpu_attr.h", "pc/src/present_path.h", "pc/tests/ui_present_smoke.py", "pc/tests/gauge_present_smoke.py", "pc/tests/menu_present_smoke.py", "pc/tests/text_present_smoke.py", "pc/tests/phase_robust_smoke.py", "pc/src/project_settings.cpp", "pc/src/lua/lua_api_hud.cpp", "pc/plugins/rood.classic/main.lua"]
-suites = ["ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "text_present_smoke", "phase_robust_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "classic_hud_smoke"]
+paths = ["pc/src/gpu_hw.c", "pc/src/hw_cmd.c", "pc/src/hw_meter.h", "game/battle/pc/draw_menu_target_shape.zig", "game/common/sprite_item.zig"]
+suites = ["sphere_present_smoke", "wire_sphere_smoke"]
+
+[[rule]]
+paths = ["pc/src/hud/hud_bridge.c", "pc/src/draw_items.*", "pc/src/gpu_attr.h", "pc/src/present_path.h", "pc/tests/ui_present_smoke.py", "pc/tests/gauge_present_smoke.py", "pc/tests/menu_present_smoke.py", "pc/tests/text_present_smoke.py", "pc/tests/sphere_present_smoke.py", "pc/tests/phase_robust_smoke.py", "pc/src/project_settings.cpp", "pc/src/lua/lua_api_hud.cpp", "pc/plugins/rood.classic/main.lua"]
+suites = ["ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "text_present_smoke", "sphere_present_smoke", "phase_robust_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "classic_hud_smoke"]
 
 # ---- The editor's type stub for rood (pc/docs/lua, .luarc.json) ----
 [[rule]]

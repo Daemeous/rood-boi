@@ -259,6 +259,37 @@ void pc_frame_wire_next(float x0, float y0, float x1, float y1);
 /* Nothing is left pending (called after the line was drawn, whether or not it made an item). */
 void pc_frame_wire_clear(void);
 
+/* ---- The battle targeting sphere as a world object (setting native_sphere) ----
+ * The game builds the sphere's wire per tick: model points turned by a matrix and moved to the target's place (BATTLE 58350.s, drawMenuTargetShape in
+ * game/battle/pc). What it hands the renderer is that state, per shape (the sphere and its inner ring are two): the model points, the
+ * matrix, the place, the colour and the depth rules. The line items it makes carry which segment of which shape they are (the item's
+ * native_* fields, unused by a line), and the renderer draws such a line again at an image between two game frames from the two ticks'
+ * records: the points, matrix and place lerped, projected by the image's camera (gpu_hw.c replay_frame). The game's own state, packets
+ * and the picture at the tick are unchanged. */
+#include "gpu_attr.h"
+#define PC_SPHERE_POINTS 300
+typedef struct {
+    unsigned char on, type;
+    unsigned short count;
+    int divisor, bias; /* the intensity's depth rule: 32 - ((sz0 + sz1) / 4 - bias) / divisor */
+    unsigned colour;   /* 0xBBGGRR, scaled by the intensity */
+    float m[9];        /* the shape's rotation and scale (row-major, 1.0 = 4096 in the game's), applied to the model points */
+    float origin[3];   /* where the shape is, in the world */
+    short pts[PC_SPHERE_POINTS][3];
+} pc_sphere_shape;
+typedef struct {
+    pc_sphere_shape shape[2];
+} pc_sphere_state;
+extern int pc_native_sphere; /* setting native_sphere (0: the stepped lines the game made) */
+/* The shape `shape` (0 or 1) of this game frame: `count` points of 8 bytes (x, y, z, flags), the matrix (nine shorts, 4.12) and the place (three shorts).
+ * Returns whether the native sphere takes it (the caller then tags each line with pc_frame_sphere_next). */
+int pc_sphere_begin(int shape, int type, int count, const short* points, const short* matrix, const short* origin, int divisor, int bias, unsigned colour);
+/* The next line item made is segment `point` (the one that ends at it) of `shape`, its intensity `intensity`. */
+void pc_frame_sphere_next(int shape, int point, int intensity);
+/* The segment the line item with this attribute (pc_hw_attr.sphere) is, from the shapes of the game frame being drawn. 0: there is none. */
+int pc_sphere_segment(int attribute, pc_hw_sphere_seg* out);
+extern int pc_frame_drawing_sphere; /* the line item being drawn: 1 + (shape * 512 + point) | intensity << 16, 0 none (boot_runtime.c hands it on as the packet's attribute) */
+
 void pc_frame_span(int item, int length, float top_left, float top_right, float bottom_left, float bottom_right);
 /* A copy of the VRAM rectangle `rect` (x, y, w, h: four shorts) to (x, y), drawn after what the top slot of the frame's table holds (the effects' texture
  * moves): a PC_ITEM_COPY item placed at the end of that slot by a marker made at `packet`. A copy with no size draws nothing. */

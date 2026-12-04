@@ -158,6 +158,22 @@ pub fn wireClear() void {
     psx.weak(WireClear, "pc_frame_wire_clear").?();
 }
 
+const SphereBegin = *const fn (c_int, c_int, c_int, [*]const i16, [*]const i16, [*]const i16, c_int, c_int, c_uint) callconv(.c) c_int;
+
+/// The battle targeting sphere's shape `shape` (0 or 1) of this game frame, for the renderer to draw as a world object (pc/src/draw_items.h): its `count` points
+/// (8 bytes each: x, y, z, flags), the nine shorts of the matrix that turns them (4.12), the three of the place they are moved to, the intensity's depth rule
+/// (`divisor`, `bias`) and the colour (0xBBGGRR, scaled by the intensity). True when the renderer takes it: each line is then named by `sphereNext`.
+pub fn sphereBegin(shape: usize, kind: c_int, count: c_int, points: [*]const i16, matrix: [*]const i16, origin: [*]const i16, divisor: c_int, bias: c_int, colour: c_uint) bool {
+    return psx.weak(SphereBegin, "pc_sphere_begin").?(@intCast(shape), kind, count, points, matrix, origin, divisor, bias, colour) != 0;
+}
+
+const SphereNext = *const fn (c_int, c_int, c_int) callconv(.c) void;
+
+/// The line item `lineMode` makes next is the segment of `shape` that ends at its point `point`, at the intensity `intensity`.
+pub fn sphereNext(shape: usize, point: usize, intensity: c_int) void {
+    psx.weak(SphereNext, "pc_frame_sphere_next").?(@intCast(shape), @intCast(point), intensity);
+}
+
 const LineMode = *const fn (?*anyopaque, c_int, c_int, c_int, c_int, c_int) callconv(.c) c_int;
 
 /// A flat line at `ot`, in the draw mode `e1` (the E1 word set before it).

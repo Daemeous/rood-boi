@@ -52,8 +52,9 @@ EXPECT = [
     ("battle_mode", "attack", "gauges", "GAME"),
     ("battle_mode", "attack", "battle_mode", "GAME"),
     ("battle_mode", "attack", "figure", "GAME"),
-    ("battle_mode", "attack", "sphere_left", "GAME"),  # the targeting sphere (slice 3)
+    ("battle_mode", "attack", "sphere_left", "GAME"),  # the targeting sphere's own lines (native_sphere 0, the game's packets: this scene runs with it off, so the smooth wire does not cross the gauges and the badge; the sphere drawn from its records is the next scene)
     ("battle_mode", "attack", "centre", "DISPLAY"),
+    ("battle_mode+sphere", "attack", "sphere_left", "ABOVE"),  # the targeting sphere drawn from its records (native_sphere 1, slice 3): the wire changes on most images while the sphere opens (30 a second above)
     # Pop-up digits' bounce (slice 1)
     ("popups", "classic damage digit", "", "SMOOTH", "moves_per_second"),  # slice 1 (the presenter): was GAME
     ("popups", "classic heal digit", "", "SMOOTH", "moves_per_second"),
@@ -109,11 +110,17 @@ def main():
     import present_steps as P
     P.POPUP_LOOKS = (0,)  # the classic look only
     wanted = args.scenes.split(",") if args.scenes else SCENES
-    for name in wanted:
-        if name not in P.SCENES:
+    # The battle HUD rows are read with the sphere's own lines (native_sphere 0): the smooth wire crosses the gauges and the badge. The sphere's row is read in a second run with it on.
+    runs = [(name, "native_sphere 0" if name == "battle_mode" else "") for name in wanted]
+    if "battle_mode" in wanted:
+        runs.append(("battle_mode+sphere", "native_sphere 1"))
+    for name, settings in runs:
+        scene = name.split("+")[0]
+        if scene not in P.SCENES:
             print(f"FAIL: unknown scene {name}")
             return 1
-        results = P.SCENES[name](out, args.card, HZ, True)
+        os.environ["PRESENT_STEPS_SETTINGS"] = settings
+        results = P.SCENES[scene](out, args.card, HZ, True)
         if name == "hit":
             hp = results.get("hit strike", {}).get("enemy_hp") or [None, None]
             check(hp[0] is not None and hp[1] is not None and hp[1] < hp[0], f"hit: the attack landed (the Zombie's HP {hp[0]} -> {hp[1]})")
@@ -121,13 +128,13 @@ def main():
             for label, res in results.items():
                 row = {r: v.get("per_second", v.get("moves_per_second")) for r, v in res.items() if isinstance(v, dict)}
                 print(f"      {name} | {label} | {row or res}")
-        for scene, label, region, klass, *key in EXPECT:
-            if scene != name:
+        for row_scene, label, region, klass, *key in EXPECT:
+            if row_scene != name:
                 continue
             k = key[0] if key else "per_second"
             v = value(results, label, region, k)
             lo, hi = CLASSES[klass]
-            what = f"{scene} / {label} / {region or 'digit'}: {klass} ({lo:g} to {hi:g} a second)"
+            what = f"{row_scene} / {label} / {region or 'digit'}: {klass} ({lo:g} to {hi:g} a second)"
             if v is None:
                 check(False, f"{what}: not measured (nothing moved there)")
             else:

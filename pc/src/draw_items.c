@@ -2,6 +2,7 @@
  * taken after a frame is built and before it is drawn (the game waits for the
  * vsync between them) keeps it. */
 #include <stdint.h>
+#include <math.h>
 #include "draw_items.h"
 #include "frame_cost.h"
 #include "snapshot.h"
@@ -212,6 +213,8 @@ extern void pc_gte_new_generation(void);
 
 /* The frame's serial (a game frame's number: the classic UI's presenters keep what they read from one game frame for the next). */
 static unsigned frame_serial;
+static int sphere_item[ITEMS]; /* by item index: 1 + shape * 512 + point | intensity << 16 for a line item that is a segment of the targeting sphere, else 0 */
+static pc_sphere_state sphere_now; /* the targeting sphere's shapes of this game frame (pc_sphere_begin) */
 unsigned pc_frame_serial(void) { return frame_serial; }
 /* The game's state was put back (a save state loaded, a rewind, an engine reload resumed): what the presenters kept from the game frame before is another
  * time's. The serial skips, so no record is the frame before's of this one. */
@@ -410,6 +413,8 @@ void pc_frame_begin(void)
     variants.phases = variants.elements = variants.count = 0;
     marker_count = 0;
     memset(splice_of, 0, sizeof splice_of);
+    sphere_now.shape[0].on = sphere_now.shape[1].on = 0;
+    memset(sphere_item, 0, sizeof sphere_item);
 }
 
 static pc_item spare; /* where a full frame's item goes: never drawn */
@@ -921,8 +926,10 @@ void pc_frame_anchor(int first, int end, int anchor)
 int pc_frame_drawing_hidden; /* the item being drawn is PC_ITEM_HW_HIDDEN (boot_runtime.c) */
 const float* pc_frame_drawing_span; /* the item being drawn's fill shape (boot_runtime.c), NULL none */
 const float* pc_frame_drawing_wire; /* the item being drawn's unrounded line ends (boot_runtime.c), NULL none */
+int pc_frame_drawing_sphere;
 static float wire_pending[4];
 static int wire_is_pending;
+static int sphere_pending, sphere_is_pending; /* the next line item's segment (pc_frame_sphere_next): shape * 512 + point, intensity << 16 */
 void pc_frame_wire_next(float x0, float y0, float x1, float y1)
 {
     wire_pending[0] = x0, wire_pending[1] = y0, wire_pending[2] = x1, wire_pending[3] = y1;
@@ -932,6 +939,7 @@ void pc_frame_wire_next(float x0, float y0, float x1, float y1)
 void pc_frame_wire_clear(void)
 {
     wire_is_pending = 0;
+    sphere_is_pending = 0;
 }
 /* The line item `it` takes the ends set by pc_frame_wire_next, if any. */
 void pc_frame_wire_take(pc_item* it)
@@ -941,6 +949,12 @@ void pc_frame_wire_take(pc_item* it)
     wire_is_pending = 0;
     it->flags |= PC_ITEM_WIRE;
     memcpy(it->wire, wire_pending, sizeof it->wire);
+    if (sphere_is_pending) { /* (kept beside the frame's items, not in them: the items are saved state, and the sphere's is not the game's) */
+        sphere_is_pending = 0;
+        long at = it - pc_item_frame.item;
+        if (at >= 0 && at < ITEMS)
+            sphere_item[at] = sphere_pending + 1;
+    }
 }
 int pc_frame_drawing_anchor = -1, pc_frame_drawing_opacity = -1; /* the item being drawn's anchor and opacity (boot_runtime.c), -1 none */
 /* The anchor the packets drawn at once (DrawPrim: the file menu, the title's copy of it) carry while a hold is set: they sit in no range of
@@ -1230,6 +1244,7 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
         pc_frame_drawing_fade[4] = 0;
     pc_frame_drawing_span = it->flags & PC_ITEM_SPAN ? it->span : NULL;
     pc_frame_drawing_wire = it->flags & PC_ITEM_WIRE ? it->wire : NULL;
+    pc_frame_drawing_sphere = index >= 0 && index < ITEMS && it->kind == PC_ITEM_LINE ? sphere_item[index] : 0;
     pc_frame_drawing_sub = it->has_sub ? it->sub : NULL;
     if (index >= 0 && variant_tick[index]) {
         element = variant_tick[index];
@@ -1271,6 +1286,7 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     pc_frame_drawing_fade[4] = 0;
     pc_frame_drawing_span = NULL;
     pc_frame_drawing_wire = NULL;
+    pc_frame_drawing_sphere = 0;
     pc_frame_drawing_present = NULL;
     pc_frame_drawing_sub = NULL;
     pc_frame_drawing_phase = pc_frame_drawing_phases = 0;
@@ -1442,4 +1458,41 @@ int pc_frame_runs_between(const void* lo, const void* hi, int* firsts, int* coun
         if (markers[i].entry && (const void*)markers[i].entry >= lo && (const void*)markers[i].entry <= hi)
             firsts[n] = markers[i].first, counts[n++] = markers[i].count;
     return n;
+}
+
+/* ---- The battle targeting sphere as a world object (draw_items.h) ---- */
+int pc_native_sphere = 1;
+int pc_sphere_begin(int shape, int type, int count, const short* points, const short* matrix, const short* origin, int divisor, int bias, unsigned colour)
+{
+    if (!pc_native_sphere || shape < 0 || shape > 1 || count < 2 || count > PC_SPHERE_POINTS)
+        return 0;
+    pc_sphere_shape* s = &sphere_now.shape[shape];
+    s->on = 1, s->type = (unsigned char)type, s->count = (unsigned short)count;
+    s->divisor = divisor, s->bias = bias, s->colour = colour;
+    for (int i = 0; i < 9; i++)
+        s->m[i] = (float)matrix[i] / 4096.0f;
+    for (int i = 0; i < 3; i++)
+        s->origin[i] = (float)origin[i];
+    for (int i = 0; i < count; i++)
+        memcpy(s->pts[i], points + i * 4, sizeof s->pts[i]);
+    return 1;
+}
+void pc_frame_sphere_next(int shape, int point, int intensity)
+{
+    sphere_pending = (shape * 512 + point) | (intensity & 63) << 16;
+    sphere_is_pending = 1;
+}
+int pc_sphere_segment(int attribute, pc_hw_sphere_seg* out)
+{
+    int tag = (attribute - 1) & 0xffff, shape = tag >> 9, point = tag & 511;
+    if (attribute <= 0 || shape > 1)
+        return 0;
+    const pc_sphere_shape* s = &sphere_now.shape[shape];
+    if (!s->on || point < 1 || point >= s->count)
+        return 0;
+    out->tag = (unsigned short)tag, out->type = s->type, out->intensity = (unsigned char)(((attribute - 1) >> 16) & 63);
+    out->count = s->count, out->colour = s->colour, out->divisor = s->divisor, out->bias = s->bias;
+    memcpy(out->m, s->m, sizeof out->m), memcpy(out->origin, s->origin, sizeof out->origin);
+    memcpy(out->pts[0], s->pts[point], sizeof out->pts[0]), memcpy(out->pts[1], s->pts[point - 1], sizeof out->pts[1]);
+    return 1;
 }

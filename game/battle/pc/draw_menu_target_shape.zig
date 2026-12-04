@@ -1,4 +1,5 @@
 //! A battle menu's target shape (D2: 58350.s; oracle pc/src/battle_gte.c).
+const std = @import("std");
 const c = @import("c_battle_gte");
 const v = @import("views_battle_gte");
 const psx = @import("common").psx;
@@ -21,8 +22,8 @@ pub fn drawMenuTargetShape(shape: [*]u8, color_in: c_uint) callconv(.c) void {
     const block = v.g.vs_battle_targetSphere().*.?;
     var point: usize = @intFromPtr(&block.points);
     const scratch: [*]u32 = pad.many(u32, 0x398);
-    const halves: [*]u16 = pad.many(u16, 0x398);
-    const matrix: [*c]c.MATRIX = pad.at(c.MATRIX, 0x398);
+    const halves: [*]u16 = @ptrCast(scratch);
+    const matrix: [*c]c.MATRIX = @ptrCast(scratch);
     const scale = c.func_800C085C(shape + 4, shortAt(shape, 2));
     _ = c.RotMatrixYXZ_gte(@ptrFromInt(@intFromPtr(&block.unk24)), matrix);
     const factor = c.rcos(block.unk2A << 6);
@@ -38,6 +39,11 @@ pub fn drawMenuTargetShape(shape: [*]u8, color_in: c_uint) callconv(.c) void {
     var count: c_uint = @as(c_uint, @as(u16, @bitCast(block.unk32)));
     const divisor: c_int = if (shape[6] < shape[4]) shape[4] else shape[6];
     const bias: c_int = @as(c_int, block.unk20) << 1;
+    // The renderer draws the shape as a world object between two game frames (pc/src/draw_items.h): the points, the matrix that turns them, the place, the rules.
+    const origin: [3]i16 = .{ @intCast(shortAt(shape, 8)), @intCast(shortAt(shape, 0xa)), @intCast(shortAt(shape, 0xc)) };
+    const slot: usize = @min(1, (@intFromPtr(shape) -% @intFromPtr(pad.many(u8, 0x378))) >> 4);
+    const world = sprite_item.sphereBegin(slot, shape[0], @intCast(count), @ptrCast(&block.points), @ptrCast(&light), &origin, divisor, bias, color_in & 0xffffff);
+    var index: usize = 0;
     var here: [2]f32 = .{ 0, 0 };
     var before: [2]f32 = .{ 0, 0 };
     while (count != 0) {
@@ -55,10 +61,12 @@ pub fn drawMenuTargetShape(shape: [*]u8, color_in: c_uint) callconv(.c) void {
             // `div $zero` has no zero check: the R3000 then leaves LO = -1 for a non-negative dividend and 1 for a negative one.
             const depth: c_int = if (divisor != 0) @divTrunc(sum, divisor) else if (sum < 0) 1 else -1;
             sprite_item.wireNext(here[0], here[1], before[0], before[1]); // (the segment runs from the current point to the previous one)
-            c.func_800C0990(@ptrCast(pad.many(u8, 0x398)), @ptrCast(pad.many(u8, 0x3A0)), color -% (@as(c_uint, @bitCast(flag)) << 25), 0x20 -% depth);
+            if (world) sprite_item.sphereNext(slot, index, std.math.clamp(0x20 -% depth, 0, 63));
+            c.func_800C0990(@ptrCast(scratch), @ptrCast(scratch + 2), color -% (@as(c_uint, @bitCast(flag)) << 25), 0x20 -% depth);
             sprite_item.wireClear(); // (a line the depth test sent away made no item: nothing is left for the next one)
         }
         var j: usize = 0;
         while (j < 3) : (j += 1) halves[4 + j] = halves[j];
+        index += 1;
     }
 }

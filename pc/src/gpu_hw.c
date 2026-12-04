@@ -25,6 +25,7 @@ extern void pc_stream_note(unsigned tag, const int* v, int n);
 #include "glow_overrides.h"
 #include "ui_upscale.h" /* 2D / UI texture magnification (MMPX) */
 #include "ui_text.h"    /* 2D / UI: glyphs drawn from fonts (ui_text) */
+#include "draw_items.h" /* the targeting sphere as a world object (pc_sphere_*) */
 #include "ui_bubbles.h" /* 2D / UI: joined lines, vector talk bubbles */
 extern void pc_ui_bubbles_frame(void) __attribute__((weak));
 #include "button_prompts.h" /* 2D / UI: button prompts drawn from icon fonts */
@@ -487,9 +488,17 @@ static float anchor_left, anchor_right; /* the screen's edges in VRAM X */
 extern void pc_stream_note(unsigned tag, const int* v, int n);
 /* The next primitives come from the packet with these attributes, drawn with the screen at VRAM X screen_x..screen_x +
  * screen_w (drawing offset, display width). */
+static pc_hw_sphere_seg sphere_seg; /* the segment of the targeting sphere the packet is (pc_hw_set_sphere), when cur_attr.sphere */
+static int has_sphere_seg;
+void pc_hw_set_sphere(const pc_hw_sphere_seg* segment)
+{ PC_HW_METER(set_sphere);
+    sphere_seg = *segment;
+    has_sphere_seg = 1;
+}
 void pc_hw_set_attr(const pc_hw_attr* a, int screen_x, int screen_w)
 { PC_HW_METER(set_attr);
     cur_attr = *a;
+    has_sphere_seg = 0;
     primitive_anchor = a->anchor;
     primitive_exact = a->exact;
     primitive_opacity = a->opacity;
@@ -3549,6 +3558,13 @@ const char* const pc_ui_lines_names[2] = { "legacy", "joined" };
 int pc_ui_outline_boost = 0; /* 2D lines this many output pixels thicker (0-3) */
 float pc_ui_wire_width = 1.5f; /* a 3D wire's (the targeting sphere's) lines, output pixels across, drawn from their unrounded ends; 0: one native pixel as the game's */
 long pc_hw_lines_drawn;      /* line segments drawn here (RPC ui_bubbles: tests) */
+/* The triangle the sphere's wire is drawing now (pc_hw_line): which end each corner sits at and how far from the line, for record_triangle. */
+static struct {
+    int on;
+    float p[4]; /* the line's ends as drawn (x0, y0, x1, y1) */
+    uint8_t end[3];
+    float off[3];
+} wire_now;
 extern int pc_gl_view[4] __attribute__((weak)); /* the presented view (gl_present.c / vk_present.c) */
 static int display_rect[4];                     /* (below) */
 /* Native (VRAM) pixels per output pixel: the display area's height over the
@@ -3622,6 +3638,12 @@ void pc_hw_line(int x0, int y0, int x1, int y1, unsigned c0, unsigned c1, int se
             pc_hw_set_packet(NULL);
             float per = pc_hw_native_per_output_now();
             float half = pc_ui_wire_width * 0.5f * per, feather = per;
+            /* A segment of the targeting sphere (draw_items.h): its triangles keep the ends and offsets, so a replay can draw them again from the world. */
+            memset(&wire_now, 0, sizeof wire_now);
+            if (cur_attr.sphere && has_sphere_seg && pc_native_sphere && pc_hw_draw_interpolate) {
+                wire_now.on = 1;
+                memcpy(wire_now.p, (float[4]) { p0[0], p0[1], p1[0], p1[1] }, sizeof wire_now.p);
+            }
             float nx = -ey / length, ny = ex / length;
             float offset[4] = { -half - feather, -half, half, half + feather };
             int cover[4] = { 0, 256, 256, 0 };
@@ -3644,10 +3666,12 @@ void pc_hw_line(int x0, int y0, int x1, int y1, unsigned c0, unsigned c1, int se
                         xy[i * 2] = q[c][0], xy[i * 2 + 1] = q[c][1];
                         uv[i * 2] = qc[c];
                         memcpy(rgb + i * 3, c < 2 ? rgb0 : rgb1, sizeof rgb0);
+                        wire_now.end[i] = (uint8_t)(c >> 1), wire_now.off[i] = offset[strip + (c & 1)];
                     }
                     shape_triangle(xy, uv, rgb, semi ? 2 : 0, tpage, 0, 0, clip, mask_set, 1, NULL);
                 }
             }
+            wire_now.on = 0;
             return;
         }
     }
@@ -5389,7 +5413,16 @@ typedef struct {
     uint8_t has_world, keyed;
     uint8_t present; /* an element's item drawn over an actor (draw_items.h pc_frame_variants_world): its anchor's place in the recording's table + 1, 0 none */
     uint8_t phase, phases; /* a phase list's item (draw_items.h pc_frame_variants_begin): its list's phase of phases (the tick's own: phases), 0 none */
+    uint16_t wire; /* a corner of a segment of the targeting sphere (draw_items.h): its entry in the recording's wire table + 1, 0 none */
 } recorded_triangle;
+/* A triangle of the sphere's wire (pc_hw_line): the segment, the line's ends as drawn and where each corner is (the end it hangs from, its offset). */
+typedef struct {
+    uint16_t segment; /* its entry in the recording's segment table + 1 */
+    uint8_t end[3];
+    float p[4], off[3];
+} recorded_wire;
+#define MAX_RECORDED_WIRE 4096
+#define MAX_RECORDED_SEGMENTS 768
 typedef struct {
     /* 1: fill (rect, rgb in vertex fields); 2: native list (first = id,
      * count/blend = offset); 3: translucent entries (as 2, range in
@@ -5411,6 +5444,10 @@ typedef struct {
     recorded_op ops[MAX_RECORDED_OPS];
     int vertex_count, triangle_count, op_count, overflow, writes, bind_count;
     int presents; /* the presenter paths of the frame (recorded_triangle.present) */
+    int wire_count, segment_count;
+    recorded_wire wire[MAX_RECORDED_WIRE];
+    pc_hw_sphere_seg segments[MAX_RECORDED_SEGMENTS]; /* the sphere's segments of the frame (each once), recorded_wire.segment */
+    uint16_t segment_of[1024]; /* by tag: its entry + 1 */
     pc_present_path present_path[MAX_PRESENT_PATHS];
     int write_rect[MAX_RECORDED_WRITES][5]; /* x, y, w, h, ops the recording had drawn before it */
     uint32_t seq; /* which recording it is (tex_frame: a layer or slot is kept while a recording from B on drew with it) */
@@ -5635,6 +5672,20 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
     t->surface = h;
     t->keyed = current_packet != 0;
     t->present = 0;
+    t->wire = 0;
+    if (wire_now.on && rec->wire_count < MAX_RECORDED_WIRE) {
+        int k = rec->segment_of[sphere_seg.tag & 1023];
+        if (!k && rec->segment_count < MAX_RECORDED_SEGMENTS) {
+            rec->segments[rec->segment_count++] = sphere_seg;
+            k = rec->segment_of[sphere_seg.tag & 1023] = (uint16_t)rec->segment_count;
+        }
+        if (k) {
+            recorded_wire* w = &rec->wire[rec->wire_count++];
+            w->segment = (uint16_t)k;
+            memcpy(w->end, wire_now.end, sizeof w->end), memcpy(w->p, wire_now.p, sizeof w->p), memcpy(w->off, wire_now.off, sizeof w->off);
+            t->wire = (uint16_t)rec->wire_count;
+        }
+    }
     t->phase = cur_attr.phases ? cur_attr.phase : 0, t->phases = cur_attr.phases;
     if (cur_attr.has_present) { /* (the paths of a frame are few: the last one is the same as the next more often than not) */
         int k = rec->presents - 1;
@@ -6121,6 +6172,81 @@ static void present_shift(const pc_present_path* p, const recording* b, float t,
             shift[0] = now[0] - was[0], shift[1] = now[1] - was[1];
     }
 }
+/* The segment `s` (a shape's point and the one before it) of the frame `a` is the same sphere as `b`'s when it kept its kind and size and stayed near (a target
+ * change or a new sphere jumps: it then follows the camera only). */
+static int sphere_continues(const pc_hw_sphere_seg* x, const pc_hw_sphere_seg* y)
+{
+    if (!x || x->type != y->type || x->count != y->count)
+        return 0;
+    for (int k = 0; k < 3; k++)
+        if (fabsf(x->origin[k] - y->origin[k]) >= 256.0f)
+            return 0;
+    return 1;
+}
+/* The world point (end 0: the point the segment ends at, end 1: the one before it) of segment `y` at fraction t of the way from `x` (or none) to it. */
+static void sphere_point(const pc_hw_sphere_seg* x, const pc_hw_sphere_seg* y, int end, float t, float out[3])
+{
+    float m[9], o[3], v[3];
+    for (int i = 0; i < 9; i++)
+        m[i] = x ? x->m[i] + (y->m[i] - x->m[i]) * t : y->m[i];
+    for (int i = 0; i < 3; i++) {
+        o[i] = x ? x->origin[i] + (y->origin[i] - x->origin[i]) * t : y->origin[i];
+        v[i] = x ? (float)x->pts[end][i] + ((float)y->pts[end][i] - (float)x->pts[end][i]) * t : (float)y->pts[end][i];
+    }
+    for (int r = 0; r < 3; r++)
+        out[r] = o[r] + m[r * 3] * v[0] + m[r * 3 + 1] * v[1] + m[r * 3 + 2] * v[2];
+}
+/* A triangle of the targeting sphere's wire (draw_items.h) at fraction `t` of the way from `a`'s game frame to `b`'s, in `v` (3 vertices, drawn as `b` had them): the segment's
+ * ends are the shape's points (lerped between the two ticks' records, the same segment of the frame before) turned by the matrix and placed, projected by the image's camera;
+ * the corners hang off them by the offsets they had, the brightness follows the depths as the game's rule does. At t = 1 the triangle is `b`'s. */
+static void sphere_wire(const recording* a, const recording* b, const recorded_wire* w, float t, hw_vertex* v)
+{
+    const pc_hw_sphere_seg* y = &b->segments[w->segment - 1];
+    const pc_hw_sphere_seg* x = NULL;
+    int k = a->segment_of[y->tag & 1023];
+    if (k && sphere_continues(&a->segments[k - 1], y))
+        x = &a->segments[k - 1];
+    float hx = b->h * (b->widescreen ? 0.75f : 1.0f), replay_hx = replay_h * (b->widescreen ? 0.75f : 1.0f);
+    float was[2][3], now[2][3];
+    for (int e = 0; e < 2; e++) { /* end 0: the point the segment ends at, end 1: the one before it */
+        float one[3], at[3];
+        sphere_point(NULL, y, e, 1.0f, one);
+        sphere_point(x, y, e, t, at);
+        project(b->r, b->t, one, b->h, hx, b->ofx, b->ofy, was[e]);
+        project(replay_r, replay_t, at, replay_h, replay_hx, replay_ofx, replay_ofy, now[e]);
+        if (was[e][2] <= 1 || now[e][2] <= 1)
+            return;
+    }
+    float p[4], d[4];
+    for (int e = 0; e < 2; e++)
+        for (int k2 = 0; k2 < 2; k2++)
+            d[e * 2 + k2] = now[e][k2] - was[e][k2], p[e * 2 + k2] = w->p[e * 2 + k2] + d[e * 2 + k2];
+    float old_n[2] = { 0, 0 }, new_n[2] = { 0, 0 };
+    float ex = w->p[2] - w->p[0], ey = w->p[3] - w->p[1], length = sqrtf(ex * ex + ey * ey);
+    if (length > 0.001f)
+        old_n[0] = -ey / length, old_n[1] = ex / length;
+    ex = p[2] - p[0], ey = p[3] - p[1], length = sqrtf(ex * ex + ey * ey);
+    if (length > 0.001f)
+        new_n[0] = -ey / length, new_n[1] = ex / length;
+    else
+        new_n[0] = old_n[0], new_n[1] = old_n[1];
+    /* The game's brightness is 32 less the depth term; it moves with the term, and at t = 1 it is the game's own. */
+    float term_was = 0, term_now = 0;
+    if (y->divisor)
+        term_was = ((was[0][2] + was[1][2]) * 0.25f - (float)y->bias) / (float)y->divisor, term_now = ((now[0][2] + now[1][2]) * 0.25f - (float)y->bias) / (float)y->divisor;
+    float brightness = (float)y->intensity + term_was - term_now;
+    brightness = brightness < 0 ? 0 : brightness > 63 ? 63 : brightness;
+    for (int i = 0; i < 3; i++) {
+        int e = w->end[i];
+        v[i].x += d[e * 2] + (new_n[0] - old_n[0]) * w->off[i];
+        v[i].y += d[e * 2 + 1] + (new_n[1] - old_n[1]) * w->off[i];
+        if (brightness != (float)y->intensity) {
+            v[i].r = (uint8_t)fminf(255.0f, (float)(y->colour & 255) * brightness + 0.5f);
+            v[i].g = (uint8_t)fminf(255.0f, (float)(y->colour >> 8 & 255) * brightness + 0.5f);
+            v[i].b = (uint8_t)fminf(255.0f, (float)(y->colour >> 16 & 255) * brightness + 0.5f);
+        }
+    }
+}
 /* The phase list an image at fraction t of the way from the previous game frame shows: the nearest of phases (the tick's own is phases, at t = 1). */
 static int phase_pick(float t, int phases)
 {
@@ -6196,6 +6322,10 @@ static void replay_frame(const recording* a, const recording* b, float t)
             const recorded_triangle* tri = &b->triangles[(op->first + v) / 3];
             not_shown[v / 3] = tri->phases && tri->phase != phase_pick(t, tri->phases);
             listed += not_shown[v / 3];
+            if (tri->wire) {
+                sphere_wire(a, b, &b->wire[tri->wire - 1], t, &scratch[v]);
+                continue;
+            }
             if (!tri->has_world) {
                 /* An element's triangle drawn over an actor (present_path.h): followed with the actor through the 3D in-between. */
                 if (tri->present) {
@@ -6625,7 +6755,8 @@ static void close_frame(unsigned vsync)
         arrival[newest] = vsync;
         recording_index = 3 - previous - newest;
         recording* next = recording_now();
-        next->vertex_count = next->triangle_count = next->op_count = next->overflow = next->writes = next->bind_count = next->presents = 0;
+        next->vertex_count = next->triangle_count = next->op_count = next->overflow = next->writes = next->bind_count = next->presents = next->wire_count = next->segment_count = 0;
+        memset(next->segment_of, 0, sizeof next->segment_of);
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
         next->fade = 0;
@@ -6811,7 +6942,8 @@ static void forget_recordings(void)
     presenting_replay = 0;
     for (int i = 0; i < 3; i++) {
         recording* rec = &recordings[i];
-        rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = rec->presents = 0;
+        rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = rec->presents = rec->wire_count = rec->segment_count = 0;
+        memset(rec->segment_of, 0, sizeof rec->segment_of);
         rec->valid = rec->menu_model = 0;
     }
 }

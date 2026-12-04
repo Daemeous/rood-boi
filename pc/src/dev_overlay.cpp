@@ -874,6 +874,7 @@ static void graphics_panel()
         {
             extern int pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text; /* project_settings.cpp */
             extern float pc_ui_glide_curve, pc_ui_glide_max;
+            extern int pc_native_sphere; /* draw_items.c */
             bool master = pc_interp_ui != 0, hud = pc_interp_ui_hud != 0, menus = pc_interp_ui_menus != 0, text = pc_interp_ui_text != 0;
             if (ImGui::Checkbox("Classic UI at the display's rate", &master))
                 pc_interp_ui = master;
@@ -896,6 +897,12 @@ static void graphics_panel()
                     pc_interp_ui_text = text;
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Talk bubbles zoom and text windows grow at the display's rate (the text itself still comes at the game's pace).\nSettings key interp_ui_text.");
+                ImGui::SameLine();
+                bool sphere = pc_native_sphere != 0;
+                if (ImGui::Checkbox("Targeting sphere", &sphere))
+                    pc_native_sphere = sphere;
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The battle targeting sphere is a wire object built from the game's state: it turns, opens and follows the camera at the display's rate.\nOff: the game's lines, once per game frame. Settings key native_sphere.");
                 ImGui::SetNextItemWidth(120);
                 ImGui::SliderFloat("Hand glide curve", &pc_ui_glide_curve, 1.0f, 4.0f, "%.1f");
                 if (ImGui::IsItemHovered())

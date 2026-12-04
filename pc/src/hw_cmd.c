@@ -21,6 +21,8 @@ extern void pc_hw_set_packet(const void*);
 extern void pc_hw_set_flipped_uv(const int*, const int*);
 extern void pc_hw_set_bounds(int, int, int, int, unsigned, unsigned, unsigned, const int*, const int*);
 extern void pc_hw_set_attr(const pc_hw_attr*, int, int);
+extern void pc_hw_set_sphere(const pc_hw_sphere_seg*);
+extern int pc_sphere_segment(int, pc_hw_sphere_seg*);
 extern void pc_hw_set_widescreen(int);
 extern void pc_hw_set_settings(const int*);
 extern void pc_hw_set_exact(const float*, int);
@@ -64,7 +66,7 @@ extern int pc_hw_store; /* gpu_hw.c: the null renderer keeps the texture memory 
 extern int pc_gpu_immediate; /* DrawPrim, not an ordering table: ui_text identifies the info signs by it */
 extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws (boot_runtime.c) */
 
-enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_WIDESCREEN, C_UPLOAD_MODE, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT };
+enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_WIDESCREEN, C_UPLOAD_MODE, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT, C_SPHERE };
 
 struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
 int pc_hwc_pending;
@@ -238,6 +240,9 @@ void pc_hwc_set_attr(const pc_hw_attr* attr, int screen_x, int screen_w)
     } a = { *attr, screen_x, screen_w };
     pc_hwc_mirror.cur_effect = attr->effect;
     memcpy(record(C_SET_ATTR, sizeof a), &a, sizeof a);
+    pc_hw_sphere_seg segment;
+    if (attr->sphere && pc_sphere_segment(attr->sphere, &segment)) /* (a segment of the targeting sphere: its shape as this game frame has it, the game's variable is not the stream's to read) */
+        memcpy(record(C_SPHERE, sizeof segment), &segment, sizeof segment);
     if (inline_now())
         pc_hwc_flush();
 }
@@ -856,6 +861,13 @@ static void apply_batch(batch* b)
             memcpy(&a, r, sizeof a);
             pc_hw_set_attr(&a.attr, a.x, a.w);
             at += 1 + (int)sizeof a;
+            break;
+        }
+        case C_SPHERE: {
+            pc_hw_sphere_seg segment;
+            memcpy(&segment, r, sizeof segment);
+            pc_hw_set_sphere(&segment);
+            at += 1 + (int)sizeof segment;
             break;
         }
         case C_NATIVE_MARKER: {

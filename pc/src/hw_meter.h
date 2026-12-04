@@ -22,6 +22,7 @@ extern "C" {
     X(set_flipped_uv, 'A') \
     X(set_bounds, 'A') \
     X(set_attr, 'A') \
+    X(set_sphere, 'A') \
     X(drain, 'S') \
     X(casters, 'N') \
     X(caster_surfaces, 'N') \

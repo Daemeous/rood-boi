@@ -1763,6 +1763,7 @@ extern int pc_frame_drawing_fade[5] __attribute__((weak));
 extern int pc_frame_drawing_screen __attribute__((weak));
 extern const float* pc_frame_drawing_span __attribute__((weak));
 extern const float* pc_frame_drawing_wire __attribute__((weak));
+extern int pc_frame_drawing_sphere __attribute__((weak));
 extern const pc_present_path* pc_frame_drawing_present __attribute__((weak));
 extern int pc_frame_drawing_phase __attribute__((weak)), pc_frame_drawing_phases __attribute__((weak));
 extern const float* pc_frame_drawing_sub __attribute__((weak));
@@ -2059,6 +2060,8 @@ static void draw_packet(void* data, int chain)
                 single.has_span = 1, memcpy(single.span_shape, pc_frame_drawing_span, sizeof single.span_shape);
             if (&pc_frame_drawing_wire && pc_frame_drawing_wire)
                 single.has_wire = 1, memcpy(single.wire, pc_frame_drawing_wire, sizeof single.wire);
+            if (&pc_frame_drawing_sphere && pc_frame_drawing_sphere)
+                single.sphere = pc_frame_drawing_sphere;
             if (&pc_frame_drawing_present && pc_frame_drawing_present)
                 single.has_present = 1, single.present = *pc_frame_drawing_present;
             if (&pc_frame_drawing_sub && pc_frame_drawing_sub)
