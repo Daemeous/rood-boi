@@ -8,7 +8,7 @@
  * default init takes the initial .data at startup and the default reset puts
  * it back (and clears .bss) whenever the game's loader (main.c _diskInitRead)
  * completes the read of that overlay file. A module's own init/reset replaces
- * the default (none does yet). */
+ * the default (none does yet: the one thing that was logic, the resident flag, follows from the module's kind). */
 #include "overlay_module.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,10 +68,8 @@ void pc_overlay_modules_init(void)
 }
 
 /* The load of asset `asset` (the loader's queue slot says which file) is happening: if it is an overlay file, reset
- * its module (as reloading its image does on the PS1) and say which one it is (the loader asks by what the file is,
- * not by sector numbers): 0 not an overlay, 1 an overlay whose bytes nothing reads, 2 one whose bytes are read (the
- * main menu: its background follows it in the same read), 3 BATTLE.PRG and 4 TITLE.PRG or ENDING.PRG (slot 0's
- * other occupants). */
+ * its module (as reloading its image does on the PS1) and say what it is (the loader asks by the module's kind, not
+ * by sector numbers or names): 0 not an overlay, else its enum pc_overlay_kind. */
 int pc_overlay_modules_loaded(int asset)
 {
     int found = 0;
@@ -79,8 +77,7 @@ int pc_overlay_modules_loaded(int asset)
         const struct pc_overlay_module* o = &pc_overlay_modules[i];
         if (!asset_of || asset_of[i] != asset)
             continue;
-        found = !strcmp(o->name, "menu/mainmenu") ? 2 : !strcmp(o->name, "battle/battle") ? 3
-            : !strcmp(o->name, "title/title") || !strcmp(o->name, "ending/ending") ? 4 : 1;
+        found = o->kind;
         fprintf(stderr, "[overlay] load %s\n", o->path);
         if (!snapshots)
             continue;

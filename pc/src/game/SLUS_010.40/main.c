@@ -1,6 +1,7 @@
 #include "main.h"
 #include "common.h"
 #include "pc/src/game/immediateItem.h"
+#include "pc/src/overlay_module.h"
 #include "gpu.h"
 #include "overlay.h"
 #include "../TITLE/TITLE.PRG/22C.h"
@@ -9431,10 +9432,10 @@ static int _diskInitRead(int sector, u_int bytes, void* vram, int asset)
     /* An overlay file's code and data are native: its load restarts its statics, as its image's do on the PS1, and
      * reads nothing (only the main menu's file does: its background). */
     int overlay = pc_overlay_modules_loaded(asset); /* what the file is (overlay_modules.c) */
-    if (overlay >= 3) {
-        pc_battle_overlay_loaded = overlay == 3;
+    if (overlay == PC_OVERLAY_BATTLE || overlay == PC_OVERLAY_SLOT0) {
+        pc_battle_overlay_loaded = overlay == PC_OVERLAY_BATTLE;
     }
-    if (overlay && overlay != 2) {
+    if (overlay && overlay != PC_OVERLAY_MAINMENU) {
         vs_main_disk.state = diskIdle;
         return 1;
     }

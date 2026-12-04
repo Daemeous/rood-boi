@@ -8,9 +8,18 @@
 #ifndef PC_OVERLAY_MODULE_H
 #define PC_OVERLAY_MODULE_H
 
+/* What a module's file is to the loader (the generator sets it from the name, build_boot.py module_kind). */
+enum pc_overlay_kind {
+    PC_OVERLAY_PLAIN = 1,    /* code and statics only: its bytes are read by nothing, the load copies none */
+    PC_OVERLAY_MAINMENU = 2, /* its bytes are read: the menu background follows the code in the same read */
+    PC_OVERLAY_BATTLE = 3,   /* BATTLE.PRG, slot 0's resident while a fight runs */
+    PC_OVERLAY_SLOT0 = 4,    /* TITLE.PRG or ENDING.PRG, slot 0's other residents */
+};
+
 struct pc_overlay_module {
     const char *name; /* lowercase directory/stem of the file: "menu/mainmenu", "effect/plg005" */
     const char* path; /* the file on the disc: "MENU/MAINMENU.PRG" */
+    int kind;         /* enum pc_overlay_kind */
     char *data_start, *data_end, *bss_start, *bss_end;
     void (*init)(void), (*reset)(void);
 };

@@ -411,6 +411,8 @@ making it one variable changes the loot screen (481 of 717 frames), so it stays 
 
 **Since 2026-11-29** ([plan](plans/2026-11-29-t10-overlays.md)): the restart runs from the game's loader (`_diskInitRead`), not the disc reader, and a read of an overlay file copies nothing (only MAINMENU.PRG's, for the menu background after it): the slot buffers but the main menu's are gone, `battle_resident` is a flag (`pc_battle_overlay_loaded`). `pad_overlay` is the scratchpad's shared views (T14), not this tie.
 
+**Since 2026-12-04** (step 4): every overlay file is a row `struct pc_overlay_module` of the generated table (`overlay_module.h`: name, file, kind, `.data`/`.bss` bounds, init/reset hooks, all NULL = the plain-statics default), the saved state's range names are the module names, and the loader asks the row's `kind` (main menu, BATTLE, slot-0 resident) instead of comparing names. The `rood_ovl_*` sections stay as the modules' storage (they join separate arrays into one bounded block; no module has logic that would justify a hook). What is left of T10: the lba column (T9's queue replacement) and step 5, entry by long jump.
+
 **To replace.** Large. Overlays become modules with explicit init/reset state; the restart rule becomes
 code instead of a memory copy. The effect plugins that reuse function names at one address are the
 awkward part.
