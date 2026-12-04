@@ -103,9 +103,9 @@ view-space normal with a = 1 for room surfaces, albedo, shade) are those of
 and FXAA consume native surfaces unchanged.
 
 Positions (`pc_vertex_snap`, settings key `vertex_snap`, default 0; RPC `graphics vertex_snap`,
-`ROOD_VERTEX_SNAP`, Diagnostics checkbox "PS1 vertex snapping"): the PS1 wobble came from four
-whole-unit quantizations; the first three are removed at their root, the fourth is recorded below. The classic
-look (`vertex_snap 1`) keeps all of them.
+`ROOD_VERTEX_SNAP`, Diagnostics checkbox "PS1 vertex snapping"): the PS1 wobble came from five
+whole-unit quantizations; they are removed at their root, the bone chain (4) in float from the actor's offset and the actor's position (5) by
+the fraction the game drops being kept beside it. The classic look (`vertex_snap 1`) keeps all of them.
 
 1. *Floor of view positions.* The vertex stage evaluates model -> world -> view in float (the world
    palette first, then the camera; not one composed matrix, so coincident vertices of different groups
@@ -135,10 +135,35 @@ look (`vertex_snap 1`) keeps all of them.
    Smooth: `float_bone_chain` (`actor_native.c`) takes the actor's offset (`pc_actor_bone_links`,
    `actor_prepare.c`: the draw's own whole-unit world offset, parents and lengths of the model's armatures)
    and sums the chain in float in world space with the game's rotations; a bone the sum disagrees with by
-   more than a chain of truncations can (a model that is not an actor's, an offset that is not the root's) is left as the game built it, whole; a locked bone keeps the game's own. What stays:
-   an actor's position is whole units, so a slow actor moves in steps of a unit however it is drawn;
-   the game's matrices are 4096ths. Walking in the save room (`vertex_jitter.py walk`): the characters'
-   typical path 0.092 px unrecomposed, 0.074 with it (classic floored: 0.104).
+   more than a chain of truncations can (a model that is not an actor's, an offset that is not the root's) is left as the game built it, whole; a locked bone keeps the game's own.
+   Walking in the save room (`vertex_jitter.py walk`): the characters' typical path 0.092 px unrecomposed, 0.074 with it (classic floored: 0.104).
+5. *An actor's position*: the game adds a step to an actor's whole-unit position (`unk0.position`, 16 bits) each tick and drops the
+   fraction, so a slow walk moves 0, 0, 1, 0, 0, 1 units a game frame and the frames between interpolate
+   to uneven speed. Two moves lose a fraction that is known:
+   - *a carried step*: `vs_actors_moveActorWithCollision` truncates the stick's step (and an enemy's, under
+     `enemy_free_angle`) to whole units; its remainder (`pc_analog_st.remainders`, the carry that keeps the heading true) is exactly what
+     was dropped. Once the step has landed whole the game calls `pc_actor_step_applied`, and the actor is past its position by the
+     remainder. The D-pad's (and an enemy's with `enemy_free_angle` 0) steps are the same truncated vector every tick, even to begin
+     with, and keep the game's whole units;
+   - *an eased move* (`vs_actors_setActorTranslation` with a frame count: scripted slides, knockbacks, ledge climbs): each tick moves
+     a fraction of what is left (`unk34 / translationFrames`), truncated. `pc_actor_ease_started` notes the start, the displacement and
+     the frames; `pc_actor_ease_stepped` (after each tick, from `vs_actors_updateMotionAndLookAt`) puts the actor where a uniform move
+     would have it, if the game is doing what was noted (frames left and what is left to cover as they should be; any other writer drops
+     the record). The game's truncation lets it stray from the uniform move by more than a unit on a fast move, so the distance drawn is
+     scaled to stay under one unit.
+   The fraction is a port record in `pc_analog_st` (`analog_move.c`: saved and rewound with the state so a resumed run draws as the
+   continuous one does; the game never reads it, so its position, collision, AI and saves are the same), stamped with the
+   position it belongs to: a teleport, a knockback, a load, a rewind or anything else that moves the actor leaves the stamp behind and
+   the actor stands at its whole position until its next step. It is under a unit
+   (clamped to 0.99). `pc_actor_bone_links` hands it to `float_bone_chain` with the root's offset; the drop shadow (`pc_shadow_native`) and a
+   held weapon or shield (`weapon_fraction`, actor_native.c) take the body's (`pc_actor_drawn_fraction`, `pc_actor_weapon_fraction`; the last drawn fraction of each actor is cached in `analog_move.c`, outside the game-linked units whose statics are game state).
+   `vertex_snap 1` ignores it. RPC `state` reports each actor's whole position and fraction (`actors`, `player.sub_*`).
+   Slow walks in the save room (`vertex_jitter.py walk`, `actor_subunit_smoke`): the path Ashley is drawn at jitters 0.000 units
+   RMS against the game's 0.08 (half push) and 0.16 (slow), step CV 0.02 and 0.11 to 0.000. What stays whole: the camera follows
+   the game's whole-unit target with its own speed rule (game state), so on screen a smooth character against a camera that wobbles by
+   a third of a unit measures as about 0.085 px for the typical path (0.074 before: the character's and the camera's steps used to wobble
+   together); the animation's root track (`blendPose.turns[41]`, whole units after the actor's scales and the GTE's rotation); the
+   game's matrices are 4096ths.
 
 Why seams opened, and how they stay closed: the sub-unit gaps seen at 4x came from the groups' origins
 (3: derived positions a fraction of a unit apart; flooring hid it by rounding both groups' vertices to the

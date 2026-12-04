@@ -8,6 +8,7 @@ struct pc_dev_state {
     int valid, zone, room, start_state, music_id, music_slot;
     int hp, max_hp, mp, max_mp, risk, has_player, x, y, z, facing;
     int game_over, intro_state; /* vs_main_stateFlags: Game Over screen up; prologue */
+    float sub_x, sub_y, sub_z; /* the player: the part of a unit it is drawn past x, y and z (analog_move.c pc_actor_subunit_offset) */
 };
 void pc_dev_state(struct pc_dev_state* out) __attribute__((weak));
 /* The room's characters (battle builds; weak elsewhere), for the
@@ -15,7 +16,8 @@ void pc_dev_state(struct pc_dev_state* out) __attribute__((weak));
  * returns how many. */
 struct pc_dev_actor {
     int slot; /* the actor slot vs_actors_actorRecords[slot]: 0 Ashley */
-    float pos[3]; /* its feet, world units (y down) */
+    float pos[3]; /* its feet, world units (y down): the game's whole units plus the fraction it is drawn past them */
+    float sub[3]; /* that fraction (analog_move.c pc_actor_subunit_offset; |sub| < 1) */
     float radius; /* its drop shadow's radius (world units): its footprint */
     int facing; /* 0..4095 */
     int weapon_drawn; /* battle mode (its weaponDrawn; Ashley's is the player's) */

@@ -558,13 +558,14 @@ static void world_transform(const gte_matrix* mv, render_transform* out)
  * down the chain, with the game's rotations (the palette's), and a bone keeps the game's own translation where the sum disagrees by
  * more than truncation can (a locked bone, a model that is not an actor's, anything unexpected). Smooth positions only: vertex_snap 1
  * draws the game's matrices as they are. */
-extern int pc_actor_bone_links(const void* object, const void* model, int bones, int* parent, int* length, int* locked, int offset[3])
+extern int pc_actor_bone_links(const void* object, const void* model, int bones, int* parent, int* length, int* locked, int offset[3], float fraction[3])
     __attribute__((weak));
 static void float_bone_chain(const void* object, const void* model, int bones, render_transform* palette)
 {
     int parent[RENDER_MAX_BONES], length[RENDER_MAX_BONES], locked[RENDER_MAX_BONES], offset[3];
+    float fraction[3];
     if (pc_vertex_snap || !pc_actor_bone_links || bones > RENDER_MAX_BONES
-        || !pc_actor_bone_links(object, model, bones, parent, length, locked, offset))
+        || !pc_actor_bone_links(object, model, bones, parent, length, locked, offset, fraction))
         return;
     double out[RENDER_MAX_BONES][3];
     render_transform chain[RENDER_MAX_BONES];
@@ -573,7 +574,7 @@ static void float_bone_chain(const void* object, const void* model, int bones, r
         double w[3];
         if (i == 0) {
             for (int a = 0; a < 3; a++)
-                w[a] = offset[a];
+                w[a] = offset[a] + (double)fraction[a];
         } else if (locked[i]) {
             for (int a = 0; a < 3; a++)
                 w[a] = palette[i].translation[a];
@@ -592,6 +593,18 @@ static void float_bone_chain(const void* object, const void* model, int bones, r
     for (int i = 0; i < bones; i++)
         for (int a = 0; a < 3; a++)
             palette[i].translation[a] = (float)out[i][a];
+}
+/* A weapon or shield an actor holds goes with its holder: the game places it from the holder's bone matrix, whole units, and the holder is drawn
+ * its fraction of a unit past them (float_bone_chain; actor_prepare.c pc_actor_weapon_fraction). */
+extern int pc_actor_weapon_fraction(const void* weapon, float out[3]) __attribute__((weak));
+static void weapon_fraction(const void* object, int bones, render_transform* palette)
+{
+    float fraction[3];
+    if (pc_vertex_snap || !pc_actor_weapon_fraction || !pc_actor_weapon_fraction(object, fraction))
+        return;
+    for (int b = 0; b < bones; b++)
+        for (int a = 0; a < 3; a++)
+            palette[b].translation[a] += fraction[a];
 }
 /* For the other native submitters (effect_native.c): the game's camera this
  * frame as a render_camera, and a GTE matrix (camera-composed, as the GTE
@@ -855,6 +868,7 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     for (int b = 0; b < c->bones; b++)
         world_transform(&draw_matrices[b], &palette[b]);
     float_bone_chain(object, model, c->bones, palette);
+    weapon_fraction(object, c->bones, palette);
     if (studio_bounds.on)
     {
         studio_bounds_add(object, model, palette, c->bones);

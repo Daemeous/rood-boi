@@ -16,9 +16,19 @@ extern int vs_main_startState;
 /* 146C.h: vs_battle_actors[0] is Ashley; its unk3C points at the HUD record
  * (name[24], then currentHP, maxHP, currentMP, maxMP, risk as shorts). */
 extern int sprintf(char*, const char*, ...);
+extern unsigned long strlen(const char*);
+extern char* strcat(char*, const char*);
+extern long lrintf(float);
 
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/ai_state.h"
 #include "dev_state.h"
+extern int pc_actor_subunit_offset(int index, int x, int y, int z, float out[3]) __attribute__((weak)); /* analog_move.c */
+static void drawn_past(int slot, int x, int y, int z, float out[3])
+{
+    out[0] = out[1] = out[2] = 0;
+    if (pc_actor_subunit_offset)
+        pc_actor_subunit_offset(slot, x, y, z, out);
+}
 /* Actor records live in the guest heap; during the attract demo and room
  * transitions the slots can hold stale values, so only follow pointers that
  * lie in guest RAM (this runs every frame for the lights). */
@@ -51,6 +61,9 @@ void pc_dev_state(struct pc_dev_state* out)
         out->y = player->unk0.position.vy;
         out->z = player->unk0.position.vz;
         out->facing = player->unk0.facing;
+        float sub[3];
+        drawn_past(0, out->x, out->y, out->z, sub);
+        out->sub_x = sub[0], out->sub_y = sub[1], out->sub_z = sub[2];
     }
 }
 /* The room's characters (dev_state.h): the actor slots vs_actors_actorRecords[0..16]
@@ -64,9 +77,12 @@ int pc_dev_actors(struct pc_dev_actor* out, int max)
         if (!pc_game_pointer_ok(actor, sizeof *actor))
             continue;
         out[n].slot = i;
-        out[n].pos[0] = actor->unk0.position.vx;
-        out[n].pos[1] = actor->unk0.position.vy;
-        out[n].pos[2] = actor->unk0.position.vz;
+        float sub[3];
+        drawn_past(i, actor->unk0.position.vx, actor->unk0.position.vy, actor->unk0.position.vz, sub);
+        out[n].pos[0] = actor->unk0.position.vx + sub[0];
+        out[n].pos[1] = actor->unk0.position.vy + sub[1];
+        out[n].pos[2] = actor->unk0.position.vz + sub[2];
+        out[n].sub[0] = sub[0], out[n].sub[1] = sub[1], out[n].sub[2] = sub[2];
         out[n].radius = actor->shadowRadius;
         out[n].facing = actor->unk0.facing & 0xfff;
         out[n].weapon_drawn = actor->unk0.weaponDrawn == 1;
@@ -143,17 +159,25 @@ int pc_dev_battle_camera(struct pc_dev_camera* out)
 void pc_rpc_state(char* out, unsigned size)
 {
     struct pc_dev_state s = { 0 };
-    char position[96] = "null";
+    char position[160] = "null";
+    char actors[17 * 150 + 8] = "[";
     (void)size; /* the reply buffer is far larger than this fixed-size object */
     pc_dev_state(&s);
+    struct pc_dev_actor list[17];
+    int count = pc_dev_actors(list, 17);
+    for (int i = 0; i < count; i++) /* each actor's game position (whole units) and the fraction of a unit it is drawn past it */
+        sprintf(actors + strlen(actors), "%s{\"slot\":%d,\"x\":%d,\"y\":%d,\"z\":%d,\"sub\":[%.6f,%.6f,%.6f]}", i ? "," : "", list[i].slot,
+            (int)lrintf(list[i].pos[0] - list[i].sub[0]), (int)lrintf(list[i].pos[1] - list[i].sub[1]), (int)lrintf(list[i].pos[2] - list[i].sub[2]),
+            list[i].sub[0], list[i].sub[1], list[i].sub[2]);
+    strcat(actors, "]");
     if (s.has_player)
-        sprintf(position, "{\"x\":%d,\"y\":%d,\"z\":%d,\"facing\":%d}", s.x, s.y, s.z, s.facing);
+        sprintf(position, "{\"x\":%d,\"y\":%d,\"z\":%d,\"facing\":%d,\"sub_x\":%.6f,\"sub_y\":%.6f,\"sub_z\":%.6f}", s.x, s.y, s.z, s.facing, s.sub_x, s.sub_y, s.sub_z);
     sprintf(out,
         "{\"zone\":%d,\"room\":%d,\"start_state\":%d,\"music_id\":%d,\"music_slot\":%d,"
         "\"hp\":%d,\"max_hp\":%d,\"mp\":%d,\"max_mp\":%d,\"risk\":%d,\"game_over\":%d,"
-        "\"intro_state\":%d,\"player\":%s}",
+        "\"intro_state\":%d,\"player\":%s,\"actors\":%s}",
         s.zone, s.room, s.start_state, s.music_id, s.music_slot, s.hp, s.max_hp, s.mp, s.max_mp,
-        s.risk, s.game_over, s.intro_state, position);
+        s.risk, s.game_over, s.intro_state, position, actors);
 }
 
 /* RPC battle_state: the fields that make the battle's behaviour, by name, for every actor slot: the actor record,

@@ -88,6 +88,104 @@ def analyze(path, label="", objects=None):
     return {"raw": r, "floored": f, "offset": o, "paths": used, "typical": typical}
 
 
+def evenness(path, label=""):
+    """How evenly the characters' roots move from one game frame to the next. The root is the instance's first palette entry (the
+    trace's "# origin" line, world position); the step is its ground distance (x, z) between consecutive game frames (images drawn at
+    blend 1; the ones between are interpolated). Per root that moves: the coefficient of variation of its steps (std / mean: a walk at
+    a constant speed has none) and the RMS of the steps' second differences over the mean step. Returns the largest over the roots that
+    move at least 0.5 unit a frame: {"cv", "second", "roots"}."""
+    blend, roots = 1.0, collections.defaultdict(list)
+    for line in pathlib.Path(path).read_text().splitlines():
+        f = line.split()
+        if len(f) > 3 and f[0] == "#" and f[1] == "camera":
+            blend = float(f[3])
+        elif len(f) > 8 and f[0] == "#" and f[1] == "origin" and f[3] == "1" and blend == 1.0:
+            roots[(f[4], f[5])].append((float(f[6]), float(f[8])))
+    cvs, seconds = [], []
+    for points in roots.values():
+        if len(points) < 8:
+            continue
+        steps = np.linalg.norm(np.diff(np.array(points), axis=0), axis=1)
+        if np.mean(steps) < 0.5:
+            continue  # stands still (or too slow to have a pace)
+        cvs.append(float(np.std(steps) / np.mean(steps)))
+        second = np.diff(steps)
+        seconds.append(float(np.sqrt(np.mean(second * second)) / np.mean(steps)))
+    result = {"cv": max(cvs, default=0.0), "second": max(seconds, default=0.0), "roots": len(cvs)}
+    print(f"{label}root step evenness over {result['roots']} moving roots: CV {result['cv']:.3f}, second difference / step {result['second']:.3f}", flush=True)
+    return result
+
+
+def actor_paths(game, frames, per_frame=2):
+    """{actor slot: [(x, y, z, sub x, sub y, sub z)]} over `frames` samples of RPC state's actors, `per_frame` vsyncs apart: each actor's
+    position in the game's whole units and the fraction of a unit it is drawn past them (the port's own record: the game never reads it)."""
+    paths = collections.defaultdict(list)
+    for _ in range(frames):
+        game.run(per_frame)
+        for actor in game.state()["actors"]:
+            paths[actor["slot"]].append((actor["x"], actor["y"], actor["z"], *actor["sub"]))
+    return paths
+
+
+def path_residual(points):
+    """RMS (units) of the cubic fit's residual over windows of WINDOW samples, for the x, y and z paths together."""
+    parts = [residuals(np.array(points, dtype=float)[:, axis]) for axis in range(3)]
+    both = np.concatenate(parts)
+    return float(np.sqrt(np.mean(both * both))) if len(both) else 0.0
+
+
+def actor_report(paths, label="", moved=6.0):
+    """For every actor that moved at least `moved` units on the ground: how smoothly the game's whole-unit position moves and the position it is
+    drawn at (whole + fraction): the RMS cubic-fit residual of each (units), the CV of the ground step per sample, and how far the drawn position
+    is from the game's (worst |fraction| over every axis of every actor). Returns {"actors": [(slot, whole, drawn, whole cv, drawn cv)], "gap"}."""
+    rows, gap = [], 0.0
+    for slot, points in sorted(paths.items()):
+        a = np.array(points, dtype=float)
+        gap = max(gap, float(np.max(np.abs(a[:, 3:6]))) if len(a) else 0.0)
+        if len(a) < WINDOW or np.hypot(np.ptp(a[:, 0]), np.ptp(a[:, 2])) < moved:
+            continue
+        drawn = a[:, :3] + a[:, 3:6]
+        cvs = []
+        for track in (a[:, :3], drawn):
+            steps = np.hypot(np.diff(track[:, 0]), np.diff(track[:, 2]))
+            cvs.append(float(np.std(steps) / np.mean(steps)) if np.mean(steps) > 0.25 else 0.0)
+        moving = np.hypot(np.diff(a[:, 0]), np.diff(a[:, 2])) > 0
+        followed = float(np.mean(np.any(np.abs(a[1:, 3:6][moving]) > 0, axis=1))) if moving.any() else 0.0
+        rows.append({"slot": slot, "whole": path_residual(a[:, :3]), "drawn": path_residual(drawn), "whole_cv": cvs[0], "drawn_cv": cvs[1],
+                     "followed": followed})
+        print(f"{label}actor {slot}: position path jitter {rows[-1]['whole']:.3f} units RMS as the game has it, {rows[-1]['drawn']:.3f} drawn; "
+              f"step CV {cvs[0]:.3f} -> {cvs[1]:.3f}; drawn past the game's position in {followed * 100:.0f}% of its moving samples", flush=True)
+    print(f"{label}drawn at most {gap:.3f} unit from the game's position", flush=True)
+    return {"actors": rows, "gap": gap}
+
+
+def open_heading(game, travel, frames=24, per_frame=2):
+    """The stick heading (degrees from forward, in 45s) along which Ashley walks the farthest without a wall in `frames` samples."""
+    from analog_common import stick_at
+    game.mark()
+    best, best_heading = -1.0, 0
+    for heading in range(0, 360, 45):
+        game.rewind()
+        before = game.state()["player"]
+        game.call("input", vsyncs=frames * per_frame + 30, left_stick=stick_at(heading, travel))
+        game.run(frames * per_frame + 30)
+        after = game.state()["player"]
+        walked = float(np.hypot(after["x"] - before["x"], after["z"] - before["z"]))
+        if walked > best:
+            best, best_heading = walked, heading
+    game.rewind()
+    return best_heading
+
+
+def position_steps(game, travel, frames=24, per_frame=2):
+    """Ashley walking with the stick `travel` of the way (a slow walk: little), along the most open heading: actor_report of her path."""
+    from analog_common import stick_at
+    heading = open_heading(game, travel, frames, per_frame)
+    game.call("input", vsyncs=frames * per_frame + 20, left_stick=stick_at(heading, travel))
+    game.run(8)
+    return actor_report(actor_paths(game, frames, per_frame), f"walk at {travel}: ")
+
+
 def trace(game, out, name, frames, step=1):
     path = out / f"{name}-vertex-trace.txt"
     path.unlink(missing_ok=True)
@@ -129,7 +227,10 @@ def run_walk(out, snap):
         game.run(30)
         game.call("input", vsyncs=200, left_stick=stick_at(160, 0.5))
         game.run(24)
-        return trace(game, out, f"walk-snap{snap}", 64)
+        path = trace(game, out, f"walk-snap{snap}", 64)
+        for travel in (0.5, 0.3):
+            position_steps(game, travel)
+        return path
     finally:
         game.close()
 
@@ -147,11 +248,13 @@ def main():
     if args.mode == "analyze":
         for kind, name in ((0, "room"), (1, "characters")):
             analyze(args.file, f"{name}: ", kind)
+        evenness(args.file, "characters: ")
         return 0
     path = (run_pan if args.mode == "pan" else run_walk)(out, args.snap)
     if path:
         for kind, name in ((0, "room"), (1, "characters")):
             analyze(path, f"{args.mode} (vertex_snap {args.snap}) {name}: ", kind)
+        evenness(path, f"{args.mode} (vertex_snap {args.snap}) characters: ")
     return 0
 
 

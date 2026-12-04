@@ -115,6 +115,8 @@ static struct {
     render_transform transform;
 } shadow_records[SHADOW_RECORDS];
 
+extern int pc_vertex_snap;
+extern int pc_actor_drawn_fraction(const void* object, float out[3]) __attribute__((weak)); /* actor_prepare.c */
 unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, const unsigned char* faces,
     const unsigned short* buckets, int count, unsigned* start, unsigned* ot, const unsigned* disc,
     const unsigned* disc_faces)
@@ -138,6 +140,10 @@ unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, con
             uint32_t serial = render_frame_serial();
             render_transform now, previous;
             pc_native_world_transform(matrix, &now);
+            /* the actor's fraction of a unit (actor_prepare.c): its shadow lies under it (x and z; the floor is whole) */
+            float fraction[3];
+            if (!pc_vertex_snap && pc_actor_drawn_fraction && pc_actor_drawn_fraction(actor, fraction))
+                now.translation[0] += fraction[0], now.translation[2] += fraction[2];
             int slot = -1, has_previous = 0;
             for (int i = 0; i < SHADOW_RECORDS && slot < 0; i++)
                 if (shadow_records[i].actor == actor)

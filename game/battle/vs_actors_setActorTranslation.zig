@@ -4,6 +4,16 @@ const psx = common.psx;
 const v = @import("views_40564");
 const c = @import("c_40564");
 
+/// PC (analog_move.c): where an eased move began, what it covers and how many ticks it takes, so that the actor can be drawn where a
+/// uniform move would have it (the game's own position is truncated to whole units at every tick). 0 frames: no eased move.
+const EaseFn = *const fn (c_int, *const [3]c_int, *const [3]c_int, c_int) callconv(.c) void;
+fn easeStarted(slot: c_int, actor: *v.D_800F4538_t, s: *const v.SVECTOR, frames: c_int) void {
+    const f = psx.weak(EaseFn, "pc_actor_ease_started") orelse return;
+    const position = [3]c_int{ @as(c_int, actor.unk0.position.vx), @as(c_int, actor.unk0.position.vy), @as(c_int, actor.unk0.position.vz) };
+    const delta = [3]c_int{ @as(c_int, s.vx), @as(c_int, s.vy), @as(c_int, s.vz) };
+    f(slot, &position, &delta, frames);
+}
+
 /// orig: vs_actors_setActorTranslation (pc/src/game/BATTLE/BATTLE.PRG/40564.c)
 /// Adds `step` to actor `slot`'s position (mode 0), or sets its move count (mode -1 derives it from the velocity's length).
 pub fn vs_actors_setActorTranslation(slot: c_int, step: ?*v.SVECTOR, mode: c_int) callconv(.c) void {
@@ -15,6 +25,7 @@ pub fn vs_actors_setActorTranslation(slot: c_int, step: ?*v.SVECTOR, mode: c_int
 
     if (mode == 0) {
         actor.unk0.translationFrames = 0;
+        easeStarted(slot, actor, s, 0);
         applyMove(actor, s);
         return;
     }
@@ -39,6 +50,7 @@ pub fn vs_actors_setActorTranslation(slot: c_int, step: ?*v.SVECTOR, mode: c_int
         if ((dist & 0x7F) != 0) {
             actor.unk0.translationFrames = psx.conv(u16, @divTrunc(dist, 128) +% 1);
         }
+        easeStarted(slot, actor, s, @as(c_int, actor.unk0.translationFrames));
         if (actor.unk0.translationFrames == 0) {
             applyMove(actor, s);
         }
@@ -46,6 +58,7 @@ pub fn vs_actors_setActorTranslation(slot: c_int, step: ?*v.SVECTOR, mode: c_int
     }
 
     actor.unk0.translationFrames = psx.conv(u16, mode);
+    easeStarted(slot, actor, s, @as(c_int, actor.unk0.translationFrames));
 }
 
 /// The move tail of vs_actors_setActorTranslation (its `move:` label): adds the step to the position and updates the tile.

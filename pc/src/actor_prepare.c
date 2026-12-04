@@ -14,6 +14,9 @@
 #include "pc/src/gte_value.h"
 #include "pc/src/native_model/native_model_formats.h"
 
+/* The actor record's first member: the body (position, facing, model, tint). */
+#define ACTOR_BODY(a) ((a)->unk0)
+
 
 typedef struct {
     char prefix[0x30];
@@ -101,7 +104,7 @@ int pc_actor_pose_state(const void* object, pc_nm_actor_pose* state)
         const D_800F4538_t* actor = vs_actors_actorRecords[slot];
         if (!actor || (const void*)actor != object)
             continue;
-        int bones = actor->unk0.nBones;
+        int bones = ACTOR_BODY(actor).nBones;
         state->bones = bones < 0 ? 0 : bones > 42 ? 42 : bones;
         for (int i = 0; i < state->bones; i++) {
             state->turns[i][0] = actor->blendPose.turns[i].vx, state->turns[i][1] = actor->blendPose.turns[i].vy, state->turns[i][2] = actor->blendPose.turns[i].vz;
@@ -109,7 +112,7 @@ int pc_actor_pose_state(const void* object, pc_nm_actor_pose* state)
             state->scale_keys[i][2] = (u_short)actor->blendPose.scaleKeys[i].vz;
         }
         state->actor_scale = actor->unk183C;
-        state->rotation_x = actor->unk0.rotationX, state->facing = actor->unk0.facing, state->rotation_z = actor->unk0.rotationZ;
+        state->rotation_x = ACTOR_BODY(actor).rotationX, state->facing = ACTOR_BODY(actor).facing, state->rotation_z = ACTOR_BODY(actor).rotationZ;
         return 1;
     }
     return 0;
@@ -127,12 +130,21 @@ typedef struct { /* an armature record by what the chain reads of it (3A1A0.h _a
     u_char lock, lock_pad[3];
 } bone_link;
 
-int pc_actor_bone_links(const void* object, const void* model, int bones, int* parent, int* length, int* locked, int offset[3])
+extern int pc_actor_subunit_offset(int index, int x, int y, int z, float out[3]); /* analog_move.c */
+/* The fraction of a unit each actor's body was last drawn past the game's offset, and the position it was for, is kept by analog_move.c (this
+ * unit's statics are the game's state, so not here): what its drop shadow and the weapon it holds (drawn after the
+ * body, in the same frame) follow it with (pc_actor_drawn_fraction). */
+extern void pc_actor_drawn_note(int slot, const int at[3], const float fraction[3]); /* analog_move.c */
+extern int pc_actor_drawn_get(int slot, const int at[3], float out[3]);
+/* `fraction`: the part of a unit the actor truly is past the whole-unit offset the game draws it at (analog_move.c pc_actor_subunit_offset: the
+ * game's position, and the offset, stay whole). */
+int pc_actor_bone_links(const void* object, const void* model, int bones, int* parent, int* length, int* locked, int offset[3], float fraction[3])
 {
     for (int slot = 0; slot < 17; slot++) {
         const D_800F4538_t* actor = vs_actors_actorRecords[slot];
         if (!actor || (const void*)actor != object)
             continue;
+        pc_actor_drawn_note(slot, 0, 0);
         actorTransformScratch* scratch = VS_XFORM(actorTransformScratch);
         if (!model || (const void*)scratch->model != model || bones < 1 || bones > 42)
             return 0;
@@ -146,8 +158,40 @@ int pc_actor_bone_links(const void* object, const void* model, int bones, int* p
             locked[i] = i && m[i].lock != 0;
         }
         offset[0] = scratch->offset.vx, offset[1] = scratch->offset.vy, offset[2] = scratch->offset.vz;
+        pc_actor_subunit_offset(slot, ACTOR_BODY(actor).position.vx, ACTOR_BODY(actor).position.vy, ACTOR_BODY(actor).position.vz, fraction);
+        const int at[3] = { ACTOR_BODY(actor).position.vx, ACTOR_BODY(actor).position.vy, ACTOR_BODY(actor).position.vz };
+        pc_actor_drawn_note(slot, at, fraction);
         return 1;
     }
+    return 0;
+}
+
+/* The fraction of a unit actor `slot` was drawn past where the game puts it (zeros: where it says). */
+static int fraction_of_slot(int slot, float out[3])
+{
+    out[0] = out[1] = out[2] = 0;
+    if (slot < 0 || slot >= 17 || !vs_actors_actorRecords[slot])
+        return 0;
+    const short* position = &ACTOR_BODY(vs_actors_actorRecords[slot]).position.vx;
+    const int at[3] = { position[0], position[1], position[2] };
+    return pc_actor_drawn_get(slot, at, out);
+}
+/* An actor's drop shadow (`actor` is its record) lies under the body: the body's fraction. */
+int pc_actor_drawn_fraction(const void* actor, float out[3])
+{
+    for (int i = 0; i < 17; i++)
+        if (vs_actors_actorRecords[i] && (const void*)vs_actors_actorRecords[i] == actor)
+            return fraction_of_slot(i, out);
+    out[0] = out[1] = out[2] = 0;
+    return 0;
+}
+/* A weapon or shield an actor holds (`weapon` is its record) goes with its holder. */
+int pc_actor_weapon_fraction(const void* weapon, float out[3])
+{
+    for (int i = 0; i < 20; i++)
+        if (vs_battle_wepModels[i] && (const void*)vs_battle_wepModels[i] == weapon)
+            return fraction_of_slot(vs_battle_wepModels[i]->actorId, out);
+    out[0] = out[1] = out[2] = 0;
     return 0;
 }
 
@@ -204,7 +248,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     vs_gte_view view;
     vs_gte_result transformed;
 
-    scratch->model = actor->unk0.model;
+    scratch->model = ACTOR_BODY(actor).model;
     view = vs_gte_view_of(parent, VS_GTE_NO_SCREEN);
     *(int*)&scratch->translation = *(int*)&scratch->offset;
     *(int*)&scratch->translation.vz = *(int*)&scratch->offset.vz;
@@ -215,9 +259,9 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     scratch->matrix.t[0] = transformed.mac[1];
     scratch->matrix.t[1] = transformed.mac[2];
     scratch->matrix.t[2] = transformed.mac[3];
-    scratch->rotation.vx += actor->unk0.rotationX;
-    scratch->rotation.vy += actor->unk0.facing;
-    scratch->rotation.vz += actor->unk0.rotationZ;
+    scratch->rotation.vx += ACTOR_BODY(actor).rotationX;
+    scratch->rotation.vy += ACTOR_BODY(actor).facing;
+    scratch->rotation.vz += ACTOR_BODY(actor).rotationZ;
 
     if (VS_OBJECT_FLAGS5AC(actor) & 0x200000) {
         if ((short)vs_event_eventPlaybackState() == 4 || (((actorFlags*)actor)->flags & 4)) {
@@ -253,10 +297,10 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         scratch->scale.vz = actor->unk183C;
         vs_core_mathScaleMatrixColumns(&scratch->matrix, &scratch->scale);
     }
-    if (*(int*)&actor->unk0.scaleX != 0x10001000 || actor->unk0.scaleZ != 0x1000) {
-        scratch->scale.vx = actor->unk0.scaleY;
-        scratch->scale.vy = actor->unk0.scaleZ;
-        scratch->scale.vz = actor->unk0.scaleX;
+    if (*(int*)&ACTOR_BODY(actor).scaleX != 0x10001000 || ACTOR_BODY(actor).scaleZ != 0x1000) {
+        scratch->scale.vx = ACTOR_BODY(actor).scaleY;
+        scratch->scale.vy = ACTOR_BODY(actor).scaleZ;
+        scratch->scale.vz = ACTOR_BODY(actor).scaleX;
         vs_core_mathScaleMatrixColumns(&scratch->matrix, &scratch->scale);
     }
     *vs_actors_skeletonPose = scratch->matrix;
@@ -273,7 +317,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     actor->bones[0] = scratch->matrix;
     scratch->translation.vx = scratch->translation.vy = 0;
 
-    for (i = 1; i < actor->unk0.nBones; ++i) {
+    for (i = 1; i < ACTOR_BODY(actor).nBones; ++i) {
         value = scratch->model->armatures[i].unkC;
         if (value != 0) {
             vs_actors_applyLockedBoneTransform(actor, parent, i, value);
@@ -367,9 +411,9 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                 scratch->scale.vy = actor->unk183C;
                 scratch->scale.vz = actor->unk183C;
                 vs_core_mathScaleMatrixColumns(&scratch->matrix, &scratch->scale);
-                scratch->scale.vx = actor->unk0.scaleY;
-                scratch->scale.vy = actor->unk0.scaleZ;
-                scratch->scale.vz = actor->unk0.scaleX;
+                scratch->scale.vx = ACTOR_BODY(actor).scaleY;
+                scratch->scale.vy = ACTOR_BODY(actor).scaleZ;
+                scratch->scale.vz = ACTOR_BODY(actor).scaleX;
                 vs_core_mathScaleMatrixColumns(&scratch->matrix, &scratch->scale);
             } else {
                 vs_core_mathBuildEulerRotationMatrixQuadrant(&scratch->rotation, &scratch->matrix);
@@ -413,8 +457,8 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     if (!(((actorFlags*)actor)->flags & 2)) {
         return;
     }
-    if (actor->unk0.position.vy >= 256) {
-        if (actor->unk0.slot == 0 || (short)vs_event_eventPlaybackState() != 4) {
+    if (ACTOR_BODY(actor).position.vy >= 256) {
+        if (ACTOR_BODY(actor).slot == 0 || (short)vs_event_eventPlaybackState() != 4) {
             return;
         }
     }
@@ -422,13 +466,13 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     savedIdentity = *(actorIdentity*)actor;
     source = actor;
     if (arg2 < 2) {
-        scratch->model = actor->unk0.model;
+        scratch->model = ACTOR_BODY(actor).model;
         scratch->unk36 = actor->unk6E8;
         scratch->unk38 = actor->unk6EA;
         scratch->tpage = vs_render_legacyActorTextureSlots[actor->unk5BB].tpage;
     } else {
         *(actorIdentity*)actor = *(actorIdentity*)vs_actors_actorRecords[arg2];
-        scratch->model = vs_actors_actorRecords[arg2]->unk0.model;
+        scratch->model = ACTOR_BODY(vs_actors_actorRecords[arg2]).model;
         scratch->unk36 = vs_actors_actorRecords[arg2]->unk6E8;
         scratch->unk38 = vs_actors_actorRecords[arg2]->unk6EA;
         scratch->tpage = vs_render_legacyActorTextureSlots[vs_actors_actorRecords[arg2]->unk5BB].tpage;
@@ -440,7 +484,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     } else {
         blend = 0;
         ((actorFlags*)actor)->flags &= ~0x1000;
-        if (D_800E8FC0 != 0 || source->unk0.palettePulse.unk0 != 0) {
+        if (D_800E8FC0 != 0 || ACTOR_BODY(source).palettePulse.unk0 != 0) {
             blend = 1;
         }
         if (((((actorFlags*)source)->flags >> 8 & 0xF) - 4) < 5
@@ -456,18 +500,18 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
             } else {
                 if (!(VS_OBJECT_FLAGS5AC(actor) & 0x100)) {
                     if (VS_OBJECT_FLAGS648(actor) & 0x10000) {
-                        value = actor->unk0.position.vz;
+                        value = ACTOR_BODY(actor).position.vz;
                         value <<= 16;
-                        func_8008C458(value | actor->unk0.position.vx, actor->unk0.unk5D,
-                            &actor->unk0.tint, &scratch->offset);
+                        func_8008C458(value | ACTOR_BODY(actor).position.vx, ACTOR_BODY(actor).unk5D,
+                            &ACTOR_BODY(actor).tint, &scratch->offset);
                     } else {
-                        actor->unk0.tint.unk0 = 0x80;
-                        actor->unk0.tint.unk1 = 0x80;
-                        actor->unk0.tint.unk2 = 0x80;
+                        ACTOR_BODY(actor).tint.unk0 = 0x80;
+                        ACTOR_BODY(actor).tint.unk1 = 0x80;
+                        ACTOR_BODY(actor).tint.unk2 = 0x80;
                     }
                 }
                 if (((((actorFlags*)source)->flags >> 8) & 0xF) < 4) {
-                    ((u_char*)&source->unk1864)[0] = value = actor->unk0.tint.unk0;
+                    ((u_char*)&source->unk1864)[0] = value = ACTOR_BODY(actor).tint.unk0;
                     value += (signed char)source->unk6F2 * 4;
                     if (value < 0) {
                         value = 0;
@@ -475,8 +519,8 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                     if (value >= 256) {
                         value = 255;
                     }
-                    ((u_char*)&source->unk0.unk54)[0] = value;
-                    ((u_char*)&source->unk1864)[1] = value = actor->unk0.tint.unk1;
+                    ((u_char*)&ACTOR_BODY(source).unk54)[0] = value;
+                    ((u_char*)&source->unk1864)[1] = value = ACTOR_BODY(actor).tint.unk1;
                     value += (signed char)source->unk6F1 * 4;
                     if (value < 0) {
                         value = 0;
@@ -484,8 +528,8 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                     if (value >= 256) {
                         value = 255;
                     }
-                    ((u_char*)&source->unk0.unk54)[1] = value;
-                    ((u_char*)&source->unk1864)[2] = value = actor->unk0.tint.unk2;
+                    ((u_char*)&ACTOR_BODY(source).unk54)[1] = value;
+                    ((u_char*)&source->unk1864)[2] = value = ACTOR_BODY(actor).tint.unk2;
                     value += (signed char)source->unk6F0 * 4;
                     if (value < 0) {
                         value = 0;
@@ -493,22 +537,22 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                     if (value >= 256) {
                         value = 255;
                     }
-                    ((u_char*)&source->unk0.unk54)[2] = value;
+                    ((u_char*)&ACTOR_BODY(source).unk54)[2] = value;
                 }
                 if (blend) {
                     func_800B516C(
-                        &D_800F2458, actor, &source->unk0.unk54, scratch->model);
+                        &D_800F2458, actor, &ACTOR_BODY(source).unk54, scratch->model);
                 } else {
                     vs_render_drawModelFlatPolygons(
-                        &D_800F2458, actor, &source->unk0.unk54, scratch->model);
+                        &D_800F2458, actor, &ACTOR_BODY(source).unk54, scratch->model);
                 }
             }
         } else {
             if (((((actorFlags*)actor)->flags >> 8) & 0xF) < 4) {
                 value = scratch->offset.vz;
                 value <<= 16;
-                func_8008C458(value | scratch->offset.vx, actor->unk0.unk5D,
-                    &scratch->color, &actor->unk0.position);
+                func_8008C458(value | scratch->offset.vx, ACTOR_BODY(actor).unk5D,
+                    &scratch->color, &ACTOR_BODY(actor).position);
                 length = scratch->color.r;
                 value = (length >> 1) + 64;
                 ((u_char*)&actor->unk1864)[0] = value;
@@ -520,9 +564,9 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                 ((u_char*)&actor->unk1864)[2] = value;
             }
             if (blend) {
-                vs_render_drawModelGouraudPolygonsWithOverrides(&D_800F2458, actor, &actor->unk0.unk54, scratch->model);
+                vs_render_drawModelGouraudPolygonsWithOverrides(&D_800F2458, actor, &ACTOR_BODY(actor).unk54, scratch->model);
             } else {
-                vs_render_drawModelGouraudPolygons(&D_800F2458, actor, &actor->unk0.unk54, scratch->model);
+                vs_render_drawModelGouraudPolygons(&D_800F2458, actor, &ACTOR_BODY(actor).unk54, scratch->model);
             }
         }
     }

@@ -28,6 +28,7 @@ import vertex_jitter as vj  # noqa: E402
 
 PAN_START = 2400
 FRAMES = 64
+ACTOR_START, ACTOR_FRAMES = 3000, 24  # an actor's eased move across the room (vsyncs ~2995-3055)
 
 
 def camera_steps(path):
@@ -58,6 +59,7 @@ def main():
     out = pathlib.Path(args.out) if args.out else OUT / "vertex_jitter"
     out.mkdir(parents=True, exist_ok=True)
     failures = []
+    moves = {}
 
     def check(ok, message):
         print(("ok:   " if ok else "FAIL: ") + message, flush=True)
@@ -89,6 +91,11 @@ def main():
                     break
                 game.run(2)
             traces[snap] = path
+        for snap in (1, 0):  # the actors' own positions: the game's whole units, and the position they are drawn at
+            game.rewind()
+            game.call("graphics", vertex_snap=snap)
+            game.run(ACTOR_START - PAN_START)
+            moves[snap] = vj.actor_report(vj.actor_paths(game, ACTOR_FRAMES), f"vertex_snap {snap}: ")
     finally:
         game.close()
     log = pathlib.Path(game.log).read_text(errors="replace")
@@ -113,6 +120,19 @@ def main():
         before, after = stats[1, name]["typical"]["floored"], stats[0, name]["typical"]["raw"]
         check(after < 0.8 * before, f"smooth: {name} vertex paths jitter {before:.3f} -> {after:.3f} pixels RMS for the typical path (under 80%)")
         check(after < 0.15, f"smooth: {name} jitter {after:.3f} pixels RMS for the typical path stays under 0.15")
+
+    # the actors' positions: an eased move is truncated to whole units at every game frame, so the position the game has steps unevenly; the
+    # port draws the actor where a uniform move would have it, within a unit of the game's position (which, collision and saves read, stays
+    # whole). The move here is fast, so the game's own steps are close to even and the drawn path only has to be no worse (the slow
+    # walk, where the whole units jitter, is actor_subunit_smoke's)
+    check(moves[1]["gap"] == 0.0, "control: with vertex_snap 1 the actors are drawn at the game's positions")
+    movers = moves[0]["actors"]
+    check(len(movers) > 0 and len(moves[1]["actors"]) == len(movers), f"smooth: {len(movers)} actor(s) move across the room")
+    check(moves[0]["gap"] < 1.0, f"smooth: no actor is drawn a unit or more from the game's position ({moves[0]['gap']:.3f})")
+    for row in movers:
+        check(row["followed"] > 0.5, f"smooth: actor {row['slot']}'s eased move is followed ({row['followed'] * 100:.0f}% of its moving samples)")
+        # (a fast move's residual is the game's own jump, 15 units: a hundredth of it is rounding, not a worse path)
+        check(row["drawn"] <= 1.01 * row["whole"], f"smooth: actor {row['slot']}'s drawn path jitters {row['drawn']:.3f} units RMS, the game's {row['whole']:.3f} (no worse)")
 
     smooth_origins, snapped_origins = origins(traces[0]), origins(traces[1])
     check(len(smooth_origins) > 0 and len(snapped_origins) > 0, f"room group origins traced ({len(smooth_origins)}, {len(snapped_origins)})")

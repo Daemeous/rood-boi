@@ -7,6 +7,16 @@ const psx = common.psx;
 const v = @import("views_44F14");
 const c = @import("c_44F14");
 
+/// PC (analog_move.c): after a tick's step of an eased move, its state, for the fraction of a unit the actor is drawn past its position.
+const EaseStepFn = *const fn (c_int, *const [3]c_int, *const [3]c_int, c_int) callconv(.c) void;
+fn easeStepped(a: *v.D_800F4538_t) void {
+    const f = psx.weak(EaseStepFn, "pc_actor_ease_stepped") orelse return;
+    const body = &a.unk0;
+    const position = [3]c_int{ @as(c_int, body.position.vx), @as(c_int, body.position.vy), @as(c_int, body.position.vz) };
+    const left = [3]c_int{ @as(c_int, body.unk34.vx), @as(c_int, body.unk34.vy), @as(c_int, body.unk34.vz) };
+    f(@as(c_int, body.slot), &position, &left, @as(c_int, body.translationFrames));
+}
+
 fn word8(a: *v.D_800F4538_t) c_int {
     return psx.bitsAt(c_int, &a.unk0._bits_skip, 0).*;
 }
@@ -98,6 +108,7 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
             body.unk34.vz = psx.conv(i16, @as(c_int, body.unk34.vz) -% dx);
             body.position.vz = psx.conv(i16, @as(c_int, body.position.vz) +% dx);
             body.translationFrames -%= 1;
+            easeStepped(a);
             if (body.translationFrames == 0) {
                 if (psx.getBits(body, "unkA_3") == 1) {
                     psx.setBits(body, "unkA_3", 0);

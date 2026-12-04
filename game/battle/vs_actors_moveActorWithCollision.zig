@@ -22,6 +22,8 @@ inline fn areaWord(actor: *v.D_800F4538_t) c_uint {
 }
 
 const RemainderFn = *const fn (c_int) callconv(.c) ?[*]c_int;
+/// PC (analog_move.c): a carried step landed whole at (x, y, z); the actor's remainder is then where it truly is past its position.
+const AppliedFn = *const fn (c_int, c_int, c_int, c_int) callconv(.c) void;
 
 /// Label `fall` of vs_actors_moveActorWithCollision: the actor starts to fall; always returns 3.
 fn fall(actor: *v.D_800F4538_t) c_int {
@@ -95,6 +97,8 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
     var animation: c_int = 0;
     var i: c_int = 0;
     var carry: ?[*]c_int = null;
+    // PC: the whole-unit step a carried step truncated to (so that the remainder is known to be what it lost), or none.
+    var carried: ?[2]c_int = null;
 
     if (index >= 17) {
         return 3;
@@ -320,6 +324,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
         }
         motion.vx = psx.conv(i16, @divTrunc(stepX, 0x1000000));
         motion.vz = psx.conv(i16, @divTrunc(stepZ, 0x1000000));
+        if (carry != null) carried = .{ motion.vx, motion.vz };
     }
 
     // move:
@@ -650,5 +655,11 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
     }
     // land:
     c.vs_actors_setActorTranslation(index, psx.cptr(c.SVECTOR, &motion), 0);
+    if (carried) |step| {
+        // the step landed as the carry truncated it (no platform drift, no slow flag, no terrain slide): the remainder is what the
+        // actor is past its position by
+        if (status == 0 and motion.vx == step[0] and motion.vz == step[1])
+            if (psx.weak(AppliedFn, "pc_actor_step_applied")) |f| f(index, @as(c_int, actor.unk0.position.vx), @as(c_int, actor.unk0.position.vy), @as(c_int, actor.unk0.position.vz));
+    }
     return done(actor, distance, direction, status);
 }

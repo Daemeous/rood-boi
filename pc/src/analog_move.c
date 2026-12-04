@@ -32,6 +32,7 @@
 
 extern int pc_analog_move, pc_analog_dead_zone, pc_analog_run, pc_analog_pace, pc_analog_curve, pc_analog_min_speed,
     pc_analog_anim_rate, pc_analog_hysteresis, pc_enemy_free_angle, pc_anim_blend;
+extern int pc_vertex_snap; /* render.c: the PS1's whole-unit positions */
 extern int pc_rpc_left_stick(float out[2]) __attribute__((weak)); /* dev_rpc.c: input {left_stick} */
 
 #define ACTORS PC_ANALOG_ACTORS
@@ -177,6 +178,120 @@ int* pc_analog_step_remainder(int index)
         return 0;
     }
     return remainders[index];
+}
+
+/* Where an actor truly is, past the whole units its position holds (pc_analog_st.subunit; the game's position, collision, AI and saves
+ * never read it, the drawn actor does: actor_prepare.c pc_actor_bone_links). Two of the game's moves lose a fraction of a unit
+ * from the whole-unit position, and their fractions are known:
+ * - a carried step (above): the game's step code calls pc_actor_step_applied once it has landed whole; the actor is the remainder
+ *   past its position;
+ * - an eased move (vs_actors_setActorTranslation with a frame count: knockbacks, scripted slides, ledge climbs): the game moves a
+ *   fraction of what is left each tick, truncated to whole units. pc_actor_ease_started notes where it began, what it covers and
+ *   how long; pc_actor_ease_stepped, after each tick, puts the actor where a uniform move would be, if the game is doing what was
+ *   noted (the frames left, and what is left to cover, as they should be), else the record is dropped.
+ * Whenever the actor's position is anything but where a record left it (a teleport, a knockback, a load: another writer) the record
+ * is void, and a fraction is never a whole unit: the drawn position stays within a unit of the game's. */
+/* (pc_analog_st.subunit: saved and rewound with the game's state, so a resumed run draws the actor where the continuous one does.) */
+static struct pc_actor_sub* sub_of(int index) { return index >= 0 && index < ACTORS ? &pc_analog_st.subunit[index] : 0; }
+
+static void sub_set(struct pc_actor_sub* r, const int at[3], const float sub[3])
+{
+    for (int a = 0; a < 3; a++) {
+        r->at[a] = at[a];
+        r->sub[a] = sub[a] > 0.99f ? 0.99f : sub[a] < -0.99f ? -0.99f : sub[a];
+    }
+    r->valid = 1;
+}
+
+void pc_actor_step_applied(int index, int x, int y, int z)
+{
+    struct pc_actor_sub* r = sub_of(index);
+    if (!r)
+        return;
+    r->ease = 0;
+    const int at[3] = { x, y, z };
+    const float sub[3] = { remainders[index][0] / 16777216.0f, 0, remainders[index][1] / 16777216.0f };
+    sub_set(r, at, sub);
+}
+
+void pc_actor_ease_started(int index, const int position[3], const int delta[3], int frames)
+{
+    struct pc_actor_sub* r = sub_of(index);
+    if (!r)
+        return;
+    r->valid = r->ease = 0;
+    if (frames <= 0)
+        return;
+    for (int a = 0; a < 3; a++)
+        r->start[a] = position[a], r->delta[a] = delta[a];
+    r->frames = frames, r->done = 0, r->ease = 1;
+    /* The game's steps (vs_actors_updateMotionAndLookAt): a tick moves by what is left over the ticks left, truncated to whole units. Played
+     * through here, its worst distance from the uniform move: past a unit, the distance drawn is scaled to stay under one (a smooth path
+     * that follows the game's, not one that is held at a unit from it and jumps back). */
+    for (int a = 0; a < 3; a++) {
+        double worst = 0;
+        int left = delta[a], position = 0;
+        for (int tick = 1; tick <= frames && frames <= 4096; tick++) {
+            int step = left / (frames - tick + 1);
+            left -= step, position += step;
+            double dev = fabs((double)delta[a] * tick / frames - position);
+            worst = dev > worst ? dev : worst;
+        }
+        r->gain[a] = worst > 0.98 ? (float)(0.98 / worst) : 1.0f;
+    }
+}
+
+/* After a tick's step of an eased move: position, what is left to cover (the actor's unk34), the frames left (the actor's translationFrames). */
+void pc_actor_ease_stepped(int index, const int position[3], const int left[3], int frames_left)
+{
+    struct pc_actor_sub* r = sub_of(index);
+    if (!r || !r->ease)
+        return;
+    r->valid = 0;
+    int ok = ++r->done == r->frames - frames_left && frames_left >= 0;
+    for (int a = 0; a < 3; a++)
+        ok &= position[a] + left[a] == r->start[a] + r->delta[a];
+    if (!ok || frames_left == 0) {
+        r->ease = 0;
+        return;
+    }
+    float sub[3];
+    for (int a = 0; a < 3; a++)
+        sub[a] = r->gain[a] * (float)((double)r->start[a] + (double)r->delta[a] * r->done / r->frames - position[a]);
+    sub_set(r, position, sub);
+}
+
+/* What each actor's body was last drawn past the game's offset (actor_prepare.c), for the drop shadow and the weapon drawn after it. */
+static struct { int at[3], valid; float fraction[3]; } drawn[PC_ANALOG_ACTORS];
+void pc_actor_drawn_note(int slot, const int at[3], const float fraction[3])
+{
+    if (slot < 0 || slot >= ACTORS)
+        return;
+    drawn[slot].valid = at != 0;
+    for (int a = 0; at && a < 3; a++)
+        drawn[slot].at[a] = at[a], drawn[slot].fraction[a] = fraction[a];
+}
+int pc_actor_drawn_get(int slot, const int at[3], float out[3])
+{
+    out[0] = out[1] = out[2] = 0;
+    if (pc_vertex_snap || slot < 0 || slot >= ACTORS || !drawn[slot].valid)
+        return 0;
+    for (int a = 0; a < 3; a++)
+        if (drawn[slot].at[a] != at[a])
+            return 0;
+    out[0] = drawn[slot].fraction[0], out[1] = drawn[slot].fraction[1], out[2] = drawn[slot].fraction[2];
+    return 1;
+}
+
+/* The fraction of a unit actor `index` is drawn past (x, y, z), its game position: zeros when it is where the game says. */
+int pc_actor_subunit_offset(int index, int x, int y, int z, float out[3])
+{
+    const struct pc_actor_sub* r = sub_of(index);
+    out[0] = out[1] = out[2] = 0;
+    if (pc_vertex_snap || !r || !r->valid || r->at[0] != x || r->at[1] != y || r->at[2] != z)
+        return 0;
+    out[0] = r->sub[0], out[1] = r->sub[1], out[2] = r->sub[2];
+    return 1;
 }
 
 /* The nearest of the four tile directions of a facing (0 = -z, 1 = -x, 2 = +z, 3 = +x), given as the game computes it,

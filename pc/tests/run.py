@@ -406,6 +406,9 @@ def suites(args, mode="egl"):
             Suite("analog_move_smoke", [PY, str(TESTS / "analog_move_smoke.py"), "--card", str(args.save)], 300,
                   note="analog movement (stick angle, walk/run, dead zone; off: unchanged) and rumble (actuator "
                        "bytes to the host motors, strength)"),
+            Suite("actor_subunit_smoke", [PY, str(TESTS / "actor_subunit_smoke.py"), "--card", str(args.save)], 300,
+                  note="characters move smoothly: the fraction of a unit the game's whole-unit position loses (a slow walk's 0, 0, 1 steps) is "
+                       "kept beside it and the actor drawn there, never a unit from the game's position; vertex_snap 1 and warps and rewinds as before"),
             Suite("analog_angle_smoke", [PY, str(TESTS / "analog_angle_smoke.py"), "--card", str(args.save)], 300,
                   note="analog movement at odd angles: displacement and facing follow the stick (70, 110, 160, "
                        "200 degrees) to 1.5 degrees (the step's lost fraction carried), walls slide; screenshots"),

@@ -200,9 +200,10 @@ suites = ["@render"]
 
 # ---- vertex positions (the floor snap, the game's camera, room group origins, the world palette and the camera in the vertex stage) ----
 [[rule]]
-paths = ["pc/src/render.*", "pc/src/room_native.c", "pc/src/actor_native.c", "pc/src/vk_render.inc", "pc/shaders/vulkan/native*",
+paths = ["pc/src/render.*", "pc/src/room_native.c", "pc/src/actor_native.c", "pc/src/actor_prepare.c", "pc/src/effect_native.c", "pc/src/dev_state.*",
+         "game/battle/vs_actors_setActorTranslation.zig", "game/battle/vs_actors_updateMotionAndLookAt.zig", "pc/src/vk_render.inc", "pc/shaders/vulkan/native*",
          "game/battle/vs_render_buildCameraViewMatrix.zig", "pc/tools/vertex_jitter.py", "pc/tools/vertex_seams.py"]
-suites = ["vertex_jitter_smoke", "vertex_seams_smoke"]
+suites = ["vertex_jitter_smoke", "vertex_seams_smoke", "actor_subunit_smoke"]
 
 # ---- the present frame header, canary, guards, service and jitter harness ----
 [[rule]]
@@ -615,7 +616,7 @@ paths = ["pc/src/analog_move.c", "pc/src/analog_state.*", "pc/src/boot_sdk.c", "
          "game/common/analog.zig", "game/battle/vs_field_findInteractableGimmickAhead.zig",
          "game/battle/vs_field_refreshAshleyInteractionTile.zig", "game/battle/vs_field_tileInFrontOfActor.zig",
          "game/battle/vs_actors_restoreActorBasePose.zig", "pc/src/pose_blend.c"]
-suites = ["analog_corner_smoke", "analog_turn_smoke", "pose_blend_smoke", "analog_move_smoke", "analog_angle_smoke", "analog_pace_smoke", "analog_interact_smoke", "enemy_free_angle_smoke",
+suites = ["actor_subunit_smoke", "analog_corner_smoke", "analog_turn_smoke", "pose_blend_smoke", "analog_move_smoke", "analog_angle_smoke", "analog_pace_smoke", "analog_interact_smoke", "enemy_free_angle_smoke",
           "analog_sweep_smoke", "input:*", "camera_stick_smoke", "camera_options_smoke"]
 
 [[rule]]
