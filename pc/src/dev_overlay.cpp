@@ -872,9 +872,9 @@ static void graphics_panel()
             }
         }
         {
-            extern int pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus; /* project_settings.cpp */
+            extern int pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text; /* project_settings.cpp */
             extern float pc_ui_glide_curve, pc_ui_glide_max;
-            bool master = pc_interp_ui != 0, hud = pc_interp_ui_hud != 0, menus = pc_interp_ui_menus != 0;
+            bool master = pc_interp_ui != 0, hud = pc_interp_ui_hud != 0, menus = pc_interp_ui_menus != 0, text = pc_interp_ui_text != 0;
             if (ImGui::Checkbox("Classic UI at the display's rate", &master))
                 pc_interp_ui = master;
             if (ImGui::IsItemHovered())
@@ -891,6 +891,11 @@ static void graphics_panel()
                     pc_interp_ui_menus = menus;
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("The classic menus' pointing hand glides between cells at the display's rate. Settings key interp_ui_menus.");
+                ImGui::SameLine();
+                if (ImGui::Checkbox("Text boxes", &text))
+                    pc_interp_ui_text = text;
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Talk bubbles zoom and text windows grow at the display's rate (the text itself still comes at the game's pace).\nSettings key interp_ui_text.");
                 ImGui::SetNextItemWidth(120);
                 ImGui::SliderFloat("Hand glide curve", &pc_ui_glide_curve, 1.0f, 4.0f, "%.1f");
                 if (ImGui::IsItemHovered())

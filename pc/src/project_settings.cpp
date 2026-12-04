@@ -152,12 +152,14 @@ extern "C" int pc_hw_opacity_on(void) __attribute__((weak)); /* hw_registry.c */
  * interp_ui is the master (0 | 1, default 1), interp_ui_hud the battle HUD's (the numbers over the actors: 0 | 1, default 1). Off, the
  * game's own per-frame drawing alone (the picture of every image is the game's frame, held). Read on the game thread when the frame is
  * built: a presenter's items carry their offset to the renderer (draw_items.h pc_frame_present). */
-int pc_interp_ui = 1, pc_interp_ui_hud = 1, pc_interp_ui_menus = 1;
+int pc_interp_ui = 1, pc_interp_ui_hud = 1, pc_interp_ui_menus = 1, pc_interp_ui_text = 1;
 extern "C" int pc_present_hud_on(void) { return pc_interp_ui && pc_interp_ui_hud; }
 /* interp_ui_menus (slice 2): the classic menus' pieces (the pointing hand, windows, rows) at the display's rate, under the master. The hand's glide is
  * data: ui_glide_curve (the exponent of the ease-out: 1 linear) and ui_glide_max (the farthest a hand glides, in game pixels: a longer move jumps). */
 extern "C" int pc_present_menus_on(void) { return pc_interp_ui && pc_interp_ui_menus; }
 float pc_ui_glide_curve = 2.0f, pc_ui_glide_max = 48.0f;
+/* interp_ui_text (slice 3): the text boxes' frames and bands (a talk bubble's zoom, a window's growth), the targeting sphere and the map, under the master. */
+extern "C" int pc_present_text_on(void) { return pc_interp_ui && pc_interp_ui_text; }
 /* ui_phases (0 or 2 to 16, default 0: four for each image a vsync can show: 4 at 60 Hz, 8 at 90 Hz, 12 at 120 to 175 Hz, 16 from 180 Hz): the lists an animated classic element is drawn in per game frame (draw_items.h pc_frame_variants_begin): the
  * images of a game frame are at the nearest of k / ui_phases of the way from the previous frame to this one. The more, the finer a fill or a
  * slide moves between them (the draws cost one more Lua call each, per game frame, while the element changes). */
@@ -166,7 +168,7 @@ extern int pc_hw_active __attribute__((weak));
 extern "C" int pc_window_display_images(void) __attribute__((weak)); /* boot_window.c: images a vsync can show at the display's refresh */
 extern "C" int pc_present_phases(void)
 {
-    if (!(pc_present_hud_on() && pc_hw_interpolate && &pc_hw_active && pc_hw_active))
+    if (!(pc_interp_ui && pc_hw_interpolate && &pc_hw_active && pc_hw_active))
         return 0;
     if (pc_ui_phases > 0)
         return pc_ui_phases;
@@ -784,11 +786,11 @@ int apply_line(const char* line, int* scale, bool now)
             pc_menu_gradient = 1;
         return 1;
     }
-    if (!strcmp(key, "interp_ui") || !strcmp(key, "interp_ui_hud") || !strcmp(key, "interp_ui_menus")) { /* 0 | 1 (or off | on) */
+    if (!strcmp(key, "interp_ui") || !strcmp(key, "interp_ui_hud") || !strcmp(key, "interp_ui_menus") || !strcmp(key, "interp_ui_text")) { /* 0 | 1 (or off | on) */
         char name[32] = "";
         sscanf(rest, "%31s", name);
         int on = !(!strcmp(name, "off") || !strcmp(name, "0") || !strcmp(name, "false"));
-        (!strcmp(key, "interp_ui") ? pc_interp_ui : !strcmp(key, "interp_ui_hud") ? pc_interp_ui_hud : pc_interp_ui_menus) = on;
+        (!strcmp(key, "interp_ui") ? pc_interp_ui : !strcmp(key, "interp_ui_hud") ? pc_interp_ui_hud : !strcmp(key, "interp_ui_menus") ? pc_interp_ui_menus : pc_interp_ui_text) = on;
         return 1;
     }
     if (!strcmp(key, "ui_phases")) { /* 0 (auto) | 2 .. 16 */
@@ -1136,7 +1138,7 @@ extern "C" void pc_settings_write(FILE* f)
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
     fprintf(f, "menu_gradient %s\n", pc_menu_gradient ? "smooth" : "original");
     fprintf(f, "load_screen %s\nload_screen_delay %g\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay);
-    fprintf(f, "interp_ui %d\ninterp_ui_hud %d\ninterp_ui_menus %d\nui_phases %d\n", pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_ui_phases);
+    fprintf(f, "interp_ui %d\ninterp_ui_hud %d\ninterp_ui_menus %d\ninterp_ui_text %d\nui_phases %d\n", pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text, pc_ui_phases);
     fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");
     fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls ? "smart" : "original");
     pc_occlusion_settings_write(f);

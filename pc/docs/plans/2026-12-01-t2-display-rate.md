@@ -1,6 +1,6 @@
 # T2: the classic UI at the display's rate, by native presenters (plan, 2026-12-01, revised with the owner's decisions)
 
-Status: slice 0 (the harness) is done; slice 1 (the battle HUD) has its seam (phase lists) and its first elements (the gauges, the numbers over the actors and MISS, see "Slice 1: the seam" below); slices 2 to 5 are the work. The measurements came from `pc/tools/present_steps.py`, and
+Status: slice 0 (the harness) is done; slice 1 (the battle HUD) has its seam (phase lists) and its first elements (the gauges, the numbers over the actors and MISS, see "Slice 1: the seam" below); slice 2 (the classic menus) is built (hand, rows, scroll); slice 3 has its first piece (the talk bubbles' zoom and the windows' growth, `interp_ui_text`: see "Slice 3: as built") and three open ones (the targeting sphere, the map, the title's cursor) with their findings and the decisions they need; slices 4 and 5 are the work. The measurements came from `pc/tools/present_steps.py`, and
 `pc/tests/display_rate_smoke.py` now records them as the baseline. Ties: `pc/docs/PS1_Ties.md` T2; the earlier line of this plan is
 `pc/docs/plans/2026-11-29-de-ps1-velocity.md` ("T2: logic at its fixed rate, everything else presented at the display's rate";
 "Feel: highest: menus, HUD and effects at the display's rate") and `pc/docs/plans/2026-11-12-t1-renderer-thread.md` (R5).
@@ -67,7 +67,7 @@ to its position) so the attack lands (HP 133 -> 97), and measured the hit below.
 | Targeting sphere (wire, rim region) | `fight`, `battle_mode` (Circle into the sphere) | duty 0.21: 29.8 to 30.4 a second | **30** |
 | Damage and heal digit bouncing over Ashley | `popups` (poison and regen status ticks), classic and modern look | the digit's place changes on 11 to 12 of 55 to 60 images: 28.8 a second, each place held 5 images, in both looks | **30**, even for the modern claim (it draws the game's `bounce`, which moves once per game frame) |
 | MISS pop-up | same label path (style 2, `miss_stroke_smoke.py`), not measured separately | by code, and the digit above (a landed hit's number is the same label path) | 30 |
-| Talk bubble zoom and text (first bubble of the opening) | `dialogue`, `first_bubble` checkpoint | 26 to 28 distinct a second (3D static) | **30** |
+| Talk bubble zoom and text (first bubble of the opening) | `dialogue`, `first_bubble` checkpoint, no card | the bubble's outline (its paper's top-left corner) changes 32.4 a second while it zooms (the 3D behind it is smooth, so the whole picture is not the number: slice 3 measures the outline and the typed ink). The first measurement here ran with the test card, which put the checkpoint on the title's LOAD menu, not the bubble: 26 to 28 | **30** |
 | Title menu cursor | `title` | every moving pixel of the burst is in the 30 class (heat map); the cursor moves once, so no duty to read | 30 (indirect) |
 | Title to New Game fade | `title` (mean luminance per image) | going out, steps every 2 to 3 images (60 a second); after black, every 5 images (30 a second) | **60 then 30** |
 | Risk gauge | `fight`, `battle_mode`: "RISK ZERO" static | not measured moving (no hit) | by code: 30 |
@@ -242,6 +242,44 @@ inputs lifted into a record first (slices 3 and 4) or the renderer's 3D replay. 
 (point 5). The numerals of a gauge hold, which is the rule.
 Proofs: `gauge_present_smoke.py` (drain, appear, empty), `ui_present_smoke.py`, `display_rate_smoke.py`, the classic HUD smokes and
 `classic_parity`, `snapshot_equivalence`, `build_compare --present --interp N` against a main build with the setting off.
+
+### Slice 3: as built (2026-12-04) and what is open
+
+**Done: talk bubbles and text windows** (`interp_ui_text`, default 1; the switch also covers the sphere's, the map's and the title cursor's pieces when they land). rood.classic's
+`M.at.text_frame` and `M.at.text_band` evaluate the box's record between two game frames (the game's own `func_800CB83C` writes the box's place and size per tick, the zoom's
+rsin curve included, and the frame is drawn by the game's `vs_menu_drawTextBoxFrame` on a copy of the box; the band's grown rows likewise): a straight line between the two ticks'
+values, so the in-between images show a zoom the tick's own curve already shaped. Shape, flip and tail that differ from the game frame before give nothing in between (a jump).
+The text is the game's: it is printed only once the box has settled (`state == duration + 1`), per game frame, and holds. The kinds' switches (`interp_ui_hud`, `interp_ui_menus`,
+`interp_ui_text`) are read per kind in `hud_bridge.c` (`phase_kind_on`) under the master (`pc_present_phases`), so `interp_ui_hud 0` no longer turns the menus off. The vector talk
+bubbles (`ui_bubbles vector`) redraw the tick's frame from its geometry (`pc_bubble_frame`): they keep it and get no phases, or the game's polygons of a phase would show beside the
+vector frame (found by looking). A phase's frame is whole pixels (the game's routine places the shape's points as integers); the finer path is the vector bubbles' 16.16 rectangle
+(`pc_bubble_rect`), left for an owner decision below.
+Measured (144 Hz, `present_steps.py dialogue`, no card): the bubble's outline 32.4 a second before, 144.0 after; the typed text 36 a second, the game's pace (`display_rate_smoke`'s rows
+`bubble` SMOOTH and `ink` GAME). Proof: `text_present_smoke.py` (the game's memory the same, before and after the move every image the game's, the image at a game frame the game's,
+only the bubble's box differs, the outline changes on most images, off it only at the game's frames; interpolation off: every whole image the same), `build_compare --menus dialogue
+--present --interp 3` with `interp_ui_text 0` against main: 0 of 154 frames differ; `--states --menus dialogue,title`: images equal, drawing stream equal.
+
+**Open, with what was found** (each needs a decision before more work):
+
+- **The targeting sphere's wire.** Not an element: `vs_battle_drawSphereVolumeWireframe` (58350.s, hand-written, no C body) transforms the shape's 50 points (`D_800EB9B8` block: shape
+  type, angle, scale bytes, origin; the points built by `func_800C0700` / `func_800C0758`'s trig basis and a `phase`) through the GTE and emits one line packet per segment
+  (`func_800C0990`, 573B8.c) into the frame's table. Nothing is lifted: the line packets carry screen points and a depth, no world point, and the renderer's in-between only moves
+  triangles that have one (`has_world`: depth-bearing 3D triangles, and elements with an actor's point). What moves at 30 a second is the shape's own animation (open and close scale,
+  the rotating phase, the target's move) plus the camera. Options: (a) a record per sphere (shape, scale, angle, origin, phase, colour) at each tick and a claim whose `at` lerps it and
+  re-emits the wire (needs the asm's point generation and projection in Lua or C, exact at the tick: new kind, hook in the caller, ~3 to 4 days); (b) lines with world points for
+  the renderer's replay (the lines' endpoints inverse-projected as the triangles are; follows the camera only, the sphere's own animation stays stepped, ~1 to 2 days); (c) leave it
+  (it is on screen only while aiming). Owner's choice.
+- **The map (MENU5).** The rooms' polygons and lines are projected by the GTE from MENU5's own camera (`_setCamera`: yaw, pitch, distance, pan; `_cameraView`) and drawn in the menu's
+  layer, which the draw walk treats as 2D whatever its vertices (`front`, boot_runtime.c): no depth, no world point, so the renderer's replay never moves them. Registering MENU5's
+  camera as the scene's (`pc_scene_camera`) changed nothing (tried: the polygons are 2D). Making them world-bearing needs a layer flag the menus' map draw can unset for its rooms (renderer
+  side, the interaction with the 2D anchor/edge rules to be checked) or a record of the camera (yaw, pitch, distance, pan: all in MENU5's statics) and a claim that re-draws the rooms
+  from the lerped camera (the rooms' vertex lists are in the room data; the draw is MENU5's `_renderRoom`, which would run again per phase on its own copy). Measured now: open, scroll
+  and zoom 31 a second (`present_steps.py map_screen`); `display_rate_smoke` has no map row yet.
+- **The title's cursor.** The title's first menu (NEW GAME / LOAD) is drawn by TITLE's own code with no claim (no element is drawn there: `hud stats` empty), so its hand is a new
+  kind and a hook (like the command list's hand in slice 2, a half day) and then `M.at.menu_cursor` applies; the file menu copy at the title (LOAD) has claims already. Not done: no
+  other piece depended on it.
+- **The in-between of a vector bubble.** With `ui_bubbles vector` the zoom still steps. The vector path takes the rectangle at 16.16 from `pc_bubble_rect` once per tick; giving each phase its
+  own rectangle (and not muting the shape report) would make that look smooth too and subpixel. Optional.
 
 ## 5. Measuring again
 

@@ -499,6 +499,21 @@ static int phase_list __attribute__((section(".data.rood_host"))); /* a phase li
  * renderer draws, for each image, the one list its time is nearest. */
 extern int pc_present_phases(void) __attribute__((weak));
 extern int pc_present_menus_on(void) __attribute__((weak));
+extern int pc_present_hud_on(void) __attribute__((weak));
+extern int pc_present_text_on(void) __attribute__((weak));
+extern int pc_ui_bubbles __attribute__((weak)); /* ui_bubbles.c: 1 vector (the bubbles' frames redrawn from the tick's geometry) */
+/* A kind's own switch (settings interp_ui_hud, interp_ui_menus, interp_ui_text, under the master interp_ui that pc_present_phases reads). */
+static int phase_kind_on(int kind)
+{
+    if (kind >= PC_HUD_MENU_BACKGROUND)
+        return !pc_present_menus_on || pc_present_menus_on();
+    if (kind == PC_HUD_TEXT_FRAME && &pc_ui_bubbles && pc_ui_bubbles) /* (the vector bubbles redraw the tick's frame: the game's polygons of a phase would show beside it) */
+        return 0;
+    if (kind == PC_HUD_TEXT_FRAME || kind == PC_HUD_TEXT_BAND || kind == PC_HUD_BOX_TEXT || kind == PC_HUD_IMAGE || kind == PC_HUD_TARGET_ROW
+        || kind == PC_HUD_TARGET_LINE || kind == PC_HUD_TARGET_MARKER)
+        return !pc_present_text_on || pc_present_text_on();
+    return !pc_present_hud_on || pc_present_hud_on();
+}
 static void classic_phases(int kind, int anchor)
 {
     static u_long arena[4096] __attribute__((section(".data.rood_host")));
@@ -507,7 +522,7 @@ static void classic_phases(int kind, int anchor)
     short prev[3], now[3];
     if (phases < 2 || !pc_hud_classic_phased || !pc_hud_classic_phased() || shown_end <= shown_first)
         return;
-    if (kind >= PC_HUD_MENU_BACKGROUND && pc_present_menus_on && !pc_present_menus_on()) /* (the classic menus' own switch: interp_ui_menus) */
+    if (!phase_kind_on(kind)) /* (the kind's own switch) */
         return;
     cost = pc_frame_variants_cost_begin();
     element = pc_frame_variants_begin(shown_first, shown_end, phases);

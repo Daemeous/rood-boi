@@ -59,8 +59,8 @@ EXPECT = [
     ("popups", "classic heal digit", "", "SMOOTH", "moves_per_second"),
     # Title and a talk bubble (slice 3; the title's fade is slice 4)
     ("title", "title cursor", "all", "GAME"),
-    ("dialogue", "bubble zoom in", "all", "GAME"),
-    ("dialogue", "bubble text", "all", "GAME"),
+    ("dialogue", "bubble zoom in", "bubble", "SMOOTH", "moves_per_second"),  # slice 3 (text boxes): the bubble's outline moves on every image while it zooms (was GAME, 32)
+    ("dialogue", "bubble text", "ink", "GAME"),  # the typewriter stays the game's: the text comes at the game's frames
     # A landed attack (zone 9 room 18's Zombie in front of Ashley): the number's bounce and the badge step (slice 1); the picture
     # (camera, bodies) is smooth; the sparks are not stepped at the game's rate (native particles at the display's, some fixed layers
     # mixed in: slice 5 measures them one by one)

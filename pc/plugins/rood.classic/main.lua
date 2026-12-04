@@ -1114,12 +1114,36 @@ M.draw.text_frame = function(e, d)
   d.frame(e.box_x + t.place.dx, e.box_y + t.place.dy, e.box_w, e.box_h, frame)
 end
 
+-- The frame one game frame on (a claim's `at`): a talk bubble zooming or a window growing is the box's place and size at each game frame, a straight
+-- line between the two (the game's own curve is the tick's values; each tick's picture is the game's). A box that is another shape, flip or tail
+-- than a game frame before is not the same piece (nothing in between); the frame's pieces are the game's own routine's on the box at that moment.
+local at_frame = {}
+M.at.text_frame = function(a, b, t)
+  if a.box ~= b.box or a.shape ~= b.shape or a.flip ~= b.flip or a.tail ~= b.tail then return nil end
+  local e = at_frame
+  e.box, e.shape, e.flip, e.tail = b.box, b.shape, b.flip, b.tail
+  e.box_x, e.box_y = round(a.box_x + (b.box_x - a.box_x) * t), round(a.box_y + (b.box_y - a.box_y) * t)
+  e.box_w, e.box_h = round(a.box_w + (b.box_w - a.box_w) * t), round(a.box_h + (b.box_h - a.box_h) * t)
+  return e
+end
+
 -- text_band: func_800CD158 for the box as the game set it this frame.
 local band = {}
 M.draw.text_band = function(e, d)
   band.top, band.edge, band.lines, band.settled, band.icon = e.top, e.edge, e.lines, e.settled, e.icon
   d.anchor(anch(look.text_band.place.anchor))
   d.band(e.box, band)
+end
+
+-- The band one game frame on: the rows it has grown (edge) a straight line between the two game frames'; which edge, the lines, the icon and
+-- whether it has settled (it opens its icon at the game frame it settles in) are the earlier game frame's until the next one.
+local at_band = {}
+M.at.text_band = function(a, b, t)
+  if a.box ~= b.box or a.top ~= b.top or a.edge == b.edge then return nil end
+  local e = at_band
+  e.box, e.top, e.lines, e.settled, e.icon = a.box, a.top, a.lines, a.settled, a.icon
+  e.edge = round(a.edge + (b.edge - a.edge) * t)
+  return e
 end
 
 -- box_text: e.glyphs, 6 integers a glyph (code, font table, style, x, y, brightness) in the order the printer set

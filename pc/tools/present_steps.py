@@ -160,7 +160,10 @@ class Run:
         (d / "settings.cfg").write_text("render_thread 2\npresent_pacing 1\naa off\nscreen_copy native\n"
                                         f"ui_menus {ui_menus}\ninterpolate {int(interp)}\n" + settings + extra + "\n")
         copy = d / "card1.mcd"
-        shutil.copyfile(card, copy)
+        if card is None:  # no card: the title's cursor rests on New Game (the opening's checkpoints)
+            copy.write_bytes(b"")
+        else:
+            shutil.copyfile(card, copy)
         env = {"ROOD_SETTINGS": str(d / "settings.cfg"), "ROOD_AUDIO": "none", "ROOD_GI": "0", "ROOD_PRESENT_SIM_HZ": str(hz),
                "ROOD_OUT": str(d),
                # nothing of this machine's: the lights, prefabs, plugins and baked maps change the picture (run.py isolates them the same way)
@@ -173,7 +176,7 @@ class Run:
         self.g = self.game
         self.regions = None
 
-    def measure(self, label, action, regions=None, count=COUNT, before=None):
+    def measure(self, label, action, regions=None, count=COUNT, before=None, keep=False):
         if not self.interp:
             count = count // 2  # one image a field without in-betweens (59.94 a second whatever the display)
         if before:
@@ -182,7 +185,7 @@ class Run:
         res, cls, rate = analyse(frames, self.hz if self.interp else FIELD_HZ, regions or self.regions or REGIONS)
         heatmap(frames[-1], cls, self.dir / f"heat-{label.replace(' ', '_')}.png")
         self.results[label] = res
-        return res
+        return frames if keep else res
 
     def close(self):
         self.g.close()
@@ -357,6 +360,46 @@ def track_mask(frames, box, hz, colour, min_pixels=6):
     return changed, len(pairs), round(changed / max(len(pairs), 1) * hz, 1)
 
 
+def track_bbox(frames, box, hz, colour, min_pixels=200):
+    """How a shape's outline (the top-left corner of the bounding box of the pixels of `colour` inside `box`: a talk bubble's paper; its
+    other sides run into the picture's other greys) moves: the images where it differs from the image before, over the pairs between its
+    first and last change, as a rate. Returns the result dict."""
+    seq = []
+    for f in frames:
+        h, w, _ = f.shape
+        c = f[int(box[1] * h):int(box[3] * h), int(box[0] * w):int(box[2] * w)].astype(int)
+        ys, xs = np.nonzero(colour(c))
+        seq.append((int(xs.min()), int(ys.min())) if len(ys) >= min_pixels else None)
+    pairs = [(i, a != b) for i, (a, b) in enumerate(zip(seq, seq[1:])) if a and b]
+    changes = [i for i, c in pairs if c]
+    if len(changes) < 2:
+        return {"images_with_shape": sum(1 for x in seq if x), "moves": len(changes)}
+    span = changes[-1] - changes[0] + 1
+    inside = [c for i, c in pairs if changes[0] <= i <= changes[-1]]
+    return {"images_with_shape": sum(1 for x in seq if x), "moves": len(changes), "span_pairs": span,
+            "moves_per_second": round(sum(inside) / span * hz, 1)}
+
+
+def paper(c):
+    """A talk bubble's paper: light grey (the room's stone and the windows are warm and dark)."""
+    return ((c.max(axis=2) - c.min(axis=2)) < 14) & (c.min(axis=2) > 150)
+
+
+def track_ink(frames, box, hz):
+    """How often a talk bubble's text changes (ink: the dark pixels of `box`, a part of the settled bubble where its first line is
+    typed): the image pairs where the ink differs (at least 3 pixels), over the pairs between its first and last change, as a rate."""
+    masks = []
+    for f in frames:
+        h, w, _ = f.shape
+        masks.append(f[int(box[1] * h):int(box[3] * h), int(box[0] * w):int(box[2] * w)].astype(int).max(axis=2) < 100)
+    changed = [int((a != b).sum() >= 3) for a, b in zip(masks, masks[1:])]
+    at = [i for i, c in enumerate(changed) if c]
+    if len(at) < 2:
+        return {"changes": len(at)}
+    span = at[-1] - at[0] + 1
+    return {"changes": len(at), "span_pairs": span, "per_second": round(len(at) / span * hz, 1)}
+
+
 POPUP_LOOKS = (0, 1)  # the looks the pop-up scene plays (classic, modern); display_rate_smoke plays the classic one
 
 
@@ -452,12 +495,14 @@ def title(out, card, hz, interp):
 @scene
 def dialogue(out, card, hz, interp):
     """The opening's first talk bubble zooming in and its text."""
-    r = Run(out, card, hz, interp, checkpoint="first_bubble", tag="dialogue" + ("" if interp else "_c"))
+    r = Run(out, None, hz, interp, checkpoint="first_bubble", tag="dialogue" + ("" if interp else "_c"))
     try:
         g = r.g
-        r.measure("bubble zoom in", lambda: g.run(60), count=COUNT)
-        r.measure("bubble text", lambda: g.run(60), count=COUNT)
-        r.measure("bubble text 2", lambda: g.run(60), count=COUNT)
+        for label in ("bubble zoom in", "bubble text", "bubble text 2"):
+            frames = r.measure(label, lambda: g.run(60), count=COUNT, keep=True)
+            rate = hz if interp else FIELD_HZ
+            r.results[label]["bubble"] = track_bbox(frames, (0.1, 0.05, 0.9, 0.7), rate, paper)
+            r.results[label]["ink"] = track_ink(frames, (0.22, 0.18, 0.62, 0.26), rate)
     except Exception:
         import traceback
         traceback.print_exc()
