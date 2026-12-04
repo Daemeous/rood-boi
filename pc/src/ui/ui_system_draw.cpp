@@ -516,7 +516,7 @@ void draw_system(const Frame& f, const ui::Theme& t, float top, float dt, bool f
         if (row_hit)
             m.hit(PC_UI_MOUSE_SETTING, i, cx, ry, cx + cw, ry + ROW_H);
         if (r.kind == PC_UI_SET_HEADER || r.kind == PC_UI_SET_NOTE) { // a page's section title or help line
-            std::string line = fit(f, fonts.name, r.kind == PC_UI_SET_HEADER ? 17 : 14, r.label, x1 - x0);
+            std::string line = fit(f, fonts.name, r.kind == PC_UI_SET_HEADER ? 17 : 14, r.kind == PC_UI_SET_NOTE && r.help[0] ? r.help : r.label, x1 - x0);
             if (r.kind == PC_UI_SET_HEADER)
                 uidraw::label(f, t, x0, cy - 6, line.c_str(), t.gold);
             else

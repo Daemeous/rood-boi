@@ -307,6 +307,14 @@ def main():
         o = wait("page")
         check(o["rows"][0]["kind"] == "header" and o["focus_id"] == "plugin:test.menu/fast",
               f"Tweaks: the header skipped, focus on Fast ({o['focus_id']})")
+        # a note is a row the cursor reaches, its text whole in the information box (it was a dim line over
+        # nothing, cut with ".." and never read in full)
+        note = next(r for r in o["rows"] if r["kind"] == "note")
+        page_to(note["id"])
+        check(opt()["info"] == "Changes apply at once.",
+              f"a note row: the cursor reaches it, the information box reads it whole ({opt()['info']!r})")
+        check(note["enabled"], f"a note row is drawn lit, not as the disabled colour ({note})")
+        page_to("plugin:test.menu/fast")
         fast = row(o, "plugin:test.menu/fast")["value"]
         press("circle")
         o = wait("page")

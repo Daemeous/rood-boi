@@ -923,6 +923,24 @@ def check_label_render(game, work):
     check(5.5 <= height <= 8.0, f"label HP: lettering {height:.1f} PS1 pixels tall (the original's 7)")
 
 
+def check_material_render(game, work):
+    """The item lists' material letters (7 x 7: W L B I H S D at (216 + 8 column, 200 + 8 row), the info
+    style): each drawn from the font with its lettering whole, inside the box's outline (top and bottom
+    included: it was once fitted to the 7 rows of the original's ink and cut there)."""
+    factor = 8
+    for i, letter in enumerate("WLBIHSD"):
+        u, v = 216 + i // 3 * 8, 200 + i % 3 * 8
+        texels = render(game, work, (UI_PAGE, (223 << 6) | (912 >> 4), u, v, u + 6, v + 6), factor)
+        if not check(texels is not None, f"material {letter}: drawn from the font"):
+            continue
+        ys, xs = np.where(bright(texels))
+        edge = factor // 2
+        check(len(ys) > 0 and ys.min() >= edge and ys.max() < texels.shape[0] - edge
+              and xs.min() >= edge and xs.max() < texels.shape[1] - edge,
+              f"material {letter}: the lettering stays inside the box's outline "
+              f"(rows {ys.min() / factor:.2f}..{(ys.max() + 1) / factor:.2f} of 7)")
+
+
 BATTLE_PAGE = 0x17  # the battle page (448, 256), 4-bit
 CLUT_CROSS = (220 << 6) | (976 >> 4)  # the L2 shortcut cross's labels and dots
 CROSS_WORDS = {"ITEMS", "DEFENSE", "CHAIN"}  # Break Arts may be locked on the card's save
@@ -1079,6 +1097,7 @@ def run_save(work, card, shots):
             check_digit_shapes(game, work)
             check_label_render(game, work)
             check_colon_render(game, work)
+            check_material_render(game, work)
             check_cross(game, work, shots)
             game.press("triangle", vsyncs=3, settle=60)
             game.press("circle", vsyncs=3, settle=60)

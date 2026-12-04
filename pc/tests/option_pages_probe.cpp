@@ -445,7 +445,7 @@ static void rows_of_every_form()
     CHECK(r.catalog == -1 && !r.row.enabled && r.row.reason[0] && same(r.row.label, "Speed")
         && r.row.kind == PC_UI_SET_INFO);
     CHECK(pc_option_page_row(main_page, PC_UI_WHERE_ALL, 4, &r));
-    CHECK(r.row.kind == PC_UI_SET_NOTE && same(r.row.label, "Restart to apply.") && !r.row.enabled);
+    CHECK(r.row.kind == PC_UI_SET_NOTE && same(r.row.label, "Restart to apply.") && r.row.enabled); // a note is a row the cursor reaches
     CHECK(pc_option_page_row(main_page, PC_UI_WHERE_ALL, 5, &r));
     // a core action (option_actions.h): its own label and help unless the row gives them; greyed with its reason
     CHECK(r.form == PC_OPT_ACTION && r.row.kind == PC_UI_SET_ACTION && same(r.row.label, "Save")

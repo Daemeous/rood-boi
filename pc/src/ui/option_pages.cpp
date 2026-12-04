@@ -348,7 +348,7 @@ void fill(const Page* p, const RowDef& d, int catalog, pc_option_row* out)
         r.label = d.label.c_str();
         r.kind = d.form == PC_OPT_HEADER ? PC_UI_SET_HEADER : PC_UI_SET_NOTE;
         r.index = r.button = -1;
-        r.enabled = 0; // not selectable
+        r.enabled = d.form == PC_OPT_NOTE; // a note is a row the cursor reaches (its help is its text); a header is not
         break;
     }
     if (d.has_label && d.form != PC_OPT_HEADER && d.form != PC_OPT_NOTE)

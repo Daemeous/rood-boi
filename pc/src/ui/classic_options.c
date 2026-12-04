@@ -341,7 +341,8 @@ static int row_info(int abs, pc_option_row* out)
     return pc_option_page_row(page_index(), PC_UI_WHERE_CLASSIC, abs, out);
 }
 
-static int selectable_kind(int kind) { return kind != PC_UI_SET_HEADER && kind != PC_UI_SET_NOTE; }
+/* (a note is a row like the others: the cursor reaches it and the information box reads its text whole) */
+static int selectable_kind(int kind) { return kind != PC_UI_SET_HEADER; }
 
 /* The rows from the page model; the focus kept by id. 0: the page is gone. */
 static int rebuild(void)
@@ -403,6 +404,7 @@ static int label_room(int kind)
     switch (kind) {
     case PC_UI_SET_ACTION:
     case PC_UI_SET_HEADER:
+    case PC_UI_SET_NOTE: /* (no value beside it) */
         room = style(PC_STYLE_ROW_W) - 12;
         break;
     case PC_UI_SET_LINK:
@@ -414,22 +416,36 @@ static int label_room(int kind)
     }
     return room > 320 - style(PC_STYLE_ROW_X) - 12 ? 320 - style(PC_STYLE_ROW_X) - 12 : room;
 }
-/* The label wider than its room (the classic screen cuts it). */
+/* Where a binding's or an info row's value starts in a window at row_x whose values end at `right`:
+ * the value column, or, for a value wider than it, as far left as the label leaves room (the label's
+ * pen starts 6 in; 8 between them), right-aligned; it is cut only past that. */
+static int value_start(const pc_option_row* r, int row_x, int right)
+{
+    int x = row_x + style(PC_STYLE_VALUE_X), tw = text_width(r->row.value),
+        lo = row_x + 6 + text_width(r->row.label ? r->row.label : "") + 8;
+    if (tw <= right - x)
+        return x;
+    return right - tw > lo ? right - tw : lo < x ? lo : x;
+}
+/* The label wider than its room, or a binding's or info row's value wider than the room the label
+ * leaves it, in the window at rest (the classic screen cuts it). */
 static int label_cut(const pc_option_row* r)
 {
     u_char g[TEXT];
-    if (r->row.kind == PC_UI_SET_NOTE)
-        return 0;
-    return width_of(g, encode(r->row.label, g, sizeof g, style(PC_STYLE_UPPERCASE))) > label_room(r->row.kind);
+    if (width_of(g, encode(r->row.label, g, sizeof g, style(PC_STYLE_UPPERCASE))) > label_room(r->row.kind))
+        return 1;
+    if (r->row.kind == PC_UI_SET_BINDING || r->row.kind == PC_UI_SET_INFO) {
+        int row_x = style(PC_STYLE_ROW_X), right = row_x + style(PC_STYLE_ROW_W) - 6;
+        if (right > 316)
+            right = 316;
+        return text_width(r->row.value) > right - value_start(r, row_x, right);
+    }
+    return 0;
 }
 static void row_label(const pc_option_row* r, u_char* g, int cap)
 {
     int n;
     const char* text = r->row.label ? r->row.label : "";
-    if (r->row.kind == PC_UI_SET_NOTE) { /* drawn by draw_values (wider than a window's label) */
-        g[0] = GLYPH_END;
-        return;
-    }
     n = encode(text, g, cap - 3, style(PC_STYLE_UPPERCASE));
     n = fit(g, n, label_room(r->row.kind), text);
     g[n < 30 ? n : 30] = GLYPH_END; /* a window holds 31 glyphs */
@@ -448,7 +464,7 @@ static void place(int i, int x, int slide)
     }
     row_label(&r, label, sizeof label);
     item = vs_battle_setMenuItem(ROW_BASE + i, x, row_y(i),
-        r.row.kind == PC_UI_SET_NOTE ? 0 : style(PC_STYLE_ROW_W), 0, (char*)label);
+        style(PC_STYLE_ROW_W), 0, (char*)label);
     if (slide) {
         item->state = menuItemStateSlideX;
         item->targetPosition0 = style(PC_STYLE_ROW_X);
@@ -527,11 +543,8 @@ static void draw_values(void)
         if (right > 316 + item->x - style(PC_STYLE_ROW_X))
             right = 316 + item->x - style(PC_STYLE_ROW_X);
         c = r.row.enabled ? style(PC_STYLE_LIT) : 3;
-        /* the edge its row holds (menu_edges.h); a note has no bar (its row is 0 wide): the column's */
-        int column = style(PC_STYLE_ROW_X);
-        int edge = r.row.kind == PC_UI_SET_NOTE
-                       ? pc_menu_edges_held() ? pc_menu_edge_of(column, column + style(PC_STYLE_ROW_W)) : PC_MENU_EDGE_GAME
-                       : pc_menu_row_edge(ROW_BASE + i, item);
+        /* the edge its row holds (menu_edges.h) */
+        int edge = pc_menu_row_edge(ROW_BASE + i, item);
         /* PC_CLASSIC (classic_hook.h): the row's value as drawn below, from what it is drawn from */
         pc_classic_option_value value = { abs, r.row.kind, r.row.enabled, abs == S.cursor && r.row.enabled,
             r.row.index, x, right, c, r.row.enabled ? style(PC_STYLE_OTHER) : 3, style(PC_STYLE_TOGGLE_GAP),
@@ -580,17 +593,12 @@ static void draw_values(void)
         }
         case PC_UI_SET_BINDING:
         case PC_UI_SET_INFO:
+            value.x = x = value_start(&r, item->x, right);
             draw_text(r.row.value, x, y, r.row.enabled ? 0 : 3, right - x);
             break;
         case PC_UI_SET_LINK:
             draw_text(">", right - text_width(">"), y, r.row.enabled && r.link >= 0 ? 0 : 3, 0);
             break;
-        case PC_UI_SET_NOTE: { /* a line of help: as written (the info box's case), dim */
-            u_char g[TEXT];
-            int n = encode(r.row.label, g, sizeof g - 3, 0);
-            draw_glyphs(g, fit(g, n, right - item->x - 6, NULL), item->x + 6, y, 3);
-            break;
-        }
         default:
             break;
         }

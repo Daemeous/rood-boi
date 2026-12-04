@@ -1333,6 +1333,23 @@ int pc_ui_text_render(pc_tex_view view, unsigned tpage, unsigned clut, int u0, i
             base = (box[1] + box[3]) * 0.5f + (f->top + f->bottom) * 0.5f * s;
         else /* on the original's baseline: its ink's foot, as the figures beside it */
             base = (float)box[3] + f->bottom * s;
+        if (st->outline) {
+            /* The outline's rows stay inside the box too: the material
+             * letter's original ink (threshold 2) spans all 7 rows, so
+             * fitted to it alone the letter touched both edges and lost
+             * its outline (a letter cut top and bottom). */
+            float room_v = fmaxf((float)g.box_h - 2.0f * edge, 1.0f);
+            if (tall * s > room_v && tall > 0) {
+                s = room_v / tall;
+                sx = s * st->stretch;
+                if ((f->x1 - f->x0) * sx > room)
+                    sx = room / (f->x1 - f->x0);
+                sd = s;
+            }
+            float lowest = (float)g.box_h - edge + f->bottom * s, highest = edge + f->top * s;
+            if (highest <= lowest)
+                base = fminf(fmaxf(base, highest), lowest);
+        }
     }
     float cx_t = (box[0] + box[2]) * 0.5f, cx_s = (f->x0 + f->x1) * 0.5f;
     if (st->outline) { /* the ink keeps its outline's room from the box's edges (neighbours overlap them) */

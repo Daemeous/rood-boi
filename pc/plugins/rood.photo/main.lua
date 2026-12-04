@@ -41,7 +41,7 @@ M.page = rood.menu.page {
   rows = {
     SET.scale, SET.speed, SET.invert, SET.music, SET.grid,
     { setting = "bind_photo" },
-    { help = "In the photo mode: L1 / R1 change the tab, the D-pad the rows and values; Circle takes a photo, "
+    { label = "In the photo mode", help = "In the photo mode: L1 / R1 change the tab, the D-pad the rows and values; Circle takes a photo, "
       .. "Cross leaves, Triangle hides the card, Square resets a row. The sticks move and turn the camera, "
       .. "L2 / R2 lower and raise it." },
   },
