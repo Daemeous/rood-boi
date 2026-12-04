@@ -974,6 +974,26 @@ same texels, a mirrored face) holds the one baked last; and the maps are keyed b
 page it was loaded into: the same character loaded at another page is another hash with the same texture keys, so a model needs
 its own export and import per hash (two copies of one girl seen in the Undercity, `dfcf8792` at page 18 and `266d0792` at page 10, with the same 194 texture keys).
 
+### Subdividing a model: a preview of hard-edged sub-d
+
+`pc/tools/blender/subdivide_preview.py` shows how a model would look subdivided with its hard edges and corners kept, body part by body part.
+Blender's glTF importer drops the part ids the export keeps (`extras.triangles[].group` in `paint.gltf`), so the script reads the file
+itself, welds the corners that coincide (the splits at UV seams), and builds the model three ways: the original, welded inside each part
+only (`per_part`: a joint is two surfaces), and welded across parts (`welded_whole`: one skin). The last two get the geometry-nodes group
+`SubdPreview`: every edge whose angle is over `Crease Angle` is creased fully, then Subdivision Surface (UV smooth keeps boundaries, boundary
+keeps corners, limit surface on), shaded smooth except across the creased edges. Its inputs are Crease Angle (degrees), Level and Merge Distance.
+
+```
+python3 pc/tools/model_blender.py export --game pc/build/boot/rpc-live.sock --model studio
+blender -b -P pc/tools/blender/subdivide_preview.py -- pc/build/model_blender/studio [--out DIR] [--crease 40] [--levels 1,2] [--creases 30,40,60]
+```
+
+`--out` (default `pc/build/subdivide_preview`) gets `subdivide_preview.blend` (the three objects side by side with the modifier: open it and
+change the inputs) and the sheets `sheet_modes.png` (original, per part, welded), `sheet_crease.png` (per part and welded at each of
+`--creases`) and `sheet_levels.png` (each of `--levels`). `--cell` sets the resolution, `--yaw` the turn, `--no-render` writes only the .blend.
+`pc/tools/blender/standin_figure.py OUT_DIR` writes an original stand-in figure in the export's format to try it on
+(`pc/tests/subdivide_preview_test.py` does, and is skipped without Blender).
+
 ### Metal and roughness from the colours: an optional seed, off by default
 
 `room_blender.json` `metal.enabled` is false: maps are painted in a painter (next section). Set it true to seed `import` with this guess.
