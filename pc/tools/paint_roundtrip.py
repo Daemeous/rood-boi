@@ -107,7 +107,7 @@ def catalog_files(user=None):
 
 def load_catalog(files):
     """({id: raw preset or entry}, [raw entries in the game's order]) of catalog files (a missing or unreadable one is empty)."""
-    byid, entries = {}, []
+    byid, entries, at = {}, [], {}  # (at: an id's place in entries, so a later file's entry replaces it in place)
     for path in files:
         try:
             data = json.loads(pathlib.Path(path).read_text())
@@ -116,8 +116,9 @@ def load_catalog(files):
         for name, preset in (data.get("presets") or {}).items():
             byid[name] = preset
         for e in data.get("entries") or []:
-            old = next((i for i, x in enumerate(entries) if x.get("id") == e.get("id")), None)
+            old = at.get(e.get("id"))
             if old is None:
+                at[e.get("id")] = len(entries)
                 entries.append(e)
             else:
                 entries[old] = e

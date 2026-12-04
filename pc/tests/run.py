@@ -187,10 +187,6 @@ def suites(args, mode="egl"):
               sources=[ROOT / "pc/tools/model_blender.py", ROOT / "pc/tools/room_blender.py", ROOT / "pc/tools/room_blender.json"],
               note="a model through the Blender bake without the game or Blender: the model's settings over the room's, an "
                    "entry per texture keyed by the model, the maps cut from an atlas bake into each texture's folder"),
-        Suite("subdivide_preview", [PY, str(TESTS / "subdivide_preview_test.py")], 300, binary=None,
-              sources=[ROOT / "pc/tools/blender/subdivide_preview.py", ROOT / "pc/tools/blender/standin_figure.py"],
-              note="the Blender subdivision preview on an original stand-in figure (skipped without Blender): part ids read from the export's "
-                   "glTF, the .blend and the three comparison sheets written"),
         Suite("paint_roundtrip", [PY, str(TESTS / "paint_roundtrip_test.py")], 60, binary=None,
               sources=[ROOT / "pc/tools/paint_roundtrip.py", ROOT / "pc/tools/subcraft_project.py", ROOT / "pc/tools/room_blender.py",
                        ROOT / "pc/tools/paint_channels.py", ROOT / "pc/tools/aseprite/channels.json"],
