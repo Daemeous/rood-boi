@@ -444,12 +444,16 @@ def popups(out, card, hz, interp):
     return results
 
 
+MAP_LOOKS = (0, 1)  # (the classic look and the modern Map frame; display_rate_smoke: the classic)
+
+
 @scene
 def map_screen(out, card, hz, interp):
-    """The Map command of the field menu: the game's own (classic) and the modern Map frame; scrolling the map and the cursor."""
+    """The Map command of the field menu: the game's own (classic) and the modern Map frame; scrolling the map, rotating it, zooming it and the next room
+    (the classic rooms are drawn from a camera by the map_rooms claim, interp_ui_map; PRESENT_STEPS_SETTINGS="interp_ui_map 0" is today's)."""
     from menu_nav import top_command, MAP_COMMAND
     results = {}
-    for look in (0, 1):
+    for look in MAP_LOOKS:
         r = Run(out, card, hz, interp, ui_menus=look, tag=f"map_{look}" + ("" if interp else "_c"))
         r.regions = {"left": LEFT, "centre": CENTRE, "right": RIGHT, "top": TOP, "bottom": BOTTOM}
         name = "modern" if look else "classic"
@@ -466,7 +470,11 @@ def map_screen(out, card, hz, interp):
             g.run(40)
             r.measure(f"{name} map rest", lambda: g.run(60))
             r.measure(f"{name} map scroll", lambda: (g.call("input", buttons=["right"], vsyncs=40), g.run(60)))
-            r.measure(f"{name} map zoom", lambda: (g.call("input", buttons=["r1"], vsyncs=20), g.run(60)))
+            g.call("input", buttons=["left"], vsyncs=40)
+            g.run(60)
+            r.measure(f"{name} map rotate", lambda: (g.call("input", buttons=["l2", "right"], vsyncs=30), g.run(60)))
+            r.measure(f"{name} map zoom", lambda: (g.call("input", buttons=["r2", "up"], vsyncs=12), g.run(60)))
+            r.measure(f"{name} map room", lambda: (g.call("input", buttons=["r1"], vsyncs=3), g.run(60)))
         except Exception:
             import traceback
             traceback.print_exc()

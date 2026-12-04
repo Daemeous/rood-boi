@@ -934,6 +934,29 @@ int api_menu_row(lua_State* L)
     return 1;
 }
 
+// d.map_rooms(yaw, pitch, distance, gx, gy[, dx, dy, dz]): classic only (map_rooms'): the map's rooms by MENU5's own draw (4D8.c) from this camera:
+// the yaw and pitch (game angles, 4096 a turn), the distance, the screen pan (gx, gy), and the world shift (dx, dy, dz) the room vertices are put
+// at past where they are now (the centring's steps between the two game frames, as the record's px, py, pz differ).
+int api_map_rooms(lua_State* L)
+{
+    const char* fn = "rood.draw.map_rooms";
+    lua_Integer v[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+    for (int i = 0; i < 8; ++i) {
+        if (i >= 5 && lua_isnoneornil(L, i + 1))
+            break;
+        v[i] = luaL_checkinteger(L, i + 1);
+    }
+    if (v[0] < -32768 || v[0] > 32767 || v[1] < -32768 || v[1] > 32767 || v[2] < 1 || v[2] > 0x7FFF || v[3] < -4096 || v[3] > 4096 || v[4] < -4096
+        || v[4] > 4096 || v[5] < -32768 || v[5] > 32767 || v[6] < -32768 || v[6] > 32767 || v[7] < -32768 || v[7] > 32767)
+        return luaL_error(L, "%s: yaw and pitch -32768..32767, distance 1..32767, the pan +-4096, the shift -32768..32767", fn);
+    need_classic(L, fn);
+    pc_hud_classic_cmd* k = next_classic(PC_HUD_CMD_MAP_ROOMS);
+    if (k)
+        k->a = (int)v[0], k->b = (int)v[1], k->c = (int)v[2], k->x = (int)v[3], k->y = (int)v[4], k->w = (int)v[5], k->h = (int)v[6], k->d = (int)v[7];
+    lua_pushboolean(L, k != nullptr);
+    return 1;
+}
+
 // d.option_text(text, x, y, colour[, {room, upper}]) -> pen: classic only (option_value's): our Option pages' value
 // text by their own draw (classic_options.c: encoded as the page encodes it, capitals when upper, default true; cut
 // to room pixels with "..", 0 none), the menu font in colour 0..3 (0 white, 1 lit, 3 grey); returns the pen after it
@@ -2354,6 +2377,19 @@ void fill_menu(lua_State* L, const pc_hud_fields& f, bool clear)
         lua_setfield(L, -2, "calls");
         lock_table(L);
         lua_setfield(L, -2, "menuf");
+    } else if (k == PC_HUD_MAP_ROOMS) { // the map's camera: yaw, pitch, distance, the screen pan, the vertices' shift so far, the epoch
+        lua_createtable(L, 0, 9);
+        set_int(L, "yaw", f.map_rooms.yaw);
+        set_int(L, "pitch", f.map_rooms.pitch);
+        set_int(L, "distance", f.map_rooms.distance);
+        set_int(L, "gx", f.map_rooms.gx);
+        set_int(L, "gy", f.map_rooms.gy);
+        set_int(L, "px", f.map_rooms.pan[0]);
+        set_int(L, "py", f.map_rooms.pan[1]);
+        set_int(L, "pz", f.map_rooms.pan[2]);
+        set_int(L, "epoch", f.map_rooms.epoch);
+        lock_table(L);
+        lua_setfield(L, -2, "map");
     } else if (k == PC_HUD_MENUF_LOAD) { // MENUF's uploads: each upload's rectangle and its pixels' handle
         lua_createtable(L, 0, 3);
         set_int(L, "screen", f.menuf_load.screen);
@@ -2898,6 +2934,7 @@ void open_hud(lua_State* L, Plugin* p)
     set_cfunction(L, -1, "sprite", api_sprite);
     set_cfunction(L, -1, "quad", api_quad);
     set_cfunction(L, -1, "menu_row", api_menu_row);
+    set_cfunction(L, -1, "map_rooms", api_map_rooms);
     set_cfunction(L, -1, "option_text", api_option_text);
     set_cfunction(L, -1, "option_bar", api_option_bar);
     set_cfunction(L, -1, "button_background", api_button_background);

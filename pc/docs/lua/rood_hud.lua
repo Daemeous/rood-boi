@@ -51,6 +51,7 @@
 ---| "file_element"
 ---| "menuf"
 ---| "menuf_load"
+---| "map_rooms"
 
 ---`both` (the default), or the look a claim draws in.
 ---@alias rood.HudFlavour "both" | "modern" | "classic"
@@ -363,6 +364,19 @@ function rood.draw.quad(x, y, w, h, descriptor, alpha) end
 ---@param override? rood.MenuRowOverride
 ---@return boolean queued
 function rood.draw.menu_row(override) end
+
+---Classic (map_rooms): the map's rooms by MENU5's own draw from a camera: yaw, pitch (game angles), distance, the screen pan, and the world shift
+---the room vertices are put at past where they are now.
+---@param yaw integer
+---@param pitch integer
+---@param distance integer
+---@param gx integer
+---@param gy integer
+---@param dx? integer
+---@param dy? integer
+---@param dz? integer
+---@return boolean queued
+function rood.draw.map_rooms(yaw, pitch, distance, gx, gy, dx, dy, dz) end
 
 ---Classic (option_value): our Option pages' value text by their own draw. Returns the pen.
 ---@param text string

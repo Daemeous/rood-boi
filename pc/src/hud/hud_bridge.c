@@ -82,7 +82,7 @@ static const int kind_slot[PC_HUD_KINDS] = { 0, -16, -16, 8, -20, 0, 0, 0, -12, 
     PC_HUD_LAYER_ELEMENT, 0, 0, 0, PC_HUD_LAYER_ELEMENT, PC_HUD_LAYER_ELEMENT, PC_HUD_LAYER_UNK8, -4,
     PC_HUD_LAYER_ELEMENT, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8,
     PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, -24, -12, PC_HUD_LAYER_UNK8, -12, -12, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8,
-    PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, 0, 0, -28, 0 };
+    PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, 0, 0, -28, 0, 0 };
 static int element_slot HUD_HOST; /* PC_HUD_LAYER_ELEMENT: the slot the element just recorded was linked into */
 static const int gauge_slots[2] = { -12, -16 };
 /* (the classic layer's kinds are the HUD layer's, by number) */
@@ -106,6 +106,7 @@ typedef char pc_hud_classic_kinds_agree[PC_CLASSIC_STATUS == PC_HUD_STATUS && PC
             && PC_CLASSIC_LOOT_CAPACITIES == PC_HUD_LOOT_CAPACITIES && PC_CLASSIC_DISCARD_COUNT == PC_HUD_DISCARD_COUNT
             && PC_CLASSIC_RENAME_GRID == PC_HUD_RENAME_GRID && PC_CLASSIC_RENAME_BOX == PC_HUD_RENAME_BOX
             && PC_CLASSIC_MENUF == PC_HUD_MENUF && PC_CLASSIC_MENUF_LOAD == PC_HUD_MENUF_LOAD
+            && PC_CLASSIC_MAP_ROOMS == PC_HUD_MAP_ROOMS
         ? 1
         : -1];
 
@@ -501,10 +502,13 @@ extern int pc_present_phases(void) __attribute__((weak));
 extern int pc_present_menus_on(void) __attribute__((weak));
 extern int pc_present_hud_on(void) __attribute__((weak));
 extern int pc_present_text_on(void) __attribute__((weak));
+extern int pc_present_map_on(void) __attribute__((weak));
 extern int pc_ui_bubbles __attribute__((weak)); /* ui_bubbles.c: 1 vector (the bubbles' frames redrawn from the tick's geometry) */
 /* A kind's own switch (settings interp_ui_hud, interp_ui_menus, interp_ui_text, under the master interp_ui that pc_present_phases reads). */
 static int phase_kind_on(int kind)
 {
+    if (kind == PC_HUD_MAP_ROOMS) /* (the map's own switch: interp_ui_map) */
+        return !pc_present_map_on || pc_present_map_on();
     if (kind >= PC_HUD_MENU_BACKGROUND)
         return !pc_present_menus_on || pc_present_menus_on();
     if (kind == PC_HUD_TEXT_FRAME && &pc_ui_bubbles && pc_ui_bubbles) /* (the vector bubbles redraw the tick's frame: the game's polygons of a phase would show beside it) */
@@ -540,7 +544,7 @@ static void classic_phases(int kind, int anchor)
             pc_frame_variants_cancel(element);
             break;
         }
-        pc_frame_scratch_begin();
+        pc_frame_scratch_begin_keep(kind == PC_HUD_MAP_ROOMS ? PC_FRAME_SCRATCH_MAP : 0); /* (the map's rooms are thousands of items a list, the others a few hundred at most) */
         items = pc_frame_count();
         packet_cursor_set(arena);
         emit_placed = 0;
@@ -1065,8 +1069,30 @@ void pc_hud_menuf(void* record, void* first, void* end)
     classic_finish(PC_HUD_MENUF, &f, first, end, slots, 2, 0);
 }
 
+/* The map's rooms (hud.h PC_HUD_MAP_ROOMS; MENU5 4D8.c _renderMap's room loop, drawn as items): one element, its record the camera
+ * the rooms were projected from (yaw, pitch, distance, the screen pan, the vertices' shift so far, the epoch). The claim draws them
+ * again by d.map_rooms (the game's own draw from a camera), at the tick's own camera and, with an `at`, at the phases between two ticks'. */
+void pc_hud_map_rooms(void* record, void* first, void* end)
+{
+    static pc_hud_fields f HUD_HOST;
+    const pc_classic_map_rooms* m = record;
+    if (!m || site_empty(first, end))
+        return;
+    typedef char pc_hud_map_rooms_agrees[sizeof f.map_rooms == sizeof *m ? 1 : -1];
+    f = (pc_hud_fields) { 0 };
+    f.kind = PC_HUD_MAP_ROOMS;
+    f.key = &f;
+    memcpy(&f.map_rooms, m, sizeof f.map_rooms);
+    f.x = 0, f.y = 0, f.w = 320, f.h = 240;
+    f.anchor = PC_HUD_ANCHOR_GAME;
+    append(f.text, f.text + sizeof f.text, "map rooms");
+    classic_finish(PC_HUD_MAP_ROOMS, &f, first, end, NULL, 0, 0);
+}
+
 /* A menu row by the game's own emit on a copy of the row just recorded (x, y, w as the command sets them). */
 void pc_mainmenu_render_row(vs_battle_menuItem_t* copy); /* 58EC.c */
+/* The map's rooms by MENU5's own draw (4D8.c) from a camera the command gives, into the items being made. */
+void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const int shift[3]);
 static void menu_row_packets(const pc_hud_classic_cmd* c, int shadowed)
 {
     vs_battle_menuItem_t item;
@@ -2198,6 +2224,11 @@ static void emit_command_packets(const pc_hud_classic_cmd* c, u_long* ot, int ki
         case PC_HUD_CMD_MENU_ROW:
             menu_row_packets(c, shadowed);
             break;
+        case PC_HUD_CMD_MAP_ROOMS: {
+            int shift[3] = { c->w, c->h, c->d };
+            pc_menu5_map_rooms(c->a, c->b, c->c, c->x, c->y, shift);
+            break;
+        }
         case PC_HUD_CMD_OPTION_TEXT:
         case PC_HUD_CMD_OPTION_BAR:
             option_packets(c, shadowed);

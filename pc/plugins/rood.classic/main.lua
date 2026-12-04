@@ -452,6 +452,11 @@ local function make_look()
       sprite = { page_x = 768, page_y = 0, bits = 4, u = 16, v = 128, w = 16, h = 16, clut_x = 944, clut_y = 223,
         bgr = 0x808080 },
     },
+    -- The map's rooms (MENU5 _renderMap): the game's own draw, again from the camera (d.map_rooms). The in-between of two game frames is the camera a
+    -- straight line between theirs (the turn the short way round), the room vertices' centring steps in the same measure; a step farther than the
+    -- game's own keys and pad make in a game frame (`max_turn`: game angles, 4096 a turn; `max_zoom`: distance; `max_pan`: screen pixels; `max_shift`:
+    -- world units) is a jump (a reset, a snap to a room: nothing in between).
+    map_rooms = { max_turn = 512, max_zoom = 256, max_pan = 128, max_shift = 4096 },
     -- The OK mark beside a menu's last choice (MENUC _drawOk: Setup's Assemble, Gems, Combine; MENUD's top menu): the
     -- word at the game's place, in the grey of its pulse (`grey` times the level the game steps), in `layer`.
     ok_mark = { place = { anchor = "game", dx = 0, dy = 0 }, word = "OK", grey = 0x010101, layer = -12 },
@@ -1312,6 +1317,39 @@ M.at.menu_cursor = function(a, b, t)
   e.step, e.color, e.edge = b.step, b.color, b.edge
   e.call_x, e.call_y = a.call_x + dx * s, a.call_y + dy * s
   return e
+end
+
+-- map_rooms: the map's rooms by MENU5's own draw from a camera: the game frame's own (the record's), or one of the phases between two (`at`'s:
+-- its camera and the shift the vertices are put at past where they are now).
+M.draw.map_rooms = function(e, d)
+  local m = e.map
+  d.map_rooms(m.yaw, m.pitch, m.distance, m.gx, m.gy, e.dx or 0, e.dy or 0, e.dz or 0)
+end
+
+-- The rooms one game frame on (a claim's `at`: previous record, this record, t): the camera a straight line between the two game frames' (yaw the short
+-- way round the turn, then pitch, distance and the screen pan) and the centring (the vertices' shift, summed) likewise, the draw given what the vertices
+-- still have to move to be where this frame's are. A frame that jumped (the epoch: a snap to a room, the scale at the start), a step past look.map_rooms'
+-- limits, or no change at all gives nothing in between.
+local at_map_rec = {}
+local at_map = { map = at_map_rec }
+local function wrap_angle(v) return (v + 32768) % 65536 - 32768 end
+M.at.map_rooms = function(a, b, t)
+  local ma, mb, c = a.map, b.map, look.map_rooms
+  if ma.epoch ~= mb.epoch then return nil end
+  local turn = (mb.yaw - ma.yaw + 2048) % 4096 - 2048
+  local pitch, zoom, gx, gy = mb.pitch - ma.pitch, mb.distance - ma.distance, mb.gx - ma.gx, mb.gy - ma.gy
+  local sx, sy, sz = mb.px - ma.px, mb.py - ma.py, mb.pz - ma.pz
+  if turn == 0 and pitch == 0 and zoom == 0 and gx == 0 and gy == 0 and sx == 0 and sy == 0 and sz == 0 then return nil end
+  if math.abs(turn) > c.max_turn or math.abs(pitch) > c.max_turn or math.abs(zoom) > c.max_zoom or math.abs(gx) > c.max_pan
+     or math.abs(gy) > c.max_pan or math.abs(sx) > c.max_shift or math.abs(sy) > c.max_shift or math.abs(sz) > c.max_shift then
+    return nil
+  end
+  local m = at_map_rec
+  m.yaw, m.pitch, m.distance = wrap_angle(mb.yaw - round(turn * (1 - t))), ma.pitch + round(pitch * t), ma.distance + round(zoom * t)
+  m.gx, m.gy = ma.gx + round(gx * t), ma.gy + round(gy * t)
+  m.px, m.py, m.pz, m.epoch = mb.px, mb.py, mb.pz, mb.epoch
+  at_map.dx, at_map.dy, at_map.dz = round(sx * (1 - t)), round(sy * (1 - t)), round(sz * (1 - t))
+  return at_map
 end
 
 -- menu_command: _renderMenuCommand's sprite (setSprite 0x180: semi-transparent).
@@ -2375,7 +2413,7 @@ for _, kind in ipairs({ "status", "chain", "gauges", "figure", "status_icons", "
                         "menu_tabs", "menu_background", "option_value", "items_category", "items_status_button", "equip_stats",
                         "dp_pp_bars", "gem_slots", "stat_page", "ok_mark", "storage_buttons",
                         "storage_counts", "loot_capacities", "discard_count", "rename_grid", "rename_box", "file_menu",
-                        "file_element", "menuf", "menuf_load" }) do
+                        "file_element", "menuf", "menuf_load", "map_rooms" }) do
   local at = M.at[kind]
   rood.hud.claim(kind, function(e, d) return M.draw[kind](e, d) end, { flavour = "classic",
     at = at and function(a, b, t) return at(a, b, t) end })

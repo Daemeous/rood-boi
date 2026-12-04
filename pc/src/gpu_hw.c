@@ -3037,7 +3037,8 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     if (fade)
         normal[0] = (int8_t)((primitive_opacity * 127 + 128) >> 8);
     record_triangle(has_world ? world : NULL, code, tpage, clut, uv);
-    if (primitive_2d && !has_exact && !has_text_xy && !(depth[0] | depth[1] | depth[2]))
+    /* (A phase list that is not the tick's is not drawn into the target, and so has no edges a joined line reaches: only what is drawn.) */
+    if (primitive_2d && !has_exact && !has_text_xy && !(depth[0] | depth[1] | depth[2]) && !(cur_attr.phases && cur_attr.phase != cur_attr.phases))
         for (int i = 0; i < 3; i++)
             edge_note(xy[i * 2], xy[i * 2 + 1], xy[(i + 1) % 3 * 2], xy[(i + 1) % 3 * 2 + 1]);
     uv = texcoord;
@@ -5409,7 +5410,8 @@ int pc_hw_interpolate = 1;
 int pc_present_rate = 1;
 float pc_present_phase;
 #define MAX_RECORDED_VERTICES (3 * MAX_VERTICES)
-#define MAX_RECORDED_OPS 4096
+#define MAX_RECORDED_OPS (1 << 20) /* the most ops a frame keeps (recording.ops grows by doubling to here: the map's rooms are 500 batches a list, and a list for each phase of the game frame) */
+#define FIRST_RECORDED_OPS 1024
 #define MAX_RECORDED_WRITES 256 /* a frame's VRAM writes of 64 halfwords or more (finish_recording: a write onto what the frame drew makes it unusable) */
 #define MATCH_SLOTS 131072
 #define MAX_PRESENT_PATHS 200
@@ -5447,7 +5449,8 @@ typedef struct {
 typedef struct {
     hw_vertex vertices[MAX_RECORDED_VERTICES];
     recorded_triangle triangles[MAX_RECORDED_VERTICES / 3];
-    recorded_op ops[MAX_RECORDED_OPS];
+    recorded_op* ops; /* op_capacity of them, doubled when full (recording_op_room) */
+    int op_capacity;
     int vertex_count, triangle_count, op_count, overflow, writes, bind_count;
     int presents; /* the presenter paths of the frame (recorded_triangle.present) */
     int wire_count, segment_count;
@@ -5576,6 +5579,20 @@ void pc_hw_set_packet(const void* packet)
     poly_effect = cur_attr.effect;
 }
 static recording* recording_now(void) { return &recordings[recording_index]; }
+/* Room for one more op in `rec`: its array doubled when full. 0 (and the frame marked as overflowed) when it cannot grow. */
+static int recording_op_room(recording* rec)
+{
+    if (rec->op_count < rec->op_capacity)
+        return 1;
+    int capacity = rec->op_capacity ? rec->op_capacity * 2 : FIRST_RECORDED_OPS;
+    recorded_op* grown = capacity <= MAX_RECORDED_OPS ? realloc(rec->ops, (size_t)capacity * sizeof *grown) : NULL;
+    if (!grown) {
+        rec->overflow = 1;
+        return 0;
+    }
+    rec->ops = grown, rec->op_capacity = capacity;
+    return 1;
+}
 /* The cells (64 x 16) any recorded op has drawn in since the renderer's VRAM was last put right (batches, fills, native lists): a replay (an interpolated frame)
  * draws each recorded op on the replay target in order and reads the frame back for an op that samples what an earlier op drew (op_feedback), so a
  * sampler of such a cell must not share an op with what it samples: the batch ends before it (the old own_flush, which kept this on the marks
@@ -5719,7 +5736,7 @@ static void record_vertices(const hw_vertex* batch, int batch_count, int batch_b
     int triangles)
 {
     recording* rec = recording_now();
-    if (rec->vertex_count + batch_count > MAX_RECORDED_VERTICES || rec->op_count >= MAX_RECORDED_OPS
+    if (rec->vertex_count + batch_count > MAX_RECORDED_VERTICES || !recording_op_room(rec)
         || (triangles && rec->triangle_count + batch_count / 3 > MAX_RECORDED_VERTICES / 3)) {
         rec->overflow = 1;
         return;
@@ -5788,10 +5805,8 @@ static void record_fill(int x, int y, int w, int h, int r, int g, int b)
 {
     photo_restored = 0;
     recording* rec = recording_now();
-    if (rec->op_count >= MAX_RECORDED_OPS) {
-        rec->overflow = 1;
+    if (!recording_op_room(rec))
         return;
-    }
     rec_note(x, y, x + w, y + h);
     recorded_op* op = &rec->ops[rec->op_count++];
     op->fill = 1;
@@ -5801,10 +5816,8 @@ static void record_fill(int x, int y, int w, int h, int r, int g, int b)
 static void record_native(uint32_t list, const int* clip, int ox, int oy, unsigned window, int mask)
 {
     recording* rec = recording_now();
-    if (rec->op_count >= MAX_RECORDED_OPS) {
-        rec->overflow = 1;
+    if (!recording_op_room(rec))
         return;
-    }
     rec_note(clip[0], clip[1], clip[0] + clip[2], clip[1] + clip[3]);
     recorded_op* op = &rec->ops[rec->op_count++];
     op->fill = 2;
@@ -5816,10 +5829,8 @@ static void record_translucent(uint32_t list, int first, int count, const int* c
     int mask)
 {
     recording* rec = recording_now();
-    if (rec->op_count >= MAX_RECORDED_OPS) {
-        rec->overflow = 1;
+    if (!recording_op_room(rec))
         return;
-    }
     rec_note(clip[0], clip[1], clip[0] + clip[2], clip[1] + clip[3]);
     recorded_op* op = &rec->ops[rec->op_count++];
     op->fill = 3;
@@ -6287,6 +6298,21 @@ static void replay_frame(const recording* a, const recording* b, float t)
     }
     x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > 1024 ? 1024 : x1, y1 = y1 > 512 ? 512 : y1;
     copy_to_replay(x0, y0, x1, y1);
+    /* A screen copy (sampled from the capture, or from the PS1-resolution copy of the target: a direct-colour page or one over what the frame drew)
+     * samples the picture the game had there when it drew: the previous frame's, in the other buffer (the menus' and the map's afterimage), which is
+     * the live target's. The replay target holds there what the last replay left (a frame ago: its in-between image, which moves with the
+     * interpolation), so the texels outside what was copied above are taken from the live target too. */
+    for (int o = 0; o < b->op_count; o++) {
+        const recorded_op* op = &b->ops[o];
+        if (op->fill || op->count <= 0
+            || !((b->vertices[op->first].window & WINDOW_CAPTURE) || ((b->vertices[op->first].tpage >> 7) & 3) == 2 || op_feedback(b, o)))
+            continue;
+        int t[4] = { op->texels[0] < 0 ? 0 : op->texels[0], op->texels[1] < 0 ? 0 : op->texels[1],
+            op->texels[2] > 1024 ? 1024 : op->texels[2], op->texels[3] > 512 ? 512 : op->texels[3] };
+        if (t[2] <= t[0] || t[3] <= t[1] || (t[0] >= x0 && t[1] >= y0 && t[2] <= x1 && t[3] <= y1))
+            continue;
+        copy_to_replay(t[0], t[1], t[2], t[3]);
+    }
     int occlusion_was = occlusion_on, surface_was = surface_valid, occlusion_rect_was[4];
     memcpy(occlusion_rect_was, occlusion_rect, sizeof occlusion_rect_was);
     occlusion_on = surface_valid = 0;

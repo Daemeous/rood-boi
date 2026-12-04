@@ -1,6 +1,6 @@
 # T2: the classic UI at the display's rate, by native presenters (plan, 2026-12-01, revised with the owner's decisions)
 
-Status: slice 0 (the harness) is done; slice 1 (the battle HUD) has its seam (phase lists) and its first elements (the gauges, the numbers over the actors and MISS, see "Slice 1: the seam" below); slice 2 (the classic menus) is built (hand, rows, scroll); slice 3 has its first piece (the talk bubbles' zoom and the windows' growth, `interp_ui_text`: see "Slice 3: as built"), the targeting sphere (`native_sphere`) and two open ones (the map, the title's cursor) with their findings and the decisions they need; slices 4 and 5 are the work. The measurements came from `pc/tools/present_steps.py`, and
+Status: slice 0 (the harness) is done; slice 1 (the battle HUD) has its seam (phase lists) and its first elements (the gauges, the numbers over the actors and MISS, see "Slice 1: the seam" below); slice 2 (the classic menus) is built (hand, rows, scroll); slice 3 has the talk bubbles' zoom and the windows' growth (`interp_ui_text`), the targeting sphere (`native_sphere`) and the map's rooms (`interp_ui_map`: see "Slice 3: as built") and one open piece (the title's cursor) with its finding; slices 4 and 5 are the work. The measurements came from `pc/tools/present_steps.py`, and
 `pc/tests/display_rate_smoke.py` now records them as the baseline. Ties: `pc/docs/PS1_Ties.md` T2; the earlier line of this plan is
 `pc/docs/plans/2026-11-29-de-ps1-velocity.md` ("T2: logic at its fixed rate, everything else presented at the display's rate";
 "Feel: highest: menus, HUD and effects at the display's rate") and `pc/docs/plans/2026-11-12-t1-renderer-thread.md` (R5).
@@ -259,6 +259,27 @@ Measured (144 Hz, `present_steps.py dialogue`, no card): the bubble's outline 32
 only the bubble's box differs, the outline changes on most images, off it only at the game's frames; interpolation off: every whole image the same), `build_compare --menus dialogue
 --present --interp 3` with `interp_ui_text 0` against main: 0 of 154 frames differ; `--states --menus dialogue,title`: images equal, drawing stream equal.
 
+**Done: the map's rooms** (`interp_ui_map`, default 1). MENU5's `_renderMap` draws the rooms through the classic claim (`PC_CLASSIC_SITE_MAP_ROOMS`) with a record of the camera
+(`pc_classic_map_rooms`: yaw, pitch, distance, the screen pan, the sum of the centring's steps `_pcPan` and an epoch that counts jumps, a snap to a room or the scale). rood.classic's
+`M.draw.map_rooms` calls the exported `pc_menu5_map_rooms`, which runs the game's own room draw (`_renderRooms`) again from a camera of the caller's (`_buildCamera`, the game's `_setCamera`
+arithmetic, taking the vertices' remaining shift through the GTE) and puts back what the draw keeps (labels, the camera's view, the geometry offset, the scratchpad rows); `M.at.map_rooms`
+is a straight line between two game frames' cameras (the yaw the short way round), a frame that jumped (epoch), or a step past `look.map_rooms` gives nothing in between. The draw is
+the game's own, so the picture at a game frame is its own. To carry about 900 items a list at 12 phases the phase lists attach in O(log n) (`attach_nearest`, a depth index), the caps
+grew (`PHASE_ITEMS` 16384, the scratch keep `PC_FRAME_SCRATCH_MAP` 3072) and a recording may hold 12288 ops (`MAX_RECORDED_OPS`: a recorded op is 76 bytes, so 8192 more ops are 608 KiB a recording slot and 1.8 MiB for the three, static; at 4096 the map's recording overflowed and the whole frame
+stepped); a map bigger than the caps falls back to stepping. Measured (144 Hz, `present_steps.py map_screen`, classic, before with `PRESENT_STEPS_SETTINGS="interp_ui_map 0"`): scroll 31.0
+a second before, 115.7 after; rotate 31.1 and 119.2; zoom 31.4 and 67.9 (the game steps the zoom every other frame); the next room 29.7 and 69.8. `display_rate_smoke`'s `map_screen`
+rows. Proof: `map_present_smoke.py` (scroll, turn and zoom: the game's memory the same, before and after the move every image the game's, images at game frames inside the move the game's,
+the picture changes on more than twice the images, off it only at the game's frames; interpolation off: every whole image the same). **Found and fixed: the afterimage's screen copy read the replay's own last output.** The map's afterimage (ops 5 to 8 of the frame: the game's previous picture blended over this one) samples the
+other buffer. A replay copies only the buffer it redraws from the live target, so the other buffer held what the last replay left there: its in-between image, with the rooms interpolated
+(with `interp_ui_map 0` that image was the game's picture, so the two runs differed by a level, and only with 3 or more phases, which add in-between images). A feedback path through the last
+frame's output. Found by dumping the capture's strip at ops 5 to 8 in both runs (the strips of ops 5 and 6, the buffer's own side, were the same; those of 7 and 8 differed by up to 255 in the
+rooms' area while the base copy of the buffer and every draw before them were equal) and fixed at the source: `replay_frame` also copies from the live target, which holds the game's own previous
+picture, the texels of every screen-copy op (capture, direct-colour page, or one sampling what the frame drew) that lie outside the area it redraws. Second cause, found by comparing the
+recorded vertices of the tick's own images (a thin room line of the small diagram at a sub-pixel place that differs): the polygon edges a joined line reaches (`edge_note`) were also noted
+for the triangles of the phase lists that are not drawn, so a diagram line along such an edge was widened in the phase-list run only; they are noted for what is drawn now. `map_present_smoke.py`
+is exact (every image outside the move, and at a game frame inside it, the same pixel for pixel) with `ROOD_SCREEN_COPY` 1 and 0; the zoom scene's change rate is checked at 1.9 times (the
+game steps the zoom every other frame, and the PS1-resolution copy's afterimage changes the held picture on every frame).
+
 **Open, with what was found** (each needs a decision before more work):
 
 - **The targeting sphere's wire: done, as a world object** (`native_sphere`, default 1; owner's decision 2026-12-04: not a lift of the asm's projection). The game still makes its line items
@@ -270,15 +291,10 @@ only the bubble's box differs, the outline changes on most images, off it only a
   moves with the depths by the game's own rule. At a game frame it is the game's picture (the replay at t = 1 changes nothing). A sphere that is new, of another kind or size, or has moved 256
   units follows the camera only. Measured (144 Hz, `present_steps.py battle_mode`, `attack`, `sphere_left`): the lines changed on 21% of the image pairs (30.4 a second where they moved) before, on 72% (103.8)
   after; `sphere_present_smoke.py`: the wire changes 144 a second against 35, the memory and the pictures at a game frame equal. Costs: 288 segments of the full sphere, 1728 triangles recorded a frame.
-- **The map (MENU5).** The rooms' polygons and lines are projected by the GTE from MENU5's own camera (`_setCamera`: yaw, pitch, distance, pan; `_cameraView`) and drawn in the menu's
-  layer, which the draw walk treats as 2D whatever its vertices (`front`, boot_runtime.c): no depth, no world point, so the renderer's replay never moves them. Registering MENU5's
-  camera as the scene's (`pc_scene_camera`) changed nothing (tried: the polygons are 2D). Making them world-bearing needs a layer flag the menus' map draw can unset for its rooms (renderer
-  side, the interaction with the 2D anchor/edge rules to be checked) or a record of the camera (yaw, pitch, distance, pan: all in MENU5's statics) and a claim that re-draws the rooms
-  from the lerped camera (the rooms' vertex lists are in the room data; the draw is MENU5's `_renderRoom`, which would run again per phase on its own copy). Measured now: open, scroll
-  and zoom 31 a second (`present_steps.py map_screen`); `display_rate_smoke` has no map row yet.
-- **The title's cursor.** The title's first menu (NEW GAME / LOAD) is drawn by TITLE's own code with no claim (no element is drawn there: `hud stats` empty), so its hand is a new
-  kind and a hook (like the command list's hand in slice 2, a half day) and then `M.at.menu_cursor` applies; the file menu copy at the title (LOAD) has claims already. Not done: no
-  other piece depended on it.
+- **The map (MENU5): done** (`interp_ui_map`, default 1; below). The first idea (a flag on the layer so the renderer moves the rooms) was left: a claim re-draws them.
+- **The title's cursor: not what the first note said.** There is no pointing hand on the title's first menu (NEW GAME / LOAD): TITLE's code (22C.c) shows the choice by sliding
+  text strips, drawn with `vs_now_sprite` immediate draws, from `_menuItemStates` (a state per item: its place, a timer, a slide). So `M.at.menu_cursor` has nothing to apply to; a
+  presenter would be a record of the items' states and a claim over the strips' draws (the map's way, below), which is its own piece of work (about 2 days, not half a day) and is left for later; it is not in this branch. `display_rate_smoke`'s `title cursor` row stays GAME.
 - **The in-between of a vector bubble.** With `ui_bubbles vector` the zoom still steps. The vector path takes the rectangle at 16.16 from `pc_bubble_rect` once per tick; giving each phase its
   own rectangle (and not muting the shape report) would make that look smooth too and subpixel. Optional.
 

@@ -73,8 +73,9 @@ enum {
     PC_CLASSIC_FILE_ELEMENT = 43, /* a card's or a file's panel in it (_drawFileMenuElement: at once) */
     PC_CLASSIC_MENUF = 44, /* MENUF's screens (3B8.c: their sprite leaves, draw areas and prompt; currentMenu 15) */
     PC_CLASSIC_MENUF_LOAD = 45, /* MENUF's VRAM uploads (its TIMs, the pulsed CLUT row: at once) */
-    PC_CLASSIC_STATUS_PANEL = 46, /* the whole status display (vs_battle_drawBattleHud): captured only */
-    PC_CLASSIC_KINDS = 47
+    PC_CLASSIC_MAP_ROOMS = 46, /* the map's rooms and their markers (MENU5 4D8.c _renderMap's room loop) */
+    PC_CLASSIC_STATUS_PANEL = 47, /* the whole status display (vs_battle_drawBattleHud): captured only */
+    PC_CLASSIC_KINDS = 48
 };
 const char* pc_classic_kind_name(int kind); /* "status", ...; "" for none */
 int pc_classic_kind_of(const char* name);   /* 0 unknown */

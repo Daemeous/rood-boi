@@ -19,7 +19,7 @@ share of image pairs in which it changed times the display's rate. The classes:
 
 Edit the class of an expectation when its slice lands (the comment on each names the slice that flips it); --table prints every
 measured region of the scenes it ran (what to read when choosing a new expectation). A region with no value (the thing did not
-move in the burst) fails: the route is the proof. Scenes run (the classic look only): menu_classic, battle_mode, popups, title, dialogue, hit
+move in the burst) fails: the route is the proof. Scenes run (the classic look only): menu_classic, battle_mode, popups, title, map_screen, dialogue, hit
 (a landed attack, pc/tools/present_steps.py hit). SKIP (77) without the pinned test card."""
 import argparse
 import os
@@ -59,7 +59,13 @@ EXPECT = [
     ("popups", "classic damage digit", "", "SMOOTH", "moves_per_second"),  # slice 1 (the presenter): was GAME
     ("popups", "classic heal digit", "", "SMOOTH", "moves_per_second"),
     # Title and a talk bubble (slice 3; the title's fade is slice 4)
-    ("title", "title cursor", "all", "GAME"),
+    ("title", "title cursor", "all", "GAME"),  # (the title's sliding strips are not on a claim: the cursor kind is not yet)
+    # The map screen's rooms (slice 3: the map_rooms claim, interp_ui_map): scrolling and turning the map change the picture on most images; the game steps
+    # its zoom every other frame, so between two frames with a change the picture has nothing to move to
+    ("map_screen", "classic map scroll", "all", "SMOOTH"),
+    ("map_screen", "classic map rotate", "all", "SMOOTH"),
+    ("map_screen", "classic map zoom", "all", "ABOVE"),
+    ("map_screen", "classic map room", "all", "ABOVE"),  # (the centring to the next room: a stepped path between two rooms)
     ("dialogue", "bubble zoom in", "bubble", "SMOOTH", "moves_per_second"),  # slice 3 (text boxes): the bubble's outline moves on every image while it zooms (was GAME, 32)
     ("dialogue", "bubble text", "ink", "GAME"),  # the typewriter stays the game's: the text comes at the game's frames
     # A landed attack (zone 9 room 18's Zombie in front of Ashley): the number's bounce and the badge step (slice 1); the picture
@@ -70,7 +76,7 @@ EXPECT = [
     ("hit", "hit strike", "centre", "DISPLAY"),
     ("hit", "hit strike", "red_sparks", "ABOVE"),
 ]
-SCENES = ["menu_classic", "battle_mode", "popups", "title", "dialogue", "hit"]
+SCENES = ["menu_classic", "battle_mode", "popups", "title", "map_screen", "dialogue", "hit"]
 failures = []
 
 
@@ -109,6 +115,7 @@ def main():
     os.environ.pop("ROOD_SETTINGS", None)
     import present_steps as P
     P.POPUP_LOOKS = (0,)  # the classic look only
+    P.MAP_LOOKS = (0,)
     wanted = args.scenes.split(",") if args.scenes else SCENES
     # The battle HUD rows are read with the sphere's own lines (native_sphere 0): the smooth wire crosses the gauges and the badge. The sphere's row is read in a second run with it on.
     runs = [(name, "native_sphere 0" if name == "battle_mode" else "") for name in wanted]

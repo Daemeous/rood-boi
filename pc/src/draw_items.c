@@ -232,7 +232,7 @@ const float* pc_frame_drawing_sub; /* the item being drawn's sub-pixel place (pc
  * built, not state: the items of the lists are never in the frame's list, the markers or the guest's packets; a frame restored from a
  * save state has none and is drawn as the game draws it. At draw a list is lowered where the tick's items of its depth are (before the
  * last of them drawn at that depth), each triangle tagged with its phase, and the renderer draws the one list its image is at. */
-#define PHASE_ITEMS 4096
+#define PHASE_ITEMS 16384 /* (the map's rooms are 900 items a list: 12 lists at 144 Hz) */
 #define PHASE_ELEMENTS 64
 static struct {
     int phases, elements, count;
@@ -247,6 +247,55 @@ static struct {
 } variants;
 static unsigned char variant_tick[ITEMS]; /* the tick's items of an element with phase lists: its number, tagged `phases` when drawn */
 static unsigned char variant_attach[ITEMS];
+static int variant_head[ITEMS]; /* the tick item's phase items as a chain: the last added first, as they draw (list index + 1, 0 none) */
+static int variant_next[PHASE_ITEMS];
+/* The nearest tick item by depth, for an element's items [first, end): they are sorted once by (depth, index), and an item of a phase list finds
+ * its attachment by a search (the last item of the nearest depth: the first drawn there; what the scan over all of them found, in O(n) each). */
+static struct {
+    int element, first, end, count;
+    unsigned serial;
+    int order[ITEMS]; /* the tick's live items by depth, then by index */
+    int last[ITEMS];  /* the last index of the depth a position holds */
+} attach_index;
+static int attach_cmp(const void* a, const void* b)
+{
+    int x = *(const int*)a, y = *(const int*)b, dx = pc_item_frame.item[x].depth, dy = pc_item_frame.item[y].depth;
+    return dx != dy ? (dx < dy ? -1 : 1) : x - y;
+}
+static int attach_nearest(int element, int first, int end, int depth)
+{
+    int lo = 0, hi, i;
+    if (attach_index.element != element || attach_index.first != first || attach_index.end != end || attach_index.serial != frame_serial) {
+        int n = 0;
+        for (i = first; i < end && i < pc_item_frame.count; i++)
+            if (pc_item_frame.item[i].kind != PC_ITEM_NONE)
+                attach_index.order[n++] = i;
+        qsort(attach_index.order, (size_t)n, sizeof attach_index.order[0], attach_cmp);
+        for (i = n - 1; i >= 0; i--)
+            attach_index.last[i] = i + 1 < n && pc_item_frame.item[attach_index.order[i + 1]].depth == pc_item_frame.item[attach_index.order[i]].depth
+                ? attach_index.last[i + 1] : attach_index.order[i];
+        attach_index.element = element, attach_index.first = first, attach_index.end = end, attach_index.count = n, attach_index.serial = frame_serial;
+    }
+    hi = attach_index.count;
+    if (!hi)
+        return -1;
+    while (lo < hi) { /* the first position whose depth is not under `depth` */
+        int mid = (lo + hi) / 2;
+        if (pc_item_frame.item[attach_index.order[mid]].depth < depth)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    int above = lo < attach_index.count ? lo : -1, below = lo > 0 ? lo - 1 : -1;
+    if (above < 0)
+        return attach_index.last[below];
+    if (below < 0)
+        return attach_index.last[above];
+    int da = pc_item_frame.item[attach_index.order[above]].depth - depth, db = depth - pc_item_frame.item[attach_index.order[below]].depth;
+    if (da != db)
+        return da < db ? attach_index.last[above] : attach_index.last[below];
+    return attach_index.last[above] > attach_index.last[below] ? attach_index.last[above] : attach_index.last[below];
+}
 /* An element's tick items [first, end) are phase `phases` of its lists. Returns its number (0: none, too many elements in the frame). */
 int pc_frame_variants_begin(int first, int end, int phases)
 {
@@ -273,21 +322,10 @@ void pc_frame_variants_world(int element, const short prev[3], const short now[3
 /* One item of a phase list kept for the element: it is lowered at the tick's item of the nearest depth (the last of them). 0: the lists are full. */
 static int variant_add(int element, int phase, const pc_item* it, int tick_first, int tick_end)
 {
-    int best = -1;
+    int best;
     if (variants.count >= PHASE_ITEMS)
         return 0;
-    for (int j = tick_first; j < tick_end && j < pc_item_frame.count; j++) { /* (the last of the nearest depth: it draws first in its depth) */
-        if (pc_item_frame.item[j].kind == PC_ITEM_NONE)
-            continue;
-        if (best < 0) {
-            best = j;
-            continue;
-        }
-        int d_best = pc_item_frame.item[best].depth - it->depth, d_j = pc_item_frame.item[j].depth - it->depth;
-        d_best = d_best < 0 ? -d_best : d_best, d_j = d_j < 0 ? -d_j : d_j;
-        if (d_j <= d_best)
-            best = j;
-    }
+    best = attach_nearest(element, tick_first, tick_end, it->depth);
     if (best < 0)
         return 1;
     variants.list[variants.count].item = *it;
@@ -295,6 +333,8 @@ static int variant_add(int element, int phase, const pc_item* it, int tick_first
     variants.list[variants.count].element = element;
     variants.list[variants.count].phase = phase;
     variants.list[variants.count].attach = best;
+    variant_next[variants.count] = variant_head[best];
+    variant_head[best] = variants.count + 1;
     variant_attach[best] = 1;
     ++variants.count;
     return 1;
@@ -357,13 +397,15 @@ void pc_frame_variants_cancel(int element)
         if (variant_tick[i] == element)
             variant_tick[i] = 0;
     for (int i = 0; i < variants.count; i++) {
-        if (variants.list[i].element == element) {
-            variant_attach[variants.list[i].attach] = 0;
-            continue;
-        }
-        variants.list[kept++] = variants.list[i];
+        variant_attach[variants.list[i].attach] = 0, variant_head[variants.list[i].attach] = 0;
+        if (variants.list[i].element != element)
+            variants.list[kept++] = variants.list[i];
     }
     variants.count = kept;
+    for (int i = 0; i < kept; i++) { /* (the lists that stay: chained again, their places in the list moved) */
+        int at = variants.list[i].attach;
+        variant_next[i] = variant_head[at], variant_head[at] = i + 1, variant_attach[at] = 1;
+    }
 }
 /* A phase list is built in the frame's own list and taken out (pc_frame_variant_take): the items and markers it makes past the frame's end, and
  * the frame's counts, are saved before and put back after, so the frame (saved state, hashed: the slots past its end hold the frame before's
@@ -371,27 +413,31 @@ void pc_frame_variants_cancel(int element)
  * returns 0 and puts back what it kept). */
 #define SCRATCH_KEPT 384
 static struct {
-    int count, full, marks;
-    pc_item item[SCRATCH_KEPT];
-    __typeof__(markers[0]) marker[SCRATCH_KEPT];
+    int count, full, marks, keep;
+    pc_item item[PC_FRAME_SCRATCH_MAP];
+    __typeof__(markers[0]) marker[PC_FRAME_SCRATCH_MAP];
 } scratch_kept;
-void pc_frame_scratch_begin(void)
+/* `keep` items and markers (0: SCRATCH_KEPT; at most PC_FRAME_SCRATCH_MAP: a list of the map's rooms) are kept: what it costs each time. */
+void pc_frame_scratch_begin_keep(int keep)
 {
-    int n = ITEMS - pc_item_frame.count < SCRATCH_KEPT ? ITEMS - pc_item_frame.count : SCRATCH_KEPT;
+    keep = keep <= 0 ? SCRATCH_KEPT : keep > PC_FRAME_SCRATCH_MAP ? PC_FRAME_SCRATCH_MAP : keep;
+    int n = ITEMS - pc_item_frame.count < keep ? ITEMS - pc_item_frame.count : keep;
+    scratch_kept.keep = keep;
     scratch_kept.count = pc_item_frame.count, scratch_kept.full = pc_item_frame.full, scratch_kept.marks = marker_count;
     memcpy(scratch_kept.item, &pc_item_frame.item[pc_item_frame.count], (size_t)n * sizeof scratch_kept.item[0]);
-    n = ITEMS - marker_count < SCRATCH_KEPT ? ITEMS - marker_count : SCRATCH_KEPT;
+    n = ITEMS - marker_count < keep ? ITEMS - marker_count : keep;
     memcpy(scratch_kept.marker, &markers[marker_count], (size_t)n * sizeof scratch_kept.marker[0]);
 }
+void pc_frame_scratch_begin(void) { pc_frame_scratch_begin_keep(0); }
 int pc_frame_scratch_end(void)
 {
-    int made = pc_item_frame.count - scratch_kept.count, marks = marker_count - scratch_kept.marks;
-    int n = ITEMS - scratch_kept.count < SCRATCH_KEPT ? ITEMS - scratch_kept.count : SCRATCH_KEPT;
+    int keep = scratch_kept.keep, made = pc_item_frame.count - scratch_kept.count, marks = marker_count - scratch_kept.marks;
+    int n = ITEMS - scratch_kept.count < keep ? ITEMS - scratch_kept.count : keep;
     memcpy(&pc_item_frame.item[scratch_kept.count], scratch_kept.item, (size_t)n * sizeof scratch_kept.item[0]);
-    n = ITEMS - scratch_kept.marks < SCRATCH_KEPT ? ITEMS - scratch_kept.marks : SCRATCH_KEPT;
+    n = ITEMS - scratch_kept.marks < keep ? ITEMS - scratch_kept.marks : keep;
     memcpy(&markers[scratch_kept.marks], scratch_kept.marker, (size_t)n * sizeof scratch_kept.marker[0]);
     pc_item_frame.count = scratch_kept.count, pc_item_frame.full = scratch_kept.full, marker_count = scratch_kept.marks;
-    return made <= SCRATCH_KEPT && marks <= SCRATCH_KEPT;
+    return made <= keep && marks <= keep;
 }
 unsigned long long pc_frame_variants_cost_begin(void) { return pc_cost_begin(); }
 void pc_frame_variants_cost_end(unsigned long long start) { pc_cost_end(PC_COST_PHASES, start); }
@@ -409,7 +455,7 @@ void pc_frame_begin(void)
     pc_item_frame.full = 0;
     ++frame_serial;
     if (variants.phases)
-        memset(variant_tick, 0, sizeof variant_tick), memset(variant_attach, 0, sizeof variant_attach);
+        memset(variant_tick, 0, sizeof variant_tick), memset(variant_attach, 0, sizeof variant_attach), memset(variant_head, 0, sizeof variant_head);
     variants.phases = variants.elements = variants.count = 0;
     marker_count = 0;
     memset(splice_of, 0, sizeof splice_of);
@@ -1311,9 +1357,7 @@ static void draw_variants(int index, int* mode, unsigned* window)
         return;
     int mode_was = *mode;
     unsigned window_was = *window;
-    for (int v = variants.count - 1; v >= 0; v--) {
-        if (variants.list[v].attach != index)
-            continue;
+    for (int v = variant_head[index] - 1; v >= 0; v = variant_next[v] - 1) {
         pc_frame_drawing_phase = variants.list[v].phase, pc_frame_drawing_phases = variants.phases;
         draw_one(&variants.list[v].item, variant_arena + (size_t)v * STRIDE, mode, window, -1, variants.list[v].element);
     }

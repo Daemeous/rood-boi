@@ -26,6 +26,9 @@
 #include "pc/src/game/spriteItem.h"
 #include <libetc.h>
 #include <abs.h>
+#ifdef ROOD_PC
+#include "pc/src/classic/classic_hook.h"
+#endif
 
 /* Map panning on both axes, inverted by the PC port's setting qol_map_invert
  * (project_settings.cpp); the original's directions in the PS1 build. */
@@ -64,6 +67,10 @@ static void _applyPalingScreenEffect(void);
  * latched at the start of a run (state 3) and is 0 on the original path,
  * where every hook below falls through to the original statements. */
 static int _pcFramed;
+/* The map's presenter (classic_hook.h pc_classic_map_rooms): how far the room vertices have been shifted in all (_smoothMapToCenterpoint's steps summed) and how
+ * many times they jumped (a snap to a room, the scale): host copies, not the game's state. */
+static int _pcPan[3] __attribute__((section(".data.rood_host")));
+static int _pcEpoch __attribute__((section(".data.rood_host")));
 static int _pcRun;
 /* the bridge lost the frame with the list open: MENU5's own list starts */
 static int _pcListLost;
@@ -1050,33 +1057,34 @@ static vs_gte_view _cameraView;
 /**
  * Applies the current camera values.
  */
-static void _setCamera(void)
+static void _buildCamera(short yaw, short pitch, int distance, SVECTOR* pos, vs_gte_view* view)
 {
     vs_gte_view rotation;
     SVECTOR sp10;
     MATRIX sp18;
     MATRIX sp38;
 
-    _cameraPos.vx =
-        (((rsin(_cameraAngles.vy) * _cameraDistance) / ONE) * rcos(_cameraAngles.vx))
-        / ONE;
-    _cameraPos.vz =
-        (((rcos(_cameraAngles.vy) * -_cameraDistance) / ONE) * rcos(_cameraAngles.vx))
-        / ONE;
-    _cameraPos.vy = (rsin(_cameraAngles.vx) * -_cameraDistance) / ONE;
+    pos->vx = (((rsin(yaw) * distance) / ONE) * rcos(pitch)) / ONE;
+    pos->vz = (((rcos(yaw) * -distance) / ONE) * rcos(pitch)) / ONE;
+    pos->vy = (rsin(pitch) * -distance) / ONE;
 
-    _buildYawMatrix(&sp18, _cameraAngles.vy);
-    _buildPitchMatrix(&sp38, _cameraAngles.vx);
+    _buildYawMatrix(&sp18, yaw);
+    _buildPitchMatrix(&sp38, pitch);
     vs_core_mathMultiplyMatrixIntoRight(&sp38, &sp18);
 
-    applyVector(&sp10, _cameraPos.vx, _cameraPos.vy, _cameraPos.vz, = -);
+    applyVector(&sp10, pos->vx, pos->vy, pos->vz, = -);
 
     rotation = vs_gte_view_rotation(&sp18, VS_GTE_NO_SCREEN);
     vs_gte_rotate_to((VECTOR*)sp38.t, &rotation, &sp10);
-    _cameraView = vs_gte_view_of(&sp18, VS_GTE_NO_SCREEN);
-    _cameraView.t[0] = sp38.t[0];
-    _cameraView.t[1] = sp38.t[1];
-    _cameraView.t[2] = sp38.t[2];
+    *view = vs_gte_view_of(&sp18, VS_GTE_NO_SCREEN);
+    view->t[0] = sp38.t[0];
+    view->t[1] = sp38.t[1];
+    view->t[2] = sp38.t[2];
+}
+
+static void _setCamera(void)
+{
+    _buildCamera(_cameraAngles.vy, _cameraAngles.vx, _cameraDistance, &_cameraPos, &_cameraView);
 }
 
 /**
@@ -1187,12 +1195,21 @@ static int _mapLabelCount;
 /**
  * Enumerates and renders visited rooms.
  */
+static void _renderRooms(vs_battle_scene* scene)
+{
+    int roomCount = scene->roomCount;
+    int i;
+    vs_battle_room* room = scene->rooms;
+
+    for (i = 0; i < roomCount; ++i, ++room) {
+        if (room->visited != 0) {
+            _renderRoom(i, vs_battle_roomDataOf(scene, room), room->zoneId, room->mapId);
+        }
+    }
+}
+
 static void _renderMap(vs_battle_scene* scene)
 {
-    int roomCount;
-    int i;
-    vs_battle_room* room;
-    int* new_var;
     vs_battle_geomOffset prevOffset;
     vs_battle_geomOffset tmpOffset;
 
@@ -1203,20 +1220,77 @@ static void _renderMap(vs_battle_scene* scene)
     vs_battle_setGeomOffset(&tmpOffset);
 
     _mapLabelCount = 0;
-    new_var = &scene->roomCount;
-    roomCount = *new_var;
-    room = (vs_battle_room*)scene;
-    room = scene->rooms;
 
-    for (i = 0; i < roomCount; ++i, ++room) {
-        if (room->visited != 0) {
-            _renderRoom(i, vs_battle_roomDataOf(scene, room), room->zoneId, room->mapId);
-        }
+#ifdef ROOD_PC
+    {
+        /* PC_CLASSIC (classic_hook.h): the rooms, with the camera they were projected from (a presenter draws them again from another). */
+        pc_classic_map_rooms pcRooms = { _cameraAngles.vy, _cameraAngles.vx, _cameraDistance, _geomOffsetX, _geomOffsetY,
+            { _pcPan[0], _pcPan[1], _pcPan[2] }, _pcEpoch };
+        PC_CLASSIC(PC_CLASSIC_SITE_MAP_ROOMS, &pcRooms, 0, 0, _renderRooms(scene));
     }
+#else
+    _renderRooms(scene);
+#endif
 
     renderMapLabels();
     vs_battle_setGeomOffset(&prevOffset);
 }
+
+#ifdef ROOD_PC
+/* The rooms again from a camera of the caller's (the classic look's claim: hud_bridge.c PC_HUD_CMD_MAP_ROOMS, at the game frame's own camera and at
+ * the phases between two game frames' for the display's images): the yaw, pitch and distance, the screen pan, and `shift`, the world shift the
+ * room vertices are put at past where they are now (the centring's steps in between). What the game's draw keeps is put back after: the labels
+ * it collects, the camera's view, the geometry offset and the scratchpad rows it projects into. */
+typedef struct {
+    char bytes[0x300];
+} _pcPadRows;
+void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const int shift[3])
+{
+    vs_battle_scene* scene = vs_battle_sceneBuffer;
+    vs_gte_view saved = _cameraView;
+    vs_gte_view view;
+    SVECTOR pos;
+    vs_battle_geomOffset prevOffset;
+    vs_battle_geomOffset offset;
+    _pcPadRows* pad = VS_PAD_AT(_pcPadRows, 0x100);
+    _pcPadRows keptPad = *pad;
+    int keptCount = _mapLabelCount;
+    typeof(_mapLabels) keptLabels;
+    int i;
+
+    for (i = 0; i < 8; ++i) {
+        keptLabels[i] = _mapLabels[i];
+    }
+    _buildCamera((short)yaw, (short)pitch, distance, &pos, &view);
+    if (shift[0] != 0 || shift[1] != 0 || shift[2] != 0) {
+        SVECTOR d;
+        vs_gte_view rotation = view;
+        vs_gte_result r;
+        d.vx = (short)shift[0];
+        d.vy = (short)shift[1];
+        d.vz = (short)shift[2];
+        rotation.t[0] = rotation.t[1] = rotation.t[2] = 0;
+        r = vs_gte_rotate(&rotation, &d);
+        view.t[0] += r.mac[1];
+        view.t[1] += r.mac[2];
+        view.t[2] += r.mac[3];
+    }
+    _cameraView = view;
+    offset.x = gx + 0x90;
+    offset.y = gy + 0x88;
+    vs_battle_getGeomOffset(&prevOffset);
+    vs_battle_setGeomOffset(&offset);
+    _mapLabelCount = 0;
+    _renderRooms(scene);
+    vs_battle_setGeomOffset(&prevOffset);
+    _cameraView = saved;
+    _mapLabelCount = keptCount;
+    for (i = 0; i < 8; ++i) {
+        _mapLabels[i] = keptLabels[i];
+    }
+    *pad = keptPad;
+}
+#endif
 
 /* DpqColor with the far colour black (the map set it to 0, 0, 0): the colour faded toward black by `p` (GTE DPCS). */
 static void _dpqColor(CVECTOR* in, int p, CVECTOR* out)
@@ -1574,6 +1648,9 @@ static void _snapMapToRoom(vs_battle_scene* scene, int roomId)
     minCorner.vx = -0x8000;
     minCorner.vy = -0x8000;
     minCorner.vz = -0x8000;
+#ifdef ROOD_PC
+    ++_pcEpoch; /* (the vertices jump: no in-between across it) */
+#endif
 
     roomVertices = vs_battle_roomDataOf(scene, &room[roomId]);
     roomCount = scene->roomCount;
@@ -1753,6 +1830,11 @@ static void _smoothMapToCenterpoint(vs_battle_scene* scene)
 
     room = scene->rooms;
     roomCount = scene->roomCount;
+#ifdef ROOD_PC
+    _pcPan[0] += svector.vx;
+    _pcPan[1] += svector.vy;
+    _pcPan[2] += svector.vz;
+#endif
 
     for (i = 0; i < roomCount; ++i) {
         dataAddress = vs_battle_roomDataOf(scene, room);
@@ -1784,6 +1866,9 @@ static void _scaleRoomVertices(vs_battle_scene* scene, int factor)
 
     room = scene->rooms;
     roomCount = scene->roomCount;
+#ifdef ROOD_PC
+    ++_pcEpoch;
+#endif
 
     for (i = 0; i < roomCount; ++i) {
         roomVertices = vs_battle_roomDataOf(scene, room);

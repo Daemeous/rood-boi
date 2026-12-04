@@ -872,10 +872,10 @@ static void graphics_panel()
             }
         }
         {
-            extern int pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text; /* project_settings.cpp */
+            extern int pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text, pc_interp_ui_map; /* project_settings.cpp */
             extern float pc_ui_glide_curve, pc_ui_glide_max;
             extern int pc_native_sphere; /* draw_items.c */
-            bool master = pc_interp_ui != 0, hud = pc_interp_ui_hud != 0, menus = pc_interp_ui_menus != 0, text = pc_interp_ui_text != 0;
+            bool master = pc_interp_ui != 0, hud = pc_interp_ui_hud != 0, menus = pc_interp_ui_menus != 0, text = pc_interp_ui_text != 0, map = pc_interp_ui_map != 0;
             if (ImGui::Checkbox("Classic UI at the display's rate", &master))
                 pc_interp_ui = master;
             if (ImGui::IsItemHovered())
@@ -903,6 +903,10 @@ static void graphics_panel()
                     pc_native_sphere = sphere;
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("The battle targeting sphere is a wire object built from the game's state: it turns, opens and follows the camera at the display's rate.\nOff: the game's lines, once per game frame. Settings key native_sphere.");
+                if (ImGui::Checkbox("Map", &map))
+                    pc_interp_ui_map = map;
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The classic map screen's rooms turn, zoom and pan at the display's rate (MENU5's own draw, again from a camera between two game frames').\nSettings key interp_ui_map.");
                 ImGui::SetNextItemWidth(120);
                 ImGui::SliderFloat("Hand glide curve", &pc_ui_glide_curve, 1.0f, 4.0f, "%.1f");
                 if (ImGui::IsItemHovered())

@@ -183,6 +183,9 @@ void pc_frame_variants_world(int element, const short prev[3], const short now[3
 unsigned long long pc_frame_variants_cost_begin(void); /* the cost section of the lists' build (ROOD_PERF) */
 void pc_frame_variants_cost_end(unsigned long long start);
 void pc_frame_scratch_begin(void);
+/* The most items (and markers) a phase list may make past the frame's end when its element asks for room (the map's rooms). */
+#define PC_FRAME_SCRATCH_MAP 3072
+void pc_frame_scratch_begin_keep(int keep);
 int pc_frame_scratch_end(void);
 /* Item `index`, to read or change before the frame is drawn; NULL out of range. */
 pc_item* pc_frame_item(int index);
