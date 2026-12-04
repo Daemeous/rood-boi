@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "container_store.h"
+#include "../platform.h"
 
 static unsigned char* read_file(const char* path, size_t* len)
 {
@@ -59,7 +60,7 @@ int pc_store_write_sidecar(const pc_store* s, unsigned long long digest, const c
         ok = fwrite(buf, 1, need, f) == need;
         ok = fclose(f) == 0 && ok;
         if (ok)
-            ok = rename(tmp, sidecar_path) == 0;
+            ok = pc_replace_file(tmp, sidecar_path) == 0; /* rename() cannot replace a file on Windows */
         else
             remove(tmp);
     }
