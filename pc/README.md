@@ -1073,7 +1073,11 @@ range, distance UV halving) and the game's group visibility and cutaways.
 The PS1's distance UV halving (far polygons use the half-size texture on the
 page before) is off by default so textures stay crisp at any distance;
 settings key `room_texture_lod 1` (or the Graphics checkbox "PS1 half-size
-textures in the distance") restores it. The
+textures in the distance") restores it. Native lists
+place vertices smoothly by default (sub-unit positions end to end, the camera built without the game's whole-unit
+arithmetic, room groups at their exact positions): characters, rooms and the camera no longer wobble by whole view
+units as they move. Settings key `vertex_snap 1` (env `ROOD_VERTEX_SNAP=1`, RPC `graphics vertex_snap`, Diagnostics
+checkbox "PS1 vertex snapping") restores the PS1's snapped positions. The
 list is drawn at its place in the ordering table and hides the packets drawn
 after it where they are behind it. Semi-transparent room polygons stay
 packets; `2` also stops building the opaque room packets for the CPU's

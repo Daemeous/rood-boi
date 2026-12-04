@@ -55,6 +55,8 @@ int pc_native_room_order = 1;
 int pc_room_texture_lod = 0;
 float pc_native_room_slack[2] = { 0.004f, 2.0f };
 int pc_native_occlusion = 1;
+/* Vertex positions: 1 the PS1's (view positions floored to whole units, the game's whole-unit camera), 0 smooth. */
+int pc_vertex_snap = 0;
 
 /* ---- meshes ---- */
 
@@ -1657,6 +1659,90 @@ void render_anim_trace_present(unsigned vsync, int replayed, float t, const uint
     }
 }
 
+/* ---- vertex trace (RPC vertex_trace) ---- */
+static FILE* vtrace_file;
+static int vtrace_left;
+int render_vertex_trace(const char* path, int count)
+{
+    if (vtrace_file)
+        fclose(vtrace_file);
+    vtrace_file = NULL;
+    vtrace_left = 0;
+    if (count <= 0)
+        return 0;
+    vtrace_file = fopen(path, "w");
+    if (!vtrace_file)
+        return -1;
+    fprintf(vtrace_file, "# vsync mesh occurrence polygon corner objects raw(x y z) floored(x y z) raw_screen(x y) floored_screen(x y)\n");
+    vtrace_left = count;
+    return 0;
+}
+int render_vertex_trace_remaining(void) { return vtrace_left; }
+void render_vertex_trace_present(unsigned vsync, float t, const uint32_t* ids, int count)
+{
+    extern int pc_hw_view_camera_now(float r[3][3], float tr[3], float* h, float* ofx, float* ofy) __attribute__((weak));
+    if (!vtrace_file || vtrace_left <= 0)
+        return;
+    render_camera cam;
+    memset(&cam, 0, sizeof cam);
+    if (!pc_hw_view_camera_now || !pc_hw_view_camera_now(cam.rotation, cam.translation, &cam.h, &cam.ofx, &cam.ofy))
+        return;
+    float hx = cam.h; /* (widescreen: the draw's projection[0]) */
+    fprintf(vtrace_file, "# camera %u %g %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.4f %.4f %.4f\n", vsync, t, cam.rotation[0][0], cam.rotation[0][1],
+        cam.rotation[0][2], cam.rotation[1][0], cam.rotation[1][1], cam.rotation[1][2], cam.rotation[2][0], cam.rotation[2][1], cam.rotation[2][2],
+        cam.translation[0], cam.translation[1], cam.translation[2]);
+    for (int l = 0; l < count; l++) {
+        const draw_list* list = find_list(ids[l]);
+        if (!list)
+            continue;
+        if (list->camera.widescreen)
+            hx = cam.h * 0.75f;
+        for (int i = 0; i < list->count; i++) {
+            const list_instance* in = &list->instances[i];
+            mesh_slot* slot = lookup(in->mesh);
+            if (!slot || !slot->cpu || in->blend)
+                continue;
+            int occurrence = l * 1000; /* the list's place in the frame, then the instance among those of its mesh */
+            for (int k = 0; k < i; k++)
+                occurrence += list->instances[k].mesh == in->mesh;
+            render_transform palette[RENDER_MAX_BONES];
+            if (in->bones > 0)
+                instance_palette(list, in, t, palette);
+            /* the instance's first palette entry (world): a room group's origin, a character's root */
+            fprintf(vtrace_file, "# origin %u %d %d %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f\n", vsync, list->rules.objects != 0, l, i,
+                in->bones > 0 ? palette[0].translation[0] : 0.0f, in->bones > 0 ? palette[0].translation[1] : 0.0f,
+                in->bones > 0 ? palette[0].translation[2] : 0.0f, palette[0].rotation[0][0], palette[0].rotation[1][1], palette[0].rotation[2][2],
+                palette[0].rotation[0][1], palette[0].rotation[0][2], palette[0].rotation[1][2]);
+            int step = slot->polygons / 24 + 1;
+            for (int pi = 0; pi < slot->polygons; pi += step) {
+                const render_polygon* p = &slot->cpu[pi];
+                if (p->flags & RENDER_POLY_SPRITE)
+                    continue;
+                for (int c = 0; c < 1; c++) {
+                    float w[3], v[3], f[3], a[2], b[2];
+                    posed_vertex(p, c, palette, in->bones, w);
+                    for (int k = 0; k < 3; k++)
+                        v[k] = cam.rotation[k][0] * w[0] + cam.rotation[k][1] * w[1] + cam.rotation[k][2] * w[2] + cam.translation[k];
+                    for (int k = 0; k < 3; k++)
+                        f[k] = floorf(v[k]);
+                    if (v[2] < 64 || f[2] < 1)
+                        continue;
+                    a[0] = cam.ofx + hx * v[0] / v[2], a[1] = cam.ofy + cam.h * v[1] / v[2];
+                    b[0] = cam.ofx + hx * f[0] / f[2], b[1] = cam.ofy + cam.h * f[1] / f[2];
+                    if (a[0] < 8 || a[0] > 312 || a[1] < 8 || a[1] > 232)
+                        continue; /* (a path that leaves the picture ends: only vertices in view) */
+                    fprintf(vtrace_file, "%u %u %d %d %d %d %.4f %.4f %.4f %.0f %.0f %.0f %.4f %.4f %.4f %.4f\n", vsync, in->mesh, occurrence, pi, c,
+                        list->rules.objects != 0, v[0], v[1], v[2], f[0], f[1], f[2], a[0], a[1], b[0], b[1]);
+                }
+            }
+        }
+    }
+    if (--vtrace_left <= 0) {
+        fclose(vtrace_file);
+        vtrace_file = NULL;
+    }
+}
+
 /* ---- statistics ---- */
 
 void render_frame_end(const render_stats* hardware)
@@ -1840,8 +1926,10 @@ static const char* vertex_source =
     "layout(location = 5) in uint a_bias;\n" /* ordering-table bias (objects) */
     "layout(location = 6) in uint a_effect;\n" /* animated material (uv_offset entry, 0: none) */
     "layout(location = 7) in uint a_scope;\n" /* emissive scope bits (render_mesh_emissive_scope) */
-    "uniform mat3 bone_rotation[64];\n" /* model -> GTE view, per bone */
+    "uniform mat3 bone_rotation[64];\n" /* model -> world, per bone */
     "uniform vec3 bone_translation[64];\n"
+    "uniform mat3 cam_rotation;\n" /* world -> GTE view (the camera; world first so coincident vertices of different groups transform alike) */
+    "uniform vec3 cam_translation;\n"
     "out vec3 g_pos;\n" /* GTE view space, before the GTE's truncation */
     "out vec3 g_normal;\n"
     "flat out uvec4 g_color;\n"
@@ -1852,7 +1940,7 @@ static const char* vertex_source =
     "flat out uint g_scope;\n"
     "void main() {\n"
     "    uint b = min(a_uvf.w, 63u);\n"
-    "    g_pos = bone_rotation[b] * a_pos + bone_translation[b];\n"
+    "    g_pos = cam_rotation * (bone_rotation[b] * a_pos + bone_translation[b]) + cam_translation;\n"
     "    g_normal = a_normal; g_color = a_color; g_uvf = a_uvf; g_page = a_page; g_bias = a_bias; g_effect = a_effect;\n"
     "    g_scope = a_scope;\n"
     "}\n";
@@ -1879,6 +1967,7 @@ static const char* geometry_source =
     "uniform vec2 clip_z;\n" /* near, far planes (view z) */
     "uniform int objects;\n" /* object rules (characters) */
     "uniform int zsf3;\n"
+    "uniform int vertex_snap;\n"
     "uniform ivec4 override_color;\n" /* rgb, on */
     "uniform ivec4 override_texture;\n" /* tpage, clut, on */
     "uniform ivec2 instance_blend;\n" /* on, tpage blend bits (render_instance.blend) */
@@ -2031,9 +2120,9 @@ static const char* geometry_source =
      * in widescreen like everything the GTE projects), all at the centre's
      * depth; tested against the surfaces at the sprite's nearest point. */
     "void sprite_main() {\n"
-    "    vec3 c = floor(g_pos[0]);\n"
+    "    vec3 c = vertex_snap != 0 ? floor(g_pos[0]) : g_pos[0];\n"
     "    if (c.z < 1.0) return;\n"
-    "    vec2 sc = floor(screen(c));\n"
+    "    vec2 sc = vertex_snap != 0 ? floor(screen(c)) : screen(c);\n"
     "    float k = g_normal[0].z > 0.0 ? g_normal[0].z / c.z : 1.0, r = 0.0;\n"
     "    for (int i = 0; i < 4; i++) {\n"
     "        vec2 d = g_normal[i].xy * k;\n"
@@ -2056,7 +2145,7 @@ static const char* geometry_source =
     "    pcode = code;\n"
     "    bool quad = (flags & 1u) != 0u, twosided = (flags & 2u) != 0u;\n"
     "    for (int i = 0; i < 4; i++) {\n"
-    "        p[i] = floor(g_pos[i]);\n"
+    "        p[i] = vertex_snap != 0 ? floor(g_pos[i]) : g_pos[i];\n"
     "        uv[i] = vec2(g_uvf[i].xy);\n"
     "        col[i] = vec3(g_color[i].rgb);\n"
     "    }\n"
@@ -2095,7 +2184,8 @@ static const char* geometry_source =
     "    } else {\n"
     "    float a0 = facing(0, 1, 2, zmin);\n"
     "    float a1 = !quad ? a0 : facing(3, 2, 1, zmin);\n"
-    "    if (!twosided && a0 < 0.0 && (!quad || a1 < 0.0)) return;\n"
+    "    if (!twosided && a0 < 0.0 && (!quad || a1 < 0.0)\n"
+    "        && (vertex_snap != 0 || (facing_exact(0, 1, 2, zmin) < 0.0 && (!quad || facing_exact(3, 2, 1, zmin) < 0.0)))) return;\n"
     /* Ordering-table range. */
     "    int bucket = sz >> 2;\n"
     "    if (bucket < rules.x) return;\n"
@@ -2406,7 +2496,7 @@ static GLint u_bone_rotation, u_bone_translation, u_normal_matrix, u_projection,
     u_override_texture, u_surface, u_depth_pass, u_surface_depth, u_painter, u_surface_before, u_instance_blend,
     u_translucent, u_forced, u_semi_pass, u_surface_test, u_order, u_room_slack, u_room_order, u_layer_slack,
     u_room_key, u_room_only, u_actor_window, u_cut_focus, u_cut_scale, u_instance_cut, u_occl_subject, u_occl_shape, u_occl_params, u_occl_instance, u_occl_tint, u_occl_up, u_occl_feet, u_uv_offset, u_uv_count, u_uv_window,
-    u_uv_shift, u_emissive_map, u_emissive_on;
+    u_uv_shift, u_emissive_map, u_emissive_on, u_cam_rotation, u_cam_translation, u_vertex_snap;
 static GLuint element_buffer; /* PS1 draw order, streamed per list */
 
 static int ensure_program(void)
@@ -2444,6 +2534,9 @@ static int ensure_program(void)
     U(emissive_on);
     U(objects);
     U(zsf3);
+    U(cam_rotation);
+    U(cam_translation);
+    U(vertex_snap);
     U(override_color);
     U(override_texture);
     U(surface);
@@ -2492,28 +2585,47 @@ static void upload_palette(const render_camera* cam, const render_transform* pal
     double r0[3][3];
     for (int b = 0; b < bones; b++) {
         const render_transform* w = &palette[b];
-        double r[3][3], t[3];
-        for (int a = 0; a < 3; a++) {
-            for (int c = 0; c < 3; c++) {
-                r[a][c] = 0;
+        if (pc_vertex_snap) {
+            /* the PS1's: one camera-composed matrix per bone, as the GTE had it (the same floats the vertex stage always summed;
+             * a whole-unit position then floors the same way), the camera stage the identity */
+            for (int a = 0; a < 3; a++) {
+                double t = cam->translation[a];
+                for (int c = 0; c < 3; c++) {
+                    double r = 0;
+                    for (int k = 0; k < 3; k++)
+                        r += (double)cam->rotation[a][k] * w->rotation[k][c];
+                    rot[b * 9 + c * 3 + a] = (float)r;
+                }
                 for (int k = 0; k < 3; k++)
-                    r[a][c] += (double)cam->rotation[a][k] * w->rotation[k][c];
+                    t += (double)cam->rotation[a][k] * w->translation[k];
+                tr[b * 3 + a] = (float)t;
             }
-            t[a] = cam->translation[a];
-            for (int k = 0; k < 3; k++)
-                t[a] += (double)cam->rotation[a][k] * w->translation[k];
+            continue;
         }
         for (int a = 0; a < 3; a++) {
             for (int c = 0; c < 3; c++)
-                rot[b * 9 + c * 3 + a] = (float)r[a][c]; /* column-major */
-            tr[b * 3 + a] = (float)t[a];
+                rot[b * 9 + c * 3 + a] = w->rotation[a][c]; /* column-major */
+            tr[b * 3 + a] = w->translation[a];
         }
-        if (!b)
-            memcpy(r0, r, sizeof r0);
     }
     gl_UniformMatrix3fv(u_bone_rotation, bones, GL_FALSE, rot);
     gl_Uniform3fv(u_bone_translation, bones, tr);
-    if (room) {
+    float cr[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }, ct[3] = { 0, 0, 0 };
+    for (int a = 0; a < 3 && !pc_vertex_snap; a++) {
+        for (int c = 0; c < 3; c++)
+            cr[c * 3 + a] = cam->rotation[a][c];
+        ct[a] = cam->translation[a];
+    }
+    gl_UniformMatrix3fv(u_cam_rotation, 1, GL_FALSE, cr);
+    gl_Uniform3fv(u_cam_translation, 1, ct);
+    gl_Uniform1i(u_vertex_snap, pc_vertex_snap);
+    if (room && bones > 0) {
+        for (int a = 0; a < 3; a++)
+            for (int c = 0; c < 3; c++) {
+                r0[a][c] = 0;
+                for (int k = 0; k < 3; k++)
+                    r0[a][c] += (double)cam->rotation[a][k] * palette[0].rotation[k][c];
+            }
         /* Normals: the inverse transpose (the cofactor matrix; scale does
          * not matter, the shader normalises). */
         float cof[9];

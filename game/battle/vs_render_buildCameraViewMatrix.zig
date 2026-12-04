@@ -5,6 +5,8 @@ const v = @import("views_146C");
 const c = @import("c_146C");
 
 const LiveCamera = *const fn ([*c]c.VECTOR, [*c]c.VECTOR) callconv(.c) c_int;
+/// ROOD_PC: the host keeps the same camera without these truncations (actor_native.c pc_camera_view_built).
+const ViewBuilt = *const fn (*const anyopaque, *const anyopaque, c_int, c_int, *const anyopaque) callconv(.c) void;
 
 /// orig: vs_render_worldUp (vs_render_buildCameraViewMatrix's `static const VECTOR`; GCC folded it, PORTING.md §6.3): up is +y.
 const up_axis = v.VECTOR{ .vx = 0, .vy = 4096, .vz = 0, .pad = 0 };
@@ -78,4 +80,7 @@ pub fn vs_render_buildCameraViewMatrix() callconv(.c) void {
     viewMatrix.t[0] = @divTrunc(viewMatrix.t[0] *% view.camera.farClip, 4096);
     viewMatrix.t[1] = @divTrunc(viewMatrix.t[1] *% view.camera.farClip, 4096);
     viewMatrix.t[2] = @divTrunc(viewMatrix.t[2] *% view.camera.farClip, 4096);
+    if (psx.weak(ViewBuilt, "pc_camera_view_built")) |built| {
+        built(&position, &lookAt, view.camera.angles.vz, view.camera.farClip, viewMatrix);
+    }
 }

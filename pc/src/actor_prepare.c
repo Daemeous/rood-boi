@@ -115,6 +115,42 @@ int pc_actor_pose_state(const void* object, pc_nm_actor_pose* state)
     return 0;
 }
 
+/* The bone links of the actor whose record `object` is, drawn with `model` (the draw's own model block): each bone's parent, the
+ * x offset it hangs at (minus the parent's length, as vs_actors_drawActorModel's chain reads it), whether the game placed it by a saved matrix
+ * (a locked bone), and the world offset the draw is placed at (scratch->offset, whole units). The chain's translations, which the
+ * game truncates to whole units at every link, are recomposed from this in float (actor_native.c). 0 when `object` is not an actor's
+ * record or `model` is not the model of its draw. */
+typedef struct { /* an armature record by what the chain reads of it (3A1A0.h _armature_t) */
+    int length;
+    u_char parent, parent_pad[3];
+    int kind;
+    u_char lock, lock_pad[3];
+} bone_link;
+
+int pc_actor_bone_links(const void* object, const void* model, int bones, int* parent, int* length, int* locked, int offset[3])
+{
+    for (int slot = 0; slot < 17; slot++) {
+        const D_800F4538_t* actor = vs_actors_actorRecords[slot];
+        if (!actor || (const void*)actor != object)
+            continue;
+        actorTransformScratch* scratch = VS_XFORM(actorTransformScratch);
+        if (!model || (const void*)scratch->model != model || bones < 1 || bones > 42)
+            return 0;
+        const bone_link* m = (const bone_link*)((const char*)model + sizeof(vs_actors_ShpModel));
+        for (int i = 0; i < bones; i++) {
+            int p = i ? m[i].parent : 0;
+            if (i && (p < 0 || p >= i))
+                return 0;
+            parent[i] = p;
+            length[i] = i ? (short)-(int)(u_short)m[p].length : 0; /* (the chain's (-length, 0, 0) is an SVECTOR: a short) */
+            locked[i] = i && m[i].lock != 0;
+        }
+        offset[0] = scratch->offset.vx, offset[1] = scratch->offset.vy, offset[2] = scratch->offset.vz;
+        return 1;
+    }
+    return 0;
+}
+
 /* The pose state of a loaded weapon's (or shield's) record by its names (native_model_formats.h pc_nm_weapon_pose): its scale, and for each bone the armature's parent, the
  * parent's length and the bone's turns from the bone info the loader keeps in the record. The weapon's bone chain (game/battle/weapon_model.zig) reads this and nothing
  * else of the record; rood-studio makes the same structure from the decoded file. 0 when `weapon` is not a loaded weapon record. */

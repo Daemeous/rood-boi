@@ -182,6 +182,8 @@ typedef struct {
      * polygon the PS1 painted after it still wins (pc_native_actor_window;
      * 0: off, depth decides). */
     float actor_window[4];
+    float cam_rows[3][4]; /* the camera: each row's rotation and translation (the vertex stage views world positions through it) */
+    int vertex_snap; /* pc_vertex_snap */
 } native_ubo;
 _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, rules) == 96
         && offsetof(native_ubo, split) == 144 && offsetof(native_ubo, objects) == 168
@@ -193,7 +195,7 @@ _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, ru
         && offsetof(native_ubo, occl_shape) == 368 && offsetof(native_ubo, occl_params) == 432
         && offsetof(native_ubo, occl_instance) == 448 && offsetof(native_ubo, occl_tint) == 464
         && offsetof(native_ubo, occl_up) == 480 && offsetof(native_ubo, occl_feet) == 496
-        && offsetof(native_ubo, actor_window) == 512,
+        && offsetof(native_ubo, actor_window) == 512 && offsetof(native_ubo, cam_rows) == 528 && offsetof(native_ubo, vertex_snap) == 576,
     "native_ubo must match native_common.glsl's std140 layout");
 /* material_graph.cpp: the node material graphs' values table (absent: none). */
 extern const float* pc_material_graph_values(int* count) __attribute__((weak));
@@ -321,8 +323,8 @@ typedef struct {
     int graph_count;
 } vk_draw_state;
 
-/* Model -> view for each palette entry (camera * world) into a storage
- * slice; the room's normal matrix from entry 0 (as upload_palette). */
+/* Model -> world for each palette entry into a storage slice (the vertex stage views it through the camera, so coincident
+ * vertices of different groups transform alike); the room's normal matrix from entry 0 (camera x world, as upload_palette). */
 static int vk_palette(vk_draw_state* s, const render_camera* cam, const render_transform* palette, int bones, int room,
     vk_slice* out)
 {
@@ -330,32 +332,39 @@ static int vk_palette(vk_draw_state* s, const render_camera* cam, const render_t
     if (!out->data)
         return 0;
     float* dst = out->data;
-    double r0[3][3];
     for (int b = 0; b < bones; b++) {
         const render_transform* w = &palette[b];
-        double r[3][3], t[3];
-        for (int a = 0; a < 3; a++) {
-            for (int c = 0; c < 3; c++) {
-                r[a][c] = 0;
-                for (int k = 0; k < 3; k++)
-                    r[a][c] += (double)cam->rotation[a][k] * w->rotation[k][c];
-            }
-            t[a] = cam->translation[a];
-            for (int k = 0; k < 3; k++)
-                t[a] += (double)cam->rotation[a][k] * w->translation[k];
-        }
         for (int c = 0; c < 3; c++) {
-            for (int a = 0; a < 3; a++)
-                dst[b * 16 + c * 4 + a] = (float)r[a][c]; /* column c */
+            for (int a = 0; a < 3; a++) {
+                double r = w->rotation[a][c];
+                if (pc_vertex_snap) { /* the PS1's: one camera-composed matrix per bone (the camera stage is then the identity) */
+                    r = 0;
+                    for (int k = 0; k < 3; k++)
+                        r += (double)cam->rotation[a][k] * w->rotation[k][c];
+                }
+                dst[b * 16 + c * 4 + a] = (float)r; /* column c */
+            }
             dst[b * 16 + c * 4 + 3] = 0;
         }
-        for (int a = 0; a < 3; a++)
-            dst[b * 16 + 12 + a] = (float)t[a];
+        for (int a = 0; a < 3; a++) {
+            double t = w->translation[a];
+            if (pc_vertex_snap) {
+                t = cam->translation[a];
+                for (int k = 0; k < 3; k++)
+                    t += (double)cam->rotation[a][k] * w->translation[k];
+            }
+            dst[b * 16 + 12 + a] = (float)t;
+        }
         dst[b * 16 + 15] = 0;
-        if (!b)
-            memcpy(r0, r, sizeof r0);
     }
-    if (room) {
+    if (room && bones > 0) {
+        double r0[3][3];
+        for (int a = 0; a < 3; a++)
+            for (int c = 0; c < 3; c++) {
+                r0[a][c] = 0;
+                for (int k = 0; k < 3; k++)
+                    r0[a][c] += (double)cam->rotation[a][k] * palette[0].rotation[k][c];
+            }
         /* Normals: the inverse transpose (the cofactor matrix). */
         for (int a = 0; a < 3; a++)
             for (int b = 0; b < 3; b++) {
@@ -435,6 +444,12 @@ static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* lis
     float hx = cam->h * (list->camera.widescreen ? 0.75f : 1.0f);
     u->projection[0] = hx, u->projection[1] = cam->h;
     u->projection[2] = cam->ofx + (float)target->ox, u->projection[3] = cam->ofy + (float)target->oy;
+    for (int a = 0; a < 3; a++) {
+        for (int b = 0; b < 3; b++)
+            u->cam_rows[a][b] = pc_vertex_snap ? (float)(a == b) : cam->rotation[a][b];
+        u->cam_rows[a][3] = pc_vertex_snap ? 0.0f : cam->translation[a];
+    }
+    u->vertex_snap = pc_vertex_snap;
     u->offset[0] = cam->ofx, u->offset[1] = cam->ofy;
     for (int i = 0; i < 4; i++)
         u->tint[i] = (float)list->tint[i];

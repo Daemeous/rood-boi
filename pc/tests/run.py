@@ -314,6 +314,11 @@ def suites(args, mode="egl"):
               note="every game-side request into the renderer (hw_calls.c) has a definition and answers, in render_thread 0, 1 and 2"),
         Suite("interpolation_smoke", [PY, str(TESTS / "interpolation_smoke.py")], 180,
               note="interpolated frames move the camera (opening pan)"),
+        Suite("vertex_jitter_smoke", [PY, str(TESTS / "vertex_jitter_smoke.py")], 400,
+              note="vertex positions are smooth: the opening pan's vertex paths, the camera and the room groups' origins with vertex_snap 0 against the PS1's whole-unit snapping (vertex_snap 1)"),
+        *([Suite("vertex_seams_smoke", [PY, str(TESTS / "vertex_seams_smoke.py"), "--card", str(args.save)], 600,
+                 note="no seams between a room's polygons at 4x without vertex snapping (depth view gap pixels, three rooms)")]
+          if args.save.exists() else []),
         Suite("render_thread_tsan", [PY, str(TESTS / "render_thread_tsan.py")], 300,
               note="the renderer thread's mailbox under ThreadSanitizer, lockstep and async (order, copies, calls, drains)"),
         Suite("render_exit_smoke", [PY, str(TESTS / "render_exit_smoke.py")], 300,

@@ -337,6 +337,16 @@ int render_anim_trace_remaining(void);
 /* Called once per presented image by the hardware path. */
 void render_anim_trace_present(unsigned vsync, int replayed, float t, const uint32_t* lists, int count);
 
+/* ---- vertex trace (RPC vertex_trace) ----
+ * For the next `count` presented images, a few vertices of every instance of
+ * the lists shown, as the shaders place them: the view-space position through
+ * the presented camera and the instance's palette as drawn, unsnapped and as
+ * the classic path floors it, and the screen position of each (text, one line
+ * per vertex; pc/tools/vertex_jitter.py reads it). */
+int render_vertex_trace(const char* path, int count);
+int render_vertex_trace_remaining(void);
+void render_vertex_trace_present(unsigned vsync, float t, const uint32_t* lists, int count);
+
 /* ---- statistics (the last finished frame) ---- */
 
 typedef struct {
@@ -403,6 +413,9 @@ extern int pc_native_occlusion;
  * room_order (room_slack, room_slack_units
  * tune pc_native_room_slack: relative, GTE units). */
 extern int pc_native_room_order;
+/* Vertex positions (settings key vertex_snap, RPC graphics vertex_snap, ROOD_VERTEX_SNAP): 1 as the PS1 has them (view-space positions floored to
+ * whole units, the game's whole-unit camera and group translations), 0 smooth: positions stay sub-unit end to end. */
+extern int pc_vertex_snap;
 extern float pc_native_room_slack[2];
 #ifdef __cplusplus
 }

@@ -450,6 +450,7 @@ static float next_cut, next_cut_previous; /* pc_room_native_group_cut */
 static int next_cut_ghost;
 
 extern int pc_live_camera_active(void) __attribute__((weak));
+extern int pc_camera_float(const void* view_matrix, double rotation[3][3], double translation[3]); /* actor_native.c */
 extern int pc_photo_hide_savepoints __attribute__((weak)); /* photo_ui.cpp */
 /* vs_render_drawRoomGeometry begins: returns 2 when the native list takes this block's opaque
  * polygons (the semi-transparent ones stay packets with a marker), 0 to draw them
@@ -478,12 +479,18 @@ int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first)
      * and the GTE projection. */
     const gte_matrix* view = (const gte_matrix*)PC_VIEW_MATRIX;
     render_camera camera;
-    double r[3][3];
+    double r[3][3], exact[3][3], exact_t[3];
     for (int a = 0; a < 3; a++) {
         for (int b = 0; b < 3; b++)
             camera.rotation[a][b] = (float)(r[a][b] = view->m[a][b] / 4096.0);
         camera.translation[a] = (float)(camera_translation[a] = view->t[a]);
     }
+    if (pc_camera_float(view, exact, exact_t)) /* the camera as built without the game's truncations (actor_native.c) */
+        for (int a = 0; a < 3; a++) {
+            for (int b = 0; b < 3; b++)
+                camera.rotation[a][b] = (float)exact[a][b];
+            camera.translation[a] = (float)exact_t[a];
+        }
     camera.h = (float)((unsigned)vs_gte_screen_current().h & 0xffff);
     camera.ofx = pc_gte_view_ofx(); /* widescreen: as narrowed (PsyX_GTE.cpp) */
     camera.ofy = vs_gte_screen_current().ofy / 65536.0f;
@@ -578,6 +585,22 @@ void pc_room_native_group(const void* group_record, unsigned gp)
         for (int k = 0; k < 3; k++)
             sum += camera_inverse[a][k] * ((double)mv->t[k] - camera_translation[k]);
         instance.translation[a] = (float)sum;
+    }
+    /* The group's own position and angles (vs_render_buildRoomGeometryViewMatrix: the translation is the camera
+     * times the group's position, truncated to whole view units, so deriving the world position from it moves each
+     * group by up to a unit of view space, differently as the camera moves: seams between groups and groups that
+     * shimmer against each other). The position the game started from is exact. */
+    if (!pc_vertex_snap && !(flags & 0x400)) {
+        const short* position = (const short*)(group + 4);
+        const int words[3] = { position[0], position[2], position[4] };
+        const short* angles = (const short*)(group + 0x10);
+        if (!(angles[0] | angles[2] | angles[4])) {
+            for (int a = 0; a < 3; a++) {
+                for (int b = 0; b < 3; b++)
+                    instance.rotation[a][b] = a == b;
+                instance.translation[a] = (float)words[a];
+            }
+        }
     }
     instance.bias = (int)gp >> 16;
     instance.subdivision_level = (int)((gp >> 13) & 3);

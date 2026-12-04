@@ -150,6 +150,8 @@
  *   release                      drop all injected buttons
  *   screenshot {path}            write the displayed frame as a PPM
  *   present_dump {path}          the next presented window image (as seen) as a PPM
+ *   vertex_trace {path, count}   a few vertices' view/screen positions, floored and
+ *                                not, of the next `count` presented images (text)
  *   anim_trace {path, count}     the object instances (bone palettes, game frame,
  *                                blend) of the next `count` presented images to a
  *                                binary file (pc/tools/anim_trace.py); no count:
@@ -620,7 +622,7 @@ extern int pc_ui_menu_active(void) __attribute__((weak)); /* ui/menu_bridge.c (b
 extern long pc_hw_afterimages_skipped __attribute__((weak));
 extern long pc_weather_drops __attribute__((weak)), pc_weather_drops_hidden __attribute__((weak));
 extern int pc_native_occlusion __attribute__((weak)), pc_native_actor_order __attribute__((weak)),
-    pc_native_room_order __attribute__((weak)), pc_room_texture_lod __attribute__((weak));
+    pc_native_room_order __attribute__((weak)), pc_room_texture_lod __attribute__((weak)), pc_vertex_snap __attribute__((weak));
 extern float pc_native_room_slack[2] __attribute__((weak));
 extern float pc_native_actor_window __attribute__((weak));
 extern void render_stats_get(render_stats*) __attribute__((weak));
@@ -2567,6 +2569,12 @@ static void handle_method(int fd, const char* request)
         if (params && &pc_native_occlusion) {
             if (bool_value(member(params, "native_occlusion"), &flag))
                 pc_native_occlusion = flag;
+            if (&pc_vertex_snap) {
+                if (bool_value(member(params, "vertex_snap"), &flag))
+                    pc_vertex_snap = flag;
+                else if (number_value(member(params, "vertex_snap"), &n))
+                    pc_vertex_snap = n != 0;
+            }
             if (&pc_native_room_order) {
                 if (bool_value(member(params, "room_order"), &flag))
                     pc_native_room_order = flag;
@@ -2739,7 +2747,7 @@ static void handle_method(int fd, const char* request)
         int used = snprintf(result, sizeof result,
             "{\"hardware\":%s,\"scale\":%d,\"filter\":%d,\"aspect\":%d,\"widescreen\":%s,\"widescreen_scene\":%d,"
             "\"perspective\":%s,\"show_depth\":%s,\"native_occlusion\":%s,"
-            "\"room_order\":%s,\"room_slack\":%g,\"room_slack_units\":%g,"
+            "\"room_order\":%s,\"vertex_snap\":%s,\"room_slack\":%g,\"room_slack_units\":%g,"
             "\"actor_order\":%s,\"actor_window_units\":%g,"
             "\"gi_denoiser\":\"%s\",\"gi_denoiser_active\":\"%s\",\"nrd_built\":%s,\"nrd_available\":%s,"
             "\"nrd_glow\":%s}",
@@ -2749,6 +2757,7 @@ static void handle_method(int fd, const char* request)
             pc_gl_show_depth ? "true" : "false",
             &pc_native_occlusion && pc_native_occlusion ? "true" : "false",
             &pc_native_room_order && pc_native_room_order ? "true" : "false",
+            &pc_vertex_snap && pc_vertex_snap ? "true" : "false",
             pc_native_room_slack ? (double)pc_native_room_slack[0] : 0.0,
             pc_native_room_slack ? (double)pc_native_room_slack[1] : 0.0,
             &pc_native_actor_order && pc_native_actor_order ? "true" : "false",
@@ -4791,6 +4800,27 @@ static void handle_method(int fd, const char* request)
             return;
         }
         snprintf(result, sizeof result, "{\"path\":\"%s\",\"remaining\":%d}", json_str(path), render_anim_trace_remaining());
+        reply(fd, id, result);
+    } else if (!strcmp(method, "vertex_trace")) {
+        /* A few vertices' view and screen positions, snapped and not, of the next `count` presented images (render_vertex_trace). */
+        extern int render_vertex_trace(const char*, int) __attribute__((weak));
+        extern int render_vertex_trace_remaining(void) __attribute__((weak));
+        if (!render_vertex_trace) {
+            fail(fd, id, -32000, "needs the native renderer");
+            return;
+        }
+        char path[400];
+        snprintf(path, sizeof path, "%s", pc_out_path("vertex-trace.txt"));
+        double count = -1;
+        if (params) {
+            string_value(member(params, "path"), path, sizeof path);
+            real_value(member(params, "count"), &count);
+        }
+        if (count >= 0 && render_vertex_trace(path, (int)count)) {
+            fail(fd, id, -32000, "cannot open the trace file");
+            return;
+        }
+        snprintf(result, sizeof result, "{\"path\":\"%s\",\"remaining\":%d}", json_str(path), render_vertex_trace_remaining());
         reply(fd, id, result);
     } else if (!strcmp(method, "cutscene")) {
         /* The cutscene player (cutscene.cpp; pc/docs/Cutscene_Player.md): {action, ...}; the reply is its

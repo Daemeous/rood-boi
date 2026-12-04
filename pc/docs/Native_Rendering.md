@@ -102,14 +102,60 @@ view-space normal with a = 1 for room surfaces, albedo, shade) are those of
 `gpu_hw.c`'s draw shader, so lighting, PTGI, haze, depth of field, picking
 and FXAA consume native surfaces unchanged.
 
-Positions: model-to-view is evaluated in float and snapped to whole units
-(`floor`), as the GTE produces them (the packet path's sub-pixel positions
-also divide the GTE's integer IR1/IR2 by SZ). Unsnapped, sub-unit gaps
-between groups opened into visible seams at 4x. Back faces are tested on
-whole-pixel screen positions for the same reason (the PS1 keeps edge-on
-slivers with NCLIP 0, and they fill seams). Nearest texels are clamped to
-the polygon's UV range (edge pixels otherwise picked up neighbouring atlas
-texels).
+Positions (`pc_vertex_snap`, settings key `vertex_snap`, default 0; RPC `graphics vertex_snap`,
+`ROOD_VERTEX_SNAP`, Diagnostics checkbox "PS1 vertex snapping"): the PS1 wobble came from four
+whole-unit quantizations; the first three are removed at their root, the fourth is recorded below. The classic
+look (`vertex_snap 1`) keeps all of them.
+
+1. *Floor of view positions.* The vertex stage evaluates model -> world -> view in float (the world
+   palette first, then the camera; not one composed matrix, so coincident vertices of different groups
+   come out bit-identical) and the geometry stage floored the result to whole units, as the GTE does.
+   Smooth: the positions stay as they are; the NCLIP test still runs on the whole-pixel screen
+   positions (the discrete cull decision of the PS1), but a polygon that faces the camera at the
+   positions it is drawn at is kept (the sliver the PS1's NCLIP 0 keeps fills seams; the same rule
+   objects always had). Sprites project their centre unrounded.
+2. *The game's camera.* `vs_render_buildCameraViewMatrix` truncates the camera's 20.12 position and
+   look-at to whole units before it normalises, keeps 4096ths in the matrix and whole units in its
+   translation, so the view the game draws with wanders by a few units from frame to frame while the
+   camera it describes moves smoothly (measured on the opening pan: the translation steps by up to 6
+   units between frames that should differ by 2). The build's hook (`pc_camera_view_built`,
+   `actor_native.c`) keeps the same camera in double from the position and look-at it was built from;
+   readers that find the game's matrix unchanged take it (`pc_camera_float`). The game's integer matrix
+   stays what the game's GTE (packets, the models' matrices) draws with: world transforms are taken out
+   of the integer matrices with the integer camera and viewed through the exact one.
+3. *Room group origins.* A group's camera-composed translation (`group + 0x20`) is the camera times
+   the group's position truncated to whole view units, so a world position derived from it is off by up
+   to a unit (measured 0.8-1.1), differently as the camera moves: groups shimmer against each other
+   (and unsnapped, sub-unit seams opened between them at 4x). A group's own position (`group + 4`) is an integer: a
+   group without angles is placed there exactly (identity rotation), so two groups' coincident
+   vertices are the same world integers and transform alike.
+4. *Character bones*: each bone's camera-composed translation is a GTE transform of its parent's,
+   truncated to whole units at every link (and the root's from the actor's whole-unit offset through the
+   game's integer camera, up to ~0.9 unit off), so a walking character's bones carried noise at every link.
+   Smooth: `float_bone_chain` (`actor_native.c`) takes the actor's offset (`pc_actor_bone_links`,
+   `actor_prepare.c`: the draw's own whole-unit world offset, parents and lengths of the model's armatures)
+   and sums the chain in float in world space with the game's rotations; a bone the sum disagrees with by
+   more than a chain of truncations can (a model that is not an actor's, an offset that is not the root's) is left as the game built it, whole; a locked bone keeps the game's own. What stays:
+   an actor's position is whole units, so a slow actor moves in steps of a unit however it is drawn;
+   the game's matrices are 4096ths. Walking in the save room (`vertex_jitter.py walk`): the characters'
+   typical path 0.092 px unrecomposed, 0.074 with it (classic floored: 0.104).
+
+Why seams opened, and how they stay closed: the sub-unit gaps seen at 4x came from the groups' origins
+(3: derived positions a fraction of a unit apart; flooring hid it by rounding both groups' vertices to the
+same integers most of the time). The origins are exact integers now, the world palette's rotation is the
+identity and the camera is applied to the world position afterwards, so coincident vertices are
+bit-identical and nothing needs snapping. (Even with the derived origins no room tried here showed a
+crack; the origins are what is held.) `vertex_trace`
+(below) reports a group's origin; `pc/tests/vertex_seams_smoke.py` holds them integral and counts
+gap pixels at 4x. (The packet path's sub-pixel positions still divide the GTE's integer IR1/IR2 by
+SZ.) Measured on the opening pan (`pc/tools/vertex_jitter.py pan`, RMS residual of a cubic fit to a
+vertex's screen path over 10 presented images, pixels at 320 x 240): the typical path (median over
+paths): characters 0.137 snapped, 0.071 smooth; room 0.138 snapped, 0.033 smooth; the camera's
+translation second differences 1.6 units snapped, 0.5 smooth. `pc/tests/vertex_jitter_smoke.py` holds it.
+RPC `vertex_trace {path, count}` writes, for the next `count` presented images, the camera, each
+instance's origin and a few vertices' view positions and screen positions with and without the floor.
+Nearest texels are clamped to the polygon's UV range (edge pixels otherwise picked up neighbouring
+atlas texels).
 
 Depth: the list first resets depth over its drawing area (whatever came
 before it in the ordering table is behind it), draws depth-tested, and its

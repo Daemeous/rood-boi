@@ -23,6 +23,10 @@ they z-fight: the table's wood speckles through the papers or hides them.
    walls of Rue Lejour), the camera turned in eight steps (right stick).
    Where on and off differ (the pixels the order decides) there must be
    enough of them, and on must not change over game frames.
+Both parts run in each position mode: vertex_snap 1 (the PS1's whole-unit positions: the sensitivity guards, the
+z-fight at full strength) and 0 (smooth, the default: papers show, stable, MSAA; smooth positions leave less z-fight,
+so the "order decides enough pixels" guards are not asked of it). A paused game redraws the lists it built under the
+previous setting, so a change of mode lets it run two frames first.
 No crash, shader error or Vulkan validation message.
 """
 import argparse
@@ -62,8 +66,15 @@ def grab(game, path, timeout=20):
     return image
 
 
+_snap = {}
+
+
 def redrawn(game, path, **graphics):
     game.call("graphics", **graphics)
+    if "vertex_snap" in graphics and _snap.get(id(game)) != graphics["vertex_snap"]:
+        # the lists a paused game redraws were built (room groups, camera) under the previous setting: let it build new ones
+        _snap[id(game)] = graphics["vertex_snap"]
+        game.run(2)
     game.call("redraw")
     game.wait_presents(2)  # the paused game redraws with the new settings
     return grab(game, path)
@@ -113,29 +124,33 @@ def rooms(args, out, env, socket, check, save):
             if (state["zone"], state["room"]) != (zone, room):
                 check(False, f"warp to zone {zone} room {room}: at {state['zone']}/{state['room']}")
                 continue
-            n_all = flicker_all = 0
-            views = []
-            for step in range(8):
-                tag = f"z{zone:02d}r{room:02d}-{step}"
-                off = redrawn(game, out / "off", room_order=0)
-                on = redrawn(game, out / "on", room_order=1)
-                game.run(8)
-                on_later = grab(game, out / "later")
-                game.call("graphics", room_order=1)
-                game.run(4)
-                changed = np.abs(on - off).sum(2) > 24
-                n = int(changed.sum())
-                if n > 300:  # a view with decals in it
-                    for name, image in (("off", off), ("on", on)):
-                        save(f"{tag}-{name}", image)
-                    n_all += n
-                    flicker_all += int((np.abs(on_later - on).sum(2)[changed] > 48).sum())
-                    views.append(step)
-                game.call("input", right_stick=[1, 0], vsyncs=40)
-                game.run(60)
-            check(n_all > 1000,
-                  f"{note} (zone {zone} room {room}, views {views}): {n_all} pixels decided by the order")
-            check(flicker_all < 0.05 * max(n_all, 1), f"  stable over game frames ({flicker_all} of them change)")
+            for snap in (1, 0):
+                n_all = flicker_all = 0
+                views = []
+                for step in range(8):
+                    tag = f"z{zone:02d}r{room:02d}-{step}"
+                    off = redrawn(game, out / "off", room_order=0, vertex_snap=snap)
+                    on = redrawn(game, out / "on", room_order=1, vertex_snap=snap)
+                    game.run(8)
+                    on_later = grab(game, out / "later")
+                    game.call("graphics", room_order=1)
+                    game.run(4)
+                    changed = np.abs(on - off).sum(2) > 24
+                    n = int(changed.sum())
+                    if n > 300:  # a view with decals in it
+                        for name, image in (("off", off), ("on", on)):
+                            save(f"{tag}-{name}", image)
+                        n_all += n
+                        flicker_all += int((np.abs(on_later - on).sum(2)[changed] > 48).sum())
+                        views.append(step)
+                    game.call("input", right_stick=[1, 0], vsyncs=40)
+                    game.run(60)
+                mode = "classic whole-unit positions" if snap else "smooth positions"
+                if snap:  # the z-fight at full strength: the order must decide enough of it to be seen working
+                    n_classic = n_all
+                    check(n_all > 1000,
+                          f"{note} (zone {zone} room {room}, views {views}): {n_all} pixels decided by the order")
+                check(flicker_all < 0.05 * max(n_all, n_classic if not snap else 0, 1), f"  {mode}: stable over game frames ({flicker_all} of {n_all} change)")
         log_ok(game, check)
     finally:
         game.close()
@@ -168,38 +183,43 @@ def main():
     game = Game.launch(fast=True, log=out / "game.log", extra_env=env, socket_path=socket)
     try:
         game.wait_title()
+        game.call("graphics", vertex_snap=1)  # (the first mode, set before the cutscene is reached: no game frames spent at the picture)
+        _snap[id(game)] = 1
         game.run(ATTRACT_VSYNC)
         state = game.state()
         check(state["zone"] == 20, f"attract cutscene: zone {state['zone']} (VKP headquarters is 20)")
         game.call("graphics", aa="off")
-        stable = []
-        for k in range(4):
-            on = redrawn(game, out / "on", room_order=1)
-            off = redrawn(game, out / "off", room_order=0)
-            if k == 0:
-                first_on, first_off = on, off
-                save("attract-on", on)
-                save("attract-off", off)
-            stable.append(int(in_rects(paper(on), PAPER_RECTS).sum()))
-            game.call("graphics", room_order=1)
+        for snap in (1, 0):  # the PS1's whole-unit view positions, then smooth (the default)
+            mode = "classic whole-unit positions" if snap else "smooth positions"
+            stable = []
+            for k in range(4):
+                on = redrawn(game, out / "on", room_order=1, vertex_snap=snap)
+                off = redrawn(game, out / "off", room_order=0, vertex_snap=snap)
+                if k == 0:
+                    first_on, first_off = on, off
+                    save(f"attract-snap{snap}-on", on)
+                    save(f"attract-snap{snap}-off", off)
+                stable.append(int(in_rects(paper(on), PAPER_RECTS).sum()))
+                game.call("graphics", room_order=1)
+                game.run(2)
+            p_on = in_rects(paper(first_on), PAPER_RECTS)
+            p_off = in_rects(paper(first_off), PAPER_RECTS)
+            check(p_on.sum() > 400, f"{mode}: room_order on shows the papers ({int(p_on.sum())} paper pixels)")
+            if snap:  # the z-fight at full strength (smooth positions leave less of it)
+                check(iou(p_off, p_on) < 0.6,
+                      f"room_order off differs (the z-fight this guards): IoU {iou(p_off, p_on):.2f} ({int(p_off.sum())} pixels)")
+            spread = (max(stable) - min(stable)) / max(1, max(stable))
+            check(spread < 0.05, f"{mode}: stable over 4 game frames: paper pixels {stable}")
+            # MSAA: the ordered passes run on the multisampled twins.
+            game.call("graphics", aa="msaa4")
             game.run(2)
-        p_on = in_rects(paper(first_on), PAPER_RECTS)
-        p_off = in_rects(paper(first_off), PAPER_RECTS)
-        check(p_on.sum() > 400, f"room_order on shows the papers ({int(p_on.sum())} paper pixels)")
-        check(iou(p_off, p_on) < 0.6,
-              f"room_order off differs (the z-fight this guards): IoU {iou(p_off, p_on):.2f} ({int(p_off.sum())} pixels)")
-        spread = (max(stable) - min(stable)) / max(1, max(stable))
-        check(spread < 0.05, f"stable over 4 game frames: paper pixels {stable}")
-        # MSAA: the ordered passes run on the multisampled twins.
-        game.call("graphics", aa="msaa4")
-        game.run(2)
-        ms_on = redrawn(game, out / "ms", room_order=1)
-        save("attract-msaa4-on", ms_on)
-        p_ms = in_rects(paper(ms_on), PAPER_RECTS)
-        active = game.call("graphics").get("msaa_active", 0)
-        check(iou(p_ms, p_on) > 0.85, f"MSAA 4x ({active} samples active): on matches the single-sampled picture, "
-              f"IoU {iou(p_ms, p_on):.2f}")
-        game.call("graphics", aa="off")
+            ms_on = redrawn(game, out / "ms", room_order=1, vertex_snap=snap)
+            save(f"attract-snap{snap}-msaa4-on", ms_on)
+            p_ms = in_rects(paper(ms_on), PAPER_RECTS)
+            active = game.call("graphics").get("msaa_active", 0)
+            check(iou(p_ms, in_rects(paper(on), PAPER_RECTS)) > 0.85, f"{mode}: MSAA 4x ({active} samples active): on matches the single-sampled picture, "
+                  f"IoU {iou(p_ms, in_rects(paper(on), PAPER_RECTS)):.2f}")
+            game.call("graphics", aa="off")
 
         log_ok(game, check)
     finally:

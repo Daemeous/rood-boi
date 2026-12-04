@@ -1290,6 +1290,12 @@ natives:
             if (pc_settings_env_override)
                 pc_settings_env_override("present_rate");
         }
+        const char* snap = getenv("ROOD_VERTEX_SNAP");
+        if (snap) {
+            pc_vertex_snap = atoi(snap) != 0;
+            if (pc_settings_env_override)
+                pc_settings_env_override("vertex_snap");
+        }
         const char* native = getenv("ROOD_NATIVE_ROOM_ORDER");
         if (native) {
             pc_native_room_order = atoi(native) != 0;
@@ -6732,6 +6738,13 @@ GLuint pc_hw_target(void)
         float t;
         int n = pc_hw_present_lists(lists, 64, &t);
         render_anim_trace_present(PH_VSYNC(), presenting_replay, t, lists, n);
+    }
+    if (render_vertex_trace_remaining() > 0) {
+        uint32_t lists[64];
+        float t;
+        pc_hw_present_lists(lists, 64, &t);
+        extern int pc_hw_present_all_lists_now(uint32_t*, int);
+        render_vertex_trace_present(PH_VSYNC(), t, lists, pc_hw_present_all_lists_now(lists, 64));
     }
     return target;
 }

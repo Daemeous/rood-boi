@@ -198,6 +198,12 @@ paths = ["pc/src/gpu_hw.c", "pc/src/render.*", "pc/src/render_gl.h", "pc/src/gl_
          "pc/src/tex_provider.*", "pc/src/hw_calls.c", "pc/third_party/glslang/*"]
 suites = ["@render"]
 
+# ---- vertex positions (the floor snap, the game's camera, room group origins, the world palette and the camera in the vertex stage) ----
+[[rule]]
+paths = ["pc/src/render.*", "pc/src/room_native.c", "pc/src/actor_native.c", "pc/src/vk_render.inc", "pc/shaders/vulkan/native*",
+         "game/battle/vs_render_buildCameraViewMatrix.zig", "pc/tools/vertex_jitter.py", "pc/tools/vertex_seams.py"]
+suites = ["vertex_jitter_smoke", "vertex_seams_smoke"]
+
 # ---- the present frame header, canary, guards, service and jitter harness ----
 [[rule]]
 paths = ["pc/src/present_*", "pc/src/render_jitter.*", "pc/src/render_thread.*", "pc/src/renderer_rq.*", "pc/src/hw_cmd.*", "pc/src/boot_window.c",

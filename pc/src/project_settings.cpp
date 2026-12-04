@@ -25,7 +25,7 @@ extern int pc_lights_enabled;
 extern float pc_shadow_softness, pc_normal_smoothing;
 extern int pc_drop_shadow_mode __attribute__((weak)); // battle builds (actor_shadow.c)
 extern int pc_native_occlusion, pc_native_actor_order, pc_native_room_order,
-    pc_room_texture_lod;
+    pc_room_texture_lod, pc_vertex_snap;
 extern float pc_native_actor_window; /* render.c: characters in the room's PS1 order near its surfaces */
 extern int pc_editor_hide_masks, pc_editor_game_cutaway, pc_editor_cutaway, pc_editor_cutaway_auto;
 extern int pc_photo_full_room; /* room_native.c: a plugin's free camera sees the whole room */
@@ -389,6 +389,7 @@ const Entry entries[] = {
     F("gim_text_caps", pc_gim_text_caps),
     I("native_occlusion", pc_native_occlusion),
     I("native_room_order", pc_native_room_order),
+    I("vertex_snap", pc_vertex_snap),
     I("room_texture_lod", pc_room_texture_lod),
     I("cutscene_mark_interval", pc_take_interval),
     I("cutscene_marks_max", pc_take_marks_max),

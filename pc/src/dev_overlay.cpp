@@ -1592,6 +1592,13 @@ static void render_panel()
         ImGui::SetTooltip("Room polygons lying on other room polygons (documents on a table, a notice on\n"
                           "a wall, a rug on the floor) paint in the PS1's ordering-table order instead of\n"
                           "z-fighting; occlusion stays per pixel beyond a small slack. Off: plain depth test.");
+    bool snap = pc_vertex_snap != 0;
+    if (ImGui::Checkbox("PS1 vertex snapping", &snap))
+        pc_vertex_snap = snap;
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("On: positions are floored to whole view units and the camera and room groups keep the\n"
+                          "game's whole-unit arithmetic (the PS1's wobble of characters, rooms and the camera while\n"
+                          "they move). Off: smooth, sub-unit positions end to end (vertex_snap in the settings).");
     extern float pc_native_actor_window;
     ImGui::SliderFloat("Characters in PS1 order near walls (GTE units)", &pc_native_actor_window, 0.0f, 256.0f, "%.0f");
     if (ImGui::IsItemHovered())

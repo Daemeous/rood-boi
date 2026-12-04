@@ -429,15 +429,95 @@ static double camera_inverse[3][3], camera_translation[3];
 static uint32_t camera_serial = ~0u;
 static render_camera camera;
 
+/* ---- the camera without the game's whole-unit arithmetic ----
+ * vs_render_buildCameraViewMatrix truncates the camera's 20.12 position and look-at to whole units before it
+ * normalises (the direction), keeps 4096ths in the matrix and whole units in its translation, so the view the game
+ * draws with wanders a few units from frame to frame while the camera it describes moves smoothly (the camera wobble
+ * of a slow pan). The build's hook (the Zig port calls pc_camera_view_built) keeps the same camera in double, from
+ * the position and look-at it was built from; a reader that finds the game's matrix unchanged since takes the double
+ * one (vertex_snap 0). The game's own matrix stays what the game's GTE draws with (packets, the room's groups'
+ * model-view matrices); native lists take the world transforms out of those and view them through this one. */
+static struct {
+    short m[9];
+    int t[3];
+    double rotation[3][3], translation[3];
+    int valid;
+} float_view;
+void pc_camera_view_built(const int position[4], const int look_at[4], int roll, int far_clip, const void* view_matrix)
+{
+    const gte_matrix* view = view_matrix;
+    float_view.valid = 0;
+    /* The game's own delta: whole units, and a camera straight above its look-at is nudged. */
+    int whole_x = (position[0] - look_at[0]) / 4096, whole_z = (look_at[2] - position[2]) / 4096;
+    double d[3] = { (position[0] - look_at[0]) / 4096.0, (look_at[1] - position[1]) / 4096.0, (look_at[2] - position[2]) / 4096.0 };
+    if ((whole_x | whole_z) == 0)
+        d[2] = 1;
+    double length = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (length < 1e-9)
+        return;
+    double f[3] = { d[0] / length, d[1] / length, d[2] / length };
+    /* right = forward x up (0, 1, 0), up = right x forward */
+    double rt[3] = { f[1] * 0 - f[2] * 1, f[2] * 0 - f[0] * 0, f[0] * 1 - f[1] * 0 };
+    double rl = sqrt(rt[0] * rt[0] + rt[1] * rt[1] + rt[2] * rt[2]);
+    if (rl < 1e-9)
+        return;
+    for (int i = 0; i < 3; i++)
+        rt[i] /= rl;
+    double u[3] = { rt[1] * f[2] - rt[2] * f[1], rt[2] * f[0] - rt[0] * f[2], rt[0] * f[1] - rt[1] * f[0] };
+    double ul = sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+    for (int i = 0; i < 3; i++)
+        u[i] /= ul;
+    double basis[3][3] = {
+        { -rt[0], rt[1], rt[2] },
+        { -u[0], u[1], u[2] },
+        { -f[0], f[1], f[2] },
+    };
+    /* Roll (angles.vz, 4096 to the turn) with the 4608/4096 stretch across (ScaleMatrix scales the columns). */
+    double angle = roll * (2.0 * 3.14159265358979323846 / 4096.0), c = cos(angle), sn = sin(angle);
+    double rollm[3][3] = { { c * 4608.0 / 4096.0, -sn, 0 }, { sn * 4608.0 / 4096.0, c, 0 }, { 0, 0, 1 } };
+    double scale = far_clip / 4096.0, v[3][3];
+    for (int a = 0; a < 3; a++)
+        for (int b = 0; b < 3; b++)
+            v[a][b] = rollm[a][0] * basis[0][b] + rollm[a][1] * basis[1][b] + rollm[a][2] * basis[2][b];
+    for (int a = 0; a < 3; a++) {
+        double t = 0;
+        for (int b = 0; b < 3; b++) {
+            float_view.rotation[a][b] = v[a][b] * scale;
+            t += v[a][b] * (-position[b] / 4096.0);
+        }
+        float_view.translation[a] = t * scale;
+    }
+    memcpy(float_view.m, view->m, sizeof float_view.m);
+    memcpy(float_view.t, view->t, sizeof float_view.t);
+    float_view.valid = 1;
+}
+/* The double camera for the game's matrix `view` when it is the one the hook saw (and the classic setting is off). */
+int pc_camera_float(const void* view_matrix, double rotation[3][3], double translation[3])
+{
+    const gte_matrix* view = view_matrix;
+    if (pc_vertex_snap || !float_view.valid || memcmp(float_view.m, view->m, sizeof float_view.m)
+        || memcmp(float_view.t, view->t, sizeof float_view.t))
+        return 0;
+    memcpy(rotation, float_view.rotation, sizeof float_view.rotation);
+    memcpy(translation, float_view.translation, sizeof float_view.translation);
+    return 1;
+}
+
 static int read_camera(uint32_t serial)
 {
     const gte_matrix* view = (const gte_matrix*)PC_VIEW_MATRIX;
-    double r[3][3];
+    double r[3][3], exact[3][3], exact_t[3];
     for (int a = 0; a < 3; a++) {
         for (int b = 0; b < 3; b++)
             camera.rotation[a][b] = (float)(r[a][b] = view->m[a][b] / 4096.0);
         camera.translation[a] = (float)(camera_translation[a] = view->t[a]);
     }
+    if (pc_camera_float(view, exact, exact_t)) /* (r and camera_translation stay the game's: the world transforms come out of its matrices) */
+        for (int a = 0; a < 3; a++) {
+            for (int b = 0; b < 3; b++)
+                camera.rotation[a][b] = (float)exact[a][b];
+            camera.translation[a] = (float)exact_t[a];
+        }
     camera.h = (float)((unsigned)vs_gte_screen_current().h & 0xffff);
     camera.ofx = pc_gte_view_ofx(); /* widescreen: as narrowed (PsyX_GTE.cpp) */
     camera.ofy = vs_gte_screen_current().ofy / 65536.0f;
@@ -471,6 +551,47 @@ static void world_transform(const gte_matrix* mv, render_transform* out)
             sum += camera_inverse[a][k] * ((double)mv->t[k] - camera_translation[k]);
         out->translation[a] = (float)sum;
     }
+}
+/* The bone chain's translations without the game's truncation. The game places each bone at its parent's translation plus the parent's
+ * matrix applied to (-length, 0, 0) and truncates that to whole units at every link, so a walking actor's bones carry up to a unit of
+ * noise each frame. Here the same sum is taken in float in world space from the draw's offset (a whole-unit world position, exact)
+ * down the chain, with the game's rotations (the palette's), and a bone keeps the game's own translation where the sum disagrees by
+ * more than truncation can (a locked bone, a model that is not an actor's, anything unexpected). Smooth positions only: vertex_snap 1
+ * draws the game's matrices as they are. */
+extern int pc_actor_bone_links(const void* object, const void* model, int bones, int* parent, int* length, int* locked, int offset[3])
+    __attribute__((weak));
+static void float_bone_chain(const void* object, const void* model, int bones, render_transform* palette)
+{
+    int parent[RENDER_MAX_BONES], length[RENDER_MAX_BONES], locked[RENDER_MAX_BONES], offset[3];
+    if (pc_vertex_snap || !pc_actor_bone_links || bones > RENDER_MAX_BONES
+        || !pc_actor_bone_links(object, model, bones, parent, length, locked, offset))
+        return;
+    double out[RENDER_MAX_BONES][3];
+    render_transform chain[RENDER_MAX_BONES];
+    memcpy(chain, palette, (size_t)bones * sizeof *chain);
+    for (int i = 0; i < bones; i++) {
+        double w[3];
+        if (i == 0) {
+            for (int a = 0; a < 3; a++)
+                w[a] = offset[a];
+        } else if (locked[i]) {
+            for (int a = 0; a < 3; a++)
+                w[a] = palette[i].translation[a];
+        } else {
+            for (int a = 0; a < 3; a++)
+                w[a] = (double)chain[parent[i]].translation[a] + length[i] * (double)chain[parent[i]].rotation[a][0];
+        }
+        /* each link of the game's chain truncates by up to a unit, so the two drift apart down it (and the root's own whole-unit
+         * view of the offset is up to a unit off): beyond that it is not this actor's chain, and the game's stays whole */
+        for (int a = 0; a < 3; a++)
+            if (fabs(w[a] - palette[i].translation[a]) > 2.5 + i)
+                return;
+        for (int a = 0; a < 3; a++)
+            out[i][a] = w[a], chain[i].translation[a] = (float)w[a];
+    }
+    for (int i = 0; i < bones; i++)
+        for (int a = 0; a < 3; a++)
+            palette[i].translation[a] = (float)out[i][a];
 }
 /* For the other native submitters (effect_native.c): the game's camera this
  * frame as a render_camera, and a GTE matrix (camera-composed, as the GTE
@@ -733,6 +854,7 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     render_transform palette[RENDER_MAX_BONES];
     for (int b = 0; b < c->bones; b++)
         world_transform(&draw_matrices[b], &palette[b]);
+    float_bone_chain(object, model, c->bones, palette);
     if (studio_bounds.on)
     {
         studio_bounds_add(object, model, palette, c->bones);

@@ -51,6 +51,8 @@ layout(std140, binding = 0) uniform Draw {
     // it (GTE units, x) a polygon the PS1 painted after that surface still
     // wins (render.h pc_native_actor_window; 0: off, depth decides)
     vec4 actor_window;
+    vec4 cam_rows[3]; // 528: the camera: each row's rotation (xyz) and translation (w); the vertex stage views world positions through it
+    int vertex_snap; // 576: 1 the PS1's whole-unit view positions, 0 smooth (render.h pc_vertex_snap)
 } u;
 // Animated materials (render_list_uv_effects), entry 0 none: the UV offset
 // the game's effect writes this frame (offset.xy), its window (base u, v,

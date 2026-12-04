@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Vertex positions move smoothly: nothing is snapped to whole units while the camera and characters move.
+
+    python3 pc/tests/vertex_jitter_smoke.py [--out DIR]
+
+New Game, the opening's first room during its camera pan (zone 1 room 0, vsyncs ~2420-2750), frame interpolation on. RPC
+vertex_trace writes, for 64 presented images, the camera and a few vertices' view and screen positions of the room's
+groups and the characters (render.c render_vertex_trace). The same stretch is traced twice from one mark, with
+vertex_snap 1 (the PS1's: view positions floored to whole units, the game's whole-unit camera and group translations)
+and vertex_snap 0 (smooth). A vertex's path is its screen position over the presented images; its jitter is the RMS of
+a cubic fit's residual over windows of 10 images (pc/tools/vertex_jitter.py). Checks:
+
+- the control: with vertex_snap 1 the path as drawn (the floored position) is off the unsnapped one by whole units
+  (0.3 pixels RMS at 320 x 240) and the camera's translation moves by whole units
+- smooth: the camera's translation is no longer whole units, the room's and the characters' paths jitter less than
+  half as much as the snapped ones did, and by a stated amount (0.15 pixels RMS at 320 x 240)
+- the room's group origins are exact integers with the identity rotation (so coincident vertices of two groups
+  transform alike: no seams); with vertex_snap 1 they are derived from the game's truncated matrices (a few are not)"""
+import argparse
+import pathlib
+import sys
+
+import numpy as np
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
+from rood_rpc import OUT, Game  # noqa: E402
+import vertex_jitter as vj  # noqa: E402
+
+PAN_START = 2400
+FRAMES = 64
+
+
+def camera_steps(path):
+    """The camera translation of each presented image (from the trace), its second differences' RMS, and the share of
+    the game frames' own translations (blend t 1; the images between are interpolated) that are whole numbers."""
+    rows = [line.split() for line in pathlib.Path(path).read_text().splitlines() if line.startswith("# camera")]
+    t = np.array([[float(x) for x in r[-3:]] for r in rows])
+    frames = np.array([float(r[3]) == 1.0 for r in rows])
+    whole = float(np.mean(np.abs(t[frames] - np.round(t[frames])) < 1e-3))
+    second = np.diff(t, n=2, axis=0)
+    return float(np.sqrt(np.mean(second * second))), whole
+
+
+def origins(path):
+    """The room groups' world origins (translation x y z, rotation diagonal) of every presented image."""
+    out = []
+    for line in pathlib.Path(path).read_text().splitlines():
+        f = line.split()
+        if len(f) >= 14 and f[:2] == ["#", "origin"] and f[3] == "0":
+            out.append([float(x) for x in f[6:15]])
+    return np.array(out)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--out", help="output directory")
+    args = parser.parse_args()
+    out = pathlib.Path(args.out) if args.out else OUT / "vertex_jitter"
+    out.mkdir(parents=True, exist_ok=True)
+    failures = []
+
+    def check(ok, message):
+        print(("ok:   " if ok else "FAIL: ") + message, flush=True)
+        if not ok:
+            failures.append(message)
+
+    game = Game.launch(extra_env={"ROOD_GI": "0"}, fast=True, log=out / "game.log")
+    try:
+        game.wait_title()
+        game.press("start")
+        game.run(PAN_START - game.status()["vsync"])
+        state = game.state()
+        check((state["zone"], state["room"]) == (1, 0), f"the opening's first room ({state['zone']}, {state['room']})")
+        check(game.call("graphics")["vertex_snap"] is False, "smooth is the default (vertex_snap 0)")
+        game.call("graphics", interpolate=True)
+        game.run(20)
+        game.mark()
+        traces = {}
+        for snap in (1, 0):
+            game.rewind()
+            game.call("graphics", vertex_snap=snap)
+            game.run(4)
+            path = out / f"pan-snap{snap}.txt"
+            path.unlink(missing_ok=True)
+            game.call("vertex_trace", path=str(path), count=FRAMES)
+            game.run(FRAMES + 4)
+            for _ in range(20):
+                if game.call("vertex_trace")["remaining"] <= 0:
+                    break
+                game.run(2)
+            traces[snap] = path
+    finally:
+        game.close()
+    log = pathlib.Path(game.log).read_text(errors="replace")
+    check("[crash]" not in log, "no crash")
+
+    stats = {}
+    for snap, path in traces.items():
+        for kind, name in ((0, "room"), (1, "characters")):
+            stats[snap, name] = vj.analyze(path, f"vertex_snap {snap} {name}: ", kind)
+    for snap, path in traces.items():
+        step, whole = camera_steps(path)
+        stats[snap, "camera"] = (step, whole)
+        print(f"vertex_snap {snap}: camera translation second difference RMS {step:.3f} units, {whole * 100:.0f}% whole numbers", flush=True)
+
+    snapped, smooth = stats[1, "characters"], stats[0, "characters"]
+    check(snapped["offset"][0] > 0.2, f"control: snapping moves a character vertex by {snapped['offset'][0]:.2f} pixels RMS")
+    check(stats[1, "camera"][1] > 0.9, f"control: the game's camera translation is whole units ({stats[1, 'camera'][1] * 100:.0f}% of its frames)")
+    check(stats[0, "camera"][1] < 0.2, f"smooth: the camera translation is not ({stats[0, 'camera'][1] * 100:.0f}% whole)")
+    check(stats[0, "camera"][0] < 0.5 * stats[1, "camera"][0],
+          f"smooth: the camera's second differences fall from {stats[1, 'camera'][0]:.2f} to {stats[0, 'camera'][0]:.2f} units")
+    for name in ("characters", "room"):
+        before, after = stats[1, name]["typical"]["floored"], stats[0, name]["typical"]["raw"]
+        check(after < 0.8 * before, f"smooth: {name} vertex paths jitter {before:.3f} -> {after:.3f} pixels RMS for the typical path (under 80%)")
+        check(after < 0.15, f"smooth: {name} jitter {after:.3f} pixels RMS for the typical path stays under 0.15")
+
+    smooth_origins, snapped_origins = origins(traces[0]), origins(traces[1])
+    check(len(smooth_origins) > 0 and len(snapped_origins) > 0, f"room group origins traced ({len(smooth_origins)}, {len(snapped_origins)})")
+
+    def unrotated(o):  # groups with no angles (a rotated one, a platform, is placed by its own matrix)
+        return o[np.all(np.abs(o[:, 3:6] - 1) < 1e-3, axis=1) & np.all(np.abs(o[:, 6:9]) < 1e-3, axis=1)]
+
+    def off_grid(o):
+        u = unrotated(o)
+        return float(np.mean(np.abs(u[:, :3] - np.round(u[:, :3])) > 1e-3)), len(u)
+
+    smooth_off, count = off_grid(smooth_origins)
+    check(count > 0.5 * len(smooth_origins) and smooth_off == 0, f"smooth: {count} of {len(smooth_origins)} room groups are unrotated, all at integer world coordinates")
+    snapped_off, count = off_grid(snapped_origins)
+    check(snapped_off > 0.05, f"control: derived from the game's truncated matrices, {snapped_off * 100:.0f}% of the unrotated groups are off the integers")
+    print(f"{'PASS' if not failures else 'FAIL'}: vertex positions smooth ({len(failures)} failed)")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

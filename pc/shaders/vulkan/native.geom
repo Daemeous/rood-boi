@@ -163,9 +163,9 @@ void objects_main(uint flags, bool quad, bool twosided) {
 // they were measured at over the centre's depth, all at the centre's depth;
 // tested against the surfaces at the sprite's nearest point.
 void sprite_main() {
-    vec3 c = floor(g_pos[0]);
+    vec3 c = u.vertex_snap != 0 ? floor(g_pos[0]) : g_pos[0];
     if (c.z < 1.0) return;
-    vec2 sc = floor(screen(c));
+    vec2 sc = u.vertex_snap != 0 ? floor(screen(c)) : screen(c);
     float k = g_normal[0].z > 0.0 ? g_normal[0].z / c.z : 1.0, r = 0.0;
     for (int i = 0; i < 4; i++) {
         vec2 d = g_normal[i].xy * k;
@@ -188,7 +188,7 @@ void main() {
     pcode = code;
     bool quad = (flags & 1u) != 0u, twosided = (flags & 2u) != 0u;
     for (int i = 0; i < 4; i++) {
-        p[i] = floor(g_pos[i]);
+        p[i] = u.vertex_snap != 0 ? floor(g_pos[i]) : g_pos[i]; // smooth: sub-unit positions end to end
         uv[i] = vec2(g_uvf[i].xy);
         col[i] = vec3(g_color[i].rgb);
     }
@@ -222,7 +222,10 @@ void main() {
     } else {
         float a0 = facing(0, 1, 2, zmin);
         float a1 = !quad ? a0 : facing(3, 2, 1, zmin);
-        if (!twosided && a0 < 0.0 && (!quad || a1 < 0.0)) return;
+        // (Smooth: a polygon that faces the camera at the positions it is drawn at stays, so the sliver the PS1's whole-pixel NCLIP of 0 keeps
+        // is kept without snapping anything.)
+        if (!twosided && a0 < 0.0 && (!quad || a1 < 0.0)
+            && (u.vertex_snap != 0 || (facing_exact(0, 1, 2, zmin) < 0.0 && (!quad || facing_exact(3, 2, 1, zmin) < 0.0)))) return;
         // Ordering-table range.
         int bucket = sz >> 2;
         if (bucket < u.rules.x) return;
