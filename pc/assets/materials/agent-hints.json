@@ -1,6 +1,6 @@
 {
  "format": 1,
- "comment": "Hints for pc/tools/material_agent.py (AI-assisted material layers, a trial: pc/docs/Material_Agent.md). One entry for each weapon FILE, by the id names.json and the studio list use. The user's pc/user/materials/agent-hints.json ($ROOD_AGENT_HINTS_USER) is merged over this by id (name and notes replaced, lock joined, layers by name). An entry: notes (text added to the prompt), lock (words: a Codex layer whose name holds one is dropped), layers (made after Codex's, on top). A layer: name, about, preset (an id of pc/assets/materials/paint-presets.json), values (metal, roughness, emissive, emissive_rgb), by_material (per game material, by name or number: a preset and/or values), materials (the game materials it applies to; none = all), select_material (the palette whose colours the selections read: a weapon's palettes share their texels' places and differ in colour), select and subtract (lists of selections made by the studio's fill: by colour with colour [r,g,b] (or colours [[r,g,b],..]) or at [x,y], colour_tolerance, contiguous; by island or polygon with at [x,y]; by region with at and tolerance; by rect with rect [x,y,w,h]; by all; a subtract entry that is a layer's name takes that layer's selection off). CC0, no game data. max_metal (top level, the last file that sets it wins; apply --max-metal overrides): the most metal a Codex layer gets (its preset or value is lowered to it): fully metallic presets mirror the room and throw away the painted shading of the 16-colour art, so a little sheen over the painting reads better. Hint layers set their own values and are not capped.",
+ "comment": "Hints for pc/tools/material_agent.py (AI-assisted material layers, a trial: pc/docs/Material_Agent.md). One entry for each weapon FILE, by the id names.json and the studio list use. The user's pc/user/materials/agent-hints.json ($ROOD_AGENT_HINTS_USER) is merged over this by id (name and notes replaced, lock joined, layers by name). An entry: notes (text added to the prompt), lock (words: a Codex layer whose name holds one is dropped), layers (made after Codex's, on top). A layer: name, about, preset (an id of pc/assets/materials/paint-presets.json), values (metal, roughness, emissive, emissive_rgb), by_material (per game material, by name or number: a preset and/or values), materials (the game materials it applies to; none = all), select_material (the palette whose colours the selections read: a weapon's palettes share their texels' places and differ in colour), select and subtract (lists of selections made by the studio's fill: by colour with colour [r,g,b] (or colours [[r,g,b],..]) or at [x,y], colour_tolerance, contiguous; by island or polygon with at [x,y]; by region with at and tolerance; by rect with rect [x,y,w,h]; by all; a subtract entry that is a layer's name takes that layer's selection off). CC0, no game data. max_metal (top level, the last file that sets it wins; apply --max-metal overrides): the most metal a Codex layer gets (its preset or value is lowered to it): fully metallic presets mirror the room and throw away the painted shading of the 16-colour art, so a little sheen over the painting reads better. Hint layers set their own values and are not capped. Top-level notes and by_material steer every weapon, even without a weapon entry. by_material keys are game names or numbers; each has main_presets and notes. Later files replace each material entry, notes and part_presets independently. part_presets are optional secondary finishes, never mandatory layers. Weapon-specific decided layers still win.",
  "max_metal": 0.4,
  "weapons": [
   {
@@ -143,5 +143,59 @@
     }
    ]
   }
- ]
+ ],
+ "notes": "The game material sets the finish of the parts that ARE that material: use its main preset for the metal parts of a metal weapon (blade, head, bow limbs, fittings) and for the wooden parts of a Wood weapon. It never turns another material into it: parts the pictures show as wood (brown, grained stocks, hafts and handles), leather, cord or gems keep their own preset (game_wood, game_leather, game_rope, game_gem), whatever the game material is. Judge each part from the pictures first. Choose secondary finishes from part_presets only where the existing art shows grips, bindings, gems, inlays or painted wear. Keep the original palette; never add colour, glow or emissive. Oxide is dielectric and only belongs in existing painted corrosion, never over the whole metal or decorative inlay. Decided weapon hint layers take priority.",
+ "part_presets": [
+  "game_wood",
+  "game_leather",
+  "game_suede",
+  "game_rope",
+  "game_gem",
+  "game_bronze_oxide",
+  "game_iron_oxide"
+ ],
+ "by_material": {
+  "Wood": {
+   "main_presets": [
+    "game_wood"
+   ],
+   "notes": "Dielectric wood (metal 0), roughness 0.72; preserve grain along the haft."
+  },
+  "Leather": {
+   "main_presets": [
+    "game_leather"
+   ],
+   "notes": "Dielectric leather (metal 0), roughness 0.60; game_suede for visibly matte suede parts."
+  },
+  "Bronze": {
+   "main_presets": [
+    "game_bronze"
+   ],
+   "notes": "Warm metal, roughness 0.40, from the existing palette. Keep game_bronze_oxide separate and only in painted wear."
+  },
+  "Iron": {
+   "main_presets": [
+    "game_iron"
+   ],
+   "notes": "Darker and rougher metal, roughness 0.62. Use game_iron_oxide only in existing painted wear."
+  },
+  "Hagane": {
+   "main_presets": [
+    "game_hagane"
+   ],
+   "notes": "Polished steel, low roughness 0.32; smoother than Damascus and Iron."
+  },
+  "Silver": {
+   "main_presets": [
+    "game_silver"
+   ],
+   "notes": "Brightest and smoothest metal response, roughness 0.22; preserve the palette and painted highlights."
+  },
+  "Damascus": {
+   "main_presets": [
+    "game_damascus"
+   ],
+   "notes": "Patterned steel, roughness 0.38, a little rougher than Hagane. Preserve existing-art bands; no verified Damascus source or automatic new pattern."
+  }
+ }
 }

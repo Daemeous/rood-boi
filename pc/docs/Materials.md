@@ -6,6 +6,44 @@ normals) and whether it is metal. The emissive
 texels ([Emissive.md](Emissive.md)) are the first consumer; the layout and
 the loader are meant for every channel.
 
+## Importing TextureCan sets
+
+Download ZIPs **by hand in a browser** from the pages listed in
+`pc/assets/materials/texturecan-manifest.json` (start with 1K). The site refuses
+scripted requests with HTTP 406; there is no downloader or HTTP code in the import
+tool. Only manifest-listed texture slugs are accepted.
+
+The external cache defaults to `$ROOD_TEXTURECAN_CACHE`, then
+`$XDG_CACHE_HOME/rood-boi/texturecan`, then `~/.cache/rood-boi/texturecan`.
+Every command accepts `--cache DIR`; the cache must be outside the checkout.
+
+```sh
+python3 pc/tools/texturecan_import.py import /tmp/metal_0067_1k_AdqCdW.zip
+python3 pc/tools/texturecan_import.py stats
+python3 pc/tools/texturecan_import.py suggest
+```
+
+Dependencies are Python, numpy and Pillow. Import safely extracts each archive to
+`<cache>/<asset id>/<resolution>/<payload sha256>/files`, retains `payload.zip`,
+and writes `receipt.json`: exact payload hash, file dimensions/channels/bit depth,
+map kinds, GL/DX normal convention and the manifest's licence evidence. Unlabelled
+normals use the site's documented DX default and are marked as inferred.
+
+`stats` writes `statistics.json` beside each receipt and prints roughness/metallic
+mean, population standard deviation and p10/p50/p90; height median/p10/p90; and
+normal slope variance (X/Z and Y/Z, GL/Y+ convention). Maps are linear data with
+no sRGB transform. Results describe the whole map, with no crop or bare-metal/oxide
+mask; normal samples with Z <= 1e-6 are excluded and counted. Scalar PNG16 precision
+is retained; multichannel 16-bit images that Pillow would truncate are refused.
+`suggest` prints each `game_*` preset's current values beside measurements of its
+source asset ids, explicitly marking missing imports. It refreshes cached stats
+but never edits presets. A person reviews proxies, masks and captures before
+adopting values; retain the artistic metal cap.
+
+Nothing from the cache is ever committed: ZIPs, images, receipts, statistics and
+derived outputs stay external. The repository carries only the manifest, presets,
+steering and tools. Imported colour maps never enter the game's colour path.
+
 ## Layout
 
 A map belongs to a **texture**, named by its content key: the fixture

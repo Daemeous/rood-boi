@@ -4,6 +4,8 @@ import importlib.util
 import json
 from pathlib import Path
 import struct
+import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / "pc/assets/materials/catalog.json"
@@ -26,6 +28,90 @@ def scope_ok(scope):
 
 
 HEX10 = set("0123456789abcdef")
+
+
+def check_game_presets():
+    """Disc-free paint-preset and hint contracts, including prompt delivery without a weapon entry."""
+    sys.path.insert(0, str(ROOT / "pc/tools"))
+    import material_agent as ma
+    import material_presets as mp
+    shipped = ROOT / "pc/assets/materials/paint-presets.json"
+    presets = json.loads(shipped.read_text())["presets"]
+    by_id = {p["id"]: p for p in presets}
+    assert len(by_id) == len(presets)
+    swatches = [mp.parse_colour(p["colour"]) for p in presets]
+    assert len(set(swatches)) == len(swatches) and all(len(set(c)) > 1 for c in swatches)
+    # Tolerance-based swatch selection must also stay unambiguous at each swatch's centre.
+    import numpy as np
+    loaded = mp.load([shipped])
+    pixels = np.array([[(*c, 255) for c in swatches]], np.uint8)
+    assert mp.match(pixels, loaded).tolist() == [list(range(len(presets)))]
+    required = {"game_" + s for s in ("wood", "leather", "suede", "bronze", "bronze_oxide", "iron",
+                                     "iron_oxide", "hagane", "silver", "damascus", "rope", "gem")}
+    assert required <= by_id.keys()
+    manifest_ids = {a["id"] for a in json.loads((ROOT / "pc/assets/materials/texturecan-manifest.json").read_text())["assets"]}
+    for ident in required:
+        p = by_id[ident]
+        assert p["name"] and p["notes"] and p["colour"], ident
+        for attr in ("metal", "roughness"):
+            lo, hi = p[attr + "_range"]
+            assert 0 <= lo <= p[attr] <= hi <= 1, (ident, attr)
+        assert 0 <= p["vary"] <= 1 and 0 <= p["noise"] <= 1, ident
+        assert p["metal_range"][1] <= .4, ident
+        # Stack noise is additive and is not clamped to the authored range.
+        maximum = p["metal"] + (p["metal_range"][1] - p["metal"]) * p["vary"]
+        maximum += p["noise"] * (p["metal_range"][1] - p["metal_range"][0]) / 2
+        assert maximum <= .4, ident
+        assert not ({"emissive", "emissive_rgb", "albedo", "detail"} & p.keys()), ident
+        provenance = p["provenance"]
+        assert provenance["source"] == "texturecan" and provenance["statistics_status"] in ("not_measured", "measured")
+        assert provenance["asset_ids"] and set(provenance["asset_ids"]) <= manifest_ids
+        # a measured preset names the sets its numbers came from (texturecan_import.py suggest), all of them its own
+        measured = provenance.get("measured_asset_ids")
+        assert (provenance["statistics_status"] == "measured") == bool(measured), ident
+        assert not measured or set(measured) <= set(provenance["asset_ids"]), ident
+        # Python consumers preserve metadata but do not interpret it as material channels.
+        assert next(x for x in loaded if x["id"] == ident)["provenance"] == provenance
+        assert next(x for x in ma.preset_list() if x["id"] == ident)["provenance"] == provenance
+        assert ma.cap_metal({"preset": ident}, by_id, .4) == ({}, False)
+    for ident in ("game_wood", "game_leather", "game_suede", "game_rope", "game_gem", "game_bronze_oxide", "game_iron_oxide"):
+        assert by_id[ident]["metal"] == 0 and by_id[ident]["metal_range"] == [0, 0]
+    assert by_id["game_silver"]["roughness"] < by_id["game_hagane"]["roughness"] < by_id["game_damascus"]["roughness"] < by_id["game_iron"]["roughness"]
+    hints = json.loads(ma.HINTS.read_text())
+    assert hints["max_metal"] == .4
+
+    def check_references(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key == "preset" and child is not None:
+                    assert child in by_id, child
+                elif key in ("main_presets", "part_presets"):
+                    assert child and all(p in by_id for p in child), child
+                check_references(child)
+        elif isinstance(value, list):
+            for child in value:
+                check_references(child)
+
+    check_references(hints)
+    assert set(hints["by_material"]) == {"Wood", "Leather", "Bronze", "Iron", "Hagane", "Silver", "Damascus"}
+    entry = ma.load_hints([ma.HINTS])["OBJ/61.WEP"]
+    for material, steer in hints["by_material"].items():
+        assert steer["main_presets"] == ["game_" + material.lower()] and steer["notes"], material
+        number = ma.material_key(material)
+        resolved = ma.steered_hints(None, number, [ma.HINTS])
+        assert resolved["layers"] == [] and resolved["steer"]["main_presets"] == steer["main_presets"]
+        prompt = ma.hints_prompt(resolved)
+        assert steer["main_presets"][0] in prompt and steer["notes"] in prompt and hints["notes"] in prompt
+        assert all(p in prompt for p in hints["part_presets"])
+        with_entry = ma.steered_hints(entry, number, [ma.HINTS])
+        assert with_entry["layers"] == ma.resolve_hints(entry, number)["layers"]  # reviewed masks and values survive
+    with tempfile.TemporaryDirectory(prefix="material-steer-") as temporary:
+        override = Path(temporary) / "hints.json"
+        override.write_text(json.dumps({"by_material": {"5": {"main_presets": ["game_damascus"], "notes": "test override"}}}))
+        assert ma.steered_hints(None, 5, [ma.HINTS, override])["steer"]["main_presets"] == ["game_damascus"]
+        assert ma.steered_hints(None, 4, [ma.HINTS, override])["steer"]["main_presets"] == ["game_iron"]
+        assert ma.steered_hints(None, 5, [override])["steer"]["main_presets"] == ["game_damascus"]
+    print("game materials: 12 presets in range, unique swatches, provenance, all hint references and seven delivered steers OK")
 
 
 def check_weapon_materials(entries, guard):
@@ -59,6 +145,7 @@ def check_weapon_materials(entries, guard):
 
 
 def main():
+    check_game_presets()
     assert scope_ok({"room": [29, 3]}) and scope_ok({"rooms": [[29, 3], [40, 13]]})
     assert not scope_ok({"rooms": []}) and not scope_ok({"rooms": [[1, 2], [1, 2]]})
     assert not scope_ok({"room": [1, 2], "rooms": [[1, 2]]}) and not scope_ok({"rooms": [[1, 256]]})

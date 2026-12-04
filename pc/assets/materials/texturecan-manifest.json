@@ -1,0 +1,2536 @@
+{
+  "format": 1,
+  "source": "https://www.texturecan.com/",
+  "licence": {
+    "name": "CC0 1.0",
+    "evidence_url": "https://www.texturecan.com/terms/",
+    "evidence_quote": "are under the Creative Commons CC0 1.0 Universe License."
+  },
+  "survey_date": "2026-12-04",
+  "evidence_notes": {
+    "ids": "Numeric ids are /details/ page ids; texture_code is the separate site material label.",
+    "licence": "Each listed asset page links to License (/terms/); none repeats an asset-specific CC0 statement in the visible text. Site-wide PBR-texture terms supply the licence evidence.",
+    "maps": "maps records the asset page's conditional usual package list, with metallic restricted to Metal assets. It is not an inspected archive inventory. Albedo is reference-only and must not enter the game's colour path; height means the site's displacement map.",
+    "resolution": "max_resolution is the largest advertised map ZIP label (4K), not a decoded image measurement. fetch_resolution selects the published 1K ZIP.",
+    "normal_formats": "TextureCan's normal-map article says most sets have GL and DX, and single unlabelled normals are DX. Neither format is confirmed for an individual asset until its archive is inspected.",
+    "downloads": "Every download_url was resolved from that page's 1K Maps link. The web tool could not open ZIP payloads; HTTP availability, bytes, maps and checksums are unverified.",
+    "automation": "No explicit automated-download permission or rate limit was found in the inspected terms/about pages and searches. robots.txt was inaccessible. Public direct links are not a documented bulk-download API."
+  },
+  "normal_format_evidence_url": "https://www.texturecan.com/post/3/DirectX-vs-OpenGL-Normal-Map/",
+  "assets": [
+    {
+      "id": 48,
+      "name": "Hammered Copper Texture",
+      "page": "https://www.texturecan.com/details/48/",
+      "category": "Metal",
+      "texture_code": "Metal 0007",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:bronze",
+        "character:armour_bronze"
+      ],
+      "why": "Hammered copper is a surface-detail proxy for bronze guards and armour; retain the game's bronze colour.",
+      "detail_policy": "Masked shallow hammering; no copper albedo.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0007/metal_0007_1k_h5TdNf.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 57,
+      "name": "Hammered and Oxidized Metal Plate Texture",
+      "page": "https://www.texturecan.com/details/57/",
+      "category": "Metal",
+      "texture_code": "Metal 0009",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:iron",
+        "weapon:silver",
+        "character:armour_metal"
+      ],
+      "why": "Hammered cobalt/nickel-like plate offers battered guard and armour dents; it is not literal silver or forged iron.",
+      "detail_policy": "Statistics first; reduce dent scale and amplitude.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0009/metal_0009_1k_eE9eKX.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 68,
+      "name": "Wet Muddy Ground Texture with Fallen Leaves",
+      "page": "https://www.texturecan.com/details/68/",
+      "category": "Ground",
+      "texture_code": "Ground 0005",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:wet_ground"
+      ],
+      "why": "Wet forest mud supplies dampness variation for existing muddy level art.",
+      "detail_policy": "Statistics or masked wet roughness only; omit foreign leaves and stones.",
+      "download_url": "https://www.texturecan.com/downloads/ground_0005/ground_0005_1k_J58MzF.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 112,
+      "name": "Green Jade Texture with Marble Patterns",
+      "page": "https://www.texturecan.com/details/112/",
+      "category": "Marble",
+      "texture_code": "Marble 0014",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:jade_inlay"
+      ],
+      "why": "Jade supplies a polished stone response for existing gem or inlay masks.",
+      "detail_policy": "Statistics only; no green recolouring or extra veins.",
+      "download_url": "https://www.texturecan.com/downloads/marble_0014/marble_0014_1k_nVv7Fg.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 125,
+      "name": "Bumpy and Sandy Cliff Rock Texture",
+      "page": "https://www.texturecan.com/details/125/",
+      "category": "Rock",
+      "texture_code": "Rock 0003",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:catacomb_rock",
+        "level:sandstone"
+      ],
+      "why": "Banded sandy cliff rock offers erosion statistics for excavated passages.",
+      "detail_policy": "Use fine grain; keep large strata aligned to existing art.",
+      "download_url": "https://www.texturecan.com/downloads/rock_0003/rock_0003_1k_6dA6mf.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 152,
+      "name": "Worn Brown Leather Texture with Scratches and Dents",
+      "page": "https://www.texturecan.com/details/152/",
+      "category": "Fabric",
+      "texture_code": "Fabric 0025",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:leather",
+        "character:leather_worn"
+      ],
+      "why": "Worn leather scratches and grain fit grips, straps, boots and old armour.",
+      "detail_policy": "Fine grain detail; author seams separately.",
+      "download_url": "https://www.texturecan.com/downloads/fabric_0025/fabric_0025_1k_j3wYfn.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 181,
+      "name": "Tweed Clothes Texture",
+      "page": "https://www.texturecan.com/details/181/",
+      "category": "Fabric",
+      "texture_code": "Fabric 0031",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:wool"
+      ],
+      "why": "Dense wool tweed supplies rough yarn detail for heavy garments.",
+      "detail_policy": "Use thread normals, not the coloured tweed pattern.",
+      "download_url": "https://www.texturecan.com/downloads/fabric_0031/fabric_0031_1k_x9ZrRW.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 182,
+      "name": "Moss Texture",
+      "page": "https://www.texturecan.com/details/182/",
+      "category": "Ground",
+      "texture_code": "Ground 0014",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:golem_moss",
+        "level:moss"
+      ],
+      "why": "Moss can supply very rough microstructure on already painted growth.",
+      "detail_policy": "Mask over existing moss; never add green albedo.",
+      "download_url": "https://www.texturecan.com/downloads/ground_0014/ground_0014_1k_9DGnxf.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 187,
+      "name": "Red Brick Wall Partially Plastered",
+      "page": "https://www.texturecan.com/details/187/",
+      "category": "Bricks",
+      "texture_code": "Bricks 0018",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:brick_plaster"
+      ],
+      "why": "Partly plastered brick matches ruined walls with exposed masonry.",
+      "detail_policy": "Statistics only unless brick and plaster boundaries are explicitly aligned.",
+      "download_url": "https://www.texturecan.com/downloads/bricks_0018/bricks_0018_1k_ez99Zt.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 196,
+      "name": "Corroded Iron Sheet with Rusty Scratches",
+      "page": "https://www.texturecan.com/details/196/",
+      "category": "Metal",
+      "texture_code": "Metal 0022",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:iron",
+        "character:armour_rusted",
+        "level:iron_grate"
+      ],
+      "why": "Corroded iron provides pits and contrasting exposed-metal and oxide roughness.",
+      "detail_policy": "Mask corrosion to painted wear; do not introduce dripping rust.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0022/metal_0022_1k_E7HapC.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 199,
+      "name": "Stucco Plaster with Trowel Marks",
+      "page": "https://www.texturecan.com/details/199/",
+      "category": "Concrete",
+      "texture_code": "Concrete 0012",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:plaster"
+      ],
+      "why": "Trowelled stucco supplies fine relief for plaster interiors.",
+      "detail_policy": "Remove large fan strokes before tiling.",
+      "download_url": "https://www.texturecan.com/downloads/concrete_0012/concrete_0012_1k_Yc2uXg.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 209,
+      "name": "Fabric with Wrinkles and Creases",
+      "page": "https://www.texturecan.com/details/209/",
+      "category": "Fabric",
+      "texture_code": "Fabric 0032",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:cloth_wrinkled"
+      ],
+      "why": "Plain wrinkled fabric supplies cloth microstructure for tunics and robes.",
+      "detail_policy": "Do not duplicate large folds already drawn or modelled.",
+      "download_url": "https://www.texturecan.com/downloads/fabric_0032/fabric_0032_1k_m7U2WD.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 216,
+      "name": "Concrete Plaster Wall with Paint Strokes",
+      "page": "https://www.texturecan.com/details/216/",
+      "category": "Concrete",
+      "texture_code": "Concrete 0016",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:plaster"
+      ],
+      "why": "Paint strokes and pores offer subtle uneven plaster detail.",
+      "detail_policy": "Use pores or low-amplitude strokes only.",
+      "download_url": "https://www.texturecan.com/downloads/concrete_0016/concrete_0016_1k_2QSqhC.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 219,
+      "name": "Stylized Fur and Hair Texture",
+      "page": "https://www.texturecan.com/details/219/",
+      "category": "Fabric",
+      "texture_code": "Fabric 0034",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:fur_stylized"
+      ],
+      "why": "Stylized hair clumps are a closer visual reference for PS1 beast fur.",
+      "detail_policy": "Orient along painted fur; no silhouette change.",
+      "download_url": "https://www.texturecan.com/downloads/fabric_0034/fabric_0034_1k_7FUKzQ.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 228,
+      "name": "Red Crystal Ground Texture",
+      "page": "https://www.texturecan.com/details/228/",
+      "category": "Ground",
+      "texture_code": "Ground 0025",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:crystal_inlay",
+        "character:golem_crystal"
+      ],
+      "why": "Crystal ground is a response reference for existing gem facets and crystal creatures.",
+      "detail_policy": "Statistics only; transparency and facets require separate work.",
+      "download_url": "https://www.texturecan.com/downloads/ground_0025/ground_0025_1k_mQ3p46.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 240,
+      "name": "Rock Texture",
+      "page": "https://www.texturecan.com/details/240/",
+      "category": "Rock",
+      "texture_code": "Rock 0005",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:golem_stone",
+        "level:catacomb_rock",
+        "level:wet_stone"
+      ],
+      "why": "Plain rock supplies broad stone response without a required brick layout.",
+      "detail_policy": "Fine pores only; wetness is a separate local mask.",
+      "download_url": "https://www.texturecan.com/downloads/rock_0005/rock_0005_1k_Nbn63p.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 247,
+      "name": "Mossy Rock Texture",
+      "page": "https://www.texturecan.com/details/247/",
+      "category": "Rock",
+      "texture_code": "Rock 0006",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:golem_moss",
+        "level:mossy_stone"
+      ],
+      "why": "Mossy rock supplies mixed roughness for existing moss-covered stone.",
+      "detail_policy": "Do not tile a second set of cracks or moss patches over the painting.",
+      "download_url": "https://www.texturecan.com/downloads/rock_0006/rock_0006_1k_FF7vrm.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 250,
+      "name": "Brick Wall of Medieval Forts",
+      "page": "https://www.texturecan.com/details/250/",
+      "category": "Bricks",
+      "texture_code": "Bricks 0019",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:fort_masonry"
+      ],
+      "why": "Fort masonry with smaller stones suits medieval defensive walls.",
+      "detail_policy": "Statistics or isolated stone-grain crop; exclude new mortar layout.",
+      "download_url": "https://www.texturecan.com/downloads/bricks_0019/bricks_0019_1k_2UNbry.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 253,
+      "name": "Red Sandstones / Mudstones",
+      "page": "https://www.texturecan.com/details/253/",
+      "category": "Rock",
+      "texture_code": "Rock 0007",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:golem_clay",
+        "level:sandstone"
+      ],
+      "why": "Sandstone or mudstone grain suits earthen creatures and sandy masonry.",
+      "detail_policy": "Use fine grain; retain painted fissures and colours.",
+      "download_url": "https://www.texturecan.com/downloads/rock_0007/rock_0007_1k_8Rs9vU.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 261,
+      "name": "Muddy Ground Texture with Puddles",
+      "page": "https://www.texturecan.com/details/261/",
+      "category": "Ground",
+      "texture_code": "Ground 0034",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:wet_ground"
+      ],
+      "why": "Mud and puddles provide useful wet/dry roughness contrast.",
+      "detail_policy": "Keep wetness under authored masks; do not import a puddle layout.",
+      "download_url": "https://www.texturecan.com/downloads/ground_0034/ground_0034_1k_3kFSud.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 265,
+      "name": "Sandy Trail Texture with Rocks, Pebbles and Plants",
+      "page": "https://www.texturecan.com/details/265/",
+      "category": "Ground",
+      "texture_code": "Ground 0035",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:dirt"
+      ],
+      "why": "Sandy trail provides grit response for dirt paths.",
+      "detail_policy": "Statistics or fine soil crop; omit unrelated plants and pebbles.",
+      "download_url": "https://www.texturecan.com/downloads/ground_0035/ground_0035_1k_4gB8Sq.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 266,
+      "name": "Fur Texture of Animals",
+      "page": "https://www.texturecan.com/details/266/",
+      "category": "Fabrics",
+      "texture_code": "Fabrics 0037",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:fur"
+      ],
+      "why": "Fine animal fur offers directional strand detail for beast coats.",
+      "detail_policy": "Low strength; needs directional mapping and silhouette work for close-ups.",
+      "download_url": "https://www.texturecan.com/downloads/fabrics_0037/fabrics_0037_1k_T39Myf.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 269,
+      "name": "Polished Metal with Scratched and Dents",
+      "page": "https://www.texturecan.com/details/269/",
+      "category": "Metal",
+      "texture_code": "Metal 0026",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:hagane",
+        "weapon:silver",
+        "weapon:damascus",
+        "character:armour_plate"
+      ],
+      "why": "Polished scratched metal is a clean fine-scratch source for blades and plate; silver and Damascus are finish proxies.",
+      "detail_policy": "Fine scratches only; Damascus pattern remains authored in game space.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0026/metal_0026_1k_nvC7qF.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 270,
+      "name": "Worn Brick Wall Texture",
+      "page": "https://www.texturecan.com/details/270/",
+      "category": "Bricks",
+      "texture_code": "Bricks 0020",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:brick"
+      ],
+      "why": "Worn bricks and rough mortar match ruined city walls.",
+      "detail_policy": "Use statistics first; never superimpose an unaligned brick bond.",
+      "download_url": "https://www.texturecan.com/downloads/bricks_0020/bricks_0020_1k_2tX7ac.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 273,
+      "name": "Cobblestone Texture with Fallen Leaves",
+      "page": "https://www.texturecan.com/details/273/",
+      "category": "Ground",
+      "texture_code": "Ground 0036",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:cobbles"
+      ],
+      "why": "Rounded cobbles offer worn stone and grit response for streets.",
+      "detail_policy": "Statistics or stone-only crop; reject extra leaves and cobble outlines.",
+      "download_url": "https://www.texturecan.com/downloads/ground_0036/ground_0036_1k_HTy69j.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 276,
+      "name": "Yellow Suede Leather Texture",
+      "page": "https://www.texturecan.com/details/276/",
+      "category": "Fabrics",
+      "texture_code": "Fabrics 0041",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:leather",
+        "character:leather_suede"
+      ],
+      "why": "Suede gives a rougher leather response for wraps, gloves and boots.",
+      "detail_policy": "Tiny matte grain; no yellow albedo.",
+      "download_url": "https://www.texturecan.com/downloads/fabrics_0041/fabrics_0041_1k_9zVvSn.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 300,
+      "name": "Brown Leather Texture",
+      "page": "https://www.texturecan.com/details/300/",
+      "category": "Fabrics",
+      "texture_code": "Fabrics 0045",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:leather",
+        "character:leather"
+      ],
+      "why": "Small leather bumps provide a general grip, belt and leather armour detail source.",
+      "detail_policy": "Fine grain; suppress any large wrinkles.",
+      "download_url": "https://www.texturecan.com/downloads/fabrics_0045/fabrics_0045_1k_HzR6wb.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 350,
+      "name": "Limestone Floor Texture with Chipped Edges",
+      "page": "https://www.texturecan.com/details/350/",
+      "category": "Tiles",
+      "texture_code": "Tiles 0044",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:limestone"
+      ],
+      "why": "Chipped limestone tiles offer stone-face roughness and shallow pitting.",
+      "detail_policy": "Use face-grain detail only; retain existing tile seams.",
+      "download_url": "https://www.texturecan.com/downloads/tiles_0044/tiles_0044_1k_vb9AJ8.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 355,
+      "name": "Dirty Plaster Wall Texture",
+      "page": "https://www.texturecan.com/details/355/",
+      "category": "Paint",
+      "texture_code": "Paint 0002",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:plaster"
+      ],
+      "why": "Dirty plaster gives aged wall response for abandoned interiors.",
+      "detail_policy": "Statistics first; grime and moss need existing-art masks.",
+      "download_url": "https://www.texturecan.com/downloads/paint_0002/paint_0002_1k_z4U6u9.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 386,
+      "name": "Waxy Reddish-Brown Fabric Leather",
+      "page": "https://www.texturecan.com/details/386/",
+      "category": "Fabrics",
+      "texture_code": "Fabrics 0054",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:leather",
+        "character:leather_waxed"
+      ],
+      "why": "Waxy worn leather gives smoother highlights for polished wraps and belts.",
+      "detail_policy": "Separate waxed faces from rough damage with a mask.",
+      "download_url": "https://www.texturecan.com/downloads/fabrics_0054/fabrics_0054_1k_DW3hHZ.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 396,
+      "name": "Plain Weave Cloth",
+      "page": "https://www.texturecan.com/details/396/",
+      "category": "Fabrics",
+      "texture_code": "Fabrics 0056",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:linen"
+      ],
+      "why": "Plain weave is a restrained linen-like reference for shirts, bandages and robes; fibre identity is a proposed use.",
+      "detail_policy": "Fine weave only; no ivory albedo.",
+      "download_url": "https://www.texturecan.com/downloads/fabrics_0056/fabrics_0056_1k_n9ZAGB.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 399,
+      "name": "Mink Fur Coat",
+      "page": "https://www.texturecan.com/details/399/",
+      "category": "Fabrics",
+      "texture_code": "Fabrics 0059",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:fur_trim"
+      ],
+      "why": "Mink fur supplies directional detail for collars and costume trim.",
+      "detail_policy": "No new fur silhouette; a later hair shader could improve grazing light.",
+      "download_url": "https://www.texturecan.com/downloads/fabrics_0059/fabrics_0059_1k_SkuReA.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 401,
+      "name": "Plain Woven Wool Jumper Texture",
+      "page": "https://www.texturecan.com/details/401/",
+      "category": "Fabrics",
+      "texture_code": "Fabrics 0061",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:wool"
+      ],
+      "why": "Wool yarn gives a rough knit option for heavy clothing.",
+      "detail_policy": "Use fine yarn crop, not large modern sweater loops.",
+      "download_url": "https://www.texturecan.com/downloads/fabrics_0061/fabrics_0061_1k_4BVSBT.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 406,
+      "name": "Fabric Wrinkle for Flags, Curtains and Dresses",
+      "page": "https://www.texturecan.com/details/406/",
+      "category": "Fabrics",
+      "texture_code": "Fabrics 0064",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:cloth_folds"
+      ],
+      "why": "Fabric wrinkle normals can guide authored folds on robes and skirts.",
+      "detail_policy": "Aligned local bake only; macro folds must follow the costume.",
+      "download_url": "https://www.texturecan.com/downloads/fabrics_0064/fabrics_0064_1k_pmiGmR.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 408,
+      "name": "Rough Burlap and Hessian for Bags",
+      "page": "https://www.texturecan.com/details/408/",
+      "category": "Fabrics",
+      "texture_code": "Fabrics 0065",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:linen_coarse"
+      ],
+      "why": "Burlap/hessian supplies coarse fibre detail for sacks, rough linen and undead wrappings.",
+      "detail_policy": "Keep weave weaker than the painted textile pattern.",
+      "download_url": "https://www.texturecan.com/downloads/fabrics_0065/fabrics_0065_1k_2P93bK.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 420,
+      "name": "Thick Round Iron Chainmail",
+      "page": "https://www.texturecan.com/details/420/",
+      "category": "Metal",
+      "texture_code": "Metal 0036",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:armour_chain"
+      ],
+      "why": "Round iron rings are a direct chainmail reference for existing mail regions.",
+      "detail_policy": "Aligned local bake or statistics; no new holes or silhouette.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0036/metal_0036_1k_XIcCjF.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 421,
+      "name": "Rusty Round Iron Chainmail",
+      "page": "https://www.texturecan.com/details/421/",
+      "category": "Metal",
+      "texture_code": "Metal 0037",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:armour_chain_rusted"
+      ],
+      "why": "Rusty round mail adds a worn chain reference for undead and damaged armour.",
+      "detail_policy": "Mask ring response; retain underlying cloth and gaps.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0037/metal_0037_1k_rcrt0k.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 424,
+      "name": "Jute / Hemp / Sisal Rope",
+      "page": "https://www.texturecan.com/details/424/",
+      "category": "Fabrics",
+      "texture_code": "Fabrics 0066",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:grip_rope",
+        "character:rope",
+        "level:rope"
+      ],
+      "why": "Twisted jute/hemp rope suits bowstrings, bindings and level props.",
+      "detail_policy": "Use oriented detail along the rope, not triplanar braid direction.",
+      "download_url": "https://www.texturecan.com/downloads/fabrics_0066/fabrics_0066_1k_rbjytj.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 436,
+      "name": "Oxidized Circular Flat Iron Chainmail",
+      "page": "https://www.texturecan.com/details/436/",
+      "category": "Metal",
+      "texture_code": "Metal 0045",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:armour_chain_flat"
+      ],
+      "why": "Oxidized flat iron rings offer an alternative mail finish.",
+      "detail_policy": "Align to existing rings; no automatic whole-body assignment.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0045/metal_0045_1k_50sS67.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 437,
+      "name": "Circular Flat Gold Chainmail",
+      "page": "https://www.texturecan.com/details/437/",
+      "category": "Metal",
+      "texture_code": "Metal 0046",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:armour_chain_ornate"
+      ],
+      "why": "Gold flat rings provide an ornate mail reference while palette colours stay intact.",
+      "detail_policy": "Surface proxy; no gold recolour and no automatic glow.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0046/metal_0046_1k_8ovHBV.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 454,
+      "name": "Chipped Cast Iron",
+      "page": "https://www.texturecan.com/details/454/",
+      "category": "Metal",
+      "texture_code": "Metal 0056",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:iron",
+        "character:armour_iron",
+        "level:iron_grate"
+      ],
+      "why": "Chipped cast iron offers dark metal pitting for fittings, guards and grates; cast iron is a finish proxy for wrought items.",
+      "detail_policy": "Use micro-pits, not large chipped flakes.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0056/metal_0056_1k_FTr9Ul.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 455,
+      "name": "Calf Leather",
+      "page": "https://www.texturecan.com/details/455/",
+      "category": "Fabrics",
+      "texture_code": "Fabrics 0067",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:leather",
+        "character:leather_soft"
+      ],
+      "why": "Calf leather gives finer natural grain for handles, straps and soft clothing.",
+      "detail_policy": "Small amplitude; large wrinkles require local authoring.",
+      "download_url": "https://www.texturecan.com/downloads/fabrics_0067/fabrics_0067_1k_4BtaRL.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 467,
+      "name": "Old Wood Planks",
+      "page": "https://www.texturecan.com/details/467/",
+      "category": "Wood",
+      "texture_code": "Wood 0048",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:wood",
+        "level:cellar_wood"
+      ],
+      "why": "Old knotted planks offer aged wood statistics for staves and cellar timber.",
+      "detail_policy": "Weapon use is statistics or grain crop only; exclude plank seams and moss.",
+      "download_url": "https://www.texturecan.com/downloads/wood_0048/wood_0048_1k_2qPCQG.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 488,
+      "name": "Raw Wood with Rough Grains",
+      "page": "https://www.texturecan.com/details/488/",
+      "category": "Wood",
+      "texture_code": "Wood 0049",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:wood",
+        "level:timber"
+      ],
+      "why": "Raw wood offers coarse grain for clubs, shafts and rough structural timber.",
+      "detail_policy": "Orient grain along the shaft or beam.",
+      "download_url": "https://www.texturecan.com/downloads/wood_0049/wood_0049_1k_eotV5H.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 494,
+      "name": "Burnished Metal Texture with Polished Lines",
+      "page": "https://www.texturecan.com/details/494/",
+      "category": "Metal",
+      "texture_code": "Metal 0062",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:iron",
+        "weapon:hagane",
+        "weapon:damascus",
+        "character:armour_metal"
+      ],
+      "why": "Burnished iron gives directional polish marks for blades and metal armour.",
+      "detail_policy": "Fine oriented scratches; no claimed Damascus-specific pattern.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0062/metal_0062_1k_Mi242e.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 497,
+      "name": "Worn Yellow Brass Metal Texture",
+      "page": "https://www.texturecan.com/details/497/",
+      "category": "Metal",
+      "texture_code": "Metal 0065",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:bronze",
+        "character:armour_bronze"
+      ],
+      "why": "Worn brass is a close finish proxy for aged bronze and brass fittings.",
+      "detail_policy": "Use roughness and pits; keep game's metal colour.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0065/metal_0065_1k_znD6Ra.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 498,
+      "name": "Oxidized Copper Metal Texture",
+      "page": "https://www.texturecan.com/details/498/",
+      "category": "Metal",
+      "texture_code": "Metal 0066",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:bronze",
+        "character:armour_bronze"
+      ],
+      "why": "Oxidized copper supplies corrosion response for aged copper-alloy surfaces.",
+      "detail_policy": "Corrosion only where existing art calls for it.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0066/metal_0066_1k_jWteuD.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 499,
+      "name": "Dull Color Ash Wood Board Texture",
+      "page": "https://www.texturecan.com/details/499/",
+      "category": "Wood",
+      "texture_code": "Wood 0050",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:wood",
+        "level:timber"
+      ],
+      "why": "Ash board grain is a relatively quiet source for wooden hafts and furniture.",
+      "detail_policy": "Crop grain away from board boundaries.",
+      "download_url": "https://www.texturecan.com/downloads/wood_0050/wood_0050_1k_hkFK1X.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 503,
+      "name": "Brown Alligator Leather Fabric",
+      "page": "https://www.texturecan.com/details/503/",
+      "category": "Fabrics",
+      "texture_code": "Fabrics 0073",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:scales",
+        "character:chitin_proxy"
+      ],
+      "why": "Alligator scale relief can guide reptile plates and a limited chitin finish proxy; it is leather, not insect shell.",
+      "detail_policy": "Align major plates manually; microdetail cannot make anatomical seams.",
+      "download_url": "https://www.texturecan.com/downloads/fabrics_0073/fabrics_0073_1k_0l5iHD.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 535,
+      "name": "Pine Wood",
+      "page": "https://www.texturecan.com/details/535/",
+      "category": "Wood",
+      "texture_code": "Wood 0054",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:wood",
+        "level:cellar_wood"
+      ],
+      "why": "Simple pine explicitly intended for tool handles also fits barrel and cellar wood grain.",
+      "detail_policy": "Orient grain; do not add board edges to handles.",
+      "download_url": "https://www.texturecan.com/downloads/wood_0054/wood_0054_1k_AOP4yy.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 549,
+      "name": "Antique Cement Tiles",
+      "page": "https://www.texturecan.com/details/549/",
+      "category": "Tiles",
+      "texture_code": "Tiles 0101",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:hall_floor"
+      ],
+      "why": "Antique limestone-like cement tiles offer worn floor response for halls.",
+      "detail_policy": "Statistics only unless the existing painted tile layout matches.",
+      "download_url": "https://www.texturecan.com/downloads/tiles_0101/tiles_0101_1k_yVd59R.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 569,
+      "name": "Medieval Stone Wall Texture",
+      "page": "https://www.texturecan.com/details/569/",
+      "category": "Ground",
+      "texture_code": "Ground 0042",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:medieval_stone"
+      ],
+      "why": "Irregular large masonry is well suited to medieval walls.",
+      "detail_policy": "Statistics or fine rock crop only; preserve the original stone layout.",
+      "download_url": "https://www.texturecan.com/downloads/ground_0042/ground_0042_1k_LhgGjQ.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 571,
+      "name": "Rough Wood Planks",
+      "page": "https://www.texturecan.com/details/571/",
+      "category": "Wood",
+      "texture_code": "Wood 0060",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:wood",
+        "level:cellar_wood"
+      ],
+      "why": "Rough wood planks offer coarse grain for worn wood and cellar props.",
+      "detail_policy": "Weapons use grain-only crop or statistics, never plank gaps.",
+      "download_url": "https://www.texturecan.com/downloads/wood_0060/wood_0060_1k_Pb6THh.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 574,
+      "name": "Human Face Skin Texture",
+      "page": "https://www.texturecan.com/details/574/",
+      "category": "Skin",
+      "texture_code": "Skin 0001",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:skin"
+      ],
+      "why": "Smooth facial skin offers a low-amplitude pore and roughness reference for humanoid faces.",
+      "detail_policy": "Keep tiny pores very weak; no face albedo, scars or new skin tone.",
+      "download_url": "https://www.texturecan.com/downloads/skin_0001/skin_0001_1k_tGTv2h.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 585,
+      "name": "Quilted Velvet Bedspread Coverlet",
+      "page": "https://www.texturecan.com/details/585/",
+      "category": "Fabrics",
+      "texture_code": "Fabrics 0080",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:velvet",
+        "character:leather_stitch_reference"
+      ],
+      "why": "Quilted velvet supplies textile response and a seam reference for existing stitched costume regions; it is not leather.",
+      "detail_policy": "Statistics for velvet; align stitch relief manually, no tiled cushion squares.",
+      "download_url": "https://www.texturecan.com/downloads/fabrics_0080/fabrics_0080_1k_1jAg4B.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 610,
+      "name": "Orange Snake Scale Skin with Black Circles",
+      "page": "https://www.texturecan.com/details/610/",
+      "category": "Others",
+      "texture_code": "Others 0033",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:scales"
+      ],
+      "why": "Snake skin offers fine overlapping scale response for reptilian enemies and dragons.",
+      "detail_policy": "Keep scale direction and larger anatomy aligned to existing art.",
+      "download_url": "https://www.texturecan.com/downloads/others_0033/others_0033_1k_1FxZ1q.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 176,
+      "name": "Dry Muddy Ground Texture with Cracks Everywhere",
+      "page": "https://www.texturecan.com/details/176/",
+      "category": "Ground",
+      "texture_code": "Ground 0013",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:dirt"
+      ],
+      "why": "Dried mud and small soil cracks supply desiccated earth detail for abandoned courtyards and dirt paths.",
+      "detail_policy": "Use fine soil grain or statistics; retain existing painted cracks and omit scattered stones.",
+      "download_url": "https://www.texturecan.com/downloads/ground_0013/ground_0013_1k_zW2rzw.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 188,
+      "name": "Sand Ground with Wavy Pattern",
+      "page": "https://www.texturecan.com/details/188/",
+      "category": "Ground",
+      "texture_code": "Ground 0016",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [],
+      "why": "Wind-rippled beach sand has no direct match among the ruined city materials; neither limestone nor cobbles should acquire dune patterns.",
+      "detail_policy": "Reference only; no automatic material assignment.",
+      "download_url": "https://www.texturecan.com/downloads/ground_0016/ground_0016_1k_N9yB2H.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 194,
+      "name": "Ground Covered with Gravel",
+      "page": "https://www.texturecan.com/details/194/",
+      "category": "Ground",
+      "texture_code": "Ground 0020",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:dirt"
+      ],
+      "why": "Loose gravel supplies grit for rubble-strewn dirt paths and courtyard soil between existing stones.",
+      "detail_policy": "Statistics or fine grit crop only; do not replace cobble outlines with a second gravel layout.",
+      "download_url": "https://www.texturecan.com/downloads/ground_0020/ground_0020_1k_2TJfMA.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 215,
+      "name": "Sand and Beach",
+      "page": "https://www.texturecan.com/details/215/",
+      "category": "Ground",
+      "texture_code": "Ground 0024",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [],
+      "why": "Beach and desert sand with wind-shaped waves has no direct match in the specified ruined medieval city surfaces.",
+      "detail_policy": "Reference only; do not apply sand waves to masonry or catacomb rock.",
+      "download_url": "https://www.texturecan.com/downloads/ground_0024/ground_0024_1k_m69Kpb.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 489,
+      "name": "Cracked Earth in Field During Drought",
+      "page": "https://www.texturecan.com/details/489/",
+      "category": "Ground",
+      "texture_code": "Ground 0041",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "level:dirt"
+      ],
+      "why": "Drought-cracked earth offers dry soil roughness for neglected paths and exposed courtyard ground.",
+      "detail_policy": "Statistics or shallow soil detail only; suppress curled crust edges and preserve painted fissures.",
+      "download_url": "https://www.texturecan.com/downloads/ground_0041/ground_0041_1k_lxWp42.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 24,
+      "name": "Rusty Metal Texture with Bumpy Surface",
+      "page": "https://www.texturecan.com/details/24/",
+      "category": "Metal",
+      "texture_code": "Metal 0004",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:iron",
+        "character:armour_rusted",
+        "level:iron_grate"
+      ],
+      "why": "Oxidized iron bumps and residual gloss suit worn weapon fittings, rusted armour and old iron grates.",
+      "detail_policy": "Mask fine corrosion to existing wear; preserve metal colour and avoid large dents.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0004/metal_0004_1k_bb8TzW.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 67,
+      "name": "Galvanized Metal Sheet Texture",
+      "page": "https://www.texturecan.com/details/67/",
+      "category": "Metal",
+      "texture_code": "Metal 0010",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [],
+      "why": "The defining galvanized crystal pattern belongs to a modern zinc-coated sheet finish and has no direct match among the specified medieval metals.",
+      "detail_policy": "Reference only; no galvanized spangle on blades, armour or grates.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0010/metal_0010_1k_8KbPSL.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 73,
+      "name": "100% Rusty Metal or Iron Texture",
+      "page": "https://www.texturecan.com/details/73/",
+      "category": "Metal",
+      "texture_code": "Metal 0011",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "character:armour_rusted",
+        "level:iron_grate"
+      ],
+      "why": "Layered iron corrosion suits severely neglected armour and catacomb grates already painted as fully rusted.",
+      "detail_policy": "Use rust roughness and shallow pits under authored masks; do not cover serviceable blades in deep rust flakes.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0011/metal_0011_1k_UjSp9C.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 475,
+      "name": "Polished Aluminium Metal Sheet",
+      "page": "https://www.texturecan.com/details/475/",
+      "category": "Metal",
+      "texture_code": "Metal 0058",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:hagane",
+        "weapon:silver",
+        "weapon:damascus",
+        "character:armour_plate"
+      ],
+      "why": "Polishing lines and fine scratches are finish proxies for bright blades and plate armour; aluminium is not the target metal.",
+      "detail_policy": "Use fine oriented polish only; retain game colours and authored Damascus patterns, and suppress sheet dents.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0058/metal_0058_1k_ZmmcU2.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 502,
+      "name": "Worn Aluminum Metal",
+      "page": "https://www.texturecan.com/details/502/",
+      "category": "Metal",
+      "texture_code": "Metal 0067",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:iron",
+        "character:armour_metal"
+      ],
+      "why": "Worn aluminium supplies a limited roughness and shallow wear proxy for dull iron fittings and aged metal armour.",
+      "detail_policy": "Statistics or fine wear crop only; preserve iron colour and exclude aluminium-specific oxidation patches.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0067/metal_0067_1k_AdqCdW.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 539,
+      "name": "Scratched Aluminium Metal Sheet",
+      "page": "https://www.texturecan.com/details/539/",
+      "category": "Metal",
+      "texture_code": "Metal 0071",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:hagane",
+        "weapon:silver",
+        "character:armour_metal"
+      ],
+      "why": "Fine scratch detail can represent handling wear on polished blades and armour while the underlying material remains Hagane, silver or iron.",
+      "detail_policy": "Use restrained directional scratches only; no aluminium albedo or machinery-scale marks.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0071/metal_0071_1k_HD5XFx.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 545,
+      "name": "Oxidised Brass Metal Wall",
+      "page": "https://www.texturecan.com/details/545/",
+      "category": "Metal",
+      "texture_code": "Metal 0073",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:bronze",
+        "character:armour_bronze"
+      ],
+      "why": "Oxidized brass pores and tiny bumps are a copper-alloy finish proxy for aged bronze guards and armour.",
+      "detail_policy": "Mask shallow corrosion to existing bronze wear; retain game colour and omit unrelated wall-scale damage.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0073/metal_0073_1k_dhBAWi.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 635,
+      "name": "Silver Metal Plate with Scratches, Rust and Dents",
+      "page": "https://www.texturecan.com/details/635/",
+      "category": "Metal",
+      "texture_code": "Metal 0081",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao",
+        "metallic"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:iron",
+        "character:armour_metal",
+        "level:iron_grate"
+      ],
+      "why": "Slightly rusty scratched plate fits battered iron weapon fittings, metal armour and iron grates; silver describes its appearance rather than a confirmed silver alloy.",
+      "detail_policy": "Use shallow scratches and pits; mask rust to painted iron wear and preserve existing dents.",
+      "download_url": "https://www.texturecan.com/downloads/metal_0081/metal_0081_1k_qh6kbG.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 55,
+      "name": "Natural Wood Texture with Parallel Barks",
+      "page": "https://www.texturecan.com/details/55/",
+      "category": "Wood",
+      "texture_code": "Wood 0007",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:wood",
+        "level:timber"
+      ],
+      "why": "Parallel wood grain supplies directional detail for wooden shafts, rough doors and structural timber.",
+      "detail_policy": "Orient fine grain along shafts and beams; suppress deep bark grooves on worked handles.",
+      "download_url": "https://www.texturecan.com/downloads/wood_0007/wood_0007_1k_jeGN2q.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 146,
+      "name": "Old Wood Texture with Greasy Surface",
+      "page": "https://www.texturecan.com/details/146/",
+      "category": "Wood",
+      "texture_code": "Wood 0019",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:wood",
+        "level:cellar_wood"
+      ],
+      "why": "Old solid wood grain and localized greasy roughness suit handled wooden grips and dirty cellar beams or props.",
+      "detail_policy": "Use grain-only crops; mask greasy response to existing handling wear and omit large bark features.",
+      "download_url": "https://www.texturecan.com/downloads/wood_0019/wood_0019_1k_mADD2Z.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    },
+    {
+      "id": 458,
+      "name": "Old Wood Texture",
+      "page": "https://www.texturecan.com/details/458/",
+      "category": "Wood",
+      "texture_code": "Wood 0047",
+      "maps": [
+        "albedo",
+        "normal",
+        "roughness",
+        "height",
+        "ao"
+      ],
+      "max_resolution": 4096,
+      "fetch_resolution": 1024,
+      "uses": [
+        "weapon:wood",
+        "level:timber",
+        "level:cellar_wood"
+      ],
+      "why": "Old wood grain and knots provide aged surface detail for wooden weapons, ruined timber and cellar props.",
+      "detail_policy": "Weapons use fine grain or statistics only; align grain and restrict knots, moss and dirt to existing art.",
+      "download_url": "https://www.texturecan.com/downloads/wood_0047/wood_0047_1k_Y5VNTr.zip",
+      "download_status": "published_link_resolved_payload_unverified",
+      "advertised_resolutions": [
+        1024,
+        2048,
+        4096
+      ],
+      "maps_status": "conditional_page_template_archive_unverified",
+      "normal_formats": {
+        "opengl": "not_verified_per_asset",
+        "directx": "not_verified_per_asset"
+      },
+      "licence_evidence_url": "https://www.texturecan.com/terms/"
+    }
+  ]
+}
