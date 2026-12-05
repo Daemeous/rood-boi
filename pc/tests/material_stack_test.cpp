@@ -561,8 +561,43 @@ static void reads_png_made_elsewhere()
     assert(h == ZLIB_PNG_FNV);
 }
 
+/* Material detail: the strongest visible detail layer owns the texel; a plain roughness layer above takes coverage off; no blending of two bindings. */
+static void detail_ownership()
+{
+    Stack s = make_stack();
+    Layer a = make_layer(s, "a"), b = make_layer(s, "b"), plain = make_layer(s, "plain");
+    a.detail_id = 3, b.detail_id = 7;
+    fill_mask(a, 0, 0, W, 255);          /* a everywhere at full */
+    fill_mask(b, 0, 0, W / 2, 128);      /* b on the left half at half: weaker than a, so a keeps the texel */
+    b.opacity = 1;
+    fill_mask(plain, 0, W - 2, W, 255);  /* a plain roughness layer over the last two columns */
+    set_attr(plain, Attr::roughness, 0.5f);
+    plain.opacity = 0.5f;
+    s.layers = { a, b, plain };
+    Result r = evaluate(s, 0);
+    assert(r.detail.v.size() == (size_t)W * H && r.detail_cover.v.size() == (size_t)W * H);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            size_t i = (size_t)y * W + x;
+            assert(r.detail.v[i] == 3);
+            assert(r.detail_cover.v[i] == (x >= W - 2 ? 128 : 255));
+        }
+    s.layers[1].mask[0].v.assign(s.layers[1].mask[0].v.size(), 0);
+    fill_mask(s.layers[1], 0, 0, 2, 255); /* b at full equals a's cover: the higher layer wins the tie */
+    r = evaluate(s, 0);
+    assert(r.detail.v[0] == 7 && r.detail.v[2] == 3);
+    s.layers[0].visible = false;
+    r = evaluate(s, 0);
+    assert(r.detail.v[0] == 7 && r.detail.v[2] == 0 && r.detail_cover.v[2] == 0);
+    /* attributes are untouched by the detail layers (a layer that sets nothing leaves the game's bytes) */
+    Stack game = make_stack();
+    Result g = evaluate(game, 0);
+    assert(same_plane(r.attr[(int)Attr::metal], g.attr[(int)Attr::metal]));
+}
+
 int main()
 {
+    detail_ownership();
     empty_stack_is_identity();
     normal_full_coverage_sets_flat();
     partial_coverage_clamps();

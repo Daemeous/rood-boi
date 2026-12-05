@@ -184,6 +184,9 @@ typedef struct {
     float actor_window[4];
     float cam_rows[3][4]; /* the camera: each row's rotation and translation (the vertex stage views world positions through it) */
     int vertex_snap; /* pc_vertex_snap */
+    int detail_pad_[3];
+    float detail[4]; /* material detail (material_detail.h pc_material_detail_uniforms): x 1 the detail planes are read, y z the fade, 0 */
+    float detail_distance[4]; /* near, far */
 } native_ubo;
 _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, rules) == 96
         && offsetof(native_ubo, split) == 144 && offsetof(native_ubo, objects) == 168
@@ -195,10 +198,15 @@ _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, ru
         && offsetof(native_ubo, occl_shape) == 368 && offsetof(native_ubo, occl_params) == 432
         && offsetof(native_ubo, occl_instance) == 448 && offsetof(native_ubo, occl_tint) == 464
         && offsetof(native_ubo, occl_up) == 480 && offsetof(native_ubo, occl_feet) == 496
-        && offsetof(native_ubo, actor_window) == 512 && offsetof(native_ubo, cam_rows) == 528 && offsetof(native_ubo, vertex_snap) == 576,
+        && offsetof(native_ubo, actor_window) == 512 && offsetof(native_ubo, cam_rows) == 528 && offsetof(native_ubo, vertex_snap) == 576
+        && offsetof(native_ubo, detail) == 592 && offsetof(native_ubo, detail_distance) == 608 && sizeof(native_ubo) == 624,
     "native_ubo must match native_common.glsl's std140 layout");
 /* material_graph.cpp: the node material graphs' values table (absent: none). */
 extern const float* pc_material_graph_values(int* count) __attribute__((weak));
+/* material_detail.cpp: the detail bindings' table, the draw's switch and uniforms (absent: no detail). */
+extern int pc_material_detail_active(void) __attribute__((weak));
+extern void pc_material_detail_uniforms(float out[8]) __attribute__((weak));
+extern const float* pc_material_detail_table(int* count) __attribute__((weak));
 static VkDescriptorSetLayout vk_native_set;
 static VkPipelineLayout vk_native_layout;
 /* The list pipelines: [0] single-sampled, [1] multisampled at
@@ -260,14 +268,15 @@ static int vk_native_init(void)
     vk_native_ready = 0;
     /* 7: the node material graphs' values table (material_graph.cpp; read only by a generated include).
      * 8, 9: the room list's order key and its own depth (pc_native_actor_window).
-     * 10: the material variants' atlas (materials by object: emissive.cpp variants, vk_hw.c). */
-    VkDescriptorType types[11] = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+     * 10: the material variants' atlas (materials by object: emissive.cpp variants, vk_hw.c).
+     * 11, 12: material detail's bindings table and its tile atlas (material_detail.glsl). */
+    VkDescriptorType types[13] = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };
-    vk_native_set = vk_push_layout(types, 11);
+        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER };
+    vk_native_set = vk_push_layout(types, 13);
     VkPipelineLayoutCreateInfo layout = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount = 1,
         .pSetLayouts = &vk_native_set };
@@ -321,6 +330,8 @@ typedef struct {
     vk_slice uv_effects; /* the list's animated materials (uv_effect_table) */
     vk_slice graph_values; /* the node material graphs' values (pc_material_graph_values) */
     int graph_count;
+    vk_slice detail_table; /* material detail's bindings (pc_material_detail_table; binding 11) */
+    int detail_count;
 } vk_draw_state;
 
 /* Model -> world for each palette entry into a storage slice (the vertex stage views it through the camera, so coincident
@@ -422,6 +433,9 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
     vk_descriptors_image(&d, 8, s->room_key, vk.nearest);
     vk_descriptors_image(&d, 9, s->room_only, vk.nearest);
     vk_descriptors_image(&d, 10, vk_hw.variants.image ? vk_hw.variants.view : vk_hw.emissive.view, vk.nearest);
+    vk_descriptors_buffer(&d, 11, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, s->detail_table.buffer, s->detail_table.offset,
+        (VkDeviceSize)s->detail_count * 32);
+    vk_descriptors_image(&d, 12, vk_hw.detail_tiles.image ? vk_hw.detail_tiles.view : vk_hw.emissive.view, vk.nearest);
     vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, vk_native_layout);
     return mesh;
 }
@@ -483,6 +497,20 @@ static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* lis
         memcpy(s->graph_values.data, graph_values, (size_t)graph_count * 16), s->graph_count = graph_count;
     else
         s->graph_values = s->uv_effects, s->graph_count = 1; /* (the arena out of room: as binding 5) */
+    /* Material detail: the table and the switch, only where there is detail to show (else the draw reads nothing new). */
+    s->detail_table = s->graph_values, s->detail_count = 1; /* (a dummy: the shader reads it only when u.detail.x is set) */
+    if (pc_material_detail_active && pc_material_detail_active() && pc_material_detail_table && vk_hw.detail_tiles.image) {
+        int count = 0;
+        const float* table = pc_material_detail_table(&count);
+        vk_slice slice = count > 0 ? vk_arena((VkDeviceSize)count * 32, s->ssbo_alignment) : (vk_slice){ 0 };
+        if (slice.data) {
+            memcpy(slice.data, table, (size_t)count * 32);
+            s->detail_table = slice, s->detail_count = count;
+            float uniforms[8];
+            pc_material_detail_uniforms(uniforms);
+            memcpy(u->detail, uniforms, sizeof u->detail), memcpy(u->detail_distance, uniforms + 4, sizeof u->detail_distance);
+        }
+    }
     u->room_slack[0] = pc_native_room_slack[0], u->room_slack[1] = pc_native_room_slack[1];
     u->layer_slack = layer_slack(list);
     s->surface_depth = vk_hw.dummy_depth.view;

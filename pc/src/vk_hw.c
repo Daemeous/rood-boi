@@ -554,6 +554,36 @@ void pc_vk_hw_upload_variants(const uint8_t* map, int rows)
     vk_barrier();
 }
 
+/* Material detail's tile atlas (material_detail.h pc_material_detail_tiles): the tiles of the sets the bindings use, stacked. */
+void pc_vk_hw_upload_detail_tiles(const uint8_t* rgba, int rows)
+{
+    if (rows <= 0 || !rgba || rows > (int)vk.properties.limits.maxImageDimension2D)
+        return;
+    if (!vk_hw.detail_tiles.image || rows != vk_hw.detail_rows) {
+        vk_image fresh = { 0 };
+        if (!vk_image_create(&fresh, 256, rows, VK_FORMAT_R8G8B8A8_UINT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+            return;
+        if (vk_hw.detail_tiles.image)
+            vk_image_destroy_later(&vk_hw.detail_tiles);
+        vk_hw.detail_tiles = fresh;
+        vk_hw.detail_rows = rows;
+    }
+    vk_end_rendering();
+    VkDeviceSize bytes = (VkDeviceSize)rows * 256 * 4;
+    vk_slice slice = vk_arena(bytes, 16);
+    if (!slice.data)
+        return;
+    memcpy(slice.data, rgba, (size_t)bytes);
+    VkBufferImageCopy region = { .bufferOffset = slice.offset,
+        .bufferRowLength = 256,
+        .bufferImageHeight = (uint32_t)rows,
+        .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+        .imageOffset = { 0, 0, 0 },
+        .imageExtent = { 256, (uint32_t)rows, 1 } };
+    vkCmdCopyBufferToImage(vk_cmd(), slice.buffer, vk_hw.detail_tiles.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+    vk_barrier();
+}
+
 /* ---- packet batches ---- */
 
 int pc_hw_emissive(unsigned* texture); /* gpu_hw.c: the slot map is current; shaders read it */

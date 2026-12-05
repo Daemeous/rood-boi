@@ -17,6 +17,7 @@
 #include "emissive.h"
 #include "emissive_internal.h"
 #include "imgui.h"
+#include "material_detail.h"
 #include "material_stack.h"
 #include "materials.h"
 
@@ -102,6 +103,7 @@ struct State {
     std::vector<Result> evaluated;           /* per page: the stack's maps now */
     std::vector<std::array<bool, ATTRS>> pushed; /* per page and attribute: a live map is set for its slices */
     std::vector<char> pushed_rgb;            /* per page: a live emissive_rgb map is set for its slices */
+    std::vector<char> pushed_detail;         /* per page: live detail and detail_cover maps are set for its slices (material detail) */
     std::map<std::string, materials::Surface> base_value; /* a live entry's value by id: the texture's own, read once (before the entry stands in for it) */
     bool dirty = false;                       /* edits since the last bake (no bake yet: since the stack was made) */
     std::string save_error;
@@ -343,7 +345,7 @@ bool page_has_live(int p)
     for (int a = 0; a < ATTRS; a++)
         if (S.pushed[p][a])
             return true;
-    return S.pushed_rgb[p] != 0;
+    return S.pushed_rgb[p] != 0 || S.pushed_detail[p] != 0;
 }
 void set_live_entries(int p, bool any)
 {
@@ -367,6 +369,7 @@ void set_live_entries(int p, bool any)
     }
 }
 
+std::string map_path(const std::string& key, const char* name);
 void push_page(int p)
 {
     const Page& pg = S.stack.pages[p];
@@ -392,6 +395,31 @@ void push_page(int p)
             materials::set_live(s.key, object_text(), attr_name((Attr)a), bw, bh, crop.data(), &error);
         }
         S.pushed[p][a] = differs;
+    }
+    /* Material detail: the binding and its coverage (detail, detail_cover, 8 bits each), live where any layer carries a binding. */
+    {
+        bool any = false;
+        for (uint8_t b : r.detail.v)
+            any |= b != 0;
+        /* No layer carries a binding but an earlier bake's detail map is on disk (or was pushed): zeros are pushed over it, so the
+         * picture is the stack's, not the old file's (clearing a live map would show the file). */
+        bool stale = false;
+        for (const Slice& s : ps.slices)
+            stale |= S.pushed_detail[p] || std::filesystem::exists(map_path(s.key, "detail"));
+        if (any || stale)
+            for (const Slice& s : ps.slices) {
+                std::string error;
+                int bw = s.box[2] - s.box[0] + 1, bh = s.box[3] - s.box[1] + 1;
+                for (const char* name : { "detail", "detail_cover" }) {
+                    const Plane& src = name[6] ? r.detail_cover : r.detail;
+                    std::vector<uint8_t> crop((size_t)bw * bh);
+                    for (int y = 0; y < bh; y++)
+                        for (int x = 0; x < bw; x++)
+                            crop[(size_t)y * bw + x] = src.v[(size_t)std::min(s.box[1] + y, PAGE - 1) * PAGE + std::min(s.box[0] + x, PAGE - 1)];
+                    materials::set_live(s.key, object_text(), name, bw, bh, crop.data(), &error);
+                }
+            }
+        S.pushed_detail[p] = any || stale;
     }
     /* The glow colour (emissive_rgb, RGB8 per texel): where the stack's colour differs from the game layer's. */
     bool differs = r.emissive_rgb.v != pg.base_emissive_rgb.v;
@@ -456,9 +484,16 @@ void ensure_luma(int p)
     pg.luma.w = pg.w, pg.luma.h = pg.h, pg.luma.v = std::move(y);
 }
 
+/* The layers' detail binding ids from the bindings' data (names are what the stack file keeps). */
+void resolve_detail_ids()
+{
+    for (Layer& l : S.stack.layers)
+        l.detail_id = l.detail.empty() ? 0 : detail::binding_id(l.detail);
+}
 void refresh(int p, Rect r)
 {
     S.serial++;
+    resolve_detail_ids();
     ensure_luma(p);
     evaluate_rect(S.stack, p, r, S.evaluated[p]);
     push_page(p);
@@ -484,6 +519,13 @@ void clear_live_all()
             for (const Slice& s : S.src.pages[S.source_page[p]].slices) {
                 std::string error;
                 materials::clear_live(s.key, object_text(), "emissive_rgb", &error);
+            }
+    for (int p = 0; p < (int)S.pushed_detail.size(); p++)
+        if (S.pushed_detail[p])
+            for (const Slice& s : S.src.pages[S.source_page[p]].slices) {
+                std::string error;
+                materials::clear_live(s.key, object_text(), "detail", &error);
+                materials::clear_live(s.key, object_text(), "detail_cover", &error);
             }
     for (int p = 0; p < (int)S.pushed.size() && p < (int)S.source_page.size(); p++)
         set_live_entries(p, false);
@@ -643,6 +685,7 @@ std::string copy_scope()
     S.scope = S.src.palette_key, S.id = stack_id(S.src.key, S.scope);
     S.pushed.assign(S.stack.pages.size(), std::array<bool, ATTRS>{ false, false, false, false });
     S.pushed_rgb.assign(S.stack.pages.size(), 0);
+    S.pushed_detail.assign(S.stack.pages.size(), 0);
     S.base_value.clear();
     S.dirty = true; /* (nothing of this material is baked yet) */
     refresh_all();
@@ -715,6 +758,8 @@ std::string summary()
         o.set("attrs", attrs);
         o.set("vary", Json::num(l.vary));
         o.set("noise", Json::num(l.noise));
+        o.set("detail", Json::str(l.detail));
+        o.set("detail_id", Json::num(l.detail_id));
         Json rgb = Json::array();
         for (float c : l.emissive_rgb)
             rgb.items.push_back(Json::num(c));
@@ -840,6 +885,7 @@ std::string open_stack()
     S.evaluated.assign(S.stack.pages.size(), Result());
     S.pushed.assign(S.stack.pages.size(), std::array<bool, ATTRS>{ false, false, false, false });
     S.pushed_rgb.assign(S.stack.pages.size(), 0);
+    S.pushed_detail.assign(S.stack.pages.size(), 0);
     S.open = true;
     presets_loaded = false;
     if (!V.radius_set)
@@ -904,6 +950,7 @@ struct Preset {
     float lo[ATTRS] = { 0, 0, 0, 0 }, hi[ATTRS] = { 0, 0, 0, 0 };
     float dir[ATTRS] = { -1, 1, 1, 1 }; /* vary_dir: a bright texel goes to hi (+1) or lo (-1); roughness defaults to -1 (bright is smoother) */
     float vary = 0, noise = 0;
+    std::string detail; /* the detail binding the preset carries (material detail), "" none */
 };
 bool read_json(const std::string& path, Json& out)
 {
@@ -962,6 +1009,8 @@ std::vector<Preset> presets()
                 p.vary = clamp01f(v->number);
             if (const Json* v = e.get("noise"); v && v->type == Json::Number)
                 p.noise = clamp01f(v->number);
+            if (const Json* d = e.get("detail_binding"); d && d->type == Json::String)
+                p.detail = d->string;
             if (const Json* c = e.get("emissive_rgb"); c && c->type == Json::Array && c->items.size() == 3) {
                 p.has_rgb = true;
                 for (int k = 0; k < 3; k++)
@@ -1239,6 +1288,14 @@ std::string op_set(const Json& p, int li)
             return "emissive_rgb: [r, g, b] 0..1";
         for (int k = 0; k < 3; k++)
             l.emissive_rgb[k] = (float)std::min(std::max(c->items[k].number, 0.0), 1.0);
+    }
+    if (const Json* d = p.get("detail")) { /* a binding of material-detail.json by name; "" or null: none */
+        if (d->type == Json::Null || (d->type == Json::String && d->string.empty()))
+            l.detail.clear();
+        else if (d->type == Json::String && detail::binding_id(d->string) > 0)
+            l.detail = d->string;
+        else
+            return "detail: the name of a binding in material-detail.json, or \"\" for none";
     }
     if (number(p, "vary", &v))
         l.vary = (float)std::min(std::max(v, 0.0), 1.0);
@@ -1812,6 +1869,32 @@ std::string bake(std::string* result)
                     maps.items.push_back(Json::str(s.key + "/@" + object_text() + "/emissive_rgb.png"));
                 }
             }
+            for (const char* name : { "detail", "detail_cover" }) { /* material detail: written where a layer carries a binding */
+                const Plane& src = name[6] ? r.detail_cover : r.detail;
+                std::vector<uint8_t> now((size_t)bw * bh);
+                bool differs = false;
+                for (int y = 0; y < bh; y++)
+                    for (int x = 0; x < bw; x++) {
+                        uint8_t v = src.v[(size_t)(s.box[1] + y) * PAGE + s.box[0] + x];
+                        now[(size_t)y * bw + x] = v;
+                        differs |= v != 0;
+                    }
+                std::string path = map_path(s.key, name);
+                if (!differs) {
+                    int w, h;
+                    std::vector<uint8_t> have;
+                    std::string why;
+                    if (!std::filesystem::exists(path) || !materials::read_png_gray(path, &w, &h, have, &why) || (w == bw && h == bh && have == now))
+                        continue;
+                }
+                std::string error;
+                if (!materials::write_png(path, bw, bh, 1, now.data(), &error))
+                    return "bake: " + error;
+                materials::clear_live(s.key, object_text(), name, &error);
+                S.pushed_detail[p] = 0;
+                wrote = true;
+                maps.items.push_back(Json::str(s.key + "/@" + object_text() + "/" + name + ".png"));
+            }
             if (!wrote)
                 continue;
             std::string id = "PT-" + s.key + "-" + object_text();
@@ -1991,6 +2074,7 @@ std::string rpc(const Json& params, std::string* result)
                 st.ranged = found->ranged[a], st.lo = found->lo[a], st.hi = found->hi[a], st.dir = found->dir[a];
             }
         l.vary = found->vary, l.noise = found->noise; /* (a preset without ranges: no variation, the flat values as before) */
+        l.detail = found->detail; /* (a preset without a detail binding: none) */
         if (found->has_rgb)
             for (int k = 0; k < 3; k++)
                 l.emissive_rgb[k] = std::min(std::max(found->rgb[k], 0.0f), 1.0f);
@@ -3545,6 +3629,26 @@ void panel(bool paint_tools)
                 j.set("emissive_rgb", rgbj);
                 call("set", j);
             }
+        }
+        {
+            const std::vector<detail::Binding>& bindings = detail::bindings();
+            ImGui::SetNextItemWidth(unit * 9);
+            if (ImGui::BeginCombo("Detail", l.detail.empty() ? "None" : l.detail.c_str())) {
+                if (ImGui::Selectable("None", l.detail.empty())) {
+                    Json j = layer_params(i);
+                    j.set("detail", Json::str(""));
+                    call("set", j);
+                }
+                for (const detail::Binding& b : bindings)
+                    if (ImGui::Selectable((b.name + (b.has_tile ? "" : " (no tile in the cache)")).c_str(), l.detail == b.name)) {
+                        Json j = layer_params(i);
+                        j.set("detail", Json::str(b.name));
+                        call("set", j);
+                    }
+                ImGui::EndCombo();
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("TextureCan normal and roughness detail on this layer's mask (material-detail.json); a preset sets it too.\nSaved with the bake (detail, detail_cover maps).");
         }
         const std::vector<Preset>& list = preset_list();
         static int chosen = 0;

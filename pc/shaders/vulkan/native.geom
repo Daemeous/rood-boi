@@ -15,6 +15,7 @@ layout(location = 5) flat in uint g_bias[];
 layout(location = 6) flat in uint g_effect[];
 layout(location = 7) flat in uint g_scope[];
 layout(location = 8) flat in uint g_variant[];
+layout(location = 9) in vec3 g_local[];
 layout(location = 0) noperspective centroid out vec3 v_color_affine;
 layout(location = 1) noperspective centroid out vec2 v_uv_affine;
 layout(location = 2) smooth centroid out vec3 v_color_persp;
@@ -28,8 +29,10 @@ layout(location = 9) flat out int v_cut; // bit 0: the polygon stands between th
                                          // bits 1-3: the triangle's real edges (opposite corner 0, 1, 2);
                                          // bits 4-7: occlusion subjects the polygon stands in front of
 layout(location = 10) noperspective out vec3 v_bary; // the corner weights (a cutaway ghost's edges)
-layout(location = 11) flat out uint v_order; // room polygons: PS1 draw order key (bucket << 10 | sequence; smaller paints later); objects: their bucket
+layout(location = 11) flat out uint v_order;
+layout(location = 12) smooth centroid out vec3 v_local; // model space of the vertex's bone (material detail) // room polygons: PS1 draw order key (bucket << 10 | sequence; smaller paints later); objects: their bucket
 vec3 p[4];
+vec3 lcl[4]; // each corner in model space
 vec2 uv[4];
 vec3 col[4];
 vec2 s[4];
@@ -60,6 +63,7 @@ void emit(int i) {
     v_cut = cut | (tri_edges << 1) | (occl_bits << 4);
     v_bary = vec3(corner == 0 ? 1.0 : 0.0, corner == 1 ? 1.0 : 0.0, corner == 2 ? 1.0 : 0.0);
     v_order = order_key;
+    v_local = lcl[i];
     EmitVertex();
 }
 void triangle(int a, int b, int c) {
@@ -189,6 +193,7 @@ void main() {
     bool quad = (flags & 1u) != 0u, twosided = (flags & 2u) != 0u;
     for (int i = 0; i < 4; i++) {
         p[i] = u.vertex_snap != 0 ? floor(g_pos[i]) : g_pos[i]; // smooth: sub-unit positions end to end
+        lcl[i] = g_local[i];
         uv[i] = vec2(g_uvf[i].xy);
         col[i] = vec3(g_color[i].rgb);
     }

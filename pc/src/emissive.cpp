@@ -1936,6 +1936,11 @@ static void make_stamp(const Use& u, MaterialStamp& out)
     if (metal_map && (metal_map->w != w || metal_map->h != h))
         metal_map = nullptr;
     const materials::Channel* height_map = materials::channel(u.key, "height", u.mat_object);
+    /* Material detail (material_detail.h): the binding's id and its coverage, baked by the layer stack; both or neither. */
+    const materials::Channel* detail_map = materials::channel(u.key, "detail", u.mat_object);
+    const materials::Channel* cover_map = materials::channel(u.key, "detail_cover", u.mat_object);
+    if (!detail_map || !cover_map || detail_map->w != w || detail_map->h != h || cover_map->w != w || cover_map->h != h)
+        detail_map = cover_map = nullptr;
     std::vector<float> heights;
     int relief = use_heights(&u, v, w, h, heights);
     /* A normal map painted over in a painter (paint_roundtrip.py writes normal_x.png and normal_y.png, 8 bits: 128 + n x 127.5, beside
@@ -1957,7 +1962,7 @@ static void make_stamp(const Use& u, MaterialStamp& out)
     uint8_t m = (uint8_t)std::clamp((int)lroundf(v.metal * 255.0f), 0, 255);
     uint8_t r = (uint8_t)std::clamp((int)lroundf(v.roughness * 255.0f), 0, 255);
     int slot = u.mat_slot;
-    if (!s && !m && !metal_map && !relief && !slot)
+    if (!s && !m && !metal_map && !relief && !slot && !detail_map)
         return;
     out.listed = true;
     out.painted = map != nullptr;
@@ -1977,6 +1982,8 @@ static void make_stamp(const Use& u, MaterialStamp& out)
              * full whatever the entry's dielectric one (a 0.3 made the iron a dull third of itself). */
             c[1] = std::max(s, c[2]);
             c[6] = (uint8_t)slot;
+            if (detail_map)
+                c[7] = detail_map->values[i], c[8] = cover_map->values[i];
             if (relief && painted_normal) {
                 /* the inverse of room_blender.py maps(): n = (-gx s, -gy s, 1) normalised, s = the strength the map was made with
                  * (normal.json beside it: materials::normal_strength) */

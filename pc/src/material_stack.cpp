@@ -115,12 +115,17 @@ void evaluate_rect(const Stack& s, int page, Rect r, Result& inout)
             inout.attr[a] = pg.base[a];
     if (!sized(inout.emissive_rgb, pg.w, pg.h, 3))
         inout.emissive_rgb = pg.base_emissive_rgb;
+    for (Plane* p : { &inout.detail, &inout.detail_cover })
+        if (!sized(*p, pg.w, pg.h, 1))
+            p->w = pg.w, p->h = pg.h, p->v.assign((size_t)pg.w * pg.h, 0);
     int x0 = std::max(r.x, 0), y0 = std::max(r.y, 0), x1 = std::min(r.x + r.w, pg.w), y1 = std::min(r.y + r.h, pg.h);
     for (int y = y0; y < y1; y++)
         for (int x = x0; x < x1; x++) {
             size_t i = (size_t)y * pg.w + x;
             float value[ATTRS], rgb[3];
             bool untouched[ATTRS], colour_moved = false;
+            int detail_id = 0;
+            float detail_cover = 0;
             for (int a = 0; a < ATTRS; a++) {
                 value[a] = pg.base[a].v.size() > i ? pg.base[a].v[i] / 255.0f : 0;
                 untouched[a] = true;
@@ -135,6 +140,11 @@ void evaluate_rect(const Stack& s, int page, Rect r, Result& inout)
                 float cov = clamp01(m * l.opacity);
                 if (cov <= 0)
                     continue;
+                if (l.detail_id > 0) {
+                    if (cov >= detail_cover)
+                        detail_id = l.detail_id, detail_cover = cov;
+                } else if (detail_cover > 0 && (l.attr[(int)Attr::roughness].set || l.attr[(int)Attr::metal].set))
+                    detail_cover *= 1 - cov;
                 for (int a = 0; a < ATTRS; a++) {
                     if (!l.attr[a].set)
                         continue;
@@ -153,6 +163,10 @@ void evaluate_rect(const Stack& s, int page, Rect r, Result& inout)
                     inout.attr[a].v[i] = to_byte(value[a]);
                 else
                     inout.attr[a].v[i] = pg.base[a].v.size() > i ? pg.base[a].v[i] : 0;
+            {
+                uint8_t cover = to_byte(detail_cover);
+                inout.detail.v[i] = cover ? (uint8_t)detail_id : 0, inout.detail_cover.v[i] = cover ? cover : 0;
+            }
             for (int c = 0; c < 3; c++)
                 inout.emissive_rgb.v[i * 3 + c] = colour_moved ? to_byte(rgb[c])
                     : pg.base_emissive_rgb.v.size() > i * 3 + 2 ? pg.base_emissive_rgb.v[i * 3 + c] : 0;

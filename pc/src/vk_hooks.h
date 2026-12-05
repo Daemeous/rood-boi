@@ -64,6 +64,7 @@ void pc_vk_hw_upload_emissive(const uint8_t* map, int row0, int row1);
 void pc_vk_hw_upload_material(const uint8_t* planes, int row0, int row1);
 void pc_vk_hw_upload_picture(const uint8_t* rgba); /* a state file's picture of the target over the whole target (vk_hw.c) */
 void pc_vk_hw_upload_tint(const uint8_t* planes, int row0, int row1); /* the studio's tint planes (emissive.h PC_TINT_*) */
+void pc_vk_hw_upload_detail_tiles(const uint8_t* rgba, int rows); /* material detail's tile atlas (material_detail.h), 256 x rows RGBA8; the image is made again when the rows change */
 void pc_vk_hw_upload_variants(const uint8_t* map, int rows); /* the variants' map (emissive.h pc_material_variants): all `rows` rows, the image grown to hold them */
 void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blend, const int* clip, int occlusion,
     const int* occlusion_rect);

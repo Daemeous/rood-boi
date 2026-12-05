@@ -53,6 +53,10 @@ layout(std140, binding = 0) uniform Draw {
     vec4 actor_window;
     vec4 cam_rows[3]; // 528: the camera: each row's rotation (xyz) and translation (w); the vertex stage views world positions through it
     int vertex_snap; // 576: 1 the PS1's whole-unit view positions, 0 smooth (render.h pc_vertex_snap)
+    // 592: material detail (material_detail.h pc_material_detail_uniforms): x 1 the detail planes are read, y, z fade start and end
+    // (tile texels per pixel), then the distance envelope in view units (near, far; far 0 none)
+    vec4 detail;
+    vec4 detail_distance; // 608
 } u;
 // Animated materials (render_list_uv_effects), entry 0 none: the UV offset
 // the game's effect writes this frame (offset.xy), its window (base u, v,

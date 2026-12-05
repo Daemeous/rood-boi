@@ -4,6 +4,8 @@
 import ZIP... [--cache DIR] retains payloads, inventories and licence evidence.
 stats [--cache DIR] measures whole maps as linear data, without gamma conversion.
 suggest [--cache DIR] compares measurements with game_* presets; never edits them.
+derive [--cache DIR] [--crop X Y SIZE] [ID...] builds the renderer's detail tile (256x256 linear normal XY + roughness modulation, mean 0)
+    of each imported set (all, or the ids named) into <receipt dir>/derived/detail-v<DETAIL_VERSION>/ in the cache. Never touches the checkout.
 """
 import argparse
 import hashlib
@@ -13,9 +15,11 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import shutil
 import stat
+import struct
 import sys
 import tempfile
 import zipfile
+import zlib
 
 import numpy as np
 from PIL import Image
@@ -24,6 +28,8 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "pc/assets/materials/texturecan-manifest.json"
 PRESETS = ROOT / "pc/assets/materials/paint-presets.json"
 VERSION = 1
+DETAIL_VERSION = 1  # the conversion version: part of the derived path, so a changed conversion never reads an old tile
+DETAIL_SIZE = 256
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
 
 
@@ -191,6 +197,61 @@ def linear_pixels(path, entry):
     return a.astype(np.float64) / (2**bits - 1)
 
 
+def read_png16(path):
+    """A non-interlaced 16-bit PNG (grey, grey+alpha, RGB, RGBA) as a uint16 array: Pillow keeps only the high byte of a multichannel one, which
+    leaves a subtle normal map (the polished metals) with two or three levels. Pure numpy; reads the file only, no external decoder."""
+    data = Path(path).read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG: " + str(path))
+    pos, idat, header = 8, [], None
+    while pos + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + length]
+        if kind == b"IHDR":
+            header = struct.unpack(">IIBBBBB", body)
+        elif kind == b"IDAT":
+            idat.append(body)
+        pos += 12 + length
+    if header is None or not idat:
+        raise ValueError("truncated PNG: " + str(path))
+    width, height, depth, colour, _, _, interlace = header
+    channels = {0: 1, 2: 3, 4: 2, 6: 4}.get(colour)
+    if depth != 16 or channels is None or interlace:
+        raise ValueError("read_png16 reads non-interlaced 16-bit grey/RGB(A) PNGs only: " + str(path))
+    bpp, stride = channels * 2, width * channels * 2
+    raw = zlib.decompress(b"".join(idat))
+    if len(raw) != height * (stride + 1):
+        raise ValueError("PNG data has the wrong size: " + str(path))
+    out = np.zeros((height, stride), np.uint8)
+    prior = np.zeros(stride, np.uint8)
+    for y in range(height):
+        kind, line = raw[y * (stride + 1)], np.frombuffer(raw, np.uint8, stride, y * (stride + 1) + 1)
+        if kind == 0:
+            row = line.copy()
+        elif kind == 1:  # Sub: a running sum along x, per byte lane
+            row = (np.cumsum(line.reshape(width, bpp).astype(np.uint32), axis=0) & 255).astype(np.uint8).reshape(stride)
+        elif kind == 2:
+            row = line + prior
+        elif kind in (3, 4):  # Average, Paeth: each byte needs its left neighbour's result
+            row = np.zeros(stride, np.uint8)
+            cur, up, src = [0] * stride, prior.tolist(), line.tolist()
+            for i in range(stride):
+                a = cur[i - bpp] if i >= bpp else 0
+                if kind == 3:
+                    cur[i] = (src[i] + ((a + up[i]) >> 1)) & 255
+                else:
+                    b = up[i]
+                    c = up[i - bpp] if i >= bpp else 0
+                    p = a + b - c
+                    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                    cur[i] = (src[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+            row = np.array(cur, np.uint8)
+        else:
+            raise ValueError("PNG filter type %d: %s" % (kind, path))
+        out[y] = prior = row
+    return out.reshape(height, width, channels, 2).astype(np.uint16).__mul__(np.array([256, 1], np.uint16)).sum(axis=3).astype(np.uint16).reshape(height, width, channels)
+
+
 def distribution(a):
     p10, p50, p90 = np.percentile(a, [10, 50, 90])
     return {"mean": float(a.mean()), "stddev": float(a.std()),
@@ -244,6 +305,106 @@ def receipts(cache):
     return sorted(cache_root(cache).glob("*/*/*/receipt.json"))
 
 
+def detail_dir(receipt_path):
+    return Path(receipt_path).parent / "derived" / f"detail-v{DETAIL_VERSION}"
+
+
+def derive_tile(receipt_path, crop=None):
+    """The renderer's detail tile of one imported set, written next to its receipt (docs/plans/2026-12-04-material-detail.md).
+
+    tile.png: 256x256 RGB8, linear data, each channel centred on 128 and scaled so that the 8 bits are used (the polished metals' normal
+    maps are far below one 8-bit normal step: slopes of 0.002 would all round to flat). R, G: the surface slope n.xy / n.z in GL (Y+)
+    convention (a DirectX map has green inverted) as 128 + round(127 s / slope_scale); B: 128 + round(127 d / roughness_scale) with d the
+    roughness minus its mean, so the decoded modulation has mean 0 (to a quarter of a step). tile.json holds the two scales and the
+    decoded standard deviations, the runtime's way back to real units. Both are area averages of the 1K maps (roughness linearly, slopes
+    linearly): the runtime samples the tile nearest and has no mips, so this is the offline minification.
+    """
+    receipt_path = Path(receipt_path)
+    receipt = json.loads(receipt_path.read_text())
+    files = receipt_path.parent / "files"
+    inventory = receipt["inventory"]
+    rough_entry = next((e for e in inventory if e["map_kind"] == "roughness" and e["width"] is not None), None)
+    normals = [e for e in inventory if e["map_kind"] == "normal" and e["width"] is not None]
+    normal_entry = next((e for e in normals if e["normal_convention"] == "opengl"), None) or next(iter(normals), None)
+    if rough_entry is None or normal_entry is None:
+        raise ValueError(f"set {receipt['asset_id']} has no roughness and normal map to derive from")
+    rough_entry, normal_entry = dict(rough_entry), dict(normal_entry)
+
+    def scalar(entry):
+        a = linear_pixels(files / entry["path"], entry)
+        if a.ndim == 3:
+            if a.shape[2] < 3 or np.abs(a[..., :3] - a[..., :1]).max() > 3 / 255:
+                raise ValueError("scalar map has unequal RGB channels: " + entry["path"])
+            a = a[..., 0]
+        return a
+
+    rough = scalar(rough_entry)
+    if normal_entry["bit_depth"] == 16 and normal_entry["channels"] >= 3:
+        normal = read_png16(files / normal_entry["path"]).astype(np.float64) / 65535  # the whole depth: these maps are subtle
+        normal_entry["decoded_bit_depth"] = 16
+    else:
+        normal = linear_pixels(files / normal_entry["path"], normal_entry)
+    if normal.ndim != 3 or normal.shape[2] < 3:
+        raise ValueError("normal map needs RGB: " + normal_entry["path"])
+    if rough.shape != normal.shape[:2]:
+        raise ValueError("roughness and normal maps differ in size")
+    if crop is not None:
+        x, y, size = crop
+        if x < 0 or y < 0 or x + size > rough.shape[1] or y + size > rough.shape[0]:
+            raise ValueError("crop is outside the map")
+        rough, normal = rough[y:y + size, x:x + size], normal[y:y + size, x:x + size]
+    size = rough.shape[0]
+    if rough.shape[0] != rough.shape[1] or size % DETAIL_SIZE:
+        raise ValueError(f"the map ({rough.shape[1]}x{rough.shape[0]}) must be square and a multiple of {DETAIL_SIZE}")
+    k = size // DETAIL_SIZE
+
+    def blocks(a):
+        return a.reshape(DETAIL_SIZE, k, DETAIL_SIZE, k, *a.shape[2:]).mean(axis=(1, 3))
+
+    n = normal[..., :3] * 2 - 1
+    if normal_entry["normal_convention"] == "directx":
+        n[..., 1] *= -1
+    slope = n[..., :2] / np.maximum(n[..., 2:3], 1e-3)  # a flat-facing or reversed texel is clamped, not divided by ~0
+    slope = blocks(slope)
+    mean = float(rough.mean())
+    d = blocks(rough) - float(blocks(rough).mean())  # the tile's own mean is the one that must be 0
+    # (the 99.9th percentile, not the maximum: one stray texel must not spend the range; the rest clip there)
+    slope_scale = max(float(np.percentile(np.abs(slope), 99.9)), 1e-6)
+    rough_scale = max(float(np.percentile(np.abs(d), 99.9)), 1e-6)
+    qs = np.clip(np.rint(slope / slope_scale * 127), -127, 127)
+    q = np.clip(np.rint(d / rough_scale * 127), -127, 127)
+    tile = np.empty((DETAIL_SIZE, DETAIL_SIZE, 3), np.uint8)
+    tile[..., :2] = (128 + qs).astype(np.uint8)
+    tile[..., 2] = (128 + q).astype(np.uint8)
+    decoded_slope = qs / 127 * slope_scale
+    decoded_rough = q / 127 * rough_scale
+    out = detail_dir(receipt_path)
+    info = {"format": VERSION, "detail_version": DETAIL_VERSION, "asset_id": receipt["asset_id"],
+            "resolution": receipt["resolution"], "payload_sha256": receipt["payload_sha256"], "tile_size": DETAIL_SIZE,
+            "source_size": int(size), "crop": list(crop) if crop else None,
+            "roughness_map": rough_entry["path"], "normal_map": normal_entry["path"],
+            "normal_convention": normal_entry["normal_convention"], "convention_source": normal_entry["convention_source"],
+            "normal_decoded_bit_depth": normal_entry.get("decoded_bit_depth", normal_entry["bit_depth"]),
+            "encoding": {"rg": "128 + round(127 s / slope_scale), s = n.xy / n.z, GL Y+", "b": "128 + round(127 d / roughness_scale), d = roughness - mean"},
+            "slope_scale": slope_scale, "roughness_scale": rough_scale,
+            "slope_rms": float(np.sqrt((decoded_slope ** 2).sum(axis=2).mean())),  # of the quantised tile, X and Y together
+            "roughness_mean": mean, "roughness_modulation_std": float(decoded_rough.std()),
+            "modulation_mean_after_quantising": float(decoded_rough.mean()),
+            "slope_variance_xy": decoded_slope.reshape(-1, 2).var(axis=0).tolist()}
+    out.parent.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=".derive-", dir=out.parent))
+    try:
+        Image.fromarray(tile, "RGB").save(stage / "tile.png")
+        (stage / "tile.json").write_text(json.dumps(info, indent=2) + "\n")
+        if out.exists():
+            shutil.rmtree(out)
+        stage.rename(out)
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    return out / "tile.png"
+
+
 def suggestions(cache):
     measured = {}
     for path in receipts(cache):
@@ -265,17 +426,29 @@ def suggestions(cache):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("import", "stats", "suggest"):
+    for name in ("import", "stats", "suggest", "derive"):
         sub = commands.add_parser(name)
         sub.add_argument("--cache", type=Path, default=default_cache())
         if name == "import":
             sub.add_argument("zips", type=Path, nargs="+")
+        if name == "derive":
+            sub.add_argument("ids", type=int, nargs="*", help="asset ids (default: every imported set)")
+            sub.add_argument("--crop", type=int, nargs=3, metavar=("X", "Y", "SIZE"))
     args = parser.parse_args(argv)
     try:
         if args.command == "import":
             for path in args.zips:
                 receipt = import_zip(path, args.cache)
                 print(json.dumps(json.loads(receipt.read_text())))
+        elif args.command == "derive":
+            made = []
+            for path in receipts(args.cache):
+                if args.ids and json.loads(path.read_text())["asset_id"] not in args.ids:
+                    continue
+                made.append(str(derive_tile(path, args.crop).relative_to(cache_root(args.cache))))
+            if args.ids and len(made) < len(set(args.ids)):
+                raise ValueError("some of the sets named are not imported")
+            print(json.dumps(made, indent=2))
         elif args.command == "stats":
             print(json.dumps([measure(path) for path in receipts(args.cache)], indent=2))
         else:

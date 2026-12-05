@@ -31,6 +31,7 @@ extern void pc_ui_bubbles_frame(void) __attribute__((weak));
 #include "button_prompts.h" /* 2D / UI: button prompts drawn from icon fonts */
 #include "antialias.h" /* anti-aliasing: supersampling's scale, MSAA */
 #include "emissive.h" /* emissive texels: the slot map the draw shader reads */
+#include "material_detail.h" /* material detail: its tile atlas (Vulkan) */
 #include "frame_cost.h" /* ROOD_PERF sections */
 #include "hw_meter.h" /* ROOD_HW_METER: the hooks counted (T1 plan R0) */
 #include "renderer_rq.h" /* the read-backs reply with their pixels */
@@ -1579,6 +1580,10 @@ static void emissive_sync(void)
         int variant_rows;
         if (pc_material_variants(&variants, &variant_rows))
             pc_vk_hw_upload_variants(variants, variant_rows);
+        const uint8_t* detail_tiles = NULL;
+        int detail_rows = 0;
+        if (pc_material_detail_tiles && pc_material_detail_tiles(&detail_tiles, &detail_rows))
+            pc_vk_hw_upload_detail_tiles(detail_tiles, detail_rows);
         return;
     }
 #endif

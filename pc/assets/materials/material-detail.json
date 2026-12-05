@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "comment": "Material detail bindings (pc/docs/plans/2026-12-04-material-detail.md). A layer's preset names a binding; the bake writes the binding's id into the detail map, so ids are never renumbered or reused. set: the TextureCan asset id whose derived tile (texturecan_import.py derive, in the external cache) is used; slope_rms and roughness_std: the strength, the rms slope and the roughness modulation's standard deviation the detail has at full coverage (the tile is scaled to them, up to max_gain); tile_units: model-space units one tile repeat spans; along: the model axis the tile's long direction (V) follows. No tile in the cache: the binding does nothing.",
+  "tile_version": 1,
+  "defaults": {
+    "enabled": true,
+    "fade_start": 0.5,
+    "fade_end": 1.0,
+    "distance_near": 0,
+    "distance_far": 0,
+    "strength": 1.0,
+    "roughness": 1.0
+  },
+  "bindings": [
+    { "id": 1, "name": "hagane", "set": 494, "slope_rms": 0.03, "roughness_std": 0.03, "max_gain": 100, "roughness_min": 0.05, "roughness_max": 0.9, "tile_units": 512, "along": "y" },
+    { "id": 2, "name": "damascus", "set": 494, "slope_rms": 0.025, "roughness_std": 0.04, "max_gain": 100, "roughness_min": 0.05, "roughness_max": 0.9, "tile_units": 512, "along": "y" },
+    { "id": 3, "name": "iron", "set": 454, "slope_rms": 0.04, "roughness_std": 0.05, "max_gain": 100, "roughness_min": 0.1, "roughness_max": 0.95, "tile_units": 512, "along": "y" },
+    { "id": 4, "name": "bronze", "set": 497, "slope_rms": 0.03, "roughness_std": 0.04, "max_gain": 100, "roughness_min": 0.08, "roughness_max": 0.9, "tile_units": 512, "along": "y" },
+    { "id": 5, "name": "wood", "set": 499, "slope_rms": 0.03, "roughness_std": 0.04, "max_gain": 100, "roughness_min": 0.2, "roughness_max": 0.95, "tile_units": 512, "along": "y" }
+  ]
+}

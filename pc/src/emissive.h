@@ -49,8 +49,9 @@ extern float pc_emissive;
  * them into the G-buffer's material target where pc_material_active(); the
  * present pass lights them (scaled.frag). OpenGL draws no material response. */
 #define PC_MATERIAL_ROW PC_EMISSIVE_MAP_H
-/* Plane 6 (part 4): the node material graph's slot (0 none; material_graph.h). */
-#define PC_MATERIAL_PLANES 7
+/* Plane 6 (part 4): the node material graph's slot (0 none; material_graph.h). Planes 7 and 8 (material detail,
+ * pc/docs/plans/2026-12-04-material-detail.md): the detail binding's id (0 none) and its coverage (x 255). */
+#define PC_MATERIAL_PLANES 9
 #define PC_MATERIAL_MAP_H (512 * PC_MATERIAL_PLANES)
 /* The studio's display-only tint (rood-studio's Show mask, ID colours and Channel views; pc/docs/Model_Studio.md): four more planes of 512
  * rows below the material planes (Vulkan only): each cell's red, green, blue and alpha (x 255), blended over the drawn texel in the draw

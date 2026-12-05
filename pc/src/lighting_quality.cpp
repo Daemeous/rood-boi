@@ -23,6 +23,7 @@
 #include "imgui.h"
 #include "imgui_internal.h" /* ImHashStr, OpenPopupEx: opening the toolbar's combo by request */
 #include "present_guard.h" /* PC_PRESENT_GUARD (T1 R4a) */
+#include "material_detail.h"
 
 extern "C" {
 void pc_settings_env_override(const char* key) __attribute__((weak)); /* project_settings.cpp */
@@ -179,6 +180,15 @@ Key keys[] = {
     { "bump_occlusion", FLOAT_KEY, &pc_bump_occlusion, nullptr, 0, false },
     { "relief_aniso", FLOAT_KEY, &pc_relief_aniso, nullptr, 0, false },
     { "relief_footprint", FLOAT_KEY, &pc_relief_footprint, nullptr, 0, false },
+    /* Material detail (material_detail.h, pc/docs/plans/2026-12-04-material-detail.md): TextureCan normal and roughness detail on
+     * the layers' binding; the defaults are the data's (material-detail.json), a negative value means "the data's". */
+    { "material_detail", BOOL, &pc_material_detail, nullptr, 0, false },
+    { "material_detail_strength", FLOAT_KEY, &pc_material_detail_strength, nullptr, 0, false },
+    { "material_detail_roughness", FLOAT_KEY, &pc_material_detail_roughness, nullptr, 0, false },
+    { "material_detail_fade_start", FLOAT_KEY, &pc_material_detail_fade_start, nullptr, 0, false },
+    { "material_detail_fade_end", FLOAT_KEY, &pc_material_detail_fade_end, nullptr, 0, false },
+    { "material_detail_distance_near", FLOAT_KEY, &pc_material_detail_distance_near, nullptr, 0, false },
+    { "material_detail_distance_far", FLOAT_KEY, &pc_material_detail_distance_far, nullptr, 0, false },
     { "env_specular", FLOAT_KEY, &pc_env_specular, nullptr, 0, false },
     { "baked_energy", FLOAT_KEY, &pc_baked_energy, nullptr, 0, false },
     /* The relief under the baked and the indirect light (pc/docs/Materials.md). */
@@ -358,7 +368,8 @@ void resolve(int preset, double out[], const pc_lighting_caps_t& c)
     }
 }
 
-double snapshot[64];
+double snapshot[128];
+static_assert(sizeof keys / sizeof keys[0] <= 128, "snapshot and values hold 128 keys");
 bool have_snapshot;
 int pending = -1; /* a preset to apply on the next sync; -2 auto-detect; -1 none */
 bool env_preset; /* `pending` came from ROOD_LIGHTING_PRESET */
@@ -394,7 +405,7 @@ int preset_by_name(const char* text)
 /* The preset whose values the current settings are, else Custom. */
 int matching_preset(const pc_lighting_caps_t& c)
 {
-    double values[64];
+    double values[128];
     for (int p = 0; p < PC_PRESET_CUSTOM; p++) {
         resolve(p, values, c);
         bool same = true;
@@ -457,7 +468,7 @@ extern "C" void pc_lighting_apply_preset(int preset)
     if (preset == PC_PRESET_CUSTOM)
         return;
     pc_lighting_caps_t c = caps_now();
-    double values[64];
+    double values[128];
     resolve(preset, values, c);
     for (int i = 0; i < key_count; i++)
         if (keys[i].preset)
@@ -1122,6 +1133,22 @@ extern "C" void pc_lighting_panel(void)
                 ImGui::SetTooltip("relief_footprint: the relief fades to flat where a pixel spans this many texels\n"
                                   "(minified, which would speckle); gone at twice.");
             dim(pc_material_active() ? "Materials on surfaces in view." : "No material in view.");
+            {
+                const char* detail_status = pc_material_detail_status(); /* (also takes the data's values into the keys below) */
+                checkbox("Material detail", &pc_material_detail);
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+                    ImGui::SetTooltip("material_detail: TextureCan normal and roughness detail on the layers that carry a detail binding\n"
+                                      "(weapons first). Off, or no tile in the cache: the picture without it.");
+                if (pc_material_detail) {
+                    ImGui::SliderFloat("Detail normal strength", &pc_material_detail_strength, 0, 4, pc_material_detail_strength > 0 ? "x %.2f" : "Off");
+                    ImGui::SliderFloat("Detail roughness strength", &pc_material_detail_roughness, 0, 4, pc_material_detail_roughness > 0 ? "x %.2f" : "Off");
+                    ImGui::SliderFloat("Detail fade starts", &pc_material_detail_fade_start, 0, 2, "%.2f tile texels per pixel");
+                    ImGui::SliderFloat("Detail gone at", &pc_material_detail_fade_end, 0, 4, "%.2f tile texels per pixel");
+                    ImGui::SliderFloat("Detail distance from", &pc_material_detail_distance_near, 0, 16384, "%.0f units");
+                    ImGui::SliderFloat("Detail distance to", &pc_material_detail_distance_far, 0, 16384, pc_material_detail_distance_far > 0 ? "%.0f units" : "No limit");
+                    dim(detail_status);
+                }
+            }
         }
     }
 

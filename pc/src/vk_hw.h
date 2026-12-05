@@ -34,6 +34,8 @@ typedef struct {
     vk_image emissive; /* emissive texels' slot map, R8_UINT 4096 x 516 (emissive.h) */
     vk_image variants; /* materials by object: the variants' records and cells, R8_UINT 4096 x rows (emissive.h; grown on demand; image 0 until a variant exists) */
     int variant_rows; /* its height */
+    vk_image detail_tiles; /* material detail: the sets' 256 x 256 tiles stacked, RGBA8_UINT 256 x rows (material_detail.h; image 0 until a tile exists) */
+    int detail_rows;
     vk_image dummy_depth; /* 1 x 1 depth for unused depth bindings */
     vk_image dummy_color; /* 1 x 1 colour for unused colour bindings */
     /* MSAA (antialias.h; gpu_hw.c decides when): multisampled twins of a

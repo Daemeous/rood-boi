@@ -19,6 +19,7 @@
 
 #include "imgui.h"
 #include "emissive.h"
+#include "material_detail.h"
 #include "emissive_internal.h"
 #include "render.h"
 #include "materials.h"
@@ -427,6 +428,9 @@ Json list_json(bool with_entries = true)
     j.set("bump_occlusion", Json::num(pc_bump_occlusion));
     j.set("relief_aniso", Json::num(pc_relief_aniso));
     j.set("relief_footprint", Json::num(pc_relief_footprint));
+    j.set("material_detail", Json::boolean_(pc_material_detail > 0));
+    j.set("material_detail_strength", Json::num(pc_material_detail_strength));
+    j.set("material_detail_roughness", Json::num(pc_material_detail_roughness));
     j.set("env_specular", Json::num(pc_env_specular));
     j.set("baked_energy", Json::num(pc_baked_energy));
     j.set("relief_baked", Json::num(pc_relief_baked));

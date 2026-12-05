@@ -205,6 +205,8 @@ bool save(const Stack& s, std::string* error)
             j.set("vary", Json::num(l.vary));
             j.set("noise", Json::num(l.noise));
         }
+        if (!l.detail.empty())
+            j.set("detail", Json::str(l.detail)); /* the detail binding's name (material detail); an older reader ignores it */
         Json rgb = Json::array();
         for (float c : l.emissive_rgb)
             rgb.items.push_back(Json::num(c));
@@ -367,6 +369,8 @@ bool load(const std::string& model_key, Stack* out, std::string* error)
         double vary = 0, noise = 0;
         num(j, "vary", &vary), num(j, "noise", &noise);
         l.vary = (float)std::min(std::max(vary, 0.0), 1.0), l.noise = (float)std::min(std::max(noise, 0.0), 1.0);
+        if (const Json* d = j.get("detail"); d && d->type == Json::String)
+            l.detail = d->string;
         for (const Page& pg : s.pages) {
             std::string stem = dir + "L" + std::to_string(li) + "_" + pg.label + "_";
             auto plane = [&](const std::string& suffix, Plane* pl) {

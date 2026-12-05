@@ -28,6 +28,7 @@ layout(location = 5) flat out uint g_bias;
 layout(location = 6) flat out uint g_effect;
 layout(location = 7) flat out uint g_scope;
 layout(location = 8) flat out uint g_variant;
+layout(location = 9) out vec3 g_local; // the vertex in its bone's model space (material detail's object-local projection)
 void main() {
     uint b = min(a_uvf.w, 63u);
     mat3 rotation = mat3(bones[b * 4u].xyz, bones[b * 4u + 1u].xyz, bones[b * 4u + 2u].xyz);
@@ -42,4 +43,5 @@ void main() {
     g_effect = a_effect;
     g_scope = a_scope;
     g_variant = a_variant;
+    g_local = a_pos;
 }

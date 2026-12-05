@@ -40,6 +40,14 @@ source asset ids, explicitly marking missing imports. It refreshes cached stats
 but never edits presets. A person reviews proxies, masks and captures before
 adopting values; retain the artistic metal cap.
 
+`derive [ID...]` builds the renderer's detail tile of each imported set (or those
+named) into `<receipt dir>/derived/detail-v1/` (`tile.png`, `tile.json`): 256x256,
+the surface slope and the roughness minus its mean (so the modulation averages 0),
+each scaled to use the 8 bits (the polished metals' normal maps are far below one
+8-bit normal step), 16-bit normals read at full depth, averaged down from the 1K
+maps. `--crop X Y SIZE` takes a part of a map that does not tile. Used by
+[material detail](#material-detail-texturecan-normal-and-roughness).
+
 Nothing from the cache is ever committed: ZIPs, images, receipts, statistics and
 derived outputs stay external. The repository carries only the manifest, presets,
 steering and tools. Imported colour maps never enter the game's colour path.
@@ -58,6 +66,7 @@ everywhere the texture is drawn.
 <materials>/<key>/emissive_rgb.png each texel's glow colour (RGB8; absent or 0,0,0: the entry's; Emissive.md)
 <materials>/<key>/height.png       height: 0 lowest, 255 highest (the relief)
 <materials>/<key>/metal.png        metal: 0 dielectric, 255 bare metal
+<materials>/<key>/detail.png       material detail: the binding id of each texel (0 none), detail_cover.png its coverage
 <materials>/<key>/roughness.png    roughness: 0 mirror, 255 fully rough
 ```
 
@@ -931,6 +940,37 @@ to its brightness, so the original art's lighting and mood stay. Vulkan only (Op
   picture without it, byte for byte.
 - **Not touched.** Lanterns, candles, glows and every emissive's intensity; the dynamic lights' own relief; shadows,
   GI and the traced reflections' rays.
+
+## Material detail (TextureCan normal and roughness)
+
+Fine surface detail from the CC0 TextureCan sets on top of the game's own material, weapons first
+(design: `docs/plans/2026-12-04-material-detail.md`). It is a bent normal and a moved roughness, nothing else: the
+game's colour, the metal, the emissive and every light are untouched, and the tile is read nearest (no filtering).
+
+- **Data.** `pc/assets/materials/material-detail.json` (your `material-detail.json` in the user lighting folder over it):
+  `defaults` (`enabled`, `fade_start`/`fade_end` in tile texels per pixel, `distance_near`/`distance_far`, `strength`,
+  `roughness`) and `bindings` (`id` 1..255, never renumbered, what the baked map stores; `name`; `set`, the TextureCan
+  asset id; `slope_rms` and `roughness_std`, the strength: the rms slope and the roughness modulation's standard deviation
+  at full coverage; `max_gain`; `roughness_min`/`max`; `tile_units`, model-space units per tile repeat; `along`, the
+  axis the tile's long direction follows). Presets name a binding (`"detail_binding": "hagane"`: `game_hagane`, `game_damascus`,
+  `game_iron`, `game_bronze`, `game_wood`); applying one puts it on the layer; the stack file keeps the name.
+- **Tiles** come from `texturecan_import.py derive` in the external cache; a binding whose set has no tile there does
+  nothing (the log says so once). Nothing from the cache is in the repository.
+- **The bake** writes `detail.png` (the binding id) and `detail_cover.png` (its coverage) beside `roughness.png` for each
+  texture, where a layer carries a binding; the strongest visible detail layer owns a texel, a plain roughness/metal
+  layer above takes coverage off it, two bindings are never blended. The slot map and the variants' map have two more
+  planes (7 and 8) for them (`PC_MATERIAL_PLANES` 9). The live preview pushes the same maps.
+- **Drawing** (Vulkan, the native lists): the vertex's model-space position goes to the fragment stage; per face the
+  dominant axis of its model-space normal picks the plane; the detail slope is carried into view space by the same
+  screen-derivative frame as the relief (the gradients add: the gradient of a sum of heights) and the roughness is moved
+  within the binding's range. The detail fades by the tile texels a pixel spans (`fade_start` to `fade_end`), the
+  relief's stretch limit and the optional distance envelope; it never blurs. The packet draws and OpenGL show the scalar
+  maps only.
+- **Settings** (Graphics > Lighting quality, RPC `graphics`): `material_detail` (1 on; the data's default), `material_detail_strength`,
+  `material_detail_roughness` (multipliers), `material_detail_fade_start`, `material_detail_fade_end`,
+  `material_detail_distance_near`, `material_detail_distance_far`. A negative value is "the data's" and the first frame
+  replaces it. Off, a missing tile, strength 0 and roughness 0 give the picture without the feature, exactly
+  (`pc/tests/material_detail_smoke.py`).
 
 ## Materials by object
 

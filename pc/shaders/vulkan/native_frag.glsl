@@ -15,6 +15,7 @@ layout(location = 8) smooth centroid in vec3 v_view;
 layout(location = 9) flat in int v_cut;
 layout(location = 10) noperspective in vec3 v_bary;
 layout(location = 11) flat in uint v_order;
+layout(location = 12) smooth centroid in vec3 v_local; // model space of the vertex's bone (material detail)
 layout(binding = 2) uniform usampler2D vram;
 layout(binding = 6) uniform usampler2D emissive_map; // emissive texels' slot map (emissive.glsl)
 layout(binding = 10) uniform usampler2D variant_map; // materials by object: variant records and cells (variant_texel)
@@ -42,6 +43,7 @@ layout(location = 4) out vec4 material_out; // material_pack.glsl (all 0: no mat
 #include "emissive.glsl"
 #include "material_graph.glsl"
 #include "material.glsl"
+#include "material_detail.glsl"
 // An animated material between game frames: texels past the effect's
 // window wrap back by its period (the game's scroll wraps there).
 ivec2 uv_wrap(ivec2 t, uint e, float k) {
@@ -69,10 +71,10 @@ float occl_threshold(ivec2 q) {
 }
 // Materials by object (pc/src/emissive.cpp variants, pc/docs/Materials.md): a polygon of an object that has its own
 // entry carries a variant (v_state.x >> 8). Rows 0-127 of the variant map hold 8-byte records (variant * 8: the box's
-// u0, v0, width - 1, height - 1, and the cells' x and y as 16 bits each); a variant's cells are the seven planes of
+// u0, v0, width - 1, height - 1, and the cells' x and y as 16 bits each); a variant's cells are the nine planes of
 // material.glsl stacked, each `height` rows, box-relative. False where the texel lies outside the variant's box (the
 // texture's own planes then answer).
-bool variant_texel(uint variant, uint u, uint v, uint win, out vec4 material, out vec4 relief, out uint slot)
+bool variant_texel(uint variant, uint u, uint v, uint win, out vec4 material, out vec4 relief, out uint slot, out uvec2 detail, bool with_detail)
 {
     uint mx = (win & 31u) * 8u, my = ((win >> 5) & 31u) * 8u;
     u = ((u & ~mx) | ((((win >> 10) & 31u) * 8u) & mx)) & 255u;
@@ -80,7 +82,7 @@ bool variant_texel(uint variant, uint u, uint v, uint win, out vec4 material, ou
     int rec = int(variant) * 8, rx = rec & 4095, ry = rec >> 12;
     uint u0 = texelFetch(variant_map, ivec2(rx, ry), 0).r, v0 = texelFetch(variant_map, ivec2(rx + 1, ry), 0).r;
     uint w = texelFetch(variant_map, ivec2(rx + 2, ry), 0).r + 1u, h = texelFetch(variant_map, ivec2(rx + 3, ry), 0).r + 1u;
-    material = vec4(0.0), relief = vec4(0.0), slot = 0u;
+    material = vec4(0.0), relief = vec4(0.0), slot = 0u, detail = uvec2(0u);
     if (u < u0 || v < v0 || u >= u0 + w || v >= v0 + h)
         return false;
     int ax = int(texelFetch(variant_map, ivec2(rx + 4, ry), 0).r | (texelFetch(variant_map, ivec2(rx + 5, ry), 0).r << 8));
@@ -92,6 +94,8 @@ bool variant_texel(uint variant, uint u, uint v, uint win, out vec4 material, ou
     uint m = texelFetch(variant_map, cell + ivec2(0, 2 * ph), 0).r;
     uint su = texelFetch(variant_map, cell + ivec2(0, 3 * ph), 0).r;
     slot = texelFetch(variant_map, cell + ivec2(0, 6 * ph), 0).r;
+    if (with_detail)
+        detail = uvec2(texelFetch(variant_map, cell + ivec2(0, 7 * ph), 0).r, texelFetch(variant_map, cell + ivec2(0, 8 * ph), 0).r);
     if (su != 0u) {
         uint sv = texelFetch(variant_map, cell + ivec2(0, 4 * ph), 0).r;
         uint cv = texelFetch(variant_map, cell + ivec2(0, 5 * ph), 0).r;
@@ -111,6 +115,10 @@ void main() {
     vec3 relief_dp1 = dFdx(v_view), relief_dp2 = dFdy(v_view);
     vec2 relief_uv = u.perspective != 0 ? v_uv_persp : v_uv_affine;
     vec2 relief_duv1 = dFdx(relief_uv), relief_duv2 = dFdy(relief_uv);
+    // Material detail: the model-space position's derivatives (uniform control flow, like the relief's above).
+    vec3 detail_dl1 = vec3(0.0), detail_dl2 = vec3(0.0);
+    if (u.detail.x != 0.0)
+        detail_dl1 = dFdx(v_local), detail_dl2 = dFdy(v_local);
     bool ghost = false;
     if ((v_cut & 1) != 0) {
         vec3 f = u.cut_focus.xyz;
@@ -215,6 +223,7 @@ void main() {
     vec4 shade = vec4(v_color, 0.5);
     bool tint_flat = false; // the studio's flat tint (tint_apply): written unlit
     vec4 material = vec4(0.0), relief = vec4(0.0);
+    uvec2 detail_plane = uvec2(0u); // material detail: binding id, coverage (x 255)
     uint mask = uint(u.mask_set);
     bool semi = (code & 2u) != 0u;
     if ((code & 4u) != 0u) {
@@ -260,8 +269,11 @@ void main() {
         if (u.materials != 0) {
             // The polygon's variant (an entry for its object), else the texture's own planes.
             uint slot = 0u;
-            if ((v_state.x >> 8) == 0u || !variant_texel(v_state.x >> 8, at.x & 255u, at.y & 255u, u.window, material, relief, slot)) {
+            bool with_detail = u.detail.x != 0.0;
+            if ((v_state.x >> 8) == 0u || !variant_texel(v_state.x >> 8, at.x & 255u, at.y & 255u, u.window, material, relief, slot, detail_plane, with_detail)) {
                 material = material_texel(at.x & 255u, at.y & 255u, tpage, u.window, relief);
+                if (with_detail)
+                    detail_plane = material_detail_texel(at.x & 255u, at.y & 255u, tpage, u.window);
                 // A node material graph on this texel (material_graph.glsl: the generated include, the
                 // slot from the seventh plane): it decides the surface inputs, the lighting stays.
                 slot = material_graph_slot(at.x & 255u, at.y & 255u, tpage, u.window);
@@ -318,6 +330,11 @@ void main() {
         bent = keep > 0.0 ? normalize(mix(n, relief_normal(n, relief.xy, relief_dp1, relief_dp2, relief_duv1, relief_duv2), keep)) : n;
         relief.z *= keep; // the cavities speckle the same way
     }
+    // Material detail: a texel the bake gave a binding, when the draw has any (u.detail.x): the normal bent and the roughness moved
+    // by the set's tile, faded by the pixel's footprint; nothing else read or written.
+    if (u.detail.x != 0.0 && detail_plane.x != 0u && detail_plane.y != 0u && material.a > 0.5 && !ghost)
+        detail_apply(detail_plane.x, float(detail_plane.y) / 255.0, v_local, detail_dl1, detail_dl2, v_view.z, normalize(v_normal),
+            relief_dp1, relief_dp2, bent, material, relief);
     material_out = ghost ? vec4(0.0) : material_pack(material, relief, bent);
     gl_FragDepth = u.room_order != 0 ? float(v_order) / 16777215.0 : u.layer_slack == 2 ? tested : depth;
 }

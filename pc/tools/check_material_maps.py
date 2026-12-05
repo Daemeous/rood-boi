@@ -20,7 +20,7 @@ import struct
 import subprocess
 import sys
 
-ALLOWED = {"emissive", "emissive_rgb", "roughness", "height", "metal"}
+ALLOWED = {"emissive", "emissive_rgb", "roughness", "height", "metal", "detail", "detail_cover"}
 PATTERN = re.compile(r"^pc/assets/materials/([0-9a-f]{10})/(?:@([0-9a-fgmp+-]{1,120})/)?([a-z0-9_]+)\.png$")
 
 

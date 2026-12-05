@@ -53,6 +53,11 @@ struct Layer {
      * (value = flat + (lerp(lo, hi, brightness) - flat) x vary; 0 is the flat value, as layers always were); `noise` 0..1 adds a
      * per-texel hash of +-noise x (hi - lo) / 2, the same every time (the page's texture key and the texel's place seed it). */
     float vary = 0, noise = 0;
+    /* Material detail (pc/docs/plans/2026-12-04-material-detail.md): the name of the detail binding this layer carries (from its preset;
+     * "" none) and its id, which the studio looks up in the bindings' data before evaluating (0: none; not in the stack file). A layer
+     * with a binding gives its coverage to Result::detail where it is the strongest detail layer. */
+    std::string detail;
+    int detail_id = 0;
 };
 
 /* A texture page of the model and the game layer's maps on it, snapshotted when the stack was made. */
@@ -80,6 +85,11 @@ struct Rect {
 struct Result {
     Plane attr[ATTRS];
     Plane emissive_rgb;
+    /* Material detail: per texel the binding id of the strongest visible layer that has one (0 none) and that layer's coverage x 255.
+     * Where a visible layer above sets roughness or metal without a binding, it takes its coverage off this one's (a plain oxide over a
+     * polished blade removes the detail under it). Two detail layers are never blended: the one with the larger coverage wins, a tie
+     * goes to the higher layer. Neither plane is touched by the attribute arithmetic. */
+    Plane detail, detail_cover;
 };
 
 /* The stack's maps for a page. */

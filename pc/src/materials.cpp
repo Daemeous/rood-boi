@@ -49,7 +49,8 @@ std::string export_dir()
 }
 bool known_channel(const std::string& name)
 {
-    return name == "emissive" || name == "emissive_rgb" || name == "roughness" || name == "height" || name == "metal";
+    return name == "emissive" || name == "emissive_rgb" || name == "roughness" || name == "height" || name == "metal"
+        || name == "detail" || name == "detail_cover"; /* detail: the binding id of material detail, detail_cover its coverage (pc/docs/plans/2026-12-04-material-detail.md) */
 }
 int channel_components(const std::string& name) { return name == "emissive_rgb" ? 3 : 1; }
 uint8_t blank_value(const std::string& name) { return name == "roughness" ? 255 : name == "height" ? 128 : 0; }
