@@ -3631,7 +3631,7 @@ static void handle_method(int fd, const char* request)
         /* The renderer's weather (draw_items.c, weather_native.inc): what the game last handed over, the tiles the last frame made of it and
          * the look settings (weather_density, weather_size, weather_brightness). */
         extern int pc_weather_json(char* out, int size) __attribute__((weak));
-        static char weather_json[512];
+        static char weather_json[1024];
         if (!pc_weather_json) {
             fail(fd, id, -32000, "no weather in this build");
             return;

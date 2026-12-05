@@ -64,7 +64,6 @@ import argparse
 import os
 import pathlib
 import shutil
-import subprocess
 import sys
 import tempfile
 
@@ -86,13 +85,7 @@ HUD = (slice(0, 60), slice(0, 240))  # HP/MP/RISK, top left
 
 
 def default_card():
-    path = ROOT / "pc/save/card1.mcd"
-    if not path.exists():  # a worktree: the main checkout's card
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-        if common:
-            path = pathlib.Path(common).parent / "pc/save/card1.mcd"
-    return path
+    return pathlib.Path(os.environ.get("ROOD_TEST_CARD") or ROOT / "pc/build/test-card1.mcd")
 
 
 def seam(image):

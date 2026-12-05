@@ -23,6 +23,8 @@ pub fn func_8008F440() callconv(.c) void {
     const view = gte.viewOf(&v.g.vs_view().viewMatrix, gte.screenCurrent());
     const wind = v.g.D_800F1D98();
     weather_item.view(&view);
+    const ticks: c_int = if (v.g.vs_field_areRoomUpdatesPaused().* == 0) (v.g.vs_gametime_tickspeed().* >> 1) else 0;
+    weather_item.pool(ordering(scratch, 1536), 1, v.g.vs_field_weatherParticleCount().*, .{ wind[0], wind[1], wind[2] }, ticks);
     var particle: [*]v.D_800F1DD4_t = @ptrCast(v.g.vs_field_weatherParticles().*.?);
     var i: c_int = 0;
     while (i < v.g.vs_field_weatherParticleCount().*) : ({

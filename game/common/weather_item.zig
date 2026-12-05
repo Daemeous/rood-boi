@@ -27,6 +27,14 @@ pub fn flake(ot: ?*anyopaque, pos: ?*const anyopaque, dx: c_int, dy: c_int, flag
 
 const Streak = *const fn (?*anyopaque, ?*const anyopaque) callconv(.c) c_int;
 
+const Pool = *const fn (?*anyopaque, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) c_int;
+
+/// The weather's particle pool as the box around a free camera takes it (weather_native.inc): `kind` the game's weather kind (1 rain, 2 snow, 4 streaks); how many the
+/// pool has; the velocity of a visible particle a tick (the rain's line is one tick of it) and how many ticks this game frame ran.
+pub fn pool(ot: ?*anyopaque, kind: c_int, count: c_int, vel: [3]c_int, ticks: c_int) void {
+    _ = psx.weak(Pool, "vs_battle_weatherPoolItem").?(ot, kind, count, vel[0], vel[1], vel[2], ticks);
+}
+
 /// A falling streak at `ot`: its world place (`pos`: the particle, whose first three halfwords are its place).
 pub fn streak(ot: ?*anyopaque, pos: ?*const anyopaque) void {
     _ = psx.weak(Streak, "vs_battle_weatherStreakItem").?(ot, pos);

@@ -225,7 +225,7 @@ suites = ["gi_smoke", "probe_gi_smoke", "fixture_lighting_smoke", "light_actors_
 # weather_item) and the item census tool.
 paths = ["pc/src/sky_native.inc", "pc/src/weather_native.inc", "pc/assets/environment/sky_dome.txt", "game/common/sky_item.zig",
          "game/common/weather_item.zig", "pc/tools/effect_census.py"]
-suites = ["sky_native_smoke", "weather_native_smoke", "game_sky_smoke"]
+suites = ["sky_native_smoke", "weather_native_smoke", "weather_box_smoke", "game_sky_smoke"]
 
 [[rule]]
 paths = ["pc/src/dev_layout.*", "pc/tools/layout_table.py", "pc/tests/layout_smoke.py"]

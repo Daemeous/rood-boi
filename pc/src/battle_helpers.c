@@ -201,6 +201,15 @@ int vs_battle_weatherStreakItem(unsigned* ot, const short* pos)
         cursor_set(pc_frame_place(first, 1, ot, cursor));
     return first;
 }
+int vs_battle_weatherPoolItem(unsigned* ot, int kind, int count, int vx, int vy, int vz, int ticks)
+{
+    unsigned* cursor = cursor_get();
+    int first = pc_frame_count();
+    const int vel[3] = { vx, vy, vz };
+    if (pc_weather_pool(kind, count, vel, ticks))
+        cursor_set(pc_frame_place(first, 1, ot, cursor));
+    return first;
+}
 void vs_battle_weatherView(const void* view) { pc_weather_view(view); }
 int vs_battle_weatherDropItem(unsigned* ot, int x, int y, int z, int back_x, int back_y, int back_z, int hidden)
 {

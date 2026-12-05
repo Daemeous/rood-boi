@@ -144,7 +144,13 @@ int pc_weather_flake(const short pos[3], int dx, int dy, int flags, int grey);
 /* Streaks (kind 4): pc_weather_streak is one falling particle (its world place): a semi-transparent shaded quad from its projection to
  * the projection of the place 192 lower, widened at its head, both projected the way the game's anchored 2D is. */
 int pc_weather_streak(const short pos[3]);
+/* The box around a free camera (weather_native.inc): while a free camera flies, the rain, snow and streaks are the renderer's own particles
+ * in a box about the camera, as dense per volume as the game's pool is at the game's camera; the game's items fade out and the box's in.
+ * pc_weather_pool is the game's pool as the box takes it: `kind` the game's weather kind (1 rain, 2 snow, 4 streaks), the pool's size, the velocity of a visible
+ * particle a tick, the ticks this game frame ran. It makes one PC_ITEM_WEATHER item the caller places. */
+int pc_weather_pool(int kind, int count, const int vel[3], int ticks);
 int pc_weather_json(char* out, int size);
+extern float pc_weather_box_size, pc_weather_box_density, pc_weather_box_fade;
 extern float pc_weather_density, pc_weather_size, pc_weather_brightness;
 
 /* A new frame: the previous frame's items are dropped. */

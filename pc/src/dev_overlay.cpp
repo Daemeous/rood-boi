@@ -933,6 +933,21 @@ static void graphics_panel()
                 ImGui::SliderFloat("Weather brightness", &pc_weather_brightness, 0.0f, 2.0f, "%.2f");
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("The sparkles' brightness (1: the game's). Settings key weather_brightness.");
+                extern float pc_weather_box_size, pc_weather_box_density, pc_weather_box_fade; /* draw_items.c */
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Weather box size", &pc_weather_box_size, 2048.0f, 32768.0f, "%.0f", ImGuiSliderFlags_Logarithmic);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The box of rain, snow and streaks about a free camera (photo mode, the editor): its edge in world units. Settings key weather_box_size.");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Weather box density", &pc_weather_box_density, 0.0f, 4.0f, "%.2f");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The box's density per volume as a multiple of the game's at the game's camera (1: the same). Settings key weather_box_density.");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Weather box fade", &pc_weather_box_fade, 1.0f, 60.0f, "%.0f frames");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Frames the game's particles take to give way to the box's when a free camera starts, and back. Settings key weather_box_fade.");
                 if (ImGui::Checkbox("Map", &map))
                     pc_interp_ui_map = map;
                 if (ImGui::IsItemHovered())

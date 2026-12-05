@@ -9,7 +9,7 @@
  * Look parameters, all data (settings keys weather_density, weather_size, weather_brightness; the dev tools' panel next to the sky's):
  * the share of sparkles drawn (1: all), their size scale and a brightness scale. The defaults draw what the game drew. */
 
-enum { WEATHER_NONE, WEATHER_SPARKLES, WEATHER_DROP, WEATHER_SPLASH, WEATHER_FLAKE, WEATHER_STREAK }; /* the item's `verts`: what it is */
+enum { WEATHER_NONE, WEATHER_SPARKLES, WEATHER_DROP, WEATHER_SPLASH, WEATHER_FLAKE, WEATHER_STREAK, WEATHER_POOL }; /* the item's `verts`: what it is */
 static vs_gte_view weather_view PC_SAVED_STATE; /* the camera the frame's rain is projected through */
 static int weather_drops, weather_splashes;         /* the last frame's, for the RPC */
 static int weather_drops_now, weather_splashes_now; /* this frame's, as made */
@@ -34,6 +34,22 @@ static int weather_drawn_tiles; /* the last frame's, for the RPC */
 float pc_weather_density = 1.0f;
 float pc_weather_size = 1.0f;
 float pc_weather_brightness = 1.0f;
+/* The box (a free camera flies; see the comment above pc_weather_pool): its edge in world units, the density as a multiple of the game's
+ * (1: as dense per volume as the pool is at the game's camera), the frames the game's particles take to give way to the box's and back. */
+float pc_weather_box_size = 16384.0f;
+float pc_weather_box_density = 1.0f;
+float pc_weather_box_fade = 12.0f;
+
+typedef struct {
+    int kind, count, vel[3], time; /* the pool as the game last handed it; the ticks it has run (the box's particles are on the same clock) */
+} weather_pool;
+static weather_pool pool_now PC_SAVED_STATE;
+/* Not saved: a photo render rewinds the game's state, and the blend has to go on across renders. */
+static float weather_blend;      /* 0: the game's particles, 1: the box's */
+static float weather_seen = -1;  /* the particles the game drew a frame, smoothed (-1: not yet measured) */
+static float weather_rate;       /* particles of the box drawn per particle of a reference box, from the two above */
+static int weather_pool_kind, weather_ref_frames;
+static int weather_box_total, weather_box_drawn, weather_box_ref, weather_box_ref_here, weather_box_measure; /* the last box: its particles, those on the view; the reference box's on the view */
 
 void pc_weather_sparkle(int x, int y, int z, int prev_x, int prev_y, int odd)
 {
@@ -156,11 +172,21 @@ int pc_weather_streak(const short pos[3])
 }
 
 static uint32_t* weather_arena;
+static vs_gte_result weather_project(const short v[3])
+{
+    return vs_gte_run(VS_GTE_RTPS, &weather_view, v, 0);
+}
 static short weather_point(int op, const short v[3], short* y)
 {
     vs_gte_result r = vs_gte_run(op, &weather_view, v, 0);
     *y = r.sy;
     return r.sx;
+}
+/* The game's own items while the box takes over: out of the way (1) or as faint as the blend leaves them. */
+static void weather_fade(pc_item* t)
+{
+    if (weather_blend > 0.0f)
+        t->flags |= PC_ITEM_OPACITY, t->opacity = (unsigned short)((1.0f - weather_blend) * 256.0f);
 }
 /* A flake: its place projected not narrowed (the game anchored the projection), one or two tiles: the first at it, the second offset by
  * (dx, dy), each 1 or 2 pixels square; a landed flake is one grey tile. Made first-first, drawn last-first. */
@@ -228,13 +254,203 @@ static void weather_build_splash(const pc_item* in, pc_item* out)
     }
 }
 
+
+/* ---- the box ----
+ *
+ * While a free camera flies (photo mode, the editor) the game's pool is the pool as the game's camera left it: its recycling of what is off
+ * the view is the game's camera's, so the free camera sees the particles where the game's did. The box is the renderer's own pool about the
+ * camera: world-fixed particles on a hashed lattice that wrap about the eye (so it follows the camera), moving on the pool's clock at the
+ * velocity the game hands over, culled as the game culls (the same window, the same depths), made into the game's own items by the builders
+ * above. Its density per volume is the game's at the game's camera: the same box is run (a reference one) through the game's view while the
+ * game's camera is the one flying, and the particles of it on the view compared with the ones the game drew; that ratio sets the box's
+ * count for its size. */
+enum { BOX_REF_N = 16384, BOX_REF_EVERY = 4, BOX_MAX = 16384 };
+#define BOX_REF_SIZE 16384.0
+extern int pc_gte_widescreen;
+extern int pc_weather_drop_hidden(int x, int y, int z) __attribute__((weak)); /* environment.cpp: the drop is under a roof or behind a wall */
+
+static unsigned box_hash(unsigned x)
+{
+    x ^= x >> 16, x *= 0x7feb352dU, x ^= x >> 15, x *= 0x846ca68bU, x ^= x >> 16;
+    return x;
+}
+static double box_frac(unsigned i, unsigned k) { return (double)(box_hash(i * 4u + k + 1u) >> 8) / 16777216.0; }
+/* The eye in the world: the view rotates then translates, so it is where that gives the origin (the rotation is 4096 a unit). */
+static void box_eye(double e[3])
+{
+    for (int k = 0; k < 3; k++) {
+        e[k] = 0;
+        for (int j = 0; j < 3; j++)
+            e[k] -= (double)weather_view.rot[j][k] * (double)weather_view.t[j] / 4096.0;
+    }
+}
+/* The game's column the particles fall in (world y, y runs down): rain and snow from the room's ceiling, the streaks rising from the floor. */
+static void box_column(int kind, double* lo, double* span)
+{
+    if (kind == 4)
+        *lo = -1024.0, *span = 1280.0;
+    else
+        *lo = -2816.0, *span = 2816.0;
+}
+/* Whether a projected place is on the view the way the game's own culling of this kind decides (its window and its depths). */
+static int box_on_view(int kind, const vs_gte_result* r, int margin)
+{
+    int x = r->sx, y = r->sy, depth = (int)r->otz;
+    if (y < 1 || y > 239 || depth >= 2048)
+        return 0;
+    if (kind == 1)
+        return x > 0 && x < 320 && depth > 4;
+    if (kind == 4)
+        return x > -margin && x < 320 + margin && depth > 64;
+    return x > -margin && x < 320 + margin && depth > 4;
+}
+typedef void (*box_emit)(void* ctx, int i, const short pos[3], const short back[3]);
+/* The box of `n` particles `size` across, its places on the view: each is handed to `emit` (when there is one); the count of them. */
+static int box_run(int kind, int n, double size, const weather_pool* pool, box_emit emit, void* ctx)
+{
+    double eye[3], lo, span, half = size * 0.5;
+    int seen = 0, margin = pc_gte_widescreen ? 54 : 0;
+    box_eye(eye);
+    box_column(kind, &lo, &span);
+    if (kind == 1)
+        margin = 0; /* (the game's rain is not widened) */
+    for (int i = 0; i < n; i++) {
+        double p[3] = { box_frac((unsigned)i, 0) * size + (double)pool->vel[0] * pool->time, 0, box_frac((unsigned)i, 2) * size + (double)pool->vel[2] * pool->time };
+        double y = box_frac((unsigned)i, 1) * span + (double)pool->vel[1] * pool->time;
+        short pos[3], back[3];
+        vs_gte_result r;
+        for (int k = 0; k < 3; k += 2) {
+            double w = p[k] - eye[k];
+            w -= size * floor(w / size);
+            p[k] = eye[k] + w - half;
+        }
+        y -= span * floor(y / span);
+        p[1] = lo + y;
+        if (fabs(p[0]) > 32000.0 || fabs(p[2]) > 32000.0)
+            continue;
+        pos[0] = (short)lround(p[0]), pos[1] = (short)lround(p[1]), pos[2] = (short)lround(p[2]);
+        if (kind != 1)
+            pc_gte_anchored++;
+        r = weather_project(pos);
+        if (kind != 1)
+            pc_gte_anchored--;
+        if (!box_on_view(kind, &r, margin))
+            continue;
+        seen++;
+        if (emit) {
+            back[0] = (short)(pos[0] - pool->vel[0]), back[1] = (short)(pos[1] - pool->vel[1]), back[2] = (short)(pos[2] - pool->vel[2]);
+            emit(ctx, i, pos, back);
+        }
+    }
+    return seen;
+}
+/* How many particles the box has: the rate the game's camera measured, for the reference's size, by the box's size and density settings. */
+static int box_count(void)
+{
+    double size = pc_weather_box_size < 256.0f ? 256.0f : pc_weather_box_size;
+    double n = (double)weather_rate * BOX_REF_N * (size / BOX_REF_SIZE) * (size / BOX_REF_SIZE) * (double)pc_weather_box_density;
+    return n > BOX_MAX ? BOX_MAX : n < 0 ? 0 : (int)(n + 0.5);
+}
+/* The pool's box, from the game's own state as the game's camera has it. */
+int pc_weather_pool(int kind, int count, const int vel[3], int ticks)
+{
+    int live = pc_live_camera_active && pc_live_camera_active(), seen;
+    float step = 1.0f / (pc_weather_box_fade > 1.0f ? pc_weather_box_fade : 1.0f), size = pc_weather_box_size < 256.0f ? 256.0f : pc_weather_box_size;
+    pc_item* it;
+    weather_blend += live ? step : -step;
+    weather_blend = weather_blend < 0.0f ? 0.0f : weather_blend > 1.0f ? 1.0f : weather_blend;
+    if (kind != weather_pool_kind)
+        weather_pool_kind = kind, weather_seen = -1, weather_rate = 0;
+    memcpy(pool_now.vel, vel, sizeof pool_now.vel);
+    pool_now.kind = kind, pool_now.count = count, pool_now.time += ticks;
+    if (!live && weather_blend <= 0.0f) { /* the game's camera is the one that flies: the density to match is its */
+        seen = kind == 1 ? weather_drops : kind == 2 ? weather_flakes : weather_streaks; /* (the frame before's, counted as the items were made) */
+        weather_seen = weather_seen < 0 ? (float)(seen > 0 ? seen : count) : weather_seen * 0.9f + (float)seen * 0.1f;
+        if (weather_ref_frames++ % BOX_REF_EVERY == 0 || weather_box_ref <= 0) /* (the view moves little a frame: a count in a fourth of them) */
+            weather_box_ref = box_run(kind, BOX_REF_N, BOX_REF_SIZE, &pool_now, NULL, NULL);
+        weather_rate = weather_box_ref > 0 ? weather_seen / (float)weather_box_ref : 0.0f;
+    }
+    weather_box_total = box_count();
+    it = pc_frame_add(PC_ITEM_WEATHER, 0);
+    if (!it)
+        return 0;
+    it->verts = WEATHER_POOL;
+    it->x[1] = (short)kind; /* (nothing of what the renderer measured is in the item: the item list is saved state, and a restored run has measured otherwise) */
+    return 1;
+}
+
+typedef struct {
+    const pc_item* item;
+    int* mode;
+    unsigned* window;
+    int kind, blend, drawn, shown;
+} box_draw;
+static void box_emit_one(void* ctx, int i, const short pos[3], const short back[3])
+{
+    box_draw* d = ctx;
+    pc_item in, out[2];
+    int n = 1, page = d->kind == 1 ? 96 : d->kind == 4 ? 32 : 0x71;
+    memset(&in, 0, sizeof in);
+    if (d->kind == 1) {
+        in.x[0] = pos[0], in.y[0] = pos[1], in.x[1] = pos[2], in.x[2] = back[0], in.y[2] = back[1], in.x[3] = back[2];
+        if (pc_weather_drop_hidden && pc_weather_drop_hidden(pos[0], pos[1], pos[2]))
+            in.flags |= PC_ITEM_HW_HIDDEN;
+        weather_build_drop(&in, out);
+    } else if (d->kind == 4) {
+        in.x[0] = pos[0], in.y[0] = pos[1], in.x[1] = pos[2];
+        weather_build_streak(&in, out);
+    } else {
+        in.x[0] = pos[0], in.y[0] = pos[1], in.x[1] = pos[2];
+        in.y[1] = (short)(64.0 * sin((double)(i & 127) * 32.0 * 2.0 * 3.14159265358979 / 4096.0));
+        in.x[2] = (short)(-64.0 * cos((double)(i & 127) * 32.0 * 2.0 * 3.14159265358979 / 4096.0));
+        in.y[2] = (short)(3 | ((i & 1) ? 4 : 8)), in.y[3] = 255;
+        n = weather_build_flake(&in, out);
+    }
+    for (int k = n - 1; k >= 0; k--) {
+        out[k].flags |= (unsigned short)(in.flags & PC_ITEM_HW_HIDDEN);
+        out[k].mode = (unsigned short)PC_ITEM_MODE(page);
+        if (d->item->flags & PC_ITEM_ANCHORED)
+            out[k].flags |= PC_ITEM_ANCHORED, out[k].anchor = d->item->anchor, out[k].anchor_span = d->item->anchor_span;
+        if (d->blend < 256)
+            out[k].flags |= PC_ITEM_OPACITY, out[k].opacity = (unsigned short)d->blend;
+        draw_one(&out[k], weather_arena + (size_t)((d->shown * 2 + k) % (WEATHER_MAX * 3)) * STRIDE, d->mode, d->window, -1, 0);
+    }
+    d->shown++;
+}
+static void draw_weather_box(const pc_item* item, int* mode, unsigned* window)
+{
+    box_draw d = { item, mode, window, item->x[1], (int)lroundf(weather_blend * 256.0f), 0, 0 };
+    int before = *mode, total = box_count();
+    weather_box_drawn = 0;
+    if (d.blend <= 0 || total <= 0 || (d.kind != 1 && d.kind != 2 && d.kind != 4))
+        return;
+    if (!weather_arena && !(weather_arena = malloc((size_t)WEATHER_MAX * 3 * STRIDE * sizeof *weather_arena)))
+        return;
+    weather_box_drawn = box_run(d.kind, total, (double)(pc_weather_box_size < 256.0f ? 256.0f : pc_weather_box_size), &pool_now, box_emit_one, &d);
+    if (weather_box_measure) /* (the RPC has asked once: the reference box on this view with each draw, to compare the density per volume with the game's camera's; the pair is the last draw's) */
+        weather_box_ref_here = box_run(d.kind, BOX_REF_N, BOX_REF_SIZE, &pool_now, NULL, NULL);
+    if (before >= 0 && *mode != before) { /* (the box's draw mode is not the one the items after it expect) */
+        pc_item restore;
+        memset(&restore, 0, sizeof restore);
+        restore.kind = PC_ITEM_MODE_SET, restore.mode = (unsigned short)before;
+        draw_one(&restore, weather_arena, mode, window, -1, 0);
+    }
+}
+
 static void draw_weather(const pc_item* item, int* mode, unsigned* window)
 {
+    if (item->verts == WEATHER_POOL) {
+        draw_weather_box(item, mode, window);
+        return;
+    }
+    if (item->verts != WEATHER_SPARKLES && weather_blend >= 1.0f) /* (the box's particles are the picture's: a free camera flies) */
+        return;
     if (item->verts == WEATHER_STREAK) {
         pc_item one;
         if (!weather_arena && !(weather_arena = malloc((size_t)WEATHER_MAX * 3 * STRIDE * sizeof *weather_arena)))
             return;
         weather_build_streak(item, &one);
+        weather_fade(&one);
         if (item->flags & PC_ITEM_ANCHORED)
             one.flags |= PC_ITEM_ANCHORED, one.anchor = item->anchor, one.anchor_span = item->anchor_span;
         draw_one(&one, weather_arena + (size_t)((int)(item - pc_item_frame.item) % (WEATHER_MAX * 3)) * STRIDE, mode, window, -1, 0);
@@ -246,6 +462,7 @@ static void draw_weather(const pc_item* item, int* mode, unsigned* window)
         if (!weather_arena && !(weather_arena = malloc((size_t)WEATHER_MAX * 3 * STRIDE * sizeof *weather_arena)))
             return;
         for (int k = n - 1; k >= 0; k--) {
+            weather_fade(&two[k]);
             if (item->flags & PC_ITEM_ANCHORED) /* (the game anchored the snow to the scene, widescreen's) */
                 two[k].flags |= PC_ITEM_ANCHORED, two[k].anchor = item->anchor, two[k].anchor_span = item->anchor_span;
             draw_one(&two[k], weather_arena + (size_t)(((int)(item - pc_item_frame.item) * 2 + k) % (WEATHER_MAX * 3)) * STRIDE, mode, window, -1, 0);
@@ -261,6 +478,7 @@ static void draw_weather(const pc_item* item, int* mode, unsigned* window)
             weather_build_drop(item, &one);
         else
             weather_build_splash(item, &one);
+        weather_fade(&one);
         draw_one(&one, weather_arena + (size_t)slot * STRIDE, mode, window, -1, 0);
         return;
     }
@@ -279,7 +497,9 @@ static void draw_weather(const pc_item* item, int* mode, unsigned* window)
 
 int pc_weather_json(char* out, int size)
 {
-    return snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"sparkles\":%d,\"flakes\":%d,\"streaks\":%d,\"drops\":%d,\"splashes\":%d,\"fade\":%d,\"tiles\":%d,\"density\":%g,\"size\":%g,\"brightness\":%g}",
+    weather_box_measure = 1;
+    return snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"sparkles\":%d,\"flakes\":%d,\"streaks\":%d,\"drops\":%d,\"splashes\":%d,\"fade\":%d,\"tiles\":%d,\"density\":%g,\"size\":%g,\"brightness\":%g,\"box\":{\"total\":%d,\"drawn\":%d,\"reference\":%d,\"reference_here\":%d,\"blend\":%g,\"seen\":%g,\"rate\":%g,\"size\":%g,\"density\":%g,\"fade\":%g}}",
         weather_now.kind == WEATHER_SPARKLES ? "sparkles" : "none", weather_now.count, weather_flakes, weather_streaks, weather_drops, weather_splashes, weather_now.fade, weather_drawn_tiles, (double)pc_weather_density,
-        (double)pc_weather_size, (double)pc_weather_brightness);
+        (double)pc_weather_size, (double)pc_weather_brightness, weather_box_total, weather_box_drawn, weather_box_ref, weather_box_ref_here, (double)weather_blend, (double)weather_seen,
+        (double)weather_rate, (double)pc_weather_box_size, (double)pc_weather_box_density, (double)pc_weather_box_fade);
 }

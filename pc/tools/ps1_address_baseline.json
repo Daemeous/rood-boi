@@ -12,7 +12,7 @@
  "guest_pointer_field": 0,
  "guest_pointer_access": 0,
  "address_as_integer": 0,
- "zig_raw_memory": 554,
+ "zig_raw_memory": 553,
  "gpu_packet_writes": 0,
  "ordering_table": 0,
  "lift_bridge": 3,

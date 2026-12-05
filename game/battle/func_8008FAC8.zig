@@ -5,12 +5,19 @@ const v = @import("views_146C");
 const c = @import("c_146C");
 const weather_item = @import("common").weather_item;
 
+/// `ot + depth` with the C's 4-byte u_long entries.
+fn ordering(scratch: *v.vs_scratch_t, depth: c_int) ?*anyopaque {
+    return @ptrCast(psx.at(@as([*]u32, @ptrCast(@alignCast(psx.get(scratch.unk4).?))), depth));
+}
+
 /// orig: func_8008FAC8 (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Projects every live particle, builds its quad from two projected points and links it into the ordering table.
 pub fn func_8008FAC8() callconv(.c) void {
     const scratch = v.g.vs_scratch();
     const view = gte.viewOf(&v.g.vs_view().viewMatrix, gte.screenCurrent());
     weather_item.view(&view);
+    const ticks: c_int = if (v.g.vs_field_areRoomUpdatesPaused().* == 0) 1 else 0;
+    weather_item.pool(ordering(scratch, 1536), 4, v.g.vs_field_weatherParticleCount().*, .{ 0, -64 *% v.g.vs_gametime_tickspeed().*, 0 }, ticks);
     const base: ?*v.D_800F1DD4_t = v.g.vs_field_weatherParticles().*;
     var i: c_int = 0;
     while (i < @as(c_int, v.g.vs_field_weatherParticleCount().*)) : (i +%= 1) {
@@ -41,7 +48,7 @@ pub fn func_8008FAC8() callconv(.c) void {
         particle.unk2 = psx.conv(i16, @as(c_int, particle.unk2) -% 192);
 
         // The streak, a semi-transparent shaded quad from the first point to the second, is made by the renderer (weather_native.inc).
-        const ot: ?*anyopaque = @ptrFromInt(@intFromPtr(psx.get(scratch.unk4).?) +% @as(usize, @bitCast(@as(isize, depth) *% 4)));
+        const ot = ordering(scratch, depth);
         weather_item.streak(ot, particle);
         _ = c.pc_insert_tpage(depth, 32);
     }
