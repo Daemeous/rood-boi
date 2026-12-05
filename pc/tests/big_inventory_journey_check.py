@@ -207,6 +207,9 @@ def main():
             continued(g, "native Continue")
             side.unlink(missing_ok=True)
             bigbag.unlink(missing_ok=True)
+            if args.dismiss:
+                g.press("triangle", vsyncs=3, settle=40)
+                g.run(60)
             s = menu7_driver(g, "native", out, modern=False)
             save_file2(s, g, out / "native-save-stuck.ppm")
             check(g.call("resident")["counts"] == before, "native: the save left the journey's container as it was")
