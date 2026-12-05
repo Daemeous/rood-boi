@@ -74,10 +74,11 @@ if [ "$keep" != y ]; then
     if yes "$merlose"; then
         say ""
         say "Bigger inventory (EXPERIMENTAL, may be unstable): twice as many weapons, shields,"
-        say "blades, grips, armour and gems in your bag. When you save, the extra items go in the"
-        say "last quarter of the Container, so the Container holds a quarter less while this is on."
-        say "Your saves keep working without it: build again with N and the extra items are in"
-        say "your Container. (The new-style PC menus aren't available with it yet.)"
+        say "blades, grips, armour and gems in your bag. Your save keeps the extra items at the"
+        say "end of the Container's own save data (plus a backup file next to the save), so the"
+        say "Container holds that many fewer (8 weapons, 8 shields, 16 blades, grips and armour,"
+        say "48 gems: out of 999 each). Build again with N and they are simply in your Container."
+        say "(The new-style PC menus aren't available with it yet.)"
         answer=$(ask "Bigger inventory (experimental)?"); biginv=$(yesno "$answer")
     fi
     say ""
