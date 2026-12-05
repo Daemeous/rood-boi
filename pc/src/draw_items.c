@@ -542,7 +542,7 @@ int pc_item_census_json(char* out, int size, int on, int reset)
             n += snprintf(out + n, (size_t)(size - n), "%s%llu", k ? "," : "", (unsigned long long)(uintptr_t)s->at[k]);
         n += snprintf(out + n, (size_t)(size - n), "],\"items\":%u,\"polygons\":%u,\"triangles\":%u,\"frames\":%u,\"peak\":%u,\"kinds\":[", s->items, s->polygons,
             s->triangles, s->frames, s->peak);
-        for (int k = 0; k < 12; k++)
+        for (int k = 0; k < 13; k++)
             n += snprintf(out + n, (size_t)(size - n), "%s%u", k ? "," : "", s->kinds[k]);
         n += snprintf(out + n, (size_t)(size - n), "]}");
     }
@@ -1467,6 +1467,7 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
 }
 
 #include "sky_native.inc"
+#include "weather_native.inc"
 
 /* The lists of the phases attached to tick item `index`: each phase's items of its attachment, in the order a frame draws items of one depth
  * (the later submission first), lowered in a part of the arena of their own (a packet address names a draw: ui_text and the anchors read it) and
@@ -1519,6 +1520,10 @@ static void draw_run(int first, int count)
         int index = (int)(0xffffffffu - (uint32_t)keys[k]);
         if (variants.phases && variant_attach[index])
             draw_variants(index, &mode, &window);
+        if (pc_item_frame.item[index].kind == PC_ITEM_WEATHER) {
+            draw_weather(&pc_item_frame.item[index], &mode, &window);
+            continue;
+        }
         if (pc_item_frame.item[index].kind == PC_ITEM_SKY) {
             draw_sky(&pc_item_frame.item[index], &mode, &window);
             continue;

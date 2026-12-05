@@ -3627,6 +3627,17 @@ static void handle_method(int fd, const char* request)
         }
         pc_sky_json(sky_json, (int)sizeof sky_json);
         reply(fd, id, sky_json);
+    } else if (!strcmp(method, "weather_native")) {
+        /* The renderer's weather (draw_items.c, weather_native.inc): what the game last handed over, the tiles the last frame made of it and
+         * the look settings (weather_density, weather_size, weather_brightness). */
+        extern int pc_weather_json(char* out, int size) __attribute__((weak));
+        static char weather_json[512];
+        if (!pc_weather_json) {
+            fail(fd, id, -32000, "no weather in this build");
+            return;
+        }
+        pc_weather_json(weather_json, (int)sizeof weather_json);
+        reply(fd, id, weather_json);
     } else if (!strcmp(method, "item_census")) {
         /* Which game code made the frame's draw items (draw_items.c; pc/tools/effect_census.py): {on: true|false} counts from now,
          * {reset: true} zeroes the counts. Sites are return-address chains; the tool names them from the binary's symbols. */

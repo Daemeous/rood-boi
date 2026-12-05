@@ -77,6 +77,9 @@ class Session:
         if card:
             shutil.copyfile(card, self.out / "card1.mcd")
             self.game = launch_at(checkpoint, card=self.out / "card1.mcd", fast=True, log=self.out / "game.log", extra_env=env)
+        elif checkpoint != "save_room":  # (a checkpoint that needs no card: the opening's)
+            env["ROOD_CARD1"] = str(self.out / "absent-card1.mcd")
+            self.game = launch_at(checkpoint, fast=True, log=self.out / "game.log", extra_env=env)
         else:
             env["ROOD_CARD1"] = str(self.out / "absent-card1.mcd")
             self.game = Game.launch(fast=True, log=self.out / "game.log", extra_env=env)

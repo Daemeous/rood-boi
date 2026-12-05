@@ -918,6 +918,21 @@ static void graphics_panel()
                 ImGui::SliderFloat("Sky dome lift", &pc_sky_dome_lift, -120.0f, 120.0f, "%.0f px");
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Screen pixels the gradient sky is moved down (0: the game's). Settings key sky_dome_lift.");
+                extern float pc_weather_density, pc_weather_size, pc_weather_brightness; /* draw_items.c */
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Weather density", &pc_weather_density, 0.0f, 1.0f, "%.2f");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The share of the weather's sparkles the renderer draws (1: all, as the game did). Settings key weather_density.");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Weather size", &pc_weather_size, 0.5f, 4.0f, "%.2f");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The size of each sparkle (1: the game's). Settings key weather_size.");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Weather brightness", &pc_weather_brightness, 0.0f, 2.0f, "%.2f");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The sparkles' brightness (1: the game's). Settings key weather_brightness.");
                 if (ImGui::Checkbox("Map", &map))
                     pc_interp_ui_map = map;
                 if (ImGui::IsItemHovered())

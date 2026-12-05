@@ -175,6 +175,35 @@ int vs_battle_ft4Item(unsigned* ot, int raw, int semi, int tpage, int clut, int 
 }
 /* The room's sky (draw_items.h pc_sky_*): one item, placed where the sky's packets were linked: the ordering table's far slot. */
 static unsigned* sky_slot(void) { return (unsigned*)((char*)vs_scratch.unk4 + 0x1FFC); }
+/* The weather's sparkles (draw_items.h pc_weather_*): staged one at a time, then one item placed at `ot`. */
+void vs_battle_weatherSparkle(int x, int y, int z, int prev_x, int prev_y, int odd) { pc_weather_sparkle(x, y, z, prev_x, prev_y, odd); }
+int vs_battle_weatherSparklesItem(unsigned* ot, int fade)
+{
+    unsigned* cursor = cursor_get();
+    int first = pc_frame_count();
+    if (pc_weather_sparkles_end(fade))
+        cursor_set(pc_frame_place(first, 1, ot, cursor));
+    return first;
+}
+void vs_battle_weatherView(const void* view) { pc_weather_view(view); }
+int vs_battle_weatherDropItem(unsigned* ot, int x, int y, int z, int back_x, int back_y, int back_z, int hidden)
+{
+    const short pos[3] = { (short)x, (short)y, (short)z }, back[3] = { (short)back_x, (short)back_y, (short)back_z };
+    unsigned* cursor = cursor_get();
+    int first = pc_frame_count();
+    if (pc_weather_drop(pos, back, hidden))
+        cursor_set(pc_frame_place(first, 1, ot, cursor));
+    return first;
+}
+int vs_battle_weatherSplashItem(unsigned* ot, int x, int y, int z, int frame, int hidden)
+{
+    const short pos[3] = { (short)x, (short)y, (short)z };
+    unsigned* cursor = cursor_get();
+    int first = pc_frame_count();
+    if (pc_weather_splash(pos, frame, hidden))
+        cursor_set(pc_frame_place(first, 1, ot, cursor));
+    return first;
+}
 int vs_battle_skySphereItem(const int* colours, const void* view)
 {
     unsigned* cursor = cursor_get();

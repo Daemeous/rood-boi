@@ -59,7 +59,7 @@ path exists next to the PS1 one), **native**.
 | T21 | Movies: PS1 STR video, decoded on the host by the PS1's arithmetic, shown as a host picture | 15-year-old video quality | partly | small | T9 |
 | T22 | Saves through the BIOS memory-card calls (the game's screens still see a card) | Saves look like memory cards (and move between emulators) | partly: native save files, card images imported once and exportable; setting native_saves 0 gives card files | small | T13 |
 | T23 | Threading: the game, the renderer's CPU side, the SPU and the RPC share one thread | Anything slow anywhere costs a game frame | PS1 | part of T1 | T1, T7 |
-| T24 | Effects, weather and the sky built by game code as screen-space draw items (one per polygon), from projected control points | Effects, weather and the sky cannot move with a free camera or be drawn at the display rate | partly: the sky is native (one item; the renderer builds the polygons, 2026-12-05); weather and the effect plugins remain (census: `plans/2026-12-05-t24-effects.md`) | large | T4, T8 |
+| T24 | Effects, weather and the sky built by game code as screen-space draw items (one per polygon), from projected control points | Effects, weather and the sky cannot move with a free camera or be drawn at the display rate | partly: the sky, the weather's sparkles and the rain are native (one item each; the renderer builds the polygons and tiles, 2026-12-05); snow, streaks and the effect plugins remain (census: `plans/2026-12-05-t24-effects.md`) | large | T4, T8 |
 
 ## T1. The game's loop blocks in `VSync`; the host runs inside it
 

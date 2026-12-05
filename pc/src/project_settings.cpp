@@ -153,6 +153,7 @@ extern "C" int pc_hw_opacity_on(void) __attribute__((weak)); /* hw_registry.c */
  * game's own per-frame drawing alone (the picture of every image is the game's frame, held). Read on the game thread when the frame is
  * built: a presenter's items carry their offset to the renderer (draw_items.h pc_frame_present). */
 extern "C" int pc_native_sphere; /* draw_items.c */
+extern "C" float pc_weather_density, pc_weather_size, pc_weather_brightness; /* draw_items.c (weather_native.inc) */
 extern "C" float pc_sky_dome_scale, pc_sky_dome_lift; /* draw_items.c (sky_native.inc) */
 int pc_interp_ui = 1, pc_interp_ui_hud = 1, pc_interp_ui_menus = 1, pc_interp_ui_text = 1, pc_interp_ui_map = 1, pc_interp_ui_fades = 1;
 extern "C" int pc_present_hud_on(void) { return pc_interp_ui && pc_interp_ui_hud; }
@@ -395,6 +396,9 @@ const Entry entries[] = {
     F("ui_wire_width", pc_ui_wire_width),
     I("native_sphere", pc_native_sphere), /* the battle targeting sphere drawn from the game's state as a world object (draw_items.h), 0 the game's stepped lines */
     F("sky_dome_scale", pc_sky_dome_scale), /* the sky's gradient dome (the renderer's: pc/assets/environment/sky_dome.txt): its size about the eye, 1 the game's */
+    F("weather_density", pc_weather_density), /* the weather's sparkles the renderer draws: the share of them (1: all, the game's) */
+    F("weather_size", pc_weather_size),       /* their size (1: the game's) */
+    F("weather_brightness", pc_weather_brightness), /* and their brightness (1: the game's) */
     F("sky_dome_lift", pc_sky_dome_lift),   /* and the screen pixels it is moved down, 0 the game's */
     I("gim_text", pc_gim_text),
     I("gim_text_fill_force", pc_gim_text_fill_force), /* GIM pictures of text as real text (gim_text.cpp), 0 off */

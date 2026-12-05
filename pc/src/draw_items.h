@@ -38,7 +38,8 @@ enum {
     PC_ITEM_COPY,   /* a copy within VRAM (DR_MOVE: GP0 80h): the rectangle (x[0], y[0], w, h) to (x[1], y[1]); T5 retires it */
     PC_ITEM_NATIVE, /* a native list's draw (render.c: a model, the room, an effects list): the list, and for a translucent run (verts 1) its entries first, count */
     PC_ITEM_SCREEN, /* a screen quad: a flat polygon over the whole view (a fade, a tint, a flash), which the renderer composes after lighting, in display values */
-    PC_ITEM_SKY     /* the room's sky (pc_sky_*): the state the game submitted, whose polygons the renderer makes at the draw (last: the frame list is saved state, and the kinds before it keep their numbers) */
+    PC_ITEM_SKY,    /* the room's sky (pc_sky_*): the state the game submitted, whose polygons the renderer makes at the draw (last: the frame list is saved state, and the kinds before it keep their numbers) */
+    PC_ITEM_WEATHER /* the room's weather particles (pc_weather_*): the state the game submitted, whose tiles the renderer makes at the draw */
 };
 
 enum {
@@ -120,6 +121,23 @@ int pc_sky_panorama(const void* layout, int page, int clut, int scroll_x, int sc
 int pc_sky_json(char* out, int size);
 /* Tuning: the dome's size about the eye (1: the game's) and the pixels it is moved down. */
 extern float pc_sky_dome_scale, pc_sky_dome_lift;
+
+/* The room's weather (T24, weather_native.inc). The game moves the particles (its own state: where they are, when they land or are recycled)
+ * and says where each sparkle is: pc_weather_sparkle stages one (its screen place, its depth z, its place a frame before, whether its slot
+ * is odd), pc_weather_sparkles_end makes the one PC_ITEM_WEATHER item (0 when the frame is full) from those and the room's fade; the
+ * caller places it where the tiles were linked. The renderer makes the tiles: sizes, brightness with the fade, the trail, the culls. */
+void pc_weather_sparkle(int x, int y, int z, int prev_x, int prev_y, int odd);
+int pc_weather_sparkles_end(int fade);
+/* Rain (weather kind 1): pc_weather_view takes the camera's view (vs_gte_view, the game's projection included) the frame's drops are
+ * projected through; pc_weather_drop is one falling drop (its world place and the place a wind step back: the line between their
+ * projections), pc_weather_splash one landed drop (its world place and the frame of the splash strip). Each makes one PC_ITEM_WEATHER
+ * item (0 when the frame is full) that the caller places at the drop's depth slot; `hidden` leaves it out of the hardware picture (what
+ * room geometry hides). The renderer projects and builds the line or the quad at the draw. */
+void pc_weather_view(const void* view);
+int pc_weather_drop(const short pos[3], const short back[3], int hidden);
+int pc_weather_splash(const short pos[3], int frame, int hidden);
+int pc_weather_json(char* out, int size);
+extern float pc_weather_density, pc_weather_size, pc_weather_brightness;
 
 /* A new frame: the previous frame's items are dropped. */
 void pc_frame_begin(void);
