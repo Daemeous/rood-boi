@@ -15,6 +15,11 @@ pub fn vs_effects_attachScriptRenderer(arg0: ?*v.vs_effects_EffectInstance) call
         temp_s0 = arg0.?.context.unk3C;
     }
 
+    // The executor table holds one entry. A script whose cursor is not on a command (data read as one, see vs_effects_runScript) names any
+    // byte; the original called whatever lay past the table (a crash), here the table refuses the index and the script ends.
+    if (c.pc_table_index_ok("effect executors", temp_s2, 1, "attach script renderer", @intCast(arg0.?.cursor), 0) == 0) {
+        return 2;
+    }
     const effects = psx.GlobalMany(c.effectExec, "D_800EC324").ptr();
     _ = c.vs_effects_attachEffectRenderer(@ptrCast(arg0), effects[@intCast(temp_s2)], temp_s0);
     return 1;
