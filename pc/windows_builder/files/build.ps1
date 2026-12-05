@@ -86,10 +86,11 @@ if (-not $keep) {
     if (Yes "merlose") {
         Say ""
         Say "Bigger inventory (EXPERIMENTAL, may be unstable): twice as many weapons, shields,"
-        Say "blades, grips, armour and gems in your bag. When you save, the extra items go in the"
-        Say "last quarter of the Container, so the Container holds a quarter less while this is on."
-        Say "Your saves keep working without it: build again with N and the extra items are in"
-        Say "your Container. (The new-style PC menus aren't available with it yet.)"
+        Say "blades, grips, armour and gems in your bag. Your save keeps the extra items at the"
+        Say "end of the Container's own save data (plus a backup file next to the save), so the"
+        Say "Container holds that many fewer (8 weapons, 8 shields, 16 blades, grips and armour,"
+        Say "48 gems: out of 999 each). Build again with N and they are simply in your Container."
+        Say "(The new-style PC menus aren't available with it yet.)"
         $Options["bigger_inventory"] = YesNo (Ask "Bigger inventory (experimental)?")
     } else {
         $Options["bigger_inventory"] = "no"

@@ -60,33 +60,34 @@ doesn't use them, and the game shows its original textures.
 
 SAVES AND MEMORY CARDS
 ----------------------
-rood-boi saves to PS1 memory card files, the same kind emulators use:
-* Slot 1: rood-boi\pc\save\card1.mcd (made on your first save)
-* Slot 2: rood-boi\pc\save\card2.mcd (only if that file exists)
+rood-boi now keeps every save as its own file:
+* Slot 1: rood-boi\pc\save\saves\slot1 (one .rsav file per save)
+* Slot 2: rood-boi\pc\save\saves\slot2 (only if that folder exists)
+The game's Load and Save screens look and work as they always did.
 
-To use another card file: in the game press F1 (or Escape), open the
-File menu, then "Memory cards...". Type or paste the file's path for a
-slot, click Use, then "Save settings" in that window so it's remembered.
-"Default" goes back to pc\save. (Or edit the card1 / card2 lines in
-rood-boi\pc\user\settings.cfg.) Switch cards outside the save and load
-screens.
+Your memory card is imported the first time you start this version: its
+saves are copied in, and the card file (rood-boi\pc\save\card1.mcd, or
+the card you chose in the settings) is never changed or deleted. The
+Container's items and the bigger inventory's backup files come along.
 
-Card files it can use:
+Saves from another card, e.g. an emulator's: in the game press F1 (or
+Escape), open the File menu, then "Memory cards...". Type or paste the
+card file's path for a slot, click Use, then "Import the card above":
+saves you don't have yet are added, the ones you have are kept.
+"Export" writes a slot's saves to a new card file for an emulator (it
+never replaces a file that exists). To use card files directly as
+before, untick "Native saves" in that window and click "Save settings".
+
+Card files it can import (or use with Native saves off):
 * .mcd, .mcr, .srm - raw card images (DuckStation, ePSXe, PCSX,
-  RetroArch Beetle PSX, MemcardRex): loads and saves.
-* .gme (DexDrive) and .mem / .vgs (Connectix VGS): loads and saves, and
-  keeps the file in its own format.
-* .vmp (PSP / PS Vita): loads only; saving is refused.
-Any other file is left alone: the slot shows an empty card and saving
-fails, so a wrong path can't damage anything.
+  RetroArch Beetle PSX, MemcardRex).
+* .gme (DexDrive) and .mem \ .vgs (Connectix VGS).
+* .vmp (PSP \ PS Vita).
+Any other file is left alone.
 
-Playing your emulator saves: point a slot at the emulator's card, e.g.
-DuckStation's
+DuckStation's card is, for example,
   %LOCALAPPDATA%\DuckStation\memcards\Vagrant Story (USA)_1.mcd
-(older DuckStation versions: Documents\DuckStation\memcards). Don't have
-the same card file open in rood-boi and an emulator at the same time:
-each keeps its own copy and whichever saves last wins. The safe way is to
-copy the card into rood-boi\pc\save and point the slot at the copy.
+(older DuckStation versions: Documents\DuckStation\memcards).
 
 Single-save files (.mcs, .psx, .mcb, .ps1 ...) aren't cards: put them on
 a card file first, e.g. with MemcardRex.
@@ -123,10 +124,12 @@ The builder starts by asking which of these you want:
   Circle. If you're not sure, answer N.
 * Bigger inventory: (Merlose builds, EXPERIMENTAL, may be unstable) twice
   as many weapons, shields, blades, grips, armour and gems in your bag.
-  When you save, the extra items are kept in the last quarter of the
-  Container, so the Container holds a quarter less while it's on. Your
-  saves stay compatible: build again without it and the extra items are
-  in your Container. The new-style PC menus aren't available with it yet.
+  When you save, the extra items are kept at the end of the Container's
+  save data, with a backup file next to the save, so the Container holds
+  that many fewer (8 weapons, 8 shields, 16 blades, grips and armour, 48
+  gems, out of 999 each). Your saves stay compatible: build again without
+  it and the extra items are in your Container. The new-style PC menus
+  aren't available with it yet.
 Your answers are remembered (in "rood-boi options.ini"): the next build
 shows them and asks whether to keep them. Answer N there to change them.
 
