@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import RpcError  # noqa: E402
 import editor_selection_smoke as es  # noqa: E402
-from material_instances_smoke import rpc, write_json, settle, frame  # noqa: E402
+from material_instances_smoke import rpc, write_json, settle, frame, listed_instances  # noqa: E402
 import numpy as np  # noqa: E402
 
 USER_LAYER = {
@@ -58,7 +58,7 @@ def check_identity(s):
     s.polygon = int(obj["polygon_offset"], 16)
     problems = g.call("material_instance", action="validate").get("problems", [])
     s.check(any("bad object" in str(x) for x in problems), f"...and the problem is listed ({problems})")
-    ids = [i["id"] for i in rpc(s, action="list")["instances"]]
+    ids = [i["id"] for i in listed_instances(s, user=True)[1]]  # (an entry the RPC made is the user's)
     s.check("bad object" not in ids, f"an object entry with groups and no room is refused ({'bad object' in ids})")
     return True
 

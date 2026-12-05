@@ -318,6 +318,23 @@ static model_mesh* mesh_for(const void* object, const void* model, int kind, uin
             bone_of[cursor] = (unsigned char)bone;
     }
     c->mesh = build_mesh(&m, kind, bone_of, &c->bones, &c->sort, &c->polygons, &c->semi);
+    if (c->mesh && !GROUPS(kind) && obj[0] > 1 && obj[0] <= RENDER_MAX_BONES) { /* the bind pose: where each bone's origin is at rest (material detail's one frame across the bone seams) */
+        float rest[RENDER_MAX_BONES][3];
+        const unsigned char* arm = (const unsigned char*)model + 0x40;
+        int bones = obj[0], ok = 1;
+        memset(rest, 0, sizeof rest);
+        for (int b = 1; b < bones && ok; b++) {
+            int parent = arm[16 * b + 4];
+            if (parent >= b) {
+                ok = 0;
+                break;
+            }
+            int length = (short)(arm[16 * parent] | arm[16 * parent + 1] << 8); /* (the file's value: a child sits that far back along x) */
+            rest[b][0] = rest[parent][0] - (float)length, rest[b][1] = rest[parent][1], rest[b][2] = rest[parent][2];
+        }
+        if (ok)
+            render_mesh_rest(c->mesh, (const float(*)[3])rest, bones);
+    }
     if (c->mesh && pc_emissive_model_mesh)
         pc_emissive_model_mesh(c->mesh, hash, c->key);
     render_count_object_mesh_built();

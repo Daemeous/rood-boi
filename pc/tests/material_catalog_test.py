@@ -114,7 +114,7 @@ def check_game_presets():
     print("game materials: 12 presets in range, unique swatches, provenance, all hint references and seven delivered steers OK")
 
 
-def check_weapon_materials(entries, guard):
+def check_weapon_materials(entries, guard, actors=()):
     """The shipped weapon materials (pc/tools/weapon_materials.py ship): per-palette texture entries of a model, with maps in `@m<model>-c<palette>`
     folders that are flat (a layer's mask times one value) so none carries the texture's colour or brightness."""
     import numpy as np
@@ -132,16 +132,18 @@ def check_weapon_materials(entries, guard):
         for field in ("roughness", "specular", "metal"):
             assert type(e[field]) in (int, float) and 0 <= e[field] <= 1, e["id"]
         wanted.add(root / m["key"] / f"@m{models[0]}-c{m['clut']}")
+    for e in actors:  # the actor materials' folders: `@m<model>`, with the detail planes besides the flat metal and roughness
+        wanted.add(root / e["match"]["key"] / f"@m{e['object']['models'][0]}")
     on_disk = {p.parent for p in root.glob("*/@m*/*.png")}
     assert on_disk <= wanted, sorted(on_disk - wanted)[:3]  # no map folder without its entry
     for path in sorted(root.glob("*/@m*/*.png")):
         rel = path.relative_to(ROOT).as_posix()
-        assert path.name in ("metal.png", "roughness.png"), rel  # no glow, relief or colour map ships for a weapon
+        assert path.name in ("metal.png", "roughness.png") or (path.parent.name.count("-") == 0 and path.name in ("detail.png", "detail_cover.png")), rel  # no glow, relief or colour map ships for a weapon or an actor
         data = path.read_bytes()
         assert guard.problem(rel, data) is None, rel
         assert data.count(b"IDAT") >= 1 and not any(c in data for c in (b"tEXt", b"iTXt", b"zTXt", b"iCCP")), rel
         a = np.array(Image.open(path))
-        assert a.ndim == 2 and len(np.unique(a)) <= 12, (rel, "a map with the texture's brightness in it")  # a few layers' values, not a grey copy of the art
+        assert a.ndim == 2 and (path.name == "detail_cover.png" or len(np.unique(a)) <= 12), (rel, "a map with the texture's brightness in it")  # a few layers' values, not a grey copy of the art
 
 
 def main():
@@ -166,9 +168,15 @@ def main():
                                     and not e.get("auto_height") and "bump" not in e for e in pages)
     ids = set()
     weapons = [e for e in data["entries"] if e.get("where") == "weapon_materials"]
+    actors = [e for e in data["entries"] if e.get("where") == "actor_materials"]
     for entry in data["entries"]:
         assert entry["id"] not in ids
         ids.add(entry["id"])
+        if entry in actors:  # the shipped actor materials: one model's texture, by key and size (the palette is the model's own)
+            m = entry["match"]
+            assert len(m["key"]) == 10 and set(m["key"]) <= HEX10 and len(m["size"]) == 2 and entry["object"]["models"] and set(entry["object"]) == {"models"}, entry["id"]
+            assert entry.get("metal", 0) <= 0.4, entry["id"]
+            continue
         if entry in weapons:  # the shipped weapon materials: checked below
             continue
         assert entry["where"] and entry["review"] == "new"
@@ -189,7 +197,13 @@ def main():
             for field in ("roughness", "specular", "metal"):
                 if field in value:
                     assert type(value[field]) in (int, float) and 0 <= value[field] <= 1
-    check_weapon_materials(weapons, guard)
+    picks = [k for k, v in json.loads((ROOT / "pc/assets/materials/actor-materials.json").read_text())["picks"].items() if not v.get("regression")]
+    by_model = {}
+    for e in actors:
+        by_model.setdefault(e["object"]["models"][0], set()).add((e["match"]["key"], tuple(e["match"]["size"])))
+    assert len(by_model) == len(picks), (len(by_model), picks)  # each pick resolves to its own model key: the golems' shared mesh in three palettes has three
+    assert len({(e["match"]["key"], e["object"]["models"][0]) for e in actors}) == len(actors)  # and no two entries answer one texture of one model
+    check_weapon_materials(weapons, guard, actors)
     for preset in data["presets"].values():
         assert all(0 <= preset[k] <= 1 for k in ("roughness", "specular", "metal"))
     # Relief fields (entries and presets): auto_height a boolean, bump a multiplier in [0, 4].
@@ -212,7 +226,7 @@ def main():
     for path in sorted((ROOT / "pc/assets/materials").glob("*/*.png")) + sorted((ROOT / "pc/assets/materials").glob("*/@*/*.png")):
         rel = path.relative_to(ROOT).as_posix()
         assert guard.problem(rel, path.read_bytes()) is None, rel
-    print(f"material catalog: {len(ids)} entries ({len(weapons)} of the weapon materials), {len(data['presets'])} presets; grayscale publish guard OK")
+    print(f"material catalog: {len(ids)} entries ({len(weapons)} of the weapon materials, {len(actors)} of the actor materials), {len(data['presets'])} presets; grayscale publish guard OK")
 
 
 if __name__ == "__main__":

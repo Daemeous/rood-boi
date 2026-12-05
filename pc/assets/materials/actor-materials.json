@@ -1,0 +1,265 @@
+{
+ "format": 1,
+ "comment": "Material layers of actors (pc/tools/actor_materials.py, pc/docs/plans/2026-12-04-actor-materials.md): per pick an enemy of the studio's catalog and layers; a layer is a rule over the colours of the model's texture as the studio draws them (hue in degrees, sat and val 0..1, optional boxes [x, y, w, h] of the page; an earlier layer keeps a texel two rules reach), a preset of paint-presets.json and a binding of material-detail.json. The maps these make ship under their texture keys; the rules are how, and nothing here is game art.",
+ "picks": {
+  "iron_golem": {
+   "enemy": 129,
+   "layers": [
+    {
+     "name": "cast plates",
+     "rule": {
+      "sat": [
+       0,
+       0.2
+      ],
+      "val": [
+       0.04,
+       0.22
+      ]
+     },
+     "preset": "actor_plate_cast",
+     "detail": "golem_cast"
+    },
+    {
+     "name": "polished plates",
+     "rule": {
+      "sat": [
+       0,
+       0.2
+      ],
+      "val": [
+       0.22,
+       0.55
+      ]
+     },
+     "preset": "actor_plate_polished",
+     "detail": "golem_polished"
+    },
+    {
+     "name": "dented plates",
+     "rule": {
+      "sat": [
+       0,
+       0.2
+      ],
+      "val": [
+       0.55,
+       1.0
+      ]
+     },
+     "preset": "actor_plate_dented",
+     "detail": "golem_dented"
+    }
+   ]
+  },
+  "damascus_golem": {
+   "enemy": 131,
+   "layers": [
+    {
+     "name": "plates",
+     "rule": {
+      "hue": [
+       230,
+       320
+      ],
+      "sat": [
+       0.05,
+       0.55
+      ],
+      "val": [
+       0.08,
+       0.45
+      ]
+     },
+     "preset": "actor_plate_polished",
+     "detail": "golem_polished"
+    },
+    {
+     "name": "worn plates",
+     "rule": {
+      "sat": [
+       0,
+       0.15
+      ],
+      "val": [
+       0.45,
+       1.0
+      ]
+     },
+     "preset": "actor_plate_worn",
+     "detail": "golem_worn"
+    }
+   ]
+  },
+  "stone_golem": {
+   "enemy": 127,
+   "layers": [
+    {
+     "name": "stone",
+     "rule": {
+      "hue": [
+       20,
+       50
+      ],
+      "sat": [
+       0.15,
+       0.5
+      ],
+      "val": [
+       0.25,
+       0.95
+      ]
+     },
+     "preset": "actor_stone",
+     "detail": "golem_rock"
+    },
+    {
+     "name": "moss",
+     "rule": {
+      "hue": [
+       50,
+       100
+      ],
+      "sat": [
+       0.08,
+       0.45
+      ],
+      "val": [
+       0.08,
+       0.4
+      ]
+     },
+     "preset": "actor_moss",
+     "detail": "golem_moss"
+    }
+   ]
+  },
+  "dullahan": {
+   "enemy": 109,
+   "layers": [
+    {
+     "name": "plates",
+     "rule": {
+      "sat": [
+       0,
+       0.2
+      ],
+      "val": [
+       0.04,
+       0.3
+      ]
+     },
+     "preset": "actor_plate_cast",
+     "detail": "plate_cast"
+    },
+    {
+     "name": "polished plates",
+     "rule": {
+      "sat": [
+       0,
+       0.25
+      ],
+      "val": [
+       0.3,
+       0.6
+      ]
+     },
+     "preset": "actor_plate_polished",
+     "detail": "plate_polished"
+    },
+    {
+     "name": "worn plates",
+     "rule": {
+      "sat": [
+       0,
+       0.2
+      ],
+      "val": [
+       0.6,
+       1.0
+      ]
+     },
+     "preset": "actor_plate_worn",
+     "detail": "plate_worn"
+    }
+   ]
+  },
+  "nightstalker": {
+   "enemy": 111,
+   "layers": [
+    {
+     "name": "plates",
+     "rule": {
+      "sat": [
+       0,
+       0.2
+      ],
+      "val": [
+       0.04,
+       0.3
+      ]
+     },
+     "preset": "actor_plate_cast",
+     "detail": "plate_cast"
+    },
+    {
+     "name": "polished plates",
+     "rule": {
+      "sat": [
+       0,
+       0.25
+      ],
+      "val": [
+       0.3,
+       0.6
+      ]
+     },
+     "preset": "actor_plate_polished",
+     "detail": "plate_polished"
+    }
+   ]
+  },
+  "mimic": {
+   "enemy": 56,
+   "regression": true,
+   "layers": [
+    {
+     "name": "plates",
+     "rule": {
+      "sat": [
+       0,
+       0.25
+      ],
+      "val": [
+       0.04,
+       0.7
+      ]
+     },
+     "preset": "actor_plate_polished",
+     "detail": "plate_polished"
+    }
+   ]
+  },
+  "dark_eye": {
+   "enemy": 72,
+   "regression": true,
+   "layers": [
+    {
+     "name": "plates",
+     "rule": {
+      "sat": [
+       0,
+       0.25
+      ],
+      "val": [
+       0.04,
+       0.7
+      ]
+     },
+     "preset": "actor_plate_polished",
+     "detail": "plate_polished"
+    }
+   ]
+  }
+ }
+}

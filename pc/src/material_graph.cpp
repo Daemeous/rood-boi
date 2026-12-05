@@ -1004,7 +1004,11 @@ Json nodes_json()
     }
     return list;
 }
-Json graph_info(const Graph& g)
+/* The default page of the instances (a graph master a weapon or actor catalog uses holds thousands). */
+constexpr int PAGE_INSTANCES = 100;
+/* The graph and its instances' slots; `offset` and `limit` page the instances (`instance_count` all of
+ * them, `next_offset` the next page's offset or null at the end). */
+Json graph_info(const Graph& g, int offset = 0, int limit = 0)
 {
     Json j = Json::object();
     j.set("name", Json::str(g.name));
@@ -1020,16 +1024,24 @@ Json graph_info(const Graph& g)
     for (const std::string& p : r.params) params.items.push_back(Json::str(p));
     j.set("params", params);
     /* The instances of this master, and their slots. */
+    if (limit <= 0) limit = PAGE_INSTANCES;
     Json inst = Json::array();
     refresh_slots();
+    int n = 0;
     for (const Slot& s : slots)
         if (s.master == g.name) {
-            Json i = Json::object();
-            i.set("id", Json::str(s.instance));
-            i.set("slot", Json::num(slot_of[s.instance]));
-            inst.items.push_back(i);
+            if (n >= offset && n < offset + limit) {
+                Json i = Json::object();
+                i.set("id", Json::str(s.instance));
+                i.set("slot", Json::num(slot_of[s.instance]));
+                inst.items.push_back(i);
+            }
+            n++;
         }
     j.set("instances", inst);
+    j.set("instance_count", Json::num(n));
+    j.set("offset", Json::num(offset));
+    j.set("next_offset", offset + limit < n ? Json::num(offset + limit) : Json());
     return j;
 }
 Json status_json()
@@ -1142,7 +1154,7 @@ extern "C" void pc_material_graph_poll(void)
     generated_dirty = false;
     regenerate();
 }
-/* RPC material_graph {action: list (default) | nodes | status | get {name} | new {name} | set {name, graph} |
+/* RPC material_graph {action: list (default) | nodes | status | values {offset, limit} | get {name, offset, limit (the instances' page)} | new {name} | set {name, graph} |
  * save {name} | remove {name} | generate {name} | node_add {name, id, type, x, y} | node_remove {name, id} |
  * node_move {name, id, x, y} | link {name, from "node.port", to "node.port"} | unlink {name, to} |
  * knob {name, id, input, value} | pin {name, id, input, on} | promote {name, id, input, param (null: unpromote)} |
@@ -1187,13 +1199,19 @@ extern "C" int pc_material_graph_rpc(const char* params_text, char* out, int siz
         std::vector<std::string> keys(refs.size());
         keys[0] = "time";
         for (const auto& [k, i] : ref_of) keys[(size_t)i] = k;
-        for (size_t i = 0; i < refs.size(); i++) {
+        int offset = 0, limit = 500; /* a page: the table has an entry per instance parameter */
+        if (const Json* v = params.get("offset"); v && v->type == Json::Number) offset = std::max(0, (int)v->number);
+        if (const Json* v = params.get("limit"); v && v->type == Json::Number && v->number > 0) limit = (int)v->number;
+        for (size_t i = (size_t)offset; i < refs.size() && (int)i < offset + limit; i++) {
             Json e = Json::object();
             e.set("key", Json::str(keys[i]));
             e.set("value", json_floats(std::vector<float>(table_values.begin() + (long)i * 4, table_values.begin() + (long)i * 4 + 4)));
             list.items.push_back(e);
         }
         j.set("values", list);
+        j.set("count", Json::num((double)refs.size()));
+        j.set("offset", Json::num(offset));
+        j.set("next_offset", offset + limit < (int)refs.size() ? Json::num(offset + limit) : Json());
         return reply(j, out, size);
     }
     if (action == "reload") {
@@ -1212,7 +1230,12 @@ extern "C" int pc_material_graph_rpc(const char* params_text, char* out, int siz
     }
     Graph* g = nullptr;
     if (std::string e = need_graph(&g); !e.empty()) return fail(action + ": " + e, out, size);
-    if (action == "get") return reply(graph_info(*g), out, size);
+    if (action == "get") {
+        int offset = 0, limit = 0;
+        if (const Json* v = params.get("offset"); v && v->type == Json::Number) offset = (int)v->number;
+        if (const Json* v = params.get("limit"); v && v->type == Json::Number) limit = (int)v->number;
+        return reply(graph_info(*g, offset, limit), out, size);
+    }
     if (action == "generate") {
         Generated r = generate_one(*g);
         Json j = Json::object();

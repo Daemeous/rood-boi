@@ -197,10 +197,18 @@ Json brief_info(const materials::Instance& i)
     j.set("preview", Json::boolean_(i.preview)), j.set("assigned", Json::boolean_(i.assigned));
     return j;
 }
-/* The list: `offset` and `limit` page it (a layer of hundreds of entries with
- * long room lists does not fit one reply); `masters` false leaves them out;
- * `brief`: each instance as the tree needs it (no resolution, no match). */
-Json list_json(int offset = 0, int limit = 0, bool with_masters = true, bool brief = false)
+/* An instance's origin as the filter names it: the shipped catalog is "curated", the user layer "user". */
+const char* origin_of(const materials::Instance& i) { return i.preview ? "preview" : i.user ? "user" : "curated"; }
+/* The default page of `list`: the shipped catalog holds thousands of instances, far more than one
+ * reply; a caller that wants all of them pages with `next_offset` (or asks for the "user" origin). */
+constexpr int PAGE_FULL = 100, PAGE_BRIEF = 800;
+/* The list. `origin` ("user", "curated", "preview"; empty: all) filters it; `offset` and `limit` page
+ * the filtered instances (`limit` absent: a default page; `next_offset` is the next page's offset, null at the
+ * end); `masters` false leaves them out; `brief`: each instance as the tree needs it (no resolution, no
+ * match); `with_instances` false: the summary alone (what the edit actions reply with). `count` is the
+ * number of instances the filter matches; `total` all of them; roots, assigned and user count all. */
+Json list_json(int offset = 0, int limit = 0, bool with_masters = true, bool brief = false, const std::string& origin = "",
+    bool with_instances = true)
 {
     Json j = Json::object();
     if (with_masters) {
@@ -209,17 +217,21 @@ Json list_json(int offset = 0, int limit = 0, bool with_masters = true, bool bri
             if (const materials::Master* m = materials::master(n)) masters.items.push_back(master_json(*m));
         j.set("masters", masters);
     }
+    if (limit <= 0) limit = brief ? PAGE_BRIEF : PAGE_FULL;
     Json list = Json::array();
     int roots = 0, assigned = 0, user = 0, n = 0;
     std::vector<materials::Instance> all = materials::instances();
     for (const materials::Instance& i : all) {
-        if (n >= offset && (limit <= 0 || n < offset + limit)) list.items.push_back(brief ? brief_info(i) : instance_info(i));
-        n++;
         roots += i.root, assigned += i.assigned, user += i.user;
+        if (!origin.empty() && origin != origin_of(i)) continue;
+        if (with_instances && n >= offset && n < offset + limit) list.items.push_back(brief ? brief_info(i) : instance_info(i));
+        n++;
     }
-    j.set("instances", list);
-    j.set("count", Json::num((double)all.size()));
+    if (with_instances) j.set("instances", list);
+    j.set("count", Json::num(n));
+    j.set("total", Json::num((double)all.size()));
     j.set("offset", Json::num(offset));
+    if (with_instances) j.set("next_offset", offset + limit < n ? Json::num(offset + limit) : Json());
     j.set("roots", Json::num(roots)), j.set("assigned", Json::num(assigned)), j.set("user", Json::num(user));
     j.set("selected", Json::str(selected));
     j.set("dirty", Json::boolean_(materials::pending_dirty()));
@@ -228,6 +240,14 @@ Json list_json(int offset = 0, int limit = 0, bool with_masters = true, bool bri
     Json problems = Json::array();
     for (const std::string& p : materials::catalog_problems()) problems.items.push_back(Json::str(p));
     j.set("problems", problems);
+    return j;
+}
+/* What an edit action replies with: the summary (no masters, no instances) and the instance it touched
+ * under `instance` (absent when it is gone or none). */
+Json summary_json(const std::string& touched)
+{
+    Json j = list_json(0, 0, false, false, "", false);
+    if (const materials::Instance* i = touched.empty() ? nullptr : materials::find_instance(touched)) j.set("instance", instance_info(*i));
     return j;
 }
 
@@ -686,7 +706,7 @@ extern "C" void pc_material_instances_window(void)
     ImGui::End();
 }
 
-/* RPC material_instance: {action: list {offset, limit, masters, brief} (default) | masters | get {id, slots} |
+/* RPC material_instance: {action: list {offset, limit (default page), masters, brief, origin: user|curated|preview, user} (default) | masters | get {id, slots} |
  * json {id} | set {id, params {name: value |
  * null}, reset [names], name, where, review} | parent {id, parent} | new {id, parent} | duplicate {id, of} | assign {id,
  * key, size, clut, scope, object {groups, polygons, models}} | assign_selection {id, palette, object: group|polygon|model|true, object_wide} | unassign {id} | remove {id} | select {id} |
@@ -705,7 +725,10 @@ extern "C" int pc_material_instance_rpc(const char* params_text, char* out, int 
         if (const Json* v = params.get("limit"); v && v->type == Json::Number) limit = (int)v->number;
         const Json* m = params.get("masters");
         const Json* b = params.get("brief");
-        return reply(list_json(offset, limit, !(m && m->type == Json::Bool && !m->boolean), b && b->type == Json::Bool && b->boolean),
+        std::string origin = str(params, "origin");
+        if (const Json* u = params.get("user"); u && u->type == Json::Bool && u->boolean) origin = "user";
+        return reply(list_json(offset, limit, !(m && m->type == Json::Bool && !m->boolean), b && b->type == Json::Bool && b->boolean,
+                         origin),
             out, size);
     }
     if (action == "masters") {
@@ -719,13 +742,13 @@ extern "C" int pc_material_instance_rpc(const char* params_text, char* out, int 
         if (!id.empty() && !materials::find_instance(id)) return fail("unknown instance " + id, out, size);
         selected = id;
         if (pc_material_preview_select) pc_material_preview_select(id.c_str());
-        return reply(list_json(), out, size);
+        return reply(summary_json(id), out, size);
     }
     if (action == "save") {
         if (!materials::save_pending(&error)) return fail(error, out, size);
-        return reply(list_json(), out, size);
+        return reply(summary_json(selected), out, size);
     }
-    if (action == "revert") { materials::revert_pending(); return reply(list_json(), out, size); }
+    if (action == "revert") { materials::revert_pending(); return reply(summary_json(selected), out, size); }
     if (action == "status") {
         /* The catalog's counters: a value edit moves `generation` only (no file read, the structure kept). */
         Json j = Json::object();
@@ -791,7 +814,7 @@ extern "C" int pc_material_instance_rpc(const char* params_text, char* out, int 
         if (!i.user) return fail(id + " is curated (edit pc/assets/materials/catalog.json)", out, size);
         materials::remove_pending(id);
         if (selected == id) selected.clear();
-        return reply(list_json(), out, size);
+        return reply(summary_json(""), out, size);
     }
     if (action == "set") {
         if (params.get("master") && !set_master(i, str(params, "master"), &error)) return fail(error, out, size);

@@ -57,6 +57,10 @@ void detail_apply(uint id, float cover, vec3 local, vec3 dl1, vec3 dl2, float vi
         bent = n;
     bent = normalize(bent - g * keep);
     relief.w = 1.0;
+    if (material.a < 0.5) {
+        material = vec4(1.0, 0.0, 0.0, 1.0); // no material of its own: roughness 1, specular 0, metal 0 (the lighting takes the bent normal, nothing is reflected)
+        return;
+    }
     float r = material.r, moved = r + t.z * b.gain.y * keep;
     material.r = clamp(moved, min(r, b.gain.z), max(r, b.gain.w)); // (never beyond the binding's range, unless the base already is)
 }

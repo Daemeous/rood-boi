@@ -316,6 +316,17 @@ read; a graph instance's value only refills the values table (the include
 is regenerated for structure only). RPC `material_instance status` counts
 the reads.
 
+The dev RPCs keep their replies small, because the shipped catalog holds
+thousands of entries. `material list` answers the switches, tunables and
+uses; its `entries` are left out unless asked: `entries: true` (all, too
+large for one reply on the shipped catalog) or an origin (`"user"`,
+`"curated"`, `"preview"`). `material_instance list` pages (`offset`,
+`limit`, a hundred by default, eight hundred with `brief`; `count` is what
+`origin` or `user: true` leaves, `total` all, `next_offset` is null at the
+end); the edit actions (`select`, `save`, `revert`, `remove`) answer the
+summary and the touched `instance`. `material_graph get` pages the graph's
+instances (`instance_count`, `next_offset`) and `values` pages the table.
+
 Writing (Save) keeps the files' layout and format: a root goes into
 `presets`, the rest into `entries` with `preset` naming the root preset at
 the top of its chain (what older readers see) and `parent` only when the
@@ -971,6 +982,12 @@ game's colour, the metal, the emissive and every light are untouched, and the ti
   `material_detail_distance_near`, `material_detail_distance_far`. A negative value is "the data's" and the first frame
   replaces it. Off, a missing tile, strength 0 and roughness 0 give the picture without the feature, exactly
   (`pc/tests/material_detail_smoke.py`).
+- **Actors** (characters and enemies, `docs/plans/2026-12-04-actor-materials.md`): a skinned mesh carries the bind pose's
+  bone origins (`render_mesh_rest`) so the detail's coordinate is one object frame across the bone seams, not each vertex's
+  bone-local one; a bound texel with no material of its own (a dielectric) takes the bent normal with specular 0. Bindings
+  6 to 11 are for humanoid-size parts, 12 to 17 (`golem_*`) for the golems; the presets `actor_plate_*`, `actor_stone` and
+  `actor_moss` carry them. The layers are data (`actor-materials.json`, built and shipped by `pc/tools/actor_materials.py`);
+  proof on an original stand-in: `pc/tests/actor_detail_smoke.py`.
 
 ## Materials by object
 

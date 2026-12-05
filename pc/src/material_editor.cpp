@@ -409,10 +409,11 @@ Json pick_json(const TexturePick& p)
     }
     return j;
 }
-/* `entries` false: the switches, tunables and uses without the entries (a user
- * layer of hundreds of palette entries over a hundred rooms each outgrows one
- * reply; RPC material_instance list pages those). */
-Json list_json(bool with_entries = true)
+/* The switches, tunables and uses; the entries only when asked (`entries`: true for all,
+ * or an origin, "user", "curated" or "preview", for those alone). The shipped catalog
+ * (thousands of weapon and actor entries) outgrows one reply; RPC material_instance
+ * list pages the entries, and `entries` "user" answers a user layer. */
+Json list_json(bool with_entries = false, const std::string& origin = "")
 {
     Json j = Json::object();
     j.set("active", Json::boolean_(pc_material_active() != 0));
@@ -467,7 +468,8 @@ Json list_json(bool with_entries = true)
     Json entries = Json::array();
     if (with_entries)
         for (const materials::Entry& e : materials::catalog_entries())
-            entries.items.push_back(entry_info(e));
+            if (origin.empty() || origin == (e.preview ? "preview" : e.user ? "user" : "curated"))
+                entries.items.push_back(entry_info(e));
     j.set("entries", entries);
     j.set("entry_count", Json::num((double)materials::catalog_entries().size()));
     Json presets = Json::object();
@@ -1309,7 +1311,8 @@ extern "C" int pc_material_rpc(const char* params_text, char* out, int size)
     };
     if (action == "list") {
         const Json* v = params.get("entries");
-        return reply(list_json(!(v && v->type == Json::Bool && !v->boolean)), out, size);
+        return reply(list_json(v && (v->type == Json::String || (v->type == Json::Bool && v->boolean)),
+                               v && v->type == Json::String ? v->string : std::string()), out, size);
     }
     if (action == "palettes") { /* the palettes drawn now, by CLUT slot */
         Json list = Json::array();
@@ -1532,7 +1535,8 @@ extern "C" int pc_material_rpc(const char* params_text, char* out, int size)
     if (action == "reload") { /* both catalogs and every map read again from disk */
         materials::reload();
         const Json* v = params.get("entries");
-        return reply(list_json(!(v && v->type == Json::Bool && !v->boolean)), out, size);
+        return reply(list_json(v && (v->type == Json::String || (v->type == Json::Bool && v->boolean)),
+                               v && v->type == Json::String ? v->string : std::string()), out, size);
     }
     if (action == "preview") {
         if (const Json* v = params.get("auto_height"); v && v->type == Json::Bool)

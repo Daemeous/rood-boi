@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "comment": "Material detail bindings (pc/docs/plans/2026-12-04-material-detail.md). A layer's preset names a binding; the bake writes the binding's id into the detail map, so ids are never renumbered or reused. set: the TextureCan asset id whose derived tile (texturecan_import.py derive, in the external cache) is used; slope_rms and roughness_std: the strength, the rms slope and the roughness modulation's standard deviation the detail has at full coverage (the tile is scaled to them, up to max_gain); tile_units: model-space units one tile repeat spans; along: the model axis the tile's long direction (V) follows. No tile in the cache: the binding does nothing.",
+  "comment": "Material detail bindings (pc/docs/plans/2026-12-04-material-detail.md). A layer's preset names a binding; the bake writes the binding's id into the detail map, so ids are never renumbered or reused. set: the TextureCan asset id whose derived tile (texturecan_import.py derive, in the external cache) is used; slope_rms and roughness_std: the strength, the rms slope and the roughness modulation's standard deviation the detail has at full coverage (the tile is scaled to them, up to max_gain); tile_units: model-space units one tile repeat spans; along: the model axis the tile's long direction (V) follows. Actors (ids 6 to 17): the axes are the model's bind pose (one frame across the bone seams; pc/docs/plans/2026-12-04-actor-materials.md): humanoid-sized parts take plate_*, rock and moss (one tile 256 units), the golem-sized ones golem_* (2560). No tile in the cache: the binding does nothing.",
   "tile_version": 1,
   "defaults": {
     "enabled": true,
@@ -16,6 +16,18 @@
     { "id": 2, "name": "damascus", "set": 494, "slope_rms": 0.025, "roughness_std": 0.04, "max_gain": 100, "roughness_min": 0.05, "roughness_max": 0.9, "tile_units": 512, "along": "y" },
     { "id": 3, "name": "iron", "set": 454, "slope_rms": 0.04, "roughness_std": 0.05, "max_gain": 100, "roughness_min": 0.1, "roughness_max": 0.95, "tile_units": 512, "along": "y" },
     { "id": 4, "name": "bronze", "set": 497, "slope_rms": 0.03, "roughness_std": 0.04, "max_gain": 100, "roughness_min": 0.08, "roughness_max": 0.9, "tile_units": 512, "along": "y" },
-    { "id": 5, "name": "wood", "set": 499, "slope_rms": 0.03, "roughness_std": 0.04, "max_gain": 100, "roughness_min": 0.2, "roughness_max": 0.95, "tile_units": 512, "along": "y" }
+    { "id": 5, "name": "wood", "set": 499, "slope_rms": 0.03, "roughness_std": 0.04, "max_gain": 100, "roughness_min": 0.2, "roughness_max": 0.95, "tile_units": 512, "along": "y" },
+    { "id": 6, "name": "plate_polished", "set": 494, "slope_rms": 0.03, "roughness_std": 0.03, "max_gain": 100, "roughness_min": 0.05, "roughness_max": 0.9, "tile_units": 256, "along": "x" },
+    { "id": 7, "name": "plate_cast", "set": 454, "slope_rms": 0.04, "roughness_std": 0.05, "max_gain": 100, "roughness_min": 0.1, "roughness_max": 0.95, "tile_units": 256, "along": "x" },
+    { "id": 8, "name": "plate_worn", "set": 502, "slope_rms": 0.012, "roughness_std": 0.05, "max_gain": 100, "roughness_min": 0.05, "roughness_max": 0.9, "tile_units": 256, "along": "x" },
+    { "id": 9, "name": "plate_dented", "set": 635, "slope_rms": 0.03, "roughness_std": 0.03, "max_gain": 100, "roughness_min": 0.1, "roughness_max": 0.95, "tile_units": 256, "along": "x" },
+    { "id": 10, "name": "rock", "set": 240, "slope_rms": 0.05, "roughness_std": 0.05, "max_gain": 100, "roughness_min": 0.3, "roughness_max": 1.0, "tile_units": 256, "along": "y" },
+    { "id": 11, "name": "moss", "set": 182, "slope_rms": 0.05, "roughness_std": 0.04, "max_gain": 100, "roughness_min": 0.4, "roughness_max": 1.0, "tile_units": 256, "along": "y" },
+    { "id": 12, "name": "golem_polished", "set": 494, "slope_rms": 0.03, "roughness_std": 0.03, "max_gain": 100, "roughness_min": 0.05, "roughness_max": 0.9, "tile_units": 2560, "along": "x" },
+    { "id": 13, "name": "golem_cast", "set": 454, "slope_rms": 0.04, "roughness_std": 0.05, "max_gain": 100, "roughness_min": 0.1, "roughness_max": 0.95, "tile_units": 2560, "along": "x" },
+    { "id": 14, "name": "golem_worn", "set": 502, "slope_rms": 0.012, "roughness_std": 0.05, "max_gain": 100, "roughness_min": 0.05, "roughness_max": 0.9, "tile_units": 2560, "along": "x" },
+    { "id": 15, "name": "golem_dented", "set": 635, "slope_rms": 0.03, "roughness_std": 0.03, "max_gain": 100, "roughness_min": 0.1, "roughness_max": 0.95, "tile_units": 2560, "along": "x" },
+    { "id": 16, "name": "golem_rock", "set": 240, "slope_rms": 0.05, "roughness_std": 0.05, "max_gain": 100, "roughness_min": 0.3, "roughness_max": 1.0, "tile_units": 2560, "along": "y" },
+    { "id": 17, "name": "golem_moss", "set": 182, "slope_rms": 0.05, "roughness_std": 0.04, "max_gain": 100, "roughness_min": 0.4, "roughness_max": 1.0, "tile_units": 2560, "along": "y" }
   ]
 }

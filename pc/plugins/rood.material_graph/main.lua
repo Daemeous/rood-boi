@@ -376,8 +376,8 @@ local function draw_panel()
   else
     imgui.TextDisabled("No promoted parameters")
   end
-  if #current.instances > 0 then
-    imgui.Text(#current.instances .. " instance(s) in use")
+  if current.instance_count > 0 then
+    imgui.Text(current.instance_count .. " instance(s) in use")
   else
     imgui.TextDisabled("No instance uses it (Window > Materials: set an instance's master)")
   end

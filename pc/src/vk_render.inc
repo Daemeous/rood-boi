@@ -397,9 +397,25 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
     if (instance_palette(list, in, target->t, palette) && pass == 0)
         ++*interpolated;
     vk_slice bones;
+    /* Material detail on a skinned model with a bind pose: each bone's rest origin follows the palette in the same slice (one vec4 a
+     * bone; u->detail[3] is where it starts), so the vertex stage can give the fragment stage one object frame across bone seams. */
+    int rest_bones = s->ubo.detail[0] != 0.0f && mesh->rest && in->bones > 0 ? (mesh->rest_bones < in->bones ? mesh->rest_bones : in->bones) : 0;
     if (!vk_palette(s, cam, palette, in->bones, !list->rules.objects, &bones))
         return NULL;
     native_ubo* u = &s->ubo;
+    u->detail[3] = 0;
+    if (rest_bones) {
+        vk_slice grown = vk_arena((VkDeviceSize)in->bones * 80, s->ssbo_alignment);
+        if (!grown.data)
+            return NULL;
+        memcpy(grown.data, bones.data, (size_t)in->bones * 64);
+        float* rest = (float*)((char*)grown.data + (size_t)in->bones * 64);
+        memset(rest, 0, (size_t)in->bones * 16);
+        for (int b = 0; b < rest_bones; b++)
+            rest[b * 4] = mesh->rest[b][0], rest[b * 4 + 1] = mesh->rest[b][1], rest[b * 4 + 2] = mesh->rest[b][2];
+        bones = grown;
+        u->detail[3] = (float)(in->bones * 4);
+    }
     u->rules[0] = list->rules.near_bucket, u->rules[1] = list->rules.far_bucket;
     u->rules[2] = list->rules.lod_bucket, u->rules[3] = in->bias;
     u->split[0] = list->rules.subdivision, u->split[1] = in->subdivision_level;
@@ -421,7 +437,7 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
     vk_descriptors d = { 0 };
     vk_descriptors_buffer(&d, 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, ubo.buffer, ubo.offset, sizeof *u);
     vk_descriptors_buffer(&d, 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, bones.buffer, bones.offset,
-        (VkDeviceSize)in->bones * 64);
+        (VkDeviceSize)in->bones * (rest_bones ? 80 : 64));
     vk_descriptors_image(&d, 2, vk_hw.vram.view, vk.nearest);
     vk_descriptors_image(&d, 3, s->surface_depth, vk.nearest);
     vk_descriptors_image(&d, 4, s->surface_before, vk.nearest);

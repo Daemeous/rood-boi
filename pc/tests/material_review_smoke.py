@@ -422,7 +422,7 @@ def main():
         game.call("editor_camera", off=1)
 
         game.call("material_review", action="open", open=False)
-        listing = game.call("material")
+        listing = game.call("material", entries="preview")
         check(not any(x.get("origin") == "preview" for x in listing["entries"]),
               "closing the review drops the preview")
     finally:

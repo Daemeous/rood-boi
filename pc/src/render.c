@@ -76,6 +76,8 @@ typedef struct {
     render_polygon* cpu; /* the polygons (world-space triangles for the path tracer) */
     uint16_t* scope; /* per polygon: emissive scope bits (NULL: none) */
     uint16_t* variant; /* per polygon: its material variant (NULL: none) */
+    float (*rest)[3]; /* per bone: its place in the bind pose (render_mesh_rest; NULL: none) */
+    int rest_bones;
 } mesh_slot;
 static mesh_slot* meshes;
 static int mesh_count, live_meshes, live_polygons, mesh_updates;
@@ -295,6 +297,8 @@ created:
     slot->cpu = cpu;
     slot->scope = NULL;
     slot->variant = NULL;
+    slot->rest = NULL;
+    slot->rest_bones = 0;
     slot->triangles = 0;
     for (int i = 0; i < count; i++)
         slot->triangles += polygons[i].flags & RENDER_POLY_QUAD ? 2 : 1;
@@ -405,6 +409,27 @@ int render_mesh_variants(render_mesh mesh, const uint16_t* ids)
     }
     return mesh_rebuild(slot);
 }
+/* A skinned model's bind pose (material detail's object frame): where each bone's origin is in the model's own frame at rest, in the
+ * vertices' units. A vertex's position in that frame is its bone-local one plus its bone's entry: one continuous frame across the seams
+ * between bones (a triangle's corners sit on different bones, in different local frames). NULL or 0 clears it. */
+int render_mesh_rest(render_mesh mesh, const float (*offset)[3], int bones)
+{
+    mesh_slot* slot = lookup(mesh);
+    if (!slot)
+        return 0;
+    free(slot->rest);
+    slot->rest = NULL;
+    slot->rest_bones = 0;
+    if (!offset || bones <= 0)
+        return 1;
+    if (bones > RENDER_MAX_BONES)
+        bones = RENDER_MAX_BONES;
+    if (!(slot->rest = malloc((size_t)bones * sizeof *slot->rest)))
+        return 0;
+    memcpy(slot->rest, offset, (size_t)bones * sizeof *slot->rest);
+    slot->rest_bones = bones;
+    return 1;
+}
 /* A polygon's texture as the mesh holds it now: page and depth (tpage & 0x19f), CLUT and UV box (u0, v0, u1, v1);
  * 0 for a polygon without a texture or an index out of range. */
 int render_mesh_polygon_texture(render_mesh mesh, int index, unsigned* tpage, unsigned* clut, unsigned char box[4])
@@ -446,6 +471,9 @@ void render_mesh_destroy(render_mesh mesh)
     slot->scope = NULL;
     free(slot->variant);
     slot->variant = NULL;
+    free(slot->rest);
+    slot->rest = NULL;
+    slot->rest_bones = 0;
     slot->generation = (slot->generation + 1) & 0xffff; /* even: free */
     --live_meshes;
     live_polygons -= slot->polygons;

@@ -613,7 +613,7 @@ suites = ["input:*", "window_smoke", "system_settings_smoke", "camera_stick_smok
 
 [[rule]]
 paths = ["pc/src/actor_native.c"]
-suites = ["pose_blend_smoke", "animation_smoke"]
+suites = ["pose_blend_smoke", "animation_smoke", "actor_detail_smoke"]
 
 [[rule]]
 paths = ["pc/src/analog_move.c", "pc/src/analog_state.*", "pc/src/boot_sdk.c", "game/battle/vs_actors_updateAshleyMovementInput.zig",
@@ -731,3 +731,8 @@ paths = ["pc/src/menu_edges.h", "pc/src/widescreen.h", "pc/src/classic/classic_h
          "game/battle/vs_menu_frameworkUpdateMenuOverlay.zig", "pc/src/game/BATTLE/BATTLE.PRG/5BF94.c",
          "pc/src/game/TITLE/**", "pc/src/hud/hud_bridge.c", "pc/tests/menu_edges_screens_smoke.py"]
 suites = ["menu_edges_smoke", "menu_edges_screens_smoke", "menu_open_slide_smoke", "battle_message_label_smoke", "quick_sort_smoke", "ui_items_smoke", "classic_hud_smoke"]
+
+# the shipped actor materials (characters and enemies): the tool that surveys, stacks and ships them, its picks, and the stand-in smoke
+[[rule]]
+paths = ["pc/tools/actor_materials.py", "pc/assets/materials/actor-materials.json", "pc/tests/actor_detail_smoke.py", "pc/tests/actor_standin.py", "pc/tests/actor_detail_game.py"]
+suites = ["material_catalog", "actor_detail_smoke", "material_detail_smoke"]

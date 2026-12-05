@@ -873,7 +873,14 @@ def suites(args, mode="egl"):
                  sources=[TESTS / "material_detail_smoke.py", ROOT / "pc/src/material_detail.cpp", ROOT / "pc/src/emissive.cpp",
                           ROOT / "pc/src/studio_layers.cpp", ROOT / "pc/src/material_stack.cpp", ROOT / "pc/shaders/vulkan/material_detail.glsl",
                           ROOT / "pc/shaders/vulkan/native_frag.glsl", ROOT / "pc/assets/materials/material-detail.json",
-                          ROOT / "pc/assets/materials/paint-presets.json"])]
+                          ROOT / "pc/assets/materials/paint-presets.json"]),
+              Suite("actor_detail_smoke", [PY, str(TESTS / "actor_detail_smoke.py")], 900,
+                 note="material detail on skinned actors, on an original stand-in figure (no game model in a picture): detail off equals no "
+                      "binding, strength 0 and a cache without the tile; on changes the picture only inside the bound masks, across bone seams "
+                      "(the bind-pose frame); the Mimic and Dark Eye regression picks stay inside their masks",
+                 sources=[TESTS / "actor_detail_smoke.py", TESTS / "actor_standin.py", ROOT / "pc/src/actor_native.c",
+                          ROOT / "pc/src/material_detail.cpp", ROOT / "pc/shaders/vulkan/native_frag.glsl",
+                          ROOT / "pc/assets/materials/actor-materials.json", ROOT / "pc/assets/materials/material-detail.json"])]
           if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
         *([Suite("studio_window_smoke", [PY, str(TESTS / "studio_window_smoke.py"), "--card", str(args.save)], 600,
                  note="the model studio as used in the editor: the game running live (not RPC-paused), Window > Studio docked "

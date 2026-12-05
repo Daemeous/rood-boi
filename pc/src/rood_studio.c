@@ -120,6 +120,18 @@ static int make_mesh(loaded_model* lm, const char* what)
     lm->mesh = render_mesh_create(polygons, count);
     free(polygons);
     lm->key = pc_nm_content_key(&lm->model, lm->u_add, lm->v_add);
+    if (lm->mesh && !lm->model.wep && lm->model.bones > 1 && lm->model.bones <= RENDER_MAX_BONES) { /* the bind pose: material detail's one object frame across the bone seams */
+        pc_nm_pose pose;
+        render_transform rest[RENDER_MAX_BONES];
+        pc_nm_pose_zero(&lm->model, &pose);
+        if (pc_nm_pose_transforms(&lm->model, &pose, rest) >= 0 && pose.actor_scale > 0) {
+            float offset[RENDER_MAX_BONES][3];
+            for (int b = 0; b < lm->model.bones; b++)
+                for (int k = 0; k < 3; k++)
+                    offset[b][k] = rest[b].translation[k] / pose.actor_scale;
+            render_mesh_rest(lm->mesh, offset, lm->model.bones);
+        }
+    }
     if (lm->mesh && pc_emissive_model_mesh)
         pc_emissive_model_mesh(lm->mesh, pc_nm_mesh_hash(&lm->model, lm->u_add, lm->v_add), lm->key);
     int most = 0;
@@ -204,7 +216,25 @@ static int load_model(loaded_model* lm, const char* kind, int id, int texture_sl
         lm->zud_size = size;
     } else {
         snprintf(path, sizeof path, "OBJ/%02X.SHP", id);
-        if (!disc(path, &file, &size))
+        const char* own = getenv("ROOD_STUDIO_MODELS"); /* a folder of the user's own character files (NN.SHP, NN in hex): looked at before the disc (a model made for the game, a test's stand-in) */
+        FILE* mine = NULL;
+        if (own && *own) {
+            char at[512];
+            snprintf(at, sizeof at, "%s/%02X.SHP", own, id);
+            mine = fopen(at, "rb");
+        }
+        if (mine) {
+            fseek(mine, 0, SEEK_END);
+            size = (unsigned)ftell(mine);
+            fseek(mine, 0, SEEK_SET);
+            file = malloc(size ? size : 1);
+            if (!file || fread(file, 1, size, mine) != size) {
+                fclose(mine);
+                free(file);
+                return -1;
+            }
+            fclose(mine);
+        } else if (!disc(path, &file, &size))
             return -1;
         shp = file, shp_size = size;
     }

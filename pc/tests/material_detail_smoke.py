@@ -34,9 +34,9 @@ from material_stack_io_test import disc_present  # noqa: E402
 STRAY = 32  # edge pixels that differ between two runs of the very same state (measured: 0 to 25), allowed as "identical" noise
 
 
-def synthetic_cache(root):
-    """A derived tile for set 494 with strong, plainly visible structure (diagonal scratches and a checker), never real art."""
-    d = pathlib.Path(root) / "494/1024/synthetic/derived/detail-v1"
+def synthetic_cache(root, asset=494):
+    """A derived tile for a set (default 494) with strong, plainly visible structure (diagonal scratches and a checker), never real art."""
+    d = pathlib.Path(root) / f"{asset}/1024/synthetic/derived/detail-v1"
     d.mkdir(parents=True)
     y, x = np.mgrid[0:256, 0:256]
     sx = np.sin((x + y) * 2 * np.pi / 16)
@@ -45,7 +45,7 @@ def synthetic_cache(root):
     tile = np.stack([128 + 100 * sx, 128 + 100 * sy, 128 + 90 * r], axis=2).clip(0, 255).astype(np.uint8)
     Image.fromarray(tile, "RGB").save(d / "tile.png")
     dec = lambda c: (c.astype(float) - 128) / 127  # noqa: E731
-    info = {"detail_version": 1, "asset_id": 494, "slope_scale": 0.2, "roughness_scale": 0.2,
+    info = {"detail_version": 1, "asset_id": asset, "slope_scale": 0.2, "roughness_scale": 0.2,
             "slope_rms": float(np.sqrt((dec(tile[..., 0]) ** 2 + dec(tile[..., 1]) ** 2).mean()) * 0.2),
             "roughness_modulation_std": float(dec(tile[..., 2]).std() * 0.2)}
     (d / "tile.json").write_text(json.dumps(info))
@@ -123,6 +123,7 @@ def main():
         shots["off2"], shots["off3"] = frame(s), frame(s)
         graphics(s, material_detail=1)
         shots["on"] = frame(s)
+        shots["on2"] = frame(s)
         graphics(s, material_detail_strength=0, material_detail_roughness=0)
         shots["zero"] = frame(s)
         graphics(s, material_detail_strength=1, material_detail_roughness=1)
@@ -178,8 +179,18 @@ def main():
         with session(cache, binary=args.baseline) as s:
             prepare(s)
             s.layers("open")
+            graphics(s, material_detail=0)
             base = frame(s)
         check(same(off, base), "material_detail 0 is pixel-identical to main's studio on the same state")
+        with session(cache, binary=args.baseline) as s:
+            prepare(s)
+            s.layers("open")
+            graphics(s, material_detail=1)
+            base_on = frame(s)
+        noise_on = np.abs(shots["on2"] - shots["on"]).sum(axis=2) > 0  # (this binary's own run-to-run edge noise with the detail on)
+        n_on = int(((np.abs(shots["on"] - base_on).sum(axis=2) > 0) & ~noise_on & ~noise).sum())
+        print(f"      ({n_on} pixels differ outside both noise floors; the detail-on frame's own noise is {int(noise_on.sum())} pixels)")
+        check(n_on <= STRAY, "a weapon-only scene with the detail ON is the same as main's studio (no bind pose: main's path)")
     else:
         print("note: no --baseline binary: the comparison with main's own frame was not run")
     print(("FAILED: " + "; ".join(failures)) if failures else "material detail: off, amplitude 0 and a missing tile are exact; on changes only the bound layer's mask")

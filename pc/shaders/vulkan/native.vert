@@ -43,5 +43,6 @@ void main() {
     g_effect = a_effect;
     g_scope = a_scope;
     g_variant = a_variant;
-    g_local = a_pos;
+    // The bind pose's frame where the instance has one (u.detail.w: its first vec4): one frame across the bones' seams.
+    g_local = u.detail.w > 0.0 ? a_pos + bones[uint(u.detail.w) + b].xyz : a_pos;
 }

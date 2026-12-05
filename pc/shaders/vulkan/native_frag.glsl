@@ -331,8 +331,9 @@ void main() {
         relief.z *= keep; // the cavities speckle the same way
     }
     // Material detail: a texel the bake gave a binding, when the draw has any (u.detail.x): the normal bent and the roughness moved
-    // by the set's tile, faded by the pixel's footprint; nothing else read or written.
-    if (u.detail.x != 0.0 && detail_plane.x != 0u && detail_plane.y != 0u && material.a > 0.5 && !ghost)
+    // by the set's tile, faded by the pixel's footprint; nothing else read or written (a texel with no material of its own, a dielectric
+    // with no specular, takes one with specular 0 where the detail is, and only in a draw with a bind pose (an actor), so weapons and rooms keep main's frame: the bent normal reaches the lighting, nothing is reflected).
+    if (u.detail.x != 0.0 && detail_plane.x != 0u && detail_plane.y != 0u && (material.a > 0.5 || u.detail.w > 0.0) && !ghost)
         detail_apply(detail_plane.x, float(detail_plane.y) / 255.0, v_local, detail_dl1, detail_dl2, v_view.z, normalize(v_normal),
             relief_dp1, relief_dp2, bent, material, relief);
     material_out = ghost ? vec4(0.0) : material_pack(material, relief, bent);

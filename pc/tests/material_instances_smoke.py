@@ -109,9 +109,21 @@ def frame(game, path):
     return np.asarray(Image.open(path).convert("RGB")).astype(np.int32)
 
 
+def listed_instances(s, **params):
+    """Every instance RPC material_instance list answers, paged by next_offset (a page is a hundred
+    instances; `user=True` or origin= narrows it). Returns (the first page's reply, all the instances)."""
+    first = page = rpc(s, action="list", **params)
+    out = list(page["instances"])
+    while page["next_offset"] is not None:
+        page = rpc(s, action="list", offset=page["next_offset"], masters=False, **params)
+        out += page["instances"]
+    assert len(out) == first["count"], f"paged {len(out)} of {first['count']} instances"
+    return first, out
+
+
 def entries_of(game):
-    """RPC material list's entries by id: the resolved value, the origin and the written form."""
-    return {e["id"]: e for e in game.call("material", action="list")["entries"]}
+    """RPC material list's user entries by id (the shipped catalog is too large for one reply): the resolved value, the origin and the written form."""
+    return {e["id"]: e for e in game.call("material", action="list", entries="user")["entries"]}
 
 
 def close(a, b):
@@ -121,8 +133,8 @@ def close(a, b):
 def check_migrate(s):
     presets = dict(json.loads((ROOT / "pc/assets/materials/catalog.json").read_text())["presets"])
     presets.update(USER_LAYER["presets"])
-    listed = rpc(s, action="list")
-    by_id = {i["id"]: i for i in listed["instances"]}
+    listed, every = listed_instances(s)
+    by_id = {i["id"]: i for i in every}
     s.check(len(listed["masters"]) >= 1 and listed["masters"][0]["name"] == "standard_surface",
             f"the standard surface master is listed ({[m['name'] for m in listed['masters']]})")
     s.check([p["name"] for p in listed["masters"][0]["parameters"]] == list(PARAMS), "its parameters are the five catalog fields")
@@ -159,7 +171,7 @@ def check_migrate(s):
             f"T002 has no preset and every value its own ({ent['T002']})")
     # The migration made explicit: the user layer rewritten, read back the same.
     before = {k: v["value"] for k, v in ent.items()}
-    before_inst = {i["id"]: (i["parent"], i.get("values"), i.get("scope"), i.get("match")) for i in listed["instances"]}
+    before_inst = {i["id"]: (i["parent"], i.get("values"), i.get("scope"), i.get("match")) for i in every}
     migrated = s.out / "migrated.json"
     r = rpc(s, action="migrate", out=str(migrated))
     s.check(r["presets"] == 1 and r["entries"] == 5, f"migrate writes the user layer's 1 preset and 5 entries, the unresolved one as read ({r})")
@@ -171,7 +183,7 @@ def check_migrate(s):
     settle(s.game)
     after = {k: v["value"] for k, v in entries_of(s.game).items()}
     s.check(after == before, f"the migrated file reads back to the same entries ({len(after)})")
-    after_inst = {i["id"]: (i["parent"], i.get("values"), i.get("scope"), i.get("match")) for i in rpc(s, action="list")["instances"]}
+    after_inst = {i["id"]: (i["parent"], i.get("values"), i.get("scope"), i.get("match")) for i in listed_instances(s)[1]}
     s.check(after_inst == before_inst, "...and the same instances")
     s.migrated = data
 
@@ -215,7 +227,7 @@ def check_parents(s):
     rpc(s, action="remove", id="grandchild")
     rpc(s, action="remove", id="child")
     rpc(s, action="save")
-    s.check(not [i for i in rpc(s, action="list")["instances"] if i["id"] in ("child", "grandchild")], "removed and saved")
+    s.check(not [i for i in listed_instances(s, user=True)[1] if i["id"] in ("child", "grandchild")], "removed and saved")
 
 
 def check_assign(s):
