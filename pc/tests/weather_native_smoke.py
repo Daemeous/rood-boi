@@ -33,7 +33,9 @@ import sky_native_smoke as base  # noqa: E402
 # Scenes: Snowfly Forest (the sparkles, weather kind 3) in a room warp, and the opening's burning town (rain, kind 1) at its checkpoint.
 # `force` starts a weather kind in a room by the RPC `weather` (what a room's script does), for the kinds no sampled room uses.
 SCENES = {"snowfly": {"room": (40, 0), "kind": "sparkles"}, "rain": {"checkpoint": "opening", "kind": "rain"},
-          "rain_forced": {"room": (40, 0), "force": 1, "kind": "rain", "ticks": (0, 17, 30, 162, 170, 346)}}
+          "rain_forced": {"room": (40, 0), "force": 1, "kind": "rain", "ticks": (0, 17, 30, 162, 170, 346)},
+          "snow_forced": {"room": (40, 0), "force": 2, "kind": "snow", "ticks": (0, 37, 90, 170, 300)},
+          "streaks_forced": {"room": (40, 0), "force": 4, "kind": "streaks", "ticks": (0, 37, 90, 170, 300)}}
 TICKS = (0, 37, 90)  # game frames after the room is reached: the pictures
 RUNS = 2
 
@@ -102,6 +104,10 @@ def main():
                         if scene["kind"] == "sparkles":
                             check(info["kind"] == "sparkles" and info["sparkles"] > 0 and info["tiles"] >= info["sparkles"] // 2,
                                   f"{tag}: the renderer's weather is {info['sparkles']} sparkles, {info['tiles']} tiles ({info['kind']})")
+                        elif scene["kind"] == "streaks":
+                            check(info["streaks"] > 0, f"{tag}: the renderer's weather is {info['streaks']} streaks")
+                        elif scene["kind"] == "snow":
+                            check(info["flakes"] > 0, f"{tag}: the renderer's weather is {info['flakes']} flakes")
                         else:
                             check(info["drops"] + info["splashes"] > 0, f"{tag}: the renderer's weather is {info['drops']} drops and {info['splashes']} splashes")
                         if scene["kind"] == "rain":  # (the splash strip is exercised in 4:3: widescreen's culling lets the drops fall elsewhere)
@@ -112,6 +118,12 @@ def main():
                         if scene["kind"] == "sparkles":
                             made = sum(x["kinds"][12] for x in mine)
                             check(len(mine) == 1 and frames - 1 <= made <= frames, f"{tag}: the game's weather is one draw item a frame ({made} over {frames} frames)")
+                        elif scene["kind"] == "streaks":  # (a streak is an item each: the game builds no quad of it)
+                            check(bool(mine) and all(x["kinds"][3] == 0 for x in mine),
+                                  f"{tag}: the streaks' producers make weather items and no polygons ({sum(x['kinds'][12] for x in mine)} items over {frames} frames)")
+                        elif scene["kind"] == "snow":  # (a flake is an item each: the game builds no tile of the snow, only the mode that follows)
+                            check(bool(mine) and all(x["kinds"][1] == 0 for x in mine),
+                                  f"{tag}: the snow's producers make weather items and no tiles ({sum(x['kinds'][12] for x in mine)} items over {frames} frames)")
                         else:  # (a drop is an item each: the game builds no line and no quad of the rain, only the mode that follows)
                             check(bool(mine) and all(x["kinds"][4] == 0 and x["kinds"][3] == 0 for x in mine),
                                   f"{tag}: the rain's producers make weather items and no lines or quads ({sum(x['kinds'][12] for x in mine)} items over {frames} frames)")

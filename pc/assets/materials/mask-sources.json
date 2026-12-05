@@ -18,5 +18,82 @@
       "blur": {"label": "Island blur", "default": 0, "min": 0, "max": 8, "step": 1, "integer": true, "help": "Soften the mask within each UV island, in texels."},
       "bleed": {"label": "Bleed rings", "default": 1, "min": 0, "max": 8, "step": 1, "integer": true, "help": "Pad UV edges into empty texels for nearest-filtered sampling."}
     }
+  },
+  "curvature": {
+    "label": "Curvature",
+    "params": {
+      "radius": {"label": "Radius", "default": 0.1, "min": 0.001, "max": 0.5, "step": 0.001, "help": "Spread from a crease, relative to the model's longest axis."},
+      "threads": {"label": "Worker threads", "default": 3, "min": 1, "max": 16, "step": 1, "integer": true, "help": "Number of workers sharing the bake rows."}
+    },
+    "adjust": {
+      "invert": {"label": "Invert", "default": false, "help": "Make concave creases bright and convex edges dark."},
+      "intensity": {"label": "Intensity", "default": 1, "min": 0, "max": 2, "step": 0.01},
+      "position": {"label": "Contrast position", "default": 0.5, "min": 0, "max": 1, "step": 0.01},
+      "width": {"label": "Contrast width", "default": 1, "min": 0.01, "max": 2, "step": 0.01, "help": "Narrow the ramp to increase contrast around its position."},
+      "black": {"label": "Black level", "default": 0, "min": 0, "max": 1, "step": 0.01},
+      "white": {"label": "White level", "default": 1, "min": 0, "max": 1, "step": 0.01},
+      "blur": {"label": "Island blur", "default": 0, "min": 0, "max": 8, "step": 1, "integer": true, "help": "Soften the mask within each UV island, in texels."},
+      "bleed": {"label": "Bleed rings", "default": 1, "min": 0, "max": 8, "step": 1, "integer": true, "help": "Pad UV edges into empty texels for nearest-filtered sampling."}
+    }
+  },
+  "thickness": {
+    "label": "Thickness",
+    "params": {
+      "distribution": {"label": "Distribution", "default": "spiral", "choices": {"grid": "Uniform grid", "spiral": "Golden-angle spiral"}, "help": "Choose the sample pattern around the inward normal. A single ray follows the normal."},
+      "rays": {"label": "Ray count", "default": 32, "min": 1, "max": 128, "step": 1, "integer": true, "help": "Number of inward samples per texel claim."},
+      "offset": {"label": "Ray offset", "default": 0.001, "min": 0, "max": 0.1, "step": 0.001, "help": "Start rays this far inside the surface, relative to the model's longest axis. Keep below the thinnest feature."},
+      "distance": {"label": "Ray distance", "default": 1, "min": 0.01, "max": 4, "step": 0.01, "help": "Maximum ray length, relative to the model's longest axis."},
+      "threads": {"label": "Worker threads", "default": 3, "min": 1, "max": 16, "step": 1, "integer": true, "help": "Number of workers sharing the bake rows."}
+    },
+    "adjust": {
+      "invert": {"label": "Invert", "default": false, "help": "Make thick areas and ray misses bright."},
+      "intensity": {"label": "Intensity", "default": 1, "min": 0, "max": 2, "step": 0.01},
+      "position": {"label": "Contrast position", "default": 0.5, "min": 0, "max": 1, "step": 0.01},
+      "width": {"label": "Contrast width", "default": 1, "min": 0.01, "max": 2, "step": 0.01, "help": "Narrow the ramp to increase contrast around its position."},
+      "black": {"label": "Black level", "default": 0, "min": 0, "max": 1, "step": 0.01},
+      "white": {"label": "White level", "default": 1, "min": 0, "max": 1, "step": 0.01},
+      "blur": {"label": "Island blur", "default": 0, "min": 0, "max": 8, "step": 1, "integer": true, "help": "Soften the mask within each UV island, in texels."},
+      "bleed": {"label": "Bleed rings", "default": 1, "min": 0, "max": 8, "step": 1, "integer": true, "help": "Pad UV edges into empty texels for nearest-filtered sampling."}
+    }
+  },
+  "facing": {
+    "label": "Facing",
+    "params": {
+      "direction": {"label": "Direction", "default": "up", "choices": {"up": "Up (−Y)", "down": "Down (+Y)", "+x": "+X", "-x": "−X", "+z": "+Z", "-z": "−Z", "custom": "Custom"}, "help": "Direction in bind-pose model coordinates."},
+      "x": {"label": "Direction X", "default": 0, "min": -1, "max": 1, "step": 0.01, "help": "Custom vector component. The vector is normalised. A zero vector produces black.", "show_for": {"direction": "custom"}},
+      "y": {"label": "Direction Y", "default": -1, "min": -1, "max": 1, "step": 0.01, "help": "Custom vector component. The vector is normalised. A zero vector produces black.", "show_for": {"direction": "custom"}},
+      "z": {"label": "Direction Z", "default": 0, "min": -1, "max": 1, "step": 0.01, "help": "Custom vector component. The vector is normalised. A zero vector produces black.", "show_for": {"direction": "custom"}},
+      "falloff": {"label": "Falloff", "default": 1, "min": 0.1, "max": 8, "step": 0.1, "help": "Higher values narrow the mask around the selected direction."},
+      "threads": {"label": "Worker threads", "default": 3, "min": 1, "max": 16, "step": 1, "integer": true, "help": "Number of workers sharing the bake rows."}
+    },
+    "adjust": {
+      "invert": {"label": "Invert", "default": false, "help": "Make surfaces facing away from the direction bright."},
+      "intensity": {"label": "Intensity", "default": 1, "min": 0, "max": 2, "step": 0.01},
+      "position": {"label": "Contrast position", "default": 0.5, "min": 0, "max": 1, "step": 0.01},
+      "width": {"label": "Contrast width", "default": 1, "min": 0.01, "max": 2, "step": 0.01, "help": "Narrow the ramp to increase contrast around its position."},
+      "black": {"label": "Black level", "default": 0, "min": 0, "max": 1, "step": 0.01},
+      "white": {"label": "White level", "default": 1, "min": 0, "max": 1, "step": 0.01},
+      "blur": {"label": "Island blur", "default": 0, "min": 0, "max": 8, "step": 1, "integer": true, "help": "Soften the mask within each UV island, in texels."},
+      "bleed": {"label": "Bleed rings", "default": 1, "min": 0, "max": 8, "step": 1, "integer": true, "help": "Pad UV edges into empty texels for nearest-filtered sampling."}
+    }
+  },
+  "gradient": {
+    "label": "Position gradient",
+    "params": {
+      "axis": {"label": "Axis", "default": "y", "choices": {"x": "X", "y": "Y", "z": "Z"}, "help": "Bind-pose position axis, measured from its minimum bound."},
+      "start": {"label": "Start", "default": 0, "min": 0, "max": 1, "step": 0.01, "help": "Position along the axis where the ramp is black. Drag above End to reverse the ramp."},
+      "end": {"label": "End", "default": 1, "min": 0, "max": 1, "step": 0.01, "help": "Position along the axis where the ramp is white. Matching Start makes a hard step."},
+      "threads": {"label": "Worker threads", "default": 3, "min": 1, "max": 16, "step": 1, "integer": true, "help": "Number of workers sharing the bake rows."}
+    },
+    "adjust": {
+      "invert": {"label": "Invert", "default": false, "help": "Swap the dark and light ends of the gradient."},
+      "intensity": {"label": "Intensity", "default": 1, "min": 0, "max": 2, "step": 0.01},
+      "position": {"label": "Contrast position", "default": 0.5, "min": 0, "max": 1, "step": 0.01},
+      "width": {"label": "Contrast width", "default": 1, "min": 0.01, "max": 2, "step": 0.01, "help": "Narrow the ramp to increase contrast around its position."},
+      "black": {"label": "Black level", "default": 0, "min": 0, "max": 1, "step": 0.01},
+      "white": {"label": "White level", "default": 1, "min": 0, "max": 1, "step": 0.01},
+      "blur": {"label": "Island blur", "default": 0, "min": 0, "max": 8, "step": 1, "integer": true, "help": "Soften the mask within each UV island, in texels."},
+      "bleed": {"label": "Bleed rings", "default": 1, "min": 0, "max": 8, "step": 1, "integer": true, "help": "Pad UV edges into empty texels for nearest-filtered sampling."}
+    }
   }
 }

@@ -14,10 +14,18 @@ struct Triangle {
     std::array<std::array<float, 2>, 3> uv;
     int page; // -1: occluder only
 };
+enum class Kind { Ao, Curvature, Thickness, Facing, Gradient };
+
 struct Params {
     int rays, threads;
     float offset, distance;
     bool spiral;
+    Kind kind = Kind::Ao;
+    float radius = 0;
+    Vec direction = {};
+    float falloff = 1;
+    int axis = 0;
+    float start = 0, end = 1;
 };
 struct Adjust {
     bool invert;

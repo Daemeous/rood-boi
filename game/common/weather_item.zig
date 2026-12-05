@@ -18,6 +18,20 @@ pub fn view(v: ?*const anyopaque) void {
     psx.weak(View, "vs_battle_weatherView").?(v);
 }
 
+const Flake = *const fn (?*anyopaque, ?*const anyopaque, c_int, c_int, c_int, c_int) callconv(.c) c_int;
+
+/// A snow flake at `ot`: its world place (`pos`: the particle, whose first three halfwords are its place), the second tile's offset, which tiles and sizes (bits 0, 1: the tiles; 2, 3: they are 2 pixels), the grey.
+pub fn flake(ot: ?*anyopaque, pos: ?*const anyopaque, dx: c_int, dy: c_int, flags: c_int, grey: c_int) void {
+    _ = psx.weak(Flake, "vs_battle_weatherFlakeItem").?(ot, pos, dx, dy, flags, grey);
+}
+
+const Streak = *const fn (?*anyopaque, ?*const anyopaque) callconv(.c) c_int;
+
+/// A falling streak at `ot`: its world place (`pos`: the particle, whose first three halfwords are its place).
+pub fn streak(ot: ?*anyopaque, pos: ?*const anyopaque) void {
+    _ = psx.weak(Streak, "vs_battle_weatherStreakItem").?(ot, pos);
+}
+
 /// A falling drop at `ot`: its world place and the place a wind step back; `hidden` leaves it out of the hardware picture.
 pub fn drop(ot: ?*anyopaque, pos: [3]c_int, back: [3]c_int, hidden: bool) void {
     _ = psx.weak(Drop, "vs_battle_weatherDropItem").?(ot, pos[0], pos[1], pos[2], back[0], back[1], back[2], @intFromBool(hidden));

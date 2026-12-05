@@ -185,6 +185,22 @@ int vs_battle_weatherSparklesItem(unsigned* ot, int fade)
         cursor_set(pc_frame_place(first, 1, ot, cursor));
     return first;
 }
+int vs_battle_weatherFlakeItem(unsigned* ot, const short* pos, int dx, int dy, int flags, int grey)
+{
+    unsigned* cursor = cursor_get();
+    int first = pc_frame_count();
+    if (pc_weather_flake(pos, dx, dy, flags, grey))
+        cursor_set(pc_frame_place(first, 1, ot, cursor));
+    return first;
+}
+int vs_battle_weatherStreakItem(unsigned* ot, const short* pos)
+{
+    unsigned* cursor = cursor_get();
+    int first = pc_frame_count();
+    if (pc_weather_streak(pos))
+        cursor_set(pc_frame_place(first, 1, ot, cursor));
+    return first;
+}
 void vs_battle_weatherView(const void* view) { pc_weather_view(view); }
 int vs_battle_weatherDropItem(unsigned* ot, int x, int y, int z, int back_x, int back_y, int back_z, int hidden)
 {

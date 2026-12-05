@@ -543,7 +543,7 @@ def suites(args, mode="egl"):
                   note="the sky is the renderer's: one draw item a frame, the RPC's kind and colours, runs agree, the dome's tuning shows "
                        "in the free camera's pictures (sphere) and not in the flat backdrop's; --against a recording: pixel-identical"),
             Suite("weather_native_smoke", [PY, str(TESTS / "weather_native_smoke.py"), "--card", str(args.save)], 1800,
-                  note="the weather is the renderer's: Snowfly's sparkles are one draw item a frame, the opening's rain and a forced rain are weather items the renderer projects, the RPC's counts, runs agree, "
+                  note="the weather is the renderer's: Snowfly's sparkles are one draw item a frame, the opening's rain and forced rain, snow and streaks are weather items the renderer projects, the RPC's counts, runs agree, "
                        "weather_density / size / brightness change the pictures and the defaults do not; --against a recording: pixel-identical"),
             Suite("atmosphere_smoke", [PY, str(TESTS / "atmosphere_smoke.py"), "--card", str(args.save)], 300,
                   note="haze, ground fog, fog volumes: fog follows height, volumes keep to their bounds, save/load, "

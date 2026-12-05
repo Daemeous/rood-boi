@@ -140,7 +140,7 @@ bool save(const std::string& file, const Raw& raw, double ms)
 
 uint64_t mesh_hash(const std::vector<Triangle>& mesh, const Sizes& sizes)
 {
-    // The version identifies the ray algorithm and the native cache encoding.
+    // Keep the landing 1 seed so existing AO cache files remain reusable.
     const char version[] = "rood-mask-ao-1";
     uint64_t h = hash_bytes(UINT64_C(14695981039346656037), version, sizeof version);
     size_t pages = sizes.size();
@@ -170,9 +170,38 @@ Result run(const std::string& file, const std::vector<Triangle>& mesh, const Siz
 {
     Result result;
     const Json& p = *recipe.get("params"), &a = *recipe.get("adjust");
-    Params params = {(int)p.get("rays")->number, (int)p.get("threads")->number,
-                     (float)p.get("offset")->number, (float)p.get("distance")->number,
-                     p.get("distribution")->string == "spiral"};
+    const std::string& kind = recipe.get("kind")->string;
+    auto number = [&](const char* key) { return (float)p.get(key)->number; };
+    Params params{};
+    params.threads = (int)number("threads");
+    if (kind == "ao" || kind == "thickness") {
+        params.kind = kind == "ao" ? Kind::Ao : Kind::Thickness;
+        params.rays = (int)number("rays");
+        params.offset = number("offset");
+        params.distance = number("distance");
+        params.spiral = p.get("distribution")->string == "spiral";
+    } else if (kind == "curvature") {
+        params.kind = Kind::Curvature;
+        params.radius = number("radius");
+    } else if (kind == "facing") {
+        params.kind = Kind::Facing;
+        params.falloff = number("falloff");
+        const auto& direction = p.get("direction")->string;
+        if (direction == "custom")
+            params.direction = {number("x"), number("y"), number("z")};
+        else if (direction == "up" || direction == "down")
+            params.direction[1] = direction == "up" ? -1 : 1;
+        else
+            params.direction[direction[1] == 'x' ? 0 : 2] = direction[0] == '+' ? 1 : -1;
+    } else if (kind == "gradient") {
+        params.kind = Kind::Gradient;
+        params.axis = p.get("axis")->string[0] - 'x';
+        params.start = number("start");
+        params.end = number("end");
+    } else {
+        result.error = "Unsupported generated mask kind";
+        return result;
+    }
     Adjust adjust = {a.get("invert")->boolean, (float)a.get("intensity")->number, (float)a.get("position")->number,
                      (float)a.get("width")->number, (float)a.get("black")->number, (float)a.get("white")->number,
                      (int)a.get("blur")->number, (int)a.get("bleed")->number};
@@ -183,7 +212,7 @@ Result run(const std::string& file, const std::vector<Triangle>& mesh, const Siz
         raw = bake(mesh, sizes, params, progress);
         result.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-start).count();
         if (!save(file, raw, result.ms))
-            result.warning = "Could not write the AO cache";
+            result.warning = "Could not write the generated mask cache";
     }
     progress = 1;
     result.planes = std::make_shared<const std::vector<mstack::Plane>>(finish(raw, sizes, adjust, result.stats));

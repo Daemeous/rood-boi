@@ -136,6 +136,14 @@ int pc_weather_sparkles_end(int fade);
 void pc_weather_view(const void* view);
 int pc_weather_drop(const short pos[3], const short back[3], int hidden);
 int pc_weather_splash(const short pos[3], int frame, int hidden);
+/* Snow (kind 2): pc_weather_flake is one flake (its world place; `dx`, `dy` the second tile's offset from the first; `flags` bit 0 the
+ * first tile, bit 1 the second, bit 2 the first is 2 pixels square, bit 3 the second is; `grey` the grey of a landed flake's single tile,
+ * 255 for a falling one's). The renderer projects the place the way the game's anchored 2D is (not narrowed in widescreen) and makes
+ * the tiles. */
+int pc_weather_flake(const short pos[3], int dx, int dy, int flags, int grey);
+/* Streaks (kind 4): pc_weather_streak is one falling particle (its world place): a semi-transparent shaded quad from its projection to
+ * the projection of the place 192 lower, widened at its head, both projected the way the game's anchored 2D is. */
+int pc_weather_streak(const short pos[3]);
 int pc_weather_json(char* out, int size);
 extern float pc_weather_density, pc_weather_size, pc_weather_brightness;
 

@@ -603,7 +603,8 @@ void mask_tick()
         wanted.insert(key);
         auto found = S.mask_results.find(key);
         if (found == S.mask_results.end() && !mask_job.future.valid()) {
-            std::string file = folder + "mask-ao-" + studio_mask_bake::raw_key(S.mask_mesh_hash, recipe) + ".bin";
+            std::string file = folder + "mask-" + recipe.get("kind")->string + "-" +
+                studio_mask_bake::raw_key(S.mask_mesh_hash, recipe) + ".bin";
             mask_job.folder = folder;
             mask_job.key = key;
             mask_job.progress = std::make_shared<std::atomic<float>>(0);
@@ -1279,8 +1280,11 @@ std::string mask_source_rpc(const Json& params, int li, std::string* result)
         } else {
             if (recipe.type == Json::Null)
                 recipe = Json::object();
-            if (const Json* kind = params.get("kind"))
+            if (const Json* kind = params.get("kind")) {
+                if (kind->type == Json::String && kind->string != text(recipe, "kind"))
+                    recipe = Json::object();
                 recipe.set("kind", *kind);
+            }
             for (const char* group : {"params", "adjust"}) {
                 if (const Json* patch = params.get(group)) {
                     if (patch->type != Json::Object)
@@ -2539,17 +2543,24 @@ void mask_source_panel(int li, float unit)
     const std::string label = spec ? text(*spec, "label") : kind.empty() ? "Painted only" : kind;
     ImGui::SetNextItemWidth(-unit * 5);
     if (ImGui::BeginCombo("Source", label.c_str())) {
+        bool changed = false;
         if (ImGui::Selectable("Painted only", kind.empty())) {
             set("source", Json());
             V.generated_preview = false;
+            changed = true;
         }
         for (const auto& [name, source] : schema.members)
             if (ImGui::Selectable(text(source, "label").c_str(), name == kind)) {
                 set("kind", Json::str(name));
                 V.generated_preview = true;
                 g_redraw = true;
+                changed = true;
             }
         ImGui::EndCombo();
+        if (changed) {
+            ImGui::TreePop();
+            return;
+        }
     }
     if (schema.members.empty())
         ImGui::TextDisabled("Mask source settings unavailable");
@@ -2603,8 +2614,16 @@ void mask_source_panel(int li, float unit)
     for (const char* group : {"params", "adjust"}) {
         if (strcmp(group, "adjust") == 0)
             ImGui::SeparatorText("Adjust");
+        const Json& values = *recipe.get(group);
         for (const auto& [key, field] : spec->get(group)->members) {
-            const Json& value = *recipe.get(group)->get(key.c_str());
+            if (const Json* show_for = field.get("show_for")) {
+                bool visible = true;
+                for (const auto& [control, expected] : show_for->members)
+                    visible &= text(values, control.c_str()) == expected.string;
+                if (!visible)
+                    continue;
+            }
+            const Json& value = *values.get(key.c_str());
             const std::string name = text(field, "label");
             Json change;
             ImGui::SetNextItemWidth(-unit * 12);

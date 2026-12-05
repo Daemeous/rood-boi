@@ -4,6 +4,7 @@
 #include <cmath>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <system_error>
 #include <thread>
 #include <tuple>
@@ -165,6 +166,99 @@ std::vector<int> islands(const std::vector<Triangle>& mesh)
     return parent;
 }
 
+struct Crease {
+    Vec a, b;
+    float strength;
+};
+
+// Weld by exact bind position. Collect creases on the whole coplanar patch
+// so triangulation inside a flat face cannot truncate an edge's influence.
+std::vector<std::vector<Crease>> nearby_creases(const std::vector<Triangle>& mesh,
+                                               const std::vector<Vec>& normals, float radius)
+{
+    struct Side {
+        int face;
+        Vec opposite;
+        bool forward;
+    };
+    std::map<std::pair<Vec, Vec>, std::vector<Side>> edges;
+    std::vector<int> parent(mesh.size());
+    std::iota(parent.begin(), parent.end(), 0);
+    auto root = [&](int i) {
+        while (i != parent[i]) {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        return i;
+    };
+    for (int i = 0; i < (int)mesh.size(); ++i) {
+        if (normals[i] == Vec{})
+            continue;
+        const auto& p = mesh[i].position;
+        for (int a = 0; a < 3; ++a) {
+            Vec b = p[(a+1)%3];
+            edges[{std::min(p[a], b), std::max(p[a], b)}].push_back({i, p[(a+2)%3], p[a] < b});
+        }
+    }
+    std::vector<std::pair<int, Crease>> creases;
+    for (const auto& [edge, sides] : edges) {
+        // Open and non-manifold edges have no unambiguous signed dihedral.
+        if (sides.size() != 2 || sides[0].forward == sides[1].forward)
+            continue;
+        const auto& [a, b] = edge;
+        const Side& left = sides[0];
+        const Side& right = sides[1];
+        Vec normal = normals[left.face], other = normals[right.face];
+        float cosine = std::clamp(dot(normal, other), -1.0f, 1.0f);
+        if (cosine >= 1-1e-6f) {
+            parent[root(left.face)] = root(right.face);
+            continue;
+        }
+        if (cosine <= -1+1e-6f)
+            continue; // Coincident, back-to-back faces.
+        constexpr float half_pi = 1.57079632679f;
+        float angle = std::min(std::acos(cosine) / half_pi, 1.0f);
+        float strength = dot(normal, right.opposite-a) < 0 ? angle : -angle;
+        creases.push_back({left.face, {a, b, strength}});
+        creases.push_back({right.face, {a, b, strength}});
+    }
+
+    std::vector<std::vector<Crease>> patches(mesh.size()), result(mesh.size());
+    for (const auto& [face, crease] : creases)
+        patches[root(face)].push_back(crease);
+    for (int i = 0; i < (int)mesh.size(); ++i) {
+        if (mesh[i].page < 0)
+            continue;
+        Box bounds;
+        for (Vec p : mesh[i].position)
+            bounds.add(p);
+        for (const Crease& crease : patches[root(i)]) {
+            bool nearby = true;
+            for (int axis = 0; axis < 3; ++axis)
+                nearby &= std::max(crease.a[axis], crease.b[axis]) >= bounds.low[axis]-radius &&
+                          std::min(crease.a[axis], crease.b[axis]) <= bounds.high[axis]+radius;
+            if (nearby)
+                result[i].push_back(crease);
+        }
+    }
+    return result;
+}
+
+float curvature(Vec point, const std::vector<Crease>& creases, float radius)
+{
+    float convex = 0, concave = 0;
+    for (const Crease& crease : creases) {
+        Vec edge = crease.b - crease.a;
+        Vec delta = point - crease.a;
+        float along = std::clamp(dot(delta, edge) / dot(edge, edge), 0.0f, 1.0f);
+        Vec across = delta - edge*along;
+        float weight = std::max(0.0f, 1-std::sqrt(dot(across, across))/radius);
+        convex = std::max(convex, crease.strength*weight);
+        concave = std::max(concave, -crease.strength*weight);
+    }
+    return 0.5f + 0.5f*(convex-concave);
+}
+
 using Uv = std::array<float, 2>;
 float edge(Uv p, Uv q, Uv r)
 {
@@ -230,9 +324,27 @@ Raw bake(std::vector<Triangle> mesh, const Sizes& sizes, Params params, std::ato
     for (auto& t : mesh)
         for (Vec& p : t.position)
             p = (p - bounds.low) * (1 / size);
-    Bvh bvh(mesh);
+    const bool thickness = params.kind == Kind::Thickness;
+    std::optional<Bvh> bvh;
+    std::vector<Vec> rays;
+    if (params.kind == Kind::Ao || thickness) {
+        bvh.emplace(mesh);
+        rays = hemisphere(params);
+        if (thickness && rays.size() == 1)
+            rays[0] = {0, 0, 1};
+    }
     auto island = islands(mesh);
-    auto rays = hemisphere(params);
+    std::vector<Vec> normals(mesh.size());
+    for (size_t i = 0; i < mesh.size(); ++i) {
+        const auto& p = mesh[i].position;
+        Vec n = cross(p[1]-p[0], p[2]-p[0]);
+        if (dot(n,n) > 0)
+            normals[i] = unit(n);
+    }
+    std::vector<std::vector<Crease>> creases;
+    if (params.kind == Kind::Curvature)
+        creases = nearby_creases(mesh, normals, params.radius);
+    const Vec direction = dot(params.direction, params.direction) > 0 ? unit(params.direction) : Vec{};
 
     // A row is the unit of work. All claims in it are accumulated in fixed
     // triangle order independent of scheduling or the chosen worker count.
@@ -251,12 +363,11 @@ Raw bake(std::vector<Triangle> mesh, const Sizes& sizes, Params params, std::ato
     std::vector<Face> faces(mesh.size());
     for (int i = 0; i < (int)mesh.size(); ++i) {
         const Triangle& t = mesh[i];
-        Vec n = cross(t.position[1]-t.position[0], t.position[2]-t.position[0]);
-        if (t.page < 0 || dot(n,n) == 0)
+        if (t.page < 0 || normals[i] == Vec{})
             continue;
         Face& f = faces[i];
         f.uv = t.uv;
-        f.normal = unit(n);
+        f.normal = normals[i];
         auto bounds_axis = [&](int a, int limit, int& lo, int& hi) {
             float low = std::min({t.uv[0][a], t.uv[1][a], t.uv[2][a]});
             float high = std::max({t.uv[0][a], t.uv[1][a], t.uv[2][a]});
@@ -278,25 +389,48 @@ Raw bake(std::vector<Triangle> mesh, const Sizes& sizes, Params params, std::ato
             for (int i : row.faces) {
                 const Triangle& t = mesh[i];
                 const Face& f = faces[i];
-                Vec n = f.normal, tangent = unit(cross(std::abs(n[2]) < 0.9f ? Vec{0,0,1} : Vec{1,0,0}, n));
-                Vec bitangent = cross(n, tangent);
+                Vec n = f.normal;
+                Vec ray_normal = thickness ? n*(-1) : n;
+                Vec tangent{}, bitangent{};
+                if (bvh) {
+                    tangent = unit(cross(std::abs(ray_normal[2]) < 0.9f ? Vec{0,0,1} : Vec{1,0,0}, ray_normal));
+                    bitangent = cross(ray_normal, tangent);
+                }
+                float facing = params.kind == Kind::Facing ? std::pow(std::clamp(dot(n, direction), 0.0f, 1.0f), params.falloff) : 0;
                 float area = edge(t.uv[0], t.uv[1], t.uv[2]);
                 for (int x = f.x0; x < f.x1; ++x) {
                     Uv centre = {x+0.5f, row.y+0.5f};
                     if (!overlaps(f, centre, area))
                         continue;
-                    Vec o = project(t, centre, area) + n*params.offset;
-                    float sum = 0;
-                    for (Vec r : rays) {
-                        float distance = params.distance;
-                        bvh.trace(0, i, o, tangent*r[0] + bitangent*r[1] + n*r[2], distance);
-                        sum += distance / params.distance;
+                    float value = facing;
+                    if (params.kind != Kind::Facing) {
+                        Vec point = project(t, centre, area);
+                        if (bvh) {
+                            Vec origin = point + ray_normal*params.offset;
+                            float sum = 0;
+                            for (Vec r : rays) {
+                                float distance = params.distance;
+                                bvh->trace(0, i, origin, tangent*r[0] + bitangent*r[1] + ray_normal*r[2], distance);
+                                sum += distance / params.distance;
+                            }
+                            value = sum / params.rays;
+                            if (thickness)
+                                value = 1-value;
+                        } else if (params.kind == Kind::Curvature) {
+                            value = curvature(point, creases[i], params.radius);
+                        } else {
+                            const int axis = params.axis;
+                            float fraction = extent[axis] > 0 ?
+                                std::clamp(point[axis] / (extent[axis]/size), 0.0f, 1.0f) : 0.5f;
+                            value = params.start == params.end ? (fraction >= params.start ? 1.0f : 0.0f) :
+                                std::clamp((fraction-params.start)/(params.end-params.start), 0.0f, 1.0f);
+                        }
                     }
                     auto& sample = sums[{x, island[i]}];
                     sample.texel = (uint32_t)(row.y*w+x);
                     sample.island = (uint32_t)island[i];
                     sample.count++;
-                    sample.openness += sum / params.rays;
+                    sample.openness += value;
                 }
             }
             for (auto& [key, sample] : sums) {

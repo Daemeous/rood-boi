@@ -55,6 +55,49 @@ def png_bytes(folder):
     return {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*.png")}
 
 
+def check_generated_kinds(studio, stack_dir, coverage):
+    patches = {
+        "curvature": {"radius": 0.2},
+        "thickness": {"rays": 1, "distribution": "grid"},
+        "facing": {"direction": "custom", "x": 0.5, "y": 1},
+        "gradient": {"axis": "x", "start": 0.2, "end": 0.8},
+    }
+    keys = set()
+    for kind, patch in patches.items():
+        source(studio, "set", kind=kind)
+        status = ready(studio)
+        stats = status["stats"]
+        assert status["source"]["kind"] == kind and not status["cached"], status
+        assert not status["source"]["adjust"]["invert"], status
+        assert stats["texels_covered"] == coverage and stats["ms"] >= 0, status
+        assert 0 <= stats["min"] <= stats["mean"] <= stats["max"] <= 1, status
+        if kind == "facing":
+            # The stand-in's axis-aligned sides share UVs, so facing can
+            # average to the same value throughout the covered texels.
+            assert 0 < stats["mean"] < 1, status
+        else:
+            assert stats["min"] < stats["mean"] < stats["max"], status
+        key = status["cache_key"]
+        assert key not in keys, status
+        keys.add(key)
+        cache = stack_dir / f"mask-{kind}-{key}.bin"
+        stamp = cache.stat().st_mtime_ns
+        rebuilt = source(studio, "rebuild")
+        assert rebuilt["no_op"] and rebuilt["stats"] == stats, rebuilt
+
+        source(studio, "set", adjust={"invert": True})
+        inverted = ready(studio)
+        assert inverted["cached"] and inverted["cache_key"] == key, inverted
+        assert abs(inverted["stats"]["mean"] + stats["mean"] - 1) < 1e-6, inverted
+        assert cache.stat().st_mtime_ns == stamp
+
+        source(studio, "set", params=patch)
+        changed = ready(studio)
+        assert not changed["cached"] and changed["cache_key"] != key, changed
+        print(f"ok: stand-in {kind} range [{stats['min']:.4f}, {stats['max']:.4f}], "
+              f"cache reused for adjustments and invalidated for source params", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=pathlib.Path)
@@ -155,6 +198,7 @@ def main():
         studio.layers("bake")
         assert png_bytes(studio.maps) == final_bake
         print("ok: recipe, adjustments and bake round-trip with a disk cache hit", flush=True)
+        check_generated_kinds(studio, stack_dir, stats["texels_covered"])
     return 0
 
 

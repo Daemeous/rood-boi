@@ -9,10 +9,12 @@
  * Look parameters, all data (settings keys weather_density, weather_size, weather_brightness; the dev tools' panel next to the sky's):
  * the share of sparkles drawn (1: all), their size scale and a brightness scale. The defaults draw what the game drew. */
 
-enum { WEATHER_NONE, WEATHER_SPARKLES, WEATHER_DROP, WEATHER_SPLASH }; /* the item's `verts`: what it is */
+enum { WEATHER_NONE, WEATHER_SPARKLES, WEATHER_DROP, WEATHER_SPLASH, WEATHER_FLAKE, WEATHER_STREAK }; /* the item's `verts`: what it is */
 static vs_gte_view weather_view PC_SAVED_STATE; /* the camera the frame's rain is projected through */
 static int weather_drops, weather_splashes;         /* the last frame's, for the RPC */
 static int weather_drops_now, weather_splashes_now; /* this frame's, as made */
+static int weather_flakes, weather_flakes_now, weather_streaks, weather_streaks_now;
+extern int pc_gte_anchored; /* PsyX_GTE.cpp: > 0 while projections are not narrowed (widescreen) */
 #define WEATHER_MAX 1024
 
 typedef struct {
@@ -102,6 +104,8 @@ static int weather_build(const pc_weather_state* w, pc_item* out, int max)
 void pc_weather_view(const void* view)
 {
     weather_view = *(const vs_gte_view*)view;
+    weather_flakes = weather_flakes_now, weather_flakes_now = 0;
+    weather_streaks = weather_streaks_now, weather_streaks_now = 0;
     weather_drops = weather_drops_now, weather_splashes = weather_splashes_now;
     weather_drops_now = weather_splashes_now = 0;
 }
@@ -129,12 +133,73 @@ int pc_weather_splash(const short pos[3], int frame, int hidden)
     return 1;
 }
 
+int pc_weather_flake(const short pos[3], int dx, int dy, int flags, int grey)
+{
+    pc_item* it = pc_frame_add(PC_ITEM_WEATHER, 0);
+    if (!it)
+        return 0;
+    weather_flakes_now++;
+    it->verts = WEATHER_FLAKE;
+    it->x[0] = pos[0], it->y[0] = pos[1], it->x[1] = pos[2], it->y[1] = (short)dx, it->x[2] = (short)dy, it->y[2] = (short)flags, it->y[3] = (short)grey;
+    return 1;
+}
+
+int pc_weather_streak(const short pos[3])
+{
+    pc_item* it = pc_frame_add(PC_ITEM_WEATHER, 0);
+    if (!it)
+        return 0;
+    weather_streaks_now++;
+    it->verts = WEATHER_STREAK;
+    it->x[0] = pos[0], it->y[0] = pos[1], it->x[1] = pos[2];
+    return 1;
+}
+
 static uint32_t* weather_arena;
 static short weather_point(int op, const short v[3], short* y)
 {
     vs_gte_result r = vs_gte_run(op, &weather_view, v, 0);
     *y = r.sy;
     return r.sx;
+}
+/* A flake: its place projected not narrowed (the game anchored the projection), one or two tiles: the first at it, the second offset by
+ * (dx, dy), each 1 or 2 pixels square; a landed flake is one grey tile. Made first-first, drawn last-first. */
+static int weather_build_flake(const pc_item* in, pc_item* out)
+{
+    const short pos[3] = { in->x[0], in->y[0], in->x[1] };
+    int flags = in->y[2], n = 0;
+    short sy, sx;
+    pc_gte_anchored++;
+    sx = weather_point(VS_GTE_RTPS, pos, &sy);
+    pc_gte_anchored--;
+    if (flags & 1)
+        weather_tile(&out[n++], sx, sy, flags & 4 ? 2 : 1, in->y[3]);
+    if (flags & 2)
+        weather_tile(&out[n++], sx + in->y[1], sy + in->x[2], flags & 8 ? 2 : 1, in->y[3]);
+    return n;
+}
+/* A streak: from the place's projection to that of the place 192 lower (y runs down), a quad widened at the head by a 32nd of the way
+ * across (its fourth corner's y as the game computed it: the step along x added, not subtracted). */
+static void weather_build_streak(const pc_item* in, pc_item* out)
+{
+    static const unsigned char colour[4][3] = { { 32, 8, 32 }, { 192, 64, 64 }, { 0, 0, 0 }, { 32, 8, 32 } };
+    const short low[3] = { in->x[0], (short)(in->y[0] + 192), in->x[1] };
+    const short pos[3] = { in->x[0], in->y[0], in->x[1] };
+    short y1, y2, x1, x2;
+    int dx, dy;
+    pc_gte_anchored++; /* (the game anchored the projection) */
+    x1 = weather_point(VS_GTE_RTPS, pos, &y1);
+    x2 = weather_point(VS_GTE_RTPS, low, &y2);
+    pc_gte_anchored--;
+    dx = (x2 - x1) / 32, dy = (y2 - y1) / 32;
+    memset(out, 0, sizeof *out);
+    out->kind = PC_ITEM_POLY, out->verts = 4, out->flags = PC_ITEM_SHADED | PC_ITEM_SEMI, out->mode = PC_ITEM_INHERIT;
+    out->x[0] = (short)(x1 + dx + dy), out->y[0] = (short)(y1 + dy - dx);
+    out->x[1] = x1, out->y[1] = y1;
+    out->x[2] = x2, out->y[2] = y2;
+    out->x[3] = (short)(x1 + dx - dy), out->y[3] = (short)(dx + (y1 + dy));
+    for (int i = 0; i < 4; i++)
+        memcpy(out->rgb[i], colour[i], 3);
 }
 /* A drop: the semi-transparent shaded line between the projections of its place and of the place a wind step back (blue-grey, fading). */
 static void weather_build_drop(const pc_item* in, pc_item* out)
@@ -165,6 +230,28 @@ static void weather_build_splash(const pc_item* in, pc_item* out)
 
 static void draw_weather(const pc_item* item, int* mode, unsigned* window)
 {
+    if (item->verts == WEATHER_STREAK) {
+        pc_item one;
+        if (!weather_arena && !(weather_arena = malloc((size_t)WEATHER_MAX * 3 * STRIDE * sizeof *weather_arena)))
+            return;
+        weather_build_streak(item, &one);
+        if (item->flags & PC_ITEM_ANCHORED)
+            one.flags |= PC_ITEM_ANCHORED, one.anchor = item->anchor, one.anchor_span = item->anchor_span;
+        draw_one(&one, weather_arena + (size_t)((int)(item - pc_item_frame.item) % (WEATHER_MAX * 3)) * STRIDE, mode, window, -1, 0);
+        return;
+    }
+    if (item->verts == WEATHER_FLAKE) {
+        pc_item two[2];
+        int n = weather_build_flake(item, two);
+        if (!weather_arena && !(weather_arena = malloc((size_t)WEATHER_MAX * 3 * STRIDE * sizeof *weather_arena)))
+            return;
+        for (int k = n - 1; k >= 0; k--) {
+            if (item->flags & PC_ITEM_ANCHORED) /* (the game anchored the snow to the scene, widescreen's) */
+                two[k].flags |= PC_ITEM_ANCHORED, two[k].anchor = item->anchor, two[k].anchor_span = item->anchor_span;
+            draw_one(&two[k], weather_arena + (size_t)(((int)(item - pc_item_frame.item) * 2 + k) % (WEATHER_MAX * 3)) * STRIDE, mode, window, -1, 0);
+        }
+        return;
+    }
     if (item->verts == WEATHER_DROP || item->verts == WEATHER_SPLASH) {
         pc_item one;
         int slot = (int)(item - pc_item_frame.item) % (WEATHER_MAX * 3);
@@ -192,7 +279,7 @@ static void draw_weather(const pc_item* item, int* mode, unsigned* window)
 
 int pc_weather_json(char* out, int size)
 {
-    return snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"sparkles\":%d,\"drops\":%d,\"splashes\":%d,\"fade\":%d,\"tiles\":%d,\"density\":%g,\"size\":%g,\"brightness\":%g}",
-        weather_now.kind == WEATHER_SPARKLES ? "sparkles" : "none", weather_now.count, weather_drops, weather_splashes, weather_now.fade, weather_drawn_tiles, (double)pc_weather_density,
+    return snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"sparkles\":%d,\"flakes\":%d,\"streaks\":%d,\"drops\":%d,\"splashes\":%d,\"fade\":%d,\"tiles\":%d,\"density\":%g,\"size\":%g,\"brightness\":%g}",
+        weather_now.kind == WEATHER_SPARKLES ? "sparkles" : "none", weather_now.count, weather_flakes, weather_streaks, weather_drops, weather_splashes, weather_now.fade, weather_drawn_tiles, (double)pc_weather_density,
         (double)pc_weather_size, (double)pc_weather_brightness);
 }
