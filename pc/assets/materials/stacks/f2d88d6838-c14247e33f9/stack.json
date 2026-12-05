@@ -1,0 +1,79 @@
+{
+ "format": 2,
+ "model_key": "f2d88d6838",
+ "model_legacy": "822e6ef7",
+ "palette_key": "14247e33f9",
+ "pages": [
+  {
+   "label": "mf2d88d6838_p1_c3b7a",
+   "texture_key": "6f26162449",
+   "w": 256,
+   "h": 256
+  }
+ ],
+ "layers": [
+  {
+   "name": "Carved wooden shield",
+   "id_colour": "#ff0c0c",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.53
+    },
+    "metal": {
+     "set": true,
+     "flat": 0
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "detail": "wood",
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "Dark leather handgrip",
+   "id_colour": "#5989ff",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.6
+    },
+    "metal": {
+     "set": true,
+     "flat": 0
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  }
+ ]
+}

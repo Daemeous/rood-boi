@@ -1,0 +1,112 @@
+{
+ "format": 2,
+ "model_key": "5604a00ca8",
+ "model_legacy": "86630a51",
+ "palette_key": "4819e5be7e",
+ "pages": [
+  {
+   "label": "m5604a00ca8_p1_c3b7a",
+   "texture_key": "2b4661de45",
+   "w": 256,
+   "h": 256
+  }
+ ],
+ "layers": [
+  {
+   "name": "Hagane head and shaft fittings",
+   "id_colour": "#ff0c0c",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.32
+    },
+    "metal": {
+     "set": true,
+     "flat": 0.4
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "detail": "hagane",
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "Exposed metal on central shaft",
+   "id_colour": "#5989ff",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.32
+    },
+    "metal": {
+     "set": true,
+     "flat": 0.4
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "detail": "hagane",
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "Brown wooden handle",
+   "id_colour": "#a4ff26",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.53
+    },
+    "metal": {
+     "set": true,
+     "flat": 0
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "detail": "wood",
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  }
+ ]
+}

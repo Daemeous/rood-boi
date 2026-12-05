@@ -1,0 +1,174 @@
+{
+ "format": 2,
+ "model_key": "438f112b95",
+ "model_legacy": "c99d31a3",
+ "palette_key": "f033cd62fc",
+ "pages": [
+  {
+   "label": "m438f112b95_p1_c3b7a",
+   "texture_key": "f79b669e6b",
+   "w": 256,
+   "h": 256
+  }
+ ],
+ "layers": [
+  {
+   "name": "Wooden stock and end faces",
+   "id_colour": "#ff0c0c",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.53
+    },
+    "metal": {
+     "set": true,
+     "flat": 0
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "detail": "wood",
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "Damascus limbs and fittings",
+   "id_colour": "#5989ff",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.38
+    },
+    "metal": {
+     "set": true,
+     "flat": 0.4
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "detail": "damascus",
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "Damascus stock bands",
+   "id_colour": "#a4ff26",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.38
+    },
+    "metal": {
+     "set": true,
+     "flat": 0.4
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "detail": "damascus",
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "Dark leather grip",
+   "id_colour": "#d80abf",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.6
+    },
+    "metal": {
+     "set": true,
+     "flat": 0
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "Bowstring",
+   "id_colour": "#4bd8c1",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.88
+    },
+    "metal": {
+     "set": true,
+     "flat": 0
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  }
+ ]
+}

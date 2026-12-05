@@ -825,6 +825,11 @@ std::string copy_scope()
     return "";
 }
 
+const char* origin_name(Origin o)
+{
+    return o == Origin::Shipped ? "shipped" : o == Origin::Yours ? "yours" : o == Origin::YoursOverShipped ? "yours_over_shipped" : "none";
+}
+
 std::string summary()
 {
     Json j = Json::object();
@@ -839,6 +844,7 @@ std::string summary()
         sc.set("label", Json::str(scope_label()));
         sc.set("picture_palette_key", Json::str(S.src.palette_key));
         sc.set("can_copy", Json::boolean_(can_copy_scope()));
+        sc.set("origin", Json::str(origin_name(stack_origin(S.id)))); /* shipped: the repo's stack (an edit makes yours); yours; yours_over_shipped: revert_shipped goes back */
         j.set("scope", sc);
     }
     Json pages = Json::array();
@@ -1035,6 +1041,19 @@ std::string open_stack()
     mask_tick();
     refresh_all();
     return "";
+}
+
+/* Back to the shipped stack: the user's copy is removed and the shipped one opens (the history of the open one goes with the copy). */
+std::string revert_stack()
+{
+    if (!S.open)
+        return "no stack is open";
+    std::string error;
+    if (!revert_to_shipped(S.id, &error))
+        return error;
+    clear_live_all();
+    S = State();
+    return open_stack();
 }
 
 /* Autoload (layers.autoload in studio.json): the summoned model's saved stack opens by itself once its picture has landed; a model without one
@@ -2228,7 +2247,7 @@ std::string rpc(const Json& params, std::string* result)
         op = "list";
     if (op == "list") {
         Json stacks = Json::array();
-        std::vector<std::string> keys = list_stacks();
+        std::vector<std::string> keys = list_stacks(params.get("shipped") && params.get("shipped")->type == Json::Bool && params.get("shipped")->boolean); /* (the shipped ones, hundreds, only when asked) */
         if (S.open && std::find(keys.begin(), keys.end(), S.id) == keys.end())
             keys.push_back(S.id);
         for (const std::string& id : keys) {
@@ -2467,6 +2486,9 @@ std::string rpc(const Json& params, std::string* result)
     } else if (op == "scope_copy") {
         if (std::string e = copy_scope(); !e.empty())
             return e;
+    } else if (op == "revert_shipped") {
+        if (std::string e = revert_stack(); !e.empty())
+            return e;
     } else if (op == "undo" || op == "redo") {
         std::string label;
         if (std::string e = step(op == "redo", &label); !e.empty())
@@ -2474,7 +2496,7 @@ std::string rpc(const Json& params, std::string* result)
         *result = ",\"label\":" + compact(Json::str(label)) + ",\"layers\":" + summary();
         return S.save_error.empty() ? "" : "the edit is made but the stack could not be saved: " + S.save_error;
     } else {
-        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, paint_screen, fill, uv_tris, get_plane, mask_source, view, bake, scope_copy, undo, redo";
+        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, paint_screen, fill, uv_tris, get_plane, mask_source, view, bake, scope_copy, revert_shipped, undo, redo";
     }
     *result = ",\"layers\":" + summary();
     return error;
@@ -3544,9 +3566,11 @@ void panel(bool paint_tools)
     }
     if (S.open) {
         const int n = (int)S.stack.layers.size();
+        const Origin origin = stack_origin(S.id);
         std::string line = "Layers of " + S.id + " (" + std::to_string(n) + (n == 1 ? " layer" : " layers");
+        line += ", " + (origin == Origin::Shipped ? S.src.label_shipped : S.src.label_yours);
         struct stat st;
-        if (stat((stack_dir(S.id) + "/stack.json").c_str(), &st) == 0) {
+        if (origin != Origin::Shipped && stat((stack_dir(S.id) + "/stack.json").c_str(), &st) == 0) {
             time_t t = (time_t)st.st_mtime;
             char when[16] = "";
             if (const struct tm* lt = localtime(&t))
@@ -3554,6 +3578,19 @@ void panel(bool paint_tools)
             line += std::string(", saved ") + when;
         }
         ImGui::TextUnformatted((line + ")").c_str());
+        if (origin == Origin::Shipped && ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", S.src.tip_shipped.c_str());
+        if (origin == Origin::YoursOverShipped) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton(S.src.label_revert.c_str())) {
+                V.message = revert_stack();
+                g_redraw = true;
+                ImGui::PopID();
+                return;
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", S.src.tip_revert.c_str());
+        }
         ImGui::TextDisabled("Scope: %s", scope_label().c_str());
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip(S.scope.empty() ? "This stack and its bake show on every palette of the model (every game material of a weapon)."

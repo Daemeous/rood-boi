@@ -1,0 +1,79 @@
+{
+ "format": 2,
+ "model_key": "07986b4f68",
+ "model_legacy": "a707f61e",
+ "palette_key": "4e7ab92049",
+ "pages": [
+  {
+   "label": "m07986b4f68_p1_c3b7a",
+   "texture_key": "29b0b736e0",
+   "w": 256,
+   "h": 256
+  }
+ ],
+ "layers": [
+  {
+   "name": "Hagane blade, guard and grip fittings",
+   "id_colour": "#ff0c0c",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.32
+    },
+    "metal": {
+     "set": true,
+     "flat": 0.4
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "detail": "hagane",
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "Dark blue leather grip",
+   "id_colour": "#5989ff",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.6
+    },
+    "metal": {
+     "set": true,
+     "flat": 0
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  }
+ ]
+}

@@ -1,0 +1,79 @@
+{
+ "format": 2,
+ "model_key": "9023a74ef6",
+ "model_legacy": "02ca77f3",
+ "palette_key": "33a0c2a4fb",
+ "pages": [
+  {
+   "label": "m9023a74ef6_p1_c3b7a",
+   "texture_key": "abc99a44a6",
+   "w": 256,
+   "h": 256
+  }
+ ],
+ "layers": [
+  {
+   "name": "Silver head and spikes",
+   "id_colour": "#ff0c0c",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.22
+    },
+    "metal": {
+     "set": true,
+     "flat": 0.4
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "Wooden haft and end",
+   "id_colour": "#5989ff",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.53
+    },
+    "metal": {
+     "set": true,
+     "flat": 0
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "detail": "wood",
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  }
+ ]
+}

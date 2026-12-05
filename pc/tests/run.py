@@ -874,6 +874,10 @@ def suites(args, mode="egl"):
                       "shows on every material, and Copy to this material makes the material's own stack and leaves the old files byte for byte",
                  sources=[TESTS / "studio_layers_palette_test.py", ROOT / "pc/src/studio_layers.cpp", ROOT / "pc/src/material_stack_io.cpp",
                           ROOT / "pc/src/materials.cpp", ROOT / "pc/src/emissive.cpp", ROOT / "pc/src/studio.cpp"]),
+              Suite("shipped_stacks", [PY, str(TESTS / "shipped_stacks_test.py")], 1500,
+                 note="the layer stacks that ship with the weapon materials open in the game's studio as shipped, re-bake to the shipped maps' pixels (one weapon of each "
+                      "game material), an edit makes the user's copy and leaves the shipped files as they were, and revert removes the copy",
+                 sources=[TESTS / "shipped_stacks_test.py", ROOT / "pc/src/studio_layers.cpp", ROOT / "pc/src/material_stack_io.cpp", ROOT / "pc/tools/weapon_materials.py"]),
               Suite("material_detail_smoke", [PY, str(TESTS / "material_detail_smoke.py")], 900,
                  note="material detail (a TextureCan tile's normal and roughness on a weapon layer's binding, a synthetic tile in a temp cache): "
                       "material_detail 0, strength 0 and a cache without the tile give the off frame; on changes the picture only inside the bound "

@@ -48,7 +48,7 @@ def main():
     cat = work / "catalog_user.json"
     (work / "settings.cfg").write_text("aspect 4:3\nui_menus 0\nlight_animation 0\ndust 0\naa off\nskip_intro 1\n")
     env = {"ROOD_WINDOW": "960x720", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_GI": "0", "ROOD_STUDIO": str(work / "studio.json"),
-           "ROOD_CARD1": str(work / "no-card.mcd"), "ROOD_PAINT_STACKS": str(stacks), "ROOD_MATERIALS": str(maps),
+           "ROOD_CARD1": str(work / "no-card.mcd"), "ROOD_PAINT_STACKS": str(stacks), "ROOD_SHIPPED_STACKS": str(stacks.parent / "no-shipped-stacks"), "ROOD_MATERIALS": str(maps),
            "ROOD_MATERIAL_CATALOG_USER": str(cat), "ROOD_LIGHTS": str(work / "lights"),
            "ROOD_PAINT_PRESETS_USER": str(work / "no-user-presets.json"), "ROOD_MODEL_ALIASES": str(work / "no-aliases.json")}
     failures = []

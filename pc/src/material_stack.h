@@ -114,12 +114,19 @@ float blend(Blend b, Attr a, float below, float value);
  * one palette "<model key>-c<palette key>" (stack_id). */
 std::string stack_dir(const std::string& id);
 std::string stack_id(const std::string& model_key, const std::string& palette_key);
+/* Shipped stacks: <ROOD_SHIPPED_STACKS, else $ROOD_MATERIALS_SHIPPED or pc/assets/materials, then /stacks>/<stack id>/, the same files as a user stack (pc/tools/weapon_materials.py ship writes them).
+ * load() reads the user's stack when there is one, else the shipped one; save() only ever writes the user's (stack_dir): editing a shipped stack makes a user copy. */
+std::string shipped_stack_dir(const std::string& id);
+enum class Origin { None, Shipped, Yours, YoursOverShipped };
+Origin stack_origin(const std::string& id);
+/* Removes the user's copy of a stack that has a shipped one (the shipped stack opens again); false (and `error`) when there is none to go back to. */
+bool revert_to_shipped(const std::string& id, std::string* error);
 /* stack.json (format 2; format 1, the stacks made before Vary by texture, loads with no variation) and one PNG per plane. Every file is written under a .tmp name first and renamed into place
  * after all of them were written, stack.json last: a failed save leaves the previous stack as it was. */
 bool save(const Stack& s, std::string* error);
 bool load(const std::string& id, Stack* out, std::string* error);
-/* The stack ids that have a stack.json, sorted. */
-std::vector<std::string> list_stacks();
+/* The stack ids that have a stack.json, the user's and (with_shipped) the shipped ones, sorted. */
+std::vector<std::string> list_stacks(bool with_shipped = true);
 
 /* Names in the file. */
 const char* blend_name(Blend b);

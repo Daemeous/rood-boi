@@ -86,7 +86,7 @@ def main():
     common = {"ROOD_LIGHTS": str(work / "lights"), "ROOD_PAINT_PRESETS_USER": str(work / "no-user-presets.json"),
               "ROOD_MODEL_ALIASES": str(work / "no-aliases.json")}
     env = {"ROOD_WINDOW": "960x720", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_GI": "0", "ROOD_STUDIO": str(work / "studio.json"),
-           "ROOD_CARD1": str(work / "no-card.mcd"), "ROOD_PAINT_STACKS": str(stacks), "ROOD_MATERIALS": str(maps_a),
+           "ROOD_CARD1": str(work / "no-card.mcd"), "ROOD_PAINT_STACKS": str(stacks), "ROOD_SHIPPED_STACKS": str(stacks.parent / "no-shipped-stacks"), "ROOD_MATERIALS": str(maps_a),
            "ROOD_MATERIAL_CATALOG_USER": str(cat_a), **common}
     failures = []
 

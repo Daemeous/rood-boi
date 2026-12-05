@@ -5,7 +5,8 @@
 
 Each PATH (repository-relative) under pc/assets/materials/ must be
 <texture key>/<channel>.png, or <texture key>/@<object>/<channel>.png for an
-object's own map (a weapon's, `@m<model key>-c<palette key>`): a 10-hex-digit
+object's own map (a weapon's, `@m<model key>-c<palette key>`), or a plane of a shipped layer stack
+(stacks/<model key>-c<palette key>/<plane>.png, plane_problem): a 10-hex-digit
 content key, a channel from the
 allowed list (pc/src/materials.cpp known_channel), and a single-channel PNG
 (emissive_rgb: an RGB PNG; grayscale, 8 bits or fewer per texel, at most 256 x 256: a hand-made map
@@ -22,6 +23,7 @@ import sys
 
 ALLOWED = {"emissive", "emissive_rgb", "roughness", "height", "metal", "detail", "detail_cover"}
 PATTERN = re.compile(r"^pc/assets/materials/([0-9a-f]{10})/(?:@([0-9a-fgmp+-]{1,120})/)?([a-z0-9_]+)\.png$")
+STACK_PATTERN = re.compile(r"^pc/assets/materials/stacks/[0-9a-f]{10}(?:-c[0-9a-f]{10})?/(?:base|L[0-9]{1,3})_m[0-9a-f]{10}_p[0-9]{1,2}_c[0-9a-f]{1,10}_[a-z_]+\.png$")
 
 
 def read(path, rev):
@@ -30,7 +32,25 @@ def read(path, rev):
     return pathlib.Path(path).read_bytes()
 
 
+def plane_problem(path, data):
+    """A plane of a shipped layer stack (pc/assets/materials/stacks/<model key>[-c<palette key>]/<plane>.png): a mask, a painted value or a base value of
+    the stack, derived by the layer tool; single-channel (the base glow colour, base_*_emissive_rgb: RGB), 8 bits, at most 256 x 256."""
+    m = STACK_PATTERN.match(path)
+    if not m:
+        return "not pc/assets/materials/stacks/<model key>[-c<palette key>]/<plane>.png"
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        return "not a PNG"
+    width, height, depth, colour = struct.unpack(">IIBB", data[16:26])
+    if colour != (2 if path.endswith("_emissive_rgb.png") else 0) or depth != 8:
+        return "a stack plane is an 8-bit grayscale PNG (RGB for the glow colour)"
+    if not (0 < width <= 256 and 0 < height <= 256):
+        return f"{width} x {height} (a texture's box is at most 256 x 256)"
+    return None
+
+
 def problem(path, data):
+    if path.startswith("pc/assets/materials/stacks/"):
+        return plane_problem(path, data)
     m = PATTERN.match(path)
     if not m:
         return "not pc/assets/materials/<10-hex-digit texture key>/[@<object>/]<channel>.png"

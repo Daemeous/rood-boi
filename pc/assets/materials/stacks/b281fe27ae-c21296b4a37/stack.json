@@ -1,0 +1,48 @@
+{
+ "format": 2,
+ "model_key": "b281fe27ae",
+ "model_legacy": "76c8b122",
+ "palette_key": "21296b4a37",
+ "pages": [
+  {
+   "label": "mb281fe27ae_p1_c3b7a",
+   "texture_key": "a4e937b7af",
+   "w": 256,
+   "h": 256
+  }
+ ],
+ "layers": [
+  {
+   "name": "Damascus blade and metal fittings",
+   "id_colour": "#ff0c0c",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.38
+    },
+    "metal": {
+     "set": true,
+     "flat": 0.4
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "detail": "damascus",
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  }
+ ]
+}

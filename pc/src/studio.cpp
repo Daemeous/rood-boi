@@ -2825,6 +2825,10 @@ bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
             if (c.type == Json::String && c.string.size() == 7 && c.string[0] == '#')
                 out->palette.push_back((uint32_t)strtoul(c.string.c_str() + 1, nullptr, 16));
     out->undo_limit = (int)num("layers.undo_limit", 200);
+    for (auto [path, field] : { std::pair<const char*, std::string*>{ "layers.labels.shipped", &out->label_shipped }, { "layers.labels.yours", &out->label_yours },
+                                { "layers.labels.revert", &out->label_revert }, { "layers.labels.shipped_tip", &out->tip_shipped }, { "layers.labels.revert_tip", &out->tip_revert } })
+        if (const Json* j = at(path); j && j->type == Json::String)
+            *field = j->string;
     out->brush_max_size = num("layers.brush.max_size", 64), out->view_zoom_step = num("layers.view.zoom_step", 1.2f), out->view_max_zoom = num("layers.view.max_zoom", 48);
     out->view_split_min = num("layers.view.split_min", 0.2f), out->view_split_max = num("layers.view.split_max", 0.8f), out->view_fit = num("layers.view.fit", 0.92f);
     out->view_grid_zoom = num("layers.view.grid_zoom", 8), out->view_split = num("layers.view.split", 0.5f), out->view_mask_alpha = num("layers.view.mask_alpha", 0.55f);

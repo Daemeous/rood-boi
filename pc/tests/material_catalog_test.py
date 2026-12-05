@@ -146,6 +146,34 @@ def check_weapon_materials(entries, guard, actors=()):
         assert a.ndim == 2 and (path.name == "detail_cover.png" or len(np.unique(a)) <= 12), (rel, "a map with the texture's brightness in it")  # a few layers' values, not a grey copy of the art
 
 
+def check_shipped_stacks(entries, guard):
+    """The layer stacks that ship with the weapon materials (pc/assets/materials/stacks/<model key>-c<palette key>/, weapon_materials.py ship): one for each
+    weapon entry's model and palette, in the studio's own file format, every plane a derived mask or value (single-channel, passes the maps' guard)."""
+    root = ROOT / "pc/assets/materials/stacks"
+    wanted = {f"{e['object']['models'][0]}-c{e['match']['clut']}" for e in entries}
+    have = {p.name for p in root.iterdir()}
+    assert have == wanted, (sorted(have - wanted)[:3], sorted(wanted - have)[:3])
+    for folder in sorted(root.iterdir()):
+        names = {p.name for p in folder.iterdir()}
+        assert "stack.json" in names and all(n == "stack.json" or n.endswith(".png") for n in names), folder.name
+        j = json.loads((folder / "stack.json").read_text())
+        assert j["format"] == 2 and f"{j['model_key']}-c{j['palette_key']}" == folder.name, folder.name
+        for pg in j["pages"]:
+            for attr in ("roughness", "metal", "height", "emissive", "emissive_rgb"):
+                assert f"base_{pg['label']}_{attr}.png" in names, (folder.name, attr)
+            assert 1 <= pg["w"] <= 256 and 1 <= pg["h"] <= 256
+        assert j["layers"], folder.name
+        for n in names - {"stack.json"}:
+            rel = (folder / n).relative_to(ROOT).as_posix()
+            data = (folder / n).read_bytes()
+            assert guard.problem(rel, data) is None, (rel, guard.problem(rel, data))
+            assert not any(c in data for c in (b"tEXt", b"iTXt", b"zTXt", b"iCCP")), rel
+    assert guard.problem("pc/assets/materials/stacks/0123456789-c0123456789/L0_m0123456789_p1_c3b7a_mask.png", b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sIIBB", 13, b"IHDR", 31, 31, 8, 0)) is None
+    assert guard.problem("pc/assets/materials/stacks/0123456789-c0123456789/L0_m0123456789_p1_c3b7a_mask.png", b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sIIBB", 13, b"IHDR", 31, 31, 8, 2)) is not None
+    assert guard.problem("pc/assets/materials/stacks/0123456789-c0123456789/art.png", b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sIIBB", 13, b"IHDR", 31, 31, 8, 0)) is not None
+    print(f"shipped stacks: {len(have)} layer stacks, one for each weapon entry's model and palette")
+
+
 def main():
     check_game_presets()
     assert scope_ok({"room": [29, 3]}) and scope_ok({"rooms": [[29, 3], [40, 13]]})
@@ -204,6 +232,7 @@ def main():
     assert len(by_model) == len(picks), (len(by_model), picks)  # each pick resolves to its own model key: the golems' shared mesh in three palettes has three
     assert len({(e["match"]["key"], e["object"]["models"][0]) for e in actors}) == len(actors)  # and no two entries answer one texture of one model
     check_weapon_materials(weapons, guard, actors)
+    check_shipped_stacks(weapons, guard)
     for preset in data["presets"].values():
         assert all(0 <= preset[k] <= 1 for k in ("roughness", "specular", "metal"))
     # Relief fields (entries and presets): auto_height a boolean, bump a multiplier in [0, 4].

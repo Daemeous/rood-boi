@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <algorithm>
 #include <filesystem>
 #include <random>
 #include <string>
@@ -380,7 +381,8 @@ static std::string temp_root()
     if (root.empty()) {
         root = (fs::temp_directory_path() / ("material_stack_test_" + std::to_string(rand()) + "_" + std::to_string((long)&root))).string();
         fs::create_directories(root);
-        setenv("ROOD_PAINT_STACKS", root.c_str(), 1);
+        setenv("ROOD_PAINT_STACKS", (root + "/user").c_str(), 1);
+        setenv("ROOD_SHIPPED_STACKS", (root + "/shipped").c_str(), 1); /* (shipped stacks: <that>/<id>/) */
     }
     return root;
 }
@@ -623,6 +625,67 @@ static void generated_mask_multiplies_paint_and_keeps_the_recipe()
     puts("generated mask: paint multiplies source; save/load preserves paint and recipe");
 }
 
+/* A shipped stack opens when the user has none; the user's wins; save writes the user's folder only; revert removes the user's copy. */
+static void shipped_stacks_load_order()
+{
+    temp_root();
+    Stack shipped = rich_stack();
+    shipped.model_key = "aaaaaaaaaa", shipped.palette_key = "bbbbbbbbbb";
+    const std::string id = stack_id(shipped.model_key, shipped.palette_key);
+    /* (the shipped file is a stack saved into the shipped tree: the same files) */
+    const std::string user_root = getenv("ROOD_PAINT_STACKS");
+    setenv("ROOD_PAINT_STACKS", (std::string(getenv("ROOD_SHIPPED_STACKS"))).c_str(), 1);
+    std::string error;
+    assert(save(shipped, &error));
+    setenv("ROOD_PAINT_STACKS", user_root.c_str(), 1);
+    assert(shipped_stack_dir(id) == std::string(getenv("ROOD_SHIPPED_STACKS")) + "/" + id + "/");
+    assert(stack_origin(id) == Origin::Shipped);
+    auto keys = list_stacks();
+    assert(std::find(keys.begin(), keys.end(), id) != keys.end());
+    Stack got;
+    assert(load(id, &got, &error) && same_stack(shipped, got));
+    assert(!revert_to_shipped(id, &error) && !error.empty()); /* (no user copy: nothing to go back to) */
+    assert(stack_origin("cccccccccc") == Origin::None);
+
+    /* an edit saves into the user's folder; the shipped files are what they were */
+    std::string before;
+    {
+        FILE* f = fopen((shipped_stack_dir(id) + "stack.json").c_str(), "rb");
+        assert(f);
+        char buf[4096];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof buf, f)) > 0)
+            before.append(buf, n);
+        fclose(f);
+    }
+    Stack edited = got;
+    edited.layers.pop_back();
+    assert(save(edited, &error));
+    assert(fs::exists(stack_dir(id) + "stack.json") && stack_origin(id) == Origin::YoursOverShipped);
+    std::string after;
+    {
+        FILE* f = fopen((shipped_stack_dir(id) + "stack.json").c_str(), "rb");
+        assert(f);
+        char buf[4096];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof buf, f)) > 0)
+            after.append(buf, n);
+        fclose(f);
+    }
+    assert(before == after);
+    Stack again;
+    assert(load(id, &again, &error) && same_stack(edited, again) && !same_stack(shipped, again));
+    keys = list_stacks();
+    assert(std::count(keys.begin(), keys.end(), id) == 1);
+
+    /* revert: the user's copy goes, the shipped stack opens again */
+    assert(revert_to_shipped(id, &error));
+    assert(!fs::exists(stack_dir(id)) && stack_origin(id) == Origin::Shipped);
+    Stack reverted;
+    assert(load(id, &reverted, &error) && same_stack(shipped, reverted));
+    fs::remove_all(std::string(getenv("ROOD_SHIPPED_STACKS")));
+}
+
 int main()
 {
     detail_ownership();
@@ -640,6 +703,7 @@ int main()
     save_is_atomic();
     reads_png_made_elsewhere();
     generated_mask_multiplies_paint_and_keeps_the_recipe();
+    shipped_stacks_load_order();
     if (!temp_root().empty())
         fs::remove_all(temp_root());
     printf("material_stack_test: ok\n");

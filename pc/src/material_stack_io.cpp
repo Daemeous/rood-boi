@@ -138,6 +138,49 @@ std::string stack_dir(const std::string& model_key)
     return root + "/" + model_key + "/";
 }
 
+std::string shipped_stack_dir(const std::string& id)
+{
+    const char* e = getenv("ROOD_SHIPPED_STACKS");
+    if (e && *e)
+        return std::string(e) + "/" + id + "/";
+    const char* m = getenv("ROOD_MATERIALS_SHIPPED");
+    return std::string(m && *m ? m : "pc/assets/materials") + "/stacks/" + id + "/";
+}
+
+static std::string shipped_root()
+{
+    std::string d = shipped_stack_dir("x");
+    return d.substr(0, d.size() - 2);
+}
+
+static bool has_stack(const std::string& dir)
+{
+    std::error_code ec;
+    return fs::exists(dir + "stack.json", ec);
+}
+
+Origin stack_origin(const std::string& id)
+{
+    if (!safe_name(id))
+        return Origin::None;
+    if (has_stack(stack_dir(id)))
+        return has_stack(shipped_stack_dir(id)) ? Origin::YoursOverShipped : Origin::Yours;
+    return has_stack(shipped_stack_dir(id)) ? Origin::Shipped : Origin::None;
+}
+
+bool revert_to_shipped(const std::string& id, std::string* error)
+{
+    std::string scratch;
+    std::string& err = error ? *error : scratch;
+    if (stack_origin(id) != Origin::YoursOverShipped)
+        return err = "stack " + id + " has no shipped one to go back to", false;
+    std::error_code ec;
+    fs::remove_all(stack_dir(id), ec);
+    if (ec)
+        return err = "cannot remove " + stack_dir(id) + ": " + ec.message(), false;
+    return true;
+}
+
 static std::string stacks_root()
 {
     std::string d = stack_dir("x");
@@ -287,7 +330,8 @@ bool load(const std::string& model_key, Stack* out, std::string* error)
     std::string& err = error ? *error : scratch;
     if (!safe_name(model_key))
         return err = "bad model key", false;
-    std::string dir = stack_dir(model_key), text;
+    /* (the user's stack when there is one, else the shipped one) */
+    std::string dir = has_stack(stack_dir(model_key)) ? stack_dir(model_key) : shipped_stack_dir(model_key), text;
     if (!read_file(dir + "stack.json", &text))
         return err = "no stack for model " + model_key + " (" + dir + "stack.json)", false;
     Json root;
@@ -410,14 +454,16 @@ bool load(const std::string& model_key, Stack* out, std::string* error)
     return true;
 }
 
-std::vector<std::string> list_stacks()
+std::vector<std::string> list_stacks(bool with_shipped)
 {
-    std::vector<std::string> keys;
+    std::set<std::string> found;
     std::error_code ec;
-    for (auto& e : fs::directory_iterator(stacks_root(), ec))
-        if (e.is_directory(ec) && fs::exists(e.path() / "stack.json", ec))
-            keys.push_back(e.path().filename().string());
-    std::sort(keys.begin(), keys.end());
+    for (const std::string& root : { stacks_root(), with_shipped ? shipped_root() : std::string() })
+        if (!root.empty())
+            for (auto& e : fs::directory_iterator(root, ec))
+                if (e.is_directory(ec) && fs::exists(e.path() / "stack.json", ec))
+                    found.insert(e.path().filename().string());
+    std::vector<std::string> keys(found.begin(), found.end());
     return keys;
 }
 

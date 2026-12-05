@@ -1,0 +1,18 @@
+{
+ "weapon 96 in Wood": [],
+ "weapon 1 in Bronze": [],
+ "weapon 2 in Iron": [],
+ "weapon 3 in Hagane": [],
+ "weapon 4 in Silver": [
+  "805fe2e4b9/@m6edfdee0bf-ceddb45d5fe/metal.png",
+  "805fe2e4b9/@m6edfdee0bf-ceddb45d5fe/roughness.png",
+  "d4c737af0e/@m6edfdee0bf-ceddb45d5fe/metal.png",
+  "d4c737af0e/@m6edfdee0bf-ceddb45d5fe/roughness.png",
+  "e414cfaacb/@m6edfdee0bf-ceddb45d5fe/metal.png",
+  "e414cfaacb/@m6edfdee0bf-ceddb45d5fe/roughness.png"
+ ],
+ "weapon 5 in Damascus": [
+  "6c3e7c46cb/@m441088c387-c32545c373c/metal.png",
+  "6c3e7c46cb/@m441088c387-c32545c373c/roughness.png"
+ ]
+}

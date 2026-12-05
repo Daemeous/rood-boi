@@ -87,7 +87,7 @@ def main():
     (work / "settings.cfg").write_text("aspect 4:3\nui_menus 0\nlight_animation 0\ndust 0\naa off\nskip_intro 1\n")
     env = {"ROOD_WINDOW": "960x720", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_GI": "0", "ROOD_LIGHTS": str(work / "lights"),
            "ROOD_STUDIO": str(work / "studio.json"), "ROOD_CARD1": str(work / "no-card.mcd"),
-           "ROOD_MATERIAL_CATALOG_USER": str(work / "material_catalog_user.json"), "ROOD_PAINT_STACKS": str(stacks)}
+           "ROOD_MATERIAL_CATALOG_USER": str(work / "material_catalog_user.json"), "ROOD_PAINT_STACKS": str(stacks), "ROOD_SHIPPED_STACKS": str(stacks.parent / "no-shipped-stacks")}
     old_binary = rood_rpc.BINARY
     rood_rpc.BINARY = binary
     g = Game.launch(fast=True, log=args.out / "app.log", extra_env=env)

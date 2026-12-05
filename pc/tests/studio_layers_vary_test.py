@@ -67,7 +67,7 @@ def main():
     user_presets = work / "user-presets.json"
     user_presets.write_text(json.dumps({"presets": [{"id": "flat_test", "name": "Flat test", "colour": "#123456", "metal": 0.7, "roughness": 0.4}]}))
     env = {"ROOD_WINDOW": "960x720", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_GI": "0", "ROOD_STUDIO": str(work / "studio.json"),
-           "ROOD_STUDIO_NAMES": str(work / "no-names.json"), "ROOD_CARD1": str(work / "no-card.mcd"), "ROOD_PAINT_STACKS": str(stacks),
+           "ROOD_STUDIO_NAMES": str(work / "no-names.json"), "ROOD_CARD1": str(work / "no-card.mcd"), "ROOD_PAINT_STACKS": str(stacks), "ROOD_SHIPPED_STACKS": str(stacks.parent / "no-shipped-stacks"),
            "ROOD_MATERIALS": str(maps), "ROOD_MATERIAL_CATALOG_USER": str(work / "catalog_user.json"), "ROOD_LIGHTS": str(work / "lights"),
            "ROOD_PAINT_PRESETS_USER": str(user_presets), "ROOD_MODEL_ALIASES": str(work / "no-aliases.json")}
     failures = []

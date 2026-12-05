@@ -200,7 +200,7 @@ class Studio:
     def start(self):
         w = self.work
         env = {"ROOD_WINDOW": "1280x720", "ROOD_SETTINGS": str(w / "settings.cfg"), "ROOD_GI": "0", "ROOD_STUDIO": str(w / "studio.json"),
-               "ROOD_CARD1": str(w / "no-card.mcd"), "ROOD_PAINT_STACKS": str(self.stacks), "ROOD_MATERIALS": str(self.maps),
+               "ROOD_CARD1": str(w / "no-card.mcd"), "ROOD_PAINT_STACKS": str(self.stacks), "ROOD_SHIPPED_STACKS": str(w / "no-shipped-stacks"), "ROOD_MATERIALS": str(self.maps),
                "ROOD_MATERIAL_CATALOG_USER": str(self.catalog), "ROOD_LIGHTS": str(w / "lights"),
                "ROOD_PAINT_PRESETS_USER": str(w / "no-user-presets.json"), "ROOD_MODEL_ALIASES": str(w / "no-aliases.json"),
                "ROOD_STUDIO_NAMES": str(w / "no-names.json")}

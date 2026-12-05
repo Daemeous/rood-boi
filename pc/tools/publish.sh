@@ -74,7 +74,7 @@ else
     # No binaries or media: the repo ships code and data files only.
     # Vendored, licensed fonts are the only binaries allowed, and hand-made
     # material maps (pc/docs/Materials.md), which must pass their own check.
-    maps='^pc/assets/materials/[^/]+/(@[^/]+/)?[^/]+\.png$'
+    maps='^pc/assets/materials/([^/]+/(@[^/]+/)?[^/]+|stacks/[^/]+/[^/]+)\.png$'
     allow="^pc/third_party/fonts/[^/]+/[^/]+\.(ttf|otf)$|$maps"
     bins=$(git diff --no-renames --numstat public main | awk '$1=="-"{print $3}' | grep -vE "$allow" || true)
     media=$(git diff --no-renames --name-only --diff-filter=AM public main |

@@ -5,10 +5,12 @@ pc/tools/material_agent.py and shipped as catalog entries and derived metal and 
     weapon_materials.py table                     derive pc/assets/materials/weapon_materials.json from the disc: the materials each weapon exists in
     weapon_materials.py plan WORK                 list the weapons (rood-studio) and write WORK/plan.json: one pair for each weapon and the materials the table gives it
     weapon_materials.py run WORK [--only TEXT]    inputs, ask (Codex, in parallel), apply --flat --no-glow --fill, sheet for every pair not done; stops and resumes
+    weapon_materials.py regame DIR/work           adds the entries and maps the game's own bake of the shipped stacks (shipped_stacks_test.py --all) has and the shipped pair lacks
     weapon_materials.py contact WORK [--per N]    contact sheets (before / after, N weapons each) into WORK/contact/
     weapon_materials.py keys WORK                 the palette key the GAME gives each pair (one game, its studio; ingame_keys.json): the standalone studio's differ
     weapon_materials.py ship WORK                 writes the baked entries and maps of the done pairs into pc/assets/materials (catalog.json and the
-                                                  <texture key>/@m<model key>-c<palette key>/{metal,roughness}.png folders), replacing the previous ones
+                                                  <texture key>/@m<model key>-c<palette key>/{metal,roughness}.png folders) and the layer stack of each pair
+                                                  (stacks/<model key>-c<palette key>/, pc/src/material_stack_io.cpp's format: the studio opens it), replacing the previous ones
 
 What ships is a flat bake: every layer's metal and roughness are one value (the preset's, capped at max_metal, or a hint's), so a map holds a layer's mask
 times a value and never the texture's brightness (a preset's `vary` would; `apply --flat` takes it away). No colour, no texture and no glow ships.
@@ -21,6 +23,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -31,6 +34,7 @@ TOOLS = ROOT / "pc/tools"
 TOOL = TOOLS / "material_agent.py"
 MATERIALS = ["Wood", "Leather", "Bronze", "Iron", "Hagane", "Silver", "Damascus"]
 SHIPPED = ROOT / "pc/assets/materials"
+STACKS = SHIPPED / "stacks"  # the editable layer stacks the maps were baked from: <model key>-c<palette key>/ (stack.json and its planes), the studio's own file format
 WHERE = "weapon_materials"  # the `where` of every shipped entry: how ship finds its own again
 CORES = os.environ.get("ROOD_AGENT_CORES", "10-13")
 TABLE = SHIPPED / "weapon_materials.json"
@@ -60,7 +64,6 @@ def clean_base(work):
     """The shipped materials without the weapons' (their `@m` folders and `weapon_materials` entries), in WORK/_base: the environment the studio takes as the game's
     own materials while a pair is baked. A bake writes only what differs from that base, so baking over the shipped weapon maps would leave out every map that
     already equals them, and `ship` (which replaces the shipped weapons with what is baked) would lose it."""
-    import shutil
     base = pathlib.Path(work) / "_base"
     shutil.rmtree(base, ignore_errors=True)
     shutil.copytree(SHIPPED, base, ignore=shutil.ignore_patterns("@m*"))
@@ -300,7 +303,6 @@ def cmd_run(args):
 def cmd_keys(args):
     """The palette key of every pair as the game's own studio reports it (its picture palette: the game loads a weapon's palette itself, and the keys
     of rood-studio's native loader are other ones, so entries keyed by them would never match a weapon in the game): one game process, WORK/ingame_keys.json."""
-    import shutil
     import tempfile
     sys.path.insert(0, str(TOOLS))
     sys.path.insert(0, str(ROOT / "pc/tests"))
@@ -318,7 +320,7 @@ def cmd_keys(args):
     card = tmp / "c.mcd"
     shutil.copyfile(ROOT / "pc/build/test-card1.mcd", card)
     env = {"ROOD_MATERIALS": str(tmp / "m"), "ROOD_MATERIAL_CATALOG_USER": str(tmp / "uc.json"), "ROOD_LIGHTS": str(tmp / "l"), "ROOD_STUDIO": str(tmp / "st.json"),
-           "ROOD_SETTINGS": str(tmp / "s.cfg"), "ROOD_WINDOW": "640x480", "ROOD_GI": "0", "ROOD_PAINT_STACKS": str(tmp / "stacks")}
+           "ROOD_SETTINGS": str(tmp / "s.cfg"), "ROOD_WINDOW": "640x480", "ROOD_GI": "0", "ROOD_PAINT_STACKS": str(tmp / "stacks"), "ROOD_SHIPPED_STACKS": str(tmp / "no-shipped-stacks")}
     game = checkpoints.launch_at("save_room", card=card, fast=True, log=tmp / "game.log", extra_env=env)
 
     def studio(**kw):
@@ -379,6 +381,30 @@ def entry_line(e):
     return "    " + json.dumps(out, separators=(", ", ": "))
 
 
+def stack_files(stacks_dir, palette):
+    """The files of the one stack under `stacks_dir` as the game's studio will find it: keyed by the game's palette key `palette` (stack.json's palette_key; the
+    standalone studio's differs), every plane a minimal PNG of the same pixels (the studio's own encoder stores them uncompressed: 30 files of 64 KB for a flat one)."""
+    import io
+    from PIL import Image
+    folders = [d for d in stacks_dir.iterdir() if (d / "stack.json").exists()]
+    assert len(folders) == 1, (stacks_dir, folders)
+    out = {}
+    for f in sorted(folders[0].iterdir()):
+        if f.name == "stack.json":
+            j = json.loads(f.read_text())
+            j["palette_key"] = palette
+            out[f.name] = (json.dumps(j, indent=1) + "\n").encode()
+        elif f.suffix == ".png":
+            im = Image.open(f)
+            im.load()
+            buf = io.BytesIO()
+            Image.frombytes(im.mode, im.size, im.tobytes()).save(buf, "PNG", optimize=True, compress_level=9)
+            out[f.name] = buf.getvalue()
+        else:
+            raise SystemExit(f"{f}: not a stack file")
+    return out
+
+
 PRIORITY = ["Bronze", "Iron", "Hagane", "Silver", "Damascus", "Wood", "Leather"]  # two materials of a weapon with one palette: the metal's look is kept
 
 
@@ -387,6 +413,7 @@ def cmd_ship(args):
     plan = json.loads((work / "plan.json").read_text())
     keys = json.loads((work / "ingame_keys.json").read_text())
     entries, maps, seen, skipped, unkeyed = [], {}, {}, [], []
+    stacks = {}  # stack id -> {file name: bytes}
     for pr in sorted(plan["pairs"], key=lambda p: (p["weapon_id"], PRIORITY.index(p["material"]))):
         if pr["state"] != "done":
             continue
@@ -404,6 +431,9 @@ def cmd_ship(args):
                 skipped.append((pr["slug"], e["id"], seen[e["id"]]))
                 continue
             seen[e["id"]] = pr["slug"]
+            sid = f"{e['object']['models'][0]}-c{clut}"
+            if sid not in stacks:
+                stacks[sid] = stack_files(stg / "stacks", clut)
             entries.append((pr["weapon_id"], MATERIALS.index(pr["material"]), e))
             folder = f"@m{e['object']['models'][0]}-c{clut}"
             for name in ("metal", "roughness"):
@@ -423,6 +453,11 @@ def cmd_ship(args):
     for path, data in maps.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
+    shutil.rmtree(STACKS, ignore_errors=True)
+    for sid, files in stacks.items():
+        (STACKS / sid).mkdir(parents=True)
+        for name, data in files.items():
+            (STACKS / sid / name).write_bytes(data)
     # the catalog: the hand-made entries as they are, then ours one a line
     catalog = SHIPPED / "catalog.json"
     text = catalog.read_text()
@@ -434,7 +469,49 @@ def cmd_ship(args):
     catalog.write_text(head + "\n" + body + "\n  ]\n}\n")
     json.loads(catalog.read_text())
     size = sum(len(d) for d in maps.values())
+    stack_size = sum(len(d) for f in stacks.values() for d in f.values())
+    print(f"{len(stacks)} layer stacks ({sum(len(f) for f in stacks.values())} files, {stack_size} bytes)")
     print(f"{len(entries)} entries, {len(maps)} maps ({size} bytes; {removed} old maps replaced), {len(skipped)} entries of a shared palette left to the first pair, {len(unkeyed)} pairs without a game key {unkeyed[:5]}")
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------------------------- regame
+
+def cmd_regame(args):
+    """Adds the entries and maps the GAME's studio makes and the shipped ones lack. rood-studio and the game cut some small textures of a model in other boxes (another
+    size, so another content key), and a bake makes the boxes its process has seen drawn; so a shipped pair can lack a texture the game draws. Bake every shipped stack in
+    the game (`shipped_stacks_test.py --all --out DIR`), then `regame DIR/work`: every entry of the game's bake (DIR/work/uc.json) the pair has not gets its entry and its
+    maps (DIR/work/maps), written as `ship` writes them (a map that is the default is no file). What was shipped stays, its pixels the same (the test says so)."""
+    work = pathlib.Path(args.work)
+    baked = json.loads((work / "uc.json").read_text())["entries"]
+    catalog = SHIPPED / "catalog.json"
+    text = catalog.read_text()
+    cut = text.find('    {"id": "PT-')
+    head = text[:cut].rstrip("\n")
+    old = [json.loads(line.strip().rstrip(",")) for line in text[cut:].splitlines() if line.strip().startswith('{"id": "PT-')]
+    by_pair = {}
+    for e in old:
+        by_pair.setdefault((e["object"]["models"][0], e["match"]["clut"]), []).append(e)
+    have = {e["id"] for e in old}
+    added, maps = 0, {}
+    for e in baked:
+        pair = (e["object"]["models"][0], e["match"]["clut"])
+        if pair not in by_pair or not e["id"].startswith("PT-") or e["id"] in have:
+            continue
+        by_pair[pair].append({**e, "where": WHERE})
+        added += 1
+        for name in ("metal", "roughness"):
+            src = work / "maps" / e["match"]["key"] / f"@m{pair[0]}-c{pair[1]}" / f"{name}.png"
+            if src.exists() and (data := map_bytes(src)) is not None:
+                maps[SHIPPED / e["match"]["key"] / f"@m{pair[0]}-c{pair[1]}" / f"{name}.png"] = data
+    for path, data in maps.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    head = head if head.endswith(",") else head + ","
+    entries = [e for es in by_pair.values() for e in sorted(es, key=lambda e: e["id"])]
+    catalog.write_text(head + "\n" + ",\n".join(entry_line(e) for e in entries) + "\n  ]\n}\n")
+    json.loads(catalog.read_text())
+    print(f"{len(by_pair)} pairs: {added} entries added ({len(old)} -> {len(entries)}), {len(maps)} maps ({sum(len(d) for d in maps.values())} bytes)")
     return 0
 
 
@@ -502,6 +579,9 @@ def main():
     p = sub.add_parser("keys")
     p.add_argument("work")
     p.set_defaults(fn=cmd_keys)
+    p = sub.add_parser("regame")
+    p.add_argument("work", help="DIR/work of a `shipped_stacks_test.py --all --out DIR` run")
+    p.set_defaults(fn=cmd_regame)
     p = sub.add_parser("contact")
     p.add_argument("work")
     p.add_argument("--per", type=int, default=8)

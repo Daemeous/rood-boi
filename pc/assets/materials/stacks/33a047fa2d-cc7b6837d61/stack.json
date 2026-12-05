@@ -1,0 +1,48 @@
+{
+ "format": 2,
+ "model_key": "33a047fa2d",
+ "model_legacy": "3176fea6",
+ "palette_key": "c7b6837d61",
+ "pages": [
+  {
+   "label": "m33a047fa2d_p1_c3b7a",
+   "texture_key": "62cdb3ac1b",
+   "w": 256,
+   "h": 256
+  }
+ ],
+ "layers": [
+  {
+   "name": "Bronze head, shaft and fittings",
+   "id_colour": "#ff0c0c",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.4
+    },
+    "metal": {
+     "set": true,
+     "flat": 0.35
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": true,
+     "flat": 0
+    }
+   },
+   "detail": "bronze",
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  }
+ ]
+}

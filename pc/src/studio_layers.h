@@ -36,6 +36,9 @@ struct ModelSource {
     std::string palette_name; /* what the picture calls that palette (a weapon's game material), else empty */
     std::vector<uint32_t> palette; /* layers.id_palette (0xrrggbb) */
     int undo_limit = 200;
+    std::string label_shipped = "shipped", label_yours = "yours", label_revert = "Revert to shipped"; /* layers.labels: the panel's words for a stack that ships with the game's materials, one of the user's, and the button that drops a copy shadowing a shipped one */
+    std::string tip_shipped = "A stack that ships with the game's materials. Editing it makes your own copy; the shipped one is never changed.";
+    std::string tip_revert = "Removes your copy of this stack and opens the shipped one again.";
     float brush_size = 3, brush_hardness = 0.8f, brush_flow = 1; /* layers.brush in studio.json: a brush's start values */
     float brush_max_size = 64;                                   /* layers.brush.max_size: the size slider's end */
     float view_zoom_step = 1.2f, view_max_zoom = 48, view_grid_zoom = 8, view_split = 0.5f; /* layers.view: the texture view's wheel step, its zoom limit, the zoom from which texel lines show, the Split's share */

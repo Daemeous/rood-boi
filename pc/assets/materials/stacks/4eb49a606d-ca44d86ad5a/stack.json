@@ -1,0 +1,48 @@
+{
+ "format": 2,
+ "model_key": "4eb49a606d",
+ "model_legacy": "08e82188",
+ "palette_key": "a44d86ad5a",
+ "pages": [
+  {
+   "label": "m4eb49a606d_p1_c3b7a",
+   "texture_key": "2ac66ccdad",
+   "w": 256,
+   "h": 256
+  }
+ ],
+ "layers": [
+  {
+   "name": "Wooden shield and rear handle",
+   "id_colour": "#ff0c0c",
+   "visible": true,
+   "opacity": 1,
+   "blend": "normal",
+   "mask_mode": "own",
+   "attrs": {
+    "roughness": {
+     "set": true,
+     "flat": 0.53
+    },
+    "metal": {
+     "set": true,
+     "flat": 0
+    },
+    "height": {
+     "set": false,
+     "flat": 0
+    },
+    "emissive": {
+     "set": false,
+     "flat": 0
+    }
+   },
+   "detail": "wood",
+   "emissive_rgb": [
+    1,
+    1,
+    1
+   ]
+  }
+ ]
+}
