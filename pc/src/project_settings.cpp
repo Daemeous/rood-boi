@@ -622,6 +622,7 @@ const Entry entries[] = {
     I("hud_classic_menuf", pc_hud_classic_menuf),
     I("hud_classic_menuf_load", pc_hud_classic_menuf_load),
     I("hud_classic_map_rooms", pc_hud_classic_map_rooms),
+    I("hud_classic_minimap", pc_hud_classic_minimap),
     I("save_states", pc_save_states), /* the save state slots (savestate_slots.c), 0 off */
 #ifdef ROOD_VULKAN
     I("shader_reload", pc_shader_reload), /* shader hot reload (shader_reload.cpp), 0 off */

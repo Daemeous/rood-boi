@@ -225,7 +225,12 @@ typedef struct { int screen, phase; } pc_classic_menuf_load;
  * steps summed) and the epoch (counts the jumps the vertices make: a snap to a room, the scale at the start). */
 typedef struct { int yaw, pitch, distance, gx, gy, pan[3], epoch; } pc_classic_map_rooms;
 #define PC_CLASSIC_SITE_MAP_ROOMS 46
-#define PC_CLASSIC_SITE_STATUS_PANEL 47 /* classic_parity.h PC_CLASSIC_STATUS_PANEL: vs_battle_drawBattleHud */
+/* The field's area map (146C.c vs_field_drawRoomScene, game/battle/scene_submit.zig: the rooms of the current room's map section in the corner, drawn by
+ * vs_field_drawMinimapScene from the camera's yaw): the yaw it was drawn from (game angles, 4096 a turn) and how far it has slid in (the slide frame, 1 to 8), so
+ * a presenter can draw the rooms again from another yaw. */
+typedef struct { int yaw, slide; } pc_classic_minimap;
+#define PC_CLASSIC_SITE_MINIMAP 47
+#define PC_CLASSIC_SITE_STATUS_PANEL 48 /* classic_parity.h PC_CLASSIC_STATUS_PANEL: vs_battle_drawBattleHud */
 /* PC_CLASSIC_IMMEDIATE wraps a call that draws at once (DrawPrim, LoadImage; StoreImage read): between begin and site
  * the recorder (classic_parity.c pc_classic_immediate_*) keeps every draw and upload the statement makes, in order,
  * as the kind's capture; when a classic claim on the kind is honoured it holds them back, and site (hud_bridge.c

@@ -813,6 +813,7 @@ functions = [
     { name = "pc_charge_skip_ability", host = true, zig = "charge_skip.ability" },
     { name = "anchor_map", host = true, zig = "scene_submit.anchorMap" },
     { name = "pc_battle_action", host = true, zig = "scene_submit.battleAction" },
+    { name = "pc_field_minimap_draw", host = true, zig = "scene_submit.minimapDraw" },
     { name = "pc_battle_action_targets", host = true, zig = "scene_submit.battleActionTargets" },
     { name = "pc_battle_event_running", host = true, zig = "scene_submit.battleEventRunning" },
     { name = "pc_battle_event_id", host = true, zig = "scene_submit.battleEventId" },

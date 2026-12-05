@@ -74,8 +74,9 @@ enum {
     PC_CLASSIC_MENUF = 44, /* MENUF's screens (3B8.c: their sprite leaves, draw areas and prompt; currentMenu 15) */
     PC_CLASSIC_MENUF_LOAD = 45, /* MENUF's VRAM uploads (its TIMs, the pulsed CLUT row: at once) */
     PC_CLASSIC_MAP_ROOMS = 46, /* the map's rooms and their markers (MENU5 4D8.c _renderMap's room loop) */
-    PC_CLASSIC_STATUS_PANEL = 47, /* the whole status display (vs_battle_drawBattleHud): captured only */
-    PC_CLASSIC_KINDS = 48
+    PC_CLASSIC_MINIMAP = 47, /* the field's area map in the corner (146C.c vs_field_drawRoomScene: its rooms by vs_field_drawMinimapScene) */
+    PC_CLASSIC_STATUS_PANEL = 48, /* the whole status display (vs_battle_drawBattleHud): captured only */
+    PC_CLASSIC_KINDS = 49
 };
 const char* pc_classic_kind_name(int kind); /* "status", ...; "" for none */
 int pc_classic_kind_of(const char* name);   /* 0 unknown */

@@ -52,6 +52,7 @@
 ---| "menuf"
 ---| "menuf_load"
 ---| "map_rooms"
+---| "minimap"
 
 ---`both` (the default), or the look a claim draws in.
 ---@alias rood.HudFlavour "both" | "modern" | "classic"
@@ -377,6 +378,12 @@ function rood.draw.menu_row(override) end
 ---@param dz? integer
 ---@return boolean queued
 function rood.draw.map_rooms(yaw, pitch, distance, gx, gy, dx, dy, dz) end
+
+---Classic (minimap): the field's area map's rooms by the game's own draw from a yaw (game angles, 4096 a turn) and how far the map has slid in (1 to 8).
+---@param yaw integer
+---@param slide? integer
+---@return boolean queued
+function rood.draw.minimap(yaw, slide) end
 
 ---Classic (option_value): our Option pages' value text by their own draw. Returns the pen.
 ---@param text string

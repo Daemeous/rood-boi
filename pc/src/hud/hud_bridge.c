@@ -82,7 +82,7 @@ static const int kind_slot[PC_HUD_KINDS] = { 0, -16, -16, 8, -20, 0, 0, 0, -12, 
     PC_HUD_LAYER_ELEMENT, 0, 0, 0, PC_HUD_LAYER_ELEMENT, PC_HUD_LAYER_ELEMENT, PC_HUD_LAYER_UNK8, -4,
     PC_HUD_LAYER_ELEMENT, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8,
     PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, -24, -12, PC_HUD_LAYER_UNK8, -12, -12, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8,
-    PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, 0, 0, -28, 0, 0 };
+    PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, PC_HUD_LAYER_UNK8, 0, 0, -28, 0, 0, 0 };
 static int element_slot HUD_HOST; /* PC_HUD_LAYER_ELEMENT: the slot the element just recorded was linked into */
 static const int gauge_slots[2] = { -12, -16 };
 /* (the classic layer's kinds are the HUD layer's, by number) */
@@ -106,7 +106,7 @@ typedef char pc_hud_classic_kinds_agree[PC_CLASSIC_STATUS == PC_HUD_STATUS && PC
             && PC_CLASSIC_LOOT_CAPACITIES == PC_HUD_LOOT_CAPACITIES && PC_CLASSIC_DISCARD_COUNT == PC_HUD_DISCARD_COUNT
             && PC_CLASSIC_RENAME_GRID == PC_HUD_RENAME_GRID && PC_CLASSIC_RENAME_BOX == PC_HUD_RENAME_BOX
             && PC_CLASSIC_MENUF == PC_HUD_MENUF && PC_CLASSIC_MENUF_LOAD == PC_HUD_MENUF_LOAD
-            && PC_CLASSIC_MAP_ROOMS == PC_HUD_MAP_ROOMS
+            && PC_CLASSIC_MAP_ROOMS == PC_HUD_MAP_ROOMS && PC_CLASSIC_MINIMAP == PC_HUD_MINIMAP
         ? 1
         : -1];
 
@@ -480,6 +480,7 @@ static void parity(int kind, int element_anchor)
 }
 
 static int shown_first HUD_HOST, shown_end HUD_HOST; /* the items classic_finish's element ended up drawn as (the claim's, or the game's own) */
+static pc_hud_classic_cmd* native_cmd HUD_HOST; /* classic_finish's one command made here (the claim's own draw of this element, as the claim would give it), no Lua: no phases */
 
 /* The commands whose items are text the game's printers set and ui_text takes over (reports by the printers: the font's text, drawn from the tick's
  * reports): a phase list leaves them out, and the tick's items of them are drawn in every image (they hold the tick's value: pc_hud_classic_phased's
@@ -508,7 +509,7 @@ extern int pc_ui_bubbles __attribute__((weak)); /* ui_bubbles.c: 1 vector (the b
 /* A kind's own switch (settings interp_ui_hud, interp_ui_menus, interp_ui_text, interp_ui_fades, under the master interp_ui that pc_present_phases reads). */
 static int phase_kind_on(int kind)
 {
-    if (kind == PC_HUD_MAP_ROOMS) /* (the map's own switch: interp_ui_map) */
+    if (kind == PC_HUD_MAP_ROOMS || kind == PC_HUD_MINIMAP) /* (the map's own switch: interp_ui_map; the area map in the field's corner is the map too) */
         return !pc_present_map_on || pc_present_map_on();
     if (kind == PC_HUD_MENU_BACKGROUND) /* (the menu background's fade: the fades' switch, interp_ui_fades) */
         return !pc_present_fades_on || pc_present_fades_on();
@@ -547,7 +548,7 @@ static void classic_phases(int kind, int anchor)
             pc_frame_variants_cancel(element);
             break;
         }
-        pc_frame_scratch_begin_keep(kind == PC_HUD_MAP_ROOMS ? PC_FRAME_SCRATCH_MAP : 0); /* (the map's rooms are thousands of items a list, the others a few hundred at most) */
+        pc_frame_scratch_begin_keep(kind == PC_HUD_MAP_ROOMS || kind == PC_HUD_MINIMAP ? PC_FRAME_SCRATCH_MAP : 0); /* (the map's rooms are thousands of items a list, the others a few hundred at most) */
         items = pc_frame_count();
         packet_cursor_set(arena);
         emit_placed = 0;
@@ -626,7 +627,7 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
     }
     if (amount == 2) { /* the classic flavour: the claim draws now, into packets of the game's kinds */
         const pc_hud_classic_cmd* cmds;
-        int count = pc_hud_classic_draw ? pc_hud_classic_draw(&cmds) : -1;
+        int count = native_cmd ? (cmds = native_cmd, 1) : pc_hud_classic_draw ? pc_hud_classic_draw(&cmds) : -1;
         if (count < 0) {
             emit_items = emit_placed = 0;
             return 0; /* it failed: the game's own drawing */
@@ -644,7 +645,8 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
         shown_first = pc_frame_count();
         classic_packets(cmds, count, f->anchor, kind, 0);
         shown_end = pc_frame_count();
-        classic_phases(kind, f->anchor);
+        if (!native_cmd)
+            classic_phases(kind, f->anchor);
     } else
         shown_first = items_first, shown_end = items_end;
     emit_items = emit_placed = 0;
@@ -1090,6 +1092,57 @@ void pc_hud_map_rooms(void* record, void* first, void* end)
     f.anchor = PC_HUD_ANCHOR_GAME;
     append(f.text, f.text + sizeof f.text, "map rooms");
     classic_finish(PC_HUD_MAP_ROOMS, &f, first, end, NULL, 0, 0);
+}
+
+/* The field's area map (hud.h PC_HUD_MINIMAP; 146C.c vs_field_drawRoomScene, the rooms of the corner map, drawn as items placed at the ordering table's slots 4 and 5): one
+ * element, its record the yaw it was drawn from and how far it has slid in. The claim draws it again by d.minimap (the game's own draw from a yaw), at the tick's own yaw
+ * and, with an `at`, at the phases between two ticks'. Its frame (the box) and drawing areas are the game's and stay the game's. */
+void pc_hud_minimap(void* record, void* first, void* end)
+{
+    static pc_hud_fields f HUD_HOST;
+    const pc_classic_minimap* m = record;
+    static const int slots[2] = { 16, 20 }; /* (bytes from vs_scratch.unk4: the markers' slot 4, the shapes' slot 5) */
+    if (!m || site_empty(first, end))
+        return;
+    typedef char pc_hud_minimap_agrees[sizeof f.minimap == sizeof *m ? 1 : -1];
+    /* A map that has not turned or slid since the game frame before has no phases: its draw is made here, the one command the claim's draw would give (the same
+     * packets, items and memory as the claim's, whatever the host has seen before: a resumed state draws it by Lua once and the same), and no Lua runs. The first
+     * frame that changes is drawn by the claim; the record it is compared with is the claim's last (lua_api_hud.cpp phase_keep). */
+    static pc_hud_classic_cmd cmd HUD_HOST;
+    static int have HUD_HOST, last_yaw HUD_HOST, last_slide HUD_HOST;
+    static unsigned last_vsync HUD_HOST;
+    unsigned now = pc_vsync_count ? pc_vsync_count() : 0;
+    int same = have && now - last_vsync <= 6 && m->yaw == last_yaw && m->slide == last_slide;
+    have = 1, last_yaw = m->yaw, last_slide = m->slide, last_vsync = now;
+    f = (pc_hud_fields) { 0 };
+    f.kind = PC_HUD_MINIMAP;
+    f.key = &f;
+    memcpy(&f.minimap, m, sizeof f.minimap);
+    f.x = 0, f.y = 0, f.w = 320, f.h = 240;
+    f.anchor = PC_HUD_ANCHOR_GAME;
+    append(f.text, f.text + sizeof f.text, "minimap");
+    if (same) {
+        cmd = (pc_hud_classic_cmd) { 0 };
+        cmd.type = PC_HUD_CMD_MINIMAP, cmd.a = m->yaw, cmd.b = m->slide, cmd.alpha = 1, cmd.layer = PC_HUD_LAYER_KIND, cmd.edge = -1;
+        native_cmd = &cmd;
+    }
+    classic_finish(PC_HUD_MINIMAP, &f, first, end, slots, 2, 0);
+    native_cmd = NULL;
+}
+
+/* The field's area map by the game's own draw (scene_submit.zig) from a yaw and a slide, into the items being made: a phase list's into the menu shadow's table
+ * (the shapes' slot 5 and the markers' slot 4 are its words), as a menu row's are. */
+void pc_field_minimap_draw(int yaw, int slide);
+static void minimap_packets(const pc_hud_classic_cmd* c, int shadowed)
+{
+    char** base = &vs_scratch.unk4;
+    char* table = *base;
+    if (shadowed) {
+        *base = (char*)menu_shadow;
+        menu_shadowed = 1;
+    }
+    pc_field_minimap_draw(c->a, c->b);
+    *base = table;
 }
 
 /* A menu row by the game's own emit on a copy of the row just recorded (x, y, w as the command sets them). */
@@ -2226,6 +2279,9 @@ static void emit_command_packets(const pc_hud_classic_cmd* c, u_long* ot, int ki
         }
         case PC_HUD_CMD_MENU_ROW:
             menu_row_packets(c, shadowed);
+            break;
+        case PC_HUD_CMD_MINIMAP:
+            minimap_packets(c, shadowed);
             break;
         case PC_HUD_CMD_MAP_ROOMS: {
             int shift[3] = { c->w, c->h, c->d };

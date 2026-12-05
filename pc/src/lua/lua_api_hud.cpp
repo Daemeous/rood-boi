@@ -957,6 +957,22 @@ int api_map_rooms(lua_State* L)
     return 1;
 }
 
+// d.minimap(yaw, slide): classic only (minimap's): the field's area map's rooms by the game's own draw (scene_submit.zig pc_field_minimap_draw) from this yaw (game
+// angles, 4096 a turn), slid in `slide` steps (1..8).
+int api_minimap(lua_State* L)
+{
+    const char* fn = "rood.draw.minimap";
+    lua_Integer yaw = luaL_checkinteger(L, 1), slide = luaL_optinteger(L, 2, 8);
+    if (yaw < -32768 || yaw > 32767 || slide < 1 || slide > 8)
+        return luaL_error(L, "%s: yaw -32768..32767, slide 1..8", fn);
+    need_classic(L, fn);
+    pc_hud_classic_cmd* k = next_classic(PC_HUD_CMD_MINIMAP);
+    if (k)
+        k->a = (int)yaw, k->b = (int)slide;
+    lua_pushboolean(L, k != nullptr);
+    return 1;
+}
+
 // d.option_text(text, x, y, colour[, {room, upper}]) -> pen: classic only (option_value's): our Option pages' value
 // text by their own draw (classic_options.c: encoded as the page encodes it, capitals when upper, default true; cut
 // to room pixels with "..", 0 none), the menu font in colour 0..3 (0 white, 1 lit, 3 grey); returns the pen after it
@@ -2640,6 +2656,10 @@ void fill_element(lua_State* L, const hud::Element& e, bool fresh = false)
         set_nil(L, "stance");
     if (k == PC_HUD_STATUS_ICONS || k == PC_HUD_BATTLE_MODE)
         set_int(L, "slide", f.slide);
+    if (k == PC_HUD_MINIMAP) { // the area map: the yaw it was drawn from and its slide (flat: a game frame's record allocates nothing)
+        set_int(L, "minimap_yaw", f.minimap.yaw);
+        set_int(L, "slide", f.minimap.slide);
+    }
     if (k == PC_HUD_GAUGES) {
         set_int(L, "hp", f.hp);
         set_int(L, "max_hp", f.max_hp);
@@ -2935,6 +2955,7 @@ void open_hud(lua_State* L, Plugin* p)
     set_cfunction(L, -1, "quad", api_quad);
     set_cfunction(L, -1, "menu_row", api_menu_row);
     set_cfunction(L, -1, "map_rooms", api_map_rooms);
+    set_cfunction(L, -1, "minimap", api_minimap);
     set_cfunction(L, -1, "option_text", api_option_text);
     set_cfunction(L, -1, "option_bar", api_option_bar);
     set_cfunction(L, -1, "button_background", api_button_background);
@@ -3294,11 +3315,11 @@ int classic_draw(bool parity = false, const char** why = nullptr)
     ++e->drawn;
     phase_ready = false;
     if (!parity && c->at_ref != LUA_NOREF && e->f.kind > 0 && e->f.kind < PC_HUD_KINDS) {
-        // (the record at the game frame before, kept for the phases: the same element's, only when this is the frame after it)
+        // (the record at the game frame before, kept for the phases: the same element's, only when this is the frame after it; the area map's too across the frames it was not drawn at, for those had the same record)
         unsigned serial = pc_frame_serial ? pc_frame_serial() : 0;
         PhaseKeep* was = nullptr;
         for (PhaseKeep& k : phase_keep)
-            if (k.have && k.kind == e->f.kind && k.key == e->f.key && k.serial + 1 == serial && (!was || k.serial > was->serial))
+            if (k.have && k.kind == e->f.kind && k.key == e->f.key && (k.serial + 1 == serial || (e->f.kind == PC_HUD_MINIMAP && k.serial < serial && serial - k.serial <= 600)) && (!was || k.serial > was->serial))
                 was = &k;
         if (was && std::memcmp(&was->elem.f, &e->f, sizeof e->f) != 0)
             phase_prev = was->elem, phase_cur = *e, phase_claim = c, phase_ready = true;

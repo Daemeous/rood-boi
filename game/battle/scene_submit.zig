@@ -14,12 +14,17 @@ fn scratch() *v.vs_scratch_t {
     return v.g.vs_scratch();
 }
 
+/// The packet cursor (what the packets made so far end at).
+fn cursor() ?*anyopaque {
+    return psx.get(scratch().unk0);
+}
+
 const Anchor = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(.c) void;
 
 /// orig: anchor_map (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Anchors the area map's packets (from `start` to the packet cursor) to the right edge of the screen.
 pub fn anchorMap(start: ?*anyopaque) callconv(.c) void {
-    if (psx.weak(Anchor, "pc_hw_anchor_packets")) |hook| hook(start, psx.get(scratch().unk0), 2);
+    if (psx.weak(Anchor, "pc_hw_anchor_packets")) |hook| hook(start, cursor(), 2);
 }
 
 /// `(u_long*)ot + 5`: the ordering table entry five words in.
@@ -28,13 +33,41 @@ fn otPlus5() ?*anyopaque {
     return @ptrFromInt(base +% 20);
 }
 
+const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
+/// classic_hook.h pc_classic_minimap: the camera the area map is drawn from (its yaw) and how far it has slid in.
+const MinimapRecord = extern struct { yaw: c_int, slide: c_int };
+const site_minimap: c_int = 47; // PC_CLASSIC_SITE_MINIMAP
+
+/// The area map's rooms by the game's own draw (the packets of vs_field_drawMinimapScene), from the camera yaw `yaw` (game angles), slid in `slide` steps of 8:
+/// what drawRoomScene draws at a game frame, and what the minimap claim draws again at an image between two (pc_field_minimap_draw).
+fn minimapScene(yaw: c_int, slide: c_int) void {
+    var savedOffset: v.vs_battle_geomOffset = undefined;
+    var mapOffset: v.vs_battle_geomOffset = undefined;
+    var rotation: v.MATRIX = undefined;
+    c.vs_field_buildMinimapRotation(psx.cptr(c.MATRIX, &rotation), 0x800 -% yaw);
+    mapOffset.y = 196;
+    mapOffset.x = 392 -% (slide << 4);
+    c.vs_battle_getGeomOffset(psx.cptr(c.vs_battle_geomOffset, &savedOffset));
+    c.vs_battle_setGeomOffset(psx.cptr(c.vs_battle_geomOffset, &mapOffset));
+    v.g.pc_gte_anchored().* = 1;
+    const mapView = @import("common").gte.viewOf(&rotation, @import("common").gte.screenCurrent());
+    c.vs_field_drawMinimapScene(psx.cptr(c.vs_battle_scene, psx.get(v.g.vs_battle_roomData().sectionF).?), @ptrCast(&mapView));
+    v.g.pc_gte_anchored().* = 0;
+    c.vs_battle_setGeomOffset(psx.cptr(c.vs_battle_geomOffset, &savedOffset));
+}
+
+/// orig: pc_field_minimap_draw (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
+/// The area map's rooms again from the camera yaw `yaw`, slid in `slide`, into the packets being made (the minimap claim's draw at an image between two game
+/// frames: a private arena and table); what the game's draw keeps is put back by the caller.
+pub fn minimapDraw(yaw: c_int, slide: c_int) callconv(.c) void {
+    if (roomState() != 0x101 or psx.get(v.g.vs_battle_roomData().sectionF) == null) return;
+    minimapScene(yaw, slide);
+}
+
 /// orig: vs_field_drawRoomScene (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Submits the room: the effects and actors, the room's geometry with the facing bits of the compass, and the area map with its frame.
 pub fn vs_field_drawRoomScene() callconv(.c) void {
-    var savedOffset: v.vs_battle_geomOffset = undefined;
-    var mapOffset: v.vs_battle_geomOffset = undefined;
     var clip: v.RECT = undefined;
-    var rotation: v.MATRIX = undefined;
 
     @import("common").gte.setFrame(&view().viewMatrix);
     c.vs_field_drawRoomTriggerMarkers();
@@ -76,10 +109,9 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
     }
     if (v.g.vs_field_minimapSlideFrame().* <= 0) return;
 
-    c.vs_field_buildMinimapRotation(psx.cptr(c.MATRIX, &rotation), 0x800 -% view().camera.angles.vy);
     // The map's drawing areas and frame are draw items placed at the table's slot 5 (the packets AddPrim linked there): the
     // first area is the other buffer's whole one, the second the map's window.
-    const mapPackets: ?*anyopaque = psx.get(scratch().unk0);
+    const mapPackets: ?*anyopaque = cursor();
     const other = &v.g.vs_main_drawEnv()[@intCast((v.g.vs_main_frameBuf().* +% 1) & 1)].clip;
     sprite_item.area(otPlus5(), other.x, other.y, other.w, other.h, null);
 
@@ -91,15 +123,14 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
     clip.y = 156;
     clip.w = 96;
     clip.h = 64;
-    mapOffset.y = 196;
-    mapOffset.x = 392 -% (@as(c_int, v.g.vs_field_minimapSlideFrame().*) << 4);
-    c.vs_battle_getGeomOffset(psx.cptr(c.vs_battle_geomOffset, &savedOffset));
-    c.vs_battle_setGeomOffset(psx.cptr(c.vs_battle_geomOffset, &mapOffset));
-    v.g.pc_gte_anchored().* = 1;
-    const mapView = @import("common").gte.viewOf(&rotation, @import("common").gte.screenCurrent());
-    c.vs_field_drawMinimapScene(psx.cptr(c.vs_battle_scene, psx.get(v.g.vs_battle_roomData().sectionF).?), @ptrCast(&mapView));
-    v.g.pc_gte_anchored().* = 0;
-    c.vs_battle_setGeomOffset(psx.cptr(c.vs_battle_geomOffset, &savedOffset));
+    const yaw: c_int = view().camera.angles.vy;
+    const slide: c_int = v.g.vs_field_minimapSlideFrame().*;
+    // The rooms by the game's own draw, from the camera's yaw: through the classic claim (the minimap, classic_hook.h PC_CLASSIC_SITE_MINIMAP), which
+    // draws them again from the yaws between two game frames' for the display's images.
+    const siteFirst = cursor();
+    minimapScene(yaw, slide);
+    var record = MinimapRecord{ .yaw = yaw, .slide = slide };
+    if (psx.weak(Site, "pc_classic_site")) |site| site(site_minimap, &record, 0, 0, siteFirst, cursor());
 
     sprite_item.area(otPlus5(), clip.x, clip.y, clip.w, clip.h, null);
 

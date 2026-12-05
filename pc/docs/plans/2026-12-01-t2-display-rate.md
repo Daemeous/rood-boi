@@ -280,6 +280,17 @@ for the triangles of the phase lists that are not drawn, so a diagram line along
 is exact (every image outside the move, and at a game frame inside it, the same pixel for pixel) with `ROOD_SCREEN_COPY` 1 and 0; the zoom scene's change rate is checked at 1.9 times (the
 game steps the zoom every other frame, and the PS1-resolution copy's afterimage changes the held picture on every frame).
 
+**Done: the field's area map (the minimap in the corner)** (`interp_ui_map`, the map's switch). Found by a user report ("the map in the corner doesn't rotate smoothly with the camera"):
+the 3D view turned at the display's rate (the replay's camera lerp) while the minimap's rooms stepped at the game's 30 a second (measured: its pixels changed on one image pair in 4.8).
+Its frame (the box, Map Right set to Frame) was checked in the same pass and is drawn in every image on today's main (bisect and probes in the save room and eleven others, at 1x to 6x,
+widescreen, path-traced lighting on, the weapon drawn, menus opened and closed, camera turns by the stick and L1 / R1: the box is there), so no frame bug was found; the test holds it.
+`vs_field_drawRoomScene` (game/battle/scene_submit.zig) draws the rooms through the classic claim `PC_CLASSIC_SITE_MINIMAP` (kind 47; the status panel's capture-only kind moved to 48) with a
+record of the yaw it drew from and the slide; the game's own draw (`vs_field_drawMinimapScene`, game/battle/pc/draw_area_map.zig: draw items at the table's slots 4 and 5) is called again by
+`pc_field_minimap_draw` from a yaw between the two game frames' (rood.classic `M.draw.minimap`, `M.at.minimap`: a straight line the short way round, the 3D view's camera turn; a slide in or
+out, or a turn past `look.minimap.max_turn`, gives nothing in between). A phase list's items go into the menu shadow's table (slots 4 and 5 are its words). The frame and the drawing areas stay the
+game's (not part of the claim). `minimap_present_smoke.py`: the box in every image, the game's memory the same, before and after the turn and at the game's frames every image the game's, the corner
+changes on twice the images or more while the camera turns (82 a second against 28.6, at 144 Hz), nothing above the corner differs.
+
 **Open, with what was found** (each needs a decision before more work):
 
 - **The targeting sphere's wire: done, as a world object** (`native_sphere`, default 1; owner's decision 2026-12-04: not a lift of the asm's projection). The game still makes its line items

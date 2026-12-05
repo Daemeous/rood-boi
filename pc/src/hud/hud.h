@@ -34,7 +34,7 @@ extern "C" {
  * state slots': "Saved to slot 3", savestate_notice.cpp); name_window, the action's name in
  * text box 7 (5BF94.c vs_battle_displaySceneMessage: an event, not claimed: the game draws it). */
 enum { PC_HUD_NONE = 0, PC_HUD_STATUS = 1, PC_HUD_CHAIN, PC_HUD_BUFF, PC_HUD_DAMAGE, PC_HUD_TRAVEL, PC_HUD_NOTICE,
-    PC_HUD_NAME_WINDOW, PC_HUD_GAUGES, PC_HUD_FIGURE, PC_HUD_STATUS_ICONS, PC_HUD_BATTLE_MODE, PC_HUD_ABILITY_ICONS, PC_HUD_ACTOR_WORD, PC_HUD_TIMER, PC_HUD_EMOTE, PC_HUD_TEXT_FRAME, PC_HUD_TEXT_BAND, PC_HUD_BOX_TEXT, PC_HUD_IMAGE, PC_HUD_TARGET_ROW, PC_HUD_TARGET_LINE, PC_HUD_TARGET_MARKER, PC_HUD_MENU_BACKGROUND, PC_HUD_MENU_COMMAND, PC_HUD_MENU_ROW, PC_HUD_MENU_CURSOR, PC_HUD_MENU_TABS, PC_HUD_OPTION_VALUE, PC_HUD_ITEMS_CATEGORY, PC_HUD_ITEMS_STATUS_BUTTON, PC_HUD_EQUIP_STATS, PC_HUD_DP_PP_BARS, PC_HUD_GEM_SLOTS, PC_HUD_STAT_PAGE, PC_HUD_OK_MARK, PC_HUD_STORAGE_BUTTONS, PC_HUD_STORAGE_COUNTS, PC_HUD_LOOT_CAPACITIES, PC_HUD_DISCARD_COUNT, PC_HUD_RENAME_GRID, PC_HUD_RENAME_BOX, PC_HUD_FILE_MENU, PC_HUD_FILE_ELEMENT, PC_HUD_MENUF, PC_HUD_MENUF_LOAD, PC_HUD_MAP_ROOMS, PC_HUD_KINDS };
+    PC_HUD_NAME_WINDOW, PC_HUD_GAUGES, PC_HUD_FIGURE, PC_HUD_STATUS_ICONS, PC_HUD_BATTLE_MODE, PC_HUD_ABILITY_ICONS, PC_HUD_ACTOR_WORD, PC_HUD_TIMER, PC_HUD_EMOTE, PC_HUD_TEXT_FRAME, PC_HUD_TEXT_BAND, PC_HUD_BOX_TEXT, PC_HUD_IMAGE, PC_HUD_TARGET_ROW, PC_HUD_TARGET_LINE, PC_HUD_TARGET_MARKER, PC_HUD_MENU_BACKGROUND, PC_HUD_MENU_COMMAND, PC_HUD_MENU_ROW, PC_HUD_MENU_CURSOR, PC_HUD_MENU_TABS, PC_HUD_OPTION_VALUE, PC_HUD_ITEMS_CATEGORY, PC_HUD_ITEMS_STATUS_BUTTON, PC_HUD_EQUIP_STATS, PC_HUD_DP_PP_BARS, PC_HUD_GEM_SLOTS, PC_HUD_STAT_PAGE, PC_HUD_OK_MARK, PC_HUD_STORAGE_BUTTONS, PC_HUD_STORAGE_COUNTS, PC_HUD_LOOT_CAPACITIES, PC_HUD_DISCARD_COUNT, PC_HUD_RENAME_GRID, PC_HUD_RENAME_BOX, PC_HUD_FILE_MENU, PC_HUD_FILE_ELEMENT, PC_HUD_MENUF, PC_HUD_MENUF_LOAD, PC_HUD_MAP_ROOMS, PC_HUD_MINIMAP, PC_HUD_KINDS };
 /* gauges: the status display's HP / MP / RISK gauges with their digits and labels, or RISK ZERO (5BF94.c
  * vs_battle_drawBattleHud's _renderStatBar calls). figure: its five limb sprites, with the game's stance and
  * condition indices. actor_word: a word over an actor (2842C.c's label loop: MISS, func_8009506C; a combat
@@ -185,6 +185,7 @@ typedef struct {
                                                                        * pc_classic_menuf_calls, classic_parity.c) */
     struct { int screen, phase, uploads; } menuf_load; /* menuf_load: pc_classic_menuf_load's, the uploads recorded */
     struct { int yaw, pitch, distance, gx, gy, pan[3], epoch; } map_rooms; /* map_rooms: pc_classic_map_rooms's */
+    struct { int yaw, slide; } minimap; /* minimap: pc_classic_minimap's */
     int items_slot; /* items_category: the dim icons' slot (bytes from vs_scratch.unk4) */
     int items_step, items_highlight, items_selected, items_on_row; /* items_category: pc_classic_items_category's;
                                                                     * items_status_button: items_step its slide (row),
@@ -228,7 +229,7 @@ extern int pc_hud_classic_status, pc_hud_classic_chain, pc_hud_classic_buff, pc_
     pc_hud_classic_items_status_button, pc_hud_classic_equip_stats, pc_hud_classic_dp_pp_bars, pc_hud_classic_gem_slots,
     pc_hud_classic_stat_page, pc_hud_classic_ok_mark, pc_hud_classic_storage_buttons, pc_hud_classic_storage_counts,
     pc_hud_classic_loot_capacities, pc_hud_classic_discard_count, pc_hud_classic_rename_grid, pc_hud_classic_rename_box,
-    pc_hud_classic_file_menu, pc_hud_classic_file_element, pc_hud_classic_menuf, pc_hud_classic_menuf_load, pc_hud_classic_map_rooms;
+    pc_hud_classic_file_menu, pc_hud_classic_file_element, pc_hud_classic_menuf, pc_hud_classic_menuf_load, pc_hud_classic_map_rooms, pc_hud_classic_minimap;
 /* hud_bridge.c: the glyphs the last box_text element set (6 ints each: code, font table, colour style, x, y,
  * brightness), their count. */
 int pc_hud_box_text_glyphs(const int** out) __attribute__((weak));
@@ -321,9 +322,11 @@ enum {
     PC_HUD_CMD_MENU_ROW, /* a menu row by the game's own emit (58EC.c pc_mainmenu_render_row) on a copy of the row
                           * the menu_row element recorded: x, y its place, w its window's width (a: which of them
                           * are set, bits 1 x, 2 y, 4 w; else the record's) */
-    PC_HUD_CMD_MAP_ROOMS /* the map's rooms by MENU5's own draw (4D8.c pc_menu5_map_rooms) from a camera: a yaw, b pitch,
-                          * c distance, x, y the screen pan (_geomOffsetX, Y), w, h, d the world shift (x, y, z) the vertices
-                          * are put at past where they are now */
+    PC_HUD_CMD_MAP_ROOMS, /* the map's rooms by MENU5's own draw (4D8.c pc_menu5_map_rooms) from a camera: a yaw, b pitch,
+                           * c distance, x, y the screen pan (_geomOffsetX, Y), w, h, d the world shift (x, y, z) the vertices
+                           * are put at past where they are now */
+    PC_HUD_CMD_MINIMAP /* the field's area map's rooms by the game's own draw (scene_submit.zig pc_field_minimap_draw) from a yaw (a) and the
+                        * slide it has made (b): its shapes at ordering table slot 5, its markers at slot 4 */
 };
 typedef struct {
     int type;

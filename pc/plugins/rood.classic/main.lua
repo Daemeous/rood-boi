@@ -457,6 +457,10 @@ local function make_look()
     -- game's own keys and pad make in a game frame (`max_turn`: game angles, 4096 a turn; `max_zoom`: distance; `max_pan`: screen pixels; `max_shift`:
     -- world units) is a jump (a reset, a snap to a room: nothing in between).
     map_rooms = { max_turn = 512, max_zoom = 256, max_pan = 128, max_shift = 4096 },
+    -- The field's area map (the minimap in the corner): the game's own draw, again from a yaw (d.minimap). The in-between of two game frames is the yaw a
+    -- straight line between theirs (the turn the short way round), the camera's own in-between; a step farther than the game's camera makes in a frame
+    -- (`max_turn`: game angles, 4096 a turn: a cutscene's cut, a reset) is a jump, and a map that is sliding in or out (its slide changes) is held at the game's frames.
+    minimap = { max_turn = 256 },
     -- The OK mark beside a menu's last choice (MENUC _drawOk: Setup's Assemble, Gems, Combine; MENUD's top menu): the
     -- word at the game's place, in the grey of its pulse (`grey` times the level the game steps), in `layer`.
     ok_mark = { place = { anchor = "game", dx = 0, dy = 0 }, word = "OK", grey = 0x010101, layer = -12 },
@@ -1352,6 +1356,23 @@ M.at.map_rooms = function(a, b, t)
   m.px, m.py, m.pz, m.epoch = mb.px, mb.py, mb.pz, mb.epoch
   at_map.dx, at_map.dy, at_map.dz = round(sx * (1 - t)), round(sy * (1 - t)), round(sz * (1 - t))
   return at_map
+end
+
+-- minimap: the field's area map's rooms by the game's own draw from a yaw: the game frame's own (the record's), or one of the phases between two (`at`'s).
+M.draw.minimap = function(e, d)
+  d.minimap(e.minimap_yaw, e.slide)
+end
+
+-- The minimap one game frame on (a claim's `at`: previous record, this record, t): the yaw a straight line between the two game frames' (the short way round),
+-- as the 3D view's camera between them turns. A map that slid, a turn past look.minimap.max_turn, or none gives nothing in between.
+local at_minimap = {}
+M.at.minimap = function(a, b, t)
+  local ma, mb = a, b
+  if ma.slide ~= mb.slide then return nil end
+  local turn = (mb.minimap_yaw - ma.minimap_yaw + 2048) % 4096 - 2048
+  if turn == 0 or math.abs(turn) > look.minimap.max_turn then return nil end
+  at_minimap.minimap_yaw, at_minimap.slide = wrap_angle(mb.minimap_yaw - round(turn * (1 - t))), mb.slide
+  return at_minimap
 end
 
 -- menu_command: _renderMenuCommand's sprite (setSprite 0x180: semi-transparent).
@@ -2438,7 +2459,7 @@ for _, kind in ipairs({ "status", "chain", "gauges", "figure", "status_icons", "
                         "menu_tabs", "menu_background", "option_value", "items_category", "items_status_button", "equip_stats",
                         "dp_pp_bars", "gem_slots", "stat_page", "ok_mark", "storage_buttons",
                         "storage_counts", "loot_capacities", "discard_count", "rename_grid", "rename_box", "file_menu",
-                        "file_element", "menuf", "menuf_load", "map_rooms" }) do
+                        "file_element", "menuf", "menuf_load", "map_rooms", "minimap" }) do
   local at = M.at[kind]
   rood.hud.claim(kind, function(e, d) return M.draw[kind](e, d) end, { flavour = "classic",
     at = at and function(a, b, t) return at(a, b, t) end })
