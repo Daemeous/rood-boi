@@ -25,9 +25,20 @@ pictures per second (a render each) stay within reach of play's. They fell to ab
 25 a second against play's 60 when the texture provider's layers were filled by every
 write (each camera step replays the held frame, and its replayed writes and the
 rewind's whole-image resync were fed and rebuilt again each time) and returned to
-about 45 to 55 when a replayed write that leaves the words as they are, and a restore
-that puts back the image it has, write nothing. The bound is a floor on the best of
-three windows, so another worker's load does not fail it (the regression's best was 30).
+about 45 to 50 when a replayed write that leaves the words as they are, and a restore
+that puts back the image it has, write nothing, and to 58 to 59 (the old rate) when a state load stopped
+clearing what it overwrites (the sound RAM, the voices, reverb histories nothing had touched), the area
+versions were kept per epoch, and the bands of a rectangle were counted, not walked. The bound is a floor
+on the best of three windows, so another worker's load does not fail it (the regression's best was 30, the
+stage before this one's 48 to 50, now 58 to 59 in a window; the test harness's headless EGL renders slower, where the best of
+three windows is 42 to 48 on this branch and 40 to 42 on the stage before it, so the floor is 0.65 of play's: 39).
+
+On a shared machine (the suites of a verify run, other workers) the floor is on the pictures a second of the game's
+own CPU time, not of the wall clock: play is paced to the display and needs about 3 ms of a core a frame, so it keeps
+60 a second when the cores are shared, while photo mode renders flat out (about 17 to 25 ms of CPU a picture) and gets
+a fraction of a core: the same code gave 40 to 50 pictures a second alone and 13 to 25 beside four other suites (the
+wall clock then measures the load). The CPU time of a picture moves with the load too (memory-bound work: the rewind's
+compares and copies), so the median of twelve windows is the figure.
 """
 import argparse
 import pathlib
@@ -41,21 +52,37 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
-SECONDS = 3
-FLOOR = 0.6  # of play's rate: the presents and the pictures a second turning (best of WINDOWS windows)
-WINDOWS = 3
+SECONDS = 0.75  # a window (the median of WINDOWS is the figure)
+FLOOR = 0.65  # of play's rate: the presents and the pictures a second turning (the median of WINDOWS windows)
+WINDOWS = 12
 SURROUND = 1.25  # fields: the bug put a whole one (and the unmeasured work, 11 to 13 ms) on top of the render
 
 
+def cpu_seconds(pid):
+    """The game process's CPU time (every thread, to the nanosecond), seconds."""
+    total = 0
+    for task in pathlib.Path(f"/proc/{pid}/task").iterdir():
+        try:
+            total += int((task / "schedstat").read_text().split()[0])
+        except (OSError, ValueError):
+            pass  # (a thread that ended: its time is gone from the sum, and the window's cost reads low by that much; rare)
+    return total / 1e9
+
+
 def rate(g, seconds=SECONDS):
-    """Presents per second, the photo renders' mean time (ms), and the renders (pictures) per second meanwhile."""
+    """Presents per second, the photo renders' mean time (ms), the renders (pictures) per second meanwhile, and the
+    same two counts per second of the game's CPU time (what the picture costs, however much of a core it was given)."""
+    pid = g.processes[0].pid
     s0, t0, ms = g.status()["presents"], time.monotonic(), []
-    r0 = g.call("photo")["renders"]
-    while time.monotonic() - t0 < seconds:
+    r0, c0 = g.call("photo")["renders"], cpu_seconds(pid)
+    while not ms or time.monotonic() - t0 < seconds:  # (a poll at least: a busy machine can use up the window in the first call)
         ms.append(g.call("photo")["last_render_ms"])
         time.sleep(0.05)
-    elapsed = time.monotonic() - t0
-    return (g.status()["presents"] - s0) / elapsed, sum(ms) / len(ms), (g.call("photo")["renders"] - r0) / elapsed
+    elapsed, cpu = time.monotonic() - t0, cpu_seconds(pid) - c0
+    presents, renders = g.status()["presents"] - s0, g.call("photo")["renders"] - r0
+    if cpu < 0.1 * elapsed:  # (a game thread ended in the window, or none ran: no count to trust)
+        return presents / elapsed, sum(ms) / len(ms), renders / elapsed, 0, 0
+    return presents / elapsed, sum(ms) / len(ms), renders / elapsed, presents / cpu, renders / cpu
 
 
 def main():
@@ -80,7 +107,8 @@ def main():
         try:
             g.pause(False)
             time.sleep(1)
-            play = rate(g)[0]
+            play_window = rate(g, 3)
+            play = play_window[0]
             g.call("system", key="f12", down=True)
             g.wait_presents(2)
             g.call("system", key="f12", down=False)
@@ -93,20 +121,30 @@ def main():
             time.sleep(0.5)
             windows = [rate(g) for _ in range(WINDOWS)]
             g.call("system", key="f", down=False)
-            photo, render_ms, _ = min(windows, key=lambda w: 1000 / w[0] - w[1])  # (the window with the least around each render)
+            photo, render_ms, *_ = min(windows, key=lambda w: 1000 / w[0] - w[1])  # (the window with the least around each render)
             renders = g.call("photo")["renders"] - renders0
-            check(renders > SECONDS * 20, f"the camera turned: a render per step ({renders} renders)")
+            check(renders > 60, f"the camera turned: a render per step ({renders} renders)")
             field_ms = 1000 / play
             surround = 1000 / photo - render_ms
             check(surround <= SURROUND * field_ms,
                   f"turning, {photo:.1f} pictures a second (play {play:.1f}; renders {render_ms:.1f} ms, so {surround:.1f} ms "
                   f"around each; the bug's {field_ms + 12:.1f} or more, the bound {SURROUND * field_ms:.1f})")
-            best_presents = max(w[0] for w in windows)
-            best_pictures = max(w[2] for w in windows)
+            # Play is paced to the display: it needs a fraction of a core and keeps its rate when the machine is shared.
+            # Photo mode renders flat out, so a shared machine gives it a fraction of a core's time and the rate
+            # a second falls with it (the same code, 50 alone, 18 beside four other suites). What the photo mode
+            # costs is the CPU time of a picture, so the floor is on the pictures a second of the game's own CPU time:
+            # what it would reach with a core to itself (alone the two are the same).
+            valid = [w for w in windows if w[4]]  # (windows with a CPU count to trust)
+            median_presents = sorted(w[3] for w in valid)[len(valid) // 2] if len(valid) > WINDOWS // 2 else 0
+            median_pictures = sorted(w[4] for w in valid)[len(valid) // 2] if len(valid) > WINDOWS // 2 else 0
+            print(f"      (play costs {1000 / max(play_window[3], 1e-9):.1f} ms of CPU a frame, a picture {1000 / max(median_pictures, 1e-9):.1f} "
+                  f"in the median window, {1000 / max((w[4] for w in valid), default=1e-9):.1f} in the best; wall clock: "
+                  f"{max(w[0] for w in windows):.1f} presents, {max(w[2] for w in windows):.1f} renders a second at best)")
+            best_presents, best_pictures = median_presents, median_pictures
             check(best_presents >= FLOOR * play,
-                  f"turning, the display's rate: {best_presents:.1f} presents a second at best (play {play:.1f}, the floor {FLOOR * play:.1f})")
+                  f"turning, the display's rate: {best_presents:.1f} presents a second of CPU time in the median window (play {play:.1f}, the floor {FLOOR * play:.1f})")
             check(best_pictures >= FLOOR * play,
-                  f"turning, a new picture each: {best_pictures:.1f} renders a second at best (the floor {FLOOR * play:.1f})")
+                  f"turning, a new picture each: {best_pictures:.1f} renders a second of CPU time in the median window (the floor {FLOOR * play:.1f})")
         finally:
             g.close()
     print(f"photo_pace_smoke: {'FAIL (%d failure(s))' % failures if failures else 'ok'}")

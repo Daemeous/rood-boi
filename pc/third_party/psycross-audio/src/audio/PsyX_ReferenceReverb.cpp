@@ -170,17 +170,22 @@ void Reverb::Reset()
 {
     for (std::size_t i = 0; i < kFdnLineCount; ++i)
     {
-        std::fill(m_delayLines[i].begin(), m_delayLines[i].end(), 0.0);
+        if (m_historyDirty)
+            std::fill(m_delayLines[i].begin(), m_delayLines[i].end(), 0.0);
         m_delayPositions[i] = 0;
         m_dampingState[i] = 0.0;
         m_feedbackCurrent[i] = m_feedbackTarget[i];
     }
 
-    std::fill(m_preDelayLeft.begin(), m_preDelayLeft.end(), 0.0);
-    std::fill(m_preDelayRight.begin(), m_preDelayRight.end(), 0.0);
+    if (m_historyDirty)
+    {
+        std::fill(m_preDelayLeft.begin(), m_preDelayLeft.end(), 0.0);
+        std::fill(m_preDelayRight.begin(), m_preDelayRight.end(), 0.0);
+        std::fill(m_outputAllpassLeft.begin(), m_outputAllpassLeft.end(), 0.0);
+        std::fill(m_outputAllpassRight.begin(), m_outputAllpassRight.end(), 0.0);
+        m_historyDirty = false; // (nothing is processed since: the history is zero)
+    }
     m_preDelayPosition = 0;
-    std::fill(m_outputAllpassLeft.begin(), m_outputAllpassLeft.end(), 0.0);
-    std::fill(m_outputAllpassRight.begin(), m_outputAllpassRight.end(), 0.0);
     m_outputAllpassLeftPosition = 0;
     m_outputAllpassRightPosition = 0;
     m_current = m_target;
@@ -299,6 +304,7 @@ void Reverb::ProcessVoices(const StereoFrame* voices, std::size_t voiceCount,
 
 void Reverb::ProcessCore(double sendLeft, double sendRight, double* wetLeft, double* wetRight)
 {
+    m_historyDirty = true;
     const double inputLeft = ProcessPreDelay(
         m_preDelayLeft, Sanitize(sendLeft) * m_current.inputGain);
     const double inputRight = ProcessPreDelay(

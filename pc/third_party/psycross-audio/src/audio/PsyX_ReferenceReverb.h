@@ -86,6 +86,7 @@ private:
     static double ProcessAllpass(std::vector<double>& buffer, std::size_t& position,
                                  double input, double coefficient);
 
+    bool m_historyDirty = false; // the delay lines, pre-delay and allpass buffers have been processed since they were last cleared
     std::array<std::vector<double>, kFdnLineCount> m_delayLines;
     std::array<std::size_t, kFdnLineCount> m_delayPositions{};
     std::array<double, kFdnLineCount> m_dampingState{};

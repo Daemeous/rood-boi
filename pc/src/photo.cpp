@@ -41,6 +41,7 @@ void pc_sound_unlock(void) __attribute__((weak));
 int pc_snapshot_mark_slot(int slot, char* error, int size) __attribute__((weak));
 int pc_snapshot_rewind_slot(int slot, char* error, int size) __attribute__((weak));
 void pc_snapshot_drop_slot(int slot) __attribute__((weak));
+void pc_snapshot_invalidate_slot(int slot) __attribute__((weak));
 int pc_snapshot_slot_valid(int slot) __attribute__((weak));
 unsigned pc_vsync_count(void);
 int pc_rpc_is_paused(void) __attribute__((weak)); /* dev_rpc.c: the RPC holds the game at a boundary */
@@ -496,8 +497,8 @@ extern "C" int pc_photo_poll(void)
         redraw_failed();
         return 0;
     }
-    if (audio_moved && pc_snapshot_drop_slot) /* the sound went on: the moment a render returns to is now */
-        pc_snapshot_drop_slot(SLOT);
+    if (audio_moved && pc_snapshot_invalidate_slot) /* the sound went on: the moment a render returns to is now (its buffers stay: the mark that follows copies what changed) */
+        pc_snapshot_invalidate_slot(SLOT);
     audio_moved = false;
     sound_hold(true); /* from the mark to the landing */
     if (!pc_snapshot_slot_valid(SLOT)) {

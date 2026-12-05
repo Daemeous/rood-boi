@@ -130,14 +130,17 @@ void SPUCore::ResetVoice(SPUVoiceState& v)
     v.envPhase = EnvPhase::Off;
 }
 
-void SPUCore::Reset()
+void SPUCore::Reset(bool clearRamAndVoices)
 {
-    memset(m_ram, 0, sizeof(m_ram));
-
-    for (int i = 0; i < kNumVoices; ++i)
+    if (clearRamAndVoices) // (a state load overwrites both whole: not cleared first)
     {
-        ResetVoice(m_voices[i]);
-        m_voices[i].attr.voice = SPU_VOICECH(i);
+        memset(m_ram, 0, sizeof(m_ram));
+
+        for (int i = 0; i < kNumVoices; ++i)
+        {
+            ResetVoice(m_voices[i]);
+            m_voices[i].attr.voice = SPU_VOICECH(i);
+        }
     }
 
     m_malloc.initialized = false;
@@ -1961,7 +1964,7 @@ bool SPUCore::LoadState(const uint8_t* data, size_t size)
     uint32_t magic = 0, layout = 0, count = 0;
     if (!in.get(magic) || magic != kStateMagic || !in.get(layout) || layout != sizeof(*this))
         return false;
-    Reset(); // the alternative renderers' histories restart
+    Reset(false); // the alternative renderers' histories restart (the sound RAM and the voices are read from the state)
 #define GET_FIELD(f) if (!in.get(f)) return false;
     SPU_STATE_FIELDS(GET_FIELD)
 #undef GET_FIELD

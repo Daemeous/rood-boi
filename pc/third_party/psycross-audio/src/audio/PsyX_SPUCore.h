@@ -242,7 +242,7 @@ class SPUCore
 public:
     SPUCore();
 
-    void Reset();
+    void Reset(bool clearRamAndVoices = true);
 
     // ---- SPU RAM --------------------------------------------------------
     uint8_t*       RamData()       { return m_ram; }

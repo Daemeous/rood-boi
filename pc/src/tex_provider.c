@@ -33,8 +33,19 @@ void pc_tex_written_all(pc_tex_versions* t)
 }
 
 /* The highest version of the cells an area covers. */
+/* (the answer for an area is kept per thread while no write has moved the versions' epoch: the draws of a frame ask for the same few pages, palettes and boxes over and over) */
+typedef struct {
+    const pc_tex_versions* t;
+    uint32_t epoch, version;
+    int16_t x, y, w, h;
+} area_memo;
 static uint32_t area_version(const pc_tex_versions* t, int x, int y, int w, int h)
 {
+    static _Thread_local area_memo memo[512];
+    uint32_t hash = ((uint32_t)(x & 1023) * 31u + (uint32_t)(y & 511)) * 31u + (uint32_t)w * 7u + (uint32_t)h * 131u + (uint32_t)(uintptr_t)t / 64u;
+    area_memo* m = &memo[hash & 511];
+    if (m->t == t && m->epoch == t->epoch && m->x == x && m->y == y && m->w == w && m->h == h)
+        return m->version;
     uint32_t top = 0;
     int x0 = (x & 1023) >> 6, y0 = (y & 511) >> 4;
     int x1 = ((x + w - 1) & 1023) >> 6, y1 = ((y + h - 1) & 511) >> 4;
@@ -44,6 +55,7 @@ static uint32_t area_version(const pc_tex_versions* t, int x, int y, int w, int 
             uint32_t v = t->cell[(y0 + j) & (PC_TEX_CELLS_Y - 1)][(x0 + i) & (PC_TEX_CELLS_X - 1)];
             top = v > top ? v : top;
         }
+    *m = (area_memo) { t, t->epoch, top, (int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h };
     return top;
 }
 /* What wrote the newest cell of an area. */

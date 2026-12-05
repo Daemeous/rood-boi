@@ -5496,6 +5496,7 @@ typedef struct {
     int fade_triangles; /* the triangles of the fade quads among the frame's (a frame of nothing else draws only the fade: the title's 64 tiles) */
     int menu_model; /* the modern menu's Ashley model view (pc_hw_frame_menu_model) */
     uint32_t slots[MATCH_SLOTS]; /* surface -> start of its run in by_surface + 1 */
+    int slot_used[MAX_RECORDED_VERTICES / 3], slot_used_count; /* the slots set, in order (the next frame clears those, not the whole table) */
     int by_surface[MAX_RECORDED_VERTICES / 3], grouped; /* keyed triangles sorted by surface */
 } recording;
 /* Three slots: the frame being recorded, the newest finished frame (B)
@@ -5986,7 +5987,9 @@ static void finish_recording(recording* rec)
     if (!recording_camera(rec, rec->r, rec->t, &rec->h, &rec->ofx, &rec->ofy))
         rec->valid = 0;
     rec->widescreen = hw_wide;
-    memset(rec->slots, 0, sizeof rec->slots);
+    for (int k = 0; k < rec->slot_used_count; k++)
+        rec->slots[rec->slot_used[k]] = 0;
+    rec->slot_used_count = 0;
     rec->grouped = 0;
     if (!rec->valid)
         return;
@@ -6003,6 +6006,7 @@ static void finish_recording(recording* rec)
         for (uint32_t slot = (surface * 2654435761u) & (MATCH_SLOTS - 1);; slot = (slot + 1) & (MATCH_SLOTS - 1))
             if (!rec->slots[slot]) {
                 rec->slots[slot] = (uint32_t)i + 1;
+                rec->slot_used[rec->slot_used_count++] = (int)slot;
                 break;
             }
     }

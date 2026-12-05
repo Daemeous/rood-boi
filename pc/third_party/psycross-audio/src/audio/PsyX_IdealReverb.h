@@ -103,6 +103,7 @@ private:
 
     Registers m_regs{};
     std::vector<double> m_storage; // one value per SPU RAM halfword
+    bool m_storageDirty = false;   // a value has been stored since it was last cleared
     uint32_t m_internalSampleRate = kRate176400;
     uint32_t m_oversampleFactor = 4;
     uint32_t m_internalPhase = 0;

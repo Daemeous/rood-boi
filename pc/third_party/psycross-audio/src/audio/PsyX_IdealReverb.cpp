@@ -61,7 +61,10 @@ void Reverb::Reset()
 
 void Reverb::ClearDelayStorage()
 {
+    if (!m_storageDirty)
+        return; // (nothing has been stored since it was cleared: it is zero)
     std::fill(m_storage.begin(), m_storage.end(), 0.0);
+    m_storageDirty = false;
 }
 
 void Reverb::ClearDelayState()
@@ -143,7 +146,7 @@ double Reverb::Load(uint16_t reg, int32_t adjustBytes) const
 void Reverb::Store(uint16_t reg, double value)
 {
     if (m_masterEnable)
-        m_storage[BufferIndex(static_cast<uint32_t>(reg) * 8u)] = value;
+        m_storage[BufferIndex(static_cast<uint32_t>(reg) * 8u)] = value, m_storageDirty = true;
 }
 
 void Reverb::Process(double inputLeft, double inputRight, double* outputLeft, double* outputRight)
@@ -254,6 +257,7 @@ double Reverb::ReadStorageHalfword(uint32_t index) const
 void Reverb::WriteStorageHalfword(uint32_t index, double value)
 {
     m_storage[index % kSpuRamHalfwords] = value;
+    m_storageDirty = true;
 }
 
 double Reverb::InternalEnergy() const

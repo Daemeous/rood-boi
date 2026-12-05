@@ -25,6 +25,7 @@ int pc_snapshot_rewind(char* error, int size) { return pc_snapshot_mark_point(er
 int pc_snapshot_mark_slot(int slot, char* error, int size) { return (void)slot, pc_snapshot_mark_point(error, size); }
 int pc_snapshot_rewind_slot(int slot, char* error, int size) { return (void)slot, pc_snapshot_mark_point(error, size); }
 void pc_snapshot_drop_slot(int slot) { (void)slot; }
+void pc_snapshot_invalidate_slot(int slot) { (void)slot; }
 int pc_snapshot_slot_valid(int slot) { return (void)slot, 0; }
 size_t pc_snapshot_slot_bytes(int slot) { return (void)slot, 0; }
 #else
@@ -63,6 +64,7 @@ extern void pc_input_rewound(void) __attribute__((weak));
 #define PHOTO_LEAD_SLOT 2 /* the photo mode's lead: the moment a hold was asked at (photo.cpp: renders replay from it) */
 static struct rewind_mark {
     int valid, count, spu_size, fog_size;
+    unsigned gen; /* a new number each time the slot is marked (the write tracking's pair cache is keyed by it) */
     char camera[256];
     snap_context context;
     pc_state_range ranges[MAX_RANGES];
@@ -87,6 +89,190 @@ static int reserve(char** buffer, size_t* capacity, size_t need)
     return *buffer != NULL;
 }
 static int restoring; /* the slot restore() puts back */
+
+/* ---- Write tracking: a restore of a few pages, not of the whole state ----
+ * The state ranges are about 10 MB; a photo render restores them twice, and comparing every byte of them with the
+ * mark's image (what copy_changed does) was 40% of a picture's CPU time. The kernel can say which pages were written
+ * since it was last asked (a userfaultfd in write-protect async mode, read with the pagemap scan ioctl, Linux 6.7;
+ * unprivileged, no signals, kernel-side writes are seen too, and a scan fails if the pages were remapped). So the
+ * memory is kept as "the image of slot `known`, but for the pages written since" (`dirty`): a restore of that slot
+ * compares and copies only those pages; a restore of another slot also those where the two images differ (compared
+ * once, kept while neither is re-marked). Anything it cannot vouch for (no kernel support, a changed range list, a
+ * failed scan) is the full compare as before. ROOD_REWIND_TRACK=0 turns it off; ROOD_REWIND_VERIFY=1 compares the
+ * whole state after every tracked restore and aborts on a page the tracking missed. */
+#ifdef __linux__
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/fs.h>
+#include <linux/userfaultfd.h>
+#include <sys/ioctl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#define TRK_PAGE 4096u
+struct trk_span { uintptr_t lo, hi; size_t first; };
+static struct {
+    int uffd, pm, state; /* state: 0 not tried, 1 ready, -1 unavailable (this run) */
+    int count;
+    pc_state_range ranges[MAX_RANGES]; /* the list the spans were made from */
+    struct trk_span spans[MAX_RANGES];
+    int span_of[MAX_RANGES], nspans;
+    size_t npages;
+    uint8_t *dirty, *scratch; /* a byte per page */
+    int known;                /* the slot the memory equals but for `dirty`, -1 none */
+    unsigned known_gen;
+    int pair_a, pair_b;       /* the slots whose differing pages `pair` holds (-1 none) */
+    unsigned pair_gen_a, pair_gen_b;
+    uint8_t* pair;
+} trk = { .uffd = -1, .pm = -1, .known = -1, .pair_a = -1 };
+static int trk_same_ranges(const pc_state_range* a, int na, const pc_state_range* b, int nb)
+{
+    if (na != nb)
+        return 0;
+    for (int i = 0; i < na; i++)
+        if (a[i].start != b[i].start || a[i].size != b[i].size)
+            return 0;
+    return 1;
+}
+static void trk_unregister(void)
+{
+    for (int i = 0; i < trk.nspans && trk.uffd >= 0; i++) {
+        struct uffdio_range r = { trk.spans[i].lo, trk.spans[i].hi - trk.spans[i].lo };
+        ioctl(trk.uffd, UFFDIO_UNREGISTER, &r);
+    }
+    trk.nspans = 0, trk.count = 0, trk.known = -1, trk.pair_a = -1;
+}
+/* Pages of the ranges: scan (and, `rearm`, write-protect again) them, marking the written ones in `out` (a byte per page). */
+static int trk_scan(uint8_t* out, int rearm)
+{
+    struct page_region regions[256];
+    for (int s = 0; s < trk.nspans; s++) {
+        uint64_t at = trk.spans[s].lo;
+        while (at < trk.spans[s].hi) {
+            struct pm_scan_arg arg = { .size = sizeof arg, .flags = (rearm ? PM_SCAN_WP_MATCHING : 0) | PM_SCAN_CHECK_WPASYNC,
+                .start = at, .end = trk.spans[s].hi, .vec = (uintptr_t)regions, .vec_len = 256,
+                .category_mask = PAGE_IS_WRITTEN, .return_mask = PAGE_IS_WRITTEN };
+            long n = ioctl(trk.pm, PAGEMAP_SCAN, &arg);
+            if (n < 0)
+                return -1;
+            for (long i = 0; i < n; i++)
+                for (uint64_t a = regions[i].start; a < regions[i].end; a += TRK_PAGE)
+                    out[trk.spans[s].first + (a - trk.spans[s].lo) / TRK_PAGE] = 1;
+            if (arg.walk_end <= at)
+                return -1;
+            at = arg.walk_end;
+        }
+    }
+    return 0;
+}
+/* The tracking set up for `ranges` (re-made when the list changed); 1 when it can be used. */
+static int trk_setup(const pc_state_range* ranges, int count)
+{
+    if (trk.state < 0)
+        return 0;
+    if (trk.state == 1 && trk_same_ranges(trk.ranges, trk.count, ranges, count))
+        return 1;
+    if (trk.state == 0) {
+        const char* off = getenv("ROOD_REWIND_TRACK");
+        if (off && off[0] == '0')
+            return trk.state = -1, 0;
+        trk.uffd = (int)syscall(SYS_userfaultfd, O_CLOEXEC | O_NONBLOCK | UFFD_USER_MODE_ONLY);
+        trk.pm = open("/proc/self/pagemap", O_RDONLY | O_CLOEXEC);
+        struct uffdio_api api = { .api = UFFD_API,
+            .features = UFFD_FEATURE_WP_ASYNC | UFFD_FEATURE_PAGEFAULT_FLAG_WP | UFFD_FEATURE_WP_UNPOPULATED };
+        if (trk.uffd < 0 || trk.pm < 0 || ioctl(trk.uffd, UFFDIO_API, &api) || !(api.ioctls & (1ull << _UFFDIO_REGISTER))) {
+            if (trk.uffd >= 0) close(trk.uffd);
+            if (trk.pm >= 0) close(trk.pm);
+            trk.uffd = trk.pm = -1;
+            return trk.state = -1, 0;
+        }
+        trk.state = 1;
+    }
+    trk_unregister();
+    /* the pages the ranges lie on, merged into spans */
+    struct trk_span raw[MAX_RANGES];
+    int nraw = 0;
+    for (int i = 0; i < count && i < MAX_RANGES; i++) {
+        if (!ranges[i].size)
+            continue;
+        uintptr_t lo = (uintptr_t)ranges[i].start & ~(uintptr_t)(TRK_PAGE - 1);
+        uintptr_t hi = ((uintptr_t)ranges[i].start + ranges[i].size + TRK_PAGE - 1) & ~(uintptr_t)(TRK_PAGE - 1);
+        int at = nraw++;
+        while (at && raw[at - 1].lo > lo)
+            raw[at] = raw[at - 1], --at;
+        raw[at] = (struct trk_span) { lo, hi, 0 };
+    }
+    size_t pages = 0;
+    for (int i = 0; i < nraw; i++) {
+        if (trk.nspans && raw[i].lo <= trk.spans[trk.nspans - 1].hi) {
+            if (raw[i].hi > trk.spans[trk.nspans - 1].hi) {
+                pages += (raw[i].hi - trk.spans[trk.nspans - 1].hi) / TRK_PAGE;
+                trk.spans[trk.nspans - 1].hi = raw[i].hi;
+            }
+            continue;
+        }
+        trk.spans[trk.nspans] = (struct trk_span) { raw[i].lo, raw[i].hi, pages };
+        pages += (raw[i].hi - raw[i].lo) / TRK_PAGE;
+        ++trk.nspans;
+    }
+    int ok = 1;
+    for (int i = 0; i < trk.nspans && ok; i++) {
+        struct uffdio_register reg = { .range = { trk.spans[i].lo, trk.spans[i].hi - trk.spans[i].lo }, .mode = UFFDIO_REGISTER_MODE_WP };
+        struct uffdio_writeprotect wp = { .range = reg.range, .mode = UFFDIO_WRITEPROTECT_MODE_WP };
+        if (ioctl(trk.uffd, UFFDIO_REGISTER, &reg) || ioctl(trk.uffd, UFFDIO_WRITEPROTECT, &wp)) {
+            trk.nspans = i + (errno != EBUSY ? 0 : 1); /* (what was registered is unregistered below) */
+            ok = 0;
+        }
+    }
+    free(trk.dirty), free(trk.scratch), free(trk.pair);
+    trk.dirty = calloc(pages ? pages : 1, 1), trk.scratch = calloc(pages ? pages : 1, 1), trk.pair = calloc(pages ? pages : 1, 1);
+    if (!ok || !trk.dirty || !trk.scratch || !trk.pair) {
+        trk_unregister();
+        return trk.state = -1, 0; /* (this run: the kernel or the memory is not for it) */
+    }
+    trk.npages = pages;
+    for (int i = 0; i < count && i < MAX_RANGES; i++) {
+        trk.span_of[i] = -1;
+        for (int s = 0; s < trk.nspans; s++)
+            if ((uintptr_t)ranges[i].start >= trk.spans[s].lo && (uintptr_t)ranges[i].start < trk.spans[s].hi)
+                trk.span_of[i] = s;
+    }
+    memcpy(trk.ranges, ranges, (size_t)count * sizeof *ranges);
+    trk.count = count, trk.known = -1, trk.pair_a = -1;
+    return 1;
+}
+/* The pages of range `i` a byte at `a` (page number from the span's start) falls in. */
+#define TRK_PAGES_OF(range, span, first_pg, last_pg)                                                                      \
+    do {                                                                                                                  \
+        (first_pg) = ((uintptr_t)(range).start - trk.spans[span].lo) / TRK_PAGE;                                          \
+        (last_pg) = ((uintptr_t)(range).start + (range).size - 1 - trk.spans[span].lo) / TRK_PAGE;                        \
+    } while (0)
+/* The pages where the images of slots `a` and `b` (the same ranges) differ, in trk.pair. */
+static int trk_pair(int a, int b)
+{
+    if (a > b) { int t = a; a = b; b = t; } /* (the differing pages are the same either way: one entry for the pair, not one per order) */
+    if (trk.pair_a == a && trk.pair_b == b && trk.pair_gen_a == marks[a]->gen && trk.pair_gen_b == marks[b]->gen)
+        return 1;
+    memset(trk.pair, 0, trk.npages);
+    const char *pa = marks[a]->memory, *pb = marks[b]->memory;
+    for (int i = 0; i < trk.count; i++) {
+        const pc_state_range* r = &trk.ranges[i];
+        if (r->size && trk.span_of[i] >= 0 && memcmp(pa, pb, r->size)) {
+            size_t first, last;
+            TRK_PAGES_OF(*r, trk.span_of[i], first, last);
+            for (size_t pg = first; pg <= last; pg++) {
+                uintptr_t lo = trk.spans[trk.span_of[i]].lo + pg * TRK_PAGE;
+                uintptr_t from = lo > (uintptr_t)r->start ? lo : (uintptr_t)r->start;
+                uintptr_t to = lo + TRK_PAGE < (uintptr_t)r->start + r->size ? lo + TRK_PAGE : (uintptr_t)r->start + r->size;
+                if (memcmp(pa + (from - (uintptr_t)r->start), pb + (from - (uintptr_t)r->start), to - from))
+                    trk.pair[trk.spans[trk.span_of[i]].first + pg] = 1;
+            }
+        }
+        pa += r->size, pb += r->size;
+    }
+    trk.pair_a = a, trk.pair_b = b, trk.pair_gen_a = marks[a]->gen, trk.pair_gen_b = marks[b]->gen;
+    return 1;
+}
+#endif
 
 extern int pc_game_snapshot_safe(void) __attribute__((weak));
 extern void pc_hwc_drain(void) __attribute__((weak)); /* hw_cmd.c */
@@ -144,6 +330,8 @@ __attribute__((noinline)) int pc_snapshot_mark_slot(int slot, char* error, int s
     if (mark.spu_size < 0 || mark.fog_size < 0)
         goto oom;
     mark.stack_bytes = top - sp;
+    size_t kept_cap = mark.memory_cap;
+    char* kept_memory = mark.memory; /* (the image the last mark of this slot left, if the buffer is still the one) */
     if (!reserve(&mark.memory, &mark.memory_cap, bytes) || !reserve(&mark.stack, &mark.stack_cap, mark.stack_bytes)
         || (mark.spu_size && !reserve(&mark.spu, &mark.spu_cap, (size_t)mark.spu_size))
         || (mark.fog_size && !reserve(&mark.fog, &mark.fog_cap, (size_t)mark.fog_size + 1)))
@@ -151,9 +339,64 @@ __attribute__((noinline)) int pc_snapshot_mark_slot(int slot, char* error, int s
     if (pc_sound_lock)
         pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
     char* p = mark.memory;
-    for (int i = 0; i < mark.count; i++) {
-        memcpy(p, mark.ranges[i].start, mark.ranges[i].size);
-        p += mark.ranges[i].size;
+    unsigned old_gen = mark.gen;
+    ++mark.gen;
+#ifdef __linux__
+    int tracked = trk_setup(mark.ranges, mark.count);
+    int incremental = 0;
+    if (tracked) { /* (what is written from here on is not in the image: the pages written meanwhile are found by the next scan) */
+        memset(trk.scratch, 0, trk.npages);
+        if (trk_scan(trk.scratch, 1) < 0)
+            tracked = 0, trk.count = 0;
+        else {
+            /* The slot's image kept from its last mark (a re-mark of the held moment each render) and memory the image but for the
+             * pages written since: only those are copied (and the pair it forms with another slot is the same but for them). */
+            for (size_t i = 0; i < trk.npages; i++)
+                trk.dirty[i] |= trk.scratch[i];
+            incremental = trk.known == slot && trk.known_gen == old_gen && kept_memory == mark.memory && kept_cap >= bytes && old_gen;
+        }
+    }
+    if (!tracked && trk.known == slot)
+        trk.known = -1;
+    if (incremental) {
+        for (int i = 0; i < mark.count; i++) {
+            const pc_state_range* r = &mark.ranges[i];
+            if (r->size && trk.span_of[i] >= 0) {
+                size_t first, last;
+                TRK_PAGES_OF(*r, trk.span_of[i], first, last);
+                for (size_t pg = first; pg <= last; pg++) {
+                    if (!trk.dirty[trk.spans[trk.span_of[i]].first + pg])
+                        continue;
+                    uintptr_t lo = trk.spans[trk.span_of[i]].lo + pg * TRK_PAGE;
+                    uintptr_t from = lo > (uintptr_t)r->start ? lo : (uintptr_t)r->start;
+                    uintptr_t to = lo + TRK_PAGE < (uintptr_t)r->start + r->size ? lo + TRK_PAGE : (uintptr_t)r->start + r->size;
+                    memcpy(p + (from - (uintptr_t)r->start), (char*)from, to - from);
+                }
+            }
+            p += r->size;
+        }
+        if (trk.pair_a == slot || trk.pair_b == slot) { /* (the differing pages of the pair: those it had and those just copied) */
+            for (size_t i = 0; i < trk.npages; i++)
+                trk.pair[i] |= trk.dirty[i];
+            if (trk.pair_a == slot) trk.pair_gen_a = mark.gen; else trk.pair_gen_b = mark.gen;
+        }
+        memset(trk.dirty, 0, trk.npages);
+        trk.known = slot, trk.known_gen = mark.gen;
+    } else
+#endif
+    {
+        for (int i = 0; i < mark.count; i++) {
+            memcpy(p, mark.ranges[i].start, mark.ranges[i].size);
+            p += mark.ranges[i].size;
+        }
+#ifdef __linux__
+        if (tracked) {
+            memset(trk.dirty, 0, trk.npages);
+            trk.known = slot, trk.known_gen = mark.gen;
+            if (trk.pair_a == slot || trk.pair_b == slot)
+                trk.pair_a = -1;
+        }
+#endif
     }
     if (mark.spu_size) pc_spu_state_save(mark.spu);
     if (pc_sound_unlock)
@@ -189,6 +432,12 @@ oom:
 #undef mark
 }
 __attribute__((noinline)) int pc_snapshot_mark_point(char* error, int size) { return pc_snapshot_mark_slot(0, error, size); }
+/* The slot no longer holds a moment, but keeps its buffers: the next mark of it copies only what changed since (the photo mode re-marks its held moment each render). */
+void pc_snapshot_invalidate_slot(int slot)
+{
+    if (slot >= 0 && slot < SLOTS && marks[slot])
+        marks[slot]->valid = 0;
+}
 /* The slot's memory given back (the photo mode's moment, once resumed). */
 void pc_snapshot_drop_slot(int slot)
 {
@@ -196,6 +445,12 @@ void pc_snapshot_drop_slot(int slot)
         return;
     struct rewind_mark* m = marks[slot];
     m->valid = 0;
+#ifdef __linux__
+    if (trk.known == slot)
+        trk.known = -1;
+    if (trk.pair_a == slot || trk.pair_b == slot)
+        trk.pair_a = -1;
+#endif
     free(m->memory); free(m->stack); free(m->spu); free(m->fog); free(m->picture); free(m->texmem);
     m->memory = m->stack = m->spu = m->fog = NULL;
     m->picture = m->texmem = NULL, m->has_picture = 0;
@@ -219,6 +474,90 @@ __asm__(".text\n.globl pc_rewind_call_on_stack\n.type pc_rewind_call_on_stack,@f
         " movl %eax,%esp\n andl $-16,%esp\n calll *%ecx\n ud2\n"
         ".size pc_rewind_call_on_stack,.-pc_rewind_call_on_stack\n");
 #endif
+/* A restore writes only the 4 KB blocks that differ: between two marks of a photo render the game changes a few of them, and a compare reads what a copy reads and writes none of it. */
+static void copy_changed(void* dst, const void* src, size_t size)
+{
+    enum { BLOCK = 4096 };
+    char* d = dst;
+    const char* s = src;
+    for (size_t at = 0; at < size; at += BLOCK) {
+        size_t n = size - at < BLOCK ? size - at : BLOCK;
+        if (memcmp(d + at, s + at, n))
+            memcpy(d + at, s + at, n);
+    }
+}
+/* The state ranges put back to slot `slot`'s image: only the pages that can differ when the write tracking vouches for them, else all (copy_changed). */
+static void restore_ranges(struct rewind_mark* m, int slot)
+{
+    const char* p = m->memory;
+#ifdef __linux__
+    int tracked = 0;
+    if (trk_setup(m->ranges, m->count)) {
+        memset(trk.scratch, 0, trk.npages);
+        if (trk_scan(trk.scratch, 1) < 0)
+            trk.known = -1, trk.count = 0; /* (the registration is gone: the full compare, and the next mark sets it up again) */
+        else {
+            for (size_t i = 0; i < trk.npages; i++)
+                trk.dirty[i] |= trk.scratch[i];
+            if (trk.known == slot && trk.known_gen == m->gen)
+                tracked = 1;
+            else if (trk.known >= 0 && trk.known != slot && marks[trk.known] && marks[trk.known]->valid && marks[trk.known]->gen == trk.known_gen
+                && trk_same_ranges(marks[trk.known]->ranges, marks[trk.known]->count, m->ranges, m->count)) {
+                trk_pair(trk.known, slot);
+                for (size_t i = 0; i < trk.npages; i++)
+                    trk.dirty[i] |= trk.pair[i];
+                tracked = 1;
+            }
+        }
+    }
+    if (tracked) {
+        for (int i = 0; i < m->count; i++) {
+            const pc_state_range* r = &m->ranges[i];
+            if (r->size && trk.span_of[i] >= 0) {
+                size_t first, last;
+                TRK_PAGES_OF(*r, trk.span_of[i], first, last);
+                for (size_t pg = first; pg <= last; pg++) {
+                    if (!trk.dirty[trk.spans[trk.span_of[i]].first + pg])
+                        continue;
+                    uintptr_t lo = trk.spans[trk.span_of[i]].lo + pg * TRK_PAGE;
+                    uintptr_t from = lo > (uintptr_t)r->start ? lo : (uintptr_t)r->start;
+                    uintptr_t to = lo + TRK_PAGE < (uintptr_t)r->start + r->size ? lo + TRK_PAGE : (uintptr_t)r->start + r->size;
+                    copy_changed((char*)from, p + (from - (uintptr_t)r->start), to - from);
+                }
+            }
+            p += r->size;
+        }
+        static int verify = -1;
+        if (verify < 0)
+            verify = getenv("ROOD_REWIND_VERIFY") != NULL;
+        if (verify) {
+            p = m->memory;
+            for (int i = 0; i < m->count; i++) {
+                if (memcmp(m->ranges[i].start, p, m->ranges[i].size)) {
+                    fprintf(stderr, "[rewind] VERIFY: the write tracking missed a change in %s (slot %d, known %d)\n", m->ranges[i].name, slot, trk.known);
+                    abort();
+                }
+                p += m->ranges[i].size;
+            }
+        }
+        /* (the pages this copy wrote are reported by the next scan: a superset of what changed, never less) */
+        memset(trk.dirty, 0, trk.npages);
+        trk.known = slot, trk.known_gen = m->gen;
+        return;
+    }
+#endif
+    for (int i = 0; i < m->count; i++) {
+        copy_changed(m->ranges[i].start, p, m->ranges[i].size);
+        p += m->ranges[i].size;
+    }
+#ifdef __linux__
+    if (trk.state == 1 && trk.count) { /* (memory is the image now: tracked from here) */
+        memset(trk.dirty, 0, trk.npages);
+        trk.known = slot, trk.known_gen = m->gen;
+    }
+#endif
+}
+
 static __attribute__((noreturn)) void restore(void)
 {
     struct rewind_mark* m = marks[restoring];
@@ -227,11 +566,7 @@ static __attribute__((noreturn)) void restore(void)
         pc_cd_release(); /* the sector files a stream holds open: closed, not leaked (the next sector opens them again) */
     if (pc_sound_lock)
         pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
-    const char* p = mark.memory;
-    for (int i = 0; i < mark.count; i++) {
-        memcpy(mark.ranges[i].start, p, mark.ranges[i].size);
-        p += mark.ranges[i].size;
-    }
+    restore_ranges(m, restoring);
     memcpy((void*)mark.sp, mark.stack, mark.stack_bytes);
     static uint16_t image[1024 * 512]; /* (on the side stack's behalf: a static, the side stack is 1 MB) */
     int have_image = 0;
