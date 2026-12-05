@@ -94,3 +94,56 @@ int pc_cost_json(char* out, int size, int reset, const char* extra)
     }
     return n < size ? n : size - 1;
 }
+
+/* ---- where a long image went (frame_cost.h) ---- */
+#define MARKS 48
+static struct {
+    const char* name;
+    uint64_t ns;
+} marks[MARKS];
+static int mark_count, stall_printed;
+static uint64_t mark_start, mark_last;
+static uint64_t stall_ns;
+void pc_cost_marks_begin(void)
+{
+    if (!pc_cost_on)
+        return;
+    if (!stall_ns) {
+        const char* v = getenv("ROOD_PERF_STALL_MS");
+        double ms = v ? atof(v) : 12.0;
+        stall_ns = (uint64_t)((ms > 0 ? ms : 12.0) * 1e6);
+    }
+    mark_count = 0;
+    mark_start = mark_last = pc_cost_clock();
+}
+void pc_cost_mark(const char* name)
+{
+    if (!pc_cost_on || !mark_start)
+        return;
+    uint64_t now = pc_cost_clock();
+    if (mark_count < MARKS) {
+        marks[mark_count].name = name;
+        marks[mark_count++].ns = now - mark_last;
+    }
+    mark_last = now;
+}
+void pc_cost_marks_end(void)
+{
+    if (!pc_cost_on || !mark_start)
+        return;
+    uint64_t total = pc_cost_clock() - mark_start, named = 0;
+    mark_start = 0;
+    if (total < stall_ns || stall_printed >= 300)
+        return;
+    ++stall_printed;
+    fprintf(stderr, "[perf] present image %.1f ms:", (double)total * 1e-6);
+    int shown = 0;
+    for (int i = 0; i < mark_count; i++) {
+        named += marks[i].ns;
+        if (marks[i].ns >= 200000u)
+            fprintf(stderr, "%s %s %.1f", shown++ ? "," : "", marks[i].name, (double)marks[i].ns * 1e-6);
+    }
+    if (total > named && total - named >= 200000u)
+        fprintf(stderr, "%s after the last mark %.1f", shown ? "," : "", (double)(total - named) * 1e-6);
+    fprintf(stderr, "\n");
+}

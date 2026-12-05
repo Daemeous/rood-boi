@@ -120,8 +120,8 @@ pc/build/boot/rood_boot --window --skip-movies --title-checkpoint
 ```
 
 It exits successfully only when the original title code reaches its input loop.
-`pc/build/boot/loading.ppm` (in `$ROOD_OUT` when set) contains a recent captured display (every 64th, and the last at exit; including the
-title screen at this checkpoint). `--loading-checkpoint` is an earlier checkpoint
+`pc/build/boot/loading.ppm` (in `$ROOD_OUT` when set) contains the last captured display (written at exit, at the checkpoints, and every Nth frame with
+`ROOD_DISPLAY_PPM_EVERY=N`; including the title screen at this checkpoint). `--loading-checkpoint` is an earlier checkpoint
 and does not establish title boot. `--fast` disables window pacing for tests.
 Without `--skip-movies`, the intro movie plays first (about 38 seconds of
 video before the title; Start skips it).

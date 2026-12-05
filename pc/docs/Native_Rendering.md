@@ -805,8 +805,10 @@ rows of the frame now and then (about one copy per 12 vsyncs), and menus
 copy back a few times when they open. The software presenter is only used
 without the hardware rasterizer, where nothing is native and the packets
 draw as before. The `loading.ppm` debug image is written from native VRAM
-without a copy (it lacks native content in mode 2), every 64th displayed
-frame, when a checkpoint or `ROOD_SNAP_EVERY` copies it, and at exit.
+without a copy (it lacks native content in mode 2), when a checkpoint or
+`ROOD_SNAP_EVERY` copies it, every Nth displayed frame with
+`ROOD_DISPLAY_PPM_EVERY=N` (off by default: each write took 10 to 40 ms), and
+at exit.
 
 Since 2026-10-18 (frame cost, `pc/tests/frame_cost_smoke.py`) nothing waits
 for the GPU where only the GPU needs the picture:

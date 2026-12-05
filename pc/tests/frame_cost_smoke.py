@@ -7,10 +7,11 @@ the same pictures.
 
 From a copy of the card inside card_fixtures.card_guard (skipped without
 one), in the save room, unpaced:
-  - standing (120 vsyncs): no read-back of the target; the emissive
+  - standing (300 vsyncs): no read-back of the target; the emissive
     matching hashes almost nothing (unmatched textures are hashed again
     only when their VRAM changed, not every frame); loading.ppm is not
-    rewritten every frame;
+    written at all while standing (it used to be every 64th frame: a 10-40 ms hitch
+    every two seconds, issue 28);
   - battle mode, the targeting sphere held: rows of the picture it samples
     are captures of the target (no copy, no read-back) (each read-back
     waited for the GPU's whole frame: the sphere and the menus dropped to
@@ -66,7 +67,7 @@ def play(card, out, name, extra):
     try:
         game.run(30)
         game.call("graphics", interpolate=False)  # (the live frame's counters; the replays' follow: moment_both)
-        result["field"] = measure(game, 120)
+        result["field"] = measure(game, 300)
         game.call("perf", reset=True)
         game.run(60)
         result["field_perf"] = game.call("perf", reset=True)  # (the Vulkan presenter's own sections, below)
@@ -86,7 +87,7 @@ def play(card, out, name, extra):
 
 
 def run(args, out, card):
-    new = play(card, out, "new", {})
+    new = play(card, out, "new", {"ROOD_PERF_STALL_MS": "0.001"})
     counts, sections = new["field"]
     if not check(counts is not None, "RPC perf reports the game thread's counters (cpu_counts)"):
         return 1
@@ -94,7 +95,7 @@ def run(args, out, card):
     check(counts["readbacks"] == 0, f"standing: no read-back ({counts['readbacks']} a vsync)")
     check(counts["hashed_texels"] < 2000,
           f"standing: emissive matching hashes {counts['hashed_texels']:.0f} texels a vsync (< 2000)")
-    check(counts["debug_ppm"] < 0.1, f"standing: loading.ppm written {counts['debug_ppm']:.2f} times a vsync")
+    check(counts["debug_ppm"] == 0, f"standing: loading.ppm written {counts['debug_ppm']:.2f} times a vsync (none: each write is a 10-40 ms hitch)")
     # The present path's sections (#28 diagnostics): one call each on the CPU, the presenter's passes on the GPU.
     perf = new["field_perf"]
     cpu = perf.get("cpu_sections", {})
@@ -105,6 +106,17 @@ def run(args, out, card):
     if gpu:  # (Vulkan with timestamps)
         absent = [n for n in ("present", "text", "overlay") if n not in gpu]
         check(not absent, f"GPU sections split the presenter's passes (missing: {absent}; has {sorted(gpu)})")
+    # A long image names where it went (frame_cost.h pc_cost_marks_*): every image counts as long here.
+    log = (out / "new.log").read_text(errors="replace")
+    images = [line for line in log.splitlines() if line.startswith("[perf] present image ")]
+    check(images, "the log names where an image went ([perf] present image N ms: part ms, ...)")
+    parts = {part.split()[0] for line in images for part in line.partition(":")[2].split(",") if part.strip()}
+    known = {"sync_swapchain", "window_image", "lit_pass_record", "post_chain_record", "text_overlay", "overlay_record", "capture",
+             "acquire", "blit_record", "frame_submit", "submit", "slot_wait_and_pool_reset", "queue_present", "present_done",
+             "end_frame_timestamps", "timestamp_readback", "frame_done_callbacks", "pipeline_cache_save", "gi_update", "probes_update",
+             "fogvol_update", "particles_update", "post_setup", "ubo_and_lights", "medium_texture", "photo_capture",
+             "material_graph_poll", "shader_reload_poll"}
+    check(parts and parts <= known | {"after"}, f"its parts are the presenter's named steps (unknown: {sorted(parts - known - {'after'})})")
     for scene in ("sphere", "status", "sphere interpolated", "status interpolated"):
         counts, sections = new[scene]
         print(f"      {scene}: {sections.get('vsync', 0):.3f} ms a vsync; {counts}")

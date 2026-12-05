@@ -560,11 +560,16 @@ static void window_image(const uint16_t* vram, int x, int y, int w, int h)
     }
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
+        pc_cost_marks_begin();
         pc_present_enter();
         pc_vk_present(vram, x, y, w, h);
         pc_present_leave();
+        pc_cost_mark("present_done");
         pc_material_graph_poll(); /* the node graphs' generated include, when they changed */
+        pc_cost_mark("material_graph_poll");
         pc_shader_reload_poll(); /* between frames: shader hot reload */
+        pc_cost_mark("shader_reload_poll");
+        pc_cost_marks_end();
         return;
     }
 #endif

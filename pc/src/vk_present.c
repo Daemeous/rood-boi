@@ -1033,6 +1033,7 @@ static void present_to_swapchain(void)
     VkResult result
         = vkAcquireNextImageKHR(vk.device, swapchain, 1000ull * 1000 * 1000, wait, VK_NULL_HANDLE, &index);
     pc_cost_end(PC_COST_ACQUIRE, acquiring);
+    pc_cost_mark("acquire");
     if (result == VK_SUBOPTIMAL_KHR)
         mark_stale("suboptimal (acquire)"); /* still presentable: present this one, recreate for the next frame */
     else if (result != VK_SUCCESS) {
@@ -1078,7 +1079,9 @@ static void present_to_swapchain(void)
     dependency.pImageMemoryBarriers = &to_present;
     vkCmdPipelineBarrier2(cmd, &dependency);
     VkSemaphore done = rendered[index];
+    pc_cost_mark("blit_record");
     vk_frame_submit(wait, VK_PIPELINE_STAGE_TRANSFER_BIT, done);
+    pc_cost_mark("frame_submit");
     if (vk.lost)
         return; /* not submitted: nothing signals `done` */
     VkPresentInfoKHR present = { .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
@@ -1090,6 +1093,7 @@ static void present_to_swapchain(void)
     uint64_t presenting = pc_cost_begin();
     result = vkQueuePresentKHR(vk.queue, &present);
     pc_cost_end(PC_COST_QPRESENT, presenting);
+    pc_cost_mark("queue_present");
     if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)
         ++pc_window_presents;
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
@@ -1106,6 +1110,7 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
 {
     /* (lighting quality's sync ran in the header's fill, on the game thread) */
     sync_swapchain(); /* a resize or window mode switch: the frame boundary */
+    pc_cost_mark("sync_swapchain");
     if (!ensure_window_image()) {
         vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
         return;
@@ -1115,6 +1120,7 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
         update_view(&view_w, &view_h);
         pc_hw_supersample(view_h, h);
     }
+    pc_cost_mark("window_image");
     if (pc_hw_active)
         pc_hw_set_display(x, y, w, h);
     unsigned target = pc_hw_active ? pc_hw_target() : 0;
@@ -1152,11 +1158,15 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
                 gi = 1;
                 pc_vk_gi_bind(gi_views, &gi_w, &gi_h, lo, hi);
             }
+            pc_cost_mark("gi_update");
             int probes = !pc_ph()->gl_show_depth && pc_vk_probes_update ? pc_vk_probes_update(x, y, w, h, replay) : 0;
+            pc_cost_mark("probes_update");
             if (probes == 3) /* the field at GI resolution, in place of a traced result */
                 pc_vk_probes_gi_bind(gi_views, &gi_w, &gi_h);
             int fogvol = !pc_ph()->gl_show_depth && pc_vk_fogvol_update ? pc_vk_fogvol_update(x, y, w, h, replay, gi) : 0;
+            pc_cost_mark("fogvol_update");
             int particles = !pc_ph()->gl_show_depth && pc_vk_particles_update ? pc_vk_particles_update(x, y, w, h, gi) : 0;
+            pc_cost_mark("particles_update");
             /* The post chain (antialias.h): the lit image -> [FXAA | SMAA] -> [depth of field blur]
              * -> [supersampling's downsample] -> the window. The lit image is view-sized, or with
              * supersampling as large as the display area at the internal resolution. */
@@ -1188,6 +1198,7 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
             if (!ubo.data)
                 goto overlay;
             vk_section("present");
+            pc_cost_mark("post_setup");
             fill_present_ubo(ubo.data, x, y, w, h, lit_w, lit_h, gi, gi_w, gi_h, lo, hi);
             VkDeviceSize light_bytes = (VkDeviceSize)(present_light_count ? present_light_count : 1) * sizeof(pc_light_gpu);
             vk_slice light_slice = vk_arena(light_bytes, vk.properties.limits.minStorageBufferOffsetAlignment);
@@ -1203,7 +1214,9 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
              * rgb is the field (or zero, per pixel), plus the glows. */
             pu->i1[2] |= (gi || probes == 3 ? 128 : 0) | (probes == 1 ? 64 : 0) | (probes == 3 ? 256 : 0)
                        | (probes && pc_ph()->gi_debug == 1 ? 2 : 0) | (probes && gi && pc_ph()->gi_debug != 1 ? 1 : 0);
+            pc_cost_mark("ubo_and_lights");
             VkImageView medium_view = pc_vk_medium_texture(); /* before the pass begins: may upload */
+            pc_cost_mark("medium_texture");
             /* The room's medium every frame (whatever the haze path: scaled.frag reads its void switch
              * and the interior for haze_debug 2); haze Low (or High where nothing traced it this frame)
              * marches it per pixel, unshadowed but for the sun's map. */
@@ -1274,6 +1287,7 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
             vk_descriptors_image(&d, 24, reflect_view, vk.linear);
             vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, scaled_layout);
             vkCmdDraw(cmd, 3, 1, 0, 0);
+            pc_cost_mark("lit_pass_record");
             if (post != PC_AA_OFF)
                 vk_section("aa");
             if (post == PC_AA_FXAA) {
@@ -1371,7 +1385,9 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
                 begin_single(&brightness_input.image, 0, 0, view_w, view_h);
             else
                 begin_single(&window_image, view_x, view_y, view_w, view_h);
+            pc_cost_mark("post_chain_record");
             pc_hw_text_overlay(view_x, view_y, view_w, view_h, brightness_stage);
+            pc_cost_mark("text_overlay");
         } else {
             /* Native VRAM: upload it whole (as the GL path does each frame). */
             vk_section("vram");
@@ -1406,6 +1422,7 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
 overlay:
     vk_section("photo");
     photo_capture();
+    pc_cost_mark("photo_capture");
     /* (the overlay was built on the game thread, with the header: pc_overlay_build; its draw data is the copy below) */
     {
         vk_section("overlay");
@@ -1413,9 +1430,11 @@ overlay:
         vk_begin_rendering(&a);
         pc_vk_overlay_render(vk_cmd());
     }
+    pc_cost_mark("overlay_record");
     vk_section("capture");
     if (pc_hw_active)
         pc_hw_present_done();
     capture_present();
+    pc_cost_mark("capture");
     present_to_swapchain();
 }

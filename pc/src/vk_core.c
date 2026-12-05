@@ -1625,9 +1625,12 @@ void vk_frame_submit(VkSemaphore wait, VkPipelineStageFlags wait_stage, VkSemaph
         frame_timed[vk.frame] = 1;
     }
     frame_started[vk.frame] = 0;
+    pc_cost_mark("end_frame_timestamps");
     submit(wait, wait_stage, signal);
+    pc_cost_mark("submit");
     vk.frame = (vk.frame + 1) % VK_FRAMES;
     wait_slot(vk.frame, "frame reuse");
+    pc_cost_mark("slot_wait_and_pool_reset");
     if (perf > 0 && frame_timed[vk.frame]) {
         uint64_t t[2];
         frame_timed[vk.frame] = 0;
@@ -1656,9 +1659,12 @@ void vk_frame_submit(VkSemaphore wait, VkPipelineStageFlags wait_stage, VkSemaph
             }
         }
     }
+    pc_cost_mark("timestamp_readback");
     run_frame_done(vk.frame);
+    pc_cost_mark("frame_done_callbacks");
     if (pipeline_cache.dirty && vk.serial - pipeline_cache.dirty_serial >= 120)
         pipeline_cache_save();
+    pc_cost_mark("pipeline_cache_save");
     typeof(frames[0])* f = &frames[vk.frame];
     for (int i = 0; i < f->chunk_count; i++)
         f->chunks[i].used = 0;

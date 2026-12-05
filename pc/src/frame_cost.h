@@ -66,6 +66,16 @@ void pc_cost_game_resumes(uint64_t start);
  * "\"particles\":0.1000") or NULL. Returns the bytes written. */
 int pc_cost_json(char* out, int size, int reset, const char* extra);
 
+/* Where a long image went (ROOD_PERF; the presenter's thread only): pc_cost_marks_begin() as an image starts, pc_cost_mark("name")
+ * after each part of it (the time since the last mark is that part's), pc_cost_marks_end() when it is done. An image that took
+ * ROOD_PERF_STALL_MS (default 12) or more prints `[perf] present image 31.2 ms: sync 0.1, lit_pass 0.3, queue_present 29.4`
+ * with its parts of 0.2 ms or more and the rest unnamed, the first 300 of them. (The sections above name one call each and
+ * the slow-frame lines add them across threads; this names the order inside one image, so a wait no section covers shows as
+ * the part it follows.) With ROOD_PERF unset each call is a load and a branch. */
+void pc_cost_marks_begin(void);
+void pc_cost_mark(const char* name);
+void pc_cost_marks_end(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -724,11 +724,13 @@ static void display_pixel(int x, int y, unsigned char* rgb)
     rgb[2] = (((p >> 10) & 31) * 255) / 31;
 }
 /* loading.ppm is written when something copies it (the checkpoints, the
- * ROOD_SNAP_EVERY and frame-100/400 copies, the first frame), else every
- * 64th presented frame (by the frame count, not the clock: the game's own
- * path buffers rotate with each write, saved state), and at exit when a
- * newer frame was presented since: writing it for every frame cost ~0.15 ms
- * a vsync. */
+ * ROOD_SNAP_EVERY and frame-100/400 copies, the first frame), else only
+ * when ROOD_DISPLAY_PPM_EVERY=N asks for every Nth presented frame (by the
+ * frame count, not the clock: the game's own path buffers rotate with each
+ * write, saved state), and at exit when a newer frame was presented since.
+ * It was once written every 64th frame always: each write read the picture
+ * back from the GPU a row at a time and took 10 to 40 ms, a hitch every two
+ * seconds of play (player report: lag in the Keep, issue 28). */
 static int display_unwritten __attribute__((section(".data.rood_host"))) = 0; /* host: a frame not in the file yet */
 static void write_display(void)
 {
@@ -771,8 +773,11 @@ void pc_present(void)
         snap_every = getenv("ROOD_SNAP_EVERY") ? atoi(getenv("ROOD_SNAP_EVERY")) : 0;
     int snap = snap_every > 0
         && (battle_frames ? battle_frames % snap_every == 0 && snapped != battle_frames : frames % snap_every == 0);
+    static int ppm_every __attribute__((section(".data.rood_host"))) = -1; /* host setting */
+    if (ppm_every < 0)
+        ppm_every = getenv("ROOD_DISPLAY_PPM_EVERY") ? atoi(getenv("ROOD_DISPLAY_PPM_EVERY")) : 0;
     display_unwritten = 1;
-    if (snap || frames % 64 == 0 || frames == 100 || frames == 400 || stop_at_loading)
+    if (snap || (ppm_every > 0 && frames % (unsigned)ppm_every == 0) || frames == 100 || frames == 400 || stop_at_loading)
         write_display();
     if (snap_every > 0 && battle_frames && battle_frames % snap_every == 0
         && snapped != battle_frames) {

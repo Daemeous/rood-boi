@@ -360,6 +360,10 @@ For a stall that only shows on one machine (the frame's wall time in the `[perf]
 - `[perf] swapchain #2 (resize): mode mailbox, supported fifo,mailbox,immediate, images asked 3 got 3 (surface min 2
   max 8), extent 2560x1440, window borderless, vsync 0` at every swapchain (re)creation; the reason is the first of:
   initial, resize, vsync setting changed, suboptimal or out of date (acquire or present), window image size differs.
+- `[perf] present image 31.2 ms: sync_swapchain 0.1, lit_pass_record 0.3, queue_present 29.4` for each presented image that
+  took `ROOD_PERF_STALL_MS` (default 12) or more, the first 300: its steps in order (`pc_cost_mark` in `vk_present.c`,
+  `vk_core.c`, `boot_window.c`), each of 0.2 ms or more, and `after the last mark` for what no step names. A stall the
+  sections above do not name (the slow-frame line shows `present` without a call under it) shows as the step it follows.
 - The `[perf] GPU sections per frame:` line splits the presenter: `present` (the lit scaled pass), `aa`, `dof`, `grade`,
   `post`, `downsample`, `text` (held-back UI text and the backdrop copy), `brightness`, `photo`, `overlay` (Dear ImGui
   and the in-game panels), `capture`, `blit` (to the swapchain image); `vram` is a frame presented from native VRAM.
