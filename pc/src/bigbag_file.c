@@ -25,10 +25,15 @@ int pc_bigbag_path(int port, int file, char* out, int size)
     char* dot;
     if (!pc_memory_card_sidecar_path(port, file, out, size))
         return 0;
-    dot = strrchr(out, '.'); /* <card>.container<file> */
+    /* beside the storage sidecar: <card>.container<file> -> <card>.bigbag<file> (card files), and with native saves
+     * <folder>/BASLUS-01040VAG<file>.container -> .bigbag */
+    dot = strrchr(out, '.');
     if (!dot || strncmp(dot, ".container", 10) != 0)
         return 0;
-    snprintf(dot, (size_t)(size - (dot - out)), ".bigbag%d", file);
+    if (dot[10])
+        snprintf(dot, (size_t)(size - (dot - out)), ".bigbag%d", file);
+    else
+        snprintf(dot, (size_t)(size - (dot - out)), ".bigbag");
     return 1;
 }
 
