@@ -197,6 +197,8 @@ void pc_frame_variants_world(int element, const short prev[3], const short now[3
 unsigned long long pc_frame_variants_cost_begin(void); /* the cost section of the lists' build (ROOD_PERF) */
 void pc_frame_variants_cost_end(unsigned long long start);
 void pc_frame_scratch_begin(void);
+/* Items one frame can hold, and its markers (a marker is a 4-word packet in the game's allocation: a phase list built in a private arena needs room for all of them). */
+#define PC_FRAME_ITEMS 8192
 /* The most items (and markers) a phase list may make past the frame's end when its element asks for room (the map's rooms). */
 #define PC_FRAME_SCRATCH_MAP 3072
 void pc_frame_scratch_begin_keep(int keep);

@@ -61,7 +61,10 @@ fn minimapScene(yaw: c_int, slide: c_int) void {
 /// frames: a private arena and table); what the game's draw keeps is put back by the caller.
 pub fn minimapDraw(yaw: c_int, slide: c_int) callconv(.c) void {
     if (roomState() != 0x101 or psx.get(v.g.vs_battle_roomData().sectionF) == null) return;
+    // The rooms are the area map's: held to the screen's right edge as the game's own draw of them is (drawRoomScene's anchorMap), whichever image they are drawn for.
+    const first = cursor();
     minimapScene(yaw, slide);
+    anchorMap(first);
 }
 
 /// orig: vs_field_drawRoomScene (pc/src/game/BATTLE/BATTLE.PRG/146C.c)

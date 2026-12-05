@@ -13,7 +13,7 @@
 #include <string.h>
 
 /* Items one frame can hold. The credits' busiest frame has about 600; a battle frame's effects have more. */
-#define ITEMS 8192
+#define ITEMS PC_FRAME_ITEMS
 #define MARKER 0x00495449u /* "ITI": a GP0 no-op word, as render.c's markers are */
 
 typedef struct {

@@ -43,6 +43,7 @@
 #include "../classic/classic_hook.h"
 #include "../../../pc/src/game/include/gpu.h" /* (vs_mainmenu_renderButtonBackground's packets) */
 #include "hud.h"
+#include "../draw_items.h"
 /* The element records the hooks build each call (their statics): scratch of the host, fully made again every call, read by the claim; not the game's
  * memory, which the state proofs (classic_parity) compare between a claim's draw and the game's own. */
 #define HUD_HOST __attribute__((section(".data.rood_host")))
@@ -524,7 +525,9 @@ static int phase_kind_on(int kind)
 }
 static void classic_phases(int kind, int anchor)
 {
-    static u_long arena[4096] __attribute__((section(".data.rood_host")));
+    /* (a phase list's markers, 4 words each: the frame holds at most PC_FRAME_ITEMS; a map of every room made 1228 of them, more than a 4096-word arena held, and the rest
+     * overwrote the statics after it) */
+    static u_long arena[4 * PC_FRAME_ITEMS] __attribute__((section(".data.rood_host")));
     int phases = pc_present_phases ? pc_present_phases() : 0, k, t, element;
     unsigned long long cost;
     short prev[3], now[3];
@@ -560,6 +563,8 @@ static void classic_phases(int kind, int anchor)
         menu_shadowed = 0;
         phase_list = 1;
         classic_packets(cmds, count, anchor, kind, 1);
+        if (packet_cursor() > arena + sizeof arena / sizeof arena[0]) /* (past the arena it has written over the statics after it: nothing recovers) */
+            __builtin_trap();
         phase_list = 0;
         shadowing = 0;
         a = pc_hud_classic_anchor && pc_hud_classic_anchor() >= 0 ? pc_hud_classic_anchor() : anchor;

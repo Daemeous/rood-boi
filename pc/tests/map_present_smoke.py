@@ -14,6 +14,8 @@ game's picture held between its frames), the same inputs, the burst of images ar
   each image at a game frame inside the move (the picture at the tick is today's);
 - the images between differ (the rooms are somewhere else), and with the presenter the picture changes on about twice the images or more while it moves, and
   without it only at the game's frames (30 a second);
+- a well-travelled save (every room and area visited) at the Map after the field menu was opened, closed and opened again, panned, in render thread 0 and 2: the game lives
+  (its phase list holds 1230 markers: more than the arena it was built in);
 - --extras: interpolation off (one image a field): every whole image is the same with interp_ui_map 1 and 0.
 
 --pics DIR keeps the images of each scene: game imagery, keep it out of git. SKIP (77) without the pinned test card."""
@@ -118,6 +120,42 @@ def run_scene(scene, out, card, hz, pics, extras=False):
         check(off_state == on_state, f"{scene}: interpolation off: the game's memory is the same too")
 
 
+def crowded_map(out, card, hz, thread):
+    """The owner's route with a well-travelled save (every room and area visited: the map draws about 1230 markers, a phase list's arena held 1024): the field
+    menu opened, closed, opened again, the Map, the map panned. The game must live through it (the list had written past its arena over the statics
+    after it, and the next menu element's draw read a garbage command pointer: SIGSEGV at the Map, in render thread 0 and 2 alike)."""
+    r = PS.Run(out, card, hz, True, settings=f"interp_ui_map 1\nrender_thread {thread}\n", tag=f"map_crowded_{thread}")
+    try:
+        g = r.g
+        g.run(120)
+        for i in range(16):
+            g.store(f"vs_main_mapStatus.roomFlags[{i}]", -1)
+        for i in range(2):
+            g.store(f"vs_main_mapStatus.areaFlags[{i}]", -1)
+        for round_ in range(2):
+            for _ in range(8):
+                if g.value("vs_battle_menuState.currentMenu") & 0x3F != 0x3F:
+                    break
+                g.press("triangle", vsyncs=3, settle=40)
+            g.run(40)
+            if round_ == 0:
+                for _ in range(8):
+                    if g.value("vs_battle_menuState.currentMenu") & 0x3F == 0x3F:
+                        break
+                    g.press("triangle", vsyncs=3, settle=40)
+                g.run(40)
+        top_command(g, MAP_COMMAND)
+        g.call("input", buttons=["circle"], vsyncs=3)
+        g.run(100)
+        frames = PS.burst(g, "crowded", 60, lambda: SCENES["pan"]["act"](g), r.dir)
+        check(len(frames) >= 40, f"render thread {thread}: the well-travelled map was panned and presented ({len(frames)} images), the game alive")
+        check(g.value("vs_battle_menuState.currentMenu") & 0x3F != 0x3F, f"render thread {thread}: the map is still the screen")
+    except Exception as e:  # (the game gone: the RPC connection closed)
+        check(False, f"render thread {thread}: the well-travelled map: {type(e).__name__}: {e}")
+    finally:
+        r.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(D.default_card()))
@@ -133,6 +171,8 @@ def main():
     out = (pathlib.Path(args.out) if args.out else pathlib.Path("pc/build/map_present")).resolve() / "map_present"
     out.mkdir(parents=True, exist_ok=True)
     # (the native render-target capture, the default, and the PS1-resolution copy: the afterimage samples the game's previous frame either way)
+    for thread in (0, 2):
+        crowded_map(out, args.card, args.hz, thread)
     for copy in ("1", "0") if args.extras else ("1",):
         os.environ["ROOD_SCREEN_COPY"] = copy
         for scene in args.scenes.split(","):

@@ -17,6 +17,9 @@ and 0 (the minimap held between the game's frames, as it was), the same inputs, 
 The box is also checked in the owner's setup (OWNER: widescreen 16:9, integer scale, MSAA 8 + SSAA 4 + SMAA at 2560x1440, font text) in the save room and in
 Snowfly Forest: Map Right at Frame against Map differ along all four sides of a rectangle in every image.
 
+In a window that is not 4:3 (1760x1216, widescreen; 2560x1440, widescreen 16:9) the minimap's box stays where it is in every image, in render thread 0 and 2: the player's
+marker, which sits at the middle of the map whatever the camera does, is at one place (to a pixel) in the images before, during and after a camera turn.
+
 --pics DIR keeps the corner's images of each run: game imagery, keep it out of git. SKIP (77) without the pinned test card."""
 import argparse
 import numpy as np
@@ -138,6 +141,52 @@ def owner_box(out, card, hz):
                 os.environ[k] = v
 
 
+# (window, the settings, a name): a window that is not 4:3 with widescreen on is where the game's own picture of the map is held to the screen's right edge
+SHIFT_SETUPS = [("1760x1216", "widescreen 1", "1760x1216 widescreen"), ("2560x1440", "widescreen 1;aspect 2", "2560x1440 16:9 widescreen")]
+
+
+def marker_places(frames):
+    """Where the player's marker (the pink cross in the middle of the map's box) is in the corner of each image that has it: (x, y) of its pixels' mean."""
+    places = []
+    for f in frames:
+        c = corner(f).astype(int)
+        mask = (c[..., 0] > 200) & (c[..., 2] > 120) & (c[..., 1] < 110)
+        if mask.sum() >= 20:
+            ys, xs = np.nonzero(mask)
+            places.append((float(xs.mean()), float(ys.mean())))
+    return places
+
+
+def steady_box(out, card, hz, thread, window, settings, name):
+    """The minimap's box does not jump between images: the player's marker sits at the map's centre whatever the camera does, so over the rest before a turn, the turn
+    (the game's images and the display's in between) and the rest after, its place in the picture is the same in every image (to a pixel). The images between two game
+    frames put the rooms where the game's own picture does: the same anchor to the screen's edge in widescreen (one shifted them by the 4:3 screen's gap to the edge)."""
+    saved = {k: os.environ.get(k) for k in ("ROOD_WINDOW", "PRESENT_STEPS_SETTINGS")}
+    os.environ["ROOD_WINDOW"], os.environ["PRESENT_STEPS_SETTINGS"] = window, settings
+    try:
+        r = PS.Run(out, card, hz, True, settings=f"interp_ui_map 1\nrender_thread {thread}\n", tag=f"minimap_steady_{thread}")
+        try:
+            g = r.g
+            g.run(120)
+            g.store("vs_main_settings.simpleMap", 3)
+            g.store("vs_field_isMinimapVisible", 1)
+            g.run(30)
+            frames = PS.burst(g, "steady", COUNT, lambda: turn(g), r.dir)
+        finally:
+            r.close()
+        places = marker_places(frames)
+        xs, ys = [p[0] for p in places], [p[1] for p in places]
+        spread = (round(max(xs) - min(xs), 1), round(max(ys) - min(ys), 1)) if places else None
+        check(len(places) >= 60, f"{name}, render thread {thread}: the player's marker is found in {len(places)} of {len(frames)} images")
+        check(places and spread[0] <= 1.0 and spread[1] <= 1.0, f"{name}, render thread {thread}: the minimap's box does not move between images (the marker's place varies by {spread} pixels)")
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(D.default_card()))
@@ -180,6 +229,9 @@ def main():
         check(outside == 0, f"above the corner every image is the same with and without the presenter ({outside} differ)")
     on_rate, off_rate = layer_rate(moving[:n], bare[:n], hz), layer_rate(held[:n], bare[:n], hz)
     owner_box(out, args.card, hz)
+    for window, settings, name in SHIFT_SETUPS:
+        for thread in (0, 2):
+            steady_box(out, args.card, hz, thread, window, settings, name)
     print(f"  the corner changes {on_rate} a second with the presenter, {off_rate} without", flush=True)
     check(on_rate is not None and off_rate is not None and on_rate >= 40.0 and on_rate >= 2.0 * off_rate,
           f"with the presenter the minimap changes on about twice the images or more while the camera turns ({on_rate} a second, {off_rate} without)")
