@@ -100,10 +100,14 @@ def main():
         def settle():
             g.store(D.ACTOR2 + ".currentHP", 150)
             g.run(12)
+        # (HP held at the maximum: below it the game's own slow regeneration adds a point now and then, at a vsync that
+        # depends on how long the start-up took, and the bar changes by it; the images run on past the action's last vsync)
+        g.store(D.ACTOR2 + ".maxHP", 150)
         settle()
         held = burst(lambda: g.run(10))
         still = {crop(f).tobytes() for f in held}
         check(len(still) == 1, "HP held: one picture of the bar on every image")
+        g.store(D.ACTOR2 + ".maxHP", 300)
         for what, event in (("a plugin reload", lambda: g.call("lua", action="reload", plugin="rood.classic")),
                             ("a rewind", None)):
             g.pause() if what == "a rewind" else None

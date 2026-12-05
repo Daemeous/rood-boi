@@ -249,7 +249,11 @@ def main():
             for f in (ROOT / d).iterdir():
                 if f.is_dir():
                     shutil.copytree(f, pathlib.Path(tmp) / d / f.name)
-        shutil.copy(ROOT / "pc/tools/check_material_maps.py", pathlib.Path(tmp) / "pc/tools")
+                elif f.name != "catalog.json":  # (the other data files: the paint presets, the hints: game presets are read from them)
+                    shutil.copy(f, pathlib.Path(tmp) / d / f.name)
+        # the tools the catalog test imports (check_game_presets: the paint agent, the presets, paint_channels and their data files)
+        shutil.rmtree(pathlib.Path(tmp) / "pc/tools")
+        shutil.copytree(ROOT / "pc/tools", pathlib.Path(tmp) / "pc/tools", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copy(ROOT / "pc/tests/material_catalog_test.py", pathlib.Path(tmp) / "pc/tests")
         import subprocess
         r = subprocess.run([sys.executable, str(pathlib.Path(tmp) / "pc/tests/material_catalog_test.py")],

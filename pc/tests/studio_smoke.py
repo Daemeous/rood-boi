@@ -100,7 +100,11 @@ def run(out, card):
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     settings = work / "settings.cfg"
-    settings.write_text("aspect 4:3\nui_menus 0\nlight_animation 0\ndust 0\naa off\n")
+    # (internal_resolution_hold 0: the internal resolution shrinks at once when the studio's detail view ends. With the default
+    # hold the game keeps the studio's scale for 240 presents, and this test's game is stepped, not running: the shrink would
+    # land in the middle of the comparisons, as a frame the stepped game has not redrawn yet. The hold has its own test:
+    # resolution_switch_smoke.)
+    settings.write_text("aspect 4:3\nui_menus 0\nlight_animation 0\ndust 0\naa off\ninternal_resolution_hold 0\n")
     (work / "lights").mkdir()
     env = {"ROOD_WINDOW": f"{WINDOW[0]}x{WINDOW[1]}", "ROOD_SETTINGS": str(settings), "ROOD_GI": "1", "ROOD_SCALE": "2",
            "ROOD_LIGHTS": str(work / "lights"), "ROOD_STUDIO": str(work / "user" / "studio.json"),

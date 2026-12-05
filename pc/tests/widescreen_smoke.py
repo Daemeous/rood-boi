@@ -37,8 +37,8 @@ control) and the defaults (the fixes), each:
   is on the compressed area's borders (x = 40 and 280 of 320) than in the
   columns around them (1: none); the VKP Headquarters still (vsyncs
   1240-1440): its sides; the skip: RPC status display_masked and the frame;
-- Continue: the memory-card screen (its rows reach the right edge, no text
-  box fragment left of CAUTION), then into the save room (zone 9 room 17):
+- Continue: the memory-card screen (MENU7 holds its edges, b7844e982: the card bars reach the right edge and
+  nothing of the rows parked beyond the screen shows past their text; the CAUTION label starts at the left edge), then into the save room (zone 9 room 17):
   HUD crop, VRAM read-backs over 240 vsyncs in the field (screen copies read
   the target back; the field must not);
 - a door transition (RPC room_goto zone 9 room 16, the game's door fade):
@@ -198,6 +198,11 @@ class Session:
 
     def run(self):
         game, r = self.game, self.result
+        # The skip of the idle cutscene is the game's reset with the display masked. With load_screen auto (the default) the
+        # reset clears VRAM to black before it masks, so the control (which ignores the mask) shows black too and the
+        # check below cannot tell the two apart; always keeps the original reset, whose VRAM still holds the last picture
+        # while the display is masked (the auto path has load_screen_smoke).
+        game.call("settings", apply="load_screen always")
         game.wait_title()
         game.call("graphics", **GRAPHICS)
         game.run(8 - game.status()["vsync"] % 8)  # a fixed phase: both sessions see the same frames
@@ -411,16 +416,18 @@ def main():
         # rows: the memory-card screen's slot rows (y 52..78 of 240), the
         # command rows (y 18..140), the controls help (y 18..86)
         r["card_edge"] = float(card[104:121, w - 50: w - 4, 2].astype(np.float32).mean())  # blue
-        r["card_peek"] = bright_count(card, slice(100, 160), slice(w * 7 // 8, w), level=170)
-        r["card_ghost"] = bright_count(card, slice(370, 400), slice(4, 100))
+        # (the held rows end at the screen's right edge and their text ends inside it; what the game parks beyond the
+        # screen would show in the last fortieth, past the text)
+        r["card_peek"] = bright_count(card, slice(100, 160), slice(w * 39 // 40, w), level=170)
+        r["card_caution"] = first_bright_column(card, slice(380, 400))  # the label's left end (CAUTION)
         r["menu_edge"] = blue_share(menu, slice(40, 280), slice(w - 30, w - 4))
         r["map_help"] = first_bright_column(map_image, slice(40, 60))
         r["good"] = green_left(r["labels"], slice(90, 120))  # y 48 of 240
         vkp = r["vkp"]
         r["vkp_boxed"] = sum(1 for sides, centre in vkp if sides < 1.5 and centre > 10)
         print(f"{name}: title 16:9 vs 4:3 middle {r['title_diff']:.1f}; memory card row at the edge (blue) "
-              f"{r['card_edge']:.0f}, parked text in the right side {r['card_peek']}, bright pixels left of "
-              f"CAUTION {r['card_ghost']}; menu rows at the edge "
+              f"{r['card_edge']:.0f}, parked text in the right side {r['card_peek']}, CAUTION label from x "
+              f"{r['card_caution']}; menu rows at the edge "
               f"{r['menu_edge']:.2f}; map help from x {r['map_help']}; GOOD! from x {r['good']}; VKP frames boxed "
               f"{r['vkp_boxed']}/{len(vkp)}; skip (masked, mean) "
               + " ".join(f"{'M' if m else '-'}{v:.0f}" for m, v in r["masked"]))
@@ -430,10 +437,11 @@ def main():
           f"control {old['title_diff']:.1f})")
     check(new["card_edge"] > 25, f"memory-card screen: its rows reach the right edge (blue {new['card_edge']:.0f})")
     check(new["card_peek"] == 0 and old["card_peek"] > 10,
-          f"memory-card screen: the rows parked beyond the screen stay hidden (text in the right side: fix "
+          f"memory-card screen: the rows parked beyond the screen stay hidden (text past the rows' own: fix "
           f"{new['card_peek']}, control {old['card_peek']})")
-    check(new["card_ghost"] == 0, f"memory-card screen: nothing left of CAUTION (fix {new['card_ghost']}, "
-                                  f"control {old['card_ghost']})")
+    check(new["card_caution"] < w * 5 // 100 and old["card_caution"] > w * 10 // 100,
+          f"memory-card screen: the CAUTION label is held at the left edge (from x {new['card_caution']}, "
+          f"control {old['card_caution']} of {w})")
     check(new["menu_edge"] > 0.5 and old["menu_edge"] < 0.1,
           f"main menu: command rows reach the right edge (fix {new['menu_edge']:.2f}, control {old['menu_edge']:.2f})")
     # (The control's map sides still show the room: only the fix is judged.)

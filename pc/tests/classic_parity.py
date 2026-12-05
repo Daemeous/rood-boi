@@ -119,6 +119,9 @@ def tour_gauges(g, check, counters):
             if check(bool(ok), f"gauges HP {hp}/{max_hp} MP {mp}/{max_mp} risk {risk}: compared ({c['frames']} frames, "
                                f"{c['mismatched']} mismatched, '{c['text']}')"):
                 covered.append({"hp": hp, "max_hp": max_hp, "mp": mp, "max_mp": max_mp, "risk": risk})
+        # (the last state is Ashley at 0 HP: the game goes on to defeat him once it has run a few frames, and a restore of his numbers
+        # does not undo that; the numbers are his own again before the slide, which runs the game on)
+        g.store_data(at, original)
         # the slide: out (vs_battle_hudHidden, as a menu opening sets it) until hidden, then back
         before = counters("gauges")["frames"]
         g.store("vs_battle_hudHidden", 1)
@@ -143,25 +146,32 @@ def tour_figure(g, check, counters):
     stance = g.data(stance_at, 1)
     covered = []
     try:
-        for pose in (0, 1):
-            for hp in (0, 1, 2, 24, 25, 74, 75, 99, 100):
+        def held(pose, hps):
+            """Stores the limbs, waits for two compared frames and reads the element: (compared, element). The game regenerates a limb's
+            HP now and then (a point, at a vsync that depends on how long the run has been going), which moves a limb across a
+            condition boundary (1 to 2, 24 to 25); a read in which a limb is no longer what was stored is made again."""
+            ok, e = False, None
+            for _ in range(8):
                 g.store_data(stance_at, bytes([pose]))
-                for a in limbs:
+                for a, hp in zip(limbs, hps):
                     g.store_data(a, struct.pack("<hh", hp, 100))
                 before = counters("figure")["frames"]
                 ok = g.until(lambda: counters("figure")["frames"] >= before + 2, guard=60)
-                check(bool(ok), f"figure stance {pose}, all limbs {hp}/100: compared")
                 e = next(e for e in g.call("hud", action="list")["elements"] if e["kind"] == "figure" and e["live"])
+                if [g.data(a, 4) for a in limbs] == [struct.pack("<hh", hp, 100) for hp in hps]:
+                    break
+            return ok, e
+
+        for pose in (0, 1):
+            for hp in (0, 1, 2, 24, 25, 74, 75, 99, 100):
+                ok, e = held(pose, [hp] * 5)
+                check(bool(ok), f"figure stance {pose}, all limbs {hp}/100: compared")
                 condition = 0 if hp < 2 else 1 if hp < 25 else 2 if hp < 75 else 3 if hp < 100 else 4
                 check(e["stance"] == pose and all(e[f"limb_{i}_status"] == condition for i in range(5)),
                       f"figure stance {pose}, {hp}/100: read-only condition fields {condition}")
                 covered.append({"stance": pose, "hp": [hp] * 5})
-            for i, a in enumerate(limbs):
-                g.store_data(a, struct.pack("<hh", [1, 24, 50, 99, 100][i], 100))
-            before = counters("figure")["frames"]
-            check(bool(g.until(lambda: counters("figure")["frames"] >= before + 2, guard=60)),
-                  f"figure stance {pose}, mixed conditions: compared")
-            e = next(e for e in g.call("hud", action="list")["elements"] if e["kind"] == "figure" and e["live"])
+            ok, e = held(pose, [1, 24, 50, 99, 100])
+            check(bool(ok), f"figure stance {pose}, mixed conditions: compared")
             check(e["stance"] == pose and [e[f"limb_{i}_status"] for i in range(5)] == list(range(5)),
                   f"figure stance {pose}: mixed read-only conditions")
             covered.append({"stance": pose, "hp": [1, 24, 50, 99, 100]})
