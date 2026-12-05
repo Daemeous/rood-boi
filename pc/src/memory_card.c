@@ -639,6 +639,10 @@ static int import_card_file(const char* path, const char* dir)
                 snprintf(from, sizeof from, "%s.container%c", path, name[15]);
                 snprintf(to, sizeof to, "%s/%s.container", dir, name);
                 copy_file_absent(from, to);
+                /* the Merlose mod's bigger bag keeps a bag file beside the sidecar (pc/src/bigbag.h) */
+                snprintf(from, sizeof from, "%s.bigbag%c", path, name[15]);
+                snprintf(to, sizeof to, "%s/%s.bigbag", dir, name);
+                copy_file_absent(from, to);
             }
         }
         free(bytes);
