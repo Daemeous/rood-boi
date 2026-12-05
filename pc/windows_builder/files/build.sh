@@ -65,10 +65,53 @@ OUT=$1 DISC=$2 REPO=$3 BRANCH=$4 MERLOSE=$5 MAXSTATS=$6 WHEEL=$7 BIGINV=${8:-0} 
 OWNER=${10:-}
 SRC=/root/rood-boi
 PLAY="$OUT/rood-boi"
+exec 3>&1  # the console, for the progress bar
 exec > >(tee -a "$OUT/build.log") 2>&1
 echo "=== $(date) ==="
 
 step() { echo; echo "== $* =="; }
+
+# The console shows a progress bar for each program built; build_boot.py's own messages go to
+# build.log only (and the end of them to the console when it fails).
+progress_build() {  # <what is built> <command...>
+    local what=$1 part rc
+    shift
+    part=$(mktemp)
+    printf '  [%s]   0%%  %s: starting' "...................." "$what" >&3
+    set +e
+    { ROOD_BUILD_PROGRESS=1 "$@" 2>&1; echo "@@exit $?"; } | {
+        last=-1
+        while IFS= read -r line; do
+            case $line in
+            "@@progress "*)
+                read -r _ n total <<< "$line"
+                pct=$(( n * 100 / total ))
+                [ "$pct" -gt 99 ] && pct=99
+                if [ "$pct" != "$last" ]; then
+                    last=$pct
+                    fill=$(( pct / 5 ))
+                    bar=$(printf '%*s' "$fill" '' | tr ' ' '#')$(printf '%*s' $(( 20 - fill )) '' | tr ' ' '.')
+                    if [ "$n" -ge "$total" ]; then state="linking"; else state="$n/$total files"; fi
+                    printf '\r  [%s] %3d%%  %s: %s     ' "$bar" "$pct" "$what" "$state" >&3
+                fi ;;
+            "@@exit "*) echo "${line#@@exit }" > "$part.rc" ;;
+            *) printf '%s\n' "$line" >> "$part" ;;
+            esac
+        done
+    }
+    rc=$(cat "$part.rc" 2>/dev/null || echo 1)
+    cat "$part" >> "$OUT/build.log"
+    if [ "$rc" = 0 ]; then
+        printf '\r  [####################] 100%%  %s: done                    \n' "$what" >&3
+        grep -h "compile, .* fail" "$part" | tail -1 >&3 || true
+    else
+        printf '\n' >&3
+        tail -30 "$part" >&3
+    fi
+    rm -f "$part" "$part.rc"
+    set -e
+    return "$rc"
+}
 
 step "1/5 Build tools (first time only)"
 ensure_network
@@ -120,15 +163,15 @@ fi
 mkdir -p "$PLAY/disks"
 if [ "$TARGET" = windows ]; then
     step "4/5 rood.exe (this is the long part)"
-    python3 pc/tools/build_boot.py --target windows
+    progress_build rood.exe python3 pc/tools/build_boot.py --target windows
     dist=()
     if [ "$MERLOSE" = 1 ]; then
         step "4/5 rood-callo.exe, with Merlose"
-        python3 pc/tools/build_boot.py --target windows --callo "${callo[@]}"
+        progress_build rood-callo.exe python3 pc/tools/build_boot.py --target windows --callo "${callo[@]}"
         dist+=(--callo --callo-build "win64$callo_dir")
     elif [ "$EXTRAS" = 1 ]; then
         step "4/5 rood-extras.exe, the extras without Merlose"
-        python3 pc/tools/build_boot.py --target windows --extras "${extras[@]}"
+        progress_build rood-extras.exe python3 pc/tools/build_boot.py --target windows --extras "${extras[@]}"
         dist+=(--extras)
     fi
     step "5/5 The play folder"
@@ -144,13 +187,13 @@ if [ "$TARGET" = windows ]; then
     fi
 else
     step "4/5 rood (this is the long part)"
-    python3 pc/tools/build_boot.py --arch 64
+    progress_build rood python3 pc/tools/build_boot.py --arch 64
     if [ "$MERLOSE" = 1 ]; then
         step "4/5 rood-callo, with Merlose"
-        python3 pc/tools/build_boot.py --arch 64 --callo "${callo[@]}"
+        progress_build rood-callo python3 pc/tools/build_boot.py --arch 64 --callo "${callo[@]}"
     elif [ "$EXTRAS" = 1 ]; then
         step "4/5 rood-extras, the extras without Merlose"
-        python3 pc/tools/build_boot.py --arch 64 --extras "${extras[@]}"
+        progress_build rood-extras python3 pc/tools/build_boot.py --arch 64 --extras "${extras[@]}"
     fi
     step "5/5 The play folder"
     if ! cmp -s disks/SLUS-01040.bin "$PLAY/disks/SLUS-01040.bin"; then
