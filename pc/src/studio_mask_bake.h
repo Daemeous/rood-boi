@@ -5,6 +5,7 @@ namespace studio_mask_bake {
 
 const prefab::Json& schema();
 bool resolve(const prefab::Json& recipe, prefab::Json& resolved, std::string& error);
+bool resolve_sources(const prefab::Json& source, std::vector<prefab::Json>& recipes, std::string& error);
 uint64_t mesh_hash(const std::vector<generated_mask::Triangle>& mesh, const generated_mask::Sizes& sizes);
 std::string raw_key(uint64_t mesh, const prefab::Json& recipe);
 

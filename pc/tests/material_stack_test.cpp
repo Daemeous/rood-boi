@@ -607,7 +607,7 @@ static void generated_mask_multiplies_paint_and_keeps_the_recipe()
     fill_mask(layer, 0, 0, W / 2, 128);
     set_attr(layer, Attr::roughness, 1);
     assert(prefab::json_parse(R"({"kind":"ao","params":{"rays":32},"adjust":{"invert":true}})", layer.mask_source));
-    layer.generated_mask = std::make_shared<const std::vector<Plane>>(std::vector<Plane>{plane(W, H, 128)});
+    layer.generated_sources = {{std::make_shared<const std::vector<Plane>>(std::vector<Plane>{plane(W, H, 128)})}};
     stack.layers.push_back(layer);
 
     const Result before = evaluate(stack, 0);
@@ -619,8 +619,8 @@ static void generated_mask_multiplies_paint_and_keeps_the_recipe()
     assert(save(stack, &error) && load(stack.model_key, &restored, &error));
     assert(same_stack(stack, restored));
     assert(prefab::json_write(restored.layers[0].mask_source) == prefab::json_write(layer.mask_source));
-    assert(!restored.layers[0].generated_mask);
-    restored.layers[0].generated_mask = layer.generated_mask;
+    assert(restored.layers[0].generated_sources.empty());
+    restored.layers[0].generated_sources = layer.generated_sources;
     assert(same_plane(evaluate(restored, 0).attr[(int)Attr::roughness], before.attr[(int)Attr::roughness]));
     puts("generated mask: paint multiplies source; save/load preserves paint and recipe");
 }

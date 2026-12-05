@@ -315,10 +315,16 @@ const std::vector<uint8_t>& display_rgb(int p)
     return out;
 }
 
-const Plane* generated_plane(const Layer& layer, int page)
+Plane generated_plane(const Layer& layer, int page)
 {
-    return layer.generated_mask && page >= 0 && page < (int)layer.generated_mask->size()
-        ? &(*layer.generated_mask)[page] : nullptr;
+    if (layer.generated_sources.empty())
+        return {};
+    const Page& pg = S.stack.pages[page];
+    Plane plane = {pg.w, pg.h, std::vector<uint8_t>((size_t)pg.w*pg.h)};
+    for (int y = 0; y < pg.h; ++y)
+        for (int x = 0; x < pg.w; ++x)
+            plane.v[(size_t)y*pg.w+x] = generated_coverage(layer, pg, page, x, y);
+    return plane;
 }
 
 /* The selected layer's mask on page p (0..255), cached until the stack changes. */
@@ -342,8 +348,9 @@ const std::vector<uint8_t>& overlay_plane(int p)
     out.assign((size_t)PAGE * PAGE, 0);
     const Layer& l = S.stack.layers[V.layer];
     if (V.generated_preview && l.mask_source.type != Json::Null) {
-        if (const Plane* generated = generated_plane(l, p))
-            out = generated->v;
+        Plane generated = generated_plane(l, p);
+        if (!generated.v.empty())
+            out = std::move(generated.v);
         return out;
     }
     if (p < (int)l.mask.size() && !l.mask[p].v.empty())
@@ -595,32 +602,48 @@ void mask_tick()
     for (Layer& layer : S.stack.layers) {
         if (layer.mask_source.type == Json::Null)
             continue;
-        Json recipe;
+        std::vector<Json> recipes;
+        std::vector<GeneratedSource> sources;
         std::string error;
-        if (!studio_mask_bake::resolve(layer.mask_source, recipe, error) || !prepare_mask_mesh())
-            continue;
-        std::string key = mask_result_key(recipe);
-        wanted.insert(key);
-        auto found = S.mask_results.find(key);
-        if (found == S.mask_results.end() && !mask_job.future.valid()) {
-            std::string file = folder + "mask-" + recipe.get("kind")->string + "-" +
-                studio_mask_bake::raw_key(S.mask_mesh_hash, recipe) + ".bin";
-            mask_job.folder = folder;
-            mask_job.key = key;
-            mask_job.progress = std::make_shared<std::atomic<float>>(0);
-            try {
-                mask_job.future = std::async(std::launch::async,
-                    [file, mesh = S.mask_mesh, sizes = S.mask_sizes, recipe, progress = mask_job.progress] {
-                        return studio_mask_bake::run(file, *mesh, sizes, recipe, *progress);
-                    });
-            } catch (const std::exception& e) {
-                S.mask_results[key].error = e.what();
-                found = S.mask_results.find(key);
+        if (studio_mask_bake::resolve_sources(layer.mask_source, recipes, error) && prepare_mask_mesh()) {
+            const Json& defaults = *studio_mask_bake::schema().get("$entry");
+            for (const Json& recipe : recipes) {
+                std::string key = mask_result_key(recipe);
+                wanted.insert(key);
+                auto found = S.mask_results.find(key);
+                if (found == S.mask_results.end() && !mask_job.future.valid()) {
+                    std::string file = folder + "mask-" + recipe.get("kind")->string + "-" +
+                        studio_mask_bake::raw_key(S.mask_mesh_hash, recipe) + ".bin";
+                    mask_job.folder = folder;
+                    mask_job.key = key;
+                    mask_job.progress = std::make_shared<std::atomic<float>>(0);
+                    try {
+                        mask_job.future = std::async(std::launch::async,
+                            [file, mesh = S.mask_mesh, sizes = S.mask_sizes, recipe, progress = mask_job.progress] {
+                                return studio_mask_bake::run(file, *mesh, sizes, recipe, *progress);
+                            });
+                    } catch (const std::exception& e) {
+                        S.mask_results[key].error = e.what();
+                    }
+                }
+                if (found == S.mask_results.end() || !found->second.planes)
+                    continue;
+                GeneratedSource source;
+                source.planes = found->second.planes;
+                const Json* blend = recipe.get("blend");
+                const Json* weight = recipe.get("weight");
+                blend_from_name(blend ? blend->string : defaults.get("blend")->get("default")->string, &source.blend);
+                source.weight = (float)(weight ? weight->number : defaults.get("weight")->get("default")->number);
+                const std::string& height = recipe.get("params")->get("height_from")->string;
+                source.height = height == "height" ? MaskHeight::height :
+                                height == "inverse" ? MaskHeight::inverse : MaskHeight::none;
+                sources.push_back(std::move(source));
             }
         }
-        auto planes = found != S.mask_results.end() ? found->second.planes : nullptr;
-        if (layer.generated_mask != planes) {
-            layer.generated_mask = std::move(planes);
+        if (sources.size() != recipes.size())
+            sources.clear();
+        if (layer.generated_sources != sources) {
+            layer.generated_sources = std::move(sources);
             changed = true;
         }
     }
@@ -1219,22 +1242,9 @@ std::string page_index(const Json& p, int* out)
     return "";
 }
 
-/* A plane (or a rect of it: params `rect` [x, y, w, h]) as one RPC value; a reply is one line of at most 64 KB, so at most 30000 texels. */
-Json mask_status(const Layer& layer)
+Json mask_entry_status(const Json& recipe)
 {
     Json status = Json::object();
-    status.set("source", layer.mask_source);
-    if (layer.mask_source.type == Json::Null) {
-        status.set("state", Json::str("none"));
-        return status;
-    }
-    Json recipe;
-    std::string error;
-    if (!studio_mask_bake::resolve(layer.mask_source, recipe, error)) {
-        status.set("state", Json::str("error"));
-        status.set("error", Json::str(error));
-        return status;
-    }
     if (!S.mask_mesh) {
         status.set("state", Json::str("waiting_for_mesh"));
         return status;
@@ -1265,6 +1275,45 @@ Json mask_status(const Layer& layer)
     return status;
 }
 
+Json mask_status(const Layer& layer)
+{
+    Json status = Json::object();
+    std::vector<Json> recipes;
+    std::string error;
+    if (!studio_mask_bake::resolve_sources(layer.mask_source, recipes, error)) {
+        status.set("state", Json::str("error"));
+        status.set("error", Json::str(error));
+    } else if (recipes.empty()) {
+        status.set("state", Json::str("none"));
+    } else if (recipes.size() == 1) {
+        status = mask_entry_status(recipes.front());
+    } else {
+        Json entries = Json::array();
+        std::string state = "ready";
+        double progress = 0;
+        for (const Json& recipe : recipes) {
+            Json entry = mask_entry_status(recipe);
+            const std::string current = text(entry, "state");
+            if (current == "error") {
+                state = current;
+                status.set("error", *entry.get("error"));
+            } else if (state != "error" && (state == "ready" || current == "baking")) {
+                state = current;
+            }
+            if (current == "ready")
+                progress += 1;
+            else if (const Json* p = entry.get("progress"))
+                progress += p->number;
+            entries.items.push_back(std::move(entry));
+        }
+        status.set("state", Json::str(state));
+        status.set("progress", Json::num(progress / recipes.size()));
+        status.set("entries", entries);
+    }
+    status.set("source", layer.mask_source);
+    return status;
+}
+
 std::string mask_source_rpc(const Json& params, int li, std::string* result)
 {
     Layer& layer = S.stack.layers[li];
@@ -1273,11 +1322,20 @@ std::string mask_source_rpc(const Json& params, int li, std::string* result)
     if (action == "set") {
         Json recipe = layer.mask_source;
         const Json* source = params.get("source");
-        if (source) {
+        const Json* sources = params.get("sources");
+        if (source && sources)
+            return "set either source or sources";
+        if (sources) {
+            if (sources->type != Json::Array)
+                return "sources must be an array";
+            recipe = sources->items.empty() ? Json() : *sources;
+        } else if (source) {
             if (source->type != Json::Null && source->type != Json::Object)
                 return "source must be an object or null";
             recipe = *source;
         } else {
+            if (recipe.type == Json::Array)
+                return "use sources to edit a multi-source layer";
             if (recipe.type == Json::Null)
                 recipe = Json::object();
             if (const Json* kind = params.get("kind")) {
@@ -1300,11 +1358,14 @@ std::string mask_source_rpc(const Json& params, int li, std::string* result)
         if (text(recipe, "kind") == "none")
             recipe = Json();
         if (recipe.type != Json::Null) {
-            Json normalized;
+            std::vector<Json> normalized;
             std::string error;
-            if (!studio_mask_bake::resolve(recipe, normalized, error))
+            if (!studio_mask_bake::resolve_sources(recipe, normalized, error))
                 return error;
-            recipe = std::move(normalized);
+            if (normalized.size() == 1)
+                recipe = std::move(normalized.front());
+            else
+                recipe.items = std::move(normalized);
         }
         bool fill = flag(params, "fill_mask", false);
         if (fill && recipe.type == Json::Null)
@@ -1315,7 +1376,7 @@ std::string mask_source_rpc(const Json& params, int li, std::string* result)
             edit.before = layer;
             edit.label = "Mask source of " + layer.name;
             layer.mask_source = std::move(recipe);
-            layer.generated_mask.reset();
+            layer.generated_sources.clear();
             g_redraw = true;
             if (fill) {
                 layer.mask.clear();
@@ -1331,16 +1392,20 @@ std::string mask_source_rpc(const Json& params, int li, std::string* result)
     } else if (action == "rebuild") {
         if (layer.mask_source.type == Json::Null)
             return "this layer has no generated mask source";
-        Json recipe;
+        std::vector<Json> recipes;
         std::string error;
-        if (!studio_mask_bake::resolve(layer.mask_source, recipe, error))
+        if (!studio_mask_bake::resolve_sources(layer.mask_source, recipes, error))
             return error;
         if (prepare_mask_mesh()) {
-            auto it = S.mask_results.find(mask_result_key(recipe));
-            if (it != S.mask_results.end()) {
-                no_op = it->second.error.empty() && it->second.warning.empty();
-                if (!no_op)
+            no_op = true;
+            for (const Json& recipe : recipes) {
+                auto it = S.mask_results.find(mask_result_key(recipe));
+                if (it == S.mask_results.end()) {
+                    no_op = false;
+                } else if (!it->second.error.empty() || !it->second.warning.empty()) {
                     S.mask_results.erase(it);
+                    no_op = false;
+                }
             }
         }
     } else if (!action.empty() && action != "get") {
@@ -1354,6 +1419,7 @@ std::string mask_source_rpc(const Json& params, int li, std::string* result)
     return "";
 }
 
+/* A plane (or a rect of it: params `rect` [x, y, w, h]) as one RPC value; a reply is one line of at most 64 KB, so at most 30000 texels. */
 std::string plane_reply(const Json& params, const uint8_t* data, int w, int h, const std::string& extra, std::string* result, int comp = 1)
 {
     int rx = 0, ry = 0, rw = w, rh = h;
@@ -2095,7 +2161,7 @@ std::string map_path(const std::string& key, const char* name)
 std::string bake(std::string* result)
 {
     for (const Layer& layer : S.stack.layers)
-        if (layer.visible && layer.mask_source.type != Json::Null && !layer.generated_mask)
+        if (layer.visible && layer.mask_source.type != Json::Null && layer.generated_sources.empty())
             return "the generated mask for '" + layer.name + "' is not ready (see Mask source)";
     Json maps = Json::array(), entries = Json::array();
     std::vector<std::string> keys_written;
@@ -2471,14 +2537,16 @@ std::string rpc(const Json& params, std::string* result)
             return e;
         const Layer* l = target == "result" ? nullptr : &S.stack.layers[li];
         const Plane* plane = nullptr;
+        Plane generated;
         if (target == "result" && attr_of(text(params, "attr"), &a))
             plane = &S.evaluated[pi].attr[a]; /* the stack's evaluated map of the attribute */
         else if (target == "mask")
             plane = &l->mask[pi];
         else if (target == "generated_mask") {
-            plane = generated_plane(*l, pi);
-            if (!plane)
+            generated = generated_plane(*l, pi);
+            if (generated.v.empty())
                 return "generated mask is not ready";
+            plane = &generated;
         }
         else if (l && attr_of(target, &a))
             plane = flag(params, "touched", false) ? &l->attr[a].touched[pi] : &l->attr[a].value[pi]; /* (touched: 255 where the layer painted it) */
@@ -2526,145 +2594,207 @@ Json layer_params(int layer)
     return j;
 }
 
+// Keep the slider value through the drag and commit on release, as one edit.
+Json mask_field(const Json& field, const Json& value, float unit)
+{
+    static ImGuiID active_slider;
+    static float slider_value;
+    const std::string name = text(field, "label");
+    Json change;
+    ImGui::SetNextItemWidth(-unit * 12);
+    if (value.type == Json::Bool) {
+        bool on = value.boolean;
+        if (ImGui::Checkbox(name.c_str(), &on))
+            change = Json::boolean_(on);
+    } else if (value.type == Json::Number) {
+        ImGuiID id = ImGui::GetID(name.c_str());
+        float v = active_slider == id ? slider_value : (float)value.number;
+        float lo = (float)field.get("min")->number, hi = (float)field.get("max")->number;
+        float step = (float)field.get("step")->number;
+        bool integer = flag(field, "integer", false);
+        const char* format = integer ? "%.0f" : step >= 0.01f ? "%.2f" : "%.3f";
+        ImGui::SliderFloat(name.c_str(), &v, lo, hi, format);
+        bool done = ImGui::IsItemDeactivatedAfterEdit();
+        if (ImGui::IsItemActive()) {
+            active_slider = id;
+            slider_value = v;
+        } else if (active_slider == id) {
+            active_slider = 0;
+        }
+        if (done)
+            change = Json::num(std::clamp((double)v, field.get("min")->number, field.get("max")->number));
+    } else {
+        const Json& choices = *field.get("choices");
+        if (ImGui::BeginCombo(name.c_str(), choices.get(value.string.c_str())->string.c_str())) {
+            for (const auto& [id, label] : choices.members)
+                if (ImGui::Selectable(label.string.c_str(), id == value.string))
+                    change = Json::str(id);
+            ImGui::EndCombo();
+        }
+    }
+    std::string help = text(field, "help");
+    if (!help.empty() && ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", help.c_str());
+    return change;
+}
+
 void mask_source_panel(int li, float unit)
 {
     if (!ImGui::TreeNode("Mask source"))
         return;
     const Layer& layer = S.stack.layers[li];
     const auto& schema = studio_mask_bake::schema();
-    const std::string kind = text(layer.mask_source, "kind");
+    std::vector<Json> recipes;
+    std::string error;
+    const bool valid = studio_mask_bake::resolve_sources(layer.mask_source, recipes, error);
     auto set = [&](const char* key, const Json& value) {
         Json j = layer_params(li);
         j.set("mode", Json::str("set"));
         j.set(key, value);
         call("mask_source", j);
     };
-    const Json* spec = schema.get(kind.c_str());
-    const std::string label = spec ? text(*spec, "label") : kind.empty() ? "Painted only" : kind;
-    ImGui::SetNextItemWidth(-unit * 5);
-    if (ImGui::BeginCombo("Source", label.c_str())) {
-        bool changed = false;
-        if (ImGui::Selectable("Painted only", kind.empty())) {
-            set("source", Json());
-            V.generated_preview = false;
-            changed = true;
-        }
-        for (const auto& [name, source] : schema.members)
-            if (ImGui::Selectable(text(source, "label").c_str(), name == kind)) {
-                set("kind", Json::str(name));
-                V.generated_preview = true;
-                g_redraw = true;
-                changed = true;
-            }
-        ImGui::EndCombo();
-        if (changed) {
-            ImGui::TreePop();
-            return;
-        }
-    }
-    if (schema.members.empty())
+    auto save_sources = [&] {
+        Json sources = Json::array();
+        sources.items = recipes;
+        set("sources", sources);
+    };
+
+    if (schema.members.empty()) {
         ImGui::TextDisabled("Mask source settings unavailable");
-    if (kind.empty()) {
-        ImGui::TreePop();
-        return;
-    }
-    Json recipe;
-    std::string error;
-    if (!studio_mask_bake::resolve(layer.mask_source, recipe, error)) {
+    } else if (!valid) {
         ImGui::TextWrapped("%s", error.c_str());
-        ImGui::TreePop();
-        return;
-    }
-    if (ImGui::Checkbox("Preview generated mask", &V.generated_preview))
-        g_redraw = true;
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Show the generated mask in the layer's ID colour before painted coverage is applied.");
-    if (ImGui::Button("Rebuild")) {
-        Json j = layer_params(li);
-        j.set("mode", Json::str("rebuild"));
-        call("mask_source", j);
-    }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Build the current source if its cached result is missing.");
-    ImGui::SameLine();
-    if (ImGui::Button("Use full mask"))
-        set("fill_mask", Json::boolean_(true));
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Fill painted coverage with white so the generated mask controls the entire layer. Undo restores your paint.");
-
-    Json status = mask_status(layer);
-    std::string state = text(status, "state");
-    if (state == "baking" || state == "queued") {
-        double progress = 0;
-        number(status, "progress", &progress);
-        ImGui::ProgressBar((float)progress, ImVec2(-1, 0), state == "queued" ? "Queued" : nullptr);
-    } else if (state == "ready") {
-        const Json& stats = *status.get("stats");
-        ImGui::TextDisabled("%.0f texels  |  %.1f ms%s", stats.get("texels_covered")->number, stats.get("ms")->number,
-                            flag(status, "cached", false) ? "  |  Cached" : "");
-        if (const auto* warning = status.get("warning"))
-            ImGui::TextWrapped("%s", warning->string.c_str());
+        if (ImGui::Button("Clear sources"))
+            set("source", Json());
     } else {
-        ImGui::TextWrapped("%s", state == "error" ? text(status, "error").c_str() : "Waiting for the model");
-    }
-
-    // Keep the slider value through the drag and commit on release, as one edit.
-    static ImGuiID active_slider;
-    static float slider_value;
-    for (const char* group : {"params", "adjust"}) {
-        if (strcmp(group, "adjust") == 0)
-            ImGui::SeparatorText("Adjust");
-        const Json& values = *recipe.get(group);
-        for (const auto& [key, field] : spec->get(group)->members) {
-            if (const Json* show_for = field.get("show_for")) {
-                bool visible = true;
-                for (const auto& [control, expected] : show_for->members)
-                    visible &= text(values, control.c_str()) == expected.string;
-                if (!visible)
+        if (recipes.empty())
+            ImGui::TextDisabled("Painted only");
+        bool edited = false;
+        if (ImGui::Button("Add source"))
+            ImGui::OpenPopup("Add mask source");
+        if (ImGui::BeginPopup("Add mask source")) {
+            for (const auto& [kind, spec] : schema.members) {
+                if (!spec.get("params"))
                     continue;
-            }
-            const Json& value = *values.get(key.c_str());
-            const std::string name = text(field, "label");
-            Json change;
-            ImGui::SetNextItemWidth(-unit * 12);
-            if (value.type == Json::Bool) {
-                bool on = value.boolean;
-                if (ImGui::Checkbox(name.c_str(), &on))
-                    change = Json::boolean_(on);
-            } else if (value.type == Json::Number) {
-                ImGuiID id = ImGui::GetID(name.c_str());
-                float v = active_slider == id ? slider_value : (float)value.number;
-                float lo = (float)field.get("min")->number, hi = (float)field.get("max")->number;
-                float step = (float)field.get("step")->number;
-                bool integer = flag(field, "integer", false);
-                const char* format = integer ? "%.0f" : step >= 0.01f ? "%.2f" : "%.3f";
-                ImGui::SliderFloat(name.c_str(), &v, lo, hi, format);
-                bool done = ImGui::IsItemDeactivatedAfterEdit();
-                if (ImGui::IsItemActive()) {
-                    active_slider = id;
-                    slider_value = v;
-                } else if (active_slider == id) {
-                    active_slider = 0;
+                if (ImGui::Selectable(text(spec, "label").c_str())) {
+                    Json recipe = Json::object();
+                    recipe.set("kind", Json::str(kind));
+                    recipes.push_back(std::move(recipe));
+                    if (recipes.size() == 1)
+                        V.generated_preview = true;
+                    edited = true;
                 }
-                if (done)
-                    change = Json::num(std::clamp((double)v, field.get("min")->number, field.get("max")->number));
-            } else {
-                const Json& choices = *field.get("choices");
-                if (ImGui::BeginCombo(name.c_str(), choices.get(value.string.c_str())->string.c_str())) {
-                    for (const auto& [id, label] : choices.members)
-                        if (ImGui::Selectable(label.string.c_str(), id == value.string))
-                            change = Json::str(id);
+            }
+            ImGui::EndPopup();
+        }
+        if (edited)
+            save_sources();
+        else if (!recipes.empty()) {
+            if (ImGui::Checkbox("Preview generated mask", &V.generated_preview))
+                g_redraw = true;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Show the combined generated mask before painted coverage is applied.");
+            if (ImGui::Button("Rebuild")) {
+                Json j = layer_params(li);
+                j.set("mode", Json::str("rebuild"));
+                call("mask_source", j);
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Use full mask"))
+                set("fill_mask", Json::boolean_(true));
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Fill painted coverage with white. Undo restores your paint.");
+
+            const Json status = mask_status(layer);
+            const Json* entries = status.get("entries");
+            for (size_t i = 0; i < recipes.size(); ++i) {
+                Json& recipe = recipes[i];
+                const std::string kind = text(recipe, "kind");
+                const Json& spec = *schema.get(kind.c_str());
+                ImGui::PushID((int)i);
+                ImGui::SetNextItemWidth(-unit * 8);
+                if (ImGui::BeginCombo("Source", text(spec, "label").c_str())) {
+                    for (const auto& [name, option] : schema.members) {
+                        if (!option.get("params"))
+                            continue;
+                        if (ImGui::Selectable(text(option, "label").c_str(), name == kind) && name != kind) {
+                            Json replacement = Json::object();
+                            replacement.set("kind", Json::str(name));
+                            for (const char* key : {"blend", "weight"})
+                                if (const Json* value = recipe.get(key))
+                                    replacement.set(key, *value);
+                            recipe = std::move(replacement);
+                            edited = true;
+                        }
+                    }
                     ImGui::EndCombo();
                 }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Remove")) {
+                    recipes.erase(recipes.begin() + i);
+                    ImGui::PopID();
+                    edited = true;
+                    break;
+                }
+                if (!edited) {
+                    const Json& entry = entries ? entries->items[i] : status;
+                    const std::string state = text(entry, "state");
+                    if (state == "baking" || state == "queued") {
+                        double progress = 0;
+                        number(entry, "progress", &progress);
+                        ImGui::ProgressBar((float)progress, ImVec2(-1, 0), state == "queued" ? "Queued" : nullptr);
+                    } else if (const Json* stats = entry.get("stats"); state == "ready" && stats) {
+                        ImGui::TextDisabled("%.0f texels  |  %.1f ms%s", stats->get("texels_covered")->number,
+                            stats->get("ms")->number, flag(entry, "cached", false) ? "  |  Cached" : "");
+                        if (const Json* warning = entry.get("warning"))
+                            ImGui::TextWrapped("%s", warning->string.c_str());
+                    } else {
+                        ImGui::TextWrapped("%s", state == "error" ? text(entry, "error").c_str() : "Waiting for the model");
+                    }
+                    for (const auto& [key, field] : schema.get("$entry")->members) {
+                        if (i == 0 && key == "blend")
+                            continue;
+                        const Json* value = recipe.get(key.c_str());
+                        Json change = mask_field(field, value ? *value : *field.get("default"), unit);
+                        if (change.type != Json::Null) {
+                            recipe.set(key.c_str(), change);
+                            edited = true;
+                        }
+                    }
+                    if (ImGui::TreeNodeEx("Settings", recipes.size() == 1 ? ImGuiTreeNodeFlags_DefaultOpen : 0)) {
+                        for (const char* group : {"params", "adjust"}) {
+                            if (strcmp(group, "adjust") == 0)
+                                ImGui::SeparatorText("Adjust");
+                            Json values = *recipe.get(group);
+                            bool group_changed = false;
+                            ImGui::PushID(group);
+                            for (const auto& [key, field] : spec.get(group)->members) {
+                                if (const Json* show_for = field.get("show_for")) {
+                                    const bool visible = std::all_of(show_for->members.begin(), show_for->members.end(),
+                                        [&](const auto& rule) { return text(values, rule.first.c_str()) == rule.second.string; });
+                                    if (!visible)
+                                        continue;
+                                }
+                                Json change = mask_field(field, *values.get(key.c_str()), unit);
+                                if (change.type != Json::Null) {
+                                    values.set(key.c_str(), change);
+                                    group_changed = true;
+                                }
+                            }
+                            ImGui::PopID();
+                            if (group_changed) {
+                                recipe.set(group, values);
+                                edited = true;
+                            }
+                        }
+                        ImGui::TreePop();
+                    }
+                }
+                ImGui::PopID();
+                if (edited)
+                    break;
             }
-            std::string help = text(field, "help");
-            if (!help.empty() && ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", help.c_str());
-            if (change.type != Json::Null) {
-                Json patch = Json::object();
-                patch.set(key.c_str(), change);
-                set(group, patch);
-            }
+            if (edited)
+                save_sources();
         }
     }
     ImGui::TreePop();
@@ -2792,9 +2922,12 @@ void draw_texture(ImDrawList* d, const Geometry& g)
     d->PushClipRect(ImVec2(g.x0, g.y0), ImVec2(g.x1, g.y1), true);
     const float bg0 = std::max(g.scale, 0.0001f);
     const Layer* layer = V.layer >= 0 && V.layer < (int)S.stack.layers.size() ? &S.stack.layers[V.layer] : nullptr;
-    const Plane* mask = layer && V.page < (int)layer->mask.size() ? &layer->mask[V.page] : nullptr;
-    if (V.generated_preview && layer && layer->mask_source.type != Json::Null)
-        mask = generated_plane(*layer, V.page);
+    const bool generated = V.generated_preview && layer && layer->mask_source.type != Json::Null;
+    const uint8_t* mask = nullptr;
+    if (generated)
+        mask = overlay_plane(V.page).data();
+    else if (layer && V.page < (int)layer->mask.size() && !layer->mask[V.page].v.empty())
+        mask = layer->mask[V.page].v.data();
     const uint32_t id = layer ? layer->id_colour : 0;
     const float alpha = S.src.view_mask_alpha;
     const uint8_t* picture = V.display != 0 && V.page < (int)S.stack.pages.size() ? display_rgb(V.page).data() : nullptr;
@@ -2808,9 +2941,9 @@ void draw_texture(ImDrawList* d, const Geometry& g)
                 const bool clear = base == TEXEL_CLEAR; /* (a clear texel returns TEXEL_CLEAR, or a mask's colour with alpha < 255 to go over the checker) */
                 if (clear)
                     base = 0;
-                if (V.display != 0 && !(V.generated_preview && layer && layer->mask_source.type != Json::Null)) /* ID colours or a Channel: the display's picture where the model has an opaque texel */
+                if (V.display != 0 && !generated) /* ID colours or a Channel: the display's picture where the model has an opaque texel */
                     return base && picture ? IM_COL32(picture[((size_t)y * PAGE + px) * 3], picture[((size_t)y * PAGE + px) * 3 + 1], picture[((size_t)y * PAGE + px) * 3 + 2], 255) : 0;
-                int m = mask ? mask->v[(size_t)y * PAGE + px] : 0;
+                int m = mask ? mask[(size_t)y * PAGE + px] : 0;
                 if (!m)
                     return clear ? TEXEL_CLEAR : base;
                 float a = alpha * m / 255.0f;

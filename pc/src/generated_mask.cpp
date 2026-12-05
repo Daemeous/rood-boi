@@ -244,7 +244,7 @@ std::vector<std::vector<Crease>> nearby_creases(const std::vector<Triangle>& mes
     return result;
 }
 
-float curvature(Vec point, const std::vector<Crease>& creases, float radius)
+float curvature(Vec point, const std::vector<Crease>& creases, float radius, bool cavity)
 {
     float convex = 0, concave = 0;
     for (const Crease& crease : creases) {
@@ -256,7 +256,60 @@ float curvature(Vec point, const std::vector<Crease>& creases, float radius)
         convex = std::max(convex, crease.strength*weight);
         concave = std::max(concave, -crease.strength*weight);
     }
-    return 0.5f + 0.5f*(convex-concave);
+    return cavity ? 1-concave : 0.5f + 0.5f*(convex-concave);
+}
+
+// Hash integer lattice positions independently of triangle, UV and worker.
+float lattice(int x, int y, int z, uint32_t seed)
+{
+    uint32_t n = seed ^ uint32_t(x)*0x9e3779b1u ^ uint32_t(y)*0x85ebca6bu ^ uint32_t(z)*0xc2b2ae35u;
+    n ^= n >> 16;
+    n *= 0x7feb352du;
+    n ^= n >> 15;
+    n *= 0x846ca68bu;
+    n ^= n >> 16;
+    return (n >> 8) / 16777216.0f;
+}
+
+float noise(Vec point, uint32_t seed, bool cells)
+{
+    int x = (int)std::floor(point[0]), y = (int)std::floor(point[1]), z = (int)std::floor(point[2]);
+    Vec f = point - Vec{(float)x, (float)y, (float)z};
+    if (cells) {
+        float nearest = 1; // Saturate distances at one cell.
+        for (int dz = -1; dz <= 1; ++dz)
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx) {
+                    Vec site = {dx + lattice(x+dx,y+dy,z+dz,seed),
+                                dy + lattice(x+dx,y+dy,z+dz,seed ^ 0xa511e9b3u),
+                                dz + lattice(x+dx,y+dy,z+dz,seed ^ 0x63d83595u)};
+                    Vec d = site - f;
+                    nearest = std::min(nearest, dot(d, d));
+                }
+        return std::sqrt(nearest);
+    }
+    for (float& v : f)
+        v = v*v*v*(v*(v*6-15)+10);
+    float sum = 0;
+    for (int dz = 0; dz <= 1; ++dz)
+        for (int dy = 0; dy <= 1; ++dy)
+            for (int dx = 0; dx <= 1; ++dx)
+                sum += lattice(x+dx,y+dy,z+dz,seed) *
+                    (dx ? f[0] : 1-f[0]) * (dy ? f[1] : 1-f[1]) * (dz ? f[2] : 1-f[2]);
+    return sum;
+}
+
+float fractal_noise(Vec point, const Params& params)
+{
+    point = point * params.noise_scale;
+    float sum = 0, total = 0, weight = 1;
+    for (int octave = 0; octave < params.octaves; ++octave) {
+        sum += weight * noise(point, params.seed + (uint32_t)octave*0x9e3779b9u, params.cells);
+        total += weight;
+        point = point * 2;
+        weight *= 0.5f;
+    }
+    return std::clamp(sum / total, 0.0f, 1.0f);
 }
 
 using Uv = std::array<float, 2>;
@@ -342,7 +395,9 @@ Raw bake(std::vector<Triangle> mesh, const Sizes& sizes, Params params, std::ato
             normals[i] = unit(n);
     }
     std::vector<std::vector<Crease>> creases;
-    if (params.kind == Kind::Curvature)
+    const bool cavity = params.kind == Kind::Cavity;
+    const bool crease_mask = params.kind == Kind::Curvature || cavity;
+    if (crease_mask)
         creases = nearby_creases(mesh, normals, params.radius);
     const Vec direction = dot(params.direction, params.direction) > 0 ? unit(params.direction) : Vec{};
 
@@ -416,8 +471,10 @@ Raw bake(std::vector<Triangle> mesh, const Sizes& sizes, Params params, std::ato
                             value = sum / params.rays;
                             if (thickness)
                                 value = 1-value;
-                        } else if (params.kind == Kind::Curvature) {
-                            value = curvature(point, creases[i], params.radius);
+                        } else if (crease_mask) {
+                            value = curvature(point, creases[i], params.radius, cavity);
+                        } else if (params.kind == Kind::Noise) {
+                            value = fractal_noise(point, params);
                         } else {
                             const int axis = params.axis;
                             float fraction = extent[axis] > 0 ?
@@ -463,7 +520,12 @@ float adjust_value(float v, Adjust a)
         v = 1-v;
     v = std::clamp(v*a.intensity, 0.0f, 1.0f);
     v = std::clamp((v-a.position)/a.width + 0.5f, 0.0f, 1.0f);
-    return a.black + v*(a.white-a.black);
+    v = a.black + v*(a.white-a.black);
+    if (a.levels == 1)
+        return 0.5f;
+    if (a.levels > 1)
+        v = std::round(v*(a.levels-1))/(a.levels-1);
+    return v;
 }
 
 std::vector<mstack::Plane> finish(const Raw& raw, const Sizes& sizes, Adjust a, Stats& stats)

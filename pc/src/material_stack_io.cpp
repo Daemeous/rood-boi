@@ -230,8 +230,14 @@ bool save(const Stack& s, std::string* error)
         j.set("opacity", Json::num(l.opacity));
         j.set("blend", Json::str(blend_name(l.blend)));
         j.set("mask_mode", Json::str(mask_mode_name(l.mask_mode)));
-        if (l.mask_source.type != Json::Null)
+        if (l.mask_source.type == Json::Array) {
+            if (l.mask_source.items.size() == 1)
+                j.set("mask_source", l.mask_source.items.front());
+            else if (!l.mask_source.items.empty())
+                j.set("mask_sources", l.mask_source);
+        } else if (l.mask_source.type != Json::Null) {
             j.set("mask_source", l.mask_source);
+        }
         Json attrs = Json::object();
         for (int a = 0; a < ATTRS; a++) {
             Json st = Json::object();
@@ -394,12 +400,27 @@ bool load(const std::string& model_key, Stack* out, std::string* error)
             !blend_from_name(blend, &l.blend) || !str(j, "mask_mode", &mode) || !mask_mode_from_name(mode, &l.mask_mode) ||
             !attrs || attrs->type != Json::Object || !rgb || rgb->type != Json::Array || rgb->items.size() != 3)
             return err = dir + "stack.json: bad layer " + std::to_string(li), false;
-        if (const Json* source = j.get("mask_source"); source && source->type != Json::Null) {
+        const Json* source = j.get("mask_source");
+        const Json* sources = j.get("mask_sources");
+        const auto valid_source = [&str](const Json& recipe) {
             std::string kind;
-            const Json* params = source->get("params");
-            const Json* adjust = source->get("adjust");
-            if (!str(*source, "kind", &kind) || kind.empty() || !params || params->type != Json::Object ||
-                !adjust || adjust->type != Json::Object)
+            const Json* params = recipe.get("params");
+            const Json* adjust = recipe.get("adjust");
+            const Json* blend = recipe.get("blend");
+            const Json* weight = recipe.get("weight");
+            Blend mode;
+            return str(recipe, "kind", &kind) && !kind.empty() && params && params->type == Json::Object &&
+                   adjust && adjust->type == Json::Object &&
+                   (!blend || (blend->type == Json::String && blend_from_name(blend->string, &mode) && mode != Blend::normal)) &&
+                   (!weight || (weight->type == Json::Number && weight->number >= 0 && weight->number <= 1));
+        };
+        if (sources) {
+            if ((source && source->type != Json::Null) || sources->type != Json::Array || sources->items.empty() ||
+                !std::all_of(sources->items.begin(), sources->items.end(), valid_source))
+                return err = dir + "stack.json: bad mask sources on layer " + std::to_string(li), false;
+            l.mask_source = sources->items.size() == 1 ? sources->items.front() : *sources;
+        } else if (source && source->type != Json::Null) {
+            if (!valid_source(*source))
                 return err = dir + "stack.json: bad mask source on layer " + std::to_string(li), false;
             l.mask_source = *source;
         }

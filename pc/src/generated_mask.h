@@ -14,7 +14,7 @@ struct Triangle {
     std::array<std::array<float, 2>, 3> uv;
     int page; // -1: occluder only
 };
-enum class Kind { Ao, Curvature, Thickness, Facing, Gradient };
+enum class Kind { Ao, Curvature, Thickness, Facing, Gradient, Noise, Cavity };
 
 struct Params {
     int rays, threads;
@@ -26,11 +26,16 @@ struct Params {
     float falloff = 1;
     int axis = 0;
     float start = 0, end = 1;
+    float noise_scale = 1;
+    uint32_t seed = 0;
+    int octaves = 1;
+    bool cells = false;
 };
 struct Adjust {
     bool invert;
     float intensity, position, width, black, white;
     int blur, bleed;
+    int levels = 0;
 };
 struct Sample {
     uint32_t texel, island, count;

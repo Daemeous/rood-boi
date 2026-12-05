@@ -27,11 +27,39 @@ const Json& schema()
     return settings;
 }
 
+namespace {
+
+bool resolve_field(const Json& field, const Json* input, const std::string& key, Json& v, std::string& error)
+{
+    const Json* fallback = field.get("default");
+    if (!fallback || (input && input->type != fallback->type))
+        return error = "invalid mask source field: " + key, false;
+    v = input ? *input : *fallback;
+    if (v.type == Json::Number) {
+        const Json* lo = field.get("min");
+        const Json* hi = field.get("max");
+        const Json* step = field.get("step");
+        if (!lo || !hi || !step || lo->number > hi->number || step->number <= 0 ||
+            !std::isfinite(v.number) || v.number < lo->number - 1e-7 || v.number > hi->number + 1e-7)
+            return error = "mask source field outside its range: " + key, false;
+        v.number = std::clamp(lo->number + std::round((v.number-lo->number)/step->number)*step->number,
+                              lo->number, hi->number);
+    } else if (v.type == Json::String) {
+        const Json* choices = field.get("choices");
+        if (!choices || !choices->get(v.string.c_str()))
+            return error = "invalid mask source choice: " + key, false;
+    }
+    return true;
+}
+
+} // namespace
+
 bool resolve(const Json& recipe, Json& out, std::string& error)
 {
     const Json* kind = recipe.get("kind");
     const Json* spec = kind && kind->type == Json::String ? schema().get(kind->string.c_str()) : nullptr;
-    if (!spec)
+    const Json* entry = schema().get("$entry");
+    if (!spec || spec == entry || !entry)
         return error = "mask source kind or mask-sources.json is unavailable", false;
     out = Json::object();
     out.set("kind", *kind);
@@ -46,32 +74,41 @@ bool resolve(const Json& recipe, Json& out, std::string& error)
                     return error = "unknown mask source field: " + key, false;
         Json resolved = Json::object();
         for (const auto& [key, field] : fields->members) {
-            const Json* fallback = field.get("default");
-            const Json* value = input ? input->get(key.c_str()) : nullptr;
-            if (!value)
-                value = fallback;
-            if (!fallback || value->type != fallback->type)
-                return error = "invalid mask source field: " + key, false;
-            Json v = *value;
-            if (v.type == Json::Number) {
-                const Json* lo = field.get("min");
-                const Json* hi = field.get("max");
-                const Json* step = field.get("step");
-                if (!lo || !hi || !step || lo->number > hi->number || step->number <= 0 ||
-                    !std::isfinite(v.number) || v.number < lo->number - 1e-7 || v.number > hi->number + 1e-7)
-                    return error = "mask source field outside its range: " + key, false;
-                v.number = std::clamp(lo->number + std::round((v.number-lo->number)/step->number)*step->number,
-                                      lo->number, hi->number);
-            } else if (v.type == Json::String) {
-                const Json* choices = field.get("choices");
-                if (!choices || !choices->get(v.string.c_str()))
-                    return error = "invalid mask source choice: " + key, false;
-            }
-            resolved.set(key.c_str(), v);
+            Json value;
+            if (!resolve_field(field, input ? input->get(key.c_str()) : nullptr, key, value, error))
+                return false;
+            resolved.set(key.c_str(), value);
         }
         out.set(group, resolved);
     }
+    for (const auto& [key, field] : entry->members) {
+        Json v;
+        const Json* input = recipe.get(key.c_str());
+        if (!resolve_field(field, input, key, v, error))
+            return false;
+        if (input)
+            out.set(key.c_str(), v);
+    }
     return true;
+}
+
+bool resolve_sources(const Json& source, std::vector<Json>& recipes, std::string& error)
+{
+    recipes.clear();
+    if (source.type == Json::Null)
+        return true;
+    if (source.type == Json::Array && source.items.empty())
+        return error = "mask sources must contain at least one recipe", false;
+    const auto append = [&](const Json& input) {
+        Json recipe;
+        if (!resolve(input, recipe, error))
+            return false;
+        recipes.push_back(std::move(recipe));
+        return true;
+    };
+    if (source.type != Json::Array)
+        return append(source);
+    return std::all_of(source.items.begin(), source.items.end(), append);
 }
 
 namespace {
@@ -159,7 +196,11 @@ uint64_t mesh_hash(const std::vector<Triangle>& mesh, const Sizes& sizes)
 
 std::string raw_key(uint64_t mesh, const Json& recipe)
 {
-    std::string text = recipe.get("kind")->string + prefab::json_write(*recipe.get("params"));
+    Json geometry = Json::object();
+    for (const auto& [key, value] : recipe.get("params")->members)
+        if (key != "height_from")
+            geometry.set(key.c_str(), value);
+    std::string text = recipe.get("kind")->string + prefab::json_write(geometry);
     std::ostringstream key;
     key << std::hex << std::setw(16) << std::setfill('0') << hash_bytes(mesh, text.data(), text.size());
     return key.str();
@@ -180,8 +221,8 @@ Result run(const std::string& file, const std::vector<Triangle>& mesh, const Siz
         params.offset = number("offset");
         params.distance = number("distance");
         params.spiral = p.get("distribution")->string == "spiral";
-    } else if (kind == "curvature") {
-        params.kind = Kind::Curvature;
+    } else if (kind == "curvature" || kind == "cavity") {
+        params.kind = kind == "curvature" ? Kind::Curvature : Kind::Cavity;
         params.radius = number("radius");
     } else if (kind == "facing") {
         params.kind = Kind::Facing;
@@ -193,6 +234,12 @@ Result run(const std::string& file, const std::vector<Triangle>& mesh, const Siz
             params.direction[1] = direction == "up" ? -1 : 1;
         else
             params.direction[direction[1] == 'x' ? 0 : 2] = direction[0] == '+' ? 1 : -1;
+    } else if (kind == "noise") {
+        params.kind = Kind::Noise;
+        params.noise_scale = number("scale");
+        params.seed = (uint32_t)p.get("seed")->number;
+        params.octaves = (int)number("octaves");
+        params.cells = p.get("variant")->string == "cells";
     } else if (kind == "gradient") {
         params.kind = Kind::Gradient;
         params.axis = p.get("axis")->string[0] - 'x';
@@ -204,7 +251,7 @@ Result run(const std::string& file, const std::vector<Triangle>& mesh, const Siz
     }
     Adjust adjust = {a.get("invert")->boolean, (float)a.get("intensity")->number, (float)a.get("position")->number,
                      (float)a.get("width")->number, (float)a.get("black")->number, (float)a.get("white")->number,
-                     (int)a.get("blur")->number, (int)a.get("bleed")->number};
+                     (int)a.get("blur")->number, (int)a.get("bleed")->number, (int)a.get("levels")->number};
     Raw raw;
     result.cached = load(file, sizes, raw, result.ms);
     if (!result.cached) {

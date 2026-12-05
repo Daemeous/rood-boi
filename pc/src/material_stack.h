@@ -42,6 +42,19 @@ struct AttrState {
     std::vector<Plane> value, touched;
 };
 
+enum class MaskHeight { none, height, inverse };
+struct GeneratedSource {
+    std::shared_ptr<const std::vector<Plane>> planes;
+    Blend blend = Blend::multiply;
+    float weight = 1;
+    MaskHeight height = MaskHeight::none;
+
+    bool operator==(const GeneratedSource& other) const
+    {
+        return planes == other.planes && blend == other.blend && weight == other.weight && height == other.height;
+    }
+};
+
 struct Layer {
     std::string name;
     uint32_t id_colour = 0; /* 0xrrggbb */
@@ -50,8 +63,8 @@ struct Layer {
     Blend blend = Blend::normal;
     MaskMode mask_mode = MaskMode::own;
     std::vector<Plane> mask; /* per page, 0..255 coverage; a missing page plane is no coverage */
-    prefab::Json mask_source; /* Null for a painted-only layer. The recipe is saved alongside the painted planes. */
-    std::shared_ptr<const std::vector<Plane>> generated_mask; /* Derived preview. Shared with undo snapshots, never saved as paint. */
+    prefab::Json mask_source; /* Null, one recipe, or an ordered array of recipes. */
+    std::vector<GeneratedSource> generated_sources; /* Populated when all sources are ready. Planes are shared with undo snapshots. */
     AttrState attr[ATTRS];
     float emissive_rgb[3] = { 1, 1, 1 }; /* the glow colour, one per layer */
     /* "Vary by texture", for the attributes with a range: `vary` 0..1 is how far the flat texels follow the texture's brightness
@@ -105,6 +118,9 @@ void evaluate_rect(const Stack& s, int page, Rect r, Result& inout);
 /* A layer's mask at a texel after the mask modes, 0..1, not including opacity or visibility of this layer: a layer
  * below a visible Subtract layer is cut by it; a Subtract layer itself is 0. */
 float effective_mask(const Stack& s, int layer, int page, int x, int y);
+/* Generated coverage before painted mask coverage, using the layer's own height. */
+uint8_t generated_coverage(const Layer& layer, const Page& pg, int page, int x, int y);
+float blend_mask_source(Blend mode, float below, float value, float weight);
 /* One blend, result clamped to 0..1. */
 float blend(Blend b, Attr a, float below, float value);
 

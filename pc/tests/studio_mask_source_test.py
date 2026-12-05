@@ -61,6 +61,8 @@ def check_generated_kinds(studio, stack_dir, coverage):
         "thickness": {"rays": 1, "distribution": "grid"},
         "facing": {"direction": "custom", "x": 0.5, "y": 1},
         "gradient": {"axis": "x", "start": 0.2, "end": 0.8},
+        "noise": {"variant": "cells", "seed": 22, "scale": 4, "octaves": 2},
+        "cavity": {"radius": 0.15},
     }
     keys = set()
     for kind, patch in patches.items():
@@ -96,6 +98,52 @@ def check_generated_kinds(studio, stack_dir, coverage):
         assert not changed["cached"] and changed["cache_key"] != key, changed
         print(f"ok: stand-in {kind} range [{stats['min']:.4f}, {stats['max']:.4f}], "
               f"cache reused for adjustments and invalidated for source params", flush=True)
+
+
+def generated_rect(studio, rect):
+    plane = studio.layers("get_plane", target="generated_mask", layer=0, page=0, rect=rect)["plane"]
+    return np.frombuffer(base64.b64decode(plane["data"]), np.uint8).astype(float)
+
+
+def check_combined_sources(studio, stack_dir, rect):
+    noise = {"kind": "noise", "params": {"seed": 11, "scale": 16}, "adjust": {"levels": 5, "width": 0.25}}
+    gradient = {"kind": "gradient", "params": {"axis": "x"}}
+    source(studio, "set", source=noise)
+    noise_status = ready(studio)
+    grain = generated_rect(studio, rect)
+    assert set(grain) <= {0, 64, 128, 191, 255} and len(set(grain)) > 1
+    source(studio, "set", source=gradient)
+    gradient_status = ready(studio)
+    ramp = generated_rect(studio, rect)
+    assert np.any(ramp > 0)
+
+    studio.layers("set", layer=0, attr="height", flat=0.5)
+    noise["params"]["height_from"] = "height"
+    gradient.update(blend="screen", weight=0.4)
+    source(studio, "set", sources=[noise, gradient])
+    status = ready(studio)
+    assert [entry["cache_key"] for entry in status["entries"]] == [
+        noise_status["cache_key"], gradient_status["cache_key"]]
+    assert source(studio, "rebuild")["no_op"]
+    assert [entry["kind"] for entry in status["source"]] == ["noise", "gradient"]
+    layer = json.loads((stack_dir / "stack.json").read_text())["layers"][0]
+    assert "mask_source" not in layer and layer["mask_sources"] == status["source"]
+
+    def expected(height):
+        base = (grain / 255).astype(np.float32) * np.float32(height)
+        other = (ramp / 255).astype(np.float32)
+        screened = 1 - (1 - base) * (1 - other)
+        combined = base + np.float32(0.4) * (screened - base)
+        return np.floor((combined * 255).astype(float) + 0.5)
+
+    np.testing.assert_array_equal(generated_rect(studio, rect), expected(0.5))
+    studio.layers("fill", layer=0, page=0, target="height", rect=rect, value=255)
+    changed = generated_rect(studio, rect)
+    np.testing.assert_array_equal(changed, expected(1))
+    assert np.any(changed != expected(0.5))
+    assert ready(studio)["entries"] == status["entries"]
+    print("ok: two-source screen blend, quantised noise, live painted height and raw cache reuse", flush=True)
+    return status["source"], changed
 
 
 def main():
@@ -199,6 +247,19 @@ def main():
         assert png_bytes(studio.maps) == final_bake
         print("ok: recipe, adjustments and bake round-trip with a disk cache hit", flush=True)
         check_generated_kinds(studio, stack_dir, stats["texels_covered"])
+        rect = [x, y, 24, 52]
+        combined_recipe, combined = check_combined_sources(studio, stack_dir, rect)
+
+    with Studio(work / "combined_reload", stacks=work / "stacks") as studio:
+        prepare(studio)
+        status = ready(studio)
+        assert status["source"] == combined_recipe and all(entry["cached"] for entry in status["entries"])
+        np.testing.assert_array_equal(generated_rect(studio, rect), combined)
+        source(studio, "set", sources=combined_recipe[:1])
+        status = ready(studio)
+        layer = json.loads(old_file.read_text())["layers"][0]
+        assert "mask_sources" not in layer and layer["mask_source"] == status["source"]
+        print("ok: multiple sources reload with disk cache hits and one source saves in the legacy form", flush=True)
     return 0
 
 

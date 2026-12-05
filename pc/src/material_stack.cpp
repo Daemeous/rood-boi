@@ -34,28 +34,28 @@ static float sample_mask(const std::vector<Plane>& planes, int page, int x, int 
     return m.v[(size_t)y * m.w + x] / 255.0f;
 }
 
-static float own_mask(const Layer& l, int page, int x, int y)
+static float own_mask(const Layer& l, const Page& pg, int page, int x, int y)
 {
     float painted = sample_mask(l.mask, page, x, y);
     if (l.mask_source.type == prefab::Json::Null)
         return painted;
-    return l.generated_mask ? painted * sample_mask(*l.generated_mask, page, x, y) : 0;
+    return painted > 0 ? painted * (generated_coverage(l, pg, page, x, y) / 255.0f) : 0;
 }
 
 float effective_mask(const Stack& s, int layer, int page, int x, int y)
 {
-    if (layer < 0 || layer >= (int)s.layers.size())
+    if (layer < 0 || layer >= (int)s.layers.size() || page < 0 || page >= (int)s.pages.size())
         return 0;
     const Layer& l = s.layers[layer];
     if (l.mask_mode == MaskMode::subtract)
         return 0; /* a modifier of the layer below: it carries no coverage of its own */
-    float m = own_mask(l, page, x, y);
+    float m = own_mask(l, s.pages[page], page, x, y);
     if ((l.mask_mode == MaskMode::clip || l.mask_mode == MaskMode::intersect) && layer > 0)
         m *= effective_mask(s, layer - 1, page, x, y); /* the bottom layer has nothing to clip to: its mask stays */
     if (layer + 1 < (int)s.layers.size()) {
         const Layer& above = s.layers[layer + 1];
         if (above.mask_mode == MaskMode::subtract && above.visible)
-            m *= 1 - clamp01(own_mask(above, page, x, y) * above.opacity);
+            m *= 1 - clamp01(own_mask(above, s.pages[page], page, x, y) * above.opacity);
     }
     return m;
 }
@@ -110,6 +110,32 @@ static float layer_value(const Layer& l, int a, const Page& pg, int page, int x,
     if (l.noise > 0)
         v += (texel_hash(seed, x, y, a) * 2 - 1) * clamp01(l.noise) * fabsf(st.hi - st.lo) * 0.5f;
     return v;
+}
+
+float blend_mask_source(Blend mode, float below, float value, float weight)
+{
+    // Use ordinary 0..1 arithmetic (height's add/subtract use a neutral offset).
+    return below + weight * (blend(mode, Attr::roughness, below, value) - below);
+}
+
+uint8_t generated_coverage(const Layer& layer, const Page& pg, int page, int x, int y)
+{
+    if (x < 0 || y < 0 || x >= pg.w || y >= pg.h)
+        return 0;
+    constexpr int height_attr = (int)Attr::height;
+    float height = -1;
+    float value = 0;
+    for (const auto& source : layer.generated_sources) {
+        float sample = sample_mask(*source.planes, page, x, y);
+        if (source.height != MaskHeight::none && layer.attr[height_attr].set) {
+            if (height < 0)
+                height = clamp01(layer_value(layer, height_attr, pg, page, x, y, hash_text(pg.texture_key)));
+            sample *= source.height == MaskHeight::height ? height : 1-height;
+        }
+        const Blend mode = &source == layer.generated_sources.data() ? Blend::normal : source.blend;
+        value = blend_mask_source(mode, value, sample, source.weight);
+    }
+    return to_byte(value);
 }
 
 void evaluate_rect(const Stack& s, int page, Rect r, Result& inout)
