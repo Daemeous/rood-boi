@@ -165,6 +165,10 @@ binding (System > Bindings: Photo mode; `bind_key_photo`, `bind_pad_photo`);
 the Option screen's Photo mode page has its settings. See
 [docs/Extensions.md](docs/Extensions.md) "Photo mode".
 
+Photo mode is being rebuilt as the engine work proceeds
+([pc/docs/plans/2026-11-08-off-the-ps1.md](docs/plans/2026-11-08-off-the-ps1.md), "Photo mode as a consumer"): until it lands, the camera moves
+below the display rate, because each picture re-runs the game's frame from the held moment. It improves as that work lands.
+
 ### Back at the same moment after a rebuild (save states)
 
 The engine's edit loop: change something in `pc/`, rebuild, and the running

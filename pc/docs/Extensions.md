@@ -1383,6 +1383,10 @@ re-reads the node and graph files.
 
 ## Photo mode (rood.photo, shipped, on)
 
+Photo mode is being rebuilt as the engine work proceeds (plan: [plans/2026-11-08-off-the-ps1.md](plans/2026-11-08-off-the-ps1.md),
+"Photo mode as a consumer"): until it lands, its camera moves below the display rate, because each picture re-runs the game's
+frame from the held moment. It improves as that work lands.
+
 `pc/plugins/rood.photo` is the photo mode, made only of the foundation
 above, `rood.draw.panel`, `rood.settings`, `rood.storage` and `rood.menu`.
 It does nothing until its button is pressed: the binding slot `photo`

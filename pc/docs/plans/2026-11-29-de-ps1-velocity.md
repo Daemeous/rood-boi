@@ -38,6 +38,7 @@ Each tie, for its remaining work:
 | T2 | 2-3 days after T1 | none | none | none | **Highest**: menus, HUD and effects at the display's rate | T1 |
 | T10 | ~1 week | T9, T19, T21, T18a, T11 (five ties) | Medium: overlay statics restarted and saved by table | Low | None directly | Nothing in the renderer |
 | T9 | ~1 week | T19, T21, T18a, T16's CD part | Medium: every test and every player needs the disc image | Low | Faster loads | T10 |
+| T24 | ~2 to 3 weeks of agent time: census and sky 2 to 3 days, shared effect helpers and the first plugins ~1 week, the long tail of renderers and weather ~1 week (rough; nothing tried) | photo mode's exit from the replay path; T2 for effects | Medium: effects stay on the PS1 path, photo mode re-runs the game per picture | Low | **High**: spell effects and weather at the display rate, photo mode's free camera | T4/T8 item code |
 | T6 | large | none left | Medium: each widescreen fix is a special case | Low | Medium | T5 |
 | T22 | medium | none | Low | Low | Saves stop looking like cards | Storage work (same files) |
 | T19, T21, T18a | medium each | T16 | Low | Low | Movies (T21) | T9 |
@@ -52,6 +53,8 @@ Two tracks that never touch the same files, so two workers can run them at once:
 
 **Data track** (the longest chain by size): storage container (#38, the start of T22) → T10 → T9 → T21 → T19 and T18a → T11.
 
+**Effects track** (T24, new 2026-12-04; touches the effect plugins and the sky, not the renderer files T5 and T1 are in, so it can run beside either track once T2 starts): census and sky first, then the shared helpers and plugins by weight.
+
 T16 and the naming remainder of T13/T15 are last, or ride along with the work that touches each file.
 
 Why this order:
@@ -65,6 +68,14 @@ Why this order:
 4. **T10 now on the data track**, not after the renderer track: it unblocks the most ties, collides with nothing in flight, and
    its chain (T10 → T9 → T21) is long enough that starting it late would make it the critical path.
 5. **T6 last on the renderer track**: it shares files with T5 and T1 and unblocks nothing.
+
+## Photo mode (2026-12-04)
+
+Photo mode's camera moves below the display rate because each picture re-runs the game's frame. It is fixed by the tracks above,
+not by its own: [Photo mode as a consumer](2026-11-08-off-the-ps1.md) lists what a held frame draws (measured) and which track
+makes each part native. The track that moves it most is T24, native effects, sky and weather (the only game-built scene content
+of any size: up to 256 of a 410-item frame while a spell plays), then T1 (its item 7 fences photo's rewind)
+and T2 (R5's presenter is the machine a photo picture needs).
 
 ## A cheap check worth doing first
 

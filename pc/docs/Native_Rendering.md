@@ -698,7 +698,7 @@ then particles (`vs_effects_drawAnimatedSpriteParticles`: 3,166), then 19 triang
 mostly not counted there at all: their corners are placed in screen space,
 so the projection log rarely makes them 3D and they were drawn as 2D. So
 drop shadows and `vs_effects_drawAnimatedSpriteParticles` particles are native; the other effect
-renderers stay packets (below).
+renderers stay packets until T24 (plans/2026-11-08-off-the-ps1.md).
 
 Both use an **effects list** (`render_rules.effects`, `RENDER_EFFECTS_*`):
 a list of translucent entries only. Every polygon of it (semi-transparent or
@@ -768,7 +768,7 @@ particles", `native_effects`), both on by default. `render_stats`:
 `skipped_effect_triangles` (packet triangles left to them) and
 `legacy_effect_triangles` (drawn from packets).
 
-What stays packets, and why: the effect plugins in `src/EFFECT` (ribbons,
+What stays packets until T24, and why: the effect plugins in `src/EFFECT` (ribbons,
 trails, rings, grids, surfaces; 314 renderers, shared through a dozen
 headers) build their geometry in screen space from projected control points
 (offsets perpendicular to the projected direction, widths in pixels, random

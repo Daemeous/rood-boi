@@ -730,28 +730,62 @@ static void refresh_displays(void)
     }
     SDL_free(ids);
 }
-/* The display the setting names: by name, then by index, then the primary (0: no video). */
+/* The output's connector in a display name: "Maker Model Serial (DP-1)" (SDL 3.4 under Wayland) gives "DP-1";
+ * an older "DP-1 27\"" gives its first word. Empty when there is none. */
+static void display_connector(const char* name, char* out, size_t size)
+{
+    out[0] = 0;
+    const char* open = name ? strrchr(name, '(') : NULL;
+    size_t len = name ? strlen(name) : 0;
+    if (open && len && name[len - 1] == ')' && (size_t)(name + len - 1 - (open + 1)) < size) {
+        snprintf(out, size, "%.*s", (int)(name + len - 1 - (open + 1)), open + 1);
+        return;
+    }
+    if (name && sscanf(name, "%63s", out) != 1)
+        out[0] = 0;
+}
+/* The display the setting names: by name, then by the name's connector (a name's other words change between SDL
+ * versions), then by index; then the primary. A display with no name (a compositor's headless or virtual output)
+ * is never taken by index or as the primary while a named one exists: its place in the list moves as outputs come
+ * and go, and a window on it is off every screen (0: no video). */
 static int display_index(void)
 {
     refresh_displays();
     if (!display_count)
         return -1;
-    int index = -1, primary = 0;
-    char name[128] = "";
+    int index = -1, primary = -1, named = -1;
+    char name[128] = "", want[64] = "", have[64];
+    for (int i = 0; i < display_count && named < 0; i++) {
+        const char* n = SDL_GetDisplayName(displays[i].id);
+        if (n && n[0])
+            named = i;
+    }
     if (display_want[0] && strcmp(display_want, "primary") && sscanf(display_want, "%d %127[^\n]", &index, name) >= 1) {
         for (int i = 0; name[0] && i < display_count; i++) {
             const char* n = SDL_GetDisplayName(displays[i].id);
             if (n && !strcmp(n, name))
                 return i;
         }
-        if (index >= 0 && index < display_count)
-            return index;
+        display_connector(name, want, sizeof want);
+        for (int i = 0; want[0] && i < display_count; i++) {
+            display_connector(SDL_GetDisplayName(displays[i].id), have, sizeof have);
+            if (!strcmp(have, want))
+                return i;
+        }
+        if (index >= 0 && index < display_count) {
+            const char* n = SDL_GetDisplayName(displays[index].id);
+            if ((n && n[0]) || named < 0)
+                return index;
+        }
     }
     SDL_DisplayID p = SDL_GetPrimaryDisplay();
     for (int i = 0; i < display_count; i++)
-        if (displays[i].id == p)
-            primary = i;
-    return primary;
+        if (displays[i].id == p) {
+            const char* n = SDL_GetDisplayName(displays[i].id);
+            if ((n && n[0]) || named < 0)
+                primary = i;
+        }
+    return primary >= 0 ? primary : named >= 0 ? named : 0;
 }
 static SDL_DisplayID display_target(void)
 {
