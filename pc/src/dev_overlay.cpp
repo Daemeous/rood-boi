@@ -957,6 +957,22 @@ static void graphics_panel()
             }
         }
         {
+            extern int pc_load_frames; /* project_settings.cpp */
+            ImGui::SetNextItemWidth(120);
+            ImGui::SliderInt("Load latency (vsyncs)", &pc_load_frames, 0, 8);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Vsyncs from a file's turn in the load queue to its being loaded: 2 is the original (menus, effects,\n"
+                                  "spawns wait that long per file); 0 loads at the request. Settings key load_frames.");
+        }
+        {
+            extern int pc_movie_filter; /* project_settings.cpp */
+            static const char* filters[] = { "Nearest", "Bilinear" };
+            ImGui::SetNextItemWidth(120);
+            ImGui::Combo("Intro movie filter", &pc_movie_filter, filters, 2);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("How the intro movie's 320x224 picture is sampled. Nearest: the original's hard pixels.\nSettings key movie_filter.");
+        }
+        {
             extern int pc_menu_gradient; /* project_settings.cpp */
             static const char* gradients[] = { "Original", "Smooth" };
             ImGui::SetNextItemWidth(120);

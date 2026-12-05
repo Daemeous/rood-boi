@@ -230,9 +230,7 @@ DISPENV* SetDefDispEnv(DISPENV* env, int x, int y, int w, int h)
     return env;
 }
 extern void pc_display_env(int, int, int, int);
-extern int pc_display_rgb24;
-/* disp.w counts screen pixels; in 24-bit mode they take 1.5 VRAM pixels each
- * (the movie shows 320 pixels from 480 VRAM columns). */
+extern int pc_display_movie;
 int pc_load_watch; /* the next PutDispEnv calls to put in the load trace */
 DISPENV* PutDispEnv(DISPENV* env)
 {
@@ -240,7 +238,7 @@ DISPENV* PutDispEnv(DISPENV* env)
         --pc_load_watch;
         pc_load_mark("PutDispEnv after load");
     }
-    pc_display_rgb24 = env->isrgb24 != 0;
+    pc_display_movie = 0; /* the movie's picture (movie.c) is on show until the game's next display environment */
     pc_display_env(env->disp.x, env->disp.y, env->disp.w,
         (env->screen.h > 0 && env->screen.h * (env->isinter ? 2 : 1) < env->disp.h)
             ? env->screen.h * (env->isinter ? 2 : 1)
@@ -288,7 +286,7 @@ int PadSetMainMode(int port, int mode, int lock)
     (void)lock;
     return 0;
 }
-/* The CD drive (libds, streaming, XA audio) is pc/src/cd_drive.c. */
+/* There is no CD drive: movie.c plays TITLE.STR and xa_audio.c the ending's XA, both from the asset catalog. */
 void srand(unsigned int seed) { rng = seed; }
 int rand(void)
 {

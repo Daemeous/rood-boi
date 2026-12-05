@@ -188,6 +188,12 @@ extern "C" int pc_present_phases(void)
  * when a load is still going after load_screen_delay (default 0.5 s); always: the original picture and waits, as main's. */
 int pc_load_screen = 0; /* 0 auto, 1 always */
 float pc_load_screen_delay = 0.5f;
+/* load_frames N (default 2): the load queue's latency in vsyncs (main.c: from a file's being first in line to its being Loaded; 2 is the original
+ * queue, 0 loads at the request). The game's waits for loads, and so what moves when, follow it. */
+extern "C" int pc_load_frames = 2;
+/* movie_filter 0 | 1 (T21 M4): how the presenters sample the intro movie's 320x224 picture: 0 nearest (the original's hard pixels, the default),
+ * 1 bilinear. */
+extern "C" int pc_movie_filter = 0;
 extern "C" int pc_load_screen_auto(void) { return pc_load_screen == 0; }
 extern "C" float pc_load_screen_delay_seconds(void) { return pc_load_screen_delay; }
 extern "C" int pc_menu_gradient_smooth(void)
@@ -370,6 +376,7 @@ struct Entry {
 const Entry entries[] = {
     I("internal_resolution_hold", pc_hw_scale_hold), /* presents a lower need must hold before the targets shrink */
     I("filter", pc_gl_filter),
+    I("movie_filter", pc_movie_filter),
     I("aspect", pc_gl_aspect),
     I("widescreen", pc_gte_widescreen),
     I("perspective_textures", pc_hw_perspective),
@@ -785,6 +792,12 @@ int apply_line(const char* line, int* scale, bool now)
             pc_load_screen = 1;
         return 1;
     }
+    if (!strcmp(key, "load_frames")) { /* vsyncs */
+        int frames = pc_load_frames;
+        if (sscanf(rest, "%d", &frames) == 1)
+            pc_load_frames = frames < 0 ? 0 : frames > 30 ? 30 : frames;
+        return 1;
+    }
     if (!strcmp(key, "load_screen_delay")) { /* seconds */
         float seconds = pc_load_screen_delay;
         if (sscanf(rest, "%f", &seconds) == 1)
@@ -1151,7 +1164,7 @@ extern "C" void pc_settings_write(FILE* f)
     pc_button_prompts_settings_write(f);
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
     fprintf(f, "menu_gradient %s\n", pc_menu_gradient ? "smooth" : "original");
-    fprintf(f, "load_screen %s\nload_screen_delay %g\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay);
+    fprintf(f, "load_screen %s\nload_screen_delay %g\nload_frames %d\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay, pc_load_frames);
     fprintf(f, "interp_ui %d\ninterp_ui_hud %d\ninterp_ui_menus %d\ninterp_ui_text %d\ninterp_ui_map %d\ninterp_ui_fades %d\nui_phases %d\n", pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text, pc_interp_ui_map, pc_interp_ui_fades, pc_ui_phases);
     fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");
     fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls ? "smart" : "original");

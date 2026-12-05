@@ -548,7 +548,7 @@ void pc_window_pixel_size(int* w, int* h)
     if (window)
         SDL_GetWindowSizeInPixels(window, w, h);
 }
-extern int pc_display_rgb24;
+extern int pc_display_movie;
 /* One image of the frame the header (filled at the request: header_for_frame) describes. */
 static void window_image(const uint16_t* vram, int x, int y, int w, int h)
 {

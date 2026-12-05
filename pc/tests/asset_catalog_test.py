@@ -29,13 +29,13 @@ wrong = [n for n, lba in names if rows[int(ids[n])][1] != int(lba)]
 assert not wrong, f"{len(wrong)} VS_*_ASSET ids are not the asset at their VS_*_LBA: {wrong[:5]}"
 wrong = [n for n in ids if n in sizes and rows[int(ids[n])][2] * 2048 != int(sizes[n])]
 assert not wrong, f"{len(wrong)} VS_*_SIZE are not their asset's sectors in bytes: {wrong[:5]}"
-# The game's loaders name files by asset id: no unit of the game names a sector by a VS_*_LBA constant but for the two streams the CD drive
-# plays (T19 XA, T21 movies), and the lba of a file record is only what a disc file's own data holds (vs_main_allocateSectorSlot).
-streams = {"VS_TITLE_STR_LBA", "VS_ENDING_XA_LBA"}
+# The game's loaders name files by asset id: no unit of the game names a sector by a VS_*_LBA constant (the streams too: the
+# ending's XA and the intro movie are VS_*_ASSET), and the lba of a file record is only what a disc file's own data holds
+# (vs_main_allocateSectorSlot).
 named = set()
 for base in ("pc/src/game", "game"):
     for path in (ROOT / base).rglob("*"):
         if path.suffix in (".c", ".h", ".zig", ".inc") and path.name != "lbaMacros.h":
             named |= {m for m in re.findall(r"\bVS_\w+_LBA\b", path.read_text(errors="replace"))}
-assert named <= streams, f"a game unit names a file by sector: {sorted(named - streams)[:5]}"
+assert not named, f"a game unit names a file by sector: {sorted(named)[:5]}"
 print(f"PASS: {len(rows)} assets, sorted, disjoint; all {len(names)} VS_*_LBA constants start one, VS_*_ASSET and VS_*_SIZE say the same file")

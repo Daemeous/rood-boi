@@ -13,9 +13,11 @@
 #include "build/src/include/asset_ids.h"
 extern int pc_asset_at(int lba, int* offset); /* asset_catalog.c */
 extern int pc_asset_first_sector(int asset);
+extern void pc_xa_attenuation(const unsigned char atv[4]); /* xa_audio.c: CD(L)->L, CD(L)->R, CD(R)->R, CD(R)->L */
+extern void pc_xa_stream_start(int asset);
+extern void pc_xa_stream_stop(void);
 extern void pc_unimplemented(const char*) __attribute__((noreturn));
 #include <libapi.h>
-#include <libds.h>
 #include <libetc.h>
 #include <libpad.h>
 #include <libsnd.h>
@@ -96,44 +98,15 @@ typedef struct {
 
 enum diskState_e {
     diskIdle = 0,
-    diskSeekReady = 1,
-    diskReadReady = 2,
-    diskReadError = 4,
-    diskReadInit = 5,
     diskReadXaInit = 6,
     diskStreamXa = 7,
-    diskCommandFailed = 8,
     diskStreamXaEnd = 9,
-};
-
-enum cdBufferModes_e {
-    cdBufferModeNone = 0,
-    cdBufferModeBuffered = 1,
-    cdBufferModeManual = 2,
 };
 
 typedef struct {
     char state;
-    char unk1;
-    char unk2;
-    char failureCount;
-    u_int sectorsReceived;
-    u_int sectorCount;
-    int cdSector;
-    int byteCount;
-    void* vram;
-    DslFILTER pcm;
-    DslLOC cdLoc;
-    int commandId;
-    int unk24;
-    int unk28;
-    enum cdBufferModes_e bufferMode;
-    u_int sectorBufIndex;
-    int bufferedSectors;
-    u_int ringSectorsWritten;
-    u_int ringWriteIndex;
-    u_int ringBufIndex;
-    int framesSinceLastRead;
+    int xaAsset;  /* the stream asset being played, and the disc volume word it began with */
+    int xaVolume;
 } vs_main_disk_t;
 
 void __main(void);
@@ -142,6 +115,7 @@ static void _padResetDefaults(int, char[34]);
 static void _padSetActData(int arg0, int arg1, int arg2);
 static void _initCdQueue(void);
 static void _diskReset(void);
+extern int pc_load_frames; /* project_settings.cpp: load_frames */
 static void _processCdQueue(void);
 static void _loadMenuSound(void);
 static void _asmNop(void);
@@ -7984,7 +7958,6 @@ int vs_main_statusEffectParams[][4] = { { 1, 0, 4096, 0 }, { 2, 0, 0, 0 }, { 4, 
 */
 
 extern int randArr[97];
-extern u_char* _cdReadBuffer;
 /* [2] and a spare: _padAct[i].unk10[10..11] is _padAct[i + 1].unk0, which for i = 1 is past the array. */
 padAct_t _padAct[3];
 /* The heap's two list heads: native, the header holds real pointers. */
@@ -7992,11 +7965,6 @@ vs_main_HeapHeader heapA;
 soundData_t vs_main_soundData; /* defined here: it mixes words with pointers (LP64) */
 vs_main_HeapHeader heapB;
 extern int randIndex;
-extern DslLOC cdReadLoc;
-extern int D_800501CC;
-extern int D_800501D0;
-extern int D_800501D4;
-extern int vs_content_xaReadyMetadataWord;
 /* Native: a slot holds a real pointer. */
 vs_main_CdQueueSlot _cdQueue[32];
 extern struct {
@@ -8008,8 +7976,6 @@ extern int sp2;
 extern int _resetEnabled;
 extern u_int _buttonHeldFrameCount[];
 vs_main_disk_t vs_main_disk;
-/* The DslSetmode parameter: the PS1 reached it through the buffer that overlays cdLoc.minute. */
-#define _dsControlBuf ((char*)&vs_main_disk.cdLoc.minute)
 extern _clutState_t _clutState;
 extern int sp;
 extern int D_8005DBF4[5][6];
@@ -8320,9 +8286,7 @@ void vs_main_resetGame(void)
     DrawSync(0);
     DrawSync(0);
     SetDispMask(0);
-    while (DsControlB(DslPause, NULL, NULL) == 0)
-        ;
-    DsFlush();
+    pc_xa_stream_stop();
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
     vs_main_padConnect(0, vs_main_padBuffer[0]);
@@ -8533,7 +8497,6 @@ static void _sysInit(void)
     _unlockPadModeSwitch();
     vs_main_resetPadAct();
     SsUtReverbOff();
-    DsInit();
     _initRand();
     _resetEnabled = 1;
     vs_main_saveGameClearData = 0;
@@ -9337,128 +9300,9 @@ void vs_main_initHeap(vs_main_HeapHeader* node, u_int value)
     heapB.blockSz = 0;
 }
 
-static void _diskReadCallback(u_char intr, u_char result[] __attribute__((unused)),
-    u_long* arg2 __attribute__((unused)))
-{
-
-    if ((intr == DslDiskError) || (intr == DslNoIntr)
-        || (vs_main_disk.state == diskReadError)) {
-        DsReadyCallback(0);
-        DsEndReadySystem();
-        vs_main_disk.state = diskReadError;
-        return;
-    }
-
-    if (intr != DslDataReady) {
-        return;
-    }
-
-    vs_main_disk.state = diskReadReady;
-
-    if (vs_main_disk.bufferMode == cdBufferModeNone) {
-        DsGetSector(vs_main_disk.vram + vs_main_disk.sectorBufIndex * 2048, 512);
-    } else {
-        DsGetSector(_cdReadBuffer + vs_main_disk.ringWriteIndex * 2048, 512);
-        if (++vs_main_disk.ringWriteIndex >= 16) {
-            vs_main_disk.ringWriteIndex = 0;
-        }
-    }
-
-    switch (vs_main_disk.bufferMode) {
-    case cdBufferModeNone:
-        if (++vs_main_disk.sectorBufIndex >= vs_main_disk.sectorCount) {
-            vs_main_disk.state = diskIdle;
-        }
-        break;
-    case cdBufferModeBuffered:
-        ++vs_main_disk.ringSectorsWritten;
-        ++vs_main_disk.bufferedSectors;
-        break;
-    case cdBufferModeManual:
-        ++vs_main_disk.ringSectorsWritten;
-        if (++vs_main_disk.ringBufIndex >= 16) {
-            vs_main_disk.ringBufIndex = 0;
-        }
-        break;
-    default:
-        break;
-    }
-
-    if (++vs_main_disk.sectorsReceived >= vs_main_disk.sectorCount) {
-        DsEndReadySystem();
-    }
-}
-
-static void _diskReadCommandCallback(u_char intr, u_char result[] __attribute__((unused)))
-{
-    switch (intr) {
-    case DslComplete:
-        DsStartReadySystem(_diskReadCallback, -1);
-        return;
-    case DslDiskError:
-        break;
-    default:
-        break;
-    case DslNoResult:
-    case DslNoIntr:
-        return;
-    }
-    vs_main_disk.state = diskReadError;
-}
-
-static void _diskSeekCommandCallback(u_char intr, u_char result[] __attribute__((unused)))
-{
-    switch (intr) {
-    case DslNoIntr:
-        break;
-    case DslComplete:
-        vs_main_disk.state = diskIdle;
-        break;
-    case DslDiskError:
-        vs_main_disk.state = diskReadError;
-        break;
-    case DslNoResult:
-        break;
-    default:
-        vs_main_disk.state = diskReadError;
-        break;
-    }
-}
-
-static void _diskPcmReadReady(u_char intr, u_char result[])
-{
-    switch (intr) {
-    case DslComplete:
-        DsReadyCallback(NULL);
-        vs_main_disk.state = diskIdle;
-        break;
-    case DslDataReady:
-        if (!(result[4] & 0x80)) {
-            D_800501CC = ((result[1] >> 4) * 0xA) + (result[1] & 0xF);
-            D_800501D0 = result[3];
-            D_800501D4 = result[4];
-            vs_content_xaReadyMetadataWord = (result[6] << 8) | result[7];
-        }
-        break;
-    case DslDiskError:
-        DsReadyCallback(NULL);
-        vs_main_disk.state = diskCommandFailed;
-        break;
-    }
-}
-
-static int _diskGetState(void) { return vs_main_disk.state; }
-
-static void _diskClearError(void)
-{
-    if (vs_main_disk.state == diskReadError) {
-        vs_main_disk.state = diskIdle;
-    }
-}
-
+/* A read of the catalog's file: synchronous (nothing is waited for), after an overlay file's statics restart. */
 static int _diskInitRead(int sector, u_int bytes, void* vram, int asset)
 {
-#ifdef ROOD_PC_BOOT_DIAGNOSTIC
     extern int pc_asset_read(int asset, int lba, unsigned int size, void* dest); /* asset_catalog.c */
     extern int pc_overlay_modules_loaded(int);
     /* An overlay file's code and data are native: its load restarts its statics, as its image's do on the PS1, and
@@ -9468,243 +9312,44 @@ static int _diskInitRead(int sector, u_int bytes, void* vram, int asset)
         pc_battle_overlay_loaded = overlay == PC_OVERLAY_BATTLE;
     }
     if (overlay && overlay != PC_OVERLAY_MAINMENU) {
-        vs_main_disk.state = diskIdle;
         return 1;
     }
-    if (!pc_asset_read(asset, sector, bytes, vram)) {
-        return 0;
-    }
-    vs_main_disk.state = diskIdle;
-    return 1;
-#endif
-
-    if (vs_main_disk.state == diskIdle) {
-        vs_main_disk.cdSector = sector;
-        vs_main_disk.byteCount = bytes;
-        vs_main_disk.vram = vram;
-        vs_main_disk.ringBufIndex = 0;
-        vs_main_disk.ringWriteIndex = 0;
-        vs_main_disk.sectorBufIndex = 0;
-        vs_main_disk.bufferedSectors = 0;
-        vs_main_disk.sectorsReceived = 0;
-        vs_main_disk.failureCount = 0;
-        vs_main_disk.ringSectorsWritten = 0;
-        vs_main_disk.sectorCount = bytes / 2048;
-        if (bytes % 2048) {
-            ++vs_main_disk.sectorCount;
-        }
-        DsIntToPos(sector, &vs_main_disk.cdLoc);
-        vs_main_disk.state = diskReadInit;
-        return 1;
-    }
-    return 0;
+    return pc_asset_read(asset, sector, bytes, vram);
 }
 
+/* The ending's music (xa_audio.c plays the stream): started and stopped at the next frame's queue pass, as the game's call asks. */
 static void vs_content_updateDiscCommands(void)
 {
-    DslATV vol;
-    int i;
-    u_int seconds;
-
     switch (vs_main_disk.state) {
     case diskIdle:
     default:
         break;
     case diskReadXaInit:
-        if (DsSystemStatus() == DslReady) {
-            vs_main_disk.unk1 = 0;
-            vs_main_disk.cdLoc.minute = 0;
-            while (DsControlB(DslSetmode, _dsControlBuf, NULL) == 0)
-                ;
-            VSync(3);
-            vol.val2 = 0x80;
-            vol.val0 = 0x80;
-            vol.val3 = 0;
-            vol.val1 = 0;
-            DsMix(&vol);
-            vs_audio_controlSetDiscVolume(vs_main_disk.byteCount);
-            vs_sound_setCdVol(0x7F);
-            vs_main_disk.pcm.file = 1;
-            vs_main_disk.pcm.chan = 0;
-            DsControl(DslSetfilter, (char*)&vs_main_disk.pcm, NULL);
-            DsIntToPos(vs_main_disk.cdSector, &vs_main_disk.cdLoc);
-            vs_main_disk.commandId =
-                DsPacket(DslModeRT | DslModeSF, &vs_main_disk.cdLoc, DslReadS, NULL, -1);
-            DsReadyCallback(_diskPcmReadReady);
-            vs_main_disk.state = diskStreamXa;
-        }
-        if (vs_main_disk.commandId == 0) {
-            DsReadyCallback(0);
-            vs_main_disk.state = diskCommandFailed;
-            ++vs_main_disk.failureCount;
-        }
+        pc_xa_attenuation((const unsigned char[4]) { 0x80, 0, 0x80, 0 });
+        vs_audio_controlSetDiscVolume(vs_main_disk.xaVolume);
+        vs_sound_setCdVol(0x7F);
+        pc_xa_stream_start(vs_main_disk.xaAsset);
+        vs_main_disk.state = diskStreamXa;
         break;
-    case diskReadInit: {
-        int status = DsSystemStatus();
-        if (status == DslReady) {
-            vs_main_disk.sectorsReceived = 0;
-            vs_main_disk.sectorBufIndex = 0;
-            if (vs_main_disk.byteCount != 0) {
-                vs_main_disk.state = diskReadReady;
-                vs_main_disk.commandId = DsPacket(DslModeSpeed | DslModeSize1,
-                    &vs_main_disk.cdLoc, DslReadN, _diskReadCommandCallback, -1);
-            } else {
-                vs_main_disk.state = diskSeekReady;
-                vs_main_disk.commandId = DsPacket(DslModeSpeed | DslModeSize1,
-                    &vs_main_disk.cdLoc, DslSeekL, _diskSeekCommandCallback, -1);
-            }
-
-            if (vs_main_disk.commandId == 0) {
-                vs_main_disk.state = diskReadError;
-                ++vs_main_disk.failureCount;
-            }
-        }
-        break;
-    }
-    case diskCommandFailed: {
-        int status = DsSystemStatus();
-        if (status == DslReady) {
-            vs_main_disk.sectorsReceived = 0;
-            ++vs_main_disk.failureCount;
-            seconds = vs_main_frameDuration / 60;
-            if (seconds < 420) {
-                DsIntToPos(
-                    vs_main_disk.cdSector + (seconds * 75) + (vs_main_frameDuration % 60),
-                    &cdReadLoc);
-                vol.val2 = 0x80;
-                vol.val0 = 0x80;
-                vol.val3 = 0;
-                vol.val1 = 0;
-                DsMix(&vol);
-                vs_audio_controlSetDiscVolume(0);
-                vs_audio_controlFadeDiscVolume(0x3C, vs_main_disk.byteCount);
-                vs_main_disk.pcm.file = 1;
-                vs_main_disk.pcm.chan = 0;
-                DsControl(DslSetfilter, (char*)&vs_main_disk.pcm, NULL);
-                vs_main_disk.commandId =
-                    DsPacket(DslModeRT | DslModeSF, &cdReadLoc, DslReadS, NULL, -1);
-                DsReadyCallback(_diskPcmReadReady);
-                vs_main_disk.state = diskStreamXa;
-            } else {
-                vs_main_disk.commandId = DsCommand(DslModeSF | DslModeDA, NULL, NULL, -1);
-                vs_main_disk.state = diskIdle;
-                DsReadyCallback(0);
-            }
-        }
-        if (vs_main_disk.commandId == 0) {
-            vs_main_disk.state = diskCommandFailed;
-            ++vs_main_disk.failureCount;
-        }
-        break;
-    }
-    case diskReadError: {
-        int status = DsSystemStatus();
-        if (status == DslReady) {
-            vs_main_disk.sectorsReceived = 0;
-            vs_main_disk.sectorBufIndex = 0;
-            ++vs_main_disk.failureCount;
-
-            if (vs_main_disk.byteCount != 0) {
-                vs_main_disk.state = diskReadReady;
-                vs_main_disk.commandId = DsPacket(DslModeSpeed | DslModeSize1,
-                    &vs_main_disk.cdLoc, DslReadN, _diskReadCommandCallback, -1);
-            } else {
-                vs_main_disk.state = diskSeekReady;
-                vs_main_disk.commandId = DsPacket(DslModeSpeed | DslModeSize1,
-                    &vs_main_disk.cdLoc, DslSeekL, _diskSeekCommandCallback, -1);
-            }
-
-            if (vs_main_disk.commandId == 0) {
-                vs_main_disk.state = diskReadError;
-                ++vs_main_disk.failureCount;
-            }
-        }
-        break;
-    }
     case diskStreamXaEnd:
         vs_audio_controlSetDiscVolume(0);
-        vs_main_disk.commandId = DsCommand(DslPause, NULL, NULL, -1);
-        if (vs_main_disk.commandId > 0) {
-            vs_main_disk.state = diskIdle;
-        }
-        DsReadyCallback(NULL);
-        vs_main_disk.unk1 = 128;
-        vs_main_disk.cdLoc.minute = 128;
-        while (DsControlB(DslSetmode, _dsControlBuf, NULL) == 0)
-            ;
-        VSync(3);
+        pc_xa_stream_stop();
+        vs_main_disk.state = diskIdle;
         break;
-    }
-
-    if (vs_main_disk.bufferMode != cdBufferModeNone) {
-        for (i = 0; i < 16; ++i) {
-            if (vs_main_disk.sectorBufIndex >= vs_main_disk.ringSectorsWritten) {
-                return;
-            }
-            if (vs_main_disk.bufferMode == cdBufferModeBuffered) {
-                vs_main_memcpy(((char*)vs_main_disk.vram
-                                   + (vs_main_disk.sectorBufIndex * 2048)),
-                    _cdReadBuffer + (vs_main_disk.ringBufIndex * 2048), 2048);
-
-                ++vs_main_disk.ringBufIndex;
-                if (vs_main_disk.ringBufIndex >= 16) {
-                    vs_main_disk.ringBufIndex = 0;
-                }
-                --vs_main_disk.bufferedSectors;
-                ++vs_main_disk.sectorBufIndex;
-                if (vs_main_disk.sectorBufIndex >= vs_main_disk.sectorCount) {
-                    vs_main_disk.state = diskIdle;
-                    vs_main_freeHeapR(_cdReadBuffer);
-                    _cdReadBuffer = NULL;
-                }
-            } else if (vs_main_disk.bufferMode == cdBufferModeManual) {
-                ++vs_main_disk.sectorBufIndex;
-                if ((vs_main_disk.sectorBufIndex >= vs_main_disk.sectorCount)
-                    && (vs_sound_spuTransferring() == 0)) {
-                    vs_main_disk.state = diskIdle;
-                    vs_main_freeHeapR(_cdReadBuffer);
-                    _cdReadBuffer = NULL;
-                }
-            }
-        }
     }
 }
 
 int vs_main_diskLoadAsset(int asset, int bytes, void* vram)
 {
-    int result = _diskInitRead(pc_asset_first_sector(asset), bytes, vram, asset);
-    if (result != 0) {
-        int seekReady = diskSeekReady;
-        int readReady = diskReadReady;
-
-        while (1) {
-            if (_diskGetState() == seekReady) {
-                vs_main_gametimeUpdate(0);
-            } else if (_diskGetState() == readReady) {
-                vs_main_gametimeUpdate(0);
-            } else if (_diskGetState() == 3) {
-                vs_main_gametimeUpdate(0);
-            } else if (_diskGetState() == diskReadInit) {
-                vs_main_gametimeUpdate(0);
-            } else
-                break;
-        }
-    }
-    return result;
+    return _diskInitRead(pc_asset_first_sector(asset), bytes, vram, asset);
 }
 
-int vs_main_streamXa(int sector, int byteCount)
+/* Plays a stream asset of the disc (the ending's ENDING.XA) through the CD mixer, `volume` the game's disc volume word. */
+int vs_main_streamXa(int asset, int volume)
 {
     if (vs_main_disk.state == diskIdle) {
-        vs_main_disk.cdSector = sector;
-        vs_main_disk.byteCount = byteCount;
-        vs_main_disk.ringBufIndex = 0;
-        vs_main_disk.ringWriteIndex = 0;
-        vs_main_disk.sectorBufIndex = 0;
-        vs_main_disk.bufferedSectors = 0;
-        vs_main_disk.sectorsReceived = 0;
-        vs_main_disk.failureCount = 0;
-        vs_main_disk.ringSectorsWritten = 0;
+        vs_main_disk.xaAsset = asset;
+        vs_main_disk.xaVolume = volume;
         vs_main_disk.state = diskReadXaInit;
         return 1;
     }
@@ -9720,28 +9365,7 @@ int vs_main_checkStreamXaEnd(void)
     return 0;
 }
 
-static void _diskReset(void)
-{
-#ifdef ROOD_PC_BOOT_DIAGNOSTIC
-    vs_main_disk.state = diskIdle;
-    vs_main_disk.bufferMode = cdBufferModeNone;
-    _cdReadBuffer = NULL;
-    return;
-#endif
-
-    while (DsControlB(DslPause, NULL, NULL) == 0)
-        ;
-    DsFlush();
-    vs_main_disk.unk1 = 128;
-    vs_main_disk.cdLoc.minute = 128;
-    vs_main_disk.unk2 = 0;
-    vs_main_disk.state = diskIdle;
-    vs_main_disk.bufferMode = cdBufferModeNone;
-    _cdReadBuffer = NULL;
-    while (DsControlB(DslSetmode, _dsControlBuf, NULL) == 0)
-        ;
-    VSync(3);
-}
+static void _diskReset(void) { vs_main_disk.state = diskIdle; }
 
 static void _initCdQueue(void)
 {
@@ -9808,10 +9432,23 @@ void vs_main_freeCdQueueSlot(vs_main_CdQueueSlot* slot)
     slot->state = vs_main_CdQueueStateFree;
 }
 
+/* The load's latency is pc_load_frames (setting load_frames): the queue passes (one a vsync) from the slot being first in line to its being Loaded.
+ * 2 is the original: read at the first pass, Loaded at the next; 1 reads and finishes in one pass; 0 reads at the call. The order stays
+ * first come first served, one read a pass (a priority enqueue goes to the front). */
+static void _loadNow(vs_main_CdQueueSlot* slot)
+{
+    _diskInitRead(slot->cdFile.lba, slot->cdFile.size, slot->vram, slot->asset);
+    slot->state = vs_main_CdQueueStateLoaded;
+}
+
 void vs_main_cdEnqueue(vs_main_CdQueueSlot* slot, void* vram)
 {
-    slot->state = vs_main_CdQueueStateEnqueued;
     slot->vram = vram;
+    if (pc_load_frames == 0) {
+        _loadNow(slot);
+        return;
+    }
+    slot->state = vs_main_CdQueueStateEnqueued;
     slot->priority = _cdQueueCount.queued++;
 }
 
@@ -9825,8 +9462,12 @@ void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* vram)
             ++queue->priority;
         }
     }
-    slot->state = vs_main_CdQueueStateEnqueued;
     slot->vram = vram;
+    if (pc_load_frames == 0) {
+        _loadNow(slot);
+        return;
+    }
+    slot->state = vs_main_CdQueueStateEnqueued;
     slot->priority = 0;
     ++_cdQueueCount.queued;
 }
@@ -9835,25 +9476,28 @@ static void _nop4(void) { }
 
 static void _processCdQueue(void)
 {
-    ++vs_main_disk.framesSinceLastRead;
-
     if (*(int*)&_cdQueueCount != 0) {
         vs_main_CdQueueSlot* slot = _cdQueue;
-        int i = _diskGetState();
-        if (i == diskIdle) {
-            for (i = 0; i < 32; ++i, ++slot) {
-                if (slot->state == vs_main_CdQueueStateEnqueued) {
-                    if (slot->priority == 0) {
-                        slot->state = vs_main_CdQueueStateReading;
-                        _diskInitRead(
-                            slot->cdFile.lba, slot->cdFile.size, slot->vram, slot->asset);
-                        vs_main_disk.framesSinceLastRead = 0;
-                        --_cdQueueCount.queued;
-                        ++_cdQueueCount.processing;
+        int i;
+        for (i = 0; i < 32; ++i, ++slot) {
+            if (slot->state == vs_main_CdQueueStateEnqueued) {
+                if (slot->priority == 0) {
+                    _diskInitRead(slot->cdFile.lba, slot->cdFile.size, slot->vram, slot->asset);
+                    --_cdQueueCount.queued;
+                    if (pc_load_frames <= 1) {
+                        slot->state = vs_main_CdQueueStateLoaded;
                     } else {
-                        --slot->priority;
+                        slot->state = vs_main_CdQueueStateReading;
+                        slot->priority = pc_load_frames - 2; /* the passes it stays Reading */
+                        ++_cdQueueCount.processing;
                     }
-                } else if (slot->state == vs_main_CdQueueStateReading) {
+                } else {
+                    --slot->priority;
+                }
+            } else if (slot->state == vs_main_CdQueueStateReading) {
+                if (slot->priority > 0) {
+                    --slot->priority;
+                } else {
                     slot->state = vs_main_CdQueueStateLoaded;
                     --_cdQueueCount.processing;
                 }
@@ -9868,12 +9512,10 @@ static void _processCdQueue(void)
  * two vertical blanks (the host's disc reads are synchronous). */
 int pc_cd_queue_load(vs_main_CdQueueSlot* slot)
 {
-    if (slot == NULL || slot->state != vs_main_CdQueueStateEnqueued || slot->priority != 0
-        || _diskGetState() != diskIdle) {
+    if (slot == NULL || slot->state != vs_main_CdQueueStateEnqueued || slot->priority != 0) {
         return 0;
     }
     _diskInitRead(slot->cdFile.lba, slot->cdFile.size, slot->vram, slot->asset);
-    vs_main_disk.framesSinceLastRead = 0;
     --_cdQueueCount.queued;
     slot->state = vs_main_CdQueueStateLoaded;
     return 1;

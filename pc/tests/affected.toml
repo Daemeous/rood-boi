@@ -86,7 +86,8 @@ paths = [
     # the runtime: guest memory, the boot path, the SDK shims, the disc, the window, save states
     "pc/src/boot_runtime.c", "pc/src/boot_sdk.c", "pc/src/boot_window.c", "pc/src/boot_*.inc",
     "pc/src/snapshot.*", "pc/src/memory.*", "pc/src/overlay_module*", "pc/src/psx_*", "pc/src/platform.h",
-    "pc/src/win_compat.h", "pc/src/pc_paths.h", "pc/src/cd_drive.c",
+    "pc/src/win_compat.h", "pc/src/pc_paths.h", "pc/src/xa_audio.c",
+    "pc/src/cd_drive.c", # deleted 2026-12-05: a change since an older base still names it
     # the game's main executable and headers, shared by every scene
     "pc/src/game/SLUS_010.40/*", "pc/src/game/include/*", "pc/src/game/GIM/*", "pc/src/game/renderTextures.h", "pc/src/game/menufLeaf.h",
 ]

@@ -192,18 +192,18 @@ int pc_asset_source_present(void)
     return 1;
 }
 
-/* ---- Streams: the drive's raw sectors (cd_drive.c) --------------------------------------------------------------------------
+/* ---- Streams: a stream asset's sectors (xa_audio.c's XA music, movie.c's TITLE.STR) -------------------------------------------
  * A stream asset (kind 'X': TITLE.STR, ENDING.XA) is stored in the tree as 2336-byte sectors, a CD-ROM XA sector without its sync
- * and header: the 8-byte subheader (file, channel, submode, coding, twice), 2324 bytes of data and the EDC/ECC. The drive's sector
- * is those bytes behind 12 bytes of sync and the 4-byte header (minute, second, frame in BCD, mode 2), both derived from the
- * sector's number: byte for byte what the image holds (ROOD_ASSETS=check proves it for every sector served). */
+ * and header: the 8-byte subheader (file, channel, submode, coding, twice), 2324 bytes of data and the EDC/ECC. A reader takes
+ * sector `index` of the asset as those 2336 bytes; from the image (ROOD_ASSETS unset, or no tree) they are the same bytes behind
+ * the raw sector's 16 (ROOD_ASSETS=check proves it for every sector served). */
 enum { RAW = 2352, TREE_SECTOR = 2336 };
 static struct {
     FILE* image; /* kept open: a stream reads 75 or 150 sectors a second */
     FILE* tree;
     int tree_asset;
     int warned;
-    int next; /* the sector after the last one served: a different one starts a new read, which is logged */
+    int next; /* the sector (the disc's number) after the last one served: a different one starts a new read, which is logged */
     unsigned served, from_tree; /* sectors served, and of them from the tree (the process's end logs both) */
 } stream = { .tree_asset = -1 };
 
@@ -245,8 +245,10 @@ static void stream_totals(void)
     fprintf(stderr, "[disc] stream sectors served: %u, from the extracted files %u\n", stream.served, stream.from_tree);
 }
 
+/* The image's sector `lba` as its 2336 bytes after the sync and header. */
 static int image_sector(int lba, unsigned char* out)
 {
+    unsigned char raw[RAW];
     if (!stream.image && !(stream.image = fopen(image_path(), "rb"))) {
         if (!stream.warned++) {
             int id = pc_asset_at(lba, NULL);
@@ -256,39 +258,36 @@ static int image_sector(int lba, unsigned char* out)
         }
         return 0;
     }
-    return !fseek(stream.image, (long)lba * RAW, SEEK_SET) && fread(out, 1, RAW, stream.image) == RAW;
+    if (fseek(stream.image, (long)lba * RAW, SEEK_SET) || fread(raw, 1, RAW, stream.image) != RAW)
+        return 0;
+    memcpy(out, raw + 16, TREE_SECTOR);
+    return 1;
 }
 
-/* Sector `lba` as the drive delivers it: all 2352 bytes into `out`; 0 when there is none (the end of the data). Streams come from
- * the tree under ROOD_ASSETS=files|check, everything else (and every sector without the tree) from the image. */
-int pc_asset_stream_sector(int lba, unsigned char* out)
+/* Sector `index` of stream asset `id` into `out` (2336 bytes: subheader, data, EDC/ECC); 0 when there is none (the end of the
+ * asset). Streams come from the tree under ROOD_ASSETS=files|check, and from the image without it or without the tree. */
+int pc_asset_stream_sector(int id, int index, unsigned char* out)
 {
-    int offset, id = lba < 0 ? -1 : pc_asset_at(lba, &offset);
+    if (id < 0 || id >= pc_asset_count || index < 0 || index >= pc_assets[id].sectors)
+        return 0;
+    int lba = pc_assets[id].lba + index;
     if (!stream.served && lba != stream.next)
         atexit(stream_totals);
     ++stream.served;
     if (lba != stream.next) {
-        fprintf(stderr, "[disc] stream %s sector %d (%s)\n", id >= 0 ? pc_assets[id].path : "?", lba,
+        fprintf(stderr, "[disc] stream %s sector %d (%s)\n", pc_assets[id].path, lba,
             source() == FROM_FILES ? "extracted files" : source() == CHECK ? "image, checked against the files" : "image");
     }
     stream.next = lba + 1;
-    FILE* tree = source() != FROM_DISC && id >= 0 && pc_assets[id].kind == 'X' ? stream_tree(id) : NULL;
+    FILE* tree = source() != FROM_DISC && pc_assets[id].kind == 'X' ? stream_tree(id) : NULL;
     if (!tree)
-        return lba >= 0 && image_sector(lba, out);
-    unsigned char* body = out + 16;
-    if (fseek(tree, (long)offset * TREE_SECTOR, SEEK_SET) || fread(body, 1, TREE_SECTOR, tree) != TREE_SECTOR)
+        return image_sector(lba, out);
+    if (fseek(tree, (long)index * TREE_SECTOR, SEEK_SET) || fread(out, 1, TREE_SECTOR, tree) != TREE_SECTOR)
         pc_unimplemented("extracted stream short");
-    int msf = lba + 150;
-    memset(out, 0xFF, 12);
-    out[0] = out[11] = 0;
-    out[12] = (unsigned char)(msf / 4500 / 10 << 4 | msf / 4500 % 10);
-    out[13] = (unsigned char)(msf / 75 % 60 / 10 << 4 | msf / 75 % 60 % 10);
-    out[14] = (unsigned char)(msf % 75 / 10 << 4 | msf % 75 % 10);
-    out[15] = 2;
     ++stream.from_tree;
     if (source() == CHECK) {
-        unsigned char other[RAW];
-        if (!image_sector(lba, other) || memcmp(other, out, RAW)) {
+        unsigned char other[TREE_SECTOR];
+        if (!image_sector(lba, other) || memcmp(other, out, TREE_SECTOR)) {
             fprintf(stderr, "[assets] stream sector %d differs from data/%s\n", lba, pc_assets[id].path);
             pc_unimplemented("extracted stream differs from the disc");
         }

@@ -217,10 +217,13 @@ void pc_audio_frame(void)
     }
 }
 
-/* libcd CdMix sets the CD-audio attenuation, the same four bytes as libds
- * DsMix; the CD drive (cd_drive.c) applies them to XA audio. */
-extern int DsMix(void* attenuation);
-int CdMix(void* attenuation) { return DsMix(attenuation); }
+/* libcd CdMix sets the CD-audio attenuation (four bytes); xa_audio.c applies them to the XA streams. */
+extern void pc_xa_attenuation(const unsigned char atv[4]);
+int CdMix(void* attenuation)
+{
+    pc_xa_attenuation(attenuation);
+    return 1;
+}
 /* The driver times its own tick with root counter 2 (GetRCnt before/after)
  * into a load average; on the host the tick is effectively free, so the
  * counter advances by one per read (a one-count tick, never a wrap). */

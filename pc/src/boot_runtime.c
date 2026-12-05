@@ -665,25 +665,22 @@ static void copy_file(const char* from, const char* to)
     if (dst)
         fclose(dst);
 }
-/* Displayed pixel (x, y) as 8-bit RGB: BGR555, or in 24-bit display mode
- * (PutDispEnv isrgb24, the intro movie) bytes R, G, B packed across VRAM
- * halfwords from the display's left edge. */
-int pc_display_rgb24;
+/* Displayed pixel (x, y) as 8-bit RGB: BGR555, or while the intro movie is on show (pc_display_movie, set by movie.c) its picture's
+ * RGB bytes. */
+int pc_display_movie;
 /* The target's pixels of the display rectangle for a screenshot or a checkpoint (pc_present_post CAPTURE), looked at in place of the game's array
  * where they cover it: the array is the game's state and is not written. NULL: the array alone. */
 static pc_rq_readback* display_view __attribute__((section(".data.rood_host"))) = NULL; /* host */
 /* The image the presenter shows when it does not show the target (the movie's 24-bit frames, no hardware renderer): the texture memory as the renderer has it, as a copy
  * of every record made so far (hw_calls.c). With the target shown the presenter reads no image. */
 extern const uint16_t* pc_hw_renderer_vram(void) __attribute__((weak));
-const uint16_t* pc_movie_surface(void); /* movie.c: the intro movie's picture, in the 24-bit packing */
+const unsigned char* pc_movie_picture(void); /* movie.c: the intro movie's picture (320 x 224 RGB) */
+static uint16_t movie_vram[1024 * 512] __attribute__((section(".bss.rood_host"))); /* what the presenters' VRAM image holds while the picture is shown: nothing */
 static const uint16_t* present_vram(void)
 {
-    if (pc_display_rgb24) {
-        const uint16_t* picture = pc_movie_surface();
-        if (picture)
-            return picture;
-    }
-    if (&pc_hw_active && pc_hw_active && !pc_display_rgb24)
+    if (pc_display_movie && pc_movie_picture())
+        return movie_vram;
+    if (&pc_hw_active && pc_hw_active && !pc_display_movie)
         return NULL;
     return pc_hw_renderer_vram && (&pc_hw_store && pc_hw_store || &pc_hw_active && pc_hw_active) ? pc_hw_renderer_vram() : NULL;
 }
@@ -709,11 +706,18 @@ static void display_pixel(int x, int y, unsigned char* rgb)
 {
     if (x == 0)
         display_row_at = -1;
-    if (pc_display_rgb24) {
-        const uint16_t* picture = pc_movie_surface();
+    if (pc_display_movie) {
+        const unsigned char* picture = pc_movie_picture();
+        if (picture) {
+            if (x < 320 && y < 224)
+                memcpy(rgb, picture + ((size_t)y * 320 + x) * 3, 3);
+            else
+                rgb[0] = rgb[1] = rgb[2] = 0;
+            return;
+        }
         int byte = display_x * 2 + x * 3;
         for (int i = 0; i < 3; i++, byte++) {
-            uint16_t p = picture ? picture[((y + display_y) & 511) * 1024 + ((byte >> 1) & 1023)] : display_word(y + display_y, byte >> 1);
+            uint16_t p = display_word(y + display_y, byte >> 1);
             rgb[i] = byte & 1 ? p >> 8 : p & 0xFF;
         }
         return;
@@ -2150,7 +2154,7 @@ void pc_title_menu_ready(void)
 
 
 extern void pc_rpc_poll(void);
-extern void pc_cd_tick(void) __attribute__((weak));
+void pc_xa_stream_tick(void);
 void pc_movie_tick(void);
 extern void pc_fog_vsync(void) __attribute__((weak)); /* atmosphere.cpp: the interactive fog steps */
 static unsigned vsyncs;
@@ -2241,9 +2245,8 @@ static void tick_frame_work(void)
     if (pc_charge_skip_vsync && !photo)
         pc_charge_skip_vsync();
     pc_window_tick();
-    if (pc_cd_tick)
-        pc_cd_tick(); /* before the audio: this field's XA sectors */
-    pc_movie_tick();  /* (the intro movie's: movie.c) */
+    pc_xa_stream_tick(); /* before the audio: this field's XA sectors (xa_audio.c: the ending's music) */
+    pc_movie_tick();     /* (the intro movie's: movie.c) */
     pc_audio_frame();
     if (photo || (pc_charge_skip_hidden && pc_charge_skip_hidden())) {
         /* Not presented: the window keeps the last picture; the frame ends as at a present. */

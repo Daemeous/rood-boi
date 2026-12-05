@@ -108,7 +108,8 @@ static int swapchain_vsync; /* the swapchain waits for the refresh (FIFO): setti
 extern int pc_vsync_get(void); /* boot_window.c */
 #define VSYNC_NOW() (pc_present_inside ? pc_ph()->vsync : pc_vsync_get()) /* (the header's inside a present: the loop's own variables are the game thread's) */
 extern unsigned pc_window_presents; /* gl_present.c: images that reached the window (RPC status) */
-static vk_image window_image, present_vram;
+const unsigned char* pc_movie_picture(void); /* movie.c */
+static vk_image window_image, present_vram, present_movie;
 typedef struct {
     vk_image image;
     int w, h;
@@ -119,7 +120,7 @@ static view_target chain[2];
  * size, and the reference lookup textures. */
 static vk_image smaa_edges, smaa_weights, smaa_area, smaa_search;
 
-static VkDescriptorSetLayout scaled_set, single_set, triple_set;
+static VkDescriptorSetLayout scaled_set, single_set, double_set, triple_set;
 static VkPipelineLayout scaled_layout, fxaa_layout, vram_layout, smaa_layout, downsample_layout;
 static VkPipeline scaled_to_window, scaled_to_view, fxaa_pipeline, fxaa_to_view,
     vram_pipeline, smaa_edges_pipeline, smaa_weights_pipeline, smaa_blend_to_window, smaa_blend_to_view,
@@ -360,9 +361,10 @@ static int make_pipelines(void)
     scaled_set = vk_push_layout(scaled_types, 25); /* 23: the material target; 24: traced reflections */
     single_set = vk_push_layout(&scaled_types[1], 1);
     triple_set = vk_push_layout(&scaled_types[1], 3);
+    double_set = vk_push_layout(&scaled_types[1], 2);
     scaled_layout = make_layout(scaled_set, 0);
     fxaa_layout = make_layout(single_set, 8);
-    vram_layout = make_layout(single_set, 32);
+    vram_layout = make_layout(double_set, 32); /* the VRAM, and the intro movie's picture */
     smaa_layout = make_layout(triple_set, sizeof(smaa_push));
     downsample_layout = make_layout(single_set, sizeof(downsample_push));
     VkShaderModule vs = VK_SHADER(fullscreen_vert),
@@ -458,6 +460,8 @@ SDL_Window* pc_vk_create_window(const char* title, int width, int height)
     if (!make_pipelines())
         return abandon(win);
     if (!vk_image_create(&present_vram, 1024, 512, VK_FORMAT_R16_UINT,
+            VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)
+        || !vk_image_create(&present_movie, 320, 224, VK_FORMAT_R8G8B8A8_UNORM, /* the intro movie's picture */
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
         return abandon(win);
     pc_vk_active = 1;
@@ -802,7 +806,7 @@ static void update_view(int* out_w, int* out_h)
     if (pc_ph()->gl_aspect == 0 || pc_ph()->gl_aspect == 2 || in_panel) {
         /* 4:3, or 16:9 when the GTE projects widescreen (Hor+); movie frames
          * (24-bit display) are 4:3 pictures: pillarboxed in widescreen. */
-        int wide = pc_ph()->gte_widescreen && !pc_ph()->display_rgb24;
+        int wide = pc_ph()->gte_widescreen && !pc_ph()->display_movie;
         int aw = wide ? 16 : 4, ah = wide ? 9 : 3;
         view_h = area_w * ah / aw;
         if (view_h > area_h) {
@@ -1127,9 +1131,8 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
     post_frame = pc_ph()->post; /* the post profile for this present */
     if (pc_hw_active) /* the screen fade at this image's own moment (interp_ui_fades): the header's was filled once per game frame */
         apply_present_fade(&post_frame);
-    /* 24-bit display (movie frames): the scaled target only holds 15-bit
-     * pixels, so present native VRAM. */
-    if (pc_ph()->display_rgb24)
+    /* The intro movie's picture is its own texture: the scaled target does not hold it, so present the native path. */
+    if (pc_ph()->display_movie)
         target = 0;
     /* An interpolated frame may come from another area of the target (the
      * off-screen buffer the game shows next). */
@@ -1392,7 +1395,9 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
             /* Native VRAM: upload it whole (as the GL path does each frame). */
             vk_section("vram");
             vk_slice staging = vk_arena(1024 * 512 * 2, 16);
-            if (staging.data) {
+            const unsigned char* movie_picture = pc_ph()->display_movie ? pc_movie_picture() : NULL;
+            vk_slice movie_staging = movie_picture ? vk_arena(320 * 224 * 4, 16) : (vk_slice) { 0 };
+            if (staging.data && (movie_staging.data || !movie_picture)) {
                 memcpy(staging.data, vram, 1024 * 512 * 2);
                 vk_end_rendering();
                 cmd = vk_cmd();
@@ -1400,6 +1405,17 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
                     .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
                     .imageExtent = { 1024, 512, 1 } };
                 vkCmdCopyBufferToImage(cmd, staging.buffer, present_vram.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+                if (movie_picture) {
+                    unsigned char* out = movie_staging.data;
+                    for (int i = 0; i < 320 * 224; i++, out += 4) {
+                        memcpy(out, movie_picture + i * 3, 3);
+                        out[3] = 255;
+                    }
+                    VkBufferImageCopy movie_region = { .bufferOffset = movie_staging.offset,
+                        .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                        .imageExtent = { 320, 224, 1 } };
+                    vkCmdCopyBufferToImage(cmd, movie_staging.buffer, present_movie.image, VK_IMAGE_LAYOUT_GENERAL, 1, &movie_region);
+                }
                 vk_barrier();
                 if (brightness_stage) /* settings brightness: into its 16-bit input */
                     begin_single(&brightness_input.image, 0, 0, view_w, view_h);
@@ -1409,8 +1425,9 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, brightness_stage ? vram_to_view : vram_pipeline);
                 vk_descriptors d = { 0 };
                 vk_descriptors_image(&d, 0, present_vram.view, vk.nearest);
+                vk_descriptors_image(&d, 1, present_movie.view, pc_ph()->movie_filter ? vk.linear : vk.nearest);
                 vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, vram_layout);
-                int push[8] = { x, y, w, h, pc_ph()->display_rgb24, 0, 0, 0 };
+                int push[8] = { x, y, w, h, movie_picture != NULL, 0, 0, 0 };
                 vkCmdPushConstants(cmd, vram_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                     sizeof push, push);
                 vkCmdDraw(cmd, 3, 1, 0, 0);

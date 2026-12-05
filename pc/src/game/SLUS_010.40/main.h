@@ -588,7 +588,7 @@ void vs_main_setClutState(int arg0);
 void vs_main_clutInit(void);
 int vs_main_diskLoadAsset(int asset, int bytes, void* vram);
 void vs_main_resetPadAct(void);
-int vs_main_streamXa(int sector, int byteCount);
+int vs_main_streamXa(int asset, int volume);
 int vs_main_checkStreamXaEnd(void);
 int vs_audio_fadeMusicSlotVolume(int id, int arg1, int arg2);
 int vs_main_getCurrentMusicId(void);

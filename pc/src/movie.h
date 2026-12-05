@@ -20,9 +20,9 @@ void pc_movie_start(int asset, void* work, void (*build_table)(unsigned short*))
 int pc_movie_play(unsigned (*poll)(void), void (*unmask)(void), unsigned shown_at, int limit, unsigned skip);
 /* Ends the stream (its sound stops; the work is the game's to free). */
 void pc_movie_stop(void);
-/* Once per vsync (boot_runtime.c, after the drive's tick): this field's sectors. */
+/* Once per vsync (boot_runtime.c, after the ending music's): this field's sectors. */
 void pc_movie_tick(void);
-/* The picture on show as the presenter and the screenshot read it: 1024 x 512 halfwords with the display's rows of R, G, B bytes at
- * their start (the packing of the 24-bit display mode); NULL when no movie picture is on show. */
-const unsigned short* pc_movie_surface(void);
+/* The picture on show as the presenters and the screenshot read it: 320 x 224 pixels of R, G, B bytes, rows from the top; NULL when no
+ * movie picture is on show. */
+const unsigned char* pc_movie_picture(void);
 #endif

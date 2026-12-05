@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The disc's two streams, TITLE.STR (the intro movie) and ENDING.XA (the ending's music and voices), through the asset catalog.
 
-Both play from the drive (cd_drive.c), whose sectors come from asset_catalog.c: the extracted tree's data/MOV/TITLE.STR and
+Both play from the catalog's stream sectors (movie.c, xa_audio.c; asset_catalog.c serves them): the extracted tree's data/MOV/TITLE.STR and
 data/ENDING/ENDING.XA under ROOD_ASSETS=files|check, the disc image otherwise. Run it any of the three ways, and with ROOD_DISC
 naming a file that is not there for a run with no image at all; each prints a digest of what it presented and what it played, which is
 the same whatever the source:
@@ -54,6 +54,7 @@ def main():
     ap.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
     ap.add_argument("--out")
     ap.add_argument("--full", action="store_true", help="play both streams to their ends (with ROOD_ASSETS=check: every sector of both files compared with the image's)")
+    ap.add_argument("--ending-shift", type=int, default=0, help="the ending's pictures are taken this many vsyncs earlier (the game's own waits around the music were removed: its credits run that much sooner)")
     ap.add_argument("--digest", help="write the digest lines here")
     args = ap.parse_args()
     intro_shots, ending_shots = (INTRO_SHOTS, ENDING_SHOTS) if not args.full else (INTRO_SHOTS + (5300,), ENDING_SHOTS + (14000,))
@@ -83,12 +84,12 @@ def main():
             game.run(at - game.status()["vsync"])
             shots.append(frame_digest(game, out / "shot.ppm")[0])
             if last is None:
-                check(int.from_bytes(game.data("pc_display_rgb24", 4), "little") == 1, "the movie shows in 24-bit mode")
+                check(int.from_bytes(game.data("pc_display_movie", 4), "little") == 1, "the movie shows in 24-bit mode")
             last = at
         check(len(set(shots[:5])) == 5, f"the movie's pictures advance ({len(set(shots))} of {len(shots)} differ)")
         check(not crashed(game), "no crash and no missing image in the intro's log")
         check(f"[disc] stream MOV/TITLE.STR sector 257000 ({source})" in pathlib.Path(game.log).read_text(),
-              f"the drive read TITLE.STR from the {source}")
+              f"TITLE.STR was read from the {source}")
     finally:
         game.close()
     rms, md5 = audio(wav, INTRO_SHOTS[0] - 100, intro_shots[-1])
@@ -108,13 +109,13 @@ def main():
         check(game.call("ending")["requested"], "the ending is requested from the field")
         shots = []
         for at in ending_shots:
-            game.run(start + at - game.status()["vsync"])
+            game.run(start + at - args.ending_shift - game.status()["vsync"])
             shots.append(frame_digest(game, out / "shot.ppm")[0])
         check(len(set(shots[:4])) == 4, f"the credits' pictures advance ({len(set(shots))} of {len(shots)} differ)")
         check(not crashed(game), "no crash and no missing image in the ending's log")
         lines = pathlib.Path(game.log).read_text().splitlines()
         check(any(l.startswith("[disc] stream ENDING/ENDING.XA sector ") and l.endswith(f"({source})") for l in lines),
-              f"the drive read ENDING.XA from the {source}")
+              f"ENDING.XA was read from the {source}")
         end = game.status()["vsync"]
     finally:
         game.close()

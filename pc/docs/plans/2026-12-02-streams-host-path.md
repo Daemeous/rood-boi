@@ -1,7 +1,7 @@
 # T19 / T21: movies and XA without the emulated drive (design, 2026-12-02)
 
 Companion to PS1_Ties.md T19 and T21 and [2026-11-29-t9-disc-assets.md](2026-11-29-t9-disc-assets.md) (step 5f: the drive serves both streams from the
-extracted tree, so a run needs no disc image). Step 1 (the movie half of A) is built (see "Status" at the end); the ending's XA is still the drive's. Measured on the data-streams branch.
+extracted tree, so a run needs no disc image). Both halves of A are built (see "Status" at the end; 2026-12-05: the ending's XA and the drive's removal). Measured on the data-streams branch, before the drive went.
 
 ## What plays today, from the code
 
@@ -14,7 +14,7 @@ extracted tree, so a run needs no disc image). Step 1 (the movie half of A) is b
 - **XA path.** In real-time ADPCM mode the drive hands each audio sector to `xa_audio.c` (decode, resample to 44.1 kHz) which feeds the software
   SPU's CD input; the game's volume and fade calls (`DsMix`, `vs_audio_controlSetDiscVolume/FadeDiscVolume`, `SpuSetCommonMasterVolume`) shape it.
   `main.c`'s `vs_content_updateDiscCommands` is the game's state machine around it (start, loop point, fail-and-retry by frame duration).
-- **Size of what is PS1-shaped:** `cd_drive.c` 578 lines (about 380 are the St* ring and the stream tick), `mdec.c` 486, `xa_audio.c` 113.
+- **Size of what was PS1-shaped (2026-12-02):** `cd_drive.c` 578 lines, `mdec.c` 486, `xa_audio.c` 113; now `cd_drive.c` and the MDEC state machine are gone and `xa_audio.c` holds the ending's stream (about 170 lines).
 
 ## The two ways, and the one to build first
 
@@ -95,3 +95,20 @@ input in the GL and Vulkan present shaders. The save state carries the stream po
 small host struct); the packed surface is rebuilt from the picture by its hash.
 Not done: the ending's XA state machine (steps 3-4), settings (`movie_filter` etc.: the default picture is unchanged and nothing needed them),
 option B.
+
+## Status (2026-12-05, t9-streams): steps 3 and 4 done, the plan's design changed in four places
+
+Built: the ending's XA without the drive. `vs_main_streamXa(VS_ENDING_XA_ASSET, volume)` starts `pc_xa_stream_start(asset)` in `xa_audio.c`; the
+vsync tick delivers sectors at 75 a second (single speed, as the game's mode byte set), the filter is file 1 channel 0 audio (every sector of the
+file), the game's attenuation is `pc_xa_attenuation` (CdMix). `cd_drive.c` is deleted with the libds layer, the read states and ring in `main.c` and the
+uncompiled libds/libcd sources. Proof and detail: plans/2026-11-29-t9-disc-assets.md ("Streams by asset"). Where this plan was stale or is now changed:
+1. *"main.c: the XA state machine becomes `pc_xa_stream(asset, start, volume fades)`."* The state machine stayed, reduced to four states: the game's own
+   `VSync(3)` waits before the music starts and after it stops, the CD volume calls and the blocked queue are game timing (the credits are placed against
+   them; moving them is a state change). They are the next step if the owner wants it, with a proof that only the vsync counts move.
+2. *"A seek by sector, start offset"*: no caller needs one (the game starts at the file's first sector and never seeks); not built.
+3. *Sectors.* A stream sector is 2336 bytes from the subheader (`pc_asset_stream_sector(asset, index, out)`); step 5f's made-up sync and header are gone,
+   so `xa_audio.c` and `movie.c` read the subheader at byte 0 and the data at byte 8.
+4. *Open question 2 (SPU CD input or a host mixer channel)*: the SPU's CD input, as recommended; the game's fades act through it unchanged, which is why
+   the recorded sound is byte-identical. A host mixer channel waits for T18's decision.
+Still PS1-shaped: the presenters' 24-bit packed surface (T21), the Huffman routine's MIPS-shaped translation, the 150-sectors-a-second pacing, XA's
+37.8 kHz decode then Catmull-Rom resample (kept: it is the recorded sound).

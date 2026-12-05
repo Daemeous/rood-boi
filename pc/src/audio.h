@@ -25,7 +25,7 @@ int pc_spu_get_reverb_mode(void);
 void pc_spu_set_noise_clock(int clock);
 short pc_spu_get_envelope(int voice);
 void pc_spu_set_master_volume(short left, short right);
-/* CD-audio input (XA from the CD drive), 44.1 kHz stereo frames. */
+/* CD-audio input (XA streams, xa_audio.c), 44.1 kHz stereo frames. */
 void pc_spu_push_cd(const short* frames, int count);
 int pc_spu_cd_pending(void);
 void pc_spu_clear_cd(void);

@@ -6,8 +6,8 @@
  *  - video sectors are assembled into whole frames (a frame starts only at its first sector; an incomplete one is dropped when the next
  *    begins), queued, and taken in order by pc_movie_play;
  *  - a frame's Huffman step and picture decode run at the moments the title ran them (str_decode.c: the same arithmetic), into 320 x 224
- *    RGB; the picture reaches the window through the presenter's 24-bit packing of a host surface, not the game's VRAM.
- * State: the small struct below and the work the game allocated (its heap); both are saved with a save state. The packed surface is not
+ *    RGB; the picture reaches the window as a host RGB texture of the presenters, not through the game's VRAM.
+ * State: the small struct below and the work the game allocated (its heap); both are saved with a save state. The host copy of the picture is not
  * (it is made again from the picture). */
 #include "movie.h"
 #include "psx_types.h"
@@ -17,20 +17,20 @@
 int DecDCTvlc2(psx_ulong* bs, psx_ulong* buf, uint16_t* table);
 void pc_str_decode_picture(const uint32_t* codes, int width, int height, unsigned char* rgb);
 
-int pc_asset_stream_sector(int lba, unsigned char* out);
-int pc_asset_first_sector(int id);
-void pc_cd_attenuation(unsigned char atv[4]);
+#include "asset_catalog.h"
+void pc_xa_attenuation_get(unsigned char atv[4]);
 void pc_xa_play_sector(const unsigned char* sector, const unsigned char atv[4]);
 void pc_xa_reset(void);
 void pc_spu_clear_cd(void);
 void pc_vblank_wait(void);
 int VSync(int mode);
-extern int pc_display_rgb24;
+extern int pc_display_movie;
 void pc_display_env(int x, int y, int w, int h);
 void pc_rt_call(void (*fn)(void*), void* arg);
 
 enum {
-    SECTOR = 2352,
+    SECTOR = 2336, /* from the subheader (asset_catalog.c) */
+    DATA_AT = 8,   /* the sector's data, after the subheader */
     WIDTH = 320,
     HEIGHT = 224,
     FRAME_DATA = 2016,
@@ -60,14 +60,14 @@ typedef struct {
 
 static struct {
     work_t* work;
-    int reading, first_lba, lba, count, head, visible;
+    int reading, asset, index, count, head, visible;
     unsigned fraction; /* the sector clock, 60000ths of a sector */
     uint64_t shown_hash;
 } m;
 
-/* Not state: the packed surface the presenter reads, and the picture it holds. */
-static uint16_t surface[1024 * 512] __attribute__((section(".bss.rood_host")));
-static uint64_t surface_hash __attribute__((section(".data.rood_host"))) = 0;
+/* Not state: the picture the presenters read (a host copy of the shown RGB, taken after the renderer has finished the last one), and the hash it holds. */
+static unsigned char picture[WIDTH * HEIGHT * 3] __attribute__((section(".bss.rood_host")));
+static uint64_t picture_hash __attribute__((section(".data.rood_host"))) = 0;
 
 size_t pc_movie_work_size(void) { return sizeof(work_t); }
 
@@ -84,7 +84,7 @@ static void pop_free(void)
 
 static void video_sector(const unsigned char* raw)
 {
-    const unsigned char* data = raw + (raw[15] == 2 ? 24 : 16);
+    const unsigned char* data = raw + DATA_AT;
     uint16_t id, sec_count, n_sectors;
     uint32_t frame_count;
     memcpy(&id, data, 2);
@@ -119,14 +119,14 @@ static void video_sector(const unsigned char* raw)
 static void deliver_sector(void)
 {
     unsigned char sector[SECTOR];
-    if (!pc_asset_stream_sector(m.lba, sector)) {
+    if (!pc_asset_stream_sector(m.asset, m.index, sector)) {
         m.reading = 0; /* the end of the stream */
         return;
     }
-    ++m.lba;
-    if (sector[15] == 2 && (sector[18] & 4)) { /* real-time ADPCM: audio goes to the SPU's CD input */
+    ++m.index;
+    if (sector[2] & 4) { /* real-time ADPCM: audio goes to the SPU's CD input */
         unsigned char atv[4];
-        pc_cd_attenuation(atv);
+        pc_xa_attenuation_get(atv);
         pc_xa_play_sector(sector, atv);
         return;
     }
@@ -159,7 +159,7 @@ static int complete_frame(void)
 
 static void restart(void)
 {
-    m.lba = m.first_lba;
+    m.index = 0;
     m.count = m.head = 0;
     m.fraction = 0;
     m.reading = 1;
@@ -197,14 +197,13 @@ static uint64_t hash(const unsigned char* p, size_t n)
 
 static void noop(void* unused) { (void)unused; }
 
-/* The shown picture as the presenter reads it: the display's rows of bytes from the surface's start. The renderer thread may still be
- * presenting the last one; it has finished every earlier request once a call to it returns. */
-static void pack_surface(void)
+/* The shown picture as the presenters read it. The renderer thread may still be presenting the last one; it has finished every earlier
+ * request once a call to it returns. */
+static void copy_picture(void)
 {
     pc_rt_call(noop, NULL);
-    for (int y = 0; y < HEIGHT; y++)
-        memcpy((unsigned char*)surface + y * 2048, m.work->shown + y * WIDTH * 3, WIDTH * 3);
-    surface_hash = m.shown_hash;
+    memcpy(picture, m.work->shown, sizeof picture);
+    picture_hash = m.shown_hash;
 }
 
 static void show(void)
@@ -212,18 +211,18 @@ static void show(void)
     memcpy(m.work->shown, m.work->staged, sizeof m.work->shown);
     m.shown_hash = hash(m.work->shown, sizeof m.work->shown);
     m.visible = 1;
-    pack_surface();
-    pc_display_rgb24 = 1; /* the presenters read the packed surface (pc_movie_surface) in their 24-bit mode */
+    copy_picture();
+    pc_display_movie = 1; /* the presenters show the picture (pc_movie_picture) */
     pc_display_env(0, 0, WIDTH, HEIGHT);
 }
 
-const uint16_t* pc_movie_surface(void)
+const unsigned char* pc_movie_picture(void)
 {
     if (!m.work || !m.visible)
         return NULL;
-    if (!surface_hash || surface_hash != m.shown_hash)
-        pack_surface(); /* a state resumed or rewound to: the picture is in the work */
-    return surface;
+    if (!picture_hash || picture_hash != m.shown_hash)
+        copy_picture(); /* a state resumed or rewound to: the picture is in the work */
+    return picture;
 }
 
 void pc_movie_start(int asset, void* work, void (*build_table)(unsigned short*))
@@ -232,7 +231,7 @@ void pc_movie_start(int asset, void* work, void (*build_table)(unsigned short*))
     m.work = work;
     memset(work, 0, sizeof(work_t));
     build_table(m.work->table);
-    m.first_lba = pc_asset_first_sector(asset);
+    m.asset = asset;
     restart();
     take_frame(); /* the first frame, held */
 }

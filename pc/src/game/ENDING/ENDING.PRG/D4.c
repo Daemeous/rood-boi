@@ -1449,7 +1449,7 @@ static void _beginFrame(void)
 
 static void vs_ending_creditsStartMusic(void)
 {
-    vs_main_streamXa(VS_ENDING_XA_LBA, 0x7FFF); // Partial playback?
+    vs_main_streamXa(VS_ENDING_XA_ASSET, 0x7FFF);
 }
 
 static void _checkStreamXaEnd(void) { vs_main_checkStreamXaEnd(); }

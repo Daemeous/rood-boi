@@ -11,7 +11,7 @@ unsigned pc_asset_bytes(int id);                             /* the file's size 
 int pc_asset_read(int asset, int lba, unsigned int size, void* dest); /* `size` bytes from sector `lba`, across the assets that follow */
 unsigned char* pc_asset_load(const char* path, unsigned* size); /* a whole file by its path (malloc; NULL: not on the disc) */
 int pc_asset_source_present(void);                          /* file reads can be answered (the image opens, or the tree is there) */
-int pc_asset_stream_sector(int lba, unsigned char* out);       /* the drive's sector, all 2352 bytes (0: past the data); streams from the tree */
+int pc_asset_stream_sector(int asset, int index, unsigned char* out); /* sector `index` of a stream asset, 2336 bytes from the subheader on (0: past its end) */
 void pc_asset_stream_close(void);                           /* the files a stream keeps open (they open again on the next sector) */
 
 #endif

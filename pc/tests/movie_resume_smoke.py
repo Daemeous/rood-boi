@@ -60,7 +60,7 @@ def main():
     failures = []
     try:
         resumed = window_images(game, out, FRAMES)
-        rgb24 = int.from_bytes(game.data("pc_display_rgb24", 4), "little")
+        rgb24 = int.from_bytes(game.data("pc_display_movie", 4), "little")
     finally:
         game.close()
 

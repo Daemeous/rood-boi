@@ -34,10 +34,11 @@ static char renderer_name[160]; /* GL_RENDERER (pc_gl_renderer) */
 
 static SDL_Window* window;
 static SDL_GLContext context;
-static GLuint program, vram_texture, vertex_array;
-static GLint u_rect, u_vram, u_rgb24;
+static GLuint program, vram_texture, movie_texture, vertex_array;
+static GLint u_rect, u_vram, u_rgb24, u_movie;
 extern int pc_display_masked __attribute__((weak)); /* boot_sdk.c SetDispMask */
-extern int pc_display_rgb24;
+extern int pc_display_movie, pc_movie_filter;
+const unsigned char* pc_movie_picture(void); /* movie.c */
 static int window_w, window_h;
 int pc_gl_active;
 
@@ -130,8 +131,7 @@ static const char* vertex_source =
     "    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
     "}\n";
 /* VRAM is BGR555 with the mask bit on top, stored as one 16-bit integer.
- * In 24-bit display mode (the intro movie) pixels are R, G, B bytes packed
- * across those halfwords, starting at the display's left edge. */
+ * While the intro movie is on show (rgb24 here: pc_display_movie) its picture is the RGB texture `movie`, 320 x 224. */
 static const char* fragment_source =
     "#version 330 core\n"
     "in vec2 uv;\n"
@@ -139,17 +139,12 @@ static const char* fragment_source =
     "uniform usampler2D vram;\n"
     "uniform ivec4 rect;\n" /* display x, y, width, height in VRAM pixels */
     "uniform int rgb24;\n"
+    "uniform sampler2D movie;\n"
     "void main() {\n"
     "    ivec2 p = ivec2(floor(uv * vec2(rect.zw)));\n"
     "    p = clamp(p, ivec2(0), rect.zw - 1);\n"
     "    if (rgb24 != 0) {\n"
-    "        int row = (rect.y + p.y) & 511, byte = rect.x * 2 + p.x * 3;\n"
-    "        vec3 c;\n"
-    "        for (int i = 0; i < 3; i++, byte++) {\n"
-    "            uint v = texelFetch(vram, ivec2((byte >> 1) & 1023, row), 0).r;\n"
-    "            c[i] = float((byte & 1) != 0 ? v >> 8 : v & 255u) / 255.0;\n"
-    "        }\n"
-    "        color = vec4(c, 1.0);\n"
+    "        color = vec4(texture(movie, uv).rgb, 1.0);\n"
     "        return;\n"
     "    }\n"
     "    uint v = texelFetch(vram, ivec2((rect.x + p.x) & 1023, (rect.y + p.y) & 511), 0).r;\n"
@@ -1180,6 +1175,12 @@ SDL_Window* pc_gl_create_window(const char* title, int width, int height)
     u_rect = gl_GetUniformLocation(program, "rect");
     u_vram = gl_GetUniformLocation(program, "vram");
     u_rgb24 = gl_GetUniformLocation(program, "rgb24");
+    u_movie = gl_GetUniformLocation(program, "movie");
+    gl_GenTextures(1, &movie_texture);
+    gl_BindTexture(GL_TEXTURE_2D, movie_texture);
+    gl_TexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 320, 224, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+    gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     gl_GenTextures(1, &vram_texture);
     gl_BindTexture(GL_TEXTURE_2D, vram_texture);
     gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -1672,7 +1673,7 @@ static void update_view(int* out_w, int* out_h)
     if (pc_gl_aspect == 0 || pc_gl_aspect == 2 || in_panel) {
         /* 4:3, or 16:9 when the GTE projects widescreen (Hor+); movie frames
          * (24-bit display) are 4:3 pictures: pillarboxed in widescreen. */
-        int wide = pc_gte_widescreen && !pc_display_rgb24;
+        int wide = pc_gte_widescreen && !pc_display_movie;
         int aw = wide ? 16 : 4, ah = wide ? 9 : 3;
         view_h = area_w * ah / aw;
         if (view_h > area_h) {
@@ -1841,9 +1842,8 @@ void pc_gl_present(const uint16_t* vram, int x, int y, int w, int h)
     pc_post_frame_get(&post_frame); /* the post profile for this present */
     /* The grade pass's programs, made now (not between the present shader's uniforms). */
     int grade_ready = post_frame.grade && pc_hw_active && post_ready();
-    /* 24-bit display (movie frames from the MDEC): the scaled target only
-     * holds 15-bit pixels, so present native VRAM. */
-    if (pc_display_rgb24)
+    /* The intro movie's picture is its own texture: the scaled target does not hold it, so present the native path. */
+    if (pc_display_movie)
         target = 0;
     /* An interpolated frame may come from another area of the target (the
      * off-screen buffer the game shows next). */
@@ -2100,7 +2100,19 @@ void pc_gl_present(const uint16_t* vram, int x, int y, int w, int h)
             gl_UseProgram(program);
             gl_Uniform1i(u_vram, 0);
             gl_Uniform4i(u_rect, x, y, w, h);
-            gl_Uniform1i(u_rgb24, pc_display_rgb24);
+            const unsigned char* movie_picture = pc_display_movie ? pc_movie_picture() : NULL;
+            gl_Uniform1i(u_rgb24, movie_picture != NULL);
+            if (movie_picture) {
+                gl_ActiveTexture(GL_TEXTURE1);
+                gl_BindTexture(GL_TEXTURE_2D, movie_texture);
+                gl_PixelStorei(GL_UNPACK_ALIGNMENT, 1);
+                gl_TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 320, 224, GL_RGB, GL_UNSIGNED_BYTE, movie_picture);
+                GLint filter = pc_movie_filter ? GL_LINEAR : GL_NEAREST;
+                gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+                gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+                gl_Uniform1i(u_movie, 1);
+                gl_ActiveTexture(GL_TEXTURE0);
+            }
         }
         /* The post chain (antialias.h): the lit image -> [FXAA | SMAA] -> [depth of field blur] ->
          * [supersampling's downsample] -> the window. */

@@ -74,7 +74,7 @@ current buttons. Automated mapping tests (`controller_probe`, also in CTest)
 cover positional face buttons, shoulders, Start/Select, stick clicks, the stick
 dead zone, overlapping D-pad/stick input, and triggers. Physical button presses
 still need hands-on validation. The intro movie plays before the title
-(see [Intro movie and CD drive](#intro-movie-and-cd-drive)); `--skip-movies`
+(see [Intro movie and XA audio](#intro-movie-and-xa-audio-there-is-no-cd-drive)); `--skip-movies`
 skips it. Remaining untranslated routines exit with a named `[UNIMPLEMENTED]`
 diagnostic.
 
@@ -848,7 +848,7 @@ and rows are `pc/assets/ui/theme.json`'s "score" group (`ui_score_smoke`).
   there: a save made while the test ran), `ROOD_CARD1` / `ROOD_CARD2` are
   temp copies; the fixture cards are built there.
 
-## Intro movie and CD drive
+## Intro movie and XA audio (there is no CD drive)
 
 The title's code (`pc/src/game/TITLE/TITLE.PRG/22C.c`) plays MOV/TITLE.STR (320x224 frames at 15 fps with interleaved 37.8 kHz stereo XA
 audio) through one host call, `pc_movie_play`, and keeps its own timing words (the display limit, Start to skip, the stop at 4401 vsyncs):
@@ -859,13 +859,15 @@ audio) through one host call, `pc_movie_play`, and keeps its own timing words (t
   host surface (`pc_movie_surface`), not the game's VRAM: the game no longer loads strips or enters the 24-bit display mode. Its state
   (stream position, frames waiting, pictures) is saved with a save state, so a state taken during the movie resumes at the same frame
   with sound.
+- The presenters sample the picture as an RGB texture of their own: setting `movie_filter 0 | 1` (nearest, the default, or bilinear; dev tools Graphics panel).
 - `pc/src/str_decode.c` is the picture decoder: `DecDCTvlc2` is a label-by-label translation of Sony's MIPS (`libpress/VLC_C.s`, BS v2 and
   v3) over the table from the game's own `DecDCTvlcBuild` (`libpress/BUILD.c`, compiled natively), and `pc_str_decode_picture` is the
   MDEC chip's arithmetic (dequantisation, integer IDCT, YCbCr to 24-bit RGB; psx-spx).
-- `pc/src/cd_drive.c` is the CD drive for what is left: libds commands, the ready system and real-time XA audio (the ending's music).
-  Ordinary file loads stay synchronous (`pc_asset_read`).
-- `pc/src/xa_audio.c` decodes XA-ADPCM sectors in real-time mode (filtered by file/channel with DslModeSF), applies the DsMix/CdMix
-  attenuators, resamples to 44.1 kHz and feeds the software SPU's CD-audio input, which applies the CD volume and enable bits the game
+- There is no emulated CD drive (`cd_drive.c`, the libds commands and ready callbacks were removed 2026-12-05). Ordinary file loads are
+  synchronous (`pc_asset_read`); a stream asset's sectors are `pc_asset_stream_sector(asset, index, out)` (2336 bytes: subheader, data).
+- `pc/src/xa_audio.c` plays the ending's music itself (`pc_xa_stream_start/stop`, a 75-sectors-a-second clock from the vsync tick;
+  `vs_main_streamXa(VS_ENDING_XA_ASSET, volume)` keeps the game's own timing words around it), decodes XA-ADPCM sectors (file 1, channel 0),
+  applies the CdMix attenuators, resamples to 44.1 kHz and feeds the software SPU's CD-audio input, which applies the CD volume and enable bits the game
   sets. The movie's audio track keeps playing under the title menu until the game stops the stream, as on the PS1. The decoder matches
   ffmpeg's `adpcm_xa` sample for sample, and the frames matched ffmpeg's `psxstr` decoding at about 49-50 dB PSNR (rounding).
 `python3 pc/tests/movie_smoke.py` plays the movie headless: 24-bit frames
@@ -1715,7 +1717,9 @@ queue's frame countdowns, the `VSync(2)` / `VSync(3)` / `VSync(10)` calls and th
 those loads takes none (the loops run as often as before, so the game's own counters and the queue's order are the same), the
 screen is black (the title's fade ends there; the restart has blanked the display) until the game's first frame, and the
 picture appears only if the load is still going after `load_screen_delay` seconds, with the window presenting meanwhile.
-`always` is the original: the picture, the fixed waits. Dev tools panel (Graphics), settings RPC (`load_screen`,
+`always` is the original: the picture, the fixed waits. `load_frames N` (default 2) is the file queue's latency in vsyncs: 2 is the
+original (read at the file's first pass, loaded at the next; one file a pass, first come first served), 1 loads in the pass it is read, 0 at the
+request: every menu and room load wait follows it. Dev tools panel (Graphics), settings RPC (`load_screen`, `load_frames`,
 `load_screen_delay`), `ROOD_LOAD_TRACE=1` logs the marks and the vblanks that took over 40 ms. Test:
 `pc/tests/load_screen_smoke.py`. A room change (a door, the Room Browser's warp) is the same load: after the screen transition has
 covered the screen and the two cover frames are shown, its waits (the zone and room files, the sound slots, the object-data queue's
@@ -2878,8 +2882,8 @@ uses fixed mappings instead, as described below.
 - PsyCross's MIT software GTE subset is vendored with attribution under
   `third_party/psycross/`. Its normal extended GPU structures are deliberately
   not used because this game's code writes packed packet words directly.
-- File reads are synchronous against the user's image; streaming and XA audio
-  run in time from the CD drive (see above). Debug font output
+- File reads are synchronous through the asset catalog (the extracted tree or the user's image); the intro movie
+  and the ending's XA audio run in time from the vsync tick (see above). Debug font output
   and absent hardware have explicitly documented diagnostic behavior. These
   shortcuts are isolated behind `ROOD_PC_BOOT_DIAGNOSTIC` or the host SDK layer.
 - Overlay C keeps its statics in host memory, but on the PS1 they live in the

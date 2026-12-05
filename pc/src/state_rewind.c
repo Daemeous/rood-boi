@@ -45,7 +45,7 @@ extern void pc_fog_state_save(void*) __attribute__((weak));
 extern int pc_fog_state_load(const void*, int) __attribute__((weak));
 extern void pc_scene_camera_state_save(void*) __attribute__((weak)); /* scene_capture.c: the camera of the moment */
 extern void pc_scene_camera_state_load(const void*) __attribute__((weak));
-extern void pc_cd_release(void) __attribute__((weak));
+extern void pc_stream_release(void) __attribute__((weak));
 extern const uint16_t* pc_texmem_state_view(void) __attribute__((weak));          /* boot_runtime.c: the game's texture memory (not one of the ranges) */
 extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak)); /* boot_runtime.c */
 extern void pc_hwc_resync(void) __attribute__((weak));
@@ -562,8 +562,8 @@ static __attribute__((noreturn)) void restore(void)
 {
     struct rewind_mark* m = marks[restoring];
 #define mark (*m)
-    if (pc_cd_release)
-        pc_cd_release(); /* the sector files a stream holds open: closed, not leaked (the next sector opens them again) */
+    if (pc_stream_release)
+        pc_stream_release(); /* the sector files a stream holds open: closed, not leaked (the next sector opens them again) */
     if (pc_sound_lock)
         pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
     restore_ranges(m, restoring);

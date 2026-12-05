@@ -9,8 +9,7 @@ order from 0x18000000 (each output section holds only the game's input
 sections, so their addresses depend on the game's objects alone):
 
     rood_game_text    code of the game's units (src/ and the pc/src units
-                      built like them), cd_drive.o (StGetNext waits a vblank
-                      on the game's stack) and traps.o
+                      built like them) and traps.o
     rood_game_rodata  their read-only data (string literals, constant tables)
     rood_state_data   the game state sections (build_boot.state_sections),
     rood_ovl_*_data   the overlays' statics, then the same for .bss

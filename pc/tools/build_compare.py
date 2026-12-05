@@ -392,7 +392,7 @@ def play_states(binary, seconds, card, out):
     cover(binary)
     from checkpoints import launch_at
     out = pathlib.Path(out)
-    (out / "settings.cfg").write_text("qol_skip_charging 0\nui_menus 0\nshader_reload 0\n")
+    (out / "settings.cfg").write_text("qol_skip_charging 0\nui_menus 0\nshader_reload 0\n" + os.environ.get("BUILD_COMPARE_SETTINGS", ""))
     g = launch_at("save_room", card=card, fast=True, headless="null", log=out / "states.log", extra_env={
         "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_AUDIO": "none", "ROOD_PLUGINS_SHIPPED": frozen_plugins(out), "ROOD_OUT": str(out)})
     states, hashes, layout, images = [], [], None, {}

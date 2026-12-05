@@ -348,8 +348,11 @@ synchronous from a raw 2352-byte-sector disc image the user supplies; the queue'
 the game's own logic keeps its timing.
 
 Every load goes through the asset catalog (`pc_asset_read`; `ROOD_ASSETS=files` reads the extracted tree `data/`). Since 2026-12-02
-nothing needs the disc image when the tree is there: the CD drive's two streams (T19, T21) are served from it too, and an absent image is one message
-naming what asked for it, only when a read really reaches it. (Plan: plans/2026-11-29-t9-disc-assets.md, step 5f.)
+nothing needs the disc image when the tree is there: the two streams (T19, T21) are read from it too, by asset and sector index, and an absent image is one
+message naming what asked for it, only when a read really reaches it. There is no emulated CD drive any more (2026-12-05: `cd_drive.c`, the libds
+commands and the ready callbacks are gone; the sector reader hands a stream's 2336 bytes, no sync or header is made up). (Plan:
+plans/2026-11-29-t9-disc-assets.md, steps 5f and 7a.
+Lint (`ps1_address_lint.py`, 2026-12-05): `unnamed_symbol` 7463 -> 6893 (the uncompiled libds/libcd copies and the drive's code), `unnamed_field` 11221 -> 11215; every other count unchanged; baseline lowered.)
 
 **Player feels.** The original loading structure ("NOW LOADING", loads at room and menu changes). It
 needs the user's game files at runtime: the extracted tree (`data/`) or the disc image.
@@ -359,8 +362,8 @@ needs the user's game files at runtime: the extracted tree (`data/`) or the disc
 - `pc/src/game/SLUS_010.40/main.c`: `_diskInitRead` (the PC branch under `ROOD_PC_BOOT_DIAGNOSTIC`, a
   define the PC build always passes: `pc/tools/build_boot.py`), `_processCdQueue`,
   `vs_main_diskLoadFile`, `pc_cd_queue_load`.
-- `pc/src/asset_catalog.c` is the only code that opens the image (loads, and the drive's raw stream sectors:
-  `pc_asset_stream_sector`); `cd_drive.c`, `room_catalog.c`, `ui/item_names.c` no longer do.
+- `pc/src/asset_catalog.c` is the only code that opens the image (loads, and a stream asset's sectors:
+  `pc_asset_stream_sector(asset, index, out)`); `room_catalog.c`, `ui/item_names.c` no longer do, and the drive is gone.
 - A count (by grep, 2026-11-08): 566 distinct `VS_*_LBA` constants referenced in `pc/src/game` C files.
 
 **Status.** Fully PS1-shaped.
@@ -624,7 +627,7 @@ guest, everything else can move), and wire restart for the plug-in and menu slot
 **What it is.** The original program calls Sony's library (GPU, GTE, CD, sound, pad, memory card) and
 the BIOS (events, interrupts, root counters). The PC build keeps the game's calling code but supplies
 the hardware side itself: `boot_sdk.c` (draw and display calls, pad calls, events, the single
-critical-section flag, `rand`), `cd_drive.c`, `audio_libspu.c`, `memory_card.c`, `movie.c`, and the
+critical-section flag, `rand`), `audio_libspu.c`, `memory_card.c`, `movie.c`, and the
 PsyCross GTE. The events and root counters cover only what this game uses; anything else stops with
 `pc_unimplemented` and a message. The hand-written MIPS assembly of the original was translated by
 hand into C and Zig in `pc/src` and `game/` (for example `battle_gte.c`, `battle_movement.c`,
@@ -639,7 +642,7 @@ replaces (a grep count, includes conditional ones).
 **To replace.** Medium per library. Each replacement is the removal of one family of tie
 (T9, T18, T20, T21, T22).
 
-**Evidence.** `pc/src/boot_sdk.c`, `pc/src/cd_drive.c`, `pc/src/audio_libspu.c`, `pc/src/memory_card.c`,
+**Evidence.** `pc/src/boot_sdk.c`, `pc/src/audio_libspu.c`, `pc/src/memory_card.c`,
 `pc/src/movie.c`, `pc/docs/Unimplemented_Paths.md`, `pc/ASSEMBLY_INVENTORY.md`.
 
 **Depends on.** T9, T20 (and the others per library).
@@ -711,17 +714,21 @@ mixer project, and the driver is original code that calls the chip directly.
 ## T19. CD-XA audio
 
 **What it is.** Streamed audio (movie sound and the ending's XA) is stored as ADPCM sectors and played by
-the drive without the CPU. The host's drive (`cd_drive.c`; the intro movie's own sectors come from `movie.c`, which uses the same
-decode and the drive's attenuation) delivers sectors from the vsync tick at the
-disc's rate; `xa_audio.c` decodes them, resamples to 44.1 kHz and feeds the software SPU's CD input.
+the drive without the CPU. There is no drive on the PC: `xa_audio.c` reads the ending's `ENDING/ENDING.XA` from the catalog by asset
+and delivers its sectors from the vsync tick at single speed (75 a second; the intro movie's own sectors come from `movie.c`, double speed,
+through the same decoder and the game's CD attenuation), decodes them, resamples to 44.1 kHz and feeds the software SPU's CD input.
 
 **Player feels.** Nothing directly.
 
-**Evidence.** `pc/src/cd_drive.c` (`pc_cd_tick`), `pc/src/xa_audio.c`.
+**Evidence.** `pc/src/xa_audio.c` (`pc_xa_stream_start/stop/tick`, `pc_xa_attenuation`), `pc/src/movie.c`, `vs_main_streamXa` in `main.c`.
 
-**Status.** Fully PS1-shaped, but served through the catalog (2026-12-02): the drive's sectors come from the extracted tree's `ENDING/ENDING.XA`
-(or the image), so no disc image is needed. XA users, confirmed from the code and the catalog: the intro movie's sound (inside TITLE.STR) and the
-ending's music (`vs_main_streamXa`); nothing else. The movie's sound no longer passes the drive (the host stream player, `movie.c`, feeds `xa_audio.c` at the same sector clock); the ending's XA state machine is still the drive's. CD-DA is unused and was removed from `cd_drive.c`.
+**Status.** Off the drive (2026-12-05). The ending's music is `vs_main_streamXa(VS_ENDING_XA_ASSET, volume)`; the drive, its command layer
+(DsPacket, DsControl, the ready callbacks, `diskCommandFailed`, the retry by frame duration), the ring of read states in `main.c` and the 2352-byte
+sector with its made-up sync and header are gone. XA users, confirmed from the code and the catalog: the intro movie's sound (inside TITLE.STR) and
+the ending's music; nothing else (every one of ENDING.XA's 33264 sectors is file 1, channel 0, audio). The recorded sound is byte-identical
+to the drive's (intro 15.6 MB and ending 46.3 MB wavs, `cmp`). The two `VSync(3)` waits around the music and the queue's block while it
+plays are gone too (the credits and what follows run 3 vsyncs sooner; the sound after the first 2.6 s is the same bytes, 2207 samples earlier). Still PS1-shaped:
+the attenuation is the CD mixer's four bytes; the sector clock is 75 a second at the field rate.
 
 **To replace.** Medium: play the sectors from the catalog through our own decoder outside the emulated drive into the host mixer (design:
 plans/2026-12-02-streams-host-path.md); a modern codec only as an optional replacement file.
@@ -769,9 +776,9 @@ colour conversion) and shows them as a host picture through the presenters; the 
 `pc/src/boot_runtime.c` (`present_vram`, `pc_skip_movies`).
 
 **Status.** Off the drive, the MDEC and the VRAM strips (2026-12-02): no LoadImage of the picture and the game no longer enters the 24-bit
-display mode (every frame of the intro is bit-identical to the old path). What is still PS1-shaped: the presenters show the picture through
-their 24-bit packed-halfword surface (`pc_display_rgb24` is set by the host), the Huffman routine is a translation of Sony's MIPS, and the
-timing is the drive's sector clock (150 sectors a second, 10 a frame) reproduced exactly.
+display mode (every frame of the intro is bit-identical to the old path). The presenters now take the picture as an RGB texture of their own (2026-12-05, `pc_movie_picture`, `pc_display_movie`; the 1024x512 packed-halfword surface and the shaders' 24-bit unpacking are gone). What is still PS1-shaped: the Huffman routine is a translation of Sony's MIPS, and the
+timing is the drive's sector clock (150 sectors a second, 10 a frame) reproduced exactly. The movie names its file by asset (`VS_TITLE_STR_ASSET`) and
+reads sector indices (2026-12-05); no sector number, sync or header is left. The next step's plan: plans/2026-12-05-t21-native-movie.md.
 
 **To replace.** Small: a presenter input that takes RGB directly (retiring the packing and `pc_display_rgb24`), and a re-encoded movie only as an
 optional replacement (design: plans/2026-12-02-streams-host-path.md).
