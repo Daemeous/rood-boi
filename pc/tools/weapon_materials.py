@@ -2,7 +2,8 @@
 """The shipped weapon materials: every weapon blade and shield in every game material it comes in, laid out by Codex through
 pc/tools/material_agent.py and shipped as catalog entries and derived metal and roughness maps (pc/docs/Material_Agent.md, "Shipped").
 
-    weapon_materials.py plan WORK                 list the weapons (rood-studio) and write WORK/plan.json: one pair for each weapon and game material
+    weapon_materials.py table                     derive pc/assets/materials/weapon_materials.json from the disc: the materials each weapon exists in
+    weapon_materials.py plan WORK                 list the weapons (rood-studio) and write WORK/plan.json: one pair for each weapon and the materials the table gives it
     weapon_materials.py run WORK [--only TEXT]    inputs, ask (Codex, in parallel), apply --flat --no-glow --fill, sheet for every pair not done; stops and resumes
     weapon_materials.py contact WORK [--per N]    contact sheets (before / after, N weapons each) into WORK/contact/
     weapon_materials.py keys WORK                 the palette key the GAME gives each pair (one game, its studio; ingame_keys.json): the standalone studio's differ
@@ -11,8 +12,8 @@ pc/tools/material_agent.py and shipped as catalog entries and derived metal and 
 
 What ships is a flat bake: every layer's metal and roughness are one value (the preset's, capped at max_metal, or a hint's), so a map holds a layer's mask
 times a value and never the texture's brightness (a preset's `vary` would; `apply --flat` takes it away). No colour, no texture and no glow ships.
-Pairs are by weapon kind (bladed weapons metal only; hafted weapons, staves, polearms and bows Wood too; shields all seven): the repo holds no table of
-which material an item comes in.
+The pairs are the ones the game can draw, from pc/assets/materials/weapon_materials.json (pc/docs/Material_Agent.md, "Which pairs exist"): the game has no
+table of the materials an item comes in, so `table` derives it from what the game's data can put in a player's hands.
 """
 import argparse
 import concurrent.futures as cf
@@ -32,18 +33,18 @@ MATERIALS = ["Wood", "Leather", "Bronze", "Iron", "Hagane", "Silver", "Damascus"
 SHIPPED = ROOT / "pc/assets/materials"
 WHERE = "weapon_materials"  # the `where` of every shipped entry: how ship finds its own again
 CORES = os.environ.get("ROOD_AGENT_CORES", "10-13")
-# Blades of these weapons are wood-handled kinds (maces and clubs, staves, polearms, bows and crossbows): Wood is one of their materials.
-HAFTED = {"Footman's Mace", "Ball Mace", "Goblin Club", "Spiked Club", "Morning Star", "War Hammer", "War Maul", "Mjolnir", "Sabre Mace", "Langdebeve",
-          "Bec de Corbin", "Hand of Light", "Balbriggan", "Double Blade", "Bishop's Crosier", "Clergy Rod", "Shamanic Staff", "Summoner Baton",
-          "Wizard Staff", "Sage's Cane", "Awl Pike", "Boar Spear", "Bardysh", "Brandestoc", "Corcesca", "Fauchard", "Glaive", "Guisarme", "Halberd",
-          "Pole Axe", "Sabre Halberd", "Spear", "Trident", "Voulge", "Scorpion", "Arbalest", "Cranequin", "Gastraph Bow", "Light Crossbow",
-          "Lug Crossbow", "Siege Bow", "Target Bow", "Windlass"}
+TABLE = SHIPPED / "weapon_materials.json"
 
 
-def materials_of(name, group):
-    if group == "shield":
-        return list(MATERIALS)
-    return (["Wood"] if name in HAFTED else []) + ["Bronze", "Iron", "Hagane", "Silver", "Damascus"]
+def load_table():
+    """{weapon id: {"file", "group", "materials": [...]}}: the pairs that exist (the studio's weapon id is the WEP file's number)."""
+    return {int(k): v for k, v in json.loads(TABLE.read_text())["weapons"].items()}
+
+
+def materials_of(table, weapon_id):
+    if weapon_id not in table:
+        raise SystemExit(f"weapon {weapon_id} is not in {TABLE.relative_to(ROOT)}: run `weapon_materials.py table`")
+    return list(table[weapon_id]["materials"])
 
 
 def slug_of(name, weapon_id, material):
@@ -55,7 +56,145 @@ def environment():
                 ROOD_AGENT_SETTLE=os.environ.get("ROOD_AGENT_SETTLE", "0.4"))
 
 
+def clean_base(work):
+    """The shipped materials without the weapons' (their `@m` folders and `weapon_materials` entries), in WORK/_base: the environment the studio takes as the game's
+    own materials while a pair is baked. A bake writes only what differs from that base, so baking over the shipped weapon maps would leave out every map that
+    already equals them, and `ship` (which replaces the shipped weapons with what is baked) would lose it."""
+    import shutil
+    base = pathlib.Path(work) / "_base"
+    shutil.rmtree(base, ignore_errors=True)
+    shutil.copytree(SHIPPED, base, ignore=shutil.ignore_patterns("@m*"))
+    catalog = json.loads((base / "catalog.json").read_text())
+    catalog["entries"] = [e for e in catalog["entries"] if e.get("where") != WHERE]
+    (base / "catalog.json").write_text(json.dumps(catalog))
+    return {"ROOD_MATERIALS_SHIPPED": str(base), "ROOD_MATERIAL_CATALOG": str(base / "catalog.json")}
+
+
+# ---------------------------------------------------------------------------------------------------------------- table
+
+# What the game's data can put in a player's hands, from the disc (pc/docs/Material_Agent.md, "Which pairs exist"). A material is the number the item menu
+# counts: 1 Wood ... 7 Damascus (MATERIALS); 0 is "none", and draws as the Iron palette (_weaponMaterialPaletteMap[0] is 0).
+SOURCE = ("Derived by `weapon_materials.py table` from the disc. The game has no table of the materials a weapon comes in: an item's material is data of the item. "
+          "A blade or shield exists in a material when the game can put that pair in the player's hands: it is a seed (carried by an enemy in a zone's enemy table "
+          "(MAP/ZONE*.ZND) or lying in a chest (the loot section of MAP/*.MPD)), or it is the result of _combineBlades / _combineShields (MENU/BLADE.SYD, "
+          "MENU/SHIELD.SYD: the result id from the two ids, the result material from the two materials) on pairs that exist. No seed is a Wood or Leather blade, "
+          "_combineBlades indexes materials 3 to 7 only and never gives another, and no seed is a Leather shield and _combineShields never gives one; "
+          "the Wood and Leather palettes of a blade file are copies of another palette in about half the files.")
+ZND_STRIDE = 0x464  # vs_battle_charInitData, after the zone's count and the 8 bytes of each ZUD file entry (_loadZndEnemies)
+ZND_BLADE = 0x34    # its weapon (vs_battle_weaponIntermediate): the blade's id (u16) at +0, its wepId at +3; the weapon's material at +0xF0
+ZND_SHIELD = 0x140  # its shield (vs_battle_shieldIntermediate): id u16 at +0, subId at +2, wepId at +3; the shield's material at +0xC0
+LOOT_BLADES = (4, 0xB0)  # vs_battle_loot (544 bytes): the weapon's blade and the loose blade: id at +0, wepId at +2, material (u16) at +0x28
+LOOT_SHIELD = 0xF4       # its shield (vs_main_inventoryArmor): id at +0, subId at +1, wepId at +2, material (u16) at +0x24
+
+
+def derive_table(disc):
+    import struct
+    u32 = lambda b, o: struct.unpack_from("<I", b, o)[0]  # noqa: E731
+    u16 = lambda b, o: struct.unpack_from("<H", b, o)[0]  # noqa: E731
+    names = disc.directory("MAP")
+    enemies, loots = [], []
+    for n in sorted(names):
+        if n.endswith(".ZND"):
+            b = disc.read("MAP/" + n)
+            eo = u32(b, 8)
+            count = u32(b, eo)
+            assert u32(b, 12) == 4 + count * (8 + ZND_STRIDE), n
+            enemies += [b[eo + 4 + count * 8 + k * ZND_STRIDE:eo + 4 + count * 8 + (k + 1) * ZND_STRIDE] for k in range(count)]
+        elif n.endswith(".MPD"):
+            b = disc.read("MAP/" + n)
+            offset, size = u32(b, 40), u32(b, 44)  # the header's loot section
+            if size:
+                assert size == 544, n
+                loots.append(b[offset:offset + size])
+    blade_syd, shield_syd = disc.read("MENU/BLADE.SYD"), disc.read("MENU/SHIELD.SYD")
+
+    # ---- blades: id -> (wepId, category) of BLADE.SYD's init records (16 bytes: subId, wepId, category), result ids 96 x 96, material results 5 x 10 x 5 x 10
+    combos, materials, init = u32(blade_syd, 0), u32(blade_syd, 4), u32(blade_syd, 8)
+    info = {k: (blade_syd[init + k * 16 + 1], blade_syd[init + k * 16 + 2]) for k in range(1, 96) if blade_syd[init + k * 16 + 1]}
+    have = set()
+    for e in enemies:
+        if u16(e, ZND_BLADE) in info:
+            have.add((u16(e, ZND_BLADE), e[ZND_BLADE + 0xF0]))
+    for loot in loots:
+        for at in LOOT_BLADES:
+            if loot[at] in info:
+                have.add((loot[at], u16(loot, at + 0x28)))
+    seeds = {pair for pair in have if pair[1] != 0}  # (a material 0 draws as Iron's palette: checked against the table below)
+    assert all(1 <= m <= 7 for _, m in seeds)
+    blade_seeds = set(seeds)
+    have = {(i, m) for i, m in seeds if 3 <= m <= 7}  # an input of _combineBlades indexes its material - 3: a Wood or Leather blade is no input
+    changed = True
+    while changed:
+        changed = False
+        for a, ma in list(have):
+            for b, mb in list(have):
+                result = blade_syd[combos + a * 96 + b]
+                m = blade_syd[materials + (ma - 3) * 500 + info[a][1] * 50 + (mb - 3) * 10 + info[b][1]]
+                if result in info and 3 <= m <= 7 and (result, m) not in have:
+                    have.add((result, m))
+                    changed = True
+    assert not {(i, m) for i, m in blade_seeds if m < 3}, "a Wood or Leather blade exists in the data"
+    blades = {}
+    for i, m in have:
+        blades.setdefault(info[i][0], set()).add(m)
+    # ---- shields: subId -> wepId (SHIELD.SYD's 8-byte init records from its third word: subId, wepId), results 17 x 17, material results 8 x 8
+    combos, materials, init = u32(shield_syd, 0), u32(shield_syd, 4), u32(shield_syd, 8)
+    wep_of = {k: shield_syd[init + k * 8 + 1] for k in range(1, 17)}
+    have = set()
+    for e in enemies:
+        if e[ZND_SHIELD + 2] in wep_of and e[ZND_SHIELD + 3] == wep_of[e[ZND_SHIELD + 2]]:
+            have.add((e[ZND_SHIELD + 2], e[ZND_SHIELD + 0xC0]))
+    for loot in loots:
+        if loot[LOOT_SHIELD + 1] in wep_of:
+            have.add((loot[LOOT_SHIELD + 1], u16(loot, LOOT_SHIELD + 0x24)))
+    have = {(s, m) for s, m in have if m}
+    changed = True
+    while changed:
+        changed = False
+        for a, ma in list(have):
+            for b, mb in list(have):
+                result, m = shield_syd[combos + a * 17 + b], shield_syd[materials + ma * 8 + mb]
+                if result in wep_of and m and (result, m) not in have:
+                    have.add((result, m))
+                    changed = True
+    shields = {}
+    for s, m in have:
+        shields.setdefault(wep_of[s], set()).add(m)
+    # ---- a weapon drawn with material 0 (an enemy's own limb or claw) is drawn in Iron's palette: Iron must be there
+    for e in enemies:
+        if u16(e, ZND_BLADE) in info and e[ZND_BLADE + 0xF0] == 0:
+            assert 4 in blades[info[u16(e, ZND_BLADE)][0]], info[u16(e, ZND_BLADE)]
+    out = {}
+    for group, found in (("blade", blades), ("shield", shields)):
+        for wep, mats in sorted(found.items()):
+            out[str(wep)] = {"file": f"OBJ/{wep:02X}.WEP", "group": group, "materials": [MATERIALS[m - 1] for m in sorted(mats)]}
+    return {"source": SOURCE, "weapons": out}
+
+
+def cmd_table(args):
+    sys.path.insert(0, str(TOOLS))
+    import fixture_lib
+    table = derive_table(fixture_lib.Disc())
+    TABLE.write_text(json.dumps({"source": table["source"], "weapons": "@@"}, indent=1).replace('"@@"', "{\n" + ",\n".join(
+        f'    "{k}": {json.dumps(v)}' for k, v in sorted(table["weapons"].items(), key=lambda kv: int(kv[0]))) + "\n  }") + "\n")
+    json.loads(TABLE.read_text())
+    pairs = sum(len(v["materials"]) for v in table["weapons"].values())
+    print(f"{len(table['weapons'])} weapons, {pairs} pairs -> {TABLE.relative_to(ROOT)}")
+    return 0
+
+
 # ---------------------------------------------------------------------------------------------------------------- plan
+
+def plan_pairs(items, table, known):
+    """The pairs of the studio's weapons: each in the materials the table gives it; a pair already planned keeps its state."""
+    pairs = []
+    for it in sorted(items, key=lambda i: (i["group"] != "shield", i["name"], i["id"])):
+        for m in materials_of(table, it["id"]):
+            slug = slug_of(it["name"], it["id"], m)
+            pairs.append(known.get(slug) or {"slug": slug, "weapon": it["name"], "weapon_id": it["id"], "file": it["file"], "group": it["group"],
+                                             "material": m, "reuse": None, "state": "todo"})
+    return pairs
+
 
 def cmd_plan(args):
     sys.path.insert(0, str(TOOLS))
@@ -67,12 +206,7 @@ def cmd_plan(args):
         items = [i for i in s.weapons() if i.get("group") in ("blade", "shield")]
     old = json.loads((work / "plan.json").read_text())["pairs"] if (work / "plan.json").exists() else []
     known = {p["slug"]: p for p in old}
-    pairs = []
-    for it in sorted(items, key=lambda i: (i["group"] != "shield", i["name"], i["id"])):
-        for m in materials_of(it["name"], it["group"]):
-            slug = slug_of(it["name"], it["id"], m)
-            pairs.append(known.get(slug) or {"slug": slug, "weapon": it["name"], "weapon_id": it["id"], "file": it["file"], "group": it["group"],
-                                             "material": m, "reuse": None, "state": "todo"})
+    pairs = plan_pairs(items, load_table(), known)
     (work / "plan.json").write_text(json.dumps({"about": "weapon x game material pairs; state: todo, asked, applied, done, skipped, failed", "pairs": pairs}, indent=1))
     print(f"{len(pairs)} pairs ({sum(p['group'] == 'shield' for p in pairs)} shield, {sum(p['group'] == 'blade' for p in pairs)} blade) -> {work / 'plan.json'}")
     return 0
@@ -86,7 +220,7 @@ def cmd_run(args):
     plan = json.loads(plan_path.read_text())
     lock = threading.Lock()
     local, remote = threading.Semaphore(args.studios), threading.Semaphore(args.codex)
-    env = environment()
+    env = {**environment(), **clean_base(work)}
     local_cmd = ["taskset", "-c", CORES, "nice", "-n", "19", "python3", str(TOOL)]
     remote_cmd = ["python3", str(TOOL)]
 
@@ -258,7 +392,7 @@ def cmd_ship(args):
             continue
         game = keys.get(pr["slug"])
         stg = work / "stg" / pr["slug"]
-        cat = json.loads((stg / "catalog.json").read_text())["entries"]
+        cat = json.loads((stg / "catalog.json").read_text())["entries"] if (stg / "catalog.json").exists() else []
         if not game or not cat or game["model"] != cat[0]["object"]["models"][0]:
             unkeyed.append(pr["slug"])
             continue
@@ -352,6 +486,8 @@ def cmd_contact(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("table")
+    p.set_defaults(fn=cmd_table)
     p = sub.add_parser("plan")
     p.add_argument("work")
     p.set_defaults(fn=cmd_plan)

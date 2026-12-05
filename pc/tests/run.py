@@ -172,6 +172,10 @@ def suites(args, mode="egl"):
                        ROOT / "pc/tools/aseprite/channels.json", ROOT / "pc/assets/materials/paint-presets.json",
                        ROOT / "pc/assets/materials/agent-hints.json", ROOT / "pc/assets/materials/texturecan-manifest.json"],
               note="material catalog schema, presets and grayscale publish guard"),
+        Suite("weapon_materials", [PY, str(TESTS / "weapon_materials_test.py")], 120, binary=None,
+              sources=[TESTS / "weapon_materials_test.py", ROOT / "pc/tools/weapon_materials.py", ROOT / "pc/assets/materials/weapon_materials.json"],
+              note="which weapon exists in which game material: the table covers the 90 blades and 16 shields, no blade in Wood or Leather, the plan follows it, "
+                   "and with the disc the table is derived again from the game's data"),
         Suite("texturecan_import", [PY, str(TESTS / "texturecan_import_test.py")], 60, binary=None,
               sources=[TESTS / "texturecan_import_test.py", ROOT / "pc/tools/texturecan_import.py",
                        ROOT / "pc/assets/materials/texturecan-manifest.json", ROOT / "pc/assets/materials/paint-presets.json"],

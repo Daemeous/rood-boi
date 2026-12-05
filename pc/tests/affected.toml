@@ -687,8 +687,8 @@ suites = ["material_agent"]
 
 # the shipped weapon materials: the tool that plans, runs, re-keys and ships them, and what it ships (entries and flat maps)
 [[rule]]
-paths = ["pc/tools/weapon_materials.py", "pc/assets/materials/*/@m*"]
-suites = ["material_catalog", "material_agent", "weapon_held_smoke"]
+paths = ["pc/tools/weapon_materials.py", "pc/assets/materials/*/@m*", "pc/assets/materials/weapon_materials.json", "pc/tests/weapon_materials_test.py"]
+suites = ["material_catalog", "material_agent", "weapon_materials", "weapon_held_smoke"]
 
 # what makes the shipped weapon materials match the weapon in play: the model's key and the palette's (the studio and the game give the same ones)
 [[rule]]
