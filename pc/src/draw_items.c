@@ -234,6 +234,7 @@ const float* pc_frame_drawing_sub; /* the item being drawn's sub-pixel place (pc
  * built, not state: the items of the lists are never in the frame's list, the markers or the guest's packets; a frame restored from a
  * save state has none and is drawn as the game draws it. At draw a list is lowered where the tick's items of its depth are (before the
  * last of them drawn at that depth), each triangle tagged with its phase, and the renderer draws the one list its image is at. */
+#define STRIDE 20 /* words per item in the packet arena: a mode packet (2) and the primitive (at most 15) */
 #define PHASE_ITEMS 16384 /* (the map's rooms are 900 items a list: 12 lists at 144 Hz) */
 #define PHASE_ELEMENTS 64
 static struct {
@@ -322,6 +323,8 @@ void pc_frame_variants_world(int element, const short prev[3], const short now[3
 /* The items [first, count) just built (host-side, for phase k of the element whose tick's items are [tick_first, tick_end)): kept as the phase's list,
  * each attached to the tick's item of its depth (the nearest depth when the tick has none). */
 /* One item of a phase list kept for the element: it is lowered at the tick's item of the nearest depth (the last of them). 0: the lists are full. */
+static uint32_t* variant_arena; /* the lowered packets of the phase lists' items (draw_variants) */
+extern void pc_ui_text_call_copy(const void* from, const void* to) __attribute__((weak)); /* ui_text.c */
 static int variant_add(int element, int phase, const pc_item* it, int tick_first, int tick_end)
 {
     int best;
@@ -332,6 +335,9 @@ static int variant_add(int element, int phase, const pc_item* it, int tick_first
         return 1;
     variants.list[variants.count].item = *it;
     variants.list[variants.count].item.flags &= (unsigned short)~PC_ITEM_PLACED;
+    if (pc_ui_text_call_copy && it >= pc_item_frame.item && it < pc_item_frame.item + ITEMS
+        && (variant_arena || (variant_arena = malloc((size_t)(PHASE_ITEMS + 1) * STRIDE * sizeof *variant_arena)))) /* (a glyph's printer record goes with the copy: ui_text sets the list's text as strings, as the tick's) */
+        pc_ui_text_call_copy(pc_frame_command((int)(it - pc_item_frame.item)), variant_arena + (size_t)variants.count * STRIDE + 3);
     variants.list[variants.count].element = element;
     variants.list[variants.count].phase = phase;
     variants.list[variants.count].attach = best;
@@ -940,7 +946,6 @@ int pc_frame_sites(int on, int reset, const void*** list, int* peak_items)
 
 /* ---- the lowering: an item as the GP0 packet the game used to write ---- */
 
-#define STRIDE 20 /* words per item in the packet arena: a mode packet (2) and the primitive (at most 15) */
 static uint32_t* arena;
 
 const void* pc_frame_packet(int index)
@@ -1472,7 +1477,6 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
 /* The lists of the phases attached to tick item `index`: each phase's items of its attachment, in the order a frame draws items of one depth
  * (the later submission first), lowered in a part of the arena of their own (a packet address names a draw: ui_text and the anchors read it) and
  * tagged with the phase. */
-static uint32_t* variant_arena;
 /* Whether a lowered packet is one of a phase list's (ui_text's popup record is the game frame's alone). */
 int pc_frame_packet_is_variant(const void* packet)
 {

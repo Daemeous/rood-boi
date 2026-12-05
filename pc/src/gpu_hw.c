@@ -711,6 +711,39 @@ static int screen_copy_native(void)
 }
 static int capture_log = -1; /* ROOD_CAPTURE_LOG=1: each capture triangle's corners (VRAM pixels) and the vsync, on stderr */
 static uint32_t triangle_tag;
+#define RUN_TIE 0.05f /* pixels: a glyph a half pixel (or just under) from its string's reference rounds up whichever frame it is drawn in (the layouts of two images differ by a few thousandths) */
+static uint32_t text_emit_calls; /* layout calls laid out so far (a run's number is the call's own) */
+static uint32_t triangle_run; /* the laid-out string (ui_text.h pc_ui_text_quad.run, mixed with the layout call's number) the triangles being made belong to; 0: none */
+/* RPC text_glyphs (tests): where each glyph of a laid-out string drawn into the target ends up, per layout call and phase list, as the batch holds it
+ * (target pixels, after every snap; the text held for the window: its window pixels at each presented image). A string's glyphs keep their distances from one another while it moves. */
+typedef struct {
+    uint32_t call, vsync, tag, phase, path, id; /* path 0: drawn into the target; 1: held for the window (x, y in window pixels from the view's top-left, call the presented image's number) */
+    int32_t piece, image;
+    float x, y;
+} glyph_record;
+enum { GLYPH_LOG_MAX = 1 << 17 };
+static glyph_record* glyph_log;
+static int glyph_log_on;
+static uint32_t glyph_log_count, glyph_log_dropped, glyph_calls, overlay_frames;
+static int glyph_piece = -1, glyph_image; /* (the glyph texels in the font page) */
+int pc_hw_text_glyphs(int start)
+{
+    if (start && !glyph_log)
+        glyph_log = calloc(GLYPH_LOG_MAX, sizeof *glyph_log);
+    if (start)
+        __atomic_store_n(&glyph_log_count, 0, __ATOMIC_RELEASE), glyph_log_dropped = 0;
+    glyph_log_on = start != 0 && glyph_log != NULL;
+    return (int)__atomic_load_n(&glyph_log_count, __ATOMIC_ACQUIRE);
+}
+/* Record i: call, vsync, layout, phase, piece, image, x, y, path, id (false past the end). */
+int pc_hw_text_glyph_at(int i, double out[10])
+{
+    if (!glyph_log || i < 0 || i >= (int)__atomic_load_n(&glyph_log_count, __ATOMIC_ACQUIRE))
+        return 0;
+    const glyph_record* r = &glyph_log[i];
+    out[0] = r->call, out[1] = r->vsync, out[2] = r->tag >> 29, out[3] = r->phase, out[4] = r->piece, out[5] = r->image, out[6] = r->x, out[7] = r->y, out[8] = r->path, out[9] = r->id;
+    return 1;
+}
 /* Sub-pixel vertex positions (PGXP-style); off restores PS1 vertex snapping. */
 int pc_hw_subpixel = 1;
 void pc_hw_set_precise(const float* xy)
@@ -723,6 +756,12 @@ static int batch_count, batch_blend = -2;
 /* Phase lists (draw_items.h): per triangle of the batch, its list's phase | phases << 8 (0 none); the triangles of a list that is not the tick's are
  * recorded with the frame (the replay draws the one its image is at) and left out of what the target is drawn with. */
 static uint16_t batch_tag[MAX_VERTICES / 3];
+static uint32_t batch_run[MAX_VERTICES / 3]; /* per triangle of the batch: triangle_run */
+typedef struct {
+    uint32_t call;
+    int32_t piece, image; /* piece -1: not a laid-out glyph */
+} glyph_id;
+static glyph_id batch_glyph[MAX_VERTICES / 3]; /* per triangle of the batch: which laid-out glyph (RPC text_glyphs) */
 static int batch_variants;
 #define TAG_VARIANT(tag) ((tag) && ((tag) & 255) != ((tag) >> 8))
 static int batch_clip[4] = { -1, -1, -1, -1 };
@@ -1882,6 +1921,8 @@ typedef struct {
     int blend;        /* BLEND_TEXT + mode */
     int box[4];       /* x0, y0, x1, y1 (exclusive): where it can draw, VRAM pixels, a pixel around */
     uint16_t tag;     /* a phase list's item: batch_tag */
+    uint32_t run;     /* batch_run */
+    glyph_id glyph;   /* batch_glyph */
 } overlay_triangle;
 static overlay_triangle* overlay; /* overlay_cap entries, grown by overlay_reserve */
 static int overlay_cap;
@@ -2117,6 +2158,8 @@ static void overlay_hold(void)
             o->v[k].window &= ~WINDOW_RESOURCE; /* (drawn later, once the resources may have moved on: the VRAM image it samples then, as before) */
         memcpy(o->clip, batch_clip, sizeof o->clip);
         o->tag = batch_tag[t];
+        o->run = batch_run[t];
+        o->glyph = batch_glyph[t];
         o->blend = batch_blend;
         float x0 = fminf(o->v[0].x, fminf(o->v[1].x, o->v[2].x)), x1 = fmaxf(o->v[0].x, fmaxf(o->v[1].x, o->v[2].x));
         float y0 = fminf(o->v[0].y, fminf(o->v[1].y, o->v[2].y)), y1 = fmaxf(o->v[0].y, fmaxf(o->v[1].y, o->v[2].y));
@@ -2797,6 +2840,34 @@ void pc_hw_triangle_decide(const int* uv, unsigned code, unsigned tpage, const i
     }
 }
 /* The renderer's part: queue the triangle (or, for a left-out one, drop the pending depth and precise positions). */
+/* A laid-out string (ui_text.h pc_ui_text_quad.run) drawn into the target: its glyphs are placed on the internal resolution's pixels as one string, the first glyph
+ * at its own place rounded and each other at its distance from that, rounded (the same whole pixels wherever the string is), so the gaps inside a word
+ * do not change as the string moves by a fraction of a pixel (a slide's images: each glyph rounding by itself shifted the gaps by a pixel). */
+static void text_run_snap(hw_vertex* t)
+{
+    static struct {
+        uint32_t run;
+        float at, snapped;
+    } ref[256];
+    static uint32_t calls_seen;
+    if (calls_seen != text_emit_calls)
+        calls_seen = text_emit_calls, memset(ref, 0, sizeof ref);
+    float scale = (float)pc_hw_scale, x0 = fminf(t[0].x, fminf(t[1].x, t[2].x)), at = x0 * scale;
+    int s = (int)(triangle_run * 2654435761u >> 24);
+    for (int probe = 0; probe < 8 && ref[s].run && ref[s].run != triangle_run; probe++)
+        s = (s + 1) & 255;
+    float snapped;
+    if (ref[s].run == triangle_run)
+        snapped = ref[s].snapped + floorf(at - ref[s].at + 0.5f + RUN_TIE);
+    else {
+        snapped = roundf(at);
+        if (!ref[s].run)
+            ref[s].run = triangle_run, ref[s].at = at, ref[s].snapped = snapped;
+    }
+    float delta = snapped / scale - x0;
+    for (int k = 0; k < 3; k++)
+        t[k].x += delta;
+}
 static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut,
     unsigned window, const int* clip, int mask_set, int mask_check, const pc_hw_tri_decision* decision)
 {
@@ -3108,7 +3179,24 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         v->ui[0] = ui_offset[0], v->ui[1] = ui_offset[1];
     }
     batch_tag[(batch_count - 3) / 3] = cur_attr.phases ? (uint16_t)(cur_attr.phase | cur_attr.phases << 8) : 0;
+    batch_run[(batch_count - 3) / 3] = triangle_run;
+    batch_glyph[(batch_count - 3) / 3] = (glyph_id){ glyph_calls, glyph_piece, glyph_image };
+    if (triangle_run && (triangle_tag & TEXT_TAG_LINE) && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)) /* (held for the window: its pixels are the grid) */
+        text_run_snap(&batch[batch_count - 3]);
     batch_variants += TAG_VARIANT(batch_tag[(batch_count - 3) / 3]);
+    if (glyph_log_on && glyph_piece >= 0 && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)
+        && (triangle_tag & (pc_ui_text == PC_UI_TEXT_FONT ? (pc_ui_text_layout == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_LINE : TEXT_TAG_CELL) : TEXT_TAG_GLYPH))) {
+        const hw_vertex* t = &batch[batch_count - 3];
+        uint32_t n = __atomic_load_n(&glyph_log_count, __ATOMIC_RELAXED);
+        if (n < GLYPH_LOG_MAX) {
+            glyph_record* r = &glyph_log[n];
+            r->path = 0, r->id = glyph_calls, r->call = glyph_calls, r->vsync = pc_vsync_count(), r->tag = triangle_tag, r->phase = batch_tag[(batch_count - 3) / 3];
+            r->piece = glyph_piece, r->image = glyph_image; /* (the glyph texels in the font page) */
+            r->x = fminf(t[0].x, fminf(t[1].x, t[2].x)) * (float)pc_hw_scale, r->y = fminf(t[0].y, fminf(t[1].y, t[2].y)) * (float)pc_hw_scale;
+            __atomic_store_n(&glyph_log_count, n + 1, __ATOMIC_RELEASE);
+        } else
+            ++glyph_log_dropped;
+    }
     if (blend == BLEND_FADE || blend == BLEND_FADE_ADD) { /* the fade and the part of the drawing area it covers (widescreen: the view, or not) */
         const hw_vertex* t = &batch[batch_count - 3];
         float rect[4] = { (fminf(t[0].x, fminf(t[1].x, t[2].x)) - clip[0]) / clip[2],
@@ -3125,6 +3213,8 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             for (int i = 0; i < 3; i++)
                 batch[batch_count + i].z = 65536.0f;
             batch_tag[batch_count / 3] = 0;
+            batch_run[batch_count / 3] = 0;
+            batch_glyph[batch_count / 3].piece = -1;
             batch_count += 3;
             record_triangle(NULL, code, tpage, clut, uv);
         }
@@ -3225,9 +3315,13 @@ static void text_quad(float x0, float y0, float x1, float y1, int u0, int v0, in
  * original), in its order and drawing state. */
 static void text_emit(int count, const pc_ui_text_quad* quads)
 {
+    ++glyph_calls;
+    uint32_t mix = ++text_emit_calls * 2654435761u; /* (each call's runs are its own: a run's number is only the layout call's) */
     for (int i = 0; i < count; i++) {
         const text_piece* p = &text_pieces[i];
         const pc_ui_text_quad* q = &quads[i];
+        triangle_run = q->run ? (q->run ^ mix) | 1u : 0;
+        glyph_piece = i, glyph_image = p->info.u | p->info.v << 8; /* (the glyph's texels in the game's font page: which letter) */
         primitive_2d = p->is_2d, primitive_cover = p->cover;
         primitive_extend = p->extend, primitive_narrowed = p->narrowed, primitive_anchor = p->anchor;
         primitive_opacity = p->opacity;
@@ -3261,6 +3355,8 @@ static void text_emit(int count, const pc_ui_text_quad* quads)
             text_quad(in->x, in->y, in->x + 12 * in->k, in->y + in->h * in->k, in->u, in->v, in->u + 12,
                 in->v + in->h, 0, p);
     }
+    glyph_piece = -1;
+    triangle_run = 0;
 }
 
 static void text_run_flush(void)
@@ -3340,6 +3436,7 @@ static void text_piece_add(const pc_ui_text_piece_info* info, int sprite, unsign
         pc_ui_text_piece_call(&pc_gpu_command ? pc_gpu_command : NULL, &p->info);
     p->sprite = sprite;
     p->phase = cur_attr.phases ? cur_attr.phase : 0, p->phases = cur_attr.phases;
+    p->info.phase = cur_attr.phases ? (unsigned)(cur_attr.phase | cur_attr.phases << 8) : 0;
     p->has_sub = cur_attr.has_sub, memcpy(p->sub, cur_attr.sub, sizeof p->sub);
     p->rgb = rgb, p->code = code, p->window = window, p->mask_set = mask_set, p->mask_check = mask_check;
     p->is_2d = primitive_2d, p->cover = primitive_cover, p->extend = primitive_extend;
@@ -6698,12 +6795,52 @@ static void overlay_present_gl(const hw_vertex* v, int count, int blend, const f
  * and viewport, GL; into the open rendering, view (view_x, view_y) view_w x
  * view_h of the window image, or of the brightness input with to_view,
  * Vulkan). */
+/* The strings of the text overlay (overlay_triangle.run): each one's leftmost glyph among the triangles the image shows is its reference; the
+ * others are placed on the window's pixels at their distance from it, rounded (the same whole pixels wherever the string is), so the gaps inside a word do not
+ * change as the string moves by a fraction of a pixel (pc_hw_text_overlay; each glyph rounding by itself shifted them by a pixel). */
+typedef struct {
+    uint32_t run;
+    float at, snapped; /* the reference's left edge in window pixels from the view's left, unsnapped and snapped */
+} run_ref;
+#define RUN_REFS 2048
+static run_ref run_ref_table[RUN_REFS];
+static const run_ref* run_refs_find(uint32_t run)
+{
+    for (int probe = 0, s = (int)(run * 2654435761u >> 21); probe < 16; probe++, s = (s + 1) & (RUN_REFS - 1))
+        if (run_ref_table[s].run == run)
+            return &run_ref_table[s];
+        else if (!run_ref_table[s].run)
+            return NULL;
+    return NULL;
+}
+static void run_refs_make(const float rect[4], int view_w, uint32_t drop, float image_t)
+{
+    memset(run_ref_table, 0, sizeof run_ref_table);
+    float sx = (float)view_w / rect[2];
+    for (int i = 0; i < overlay_count; i++) {
+        const overlay_triangle* o = &overlay[i];
+        if (!o->run || (o->v[0].window & drop) || (o->tag && (o->tag & 255) != phase_pick(image_t, o->tag >> 8)))
+            continue;
+        int s = (int)(o->run * 2654435761u >> 21), probe = 0;
+        while (probe < 16 && run_ref_table[s].run && run_ref_table[s].run != o->run)
+            probe++, s = (s + 1) & (RUN_REFS - 1);
+        if (probe == 16)
+            continue; /* (full here) */
+        float at = (fminf(o->v[0].x, fminf(o->v[1].x, o->v[2].x)) - rect[0]) * sx;
+        if (!run_ref_table[s].run || at < run_ref_table[s].at) { /* (the reference is the string's leftmost glyph: the same one whatever the order the glyphs come in) */
+            run_ref_table[s].run = o->run;
+            run_ref_table[s].at = at;
+            run_ref_table[s].snapped = roundf(at);
+        }
+    }
+}
 void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view)
 { PC_HW_METER(text_overlay);
     if (!pc_hw_active || !overlay_count || view_w <= 0 || view_h <= 0 || shown_rect[2] <= 0 || shown_rect[3] <= 0)
         return;
     const int* r = shown_rect;
     float rect[4] = { (float)r[0], (float)r[1], (float)r[2], (float)r[3] };
+    ++overlay_frames;
     uint32_t drop = pc_ui_text == PC_UI_TEXT_FONT ? (pc_ui_text_layout == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_GLYPH | TEXT_TAG_CELL
                                                                                                  : TEXT_TAG_GLYPH | TEXT_TAG_LINE)
                                                   : TEXT_TAG_CELL | TEXT_TAG_LINE;
@@ -6713,6 +6850,7 @@ void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_v
     int memo_res = 0;
     float snap_delta[2] = { 0, 0 };
     float image_t = presenting_replay ? present_blend : 1.0f; /* (the phase list the image shows: the replay's, else the tick's) */
+    run_refs_make(rect, view_w, drop, image_t);
     for (int i = 0; i <= overlay_count; i++) {
         const overlay_triangle* o = i < overlay_count ? &overlay[i] : NULL;
         if (o && (o->box[2] <= r[0] || o->box[0] >= r[0] + r[2] || o->box[3] <= r[1] || o->box[1] >= r[1] + r[3]
@@ -6752,7 +6890,8 @@ void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_v
         }
         if (pc_ui_text_snap && (o->v[0].window & (TEXT_TAG_GLYPH | TEXT_TAG_CELL | TEXT_TAG_LINE))) {
             /* ui_text_snap: a glyph (its quad: this triangle and the next that shares an edge with it) starts on a whole window
-             * pixel, moved by under half of one, so a thin stem is the same wherever the letter falls. */
+             * pixel, moved by under half of one, so a thin stem is the same wherever the letter falls. A string (the glyphs of a run) is snapped as one:
+             * its first glyph's place once, each other glyph at its distance from that, rounded. */
             float sx = (float)view_w / rect[2], sy = (float)view_h / rect[3];
             if (i != snap_pair) {
                 const overlay_triangle* q = i + 1 < overlay_count ? &overlay[i + 1] : NULL;
@@ -6767,11 +6906,27 @@ void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_v
                     y0 = fminf(y0, fminf(q->v[0].y, fminf(q->v[1].y, q->v[2].y)));
                     snap_pair = i + 1;
                 }
-                snap_delta[0] = (roundf((x0 - rect[0]) * sx) / sx + rect[0]) - x0;
+                float at = (x0 - rect[0]) * sx, snapped = roundf(at);
+                const run_ref* ref = o->run ? run_refs_find(o->run) : NULL;
+                if (ref)
+                    snapped = ref->at == at ? ref->snapped : ref->snapped + floorf(at - ref->at + 0.5f + RUN_TIE);
+                snap_delta[0] = (snapped / sx + rect[0]) - x0;
                 snap_delta[1] = (roundf((y0 - rect[1]) * sy) / sy + rect[1]) - y0;
             }
             for (int k = 0; k < 3; k++)
                 v[n + k].x += snap_delta[0], v[n + k].y += snap_delta[1];
+        }
+        if (glyph_log_on && o->glyph.piece >= 0) {
+            uint32_t count = __atomic_load_n(&glyph_log_count, __ATOMIC_RELAXED);
+            if (count < GLYPH_LOG_MAX) {
+                glyph_record* g = &glyph_log[count];
+                float sx = (float)view_w / rect[2], sy = (float)view_h / rect[3];
+                g->path = 1, g->id = o->glyph.call, g->call = overlay_frames, g->vsync = pc_vsync_count(), g->tag = o->v[0].window, g->phase = o->tag;
+                g->piece = o->glyph.piece, g->image = o->glyph.image;
+                g->x = (fminf(v[n].x, fminf(v[n + 1].x, v[n + 2].x)) - rect[0]) * sx, g->y = (fminf(v[n].y, fminf(v[n + 1].y, v[n + 2].y)) - rect[1]) * sy;
+                __atomic_store_n(&glyph_log_count, count + 1, __ATOMIC_RELEASE);
+            } else
+                ++glyph_log_dropped;
         }
         n += 3;
     }

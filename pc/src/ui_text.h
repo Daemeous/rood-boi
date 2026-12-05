@@ -127,6 +127,7 @@ typedef struct {
     int clip[4];       /* its drawing area */
     unsigned string;   /* the printer's string it belongs to (pc_text_glyph; 0: unknown, drawn glyph by glyph) */
     float advance;     /* the printer's advance after it (texels) */
+    unsigned phase;    /* the phase list it belongs to (draw_items.h: phase | phases << 8; 0: the tick's): a list is laid out apart from the others and from the tick's */
 } pc_ui_text_piece_info;
 
 /* The game's text printers (src/, ROOD_PC: vs_battle_printVariableWidthFontChar,
@@ -142,12 +143,17 @@ void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y, in
  * a piece is buffered): info->string and info->advance; 0 when no printer
  * reported it. */
 int pc_ui_text_piece_call(const void* command, pc_ui_text_piece_info* info);
+/* The printer's record of the sprite at command word `from` is the sprite at `to`'s too (draw_items.h: an item copied into a phase list): the copy is set as a
+ * string with its neighbours as the original was. */
+void pc_ui_text_call_copy(const void* from, const void* to);
 typedef struct {
     int image;      /* the glyph's image (pc_ui_text_image_*), -1: draw the original piece */
     float x, y;     /* the quad's top-left on screen (PS1 pixels) */
     float k;        /* screen pixels per image texel */
     int w, h;       /* its image's width and height in texels */
     int row0, row1; /* the image rows it draws: [row0, row1), screen y = y + (row - row0) * k */
+    unsigned run;   /* the string it is set in (a segment of glyphs set together, line layout; 0: none, a glyph in its own cell): gpu_hw.c places the glyphs of a
+                     * run on the target's pixels as one string, so the gaps inside it do not change as it moves */
 } pc_ui_text_quad;
 /* Lay out `count` pieces (in drawing order) as `mode` (PC_UI_TEXT_LAYOUT_*:
  * both are drawn, the option picks one when the frame is drawn); out[i] is

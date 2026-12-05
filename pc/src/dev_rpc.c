@@ -4902,6 +4902,36 @@ static void handle_method(int fd, const char* request)
             return;
         }
         reply(fd, id, out);
+    } else if (!strcmp(method, "text_glyphs")) {
+        /* {start: true} clears the log and records, {start: false} stops it; {offset, limit} pages the records (gpu_hw.c glyph_record):
+         * [layout call, game vsync, layout (tag >> 29: 1 glyph, 2 cell, 4 line), phase list (phase | phases << 8), piece, glyph image,
+         * x, y] of each laid-out glyph's quad drawn into the target, x and y in target pixels as the batch holds them. */
+        extern int pc_hw_text_glyphs(int) __attribute__((weak));
+        extern int pc_hw_text_glyph_at(int, double*) __attribute__((weak));
+        if (!pc_hw_text_glyphs) {
+            fail(fd, id, -32000, "no renderer");
+            return;
+        }
+        int flag = 0;
+        long long offset = 0, limit = 2000;
+        if (params && bool_value(member(params, "start"), &flag))
+            pc_hw_text_glyphs(flag);
+        number_value(params ? member(params, "offset") : NULL, &offset);
+        number_value(params ? member(params, "limit") : NULL, &limit);
+        char* out = malloc(256 * 1024);
+        if (!out) {
+            fail(fd, id, -32000, "out of memory");
+            return;
+        }
+        int used = snprintf(out, 256 * 1024, "{\"offset\":%lld,\"glyphs\":[", offset), got = 0;
+        double v[10];
+        while (got < limit && used < 256 * 1024 - 200 && pc_hw_text_glyph_at((int)(offset + got), v)) {
+            used += snprintf(out + used, 256 * 1024 - used, "%s[%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.4f,%.4f,%.0f,%.0f]", got ? "," : "", v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]);
+            got++;
+        }
+        snprintf(out + used, 256 * 1024 - used, "],\"next_offset\":%lld,\"done\":%d}", offset + got, !pc_hw_text_glyph_at((int)(offset + got), v));
+        reply(fd, id, out);
+        free(out);
     } else if (!strcmp(method, "present_dump")) {
         /* The next presented window image (as displayed) to a PPM. */
         extern char pc_present_capture[400] __attribute__((weak));

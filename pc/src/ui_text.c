@@ -1607,6 +1607,17 @@ int pc_ui_text_piece_call(const void* command, pc_ui_text_piece_info* info)
     return 1;
 }
 
+void pc_ui_text_call_copy(const void* from, const void* to)
+{
+    const text_call* c = from ? call_slot(from, 0) : NULL;
+    if (!c || !to || call_now() - c->stamp > CALL_AGE)
+        return;
+    text_call copy = *c;
+    text_call* d = call_slot(to, 1);
+    copy.command = to, copy.stamp = call_now();
+    *d = copy;
+}
+
 int pc_ui_text_piece(pc_tex_view view, unsigned tpage, unsigned clut, int u, int v, int w, int h)
 {
     glyph_info g;
@@ -1694,6 +1705,8 @@ typedef struct {
     float sx;          /* its horizontal scale as laid out (PS1 pixels per field pixel) */
     int image;
     int seg;           /* its segment in the line (set_pens; 0: placed in its own cell) */
+    unsigned phase;    /* its phase list (pc_ui_text_piece_info.phase) */
+    unsigned run;      /* its segment's number in the layout call (the line's first glyph's place in the order, and seg; 0: none): pc_ui_text_quad.run */
     int column;        /* it starts a column of a list (mark_columns): a segment starts here */
 } run_glyph;
 static run_glyph run[RUN_GLYPHS];
@@ -1834,6 +1847,8 @@ static int glyph_order(const void* a, const void* b)
     const run_glyph *p = &run[*(const int*)a], *q = &run[*(const int*)b];
     if (p->m.g.style != q->m.g.style)
         return p->m.g.style - q->m.g.style;
+    if (p->phase != q->phase)
+        return p->phase < q->phase ? -1 : 1;
     if (p->k != q->k)
         return p->k < q->k ? -1 : 1;
     if (p->top != q->top)
@@ -2036,6 +2051,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
     for (int i = 0; i < count; i++) {
         const pc_ui_text_piece_info* p = &pieces[i];
         out[i].image = -1;
+        out[i].run = 0;
         of_piece[i & 4095] = -1;
         glyph_info g;
         if (i >= 4096 || !identify(p->tpage, p->clut, p->u, p->v, p->u + 11, p->v + p->h - 1, &g))
@@ -2044,7 +2060,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
         int found = -1;
         for (int k = last >= 0 ? last : glyphs - 1, n = 0; n < glyphs; n++, k = k ? k - 1 : glyphs - 1) {
             const run_glyph* r = &run[k];
-            if (r->x == p->x && r->top == top && r->k == p->k && r->m.g.box_u == g.box_u && r->m.g.box_v == g.box_v
+            if (r->phase == p->phase && r->x == p->x && r->top == top && r->k == p->k && r->m.g.box_u == g.box_u && r->m.g.box_v == g.box_v
                 && r->m.g.style == g.style && r->clut == p->clut && r->tpage == p->tpage
                 && !memcmp(r->clip, p->clip, sizeof r->clip)) {
                 found = k;
@@ -2057,7 +2073,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
             run_glyph* r = &run[glyphs];
             memset(r, 0, sizeof *r);
             r->ok = metrics(view, p->tpage, p->clut, g.box_u, g.box_v, 12, &r->m);
-            r->x = p->x, r->top = top, r->k = p->k, r->tpage = p->tpage, r->clut = p->clut;
+            r->x = p->x, r->top = top, r->k = p->k, r->tpage = p->tpage, r->clut = p->clut, r->phase = p->phase;
             r->string = p->string, r->advance = p->advance;
             r->m.g = g; /* (identity even when the metrics failed) */
             memcpy(r->clip, p->clip, sizeof r->clip);
@@ -2081,7 +2097,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
     for (int a = 0; a < glyphs;) {
         int b = a + 1;
         const run_glyph* first = &run[order[a]];
-        while (b < glyphs && run[order[b]].m.g.style == first->m.g.style && run[order[b]].top == first->top
+        while (b < glyphs && run[order[b]].m.g.style == first->m.g.style && run[order[b]].phase == first->phase && run[order[b]].top == first->top
             && run[order[b]].k == first->k && !memcmp(run[order[b]].clip, first->clip, sizeof first->clip))
             ++b;
         const pc_ui_text_style* st = &pc_ui_text_styles[first->m.g.style];
@@ -2128,6 +2144,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
             im->hi = m->hi < 1 ? 1 : m->hi;
             if (im->w <= 0 || im->w > 255)
                 continue;
+            r->run = mode == PC_UI_TEXT_LAYOUT_LINE && r->seg ? ((unsigned)a << 12 | (unsigned)r->seg) + 1 : 0;
             r->image = image_count++;
             if (reported && report_count < REPORT_GLYPHS) {
                 report_glyph* e = &report[report_count++];
@@ -2155,6 +2172,7 @@ void pc_ui_text_layout_run(pc_tex_view view, const pc_ui_text_piece_info* pieces
         const text_image* im = &images[r->image];
         pc_ui_text_quad* q = &out[i];
         q->image = r->image;
+        q->run = r->run;
         q->k = r->k;
         q->x = r->pen - im->left * r->k;
         q->y = pieces[i].y;

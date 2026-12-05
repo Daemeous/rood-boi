@@ -15,7 +15,9 @@ Scenes: the hand (command list, Abilities, Items, Status, Options, quick list, C
 - the images between differ only inside the piece's box (the hand's path: a game-pixel box a little larger than its move);
 - the piece changes on most image pairs while it moves (the display's rate), and in the game's own run only at its frames;
 - the shipped plugins off (ROOD_PLUGINS_SHIPPED nothing: the game draws the menu itself) shows no in-between picture;
-- interpolation off (one image a field): every whole image is the same with interp_ui_menus 1 and 0.
+- interpolation off (one image a field): every whole image is the same with interp_ui_menus 1 and 0;
+- (--glyph-gaps; with every scene) rows sliding in and out, render thread 0 and 2, at 1760x1216 and 1280x960: the gaps between the glyphs of a string
+  (RPC text_glyphs: where each glyph's quad is drawn into the target, per layout call and phase list) are the same on every image while it moves.
 
 --pics DIR keeps the images of each scene (the burst around the move, the menus-1 run, and a contact strip of the piece): game imagery, keep it
 out of git. SKIP (77) without the pinned test card."""
@@ -302,6 +304,103 @@ def run_scene(scene, out, card, hz, pics, wide=False, extras=False):
         check(off_state == on_state, f"{label}: interpolation off: the game's memory is the same too")
 
 
+# ---- the gaps inside a string stay while it moves (ui_text: a string is laid out as one run; each image's glyph places come from the RPC text_glyphs) ----
+GLYPH_SCENES = ("rows_options_in", "rows_abilities_out")  # rows slide in, rows slide out
+GLYPH_SETUPS = (("2", "1760x1216", "ui_text font;widescreen 1"), ("0", "1760x1216", "ui_text font;widescreen 1"),
+                ("2", "1280x960", "ui_text font"), ("0", "1280x960", "ui_text font"),
+                ("2", "1760x1216", "ui_text font;widescreen 1;ui_text_overlay off"))  # (render_thread, window, settings; the last: the text drawn into the target)
+STRING_BREAK = 60.0  # pixels (target or window): a glyph further from the one before is another string
+SAME = 0.01  # target pixels: two gaps this close are the same
+
+
+def glyph_log(card, hz, scene, thread, window, settings):
+    """The glyph places (target pixels) of every laid-out string drawn while `scene` plays: [(call, vsync, phase, piece, x, y)] of the shown layout."""
+    keep = {k: os.environ.get(k) for k in ("PRESENT_STEPS_SETTINGS", "ROOD_WINDOW", "ROOD_SCALE")}
+    os.environ["PRESENT_STEPS_SETTINGS"] = f"render_thread {thread};{settings}"
+    os.environ["ROOD_WINDOW"] = window
+    os.environ["ROOD_SCALE"] = "4"
+    try:
+        setup, act = SCENES[scene][:2]
+        r = PS.Run(pathlib.Path("pc/build/menu_present").resolve(), card, hz, True, settings="interp_ui_menus 1\ninterp_ui_fades 0\n",
+                   tag=f"glyphs_{scene}_{thread}_{window}")
+        try:
+            g = r.g
+            setup(g)
+            g.call("text_glyphs", start=True)
+            PS.burst(g, "glyphs", SCENES[scene][3]["count"], lambda: act(g), r.dir)
+            g.call("text_glyphs", start=False)
+            records, offset = [], 0
+            while True:
+                page = g.call("text_glyphs", offset=offset, limit=2000)
+                records += page["glyphs"]
+                if page["done"]:
+                    break
+                offset = page["next_offset"]
+            return records
+        finally:
+            r.close()
+    finally:
+        for k, v in keep.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+
+
+def string_gaps(records):
+    """{(path, row): {(letters, gaps): images}}: the strings of the log (a chain of glyphs on one row of one image, none further than STRING_BREAK from
+    the one before; one drawn into the target (path 0) or held for the window (path 1)), with their letters, the distances between their glyphs' left
+    edges (None for a glyph off the grid's whole pixels) and how many images drew them."""
+    quads = {}
+    for call, vsync, layout, phase, piece, image, x, y, path, ident in records:
+        q = quads.setdefault((path, call, phase, ident, piece), [x, y, image])
+        q[0] = min(q[0], x)
+    chains = {}
+    for (path, call, phase, ident, piece), (x, y, image) in sorted(quads.items(), key=lambda kv: (kv[0][:3], round(kv[1][1] / 2), kv[1][0])):  # (the pieces come in any order: by row, left to right)
+        chain = chains.setdefault((path, call, phase), [])
+        if chain and abs(chain[-1][-1][2] - y) < 0.5 and 0 < x - chain[-1][-1][1] <= STRING_BREAK:
+            chain[-1].append((piece, x, y, image))
+        else:
+            chain.append([(piece, x, y, image)])
+    seen = {}
+    for (path, call, phase), chain in chains.items():
+        for string in chain:
+            if len(string) < 3:
+                continue
+            letters = tuple(g[3] for g in string)
+            whole = all(abs(g[1] - round(g[1])) <= SAME for g in string)  # (every glyph on a whole pixel of the grid it is drawn on)
+            gaps = tuple(round(b[1] - a[1], 2) for a, b in zip(string, string[1:])) if whole else None
+            row = seen.setdefault((path, round(string[0][2] / 2)), {})
+            row[(letters, gaps)] = row.get((letters, gaps), 0) + 1
+    return seen
+
+
+def changing(seen):
+    """The strings (path, row, letters) whose glyphs are not at the same distances on every image: two sightings of one string (a row sliding in or out
+    shows the first glyphs of it only, so one's letters may begin the other's) with gaps that differ by more than SAME, or a glyph off the grid's pixels."""
+    bad = set()
+    for (path, row), sightings in seen.items():
+        for (la, ga), (lb, gb) in ((a, b) for a in sightings for b in sightings):
+            if ga is None:
+                bad.add((path, row, la))
+            elif gb is not None and la != lb and lb[:len(la)] == la or (la == lb and ga != gb and gb is not None):
+                if max([abs(x - y) for x, y in zip(ga, gb)] or [0]) > SAME:
+                    bad.add((path, row, la)), bad.add((path, row, lb))
+    return bad
+
+
+def check_glyph_gaps(card, hz):
+    for scene in GLYPH_SCENES:
+        for thread, window, settings in GLYPH_SETUPS:
+            label = f"{scene}, render_thread {thread}, {window}"
+            seen = string_gaps(glyph_log(card, hz, scene, thread, window, settings))
+            strings = {(path, row, letters) for (path, row), sightings in seen.items() for letters, _ in sightings}
+            drawn = sum(n for sightings in seen.values() for n in sightings.values())
+            bad = changing(seen)
+            paths = sorted({path for path, _, _ in strings})
+            print(f"  {label}: {len(strings)} strings (drawn {'into the target' if paths == [0] else 'for the window' if paths == [1] else 'both ways'}), "
+                  f"seen {drawn} times, {len(bad)} with gaps that change", flush=True)
+            check(len(strings) >= 10 and drawn >= 200, f"{label}: the slide's strings were found ({len(strings)}, seen {drawn} times)")
+            check(not bad, f"{label}: the gaps between a string's glyphs are the same on every image while it moves ({len(bad)} of {len(strings)} strings change)")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(D.default_card()))
@@ -310,6 +409,7 @@ def main():
     parser.add_argument("--hz", type=float, default=144.0)
     parser.add_argument("--scenes", default=",".join(SCENES))
     parser.add_argument("--wide", action="store_true", help="also 16:9")
+    parser.add_argument("--glyph-gaps", action="store_true", help="only the check of the gaps between glyphs while rows slide")
     parser.add_argument("--extras", action="store_true", help="the plugins-off and interpolation-off runs of each scene")
     args = parser.parse_args()
     if not pathlib.Path(args.card).exists():
@@ -317,10 +417,16 @@ def main():
         return 77
     out = (pathlib.Path(args.out) if args.out else pathlib.Path("pc/build/menu_present")).resolve() / "menu_present"
     out.mkdir(parents=True, exist_ok=True)
+    if args.glyph_gaps:
+        check_glyph_gaps(args.card, args.hz)
+        print("FAIL" if failures else "PASS", flush=True)
+        return 1 if failures else 0
     for scene in args.scenes.split(","):
         run_scene(scene, out, args.card, args.hz, args.pics, extras=args.extras)
         if args.wide:
             run_scene(scene, out, args.card, args.hz, args.pics, wide=True)
+    if args.scenes == ",".join(SCENES):
+        check_glyph_gaps(args.card, args.hz)
     print("FAIL" if failures else "PASS", flush=True)
     return 1 if failures else 0
 

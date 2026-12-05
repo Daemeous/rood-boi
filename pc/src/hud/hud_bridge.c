@@ -2087,7 +2087,7 @@ void pc_classic_text_char(int glyph, int x, int y)
     g = text_glyphs[text_glyph_count++];
     g[0] = glyph, g[1] = vs_battle_fontBank, g[2] = D_800F4CB8, g[3] = x, g[4] = y, g[5] = _fontBrightness;
 }
-int pc_classic_text_muted(void) { return shadowing; } /* (the parity gate's copies: not ui_text's) */
+int pc_classic_text_muted(void) { return shadowing && !phase_list; } /* (the parity gate's copies: not ui_text's; a phase list's text is, so it is set as a string like the tick's) */
 int pc_hud_box_text_glyphs(const int** out)
 {
     *out = &text_glyphs[0][0];
