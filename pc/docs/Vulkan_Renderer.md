@@ -276,6 +276,12 @@ Passes (compute):
    nearest strict history, kept only where the signature matches;
    visibility and glow light touched by a moving blocker (now or in the
    history) keep a short history (`pc_shadow_motion_history`, 6 frames);
+   the visibility's history is also held to the mean +- `pc_shadow_motion_clip`
+   (setting `shadow_motion_clip`, 2) standard deviations of this frame's
+   visibility around the pixel on the same surface, because the blocker bit
+   is set only where a ray of this frame hit a mover, which a penumbra's far
+   side rarely does: its 48 frames of history trailed the shadow for a
+   hundred frames (pc/tests/studio_ghost_smoke.py);
    second moments of indirect luminance, visibility and glow luminance
    give each signal's variance (short histories count as uncertain).
 5. **Filter** (`rt_atrous.comp`): four a-trous iterations (3x3 at steps 1,

@@ -68,7 +68,7 @@ extern int pc_gl_inset[4];
 extern int pc_gi_cache, pc_gi_cache_size, pc_gi_cache_bounces, pc_gi_cache_history, pc_gi_cache_evict, pc_gi_cache_settle, pc_gi_cache_min, pc_gi_cache_filter;
 extern float pc_gi_cache_cell, pc_gi_cache_lod, pc_gi_cache_update, pc_gi_cache_jitter, pc_gi_cache_refresh;
 extern int pc_gi_progressive, pc_baked_shadows, pc_fog_steps, pc_gi_bounces, pc_gi_denoise, pc_gi_rays, pc_gi_trace_debug, pc_glow_shadows, pc_nrd_glow, pc_nrd_max_frames, pc_probe_budget, pc_probe_rays, pc_probe_show, pc_shadow_samples, pc_fog_volume_render, pc_fog_volume_shadows, pc_fog_volume_steps, pc_haze_cell, pc_reflection_bounces, pc_gi_method, pc_haze_quality, pc_lights_enabled, pc_particles_untraced;
-extern float pc_baked_ambient, pc_contact_radius, pc_emitter_light, pc_fog_glow, pc_gi_baked_bounce, pc_gi_resolution, pc_haze_history, pc_probe_hysteresis, pc_probe_normal_bias, pc_probe_spacing, pc_probe_view_bias, pc_shadow_history, pc_shadow_motion_history, pc_fog_volume_history, pc_fog_volume_resolution;
+extern float pc_baked_ambient, pc_contact_radius, pc_emitter_light, pc_fog_glow, pc_gi_baked_bounce, pc_gi_resolution, pc_haze_history, pc_probe_hysteresis, pc_probe_normal_bias, pc_probe_spacing, pc_probe_view_bias, pc_shadow_history, pc_shadow_motion_history, pc_shadow_motion_clip, pc_fog_volume_history, pc_fog_volume_resolution;
 
 pc_present_header pc_present_header_slots[PC_HEADER_SLOTS] __attribute__((section(".data.rood_host")));
 pc_present_header* pc_present_header_cur = &pc_present_header_slots[0];

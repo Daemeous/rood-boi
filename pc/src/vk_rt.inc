@@ -38,6 +38,10 @@ int pc_nrd_max_frames = 30; /* RELAX's maximum accumulated frames */
 float pc_haze_history = 0.04f; /* weight of each new froxel sample while still (temporal blend; more while the camera moves) */
 /* Frames of shadow history where a moving blocker touches the visibility. */
 float pc_shadow_motion_history = 6.0f;
+/* The visibility's history is held to the current frame's neighbourhood: its mean plus or minus this many standard deviations (rt_temporal.comp), so a
+ * shadow that moved on leaves no trail in the lit or umbra interior, where the neighbourhood is certain, while the penumbra, which is noise, keeps its
+ * history. 0: no clip. */
+float pc_shadow_motion_clip = 2.0f;
 /* Custom index bit of mover instances (their triangles are in the mover buffer). */
 #define VRT_MOVER_BIT (1u << 23)
 #define VRT_MAX_MOVERS 256
@@ -138,6 +142,7 @@ typedef struct {
 typedef struct {
     float previous_to_image[16];
     float params[4];
+    float clip[4]; /* x: the moving-shadow clip (pc_shadow_motion_clip) */
 } vrt_temporal_ubo;
 
 static VkPipelineLayout vrt_layout(VkDescriptorSetLayout set, uint32_t push)
@@ -1410,7 +1415,7 @@ static void vrt_run(const float to_image[16], const float eye[3], float footprin
         float phase = pc_present_phase;
         int accumulation[6] = { pc_ph()->gi_denoise, pc_ph()->nrd_max_frames, pc_ph()->nrd_glow, vrt.size[0], vrt.size[1],
             (int)pc_hw_history_cut };
-        float history[3] = { pc_ph()->shadow_history, pc_ph()->shadow_motion_history, footprint };
+        float history[4] = { pc_ph()->shadow_history, pc_ph()->shadow_motion_history, footprint, pc_ph()->shadow_motion_clip };
         unsigned signature = 2166136261u, vsync = pc_ph()->vsync_count; /* (the frame as requested: the game thread runs on) */
         signature = vrt_hash(signature, u, sizeof *u);
         signature = vrt_hash(signature, vrt_lights_slice.data, (size_t)vrt_light_count * sizeof(pc_light_gpu)); /* (the lights in it: the slice holds one more than none) */
@@ -1447,6 +1452,8 @@ static void vrt_run(const float to_image[16], const float eye[3], float footprin
     t->params[1] = progressive ? (float)prog : pc_ph()->gi_denoise ? pc_ph()->shadow_history : 1.0f;
     t->params[2] = (float)vrt.history_valid;
     t->params[3] = progressive ? (float)prog : pc_ph()->gi_denoise ? fminf(pc_ph()->shadow_motion_history, t->params[1]) : 1.0f;
+    memset(t->clip, 0, sizeof t->clip);
+    t->clip[0] = progressive || !pc_ph()->gi_denoise ? 0.0f : pc_ph()->shadow_motion_clip;
     vk_descriptors_buffer(&d, 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, tubo.buffer, tubo.offset, sizeof *t);
     int old_moments = VRT_MOMENTS_A + vrt.history_current, out_moments = VRT_MOMENTS_A + (vrt.history_current ^ 1);
     int temporal_images[16] = { RAW, POSITION, NORMAL, out, RAW_EXTRA, out_extra, SIGNATURE, old, POSITION_OLD,

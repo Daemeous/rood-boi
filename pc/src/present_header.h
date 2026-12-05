@@ -104,6 +104,7 @@
     X(probe_view_bias, pc_probe_view_bias) \
     X(shadow_history, pc_shadow_history) \
     X(shadow_motion_history, pc_shadow_motion_history) \
+    X(shadow_motion_clip, pc_shadow_motion_clip) \
     X(fog_volume_history, pc_fog_volume_history) \
     X(fog_volume_resolution, pc_fog_volume_resolution)
 #ifdef __cplusplus

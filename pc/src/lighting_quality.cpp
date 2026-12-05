@@ -53,7 +53,7 @@ int pc_gi_denoiser_active(void) __attribute__((weak));
 /* The probe GI (gi_method probes) reports itself through this. */
 int pc_probe_gi_available(void) __attribute__((weak));
 void pc_probe_panel(void) __attribute__((weak)); /* probe_overlay.cpp: the probe field's settings */
-extern float pc_shadow_motion_history __attribute__((weak)), pc_haze_history __attribute__((weak));
+extern float pc_shadow_motion_history __attribute__((weak)), pc_shadow_motion_clip __attribute__((weak)), pc_haze_history __attribute__((weak));
 int pc_aa_msaa_max(void) __attribute__((weak)); /* gpu_hw.c: the most MSAA samples this backend runs */
 extern int pc_hw_scale;
 extern int pc_gl_view[4], pc_gl_display[4]; /* the game image in the window, the display area it shows */
@@ -1036,6 +1036,8 @@ extern "C" void pc_lighting_panel(void)
         ImGui::SliderFloat("Shadow history", &pc_shadow_history, 1, 128, "%.0f frames");
         if (c.vulkan && &pc_shadow_motion_history)
             ImGui::SliderFloat("Moving-shadow history", &pc_shadow_motion_history, 1, 32, "%.0f frames");
+        if (c.vulkan && &pc_shadow_motion_clip)
+            ImGui::SliderFloat("Moving-shadow clip", &pc_shadow_motion_clip, 0, 4, pc_shadow_motion_clip > 0 ? "%.1f sigma" : "off");
     }
     if (!c.traced)
         ImGui::BeginDisabled();

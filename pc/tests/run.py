@@ -804,7 +804,13 @@ def suites(args, mode="egl"):
                       "more in the shape of its light than on neutral, and on three_point; the key's shadow is on the floor; the lights go round with the turntable's "
                       "light angle; the pointer light (RPC studio pointer_light) lights the model near it, follows the pointer to the other side and is gone when off",
                  sources=[TESTS / "studio_lights_smoke.py", ROOT / "pc/src/studio.cpp", ROOT / "pc/src/studio.h", ROOT / "pc/src/lights.cpp",
-                          ROOT / "pc/assets/studio/studio.json", ROOT / "pc/assets/materials/paint-presets.json"])]
+                          ROOT / "pc/assets/studio/studio.json", ROOT / "pc/assets/materials/paint-presets.json"]),
+              Suite("studio_ghost_smoke", [PY, str(TESTS / "studio_ghost_smoke.py")], 900,
+                 note="the studio's shadow of a moving model leaves no trail: the Arbalest turned by the turntable at a fixed step, each presented image matched to the "
+                      "converged picture of its angle; the lit floor far from the true shadow is no darker than 4 levels in more than a few pixels with the "
+                      "visibility's history clipped to the neighbourhood (shadow_motion_clip), the trail is there with the clip off (the measurement sees it), and a "
+                      "still shadow is unchanged by the clip",
+                 sources=[TESTS / "studio_ghost_smoke.py", ROOT / "pc/shaders/vulkan/rt_temporal.comp", ROOT / "pc/src/vk_rt.inc", ROOT / "pc/src/studio.cpp"])]
           if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
         *([Suite("studio_orient_smoke", [PY, str(TESTS / "studio_orient_smoke.py")], 600,
                  note="the model's orientation in rood-studio: shields carry the group shield (list, state), a shield summons with the group's default, RPC orient "
@@ -1391,7 +1397,7 @@ CHECKPOINT_SUITES = {
 # those: in a full run the capped ones form a queue of their own (their
 # summed time / --heavy-jobs is a floor for the run's wall time).
 HEAVY_SUITES = {
-    "rood_studio_smoke", "studio_lights_smoke", "studio_orient_smoke", "material_agent_hints_smoke",
+    "rood_studio_smoke", "studio_lights_smoke", "studio_ghost_smoke", "studio_orient_smoke", "material_agent_hints_smoke",
     "glow_stability_smoke", "save_point_glow_smoke", "probe_gi_smoke", "gi_smoke", "gi_repeat_smoke", "gi_lag_smoke", "nrd_smoke",
     "rt_camera_smoke", "vk_validation_menu_smoke", "aa_flip_smoke", "studio_smoke", "studio_locate_smoke", "open_in_studio_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
 }

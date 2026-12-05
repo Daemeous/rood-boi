@@ -20,7 +20,7 @@ extern int pc_gl_filter, pc_gl_aspect, pc_gte_widescreen, pc_hw_perspective, pc_
 int pc_hw_set_scale(int scale);
 extern int pc_gi_enabled, pc_rt_shadows, pc_baked_shadows, pc_shadow_samples, pc_gi_bounces, pc_gi_rays,
     pc_fog_steps, pc_gi_denoise, pc_baked_estimate, pc_glow_shadows;
-extern float pc_shadow_history, pc_gi_resolution;
+extern float pc_shadow_history, pc_shadow_motion_clip, pc_gi_resolution;
 extern int pc_lights_enabled;
 extern float pc_shadow_softness, pc_normal_smoothing;
 extern int pc_drop_shadow_mode __attribute__((weak)); // battle builds (actor_shadow.c)
@@ -408,6 +408,7 @@ const Entry entries[] = {
     F("native_actor_window", pc_native_actor_window),
     I("baked_estimate", pc_baked_estimate),
     F("shadow_history", pc_shadow_history),
+    F("shadow_motion_clip", pc_shadow_motion_clip),
     I("haze_steps", pc_fog_steps),
     /* Probe GI's own settings (probe_gi.h; gi_method, probe_spacing and probe_rays are lighting quality keys). */
     F("probe_hysteresis", pc_probe_hysteresis),
