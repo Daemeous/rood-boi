@@ -29,6 +29,7 @@ ask() {  # <question>: y or n
     local a
     while true; do
         read -r -p "$1 [Y/N] " a || { printf '\nStopped before building.\n' >&2; exit 1; }
+        [ -t 0 ] || printf '%s\n' "$a" >&2  # answers from a file: each question on its own line
         case "${a,,}" in y*) echo y; return ;; n*) echo n; return ;; esac
     done
 }
