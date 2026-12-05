@@ -48,7 +48,7 @@ path exists next to the PS1 one), **native**.
 | T10 | Overlays: fixed RAM slots, statics reset on load, entry by long jump | Nothing directly (loading screens exist because of it) | PS1 | large | T9, T12 |
 | T11 | The build still links the PS1 symbol map and reads the original executable | Nothing directly | PS1 | large | T13, T15 |
 | T12 | 2 MB fixed RAM at `0x80000000`, a 970 KB game heap, a stack below 2 GB | Hard limits; nothing can grow | partly: the 2 MB RAM block is gone (S9 step 6); the fixed heap remains | very large | T13 |
-| T13 | 4-byte "guest pointers" and PS1-layout structs | Nothing directly | mostly native: guest pointers 0; `byte_offset_access` 346 left | very large | none |
+| T13 | 4-byte "guest pointers" and PS1-layout structs | Nothing directly | mostly native: guest pointers 0; `byte_offset_access` 344 left | very large | none |
 | T14 | The 1 KB scratchpad used as shared game memory | Nothing directly | native (scratchpad 0) | large | T13 |
 | T15 | Globals at PS1 addresses; code named after addresses; raw memory in Zig | Nothing directly | partly: PS1 addresses 0; names and Zig raw memory left | very large | T13 |
 | T16 | The SDK/BIOS layer is hand-written and covers only what this game calls | Nothing directly (crashes with a message on anything uncovered) | partly | medium | T9, T20 |
@@ -59,6 +59,7 @@ path exists next to the PS1 one), **native**.
 | T21 | Movies: PS1 STR video, decoded on the host by the PS1's arithmetic, shown as a host picture | 15-year-old video quality | partly | small | T9 |
 | T22 | Saves through the BIOS memory-card calls (the game's screens still see a card) | Saves look like memory cards (and move between emulators) | partly: native save files, card images imported once and exportable; setting native_saves 0 gives card files | small | T13 |
 | T23 | Threading: the game, the renderer's CPU side, the SPU and the RPC share one thread | Anything slow anywhere costs a game frame | PS1 | part of T1 | T1, T7 |
+| T24 | Effects, weather and the sky built by game code as screen-space draw items (one per polygon), from projected control points | Effects, weather and the sky cannot move with a free camera or be drawn at the display rate | partly: the sky is native (one item; the renderer builds the polygons, 2026-12-05); weather and the effect plugins remain (census: `plans/2026-12-05-t24-effects.md`) | large | T4, T8 |
 
 ## T1. The game's loop blocks in `VSync`; the host runs inside it
 

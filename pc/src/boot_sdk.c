@@ -389,7 +389,7 @@ extern int pc_live_camera_active(void) __attribute__((weak));
  * drawing area is filled magenta in the hardware target only (VRAM and the
  * game are untouched), so pixels a frame does not draw show magenta instead
  * of the picture drawn there two frames before. The field redraws its whole
- * screen every frame (the background sphere, pc_background_packets, then
+ * screen every frame (the background sky, drawn by the renderer from the game's sky state, then
  * the set): any magenta there is a hole (widescreen_undrawn_smoke.py).
  * Screens that draw over a held picture (menus) show magenta by design. */
 int pc_undrawn_debug = -1;
@@ -815,83 +815,9 @@ void pc_scaled_room_transform(
 void vs_render_buildScaleCompensatedRoomView(VECTOR* position, VECTOR* angles, MATRIX* result);
 
 
-/* 2EA3C.s background mesh: 34 packed vertices, then 64 indexed G3 triangles.
- * These coordinates are transformed without perspective, as in the original.
- *
- * It is the field's only clear: a gradient sphere about the camera (radius
- * ~410 screen pixels, so it covers the whole screen) drawn as 2D behind
- * everything; the game never clears the frame buffer (PutDrawEnv isbg 0).
- * Widescreen (port): its triangles are kept as far past the 4:3 sides as the
- * 16:9 view reaches and drawn as 2D of the 3D view (PC_ANCHOR_SCENE:
- * compressed like the narrowed 3D, clipped to the whole view). Before, they
- * were culled at the 4:3 sides and drawn compressed into the middle (or, the
- * ones reaching past the top or bottom, uncompressed as screen effects), so
- * parts of the view, mostly its sides, were never drawn where no set
- * reaches: they kept the picture drawn there two frames before, which
- * smeared as the camera moved ("trails"). 4:3 is unchanged. */
-unsigned* pc_background_packets(
-    unsigned* mesh, unsigned* packet, unsigned* ot, int transformed[34][4], const vs_gte_view* camera)
-{
-    vs_gte_view view = *camera;
-    int margin = PC_WIDESCREEN_MARGIN;
-    /* The sphere is about the eye: vs_field_drawRoomBackground places it at the game
-     * camera's position through the view matrix, which leaves no
-     * translation for the game's camera. The free camera's view matrix is
-     * built from its own eye (vs_render_buildCameraViewMatrix's hook), so that left the sky
-     * offset by the two eyes' distance, off the screen (black where the sky
-     * belongs): about the free camera's eye instead, as the game's is. */
-    if (pc_live_camera_active && pc_live_camera_active())
-        view.t[0] = view.t[1] = view.t[2] = 0;
-    for (int i = 0; i < 34; ++i) {
-        SVECTOR vector = { (short)mesh[0], (short)(mesh[0] >> 16), (short)mesh[1], 0 };
-        vs_gte_result r = vs_gte_transform(&view, &vector);
-        transformed[i][0] = r.mac[1];
-        transformed[i][1] = r.mac[2];
-        transformed[i][2] = r.mac[3];
-        transformed[i][3] = mesh[2];
-        mesh += 3;
-    }
-    /* The triangles as draw items in one run, placed at the table entry by a marker (a later one draws first, as a packet
-     * linked at the head did). */
-    int first_item = pc_frame_count();
-    for (int i = 0; i < 64; ++i) {
-        unsigned indices = mesh[i];
-        int* v[3];
-        int x[3], y[3];
-        for (int j = 0; j < 3; ++j) {
-            unsigned index = (indices >> (j * 8)) & 255;
-            if (index >= 34)
-                pc_unimplemented("background vertex index");
-            v[j] = transformed[index];
-            x[j] = v[j][0] + 160;
-            y[j] = v[j][1] + 120;
-        }
-        if (v[0][2] <= 0 && v[1][2] <= 0 && v[2][2] <= 0)
-            continue;
-        if ((x[0] < -margin && x[1] < -margin && x[2] < -margin)
-            || (x[0] >= 320 + margin && x[1] >= 320 + margin && x[2] >= 320 + margin)
-            || (y[0] < 0 && y[1] < 0 && y[2] < 0)
-            || (y[0] >= 224 && y[1] >= 224 && y[2] >= 224))
-            continue;
-        pc_item* item = pc_frame_add(PC_ITEM_POLY, 0);
-        if (!item)
-            break;
-        item->verts = 3, item->flags = PC_ITEM_SHADED, item->mode = PC_ITEM_INHERIT;
-        for (int j = 0; j < 3; ++j) {
-            item->x[j] = (short)x[j], item->y[j] = (short)y[j];
-            item->rgb[j][0] = (unsigned char)v[j][3], item->rgb[j][1] = (unsigned char)(v[j][3] >> 8),
-            item->rgb[j][2] = (unsigned char)(v[j][3] >> 16);
-        }
-    }
-    int count = pc_frame_count() - first_item;
-    if (count > 0) {
-        packet = pc_frame_place(first_item, count, ot, packet);
-        if (pc_gte_widescreen)
-            pc_frame_anchor(first_item, first_item + count, PC_ANCHOR_SCENE);
-    }
-    return packet;
-}
-void vs_render_drawSkyDome(void* mesh, const vs_gte_view* camera);
+/* The room's sky is the renderer's (draw_items.c, sky_native.inc): the game hands over which sky and its colours. The gradient sphere
+ * was here: 34 packed vertices and 64 indexed G3 triangles transformed without perspective, drawn as 2D behind everything (the field's
+ * only clear; the game never clears the frame buffer, PutDrawEnv isbg 0). Its mesh is now data (pc/assets/environment/sky_dome.txt). */
 
 void vs_render_updateRoomGroupTransforms(void* geometry);
 

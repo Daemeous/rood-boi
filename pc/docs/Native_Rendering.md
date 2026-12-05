@@ -971,7 +971,7 @@ free camera never change; the ray-traced scene already holds every group, so
 lighting is as it was.
 
 **The sky.** The field's only clear is the background sphere
-(`pc_background_packets`, `boot_sdk.c`): a gradient about the eye (Rue
+(a `PC_ITEM_SKY` item since T24: the game hands over the colours and the view, `sky_native.inc` in `draw_items.c` builds the triangles): a gradient about the eye (Rue
 Vermillion: light blue at the zenith, black below the horizon), placed by
 `vs_field_drawRoomBackground` at the game camera's position through the view matrix. With
 the free camera's view matrix that left it offset by the distance between the
@@ -979,7 +979,7 @@ two eyes, off the screen: black where the sky belongs. While a free camera
 flies the sphere is about its own eye (no translation, as the game's
 camera has). The photo camera also writes its yaw and pitch to the scratch
 camera angles in `vs_render_buildCameraViewMatrix`'s hook (as its roll), so what is placed
-from them that frame follows it (the sky panorama of `vs_field_drawRoomBackgroundTiles`,
+from them that frame follows it (the sky panorama, `pc_sky_panorama`,
 sprites turned to the camera); renders are rewound, so the game never keeps
 them. (`env sky` is light only, never drawn as pixels; its colours come from this
 sphere, the flat backdrop or the panorama by default: Vulkan_Renderer.md

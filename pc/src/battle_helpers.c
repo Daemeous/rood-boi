@@ -173,6 +173,32 @@ int vs_battle_ft4Item(unsigned* ot, int raw, int semi, int tpage, int clut, int 
     }
     return place(ot, cursor, first);
 }
+/* The room's sky (draw_items.h pc_sky_*): one item, placed where the sky's packets were linked: the ordering table's far slot. */
+static unsigned* sky_slot(void) { return (unsigned*)((char*)vs_scratch.unk4 + 0x1FFC); }
+int vs_battle_skySphereItem(const int* colours, const void* view)
+{
+    unsigned* cursor = cursor_get();
+    int first = pc_frame_count();
+    if (pc_sky_sphere(colours, view))
+        cursor_set(pc_frame_place(first, 1, sky_slot(), cursor));
+    return first;
+}
+int vs_battle_skyFlatItem(int rgb, int page, int clut, int u, int v)
+{
+    unsigned* cursor = cursor_get();
+    int first = pc_frame_count();
+    if (pc_sky_flat(rgb, page, clut, u, v))
+        cursor_set(pc_frame_place(first, 1, sky_slot(), cursor));
+    return first;
+}
+int vs_battle_skyPanoramaItem(const void* layout, int page, int clut, int scroll_x, int scroll_y, int roll_cos, int roll_sin)
+{
+    unsigned* cursor = cursor_get();
+    int first = pc_frame_count();
+    if (pc_sky_panorama(layout, page, clut, scroll_x, scroll_y, roll_cos, roll_sin))
+        cursor_set(pc_frame_place(first, 1, sky_slot(), cursor));
+    return first;
+}
 /* A textured Gouraud quad (GT4), opaque or semi-transparent: the page word and CLUT it names, `rgb`, `xy` and `uv` per corner (colours
  * 0xBBGGRR, places x low and y high, texels u low and v high). */
 int vs_battle_gt4PlainItem(unsigned* ot, int semi, int tpage, int clut, const int* rgb, const int* xy, const int* uv)

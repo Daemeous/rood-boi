@@ -908,6 +908,16 @@ static void graphics_panel()
                     pc_native_sphere = sphere;
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("The battle targeting sphere is a wire object built from the game's state: it turns, opens and follows the camera at the display's rate.\nOff: the game's lines, once per game frame. Settings key native_sphere.");
+                extern float pc_sky_dome_scale, pc_sky_dome_lift; /* draw_items.c */
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Sky dome size", &pc_sky_dome_scale, 0.25f, 4.0f, "%.2f");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The gradient sky is a dome the renderer draws about the eye: its size (1: the game's, the horizon where the game puts it).\nSettings key sky_dome_scale.");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Sky dome lift", &pc_sky_dome_lift, -120.0f, 120.0f, "%.0f px");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Screen pixels the gradient sky is moved down (0: the game's). Settings key sky_dome_lift.");
                 if (ImGui::Checkbox("Map", &map))
                     pc_interp_ui_map = map;
                 if (ImGui::IsItemHovered())

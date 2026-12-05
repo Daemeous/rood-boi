@@ -37,7 +37,8 @@ enum {
     PC_ITEM_MASK,   /* the mask bit set when drawing (x[0] 1) or not (0): GP0 E6 */
     PC_ITEM_COPY,   /* a copy within VRAM (DR_MOVE: GP0 80h): the rectangle (x[0], y[0], w, h) to (x[1], y[1]); T5 retires it */
     PC_ITEM_NATIVE, /* a native list's draw (render.c: a model, the room, an effects list): the list, and for a translucent run (verts 1) its entries first, count */
-    PC_ITEM_SCREEN  /* a screen quad: a flat polygon over the whole view (a fade, a tint, a flash), which the renderer composes after lighting, in display values (last: the frame list is saved state, and the kinds before it keep their numbers) */
+    PC_ITEM_SCREEN, /* a screen quad: a flat polygon over the whole view (a fade, a tint, a flash), which the renderer composes after lighting, in display values */
+    PC_ITEM_SKY     /* the room's sky (pc_sky_*): the state the game submitted, whose polygons the renderer makes at the draw (last: the frame list is saved state, and the kinds before it keep their numbers) */
 };
 
 enum {
@@ -106,6 +107,19 @@ typedef struct {
 
 /* The line item `it` takes the ends set by pc_frame_wire_next (if any). */
 void pc_frame_wire_take(pc_item* it);
+
+/* The sky (draw_items.c "The sky", sky_native.inc): the game says which sky the room shows and what drives it; the renderer makes the
+ * polygons. Each makes one PC_ITEM_SKY item (0 when the frame is full). The caller places it (pc_frame_place) where the sky's polygons were
+ * linked. pc_sky_sphere: the gradient sphere's five ring colours (0x00BBGGRR, zenith to nadir) and the view whose rotation turns it
+ * (vs_gte_view, gte_value_core.h). pc_sky_flat: a texel of a page stretched over the view, tinted. pc_sky_panorama: a layout (its width,
+ * height, a word, then its tiles of 24 bytes), the page and CLUT, the scroll in pixels and the camera's roll as cos and sin (4.12). */
+int pc_sky_sphere(const int colour[5], const void* view);
+int pc_sky_flat(int rgb, int page, int clut, int u, int v);
+int pc_sky_panorama(const void* layout, int page, int clut, int scroll_x, int scroll_y, int roll_cos, int roll_sin);
+/* The renderer's sky state as JSON (RPC sky). */
+int pc_sky_json(char* out, int size);
+/* Tuning: the dome's size about the eye (1: the game's) and the pixels it is moved down. */
+extern float pc_sky_dome_scale, pc_sky_dome_lift;
 
 /* A new frame: the previous frame's items are dropped. */
 void pc_frame_begin(void);

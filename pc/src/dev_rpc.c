@@ -3616,6 +3616,37 @@ static void handle_method(int fd, const char* request)
         static char census_json[60000];
         pc_vram_census_json(census_json, (int)sizeof census_json, on_flag, reset);
         reply(fd, id, census_json);
+    } else if (!strcmp(method, "sky")) {
+        /* The renderer's sky (draw_items.c, sky_native.inc): which sky the game last handed over (none, sphere, flat, panorama), its ring
+         * colours, the dome it is drawn on, and how many polygons the last frame made of it. */
+        extern int pc_sky_json(char* out, int size) __attribute__((weak));
+        static char sky_json[1024];
+        if (!pc_sky_json) {
+            fail(fd, id, -32000, "no sky in this build");
+            return;
+        }
+        pc_sky_json(sky_json, (int)sizeof sky_json);
+        reply(fd, id, sky_json);
+    } else if (!strcmp(method, "item_census")) {
+        /* Which game code made the frame's draw items (draw_items.c; pc/tools/effect_census.py): {on: true|false} counts from now,
+         * {reset: true} zeroes the counts. Sites are return-address chains; the tool names them from the binary's symbols. */
+        extern int pc_item_census_json(char* out, int size, int on, int reset) __attribute__((weak));
+        int on_flag = -1, reset = 0;
+        if (!pc_item_census_json) {
+            fail(fd, id, -32000, "no item census in this build");
+            return;
+        }
+        if (params) {
+            int v = 0;
+            if (member(params, "on")) {
+                bool_value(member(params, "on"), &v);
+                on_flag = v;
+            }
+            bool_value(member(params, "reset"), &reset);
+        }
+        static char item_census_json[400000];
+        pc_item_census_json(item_census_json, (int)sizeof item_census_json, on_flag, reset);
+        reply(fd, id, item_census_json);
     } else if (!strcmp(method, "hw_calls")) {
         /* Every game-side request into the renderer once (hw_calls.h), from this thread: what each answers (the native VRAM texture's
          * handle, the display rectangle, the casters, the present lists, the overlay's text counts). A request whose definition is

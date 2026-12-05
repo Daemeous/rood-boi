@@ -11,7 +11,7 @@ where the sides show black or sky, the modelled set ends there). Some of the
 3D view is 2D, though, and was drawn compressed into the 4:3 middle and
 clipped there:
 
-- the sky panorama (BATTLE 2842C.c vs_field_drawRoomBackgroundTiles: 32x32 tiles of a 1024-wide
+- the sky panorama (pc_sky_panorama, pc/src/sky_native.inc, once BATTLE 2842C.c vs_field_drawRoomBackgroundTiles: 32x32 tiles of a 1024-wide
   picture, scrolled with the camera's yaw and pitch) of outdoor scenes such
   as the opening's view of the manor: its tiles now fill the view's sides
   (PC_ANCHOR_SCENE: compressed like the narrowed 3D, clipped to the whole

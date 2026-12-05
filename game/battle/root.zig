@@ -432,7 +432,6 @@ pub const vs_field_swapRoomGeometryGroupFlags = @import("vs_field_swapRoomGeomet
 pub const vs_field_findRoomGeometryGroup = @import("vs_field_findRoomGeometryGroup.zig");
 pub const vs_field_addRoomGeometryDepthBias = @import("vs_field_addRoomGeometryDepthBias.zig");
 pub const func_80091AC0 = @import("func_80091AC0.zig");
-pub const vs_field_drawRoomBackgroundTiles = @import("vs_field_drawRoomBackgroundTiles.zig");
 pub const vs_field_advanceRoomTextureFrames = @import("vs_field_advanceRoomTextureFrames.zig");
 pub const vs_field_scrollRoomTextureCoordinates = @import("vs_field_scrollRoomTextureCoordinates.zig");
 pub const vs_field_updateRoomRotationEffect = @import("vs_field_updateRoomRotationEffect.zig");

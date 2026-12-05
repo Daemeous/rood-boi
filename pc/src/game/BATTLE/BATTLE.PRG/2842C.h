@@ -42,7 +42,6 @@ void vs_field_setWeatherIntensity(int);
 void vs_field_setWeatherWindAngles(int, int);
 int vs_field_setWeatherAmbientSound(int);
 void vs_field_setRoomBackgroundOffset(int, int);
-void vs_field_drawRoomBackgroundTiles(vs_battle_backgroundLayout*, int, int, int);
 void vs_field_duckWeatherAmbientSound(int);
 int vs_field_showRoomGeometryGroup(int);
 int vs_field_hideRoomGeometryGroup(int);

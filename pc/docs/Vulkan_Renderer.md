@@ -736,9 +736,9 @@ and a rotation (`unk14`, three angles; zero in every room). On room load
 
 - **the gradient sphere** (the five not all equal): `vs_field_setRoomBackgroundColors` copies
   them to `vs_field_backgroundGradientColors` and writes them into the 34-vertex mesh `vs_field_legacyBackgroundGradientPackets`
-  as five rings: the zenith pole (y -409), a ring of 8 at 26.5 degrees up,
+  as five rings (now the renderer's own mesh, `pc/assets/environment/sky_dome.txt`, since T24): the zenith pole (y -409), a ring of 8 at 26.5 degrees up,
   16 on the horizon, 8 at 26.5 down, the nadir pole. `vs_field_drawRoomBackground` places
-  it about the eye each frame and `pc_background_packets` (boot_sdk.c) draws
+  it about the eye each frame: it hands the renderer one `PC_ITEM_SKY` item (`sky_native.inc` in draw_items.c) that builds and draws
   it as 64 Gouraud triangles, untextured, without perspective, behind
   everything: the field's only clear. Colours are 0..255 as drawn.
 - **a flat backdrop** (all five equal and non-zero): a 320 x 240 `POLY_FT4`
@@ -821,7 +821,7 @@ directions, rebuilt on the CPU when the game sky changes (its inputs hash:
 the five colours, the panorama's scroll/scale and tile data, the VRAM
 rows it samples): for the sphere, its 64 triangles' Gouraud colours by
 direction (rotation `unk14`); for the panorama, each texel's (yaw, pitch)
-mapped through `vs_field_drawRoomBackgroundTiles`'s scroll (x = yaw x `vs_field_backgroundParallaxScaleXFixed12` / 4096 -
+mapped through the panorama's scroll (`pc_sky_panorama`; was `vs_field_drawRoomBackgroundTiles`) (x = yaw x `vs_field_backgroundParallaxScaleXFixed12` / 4096 -
 `vs_field_backgroundOffsetX` + column, wrapping at 1024; y from pitch and the 32-pixel
 rows, the camera's projection distance turning screen pixels into angle)
 to tile texels, black below the last row; then a separable blur of about

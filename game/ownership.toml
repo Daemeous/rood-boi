@@ -1302,7 +1302,6 @@ functions = [
     { addr = 0x80091378, name = "vs_field_releaseWeatherParticles", zig = "vs_field_releaseWeatherParticles.vs_field_releaseWeatherParticles" },
     { addr = 0x800913BC, name = "vs_field_setWeatherAmbientSound", zig = "vs_field_setWeatherAmbientSound.vs_field_setWeatherAmbientSound" },
     { addr = 0x80091468, name = "vs_field_setRoomBackgroundOffset", zig = "vs_field_setRoomBackgroundOffset.vs_field_setRoomBackgroundOffset" },
-    { addr = 0x8009147C, name = "vs_field_drawRoomBackgroundTiles", zig = "vs_field_drawRoomBackgroundTiles.vs_field_drawRoomBackgroundTiles" },
     { addr = 0x800918E8, name = "vs_field_duckWeatherAmbientSound", zig = "vs_field_duckWeatherAmbientSound.vs_field_duckWeatherAmbientSound" },
     { addr = 0x8009195C, name = "vs_field_findRoomGeometryGroup", zig = "vs_field_findRoomGeometryGroup.vs_field_findRoomGeometryGroup" },
     { addr = 0x80091998, name = "vs_field_showRoomGeometryGroup", zig = "vs_field_showRoomGeometryGroup.vs_field_showRoomGeometryGroup" },
@@ -2310,7 +2309,6 @@ globals = ["D_800F1758", "vs_actors_actorRecords", "vs_field_gimmickInstances", 
 overlay = "battle"
 unit = "pc/src/boot_sdk.c"
 functions = [
-    { addr = 0x8009820C, name = "vs_render_drawSkyDome", zig = "pc.draw_room_background.drawRoomBackground" },
     { addr = 0x800983F8, name = "vs_render_updateRoomGroupTransforms", zig = "pc.room_group_matrices.roomGroupMatrices" },
     { addr = 0x800985AC, name = "vs_render_buildRoomGeometryViewMatrix", zig = "pc.room_transform.roomTransform" },
     { addr = 0x80098648, name = "vs_render_buildScaleCompensatedRoomView", zig = "pc.room_transform.scaledRoomTransform" },

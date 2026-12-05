@@ -4,6 +4,8 @@
 #include <stdint.h>
 #include <math.h>
 #include "draw_items.h"
+#include <stddef.h>
+#include "gte_value_core.h"
 #include "frame_cost.h"
 #include "snapshot.h"
 #include <stdio.h>
@@ -441,8 +443,122 @@ int pc_frame_scratch_end(void)
 }
 unsigned long long pc_frame_variants_cost_begin(void) { return pc_cost_begin(); }
 void pc_frame_variants_cost_end(unsigned long long start) { pc_cost_end(PC_COST_PHASES, start); }
+
+
+/* ---- The item census (RPC item_census; pc/tools/effect_census.py): which game code made the frame's items ----
+ * While on, each item added records the callers that made it (return addresses), and each finished frame tallies its items by that
+ * site: items, polygons, triangles, the frames a site drew in and its most in one frame. The tool names the addresses from the binary's
+ * symbols. Measurement only: it changes nothing the game or the renderer sees. */
+#define CENSUS_SITES 768
+#define CENSUS_DEPTH 8
+typedef struct {
+    void* at[CENSUS_DEPTH];
+    unsigned items, polygons, triangles, frames, peak, kinds[16];
+    unsigned in_frame, seen_frame;
+} census_site;
+static census_site* census_table;
+static unsigned census_count, census_frames, census_lost;
+extern char* pc_game_stack(size_t*); /* boot_runtime.c */
+static int census_on;
+static unsigned short census_of[ITEMS];
+
+static void census_note(int index)
+{
+#ifndef _WIN32
+    /* The callers: the words of the live stack that are return addresses (past a call instruction in the program's text). The C units keep
+     * no frame pointer, and the unwinder of backtrace() crashes in the effect plugins' frames, so the stack is read, never followed. */
+    extern char __executable_start, etext;
+    extern char __start_rood_game_text[] __attribute__((weak)), __stop_rood_game_text[] __attribute__((weak)); /* (the game's code is a section of its own, past etext) */
+    void* at[CENSUS_DEPTH] = { 0 };
+    int n = 0, skipped = 0;
+    void** word = __builtin_frame_address(0);
+    size_t stack_size = 0;
+    char* stack = pc_game_stack(&stack_size); /* (the game runs on a stack of its own: boot_runtime.c) */
+    void** stack_end = stack && (char*)word >= stack && (char*)word < stack + stack_size ? (void**)(stack + stack_size) : word;
+    for (int k = 0; k < 1536 && n < CENSUS_DEPTH && word + 1 <= stack_end; k++, word++) {
+        const unsigned char* ret = (const unsigned char*)*word;
+        const int in_program = ret >= (const unsigned char*)&__executable_start + 8 && ret < (const unsigned char*)&etext;
+        const int in_game = __start_rood_game_text && ret >= (const unsigned char*)__start_rood_game_text + 8 && ret < (const unsigned char*)__stop_rood_game_text;
+        if (!in_program && !in_game) /* (the two text ranges only: between them is not mapped) */
+            continue;
+        if (!(ret[-5] == 0xe8 || ret[-2] == 0xff || ret[-3] == 0xff || ret[-4] == 0xff || ret[-6] == 0xff || ret[-7] == 0xff))
+            continue;
+        if (skipped++ < 1) /* (pc_frame_add's own return into its caller's helper stays: the first is census_note's caller) */
+            continue;
+        at[n++] = (void*)ret;
+    }
+    unsigned i;
+    for (i = 0; i < census_count; i++)
+        if (!memcmp(census_table[i].at, at, (size_t)n * sizeof at[0]) && (n == CENSUS_DEPTH || !census_table[i].at[n]))
+            break;
+    if (i == census_count) {
+        if (census_count == CENSUS_SITES) {
+            census_lost++, census_of[index] = 0xffff;
+            return;
+        }
+        memset(&census_table[i], 0, sizeof census_table[i]);
+        memcpy(census_table[i].at, at, (size_t)n * sizeof at[0]);
+        census_count++;
+    }
+    census_of[index] = (unsigned short)i;
+#else
+    (void)index;
+#endif
+}
+/* The finished frame's items, tallied by site. */
+static void census_frame(void)
+{
+    census_frames++;
+    for (int i = 0; i < pc_item_frame.count; i++) {
+        const pc_item* it = &pc_item_frame.item[i];
+        if (it->kind == PC_ITEM_NONE || census_of[i] == 0xffff)
+            continue;
+        census_site* s = &census_table[census_of[i]];
+        if (s->seen_frame != census_frames)
+            s->seen_frame = census_frames, s->in_frame = 0, s->frames++;
+        s->in_frame++, s->items++;
+        if (s->in_frame > s->peak)
+            s->peak = s->in_frame;
+        s->kinds[it->kind & 15]++;
+        if (it->kind == PC_ITEM_POLY || it->kind == PC_ITEM_SCREEN)
+            s->polygons++, s->triangles += it->verts == 4 ? 2u : 1u;
+    }
+}
+int pc_item_census_json(char* out, int size, int on, int reset)
+{
+    int n = 0;
+    if (on >= 0) {
+        if (on && !census_table)
+            census_table = calloc(CENSUS_SITES, sizeof *census_table);
+        census_on = on && census_table != NULL;
+    }
+    n += snprintf(out + n, (size_t)(size - n), "{\"on\":%d,\"frames\":%u,\"lost\":%u,\"sites\":[", census_on, census_frames, census_lost);
+    for (unsigned i = 0; i < census_count && n < size - 1200; i++) {
+        const census_site* s = &census_table[i];
+        if (!s->items)
+            continue;
+        n += snprintf(out + n, (size_t)(size - n), "%s{\"at\":[", i && n > 0 && out[n - 1] != '[' ? "," : "");
+        for (int k = 0; k < CENSUS_DEPTH && s->at[k]; k++)
+            n += snprintf(out + n, (size_t)(size - n), "%s%llu", k ? "," : "", (unsigned long long)(uintptr_t)s->at[k]);
+        n += snprintf(out + n, (size_t)(size - n), "],\"items\":%u,\"polygons\":%u,\"triangles\":%u,\"frames\":%u,\"peak\":%u,\"kinds\":[", s->items, s->polygons,
+            s->triangles, s->frames, s->peak);
+        for (int k = 0; k < 12; k++)
+            n += snprintf(out + n, (size_t)(size - n), "%s%u", k ? "," : "", s->kinds[k]);
+        n += snprintf(out + n, (size_t)(size - n), "]}");
+    }
+    n += snprintf(out + n, (size_t)(size - n), "]}");
+    if (reset && census_table) {
+        memset(census_table, 0, CENSUS_SITES * sizeof *census_table);
+        census_count = census_frames = census_lost = 0;
+    }
+    return n;
+}
+
+
 void pc_frame_begin(void)
 {
+    if (census_on)
+        census_frame();
     if (pc_item_frame.count > peak)
         peak = pc_item_frame.count;
     if (!last_frame)
@@ -465,6 +581,12 @@ void pc_frame_begin(void)
 
 static pc_item spare; /* where a full frame's item goes: never drawn */
 
+static pc_item spare; /* where a full frame's item goes: never drawn */
+
+static pc_item spare; /* where a full frame's item goes: never drawn */
+
+static pc_item spare; /* where a full frame's item goes: never drawn */
+
 pc_item* pc_frame_add(int kind, int depth)
 {
     if (pc_item_frame.count == ITEMS) {
@@ -473,6 +595,8 @@ pc_item* pc_frame_add(int kind, int depth)
         return NULL;
     }
     pc_item* it = &pc_item_frame.item[pc_item_frame.count++];
+    if (census_on)
+        census_note(pc_item_frame.count - 1);
     memset(it, 0, sizeof *it);
     it->kind = (uint8_t)kind;
     it->depth = depth;
@@ -1342,6 +1466,8 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     *window_in = window;
 }
 
+#include "sky_native.inc"
+
 /* The lists of the phases attached to tick item `index`: each phase's items of its attachment, in the order a frame draws items of one depth
  * (the later submission first), lowered in a part of the arena of their own (a packet address names a draw: ui_text and the anchors read it) and
  * tagged with the phase. */
@@ -1393,6 +1519,10 @@ static void draw_run(int first, int count)
         int index = (int)(0xffffffffu - (uint32_t)keys[k]);
         if (variants.phases && variant_attach[index])
             draw_variants(index, &mode, &window);
+        if (pc_item_frame.item[index].kind == PC_ITEM_SKY) {
+            draw_sky(&pc_item_frame.item[index], &mode, &window);
+            continue;
+        }
         draw_one(&pc_item_frame.item[index], arena + (size_t)index * STRIDE, &mode, &window, index, 0);
     }
 }

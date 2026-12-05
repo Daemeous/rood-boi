@@ -1035,8 +1035,8 @@ radiance (Sun and sky, below) lights surfaces and the haze; it never paints
 pixels where nothing is drawn, so the sides are never filled with it.
 
 The field never clears its frame buffer (`PutDrawEnv` with `isbg` 0): its
-clear is the background sphere (`pc_background_packets` in
-`pc/src/boot_sdk.c`, the game's `vs_render_drawSkyDome`), a gradient about the camera
+clear is the background sphere (a `PC_ITEM_SKY` item that the renderer builds into the
+dome's 64 triangles, a flat backdrop or the panorama's tiles: `pc/src/sky_native.inc`; tunable with `sky_dome_scale` and `sky_dome_lift`), a gradient about the camera
 (black indoors, a room's fog or sky colours elsewhere) drawn as 2D behind the
 set, radius about 410 screen pixels, so it covers any view. In widescreen
 its triangles are kept as far past the 4:3 sides as the view reaches and

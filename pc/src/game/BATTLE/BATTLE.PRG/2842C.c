@@ -316,7 +316,6 @@ void vs_field_setRoomBackgroundOffset(int arg0, int arg1);
 #define SKY_RIGHT 0x180000
 #endif
 
-void vs_field_drawRoomBackgroundTiles(vs_battle_backgroundLayout* arg0, int arg1, int arg2, int arg3);
 
 void vs_field_duckWeatherAmbientSound(int arg0);
 

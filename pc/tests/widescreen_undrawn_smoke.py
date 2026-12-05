@@ -4,8 +4,8 @@
     python3 pc/tests/widescreen_undrawn_smoke.py [--out DIR]
 
 The game never clears the frame buffer in the field (PutDrawEnv isbg 0): its
-only clear is the background sphere (pc/src/boot_sdk.c
-pc_background_packets), a gradient about the camera drawn as 2D behind the
+only clear is the background sphere (the sky item,
+pc/src/sky_native.inc), a gradient about the camera drawn as 2D behind the
 set. In widescreen it was culled at the 4:3 sides and drawn compressed into
 the middle (its triangles reaching past the top or bottom uncompressed, as
 screen effects), so where no set reached - mostly the 16:9 sides - pixels
