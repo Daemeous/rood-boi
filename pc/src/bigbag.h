@@ -6,7 +6,7 @@
  *     after the player's own items when the save is made, so a build without the bigger bag finds
  *     them in its storage and nothing is lost (the revert). The store's capacity for the player is
  *     lowered by the second half's size (pc_bigbag_reserve), so there is always room for it;
- *   - a file next to the card, `<card>.bigbag<N>` for save file N: the same items with the bag slots
+ *   - a file next to the card, `<card>.bigbag<N>` for save file N (with native saves `BASLUS-01040VAG<N>.bigbag` beside the .rsav): the same items with the bag slots
  *     they came from, and a digest of the save file as it was written. It says which of the store's
  *     last items are the bag's, and it is the backup: when the store does not hold them (an upstream
  *     change to the store or its sidecar), they are restored from it.
@@ -37,7 +37,7 @@ typedef struct {
 } pc_bigbag;
 
 /* ---- host (bigbag_file.c) ---- */
-/* `<card>.bigbag<file>`; 0 when not a card slot */
+/* beside the storage sidecar: `<card>.bigbag<file>`, or `<folder>/BASLUS-01040VAG<file>.bigbag` with native saves; 0 when none */
 int pc_bigbag_path(int port, int file, char* out, int size);
 /* the save file's digest as the card holds it now; *ok 0 when it cannot be read */
 unsigned long long pc_bigbag_save_digest(int port, int file, int* ok);
