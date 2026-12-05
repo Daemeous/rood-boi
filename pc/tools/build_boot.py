@@ -456,9 +456,31 @@ def library_args(args):
     return args
 
 
+# The builders' progress bar (pc/windows_builder/files/build.sh, build-native.sh): with ROOD_BUILD_PROGRESS set,
+# each object prints "@@progress <done> <expected>", expected being how many the last build of this folder
+# compiled (progress_total, written at exit) or an estimate before the first one.
+_progress = {"on": bool(os.environ.get("ROOD_BUILD_PROGRESS")), "done": 0, "total": None}
+
+
+def progress_tick():
+    if not _progress["on"]:
+        return
+    if _progress["total"] is None:
+        try:
+            _progress["total"] = int((out / "progress_total").read_text())
+        except (OSError, ValueError):
+            _progress["total"] = 1150
+        import atexit
+        atexit.register(lambda: _progress["done"] > 100 and (out / "progress_total").write_text(f"{_progress['done']}
+"))
+    _progress["done"] += 1
+    print(f"@@progress {_progress['done']} {max(_progress['total'], _progress['done'])}", flush=True)
+
+
 def compile_object(args, source, kind="c", win_args=None):
     """Compile one object; the 64-bit pass records failures and goes on.
     win_args: the twin's command when it differs (its own preprocessed input)."""
+    progress_tick()
     args = library_args(args)
     if not arch64:
         sys.stderr.write(object_cache.compile(args, check=True).stderr)
