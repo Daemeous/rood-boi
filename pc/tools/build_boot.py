@@ -1422,6 +1422,8 @@ for source in [
     root / "pc/src/studio_brush.cpp",
     root / "pc/src/png_io.cpp",
     root / "pc/src/material_stack.cpp",
+    root / "pc/src/generated_mask.cpp",
+    root / "pc/src/studio_mask_bake.cpp",
     root / "pc/src/material_stack_io.cpp",
     root / "pc/src/cutscene.cpp",
     root / "pc/src/cutscene_sequencer.cpp",

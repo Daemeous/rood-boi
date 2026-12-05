@@ -24,14 +24,22 @@ float blend(Blend b, Attr a, float below, float value)
     return clamp01(r);
 }
 
-static float own_mask(const Layer& l, int page, int x, int y)
+static float sample_mask(const std::vector<Plane>& planes, int page, int x, int y)
 {
-    if (page < 0 || page >= (int)l.mask.size())
+    if (page < 0 || page >= (int)planes.size())
         return 0;
-    const Plane& m = l.mask[page];
+    const Plane& m = planes[page];
     if (x < 0 || y < 0 || x >= m.w || y >= m.h || m.v.size() < (size_t)m.w * m.h)
         return 0;
     return m.v[(size_t)y * m.w + x] / 255.0f;
+}
+
+static float own_mask(const Layer& l, int page, int x, int y)
+{
+    float painted = sample_mask(l.mask, page, x, y);
+    if (l.mask_source.type == prefab::Json::Null)
+        return painted;
+    return l.generated_mask ? painted * sample_mask(*l.generated_mask, page, x, y) : 0;
 }
 
 float effective_mask(const Stack& s, int layer, int page, int x, int y)

@@ -1345,7 +1345,7 @@ int render_mesh_reference(render_mesh mesh, const char* path)
 }
 /* The same triangles as render_mesh_dump, in memory (the model studio's texel locator): up to `max`; returns how many (the whole model's
  * count is more than `max` when it is cut off: the return is then max), -1 when no list draws the mesh. Textured polygons only. */
-int render_mesh_posed(render_mesh mesh, render_posed_triangle* out, int max)
+static int mesh_triangles(render_mesh mesh, render_posed_triangle* out, int max, int bind)
 {
     mesh_slot* slot;
     const list_instance* in;
@@ -1355,24 +1355,38 @@ int render_mesh_posed(render_mesh mesh, render_posed_triangle* out, int max)
     int n = 0;
     for (int i = 0; i < slot->polygons && n < max; i++) {
         const render_polygon* p = &slot->cpu[i];
-        if ((p->flags & RENDER_POLY_SPRITE) || !(p->code & 4))
+        if ((p->flags & RENDER_POLY_SPRITE) || (!bind && !(p->code & 4)))
             continue;
         int quad = (p->flags & RENDER_POLY_QUAD) != 0;
         for (int t = 0; t < (quad ? 2 : 1) && n < max; t++, n++) {
             render_posed_triangle* o = &out[n];
             for (int k = 0; k < 3; k++) {
                 int c = quad_order[t][k];
-                posed_vertex(p, c, palette, in->bones, o->position[k]);
+                if (bind) {
+                    int bone = p->bone[c] < slot->rest_bones ? p->bone[c] : 0;
+                    for (int a = 0; a < 3; ++a)
+                        o->position[k][a] = p->position[c][a] + (slot->rest ? slot->rest[bone][a] : 0);
+                } else {
+                    posed_vertex(p, c, palette, in->bones, o->position[k]);
+                }
                 o->uv[k][0] = p->uv[c][0], o->uv[k][1] = p->uv[c][1];
             }
             unsigned page, clut;
             posed_texture(p, in, &page, &clut);
-            o->tpage = (uint16_t)page, o->clut = (uint16_t)clut;
+            o->tpage = p->code & 4 ? (uint16_t)page : UINT16_MAX, o->clut = (uint16_t)clut;
             o->polygon = i;
             o->quad = quad ? 1 + t : 0;
         }
     }
     return n;
+}
+int render_mesh_posed(render_mesh mesh, render_posed_triangle* out, int max)
+{
+    return mesh_triangles(mesh, out, max, 0);
+}
+int render_mesh_bind_triangles(render_mesh mesh, render_posed_triangle* out, int max)
+{
+    return mesh_triangles(mesh, out, max, 1);
 }
 /* Where list `id` draws in `target` (native VRAM pixels x, y, w, h within
  * its drawing area; MSAA copies and syncs only that much): each instance's

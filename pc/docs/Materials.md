@@ -1184,6 +1184,33 @@ painted normal replaces the relief of its object (the game reads `normal_x.png` 
 uses them in place of the height, with the strength recorded in `normal.json` beside them: the bake's `maps.normal_strength`, so the two cannot drift). The occlusion map is kept for other tools: the game does not read it yet. Everything exported is
 game art: it stays in `pc/user` or `pc/build`, never in git.
 
+### Generated mask sources in the studio
+
+In **Material layers**, select a layer, then open **Mask source** and choose **Ambient occlusion**. The studio bakes the
+model's geometry in its bind pose, at the stack page's texel resolution. White means open, and dark means nearby geometry
+blocks the rays. Use **Invert** to select cavities. **Preview generated mask** shows the source in the layer's ID colour,
+before the layer's painted mask multiplies it. **Use full mask** fills the painted mask with white. This is undoable and
+lets the source define the layer's entire coverage. Existing paint is preserved when changing the source or its settings.
+
+Bake work runs in the background. The panel shows progress and the previous ray-bake time on a cache hit. **Rebuild**
+runs pending work for the current settings and returns immediately if the result is ready. The source stays editable
+after the stack is saved or its material maps are baked. Each stack folder stores the recipe in `stack.json` and a
+reusable `mask-ao-<hash>.bin` keyed by the bind mesh, pages, source kind and ray parameters. Removing the cache while
+the studio is closed makes it regenerate on the next open.
+
+The studio reads defaults and slider bounds from `pc/assets/materials/mask-sources.json`. Offset and distance are fractions
+of the model's longest axis. Each triangle touching a texel contributes one sample at the texel centre. The ray result is
+the mean of the nearest-hit distances divided by maximum ray distance, with misses counting as maximum distance.
+Overlapping UV claims average. Blur works within each connected UV island before adjustments. With `v` the openness,
+adjustments are optional inversion (`v = 1 - v`), `clamp(v * intensity)`, `clamp((v - position) / width + 0.5)` and
+`black + v * (white - black)`. Bleed fills the specified number of rings from the adjusted coverage into empty texels.
+
+For RPC, use `studio {action: "layers", op: "mask_source", layer: 0, mode: "set", kind: "ao"}`. Supply `params` or
+`adjust` to patch fields. Pass `source: null` to remove the source, or pass a whole recipe in `source` to replace it.
+`mode: "get"` reports the recipe and progress or the ready result's covered texel count, mean, min, max and ray-bake
+milliseconds. Statistics cover the adjusted texels before bleed. `mode: "rebuild"` uses the current recipe and returns
+`no_op: true` on an already ready result. `get_plane` accepts `target: "generated_mask"` for the adjusted source plane.
+
 ### Painting height, metal and roughness per pixel in Aseprite (live)
 
 For a true one-pixel brush with the game's colour under it, paint in Aseprite (1.3 or later; tested with 1.3.18.6-dev). The game shows

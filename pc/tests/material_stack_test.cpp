@@ -595,6 +595,34 @@ static void detail_ownership()
     assert(same_plane(r.attr[(int)Attr::metal], g.attr[(int)Attr::metal]));
 }
 
+static void generated_mask_multiplies_paint_and_keeps_the_recipe()
+{
+    temp_root();
+    Stack stack = make_stack();
+    stack.model_key = "00000000a0";
+    stack.pages[0].base[(int)Attr::roughness] = plane(W, H, 0);
+    Layer layer = make_layer(stack, "AO");
+    fill_mask(layer, 0, 0, W / 2, 128);
+    set_attr(layer, Attr::roughness, 1);
+    assert(prefab::json_parse(R"({"kind":"ao","params":{"rays":32},"adjust":{"invert":true}})", layer.mask_source));
+    layer.generated_mask = std::make_shared<const std::vector<Plane>>(std::vector<Plane>{plane(W, H, 128)});
+    stack.layers.push_back(layer);
+
+    const Result before = evaluate(stack, 0);
+    assert(before.attr[(int)Attr::roughness].v[0] == 64);
+    assert(before.attr[(int)Attr::roughness].v[W / 2] == 0);
+
+    std::string error;
+    Stack restored;
+    assert(save(stack, &error) && load(stack.model_key, &restored, &error));
+    assert(same_stack(stack, restored));
+    assert(prefab::json_write(restored.layers[0].mask_source) == prefab::json_write(layer.mask_source));
+    assert(!restored.layers[0].generated_mask);
+    restored.layers[0].generated_mask = layer.generated_mask;
+    assert(same_plane(evaluate(restored, 0).attr[(int)Attr::roughness], before.attr[(int)Attr::roughness]));
+    puts("generated mask: paint multiplies source; save/load preserves paint and recipe");
+}
+
 int main()
 {
     detail_ownership();
@@ -611,6 +639,7 @@ int main()
     vary_by_texture();
     save_is_atomic();
     reads_png_made_elsewhere();
+    generated_mask_multiplies_paint_and_keeps_the_recipe();
     if (!temp_root().empty())
         fs::remove_all(temp_root());
     printf("material_stack_test: ok\n");

@@ -680,6 +680,11 @@ suites = ["asset_catalog", "rood_studio_smoke", "movie_smoke", "stream_smoke"]
 paths = ["pc/src/studio_layers.*", "pc/src/material_stack*", "pc/tests/material_stack_io_test.py", "pc/tests/studio_layers_vary_test.py", "pc/assets/materials/paint-presets.json"]
 suites = ["studio_layers_smoke", "material_stack_io", "material_layers_bake", "studio_layers_live", "studio_layers_palette", "studio_layers_vary", "rood_studio_smoke"]
 
+# Generated masks bake on a synthetic skinned model.
+[[rule]]
+paths = ["pc/src/generated_mask.*", "pc/src/studio_mask_bake.*", "pc/src/studio_layers.*", "pc/src/material_stack*", "pc/src/studio.cpp", "pc/src/render.[ch]", "pc/assets/materials/mask-sources.json", "pc/tests/studio_mask_source_test.py", "pc/tests/actor_standin.py", "pc/tests/generated_mask_test.cpp"]
+suites = ["studio_mask_source"]
+
 # the AI-assisted material layers tool (offline mask maths; the tool itself needs rood-studio and Codex, which no suite calls)
 [[rule]]
 paths = ["pc/tools/material_agent*", "pc/tools/material_agent_*.json", "pc/tools/material_agent_prompt.md", "pc/tests/material_agent_test.py"]

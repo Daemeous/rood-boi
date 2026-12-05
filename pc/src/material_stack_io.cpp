@@ -187,6 +187,8 @@ bool save(const Stack& s, std::string* error)
         j.set("opacity", Json::num(l.opacity));
         j.set("blend", Json::str(blend_name(l.blend)));
         j.set("mask_mode", Json::str(mask_mode_name(l.mask_mode)));
+        if (l.mask_source.type != Json::Null)
+            j.set("mask_source", l.mask_source);
         Json attrs = Json::object();
         for (int a = 0; a < ATTRS; a++) {
             Json st = Json::object();
@@ -348,6 +350,15 @@ bool load(const std::string& model_key, Stack* out, std::string* error)
             !blend_from_name(blend, &l.blend) || !str(j, "mask_mode", &mode) || !mask_mode_from_name(mode, &l.mask_mode) ||
             !attrs || attrs->type != Json::Object || !rgb || rgb->type != Json::Array || rgb->items.size() != 3)
             return err = dir + "stack.json: bad layer " + std::to_string(li), false;
+        if (const Json* source = j.get("mask_source"); source && source->type != Json::Null) {
+            std::string kind;
+            const Json* params = source->get("params");
+            const Json* adjust = source->get("adjust");
+            if (!str(*source, "kind", &kind) || kind.empty() || !params || params->type != Json::Object ||
+                !adjust || adjust->type != Json::Object)
+                return err = dir + "stack.json: bad mask source on layer " + std::to_string(li), false;
+            l.mask_source = *source;
+        }
         l.visible = vis->boolean, l.opacity = (float)opacity;
         for (int c = 0; c < 3; c++)
             l.emissive_rgb[c] = (float)rgb->items[c].number;

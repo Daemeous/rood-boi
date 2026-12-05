@@ -1,0 +1,41 @@
+// CPU geometry masks. UV positions are in texels, position is in the model's bind frame.
+#pragma once
+#include "material_stack.h"
+
+#include <array>
+#include <atomic>
+#include <utility>
+
+namespace generated_mask {
+
+using Vec = std::array<float, 3>;
+struct Triangle {
+    std::array<Vec, 3> position;
+    std::array<std::array<float, 2>, 3> uv;
+    int page; // -1: occluder only
+};
+struct Params {
+    int rays, threads;
+    float offset, distance;
+    bool spiral;
+};
+struct Adjust {
+    bool invert;
+    float intensity, position, width, black, white;
+    int blur, bleed;
+};
+struct Sample {
+    uint32_t texel, island, count;
+    float openness;
+};
+using Sizes = std::vector<std::pair<int, int>>;
+using Raw = std::vector<std::vector<Sample>>;
+struct Stats {
+    size_t covered = 0;
+    double mean = 0, min = 0, max = 0;
+};
+Raw bake(std::vector<Triangle> triangles, const Sizes& sizes, Params params, std::atomic<float>& progress);
+float adjust_value(float openness, Adjust adjust);
+std::vector<mstack::Plane> finish(const Raw& raw, const Sizes& sizes, Adjust adjust, Stats& stats);
+
+} // namespace generated_mask

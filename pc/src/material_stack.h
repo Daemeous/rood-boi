@@ -1,6 +1,6 @@
 // The material layer stack (pc/docs/plans/2026-11-29-material-layers-design.md): a model's layers of masks that carry
 // material values, and their evaluation over the game's own maps. Pure data and arithmetic: no renderer, no game, no
-// includes beyond the standard library, so ctest covers it (pc/tests/material_stack_test.cpp).
+// dependencies on the game, so ctest covers it (pc/tests/material_stack_test.cpp).
 //
 // Values are 0..1 (the 8-bit map / 255). Evaluation per texel and attribute starts from the game layer's value and goes
 // up the stack; a layer that sets the attribute moves the value by `coverage x (blend(below, value) - below)`, where
@@ -9,6 +9,9 @@
 #ifndef ROOD_MATERIAL_STACK_H
 #define ROOD_MATERIAL_STACK_H
 #include <stdint.h>
+#include <memory>
+
+#include "light_prefabs.h"
 #include <string>
 #include <vector>
 
@@ -47,6 +50,8 @@ struct Layer {
     Blend blend = Blend::normal;
     MaskMode mask_mode = MaskMode::own;
     std::vector<Plane> mask; /* per page, 0..255 coverage; a missing page plane is no coverage */
+    prefab::Json mask_source; /* Null for a painted-only layer. The recipe is saved alongside the painted planes. */
+    std::shared_ptr<const std::vector<Plane>> generated_mask; /* Derived preview. Shared with undo snapshots, never saved as paint. */
     AttrState attr[ATTRS];
     float emissive_rgb[3] = { 1, 1, 1 }; /* the glow colour, one per layer */
     /* "Vary by texture", for the attributes with a range: `vary` 0..1 is how far the flat texels follow the texture's brightness

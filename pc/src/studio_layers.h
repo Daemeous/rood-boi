@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "light_prefabs.h"
+#include "render.h"
 #include "studio_brush.h"
 #include "studio_locate.h"
 
@@ -114,6 +115,7 @@ void model_tint();
 } // namespace studio_layers
 
 /* studio.cpp: the summoned model as the newest picture drew it; false with the reason when there is none. */
+std::vector<render_posed_triangle> studio_layers_bind_triangles(const std::string& key);
 bool studio_layers_source(studio_layers::ModelSource* out, std::string* why);
 /* studio.cpp: the texels of the summoned model under the screen disc (window pixel x, y; radius in pixels) in the newest picture, occlusion-aware
  * (studio_locate::texels_in_disc); false with the reason when there is no picture. `key`: the model's content key (only its meshes are painted). */

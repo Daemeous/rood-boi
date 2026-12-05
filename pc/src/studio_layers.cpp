@@ -13,12 +13,15 @@
 #include <deque>
 #include <cmath>
 #include <map>
+#include <future>
+#include <set>
 
 #include "emissive.h"
 #include "emissive_internal.h"
 #include "imgui.h"
 #include "material_detail.h"
 #include "material_stack.h"
+#include "studio_mask_bake.h"
 #include "materials.h"
 
 using prefab::Json;
@@ -63,6 +66,7 @@ struct ViewState {
     int target = -1;  /* what the brush paints: -1 the mask, else an attribute */
     bool erase = false;
     bool mask_overlay = false; /* the selected layer's effective mask tinted in its ID colour over the model (model_display) */
+    bool generated_preview = false;
     float radius = 14; /* the brush on the Model view: pixels */
     float size = 3, hardness = 0.8f, flow = 1, value = 0.5f; /* the brush (value: an attribute's painted value, 0..1) */
     bool brush_set = false, radius_set = false;
@@ -110,6 +114,10 @@ struct State {
     bool stroke_open = false; /* the newest history entry is a stroke whose later dabs join it */
     int last_changed = 0;     /* the texels the latest paint or fill reached */
     unsigned serial = 0;      /* grows with every change of a layer's data (the panel's cached numbers follow it) */
+    std::shared_ptr<const std::vector<generated_mask::Triangle>> mask_mesh;
+    generated_mask::Sizes mask_sizes;
+    uint64_t mask_mesh_hash = 0;
+    std::map<std::string, studio_mask_bake::Result> mask_results;
     std::deque<Edit> undo, redo; /* the edit history (oldest first in undo; the newest undone edit last in redo) */
 } S;
 
@@ -307,18 +315,25 @@ const std::vector<uint8_t>& display_rgb(int p)
     return out;
 }
 
-/* The selected layer's effective mask on page p (0..255), cached until the stack changes. */
+const Plane* generated_plane(const Layer& layer, int page)
+{
+    return layer.generated_mask && page >= 0 && page < (int)layer.generated_mask->size()
+        ? &(*layer.generated_mask)[page] : nullptr;
+}
+
+/* The selected layer's mask on page p (0..255), cached until the stack changes. */
 const std::vector<uint8_t>& overlay_plane(int p)
 {
     static struct {
         unsigned serial = ~0u, signature = 0;
         int layer = -1;
+        bool generated = false;
         std::string key;
         std::vector<std::vector<uint8_t>> pages;
     } C;
     const unsigned sig = stack_signature();
-    if (C.serial != S.serial || C.signature != sig || C.layer != V.layer || C.key != S.id || C.pages.size() != S.stack.pages.size()) {
-        C.serial = S.serial, C.signature = sig, C.layer = V.layer, C.key = S.id;
+    if (C.generated != V.generated_preview || C.serial != S.serial || C.signature != sig || C.layer != V.layer || C.key != S.id || C.pages.size() != S.stack.pages.size()) {
+        C.serial = S.serial, C.signature = sig, C.layer = V.layer, C.key = S.id, C.generated = V.generated_preview;
         C.pages.assign(S.stack.pages.size(), {});
     }
     std::vector<uint8_t>& out = C.pages[p];
@@ -326,6 +341,11 @@ const std::vector<uint8_t>& overlay_plane(int p)
         return out;
     out.assign((size_t)PAGE * PAGE, 0);
     const Layer& l = S.stack.layers[V.layer];
+    if (V.generated_preview && l.mask_source.type != Json::Null) {
+        if (const Plane* generated = generated_plane(l, p))
+            out = generated->v;
+        return out;
+    }
     if (p < (int)l.mask.size() && !l.mask[p].v.empty())
         for (int y = 0; y < PAGE; y++)
             for (int x = 0; x < PAGE; x++)
@@ -504,6 +524,117 @@ void refresh_all()
     for (int p = 0; p < (int)S.stack.pages.size(); p++)
         refresh(p, { 0, 0, PAGE, PAGE });
 }
+// One active job across stacks. The worker owns an immutable geometry snapshot,
+// and results are matched by stack folder, mesh and recipe, never layer index.
+struct MaskJob {
+    std::string folder, key;
+    std::shared_ptr<std::atomic<float>> progress;
+    std::future<studio_mask_bake::Result> future;
+} mask_job;
+
+bool prepare_mask_mesh()
+{
+    if (S.mask_mesh)
+        return true;
+    auto triangles = studio_layers_bind_triangles(S.src.key);
+    if (triangles.empty())
+        return false;
+    auto mesh = std::make_shared<std::vector<generated_mask::Triangle>>();
+    mesh->reserve(triangles.size());
+    S.mask_sizes.clear();
+    for (const Page& page : S.stack.pages)
+        S.mask_sizes.emplace_back(page.w, page.h);
+    for (const auto& tri : triangles) {
+        generated_mask::Triangle t;
+        t.page = -1;
+        for (size_t p = 0; p < S.source_page.size(); ++p) {
+            const auto& page = S.src.pages[S.source_page[p]];
+            if ((tri.tpage & 31) == page.page && tri.clut == page.clut && tri.tpage != UINT16_MAX) {
+                t.page = (int)p;
+                break;
+            }
+        }
+        // PS1 NCLIP keeps positive projected winding. Its cross product
+        // points away from the visible side in the renderer's model frame.
+        const int front_order[] = {0, 2, 1};
+        for (int c = 0; c < 3; ++c) {
+            int corner = front_order[c];
+            std::copy_n(tri.position[corner], 3, t.position[c].begin());
+            t.uv[c] = {(float)tri.uv[corner][0], (float)tri.uv[corner][1]};
+        }
+        mesh->push_back(t);
+    }
+    S.mask_mesh_hash = studio_mask_bake::mesh_hash(*mesh, S.mask_sizes);
+    S.mask_mesh = std::move(mesh);
+    return true;
+}
+
+std::string mask_result_key(const Json& recipe)
+{
+    return studio_mask_bake::raw_key(S.mask_mesh_hash, recipe) + prefab::json_write(*recipe.get("adjust"));
+}
+
+void mask_tick()
+{
+    const std::string folder = S.open ? stack_dir(S.id) : "";
+    if (mask_job.future.valid() &&
+        mask_job.future.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        studio_mask_bake::Result result;
+        try {
+            result = mask_job.future.get();
+        } catch (const std::exception& e) {
+            result.error = e.what();
+        }
+        if (folder == mask_job.folder)
+            S.mask_results[mask_job.key] = std::move(result);
+    }
+    if (!S.open)
+        return;
+    std::set<std::string> wanted;
+    bool changed = false;
+    for (Layer& layer : S.stack.layers) {
+        if (layer.mask_source.type == Json::Null)
+            continue;
+        Json recipe;
+        std::string error;
+        if (!studio_mask_bake::resolve(layer.mask_source, recipe, error) || !prepare_mask_mesh())
+            continue;
+        std::string key = mask_result_key(recipe);
+        wanted.insert(key);
+        auto found = S.mask_results.find(key);
+        if (found == S.mask_results.end() && !mask_job.future.valid()) {
+            std::string file = folder + "mask-ao-" + studio_mask_bake::raw_key(S.mask_mesh_hash, recipe) + ".bin";
+            mask_job.folder = folder;
+            mask_job.key = key;
+            mask_job.progress = std::make_shared<std::atomic<float>>(0);
+            try {
+                mask_job.future = std::async(std::launch::async,
+                    [file, mesh = S.mask_mesh, sizes = S.mask_sizes, recipe, progress = mask_job.progress] {
+                        return studio_mask_bake::run(file, *mesh, sizes, recipe, *progress);
+                    });
+            } catch (const std::exception& e) {
+                S.mask_results[key].error = e.what();
+                found = S.mask_results.find(key);
+            }
+        }
+        auto planes = found != S.mask_results.end() ? found->second.planes : nullptr;
+        if (layer.generated_mask != planes) {
+            layer.generated_mask = std::move(planes);
+            changed = true;
+        }
+    }
+    for (auto it = S.mask_results.begin(); it != S.mask_results.end();) {
+        if (!wanted.count(it->first))
+            it = S.mask_results.erase(it);
+        else
+            ++it;
+    }
+    if (changed) {
+        refresh_all();
+        g_redraw = true;
+    }
+}
+
 /* Takes every live map this stack set away (the game's own maps show again). */
 void clear_live_all()
 {
@@ -683,6 +814,8 @@ std::string copy_scope()
     clear_live_all(); /* (the all-materials stack's live maps, under its own object) */
     S.stack = std::move(copy);
     S.scope = S.src.palette_key, S.id = stack_id(S.src.key, S.scope);
+    S.mask_results.clear();
+    S.mask_mesh.reset();
     S.pushed.assign(S.stack.pages.size(), std::array<bool, ATTRS>{ false, false, false, false });
     S.pushed_rgb.assign(S.stack.pages.size(), 0);
     S.pushed_detail.assign(S.stack.pages.size(), 0);
@@ -899,6 +1032,7 @@ std::string open_stack()
         V.size = S.src.brush_size, V.hardness = S.src.brush_hardness, V.flow = S.src.brush_flow, V.brush_set = true;
     V.page = std::min(V.page, (int)S.stack.pages.size() - 1);
     V.layer = std::min(V.layer, std::max((int)S.stack.layers.size() - 1, 0));
+    mask_tick();
     refresh_all();
     return "";
 }
@@ -1066,6 +1200,137 @@ std::string page_index(const Json& p, int* out)
 }
 
 /* A plane (or a rect of it: params `rect` [x, y, w, h]) as one RPC value; a reply is one line of at most 64 KB, so at most 30000 texels. */
+Json mask_status(const Layer& layer)
+{
+    Json status = Json::object();
+    status.set("source", layer.mask_source);
+    if (layer.mask_source.type == Json::Null) {
+        status.set("state", Json::str("none"));
+        return status;
+    }
+    Json recipe;
+    std::string error;
+    if (!studio_mask_bake::resolve(layer.mask_source, recipe, error)) {
+        status.set("state", Json::str("error"));
+        status.set("error", Json::str(error));
+        return status;
+    }
+    if (!S.mask_mesh) {
+        status.set("state", Json::str("waiting_for_mesh"));
+        return status;
+    }
+    const std::string key = mask_result_key(recipe);
+    auto found = S.mask_results.find(key);
+    if (found == S.mask_results.end()) {
+        bool running = mask_job.future.valid() && mask_job.folder == stack_dir(S.id) && mask_job.key == key;
+        status.set("state", Json::str(running ? "baking" : "queued"));
+        status.set("progress", Json::num(running ? mask_job.progress->load() : 0));
+        return status;
+    }
+    const auto& result = found->second;
+    status.set("state", Json::str(result.error.empty() ? "ready" : "error"));
+    if (!result.error.empty())
+        status.set("error", Json::str(result.error));
+    if (!result.warning.empty())
+        status.set("warning", Json::str(result.warning));
+    status.set("cache_key", Json::str(studio_mask_bake::raw_key(S.mask_mesh_hash, recipe)));
+    status.set("cached", Json::boolean_(result.cached));
+    Json stats = Json::object();
+    stats.set("texels_covered", Json::num(result.stats.covered));
+    stats.set("mean", Json::num(result.stats.mean));
+    stats.set("min", Json::num(result.stats.min));
+    stats.set("max", Json::num(result.stats.max));
+    stats.set("ms", Json::num(result.ms));
+    status.set("stats", stats);
+    return status;
+}
+
+std::string mask_source_rpc(const Json& params, int li, std::string* result)
+{
+    Layer& layer = S.stack.layers[li];
+    std::string action = text(params, "mode");
+    bool no_op = false;
+    if (action == "set") {
+        Json recipe = layer.mask_source;
+        const Json* source = params.get("source");
+        if (source) {
+            if (source->type != Json::Null && source->type != Json::Object)
+                return "source must be an object or null";
+            recipe = *source;
+        } else {
+            if (recipe.type == Json::Null)
+                recipe = Json::object();
+            if (const Json* kind = params.get("kind"))
+                recipe.set("kind", *kind);
+            for (const char* group : {"params", "adjust"}) {
+                if (const Json* patch = params.get(group)) {
+                    if (patch->type != Json::Object)
+                        return std::string(group) + " must be an object";
+                    const Json* existing = recipe.get(group);
+                    Json merged = existing ? *existing : Json::object();
+                    for (const auto& [key, value] : patch->members)
+                        merged.set(key.c_str(), value);
+                    recipe.set(group, merged);
+                }
+            }
+        }
+        if (text(recipe, "kind") == "none")
+            recipe = Json();
+        if (recipe.type != Json::Null) {
+            Json normalized;
+            std::string error;
+            if (!studio_mask_bake::resolve(recipe, normalized, error))
+                return error;
+            recipe = std::move(normalized);
+        }
+        bool fill = flag(params, "fill_mask", false);
+        if (fill && recipe.type == Json::Null)
+            return "a generated source is required to fill the painted mask";
+        if (fill || compact(recipe) != compact(layer.mask_source)) {
+            Edit edit;
+            edit.layer = li;
+            edit.before = layer;
+            edit.label = "Mask source of " + layer.name;
+            layer.mask_source = std::move(recipe);
+            layer.generated_mask.reset();
+            g_redraw = true;
+            if (fill) {
+                layer.mask.clear();
+                for (const Page& page : S.stack.pages)
+                    layer.mask.push_back({page.w, page.h, std::vector<uint8_t>((size_t)page.w*page.h, 255)});
+            }
+            edit.after = layer;
+            record(std::move(edit));
+            refresh_all();
+            if (std::string error = commit(); !error.empty())
+                return error;
+        }
+    } else if (action == "rebuild") {
+        if (layer.mask_source.type == Json::Null)
+            return "this layer has no generated mask source";
+        Json recipe;
+        std::string error;
+        if (!studio_mask_bake::resolve(layer.mask_source, recipe, error))
+            return error;
+        if (prepare_mask_mesh()) {
+            auto it = S.mask_results.find(mask_result_key(recipe));
+            if (it != S.mask_results.end()) {
+                no_op = it->second.error.empty() && it->second.warning.empty();
+                if (!no_op)
+                    S.mask_results.erase(it);
+            }
+        }
+    } else if (!action.empty() && action != "get") {
+        return "mask_source mode: set, get or rebuild";
+    }
+    mask_tick();
+    Json status = mask_status(layer);
+    if (action == "rebuild")
+        status.set("no_op", Json::boolean_(no_op));
+    *result = ",\"mask_source\":" + compact(status);
+    return "";
+}
+
 std::string plane_reply(const Json& params, const uint8_t* data, int w, int h, const std::string& extra, std::string* result, int comp = 1)
 {
     int rx = 0, ry = 0, rw = w, rh = h;
@@ -1179,6 +1444,8 @@ std::string view_rpc(const Json& p, std::string* result)
         V.erase = flag(p, "erase", false);
     if (p.get("mask_overlay"))
         V.mask_overlay = flag(p, "mask_overlay", false);
+    if (p.get("generated_preview"))
+        V.generated_preview = flag(p, "generated_preview", false);
     if (std::string b = text(p, "backdrop"); !b.empty()) {
         if (b != "dark" && b != "light" && b != "checker")
             return "backdrop: dark, light or checker";
@@ -1215,6 +1482,7 @@ std::string view_rpc(const Json& p, std::string* result)
     j.set("layer", Json::num(V.layer));
     j.set("erase", Json::boolean_(V.erase));
     j.set("mask_overlay", Json::boolean_(V.mask_overlay));
+    j.set("generated_preview", Json::boolean_(V.generated_preview));
     j.set("backdrop", Json::str(S.src.view_backdrop == 1 ? "light" : S.src.view_backdrop == 2 ? "checker" : "dark"));
     j.set("transparency", Json::boolean_(S.src.view_transparency));
     j.set("size", Json::num(V.size));
@@ -1803,6 +2071,9 @@ std::string map_path(const std::string& key, const char* name)
  * reaches). Nothing else is written; an empty stack writes nothing. */
 std::string bake(std::string* result)
 {
+    for (const Layer& layer : S.stack.layers)
+        if (layer.visible && layer.mask_source.type != Json::Null && !layer.generated_mask)
+            return "the generated mask for '" + layer.name + "' is not ready (see Mask source)";
     Json maps = Json::array(), entries = Json::array();
     std::vector<std::string> keys_written;
     for (int p = 0; p < (int)S.source_page.size(); p++)
@@ -1951,6 +2222,7 @@ std::string step(bool redo, std::string* label)
 std::string rpc(const Json& params, std::string* result)
 {
     autoload_tick();
+    mask_tick();
     std::string op = text(params, "op");
     if (op.empty())
         op = "list";
@@ -1991,10 +2263,15 @@ std::string rpc(const Json& params, std::string* result)
         return "no stack is open: layers {op: open} first (the summoned model's stack)";
     if (op != "paint" && op != "fill" && op != "paint_screen")
         S.stroke_open = false;
-    if (op != "get" && op != "summary" && op != "get_plane" && op != "uv_tris")
+    if (op != "get" && op != "summary" && op != "get_plane" && op != "uv_tris" && op != "mask_source")
         g_redraw = true;
     std::string error;
     int li = -1;
+    if (op == "mask_source") {
+        if (std::string e = layer_index(params, &li); !e.empty())
+            return e;
+        return mask_source_rpc(params, li, result);
+    }
     if (op == "get" || op == "summary") {
         // the summary only
     } else if (op == "add" || op == "duplicate") {
@@ -2175,10 +2452,15 @@ std::string rpc(const Json& params, std::string* result)
             plane = &S.evaluated[pi].attr[a]; /* the stack's evaluated map of the attribute */
         else if (target == "mask")
             plane = &l->mask[pi];
+        else if (target == "generated_mask") {
+            plane = generated_plane(*l, pi);
+            if (!plane)
+                return "generated mask is not ready";
+        }
         else if (l && attr_of(target, &a))
             plane = flag(params, "touched", false) ? &l->attr[a].touched[pi] : &l->attr[a].value[pi]; /* (touched: 255 where the layer painted it) */
         if (!plane)
-            return "target: mask, roughness, metal, height or emissive, or result with attr";
+            return "target: mask, generated_mask, roughness, metal, height or emissive, or result with attr";
         return plane_reply(params, plane->v.data(), plane->w, plane->h, "", result);
     } else if (op == "bake") {
         return bake(result);
@@ -2192,7 +2474,7 @@ std::string rpc(const Json& params, std::string* result)
         *result = ",\"label\":" + compact(Json::str(label)) + ",\"layers\":" + summary();
         return S.save_error.empty() ? "" : "the edit is made but the stack could not be saved: " + S.save_error;
     } else {
-        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, paint_screen, fill, uv_tris, get_plane, view, bake, scope_copy, undo, redo";
+        return "layers op: list, open, add, duplicate, delete, move, set, preset, paint, paint_screen, fill, uv_tris, get_plane, mask_source, view, bake, scope_copy, undo, redo";
     }
     *result = ",\"layers\":" + summary();
     return error;
@@ -2216,6 +2498,135 @@ Json layer_params(int layer)
     Json j = Json::object();
     j.set("layer", Json::num(layer));
     return j;
+}
+
+void mask_source_panel(int li, float unit)
+{
+    if (!ImGui::TreeNode("Mask source"))
+        return;
+    const Layer& layer = S.stack.layers[li];
+    const auto& schema = studio_mask_bake::schema();
+    const std::string kind = text(layer.mask_source, "kind");
+    auto set = [&](const char* key, const Json& value) {
+        Json j = layer_params(li);
+        j.set("mode", Json::str("set"));
+        j.set(key, value);
+        call("mask_source", j);
+    };
+    const Json* spec = schema.get(kind.c_str());
+    const std::string label = spec ? text(*spec, "label") : kind.empty() ? "Painted only" : kind;
+    ImGui::SetNextItemWidth(-unit * 5);
+    if (ImGui::BeginCombo("Source", label.c_str())) {
+        if (ImGui::Selectable("Painted only", kind.empty())) {
+            set("source", Json());
+            V.generated_preview = false;
+        }
+        for (const auto& [name, source] : schema.members)
+            if (ImGui::Selectable(text(source, "label").c_str(), name == kind)) {
+                set("kind", Json::str(name));
+                V.generated_preview = true;
+                g_redraw = true;
+            }
+        ImGui::EndCombo();
+    }
+    if (schema.members.empty())
+        ImGui::TextDisabled("Mask source settings unavailable");
+    if (kind.empty()) {
+        ImGui::TreePop();
+        return;
+    }
+    Json recipe;
+    std::string error;
+    if (!studio_mask_bake::resolve(layer.mask_source, recipe, error)) {
+        ImGui::TextWrapped("%s", error.c_str());
+        ImGui::TreePop();
+        return;
+    }
+    if (ImGui::Checkbox("Preview generated mask", &V.generated_preview))
+        g_redraw = true;
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Show the generated mask in the layer's ID colour before painted coverage is applied.");
+    if (ImGui::Button("Rebuild")) {
+        Json j = layer_params(li);
+        j.set("mode", Json::str("rebuild"));
+        call("mask_source", j);
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Build the current source if its cached result is missing.");
+    ImGui::SameLine();
+    if (ImGui::Button("Use full mask"))
+        set("fill_mask", Json::boolean_(true));
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Fill painted coverage with white so the generated mask controls the entire layer. Undo restores your paint.");
+
+    Json status = mask_status(layer);
+    std::string state = text(status, "state");
+    if (state == "baking" || state == "queued") {
+        double progress = 0;
+        number(status, "progress", &progress);
+        ImGui::ProgressBar((float)progress, ImVec2(-1, 0), state == "queued" ? "Queued" : nullptr);
+    } else if (state == "ready") {
+        const Json& stats = *status.get("stats");
+        ImGui::TextDisabled("%.0f texels  |  %.1f ms%s", stats.get("texels_covered")->number, stats.get("ms")->number,
+                            flag(status, "cached", false) ? "  |  Cached" : "");
+        if (const auto* warning = status.get("warning"))
+            ImGui::TextWrapped("%s", warning->string.c_str());
+    } else {
+        ImGui::TextWrapped("%s", state == "error" ? text(status, "error").c_str() : "Waiting for the model");
+    }
+
+    // Keep the slider value through the drag and commit on release, as one edit.
+    static ImGuiID active_slider;
+    static float slider_value;
+    for (const char* group : {"params", "adjust"}) {
+        if (strcmp(group, "adjust") == 0)
+            ImGui::SeparatorText("Adjust");
+        for (const auto& [key, field] : spec->get(group)->members) {
+            const Json& value = *recipe.get(group)->get(key.c_str());
+            const std::string name = text(field, "label");
+            Json change;
+            ImGui::SetNextItemWidth(-unit * 12);
+            if (value.type == Json::Bool) {
+                bool on = value.boolean;
+                if (ImGui::Checkbox(name.c_str(), &on))
+                    change = Json::boolean_(on);
+            } else if (value.type == Json::Number) {
+                ImGuiID id = ImGui::GetID(name.c_str());
+                float v = active_slider == id ? slider_value : (float)value.number;
+                float lo = (float)field.get("min")->number, hi = (float)field.get("max")->number;
+                float step = (float)field.get("step")->number;
+                bool integer = flag(field, "integer", false);
+                const char* format = integer ? "%.0f" : step >= 0.01f ? "%.2f" : "%.3f";
+                ImGui::SliderFloat(name.c_str(), &v, lo, hi, format);
+                bool done = ImGui::IsItemDeactivatedAfterEdit();
+                if (ImGui::IsItemActive()) {
+                    active_slider = id;
+                    slider_value = v;
+                } else if (active_slider == id) {
+                    active_slider = 0;
+                }
+                if (done)
+                    change = Json::num(std::clamp((double)v, field.get("min")->number, field.get("max")->number));
+            } else {
+                const Json& choices = *field.get("choices");
+                if (ImGui::BeginCombo(name.c_str(), choices.get(value.string.c_str())->string.c_str())) {
+                    for (const auto& [id, label] : choices.members)
+                        if (ImGui::Selectable(label.string.c_str(), id == value.string))
+                            change = Json::str(id);
+                    ImGui::EndCombo();
+                }
+            }
+            std::string help = text(field, "help");
+            if (!help.empty() && ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", help.c_str());
+            if (change.type != Json::Null) {
+                Json patch = Json::object();
+                patch.set(key.c_str(), change);
+                set(group, patch);
+            }
+        }
+    }
+    ImGui::TreePop();
 }
 
 struct TextureCache {
@@ -2341,6 +2752,8 @@ void draw_texture(ImDrawList* d, const Geometry& g)
     const float bg0 = std::max(g.scale, 0.0001f);
     const Layer* layer = V.layer >= 0 && V.layer < (int)S.stack.layers.size() ? &S.stack.layers[V.layer] : nullptr;
     const Plane* mask = layer && V.page < (int)layer->mask.size() ? &layer->mask[V.page] : nullptr;
+    if (V.generated_preview && layer && layer->mask_source.type != Json::Null)
+        mask = generated_plane(*layer, V.page);
     const uint32_t id = layer ? layer->id_colour : 0;
     const float alpha = S.src.view_mask_alpha;
     const uint8_t* picture = V.display != 0 && V.page < (int)S.stack.pages.size() ? display_rgb(V.page).data() : nullptr;
@@ -2354,7 +2767,7 @@ void draw_texture(ImDrawList* d, const Geometry& g)
                 const bool clear = base == TEXEL_CLEAR; /* (a clear texel returns TEXEL_CLEAR, or a mask's colour with alpha < 255 to go over the checker) */
                 if (clear)
                     base = 0;
-                if (V.display != 0) /* ID colours or a Channel: the display's picture where the model has an opaque texel */
+                if (V.display != 0 && !(V.generated_preview && layer && layer->mask_source.type != Json::Null)) /* ID colours or a Channel: the display's picture where the model has an opaque texel */
                     return base && picture ? IM_COL32(picture[((size_t)y * PAGE + px) * 3], picture[((size_t)y * PAGE + px) * 3 + 1], picture[((size_t)y * PAGE + px) * 3 + 2], 255) : 0;
                 int m = mask ? mask->v[(size_t)y * PAGE + px] : 0;
                 if (!m)
@@ -2445,14 +2858,16 @@ void model_tint()
     /* The renderer draws these views itself (emissive.h pc_tint_*: a per-texel tint the draw shaders blend over the model in the same frame),
      * so they follow the camera, the pose and the occlusion exactly. The tint is pushed again only when something it shows changed. */
     static std::string last;
-    const bool overlay = V.mask_overlay && V.layer >= 0 && V.layer < (int)S.stack.layers.size();
+    const bool selected = V.layer >= 0 && V.layer < (int)S.stack.layers.size();
+    const bool generated = selected && V.generated_preview && S.stack.layers[V.layer].mask_source.type != Json::Null;
+    const bool overlay = selected && (V.mask_overlay || generated);
     const bool previewing = P.page >= 0 && !P.sel.empty();
     const bool want = S.open && (V.display != 0 || overlay || previewing) && V.view != ViewState::texture;
     std::string sig = "off";
     if (want) {
         char text[160];
-        snprintf(text, sizeof text, "%s %u %u %d %d %d %d %.4f %zu", S.id.c_str(), S.serial, stack_signature(), V.display, V.channel,
-            overlay ? V.layer : -1, (int)overlay, S.src.view_mask_overlay, S.stack.pages.size());
+        snprintf(text, sizeof text, "%s %u %u %d %d %d %d %d %.4f %zu", S.id.c_str(), S.serial, stack_signature(), V.display, V.channel,
+            overlay ? V.layer : -1, (int)overlay, (int)generated, S.src.view_mask_overlay, S.stack.pages.size());
         sig = text + (previewing ? " preview " + P.sig : "");
     }
     if (sig == last)
@@ -2464,7 +2879,7 @@ void model_tint()
     const uint32_t id = overlay ? S.stack.layers[V.layer].id_colour : 0;
     const float opacity = std::min(std::max(S.src.view_mask_overlay, 0.0f), 1.0f);
     for (int p = 0; p < (int)S.stack.pages.size(); p++) {
-        const uint8_t* picture = V.display != 0 ? display_rgb(p).data() : nullptr;
+        const uint8_t* picture = V.display != 0 && !generated ? display_rgb(p).data() : nullptr;
         const uint8_t* mask = overlay ? overlay_plane(p).data() : nullptr;
         /* the whole page (the model's polygons sample texels outside the catalogued textures' boxes too), with the depth of the page's textures */
         const std::vector<Slice>& slices = S.src.pages[S.source_page[p]].slices;
@@ -3121,6 +3536,7 @@ void panel(bool paint_tools)
     memset(g_name_rect, 0, sizeof g_name_rect);
     memset(g_delete_rect, 0, sizeof g_delete_rect);
     autoload_tick();
+    mask_tick();
     ImGui::PushID("material layers");
     if (!ImGui::CollapsingHeader("Material layers", ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::PopID();
@@ -3501,6 +3917,7 @@ void panel(bool paint_tools)
             j.set("mask_mode", Json::str(mask_mode_name((MaskMode)mm)));
             call("set", j);
         }
+        mask_source_panel(i, unit);
         float opacity = l.opacity;
         ImGui::SetNextItemWidth(-unit * 5);
         ImGui::SliderFloat("Opacity", &opacity, 0, 1, "%.2f");

@@ -80,6 +80,7 @@ int pc_studio_bounds_get(float lo[3], float hi[3]) __attribute__((weak));
 int pc_studio_meshes(unsigned* mesh, unsigned long long* key, int max) __attribute__((weak));
 void pc_studio_bounds_set(const float lo[3], const float hi[3], const unsigned* meshes, const unsigned long long* keys, int count) __attribute__((weak));
 int pc_lights_tools_view(pc_overlay_view* out, pc_overlay_pick* pick) __attribute__((weak));
+int render_mesh_bind_triangles(render_mesh mesh, render_posed_triangle* out, int max) __attribute__((weak));
 int render_mesh_posed(render_mesh mesh, render_posed_triangle* out, int max) __attribute__((weak));
 int render_mesh_reference(render_mesh mesh, const char* path) __attribute__((weak));
 extern "C" int pc_actor_native_pose_dump(unsigned mesh, const char* path); /* actor_native.c: the pose state of a mesh's newest draw */
@@ -2708,6 +2709,34 @@ extern "C" int pc_studio_launch_app(const char* key, int* pid_out, char* why, in
 // ---------------------------------------------------------------- the material layer stack's view of the model (studio_layers.cpp)
 // The summoned model as the newest picture drew it: its content key, the (page, palette) pairs its triangles sample and, on each, the
 // textures (uses) whose boxes hold those triangles' texels (the smallest box that holds a triangle, as the export assigns them).
+std::vector<render_posed_triangle> studio_layers_bind_triangles(const std::string& key)
+{
+    std::vector<render_posed_triangle> out, buffer;
+    if (!capture.valid || !pc_studio_meshes || !render_mesh_bind_triangles)
+        return out;
+    unsigned meshes[16];
+    unsigned long long keys[16];
+    int n = pc_studio_meshes(meshes, keys, 16);
+    for (int m = 0; m < n; ++m) {
+        char text[16];
+        snprintf(text, sizeof text, "%010llx", keys[m]);
+        if (key != text)
+            continue;
+        buffer.resize(1024);
+        int count;
+        do {
+            count = render_mesh_bind_triangles(meshes[m], buffer.data(), (int)buffer.size());
+            if (count == (int)buffer.size())
+                buffer.resize(buffer.size() * 2);
+            else
+                break;
+        } while (true);
+        if (count > 0)
+            out.insert(out.end(), buffer.begin(), buffer.begin() + count);
+    }
+    return out;
+}
+
 bool studio_layers_source(studio_layers::ModelSource* out, std::string* why)
 {
     if (!capture.valid || capture.tris.empty()) {

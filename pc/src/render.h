@@ -96,6 +96,8 @@ typedef struct {
     uint8_t quad;
 } render_posed_triangle;
 int render_mesh_posed(render_mesh mesh, render_posed_triangle* out, int max);
+/* Model-space triangles in the bind pose. Untextured faces are returned with tpage = UINT16_MAX. */
+int render_mesh_bind_triangles(render_mesh mesh, render_posed_triangle* out, int max);
 int render_mesh_variants(render_mesh mesh, const uint16_t* ids);
 int render_mesh_rest(render_mesh mesh, const float (*offset)[3], int bones); /* a skinned model's bind pose: each bone's origin (material detail's one object frame) */
 int render_mesh_polygon_texture(render_mesh mesh, int index, unsigned* tpage, unsigned* clut, unsigned char box[4]);
