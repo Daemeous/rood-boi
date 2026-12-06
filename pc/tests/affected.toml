@@ -221,11 +221,12 @@ suites = ["gi_smoke", "probe_gi_smoke", "fixture_lighting_smoke", "light_actors_
 
 # ---- RPC, the developer state and the overlay's panels ----
 [[rule]]
-# The sky and the weather as the renderer's items (draw_items.c's sky_native.inc and weather_native.inc, the game's sky_item and
-# weather_item) and the item census tool.
-paths = ["pc/src/sky_native.inc", "pc/src/weather_native.inc", "pc/assets/environment/sky_dome.txt", "game/common/sky_item.zig",
-         "game/common/weather_item.zig", "pc/tools/effect_census.py"]
-suites = ["sky_native_smoke", "weather_native_smoke", "weather_box_smoke", "game_sky_smoke"]
+# The sky, the weather and the talk bubbles as the renderer's items (draw_items.c's sky_native.inc, weather_native.inc and
+# bubble_native.inc, the game's sky_item, weather_item and bubble_item) and the item census tool.
+paths = ["pc/src/sky_native.inc", "pc/src/weather_native.inc", "pc/src/bubble_native.inc", "pc/assets/environment/sky_dome.txt",
+         "game/common/sky_item.zig", "game/common/weather_item.zig", "game/common/bubble_item.zig", "game/battle/vs_menu_drawTextBoxFrame.zig",
+         "pc/tools/effect_census.py"]
+suites = ["sky_native_smoke", "weather_native_smoke", "weather_box_smoke", "bubbles_native_smoke", "game_sky_smoke", "ui_lines_smoke"]
 
 [[rule]]
 paths = ["pc/src/dev_layout.*", "pc/tools/layout_table.py", "pc/tests/layout_smoke.py"]

@@ -948,6 +948,32 @@ static void graphics_panel()
                 ImGui::SliderFloat("Weather box fade", &pc_weather_box_fade, 1.0f, 60.0f, "%.0f frames");
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Frames the game's particles take to give way to the box's when a free camera starts, and back. Settings key weather_box_fade.");
+                extern int pc_bubble_shadow_dx, pc_bubble_shadow_dy, pc_bubble_shadow_color, pc_bubble_outline_color, pc_bubble_outline_width; /* draw_items.c */
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderInt("Bubble shadow x", &pc_bubble_shadow_dx, -12, 12, "%d px");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("How far the talk bubbles' shadows lie to the right of the bubble (2: the game's). Settings key bubble_shadow_dx.");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderInt("Bubble shadow y", &pc_bubble_shadow_dy, -12, 12, "%d px");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("How far the talk bubbles' shadows lie below the bubble (2: the game's). Settings key bubble_shadow_dy.");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderInt("Bubble outline width", &pc_bubble_outline_width, 1, 6, "%d px");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The width of the lines round the talk bubbles' shadows (1: the game's lines). Settings key bubble_outline_width.");
+                for (int* colour : { &pc_bubble_shadow_color, &pc_bubble_outline_color }) {
+                    float rgb[3] = { (float)((*colour >> 16) & 255) / 255.0f, (float)((*colour >> 8) & 255) / 255.0f, (float)(*colour & 255) / 255.0f };
+                    ImGui::SetNextItemWidth(120);
+                    if (ImGui::ColorEdit3(colour == &pc_bubble_shadow_color ? "Bubble shadow" : "Bubble outline", rgb, ImGuiColorEditFlags_NoInputs))
+                        *colour = (int)(rgb[0] * 255.0f + 0.5f) << 16 | (int)(rgb[1] * 255.0f + 0.5f) << 8 | (int)(rgb[2] * 255.0f + 0.5f);
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip(colour == &pc_bubble_shadow_color ? "The talk bubbles' shadow colour (black: the game's). Settings key bubble_shadow_color."
+                                                                            : "The colour of the lines round the talk bubbles' shadows (black: the game's). Settings key bubble_outline_color.");
+                    ImGui::SameLine();
+                }
+                ImGui::NewLine();
                 if (ImGui::Checkbox("Map", &map))
                     pc_interp_ui_map = map;
                 if (ImGui::IsItemHovered())

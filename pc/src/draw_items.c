@@ -325,6 +325,7 @@ void pc_frame_variants_world(int element, const short prev[3], const short now[3
 /* One item of a phase list kept for the element: it is lowered at the tick's item of the nearest depth (the last of them). 0: the lists are full. */
 static uint32_t* variant_arena; /* the lowered packets of the phase lists' items (draw_variants) */
 extern void pc_ui_text_call_copy(const void* from, const void* to) __attribute__((weak)); /* ui_text.c */
+static int bubble_phase_take(pc_item* it); /* bubble_native.inc */
 static int variant_add(int element, int phase, const pc_item* it, int tick_first, int tick_end)
 {
     int best;
@@ -338,6 +339,8 @@ static int variant_add(int element, int phase, const pc_item* it, int tick_first
     if (pc_ui_text_call_copy && it >= pc_item_frame.item && it < pc_item_frame.item + ITEMS
         && (variant_arena || (variant_arena = malloc((size_t)(PHASE_ITEMS + 1) * STRIDE * sizeof *variant_arena)))) /* (a glyph's printer record goes with the copy: ui_text sets the list's text as strings, as the tick's) */
         pc_ui_text_call_copy(pc_frame_command((int)(it - pc_item_frame.item)), variant_arena + (size_t)variants.count * STRIDE + 3);
+    if (it->kind == PC_ITEM_BUBBLE && !bubble_phase_take(&variants.list[variants.count].item)) /* (its cells: the frame's table is not the list's) */
+        return 0;
     variants.list[variants.count].element = element;
     variants.list[variants.count].phase = phase;
     variants.list[variants.count].attach = best;
@@ -422,15 +425,19 @@ void pc_frame_variants_cancel(int element)
 #define SCRATCH_KEPT 384
 static struct {
     int count, full, marks, keep;
+    int bubbles[3]; /* the frame's bubble cells and the counts of them (bubble_native.inc) */
     pc_item item[PC_FRAME_SCRATCH_MAP];
     __typeof__(markers[0]) marker[PC_FRAME_SCRATCH_MAP];
 } scratch_kept;
 /* `keep` items and markers (0: SCRATCH_KEPT; at most PC_FRAME_SCRATCH_MAP: a list of the map's rooms) are kept: what it costs each time. */
+static void bubble_mark(int mark[3]);          /* bubble_native.inc */
+static void bubble_restore(const int mark[3]);
 void pc_frame_scratch_begin_keep(int keep)
 {
     keep = keep <= 0 ? SCRATCH_KEPT : keep > PC_FRAME_SCRATCH_MAP ? PC_FRAME_SCRATCH_MAP : keep;
     int n = ITEMS - pc_item_frame.count < keep ? ITEMS - pc_item_frame.count : keep;
     scratch_kept.keep = keep;
+    bubble_mark(scratch_kept.bubbles);
     scratch_kept.count = pc_item_frame.count, scratch_kept.full = pc_item_frame.full, scratch_kept.marks = marker_count;
     memcpy(scratch_kept.item, &pc_item_frame.item[pc_item_frame.count], (size_t)n * sizeof scratch_kept.item[0]);
     n = ITEMS - marker_count < keep ? ITEMS - marker_count : keep;
@@ -445,6 +452,7 @@ int pc_frame_scratch_end(void)
     n = ITEMS - scratch_kept.marks < keep ? ITEMS - scratch_kept.marks : keep;
     memcpy(&markers[scratch_kept.marks], scratch_kept.marker, (size_t)n * sizeof scratch_kept.marker[0]);
     pc_item_frame.count = scratch_kept.count, pc_item_frame.full = scratch_kept.full, marker_count = scratch_kept.marks;
+    bubble_restore(scratch_kept.bubbles);
     return made <= keep && marks <= keep;
 }
 unsigned long long pc_frame_variants_cost_begin(void) { return pc_cost_begin(); }
@@ -548,7 +556,7 @@ int pc_item_census_json(char* out, int size, int on, int reset)
             n += snprintf(out + n, (size_t)(size - n), "%s%llu", k ? "," : "", (unsigned long long)(uintptr_t)s->at[k]);
         n += snprintf(out + n, (size_t)(size - n), "],\"items\":%u,\"polygons\":%u,\"triangles\":%u,\"frames\":%u,\"peak\":%u,\"kinds\":[", s->items, s->polygons,
             s->triangles, s->frames, s->peak);
-        for (int k = 0; k < 13; k++)
+        for (int k = 0; k < 14; k++)
             n += snprintf(out + n, (size_t)(size - n), "%s%u", k ? "," : "", s->kinds[k]);
         n += snprintf(out + n, (size_t)(size - n), "]}");
     }
@@ -561,6 +569,7 @@ int pc_item_census_json(char* out, int size, int on, int reset)
 }
 
 
+static void bubble_begin(void); /* bubble_native.inc */
 void pc_frame_begin(void)
 {
     if (census_on)
@@ -581,6 +590,7 @@ void pc_frame_begin(void)
     variants.phases = variants.elements = variants.count = 0;
     marker_count = 0;
     memset(splice_of, 0, sizeof splice_of);
+    bubble_begin();
     sphere_now.shape[0].on = sphere_now.shape[1].on = 0;
     memset(sphere_item, 0, sizeof sphere_item);
 }
@@ -1029,9 +1039,13 @@ int pc_frame_marker_span(const void* start, const void* end, const void** lo, co
     return 1;
 }
 
+static int bubble_packet_words(const pc_item* host, unsigned* out, int max); /* bubble_native.inc */
 int pc_frame_packet_words(int index, unsigned* out, int max)
 {
     unsigned words[3][16];
+    const frame_list* f = view();
+    if (index >= 0 && index < f->count && f->item[index].kind == PC_ITEM_BUBBLE)
+        return bubble_packet_words(&f->item[index], out, max);
     int lengths[3], n = 0, packets = pc_frame_lower(index, words, lengths);
     for (int k = 0; k < packets; k++) {
         if (n + 1 + lengths[k] > max)
@@ -1305,15 +1319,13 @@ int pc_frame_order(int first, int count, int unplaced, int* out, int max)
     return m;
 }
 
-int pc_frame_lower(int index, unsigned words[3][16], int lengths[3])
+/* The packets an item stands for: its texture window and draw mode words, then its primitive. */
+static int lower_item(const pc_item* it, unsigned words[3][16], int lengths[3])
 {
-    const frame_list* f = view();
-    const pc_item* it;
     uint32_t tmp[16];
     unsigned n, packets = 0;
-    if (index < 0 || index >= f->count || f->item[index].kind == PC_ITEM_NONE)
+    if (it->kind == PC_ITEM_NONE)
         return 0;
-    it = &f->item[index];
     n = lower(it, tmp);
     if (it->flags & PC_ITEM_WINDOW) {
         words[packets][0] = 0xe2000000u | (it->tw & 0xfffffu);
@@ -1330,6 +1342,14 @@ int pc_frame_lower(int index, unsigned words[3][16], int lengths[3])
     memcpy(words[packets], tmp, n * sizeof tmp[0]);
     lengths[packets++] = (int)n;
     return (int)packets;
+}
+
+int pc_frame_lower(int index, unsigned words[3][16], int lengths[3])
+{
+    const frame_list* f = view();
+    if (index < 0 || index >= f->count || f->item[index].kind == PC_ITEM_BUBBLE) /* (a bubble's part is many: pc_frame_packet_words) */
+        return 0;
+    return lower_item(&f->item[index], words, lengths);
 }
 
 /* The items from `first` drawn at once, as one packet, by DrawPrim (the classic layer's recorder sees it, as it did
@@ -1473,6 +1493,7 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
 
 #include "sky_native.inc"
 #include "weather_native.inc"
+#include "bubble_native.inc"
 
 /* The lists of the phases attached to tick item `index`: each phase's items of its attachment, in the order a frame draws items of one depth
  * (the later submission first), lowered in a part of the arena of their own (a packet address names a draw: ui_text and the anchors read it) and
@@ -1490,7 +1511,10 @@ static void draw_variants(int index, int* mode, unsigned* window)
     unsigned window_was = *window;
     for (int v = variant_head[index] - 1; v >= 0; v = variant_next[v] - 1) {
         pc_frame_drawing_phase = variants.list[v].phase, pc_frame_drawing_phases = variants.phases;
-        draw_one(&variants.list[v].item, variant_arena + (size_t)v * STRIDE, mode, window, -1, variants.list[v].element);
+        if (variants.list[v].item.kind == PC_ITEM_BUBBLE)
+            draw_bubble(&variants.list[v].item, variant_arena + (size_t)v * STRIDE, mode, window, -1, variants.list[v].element, variants.list[v].phase);
+        else
+            draw_one(&variants.list[v].item, variant_arena + (size_t)v * STRIDE, mode, window, -1, variants.list[v].element);
     }
     /* The GPU is left as the tick's items found it (what the next of them relies on is the state its predecessor left, with or without
      * the lists): the draw mode and window set back, by words no phase's image has a triangle of. */
@@ -1524,6 +1548,10 @@ static void draw_run(int first, int count)
         int index = (int)(0xffffffffu - (uint32_t)keys[k]);
         if (variants.phases && variant_attach[index])
             draw_variants(index, &mode, &window);
+        if (pc_item_frame.item[index].kind == PC_ITEM_BUBBLE) {
+            draw_bubble(&pc_item_frame.item[index], arena + (size_t)index * STRIDE, &mode, &window, index, 0, 0);
+            continue;
+        }
         if (pc_item_frame.item[index].kind == PC_ITEM_WEATHER) {
             draw_weather(&pc_item_frame.item[index], &mode, &window);
             continue;
@@ -1586,7 +1614,7 @@ int pc_frame_run_pages(int first, int count, unsigned current, int (*wanted)(uns
 {
     for (int i = first; i < first + count && i < pc_item_frame.count; i++) {
         const pc_item* it = &pc_item_frame.item[i];
-        int textured = it->kind == PC_ITEM_SPRITE || (it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED));
+        int textured = it->kind == PC_ITEM_SPRITE || (it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED)) || (it->kind == PC_ITEM_BUBBLE && it->verts == BUBBLE_FACE);
         if (textured && it->kind != PC_ITEM_NONE && wanted(it->mode == PC_ITEM_INHERIT ? current : it->mode & 0x7ff))
             return 1;
     }

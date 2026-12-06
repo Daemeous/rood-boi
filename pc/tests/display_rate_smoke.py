@@ -51,7 +51,7 @@ EXPECT = [
     ("battle_mode", "battle idle", "centre", "DISPLAY"),  # the 3D picture (R5)
     ("battle_mode", "attack", "gauges", "GAME"),
     ("battle_mode", "attack", "battle_mode", "GAME"),
-    ("battle_mode", "attack", "figure", "GAME"),
+    ("battle_mode", "attack", "figure", "SMOOTH"),  # the lower-left corner shows a text presenter element while the attack aims (interp_ui_text; slice 3): it fades in and out smoothly and rests between. Proof: with interp_ui_text 0 the region measures 33 a second, every moving pixel at the game's rate; with it on 114, 92 % of its moving pixels at the display's rate (interp_ui_hud, _menus, _map, _fades and ui_phases off change nothing there)
     ("battle_mode", "attack", "sphere_left", "GAME"),  # the targeting sphere's own lines (native_sphere 0, the game's packets: this scene runs with it off, so the smooth wire does not cross the gauges and the badge; the sphere drawn from its records is the next scene)
     ("battle_mode", "attack", "centre", "DISPLAY"),
     ("battle_mode+sphere", "attack", "sphere_left", "ABOVE"),  # the targeting sphere drawn from its records (native_sphere 1, slice 3): the wire changes on most images while the sphere opens (30 a second above)

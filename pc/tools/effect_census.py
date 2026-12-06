@@ -35,7 +35,7 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 
 # The helpers that make items for their callers (the plumbing): a producer is the first caller past them.
 PLUMBING = ("pc_frame_", "census_", "pc_item_", "draw_items", "pc_draw_", "sprite_item", "backtrace")
-KINDS = ("none", "tile", "sprite", "poly", "line", "area", "mode", "mask", "copy", "native", "screen", "sky", "weather")
+KINDS = ("none", "tile", "sprite", "poly", "line", "area", "mode", "mask", "copy", "native", "screen", "sky", "weather", "bubble")
 
 
 def symbols(binary):
@@ -77,7 +77,7 @@ def tally(reply, table):
     by = {}
     for s in reply["sites"]:
         name, chain = producer(table, s["at"])
-        e = by.setdefault(name, {"items": 0, "triangles": 0, "frames": 0, "peak": 0, "kinds": [0] * 13, "chain": chain[:4]})
+        e = by.setdefault(name, {"items": 0, "triangles": 0, "frames": 0, "peak": 0, "kinds": [0] * 14, "chain": chain[:4]})
         e["items"] += s["items"]
         e["triangles"] += s["triangles"]
         e["frames"] = max(e["frames"], s["frames"])

@@ -3638,6 +3638,17 @@ static void handle_method(int fd, const char* request)
         }
         pc_weather_json(weather_json, (int)sizeof weather_json);
         reply(fd, id, weather_json);
+    } else if (!strcmp(method, "bubbles")) {
+        /* The renderer's talk bubbles (draw_items.c, bubble_native.inc): the boxes and face cells the game handed over last frame and the look
+         * settings (bubble_shadow_dx, bubble_shadow_dy, bubble_shadow_color, bubble_outline_color, bubble_outline_width). */
+        extern int pc_bubble_json(char* out, int size) __attribute__((weak));
+        static char bubble_json[320];
+        if (!pc_bubble_json) {
+            fail(fd, id, -32000, "no bubbles in this build");
+            return;
+        }
+        pc_bubble_json(bubble_json, (int)sizeof bubble_json);
+        reply(fd, id, bubble_json);
     } else if (!strcmp(method, "item_census")) {
         /* Which game code made the frame's draw items (draw_items.c; pc/tools/effect_census.py): {on: true|false} counts from now,
          * {reset: true} zeroes the counts. Sites are return-address chains; the tool names them from the binary's symbols. */

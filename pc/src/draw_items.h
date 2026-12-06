@@ -39,7 +39,8 @@ enum {
     PC_ITEM_NATIVE, /* a native list's draw (render.c: a model, the room, an effects list): the list, and for a translucent run (verts 1) its entries first, count */
     PC_ITEM_SCREEN, /* a screen quad: a flat polygon over the whole view (a fade, a tint, a flash), which the renderer composes after lighting, in display values */
     PC_ITEM_SKY,    /* the room's sky (pc_sky_*): the state the game submitted, whose polygons the renderer makes at the draw (last: the frame list is saved state, and the kinds before it keep their numbers) */
-    PC_ITEM_WEATHER /* the room's weather particles (pc_weather_*): the state the game submitted, whose tiles the renderer makes at the draw */
+    PC_ITEM_WEATHER, /* the room's weather particles (pc_weather_*): the state the game submitted, whose tiles the renderer makes at the draw */
+    PC_ITEM_BUBBLE  /* a talk bubble's faces or shadows (pc_bubble_*): the cells the game handed over, whose polygons and lines the renderer makes at the draw */
 };
 
 enum {
@@ -152,6 +153,18 @@ int pc_weather_pool(int kind, int count, const int vel[3], int ticks);
 int pc_weather_json(char* out, int size);
 extern float pc_weather_box_size, pc_weather_box_density, pc_weather_box_fade;
 extern float pc_weather_density, pc_weather_size, pc_weather_brightness;
+
+/* The talk bubbles (T24, bubble_native.inc). The game stages each face cell of a box's frame (pc_bubble_cell: a triangle or quad's corners,
+ * x low and y high words), then pc_bubble_commit takes them as the frame's cells (0: none) and pc_bubble_item makes the box's two parts over
+ * them: the faces (part 1, `rgb` the brightness colour 0xBBGGRR) and the shadows (part 2); the caller places each (pc_frame_place) where
+ * its polygons were linked. The renderer makes the textured polygons, the shadows and their outlines at the draw. */
+void pc_bubble_cell(int verts, const int xy[4]);
+void pc_bubble_edge(int from, int to); /* an outline edge of the frame, staged before the cells: drawn in the faces' item, after them */
+int pc_bubble_commit(int* first, int* count);
+int pc_bubble_item(int first, int count, int part, int rgb);
+int pc_bubble_json(char* out, int size);
+/* Tuning: the shadow's offset in pixels (the game's: 2, 2), its colour and its outline's (0xRRGGBB; the game's: black) and the outline's width in pixels (1: lines). */
+extern int pc_bubble_shadow_dx, pc_bubble_shadow_dy, pc_bubble_shadow_color, pc_bubble_outline_color, pc_bubble_outline_width;
 
 /* A new frame: the previous frame's items are dropped. */
 void pc_frame_begin(void);

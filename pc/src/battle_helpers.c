@@ -398,47 +398,26 @@ void vs_battle_maskItem(unsigned* ot, int on)
     place(ot, cursor, first);
 }
 
-/* A talk bubble's textured face as an item (vs_menu_drawTextBoxFrame): a flat-coloured triangle or quad (`verts`) with its texels and the page
- * 0x17 and CLUT 0x373E it names, placed at the table entry `ot` where its packet linked. `xy` and `uv` (u low, v high) per corner. */
-void vs_battle_bubbleFace(unsigned* ot, int verts, int rgb, const int* xy, const int* uv)
-{
-    unsigned* cursor = cursor_get();
-    int first = pc_frame_count();
-    pc_item* it = pc_frame_add(PC_ITEM_POLY, 0);
-    if (it) {
-        it->verts = (unsigned char)verts, it->flags = PC_ITEM_TEXTURED, it->mode = 0x17, it->clut = 0x373E;
-        it->rgb[0][0] = (unsigned char)rgb, it->rgb[0][1] = (unsigned char)(rgb >> 8), it->rgb[0][2] = (unsigned char)(rgb >> 16);
-        for (int i = 0; i < verts; i++) {
-            it->x[i] = (short)xy[i], it->y[i] = (short)(xy[i] >> 16);
-            it->u[i] = (unsigned char)uv[i], it->v[i] = (unsigned char)(uv[i] >> 8);
-        }
-    }
-    cursor_set(pc_frame_place(first, pc_frame_count() - first, ot, cursor));
-}
+/* A talk bubble's face cell (vs_menu_drawTextBoxFrame): a triangle or quad, its corners as x low, y high words. */
+void vs_battle_bubbleCell(int verts, const int* xy) { pc_bubble_cell(verts, xy); }
 
-/* The face's shadow: a black polygon and its outline (the lines the polyline drew: corner 0, 1, 1 (a triangle) or 3, 2, 0), in
- * whatever draw mode the GPU is in. `xy` already offset. */
-void vs_battle_bubbleShadow(unsigned* ot, int verts, const int* xy)
+/* An outline edge of the bubble's frame between two points (x low, y high words), staged before the face cells. */
+void vs_battle_bubbleEdge(int from, int to) { pc_bubble_edge(from, to); }
+
+/* The staged cells as the box's two items: the outline's edges and the faces at the table entry `face` (a flat-coloured textured polygon of the bubble's paper
+ * texture a cell: `rgb` its brightness) and the shadows at `shadow` (one slot under: a black polygon and its outline a cell), where
+ * the polygons linked. */
+void vs_battle_bubbleItems(unsigned* face, unsigned* shadow, int rgb)
 {
-    unsigned* cursor = cursor_get();
-    int first = pc_frame_count();
-    int ring[5] = { 0, 1, verts == 4 ? 3 : 1, 2, 0 };
-    /* (drawn in reverse of the order added: the outline, then the polygon) */
-    for (int k = 3; k >= 0; k--) {
-        pc_item* line = pc_frame_add(PC_ITEM_LINE, 0);
-        if (line) {
-            line->mode = PC_ITEM_INHERIT;
-            line->x[0] = (short)xy[ring[k]], line->y[0] = (short)(xy[ring[k]] >> 16);
-            line->x[1] = (short)xy[ring[k + 1]], line->y[1] = (short)(xy[ring[k + 1]] >> 16);
-        }
+    int first, count;
+    if (!pc_bubble_commit(&first, &count))
+        return;
+    for (int part = 1; part <= 2; part++) {
+        unsigned* cursor = cursor_get();
+        int item = pc_frame_count();
+        if (pc_bubble_item(first, count, part, rgb))
+            cursor_set(pc_frame_place(item, 1, part == 1 ? face : shadow, cursor));
     }
-    pc_item* poly = pc_frame_add(PC_ITEM_POLY, 0);
-    if (poly) {
-        poly->verts = (unsigned char)verts, poly->mode = PC_ITEM_INHERIT;
-        for (int i = 0; i < verts; i++)
-            poly->x[i] = (short)xy[i], poly->y[i] = (short)(xy[i] >> 16);
-    }
-    cursor_set(pc_frame_place(first, pc_frame_count() - first, ot, cursor));
 }
 
 short vs_battle_aiPackActorAiPersistenceFlags(int id);
