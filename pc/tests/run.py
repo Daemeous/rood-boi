@@ -551,6 +551,9 @@ def suites(args, mode="egl"):
             Suite("effects_world_smoke", [PY, str(TESTS / "effects_world_smoke.py"), "--card", str(args.save)], 1800,
                   note="a spell's rings and surfaces are world-space polygons of an effects list: the casts' patches are native, a free camera draws them where its view puts them (turned, moved, "
                        "gone when turned away), the replay between two game frames blends them"),
+            Suite("effects_world_attached_smoke", [PY, str(TESTS / "effects_world_smoke.py"), "--card", str(args.save), "--spell", "100"], 1800,
+                  note="the same for a spell drawn in an actor's space (the 0x20000 flag, spell 100): the patches are native and attached, a free camera draws them where its view puts them (turned, moved, "
+                       "gone when turned away), the replay between two game frames blends them"),
             Suite("weather_box_smoke", [PY, str(TESTS / "weather_box_smoke.py"), "--card", str(args.save)], 1800,
                   note="the box of rain, snow and streaks about a free camera (forced in Snowfly): not drawn at the game's camera, no pop at the handover, "
                        "the game's density per volume where the free camera looks, box size / density / fade at run time"),
@@ -1439,7 +1442,7 @@ def stale_binaries(selected):
 CHECKPOINT_SUITES = {
     "hw_calls_smoke", "probe_gi_smoke", "animation_smoke", "editor_cutaway_smoke", "editor_undo_smoke", "editor_selection_smoke", "editor_schema_smoke", "editor_transform_smoke", "barn_doors_smoke", "editor_handles_smoke", "facing_cutaway_smoke",
     "camera_stick_smoke", "camera_stick_menus_smoke", "editor_snap_smoke", "editor_roomload_smoke", "room_browser_smoke", "room_entry_sound_smoke", "room_load_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
-    "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
+    "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "prims_native_smoke", "effects_world_smoke", "effects_world_attached_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
     "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "weapon_slots_smoke", "ui_menus_smoke",
     "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "menu_list_end_fade_smoke", "info_box_smoke", "menu_edges_smoke", "menu_edges_screens_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke",
     "void_fog_smoke",

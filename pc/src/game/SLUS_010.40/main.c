@@ -13,6 +13,7 @@
 #include "build/src/include/asset_ids.h"
 extern int pc_asset_at(int lba, int* offset); /* asset_catalog.c */
 extern int pc_asset_after(int base, int sectors);
+extern int pc_overlay_module_of(int asset); /* overlay_modules.c */
 extern void pc_xa_attenuation(const unsigned char atv[4]); /* xa_audio.c: CD(L)->L, CD(L)->R, CD(R)->R, CD(R)->L */
 extern void pc_xa_stream_start(int asset);
 extern void pc_xa_stream_stop(void);
@@ -31,7 +32,7 @@ extern void pc_unimplemented(const char*) __attribute__((noreturn));
 #endif
 
 /* Where a loaded overlay file lands (overlay.c on the PS1). The files' code and data are linked natively, so
- * a read of an overlay file copies nothing (_diskInitRead: pc_overlay_modules_loaded restarts its statics and
+ * a read of an overlay file copies nothing (_readSlot: pc_module_load restarts its statics and
  * that is all); the slot pointers the loaders pass are tokens. The one exception is the main menu's read
  * (MAINMENU.PRG's 0x9000 bytes and the menu background after it, 0xF000 in all): the background is data, so slot 1
  * is a buffer of this program. */
@@ -9312,21 +9313,28 @@ void vs_main_initHeap(vs_main_HeapHeader* node, u_int value)
     heapB.blockSz = 0;
 }
 
-/* A read of the catalog's file: synchronous (nothing is waited for), after an overlay file's statics restart. */
+/* A read of the catalog's file: synchronous (nothing is waited for). */
 static int _diskInitRead(int asset, int sector, u_int bytes, void* vram)
 {
     extern int pc_asset_read(int asset, int sector, unsigned int size, void* dest); /* asset_catalog.c */
-    extern int pc_overlay_modules_loaded(int);
-    /* An overlay file's code and data are native: its load restarts its statics, as its image's do on the PS1, and
-     * reads nothing (only the main menu's file does: its background). */
-    int overlay = pc_overlay_modules_loaded(asset); /* what the file is (overlay_modules.c) */
-    if (overlay == PC_OVERLAY_BATTLE || overlay == PC_OVERLAY_SLOT0) {
-        pc_battle_overlay_loaded = overlay == PC_OVERLAY_BATTLE;
-    }
-    if (overlay && overlay != PC_OVERLAY_MAINMENU) {
-        return 1;
-    }
     return pc_asset_read(asset, sector, bytes, vram);
+}
+
+/* The queue's read of a slot's file. An overlay file's code and data are native: its load is its module's (the statics restart, as
+ * its image's do on the PS1) and reads nothing, but for the main menu's file, whose background follows its code. */
+static void _readSlot(vs_main_CdQueueSlot* slot)
+{
+    extern int pc_module_load(int module); /* overlay_modules.c */
+    if (slot->module) {
+        int kind = pc_module_load(slot->module);
+        if (kind == PC_OVERLAY_BATTLE || kind == PC_OVERLAY_SLOT0) {
+            pc_battle_overlay_loaded = kind == PC_OVERLAY_BATTLE;
+        }
+        if (kind != PC_OVERLAY_MAINMENU) {
+            return;
+        }
+    }
+    _diskInitRead(slot->asset, slot->sector, slot->size, slot->vram);
 }
 
 /* The ending's music (xa_audio.c plays the stream): started and stopped at the next frame's queue pass, as the game's call asks. */
@@ -9399,6 +9407,7 @@ static vs_main_CdQueueSlot* _allocateCdQueueSlot(int asset, int sector, int size
             _cdQueue[i].asset = asset;
             _cdQueue[i].sector = sector;
             _cdQueue[i].size = size;
+            _cdQueue[i].module = pc_overlay_module_of(asset);
             return &_cdQueue[i];
         }
     }
@@ -9451,7 +9460,7 @@ void vs_main_freeCdQueueSlot(vs_main_CdQueueSlot* slot)
  * first come first served, one read a pass (a priority enqueue goes to the front). */
 static void _loadNow(vs_main_CdQueueSlot* slot)
 {
-    _diskInitRead(slot->asset, slot->sector, slot->size, slot->vram);
+    _readSlot(slot);
     slot->state = vs_main_CdQueueStateLoaded;
 }
 
@@ -9496,7 +9505,7 @@ static void _processCdQueue(void)
         for (i = 0; i < 32; ++i, ++slot) {
             if (slot->state == vs_main_CdQueueStateEnqueued) {
                 if (slot->priority == 0) {
-                    _diskInitRead(slot->asset, slot->sector, slot->size, slot->vram);
+                    _readSlot(slot);
                     --_cdQueueCount.queued;
                     if (pc_load_frames <= 1) {
                         slot->state = vs_main_CdQueueStateLoaded;
@@ -9529,7 +9538,7 @@ int pc_cd_queue_load(vs_main_CdQueueSlot* slot)
     if (slot == NULL || slot->state != vs_main_CdQueueStateEnqueued || slot->priority != 0) {
         return 0;
     }
-    _diskInitRead(slot->asset, slot->sector, slot->size, slot->vram);
+    _readSlot(slot);
     --_cdQueueCount.queued;
     slot->state = vs_main_CdQueueStateLoaded;
     return 1;

@@ -15,6 +15,9 @@ One battle (the room of charge_skip_soak.py), Ashley casting a spell whose plugi
 - an in-between picture (the replay at a fraction of the game frame, interpolation on) is not the picture of either frame it lies between, and the
   patches it blends are counted (RPC prims `blended`).
 
+Spells 100, 114 and 97 (--spell) draw in an actor's bone space (the 0x20000 flag): the same checks hold for them, since the points are taken to the world
+through the actor's matrix of the tick and blended between ticks as the actor's own pose is.
+
 Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it. The pictures stay in --out."""
 import argparse
 import pathlib
@@ -30,6 +33,7 @@ sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
 
 SPELL = 126  # a spell whose plugin draws rings (prims_native_smoke's first)
+ATTACHED = (58, 97, 100, 101, 102, 114)  # spells whose plugins draw in an actor's space (the 0x20000 flag): RPC prims `attached`
 FRAMES = 40  # steps of two game frames to look for the moment the ring is up
 CAPABILITIES = ["game.pause", "camera", "post", "ui.hide", "capture", "input.capture"]
 PLUGIN = "test.photo"
@@ -197,6 +201,8 @@ def main():
             if prims["native"] > 0 and prims["cells"] >= 24:
                 break
         check(prims["native"] > 0, f"the patches are native: {prims['native']} made this frame ({prims['patches']} patches, {prims['cells']} cells)")
+        if args.spell in ATTACHED:
+            check(prims["attached"] > 0, f"the patches attached to an actor are in the world too ({prims['attached']} made)")
         stats = g.call("render_stats")
         check(stats["effect_polygons"] > 0, f"the frame's render draws {stats['effect_polygons']} effect polygons from lists")
         inbetween(args.spell)

@@ -46,6 +46,7 @@ typedef struct {
     int asset; /* the disc file the read is of (a catalog id, asset_catalog.c) */
     int sector; /* the read's first sector, counted from the file's start */
     int size;   /* bytes */
+    int module; /* the overlay module the file is (pc_overlay_module_of: row + 1), 0 for any other file */
     void* vram;
 } vs_main_CdQueueSlot;
 

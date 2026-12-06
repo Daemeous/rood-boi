@@ -67,24 +67,28 @@ void pc_overlay_modules_init(void)
     fprintf(stderr, "[overlay] %d overlay modules, %zu bytes of initial statics\n", pc_overlay_modules_count, bytes);
 }
 
-/* The load of asset `asset` (the loader's queue slot says which file) is happening: if it is an overlay file, reset
- * its module (as reloading its image does on the PS1) and say what it is (the loader asks by the module's kind, not
- * by sector numbers or names): 0 not an overlay, else its enum pc_overlay_kind. */
-int pc_overlay_modules_loaded(int asset)
+/* The module of overlay file `asset` (a queue slot keeps it as the row's index + 1: 0 is a file that is no overlay). The load sites
+ * name it when they allocate the file's slot, so the reader below never searches by file. */
+int pc_overlay_module_of(int asset)
 {
-    int found = 0;
-    for (int i = 0; i < pc_overlay_modules_count; i++) {
-        const struct pc_overlay_module* o = &pc_overlay_modules[i];
-        if (!asset_of || asset_of[i] != asset)
-            continue;
-        found = o->kind;
-        fprintf(stderr, "[overlay] load %s\n", o->path);
-        if (!snapshots)
-            continue;
+    for (int i = 0; i < pc_overlay_modules_count; i++)
+        if (asset_of && asset_of[i] == asset)
+            return i + 1;
+    return 0;
+}
+
+/* The load of module `module` (pc_overlay_module_of's value): the file's statics restart, as reloading its image does on the
+ * PS1; the code and data are native, so nothing is read. Returns what the file is (enum pc_overlay_kind): the main menu's file also
+ * carries its background, which the caller reads. */
+int pc_module_load(int module)
+{
+    const struct pc_overlay_module* o = &pc_overlay_modules[module - 1];
+    fprintf(stderr, "[overlay] load %s\n", o->path);
+    if (snapshots) {
         if (o->reset)
             o->reset();
         else
-            statics_reset(i);
+            statics_reset(module - 1);
     }
-    return found;
+    return o->kind;
 }

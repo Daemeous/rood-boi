@@ -42,6 +42,7 @@ extern int pc_hw_active;
 extern void pc_hw_effect_packets(const void* start, const void* end, uint32_t list) __attribute__((weak));
 extern int pc_native_camera(render_camera* out);
 extern void pc_native_world_transform(const void* matrix, render_transform* out);
+extern int pc_native_view_is_camera(const vs_gte_view* view);
 extern void pc_native_world_point(const double view[3], float out[3]);
 
 static int compare_desc(const void* a, const void* b)
@@ -606,7 +607,7 @@ static struct {
 static uint32_t patch_list, patch_list_serial = ~0u, patch_camera_serial = ~0u;
 static int patch_camera_ok;
 int pc_effect_hidden_by_surfaces; /* settings key effect_hidden_by_surfaces: 1 hides the patches behind nearer surfaces of the room (the game's own never were) */
-unsigned long long pc_effect_patches_made, pc_effect_patches_blended; /* (RPC prims) */
+unsigned long long pc_effect_patches_made, pc_effect_patches_blended, pc_effect_patches_attached; /* (RPC prims) */
 
 /* The key of this frame's patch of `owner` (its `ordinal`th of the frame), its shape from the frame before when it has one. */
 static int patch_key(const void* owner, uint32_t serial, int rows, int cols)
@@ -670,6 +671,7 @@ int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsign
     const vs_gte_view* view = p->view;
     int rows = p->rows, cols = p->cols, ncols = cols - 1 + (p->wrap != 0), cells = (rows - 1) * ncols;
     int key = patch_key(p->owner, serial, rows, cols);
+    pc_effect_patches_attached += !pc_native_view_is_camera(view);
     float world[PATCH_POINTS][3];
     for (int r = 0; r < rows; r++)
         for (int c = 0; c < cols; c++) {

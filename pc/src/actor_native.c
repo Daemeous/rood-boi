@@ -644,6 +644,19 @@ void pc_native_world_transform(const void* matrix, render_transform* out)
 {
     world_transform((const gte_matrix*)matrix, out);
 }
+/* Whether a view is the game's camera itself (the effects drawn in the world); else it is an actor's matrix (the effects attached to one). */
+int pc_native_view_is_camera(const vs_gte_view* view)
+{
+    const gte_matrix* game = (const gte_matrix*)PC_VIEW_MATRIX;
+    for (int a = 0; a < 3; a++) {
+        if (view->t[a] != game->t[a])
+            return 0;
+        for (int b = 0; b < 3; b++)
+            if (view->rot[a][b] != game->m[a][b])
+                return 0;
+    }
+    return 1;
+}
 /* A view-space point (GTE units) in world space, with the camera of the last
  * pc_native_camera. */
 void pc_native_world_point(const double view[3], float out[3])
