@@ -5,6 +5,7 @@
 // editor (File > Save settings) and reloaded when the file changes on disk.
 // One "key value..." line per setting; unknown keys are ignored.
 #include "view.h"
+#include "hud/ui_damage.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -164,7 +165,7 @@ extern "C" int pc_menu_edges;
 int pc_menu_edges = 1;
 extern "C" int pc_hw_opacity_on(void) __attribute__((weak)); /* hw_registry.c */
 /* interp_ui, interp_ui_hud (T2 slice 1, pc/docs/plans/2026-12-01-t2-display-rate.md): the classic UI at the display's rate by presenters.
- * interp_ui is the master (0 | 1, default 1), interp_ui_hud the battle HUD's (the numbers over the actors: 0 | 1, default 1). Off, the
+ * interp_ui is the master (0 | 1, default 1), interp_ui_hud controls the gauge and MISS phase lists (0 | 1, default 1). Off, the
  * game's own per-frame drawing alone (the picture of every image is the game's frame, held). Read on the game thread when the frame is
  * built: a presenter's items carry their offset to the renderer (draw_items.h pc_frame_present). */
 extern "C" int pc_native_sphere; /* draw_items.c */
@@ -173,7 +174,14 @@ extern "C" float pc_effect_brightness; /* draw_items.c (prim_native.inc) */
 extern "C" float pc_weather_box_size, pc_weather_box_density, pc_weather_box_fade;
 extern "C" int pc_bubble_shadow_dx, pc_bubble_shadow_dy, pc_bubble_shadow_color, pc_bubble_outline_color, pc_bubble_outline_width; /* draw_items.c (bubble_native.inc) */
 extern "C" float pc_sky_dome_scale, pc_sky_dome_lift; /* draw_items.c (sky_native.inc) */
+int pc_interp_ui_damage = 1;
 int pc_interp_ui = 1, pc_interp_ui_hud = 1, pc_interp_ui_menus = 1, pc_interp_ui_text = 1, pc_interp_ui_map = 1, pc_interp_ui_fades = 1;
+extern int pc_hw_active __attribute__((weak));
+extern int pc_ui_menus;
+extern "C" int pc_present_damage_on(void)
+{
+    return pc_interp_ui_damage && pc_interp_ui && !pc_ui_menus && &pc_hw_active && pc_hw_active && pc_ui_damage_ready();
+}
 extern "C" int pc_present_hud_on(void) { return pc_interp_ui && pc_interp_ui_hud; }
 /* interp_ui_menus (slice 2): the classic menus' pieces (the pointing hand, windows, rows) at the display's rate, under the master. The hand's glide is
  * data: ui_glide_curve (the exponent of the ease-out: 1 linear) and ui_glide_max (the farthest a hand glides, in game pixels: a longer move jumps). */
@@ -190,7 +198,6 @@ extern "C" int pc_present_fades_on(void) { return pc_interp_ui && pc_interp_ui_f
  * images of a game frame are at the nearest of k / ui_phases of the way from the previous frame to this one. The more, the finer a fill or a
  * slide moves between them (the draws cost one more Lua call each, per game frame, while the element changes). */
 int pc_ui_phases = 0; /* 0: from the images a game frame gets */
-extern int pc_hw_active __attribute__((weak));
 extern "C" int pc_window_display_images(void) __attribute__((weak)); /* boot_window.c: images a vsync can show at the display's refresh */
 extern "C" int pc_present_phases(void)
 {
@@ -842,11 +849,11 @@ int apply_line(const char* line, int* scale, bool now)
             pc_load_screen_delay = seconds < 0 ? 0 : seconds > 30 ? 30 : seconds;
         return 1;
     }
-    if (!strcmp(key, "interp_ui") || !strcmp(key, "interp_ui_hud") || !strcmp(key, "interp_ui_menus") || !strcmp(key, "interp_ui_text") || !strcmp(key, "interp_ui_map") || !strcmp(key, "interp_ui_fades")) { /* 0 | 1 (or off | on) */
+    if (!strcmp(key, "interp_ui") || !strcmp(key, "interp_ui_hud") || !strcmp(key, "interp_ui_menus") || !strcmp(key, "interp_ui_text") || !strcmp(key, "interp_ui_map") || !strcmp(key, "interp_ui_fades") || !strcmp(key, "interp_ui_damage")) { /* 0 | 1 (or off | on) */
         char name[32] = "";
         sscanf(rest, "%31s", name);
         int on = !(!strcmp(name, "off") || !strcmp(name, "0") || !strcmp(name, "false"));
-        (!strcmp(key, "interp_ui") ? pc_interp_ui : !strcmp(key, "interp_ui_hud") ? pc_interp_ui_hud : !strcmp(key, "interp_ui_menus") ? pc_interp_ui_menus : !strcmp(key, "interp_ui_text") ? pc_interp_ui_text : !strcmp(key, "interp_ui_map") ? pc_interp_ui_map : pc_interp_ui_fades) = on;
+        (!strcmp(key, "interp_ui") ? pc_interp_ui : !strcmp(key, "interp_ui_hud") ? pc_interp_ui_hud : !strcmp(key, "interp_ui_menus") ? pc_interp_ui_menus : !strcmp(key, "interp_ui_text") ? pc_interp_ui_text : !strcmp(key, "interp_ui_map") ? pc_interp_ui_map : !strcmp(key, "interp_ui_fades") ? pc_interp_ui_fades : pc_interp_ui_damage) = on;
         return 1;
     }
     if (!strcmp(key, "ui_phases")) { /* 0 (auto) | 2 .. 16 */
@@ -1202,6 +1209,7 @@ extern "C" void pc_settings_write(FILE* f)
     pc_button_prompts_settings_write(f);
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
     fprintf(f, "load_screen %s\nload_screen_delay %g\nload_frames %d\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay, pc_load_frames);
+    fprintf(f, "interp_ui_damage %d\n", pc_interp_ui_damage);
     fprintf(f, "interp_ui %d\ninterp_ui_hud %d\ninterp_ui_menus %d\ninterp_ui_text %d\ninterp_ui_map %d\ninterp_ui_fades %d\nui_phases %d\n", pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text, pc_interp_ui_map, pc_interp_ui_fades, pc_ui_phases);
     fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");
     {

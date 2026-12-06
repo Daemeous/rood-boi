@@ -1,0 +1,23 @@
+{
+  "place": { "anchor": "centre", "dx": 0, "dy": 0 },
+  "layer": -20,
+  "colours": {
+    "hp": { "loss": 8421504, "gain": 32768 },
+    "mp": { "loss": 8388736, "gain": 8421376 },
+    "stat": { "loss": 8421504, "gain": 8421504 }
+  },
+  "bounce": [0, -6, -12, -14, -16, -10, -5, -1, 0, -3, -6, -7, -8, -5, -3, -1, 0, -2, -1, 0],
+  "loss_frame": 4,
+  "last_frame": 15,
+  "digits": { "w": 8, "h": 12, "step": 6, "u": 64, "u_step": 8, "v": 0, "half": 6, "centre": 3, "clip": 328 },
+  "figures": { "page_x": 768, "page_y": 0, "bits": 4, "clut_x": 832, "clut_y": 223 },
+  "stat": {
+    "icons": [[102, 76, 16], [220, 100, 18], [0, 64, 24], [24, 64, 20], [44, 64, 24], [152, 52, 26]],
+    "h": 12,
+    "half": 6,
+    "padding": 12,
+    "icon": { "page_x": 448, "page_y": 256, "bits": 4, "clut_x": 976, "clut_y": 220, "raw": true },
+    "sign": { "gap": 4, "dy": -5, "w": 8, "h": 10, "gain_u": 162, "loss_u": 154, "v": 76,
+      "page_x": 768, "page_y": 0, "bits": 4, "clut_x": 864, "clut_y": 223, "raw": true }
+  }
+}

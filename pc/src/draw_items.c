@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <math.h>
 #include "draw_items.h"
+#include "hw_cmd.h"
 #include <stddef.h>
 #include "gte_value_core.h"
 #include "frame_cost.h"
@@ -53,10 +54,29 @@ static struct {
         int n, reverse;
     } tables[TABLES];
     int table_next;
+    int ui_count;
+    pc_ui_record ui[PC_UI_RECORDS];
     struct {
         const uint32_t *at, *head;
     } splice_of[4];
 } book PC_SAVED_STATE;
+int pc_frame_ui_add(const pc_ui_record* ui)
+{
+    if (book.ui_count == PC_UI_RECORDS)
+        return 0;
+    book.ui[book.ui_count++] = *ui;
+    return 1;
+}
+
+void pc_frame_ui_submit(void)
+{
+    if (book.ui_count) {
+        pc_hwc_ui(book.ui, book.ui_count);
+        memset(book.ui, 0, (size_t)book.ui_count * sizeof book.ui[0]);
+    }
+    book.ui_count = 0;
+}
+
 #define markers book.markers
 #define marker_count book.marker_count
 #define tables book.tables
@@ -621,6 +641,7 @@ void pc_frame_begin(void)
     }
     pc_item_frame.count = 0;
     pc_item_frame.full = 0;
+    book.ui_count = 0;
     ++frame_serial;
     if (variants.phases)
         memset(variant_tick, 0, sizeof variant_tick), memset(variant_attach, 0, sizeof variant_attach), memset(variant_head, 0, sizeof variant_head);

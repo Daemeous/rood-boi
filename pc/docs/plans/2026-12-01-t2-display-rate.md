@@ -1,5 +1,7 @@
 # T2: the classic UI at the display's rate, by native presenters (plan, 2026-12-01, revised with the owner's decisions)
 
+Continued by [2026-12-06-t2-native-ui.md](2026-12-06-t2-native-ui.md): published state per tick, evaluated per image by the renderer, in place of per-element fixes and bridges. Its slice 1 (the screen fade layer) is built.
+
 Status: slice 0 (the harness) is done; slice 1 (the battle HUD) has its seam (phase lists) and its first elements (the gauges, the numbers over the actors and MISS, see "Slice 1: the seam" below); slice 2 (the classic menus) is built (hand, rows, scroll); slice 3 has the talk bubbles' zoom and the windows' growth (`interp_ui_text`), the targeting sphere (`native_sphere`) and the map's rooms (`interp_ui_map`: see "Slice 3: as built") and one open piece (the title's cursor) with its finding; slice 4 (fades, `interp_ui_fades`) is built (see "Slice 4: as built"), slice 5 is the work. The measurements came from `pc/tools/present_steps.py`, and
 `pc/tests/display_rate_smoke.py` now records them as the baseline. Ties: `pc/docs/PS1_Ties.md` T2; the earlier line of this plan is
 `pc/docs/plans/2026-11-29-de-ps1-velocity.md` ("T2: logic at its fixed rate, everything else presented at the display's rate";

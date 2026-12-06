@@ -180,22 +180,7 @@ local function make_look()
     -- its icon of the combat labels (vs_battle_labelCaptionRects by D_800E861C: u, v, w), its sign, the digits, drifting
     -- by half the age). The large digits' cells, colour words by pool (a loss, a gain), the bounce by frame
     -- (a gain from frame 0, a loss from frame 4; each digit to the left half the one before).
-    damage = {
-      place = { anchor = "centre", dx = 0, dy = 0 }, layer = -20,
-      colours = { hp = { loss = 0x808080, gain = 0x008000 }, mp = { loss = 0x800080, gain = 0x808000 },
-        stat = { loss = 0x808080, gain = 0x808080 } },
-      bounce = { 0, -6, -12, -14, -16, -10, -5, -1, 0, -3, -6, -7, -8, -5, -3, -1, 0, -2, -1, 0 },
-      loss_frame = 4, last_frame = 15,
-      digits = { w = 8, h = 12, step = 6, u = 64, u_step = 8, v = 0, half = 6, centre = 3, clip = 328 },
-      figures = { page_x = 768, page_y = 0, bits = 4, clut_x = 832, clut_y = 223 },
-      stat = {
-        icons = { { 102, 76, 16 }, { 220, 100, 18 }, { 0, 64, 24 }, { 24, 64, 20 }, { 44, 64, 24 }, { 152, 52, 26 } },
-        h = 12, half = 6, padding = 12, -- (its width: the digits', the icon's and this, halved)
-        icon = { page_x = 448, page_y = 256, bits = 4, clut_x = 976, clut_y = 220, raw = true },
-        sign = { gap = 4, dy = -5, w = 8, h = 10, gain_u = 162, loss_u = 154, v = 76,
-          page_x = 768, page_y = 0, bits = 4, clut_x = 864, clut_y = 223, raw = true },
-      },
-    },
+    damage = rood.hud.look_data("damage"), -- (pc/assets/ui/classic_damage.json: the renderer's UI pass reads the same)
     -- A word over an actor (2842C.c's label loop, slot -20), the draw the game chose. MISS (func_8009506C): the
     -- info capitals M, I, S, S (vs_battle_lockedLabelPieces: u, v, w; 10 texels high) from 16 pixels left of its place, squashed
     -- open over its first ages and shut over its last (vs_battle_lockedLabelHalfHeights: half its height by step), raw and half
@@ -913,21 +898,18 @@ end
 -- damage: func_80094B0C (x, y: where the label loop placed it, its record's spread applied). The digits from
 -- the left (the game's last linked), each off the screen left out as the game leaves it; a stat's sign and
 -- icon after them.
--- The game's curves of a label's age (the bounce table, the stat change's drift, MISS's squash), at a fractional age: a phase's record (`age_f`, the
--- time function below) is between two game frames; at a whole age the curve is the table's own value.
+-- Evaluate MISS's squash between the table's whole ages.
 local function curve_at(fn, a, b, age)
   local i = math.floor(age)
   local v = fn(a, b, i)
   if i == age then return v end
   return v + (fn(a, b, i + 1) - v) * (age - i)
 end
-local rank = 0 -- (the digit being placed: the digits to its right)
-local function bounce_of(m, gain, i) -- a digit's offset at a whole age: the table's, halved by its rank towards zero as the game does
+local function bounce_of(m, gain, i, rank) -- a digit's offset at a whole age: the table's, halved by its rank towards zero as the game does
   local frame = i < m.last_frame + 1 and i or m.last_frame
   local v = m.bounce[frame + (gain and 0 or m.loss_frame) + 1]
   return v >= 0 and v >> rank or -((-v) >> rank)
 end
-local function drift_of(gain, _, i) return gain and -(i >> 1) or i >> 1 end
 M.draw.damage = function(e, d)
   local m, f = look.damage, look.damage.digits
   local gain = e.sign > 0
@@ -935,10 +917,10 @@ M.draw.damage = function(e, d)
   local n, offset, colour, width = digits(e.value), 0, 0, 0
   local st = e.pool == "stat" and m.stat or nil
   local icon = st and st.icons[e.stat + 1]
-  local age = e.age_f or e.age
+  local age = e.age
   if st then
     if not icon then return end
-    y = y + curve_at(drift_of, gain, nil, age) -- (its drift)
+    y = y + (gain and -(age >> 1) or age >> 1)
     width = (n * f.step + icon[3] + st.padding) // 2
     colour = m.colours.stat.gain
   else
@@ -957,7 +939,7 @@ M.draw.damage = function(e, d)
     div = div // 10
     local dx = right - i * f.step
     if dx + f.w >= 0 and dx + f.w < f.clip then
-      if not st then rank = i; offset = curve_at(bounce_of, m, gain, age) end -- (each digit's curve: halved at the whole ages, then between them)
+      if not st then offset = bounce_of(m, gain, age, i) end
       quad(d, m.figures, dx, y + offset - f.half, f.w, f.h, digit * f.u_step + f.u, f.v, f.w, f.h, colour)
     end
   end
@@ -1042,20 +1024,9 @@ M.draw.actor_word = function(e, d)
   if e.word == "miss" then miss(e, d, a) else label(e, d, a) end
 end
 
--- A label's record one game frame on (a claim's `at`: previous record, this record, t): the same label, its age moved to the fraction of the way
--- from the previous frame's (a number's bounce, drift or MISS's squash at that age: the curves above). It is not the same label (another value, a
--- jump of its place: the label loop clamped or moved it) when the previous record's place is far, and there is nothing in between then. The place
--- it is over an actor follows the actor through the 3D in-between: the host's (present_path.h).
+-- MISS follows the actor through the 3D in-between (present_path.h). An age reset or a jump in position starts a new label.
 local function same_label(a, b)
   return a.age < b.age and math.abs(a.call_x - b.call_x) <= 40 and math.abs(a.call_y - b.call_y) <= 40
-end
-local at_damage = {}
-M.at.damage = function(a, b, t)
-  if a.value ~= b.value or a.sign ~= b.sign or a.pool ~= b.pool or a.stat ~= b.stat or not same_label(a, b) then return nil end
-  local e = at_damage
-  e.value, e.sign, e.pool, e.stat, e.call_x, e.call_y, e.age = b.value, b.sign, b.pool, b.stat, b.call_x, b.call_y, b.age
-  e.age_f = a.age + (b.age - a.age) * t
-  return e
 end
 local at_word = {}
 M.at.actor_word = function(a, b, t)

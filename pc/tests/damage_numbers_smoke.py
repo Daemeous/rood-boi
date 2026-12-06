@@ -307,6 +307,8 @@ def main():
     s = Session(out, card, env)
     try:
         g = s.g
+        # This suite exercises the packet-based font replacement and redraw.
+        g.call("settings", apply="interp_ui_damage 0")
         state = g.state()
         if (state["zone"], state["room"]) != (9, 17):
             print(f"FAIL: not in the save room after Continue: {state}")

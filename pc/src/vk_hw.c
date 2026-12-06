@@ -41,6 +41,7 @@ static vk_image picture_image; /* a state file's picture (pc_vk_hw_upload_pictur
 static VkPipeline text_solid_pipeline, text_add_pipeline, text_sub_pipeline;
 static int text_colour_only; /* text drawn for a read (pc_vk_hw_text_colour_only): colour only, the G-buffer and depth untouched */
 void pc_vk_hw_text_colour_only(int on) { text_colour_only = on; }
+static vk_attachments ui_attachments;
 static vk_attachments live_attachments, replay_attachments, object_attachments, object_replay_attachments;
 /* MSAA: the twins' attachments, the packet pipelines at their sample count
  * ([1]: 2D, every sample at the pixel centre), and load/resolve. */
@@ -137,6 +138,8 @@ static int make_targets(int scale)
 const vk_attachments* vk_hw_attachments(unsigned token)
 {
     switch (token) {
+    case VK_TOKEN_UI:
+        return &ui_attachments;
     case VK_TOKEN_LIVE:
         return &live_attachments;
     case VK_TOKEN_REPLAY:
@@ -341,6 +344,7 @@ static void destroy_targets(void)
 {
     destroy_target(&vk_hw.live);
     destroy_target(&vk_hw.replay);
+    destroy_target(&vk_hw.ui);
     vk_image_destroy_later(&vk_hw.copy);
     vk_image_destroy_later(&vk_hw.scratch);
     vk_image_destroy_later(&vk_hw.room_depth);
@@ -942,18 +946,33 @@ void pc_vk_hw_clear_depth(unsigned token, int x0, int y0, int x1, int y1)
     vkCmdClearAttachments(vk_cmd(), 1, &clear, 1, &rect);
     vk_end_rendering();
 }
-void pc_vk_hw_replay_copy(int x0, int y0, int x1, int y1)
+static void copy_target(const vk_target* src, const vk_target* dst, int x0, int y0, int x1, int y1)
 {
     if (!clamp_rect(&x0, &y0, &x1, &y1))
         return;
     vk_end_rendering();
-    const vk_image* from[6] = { &vk_hw.live.color, &vk_hw.live.normal, &vk_hw.live.albedo, &vk_hw.live.shade,
-        &vk_hw.live.material, &vk_hw.live.depth };
-    const vk_image* to[6] = { &vk_hw.replay.color, &vk_hw.replay.normal, &vk_hw.replay.albedo, &vk_hw.replay.shade,
-        &vk_hw.replay.material, &vk_hw.replay.depth };
+    const vk_image* from[6] = { &src->color, &src->normal, &src->albedo, &src->shade, &src->material, &src->depth };
+    const vk_image* to[6] = { &dst->color, &dst->normal, &dst->albedo, &dst->shade, &dst->material, &dst->depth };
     for (int i = 0; i < 6; i++)
         copy_image(from[i], to[i], x0, y0, x0, y0, x1 - x0, y1 - y0);
     vk_barrier();
+}
+
+void pc_vk_hw_replay_copy(int x0, int y0, int x1, int y1)
+{
+    copy_target(&vk_hw.live, &vk_hw.replay, x0, y0, x1, y1);
+}
+int pc_vk_hw_ui_copy(unsigned source, int x0, int y0, int x1, int y1)
+{
+    if (!vk_hw.ui.color.image) {
+        if (!make_target(&vk_hw.ui)) {
+            destroy_target(&vk_hw.ui);
+            return 0;
+        }
+        make_attachments(&ui_attachments, &vk_hw.ui, &vk_hw.ui.depth);
+    }
+    copy_target(target_of(source), &vk_hw.ui, x0, y0, x1, y1);
+    return 1;
 }
 
 #include "vk_hw_photo.inc"

@@ -748,8 +748,7 @@ int pc_gl_view_mode; /* editor view mode (see the present shader's view_mode) */
 static GLint u_normal_tex, u_albedo_tex, u_light_count, u_light_pos, u_light_col, u_light_dir,
     u_baked, u_baked_shadow, u_baked_shadow_lights, u_projection, u_screen_offset;
 void pc_baked_shadow_params(float out[5]); /* lights.cpp */
-extern void pc_hw_gbuffer(GLuint*, GLuint*);
-extern GLuint pc_hw_shade_texture(void);
+extern void pc_hw_present_attachments(GLuint, GLuint*, GLuint*, GLuint*, GLuint*);
 #define GL_LIGHTS 64 /* the present shader's light arrays */
 extern void pc_lights_shadow_pick(int count, int* wants, int slots);
 extern int pc_lights_view(float (*)[4], float (*)[4], float (*)[4], float (*)[4], int*, float (*)[4],
@@ -1839,6 +1838,9 @@ void pc_gl_present(const uint16_t* vram, int x, int y, int w, int h)
     if (pc_hw_active)
         pc_hw_set_display(x, y, w, h);
     GLuint target = pc_hw_active ? pc_hw_target() : 0;
+    GLuint depth = 0, normal = 0, albedo = 0, shade = 0;
+    if (target)
+        pc_hw_present_attachments(target, &depth, &normal, &albedo, &shade);
     pc_post_frame_get(&post_frame); /* the post profile for this present */
     /* The grade pass's programs, made now (not between the present shader's uniforms). */
     int grade_ready = post_frame.grade && pc_hw_active && post_ready();
@@ -2065,8 +2067,6 @@ void pc_gl_present(const uint16_t* vram, int x, int y, int w, int h)
                     gl_Uniform3f(u_room_hi, hi[0], hi[1], hi[2]);
                 }
                 gl_Uniform1f(u_gi_strength, pc_gi_strength);
-                GLuint normal, albedo;
-                pc_hw_gbuffer(&normal, &albedo);
                 gl_ActiveTexture(GL_TEXTURE2);
                 gl_BindTexture(GL_TEXTURE_2D, normal);
                 gl_Uniform1i(u_normal_tex, 2);
@@ -2074,13 +2074,13 @@ void pc_gl_present(const uint16_t* vram, int x, int y, int w, int h)
                 gl_BindTexture(GL_TEXTURE_2D, albedo);
                 gl_Uniform1i(u_albedo_tex, 3);
                 gl_ActiveTexture(GL_TEXTURE12);
-                gl_BindTexture(GL_TEXTURE_2D, pc_hw_shade_texture());
+                gl_BindTexture(GL_TEXTURE_2D, shade);
                 gl_Uniform1i(u_shade_tex, 12);
                 gl_Uniform1i(u_view_mode, pc_gl_view_mode);
                 gl_ActiveTexture(GL_TEXTURE0);
             }
             gl_ActiveTexture(GL_TEXTURE1);
-            gl_BindTexture(GL_TEXTURE_2D, pc_hw_depth_texture());
+            gl_BindTexture(GL_TEXTURE_2D, depth);
             gl_Uniform1i(u_scaled_depth, 1);
             if (particles_units) {
                 particles_bind(particles_on, particle_keys, w, h, particle_colours, particle_count);
@@ -2090,7 +2090,7 @@ void pc_gl_present(const uint16_t* vram, int x, int y, int w, int h)
             gl_Uniform4i(u_particles_on, particles_on, w, h, 0);
             /* The shade target also marks emissive texels (post bit 16), lit or not. */
             gl_ActiveTexture(GL_TEXTURE12);
-            gl_BindTexture(GL_TEXTURE_2D, pc_hw_shade_texture());
+            gl_BindTexture(GL_TEXTURE_2D, shade);
             gl_Uniform1i(u_shade_tex, 12);
             gl_ActiveTexture(GL_TEXTURE0);
         } else {
@@ -2162,9 +2162,7 @@ void pc_gl_present(const uint16_t* vram, int x, int y, int w, int h)
             gl_Uniform4fv(u_smaa_metrics[0], 1, metrics);
             gl_Uniform4i(u_smaa_rect, x, y, w, h);
             gl_Uniform4i(u_smaa_info, pc_hw_scale, pc_aa_geometry_edges && !pc_gl_show_depth, 0, 0);
-            GLuint normal, albedo;
-            pc_hw_gbuffer(&normal, &albedo);
-            GLuint inputs[3] = { source, pc_hw_depth_texture(), normal };
+            GLuint inputs[3] = { source, depth, normal };
             for (int i = 2; i >= 0; i--) {
                 gl_ActiveTexture(GL_TEXTURE0 + i);
                 gl_BindTexture(GL_TEXTURE_2D, inputs[i]);

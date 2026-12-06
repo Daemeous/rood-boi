@@ -41,12 +41,12 @@ fn hudSite(kind: c_int, label: *v.D_800F1BAC_t, x: c_int, y: c_int, first: ?*any
     if (psx.weak(SiteFn, "pc_classic_site")) |site| site(kind, label, x, y, first, scratchPtr());
 }
 
-const WorldFn = *const fn (c_int, c_int, c_int, c_int) callconv(.c) void;
+const WorldFn = *const fn (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
 
 /// The point in the world a label is placed over (an actor's anchor with the label's spread), for the host's presenter
 /// (hud_bridge.c pc_hud_label_world: a host copy; nothing is written); `on` 0: this label has none.
-fn labelWorld(on: c_int, x: c_int, y: c_int, z: c_int) void {
-    if (psx.weak(WorldFn, "pc_hud_label_world")) |hook| hook(on, x, y, z);
+fn labelWorld(on: c_int, actor: c_int, x: c_int, y: c_int, z: c_int, spread: [3]i16) void {
+    if (psx.weak(WorldFn, "pc_hud_label_world")) |hook| hook(on, actor, x, y, z, spread[0], spread[1], spread[2]);
 }
 
 /// classic_hook.h PC_CLASSIC_SITE_ACTOR_WORD (a macro: not in `c`).
@@ -121,16 +121,18 @@ pub fn func_800941FC() callconv(.c) void {
         var position: c.SVECTOR = std.mem.zeroes(c.SVECTOR);
         var screen: [2]i16 align(4) = .{ 0, 0 };
         var visible: c_int = 0;
-        labelWorld(0, 0, 0, 0);
+        labelWorld(0, 0, 0, 0, 0, .{ 0, 0, 0 });
 
         remove: {
             if (label.unk8.u8[0] < 3) {
-                if (c.vs_actors_anchorPoint(@as(c_int, label.unk8.u8[1]), 0xFB, &position, 0) != 0) break :remove;
+                const actor: c_int = label.unk8.u8[1];
+                if (c.vs_actors_anchorPoint(actor, 0xFB, &position, 0) != 0) break :remove;
                 if (position.vy > 0) position.vy = 0;
-                position.vx = psx.conv(i16, @as(c_int, position.vx) +% label.unk0);
-                position.vy = psx.conv(i16, @as(c_int, position.vy) +% label.unk2);
-                position.vz = psx.conv(i16, @as(c_int, position.vz) +% label.unk4);
-                labelWorld(1, position.vx, position.vy, position.vz);
+                const spread = [3]i16{ label.unk0, label.unk2, label.unk4 };
+                position.vx +%= spread[0];
+                position.vy +%= spread[1];
+                position.vz +%= spread[2];
+                labelWorld(1, actor, position.vx, position.vy, position.vz, spread);
                 v.g.pc_gte_anchored().* +%= 1;
                 const frame = gte.frame();
                 const projected = gte.project(&frame, &position);

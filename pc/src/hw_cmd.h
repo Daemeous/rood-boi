@@ -62,6 +62,8 @@ void pc_hwc_sync_settings(void); /* a record when one of the draw settings the r
 extern int pc_render_thread;
 #define PC_HWC_SYNC() ((void)(!pc_rt_on_thread() && pc_view_n() != pc_hwc_mirror.widescreen ? (pc_hwc_sync_widescreen(), 0) : 0), (void)(pc_hw_suppress != pc_hwc_mirror.suppress ? (pc_hwc_sync_suppress(), 0) : 0), (void)(pc_hwc_pending || pc_render_thread >= 2 ? (pc_hwc_flush(), 0) : 0))
 
+#include "hud/ui_damage.h"
+void pc_hwc_ui(const pc_ui_record* ui, int count);
 void pc_hwc_frame_menu_model(int on);
 void pc_hwc_set_2d(int is_2d);
 void pc_hwc_set_narrowed(void);

@@ -22,6 +22,8 @@
 #include "render_gl.h"
 #include "gpu_attr.h"
 #include "view.h"
+#include "hud/ui_damage.h"
+#include "hud/hud.h"
 extern void pc_stream_note(unsigned tag, const int* v, int n);
 #include "glow_overrides.h"
 #include "ui_upscale.h" /* 2D / UI texture magnification (MMPX) */
@@ -41,6 +43,7 @@ extern void pc_ui_bubbles_frame(void) __attribute__((weak));
 #include "hw_registry.h" /* the producer-owned registrations of a table */
 #include "tex_provider.h" /* handles and versions over the renderer's VRAM */
 #include "vram_texels.h" /* the texture decode (pc_tex_index_at) the resources are filled with */
+#include "screen_fade.h" /* the published screen fade and its evaluation at an image */
 #include "screen_owner.h" /* a screen that owns the display: the sides cleared when opaque 2D covers the area */
 #include "hw_calls.h"    /* the game side's calls into the renderer: requests (the renderer's own uses of them just run) */
 #include "gl_shaders.h" /* PC_GLSL_MS_RESOLVE (pc/shaders/vulkan/ms_resolve.glsl) */
@@ -1231,7 +1234,31 @@ static void make_target(GLuint* texture, GLuint* fbo)
  * frames are drawn into (see "frame interpolation" below). */
 static struct {
     GLuint fbo, color, normal, albedo, shade, depth;
-} replay;
+} replay, ui_target;
+/* Nonzero only while emitting present-time UI through the triangle path. */
+static GLuint ui_pass_fbo;
+static struct {
+    unsigned frame, sequence;
+    int rect[4], valid;
+    GLuint source;
+    float time;
+} ui_image;
+
+static void make_ui_target(void)
+{
+    make_target(&ui_target.color, &ui_target.fbo);
+    make_depth(ui_target.fbo, &ui_target.depth);
+    make_gbuffer(ui_target.fbo, &ui_target.normal, &ui_target.albedo, &ui_target.shade);
+}
+static void drop_ui_target(void)
+{
+    if (ui_target.fbo) {
+        const GLuint textures[] = { ui_target.color, ui_target.normal, ui_target.albedo, ui_target.shade, ui_target.depth };
+        gl_DeleteFramebuffers(1, &ui_target.fbo);
+        gl_DeleteTextures(5, textures);
+        memset(&ui_target, 0, sizeof ui_target);
+    }
+}
 static void make_replay_target(void)
 {
     make_target(&replay.color, &replay.fbo);
@@ -1890,7 +1917,9 @@ static void flush(void)
         text_run_flush(); /* buffered text first: it was drawn before what follows */
     if (batch_count) {
         pc_ui_upscale_prepare(); /* the magnified 2D regions it samples */
-        if (overlay_on && batch_blend >= BLEND_TEXT && batch_blend < BLEND_TEXT_TARGET)
+        if (ui_pass_fbo)
+            draw_batch(ui_pass_fbo, batch, batch_count, batch_blend, batch_clip);
+        else if (overlay_on && batch_blend >= BLEND_TEXT && batch_blend < BLEND_TEXT_TARGET)
             overlay_hold(); /* text: at the window's resolution, unless something comes over it */
         else {
             overlay_bake_under(batch, batch_count, batch_clip);
@@ -2912,7 +2941,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
      * texture sampling it (a screen copy of rows of the frame being drawn,
      * as the memory-card screens' text box does) reads it back first, as
      * it does for displayed frames (pc_hw_set_display). */
-    if (hw_wide && layout_enabled())
+    if (!ui_pass_fbo && hw_wide && layout_enabled())
         mark_stale_kind(clip, STALE_PLACED);
     int textured = (code & 4) != 0, semi = (code & 2) != 0;
     /* Widescreen: an anchored primitive (HUD at a screen edge; its GTE
@@ -2959,7 +2988,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     int depth[3] = { 0, 0, 0 };
     if (has_pending_depth && !primitive_2d)
         memcpy(depth, pending_depth, sizeof depth);
-    if (primitive_2d && primitive_narrowed && hw_wide)
+    if (!ui_pass_fbo && primitive_2d && primitive_narrowed && hw_wide)
         ++packet_stats.narrowed_triangles;
     has_pending_depth = 0;
     if (other && (depth[0] | depth[1] | depth[2])) {
@@ -2997,7 +3026,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             int u1 =bounds[2] > bounds[0] ? bounds[2] - 1 : bounds[0], v1 = bounds[3] > bounds[1] ? bounds[3] - 1 : bounds[1];
             int found = pc_ui_upscale_lookup(renderer_view(), tpage, clut, window, bounds[0], bounds[1], u1, v1, pc_hw_scale,
                 ui_offset);
-            if (found < 0) {
+            if (found < 0 && !ui_pass_fbo) {
                 /* The atlas is full: draw what uses it, then start it afresh
                  * (recorded frames sample it: no replays of them). */
                 flush();
@@ -3036,7 +3065,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     }
     tex_pure = 0;
     if (textured) {
-        if (!own_active)
+        if (!ui_pass_fbo && !own_active)
             own_fold(); /* (a textured primitive drawn without pc_hw_sample_texture) */
         uint32_t needed[16];
         sampled_bands(tpage, clut, window, uv, needed);
@@ -3044,7 +3073,11 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             flush();
             upload_dirty(needed);
         }
-        if (own_count) {
+        if (ui_pass_fbo) {
+            int box[4];
+            sample_box(window, uv, box);
+            tex_note(tpage, clut, window, box);
+        } else if (own_count) {
             ++tex_own_tri;
             own_apply();
         } else {
@@ -3157,7 +3190,8 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     }
     if (fade)
         normal[0] = (int8_t)((primitive_opacity * 127 + 128) >> 8);
-    record_triangle(has_world ? world : NULL, code, tpage, clut, uv);
+    if (!ui_pass_fbo)
+        record_triangle(has_world ? world : NULL, code, tpage, clut, uv);
     /* (A phase list that is not the tick's is not drawn into the target, and so has no edges a joined line reaches: only what is drawn.) */
     if (primitive_2d && !has_exact && !has_text_xy && !(depth[0] | depth[1] | depth[2]) && !(cur_attr.phases && cur_attr.phase != cur_attr.phases))
         for (int i = 0; i < 3; i++)
@@ -3185,10 +3219,10 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         } else
             memcpy(&v->nx, normal, 4);
         v->clut = (uint16_t)clut;
-        int captured = capture_taken && (((tpage >> 7) & 3) == 2 || (tpage == capture_tpage && clut == capture_clut)); /* (an indexed page: the one the capture was taken for) */
-        if (textured)
+        int captured = !ui_pass_fbo && capture_taken && (((tpage >> 7) & 3) == 2 || (tpage == capture_tpage && clut == capture_clut)); /* (an indexed page: the one the capture was taken for) */
+        if (!ui_pass_fbo && textured)
             ++tex_how[tex_pure ? 0 : captured ? 1 : 2];
-        v->window = window | triangle_tag | (tex_pure ? WINDOW_RESOURCE : 0) | (captured ? WINDOW_CAPTURE : 0);
+        v->window = window | (ui_pass_fbo ? 0 : triangle_tag) | (tex_pure ? WINDOW_RESOURCE : 0) | (captured ? WINDOW_CAPTURE : 0);
         if (captured) {
             if (capture_log < 0)
                 capture_log = getenv("ROOD_CAPTURE_LOG") != NULL;
@@ -3200,12 +3234,12 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         v->ui[0] = ui_offset[0], v->ui[1] = ui_offset[1];
     }
     batch_tag[(batch_count - 3) / 3] = cur_attr.phases ? (uint16_t)(cur_attr.phase | cur_attr.phases << 8) : 0;
-    batch_run[(batch_count - 3) / 3] = triangle_run;
+    batch_run[(batch_count - 3) / 3] = ui_pass_fbo ? 0 : triangle_run;
     batch_glyph[(batch_count - 3) / 3] = (glyph_id){ glyph_calls, glyph_piece, glyph_image };
-    if (triangle_run && (triangle_tag & TEXT_TAG_LINE) && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)) /* (held for the window: its pixels are the grid) */
+    if (!ui_pass_fbo && triangle_run && (triangle_tag & TEXT_TAG_LINE) && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)) /* (held for the window: its pixels are the grid) */
         text_run_snap(&batch[batch_count - 3]);
     batch_variants += TAG_VARIANT(batch_tag[(batch_count - 3) / 3]);
-    if (glyph_log_on && glyph_piece >= 0 && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)
+    if (!ui_pass_fbo && glyph_log_on && glyph_piece >= 0 && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)
         && (triangle_tag & (pc_ui_text == PC_UI_TEXT_FONT ? (pc_ui_text_layout == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_LINE : TEXT_TAG_CELL) : TEXT_TAG_GLYPH))) {
         const hw_vertex* t = &batch[batch_count - 3];
         uint32_t n = __atomic_load_n(&glyph_log_count, __ATOMIC_RELAXED);
@@ -3255,6 +3289,10 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
 void pc_hw_triangle_apply(const int* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut,
     unsigned window, const int* clip, int mask_set, int mask_check, const pc_hw_tri_decision* decision)
 { PC_HW_METER(triangle);
+    if (ui_pass_fbo) {
+        triangle_apply_body(xy, uv, rgb, code, tpage, clut, window, clip, mask_set, mask_check, decision);
+        return;
+    }
     if (decision->stats & 1)
         ++packet_stats.skipped_effect_triangles;
     if (decision->stats & 2)
@@ -4506,6 +4544,7 @@ static int apply_scale(int scale)
     gl_DeleteTextures(1, &normal_texture);
     gl_DeleteTextures(1, &albedo_texture);
     gl_DeleteTextures(1, &shade_texture);
+    drop_ui_target();
     gl_DeleteFramebuffers(1, &replay.fbo);
     GLuint replay_textures[5] = { replay.color, replay.normal, replay.albedo, replay.shade, replay.depth };
     gl_DeleteTextures(5, replay_textures);
@@ -5612,10 +5651,12 @@ typedef struct {
     uint32_t seq; /* which recording it is (tex_frame: a layer or slot is kept while a recording from B on drew with it) */
     res_bind binds[MAX_BINDS];
     float r[3][3], t[3], h, ofx, ofy;
-    int widescreen, valid;
+    int narrowing, valid;
     float palette[3]; /* palette_sum when it was recorded */
     int room_dim; /* the game advanced its room palette transform */
     float fade, fade_rect[4]; /* a screen fade's amount (0..1; record_fade) and where it covers */
+    int ui_count;
+    pc_ui_record ui[PC_UI_RECORDS];
     int fade_triangles; /* the triangles of the fade quads among the frame's (a frame of nothing else draws only the fade: the title's 64 tiles) */
     int menu_model; /* the modern menu's Ashley model view (pc_hw_frame_menu_model) */
     uint32_t slots[MATCH_SLOTS]; /* surface -> start of its run in by_surface + 1 */
@@ -5801,6 +5842,16 @@ static int present_menu_model;
  * an uploaded backdrop at far depth would otherwise be blurred whole. */
 static int present_world;
 int pc_hw_present_world_now(void) { PC_HW_METER(present_world); return pc_hw_active && present_world; }
+void pc_hw_frame_ui(const pc_ui_record* ui, int count)
+{
+    recording* rec = recording_now();
+    if (!pc_hw_active)
+        return;
+    if (count > PC_UI_RECORDS - rec->ui_count)
+        count = PC_UI_RECORDS - rec->ui_count;
+    memcpy(rec->ui + rec->ui_count, ui, (size_t)count * sizeof *ui);
+    rec->ui_count += count;
+}
 void pc_hw_frame_menu_model(int on)
 { PC_HW_METER(frame_menu_model);
     if (pc_hw_active)
@@ -6117,7 +6168,7 @@ static void finish_recording(recording* rec)
     pc_hw_stats.valid += rec->valid;
     if (!recording_camera(rec, rec->r, rec->t, &rec->h, &rec->ofx, &rec->ofy))
         rec->valid = 0;
-    rec->widescreen = hw_n;
+    rec->narrowing = hw_n;
     for (int k = 0; k < rec->slot_used_count; k++)
         rec->slots[rec->slot_used[k]] = 0;
     rec->slot_used_count = 0;
@@ -6273,6 +6324,26 @@ static void project(const float r[3][3], const float t[3], const float* w, float
 }
 /* The live target's rectangle (VRAM pixels, x1/y1 exclusive) into the replay
  * target: picture, G-buffer and depth, as B drew them. */
+static void copy_target_gl(GLuint from, GLuint to, int x0, int y0, int x1, int y1)
+{
+    int s = pc_hw_scale;
+    gl_BindFramebuffer(GL_READ_FRAMEBUFFER, from);
+    gl_BindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
+    for (int i = 0; i < 4; i++) {
+        gl_ReadBuffer(all_buffers[i]);
+        gl_DrawBuffers(1, &all_buffers[i]);
+        gl_BlitFramebuffer(x0 * s, y0 * s, x1 * s, y1 * s, x0 * s, y0 * s, x1 * s, y1 * s, GL_COLOR_BUFFER_BIT,
+            GL_NEAREST);
+    }
+    gl_BlitFramebuffer(x0 * s, y0 * s, x1 * s, y1 * s, x0 * s, y0 * s, x1 * s, y1 * s, GL_DEPTH_BUFFER_BIT,
+        GL_NEAREST);
+    gl_ReadBuffer(GL_COLOR_ATTACHMENT0);
+    gl_BindFramebuffer(GL_FRAMEBUFFER, to);
+    gl_DrawBuffers(4, all_buffers);
+    gl_BindFramebuffer(GL_FRAMEBUFFER, from);
+    gl_DrawBuffers(4, all_buffers);
+    gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
+}
 static void copy_to_replay(int x0, int y0, int x1, int y1)
 {
     ms_end(); /* MSAA: the live picture complete, the replay's twins drawn afresh */
@@ -6283,22 +6354,7 @@ static void copy_to_replay(int x0, int y0, int x1, int y1)
         return;
     }
 #endif
-    gl_BindFramebuffer(GL_READ_FRAMEBUFFER, target_fbo);
-    gl_BindFramebuffer(GL_DRAW_FRAMEBUFFER, replay.fbo);
-    for (int i = 0; i < 4; i++) {
-        gl_ReadBuffer(all_buffers[i]);
-        gl_DrawBuffers(1, &all_buffers[i]);
-        gl_BlitFramebuffer(x0 * s, y0 * s, x1 * s, y1 * s, x0 * s, y0 * s, x1 * s, y1 * s, GL_COLOR_BUFFER_BIT,
-            GL_NEAREST);
-    }
-    gl_BlitFramebuffer(x0 * s, y0 * s, x1 * s, y1 * s, x0 * s, y0 * s, x1 * s, y1 * s, GL_DEPTH_BUFFER_BIT,
-        GL_NEAREST);
-    gl_ReadBuffer(GL_COLOR_ATTACHMENT0);
-    gl_BindFramebuffer(GL_FRAMEBUFFER, replay.fbo);
-    gl_DrawBuffers(4, all_buffers);
-    gl_BindFramebuffer(GL_FRAMEBUFFER, target_fbo);
-    gl_DrawBuffers(4, all_buffers);
-    gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
+    copy_target_gl(target_fbo, replay.fbo, x0, y0, x1, y1);
 }
 /* A 2D batch of `b` that samples what `b` drew before it (its texels inside
  * an earlier draw's area): the game copies parts of its own picture (the
@@ -6356,7 +6412,7 @@ static void present_shift(const pc_present_path* p, const recording* b, float t,
 {
     shift[0] = shift[1] = 0;
     if (p->has_world) {
-        float hx = b->h * (pc_view_k(b->widescreen)), replay_hx = replay_h * (pc_view_k(b->widescreen));
+        float hx = b->h * (pc_view_k(b->narrowing)), replay_hx = replay_h * (pc_view_k(b->narrowing));
         float w[3], was[3], now[3];
         for (int k = 0; k < 3; k++)
             w[k] = p->world_prev[k] + (p->world_now[k] - p->world_prev[k]) * t;
@@ -6401,7 +6457,7 @@ static void sphere_wire(const recording* a, const recording* b, const recorded_w
     int k = a->segment_of[y->tag & 1023];
     if (k && sphere_continues(&a->segments[k - 1], y))
         x = &a->segments[k - 1];
-    float hx = b->h * (pc_view_k(b->widescreen)), replay_hx = replay_h * (pc_view_k(b->widescreen));
+    float hx = b->h * (pc_view_k(b->narrowing)), replay_hx = replay_h * (pc_view_k(b->narrowing));
     float was[2][3], now[2][3];
     for (int e = 0; e < 2; e++) { /* end 0: the point the segment ends at, end 1: the one before it */
         float one[3], at[3];
@@ -6461,7 +6517,7 @@ static void replay_frame(const recording* a, const recording* b, float t)
     replay_h = a->h + (b->h - a->h) * t;
     replay_ofx = a->ofx + (b->ofx - a->ofx) * t;
     replay_ofy = a->ofy + (b->ofy - a->ofy) * t;
-    float hx = b->h * (pc_view_k(b->widescreen)), replay_hx = replay_h * (pc_view_k(b->widescreen));
+    float hx = b->h * (pc_view_k(b->narrowing)), replay_hx = replay_h * (pc_view_k(b->narrowing));
     /* Start from B over the displayed area and everything B drew, so
      * anything not replayed is B: images the game uploads straight into
      * the framebuffer (save thumbnails, icons) are not draw commands. */
@@ -6510,7 +6566,7 @@ static void replay_frame(const recording* a, const recording* b, float t)
             memcpy(camera.rotation, replay_r, sizeof camera.rotation);
             memcpy(camera.translation, replay_t, sizeof camera.translation);
             camera.h = replay_h, camera.ofx = replay_ofx, camera.ofy = replay_ofy;
-            camera.widescreen = b->widescreen;
+            camera.widescreen = b->narrowing;
             if (op->fill == 3) {
                 if (surface_valid)
                     draw_translucent(replay.fbo, (uint32_t)op->first, op->range_first, op->range_count, op->clip,
@@ -6631,6 +6687,14 @@ static void replay_frame(const recording* a, const recording* b, float t)
         if (captured)
             pc_vk_hw_capture(1, op->texels[0], op->texels[1], op->texels[2], op->texels[3]);
 #endif
+        if (r_fades && (op->blend == BLEND_FADE || op->blend == BLEND_FADE_ADD)) { /* the fade layer: the quads at this image's level of the published fade */
+            float gain = pc_screen_fade_gain(b->fade, pc_screen_fade_level(a->fade, b->fade, t));
+            for (int v = 0; v < op->count; v++) {
+                scratch[v].r = (uint8_t)fminf(255.0f, (float)scratch[v].r * gain + 0.5f);
+                scratch[v].g = (uint8_t)fminf(255.0f, (float)scratch[v].g * gain + 0.5f);
+                scratch[v].b = (uint8_t)fminf(255.0f, (float)scratch[v].b * gain + 0.5f);
+            }
+        }
         int count = op->count;
         if (listed) { /* (the one list of an animated element the image is at: the others are not drawn) */
             count = 0;
@@ -6688,6 +6752,7 @@ int pc_hw_redraw_now(int area[4])
         overlay_draw_picked(replay.fbo, 0, NULL);
     }
     ms_end();
+    ui_image.valid = 0;
     force_replay = 1; /* the next interpolated image is drawn afresh */
     return 0;
 }
@@ -7000,6 +7065,7 @@ extern unsigned pc_vsync_count(void);
 extern unsigned pc_ph_vsync(void) __attribute__((weak)); /* present_header.c: the present's own vsync inside a present */
 #define PH_VSYNC() (pc_ph_vsync ? pc_ph_vsync() : pc_vsync_count())
 static GLuint hw_target(void);
+static GLuint present_ui(GLuint source);
 int pc_hw_present_lists_now(uint32_t* lists, int max, float* t);
 GLuint pc_hw_target(void)
 { PC_HW_METER(target);
@@ -7017,7 +7083,7 @@ GLuint pc_hw_target(void)
         extern int pc_hw_present_all_lists_now(uint32_t*, int);
         render_vertex_trace_present(PH_VSYNC(), t, lists, pc_hw_present_all_lists_now(lists, 64));
     }
-    return target;
+    return present_ui(target);
 }
 /* Game frames finished so far: the frame a presented picture shows (film
  * grain's seed, post.h: the same on interpolated presents and redraws). */
@@ -7027,7 +7093,7 @@ unsigned pc_hw_frame_serial(void) { PC_HW_METER(frame_serial); return frame_seri
 static void close_frame(unsigned vsync)
 {
     recording* now = recording_now();
-    if (now->op_count || now->triangle_count) {
+    if (now->op_count || now->triangle_count || now->ui_count) {
         packet_stats.stale_rects = pc_stale_cells(cstale.missing) + pc_stale_cells(cstale.placed);
         packet_stats.vram_syncs = 0; /* (the game never waits for a read-back now; the field stays: the digest and RPC render_stats carry it) */
         render_frame_end(&packet_stats);
@@ -7044,6 +7110,7 @@ static void close_frame(unsigned vsync)
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
         next->fade = 0, next->fade_triangles = 0;
+        next->ui_count = 0;
         next->menu_model = 0;
         next->valid = 0;
         redraw_shown = 0; /* a new frame: the redrawn one is history */
@@ -7088,7 +7155,10 @@ static GLuint hw_target(void)
         return replay.color;
     }
     recording *a = &recordings[previous], *b = &recordings[newest];
-    int matching = a->valid && b->valid && a->widescreen == b->widescreen && fabsf(a->h - b->h) < 0.25f * b->h;
+    /* A screen of 2D alone (no camera: the credits, a logo, a file list) with a fade is the same picture at another level between two game frames:
+     * replayed, its fade quads are at the image's own level (replay_frame). */
+    int flat_fade = r_fades && a->h == 0.0f && b->h == 0.0f && (a->fade != 0.0f || b->fade != 0.0f);
+    int matching = a->valid && b->valid && a->narrowing == b->narrowing && (flat_fade || fabsf(a->h - b->h) < 0.25f * b->h);
     /* A camera cut (a jump in rotation or position) is shown as is. */
     float turn = 0, move = 0, size = 0;
     for (int i = 0; i < 3; i++) {
@@ -7107,16 +7177,14 @@ static GLuint hw_target(void)
      * takes `t` of the tile's amount (t = 1 is today's picture), so the picture falls a step over the game frame and not once at its start. */
     if (r_fades && !cut && fade_picture && interval >= 1 && interval <= 8
         && (interval >= 2 || (pc_window_display_images && pc_window_display_images() > 1))) {
-        float t = ((float)(vsync - arrival[newest]) + pc_present_phase) / (float)interval;
-        fade_image = b->fade * (t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t), fade_image_on = 1;
+        fade_image = pc_screen_fade_level(0.0f, b->fade, pc_screen_fade_time((int)(vsync - arrival[newest]), pc_present_phase, interval)), fade_image_on = 1;
         return target_texture;
     }
     /* ... and a fade that goes on across two frames the picture cannot be replayed between (a camera cut: the menu's close, a new room): the
      * fade's level alone is the line between the two frames' (a fade that starts there, A without one, shows the new picture as drawn). */
     if (r_fades && !matching && !cut && a->fade != 0 && interval >= 1 && interval <= 8
         && (interval >= 2 || (pc_window_display_images && pc_window_display_images() > 1))) {
-        float t = ((float)(vsync - arrival[newest]) + pc_present_phase) / (float)interval;
-        fade_image = a->fade + (b->fade - a->fade) * (t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t), fade_image_on = 1;
+        fade_image = pc_screen_fade_level(a->fade, b->fade, pc_screen_fade_time((int)(vsync - arrival[newest]), pc_present_phase, interval)), fade_image_on = 1;
         return target_texture;
     }
     if (!pc_hw_draw_interpolate || !matching || interval < shortest || interval > 8 || cut)
@@ -7160,6 +7228,7 @@ static GLuint hw_target(void)
     if (drawn_slot != newest || drawn_vsync != vsync || drawn_arrival != arrival[newest]
         || drawn_phase != pc_present_phase || force_replay) {
         force_replay = 0;
+        ui_image.valid = 0;
         ++pc_hw_stats.replays;
         replay_frame(a, b, t);
         ms_end();
@@ -7167,9 +7236,167 @@ static GLuint hw_target(void)
     }
     presenting_replay = 1;
     present_blend = t;
-    present_fade = recordings[previous].fade + (recordings[newest].fade - recordings[previous].fade) * t;
+    present_fade = pc_screen_fade_level(recordings[previous].fade, recordings[newest].fade, t);
     return replay.color;
 }
+/* Build the UI from the recording that supplied the displayed pixels. The
+ * live target can show the preceding recording while the newest is offscreen. */
+static const recording* ui_recording(void)
+{
+    if (presenting_replay)
+        return &recordings[newest];
+    int a, b;
+    recording_op(&recordings[previous], shown_rect, 0, &a);
+    recording_op(&recordings[newest], shown_rect, 0, &b);
+    return b >= a ? &recordings[newest] : &recordings[previous];
+}
+
+static int continues_damage(const pc_ui_record* a, const pc_ui_record* b)
+{
+    return a->kind == b->kind && a->actor == b->actor
+        && a->damage.value == b->damage.value && a->damage.sign == b->damage.sign
+        && a->damage.pool == b->damage.pool && a->damage.stat == b->damage.stat
+        && b->damage.age >= a->damage.age && b->damage.age - a->damage.age <= 4
+        && !memcmp(a->spread, b->spread, sizeof a->spread);
+}
+
+static void ui_cell(const pc_ui_cell* cell)
+{
+    const float x = shown_rect[0] + cell->x, y = shown_rect[1] + cell->y;
+    const float corners[4][2] = { { x, y }, { x + cell->w, y }, { x, y + cell->h }, { x + cell->w, y + cell->h } };
+    const int u = cell->u, v = cell->v, u1 = (u + cell->tex_w) & 255, v1 = (v + cell->tex_h) & 255;
+    const int texels[4][2] = { { u, v }, { u1, v }, { u, v1 }, { u1, v1 } };
+    static const int order[2][3] = { { 0, 1, 2 }, { 1, 3, 2 } };
+    const pc_hw_tri_decision decision = { .action = PC_HW_TRI_DRAW, .ui = 1 };
+    int rgb[9];
+    for (int i = 0; i < 9; i++)
+        rgb[i] = (cell->bgr >> (i % 3 * 8)) & 255;
+    for (int tri = 0; tri < 2; tri++) {
+        int xy[6], uv[6];
+        for (int i = 0; i < 3; i++) {
+            int corner = order[tri][i];
+            for (int k = 0; k < 2; k++) {
+                exact_xy[2 * i + k] = corners[corner][k];
+                xy[2 * i + k] = (int)corners[corner][k];
+                uv[2 * i + k] = texels[corner][k];
+            }
+        }
+        pc_hw_triangle_apply(xy, uv, rgb, 0x2c | cell->raw, cell->tpage, cell->clut, 0, shown_rect, 0, 0, &decision);
+    }
+}
+
+static void draw_present_ui(const recording* shown, float time)
+{
+    const recording* prior = &recordings[previous];
+    unsigned char used[PC_UI_RECORDS] = { 0 };
+    /* The quad path normally takes attributes and pending geometry from
+     * the draw stream. Give the pass its own unrounded 2D state. */
+    pc_hw_attr saved_attr = cur_attr;
+    const int saved_2d = primitive_2d, saved_cover = primitive_cover, saved_extend = primitive_extend;
+    const int saved_anchor = primitive_anchor, saved_narrowed = primitive_narrowed, saved_opacity = primitive_opacity;
+    const int saved_fade = primitive_edge_fade, saved_depth = has_pending_depth, saved_precise = has_pending_precise;
+    const int saved_exact = has_exact, saved_exact_cover = exact_cover, saved_text_xy = has_text_xy;
+    const int saved_line = has_line_x, saved_occlusion = occlusion_on, saved_pure = tex_pure;
+    int saved_uv[2];
+    float saved_xy[6];
+    memcpy(saved_uv, primitive_uv_shift, sizeof saved_uv);
+    memcpy(saved_xy, exact_xy, sizeof saved_xy);
+
+    cur_attr = (pc_hw_attr){ 0 };
+    primitive_2d = primitive_narrowed = has_exact = 1;
+    primitive_cover = primitive_extend = primitive_anchor = primitive_edge_fade = 0;
+    primitive_opacity = 256;
+    primitive_uv_shift[0] = primitive_uv_shift[1] = 0;
+    has_pending_depth = has_pending_precise = exact_cover = has_text_xy = has_line_x = occlusion_on = 0;
+    /* Labels are stacked at the head of their layer in submission order. */
+    for (int i = shown->ui_count - 1; i >= 0; --i) {
+        const pc_ui_record* item = &shown->ui[i];
+        if (item->kind != PC_HUD_DAMAGE)
+            continue;
+        float age = item->damage.age, shift[2] = { 0, 0 };
+        if (time < 1) {
+            for (int j = prior->ui_count - 1; j >= 0; --j) {
+                const pc_ui_record* before = &prior->ui[j];
+                if (used[j] || !continues_damage(before, item))
+                    continue;
+                used[j] = 1;
+                age = before->damage.age + (item->damage.age - before->damage.age) * time;
+                if (before->has_world && item->has_world) {
+                    pc_present_path path = { .has_world = 1 };
+                    memcpy(path.world_prev, before->world, sizeof path.world_prev);
+                    memcpy(path.world_now, item->world, sizeof path.world_now);
+                    present_shift(&path, shown, time, shift);
+                }
+                break;
+            }
+        }
+        pc_ui_cell cells[PC_UI_DAMAGE_CELLS];
+        int count = pc_ui_damage_cells(&item->damage, age, shown->narrowing, shift, cells);
+        for (int j = 0; j < count; ++j)
+            ui_cell(&cells[j]);
+    }
+    flush();
+
+    cur_attr = saved_attr;
+    primitive_2d = saved_2d, primitive_cover = saved_cover, primitive_extend = saved_extend;
+    primitive_anchor = saved_anchor, primitive_narrowed = saved_narrowed, primitive_opacity = saved_opacity;
+    primitive_edge_fade = saved_fade, has_pending_depth = saved_depth, has_pending_precise = saved_precise;
+    has_exact = saved_exact, exact_cover = saved_exact_cover, has_text_xy = saved_text_xy;
+    has_line_x = saved_line, occlusion_on = saved_occlusion, tex_pure = saved_pure;
+    memcpy(primitive_uv_shift, saved_uv, sizeof saved_uv);
+    memcpy(exact_xy, saved_xy, sizeof saved_xy);
+}
+
+static GLuint present_ui(GLuint source)
+{
+    if (photo_preparing || shown_rect[2] <= 0 || shown_rect[3] <= 0
+        || (!recordings[newest].ui_count && !recordings[previous].ui_count))
+        return source;
+    const recording* shown = ui_recording();
+    if (!shown->ui_count)
+        return source;
+    const float time = presenting_replay ? present_blend : 1;
+    GLuint fbo, colour;
+#ifdef ROOD_VULKAN
+    if (pc_vk_on())
+        fbo = colour = VK_TOKEN_UI;
+    else
+#endif
+    {
+        if (!ui_target.fbo)
+            make_ui_target();
+        fbo = ui_target.fbo, colour = ui_target.color;
+    }
+    if (ui_image.valid && ui_image.frame == frame_serial && ui_image.sequence == shown->seq
+        && ui_image.source == source && ui_image.time == time
+        && !memcmp(ui_image.rect, shown_rect, sizeof shown_rect))
+        return colour;
+
+    const int x = shown_rect[0], y = shown_rect[1], x1 = x + shown_rect[2], y1 = y + shown_rect[3];
+#ifdef ROOD_VULKAN
+    if (pc_vk_on()) {
+        const int s = pc_hw_scale;
+        if (!pc_vk_hw_ui_copy(source, x * s, y * s, x1 * s, y1 * s))
+            return source;
+    } else
+#endif
+    {
+        gl_Disable(GL_SCISSOR_TEST);
+        copy_target_gl(presenting_replay ? replay.fbo : target_fbo, fbo, x, y, x1, y1);
+    }
+    ui_pass_fbo = fbo;
+    draw_present_ui(shown, time);
+    ui_pass_fbo = 0;
+
+    ui_image.valid = 1;
+    ui_image.frame = frame_serial, ui_image.sequence = shown->seq, ui_image.source = source;
+    ui_image.time = time;
+    memcpy(ui_image.rect, shown_rect, sizeof shown_rect);
+    return colour;
+}
+
+int pc_hw_present_replayed(void) { return presenting_replay; }
+
 /* The object lists (characters, weapons, props) of the frame being
  * presented and the blend their palettes are drawn at (1: as recorded;
  * replays blend from the frame before): the path tracer's moving geometry. */
@@ -7228,6 +7455,18 @@ void pc_hw_gbuffer(GLuint* normal, GLuint* albedo)
  * textured (the colour modulates the texel by 255/128), 0.5 untextured
  * (it is the surface colour), 0 not a lit surface. */
 GLuint pc_hw_shade_texture(void) { PC_HW_METER(shade_texture); return presenting_replay ? replay.shade : shade_texture; }
+/* The GL presentation shader samples the composited attachments. The
+ * scene's GI and readbacks still use the live or replay attachments. */
+void pc_hw_present_attachments(GLuint colour, GLuint* depth, GLuint* normal, GLuint* albedo, GLuint* shade)
+{
+    if (colour == ui_target.color) {
+        *depth = ui_target.depth, *normal = ui_target.normal, *albedo = ui_target.albedo, *shade = ui_target.shade;
+    } else {
+        *depth = pc_hw_depth_texture();
+        pc_hw_gbuffer(normal, albedo);
+        *shade = pc_hw_shade_texture();
+    }
+}
 /* After each present: light animation (lights.cpp) samples its clock
  * afresh for the next image, so every pass of one image sees the same lights. */
 extern void pc_lights_new_frame(void) __attribute__((weak));
@@ -7244,12 +7483,14 @@ static void forget_recordings(void)
 {
     photo_restored = 0;
     presenting_replay = 0;
+    ui_image.valid = 0;
     for (int i = 0; i < 3; i++) {
         recording* rec = &recordings[i];
         rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = rec->presents = rec->wire_count = rec->segment_count = 0;
         memset(rec->segment_of, 0, sizeof rec->segment_of);
         rec->valid = rec->menu_model = 0;
         rec->fade = 0, rec->fade_triangles = 0;
+        rec->ui_count = 0;
     }
 }
 

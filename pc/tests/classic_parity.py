@@ -4373,7 +4373,7 @@ def run(out, card, renderer, kinds, candidate=False):
     plugins.mkdir(parents=True)
     shutil.rmtree(out / "plugin_data", ignore_errors=True)
     settings = out / "settings.cfg"
-    settings.write_text("ui_menus 0\nui_text font\naspect 16:9\ninterpolate 0\n")
+    settings.write_text("ui_menus 0\nui_text font\naspect 16:9\ninterpolate 0\ninterp_ui_damage 0\n")
     env = {"ROOD_SETTINGS": str(settings), "ROOD_PLUGINS": str(plugins), "ROOD_PLUGIN_DATA": str(out / "plugin_data"),
            "ROOD_PLUGINS_SHIPPED": str(ROOT / "pc/plugins"), "ROOD_CLASSIC_PARITY": "1",}
     if renderer == "null":

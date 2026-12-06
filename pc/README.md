@@ -1774,10 +1774,8 @@ centred compositions and stay the game's. Dev tools panel (Graphics, beside Text
 
 **Classic UI at the display's rate (`interp_ui 0 | 1` default 1, `interp_ui_hud 0 | 1` default 1, `ui_phases 0 | 2..16` default 0, auto: four for each image a vsync can show).** The classic
 UI is drawn once per game frame (30 a second); with frame interpolation on, a classic piece is drawn again by its own draw function
-(rood.classic's `M.draw.*`) at moments between two game frames, from the record at that moment (the claim's `at` function: `M.at.gauges`,
-`M.at.damage`, `M.at.actor_word`), and each presented image shows the moment nearest its own time (T2, `pc/docs/plans/2026-12-01-t2-display-rate.md`,
-"phase lists"). So far: the HP, MP and risk gauges (the bar drains, fills, appears and empties; the numerals hold the game frame's) and the battle
-numbers over the actors (damage, healing, MP, a stat change) and MISS (float along the game's bounce curve, following the actor); and, with `interp_ui_menus 0 | 1`
+(rood.classic's `M.draw.*`) at moments between two game frames (for example, `M.at.gauges` and `M.at.actor_word`). The presenter picks the phase list
+nearest each image's time (T2, `pc/docs/plans/2026-12-01-t2-display-rate.md`, "phase lists"). This covers HP, MP and risk gauges and MISS. With `interp_ui_menus 0 | 1`
 (default 1), the classic menus' pointing hand (`M.at.menu_cursor`: it glides from the cell it pointed at to the one the game moved it to, an ease-out over
 the game frame it moved in, so it arrives with the game's picture; `ui_glide_curve` is the ease's exponent, 1 linear, default 2, and `ui_glide_max` the farthest
 it glides in game pixels, default 48: a longer move, or one between two rows of different edges in 16:9, jumps; the pulse and colour stay the game frame's). The
@@ -1797,9 +1795,14 @@ over a picture it no longer redraws, which accumulates in the target) takes `t` 
 lerp the level alone. The Items screen's (the menu background's) fade is the claim's own (`M.at.menu_background`: the fade step lerped, and the brightness, the frame behind and the plain
 fade's two opacities, `menu_fade_dip`'s, are the same functions of it). At a game frame the picture is the game's; a fade that starts (the first frame has no frame before it) or ends
 (the element is gone the frame its step reaches 0), and the fades that are not a full-screen quad the renderer recognises (measured stepping: the field's brightness coming back after the Items screen closes, the field command menu's
-dimming) step as the game's. Test: `pc/tests/fade_present_smoke.py`. The modern look's claims are not drawn this way (out of scope of T2). Dev tools panel
+dimming) step as the game's. A screen of 2D alone with a fade (the credits' skip: no camera) is replayed between game frames with its fade quads at the image's level (`screen_fade.h`, `replay_frame`; `pc/tests/screen_fade_smoke.py`: 0.42 to 0.97 of the image pairs change at 144 Hz). Test: `pc/tests/fade_present_smoke.py`. The modern look's claims are not drawn this way (out of scope of T2). Dev tools panel
 (Graphics), settings RPC (`interp_ui`, `interp_ui_hud`, `interp_ui_menus`, `interp_ui_text`, `interp_ui_map`, `interp_ui_fades`, `ui_glide_curve`, `ui_glide_max`, `ui_phases`, `native_sphere`). Tests: `pc/tests/gauge_present_smoke.py`, `pc/tests/menu_present_smoke.py`, `pc/tests/text_present_smoke.py`, `pc/tests/ui_present_smoke.py`, `pc/tests/fade_present_smoke.py`,
 the `display_rate_smoke.py` rows.
+
+**Native damage numbers (`interp_ui_damage 0 | 1`, default 1).** Each battle tick publishes the number, style, age and actor anchor. The renderer evaluates the
+bounce and draws the classic digit sprites over the image selected for display. The sprite cells, colours and layout come from
+`pc/assets/ui/classic_damage.json`. The Graphics panel's Damage numbers checkbox and the settings RPC control the pass under `interp_ui`.
+Test: `pc/tests/damage_present_smoke.py`.
 
 **Screen copies (`screen_copy native | ps1`, default native).** A sprite that samples a
 frame buffer as a 16-bit texture (the menus' blend with the previous screen, the feathers

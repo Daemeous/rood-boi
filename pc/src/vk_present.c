@@ -39,6 +39,7 @@ extern char pc_present_capture[400];
 extern int pc_present_burst;
 extern void pc_hw_init(void);
 extern unsigned pc_hw_target(void);
+extern int pc_hw_present_replayed(void);
 extern int pc_hw_present_fade_now(float* fade, float rect[4]); /* gpu_hw.c */
 static void apply_present_fade(pc_post_frame* f)
 {
@@ -1152,8 +1153,8 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
         int view_x = pc_gl_view[0], view_y = pc_gl_view[1];
         brightness_stage = brightness_on(view_w, view_h); /* settings brightness: one more stage (above) */
         if (target) {
-            const vk_target* t = target == VK_TOKEN_REPLAY ? &vk_hw.replay : &vk_hw.live;
-            int replay = target == VK_TOKEN_REPLAY;
+            int replay = pc_hw_present_replayed();
+            const vk_target* t = target == VK_TOKEN_UI ? &vk_hw.ui : replay ? &vk_hw.replay : &vk_hw.live;
             int gi = 0, gi_w = 1, gi_h = 1;
             float lo[3] = { 0, 0, 0 }, hi[3] = { 0, 0, 0 };
             VkImageView gi_views[4] = { vk_hw.dummy_color.view, vk_hw.dummy_color.view, vk_hw.dummy_color.view,

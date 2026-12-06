@@ -46,6 +46,9 @@ pub fn vs_render_presentFieldFrame(otag: [*c]c_uint) callconv(.c) c_int {
 
     c.pc_frame_table_draw(otag);
 
+    const SubmitUI = *const fn () callconv(.c) void;
+    if (psx.weak(SubmitUI, "pc_frame_ui_submit")) |submit| submit();
+
     // ROOD_PC: frame-complete notification to the host.
     c.pc_battle_frame_complete();
 

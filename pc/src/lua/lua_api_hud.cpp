@@ -37,6 +37,7 @@
 #include "classic/classic_parity.h"
 #include "lua_bench.h"
 #include "light_prefabs.h"
+#include "hud/ui_look.h"
 
 #include <algorithm>
 #include <cmath>
@@ -2919,6 +2920,49 @@ void draw_phase(lua_State* L)
     job.ok = true;
 }
 
+// rood.hud.look_data(name): pc/assets/ui/classic_<name>.json as a table (nil when missing): the classic look the plugin and the
+// renderer's UI pass share.
+void push_json(lua_State* L, const prefab::Json& j)
+{
+    switch (j.type) {
+    case prefab::Json::Bool: lua_pushboolean(L, j.boolean); break;
+    case prefab::Json::Number:
+        if (j.number == (double)(long long)j.number)
+            lua_pushinteger(L, (lua_Integer)j.number);
+        else
+            lua_pushnumber(L, j.number);
+        break;
+    case prefab::Json::String: lua_pushstring(L, j.string.c_str()); break;
+    case prefab::Json::Array:
+        lua_createtable(L, (int)j.items.size(), 0);
+        for (size_t i = 0; i < j.items.size(); ++i) {
+            push_json(L, j.items[i]);
+            lua_rawseti(L, -2, (lua_Integer)i + 1);
+        }
+        break;
+    case prefab::Json::Object:
+        lua_createtable(L, 0, (int)j.members.size());
+        for (auto& m : j.members) {
+            push_json(L, m.second);
+            lua_setfield(L, -2, m.first.c_str());
+        }
+        break;
+    default: lua_pushnil(L);
+    }
+}
+int api_look_data(lua_State* L)
+{
+    const char* name = luaL_checkstring(L, 1);
+    for (const char* c = name; *c; ++c)
+        if (!((*c >= 'a' && *c <= 'z') || *c == '_'))
+            return luaL_error(L, "rood.hud.look_data: a name of lowercase letters and _");
+    const prefab::Json* j = pc_ui_look(name);
+    if (!j)
+        lua_pushnil(L);
+    else
+        push_json(L, *j);
+    return 1;
+}
 // rood.hud.view(): how many 4:3-screen pixels the view shows beyond each side of the 4:3 screen (0 at 4:3, 53 at 16:9): where a
 // classic row anchored to an edge lands (view.h).
 extern "C" int pc_view_n(void) __attribute__((weak)); // (the lua probe links without the view)
@@ -2974,6 +3018,7 @@ void open_hud(lua_State* L, Plugin* p)
     set_cfunction(L, -1, "look", api_look);
     set_cfunction(L, -1, "typography", api_typography);
     set_cfunction(L, -1, "view", api_view);
+    set_cfunction(L, -1, "look_data", api_look_data);
     lock_table(L);
     lua_setfield(L, -2, "hud");
     lua_newtable(L);

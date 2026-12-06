@@ -998,6 +998,15 @@ def suites(args, mode="egl"):
                       "picture on every image (interp_ui_fades 1) and step at the game's rate with it 0; the first and last pictures and the game's memory are the "
                       "same; on a 60 Hz display every image is the game's")]
           if args.save.exists() else []),
+        *([Suite("damage_present_smoke", [PY, str(TESTS / "damage_present_smoke.py"), "--card", str(args.save)], 1200,
+                 note="Native battle damage numbers at 144 Hz compared with the setting off, at 4:3 and 16:9, "
+                      "with render_thread 0 and 2. The endpoint pictures and game memory match.")]
+          if args.save.exists() and args.arch == "64" else []),
+        *([Suite("screen_fade_smoke", [PY, str(TESTS / "screen_fade_smoke.py"), "--card", str(args.save)], 900,
+                 note="T2 native UI slice 1 ( the screen fade layer, simulated 144 Hz display): a fade the game draws as a full-screen quad over a screen of 2D alone "
+                      "(the credits' skip) changes the picture on every image (interp_ui_fades 1) and steps at the game's rate with it 0; the first and last "
+                      "pictures and the game's memory are the same")]
+          if args.save.exists() else []),
         *([Suite("sphere_present_smoke", [PY, str(TESTS / "sphere_present_smoke.py"), "--card", str(args.save)], 900,
                  note="T2 slice 3 targeting sphere (simulated 144 Hz display): the wire is drawn from the shape's records between the game's frames "
                       "(native_sphere 1: the lines change on every image, 144 a second, against the game's 35) and at a game frame is the game's picture; "
@@ -1436,7 +1445,7 @@ CHECKPOINT_SUITES = {
     "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke",
     "transition_fade_smoke", "title_fade_smoke", "ui_loot_smoke", "ui_workshop_smoke", "player_state_smoke", "window_mode_smoke",
     "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
-    "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
+    "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
     "ui_ashley_detail_smoke", "ui_score_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke",
     "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke",

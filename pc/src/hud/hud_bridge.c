@@ -43,6 +43,11 @@
 #include "../classic/classic_hook.h"
 #include "../../../pc/src/game/include/gpu.h" /* (vs_mainmenu_renderButtonBackground's packets) */
 #include "hud.h"
+#include "ui_damage.h"
+
+extern int pc_frame_ui_add(const pc_ui_record*) __attribute__((weak));
+extern int pc_present_damage_on(void) __attribute__((weak));
+extern int pc_photo_hide_hud(void) __attribute__((weak));
 #include "../draw_items.h"
 /* The element records the hooks build each call (their statics): scratch of the host, fully made again every call, read by the claim; not the game's
  * memory, which the state proofs (classic_parity) compare between a claim's draw and the game's own. */
@@ -510,6 +515,8 @@ extern int pc_ui_bubbles __attribute__((weak)); /* ui_bubbles.c: 1 vector (the b
 /* A kind's own switch (settings interp_ui_hud, interp_ui_menus, interp_ui_text, interp_ui_fades, under the master interp_ui that pc_present_phases reads). */
 static int phase_kind_on(int kind)
 {
+    if (kind == PC_HUD_DAMAGE)
+        return 0;
     if (kind == PC_HUD_MAP_ROOMS || kind == PC_HUD_MINIMAP) /* (the map's own switch: interp_ui_map; the area map in the field's corner is the map too) */
         return !pc_present_map_on || pc_present_map_on();
     if (kind == PC_HUD_MENU_BACKGROUND) /* (the menu background's fade: the fades' switch, interp_ui_fades) */
@@ -1421,10 +1428,13 @@ void pc_hud_figure(void* record, int stance, void* first, void* end)
  * element's phase lists (classic_phases) follow the actor through the 3D in-between from that point (present_path.h). The loop reports the point
  * for the label whose draw follows (host copy, nothing is written to the game); the label's record keeps it with its other fields. */
 static int world_on HUD_HOST;
-static short world_at[3] HUD_HOST;
-void pc_hud_label_world(int on, int x, int y, int z)
+static short world_at[3] HUD_HOST, label_spread[3] HUD_HOST;
+static int label_actor HUD_HOST;
+void pc_hud_label_world(int on, int actor, int x, int y, int z, int dx, int dy, int dz)
 {
     world_on = on;
+    label_actor = actor;
+    label_spread[0] = (short)dx, label_spread[1] = (short)dy, label_spread[2] = (short)dz;
     world_at[0] = (short)x, world_at[1] = (short)y, world_at[2] = (short)z;
 }
 static void label_world(pc_hud_fields* f, int x, int y)
@@ -1432,6 +1442,25 @@ static void label_world(pc_hud_fields* f, int x, int y)
     int clamped = x <= 32 || x >= 288 || y <= 48 || y >= 208; /* (the loop's clamps: the label is not where the world point says) */
     f->has_world = world_on && !clamped;
     memcpy(f->world, world_at, sizeof f->world);
+}
+
+/* The label loop supplies the point and the game's label supplies the
+ * value and age. The compatibility draw is inspected only for HUD diagnostics. */
+static int publish_damage(const pc_hud_fields* f)
+{
+    if (!pc_present_damage_on || !pc_present_damage_on() || !pc_frame_ui_add
+        || pc_classic_parity_on() || pc_classic_capturing()
+        || (pc_photo_hide_hud && pc_photo_hide_hud()))
+        return 0;
+    pc_ui_record ui = {
+        .kind = PC_HUD_DAMAGE,
+        .damage = { f->value, f->age, f->sign, f->pool, f->stat, (float)f->call_x, (float)f->call_y },
+        .actor = label_actor,
+        .has_world = f->has_world,
+    };
+    memcpy(ui.world, f->world, sizeof ui.world);
+    memcpy(ui.spread, label_spread, sizeof ui.spread);
+    return pc_frame_ui_add(&ui);
 }
 
 void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end)
@@ -1443,16 +1472,33 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
     char digits[8], *at, *text_end = f.text + sizeof f.text;
     if (!p || kind < PC_HUD_STATUS || kind > PC_HUD_DAMAGE)
         return;
-    n = quads(first, end, q);
-    if (!n)
-        return; /* nothing drawn (off the screen) */
     f = (pc_hud_fields) { 0 };
     f.kind = kind;
     f.key = p;
     f.age = p->unkB;
     f.call_x = x, f.call_y = y;
-    f.rgb = q[0].rgb;
-    box(&f, q, n);
+    int native = 0;
+    if (kind == PC_HUD_DAMAGE) {
+        amount = p->unkC & 0xFFFF;
+        f.value = amount & 0x7FFF;
+        f.sign = amount & 0x8000 ? -1 : 1;
+        i = p->unkE & 0x7F;
+        f.pool = i >= 3 ? 2 : i & 1;
+        f.stat = i >= 3 ? i - 3 : 0;
+        number(f.text, text_end, f.value);
+        f.life = DAMAGE_LIFE;
+        f.anchor = PC_HUD_ANCHOR_CENTRE;
+        label_world(&f, x, y);
+        native = publish_damage(&f);
+    }
+
+    n = quads(first, end, q);
+    if (!n && !native)
+        return;
+    if (n) {
+        f.rgb = q[0].rgb;
+        box(&f, q, n);
+    }
     switch (kind) {
     case PC_HUD_STATUS:
         f.timing = p->unkC < 5 ? p->unkC : 0;
@@ -1484,13 +1530,9 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
         part(&f, q, 3, n, digits);
         break;
     case PC_HUD_DAMAGE:
-        amount = p->unkC & 0xFFFF;
-        f.value = amount & 0x7FFF;
-        f.sign = amount & 0x8000 ? -1 : 1;
-        i = p->unkE & 0x7F;
-        f.pool = i >= 3 ? 2 : i & 1;
-        f.stat = i >= 3 ? i - 3 : 0;
-        number(f.text, text_end, f.value);
+        f.x = (float)x, f.y = (float)y;
+        if (!n)
+            break;
         if (f.pool == 2) {
             /* its icon's word (vs_battle_drawValueLabelCaption's image: STR, INT, AGL, RISK, ...) */
             u_int* w = q[0].packet;
@@ -1510,14 +1552,17 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
             f.bounce = (float)(f.sign > 0 ? bounce[frame] : bounce[frame + 4]);
             part(&f, q, 0, n, f.text);
         }
-        f.x = (float)x, f.y = (float)y;
         f.rgb = q[n - 1].rgb; /* the digits' (a stat's icon is drawn in its own colours) */
-        f.life = DAMAGE_LIFE;
-        f.anchor = PC_HUD_ANCHOR_CENTRE;
         break;
     }
-    if (kind == PC_HUD_DAMAGE)
-        label_world(&f, x, y);
+    if (native) {
+        int begin, finish;
+        pc_hud_record(&f);
+        pc_classic_site_items(&begin, &finish);
+        pc_classic_suppress(first, end);
+        pc_frame_suppress(begin, finish);
+        return;
+    }
     amount = classic_finish(kind, &f, first, end, &kind_slot[kind], 1, 0);
     if (amount == 1) /* the modern look: the claim draws over the picture */
         for (i = 0; i < n; ++i)

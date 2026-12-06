@@ -1466,6 +1466,8 @@ for source in [
     root / "pc/src/ui/ui_settings.cpp",
     root / "pc/src/ui/option_pages.cpp",
     root / "pc/src/ui/ui_theme.cpp",
+    root / "pc/src/hud/ui_look.cpp",
+    root / "pc/src/hud/ui_damage.cpp",
     root / "pc/src/ui/menu_light.cpp",
     root / "pc/src/ui/menu_light_kind.cpp",
     root / "pc/src/ui/ui_tint.cpp",
