@@ -27,11 +27,15 @@ static inline pc_item* vs_effect_item(int kind, int verts, int flags, int depth)
     return item;
 }
 
-/* A patch of projected control points as one item (pc_patch, draw_items.h): the renderer makes its quads, each placed at the slot it had. */
-static inline int vs_effect_patch(const pc_patch* patch)
+/* A patch of projected control points as one item (pc_patch, draw_items.h): the renderer makes its quads, each placed at the slot it had. `vertices`
+ * are the control points the patch was projected from, in the space `view` takes to the camera, and `owner` the effect (its state): the renderer
+ * draws the quads in the world from them, so a free camera and the display's in-between frames move them. */
+static inline int vs_effect_patch(const pc_patch* patch, const void* vertices, const void* view, const void* owner)
 {
+    pc_patch full = *patch;
+    full.vertices = vertices, full.view = view, full.owner = owner;
     unsigned* cursor = vs_effect_cursor();
-    int made = pc_prim_patch(patch, vs_effect_ot(), &cursor);
+    int made = pc_prim_patch(&full, vs_effect_ot(), &cursor);
     vs_effect_set_cursor(cursor);
     return made;
 }

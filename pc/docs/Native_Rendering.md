@@ -1403,8 +1403,8 @@ other frame. Particles stepped at 30 Hz (below).
   30 fps game frame), the arrival vsync's later fractions already blending
   toward the new frame.
 
-What still steps: 2D packets (HUD, menus, text, the screen-space effect
-plugins in `src/EFFECT`), the room's discrete changes (cutaway walls),
+What still steps: 2D packets (HUD, menus, text, the effect plugins in `src/EFFECT`
+that are not yet world-space: rings, grids and surfaces are, T24), the room's discrete changes (cutaway walls),
 texture animation, vertex morphs (SEQ opcodes 36-39 swap vertex data, not
 palettes) and particles on fixed layers (depth modes 5-8, still packets).
 

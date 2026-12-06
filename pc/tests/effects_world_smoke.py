@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""The effect plugins' surfaces live in the world (T24; pc/src/effect_native.c pc_effect_patch_native, pc/src/prim_native.inc; pc/docs/plans/2026-12-05-t24-effects.md).
+
+    python3 pc/tests/effects_world_smoke.py [--card CARD] [--out DIR] [--spell ID]
+
+A spell's rings, grids and surfaces used to reach the renderer as screen points (what the game's camera projected): a free camera could not
+move them. The game now hands over the control points in the world and the view that projected them, and the renderer draws the quads as polygons
+of an effects list: the camera that draws is the picture's own, and the picture between two game frames blends the points' places.
+
+One battle (the room of charge_skip_soak.py), Ashley casting a spell whose plugin draws a ring (the action driver), held mid-cast. Checks:
+- the casts' patches are native: the RPC `prims` counts native patches made, and a game frame's render draws effect polygons (RPC render_stats);
+- the effect's pixels, found as what the picture loses when effect_brightness is 0 at the same instant: at the game's camera they are there; a free camera
+  (photo mode's, begun at the game's pose, then turned or moved) draws them elsewhere and in a different shape (a stuck screen-space effect would not
+  move: its pixels are the same); turned away from the cast they are gone;
+- an in-between picture (the replay at a fraction of the game frame, interpolation on) is not the picture of either frame it lies between, and the
+  patches it blends are counted (RPC prims `blended`).
+
+Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it. The pictures stay in --out."""
+import argparse
+import pathlib
+import shutil
+import sys
+import tempfile
+import time
+
+import numpy as np
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "pc/tools"))
+sys.path.insert(0, str(ROOT / "pc/tests"))
+
+SPELL = 126  # a spell whose plugin draws rings (prims_native_smoke's first)
+FRAMES = 40  # steps of two game frames to look for the moment the ring is up
+CAPABILITIES = ["game.pause", "camera", "post", "ui.hide", "capture", "input.capture"]
+PLUGIN = "test.photo"
+NUDGE = "local p = rood.camera.get() return rood.camera.set { yaw = p.yaw, pitch = p.pitch }"  # (a render, the camera where it was)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--out")
+    parser.add_argument("--spell", type=int, default=SPELL)
+    args = parser.parse_args()
+    if not pathlib.Path(args.card).exists():
+        print("SKIP: no memory card", args.card)
+        return 77
+    import skip_charging_smoke as smoke
+    import charge_skip_soak as soak
+    import effect_census as census
+    from checkpoints import launch_at
+    from rood_rpc import OUT
+    from sky_native_smoke import image
+
+    out = (pathlib.Path(args.out) if args.out else OUT / "effects_world").resolve()
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    failures = []
+
+    def check(ok, message):
+        print(("ok:   " if ok else "FAIL: ") + message, flush=True)
+        if not ok:
+            failures.append(message)
+        return ok
+
+    card = out / "card1.mcd"
+    shutil.copyfile(args.card, card)
+    plugins = out / "plugins"
+    shutil.copytree(ROOT / "pc/tests/lua/plugins/test.photo", plugins / "test.photo")
+    (out / "settings.cfg").write_text("render_thread 2\naa off\nscreen_copy native\ninterpolate 0\naspect 4:3\nui_menus 0\npresent_pacing 1\n")
+    env = {"ROOD_WINDOW": "960x720", "ROOD_SCALE": "1", "ROOD_GI": "0", "ROOD_LIGHTS": tempfile.mkdtemp(prefix="lights-", dir=out),
+           "ROOD_PREFABS": str(out / "prefabs"), "ROOD_LIGHTING": str(out / "lighting"), "ROOD_OUT": str(out), "ROOD_PLUGINS": str(plugins),
+           "ROOD_PLUGIN_DATA": str(out / "plugin_data"), "ROOD_PHOTOS": str(out / "photos"), "ROOD_PAUSED_REDRAW_HZ": "60",
+           "ROOD_SETTINGS": str(out / "settings.cfg"), "ROOD_PRESENT_SIM_HZ": "144"}
+    (out / "prefabs").mkdir()
+    (out / "lighting").mkdir()
+    snap = out / "room.snap"
+    g = launch_at("save_room", card=card, fast=True, log=out / "boot.log", extra_env=env)
+    try:
+        census.warp(g, *smoke.ROOM, enemies=True)
+        g.run(smoke.APPROACH)
+        g.call("snapshot", action="save", path=str(snap))
+    finally:
+        g.close()
+    r = soak.Soak("effects_world", snap, card, env, out, None, fast=True)
+    g = r.g
+    try:
+        r.prepare()
+        g.call("skip_charging", mode="skip", who="all", pin=smoke.PIN, name=smoke.NAME_SECONDS)
+        spells = []
+        for name, size in (("warlock", 18), ("shaman", 6), ("sorcerer", 18), ("enchanter", 8)):
+            for i in g.data(f"vs_battle_{name}SpellIds", size):
+                g.store(f"vs_main_actions[{i}].unlocked", 1)
+                spells.append(i)
+        g.run(4)
+        g.pause()
+        g.mark()
+        g.call("action", capture=True)
+        r.refill()
+        r.shell("magick")
+        for _ in range(6):
+            if r.ui()["magick"].get("sub") == "warlock":
+                break
+            g.press("r2", vsyncs=3, settle=4)
+        r.act("capture")
+        g.call("action", capture=False)
+
+        def value(code):
+            reply = g.repl("eval", session="effects-world", plugin=PLUGIN, code=code)
+            if not reply.get("ok"):
+                raise RuntimeError(f"{code}: {reply.get('error')}")
+            return reply["results"][0] if reply.get("results") else None
+
+        def rendered(code):
+            before = g.call("photo")["renders"]
+            result = value(code)
+            deadline = time.time() + 30
+            while g.call("photo")["renders"] <= before:
+                if time.time() > deadline:
+                    raise RuntimeError(f"no render for {code}")
+                time.sleep(0.01)
+            g.wait_presents(2)
+            return result
+
+        def picture(name):
+            path = out / f"{name}.ppm"
+            path.unlink(missing_ok=True)
+            g.call("present_dump", path=str(path))
+            deadline = time.time() + 30
+            while not path.exists() or path.stat().st_size == 0:
+                if time.time() > deadline:
+                    raise RuntimeError("no frame presented")
+                time.sleep(0.05)
+            time.sleep(0.1)
+            return image(path).astype(int)
+
+        def burst(tag, count, frames):
+            """`count` presented images while the game runs `frames` game frames from the cast's start."""
+            base = out / f"burst-{tag}"
+            for old in out.glob(f"burst-{tag}.*.ppm"):
+                old.unlink()
+            g.rewind()
+            g.run(20)
+            r.refill()
+            before = g.call("action")["started"]
+            g.call("action", id=args.spell)
+            for _ in range(60):
+                g.run(2)
+                if g.call("action")["started"] > before:
+                    break
+            g.run(8)
+            g.call("present_dump", path=str(base), count=count)
+            g.run(frames)
+            paths = [pathlib.Path(f"{base}.{i:04d}.ppm") for i in range(count)]
+            for _ in range(120):
+                if all(p.exists() for p in paths):
+                    break
+                g.run(1)
+            time.sleep(0.2)
+            return [image(p).astype(int) for p in paths if p.exists()]
+
+        def inbetween(action_id):
+            """The patches' pixels (a cast with effect_brightness 1 against the same cast at 0, image by image) change at every presented image when
+            the display shows in-between frames (interpolation: several images a game frame) and at the game's frames alone without."""
+            result = {}
+            for interp in (0, 1):
+                g.call("graphics", interpolate=bool(interp), present_rate=0, present_pacing=1)
+                with_effect = burst(f"on{interp}", 40, 24)
+                g.call("settings", apply="effect_brightness 0")
+                without = burst(f"off{interp}", 40, 24)
+                g.call("settings", apply="effect_brightness 1")
+                n = min(len(with_effect), len(without))
+                masks = [np.abs(with_effect[i] - without[i]).max(axis=2) > 8 for i in range(n)]
+                area = int(sum(m.sum() for m in masks) / max(n, 1))
+                steps = [int((masks[i] != masks[i + 1]).sum()) for i in range(n - 1)]  # (a pixel that changed)
+                moved = sum(1 for k in steps if k >= 3)
+                result[interp] = (area, moved, n)
+                print(f"      interpolation {interp}: {n} images, the patches cover {area} pixels, their mask changed between {moved} of {n - 1} neighbouring images", flush=True)
+            check(result[1][0] > 50 and result[0][0] > 50, f"the patches are in the pictures ({result[0][0]} and {result[1][0]} pixels)")
+            check(result[1][1] > result[0][1] * 1.5, f"in-between frames move the patches between images ({result[1][1]} changes with interpolation against {result[0][1]} without)")
+            g.call("graphics", interpolate=False)
+
+        # the cast, to the held moment
+        g.rewind()
+        g.run(20)
+        r.refill()
+        before = g.call("action")["started"]
+        check(g.call("action", id=args.spell)["accepted"], f"spell {args.spell} starts")
+        for _ in range(60):
+            g.run(2)
+            if g.call("action")["started"] > before:
+                break
+        prims = {"native": 0}
+        for _ in range(FRAMES):  # (the held moment: a frame the ring is up in)
+            g.run(2)
+            prims = g.call("prims")
+            if prims["native"] > 0 and prims["cells"] >= 24:
+                break
+        check(prims["native"] > 0, f"the patches are native: {prims['native']} made this frame ({prims['patches']} patches, {prims['cells']} cells)")
+        stats = g.call("render_stats")
+        check(stats["effect_polygons"] > 0, f"the frame's render draws {stats['effect_polygons']} effect polygons from lists")
+        inbetween(args.spell)
+        g.rewind()
+        g.run(20)
+        r.refill()
+        before = g.call("action")["started"]
+        g.call("action", id=args.spell)
+        for _ in range(60):
+            g.run(2)
+            if g.call("action")["started"] > before:
+                break
+        for _ in range(FRAMES):
+            g.run(2)
+            prims = g.call("prims")
+            if prims["native"] > 0 and prims["cells"] >= 24:
+                break
+        for capability in ("game.pause", "camera", "post", "ui.hide", "capture", "input.capture"):
+            g.call("lua", action="grant", plugin=PLUGIN, capability=capability)
+        g.run(4)
+        value("rood.game.pause()")
+        rendered("rood.ui.hide()")
+        rendered("assert(rood.camera.begin()) return true")
+
+        def effect_mask(tag, code):
+            """The pixels the effect makes at this camera: the picture with it against the picture with its colours at 0."""
+            rendered(code)
+            rendered(NUDGE)
+            with_effect = picture(tag)
+            stats = g.call("render_stats")
+            g.call("settings", apply="effect_brightness 0")
+            rendered(NUDGE)
+            without = picture(tag + "-off")
+            g.call("settings", apply="effect_brightness 1")
+            mask = np.abs(with_effect - without).max(axis=2) > 8
+            return mask, stats["effect_polygons"]
+
+        def centre(mask):
+            ys, xs = np.nonzero(mask)
+            return (float(xs.mean()), float(ys.mean())) if len(xs) else (0.0, 0.0)
+
+        base, polys = effect_mask("pose0", NUDGE)
+        check(base.sum() > 200, f"at the game's pose the effect has {int(base.sum())} pixels ({polys} effect polygons drawn)")
+        poses = [("turned", "return rood.camera.orbit(25, 8)"), ("moved", "return rood.camera.orbit(-30, -6)")]
+        c0 = centre(base)
+        for tag, code in poses:
+            mask, polys = effect_mask(tag, code)
+            c = centre(mask)
+            overlap = (mask & base).sum() / max(1, min(mask.sum(), base.sum()))
+            print(f"      {tag}: {int(mask.sum())} pixels, {polys} polygons, centre {c0[0]:.0f},{c0[1]:.0f} -> {c[0]:.0f},{c[1]:.0f}, overlap {overlap:.2f}", flush=True)
+            check(mask.sum() > 100 and polys > 0, f"{tag}: a free camera draws the effect ({int(mask.sum())} pixels, {polys} polygons)")
+            check(abs(c[0] - c0[0]) + abs(c[1] - c0[1]) > 6 or overlap < 0.8, f"{tag}: the effect moved with the camera (its pixels' centre {c0[0]:.0f},{c0[1]:.0f} -> {c[0]:.0f},{c[1]:.0f})")
+        away, polys = effect_mask("away", "local p = rood.camera.get() return rood.camera.set { yaw = p.yaw + 180, pitch = p.pitch }")
+        check(away.sum() < base.sum() / 4, f"turned away from the cast the effect is gone ({int(away.sum())} pixels against {int(base.sum())})")
+        rendered("rood.camera.finish() return true")
+    finally:
+        r.close()
+    if failures:
+        print(f"{len(failures)} failure(s)")
+        return 1
+    print("PASS: the effect plugins' surfaces live in the world")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

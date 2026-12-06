@@ -240,7 +240,7 @@ int func_800FA368(func_800D4910_t* arg0, u_int arg1, int arg2)
                 rowRgb[drawRow] = *(int*)&colors[drawRow];
             patch = (pc_patch) { 3, 16, 16, &screen[0][0], &depths[0][0], 1, 0, 0, rowRgb, ua, ub, va, vb,
                 texture->tpage, texture->clut, 0, 0, vs_main_nearClip };
-            vs_effect_patch(&patch);
+            vs_effect_patch(&patch, &vertices[0][0], &view, state);
         }
 
         if (effect->unk3) {

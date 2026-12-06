@@ -3212,7 +3212,7 @@ int render_draw_translucent(uint32_t id, int first, int count, const render_targ
     gl_ActiveTexture(GL_TEXTURE0);
     int effects = list->rules.effects;
     gl_Uniform1i(u_translucent, effects ? 2 : 1);
-    gl_Uniform1i(u_surface_test, list->rules.objects ? 1 : effects ? 3 : 2);
+    gl_Uniform1i(u_surface_test, list->rules.objects ? 1 : effects == RENDER_EFFECTS_OVERLAY ? 0 : effects ? 3 : 2);
     if (effects)
         gl_Uniform1f(u_surface, 0.0f); /* unlit: effects light nothing up themselves */
     int interpolated = 0, drawn = 0, current = -1;

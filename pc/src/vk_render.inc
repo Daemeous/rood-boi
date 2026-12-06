@@ -846,7 +846,7 @@ static int vk_draw_translucent(uint32_t id, int first, int count, const render_t
     s.surface_depth = surface->view;
     int effects = list->rules.effects;
     s.ubo.translucent = effects ? 2 : 1;
-    s.ubo.surface_test = list->rules.objects ? 1 : effects ? 3 : 2;
+    s.ubo.surface_test = list->rules.objects ? 1 : effects == RENDER_EFFECTS_OVERLAY ? 0 : effects ? 3 : 2;
     if (effects)
         s.ubo.surface = 0.0f; /* unlit: effects light nothing up themselves */
     int interpolated = 0, drawn = 0, current = -1;

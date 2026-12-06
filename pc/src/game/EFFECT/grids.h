@@ -200,7 +200,7 @@ int VS_GRID_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             }
             patch = (pc_patch) { 9, 9, 9, &screen[0][0], &depths[0][0], 0, 0, 1, &rowColor, ua, ub, va, vb,
                 state->tpage, state->clut, scratch->unkA8.vz, depthMode, vs_main_nearClip };
-            vs_effect_patch(&patch);
+            vs_effect_patch(&patch, &vertices[0][0], &view, state);
         }
         ++state->age;
         if (state->lifetime) {

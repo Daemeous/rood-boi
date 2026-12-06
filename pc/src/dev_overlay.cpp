@@ -950,6 +950,12 @@ static void graphics_panel()
                 ImGui::SliderFloat("Effect brightness", &pc_effect_brightness, 0.0f, 2.0f, "%.2f");
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("The colour of the spells' and abilities' rings, grids, trails and surfaces, drawn as primitives (1: as the game built them). Settings key effect_brightness.");
+                extern int pc_effect_hidden_by_surfaces; /* effect_native.c */
+                bool effects_hidden = pc_effect_hidden_by_surfaces != 0;
+                if (ImGui::Checkbox("Effects hidden by surfaces", &effects_hidden))
+                    pc_effect_hidden_by_surfaces = effects_hidden ? 1 : 0;
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Rings, grids, trails and surfaces of spells hidden behind nearer walls and floors (off: the game's, which drew them over everything its table put them before). Settings key effect_hidden_by_surfaces.");
                 extern float pc_weather_box_size, pc_weather_box_density, pc_weather_box_fade; /* draw_items.c */
                 ImGui::SetNextItemWidth(120);
                 ImGui::SliderFloat("Weather box size", &pc_weather_box_size, 2048.0f, 32768.0f, "%.0f", ImGuiSliderFlags_Logarithmic);

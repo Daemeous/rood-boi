@@ -181,7 +181,15 @@ typedef struct {
     const int* row_rgb;
     const unsigned char *ua, *ub, *va, *vb;
     int tpage, clut, depth_add, depth_mode, near_clip;
+    /* The control points as the game had them (set by vs_effect_patch): `vertices` rows x cols points of four shorts (x, y, z, pad; `stride` points a
+     * row) in the space `view` (a vs_gte_view) takes to the camera, and `owner`, which effect the patch is the shape of (the shape's key from one
+     * game frame to the next: its previous shape is where the display's in-between frames start). With them the renderer draws the cells as
+     * world-space polygons, from the camera it draws with (effect_native.c pc_effect_patch_native); without, from the projected points. */
+    const short* vertices;
+    const void *view, *owner;
 } pc_patch;
+/* The native shape of a patch (effect_native.c): the cells as world-space polygons of an effects list, which `pc_effect_patch_native` fills (its entries in the order `order` names the cells in: the order the table draws them). */
+int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsigned* list, int* first);
 /* One patch as one item and one marker placed in the table `ot` (a game's: ot + the cell's slot; NULL: a frame of items alone); 0 when the frame is full. */
 int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor);
 /* A polygon or line of the next batch: an item to fill as the game fills one (xy, uv, rgb, mode, clut), staged; pc_prim_commit makes the staged

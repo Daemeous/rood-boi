@@ -245,7 +245,7 @@ int VS_RING_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             patch = (pc_patch) { 3, 9, 9, &screen[0][0], &depths[0][0], 0, 0, 0, rowRgb, ua, ub, va, vb,
                 texture->tpage, texture->clut, 0, 0, vs_main_nearClip };
 #endif
-            vs_effect_patch(&patch);
+            vs_effect_patch(&patch, &vertices[0][0], &view, state);
         }
         if (effect->unk3) {
             child.unk60 = 0;

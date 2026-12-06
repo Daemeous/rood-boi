@@ -23,6 +23,7 @@ enum { PRIM_PATCH = 1, PRIM_POLYS = 2 };
 #define PRIM_CELLS 4096
 #define PRIM_ROWS 9 /* the most point rows of a patch, its columns */
 #define PRIM_COLS 16
+#define PRIM_MAX_CELLS 144 /* the most cells of a patch (8 rows of 16, wrapped 9 columns of 8: under 144) */
 #define PRIM_FLAT (PC_ITEM_TEXTURED | PC_ITEM_SEMI | PC_ITEM_BRACKET)
 #define PRIM_SHADED (PC_ITEM_TEXTURED | PC_ITEM_SHADED | PC_ITEM_SEMI | PC_ITEM_BRACKET)
 
@@ -31,6 +32,10 @@ typedef struct {
     unsigned char wrap, transposed, flat, pad;
     unsigned short tpage, clut;
     int depth_add, depth_mode, near_clip, point; /* point: the first of its points in the pool */
+    unsigned native_list; /* the effects list that holds its cells as world-space polygons (`native`: they are drawn from it; else from the points below) */
+    unsigned char native;
+    unsigned char rank[PRIM_MAX_CELLS]; /* native: where each cell stands in the list's entries (the order the table draws them in) */
+    int native_first; /* ... and the entry of cell 0 in the list's translucent sequence (cell k is native_first + k) */
     int row_rgb[PRIM_ROWS];
     unsigned char ua[PRIM_COLS], ub[PRIM_COLS], va[PRIM_ROWS - 1], vb[PRIM_ROWS - 1];
 } prim_patch_rec;
@@ -54,7 +59,8 @@ static struct {
 static pc_item prim_stage[PRIM_CELLS];
 static int prim_staged, prim_full;
 /* What the game made this frame and the frame before (not state: for the RPC). */
-static int prim_patches_now, prim_cells_now, prim_polys_now, prim_patches_last, prim_cells_last, prim_polys_last;
+static int prim_patches_now, prim_cells_now, prim_polys_now, prim_patches_last, prim_cells_last, prim_polys_last, prim_native_now, prim_native_last;
+extern unsigned long long pc_effect_patches_blended; /* effect_native.c */
 static uint32_t prim_words[STRIDE];
 float pc_effect_brightness = 1.0f; /* settings key effect_brightness */
 
@@ -63,7 +69,8 @@ static void prim_begin(void)
     prim_now.patches = prim_now.points = prim_now.batches = prim_now.cells = 0;
     prim_staged = 0;
     prim_patches_last = prim_patches_now, prim_cells_last = prim_cells_now, prim_polys_last = prim_polys_now;
-    prim_patches_now = prim_cells_now = prim_polys_now = 0;
+    prim_native_last = prim_native_now;
+    prim_patches_now = prim_cells_now = prim_polys_now = prim_native_now = 0;
 }
 
 static void prim_full_note(const char* what)
@@ -71,6 +78,15 @@ static void prim_full_note(const char* what)
     if (!prim_full++)
         fprintf(stderr, "[prims] a frame's %s are full: the rest are left out\n", what);
 }
+
+extern int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsigned* list, int* first) __attribute__((weak));
+static int prim_key_desc(const void* a, const void* b)
+{
+    long long x = *(const long long*)a, y = *(const long long*)b;
+    return x < y ? 1 : x > y ? -1 : 0;
+}
+static void prim_note_drawn(const prim_patch_rec* r, int cells);
+static int prim_patch_depth(const prim_patch_rec* p, int cell, int* out);
 
 /* One patch as one item and one marker; 0 when the frame cannot hold it. `ot` is the table the cells are placed in (NULL: none). */
 int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor)
@@ -103,6 +119,32 @@ int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor)
         memcpy(&prim_now.otz[prim_now.points + k * p->cols], p->otz + k * p->stride, (size_t)p->cols * sizeof(int));
     }
     prim_now.points += n;
+    if (&pc_effect_patch_native) { /* the cells as world-space polygons of an effects list: the slots stay the game's */
+        unsigned list = 0;
+        int first = 0;
+        unsigned char order[PRIM_MAX_CELLS];
+        if (cells <= PRIM_MAX_CELLS) { /* the entries in the order the table draws the cells in: the farthest slot first, within a slot the later cell first */
+            long long keys[PRIM_MAX_CELLS];
+            int drawn = 0, depth;
+            for (int k = 0; k < cells; k++)
+                if (prim_patch_depth(r, k, &depth))
+                    keys[drawn++] = (long long)depth * 256 + k;
+            qsort(keys, (size_t)drawn, sizeof keys[0], prim_key_desc);
+            int at = 0;
+            for (int k = 0; k < drawn; k++)
+                order[at++] = (unsigned char)(keys[k] & 255);
+            for (int k = 0; k < cells; k++)
+                if (!prim_patch_depth(r, k, &depth))
+                    order[at++] = (unsigned char)k;
+            if (pc_effect_patch_native(p, order, &list, &first)) {
+                r->native = 1, r->native_list = list, r->native_first = first, prim_native_now++;
+                for (int k = 0; k < cells; k++)
+                    r->rank[order[k]] = (unsigned char)k;
+            }
+        }
+    }
+    if (r->native)
+        prim_note_drawn(r, cells);
     it->verts = PRIM_PATCH, it->native_first = prim_now.patches++, it->native_count = cells, it->mode = r->tpage;
     prim_patches_now++, prim_cells_now += cells;
     if (ot)
@@ -157,6 +199,24 @@ int pc_prim_commit(unsigned* ot, unsigned** cursor)
     if (ot)
         *cursor = pc_frame_place_cells(index, n, ot, *cursor);
     return 1;
+}
+
+/* Whether an item's cells are drawn from an effects list (a native patch). */
+static int prim_native_item(const pc_item* it)
+{
+    return it->verts == PRIM_PATCH && prim_now.patch[it->native_first].native;
+}
+
+/* The entry of a cell of a native patch in its list's sequence (-1: the cell is not one). */
+int pc_frame_cell_entry(int first, int cell)
+{
+    if (first < 0 || first >= pc_item_frame.count)
+        return -1;
+    const pc_item* it = &pc_item_frame.item[first];
+    if (it->kind != PC_ITEM_PRIM || !prim_native_item(it) || cell < 0 || cell >= it->native_count)
+        return -1;
+    const prim_patch_rec* p = &prim_now.patch[it->native_first];
+    return p->native_first + p->rank[cell];
 }
 
 /* The slot (past the marker's entry) of cell `cell` of item `first`, 0 when the cell is not drawn. */
@@ -231,6 +291,14 @@ static void prim_build_patch(const prim_patch_rec* p, int cell, int depth, pc_it
     }
 }
 
+/* The draw of a cell of a native patch: its entry of the effects list, drawn as a native translucent run. */
+static void prim_build_native(const prim_patch_rec* p, int cell, int count, pc_item* out)
+{
+    memset(out, 0, sizeof *out);
+    out->kind = PC_ITEM_NATIVE, out->mode = PC_ITEM_INHERIT, out->verts = 1;
+    out->native_list = p->native_list, out->native_first = p->native_first + p->rank[cell], out->native_count = count;
+}
+
 static void prim_build_cell(const prim_cell* c, pc_item* out)
 {
     memset(out, 0, sizeof *out);
@@ -251,11 +319,31 @@ static void prim_look(pc_item* out)
         }
 }
 
-/* What the draws made since the RPC prims last read it: cells and the sum of their colour bytes after the look (a test sees the look in numbers). */
+/* The colours a native patch's drawn cells carry, as the RPC prims counts them (the cells the walk reaches; the look is applied when the polygons are made). */
 static unsigned long long prim_drawn_rgb, prim_drawn_cells;
+static void prim_note_drawn(const prim_patch_rec* r, int cells)
+{
+    pc_item built;
+    int depth;
+    for (int k = 0; k < cells; k++) {
+        if (!prim_patch_depth(r, k, &depth))
+            continue;
+        prim_build_patch(r, k, depth, &built);
+        prim_look(&built);
+        for (int i = 0; i < built.verts; i++)
+            prim_drawn_rgb += (unsigned)built.rgb[i][0] + built.rgb[i][1] + built.rgb[i][2];
+        prim_drawn_cells += built.verts;
+    }
+}
+
+/* What the draws made since the RPC prims last read it: cells and the sum of their colour bytes after the look (a test sees the look in numbers). */
 static void prim_draw_cell(const pc_item* host, const pc_item* built, int* mode, unsigned* window)
 {
     pc_item one = *built;
+    if (one.kind == PC_ITEM_NATIVE) { /* (a native patch's cell: the polygons were made with the look) */
+        draw_one(&one, prim_words, mode, window, -1, 0);
+        return;
+    }
     prim_look(&one);
     for (int i = 0; i < one.verts; i++)
         prim_drawn_rgb += (unsigned)one.rgb[i][0] + one.rgb[i][1] + one.rgb[i][2];
@@ -272,7 +360,10 @@ static int prim_cell_item(const pc_item* host, int cell, int* depth, pc_item* ou
         const prim_patch_rec* p = &prim_now.patch[host->native_first];
         if (!prim_patch_depth(p, cell, depth))
             return 0;
-        prim_build_patch(p, cell, *depth, out);
+        if (p->native)
+            prim_build_native(p, cell, 1, out);
+        else
+            prim_build_patch(p, cell, *depth, out);
         return 1;
     }
     prim_build_cell(&prim_now.cell[prim_now.batch[host->native_first].first + cell], out);
@@ -290,13 +381,16 @@ static int prim_order_cmp(const void* a, const void* b)
 }
 
 /* An item of cells: one cell (`cell` >= 0: the walk reached its slot), or the whole item in the order its slots give (a frame of items alone). */
-static void draw_prim_cells(const pc_item* host, int cell, int* mode, unsigned* window)
+static void draw_prim_cells(const pc_item* host, int cell, int cells, int* mode, unsigned* window)
 {
     pc_item built;
     int depth;
     if (cell >= 0) {
-        if (cell < host->native_count && prim_cell_item(host, cell, &depth, &built))
+        if (cell < host->native_count && prim_cell_item(host, cell, &depth, &built)) {
+            if (cells > 1 && built.kind == PC_ITEM_NATIVE) /* (a merged run: the next cells' entries follow this one's) */
+                built.native_count = cells;
             prim_draw_cell(host, &built, mode, window);
+        }
         return;
     }
     static prim_order order[PRIM_CELLS * 4];
@@ -314,7 +408,7 @@ static void draw_prim_cells(const pc_item* host, int cell, int* mode, unsigned* 
 static int prim_wants_page(const pc_item* host, int cell, unsigned current, int (*wanted)(unsigned page))
 {
     if (host->verts == PRIM_PATCH)
-        return wanted(prim_now.patch[host->native_first].tpage & 0x7ff);
+        return !prim_now.patch[host->native_first].native && wanted(prim_now.patch[host->native_first].tpage & 0x7ff);
     const prim_batch* b = &prim_now.batch[host->native_first];
     for (int k = cell >= 0 ? cell : 0; k < (cell >= 0 ? cell + 1 : b->count); k++) {
         const prim_cell* c = &prim_now.cell[b->first + k];
@@ -346,8 +440,8 @@ static unsigned prim_triangles(const pc_item* it, unsigned* polygons)
 
 int pc_prim_json(char* out, int size)
 {
-    int n = snprintf(out, (size_t)size, "{\"patches\":%d,\"batches\":%d,\"cells\":%d,\"effect_brightness\":%.3f,\"lua\":%d,\"drawn_corners\":%llu,\"drawn_rgb\":%llu}", prim_patches_last,
-        prim_polys_last, prim_cells_last, (double)pc_effect_brightness, prim_lua_count(), prim_drawn_cells, prim_drawn_rgb);
+    int n = snprintf(out, (size_t)size, "{\"patches\":%d,\"native\":%d,\"blended\":%llu,\"batches\":%d,\"cells\":%d,\"effect_brightness\":%.3f,\"lua\":%d,\"drawn_corners\":%llu,\"drawn_rgb\":%llu}", prim_patches_last,
+        prim_native_last, pc_effect_patches_blended, prim_polys_last, prim_cells_last, (double)pc_effect_brightness, prim_lua_count(), prim_drawn_cells, prim_drawn_rgb);
     prim_drawn_rgb = prim_drawn_cells = 0;
     return n;
 }
@@ -459,7 +553,11 @@ unsigned* pc_prim_lua_flush(unsigned* packet, unsigned* ot, const void* view, in
                 vs_gte_result r = vs_gte_run(VS_GTE_RTPS, view, e->world[k], 0);
                 sxy[k] = r.sxy, otz[k] = r.otz;
             }
-            pc_patch p = { e->rows, e->cols, e->cols, sxy, otz, e->wrap, 0, e->flat, e->row_rgb, e->ua, e->ub, e->va, e->vb, e->tpage, e->clut, e->depth_add, 0, near_clip };
+            short points[PRIM_ROWS * PRIM_COLS][4]; /* (the points as the game's helpers hand them: a pad word each) */
+            for (int k = 0; k < e->rows * e->cols; k++)
+                points[k][0] = e->world[k][0], points[k][1] = e->world[k][1], points[k][2] = e->world[k][2], points[k][3] = 0;
+            pc_patch p = { e->rows, e->cols, e->cols, sxy, otz, e->wrap, 0, e->flat, e->row_rgb, e->ua, e->ub, e->va, e->vb, e->tpage, e->clut, e->depth_add, 0, near_clip,
+                &points[0][0], view, e };
             pc_prim_patch(&p, ot, &packet);
             continue;
         }

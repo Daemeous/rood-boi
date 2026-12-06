@@ -146,6 +146,7 @@ typedef struct {
 enum {
     RENDER_EFFECTS_SHADOWS = 1, /* drop shadows (actor_shadow.c), platforms' squares (room_shadows.inc) */
     RENDER_EFFECTS_SPRITES = 2, /* particles and effect sprites */
+    RENDER_EFFECTS_OVERLAY = 4, /* effect surfaces the game's ordering table alone orders (rings, grids, trails: effect_native.c pc_effect_patch_native): never hidden behind a surface of the room, as the game's own never were */
 };
 typedef struct {
     float rotation[3][3], translation[3];

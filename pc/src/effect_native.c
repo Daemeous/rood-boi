@@ -29,6 +29,7 @@
  *   the far end or in front of the whole table) stay packets. */
 #define _POSIX_C_SOURCE 200809L
 #include "draw_items.h"
+#include "gte_value_core.h"
 #include "psx_types.h"
 #include "render.h"
 #include <math.h>
@@ -587,4 +588,164 @@ unsigned* pc_particles_native_end(unsigned* packet, unsigned* ot)
     }
     collecting = 0;
     return packet;
+}
+
+/* ---- patches: rings, grids, trails and surfaces as world-space polygons (T24, pc/docs/plans/2026-12-05-t24-effects.md) ---- */
+
+/* The effect plugins' shared renderers (pc/src/game/EFFECT/*.h) compute control points in the world (or an actor's space) and hand them over with the view
+ * that projected them (vs_effect_patch). Each patch becomes the quads between neighbouring points, as polygons of an effects list: every corner is a bone of
+ * the instance that sits at the point, so the pose between two game frames is a blend of the points' places (the list's frame interpolation: the same
+ * patch of the frame before, found by its owner), and the camera that draws the list is the one the picture is drawn with (a free camera too). The slot
+ * of each cell in the ordering table stays the game's (draw_items.c prim_native.inc: its depths, its order); the cell is drawn when the walk reaches it
+ * (a translucent entry a cell). A patch of more than 64 points is cut into bands of rows, an instance each, which share their edge row. */
+#define PATCH_KEYS 256
+#define PATCH_POINTS 144 /* the most points of a patch (9 x 16) */
+static struct {
+    const void* owner;
+    int ordinal, rows, cols, has_was;
+    uint32_t serial;
+    float now[PATCH_POINTS][3], was[PATCH_POINTS][3];
+} patch_keys[PATCH_KEYS];
+static uint32_t patch_list, patch_list_serial = ~0u, patch_camera_serial = ~0u;
+static int patch_camera_ok;
+int pc_effect_hidden_by_surfaces; /* settings key effect_hidden_by_surfaces: 1 hides the patches behind nearer surfaces of the room (the game's own never were) */
+unsigned long long pc_effect_patches_made, pc_effect_patches_blended; /* (RPC prims) */
+
+/* The key of this frame's patch of `owner` (its `ordinal`th of the frame), its shape from the frame before when it has one. */
+static int patch_key(const void* owner, uint32_t serial, int rows, int cols)
+{
+    int ordinal = 0, slot = -1;
+    for (;; ordinal++) {
+        slot = -1;
+        for (int i = 0; i < PATCH_KEYS && slot < 0; i++)
+            if (patch_keys[i].owner == owner && patch_keys[i].ordinal == ordinal)
+                slot = i;
+        if (slot < 0 || patch_keys[slot].serial != serial)
+            break;
+    }
+    if (slot < 0) { /* a free key, else the one not used the longest */
+        slot = 0;
+        for (int i = 0; i < PATCH_KEYS; i++) {
+            if (!patch_keys[i].owner) {
+                slot = i;
+                break;
+            }
+            if ((uint32_t)(serial - patch_keys[i].serial) > (uint32_t)(serial - patch_keys[slot].serial))
+                slot = i;
+        }
+        memset(&patch_keys[slot], 0, sizeof patch_keys[slot]);
+        patch_keys[slot].owner = owner, patch_keys[slot].ordinal = ordinal, patch_keys[slot].serial = serial - 2;
+    }
+    return slot;
+}
+
+int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsigned* list_out, int* first_out)
+{
+    if (!pc_hw_active || !p->vertices || !p->view || p->rows < 2 || p->cols < 2 || p->rows * p->cols > PATCH_POINTS || p->cols > RENDER_MAX_BONES / 2)
+        return 0;
+    if (studio_hides_effects()) { /* taken, and drawn by nothing */
+        *list_out = 0, *first_out = 0;
+        return 1;
+    }
+    uint32_t serial = render_frame_serial();
+    render_camera camera;
+    if (patch_camera_serial != serial) {
+        patch_camera_ok = pc_native_camera(&camera); /* (also sets the camera inverse pc_native_world_point reads) */
+        patch_camera_serial = serial;
+    }
+    if (!patch_camera_ok)
+        return 0;
+    if (patch_list_serial != serial) {
+        patch_list_serial = serial;
+        patch_list = 0;
+        if (pc_native_camera(&camera)) {
+            render_rules rules;
+            memset(&rules, 0, sizeof rules);
+            rules.far_bucket = 0x800;
+            rules.lod_bucket = 0x7fffffff;
+            rules.effects = pc_effect_hidden_by_surfaces ? RENDER_EFFECTS_SPRITES : RENDER_EFFECTS_OVERLAY;
+            patch_list = render_list_begin(&camera, &rules);
+        }
+    }
+    if (!patch_list)
+        return 0;
+    /* the points in the world: the GTE's transform into the view (rotation 4.12, translation whole), then the camera's inverse */
+    const vs_gte_view* view = p->view;
+    int rows = p->rows, cols = p->cols, ncols = cols - 1 + (p->wrap != 0), cells = (rows - 1) * ncols;
+    int key = patch_key(p->owner, serial, rows, cols);
+    float world[PATCH_POINTS][3];
+    for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++) {
+            const short* v = p->vertices + (size_t)(r * p->stride + c) * 4;
+            double in[3];
+            for (int a = 0; a < 3; a++)
+                in[a] = (view->rot[a][0] * (double)v[0] + view->rot[a][1] * (double)v[1] + view->rot[a][2] * (double)v[2]) / 4096.0 + view->t[a];
+            pc_native_world_point(in, world[r * cols + c]);
+        }
+    int has_was = patch_keys[key].serial + 1 == serial && patch_keys[key].rows == rows && patch_keys[key].cols == cols;
+    if (has_was)
+        memcpy(patch_keys[key].was, patch_keys[key].now, (size_t)(rows * cols) * sizeof patch_keys[key].was[0]);
+    memcpy(patch_keys[key].now, world, (size_t)(rows * cols) * sizeof world[0]);
+    patch_keys[key].serial = serial, patch_keys[key].rows = rows, patch_keys[key].cols = cols, patch_keys[key].has_was = has_was;
+    /* the polygons, band by band; an entry a cell, in the cell order */
+    static const int normal[4][2] = { { 0, 0 }, { 0, 1 }, { 1, 0 }, { 1, 1 } }, flipped[4][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } };
+    static uint32_t cell_entry[PATCH_POINTS * 2], entries[PATCH_POINTS * 2];
+    int band_rows = RENDER_MAX_BONES / cols - 1; /* the cell rows a band holds */
+    for (int r0 = 0; r0 < rows - 1; r0 += band_rows) {
+        int r1 = r0 + band_rows < rows - 1 ? r0 + band_rows : rows - 1; /* the band's point rows r0..r1 */
+        render_polygon polygons[RENDER_MAX_BONES * 2];
+        render_transform now[RENDER_MAX_BONES], was[RENDER_MAX_BONES];
+        int instance = render_list_instances(patch_list), n = 0;
+        if (instance < 0)
+            return 0;
+        memset(polygons, 0, (size_t)((r1 - r0) * ncols) * sizeof polygons[0]);
+        memset(now, 0, sizeof now);
+        for (int r = r0; r <= r1; r++)
+            for (int c = 0; c < cols; c++) {
+                int b = (r - r0) * cols + c;
+                now[b].rotation[0][0] = now[b].rotation[1][1] = now[b].rotation[2][2] = 1;
+                was[b] = now[b];
+                memcpy(now[b].translation, world[r * cols + c], sizeof now[b].translation);
+                memcpy(was[b].translation, has_was ? patch_keys[key].was[r * cols + c] : world[r * cols + c], sizeof was[b].translation);
+            }
+        for (int r = r0; r < r1; r++)
+            for (int c = 0; c < ncols; c++, n++) {
+                render_polygon* q = &polygons[n];
+                for (int k = 0; k < 4; k++) {
+                    int dr = (p->transposed ? flipped : normal)[k][0], dc = (p->transposed ? flipped : normal)[k][1];
+                    int cc = c + dc == cols ? 0 : c + dc;
+                    int u = dc ? p->ub[c] : p->ua[c], v = dr ? p->vb[r] : p->va[r];
+                    int word = p->row_rgb[p->flat ? 0 : r + dr];
+                    q->bone[k] = (uint8_t)((r + dr - r0) * cols + cc);
+                    q->uv[k][0] = (uint8_t)(p->transposed ? v : u), q->uv[k][1] = (uint8_t)(p->transposed ? u : v);
+                    for (int a = 0; a < 3; a++) {
+                        float shade = (float)((word >> (8 * a)) & 255) * pc_effect_brightness;
+                        q->rgb[k][a] = (uint8_t)(shade < 0.0f ? 0.0f : shade > 255.0f ? 255.0f : shade);
+                    }
+                }
+                q->code = p->flat ? 0x2e : 0x3e; /* POLY_FT4 / POLY_GT4, semi-transparent */
+                q->tpage = (unsigned short)p->tpage, q->clut = (unsigned short)p->clut;
+                q->flags = RENDER_POLY_QUAD | RENDER_POLY_DOUBLE_SIDED;
+                cell_entry[r * ncols + c] = (uint32_t)instance << 16 | (uint32_t)n;
+            }
+        render_mesh mesh = render_mesh_transient(polygons, n);
+        if (!mesh)
+            return 0;
+        render_instance in;
+        memset(&in, 0, sizeof in);
+        in.mesh = mesh;
+        in.palette = now;
+        in.previous = has_was ? was : NULL;
+        in.bones = (r1 - r0 + 1) * cols;
+        render_list_add(patch_list, &in);
+        pc_effect_patches_blended += has_was;
+    }
+    for (int k = 0; k < cells; k++)
+        entries[k] = cell_entry[order[k]];
+    int first = render_list_translucent(patch_list, entries, NULL, cells);
+    if (first < 0)
+        return 0;
+    ++pc_effect_patches_made;
+    *list_out = patch_list, *first_out = first;
+    return 1;
 }

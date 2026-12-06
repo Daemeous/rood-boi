@@ -22,7 +22,7 @@ typedef struct {
     pc_item item[ITEMS];
 } frame_list;
 static frame_list pc_item_frame PC_SAVED_STATE = { 0 };
-static int marker_cell = -1, draw_cell = -1; /* the cell of the marker the walk last read, and of the run being drawn (-1: the whole item) */
+static int marker_cell = -1, draw_cell = -1, marker_cells = 1, draw_cells = 1; /* (a merged run's cells: pc_frame_table_order) */ /* the cell of the marker the walk last read, and of the run being drawn (-1: the whole item) */
 
 /* The last finished frame's items (kept at pc_frame_begin; host scratch, not state): the game waits for the vsync after
  * a frame's packets are written and before the next frame's items start, so a reader of the guest's packets then (the
@@ -137,7 +137,7 @@ static const uint32_t* order_at[ITEMS + 16384]; /* (a spliced table's run: the e
 static int order_cell[ITEMS + 16384]; /* the run's cell packet (pc_frame_table_order), -1 none */
 typedef struct {
     long long key; /* (slot << 20, then the cell's place under it: past 32 bits for a table of 0x822 entries; Windows' long is 32 bits) */
-    int marker, cell;
+    int marker, cell, cellno;
     const uint32_t* at;
 } keyed;
 static int keyed_cmp(const void* a, const void* b)
@@ -153,6 +153,7 @@ static int keyed_cmp(const void* a, const void* b)
 #define CELL_MAX (1 << CELL_BITS)
 #define CELL_PACKETS 16384
 extern int pc_frame_cell_depth(int first, int cell, int* depth) __attribute__((weak));
+extern int pc_frame_cell_entry(int first, int cell) __attribute__((weak)); /* the cell's entry in its native list's sequence, -1 for a cell that is not native */
 static uint32_t cell_packet[CELL_PACKETS][4];
 static int cell_packets;
 int pc_frame_table_order(const void* head)
@@ -206,7 +207,7 @@ int pc_frame_table_order(const void* head)
                 continue;
             /* (the key of a run, then the cell's place under it: the run's order is the key it had, scaled; the cells of one run draw last first) */
             run[n].key = ((((tables[t].reverse ? -slot : slot) << 20) + sub) * CELL_MAX) + (markers[i].tail ? cell : CELL_MAX - 1 - cell);
-            run[n].marker = i, run[n].at = at, run[n].cell = packet;
+            run[n].marker = i, run[n].at = at, run[n].cell = packet, run[n].cellno = markers[i].cells ? cell : -1;
             if (packet >= 0) {
                 uint32_t* w = cell_packet[cell_packets++];
                 w[0] = 3u << 24, w[1] = MARKER, w[2] = ((uint32_t)markers[i].first & 0xffff) | (uint32_t)(cell + 1) << 16, w[3] = 1;
@@ -215,6 +216,22 @@ int pc_frame_table_order(const void* head)
         }
     }
     qsort(run, (size_t)n, sizeof run[0], keyed_cmp);
+    /* The cells of a native patch that follow each other in the walk and in its list (the list holds them in the order the table draws them) are one
+     * run: the packet of the first names how many (past 16 bits of its last word). */
+    int merged = 0;
+    for (int i = 0; i < n; i++) {
+        if (merged && run[i].cell >= 0 && run[i].marker == run[merged - 1].marker && run[i].at == run[merged - 1].at && &pc_frame_cell_entry) {
+            keyed* head = &run[merged - 1];
+            int length = (int)(cell_packet[head->cell][3] >> 16) + 1, first = markers[head->marker].first;
+            int entry = pc_frame_cell_entry(first, head->cellno);
+            if (entry >= 0 && length < 0xfff && pc_frame_cell_entry(first, run[i].cellno) == entry + length) {
+                cell_packet[head->cell][3] = 1u | (uint32_t)(length + 1) << 16;
+                continue;
+            }
+        }
+        run[merged++] = run[i];
+    }
+    n = merged;
     for (int i = 0; i < n; i++)
         order_marker[i] = run[i].marker, order_at[i] = run[i].at, order_cell[i] = run[i].cell;
     return n;
@@ -1613,7 +1630,7 @@ static void draw_run(int first, int count)
             continue;
         }
         if (pc_item_frame.item[index].kind == PC_ITEM_PRIM) {
-            draw_prim_cells(&pc_item_frame.item[index], draw_cell, &mode, &window);
+            draw_prim_cells(&pc_item_frame.item[index], draw_cell, draw_cells, &mode, &window);
             continue;
         }
         if (pc_item_frame.item[index].kind == PC_ITEM_WEATHER) {
@@ -1679,20 +1696,21 @@ int pc_frame_marker(const uint32_t* packet, int* first, int* count)
     if ((packet[0] >> 24) != 3 || packet[1] != MARKER)
         return 0;
     *first = (int)(packet[2] & 0xffff);
-    *count = (int)packet[3];
+    *count = (int)(packet[3] & 0xffff);
     marker_cell = (int)(packet[2] >> 16) - 1;
+    marker_cells = (int)(packet[3] >> 16) ? (int)(packet[3] >> 16) : 1;
     return 1;
 }
 void pc_frame_draw_run(int first, int count)
 {
-    draw_cell = marker_cell, marker_cell = -1;
+    draw_cell = marker_cell, draw_cells = marker_cells, marker_cell = -1, marker_cells = 1;
     draw_run(first, count);
-    draw_cell = -1;
+    draw_cell = -1, draw_cells = 1;
 }
 int pc_frame_run_has_native(int first, int count)
 {
     for (int i = first; i < first + count && i < pc_item_frame.count; i++)
-        if (pc_item_frame.item[i].kind == PC_ITEM_NATIVE)
+        if (pc_item_frame.item[i].kind == PC_ITEM_NATIVE || (pc_item_frame.item[i].kind == PC_ITEM_PRIM && prim_native_item(&pc_item_frame.item[i])))
             return 1;
     return 0;
 }
