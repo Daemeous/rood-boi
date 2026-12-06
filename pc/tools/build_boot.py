@@ -450,8 +450,7 @@ def progress_tick():
         except (OSError, ValueError):
             _progress["total"] = 1150
         import atexit
-        atexit.register(lambda: _progress["done"] > 100 and (out / "progress_total").write_text(f"{_progress['done']}
-"))
+        atexit.register(lambda: _progress["done"] > 100 and (out / "progress_total").write_text(str(_progress["done"])))
     _progress["done"] += 1
     print(f"@@progress {_progress['done']} {max(_progress['total'], _progress['done'])}", flush=True)
 
