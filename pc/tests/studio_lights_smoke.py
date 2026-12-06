@@ -66,7 +66,7 @@ def main():
         {"id": "t_polished", "name": "polished", "colour": "#112233", "metal": 1.0, "roughness": 0.1},
         {"id": "t_rough", "name": "rough", "colour": "#112235", "metal": 1.0, "roughness": 0.9}]}))
     env = {"ROOD_WINDOW": f"{WINDOW[0]}x{WINDOW[1]}", "ROOD_SETTINGS": str(work / "settings.cfg"), "ROOD_GI": "1", "ROOD_LIGHTS": str(work / "lights"),
-           "ROOD_STUDIO": str(work / "studio.json"), "ROOD_CARD1": str(work / "no-card.mcd"), "ROOD_PAINT_STACKS": str(work / "stacks"),
+           "ROOD_STUDIO": str(work / "studio.json"), "ROOD_CARD1": str(work / "no-card.mcd"), "ROOD_PAINT_STACKS": str(work / "stacks"), "ROOD_SHIPPED_STACKS": str(work / "no-shipped-stacks"),
            "ROOD_MATERIALS": str(work / "materials"), "ROOD_MATERIAL_CATALOG_USER": str(work / "catalog.json"),
            "ROOD_PAINT_PRESETS_USER": str(work / "presets.json")}
     failures = []

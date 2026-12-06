@@ -186,7 +186,7 @@ Pick pick(const std::vector<Tri>& tris, const View& v, float px, float py)
     }
     // The nearer of the two kinds wins; a front face is preferred when it is about as near (a back face seen through nothing is a cloth
     // the game draws two-sided).
-    if (best.hit && (!back.hit || best_depth <= back_depth * 1.02f + 1e-3f))
+    if (best.hit && (!back.hit || front_preferred(best_depth, back_depth)))
         return best;
     return back.hit ? back : best;
 }
@@ -323,17 +323,22 @@ void shade(const std::vector<Tri>& tris, const View& v, std::vector<Hit>& hits, 
         h.visible = false;
         if (!h.on_screen)
             continue;
-        // visible: its triangle faces the eye and no triangle is nearer at its pixel (by more than the tolerance)
-        if (!faces_eye(screen_of(tris[(size_t)h.tri], v)))
-            continue;
-        float nearest = 1e30f;
+        // visible: what a pick at the hit's pixel would take is its triangle's side, or nothing nearer: the nearest front face wins unless a back
+        // face is nearer by more than pick's preference; a back face is seen where no front face is (the game draws cloth two-sided), so a
+        // back-facing triangle is visible when nothing nearer by more than the tolerance is at its pixel and no front face wins there
+        const bool own_front = faces_eye(screen_of(tris[(size_t)h.tri], v));
+        float nearest = 1e30f, nearest_back = 1e30f;
         for (const Tri& t : tris) {
             Screen s = screen_of(t, v);
             float l[3];
-            if (s.ok && barycentre(s, h.screen[0], h.screen[1], l))
-                nearest = std::min(nearest, l[0] * s.w[0] + l[1] * s.w[1] + l[2] * s.w[2]);
+            if (s.ok && barycentre(s, h.screen[0], h.screen[1], l)) {
+                float depth = l[0] * s.w[0] + l[1] * s.w[1] + l[2] * s.w[2];
+                float& slot = faces_eye(s) ? nearest : nearest_back;
+                slot = std::min(slot, depth);
+            }
         }
-        h.visible = nearest >= h.depth - tolerance;
+        const bool front_wins = front_preferred(nearest, nearest_back);
+        h.visible = own_front ? nearest >= h.depth - tolerance && front_wins : nearest_back >= h.depth - tolerance && !front_wins;
     }
 }
 

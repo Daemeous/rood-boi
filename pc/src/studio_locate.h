@@ -49,6 +49,10 @@ bool project(const View& v, const float world[3], float out[2], float* depth);
 // nearer at its pixel by more than that.
 void shade(const std::vector<Tri>& tris, const View& v, std::vector<Hit>& hits, float tolerance);
 
+// A front face at `front` depth wins over a back face at `back` depth when it is about as near (a back face seen through nothing is a cloth the
+// game draws two-sided): pick and shade take it the same way.
+inline bool front_preferred(float front, float back) { return front <= back * 1.02f + 1e-3f; }
+
 struct Pick {
     bool hit = false;
     int tri = -1;
