@@ -190,6 +190,7 @@ void pc_audio_slice(short* out, int frames)
         driver_tick();
     pc_spu_sync_registers();
     pc_spu_set_irq((int)irq_enabled, (unsigned int)irq_address);
+    pc_xa_stream_slice();
     pc_spu_render(out, frames);
     if (pc_spu_take_irq() && irq_callback && raise)
         irq_callback();

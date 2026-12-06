@@ -1341,6 +1341,7 @@ static void look_panel()
 
 extern "C" int pc_rumble_strength, pc_analog_move, pc_analog_dead_zone, pc_analog_run, pc_audio_latency_ms, pc_analog_pace,
     pc_analog_curve, pc_analog_min_speed, pc_analog_anim_rate, pc_analog_hysteresis, pc_enemy_free_angle, pc_anim_blend, pc_sound_autopan_quirk; /* project_settings.cpp */
+extern "C" bool pc_xa_replace; /* project_settings.cpp */
 /* Graphics > Controls: analog movement (analog_move.c; off by default) and the gamepad's rumble. */
 static void analog_panel()
 {
@@ -1383,6 +1384,10 @@ static void analog_panel()
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("How far ahead the audio thread keeps the sound queued for the audio device. More rides out a\n"
                           "stall on a loaded machine and delays what you hear by as much. (No audio device: unused.)");
+    ImGui::Checkbox("Use XA replacement WAVs", &pc_xa_replace);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Use audio/ENDING.XA.wav or audio/TITLE.STR.wav from a user plugin folder.\n"
+                          "Takes effect when a stream starts or a state is loaded.");
     bool autopan = pc_sound_autopan_quirk != 0;
     if (ImGui::Checkbox("Original auto-pan quirk", &autopan))
         pc_sound_autopan_quirk = autopan;

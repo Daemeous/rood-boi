@@ -7,6 +7,7 @@
 extern "C" {
 #endif
 
+char* pc_user_plugin_file(const char* relative); /* first matching user folder; free the returned path */
 void pc_lua_init(void);       /* main(), after the settings load: finds and loads the plugins */
 void pc_lua_shutdown(void);   /* atexit: writes what plugins stored; runs no Lua */
 void pc_lua_tick(void);       /* pc_tick: once per game vsync while the game runs */

@@ -1119,6 +1119,18 @@ def suites(args, mode="egl"):
                  note="misc item 357 (unnamed, action 0) used in battle, charging skip off: BATTLE frames the empty "
                       "actor slot 1 (read from PS1 address 0, as the PS1); no crash, back in the field, clean")]
           if args.save.exists() else []),
+        *([Suite("xa_clock_smoke", [PY, str(TESTS / "xa_clock_smoke.py"), "--card", str(args.save)], 90,
+                 gpu=False, sources=[ROOT / "pc/src" / name for name in
+                                     ("xa_audio.c", "audio_libspu.c", "audio_output.c", "audio_spu.cpp")],
+                 note="SDL dummy device clock: the ending's XA continues through a 300 ms game-thread stall")]
+          if args.save.exists() else []),
+        *([Suite("xa_replace_smoke", [PY, str(TESTS / "xa_replace_smoke.py"), "--card", str(args.save)], 120,
+                 gpu=False, sources=[ROOT / "pc/src" / name for name in
+                                     ("xa_audio.c", "movie.c", "project_settings.cpp", "lua/lua_plugins.cpp")],
+                 note="plugin WAV PCM positions, CD gain, EOF silence, rewind and process resume for ending and intro XA")]
+          if args.save.exists() else []),
+        Suite("audio_golden_smoke", [PY, str(TESTS / "audio_golden_smoke.py"), "--card", str(args.save)], 600,
+              note="field-clocked PCM digests for the title, New Game, a fight, field menus, the intro and the ending"),
         *([Suite("heal_audio_smoke", [PY, str(TESTS / "heal_audio_smoke.py"), "--card", str(args.save)], 300,
                  note="Cure Root in the field (audio recorded): its streamed sound fed by the SPU interrupt and "
                       "keyed off at its end; afterwards the room's level and no repeating phrase (no endless echo)")]

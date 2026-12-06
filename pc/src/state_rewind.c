@@ -8,6 +8,7 @@
  * PC_REWIND_TAKE_FIRST.. the cutscene player's ring (cutscene.cpp; restored
  * like the RPC's). A slot's bookkeeping is allocated on first use. */
 #include "snapshot_context.h"
+#include "movie.h"
 #include "state_cells.h"
 #include "state_diff.h"
 #include <stdint.h>
@@ -46,6 +47,7 @@ extern int pc_fog_state_load(const void*, int) __attribute__((weak));
 extern void pc_scene_camera_state_save(void*) __attribute__((weak)); /* scene_capture.c: the camera of the moment */
 extern void pc_scene_camera_state_load(const void*) __attribute__((weak));
 extern void pc_stream_release(void) __attribute__((weak));
+extern void pc_movie_restore(void) __attribute__((weak)); /* movie.c: the movie's ring and pictures from its stream position */
 extern const uint16_t* pc_texmem_state_view(void) __attribute__((weak));          /* boot_runtime.c: the game's texture memory (not one of the ranges) */
 extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak)); /* boot_runtime.c */
 extern void pc_hwc_resync(void) __attribute__((weak));
@@ -562,8 +564,6 @@ static __attribute__((noreturn)) void restore(void)
 {
     struct rewind_mark* m = marks[restoring];
 #define mark (*m)
-    if (pc_stream_release)
-        pc_stream_release(); /* the sector files a stream holds open: closed, not leaked (the next sector opens them again) */
     if (pc_sound_lock)
         pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
     restore_ranges(m, restoring);
@@ -576,8 +576,12 @@ static __attribute__((noreturn)) void restore(void)
             pc_texmem_state_restore(image);
     }
     if (mark.spu_size) pc_spu_state_load(mark.spu, mark.spu_size);
+    if (pc_stream_release)
+        pc_stream_release(); /* refresh stream resources with the restored position */
     if (pc_sound_unlock)
         pc_sound_unlock();
+    if (pc_movie_restore)
+        pc_movie_restore();
     if (mark.fog_size) pc_fog_state_load(mark.fog, mark.fog_size);
     if (pc_scene_camera_state_load) pc_scene_camera_state_load(mark.camera);
     if (pc_input_rewound) pc_input_rewound();

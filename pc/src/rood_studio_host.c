@@ -46,6 +46,7 @@ void pc_vblank_wait(void) { pc_tick(); }
 void* RotMatrixYXZ_gte(void* vector, void* matrix) { (void)vector; return matrix; }
 void pc_deliver_event(unsigned long event, long spec) { (void)event; (void)spec; }
 void pc_sound_lfo_quirk_load(const unsigned char* bytes) { (void)bytes; }
+void DecDCTvlcBuild(uint16_t* table) { (void)table; }
 void vs_main_exec(void) {}
 int pc_weather_raining(void) { return 0; }
 /* the container's sidecar file code (container_store_file.c) names the game's store; no container here */

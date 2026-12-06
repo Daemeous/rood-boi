@@ -4,8 +4,7 @@ give the same game.
 
     python3 pc/tests/snapshot_equivalence.py [--card pc/save/card1.mcd] [checkpoint...]
 
-For each test checkpoint (pc/tests/checkpoints.py: title, opening, save_room
-with a card), with the fixed scanline step and frame
+For each test checkpoint (pc/tests/checkpoints.py), with the fixed scanline step and frame
 interpolation off in both processes: boot and play the checkpoint's input,
 save a snapshot WARMUP vsyncs before the checkpoint, play on WARMUP + FRAMES
 vsyncs recording each vsync's guest RAM, scratchpad, I/O page, VRAM and
@@ -14,7 +13,8 @@ new process and record the same. Passes when every recorded hash is equal,
 the presented frames are identical from within the warm-up on, and the two
 end states (snapshots) are byte-identical in guest memory, native game
 statics and SPU (pc/tests/snapshot_diff.py; only the wall-clock time of the
-last vsync and the host frames on the game stack may differ).
+last vsync and the host frames on the game stack may differ). The intro movie
+checkpoint also rewinds and compares each recorded frame and state hash.
 
 Under run.py this is the first job: it (re)makes the cache's snapshots
 ($ROOD_TEST_SNAPSHOT_DIR); the tests resume only the ones that pass here.

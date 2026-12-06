@@ -716,20 +716,31 @@ mixer project, and the driver is original code that calls the chip directly.
 
 **What it is.** Streamed audio (movie sound and the ending's XA) is stored as ADPCM sectors and played by
 the drive without the CPU. There is no drive on the PC: `xa_audio.c` reads the ending's `ENDING/ENDING.XA` from the catalog by asset
-and delivers its sectors from the vsync tick at single speed (75 a second; the intro movie's own sectors come from `movie.c`, double speed,
-through the same decoder and the game's CD attenuation), decodes them, resamples to 44.1 kHz and feeds the software SPU's CD input.
+and delivers its sectors at single speed (75 per second), following the audio slices with a device and the vsync tick for
+field-clocked runs. The intro movie's own sectors come from `movie.c` at double speed. Both sources use the same decoder and
+the game's CD attenuation, resample to 44.1 kHz and feed the software SPU's CD input.
 
 **Player feels.** Nothing directly.
 
-**Evidence.** `pc/src/xa_audio.c` (`pc_xa_stream_start/stop/tick`, `pc_xa_attenuation`), `pc/src/movie.c`, `vs_main_streamXa` in `main.c`.
+**Evidence.** `pc/src/xa_audio.c` (`pc_xa_stream_start/stop/tick/slice`, `pc_xa_attenuation`), `pc/src/movie.c`, `vs_main_streamXa` in `main.c`,
+and `pc/tests/xa_clock_smoke.py`.
 
 **Status.** Off the drive (2026-12-05). The ending's music is `vs_main_streamXa(VS_ENDING_XA_ASSET, volume)`; the drive, its command layer
 (DsPacket, DsControl, the ready callbacks, `diskCommandFailed`, the retry by frame duration), the ring of read states in `main.c` and the 2352-byte
 sector with its made-up sync and header are gone. XA users, confirmed from the code and the catalog: the intro movie's sound (inside TITLE.STR) and
 the ending's music; nothing else (every one of ENDING.XA's 33264 sectors is file 1, channel 0, audio). The recorded sound is byte-identical
 to the drive's (intro 15.6 MB and ending 46.3 MB wavs, `cmp`). The two `VSync(3)` waits around the music and the queue's block while it
-plays are gone too (the credits and what follows run 3 vsyncs sooner; the sound after the first 2.6 s is the same bytes, 2207 samples earlier). Still PS1-shaped:
-the attenuation is the CD mixer's four bytes; the sector clock is 75 a second at the field rate.
+plays are gone too (the credits and what follows run 3 vsyncs sooner; the sound after the first 2.6 s is the same bytes, 2207 samples earlier).
+A1 (2026-12-06) clocks ending XA on the audio thread with a device. SDL dummy output keeps delivering XA sectors during a
+300 ms game-thread stall with zero missing CD frames. Field-clocked recordings remain byte-identical.
+The CD mixer's four attenuation bytes and the 75 sectors per second rate are retained.
+A2 (2026-12-06) adds optional 44.1 kHz stereo 16-bit PCM WAV replacements.
+Use `audio/ENDING.XA.wav` or `audio/TITLE.STR.wav` inside a user plugin folder.
+`xa_replace` defaults to 1. The stream position selects the replacement samples
+through the same CD mixer, including after a state restore. The original clock
+still drives the credits and movie. With no replacement, both full recordings
+match the reference byte for byte. See [the native audio plan](plans/2026-12-06-t19-t18a-native-audio.md#status)
+for lookup and restore behavior and the `xa_replace_smoke` proofs.
 
 **To replace.** Medium: play the sectors from the catalog through our own decoder outside the emulated drive into the host mixer (design:
 plans/2026-12-02-streams-host-path.md); a modern codec only as an optional replacement file.
@@ -769,7 +780,7 @@ left stick is not in its event log), so a replay of a recording made with the se
 
 **What it is.** The intro movie is PS1 STR video. The host's stream player (`pc/src/movie.c`) reads `MOV/TITLE.STR` from the catalog, assembles
 and decodes the frames with the PS1's own arithmetic (`pc/src/str_decode.c`: Sony's Huffman routine translated, the MDEC chip's IDCT and
-colour conversion) and shows them as a host picture through the presenters; the game calls `pc_movie_play` with its own timing words.
+colour conversion) and shows them as a host picture through the presenters; the title waits for each vsync and calls `pc_movie_step` with its own timing words.
 
 **Player feels.** The original video, at its original quality and frame rate.
 
@@ -779,10 +790,9 @@ colour conversion) and shows them as a host picture through the presenters; the 
 **Status.** Off the drive, the MDEC and the VRAM strips (2026-12-02): no LoadImage of the picture and the game no longer enters the 24-bit
 display mode (every frame of the intro is bit-identical to the old path). The presenters now take the picture as an RGB texture of their own (2026-12-05, `pc_movie_picture`, `pc_display_movie`; the 1024x512 packed-halfword surface and the shaders' 24-bit unpacking are gone). What is still PS1-shaped: the Huffman routine is a translation of Sony's MIPS, and the
 timing is the drive's sector clock (150 sectors a second, 10 a frame) reproduced exactly. The movie names its file by asset (`VS_TITLE_STR_ASSET`) and
-reads sector indices (2026-12-05); no sector number, sync or header is left. The next step's plan: plans/2026-12-05-t21-native-movie.md.
+reads sector indices (2026-12-05); no sector number, sync or header is left. M2 (2026-12-06) moved the waits to the title and made the movie a per-vsync step. M3 moved the 836,704-byte movie allocation off the game heap. Save states and rewind marks carry sector references and timing, and restore rebuilds the ring, Huffman codes, and RGB pictures from the asset. See plans/2026-12-05-t21-native-movie.md.
 
-**To replace.** Small: a presenter input that takes RGB directly (retiring the packing and `pc_display_rgb24`), and a re-encoded movie only as an
-optional replacement (design: plans/2026-12-02-streams-host-path.md).
+**To replace.** An optional re-encoded movie replacement is described in plans/2026-12-02-streams-host-path.md.
 
 **Depends on.** T9.
 

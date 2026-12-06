@@ -29,9 +29,9 @@ static const unsigned char zigzag[64] = { 0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 
     36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55,
     62, 63 };
 
-static struct {
+typedef struct {
     const uint16_t *in, *in_end; /* the codes still to read */
-} mdec;
+} mdec_input;
 
 static int signed10(int v) { return (v & 0x3FF) - ((v & 0x200) << 1); }
 
@@ -56,15 +56,15 @@ static void idct(int* block)
 
 /* Reads one block's codes into coefficients and transforms it. Returns 0 when
  * the input ran out first. */
-static int decode_block(int* block)
+static int decode_block(mdec_input* input, int* block)
 {
     const unsigned char* qt = default_iq;
     memset(block, 0, 64 * sizeof *block);
     unsigned n;
     do {
-        if (mdec.in >= mdec.in_end)
+        if (input->in >= input->in_end)
             return 0;
-        n = *mdec.in++;
+        n = *input->in++;
     } while (n == 0xFE00);
     int q_scale = (n >> 10) & 0x3F, k = 0;
     int value = signed10(n) * qt[0];
@@ -73,9 +73,9 @@ static int decode_block(int* block)
             value = signed10(n) * 2;
         value = value < -0x400 ? -0x400 : value > 0x3FF ? 0x3FF : value;
         block[q_scale ? zigzag[k] : k] = value;
-        if (mdec.in >= mdec.in_end)
+        if (input->in >= input->in_end)
             break;
-        n = *mdec.in++;
+        n = *input->in++;
         k += ((n >> 10) & 0x3F) + 1;
         if (k > 63)
             break;
@@ -88,12 +88,12 @@ static int decode_block(int* block)
 static int clamp8(int v) { return v < -128 ? -128 : v > 127 ? 127 : v; }
 
 /* Decodes the next macroblock to 16 x 16 pixels of R, G, B bytes (zeros once the codes run out). */
-static void decode_macroblock(unsigned char* out)
+static void decode_macroblock(mdec_input* input, unsigned char* out)
 {
-    static int cr[64], cb[64], y[4][64];
-    int ok = decode_block(cr) && decode_block(cb);
+    int cr[64], cb[64], y[4][64];
+    int ok = decode_block(input, cr) && decode_block(input, cb);
     for (int i = 0; i < 4; i++)
-        ok = ok && decode_block(y[i]);
+        ok = ok && decode_block(input, y[i]);
     for (int py = 0; py < 16; py++)
         for (int px = 0; px < 16; px++) {
             unsigned char* p = out + (py * 16 + px) * 3;
@@ -119,11 +119,11 @@ static void decode_macroblock(unsigned char* out)
 void pc_str_decode_picture(const uint32_t* codes, int width, int height, unsigned char* rgb)
 {
     unsigned char macroblock[16 * 16 * 3];
-    mdec.in = (const uint16_t*)(codes + 1);
-    mdec.in_end = mdec.in + (codes[0] & 0xFFFF) * 2;
+    const uint16_t* start = (const uint16_t*)(codes + 1);
+    mdec_input input = { start, start + (codes[0] & 0xFFFF) * 2 };
     for (int x = 0; x < width; x += 16)
         for (int y = 0; y < height; y += 16) {
-            decode_macroblock(macroblock);
+            decode_macroblock(&input, macroblock);
             for (int row = 0; row < 16; row++)
                 memcpy(rgb + ((size_t)(y + row) * width + x) * 3, macroblock + row * 48, 48);
         }
@@ -138,7 +138,6 @@ void pc_str_decode_picture(const uint32_t* codes, int width, int height, unsigne
  * tables, a 13-bit main table of 8-byte entries (bits to consume; up to three
  * codes) and a 9-bit table for longer codes. */
 static const uint32_t decode_size = 0xFFFFFF; /* the whole frame in one call (libpress's default) */
-static unsigned char* vlc_end;                /* D_80075CBC: end of the frame's run-length codes */
 
 #define STORE(p, v) (*(uint16_t*)(p) = (uint16_t)(v))
 #define REFILL()                                                                                   \
@@ -154,7 +153,7 @@ int DecDCTvlc2(psx_ulong* bs, psx_ulong* buf, uint16_t* table)
     const unsigned char* a2 = (const unsigned char*)table + 0x800;
     const unsigned char* a3 = a2 + 0x10000;
     const uint16_t* a0;
-    unsigned char *a1, *t6;
+    unsigned char *a1, *t6, *vlc_end; /* end of this frame's run-length codes */
     uint32_t v0, v1, t4, t0, t1, t2, t3, at;
     int t5, t7, t8, t9;
     t5 = t7 = t8 = t9 = 0;

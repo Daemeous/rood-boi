@@ -176,10 +176,20 @@ extern "C" void pc_spu_sync_registers(void)
     s.SetCdVolume(static_cast<int16_t>(regs[0x1b0 / 2]), static_cast<int16_t>(regs[0x1b2 / 2]));
 }
 
+extern "C" {
+unsigned pc_xa_cd_underrun_frames __attribute__((section(".bss.rood_host")));
+}
+
 extern "C" void pc_spu_render(short* out, int frames)
 {
     SoundLock lock;
-    spu().RenderFrames(out, frames);
+    SPUCore& s = spu();
+    if (pc_xa_stream_index() >= 0 && s.GetCdAudioEnable()) {
+        const size_t pending = s.GetPendingCdFrameCount();
+        if (pending < static_cast<size_t>(frames))
+            pc_xa_cd_underrun_frames += frames - static_cast<unsigned>(pending);
+    }
+    s.RenderFrames(out, frames);
     static int calls;
     if (getenv("ROOD_AUDIO_DEBUG") && ++calls % 960 == 0) {
         int nonzero = 0, peak = 0;
@@ -266,8 +276,11 @@ extern "C" int pc_spu_status_json(char* out, int size)
     pc_spu_irq_get(&irq_enabled, &irq_address);
     return snprintf(out, size,
         "{\"keyed\":%u,\"sounding\":%u,\"reverb_voices\":%u,\"reverb\":%d,"
+        "\"cd_enabled\":%d,\"xa_sector\":%d,\"xa_cd_underrun_frames\":%u,"
         "\"irq\":{\"enabled\":%d,\"address\":%u,\"raised\":%d}}",
-        keyed, sounding, eon & 0xffffff, s.GetReverbMasterEnable() ? 1 : 0, irq_enabled, irq_address,
+        keyed, sounding, eon & 0xffffff, s.GetReverbMasterEnable() ? 1 : 0, s.GetCdAudioEnable() ? 1 : 0, pc_xa_stream_index(),
+        pc_xa_cd_underrun_frames,
+        irq_enabled, irq_address,
         s.IrqRaised() ? 1 : 0);
 }
 extern "C" void pc_spu_set_reverb(int on)

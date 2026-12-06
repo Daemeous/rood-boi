@@ -890,6 +890,27 @@ void set_tunable(const Tunable& t, double value)
 
 } // namespace rl
 
+/* Host data follows the same sorted user folders as plugin discovery. */
+extern "C" char* pc_user_plugin_file(const char* relative)
+{
+    const std::string root = rl::user_root();
+    if (root.empty())
+        return nullptr;
+    for (const std::string& name : rl::list_dir(root)) {
+        if (name[0] == '.')
+            continue;
+        const std::string path = root + "/" + name + "/" + relative;
+        bool is_dir;
+        if (rl::file_stat(path, nullptr, nullptr, &is_dir) && !is_dir) {
+            char* copy = static_cast<char*>(std::malloc(path.size() + 1));
+            if (copy)
+                std::memcpy(copy, path.c_str(), path.size() + 1);
+            return copy;
+        }
+    }
+    return nullptr;
+}
+
 extern "C" void pc_lua_init(void)
 {
     if (rl::initialized())

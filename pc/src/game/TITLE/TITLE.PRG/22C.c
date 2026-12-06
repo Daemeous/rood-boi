@@ -3623,7 +3623,6 @@ static void _gameSaveScreen(void)
 
 static u_int _introMovieDisplayedAt;
 static int _introMoviePlaying;
-static void* _movieWork;
 
 static void _displayPublisherAndDeveloper()
 {
@@ -3718,11 +3717,8 @@ static void _initIntroMovie(void)
     }
 #endif
 
-    _movieWork = vs_main_allocHeap(pc_movie_work_size());
     VSync(3);
-    pc_movie_start(VS_TITLE_STR_ASSET, _movieWork, (void (*)(unsigned short*))DecDCTvlcBuild);
-    _introMoviePlaying = 1;
-    _introMovieDisplayedAt = VSync(-1);
+    pc_movie_start(VS_TITLE_STR_ASSET);
 }
 
 static void _stopIntroMovie(void)
@@ -3737,7 +3733,6 @@ static void _stopIntroMovie(void)
     SpuSetCommonMasterVolume(0, 0);
     _introMoviePlaying = 0;
     pc_movie_stop();
-    vs_main_freeHeap(_movieWork);
     SpuSetCommonMasterVolume(0x3FFF, 0x3FFF);
 }
 
@@ -3765,7 +3760,22 @@ static int _playIntroMovie(void)
     }
 #endif
 
-    return pc_movie_play(_pollMoviePad, _unmaskDisplay, _introMovieDisplayedAt, 0x8F5, PADRright | PADstart);
+    extern void pc_vblank_wait(void);
+    for (;;) {
+        pc_vblank_wait();
+        switch (pc_movie_step(_pollMoviePad, _unmaskDisplay, _introMovieDisplayedAt, 0x8F5, PADRright | PADstart)) {
+        case PC_MOVIE_PRIMED:
+            _introMoviePlaying = 1;
+            _introMovieDisplayedAt = VSync(-1);
+            break;
+        case PC_MOVIE_WAIT:
+            break;
+        case PC_MOVIE_LIMIT:
+            return 0;
+        case PC_MOVIE_SKIP:
+            return 1;
+        }
+    }
 }
 
 enum menuItemState_e {

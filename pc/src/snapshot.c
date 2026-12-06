@@ -65,6 +65,7 @@
 #include "overlay_module.h"
 #include "platform.h" /* pc_replace_file */
 #include "snapshot_context.h"
+#include "movie.h"
 #include "state_cells.h"
 #include "state_diff.h"
 #include <stdint.h>
@@ -343,7 +344,7 @@ extern int pc_spu_state_load(const void* in, int size) __attribute__((weak));
 extern int pc_fog_state_size(void) __attribute__((weak));
 extern void pc_fog_state_save(void* out) __attribute__((weak));
 extern int pc_fog_state_load(const void* in, int size) __attribute__((weak));
-extern void pc_stream_release(void) __attribute__((weak));    /* xa_audio.c: close it before a load */
+extern void pc_stream_release(void) __attribute__((weak));    /* xa_audio.c: refresh stream resources after a load */
 extern const uint16_t* pc_texmem_state_view(void) __attribute__((weak));          /* boot_runtime.c: the game's texture memory, to save */
 extern void pc_texmem_state_restore(const uint16_t* image) __attribute__((weak)); /* boot_runtime.c: put a saved one back (the renderer's follows by the resync) */
 extern void pc_hwc_resync(void) __attribute__((weak));
@@ -951,8 +952,11 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
     p->count = 0;
     if (have_texmem && pc_texmem_state_restore)
         pc_texmem_state_restore(restored_texmem);
+    if (pc_stream_release)
+        pc_stream_release(); /* refresh stream resources with the restored position */
     if (pc_sound_unlock)
         pc_sound_unlock();
+    pc_movie_restore();
     if (pc_photo_state_replaced)
         pc_photo_state_replaced();
     if (pc_hw_forget_timeline)
@@ -1030,8 +1034,6 @@ static char pending_path[1024];
 static __attribute__((noreturn)) void load_on_side_stack(void)
 {
     size_t stack_bytes;
-    if (pc_stream_release)
-        pc_stream_release(); /* the sector files a stream holds open: closed, not leaked */
     char* stack_image = apply(&pending, pending_path, 0, &stack_bytes);
     if (pc_input_rewound)
         pc_input_rewound(); /* a replay seeks again; held RPC input is dropped */

@@ -9,6 +9,7 @@ with vsync-exact input or, much faster, by resuming a save state of them
 
 Checkpoints (each from a fresh boot, the title menu taken at TITLE_VSYNC so
 New Game / Continue are pressed on a vsync multiple of 8):
+  intro_movie  the intro movie, paused at vsync 1100
   title      the title menu, paused at TITLE_VSYNC
   opening    New Game, run to vsync 3300: zone 1 room 0 after the opening pan
   first_bubble  New Game, Circle once, 2200 more vsyncs: the opening's first
@@ -63,6 +64,13 @@ def _before_logo_transition(game, target):
         raise RpcError(f"the logo checkpoint missed vsync {target}")
     if now < target:
         game.run(target - now)
+
+
+def _intro_movie(game, end):
+    game.pause()
+    game.run(end - game.status()["vsync"])
+    if game.value("pc_display_movie") != 1:
+        raise RpcError(f"the intro movie is not visible at vsync {end}")
 
 
 def _title(game, target=TITLE_VSYNC):
@@ -125,6 +133,7 @@ CHECKPOINTS = {
     "publisher_fade": (True, 325, _before_logo_transition),
     "developer_fade": (True, 355, _before_logo_transition),
     "developer_end": (True, 690, _before_logo_transition),
+    "intro_movie": (False, 1100, _intro_movie),
     "title": (False, TITLE_VSYNC, _title),
     "opening": (False, OPENING_VSYNC, _opening),
     # 960 + Start (4 + 90) + Circle (3 + 60) + 2200: the opening's first
@@ -249,20 +258,30 @@ def validate(name, card=None, work=None, log=print):
     report = []
     start = time.monotonic()
     part = snap.with_suffix(".snap.part")
-    game = Game.launch(fast=True, card=str(cards[0]), socket_path=socket, log=work / "boot.log", extra_env=env)
+    intro_movie = name == "intro_movie"
+    rewind_matches = True
+    game = Game.launch(fast=True, movies=intro_movie, card=str(cards[0]), socket_path=socket,
+                       log=work / "boot.log", extra_env=env)
     try:
         game.call("graphics", interpolate=False)
         _drive(game, name, at - WARMUP)
         game.call("snapshot", action="save", path=str(part))
+        if intro_movie:
+            game.mark()
         booted = _record(game, work, "a", WARMUP + FRAMES)
         _menu_probe(game)
         game.call("snapshot", action="save", path=str(work / "a-end.snap"))
+        if intro_movie:
+            game.rewind()
+            rewind_matches = booted == _record(game, work, "rewound", WARMUP + FRAMES)
+            report.append("  movie rewind: " + ("every frame and state hash matches" if rewind_matches else
+                                                "frames or state hashes differ"))
     finally:
         game.close()
     boot_time = time.monotonic() - start
     start = time.monotonic()
-    game = Game.launch(fast=True, card=str(cards[1]), socket_path=socket, log=work / "resume.log", extra_env=env,
-                       snapshot=part)
+    game = Game.launch(fast=True, movies=intro_movie, card=str(cards[1]), socket_path=socket,
+                       log=work / "resume.log", extra_env=env, snapshot=part)
     try:
         game.call("graphics", interpolate=False)
         resumed = _record(game, work, "b", WARMUP + FRAMES)
@@ -294,7 +313,7 @@ def validate(name, card=None, work=None, log=print):
     else:
         report.append(f"  frames identical from vsync +{first_image + 1} of the {WARMUP}-vsync warm-up on; "
                       f"game state identical at the checkpoint and the {FRAMES} vsyncs after it")
-    good = not after and not lines and first_image is not None and first_image <= WARMUP - 1
+    good = rewind_matches and not after and not lines and first_image is not None and first_image <= WARMUP - 1
     if good:
         os.replace(part, snap)
         ok.write_text(json.dumps({"vsync": at, "warmup": WARMUP, "frames": FRAMES,
@@ -346,6 +365,8 @@ def launch_at(name, card=None, **launch):
     snap = prepare(name, card)
     if card:
         launch["card"] = str(card)
+    if name == "intro_movie":
+        launch["movies"] = True
     game = Game.launch(snapshot=snap, **launch) if snap else Game.launch(**launch)
     try:
         if snap:
