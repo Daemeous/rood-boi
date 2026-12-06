@@ -34,6 +34,7 @@ int pc_hw_emissive(unsigned* texture);
 #include <stdlib.h>
 #include <string.h>
 #ifdef ROOD_VULKAN
+#include "render_thread.h" /* a destroyed or replaced mesh part is freed on the renderer thread (mesh_retire) */
 #include "vk_hooks.h" /* ROOD_RENDERER=vulkan: vk_render.inc, included at the end */
 static int vk_draw_list(uint32_t id, const render_target* target);
 static int vk_draw_translucent(uint32_t id, int first, int count, const render_target* target);
@@ -79,18 +80,87 @@ typedef struct {
     uint16_t* variant; /* per polygon: its material variant (NULL: none) */
     float (*rest)[3]; /* per bone: its place in the bind pose (render_mesh_rest; NULL: none) */
     int rest_bones;
+    int retiring; /* a destroyed mesh whose parts the renderer thread has yet to free: the slot is not reused until then */
 } mesh_slot;
-static mesh_slot* meshes;
+/* The slots live in pages that never move: the renderer thread looks a handle up while the game thread creates meshes, and a growing
+ * array (realloc) moved under it. A page is published before the count that covers it. */
+enum { MESH_PAGE = 256, MESH_PAGES = 0x10000 / MESH_PAGE };
+static mesh_slot* mesh_pages[MESH_PAGES];
 static int mesh_count, live_meshes, live_polygons, mesh_updates;
+static mesh_slot* slot_at(int index) { return &mesh_pages[index / MESH_PAGE][index % MESH_PAGE]; }
 static render_stats counting, finished; /* this frame's, the last finished frame's */
 
 static mesh_slot* lookup(render_mesh mesh)
 {
     uint32_t index = mesh & 0xffff, generation = mesh >> 16;
-    if (!mesh || (int)index > mesh_count || !index)
+    if (!mesh || (int)index > __atomic_load_n(&mesh_count, __ATOMIC_ACQUIRE) || !index)
         return NULL;
-    mesh_slot* slot = &meshes[index - 1];
-    return (slot->generation & 0xffff) == generation && (slot->generation & 1) ? slot : NULL;
+    mesh_slot* slot = slot_at((int)index - 1);
+    uint32_t live = __atomic_load_n(&slot->generation, __ATOMIC_ACQUIRE); /* (a slot is read only through a live generation: its parts are set before it is published) */
+    return (live & 0xffff) == generation && (live & 1) ? slot : NULL;
+}
+/* The parts of a mesh the renderer thread may still be reading (the polygons the path tracer's movers walk, the vertex range a frame in
+ * flight draws) are never freed where the game thread replaces or destroys them: they queue here and the renderer thread frees them with a
+ * message, which runs after every frame posted before it. A destroyed slot is reused only once its message ran. */
+typedef struct {
+    mesh_slot* slot; /* a destroyed mesh's slot (cleared and released at the end), NULL for a part replaced on a live one */
+    void* part[4]; /* malloc'd: polygons, scopes, variants, bind pose */
+    uint32_t vbo; /* a Vulkan vertex range (pc_vk_mesh_destroy), 0: none */
+} mesh_retired;
+enum { RETIRE_BATCH = 64 };
+static mesh_retired retire_pending[RETIRE_BATCH];
+static int retire_count;
+typedef struct {
+    mesh_retired* items;
+    int count;
+} retire_post;
+static void retire_apply(mesh_retired* items, int count)
+{
+    for (int i = 0; i < count; i++) {
+        mesh_retired* r = &items[i];
+        for (int k = 0; k < 4; k++)
+            free(r->part[k]);
+#ifdef ROOD_VULKAN
+        if (r->vbo)
+            pc_vk_mesh_destroy(r->vbo);
+#endif
+        if (r->slot) {
+            r->slot->cpu = NULL, r->slot->scope = NULL, r->slot->variant = NULL, r->slot->rest = NULL;
+            r->slot->rest_bones = 0, r->slot->vao = r->slot->vbo = 0;
+            __atomic_store_n(&r->slot->retiring, 0, __ATOMIC_RELEASE);
+        }
+    }
+}
+static void retire_run(void* arg)
+{
+    retire_post* post = *(retire_post**)arg;
+    retire_apply(post->items, post->count);
+    free(post->items);
+    free(post);
+}
+static void mesh_retire_flush(void)
+{
+    if (!retire_count)
+        return;
+    retire_post* post = malloc(sizeof *post);
+    mesh_retired* items = malloc((size_t)retire_count * sizeof *items);
+    if (!post || !items) { /* (out of memory: wait until the thread is done with everything posted, then free here) */
+        free(post), free(items);
+        pc_rt_drain();
+        retire_apply(retire_pending, retire_count);
+        retire_count = 0;
+        return;
+    }
+    memcpy(items, retire_pending, (size_t)retire_count * sizeof *items);
+    post->items = items, post->count = retire_count;
+    retire_count = 0;
+    pc_rt_post(retire_run, &post, sizeof post);
+}
+static void mesh_retire(const mesh_retired* item)
+{
+    if (retire_count == RETIRE_BATCH)
+        mesh_retire_flush();
+    retire_pending[retire_count++] = *item;
 }
 static void face_normal(const render_polygon* p, float n[3])
 {
@@ -234,16 +304,18 @@ render_mesh render_mesh_create(const render_polygon* polygons, int count)
             if (polygons[i].bone[k] >= RENDER_MAX_BONES)
                 return 0;
     int index = 0;
-    while (index < mesh_count && (meshes[index].generation & 1))
+    while (index < mesh_count && ((slot_at(index)->generation & 1) || __atomic_load_n(&slot_at(index)->retiring, __ATOMIC_ACQUIRE)))
         ++index;
     if (index == mesh_count) {
         if (mesh_count == 0xffff)
             return 0;
-        mesh_slot* grown = realloc(meshes, (size_t)(mesh_count + 1) * sizeof *meshes);
-        if (!grown)
-            return 0;
-        meshes = grown;
-        memset(&meshes[mesh_count++], 0, sizeof *meshes);
+        if (!mesh_pages[mesh_count / MESH_PAGE]) {
+            mesh_slot* page = calloc(MESH_PAGE, sizeof *page);
+            if (!page)
+                return 0;
+            __atomic_store_n(&mesh_pages[mesh_count / MESH_PAGE], page, __ATOMIC_RELEASE);
+        }
+        __atomic_store_n(&mesh_count, mesh_count + 1, __ATOMIC_RELEASE);
     }
     mesh_vertex* vertices = mesh_vertices(polygons, count, NULL, NULL);
     render_polygon* cpu = malloc((size_t)count * sizeof *cpu);
@@ -253,7 +325,7 @@ render_mesh render_mesh_create(const render_polygon* polygons, int count)
         return 0;
     }
     memcpy(cpu, polygons, (size_t)count * sizeof *cpu);
-    mesh_slot* slot = &meshes[index];
+    mesh_slot* slot = slot_at(index);
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         slot->vao = 0;
@@ -293,7 +365,6 @@ render_mesh render_mesh_create(const render_polygon* polygons, int count)
 created:
 #endif
     free(vertices);
-    slot->generation = ((slot->generation + 1) | 1) & 0xffff;
     slot->polygons = count;
     slot->cpu = cpu;
     slot->scope = NULL;
@@ -305,7 +376,9 @@ created:
         slot->triangles += polygons[i].flags & RENDER_POLY_QUAD ? 2 : 1;
     ++live_meshes;
     live_polygons += count;
-    return (slot->generation << 16) | (uint32_t)(index + 1);
+    uint32_t generation = ((slot->generation + 1) | 1) & 0xffff;
+    __atomic_store_n(&slot->generation, generation, __ATOMIC_RELEASE); /* published last: the renderer thread sees a whole slot or none */
+    return (generation << 16) | (uint32_t)(index + 1);
 }
 /* New contents for a live mesh with the same polygon count (the game
  * rewrote its data: room texture animations change UVs in place). The
@@ -330,9 +403,15 @@ int render_mesh_update(render_mesh mesh, const render_polygon* polygons, int cou
         free(vertices);
         if (!vbo)
             return 0;
-        pc_vk_mesh_destroy(slot->vbo);
-        slot->vbo = vbo;
-        memcpy(slot->cpu, polygons, (size_t)count * sizeof *slot->cpu);
+        render_polygon* fresh = malloc((size_t)count * sizeof *fresh);
+        if (!fresh) {
+            mesh_retire(&(mesh_retired) { .vbo = vbo });
+            return 0;
+        }
+        memcpy(fresh, polygons, (size_t)count * sizeof *fresh);
+        /* new polygons and a new vertex range, the old ones freed once the frames posted before this have run */
+        mesh_retire(&(mesh_retired) { .part = { __atomic_exchange_n(&slot->cpu, fresh, __ATOMIC_ACQ_REL) }, .vbo = slot->vbo });
+        __atomic_store_n(&slot->vbo, vbo, __ATOMIC_RELEASE);
         ++mesh_updates;
         return 1;
     }
@@ -378,8 +457,8 @@ static int mesh_rebuild(mesh_slot* slot)
         free(vertices);
         if (!vbo)
             return 0;
-        pc_vk_mesh_destroy(slot->vbo);
-        slot->vbo = vbo;
+        mesh_retire(&(mesh_retired) { .vbo = slot->vbo });
+        __atomic_store_n(&slot->vbo, vbo, __ATOMIC_RELEASE);
         return 1;
     }
 #endif
@@ -418,17 +497,19 @@ int render_mesh_rest(render_mesh mesh, const float (*offset)[3], int bones)
     mesh_slot* slot = lookup(mesh);
     if (!slot)
         return 0;
-    free(slot->rest);
-    slot->rest = NULL;
-    slot->rest_bones = 0;
-    if (!offset || bones <= 0)
-        return 1;
-    if (bones > RENDER_MAX_BONES)
-        bones = RENDER_MAX_BONES;
-    if (!(slot->rest = malloc((size_t)bones * sizeof *slot->rest)))
-        return 0;
-    memcpy(slot->rest, offset, (size_t)bones * sizeof *slot->rest);
-    slot->rest_bones = bones;
+    /* (a reader takes the pointer and the count in two loads, so every array holds the most bones there can be: any pair it sees is in range) */
+    float(*fresh)[3] = NULL;
+    if (offset && bones > 0) {
+        if (bones > RENDER_MAX_BONES)
+            bones = RENDER_MAX_BONES;
+        if (!(fresh = calloc(RENDER_MAX_BONES, sizeof *fresh)))
+            return 0;
+        memcpy(fresh, offset, (size_t)bones * sizeof *fresh);
+    } else {
+        bones = 0;
+    }
+    mesh_retire(&(mesh_retired) { .part = { __atomic_exchange_n(&slot->rest, fresh, __ATOMIC_ACQ_REL) } });
+    __atomic_store_n(&slot->rest_bones, bones, __ATOMIC_RELEASE);
     return 1;
 }
 /* A polygon's texture as the mesh holds it now: page and depth (tpage & 0x19f), CLUT and UV box (u0, v0, u1, v1);
@@ -456,28 +537,23 @@ void render_mesh_destroy(render_mesh mesh)
     if (!slot)
         return;
     pc_hwc_emissive_mesh_gone(mesh);
+    mesh_retired gone = { .slot = slot, .part = { slot->cpu, slot->scope, slot->variant, slot->rest } };
 #ifdef ROOD_VULKAN
     if (pc_vk_on())
-        pc_vk_mesh_destroy(slot->vbo);
+        gone.vbo = slot->vbo;
     else
 #endif
     {
         gl_DeleteBuffers(1, &slot->vbo);
         gl_DeleteVertexArrays(1, &slot->vao);
+        slot->vao = slot->vbo = 0;
     }
-    slot->vao = slot->vbo = 0;
-    free(slot->cpu);
-    slot->cpu = NULL;
-    free(slot->scope);
-    slot->scope = NULL;
-    free(slot->variant);
-    slot->variant = NULL;
-    free(slot->rest);
-    slot->rest = NULL;
-    slot->rest_bones = 0;
-    slot->generation = (slot->generation + 1) & 0xffff; /* even: free */
+    /* The slot keeps its parts (a frame the renderer thread is drawing may still read them) until the retire message frees them. */
+    __atomic_store_n(&slot->retiring, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&slot->generation, (slot->generation + 1) & 0xffff, __ATOMIC_RELEASE); /* even: free */
     --live_meshes;
     live_polygons -= slot->polygons;
+    mesh_retire(&gone);
 }
 /* Transient meshes: destroyed once no replayable list can name them (the
  * list ring keeps a few frames; replays redraw the newest). */
@@ -1807,6 +1883,7 @@ void render_frame_end(const render_stats* hardware)
     ++frame_serial;
     expire_transient();
     photo_meshes_expire();
+    mesh_retire_flush(); /* (after the frames this game frame posted: the renderer thread frees what the frame's meshes had) */
 }
 uint32_t render_frame_serial(void) { return frame_serial; }
 /* Game-side code counts its mesh builds here (actor_native.c). */

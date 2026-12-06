@@ -817,6 +817,12 @@ def suites(args, mode="egl"):
                           ROOT / "pc/src/native_model/native_model.h", ROOT / "pc/src/studio_stage.c", ROOT / "pc/src/studio.cpp",
                           ROOT / "pc/src/studio.c", ROOT / "pc/assets/studio/studio.json", ROOT / "pc/assets/studio/catalog.json"])]
           if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
+        *([Suite("mesh_race_stress_test", [PY, str(TESTS / "mesh_race_stress_test.py")], 300,
+                 note="rood-studio with path tracing and the renderer thread on summons 600 models in a row: the game thread creates, replaces and destroys "
+                      "meshes while the renderer thread's GI movers walk them (the slot table, the polygons and the vertex ranges are freed only once the "
+                      "thread is done with the frames posted before); the app must survive",
+                 sources=[TESTS / "mesh_race_stress_test.py", ROOT / "pc/src/render.c", ROOT / "pc/src/vk_render.inc", ROOT / "pc/src/render_thread.c"])]
+          if (ROOT / "disks/SLUS-01040.bin").exists() or os.environ.get("ROOD_DISC") else []),
         *([Suite("studio_names_smoke", [PY, str(TESTS / "studio_names_smoke.py")], 600,
                  note="the model studio's names as data (rood-studio): names.json and the user's overlay merged by id, the disc's names where the data has none "
                       "(Bestiary names, a character file that is an enemy's model named and hidden, weapons named by their blades), the list sorted by category "
@@ -1446,7 +1452,7 @@ CHECKPOINT_SUITES = {
 # those: in a full run the capped ones form a queue of their own (their
 # summed time / --heavy-jobs is a floor for the run's wall time).
 HEAVY_SUITES = {
-    "rood_studio_smoke", "studio_lights_smoke", "studio_ghost_smoke", "studio_orient_smoke", "material_agent_hints_smoke",
+    "rood_studio_smoke", "mesh_race_stress_test", "studio_lights_smoke", "studio_ghost_smoke", "studio_orient_smoke", "material_agent_hints_smoke",
     "glow_stability_smoke", "save_point_glow_smoke", "probe_gi_smoke", "gi_smoke", "gi_repeat_smoke", "gi_lag_smoke", "nrd_smoke",
     "rt_camera_smoke", "vk_validation_menu_smoke", "aa_flip_smoke", "studio_smoke", "studio_locate_smoke", "open_in_studio_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
 }

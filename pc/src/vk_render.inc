@@ -4,6 +4,7 @@
  * render_draw_translucent step by step; the GL state becomes pipelines,
  * dynamic depth state and a uniform block per draw. */
 #include "vk_hooks.h"
+#include <pthread.h>
 #include "vk_hw.h"
 #include "vk_shaders.h"
 
@@ -25,6 +26,9 @@ static vk_mesh_block* vk_blocks;
 static int vk_block_count;
 static vk_mesh_entry* vk_meshes;
 static int vk_mesh_count;
+/* The game thread creates vertex ranges (and so grows these tables) while the renderer thread binds, walks and frees them: one lock over
+ * the tables, held for the table's own work only (a reader copies the entry and the buffer handle out under it). */
+static pthread_mutex_t vk_mesh_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void vk_block_free(vk_mesh_block* b, VkDeviceSize offset, VkDeviceSize size)
 {
@@ -101,13 +105,16 @@ static int vk_block_alloc(VkDeviceSize size, int* block, VkDeviceSize* offset)
 }
 uint32_t pc_vk_mesh_create(const void* vertices, size_t bytes)
 {
+    pthread_mutex_lock(&vk_mesh_lock);
     int slot = 0;
     while (slot < vk_mesh_count && vk_meshes[slot].block >= 0)
         ++slot;
     if (slot == vk_mesh_count) {
         vk_mesh_entry* grown = realloc(vk_meshes, (size_t)(vk_mesh_count + 64) * sizeof *grown);
-        if (!grown)
+        if (!grown) {
+            pthread_mutex_unlock(&vk_mesh_lock);
             return 0;
+        }
         vk_meshes = grown;
         for (int i = vk_mesh_count; i < vk_mesh_count + 64; i++)
             vk_meshes[i].block = -1;
@@ -116,10 +123,12 @@ uint32_t pc_vk_mesh_create(const void* vertices, size_t bytes)
     vk_mesh_entry* e = &vk_meshes[slot];
     if (!vk_block_alloc(bytes, &e->block, &e->offset)) {
         e->block = -1;
+        pthread_mutex_unlock(&vk_mesh_lock);
         return 0;
     }
     e->size = bytes;
     memcpy((char*)vk_blocks[e->block].buffer.mapped + e->offset, vertices, bytes);
+    pthread_mutex_unlock(&vk_mesh_lock);
     return (uint32_t)slot + 1;
 }
 typedef struct {
@@ -129,13 +138,19 @@ typedef struct {
 static void vk_free_range(void* context)
 {
     vk_pending_free* p = context;
+    pthread_mutex_lock(&vk_mesh_lock);
     vk_block_free(&vk_blocks[p->block], p->offset, (p->size + 255) & ~(VkDeviceSize)255);
+    pthread_mutex_unlock(&vk_mesh_lock);
     free(p);
 }
+/* Called by the renderer thread (render.c's retire message, after every frame that could name the range), or inline with the thread off. */
 void pc_vk_mesh_destroy(uint32_t mesh)
 {
-    if (!mesh || (int)mesh > vk_mesh_count || vk_meshes[mesh - 1].block < 0)
+    pthread_mutex_lock(&vk_mesh_lock);
+    if (!mesh || (int)mesh > vk_mesh_count || vk_meshes[mesh - 1].block < 0) {
+        pthread_mutex_unlock(&vk_mesh_lock);
         return;
+    }
     vk_mesh_entry* e = &vk_meshes[mesh - 1];
     /* The range is reused once the frames that may draw it have finished. */
     vk_pending_free* p = malloc(sizeof *p);
@@ -144,13 +159,28 @@ void pc_vk_mesh_destroy(uint32_t mesh)
         vk_on_frame_done(vk_free_range, p);
     }
     e->block = -1;
+    pthread_mutex_unlock(&vk_mesh_lock);
+}
+/* A vertex range's buffer and offset (0: none). */
+static int vk_mesh_range(uint32_t mesh, VkBuffer* buffer, VkDeviceSize* offset)
+{
+    int found = 0;
+    pthread_mutex_lock(&vk_mesh_lock);
+    if (mesh && (int)mesh <= vk_mesh_count && vk_meshes[mesh - 1].block >= 0) {
+        *buffer = vk_blocks[vk_meshes[mesh - 1].block].buffer.buffer;
+        *offset = vk_meshes[mesh - 1].offset;
+        found = 1;
+    }
+    pthread_mutex_unlock(&vk_mesh_lock);
+    return found;
 }
 static int vk_mesh_bind(uint32_t mesh)
 {
-    if (!mesh || (int)mesh > vk_mesh_count || vk_meshes[mesh - 1].block < 0)
+    VkBuffer buffer;
+    VkDeviceSize offset;
+    if (!vk_mesh_range(mesh, &buffer, &offset))
         return 0;
-    const vk_mesh_entry* e = &vk_meshes[mesh - 1];
-    vkCmdBindVertexBuffers(vk_cmd(), 0, 1, &vk_blocks[e->block].buffer.buffer, &e->offset);
+    vkCmdBindVertexBuffers(vk_cmd(), 0, 1, &buffer, &offset);
     return 1;
 }
 
@@ -400,7 +430,8 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
     vk_slice bones;
     /* Material detail on a skinned model with a bind pose: each bone's rest origin follows the palette in the same slice (one vec4 a
      * bone; u->detail[3] is where it starts), so the vertex stage can give the fragment stage one object frame across bone seams. */
-    int rest_bones = s->ubo.detail[0] != 0.0f && mesh->rest && in->bones > 0 ? (mesh->rest_bones < in->bones ? mesh->rest_bones : in->bones) : 0;
+    const float(*rest_pose)[3] = mesh->rest; /* (one load: render_mesh_rest swaps it; the old array stays until this frame is done) */
+    int rest_bones = s->ubo.detail[0] != 0.0f && rest_pose && in->bones > 0 ? (mesh->rest_bones < in->bones ? mesh->rest_bones : in->bones) : 0;
     if (!vk_palette(s, cam, palette, in->bones, !list->rules.objects, &bones))
         return NULL;
     native_ubo* u = &s->ubo;
@@ -413,7 +444,7 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
         float* rest = (float*)((char*)grown.data + (size_t)in->bones * 64);
         memset(rest, 0, (size_t)in->bones * 16);
         for (int b = 0; b < rest_bones; b++)
-            rest[b * 4] = mesh->rest[b][0], rest[b * 4 + 1] = mesh->rest[b][1], rest[b * 4 + 2] = mesh->rest[b][2];
+            rest[b * 4] = rest_pose[b][0], rest[b * 4 + 1] = rest_pose[b][1], rest[b * 4 + 2] = rest_pose[b][2];
         bones = grown;
         u->detail[3] = (float)(in->bones * 4);
     }
@@ -891,13 +922,15 @@ int pc_vk_movers(uint32_t id, float t, vk_mover* out, int max)
     for (int i = 0; i < list->count && n < max; i++) {
         const list_instance* in = &list->instances[i];
         mesh_slot* mesh = lookup(in->mesh);
-        if (!mesh || mesh->polygons <= 0 || in->blend || !mesh->vbo || (int)mesh->vbo > vk_mesh_count || vk_meshes[mesh->vbo - 1].block < 0)
+        render_polygon* cpu = mesh ? mesh->cpu : NULL; /* (one load: the game thread may swap it for a new array, the old one stays until this frame is done) */
+        VkBuffer buffer;
+        VkDeviceSize offset;
+        if (!mesh || !cpu || mesh->polygons <= 0 || in->blend || !mesh->vbo || !vk_mesh_range(mesh->vbo, &buffer, &offset))
             continue;
-        const vk_mesh_entry* e = &vk_meshes[mesh->vbo - 1];
         vk_mover* m = &out[n++];
         m->mesh = in->mesh;
-        m->buffer = vk_blocks[e->block].buffer.buffer;
-        m->offset = e->offset;
+        m->buffer = buffer;
+        m->offset = offset;
         m->polygons = mesh->polygons;
         m->bones = in->bones;
         instance_palette(list, in, t, palette);
@@ -915,7 +948,7 @@ int pc_vk_movers(uint32_t id, float t, vk_mover* out, int max)
         m->resource = 1; /* (a polygon's page and palette as the skin shader forms them; the last pair decides again only when it changes) */
         unsigned last_tpage = ~0u, last_clut = ~0u;
         for (int p = 0; p < mesh->polygons && m->resource; p++) {
-            unsigned tpage = effective_tpage(in, &mesh->cpu[p]), clut = effective_clut(in, &mesh->cpu[p]);
+            unsigned tpage = effective_tpage(in, &cpu[p]), clut = effective_clut(in, &cpu[p]);
             if (tpage == last_tpage && clut == last_clut)
                 continue;
             last_tpage = tpage, last_clut = clut;
