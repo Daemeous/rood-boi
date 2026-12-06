@@ -40,7 +40,8 @@ enum {
     PC_ITEM_SCREEN, /* a screen quad: a flat polygon over the whole view (a fade, a tint, a flash), which the renderer composes after lighting, in display values */
     PC_ITEM_SKY,    /* the room's sky (pc_sky_*): the state the game submitted, whose polygons the renderer makes at the draw (last: the frame list is saved state, and the kinds before it keep their numbers) */
     PC_ITEM_WEATHER, /* the room's weather particles (pc_weather_*): the state the game submitted, whose tiles the renderer makes at the draw */
-    PC_ITEM_BUBBLE  /* a talk bubble's faces or shadows (pc_bubble_*): the cells the game handed over, whose polygons and lines the renderer makes at the draw */
+    PC_ITEM_BUBBLE, /* a talk bubble's faces or shadows (pc_bubble_*): the cells the game handed over, whose polygons and lines the renderer makes at the draw */
+    PC_ITEM_PRIM    /* an effect's patch or batch of polygons (pc_prim_*): one item, one marker; each cell takes a slot of its own at the draw */
 };
 
 enum {
@@ -166,6 +167,51 @@ int pc_bubble_json(char* out, int size);
 /* Tuning: the shadow's offset in pixels (the game's: 2, 2), its colour and its outline's (0xRRGGBB; the game's: black) and the outline's width in pixels (1: lines). */
 extern int pc_bubble_shadow_dx, pc_bubble_shadow_dy, pc_bubble_shadow_color, pc_bubble_outline_color, pc_bubble_outline_width;
 
+/* The effect primitives (T24, prim_native.inc). The effect plugins' shared renderers project their control points and hand the result over as
+ * ONE item (PC_ITEM_PRIM) instead of one item per polygon; the renderer makes the polygons at the draw, each in the ordering-table slot it had.
+ * A patch: `rows` x `cols` projected points (`sxy` the GTE's screen word, `otz` its depth; `stride` ints from a row to the next); the cells are the
+ * quads between neighbours (the last column joins the first when `wrap`; `transposed` swaps corners 1 and 2 and the texel axes), coloured by
+ * `row_rgb` (a colour word a point row; `flat`: row_rgb[0] alone, a flat-coloured textured polygon), textured by `ua`/`ub` (u at the left and
+ * right of a cell column) and `va`/`vb` (v at the top and bottom of a cell row); a cell's slot is the mean of its four depths plus `depth_add`,
+ * culled outside (near_clip, 0x800), then mapped by `depth_mode` (the grids' 0 as is, 1 the far slot, 2 to 4 fixed slots, 5 sixteen nearer). */
+typedef struct {
+    int rows, cols, stride;
+    const int *sxy, *otz;
+    int wrap, transposed, flat;
+    const int* row_rgb;
+    const unsigned char *ua, *ub, *va, *vb;
+    int tpage, clut, depth_add, depth_mode, near_clip;
+} pc_patch;
+/* One patch as one item and one marker placed in the table `ot` (a game's: ot + the cell's slot; NULL: a frame of items alone); 0 when the frame is full. */
+int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor);
+/* A polygon or line of the next batch: an item to fill as the game fills one (xy, uv, rgb, mode, clut), staged; pc_prim_commit makes the staged
+ * ones one item and one marker (0: none staged). Cells keep the slot `depth` they were staged at. */
+pc_item* pc_prim_stage(int kind, int verts, int flags, int depth);
+int pc_prim_commit(unsigned* ot, unsigned** cursor);
+/* The renderer's primitives as JSON (RPC prims). The effect colour scale (1: as the plugins built it). */
+int pc_prim_json(char* out, int size);
+extern float pc_effect_brightness;
+/* Lua's retained primitives (rood.effects): world points (short x, y, z), projected through the battle camera each frame. A patch: `world` rows * cols
+ * points row by row; the texel rectangle (u0, v0, uw, vh) spread over its cells. Quads: four world corners each, `uv` (u0, v0, u1, v1) and `rgb` a quad. */
+typedef struct {
+    int rows, cols, wrap, flat, tpage, clut, depth_add;
+    const int* row_rgb;
+    int u0, uw, v0, vh;
+    const short (*world)[3];
+} pc_lua_patch;
+typedef struct {
+    int count, tpage, clut, textured;
+    const short (*world)[3];
+    const unsigned char (*uv)[4];
+    const int* rgb;
+} pc_lua_quads;
+int pc_prim_lua_patch(const char* id, const pc_lua_patch* p);
+int pc_prim_lua_quads(const char* id, const pc_lua_quads* q);
+void pc_prim_lua_remove(const char* id);
+void pc_prim_lua_remove_prefix(const char* prefix); /* every id that starts so (a plugin's unload) */
+void pc_prim_lua_clear(void);
+unsigned* pc_prim_lua_flush(unsigned* packet, unsigned* ot, const void* view, int near_clip);
+
 /* A new frame: the previous frame's items are dropped. */
 void pc_frame_begin(void);
 /* The next item, zeroed with its kind and depth set; NULL when the frame is full
@@ -290,6 +336,9 @@ int pc_frame_runs_between(const void* lo, const void* hi, int* firsts, int* coun
 int pc_frame_run_has_native(int first, int count);
 /* Whether `packet` is a marker (pc_frame_place) and the run of items it places. */
 int pc_frame_marker(const unsigned* packet, int* first, int* count);
+/* A marker for a batch item (one item, `cells` cells): each cell takes the slot pc_frame_cell_depth(first, cell) says at the draw (the entry's plus it;
+ * below 0: not drawn). The caller provides pc_frame_cell_depth; returns the packet cursor moved past the marker's four words. */
+unsigned* pc_frame_place_cells(int first, int cells, unsigned* ot_entry, unsigned* packet);
 int pc_frame_run_pages(int first, int count, unsigned current, int (*wanted)(unsigned page));
 /* The item indices [*first, *end) of the markers that lie in [start, end) of packet memory (a site whose statement
  * added items by printers that place them with markers: its item range, whoever called it); 0 when none. */

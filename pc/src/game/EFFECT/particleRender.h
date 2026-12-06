@@ -165,7 +165,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
                         angleOrDepth -= 16;
                     break;
                 }
-                prim = vs_effect_item(PC_ITEM_POLY, 4, VS_EFFECT_GT4, angleOrDepth);
+                prim = vs_effect_stage(PC_ITEM_POLY, 4, VS_EFFECT_GT4, angleOrDepth);
                 vs_effect_quad(prim, &quad, texture->tpage, texture->clut);
                 vs_effect_rgb(prim, 0, *(int*)&color);
                 vs_effect_rgb(prim, 1, *(int*)&color);
@@ -211,7 +211,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
                     angleOrDepth -= 16;
                 break;
             }
-            prim = vs_effect_item(PC_ITEM_POLY, 4, VS_EFFECT_GT4, angleOrDepth);
+            prim = vs_effect_stage(PC_ITEM_POLY, 4, VS_EFFECT_GT4, angleOrDepth);
             vs_effect_quad(prim, &quad, texture->tpage, texture->clut);
             vs_effect_rgb(prim, 0, *(int*)&color);
             vs_effect_rgb(prim, 1, *(int*)&color);
@@ -219,4 +219,5 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
             vs_effect_rgb(prim, 3, *(int*)&color);
         }
     }
+    vs_effect_stage_end();
 }

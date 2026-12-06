@@ -226,52 +226,19 @@ int VS_TILED_RING_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             (uv[0][3].v = (uv[1][0].v = (uv[1][1].v = uv[0][0].v
                                                     + ((texture->v1 * fraction) >> 12))));
         uv[1][2].v = (uv[1][3].v = texture->v0 + texture->v1);
-        for (drawRow = 0; drawRow < 2; ++drawRow) {
-            for (drawColumn = 0; drawColumn < 15; ++drawColumn) {
-                depth = (((depths[drawRow][drawColumn] + depths[drawRow][drawColumn + 1])
-                             + depths[drawRow + 1][drawColumn])
-                            + depths[drawRow + 1][drawColumn + 1])
-                      / 4;
-                if ((depth < 0x800) && (vs_main_nearClip < depth)) {
-                    prim = vs_effect_item(PC_ITEM_POLY, 4, VS_EFFECT_GT4, depth);
-                    vs_effect_xy(prim, 0, screen[drawRow][drawColumn]);
-                    vs_effect_xy(prim, 1, screen[drawRow][drawColumn + 1]);
-                    vs_effect_xy(prim, 2, screen[drawRow + 1][drawColumn]);
-                    vs_effect_xy(prim, 3, screen[drawRow + 1][drawColumn + 1]);
-                    vs_effect_rgb(prim, 0, *(int*)&colors[drawRow]);
-                    vs_effect_rgb(prim, 1, *(int*)&colors[drawRow]);
-                    vs_effect_rgb(prim, 2, *(int*)&colors[drawRow + 1]);
-                    vs_effect_rgb(prim, 3, *(int*)&colors[drawRow + 1]);
-                    vs_effect_uv(prim, 0, *((u_short*)(&uv[drawRow][0])));
-                    vs_effect_uv(prim, 1, *((u_short*)(&uv[drawRow][1])));
-                    vs_effect_uv(prim, 2, *((u_short*)(&uv[drawRow][2])));
-                    vs_effect_uv(prim, 3, *((u_short*)(&uv[drawRow][3])));
-                    prim->mode = texture->tpage;
-                    prim->clut = texture->clut;
-                }
-            }
-
-            depth =
-                (((depths[drawRow][15] + depths[drawRow][0]) + depths[drawRow + 1][15])
-                    + depths[drawRow + 1][0])
-                / 4;
-            if ((depth < 0x800) && (vs_main_nearClip < depth)) {
-                prim = vs_effect_item(PC_ITEM_POLY, 4, VS_EFFECT_GT4, depth);
-                vs_effect_xy(prim, 0, screen[drawRow][15]);
-                vs_effect_xy(prim, 1, screen[drawRow][0]);
-                vs_effect_xy(prim, 2, screen[drawRow + 1][15]);
-                vs_effect_xy(prim, 3, screen[drawRow + 1][0]);
-                vs_effect_rgb(prim, 0, *(int*)&colors[drawRow]);
-                vs_effect_rgb(prim, 1, *(int*)&colors[drawRow]);
-                vs_effect_rgb(prim, 2, *(int*)&colors[drawRow + 1]);
-                vs_effect_rgb(prim, 3, *(int*)&colors[drawRow + 1]);
-                vs_effect_uv(prim, 0, *((u_short*)(&uv[drawRow][0])));
-                vs_effect_uv(prim, 1, *((u_short*)(&uv[drawRow][1])));
-                vs_effect_uv(prim, 2, *((u_short*)(&uv[drawRow][2])));
-                vs_effect_uv(prim, 3, *((u_short*)(&uv[drawRow][3])));
-                prim->mode = texture->tpage;
-                prim->clut = texture->clut;
-            }
+        {
+            unsigned char ua[16], ub[16], va[2], vb[2];
+            int rowRgb[3];
+            pc_patch patch;
+            for (drawColumn = 0; drawColumn < 16; ++drawColumn)
+                ua[drawColumn] = uv[0][0].u, ub[drawColumn] = uv[0][1].u;
+            for (drawRow = 0; drawRow < 2; ++drawRow)
+                va[drawRow] = uv[drawRow][0].v, vb[drawRow] = uv[drawRow][2].v;
+            for (drawRow = 0; drawRow < 3; ++drawRow)
+                rowRgb[drawRow] = *(int*)&colors[drawRow];
+            patch = (pc_patch) { 3, 16, 16, &screen[0][0], &depths[0][0], 1, 0, 0, rowRgb, ua, ub, va, vb,
+                texture->tpage, texture->clut, 0, 0, vs_main_nearClip };
+            vs_effect_patch(&patch);
         }
 
         if (effect->unk3) {

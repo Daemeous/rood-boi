@@ -21,6 +21,7 @@ typedef struct {
     pc_item item[ITEMS];
 } frame_list;
 static frame_list pc_item_frame PC_SAVED_STATE = { 0 };
+static int marker_cell = -1, draw_cell = -1; /* the cell of the marker the walk last read, and of the run being drawn (-1: the whole item) */
 
 /* The last finished frame's items (kept at pc_frame_begin; host scratch, not state): the game waits for the vsync after
  * a frame's packets are written and before the next frame's items start, so a reader of the guest's packets then (the
@@ -44,6 +45,7 @@ static struct {
         const uint32_t* entry; /* the table entry it is placed at */
         int first, count;
         int tail; /* appended at the end of the slot's chain (pc_frame_move), not at its head */
+        int cells; /* 0: the run is placed at `entry`; else a batch item (`first`) whose cells each take a slot of their own (pc_frame_place_cells) */
     } markers[ITEMS];
     int marker_count;
     struct {
@@ -110,11 +112,12 @@ int pc_frame_run_live(int first, int count)
  * at the end of a slot after them, and a spliced table's runs where the drawing reaches the entry it is drawn after (pc_frame_table_after),
  * before the runs placed there. The slots before the head are not reached; suppressed runs (kind none) draw nothing and are left out.
  * Returns how many runs, or -1 when no table holds `head`; pc_frame_table_run reads them. */
-static int order_marker[ITEMS];
-static const uint32_t* order_at[ITEMS]; /* (a spliced table's run: the entry it is drawn after) */
+static int order_marker[ITEMS + 16384];
+static const uint32_t* order_at[ITEMS + 16384]; /* (a spliced table's run: the entry it is drawn after) */
+static int order_cell[ITEMS + 16384]; /* the run's cell packet (pc_frame_table_order), -1 none */
 typedef struct {
-    long long key; /* (slot << 20: past 32 bits for a table of 0x822 entries; Windows' long is 32 bits) */
-    int marker;
+    long long key; /* (slot << 20, then the cell's place under it: past 32 bits for a table of 0x822 entries; Windows' long is 32 bits) */
+    int marker, cell;
     const uint32_t* at;
 } keyed;
 static int keyed_cmp(const void* a, const void* b)
@@ -122,6 +125,16 @@ static int keyed_cmp(const void* a, const void* b)
     const keyed *x = a, *y = b;
     return x->key < y->key ? -1 : x->key > y->key;
 }
+/* A batch item's cells (pc_frame_place_cells) are runs of their own at the draw: each takes the slot the item says (pc_frame_cell_depth: the
+ * ordering table's slot past the marker's entry (it may lie before it), or 0 for a cell that is not drawn) and a marker packet of its own (the item's index and
+ * the cell, past 16 bits: pc_frame_marker reads them), so the walk takes a cell as it takes any run. Within a slot the later cell draws first, as
+ * the packets of one slot did. */
+#define CELL_BITS 14
+#define CELL_MAX (1 << CELL_BITS)
+#define CELL_PACKETS 16384
+extern int pc_frame_cell_depth(int first, int cell, int* depth) __attribute__((weak));
+static uint32_t cell_packet[CELL_PACKETS][4];
+static int cell_packets;
 int pc_frame_table_order(const void* head)
 {
     const uint32_t* h = head;
@@ -131,47 +144,67 @@ int pc_frame_table_order(const void* head)
             t = i;
     if (t < 0)
         return -1;
-    static keyed run[ITEMS];
-    for (int i = 0; i < marker_count && n < ITEMS; i++) {
-        const uint32_t *e = markers[i].entry, *at = NULL;
-        if (!e || !pc_frame_run_live(markers[i].first, markers[i].count))
+    static keyed run[ITEMS + CELL_PACKETS];
+    cell_packets = 0;
+    for (int i = 0; i < marker_count && n < ITEMS + CELL_PACKETS; i++) {
+        if (!markers[i].entry || !pc_frame_run_live(markers[i].first, markers[i].count))
             continue;
-        long long slot, sub;
-        if (e >= tables[t].base && e < tables[t].base + tables[t].n) {
-            slot = e - tables[t].base;
-            sub = markers[i].tail ? (1LL << 19) + ITEMS + i : (1LL << 19) + (ITEMS - 1 - i);
-        } else { /* a spliced table's run: at the entry the table is drawn after */
-            slot = -1;
-            for (int sp = 0; sp < 4 && slot < 0; sp++) {
-                int bt = -1;
-                for (int b = 0; b < TABLES; b++)
-                    if (tables[b].base && b != t && splice_of[sp].head >= tables[b].base && splice_of[sp].head < tables[b].base + tables[b].n && e >= tables[b].base && e < tables[b].base + tables[b].n)
-                        bt = b;
-                if (bt >= 0 && splice_of[sp].at >= tables[t].base && splice_of[sp].at < tables[t].base + tables[t].n) {
-                    slot = splice_of[sp].at - tables[t].base;
-                    at = splice_of[sp].at;
-                    sub = (long long)(tables[bt].reverse ? tables[bt].n - 1 - (e - tables[bt].base) : e - tables[bt].base) * ITEMS + (ITEMS - 1 - i);
-                }
+        if (markers[i].cells && !&pc_frame_cell_depth)
+            continue;
+        for (int cell = 0; cell < (markers[i].cells ? markers[i].cells : 1); cell++) {
+            const uint32_t *e = markers[i].entry, *at = NULL;
+            int packet = -1;
+            if (markers[i].cells) {
+                int depth = 0;
+                if (cell >= CELL_MAX || cell_packets >= CELL_PACKETS || !pc_frame_cell_depth(markers[i].first, cell, &depth))
+                    continue;
+                e += depth;
+                packet = cell_packets;
             }
-            if (slot < 0)
+            long long slot, sub;
+            if (e >= tables[t].base && e < tables[t].base + tables[t].n) {
+                slot = e - tables[t].base;
+                sub = markers[i].tail ? (1LL << 19) + ITEMS + i : (1LL << 19) + (ITEMS - 1 - i);
+            } else { /* a spliced table's run: at the entry the table is drawn after */
+                slot = -1;
+                for (int sp = 0; sp < 4 && slot < 0; sp++) {
+                    int bt = -1;
+                    for (int b = 0; b < TABLES; b++)
+                        if (tables[b].base && b != t && splice_of[sp].head >= tables[b].base && splice_of[sp].head < tables[b].base + tables[b].n && e >= tables[b].base && e < tables[b].base + tables[b].n)
+                            bt = b;
+                    if (bt >= 0 && splice_of[sp].at >= tables[t].base && splice_of[sp].at < tables[t].base + tables[t].n) {
+                        slot = splice_of[sp].at - tables[t].base;
+                        at = splice_of[sp].at;
+                        sub = (long long)(tables[bt].reverse ? tables[bt].n - 1 - (e - tables[bt].base) : e - tables[bt].base) * ITEMS + (ITEMS - 1 - i);
+                    }
+                }
+                if (slot < 0)
+                    continue;
+            }
+            long long from = h - tables[t].base;
+            if (tables[t].reverse ? slot > from : slot < from) /* (drawing starts at `head`: the slots before it are not reached) */
                 continue;
+            /* (the key of a run, then the cell's place under it: the run's order is the key it had, scaled; the cells of one run draw last first) */
+            run[n].key = ((((tables[t].reverse ? -slot : slot) << 20) + sub) * CELL_MAX) + (markers[i].tail ? cell : CELL_MAX - 1 - cell);
+            run[n].marker = i, run[n].at = at, run[n].cell = packet;
+            if (packet >= 0) {
+                uint32_t* w = cell_packet[cell_packets++];
+                w[0] = 3u << 24, w[1] = MARKER, w[2] = ((uint32_t)markers[i].first & 0xffff) | (uint32_t)(cell + 1) << 16, w[3] = 1;
+            }
+            n++;
         }
-        long long from = h - tables[t].base;
-        if (tables[t].reverse ? slot > from : slot < from) /* (drawing starts at `head`: the slots before it are not reached) */
-            continue;
-        run[n].key = ((tables[t].reverse ? -slot : slot) << 20) + sub, run[n].marker = i, run[n].at = at;
-        n++;
     }
     qsort(run, (size_t)n, sizeof run[0], keyed_cmp);
     for (int i = 0; i < n; i++)
-        order_marker[i] = run[i].marker, order_at[i] = run[i].at;
+        order_marker[i] = run[i].marker, order_at[i] = run[i].at, order_cell[i] = run[i].cell;
     return n;
 }
 /* Run `k` of the last pc_frame_table_order: its marker packet, the entry it is placed at and (a spliced table's run) the entry of the
  * table drawn that its table is drawn after, else NULL. */
 void pc_frame_table_run(int k, const void** packet, const void** entry, const void** at)
 {
-    *packet = markers[order_marker[k]].packet, *entry = markers[order_marker[k]].entry, *at = order_at[k];
+    *packet = order_cell[k] >= 0 ? (const void*)cell_packet[order_cell[k]] : markers[order_marker[k]].packet;
+    *entry = markers[order_marker[k]].entry, *at = order_at[k];
 }
 /* The tripwire for a packet written into a table by hand: the frame's tables are made empty (pc_frame_table_clear writes no link) and
  * nothing is linked into them, so at the draw a slot with a link in it, or a marker whose tag got one, is a screen that still builds a
@@ -474,6 +507,7 @@ static census_site* census_table;
 static unsigned census_count, census_frames, census_lost;
 extern char* pc_game_stack(size_t*); /* boot_runtime.c */
 static int census_on;
+static unsigned prim_triangles(const pc_item* it, unsigned* polygons); /* prim_native.inc */
 static unsigned short census_of[ITEMS];
 
 static void census_note(int index)
@@ -536,6 +570,8 @@ static void census_frame(void)
         s->kinds[it->kind & 15]++;
         if (it->kind == PC_ITEM_POLY || it->kind == PC_ITEM_SCREEN)
             s->polygons++, s->triangles += it->verts == 4 ? 2u : 1u;
+        else if (it->kind == PC_ITEM_PRIM) /* (a batch: the polygons the renderer makes of it) */
+            { unsigned drawn = 0; s->triangles += prim_triangles(it, &drawn), s->polygons += drawn; }
     }
 }
 int pc_item_census_json(char* out, int size, int on, int reset)
@@ -556,7 +592,7 @@ int pc_item_census_json(char* out, int size, int on, int reset)
             n += snprintf(out + n, (size_t)(size - n), "%s%llu", k ? "," : "", (unsigned long long)(uintptr_t)s->at[k]);
         n += snprintf(out + n, (size_t)(size - n), "],\"items\":%u,\"polygons\":%u,\"triangles\":%u,\"frames\":%u,\"peak\":%u,\"kinds\":[", s->items, s->polygons,
             s->triangles, s->frames, s->peak);
-        for (int k = 0; k < 14; k++)
+        for (int k = 0; k < 15; k++)
             n += snprintf(out + n, (size_t)(size - n), "%s%u", k ? "," : "", s->kinds[k]);
         n += snprintf(out + n, (size_t)(size - n), "]}");
     }
@@ -570,6 +606,7 @@ int pc_item_census_json(char* out, int size, int on, int reset)
 
 
 static void bubble_begin(void); /* bubble_native.inc */
+static void prim_begin(void);   /* prim_native.inc */
 void pc_frame_begin(void)
 {
     if (census_on)
@@ -591,6 +628,7 @@ void pc_frame_begin(void)
     marker_count = 0;
     memset(splice_of, 0, sizeof splice_of);
     bubble_begin();
+    prim_begin();
     sphere_now.shape[0].on = sphere_now.shape[1].on = 0;
     memset(sphere_item, 0, sizeof sphere_item);
 }
@@ -1347,7 +1385,7 @@ static int lower_item(const pc_item* it, unsigned words[3][16], int lengths[3])
 int pc_frame_lower(int index, unsigned words[3][16], int lengths[3])
 {
     const frame_list* f = view();
-    if (index < 0 || index >= f->count || f->item[index].kind == PC_ITEM_BUBBLE) /* (a bubble's part is many: pc_frame_packet_words) */
+    if (index < 0 || index >= f->count || f->item[index].kind == PC_ITEM_BUBBLE || f->item[index].kind == PC_ITEM_PRIM) /* (a bubble's part, or a batch of cells, is many: pc_frame_packet_words) */
         return 0;
     return lower_item(&f->item[index], words, lengths);
 }
@@ -1494,6 +1532,7 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
 #include "sky_native.inc"
 #include "weather_native.inc"
 #include "bubble_native.inc"
+#include "prim_native.inc"
 
 /* The lists of the phases attached to tick item `index`: each phase's items of its attachment, in the order a frame draws items of one depth
  * (the later submission first), lowered in a part of the arena of their own (a packet address names a draw: ui_text and the anchors read it) and
@@ -1552,6 +1591,10 @@ static void draw_run(int first, int count)
             draw_bubble(&pc_item_frame.item[index], arena + (size_t)index * STRIDE, &mode, &window, index, 0, 0);
             continue;
         }
+        if (pc_item_frame.item[index].kind == PC_ITEM_PRIM) {
+            draw_prim_cells(&pc_item_frame.item[index], draw_cell, &mode, &window);
+            continue;
+        }
         if (pc_item_frame.item[index].kind == PC_ITEM_WEATHER) {
             draw_weather(&pc_item_frame.item[index], &mode, &window);
             continue;
@@ -1582,7 +1625,7 @@ uint32_t* pc_frame_place(int first, int count, uint32_t* ot_entry, uint32_t* pac
     for (int i = first; i < first + count && i < pc_item_frame.count; i++)
         pc_item_frame.item[i].flags |= PC_ITEM_PLACED;
     if (marker_count < ITEMS)
-        markers[marker_count].tail = 0, markers[marker_count].packet = packet, markers[marker_count].entry = ot_entry, markers[marker_count].first = first, markers[marker_count++].count = count;
+        markers[marker_count].tail = 0, markers[marker_count].cells = 0, markers[marker_count].packet = packet, markers[marker_count].entry = ot_entry, markers[marker_count].first = first, markers[marker_count++].count = count;
     /* Not linked into the table: the entry is the run's key, where the table's drawing takes it in (pc_frame_table_order), and the readers
      * that followed the chain from an entry ask for the runs placed there (pc_frame_markers_at). */
     packet[0] = 3u << 24;
@@ -1592,16 +1635,39 @@ uint32_t* pc_frame_place(int first, int count, uint32_t* ot_entry, uint32_t* pac
     return packet + 4;
 }
 
-/* boot_runtime.c's walk: whether `packet` is a marker, and the run it names. */
+/* A batch item's marker: the item `first` (one item) whose `cells` cells each take the slot pc_frame_cell_depth names at the draw (the ordering
+ * table's entry `ot_entry` plus it). One marker is the whole batch; the walk takes a cell as a run of its own. */
+uint32_t* pc_frame_place_cells(int first, int cells, uint32_t* ot_entry, uint32_t* packet)
+{
+    if (first >= 0 && first < pc_item_frame.count)
+        pc_item_frame.item[first].flags |= PC_ITEM_PLACED;
+    if (marker_count < ITEMS)
+        markers[marker_count].tail = 0, markers[marker_count].cells = cells, markers[marker_count].packet = packet, markers[marker_count].entry = ot_entry,
+        markers[marker_count].first = first, markers[marker_count++].count = 1;
+    packet[0] = 3u << 24;
+    packet[1] = MARKER;
+    packet[2] = (uint32_t)first & 0xffff;
+    packet[3] = 1;
+    return packet + 4;
+}
+
+/* boot_runtime.c's walk: whether `packet` is a marker, and the run it names. A batch item's cell packet names its item and, past 16 bits of the
+ * first word, the cell (+ 1): the run is the item, and the cell it is for is what the next pc_frame_draw_run draws (-1: the whole run). */
 int pc_frame_marker(const uint32_t* packet, int* first, int* count)
 {
     if ((packet[0] >> 24) != 3 || packet[1] != MARKER)
         return 0;
-    *first = (int)packet[2];
+    *first = (int)(packet[2] & 0xffff);
     *count = (int)packet[3];
+    marker_cell = (int)(packet[2] >> 16) - 1;
     return 1;
 }
-void pc_frame_draw_run(int first, int count) { draw_run(first, count); }
+void pc_frame_draw_run(int first, int count)
+{
+    draw_cell = marker_cell, marker_cell = -1;
+    draw_run(first, count);
+    draw_cell = -1;
+}
 int pc_frame_run_has_native(int first, int count)
 {
     for (int i = first; i < first + count && i < pc_item_frame.count; i++)
@@ -1614,6 +1680,11 @@ int pc_frame_run_pages(int first, int count, unsigned current, int (*wanted)(uns
 {
     for (int i = first; i < first + count && i < pc_item_frame.count; i++) {
         const pc_item* it = &pc_item_frame.item[i];
+        if (it->kind == PC_ITEM_PRIM) {
+            if (prim_wants_page(it, marker_cell, current, wanted))
+                return 1;
+            continue;
+        }
         int textured = it->kind == PC_ITEM_SPRITE || (it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED)) || (it->kind == PC_ITEM_BUBBLE && it->verts == BUBBLE_FACE);
         if (textured && it->kind != PC_ITEM_NONE && wanted(it->mode == PC_ITEM_INHERIT ? current : it->mode & 0x7ff))
             return 1;
@@ -1640,7 +1711,7 @@ void pc_frame_move(unsigned* packet, const short* rect, int x, int y)
     it->flags |= PC_ITEM_PLACED;
     if (marker_count < ITEMS)
         markers[marker_count].packet = packet, markers[marker_count].entry = top, markers[marker_count].first = first,
-        markers[marker_count].count = 1, markers[marker_count++].tail = 1;
+        markers[marker_count].count = 1, markers[marker_count].cells = 0, markers[marker_count++].tail = 1;
     packet[0] = 3u << 24;
     packet[1] = MARKER;
     packet[2] = (uint32_t)first & 0xffffff;

@@ -188,7 +188,7 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                         + depths[VS_MESH10_FACES[index][2]])
                   / 3;
             if (depth < 0x800 && vs_main_nearClip < depth) {
-                prim = vs_effect_item(PC_ITEM_POLY, 3, VS_EFFECT_GT3, depth);
+                prim = vs_effect_stage(PC_ITEM_POLY, 3, VS_EFFECT_GT3, depth);
                 vs_effect_xy(prim, 0, screen[VS_MESH10_FACES[index][0]]);
                 vs_effect_xy(prim, 1, screen[VS_MESH10_FACES[index][1]]);
                 vs_effect_xy(prim, 2, screen[VS_MESH10_FACES[index][2]]);
@@ -202,6 +202,7 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                 prim->clut = texture->clut;
             }
         }
+        vs_effect_stage_end();
         if (effect->unk3) {
             child.unk60 = 0;
             if (effect->flags & 0x20000) {

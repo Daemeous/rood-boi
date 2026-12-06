@@ -216,49 +216,19 @@ int VS_ROTATING_SURFACE_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                 texture->u0 + texture->u1 * sample / VS_ROTATING_SURFACE_U_SEGMENTS;
         for (sample = 0; sample < 5; ++sample)
             v[sample] = texture->v0 + texture->v1 * sample / 4;
-        for (row = 0; row < 4; ++row) {
-            for (column = 0; column < 15; ++column) {
-                depth = (depths[row][column] + depths[row][column + 1]
-                            + depths[row + 1][column] + depths[row + 1][column + 1])
-                      / 4;
-                if (depth < 0x800 && vs_main_nearClip < depth) {
-                    prim = vs_effect_item(PC_ITEM_POLY, 4, VS_EFFECT_GT4, depth);
-                    vs_effect_xy(prim, 0, screen[row][column]);
-                    vs_effect_xy(prim, 1, screen[row][column + 1]);
-                    vs_effect_xy(prim, 2, screen[row + 1][column]);
-                    vs_effect_xy(prim, 3, screen[row + 1][column + 1]);
-                    vs_effect_rgb(prim, 0, *(int*)&colors[row]);
-                    vs_effect_rgb(prim, 1, *(int*)&colors[row]);
-                    vs_effect_rgb(prim, 2, *(int*)&colors[row + 1]);
-                    vs_effect_rgb(prim, 3, *(int*)&colors[row + 1]);
-                    prim->u[0] = prim->u[2] = u[VS_ROTATING_SURFACE_U_INDEX(column)];
-                    prim->u[1] = prim->u[3] = u[VS_ROTATING_SURFACE_U_INDEX(column) + 1];
-                    prim->v[0] = prim->v[1] = v[row];
-                    prim->v[2] = prim->v[3] = v[row + 1];
-                    prim->mode = texture->tpage;
-                    prim->clut = texture->clut;
-                }
-            }
-            depth = (depths[row][15] + depths[row][0] + depths[row + 1][15]
-                        + depths[row + 1][0])
-                  / 4;
-            if (depth < 0x800 && vs_main_nearClip < depth) {
-                prim = vs_effect_item(PC_ITEM_POLY, 4, VS_EFFECT_GT4, depth);
-                vs_effect_xy(prim, 0, screen[row][15]);
-                vs_effect_xy(prim, 1, screen[row][0]);
-                vs_effect_xy(prim, 2, screen[row + 1][15]);
-                vs_effect_xy(prim, 3, screen[row + 1][0]);
-                vs_effect_rgb(prim, 0, *(int*)&colors[row]);
-                vs_effect_rgb(prim, 1, *(int*)&colors[row]);
-                vs_effect_rgb(prim, 2, *(int*)&colors[row + 1]);
-                vs_effect_rgb(prim, 3, *(int*)&colors[row + 1]);
-                prim->u[0] = prim->u[2] = u[VS_ROTATING_SURFACE_U_INDEX(column)];
-                prim->u[1] = prim->u[3] = u[VS_ROTATING_SURFACE_U_INDEX(column) + 1];
-                prim->v[0] = prim->v[1] = v[row];
-                prim->v[2] = prim->v[3] = v[row + 1];
-                prim->mode = texture->tpage;
-                prim->clut = texture->clut;
-            }
+        {
+            unsigned char ua[16], ub[16], va[4], vb[4];
+            int rowRgb[5];
+            pc_patch patch;
+            for (column = 0; column < 16; ++column)
+                ua[column] = u[VS_ROTATING_SURFACE_U_INDEX(column)], ub[column] = u[VS_ROTATING_SURFACE_U_INDEX(column) + 1];
+            for (row = 0; row < 4; ++row)
+                va[row] = v[row], vb[row] = v[row + 1];
+            for (row = 0; row < 5; ++row)
+                rowRgb[row] = *(int*)&colors[row];
+            patch = (pc_patch) { 5, 16, 16, &screen[0][0], &depths[0][0], 1, 0, 0, rowRgb, ua, ub, va, vb,
+                texture->tpage, texture->clut, 0, 0, vs_main_nearClip };
+            vs_effect_patch(&patch);
         }
         ++state->age;
         if (state->lifetime) {

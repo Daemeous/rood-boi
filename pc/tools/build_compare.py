@@ -447,6 +447,8 @@ def play_casts(binary, card, out, kinds, limit):
     env |= {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(out / "lights"), "ROOD_PREFABS": str(out / "prefabs"),
            "ROOD_LIGHTING": str(out / "lighting"), "ROOD_GI": os.environ.get("BUILD_COMPARE_GI", "0"), "ROOD_INTERPOLATE": "0", "ROOD_AUDIO": "none", "ROOD_OUT": str(out),
            "ROOD_PLUGINS_SHIPPED": frozen_plugins(out)}
+    if os.environ.get("BUILD_COMPARE_ASPECT") == "16:9":  # (the casts in the widescreen picture: a wide window and the setting on)
+        env |= {"ROOD_WINDOW": "1280x720", "ROOD_WIDESCREEN": "1"}
     os.environ.pop("ROOD_SETTINGS", None)
     (out / "settings.cfg").write_text("shader_reload 0\n")  # (the shaders as built: no reload from the worktree)
     env["ROOD_SETTINGS"] = str(out / "settings.cfg")

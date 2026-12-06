@@ -92,7 +92,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
                         depth -= 16;
                     break;
                 }
-                prim = vs_effect_item(PC_ITEM_LINE, 2, VS_EFFECT_LINE, depth);
+                prim = vs_effect_stage(PC_ITEM_LINE, 2, VS_EFFECT_LINE, depth);
                 prim->mode = blendMode << 5;
                 vs_effect_rgb(prim, 0, *(int*)&color);
                 screenOffset = renderSegment * sizeof(screenPoints[0]);
@@ -104,4 +104,5 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
             }
         }
     }
+    vs_effect_stage_end();
 }

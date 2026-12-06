@@ -958,3 +958,57 @@ function rood.game.effect.check(name, args) end
 ---@return boolean ok
 ---@return rood.EffectCode code
 function rood.game.effect.run(name, args) end
+
+-- ---- rood.effects --------------------------------------------------------------------------
+
+---A point in the battle's world, `{x, y, z}` (game units, integers).
+---@alias rood.EffectPoint integer[]
+
+---@class rood.EffectPatch
+---@field rows integer 2..9
+---@field cols integer 2..16
+---Rows * cols points, row by row.
+---@field points rood.EffectPoint[]
+---Join the last column to the first (a ring).
+---@field wrap? boolean
+---One colour for the patch (no per-row blend, semi-transparent).
+---@field flat? boolean
+---A colour 0xBBGGRR for every row, or one per row.
+---@field rgb? integer | integer[]
+---The texel rectangle spread over the cells: u0, width, v0, height.
+---@field uv? integer[]
+---@field tpage? integer
+---@field clut? integer
+---Added to the cells' ordering depth (further away when positive).
+---@field depth_add? integer
+
+---@class rood.EffectQuad
+---@field points rood.EffectPoint[] four corners
+---@field rgb? integer
+---@field uv? integer[] u0, v0, u1, v1
+
+---@class rood.EffectQuads
+---@field quads rood.EffectQuad[] 1..64
+---@field tpage? integer
+---@field clut? integer
+---@field textured? boolean
+
+rood.effects = {}
+
+---Draw a patch of world points in battle, every frame, until it is replaced or removed. Returns false when there is no room (32 in all).
+---@param id string
+---@param patch rood.EffectPatch
+---@return boolean
+function rood.effects.patch(id, patch) end
+
+---Draw a list of quads in battle, every frame, until replaced or removed.
+---@param id string
+---@param quads rood.EffectQuads
+---@return boolean
+function rood.effects.quads(id, quads) end
+
+---@param id string
+function rood.effects.remove(id) end
+
+---Remove all of this plugin's (they also go when it unloads).
+function rood.effects.clear() end

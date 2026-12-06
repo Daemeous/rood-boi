@@ -102,6 +102,7 @@
  *                                random numbers whenever an action ends;
  *                                pump false loads the effect's files a step
  *                                a frame, as the game does (default true)
+ *   prims                        the effect primitives (patches, polys, Lua) the newest frame drew, by kind
  *   effect_sites {on, reset}     which effect polygon call sites have run (typed draw items placed by the
  *                                EFFECT plugins), as return addresses, and the most items a frame held
  *   fast_travel {set, press, audit}  fast travel (fast_travel.c): set {enabled,
@@ -3764,6 +3765,11 @@ static void handle_method(int fd, const char* request)
             used += snprintf(result + used, sizeof result - used, "%s[%u,%u,%u,\"%016llx\"]", i ? "," : "", vs[i], words[i],
                 records[i], (unsigned long long)digests[i]);
         snprintf(result + used, sizeof result - used, "]}");
+        reply(fd, id, result);
+    } else if (!strcmp(method, "prims")) {
+        /* The effect primitives (draw_items.c prim_native.inc): what each kind drew in the newest frame and the retained Lua ones. */
+        extern int pc_prim_json(char*, int);
+        pc_prim_json(result, sizeof result);
         reply(fd, id, result);
     } else if (!strcmp(method, "effect_sites")) {
         /* Effect polygon call sites that ran (draw_items.c): {on, reset}; replies the return addresses

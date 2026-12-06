@@ -587,7 +587,7 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
                 temp_s0 = (sp78[j] + sp78[j + 1]) / 2;
 
                 if ((temp_s0 < 0x800) && (vs_main_nearClip < temp_s0)) {
-                    temp_a3 = vs_effect_item(PC_ITEM_POLY, 4, VS_EFFECT_GT4, temp_s0);
+                    temp_a3 = vs_effect_stage(PC_ITEM_POLY, 4, VS_EFFECT_GT4, temp_s0);
                     vs_effect_quad(temp_a3, &sp10, temp_s7->tpage, temp_s7->clut);
                     vs_effect_rgb_of(temp_a3, 0, &sp10, 0);
                     vs_effect_rgb_of(temp_a3, 1, &sp10, 1);
@@ -615,7 +615,7 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
             temp_s0 = (sp78[j] + sp78[j + 1]) / 2;
 
             if ((temp_s0 < 0x800) && (vs_main_nearClip < temp_s0)) {
-                temp_a3 = vs_effect_item(PC_ITEM_POLY, 4, VS_EFFECT_GT4, temp_s0);
+                temp_a3 = vs_effect_stage(PC_ITEM_POLY, 4, VS_EFFECT_GT4, temp_s0);
                 vs_effect_quad(temp_a3, &sp10, temp_s7->tpage, temp_s7->clut);
                 vs_effect_rgb_of(temp_a3, 0, &sp10, 0);
                 vs_effect_rgb_of(temp_a3, 1, &sp10, 1);
@@ -624,6 +624,7 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
             }
         }
     }
+    vs_effect_stage_end();
 }
 
 /* Shared nine-sample trail lifecycle. */

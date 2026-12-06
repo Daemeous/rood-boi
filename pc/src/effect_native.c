@@ -514,9 +514,12 @@ void pc_particles_native_node(int tiles, const int* page_clut, const int* rgb, c
  * a marker per node at its bucket (linked after the node's packets: drawn
  * before them, so it covers them). `packet` is the free packet space;
  * returns it past the markers. */
+extern unsigned* vs_effects_primLuaFlush(unsigned* packet, unsigned* ot) __attribute__((weak)); /* effect_particles.c */
 unsigned* pc_particles_native_end(unsigned* packet, unsigned* ot)
 {
     uint32_t list = 0;
+    if (&vs_effects_primLuaFlush)
+        packet = vs_effects_primLuaFlush(packet, ot); /* (rood.effects: the plugins' retained primitives) */
     if (collecting && node_count) {
         render_camera camera;
         if (pc_native_camera(&camera)) {

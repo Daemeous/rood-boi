@@ -14,12 +14,38 @@
 #define VS_EFFECT_FT4 (PC_ITEM_TEXTURED | PC_ITEM_SEMI | PC_ITEM_BRACKET)
 #define VS_EFFECT_LINE (PC_ITEM_SEMI | PC_ITEM_BRACKET)
 
+/* The frame's packet cursor and ordering table the plugins draw into (the scratch pad's first two words). */
+static inline unsigned* vs_effect_cursor(void) { return vs_scratch.unk0; }
+static inline void vs_effect_set_cursor(unsigned* cursor) { vs_scratch.unk0 = cursor; }
+static inline unsigned* vs_effect_ot(void) { return vs_scratch.unk4; }
+
 static inline pc_item* vs_effect_item(int kind, int verts, int flags, int depth)
 {
-    unsigned* cursor = vs_scratch.unk0;
-    pc_item* item = pc_frame_poly_at(depth, kind, verts, flags, vs_scratch.unk4, &cursor);
-    vs_scratch.unk0 = cursor;
+    unsigned* cursor = vs_effect_cursor();
+    pc_item* item = pc_frame_poly_at(depth, kind, verts, flags, vs_effect_ot(), &cursor);
+    vs_effect_set_cursor(cursor);
     return item;
+}
+
+/* A patch of projected control points as one item (pc_patch, draw_items.h): the renderer makes its quads, each placed at the slot it had. */
+static inline int vs_effect_patch(const pc_patch* patch)
+{
+    unsigned* cursor = vs_effect_cursor();
+    int made = pc_prim_patch(patch, vs_effect_ot(), &cursor);
+    vs_effect_set_cursor(cursor);
+    return made;
+}
+
+/* A polygon or line of a batch (pc_prim_stage): filled as vs_effect_item's is; vs_effect_stage_end makes the staged ones one item. */
+static inline pc_item* vs_effect_stage(int kind, int verts, int flags, int depth)
+{
+    return pc_prim_stage(kind, verts, flags, depth);
+}
+static inline void vs_effect_stage_end(void)
+{
+    unsigned* cursor = vs_effect_cursor();
+    pc_prim_commit(vs_effect_ot(), &cursor);
+    vs_effect_set_cursor(cursor);
 }
 
 /* A corner from the GTE's packed screen position (x in the low half, y in the high). */

@@ -229,6 +229,12 @@ paths = ["pc/src/sky_native.inc", "pc/src/weather_native.inc", "pc/src/bubble_na
 suites = ["sky_native_smoke", "weather_native_smoke", "weather_box_smoke", "bubbles_native_smoke", "game_sky_smoke", "ui_lines_smoke"]
 
 [[rule]]
+# The effect plugins' primitives (draw_items.c's prim_native.inc; the shared helpers in src/game/EFFECT, the plugins' own ring loops) and rood.effects.
+paths = ["pc/src/prim_native.inc", "pc/src/effect_particles.c", "pc/src/effect_native.c", "pc/src/lua/lua_api_effects.cpp", "pc/src/game/EFFECT/*",
+         "pc/src/game/EFFECT/*/*", "pc/tests/lua/plugins/test.effects/*", "pc/tests/prims_native_smoke.py"]
+suites = ["prims_native_smoke", "effect_opcode_smoke", "particles_smoke"]
+
+[[rule]]
 paths = ["pc/src/dev_layout.*", "pc/tools/layout_table.py", "pc/tests/layout_smoke.py"]
 suites = ["layout_smoke", "rpc_smoke"]
 

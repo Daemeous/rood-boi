@@ -169,6 +169,7 @@ extern "C" int pc_hw_opacity_on(void) __attribute__((weak)); /* hw_registry.c */
  * built: a presenter's items carry their offset to the renderer (draw_items.h pc_frame_present). */
 extern "C" int pc_native_sphere; /* draw_items.c */
 extern "C" float pc_weather_density, pc_weather_size, pc_weather_brightness; /* draw_items.c (weather_native.inc) */
+extern "C" float pc_effect_brightness; /* draw_items.c (prim_native.inc) */
 extern "C" float pc_weather_box_size, pc_weather_box_density, pc_weather_box_fade;
 extern "C" int pc_bubble_shadow_dx, pc_bubble_shadow_dy, pc_bubble_shadow_color, pc_bubble_outline_color, pc_bubble_outline_width; /* draw_items.c (bubble_native.inc) */
 extern "C" float pc_sky_dome_scale, pc_sky_dome_lift; /* draw_items.c (sky_native.inc) */
@@ -414,6 +415,7 @@ const Entry entries[] = {
     F("weather_density", pc_weather_density), /* the weather's sparkles the renderer draws: the share of them (1: all, the game's) */
     F("weather_size", pc_weather_size),       /* their size (1: the game's) */
     F("weather_brightness", pc_weather_brightness), /* and their brightness (1: the game's) */
+    F("effect_brightness", pc_effect_brightness), /* the effect primitives' colour scale (1: as the plugins built it) */
     F("weather_box_size", pc_weather_box_size),       /* the box of rain, snow and streaks about a free camera: its edge in world units */
     F("weather_box_density", pc_weather_box_density), /* its density per volume as a multiple of the game's at the game's camera */
     F("weather_box_fade", pc_weather_box_fade),       /* the frames the game's particles take to give way to the box's when a free camera starts, and back */

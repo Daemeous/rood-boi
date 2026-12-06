@@ -6,6 +6,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/6E644.h"
 #include "pc/src/game/SLUS_010.40/main.h"
+#include "pc/src/gte_value.h"
 #include <inline_c.h>
 extern void pc_unimplemented(const char*);
 typedef struct func_800D6E44_t {
@@ -60,4 +61,15 @@ extern void pc_particles_native_items(unsigned* start, unsigned* end) __attribut
 extern unsigned* pc_particles_native_end(unsigned* packet, unsigned* ot) __attribute__((weak));
 
 void vs_effects_drawAnimatedSpriteParticles(void* head);
+
+/* The Lua effect primitives (rood.effects; draw_items.c prim_native.inc) as this frame's items, projected through the battle camera: called at the start of
+ * the frame's particle pass (pc_particles_native_end), where the packet cursor and the battle table are at hand. Returns the cursor past the markers. */
+extern unsigned* pc_prim_lua_flush(unsigned* packet, unsigned* ot, const void* view, int near_clip) __attribute__((weak));
+unsigned* vs_effects_primLuaFlush(unsigned* packet, unsigned* ot)
+{
+    if (!pc_prim_lua_flush)
+        return packet;
+    vs_gte_view view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
+    return pc_prim_lua_flush(packet, ot, &view, vs_main_nearClip);
+}
 

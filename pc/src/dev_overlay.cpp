@@ -938,6 +938,11 @@ static void graphics_panel()
                 ImGui::SliderFloat("Weather brightness", &pc_weather_brightness, 0.0f, 2.0f, "%.2f");
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("The sparkles' brightness (1: the game's). Settings key weather_brightness.");
+                extern float pc_effect_brightness; /* draw_items.c (prim_native.inc) */
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("Effect brightness", &pc_effect_brightness, 0.0f, 2.0f, "%.2f");
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("The colour of the spells' and abilities' rings, grids, trails and surfaces, drawn as primitives (1: as the game built them). Settings key effect_brightness.");
                 extern float pc_weather_box_size, pc_weather_box_density, pc_weather_box_fade; /* draw_items.c */
                 ImGui::SetNextItemWidth(120);
                 ImGui::SliderFloat("Weather box size", &pc_weather_box_size, 2048.0f, 32768.0f, "%.0f", ImGuiSliderFlags_Logarithmic);

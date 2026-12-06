@@ -190,47 +190,17 @@ int VS_GRID_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                 depths[row][column] = projected.otz;
             }
         }
-        for (row = 0; row < 8; ++row) {
+        {
+            unsigned char ua[8], ub[8], va[8], vb[8];
+            int rowColor = *(int*)&color;
+            pc_patch patch;
             for (column = 0; column < 8; ++column) {
-                depth = (depths[row][column] + depths[row][column + 1]
-                            + depths[row + 1][column] + depths[row + 1][column + 1])
-                          / 4
-                      + scratch->unkA8.vz;
-                if (depth < 0x800 && vs_main_nearClip < depth) {
-                    switch (depthMode) {
-                    case 0:
-                        break;
-                    case 1:
-                        depth = 0x7FE;
-                        break;
-                    case 2:
-                        depth = -15;
-                        break;
-                    case 3:
-                        depth = -13;
-                        break;
-                    case 4:
-                        depth = -11;
-                        break;
-                    case 5:
-                        if (depth - 16 > vs_main_nearClip)
-                            depth -= 16;
-                        break;
-                    }
-                    prim = vs_effect_item(PC_ITEM_POLY, 4, VS_EFFECT_FT4, depth);
-                    vs_effect_xy(prim, 0, screen[row][column]);
-                    vs_effect_xy(prim, 1, screen[row][column + 1]);
-                    vs_effect_xy(prim, 2, screen[row + 1][column]);
-                    vs_effect_xy(prim, 3, screen[row + 1][column + 1]);
-                    vs_effect_rgb(prim, 0, *(int*)&color);
-                    prim->u[0] = prim->u[2] = u[column];
-                    prim->u[1] = prim->u[3] = u[column + 1];
-                    prim->v[0] = prim->v[1] = v[row];
-                    prim->v[2] = prim->v[3] = v[row + 1];
-                    prim->mode = state->tpage;
-                    prim->clut = state->clut;
-                }
+                ua[column] = u[column], ub[column] = u[column + 1];
+                va[column] = v[column], vb[column] = v[column + 1];
             }
+            patch = (pc_patch) { 9, 9, 9, &screen[0][0], &depths[0][0], 0, 0, 1, &rowColor, ua, ub, va, vb,
+                state->tpage, state->clut, scratch->unkA8.vz, depthMode, vs_main_nearClip };
+            vs_effect_patch(&patch);
         }
         ++state->age;
         if (state->lifetime) {

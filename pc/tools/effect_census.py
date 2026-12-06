@@ -15,6 +15,8 @@ frame, the share of the route's frames it draws in. Routes:
   casters       zone 48 room 10: the enemies cast at Ashley (spell and effect plugins)
   spell         Ashley casts the first spells of the Warlock school at the enemy in range (zone 9 room 18), through the menus
                 (skip_charging_smoke.py's route); one game each, the tallies added (--spells N, default 4)
+  actions       the effect plugins: the spells of the four schools and the room's enemies' abilities, each started by the action driver (RPC `action`)
+                and played to its end, plugin items folded by shared helper and by primitive (--actions N, default 36)
   panorama      the opening's burning town (zone 1 room 0), when the checkpoint reaches it
 
 Needs the 64-bit build and the pinned test card (pc/build/test-card1.mcd). Output: one table per route on stdout, and with --json the
@@ -35,7 +37,7 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 
 # The helpers that make items for their callers (the plumbing): a producer is the first caller past them.
 PLUMBING = ("pc_frame_", "census_", "pc_item_", "draw_items", "pc_draw_", "sprite_item", "backtrace")
-KINDS = ("none", "tile", "sprite", "poly", "line", "area", "mode", "mask", "copy", "native", "screen", "sky", "weather", "bubble")
+KINDS = ("none", "tile", "sprite", "poly", "line", "area", "mode", "mask", "copy", "native", "screen", "sky", "weather", "bubble", "prim")
 
 
 def symbols(binary):
@@ -77,7 +79,7 @@ def tally(reply, table):
     by = {}
     for s in reply["sites"]:
         name, chain = producer(table, s["at"])
-        e = by.setdefault(name, {"items": 0, "triangles": 0, "frames": 0, "peak": 0, "kinds": [0] * 14, "chain": chain[:4]})
+        e = by.setdefault(name, {"items": 0, "triangles": 0, "frames": 0, "peak": 0, "kinds": [0] * 15, "chain": chain[:4]})
         e["items"] += s["items"]
         e["triangles"] += s["triangles"]
         e["frames"] = max(e["frames"], s["frames"])
@@ -92,6 +94,87 @@ def tally(reply, table):
                      "kinds": {KINDS[k]: v for k, v in enumerate(e["kinds"]) if v}, "chain": e["chain"]})
     rows.sort(key=lambda r: -r["items"])
     return frames, rows
+
+
+EFFECT_DIR = ROOT / "pc/src/game/EFFECT"
+HELPER_DEFINE = re.compile(r"^#define\s+(VS_\w+)\s+(\w+)")
+HELPER_INCLUDE = re.compile(r'^#include\s+"pc/src/game/EFFECT/(\w+)\.h"')
+HELPER_ENTRY = re.compile(r"^(?:static\s+)?(?:inline\s+)?(?:void|int)\s+\*?(VS_\w+)\s*\(")
+
+
+def helper_table():
+    """{plugin function name: the shared helper header it is built from}: a plugin's source defines a header's entry macros
+    (`#define VS_RING_FUNCTION func_800FB71C`) and includes the header, which then defines functions under those names."""
+    entries = {}
+    for header in EFFECT_DIR.glob("*.h"):
+        macros = {m.group(1) for line in header.read_text().splitlines() if (m := HELPER_ENTRY.match(line))}
+        if macros and "vs_effect_item(" in header.read_text():
+            entries[header.stem] = macros
+    table = {}
+    for source in sorted(EFFECT_DIR.glob("PLG*.BIN/*.c")):
+        plugin = source.parent.name[:6].lower()  # (a duplicate plugin, PLG290 from PLG045, builds the same functions)
+        defined = {}
+        for line in source.read_text().splitlines():
+            m = HELPER_DEFINE.match(line)
+            if m:
+                defined[m.group(1)] = m.group(2)
+                continue
+            m = HELPER_INCLUDE.match(line)
+            if m and m.group(1) in entries:
+                for macro in entries[m.group(1)]:
+                    if macro in defined:
+                        table[f"{plugin}_{defined[macro]}"] = m.group(1)
+    return table
+
+
+def helper_rows(rows, table):
+    """The producers folded by helper: a plugin's own renderer (not from a header) is 'plugin-local'; the game's other code keeps its name."""
+    by = {}
+    for r in rows:
+        name = r["producer"].split(".")[0]
+        if name.startswith("plg") and "_func_" in name:
+            key = table.get(name, "plugin-local")
+        else:
+            continue
+        e = by.setdefault(key, {"items": 0, "triangles": 0, "functions": 0, "plugins": set()})
+        e["items"] += r["items"]
+        e["triangles"] += r["triangles_per_frame"] * r["frames_with"]
+        e["functions"] += 1
+        e["plugins"].add(name[:6])
+    return by
+
+
+# The shared helpers by the primitive they are one of: a patch (rows of world points joined into quads), a ribbon (quads along a curve), a
+# triangle mesh, lines. A plugin's own copy of the ring loop (no header) is a patch too.
+FAMILY = {"grids": "patch", "tiledRings": "patch", "rotatingSurfaces": "patch", "rings": "patch", "surfaces": "patch", "mirroredSurfaces": "patch",
+          "plugin-local": "patch (plugin-local copy)", "trails5": "ribbon", "trails9": "ribbon", "particleRender": "ribbon", "particleLineRender": "line", "meshes10": "mesh"}
+
+
+def fold_runs(reply, table_of, symbol_table):
+    """A route that ran actions (`runs`, each with its sites): the plugin items folded by helper and by primitive.
+    Per helper: items, the actions that drew it, the plugin functions built from it, the most items one function made in a frame."""
+    helpers, families = {}, {}
+    for run in reply["runs"]:
+        _, rows = tally({"frames": run["frames"], "sites": run["sites"]}, symbol_table)
+        for r in rows:
+            name = r["producer"].split(".")[0]
+            if not (name.startswith("plg") and "_func_" in name):
+                continue
+            helper = table_of.get(name, "plugin-local")
+            for key, into in ((helper, helpers), (FAMILY.get(helper, helper), families)):
+                e = into.setdefault(key, {"items": 0, "actions": set(), "functions": set(), "peak": 0})
+                e["items"] += r["items"]
+                e["actions"].add(run["action"])
+                e["functions"].add(name)
+                e["peak"] = max(e["peak"], r["peak_items"])
+    return helpers, families
+
+
+def show_fold(title, fold):
+    total = sum(e["items"] for e in fold.values()) or 1
+    print(f"-- {title}")
+    for key, e in sorted(fold.items(), key=lambda kv: -kv[1]["items"]):
+        print(f"{key:28} {e['items']:7d} items {100 * e['items'] / total:5.1f}%  actions {len(e['actions']):3d}  functions {len(e['functions']):3d}  peak {e['peak']}")
 
 
 def show(route, frames, rows):
@@ -232,7 +315,100 @@ def route_spell(out):
     return total
 
 
-ROUTES = {"spell": route_spell, "sky_town": route_sky_town, "sky_forest": route_sky_forest, "hit": route_hit, "casters": route_casters, "panorama": route_panorama}
+ACTIONS = {"actions": 36}
+
+
+def route_actions(out):
+    """The effect plugins: Ashley's spells of the four schools and the abilities of the room's enemies, each started through the action driver
+    (the RPC `action`, as build_compare.py --casts drive does) and played until the battle is free again, with the census on through each.
+    --actions N (default 36) is how many; the tallies are added, and each action's id is kept in the reply's `runs`."""
+    import skip_charging_smoke as smoke
+    import charge_skip_soak as soak
+    import tempfile
+    work = out / "actions"
+    work.mkdir()
+    card = work / "card1.mcd"
+    shutil.copyfile(ROOT / "pc/build/test-card1.mcd", card)
+    env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": tempfile.mkdtemp(prefix="lights-", dir=work), "ROOD_PREFABS": str(work / "prefabs"),
+           "ROOD_LIGHTING": str(work / "lighting"), "ROOD_GI": "0", "ROOD_OUT": str(work)}
+    (work / "prefabs").mkdir()
+    (work / "lighting").mkdir()
+    from checkpoints import launch_at
+    snap = work / "room.snap"
+    g = launch_at("save_room", card=card, fast=True, log=work / "boot.log", extra_env=env)
+    try:
+        warp(g, *smoke.ROOM, enemies=True)
+        g.run(smoke.APPROACH)
+        g.call("snapshot", action="save", path=str(snap))
+    finally:
+        g.close()
+    r = soak.Soak("casts", snap, card, env, work, None, fast=True)
+    g = r.g
+    total = {"frames": 0, "sites": [], "runs": []}
+    try:
+        r.prepare()
+        g.call("skip_charging", mode="skip", who="all", name=smoke.NAME_SECONDS)
+        schools = (("warlock", 18), ("shaman", 6), ("sorcerer", 18), ("enchanter", 8))
+        spells = []
+        for name, size in schools:
+            for i in g.data(f"vs_battle_{name}SpellIds", size):
+                g.store(f"vs_main_actions[{i}].unlocked", 1)
+                spells.append(i)
+        g.run(4)
+        g.pause()
+        g.mark()
+        g.call("action", capture=True)  # (a menu-driven cast of each kind of target leaves the state the driver replays)
+        r.refill()
+        r.shell("magick")
+        for _ in range(6):
+            if r.ui()["magick"].get("sub") == "warlock":
+                break
+            g.press("r2", vsyncs=3, settle=4)
+        r.act("capture")
+        g.call("action", capture=False)
+        ids = sorted(set(spells))
+        enemy = []
+        for slot in range(2, 10):
+            stats = f"vs_battle_actors[{slot}]->stats"
+            if g.value(f"vs_battle_actors[{slot}]") and g.value(stats):
+                enemy += [(slot, i) for i in sorted({g.value(f"{stats}.armor[{k // 4}][{k % 4}].id") for k in range(24)}) if 0 < i < 256]
+        plan = [(None, i) for i in ids] + enemy
+        done = 0
+        for actor, action_id in plan:
+            if done >= ACTIONS["actions"]:
+                break
+            if g.data(f"vs_main_actions[{action_id}].name", 1)[0] in (0xE7, 0):
+                continue
+            g.rewind()
+            g.run(20)
+            r.refill()
+            before = g.call("action")["started"]
+            reply = g.call("action", id=action_id) if actor is None else g.call("action", id=action_id, actor=actor)
+            if not reply["accepted"]:
+                continue
+            for _ in range(60):
+                g.run(2)
+                if g.call("action")["started"] > before:
+                    break
+            else:
+                continue
+            g.call("item_census", on=True, reset=True)
+            for k in range(soak.WATCHDOG // 6):
+                g.run(6)
+                if k > 2 and r.mode_now()[0] == 1:
+                    break
+            reply = g.call("item_census", on=False)
+            total["frames"] += reply["frames"]
+            total["sites"] += reply["sites"]
+            total["runs"].append({"action": action_id, "actor": actor, "frames": reply["frames"], "sites": reply["sites"]})
+            print(f"action {action_id} ({'Ashley' if actor is None else 'enemy ' + str(actor)}): {reply['frames']} game frames", flush=True)
+            done += 1
+    finally:
+        r.close()
+    return total
+
+
+ROUTES = {"actions": route_actions, "spell": route_spell, "sky_town": route_sky_town, "sky_forest": route_sky_forest, "hit": route_hit, "casters": route_casters, "panorama": route_panorama}
 
 
 def main():
@@ -241,8 +417,10 @@ def main():
     ap.add_argument("--out", default=str(ROOT / "pc/build/effect_census"))
     ap.add_argument("--json")
     ap.add_argument("--spells", type=int, default=4)
+    ap.add_argument("--actions", type=int, default=36)
     args = ap.parse_args()
     ROUTE_ARGS["spells"] = args.spells
+    ACTIONS["actions"] = args.actions
     binary = os.environ.get("ROOD_SYMBOLS") or ROOT / "pc/build/boot64/rood_battle_probe"
     table = symbols(binary)
     out = pathlib.Path(args.out)
@@ -260,6 +438,10 @@ def main():
         frames, rows = tally(reply, table)
         results[name] = {"frames": frames, "producers": rows, "raw": reply}
         show(name, frames, rows)
+        if reply.get("runs"):
+            helpers, families = fold_runs(reply, helper_table(), table)
+            show_fold("plugin items by shared helper", helpers)
+            show_fold("plugin items by primitive", families)
     if args.json:
         pathlib.Path(args.json).write_text(json.dumps(results, indent=1))
 
