@@ -1833,7 +1833,7 @@ void pc_gl_present(const uint16_t* vram, int x, int y, int w, int h)
     if (pc_hw_active && w > 0 && h > 0) { /* supersampling: the internal resolution the view needs */
         int view_w, view_h;
         update_view(&view_w, &view_h);
-        pc_hw_supersample(view_h, h);
+        pc_hw_supersample(pc_view_need_h(view_w, view_h, w, h), h);
     }
     /* Finish the hardware target first: its flush sets its own viewport. */
     if (pc_hw_active)

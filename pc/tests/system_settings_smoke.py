@@ -252,7 +252,7 @@ def main():
         game.call("system", master_volume=40)
         game.call("settings", action="save")
         saved = settings_lines(settings)
-        expect = {"window_mode": "borderless", "master_volume": "40", "brightness": "70", "widescreen": "1",
+        expect = {"window_mode": "borderless", "master_volume": "40", "brightness": "70", "view_aspect": "16:9",
                   "perspective_textures": "0"}
         for k, v in expect.items():
             check(saved.get(k) == v, f"saved {k} {v} ({saved.get(k)})")
@@ -317,16 +317,16 @@ def main():
         game.call("system", brightness=60)
         game.call("settings", action="save")
         saved = settings_lines(settings)
-        check(saved.get("widescreen") == "1" and saved.get("perspective_textures") == "0"
+        check(saved.get("view_aspect") == "16:9" and saved.get("perspective_textures") == "0"
               and saved.get("brightness") == "60",
-              f"a save keeps the file's widescreen 1 / perspective_textures 0, and saves the rest "
-              f"({saved.get('widescreen')}, {saved.get('perspective_textures')}, {saved.get('brightness')})")
+              f"a save keeps the file's view_aspect 16:9 (widescreen 1) / perspective_textures 0, and saves the rest "
+              f"({saved.get('view_aspect')}, {saved.get('perspective_textures')}, {saved.get('brightness')})")
         game.call("graphics", widescreen=True)
         game.call("settings", action="save")
         game.call("graphics", widescreen=False)
         game.call("settings", action="save")
         saved = settings_lines(settings)
-        check(saved.get("widescreen") == "0", f"changed since: the user's value is saved ({saved.get('widescreen')})")
+        check(saved.get("view_aspect") == "4:3", f"changed since: the user's value is saved ({saved.get('view_aspect')})")
     finally:
         game.close()
 

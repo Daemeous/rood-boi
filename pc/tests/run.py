@@ -651,6 +651,9 @@ def suites(args, mode="egl"):
         Suite("view_aspect_smoke", [PY, str(TESTS / "view_aspect_smoke.py")], 600,
               note="the picture takes the window's shape (view_aspect auto): 16:9, 21:9 and a tall window fill it, 21:9 holds the 16:9 picture "
                    "in its middle, narrower than 4:3 clamps to 4:3, the old widescreen key reads as 16:9"),
+        Suite("view_square_smoke", [PY, str(TESTS / "view_square_smoke.py")], 600,
+              note="square pixels at any shape (render thread 2, internal resolution auto): at 21:9 an internal column covers at most one window "
+                   "pixel (it covered 1.44 with the height alone), 16:9 no softer, 4:3 the same picture with either setting"),
         *([Suite("save_menu_smoke", [PY, str(TESTS / "save_menu_smoke.py"), "--card", str(args.save)], 300,
                  note="DATA > LOAD slot images = disc data decode, on interpolated frames too (CLUT swaps); "
                       "16:9 save confirm rows; Game Over > LOAD without the room flickering in the side")]

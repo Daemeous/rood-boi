@@ -1123,7 +1123,7 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
     if (pc_hw_active && w > 0 && h > 0) { /* supersampling: the internal resolution the view needs */
         int view_w, view_h;
         update_view(&view_w, &view_h);
-        pc_hw_supersample(view_h, h);
+        pc_hw_supersample(pc_view_need_h(view_w, view_h, w, h), h);
     }
     pc_cost_mark("window_image");
     if (pc_hw_active)

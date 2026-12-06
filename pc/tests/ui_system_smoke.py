@@ -51,7 +51,7 @@ in the save room with ui_menus on; Triangle, L1 (System). One row per page:
     Circle; Reset to defaults puts both back; Circle on Triangle + a pushed
     "m" binds it (bind_key_triangle m saved); in the field "m" opens the menu
   - Display: Widescreen On: pc_gl_view is 16:9 (its outermost 32 px column
-    the tinted ground), widescreen 1 saved; Window
+    the tinted ground), view_aspect 16:9 saved; Window
     Right = Borderless (system RPC), applied and saved at once without
     "Keep these settings?" (only the exclusive fullscreen mode asks:
     options_confirm_smoke)
@@ -645,16 +645,16 @@ def main():
               f"saved bind_key_triangle m,... ({saved.get('bind_key_triangle')})")
         check(saved.get("bind_pad_circle") != "lefttrigger", f"saved bind_pad_circle default ({saved.get('bind_pad_circle')})")
 
-        # ---- Display (last: widescreen changes the shell's layout) ----
+        # ---- Display (last: the aspect ratio changes the shell's layout) ----
         enter("display")
-        r = goto_row("widescreen")
-        check(r["value"] == "Off" and abs(view_aspect(game)[0] - 4 / 3) < 0.01,
-              f"Display: Widescreen off, the view 4:3 ({view_aspect(game)[1]})")
+        r = goto_row("view_aspect")
+        check(r["value"] == "4:3" and abs(view_aspect(game)[0] - 4 / 3) < 0.01,
+              f"Display: Aspect ratio 4:3, the view 4:3 ({view_aspect(game)[1]})")
         press("right")
         game.run(10)
         aspect, view = view_aspect(game)
-        check(rows()["widescreen"]["value"] == "On" and game.call("graphics")["widescreen"]
-              and abs(aspect - 16 / 9) < 0.01, f"Right: widescreen on, pc_gl_view 16:9 ({view})")
+        check(rows()["view_aspect"]["value"] == "16:9" and game.call("graphics")["view"]["mode"] == 1
+              and abs(aspect - 16 / 9) < 0.01, f"Right: aspect ratio 16:9, pc_gl_view 16:9 ({view})")
         shot("display_169")
         # the tint at 16:9: the view's outermost column is the tinted backdrop (opacity 1)
         leave()
@@ -679,8 +679,8 @@ def main():
         check(not confirm["pending"], f"no Keep these settings? for the window mode ({confirm})")
         wait_clean()
         saved = settings_lines(settings)
-        check(saved.get("widescreen") == "1" and saved.get("window_mode") == "borderless",
-              f"saved widescreen 1, window_mode borderless ({saved.get('widescreen')}, {saved.get('window_mode')})")
+        check(saved.get("view_aspect") == "16:9" and saved.get("window_mode") == "borderless",
+              f"saved view_aspect 16:9, window_mode borderless ({saved.get('view_aspect')}, {saved.get('window_mode')})")
         leave()
 
         # ---- Game group: the original Data screen and back ----
@@ -725,7 +725,7 @@ def main():
             sy = game.call("system")
             g = game.call("graphics")
             aspect, view = view_aspect(game)
-            check(g["widescreen"] and abs(aspect - 16 / 9) < 0.01, f"relaunch: widescreen, the view 16:9 ({view})")
+            check(g["view"]["mode"] == 1 and abs(aspect - 16 / 9) < 0.01, f"relaunch: aspect ratio 16:9, the view 16:9 ({view})")
             check(sy["master_volume"] == 50 and sy["window_mode"] == "borderless"
                   and sy["brightness"] == defaults_title["brightness"] == 50,
                   f"relaunch: volume 50, borderless, brightness 50 ({sy['master_volume']}, {sy['window_mode']}, "

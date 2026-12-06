@@ -55,6 +55,14 @@ double pc_view_aspect(void)
     refresh();
     return cache.aspect;
 }
+int pc_view_square = 1;
+int pc_view_need_h(int view_w, int view_h, int display_w, int display_h)
+{
+    if (!pc_view_square || view_w <= 0 || view_h <= 0 || display_w <= 0 || display_h <= 0)
+        return view_h;
+    long long wide = ((long long)view_w * display_h + display_w - 1) / display_w; /* the height whose need per display row is the width's per display column */
+    return wide > view_h ? (int)wide : view_h;
+}
 int pc_view_margin_now(void) { return pc_view_margin(pc_view_n()); } /* (the Zig game's read: psx.viewMargin) */
 /* The window area the picture fills (the present header's fill, on the game thread, passes the window's size less the editor's docks). */
 void pc_view_window(int w, int h)

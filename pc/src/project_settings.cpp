@@ -382,6 +382,7 @@ const Entry entries[] = {
     I("filter", pc_gl_filter),
     I("movie_filter", pc_movie_filter),
     I("aspect", pc_gl_aspect),
+    I("view_square", pc_view_square), /* 1: the internal resolution also meets the picture's width (square pixels at any shape); 0: the height alone */
     F("view_aspect_min", pc_view_aspect_min), /* the picture is never narrower than this shape (4:3 or more; bars below it) */
     F("view_aspect_max", pc_view_aspect_max), /* ... nor wider (a wider window shows bars at the sides) */
     I("perspective_textures", pc_hw_perspective),

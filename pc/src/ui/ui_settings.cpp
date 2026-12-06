@@ -440,7 +440,7 @@ void build()
     static const char* const filters[] = {"Nearest", "Bilinear", "Box"};
     static const char* const window_modes[] = {"Windowed", "Borderless", "Fullscreen"};
     std::vector<Row>& d = homes[HOME_DISPLAY];
-    d.push_back(choice("view_aspect", "Aspect ratio", "The shape of the picture: 4:3 as the game was made, 16:9, or Auto to match the window (the 3D view widens; menus and HUD stay in place).",
+    d.push_back(choice("view_aspect", "Aspect ratio", "The picture's shape: 4:3 as made, 16:9, or Auto to fit the window. The 3D view widens.",
         &pc_view_mode, view_aspects, 3));
     d.push_back(choice("aspect", "Scaling", "How the picture fills the window.", &pc_gl_aspect, aspects, 3));
     d.push_back(choice("filter", "Filter", "How the picture is scaled to the window's pixels.", &pc_gl_filter, filters, 3));

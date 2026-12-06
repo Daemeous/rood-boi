@@ -196,11 +196,11 @@ def main():
               f"the information line is the focused row's help ({o['info']!r})")
         golden(game, out, args, check)
         # the help set as the game's own descriptions are: up to two lines of up to 270 pixels, the game's newline
-        o = page_to("widescreen")
-        help_text = row_help("widescreen")
+        o = page_to("view_aspect")
+        help_text = row_help("view_aspect")
         check(o["info_boxes"] == 1 and 1 < len(o["info_lines"]) <= 2 and " ".join(o["info_lines"]) == help_text
               and all(len(line) <= 45 for line in o["info_lines"]),
-              f"Widescreen's help in one box of two lines, as the game's descriptions ({o['info_lines']})")
+              f"Aspect ratio's help in one box of two lines, as the game's descriptions ({o['info_lines']})")
         o = page_to("filter")
         before = row(o, "filter")["value"]
         press("right")
@@ -328,7 +328,7 @@ def main():
         page_to("plugin:test.menu/fast")
         main_lua = plugins / "test.menu/main.lua"
         main_lua.write_text(main_lua.read_text().replace(
-            '  "widescreen",', '  "widescreen",\n  { define = "extra", kind = "toggle", default = true, label = "Extra" },'))
+            '  "view_aspect",', '  "view_aspect",\n  { define = "extra", kind = "toggle", default = true, label = "Extra" },'))
         for _ in range(600):
             o = opt()
             if any(r["id"] == "plugin:test.menu/extra" for r in o["rows"]) and o["screen"] == "page":

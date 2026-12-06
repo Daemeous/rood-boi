@@ -20,6 +20,12 @@ void pc_view_set_env(const char* value); /* ROOD_WIDESCREEN */
 void pc_view_window(int w, int h); /* the picture's area in the window, from the present header's fill */
 double pc_view_aspect(void); /* the picture's shape now, w / h */
 int pc_view_margin_now(void);
+/* Sharp at any shape (V4): the scale (internal resolution) is chosen from the view's height over the display's (vertical need); a wider
+ * picture also needs the view's width over the display's, or its columns are wider than its rows. This returns the height whose vertical
+ * need equals the larger of the two, so every caller of the scale rule gets both. pc_view_square 0 gives the height as given (settings key
+ * view_square). 4:3 is unchanged: its width need is 7% below its height need. */
+extern int pc_view_square;
+int pc_view_need_h(int view_w, int view_h, int display_w, int display_h);
 /* The game thread's live narrowing (what is set now); the renderer's copies travel in the stream and the present header. */
 int pc_view_n(void);
 /* The squeeze k = 1 - n: 1 at 4:3, 3/4 at 16:9. */
