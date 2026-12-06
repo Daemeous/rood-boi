@@ -21,8 +21,14 @@ function Fail([string]$Text) {
 }
 function Ask([string]$Question) {
     while ($true) {
-        $a = Read-Host "$Question [Y/N]"
-        if ([Console]::IsInputRedirected) { Write-Host $a }  # answers from a file: each question on its own line
+        if ([Console]::IsInputRedirected) {
+            # answers from a file: Read-Host would print the question without its answer or a line break
+            $a = [Console]::In.ReadLine()
+            if ($null -eq $a) { Fail "No answer to: $Question" }
+            Write-Host "$Question [Y/N]: $a"
+        } else {
+            $a = Read-Host "$Question [Y/N]"
+        }
         if ($a -match '^[Yy]') { return $true }
         if ($a -match '^[Nn]') { return $false }
     }
