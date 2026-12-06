@@ -43,8 +43,9 @@ enum vs_main_CdQueueState {
 typedef struct {
     short state;
     short priority;
-    vs_main_CdFile cdFile;
-    int asset; /* the disc file the read belongs to (a catalog id, asset_catalog.c); 0 on the PS1 */
+    int asset; /* the disc file the read is of (a catalog id, asset_catalog.c) */
+    int sector; /* the read's first sector, counted from the file's start */
+    int size;   /* bytes */
     void* vram;
 } vs_main_CdQueueSlot;
 

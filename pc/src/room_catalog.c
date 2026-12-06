@@ -50,7 +50,8 @@ static unsigned char* read_bytes(int lba, unsigned offset, unsigned size)
     int first = lba + (int)(offset / 2048);
     unsigned char* all = malloc((size_t)sectors * 2048 + 1);
     unsigned char* out = malloc(size ? size : 1);
-    if (!all || !out || (sectors && (first < 0 || !pc_asset_read(pc_asset_at(first, NULL), first, sectors * 2048, all)))) {
+    int sector, asset = first < 0 ? -1 : pc_asset_at(first, &sector);
+    if (!all || !out || (sectors && (asset < 0 || !pc_asset_read(asset, sector, sectors * 2048, all)))) {
         free(all);
         free(out);
         return NULL;

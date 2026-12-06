@@ -686,6 +686,15 @@ static const uint16_t* present_vram(void)
 }
 static int display_row_at __attribute__((section(".data.rood_host"))) = -1;
 static uint16_t display_row[1024] __attribute__((section(".bss.rood_host")));
+/* engine_host.c's reload scan reads the host's writable data for words that address the old engine library; these stores hold
+ * pixels (words of one picture side by side land anywhere, inside a big buffer of the library too), never a pointer. */
+extern int pc_movie_picture_holds(const void*);
+int pc_host_pixels_hold(const void* p)
+{
+    const char* c = p;
+    return (c >= (const char*)win_store && c < (const char*)(win_store + WIN_WORDS)) || (c >= (const char*)movie_vram && c < (const char*)(movie_vram + 1024 * 512))
+        || (c >= (const char*)display_row && c < (const char*)(display_row + 1024)) || pc_movie_picture_holds(p);
+}
 static uint16_t display_word(int y, int x)
 {
     y &= 511, x &= 1023;
@@ -1216,11 +1225,11 @@ int main(int argc, char** argv)
         return 1;
     }
     unsigned char header[2048];
-    if (!pc_asset_read(exe, pc_asset_first_sector(exe), sizeof header, header) || memcmp(header, "PS-X EXE", 8))
+    if (!pc_asset_read(exe, 0, sizeof header, header) || memcmp(header, "PS-X EXE", 8))
         return 1;
     /* The sound driver's LFO quirk (25AC.c pc_sound_lfo_quirk_load): 72 bytes of the executable's code, by file offset. */
     unsigned char lfo_sector[2048];
-    if (!pc_asset_read(exe, pc_asset_first_sector(exe) + 0x939C / 2048, sizeof lfo_sector, lfo_sector))
+    if (!pc_asset_read(exe, 0x939C / 2048, sizeof lfo_sector, lfo_sector))
         return 1;
     pc_sound_lfo_quirk_load(lfo_sector + 0x939C % 2048);
     pc_log(sizeof(void*) == 8

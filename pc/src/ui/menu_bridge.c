@@ -26,6 +26,7 @@
 #include "../../../pc/src/game/MENU/MAINMENU.PRG/58EC.h"
 #include "build/src/include/lbas.h"
 #include "ui_shell.h"
+extern const char* pc_asset_path(int id); /* asset_catalog.c */
 #include "../fast_travel.h"
 #include "../oracle.h"
 #include "../host_format.h"
@@ -126,8 +127,8 @@ static void mainmenu_wait(int resident)
     if (n >= (int)sizeof line)
         n = sizeof line - 1;
     if (slot >= _cdQueue && slot < _cdQueue + 32)
-        n += pc_format(line + n, (int)sizeof line - n, "its CD slot %d: state %d, priority %d, lba %d; ",
-            (int)(slot - _cdQueue), slot->state, slot->priority, slot->cdFile.lba);
+        n += pc_format(line + n, (int)sizeof line - n, "its CD slot %d: state %d, priority %d, file %s; ",
+            (int)(slot - _cdQueue), slot->state, slot->priority, pc_asset_path(slot->asset));
     else
         n += pc_format(line + n, (int)sizeof line - n, "its CD slot pointer is no queue slot; ");
     if (n >= (int)sizeof line)

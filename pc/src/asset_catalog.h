@@ -8,7 +8,8 @@ const char* pc_asset_path(int id);
 int pc_asset_first_sector(int id);
 int pc_asset_sectors(int id);                                /* the file's size in sectors (0: no such asset) */
 unsigned pc_asset_bytes(int id);                             /* the file's size in bytes (0: no such asset) */
-int pc_asset_read(int asset, int lba, unsigned int size, void* dest); /* `size` bytes from sector `lba`, across the assets that follow */
+int pc_asset_read(int asset, int sector, unsigned int size, void* dest); /* `size` bytes from sector `sector` of the file (past its end: the files that follow) */
+int pc_asset_after(int base, int sectors);                  /* the file that starts `sectors` sectors after file `base` starts (the executable's offset tables); -1: none starts there */
 unsigned char* pc_asset_load(const char* path, unsigned* size); /* a whole file by its path (malloc; NULL: not on the disc) */
 int pc_asset_source_present(void);                          /* file reads can be answered (the image opens, or the tree is there) */
 int pc_asset_stream_sector(int asset, int index, unsigned char* out); /* sector `index` of a stream asset, 2336 bytes from the subheader on (0: past its end) */

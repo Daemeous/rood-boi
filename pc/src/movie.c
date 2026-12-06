@@ -67,6 +67,8 @@ static struct {
 
 /* Not state: the picture the presenters read (a host copy of the shown RGB, taken after the renderer has finished the last one), and the hash it holds. */
 static unsigned char picture[WIDTH * HEIGHT * 3] __attribute__((section(".bss.rood_host")));
+/* engine_host.c's reload scan: the picture's bytes are pixels, never a pointer. */
+int pc_movie_picture_holds(const void* p) { return (const unsigned char*)p >= picture && (const unsigned char*)p < picture + sizeof picture; }
 static uint64_t picture_hash __attribute__((section(".data.rood_host"))) = 0;
 
 size_t pc_movie_work_size(void) { return sizeof(work_t); }

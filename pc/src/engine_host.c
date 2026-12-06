@@ -453,6 +453,7 @@ static const ElfW(Sym)* elf_symbol_at(const struct elf_symbols* e, uintptr_t add
     }
     return best;
 }
+extern int pc_host_pixels_hold(const void*) __attribute__((weak)); /* boot_runtime.c: the host's stores of pixels */
 struct scan {
     uintptr_t lo, hi, bias;
     struct elf_symbols library, host;
@@ -480,6 +481,8 @@ static int callback_scan(struct dl_phdr_info* info, size_t size, void* data)
                     && (const char*)p < (const char*)(scan + 1)))
                 continue;
             if (p >= (const uintptr_t*)rood_engine_slots && p < (const uintptr_t*)(rood_engine_slots + rood_engine_slot_count))
+                continue;
+            if (pc_host_pixels_hold && pc_host_pixels_hold(p))
                 continue;
             if (++scan->candidates > 4096)
                 return 1; /* raw data, not pointers: enough */

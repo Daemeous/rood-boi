@@ -48,6 +48,11 @@ int pc_asset_find(const char* path)
 
 const char* pc_asset_path(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].path : NULL; }
 int pc_asset_first_sector(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].lba : -1; }
+int pc_asset_after(int base, int sectors)
+{
+    int offset, id = base >= 0 && base < pc_asset_count ? pc_asset_at(pc_assets[base].lba + sectors, &offset) : -1;
+    return id >= 0 && offset == 0 ? id : -1;
+}
 int pc_asset_sectors(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].sectors : 0; }
 unsigned pc_asset_bytes(int id) { return id >= 0 && id < pc_asset_count ? pc_assets[id].bytes : 0; }
 
@@ -124,10 +129,11 @@ static int read_file(int lba, unsigned char* out, unsigned n)
 
 /* Read `size` bytes from sector `lba` (inside asset `asset`) into `dest`, across the assets that follow it (the main menu's read
  * takes MAINMENU.PRG and the background after it). The one reader of files; where the bytes come from is its business. */
-int pc_asset_read(int asset, int lba, unsigned int size, void* dest)
+int pc_asset_read(int asset, int sector, unsigned int size, void* dest)
 {
-    if (lba < 0)
-        pc_unimplemented("negative disc LBA");
+    if (asset < 0 || asset >= pc_asset_count || sector < 0)
+        pc_unimplemented("a read names no file or a negative sector");
+    int lba = pc_assets[asset].lba + sector;
     fprintf(stderr, "[disc] %s LBA %d, %u bytes -> %p (%s)\n", pc_asset_path(asset) ? pc_asset_path(asset) : "?", lba, size, dest,
         source() == FROM_FILES ? "extracted files" : source() == CHECK ? "image, checked against the files" : "image");
     FILE* image = NULL;
@@ -172,7 +178,7 @@ unsigned char* pc_asset_load(const char* path, unsigned* size)
         return NULL;
     unsigned bytes = pc_assets[id].bytes;
     unsigned char* data = malloc(bytes ? bytes : 1);
-    if (!data || !pc_asset_read(id, pc_assets[id].lba, bytes, data)) {
+    if (!data || !pc_asset_read(id, 0, bytes, data)) {
         free(data);
         return NULL;
     }

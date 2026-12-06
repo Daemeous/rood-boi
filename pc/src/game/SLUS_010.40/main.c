@@ -12,7 +12,7 @@
 #include "build/src/include/lbas.h"
 #include "build/src/include/asset_ids.h"
 extern int pc_asset_at(int lba, int* offset); /* asset_catalog.c */
-extern int pc_asset_first_sector(int asset);
+extern int pc_asset_after(int base, int sectors);
 extern void pc_xa_attenuation(const unsigned char atv[4]); /* xa_audio.c: CD(L)->L, CD(L)->R, CD(R)->R, CD(R)->L */
 extern void pc_xa_stream_start(int asset);
 extern void pc_xa_stream_stop(void);
@@ -9313,9 +9313,9 @@ void vs_main_initHeap(vs_main_HeapHeader* node, u_int value)
 }
 
 /* A read of the catalog's file: synchronous (nothing is waited for), after an overlay file's statics restart. */
-static int _diskInitRead(int sector, u_int bytes, void* vram, int asset)
+static int _diskInitRead(int asset, int sector, u_int bytes, void* vram)
 {
-    extern int pc_asset_read(int asset, int lba, unsigned int size, void* dest); /* asset_catalog.c */
+    extern int pc_asset_read(int asset, int sector, unsigned int size, void* dest); /* asset_catalog.c */
     extern int pc_overlay_modules_loaded(int);
     /* An overlay file's code and data are native: its load restarts its statics, as its image's do on the PS1, and
      * reads nothing (only the main menu's file does: its background). */
@@ -9353,7 +9353,7 @@ static void vs_content_updateDiscCommands(void)
 
 int vs_main_diskLoadAsset(int asset, int bytes, void* vram)
 {
-    return _diskInitRead(pc_asset_first_sector(asset), bytes, vram, asset);
+    return _diskInitRead(asset, 0, bytes, vram);
 }
 
 /* Plays a stream asset of the disc (the ending's ENDING.XA) through the CD mixer, `volume` the game's disc volume word. */
@@ -9389,16 +9389,16 @@ static void _initCdQueue(void)
     *(int*)&_cdQueueCount = 0;
 }
 
-static vs_main_CdQueueSlot* _allocateCdQueueSlot(int asset, int lba, int size)
+static vs_main_CdQueueSlot* _allocateCdQueueSlot(int asset, int sector, int size)
 {
     int i;
 
     for (i = 0; i < 32; ++i) {
         if (_cdQueue[i].state == vs_main_CdQueueStateFree) {
             _cdQueue[i].state = vs_main_CdQueueStateAllocated;
-            _cdQueue[i].cdFile.lba = lba;
-            _cdQueue[i].cdFile.size = size;
             _cdQueue[i].asset = asset;
+            _cdQueue[i].sector = sector;
+            _cdQueue[i].size = size;
             return &_cdQueue[i];
         }
     }
@@ -9408,17 +9408,16 @@ static vs_main_CdQueueSlot* _allocateCdQueueSlot(int asset, int lba, int size)
 /* A file the game's tables name: a catalog id (asset_ids.h) and the bytes to read from its start. */
 vs_main_CdQueueSlot* vs_main_allocateAssetSlot(int asset, int size)
 {
-    return _allocateCdQueueSlot(asset, pc_asset_first_sector(asset), size);
+    return _allocateCdQueueSlot(asset, 0, size);
 }
 
 /* The file that starts `sectors` sectors after file `base`'s first sector: the executable's offset tables (a weapon's, a shape's, a
  * texture's, a sequence's file) count sectors from the first file of their kind. */
 int vs_main_assetAfter(int base, int sectors)
 {
-    int offset;
-    int asset = pc_asset_at(pc_asset_first_sector(base) + sectors, &offset);
+    int asset = pc_asset_after(base, sectors);
 
-    if (asset < 0 || offset != 0) {
+    if (asset < 0) {
         pc_unimplemented("an offset table names a sector that starts no disc file");
     }
     return asset;
@@ -9432,7 +9431,10 @@ vs_main_CdQueueSlot* vs_main_allocateAssetFileSlot(vs_main_AssetFile const* file
 /* A file a disc's own data names by sector (a zone's MPD and ZUD tables, the room's background): the asset it starts. */
 vs_main_CdQueueSlot* vs_main_allocateSectorSlot(vs_main_CdFile const* file)
 {
-    return _allocateCdQueueSlot(pc_asset_at(file->lba, NULL), file->lba, file->size);
+    int sector;
+    int asset = pc_asset_at(file->lba, &sector);
+
+    return _allocateCdQueueSlot(asset, sector, file->size);
 }
 
 void vs_main_freeCdQueueSlot(vs_main_CdQueueSlot* slot)
@@ -9449,7 +9451,7 @@ void vs_main_freeCdQueueSlot(vs_main_CdQueueSlot* slot)
  * first come first served, one read a pass (a priority enqueue goes to the front). */
 static void _loadNow(vs_main_CdQueueSlot* slot)
 {
-    _diskInitRead(slot->cdFile.lba, slot->cdFile.size, slot->vram, slot->asset);
+    _diskInitRead(slot->asset, slot->sector, slot->size, slot->vram);
     slot->state = vs_main_CdQueueStateLoaded;
 }
 
@@ -9494,7 +9496,7 @@ static void _processCdQueue(void)
         for (i = 0; i < 32; ++i, ++slot) {
             if (slot->state == vs_main_CdQueueStateEnqueued) {
                 if (slot->priority == 0) {
-                    _diskInitRead(slot->cdFile.lba, slot->cdFile.size, slot->vram, slot->asset);
+                    _diskInitRead(slot->asset, slot->sector, slot->size, slot->vram);
                     --_cdQueueCount.queued;
                     if (pc_load_frames <= 1) {
                         slot->state = vs_main_CdQueueStateLoaded;
@@ -9527,7 +9529,7 @@ int pc_cd_queue_load(vs_main_CdQueueSlot* slot)
     if (slot == NULL || slot->state != vs_main_CdQueueStateEnqueued || slot->priority != 0) {
         return 0;
     }
-    _diskInitRead(slot->cdFile.lba, slot->cdFile.size, slot->vram, slot->asset);
+    _diskInitRead(slot->asset, slot->sector, slot->size, slot->vram);
     --_cdQueueCount.queued;
     slot->state = vs_main_CdQueueStateLoaded;
     return 1;

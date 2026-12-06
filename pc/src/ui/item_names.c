@@ -124,7 +124,8 @@ int pc_ui_disc_read_sectors(unsigned lba, unsigned bytes, unsigned char** out)
     unsigned char* data;
     if (!bytes || !pc_asset_source_present() || !(data = malloc(bytes)))
         return 0;
-    if (!pc_asset_read(pc_asset_at((int)lba, NULL), (int)lba, bytes, data)) {
+    int sector, asset = pc_asset_at((int)lba, &sector);
+    if (asset < 0 || !pc_asset_read(asset, sector, bytes, data)) {
         free(data);
         return 0;
     }
