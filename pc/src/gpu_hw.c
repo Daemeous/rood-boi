@@ -35,6 +35,7 @@ extern void pc_ui_bubbles_frame(void) __attribute__((weak));
 #include "material_detail.h" /* material detail: its tile atlas (Vulkan) */
 #include "frame_cost.h" /* ROOD_PERF sections */
 #include "hw_meter.h" /* ROOD_HW_METER: the hooks counted (T1 plan R0) */
+#include "upload_mode.h"
 #include "renderer_rq.h" /* the read-backs reply with their pixels */
 #include "renderer_frame_state.h"
 #include "hw_registry.h" /* the producer-owned registrations of a table */
@@ -787,6 +788,24 @@ static void own_apply(void);
 /* The renderer's VRAM (T5 S2): the texture memory, the one image of it: what the stream's commands (upload, fill, copy: each applied at its event) and the read-backs have made, and
  * nothing else. The sampled copy, the UI text and upscale lookups and the replays' undo read this array; the game keeps no image of its own. */
 static uint16_t rvram[1024 * 512];
+/* The command-menu dim transforms room CLUT slots 0 through 2. Record their
+ * channel sums for replay, excluding unrelated actor and effect palettes in
+ * the same upload. */
+static float palette_sum[3];
+static int upload_mode, room_dim_upload;
+static void palette_measure(int x, int y, int w, int h)
+{
+    if (x + w <= 768 || x >= 1024 || y + h <= 224 || y >= 227)
+        return;
+    unsigned long long sum[3] = { 0, 0, 0 };
+    for (int row = 224; row < 227; row++)
+        for (int col = 768; col < 1024; col++) {
+            unsigned v = rvram[(size_t)row * 1024 + (size_t)col];
+            sum[0] += v & 31, sum[1] += v >> 5 & 31, sum[2] += v >> 10 & 31;
+        }
+    for (int c = 0; c < 3; c++)
+        palette_sum[c] = (float)sum[c];
+}
 static pc_tex_versions rvram_versions; /* what changed where, per 64 x 16 cell (tex_provider.h): the renderer's copy's handles' versions */
 /* The renderer's VRAM with its versions (the native-VRAM comparison has none: nothing is cached on versions then). */
 static pc_tex_view renderer_view(void)
@@ -4164,6 +4183,9 @@ void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels)
         return;
     if (!refill_targets)
         rvram_put(x, y, w, h, pixels); /* the stream's upload event */
+    palette_measure(x, y, w, h);
+    if (upload_mode == PC_UPLOAD_ROOM_DIM)
+        room_dim_upload = 1;
     flush();
     overlay_bake_rect(x, y, x + w, y + h);
     if (ms_scope == target_fbo)
@@ -5591,6 +5613,8 @@ typedef struct {
     res_bind binds[MAX_BINDS];
     float r[3][3], t[3], h, ofx, ofy;
     int widescreen, valid;
+    float palette[3]; /* palette_sum when it was recorded */
+    int room_dim; /* the game advanced its room palette transform */
     float fade, fade_rect[4]; /* a screen fade's amount (0..1; record_fade) and where it covers */
     int fade_triangles; /* the triangles of the fade quads among the frame's (a frame of nothing else draws only the fade: the title's 64 tiles) */
     int menu_model; /* the modern menu's Ashley model view (pc_hw_frame_menu_model) */
@@ -5643,7 +5667,6 @@ static void draw_compressed_rect(int x, int y, int w, int h, const int* screen)
  * like other 2D instead of 1:1; 2, a picture loaded into a frame buffer
  * before it is shown (the title's background), drawn compressed at the
  * first present that shows it (widescreen_picture). */
-static int upload_mode;
 void pc_hw_upload_mode(int mode) { PC_HW_METER(upload_mode); upload_mode = mode; }
 static int widescreen_screen_upload(int x, int y, int w, int h)
 {
@@ -5764,7 +5787,7 @@ static void record_fade(float amount, const float rect[4])
 }
 static float present_fade, present_fade_rect[4]; /* the shown picture's (hw_target) */
 static float fade_image; /* interp_ui_fades: the fade of the image being presented where it is not present_fade (the RPC and the header read present_fade: the game frame's) */
-static int fade_image_on;
+static int fade_image_on, fade_picture;
 /* The modern menu's Ashley model view (ui/ashley_bridge.c): the frame just
  * drawn (its ordering table) is the menu's model alone over a flat 2D tile,
  * the world frozen and not drawn. Tagged per frame, so what a present shows
@@ -5811,6 +5834,12 @@ int pc_hw_present_fade_now(float* fade, float rect[4])
     *fade = fade_image_on ? fade_image : present_fade;
     memcpy(rect, present_fade_rect, sizeof present_fade_rect);
     return 1;
+}
+/* A retained picture has no world/UI layering for this fade: the step
+ * applies equally to the picture's uploaded and rasterized pixels. */
+int pc_hw_present_fade_picture(void)
+{
+    return fade_picture;
 }
 /* The shown picture's screen fade (0: none) and where it lands (u0, v0, u1, v1 of the display area). */
 float pc_hw_present_fade(float rect[4])
@@ -6067,6 +6096,9 @@ static int recording_camera(const recording* rec, float r[3][3], float t[3], flo
  * (uploads, copies) makes it unusable; group keyed triangles by surface. */
 static void finish_recording(recording* rec)
 {
+    memcpy(rec->palette, palette_sum, sizeof rec->palette);
+    rec->room_dim = room_dim_upload;
+    room_dim_upload = 0;
     rec->valid = !rec->overflow && rec->op_count > 0;
     /* A write matters when it lands on what this frame already drew (it is
      * then part of the picture the replay cannot redraw); tiny ones (sync
@@ -6462,6 +6494,14 @@ static void replay_frame(const recording* a, const recording* b, float t)
     int occlusion_was = occlusion_on, surface_was = surface_valid, occlusion_rect_was[4];
     memcpy(occlusion_rect_was, occlusion_rect, sizeof occlusion_rect_was);
     occlusion_on = surface_valid = 0;
+    if (r_fades && b->room_dim) {
+        float gain[3];
+        for (int c = 0; c < 3; c++) {
+            float ratio = a->palette[c] > 0 && b->palette[c] > 0 ? a->palette[c] / b->palette[c] : 1.0f;
+            gain[c] = 1.0f + (ratio - 1.0f) * (1.0f - t);
+        }
+        render_gain(gain);
+    }
     for (int o = 0; o < b->op_count; o++) {
         const recorded_op* op = &b->ops[o];
         if (op->fill == 2 || op->fill == 3) {
@@ -6603,6 +6643,7 @@ static void replay_frame(const recording* a, const recording* b, float t)
         upload_bands(restore);
     }
     tex_restore();
+    render_gain(NULL);
     occlusion_on = occlusion_was;
     surface_valid = surface_was;
     memcpy(occlusion_rect, occlusion_rect_was, sizeof occlusion_rect);
@@ -7020,7 +7061,7 @@ void pc_hw_skip_present_now(unsigned vsync)
 }
 static GLuint hw_target(void)
 {
-    fade_image_on = 0;
+    fade_image_on = fade_picture = 0;
     if (photo_restored || photo_preparing)
         return presenting_replay ? replay.color : target_texture;
     overlay_update(); /* (for this view: whether the next frame's text is held back) */
@@ -7038,6 +7079,8 @@ static GLuint hw_target(void)
     memcpy(present_fade_rect, recordings[newest].fade_rect, sizeof present_fade_rect);
     present_menu_model = recordings[newest].menu_model;
     present_world = recordings[newest].triangle_count > 0;
+    fade_picture = present_fade > 0 && present_world &&
+        recordings[newest].triangle_count == recordings[newest].fade_triangles;
     if (redraw_shown) { /* pc_hw_redraw_present */
         shown_rect[0] = redraw_origin[0], shown_rect[1] = redraw_origin[1];
         presenting_replay = 1;
@@ -7062,7 +7105,7 @@ static GLuint hw_target(void)
     /* A screen fade at the image's own moment (interp_ui_fades): a frame that draws nothing but the fade quad (the title's 64 tiles over a
      * picture it no longer redraws, which accumulates in the target) shows the fade's step by its fraction of the game frame: the grade pass
      * takes `t` of the tile's amount (t = 1 is today's picture), so the picture falls a step over the game frame and not once at its start. */
-    if (r_fades && !cut && b->fade != 0 && b->triangle_count <= b->fade_triangles && interval >= 1 && interval <= 8
+    if (r_fades && !cut && fade_picture && interval >= 1 && interval <= 8
         && (interval >= 2 || (pc_window_display_images && pc_window_display_images() > 1))) {
         float t = ((float)(vsync - arrival[newest]) + pc_present_phase) / (float)interval;
         fade_image = b->fade * (t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t), fade_image_on = 1;

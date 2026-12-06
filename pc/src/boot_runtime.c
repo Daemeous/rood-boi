@@ -1768,7 +1768,7 @@ extern int pc_hw_suppress __attribute__((weak)); /* gpu_hw.c: the packet is left
 extern int pc_frame_drawing_hidden __attribute__((weak)); /* draw_items.c */
 extern int pc_frame_drawing_anchor __attribute__((weak)), pc_frame_drawing_opacity __attribute__((weak));
 extern int pc_frame_immediate_anchor __attribute__((weak)); /* draw_items.c: the hold on what DrawPrim draws at once */
-extern int pc_frame_drawing_fade[5] __attribute__((weak));
+extern float pc_frame_drawing_fade[5] __attribute__((weak));
 extern int pc_frame_drawing_screen __attribute__((weak));
 extern const float* pc_frame_drawing_span __attribute__((weak));
 extern const float* pc_frame_drawing_wire __attribute__((weak));
@@ -2063,7 +2063,7 @@ static void draw_packet(void* data, int chain)
             if (&pc_frame_drawing_screen && pc_frame_drawing_screen)
                 single.screen = 1;
             if (&pc_frame_drawing_fade && pc_frame_drawing_fade[4])
-                single.has_fade = 1, single.fade_y[0] = (short)pc_frame_drawing_fade[0], single.fade_y[1] = (short)pc_frame_drawing_fade[1],
+                single.has_fade = 1, single.fade_y[0] = pc_frame_drawing_fade[0], single.fade_y[1] = pc_frame_drawing_fade[1],
                     single.fade_a[0] = (unsigned char)pc_frame_drawing_fade[2], single.fade_a[1] = (unsigned char)pc_frame_drawing_fade[3];
             if (&pc_frame_drawing_span && pc_frame_drawing_span)
                 single.has_span = 1, memcpy(single.span_shape, pc_frame_drawing_span, sizeof single.span_shape);

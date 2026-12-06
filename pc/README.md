@@ -1726,17 +1726,24 @@ covered the screen and the two cover frames are shown, its waits (the zone and r
 drain: 15 to 30 vblanks, 0.3 to 0.6 s) are not slept in auto and it ends at the new room's first frame; past `load_screen_delay`
 the waits are real vblanks again (no picture over a room change). Each skipped wait runs the field's sound, so a recording of a room change is the same bytes as the original's waits; with an audio device (its own thread, by the clock) the waits under the old music's fade-out stay real vblanks (none on the disc's rooms: the zone file is ready at once). Test: `pc/tests/room_load_smoke.py`.
 
-**Text box fade (`menu_gradient smooth | original`, default smooth).** The battle's
-text boxes (the scene message "No target in range!" / "This command cannot be used
-when Silenced." with its CAUTION header, and the other bands across the top or bottom
-of the screen drawn by `func_800CD158`: the name window's, a talk box's) end in a fade of
-the frame to black: up to 16 one-line copies of the screen, each one step darker. At a
-higher internal resolution each step is a hard band. `smooth` draws the same lines whole
-over a black tile and runs their opacity down them as one ramp (`pc_frame_fade`, one
-value to a vertex): the same start, end and extent, no steps. `original` is the game's
-steps as they were. Needs 2D at an opacity (`opacity_2d`, the hardware renderer): the
-null renderer and `opacity_2d 0` draw the steps. Dev tools panel (Graphics), settings
-RPC (`menu_gradient`). Test: `pc/tests/menu_gradient_smoke.py`.
+**Text boxes' band and header (`info_box_*`).** The battle's text boxes (the scene message "No target in
+range!" / "This command cannot be used when Silenced." with its CAUTION header, the other bands across the top
+or bottom of the screen: the name window's, a talk box's, and a menu's INFORMATION box) are one box layout,
+made by `pc_info_box_emit` (`pc/src/battle_helpers.c`) from the game's record of the box (which edge, how far it
+has grown, its lines, its header): the band is black over the picture, solid past a feather of 4 to 16 game lines
+whose opacity runs from the near stop to the far stop as one ramp (`pc_frame_fade`, now at a fraction of a line:
+the renderer gives each vertex its own line's opacity, so the ramp is smooth in the pixels it is drawn in), at the
+fractional edge the box has at the image (the classic Lua's phase lists, `M.at.text_band`, no longer round it);
+it covers the view (`PC_ANCHOR_COVER`), `info_box_cover` game pixels past the screen's sides, not a 320-wide screen
+copy in two texture pages. The header is a sprite at the viewport's left edge plus `info_box_inset`, its top
+`info_box_header_dy` from the box's settled top, the text's first line `info_box_body_dy` from the same top, and a menu's
+information text starts `info_box_body_indent` past the inset (the box is given back as the game had it); the
+horizontal offsets are the same in output pixels in every aspect mode (a stretched window's game pixel is not square:
+`pc_info_box_pixel_ratio`). Game pixels are the viewport's height / 240, whatever its
+shape. Look values (settings, Dev tools panel Graphics, RPC): `info_box_feather_min`, `info_box_feather_max`,
+`info_box_alpha_near`, `info_box_alpha_far`, `info_box_cover`, `info_box_inset`, `info_box_body_indent`,
+`info_box_header_dy`, `info_box_body_dy`. The game's scanline band, the screen-copy ramp and `menu_gradient` are gone. Needs 2D at an
+opacity (`opacity_2d`, the hardware renderer): without it the band is solid. Test: `pc/tests/info_box_smoke.py`.
 
 **Menu edges (`menu_edges 0 | 1`, default 1).** In 4:3 every piece of a classic menu is pinned to a
 screen edge: the rows of the right-hand column end at the right edge, the pointing hand sits beside

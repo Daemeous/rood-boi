@@ -98,7 +98,7 @@ typedef struct {
     unsigned short before;    /* PC_ITEM_BEFORE: likewise */
     unsigned char anchor;     /* PC_ITEM_ANCHORED: PC_ANCHOR_* (gpu_hw.c), 0x20 set when exact */
     unsigned short opacity;   /* PC_ITEM_OPACITY */
-    short fade_y[2];          /* PC_ITEM_FADE: the two screen lines (draw coordinates) the opacity is given at */
+    float fade_y[2];          /* PC_ITEM_FADE: the two screen lines (draw coordinates, fractions of a pixel too) the opacity is given at */
     unsigned char fade_a[2];  /* PC_ITEM_FADE: the opacity (0..255) at each; past them the nearer one's */
     int anchor_span;          /* the items in the range that set `anchor` (the innermost range wins) */
     float sub[3];             /* a phase list's item (has_sub): where it lies past the whole pixels of its corners, in game pixels: x, the top's y, the bottom's y */
@@ -312,7 +312,7 @@ void pc_frame_anchor_markers(const void* start, const void* end, int anchor);
 /* Items [first, end) drawn with an opacity that runs down the screen: `a0` (0..255) at line `y0`, `a1` at line `y1`, linearly between
  * and the nearer one's beyond, by each vertex's own line (a menu list's end rows fading out: setting menu_fade). Over the item's own
  * opacity. The hardware path's 2D opacity (draw_items.h pc_frame_opacity), one value to a vertex. */
-void pc_frame_fade(int first, int end, int y0, int a0, int y1, int a1);
+void pc_frame_fade(int first, int end, float y0, int a0, float y1, int a1);
 /* The same over the items' own extent: `a0` at the topmost line any of them covers, `a1` at the lowest. */
 void pc_frame_fade_extent(int first, int end, int a0, int a1);
 /* Items [first, end) drawn at `opacity` (16.16, 0x10000 opaque): a faded text box's glyphs. */

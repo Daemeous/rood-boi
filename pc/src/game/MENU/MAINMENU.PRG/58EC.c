@@ -2028,6 +2028,9 @@ static void _renderMenuItem(vs_battle_menuItem_t* menuItem)
 void vs_mainMenu_renderScreen(void)
 {
     int fadeStep = vs_mainMenu_backgroundFadeStep;
+#ifdef ROOD_PC
+    int previousFadeStep = fadeStep;
+#endif
 
     if (_itemsText != NULL) {
         vs_mainMenu_renderItemsList();
@@ -2050,20 +2053,21 @@ void vs_mainMenu_renderScreen(void)
 
     vs_mainMenu_backgroundFadeStep = fadeStep;
 
-    if (fadeStep != 0) {
 #ifdef ROOD_PC
-        /* PC_CLASSIC (classic_hook.h): the background, from its fade step and its slot.
-         */
+    if (fadeStep != 0 || previousFadeStep != 0) {
         pc_classic_menu_background pcBackground = { fadeStep, _backgroundBrightness,
             _backgroundOtOffset, vs_main_frameBuf, -1, -1 };
         _plainFadeLevels(fadeStep, &pcBackground.dim, &pcBackground.open);
-        PC_CLASSIC(PC_CLASSIC_SITE_MENU_BACKGROUND, &pcBackground, 0, 0,
-            _renderBackground(fadeStep));
+        PC_CLASSIC(PC_CLASSIC_SITE_MENU_BACKGROUND, &pcBackground, 0, 0, {
+            if (fadeStep != 0)
+                _renderBackground(fadeStep);
+        });
         _coverViewBehindPicture(fadeStep);
+    }
 #else
+    if (fadeStep != 0)
         _renderBackground(fadeStep);
 #endif
-    }
 
     if (vs_battle_shortcutInvoked == 0) {
         _renderMenuCommand();

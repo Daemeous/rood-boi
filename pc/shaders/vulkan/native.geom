@@ -264,6 +264,13 @@ void main() {
             col[i] = clamp(c + u.tint.xyz, 0.0, 255.0);
         }
     }
+    // The room dim changes the texture palettes at x=768 in CLUT slots 0–2.
+    uint clut_row = (clut >> 6) & 511u;
+    if (u.gain.xyz != vec3(1.0) && (pcode & 5u) == 4u && ((tpage >> 7) & 3u) < 2u
+        && clut_row >= 224u && clut_row < 227u && (clut & 63u) >= 48u) {
+        for (int i = 0; i < 4; i++)
+            col[i] = clamp(col[i] * u.gain.xyz, 0.0, 255.0);
+    }
     // View-space normal facing the camera, as gpu_hw.c reconstructs it.
     n = u.normal_matrix * g_normal[0];
     float length_ = length(n);

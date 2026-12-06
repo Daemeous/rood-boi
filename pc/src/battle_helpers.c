@@ -173,6 +173,96 @@ int vs_battle_ft4Item(unsigned* ot, int raw, int semi, int tpage, int clut, int 
     }
     return place(ot, cursor, first);
 }
+/* ---- The text boxes' band and header (INFORMATION, CAUTION, CHECK, the scene messages) ----
+ * One record, one layout: the band, its fading edge and the header are made here from it, by the viewport and the look's numbers
+ * (project_settings.cpp info_box_*), not by 320 game pixels of a screen copy. func_800CD158 (the game's tick) and the classic Lua's
+ * phase lists (hud_bridge.c band_packets, at a fraction of a game pixel) both come to pc_info_box_emit.
+ *
+ * The band is black over the picture: solid from the box's far edge to the screen's, and past the feather (a ramp of opacity from
+ * the near stop at the feather's start to the far stop at its end, each vertex's own line by the renderer, so the ramp is smooth in the
+ * pixels it is drawn in and its edge a fraction of a line where the edge is). It covers the view (PC_ANCHOR_COVER) whatever its shape:
+ * `cover` game pixels past the screen's sides. The header is a sprite at the viewport's left edge + `inset` (PC_ANCHOR_LEFT_EDGE), its top
+ * `header_dy` from the feather's far end. */
+extern float pc_info_box_feather_min, pc_info_box_feather_max, pc_info_box_alpha_near, pc_info_box_alpha_far, pc_info_box_cover,
+    pc_info_box_inset, pc_info_box_body_indent, pc_info_box_header_dy, pc_info_box_body_dy;
+extern float pc_info_box_pixel_ratio(void);
+enum { INFO_ANCHOR_LEFT_EDGE = 0x11, INFO_ANCHOR_COVER = 0x15 };
+static float info_box_fraction;
+static int info_floor(float v) { int i = (int)v; return (float)i > v ? i - 1 : i; }
+static int info_round(float v) { return info_floor(v + 0.5f); }
+/* The fraction of a game pixel the edge the next pc_info_box_emit is given (its whole pixels) lies past (0 for the game's own tick). */
+void pc_info_box_set_fraction(float fraction) { info_box_fraction = fraction < 0.0f ? 0.0f : fraction > 0.999f ? 0.999f : fraction; }
+/* The text's left origin of a menu's information box (the game's xIndent, `was`), from the layout: the header's inset and the body's indent. */
+int pc_info_box_body_x(int was)
+{
+    (void)was;
+    return info_round((pc_info_box_inset + pc_info_box_body_indent) / pc_info_box_pixel_ratio());
+}
+/* The box's settled top (game pixels: the text's `lines` and the frame's margin up from the screen's bottom): the layout's one origin. */
+static float info_box_top(int lines) { return 240.0f - ((float)lines * 13.0f + 4.0f); }
+/* The first line of a bottom box's text (the game's yIndent, `was`), from the layout: the settled top and the body's offset. */
+int pc_info_box_body_y(int was, int lines, int top)
+{
+    return top ? was : info_round(info_box_top(lines) + pc_info_box_body_dy);
+}
+/* A black quad over the screen's width from line `top` to `bottom` (game pixels, fractions kept), solid or with its opacity running
+ * from `a0` (0..1) at `y0` to `a1` at `y1`. */
+static void info_box_quad(unsigned* ot, float top, float bottom, int ramp, float y0, float a0, float y1, float a1)
+{
+    unsigned* cursor = cursor_get();
+    int first = pc_frame_count();
+    float x0 = -pc_info_box_cover, x1 = 320.0f + pc_info_box_cover;
+    if (bottom - top < 0.001f)
+        return; /* (nothing to draw: no item, no marker) */
+    pc_item* it = pc_frame_add(PC_ITEM_POLY, 0);
+    if (it) {
+        int y_top = info_floor(top), y_bottom = info_floor(bottom);
+        it->verts = 4, it->flags = 0, it->mode = PC_ITEM_INHERIT;
+        it->x[0] = it->x[2] = (short)info_round(x0), it->x[1] = it->x[3] = (short)info_round(x1);
+        it->y[0] = it->y[1] = (short)y_top, it->y[2] = it->y[3] = (short)y_bottom;
+        it->has_sub = 1, it->sub[0] = 0.0f, it->sub[1] = top - (float)y_top, it->sub[2] = bottom - (float)y_bottom;
+    }
+    place(ot, cursor, first);
+    if (ramp)
+        pc_frame_fade(first, pc_frame_count(), y0, info_round(a0 * 255.0f), y1, info_round(a1 * 255.0f));
+    pc_frame_anchor(first, pc_frame_count(), INFO_ANCHOR_COVER);
+}
+/* The band of a box at `ot`: `top` (it grows from the screen's top), `edge` (the rows it has grown, a whole number and the fraction set by
+ * pc_info_box_set_fraction), `lines` (the text's); with `header` the settled box's header sprite (`header_wh`, `header_uv` its size and
+ * texels and CLUT words), held to the viewport's left edge when `header_left`. */
+void pc_info_box_emit(unsigned* ot, int top, int edge, int lines, int header, int header_wh, int header_uv, int header_left)
+{
+    float grown = (float)edge + info_box_fraction, screen = 240.0f;
+    float feather = (float)lines * 13.0f + 4.0f - grown, big = pc_info_box_cover;
+    float boundary, far_end;
+    info_box_fraction = 0.0f; /* (given for this call alone) */
+    feather = feather < pc_info_box_feather_min ? pc_info_box_feather_min : feather > pc_info_box_feather_max ? pc_info_box_feather_max : feather;
+    if (grown < 0.0f)
+        grown = 0.0f;
+    if (top) { /* the near edge is the box's: the feather runs up from it, solid past it to the screen's top */
+        boundary = grown + 1.0f, far_end = boundary - feather;
+        info_box_quad(ot, far_end, boundary, 1, boundary, pc_info_box_alpha_near, far_end, pc_info_box_alpha_far);
+        info_box_quad(ot, -big, far_end, 0, 0, 0, 0, 0);
+    } else {
+        boundary = screen - grown, far_end = boundary + feather;
+        info_box_quad(ot, boundary, far_end, 1, boundary, pc_info_box_alpha_near, far_end, pc_info_box_alpha_far);
+        info_box_quad(ot, far_end, screen + big, 0, 0, 0, 0, 0);
+        if (header) {
+            int first = pc_frame_count(), y = info_round(info_box_top(lines) + pc_info_box_header_dy);
+            float x = pc_info_box_inset / pc_info_box_pixel_ratio(); /* (the same in output pixels in every aspect mode: the fraction rides the item) */
+            int whole = info_floor(x);
+            vs_battle_spriteItem(NULL, 0x80, (y << 16) | (whole & 0xffff), header_wh, (int)0xE100000C, header_uv);
+            for (int i = first; i < pc_frame_count(); i++) {
+                pc_item* it = pc_frame_item(i);
+                if (it)
+                    it->has_sub = 1, it->sub[0] = x - (float)whole, it->sub[1] = it->sub[2] = 0.0f;
+            }
+            if (header_left)
+                pc_frame_anchor(first, pc_frame_count(), INFO_ANCHOR_LEFT_EDGE);
+        }
+    }
+}
+
 /* The room's sky (draw_items.h pc_sky_*): one item, placed where the sky's packets were linked: the ordering table's far slot. */
 static unsigned* sky_slot(void) { return (unsigned*)((char*)vs_scratch.unk4 + 0x1FFC); }
 /* The weather's sparkles (draw_items.h pc_weather_*): staged one at a time, then one item placed at `ot`. */

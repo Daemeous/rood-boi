@@ -1152,7 +1152,7 @@ M.at.text_band = function(a, b, t)
   if a.box ~= b.box or a.top ~= b.top or a.edge == b.edge then return nil end
   local e = at_band
   e.box, e.top, e.lines, e.settled, e.icon = a.box, a.top, a.lines, a.settled, a.icon
-  e.edge = round(a.edge + (b.edge - a.edge) * t)
+  e.edge = a.edge + (b.edge - a.edge) * t -- (a fraction of a row: the feather's edge is drawn there)
   return e
 end
 
@@ -1176,14 +1176,15 @@ end
 local function lerp(c0, c1, brightness, f) -- (_lerpColor: each of a colour word's three bytes)
   local out = 0
   for shift = 16, 0, -8 do
-    out = (out << 8) + ((((c0 >> shift) & 255) * (8 - f) + ((c1 >> shift) & 255) * f) * brightness >> 10)
+    local channel = ((c0 >> shift) & 255) * (8 - f) + ((c1 >> shift) & 255) * f
+    out = (out << 8) + math.floor(channel * brightness / 1024)
   end
   return out
 end
 M.draw.target_row = function(e, d)
   local r = look.target_row
   local p, n, plate, sh = r.place, r.name, r.plate, r.shadow
-  local step, bank = e.selected and plate.steps or e.fade, e.bank * plate.steps
+  local step, bank = e.fade_step or (e.selected and plate.steps or e.fade), e.bank * plate.steps
   if bank > plate.steps or step < 0 or step > plate.steps then return end
   local near = lerp(r.near[1], r.near[2], plate.brightness, bank)
   local far = lerp(r.far[1], r.far[2], plate.brightness, bank)
@@ -1195,6 +1196,18 @@ M.draw.target_row = function(e, d)
   if p.anchor == "edges" then d.anchor(widescreen() and (left and "left" or "right") or "game") else d.anchor(anch(p.anchor)) end
   d.plate(x, y, plate.w, plate.h, left_c, right_c, x + sh.dx - wider, y + sh.dy, plate.w + wider, plate.h)
   d.text_raw(e.text, x + (left and n.left or n.right), y + n.dy, e.selected and n.selected or n.colour)
+end
+
+local at_target_row = {}
+M.at.target_row = function(a, b, t)
+  if a.text ~= b.text or a.bank ~= b.bank or a.call_x ~= b.call_x or a.call_y ~= b.call_y then return nil end
+  local steps = look.target_row.plate.steps
+  local previous, current = a.selected and steps or a.fade, b.selected and steps or b.fade
+  if previous == current then return nil end
+  at_target_row.call_x, at_target_row.call_y = b.call_x, b.call_y
+  at_target_row.bank, at_target_row.text, at_target_row.selected = b.bank, b.text, b.selected
+  at_target_row.fade_step = previous + (current - previous) * t
+  return at_target_row
 end
 
 -- target_line: func_800C1DC4's leader lines for the selected row. Each links at the head of vs_scratch.unk8: the
@@ -1294,7 +1307,7 @@ M.at.menu_row = function(a, b, t)
     local s = 1 - (1 - t) ^ glide_curve
     local slot = rb.id - rb.first
     r.id, r.edge, r.x, r.w = rb.id, rb.edge, rb.x, rb.w
-    r.y = round(rb.y + delta * ROW_PITCH * (1 - s))
+    r.y = rb.y + delta * ROW_PITCH * (1 - s)
     local from = slot + delta -- (the place its text was at, in the list's slots)
     if from < 0 or from >= rb.slots then -- (from beyond the window: the top row's top line, the bottom row's bottom line)
       local top = rb.y - slot * ROW_PITCH
@@ -1305,7 +1318,8 @@ M.at.menu_row = function(a, b, t)
   end
   if ra.x == rb.x and ra.y == rb.y and ra.w == rb.w then return nil end
   r.id, r.edge = rb.id, rb.edge
-  r.x, r.y, r.w = round(ra.x + (rb.x - ra.x) * t), round(ra.y + (rb.y - ra.y) * t), round(ra.w + (rb.w - ra.w) * t)
+  r.x, r.y = ra.x + (rb.x - ra.x) * t, ra.y + (rb.y - ra.y) * t
+  r.w = round(ra.w + (rb.w - ra.w) * t)
   return at_row
 end
 
@@ -1414,6 +1428,14 @@ M.draw.menu_background = function(e, d)
   local opaque = e.fade == 16
   local level = opaque and e.brightness or math.floor(e.fade * 8 + 0.5) -- (a step between two game frames is fractional)
   d.anchor(anch(b.place.anchor))
+  if e.fade == 0 then
+    -- A transparent item at the endpoint gives the preceding in-between draws an ordering slot.
+    local t = b.plain
+    d.fade(t.y + dy, 0, t.y + dy + t.h, 0)
+    d.rect(t.x + dx, t.y + dy, t.w, t.h, 0)
+    d.fade(nil)
+    return
+  end
   if e.dim and e.dim >= 0 then
     -- menu_fade plain: the field dims to black under a black tile (e.dim of 256 opaque), then the picture comes in
     -- from black (e.open of 256), both at the game's own brightness for the picture; no previous screen blended in.
@@ -1459,8 +1481,7 @@ end
 -- picture), and every level the draw takes is a function of it: the picture's brightness (step * 8), the frame behind it (128 - that) and, in
 -- menu_fade plain, the black tile's and the picture's opacity (project_settings.cpp pc_menu_fade_levels, the same maths on the fractional step).
 -- So the image at t shows the step a + (b - a) * t: a continuous ramp, and the game frame's own (t = 1) is what the game draws. A plain / original
--- switch between the two frames is not one fade (nothing in between). The step that takes the fade to 0 draws nothing (the element is gone):
--- the picture holds until then, the last step is the game's.
+-- switch between the two frames is not one fade (nothing in between). The zero step keeps the phase lists through the last interval.
 local at_background = {}
 M.at.menu_background = function(a, b, t)
   if a.fade < 16 and b.fade < 16 and (a.dim >= 0) ~= (b.dim >= 0) then return nil end -- (the buffer and the slot alternate with the game frame: the later one's)

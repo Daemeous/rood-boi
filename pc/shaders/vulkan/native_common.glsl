@@ -57,6 +57,7 @@ layout(std140, binding = 0) uniform Draw {
     // (tile texels per pixel), then the distance envelope in view units (near, far; far 0 none)
     vec4 detail;
     vec4 detail_distance; // 608
+    vec4 gain; // 624: render_gain: the vertex colours' gain (1: none)
 } u;
 // Animated materials (render_list_uv_effects), entry 0 none: the UV offset
 // the game's effect writes this frame (offset.xy), its window (base u, v,

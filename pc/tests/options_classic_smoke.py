@@ -18,6 +18,9 @@ of its own: a header, a help line, settings it defines, an action):
     rate's longer one a box of two lines at a time); Right on Filter changes it live and Cross saves
     it (settings.cfg) on the way back; the list's cursor is back on Display
     (an entry past the nine: cursor memory)
+  - Display's information box (the INFORMATION header and the text under it) is laid out in the real UI viewport, in 4:3 and in
+    16:9 (one more shape: bars above and below): the header's ink starts info_box_inset game pixels from the view's left edge, the
+    text info_box_inset + info_box_body_indent (a game pixel is the view's height / 240), the band black across the whole view
   - Scaling: Circle opens the game's flyout on the current choice, Down +
     Circle picks the next one (live), Cross in a flyout changes nothing
   - Controls > Bindings: the link opens the sub-page (depth 1), Cross comes
@@ -195,6 +198,24 @@ def main():
               f'if r.id == "{o["focus_id"]}" then return r.help end end')[0],
               f"the information line is the focused row's help ({o['info']!r})")
         golden(game, out, args, check)
+        info_layout(game, work, check, "4:3")
+        aspect = str(game.call("settings", get="aspect")["line"])
+
+        def reopen_page():  # (the page lays out again in the view it opens in)
+            press("cross")
+            wait("list")
+            list_to(display)
+            press("circle")
+            wait("page")
+            game.run(60)
+
+        game.call("settings", apply="aspect 0")  # (fit: the 16:9 view in the window, square pixels)
+        game.call("graphics", widescreen=True)
+        reopen_page()
+        info_layout(game, work, check, "16:9")
+        game.call("graphics", widescreen=False)
+        game.call("settings", apply=aspect)
+        reopen_page()
         # the help set as the game's own descriptions are: up to two lines of up to 270 pixels, the game's newline
         o = page_to("view_aspect")
         help_text = row_help("view_aspect")
@@ -356,6 +377,38 @@ def main():
         shutil.rmtree(work, ignore_errors=True)
     print("PASS" if not failures else f"FAIL: {len(failures)} check(s)")
     return 1 if failures else 0
+
+
+def info_layout(game, work, check, shape):
+    """The Display page's information box in the real viewport: the header and the text at the view's left edge plus the look's
+    numbers (settings info_box_*), the band black across the view's bottom rows and sides."""
+    game.run(20)
+    path = work / f"info-{shape.replace(':', 'x')}.ppm"
+    image = np.asarray(Image.open(game.present_screenshot(str(path))).convert("RGB")).astype(int)
+    path.unlink()
+    window = game.call("ui_text")["overlay"]
+    scale = image.shape[1] / 960.0
+    vx, vy, vw, vh = (int(round(v * scale)) for v in window["view"])
+    check(abs(vw / vh - (16 / 9 if shape == "16:9" else 4 / 3)) < 0.03, f"{shape}: the viewport is {vw}x{vh} at {vx},{vy}")
+    unit = vh / 240.0  # (a game pixel)
+    look = {k: float(str(game.call("settings", get=k)["line"]).split()[-1]) for k in ("info_box_inset", "info_box_body_indent")}
+
+    def ink(rows, floor=110):
+        part = image[vy + int(rows[0] * unit):vy + int(rows[1] * unit), vx:vx + int(0.25 * vw)]
+        cols = np.nonzero((part.min(axis=2) > floor).any(axis=0))[0]
+        return None if not len(cols) else cols.min() / unit
+
+    header, text = ink((190, 203)), ink((206, 222))
+    check(header is not None and abs(header - look["info_box_inset"]) <= 2.0,
+          f"{shape}: the INFORMATION header's ink starts {header if header is None else round(header, 2)} game pixels from the view's left edge "
+          f"(info_box_inset {look['info_box_inset']})")
+    want = look["info_box_inset"] + look["info_box_body_indent"]
+    check(text is not None and abs(text - want) <= 2.5,
+          f"{shape}: the information text starts {text if text is None else round(text, 2)} game pixels from the view's left edge ({want})")
+    bottom = image[vy + vh - max(2, int(2 * unit)):vy + vh, vx:vx + vw]
+    side = image[vy + int(224 * unit):vy + vh, vx + vw - int(3 * unit):vx + vw]
+    check(float(max(bottom.max(), side.max())) <= 6, f"{shape}: the band is black across the view's last rows and right side "
+          f"(max {float(max(bottom.max(), side.max())):.0f})")
 
 
 def capture(game, path):

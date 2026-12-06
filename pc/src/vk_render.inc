@@ -187,6 +187,7 @@ typedef struct {
     int detail_pad_[3];
     float detail[4]; /* material detail (material_detail.h pc_material_detail_uniforms): x 1 the detail planes are read, y z the fade, 0 */
     float detail_distance[4]; /* near, far */
+    float gain[4]; /* render_gain: the vertex colours' gain */
 } native_ubo;
 _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, rules) == 96
         && offsetof(native_ubo, split) == 144 && offsetof(native_ubo, objects) == 168
@@ -199,7 +200,7 @@ _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, ru
         && offsetof(native_ubo, occl_instance) == 448 && offsetof(native_ubo, occl_tint) == 464
         && offsetof(native_ubo, occl_up) == 480 && offsetof(native_ubo, occl_feet) == 496
         && offsetof(native_ubo, actor_window) == 512 && offsetof(native_ubo, cam_rows) == 528 && offsetof(native_ubo, vertex_snap) == 576
-        && offsetof(native_ubo, detail) == 592 && offsetof(native_ubo, detail_distance) == 608 && sizeof(native_ubo) == 624,
+        && offsetof(native_ubo, detail) == 592 && offsetof(native_ubo, detail_distance) == 608 && offsetof(native_ubo, gain) == 624 && sizeof(native_ubo) == 640,
     "native_ubo must match native_common.glsl's std140 layout");
 /* material_graph.cpp: the node material graphs' values table (absent: none). */
 extern const float* pc_material_graph_values(int* count) __attribute__((weak));
@@ -482,7 +483,7 @@ static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* lis
     u->vertex_snap = pc_vertex_snap;
     u->offset[0] = cam->ofx, u->offset[1] = cam->ofy;
     for (int i = 0; i < 4; i++)
-        u->tint[i] = (float)list->tint[i];
+        u->tint[i] = (float)list->tint[i], u->gain[i] = list_gain[i];
     u->clip_z[0] = 1.0f, u->clip_z[1] = 65536.0f;
     u->objects = list->rules.objects != 0;
     u->zsf3 = list->rules.zsf3;

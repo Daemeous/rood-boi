@@ -25,7 +25,7 @@ typedef struct {
     unsigned char screen;   /* a draw item that is a screen quad (draw_items.h PC_ITEM_SCREEN): a tint, fade or flash over the whole view */
     unsigned char has_fade; /* a draw item's edge fade (draw_items.h pc_frame_fade) */
     unsigned char fade_a[2];
-    short fade_y[2];
+    float fade_y[2];
     short precise; /* the recorded sub-pixel corners of its first command (ui_upscale.c), -1 none */
     int anchor;    /* PC_ANCHOR_*: the innermost anchored range */
     unsigned char exact;

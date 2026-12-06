@@ -844,9 +844,10 @@ int api_frame(lua_State* L)
 }
 
 // d.band(box, {top, edge, lines, settled?, icon?}): classic only: a text box's band across the screen drawn by the
-// game's own routine (func_800CD158: the name window's) on a copy of box `box` (0..7: its ordering-table entry):
-// top (true: from the screen's top), edge (the rows it has grown, 0..240), lines (its text's), settled (open: the
-// icon shown, at the bottom), icon (the box's icon field, 0..15).
+// game's own routine (func_800CD158: the name window's, now the box layout's pc_info_box_emit) on a copy of box `box`
+// (0..7: its ordering-table entry): top (true: from the screen's top), edge (the rows it has grown, 0..240: a fraction of a row
+// is kept: the feather's edge moves by it), lines (its text's), settled (open: the icon shown, at the bottom), icon (the
+// box's icon field, 0..15).
 int api_band(lua_State* L)
 {
     const char* fn = "rood.draw.band";
@@ -859,7 +860,12 @@ int api_band(lua_State* L)
     lua_getfield(L, 2, "settled");
     bool settled = lua_toboolean(L, -1);
     lua_pop(L, 2);
-    int edge = int_field(L, 2, "edge", 0, 240, fn), lines = int_field(L, 2, "lines", 0, 127, fn);
+    lua_getfield(L, 2, "edge");
+    double edge_rows = luaL_checknumber(L, -1);
+    lua_pop(L, 1);
+    if (edge_rows < 0.0 || edge_rows > 240.0)
+        return luaL_error(L, "%s: edge 0..240", fn);
+    int edge = (int)edge_rows, lines = int_field(L, 2, "lines", 0, 127, fn);
     lua_getfield(L, 2, "icon");
     bool has_icon = !lua_isnil(L, -1);
     lua_pop(L, 1);
@@ -867,7 +873,7 @@ int api_band(lua_State* L)
     need_classic(L, fn);
     pc_hud_classic_cmd* k = next_classic(PC_HUD_CMD_BAND);
     if (k)
-        k->a = (int)box, k->b = top, k->c = edge, k->d = lines, k->font = settled, k->align = icon;
+        k->a = (int)box, k->b = top, k->c = edge, k->d = lines, k->font = settled, k->align = icon, k->sub[0] = (float)(edge_rows - edge);
     lua_pushboolean(L, k != nullptr);
     return 1;
 }
@@ -913,24 +919,41 @@ int api_image(lua_State* L)
 int api_menu_row(lua_State* L)
 {
     const char* fn = "rood.draw.menu_row";
-    int set = 0, x = 0, y = 0, w = 0;
+    int set = 0, w = 0;
+    float x = 0, y = 0;
     if (!lua_isnoneornil(L, 1)) {
         luaL_checktype(L, 1, LUA_TTABLE);
-        auto field = [&](const char* k, int bit, int lo, int hi, int* out) {
-            lua_getfield(L, 1, k);
-            bool none = lua_isnil(L, -1);
-            lua_pop(L, 1);
-            if (!none)
-                *out = int_field(L, 1, k, lo, hi, fn), set |= bit;
-        };
-        field("x", 1, -1024, 1024, &x);
-        field("y", 2, -1024, 1024, &y);
-        field("w", 4, 0, 255, &w);
+        lua_getfield(L, 1, "x");
+        if (!lua_isnil(L, -1)) {
+            x = coordinate(L, -1, fn);
+            set |= 1;
+        }
+        lua_pop(L, 1);
+        lua_getfield(L, 1, "y");
+        if (!lua_isnil(L, -1)) {
+            y = coordinate(L, -1, fn);
+            set |= 2;
+        }
+        lua_pop(L, 1);
+        lua_getfield(L, 1, "w");
+        if (!lua_isnil(L, -1)) {
+            w = int_field(L, 1, "w", 0, 255, fn);
+            set |= 4;
+        }
+        lua_pop(L, 1);
     }
+    if (x < -1024 || x > 1024 || y < -1024 || y > 1024)
+        return luaL_error(L, "%s: x and y must be between -1024 and 1024", fn);
     need_classic(L, fn);
     pc_hud_classic_cmd* k = next_classic(PC_HUD_CMD_MENU_ROW);
-    if (k)
-        k->x = x, k->y = y, k->w = w, k->a = set;
+    if (k) {
+        k->x = pixel(x), k->y = pixel(y), k->w = w, k->a = set;
+        if (phase_pass) {
+            k->x = (int)std::floor(x), k->y = (int)std::floor(y);
+            k->sub[0] = x - (float)k->x;
+            k->sub[1] = k->sub[2] = y - (float)k->y;
+        }
+    }
     lua_pushboolean(L, k != nullptr);
     return 1;
 }

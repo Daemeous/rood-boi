@@ -206,6 +206,9 @@ void render_list_add(uint32_t list, const render_instance* instance);
  * packets): fade toward each colour's luminance by fade/4096, then add the
  * signed offsets, clamped to 0..255. */
 void render_list_tint(uint32_t list, int dr, int dg, int db, int fade);
+/* A gain on the lists' vertex colours (the Vulkan native shader; a replay between two game frames whose texture palettes were scaled, the field's dim and the light coming back:
+ * the picture's gain at this image; NULL or 1, 1, 1: none). The next draws take it, until it is set again. */
+void render_gain(const float* rgb);
 /* Object lists: the polygons of the list's instances in the order the PS1
  * draws them this frame (its ordering-table order; entries are instance
  * index << 16 | polygon index; copied, replacing an earlier order). The list

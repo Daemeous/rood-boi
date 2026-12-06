@@ -165,6 +165,7 @@ SCENES = {
     "rows_abilities_in": (setup_at_command(2), act_button("circle"), "Battle Abilities' rows slide in", ROWS),
     "rows_abilities_out": (setup_into(2, 3, 120), act_button("cross"), "Battle Abilities' rows slide out", ROWS),
     "rows_items_in": (setup_at_command(3), act_button("circle"), "Items' rows slide in", ROWS),
+    "rows_items_to_command": (setup_into(3, 4, 80), act_button("cross"), "command rows return after Items closes", ROWS),
     # Piece 3: a list scrolls (the game rewrites each row's text a place on at once; the images between slide it)
     "scroll_items_down": (setup_items_list(8), act_down, "the Items list scrolls down a row", {"box": None, "count": 90}),
     "scroll_items_up": (setup_items_list(12, 5), act_up, "the Items list scrolls up a row", {"box": None, "count": 90}),

@@ -9,6 +9,8 @@ const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaq
 const BubbleRect = *const fn (c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
 const TextBegin = *const fn () callconv(.c) void;
 const InfoEdge = *const fn (c_int) callconv(.c) c_int;
+const BodyX = *const fn (c_int) callconv(.c) c_int;
+const BodyY = *const fn (c_int, c_int, c_int) callconv(.c) c_int;
 const EdgeCall = *const fn (c_int, *const fn (?*anyopaque) callconv(.c) void, ?*anyopaque) callconv(.c) void;
 const TextArgs = extern struct { box: *v.vs_battle_textBox, id: c_int, state: c_int, duration: c_int, scale: c_int };
 fn textBody(arg: ?*anyopaque) callconv(.c) void {
@@ -27,12 +29,22 @@ fn classic(kind: c_int, record: ?*anyopaque, x: c_int, y: c_int, first: ?*anyopa
 }
 
 /// The box's text: a menu's information box (menu_edges, pc_menu_info_edge) holds the screen's left edge with it: its packets and draw items
-/// are anchored there (pc_menu_edge_call, 5BF94.c).
+/// are anchored there (pc_menu_edge_call, 5BF94.c), from the layout's origin (the header's inset and the body's indent: pc_info_box_body_x), not
+/// the game's own x; the box is given back as it was.
 fn text(box: *v.vs_battle_textBox, id: c_int, state: c_int, duration: c_int, scale: c_int) void {
+    // A band box's first line sits where the layout puts it (pc_info_box_body_y: the box's settled top and the body's offset), as its header does.
+    const was_y = box.yIndent;
+    defer box.yIndent = was_y;
+    if (psx.getBits(&box.flags, "unk0_0") == 4) if (psx.weak(BodyY, "pc_info_box_body_y")) |body_y| {
+        box.yIndent = psx.conv(i16, body_y(was_y, box.lineCount, @intFromBool(box.y == 0)));
+    };
     const edge: c_int = if (psx.weak(InfoEdge, "pc_menu_info_edge")) |e| e(id) else 0;
     if (edge != 0) if (psx.weak(EdgeCall, "pc_menu_edge_call")) |call| {
         var args = TextArgs{ .box = box, .id = id, .state = state, .duration = duration, .scale = scale };
+        const was = box.xIndent;
+        if (psx.weak(BodyX, "pc_info_box_body_x")) |body_x| box.xIndent = psx.conv(i16, body_x(was));
         call(edge, &textBody, &args);
+        box.xIndent = was;
         return;
     };
     textDraw(box, id, state, duration, scale);

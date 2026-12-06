@@ -1033,16 +1033,23 @@ static void graphics_panel()
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("How the intro movie's 320x224 picture is sampled. Nearest: the original's hard pixels.\nSettings key movie_filter.");
         }
-        {
-            extern int pc_menu_gradient; /* project_settings.cpp */
-            static const char* gradients[] = { "Original", "Smooth" };
-            ImGui::SetNextItemWidth(120);
-            if (ImGui::Combo("Text box fade", &pc_menu_gradient, gradients, 2))
-                pc_menu_gradient = pc_menu_gradient != 0;
+        if (ImGui::TreeNode("Text boxes' band (INFORMATION, CAUTION, scene messages)")) {
+            extern float pc_info_box_feather_min, pc_info_box_feather_max, pc_info_box_alpha_near, pc_info_box_alpha_far, pc_info_box_cover, /* project_settings.cpp */
+                pc_info_box_inset, pc_info_box_body_indent, pc_info_box_header_dy, pc_info_box_body_dy;
+            ImGui::SliderFloat("Feather, least", &pc_info_box_feather_min, 1.0f, 48.0f, "%.1f lines");
+            ImGui::SliderFloat("Feather, greatest", &pc_info_box_feather_max, 1.0f, 48.0f, "%.1f lines");
+            ImGui::SliderFloat("Opacity at the near end", &pc_info_box_alpha_near, 0.0f, 1.0f, "%.2f");
+            ImGui::SliderFloat("Opacity at the far end", &pc_info_box_alpha_far, 0.0f, 1.0f, "%.2f");
+            ImGui::SliderFloat("Header inset", &pc_info_box_inset, 0.0f, 64.0f, "%.1f px");
+            ImGui::SliderFloat("Body indent", &pc_info_box_body_indent, 0.0f, 64.0f, "%.1f px");
+            ImGui::SliderFloat("Header height", &pc_info_box_header_dy, -32.0f, 16.0f, "%.1f px");
+            ImGui::SliderFloat("Text height", &pc_info_box_body_dy, -16.0f, 32.0f, "%.1f px");
+            ImGui::SliderFloat("Coverage past the sides", &pc_info_box_cover, 0.0f, 512.0f, "%.0f px");
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("The fading edge of the battle's text boxes. Original: the game's lines, one step\n"
-                                  "darker each (bands at a higher resolution). Smooth: the same fade as one ramp\n"
-                                  "(needs 2D at an opacity, above). Settings key menu_gradient.");
+                ImGui::SetTooltip("One layout for the band, its fading edge and the header, in game pixels (the viewport's height / 240):\n"
+                                  "settings keys info_box_feather_min, info_box_feather_max, info_box_alpha_near, info_box_alpha_far,\n"
+                                  "info_box_inset, info_box_body_indent, info_box_header_dy, info_box_body_dy, info_box_cover.");
+            ImGui::TreePop();
         }
         {
             extern int pc_menu_edges; /* project_settings.cpp */

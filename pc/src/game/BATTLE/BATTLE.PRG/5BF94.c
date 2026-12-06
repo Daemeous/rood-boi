@@ -722,8 +722,6 @@ void vs_battle_initTextBox( int id, int flags, int x, int y, int charsPerLine, i
 
 int vs_battle_dismissTextBox(int id);
 
-void func_800CD0FC(int arg0, u_int arg1);
-
 void func_800CD158(int id);
 
 int func_800CD3A0(int arg0, int arg1);

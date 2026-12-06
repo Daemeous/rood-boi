@@ -4,6 +4,7 @@
 // tests leave it unset and keep the built-in defaults), saved from the
 // editor (File > Save settings) and reloaded when the file changes on disk.
 // One "key value..." line per setting; unknown keys are ignored.
+#include "view.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -135,11 +136,25 @@ int pc_menu_fade = 1;
  * VRAM as it was (ps1; gpu_hw.c; ROOD_SCREEN_COPY overrides it). */
 extern "C" int pc_hw_screen_copy;
 float pc_menu_fade_dip = 0.5f;
-/* menu_gradient smooth | original: the fading edge of the battle's text boxes (the scene message "No target in range!" and the like,
- * BATTLE func_800CD158) is a few lines of the frame darkened one step to a line, which at a higher resolution is a stair of bands.
- * smooth (default): the same lines drawn as one ramp of opacity over black, the same start and end; original: the steps. Smooth
- * needs 2D at an opacity (opacity_2d, the hardware renderer): without it the steps are drawn. */
-int pc_menu_gradient = 1;
+/* info_box_* (the text boxes' band and header: INFORMATION, CAUTION, CHECK, the scene messages; battle_helpers.c pc_info_box_emit): the classic
+ * look's numbers for the one layout the band, its fading edge and the header are made from. The band is black over the picture, solid past
+ * a feather of info_box_feather_min .. info_box_feather_max game lines (the box's growing lines first, the settled box's the least) whose
+ * opacity runs from info_box_alpha_near to info_box_alpha_far (0..1); it covers info_box_cover game pixels past the screen's sides.
+ * The header sits info_box_inset from the viewport's left edge, its top info_box_header_dy from the box's settled top (240 - (13 lines + 4));
+ * the body's first line sits info_box_body_dy from the same top, a menu's information text info_box_body_indent past the inset. All are
+ * in game pixels of the viewport's height / 240, the same in output pixels whatever the aspect mode (pc_info_box_pixel_ratio). */
+extern "C" {
+float pc_info_box_feather_min = 4.0f, pc_info_box_feather_max = 16.0f, pc_info_box_alpha_near = 0.0f, pc_info_box_alpha_far = 1.0f,
+      pc_info_box_cover = 96.0f, pc_info_box_inset = 10.0f, pc_info_box_body_indent = 6.0f, pc_info_box_header_dy = -3.0f, pc_info_box_body_dy = 6.0f;
+/* The output pixels of a game pixel across, over those of one down (1: square: the fit modes; the stretch mode of a window of another shape: not). */
+extern int pc_gl_view[4] __attribute__((weak));
+float pc_info_box_pixel_ratio(void)
+{
+    if (!&pc_gl_view || pc_gl_view[2] <= 0 || pc_gl_view[3] <= 0)
+        return 1.0f;
+    return ((float)pc_gl_view[2] * pc_view_k(pc_view_n()) /* the view record's squeeze (view.h) */ / 320.0f) / ((float)pc_gl_view[3] / 240.0f);
+}
+}
 /* quick_sort_hint: the classic quick item list (L2 + Up) shows the game's Square button and SORT (MAINMENU C48.c). */
 extern "C" int pc_quick_sort_hint;
 int pc_quick_sort_hint = 1;
@@ -199,10 +214,6 @@ extern "C" int pc_load_frames = 2;
 extern "C" int pc_movie_filter = 0;
 extern "C" int pc_load_screen_auto(void) { return pc_load_screen == 0; }
 extern "C" float pc_load_screen_delay_seconds(void) { return pc_load_screen_delay; }
-extern "C" int pc_menu_gradient_smooth(void)
-{
-    return pc_menu_gradient && pc_hw_opacity_on && pc_hw_opacity_on();
-}
 /* The plain fade at a step of the game's (1..15 of 16: the main menu's _renderBackground, and the classic Lua's menu_background):
  * 1 and the opacity (0..256) of the black tile over the field (dim) and of the menu's picture (open) at this step; 0 when the
  * game's own cross-fade runs (menu_fade original, or no 2D at an opacity: the null renderer, opacity_2d 0). */
@@ -288,7 +299,6 @@ float pc_ui_menu_opacity = 0.94f;
 int pc_ui_menu_tint;                         /* PC_UI_TINT_* */
 int pc_ui_menu_tint_custom[3] = { 8, 7, 7 }; /* Custom's colour, 0..31 per channel */
 }
-#include "view.h"
 #include "camera_stick.h" /* the right-stick camera (camera_stick_*) */
 #include "editor_overlays.h"
 #include "gameplay_walls.h" /* gameplay_walls original | smart, gameplay_walls_ghost, _opacity, _radius */
@@ -549,6 +559,15 @@ const Entry entries[] = {
     I("menu_slide", pc_menu_slide), /* 16:9: the menus' rows slide in from the view's edges (1) or from the 4:3 screen's (0, the original's clip) */
     F("ui_glide_curve", pc_ui_glide_curve), /* the pointing hand's glide between two cells: the ease-out's exponent (1 linear, 2 default, 3 sharper) */
     F("ui_glide_max", pc_ui_glide_max),     /* and the farthest it glides in game pixels (a longer move, a new screen, jumps) */
+    F("info_box_feather_min", pc_info_box_feather_min), /* the text boxes' band: its feather's least length in game lines */
+    F("info_box_feather_max", pc_info_box_feather_max), /* ... and its greatest (a box still growing) */
+    F("info_box_alpha_near", pc_info_box_alpha_near),   /* the band's opacity (0..1) where the feather starts */
+    F("info_box_alpha_far", pc_info_box_alpha_far),     /* ... and where it ends (solid black past it) */
+    F("info_box_cover", pc_info_box_cover),             /* game pixels the band reaches past the screen's sides (the view's whatever its shape) */
+    F("info_box_inset", pc_info_box_inset),             /* the header's distance from the viewport's left edge, in game pixels */
+    F("info_box_body_indent", pc_info_box_body_indent), /* a menu's information text, past the inset */
+    F("info_box_header_dy", pc_info_box_header_dy),     /* the header's top from the box's settled top */
+    F("info_box_body_dy", pc_info_box_body_dy),         /* the text's first line from the same top */
     I("menu_edges", pc_menu_edges), /* 16:9: the classic menus' rows, hand, panels and information box hold the edge they hold in 4:3 (1) or the 4:3 layout is compressed in the middle (0) */
     I("qol_confirm_cross", pc_qol_confirm_cross),
     I("qol_field_cross_attack", pc_qol_field_cross_attack),
@@ -819,15 +838,6 @@ int apply_line(const char* line, int* scale, bool now)
         float seconds = pc_load_screen_delay;
         if (sscanf(rest, "%f", &seconds) == 1)
             pc_load_screen_delay = seconds < 0 ? 0 : seconds > 30 ? 30 : seconds;
-        return 1;
-    }
-    if (!strcmp(key, "menu_gradient")) { /* original | smooth (or 0 / 1) */
-        char name[32] = "";
-        sscanf(rest, "%31s", name);
-        if (!strcmp(name, "original") || !strcmp(name, "0"))
-            pc_menu_gradient = 0;
-        else if (!strcmp(name, "smooth") || !strcmp(name, "1"))
-            pc_menu_gradient = 1;
         return 1;
     }
     if (!strcmp(key, "interp_ui") || !strcmp(key, "interp_ui_hud") || !strcmp(key, "interp_ui_menus") || !strcmp(key, "interp_ui_text") || !strcmp(key, "interp_ui_map") || !strcmp(key, "interp_ui_fades")) { /* 0 | 1 (or off | on) */
@@ -1189,7 +1199,6 @@ extern "C" void pc_settings_write(FILE* f)
     fprintf(f, "ui_bubbles %s\n", pc_ui_bubbles_names[pc_ui_bubbles ? 1 : 0]);
     pc_button_prompts_settings_write(f);
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
-    fprintf(f, "menu_gradient %s\n", pc_menu_gradient ? "smooth" : "original");
     fprintf(f, "load_screen %s\nload_screen_delay %g\nload_frames %d\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay, pc_load_frames);
     fprintf(f, "interp_ui %d\ninterp_ui_hud %d\ninterp_ui_menus %d\ninterp_ui_text %d\ninterp_ui_map %d\ninterp_ui_fades %d\nui_phases %d\n", pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text, pc_interp_ui_map, pc_interp_ui_fades, pc_ui_phases);
     fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");

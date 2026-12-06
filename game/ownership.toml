@@ -1613,7 +1613,6 @@ functions = [
     { addr = 0x800CCE10, name = "func_800CCE10", zig = "func_800CCE10.func_800CCE10" },
     { addr = 0x800CCF08, name = "vs_battle_initTextBox", zig = "init_text_box.initTextBox" },
     { addr = 0x800CD064, name = "vs_battle_dismissTextBox", zig = "dismiss_text_box.dismissTextBox" },
-    { addr = 0x800CD0FC, name = "func_800CD0FC", zig = "func_800CD0FC.func_800CD0FC" },
     { addr = 0x800CD158, name = "func_800CD158", zig = "func_800CD158.func_800CD158" },
     { addr = 0x800CD3A0, name = "func_800CD3A0", zig = "func_800CD3A0.func_800CD3A0" },
     { addr = 0x800CD3E4, name = "vs_menu_drawTextBoxFrame", zig = "vs_menu_drawTextBoxFrame.vs_menu_drawTextBoxFrame" },

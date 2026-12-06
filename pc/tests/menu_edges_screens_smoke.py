@@ -7,7 +7,8 @@ widescreen.h PC_MENU_EDGE / PC_MENU_EDGE_NOW, rood.classic's d.edge).
 From a copy of the card, ui_menus 0 (the game's own screens), 1600x900, true widescreen (graphics widescreen + aspect 16:9). Per screen
 the distance of a piece's ink to the screen edge it holds, in game pixels (320 across the 4:3 screen):
   - Data's SAVE (MENU7's file menu, drawn at once): the memory card bar's label keeps its 4:3 distance to the RIGHT edge, the message
-    under the list (and, in the Overwrite prompt, the YES bar's label) to the LEFT edge; the files' panels stay the game's
+    under the list (and, in the Overwrite prompt, the YES bar's label) and the INFORMATION header above it (the text box's header, laid
+    out by the renderer from the viewport: pc_info_box_emit) to the LEFT edge; the files' panels stay the game's
   - the title's LOAD (TITLE's copy of the file menu): the card bar and the message likewise
   - the rename grid (MENU8, from Setup): the character table's first letter holds the RIGHT edge, the command labels the LEFT
   - MENUF's time attack results: the rating and time block hold the LEFT edge, the stored times the RIGHT
@@ -123,7 +124,8 @@ def open_results(g):
 SCREENS = {
     "save": dict(open=open_save, kinds=["file_element", "file_menu"], checkpoint="save_room", pieces=[
         ("the card bar's label", "right", lambda i: right_of(i, (56, 66), 0.45, 1.0)),
-        ("the message", "left", lambda i: left_of(i, (208, 220), 0.0, 0.5))]),
+        ("the message", "left", lambda i: left_of(i, (208, 220), 0.0, 0.5)),
+        ("the INFORMATION header", "left", lambda i: left_of(i, (190, 203), 0.0, 0.3, 110))]),
     "save_prompt": dict(open=open_save_prompt, kinds=["file_element", "file_menu"], checkpoint="save_room", pieces=[
         ("the YES bar's label", "left", lambda i: left_of(i, (22, 32), 0.0, 0.3))]),
     "title": dict(open=open_title_load, kinds=["file_element", "file_menu"], checkpoint="title", pieces=[

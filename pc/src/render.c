@@ -1074,6 +1074,12 @@ void render_list_order(uint32_t id, const uint32_t* order, int count)
         memcpy(list->order, order, (size_t)count * sizeof *order);
     list->order_used = count > 0 ? count : 0;
 }
+static float list_gain[4] = { 1.0f, 1.0f, 1.0f, 0.0f };
+void render_gain(const float* rgb)
+{
+    for (int i = 0; i < 3; i++)
+        list_gain[i] = rgb ? rgb[i] : 1.0f;
+}
 void render_list_tint(uint32_t id, int dr, int dg, int db, int fade)
 {
     draw_list* list = find_list(id);

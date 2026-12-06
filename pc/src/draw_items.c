@@ -1170,13 +1170,13 @@ void pc_frame_fade_extent(int first, int end, int a0, int a1)
         pc_frame_fade(first, end, lo, a0, hi, a1);
 }
 int pc_frame_drawing_screen; /* the item being drawn is a screen quad (PC_ITEM_SCREEN): boot_runtime.c hands it on as the packet's attribute */
-int pc_frame_drawing_fade[5]; /* the item being drawn's edge fade (PC_ITEM_FADE): y0, y1, a0, a1, on */
-void pc_frame_fade(int first, int end, int y0, int a0, int y1, int a1)
+float pc_frame_drawing_fade[5]; /* the item being drawn's edge fade (PC_ITEM_FADE): y0, y1, a0, a1, on */
+void pc_frame_fade(int first, int end, float y0, int a0, float y1, int a1)
 {
     for (int i = first < 0 ? 0 : first; i < end && i < pc_item_frame.count; i++) {
         pc_item* it = &pc_item_frame.item[i];
         it->flags |= PC_ITEM_FADE;
-        it->fade_y[0] = (short)y0, it->fade_y[1] = (short)y1;
+        it->fade_y[0] = y0, it->fade_y[1] = y1;
         it->fade_a[0] = (unsigned char)(a0 < 0 ? 0 : a0 > 255 ? 255 : a0), it->fade_a[1] = (unsigned char)(a1 < 0 ? 0 : a1 > 255 ? 255 : a1);
     }
 }

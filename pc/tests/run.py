@@ -1068,10 +1068,11 @@ def suites(args, mode="egl"):
                       "differs from 1 only in those rows, and at 1 the row fades out smoothly toward the list's edge, stronger "
                       "than at 0.5")]
           if args.save.exists() else []),
-        *([Suite("menu_gradient_smoke", [PY, str(TESTS / "menu_gradient_smoke.py"), "--card", str(args.save)], 300,
-                 note="the battle text boxes' fading edge (\"No target in range!\", the CAUTION header's box) at 4x: menu_gradient "
-                      "smooth is one steady ramp from the picture to black (monotonic, no step over 0.15 of the picture, no flat "
-                      "runs); original keeps the game's bands (steps up to 0.2, rows repeating)")]
+        *([Suite("info_box_smoke", [PY, str(TESTS / "info_box_smoke.py"), "--card", str(args.save)], 600,
+                 note="the battle text boxes' band (\"No target in range!\", the CAUTION header's box) at 1440x1080, 1920x1080, "
+                      "2520x1080 and 1760x1216 (render thread 2): the viewport the box lays out in, one steady ramp from the picture "
+                      "to black (monotonic, no step over 0.15 of the picture, no flat runs), black across the whole view past it with "
+                      "no seam, the header at the viewport's left edge plus its inset in every shape, the text centred on the view")]
           if args.save.exists() else []),
         *([Suite("menu_edges_smoke", [PY, str(TESTS / "menu_edges_smoke.py"), "--card", str(args.save)], 300,
                  note="16:9 classic menus hold the 4:3 screen edge (menu_edges): the COMMAND rows' labels keep their 4:3 distance to the "
@@ -1254,9 +1255,10 @@ def suites(args, mode="egl"):
               note="build_compare lanes do not follow their worktree: shader_reload 0 and frozen plugins: an edited shader stage and plugin reload nothing; without them both reload"),
         Suite("rood_rpc_launch_test", [PY, str(TESTS / "rood_rpc_launch_test.py")], 300,
               note="games launched by rood_rpc: one from a short-lived thread survives it (PDEATHSIG follows the thread); one whose script ends on an exception does not outlive it"),
-        Suite("text_fade_smoke", [PY, str(TESTS / "text_fade_smoke.py")], 300,
+        Suite("text_fade_smoke", [PY, str(TESTS / "text_fade_smoke.py"), *(["--card", str(args.save)] if args.save.exists() else ["--skip-caution"])], 900,
               note="text without a box fading out (type 0 closing, type 6): glyphs at the opacity, no "
-                   "PS1-resolution rectangle (font, original, overlay); the game's upload is seen with it off"),
+                   "PS1-resolution rectangle (font, original, overlay); the game's upload is seen with it off; a CAUTION box "
+                   "closing at 144 Hz (render thread 2): its text and band change on at least 0.9 of the image pairs"),
         Suite("ui_text_msdf_smoke", [PY, str(TESTS / "ui_text_msdf_smoke.py")], 300,
               note="ui_text_field msdf | sdf: the setting, the label drawn from the three-channel field, its glyphs where "
                    "the one-channel field puts them"),
@@ -1418,7 +1420,7 @@ CHECKPOINT_SUITES = {
     "camera_stick_smoke", "camera_stick_menus_smoke", "editor_snap_smoke", "editor_roomload_smoke", "room_browser_smoke", "room_entry_sound_smoke", "room_load_smoke", "determinism_smoke", "route_continuation_smoke", "ending_smoke", "stream_smoke",
     "light_actors_smoke", "fixture_lighting_smoke", "sky_smoke", "game_sky_smoke", "sky_native_smoke", "weather_native_smoke", "weather_box_smoke", "bubbles_native_smoke", "glow_stability_smoke", "lighting_presets_smoke",
     "gi_lag_smoke", "texture_animation_smoke", "save_menu_smoke", "screen_owner_smoke", "scanline_sides_smoke", "ui_text_snap_smoke", "menu_open_scale_smoke", "menu_open_slide_smoke", "camera_stick_close_smoke", "camera_stick_sphere_smoke", "file_flash_smoke", "effect_opcode_smoke", "narrowed_2d_smoke", "weapon_slots_smoke", "ui_menus_smoke",
-    "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "menu_list_end_fade_smoke", "menu_gradient_smoke", "menu_edges_smoke", "menu_edges_screens_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke",
+    "ui_lines_smoke", "wire_sphere_smoke", "menu_tint_classic_smoke", "ui_text_smoke", "ui_text_columns_smoke", "menu_list_end_fade_smoke", "info_box_smoke", "menu_edges_smoke", "menu_edges_screens_smoke", "button_prompts_smoke", "button_roles_symbols_smoke", "coplanar_order_smoke", "actor_room_order_smoke", "atmosphere_smoke",
     "void_fog_smoke",
     "fog_sim_smoke", "fog_volume_smoke", "particles_smoke", "save_point_glow_smoke", "emissive_smoke", "emissive_colour_map_smoke", "ui_ashley_smoke", "ui_ashley_stability_smoke",
     "ui_equip_smoke",

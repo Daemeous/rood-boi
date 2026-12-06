@@ -208,7 +208,7 @@ suites = ["vertex_jitter_smoke", "vertex_seams_smoke", "actor_subunit_smoke"]
 
 # ---- the present frame header, canary, guards, service and jitter harness ----
 [[rule]]
-paths = ["pc/src/present_*", "pc/src/render_jitter.*", "pc/src/render_thread.*", "pc/src/renderer_rq.*", "pc/src/hw_cmd.*", "pc/src/boot_window.c",
+paths = ["pc/src/present_*", "pc/src/render_jitter.*", "pc/src/render_thread.*", "pc/src/renderer_rq.*", "pc/src/hw_cmd.*", "pc/src/upload_mode.h", "pc/src/boot_window.c",
          "pc/src/vk_present.c", "pc/src/stack_selftest.*"]
 suites = ["present_pacing_smoke", "vsync_row_smoke", "present_canary_smoke", "stack_selftest_smoke", "render_thread_tsan", "render_jitter_smoke",
           "interpolation_smoke", "render_exit_smoke"]
@@ -250,10 +250,10 @@ paths = ["pc/src/project_settings.cpp"]
 suites = ["system_settings_smoke", "ui_system_smoke", "options_*", "window_mode_smoke", "tunables_smoke", "vsync_row_smoke",
           "camera_options_smoke", "analog_move_smoke", "skip_intro_smoke", "rpc_smoke"]
 
-# ---- the battle text boxes' fading edge (menu_gradient) ----
+# ---- the battle text boxes' band and header (info_box_*) ----
 [[rule]]
-paths = ["game/battle/func_800CD158.zig", "game/battle/func_800CD0FC.zig"]
-suites = ["menu_gradient_smoke", "battle_message_label_smoke", "text_fade_smoke", "classic_hud_smoke"]
+paths = ["game/battle/func_800CD158.zig", "game/battle/func_800CB83C.zig"]
+suites = ["info_box_smoke", "battle_message_label_smoke", "text_fade_smoke", "classic_hud_smoke", "menu_edges_screens_smoke", "options_classic_smoke"]
 
 # ---- sound ----
 [[rule]]
@@ -746,7 +746,7 @@ suites = ["studio_names_smoke"]
 # ---- classic menu pieces hold their 4:3 screen edge in 16:9 (menu_edges) ----
 [[rule]]
 paths = ["pc/src/menu_edges.h", "pc/src/widescreen.h", "pc/src/classic/classic_hook.h", "pc/src/game/MENU/**", "pc/plugins/rood.classic/**",
-         "game/battle/draw_cursor.zig", "game/battle/func_800CB83C.zig", "game/battle/func_800CD0FC.zig",
+         "game/battle/draw_cursor.zig", "game/battle/func_800CB83C.zig",
          "game/battle/vs_menu_frameworkUpdateMenuOverlay.zig", "pc/src/game/BATTLE/BATTLE.PRG/5BF94.c",
          "pc/src/game/TITLE/**", "pc/src/hud/hud_bridge.c", "pc/tests/menu_edges_screens_smoke.py"]
 suites = ["menu_edges_smoke", "menu_edges_screens_smoke", "menu_open_slide_smoke", "battle_message_label_smoke", "quick_sort_smoke", "ui_items_smoke", "classic_hud_smoke"]

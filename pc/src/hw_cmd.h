@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include "gpu_attr.h"
 #include "hw_registry.h"
+#include "upload_mode.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -90,7 +91,6 @@ void pc_hwc_line(int x0, int y0, int x1, int y1, unsigned ca, unsigned cb, int s
 void pc_hwc_mark(int x0, int y0, int x1, int y1);
 void pc_hwc_begin_ot(void);
 void pc_hwc_end_ot(void);
-void pc_hwc_upload_mode(int mode); /* what the next LoadImage is (widescreen.h PC_UPLOAD_AS) */
 /* The VRAM hooks (T1 R1b): what the game's VRAM commands tell the renderer. The two read-backs are fences: they apply every
  * record, then run on the renderer and return when the rectangle's pixels are in the game's VRAM array (the game continues with
  * them): a frame read (pc_frame_read, a capture) and sample_texture (a sprite or polygon about to sample what only the GPU target holds). */

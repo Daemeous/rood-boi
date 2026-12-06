@@ -46,6 +46,7 @@ extern int pc_ui_menu_active(void) __attribute__((weak)); /* ui/menu_bridge.c: t
 extern int pc_option_peek_active(void) __attribute__((weak)); /* ui/option_peek.h: the Option pages' preview */
 extern float pc_hw_present_fade(float rect[4]) __attribute__((weak)); /* gpu_hw.c: the shown picture's screen fade */
 extern "C" int pc_hw_present_fade_now(float* fade, float rect[4]) __attribute__((weak)); /* gpu_hw.c: the same, at the image being presented (interp_ui_fades) */
+extern "C" int pc_hw_present_fade_picture(void) __attribute__((weak));
 extern int pc_hw_present_menu_model(void) __attribute__((weak)); /* gpu_hw.c: the shown picture is the menu's model view */
 extern int pc_hw_present_world(void) __attribute__((weak)); /* gpu_hw.c: the shown frame drew 3D */
 extern int pc_hw_active;
@@ -1715,6 +1716,7 @@ extern "C" void pc_post_gpu_pack(pc_post_gpu* out, int lit_w, int lit_h, int vie
     g[27][2] = wb_on ? 1.0f : 0.0f;
     g[27][3] = g[0][2] > 0 ? 1.0f : 0.0f;
     g[28][0] = frame.fade;
+    g[28][1] = pc_hw_present_fade_picture && pc_hw_present_fade_picture() ? 1.0f : 0.0f;
     memcpy(g[29], frame.fade_rect, sizeof g[29]);
     { /* the fade at this image's own moment (interp_ui_fades; gpu_hw.c): `frame` was taken once per game frame */
         float live, rect[4];

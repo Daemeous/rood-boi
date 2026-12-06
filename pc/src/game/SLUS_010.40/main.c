@@ -26,6 +26,9 @@ extern void pc_unimplemented(const char*) __attribute__((noreturn));
 #include <rand.h>
 #include "pc/src/psx_types.h"
 #include "pc/src/gte_value.h"
+#ifdef ROOD_PC
+#include "pc/src/upload_mode.h"
+#endif
 
 /* Where a loaded overlay file lands (overlay.c on the PS1). The files' code and data are linked natively, so
  * a read of an overlay file copies nothing (_diskInitRead: pc_overlay_modules_loaded restarts its statics and
@@ -11479,6 +11482,11 @@ void vs_render_updateModelTintTransitions(void)
     }
 }
 
+#ifdef ROOD_PC
+/* Set when the palette update advances the room's dim before the next upload. */
+static int roomDimUpload __attribute__((section(".data.rood_host")));
+#endif
+
 void vs_render_updateClutTransitions(void)
 {
     int i;
@@ -11498,6 +11506,10 @@ void vs_render_updateClutTransitions(void)
             >= (_clutState.slots[i].animState.speed / 8)) {
 
             _clutState.slots[i].animState.tick = 0;
+#ifdef ROOD_PC
+            if (i < 3 && _clutState.slots[i].animState.transitionMode == 13)
+                roomDimUpload = 1;
+#endif
 
             if (_clutState.slots[i].animState.speed >= 8) {
                 var_t5 = 1;
@@ -11761,6 +11773,11 @@ void vs_main_commitClut(void)
 
     if (_clutState.uploadPending != 0) {
         setRECT(&rect, 768, 224, 256, 14);
+#ifdef ROOD_PC
+        if (roomDimUpload)
+            PC_UPLOAD_AS(PC_UPLOAD_ROOM_DIM);
+        roomDimUpload = 0;
+#endif
         LoadImage(&rect, (u_long*)_clutBuffer[0]);
         _clutState.uploadPending = 0;
     }

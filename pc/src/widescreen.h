@@ -18,16 +18,7 @@
 extern int pc_gte_anchored; /* > 0: projections are not narrowed */
 int pc_gte_unnarrow_x(int sx); /* a narrowed screen X as the 4:3 projection gives it */
 void pc_hw_anchor_packets(const void* start, const void* end, int anchor) __attribute__((weak));
-/* What the next LoadImage is: PC_UPLOAD_SCREEN_IMAGE, 2D loaded into the
- * shown frame buffer (drawn compressed); PC_UPLOAD_SCREEN_PICTURE, a picture
- * loaded into a frame buffer before it is shown (compressed once shown). */
-void pc_hwc_upload_mode(int mode) __attribute__((weak)); /* hw_cmd.c: a record, applied before the LoadImage that follows */
-enum { PC_UPLOAD_SCREEN_IMAGE = 1, PC_UPLOAD_SCREEN_PICTURE = 2 };
-#define PC_UPLOAD_AS(mode) \
-    do { \
-        if (pc_hwc_upload_mode) \
-            pc_hwc_upload_mode(mode); \
-    } while (0)
+#include "pc/src/upload_mode.h"
 /* PC_ANCHOR_FILL: a full-screen picture magnified to fill the 16:9 view.
  * (0x10: part of the layout fixes, off with ROOD_WIDESCREEN_LAYOUT=0.) */
 /* PC_ANCHOR_SCENE: 2D that is part of the 3D view (the sky panorama, weather

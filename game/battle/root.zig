@@ -1193,7 +1193,6 @@ pub const vs_menu_frameworkReleaseMenuRows = @import("vs_menu_frameworkReleaseMe
 pub const vs_battle_showPuzzleTimer = @import("vs_battle_showPuzzleTimer.zig");
 pub const vs_battle_hidePuzzleTimer = @import("vs_battle_hidePuzzleTimer.zig");
 pub const vs_menu_frameworkActionSelectionState = @import("vs_menu_frameworkActionSelectionState.zig");
-pub const func_800CD0FC = @import("func_800CD0FC.zig");
 pub const vs_effects_initEffectRuntime = @import("vs_effects_initEffectRuntime.zig");
 pub const vs_effects_resetEffectInstances = @import("vs_effects_resetEffectInstances.zig");
 pub const vs_effects_initEffectInstance = @import("vs_effects_initEffectInstance.zig");

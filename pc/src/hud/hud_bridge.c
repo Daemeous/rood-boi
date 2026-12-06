@@ -397,7 +397,7 @@ extern int pc_hw_anchor_muted __attribute__((weak)), pc_hw_anchor_muted_as __att
 static int text_recording HUD_HOST, text_glyph_count HUD_HOST, text_box_id HUD_HOST; /* the text boxes' glyphs (below, char_packets) */
 static void* image_records[3] HUD_HOST; /* the images recorded this frame (pc_hud_image, image_packets) */
 /* A kind's entries: the frames' 1 and 2, the text's 3 (vs_battle_printVariableWidthFontChar links at the box's
- * entry 3). Then the head of `icon` (vs_scratch.unk8: the band's icon, func_800CD0FC, links there), when it is of
+ * entry 3). Then the head of `icon` (vs_scratch.unk8: the band's header, pc_info_box_emit, links there), when it is of
  * this range. */
 static int box_entries(int kind, const u_long* table, int id, const u_long* icon, const void* first, const void* end,
     pc_classic_packet* out, int max)
@@ -861,12 +861,20 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
     static pc_hud_fields rows[40] HUD_HOST, one[5] HUD_HOST;
     pc_hud_fields* f;
     int slots[5], nslots = 1, unk8 = (int)((char*)vs_scratch.unk8 - (char*)vs_scratch.unk4);
-    if (!record || site_empty(first, end))
+    if (!record)
+        return;
+    int fade_end = kind == PC_HUD_MENU_BACKGROUND && ((const pc_classic_menu_background*)record)->fade == 0
+        && !pc_classic_parity_on() && pc_present_fades_on && pc_present_fades_on()
+        && pc_present_phases && pc_present_phases() > 1;
+    if (site_empty(first, end) && !fade_end)
         return;
     /* Only the screens the gate tours (MENU_TOURED_SCREENS): every other MAINMENU screen keeps the game's own
      * drawing (no element, no claim) until its tour is green (the Quick Manual crashed with Lua's rows). */
-    if ((vs_battle_menuState.currentMenu & 0x3F) > 31
-        || !((MENU_TOURED_SCREENS | (kind == PC_HUD_MENU_CURSOR || kind == PC_HUD_MENU_BACKGROUND ? COMMAND_LIST_SCREEN : 0u)) & (1u << (vs_battle_menuState.currentMenu & 0x3F))))
+    unsigned screens = MENU_TOURED_SCREENS;
+    if (kind == PC_HUD_MENU_CURSOR || kind == PC_HUD_MENU_BACKGROUND || kind == PC_HUD_MENU_ROW)
+        screens |= COMMAND_LIST_SCREEN;
+    unsigned screen = vs_battle_menuState.currentMenu & 0x3F;
+    if (screen > 31 || !(screens & (1u << screen)))
         return;
     /* The Items screen's own panels (piece 2): each on the screens whose tour covers it in every state (PANEL_SCREENS);
      * elsewhere the game draws it (items0.h / items1.h are MENUB's too; C48.c's panels are MENU4's, MENUC's, MENUD's). */
@@ -1169,8 +1177,18 @@ static void menu_row_packets(const pc_hud_classic_cmd* c, int shadowed)
         vs_scratch.unk8 = &menu_shadow[2];
         menu_shadowed = 1;
     }
+    int first = pc_frame_count();
     pc_mainmenu_render_row(&item);
     vs_scratch.unk8 = slot;
+    if (c->sub[0] != 0 || c->sub[1] != 0) {
+        /* Move the plate, its shadow, and the glyph run by the same fraction. */
+        for (int i = first; i < pc_frame_count(); ++i) {
+            pc_item* part = pc_frame_item(i);
+            part->has_sub = 1;
+            for (int k = 0; k < 3; ++k)
+                part->sub[k] += c->sub[k];
+        }
+    }
 }
 
 /* Our Option pages' value text and gauge by classic_options.c's own draws (the labels' slot: vs_scratch.unk8 + 8,
@@ -2041,9 +2059,10 @@ static void frame_packets(const pc_hud_classic_cmd* c, int shadowed)
 }
 
 /* A text box's band by the game's own routine (func_800CD158) on a copy of the box: which edge it grows from, how
- * far, the lines it holds and its icon set for the call and given back after; its packets link into the box's
- * entry 1 (box_shadow's for the parity gate). */
+ * far (the whole rows, and the fraction of one past them: pc_info_box_set_fraction), the lines it holds and its icon set for the
+ * call and given back after; its items link into the box's entry 1 (box_shadow's for the parity gate). */
 void func_800CD158(int id); /* 5BF94.c */
+void pc_info_box_set_fraction(float fraction); /* battle_helpers.c */
 static void band_packets(const pc_hud_classic_cmd* c, int shadowed)
 {
     int id = c->a & 7;
@@ -2062,6 +2081,7 @@ static void band_packets(const pc_hud_classic_cmd* c, int shadowed)
         band_icon_shadow = 0;
         vs_scratch.unk8 = &band_icon_shadow; /* (its icon's slot: setSpriteDefault reads it there) */
     }
+    pc_info_box_set_fraction(c->sub[0]);
     func_800CD158(id);
     vs_menu_activeTextBoxOrderingTable = table;
     vs_scratch.unk8 = icon;
