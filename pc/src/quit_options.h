@@ -4,7 +4,7 @@
  * Quit to title is the game's own soft reset: processPadState (main.c, ROOD_PC)
  * takes the request where it takes L1+L2+R1+R2+Select+Start, so the game ends
  * in exactly the state a soft reset gives (vs_main_resetGame, then
- * vs_overlay_jumpToTitle). Quit to desktop is the window's close button
+ * main.c _enterPhase). Quit to desktop is the window's close button
  * (settings saved, pc_quit). Both ask first ("Unsaved progress will be lost.",
  * Yes / No, No by default) except where nothing can be lost: on the title. */
 #ifndef PC_QUIT_OPTIONS_H

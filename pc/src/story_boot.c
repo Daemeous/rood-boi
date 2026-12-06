@@ -8,7 +8,7 @@
  * engine starts afresh in that room (vs_main_jumpToBattle, as the load menu
  * does: MENU7 260.c), whose entry script then plays the scene as in the
  * story. From the title it is New Game with the same two things set when the
- * title exits (main.c vs_main_execTitle). The sound effect sets the scripts
+ * title exits (main.c _runTitle). The sound effect sets the scripts
  * before it loaded and left loaded (ops 0x85 / 0x88; the scenes after them
  * play those sounds without loading them) are loaded with the room. A
  * trigger's scene (a cell stepped on, something examined) starts the same

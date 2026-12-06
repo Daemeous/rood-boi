@@ -507,7 +507,6 @@ void vs_main_jumpToBattle(void);
 void vs_main_showEndingAndReturnToTitle(void);
 int vs_main_getRand(int);
 int vs_main_getRandSmoothed(int);
-int vs_main_execTitle(void);
 void vs_main_exec(void);
 void vs_main_enableReset(int);
 void vs_save_markAshleySnapshotValid(void);

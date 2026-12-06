@@ -7975,12 +7975,10 @@ extern struct {
     short queued;
 } _cdQueueCount;
 extern u_short _sfxData[];
-extern int sp2;
 extern int _resetEnabled;
 extern u_int _buttonHeldFrameCount[];
 vs_main_disk_t vs_main_disk;
 extern _clutState_t _clutState;
-extern int sp;
 extern int D_8005DBF4[5][6];
 extern int vs_main_saveGameClearData;
 extern int _inGame;
@@ -8266,6 +8264,7 @@ static void _fadeOutDisplay(void)
     for (i = 0; i < 12; ++i) {
         int first;
 
+
         VSync(0);
         first = vs_now_begin();
         vs_now_tile(vs_getTpage(0, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
@@ -8275,6 +8274,35 @@ static void _fadeOutDisplay(void)
     VSync(0);
 }
 #endif
+
+/* The game's two programs, the title and the game (BATTLE with its menus), run one after the other from vs_main_exec's loop.
+ * Leaving one for the other happens from deep inside the program that runs (a soft reset in a menu, the ending, a load from the
+ * game-over menu), so the way out is a jump to the loop's frame: _phase names the program to run next. */
+enum { _phaseTitle, _phaseGame };
+static void* _phaseJump[5]; /* __builtin_setjmp's buffer: the SDK's jmp_buf is smaller */
+static int _phase;
+/* ui/menu_bridge.c: the modern menus end a session the jump leaves behind; weapon_slots.c forgets the battle it was in. */
+extern void pc_ui_menu_reset(void) __attribute__((weak));
+/* room_catalog.c: the Room Browser's warp belongs to the game being left: both programs replace the game's state (the title,
+ * then New Game or Continue; MENU7's load after a game over enters the game). */
+extern void pc_room_warp_reset(void) __attribute__((weak));
+/* fast_travel.c: the old game's room and actors are stale until a room loads (the RPC report reads none meanwhile) */
+extern void pc_fast_travel_reset(void) __attribute__((weak));
+/* boot_runtime.c, saved in save states: what the game is in (1 the title), for host features that only belong in play. */
+extern int pc_game_phase;
+static void _enterPhase(int phase)
+{
+    if (phase == _phaseTitle)
+        pc_game_phase = 1;
+    if (pc_ui_menu_reset)
+        pc_ui_menu_reset();
+    if (pc_room_warp_reset)
+        pc_room_warp_reset();
+    if (pc_fast_travel_reset)
+        pc_fast_travel_reset();
+    _phase = phase;
+    __builtin_longjmp(_phaseJump, 1);
+}
 
 void vs_main_resetGame(void)
 {
@@ -8306,7 +8334,7 @@ void vs_main_resetGame(void)
 #ifdef ROOD_PC
     pc_load_mark("resetGame after VSync10");
 #endif
-    vs_overlay_jumpToTitle(&sp2);
+    _enterPhase(_phaseTitle);
 }
 
 void vs_main_jumpToBattle(void)
@@ -8332,7 +8360,7 @@ void vs_main_jumpToBattle(void)
     pc_load_mark("jumpToBattle loaded");
 #endif
     vs_main_startState = 1;
-    vs_overlay_jumpToBattle(&sp);
+    _enterPhase(_phaseGame);
 }
 
 void vs_main_showEndingAndReturnToTitle(void)
@@ -8362,7 +8390,7 @@ void vs_main_showEndingAndReturnToTitle(void)
     SpuQuit();
     ResetGraph(3);
     vs_main_saveGameClearData = 1;
-    vs_overlay_jumpToTitle(&sp2);
+    _enterPhase(_phaseTitle);
 }
 
 #ifdef ROOD_PC
@@ -8549,27 +8577,20 @@ static void _sysReinit(void)
     vs_state_ashleySnapshot.stats.unk0 = 0;
 }
 
-int vs_main_execTitle(void)
+/* The title program: start-up, the title, then the game's files; the game runs next. */
+static void _runTitle(void)
 {
-#ifdef ROOD_PC
     pc_load_mark("execTitle");
-#endif
-    vs_overlay_getSp(&sp);
     _sysReinit();
-#ifdef ROOD_PC
     pc_load_mark("sysReinit done");
-#endif
     _loadTitlePrg();
-#ifdef ROOD_PC
     _loadEnd(0);
     pc_load_mark("title prg loaded");
     {
         extern int pc_load_watch;
         pc_load_watch = 4;
     }
-#endif
     vs_main_startState = vs_title_exec();
-#ifdef ROOD_PC
     {
         /* The cutscene viewer: New Game into a story scene (pc/src/story_boot.c). */
         extern void pc_story_title_exit(int) __attribute__((weak));
@@ -8577,56 +8598,44 @@ int vs_main_execTitle(void)
             pc_story_title_exit(vs_main_startState);
         }
     }
-#endif
     vs_main_saveGameClearData = 0;
-#ifdef ROOD_PC
     pc_load_mark("title left");
-#endif
     _displayLoadingScreen();
     _loadBattlePrg();
-#ifdef ROOD_PC
     pc_load_mark("battle prg loaded");
     {
         extern int pc_load_watch;
         pc_load_watch = 4;
     }
-#endif
-    vs_overlay_getSp(&sp);
-#ifdef ROOD_PC
-    /* vs_overlay_jumpToBattle resumes here with this frame's stack. */
-    {
-        extern void* pc_battle_jump[5];
-        if (__builtin_setjmp(pc_battle_jump)) {
-            vs_battle_exec();
-            SetDispMask(0);
-            vs_main_stopMusic();
-            return 0;
-        }
-    }
-#endif
     _inGame = 1;
+    _phase = _phaseGame;
+}
+
+/* The game program: runs until the game ends (it is left by _enterPhase otherwise). */
+static void _runGame(void)
+{
     vs_battle_exec();
     SetDispMask(0);
     vs_main_stopMusic();
-    return 0;
+    _phase = -1;
 }
 
 void vs_main_exec(void)
 {
     __main();
     _sysInit();
-    vs_overlay_getSp(&sp2);
-#ifdef ROOD_PC
-    /* vs_overlay_jumpToTitle restarts the title from this frame's stack. */
-    {
-        extern void* pc_title_jump[5];
-        __builtin_setjmp(pc_title_jump);
+    _phase = _phaseTitle;
+    /* Where _enterPhase lands: the frames of the program that was running are dropped, the next one starts from here. */
+    __builtin_setjmp(_phaseJump);
+    while (_phase >= 0) {
+        if (_phase == _phaseTitle)
+            _runTitle();
+        else
+            _runGame();
     }
-#endif
-    vs_main_execTitle();
 }
 
-void vs_main_wait(void) { vs_overlay_wait(); }
+void vs_main_wait(void) { }
 
 void vs_main_enableReset(int enable) { _resetEnabled = enable; }
 

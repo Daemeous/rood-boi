@@ -390,8 +390,7 @@ snapshots each overlay's initial statics and restores them whenever that file is
 - `pc/src/overlay_statics.c`: `pc_overlay_statics_init`, `pc_overlay_statics_loaded`.
 - `pc/tools/build_boot.py`: sections renamed per overlay file; the slot addresses in the source-list
   comments (`0x800F9800`, `0x80102800`, `0x80068800`).
-- `pc/src/boot_sdk.c`: `vs_overlay_jumpToTitle`, `vs_overlay_jumpToBattle`, `pc_title_jump`,
-  `pc_battle_jump`.
+- `pc/src/game/SLUS_010.40/main.c`: `vs_main_exec` (phase loop), `_enterPhase`.
 
 **Status.** Fully PS1-shaped; the code part is native. Since 2026-11-10 the restart table carries each
 overlay file's first sector (the game's `VS_<NAME>_LBA`, written by `build_boot.py` into
@@ -415,7 +414,9 @@ making it one variable changes the loot screen (481 of 717 frames), so it stays 
 
 **Since 2026-11-29** ([plan](plans/2026-11-29-t10-overlays.md)): the restart runs from the game's loader (`_diskInitRead`), not the disc reader, and a read of an overlay file copies nothing (only MAINMENU.PRG's, for the menu background after it): the slot buffers but the main menu's are gone, `battle_resident` is a flag (`pc_battle_overlay_loaded`). `pad_overlay` is the scratchpad's shared views (T14), not this tie.
 
-**Since 2026-12-04** (step 4): every overlay file is a row `struct pc_overlay_module` of the generated table (`overlay_module.h`: name, file, kind, `.data`/`.bss` bounds, init/reset hooks, all NULL = the plain-statics default), the saved state's range names are the module names, and the loader asks the row's `kind` (main menu, BATTLE, slot-0 resident) instead of comparing names. The `rood_ovl_*` sections stay as the modules' storage (they join separate arrays into one bounded block; no module has logic that would justify a hook). What is left of T10: the lba column (T9's queue replacement) and step 5, entry by long jump.
+**Since 2026-12-04** (step 4): every overlay file is a row `struct pc_overlay_module` of the generated table (`overlay_module.h`: name, file, kind, `.data`/`.bss` bounds, init/reset hooks, all NULL = the plain-statics default), the saved state's range names are the module names, and the loader asks the row's `kind` (main menu, BATTLE, slot-0 resident) instead of comparing names. The `rood_ovl_*` sections stay as the modules' storage (they join separate arrays into one bounded block; no module has logic that would justify a hook). What is left of T10: the lba column (T9's queue replacement).
+
+**Since 2026-12-06** (step 5): entry is a phase loop in `vs_main_exec` (`_runTitle` / `_runGame`, main.c); the SDK-shaped `vs_overlay_jumpToTitle/Battle`, `vs_overlay_getSp`, `pc_title_jump`, `pc_battle_jump` are gone. One `__builtin_longjmp` (`_enterPhase`) remains because every entry comes from deep inside the program left.
 
 **To replace.** Large. Overlays become modules with explicit init/reset state; the restart rule becomes
 code instead of a memory copy. The effect plugins that reuse function names at one address are the

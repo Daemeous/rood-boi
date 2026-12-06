@@ -359,8 +359,8 @@ void pc_ui_menu_heartbeat(void)
     abandon();
 }
 
-/* boot_sdk.c: the game jumps to the title or a new battle (vs_main_resetGame,
- * the soft reset; vs_overlay_jumpToTitle/Battle). The battle loop is gone:
+/* main.c: the game enters the title or a new battle (vs_main_resetGame,
+ * the soft reset; _enterPhase). The battle loop is gone:
  * the session and a queued model reload's finish are not the next scene's. */
 extern void pc_options_reset(void); /* classic_options.c */
 void pc_ui_menu_reset(void)

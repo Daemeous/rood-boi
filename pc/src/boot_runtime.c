@@ -1075,7 +1075,7 @@ static void run_game_on_low_stack(void)
     makecontext(&game_context, run_game, 0);
 #ifdef __x86_64__
     /* The game starts with the callee-saved registers the host had (a host stack address in rbp, host values in r12-r15). They
-     * would travel into the game's frames and into the jump buffers the game takes (pc_title_jump, pc_battle_jump: their
+     * would travel into the game's frames and into the jump buffers the game takes (the phase jump main.c takes: its
      * frame-pointer word), which are game state: a save state then differs from run to run by host addresses. The game
      * starts from zeroed ones. */
     game_context.uc_mcontext.gregs[REG_RBP] = game_context.uc_mcontext.gregs[REG_R12] = 0;
@@ -2260,7 +2260,7 @@ static void tick_frame_work(void)
 
 /* What the game is in, for host features that only belong in play (post.h:
  * depth of field): 1 the title (from boot, and again on every return to it,
- * boot_sdk.c vs_overlay_jumpToTitle), 2 an attract demo (the title's idle
+ * main.c _enterPhase), 2 an attract demo (the title's idle
  * cutscenes, modes 3 and 4), 0 a game started from the title. */
 int pc_game_phase = 1;
 /* The title menu takes input (from pc_title_menu_ready until a mode starts): the cutscene player's

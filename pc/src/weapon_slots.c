@@ -600,7 +600,7 @@ static void menu_step(void);
  * progress (menu_step), so neither depends on the menu still running. */
 int pc_weapon_slots_process_pad(void)
 {
-    int ret = vs_main_processPadState(); /* a soft reset leaves from here (longjmp to the title) */
+    int ret = vs_main_processPadState(); /* a soft reset leaves from here (a jump to the title phase, main.c _enterPhase) */
     int dpad, new_dpad, mode, both;
     vs_battle_textBox* box;
 
