@@ -870,11 +870,14 @@ static void _renderBackground(_creditsElement* arg0 __attribute__((unused)))
     int subtract = PC_ITEM_MODE(getTPage(clut8Bit, semiTransparencySubtract, 0, 0));
     pc_item* poly;
 
+    int first = pc_frame_count();
     pc_frame_sprite(0x7FF, 0, 10, 256, 204, 0, 10, PC_GREY(vs_ending_creditsBackgroundBrightness),
         getClut(780, 255), PC_ITEM_MODE(getTPage(clut4Bit, semiTransparencyFull, 768, 0)), 0);
     pc_frame_sprite(0x7FF, 256, 10, 64, 204, 0, 10, PC_GREY(vs_ending_creditsBackgroundBrightness),
         getClut(780, 255), PC_ITEM_MODE(getTPage(clut4Bit, semiTransparencyFull, 832, 0)), 0);
 
+    pc_frame_ui_brightness(first, pc_frame_count(), PC_UI_MOTION_CREDITS_BACKGROUND,
+        vs_ending_creditsBackgroundBrightness, 0, 1);
     poly = pc_frame_add(PC_ITEM_POLY, 2);
     if (poly != NULL) {
         poly->verts = 4;

@@ -50,7 +50,9 @@ extern int pc_hw_suppress;
 /* The game (BATTLE.PRG, under ROOD_PC): text box `id`'s rectangle this
  * frame in 16.16 (func_800CB83C), and its frame's packets [start, end)
  * built from `shape` (vs_menu_drawTextBoxFrame). */
-void pc_bubble_rect(int id, int x, int y, int w, int h);
+void pc_bubble_rect(int id, int x, int y, int w, int h, int scale, int center_x, int center_y, int state);
+void pc_bubble_text(int id, const void* start, const void* end);
+int pc_bubble_presentable(int id);
 /* `flags` points at the text box's flag word, `rect` its x, y, w, h (four shorts in a row: vs_battle_textBox unk24..unk2A). */
 void pc_bubble_frame(int id, const unsigned* flags, const short* rect, const void* shape, const void* start, const void* end);
 /* boot_runtime.c: a GPU packet is about to be drawn (draw offset, drawing

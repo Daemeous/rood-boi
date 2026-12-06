@@ -174,7 +174,10 @@ bool theme_parse(const char* text, Theme& t, std::string* error)
         {"rail_width", &t.rail_width, 0, 2000},
     };
     const Num times[] = {
-        {"tab_slide", &t.tab_slide, 0, 5}, {"focus_grow", &t.focus_grow, 0, 5}};
+        {"tab_slide", &t.tab_slide, 0, 5}, {"focus_grow", &t.focus_grow, 0, 5},
+        {"confirm_fade", &t.confirm_fade, 0, 5}, {"map_chrome_fade", &t.map_chrome_fade, 0, 5},
+        {"data_load_fade", &t.data_load_fade, 0, 5},
+        {"manual_edge_fade", &t.manual_edge_fade, 0, 5}};
     struct Group { const char* name; const Num* nums; size_t count; const char* expected; };
     const Group groups[] = {{"sizes", nums, sizeof nums / sizeof nums[0], "a number"},
         {"motion", times, sizeof times / sizeof times[0], "seconds"}};

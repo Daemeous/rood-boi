@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Text boxes, the targeting sphere and the map at the display's rate (T2 slice 3: pc/docs/plans/2026-12-01-t2-display-rate.md): a talk bubble's
-zoom (and a window's growth) is drawn by the claim's own draw function from the box's record at the image's moment between two game frames (phase
-lists, rood.classic's M.at.text_frame and M.at.text_band), and at the game's own frames the picture is the game's.
+zoom is drawn from the box's record at the image's moment between two game frames. Near an authored pose,
+the presenter uses the exact game-frame geometry.
 
     python3 pc/tests/text_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes bubble,...] [--pics DIR] [--extras]
 
@@ -53,7 +53,7 @@ def bubble_rate(frames, hz):
 
 # name: (checkpoint, needs the card, setup, act, rate of the piece in game pixels' box limit (w, h), the burst's images, what moves)
 SCENES = {
-    "bubble": dict(checkpoint="first_bubble", card=False, setup=lambda g: None, act=act_run(60), rate=bubble_rate, box=(200, 90),
+    "bubble": dict(checkpoint="first_bubble_saved", card=True, setup=lambda g: None, act=act_run(60), rate=bubble_rate, box=(200, 90),
                    count=COUNT, what="the opening's first talk bubble zooms in"),
 }
 

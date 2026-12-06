@@ -66,12 +66,24 @@ float pc_gte_view_ofx(void)
  * packets that stand at a projected point: pc_gte_projected). */
 #define ROOD_PROJECTED_SLOTS 262144
 #define ROOD_SLOT_SHIFT 14 /* 32 - log2(slots) */
-static unsigned rood_projected_key[ROOD_PROJECTED_SLOTS];
-static unsigned short rood_projected_depth[ROOD_PROJECTED_SLOTS];
-static unsigned char rood_projected_age[ROOD_PROJECTED_SLOTS];
-static unsigned rood_projected_sequence[ROOD_PROJECTED_SLOTS], rood_sequence;
+/* Renderer bookkeeping: replay cameras can project extra vertices while
+ * building Map and minimap variants. Save the game registers and camera
+ * without carrying these packet-classification entries across timelines. */
+#define PROJECTION_CACHE __attribute__((section(".bss.rood_host")))
+static unsigned rood_projected_key[ROOD_PROJECTED_SLOTS] PROJECTION_CACHE;
+static unsigned short rood_projected_depth[ROOD_PROJECTED_SLOTS] PROJECTION_CACHE;
+static unsigned char rood_projected_age[ROOD_PROJECTED_SLOTS] PROJECTION_CACHE;
+static unsigned rood_projected_sequence[ROOD_PROJECTED_SLOTS] PROJECTION_CACHE, rood_sequence PROJECTION_CACHE;
+static unsigned char rood_generation __attribute__((section(".data.rood_host"))) = 1;
+#undef PROJECTION_CACHE
+
+void pc_gte_clear_projection_log(void)
+{
+	memset(rood_projected_age, 0, sizeof rood_projected_age);
+	rood_generation = 1;
+	rood_sequence = 0;
+}
 #define ROOD_PROBES 16
-static unsigned char rood_generation = 1;
 static int rood_fresh(unsigned slot)
 {
 	unsigned char age = rood_projected_age[slot];

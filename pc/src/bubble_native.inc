@@ -22,6 +22,32 @@ enum { BUBBLE_FACE = 1, BUBBLE_SHADOW = 2 }; /* the item's `verts`: which part o
 #define BUBBLE_FRAME 0x303030 /* the outline's colour, 0xBBGGRR: the game's */
 #define BUBBLE_EDGE 2 /* a cell with two points: an outline edge */
 
+extern void pc_draw_item_dialogue_end(int id, int slide, int x) __attribute__((weak));
+
+/* Retain the ordering slot for the final interval. The marker draws no
+ * primitives at the terminal game sample. */
+static void* ui_terminal(int id, int slide, int x, unsigned* mark, unsigned* slot)
+{
+    int first = pc_frame_count();
+    pc_item* item = pc_frame_add(PC_ITEM_BUBBLE, 0);
+    if (!item)
+        return mark;
+    item->native_first = id;
+    item->native_count = slide;
+    item->x[0] = (short)x;
+    return pc_frame_place(first, 1, slot, mark);
+}
+
+void* pc_bubble_terminal(int id, int opacity, unsigned* mark, unsigned* slot)
+{
+    return ui_terminal(opacity ? PC_UI_MOTION_TEXT_FADE + id : id, 0, 0, mark, slot);
+}
+
+void* pc_ui_slide_terminal(int id, int x, unsigned* mark, unsigned* slot)
+{
+    return ui_terminal(id, 1, x, mark, slot);
+}
+
 typedef struct {
     short x[4], y[4];
     unsigned char verts, pad[3];
@@ -236,6 +262,11 @@ static void bubble_inherit(pc_item* it, const pc_item* host)
 /* Draws a box's part: its cells' items, the last made first as the walk draws items of one slot, each lowered at `at`. */
 static void draw_bubble(const pc_item* host, uint32_t* at, int* mode, unsigned* window, int index, int element, int phase)
 {
+    if (!host->verts) {
+        if (pc_draw_item_dialogue_end)
+            pc_draw_item_dialogue_end(host->native_first, host->native_count, host->x[0]);
+        return;
+    }
     static pc_item list[BUBBLE_MAX_ITEMS];
     int n = bubble_build(host, list, BUBBLE_MAX_ITEMS);
     for (int k = n - 1; k >= 0; k--) {

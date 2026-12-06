@@ -383,7 +383,8 @@ int classic_anchor = -1; // d.anchor in the last classic draw (PC_HUD_ANCHOR_*),
 int classic_piece = -1;  // d.edge: the edge the commands that follow hold (PC_HUD_ANCHOR_LEFT, _RIGHT, _GAME), -1: the draw's
 int classic_layer = PC_HUD_LAYER_KIND; // d.layer: the slot of the commands that follow
 int classic_opacity = 0;               // d.opacity: 1..255 of 256 for the commands that follow, 0 none
-int classic_fade[5] = { 0 };           // d.fade: on, y0, a0, y1, a1 for the commands that follow
+int classic_fade[3] = { 0 };           // d.fade: on, a0, a1 for the commands that follow
+float classic_fade_y[2];
 
 pc_hud_classic_cmd* next_classic(int type)
 {
@@ -398,7 +399,8 @@ pc_hud_classic_cmd* next_classic(int type)
     c->layer = classic_layer;
     c->edge = classic_piece;
     c->opacity = classic_opacity;
-    c->fade_on = classic_fade[0], c->fade_y0 = classic_fade[1], c->fade_a0 = classic_fade[2], c->fade_y1 = classic_fade[3], c->fade_a1 = classic_fade[4];
+    c->fade_on = classic_fade[0], c->fade_a0 = classic_fade[1], c->fade_a1 = classic_fade[2];
+    c->fade_y0 = classic_fade_y[0], c->fade_y1 = classic_fade_y[1];
     return c;
 }
 int pixel(float v) { return (int)std::floor(v + 0.5f); }
@@ -1632,8 +1634,8 @@ int api_fade(lua_State* L)
     double y0 = luaL_checknumber(L, 1), a0 = luaL_checknumber(L, 2), y1 = luaL_checknumber(L, 3), a1 = luaL_checknumber(L, 4);
     if (!(a0 >= 0.0 && a0 <= 1.0 && a1 >= 0.0 && a1 <= 1.0))
         return luaL_error(L, "%s: an opacity is 0..1", fn);
-    classic_fade[0] = 1, classic_fade[1] = (int)std::floor(y0 + 0.5), classic_fade[2] = (int)std::floor(a0 * 255.0 + 0.5);
-    classic_fade[3] = (int)std::floor(y1 + 0.5), classic_fade[4] = (int)std::floor(a1 * 255.0 + 0.5);
+    classic_fade[0] = 1, classic_fade[1] = (int)std::floor(a0 * 255.0 + 0.5), classic_fade[2] = (int)std::floor(a1 * 255.0 + 0.5);
+    classic_fade_y[0] = static_cast<float>(y0), classic_fade_y[1] = static_cast<float>(y1);
     return 0;
 }
 

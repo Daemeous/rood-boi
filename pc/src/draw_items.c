@@ -298,6 +298,64 @@ extern void pc_gte_new_generation(void);
 /* The frame's serial (a game frame's number: the classic UI's presenters keep what they read from one game frame for the next). */
 static unsigned frame_serial;
 static int sphere_item[ITEMS]; /* by item index: 1 + shape * 512 + point | intensity << 16 for a line item that is a segment of the targeting sphere, else 0 */
+static pc_ui_slide_sample slide_item[ITEMS];
+const pc_ui_slide_sample* pc_frame_drawing_ui_slide;
+extern int pc_present_menus_on(void) __attribute__((weak));
+extern int pc_present_text_on(void) __attribute__((weak));
+extern int pc_present_map_on(void) __attribute__((weak));
+extern int pc_present_fades_on(void) __attribute__((weak));
+
+static void frame_ui_motion(int first, int end, pc_ui_slide_sample sample)
+{
+    if (end > pc_item_frame.count)
+        end = pc_item_frame.count;
+    for (int i = first; i < end; i++)
+        slide_item[i] = sample;
+}
+
+void pc_frame_ui_slide(int first, int end, int id, int x, int y)
+{
+    frame_ui_motion(first, end, (pc_ui_slide_sample){ .x = (short)x, .y = (short)y,
+        .index = (unsigned char)(id + 1), .interpolate = !pc_present_menus_on || pc_present_menus_on(),
+        .opacity = -1, .style = 1 });
+}
+
+void pc_frame_ui_slide_from(int first, int end, int id, int style, int x, int y, int from_x, int from_y,
+    enum pc_ui_motion_clock clock)
+{
+    int (*enabled)(void) = pc_present_menus_on;
+    if (clock == PC_UI_TEXT)
+        enabled = pc_present_text_on;
+    else if (clock == PC_UI_MAP)
+        enabled = pc_present_map_on;
+    frame_ui_motion(first, end, (pc_ui_slide_sample){ .x = (short)x, .y = (short)y,
+        .from_x = (short)from_x, .from_y = (short)from_y, .index = (unsigned char)(id + 1),
+        .interpolate = !enabled || enabled(),
+        .opening = PC_UI_MOTION_SLIDE, .opacity = -1, .style = style });
+}
+
+void pc_frame_ui_leader(int first, int end, int id, int x0, int y0, int x1, int y1)
+{
+    frame_ui_motion(first, end, (pc_ui_slide_sample){ .x = (short)x1, .y = (short)y1,
+        .from_x = (short)x0, .from_y = (short)y0, .index = (unsigned char)(id + 1),
+        .interpolate = !pc_present_menus_on || pc_present_menus_on(),
+        .opening = PC_UI_MOTION_LEADER, .opacity = -1, .style = 1 });
+}
+
+void pc_frame_ui_brightness(int first, int end, int id, int brightness, int previous, int screen)
+{
+    int (*enabled)(void) = screen ? pc_present_fades_on : pc_present_menus_on;
+    frame_ui_motion(first, end, (pc_ui_slide_sample){ .index = (unsigned char)(id + 1),
+        .interpolate = !enabled || enabled(), .opacity = -1, .style = 1,
+        .brightness = (short)brightness, .old_brightness = (short)previous, .has_brightness = 1 });
+}
+
+void pc_frame_text_opacity(int first, int end, int box, int opacity, int opening)
+{
+    frame_ui_motion(first, end, (pc_ui_slide_sample){ .index = (unsigned char)(PC_UI_MOTION_TEXT_FADE + box + 1),
+        .interpolate = !pc_present_text_on || pc_present_text_on(), .opening = opening != 0,
+        .opacity = opacity, .style = 1 });
+}
 static pc_sphere_state sphere_now; /* the targeting sphere's shapes of this game frame (pc_sphere_begin) */
 unsigned pc_frame_serial(void) { return frame_serial; }
 /* The game's state was put back (a save state loaded, a rewind, an engine reload resumed): what the presenters kept from the game frame before is another
@@ -699,6 +757,7 @@ pc_item* pc_frame_add(int kind, int depth)
         return NULL;
     }
     pc_item* it = &pc_item_frame.item[pc_item_frame.count++];
+    slide_item[pc_item_frame.count - 1].index = 0;
     if (census_on)
         census_note(pc_item_frame.count - 1);
     memset(it, 0, sizeof *it);
@@ -1497,8 +1556,13 @@ void pc_frame_immediate_run(int first)
 }
 void pc_frame_immediate(int first)
 {
-    if (immediate_build(first, NULL, 0))
+    if (immediate_build(first, NULL, 0)) {
+        const pc_ui_slide_sample* saved = pc_frame_drawing_ui_slide;
+        if (first >= 0 && first < pc_item_frame.count && slide_item[first].index)
+            pc_frame_drawing_ui_slide = &slide_item[first];
         draw_prim(immediate_packet);
+        pc_frame_drawing_ui_slide = saved;
+    }
     pc_frame_rewind(first);
 }
 
@@ -1521,6 +1585,7 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     pc_frame_drawing_span = it->flags & PC_ITEM_SPAN ? it->span : NULL;
     pc_frame_drawing_wire = it->flags & PC_ITEM_WIRE ? it->wire : NULL;
     pc_frame_drawing_sphere = index >= 0 && index < ITEMS && it->kind == PC_ITEM_LINE ? sphere_item[index] : 0;
+    pc_frame_drawing_ui_slide = index >= 0 && index < ITEMS && slide_item[index].index ? &slide_item[index] : NULL;
     pc_frame_drawing_sub = it->has_sub ? it->sub : NULL;
     if (index >= 0 && variant_tick[index]) {
         element = variant_tick[index];
@@ -1563,6 +1628,7 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     pc_frame_drawing_span = NULL;
     pc_frame_drawing_wire = NULL;
     pc_frame_drawing_sphere = 0;
+    pc_frame_drawing_ui_slide = NULL;
     pc_frame_drawing_present = NULL;
     pc_frame_drawing_sub = NULL;
     pc_frame_drawing_phase = pc_frame_drawing_phases = 0;

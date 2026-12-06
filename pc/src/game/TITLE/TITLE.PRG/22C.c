@@ -1,6 +1,7 @@
 #include "pc/src/game/immediateItem.h"
 #include "22C.h"
 void pc_frame_table_draw(unsigned* head);
+void pc_vram_rect(int x, int y, int w, int h, int r, int g, int b);
 #include "titleData.h"
 #include "../SLUS_010.40/main.h"
 #include "../SLUS_010.40/sfx.h"
@@ -1099,12 +1100,22 @@ typedef struct {
 static fileMenuElements_t _fileMenuElements[10];
 static char _2[8] __attribute__((unused));
 
-static void _drawSprt(int xy, int uvClut, int wh, int tpage)
+static void _drawSprtWithFade(int xy, int uvClut, int wh, int tpage, int fade)
 {
     int first = vs_now_begin();
+    int brightness = 0x80 - (tpage >> 16);
     DrawSync(0);
-    vs_now_sprite(tpage & 0x9FF, 0, (0x80 - (tpage >> 16)) * 0x010101, xy, uvClut, wh);
+    vs_now_sprite(tpage & 0x9FF, 0, brightness * 0x010101, xy, uvClut, wh);
+#ifdef ROOD_PC
+    if (fade >= 0)
+        pc_frame_ui_brightness(first, pc_frame_count(), fade, brightness, brightness, 1);
+#endif
     vs_now_end(first);
+}
+
+static void _drawSprt(int xy, int uvClut, int wh, int tpage)
+{
+    _drawSprtWithFade(xy, uvClut, wh, tpage, -1);
 }
 
 enum vs_fileMenuUiIds_e {
@@ -3655,8 +3666,8 @@ static void _displayPublisherAndDeveloper()
         if (i > 331) {
             var_a3 = (i - 331) * 4;
         }
-        _drawSprt(vs_getXY(32, 88), vs_getUV0Clut(0, 0, 320, 64), vs_getWH(256, 48),
-            (var_a3 << 16) | (320 / 64));
+        _drawSprtWithFade(vs_getXY(32, 88), vs_getUV0Clut(0, 0, 320, 64), vs_getWH(256, 48),
+            (var_a3 << 16) | (320 / 64), PC_UI_MOTION_PUBLISHER_LOGO);
         SetDefDispEnv(&disp, 0, (i & 1) * 256, 320, 240);
         SetDefDrawEnv(&draw, 0, (1 - (i & 1)) * 256, 320, 240);
         disp.screen.y = 8;
@@ -3666,6 +3677,10 @@ static void _displayPublisherAndDeveloper()
         PutDrawEnv(&draw);
     }
 
+    /* The publisher's two last images have different gain. Clear the old
+     * picture in both buffers before the smaller logo starts using them. */
+    for (i = 0; i < 2; ++i)
+        pc_vram_rect(32, i * 256 + 88, 256, 48, 0, 0, 0);
     _drawImage(vs_getXY(0, 240), developer, vs_getWH(128 / 4, 14));
 
     for (i = 0; i < 364; ++i) {
@@ -3677,8 +3692,8 @@ static void _displayPublisherAndDeveloper()
         } else if ((vs_main_buttonsState & 0xFFFF) != 0) {
             i = 331;
         }
-        _drawSprt(vs_getXY(96, 104), vs_getUV0Clut(0, 240, 0, 253), vs_getWH(128, 13),
-            var_a3_2 << 16);
+        _drawSprtWithFade(vs_getXY(96, 104), vs_getUV0Clut(0, 240, 0, 253), vs_getWH(128, 13),
+            var_a3_2 << 16, PC_UI_MOTION_DEVELOPER_LOGO);
         SetDefDispEnv(&disp, 0, (i & 1) * 256, 320, 240);
         SetDefDrawEnv(&draw, 0, (1 - (i & 1)) * 256, 320, 240);
         disp.screen.y = 8;

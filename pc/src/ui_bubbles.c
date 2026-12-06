@@ -54,11 +54,13 @@ const char* const pc_ui_bubbles_names[2] = { "original", "vector" };
 #define MAX_POINTS 96
 #define MAX_PATH 128
 #define MAX_TRIANGLES 128
-#define MAX_BUBBLES 8
+#define MAX_BUBBLES PC_DIALOGUE_BOXES
 
 typedef struct {
     uintptr_t start, end; /* the frame's packets */
     uintptr_t item_start, item_end; /* the lowered packets of the draw items its markers place */
+    uintptr_t text_start, text_end, glyph_start, glyph_end;
+    pc_ui_motion motion;
     int id, shape, flip, tail, valid;
     int fresh; /* its box's unrounded rectangle was set (pc_bubble_rect) */
     unsigned shadow_drawn, main_drawn; /* ordering table serial last drawn */
@@ -77,6 +79,7 @@ static unsigned ot_serial = 1;
 static struct {
     int set;
     int x, y, w, h; /* 16.16 */
+    int scale, center_x, center_y, state;
 } rects[MAX_BUBBLES];
 static pc_ui_bubbles_stats stats;
 /* ROOD_UI_DEBUG: 1 reports bubbles drawn as the original, 5 also each
@@ -91,12 +94,29 @@ static int debug_level(void)
 static bubble last_drawn[MAX_BUBBLES];
 static int last_drawn_count;
 
-void pc_bubble_rect(int id, int x, int y, int w, int h)
+extern int pc_present_text_on(void);
+
+void pc_bubble_rect(int id, int x, int y, int w, int h, int scale, int center_x, int center_y, int state)
 {
     if (id < 0 || id >= MAX_BUBBLES)
         return;
     rects[id].set = 1;
     rects[id].x = x, rects[id].y = y, rects[id].w = w, rects[id].h = h;
+    rects[id].scale = scale, rects[id].center_x = center_x, rects[id].center_y = center_y, rects[id].state = state;
+}
+
+void pc_bubble_text(int id, const void* start, const void* end)
+{
+    for (int i = 0; i < pending_count; i++) {
+        bubble* B = &pending[i];
+        if (B->id != id)
+            continue;
+        const void *lo, *hi;
+        B->text_start = (uintptr_t)start, B->text_end = (uintptr_t)end;
+        if (pc_frame_marker_span(start, end, &lo, &hi))
+            B->glyph_start = (uintptr_t)lo, B->glyph_end = (uintptr_t)hi;
+        break;
+    }
 }
 
 /* func_800CD3A0: a shape vertex (x | y << 8, 0-255 of the box) mirrored. */
@@ -375,9 +395,14 @@ void pc_bubble_frame(int id, const unsigned* flags_word, const short* rect, cons
     int x = rect[0], y = rect[1], w = rect[2], h = rect[3];
     float exact[4];
     int subpixel = fresh && pc_ui_subpixel;
-    if (subpixel) {
+    if (fresh) {
         exact[0] = (float)rects[id].x / 65536.0f, exact[1] = (float)rects[id].y / 65536.0f;
         exact[2] = (float)rects[id].w / 65536.0f, exact[3] = (float)rects[id].h / 65536.0f;
+        B->motion = (pc_ui_motion){ .id = id, .style = (int)(flags & 0xffcf) + 1,
+            .opening = rects[id].state > 0, .x = exact[0], .y = exact[1],
+            .scale = (float)rects[id].scale / 65536.0f,
+            .center_x = (float)rects[id].center_x, .center_y = (float)rects[id].center_y,
+            .opacity = -1.0f };
     }
     segments seg;
     polygons poly;
@@ -428,6 +453,14 @@ void pc_bubble_frame(int id, const unsigned* flags_word, const short* rect, cons
     }
     if (slot == pending_count)
         ++pending_count;
+}
+
+int pc_bubble_presentable(int id)
+{
+    for (int i = 0; i < pending_count; i++)
+        if (pending[i].id == id)
+            return pending[i].valid && pending[i].motion.style;
+    return 0;
 }
 
 void pc_ui_bubbles_forget_pending(void) { pending_count = 0; }
@@ -634,6 +667,8 @@ int pc_ui_bubble_find(const void* packet)
         const bubble* B = &active[i];
         if (B->valid && ((at >= B->start && at < B->end) || (at >= B->item_start && at < B->item_end)))
             return i;
+        if (B->valid && ((at >= B->text_start && at < B->text_end) || (at >= B->glyph_start && at < B->glyph_end)))
+            return i + MAX_BUBBLES;
     }
     return -1;
 }
@@ -641,9 +676,27 @@ int pc_ui_bubble_find(const void* packet)
 void pc_ui_bubble_packet(int index, const void* packet, int draw_x, int draw_y, const int* clip)
 {
     pc_hw_suppress = 0;
-    if (pc_ui_bubbles != PC_UI_BUBBLES_VECTOR || !pc_hw_active || index < 0 || index >= active_count)
+    if (!pc_hw_active || index < 0)
+        return;
+    int glyph = index >= MAX_BUBBLES;
+    if (glyph)
+        index -= MAX_BUBBLES;
+    if (index >= active_count)
         return;
     bubble* B = &active[index];
+    if (B->motion.style) {
+        pc_ui_motion motion = B->motion;
+        motion.interpolate = pc_present_text_on();
+        float k = pc_view_k(pc_view_n());
+        float center = (float)(clip[0] - draw_x) + (float)clip[2] * 0.5f;
+        motion.x = center + (motion.x - center) * k;
+        motion.center_x = center + (motion.center_x - center) * k;
+        motion.draw_x = (float)draw_x;
+        motion.draw_y = (float)draw_y;
+        pc_hwc_ui_motion(&motion);
+    }
+    if (glyph || pc_ui_bubbles != PC_UI_BUBBLES_VECTOR)
+        return;
     const uint32_t* p = packet;
     unsigned len = p[0] >> 24, code = len ? p[1] >> 24 : 0;
     int shadow = len == 12 && (code == 0x20 || code == 0x28);

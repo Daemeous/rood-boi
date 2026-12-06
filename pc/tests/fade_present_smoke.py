@@ -2,7 +2,7 @@
 """Fades at the display's rate (T2 slice 4: pc/docs/plans/2026-12-01-t2-display-rate.md): the title's fade-out, a door's screen fade and the Items
 screen's background fade are continuous ramps, one new level on every presented image, and not one step a game frame.
 
-    python3 pc/tests/fade_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes title,door,items,items_out,menu_dim,info_band,info_band_out] [--windows]
+    python3 pc/tests/fade_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144] [--scenes NAME,...] [--windows]
 
 Each scene is played on a simulated display (ROOD_PRESENT_SIM_HZ: the same images every run) with interp_ui_fades 1 (the default) and 0 (the fade
 as the game steps it), the same inputs, a burst of the images through the fade; the picture's mean luminance of each image is the series
@@ -14,6 +14,7 @@ as the game steps it), the same inputs, a burst of the images through the fade; 
 - the game's memory (RPC snapshot hash: statics, heap, overlays) is the same in both runs;
 - info_band, info_band_out: the information box's band opening with the Option list and closing with it (the box grows or shrinks from the screen's bottom, its feather's edge a fraction of a game
   line at each image: pc_info_box_emit) darkens the picture's bottom right on (nearly) every image pair too, with interp_ui_text 1 and 0 as the control;
+- dialogue_open, dialogue_close and their vector variants: the first dialogue box's paper changes area between the game's opening and closing markers;
 - title, on a 60 Hz simulated display (an image a vsync, nothing between): every image is the same with interp_ui_fades 1 and 0 (the picture at the
   game's frames is today's), but the one between in the two-vsync game frame the fade starts in.
 
@@ -22,6 +23,7 @@ import argparse
 import os
 import pathlib
 import sys
+import numpy as np
 
 os.environ.setdefault("ROOD_ARCH", "64")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -113,7 +115,694 @@ def info_band_out(g):
     return close, 2.0
 
 
-# name: (checkpoint, route: g -> (action, burst length in COUNTs), the series' fraction of changing pairs with the fades on at least)
+def dialogue(g, closing, narration=False):
+    """Observe the first dialogue box's animation state around its image burst."""
+    box = "vs_battle_textBoxes[0]"
+    if closing:
+        g.until(lambda: g.value(box + ".state") == g.value(box + ".unk22") + 1,
+                what="the first dialogue box settling")
+        # The layout RPC exposes the packed flag word. Bit 30 is the
+        # variable-width printer's done flag (5BF94.h).
+        g.until(lambda: g.value(box + ".flags") & (1 << 30), step=4,
+                what="the first dialogue page finishing its typewriter reveal")
+        g.run(6)
+    if narration:
+        # The same fixture as text_fade_smoke, a frameless version of the
+        # first page on the immediate printer's closing path.
+        g.store(box + ".flags", g.value(box + ".flags") & ~0xF)
+        g.run(8)
+        text_rect = (g.value(box + ".x"), g.value(box + ".y"),
+                     g.value(box + ".charsPerLine") * 12 + 10, g.value(box + ".lineCount") * 13 + 4)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        first = last = None
+        for elapsed in range(80):
+            if closing and first is None and elapsed % 8 == 0:
+                g.call("input", buttons=["circle"], vsyncs=3)
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            state = g.value(box + ".state")
+            active = state < 0 if closing else 0 < state <= g.value(box + ".unk22")
+            if active:
+                if first is None:
+                    first = max(0, before - 1)
+            elif first is not None:
+                # The text box state updates before its drawing buffer is
+                # shown. Include the settled or empty picture after the flip.
+                g.run(4)
+                last = g.call("present_stats")["presents"] - origin
+                if elapsed < 75:
+                    g.run(75 - elapsed)
+                break
+        if first is None or last is None:
+            raise RuntimeError("the dialogue box did not complete its transition during the burst")
+        return (first, last, text_rect) if narration else (first, last)
+
+    return advance, 1.5 if closing else 1.0
+
+
+def items_panel(g, kind, settled_x):
+    """Open the weapon comparison from the Items list, with the cursor at rest."""
+    import classic_parity as cp
+    cp.items_open(g)
+    if not cp.items_to_category(g, 0) or not any(20 <= i < 30 for i in cp.items_live(g)):
+        raise RuntimeError("Items has no weapon row to inspect")
+    g.run(20)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.call("input", buttons=["square"], vsyncs=3)
+        first = None
+        for elapsed in range(95):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            panel = next((e for e in g.call("hud", action="list")["elements"]
+                          if e["kind"] == kind and e["live"]), None)
+            if panel is None:
+                continue
+            if first is None:
+                first = max(0, before - 1)
+            if panel["x"] == settled_x:
+                g.run(4)
+                end = g.call("present_stats")["presents"] - origin
+                if elapsed < 90:
+                    g.run(90 - elapsed)
+                return first, end
+        raise RuntimeError(f"the weapon comparison's {kind} did not settle during the burst")
+
+    return advance, 1.75
+
+
+def status_gauges(g):
+    import classic_parity as cp
+    g.call("room_goto", zone=9, room=18, enemies=True, scripts=False)
+    g.until(lambda: g.call("room_goto", action="status")["phase"] in (0, 4),
+            step=10, what="the room with another actor loading")
+    g.run(60)
+    cp.status_open(g)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.call("input", buttons=["r1"], vsyncs=3)
+        first = None
+        for elapsed in range(140):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            if cp.status_state(g)[0] != cp.STATUS_MENU:
+                continue
+            step = cp.menu4(g, "_basicStatsAnimState")
+            if step > 0 and first is None:
+                first = max(0, before - 1)
+            if step == 4:
+                g.run(4)
+                last = g.call("present_stats")["presents"] - origin
+                if elapsed < 135:
+                    g.run(135 - elapsed)
+                return first, last
+        raise RuntimeError("Status did not finish bringing in the gauges")
+
+    return advance, 2.5
+
+
+def status_limb_labels(g, closing, leader=False):
+    import classic_parity as cp
+    from menu_present_smoke import setup_at_command
+    if closing:
+        cp.status_open(g)
+    else:
+        setup_at_command(cp.STATUS_COMMAND)(g)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.call("input", buttons=["cross" if closing else "circle"], vsyncs=3)
+        first = None
+        for elapsed in range(130):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            if cp.status_state(g)[0] != cp.STATUS_MENU:
+                continue
+            step = cp.menu4(g, "limbAnimSteps", 4)
+            # Sample the part of the entry that carries the leader lines.
+            active = 0 < step <= 7 if leader else step != 0
+            if active and first is None:
+                first = max(0, before - 1)
+            if first is not None and step == (8 if closing else 0):
+                g.run(4)
+                last = g.call("present_stats")["presents"] - origin
+                if elapsed < 125:
+                    g.run(125 - elapsed)
+                return first, last
+        raise RuntimeError("Status did not finish sliding the limb labels")
+
+    return advance, 2.5
+
+
+def items_status_strip(g):
+    import classic_parity as cp
+    from menu_present_smoke import setup_at_command
+    setup_at_command(3)(g)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.call("input", buttons=["circle"], vsyncs=3)
+        first = None
+        for elapsed in range(150):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            if cp.current_menu(g) & 0x3F != cp.ITEMS_MENU:
+                continue
+            step = cp.ovl(g, "menu3", "_statusCommandAnimationStep", 1)
+            if step > 0 and first is None:
+                first = max(0, before - 1)
+            if step == 10:
+                g.run(4)
+                last = g.call("present_stats")["presents"] - origin
+                if elapsed < 135:
+                    g.run(135 - elapsed)
+                return first, last
+        raise RuntimeError("Items did not finish bringing in the STATUS strip")
+
+    return advance, 2.5
+
+
+def rename_grid(g, highlight=False):
+    import classic_parity as cp
+    cp.setup_rename_open(g)
+    if highlight:
+        column, row = cp.rename_column(g)
+        if column >= 13:
+            raise RuntimeError("the rename highlight fixture requires two adjacent cells")
+        # A strip across both plates below the glyphs and pointing hand.
+        left, top = 128 + 12 * column, 91 + 16 * row
+        highlight_rect = (left, top, 22, 3)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        initial = cp.rename_column(g) if highlight else cp.rename_state(g)
+        g.call("input", buttons=["right" if highlight else "start"], vsyncs=3)
+        first = None
+        for elapsed in range(75):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            state = cp.rename_column(g) if highlight else cp.rename_state(g)
+            if state != initial and first is None:
+                first = max(0, before - 1)
+            if first is not None and (highlight or state == (0, 10)):
+                g.run(4)
+                last = g.call("present_stats")["presents"] - origin
+                if elapsed < 70:
+                    g.run(70 - elapsed)
+                return (first, last, highlight_rect) if highlight else (first, last)
+        raise RuntimeError("the rename screen did not complete its transition")
+
+    return advance, 1.0
+
+
+def target_plate(g, closing, left=False):
+    import classic_parity as cp
+    if not cp.targeting(g):
+        raise RuntimeError("the target sphere did not open")
+    cp.clear_rows(g)
+    name = cp.limb_names(g)[1][0]
+    x = -4 if left else 248
+    if closing:
+        cp.write_row(g, 0, fade=0, x=x, y=32, text=name)
+    g.run(20)
+    y = 32 + g.value("vs_battle_targetColumnTopOffset")
+    display_height = g.call("ui_upscale")["display"][3]
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        start_x = x if closing else (-72 if left else 320)
+        if closing:
+            g.store(f"{cp.ROWS}[0].unk0", 2 if left else 3)
+        else:
+            cp.write_row(g, 0, state=3 if left else 2, fade=0, x=start_x, y=32, text=name)
+        first = None
+        for elapsed in range(70):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            if first is None and g.value(f"{cp.ROWS}[0].unk4") != start_x:
+                first = max(0, before - 1)
+            if first is not None and cp.row_state(g, 0) == (0 if closing else 1):
+                g.run(4)
+                last = g.call("present_stats")["presents"] - origin
+                if elapsed < 65:
+                    g.run(65 - elapsed)
+                return first, last, y, display_height
+        raise RuntimeError("the target plate did not finish sliding")
+
+    return advance, 1.0
+
+
+def list_end(g, first_page):
+    import classic_parity as cp
+    from menu_present_smoke import setup_items_list
+    setup_items_list(12, 10)(g) if first_page else setup_items_list(11)(g)
+
+    def page():
+        return cp.ovl(g, "mainmenu", "_subMenuPage", 2)
+
+    def advance():
+        expected = page() + (-1 if first_page else 1)
+        origin = g.call("present_stats")["presents"]
+        g.call("input", buttons=["up" if first_page else "down"], vsyncs=3)
+        for elapsed in range(30):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            if page() == expected:
+                g.run(5)
+                last = g.call("present_stats")["presents"] - origin
+                g.run(55 - elapsed)
+                return max(0, before - 1), last
+        raise RuntimeError("the list did not scroll to its end page")
+
+    return advance, 1.0
+
+
+def map_controls(g, closing):
+    import classic_parity as cp
+    from menu_present_smoke import setup_at_command
+    if closing:
+        cp.map_open(g)
+    else:
+        setup_at_command(cp.MAP_COMMAND)(g)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.call("input", buttons=["cross" if closing else "circle"], vsyncs=3)
+        first = None
+        display_height = None
+        for elapsed in range(110):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            in_map = cp.current_menu(g) & 0x3F == cp.MAP_MENU
+            offset = cp.ovl(g, "menu5", "uiXOffset") if in_map else None
+            if first is None and offset is not None and -128 < offset < 0:
+                first = max(0, before - 1)
+                display_height = g.call("ui_upscale")["display"][3]
+            finished = (not in_map or cp.ovl(g, "menu5", "_backgroundBrightness") == 128) if closing else offset == 0
+            if first is not None and finished:
+                if not closing:
+                    g.run(4)
+                last = g.call("present_stats")["presents"] - origin
+                if elapsed < 105:
+                    g.run(105 - elapsed)
+                return first, last, display_height
+        raise RuntimeError("the map did not finish sliding its controls")
+
+    return advance, 2.0
+
+
+def classic_map_hide(g, hiding):
+    import classic_parity as cp
+    cp.map_open(g)
+
+    def hidden():
+        return bool(cp.ovl(g, "menu5", "_triggerHideUi"))
+
+    if not hiding:
+        g.press("select", vsyncs=3, settle=32)
+    g.run(36)
+    display_height = g.call("ui_upscale")["display"][3]
+    action, _ = modern_toggle(g, "select", hidden, hiding, 22)
+
+    def advance():
+        first, last = action()
+        return first, last, display_height
+
+    return advance, 1.0
+
+
+def storage_panel(g):
+    import classic_parity as cp
+    cp.storage_open(g)
+    for _ in range(4):
+        if cp.ovl(g, "menud", "vs_menu_containerControlsPanelSlideStep", 1) == 0:
+            break
+        g.run(6)
+    if g.data("vs_menu_frameworkMenuMemory.unk9E", 1)[0] != 1:
+        g.press("down", vsyncs=3, settle=8)
+        cp.items_ready(g)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.call("input", buttons=["circle"], vsyncs=3)
+        first = None
+        for elapsed in range(130):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            step = cp.ovl(g, "menud", "vs_menu_containerControlsPanelSlideStep", 1)
+            if step and first is None:
+                first = max(0, before - 1)
+            if step == 10:
+                g.run(4)
+                last = g.call("present_stats")["presents"] - origin
+                if elapsed < 125:
+                    g.run(125 - elapsed)
+                return first, last
+        raise RuntimeError("Storage did not finish sliding in the controls and counts")
+
+    return advance, 2.5
+
+
+def loot_capacity(g):
+    import classic_parity as cp
+    import ui_loot_smoke as loot
+    fixture = loot.Loot().misc((loot.CURE_ROOT, 3), (loot.CURE_BULB, 1)).hex()
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        if not g.call("loot", hex=fixture, chest=False).get("opened"):
+            raise RuntimeError("the Loot screen did not open")
+        first = None
+        for elapsed in range(140):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            if cp.current_menu(g) & 0x3F != cp.LOOT_MENU:
+                continue
+            step = cp.ovl(g, "menub", "_inventoryCapacityFlyinTimer", 1)
+            if 0 < step < 10 and first is None:
+                first = max(0, before - 1)
+            if step == 0 and first is not None:
+                g.run(4)
+                last = g.call("present_stats")["presents"] - origin
+                if elapsed < 135:
+                    g.run(135 - elapsed)
+                return first, last
+        raise RuntimeError("Loot did not finish sliding in the capacity strip")
+
+    return advance, 2.5
+
+
+def modern_shell_tab(g, tab, button):
+    g.call("ui_menu", modern=True)
+    g.press("triangle", vsyncs=3, settle=40)
+    for _ in range(10):
+        if g.call("ui_menu")["tab"] == tab:
+            return
+        g.press(button, vsyncs=3, settle=10)
+    raise RuntimeError(f"the modern shell did not reach {tab}")
+
+
+def modern_toggle(g, trigger, active, desired, fade_fields):
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.run(4)  # The burst must include the unchanged picture before input.
+        g.call("input", buttons=[trigger], vsyncs=3)
+        for elapsed in range(60):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            if active() == desired:
+                g.run(fade_fields)
+                last = g.call("present_stats")["presents"] - origin
+                g.run(90 - fade_fields - elapsed)
+                return max(0, before - 3), last
+        raise RuntimeError(f"the modern shell did not handle {trigger}")
+
+    return advance, 1.0
+
+
+def modern_map_chrome(g, hiding):
+    modern_shell_tab(g, "lea_monde", "r1")
+
+    def state():
+        return g.call("ui_menu").get("map") or {}
+
+    g.press("circle", vsyncs=3, settle=5)
+    g.until(lambda: state().get("state") == "ready", what="the modern Map")
+    if not hiding:
+        g.press("select", vsyncs=3, settle=28)
+    g.run(60)
+    g.until(lambda: g.call("ui_menu")["at_rest"], what="the Map chrome settling")
+    return modern_toggle(g, "select", lambda: bool(state()["hide_ui"]), hiding, 9)
+
+
+def modern_system_confirm(g, opening):
+    def system():
+        return g.call("ui_menu")["system"]
+
+    modern_shell_tab(g, "system", "l1")
+    for _ in range(50):
+        if system()["item"] == "quit_title":
+            break
+        g.press("down", vsyncs=2, settle=3)
+    else:
+        raise RuntimeError("the System tab did not reach Quit to title")
+    if not opening:
+        g.press("circle", vsyncs=3, settle=28)
+    g.run(60)
+    g.until(lambda: g.call("ui_menu")["at_rest"], what="the System tab settling")
+    return modern_toggle(g, "circle" if opening else "cross", lambda: bool(system()["quit"]["pending"]), opening, 11)
+
+
+def manual_edge(g, top):
+    from ui_manual_smoke import Session
+    state = Session.__new__(Session)
+    state.game, state.name = g, "Manual edge"
+    state.fixture()
+    state.open_shell()
+    for _ in range(3):
+        g.press("down", vsyncs=3, settle=8)
+    g.press("circle", vsyncs=3, settle=20)
+    page = state.wait_manual(lambda m: m["mode"] == "reading" and m["loaded"] == 1 and m["line_count"] > 1)
+    if not top:
+        g.press("up", vsyncs=3, settle=26)
+        state.wait_manual(lambda m: m["line"] == m["line_count"])
+    g.run(60)
+    page = state.manual()
+    scroll = next(r for r in page["hits"] if r["kind"] == "scroll")
+    layout = (page["k"], scroll["x0"], scroll["y0"] if top else scroll["y1"])
+    action, length = modern_toggle(g, "down" if top else "up",
+                                   lambda: state.manual()["line"] != page["line"], True, 14)
+
+    def advance():
+        first, last = action()
+        return first, last, *layout
+
+    return advance, length
+
+
+def modern_data_load(g):
+    import classic_parity as cp
+    from ui_data_smoke import Session, menu7_symbols
+    session = Session.__new__(Session)
+    session.g, session.name, session.modern = g, "Data load fade", True
+    session.m7 = menu7_symbols()
+    session.open_data()
+    session.chooser(1)
+    session.wait(lambda: (session.data() or {}).get("phase") in ("card", "files"), "the load card or file list")
+    if session.data()["phase"] == "card":
+        session.card_rows(1)
+    session.file_rows(0)
+    session.confirm_pad()
+    session.wait(lambda: (session.data() or {}).get("msg") == "loaded", "the file loading successfully")
+    g.run(42)  # Hold the loaded notice until its completion flash has ended.
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.run(3)
+        g.call("input", buttons=["circle"], vsyncs=3)
+        first = None
+        for elapsed in range(110):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            if session.data() is None:
+                if first is None:
+                    raise RuntimeError("Data closed before the load fade started")
+                last = g.call("present_stats")["presents"] - origin
+                g.run(116 - elapsed)
+                return first, last
+            if first is None and cp.ovl(g, "menu7", "_fileMenuScreenFade", 1) > 0:
+                first = max(0, before - 1)
+        raise RuntimeError("Data did not finish fading into the load")
+
+    return advance, 1.6
+
+
+LOGO_STAGES = {
+    "publisher_logo_out": (None, 366, 435, 2.0),
+    "developer_logo_in": (366, 410, 435, 1.2),
+    "developer_logo_out": (None, 730, 750, 1.0),
+}
+
+
+def boot_logo(g, scene):
+    first_field, last_field, settled_field, length = LOGO_STAGES[scene]
+    if first_field is not None:
+        # Start the developer entry on the black field between logos.
+        g.run(first_field - g.status()["vsync"])
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.run(last_field - g.status()["vsync"])
+        last = g.call("present_stats")["presents"] - origin
+        g.run(settled_field - g.status()["vsync"])
+        return 0, last
+
+    return advance, length
+
+
+def game_over_choices(g):
+    import classic_parity as cp
+    g.store("vs_battle_actors[0]->stats->currentHP", 0)
+    g.until(lambda: g.state()["game_over"] and cp.data_state(g) == 1,
+            step=1, guard=120, what="Game Over loading its art")
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        first = None
+        for elapsed in range(120):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            if cp.data_state(g) != 2:
+                continue
+            level = cp.ovl(g, "menu7", "color1")
+            if level > 0 and first is None:
+                first = max(0, before - 1)
+            if first is not None and level == 128:
+                g.run(3)
+                last = g.call("present_stats")["presents"] - origin
+                if elapsed < 115:
+                    g.run(115 - elapsed)
+                return first, last
+        raise RuntimeError("Game Over did not finish bringing in its choices")
+
+    return advance, 2.0
+
+
+def game_over_exit(g, quit_to_title):
+    import classic_parity as cp
+    g.store("vs_battle_actors[0]->stats->currentHP", 0)
+    g.until(lambda: cp.data_state(g) == 2 and cp.ovl(g, "menu7", "color1") == 128,
+            step=1, what="Game Over choices")
+    if quit_to_title:
+        g.press("down", vsyncs=3, settle=24)
+    else:
+        g.run(27)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.run(3)
+        g.call("input", buttons=["circle"], vsyncs=3)
+        first = None
+        for elapsed in range(100):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            if cp.data_state(g) == 2 and cp.ovl(g, "menu7", "color1") < 0:
+                if first is None:
+                    first = max(0, before - 1)
+            elif first is not None:
+                last = g.call("present_stats")["presents"] - origin
+                g.run(85 - elapsed)
+                return first, last
+        raise RuntimeError("Game Over did not fade out after confirming a choice")
+
+    return advance, 1.0
+
+
+def credits_background(g):
+    if not g.call("ending")["requested"]:
+        raise RuntimeError("the ending did not start")
+
+    def frames():
+        return g.value("vs_ending_creditsElapsedFrames")
+
+    # The credits script waits for the opening Phantom Pain card before
+    # its first backdrop fade. Approach the end of that authored wait.
+    g.until(lambda: frames() >= 298, step=2, guard=120, what="the credits before their first backdrop fade")
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        first = None
+
+        def brightness():
+            return g.value("vs_ending_creditsBackgroundBrightness")
+
+        for elapsed in range(200):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            if brightness() > 0 and first is None:
+                first = max(0, before - 1)
+            if first is not None and brightness() == 128:
+                g.run(4)
+                last = g.call("present_stats")["presents"] - origin
+                if elapsed < 190:
+                    g.run(190 - elapsed)
+                return first, last
+        raise RuntimeError("the credits backdrop did not settle")
+
+    return advance, 3.5
+
+
+def credits_skip(g):
+    if not g.call("ending")["requested"]:
+        raise RuntimeError("the ending did not start")
+    g.until(lambda: g.value("vs_ending_creditsElapsedFrames") >= 450,
+            step=2, guard=160, what="the credits with the backdrop visible")
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.run(5)
+        g.call("input", buttons=["start"], vsyncs=4)
+        first = None
+        for elapsed in range(152):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            if first is None and g.data("_skipInvoked", 1)[0]:
+                first = max(0, before - 1)
+            if first is not None and g.data("vs_ending_creditsHasFinished", 1)[0]:
+                last = g.call("present_stats")["presents"] - origin
+                g.run(165 - elapsed)
+                return first, last
+        raise RuntimeError("the credits did not finish skipping")
+
+    return advance, 2.9
+
+
+def workshop_ok(g):
+    import classic_parity as cp
+    from ui_workshop_smoke import PICK
+    bag = cp.setup_loose_parts(g)
+    bag.o_setup()
+    bag.o_command(0)
+    bag.wait_ready(want=12)
+    blades, grips = bag.bag().blade_pick(), bag.bag().grip_pick()
+    bag.nav([11, 12], 11, "Blade")
+    bag.press("circle", settle=8)
+    bag.o_pick(blades, blades[1])
+    bag.wait_ready(want=12)
+    bag.press("circle", settle=8)
+    bag.wait_ready(want=PICK)
+    bag.press("down", grips.index(grips[1]), settle=4)
+
+    def advance():
+        origin = g.call("present_stats")["presents"]
+        g.run(3)
+        g.call("input", buttons=["circle"], vsyncs=3)
+        first = None
+        layout = None
+        for elapsed in range(100):
+            before = g.call("present_stats")["presents"] - origin
+            g.run(1)
+            mark = next((e for e in g.call("hud", action="list")["elements"]
+                         if e["kind"] == "ok_mark" and e["live"]), None)
+            phase = cp.ovl(g, "menuc", "D_8010BB55", 1)
+            if mark and first is None:
+                first = max(0, before - 1)
+                layout = (mark["x"], mark["y"], g.call("ui_upscale")["display"][3])
+            if first is not None and phase == 80:
+                last = g.call("present_stats")["presents"] - origin
+                g.press("cross", vsyncs=3, settle=24)
+                g.run(125 - elapsed)
+                return first, last, *layout
+        raise RuntimeError("the Workshop OK pulse did not advance")
+
+    return advance, 2.0
+
+
+# name: (checkpoint, route, minimum cadence)
 SCENES = {
     "title": ("title", title, 0.9),
     "door": ("save_room", door, 0.85),
@@ -122,10 +811,110 @@ SCENES = {
     "menu_dim": ("save_room", menu_dim, 0.9),
     "info_band": ("save_room", info_band, 0.9),
     "info_band_out": ("save_room", info_band_out, 0.9),
+    "dialogue_open": ("first_bubble_saved", lambda g: dialogue(g, False), 0.9),
+    "dialogue_close": ("first_bubble_saved", lambda g: dialogue(g, True), 0.9),
+    "dialogue_vector_open": ("first_bubble_saved", lambda g: dialogue(g, False), 0.9),
+    "dialogue_vector_close": ("first_bubble_saved", lambda g: dialogue(g, True), 0.9),
+    "narration_close": ("first_bubble_saved", lambda g: dialogue(g, True, narration=True), 0.9),
+    "stat_page_in": ("save_room", lambda g: items_panel(g, "stat_page", 16), 0.9),
+    "equip_stats_in": ("save_room", lambda g: items_panel(g, "equip_stats", 248), 0.9),
+    "status_gauges_in": ("save_room", status_gauges, 0.9),
+    "status_limbs_in": ("save_room", lambda g: status_limb_labels(g, False), 0.9),
+    "status_limbs_out": ("save_room", lambda g: status_limb_labels(g, True), 0.9),
+    "status_leader_in": ("save_room", lambda g: status_limb_labels(g, False, leader=True), 0.9),
+    "items_status_in": ("save_room", items_status_strip, 0.9),
+    "rename_commands_out": ("save_room", rename_grid, 0.9),
+    "rename_grid_out": ("save_room", rename_grid, 0.9),
+    "rename_highlight": ("save_room", lambda g: rename_grid(g, highlight=True), 0.9),
+    "list_first_page": ("save_room", lambda g: list_end(g, True), 0.9),
+    "list_last_page": ("save_room", lambda g: list_end(g, False), 0.9),
+    "target_right_in": ("save_room", lambda g: target_plate(g, False), 0.9),
+    "target_right_out": ("save_room", lambda g: target_plate(g, True), 0.9),
+    "target_left_in": ("save_room", lambda g: target_plate(g, False, left=True), 0.9),
+    "target_left_out": ("save_room", lambda g: target_plate(g, True, left=True), 0.9),
+    "storage_controls_in": ("save_room", storage_panel, 0.9),
+    "storage_counts_in": ("save_room", storage_panel, 0.9),
+    "loot_capacities_in": ("save_room", loot_capacity, 0.9),
+    "game_over_choices_in": ("save_room", game_over_choices, 0.9),
+    "system_confirm_in": ("save_room", lambda g: modern_system_confirm(g, True), 0.9),
+    "system_confirm_out": ("save_room", lambda g: modern_system_confirm(g, False), 0.9),
+    "modern_map_hide": ("save_room", lambda g: modern_map_chrome(g, True), 0.9),
+    "modern_map_show": ("save_room", lambda g: modern_map_chrome(g, False), 0.9),
+    "credits_background_in": ("save_room", credits_background, 0.9),
+    "publisher_logo_out": ("publisher_fade", lambda g: boot_logo(g, "publisher_logo_out"), 0.9),
+    "developer_logo_in": ("developer_fade", lambda g: boot_logo(g, "developer_logo_in"), 0.9),
+    "workshop_ok": ("save_room", workshop_ok, 0.9),
+    "map_controls_in": ("save_room", lambda g: map_controls(g, False), 0.9),
+    "map_controls_out": ("save_room", lambda g: map_controls(g, True), 0.9),
+    "classic_map_hide": ("save_room", lambda g: classic_map_hide(g, True), 0.9),
+    "classic_map_show": ("save_room", lambda g: classic_map_hide(g, False), 0.9),
+    "game_over_continue_out": ("save_room", lambda g: game_over_exit(g, False), 0.9),
+    "game_over_quit_out": ("save_room", lambda g: game_over_exit(g, True), 0.9),
+    "data_load_out": ("save_room", modern_data_load, 0.9),
+    "credits_skip_out": ("save_room", credits_skip, 0.9),
+    "manual_top_edge": ("save_room", lambda g: manual_edge(g, True), 0.9),
+    "manual_bottom_edge": ("save_room", lambda g: manual_edge(g, False), 0.9),
+    "developer_logo_out": ("developer_end", lambda g: boot_logo(g, "developer_logo_out"), 0.9),
 }
+IDLE_MODEL = ("status_gauges_in",)  # (scenes that end on a character model playing its idle animation)
 WINDOWS = ("1440x1080", "1920x1080", "2520x1080", "1760x1216")  # (--windows: the four sizes; the first is 4:3, the others are widescreen)
 WIDE_WINDOWS = WINDOWS[1:]
-CONTROL = {"info_band": "interp_ui_text", "info_band_out": "interp_ui_text"}  # (the scenes whose ramp another switch owns)
+VIEWPORTS = dict(zip(WINDOWS, ((0, 0, 1440, 1080), (0, 0, 1920, 1080), (300, 0, 1920, 1080), (0, 113, 1760, 990))))
+DIALOGUE = ("dialogue_open", "dialogue_close", "dialogue_vector_open", "dialogue_vector_close", "narration_close")
+CONTROL = dict.fromkeys(("info_band", "info_band_out", *DIALOGUE), "interp_ui_text")
+PANELS = {"stat_page_in": (0.0, 0.196, 0.52, 0.25), "equip_stats_in": (0.73, 0.52, 1.0, 0.78),
+    "status_gauges_in": (0.02, 0.0, 0.43, 0.145),
+    "status_limbs_in": (0.71, 35 / 240, 0.995, 43 / 240),
+    "status_limbs_out": (0.71, 35 / 240, 0.995, 43 / 240),
+    "status_leader_in": (0.32, 38 / 224, 0.91, 56 / 224),
+    "items_status_in": (0.0, 37 / 240, 0.29, 46 / 240),
+    "rename_commands_out": (0.0, 0.14, 0.29, 0.4),
+    "rename_grid_out": (0.45, 0.31, 1.0, 0.92),
+    "rename_highlight": (0.35, 0.30, 0.57, 0.41),
+    "list_first_page": (0.72, 52 / 240, 0.97, 64 / 240),
+    "list_last_page": (0.72, 164 / 240, 0.97, 176 / 240),
+    "target_right_in": (0.66, 0.12, 1.0, 0.21),
+    "target_right_out": (0.66, 0.12, 1.0, 0.21),
+    "target_left_in": (0.0, 0.12, 0.36, 0.21),
+    "target_left_out": (0.0, 0.12, 0.36, 0.21),
+    "storage_controls_in": (0.0, 36 / 240, 0.46, 63 / 240),
+    "storage_counts_in": (0.0, 76 / 240, 0.45, 0.66),
+    "loot_capacities_in": (0.54, 12 / 224, 0.99, 22 / 224),
+    "game_over_choices_in": (0.36, 129 / 224, 0.64, 188 / 224),
+    "system_confirm_in": (0.12, 0.38, 0.84, 0.61),
+    "system_confirm_out": (0.12, 0.38, 0.84, 0.61),
+    "modern_map_hide": (0.12, 0.041, 0.84, 0.105),
+    "modern_map_show": (0.12, 0.041, 0.84, 0.105),
+    "credits_background_in": (0.13, 0.08, 0.87, 0.33),
+    "publisher_logo_out": (0.27, 83 / 224, 0.73, 138 / 224),
+    "developer_logo_in": (0.30, 98 / 224, 0.70, 123 / 224),
+    "workshop_ok": (0.54, 60 / 224, 0.61, 76 / 224),
+    "map_controls_in": (0.0, 15 / 240, 0.33, 79 / 240),
+    "map_controls_out": (0.0, 15 / 240, 0.33, 79 / 240),
+    "classic_map_hide": (0.0, 15 / 240, 0.33, 79 / 240),
+    "classic_map_show": (0.0, 15 / 240, 0.33, 79 / 240),
+    "game_over_continue_out": (0.36, 129 / 224, 0.64, 188 / 224),
+    "game_over_quit_out": (0.36, 129 / 224, 0.64, 188 / 224),
+    "data_load_out": (0.25, 0.17, 0.76, 0.66),
+    "credits_skip_out": (0.13, 0.08, 0.87, 0.25),
+    "manual_top_edge": (0, 0, 0, 0),
+    "manual_bottom_edge": (0, 0, 0, 0),
+    "developer_logo_out": (0.30, 98 / 224, 0.70, 123 / 224),
+}
+CONTROL.update(dict.fromkeys(PANELS, "interp_ui_menus"))
+TARGETS = ("target_right_in", "target_right_out", "target_left_in", "target_left_out")
+CONTROL.update(dict.fromkeys(TARGETS, "interp_ui_text"))
+LIST_ENDS = ("list_first_page", "list_last_page")
+INVENTORY_PANELS = ("storage_controls_in", "storage_counts_in", "loot_capacities_in")
+MAP_CONTROLS = ("map_controls_in", "map_controls_out", "classic_map_hide", "classic_map_show")
+CONTROL.update(dict.fromkeys(MAP_CONTROLS, "interp_ui_map"))
+MODERN_MAP = ("modern_map_hide", "modern_map_show")
+CONTROL.update(dict.fromkeys(MODERN_MAP, "interp_ui_map"))
+SYSTEM_CONFIRM = ("system_confirm_in", "system_confirm_out")
+MANUAL_EDGES = ("manual_top_edge", "manual_bottom_edge")
+MODERN_PANELS = (*SYSTEM_CONFIRM, *MODERN_MAP, *MANUAL_EDGES, "data_load_out")
+SCREEN_ART = ("data_load_out", *LOGO_STAGES, "game_over_choices_in", "game_over_continue_out", "game_over_quit_out", "credits_background_in", "credits_skip_out")
+CONTROL.update(dict.fromkeys(SCREEN_ART, "interp_ui_fades"))
 CROPPED = {"info_band": (0.80, 0.60), "info_band_out": (0.80, 0.60)}      # (the part of the picture that holds the ramp alone: rows from, columns from, as fractions)
 OFF_AT_MOST = 0.6  # the control: a fade stepped at the game's frames changes on 0.2 to 0.5 of the image pairs at 144 Hz
 
@@ -133,16 +922,32 @@ OFF_AT_MOST = 0.6  # the control: a fade stepped at the game's frames changes on
 def play(out, card, hz, scene, fades, interp=True):
     checkpoint, route, _ = SCENES[scene]
     window = os.environ.get("ROOD_WINDOW", "")
-    wide = f"widescreen {int(window in WIDE_WINDOWS)}\naspect {'0' if window in WIDE_WINDOWS else '4:3'}\n" if window else ""
+    view = f"view_aspect {'16:9' if window in WIDE_WINDOWS else '4:3'}\n" if window else ""
     # The command rows animate during these opening ramps. Hold them in
     # both lanes, as the row cadence smoke holds the background fade.
     held_rows = "interp_ui_menus 0\n" if scene in ("items", "menu_dim") else ""
-    settings = f"{CONTROL.get(scene, 'interp_ui_fades')} {fades}\n{wide}{held_rows}"
-    r = PS.Run(out, card, hz, interp, checkpoint=checkpoint, settings=settings,
+    # Boot the checkpoint at game rate. Run enables display-rate interpolation
+    # after the checkpoint, before we arm the measurement.
+    bubble = ""
+    if scene in DIALOGUE:
+        look, subpixel = ("vector", 1) if scene.startswith("dialogue_vector_") else ("original", 0)
+        bubble = f"ui_bubbles {look}\nui_subpixel {subpixel}\ninterpolate 0\n"
+    held_background = "interp_ui_fades 0\ninterp_ui_text 0\ninterp_ui_map 0\ninterp_ui_hud 0\ninterpolate 0\n" if scene in PANELS else ""
+    if scene in TARGETS:
+        held_background = "interp_ui_fades 0\ninterp_ui_menus 0\ninterp_ui_map 0\ninterp_ui_hud 0\nnative_sphere 0\ninterpolate 0\n"
+    if scene in (*MAP_CONTROLS, *MODERN_MAP):
+        held_background = "interp_ui_fades 0\ninterp_ui_menus 0\ninterp_ui_text 0\ninterp_ui_hud 0\ninterpolate 0\n"
+    if scene in SCREEN_ART:
+        held_background = "interp_ui_menus 0\ninterp_ui_text 0\ninterp_ui_map 0\ninterp_ui_hud 0\ninterpolate 0\n"
+    if scene in LIST_ENDS:
+        held_background += "menu_end_fade 1\nmenu_end_fade_length 12\n"
+    settings = f"{CONTROL.get(scene, 'interp_ui_fades')} {fades}\n{view}{held_rows}{bubble}{held_background}"
+    r = PS.Run(out, card, hz, interp, checkpoint=checkpoint, settings=settings, ui_menus=int(scene in MODERN_PANELS),
                tag=f"fade_{scene}_{fades}_{int(hz)}_{window or 'default'}")
     try:
         g = r.g
-        g.run(120 if checkpoint != "title" else 30)
+        if checkpoint != "first_bubble_saved" and scene not in LOGO_STAGES:
+            g.run(120 if checkpoint != "title" else 30)
         action, length = route(g)
         marker = None
 
@@ -150,12 +955,32 @@ def play(out, card, hz, scene, fades, interp=True):
             nonlocal marker
             marker = action()
 
-        frames = PS.burst(g, "fade", int(PS.COUNT * length), run_action, r.dir)
+        count = int(PS.COUNT * length)
+        if not interp:
+            # Keep the burst within the route's fields so readback cannot
+            # extend the game's simulation independently in either lane.
+            count = 75 if scene in DIALOGUE else max(60, round(50 * length))
+        elif hz == 60.0 and scene in MODERN_PANELS:
+            count = max(60, round(50 * length))
+        frames = PS.burst(g, "fade", count, run_action, r.dir)
         if scene in CROPPED:
             top, left = CROPPED[scene]
             frames = [f[int(top * f.shape[0]):, int(left * f.shape[1]):] for f in frames]
         if scene == "items_out":
             marker = g.call("ui_text")["overlay"]["view"]
+        if scene in DIALOGUE or scene in PANELS:
+            marker = (*marker, tuple(g.call("ui_text")["overlay"]["view"]))
+        if (scene in DIALOGUE and scene.endswith("_close")) or scene in ("rename_commands_out", "rename_grid_out"):
+            # Wait for the next dialogue box or confirmation menu to
+            # settle before comparing the endpoint. The active markers
+            # still delimit the outgoing transition.
+            g.run(40)
+            frames += PS.burst(g, "settled", 1, lambda: g.run(1), r.dir)
+        if scene == "data_load_out":
+            # The loading card and the new room have transitions of their
+            # own. Compare the held room once those transitions finish.
+            g.run(280)
+            frames += PS.burst(g, "settled", 1, lambda: g.run(1), r.dir)
         h = g.call("snapshot", action="hash")
         return frames, (h["state"], h["heap"], h["overlays"]), marker
     finally:
@@ -213,28 +1038,255 @@ def run_scene(scene, out, card, hz, pics):
         whole = on, off
         on, off = (dim_span(x) for x in (on, off))
     step = ITEMS_OUT_STEP if scene == "items_out" else PS.LUMA_STEP
-    r_on, mean_on = PS.luma_series(on, hz, step)
-    r_off, mean_off = PS.luma_series(off, hz, step)
+    if scene in DIALOGUE:
+        first, last, *layout, (x, y, w, h) = on_marker
+        window = os.environ.get("ROOD_WINDOW")
+        if window in WINDOWS:
+            ww, wh = map(int, window.split("x"))
+            check(on[0].shape[:2] == off[0].shape[:2] == (wh, ww)
+                  and (x, y, w, h) == VIEWPORTS[window],
+                  f"{scene}: {window} contains the configured viewport {w}x{h} at {x},{y}")
+        if not check(on_marker == off_marker and 0 <= first < last <= min(len(on), len(off)),
+                     f"{scene}: both runs share the active presents {first}–{last - 1}"):
+            return
+
+        def bubble_series(frames):
+            # Measure the paper in the first box's part of the view. The
+            # cutscene camera and actors keep moving underneath the box.
+            mean = []
+            ink = []
+            tails = []
+            for frame in frames[first:last]:
+                crop = frame[y + h // 20:y + h * 3 // 5, x + w // 8:x + w * 7 // 8]
+                paper = PS.paper(crop)
+                mean.append(float(crop[paper].sum()) / crop.size)
+                if scene.endswith("_open"):
+                    # The first speaker's tail protrudes below the paper on
+                    # the left. Find the lower edge from the middle of the
+                    # bubble, then measure the protruding tip's swept area.
+                    tail = np.zeros_like(paper)
+                    columns = np.flatnonzero(paper.any(axis=0))
+                    if columns.size >= 12:
+                        left, right = columns[0], columns[-1]
+                        width = right - left
+                        centre = paper[:, left + width // 3:left + width * 2 // 3]
+                        bottom = paper.shape[0] - 1 - centre[::-1].argmax(axis=0)
+                        edge = int(np.median(bottom))
+                        tail[edge + 2:, left:left + width // 4] = paper[edge + 2:, left:left + width // 4]
+                    tails.append(tail[h * 17 // 100:h * 39 // 100, w * 7 // 100:w * 39 // 100])
+                if scene.endswith("_close"):
+                    # Only count dark ink enclosed by light paper on the
+                    # same scanline. The wall and the outline lie outside.
+                    width = paper.shape[1]
+                    left = paper.argmax(axis=1)
+                    right = width - 1 - paper[:, ::-1].argmax(axis=1)
+                    col = np.arange(width)
+                    inside = (col > left[:, None] + 2) & (col < right[:, None] - 2) & paper.any(axis=1)[:, None]
+                    ink.append(inside & (crop.max(axis=2) < 100))
+            if scene.endswith("_open"):
+                # The first authored state holds a collapsed box. Include
+                # the last empty image and the first at full size.
+                start = next((i for i, level in enumerate(mean) if level > 0), len(mean) - 1)
+                end = mean.index(max(mean))
+            else:
+                # Include the first empty image after the buffer flip and
+                # the last settled image from before the box starts to shrink.
+                start = next((i for i, level in enumerate(mean) if mean[0] - level > step), len(mean) - 1)
+                end = next((i for i in range(start, len(mean)) if abs(mean[i] - mean[-1]) <= step), len(mean) - 1)
+            span = slice(max(0, start - 1), end + 1)
+            mean = mean[span]
+            def cadence(values):
+                changed = sum(abs(b - a) > step for a, b in zip(values, values[1:]))
+                return changed / max(1, len(values) - 1)
+
+            duty = cadence(mean)
+            result = {"changing": round(duty, 3), "per_second": round(duty * hz, 1)}
+            def silhouette_cadence(masks):
+                changed = sum(float(np.count_nonzero(a != b)) * 255 / a.size > step
+                              for a, b in zip(masks, masks[1:]))
+                return round(changed / max(1, len(masks) - 1), 3)
+
+            if ink:
+                result["ink"] = silhouette_cadence(ink[span])
+            return result, mean, tails
+
+        if scene == "narration_close":
+            tx, ty, tw, th = layout[0]
+            k = h / 240
+            ox = x + w / 2 - 160 * k
+            cols = slice(round(ox + tx * k), round(ox + (tx + tw) * k))
+            rows = slice(round(y + ty * k), round(y + (ty + th) * k))
+            # The same mask in both lanes samples the original glyph ink,
+            # over a cutscene background that also moves during dismissal.
+            mask = (off[first][rows, cols].min(axis=2) > 160) & (off[last - 1][rows, cols].max(axis=2) < 100)
+            if not check(mask.sum() > 40, f"{scene}: the fade covers {mask.sum()} original ink pixels"):
+                return
+            r_on, mean_on = PS.luma_series([f[rows, cols][mask] for f in on[first:last]], hz, step)
+            r_off, mean_off = PS.luma_series([f[rows, cols][mask] for f in off[first:last]], hz, step)
+        else:
+            r_on, mean_on, tail_on = bubble_series(on)
+            r_off, mean_off, tail_off = bubble_series(off)
+        if scene.endswith("_close") and scene != "narration_close":
+            check(r_on["ink"] >= floor and r_off["ink"] <= OFF_AT_MOST,
+                  f"{scene}: closing ink cadence {r_on['ink']} / {r_off['ink']} "
+                  f"(at least {floor} with interpolation, at most {OFF_AT_MOST} without)")
+        if scene.endswith("_open"):
+            # Binary paper masks still use the same 0.02 luminance step.
+            # Trim the tail's active interval independently of the paper
+            # because its tip emerges after the body starts moving.
+            tail_result_on, _ = PS.luma_series([mask[..., None] * 255 for mask in tail_on], hz, step, spatial=True)
+            tail_result_off, _ = PS.luma_series([mask[..., None] * 255 for mask in tail_off], hz, step, spatial=True,
+                                                 span=tail_result_on.get("span"))
+            on_cadence, off_cadence = (result.get("changing") for result in (tail_result_on, tail_result_off))
+            check(on_cadence is not None and on_cadence >= floor and off_cadence is not None and off_cadence <= OFF_AT_MOST,
+                  f"{scene}: speaker tail cadence {on_cadence} / {off_cadence} "
+                  f"(at least {floor} with interpolation, at most {OFF_AT_MOST} without)")
+    elif scene in PANELS:
+        first, last, *layout, (x, y, w, h) = on_marker
+        window = os.environ.get("ROOD_WINDOW")
+        if window in WINDOWS:
+            ww, wh = map(int, window.split("x"))
+            check(on[0].shape[:2] == off[0].shape[:2] == (wh, ww) and (x, y, w, h) == VIEWPORTS[window],
+                  f"{scene}: {window} contains the configured viewport {w}x{h} at {x},{y}")
+        if not check(on_marker == off_marker and 0 <= first < last <= min(len(on), len(off)),
+                     f"{scene}: both runs share the active presents {first}–{last - 1}"):
+            return
+        u0, v0, u1, v1 = PANELS[scene]
+        cols = slice(x + int(u0 * w), x + int(u1 * w))
+        rows = slice(y + int(v0 * h), y + int(v1 * h))
+        if scene == "rename_highlight":
+            tx, ty, tw, th = layout[0]
+            k = h / 240
+            ox = x + w - 320 * k
+            cols = slice(round(ox + tx * k), round(ox + (tx + tw) * k))
+            rows = slice(round(y + ty * k), round(y + (ty + th) * k))
+        if scene in TARGETS:
+            ty, display_height = layout
+            k = h / 240
+            ox = x + w / 2 - 160 * k
+            lo, hi = (0, 72) if scene.startswith("target_left") else (248, 320)
+            cols = slice(round(ox + lo * k), round(ox + hi * k))
+            scale_y = h / display_height
+            rows = slice(round(y + (ty - 1) * scale_y), round(y + (ty + 10) * scale_y))
+            print(f"  {scene}: plate y={ty} in {display_height} lines, samples rows {rows.start}–{rows.stop - 1}", flush=True)
+        if scene in MANUAL_EDGES:
+            page_scale, scroll_x, edge_y = layout
+            k = h / 720
+            paper_w = 300 * page_scale
+            right = scroll_x - 2
+            cols = slice(int(x + (right - paper_w) * k), int(x + right * k))
+            top = edge_y if scene == "manual_top_edge" else edge_y - 16
+            rows = slice(int(y + top * k), int(y + (top + 16) * k))
+        if scene == "workshop_ok":
+            tx, ty, display_height = layout
+            k = h / 240
+            ox = x + w / 2 - 160 * k
+            cols = slice(round(ox + (tx - 1) * k), round(ox + (tx + 18) * k))
+            rows = slice(round(y + ty * h / display_height), round(y + (ty + 10) * h / display_height))
+        if scene in MAP_CONTROLS:
+            scale_y = h / layout[0]
+            rows = slice(round(y + 16 * scale_y), round(y + 31 * scale_y))
+        chrome_ink = None
+        if scene in MODERN_MAP:
+            hidden = scene == "modern_map_hide"
+            chrome = off[0 if hidden else -1][rows, cols]
+            field = off[-1 if hidden else 0][rows, cols]
+            change = np.abs(chrome.astype(np.float32) - field).mean(axis=2)
+            chrome_ink = change > 20
+            if not check(chrome_ink.sum() > 40, f"{scene}: measured {chrome_ink.sum()} pixels in the Map tab strip"):
+                return
+
+        def panel_frames(frames):
+            for frame in frames[first:last]:
+                crop = frame[rows, cols]
+                if chrome_ink is not None:
+                    crop = np.where(chrome_ink[..., None], crop, 0)
+                if scene in ("stat_page_in", "status_limbs_in", "status_limbs_out", "loot_capacities_in"):
+                    # Measure neutral text ink independently of the model underneath.
+                    crop = np.where(PS.paper(crop)[..., None], crop, 0)
+                if scene in MAP_CONTROLS:
+                    # The legend's top row crosses the field. Measure
+                    # its bright, neutral glyphs independently of the map.
+                    crop = np.where(PS.paper(crop)[..., None], crop, 0)
+                if scene == "status_leader_in":
+                    red, green, blue = crop.astype(np.int16).transpose(2, 0, 1)
+                    leader = (green > red + 22) & (blue > red + 20)
+                    crop = np.where(leader[..., None], crop, 0)
+                if scene in TARGETS:
+                    # Bank zero's blue plate stays distinct from the room,
+                    # even when the field background moves during targeting.
+                    red, green, blue = crop.astype(np.int16).transpose(2, 0, 1)
+                    plate = (blue > 48) & (blue > red + 45) & (blue > green)
+                    crop = np.where(plate[..., None], crop, 0)
+                yield crop
+
+        spatial = scene in ("stat_page_in", "status_gauges_in", "status_limbs_in", "status_limbs_out", "status_leader_in",
+                            "items_status_in", "rename_highlight", *TARGETS, *LIST_ENDS, *MAP_CONTROLS, *MODERN_MAP, *SYSTEM_CONFIRM, *MANUAL_EDGES, *INVENTORY_PANELS)
+        r_on, mean_on = PS.luma_series(list(panel_frames(on)), hz, step, spatial=spatial)
+        # A held lane can advance in a single tick. Use the same visible
+        # interval in both lanes while scoring the end row or highlight.
+        span = r_on.get("span") if scene in ("rename_highlight", *LIST_ENDS, *MODERN_MAP, *SYSTEM_CONFIRM) else None
+        r_off, mean_off = PS.luma_series(list(panel_frames(off)), hz, step, spatial=spatial, span=span)
+    else:
+        r_on, mean_on = PS.luma_series(on, hz, step)
+        r_off, mean_off = PS.luma_series(off, hz, step)
     print(f"  {scene}: luminance changes on {r_on.get('changing')} of the image pairs ({r_on.get('per_second')} a second) with {switch} 1, "
           f"{r_off.get('changing')} ({r_off.get('per_second')}) with 0", flush=True)
-    check(on_state == off_state, f"{scene}: the game's memory (statics, heap, overlays) is the same with and without the ramp")
+    if "plateau_pairs" in r_on and "plateau_pairs" in r_off:
+        print(f"  {scene}: longest unchanged run in the active crop was {r_on['plateau_pairs']} pairs with interpolation, "
+              f"{r_off['plateau_pairs']} in the control", flush=True)
+    memory_diff = [name for name, a, b in zip(("statics", "heap", "overlays"), on_state, off_state) if a != b]
+    check(not memory_diff, f"{scene}: the game's memory (statics, heap, overlays) is the same with and without the ramp"
+          + (f" (differing ranges: {memory_diff})" if memory_diff else ""))
     check(r_on.get("changing") is not None and r_on["changing"] >= floor,
-          f"{scene}: with {switch} 1 the luminance changes on every image ({r_on.get('changing')}, at least {floor}): a continuous ramp")
-    check(r_off.get("changing") is not None and r_off["changing"] <= OFF_AT_MOST,
-          f"{scene}: with it 0 it steps at the game's rate ({r_off.get('changing')}, at most {OFF_AT_MOST})")
+          f"{scene}: with {switch} 1 the luminance changes on {r_on.get('changing')} of active image pairs (at least {floor})")
+    if hz == 60.0 and scene in MANUAL_EDGES:
+        # The modern reader lays out its control scroll once per host field.
+        check(r_off.get("changing") is not None and r_off["changing"] >= floor,
+              f"{scene}: the control follows the 60 Hz field cadence ({r_off.get('changing')}, at least {floor})")
+    else:
+        check(r_off.get("changing") is not None and r_off["changing"] <= OFF_AT_MOST,
+              f"{scene}: with it 0 it steps at the game's rate ({r_off.get('changing')}, at most {OFF_AT_MOST})")
     if scene in ("items_out", "info_band_out", "menu_dim"):
         on, off = whole
     n = min(len(on), len(off))
-    check(not (on[0] != off[0]).any() and not (on[n - 1] != off[n - 1]).any(),
-          f"{scene}: the first and the last picture are the same in both runs")
+    end_index = n - 1
+    if scene in IDLE_MODEL:
+        # The character's idle animation never stops, and the leader lines drawn on it glide to each new pose over the next few images
+        # with the menu ramp on but step with the control (the model itself glides in both lanes). The settled picture is the last one
+        # that follows a whole quiet interval: five consecutive images the two runs share.
+        quiet = next((i for i in range(n - 1, 3, -1)
+                      if all(not (on[j] != off[j]).any() for j in range(i - 4, i + 1))), None)
+        if quiet is not None:
+            end_index = quiet
+    same_first = not (on[0] != off[0]).any()
+    same_last = not (on[end_index] != off[end_index]).any()
+    check(same_first and same_last, f"{scene}: the initial and settled pictures are the same in both runs "
+          f"(initial={same_first}, settled at present {end_index}={same_last})")
     if scene == "title":
         fall = [float(x) for x in mean_on]
         fall = fall[:next((i for i, x in enumerate(fall) if x < 0.05), len(fall)) + 1]  # (to black: what comes after is the next screen)
         rise = max((b - a for a, b in zip(fall[:-1], fall[1:])), default=0.0)
         check(rise <= 0.05, f"{scene}: the fade never brightens between two images (largest rise {rise:.3f})")
+    if scene in LOGO_STAGES:
+        direction = 1 if scene.endswith("_in") else -1
+        reversal = max((-direction * (b - a) for a, b in zip(mean_on[:-1], mean_on[1:])), default=0.0)
+        check(reversal <= 0.05, f"{scene}: no reversal during the logo fade (largest {reversal:.3f})")
     if pics:
-        pathlib.Path(pics).mkdir(parents=True, exist_ok=True)
-        (pathlib.Path(pics) / f"{scene}.txt").write_text("on  " + " ".join(f"{x:.2f}" for x in mean_on) + "\noff " + " ".join(f"{x:.2f}" for x in mean_off) + "\n")
+        directory = pathlib.Path(pics)
+        if os.environ.get("ROOD_WINDOW"):
+            directory /= os.environ["ROOD_WINDOW"]
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / f"{scene}.txt").write_text("on  " + " ".join(f"{x:.2f}" for x in mean_on) + "\noff " + " ".join(f"{x:.2f}" for x in mean_off) + "\n")
+        if scene in TARGETS:
+            from PIL import Image
+            Image.fromarray(on[0]).save(directory / f"{scene}-start.png")
+            Image.fromarray(on[last - 1]).save(directory / f"{scene}-end.png")
+        if (scene in DIALOGUE or scene in PANELS) and not (same_first and same_last):
+            from PIL import Image
+            for index, label in ((0, "first"), (end_index, "last")):
+                Image.fromarray(on[index]).save(directory / f"{scene}-{label}-on.png")
+                Image.fromarray(off[index]).save(directory / f"{scene}-{label}-off.png")
 
 
 def run_at_game_rate(out, card):
@@ -251,9 +1303,18 @@ def run_at_game_rate(out, card):
     check(on_state == off_state, "title at 60 Hz: the game's memory is the same too")
 
 
+def scene_at_game_rate(scene, out, card):
+    on, on_state, _ = play(out, card, 60.0, scene, 1, interp=False)
+    off, off_state, _ = play(out, card, 60.0, scene, 0, interp=False)
+    check(len(on) == len(off) and len(on) >= 60 and all(np.array_equal(a, b) for a, b in zip(on, off)),
+          f"{scene} at game rate: both lanes show the same images")
+    different = [name for name, a, b in zip(("statics", "heap", "overlays"), on_state, off_state) if a != b]
+    check(not different, f"{scene} at game rate: both lanes have the same game memory (differing ranges: {different})")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--card", default=str(PS.ROOT / "pc/build/test-card1.mcd"))
+    parser.add_argument("--card", default=os.environ.get("ROOD_TEST_CARD", str(PS.ROOT / "pc/build/test-card1.mcd")))
     parser.add_argument("--out", help="a directory for the runs")
     parser.add_argument("--pics", help="keep the luminance series here")
     parser.add_argument("--hz", type=float, default=144.0)
@@ -271,7 +1332,10 @@ def main():
             os.environ["ROOD_WINDOW"] = window
             print(f"-- window {window}", flush=True)
         for scene in scenes:
-            run_scene(scene, out, args.card, args.hz, args.pics)
+            if args.hz == 60.0 and scene in (*DIALOGUE, *PANELS) and scene not in MODERN_PANELS:
+                scene_at_game_rate(scene, out, args.card)
+            else:
+                run_scene(scene, out, args.card, args.hz, args.pics)
     if "title" in scenes:
         run_at_game_rate(out, args.card)
     print("FAIL" if failures else "PASS", flush=True)

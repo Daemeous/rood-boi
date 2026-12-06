@@ -22,7 +22,7 @@ void ensure_fonts(const ui::Theme& t);
 struct Frame {
     ImDrawList* dl;
     float ox, oy, k; // window = origin + layout * k
-    float W;         // layout width (1280 or 960)
+    float W;         // measured viewport width in layout units
     ImVec2 p(float x, float y) const { return ImVec2(ox + x * k, oy + y * k); }
     float s(float v) const { return v * k; }
 };
@@ -55,6 +55,7 @@ unsigned fade(unsigned col, float a);
 // The pointer this frame, in layout units, and what it is on (hit tests in
 // drawing order; the last hit wins).
 struct Pointer {
+    bool record = true; // record the locations the user can interact with
     bool ok = false;    // the shell may take it (no editor window under it, not held)
     float x = 0, y = 0;
     bool moved = false, clicked = false, right = false;
@@ -139,8 +140,8 @@ void draw_ashley(const Frame& f, const ui::Theme& t, float top, float dt, bool f
 // The System tab's body (ui_system_draw.cpp): the list, the page's card, a capture's prompt.
 void draw_system(const Frame& f, const ui::Theme& t, float top, float dt, bool fresh, Pointer& m, ScreenOut& out);
 // "Keep these settings?" over the menu while a risky display change waits (ui_system_draw.cpp).
-void draw_display_confirm(const Frame& f, const ui::Theme& t, Pointer& m, ScreenOut& out);
-void draw_quit_confirm(const Frame& f, const ui::Theme& t, Pointer& m, ScreenOut& out);
+void draw_system_confirm(const Frame& f, const ui::Theme& t, float dt, Pointer& m, ScreenOut& out);
+void clear_system_confirm();
 // The System tab's Quick manual (ui_manual_draw.cpp): the topics, the page card (draw_system hands it over).
 void draw_manual(const Frame& f, const ui::Theme& t, float top, float dt, bool fresh, Pointer& m, ScreenOut& out);
 // The System tab's Score screen (ui_score_draw.cpp): the whole view (header, section strip, the page), the

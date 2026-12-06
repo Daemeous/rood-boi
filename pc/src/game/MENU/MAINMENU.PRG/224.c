@@ -19,7 +19,8 @@ void vs_menu_frameworkLoadActorPreview(int arg0)
 
 void vs_menu_frameworkCloneActorPreview(int arg0)
 {
-    vs_battle_objectData sp10;
+    /* The object loader copies placement even for a preview clone. */
+    vs_battle_objectData sp10 = { 0 };
     D_800F4538_t* temp_s0;
     D_800F4538_t* temp_s2;
     int i;

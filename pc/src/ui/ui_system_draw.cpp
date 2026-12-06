@@ -9,6 +9,8 @@
 // except through the pointer (Pointer hits and pc_ui_shell_system_value,
 // applied at the shell's next tick).
 #include "ui/ui_draw_internal.h"
+#include "ui/ui_present_fade.h"
+#include <algorithm>
 #include "ui/ui_settings.h"
 #include "button_prompts.h"
 #include "display_confirm.h"
@@ -278,70 +280,100 @@ void draw_capture(const Frame& f, const ui::Theme& t, int button, const char* la
 
 } // namespace
 
-// "Keep these settings?" over the whole menu (display_confirm.h): what changed, the seconds
-// left, Keep and Revert (the shell's modal: pc_ui_shell_confirm_focus, PC_UI_MOUSE_CONFIRM).
-void draw_display_confirm(const Frame& f, const ui::Theme& t, Pointer& m, ScreenOut& out)
+namespace {
+struct SystemConfirm {
+    float opacity = 0;
+    bool display = false;
+    int focus = 0;
+    const char* title = "";
+    std::string message;
+};
+
+SystemConfirm confirm;
+
+void display_message()
 {
-    f.dl->AddRectFilled(f.p(0, 0), f.p(f.W, 720), fade(t.ground | 0xFF000000u, 0.72f));
-    m.hit(PC_UI_MOUSE_CONFIRM, 2, 0, 0, f.W, 720); // the rest of the screen takes nothing
-    float w = 520, h = 180, x0 = (f.W - w) * 0.5f, y0 = 260;
-    f.dl->AddRectFilled(f.p(x0, y0), f.p(x0 + w, y0 + h), t.panel);
-    f.dl->AddRect(f.p(x0, y0), f.p(x0 + w, y0 + h), t.rule2, 0, 0, f.s(1));
-    f.dl->AddRectFilled(f.p(x0, y0), f.p(x0 + w, y0 + 2), t.accent);
-    text(f, fonts.name, 25, x0 + 24, y0 + 18, t.bone, "Keep these settings?");
     std::string what;
-    for (int i = 0; i < pc_display_confirm_count(); ++i) {
-        pc_ui_setting_row r;
-        int c = pc_ui_settings_catalog_index(pc_display_confirm_key(i));
+    int count = pc_display_confirm_count();
+    for (int i = 0; i < count; ++i) {
+        pc_ui_setting_row row;
+        const char* key = pc_display_confirm_key(i);
+        int entry = pc_ui_settings_catalog_index(key);
         what += i ? ", " : "";
-        what += c >= 0 && pc_ui_settings_catalog_row(c, &r) ? r.label : pc_display_confirm_key(i);
+        what += entry >= 0 && pc_ui_settings_catalog_row(entry, &row) ? row.label : key;
     }
     int secs = (int)std::ceil(pc_display_confirm_remaining());
     char line[256];
     std::snprintf(line, sizeof line, "%s changed. %s back in %d second%s unless you keep %s.", what.c_str(),
-        pc_display_confirm_count() > 1 ? "They go" : "It goes", secs, secs == 1 ? "" : "s",
-        pc_display_confirm_count() > 1 ? "them" : "it");
-    paragraph(f, t, x0 + 24, y0 + 60, w - 48, t.ash, line);
-    float bw = 140, bh = 40, by = y0 + h - 60, gx = x0 + w - 24 - bw * 2 - 12;
-    int focus = pc_ui_shell_confirm_focus();
-    for (int i = 0; i < 2; ++i) {
-        float bx = gx + i * (bw + 12);
-        bool o = m.hit(PC_UI_MOUSE_CONFIRM, i, bx, by, bx + bw, by + bh);
-        f.dl->AddRectFilled(f.p(bx, by), f.p(bx + bw, by + bh), focus == i ? t.accent : o ? t.rule2 : t.rule, f.s(5));
-        const char* s = i == 0 ? "KEEP" : "REVERT";
-        float tw = measure(f, fonts.label, 15, s, 0.26f);
-        text(f, fonts.label, 15, bx + (bw - tw) * 0.5f, by + (bh - 15) * 0.5f - 1, t.bone, s, 0.26f);
-    }
-    out.hint_count = 0;
-    out.hint(PC_PROMPT_CIRCLE, -1, focus == 0 ? "Keep" : "Revert", PC_UI_CONFIRM);
-    out.hint(PC_PROMPT_CROSS, -1, "Revert", PC_UI_BACK);
+        count > 1 ? "They go" : "It goes", secs, secs == 1 ? "" : "s", count > 1 ? "them" : "it");
+    confirm.message = line;
+}
+} // namespace
+
+extern "C" int pc_present_menus_on();
+
+void clear_system_confirm()
+{
+    confirm = {};
 }
 
-// "Unsaved progress will be lost" over the whole menu (quit_options.h): Yes and No, No focused first (the
-// shell's modal: pc_ui_shell_quit_focus, PC_UI_MOUSE_CONFIRM 0 Yes / 1 No), drawn as "Keep these settings?".
-void draw_quit_confirm(const Frame& f, const ui::Theme& t, Pointer& m, ScreenOut& out)
+void draw_system_confirm(const Frame& f, const ui::Theme& t, float dt, Pointer& m, ScreenOut& out)
 {
-    f.dl->AddRectFilled(f.p(0, 0), f.p(f.W, 720), fade(t.ground | 0xFF000000u, 0.72f));
-    m.hit(PC_UI_MOUSE_CONFIRM, 2, 0, 0, f.W, 720); // the rest of the screen takes nothing
-    float w = 520, h = 180, x0 = (f.W - w) * 0.5f, y0 = 260;
-    f.dl->AddRectFilled(f.p(x0, y0), f.p(x0 + w, y0 + h), t.panel);
-    f.dl->AddRect(f.p(x0, y0), f.p(x0 + w, y0 + h), t.rule2, 0, 0, f.s(1));
-    f.dl->AddRectFilled(f.p(x0, y0), f.p(x0 + w, y0 + 2), t.accent);
-    text(f, fonts.name, 25, x0 + 24, y0 + 18, t.bone, pc_quit_pending() == PC_QUIT_TITLE ? "Quit to title?" : "Quit to desktop?");
-    paragraph(f, t, x0 + 24, y0 + 60, w - 48, t.ash, pc_quit_prompt_text());
-    float bw = 140, bh = 40, by = y0 + h - 60, gx = x0 + w - 24 - bw * 2 - 12;
-    int focus = pc_ui_shell_quit_focus();
+    bool display = pc_display_confirm_pending();
+    int quit = pc_quit_pending();
+    bool live = display || quit;
+    if (live) {
+        confirm.display = display;
+        confirm.focus = display ? pc_ui_shell_confirm_focus() : pc_ui_shell_quit_focus();
+        if (display) {
+            confirm.title = "Keep these settings?";
+            display_message();
+        } else {
+            confirm.title = quit == PC_QUIT_TITLE ? "Quit to title?" : "Quit to desktop?";
+            confirm.message = pc_quit_prompt_text();
+        }
+    }
+
+    float duration = pc_present_menus_on() ? t.confirm_fade : 0.0f;
+    bool vk_fade = fade_in_presenter(ConfirmFade, live, duration, 0.0f);
+    float progress = duration > 0 ? dt / duration : 1.0f;
+    confirm.opacity = std::clamp(confirm.opacity + (live ? progress : -progress), 0.0f, 1.0f);
+    if (!confirm.title[0] || (!vk_fade && confirm.opacity <= 0))
+        return;
+    float alpha = vk_fade ? 1.0f : confirm.opacity;
+    int first = f.dl->VtxBuffer.Size;
+    auto colour = [&](unsigned rgb) { return fade(rgb, alpha); };
+    f.dl->AddRectFilled(f.p(0, 0), f.p(f.W, 720), fade(t.ground | 0xFF000000u, 0.72f * alpha));
+    if (live)
+        m.hit(PC_UI_MOUSE_CONFIRM, 2, 0, 0, f.W, 720);
+
+    float w = std::clamp(f.W - 2 * t.margin_x, 320.0f, 520.0f), h = 180;
+    float x0 = (f.W - w) * 0.5f, y0 = 260;
+    f.dl->AddRectFilled(f.p(x0, y0), f.p(x0 + w, y0 + h), colour(t.panel));
+    f.dl->AddRect(f.p(x0, y0), f.p(x0 + w, y0 + h), colour(t.rule2), 0, 0, f.s(1));
+    f.dl->AddRectFilled(f.p(x0, y0), f.p(x0 + w, y0 + 2), colour(t.accent));
+    text(f, fonts.name, 25, x0 + 24, y0 + 18, colour(t.bone), confirm.title);
+    paragraph(f, t, x0 + 24, y0 + 60, w - 48, colour(t.ash), confirm.message.c_str());
+
+    float bw = std::min(140.0f, (w - 60) * 0.5f), bh = 40;
+    float by = y0 + h - 60, gx = x0 + w - 24 - bw * 2 - 12;
+    const char* choices[] = {confirm.display ? "KEEP" : "YES", confirm.display ? "REVERT" : "NO"};
     for (int i = 0; i < 2; ++i) {
         float bx = gx + i * (bw + 12);
-        bool o = m.hit(PC_UI_MOUSE_CONFIRM, i, bx, by, bx + bw, by + bh);
-        f.dl->AddRectFilled(f.p(bx, by), f.p(bx + bw, by + bh), focus == i ? t.accent : o ? t.rule2 : t.rule, f.s(5));
-        const char* label = i == 0 ? "YES" : "NO";
-        float tw = measure(f, fonts.label, 15, label, 0.26f);
-        text(f, fonts.label, 15, bx + (bw - tw) * 0.5f, by + (bh - 15) * 0.5f - 1, t.bone, label, 0.26f);
+        bool hovered = live && m.hit(PC_UI_MOUSE_CONFIRM, i, bx, by, bx + bw, by + bh);
+        f.dl->AddRectFilled(f.p(bx, by), f.p(bx + bw, by + bh),
+            colour(confirm.focus == i ? t.accent : hovered ? t.rule2 : t.rule), f.s(5));
+        float tw = measure(f, fonts.label, 15, choices[i], 0.26f);
+        text(f, fonts.label, 15, bx + (bw - tw) * 0.5f, by + (bh - 15) * 0.5f - 1, colour(t.bone), choices[i], 0.26f);
     }
-    out.hint_count = 0;
-    out.hint(PC_PROMPT_CIRCLE, -1, focus == 0 ? "Yes" : "No", PC_UI_CONFIRM);
-    out.hint(PC_PROMPT_CROSS, -1, "No", PC_UI_BACK);
+    if (vk_fade)
+        fade_vertices(ConfirmFade, f.dl, first, f.dl->VtxBuffer.Size);
+    if (live) {
+        const char* action = display ? (confirm.focus == 0 ? "Keep" : "Revert") : (confirm.focus == 0 ? "Yes" : "No");
+        out.hint_count = 0;
+        out.hint(PC_PROMPT_CIRCLE, -1, action, PC_UI_CONFIRM);
+        out.hint(PC_PROMPT_CROSS, -1, display ? "Revert" : "No", PC_UI_BACK);
+    }
 }
 
 void draw_system(const Frame& f, const ui::Theme& t, float top, float dt, bool fresh, Pointer& m, ScreenOut& out)

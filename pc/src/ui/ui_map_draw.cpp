@@ -6,15 +6,18 @@
 // prompts. Layout units 960 x 720 (4:3) or 1280 x 720 (16:9); game x, y map to
 // W/2 + 3 (x - 160), 3 y.
 #include "ui/ui_draw_internal.h"
+#include "ui/ui_present_fade.h"
 #include "ui/map_frame.h"
 #include "button_prompts.h"
 #include "camera_stick.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
 
 extern "C" int pc_gl_view[4];
+extern "C" int pc_present_map_on();
 extern "C" int pc_qol_map_controls; // project_settings.cpp: 0 Modern, 1 Original (map_pad.h)
 
 namespace uidraw {
@@ -64,7 +67,8 @@ void room_swatch(const Frame& f, float cx, float cy, unsigned fill, unsigned edg
 // A pointer target: hit-tested and recorded (ui_menu JSON "hits").
 bool hit(Pointer& m, int kind, int index, float x0, float y0, float x1, float y1)
 {
-    pc_ui_map_hit_record(kind, index, x0, y0, x1, y1);
+    if (m.record)
+        pc_ui_map_hit_record(kind, index, x0, y0, x1, y1);
     return m.hit(kind, index, x0, y0, x1, y1);
 }
 
@@ -263,10 +267,15 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
     bool list = mm.list.open && mm.menu_state == 2;
     bool switching = mm.menu_state == 4 || mm.menu_state == 5;
     bool hidden = mm.hide_ui && !loading && !closing && !list;
-    chrome = approach(chrome, hidden ? 0.0f : 1.0f, dt, 0.12f);
-    if (chrome < 0.02f || chrome > 0.98f) // settled: nothing left half-drawn
-        chrome = hidden ? 0.0f : 1.0f;
-    float a = chrome;
+    float duration = pc_present_map_on() && !loading && !closing ? t.map_chrome_fade : 0.0f;
+    bool vk_fade = fade_in_presenter(MapChromeFade, !hidden, duration, 1.0f);
+    float progress = duration > 0 ? dt / duration : 1.0f;
+    chrome = std::clamp(chrome + (hidden ? -progress : progress), 0.0f, 1.0f);
+    float a = vk_fade ? 1.0f : chrome;
+    Pointer hidden_pointer{};
+    hidden_pointer.record = false;
+    Pointer& chrome_pointer = hidden ? hidden_pointer : m;
+    int chrome_first = f.dl->VtxBuffer.Size;
     unsigned solid = t.ground | 0xFF000000u;
 
     // backdrop: opaque around the cut-out (the whole picture while loading
@@ -297,8 +306,11 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
     // the tabs (Leá Monde lit: the tab the map belongs to). The pad's L1 / R1
     // step rooms on the map and tabs in the area list: the strip's L1 / R1
     // icons are lit there only, and the hint under the strip says so.
-    if (a > 0.5f) {
-        float base = draw_tabs(f, t, pc_ui_shell_tab(), m, dt, true, list);
+    if (a > 0.001f) {
+        int first = f.dl->VtxBuffer.Size;
+        float base = draw_tabs(f, t, pc_ui_shell_tab(), chrome_pointer, dt, true, list);
+        for (int i = first; i < f.dl->VtxBuffer.Size; ++i)
+            f.dl->VtxBuffer[i].col = fade(f.dl->VtxBuffer[i].col, a);
         if (list) {
             const int bs[] = {PC_PROMPT_L1, PC_PROMPT_R1, -1};
             const char* const ws[] = {"", "", "TABS"};
@@ -369,11 +381,11 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
         if (mm.paled) {
             text_right(f, fonts.name, 15, rx, hy + 6, fade(t.ash, a), rtext.c_str());
         } else if (room_row) {
-            bool over_r = hit(m, PC_UI_MOUSE_MAP_STEP, 1, rx - aw, hy, rx + 4, hy + 30);
+            bool over_r = hit(chrome_pointer, PC_UI_MOUSE_MAP_STEP, 1, rx - aw, hy, rx + 4, hy + 30);
             text_right(f, fonts.label, 18, rx, hy + 4, fade(over_r ? t.bone : t.ash, a), "\xe2\x80\xba");
             rx -= aw + 4;
             rx -= text_right(f, fonts.name, 17, rx, hy + 5, fade(t.bone, a), rtext.c_str()) + 6;
-            bool over_l = hit(m, PC_UI_MOUSE_MAP_STEP, -1, rx - aw, hy, rx + 4, hy + 30);
+            bool over_l = hit(chrome_pointer, PC_UI_MOUSE_MAP_STEP, -1, rx - aw, hy, rx + 4, hy + 30);
             text_right(f, fonts.label, 18, rx, hy + 4, fade(over_l ? t.bone : t.ash, a), "\xe2\x80\xb9");
         }
         text_right(f, fonts.label, 10, cx1, hy + 28, fade(t.dim, a), seen, 0.24f);
@@ -453,7 +465,7 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
             // the wheel moves the window from there (cosmetic: no game state)
             first = auto_first + (int)pc_ui_map_rail_scroll((float)-auto_first, (float)(max_first - auto_first));
         }
-        hit(m, PC_UI_MOUSE_MAP_RAIL, 0, L.rail0, L.list0, L.rail1, L.list1);
+        hit(chrome_pointer, PC_UI_MOUSE_MAP_RAIL, 0, L.rail0, L.list0, L.rail1, L.list1);
         float y = L.list0;
         bool more_below = false;
         for (size_t li = first; li < lines.size(); ++li) {
@@ -465,7 +477,7 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
             if (ln.area >= 0) {
                 const pc_ui_map_area& ar = mm.areas[ln.area];
                 bool cursor = list && ln.area == mm.list.cursor;
-                bool over = hit(m, PC_UI_MOUSE_MAP_AREA, ar.id, L.rail0, y, L.rail1, y + ln.h);
+                bool over = hit(chrome_pointer, PC_UI_MOUSE_MAP_AREA, ar.id, L.rail0, y, L.rail1, y + ln.h);
                 if (cursor)
                     focus_band(f, t, L.rail0, y, L.rail1, y + ln.h);
                 else if (ar.shown)
@@ -481,7 +493,7 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
             } else {
                 const pc_ui_map_room& r = mm.rooms[ln.room];
                 bool sel = ln.room == mm.room;
-                bool over = hit(m, PC_UI_MOUSE_MAP_ROOM, ln.room, L.rail0 + 20, y, L.rail1, y + ln.h);
+                bool over = hit(chrome_pointer, PC_UI_MOUSE_MAP_ROOM, ln.room, L.rail0 + 20, y, L.rail1, y + ln.h);
                 if (sel)
                     f.dl->AddRectFilled(f.p(L.rail0 + 26, y + 7), f.p(L.rail0 + 33, y + 14), fade(ROOM_SELECTED, a));
                 else
@@ -608,7 +620,7 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
         // margin, the crumb left of them (what fits; 4:3 often has no room)
         float hy = 720 - 40;
         cy = hy + t.hint_size * 0.5f;
-        float left = prompts(f, t, t.margin_x, f.W - t.margin_x, cy, ps, n, m, a);
+        float left = prompts(f, t, t.margin_x, f.W - t.margin_x, cy, ps, n, chrome_pointer, a);
         std::string crumb = std::string(pc_ui_shell_tab_title(pc_ui_shell_tab())) + " \xe2\x80\xba Map";
         if (list)
             crumb += " \xe2\x80\xba Areas";
@@ -620,13 +632,19 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
             text(f, fonts.label, t.hint_size, t.margin_x, hy, fade(t.dim, a), c.c_str(), 0.18f);
         }
     }
-    // hidden: only a pill to bring the chrome back
-    if (hidden && !loading) {
+    if (vk_fade)
+        fade_vertices(MapChromeFade, f.dl, chrome_first, f.dl->VtxBuffer.Size);
+    // The Show pill and the chrome exchange opacity at the same rate.
+    if ((vk_fade || a < 0.999f) && !loading && !closing) {
+        int first = f.dl->VtxBuffer.Size;
         float pw = prompt(f, t, 0, 0, PC_PROMPT_SELECT, -1, "Show", 0, false) + 24;
         float px1 = f.W - t.margin_x, px0 = px1 - pw, py0 = 666, py1 = 698;
-        f.dl->AddRectFilled(f.p(px0, py0), f.p(px1, py1), fade(t.panel, 0.92f), f.s(16));
-        bool over = hit(m, PC_UI_MOUSE_MAP_PROMPT, PC_UI_MAP_P_HIDE, px0, py0, px1, py1);
-        prompt(f, t, px0 + 12, (py0 + py1) * 0.5f, PC_PROMPT_SELECT, -1, "Show", over ? t.bone : t.ash);
+        float show = vk_fade ? 1.0f : 1 - a;
+        f.dl->AddRectFilled(f.p(px0, py0), f.p(px1, py1), fade(t.panel, 0.92f * show), f.s(16));
+        bool over = hidden && hit(m, PC_UI_MOUSE_MAP_PROMPT, PC_UI_MAP_P_HIDE, px0, py0, px1, py1);
+        prompt(f, t, px0 + 12, (py0 + py1) * 0.5f, PC_PROMPT_SELECT, -1, "Show", fade(over ? t.bone : t.ash, show));
+        if (vk_fade)
+            fade_vertices(MapChromeFade, f.dl, first, f.dl->VtxBuffer.Size, true);
     }
 
     // the picture: drags (left: rotate; middle, or left started with Shift:

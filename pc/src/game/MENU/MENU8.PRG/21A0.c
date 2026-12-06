@@ -1,4 +1,5 @@
 #ifdef ROOD_PC
+#include "pc/src/draw_items.h"
 #include "pc/src/widescreen.h"
 #endif
 #include "21A0.h"
@@ -250,6 +251,10 @@ static void _renderRenameMenu(int xOffset)
     }
     });
 
+#ifdef ROOD_PC
+    int pcGridRight = pc_frame_count();
+    pc_frame_ui_slide(pcGridItems, pcGridRight, PC_UI_MOTION_RENAME_COMMANDS, -xOffset, 0);
+#endif
     vs_battle_setMenuItem(29, xOffset + 156, 48, 164, 0, namePlaceHolder)->selected = 1;
 
     PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, { /* (the name, the grid and its background hold the right edge, as the name's row does) */
@@ -323,6 +328,7 @@ static void _renderRenameMenu(int xOffset)
     }
     });
 #ifdef ROOD_PC
+    pc_frame_ui_slide(pcGridRight, pc_frame_count(), PC_UI_MOTION_RENAME_GRID, xOffset, 0);
     if (pc_classic_site) {
         pc_frame_site(pcGridItems, pc_frame_count()); /* (its draw items too) */
         pc_classic_site(PC_CLASSIC_SITE_RENAME_GRID, &pcGrid, 0, 0, pcGridFirst,

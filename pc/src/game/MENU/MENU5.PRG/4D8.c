@@ -1,6 +1,7 @@
 #include "4D8.h"
 #ifdef ROOD_PC
 #include "pc/src/psx_types.h"
+#include "pc/src/draw_items.h"
 #include "pc/src/widescreen.h"
 #include "pc/src/gte_value.h"
 #include "pc/src/ui/map_frame.h"
@@ -2044,6 +2045,14 @@ static void _drawUIControlsBackground(int x, int y, int w, int h)
 static void _drawUIControls(void)
 {
     static int uiXOffset;
+#ifdef ROOD_PC
+    static int visibleCommandsState;
+    static int legendShift;
+    if (_uiAnimationState == 0)
+        legendShift = 0;
+    int previousShift = legendShift;
+    int previousX = _uiAnimationState == 0 ? -128 : uiXOffset;
+#endif
 
     vs_battle_textBox* textBox = vs_battle_getTextBox(0);
 
@@ -2074,132 +2083,174 @@ static void _drawUIControls(void)
         }
     }
 
-    if (_triggerHideUi != 0) {
+#ifdef ROOD_PC
+    enum { legendHidden = -144, legendStep = 16 };
+    if (_triggerHideUi && legendShift > legendHidden)
+        legendShift -= legendStep;
+    else if (!_triggerHideUi && legendShift < 0)
+        legendShift += legendStep;
+    if (legendShift == legendHidden && previousShift == legendHidden)
         return;
-    }
+#else
+    if (_triggerHideUi != 0)
+        return;
+#endif
 
+    int displayX = uiXOffset;
+    int commandsState = _menuCommandsState;
+#ifdef ROOD_PC
+    int controlsFirst = pc_frame_count();
+    if (_uiAnimationState == 2) {
+        /* Carry the last active legend off the screen with the background
+         * transition. Its 130-pixel extent has six steps in which to clear. */
+        enum { legendWidth = 130, closeSteps = (128 - 32) / 16 };
+        int closeSpeed = (legendWidth + closeSteps - 1) / closeSteps;
+        displayX = (displayX / 16) * closeSpeed;
+        previousX = (previousX / 16) * closeSpeed;
+        commandsState = visibleCommandsState;
+    } else {
+        visibleCommandsState = commandsState;
+    }
+    displayX += legendShift;
+    previousX += previousShift;
+#endif
     if (vs_main_stateFlags.mapPaling[_currentScene] == 0) {
-        int index = uiXOffset;
+        int index = displayX;
 
         vs_mainmenu_renderButton(
             buttonIdL1, index + 8, 15, vs_scratch.unk4 + 24);
         vs_mainmenu_renderButton(
-            buttonIdR1, uiXOffset + 64, 15, vs_scratch.unk4 + 24);
+            buttonIdR1, displayX + 64, 15, vs_scratch.unk4 + 24);
         vs_mainmenu_renderButton(
-            buttonIdL2, uiXOffset + 8, 33, vs_scratch.unk4 + 24);
+            buttonIdL2, displayX + 8, 33, vs_scratch.unk4 + 24);
         vs_mainmenu_renderButton(
-            buttonIdR2, uiXOffset + 8, 52, vs_scratch.unk4 + 24);
+            buttonIdR2, displayX + 8, 52, vs_scratch.unk4 + 24);
         vs_mainmenu_renderButton(
-            buttonIdCircle, uiXOffset + 8, 70, vs_scratch.unk4 + 24);
+            buttonIdCircle, displayX + 8, 70, vs_scratch.unk4 + 24);
 
-        switch (_menuCommandsState) {
+        switch (commandsState) {
         case 0: {
-            int v = ((uiXOffset + 28) & 0xFFFF) | 0x120000;
+            int v = ((displayX + 28) & 0xFFFF) | 0x120000;
 
             vs_battle_renderTextRawColor(
                 "BACK", v, vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("NEXT", vs_getXY(uiXOffset + 84, 18),
+            vs_battle_renderTextRawColor("NEXT", vs_getXY(displayX + 84, 18),
                 vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("ROTATION", vs_getXY(uiXOffset + 28, 36),
+            vs_battle_renderTextRawColor("ROTATION", vs_getXY(displayX + 28, 36),
                 vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("ZOOM", vs_getXY(uiXOffset + 28, 54),
+            vs_battle_renderTextRawColor("ZOOM", vs_getXY(displayX + 28, 54),
                 vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("MENU", vs_getXY(uiXOffset + 28, 72),
+            vs_battle_renderTextRawColor("MENU", vs_getXY(displayX + 28, 72),
                 vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
             break;
         }
 
         case 1: {
-            int v = ((uiXOffset + 28) & 0xFFFF) | 0x120000;
+            int v = ((displayX + 28) & 0xFFFF) | 0x120000;
 
             vs_battle_renderTextRawColor(
                 "BACK", v, vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("NEXT", vs_getXY(uiXOffset + 84, 18),
+            vs_battle_renderTextRawColor("NEXT", vs_getXY(displayX + 84, 18),
                 vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("ROTATION", vs_getXY(uiXOffset + 28, 36),
+            vs_battle_renderTextRawColor("ROTATION", vs_getXY(displayX + 28, 36),
                 vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("ZOOM", vs_getXY(uiXOffset + 28, 54),
+            vs_battle_renderTextRawColor("ZOOM", vs_getXY(displayX + 28, 54),
                 vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("MENU", vs_getXY(uiXOffset + 28, 72),
+            vs_battle_renderTextRawColor("MENU", vs_getXY(displayX + 28, 72),
                 vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
             break;
         }
 
         case 2: {
-            int v = ((uiXOffset + 28) & 0xFFFF) | 0x120000;
+            int v = ((displayX + 28) & 0xFFFF) | 0x120000;
 
             vs_battle_renderTextRawColor(
                 "BACK", v, vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("NEXT", vs_getXY(uiXOffset + 84, 18),
+            vs_battle_renderTextRawColor("NEXT", vs_getXY(displayX + 84, 18),
                 vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("ROTATION", vs_getXY(uiXOffset + 28, 36),
+            vs_battle_renderTextRawColor("ROTATION", vs_getXY(displayX + 28, 36),
                 vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("ZOOM", vs_getXY(uiXOffset + 28, 54),
+            vs_battle_renderTextRawColor("ZOOM", vs_getXY(displayX + 28, 54),
                 vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("MENU", vs_getXY(uiXOffset + 28, 72),
+            vs_battle_renderTextRawColor("MENU", vs_getXY(displayX + 28, 72),
                 vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
             break;
         }
 
         case 3: {
-            int v = ((uiXOffset + 28) & 0xFFFF) | 0x120000;
+            int v = ((displayX + 28) & 0xFFFF) | 0x120000;
 
             vs_battle_renderTextRawColor(
                 "BACK", v, vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("NEXT", vs_getXY(uiXOffset + 84, 18),
+            vs_battle_renderTextRawColor("NEXT", vs_getXY(displayX + 84, 18),
                 vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("ROTATION", vs_getXY(uiXOffset + 28, 36),
+            vs_battle_renderTextRawColor("ROTATION", vs_getXY(displayX + 28, 36),
                 vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("ZOOM", vs_getXY(uiXOffset + 28, 54),
+            vs_battle_renderTextRawColor("ZOOM", vs_getXY(displayX + 28, 54),
                 vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("MENU", vs_getXY(uiXOffset + 28, 72),
+            vs_battle_renderTextRawColor("MENU", vs_getXY(displayX + 28, 72),
                 vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
             break;
         }
 
         case 4: {
-            int v = ((uiXOffset + 28) & 0xFFFF) | 0x120000;
+            int v = ((displayX + 28) & 0xFFFF) | 0x120000;
 
             vs_battle_renderTextRawColor(
                 "BACK", v, vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("NEXT", vs_getXY(uiXOffset + 84, 18),
+            vs_battle_renderTextRawColor("NEXT", vs_getXY(displayX + 84, 18),
                 vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("ROTATION", vs_getXY(uiXOffset + 28, 36),
+            vs_battle_renderTextRawColor("ROTATION", vs_getXY(displayX + 28, 36),
                 vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("ZOOM", vs_getXY(uiXOffset + 28, 54),
+            vs_battle_renderTextRawColor("ZOOM", vs_getXY(displayX + 28, 54),
                 vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("MENU", vs_getXY(uiXOffset + 28, 72),
+            vs_battle_renderTextRawColor("MENU", vs_getXY(displayX + 28, 72),
                 vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
             break;
         }
 
         case 5: {
-            int v = ((uiXOffset + 28) & 0xFFFF) | 0x120000;
+            int v = ((displayX + 28) & 0xFFFF) | 0x120000;
 
             vs_battle_renderTextRawColor(
                 "BACK", v, vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("NEXT", vs_getXY(uiXOffset + 84, 18),
+            vs_battle_renderTextRawColor("NEXT", vs_getXY(displayX + 84, 18),
                 vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("ROTATION", vs_getXY(uiXOffset + 28, 36),
+            vs_battle_renderTextRawColor("ROTATION", vs_getXY(displayX + 28, 36),
                 vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("ZOOM", vs_getXY(uiXOffset + 28, 54),
+            vs_battle_renderTextRawColor("ZOOM", vs_getXY(displayX + 28, 54),
                 vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
-            vs_battle_renderTextRawColor("MENU", vs_getXY(uiXOffset + 28, 72),
+            vs_battle_renderTextRawColor("MENU", vs_getXY(displayX + 28, 72),
                 vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
             break;
         }
         }
 
-        _drawUIControlsBackground(uiXOffset + 16, 18, 114, 12);
-        _drawUIControlsBackground(uiXOffset + 16, 36, 96, 12);
-        _drawUIControlsBackground(uiXOffset + 16, 54, 78, 12);
-        _drawUIControlsBackground(uiXOffset + 16, 72, 60, 12);
+        _drawUIControlsBackground(displayX + 16, 18, 114, 12);
+        _drawUIControlsBackground(displayX + 16, 36, 96, 12);
+        _drawUIControlsBackground(displayX + 16, 54, 78, 12);
+        _drawUIControlsBackground(displayX + 16, 72, 60, 12);
 
+#ifdef ROOD_PC
+        pc_frame_ui_slide_from(controlsFirst, pc_frame_count(), PC_UI_MOTION_MAP_CONTROLS, 1,
+            displayX, 0, previousX, 0, PC_UI_MAP);
+#endif
+#ifdef ROOD_PC
+        int compassFirst = pc_frame_count();
+        _renderCompass(62 + legendShift, 184, _cameraAngles.vy);
+        pc_frame_ui_slide_from(compassFirst, pc_frame_count(), PC_UI_MOTION_MAP_COMPASS, 1,
+            legendShift, 0, previousShift, 0, PC_UI_MAP);
+#else
         _renderCompass(62, 184, _cameraAngles.vy);
+#endif
 
     } else {
-        vs_battle_renderTextRawColor("JAMMING", vs_getXY(uiXOffset + 28, 18),
+        vs_battle_renderTextRawColor("JAMMING", vs_getXY(displayX + 28, 18),
             vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+#ifdef ROOD_PC
+        pc_frame_ui_slide_from(controlsFirst, pc_frame_count(), PC_UI_MOTION_MAP_CONTROLS, 2,
+            displayX, 0, previousX, 0, PC_UI_MAP);
+#endif
     }
 }
 

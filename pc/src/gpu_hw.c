@@ -759,6 +759,7 @@ void pc_hw_set_precise(const float* xy)
 }
 static hw_vertex batch[MAX_VERTICES];
 static int batch_count, batch_blend = -2;
+static int batch_ui_motion;
 /* Phase lists (draw_items.h): per triangle of the batch, its list's phase | phases << 8 (0 none); the triangles of a list that is not the tick's are
  * recorded with the frame (the replay draws the one its image is at) and left out of what the target is drawn with. */
 static uint16_t batch_tag[MAX_VERTICES / 3];
@@ -998,7 +999,8 @@ static const char* draw_vertex_source =
     "    v_fade = a_normal.x;\n"
     "    v_bounds = a_bounds;\n"
     "    v_ui = a_ui;\n"
-    "    v_color_affine = v_color_persp = vec3(a_color.rgb) / 255.0;\n"
+    "    float rgb_fraction = a_pos.z == 0.0 ? a_normal.y : 0.0;\n"
+    "    v_color_affine = v_color_persp = (vec3(a_color.rgb) + rgb_fraction) / 255.0;\n"
     "    v_uv_affine = v_uv_persp = vec2(a_uv);\n"
     "    v_state = uvec4(a_color.a, a_page, a_window);\n"
     /* Depth: GTE SZ (0..65535) for 3D, nearest (0) for 2D/UI. The clip w
@@ -1919,7 +1921,7 @@ static void flush(void)
         pc_ui_upscale_prepare(); /* the magnified 2D regions it samples */
         if (ui_pass_fbo)
             draw_batch(ui_pass_fbo, batch, batch_count, batch_blend, batch_clip);
-        else if (overlay_on && batch_blend >= BLEND_TEXT && batch_blend < BLEND_TEXT_TARGET)
+        else if (overlay_on && !batch_ui_motion && batch_blend >= BLEND_TEXT && batch_blend < BLEND_TEXT_TARGET)
             overlay_hold(); /* text: at the window's resolution, unless something comes over it */
         else {
             overlay_bake_under(batch, batch_count, batch_clip);
@@ -3054,13 +3056,15 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         blend = BLEND_TEXT + (semi ? (int)((tpage >> 5) & 3) : 4);
     /* 2D at an opacity (pc_hw_opacity_packets): over what is drawn by it, in
      * the text passes (the target's: not text from distance texels). */
-    int fade = (primitive_opacity < 256 || primitive_edge_fade) && primitive_2d && !(depth[0] | depth[1] | depth[2]) && !exact_cover;
+    int fade = (primitive_opacity < 256 || primitive_edge_fade || cur_attr.ui_motion > PC_UI_MOTION_TEXT_FADE)
+        && primitive_2d && !(depth[0] | depth[1] | depth[2]) && !exact_cover;
     if (fade && !distance)
         blend = BLEND_TEXT_TARGET + (semi ? (int)((tpage >> 5) & 3) : 4);
-    if (blend != batch_blend || memcmp(area, batch_clip, sizeof batch_clip)
+    if (blend != batch_blend || batch_ui_motion != cur_attr.ui_motion || memcmp(area, batch_clip, sizeof batch_clip)
         || batch_count + (blend == BLEND_FADE || blend == BLEND_FADE_ADD ? 6 : 3) > MAX_VERTICES) {
         flush();
         batch_blend = blend;
+        batch_ui_motion = cur_attr.ui_motion;
         memcpy(batch_clip, area, sizeof batch_clip);
     }
     tex_pure = 0;
@@ -3336,6 +3340,7 @@ typedef struct {
     float edge_y[2], edge_a[2];
     int sprite; /* a sprite (else a scaled quad) */
     uint8_t has_sub;
+    uint8_t ui_motion;
     float sub[3]; /* its sprite's sub-pixel place (pc_hw_attr) */
     uint8_t phase, phases; /* the phase list its glyph belongs to (draw_items.h pc_frame_variants_begin; 0: none): its quad is that list's too */
 } text_piece;
@@ -3385,6 +3390,7 @@ static void text_emit(int count, const pc_ui_text_quad* quads)
         primitive_extend = p->extend, primitive_narrowed = p->narrowed, primitive_anchor = p->anchor;
         primitive_opacity = p->opacity;
         cur_attr.has_sub = p->has_sub, memcpy(cur_attr.sub, p->sub, sizeof p->sub);
+        cur_attr.ui_motion = p->ui_motion;
         cur_attr.phase = p->phase, cur_attr.phases = p->phases; /* (a phase list's text is that list's: text_run_flush puts cur_attr back) */
         primitive_edge_fade = p->edge_fade;
         memcpy(edge_fade_y, p->edge_y, sizeof p->edge_y), memcpy(edge_fade_a, p->edge_a, sizeof p->edge_a);
@@ -3497,6 +3503,7 @@ static void text_piece_add(const pc_ui_text_piece_info* info, int sprite, unsign
     p->phase = cur_attr.phases ? cur_attr.phase : 0, p->phases = cur_attr.phases;
     p->info.phase = cur_attr.phases ? (unsigned)(cur_attr.phase | cur_attr.phases << 8) : 0;
     p->has_sub = cur_attr.has_sub, memcpy(p->sub, cur_attr.sub, sizeof p->sub);
+    p->ui_motion = cur_attr.ui_motion;
     p->rgb = rgb, p->code = code, p->window = window, p->mask_set = mask_set, p->mask_check = mask_check;
     p->is_2d = primitive_2d, p->cover = primitive_cover, p->extend = primitive_extend;
     p->narrowed = primitive_narrowed, p->anchor = primitive_anchor, p->opacity = primitive_opacity;
@@ -5608,6 +5615,7 @@ typedef struct {
     float world[9];
     uint32_t surface;  /* hash of code, tpage, clut and UVs */
     uint8_t has_world, keyed;
+    uint8_t ui_motion;
     uint8_t present; /* an element's item drawn over an actor (draw_items.h pc_frame_variants_world): its anchor's place in the recording's table + 1, 0 none */
     uint8_t phase, phases; /* a phase list's item (draw_items.h pc_frame_variants_begin): its list's phase of phases (the tick's own: phases), 0 none */
     uint16_t wire; /* a corner of a segment of the targeting sphere (draw_items.h): its entry in the recording's wire table + 1, 0 none */
@@ -5633,8 +5641,12 @@ typedef struct {
      * any triangle is 3D (has a world position). */
     int16_t texels[4], bounds[4];
     uint8_t has_world;
+    uint8_t ui_motion;
     int bind_first, bind_count; /* the resources it drew with (recording.binds; -1: not kept) */
 } recorded_op;
+typedef struct {
+    int id, op, draw_x, draw_y;
+} dialogue_end;
 typedef struct {
     hw_vertex vertices[MAX_RECORDED_VERTICES];
     recorded_triangle triangles[MAX_RECORDED_VERTICES / 3];
@@ -5647,6 +5659,9 @@ typedef struct {
     pc_hw_sphere_seg segments[MAX_RECORDED_SEGMENTS]; /* the sphere's segments of the frame (each once), recorded_wire.segment */
     uint16_t segment_of[1024]; /* by tag: its entry + 1 */
     pc_present_path present_path[MAX_PRESENT_PATHS];
+    pc_ui_motion ui_motion[PC_UI_MOTION_COUNT];
+    dialogue_end dialogue_ends[PC_UI_MOTION_COUNT];
+    int dialogue_end_count;
     int write_rect[MAX_RECORDED_WRITES][5]; /* x, y, w, h, ops the recording had drawn before it */
     uint32_t seq; /* which recording it is (tex_frame: a layer or slot is kept while a recording from B on drew with it) */
     res_bind binds[MAX_BINDS];
@@ -5773,6 +5788,21 @@ void pc_hw_set_packet(const void* packet)
     poly_effect = cur_attr.effect;
 }
 static recording* recording_now(void) { return &recordings[recording_index]; }
+
+void pc_hw_ui_motion(const pc_ui_motion* motion)
+{
+    recording_now()->ui_motion[motion->id] = *motion;
+    cur_attr.ui_motion = (uint8_t)(motion->id + 1);
+}
+
+void pc_hw_dialogue_end(int id, int draw_x, int draw_y)
+{
+    recording* rec = recording_now();
+    if (rec->dialogue_end_count == PC_UI_MOTION_COUNT)
+        return;
+    flush();
+    rec->dialogue_ends[rec->dialogue_end_count++] = (dialogue_end){ id, rec->op_count, draw_x, draw_y };
+}
 /* Room for one more op in `rec`: its array doubled when full. 0 (and the frame marked as overflowed) when it cannot grow. */
 static int recording_op_room(recording* rec)
 {
@@ -5919,6 +5949,7 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
     t->keyed = current_packet != 0;
     t->present = 0;
     t->wire = 0;
+    t->ui_motion = cur_attr.ui_motion;
     if (wire_now.on && rec->wire_count < MAX_RECORDED_WIRE) {
         int k = rec->segment_of[sphere_seg.tag & 1023];
         if (!k && rec->segment_count < MAX_RECORDED_SEGMENTS) {
@@ -5984,6 +6015,7 @@ static void record_vertices(const hw_vertex* batch, int batch_count, int batch_b
     memcpy(op->clip, batch_clip, sizeof op->clip);
     op->first = rec->vertex_count;
     op->count = batch_count;
+    op->ui_motion = triangles ? 0 : (uint8_t)batch_ui_motion;
     memcpy(rec->vertices + rec->vertex_count, batch, (size_t)batch_count * sizeof *batch);
     int resources = pc_hw_draw_interpolate; /* (without interpolation nothing replays: no versions to keep) */
     static uint32_t bind_epoch;
@@ -6143,6 +6175,18 @@ static int recording_camera(const recording* rec, float r[3][3], float t[3], flo
     }
     return pc_scene_game_camera(r, t, h, ofx, ofy);
 }
+static int recording_screen_art(const recording* rec)
+{
+    const int art[] = {
+        PC_UI_MOTION_PUBLISHER_LOGO, PC_UI_MOTION_DEVELOPER_LOGO, PC_UI_MOTION_CREDITS_BACKGROUND,
+    };
+    for (unsigned i = 0; i < sizeof art / sizeof art[0]; i++) {
+        if (rec->ui_motion[art[i]].has_brightness)
+            return art[i];
+    }
+    return -1;
+}
+
 /* Close the recording: drawing that rewrote the display area by other means
  * (uploads, copies) makes it unusable; group keyed triangles by surface. */
 static void finish_recording(recording* rec)
@@ -6166,8 +6210,15 @@ static void finish_recording(recording* rec)
         }
     }
     pc_hw_stats.valid += rec->valid;
-    if (!recording_camera(rec, rec->r, rec->t, &rec->h, &rec->ofx, &rec->ofy))
+    if (recording_screen_art(rec) >= 0) {
+        /* This composition is authored in display coordinates. */
+        memset(rec->r, 0, sizeof rec->r);
+        memset(rec->t, 0, sizeof rec->t);
+        rec->r[0][0] = rec->r[1][1] = rec->r[2][2] = rec->h = 1;
+        rec->ofx = rec->ofy = 0;
+    } else if (!recording_camera(rec, rec->r, rec->t, &rec->h, &rec->ofx, &rec->ofy)) {
         rec->valid = 0;
+    }
     rec->narrowing = hw_n;
     for (int k = 0; k < rec->slot_used_count; k++)
         rec->slots[rec->slot_used[k]] = 0;
@@ -6504,6 +6555,117 @@ static int phase_pick(float t, int phases)
     int m = (int)floorf(t * (float)phases + 0.5f);
     return m < 1 ? 1 : m > phases ? phases : m;
 }
+
+/* Evaluate a group's common translation and scale from the two finished
+ * samples. A new dialogue box grows from its authored centre. */
+static void ui_motion_transform(const pc_ui_motion* old, const pc_ui_motion* box, float t, hw_vertex* v)
+{
+    if (!box->interpolate || box->scale <= 0.0f || t >= 1.0f)
+        return;
+    if (box->opening == PC_UI_MOTION_LEADER) {
+        if (old->opening != PC_UI_MOTION_LEADER)
+            return;
+        float vx = box->x - box->center_x, vy = box->y - box->center_y;
+        float squared = vx * vx + vy * vy;
+        if (squared <= 0)
+            return;
+        /* Preserve the rasterizer's stroke offsets while moving each end
+         * by the same amount as its anchor. */
+        float start_x = box->draw_x + box->center_x, start_y = box->draw_y + box->center_y;
+        float dx0 = old->center_x - box->center_x, dy0 = old->center_y - box->center_y;
+        float dx1 = old->x - box->x, dy1 = old->y - box->y;
+        for (int i = 0; i < 3; i++) {
+            float along = ((v[i].x - start_x) * vx + (v[i].y - start_y) * vy) / squared;
+            along = fmaxf(0.0f, fminf(1.0f, along));
+            v[i].x += (dx0 + (dx1 - dx0) * along) * (1.0f - t);
+            v[i].y += (dy0 + (dy1 - dy0) * along) * (1.0f - t);
+        }
+        return;
+    }
+    if (box->has_brightness) {
+        float from = old->has_brightness ? old->brightness : box->old_brightness;
+        float value = from + (box->brightness - from) * t;
+        uint8_t whole = (uint8_t)value;
+        int8_t fraction = (int8_t)lroundf((value - whole) * 127.0f);
+        for (int i = 0; i < 3; i++) {
+            v[i].r = v[i].g = v[i].b = whole;
+            /* Screen vertices have no normal. Y stores the fractional RGB level. */
+            v[i].ny = fraction;
+        }
+        return;
+    }
+    if (box->opacity >= 0.0f) {
+        float from = old->style == box->style ? old->opacity : box->opening ? 0.0f : 1.0f;
+        int8_t alpha = (int8_t)lroundf((from + (box->opacity - from) * t) * 127.0f);
+        for (int i = 0; i < 3; i++)
+            v[i].nx = alpha;
+        return;
+    }
+    /* Keep authored dialogue poses for presents within the endpoint
+     * cell of the finest classic phase list (16 phases). */
+    if (box->id < PC_DIALOGUE_BOXES && phase_pick(t, 16) == 16)
+        return;
+    float x = old->x, y = old->y, scale = old->scale;
+    if (old->style != box->style) {
+        if (!box->opening || (box->opening == PC_UI_MOTION_GROW && box->scale >= 1.0f))
+            return;
+        x = box->center_x, y = box->center_y;
+        scale = box->opening == PC_UI_MOTION_SLIDE ? 1.0f : 0.0f;
+    }
+    if (x == box->x && y == box->y && scale == box->scale)
+        return;
+    float x0 = box->x + box->draw_x, y0 = box->y + box->draw_y;
+    float ratio = 1.0f + (scale / box->scale - 1.0f) * (1.0f - t);
+    x = x0 + (x - box->x) * (1.0f - t);
+    y = y0 + (y - box->y) * (1.0f - t);
+    for (int i = 0; i < 3; i++) {
+        v[i].x = x + (v[i].x - x0) * ratio;
+        v[i].y = y + (v[i].y - y0) * ratio;
+    }
+}
+
+/* Reuse the last visible batch at the piece's original slot until the
+ * terminal pose. The terminal game sample draws nothing. */
+static void dialogue_finish(const recording* previous, const recording* current,
+    const dialogue_end* end, float t, hw_vertex* scratch)
+{
+    const pc_ui_motion* box = &previous->ui_motion[end->id];
+    const pc_ui_motion* terminal = &current->ui_motion[end->id];
+    int slide = terminal->opening == PC_UI_MOTION_SLIDE && terminal->scale == 0.0f;
+    if (!box->style || (!slide && box->opening) || !box->interpolate || box->scale <= 0.0f)
+        return;
+    float dx = slide ? (terminal->x - box->x) * t : 0.0f;
+    float x = box->center_x + (box->x - box->center_x) * (1.0f - t) + end->draw_x;
+    float y = box->center_y + (box->y - box->center_y) * (1.0f - t) + end->draw_y;
+    float x0 = box->x + box->draw_x, y0 = box->y + box->draw_y;
+    for (int i = 0; i < previous->op_count; i++) {
+        const recorded_op* op = &previous->ops[i];
+        if (op->fill || op->ui_motion != end->id + 1)
+            continue;
+        if (op->bind_count > 0)
+            tex_rebind(previous->binds + op->bind_first, op->bind_count);
+        else
+            tex_restore();
+        memcpy(scratch, previous->vertices + op->first, (size_t)op->count * sizeof *scratch);
+        for (int j = 0; j < op->count; j++) {
+            if (slide) {
+                scratch[j].x += end->draw_x - box->draw_x + dx;
+                scratch[j].y += end->draw_y - box->draw_y;
+            } else if (box->opacity >= 0.0f) {
+                scratch[j].x += end->draw_x - box->draw_x;
+                scratch[j].y += end->draw_y - box->draw_y;
+                scratch[j].nx = (int8_t)lroundf(box->opacity * (1.0f - t) * 127.0f);
+            } else {
+                scratch[j].x = x + (scratch[j].x - x0) * (1.0f - t);
+                scratch[j].y = y + (scratch[j].y - y0) * (1.0f - t);
+            }
+        }
+        int clip[4] = { op->clip[0] + end->draw_x - (int)box->draw_x,
+            op->clip[1] + end->draw_y - (int)box->draw_y, op->clip[2], op->clip[3] };
+        draw_batch(replay.fbo, scratch, op->count, op->blend, clip);
+    }
+    tex_restore();
+}
 /* Draw B as it would look at fraction `t` of the way from A. */
 static void replay_frame(const recording* a, const recording* b, float t)
 {
@@ -6558,7 +6720,12 @@ static void replay_frame(const recording* a, const recording* b, float t)
         }
         render_gain(gain);
     }
-    for (int o = 0; o < b->op_count; o++) {
+    int end_index = 0;
+    for (int o = 0; o <= b->op_count; o++) {
+        while (end_index < b->dialogue_end_count && b->dialogue_ends[end_index].op == o)
+            dialogue_finish(a, b, &b->dialogue_ends[end_index++], t, scratch);
+        if (o == b->op_count)
+            break;
         const recorded_op* op = &b->ops[o];
         if (op->fill == 2 || op->fill == 3) {
             tex_restore(); /* (a list reads the current versions) */
@@ -6596,6 +6763,10 @@ static void replay_frame(const recording* a, const recording* b, float t)
             const recorded_triangle* tri = &b->triangles[(op->first + v) / 3];
             not_shown[v / 3] = tri->phases && tri->phase != phase_pick(t, tri->phases);
             listed += not_shown[v / 3];
+            if (tri->ui_motion) {
+                int id = tri->ui_motion - 1;
+                ui_motion_transform(&a->ui_motion[id], &b->ui_motion[id], t, &scratch[v]);
+            }
             if (tri->wire) {
                 sphere_wire(a, b, &b->wire[tri->wire - 1], t, &scratch[v]);
                 continue;
@@ -7107,6 +7278,8 @@ static void close_frame(unsigned vsync)
         recording* next = recording_now();
         next->vertex_count = next->triangle_count = next->op_count = next->overflow = next->writes = next->bind_count = next->presents = next->wire_count = next->segment_count = 0;
         memset(next->segment_of, 0, sizeof next->segment_of);
+        memset(next->ui_motion, 0, sizeof next->ui_motion);
+        next->dialogue_end_count = 0;
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
         next->fade = 0, next->fade_triangles = 0;
@@ -7168,10 +7341,13 @@ static GLuint hw_target(void)
             turn = fmaxf(turn, fabsf(a->r[i][k] - b->r[i][k]));
     }
     matching = matching && turn < 0.2f && move < 0.04f * size + 64.0f * 64.0f;
+    int art = recording_screen_art(b);
+    if (art >= 0 && art != recording_screen_art(a))
+        matching = 0;
     unsigned interval = arrival[newest] - arrival[previous];
     /* At 60 fps there is nothing between vsyncs to show, unless images are
      * presented between them (pc_present_rate). */
-    unsigned shortest = pc_present_phase > 0 ? 1 : 2;
+    unsigned shortest = pc_present_phase > 0 || art >= 0 ? 1 : 2;
     /* A screen fade at the image's own moment (interp_ui_fades): a frame that draws nothing but the fade quad (the title's 64 tiles over a
      * picture it no longer redraws, which accumulates in the target) shows the fade's step by its fraction of the game frame: the grade pass
      * takes `t` of the tile's amount (t = 1 is today's picture), so the picture falls a step over the game frame and not once at its start. */
@@ -7215,7 +7391,7 @@ static GLuint hw_target(void)
             return target_texture;
         behind = 1;
     }
-    float t = ((float)(vsync - arrival[newest] + !behind) + pc_present_phase) / (float)interval;
+    float t = ((float)(vsync - arrival[newest] + (!behind && art < 0)) + pc_present_phase) / (float)interval;
     if (t <= 0.0f || t >= 1.0f)
         return target_texture;
     /* Present (and light, trace) B's area: its picture, G-buffer, camera and
@@ -7487,6 +7663,8 @@ static void forget_recordings(void)
     for (int i = 0; i < 3; i++) {
         recording* rec = &recordings[i];
         rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = rec->presents = rec->wire_count = rec->segment_count = 0;
+        memset(rec->ui_motion, 0, sizeof rec->ui_motion);
+        rec->dialogue_end_count = 0;
         memset(rec->segment_of, 0, sizeof rec->segment_of);
         rec->valid = rec->menu_model = 0;
         rec->fade = 0, rec->fade_triangles = 0;

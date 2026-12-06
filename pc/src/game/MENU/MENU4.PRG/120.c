@@ -1,4 +1,5 @@
 #ifdef ROOD_PC
+#include "pc/src/draw_items.h"
 #include "pc/src/widescreen.h"
 #endif
 #include "120.h"
@@ -747,6 +748,9 @@ static void _renderBasicStats(void)
     int y;
     vs_battle_actor2* actor = vs_battle_actors[_selectedActor - 1]->unk3C;
     u_long* insertBefore = vs_scratch.unk4 - 0xC;
+#ifdef ROOD_PC
+    int previousStats = _basicStatsAnimState;
+#endif
 
     switch (_renderBasicStatsState) {
     case 0:
@@ -799,6 +803,9 @@ static void _renderBasicStats(void)
         return;
     }
 
+#ifdef ROOD_PC
+    int statsFirst = pc_frame_count();
+#endif
     y = ((_basicStatsAnimState * 8) - 22) << 16;
 
     if (actor->isAnalyzed) {
@@ -839,6 +846,10 @@ static void _renderBasicStats(void)
     y += 4 << 16;
 
     _renderStatBar(i | 2, actor->risk, 100, y | 10);
+#ifdef ROOD_PC
+    pc_frame_ui_slide_from(statsFirst, pc_frame_count(), PC_UI_MOTION_STATUS_GAUGES, 1,
+        0, _basicStatsAnimState * 8 - 22, 0, previousStats * 8 - 22, PC_UI_MENUS);
+#endif
 }
 
 /**
@@ -859,12 +870,15 @@ void _drawStatusIndicator(int colorIndex, int xy, int subdued)
  * Draws the lines extending from the model to the limb name.
  */
 static void _drawLimbLeaderLine(
-    int limb, int xy, int arg2 __attribute__((unused)), int opaque)
+    int limb, int xy, int labelX __attribute__((unused)), int opaque)
 {
     int temp_t2;
     int temp_v0;
     int x;
 
+#ifdef ROOD_PC
+    int motionId = PC_UI_MOTION_LIMB_LEADERS + limb * 2;
+#endif
     opaque = (0x687018 << opaque) | ((33 - opaque) << 25);
     temp_t2 = limb * 16 + 42;
     limb = ((xy >> 16) - temp_t2);
@@ -884,10 +898,15 @@ static void _drawLimbLeaderLine(
      * stays centre-compressed, as before (PC_ANCHOR_CENTRE inside the list's range), and its label end moves out by what the list
      * does (anchored to the edge a point lands 160 / 3 game pixels further out than compressed about the centre). */
     {
-        int pcLabelEnd = 216 + (pc_menu_edges ? pc_view_half_extra(pc_view_n()) : 0);
+        int pcLabelEnd = labelX + (pc_menu_edges ? pc_view_half_extra(pc_view_n()) : 0);
         PC_MENU_EDGE(PC_MENU_EDGE_CENTRE, {
+            int first = pc_frame_count();
+            int kneeX = (short)temp_v0;
             vs_menu_line(-1, 0xE1000000, (opaque >> 24) & 2, opaque, temp_v0, (temp_t2 << 0x10) | pcLabelEnd);
+            pc_frame_ui_leader(first, pc_frame_count(), motionId, kneeX, temp_t2, pcLabelEnd, temp_t2);
+            first = pc_frame_count();
             vs_menu_line(-1, 0xE1000000, (opaque >> 24) & 2, opaque, xy, temp_v0);
+            pc_frame_ui_leader(first, pc_frame_count(), motionId + 1, x, xy >> 16, kneeX, temp_t2);
         });
     }
 #else
@@ -1187,18 +1206,29 @@ static int _renderLimbUiBody(int init)
      * limbAnimSteps: the first and the last): their items travel the whole 16:9 view. */
     int pcSlideFirst = pc_frame_count();
     int pcSlideCase = state;
+    int iconsFirst;
 #endif
     switch (state) {
     case _renderLimbUiNone:
         break;
 
     case _renderLimbUiInit:
+#ifdef ROOD_PC
+        iconsFirst = pc_frame_count();
+#endif
         _renderStatusIcons(actor, vs_battle_rowAnimationSteps[limbAnimSteps[0]]);
+#ifdef ROOD_PC
+        pc_frame_ui_slide(iconsFirst, pc_frame_count(), PC_UI_MOTION_STATUS_ICONS,
+            -vs_battle_rowAnimationSteps[limbAnimSteps[0]], 0);
+#endif
 
         for (i = 0; i < limbCount; ++i) {
 
             limb = &actor->limbs[i];
             step = limbAnimSteps[i];
+#ifdef ROOD_PC
+            int labelFirst = pc_frame_count();
+#endif
 
             vs_battle_renderTextRaw(vs_battle_limbNames[limb->nameIndex],
                 (vs_battle_rowAnimationSteps[step] + 216) | ((34 + i * 16) << 16), NULL);
@@ -1210,9 +1240,13 @@ static int _renderLimbUiBody(int init)
             vs_battle_renderTextRaw(_limbStatuses[limbStatus],
                 (vs_battle_rowAnimationSteps[step] + 224) | ((34 + i * 16) << 16), 0);
 
+#ifdef ROOD_PC
+            pc_frame_ui_slide(labelFirst, pc_frame_count(), PC_UI_MOTION_LIMB_LABELS + i,
+                vs_battle_rowAnimationSteps[step], 0);
+#endif
             if (step < 8) {
                 func_800A13EC(1, limb->anchorBone, lineXy, 0);
-                _drawLimbLeaderLine(i, lineXy[0], 8 - step, 0);
+                _drawLimbLeaderLine(i, lineXy[0], 216 + vs_battle_rowAnimationSteps[step], 0);
             }
 
             limbStatus = 0;
@@ -1261,19 +1295,30 @@ static int _renderLimbUiBody(int init)
             func_800A13EC(1, limb->anchorBone, lineXy, 0);
 
             if (!(step & 0x80) && ((_fadeScreen | _drawBackgroundFirst) == 0)) {
-                _drawLimbLeaderLine(i, lineXy[0], 8, i == step);
+                _drawLimbLeaderLine(i, lineXy[0], 216, i == step);
             }
         }
         break;
 
     case 3:
+#ifdef ROOD_PC
+        iconsFirst = pc_frame_count();
+#endif
         _renderStatusIcons(actor, limbAnimSteps[0] << 5);
+#ifdef ROOD_PC
+        pc_frame_ui_slide(iconsFirst, pc_frame_count(), PC_UI_MOTION_STATUS_ICONS,
+            -(limbAnimSteps[0] << 5), 0);
+#endif
 
         for (i = 0; i < limbCount; ++i) {
             if (limbAnimSteps[i] < 8) {
 
                 limb = &actor->limbs[i];
                 ++limbAnimSteps[i];
+#ifdef ROOD_PC
+                int labelFirst = pc_frame_count();
+                int labelX = limbAnimSteps[i] << 5;
+#endif
 
                 vs_battle_renderTextRaw(vs_battle_limbNames[limb->nameIndex],
                     ((limbAnimSteps[i] << 5) + 216) | ((34 + i * 16) << 16), 0);
@@ -1284,6 +1329,10 @@ static int _renderLimbUiBody(int init)
                     ((limbAnimSteps[i] << 5) + 216) | ((36 + i * 16) << 16), 0);
                 vs_battle_renderTextRaw(_limbStatuses[limbStatus],
                     ((limbAnimSteps[i] << 5) + 224) | ((34 + i * 16) << 16), 0);
+#ifdef ROOD_PC
+                pc_frame_ui_slide_from(labelFirst, pc_frame_count(), PC_UI_MOTION_LIMB_LABELS + i, 1,
+                    labelX, 0, labelX - 32, 0, PC_UI_MENUS);
+#endif
             } else {
                 state = 0;
             }

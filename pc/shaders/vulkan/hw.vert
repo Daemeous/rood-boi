@@ -30,7 +30,8 @@ void main() {
     v_fade = a_normal.x;
     v_bounds = a_bounds;
     v_ui = a_ui;
-    v_color_affine = v_color_persp = vec3(a_color.rgb) / 255.0;
+    float rgb_fraction = a_pos.z == 0.0 ? a_normal.y : 0.0;
+    v_color_affine = v_color_persp = (vec3(a_color.rgb) + rgb_fraction) / 255.0;
     v_uv_affine = v_uv_persp = vec2(a_uv);
     v_state = uvec4(a_color.a, a_page, a_window);
     // Depth: GTE SZ (0..65535) for 3D, nearest (0) for 2D/UI. The clip w only

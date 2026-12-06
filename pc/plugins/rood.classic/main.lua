@@ -1265,6 +1265,7 @@ end
 -- comes from beyond the list's window and is clear outside it (d.fade across the window's edge), so it appears as it crosses it. A move of
 -- more than a place (the list wraps) jumps.
 local ROW_PITCH = 16
+local ROW_EDGE = 12
 local at_row_rec = {}
 local at_row = { fine = true, row = at_row_rec }
 M.at.menu_row = function(a, b, t)
@@ -1282,8 +1283,16 @@ M.at.menu_row = function(a, b, t)
     local from = slot + delta -- (the place its text was at, in the list's slots)
     if from < 0 or from >= rb.slots then -- (from beyond the window: the top row's top line, the bottom row's bottom line)
       local top = rb.y - slot * ROW_PITCH
-      if from < 0 then at_row.fade = { top, 0, top + 12, 1 }
-      else at_row.fade = { top + (rb.slots - 1) * ROW_PITCH + 12, 0, top + (rb.slots - 1) * ROW_PITCH, 1 } end
+      -- At the first/last page the arriving row is fully visible when
+      -- settled. Let its feather clear the row before handing off to that
+      -- opaque pose. At interior pages the end row keeps its feather.
+      local clear = rb.scrollable == 0 and s * ROW_EDGE or 0
+      if from < 0 then
+        at_row.fade = { top - clear, 0, top + ROW_EDGE - clear, 1 }
+      else
+        local bottom = top + (rb.slots - 1) * ROW_PITCH
+        at_row.fade = { bottom + ROW_EDGE + clear, 0, bottom + clear, 1 }
+      end
     end
     return at_row
   end
@@ -1929,7 +1938,7 @@ M.draw.rename_grid = function(e, d)
   local xo, dx, dy = r.x_offset, c.place.dx, c.place.dy
   local nw = 0
   d.anchor(anch(c.place.anchor))
-  grid_edge = anch("edge_left")
+  grid_edge = "left"
   for _, b in ipairs(c.buttons) do grid_op("button", 0, true, b[1], -xo + b[2] + dx, b[3] + dy) end
   grid_op("sprite", 0, true, c.pad.sprite, -xo + c.pad.x + dx, c.pad.y + dy)
   local bar = c.bar
@@ -1952,7 +1961,7 @@ M.draw.rename_grid = function(e, d)
   for i = 0, 3 do
     grid_op("font", -8, false, r.commands[i + 1], wd.x - xo + dx, wd.y - i * wd.line + dy, c.style).step = wd.step
   end
-  grid_edge = anch("edge_right")
+  grid_edge = "right"
   local nm = c.name
   for j = 1, 20 do
     local code = r.name[j]

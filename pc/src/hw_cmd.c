@@ -28,6 +28,8 @@ extern void pc_hw_set_settings(const int*);
 extern int pc_present_fades_on(void) __attribute__((weak)); /* project_settings.cpp: interp_ui_fades under the master */
 extern void pc_hw_set_exact(const float*, int);
 extern void pc_hw_clear_exact(void);
+extern void pc_hw_ui_motion(const pc_ui_motion*);
+extern void pc_hw_dialogue_end(int, int, int);
 extern void pc_hw_skip_present_now(unsigned);
 extern unsigned pc_ph_vsync(void) __attribute__((weak));
 extern unsigned pc_vsync_count(void);
@@ -69,6 +71,8 @@ extern int pc_gpu_immediate; /* DrawPrim, not an ordering table: ui_text identif
 extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws (boot_runtime.c) */
 
 enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_WIDESCREEN, C_UPLOAD_MODE, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
+
+enum { C_UI_MOTION = C_FRAME_UI + 1, C_DIALOGUE_END };
 
 struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
 int pc_hwc_pending;
@@ -177,6 +181,20 @@ void pc_hwc_set_narrowed(void)
 void pc_hwc_set_precise(const float* xy6)
 {
     memcpy(record(C_SET_PRECISE, 6 * sizeof(float)), xy6, 6 * sizeof(float));
+    if (inline_now())
+        pc_hwc_flush();
+}
+void pc_hwc_ui_motion(const pc_ui_motion* motion)
+{
+    memcpy(record(C_UI_MOTION, sizeof *motion), motion, sizeof *motion);
+    if (inline_now())
+        pc_hwc_flush();
+}
+
+void pc_hwc_dialogue_end(int id, int draw_x, int draw_y)
+{
+    int end[] = { id, draw_x, draw_y };
+    memcpy(record(C_DIALOGUE_END, sizeof end), end, sizeof end);
     if (inline_now())
         pc_hwc_flush();
 }
@@ -854,6 +872,20 @@ static void apply_batch(batch* b)
             pc_hw_clear_exact();
             at += 1;
             break;
+        case C_UI_MOTION: {
+            pc_ui_motion motion;
+            memcpy(&motion, r, sizeof motion);
+            pc_hw_ui_motion(&motion);
+            at += 1 + (int)sizeof motion;
+            break;
+        }
+        case C_DIALOGUE_END: {
+            int end[3];
+            memcpy(end, r, sizeof end);
+            pc_hw_dialogue_end(end[0], end[1], end[2]);
+            at += 1 + (int)sizeof end;
+            break;
+        }
         case C_SKIP_PRESENT: {
             unsigned v;
             memcpy(&v, r, sizeof v);

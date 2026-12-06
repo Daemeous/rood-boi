@@ -5,6 +5,8 @@
 // (ui_equip_draw.cpp, ui_ashley_draw.cpp, ui_system_draw.cpp, ui_abilities_draw.cpp, ui_magick_draw.cpp).
 #include "view.h"
 #include "ui/ui_draw_internal.h"
+#include "ui/ui_present_fade.h"
+#include <algorithm>
 #include "display_confirm.h"
 #include "quit_options.h"
 #include "ui/map_frame.h"
@@ -18,6 +20,7 @@
 #include <string>
 #include <sys/stat.h>
 
+extern "C" int pc_present_fades_on();
 extern "C" int pc_gl_view[4];
 extern "C" unsigned pc_vsync_count(void) __attribute__((weak));
 // gpu_hw.c: the presented picture is the Ashley tab's model view (the presenter shows the world behind it)
@@ -232,7 +235,7 @@ float uidraw::draw_tabs(const Frame& f, const ui::Theme& t, int cur, Pointer& m,
     float gap = n > 1 ? ((right - left) - total) / (n - 1) : 0, x = left;
     for (int i = 0; i < n; ++i) {
         bool over = m.hit(tab_kind, i, x - gap * 0.5f, t.top, x + widths[i] + gap * 0.5f, t.top + t.tab_height);
-        if (map && i != cur)
+        if (map && m.record && i != cur)
             pc_ui_map_hit_record(PC_UI_MOUSE_MAP_TAB, i, x - gap * 0.5f, t.top, x + widths[i] + gap * 0.5f,
                 t.top + t.tab_height);
         if (data)
@@ -579,6 +582,7 @@ static void draw_frame(float dt)
         last_tab = -1; // the next open places the ink and focus at once
         direct_shown = false;
         data_shown = false;
+        clear_system_confirm();
         forced = false; // a test pointer is for a shown shell only
         return;
     }
@@ -586,11 +590,12 @@ static void draw_frame(float dt)
     load_fonts(t);
     Frame f;
     f.dl = ImGui::GetBackgroundDrawList();
-    f.W = pc_view_logical_w(pc_view_n());
-    // the whole layout fits the picture (either axis may be the tighter one), centred
-    f.k = std::fmin(pc_gl_view[2] / f.W, pc_gl_view[3] / 720.0f);
-    f.ox = (float)pc_gl_view[0] + (pc_gl_view[2] - f.W * f.k) * 0.5f;
-    f.oy = (float)pc_gl_view[1] + (pc_gl_view[3] - 720.0f * f.k) * 0.5f;
+    f.k = pc_gl_view[3] / 720.0f;
+    f.W = pc_gl_view[2] / f.k;
+    f.ox = (float)pc_gl_view[0];
+    f.oy = (float)pc_gl_view[1];
+    if (!pc_ui_shell_drawn())
+        clear_system_confirm();
     if (pc_ui_loot_visible()) {
         draw_direct(f, t, dt);
         return;
@@ -622,15 +627,25 @@ static void draw_frame(float dt)
     if (pc_ui_data_visible() && !pc_ui_shell_drawn()) {
         int tab = pc_ui_shell_tab();
         ScreenOut out;
-        if (!data_shown)
+        static float data_fade = 0;
+        if (!data_shown) {
             last_tab = -1; // the tab ink at once
+            data_fade = 0;
+        }
         data_shown = true;
         draw_data_frame(f, t, dt, m, out);
         draw_footer(f, t, out, false, m);
-        if (out.fade > 0) // the load's fade over everything, the footer too
-            f.dl->AddRectFilled(ImVec2((float)pc_gl_view[0], (float)pc_gl_view[1]),
-                ImVec2((float)(pc_gl_view[0] + pc_gl_view[2]), (float)(pc_gl_view[1] + pc_gl_view[3])),
-                fade(0xFF000000u, out.fade));
+        // Fade the picture and footer together at the file menu's gain.
+        float duration = pc_present_fades_on() ? t.data_load_fade : 0.0f;
+        bool vk_fade = fade_in_presenter(DataLoadFade, out.fade, duration, 0.0f);
+        float step = duration > 0 ? dt / duration : 1.0f;
+        data_fade += std::clamp(out.fade - data_fade, -step, step);
+        if (vk_fade || data_fade > 0) {
+            int first = f.dl->VtxBuffer.Size;
+            f.dl->AddRectFilled(f.p(0, 0), f.p(f.W, 720), fade(0xFF000000u, vk_fade ? 1.0f : data_fade));
+            if (vk_fade)
+                fade_vertices(DataLoadFade, f.dl, first, f.dl->VtxBuffer.Size);
+        }
         send_data_pointer(m);
         last_tab = tab;
         return;
@@ -689,10 +704,7 @@ static void draw_frame(float dt)
         draw_items(f, t, top, dt, fresh, m, out);
     else
         draw_commands(f, t, top, dt, fresh, m, out);
-    if (pc_display_confirm_pending())
-        draw_display_confirm(f, t, m, out);
-    else if (pc_quit_pending())
-        draw_quit_confirm(f, t, m, out);
+    draw_system_confirm(f, t, dt, m, out);
     draw_footer(f, t, out, held, m);
     send_pointer(m);
     last_tab = cur;

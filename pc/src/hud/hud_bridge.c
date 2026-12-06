@@ -49,6 +49,7 @@ extern int pc_frame_ui_add(const pc_ui_record*) __attribute__((weak));
 extern int pc_present_damage_on(void) __attribute__((weak));
 extern int pc_photo_hide_hud(void) __attribute__((weak));
 #include "../draw_items.h"
+#include "../menu_edges.h"
 /* The element records the hooks build each call (their statics): scratch of the host, fully made again every call, read by the claim; not the game's
  * memory, which the state proofs (classic_parity) compare between a claim's draw and the game's own. */
 #define HUD_HOST __attribute__((section(".data.rood_host")))
@@ -512,6 +513,7 @@ extern int pc_present_text_on(void) __attribute__((weak));
 extern int pc_present_map_on(void) __attribute__((weak));
 extern int pc_present_fades_on(void) __attribute__((weak));
 extern int pc_ui_bubbles __attribute__((weak)); /* ui_bubbles.c: 1 vector (the bubbles' frames redrawn from the tick's geometry) */
+extern int pc_bubble_presentable(int) __attribute__((weak));
 /* A kind's own switch (settings interp_ui_hud, interp_ui_menus, interp_ui_text, interp_ui_fades, under the master interp_ui that pc_present_phases reads). */
 static int phase_kind_on(int kind)
 {
@@ -530,7 +532,7 @@ static int phase_kind_on(int kind)
         return !pc_present_text_on || pc_present_text_on();
     return !pc_present_hud_on || pc_present_hud_on();
 }
-static void classic_phases(int kind, int anchor)
+static void classic_phases(int kind, int anchor, int box_id)
 {
     /* (a phase list's markers, 4 words each: the frame holds at most PC_FRAME_ITEMS; a map of every room made 1228 of them, more than a 4096-word arena held, and the rest
      * overwrote the statics after it) */
@@ -542,6 +544,8 @@ static void classic_phases(int kind, int anchor)
         return;
     if (!phase_kind_on(kind)) /* (the kind's own switch) */
         return;
+    if (kind == PC_HUD_TEXT_FRAME && pc_bubble_presentable && pc_bubble_presentable(box_id))
+        return; /* the frame and glyphs share a continuous renderer transform */
     cost = pc_frame_variants_cost_begin();
     element = pc_frame_variants_begin(shown_first, shown_end, phases);
     if (!element)
@@ -658,7 +662,7 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
         classic_packets(cmds, count, f->anchor, kind, 0);
         shown_end = pc_frame_count();
         if (!native_cmd)
-            classic_phases(kind, f->anchor);
+            classic_phases(kind, f->anchor, f->box_id);
     } else
         shown_first = items_first, shown_end = items_end;
     emit_items = emit_placed = 0;
@@ -757,6 +761,19 @@ void pc_hud_image(void* record, void* first, void* end)
     classic_finish(PC_HUD_IMAGE, &f, first, end, &image->slot, 1, 0);
 }
 
+static int target_motion_index HUD_HOST = -1, target_motion_from_x HUD_HOST;
+void pc_hud_target_row_motion(int index, int from_x)
+{
+    target_motion_index = index;
+    target_motion_from_x = from_x;
+}
+
+void pc_hud_target_row_end(int index, int x, int selected)
+{
+    unsigned* slot = slot_for(PC_HUD_TARGET_ROW, PC_HUD_LAYER_UNK8_AT(selected * 4 - 8));
+    packet_cursor_set(pc_ui_slide_terminal(PC_UI_MOTION_TARGET_ROWS + index, x, packet_cursor(), slot));
+}
+
 /* A target row (58578.c func_800C1DC4): its name (copied), place, selected, the plate's fade (before the game steps
  * it) and colour bank, and the slot it linked into. One element per row. */
 void pc_hud_target_row(void* record, void* first, void* end)
@@ -776,6 +793,13 @@ void pc_hud_target_row(void* record, void* first, void* end)
     f.anchor = PC_HUD_ANCHOR_CENTRE;
     element_slot = row->slot;
     classic_finish(PC_HUD_TARGET_ROW, &f, first, end, &row->slot, 1, 0);
+    if (target_motion_index >= 0 && target_motion_index < 24) {
+        unsigned style = row->x < 160 ? 1u : 2u;
+        for (const unsigned char* p = (const unsigned char*)f.text; *p; ++p)
+            style = (style ^ *p) * 16777619u;
+        pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_TARGET_ROWS + target_motion_index,
+            (int)(style & INT_MAX) | 1, row->x, row->y, target_motion_from_x, row->y, PC_UI_TEXT);
+    }
 }
 
 /* A selected row's leader lines (func_800C1DC4): their start, the row's place and their age. One element per row. */
@@ -861,6 +885,7 @@ static const unsigned short PANEL_SCREENS[PC_HUD_KINDS - PC_HUD_ITEMS_CATEGORY] 
     [PC_HUD_RENAME_BOX - PC_HUD_ITEMS_CATEGORY] = 1u << 8,  /* MENU8 _highlightSelection */
 };
 static unsigned char menu_row_item[PC_CLASSIC_MENU_ITEM_BYTES] HUD_HOST;
+static int rename_slide HUD_HOST;
 _Static_assert(sizeof(vs_battle_menuItem_t) == PC_CLASSIC_MENU_ITEM_BYTES, "menu item record");
 _Static_assert(sizeof(((pc_hud_fields*)0)->menu_item) == PC_CLASSIC_MENU_ITEM_BYTES, "hud.h menu_item"); /* the row the element just recorded drew: d.menu_row's copy */
 void pc_hud_menu(int kind, void* record, void* first, void* end)
@@ -990,6 +1015,7 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
         *f = (pc_hud_fields) { 0 };
         f->key = f;
         memcpy(&f->rename, r, sizeof f->rename);
+        rename_slide = r->x_offset;
         f->x = 0, f->y = 30, f->w = 320, f->h = 194;
         slots[0] = -4, slots[1] = -8, slots[2] = unk8, slots[3] = unk8 + 4;
         nslots = 4;
@@ -1064,6 +1090,27 @@ void pc_hud_menu(int kind, void* record, void* first, void* end)
     f->anchor = PC_HUD_ANCHOR_GAME;
     append(f->text, f->text + sizeof f->text, pc_classic_kind_name(kind));
     classic_finish(kind, f, first, end, slots, nslots, 0);
+    if (kind == PC_HUD_STAT_PAGE)
+        pc_frame_ui_slide(shown_first, shown_end, PC_UI_MOTION_STAT_PAGE, (int)f->x, 0);
+    if (kind == PC_HUD_EQUIP_STATS)
+        pc_frame_ui_slide(shown_first, shown_end, PC_UI_MOTION_EQUIP_STATS, (int)f->x, (int)f->y);
+    if (kind == PC_HUD_ITEMS_STATUS_BUTTON)
+        pc_frame_ui_slide(shown_first, shown_end, PC_UI_MOTION_ITEMS_STATUS, (int)f->x, 0);
+    if (kind == PC_HUD_OK_MARK && screen == 13 && f->ok.level >= 0 && f->ok.level <= 255)
+        pc_frame_ui_brightness(shown_first, shown_end, PC_UI_MOTION_WORKSHOP_OK, f->ok.level, 0, 0);
+    if (kind == PC_HUD_STORAGE_BUTTONS)
+        pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_STORAGE_BUTTONS, 1,
+            (int)f->x, 0, -144, 0, PC_UI_MENUS);
+    if (kind == PC_HUD_STORAGE_COUNTS && f->storage_counts.layout == 0)
+        pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_STORAGE_COUNTS, 1,
+            (int)f->x, 0, -144, 0, PC_UI_MENUS);
+    if (kind == PC_HUD_LOOT_CAPACITIES)
+        pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_LOOT_CAPACITIES, 1,
+            (int)f->x, 0, 320, 0, PC_UI_MENUS);
+    if (kind == PC_HUD_RENAME_BOX)
+        pc_frame_ui_slide(shown_first, shown_end,
+            f->rename_box.w == 10 ? PC_UI_MOTION_RENAME_CHARACTER : PC_UI_MOTION_RENAME_NAME,
+            (int)f->x, (int)f->y);
 }
 
 /* MENUF's screens (3B8.c's PC_CLASSIC around _execMenu, currentMenu 15 only; and ENDING's MISSION COMPLETE screen, D4.c's
@@ -2471,6 +2518,8 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
         /* A piece of the draw that holds a screen edge of its own (d.edge: menu_edges): a run of such commands is a range of its own
          * inside the draw's (the innermost range places a packet). */
         edge = c->edge == PC_HUD_ANCHOR_LEFT || c->edge == PC_HUD_ANCHOR_RIGHT ? c->edge : -1;
+        if (kind == PC_HUD_RENAME_GRID && !pc_menu_edges_held())
+            edge = -1;
         if (edge != run_edge) {
             if (run_edge >= 0)
                 classic_edge_range(run_start, packet_cursor(), run_items, pc_frame_count(), run_edge, shadowed);
@@ -2479,6 +2528,12 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
         emit_depth = slot_offset(kind, c->layer) / 4;
         before = pc_frame_count();
         emit_command(c, slot_for(kind, c->layer), kind, shadowed);
+        if (!shadowed && kind == PC_HUD_RENAME_GRID) {
+            int commands = c->edge == PC_HUD_ANCHOR_LEFT;
+            pc_frame_ui_slide(before, pc_frame_count(),
+                commands ? PC_UI_MOTION_RENAME_COMMANDS : PC_UI_MOTION_RENAME_GRID,
+                commands ? -rename_slide : rename_slide, 0);
+        }
         if (!shadowed && text_command(c->type) && tick_text_count < TICK_TEXT && pc_frame_count() > before)
             tick_text[tick_text_count][0] = before, tick_text[tick_text_count++][1] = pc_frame_count();
     }

@@ -6,10 +6,13 @@ const v = @import("views_58578");
 const c = @import("c_58578");
 const sprite_item = common.sprite_item;
 
+const target_row = @import("target_row.zig");
+
 /// orig: func_800C1DC4 (pc/src/game/BATTLE/BATTLE.PRG/58578.c)
 /// Draws target row `arg0`: its gradient plate and text, then its leader line to the projected point when selected.
-pub fn func_800C1DC4(arg0: ?*v.D_800EB9B8_unk990) callconv(.c) void {
+pub fn func_800C1DC4(arg0: ?*target_row.Row) callconv(.c) void {
     const row = arg0.?;
+    const selected = target_row.selection(row);
     const SiteFn = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
 
     var sxy: c_int = undefined;
@@ -26,11 +29,11 @@ pub fn func_800C1DC4(arg0: ?*v.D_800EB9B8_unk990) callconv(.c) void {
 
     // vs_scratch.unk8 is a void*: the subtraction below is in bytes, as GNU C does.
     const scratchUnk8: usize = @intFromPtr(psx.get(v.g.vs_scratch().unk8).?);
-    const nOff: c_int = @as(c_int, row.unk1) *% 4 -% 8;
+    const nOff: c_int = @as(c_int, selected) *% 4 -% 8;
     const nextPrim: usize = scratchUnk8 -% @as(usize, @bitCast(@as(isize, nOff)));
     const np: [*]align(1) c_uint = @ptrFromInt(nextPrim);
 
-    if (row.unk1 != 0) gradient = 8;
+    if (selected != 0) gradient = 8;
     color0 = 8 -% gradient;
     const colorIndex: c_uint = psx.conv(c_uint, @as(c_int, row.unk7) *% 8);
     color0 = c.vs_battle_uiGradientStop(psx.conv(c_uint, color0), colorIndex, 0x80);
@@ -52,14 +55,14 @@ pub fn func_800C1DC4(arg0: ?*v.D_800EB9B8_unk990) callconv(.c) void {
     }
     color = 0x404040;
     textXy = (x & 0xFFFF) | ((y -% 1) << 16);
-    if (row.unk1 != 0) color = 0x808080;
+    if (selected != 0) color = 0x808080;
 
     var pcRow: v.pc_classic_target_row = undefined;
     pcRow.row = arg0;
     pcRow.text = row.limbName;
     pcRow.x = @as(c_int, row.unk4);
     pcRow.y = y;
-    pcRow.selected = @as(c_int, row.unk1);
+    pcRow.selected = @as(c_int, selected);
     pcRow.fade = @as(c_int, row.unk2);
     pcRow.bank = @as(c_int, row.unk7);
     pcRow.slot = @truncate(@as(isize, @bitCast(nextPrim -% @intFromPtr(psx.get(v.g.vs_scratch().unk4).?))));
@@ -87,7 +90,7 @@ pub fn func_800C1DC4(arg0: ?*v.D_800EB9B8_unk990) callconv(.c) void {
         site(20, &pcRow, pcRow.x, pcRow.y, pcRowFirst, v.g.vs_scratch().unk0);
     }
 
-    if (row.unk1 != 0) {
+    if (selected != 0) {
         y +%= 4;
         c.vs_render_loadFrameViewMatrix();
         const frame = common.gte.frame();

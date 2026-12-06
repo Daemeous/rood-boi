@@ -1782,6 +1782,7 @@ extern int pc_frame_drawing_screen __attribute__((weak));
 extern const float* pc_frame_drawing_span __attribute__((weak));
 extern const float* pc_frame_drawing_wire __attribute__((weak));
 extern int pc_frame_drawing_sphere __attribute__((weak));
+extern const pc_ui_slide_sample* pc_frame_drawing_ui_slide __attribute__((weak));
 extern const pc_present_path* pc_frame_drawing_present __attribute__((weak));
 extern int pc_frame_drawing_phase __attribute__((weak)), pc_frame_drawing_phases __attribute__((weak));
 extern const float* pc_frame_drawing_sub __attribute__((weak));
@@ -1959,6 +1960,16 @@ void pc_draw_packet(void* data, int chain)
         ot_scene = NULL, ot_front = 0;
     pc_cost_end(PC_COST_DRAW, cost);
 }
+void pc_draw_item_dialogue_end(int id, int slide, int x)
+{
+    if (slide) {
+        pc_ui_motion sample = { .id = id, .opening = PC_UI_MOTION_SLIDE,
+            .x = x * pc_view_k(pc_view_n()), .opacity = -1.0f };
+        pc_hwc_ui_motion(&sample);
+    }
+    pc_hwc_dialogue_end(id, draw_x, draw_y);
+}
+
 /* A packet lowered from a draw item (draw_items.c): drawn as one member of an ordering table. */
 void pc_draw_item_packet(void* packet)
 {
@@ -2097,6 +2108,21 @@ static void draw_packet(void* data, int chain)
         if (item_marker || variant)
             stream_set_on(0);
         pc_hwc_set_attr(attr, draw_x, display_w);
+        if ((chain == 0 || chain == 2) && &pc_frame_drawing_ui_slide && pc_frame_drawing_ui_slide) {
+            const pc_ui_slide_sample* sample = pc_frame_drawing_ui_slide;
+            float k = pc_view_k(pc_view_n());
+            pc_ui_motion motion = { .id = sample->index - 1, .style = sample->style,
+                .interpolate = sample->interpolate, .x = sample->x * k,
+                .y = (float)sample->y, .scale = 1.0f, .opening = sample->opening,
+                .center_x = sample->from_x * k, .center_y = (float)sample->from_y,
+                .draw_x = draw_x, .draw_y = draw_y,
+                .brightness = sample->brightness, .old_brightness = sample->old_brightness,
+                .has_brightness = sample->has_brightness,
+                .opacity = sample->opacity < 0 ? -1.0f : (float)sample->opacity / 65536.0f };
+            if (motion.opening == PC_UI_MOTION_LEADER)
+                motion.draw_x += (float)display_w * 0.5f * (1.0f - k);
+            pc_hwc_ui_motion(&motion);
+        }
         if (pc_ui_bubble_packet) {
             int clip[4] = { clip_x, clip_y, clip_w, clip_h };
             pc_ui_bubble_packet(attr->bubble, p, draw_x, draw_y, clip);

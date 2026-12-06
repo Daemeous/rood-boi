@@ -5,6 +5,8 @@
 // Panels: graphics settings (internal resolution, presentation filter,
 // aspect), live game state, and run control (pause, frame step). Settings
 // persist in pc/build/boot/imgui.ini.
+extern "C" double pc_window_ui_present_delta(void) __attribute__((weak));
+extern "C" double pc_window_ui_field_delta(void) __attribute__((weak));
 #include <SDL3/SDL.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -2875,7 +2877,12 @@ extern "C" void pc_overlay_frame(int width, int height)
         pc_weapon_slots_text_draw();
         pc_hud_frame(); /* HUD elements plugins claim (pc/src/hud): over the picture, under the menus */
     }
-    pc_ui_draw_frame((float)dt); /* modern menus (pc/src/ui) over the game picture */
+    double ui_dt = pc_window_ui_present_delta ? pc_window_ui_present_delta() : 0;
+#ifdef ROOD_VULKAN
+    if (pc_vk_on() && pc_window_ui_field_delta)
+        ui_dt = pc_window_ui_field_delta();
+#endif
+    pc_ui_draw_frame((float)(ui_dt > 0 ? ui_dt : dt)); /* modern menus over the game picture */
     option_peek_readout(); /* the Option pages' preview: the row and its value, small, over the live view */
     if (!hide_hud)
         pc_savestate_notice_draw(); /* the save state slots' notice, unless a plugin drew it (the HUD pass) */

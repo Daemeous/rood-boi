@@ -6,6 +6,55 @@
 #ifndef ROOD_GPU_ATTR_H
 #define ROOD_GPU_ATTR_H
 #include "present_path.h"
+#define PC_DIALOGUE_BOXES 8
+enum {
+    PC_UI_MOTION_STAT_PAGE = PC_DIALOGUE_BOXES,
+    PC_UI_MOTION_EQUIP_STATS,
+    PC_UI_MOTION_ITEMS_STATUS,
+    PC_UI_MOTION_STATUS_GAUGES,
+    PC_UI_MOTION_RENAME_COMMANDS,
+    PC_UI_MOTION_RENAME_GRID,
+    PC_UI_MOTION_RENAME_CHARACTER,
+    PC_UI_MOTION_RENAME_NAME,
+    PC_UI_MOTION_STATUS_ICONS,
+    PC_UI_MOTION_MAP_CONTROLS,
+    PC_UI_MOTION_MAP_COMPASS,
+    PC_UI_MOTION_STORAGE_BUTTONS,
+    PC_UI_MOTION_STORAGE_COUNTS,
+    PC_UI_MOTION_LOOT_CAPACITIES,
+    PC_UI_MOTION_WORKSHOP_OK,
+    PC_UI_MOTION_GAME_OVER_CHOICES,
+    PC_UI_MOTION_GAME_OVER_CONTINUE,
+    PC_UI_MOTION_GAME_OVER_QUIT,
+    PC_UI_MOTION_PUBLISHER_LOGO,
+    PC_UI_MOTION_DEVELOPER_LOGO,
+    PC_UI_MOTION_CREDITS_BACKGROUND,
+    PC_UI_MOTION_LIMB_LABELS,
+    PC_UI_MOTION_LIMB_LEADERS = PC_UI_MOTION_LIMB_LABELS + 6,
+    PC_UI_MOTION_TARGET_ROWS = PC_UI_MOTION_LIMB_LEADERS + 12,
+    PC_UI_MOTION_TEXT_FADE = PC_UI_MOTION_TARGET_ROWS + 24,
+    PC_UI_MOTION_COUNT = PC_UI_MOTION_TEXT_FADE + PC_DIALOGUE_BOXES
+};
+typedef struct {
+    int id, style, opening, interpolate;
+    float x, y, scale, center_x, center_y;
+    float draw_x, draw_y;
+    float brightness, old_brightness;
+    int has_brightness;
+    float opacity; /* -1 for geometry motion, 0..1 for an opacity track */
+} pc_ui_motion;
+typedef struct {
+    short x, y;
+    short from_x, from_y;
+    unsigned char index; /* UI motion record index + 1, or 0 */
+    unsigned char interpolate;
+    unsigned char opening;
+    int opacity;
+    int style;
+    short brightness, old_brightness;
+    unsigned char has_brightness;
+} pc_ui_slide_sample;
+enum { PC_UI_MOTION_GROW = 1, PC_UI_MOTION_SLIDE = 2, PC_UI_MOTION_LEADER = 3 };
 /* A segment of the battle targeting sphere (draw_items.h), as the game frame that drew it had its shape: what the renderer draws it from in an image
  * between two game frames (gpu_hw.c sphere_wire). pts[0] is the point the segment ends at, pts[1] the one before it. */
 typedef struct {
@@ -38,6 +87,7 @@ typedef struct {
     pc_present_path present;
     unsigned char has_sub; /* a phase list's item placed finer than whole pixels (draw_items.h pc_item sub): the offsets */
     float sub[3];
+    unsigned char ui_motion; /* the shared per-present transform, index + 1 */
     unsigned char phase, phases; /* a draw item of an element with phase lists (draw_items.h pc_frame_variants_begin): its list's phase (the tick's own: phases) of phases, 0 none */
 
 } pc_hw_attr;

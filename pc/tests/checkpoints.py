@@ -56,6 +56,15 @@ FRAMES = 40  # vsyncs compared after it
 OPENING_VSYNC = 3300
 
 
+def _before_logo_transition(game, target):
+    game.pause()
+    now = game.status()["vsync"]
+    if now > target:
+        raise RpcError(f"the logo checkpoint missed vsync {target}")
+    if now < target:
+        game.run(target - now)
+
+
 def _title(game, target=TITLE_VSYNC):
     """Boot to the title menu and pause at vsync `target`: pause at once
     (just after launch), then step there exactly. The title menu is ready at
@@ -89,6 +98,20 @@ def _first_bubble(game, end):
     game.run(end - game.status()["vsync"])
 
 
+def _first_bubble_saved(game, end):
+    _title(game)
+    cursor = game.value("pc_title_cursor")
+    if cursor == 1:
+        game.press("up", vsyncs=4, settle=24)
+    else:
+        game.run(28)
+    if game.value("pc_title_cursor") != 0:
+        raise RpcError("New Game is not selected at the title")
+    game.press("start", vsyncs=4, settle=90)
+    game.press("circle", vsyncs=3, settle=60)
+    game.run(end - game.status()["vsync"])
+
+
 def _save_room(game, end):
     _title(game)
     game.press("start", vsyncs=4, settle=90)
@@ -99,11 +122,15 @@ def _save_room(game, end):
 
 # name: (needs a card, the checkpoint's vsync, play from boot to vsync `end`)
 CHECKPOINTS = {
+    "publisher_fade": (True, 325, _before_logo_transition),
+    "developer_fade": (True, 355, _before_logo_transition),
+    "developer_end": (True, 690, _before_logo_transition),
     "title": (False, TITLE_VSYNC, _title),
     "opening": (False, OPENING_VSYNC, _opening),
     # 960 + Start (4 + 90) + Circle (3 + 60) + 2200: the opening's first
     # talk bubble is about to zoom in
     "first_bubble": (False, TITLE_VSYNC + 94 + 63 + 2200, _first_bubble),
+    "first_bubble_saved": (True, TITLE_VSYNC + 28 + 94 + 63 + 2200, _first_bubble_saved),
     # 960 + Start (4 + 90) + 3 x Circle (3 + 90) + 400
     "save_room": (True, TITLE_VSYNC + 94 + 3 * 93 + 400, _save_room),
 }

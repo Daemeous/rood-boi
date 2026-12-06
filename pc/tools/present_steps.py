@@ -117,24 +117,35 @@ def analyse(frames, hz, regions=None, skip=2):
     return result, cls, count
 
 
-def luma_series(frames, hz, step=LUMA_STEP):
+def luma_series(frames, hz, step=LUMA_STEP, spatial=False, span=None):
     """Mean luminance of each image, and how often it changes: `changing` is the share of the image pairs of the fade's stretch (from the first
     change to a rest of LUMA_REST pairs; only pairs where the picture is not near black, mean over LUMA_BLACK, where a step is under one level)
     whose mean moved by more than LUMA_STEP (1.0: every image, a continuous ramp), `per_second` that share times the display's rate (a fade
     stepped at the game's frames: 30 a second, at the field's 60)."""
     mean = np.array([f.astype(np.float32).mean() for f in frames])
-    moved = np.abs(np.diff(mean)) > step
+    if spatial:
+        # When artwork translates inside a fixed region, equal changes at
+        # its leading and trailing edges can cancel in the region's mean.
+        luma = [f.astype(np.float32).mean(axis=-1) for f in frames]
+        moved = np.array([np.abs(b - a).mean() > step for a, b in zip(luma, luma[1:])])
+    else:
+        moved = np.abs(np.diff(mean)) > step
     lit = np.maximum(mean[:-1], mean[1:]) > LUMA_BLACK
     at = np.nonzero(moved)[0]
     result = {"images": len(frames), "min": round(float(mean.min()), 2), "max": round(float(mean.max()), 2)}
-    if len(at) >= 2:
+    if span is None and len(at) >= 2:
         stop = np.nonzero(np.diff(at) > LUMA_REST)[0]
         at = at[:stop[0] + 1] if len(stop) else at
-        pairs = np.arange(at[0], at[-1] + 1)
+        span = int(at[0]), int(at[-1]) + 1
+    if span is not None:
+        pairs = np.arange(*span)
         pairs = pairs[lit[pairs]]
         if len(pairs) >= 2:
-            changing = float(moved[pairs].sum()) / len(pairs)
-            result.update(span_pairs=int(len(pairs)), changing=round(changing, 3), per_second=round(changing * hz, 1))
+            changes = np.flatnonzero(moved[pairs])
+            changing = len(changes) / len(pairs)
+            longest_plateau = int(np.diff(np.r_[-1, changes, len(pairs)]).max()) - 1
+            result.update(span=span, span_pairs=int(len(pairs)), changing=round(changing, 3),
+                          per_second=round(changing * hz, 1), plateau_pairs=longest_plateau)
     return result, mean
 
 

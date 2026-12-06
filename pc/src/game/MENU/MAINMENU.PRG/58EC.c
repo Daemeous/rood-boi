@@ -1617,8 +1617,8 @@ static void _renderScrollableRow(vs_battle_menuItem_t* menuItem)
      * hard bands of the background showing through). The arrow above is the game's. */
     if (pc_menu_end_fade > 0.0f && wh != 0) {
         int first = pc_frame_count();
-        int length = pc_menu_end_fade_length < 1.0f ? 1 : (int)pc_menu_end_fade_length;
-        int outer = (int)(255.0f * (1.0f - pc_menu_end_fade * 12.0f / (float)length));
+        float length = pc_menu_end_fade_length < 1.0f ? 1.0f : pc_menu_end_fade_length;
+        int outer = (int)(255.0f * (1.0f - pc_menu_end_fade * 12.0f / length));
         outer = outer < 0 ? 0 : outer;
         vs_battle_renderMenuItem(menuItem);
         /* the top row (scroll 0) fades up, the bottom row down: whole at the edge next to the list, `outer` at the far one */

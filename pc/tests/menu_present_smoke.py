@@ -225,10 +225,12 @@ def span(on, off):
     return first, last, box, which
 
 
-def changes(frames, box, which):
-    """On how many of the images `which` the box differs from the image before."""
+def changes(frames, box, which, piece=None):
+    """On how many of the images `which` the pixels of `piece` (the box, when none is given) differ from the image before."""
     x0, y0, x1, y1 = box
-    return sum(1 for i in which if i > 0 and (frames[i][y0:y1 + 1, x0:x1 + 1] != frames[i - 1][y0:y1 + 1, x0:x1 + 1]).any())
+    if piece is None:
+        piece = np.ones((y1 - y0 + 1, x1 - x0 + 1), bool)
+    return sum(1 for i in which if i > 0 and ((frames[i][y0:y1 + 1, x0:x1 + 1] != frames[i - 1][y0:y1 + 1, x0:x1 + 1]).any(axis=2) & piece).any())
 
 
 def save_pics(pics, scene, tag, frames, box=None, lo=None, hi=None):
@@ -282,7 +284,13 @@ def run_scene(scene, out, card, hz, pics, wide=False, extras=False):
     if limit:
         check(bw <= limit and bh <= limit, f"{label}: they differ only inside the piece's path ({bw:.0f} x {bh:.0f} game pixels, at most {limit} x {limit})")
     # on the images where the runs differ (the piece is between two game frames) the glide changes the piece on each image, the game's run only at its frames
-    moving_changes, held_changes = changes(moving, box, which), changes(held, box, which)
+    # (the pixels the two runs ever differ at: two pieces far apart, a strip and the rows, make a box that holds the character between them,
+    # whose own motion belongs to neither run's switch)
+    x0, y0, x1, y1 = box
+    piece = np.zeros((y1 - y0 + 1, x1 - x0 + 1), bool)
+    for i in which:
+        piece |= (moving[i][y0:y1 + 1, x0:x1 + 1] != held[i][y0:y1 + 1, x0:x1 + 1]).any(axis=2)
+    moving_changes, held_changes = changes(moving, box, which, piece), changes(held, box, which, piece)
     pairs = len(which)
     print(f"  on the {pairs} images between game frames the piece's box changes on {moving_changes} with the glide, {held_changes} without", flush=True)
     # (a row's slow tail, a pixel or less a game frame, shows the same picture on some images: 0.75; the hand's glide and a long slide change on all)

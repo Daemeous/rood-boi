@@ -3435,6 +3435,36 @@ static void _setMenuItemClut(
     }
 }
 
+static void _drawGameOverChoices(u_long* nextPrim, const int levels[3], const int previous[3] __attribute__((unused)))
+{
+#ifdef ROOD_PC
+    int first = pc_frame_count();
+#endif
+    vs_battle_spriteItem(nextPrim, levels[0], vs_getXY(112, 128), vs_getWH(96, 32),
+        vs_getTpage(832, 256, clut4Bit, semiTransparencyHalf, ditheringOff), vs_getRGB0(primTile, 0, 0, 52));
+
+    vs_battle_spriteItem(nextPrim, levels[0], vs_getXY(112, 160), vs_getWH(96, 32),
+        vs_getTpage(832, 256, clut4Bit, semiTransparencyHalf, ditheringOff), vs_getRGB0(primTile, 0, 32, 53));
+
+#ifdef ROOD_PC
+    pc_frame_ui_brightness(first, pc_frame_count(), PC_UI_MOTION_GAME_OVER_CHOICES, levels[0], previous[0], 1);
+    first = pc_frame_count();
+#endif
+    vs_battle_spriteItem(nextPrim, levels[1] | 256, vs_getXY(112, 128), vs_getWH(96, 32),
+        vs_getTpage(832, 256, clut4Bit, semiTransparencyHalf, ditheringOff), vs_getRGB0(primTile, 0, 64, 54));
+
+#ifdef ROOD_PC
+    pc_frame_ui_brightness(first, pc_frame_count(), PC_UI_MOTION_GAME_OVER_CONTINUE, levels[1], previous[1], 1);
+    first = pc_frame_count();
+#endif
+    vs_battle_spriteItem(nextPrim, levels[2] | 256, vs_getXY(112, 160), vs_getWH(96, 32),
+        vs_getTpage(832, 256, clut4Bit, semiTransparencyHalf, ditheringOff), vs_getRGB0(primTile, 0, 96, 54));
+
+#ifdef ROOD_PC
+    pc_frame_ui_brightness(first, pc_frame_count(), PC_UI_MOTION_GAME_OVER_QUIT, levels[2], previous[2], 1);
+#endif
+}
+
 static int _displayGameOverScreen(int init)
 {
     static short clut[2][16];
@@ -3458,6 +3488,15 @@ static int _displayGameOverScreen(int init)
         return 0;
     }
     if (color1 < 0) {
+#ifdef ROOD_PC
+        /* Keep the choices in their layer while the underlying picture
+         * darkens. Each buffer otherwise drops the text on its next draw. */
+        int gain = -color1;
+        int oldGain = gain < 128 ? gain + 8 : 128;
+        int levels[3] = { gain, (color2 * gain) / 128, (color3 * gain) / 128 };
+        int previous[3] = { oldGain, (color2 * oldGain) / 128, (color3 * oldGain) / 128 };
+        _drawGameOverChoices(nextPrim, levels, previous);
+#endif
         vs_menu_tile(vs_menu_depth(nextPrim), vs_getTpage(0, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
             (color1 + 128) * 0x020202, vs_getXY(0, 0), vs_getWH(320, 240));
         color1 += 8;
@@ -3467,12 +3506,16 @@ static int _displayGameOverScreen(int init)
         }
         return 0;
     }
+    int previous[3] = { color1, color2, color3 };
     if (color1 < 128) {
         color1 += 8;
     } else {
         if (vs_main_buttonsPressed.all & (PADstart | PADRright)) {
             vs_battle_playMenuSelectSfx();
             vs_audio_fadeMusicSlotVolume(1, 0, 60);
+#ifdef ROOD_PC
+            _drawGameOverChoices(nextPrim, previous, previous);
+#endif
             color1 = -128;
             return 0;
         }
@@ -3531,18 +3574,8 @@ static int _displayGameOverScreen(int init)
     _setMenuItemClut(clut[1], blendFactor2, _menuItemTextClut[0], _menuItemTextClut[3]);
     vs_battle_renderImage(vs_getXY(832, 384), &clut, vs_getWH(32, 1));
 
-    vs_battle_spriteItem(nextPrim, color1, vs_getXY(112, 128), vs_getWH(96, 32),
-        vs_getTpage(832, 256, clut4Bit, semiTransparencyHalf, ditheringOff), vs_getRGB0(primTile, 0, 0, 52));
-
-    vs_battle_spriteItem(nextPrim, color1, vs_getXY(112, 160), vs_getWH(96, 32),
-        vs_getTpage(832, 256, clut4Bit, semiTransparencyHalf, ditheringOff), vs_getRGB0(primTile, 0, 32, 53));
-
-    vs_battle_spriteItem(nextPrim, color2 | 256, vs_getXY(112, 128), vs_getWH(96, 32),
-        vs_getTpage(832, 256, clut4Bit, semiTransparencyHalf, ditheringOff), vs_getRGB0(primTile, 0, 64, 54));
-
-    vs_battle_spriteItem(nextPrim, color3 | 256, vs_getXY(112, 160), vs_getWH(96, 32),
-        vs_getTpage(832, 256, clut4Bit, semiTransparencyHalf, ditheringOff), vs_getRGB0(primTile, 0, 96, 54));
-
+    int levels[3] = { color1, color2, color3 };
+    _drawGameOverChoices(nextPrim, levels, previous);
     return 0;
 }
 

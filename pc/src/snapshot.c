@@ -351,6 +351,7 @@ extern void pc_hwc_resync_texmem(const uint16_t* image, const uint8_t* picture) 
 extern void pc_hwc_resync_picture(const uint8_t* picture) __attribute__((weak));     /* gpu_hw.c: the target from native VRAM */
 extern void pc_hw_forget_timeline(void) __attribute__((weak)); /* gpu_hw.c: what the host held for the frame the game was in */
 extern void pc_scene_forget_camera(void) __attribute__((weak)); /* scene_capture.c */
+extern void pc_gte_clear_projection_log(void) __attribute__((weak));
 extern void pc_photo_state_replaced(void) __attribute__((weak));
 extern void pc_rpc_restored(void) __attribute__((weak));  /* dev_rpc.c: listen, paused */
 extern void pc_rpc_set_paused(int value) __attribute__((weak));
@@ -958,6 +959,8 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
         pc_hw_forget_timeline();
     if (pc_scene_forget_camera)
         pc_scene_forget_camera(); /* (a resumed state keeps no camera: the next frame sets it) */
+    if (pc_gte_clear_projection_log)
+        pc_gte_clear_projection_log();
     if (have_texmem && pc_hwc_resync_texmem) /* (the renderer's store is rebuilt from the state's cells; the target as it was saved: the cells a primitive drew in are stale again) */
         pc_hwc_resync_texmem(restored_texmem, have_picture ? restored_picture : NULL);
     else if (have_picture && pc_hwc_resync_picture)

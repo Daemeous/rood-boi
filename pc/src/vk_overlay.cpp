@@ -5,11 +5,16 @@
 #define IMGUI_IMPL_VULKAN_NO_PROTOTYPES /* as build_boot.py compiles imgui_impl_vulkan.cpp */
 #endif
 #include "vk_core.h"
+#include "ui/ui_present_fade.h"
 #include "imgui.h"
 #include "backends/imgui_impl_vulkan.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
 #include <unordered_map>
 #include <vector>
 
@@ -206,6 +211,101 @@ extern "C" void pc_vk_overlay_new_frame(void)
 /* The UI built for this present (T1 R4c): the game thread builds it (pc_overlay_build, from the present's header fill: the panels read
  * and edit live game state) and hands the renderer a copy of the draw data (ImDrawList::CloneOutput; the texture update list stays
  * the context's), so the presenter reads nothing of the UI's own state. */
+namespace {
+struct FadeTarget {
+    bool active = false;
+    float level = 0, duration = 0, initial = 0;
+};
+struct FadeRange {
+    uidraw::PresentFade id;
+    const ImDrawList* source;
+    int first, end;
+    bool inverse;
+};
+struct FadeRun {
+    uidraw::PresentFade id;
+    ImDrawList* list;
+    int first;
+    bool inverse;
+    std::vector<unsigned> colors;
+};
+
+std::array<FadeTarget, uidraw::PresentFadeCount> ui_pending_fades, ui_snapshot_fades;
+std::vector<FadeRange> ui_pending_ranges;
+std::vector<FadeRun> ui_snapshot_ranges;
+std::array<float, uidraw::PresentFadeCount> ui_fade_opacity;
+std::array<bool, uidraw::PresentFadeCount> ui_fade_active;
+uidraw::ScrollSnapshot ui_pending_scroll{}, ui_snapshot_scroll{};
+ImDrawList* ui_scroll_list;
+std::vector<float> ui_scroll_y;
+float ui_scroll_position;
+bool ui_scroll_active;
+}
+
+void uidraw::vk_fade_target(PresentFade id, float level, float duration, float initial)
+{
+    ui_pending_fades[id] = { true, level, duration, initial };
+}
+
+void uidraw::vk_fade_vertices(PresentFade id, const ImDrawList* list, int first, int end, bool inverse)
+{
+    if (first < end)
+        ui_pending_ranges.push_back({id, list, first, end, inverse});
+}
+
+void uidraw::vk_scroll_vertices(const ScrollSnapshot& scroll)
+{
+    ui_pending_scroll = scroll;
+}
+
+extern "C" double pc_window_ui_present_delta(void) __attribute__((weak));
+
+static void ui_apply_motion()
+{
+    using Clock = std::chrono::steady_clock;
+    static auto last = Clock::now();
+    auto now = Clock::now();
+    double simulated = pc_window_ui_present_delta ? pc_window_ui_present_delta() : 0;
+    float dt = simulated > 0 ? (float)simulated : std::chrono::duration<float>(now - last).count();
+    last = now;
+    for (int i = 0; i < uidraw::PresentFadeCount; ++i) {
+        const FadeTarget& target = ui_snapshot_fades[i];
+        if (target.active) {
+            float& alpha = ui_fade_opacity[i];
+            if (!ui_fade_active[i])
+                alpha = target.initial;
+            float step = target.duration > 0 ? dt / target.duration : 1.0f;
+            alpha += std::clamp(target.level - alpha, -step, step);
+        }
+        ui_fade_active[i] = target.active;
+    }
+    for (const FadeRun& range : ui_snapshot_ranges) {
+        float alpha = ui_fade_opacity[range.id];
+        if (range.inverse)
+            alpha = 1.0f - alpha;
+        for (int i = 0; i < (int)range.colors.size(); ++i) {
+            unsigned c = range.colors[i];
+            unsigned a = (unsigned)(((c & IM_COL32_A_MASK) >> IM_COL32_A_SHIFT) * alpha + 0.5f);
+            range.list->VtxBuffer[range.first + i].col = (c & ~IM_COL32_A_MASK) | (a << IM_COL32_A_SHIFT);
+        }
+    }
+    if (ui_scroll_list) {
+        const uidraw::ScrollSnapshot& scroll = ui_snapshot_scroll;
+        if (!ui_scroll_active || scroll.snap || scroll.duration <= 0) {
+            ui_scroll_position = scroll.target_line;
+        } else {
+            float blend = 1.0f - std::exp(-3 * dt / scroll.duration);
+            ui_scroll_position += (scroll.target_line - ui_scroll_position) * blend;
+            if (std::fabs(scroll.target_line - ui_scroll_position) < 0.002f)
+                ui_scroll_position = scroll.target_line;
+        }
+        float shift = (scroll.drawn_line - ui_scroll_position) * scroll.line_height;
+        for (int i = 0; i < (int)ui_scroll_y.size(); i++)
+            ui_scroll_list->VtxBuffer[scroll.first + i].pos.y = ui_scroll_y[i] + shift;
+    }
+    ui_scroll_active = ui_scroll_list != nullptr;
+}
+
 static ImDrawData snapshot;
 static bool snapshot_ready;
 extern "C" void pc_vk_overlay_snapshot(void)
@@ -214,6 +314,15 @@ extern "C" void pc_vk_overlay_snapshot(void)
         IM_DELETE(list);
     snapshot.Clear();
     snapshot_ready = false;
+    ui_snapshot_ranges.clear();
+    ui_snapshot_scroll = ui_pending_scroll;
+    ui_pending_scroll = {};
+    ui_scroll_list = nullptr;
+    ui_scroll_y.clear();
+    ui_snapshot_fades = ui_pending_fades;
+    ui_pending_fades = {};
+    auto ranges = std::move(ui_pending_ranges);
+    ui_pending_ranges.clear();
     if (!ready || !ImGui::GetCurrentContext())
         return;
     ImDrawData* data = ImGui::GetDrawData();
@@ -237,6 +346,20 @@ extern "C" void pc_vk_overlay_snapshot(void)
             cmd.TexRef._TexID = ImTextureID_Invalid;
         }
         snapshot.CmdLists.push_back(clone);
+        if (ui_snapshot_scroll.list == list) {
+            ui_scroll_list = clone;
+            ui_scroll_y.reserve(ui_snapshot_scroll.end - ui_snapshot_scroll.first);
+            for (int i = ui_snapshot_scroll.first; i < ui_snapshot_scroll.end; i++)
+                ui_scroll_y.push_back(clone->VtxBuffer[i].pos.y);
+        }
+        for (const FadeRange& range : ranges) {
+            if (range.source != list)
+                continue;
+            auto& run = ui_snapshot_ranges.emplace_back(FadeRun{range.id, clone, range.first, range.inverse, {}});
+            run.colors.reserve(range.end - range.first);
+            for (int i = range.first; i < range.end; ++i)
+                run.colors.push_back(clone->VtxBuffer[i].col);
+        }
     }
     snapshot_ready = true;
 }
@@ -247,6 +370,7 @@ extern "C" void pc_vk_overlay_render(VkCommandBuffer cmd)
     if (!ready || !snapshot_ready)
         return;
     ImDrawData* data = &snapshot;
+    ui_apply_motion();
     texture_ops_apply();
     for (int l = 0; l < data->CmdLists.Size; l++)
         for (int c = 0; c < data->CmdLists[l]->CmdBuffer.Size; c++) {

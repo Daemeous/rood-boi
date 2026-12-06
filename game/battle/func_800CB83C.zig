@@ -6,7 +6,9 @@ const c = @import("c_5BF94");
 const Splice = *const fn (?*const anyopaque, ?*const anyopaque, ?*const anyopaque) callconv(.c) void;
 
 const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
-const BubbleRect = *const fn (c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
+const BubbleRect = *const fn (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
+const BubbleText = *const fn (c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
+const BubbleTerminal = *const fn (c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) ?*anyopaque;
 const TextBegin = *const fn () callconv(.c) void;
 const InfoEdge = *const fn (c_int) callconv(.c) c_int;
 const BodyX = *const fn (c_int) callconv(.c) c_int;
@@ -19,13 +21,13 @@ fn textBody(arg: ?*anyopaque) callconv(.c) void {
 }
 
 /// The packet cursor (PC_CLASSIC's first and end).
-fn cursor() ?*anyopaque {
-    return v.g.vs_scratch().unk0;
+fn cursor() *?*anyopaque {
+    return &v.g.vs_scratch().unk0;
 }
 
 /// PC_CLASSIC (classic_hook.h) around a draw: the classic-site record of what it drew.
 fn classic(kind: c_int, record: ?*anyopaque, x: c_int, y: c_int, first: ?*anyopaque) void {
-    if (psx.weak(Site, "pc_classic_site")) |site| site(kind, record, x, y, first, cursor());
+    if (psx.weak(Site, "pc_classic_site")) |site| site(kind, record, x, y, first, cursor().*);
 }
 
 /// The box's text: a menu's information box (menu_edges, pc_menu_info_edge) holds the screen's left edge with it: its packets and draw items
@@ -54,7 +56,7 @@ fn text(box: *v.vs_battle_textBox, id: c_int, state: c_int, duration: c_int, sca
 fn textDraw(box: *v.vs_battle_textBox, id: c_int, state: c_int, duration: c_int, scale: c_int) void {
     if (state == duration + 1) {
         if (psx.weak(TextBegin, "pc_classic_text_begin")) |begin| begin();
-        const first = cursor();
+        const first = cursor().*;
         c._printVariableWidthFont(@ptrCast(box));
         classic(18, box, id, 0, first); // PC_CLASSIC_SITE_TEXT
     } else if (state < 0) {
@@ -80,10 +82,19 @@ pub fn func_800CB83C() callconv(.c) void {
             continue;
         }
         const duration: c_int = box.unk22;
+        const kind = psx.getBits(&box.flags, "unk0_0");
         var scale: c_int = v.g.vs_gametime_tickspeed().* >> 1;
         if (state < 0) {
             state -%= scale;
             if (state < -duration) {
+                const opacity = kind == 0 or kind == 6;
+                if (opacity or kind == 2 or kind == 7) if (psx.weak(BubbleTerminal, "pc_bubble_terminal")) |record| {
+                    if (v.g.vs_menu_activeTextBoxOrderingTable().*) |table| {
+                        const slot = psx.at(table, id * 4 + 3);
+                        const mark = cursor();
+                        mark.* = record(id, @intFromBool(opacity), mark.*, slot);
+                    }
+                };
                 box.state = 0;
                 continue;
             }
@@ -121,19 +132,19 @@ pub fn func_800CB83C() callconv(.c) void {
         }
         const x: c_int = @as(c_int, box.x) *% scale;
         const reverse: c_int = 0x10000 -% scale;
-        const cx: c_int = @as(c_int, box.centerX) *% reverse;
+        const center_x: c_int = box.centerX;
+        const center_y: c_int = box.centerY;
+        const cx: c_int = center_x *% reverse;
         const y: c_int = @as(c_int, box.y) *% scale;
-        const cy: c_int = @as(c_int, box.centerY) *% reverse;
+        const cy: c_int = center_y *% reverse;
         const width: c_int = (@as(c_int, box.charsPerLine) * 12 + 10) *% scale;
         const height: c_int = (@as(c_int, box.lineCount) * 13 + 4) *% scale;
         box.state = psx.conv(i16, state);
-        // ROOD_PC: the talk bubble's rectangle.
-        if (psx.weak(BubbleRect, "pc_bubble_rect")) |rect| rect(id, x +% cx, y +% cy, width, height);
         box.unk24 = psx.conv(i16, (x +% cx) >> 16);
         box.unk26 = psx.conv(i16, (y +% cy) >> 16);
         box.unk28 = psx.conv(i16, width >> 16);
         box.unk2A = psx.conv(i16, height >> 16);
-        switch (psx.getBits(&box.flags, "unk0_0")) {
+        switch (kind) {
             0 => {
                 if (state < 0) {
                     c._renderTextImmediate(@ptrCast(box), scale);
@@ -142,7 +153,7 @@ pub fn func_800CB83C() callconv(.c) void {
                 }
             },
             4 => {
-                const first = cursor();
+                const first = cursor().*;
                 c.func_800CD158(id);
                 classic(17, box, id, 0, first); // PC_CLASSIC_SITE_FADE_EDGE
                 if (state >= 0) {
@@ -151,10 +162,15 @@ pub fn func_800CB83C() callconv(.c) void {
             },
             6 => c._renderTextImmediate(@ptrCast(box), scale),
             2, 7 => {
-                const first = cursor();
+                const first = cursor().*;
+                if (psx.weak(BubbleRect, "pc_bubble_rect")) |rect| {
+                    rect(id, x +% cx, y +% cy, width, height, scale, center_x, center_y, state);
+                }
                 c.vs_menu_drawTextBoxFrame(id);
                 classic(16, box, id, 0, first); // PC_CLASSIC_SITE_WINDOW
+                const ink = cursor().*;
                 text(box, id, state, duration, scale);
+                if (state < 0) if (psx.weak(BubbleText, "pc_bubble_text")) |record| record(id, ink, cursor().*);
             },
             3 => {},
             else => text(box, id, state, duration, scale),
@@ -170,7 +186,7 @@ pub fn func_800CB83C() callconv(.c) void {
     ot_base.* = @as([*]u32, @ptrCast(v.g.vs_menu_textBoxOrderingTables())) + @as(usize, page.*) * 34;
     c.pc_frame_table_clear(@ptrCast(ot_base.*), 34, 0);
     if (v.g.vs_battle_lowerScreenUiState().* == 1) {
-        const first = cursor();
+        const first = cursor().*;
         c._renderTimer(v.g.vs_battle_puzzleTimer());
         classic(14, @ptrCast(v.g.vs_battle_puzzleTimerTextPointer().*), 128, 200, first); // PC_CLASSIC_SITE_TIMER
     }

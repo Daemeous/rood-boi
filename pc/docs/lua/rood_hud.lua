@@ -172,6 +172,12 @@ function rood.hud.honoured(kind) end
 ---@return "classic" | "modern"
 function rood.hud.look() end
 
+---The classic look's data, `pc/assets/ui/classic_<name>.json`, as a table (nil when missing): the
+---values the plugin and the renderer's UI pass share.
+---@param name string Lowercase letters and `_`, e.g. "damage".
+---@return table?
+function rood.hud.look_data(name) end
+
 ---@alias rood.TypographyStyle "dialogue" | "menu" | "info" | "digits" | "status" | "labels"
 
 ---A ui_text style's fields (`font`, `size`, `stroke`, `tracking`, `stretch`, `slant`, `embolden`,

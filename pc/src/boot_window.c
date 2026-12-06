@@ -1108,8 +1108,12 @@ static void real_vblank_seen(void)
  * least one), each blended to the real time its vblank puts it on screen over the field's length, so a refresh that is not a whole
  * multiple of the field (90 Hz: 1, 2, 1, 2 images; 144 Hz: 2, 3, 2, 3, 2) moves evenly. The first image is placed the same way
  * (its vblank follows the field's start by up to a refresh). `limit` caps the images (images per vsync). */
+static _Thread_local double ui_present_delta;
+double pc_window_ui_present_delta(void) { return ui_present_delta; }
+double pc_window_ui_field_delta(void) { return sim_hz() > 0 ? (double)FIELD_NS / 1e9 : 0; }
 static void present_display_images(const pc_present_request* r, int limit, int blend)
 {
+    static long long previous_sim_present;
     int sim = sim_hz() > 0;
     long long field = field_counter - 1, start = sim ? field * FIELD_NS : r->pace.field_start_ns, end = start + FIELD_NS;
     for (int k = 0; k < (blend ? limit : 1); k++) {
@@ -1125,7 +1129,13 @@ static void present_display_images(const pc_present_request* r, int limit, int b
         if (&pc_present_phase)
             pc_present_phase = phase;
         uint64_t cost = pc_cost_begin();
+        if (sim) {
+            ui_present_delta = previous_sim_present > 0 && shown > previous_sim_present
+                ? (double)(shown - previous_sim_present) / 1e9 : 1.0 / sim_hz();
+            previous_sim_present = shown;
+        }
         window_image(r->vram, r->x, r->y, r->w, r->h);
+        ui_present_delta = 0;
         if (!k)
             pc_cost_end(PC_COST_PRESENT, cost);
         stat_present(field, phase);

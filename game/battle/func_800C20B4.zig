@@ -4,10 +4,15 @@ const common = @import("common");
 const psx = @import("common").psx;
 const v = @import("views_58578");
 const c = @import("c_58578");
+const target_row = @import("target_row.zig");
 
 /// orig: func_800C20B4 (pc/src/game/BATTLE/BATTLE.PRG/58578.c)
 /// Steps every active row of the battle layout one animation frame, then culls rows that left the band.
 pub fn func_800C20B4() callconv(.c) void {
+    const Motion = *const fn (c_int, c_int) callconv(.c) void;
+    const motion = psx.weak(Motion, "pc_hud_target_row_motion");
+    const End = *const fn (c_int, c_int, c_int) callconv(.c) void;
+    const terminal = psx.weak(End, "pc_hud_target_row_end");
     const base = v.g.vs_battle_targetSphere().*.?;
     const steps = v.g.vs_battle_rowAnimationSteps();
 
@@ -15,6 +20,7 @@ pub fn func_800C20B4() callconv(.c) void {
     while (i < 24) : (i += 1) {
         const s1 = &base.unk990[@intCast(i)];
         const s0 = &s1.unk4;
+        const from_x = s0.*;
 
         const v1: c_int = s1.unk0;
         if (v1 == 0) continue;
@@ -65,9 +71,15 @@ pub fn func_800C20B4() callconv(.c) void {
         }
 
         if (psx.conv(c_uint, @as(c_int, s0.*) +% 0x7E) < 0x1BE) {
+            if (motion) |report| report(i, from_x);
             c.func_800C1DC4(psx.cptr(c.D_800EB9B8_unk990, s1));
         } else {
+            // Preserve the row's last ordering slot for its final slide interval.
+            if (psx.conv(c_uint, @as(c_int, from_x) +% 0x7E) < 0x1BE) {
+                if (terminal) |report| report(i, s0.*, target_row.selection(s1));
+            }
             s1.unk0 = 0;
         }
     }
+    if (motion) |report| report(-1, 0);
 }

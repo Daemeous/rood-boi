@@ -375,6 +375,17 @@ void pc_frame_fade(int first, int end, float y0, int a0, float y1, int a1);
 void pc_frame_fade_extent(int first, int end, int a0, int a1);
 /* Items [first, end) drawn at `opacity` (16.16, 0x10000 opaque): a faded text box's glyphs. */
 void pc_frame_opacity(int first, int end, int opacity);
+/* One screen-space transform shared by the selected items. The tick's
+ * packets still carry the tick's position. */
+void pc_frame_ui_slide(int first, int end, int id, int x, int y);
+enum pc_ui_motion_clock { PC_UI_MENUS, PC_UI_TEXT, PC_UI_MAP };
+void pc_frame_ui_slide_from(int first, int end, int id, int style, int x, int y, int from_x, int from_y,
+    enum pc_ui_motion_clock clock);
+void* pc_ui_slide_terminal(int id, int x, unsigned* mark, unsigned* slot);
+/* Two screen-space endpoints for a leader segment at this game sample. */
+void pc_frame_ui_leader(int first, int end, int id, int x0, int y0, int x1, int y1);
+void pc_frame_ui_brightness(int first, int end, int id, int brightness, int previous, int screen);
+void pc_frame_text_opacity(int first, int end, int box, int opacity, int opening);
 /* A horizontal line item drawn as one row of a filled shape (the area map's floor): the shape it has, as gpu_hw.c draws it at upscale. */
 /* The unrounded ends of the line item made next (battle_helpers.c vs_battle_lineModeItem takes them). */
 void pc_frame_wire_next(float x0, float y0, float x1, float y1);
@@ -389,6 +400,7 @@ void pc_frame_wire_clear(void);
  * records: the points, matrix and place lerped, projected by the image's camera (gpu_hw.c replay_frame). The game's own state, packets
  * and the picture at the tick are unchanged. */
 #include "gpu_attr.h"
+extern const pc_ui_slide_sample* pc_frame_drawing_ui_slide;
 #define PC_SPHERE_POINTS 300
 typedef struct {
     unsigned char on, type;
