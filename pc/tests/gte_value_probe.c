@@ -17,7 +17,7 @@
 extern int dprintf(int fd, const char* format, ...);
 extern int puts(const char* text);
 extern int memcmp(const void* a, const void* b, __SIZE_TYPE__ size);
-extern int pc_gte_widescreen;
+extern int pc_view_mode;
 
 /* (vs_gte_apply_matrix_lv calls the SDK routine, which is not part of this probe.) */
 VECTOR* ApplyMatrixLV(MATRIX* m, VECTOR* v0, VECTOR* v1)
@@ -249,7 +249,7 @@ int main(void)
 {
     int round, wide;
     for (wide = 0; wide < 2; ++wide) {
-        pc_gte_widescreen = wide;
+        pc_view_mode = wide;
         for (round = 0; round < 60000; ++round) {
             int mode = round % 3;
             MATRIX m;
@@ -329,7 +329,7 @@ int main(void)
         /* The projection the game set (through CTC2, as SetGeomOffset and SetGeomScreen do) is read back as set. */
         vs_gte_screen s = { 160 << 16, 112 << 16, 800, -98, 340, 341, 256 };
         vs_gte_screen got;
-        pc_gte_widescreen = 0;
+        pc_view_mode = 0;
         CTC2(s.ofx, 24);
         CTC2(s.ofy, 25);
         CTC2(s.h, 26);

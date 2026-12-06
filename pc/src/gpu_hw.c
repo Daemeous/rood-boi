@@ -112,9 +112,9 @@ int pc_hw_scale = 1;
  * and the scene jumped while nothing was shown). */
 unsigned pc_hw_history_cut;
 /* Widescreen (16:9 Hor+): the GTE compresses projected X by 3/4
- * (pc_gte_widescreen); 2D primitives, which the GTE did not project, are
+ * (the view record, view.h); 2D primitives, which the GTE did not project, are
  * compressed here about the drawing area's centre so they keep their shape. */
-/* The renderer's copy of pc_gte_widescreen, set by the stream (hw_cmd.c C_SET_WIDESCREEN). */
+/* The renderer's copy of the view record, set by the stream (hw_cmd.c C_SET_WIDESCREEN). */
 static int hw_wide, hw_n; /* the viewport record's narrowing (view.h), as the stream gave it; hw_wide: it is not 0 */
 static float hw_k = 1.0f; /* the squeeze it makes: 3/4 at 16:9 */
 void pc_hw_set_widescreen(int n) { hw_n = n, hw_wide = n != 0, hw_k = pc_view_k(n); }

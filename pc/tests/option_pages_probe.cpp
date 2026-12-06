@@ -179,13 +179,13 @@ static void catalog()
 {
     int n = pc_ui_settings_catalog_count();
     CHECK(n > 50);
-    int i = pc_ui_settings_catalog_index("widescreen");
+    int i = pc_ui_settings_catalog_index("view_aspect");
     pc_ui_setting_row r;
     CHECK(i >= 0 && pc_ui_settings_catalog_row(i, &r));
-    CHECK(same(r.id, "widescreen") && same(r.home, "rood.options/display") && r.where == PC_UI_WHERE_ALL);
+    CHECK(same(r.id, "view_aspect") && same(r.home, "rood.options/display") && r.where == PC_UI_WHERE_ALL);
     CHECK(pc_ui_settings_catalog_where(i) == PC_UI_WHERE_ALL && pc_ui_settings_catalog_where(n) == 0);
     CHECK(pc_ui_settings_catalog_where(pc_ui_settings_catalog_index("vibration")) == PC_UI_WHERE_MODERN);
-    CHECK(same(pc_ui_settings_catalog_id(i), "widescreen"));
+    CHECK(same(pc_ui_settings_catalog_id(i), "view_aspect"));
     CHECK(pc_ui_settings_catalog_index("nonsense") == -1 && pc_ui_settings_catalog_index(nullptr) == -1);
     CHECK(!pc_ui_settings_catalog_row(n, &r) && pc_ui_settings_catalog_id(-1) == nullptr);
     // the game's own options: the modern screen only
@@ -211,7 +211,7 @@ static void catalog()
     // only the exclusive mode asks "Keep these settings?": the window mode and the display apply at once
     CHECK(pc_ui_settings_catalog_row(pc_ui_settings_catalog_index("window_mode"), &r) && !r.confirm);
     CHECK(pc_ui_settings_catalog_row(pc_ui_settings_catalog_index("display"), &r) && !r.confirm);
-    CHECK(pc_ui_settings_catalog_row(pc_ui_settings_catalog_index("widescreen"), &r) && !r.confirm);
+    CHECK(pc_ui_settings_catalog_row(pc_ui_settings_catalog_index("view_aspect"), &r) && !r.confirm);
     // the homes, in the catalog's order
     const char* title = nullptr;
     CHECK(same(pc_ui_settings_catalog_home(0, &title), "rood.options/graphics") && same(title, "Graphics"));
@@ -254,14 +254,14 @@ static void classic_view()
 static void live_values()
 {
     int display = pc_option_pages_index("rood.options/display");
-    int row = pc_option_page_find_row(display, PC_UI_WHERE_ALL, "widescreen");
+    int row = pc_option_page_find_row(display, PC_UI_WHERE_ALL, "view_aspect");
     pc_option_row r;
     unsigned gen = pc_option_pages_generation();
-    CHECK(pc_option_page_row(display, PC_UI_WHERE_ALL, row, &r) && same(r.row.value, "Off"));
+    CHECK(pc_option_page_row(display, PC_UI_WHERE_ALL, row, &r) && same(r.row.value, "4:3"));
     int page = -1, legacy_row = -1;
-    CHECK(pc_ui_settings_find("widescreen", &page, &legacy_row) == 1);
+    CHECK(pc_ui_settings_find("view_aspect", &page, &legacy_row) == 1);
     CHECK(pc_ui_settings_change(page, legacy_row, 1) == 1);
-    CHECK(pc_option_page_row(display, PC_UI_WHERE_ALL, row, &r) && same(r.row.value, "On"));
+    CHECK(pc_option_page_row(display, PC_UI_WHERE_ALL, row, &r) && same(r.row.value, "16:9"));
     CHECK(pc_ui_settings_change(page, legacy_row, 1) == 1);
     CHECK(pc_option_pages_generation() == gen); // values are not page changes
     pc_ui_settings_flush();
@@ -414,7 +414,7 @@ static void rows_of_every_form()
     CHECK(define(sub_def) == PC_OPT_OK);
     const pc_option_row_def rows[] = {
         {PC_OPT_HEADER, nullptr, "Picture", nullptr, 0, 0},
-        {PC_OPT_SETTING, "widescreen", nullptr, nullptr, 0, 0},
+        {PC_OPT_SETTING, "view_aspect", nullptr, nullptr, 0, 0},
         {PC_OPT_SETTING, "aspect", "Fill", "How it fills.", 0, 0},
         {PC_OPT_SETTING, "plugin:gone/speed", "Speed", nullptr, 0, 0},
         {PC_OPT_NOTE, nullptr, "Restart to apply.", nullptr, 0, 0},
@@ -430,14 +430,14 @@ static void rows_of_every_form()
     int main_page = pc_option_pages_index("t/main"), sub = pc_option_pages_index("t/sub");
     CHECK(pc_option_page_rows(main_page, PC_UI_WHERE_ALL) == 10);
     CHECK(join(row_ids(main_page, PC_UI_WHERE_MODERN))
-        == "t/main#0,widescreen,aspect,plugin:gone/speed,t/main#4,settings.save,t/sub,t/later,vibration");
+        == "t/main#0,view_aspect,aspect,plugin:gone/speed,t/main#4,settings.save,t/sub,t/later,vibration");
     CHECK(join(row_ids(main_page, PC_UI_WHERE_CLASSIC))
-        == "t/main#0,widescreen,aspect,plugin:gone/speed,t/main#4,settings.save,t/sub,t/later,skip_intro");
+        == "t/main#0,view_aspect,aspect,plugin:gone/speed,t/main#4,settings.save,t/sub,t/later,skip_intro");
     pc_option_row r;
     CHECK(pc_option_page_row(main_page, PC_UI_WHERE_ALL, 0, &r));
     CHECK(r.form == PC_OPT_HEADER && r.row.kind == PC_UI_SET_HEADER && same(r.row.label, "Picture") && !r.row.enabled);
     CHECK(pc_option_page_row(main_page, PC_UI_WHERE_ALL, 1, &r));
-    CHECK(r.row.kind == PC_UI_SET_TOGGLE && same(r.row.label, "Widescreen 16:9") && same(r.row.home, "rood.options/display"));
+    CHECK(r.row.kind == PC_UI_SET_CHOICE && same(r.row.label, "Aspect ratio") && same(r.row.home, "rood.options/display"));
     CHECK(pc_option_page_row(main_page, PC_UI_WHERE_ALL, 2, &r));
     CHECK(r.row.kind == PC_UI_SET_CHOICE && same(r.row.label, "Fill") && same(r.row.help, "How it fills.")
         && same(r.row.value, "Keep aspect"));
@@ -475,7 +475,7 @@ static void rows_of_every_form()
     CHECK(pc_option_page_rows(pc_option_pages_index("t/hidden"), PC_UI_WHERE_ALL) == 1);
     // the preview (option_peek.h): a setting's own (every Graphics row) unless the page's row says
     pc_option_row_def preview_rows[] = {{PC_OPT_SETTING, "emissive", nullptr, nullptr, 0, 0},
-        {PC_OPT_SETTING, "dust", nullptr, nullptr, 0, -1}, {PC_OPT_SETTING, "widescreen", nullptr, nullptr, 0, 0},
+        {PC_OPT_SETTING, "dust", nullptr, nullptr, 0, -1}, {PC_OPT_SETTING, "view_aspect", nullptr, nullptr, 0, 0},
         {PC_OPT_SETTING, "aspect", nullptr, nullptr, 0, 1}, {PC_OPT_ACTION, "settings.save", nullptr, nullptr, 0, 1}};
     pc_option_page_def pv = page("t/preview", "Preview");
     pv.rows = preview_rows, pv.row_count = 5;

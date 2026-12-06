@@ -555,7 +555,7 @@ extern int pc_probe_show __attribute__((weak));
 extern float pc_probe_spacing __attribute__((weak)), pc_probe_hysteresis __attribute__((weak));
 extern void pc_probe_get_stats(pc_probe_stats* out) __attribute__((weak));
 extern int pc_probe_dump(const char* path) __attribute__((weak));
-extern int pc_gte_widescreen;
+#include "view.h"
 extern int pc_widescreen_scene __attribute__((weak)); /* gpu_hw.c: 2D of the 3D view fills 16:9 */
 /* Lighting quality presets (lighting_quality.cpp; absent in unit probes). */
 extern int pc_lighting_set(const char*, const char*) __attribute__((weak));
@@ -2331,7 +2331,16 @@ static void handle_method(int fd, const char* request)
             pc_gl_aspect = (int)n;
         int flag;
         if (params && bool_value(member(params, "widescreen"), &flag))
-            pc_gte_widescreen = flag;
+            pc_view_mode = flag; /* (the old switch: 16:9 / 4:3) */
+        {
+            char shape[40];
+            if (params && string_value(member(params, "view_aspect"), shape, sizeof shape)) /* 4:3 | 16:9 | auto | 21:9 | a ratio */
+                pc_view_parse(shape);
+            if (params && number_value(member(params, "view_aspect_min"), &n))
+                pc_view_aspect_min = (float)n;
+            if (params && number_value(member(params, "view_aspect_max"), &n))
+                pc_view_aspect_max = (float)n;
+        }
         /* Widescreen fixes, off for before/after comparisons (gpu_hw.c). */
         extern int pc_widescreen_cover __attribute__((weak)), pc_widescreen_layout __attribute__((weak));
         if (params && bool_value(member(params, "widescreen_cover"), &flag) && &pc_widescreen_cover)
@@ -2745,14 +2754,14 @@ static void handle_method(int fd, const char* request)
         if (params && &pc_dust && number_value(member(params, "dust"), &n) && n >= 0 && n <= 2)
             pc_dust = (int)n;
         int used = snprintf(result, sizeof result,
-            "{\"hardware\":%s,\"scale\":%d,\"filter\":%d,\"aspect\":%d,\"widescreen\":%s,\"widescreen_scene\":%d,"
+            "{\"hardware\":%s,\"scale\":%d,\"filter\":%d,\"aspect\":%d,\"widescreen\":%s,\"view\":{\"aspect\":%.5f,\"n\":%d,\"margin\":%d,\"mode\":%d},\"widescreen_scene\":%d,"
             "\"perspective\":%s,\"show_depth\":%s,\"native_occlusion\":%s,"
             "\"room_order\":%s,\"vertex_snap\":%s,\"room_slack\":%g,\"room_slack_units\":%g,"
             "\"actor_order\":%s,\"actor_window_units\":%g,"
             "\"gi_denoiser\":\"%s\",\"gi_denoiser_active\":\"%s\",\"nrd_built\":%s,\"nrd_available\":%s,"
             "\"nrd_glow\":%s}",
             pc_hw_active ? "true" : "false", pc_hw_scale, pc_gl_filter, pc_gl_aspect,
-            pc_gte_widescreen ? "true" : "false", &pc_widescreen_scene ? pc_widescreen_scene : -2,
+            pc_view_n() ? "true" : "false", pc_view_aspect(), pc_view_n(), pc_view_margin_now(), pc_view_mode, &pc_widescreen_scene ? pc_widescreen_scene : -2,
             pc_hw_perspective ? "true" : "false",
             pc_gl_show_depth ? "true" : "false",
             &pc_native_occlusion && pc_native_occlusion ? "true" : "false",

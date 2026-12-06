@@ -610,6 +610,11 @@ paths = ["pc/src/widescreen.h"]
 suites = ["widescreen_*", "interp_menu_2d_smoke", "ui_map_smoke", "ui_manual_smoke", "ui_score_smoke",
           "ui_ashley_smoke", "title_fade_smoke", "narrowed_2d_smoke"]
 
+# ---- the viewport record (view.h): the picture's shape, the projection's squeeze, the culling margin ----
+[[rule]]
+paths = ["pc/src/view.h", "pc/src/view.c", "pc/tests/view_aspect_smoke.py"]
+suites = ["view_aspect_smoke", "widescreen_*", "golden_frames", "menu_edges_smoke", "interp_menu_2d_smoke", "narrowed_2d_smoke"]
+
 # ---- controls, camera ----
 [[rule]]
 paths = ["pc/tests/send_key.c", "pc/tests/send_mouse.c"]

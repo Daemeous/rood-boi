@@ -1,6 +1,6 @@
 /* Widescreen (16:9 Hor+) hooks for the game code, under ROOD_PC only.
  *
- * The GTE narrows projected X by 3/4 about the screen centre (pc_gte_widescreen) and the
+ * The GTE narrows projected X by 3/4 about the screen centre (the view record, view.h) and the
  * hardware rasterizer compresses 2D the same way about the screen's centre
  * (pc/src/gpu_hw.c). 2D the game places at a projected point (damage
  * numbers, labels and icons over characters, the map screen's icons) would
@@ -55,7 +55,6 @@ enum { PC_ANCHOR_CENTRE = 0x10, PC_ANCHOR_LEFT_EDGE = 0x11, PC_ANCHOR_RIGHT_EDGE
 /* The 4:3 screen's X range widened to the 16:9 view, for culling tests on
  * un-narrowed screen X (PC_GTE_UNNARROWED projections): 320 * (4/3 - 1) / 2
  * = 53.3 more pixels each side in widescreen, 0 otherwise. */
-extern int pc_gte_widescreen;
 int pc_view_margin_now(void); /* view.h: the margin of the live view record */
 #define PC_WIDESCREEN_MARGIN (pc_view_margin_now())
 #define PC_GTE_UNNARROWED(statement) \

@@ -152,14 +152,14 @@ static void validation()
     CHECK(contains(err("rood.menu.page{ id = 'x', title = string.rep('a', 25) }"), "1 to 24 characters"));
     CHECK(err("rood.menu.page{ id = 'x', title = string.rep('\\u{e9}', 24) }").empty()); // characters, not bytes
     CHECK(contains(err("rood.menu.page{ id = 'x', title = 'Ma\\u{f1}ana \\u{2603}' }"), "font lacks"));
-    CHECK(contains(err("rood.menu.page{ id = 'x', title = 'X', rows = { { setting = 'widescreen', header = 'H' } } }"),
+    CHECK(contains(err("rood.menu.page{ id = 'x', title = 'X', rows = { { setting = 'view_aspect', header = 'H' } } }"),
         "exactly one"));
     CHECK(contains(err("rood.menu.page{ id = 'x', title = 'X', rows = { { label = 'nothing' } } }"), "exactly one"));
     CHECK(contains(err("rood.menu.page{ id = 'x', title = 'X', rows = { 'no_such_setting' } }"), "unknown setting"));
     CHECK(contains(err("rood.menu.page{ id = 'x', title = 'X', rows = { 'plugin:probe.menu/speed' } }"),
         "is not defined"));
     CHECK(contains(err("rood.menu.page{ id = 'x', title = 'X', rows = { 42 } }"), "a setting's id or a table"));
-    CHECK(contains(err("local r = {} for i = 1, 65 do r[i] = 'widescreen' end rood.menu.page{ id = 'x', title = 'X', rows = r }"),
+    CHECK(contains(err("local r = {} for i = 1, 65 do r[i] = 'view_aspect' end rood.menu.page{ id = 'x', title = 'X', rows = r }"),
         "more than 64 rows"));
     CHECK(contains(err("rood.menu.page{ id = 'x', title = 'X', after = 'nowhere' }"), "'probe.menu/nowhere' is not a page"));
     CHECK(contains(err("rood.menu.page{ id = 'x', title = 'X', before = { 'rood.options/nope' } }"), "not a page"));
@@ -172,7 +172,7 @@ static void validation()
         "another plugin"));
     CHECK(contains(err("rood.menu.page{ id = 'x', title = 'X', rows = { { define = 'fast', kind = 'toggle' } } }"),
         "rood.settings")); // the settings API is the game's (lua_api_settings.cpp)
-    CHECK(contains(err("rood.menu.page{ id = 'x', title = 'X', rows = { { setting = 'widescreen', where = 'up' } } }"),
+    CHECK(contains(err("rood.menu.page{ id = 'x', title = 'X', rows = { { setting = 'view_aspect', where = 'up' } } }"),
         "where"));
     CHECK(contains(err("rood.menu.action('Bad', function() end)"), "not a slug"));
     CHECK(contains(err("rood.menu.style{ classic = { row_x = 10 } }"), "only rood.options"));
@@ -191,7 +191,7 @@ static void a_plugins_page()
     const char* P = "probe.menu";
     unsigned gen = pc_option_pages_generation();
     CHECK(eval_json(P, "return rood.menu.page{ id = 'tweaks', title = 'Tweaks', help = 'Mine.', rows = {"
-                       " 'widescreen', { header = 'Advanced' }, { help = 'Restart to apply.' },"
+                       " 'view_aspect', { header = 'Advanced' }, { help = 'Restart to apply.' },"
                        " { setting = 'aspect', label = 'Fill', help = 'How it fills.' },"
                        " { page = 'more' }, { action = 'settings.save' }, { action = 'clear', label = 'Clear' },"
                        " { setting = 'plugin:other.plugin/speed', label = 'Speed' },"
@@ -250,7 +250,7 @@ static void a_plugins_page()
 static void reload_and_off()
 {
     write_text(scratch + "/plugins/probe.menu/main.lua",
-        "rood.menu.page{ id = 'tweaks', title = 'Reloaded', rows = { 'widescreen' } }\n");
+        "rood.menu.page{ id = 'tweaks', title = 'Reloaded', rows = { 'view_aspect' } }\n");
     rl::config.watch_vsyncs = 2;
     ticks(3);
     rl::config.watch_vsyncs = 30;

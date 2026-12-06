@@ -14,11 +14,10 @@ GTE_THREAD GTERegisters gte_scratch;
 GTE_THREAD GTERegisters* gte_cur = 0;
 
 /* ROOD: widescreen projection and a log of projected screen positions.
- * pc_gte_widescreen scales projected X about the screen centre by 3/4 (16:9 Hor+); the
+ * the view record (pc/src/view.h) scales projected X about the screen centre by 3/4 (16:9 Hor+); the
  * renderer then tells GTE-projected (3D) vertices from 2D ones by looking
  * their screen positions up in this short-lived log. */
 extern "C" {
-int pc_gte_widescreen;
 /* The viewport record's narrowing, in millionths (pc/src/view.h): 0 is 4:3, 250000 is 16:9 (X squeezed to 3/4). */
 int pc_view_n(void);
 /* Set while the game projects a point it places 2D at (labels and icons over

@@ -50,7 +50,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 from rood_rpc import OUT, Game  # noqa: E402
 
-GRAPHICS = {"widescreen": True, "interpolate": False, "aa": False, "gi": False}
+GRAPHICS = {"interpolate": False, "aa": False, "gi": False}
 OPENING_LIMIT = 12000  # vsyncs after New Game (the manor's exterior is near 6000)
 
 
@@ -64,12 +64,16 @@ def default_card():
     return path
 
 
+ASPECT = "16:9"
+
+
 class Session:
     def __init__(self, out, name, card=None):
         self.out = out / name
         self.out.mkdir(parents=True, exist_ok=True)
-        env = {"ROOD_WINDOW": "960x540", "ROOD_SCALE": "1", "ROOD_GI": "0", "ROOD_LIGHTS": str(self.out / "lights"),
-               "ROOD_SETTINGS": str(self.out / "settings.cfg"), "ROOD_WIDESCREEN": "1"}
+        ratio = float(ASPECT.split(":")[0]) / float(ASPECT.split(":")[1])
+        env = {"ROOD_WINDOW": f"{round(540 * ratio)}x540", "ROOD_SCALE": "1", "ROOD_GI": "0", "ROOD_LIGHTS": str(self.out / "lights"),
+               "ROOD_SETTINGS": str(self.out / "settings.cfg"), "ROOD_WIDESCREEN": ASPECT}
         if card:
             shutil.copyfile(card, self.out / "card1.mcd")
             card = str(self.out / "card1.mcd")
@@ -187,7 +191,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--card", default=str(default_card()))
     ap.add_argument("--out")
+    ap.add_argument("--aspect", default="16:9", help="the picture's shape (view_aspect: 16:9, 21:9, ...); the window is 540 high and as wide")
     args = ap.parse_args()
+    global ASPECT
+    ASPECT = args.aspect
+    GRAPHICS["view_aspect"] = args.aspect
     out = pathlib.Path(args.out) if args.out else OUT / "widescreen_scene"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)

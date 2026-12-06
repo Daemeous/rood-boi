@@ -58,6 +58,7 @@ def magenta(image):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out")
+    ap.add_argument("--aspect", default="16:9", help="the picture's shape (view_aspect: 16:9, 21:9, ...); the window is 360 high and as wide")
     args = ap.parse_args()
     out = pathlib.Path(args.out) if args.out else OUT / "widescreen_undrawn"
     shutil.rmtree(out, ignore_errors=True)
@@ -69,7 +70,8 @@ def main():
         if not ok:
             failures.append(message)
 
-    env = {"ROOD_WINDOW": "640x360", "ROOD_SCALE": "1", "ROOD_GI": "0", "ROOD_WIDESCREEN": "1",
+    ratio = float(args.aspect.split(":")[0]) / float(args.aspect.split(":")[1]) if ":" in args.aspect else float(args.aspect)
+    env = {"ROOD_WINDOW": f"{round(360 * ratio)}x360", "ROOD_SCALE": "1", "ROOD_GI": "0", "ROOD_WIDESCREEN": args.aspect,
            "ROOD_UNDRAWN_DEBUG": "1", "ROOD_LIGHTS": str(out / "lights"), "ROOD_SETTINGS": str(out / "settings.cfg"),
            "ROOD_CARD1": str(out / "absent-card1.mcd")}
     game = Game.launch(fast=True, log=out / "game.log", extra_env=env,
@@ -131,7 +133,7 @@ def main():
         check({(1, 0), (2, 0)} <= rooms, f"the opening reaches the manor's exterior (rooms {sorted(rooms)})")
         check(bool(controls) and max(c[1] for c in controls) > 100,
               "the control leaves pixels of the side bands undrawn on the manor's exterior (the measure is live)")
-        check(not holes, f"every pixel of the 16:9 view is drawn every frame ({len(holes)} samples with holes)")
+        check(not holes, f"every pixel of the {args.aspect} view is drawn every frame ({len(holes)} samples with holes)")
     finally:
         game.close()
     log = pathlib.Path(game.log).read_text(errors="replace")

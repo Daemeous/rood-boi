@@ -12,6 +12,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "view.h"
 #include "frame_cost.h"
 #include "emissive.h"
 #include "imgui.h"
@@ -63,7 +64,7 @@ extern int pc_hw_active, pc_hw_scale;
 int pc_hw_set_scale(int scale);
 extern int pc_hw_scale_setting;
 extern int pc_hw_scale_auto; /* gpu_hw.c: internal_resolution auto */
-extern int pc_gl_filter, pc_gl_aspect, pc_gte_widescreen, pc_hw_perspective, pc_gl_show_depth;
+extern int pc_gl_filter, pc_gl_aspect, pc_hw_perspective, pc_gl_show_depth;
 extern int pc_hw_subpixel, pc_hw_interpolate, pc_hw_texture_filter, pc_interp_skeleton,
     pc_interp_holds, pc_interp_uv, pc_present_rate, pc_present_pacing;
 unsigned pc_vsync_count(void);
@@ -796,11 +797,15 @@ static void graphics_panel()
                           "true supersampling: Lighting quality > Display > Supersampling");
     static const char* aspects[] = { "Native aspect", "Stretch to window", "Integer scale" };
     ImGui::Combo("Aspect", &pc_gl_aspect, aspects, 3);
-    bool widescreen = pc_gte_widescreen != 0;
-    if (ImGui::Checkbox("Widescreen 16:9 (Hor+)", &widescreen))
-        pc_gte_widescreen = widescreen;
-    if (pc_gte_widescreen)
-        ImGui::TextDisabled("3D widens via the GTE; 2D stays 4:3 shaped (hardware path)");
+    static const char* views[] = { "4:3", "16:9", "Auto (window)", "Custom ratio" };
+    ImGui::Combo("Picture shape", &pc_view_mode, views, 4);
+    if (pc_view_mode == 3) {
+        ImGui::SliderFloat("Ratio (w / h)", &pc_view_ratio, 4.0f / 3.0f, 4.0f, "%.3f");
+    }
+    ImGui::SliderFloat("Narrowest shape", &pc_view_aspect_min, 1.3333f, 2.0f, "%.3f");
+    ImGui::SliderFloat("Widest shape", &pc_view_aspect_max, 1.7778f, 4.0f, "%.3f");
+    if (pc_view_n())
+        ImGui::TextDisabled("Hor+: %.3f wide, the 3D view widens by %d px a side (settings view_aspect, view_aspect_min / max)", pc_view_aspect(), pc_view_margin_now());
     if (pc_hw_active) {
         bool subpixel = pc_hw_subpixel != 0;
         if (ImGui::Checkbox("Sub-pixel precision (no vertex jitter)", &subpixel))
@@ -1070,7 +1075,7 @@ static void graphics_panel()
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("The lines (of 240) over which the end row fades out; the row is 12 high, so past 12 it does not\n"
                               "reach nothing. Settings key menu_end_fade_length.");
-        if (pc_gte_widescreen) {
+        if (pc_view_n()) {
             bool slide = pc_menu_slide != 0;
             if (ImGui::Checkbox("16:9: menus slide in from the view's edges", &slide))
                 pc_menu_slide = slide;

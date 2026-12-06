@@ -1514,7 +1514,7 @@ option is a catalog row plus a line of Lua.
 rood.menu.page{ id = "tweaks", title = "Tweaks", help = "Small things.",
   after = "rood.options/gameplay",          -- or before; ids or "group:<name>"; or parent = a page id
   rows = {
-    "widescreen",                           -- a catalog key
+    "view_aspect",                          -- a catalog key
     { setting = "aspect", label = "Fill", help = "How it fills.", where = "classic" },
     { define = "fast", kind = "toggle", default = false, label = "Fast" }, -- rood.settings.define in place
     { setting = "plugin:other.plugin/speed" }, -- another plugin's: greyed while it is not loaded

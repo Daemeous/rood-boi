@@ -982,7 +982,6 @@ extern void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, i
 /* Where the game image was last drawn (window pixels, top-left origin) and
  * the native display area it shows, for the lights editor's projection. */
 int pc_gl_view[4], pc_gl_display[4];
-extern int pc_gte_widescreen;
 extern int pc_hw_perspective;
 extern void pc_overlay_init(SDL_Window*, SDL_GLContext);
 extern void pc_settings_env_override(const char* key) __attribute__((weak)); /* project_settings.cpp */
@@ -1203,9 +1202,9 @@ SDL_Window* pc_gl_create_window(const char* title, int width, int height)
      * pc_overlay_init) keep their widescreen / perspective_textures. */
     const char* widescreen = getenv("ROOD_WIDESCREEN");
     if (widescreen && *widescreen) {
-        pc_gte_widescreen = *widescreen == '1';
+        pc_view_set_env(widescreen);
         if (pc_settings_env_override)
-            pc_settings_env_override("widescreen"); /* not saved as the user's (project_settings.cpp) */
+            pc_settings_env_override("view_aspect"); /* not saved as the user's (project_settings.cpp) */
     }
     const char* perspective = getenv("ROOD_PERSPECTIVE");
     if (perspective && *perspective) {
@@ -1676,10 +1675,10 @@ static void update_view(int* out_w, int* out_h)
          * (24-bit display) are 4:3 pictures: pillarboxed in widescreen. */
         int vn = pc_display_movie ? 0 : pc_view_n(); /* (the movie is a 4:3 picture: n 0) */
         long long aw = 4LL * PC_VIEW_ONE, ah = 3LL * (PC_VIEW_ONE - vn);
-        view_h = (int)(area_w * ah / aw);
+        view_h = (int)((area_w * ah + aw / 2) / aw); /* (to the nearest pixel: a window of the record's own shape has no bar) */
         if (view_h > area_h) {
             view_h = area_h;
-            view_w = (int)(area_h * aw / ah);
+            view_w = (int)((area_h * aw + ah / 2) / ah);
         }
         int base_w = (PC_VIEW_BASE_W * PC_VIEW_ONE + (PC_VIEW_ONE - vn) - 1) / (PC_VIEW_ONE - vn);
         if (pc_gl_aspect == 2 && view_w >= base_w && view_h >= 240) {

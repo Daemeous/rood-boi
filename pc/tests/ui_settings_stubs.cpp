@@ -13,7 +13,7 @@
 #include <cstring>
 
 extern "C" {
-int pc_hw_active = 1, pc_hw_scale_setting = 4, pc_gl_filter = 2, pc_gl_aspect, pc_gte_widescreen,
+int pc_hw_active = 1, pc_hw_scale_setting = 4, pc_gl_filter = 2, pc_gl_aspect, pc_view_mode,
     pc_hw_perspective = 1, pc_hw_subpixel = 1, pc_hw_interpolate = 1, pc_hw_texture_filter, pc_present_rate = 1, pc_present_pacing = 1;
 int pc_env_global = 1, pc_lights_enabled = 1, pc_qol_weapon_slots, pc_skip_intro, pc_ui_menus;
 int pc_save_states; // savestate_slots.c: the save state slots' keys act (Gameplay > Save states)

@@ -81,7 +81,6 @@ static void sky_dome_load(void)
 }
 
 /* ---- what the game submits ---- */
-extern int pc_gte_widescreen;                                 /* the 3D view is widened (widescreen.h) */
 extern int pc_live_camera_active(void) __attribute__((weak)); /* a free camera flies */
 #define PC_ANCHOR_SCENE 0x14                                  /* 2D that is part of the 3D view (widescreen.h) */
 static int sky_begin(int kind)

@@ -79,7 +79,7 @@ int pc_ui_shell_wants_mouse(void);
  * is held (a left drag over the Map frame's picture started with it pans). */
 void pc_ui_draw_pointer(float x, float y, int click, int right, float wheel, int down, int middle, int shift);
 /* The Ashley screen's model column in layout units (x, y, w, h), for the
- * current aspect (pc_gte_widescreen): where ashley_bridge.c centres the model. */
+ * current aspect (view.h): where ashley_bridge.c centres the model. */
 void pc_ui_draw_model_column(float out[4]);
 /* The theme's ground colour (ui_theme.cpp), 0..255 per channel. */
 void pc_ui_theme_ground_rgb(int* r, int* g, int* b);

@@ -11,6 +11,15 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* The settings (project_settings.cpp reads and writes them; pc_view_parse / pc_view_text are the key `view_aspect`'s text). */
+extern int pc_view_mode; /* 0 4:3, 1 16:9, 2 auto (the window's shape), 3 a ratio (pc_view_ratio) */
+extern float pc_view_ratio, pc_view_aspect_min, pc_view_aspect_max;
+int pc_view_parse(const char* text);
+void pc_view_text(char* out, int size);
+void pc_view_set_env(const char* value); /* ROOD_WIDESCREEN */
+void pc_view_window(int w, int h); /* the picture's area in the window, from the present header's fill */
+double pc_view_aspect(void); /* the picture's shape now, w / h */
+int pc_view_margin_now(void);
 /* The game thread's live narrowing (what is set now); the renderer's copies travel in the stream and the present header. */
 int pc_view_n(void);
 /* The squeeze k = 1 - n: 1 at 4:3, 3/4 at 16:9. */

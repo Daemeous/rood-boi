@@ -8,6 +8,7 @@
 #include <string.h>
 #include <pthread.h>
 #include "present_header.h"
+#include "view.h"
 #include "lighting_quality.h"
 #include "hw_cmd.h"
 #include "renderer_rq.h"
@@ -216,6 +217,16 @@ int pc_present_header_fill(void)
     pc_present_header* h = &pc_present_header_slots[slot];
     pc_present_header_target = h; /* (the fill's own reads of pc_ph() are of this slot) */
     filling = 1, emitters_gathered = 0;
+    {
+        /* The viewport record follows the window: the area the picture fills (less the editor's docks, as update_view takes it). */
+        int w = 0, h = 0;
+        if (pc_window_pixel_size)
+            pc_window_pixel_size(&w, &h);
+        int area_w = w - pc_gl_inset[0] - pc_gl_inset[2], area_h = h - pc_gl_inset[1] - pc_gl_inset[3];
+        if (area_w < 64 || area_h < 48)
+            area_w = w, area_h = h;
+        pc_view_window(area_w, area_h);
+    }
     pc_view_live = pc_view_n(); /* (the viewport record's copy for the presenters) */
     pc_hwc_sync_widescreen(); /* (the renderer's copy follows the stream) */
     pc_hwc_sync_settings();

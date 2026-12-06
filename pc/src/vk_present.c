@@ -28,7 +28,7 @@ int pc_vk_shadows_sun(const float dir[3], float matrix[16], float light[4], floa
 #include <string.h>
 
 extern int pc_display_masked __attribute__((weak)); /* boot_sdk.c SetDispMask */
-extern int pc_hw_active, pc_hw_scale, pc_hw_perspective, pc_gte_widescreen; /* (pc_gte_widescreen: the init's env override only; the presenter reads the header) */
+extern int pc_hw_active, pc_hw_scale, pc_hw_perspective;
 extern int pc_gl_view[4], pc_gl_display[4];
 static pc_post_frame post_frame; /* this present's resolved post profile (post.h) */
 static int post_hdr; /* the present shader's post bit 8: HDR out, the grade pass tone maps */
@@ -471,9 +471,9 @@ SDL_Window* pc_vk_create_window(const char* title, int width, int height)
     /* As gl_present.c: the variables apply only when set (the settings keep theirs). */
     const char* widescreen = getenv("ROOD_WIDESCREEN");
     if (widescreen && *widescreen) {
-        pc_gte_widescreen = *widescreen == '1';
+        pc_view_set_env(widescreen);
         if (pc_settings_env_override)
-            pc_settings_env_override("widescreen"); /* not saved as the user's (project_settings.cpp) */
+            pc_settings_env_override("view_aspect"); /* not saved as the user's (project_settings.cpp) */
     }
     const char* perspective = getenv("ROOD_PERSPECTIVE");
     if (perspective && *perspective) {
@@ -809,10 +809,10 @@ static void update_view(int* out_w, int* out_h)
          * (24-bit display) are 4:3 pictures: pillarboxed in widescreen. */
         int vn = pc_ph()->display_movie ? 0 : pc_ph()->view_n; /* (the movie is a 4:3 picture: n 0) */
         long long aw = 4LL * PC_VIEW_ONE, ah = 3LL * (PC_VIEW_ONE - vn);
-        view_h = (int)(area_w * ah / aw);
+        view_h = (int)((area_w * ah + aw / 2) / aw); /* (to the nearest pixel: a window of the record's own shape has no bar) */
         if (view_h > area_h) {
             view_h = area_h;
-            view_w = (int)(area_h * aw / ah);
+            view_w = (int)((area_h * aw + ah / 2) / ah);
         }
         int base_w = (PC_VIEW_BASE_W * PC_VIEW_ONE + (PC_VIEW_ONE - vn) - 1) / (PC_VIEW_ONE - vn);
         if (pc_ph()->gl_aspect == 2 && view_w >= base_w && view_h >= 240) {

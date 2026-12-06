@@ -34,7 +34,7 @@
 -- game draws them itself (the fallback, typography from ui_text's defaults).
 local M = { draw = {} }
 local S = rood.settings.get
-local function widescreen() return S("widescreen") == true end -- (the 16:9 view; the target rows' "edges" test)
+local function widescreen() return rood.hud.view() > 0 end -- (the view is wider than 4:3; the target rows' "edges" test)
 -- Anchors (place.anchor): "game" as the game's own 2D (16:9: centre-compressed, its bars stretched to the view's edges); "left",
 -- "right", "centre": scaled about that edge of the view (the HUD); and for the classic menus (menu_edges, pc/src/menu_edges.h):
 -- "edge_left", "edge_right": the edge the piece holds in 4:3 when menu_edges is on (else "game"); "edges": the edge the piece's own
@@ -299,10 +299,9 @@ local function make_look()
     -- from `trail` on a second one behind (its count the age plus `step`, wrapped at `cycle`).
     target_line = {
       -- anchor "edges" with target_row's "edges": the lines stay the game's (they start at the part, centre-
-      -- compressed) and their row end moves out by `edge_shift` (16:9: a row anchored to an edge lands 320 / 6 =
+      -- compressed) and their row end moves out by rood.hud.view() (16:9: a row anchored to an edge lands 320 / 6 =
       -- 53.3 game pixels further out than centre-compressed, gpu_hw.c anchor_x)
       place = { anchor = "game", dx = 0, dy = 0 },
-      edge_shift = 53,
       half = 160,
       ring = { left = 71, right = 0, dy = 4 },
       lag = 2, trail = 18, step = 14, cycle = 32,
@@ -1207,7 +1206,7 @@ M.draw.target_line = function(e, d)
   local x0, y0 = e.call_x + p.dx, e.call_y + p.dy
   local x1, y1 = e.row_x + (left and r.left or r.right) + p.dx, e.row_y + r.dy + p.dy
   if p.anchor == "edges" then
-    if widescreen() then x1 = x1 + (left and -l.edge_shift or l.edge_shift) end
+    if widescreen() then x1 = x1 + (left and -rood.hud.view() or rood.hud.view()) end
     d.anchor("game")
   else
     d.anchor(anch(p.anchor))

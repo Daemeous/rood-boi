@@ -181,6 +181,10 @@ function rood.hud.look() end
 ---@param fields? table<string, number | string | boolean>
 function rood.hud.typography(style, fields) end
 
+---How many 4:3-screen pixels the view shows beyond each side of the 4:3 screen: 0 at 4:3, 53 at 16:9, 107 at 21:9. Where a row anchored to an edge lands further out.
+---@return integer
+function rood.hud.view() end
+
 ---@class rood.DrawStyleSpec
 ---@field font? "dialogue" | "menu" | "info" | "digits" | "status" | "labels" A ui_text style's font.
 ---@field size? number Em, game pixels.

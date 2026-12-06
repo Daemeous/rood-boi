@@ -34,7 +34,7 @@ extern "C" {
 #include <vector>
 
 extern "C" {
-extern int pc_hw_active, pc_hw_scale_setting, pc_gl_filter, pc_gl_aspect, pc_gte_widescreen, pc_hw_perspective,
+extern int pc_hw_active, pc_hw_scale_setting, pc_gl_filter, pc_gl_aspect, pc_view_mode, pc_hw_perspective,
     pc_hw_subpixel, pc_hw_interpolate, pc_hw_texture_filter, pc_present_rate,
     pc_present_pacing;
 int pc_hw_set_scale(int scale);
@@ -436,11 +436,12 @@ void build()
 
     // Display
     static const char* const aspects[] = {"Keep aspect", "Stretch to window", "Integer scale"};
+    static const char* const view_aspects[] = {"4:3", "16:9", "Auto"};
     static const char* const filters[] = {"Nearest", "Bilinear", "Box"};
     static const char* const window_modes[] = {"Windowed", "Borderless", "Fullscreen"};
     std::vector<Row>& d = homes[HOME_DISPLAY];
-    d.push_back(toggle("widescreen", "Widescreen 16:9", "The 3D view widens to 16:9; menus and HUD stay in place.",
-        &pc_gte_widescreen));
+    d.push_back(choice("view_aspect", "Aspect ratio", "The shape of the picture: 4:3 as the game was made, 16:9, or Auto to match the window (the 3D view widens; menus and HUD stay in place).",
+        &pc_view_mode, view_aspects, 3));
     d.push_back(choice("aspect", "Scaling", "How the picture fills the window.", &pc_gl_aspect, aspects, 3));
     d.push_back(choice("filter", "Filter", "How the picture is scaled to the window's pixels.", &pc_gl_filter, filters, 3));
     d.push_back(toggle("interpolate", "Frame interpolation",

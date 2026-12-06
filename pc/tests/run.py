@@ -648,6 +648,9 @@ def suites(args, mode="egl"):
         Suite("widescreen_undrawn_smoke", [PY, str(TESTS / "widescreen_undrawn_smoke.py")], 420,
               note="16:9: every pixel of the view drawn every frame through the opening (no trails); "
                    "the background sphere's old placement left the sides undrawn"),
+        Suite("view_aspect_smoke", [PY, str(TESTS / "view_aspect_smoke.py")], 600,
+              note="the picture takes the window's shape (view_aspect auto): 16:9, 21:9 and a tall window fill it, 21:9 holds the 16:9 picture "
+                   "in its middle, narrower than 4:3 clamps to 4:3, the old widescreen key reads as 16:9"),
         *([Suite("save_menu_smoke", [PY, str(TESTS / "save_menu_smoke.py"), "--card", str(args.save)], 300,
                  note="DATA > LOAD slot images = disc data decode, on interpolated frames too (CLUT swaps); "
                       "16:9 save confirm rows; Game Over > LOAD without the room flickering in the side")]

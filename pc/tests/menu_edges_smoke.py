@@ -43,13 +43,16 @@ def check(ok, message):
     return ok
 
 
+ASPECT, ASPECT_RATIO = "16:9", 16 / 9  # --aspect: the wide picture's shape (the window is 900 high and as wide)
+
+
 def launch(out, name, wide, card, plugins=True):
     d = out / name
     shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
     c = d / "card1.mcd"
     shutil.copyfile(card, c)
-    env = {"ROOD_WINDOW": "1600x900" if wide else "960x720", "ROOD_LIGHTS": str(d / "lights"), "ROOD_GI": "0"}
+    env = {"ROOD_WINDOW": f"{round(900 * ASPECT_RATIO)}x900" if wide else "960x720", "ROOD_LIGHTS": str(d / "lights"), "ROOD_GI": "0"}
     if not plugins:
         (d / "plugins").mkdir()
         env.update(ROOD_PLUGINS=str(d / "plugins"), ROOD_PLUGIN_DATA=str(d / "data"), ROOD_PLUGINS_SHIPPED=str(d / "none"))
@@ -58,7 +61,7 @@ def launch(out, name, wide, card, plugins=True):
     g.call("ui_menu", modern=False)
     if wide:
         g.call("settings", apply="aspect 16:9")
-        g.call("graphics", widescreen=True)
+        g.call("graphics", view_aspect=ASPECT)
     g.call("settings", apply="ui_text font")
     g.store("vs_main_settings.cursorMemory", 0)
     g.run(20)
@@ -243,7 +246,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
     parser.add_argument("--out")
+    parser.add_argument("--aspect", default="16:9")
     args = parser.parse_args()
+    global ASPECT, ASPECT_RATIO
+    ASPECT = args.aspect
+    ASPECT_RATIO = float(ASPECT.split(":")[0]) / float(ASPECT.split(":")[1])
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
         return 77

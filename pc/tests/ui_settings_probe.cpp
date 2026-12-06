@@ -25,7 +25,7 @@ extern "C" {
 #include <string>
 
 extern "C" {
-extern int pc_hw_active, pc_hw_interpolate, pc_hw_scale_setting, pc_gl_aspect, pc_gte_widescreen, pc_ui_menus,
+extern int pc_hw_active, pc_hw_interpolate, pc_hw_scale_setting, pc_gl_aspect, pc_view_mode, pc_ui_menus,
     pc_gameplay_walls, pc_button_prompts, pc_qol_map_invert, pc_qol_map_controls, pc_qol_skip_charging, pc_qol_skip_charging_who, pc_qol_confirm_cross;
 extern float pc_emissive, pc_qol_skip_charging_name, pc_qol_skip_charging_hold_mine, pc_qol_skip_charging_hold_enemy;
 extern int pc_dust, pc_present_pacing;
@@ -207,12 +207,13 @@ static void pages()
 static void values()
 {
     // toggle
-    CHECK(value(D, "widescreen") == "Off");
-    pc_ui_setting_row w = row(D, "widescreen");
-    CHECK(w.kind == PC_UI_SET_TOGGLE && w.count == 2 && w.index == 0 && w.enabled && !w.reason[0]);
-    CHECK(change(D, "widescreen", 1) == 1);
-    CHECK(pc_gte_widescreen == 1 && value(D, "widescreen") == "On");
-    CHECK(change(D, "widescreen", 1) == 1 && pc_gte_widescreen == 0); // flips either way
+    CHECK(value(D, "view_aspect") == "4:3");
+    pc_ui_setting_row w = row(D, "view_aspect");
+    CHECK(w.kind == PC_UI_SET_CHOICE && w.count == 3 && w.index == 0 && w.enabled && !w.reason[0]);
+    CHECK(change(D, "view_aspect", 1) == 1);
+    CHECK(pc_view_mode == 1 && value(D, "view_aspect") == "16:9");
+    CHECK(change(D, "view_aspect", 1) == 1 && pc_view_mode == 2 && value(D, "view_aspect") == "Auto");
+    CHECK(change(D, "view_aspect", 1) == 1 && pc_view_mode == 0); // wraps
     // choice wraps
     CHECK(value(D, "aspect") == "Keep aspect");
     CHECK(change(D, "aspect", -1) == 1 && pc_gl_aspect == 2 && value(D, "aspect") == "Integer scale");
@@ -322,7 +323,7 @@ static void greyed()
     CHECK(change(G, "internal_resolution", 1) == 0 && stub.set_scale_calls == calls);
     CHECK(pc_ui_settings_set(G, find(G, "internal_resolution"), 2) == 0);
     CHECK(!row(I, "ui_text").enabled && row(I, "ui_menus").enabled);
-    CHECK(row(D, "widescreen").enabled && !row(D, "interpolate").enabled);
+    CHECK(row(D, "view_aspect").enabled && !row(D, "interpolate").enabled);
     CHECK(find(D, "present_rate") < 0);
     CHECK(std::string(row(D, "renderer").value) == "OpenGL, software");
     pc_hw_active = 1;
@@ -408,12 +409,12 @@ static void saving()
     int saves = stub.saves;
     CHECK(!pc_ui_settings_dirty());
     // a change saves after one quiet second
-    change(D, "widescreen", 1);
+    change(D, "view_aspect", 1);
     CHECK(pc_ui_settings_dirty());
     pc_ui_settings_tick(10.0);
     pc_ui_settings_tick(10.9);
     CHECK(stub.saves == saves);
-    change(D, "widescreen", 1); // another change restarts the second
+    change(D, "view_aspect", 1); // another change restarts the second
     pc_ui_settings_tick(10.95);
     pc_ui_settings_tick(11.5);
     CHECK(stub.saves == saves);
@@ -627,7 +628,7 @@ static void json()
     int n = pc_ui_settings_json(D, buf, sizeof buf);
     CHECK(n > 0 && n < (int)sizeof buf);
     CHECK(std::strstr(buf, "{\"page\":\"display\",\"title\":\"Display\""));
-    CHECK(std::strstr(buf, "\"id\":\"widescreen\",\"label\":\"Widescreen 16:9\",\"kind\":\"toggle\""));
+    CHECK(std::strstr(buf, "\"id\":\"view_aspect\",\"label\":\"Aspect ratio\",\"kind\":\"choice\""));
     CHECK(std::strstr(buf, "\"kind\":\"info\""));
     pc_ui_settings_json(P, buf, sizeof buf);
     CHECK((std::strstr(buf, "\"game\":true") != nullptr) == game);
@@ -667,7 +668,7 @@ static void page_model()
     unsigned gen = pc_ui_settings_generation();
     const pc_option_row_def rows[] = {
         {PC_OPT_HEADER, nullptr, "Picture", nullptr, 0, 0},
-        {PC_OPT_SETTING, "widescreen", "Wide", nullptr, 0, 0},
+        {PC_OPT_SETTING, "view_aspect", "Wide", nullptr, 0, 0},
         {PC_OPT_SETTING, "plugin:me.test/speed", nullptr, nullptr, 0, 0},
         {PC_OPT_NOTE, nullptr, "Restart to apply.", nullptr, 0, 0},
         {PC_OPT_ACTION, "settings.save", nullptr, nullptr, 0, 0},
@@ -686,9 +687,10 @@ static void page_model()
     pc_ui_setting_row r;
     CHECK(pc_ui_settings_row(t, 0, &r) && r.kind == PC_UI_SET_HEADER && !r.enabled);
     // a catalog setting on another page: the same row, its own label here
-    CHECK(pc_ui_settings_row(t, 1, &r) && !std::strcmp(r.id, "widescreen") && !std::strcmp(r.label, "Wide"));
-    CHECK(pc_ui_settings_change(t, 1, 1) == 1 && pc_gte_widescreen == 1 && value(D, "widescreen") == "On");
-    CHECK(pc_ui_settings_change(t, 1, 1) == 1 && pc_gte_widescreen == 0);
+    CHECK(pc_ui_settings_row(t, 1, &r) && !std::strcmp(r.id, "view_aspect") && !std::strcmp(r.label, "Wide"));
+    pc_view_mode = 0;
+    CHECK(pc_ui_settings_change(t, 1, 1) == 1 && pc_view_mode == 1 && value(D, "view_aspect") == "16:9");
+    CHECK(pc_ui_settings_change(t, 1, -1) == 1 && pc_view_mode == 0);
     // the provider's row
     CHECK(pc_ui_settings_row(t, 2, &r) && r.kind == PC_UI_SET_SLIDER && !std::strcmp(r.value, "2"));
     CHECK(pc_ui_settings_change(t, 2, 1) == 1 && speed == 3 && pc_ui_settings_set(t, 2, 20) == 1 && speed == 10);
@@ -701,10 +703,10 @@ static void page_model()
     pc_ui_settings_flush();
     CHECK(pc_ui_settings_row(t, 4, &r) && r.kind == PC_UI_SET_ACTION && !r.enabled && !std::strcmp(r.label, "Save now"));
     CHECK(pc_ui_settings_activate(t, 4) == 0);
-    pc_ui_settings_change(D, find(D, "widescreen"), 1);
+    pc_ui_settings_change(D, find(D, "view_aspect"), 1);
     int saves = stub.saves;
     CHECK(pc_ui_settings_row(t, 4, &r) && r.enabled && pc_ui_settings_activate(t, 4) == 1 && stub.saves == saves + 1);
-    pc_ui_settings_change(D, find(D, "widescreen"), 1);
+    pc_ui_settings_change(D, find(D, "view_aspect"), 1);
     pc_ui_settings_flush();
     // a link: the page it opens
     CHECK(pc_ui_settings_row(t, 5, &r) && r.kind == PC_UI_SET_LINK && !std::strcmp(r.value, "Display"));

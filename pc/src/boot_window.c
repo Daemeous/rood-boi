@@ -129,10 +129,10 @@ void pc_window_init(int enabled, int run_fast)
         /* Settings normally load from the graphical overlay. The loader
          * itself is CPU-only (hardware scale changes guard pc_hw_active). */
         extern void pc_settings_load(void);
-        extern int pc_gte_widescreen;
+        extern void pc_view_set_env(const char*);
         const char* widescreen = getenv("ROOD_WIDESCREEN");
         if (widescreen)
-            pc_gte_widescreen = *widescreen == '1';
+            pc_view_set_env(widescreen);
         pc_settings_load();
         extern void pc_hw_init(void);
         pc_hw_init(); /* (the renderer's texture memory alone: gpu_hw.c pc_hw_store) */

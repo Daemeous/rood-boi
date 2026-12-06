@@ -31,6 +31,7 @@
 // styles and element tables belong to the plugin's load: an unload drops them; held
 // moments belong to the host (hud_elements.cpp) and survive a reload.
 #include <time.h>
+#include "view.h"
 #include "rl_internal.h"
 #include "hud/hud_internal.h"
 #include "classic/classic_parity.h"
@@ -2895,6 +2896,15 @@ void draw_phase(lua_State* L)
     job.ok = true;
 }
 
+// rood.hud.view(): how many 4:3-screen pixels the view shows beyond each side of the 4:3 screen (0 at 4:3, 53 at 16:9): where a
+// classic row anchored to an edge lands (view.h).
+extern "C" int pc_view_n(void) __attribute__((weak)); // (the lua probe links without the view)
+int api_view(lua_State* L)
+{
+    lua_pushinteger(L, &pc_view_n ? pc_view_half_extra(pc_view_n()) : 0);
+    return 1;
+}
+
 void drop_hud(Plugin* p)
 {
     for (int i = 0; i < 8; ++i)
@@ -2940,6 +2950,7 @@ void open_hud(lua_State* L, Plugin* p)
     set_cfunction(L, -1, "honoured", api_honoured);
     set_cfunction(L, -1, "look", api_look);
     set_cfunction(L, -1, "typography", api_typography);
+    set_cfunction(L, -1, "view", api_view);
     lock_table(L);
     lua_setfield(L, -2, "hud");
     lua_newtable(L);

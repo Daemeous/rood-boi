@@ -7,7 +7,7 @@ rood.menu.page{ id = "tweaks", title = "Tweaks", help = "A test page.", rows = {
   { define = "fast", kind = "toggle", default = false, label = "Fast" },
   { define = "speed", type = "integer", min = 1, max = 5, default = 2, label = "Speed" },
   { define = "mode", kind = "choice", options = { "calm", "loud" }, default = "calm", label = "Mode" },
-  "widescreen",
+  "view_aspect",
   { help = "Changes apply at once." },
   { action = "clear", label = "Clear" },
   { action = "settings.save" },

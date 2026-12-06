@@ -14,7 +14,7 @@
 #include <vector>
 
 extern "C" {
-extern int pc_gl_filter, pc_gl_aspect, pc_gte_widescreen, pc_hw_perspective, pc_hw_subpixel,
+extern int pc_gl_filter, pc_gl_aspect, pc_hw_perspective, pc_hw_subpixel,
     pc_hw_interpolate, pc_hw_texture_filter, pc_hw_scale, pc_hw_scale_setting, pc_hw_scale_hold, pc_interp_skeleton, pc_interp_holds, pc_interp_uv,
     pc_present_rate, pc_present_pacing, pc_render_thread;
 int pc_hw_set_scale(int scale);
@@ -288,6 +288,7 @@ float pc_ui_menu_opacity = 0.94f;
 int pc_ui_menu_tint;                         /* PC_UI_TINT_* */
 int pc_ui_menu_tint_custom[3] = { 8, 7, 7 }; /* Custom's colour, 0..31 per channel */
 }
+#include "view.h"
 #include "camera_stick.h" /* the right-stick camera (camera_stick_*) */
 #include "editor_overlays.h"
 #include "gameplay_walls.h" /* gameplay_walls original | smart, gameplay_walls_ghost, _opacity, _radius */
@@ -381,7 +382,8 @@ const Entry entries[] = {
     I("filter", pc_gl_filter),
     I("movie_filter", pc_movie_filter),
     I("aspect", pc_gl_aspect),
-    I("widescreen", pc_gte_widescreen),
+    F("view_aspect_min", pc_view_aspect_min), /* the picture is never narrower than this shape (4:3 or more; bars below it) */
+    F("view_aspect_max", pc_view_aspect_max), /* ... nor wider (a wider window shows bars at the sides) */
     I("perspective_textures", pc_hw_perspective),
     I("subpixel", pc_hw_subpixel),
     I("interpolate", pc_hw_interpolate),
@@ -840,6 +842,15 @@ int apply_line(const char* line, int* scale, bool now)
             pc_ui_phases = n <= 0 ? 0 : n < 2 ? 2 : n > 16 ? 16 : n;
         return 1;
     }
+    if (!strcmp(key, "view_aspect") || !strcmp(key, "widescreen")) { /* 4:3 | 16:9 | auto | W:H | a number; the old widescreen 0 | 1 is 4:3 | 16:9 */
+        char name[40] = "";
+        sscanf(rest, "%39s", name);
+        if (!strcmp(key, "widescreen") && (name[0] == '0' || name[0] == '1') && !name[1])
+            pc_view_set_env(name);
+        else if (!pc_view_parse(name))
+            fprintf(stderr, "[settings] %s: expected 4:3, 16:9, auto or a ratio such as 21:9\n", key);
+        return 1;
+    }
     if (!strcmp(key, "gameplay_walls")) { /* original | smart (or 0 / 1) */
         char name[32] = "";
         sscanf(rest, "%31s", name);
@@ -1181,6 +1192,11 @@ extern "C" void pc_settings_write(FILE* f)
     fprintf(f, "load_screen %s\nload_screen_delay %g\nload_frames %d\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay, pc_load_frames);
     fprintf(f, "interp_ui %d\ninterp_ui_hud %d\ninterp_ui_menus %d\ninterp_ui_text %d\ninterp_ui_map %d\ninterp_ui_fades %d\nui_phases %d\n", pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text, pc_interp_ui_map, pc_interp_ui_fades, pc_ui_phases);
     fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");
+    {
+        char view[40];
+        pc_view_text(view, sizeof view);
+        fprintf(f, "view_aspect %s\n", view);
+    }
     fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls ? "smart" : "original");
     pc_occlusion_settings_write(f);
     fprintf(f, "gim_text_fill %s\n", *pc_gim_text_fill ? pc_gim_text_fill : "-");

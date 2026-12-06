@@ -60,7 +60,7 @@ int pc_studio_hide_bodies;
 void pc_hw_detail_view(int on) __attribute__((weak));
 void pc_settings_env_override(const char* key) __attribute__((weak));
 extern float pc_gi_resolution __attribute__((weak));
-extern int pc_gte_widescreen __attribute__((weak));
+extern "C" int pc_view_mode __attribute__((weak)); // view.c
 extern int pc_shadow_samples __attribute__((weak));
 extern float pc_stage_crease;
 extern "C" int pc_studio_edges; // gl_present.c
@@ -3498,12 +3498,11 @@ static void app_screen()
 {
     ImGuiIO& io = ImGui::GetIO();
     const float W = io.DisplaySize.x, H = io.DisplaySize.y, unit = ImGui::GetFontSize();
-    if (&pc_gte_widescreen && flag("render.widescreen") && !getenv("ROOD_WIDESCREEN") && H > 0) { // the picture is the window's shape (16:9 or 4:3), not bars
-        int wide = W / H > 1.5f ? 1 : 0;
-        if (pc_gte_widescreen != wide) {
-            pc_gte_widescreen = wide;
+    if (&pc_view_mode && flag("render.widescreen") && !getenv("ROOD_WIDESCREEN") && H > 0) { // the picture is the window's shape, not bars
+        if (pc_view_mode != 2) {
+            pc_view_mode = 2; // auto
             if (pc_settings_env_override)
-                pc_settings_env_override("widescreen"); // (not saved as the user's)
+                pc_settings_env_override("view_aspect"); // (not saved as the user's)
         }
     }
     // the side columns: widths (font units), min and max, and whether each is shown are data (studio.json `app`, the user's choices remembered in
