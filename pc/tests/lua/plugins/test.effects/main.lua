@@ -17,6 +17,14 @@ function M.ring(x, y, z, r)
   })
 end
 
-function M.remove() rood.effects.remove("ring") end
+-- A plain (untextured) square standing over the position, drawn as a list of one quad.
+function M.quad(x, y, z, r)
+  return rood.effects.quads("quad", {
+    quads = { { points = { { x - r, y - 600, z }, { x + r, y - 600, z }, { x - r, y - 100, z }, { x + r, y - 100, z } }, rgb = 0xFF40C0 } },
+    tpage = 0, clut = 0, textured = false,
+  })
+end
+
+function M.remove() rood.effects.remove("ring") rood.effects.remove("quad") end
 
 return M

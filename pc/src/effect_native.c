@@ -515,12 +515,9 @@ void pc_particles_native_node(int tiles, const int* page_clut, const int* rgb, c
  * a marker per node at its bucket (linked after the node's packets: drawn
  * before them, so it covers them). `packet` is the free packet space;
  * returns it past the markers. */
-extern unsigned* vs_effects_primLuaFlush(unsigned* packet, unsigned* ot) __attribute__((weak)); /* effect_particles.c */
 unsigned* pc_particles_native_end(unsigned* packet, unsigned* ot)
 {
     uint32_t list = 0;
-    if (&vs_effects_primLuaFlush)
-        packet = vs_effects_primLuaFlush(packet, ot); /* (rood.effects: the plugins' retained primitives) */
     if (collecting && node_count) {
         render_camera camera;
         if (pc_native_camera(&camera)) {
@@ -723,7 +720,7 @@ int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsign
                         q->rgb[k][a] = (uint8_t)(shade < 0.0f ? 0.0f : shade > 255.0f ? 255.0f : shade);
                     }
                 }
-                q->code = p->flat ? 0x2e : 0x3e; /* POLY_FT4 / POLY_GT4, semi-transparent */
+                q->code = (uint8_t)((p->plain ? (p->flat ? 0x28 : 0x38) : (p->flat ? 0x2c : 0x3c)) | 2); /* POLY_F4 / G4 / FT4 / GT4, semi-transparent */
                 q->tpage = (unsigned short)p->tpage, q->clut = (unsigned short)p->clut;
                 q->flags = RENDER_POLY_QUAD | RENDER_POLY_DOUBLE_SIDED;
                 cell_entry[r * ncols + c] = (uint32_t)instance << 16 | (uint32_t)n;

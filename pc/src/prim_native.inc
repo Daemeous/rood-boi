@@ -29,7 +29,7 @@ enum { PRIM_PATCH = 1, PRIM_POLYS = 2 };
 
 typedef struct {
     unsigned short rows, cols, ncols; /* points; the cells of a row (cols - 1, or cols when wrapped) */
-    unsigned char wrap, transposed, flat, pad;
+    unsigned char wrap, transposed, flat, plain;
     unsigned short tpage, clut;
     int depth_add, depth_mode, near_clip, point; /* point: the first of its points in the pool */
     unsigned native_list; /* the effects list that holds its cells as world-space polygons (`native`: they are drawn from it; else from the points below) */
@@ -91,6 +91,7 @@ static int prim_patch_depth(const prim_patch_rec* p, int cell, int* out);
 /* One patch as one item and one marker; 0 when the frame cannot hold it. `ot` is the table the cells are placed in (NULL: none). */
 int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor)
 {
+    NOTE_SITE();
     if (p->rows < 2 || p->rows > PRIM_ROWS || p->cols < 2 || p->cols > PRIM_COLS)
         return 0;
     int n = p->rows * p->cols, ncols = p->cols - 1 + (p->wrap != 0), cells = (p->rows - 1) * ncols;
@@ -105,7 +106,7 @@ int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor)
     prim_patch_rec* r = &prim_now.patch[prim_now.patches];
     memset(r, 0, sizeof *r);
     r->rows = (unsigned short)p->rows, r->cols = (unsigned short)p->cols, r->ncols = (unsigned short)ncols;
-    r->wrap = (unsigned char)(p->wrap != 0), r->transposed = (unsigned char)(p->transposed != 0), r->flat = (unsigned char)(p->flat != 0);
+    r->wrap = (unsigned char)(p->wrap != 0), r->transposed = (unsigned char)(p->transposed != 0), r->flat = (unsigned char)(p->flat != 0), r->plain = (unsigned char)(p->plain != 0);
     r->tpage = (unsigned short)p->tpage, r->clut = (unsigned short)p->clut;
     r->depth_add = p->depth_add, r->depth_mode = p->depth_mode, r->near_clip = p->near_clip, r->point = prim_now.points;
     for (int k = 0; k < p->rows; k++)
@@ -157,6 +158,7 @@ int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor)
 pc_item* pc_prim_stage(int kind, int verts, int flags, int depth)
 {
     static pc_item spare_cell;
+    NOTE_SITE();
     if (prim_staged >= PRIM_CELLS) {
         prim_full_note("polygons");
         memset(&spare_cell, 0, sizeof spare_cell);
@@ -278,7 +280,7 @@ static void prim_build_patch(const prim_patch_rec* p, int cell, int depth, pc_it
     int r = cell / p->ncols, c = cell % p->ncols;
     const int* sxy = prim_now.sxy + p->point;
     memset(out, 0, sizeof *out);
-    out->kind = PC_ITEM_POLY, out->verts = 4, out->flags = (unsigned short)(p->flat ? PRIM_FLAT : PRIM_SHADED), out->depth = depth;
+    out->kind = PC_ITEM_POLY, out->verts = 4, out->flags = (unsigned short)((p->flat ? PRIM_FLAT : PRIM_SHADED) & ~(p->plain ? PC_ITEM_TEXTURED : 0)), out->depth = depth;
     out->mode = p->tpage, out->clut = p->clut;
     for (int k = 0; k < 4; k++) {
         int dr = (p->transposed ? flipped : normal)[k][0], dc = (p->transposed ? flipped : normal)[k][1];
@@ -561,25 +563,19 @@ unsigned* pc_prim_lua_flush(unsigned* packet, unsigned* ot, const void* view, in
             pc_prim_patch(&p, ot, &packet);
             continue;
         }
-        for (int k = 0; k < e->count; k++) {
-            int sxy[4], z = 0;
+        for (int k = 0; k < e->count; k++) { /* a quad is a patch of one cell: flat, textured by its rectangle or plain */
+            int sxy[4], otz[4], row_rgb[2] = { 0, 0 };
+            short points[4][4];
+            unsigned char ua[1] = { e->quad_uv[k][0] }, ub[1] = { e->quad_uv[k][2] }, va[1] = { e->quad_uv[k][1] }, vb[1] = { e->quad_uv[k][3] };
             for (int j = 0; j < 4; j++) {
                 vs_gte_result r = vs_gte_run(VS_GTE_RTPS, view, e->world[k * 4 + j], 0);
-                sxy[j] = r.sxy, z += r.otz;
+                sxy[j] = r.sxy, otz[j] = r.otz;
+                points[j][0] = e->world[k * 4 + j][0], points[j][1] = e->world[k * 4 + j][1], points[j][2] = e->world[k * 4 + j][2], points[j][3] = 0;
             }
-            z /= 4;
-            if (!(z < 0x800 && near_clip < z))
-                continue;
-            pc_item* it = pc_prim_stage(PC_ITEM_POLY, 4, e->flat ? PC_ITEM_SEMI | PC_ITEM_BRACKET : PRIM_FLAT, z);
-            for (int j = 0; j < 4; j++)
-                prim_xy(it, j, sxy[j]), memcpy(it->rgb[j], e->quad_rgb[k], 3);
-            if (!e->flat) {
-                it->u[0] = it->u[2] = e->quad_uv[k][0], it->u[1] = it->u[3] = e->quad_uv[k][2];
-                it->v[0] = it->v[1] = e->quad_uv[k][1], it->v[2] = it->v[3] = e->quad_uv[k][3];
-            }
-            it->mode = (unsigned short)e->tpage, it->clut = (unsigned short)e->clut;
+            row_rgb[0] = row_rgb[1] = e->quad_rgb[k][0] | e->quad_rgb[k][1] << 8 | e->quad_rgb[k][2] << 16;
+            pc_patch p = { 2, 2, 2, sxy, otz, 0, 0, 1, row_rgb, ua, ub, va, vb, e->tpage, e->clut, 0, 0, near_clip, &points[0][0], view, e, e->flat };
+            pc_prim_patch(&p, ot, &packet);
         }
-        pc_prim_commit(ot, &packet);
     }
     return packet;
 }

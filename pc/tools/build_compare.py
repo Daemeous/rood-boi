@@ -1507,12 +1507,16 @@ def coverage(binary, sites):
         import bisect
         return symbols[bisect.bisect_right(starts, address) - 1][1]
 
-    calls = []
+    calls, staged = [], set()
     for line in subprocess.run(["objdump", "-d", "--no-show-raw-insn", binary], capture_output=True, text=True).stdout.splitlines():
-        if "call" in line and "pc_frame_poly_at" in line:
+        if "call" in line and ("pc_frame_poly_at" in line or "pc_prim_stage" in line or "pc_prim_patch" in line):
             calls.append(int(line.split(":")[0], 16))
+            if "pc_prim_stage" in line:
+                staged.add(int(line.split(":")[0], 16))
     ran = {function(a) for a in sites}
     every = {function(a) for a in calls}
+    if os.environ.get("BUILD_COMPARE_SITES"):  # (the functions the effect calls ran in, and those that did not: pc/docs/plans/2026-12-05-t24-effects.md)
+        pathlib.Path(os.environ["BUILD_COMPARE_SITES"]).write_text(json.dumps({"ran": sorted(ran), "all": sorted(every), "stage": sorted({function(a) for a in staged})}))
     plugins = lambda names: {n.split("_")[0] for n in names if n.startswith("plg")}
     return len(set(sites)), len(calls), len(ran & every), len(every), len(plugins(ran)), len(plugins(every))
 

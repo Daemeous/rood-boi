@@ -205,6 +205,15 @@ def main():
         check(ring != none, "the ring is drawn in the battle (the picture changes)")
         value("M.remove()")
         g.run(4)
+        # a list of quads is patches too: world-space, drawn through the effects list
+        quad = value(f"return M.quad({x}, {y}, {z}, 500)")
+        g.run(4)
+        info = g.call("prims")
+        quad_pic = picture("lua_quad")
+        native = info["native"]
+        check(quad is True and quad_pic != none and native >= 1, f"rood.effects.quads draws a plain quad through the effects list (placed {quad}, {native} native patches, the picture changed: {quad_pic != none}, {info})")
+        value("M.remove()")
+        g.run(4)
         gone = g.call("prims")["lua"]
         check(gone == 0, f"rood.effects.remove drops it ({gone} retained)")
         value(f"return M.ring({x}, {y}, {z}, 600)")

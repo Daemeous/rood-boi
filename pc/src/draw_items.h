@@ -187,6 +187,7 @@ typedef struct {
      * world-space polygons, from the camera it draws with (effect_native.c pc_effect_patch_native); without, from the projected points. */
     const short* vertices;
     const void *view, *owner;
+    int plain; /* untextured: the cells are flat or shaded colour, the page only names the blend mode */
 } pc_patch;
 /* The native shape of a patch (effect_native.c): the cells as world-space polygons of an effects list, which `pc_effect_patch_native` fills (its entries in the order `order` names the cells in: the order the table draws them). */
 int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsigned* list, int* first);

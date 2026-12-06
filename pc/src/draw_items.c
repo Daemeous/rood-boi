@@ -275,6 +275,18 @@ int pc_frame_table_check(const void* head)
 #define SITES 4096
 static int sites_on, sites_count, peak;
 static const void* sites[SITES];
+/* (a function's own return address: the call site of the effect that placed an item) */
+#define NOTE_SITE() \
+    do { \
+        if (sites_on) { \
+            const void* site = __builtin_return_address(0); \
+            int i_; \
+            for (i_ = 0; i_ < sites_count && sites[i_] != site; i_++) \
+                ; \
+            if (i_ == sites_count && sites_count < SITES) \
+                sites[sites_count++] = site; \
+        } \
+    } while (0)
 
 /* boot_runtime.c: one lowered packet drawn as a member of an ordering table. */
 extern void pc_draw_item_packet(void* packet);
@@ -1007,14 +1019,7 @@ pc_item* pc_frame_poly_at(int depth, int kind, int verts, int flags, unsigned* o
     it->flags = (uint8_t)flags;
     if (ot) /* (a frame of items alone has no table to place it in) */
         *cursor = pc_frame_place(index, 1, ot + depth, *cursor);
-    if (sites_on) {
-        const void* site = __builtin_return_address(0);
-        int i;
-        for (i = 0; i < sites_count && sites[i] != site; i++)
-            ;
-        if (i == sites_count && sites_count < SITES)
-            sites[sites_count++] = site;
-    }
+    NOTE_SITE();
     return it;
 }
 

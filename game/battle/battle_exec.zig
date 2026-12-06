@@ -6,12 +6,17 @@ const c = @import("c_146C");
 const sprite_item = common.sprite_item;
 
 const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
+const PrimFlush = *const fn (?*anyopaque, ?*anyopaque) callconv(.c) ?*anyopaque;
 const Anchor = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(.c) void;
 const StickMenu = *const fn (?*anyopaque, c_int, c_int, c_int) callconv(.c) c_int;
 
 /// The packet cursor (PC_CLASSIC's first and end).
 fn cursor() ?*anyopaque {
     return v.g.vs_scratch().unk0;
+}
+
+fn setCursor(end: ?*anyopaque) void {
+    psx.put(&v.g.vs_scratch().unk0, end);
 }
 
 /// The playable character's stats record (`psx_get(vs_battle_characterState->unk3C)`).
@@ -478,14 +483,18 @@ pub fn battleExec() callconv(.c) void {
                     }
                     i = 0;
                     v.g.D_800F1868().* = c.vs_effects_updateEffectRuntime();
+                    // ROOD_PC: rood.effects' retained primitives, once a frame (pc/src/effect_particles.c).
+                    if (psx.weak(PrimFlush, "vs_effects_primLuaFlush")) |flush| {
+                        setCursor(flush(psx.get(cursor()), ot + 18));
+                    }
                     // ROOD_PC: PC_CLASSIC (classic_hook.h) around the status display, which widescreen anchors to the
                     // left edge (pc/src/gpu_hw.c).
                     {
                         const first = cursor();
-                        const hud = psx.get(v.g.vs_scratch().unk0);
+                        const hud = psx.get(cursor());
                         c.vs_battle_drawBattleHud();
                         if (psx.weak(Anchor, "pc_hw_anchor_packets")) |anchor| {
-                            anchor(hud, psx.get(v.g.vs_scratch().unk0), 1);
+                            anchor(hud, psx.get(cursor()), 1);
                         }
                         if (psx.weak(Site, "pc_classic_site")) |site| site(46, null, 0, 0, first, cursor());
                     }
