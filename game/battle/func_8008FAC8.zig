@@ -36,7 +36,7 @@ pub fn func_8008FAC8() callconv(.c) void {
         const x1: c_int = psx.conv(i16, sxy1);
         const y1: c_int = psx.conv(i16, sxy1 >> 16);
 
-        const widen: c_int = if (v.g.pc_gte_widescreen().* != 0) 54 else 0;
+        const widen: c_int = psx.viewMargin();
         const y1m: c_uint = psx.conv(c_uint, @as(c_int, psx.conv(u16, y1)) -% 1);
         if (y1m >= 239 or x1 <= (0 -% widen) or x1 >= (@as(c_int, 320) +% widen) or depth <= 64 or depth >= 2048) continue;
 

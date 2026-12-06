@@ -3,6 +3,7 @@
 // (a mailbox MENU5 empties at its own input point, 4D8.c _pcApply), the
 // rail's cosmetic scroll and the JSON (RPC ui_menu "map"). Drawing is
 // ui_map_draw.cpp.
+#include "view.h"
 #include "ui/map_frame.h"
 #include "ui/ui_shell.h"
 #include <cmath>
@@ -378,12 +379,12 @@ extern "C" void pc_ui_map_json(char* out, unsigned size)
 // labels and markers; title row 5, the area name's row 10 with its shadow
 // (to y 51) and text box 0 stay under the chrome), in layout units
 // (x = W/2 + 3 (sx - 160), y = 3 sy).
-extern "C" int pc_gte_widescreen __attribute__((weak));
+extern "C" int pc_view_n(void) __attribute__((weak)); /* (probes link this file without the view) */
 extern "C" void pc_ui_map_column_for(float W, float out[4])
 {
     out[0] = W * 0.5f - 192, out[1] = 156, out[2] = 648, out[3] = 492;
 }
 extern "C" void pc_ui_map_column(float out[4])
 {
-    pc_ui_map_column_for(&pc_gte_widescreen && pc_gte_widescreen ? 1280.0f : 960.0f, out);
+    pc_ui_map_column_for(&pc_view_n ? pc_view_logical_w(pc_view_n()) : 960.0f, out);
 }

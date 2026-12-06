@@ -4,6 +4,7 @@
  * developer overlay) drawn into a window-sized image, then copied to the
  * swapchain. Settings are gl_present.c's (pc_ph()->gl_filter, pc_post_*, ...). */
 #define _POSIX_C_SOURCE 200809L
+#include "view.h"
 #include "vk_hw.h"
 #include "frame_cost.h" /* ROOD_PERF: acquire, present and swapchain timings */
 #include "present_header.h" /* the game-owned values the presenter reads (T1 R4a) */
@@ -806,14 +807,14 @@ static void update_view(int* out_w, int* out_h)
     if (pc_ph()->gl_aspect == 0 || pc_ph()->gl_aspect == 2 || in_panel) {
         /* 4:3, or 16:9 when the GTE projects widescreen (Hor+); movie frames
          * (24-bit display) are 4:3 pictures: pillarboxed in widescreen. */
-        int wide = pc_ph()->gte_widescreen && !pc_ph()->display_movie;
-        int aw = wide ? 16 : 4, ah = wide ? 9 : 3;
-        view_h = area_w * ah / aw;
+        int vn = pc_ph()->display_movie ? 0 : pc_ph()->view_n; /* (the movie is a 4:3 picture: n 0) */
+        long long aw = 4LL * PC_VIEW_ONE, ah = 3LL * (PC_VIEW_ONE - vn);
+        view_h = (int)(area_w * ah / aw);
         if (view_h > area_h) {
             view_h = area_h;
-            view_w = area_h * aw / ah;
+            view_w = (int)(area_h * aw / ah);
         }
-        int base_w = wide ? 427 : 320;
+        int base_w = (PC_VIEW_BASE_W * PC_VIEW_ONE + (PC_VIEW_ONE - vn) - 1) / (PC_VIEW_ONE - vn);
         if (pc_ph()->gl_aspect == 2 && view_w >= base_w && view_h >= 240) {
             int n = view_w / base_w < view_h / 240 ? view_w / base_w : view_h / 240;
             view_w = base_w * n;
@@ -877,7 +878,7 @@ static void fill_present_ubo(present_ubo* u, int x, int y, int w, int h, int vie
             u->camera_translation[0] = t[0], u->camera_translation[1] = t[1], u->camera_translation[2] = t[2];
         }
         pc_ph_scene_projection(&hh, &ox, &oy);
-        u->projection[0] = hh * (pc_ph()->gte_widescreen ? 0.75f : 1.0f);
+        u->projection[0] = hh * pc_view_k(pc_ph()->view_n);
         u->projection[1] = hh;
         u->screen_offset[0] = ox, u->screen_offset[1] = oy;
     }

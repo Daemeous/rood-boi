@@ -11,6 +11,7 @@
 // by copies around two rings under the fill; fitted text shrinks to keep that
 // outline inside its box. Prompt icons: button_prompts.h's images, outlined
 // the same way (tinted copies).
+#include "view.h"
 #include "hud/hud_internal.h"
 #include "button_prompts.h"
 #include "imgui.h"
@@ -24,7 +25,6 @@
 #include <sys/stat.h>
 
 extern "C" int pc_gl_view[4];
-extern "C" int pc_gte_widescreen;
 extern "C" void pc_display_size(int* w, int* h) __attribute__((weak)); // boot_runtime.c
 
 namespace {
@@ -69,6 +69,7 @@ ImFont* font_of(const Style& st)
 struct Map {
     float vx, vy, vw, vh, gw, gh;
     bool wide;
+    float k; // the squeeze (view.h)
     Map()
     {
         vx = (float)pc_gl_view[0], vy = (float)pc_gl_view[1], vw = (float)pc_gl_view[2], vh = (float)pc_gl_view[3];
@@ -77,7 +78,7 @@ struct Map {
             pc_display_size(&w, &h);
         gw = w >= 64 && w <= 1024 ? (float)w : 320.0f;
         gh = h >= 64 && h <= 512 ? (float)h : 224.0f;
-        wide = pc_gte_widescreen != 0;
+        wide = pc_view_n() != 0, k = pc_view_k(pc_view_n());
     }
     float x(float px, int anchor) const
     {
@@ -87,14 +88,14 @@ struct Map {
             return vx + px / 320.0f * vw;
         float f = px / gw;
         if (wide)
-            f = anchor == 1 ? f * 0.75f : anchor == 2 ? 1.0f - (1.0f - f) * 0.75f : 0.5f + (f - 0.5f) * 0.75f;
+            f = anchor == 1 ? f * k : anchor == 2 ? 1.0f - (1.0f - f) * k : 0.5f + (f - 0.5f) * k;
         return vx + f * vw;
     }
     static bool square(int anchor) { return anchor == PC_HUD_ANCHOR_PICTURE || anchor == PC_HUD_ANCHOR_SCREEN; }
     float y(float py, int anchor) const { return vy + py / (square(anchor) ? 240.0f : gh) * vh; }
     // window pixels per game pixel down, and across (widescreen's 3/4 for the game's 2D)
     float down(int anchor) const { return vh / (square(anchor) ? 240.0f : gh); }
-    float across(int anchor) const { return square(anchor) ? down(anchor) : vw / gw * (wide ? 0.75f : 1.0f); }
+    float across(int anchor) const { return square(anchor) ? down(anchor) : vw / gw * k; }
 };
 
 unsigned rgba(unsigned rgb, float a)

@@ -266,7 +266,7 @@ static void weather_build_splash(const pc_item* in, pc_item* out)
  * count for its size. */
 enum { BOX_REF_N = 16384, BOX_REF_EVERY = 4, BOX_MAX = 16384 };
 #define BOX_REF_SIZE 16384.0
-extern int pc_gte_widescreen;
+#include "view.h"
 extern int pc_weather_drop_hidden(int x, int y, int z) __attribute__((weak)); /* environment.cpp: the drop is under a roof or behind a wall */
 
 static unsigned box_hash(unsigned x)
@@ -309,7 +309,7 @@ typedef void (*box_emit)(void* ctx, int i, const short pos[3], const short back[
 static int box_run(int kind, int n, double size, const weather_pool* pool, box_emit emit, void* ctx)
 {
     double eye[3], lo, span, half = size * 0.5;
-    int seen = 0, margin = pc_gte_widescreen ? 54 : 0;
+    int seen = 0, margin = pc_view_margin(pc_view_n()); /* the culling margin past the 4:3 sides (view.h) */
     box_eye(eye);
     box_column(kind, &lo, &span);
     if (kind == 1)

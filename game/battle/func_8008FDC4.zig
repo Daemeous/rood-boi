@@ -10,9 +10,9 @@ fn ordering(scratch: *v.vs_scratch_t, depth: c_int) ?*anyopaque {
     return @ptrCast(psx.at(@as([*]u32, @ptrCast(@alignCast(psx.get(scratch.unk4).?))), depth));
 }
 
-/// The widescreen margin (PC_GTE_UNNARROWED's 54 pixels each side).
+/// The view's margin beyond the 4:3 screen (PC_GTE_UNNARROWED: 54 pixels each side at 16:9).
 fn margin() c_int {
-    return if (v.g.pc_gte_widescreen().* != 0) 54 else 0;
+    return psx.viewMargin();
 }
 
 /// Projects a flake (anchored for the widescreen hook); its screen place as x low, y high in `sxy`.

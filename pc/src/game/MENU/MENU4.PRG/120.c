@@ -884,7 +884,7 @@ static void _drawLimbLeaderLine(
      * stays centre-compressed, as before (PC_ANCHOR_CENTRE inside the list's range), and its label end moves out by what the list
      * does (anchored to the edge a point lands 160 / 3 game pixels further out than compressed about the centre). */
     {
-        int pcLabelEnd = 216 + (pc_menu_edges && pc_gte_widescreen ? 160 / 3 : 0);
+        int pcLabelEnd = 216 + (pc_menu_edges ? pc_view_half_extra(pc_view_n()) : 0);
         PC_MENU_EDGE(PC_MENU_EDGE_CENTRE, {
             vs_menu_line(-1, 0xE1000000, (opaque >> 24) & 2, opaque, temp_v0, (temp_t2 << 0x10) | pcLabelEnd);
             vs_menu_line(-1, 0xE1000000, (opaque >> 24) & 2, opaque, xy, temp_v0);

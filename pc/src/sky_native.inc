@@ -1,3 +1,4 @@
+#include "view.h"
 /* The sky (T24, pc/docs/plans/2026-12-05-t24-effects.md): included by draw_items.c, after lower() and draw_one().
  *
  * The game says which sky the room shows and what drives it: the gradient sphere's five ring colours and the camera's rotation, the flat
@@ -101,8 +102,8 @@ int pc_sky_sphere(const int colour[5], const void* view)
     sky_now.view = *(const vs_gte_view*)view;
     if (pc_live_camera_active && pc_live_camera_active()) /* (the sphere is about the eye: the free camera's view matrix is built from its own, which would offset the sky) */
         sky_now.view.t[0] = sky_now.view.t[1] = sky_now.view.t[2] = 0;
-    sky_now.widescreen = pc_gte_widescreen;
-    if (pc_gte_widescreen)
+    sky_now.widescreen = pc_view_n();
+    if (sky_now.widescreen)
         pc_frame_anchor(pc_frame_count() - 1, pc_frame_count(), PC_ANCHOR_SCENE);
     return 1;
 }
@@ -126,7 +127,7 @@ int pc_sky_panorama(const void* layout, int page, int clut, int scroll_x, int sc
     memcpy(sky_now.tile, head + 3, (size_t)n * sizeof sky_now.tile[0]);
     sky_now.page = page, sky_now.clut = clut, sky_now.scroll[0] = scroll_x, sky_now.scroll[1] = scroll_y;
     sky_now.roll[0] = roll_cos, sky_now.roll[1] = roll_sin;
-    sky_now.widescreen = pc_gte_widescreen;
+    sky_now.widescreen = pc_view_n();
     pc_frame_anchor(pc_frame_count() - 1, pc_frame_count(), PC_ANCHOR_SCENE);
     return 1;
 }
@@ -137,7 +138,7 @@ int pc_sky_panorama(const void* layout, int page, int clut, int scroll_x, int sc
  * view as shaded items. In creation order: they draw last first, as the game's run did. */
 static int sky_build_sphere(const pc_sky_state* s, pc_item* out, int max)
 {
-    int xyz[SKY_DOME_VERTS][4], count = 0, margin = s->widescreen ? 54 : 0;
+    int xyz[SKY_DOME_VERTS][4], count = 0, margin = pc_view_margin(s->widescreen);
     if (!dome.tried)
         sky_dome_load();
     for (int i = 0; i < dome.verts; i++) {
@@ -196,7 +197,7 @@ static int sky_build_panorama(const pc_sky_state* s, pc_item* out, int max)
 {
     int count = 0;
     int c = s->roll[0], n = s->roll[1], step_c = c * 32, step_s = n * 32;
-    int wide = s->widescreen ? 54 : 0;
+    int wide = pc_view_margin(s->widescreen);
     for (int row = 0; row < s->rows * 32; row += 32) {
         int y = row - s->scroll[1];
         for (int col = 0; col < 1024; col += 32) {

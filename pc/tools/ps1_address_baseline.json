@@ -24,6 +24,7 @@
  "stale_area": 0,
  "renderer_symbol": 16,
  "vram_reader": 0,
+ "display_4x3": 361,
  "vram_readback": 10,
  "tool_address_read": 0
 }

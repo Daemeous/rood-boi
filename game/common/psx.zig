@@ -120,6 +120,13 @@ pub fn GlobalMany(comptime T: type, comptime name: []const u8) type {
     };
 }
 
+/// The viewport record's culling margin (pc/src/view.h): the pixels the view shows beyond each side of the 4:3 screen; 0 at 4:3.
+pub inline fn viewMargin() c_int {
+    const Margin = *const fn () callconv(.c) c_int;
+    if (weak(Margin, "pc_view_margin_now")) |margin| return margin();
+    return 0;
+}
+
 /// A host hook the C declares `__attribute__((weak))` and tests for null
 /// (PORTING.md §12): the address is laundered through a register so the
 /// test is not folded to "present". Not through memory: a frame that lives

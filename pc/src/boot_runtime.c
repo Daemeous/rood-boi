@@ -168,14 +168,14 @@ extern int pc_gte_projected_depth(int, int, int*);
 extern void pc_hw_set_depth(const int*);
 extern void pc_hw_set_precise(const float*);
 extern void pc_hw_set_flipped_uv(const int*, const int*);
-extern int pc_gte_widescreen __attribute__((weak));
+extern int pc_view_n(void) __attribute__((weak));
 extern void pc_hw_set_narrowed(void) __attribute__((weak));
 /* Widescreen: whether every vertex was projected (narrowed) this frame (the GTE
  * records projections in widescreen only). */
 static int ot_front; /* (below: the packet being drawn is linked in front of the scene's slots) */
 static int narrowed_2d(const int (*xy)[2], int count)
 {
-    if (!&pc_gte_widescreen || !pc_gte_widescreen || !pc_hw_set_narrowed || ot_front)
+    if (!&pc_view_n || !pc_view_n() || !pc_hw_set_narrowed || ot_front)
         return 0;
     for (int i = 0; i < count; ++i) {
         int found = pc_gte_projected(xy[i][0], xy[i][1]);

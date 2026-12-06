@@ -1,6 +1,7 @@
 // The port's particle system (particles.h, particles_internal.h; pc/docs/Particles.md):
 // the room's emitters (lighting items, their assets resolved), the frame the
 // renderers draw, OpenGL's CPU path, RPC particles.
+#include "view.h"
 #include "present_header.h"
 #include "particles.h"
 #include "particles_internal.h"
@@ -32,7 +33,6 @@ extern "C" {
 unsigned pc_vsync_count(void) __attribute__((weak)); /* game time */
 int pc_gi_trace_cpu(const float o[3], const float d[3], float tmax, float* t_out, float centre[3]) __attribute__((weak));
 int pc_gi_scene_cpu(void) __attribute__((weak)); /* ptgi.c: OpenGL's traced scene, built when GI has not */
-extern int pc_gte_widescreen;
 extern int pc_vk_active __attribute__((weak));
 extern int pc_gl_view[4] __attribute__((weak));
 void pc_lights_mark_dirty(void);
@@ -285,7 +285,7 @@ bool gather(Frame& f, int w, int h)
             g.rotation[row][k] = r[row][k];
         g.rotation[row][3] = tr[row];
     }
-    g.projection[0] = hh * (pc_gte_widescreen ? 0.75f : 1.0f), g.projection[1] = hh, g.projection[2] = ox, g.projection[3] = oy;
+    g.projection[0] = hh * pc_view_k(pc_view_n()), g.projection[1] = hh, g.projection[2] = ox, g.projection[3] = oy;
     pc_env_gpu env;
     static_assert(sizeof env == sizeof g.env, "pc_particles_gpu env: pc_env_gpu");
     pc_env_gpu_get(&env);

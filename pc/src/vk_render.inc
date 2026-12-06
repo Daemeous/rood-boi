@@ -471,7 +471,7 @@ static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* lis
     u->relief_fade[0] = pc_relief_aniso < 0 ? 0 : pc_relief_aniso, u->relief_fade[1] = pc_relief_footprint < 0 ? 0 : pc_relief_footprint;
     u->window = target->window;
     u->mask_set = target->mask_set;
-    float hx = cam->h * (list->camera.widescreen ? 0.75f : 1.0f);
+    float hx = cam->h * pc_view_k(list->camera.widescreen);
     u->projection[0] = hx, u->projection[1] = cam->h;
     u->projection[2] = cam->ofx + (float)target->ox, u->projection[3] = cam->ofy + (float)target->oy;
     for (int a = 0; a < 3; a++) {

@@ -17,6 +17,7 @@
  * Needs OpenGL 4.3 compute (pc_gl_compute); the game view simply has no
  * indirect light without it. */
 #define _POSIX_C_SOURCE 200809L
+#include "view.h"
 #include "tex_provider.h"
 #include "vk_hooks.h" /* pc_tex_resource_for */
 #include "present_header.h" /* the present frame header: the Vulkan GI code reads its settings there (T1 R4b) */
@@ -44,7 +45,6 @@ extern GLuint pc_hw_native_texture(void);
 extern GLuint pc_hw_depth_texture(void);
 extern void pc_hw_gbuffer(GLuint* normal, GLuint* albedo);
 extern int pc_hw_scale;
-extern int pc_gte_widescreen;
 extern int pc_lights_world(float position[][4], float color[][4], float direction[][4], float extent_right[][4],
     float extent_up[][4], int shadows[], int max);
 extern int pc_lights_enabled;
@@ -2057,7 +2057,7 @@ GLuint pc_gi_update(int x, int y, int w, int h)
     cadence_since = 0;
     ++cadence_traced;
     cadence_mark(1);
-    float hx = hh * (pc_gte_widescreen ? 0.75f : 1.0f);
+    float hx = hh * pc_view_k(pc_view_n());
     GLuint normal, albedo;
     pc_hw_gbuffer(&normal, &albedo);
     /* Surfaces from the G-buffer. */
@@ -2153,7 +2153,7 @@ int pc_gi_probe_world(const float p[3], float out[8], float uv[2])
         v[i] = r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2] + t[i];
     if (v[2] < 1.0f)
         return 0;
-    float hx = hh * (pc_gte_widescreen ? 0.75f : 1.0f);
+    float hx = hh * pc_view_k(pc_view_n());
     uv[0] = (ox + hx * v[0] / v[2]) / (float)gi_display_size[0];
     uv[1] = (oy + hh * v[1] / v[2]) / (float)gi_display_size[1];
     return pc_gi_probe(uv[0], uv[1], out);

@@ -19,6 +19,7 @@
 // The HUD layer (pc/src/hud): each presented frame the prompt shows is a
 // "travel" element (pc_fast_travel_prompt_hud, before the HUD pass); while a
 // plugin's claim on it is honoured the claim draws it and this does not.
+#include "view.h"
 #include "button_prompts.h"
 #include "fast_travel.h"
 #include "hud/hud.h"
@@ -38,7 +39,6 @@ extern "C" int pc_fast_travel_prompt_backdrop __attribute__((weak));
 extern "C" float pc_fast_travel_prompt_stroke __attribute__((weak));
 extern "C" int pc_ui_menus; // project_settings.cpp
 extern "C" int pc_gl_view[4];
-extern "C" int pc_gte_widescreen;
 extern "C" int pc_hud_record(const pc_hud_fields* f) __attribute__((weak)); // hud_elements.cpp
 
 namespace {
@@ -128,7 +128,7 @@ extern "C" void pc_fast_travel_prompt_fields(pc_hud_fields* f)
     f->anchor = PC_HUD_ANCHOR_PICTURE;
     f->glyph = PC_PROMPT_TRAVEL;
     // (the menus' layout: 1280 or 960 x 720 fitted into the picture)
-    float W = pc_gte_widescreen ? 1280.0f : 960.0f;
+    float W = pc_view_logical_w(pc_view_n());
     f->unit = pc_gl_view[2] > 0 && pc_gl_view[3] > 0
         ? std::fmin(pc_gl_view[2] / W, pc_gl_view[3] / 720.0f) * 240.0f / (float)pc_gl_view[3]
         : 1.0f / 3.0f;
@@ -173,7 +173,7 @@ extern "C" void pc_fast_travel_prompt_draw(void)
     // the menus' layout units (1280 or 960 x 720 fitted into the picture)
     Frame f;
     f.dl = ImGui::GetForegroundDrawList();
-    f.W = pc_gte_widescreen ? 1280.0f : 960.0f;
+    f.W = pc_view_logical_w(pc_view_n());
     f.k = std::fmin(pc_gl_view[2] / f.W, pc_gl_view[3] / 720.0f);
     f.ox = f.oy = 0;
     float s = pc_qol_fast_travel_prompt_scale > 0.1f ? pc_qol_fast_travel_prompt_scale : 0.1f;

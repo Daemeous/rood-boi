@@ -19,6 +19,8 @@ GTE_THREAD GTERegisters* gte_cur = 0;
  * their screen positions up in this short-lived log. */
 extern "C" {
 int pc_gte_widescreen;
+/* The viewport record's narrowing, in millionths (pc/src/view.h): 0 is 4:3, 250000 is 16:9 (X squeezed to 3/4). */
+int pc_view_n(void);
 /* Set while the game projects a point it places 2D at (labels and icons over
  * characters, pc/src/widescreen.h): those projections are not narrowed (the
  * renderer compresses that 2D like the rest). ROOD_WIDESCREEN_LAYOUT=0
@@ -27,7 +29,7 @@ int pc_gte_anchored;
 extern int pc_widescreen_layout __attribute__((weak));
 static int rood_narrow(void)
 {
-	return pc_gte_widescreen && !(pc_gte_anchored > 0 && (!&pc_widescreen_layout || pc_widescreen_layout != 0));
+	return pc_view_n() && !(pc_gte_anchored > 0 && (!&pc_widescreen_layout || pc_widescreen_layout != 0));
 }
 /* The screen's centre in GTE X (pc_display_env: half the display width).
  * Narrowing is about it, not about OFX: a projection centred elsewhere (the
@@ -49,10 +51,11 @@ extern "C" int rood_screen_ofx(void); /* the game's screen record (pc/src/gte_va
 float pc_gte_view_ofx(void)
 {
 	float ofx = (float)rood_screen_ofx() / 65536.0f;
-	if (!pc_gte_widescreen)
+	int n = pc_view_n();
+	if (!n)
 		return ofx;
 	float c = (float)rood_centre16() / 65536.0f;
-	return c + (ofx - c) * 0.75f;
+	return c + (ofx - c) * ((float)(1000000 - n) / 1000000.0f);
 }
 /* 256K slots, probed sixteen deep (a room re-projects each shared vertex for
  * every polygon using it, so a frame logs many entries per pixel; a shallower
@@ -78,7 +81,7 @@ static int rood_fresh(unsigned slot)
 static void rood_record_projection(int sx, int sy, int sz)
 {
 	/* (The renderer leaves projected 2D packets uncompressed in widescreen: gpu_hw.c pc_hw_set_narrowed.) */
-	if (!pc_gte_widescreen)
+	if (!pc_view_n())
 		return;
 	unsigned key = ((unsigned)sx & 0xffff) | ((unsigned)sy << 16);
 	unsigned slot = (key * 2654435761u) >> ROOD_SLOT_SHIFT;
@@ -114,11 +117,12 @@ static void rood_record_projection(int sx, int sy, int sz)
  * for 2D placed at a projected point (pc/src/widescreen.h). */
 int pc_gte_unnarrow_x(int sx)
 {
-	if (!pc_gte_widescreen || (&pc_widescreen_layout && pc_widescreen_layout == 0))
+	long long n = pc_view_n(), k = 1000000 - n;
+	if (!n || (&pc_widescreen_layout && pc_widescreen_layout == 0))
 		return sx;
 	int c = (int)(rood_centre16() >> 16);
-	int d = sx - c;
-	return c + (d >= 0 ? (d * 4 + 1) / 3 : -((-d * 4 + 1) / 3));
+	long long d = sx - c;
+	return c + (int)(d >= 0 ? (d * 1000000 + k / 3) / k : -((-d * 1000000 + k / 3) / k));
 }
 /* Advance once per drawn ordering table. */
 void pc_gte_new_generation(void)
@@ -544,7 +548,7 @@ int GTE_RotTransPers(int idx, int lm)
 		long long sx = (long long)C2_OFX + (long long)C2_IR1 * h_over_sz3;
 		if (rood_narrow()) {
 			long long c = rood_centre16();
-			sx = c + (sx - c) * 3 / 4; /* ROOD: 16:9 Hor+ */
+			sx = c + (sx - c) * (1000000 - pc_view_n()) / 1000000; /* ROOD: Hor+ (view.h; 3/4 at 16:9) */
 		}
 		C2_SX2 = Lm_G1(F(sx) >> 16);
 		rood_last_sxf = (float)((double)sx / 65536.0); /* ROOD: the unrounded screen position (the registers keep the whole pixel) */

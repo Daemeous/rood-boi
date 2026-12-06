@@ -5,6 +5,7 @@
 // typography (ui_text's labels style), outlined, no plate, centred at the top of the picture below
 // the HP and MP row (the game's own HUD keeps the top left), fading out at the end of its life. With the classic look it is not offered to claims (there is no game hook to
 // draw it in the classic flavour): this draws it. Called from dev_overlay.cpp's frame.
+#include "view.h"
 #include "hud/hud.h"
 #include "ui/ui_draw_internal.h"
 #include "ui_text.h"
@@ -15,7 +16,6 @@
 extern "C" int pc_savestate_notice(char* text, int size, int* slot, int* age, int* life) __attribute__((weak));
 extern "C" int pc_ui_menus; // project_settings.cpp
 extern "C" int pc_gl_view[4];
-extern "C" int pc_gte_widescreen;
 
 namespace {
 using namespace uidraw;
@@ -44,7 +44,7 @@ extern "C" void pc_savestate_notice_fields(pc_hud_fields* f)
     f->kind = PC_HUD_NOTICE;
     f->anchor = PC_HUD_ANCHOR_PICTURE;
     f->variant = 1;
-    float W = pc_gte_widescreen ? 1280.0f : 960.0f;
+    float W = pc_view_logical_w(pc_view_n());
     f->unit = pc_gl_view[2] > 0 && pc_gl_view[3] > 0
         ? std::fmin(pc_gl_view[2] / W, pc_gl_view[3] / 720.0f) * 240.0f / (float)pc_gl_view[3]
         : 1.0f / 3.0f;
@@ -86,7 +86,7 @@ extern "C" void pc_savestate_notice_draw(void)
     float stretch = labels.stretch > 0.25f ? labels.stretch : 1.0f;
     Frame f;
     f.dl = ImGui::GetForegroundDrawList();
-    f.W = pc_gte_widescreen ? 1280.0f : 960.0f;
+    f.W = pc_view_logical_w(pc_view_n());
     f.k = std::fmin(pc_gl_view[2] / f.W, pc_gl_view[3] / 720.0f);
     f.ox = pc_gl_view[0] + (pc_gl_view[2] - f.W * f.k) * 0.5f, f.oy = (float)pc_gl_view[1];
     float fade = life - age < NOTICE_FADE ? (life - age) / NOTICE_FADE : 1.0f;

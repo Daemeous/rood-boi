@@ -2,6 +2,7 @@
  * renderer are up, instead of the game: no title, no save, no room, no overlays, no game loop. A model is read from the disc by the native
  * decoders (native_model/), its texture and palette go into the emulated VRAM the way the loader's LoadImage puts them, and every frame is the
  * frame's items alone (draw_items.h, as the ending's are): one native list, drawn by the renderer. */
+#include "view.h"
 #include "asset_catalog.h"
 #include "draw_items.h"
 #include "native_model/native_model.h"
@@ -24,7 +25,6 @@ extern void pc_log(const char*);
 extern void pc_emissive_model_mesh(uint32_t mesh, uint32_t model, uint64_t key) __attribute__((weak));
 extern int pc_live_camera_active(void) __attribute__((weak));
 extern unsigned pc_presents __attribute__((weak)); /* gl_present.c: images presented */
-extern int pc_gte_widescreen;
 extern void pc_scene_room(const void* data);
 extern void pc_scene_camera(const void* view);
 extern void pc_studio_app_room(unsigned char* block, unsigned length);
@@ -301,7 +301,7 @@ static void make_camera(const view_t* v, render_camera* cam)
         cam->translation[a] = -(cam->rotation[a][0] * eye[0] + cam->rotation[a][1] * eye[1] + cam->rotation[a][2] * eye[2]);
     cam->h = 312.0f * tanf(20.0f * pi / 180) / tanf(v->fov * 0.5f * pi / 180);
     cam->ofx = 160, cam->ofy = 112;
-    cam->widescreen = pc_gte_widescreen;
+    cam->widescreen = pc_view_n();
 }
 
 /* The field's two frame buffers (vs_render_configureFieldDisplay 320 x 240): draw into one, show the other. */

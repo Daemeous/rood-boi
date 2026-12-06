@@ -3,6 +3,7 @@
 // units. The tabs, the command rows and their card, the hints and the pointer
 // are here; screens with their own layout draw in their own files
 // (ui_equip_draw.cpp, ui_ashley_draw.cpp, ui_system_draw.cpp, ui_abilities_draw.cpp, ui_magick_draw.cpp).
+#include "view.h"
 #include "ui/ui_draw_internal.h"
 #include "display_confirm.h"
 #include "quit_options.h"
@@ -18,7 +19,6 @@
 #include <sys/stat.h>
 
 extern "C" int pc_gl_view[4];
-extern "C" int pc_gte_widescreen;
 extern "C" unsigned pc_vsync_count(void) __attribute__((weak));
 // gpu_hw.c: the presented picture is the Ashley tab's model view (the presenter shows the world behind it)
 extern "C" int pc_hw_present_menu_model(void) __attribute__((weak));
@@ -536,7 +536,7 @@ extern "C" void pc_ui_draw_pointer(float x, float y, int click, int right, float
 
 extern "C" void pc_ui_draw_model_column(float out[4])
 {
-    model_column(ui::theme(), pc_gte_widescreen ? 1280.0f : 960.0f, out);
+    model_column(ui::theme(), pc_view_logical_w(pc_view_n()), out);
 }
 
 extern "C" int pc_ui_shell_wants_mouse(void)
@@ -586,7 +586,7 @@ static void draw_frame(float dt)
     load_fonts(t);
     Frame f;
     f.dl = ImGui::GetBackgroundDrawList();
-    f.W = pc_gte_widescreen ? 1280.0f : 960.0f;
+    f.W = pc_view_logical_w(pc_view_n());
     // the whole layout fits the picture (either axis may be the tighter one), centred
     f.k = std::fmin(pc_gl_view[2] / f.W, pc_gl_view[3] / 720.0f);
     f.ox = (float)pc_gl_view[0] + (pc_gl_view[2] - f.W * f.k) * 0.5f;

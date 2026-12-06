@@ -109,6 +109,19 @@ RULES = {
     # resources (tex_provider.h: pc_tex_layer, pc_tex_clut, pc_tex_colour_at, the box and palette readers). Only the provider, the renderer's own module
     # and the sync/diagnostic readers of the VRAM module itself are left out; counted so that it only falls.
     "vram_reader": re.compile(r"\b(?:pc_vram_(?:at|row|clut)|pc_tex_(?:index_at|index|colour))\s*\("),
+    # The display's 4:3 assumptions (T6, pc/docs/plans/2026-12-05-t6-display.md): the widescreen flag read where a viewport record belongs (the flag,
+    # the renderer's copies of it), the 3/4 squeeze and the 54-pixel culling margin written as numbers, the 1280-or-960 layout width and the
+    # 427-or-320 / 16-or-4 picture shapes, and the anchoring hints that patch single pieces to an edge (PC_ANCHOR_*, PC_MENU_EDGE*,
+    # PC_GTE_UNNARROWED, PC_UPLOAD_AS, the anchor calls). One viewport record (aspect, squeeze, margin, half width) carried with the frame replaces
+    # them; counted so that it only falls.
+    "display_4x3": re.compile(
+        r"\bpc_gte_widescreen(?:\(\)\.\*)?|\bgte_widescreen\b|\bhw_wide\b|\bcamera\.widescreen\b|->widescreen\b|\bsky_now\.widescreen\b"
+        r"|\bPC_WIDESCREEN_MARGIN\b|\belse 54\b|\?\s*54\s*:\s*0"
+        r"|\?\s*0\.75f\s*:\s*1\.0f|centre\)\s*\*\s*0\.75f|edge\)\s*\*\s*0\.75f|centre\s*\+\s*\([^;]*\*\s*0\.75f|\*\s*\(4\.0f\s*/\s*3\.0f\)"
+        r"|\bhh\s*\*\s*0\.75f|\bh\s*\*\s*0\.75f;"
+        r"|1280\.0f\s*:\s*960\.0f|wide\s*\?\s*427\b|\?\s*16\s*:\s*4|\?\s*9\s*:\s*3"
+        r"|\bPC_ANCHOR_[A-Z_]+|\bPC_MENU_EDGE(?:_NOW)?\s*\(|\bPC_MENU_EDGE_(?:LEFT|RIGHT|GAME)\b|\bPC_GTE_UNNARROWED\b|\bpc_gte_unnarrow_x\b"
+        r"|\bPC_UPLOAD_AS\b|\bpc_hw_anchor_packets\b|\bpc_frame_anchor\b|\bpc_menu_edge_call\b"),
     "vram_readback": re.compile(r"\b(?:pc_hw_sync(?:_store|_texture|s)?|pc_hwc_fence_sync|pc_rq_readback_apply|pc_hw_capture_read|rvram_apply|pc_hw_stale\w*|pc_hwc_stale\w*)\b"),
 }
 # Rules that count only under a path (the others count in every tree).

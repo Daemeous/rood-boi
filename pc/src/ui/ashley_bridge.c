@@ -63,6 +63,7 @@
  *           slot 1). A soft reset only forgets (the heap is the next game's).
  * Turning: the right stick (the camera stick's settings) and the shell's
  * drag; never on its own. */
+#include "../view.h"
 #include "common.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/2842C.h"
@@ -91,7 +92,6 @@ void pc_ui_ashley_model_close(void);
 void pc_ui_ashley_model_forget(void);
 
 int pc_weapon_slots_menu_can_load(void); /* weapon_slots.c: the load queue is free */
-extern int pc_gte_widescreen;            /* PsyX_GTE.cpp: 16:9 (layout 1280 wide) */
 extern int vs_field_isFieldRenderingEnabled; /* BATTLE 146C.c: the world runs (vs_field_setFieldRenderingEnabled) */
 extern MATRIX vs_render_cameraBasisMatrix; /* vs_render_buildCameraViewMatrix writes the view's rotation here too */
 extern vs_main_HeapHeader heapA; /* main.c: the game heap's free list (vs_main_allocHeap) */
@@ -707,7 +707,7 @@ void pc_ui_ashley_model_tick(int resident, int held)
 
     /* The model column's centre as a geometry offset (layout x = W/2 +
      * 3 (sx - 160), y = 3 sy); its height sets the projection distance. */
-    W = pc_gte_widescreen ? 1280.0f : 960.0f;
+    W = pc_view_logical_w(pc_view_n());
     ofx = 160.0f + (model.rect[0] + model.rect[2] * 0.5f - W * 0.5f) / LAYOUT_PER_PIXEL;
     ofy = (model.rect[1] + model.rect[3] * (0.5f - LOOK_UP * FILL)) / LAYOUT_PER_PIXEL;
     h = 512.0f * (model.rect[3] * FILL / LAYOUT_PER_PIXEL) / ASHLEY_AT_512;

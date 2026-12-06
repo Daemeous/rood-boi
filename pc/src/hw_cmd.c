@@ -35,7 +35,7 @@ extern int pc_hw_perspective, pc_hw_texture_filter, pc_hw_subpixel, pc_hw_interp
 extern void pc_hw_frame_menu_model(int);
 extern void pc_hw_set_suppress(int);
 extern void pc_hw_set_call(unsigned, float);
-extern int pc_gte_widescreen;
+#include "view.h"
 extern __thread int pc_present_inside;
 extern void pc_hw_native_marker(unsigned, int, int, const int*, unsigned, int) __attribute__((weak));
 extern void pc_hw_native_translucent(unsigned, int, int, int, int, const int*, unsigned, int) __attribute__((weak));
@@ -106,13 +106,13 @@ static unsigned char* record_raw(int type, int size)
     pc_hwc_pending += 1 + size;
     return at + 1;
 }
-/* The widescreen flag (the 16:9 Hor+ layout the renderer's drawing reads) travels in the stream: a record when it changed, ahead of the
+/* The viewport record's narrowing (view.h: the Hor+ layout the renderer's drawing reads) travels in the stream: a record when it changed, ahead of the
  * record that follows (and at each present's header fill), so the renderer never reads the game's variable. */
 void pc_hwc_sync_widescreen(void)
 {
-    if (pc_gte_widescreen == pc_hwc_mirror.widescreen || pc_present_inside || pc_rt_on_thread())
+    if (pc_present_inside || pc_rt_on_thread() || pc_view_n() == pc_hwc_mirror.widescreen)
         return; /* (inside a present the game's variable is not the stream's to read: the canary poisons it) */
-    pc_hwc_mirror.widescreen = pc_gte_widescreen;
+    pc_hwc_mirror.widescreen = pc_view_n();
     memcpy(record_raw(C_SET_WIDESCREEN, sizeof(int)), &pc_hwc_mirror.widescreen, sizeof(int));
 }
 /* The suppress flag (the game side leaves this packet out of the hardware picture: ui_bubbles) travels in the stream like the widescreen flag: a record

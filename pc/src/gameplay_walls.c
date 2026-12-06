@@ -40,6 +40,7 @@
  * editor's free camera the game's own test decides, as with
  * gameplay_walls 0. The ray-traced scene already holds every group. */
 #define _POSIX_C_SOURCE 200809L
+#include "view.h"
 #include "gameplay_walls.h"
 #include "dev_state.h"
 #include "room_editor.h"
@@ -52,7 +53,6 @@
 #include <string.h>
 
 #include "gte_value_core.h" /* vs_gte_screen_current: the projection the game set */
-extern int pc_gte_widescreen;
 extern int pc_room_group_black(const void* data, unsigned index) __attribute__((weak));
 extern const void* pc_scene_room_data(void) __attribute__((weak));
 /* scene_submit.inc (battle builds): an event script runs; the battle
@@ -297,7 +297,7 @@ static int game_camera(view_t* v)
         v->t[a] = (float)view->t[a];
     }
     v->h = (float)((unsigned)vs_gte_screen_current().h & 0xffff);
-    v->hx = v->h * (pc_gte_widescreen ? 0.75f : 1.0f);
+    v->hx = v->h * pc_view_k(pc_view_n());
     /* The grid's origin relative to the projection centre: the game's
      * frames are 320 x 240 around it (widescreen narrows hx instead). */
     v->ox = -160, v->oy = -120;

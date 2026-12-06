@@ -25,7 +25,7 @@ extern "C" {
 /* The primitive state the walk has set (what the setter records will make the renderer's), as the producer side reads it. */
 extern struct pc_hwc_mirror_t {
     int is_2d, cur_effect, poly_effect; /* the current packet's effect range (pc_hwc_set_attr), and its value at the last set_packet */
-    int widescreen, suppress; /* (widescreen: the flag the renderer last got, pc_gte_widescreen as of the last record) */
+    int widescreen, suppress; /* (widescreen: the narrowing the renderer last got, pc_view_n() as of the last record) */
     int settings[6];          /* the draw settings the renderer last got (pc_hwc_sync_settings: perspective, texture filter, subpixel, interpolate, menu studio, screen fades) */
 } pc_hwc_mirror;
 /* A triangle's treatment, decided on the producer side (gpu_hw.c pc_hw_triangle_decide): ignore it (the renderer is off), drop
@@ -52,13 +52,13 @@ extern int pc_hwc_pending; /* bytes recorded and not yet applied */
 void pc_hwc_flush(void);
 void pc_hwc_post(void); /* hand the recorded batch to the renderer without waiting for it */
 /* The first thing a hook does: apply what the walk recorded before it. */
-extern int pc_gte_widescreen;
+#include "view.h"
 extern int pc_hw_suppress;
 void pc_hwc_sync_widescreen(void);
 void pc_hwc_sync_suppress(void);
 void pc_hwc_sync_settings(void); /* a record when one of the draw settings the renderer reads changed (the header fill calls it) */
 extern int pc_render_thread;
-#define PC_HWC_SYNC() ((void)(pc_gte_widescreen != pc_hwc_mirror.widescreen ? (pc_hwc_sync_widescreen(), 0) : 0), (void)(pc_hw_suppress != pc_hwc_mirror.suppress ? (pc_hwc_sync_suppress(), 0) : 0), (void)(pc_hwc_pending || pc_render_thread >= 2 ? (pc_hwc_flush(), 0) : 0))
+#define PC_HWC_SYNC() ((void)(pc_view_n() != pc_hwc_mirror.widescreen ? (pc_hwc_sync_widescreen(), 0) : 0), (void)(pc_hw_suppress != pc_hwc_mirror.suppress ? (pc_hwc_sync_suppress(), 0) : 0), (void)(pc_hwc_pending || pc_render_thread >= 2 ? (pc_hwc_flush(), 0) : 0))
 
 void pc_hwc_frame_menu_model(int on);
 void pc_hwc_set_2d(int is_2d);
@@ -126,7 +126,7 @@ void pc_hwc_emissive_mesh_gone(uint32_t mesh);
 void pc_hwc_emissive_room_mesh(uint32_t mesh, unsigned offset, unsigned tris, unsigned quads);
 void pc_hwc_frame_room(void);
 /* uv4 may be NULL (an untextured rectangle). */
-void pc_hwc_sync_widescreen(void); /* a record when pc_gte_widescreen changed (the header fill calls it) */
+void pc_hwc_sync_widescreen(void); /* a record when the narrowing changed (the header fill calls it) */
 void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv4, const int* clip4);
 
 #ifdef __cplusplus

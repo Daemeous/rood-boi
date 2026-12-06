@@ -2,6 +2,7 @@
  * context draws the PS1 display area from a VRAM texture, aspect-correct,
  * into a resizable window. SDL loads libGL/libEGL at run time. */
 #define _POSIX_C_SOURCE 200809L
+#include "view.h"
 #include "platform.h" /* pc_replace_file */
 #include "gl_api.h"
 #include "dev_state.h"
@@ -1673,14 +1674,14 @@ static void update_view(int* out_w, int* out_h)
     if (pc_gl_aspect == 0 || pc_gl_aspect == 2 || in_panel) {
         /* 4:3, or 16:9 when the GTE projects widescreen (Hor+); movie frames
          * (24-bit display) are 4:3 pictures: pillarboxed in widescreen. */
-        int wide = pc_gte_widescreen && !pc_display_movie;
-        int aw = wide ? 16 : 4, ah = wide ? 9 : 3;
-        view_h = area_w * ah / aw;
+        int vn = pc_display_movie ? 0 : pc_view_n(); /* (the movie is a 4:3 picture: n 0) */
+        long long aw = 4LL * PC_VIEW_ONE, ah = 3LL * (PC_VIEW_ONE - vn);
+        view_h = (int)(area_w * ah / aw);
         if (view_h > area_h) {
             view_h = area_h;
-            view_w = area_h * aw / ah;
+            view_w = (int)(area_h * aw / ah);
         }
-        int base_w = wide ? 427 : 320;
+        int base_w = (PC_VIEW_BASE_W * PC_VIEW_ONE + (PC_VIEW_ONE - vn) - 1) / (PC_VIEW_ONE - vn);
         if (pc_gl_aspect == 2 && view_w >= base_w && view_h >= 240) {
             int n = view_w / base_w < view_h / 240 ? view_w / base_w : view_h / 240;
             view_w = base_w * n;
@@ -1942,7 +1943,7 @@ void pc_gl_present(const uint16_t* vram, int x, int y, int w, int h)
                         gl_UniformMatrix3fv(u_normal_to_world, 1, GL_FALSE, transpose);
                         gl_Uniform3f(u_camera_translation, t[0], t[1], t[2]);
                     }
-                    gl_Uniform3f(u_projection, h * (pc_gte_widescreen ? 0.75f : 1.0f), h, 0);
+                    gl_Uniform3f(u_projection, h * pc_view_k(pc_view_n()), h, 0);
                     gl_Uniform2f(u_screen_offset, ox, oy);
                 }
                 gl_Uniform1i(u_light_count, count);

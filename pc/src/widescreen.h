@@ -13,6 +13,7 @@
 #define ROOD_WIDESCREEN_H
 #ifdef ROOD_PC
 #include "pc/src/draw_items.h"
+#include "pc/src/view.h"
 #include "pc/src/menu_edges.h"
 extern int pc_gte_anchored; /* > 0: projections are not narrowed */
 int pc_gte_unnarrow_x(int sx); /* a narrowed screen X as the 4:3 projection gives it */
@@ -55,7 +56,8 @@ enum { PC_ANCHOR_CENTRE = 0x10, PC_ANCHOR_LEFT_EDGE = 0x11, PC_ANCHOR_RIGHT_EDGE
  * un-narrowed screen X (PC_GTE_UNNARROWED projections): 320 * (4/3 - 1) / 2
  * = 53.3 more pixels each side in widescreen, 0 otherwise. */
 extern int pc_gte_widescreen;
-#define PC_WIDESCREEN_MARGIN (pc_gte_widescreen ? 54 : 0)
+int pc_view_margin_now(void); /* view.h: the margin of the live view record */
+#define PC_WIDESCREEN_MARGIN (pc_view_margin_now())
 #define PC_GTE_UNNARROWED(statement) \
     do { \
         ++pc_gte_anchored; \

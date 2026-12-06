@@ -21,6 +21,7 @@
 #include <string.h>
 #include "render_gl.h"
 #include "gpu_attr.h"
+#include "view.h"
 extern void pc_stream_note(unsigned tag, const int* v, int n);
 #include "glow_overrides.h"
 #include "ui_upscale.h" /* 2D / UI texture magnification (MMPX) */
@@ -114,8 +115,9 @@ unsigned pc_hw_history_cut;
  * (pc_gte_widescreen); 2D primitives, which the GTE did not project, are
  * compressed here about the drawing area's centre so they keep their shape. */
 /* The renderer's copy of pc_gte_widescreen, set by the stream (hw_cmd.c C_SET_WIDESCREEN). */
-static int hw_wide;
-void pc_hw_set_widescreen(int wide) { hw_wide = wide; }
+static int hw_wide, hw_n; /* the viewport record's narrowing (view.h), as the stream gave it; hw_wide: it is not 0 */
+static float hw_k = 1.0f; /* the squeeze it makes: 3/4 at 16:9 */
+void pc_hw_set_widescreen(int n) { hw_n = n, hw_wide = n != 0, hw_k = pc_view_k(n); }
 static int primitive_2d, primitive_cover;
 /* Widescreen: untextured 2D reaching the screen's right (1) or left (-1)
  * edge (menu bars, title bars) stretches to that edge of the view from its
@@ -524,7 +526,7 @@ static int has_line_x;
 static float anchor_x(float x)
 {
     float edge = primitive_anchor == PC_ANCHOR_LEFT ? anchor_left : anchor_right;
-    return edge + (x - edge) * 0.75f;
+    return edge + (x - edge) * hw_k;
 }
 
 /* Native lists hide the packets drawn after them where those are behind
@@ -2915,8 +2917,8 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     } else if ((compress || extend) && layout_enabled() && primitive_anchor != PC_ANCHOR_SCENE && primitive_anchor != PC_ANCHOR_SLIDE) {
         /* The drawing area compressed like its contents (an extended side
          * reaches the view's edge). */
-        float left = extend < 0 ? (float)clip[0] : centre + (clip[0] - centre) * 0.75f;
-        float right = extend > 0 ? (float)(clip[0] + clip[2]) : centre + (clip[0] + clip[2] - centre) * 0.75f;
+        float left = extend < 0 ? (float)clip[0] : centre + (clip[0] - centre) * hw_k;
+        float right = extend > 0 ? (float)(clip[0] + clip[2]) : centre + (clip[0] + clip[2] - centre) * hw_k;
         area[0] = (int)floorf(left + 0.001f);
         area[1] = clip[1];
         area[2] = (int)ceilf(right - 0.001f) - area[0];
@@ -2928,11 +2930,11 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     float extend_from = 0.0f, extend_scale = 1.0f;
     if (extend > 0) {
         float right = (float)(clip[0] + clip[2]);
-        extend_from = centre + (primitive_span[0] - centre) * 0.75f;
+        extend_from = centre + (primitive_span[0] - centre) * hw_k;
         extend_scale = (right - extend_from) / (right - primitive_span[0]);
     } else if (extend < 0) {
         float left = (float)clip[0];
-        extend_from = centre + (primitive_span[1] - centre) * 0.75f;
+        extend_from = centre + (primitive_span[1] - centre) * hw_k;
         extend_scale = (extend_from - left) / (primitive_span[1] - left);
     }
     int depth[3] = { 0, 0, 0 };
@@ -3075,7 +3077,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     float h, ofx, ofy, world[9];
     int has_world = 0;
     if (depth[0] > 0 && depth[1] > 0 && depth[2] > 0 && pc_scene_game_projection(&h, &ofx, &ofy)) {
-        float view[3][3], hx = h * (hw_wide ? 0.75f : 1.0f);
+        float view[3][3], hx = h * (hw_k);
         for (int i = 0; i < 3; i++) {
             view[i][2] = (float)depth[i];
             view[i][0] = (pos[i * 2] - clip[0] - ofx) * view[i][2] / hx;
@@ -3145,11 +3147,11 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     for (int i = 0; i < 3; i++) {
         hw_vertex* v = &batch[batch_count++];
         v->x = anchored ? (has_line_x ? line_x[i] : anchor_x(pos[i * 2]))
-            : compress   ? centre + (pos[i * 2] - centre) * 0.75f
+            : compress   ? centre + (pos[i * 2] - centre) * hw_k
             : extend > 0 ? extend_from + (pos[i * 2] - primitive_span[0]) * extend_scale
             : extend < 0 ? extend_from - (primitive_span[1] - pos[i * 2]) * extend_scale
                          : pos[i * 2];
-        v->y = fill ? middle + (pos[i * 2 + 1] - middle) * (4.0f / 3.0f) : pos[i * 2 + 1];
+        v->y = fill ? middle + (pos[i * 2 + 1] - middle) * (1.0f / hw_k) : pos[i * 2 + 1];
         v->z = (float)depth[i];
         v->r = (uint8_t)rgb[i * 3];
         v->g = (uint8_t)rgb[i * 3 + 1];
@@ -4093,8 +4095,8 @@ static void screen_owner_primitive(int x0, int y0, int x1, int y1, unsigned code
         return;
     float centre = clip[0] + clip[2] * 0.5f;
     int left = clip[0], right = clip[0] + clip[2];
-    int inner_left = (int)ceilf(centre + (left - centre) * 0.75f - 0.001f);
-    int inner_right = (int)floorf(centre + (right - centre) * 0.75f + 0.001f);
+    int inner_left = (int)ceilf(centre + (left - centre) * hw_k - 0.001f);
+    int inner_right = (int)floorf(centre + (right - centre) * hw_k + 0.001f);
     screen_owner_clear_side(clip, 0, left, inner_left);
     screen_owner_clear_side(clip, 1, inner_right, right);
 }
@@ -4113,8 +4115,8 @@ static void side_paint_primitive(int x0, int y0, int x1, int y1, unsigned code, 
     if (y1 <= y0)
         return;
     float centre = clip[0] + clip[2] * 0.5f;
-    int inner_left = (int)ceilf(centre + (left - centre) * 0.75f - 0.001f);
-    int inner_right = (int)floorf(centre + (right - centre) * 0.75f + 0.001f);
+    int inner_left = (int)ceilf(centre + (left - centre) * hw_k - 0.001f);
+    int inner_right = (int)floorf(centre + (right - centre) * hw_k + 0.001f);
     int anchored = edge_anchored() && !primitive_cover;
     if (primitive_cover || primitive_narrowed || primitive_anchor == PC_ANCHOR_SCENE || primitive_anchor == PC_ANCHOR_SLIDE
         || (primitive_anchor == PC_ANCHOR_FILL && !primitive_cover)) {
@@ -6083,7 +6085,7 @@ static void finish_recording(recording* rec)
     pc_hw_stats.valid += rec->valid;
     if (!recording_camera(rec, rec->r, rec->t, &rec->h, &rec->ofx, &rec->ofy))
         rec->valid = 0;
-    rec->widescreen = hw_wide;
+    rec->widescreen = hw_n;
     for (int k = 0; k < rec->slot_used_count; k++)
         rec->slots[rec->slot_used[k]] = 0;
     rec->slot_used_count = 0;
@@ -6322,7 +6324,7 @@ static void present_shift(const pc_present_path* p, const recording* b, float t,
 {
     shift[0] = shift[1] = 0;
     if (p->has_world) {
-        float hx = b->h * (b->widescreen ? 0.75f : 1.0f), replay_hx = replay_h * (b->widescreen ? 0.75f : 1.0f);
+        float hx = b->h * (pc_view_k(b->widescreen)), replay_hx = replay_h * (pc_view_k(b->widescreen));
         float w[3], was[3], now[3];
         for (int k = 0; k < 3; k++)
             w[k] = p->world_prev[k] + (p->world_now[k] - p->world_prev[k]) * t;
@@ -6367,7 +6369,7 @@ static void sphere_wire(const recording* a, const recording* b, const recorded_w
     int k = a->segment_of[y->tag & 1023];
     if (k && sphere_continues(&a->segments[k - 1], y))
         x = &a->segments[k - 1];
-    float hx = b->h * (b->widescreen ? 0.75f : 1.0f), replay_hx = replay_h * (b->widescreen ? 0.75f : 1.0f);
+    float hx = b->h * (pc_view_k(b->widescreen)), replay_hx = replay_h * (pc_view_k(b->widescreen));
     float was[2][3], now[2][3];
     for (int e = 0; e < 2; e++) { /* end 0: the point the segment ends at, end 1: the one before it */
         float one[3], at[3];
@@ -6427,7 +6429,7 @@ static void replay_frame(const recording* a, const recording* b, float t)
     replay_h = a->h + (b->h - a->h) * t;
     replay_ofx = a->ofx + (b->ofx - a->ofx) * t;
     replay_ofy = a->ofy + (b->ofy - a->ofy) * t;
-    float hx = b->h * (b->widescreen ? 0.75f : 1.0f), replay_hx = replay_h * (b->widescreen ? 0.75f : 1.0f);
+    float hx = b->h * (pc_view_k(b->widescreen)), replay_hx = replay_h * (pc_view_k(b->widescreen));
     /* Start from B over the displayed area and everything B drew, so
      * anything not replayed is B: images the game uploads straight into
      * the framebuffer (save thumbnails, icons) are not draw commands. */

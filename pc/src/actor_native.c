@@ -34,6 +34,7 @@
  *   in front of the model's packets there: they draw
  *   exactly where the PS1 draws them relative to everything else. */
 #define _POSIX_C_SOURCE 200809L
+#include "view.h"
 #include "psx_types.h"
 #include "render.h"
 #include <math.h>
@@ -47,7 +48,6 @@
 
 #include "gte_value_core.h" /* vs_gte_screen_current: the projection the game set */
 extern float pc_gte_view_ofx(void);
-extern int pc_gte_widescreen;
 extern int pc_hw_active;
 extern void render_count_object_mesh_built(void);
 /* emissive.cpp: the model a mesh draws (its content hash: emissive scopes). */
@@ -544,7 +544,7 @@ static int read_camera(uint32_t serial)
     camera.h = (float)((unsigned)vs_gte_screen_current().h & 0xffff);
     camera.ofx = pc_gte_view_ofx(); /* widescreen: as narrowed (PsyX_GTE.cpp) */
     camera.ofy = vs_gte_screen_current().ofy / 65536.0f;
-    camera.widescreen = pc_gte_widescreen;
+    camera.widescreen = pc_view_n();
     double c[3][3] = {
         { r[1][1] * r[2][2] - r[1][2] * r[2][1], r[0][2] * r[2][1] - r[0][1] * r[2][2], r[0][1] * r[1][2] - r[0][2] * r[1][1] },
         { r[1][2] * r[2][0] - r[1][0] * r[2][2], r[0][0] * r[2][2] - r[0][2] * r[2][0], r[0][2] * r[1][0] - r[0][0] * r[1][2] },

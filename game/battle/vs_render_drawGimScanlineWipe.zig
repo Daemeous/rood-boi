@@ -86,10 +86,10 @@ pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]
         if (psx.weak(Words, "pc_gim_text_words")) |words| words(image, 5, 16, 4096, 0, 0, 0x80, ot, &left, &right);
         if (psx.weak(Boxes, "pc_gim_text_boxes")) |get| box_count = @intCast(@max(get(&boxes), 0));
     }
-    if (v.g.pc_gte_widescreen().* != 0) {
+    if (psx.viewMargin() != 0) {
         if (psx.weak(Recorded, "pc_hw_anchor_recorded")) |recorded| {
             if (recorded(20) != 0) { // PC_ANCHOR_SCENE
-                margin = if (v.g.pc_gte_widescreen().* != 0) 54 else 0; // PC_WIDESCREEN_MARGIN
+                margin = psx.viewMargin();
                 y = 0;
                 while (y < 240) : (y += 1) {
                     left[@intCast(y)] = psx.conv(i16, -margin + @divTrunc(@as(c_int, left[@intCast(y)]) * (320 + 2 * margin), 320));

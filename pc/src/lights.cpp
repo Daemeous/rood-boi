@@ -10,6 +10,7 @@
 // lighting (scaled by `baked`). "Suggest from vertex colours" dumps the
 // captured room and runs pc/tools/estimate_lights.py, which writes the old
 // one-line light format read here.
+#include "view.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,7 +65,6 @@ int pc_scene_dump(const char* path);
 int pc_scene_triangles(void);
 int pc_hw_pick(float vram_x, float vram_y, float* sz, float normal[3]);
 extern int pc_gl_view[4], pc_gl_display[4];
-extern int pc_gte_widescreen;
 }
 
 namespace rood_lights {
@@ -484,7 +484,7 @@ bool camera(Camera& c)
 {
     if (!pc_scene_camera_get(c.r, c.t, &c.h, &c.ox, &c.oy) || pc_gl_view[2] <= 0 || pc_gl_display[2] <= 0)
         return false;
-    c.hx = c.h * (pc_gte_widescreen ? 0.75f : 1.0f);
+    c.hx = c.h * pc_view_k(pc_view_n());
     for (int i = 0; i < 4; i++)
         c.view[i] = (float)pc_gl_view[i];
     c.display[0] = (float)pc_gl_display[2];

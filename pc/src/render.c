@@ -17,6 +17,7 @@
  * bilinear) and writes the same G-buffer: colour, view-space normal, albedo,
  * shade. */
 #define _POSIX_C_SOURCE 200809L
+#include "view.h"
 #include "render_gl.h"
 #include "draw_items.h"
 #include "render_state.h"
@@ -1400,7 +1401,7 @@ int render_list_screen_bounds(uint32_t id, const render_target* target, int out[
     if (!list)
         return 0;
     const render_camera* cam = target->camera ? target->camera : &list->camera;
-    float hx = cam->h * (list->camera.widescreen ? 0.75f : 1.0f);
+    float hx = cam->h * pc_view_k(list->camera.widescreen);
     float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
     static float box[RENDER_MAX_BONES][6];
     render_transform palette[RENDER_MAX_BONES];
@@ -1503,7 +1504,7 @@ static int sprite_corners(const draw_list* list, const render_polygon* poly, con
             int a1 = (b + 1) % 3, a2 = (b + 2) % 3, b1 = (a + 1) % 3, b2 = (a + 2) % 3;
             inv[a][b] = (r[a1][b1] * r[a2][b2] - r[a1][b2] * r[a2][b1]) / det;
         }
-    float hx = cam->h * (cam->widescreen ? 0.75f : 1.0f);
+    float hx = cam->h * pc_view_k(cam->widescreen);
     float k = poly->offset_depth ? (float)poly->offset_depth / z : 1.0f;
     float sx = floorf(hx * floorf(view[0]) / z), sy = floorf(cam->h * floorf(view[1]) / z);
     for (int v = 0; v < 4; v++) {
@@ -1738,7 +1739,7 @@ void render_vertex_trace_present(unsigned vsync, float t, const uint32_t* ids, i
         if (!list)
             continue;
         if (list->camera.widescreen)
-            hx = cam.h * 0.75f;
+            hx = cam.h * pc_view_k(list->camera.widescreen);
         for (int i = 0; i < list->count; i++) {
             const list_instance* in = &list->instances[i];
             mesh_slot* slot = lookup(in->mesh);
@@ -2858,7 +2859,7 @@ static const render_camera* begin_draw(const draw_list* list, const render_targe
     gl_Uniform1i(u_filtering, target->filtering);
     gl_Uniform1ui(u_window, target->window);
     gl_Uniform1i(u_mask_set, target->mask_set);
-    float hx = cam->h * (list->camera.widescreen ? 0.75f : 1.0f);
+    float hx = cam->h * pc_view_k(list->camera.widescreen);
     gl_Uniform4f(u_projection, hx, cam->h, cam->ofx + (float)target->ox, cam->ofy + (float)target->oy);
     gl_Uniform2f(u_offset, cam->ofx, cam->ofy);
     gl_Uniform4f(u_tint, (float)list->tint[0], (float)list->tint[1], (float)list->tint[2], (float)list->tint[3]);
