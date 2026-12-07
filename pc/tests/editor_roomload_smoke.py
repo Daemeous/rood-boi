@@ -153,6 +153,10 @@ def main():
     try:
         state = game.state()
         home = (state["zone"], state["room"])
+        # A room change takes its vsyncs only with the original's waits (load_screen always): by default (auto) a room change is
+        # one load the game runs through without presenting, so no vsync lands between the freed block and the new one and there is
+        # no window to see; the guard is the same code either way.
+        game.call("settings", apply="load_screen always")
         game.call("graphics", gi=False)
         game.call("editor_ui", visible=True, rooms=True)
         game.run(4)

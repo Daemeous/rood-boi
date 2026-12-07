@@ -698,9 +698,9 @@ static bool sequence_set(const unsigned char* overlays, int set, unsigned char**
 {
     if (set < 0 || set > 11)
         return false;
-    unsigned lba = overlays[0x70 + 4 * set] | overlays[0x71 + 4 * set] << 8 | overlays[0x72 + 4 * set] << 16 | (unsigned)overlays[0x73 + 4 * set] << 24;
+    const unsigned char* record = overlays + 0x70 + 4 * set; // the set's file, as the header's own data names it
     unsigned bytes = ((overlays[0xA0 + 2 * set] | overlays[0xA1 + 2 * set] << 8) >> 11) << 11; // (the game reads the size >> 11 sectors)
-    if (!bytes || !lba || !pc_ui_disc_read_sectors(lba, bytes, out))
+    if (!bytes || !(record[0] | record[1] | record[2] | record[3]) || !pc_ui_disc_read_record(record, bytes, out))
         return false;
     *size = bytes;
     return true;

@@ -29,7 +29,6 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
     // The C's request local starts uninitialised; vs_battle_populateDataSlot copies all of it into a slot (unk11
     // before its first store): those bytes are 0 here (PORTING.md §11.4).
     var object = std.mem.zeroes(v.vs_battle_objectData);
-    var file: v.vs_main_CdFile = undefined;
     const zone = v.g._zoneContext();
     const actors = v.g.vs_battle_actors();
     const enemy = spawn.?;
@@ -81,12 +80,11 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
         }
     }
     if (!loaded) {
-        file.lba = psx.at(psx.get(zone.zudFiles).?, zudIndex).lba;
-        file.size = psx.at(psx.get(zone.zudFiles).?, zudIndex).size;
+        const file = psx.at(psx.get(zone.zudFiles).?, zudIndex);
         if (psx.get(zone.zudDiscRequest) != null) {
             c.vs_main_nop9(0xA7, 0);
         }
-        psx.put(&zone.zudDiscRequest, @as(?*v.vs_main_CdQueueSlot, @ptrCast(@alignCast(c.vs_main_allocateSectorSlot(@ptrCast(&file))))));
+        psx.put(&zone.zudDiscRequest, @as(?*v.vs_main_CdQueueSlot, @ptrCast(@alignCast(c.vs_main_allocateDataSlot(@ptrCast(file))))));
         psx.put(&zone.zudData, c.vs_main_allocHeapR(psx.conv(c_uint, file.size)));
         c.vs_main_cdEnqueuePriority(@ptrCast(@alignCast(psx.get(zone.zudDiscRequest))), psx.get(zone.zudData));
         c.vs_main_cdWait(@ptrCast(psx.get(zone.zudDiscRequest).?));

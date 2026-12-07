@@ -32,8 +32,8 @@ void vs_mpd_decode(vs_mpd_file* out, const void* file);
  * the parts. vs_znd_decode (146C.c) reads it once; the parts stay raw in the file's buffer, which the zone loader frees after it copies
  * what it keeps.
  *
- *   +0x00 i32 offset, i32 length: the MPD table (one vs_main_CdFile per room)
- *   +0x08 i32 offset, i32 length: the enemy part: i32 count N, N vs_main_CdFile (the ZUD files), N enemy records of 0x464 bytes
+ *   +0x00 i32 offset, i32 length: the MPD table (one vs_main_CdFile per room; the zone loader keeps it as vs_main_DataFile)
+ *   +0x08 i32 offset, i32 length: the enemy part: i32 count N, N vs_main_CdFile (the ZUD files; kept as vs_main_DataFile), N enemy records of 0x464 bytes
  *   +0x10 i32 offset, i32 length: the images (loadZndTims)
  *   +0x18 i32 music id
  */
@@ -727,10 +727,10 @@ typedef struct {
 
 typedef struct {
     int zndId;
-    vs_main_CdFile* mpdLbas;
+    vs_main_DataFile* mpdFiles;
     int zndEnemyCount;
     _zndEnemy* zndEnemies;
-    vs_main_CdFile* zudFiles;
+    vs_main_DataFile* zudFiles;
     int loadedZudIndexPlusOne;
     vs_main_CdQueueSlot* zudDiscRequest;
     void* zudData;

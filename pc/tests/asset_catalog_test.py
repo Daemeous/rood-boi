@@ -31,7 +31,7 @@ wrong = [n for n in ids if n in sizes and rows[int(ids[n])][2] * 2048 != int(siz
 assert not wrong, f"{len(wrong)} VS_*_SIZE are not their asset's sectors in bytes: {wrong[:5]}"
 # The game's loaders name files by asset id: no unit of the game names a sector by a VS_*_LBA constant (the streams too: the
 # ending's XA and the intro movie are VS_*_ASSET), and the lba of a file record is only what a disc file's own data holds
-# (vs_main_allocateSectorSlot).
+# (vs_main_dataFileOf).
 named = set()
 for base in ("pc/src/game", "game"):
     for path in (ROOT / base).rglob("*"):

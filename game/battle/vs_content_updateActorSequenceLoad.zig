@@ -197,10 +197,12 @@ pub fn vs_content_updateActorSequenceLoad(object_: ?*v.vs_battle_objectData) cal
     v.g.vs_content_legacySequenceFileLocation().size = psx.conv(i32, sectors << 11);
     v.g._loadShpState().* = 1;
     // the sequence's file: an id when the code's tables name it, else the sector the actor's own data holds
+    var dataFile: c.vs_main_DataFile = undefined;
+    if (asset < 0) c.vs_main_dataFileOf(psx.cptr(c.vs_main_CdFile, v.g.vs_content_legacySequenceFileLocation()), psx.cptr(c.vs_main_DataFile, &dataFile));
     const slot = if (asset >= 0)
         c.vs_main_allocateAssetSlot(asset, psx.conv(i32, sectors << 11))
     else
-        c.vs_main_allocateSectorSlot(psx.cptr(c.vs_main_CdFile, v.g.vs_content_legacySequenceFileLocation()));
+        c.vs_main_allocateDataSlot(psx.cptr(c.vs_main_DataFile, &dataFile));
     v.g.vs_content_legacySequenceDiscRequest().* = @ptrCast(slot);
     c.vs_main_cdEnqueue(slot, @ptrFromInt(@as(usize, object.dataAddr)));
     return waitForLoad();

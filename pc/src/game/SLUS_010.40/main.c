@@ -9448,13 +9448,17 @@ vs_main_CdQueueSlot* vs_main_allocateAssetFileSlot(vs_main_AssetFile const* file
     return vs_main_allocateAssetSlot(file->asset, file->size);
 }
 
-/* A file a disc's own data names by sector (a zone's MPD and ZUD tables, the room's background): the asset it starts. */
-vs_main_CdQueueSlot* vs_main_allocateSectorSlot(vs_main_CdFile const* file)
+/* A file a disc's own data names by sector (a zone's MPD and ZUD tables, the room's background, an actor's sequence): the file and the
+ * sector in it the record starts at. This is the one place the game reads such a sector. */
+void vs_main_dataFileOf(vs_main_CdFile const* record, vs_main_DataFile* out)
 {
-    int sector;
-    int asset = pc_asset_at(file->lba, &sector);
+    out->asset = pc_asset_at(record->lba, &out->sector);
+    out->size = record->size;
+}
 
-    return _allocateCdQueueSlot(asset, sector, file->size);
+vs_main_CdQueueSlot* vs_main_allocateDataSlot(vs_main_DataFile const* file)
+{
+    return _allocateCdQueueSlot(file->asset, file->sector, file->size);
 }
 
 void vs_main_cdWait(vs_main_CdQueueSlot const* slot)

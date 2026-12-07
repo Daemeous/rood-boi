@@ -119,8 +119,9 @@ const unsigned char* pc_ui_item_name_bytes(int id)
 
 int pc_ui_disc_read(const char* path, unsigned char** out, unsigned* size) { return read_file(path, out, size); }
 
-int pc_ui_disc_read_sectors(unsigned lba, unsigned bytes, unsigned char** out)
+int pc_ui_disc_read_record(const unsigned char* record, unsigned bytes, unsigned char** out)
 {
+    unsigned lba = record[0] | record[1] << 8 | record[2] << 16 | (unsigned)record[3] << 24;
     unsigned char* data;
     if (!bytes || !pc_asset_source_present() || !(data = malloc(bytes)))
         return 0;

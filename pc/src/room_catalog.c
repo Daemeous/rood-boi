@@ -43,14 +43,25 @@ static double catalog_ms;
 /* ---- the disc (through the asset catalog) ---- */
 static unsigned le32(const unsigned char* p) { return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24; }
 static unsigned le16(const unsigned char* p) { return p[0] | p[1] << 8; }
-/* `size` bytes at byte `offset` of the file starting at `lba` (malloc). */
-static unsigned char* read_bytes(int lba, unsigned offset, unsigned size)
+/* A file as a disc's data names it: the catalog file and the sector in it the data starts at. */
+typedef struct {
+    int asset, sector;
+} file_ref;
+/* The file a disc record's sector starts in (asset -1: no file starts there). */
+static file_ref ref_of(int lba)
+{
+    file_ref ref = {-1, 0};
+    if (lba > 0)
+        ref.asset = pc_asset_at(lba, &ref.sector);
+    return ref;
+}
+/* `size` bytes at byte `offset` of the data starting at `file` (malloc). */
+static unsigned char* read_bytes(file_ref file, unsigned offset, unsigned size)
 {
     unsigned head = offset % 2048, sectors = (head + size + 2047) / 2048;
-    int first = lba + (int)(offset / 2048);
+    int sector = file.sector + (int)(offset / 2048), asset = file.asset;
     unsigned char* all = malloc((size_t)sectors * 2048 + 1);
     unsigned char* out = malloc(size ? size : 1);
-    int sector, asset = first < 0 ? -1 : pc_asset_at(first, &sector);
     if (!all || !out || (sectors && (asset < 0 || !pc_asset_read(asset, sector, sectors * 2048, all)))) {
         free(all);
         free(out);
@@ -146,22 +157,23 @@ static int build_catalog(void)
     /* Each zone's room files, and each room's doors: arrival points into
      * the rooms they lead to. */
     for (int z = 1; z < 100; z++) {
-        int lba = pc_asset_first_sector(vs_main_zndFiles[z].asset), size = vs_main_zndFiles[z].size;
-        if (lba <= 0 || size < 0x1C)
+        file_ref znd = {vs_main_zndFiles[z].asset, 0};
+        int size = vs_main_zndFiles[z].size;
+        if (znd.asset < 0 || size < 0x1C)
             continue;
-        unsigned char* header = read_bytes(lba, 0, 0x1C);
+        unsigned char* header = read_bytes(znd, 0, 0x1C);
         if (!header)
             continue;
         unsigned mpd_offset = le32(header), mpd_len = le32(header + 4);
         free(header);
         if (mpd_len > 8 * 64 || mpd_offset + mpd_len > (unsigned)size)
             continue;
-        unsigned char* list = read_bytes(lba, mpd_offset, mpd_len);
+        unsigned char* list = read_bytes(znd, mpd_offset, mpd_len);
         for (unsigned k = 0; list && k < mpd_len / 8; k++) {
-            int mpd = (int)le32(list + 8 * k);
+            file_ref mpd = ref_of((int)le32(list + 8 * k));
             unsigned mpd_size = le32(list + 8 * k + 4);
             pc_room_info* self = room_at(z, (int)k);
-            if (mpd <= 0 || mpd_size < 0x30)
+            if (mpd.asset < 0 || mpd_size < 0x30)
                 continue;
             unsigned char* h = read_bytes(mpd, 0, 0x30);
             if (!h)

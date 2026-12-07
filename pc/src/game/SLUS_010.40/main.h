@@ -19,10 +19,19 @@ typedef struct {
     char connected;
 } portInfo_t;
 
+/* A file as a disc's own data records it (a zone's tables, the room's background, an actor's sequence): the sector it starts at and its
+ * bytes. Only vs_main_dataFileOf reads one; the game holds the file by what the catalog knows (vs_main_DataFile). */
 typedef struct {
     int lba;
     int size;
 } vs_main_CdFile;
+
+/* A file the game's loaded data names: its id in the asset catalog, the sector of the file the data starts at, and the bytes. */
+typedef struct {
+    int asset;
+    int sector;
+    int size;
+} vs_main_DataFile;
 
 /* A file the game's own tables name: its id in the asset catalog (asset_ids.h) and the bytes to read from its start. */
 typedef struct {
@@ -530,7 +539,8 @@ int vs_main_cdSlotLoaded(vs_main_CdQueueSlot const*); /* the queue has read the 
 int vs_main_cdSlotError(vs_main_CdQueueSlot const*);
 int vs_main_cdSlotDispatched(vs_main_CdQueueSlot const*);
 void vs_main_cdSlotDispatch(vs_main_CdQueueSlot*);
-vs_main_CdQueueSlot* vs_main_allocateSectorSlot(vs_main_CdFile const*); /* by the sector a disc's data names */
+void vs_main_dataFileOf(vs_main_CdFile const* record, vs_main_DataFile* out); /* the file a disc record's sector starts in */
+vs_main_CdQueueSlot* vs_main_allocateDataSlot(vs_main_DataFile const*);
 vs_main_CdQueueSlot* vs_main_allocateAssetSlot(int asset, int size);
 vs_main_CdQueueSlot* vs_main_allocateAssetFileSlot(vs_main_AssetFile const* file);
 int vs_main_assetAfter(int base, int sectors); /* the file starting that many sectors after another's first */   /* by catalog id (asset_ids.h) */

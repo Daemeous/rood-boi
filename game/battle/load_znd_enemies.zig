@@ -11,14 +11,12 @@ pub fn loadZndEnemies(data: [*c]c_int, _: c_int) callconv(.c) void {
     zc.zndEnemyCount = data[0];
 
     if (zc.zndEnemyCount != 0) {
-        // count * 8 is an int product (wraps), then converted to u_int.
-        psx.put(&zc.zudFiles, c.vs_main_allocHeap(psx.conv(c_uint, zc.zndEnemyCount *% 8)));
-        // count * sizeof (size_t): only the low 32 bits reach the u_int parameter, so wrapping u32 is exact.
-        c.vs_main_memcpy(
-            psx.get(zc.zudFiles),
-            @ptrCast(psx.at(data, 1)),
-            psx.conv(c_uint, zc.zndEnemyCount) *% @sizeOf(v.vs_main_CdFile),
-        );
+        // the ZUD files: the disc's records (sector, size) kept as files of the catalog
+        psx.put(&zc.zudFiles, c.vs_main_allocHeap(psx.conv(c_uint, zc.zndEnemyCount) *% @sizeOf(v.vs_main_DataFile)));
+        const records: [*]const v.vs_main_CdFile = @ptrCast(@alignCast(psx.at(data, 1)));
+        for (0..@as(usize, @intCast(zc.zndEnemyCount))) |i| {
+            c.vs_main_dataFileOf(@ptrCast(&records[i]), psx.cptr(c.vs_main_DataFile, psx.at(psx.get(zc.zudFiles).?, @as(c_int, @intCast(i)))));
+        }
         psx.put(&zc.zndEnemies, c.vs_main_allocHeap(psx.conv(c_uint, zc.zndEnemyCount) *% @sizeOf(v._zndEnemy)));
         // data + (count * 2 + 1): int arithmetic, then the pointer offset.
         c.vs_main_memcpy(
