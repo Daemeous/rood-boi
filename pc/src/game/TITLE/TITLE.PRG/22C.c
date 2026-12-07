@@ -3270,36 +3270,24 @@ static char _3 __attribute__((unused));
 
 static void _initSaveScreen(void)
 {
-    DISPENV disp;
-    DRAWENV draw;
     RECT rect;
 
     _frameBuf = 0;
-    SetDefDispEnv(&disp, 320, 0, 320, 240);
-    SetDefDrawEnv(&draw, 0, 0, 320, 240);
-    disp.screen.y = 8;
-    disp.screen.h = 224;
-    PutDispEnv(&disp);
-    PutDrawEnv(&draw);
+    vs_main_setDisplay(320, 0, 320, 240, 224, 0);
+    vs_main_setDrawArea(0, 0, 320, 240, 10, 0, 0, 0, 0);
     setRECT(&rect, 0, 0, 640, 240);
     ClearImage(&rect, 0, 0, 0);
-    SetDispMask(1);
+    vs_main_setDisplayOn(1);
 }
 
 static void _saveScreenSwapBuf(void)
 {
-    DISPENV disp;
-    DRAWENV draw;
     int offset;
 
     _frameBuf = (1 - _frameBuf);
     offset = _frameBuf * 320;
-    SetDefDispEnv(&disp, 320 - offset, 0, 320, 240);
-    SetDefDrawEnv(&draw, offset, 0, 320, 240);
-    disp.screen.y = 8;
-    disp.screen.h = 224;
-    PutDispEnv(&disp);
-    PutDrawEnv(&draw);
+    vs_main_setDisplay(320 - offset, 0, 320, 240, 224, 0);
+    vs_main_setDrawArea(offset, 0, 320, 240, 10, 0, 0, 0, 0);
 }
 
 typedef struct {
@@ -3379,7 +3367,7 @@ static int _gameLoadScreen(void)
             exit = _loadFileMenu(0);
             if (exit != 0) {
                 _shutdownMemcard();
-                SetDispMask(0);
+                vs_main_setDisplayOn(0);
                 return exit;
             }
             _drawFileMenuBg();
@@ -3594,7 +3582,7 @@ static void _gameSaveScreen(void)
         case exit:
             _saveScreenExitScreen();
             if (--fadeTimer == 0) {
-                SetDispMask(0);
+                vs_main_setDisplayOn(0);
                 return;
             }
             break;
@@ -3608,8 +3596,6 @@ static int _introMoviePlaying;
 static void _displayPublisherAndDeveloper()
 {
 
-    DISPENV disp;
-    DRAWENV draw;
     RECT rect;
     int var_a3;
     int var_a3_2;
@@ -3628,14 +3614,10 @@ static void _displayPublisherAndDeveloper()
     ClearImage(&rect, 0, 0, 0);
     _drawImage(vs_getXY(320, 64), publisher_clut, vs_getWH(16, 1));
     _drawImage(vs_getXY(320, 0), publisher_clut + 32, vs_getWH(256 / 4, 48));
-    SetDefDispEnv(&disp, 0, 256, 320, 240);
-    SetDefDrawEnv(&draw, 0, 0, 320, 240);
-    disp.screen.y = 8;
-    disp.screen.h = 224;
-    PutDispEnv(&disp);
-    PutDrawEnv(&draw);
+    vs_main_setDisplay(0, 256, 320, 240, 224, 0);
+    vs_main_setDrawArea(0, 0, 320, 240, 10, 0, 0, 0, 0);
     vs_main_waitFrames(0);
-    SetDispMask(1);
+    vs_main_setDisplayOn(1);
 
     for (i = 0; i < 364; ++i) {
         var_a3 = 0;
@@ -3647,13 +3629,9 @@ static void _displayPublisherAndDeveloper()
         }
         _drawSprtWithFade(vs_getXY(32, 88), vs_getUV0Clut(0, 0, 320, 64), vs_getWH(256, 48),
             (var_a3 << 16) | (320 / 64), PC_UI_MOTION_PUBLISHER_LOGO);
-        SetDefDispEnv(&disp, 0, (i & 1) * 256, 320, 240);
-        SetDefDrawEnv(&draw, 0, (1 - (i & 1)) * 256, 320, 240);
-        disp.screen.y = 8;
-        disp.screen.h = 224;
         vs_main_waitFrames(0);
-        PutDispEnv(&disp);
-        PutDrawEnv(&draw);
+        vs_main_setDisplay(0, (i & 1) * 256, 320, 240, 224, 0);
+        vs_main_setDrawArea(0, (1 - (i & 1)) * 256, 320, 240, 10, 0, 0, 0, 0);
     }
 
     /* The publisher's two last images have different gain. Clear the old
@@ -3673,16 +3651,12 @@ static void _displayPublisherAndDeveloper()
         }
         _drawSprtWithFade(vs_getXY(96, 104), vs_getUV0Clut(0, 240, 0, 253), vs_getWH(128, 13),
             var_a3_2 << 16, PC_UI_MOTION_DEVELOPER_LOGO);
-        SetDefDispEnv(&disp, 0, (i & 1) * 256, 320, 240);
-        SetDefDrawEnv(&draw, 0, (1 - (i & 1)) * 256, 320, 240);
-        disp.screen.y = 8;
-        disp.screen.h = 224;
         vs_main_waitFrames(0);
         vs_main_processPadState();
-        PutDispEnv(&disp);
-        PutDrawEnv(&draw);
+        vs_main_setDisplay(0, (i & 1) * 256, 320, 240, 224, 0);
+        vs_main_setDrawArea(0, (1 - (i & 1)) * 256, 320, 240, 10, 0, 0, 0, 0);
     }
-    SetDispMask(0);
+    vs_main_setDisplayOn(0);
 }
 
 static void _initIntroMovie(void)
@@ -3729,7 +3703,7 @@ static u_int _pollMoviePad(void)
     return vs_main_buttonsPressed.all;
 }
 
-static void _unmaskDisplay(void) { SetDispMask(1); }
+static void _unmaskDisplay(void) { vs_main_setDisplayOn(1); }
 
 static int _playIntroMovie(void)
 {
@@ -3837,18 +3811,10 @@ static void _copyTitleBgData(void)
 
 static void _initTitleScreen(void)
 {
-    DISPENV dispenv;
-    DRAWENV drawenv;
-
-    SetDefDispEnv(&dispenv, 512, 16, 512, 480);
-    dispenv.screen.y = 8;
-    dispenv.screen.h = 224;
-    dispenv.isinter = 1;
-    SetDefDrawEnv(&drawenv, 512, 0, 512, 480);
     while (vs_main_elapsedTicks() < 248)
         ;
-    PutDispEnv(&dispenv);
-    PutDrawEnv(&drawenv);
+    vs_main_setDisplay(512, 16, 512, 480, 224, 1);
+    vs_main_setDrawArea(512, 0, 512, 480, 10, 0, 0, 0, 0);
     vs_main_waitFrames(0);
 }
 
@@ -4499,7 +4465,7 @@ int vs_title_exec(void)
         _initIntroMovie();
         _playIntroMovie();
         _initTitleScreen();
-        SetDispMask(1);
+        vs_main_setDisplayOn(1);
         menuData = _initMenu(menuItem);
         for (i = 32; i >= 0; i -= 2) {
             _fadeInMenuCopyright(menuData, i);
@@ -4630,7 +4596,7 @@ int vs_title_exec(void)
             vs_main_setVibrateParams();
         }
         vs_main_waitFrames(0);
-        SetDispMask(0);
+        vs_main_setDisplayOn(0);
         if (selectedOption == menuItemContinue) {
             selectedOption = _gameLoadScreen();
             if (selectedOption == menuItemContinue) {
@@ -4644,25 +4610,13 @@ int vs_title_exec(void)
 static void _initScreen(int w, int h, int distance, int r, int g, int b)
 {
     RECT rect = (RECT) { 0, 0, 1024, 512 };
-    SetDispMask(0);
+    vs_main_setDisplayOn(0);
     SetGeomOffset(w / 2, h / 2);
     SetGeomScreen(distance);
-    SetDefDrawEnv(vs_main_drawEnv, 0, 0, w, h - 16);
-    SetDefDispEnv(vs_main_dispEnv, w, 0, w, h - 16);
-    SetDefDrawEnv(vs_main_drawEnv + 1, w, 0, w, h - 16);
-    SetDefDispEnv(vs_main_dispEnv + 1, 0, 0, w, h - 16);
-    setRECT(&vs_main_dispEnv[0].screen, 0, 8, 256, 224);
-    setRECT(&vs_main_dispEnv[1].screen, 0, 8, 256, 224);
-    vs_main_drawEnv[1].dtd = 0;
-    vs_main_drawEnv[0].dtd = 0;
-    vs_main_drawEnv[1].isbg = 1;
-    vs_main_drawEnv[0].isbg = 1;
-    setRGB0(&vs_main_drawEnv[0], r, g, b);
-    setRGB0(&vs_main_drawEnv[1], r, g, b);
+    vs_main_setFrames(w, h, 1, r, g, b);
     ClearImage(&rect, 0, 0, 0);
     FntLoad(960, 0);
-    PutDispEnv(&vs_main_dispEnv[vs_main_frameBuf]);
-    PutDrawEnv(&vs_main_drawEnv[vs_main_frameBuf]);
+    vs_main_showFrame(vs_main_frameBuf);
 }
 
 static int _renderScreen(u_long* ot)
@@ -4672,8 +4626,7 @@ static int _renderScreen(u_long* ot)
 
     vs_main_frameBuf = vs_main_frameBuf == 0;
     vsync = vs_main_gametimeUpdate(0);
-    PutDispEnv(vs_main_frameBuf + vs_main_dispEnv);
-    PutDrawEnv(vs_main_frameBuf + vs_main_drawEnv);
+    vs_main_showFrame(vs_main_frameBuf);
     pc_frame_table_draw(ot);
     return vsync;
 }

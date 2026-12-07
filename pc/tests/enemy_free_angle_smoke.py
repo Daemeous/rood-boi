@@ -11,8 +11,10 @@ enemies, from one marked moment:
 - the setting is off by default
 - off: an enemy walks (it moves at least 50 units in 300 vsyncs); the same moment again gives the same course
 - on: the same enemy walks too, by a course that differs from the original's (the lost fractions are carried) but is
-  as long to within 25% (the AI's pace is the same); the same moment again gives the same course (the carried
-  fraction is game state)
+  as fast to within 25% (the AI's pace is the same: the distance an enemy covers in a sample it moves in; the total
+  length is not compared, it also holds how long the AI chose to walk, which a moment's timing sets and the free angle
+  does not: at five marked moments the total's ratio ran 0.64 to 1.31, the pace's 1.0 to 1.25); the same moment again
+  gives the same course (the carried fraction is game state)
 - Ashley, standing still, is not moved by either"""
 import argparse
 import math
@@ -55,6 +57,12 @@ def main():
                 track.append(positions())
             return track
 
+        def pace(track):
+            """The mean distance an enemy covers in a 20-vsync sample in which it moves (10 units or more)."""
+            moved = [math.hypot(b[i][0] - a[i][0], b[i][1] - a[i][1]) for a, b in zip(track, track[1:]) for i in a if i in b]
+            moved = [d for d in moved if d >= 10]
+            return sum(moved) / max(len(moved), 1)
+
         def length(track):
             return sum(math.hypot(b[i][0] - a[i][0], b[i][1] - a[i][1]) for a, b in zip(track, track[1:]) for i in a if i in b)
 
@@ -75,8 +83,8 @@ def main():
         check(on1 == on2, "on: the same moment again gives the same course")
         check(length(on1) >= 50, f"on: the enemies walk ({length(on1):.0f} units)")
         check(on1 != off1, "on: the course is not the truncated one's")
-        check(0.75 <= length(on1) / max(length(off1), 1) <= 1.25,
-              f"on: as long as the original's within 25% ({length(on1):.0f} and {length(off1):.0f})")
+        check(0.75 <= pace(on1) / max(pace(off1), 1) <= 1.25,
+              f"on: as fast as the original's within 25% ({pace(on1):.1f} and {pace(off1):.1f} units a sample)")
         p = game.state()["player"]
         check((p["x"], p["z"]) == (ash["x"], ash["z"]), "Ashley, standing, is not moved")
     finally:

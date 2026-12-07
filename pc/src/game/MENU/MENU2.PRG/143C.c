@@ -8,10 +8,12 @@
 #include "build/assets/MENU/MENU2.PRG/battleAbilities.h"
 #include "build/assets/MENU/MENU2.PRG/battleAbilitiesMenu.h"
 #include <memory.h>
+#include "pc/src/disc_text.h"
 
 static u_short _battleAbilityMenuStrings[] = {
 #include "build/assets/MENU/MENU2.PRG/battleAbilitiesMenu.vsString"
 };
+PC_DISC_TEXT(_battleAbilityMenuStrings, "MENU/MENU2.PRG/battleAbilitiesMenu");
 
 /**
  * Displays the unlock message.

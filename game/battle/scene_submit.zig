@@ -115,7 +115,7 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
     // The map's drawing areas and frame are draw items placed at the table's slot 5 (the packets AddPrim linked there): the
     // first area is the other buffer's whole one, the second the map's window.
     const mapPackets: ?*anyopaque = cursor();
-    const other = &v.g.vs_main_drawEnv()[@intCast((v.g.vs_main_frameBuf().* +% 1) & 1)].clip;
+    const other = &v.g.vs_main_frames()[@intCast((v.g.vs_main_frameBuf().* +% 1) & 1)].draw;
     sprite_item.area(otPlus5(), other.x, other.y, other.w, other.h, null);
 
     if (other.x < 320) {

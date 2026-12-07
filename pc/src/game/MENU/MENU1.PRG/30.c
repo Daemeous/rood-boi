@@ -7,6 +7,7 @@
 #include "build/assets/MENU/MENU1.PRG/strings.h"
 #include "build/assets/BATTLE/BATTLE.PRG/menuStrings.h"
 #include "pc/src/widescreen.h"
+#include "pc/src/disc_text.h"
 
 /**
  * Prints the HP cost of a Break Art using action data.
@@ -93,6 +94,7 @@ static void _setNextArtUnlockPointsRemaining(int xOffset, int weaponCategory, in
 static u_short _strings[] = {
 #include "build/assets/MENU/MENU1.PRG/strings.vsString"
 };
+PC_DISC_TEXT(_strings, "MENU/MENU1.PRG/strings");
 
 enum drawArtsListOpt { opt_forceCursorMemory = 0x10 };
 

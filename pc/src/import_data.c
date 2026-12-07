@@ -1,10 +1,24 @@
 /* The data imports' starting values, read from the disc at start-up (import_data.h). */
 #include "import_data.h"
 #include "asset_catalog.h"
+#include "disc_text.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* The text arrays the C units named (disc_text.h), in constructor order. */
+static struct { void* array; unsigned bytes; const char* key; } texts[256];
+static int text_count;
+
+void pc_disc_text_register(void* array, unsigned bytes, const char* key)
+{
+    if (text_count == (int)(sizeof texts / sizeof *texts)) {
+        fprintf(stderr, "rood: more text tables than import_data.c holds\n");
+        exit(1);
+    }
+    texts[text_count].array = array, texts[text_count].bytes = bytes, texts[text_count].key = key, ++text_count;
+}
 
 void pc_import_data_load(void)
 {
@@ -42,6 +56,32 @@ void pc_import_data_load(void)
         }
         total += r->bytes;
     }
+    for (int t = 0; t < text_count; t++) {
+        const struct pc_text_source* src = NULL;
+        for (int i = 0; i < pc_text_source_count && !src; i++)
+            if (!strcmp(pc_text_sources[i].key, texts[t].key))
+                src = &pc_text_sources[i];
+        if (!src || src->bytes != texts[t].bytes) {
+            fprintf(stderr, "rood: text table %s: the build and the program disagree about it (%u bytes)\n", texts[t].key, texts[t].bytes);
+            exit(1);
+        }
+        if (!loaded || strcmp(loaded, src->path)) {
+            free(file);
+            loaded = src->path;
+            file = pc_asset_load(src->path, &size);
+            if (!file) {
+                fprintf(stderr, "rood: the disc has no %s, which the game's text is read from\n", src->path);
+                exit(1);
+            }
+        }
+        if (src->offset + src->bytes > size) {
+            fprintf(stderr, "rood: %s is %u bytes, the game's text reads up to byte %u of it: this is not the disc the game was written for\n", src->path, size,
+                src->offset + src->bytes);
+            exit(1);
+        }
+        memcpy(texts[t].array, file + src->offset, src->bytes);
+        total += src->bytes;
+    }
     free(file);
-    fprintf(stderr, "[import] %d data regions, %llu bytes read from the disc\n", pc_import_region_count, total);
+    fprintf(stderr, "[import] %d data regions and %d text tables, %llu bytes read from the disc\n", pc_import_region_count, text_count, total);
 }

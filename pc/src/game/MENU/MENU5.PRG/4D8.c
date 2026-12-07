@@ -420,6 +420,7 @@ int vs_menu5_exec(u_char* state)
 }
 
 #include "pc/src/game/MENU/unused_vertices.h"
+#include "pc/src/disc_text.h"
 
 static vs_main_AssetFile const _sceneArmFiles[] = { { VS_DUMMY_ARM_ASSET, VS_DUMMY_ARM_SIZE },
     { VS_SCEN001_ARM_ASSET, VS_SCEN001_ARM_SIZE },
@@ -465,6 +466,7 @@ static int const vs_menu_mapUnusedGlobal1[] __attribute__((unused)) = { 0x006B41
 u_short _mapNames[] = {
 #include "build/assets/MENU/MENU5.PRG/mapNames.vsString"
 };
+PC_DISC_TEXT(_mapNames, "MENU/MENU5.PRG/mapNames");
 
 static int _menuState;
 static int _currentRoomIndex;
@@ -1001,19 +1003,22 @@ static int _menuManager(void)
 static u_short _connectingMaps[] = {
 #include "build/assets/MENU/MENU5.PRG/connectingMaps.vsString"
 };
+PC_DISC_TEXT(_connectingMaps, "MENU/MENU5.PRG/connectingMaps");
 static u_short _doors[] = {
 #include "build/assets/MENU/MENU5.PRG/doors.vsString"
 };
+PC_DISC_TEXT(_doors, "MENU/MENU5.PRG/doors");
+
+static u_short _paling[] = { /* (file scope: its text is registered to be filled from the disc at start-up) */
+#include "build/assets/MENU/MENU5.PRG/paling.vsString"
+};
+PC_DISC_TEXT(_paling, "MENU/MENU5.PRG/paling");
 
 /**
  * Updates the whole screen.
  */
 static void _renderScreen(void)
 {
-    static u_short _paling[] = {
-#include "build/assets/MENU/MENU5.PRG/paling.vsString"
-    };
-
     vs_main_flags_t* flags;
     int scene;
 

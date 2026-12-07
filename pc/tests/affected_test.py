@@ -126,7 +126,7 @@ class SelectTest(unittest.TestCase):
 
     def test_no_file_selects_every_suite(self):
         for path in ["pc/src/brand_new_file.c", "pc/tools/rood_rpc.py", "pc/src/game/SLUS_010.40/main.c",
-                     "pc/src/vk_hw.c", "pc/tests/run.py", "Makefile", "weird/place.txt"]:
+                     "pc/src/vk_hw.c", "pc/tests/run.py", "include/common.h", "weird/place.txt"]:
             with self.subTest(path=path):
                 sel = self.select(path)
                 self.assertLess(len(sel.reasons), 40, sorted(sel.reasons))
@@ -147,15 +147,6 @@ class SelectTest(unittest.TestCase):
                 sel = self.select(path)
                 self.assertTrue(self.broad <= set(sel.reasons))
                 self.assertLess(len(sel.reasons), len(self.broad) + 10)
-
-    def test_overlay_config_maps_to_its_overlay(self):
-        sel = self.select("config/BATTLE/BATTLE.PRG/Makefile")
-        self.assertIn("damage_numbers_smoke", sel.reasons)
-        self.assertNotIn("ui_map_smoke", sel.reasons)
-        self.assertFalse(sel.core)
-        sel = self.select("config/MENU/MENU0.PRG/splat.yaml")
-        self.assertIn("save_menu_smoke", sel.reasons)
-        self.assertNotIn("soak", sel.reasons)
 
     def test_docs_and_selector_changes(self):
         self.assertFalse(self.select("pc/docs/Testing.md", "README.md").reasons)

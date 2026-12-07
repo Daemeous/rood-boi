@@ -8074,9 +8074,32 @@ static void _initScreen(int w, int h, int arg2 __attribute__((unused)),
     __attribute__((unused)) int arg3, __attribute__((unused)) int arg4,
     __attribute__((unused)) int arg5)
 {
-    SetDefDispEnv(vs_main_dispEnv, 0, 0, w, h - 16);
-    setRECT(&vs_main_dispEnv[0].screen, 0, 8, 256, 224);
-    PutDispEnv(vs_main_dispEnv);
+    vs_main_setDisplay(0, 0, w, h - 16, 224, 0);
+}
+
+vs_main_Frame vs_main_frames[2];
+
+/* Both frame buffers for a width and height: each is drawn in and the other shown (the left half and the right of a double-width area). */
+void vs_main_setFrames(int width, int height, int bg, int r, int g, int b)
+{
+    int i;
+    for (i = 0; i < 2; ++i) {
+        vs_main_Frame* f = &vs_main_frames[i];
+        f->draw = (RECT) { i * width, 0, width, height - 16 };
+        f->disp = (RECT) { (1 - i) * width, 0, width, height - 16 };
+        f->bg = bg;
+        f->tpage = 10;
+        f->r = r;
+        f->g = g;
+        f->b = b;
+    }
+}
+
+void vs_main_showFrame(int buffer)
+{
+    vs_main_Frame* f = &vs_main_frames[buffer];
+    vs_main_setDisplay(f->disp.x, f->disp.y, f->disp.w, f->disp.h, 224, 0);
+    vs_main_setDrawArea(f->draw.x, f->draw.y, f->draw.w, f->draw.h, f->tpage, f->bg, f->r, f->g, f->b);
 }
 
 #define IMG_W(header) (header.wLo + (header.wHi << 8))
@@ -8124,7 +8147,7 @@ static void _loadEnd(int unmask)
 
         _loadPhase = 0;
         if (unmask && !_loadShown && was == 1) {
-            SetDispMask(1);
+            vs_main_setDisplayOn(1);
         }
         pc_load_mark(_loadRoom ? "room load ended" : "load ended");
     }
@@ -8166,7 +8189,7 @@ static void _displayLoadingScreen(void)
         _initScreen(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
         setRECT(&rect, 0, 0, 1024, 512);
         ClearImage2(&rect, 0, 0, 0);
-        SetDispMask(0);
+        vs_main_setDisplayOn(0);
         _loadBegin();
         return;
     }
@@ -8190,12 +8213,9 @@ static void _drawLoadingPicture(void)
     /* The words as real text (pc/src/gim_text.cpp): with the modern fonts and the player's NOWLOADING text pack the picture is not uploaded; its
      * lines are drawn into the frame buffer shown (carrier sprites drawn at once, ui_text.c). */
     if (pc_gim_text_loading()) {
-        DRAWENV draw;
-
-        SetDefDrawEnv(&draw, 0, 0, 320, 240);
-        PutDrawEnv(&draw);
+        vs_main_setDrawArea(0, 0, 320, 240, 10, 0, 0, 0, 0);
         pc_gim_text_loading_draw(IMG_W(_nowLoading_header), IMG_H(_nowLoading_header));
-        SetDispMask(1);
+        vs_main_setDisplayOn(1);
         return;
     }
 #endif
@@ -8207,7 +8227,7 @@ static void _drawLoadingPicture(void)
         (224 - IMG_H(_nowLoading_header)) / 2, IMG_W(_nowLoading_header),
         IMG_H(_nowLoading_header));
     LoadImage(&rect, (u_long*)&_nowLoading_header + 1);
-    SetDispMask(1);
+    vs_main_setDisplayOn(1);
 #ifdef ROOD_PC
     pc_load_mark("loading screen drawn");
 #endif
@@ -8249,11 +8269,9 @@ static void _bufferLoadingScreen(void)
  * buffers (the displayed one is whichever the game swapped to last). */
 static void _fadeOutDisplay(void)
 {
-    DRAWENV draw;
     int i;
 
-    SetDefDrawEnv(&draw, 0, 0, 640, 224);
-    PutDrawEnv(&draw);
+    vs_main_setDrawArea(0, 0, 640, 224, 10, 0, 0, 0, 0);
     for (i = 0; i < 12; ++i) {
         int first;
 
@@ -8307,7 +8325,7 @@ void vs_main_resetGame(void)
 #ifdef ROOD_PC
     pc_load_mark("resetGame");
 #endif
-    SetDispMask(0);
+    vs_main_setDisplayOn(0);
     pc_xa_stream_stop();
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
@@ -8332,7 +8350,7 @@ void vs_main_jumpToBattle(void)
 #ifdef ROOD_PC
     pc_load_mark("jumpToBattle");
 #endif
-    SetDispMask(0);
+    vs_main_setDisplayOn(0);
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
     vs_main_padConnect(0);
@@ -8353,7 +8371,7 @@ void vs_main_jumpToBattle(void)
 void vs_main_showEndingAndReturnToTitle(void)
 {
     _inGame = 0;
-    SetDispMask(0);
+    vs_main_setDisplayOn(0);
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
     vs_main_padConnect(0);
@@ -8363,7 +8381,7 @@ void vs_main_showEndingAndReturnToTitle(void)
     vs_save_captureAshleySnapshot();
     _loadEndingPrg();
     vs_ending_exec();
-    SetDispMask(0);
+    vs_main_setDisplayOn(0);
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
     vs_main_padConnect(0);
@@ -8499,7 +8517,7 @@ int vs_main_getRandSmoothed(int arg0)
 static void _sysInit(void)
 {
     SetVideoMode(MODE_NTSC);
-    SetDispMask(0);
+    vs_main_setDisplayOn(0);
     ResetCallback();
     InitCARD(0);
     StartCARD();
@@ -8592,7 +8610,7 @@ static void _runTitle(void)
 static void _runGame(void)
 {
     vs_battle_exec();
-    SetDispMask(0);
+    vs_main_setDisplayOn(0);
     vs_main_stopMusic();
     _phase = -1;
 }

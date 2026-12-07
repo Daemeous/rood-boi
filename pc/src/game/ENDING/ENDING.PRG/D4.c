@@ -94,7 +94,6 @@ void _renderPhantomPain(_creditsElement* arg0);
 void _renderVagrantStory(_creditsElement* arg0);
 void _renderText(_creditsElement* arg0);
 static void vs_ending_creditsStartMusic(void);
-static void _setDrawEnv(DRAWENV*);
 static void vs_ending_creditsRunFrames(void);
 static void vs_ending_creditsUploadTexture(vs_ending_CreditsTimHeader*);
 static void _resetElements(void);
@@ -966,11 +965,8 @@ void vs_ending_exec(void)
     vs_ending_creditsAllocateRenderBuffers();
     SetGeomOffset(0xA0, 0x70);
     SetGeomScreen(0x200);
-    _setDrawEnv(vs_main_drawEnv);
-    _setDrawEnv(&vs_main_drawEnv[1]);
-
-    vs_main_dispEnv[1].isinter = 0;
-    vs_main_dispEnv[0].isinter = 0;
+    vs_main_frames[0].tpage = 0x20; /* (the credits draw into another page than the frame buffers' default) */
+    vs_main_frames[1].tpage = 0x20;
 
     vs_ending_creditsUploadTexture(&D_8007005C);
     vs_ending_creditsUploadTexture(&D_800CF33C);
@@ -1002,7 +998,7 @@ void vs_ending_exec(void)
 
     _resetElements();
     _addRenderer(_renderBackground);
-    SetDispMask(1);
+    vs_main_setDisplayOn(1);
 
     _creditsBytestreamHead = vs_ending_creditsScriptBytes;
     _scrollSpeed = -128;
@@ -1014,7 +1010,7 @@ void vs_ending_exec(void)
     vs_ending_creditsStartMusic();
     vs_ending_creditsRunFrames();
     vs_main_checkStreamXaEnd();
-    SetDispMask(0);
+    vs_main_setDisplayOn(0);
 
     for (i = 5; i < 16; ++i) {
         vs_main_freeHeapR(vs_ending_creditsIllustrationResources[i]);
@@ -1023,17 +1019,6 @@ void vs_ending_exec(void)
     _checkStreamXaEnd();
     _updateClearGameStats();
     vs_ending_showClearResults();
-}
-
-static void _setDrawEnv(DRAWENV* drawenv)
-{
-    drawenv->isbg = 1;
-    drawenv->dtd = 0;
-    drawenv->dfe = 0;
-    drawenv->b0 = 0;
-    drawenv->g0 = 0;
-    drawenv->r0 = 0;
-    drawenv->tpage = 0x20;
 }
 
 static void vs_ending_creditsRunFrames(void)
@@ -1340,35 +1325,22 @@ static void vs_ending_creditsInitializeDisplay(int arg0, int arg1, int arg2, int
 
     rect = (RECT) { 0, 0, 1024, 512 };
 
-    SetDispMask(0);
+    vs_main_setDisplayOn(0);
     SetGeomOffset(arg0 / 2, (arg1 + (int)((u_int)arg1 >> 0x1F)) >> 1);
     SetGeomScreen(arg2);
 
     temp_s1 = arg1 - 0x10;
 
-    SetDefDrawEnv(vs_main_drawEnv, 0, 0, arg0, temp_s1);
-    SetDefDispEnv(vs_main_dispEnv, arg0, 0, arg0, temp_s1);
-    SetDefDrawEnv(&vs_main_drawEnv[1], arg0, 0, arg0, temp_s1);
-    SetDefDispEnv(&vs_main_dispEnv[1], 0, 0, arg0, temp_s1);
-
-    setRECT(&vs_main_dispEnv[0].screen, 0, 8, 256, 224);
-    setRECT(&vs_main_dispEnv[1].screen, 0, 8, 256, 224);
+    vs_main_setFrames(arg0, arg1, 1, arg3, arg4, arg5);
 
     D_8005DFD4 = 0;
     D_8005DFD8 = 0;
     vs_render_viewportWidth = arg0;
     vs_render_viewportHeight = temp_s1;
-    vs_main_drawEnv[1].dtd = 0;
-    vs_main_drawEnv[0].dtd = 0;
-    vs_main_drawEnv[1].isbg = 1;
-    vs_main_drawEnv[0].isbg = 1;
-    setRGB0(&vs_main_drawEnv[0], arg3, arg4, arg5);
-    setRGB0(&vs_main_drawEnv[1], arg3, arg4, arg5);
 
     ClearImage(&rect, 0, 0, 0);
     FntLoad(0x3C0, 0);
-    PutDispEnv(&vs_main_dispEnv[vs_main_frameBuf]);
-    PutDrawEnv(&vs_main_drawEnv[vs_main_frameBuf]);
+    vs_main_showFrame(vs_main_frameBuf);
 
     vs_main_frameDuration = 0;
 }
@@ -1384,8 +1356,7 @@ static int _drawScreen(void)
 
     temp_s1 = vs_main_gametimeUpdate(0);
 
-    PutDispEnv(&vs_main_dispEnv[vs_main_frameBuf]);
-    PutDrawEnv(&vs_main_drawEnv[vs_main_frameBuf]);
+    vs_main_showFrame(vs_main_frameBuf);
     pc_frame_draw();
 
     ++vs_main_frameDuration;
@@ -1565,7 +1536,7 @@ static void vs_ending_showClearResults(void)
     int temp_s0;
 
     _submenuState = 0;
-    SetDispMask(1);
+    vs_main_setDisplayOn(1);
 
     do {
         _beginFrame();

@@ -125,6 +125,7 @@
 #include "vs_encode.h"
 #include "ui_shell.h"
 #include <limits.h>
+#include "pc/src/disc_text.h"
 
 /* ui_text.h (stdio in a game-header unit is avoided) */
 int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int out_size);
@@ -149,6 +150,7 @@ void pc_weapon_slots_clear(int slot);
 static u_short menu3_text[] = {
 #include "build/assets/MENU/MENU3.PRG/menuText.vsString"
 };
+PC_DISC_TEXT(menu3_text, "MENU/MENU3.PRG/menuText");
 
 /* MAINMENU vs_mainMenu_miscItemToActionMap (2D10.c:1581): misc ids 323..456. */
 static const u_char misc_item_actions[] = { 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xF3, 0xF4, 0xF5,

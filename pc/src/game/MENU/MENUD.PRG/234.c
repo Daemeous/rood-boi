@@ -21,6 +21,7 @@
 #include "pc/src/classic/classic_hook.h"
 #include "pc/src/ui/container_caps.h"
 #include "pc/src/ui/container_ops.h"
+#include "pc/src/disc_text.h"
 /* The container's data operations are ui/container_ops.c's (the native Container screen's, ported from here; kept as one
  * implementation now that the container is 999 slots with wide references). */
 #define _getContainerIndicesOffset pc_ctr_indices
@@ -118,6 +119,7 @@ void vs_menuD_initUiShield(vs_battle_uiShield* target, vs_main_inventoryShield* 
 static u_short _menuText[] = {
 #include "build/assets/MENU/MENUD.PRG/menuText.vsString"
 };
+PC_DISC_TEXT(_menuText, "MENU/MENUD.PRG/menuText");
 
 static u_char D_80109A7A;
 static char vs_menu_containerCategoryTitleVisible;

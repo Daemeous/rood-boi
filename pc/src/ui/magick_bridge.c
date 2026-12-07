@@ -81,6 +81,7 @@
 #include "build/assets/MENU/MENU0.PRG/teleportation.h"
 #include "ui_shell.h"
 #include "../fast_travel.h"
+#include "pc/src/disc_text.h"
 
 /* ui_text.h (stdio in a game-header unit is avoided) */
 int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int out_size);
@@ -98,9 +99,11 @@ int pc_ui_equip_busy(void);           /* equip_bridge.c: a weapon / shield model
 static u_short magic_text[] = {
 #include "build/assets/MENU/MENU0.PRG/magic.vsString"
 };
+PC_DISC_TEXT(magic_text, "MENU/MENU0.PRG/magic");
 static u_short teleport_text[] = {
 #include "build/assets/MENU/MENU0.PRG/teleportation.vsString"
 };
+PC_DISC_TEXT(teleport_text, "MENU/MENU0.PRG/teleportation");
 
 #define MAGIC_MASK 0xB7      /* vs_menu_frameworkActionRestrictions bits that grey every spell and destination (MENU0) */
 #define TOP_LEVEL_MAGIC (1 | 0x40) /* currentMenu while MENU0 runs from the top level */

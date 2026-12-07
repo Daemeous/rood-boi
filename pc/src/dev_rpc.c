@@ -1086,7 +1086,7 @@ static void fail(int fd, const char* id, int code, const char* message)
 unsigned pc_rpc_buttons(void);
 static void status_json(char* out, size_t size)
 {
-    extern int pc_display_masked __attribute__((weak)); /* SetDispMask(0) */
+    extern int pc_display_masked __attribute__((weak)); /* vs_main_setDisplayOn(0) */
     extern unsigned pc_presents __attribute__((weak)); /* gl_present.c: images presented */
     extern unsigned pc_window_presents __attribute__((weak)); /* gl_present.c: images that reached the window */
     extern int pc_vk_device_lost(void) __attribute__((weak)); /* vk_core.c */
@@ -2350,7 +2350,7 @@ static void handle_method(int fd, const char* request)
 
         if (params && bool_value(member(params, "widescreen_scene"), &flag) && &pc_widescreen_scene)
             pc_widescreen_scene = flag;
-        /* Diagnostic: pixels a frame does not draw show magenta (boot_sdk.c PutDrawEnv). */
+        /* Diagnostic: pixels a frame does not draw show magenta (boot_sdk.c vs_main_setDrawArea). */
         extern int pc_undrawn_debug __attribute__((weak));
         if (params && bool_value(member(params, "undrawn_debug"), &flag) && &pc_undrawn_debug)
             pc_undrawn_debug = flag;

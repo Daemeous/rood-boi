@@ -29,6 +29,7 @@
  * data_bridge.c): framed, this screen runs unchanged with its drawing gated. */
 #include "pc/src/ui/data_menu7.h"
 #include "pc/src/game/spriteItem.h"
+#include "pc/src/disc_text.h"
 
 static int _pcNoDraw;
 static int _pcFramed;
@@ -3486,7 +3487,7 @@ static int _displayGameOverScreen(int init)
             (color1 + 128) * 0x020202, vs_getXY(0, 0), vs_getWH(320, 240));
         color1 += 8;
         if (color1 == 0) {
-            SetDispMask(0);
+            vs_main_setDisplayOn(0);
             return selectedOption + 1;
         }
         return 0;
@@ -3646,11 +3647,11 @@ int vs_menu7_gameOver(u_char* state)
         }
         break;
     case selectFile:
-        SetDispMask(1);
+        vs_main_setDisplayOn(1);
         option = _loadFileMenu(0);
         if (option != 0) {
             _shutdownMemcard();
-            SetDispMask(0);
+            vs_main_setDisplayOn(0);
             if (option < 0) {
                 resetDelay = 1;
                 *state = returnToTitle;
@@ -3690,6 +3691,7 @@ int vs_menu7_gameOver(u_char* state)
 static u_short _containerStrings[] = {
 #include "build/assets/MENU/MENU7.PRG/container.vsString"
 };
+PC_DISC_TEXT(_containerStrings, "MENU/MENU7.PRG/container");
 
 static int _promptYesNo(int initParams)
 {

@@ -39,6 +39,7 @@
 #include <strings.h>
 #include <libgpu.h>
 #include <abs.h>
+#include "pc/src/disc_text.h"
 
 /**
  * Hides or shows the menu action at the very top of the menu.
@@ -495,30 +496,39 @@ static const P_CODE _bgColorStops1[] = { { 0, 5, 51 }, { 1, 40, 38 }, { 8, 8, 32
 static u_short _menuText[] = {
 #include "build/assets/MENU/MENU9.PRG/menuText.vsString"
 };
+PC_DISC_TEXT(_menuText, "MENU/MENU9.PRG/menuText");
 static u_short _rankText[] = {
 #include "build/assets/MENU/MENU9.PRG/rankText.vsString"
 };
+PC_DISC_TEXT(_rankText, "MENU/MENU9.PRG/rankText");
 static u_short _titleText[] = {
 #include "build/assets/MENU/MENU9.PRG/titleText.vsString"
 };
+PC_DISC_TEXT(_titleText, "MENU/MENU9.PRG/titleText");
 static u_short _titleDescriptions[] = {
 #include "build/assets/MENU/MENU9.PRG/titleDescriptions.vsString"
 };
+PC_DISC_TEXT(_titleDescriptions, "MENU/MENU9.PRG/titleDescriptions");
 static u_short _statHeaders[] = {
 #include "build/assets/MENU/MENU9.PRG/statHeaders.vsString"
 };
+PC_DISC_TEXT(_statHeaders, "MENU/MENU9.PRG/statHeaders");
 static u_short _statDescriptions[] = {
 #include "build/assets/MENU/MENU9.PRG/statDescriptions.vsString"
 };
+PC_DISC_TEXT(_statDescriptions, "MENU/MENU9.PRG/statDescriptions");
 static u_short _timeAttacks[] = {
 #include "build/assets/MENU/MENU9.PRG/timeAttacks.vsString"
 };
+PC_DISC_TEXT(_timeAttacks, "MENU/MENU9.PRG/timeAttacks");
 static u_short _timeAttackDescriptions[] = {
 #include "build/assets/MENU/MENU9.PRG/timeAttackDescriptions.vsString"
 };
+PC_DISC_TEXT(_timeAttackDescriptions, "MENU/MENU9.PRG/timeAttackDescriptions");
 static u_short _miscInfo[] = {
 #include "build/assets/MENU/MENU9.PRG/miscInfo.vsString"
 };
+PC_DISC_TEXT(_miscInfo, "MENU/MENU9.PRG/miscInfo");
 
 // Probably imported accidentally
 #pragma vsstring(start)

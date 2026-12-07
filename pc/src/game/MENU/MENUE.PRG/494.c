@@ -16,6 +16,7 @@
 #include <libetc.h>
 #include <stdio.h>
 #include <libgpu.h>
+#include "pc/src/disc_text.h"
 
 typedef struct {
     int unk0;
@@ -138,6 +139,7 @@ static void _menuReady(void) { vs_mainmenu_ready(); }
 static u_short _menuText[] = {
 #include "build/assets/MENU/MENUE.PRG/menuText.vsString"
 };
+PC_DISC_TEXT(_menuText, "MENU/MENUE.PRG/menuText");
 
 static u_short _0 __attribute__((unused)) = 0x0380;
 
@@ -595,7 +597,7 @@ static void _drawContent(void)
     int i;
     int spriteOffset;
     u_short* spriteData;
-    RECT* clip = &vs_main_drawEnv[(vs_main_frameBuf + 1) & 1].clip;
+    RECT* clip = &vs_main_frames[(vs_main_frameBuf + 1) & 1].draw;
 
     vs_menu_area(0, clip->x, clip->y, clip->w, clip->h);
 
@@ -610,7 +612,7 @@ static void _drawContent(void)
     for (i = 0; i < spriteData[0]; ++i) {
         _drawSprite(&spriteData[spriteData[i + 1]]);
     }
-    if (vs_main_drawEnv[(vs_main_frameBuf + 1) & 1].clip.x >= 320) {
+    if (vs_main_frames[(vs_main_frameBuf + 1) & 1].draw.x >= 320) {
         rect.x = 333;
     } else {
         rect.x = 13;

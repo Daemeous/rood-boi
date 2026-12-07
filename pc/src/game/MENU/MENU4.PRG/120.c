@@ -22,10 +22,12 @@
 #include "gpu.h"
 #include "pc/src/game/menuItem.h"
 #include <libetc.h>
+#include "pc/src/disc_text.h"
 
 static u_short _statusStrings[] = {
 #include "build/assets/MENU/MENU4.PRG/status.vsString"
 };
+PC_DISC_TEXT(_statusStrings, "MENU/MENU4.PRG/status");
 
 /**
  * Renders stats for the supplied weapon.

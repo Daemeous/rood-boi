@@ -33,7 +33,7 @@ extern void pc_studio_app_stage(pc_stage_cfg*, int*);
 extern int pc_studio_app_sky(int*);
 extern void SetGeomOffset(int, int);
 extern void SetGeomScreen(int);
-/* boot_sdk.c's own: what LoadImage, PutDrawEnv and PutDispEnv hand the renderer */
+/* boot_sdk.c's own: what LoadImage, vs_main_setDrawArea and vs_main_setDisplay hand the renderer */
 extern void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b);
 extern void pc_draw_env(int x, int y, int w, int h, int ofs_x, int ofs_y, int tpage);
 extern void pc_display_env(int x, int y, int w, int h);

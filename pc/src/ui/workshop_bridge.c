@@ -130,6 +130,7 @@
 #include "ui_workshop.h"
 #include <stdlib.h>
 #include <string.h>
+#include "pc/src/disc_text.h"
 
 /* ui_text.h (stdio in a game-header unit is avoided) */
 int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int out_size);
@@ -158,9 +159,11 @@ void pc_weapon_slots_clear(int slot);
 static u_short menu12_text[] = {
 #include "build/assets/MENU/MENU12.BIN.vsString"
 };
+PC_DISC_TEXT(menu12_text, "MENU/MENU12.BIN");
 static u_short rename_text[] = {
 #include "build/assets/MENU/MENU8.PRG/rename.vsString"
 };
+PC_DISC_TEXT(rename_text, "MENU/MENU8.PRG/rename");
 
 #define SETUP_MEMORY 53        /* vs_menuC_exec's command list (0x135) */
 #define GEMS_MEMORY 54         /* _attachGemsTopMenu (566 = 0x236), its lists 55 + isShield */

@@ -4,6 +4,7 @@
 #include "common.h"
 #include "25AC.h"
 #include "hw.h"
+#include "pc/src/disc_text.h"
 #include "sound.h"
 #include <kernel.h>
 #include <libspu.h>
@@ -187,11 +188,12 @@ extern int pc_sound_autopan_quirk; /* project_settings.cpp */
  * type of 16 or more used a code address as a wave: every one the disc's music uses (auto pan 30, 40, 65, 72; MUSIC047, 147,
  * 159, 169, 172) reads the 0x40 bytes of code around Sound_Cmd_11_Nop as 16-bit samples, which the wave format loops through
  * (a run of zero samples jumps back). That is how those tracks sound on the original, so it is the default
- * (sound_autopan_quirk 1): the bytes come from the player's own executable at start-up (pc_sound_lfo_quirk_load, called by
- * boot_runtime.c), never from the sources. Off: a type of 16 or more is a flat wave (no modulation). */
+ * (sound_autopan_quirk 1): the bytes come from the player's own executable at start-up (PC_DISC_TEXT: the range is
+ * in pc/names/string_assets.tsv, import_data.c copies it in), never from the sources. Off: a type of 16 or more is a flat wave (no modulation). */
 #define LFO_QUIRK_SHORTS 36
 #define LFO_QUIRK_START 30 /* the first sample: Sound_Cmd_11_Nop, the original table's word for every type of 16 and up */
-static short vs_audio_lfoQuirkWaves[LFO_QUIRK_SHORTS];
+static short vs_audio_lfoQuirkWaves[LFO_QUIRK_SHORTS] = { 1 }; /* (not zero: initialised data, as the text arrays) */
+PC_DISC_TEXT(vs_audio_lfoQuirkWaves, "SLUS_010.40/lfoQuirk");
 static short vs_audio_lfoFlatWave[4] = { 0, 0, 0, -1 }; /* sample 0; a zero pair jumps by the next word (here back to the start) */
 static short* pc_sound_lfo_wave(u_int type)
 {
@@ -202,12 +204,6 @@ static short* pc_sound_lfo_wave(u_int type)
         return g_Sound_LfoTable[type];
     }
     return pc_sound_autopan_quirk ? vs_audio_lfoQuirkWaves + LFO_QUIRK_START : vs_audio_lfoFlatWave;
-}
-/* `bytes` (LFO_QUIRK_SHORTS * 2) are the executable's bytes from 0x40 before Sound_Cmd_11_Nop on. */
-void pc_sound_lfo_quirk_load(const unsigned char* bytes)
-{
-    for (int i = 0; i < LFO_QUIRK_SHORTS; i++)
-        vs_audio_lfoQuirkWaves[i] = (short)(bytes[2 * i] | (bytes[2 * i + 1] << 8));
 }
 #define LFO_TABLE(type) pc_sound_lfo_wave(type)
 FSoundCommandParams D_80037800;

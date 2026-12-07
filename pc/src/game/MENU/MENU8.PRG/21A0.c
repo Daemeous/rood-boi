@@ -18,6 +18,7 @@
 #include <libetc.h>
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
+#include "pc/src/disc_text.h"
 #endif
 
 static u_char weaponId;
@@ -133,6 +134,7 @@ static u_char _selectedControllerAction = 0;
 static u_short _renderRenameMenuStrings[] = {
 #include "build/assets/MENU/MENU8.PRG/rename.vsString"
 };
+PC_DISC_TEXT(_renderRenameMenuStrings, "MENU/MENU8.PRG/rename");
 
 /**
  * Renders all UI elements.

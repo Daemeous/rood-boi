@@ -33,9 +33,7 @@ pub fn vs_render_presentFieldFrame(otag: [*c]c_uint) callconv(.c) c_int {
             }
         }
     }
-    const idx: usize = @intCast(v.g.vs_main_frameBuf().*);
-    _ = c.PutDispEnv(psx.cptr(c.DISPENV, &v.g.vs_main_dispEnv()[idx]));
-    _ = c.PutDrawEnv(psx.cptr(c.DRAWENV, &v.g.vs_main_drawEnv()[idx]));
+    c.vs_main_showFrame(v.g.vs_main_frameBuf().*);
     c.vs_main_commitClut();
 
     // ROOD_PC: HUD panels drawn into the ordering table (pc/src/hud).

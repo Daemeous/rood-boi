@@ -80,6 +80,7 @@
 #include "ui_shell.h"
 #include "../hud/game_query.h"
 #include <libgte.h>
+#include "pc/src/disc_text.h"
 
 /* ui_text.h (stdio in a game-header unit is avoided) */
 int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int out_size);
@@ -106,6 +107,7 @@ extern void pc_hw_detail_view(int on) __attribute__((weak));
 static u_short status_text[] = {
 #include "build/assets/MENU/MENU4.PRG/status.vsString"
 };
+PC_DISC_TEXT(status_text, "MENU/MENU4.PRG/status");
 
 extern _mpdRoomDoorSection_t vs_field_pendingDestinationDoor; /* the live room (dev_state.c) */
 

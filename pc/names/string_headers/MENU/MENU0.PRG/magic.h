@@ -1,0 +1,41 @@
+#pragma once
+
+enum magic_offsets_e {
+    VS_magic_OFFSET_warlock = 80,
+    VS_magic_OFFSET_warlockDesc = 89,
+    VS_magic_OFFSET_warlockLocked = 107,
+    VS_magic_OFFSET_shaman = 134,
+    VS_magic_OFFSET_shamanDesc = 143,
+    VS_magic_OFFSET_shamanLocked = 175,
+    VS_magic_OFFSET_sorcerer = 202,
+    VS_magic_OFFSET_sorcererDesc = 211,
+    VS_magic_OFFSET_sorcererLocked = 257,
+    VS_magic_OFFSET_enchanter = 283,
+    VS_magic_OFFSET_enchanterDesc = 292,
+    VS_magic_OFFSET_enchanterLocked = 326,
+    VS_magic_OFFSET_warlockSpellDescs = 355,
+    VS_magic_OFFSET_shamanSpellDescs = 1075,
+    VS_magic_OFFSET_sorcererSpellDescs = 1275,
+    VS_magic_OFFSET_enchanterSpellDescs = 1996,
+    VS_magic_OFFSET_warlockSpells = 2354,
+};
+
+enum magic_indices_e {
+    VS_magic_INDEX_warlock = 0,
+    VS_magic_INDEX_warlockDesc = 1,
+    VS_magic_INDEX_warlockLocked = 2,
+    VS_magic_INDEX_shaman = 3,
+    VS_magic_INDEX_shamanDesc = 4,
+    VS_magic_INDEX_shamanLocked = 5,
+    VS_magic_INDEX_sorcerer = 6,
+    VS_magic_INDEX_sorcererDesc = 7,
+    VS_magic_INDEX_sorcererLocked = 8,
+    VS_magic_INDEX_enchanter = 9,
+    VS_magic_INDEX_enchanterDesc = 10,
+    VS_magic_INDEX_enchanterLocked = 11,
+    VS_magic_INDEX_warlockSpellDescs = 12,
+    VS_magic_INDEX_shamanSpellDescs = 30,
+    VS_magic_INDEX_sorcererSpellDescs = 36,
+    VS_magic_INDEX_enchanterSpellDescs = 54,
+    VS_magic_INDEX_warlockSpells = 62,
+};

@@ -2083,13 +2083,13 @@ void _renderStatWheel(int x, int y, int timer, int arg3)
         x += 2 + _disMap[26].w;
         new_var2 = 16;
         area = _leafItem(PC_ITEM_AREA, 0, 0);
-        _leafArea(area, &vs_main_drawEnv[(vs_main_frameBuf + 1) & 1].clip);
-        PC_MENUF_CALL(AREA, vs_main_drawEnv[(vs_main_frameBuf + 1) & 1].clip.x,
-            vs_main_drawEnv[(vs_main_frameBuf + 1) & 1].clip.y, -1,
-            vs_main_drawEnv[(vs_main_frameBuf + 1) & 1].clip.w,
-            vs_main_drawEnv[(vs_main_frameBuf + 1) & 1].clip.h, NULL);
+        _leafArea(area, &vs_main_frames[(vs_main_frameBuf + 1) & 1].draw);
+        PC_MENUF_CALL(AREA, vs_main_frames[(vs_main_frameBuf + 1) & 1].draw.x,
+            vs_main_frames[(vs_main_frameBuf + 1) & 1].draw.y, -1,
+            vs_main_frames[(vs_main_frameBuf + 1) & 1].draw.w,
+            vs_main_frames[(vs_main_frameBuf + 1) & 1].draw.h, NULL);
 
-        if (vs_main_drawEnv[(vs_main_frameBuf + 1) & 1].clip.x >= 320) {
+        if (vs_main_frames[(vs_main_frameBuf + 1) & 1].draw.x >= 320) {
             sp18.x = 320;
         } else {
             sp18.x = 0;

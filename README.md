@@ -165,9 +165,7 @@ been played through to the end. Known gaps:
 - **Disk:** about 2.5 GB for a checkout with your disc image, the extracted
   data and both builds, plus about 2 GB free temporarily during the first
   64-bit build (the NRD shader compiler is unpacked and then deleted).
-- **Network for the first build:** the decompilation's `make` downloads its
-  toolchain (old GCC builds, mkpsxiso, Python packages for splat; tens of MB).
-  The first 64-bit build downloads NVIDIA NRD with its dependencies, including
+- **Network for the first build:** the first 64-bit build downloads NVIDIA NRD with its dependencies, including
   the DirectX Shader Compiler: about **500 MB**, which is deleted again after
   NRD is built (about 40 MB stays in `pc/build/nrd`). Later builds work offline.
 
@@ -192,14 +190,6 @@ sudo apt install git build-essential ninja-build pkg-config python3 python3-venv
   `pipx install cmake`), and make sure `cmake --version` reports it. With an
   older CMake the build still succeeds, but without NRD (it warns once and the
   Vulkan path tracer uses its own denoiser).
-- **The decompilation's toolchain**, for step 3 of the build. Either
-  **Docker** (`sudo apt install docker.io`, then add yourself to the `docker`
-  group; the snap package works too), which is what this README was verified
-  with, or install the upstream prerequisites on the host:
-  `sudo apt install binutils-mipsel-linux-gnu clang-format unzip wget`
-  (upstream lists newer minimum versions than Ubuntu 24.04 ships; see
-  [Setup](#setup)). The port's own build also needs `mipsel-linux-gnu-ld`,
-  and runs it from the same Docker image when it is not installed.
 - **A graphics driver.** On NVIDIA, the proprietary driver
   (`nvidia-driver-*`, which includes Vulkan); on AMD and Intel, Mesa
   (`mesa-vulkan-drivers`, above). `vulkaninfo --summary` (from
@@ -231,7 +221,7 @@ sudo pacman -S --needed base-devel git cmake ninja python python-numpy \
     vulkan-icd-loader vulkan-headers vulkan-tools mesa \
     libx11 libxext libxi libxcursor libxfixes libxrandr libxrender libxss \
     libxtst wayland libxkbcommon libdecor pipewire libpulse alsa-lib dbus \
-    clang unzip wget docker
+    clang unzip wget
 ```
 
 - **Vulkan driver:** add `vulkan-intel` (Intel), `vulkan-radeon` (AMD) or
@@ -242,10 +232,6 @@ sudo pacman -S --needed base-devel git cmake ninja python python-numpy \
   build with `ROOD_ZIG=/usr/bin/zig` (the build accepts an existing install
   of exactly the pinned version). If the repository has moved on, use
   `python3 pc/tools/zig_toolchain.py --fetch` instead.
-- **MIPS linker:** `docker` (then `sudo systemctl enable --now docker.service`
-  and add yourself to the `docker` group) is the simplest route (the build runs
-  the linker from the decompilation's image). Alternatively install `mipsel-linux-gnu-binutils` from the
-  **AUR** (built with `makepkg`; Arch has no repository package for it).
 - `wine` is only used by the Windows tests (`replace_file_test`); leave it
   out if you do not run them.
 - **Hyprland and Wayland:** nothing to set. SDL picks native Wayland when the
@@ -261,50 +247,41 @@ Japan) and other formats (ISO, CHD, PBP, ECM) are not supported.
 
 1. Place the image at **`disks/SLUS-01040.bin`** in the repository (create
    `disks/`; it is git-ignored, as is everything extracted from it). A
-   symbolic link to an image stored elsewhere also works for the host build
-   (Docker only sees files inside the repository, so use a copy or a hard
-   link there).
-2. The decompilation's `make` (build step 3) extracts the disc's files into
-   `data/` with mkpsxiso's `dumpsxiso`, splits the executables with splat,
-   rebuilds them from the decompiled sources, and compares every rebuilt
-   binary with the one from your disc. **`All files match`** at the end is
-   the check that your image is the right one: a bad or different dump fails
-   there (no separate checksum is published upstream).
+   symbolic link to an image stored elsewhere also works).
+2. `python3 pc/tools/extract_disc.py` (build step 3) extracts the disc's files
+   into `data/`, from the committed table of where they lie
+   (`pc/names/disc_files.tsv`). It reads only your image and fails on a
+   sector that is not a data sector; `--verify` compares an extracted tree
+   with the image. The built game carries none of the original's bytes: it
+   reads your disc (or this tree) at start-up and stops with an error that
+   names the file when one is missing or different.
 
 Never commit anything from `disks/`, `data/`, `build/` or `pc/build/`.
 
 ## Build
 
-The build has two parts: the upstream decompilation's `make`, which extracts
-your disc and builds the original PS1 files (the port uses its extracted data,
-symbol tables and linker maps), then the port itself
-(`pc/tools/build_boot.py`, driven by `pc/run-game.sh`).
+The port builds from this repository alone: C, Zig and the committed tables under
+`pc/names/`. It reads your disc only for the game's own text (the string
+headers and tables are generated from it, `pc/tools/string_assets.py`) and the
+pointer analysis of the original's data. The decompilation's own pipeline
+(its Makefile, splat, Docker toolchain) is not part of this repository; only
+`pc/tools/export_ps1_symbols.py` remains, to regenerate `pc/names/` from a
+decompilation checkout (`--decomp DIR`).
 
-**1. Clone** with submodules (into your home directory if you use the Docker
-snap, which cannot see `/tmp`):
+**1. Clone** the repository:
 
 ```sh
-git clone --recursive https://github.com/noprompt/rood-boi.git
+git clone https://github.com/noprompt/rood-boi.git
 cd rood-boi
 ```
 
 **2. Add your disc image** as `disks/SLUS-01040.bin` (see above).
 
-**3. Extract and build the original files** (once, and again only when
-`src/` or the disc changes). With Docker, build the toolchain image once and
-run `make` in it as yourself:
+**3. Extract the disc's files** (once, and again only when the image changes):
 
 ```sh
-# The upstream Dockerfile also copies the disc into the image for CI;
-# building it without that line keeps your disc out of the image.
-sed '/^COPY disks/d' Dockerfile | docker build -t rood-reverse-dev:local -
-docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work \
-    rood-reverse-dev:local make -j8
+python3 pc/tools/extract_disc.py
 ```
-
-(Or, with the toolchain installed on the host, just `make -j8`.) It ends with
-`✔ All files match`. The image name `rood-reverse-dev:local` matters: the
-port's build uses it to run `mipsel-linux-gnu-ld` when that is not installed.
 
 **4. Build and play** (recommended: the 64-bit build with Vulkan):
 
@@ -341,7 +318,7 @@ The builds go to `pc/build/boot64/rood_battle_probe` (64-bit) and
 download) or `python3 pc/tools/build_boot.py --battle` for 32-bit.
 
 **Build times** (measured on a 20-thread desktop with a fast connection):
-building the Docker image takes a minute or two and step 3 under a minute;
+step 3 takes under a minute;
 the first 64-bit build about 3 minutes (building the vendored SDL 3 and
 glslang, and fetching and compiling NRD); the first 32-bit build about 2
 minutes. A later build with nothing changed does nothing (well under a
@@ -575,8 +552,7 @@ The rest of this README is the upstream project's, lightly adapted. rood-reverse
 a decompilation project for Vagrant Story for PlayStation 1, with a goal of
 enabling interoperability with modern hardware and fixing bugs in the original
 game. It does not contain any of the original files from the game disk; you
-must own a copy of the game. The PS1 build in this repository still matches
-the original binaries (`make` reports `All files match`).
+must own a copy of the game.
 
 Many thanks to the [Chrono Cross Decompilation](https://github.com/jdperos/chrono-cross-decomp) for much of the sound library code.
 
@@ -717,45 +693,10 @@ Much of the menu code has been refactored and is readable, and the menu executab
 
 Due to the presence of a large number of empty sectors at the start of each directory on the disk, it should also be possible to rebuild the disk without affecting sector-based data loading in `BATTLE.PRG`, as long as the number of dummy sectors is adjusted accordingly.
 
-### (Naive) Quickstart
-For decompilation work, which is best contributed upstream to
-[rood-reverse](https://github.com/ser-pounce/rood-reverse):
+### Decompilation work
 
-0. n.b.: You may want to consider limiting the jobs spawned by make to something sensible like `-j8`.
-1. Fork the project
-2. Install system dependencies and copy disk image (see "Setup" below)
-3. Run `make -j` to perform an initial split & build
-4. Pick a function to decompile, use `make decompme` to create a scratch on decomp.me
-5. Claim and decompile the scratch
-6. Copy the decompiled code where it belongs 
-7. Optionally use `make permute` if needed
-8. Run `make remake -j`, and finally `make format` if the code compiles successfully
-9. Open a PR
-
-### Setup
-The project is mostly self-configuring but requires a minimal amount of setup.
-- Make sure the following packages are installed, older versions may also work but this is not tested. This configuration works as-is on Ubuntu 26.04 on WSL; depending on your distro you may need additional packages.
-
-| Package                      | Minimum Version |
-|------------------------------|-----------------|
-| clang-format                 | 21.1.8          |
-| g++                          | 15.2.0          |
-| binutils-mipsel-linux-gnu    | 2.45.90         |
-| make                         | 4.4.            |
-| python3                      | 3.14.4          |
-| python3-venv                 | 3.14.4          |
-| unzip                        | 6.00            |
-| wget                         | 1.25.0          |
-
-Take a look at `./Dockerfile` for a minimal setup on Ubuntu
-- Dump your original disk to `disks/SLUS-01040.bin`
-- Run `make -j` to finish installation and perform an initial build
-
-### Build targets
-- `make -j` should be all that is needed most of the time. The first execution will configure the remaining dependencies in the `tools` directory and extract the files from the disk; from then on it will perform a minimal rebuild. 
-- `make decompme TARGET=path/to/nonmatchings/source.s` uploads the target function to a new decomp.me scratch.
-- `make permute TARGET=path/to/nonmatchings/source.s` invokes the permuter for the target assembly file. 
-- `make remake -j` will delete and re-split the targets; this can be necessary if the dependency management has failed to identify everything that needs rebuilding (in which case a bug report is appreciated!), or if the configuration has changed enough to be no longer valid (e.g. orphaned .d files). It's good practice to run this before submitting a pull request to make sure everything still works.
-- `make format` formats the source files and symbol addresses for consistency. Please run this before submitting a PR.
-- `make clean` simply deletes the `build` and `nonmatchings` directories
-- `make clean-all` will completely reset the project, including dropping any source changes and data files (but not the disk image). Use with caution.
+The decompilation's own pipeline (its Makefile, splat configs, Docker toolchain,
+permuter) is no longer in this repository. Decompilation work belongs upstream, at
+[rood-reverse](https://github.com/ser-pounce/rood-reverse); the port keeps its
+names and tables as committed files under `pc/names/` and regenerates them with
+`pc/tools/export_ps1_symbols.py --decomp <a checkout of the decompilation>`.

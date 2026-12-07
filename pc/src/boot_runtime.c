@@ -209,7 +209,6 @@ void vs_main_exec(void);
 /* Overlay statics restart on each overlay load (overlay_modules.c). */
 extern void pc_overlay_modules_init(void);
 extern void pc_import_data_load(void); /* import_data.c */
-extern void pc_sound_lfo_quirk_load(const unsigned char* bytes); /* 25AC.c */
 /* Plugins (pc/src/lua, pc/docs/Extensions.md "Where Lua runs"); weak: probes link this file alone. */
 extern void pc_lua_init(void) __attribute__((weak));
 extern void pc_lua_tick(void) __attribute__((weak));
@@ -771,7 +770,7 @@ static void write_display_at_exit(void)
     if (display_unwritten)
         write_display();
 }
-/* A displayed frame (PutDispEnv, SetDispMask(1), the checkpoints). */
+/* A displayed frame (vs_main_setDisplay, vs_main_setDisplayOn(1), the checkpoints). */
 void pc_present(void)
 {
     static int exit_hook __attribute__((section(".data.rood_host"))) = 0; /* host */
@@ -1228,11 +1227,6 @@ int main(int argc, char** argv)
     unsigned char header[2048];
     if (!pc_asset_read(exe, 0, sizeof header, header) || memcmp(header, "PS-X EXE", 8))
         return 1;
-    /* The sound driver's LFO quirk (25AC.c pc_sound_lfo_quirk_load): 72 bytes of the executable's code, by file offset. */
-    unsigned char lfo_sector[2048];
-    if (!pc_asset_read(exe, 0x939C / 2048, sizeof lfo_sector, lfo_sector))
-        return 1;
-    pc_sound_lfo_quirk_load(lfo_sector + 0x939C % 2048);
     pc_log(sizeof(void*) == 8
             ? "64-bit native game startup; MIPS code is non-executable"
             : "32-bit native game startup; MIPS code is non-executable");

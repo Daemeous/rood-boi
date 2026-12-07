@@ -49,6 +49,7 @@
 #include "player_query.h"
 #include <stdlib.h>
 #include <string.h>
+#include "pc/src/disc_text.h"
 
 #define HOST __attribute__((section(".data.rood_host")))
 
@@ -67,6 +68,7 @@ extern vs_main_HeapHeader heapA;
 static u_short menu12_text[] = {
 #include "build/assets/MENU/MENU12.BIN.vsString"
 };
+PC_DISC_TEXT(menu12_text, "MENU/MENU12.BIN");
 
 #define HEAP_START ((__UINTPTR_TYPE__)ROOD_HEAP_BASE)
 #define HEAP_SIZE ((u_int)VS_MAIN_HEAP_SIZE)

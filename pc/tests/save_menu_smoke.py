@@ -73,7 +73,7 @@ def default_card():
 
 
 def data_file(name):
-    for base in (ROOT / "data", ROOT / "build/data"):
+    for base in (ROOT / "data",):
         if (base / name).exists():
             return base / name
     return None

@@ -23,6 +23,14 @@ struct pc_import_region {
 extern const struct pc_import_region pc_import_regions[];
 extern const int pc_import_region_count;
 
+struct pc_text_source {
+    const char* key;               /* the table's name: its stem under build/assets (disc_text.h) */
+    const char* path;              /* the disc file */
+    unsigned offset, bytes;        /* where in it, how long */
+};
+extern const struct pc_text_source pc_text_sources[];
+extern const int pc_text_source_count;
+
 /* Fill every region from the disc, before the overlay modules take their initial statics. A file the disc lacks, or one too short for what the
  * game's code reads from it, stops the game naming the file. */
 void pc_import_data_load(void);

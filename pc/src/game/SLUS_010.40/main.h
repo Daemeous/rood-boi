@@ -445,8 +445,24 @@ extern vs_action_t vs_main_actions[256];
 extern int vs_render_isFrameStepPaused;
 extern char vs_main_materialModifiers[8][30];
 extern int vs_main_frameBuf;
-extern DRAWENV vs_main_drawEnv[2];
-extern DISPENV vs_main_dispEnv[2];
+/* The two frame buffers' drawing area, display area and background (the PS1's DRAWENV and DISPENV pair): game data, set by vs_main_setFrames,
+ * shown by vs_main_showFrame. */
+typedef struct {
+    RECT draw;
+    RECT disp;
+    int bg; /* 1: the drawing area is cleared to r, g, b when it is shown */
+    int tpage;
+    u_char r, g, b;
+} vs_main_Frame;
+extern vs_main_Frame vs_main_frames[2];
+void vs_main_setFrames(int width, int height, int bg, int r, int g, int b);
+void vs_main_showFrame(int buffer);
+/* The display state, one native setter each (boot_sdk.c): the part of the frame buffer on show (screenHeight 224: the visible lines, 0: all of
+ * height; interlaced doubles it), the drawing area the frame is drawn into (bg: cleared to r, g, b first), and whether the display shows
+ * the frame buffer or black. */
+void vs_main_setDisplay(int x, int y, int width, int height, int screenHeight, int interlaced);
+void vs_main_setDrawArea(int x, int y, int width, int height, int tpage, int bg, int r, int g, int b);
+void vs_main_setDisplayOn(int on);
 extern int vs_main_titleScreenCount;
 extern vs_main_AssetFile vs_main_zndFiles[256];
 /**

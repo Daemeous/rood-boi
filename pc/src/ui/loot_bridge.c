@@ -100,6 +100,7 @@
 #include "menu_effects.h"
 #include "menu_ext.h"
 #include "ui_shell.h"
+#include "pc/src/disc_text.h"
 
 /* ui_text.h (stdio in a game-header unit is avoided) */
 int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int out_size);
@@ -125,6 +126,7 @@ int pc_ui_item_record_id(int category, int i);
 static u_short menuB_text[] = {
 #include "build/assets/MENU/MENUB.PRG/menuText.vsString"
 };
+PC_DISC_TEXT(menuB_text, "MENU/MENUB.PRG/menuText");
 #define MENU_TEXT(offset) ((const unsigned char*)&menuB_text[offset])
 
 /* MENUB's lootItemState and _lootListItem (260.c:15). */

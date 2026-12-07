@@ -74,6 +74,7 @@
 #include "build/assets/MENU/MENU1.PRG/strings.h"
 #include "build/assets/MENU/MENU2.PRG/battleAbilities.h"
 #include "ui_shell.h"
+#include "pc/src/disc_text.h"
 
 /* ui_text.h (stdio in a game-header unit is avoided) */
 int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int out_size);
@@ -91,9 +92,11 @@ int pc_ui_items_cast_taken(void);  /* items_bridge.c */
 static u_short ability_text[] = {
 #include "build/assets/MENU/MENU2.PRG/battleAbilities.vsString"
 };
+PC_DISC_TEXT(ability_text, "MENU/MENU2.PRG/battleAbilities");
 static u_short arts_text[] = {
 #include "build/assets/MENU/MENU1.PRG/strings.vsString"
 };
+PC_DISC_TEXT(arts_text, "MENU/MENU1.PRG/strings");
 
 #define ABILITY_TYPES 2
 #define FIRST_ART vs_main_actions_daggerArt1 /* 184 */

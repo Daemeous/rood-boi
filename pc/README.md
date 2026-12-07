@@ -39,9 +39,7 @@ running needs the 32-bit (`:i386`) runtime libraries of the backends used:
 `libx11-6 libxext6 libxi6 libxcursor1 libxfixes3 libxrandr2 libxss1` for X11,
 `libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0` (and
 `libdecor-0-0` for title bars on GNOME) for native Wayland, `libpulse0` or
-`libasound2` (`libasound2t64` on Ubuntu 24.04) for sound, and the 32-bit OpenGL driver. The reference linker can be
-installed locally as `mipsel-linux-gnu-ld`, or run through the existing
-`rood-reverse-dev:local` Docker image. This is currently a Linux-only
+`libasound2` (`libasound2t64` on Ubuntu 24.04) for sound, and the 32-bit OpenGL driver. This is currently a Linux-only
 port; see `docs/Platform_Support.md` for other platforms.
 
 From the repository root:
@@ -256,11 +254,7 @@ no-op stamp stay in each build directory.
 
 **Worktrees.** `pc/tools/new_worktree.sh NAME [BASE]` creates
 `.claude/worktrees/NAME` on a new branch NAME from BASE (default `main`),
-symlinks `data/` and `disks/` to the main checkout's, copies `build/` (the
-decompilation's 85 MB PS1 build: a copy, because `make commit-check`
-regenerates it and Docker's linker cannot follow a symlink) and makes
-`requirements.txt` old and `tools/.sysdeps` present so commit-check reuses the
-Python environment. Nothing else is copied: the caches above are shared.
+symlinks `data/` and `disks/` to the main checkout's and copies the tests' memory card. Nothing else is copied: the caches above are shared.
 `pc/tools/remove_worktree.sh NAME [--force]` removes it (refusing uncommitted
 changes without `--force`; the branch stays).
 
@@ -2947,10 +2941,7 @@ controllable gameplay; finish remaining actor polygon routes; implement
 missing GPU commands; validate a complete, controllable
 scene. Then continue audio/save support.
 
-The original PS1 path is preserved with conditional host guards. Run the normal
-`make commit-check -j4` before accepting source changes. Baseline verified on
-2026-10-06: all binaries match, 1,887,248 / 1,936,592 matched code bytes (97.45%).
-This percentage describes the matching decompilation, not PC-port completeness.
+The matching PS1 build (`make commit-check`) is no longer part of this repository (T11 P6): nothing compares the sources with the original binaries.
 
 Regenerate `ASSEMBLY_INVENTORY.md` with `python3 pc/tools/inventory.py`. Its count
 is raw source macro occurrences, not a preprocessed count of remaining functions.

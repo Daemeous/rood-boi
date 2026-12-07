@@ -9,6 +9,7 @@
 #include "vs_string.h"
 #include <libetc.h>
 #include "pc/src/widescreen.h"
+#include "pc/src/disc_text.h"
 
 /* The button a chain / defense ability is assigned to, beside its row: it holds the edge the row holds (menu_edges). */
 static void _renderAbilityButton(enum vs_mainMenu_buttonIDs buttonId, int x, int y, u_long* before)
@@ -49,6 +50,7 @@ static void _setRiskCost(int id)
 u_short _battleAbilityStrings[] = {
 #include "build/assets/MENU/MENU2.PRG/battleAbilities.vsString"
 };
+PC_DISC_TEXT(_battleAbilityStrings, "MENU/MENU2.PRG/battleAbilities");
 static u_short* _abilityText = NULL;
 static int _highlightedAbility = 0;
 static u_int _abilityMenuState = 0;

@@ -41,13 +41,13 @@ int ResetCallback(void)
     vsync_callback = 0;
     return 0;
 }
-/* SetDispMask(0) blanks the display until SetDispMask(1): the PS1 shows
+/* vs_main_setDisplayOn(0) blanks the display until vs_main_setDisplayOn(1): the PS1 shows
  * black, not VRAM, while the game loads or rebuilds its frame buffers
  * (skipping the title's idle cutscene). The presenters draw black then;
  * ROOD_DISPLAY_MASK=0 ignores the mask (as before). */
 int pc_display_masked;
 extern char* getenv(const char*);
-void SetDispMask(int mask)
+void vs_main_setDisplayOn(int mask)
 {
     static int honour __attribute__((section(".data.rood_host"))) = -1; /* host setting: not saved state */
     if (honour < 0)
@@ -209,33 +209,20 @@ int VSyncCallback(void (*fn)(void))
     vsync_callback = fn;
     return old;
 }
-DISPENV* SetDefDispEnv(DISPENV* env, int x, int y, int w, int h)
-{
-    unsigned char* p = (void*)env;
-    unsigned int i;
-    for (i = 0; i < sizeof(*env); i++)
-        p[i] = 0;
-    env->disp.x = x;
-    env->disp.y = y;
-    env->disp.w = w;
-    env->disp.h = h;
-    return env;
-}
 extern void pc_display_env(int, int, int, int);
 extern int pc_display_movie;
-int pc_load_watch; /* the next PutDispEnv calls to put in the load trace */
-DISPENV* PutDispEnv(DISPENV* env)
+int pc_load_watch; /* the next vs_main_setDisplay calls to put in the load trace */
+/* The part of the frame buffer on show. screenHeight is the visible lines of a frame (224 of the 240 or 256 drawn: the picture's top and bottom
+ * rows are not shown); a frame drawn twice as high shows twice as many. */
+void vs_main_setDisplay(int x, int y, int width, int height, int screenHeight, int interlaced)
 {
+    int shown = screenHeight * (interlaced ? 2 : 1);
     if (pc_load_watch > 0) {
         --pc_load_watch;
-        pc_load_mark("PutDispEnv after load");
+        pc_load_mark("vs_main_setDisplay after load");
     }
-    pc_display_movie = 0; /* the movie's picture (movie.c) is on show until the game's next display environment */
-    pc_display_env(env->disp.x, env->disp.y, env->disp.w,
-        (env->screen.h > 0 && env->screen.h * (env->isinter ? 2 : 1) < env->disp.h)
-            ? env->screen.h * (env->isinter ? 2 : 1)
-            : env->disp.h);
-    return env;
+    pc_display_movie = 0; /* the movie's picture (movie.c) is on show until the game's next display */
+    pc_display_env(x, y, width, screenHeight > 0 && shown < height ? shown : height);
 }
 void InitCARD(int mode) { (void)mode; }
 void StartCARD(void) { }
@@ -263,22 +250,6 @@ extern void pc_draw_env(int, int, int, int, int, int, int);
 extern void pc_display_env(int, int, int, int);
 extern void pc_draw_packet(void*, int);
 psx_long GetVideoMode(void) { return video_mode; }
-DRAWENV* SetDefDrawEnv(DRAWENV* e, int x, int y, int w, int h)
-{
-    e->clip.x = x;
-    e->clip.y = y;
-    e->clip.w = w;
-    e->clip.h = h;
-    e->ofs[0] = x;
-    e->ofs[1] = y;
-    e->tw.x = e->tw.y = e->tw.w = e->tw.h = 0;
-    e->r0 = e->g0 = e->b0 = 0;
-    e->dtd = 1;
-    e->dfe = video_mode ? h < 289 : h < 257;
-    e->tpage = 10;
-    e->isbg = 0;
-    return e;
-}
 /* libgpu SetDrawArea: a two-word packet setting the drawing area's top-left
  * (GP0 0xE3) and bottom-right (GP0 0xE4), 10-bit x and y fields. The SDK's
  * encoders (func_80029924/func_800299BC) are not matched in the decomp. */
@@ -301,19 +272,17 @@ extern int pc_live_camera_active(void) __attribute__((weak));
  * Screens that draw over a held picture (menus) show magenta by design. */
 int pc_undrawn_debug = -1;
 extern void pc_hwc_vram_fill(int x, int y, int w, int h, int r, int g, int b); /* hw_cmd.c */
-DRAWENV* PutDrawEnv(DRAWENV* e)
+void vs_main_setDrawArea(int x, int y, int width, int height, int tpage, int bg, int r, int g, int b)
 {
-    pc_draw_env(
-        e->clip.x, e->clip.y, e->clip.w, e->clip.h, e->ofs[0], e->ofs[1], e->tpage);
+    pc_draw_env(x, y, width, height, x, y, tpage);
     if (pc_undrawn_debug < 0)
         pc_undrawn_debug = getenv("ROOD_UNDRAWN_DEBUG") && *getenv("ROOD_UNDRAWN_DEBUG") == '1';
-    if (e->isbg)
-        pc_vram_clear(e->clip.x, e->clip.y, e->clip.w, e->clip.h, e->r0, e->g0, e->b0);
+    if (bg)
+        pc_vram_clear(x, y, width, height, r, g, b);
     else if (pc_live_camera_active && pc_live_camera_active())
-        pc_vram_clear(e->clip.x, e->clip.y, e->clip.w, e->clip.h, 0, 0, 0);
+        pc_vram_clear(x, y, width, height, 0, 0, 0);
     else if (pc_undrawn_debug)
-        pc_hwc_vram_fill(e->clip.x, e->clip.y, e->clip.w, e->clip.h, 255, 0, 255);
-    return e;
+        pc_hwc_vram_fill(x, y, width, height, 255, 0, 255);
 }
 void DrawPrim(void* p)
 {
@@ -708,7 +677,7 @@ void vs_render_buildScaleCompensatedRoomView(VECTOR* position, VECTOR* angles, M
 
 /* The room's sky is the renderer's (draw_items.c, sky_native.inc): the game hands over which sky and its colours. The gradient sphere
  * was here: 34 packed vertices and 64 indexed G3 triangles transformed without perspective, drawn as 2D behind everything (the field's
- * only clear; the game never clears the frame buffer, PutDrawEnv isbg 0). Its mesh is now data (pc/assets/environment/sky_dome.txt). */
+ * only clear; the game never clears the frame buffer, vs_main_setDrawArea bg 0). Its mesh is now data (pc/assets/environment/sky_dome.txt). */
 
 void vs_render_updateRoomGroupTransforms(void* geometry);
 

@@ -46,7 +46,6 @@ void pc_vblank_wait(void) { pc_tick(); }
 /* ---- game functions the host's units reach and the studio does not call ---- */
 void* RotMatrixYXZ_gte(void* vector, void* matrix) { (void)vector; return matrix; }
 void pc_deliver_event(unsigned long event, long spec) { (void)event; (void)spec; }
-void pc_sound_lfo_quirk_load(const unsigned char* bytes) { (void)bytes; }
 void vs_audio_cutsceneSetRepeatAddresses(unsigned left, unsigned right) { (void)left; (void)right; }
 void vs_audio_cutsceneStopStream(void) {}
 void DecDCTvlcBuild(uint16_t* table) { (void)table; }

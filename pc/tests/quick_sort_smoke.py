@@ -29,18 +29,16 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT  # noqa: E402
 from ui_items_smoke import (Session, INVENTORY_BYTES, MISC, MISC_BAG, MISC_C, IDX, CLOSED)  # noqa: E402
 from weapon_slots_smoke import default_card  # noqa: E402
+from ui_manual_smoke import decode  # noqa: E402
 
-NAMES = ROOT / "build/assets/MENU/ITEMNAME.BIN.vsStringFixed.yaml"
+NAMES = ROOT / "data/MENU/ITEMNAME.BIN"  # 24-byte records
 ROWS = range(20, 30)  # the list's menu items (row + 2 * 10)
 
 
 def item_names():
     """ITEMNAME.BIN's entries in order, as the list draws them."""
-    names = []
-    for line in NAMES.read_text().splitlines():
-        if ": " in line or line.endswith(":"):
-            text = line.split(":", 1)[1].strip().strip("'")
-            names.append(text.replace("|>6|", " ").replace("|", ""))
+    raw = NAMES.read_bytes()
+    names = [decode(raw[o:o + 24]) for o in range(0, len(raw) - len(raw) % 24, 24)]
     return names
 
 

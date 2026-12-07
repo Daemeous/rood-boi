@@ -151,6 +151,9 @@ def suites(args, mode="egl"):
               sources=[TESTS / "import_data_absent_check.py", ROOT / "pc/src/import_data.c"]),
         Suite("function_tables_check", [PY, str(TESTS / "function_tables_check.py")], 60, binary=None, gpu=False,
               note="the generated function tables and BATTLE callbacks match the extracted PS1 files"),
+        Suite("string_headers_check", [PY, str(TESTS / "string_headers_check.py")], 120, binary=None, gpu=False,
+              note="the committed string headers and table sizes (pc/names/string_headers) equal what the user's disc files make (T11 P6)",
+              sources=[TESTS / "string_headers_check.py", ROOT / "pc/tools/string_assets.py"]),
         Suite("material_agent", [PY, str(TESTS / "material_agent_test.py")], 120, binary=None,
               note="the mask maths of the AI-assisted material layers tool (pc/tools/material_agent.py), offline: the texels a triangle covers, islands from "
                    "shared edges, the colour numbering, a layer's mask (union of colours inside only_islands, outside minus_islands), the plan schema",

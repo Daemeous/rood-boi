@@ -10,6 +10,7 @@
 #include "pc/src/game/menuItem.h"
 #include "pc/src/game/spriteItem.h"
 #include <libetc.h>
+#include "pc/src/disc_text.h"
 
 static signed char _MPCostTextBuffer[16];
 
@@ -88,9 +89,11 @@ void _setMPCostDirect(int costDecimal, int disabled)
 u_short _magicStrings[] = {
 #include "build/assets/MENU/MENU0.PRG/magic.vsString"
 };
+PC_DISC_TEXT(_magicStrings, "MENU/MENU0.PRG/magic");
 u_short _teleportationStrings[] = {
 #include "build/assets/MENU/MENU0.PRG/teleportation.vsString"
 };
+PC_DISC_TEXT(_teleportationStrings, "MENU/MENU0.PRG/teleportation");
 
 /**
  * Encapsulates teleport target information.

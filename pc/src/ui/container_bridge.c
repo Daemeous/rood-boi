@@ -60,6 +60,7 @@
 #include "name_sort.h"
 #include "ui_shell.h"
 #include <libetc.h>
+#include "pc/src/disc_text.h"
 
 _Static_assert(PC_UI_CTR_ROWS == VS_MENU_CONTAINER_SLOTS, "a row for every slot");
 extern unsigned pc_vsync_count(void) __attribute__((weak));
@@ -77,9 +78,11 @@ void pc_ui_data_menu7_publish(const pc_ui_data_menu7* m, int state);
 static u_short menuD_text[] = {
 #include "build/assets/MENU/MENUD.PRG/menuText.vsString"
 };
+PC_DISC_TEXT(menuD_text, "MENU/MENUD.PRG/menuText");
 static u_short m7_text[] = {
 #include "build/assets/MENU/MENU7.PRG/container.vsString"
 };
+PC_DISC_TEXT(m7_text, "MENU/MENU7.PRG/container");
 
 static unsigned now(void) { return pc_vsync_count ? pc_vsync_count() : 0; }
 

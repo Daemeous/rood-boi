@@ -30,6 +30,7 @@
 #include "manual_parse.h"
 #include "ui_manual.h"
 #include <libetc.h>
+#include "pc/src/disc_text.h"
 
 extern int vs_field_isFieldRenderingEnabled; /* BATTLE 146C.c: the world runs (vs_field_setFieldRenderingEnabled) */
 
@@ -42,6 +43,7 @@ void pc_ui_manual_bridge_reset(void);
 static u_short menuText[] = {
 #include "build/assets/MENU/MENUE.PRG/menuText.vsString"
 };
+PC_DISC_TEXT(menuText, "MENU/MENUE.PRG/menuText");
 
 #define TOPICS PC_UI_MANUAL_TOPICS
 #define WIDTHS 378 /* vs_battle_characterWidths: two font tables of 189 */

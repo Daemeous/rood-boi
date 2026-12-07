@@ -9,6 +9,7 @@
 #ifdef ROOD_PC
 #include "pc/src/classic/classic_hook.h"
 #include "pc/src/game/spriteItem.h"
+#include "pc/src/disc_text.h"
 #endif
 
 /**
@@ -140,8 +141,10 @@ static void _continueMenuTransition(int id)
 static u_short _menuText[] = {
 #include "build/assets/MENU/MENU3.PRG/menuText.vsString"
 };
+PC_DISC_TEXT(_menuText, "MENU/MENU3.PRG/menuText");
 #else
 static u_short _menuText[] = {
 #include "build/assets/MENU/MENUB.PRG/menuText.vsString"
 };
+PC_DISC_TEXT(_menuText, "MENU/MENUB.PRG/menuText");
 #endif

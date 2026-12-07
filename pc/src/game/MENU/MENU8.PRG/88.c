@@ -4,6 +4,7 @@
 #include "pc/src/game/MENU/MAINMENU.PRG/2D10.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/58EC.h"
 #include "build/assets/MENU/MENU8.PRG/menu.h"
+#include "pc/src/disc_text.h"
 
 #ifdef ROOD_PC
 /* pc/src/ui/classic_options.c: the Option pages (Gameplay, Display, ...,
@@ -17,6 +18,7 @@ extern int pc_options_exec(void);
 static u_short _menuStrings[] = {
 #include "build/assets/MENU/MENU8.PRG/menu.vsString"
 };
+PC_DISC_TEXT(_menuStrings, "MENU/MENU8.PRG/menu");
 
 static char _simpleMapValues[] = { 3, 1, 0 };
 

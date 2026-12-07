@@ -71,12 +71,13 @@ else
     if git diff public main -- . ':!pc/tools/publish.sh' | grep -a '^+' | grep -ainE "$deny"; then
         echo "!! denied pattern in added lines" >&2; fail=1
     fi
-    # No binaries or media: the repo ships code and data files only.
+    # No binaries or media: the repo ships code and data files only (added or
+    # changed files; deleting an already-public binary publishes nothing).
     # Vendored, licensed fonts are the only binaries allowed, and hand-made
     # material maps (pc/docs/Materials.md), which must pass their own check.
     maps='^pc/assets/materials/([^/]+/(@[^/]+/)?[^/]+|stacks/[^/]+/[^/]+)\.png$'
     allow="^pc/third_party/fonts/[^/]+/[^/]+\.(ttf|otf)$|$maps"
-    bins=$(git diff --no-renames --numstat public main | awk '$1=="-"{print $3}' | grep -vE "$allow" || true)
+    bins=$(git diff --no-renames --numstat --diff-filter=AM public main | awk '$1=="-"{print $3}' | grep -vE "$allow" || true)
     media=$(git diff --no-renames --name-only --diff-filter=AM public main |
         grep -iE '\.(png|jpe?g|webp|gif|bmp|ppm|tim|bin|iso|cue|chd|mcd|wav|xa|str|mpd|znd|shp|wep|seq|vab|vag|obj)$' |
         grep -vE "$maps" || true)

@@ -72,6 +72,7 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT, BUILD  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 from weapon_slots_smoke import default_card  # noqa: E402
+import string_assets  # noqa: E402
 
 CLOSED = 0x3F
 MANUAL_MENU = 10 | 0x40
@@ -112,6 +113,8 @@ CHARSET = None
 
 def decode(raw):
     """pc_ui_text_decode: blanks collapsed, codes skipped (0xEC.. but 0xFC take an operand)."""
+    global CHARSET
+    CHARSET = CHARSET or charset()
     out = ""
     i = 0
     while i < len(raw):
@@ -195,8 +198,9 @@ def topic_reference(disc, t):
 
 
 def menu_text():
-    """MENUE's menuText (the build's extracted table): 14 names, 14 lines."""
-    data = (ROOT / "build/assets/MENU/MENUE.PRG/menuText.vsString.bin").read_bytes()
+    """MENUE's menuText (the table in the disc's MENUE.PRG, at pc/names/string_assets.tsv's range): 14 names, 14 lines."""
+    row = next(r for r in string_assets.rows() if r[0] == "MENU/MENUE.PRG/menuText")
+    data = (ROOT / "data" / row[2]).read_bytes()[int(row[3]):int(row[4])]
     out = []
     for i in range(2 * TOPICS):
         off = struct.unpack_from("<H", data, 2 * i)[0] * 2
