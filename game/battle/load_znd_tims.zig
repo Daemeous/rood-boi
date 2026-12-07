@@ -60,5 +60,4 @@ pub fn loadZndTims(data: ?*anyopaque) callconv(.c) void {
         cursor += @as(usize, psx.conv(u32, byteOffset >> 2)) *% 4;
     }
 
-    _ = c.DrawSync(0);
 }

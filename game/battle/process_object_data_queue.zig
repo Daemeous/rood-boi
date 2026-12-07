@@ -11,7 +11,7 @@ pub fn processObjectDataQueue() callconv(.c) c_int {
     const slots = v.g.vs_battle_objectDataSlots();
     const slot = &slots[0];
 
-    v.g.D_800F4580().* = c.VSync(1);
+    v.g.D_800F4580().* = c.vs_main_elapsedTicks();
 
     const ret: c_int = switch (slot.dataType) {
         0 => return 0,
@@ -26,7 +26,7 @@ pub fn processObjectDataQueue() callconv(.c) c_int {
         else => return -1,
     };
 
-    const now = c.VSync(1);
+    const now = c.vs_main_elapsedTicks();
     v.g.D_800F4580().* = now -% v.g.D_800F4580().*;
 
     if (v.g._loadShpState().* == 2) {

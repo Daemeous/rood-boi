@@ -1002,7 +1002,6 @@ void vs_ending_exec(void)
 
     _resetElements();
     _addRenderer(_renderBackground);
-    DrawSync(0);
     SetDispMask(1);
 
     _creditsBytestreamHead = vs_ending_creditsScriptBytes;
@@ -1041,7 +1040,7 @@ static void vs_ending_creditsRunFrames(void)
 {
     while (vs_ending_creditsHasFinished == 0) {
 
-        vs_ending_creditsDecodeBudgetStartTick = VSync(1);
+        vs_ending_creditsDecodeBudgetStartTick = vs_main_elapsedTicks();
 
         _beginFrame();
         _parseCreditsScript();
@@ -1277,7 +1276,7 @@ int vs_ending_creditsDecodeIllustrationStep(void)
     }
 
     while (1) {
-        if ((VSync(1) - vs_ending_creditsDecodeBudgetStartTick) > 200) {
+        if ((vs_main_elapsedTicks() - vs_ending_creditsDecodeBudgetStartTick) > 200) {
             return 0;
         }
 
@@ -1367,9 +1366,7 @@ static void vs_ending_creditsInitializeDisplay(int arg0, int arg1, int arg2, int
     setRGB0(&vs_main_drawEnv[1], arg3, arg4, arg5);
 
     ClearImage(&rect, 0, 0, 0);
-    DrawSync(0);
     FntLoad(0x3C0, 0);
-    SetDumpFnt(FntOpen(0x28, 0x10, 0x200, 0x100, 0, 0x200));
     PutDispEnv(&vs_main_dispEnv[vs_main_frameBuf]);
     PutDrawEnv(&vs_main_drawEnv[vs_main_frameBuf]);
 
@@ -1384,7 +1381,6 @@ static int _drawScreen(void)
 
     vs_main_frameBuf = vs_main_frameBuf == 0;
 
-    DrawSync(0);
 
     temp_s1 = vs_main_gametimeUpdate(0);
 
@@ -1580,7 +1576,7 @@ static void vs_ending_showClearResults(void)
     do {
         _beginFrame();
         temp_s0 = _renderCongratulationsScreen();
-        VSync(0);
+        vs_main_waitFrames(0);
         _drawScreen();
     } while (temp_s0 == 0);
 }

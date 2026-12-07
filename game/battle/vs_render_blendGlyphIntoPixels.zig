@@ -17,7 +17,6 @@ pub fn vs_render_blendGlyphIntoPixels(destination_arg: [*c]u16, glyph: c_uint, s
     rect.w = 3;
     rect.h = 12;
     _ = c.StoreImage(@ptrCast(&rect), &pixels);
-    _ = c.DrawSync(0);
     var row: c_int = 0;
     while (row < 12) {
         var column: c_int = 0;

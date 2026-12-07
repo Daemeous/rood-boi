@@ -202,7 +202,6 @@ static void _renderImage(int xy, void* arg1, int wh)
     *(int*)&rect.x = xy;
     *(int*)&rect.w = wh;
     LoadImage(&rect, arg1);
-    DrawSync(0);
 }
 
 static void _readImage(int xy, void* buffer, int wh)
@@ -212,7 +211,6 @@ static void _readImage(int xy, void* buffer, int wh)
     *(int*)&rect.x = xy;
     *(int*)&rect.w = wh;
     pc_vram_read(&rect, buffer);
-    DrawSync(0);
 }
 
 static void _rMemcpy(void* dst, void const* src, int count)
@@ -1076,7 +1074,6 @@ static int _initMemcard(int init)
     if (vs_main_cdSlotLoaded(_initMemcardCdQueueSlot)) {
         vs_main_freeCdQueueSlot(_initMemcardCdQueueSlot);
         vs_main_enableReset(0);
-        EnterCriticalSection();
 
         for (i = 0; i < 8; ++i) {
             event = SwCARD;
@@ -1087,7 +1084,6 @@ static int _initMemcard(int init)
                 OpenEvent(event, _eventSpecs[i & 3], EvMdNOINTR, 0);
         }
 
-        ExitCriticalSection();
 
         for (i = 0; i < 8; ++i) {
             EnableEvent(_memcardEventDescriptors[i]);
@@ -1105,13 +1101,11 @@ static void _shutdownMemcard(void)
         DisableEvent(_memcardEventDescriptors[i]);
     }
 
-    EnterCriticalSection();
 
     for (i = 0; i < 8; ++i) {
         CloseEvent(_memcardEventDescriptors[i]);
     }
 
-    ExitCriticalSection();
     vs_main_enableReset(1);
     vs_main_freeHeap(_spmcimg);
     vs_render_retireTexturePages(0x1D, 3, 6);
@@ -1123,7 +1117,6 @@ static char _2[8] __attribute__((unused));
 static void _drawSprt(int xy, int uvClut, int wh, int tpage)
 {
     int first = vs_now_begin();
-    DrawSync(0);
     vs_now_sprite(tpage & 0x9FF, 0, (0x80 - (tpage >> 16)) * 0x010101, xy, uvClut, wh);
     vs_now_end(first);
 }
@@ -1237,7 +1230,6 @@ void _drawHPMP(int xy, enum statType_e stat, u_int currentValue, u_int maxValue)
 
     {
         int first = vs_now_begin();
-        DrawSync(0);
         wh = vs_getWH(66, 5);
         x1y1 = (currentValueDigits + vs_getXY(0, 9));
         vs_now_tile(vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOn), 0,
@@ -1294,7 +1286,6 @@ static void _fileProcessingAnim(int x, int y)
 
     for (i = 0; i < 2; ++i) {
         int first = vs_now_begin();
-        DrawSync(0);
         vs_now_g4(vs_getTpage(0, 0, clut4Bit, semiTransparencyFull, ditheringOn), 1, gradientColor1,
             leftEdge | y, gradientColor2, x | y, gradientColor1, leftEdge | (y + vs_getXY(0, 32)),
             gradientColor2, x | (y + vs_getXY(0, 32)));
@@ -1321,7 +1312,6 @@ static void _fileProcessingCompleteAnim(int colour, int y)
 
     {
         int first = vs_now_begin();
-        DrawSync(0);
         /* (a colour past 24 bits made the packet's code another one: those words stay as they were) */
         if ((colour0 >> 24) == 0) {
             vs_now_tile(vs_getTpage(0, 0, clut4Bit, semiTransparencyFull, ditheringOn), 1, colour0,
@@ -1336,7 +1326,6 @@ static void _fileProcessingCompleteAnim(int colour, int y)
 
     for (i = 0; i < 2; ++i) {
         int first = vs_now_begin();
-        DrawSync(0);
         yOfst = y + vs_getXY(0, -8);
         if ((colour1 >> 24) == 0) {
             vs_now_g4(PC_ITEM_INHERIT, 1, colour1, yOfst | 64, colour1, yOfst | 320, colour0, y | 64, colour0,
@@ -1465,7 +1454,6 @@ static int _printCharacter(u_int c, int x, int y, int clut)
 #endif
     if (c != vs_char_space) {
         int first = vs_now_begin();
-        DrawSync(0);
         vs_now_sprite(vs_getTpage(832, 0, clut4Bit, semiTransparencyFull, ditheringOff), 1,
             vs_getRGB0(primSprtSemtTrans, 128, 128, 128), (u_short)x | y << 16,
             vs_getUV0Clut((c % 21) * 12, (c / 21) * 12, clut * 16 + 896, 222), vs_getWH(12, 12));
@@ -1702,7 +1690,6 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
 
         {
             int first = vs_now_begin();
-            DrawSync(0);
             vs_now_tile(vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOn), 0,
                 vs_getRGB0(primTile, 0, 0, 0), ((element->x + 2) & 0xFFFF) | (element->y + 2) << 16,
                 element->w | (element->h << 0x10));
@@ -2082,7 +2069,6 @@ static void _drawFileMenu(int framebuf)
             getTPage(clut4Bit, semiTransparencyHalf, 768, 0))); // "Caution"
     {
         int first = vs_now_begin();
-        DrawSync(0);
         vs_now_tile(PC_ITEM_INHERIT, 0, vs_getRGB0(primTile, 0, 0, 0), vs_getXY(0, 187), vs_getWH(320, 52));
         vs_now_end(first); // Message dialog background
     }
@@ -2103,7 +2089,6 @@ static void _drawFileMenu(int framebuf)
     }
     if (_fileMenuScreenFade != 0) {
         int first = vs_now_begin();
-        DrawSync(0);
         vs_now_tile(vs_getTpage(0, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
             _fileMenuScreenFade * vs_getRGB888(8, 8, 8), vs_getXY(0, 0), vs_getWH(320, 224));
         vs_now_end(first);
@@ -3644,13 +3629,11 @@ int vs_menu7_gameOver(u_char* state)
          * flickered at 30 Hz under the LOAD menu. */
         setRECT(&rect, 0, 0, 640, 240);
         ClearImage(&rect, 0, 0, 0);
-        DrawSync(0);
 #endif
         _initMemcard(1);
         _initFileMenu();
         setRECT(&rect, 640, 511, 256, 1);
         pc_vram_read(&rect, (u_long*)clutBuf);
-        DrawSync(0);
         vs_main_loadClut(clutBuf, 3, 0, 256);
         *state = displayFileMenu;
         break;
@@ -4219,11 +4202,9 @@ int vs_menu7_dataMenu(u_char* state)
             pc_ui_data_call_loading();
 #endif
             setRECT(&rect, 0, 0, 640, 240);
-            DrawSync(0);
             ClearImage(&rect, 0, 0, 0);
             _shutdownMemcard();
             *state = 0;
-            DrawSync(0);
             vs_main_jumpToBattle();
             break;
         }

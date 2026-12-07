@@ -10,7 +10,6 @@ pub fn vs_render_presentFieldFrame(otag: [*c]c_uint) callconv(.c) c_int {
     v.g.vs_main_frameBuf().* = @intFromBool(v.g.vs_main_frameBuf().* == 0);
     _ = c.vs_main_getRand(0);
     c.SetGeomOffset(160, 112);
-    _ = c.DrawSync(0);
     const ret: c_int = c.vs_main_gametimeUpdate(v.g.vs_gametime_tickspeed().*);
     if (v.g.vs_render_isFrameStepPaused().* != 0) {
         const pad = v.g.vs_main_padBuffer();

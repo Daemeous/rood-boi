@@ -180,6 +180,5 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
         return;
     };
     c.vs_battle_renderImage((x +% v.g.vs_main_frameBuf().* *% 320) | (_y << 0x10), @ptrCast(b), width | (height << 0x10));
-    _ = c.DrawSync(0);
     c.vs_main_freeHeapR(@ptrCast(b));
 }

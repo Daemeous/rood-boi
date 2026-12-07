@@ -27,7 +27,6 @@ pub fn vs_field_unloadCurrentRoom() callconv(.c) void {
     // ROOD_PC: the room change's load begins (pc/src/game/SLUS_010.40/main.c pc_room_load_begin): the two frames above are real
     // vblanks (the transition's cover on both buffers), the waits from here to the new room's first frame are not slept.
     c.pc_room_load_begin();
-    _ = c.DrawSync(0);
     _ = c.vs_main_gametimeUpdate(0);
     c.vs_event_freeRoomEventSections();
     c._setRoomSeen();

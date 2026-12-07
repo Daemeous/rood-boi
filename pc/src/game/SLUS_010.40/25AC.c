@@ -983,7 +983,6 @@ static void StopSound(void)
 {
     while (StopRCnt(RCntCNT2) == 0)
         ;
-    UnDeliverEvent(RCntCNT2, EvSpINT);
     while (DisableEvent(_soundEvent) == 0)
         ;
     while (CloseEvent(_soundEvent) == 0)

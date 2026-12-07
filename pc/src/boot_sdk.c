@@ -28,7 +28,6 @@ extern int pc_window_enabled;
 static unsigned char* pad0;
 static long video_mode;
 static void (*vsync_callback)(void);
-static void (*draw_callback)(void);
 static unsigned int rng = 1;
 void __main(void) { }
 psx_long SetVideoMode(psx_long mode)
@@ -40,15 +39,8 @@ psx_long SetVideoMode(psx_long mode)
 int ResetCallback(void)
 {
     vsync_callback = 0;
-    draw_callback = 0;
     return 0;
 }
-int ResetGraph(int mode)
-{
-    (void)mode;
-    return 0;
-}
-int SetGraphDebug(int mode) { return mode; }
 /* SetDispMask(0) blanks the display until SetDispMask(1): the PS1 shows
  * black, not VRAM, while the game loads or rebuilds its frame buffers
  * (skipping the title's idle cutscene). The presenters draw black then;
@@ -120,17 +112,6 @@ int pc_frame_read(RECT* r, u_long* p)
 }
 /* The SDK's StoreImage, for the lifted PS1 code that still calls it: the frame read (the read-back first), as always. */
 int StoreImage(RECT* r, u_long* p) { return pc_frame_read(r, p); }
-int DrawSync(int mode)
-{
-    (void)mode;
-    return 0;
-}
-u_long DrawSyncCallback(void (*fn)(void))
-{
-    u_long old = (u_long)(__UINTPTR_TYPE__)draw_callback; /* a code address: the executable is below 4 GB */
-    draw_callback = fn;
-    return old;
-}
 static int ticks;
 /* PadSetAct's actuator buffer (below), given to the gamepad's motors each vblank. */
 static unsigned char* act0;
@@ -408,21 +389,13 @@ int FntOpen(int x, int y, int w, int h, int bg, int n)
     (void)n;
     return 0;
 }
-void SetDumpFnt(int id) { (void)id; }
 /* Single-threaded event queue; memory-card completions are raised immediately. */
 static struct {
     psx_ulong event;
     psx_long spec;
     int open, enabled, pending;
 } events[32];
-static int event_count, critical;
-int EnterCriticalSection(void)
-{
-    int previous = critical;
-    critical = 1;
-    return !previous;
-}
-void ExitCriticalSection(void) { critical = 0; }
+static int event_count;
 /* Root counter 2 (0xF2000002) with a handler clocks the sound driver; it is
  * run from the frame loop (pc_audio_frame). Other handlers stay fail-fast. */
 static psx_long sound_event;
@@ -475,14 +448,6 @@ psx_long CloseEvent(psx_long id)
     events[id - 1].open = 0;
     if (id == sound_event)
         sound_event = 0;
-    return 1;
-}
-/* Clears pending deliveries of an event class; only the sound clock uses it
- * (at sound shutdown), and host events never queue deliveries for it. */
-psx_long UnDeliverEvent(psx_ulong event, psx_long spec)
-{
-    (void)event;
-    (void)spec;
     return 1;
 }
 psx_long TestEvent(psx_long id)

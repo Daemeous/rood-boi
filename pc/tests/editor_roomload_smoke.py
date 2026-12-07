@@ -61,11 +61,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--card", default=str(ROOT / "pc/save/card1.mcd"))
     ap.add_argument("--out")
+    ap.add_argument("--load-screen", choices=("always", "auto"), default="always",
+                    help="always: the original's waits, a vsync lands between the freed block and the new one (the guard is "
+                         "seen engaged); auto (the default setting): a room change is one load without a presented vsync")
     args = ap.parse_args()
     if not pathlib.Path(args.card).exists():
         print("SKIP: no memory card", args.card)
         return 77
-    out = pathlib.Path(args.out) if args.out else OUT / "editor_roomload"
+    out = pathlib.Path(args.out) if args.out else OUT / ("editor_roomload" if args.load_screen == "always" else "editor_roomload_auto")
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
     card = out / "card1.mcd"
@@ -95,9 +98,12 @@ def main():
         reply = game.call("room_groups")
         groups, state = reply["groups"], reply.get("room")
         block = live()
-        s = stats.setdefault(label, {"vsyncs": 0, "loading": 0, "unloaded": 0, "stale": [], "mismatch": []})
+        s = stats.setdefault(label, {"vsyncs": 0, "loading": 0, "unloaded": 0, "stale": [], "mismatch": [], "blocks": 0, "last": None})
         s["vsyncs"] += 1
         s["loading"] += state == "loading"
+        if block is not None and block != s["last"]:
+            s["blocks"] += 1
+            s["last"] = block
         if block is None:
             s["unloaded"] += 1
             if groups:  # the freed block's groups
@@ -120,7 +126,7 @@ def main():
         game.run(2)
         sample(label)
 
-    def report(label, where, changed=True):
+    def report(label, where, changed=True, door=False):
         s = stats[label]
         groups = game.call("room_groups")
         n = len(groups["groups"])
@@ -131,8 +137,17 @@ def main():
         check(not s["mismatch"], f"{label}: the groups are always the loaded block's ({s['mismatch'][:3]})")
         # (the same room loaded again can land on the same block, unchanged:
         # it may stay ready throughout)
-        check(s["loading"] > 0 or not changed,
-              f"{label}: room_groups reported 'loading' for {s['loading']} of {s['vsyncs']} vsyncs")
+        if args.load_screen == "always":
+            check(s["loading"] > 0 or not changed,
+                  f"{label}: room_groups reported 'loading' for {s['loading']} of {s['vsyncs']} vsyncs")
+        else:
+            # one load, no presented vsync in between: the room that was loaded stays until the next vsync shows the new one
+            # (the block changes between two consecutive samples), and no sample ever finds the room unloaded. A door's room
+            # change runs under the screen transition: the new block is live a few vsyncs before it is captured, which
+            # room_groups reports as 'loading' (never as the freed block's groups).
+            check(s["unloaded"] == 0 and (s["loading"] == 0 or door) and (s["blocks"] >= 2 or not changed),
+                  f"{label}: one load, no vsync between the rooms ({s['loading']} loading, {s['unloaded']} unloaded vsyncs, "
+                  f"{s['blocks']} blocks seen of {s['vsyncs']} vsyncs)")
         check((st["zone"], st["room"]) == where and groups.get("room") == "ready" and 0 < n <= 4096
               and block is not None and n == block[0] and game.call("scene")["triangles"] > 0,
               f"{label}: arrived in zone {st['zone']} room {st['room']}, ready, {n} groups "
@@ -154,9 +169,9 @@ def main():
         state = game.state()
         home = (state["zone"], state["room"])
         # A room change takes its vsyncs only with the original's waits (load_screen always): by default (auto) a room change is
-        # one load the game runs through without presenting, so no vsync lands between the freed block and the new one and there is
-        # no window to see; the guard is the same code either way.
-        game.call("settings", apply="load_screen always")
+        # one load the game runs through without presenting, so no vsync lands between the freed block and the new one. The
+        # always pass sees the guard engaged ('loading' vsyncs); the auto pass asserts what auto does (see report).
+        game.call("settings", apply=f"load_screen {args.load_screen}")
         game.call("graphics", gi=False)
         game.call("editor_ui", visible=True, rooms=True)
         game.run(4)
@@ -215,7 +230,7 @@ def main():
                     return transition["seen"] and step == 0 and (st["zone"], st["room"]) == walked
 
                 settle(label, through)
-                report(label, walked)
+                report(label, walked, door=True)
                 break
             stats.pop(label, None)
         check(walked is not None, f"walked through a door from {start} into {walked}")

@@ -98,7 +98,6 @@ static void _drawImage(int xy, void* buffer, int wh)
     *(int*)&rect.x = xy;
     *(int*)&rect.w = wh;
     LoadImage(&rect, buffer);
-    DrawSync(0);
 }
 
 static void _readImage(int xy, void* buffer, int wh)
@@ -108,7 +107,6 @@ static void _readImage(int xy, void* buffer, int wh)
     *(int*)&rect.x = xy;
     *(int*)&rect.w = wh;
     pc_vram_read(&rect, buffer);
-    DrawSync(0);
 }
 
 static void _rMemcpy(void* dst, void const* src, int count)
@@ -1031,7 +1029,6 @@ static int _initMemcard(int init)
     if (vs_main_cdSlotLoaded(cdQueueSlot)) {
         vs_main_freeCdQueueSlot(cdQueueSlot);
         vs_main_enableReset(0);
-        EnterCriticalSection();
 
         for (i = 0; i < 8; ++i) {
             event = SwCARD;
@@ -1042,7 +1039,6 @@ static int _initMemcard(int init)
                 OpenEvent(event, _eventSpecs[i & 3], EvMdNOINTR, NULL);
         }
 
-        ExitCriticalSection();
 
         for (i = 0; i < 8; ++i) {
             EnableEvent(_memcardEventDescriptors[i]);
@@ -1060,13 +1056,11 @@ static void _shutdownMemcard(void)
         DisableEvent(_memcardEventDescriptors[i]);
     }
 
-    EnterCriticalSection();
 
     for (i = 0; i < 8; ++i) {
         CloseEvent(_memcardEventDescriptors[i]);
     }
 
-    ExitCriticalSection();
     vs_main_enableReset(1);
     vs_main_freeHeap(_spmcimg);
 }
@@ -1104,7 +1098,6 @@ static void _drawSprtWithFade(int xy, int uvClut, int wh, int tpage, int fade)
 {
     int first = vs_now_begin();
     int brightness = 0x80 - (tpage >> 16);
-    DrawSync(0);
     vs_now_sprite(tpage & 0x9FF, 0, brightness * 0x010101, xy, uvClut, wh);
 #ifdef ROOD_PC
     if (fade >= 0)
@@ -1228,7 +1221,6 @@ static void _drawHPMP(int xy, enum statType_e stat, u_int currentValue, u_int ma
 
     {
         int first = vs_now_begin();
-        DrawSync(0);
         wh = vs_getWH(66, 5);
         x1y1 = (currentValueDigits + vs_getXY(0, 9));
         vs_now_tile(vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOn), 0,
@@ -1285,7 +1277,6 @@ static void _fileProcessingAnim(int x, int y)
 
     for (i = 0; i < 2; ++i) {
         int first = vs_now_begin();
-        DrawSync(0);
         vs_now_g4(vs_getTpage(0, 0, clut4Bit, semiTransparencyFull, ditheringOn), 1, gradientColor1,
             leftEdge | y, gradientColor2, x | y, gradientColor1, leftEdge | (y + vs_getXY(0, 32)),
             gradientColor2, x | (y + vs_getXY(0, 32)));
@@ -1312,7 +1303,6 @@ static void _fileProcessingCompleteAnim(int colour, int y)
 
     {
         int first = vs_now_begin();
-        DrawSync(0);
         /* (a colour past 24 bits made the packet's code another one: those words stay as they were) */
         if ((colour0 >> 24) == 0) {
             vs_now_tile(vs_getTpage(0, 0, clut4Bit, semiTransparencyFull, ditheringOn), 1, colour0,
@@ -1327,7 +1317,6 @@ static void _fileProcessingCompleteAnim(int colour, int y)
 
     for (i = 0; i < 2; ++i) {
         int first = vs_now_begin();
-        DrawSync(0);
         yOfst = y + vs_getXY(0, -8);
         if ((colour1 >> 24) == 0) {
             vs_now_g4(PC_ITEM_INHERIT, 1, colour1, yOfst | 64, colour1, yOfst | 320, colour0, y | 64, colour0,
@@ -1454,7 +1443,6 @@ static int _printCharacter(u_int c, int x, int y, int clut)
 #endif
     if (c != vs_char_space) {
         int first = vs_now_begin();
-        DrawSync(0);
         vs_now_sprite(vs_getTpage(832, 0, clut4Bit, semiTransparencyFull, ditheringOff), 1,
             vs_getRGB0(primSprtSemtTrans, 128, 128, 128), (u_short)x | y << 16,
             vs_getUV0Clut((c % 21) * 12, (c / 21) * 12, clut * 16 + 896, 222), vs_getWH(12, 12));
@@ -1689,7 +1677,6 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
 
         {
             int first = vs_now_begin();
-            DrawSync(0);
             vs_now_tile(vs_getTpage(0, 0, clut4Bit, semiTransparencyHalf, ditheringOn), 0,
                 vs_getRGB0(primTile, 0, 0, 0), ((element->x + 2) & 0xFFFF) | (element->y + 2) << 16,
                 element->w | (element->h << 0x10));
@@ -2079,7 +2066,6 @@ static void _drawFileMenu(int framebuf)
             getTPage(clut4Bit, semiTransparencyHalf, 768, 0))); // "Caution"
     {
         int first = vs_now_begin();
-        DrawSync(0);
         vs_now_tile(PC_ITEM_INHERIT, 0, vs_getRGB0(primTile, 0, 0, 0), vs_getXY(0, 187), vs_getWH(320, 52));
         vs_now_end(first); // Message dialog background
     }
@@ -2100,7 +2086,6 @@ static void _drawFileMenu(int framebuf)
     }
     if (_fileMenuScreenFade != 0) {
         int first = vs_now_begin();
-        DrawSync(0);
         vs_now_tile(vs_getTpage(0, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
             _fileMenuScreenFade * vs_getRGB888(8, 8, 8), vs_getXY(0, 0), vs_getWH(320, 224));
         vs_now_end(first);
@@ -3298,7 +3283,6 @@ static void _initSaveScreen(void)
     PutDrawEnv(&draw);
     setRECT(&rect, 0, 0, 640, 240);
     ClearImage(&rect, 0, 0, 0);
-    DrawSync(0);
     SetDispMask(1);
 }
 
@@ -3367,7 +3351,6 @@ static int _gameLoadScreen(void)
     _drawImage(vs_getXY(768, 227), &_saveMenuBg_clut.clut, vs_getWH(256, 1));
     setRECT(&rect, 640, 256, 32, 240);
     ClearImage(&rect, 0, 0, 0);
-    DrawSync(0);
     setRECT(&rect, 768, 256, 32, 240);
     ClearImage(&rect, 0, 0, 0);
     _drawImage(vs_getXY(672, 256), &_saveMenuBg_clut.data, vs_getWH(96, 240));
@@ -3424,7 +3407,7 @@ static int _saveFileExists(void)
         _memcardEventHandler(i);
         do {
             memCardState = _memcardEventHandler(0) & 3;
-            VSync(2);
+            vs_main_waitFrames(2);
         } while (memCardState == memcardEventPending);
 
         if (memCardState == memcardEventIoEnd) {
@@ -3524,7 +3507,6 @@ static void _saveScreenExitScreen(void)
         getTPage(direct16Bit, semiTransparencySubtract, (1 - _frameBuf) * 320, 0));
     {
         int first = vs_now_begin();
-        DrawSync(0);
         vs_now_tile(PC_ITEM_INHERIT, 1, vs_getRGB0(primTileSemiTrans, 8, 8, 8), 0, vs_getWH(320, 224));
         vs_now_end(first);
     }
@@ -3549,7 +3531,6 @@ static void _gameSaveScreen(void)
     _drawImage(vs_getXY(768, 227), &_saveMenuBg_clut.clut, vs_getWH(256, 1));
     setRECT(&rect, 640, 256, 32, 240);
     ClearImage(&rect, 0, 0, 0);
-    DrawSync(0);
     setRECT(&rect, 768, 256, 32, 240);
     ClearImage(&rect, 0, 0, 0);
     _drawImage(vs_getXY(672, 256), &_saveMenuBg_clut.data, vs_getWH(96, 240));
@@ -3653,8 +3634,7 @@ static void _displayPublisherAndDeveloper()
     disp.screen.h = 224;
     PutDispEnv(&disp);
     PutDrawEnv(&draw);
-    DrawSync(0);
-    VSync(0);
+    vs_main_waitFrames(0);
     SetDispMask(1);
 
     for (i = 0; i < 364; ++i) {
@@ -3671,7 +3651,7 @@ static void _displayPublisherAndDeveloper()
         SetDefDrawEnv(&draw, 0, (1 - (i & 1)) * 256, 320, 240);
         disp.screen.y = 8;
         disp.screen.h = 224;
-        VSync(0);
+        vs_main_waitFrames(0);
         PutDispEnv(&disp);
         PutDrawEnv(&draw);
     }
@@ -3697,7 +3677,7 @@ static void _displayPublisherAndDeveloper()
         SetDefDrawEnv(&draw, 0, (1 - (i & 1)) * 256, 320, 240);
         disp.screen.y = 8;
         disp.screen.h = 224;
-        VSync(0);
+        vs_main_waitFrames(0);
         vs_main_processPadState();
         PutDispEnv(&disp);
         PutDrawEnv(&draw);
@@ -3717,7 +3697,7 @@ static void _initIntroMovie(void)
     }
 #endif
 
-    VSync(3);
+    vs_main_waitFrames(3);
     pc_movie_start(VS_TITLE_STR_ASSET);
 }
 
@@ -3738,7 +3718,7 @@ static void _stopIntroMovie(void)
 
 static void _stopMovieIfComplete(void)
 {
-    if ((_introMoviePlaying != 0) && ((VSync(-1) - _introMovieDisplayedAt) >= 4401)) {
+    if ((_introMoviePlaying != 0) && ((vs_main_frameCount() - _introMovieDisplayedAt) >= 4401)) {
         _stopIntroMovie();
     }
 }
@@ -3766,7 +3746,7 @@ static int _playIntroMovie(void)
         switch (pc_movie_step(_pollMoviePad, _unmaskDisplay, _introMovieDisplayedAt, 0x8F5, PADRright | PADstart)) {
         case PC_MOVIE_PRIMED:
             _introMoviePlaying = 1;
-            _introMovieDisplayedAt = VSync(-1);
+            _introMovieDisplayedAt = vs_main_frameCount();
             break;
         case PC_MOVIE_WAIT:
             break;
@@ -3838,25 +3818,20 @@ static void _copyTitleBgData(void)
             *p++ = _titleScreenBg[i++];
         }
     }
-    DrawSync(0);
     setRECT(&rect, 480, 0, 544, 512);
 #ifdef ROOD_PC
     PC_UPLOAD_AS(PC_UPLOAD_SCREEN_PICTURE); /* widescreen: compressed once shown */
 #endif
     LoadImage(&rect, data);
-    DrawSync(0);
     setRECT(&rect, 0, 448, 544, 64);
     LoadImage(&rect, data + 0x22000); // Outlines and menu BG
-    DrawSync(0);
 
     for (i = 0; i < 8; ++i) {
         setRECT(&rect, 480, i + 384, 16, 1);
         LoadImage(&rect, (u_long*)_menuItemTextClut);
-        DrawSync(0);
     }
     setRECT(&rect, 480, 394, 16, 1);
     LoadImage(&rect, (u_long*)_menuItemTextClut[2]);
-    DrawSync(0);
     vs_main_freeHeap(data);
 }
 
@@ -3870,11 +3845,11 @@ static void _initTitleScreen(void)
     dispenv.screen.h = 224;
     dispenv.isinter = 1;
     SetDefDrawEnv(&drawenv, 512, 0, 512, 480);
-    while (VSync(1) < 248)
+    while (vs_main_elapsedTicks() < 248)
         ;
     PutDispEnv(&dispenv);
     PutDrawEnv(&drawenv);
-    VSync(0);
+    vs_main_waitFrames(0);
 }
 
 static void* _initMenu(int menuItem)
@@ -3895,14 +3870,11 @@ static void* _initMenu(int menuItem)
     offset = p + 160 * 64;
     setRECT(&rect, 192, 448, 160, 64);
     pc_vram_read(&rect, offset);
-    DrawSync(0);
     offset += 160 * 64 / sizeof(u_short);
     setRECT(&rect, 352, 448, 160, 64);
     pc_vram_read(&rect, offset);
-    DrawSync(0);
     setRECT(&rect, 678, 376, 180, 24);
     pc_frame_read(&rect, offset + 160 * 64 * 3 / sizeof(u_short));
-    DrawSync(0);
     return p;
 }
 
@@ -3945,11 +3917,9 @@ static void _fadeInMenu(u_short* bgData, int textBlendFactor)
     }
     setRECT(&rect, 192, 448, 160, 64);
     LoadImage(&rect, (u_long*)dst);
-    DrawSync(0);
     setRECT(&rect, 352, 448, 160, 64);
     LoadImage(&rect, (u_long*)dst + 0x1400);
-    DrawSync(0);
-    VSync(4);
+    vs_main_waitFrames(4);
     vs_main_processPadState();
 }
 
@@ -3988,14 +3958,13 @@ static void _fadeInMenuCopyright(u_short* arg0, int textBlendFactor)
                           | (((b0 << 5) + bdiff) & 0xF8000))
                   >> 5);
     }
-    VSync(2);
+    vs_main_waitFrames(2);
     vs_main_processPadState();
     setRECT(&rect, 678, 376, 180, 24);
 #ifdef ROOD_PC
     PC_UPLOAD_AS(PC_UPLOAD_SCREEN_IMAGE); /* widescreen: compressed like the 2D */
 #endif
     LoadImage(&rect, (u_long*)dst);
-    DrawSync(0);
 }
 
 static void _setMenuItemClut(int menuItem, int textBlendFactor, int clut0, int clut1)
@@ -4035,7 +4004,6 @@ static void _setMenuItemClut(int menuItem, int textBlendFactor, int clut0, int c
     }
     setRECT(&rect, 480, menuItem + 384, 16, 1);
     LoadImage(&rect, (u_long*)&clut);
-    DrawSync(0);
 }
 
 static void _setTitleMenuState(void)
@@ -4215,8 +4183,7 @@ static void _drawTitleMenu(void)
         vs_now_end(first);
         _drawTitleMenuItems();
         if (i == 0) {
-            DrawSync(0);
-            VSync(0);
+            vs_main_waitFrames(0);
             vs_main_setVibrateParams();
         } else {
             _stopMovieIfComplete();
@@ -4227,7 +4194,7 @@ static void _drawTitleMenu(void)
 static void _drawAndSyncTitleMenu(void)
 {
     _drawTitleMenu();
-    VSync(0);
+    vs_main_waitFrames(0);
     vs_main_processPadState();
 }
 
@@ -4537,11 +4504,10 @@ int vs_title_exec(void)
         for (i = 32; i >= 0; i -= 2) {
             _fadeInMenuCopyright(menuData, i);
         }
-        VSync(0);
+        vs_main_waitFrames(0);
         setRECT(&rect, 688, 256, 160, 128);
         pc_frame_read(&rect, menuData);
-        DrawSync(0);
-        VSync(0);
+        vs_main_waitFrames(0);
         for (i = 32; i >= 0; i -= 4) {
             _fadeInMenu(menuData, i);
             _drawTitleMenu();
@@ -4560,20 +4526,20 @@ int vs_title_exec(void)
             pc_title_selection(menuItem); /* the cursor: Continue when a save exists */
         }
 #endif
-        introMovieLastPlayed = VSync(-1);
-        buttonsLastPressed = VSync(-1);
+        introMovieLastPlayed = vs_main_frameCount();
+        buttonsLastPressed = vs_main_frameCount();
 
         while (1) {
-            VSync(0);
+            vs_main_waitFrames(0);
             vs_main_processPadState();
             if (_introMoviePlaying != 0) {
-                introMovieLastPlayed = VSync(-1);
+                introMovieLastPlayed = vs_main_frameCount();
             }
             if ((vs_main_buttonsState & 0xFFFF) != 0) {
-                buttonsLastPressed = VSync(-1);
+                buttonsLastPressed = vs_main_frameCount();
             }
-            if (((VSync(-1) - buttonsLastPressed) > 1000)
-                && ((VSync(-1) - introMovieLastPlayed) > 100)) {
+            if (((vs_main_frameCount() - buttonsLastPressed) > 1000)
+                && ((vs_main_frameCount() - introMovieLastPlayed) > 100)) {
                 selectedOption = menuItemTimeout;
                 break;
             }
@@ -4599,7 +4565,7 @@ int vs_title_exec(void)
                     && (selectedOption >= menuItemNewGame)) {
                     break;
                 }
-                buttonsLastPressed = VSync(-1);
+                buttonsLastPressed = vs_main_frameCount();
             }
             i = 0;
             if (vs_main_buttonsState & (PADLup | PADLleft)) {
@@ -4653,7 +4619,7 @@ int vs_title_exec(void)
             _setTitleExitFlags(selectedOption);
         }
         for (i = 64; i > 0; --i) {
-            VSync(0);
+            vs_main_waitFrames(0);
             vs_main_processPadState();
             {
                 int first = vs_now_begin();
@@ -4663,7 +4629,7 @@ int vs_title_exec(void)
             }
             vs_main_setVibrateParams();
         }
-        VSync(0);
+        vs_main_waitFrames(0);
         SetDispMask(0);
         if (selectedOption == menuItemContinue) {
             selectedOption = _gameLoadScreen();
@@ -4694,9 +4660,7 @@ static void _initScreen(int w, int h, int distance, int r, int g, int b)
     setRGB0(&vs_main_drawEnv[0], r, g, b);
     setRGB0(&vs_main_drawEnv[1], r, g, b);
     ClearImage(&rect, 0, 0, 0);
-    DrawSync(0);
     FntLoad(960, 0);
-    SetDumpFnt(FntOpen(40, 16, 512, 256, 0, 512));
     PutDispEnv(&vs_main_dispEnv[vs_main_frameBuf]);
     PutDrawEnv(&vs_main_drawEnv[vs_main_frameBuf]);
 }
@@ -4707,7 +4671,6 @@ static int _renderScreen(u_long* ot)
     int vsync;
 
     vs_main_frameBuf = vs_main_frameBuf == 0;
-    DrawSync(0);
     vsync = vs_main_gametimeUpdate(0);
     PutDispEnv(vs_main_frameBuf + vs_main_dispEnv);
     PutDrawEnv(vs_main_frameBuf + vs_main_drawEnv);

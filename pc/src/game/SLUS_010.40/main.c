@@ -8169,7 +8169,6 @@ static void _displayLoadingScreen(void)
         _initScreen(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
         setRECT(&rect, 0, 0, 1024, 512);
         ClearImage2(&rect, 0, 0, 0);
-        DrawSync(0);
         SetDispMask(0);
         _loadBegin();
         return;
@@ -8183,8 +8182,7 @@ static void _displayLoadingScreen(void)
     _initScreen(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
     setRECT(&rect, 0, 0, 1024, 512);
     ClearImage2(&rect, 0, 0, 0);
-    DrawSync(0);
-    VSync(2);
+    vs_main_waitFrames(2);
     _drawLoadingPicture();
 }
 
@@ -8200,7 +8198,6 @@ static void _drawLoadingPicture(void)
         SetDefDrawEnv(&draw, 0, 0, 320, 240);
         PutDrawEnv(&draw);
         pc_gim_text_loading_draw(IMG_W(_nowLoading_header), IMG_H(_nowLoading_header));
-        DrawSync(0);
         SetDispMask(1);
         return;
     }
@@ -8213,7 +8210,6 @@ static void _drawLoadingPicture(void)
         (224 - IMG_H(_nowLoading_header)) / 2, IMG_W(_nowLoading_header),
         IMG_H(_nowLoading_header));
     LoadImage(&rect, (u_long*)&_nowLoading_header + 1);
-    DrawSync(0);
     SetDispMask(1);
 #ifdef ROOD_PC
     pc_load_mark("loading screen drawn");
@@ -8228,7 +8224,6 @@ static void _showLoadingPicture(void)
     _initScreen(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
     setRECT(&rect, 0, 0, 1024, 512);
     ClearImage2(&rect, 0, 0, 0);
-    DrawSync(0);
     pc_load_mark("loading screen shown (delay)");
     _drawLoadingPicture();
 }
@@ -8248,7 +8243,6 @@ static void _bufferLoadingScreen(void)
             IMG_H(_nowLoading_header));
     }
     LoadImage(&rect, _nowLoading_data);
-    DrawSync(0);
 }
 
 #ifdef ROOD_PC
@@ -8261,20 +8255,19 @@ static void _fadeOutDisplay(void)
     DRAWENV draw;
     int i;
 
-    DrawSync(0);
     SetDefDrawEnv(&draw, 0, 0, 640, 224);
     PutDrawEnv(&draw);
     for (i = 0; i < 12; ++i) {
         int first;
 
 
-        VSync(0);
+        vs_main_waitFrames(0);
         first = vs_now_begin();
         vs_now_tile(vs_getTpage(0, 0, direct16Bit, semiTransparencySubtract, ditheringOff), 1,
             vs_getRGB0(primTileSemiTrans, 24, 24, 24), vs_getXY(0, 0), vs_getWH(640, 224));
         vs_now_end(first);
     }
-    VSync(0);
+    vs_main_waitFrames(0);
 }
 #endif
 
@@ -8317,8 +8310,6 @@ void vs_main_resetGame(void)
 #ifdef ROOD_PC
     pc_load_mark("resetGame");
 #endif
-    DrawSync(0);
-    DrawSync(0);
     SetDispMask(0);
     pc_xa_stream_stop();
     _padSetActData(0, 0, 0);
@@ -8327,12 +8318,11 @@ void vs_main_resetGame(void)
     vs_main_padConnect(0x10, vs_main_padBuffer[1]);
     TeardownSound();
     SpuQuit();
-    ResetGraph(3);
 #ifdef ROOD_PC
     if (!pc_load_screen_auto())
 #endif
     {
-        VSync(10);
+        vs_main_waitFrames(10);
     }
 #ifdef ROOD_PC
     pc_load_mark("resetGame after VSync10");
@@ -8345,14 +8335,11 @@ void vs_main_jumpToBattle(void)
 #ifdef ROOD_PC
     pc_load_mark("jumpToBattle");
 #endif
-    DrawSync(0);
-    DrawSync(0);
     SetDispMask(0);
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
     vs_main_padConnect(0, vs_main_padBuffer[0]);
     vs_main_padConnect(0x10, vs_main_padBuffer[1]);
-    ResetGraph(3);
     vs_audio_controlStopAllMusic();
     vs_audio_controlStopSceneSoundEffects();
     vs_audio_playbackInvalidateSavedMusicId();
@@ -8369,21 +8356,16 @@ void vs_main_jumpToBattle(void)
 void vs_main_showEndingAndReturnToTitle(void)
 {
     _inGame = 0;
-    DrawSync(0);
-    DrawSync(0);
     SetDispMask(0);
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
     vs_main_padConnect(0, vs_main_padBuffer[0]);
     vs_main_padConnect(0x10, vs_main_padBuffer[1]);
-    ResetGraph(3);
     vs_audio_controlStopAllMusic();
     vs_audio_controlStopSceneSoundEffects();
     vs_save_captureAshleySnapshot();
     _loadEndingPrg();
     vs_ending_exec();
-    DrawSync(0);
-    DrawSync(0);
     SetDispMask(0);
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
@@ -8391,13 +8373,12 @@ void vs_main_showEndingAndReturnToTitle(void)
     vs_main_padConnect(0x10, vs_main_padBuffer[1]);
     TeardownSound();
     SpuQuit();
-    ResetGraph(3);
     vs_main_saveGameClearData = 1;
     _enterPhase(_phaseTitle);
 }
 
 #ifdef ROOD_PC
-/* The wait for the vblank of vs_main_gametimeUpdate: VSync(vsync), but during a load that load_screen auto speeds up it is not slept (a
+/* The wait for the vblank of vs_main_gametimeUpdate: vs_main_waitFrames(vsync), but during a load that load_screen auto speeds up it is not slept (a
  * function of its own: the stack frames of the game's loop stay what they were, which snapshot_resume_smoke compares). */
 __attribute__((noinline)) static int _gametimeVSync(int vsync)
 {
@@ -8405,19 +8386,23 @@ __attribute__((noinline)) static int _gametimeVSync(int vsync)
         if (vsync != 0) { /* the game's own frames begin: the load is over */
             _loadEnd(1);
         } else if (_loadPhase == 1 && _loadSkipsVSync()) {
-            return VSync(-1);
+            return vs_main_frameCount();
         }
     }
-    return VSync(vsync);
+    return vs_main_waitFrames(vsync);
 }
 #endif
+
+int vs_main_frameCount(void) { return VSync(-1); }
+
+int vs_main_elapsedTicks(void) { return VSync(1); }
 
 int vs_main_gametimeUpdate(int vsync)
 {
 #ifdef ROOD_PC
     int vs = _gametimeVSync(vsync);
 #else
-    int vs = VSync(vsync);
+    int vs = vs_main_waitFrames(vsync);
     if (vsync != 1) {
         _asmNop();
     }
@@ -8519,8 +8504,6 @@ static void _sysInit(void)
     SetVideoMode(MODE_NTSC);
     SetDispMask(0);
     ResetCallback();
-    ResetGraph(0);
-    SetGraphDebug(0);
     InitCARD(0);
     StartCARD();
     _bu_init();
@@ -8544,14 +8527,10 @@ static void _sysReinit(void)
     RECT rect2 = { .x = 0, .y = 0, .w = 1024, .h = 512 };
 
     ResetCallback();
-    ResetGraph(1);
-    SetGraphDebug(0);
     ClearImage(&rect2, 0, 0, 0);
-    DrawSync(0);
     _displayLoadingScreen();
     SsUtReverbOn();
     InitGeom();
-    DrawSyncCallback(_gpuSyncVoidCallback);
     VSyncCallback(_vSyncVoidCallback);
     vs_main_initHeap((vs_main_HeapHeader*)ROOD_HEAP_BASE, VS_MAIN_HEAP_SIZE);
     _initCdQueue();

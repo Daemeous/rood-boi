@@ -4,6 +4,7 @@
 #include <sys/types.h>
 #include <libgte.h>
 #include <libgpu.h>
+#include <libetc.h>
 #include "pc/src/psx_types.h"
 
 typedef struct {
@@ -512,6 +513,12 @@ extern vs_state_RoomEnemyStates D_80061078[4];
 extern vs_main_flags_t vs_main_stateFlags;
 extern vs_main_inventoryIndices_t vs_main_inventoryIndices;
 extern vs_main_stickPos vs_main_stickPosBuf;
+
+/* The game's frame waits, named by what they are (the SDK's VSync by mode): the first blocks (inline: no frame of its own between the game's and VSync), the other two read a clock. T1 turns the blocking
+ * ones into yields. */
+static inline int vs_main_waitFrames(int frames) { return VSync(frames); } /* block that many vertical blanks (0: until the next; 1 does not block: it reads the timer) */
+int vs_main_frameCount(void); /* vertical blanks since the program started */
+int vs_main_elapsedTicks(void); /* the scanline timer since the last blocking wait */
 
 int vs_main_gametimeUpdate(int vsync);
 void vs_main_jumpToBattle(void);

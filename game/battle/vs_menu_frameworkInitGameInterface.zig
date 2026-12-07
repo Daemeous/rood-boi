@@ -36,7 +36,6 @@ pub fn vs_menu_frameworkInitGameInterface(base: ?*anyopaque) callconv(.c) void {
     c.vs_battle_renderImage(0x340, base, 0xE00040);
     c.vs_battle_renderImage(0x380, @as(?*anyopaque, @ptrFromInt(@intFromPtr(base) +% 0x7000)), 0xE00040);
     c.vs_battle_renderImage(0x4203C0, @as(?*anyopaque, @ptrFromInt(@intFromPtr(base) +% 0xE000)), 0x9E0040);
-    _ = c.DrawSync(0);
 
     const ot: [*c]c.u_long = @ptrCast(v.g.vs_menu_activeTextBoxOrderingTable().*.?);
     c.pc_frame_table_clear(ot, 0x22, 0);
