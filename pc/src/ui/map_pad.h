@@ -1,6 +1,6 @@
 /* The map screen's analog controls (MENU5, pc/src/game/MENU/MENU5.PRG/4D8.c; System >
  * Controls "Map controls", settings qol_map_controls). On PC the game's
- * stick buffer stays centred (the pad is digital: boot_sdk.c PadInfoMode),
+ * stick buffer stays centred (the pad is digital: boot_sdk.c pc_vblank_wait gives centred sticks),
  * so MENU5's stick code never runs; the PC left stick reaches it as the
  * D-pad. This step runs after MENU5's own input each processInput frame
  * (not on a paled area, not while leaving) and drives the view from the

@@ -624,7 +624,7 @@ int pc_weapon_slots_process_pad(void)
     }
 
     /* The real D-pad: the game ORs the left stick into the D-pad bits. */
-    dpad = ((~vs_main_padBuffer[0][2] & 0xF0) << 8) & vs_main_buttonsState;
+    dpad = (vs_main_padInput[0].buttons & 0xF000) & vs_main_buttonsState;
     new_dpad = dpad & ~s.raw;
     s.raw = dpad;
 

@@ -783,6 +783,8 @@ heading, its travel choosing the game's two paces, the D-pad's run and R2's walk
 read the digital pad (the stick also sets the D-pad bits, as before). Not recorded by the input recorder (the
 left stick is not in its event log), so a replay of a recording made with the setting on plays the D-pad's.
 
+**Native pad (2026-12-06).** The game reads one native snapshot per field (`vs_main_padInput`, `pc/src/pad_input.h`), written by the host at each vblank; the pad library's packet and its `Pad*` calls are gone. The original ran a DualShock in analog mode (its sticks drive the first-person camera, sphere targeting, the map and Ashley's camera input); the PC host deliberately keeps `analog` 0 (owner decision 2026-12-06: faithful means the game's logic, not its controls): the host's analog move, camera stick and map stick own the sticks and are improved on, not replaced.
+
 **To replace.** Medium for lower latency (needs T1); analog-stick targeting and menus if wanted.
 
 **Depends on.** T1 for latency.

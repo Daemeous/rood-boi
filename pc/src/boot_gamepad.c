@@ -313,7 +313,7 @@ void pc_controller_poll(void)
     }
 }
 
-/* Rumble. The game's actuator buffer (PadSetAct's data, written each frame by
+/* Rumble. The game's motor bytes (vs_main_padInput, written each frame by
  * vs_main_setVibrateParams from the effect and event scripts, only while the
  * game's own Vibration setting is On): byte 0 the small motor (the DualShock
  * takes it on or off: any nonzero byte is on), byte 1 the large motor

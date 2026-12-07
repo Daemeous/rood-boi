@@ -12,16 +12,15 @@ pub fn vs_render_presentFieldFrame(otag: [*c]c_uint) callconv(.c) c_int {
     c.SetGeomOffset(160, 112);
     const ret: c_int = c.vs_main_gametimeUpdate(v.g.vs_gametime_tickspeed().*);
     if (v.g.vs_render_isFrameStepPaused().* != 0) {
-        const pad = v.g.vs_main_padBuffer();
         const state = v.g.vs_main_buttonsState();
         const prev = v.g.vs_main_buttonsPreviousState();
         while (true) {
             _ = c.vs_main_gametimeUpdate(2);
-            state.* = psx.conv(i32, psx.conv(u16, c.vs_main_updatePadState(0, @ptrCast(&pad[0]))));
-            const pad1: c_int = c.vs_main_updatePadState(16, @ptrCast(&pad[1]));
+            state.* = psx.conv(i32, psx.conv(u16, c.vs_main_readPad(0)));
+            const pad1: c_int = c.vs_main_readPad(1);
             state.* |= pad1 << 16;
-            c.vs_main_padConnect(0, @ptrCast(&pad[0]));
-            c.vs_main_padConnect(16, @ptrCast(&pad[1]));
+            c.vs_main_padConnect(0);
+            c.vs_main_padConnect(1);
             v.g.vs_main_buttonsPressed().all = @bitCast(~prev.* & state.*);
             const temp_a0: c_uint = v.g.vs_main_buttonsPressed().all >> 16;
             v.g.vs_main_buttonsReleased().* = prev.* & ~state.*;

@@ -6,6 +6,7 @@
 #include <libgpu.h>
 #include <libetc.h>
 #include <libpad.h>
+#include "pad_input.h"
 #include "host_format.h"
 extern void pc_log(const char*);
 extern void pc_present(void);
@@ -25,7 +26,6 @@ extern void pc_tick(void);
 extern int vs_core_elapsedFrameCounterTicks(void);
 extern unsigned pc_window_buttons(void);
 extern int pc_window_enabled;
-static unsigned char* pad0;
 static long video_mode;
 static void (*vsync_callback)(void);
 static unsigned int rng = 1;
@@ -113,9 +113,8 @@ int pc_frame_read(RECT* r, u_long* p)
 /* The SDK's StoreImage, for the lifted PS1 code that still calls it: the frame read (the read-back first), as always. */
 int StoreImage(RECT* r, u_long* p) { return pc_frame_read(r, p); }
 static int ticks;
-/* PadSetAct's actuator buffer (below), given to the gamepad's motors each vblank. */
-static unsigned char* act0;
-static int act0_size;
+/* The pad snapshot (pad_input.h): the game's own data, written here at each vblank; its rumble goes to the gamepad's motors. */
+extern vs_main_PadInput vs_main_padInput[2] __attribute__((weak));
 extern void pc_controller_rumble(int small, int large) __attribute__((weak)); /* boot_gamepad.c */
 /* snapshot.c: pc_tick through the vsync boundary, where a save state cuts
  * the stack (the game's frames below, the host's above). Weak: the GTE probe
@@ -133,15 +132,17 @@ void pc_vblank_wait(void)
         pc_vsync_boundary();
     else
         pc_tick();
-    if (pad0 && pc_window_enabled) {
-        unsigned b = ~pc_window_buttons();
-        pad0[0] = 0;
-        pad0[1] = 0x41;
-        pad0[2] = b >> 8;
-        pad0[3] = b;
+    if (vs_main_padInput) {
+        vs_main_PadInput* pad = &vs_main_padInput[0];
+        pad->connected = pc_window_enabled != 0;
+        if (pad->connected) {
+            pad->buttons = (unsigned short)pc_window_buttons();
+            pad->lStickX = pad->lStickY = pad->rStickX = pad->rStickY = 128; /* the digital pad: the sticks are the host's (T20a) */
+            pad->analog = 0;
+        }
+        if (pc_controller_rumble)
+            pc_controller_rumble(pad->smallMotor, pad->largeMotor);
     }
-    if (act0 && act0_size >= 2 && pc_controller_rumble)
-        pc_controller_rumble(act0[0], act0[1]);
     if (vsync_callback)
         vsync_callback();
 }
@@ -239,44 +240,6 @@ DISPENV* PutDispEnv(DISPENV* env)
 void InitCARD(int mode) { (void)mode; }
 void StartCARD(void) { }
 void _bu_init(void) { }
-void PadInitDirect(unsigned char* a, unsigned char* b)
-{
-    pad0 = a;
-    a[0] = b[0] = 0xff;
-}
-void PadStartCom(void) { }
-int PadInfoMode(int port, int info, int index)
-{
-    (void)index;
-    /* A digital pad (4) whose actuators the game drives as a DualShock's (an extended ID: the small motor's
-     * byte carries its on/off, not the Dual Analog's constant 0x40; PadSetAct). */
-    if (port != 0 || !pc_window_enabled)
-        return 0;
-    return info == InfoModeCurID ? 4 : info == InfoModeCurExID ? 1 : 0;
-}
-int PadGetState(int port)
-{
-    return port == 0 && pc_window_enabled ? PadStateStable : PadStateDiscon;
-}
-/* The actuator buffer the game registered: the pad library reads it every field (the game rewrites it in
- * vs_main_setVibrateParams), so it is kept and handed to the gamepad's motors each vblank. */
-void PadSetAct(int port, unsigned char* data, int size)
-{
-    if (port == 0)
-        act0 = data, act0_size = size;
-}
-int PadSetActAlign(int port, unsigned char* data)
-{
-    (void)data;
-    return port == 0 && pc_window_enabled;
-}
-int PadSetMainMode(int port, int mode, int lock)
-{
-    (void)port;
-    (void)mode;
-    (void)lock;
-    return 0;
-}
 /* There is no CD drive: movie.c plays TITLE.STR and xa_audio.c the ending's XA, both from the asset catalog. */
 void srand(unsigned int seed) { rng = seed; }
 int rand(void)

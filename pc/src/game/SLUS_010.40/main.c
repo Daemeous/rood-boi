@@ -116,8 +116,6 @@ typedef struct {
 } vs_main_disk_t;
 
 void __main(void);
-static void _unlockPadModeSwitch(void);
-static void _padResetDefaults(int, char[34]);
 static void _padSetActData(int arg0, int arg1, int arg2);
 static int _queuePass; /* queue passes run so far (the pass a slot is read at is counted from it) */
 
@@ -140,7 +138,6 @@ extern u_long _nowLoading_data[];
 
 char vs_input_vibrationPresets[] = { 1, 0, 0, 0, 8, 0, 0, 0, 7, 6, 0, 4, 1, 0, 0, 1, 17, 8, 2, 6, 255, 0,
     0, 0 };
-char _actParams[] = { 0, 1, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0 };
 int vs_main_titleScreenCount = 0;
 int vs_render_isFrameStepPaused = 0;
 int _soundAssets[] = { VS_WAVE0000_DAT_ASSET, VS_WAVE0001_DAT_ASSET, VS_WAVE0002_DAT_ASSET,
@@ -8314,8 +8311,8 @@ void vs_main_resetGame(void)
     pc_xa_stream_stop();
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
-    vs_main_padConnect(0, vs_main_padBuffer[0]);
-    vs_main_padConnect(0x10, vs_main_padBuffer[1]);
+    vs_main_padConnect(0);
+    vs_main_padConnect(1);
     TeardownSound();
     SpuQuit();
 #ifdef ROOD_PC
@@ -8338,8 +8335,8 @@ void vs_main_jumpToBattle(void)
     SetDispMask(0);
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
-    vs_main_padConnect(0, vs_main_padBuffer[0]);
-    vs_main_padConnect(0x10, vs_main_padBuffer[1]);
+    vs_main_padConnect(0);
+    vs_main_padConnect(1);
     vs_audio_controlStopAllMusic();
     vs_audio_controlStopSceneSoundEffects();
     vs_audio_playbackInvalidateSavedMusicId();
@@ -8359,8 +8356,8 @@ void vs_main_showEndingAndReturnToTitle(void)
     SetDispMask(0);
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
-    vs_main_padConnect(0, vs_main_padBuffer[0]);
-    vs_main_padConnect(0x10, vs_main_padBuffer[1]);
+    vs_main_padConnect(0);
+    vs_main_padConnect(1);
     vs_audio_controlStopAllMusic();
     vs_audio_controlStopSceneSoundEffects();
     vs_save_captureAshleySnapshot();
@@ -8369,8 +8366,8 @@ void vs_main_showEndingAndReturnToTitle(void)
     SetDispMask(0);
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
-    vs_main_padConnect(0, vs_main_padBuffer[0]);
-    vs_main_padConnect(0x10, vs_main_padBuffer[1]);
+    vs_main_padConnect(0);
+    vs_main_padConnect(1);
     TeardownSound();
     SpuQuit();
     vs_main_saveGameClearData = 1;
@@ -8507,11 +8504,9 @@ static void _sysInit(void)
     InitCARD(0);
     StartCARD();
     _bu_init();
-    PadInitDirect(vs_main_padBuffer[0], vs_main_padBuffer[1]);
-    _padResetDefaults(0, vs_main_padBuffer[0]);
-    _padResetDefaults(0x10, vs_main_padBuffer[1]);
-    PadStartCom();
-    _unlockPadModeSwitch();
+    _padSetActData(0, 0, 0);
+    _padSetActData(0, 1, 0);
+    vs_main_padDisconnectAll();
     vs_main_resetPadAct();
     SsUtReverbOff();
     _initRand();
@@ -8547,7 +8542,7 @@ static void _sysReinit(void)
 #endif
     vs_main_resetPadAct();
     _inGame = 0;
-    _unlockPadModeSwitch();
+    vs_main_padDisconnectAll();
 
     for (i = 31; i >= 0; --i) {
         _buttonHeldFrameCount[i] = 0;
@@ -8702,115 +8697,48 @@ void vs_save_captureAshleySnapshot(void)
     vs_battle_setDoorEntered();
 }
 
+/* The pad is the host's snapshot (vs_main_padInput, written at each vertical blank: pad_input.h). A disconnect leaves the port's rumble to be
+ * cleared the next time the pad is polled, as a pad that connects again starts with its motors off. */
+vs_main_PadInput vs_main_padInput[2];
+
 void vs_main_padDisconnectAll(void)
 {
-    _portInfo[0].connected = 0;
-    _portInfo[1].connected = 0;
+    vs_main_padInput[0].resetPending = 1;
+    vs_main_padInput[1].resetPending = 1;
 }
 
-static void _unlockPadModeSwitch(void)
+/* The buttons held on a port (a bit per button), 0 without a pad; without a pad the sticks are centred. */
+int vs_main_readPad(int port)
 {
-    vs_main_padDisconnectAll();
-    if (PadInfoMode(0, InfoModeCurExID, 0) != 0) {
-        PadSetMainMode(0, 1, 2);
-    }
-}
+    vs_main_PadInput* pad = &vs_main_padInput[port];
 
-static void _padResetDefaults(int portID, char padBuf[34] __attribute__((unused)))
-{
-    portInfo_t* port = &_portInfo[portID >> 4];
-    port->exId = PadInfoMode(portID, InfoModeCurExID, 0);
-
-    if (port->exId) {
-        port->actData[0] = 0;
-        port->actData[1] = 0;
-        port->lock = 2;
-        PadSetMainMode(portID, PadInfoMode(portID, InfoModeCurExOffs, 0), port->lock);
-    } else {
-        port->actData[0] = 0x40;
-        port->actData[1] = 0;
-    }
-    PadSetAct(portID, port->actData, sizeof port->actData);
-    PadSetActAlign(portID, _actParams);
-}
-
-int vs_main_updatePadState(int portID, char padBuf[34])
-{
-    portInfo_t* port;
-    char mode;
-    int btnStates;
-
-    if (padBuf[0] != 0) {
-        port = &_portInfo[portID >> 4];
-        port->lStickY = 128;
-        port->lStickX = 128;
-        port->rStickY = 128;
-        port->rStickX = 128;
+    if (!pad->connected) {
+        pad->lStickX = pad->lStickY = pad->rStickX = pad->rStickY = 128;
         return 0;
     }
-    port = &_portInfo[portID >> 4];
-    mode = PadInfoMode(portID, InfoModeCurID, 0);
-    port->mode = mode;
-    switch (mode) {
-    case 1:
-    case 2:
-    case 3:
-    case 6:
-        btnStates = 0;
-        break;
-    default:
-        btnStates = ~((padBuf[2] << 8) | padBuf[3]);
-        break;
-    }
-
-    port->mode = PadInfoMode(portID, InfoModeCurID, 0);
-    if ((port->mode == 5) || (port->mode == 7)) {
-        port->rStickX = padBuf[6];
-        port->rStickY = padBuf[7];
-        port->lStickX = padBuf[4];
-        port->lStickY = padBuf[5];
-    } else {
-        port->lStickY = 128;
-        port->lStickX = 128;
-        port->rStickY = 128;
-        port->rStickX = 128;
-    }
-    port->states = btnStates;
-    return btnStates;
+    return pad->buttons;
 }
 
-void vs_main_padConnect(int portID, char padBuf[34])
+/* The port's rumble clears once after a disconnect. */
+void vs_main_padConnect(int port)
 {
-    int dummy[5] __attribute__((unused));
+    vs_main_PadInput* pad = &vs_main_padInput[port];
 
-    portInfo_t* port = &_portInfo[portID >> 4];
-    int state = PadGetState(portID);
-
-    if (state == PadStateFindPad) {
-        port->connected = 0;
-    }
-    if (port->connected == 0) {
-        PadSetAct(portID, port->actData, sizeof port->actData);
-        if ((state == PadStateFindCTP1)
-            || ((state == PadStateStable) && (PadSetActAlign(portID, _actParams) != 0))) {
-            _padResetDefaults(portID, padBuf);
-            port->connected = 1;
-        }
+    if (pad->resetPending && pad->connected) {
+        pad->smallMotor = 0;
+        pad->largeMotor = 0;
+        pad->resetPending = 0;
     }
 }
 
 static void _padSetActData(int port, int pos, int val)
 {
     if (pos != 0) {
-        _portInfo[port].actData[pos] = val;
-    } else if (_portInfo[port].exId) {
-        _portInfo[port].actData[0] = val;
+        vs_main_padInput[port].largeMotor = val;
     } else {
-        _portInfo[port].actData[0] = 0x40;
+        vs_main_padInput[port].smallMotor = val;
     }
 }
-
-static char _padGetActData(int port, int pos) { return _portInfo[port].actData[pos]; }
 
 int vs_input_startVibrationPattern(char* arg0, u_int arg1, int arg2)
 {
@@ -9043,49 +8971,43 @@ int vs_main_processPadState(void)
     int i;
     u_int btnState;
 
-    vs_main_buttonsState = vs_main_updatePadState(0, vs_main_padBuffer[0]) & 0xFFFF;
-    vs_main_buttonsState |= vs_main_updatePadState(16, vs_main_padBuffer[1]) << 16;
-    vs_main_padConnect(0, vs_main_padBuffer[0]);
-    vs_main_padConnect(16, vs_main_padBuffer[1]);
+    vs_main_buttonsState = vs_main_readPad(0) & 0xFFFF;
+    vs_main_buttonsState |= vs_main_readPad(1) << 16;
+    vs_main_padConnect(0);
+    vs_main_padConnect(1);
 
-    switch (_portInfo[0].mode) {
-    case 4:
-        vs_main_stickPosBuf.lStickY = 128;
-        vs_main_stickPosBuf.lStickX = 128;
-        vs_main_stickPosBuf.rStickY = 128;
-        vs_main_stickPosBuf.rStickX = 128;
-        break;
-    case 7:
-        vs_main_stickPosBuf.rStickX = _portInfo[0].rStickX;
-        vs_main_stickPosBuf.rStickY = _portInfo[0].rStickY;
-        vs_main_stickPosBuf.lStickX = _portInfo[0].lStickX;
-        vs_main_stickPosBuf.lStickY = _portInfo[0].lStickY;
+    switch (vs_main_padInput[0].analog) {
+    case 1:
+        vs_main_stickPosBuf.rStickX = vs_main_padInput[0].rStickX;
+        vs_main_stickPosBuf.rStickY = vs_main_padInput[0].rStickY;
+        vs_main_stickPosBuf.lStickX = vs_main_padInput[0].lStickX;
+        vs_main_stickPosBuf.lStickY = vs_main_padInput[0].lStickY;
 
-        if (_portInfo[0].rStickX < 16) {
+        if (vs_main_padInput[0].rStickX < 16) {
             vs_main_buttonsState |= PADLleft;
         }
-        if (_portInfo[0].rStickX >= 241) {
+        if (vs_main_padInput[0].rStickX >= 241) {
             vs_main_buttonsState |= PADLright;
         }
 
-        if (_portInfo[0].rStickY < 16) {
+        if (vs_main_padInput[0].rStickY < 16) {
             vs_main_buttonsState |= PADLup;
         }
-        if (_portInfo[0].rStickY >= 241) {
+        if (vs_main_padInput[0].rStickY >= 241) {
             vs_main_buttonsState |= PADLdown;
         }
 
-        if (_portInfo[0].lStickX < 32) {
+        if (vs_main_padInput[0].lStickX < 32) {
             vs_main_buttonsState |= PADj;
         }
-        if (_portInfo[0].lStickX >= 225) {
+        if (vs_main_padInput[0].lStickX >= 225) {
             vs_main_buttonsState |= PADj;
         }
 
-        if (_portInfo[0].lStickY < 32) {
+        if (vs_main_padInput[0].lStickY < 32) {
             vs_main_buttonsState |= PADj;
         }
-        if (_portInfo[0].lStickY >= 225) {
+        if (vs_main_padInput[0].lStickY >= 225) {
             vs_main_buttonsState |= PADj;
         }
         break;

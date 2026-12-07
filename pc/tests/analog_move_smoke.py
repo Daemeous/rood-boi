@@ -24,13 +24,12 @@ measure (her position is also stopped by the walls of a small room):
   dead zone makes the same deflection do nothing
 - RPC settings: the three keys read back; off again returns to the D-pad's
   behaviour
-- rumble: the actuator bytes the game keeps (_portInfo[0].actData, written
-  each frame by vs_main_setVibrateParams in battle) reach the host rumble
+- rumble: the motor bytes the game keeps (vs_main_padInput[0].smallMotor and
+  largeMotor, written each frame by vs_main_setVibrateParams in battle) reach the host rumble
   call: small motor on (any nonzero byte) is the high-frequency motor at full,
   the large motor 0..255 is the low-frequency one scaled to 16 bits;
   rumble_strength scales both (0 sends nothing); zero bytes stop both. The
-  pad is DualShock-shaped (an extended ID), so the small motor's byte is its
-  on/off."""
+  small motor's byte is its on/off."""
 import argparse
 import math
 import pathlib
@@ -175,14 +174,14 @@ def main():
         check(idle(left_stick=stick_at(150, 1.0)), "off again: the stick does nothing")
 
         # ---- rumble ----
-        act = "_portInfo[0]"  # (the pad port: the actuator bytes sit 8 on)
-        check(game.value("_portInfo[0].exId") != 0, "the pad has an extended ID (the small motor's byte is its on/off)")
+        pad = "vs_main_padInput[0]"  # (the game's pad snapshot: the motor bytes are its smallMotor and largeMotor)
 
         def rumble(small, large):
             """The game rewrites its actuator bytes every frame in the field (vs_main_setVibrateParams: no
             script, so zero), so paused: the bytes are written and one vsync stepped, which reads them."""
             game.pause()
-            game.store_data(act, bytes([small, large]), offset=8)
+            game.store(pad + ".smallMotor", small)
+            game.store(pad + ".largeMotor", large)
             game.run(1)
             return game.call("rumble")
 
@@ -210,7 +209,8 @@ def main():
         check(game.call("rumble")["calls"] == calls, "silent motors are not asked again")
         rumble(0, 90)
         for _ in range(12):  # held by the game: one refresh in 8 fields
-            game.store_data(act, bytes([0, 90]), offset=8)
+            game.store(pad + ".smallMotor", 0)
+            game.store(pad + ".largeMotor", 90)
             game.run(1)
         check(game.call("rumble")["calls"] >= calls + 2, "a running motor is refreshed (SDL stops it after its duration)")
         rumble(0, 0)

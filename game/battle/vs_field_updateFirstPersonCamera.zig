@@ -30,8 +30,8 @@ pub fn vs_field_updateFirstPersonCamera() callconv(.c) void {
     if (held.* & (1 << 13) != 0) {
         camera.yaw = @rem(camera.yaw +% 32, 4096);
     }
-    const port = &v.g._portInfo()[0];
-    if (port.mode == 7) {
+    const port = &v.g.vs_main_padInput()[0];
+    if (port.analog != 0) {
         var x: c_int = @as(c_int, port.rStickX) - 128;
         var y: c_int = @as(c_int, port.rStickY) - 128;
         if (@as(c_uint, port.rStickX) -% 64 > 128) {

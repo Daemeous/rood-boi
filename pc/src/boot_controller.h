@@ -105,7 +105,7 @@ unsigned pc_controller_buttons(void);
 unsigned pc_controller_stick_only(void);
 int pc_controller_fast_forward(void); /* both stick clicks held: fast-forward (boot_window.c) */
 void pc_controller_right_stick(float out[2]);
-/* The game's actuator bytes (PadSetAct) to the gamepad's motors (boot_gamepad.c); the state is {game
+/* The game's motor bytes (vs_main_padInput) to the gamepad's motors (boot_gamepad.c); the state is {game
  * small, game large, SDL low, SDL high, calls} (RPC rumble). */
 void pc_controller_rumble(int small, int large);
 void pc_controller_rumble_state(unsigned out[5]);

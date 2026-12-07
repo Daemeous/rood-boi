@@ -41,8 +41,8 @@ pub fn vs_actors_updateAshleyMovementInput() callconv(.c) c_int {
         pad[3] = 0;
         pad[1] = 0;
 
-        if (v.g._portInfo()[0].mode == 7) {
-            const port = &v.g._portInfo()[0];
+        if (v.g.vs_main_padInput()[0].analog != 0) {
+            const port = &v.g.vs_main_padInput()[0];
             var temp_a1: c_int = @as(c_int, port.rStickX) -% 128;
             var temp_a0: c_int = @as(c_int, port.rStickY) -% 128;
 
