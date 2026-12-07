@@ -455,7 +455,7 @@ int pc_button_prompts_classify(pc_tex_view view, unsigned tpage, unsigned clut, 
 {
     prompt_region r;
     int family = pc_button_prompts_family();
-    if (!family || !view.image || !identify(tpage, clut, u0, v0, u1, v1, &r))
+    if (!family || !pc_tex_view_valid(view) || !identify(tpage, clut, u0, v0, u1, v1, &r))
         return 0;
     /* An empty cell (the page holds something else now) stays as it is. */
     int box[4];

@@ -9,7 +9,7 @@
 static uint16_t image[1024 * 512];
 static pc_tex_versions versions;
 
-static uint16_t image_a[1024 * 512], image_b[1024 * 512], image_zero[1024 * 512], read_a[1024 * 512], read_b[1024 * 512];
+static uint16_t image_a[1024 * 512], image_b[1024 * 512], read_a[1024 * 512], read_b[1024 * 512];
 static pc_tex_versions versions_rebuilt, versions_over;
 
 /* A replacing image fed as the cells that differ (pc_tex_feed_cells_over) gives the layers and palettes the full rebuild (pc_tex_feed_cells) gives, and leaves what it did not write
@@ -25,9 +25,9 @@ static void feed_over_equals_rebuild(void)
     for (int x = 0; x < 64; x++) /* a cell that goes to zero, one palette row among them */
         image_b[(size_t)480 * 1024 + 768 + x] = 0;
     image_b[511 * 1024 + 1023] = 0x1234; /* the last word */
-    pc_tex_eager(&versions_over, image_zero);
+    pc_tex_init_store(&versions_over);
     pc_tex_feed_cells(&versions_over, image_a);
-    pc_tex_eager(&versions_rebuilt, image_zero);
+    pc_tex_init_store(&versions_rebuilt);
     unsigned tp[3] = { 5 | 0 << 7, 3 | 1 << 7, 4 | 2 << 7 }; /* a 4-bit, an 8-bit and a 15-bit page */
     unsigned clut = 480u << 6 | 48;
     int box[4] = { 0, 0, 255, 255 };
@@ -36,11 +36,11 @@ static void feed_over_equals_rebuild(void)
         before[i] = pc_tex_describe(&versions_over, tp[i], clut, 0, box);
     static uint16_t sink[256 * 256];
     for (int i = 0; i < 3; i++)
-        pc_tex_box_indices((pc_tex_view) { image_a, &versions_over }, &before[i], sink, 256 * 256);
-    int fed = pc_tex_feed_cells_over(&versions_over, image_b, image_a);
+        pc_tex_box_indices((pc_tex_view) { NULL, &versions_over }, &before[i], sink, 256 * 256);
+    int fed = pc_tex_feed_cells_over(&versions_over, image_b);
     assert(fed > 0 && fed < PC_TEX_CELLS_X * PC_TEX_CELLS_Y / 4); /* (only the cells that differ) */
     pc_tex_feed_cells(&versions_rebuilt, image_b);
-    pc_tex_view over = { image_b, &versions_over }, rebuilt = { image_b, &versions_rebuilt };
+    pc_tex_view over = { NULL, &versions_over }, rebuilt = { image_b, &versions_rebuilt };
     assert(pc_tex_resident_verify(over) == 0 && pc_tex_resident_verify(rebuilt) == 0);
     pc_tex_read(over, 0, 0, 1024, 512, read_a);
     pc_tex_read(rebuilt, 0, 0, 1024, 512, read_b);
@@ -54,7 +54,18 @@ static void feed_over_equals_rebuild(void)
         assert(!memcmp(first, second, 16 * sizeof *first));
     }
     /* the same image again: nothing differs, nothing is fed */
-    assert(pc_tex_feed_cells_over(&versions_over, image_b, image_b) == 0);
+    assert(pc_tex_feed_cells_over(&versions_over, image_b) == 0);
+    assert(pc_tex_resident_verify(over) == 0);
+
+    /* A partial write across both boundaries keeps the untouched words. */
+    const uint16_t corner[] = { 0x89ab, 0x1234, 0xabcd, 0x8000 };
+    pc_tex_uploaded(&versions_over, 1023, 511, 2, 2, corner);
+    image_b[511 * 1024 + 1023] = corner[0];
+    image_b[511 * 1024] = corner[1];
+    image_b[1023] = corner[2];
+    image_b[0] = corner[3];
+    pc_tex_read(over, 0, 0, 1024, 512, read_a);
+    assert(!memcmp(read_a, image_b, sizeof read_a));
     assert(pc_tex_resident_verify(over) == 0);
 }
 

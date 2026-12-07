@@ -31,7 +31,6 @@ extern "C" {
     X(end_ot, 'A') \
     X(begin_ot, 'A') \
     X(set_precise, 'A') \
-    X(renderer_vram, 'T') \
     X(init, 'T') \
     X(mark, 'V') \
     X(mark_drawn, 'V') \

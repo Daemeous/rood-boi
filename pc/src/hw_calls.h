@@ -11,7 +11,13 @@ extern "C" {
 #endif
 void pc_hw_init(void);
 pc_tex_view pc_hw_emissive_tex_view(int renderer_side); /* emissive.cpp: the renderer's copy with its versions (none: no versions to key on) */
-int pc_hw_dump(const char* path, int replay_target);
+typedef enum {
+    PC_HW_DUMP_LIVE,
+    PC_HW_DUMP_REPLAY,
+    PC_HW_DUMP_COMPOSED
+} pc_hw_dump_target;
+/* rect is optional and receives the sampled image's display region in native pixels. */
+int pc_hw_dump(const char* path, pc_hw_dump_target target, int rect[4]);
 int pc_hw_redraw(int area[4]);
 int pc_hw_redraw_present(void);
 int pc_hw_set_scale(int scale);
@@ -26,7 +32,6 @@ int pc_hw_present_lists(uint32_t* lists, int max, float* t);
 const float* pc_hw_casters(int* count, int* serial);
 const void* pc_hw_caster_surfaces(void);
 unsigned pc_hw_native_texture(void); /* GLuint: the native VRAM as an R16UI texture, fully up to date */
-const uint16_t* pc_hw_renderer_vram(void); /* the renderer's VRAM: on the game thread a copy as of every record made so far */
 int pc_hw_present_world(void);
 int pc_hw_present_menu_model(void);
 void pc_hw_detail_view(int on);

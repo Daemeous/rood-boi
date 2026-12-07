@@ -69,7 +69,7 @@ static uint32_t image_hash(pc_tex_view view, const emote_image* e)
  * option off, or the page holds something else now). */
 static const emote_image* find(pc_tex_view view, unsigned tpage, unsigned clut, int u0, int v0, int u1, int v1)
 {
-    if (!view.image || (tpage & 0x19f) != 0x17 || (clut & 0x7fff) != CLUT_WORD)
+    if (!pc_tex_view_valid(view) || (tpage & 0x19f) != 0x17 || (clut & 0x7fff) != CLUT_WORD)
         return NULL; /* the battle page, 4-bit */
     static int debug = -1;
     if (debug < 0)

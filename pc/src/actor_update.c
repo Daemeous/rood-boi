@@ -27,6 +27,21 @@ extern void vs_battle_aiResetActorAwarenessIndicator(void*);
 extern void vs_battle_aiUnlinkEngagedActor(void*);
 extern void pc_route_continuation(void*, unsigned); /* battle_movement.c */
 
+/* The fixed prefix of the shared room AI record. Zig's grid builder stores
+ * the packed dimensions here before applying the room's navigation bounds. */
+typedef struct {
+    u_char maxX, maxZ, minX, minZ;
+    u_short dimensions;
+    u_char reserved[2];
+} room_navigation_header;
+
+_Static_assert(__builtin_offsetof(room_navigation_header, dimensions) ==
+    __builtin_offsetof(D_800F58BC_t, unk4), "room navigation dimensions");
+_Static_assert(__builtin_offsetof(room_navigation_header, reserved) ==
+    __builtin_offsetof(D_800F58BC_t, unk6), "room navigation reserved bytes");
+_Static_assert(sizeof(room_navigation_header) == __builtin_offsetof(D_800F58BC_t, unk8),
+    "room navigation prefix size");
+
 void pc_actor_scratch(void)
 {
     for (int i = 16; i >= 0; --i)
@@ -40,14 +55,13 @@ void pc_actor_scratch(void)
     memcpy(vs_move.lookup + 4, &D_800F16E4, 4);
     memcpy(vs_move.lookup + 8, &D_800F16E8, 4);
     memcpy(vs_move.directions, D_800F16EC, 8);
-    /* Without a navigation record (vs_battle_aiUpdateActorNavigationOverrides does not test it, unlike
-     * func_800E511C) the original reads word 4 of address 0: PS1 RAM, the
-     * kernel area, which is zero below offset 0x80. */
-    unsigned room = vs_battle_aiRoomAiState ? *(unsigned*)&vs_battle_aiRoomAiState->unk4 : 0u;
-    vs_move.width = room & 0xFF;
-    vs_move.depth = room >> 8 & 0xFF;
-    vs_move.gap3DE[0] = room >> 16 & 0xFF;
-    vs_move.gap3DE[1] = room >> 24;
+    room_navigation_header room = {0};
+    if (vs_battle_aiRoomAiState)
+        memcpy(&room, vs_battle_aiRoomAiState, sizeof room);
+    vs_move.width = room.dimensions & 0xff;
+    vs_move.depth = room.dimensions >> 8;
+    vs_move.gap3DE[0] = room.reserved[0];
+    vs_move.gap3DE[1] = room.reserved[1];
 }
 void vs_battle_aiCacheActorAiWorkingState(void);
 

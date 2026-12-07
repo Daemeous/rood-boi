@@ -1112,7 +1112,9 @@ static void present_to_swapchain(void)
     }
 }
 
-void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
+extern int pc_hw_texmem_read(int, int, int, int, uint16_t*);
+
+void pc_vk_present(int x, int y, int w, int h)
 {
     /* (lighting quality's sync ran in the header's fill, on the game thread) */
     sync_swapchain(); /* a resize or window mode switch: the frame boundary */
@@ -1396,29 +1398,28 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
             pc_hw_text_overlay(view_x, view_y, view_w, view_h, brightness_stage);
             pc_cost_mark("text_overlay");
         } else {
-            /* Native VRAM: upload it whole (as the GL path does each frame). */
-            vk_section("vram");
-            vk_slice staging = vk_arena(1024 * 512 * 2, 16);
             const unsigned char* movie_picture = pc_ph()->display_movie ? pc_movie_picture() : NULL;
-            vk_slice movie_staging = movie_picture ? vk_arena(320 * 224 * 4, 16) : (vk_slice) { 0 };
-            if (staging.data && (movie_staging.data || !movie_picture)) {
-                memcpy(staging.data, vram, 1024 * 512 * 2);
+            vk_slice staging = movie_picture ? vk_arena(320 * 224 * 4, 16) : vk_arena(1024 * 512 * 2, 16);
+            if (staging.data) {
                 vk_end_rendering();
                 cmd = vk_cmd();
-                VkBufferImageCopy region = { .bufferOffset = staging.offset,
-                    .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-                    .imageExtent = { 1024, 512, 1 } };
-                vkCmdCopyBufferToImage(cmd, staging.buffer, present_vram.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
-                if (movie_picture) {
-                    unsigned char* out = movie_staging.data;
+                if (!movie_picture) {
+                    if (!pc_hw_texmem_read(0, 0, 1024, 512, staging.data))
+                        memset(staging.data, 0, 1024 * 512 * 2);
+                    VkBufferImageCopy region = { .bufferOffset = staging.offset,
+                        .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                        .imageExtent = { 1024, 512, 1 } };
+                    vkCmdCopyBufferToImage(cmd, staging.buffer, present_vram.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+                } else {
+                    unsigned char* out = staging.data;
                     for (int i = 0; i < 320 * 224; i++, out += 4) {
                         memcpy(out, movie_picture + i * 3, 3);
                         out[3] = 255;
                     }
-                    VkBufferImageCopy movie_region = { .bufferOffset = movie_staging.offset,
+                    VkBufferImageCopy movie_region = { .bufferOffset = staging.offset,
                         .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
                         .imageExtent = { 320, 224, 1 } };
-                    vkCmdCopyBufferToImage(cmd, movie_staging.buffer, present_movie.image, VK_IMAGE_LAYOUT_GENERAL, 1, &movie_region);
+                    vkCmdCopyBufferToImage(cmd, staging.buffer, present_movie.image, VK_IMAGE_LAYOUT_GENERAL, 1, &movie_region);
                 }
                 vk_barrier();
                 if (brightness_stage) /* settings brightness: into its 16-bit input */

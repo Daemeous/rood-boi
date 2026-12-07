@@ -25,8 +25,51 @@ static void photo_meshes_expire(void)
         photo_meshes_free(&photo_restored_meshes, &photo_restored_mesh_count);
 }
 
+void render_list_room_candidate(uint32_t id, unsigned group, unsigned flags, const render_instance* instance)
+{
+    draw_list* list = find_list(id);
+    if (!list)
+        return;
+    if (list->room_candidate_count == list->room_candidate_capacity) {
+        int capacity = list->room_candidate_capacity ? list->room_candidate_capacity * 2 : 64;
+        room_candidate* grown = realloc(list->room_candidates, (size_t)capacity * sizeof *grown);
+        if (!grown)
+            return;
+        list->room_candidates = grown;
+        list->room_candidate_capacity = capacity;
+    }
+    room_candidate* out = &list->room_candidates[list->room_candidate_count++];
+    out->group = group;
+    out->flags = flags;
+    out->mesh = instance->mesh;
+    memcpy(out->transform.rotation, instance->rotation, sizeof out->transform.rotation);
+    memcpy(out->transform.translation, instance->translation, sizeof out->transform.translation);
+    out->bias = instance->bias;
+    out->subdivision_level = instance->subdivision_level;
+}
+
+/* A disc with zero visible faces has no live draw marker. Attach it to
+ * the room so a scene checkpoint still owns its complete mesh and pose. */
+void render_list_shadow_candidate(uint32_t id, render_mesh mesh, const render_transform* transform, int actor)
+{
+    draw_list* list = find_list(id);
+    if (!list || list->serial != frame_serial || !list->room_candidate_count)
+        return;
+    if (list->shadow_candidate_count == list->shadow_candidate_capacity) {
+        int capacity = list->shadow_candidate_capacity ? list->shadow_candidate_capacity * 2 : 16;
+        shadow_candidate* grown = realloc(list->shadow_candidates, (size_t)capacity * sizeof *grown);
+        if (!grown)
+            return;
+        list->shadow_candidates = grown;
+        list->shadow_candidate_capacity = capacity;
+    }
+    list->shadow_candidates[list->shadow_candidate_count++] = (shadow_candidate){ mesh, *transform, actor };
+}
+
 static void photo_list_free(draw_list* list)
 {
+    free(list->shadow_candidates);
+    free(list->room_candidates);
     free(list->instances);
     free(list->transforms);
     free(list->order);
@@ -44,6 +87,29 @@ void render_photo_drop(void)
     }
     photo_meshes_free(&photo_meshes, &photo_mesh_count);
 }
+static int photo_clone_mesh(render_mesh* id, render_mesh* map)
+{
+    mesh_slot* slot = lookup(*id);
+    if (!slot) {
+        *id = 0;
+        return 1;
+    }
+    unsigned index = *id & 0xffff;
+    if (!map[index]) {
+        render_mesh clone = render_mesh_create(slot->cpu, slot->polygons);
+        if (!clone)
+            return 0;
+        photo_meshes[photo_mesh_count++] = clone;
+        if ((slot->scope && !render_mesh_emissive_scope(clone, slot->scope))
+            || (slot->variant && !render_mesh_variants(clone, slot->variant))
+            || (slot->rest && !render_mesh_rest(clone, slot->rest, slot->rest_bones)))
+            return 0;
+        map[index] = clone;
+    }
+    *id = map[index];
+    return 1;
+}
+
 int render_photo_mark(void)
 {
     render_photo_drop();
@@ -54,6 +120,8 @@ int render_photo_mark(void)
         const draw_list* src = &lists[i];
         draw_list* dst = &photo_lists[i];
         *dst = *src;
+        dst->shadow_candidates = NULL;
+        dst->room_candidates = NULL;
         dst->instances = NULL;
         dst->transforms = NULL;
         dst->order = dst->translucent = NULL;
@@ -65,6 +133,8 @@ int render_photo_mark(void)
             if (!dst->member) { render_photo_drop(); return 0; } \
             memcpy(dst->member, src->member, (size_t)src->used * sizeof *src->member); \
         }
+        PHOTO_COPY(room_candidates, room_candidate_count, room_candidate_capacity)
+        PHOTO_COPY(shadow_candidates, shadow_candidate_count, shadow_candidate_capacity)
         PHOTO_COPY(instances, count, capacity)
         PHOTO_COPY(transforms, transform_count, transform_capacity)
         PHOTO_COPY(order, order_used, order_capacity)
@@ -73,7 +143,7 @@ int render_photo_mark(void)
 #undef PHOTO_COPY
     }
     /* Mesh slots are mutable and may be deleted by actor/effect caches. Clone
-     * each unique live handle, including its CPU polygons and emissive scope.
+     * each unique live handle, including transient effects and skinning data.
      * Some old ring entries already name expired meshes; leave those invalid
      * handles invalid rather than resurrecting geometry which was not live. */
     int original_count = mesh_count;
@@ -86,32 +156,24 @@ int render_photo_mark(void)
     }
     for (int i = 0; i < LIST_RING; ++i) {
         draw_list* list = &photo_lists[i];
-        for (int j = 0; j < list->count; ++j) {
-            render_mesh id = list->instances[j].mesh;
-            mesh_slot* slot = lookup(id);
-            if (!slot)
-                continue;
-            unsigned index = id & 0xffff;
-            if (!map[index]) {
-                /* Creating the clone may realloc the mesh registry, so retain
-                 * only the separately allocated source arrays across the call. */
-                const uint16_t* scope = slot->scope;
-                render_mesh clone = render_mesh_create(slot->cpu, slot->polygons);
-                if (clone)
-                    photo_meshes[photo_mesh_count++] = clone;
-                if (!clone || (scope && !render_mesh_emissive_scope(clone, scope))) {
-                    free(map);
-                    render_photo_drop();
-                    return 0;
-                }
-                map[index] = clone;
-            }
-            list->instances[j].mesh = map[index];
-        }
+        for (int j = 0; j < list->count; ++j)
+            if (!photo_clone_mesh(&list->instances[j].mesh, map))
+                goto failed;
+        for (int j = 0; j < list->room_candidate_count; ++j)
+            if (!photo_clone_mesh(&list->room_candidates[j].mesh, map))
+                goto failed;
+        for (int j = 0; j < list->shadow_candidate_count; ++j)
+            if (!photo_clone_mesh(&list->shadow_candidates[j].mesh, map))
+                goto failed;
     }
     free(map);
     photo_list_serial = frame_serial;
     return 1;
+
+failed:
+    free(map);
+    render_photo_drop();
+    return 0;
 }
 void render_photo_restore(void)
 {

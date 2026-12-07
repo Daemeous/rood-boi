@@ -78,6 +78,7 @@ int pc_rpc_is_paused(void);
 }
 
 extern "C" void pc_settings_load(void);
+extern "C" bool pc_disc_log_reads; /* project_settings.cpp */
 extern "C" void pc_lua_frame(double dt);        /* pc/src/lua: plugins' frame handlers (ImGui frame open) */
 extern "C" void pc_lua_console_menu_item(void); /* lua_console.cpp */
 extern "C" void pc_lua_console_window(void);
@@ -1059,6 +1060,9 @@ static void graphics_panel()
                 ImGui::SetTooltip("Vsyncs from a file's turn in the load queue to its being loaded: 2 is the original (menus, effects,\n"
                                   "spawns wait that long per file); 0 loads at the request. Settings key load_frames.");
         }
+        ImGui::Checkbox("Log disc reads", &pc_disc_log_reads);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Log each asset read to stderr. Settings key disc_log_reads.");
         {
             extern int pc_movie_filter; /* project_settings.cpp */
             static const char* filters[] = { "Nearest", "Bilinear" };

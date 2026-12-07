@@ -120,6 +120,9 @@ static struct {
 
 extern int pc_vertex_snap;
 extern int pc_actor_drawn_fraction(const void* object, float out[3]) __attribute__((weak)); /* actor_prepare.c */
+extern void pc_room_native_shadow_candidate(render_mesh mesh, const render_transform* transform, int actor);
+extern int pc_dev_actor_of(const void* object) __attribute__((weak));
+
 unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, const unsigned char* faces,
     const unsigned short* buckets, int count, unsigned* start, unsigned* ot, const unsigned* disc,
     const unsigned* disc_faces)
@@ -128,10 +131,19 @@ unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, con
     D_800E9A68 = disc;
     D_800E9AD4 = disc_faces;
     uint32_t list = 0;
-    if (pc_hw_active && count > 0 && light >= 0 && light < 256) {
+    if (pc_hw_active && light >= 0 && light < 256) {
         render_camera camera;
         render_mesh mesh = pc_native_camera(&camera) ? shadow_mesh(light) : 0;
+        render_transform now;
         if (mesh) {
+            pc_native_world_transform(matrix, &now);
+            /* The actor's fraction of a unit (actor_prepare.c); the floor is whole. */
+            float fraction[3];
+            if (!pc_vertex_snap && pc_actor_drawn_fraction && pc_actor_drawn_fraction(actor, fraction))
+                now.translation[0] += fraction[0], now.translation[2] += fraction[2];
+            pc_room_native_shadow_candidate(mesh, &now, pc_dev_actor_of ? pc_dev_actor_of(actor) : -1);
+        }
+        if (mesh && count > 0) {
             render_rules rules;
             memset(&rules, 0, sizeof rules);
             rules.far_bucket = 0x800;
@@ -141,12 +153,7 @@ unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, con
         }
         if (list) {
             uint32_t serial = render_frame_serial();
-            render_transform now, previous;
-            pc_native_world_transform(matrix, &now);
-            /* the actor's fraction of a unit (actor_prepare.c): its shadow lies under it (x and z; the floor is whole) */
-            float fraction[3];
-            if (!pc_vertex_snap && pc_actor_drawn_fraction && pc_actor_drawn_fraction(actor, fraction))
-                now.translation[0] += fraction[0], now.translation[2] += fraction[2];
+            render_transform previous;
             int slot = -1, has_previous = 0;
             for (int i = 0; i < SHADOW_RECORDS && slot < 0; i++)
                 if (shadow_records[i].actor == actor)

@@ -202,7 +202,7 @@ static void _renderImage(int xy, void* arg1, int wh)
 
     *(int*)&rect.x = xy;
     *(int*)&rect.w = wh;
-    LoadImage(&rect, arg1);
+    pc_texture_upload(&rect, arg1);
 }
 
 static void _readImage(int xy, void* buffer, int wh)
@@ -3629,7 +3629,7 @@ int vs_menu7_gameOver(u_char* state)
          * its own last frame), so one buffer kept a piece of the room and it
          * flickered at 30 Hz under the LOAD menu. */
         setRECT(&rect, 0, 0, 640, 240);
-        ClearImage(&rect, 0, 0, 0);
+        pc_surface_clear(&rect, 0, 0, 0);
 #endif
         _initMemcard(1);
         _initFileMenu();
@@ -4204,7 +4204,7 @@ int vs_menu7_dataMenu(u_char* state)
             pc_ui_data_call_loading();
 #endif
             setRECT(&rect, 0, 0, 640, 240);
-            ClearImage(&rect, 0, 0, 0);
+            pc_surface_clear(&rect, 0, 0, 0);
             _shutdownMemcard();
             *state = 0;
             vs_main_jumpToBattle();

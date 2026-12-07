@@ -636,6 +636,17 @@ typedef struct {
     int cut_ghost;
 } list_instance;
 typedef struct {
+    unsigned group, flags;
+    render_mesh mesh;
+    render_transform transform;
+    int bias, subdivision_level;
+} room_candidate;
+typedef struct {
+    render_mesh mesh;
+    render_transform transform;
+    int actor;
+} shadow_candidate;
+typedef struct {
     uint32_t id;
     uint32_t serial; /* render_frame_serial() when begun: the game frame */
     render_camera camera;
@@ -643,6 +654,10 @@ typedef struct {
     int tint[4];
     list_instance* instances;
     int count, capacity;
+    room_candidate* room_candidates;
+    int room_candidate_count, room_candidate_capacity;
+    shadow_candidate* shadow_candidates;
+    int shadow_candidate_count, shadow_candidate_capacity;
     render_transform* transforms;
     int transform_count, transform_capacity;
     uint32_t* order; /* PS1 draw order: instance << 16 | polygon */
@@ -654,7 +669,6 @@ typedef struct {
     int uv_effect_count;
 } draw_list;
 static draw_list lists[LIST_RING];
-#include "render_photo.inc"
 static GLuint program;
 static int program_failed;
 
@@ -663,6 +677,7 @@ static draw_list* find_list(uint32_t id)
     draw_list* list = &lists[id % LIST_RING];
     return id && list->id == id ? list : NULL;
 }
+#include "render_photo.inc"
 static int ensure_program(void);
 int render_list_camera(uint32_t id, render_camera* out)
 {
@@ -687,6 +702,8 @@ uint32_t render_list_begin(const render_camera* camera, const render_rules* rule
     list->rules = *rules;
     memset(list->tint, 0, sizeof list->tint);
     list->count = 0;
+    list->room_candidate_count = 0;
+    list->shadow_candidate_count = 0;
     list->transform_count = 0;
     list->order_used = 0;
     list->translucent_used = 0;

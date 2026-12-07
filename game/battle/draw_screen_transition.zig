@@ -8,6 +8,15 @@ const v = @import("views_146C");
 const c = @import("c_146C");
 const sprite_item = common.sprite_item;
 
+const ItemCount = *const fn () callconv(.c) c_int;
+const DialogueFade = *const fn (c_int, c_int, c_int) callconv(.c) void;
+fn publishFade(first: c_int, white: bool) void {
+    if (psx.weak(DialogueFade, "pc_dialogue_fade")) |publish| publish(first, alpha(), @intFromBool(white));
+}
+fn itemCount() c_int {
+    return if (psx.weak(ItemCount, "pc_frame_count")) |count| count() else -1;
+}
+
 /// orig: _drawScreenTransition (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Draws the current screen transition effect into the ordering table, then advances its alpha and step.
 pub fn drawScreenTransition(ot: ?*anyopaque) callconv(.c) void {
@@ -70,13 +79,17 @@ const screen = [4]c_int{ 0, 320, 240 << 16, 320 | (240 << 16) };
 
 /// Fade to black: a semi-transparent full-screen quad.
 fn fadeBlack(ot: ?*anyopaque) void {
+    const first = itemCount();
     sprite_item.screen(otPlus4(ot), true, grey(), &screen);
+    publishFade(first, false);
     drawMode(ot, 64);
 }
 
 /// Fade to white: a full-screen quad, opaque only at full alpha.
 fn fadeWhite(ot: ?*anyopaque) void {
+    const first = itemCount();
     sprite_item.screen(otPlus4(ot), alpha() != 255, grey(), &screen);
+    publishFade(first, true);
     drawMode(ot, 32);
 }
 

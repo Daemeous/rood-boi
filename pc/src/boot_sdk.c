@@ -61,7 +61,7 @@ void vs_main_setDisplayOn(int mask)
  * 64 and draws a flat rectangle otherwise. Unclipped, the loading screen's
  * 1024 x 512 clear wraps to an empty fill and old VRAM shows behind
  * "NOW LOADING". */
-int ClearImage(RECT* r, u_char red, u_char green, u_char blue)
+void pc_surface_clear(const RECT* r, unsigned char red, unsigned char green, unsigned char blue)
 {
     int w = r->w < 0 ? 0 : r->w > 1023 ? 1023 : r->w;
     int h = r->h < 0 ? 0 : r->h > 511 ? 511 : r->h;
@@ -69,6 +69,10 @@ int ClearImage(RECT* r, u_char red, u_char green, u_char blue)
         pc_vram_rect(r->x, r->y, w, h, red, green, blue);
     else
         pc_vram_clear(r->x, r->y, w, h, red, green, blue);
+}
+int ClearImage(RECT* r, u_char red, u_char green, u_char blue)
+{
+    pc_surface_clear(r, red, green, blue);
     return 0;
 }
 int ClearImage2(RECT* r, u_char red, u_char green, u_char blue)
@@ -81,11 +85,15 @@ int ClearImage2(RECT* r, u_char red, u_char green, u_char blue)
 extern int pc_classic_immediate_draw(const void* packet) __attribute__((weak));
 extern int pc_classic_immediate_load(int x, int y, int w, int h, const void* pixels) __attribute__((weak));
 extern void pc_classic_immediate_store(int x, int y, int w, int h) __attribute__((weak));
-int LoadImage(RECT* r, u_long* p)
+void pc_texture_upload(const RECT* rect, const void* pixels)
 {
-    if (pc_classic_immediate_load && pc_classic_immediate_load(r->x, r->y, r->w, r->h, p))
-        return 0;
-    pc_vram_transfer(r->x, r->y, r->w, r->h, p, 1);
+    if (pc_classic_immediate_load && pc_classic_immediate_load(rect->x, rect->y, rect->w, rect->h, pixels))
+        return;
+    pc_vram_transfer(rect->x, rect->y, rect->w, rect->h, (void*)pixels, 1);
+}
+int LoadImage(RECT* rect, u_long* pixels)
+{
+    pc_texture_upload(rect, pixels);
     return 0;
 }
 /* Synchronous variant (waits for the GPU first); host transfers already are.

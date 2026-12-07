@@ -3,7 +3,10 @@
 #include <libgte.h>
 #include <libgpu.h>
 
-/* The PC build's two reads of VRAM (boot_sdk.c): a transfer area, exact in the game's array; and the frame the renderer drew, read back first. */
+/* Upload packed texture or palette words, or clear a rectangular drawing surface. */
+extern void pc_texture_upload(const RECT* rect, const void* pixels);
+extern void pc_surface_clear(const RECT* rect, unsigned char red, unsigned char green, unsigned char blue);
+/* Read packed texture words or capture the drawn frame. */
 extern int pc_vram_read(RECT* rect, u_long* p);
 extern int pc_frame_read(RECT* rect, u_long* p);
 

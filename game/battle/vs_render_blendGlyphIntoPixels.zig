@@ -2,10 +2,10 @@
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_5BF94");
-const c = @import("c_5BF94");
+extern fn pc_vram_read(rect: *v.RECT, pixels: *anyopaque) c_int;
 
 /// orig: vs_render_blendGlyphIntoPixels (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Reads glyph `glyph`'s 12x12 4-bit cell from VRAM (StoreImage) and blends its coloured pixels (palette D_800EB98C) into `destination` (rows `stride` apart) by `alpha` / 65536.
+/// Reads glyph `glyph`'s 12x12 4-bit cell from texture memory and blends its coloured pixels (palette D_800EB98C) into `destination` (rows `stride` apart) by `alpha` / 65536.
 pub fn vs_render_blendGlyphIntoPixels(destination_arg: [*c]u16, glyph: c_uint, stride: c_int, alpha: c_uint) callconv(.c) void {
     var destination = destination_arg;
     var rect: v.RECT = undefined;
@@ -16,7 +16,7 @@ pub fn vs_render_blendGlyphIntoPixels(destination_arg: [*c]u16, glyph: c_uint, s
     rect.y = psx.conv(i16, (glyph / 21) *% 12);
     rect.w = 3;
     rect.h = 12;
-    _ = c.StoreImage(@ptrCast(&rect), &pixels);
+    _ = pc_vram_read(&rect, &pixels);
     var row: c_int = 0;
     while (row < 12) {
         var column: c_int = 0;

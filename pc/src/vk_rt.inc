@@ -364,7 +364,7 @@ static int vrt_solid(const gpu_triangle* t, pc_tex_view view)
 {
     if (!(t->info[3] & 1u))
         return 1;
-    if (!view.image)
+    if (!pc_tex_view_valid(view))
         return 0;
     float u[3] = { (float)(t->info[0] & 255), (float)(t->info[0] >> 16 & 255), (float)(t->info[1] & 255) };
     float v[3] = { (float)(t->info[0] >> 8 & 255), (float)(t->info[0] >> 24), (float)(t->info[1] >> 8 & 255) };

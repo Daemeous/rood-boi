@@ -1053,7 +1053,7 @@ static void vs_ending_creditsUploadTexture(vs_ending_CreditsTimHeader* arg0)
         rect.y = p->rect.y;
         rect.w = p->rect.w;
         rect.h = p->rect.h;
-        LoadImage(&rect, (void*)p->data);
+        pc_texture_upload(&rect, (void*)p->data);
         p = (vs_ending_CreditsTimImageBlockHeader*)((void*)arg0 + (p->size + 8));
     }
 
@@ -1062,7 +1062,7 @@ static void vs_ending_creditsUploadTexture(vs_ending_CreditsTimHeader* arg0)
     rect.w = p->rect.w;
     rect.h = p->rect.h;
 
-    LoadImage(&rect, (void*)p->data);
+    pc_texture_upload(&rect, (void*)p->data);
 }
 
 static void _resetElements(void)
@@ -1338,7 +1338,7 @@ static void vs_ending_creditsInitializeDisplay(int arg0, int arg1, int arg2, int
     vs_render_viewportWidth = arg0;
     vs_render_viewportHeight = temp_s1;
 
-    ClearImage(&rect, 0, 0, 0);
+    pc_surface_clear(&rect, 0, 0, 0);
     FntLoad(0x3C0, 0);
     vs_main_showFrame(vs_main_frameBuf);
 
@@ -1612,7 +1612,7 @@ static int vs_ending_loadClearResultsStep(void)
                 sp10.prect->x = 832 + i * 64;
                 sp10.prect->y = 0x100;
                 sp10.prect->h = 0xFF;
-                LoadImage(sp10.prect, sp10.paddr);
+                pc_texture_upload(sp10.prect, sp10.paddr);
             }
 
             if (i == 0) {
@@ -1622,7 +1622,7 @@ static int vs_ending_loadClearResultsStep(void)
                     sp10.crect->w = 0x80;
                     sp10.crect->h = 1;
                     *sp10.caddr = 0;
-                    LoadImage(sp10.crect, sp10.caddr);
+                    pc_texture_upload(sp10.crect, sp10.caddr);
                 }
             }
         }
@@ -1688,7 +1688,7 @@ static int vs_ending_loadClearResultsStep(void)
         if (sp10.paddr != NULL) {
             sp10.prect->x = 0;
             sp10.prect->y = 0x100;
-            LoadImage(sp10.prect, sp10.paddr);
+            pc_texture_upload(sp10.prect, sp10.paddr);
         }
 
         vs_main_freeCdQueueSlot(cdSlot);

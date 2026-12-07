@@ -163,7 +163,7 @@ int _initCongratulationsScreen(void)
                     tim.prect->y = 256;
                     tim.prect->h = 255;
 
-                    LoadImage(tim.prect, tim.paddr);
+                    pc_texture_upload(tim.prect, tim.paddr);
                 }
 
                 if (i == 0) {
@@ -174,7 +174,7 @@ int _initCongratulationsScreen(void)
                         tim.crect->h = 1;
                         tim.caddr[0] = 0;
 
-                        LoadImage(tim.crect, tim.caddr);
+                        pc_texture_upload(tim.crect, tim.caddr);
                     }
                 }
             }
@@ -300,7 +300,7 @@ int _initTimeAttackEnd(void)
                 tim.prect->y = 256;
                 tim.prect->h = 255;
 
-                LoadImage(tim.prect, tim.paddr);
+                pc_texture_upload(tim.prect, tim.paddr);
             }
 
             if (tim.caddr != NULL) {
@@ -310,7 +310,7 @@ int _initTimeAttackEnd(void)
                 tim.crect->h = 1;
                 tim.caddr[0] = 0;
 
-                LoadImage(tim.crect, tim.caddr);
+                pc_texture_upload(tim.crect, tim.caddr);
                 vs_main_memcpy(_clutBuf, tim.caddr, sizeof _clutBuf);
             }
 
@@ -414,7 +414,7 @@ int _initTimeAttackStart(void)
                     tim.prect->y = 256;
                     tim.prect->h = 255;
 
-                    LoadImage(tim.prect, tim.paddr);
+                    pc_texture_upload(tim.prect, tim.paddr);
                 }
 
                 if (i == 0) {
@@ -425,7 +425,7 @@ int _initTimeAttackStart(void)
                         tim.crect->h = 1;
                         tim.caddr[0] = 0;
 
-                        LoadImage(tim.crect, tim.caddr);
+                        pc_texture_upload(tim.crect, tim.caddr);
                     }
                 }
             }
@@ -1365,7 +1365,7 @@ void _pulseTimeAttackEnd(int arg0)
 
     setRECT(&rect, 768, 511, 160, 1);
 
-    LoadImage(&rect, (u_long*)_clutBuf);
+    pc_texture_upload(&rect, (u_long*)_clutBuf);
 }
 
 void _pulseCubePuzzleEnd(int arg0)
@@ -1403,7 +1403,7 @@ void _pulseCubePuzzleEnd(int arg0)
 
     setRECT(&rect, 768, 511, 160, 1);
 
-    LoadImage(&rect, (u_long*)_clutBuf);
+    pc_texture_upload(&rect, (u_long*)_clutBuf);
 }
 
 void _renderCongratulations(int x, int y, int timer)
@@ -2314,7 +2314,7 @@ int _initCubePuzzleStart(void)
                     tim.prect->y = 0x100;
                     tim.prect->h = 0xFF;
 
-                    LoadImage(tim.prect, (u_long*)tim.paddr);
+                    pc_texture_upload(tim.prect, (u_long*)tim.paddr);
                 }
 
                 if (i == 0) {
@@ -2325,7 +2325,7 @@ int _initCubePuzzleStart(void)
                         tim.crect->h = 1;
                         tim.caddr[0] = 0;
 
-                        LoadImage(tim.crect, tim.caddr);
+                        pc_texture_upload(tim.crect, tim.caddr);
                         vs_main_memcpy(_clutBuf, tim.caddr, sizeof _clutBuf);
                     }
                 }
@@ -2409,7 +2409,7 @@ int _initCubePuzzleQuit(void)
                     tim.prect->y = 256;
                     tim.prect->h = 255;
 
-                    LoadImage(tim.prect, (u_long*)tim.paddr);
+                    pc_texture_upload(tim.prect, (u_long*)tim.paddr);
                 }
 
                 if ((i == 0) && (tim.caddr != NULL)) {
@@ -2419,7 +2419,7 @@ int _initCubePuzzleQuit(void)
                     tim.crect->h = 1;
                     *tim.caddr = 0;
 
-                    LoadImage(tim.crect, tim.caddr);
+                    pc_texture_upload(tim.crect, tim.caddr);
                     vs_main_memcpy(_clutBuf, tim.caddr, sizeof _clutBuf);
                 }
             }

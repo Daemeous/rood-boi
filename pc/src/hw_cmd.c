@@ -124,7 +124,7 @@ void pc_hwc_sync_widescreen(void)
  * when it changed, ahead of the record that follows, so the renderer never reads the game's variable. */
 void pc_hwc_sync_suppress(void)
 {
-    if (pc_hw_suppress == pc_hwc_mirror.suppress || pc_present_inside || pc_rt_on_thread())
+    if (pc_rt_on_thread() || pc_present_inside || pc_hw_suppress == pc_hwc_mirror.suppress)
         return;
     pc_hwc_mirror.suppress = pc_hw_suppress;
     memcpy(record_raw(C_SET_SUPPRESS, sizeof(int)), &pc_hwc_mirror.suppress, sizeof(int));
@@ -151,10 +151,16 @@ static unsigned char* record(int type, int size)
 /* The frame being drawn holds the modern menu's model view (ui/ashley_bridge.c): the renderer tags its recording with it. */
 void pc_hwc_ui(const pc_ui_record* ui, int count)
 {
-    const size_t bytes = (size_t)count * sizeof *ui;
-    unsigned char* at = record(C_FRAME_UI, (int)(sizeof count + bytes));
-    memcpy(at, &count, sizeof count);
-    memcpy(at + sizeof count, ui, bytes);
+    const int limit = ((int)sizeof current->buffer - 1 - (int)sizeof count) / (int)sizeof *ui;
+    while (count > 0) {
+        int n = count < limit ? count : limit;
+        const size_t bytes = (size_t)n * sizeof *ui;
+        unsigned char* at = record(C_FRAME_UI, (int)(sizeof n + bytes));
+        memcpy(at, &n, sizeof n);
+        memcpy(at + sizeof n, ui, bytes);
+        ui += n;
+        count -= n;
+    }
     if (inline_now())
         pc_hwc_flush();
 }
@@ -533,7 +539,7 @@ int pc_hwc_frame_read(int x, int y, int w, int h, uint16_t* out)
 {
     pc_rq_readback reply;
     memset(&reply, 0, sizeof reply);
-    pc_rq rq = { .kind = PC_RQ_CAPTURE, .arg = { x, y, w, h }, .out = &reply, .out_bytes = sizeof reply };
+    pc_rq rq = { .kind = PC_RQ_CAPTURE, .arg = { x, y, w, h, PC_CAPTURE_GAME_FRAME }, .out = &reply, .out_bytes = sizeof reply };
     pc_renderer_rq(&rq);
     int ok = reply.count == 1 && reply.rect[0].x == x && reply.rect[0].y == y && reply.rect[0].w == w && reply.rect[0].h == h && reply.rect[0].pixels;
     if (ok)
@@ -542,11 +548,11 @@ int pc_hwc_frame_read(int x, int y, int w, int h, uint16_t* out)
     return ok;
 }
 /* The display rectangle as a capture reads it (a screenshot, a checkpoint), in `reply` (the caller frees it: pc_rq_readback_free) and nowhere else: neither the game's
- * VRAM nor the renderer's texture memory takes it (mode 3), so looking at the game does not change it. The renderer has every record before it applied first. */
+ * VRAM nor the renderer's texture memory takes it, so looking at the game does not change it. The renderer has every record before it applied first. */
 void pc_hwc_capture_view(pc_rq_readback* reply, int x, int y, int w, int h)
 {
     memset(reply, 0, sizeof *reply);
-    pc_rq rq = { .kind = PC_RQ_CAPTURE, .arg = { x, y, w, h, 3 }, .out = reply, .out_bytes = sizeof *reply };
+    pc_rq rq = { .kind = PC_RQ_CAPTURE, .arg = { x, y, w, h, PC_CAPTURE_DISPLAY }, .out = reply, .out_bytes = sizeof *reply };
     pc_renderer_rq(&rq);
 }
 /* The whole target as a capture reads it, its own pixels (RGBA8, 1024 x 512, the 1x grid) into `rgba` and nothing else: the game's VRAM, its
@@ -554,7 +560,7 @@ void pc_hwc_capture_view(pc_rq_readback* reply, int x, int y, int w, int h)
 int pc_hwc_capture_picture(uint8_t* rgba)
 {
     pc_rq_readback reply;
-    pc_rq rq = { .kind = PC_RQ_CAPTURE, .arg = { 0, 0, 1024, 512, 2 }, .out = &reply, .out_bytes = sizeof reply };
+    pc_rq rq = { .kind = PC_RQ_CAPTURE, .arg = { 0, 0, 1024, 512, PC_CAPTURE_RGBA8 }, .out = &reply, .out_bytes = sizeof reply };
     pc_renderer_rq(&rq);
     int ok = reply.count == 1 && reply.rect[0].w == 1024 && reply.rect[0].h == 512 && reply.rect[0].pixels;
     if (ok)
@@ -828,7 +834,7 @@ static void apply_batch(batch* b)
         case C_FRAME_UI: {
             int count;
             memcpy(&count, r, sizeof count);
-            pc_ui_record ui[PC_UI_RECORDS];
+            static pc_ui_record ui[PC_UI_RECORDS];
             size_t bytes = (size_t)count * sizeof *ui;
             memcpy(ui, r + sizeof count, bytes);
             pc_hw_frame_ui(ui, count);

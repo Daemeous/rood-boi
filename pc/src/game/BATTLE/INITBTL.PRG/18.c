@@ -1,4 +1,5 @@
 #include "common.h"
+#include "gpu.h"
 #include "18.h"
 #include "build/src/include/lbas.h"
 #include "build/src/include/asset_ids.h"
@@ -267,30 +268,30 @@ static void _loadSystemDat(void)
 
     p_hdr = (void*)buf + buf->image0Offset;
     setRECT(&rect, p_hdr->x, p_hdr->y, p_hdr->w, p_hdr->h);
-    LoadImage(&rect, (u_long*)p_hdr + 2);
+    pc_texture_upload(&rect, (u_long*)p_hdr + 2);
 
     p_hdr = (void*)buf + buf->image1Offset;
     setRECT(&rect, p_hdr->x, p_hdr->y, p_hdr->w, p_hdr->h);
-    LoadImage(&rect, (u_long*)p_hdr + 2);
+    pc_texture_upload(&rect, (u_long*)p_hdr + 2);
 
     p_hdr = (void*)buf + buf->paletteOffset;
     vs_main_loadClut((u_short*)p_hdr + 2, 0xF, 0, p_hdr->x);
 
     p_hdr = (RECT*)((signed char*)buf + buf->image2Offset);
     setRECT(&rect, p_hdr->x, p_hdr->y, p_hdr->w, p_hdr->h);
-    LoadImage(&rect, (u_long*)p_hdr + 2);
+    pc_texture_upload(&rect, (u_long*)p_hdr + 2);
 
     p_hdr = (void*)buf + buf->image3Offset;
     setRECT(&rect, p_hdr->x, p_hdr->y, p_hdr->w, p_hdr->h);
-    LoadImage(&rect, (u_long*)p_hdr + 2);
+    pc_texture_upload(&rect, (u_long*)p_hdr + 2);
 
     p_hdr = (void*)buf + buf->image4Offset;
     setRECT(&rect, p_hdr->x, p_hdr->y, p_hdr->w, p_hdr->h);
-    LoadImage(&rect, (u_long*)p_hdr + 2);
+    pc_texture_upload(&rect, (u_long*)p_hdr + 2);
 
     p_hdr = (void*)buf + buf->fixedImageOffset;
     setRECT(&rect, 0x300, 0xF0, p_hdr->x, p_hdr->y);
-    LoadImage(&rect, (u_long*)p_hdr + 1);
+    pc_texture_upload(&rect, (u_long*)p_hdr + 1);
 
     vs_menu_frameworkInitGameInterface((void*)buf + buf->interfaceDataOffset);
     vs_main_freeHeapR(buf);

@@ -789,8 +789,8 @@ void vs_mainMenu_unpackMenubg(u_int* buf)
     }
 
     vs_render_reserveTexturePages(0x1A, 3, 6);
-    ClearImage(&rects[0], 0, 0, 0);
-    ClearImage(&rects[1], 0, 0, 0);
+    pc_surface_clear(&rects[0], 0, 0, 0);
+    pc_surface_clear(&rects[1], 0, 0, 0);
 
     if (((vs_battle_menuState.currentMenu & 0x3F) == 7) && (vs_menu_frameworkActionRestrictions & 0x200)
         && (vs_main_stateFlags.gameOver == 1)) {

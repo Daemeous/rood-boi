@@ -7,6 +7,8 @@ const c = @import("c_5BF94");
 const sprite_item = common.sprite_item;
 const bubble_item = common.bubble_item;
 
+const ItemCount = *const fn () callconv(.c) c_int;
+const DialogueFrame = *const fn (c_int, [*]const u8, c_int, c_int, c_int, c_int, *const [4]c_int, c_int) callconv(.c) void;
 const BubbleFrame = *const fn (c_int, *const c_uint, *const [4]i16, ?*const anyopaque, ?*const anyopaque, ?*const anyopaque) callconv(.c) void;
 
 /// The bubble's projected points: 16-bit x, y pairs in the scratchpad, read back as words.
@@ -17,13 +19,15 @@ const points: [*]c_int = @ptrCast(pad.ptr(c_int, 0x88));
 /// tail part's points relative to its anchor), the outline as edges (through the tail when shown), and its
 /// textured faces with their shadows. ROOD_PC: the talk bubble's frame hook.
 pub fn vs_menu_drawTextBoxFrame(index: c_int) callconv(.c) void {
+    const first = if (psx.weak(ItemCount, "pc_frame_count")) |count| count() else 0;
     const scratch = v.g.vs_scratch();
     const frame_start = psx.get(scratch.unk0);
     const box = psx.at(v.g.textBoxes(), index);
     const x: c_int = box.unk24;
     const y: c_int = box.unk26;
-    var w: c_int = box.unk28;
-    var h: c_int = box.unk2A;
+    const rect = [4]c_int{ x, y, box.unk28, box.unk2A };
+    var w = rect[2];
+    var h = rect[3];
     var verts: ?[*]align(1) u16 = @ptrCast(psx.at(v.g.vs_event_textBoxFrameStyles(), psx.getBits(&box.flags, "unk0_8")).*);
     // vs_menu_activeTextBoxOrderingTable + index * 4: computed before the shape test, read only after it.
     const ot_base: usize = if (v.g.vs_menu_activeTextBoxOrderingTable().*) |p| @intFromPtr(p) else 0;
@@ -32,7 +36,8 @@ pub fn vs_menu_drawTextBoxFrame(index: c_int) callconv(.c) void {
         return;
     }
     var out: [*]i16 = pad.many(i16, 0x88);
-    var flip: c_int = psx.getBits(&box.flags, "unk0_6");
+    const shape_flip: c_int = psx.getBits(&box.flags, "unk0_6");
+    var flip = shape_flip;
     const shape: [*]u8 = @ptrCast(verts.?);
     const tail: c_int = psx.getBits(&box.flags, "unk0_12");
     var part: c_uint = @bitCast(psx.at(@as([*]align(1) const c_int, @ptrCast(shape)), tail).*);
@@ -122,6 +127,11 @@ pub fn vs_menu_drawTextBoxFrame(index: c_int) callconv(.c) void {
     }
     bubble_item.items(ot + 2, ot + 1, flip); // the box's faces (slot 2) and shadows (slot 1) as two items
     sprite_item.drawModeWindow(ot + 2, 0x17, 0x318); // the draw mode (GP0 E1) and the 64-texel tile window (E2) the frame leaves set
+    if (psx.weak(DialogueFrame, "pc_dialogue_frame")) |publish| {
+        var size: c_int = (@as(c_int, shape[1]) + 1) * 4 + @as(c_int, shape[0]) * 2;
+        for (0..@as(usize, shape[1]) + 1) |j| size += @as(c_int, shape[j * 4 + 3]) * 4;
+        publish(index, shape, size, tail, shape_flip, flip, &rect, first);
+    }
     // ROOD_PC: the talk bubble's frame.
     if (psx.weak(BubbleFrame, "pc_bubble_frame")) |hook| hook(index, @ptrCast(&box.flags), @ptrCast(&box.unk24), shape, frame_start, psx.get(scratch.unk0));
 }

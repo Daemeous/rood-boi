@@ -50,13 +50,20 @@ static void charge_update(void)
 extern int pc_gl_active;
 extern SDL_Window* pc_gl_create_window(const char*, int, int);
 extern void pc_gl_resize(int, int);
-extern void pc_gl_present(const uint16_t*, int, int, int, int);
+extern void pc_gl_present(int, int, int, int);
 extern int pc_overlay_event(const SDL_Event*);
 extern void pc_ui_settings_flush(void) __attribute__((weak)); /* ui_settings.cpp */
 extern void pc_quit(void); /* dev_rpc.c */
 extern void pc_savestate_actions(unsigned bits) __attribute__((weak)); /* savestate_slots.c */
 int pc_window_enabled;
 static void window_mode_apply(void); /* window_mode, below */
+#ifdef ROOD_VULKAN
+static void resize_swapchain(void* arg)
+{
+    const int* size = arg;
+    pc_vk_resize(size[0], size[1]);
+}
+#endif
 void pc_window_place(SDL_PropertiesID props, int width, int height); /* below */
 static void window_moved(void);                                      /* remember_window, below */
 static int capture_filter(const SDL_Event* event); /* binding capture, below */
@@ -492,8 +499,10 @@ void pc_window_tick(void)
             if (pc_gl_active)
                 pc_gl_resize(event.window.data1, event.window.data2);
 #ifdef ROOD_VULKAN
-            if (pc_vk_on())
-                pc_vk_resize(event.window.data1, event.window.data2);
+            if (pc_vk_on()) {
+                int size[] = { event.window.data1, event.window.data2 };
+                pc_rt_post(resize_swapchain, size, sizeof size);
+            }
 #endif
             break;
         case SDL_EVENT_KEY_DOWN:
@@ -594,19 +603,19 @@ void pc_window_pixel_size(int* w, int* h)
 }
 extern int pc_display_movie;
 /* One image of the frame the header (filled at the request: header_for_frame) describes. */
-static void window_image(const uint16_t* vram, int x, int y, int w, int h)
+static void window_image(int x, int y, int w, int h)
 {
     if (!window)
         return;
     if (pc_gl_active) {
-        pc_gl_present(vram, x, y, w, h);
+        pc_gl_present(x, y, w, h);
         return;
     }
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         pc_cost_marks_begin();
         pc_present_enter();
-        pc_vk_present(vram, x, y, w, h);
+        pc_vk_present(x, y, w, h);
         pc_present_leave();
         pc_cost_mark("present_done");
         pc_material_graph_poll(); /* the node graphs' generated include, when they changed */
@@ -630,19 +639,18 @@ static int header_for_frame(void)
 }
 /* A frame drawn outside a request (the paused developer view's redraw): its own header. */
 struct frame_args {
-    const uint16_t* vram;
     int x, y, w, h, header;
 };
 static void frame_image(void* arg)
 {
     struct frame_args* a = arg;
     pc_present_header_use(a->header);
-    window_image(a->vram, a->x, a->y, a->w, a->h);
+    window_image(a->x, a->y, a->w, a->h);
     pc_present_header_release(a->header);
 }
-void pc_window_frame(const uint16_t* vram, int x, int y, int w, int h)
+void pc_window_frame(int x, int y, int w, int h)
 {
-    struct frame_args args = { vram, x, y, w, h, header_for_frame() };
+    struct frame_args args = { x, y, w, h, header_for_frame() };
     pc_rt_call(frame_image, &args);
 }
 
@@ -676,6 +684,8 @@ static void window_mode_apply(void)
 {
     if (!window || (window_mode == window_mode_applied && !place_pending))
         return;
+    if (pc_rt_active())
+        pc_rt_drain(); /* SDL changes the surface used by the presenter. */
     place_pending = 0;
     if (window_mode_applied == 0 && !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN))
         SDL_GetWindowSize(window, &windowed_w, &windowed_h);
@@ -962,10 +972,15 @@ void pc_vsync_set(int on) { vsync_on = on != 0; }              /* the presenters
 /* Images per vsync (pc_present_rate): 0 "Match display" is the display's refresh over 59.94 Hz; with vsync on
  * never more than the display shows (more would wait a refresh each and slow the game). */
 extern int pc_present_rate __attribute__((weak));
-static int display_rate(void)
+static float window_refresh_hz(void)
 {
     const SDL_DisplayMode* m = window ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
-    int rate = m && m->refresh_rate > 0 ? (int)(m->refresh_rate / 59.94f + 0.5f) : 1;
+    return m ? m->refresh_rate : 0;
+}
+static int display_rate(void)
+{
+    float hz = window_refresh_hz();
+    int rate = hz > 0 ? (int)(hz / 59.94f + 0.5f) : 1;
     return rate < 1 ? 1 : rate > 8 ? 8 : rate;
 }
 /* The images a game frame's vsync can show at the display's refresh (or the simulated display's: ROOD_PRESENT_SIM_HZ), rounded up: what the classic UI's
@@ -974,8 +989,9 @@ int pc_window_display_images(void)
 {
     double hz = sim_hz() > 0 ? (double)sim_hz() : 0;
     if (hz <= 0) {
-        const SDL_DisplayMode* m = window ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
-        hz = m && m->refresh_rate > 0 ? (double)m->refresh_rate : 59.94;
+        hz = window_refresh_hz();
+        if (hz <= 0)
+            hz = 59.94;
     }
     int n = (int)ceil(hz / 59.94 - 0.05);
     return n < 1 ? 1 : n > 8 ? 8 : n;
@@ -992,8 +1008,6 @@ int pc_window_present_rate(void)
 extern float pc_present_phase __attribute__((weak));
 extern int pc_hw_interpolate __attribute__((weak));
 extern int pc_hw_active __attribute__((weak));
-extern void pc_hw_capture_read(int, int, int, int, int) __attribute__((weak)); /* gpu_hw.c: absent in unit probes */
-extern void pc_hwc_capture_view(pc_rq_readback*, int, int, int, int); /* hw_cmd.c: the rectangle's pixels, in the reply alone */
 /* Present statistics (RPC present_stats). An image is noted as (field, phase): it shows the game frame of that field blended to that
  * fraction of the field (0 up to 1), so its time on the game's clock is field + phase fields. Intervals between presents are real
  * time; spacing between images is that game-clock time, which is what motion follows (even spacing is even motion). */
@@ -1034,6 +1048,8 @@ static void stat_field_begin(void)
 }
 int pc_present_stats_json(char* out, int size)
 {
+    if (pc_rt_active())
+        pc_rt_drain(); /* The game thread is the only producer. The stats stay idle until it posts again. */
     int n = stats.presents < STAT_RING ? (int)stats.presents : STAT_RING;
     double sum = 0, sq = 0, lo = 1e18, hi = 0, gsum = 0, gsq = 0, glo = 1e18, ghi = 0;
     int count = 0;
@@ -1061,8 +1077,7 @@ int pc_present_stats_json(char* out, int size)
         gvar > 0 ? sqrt(gvar) : 0, count ? glo : 0, ghi, stats.violations, closed ? (double)images / (double)closed : 0,
         stats.per_field[1], stats.per_field[2], stats.per_field[3], stats.per_field[4], stats.per_field[5], stats.per_field[6],
         stats.per_field[7], stats.per_field[8],
-        window && SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window))
-            ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window))->refresh_rate : 0.0f);
+        window_refresh_hz());
     int recent = n < 48 ? n : 48;
     for (int i = 0; i < recent && used < size - 64; i++) {
         const image_note* k = &stats.note[(stats.presents - (unsigned long long)recent + (unsigned)i) % STAT_RING];
@@ -1071,7 +1086,12 @@ int pc_present_stats_json(char* out, int size)
     used += snprintf(out + used, (size_t)(size - used), "]}");
     return used;
 }
-void pc_present_stats_reset(void) { memset(&stats, 0, sizeof stats); }
+void pc_present_stats_reset(void)
+{
+    if (pc_rt_active())
+        pc_rt_drain();
+    memset(&stats, 0, sizeof stats);
+}
 
 /* The display's vblanks, as the presents see them (display pacing). Real: each present returns on the swap, which anchors a grid of
  * the observed interval (a running average of the intervals between presents: a variable refresh rate or a compositor moves it and
@@ -1106,13 +1126,11 @@ static long long sim_vblank_after(long long t_ns) /* the first simulated vblank 
         sim_next_ns += sim_step();
     return sim_next_ns;
 }
-static long long real_vblank_next(long long now)
+static long long real_vblank_next(long long now, float refresh_hz)
 {
     double interval = vb_interval_ns;
-    if (interval <= 0) {
-        const SDL_DisplayMode* m = window ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
-        interval = m && m->refresh_rate > 1 ? 1e9 / m->refresh_rate : (double)FIELD_NS;
-    }
+    if (interval <= 0)
+        interval = refresh_hz > 1 ? 1e9 / refresh_hz : (double)FIELD_NS;
     if (!vb_anchor_ns)
         return now + (long long)interval;
     long long k = (long long)((double)(now - vb_anchor_ns) / interval);
@@ -1161,7 +1179,7 @@ static void present_display_images(const pc_present_request* r, int limit, int b
     int sim = sim_hz() > 0;
     long long field = field_counter - 1, start = sim ? field * FIELD_NS : r->pace.field_start_ns, end = start + FIELD_NS;
     for (int k = 0; k < (blend ? limit : 1); k++) {
-        long long shown = sim ? sim_vblank_after(start) : real_vblank_next(now_ns());
+        long long shown = sim ? sim_vblank_after(start) : real_vblank_next(now_ns(), r->pace.refresh_hz);
         if (sim && shown >= end && k > 0)
             break;
         if (!sim && k > 0 && shown >= end)
@@ -1178,7 +1196,7 @@ static void present_display_images(const pc_present_request* r, int limit, int b
                 ? (double)(shown - previous_sim_present) / 1e9 : 1.0 / sim_hz();
             previous_sim_present = shown;
         }
-        window_image(r->vram, r->x, r->y, r->w, r->h);
+        window_image(r->x, r->y, r->w, r->h);
         ui_present_delta = 0;
         if (!k)
             pc_cost_end(PC_COST_PRESENT, cost);
@@ -1211,7 +1229,7 @@ static void present_images(void* arg)
     if (pc_jitter)
         pc_jitter(PC_JITTER_PRESENT);
     uint64_t cost = pc_cost_begin();
-    window_image(r->vram, r->x, r->y, r->w, r->h);
+    window_image(r->x, r->y, r->w, r->h);
     pc_cost_end(PC_COST_PRESENT, cost);
     stat_present(field_counter - 1, 0.0f);
     /* More images per vsync (frame interpolation at its fractions): present_rate, its "match display" and the vsync cap. */
@@ -1223,7 +1241,7 @@ static void present_images(void* arg)
             if (pc_jitter)
                 pc_jitter(PC_JITTER_FRACTION);
             pc_present_phase = (float)k / (float)rate;
-            window_image(r->vram, r->x, r->y, r->w, r->h);
+            window_image(r->x, r->y, r->w, r->h);
             stat_present(field_counter - 1, pc_present_phase);
             ++stats.extras;
         }
@@ -1233,11 +1251,6 @@ static void present_images(void* arg)
 }
 void pc_present_post(const pc_present_request* in)
 {
-    if (in->kind == PC_PRESENT_CAPTURE) {
-        if (pc_hw_capture_read && in->capture)
-            pc_hwc_capture_view(in->capture, in->x, in->y, in->w, in->h); /* a request: the renderer reads the rectangle back; the reply is the caller's */
-        return;
-    }
     pc_present_request r = *in;
     r.header = header_for_frame();
     r.pace.pacing = pc_present_pacing;
@@ -1245,6 +1258,7 @@ void pc_present_post(const pc_present_request* in)
     r.pace.rate = pc_window_present_rate();
     r.pace.limit = &pc_present_rate && pc_present_rate > 0 ? (pc_present_rate > 8 ? 8 : pc_present_rate) : 8;
     r.pace.interp = &pc_present_phase && &pc_hw_interpolate && &pc_hw_active && pc_hw_interpolate && pc_hw_active;
+    r.pace.refresh_hz = r.pace.pacing == 1 && r.pace.paced ? window_refresh_hz() : 0;
     r.pace.deadline_ns = deadline.tv_sec ? deadline.tv_sec * 1000000000LL + deadline.tv_nsec : 0;
     r.pace.field_start_ns = field_start_ns;
     sim_hz(); /* (read once here: the environment, for the service that follows) */
@@ -1340,6 +1354,8 @@ static void json_text(char* out, size_t size, const char* text)
 /* RPC (system): the display back-ends' state. */
 int pc_window_display_json(char* out, int size)
 {
+    if (pc_rt_active())
+        pc_rt_drain(); /* The swapchain mode below belongs to the presenter. */
     int i = display_index(), n = 0, r[4] = { 0, 0, 0, 0 };
     char display[256], mode[sizeof mode_want * 6];
     refresh_modes();

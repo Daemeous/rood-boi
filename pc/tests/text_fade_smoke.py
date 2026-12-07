@@ -15,7 +15,7 @@ The opening's first talk bubble (checkpoint first_bubble), made type 0 by an
 RPC write once it has settled, then closed (Circle until it does), with the
 settings of the report (ui_upscale mmpx, ui_text font, ui_text_overlay auto,
 widescreen, aa msaa2+fxaa) in a 1280 x 720 window. In the internal-resolution
-target (RPC gpu_dump) inside the box's rectangle (the displayed frame buffer), the
+composed target (RPC gpu_dump) inside the box's rectangle (the displayed frame buffer), the
 share of scale x scale blocks of one exact colour (an upload of PS1 pixels:
 every block):
   - while it closes stays near the open frame's (BLOCK_SLACK), with the text
@@ -98,12 +98,12 @@ class Session:
         self.game.store(self.base + ".flags", (b["flags"] & ~0xF) | kind)
 
     def dump(self, name):
-        """The target, and the displayed frame buffer's VRAM X (the frame just drawn)."""
+        """The selected composed image and the origin of its display rectangle."""
         path = self.out / f"{name}.ppm"
-        self.game.call("gpu_dump", path=str(path))
+        image = self.game.call("gpu_dump", path=str(path), composed=True)
         im = np.asarray(Image.open(path)).astype(np.int32)
         path.unlink()
-        return im, self.game.call("ui_upscale")["display"][0]
+        return im, image["display"][:2]
 
     def redraw(self):
         """Back to the mark; both frame buffers drawn again (a rewind leaves the target VRAM's upload)."""
@@ -116,8 +116,8 @@ class Session:
 
 def crop(frame, b, k):
     """The box's rectangle (PS1 pixels) in the frame buffer the dump displays, at scale k."""
-    im, display_x = frame
-    x, y = b["x"] + display_x, b["y"]
+    im, (display_x, display_y) = frame
+    x, y = b["x"] + display_x, b["y"] + display_y
     return im[y * k:(y + b["h"]) * k, x * k:(x + b["w"]) * k]
 
 
@@ -291,7 +291,7 @@ def main():
         six = s.dump("type6")
         base, worst = blocks(opened, b, k), blocks(six, b, k)
         ink, ink6 = bright(opened, b, k), bright(six, b, k)
-        check(worst <= base + BLOCK_SLACK and ink6 >= 0.5 * ink,
+        check(worst <= base + BLOCK_SLACK and ink > 0 and ink6 >= 0.5 * ink,
               f"type 6: its text drawn without a rectangle ({worst:.2f} uniform, open {base:.2f}; ink {ink6} "
               f"pixels, open {ink})")
     finally:

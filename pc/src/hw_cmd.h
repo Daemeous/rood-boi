@@ -60,7 +60,18 @@ void pc_hwc_sync_widescreen(void);
 void pc_hwc_sync_suppress(void);
 void pc_hwc_sync_settings(void); /* a record when one of the draw settings the renderer reads changed (the header fill calls it) */
 extern int pc_render_thread;
-#define PC_HWC_SYNC() ((void)(!pc_rt_on_thread() && pc_view_n() != pc_hwc_mirror.widescreen ? (pc_hwc_sync_widescreen(), 0) : 0), (void)(pc_hw_suppress != pc_hwc_mirror.suppress ? (pc_hwc_sync_suppress(), 0) : 0), (void)(pc_hwc_pending || pc_render_thread >= 2 ? (pc_hwc_flush(), 0) : 0))
+static inline void pc_hwc_sync(void)
+{
+    if (pc_rt_on_thread())
+        return;
+    if (pc_view_n() != pc_hwc_mirror.widescreen)
+        pc_hwc_sync_widescreen();
+    if (pc_hw_suppress != pc_hwc_mirror.suppress)
+        pc_hwc_sync_suppress();
+    if (pc_hwc_pending || pc_render_thread >= 2)
+        pc_hwc_flush();
+}
+#define PC_HWC_SYNC() pc_hwc_sync()
 
 #include "hud/ui_damage.h"
 void pc_hwc_ui(const pc_ui_record* ui, int count);

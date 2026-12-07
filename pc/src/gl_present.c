@@ -1807,7 +1807,9 @@ static void gpu_timer(int begin)
     next = (next + 1) & 3;
 }
 
-void pc_gl_present(const uint16_t* vram, int x, int y, int w, int h)
+extern int pc_hw_texmem_read(int, int, int, int, uint16_t*);
+
+void pc_gl_present(int x, int y, int w, int h)
 {
     static int last[4];
     pc_lighting_sync(); /* lighting quality: first-run preset, Custom on changes */
@@ -2094,13 +2096,21 @@ void pc_gl_present(const uint16_t* vram, int x, int y, int w, int h)
             gl_Uniform1i(u_shade_tex, 12);
             gl_ActiveTexture(GL_TEXTURE0);
         } else {
+            const unsigned char* movie_picture = pc_display_movie ? pc_movie_picture() : NULL;
             gl_BindTexture(GL_TEXTURE_2D, vram_texture);
-            gl_PixelStorei(GL_UNPACK_ALIGNMENT, 2);
-            gl_TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1024, 512, GL_RED_INTEGER, GL_UNSIGNED_SHORT, vram);
+            if (!movie_picture) {
+                uint16_t words[1024 * 16];
+                gl_PixelStorei(GL_UNPACK_ALIGNMENT, 2);
+                gl_PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+                for (int row = 0; row < 512; row += 16) {
+                    if (!pc_hw_texmem_read(0, row, 1024, 16, words))
+                        memset(words, 0, sizeof words);
+                    gl_TexSubImage2D(GL_TEXTURE_2D, 0, 0, row, 1024, 16, GL_RED_INTEGER, GL_UNSIGNED_SHORT, words);
+                }
+            }
             gl_UseProgram(program);
             gl_Uniform1i(u_vram, 0);
             gl_Uniform4i(u_rect, x, y, w, h);
-            const unsigned char* movie_picture = pc_display_movie ? pc_movie_picture() : NULL;
             gl_Uniform1i(u_rgb24, movie_picture != NULL);
             if (movie_picture) {
                 gl_ActiveTexture(GL_TEXTURE1);

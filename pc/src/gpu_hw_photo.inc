@@ -27,6 +27,24 @@ static struct {
     int view_valid;
 } *photo_picture;
 
+static int photo_copy_recordings(void)
+{
+    for (int i = 0; i < 3; ++i) {
+        const recording* src = &recordings[i];
+        recording* dst = &photo_picture->frames[i];
+        size_t bytes = (size_t)src->op_count * sizeof *src->ops;
+        recorded_op* ops = bytes ? malloc(bytes) : NULL;
+        if (bytes && !ops)
+            return 0;
+        if (bytes)
+            memcpy(ops, src->ops, bytes);
+        memcpy(dst, src, sizeof *dst);
+        dst->ops = ops;
+        dst->op_capacity = src->op_count;
+    }
+    return 1;
+}
+
 static void photo_gl_copy(GLuint from, GLuint to, int colors)
 {
     int w = 1024 * pc_hw_scale, h = 512 * pc_hw_scale;
@@ -79,8 +97,11 @@ void pc_hw_photo_drop_now(void)
         memset(photo_gl, 0, sizeof photo_gl);
         memset(photo_gl_depth, 0, sizeof photo_gl_depth);
     }
-    if (photo_picture)
+    if (photo_picture) {
+        for (int i = 0; i < 3; ++i)
+            free(photo_picture->frames[i].ops);
         free(photo_picture->overlay);
+    }
     free(photo_picture);
     photo_picture = NULL;
     render_photo_drop();
@@ -139,13 +160,13 @@ int pc_hw_photo_mark_now(void)
             photo_gl_copy(i ? before_fbo : room_depth_fbo, photo_gl_depth[i].fbo, 0);
         }
     }
-    if (!render_photo_mark() || (!photo_picture->vulkan && gl_GetError() != GL_NO_ERROR)) {
+    if (!photo_copy_recordings() || !render_photo_mark()
+        || (!photo_picture->vulkan && gl_GetError() != GL_NO_ERROR)) {
         pc_hw_photo_drop();
         return 0;
     }
 #define KEEP(field, value) photo_picture->field = value
 #define COPY(field, value) memcpy(photo_picture->field, value, sizeof photo_picture->field)
-    COPY(frames, recordings);
     KEEP(index, recording_index); KEEP(newest, newest); KEEP(previous, previous);
     COPY(arrival, arrival); COPY(display, display_rect); COPY(shown, shown_rect);
     KEEP(serial, frame_serial); KEEP(replayed, presenting_replay); KEEP(blend, present_blend);
@@ -154,10 +175,12 @@ int pc_hw_photo_mark_now(void)
     KEEP(redraw, redraw_shown); COPY(redraw_origin, redraw_origin);
     COPY(overlay_cells, overlay_cells); KEEP(overlay_count, overlay_count);
     photo_picture->overlay = overlay_count ? malloc((size_t)overlay_count * sizeof *overlay) : NULL;
-    if (photo_picture->overlay)
+    if (overlay_count && !photo_picture->overlay) {
+        pc_hw_photo_drop();
+        return 0;
+    }
+    if (overlay_count)
         memcpy(photo_picture->overlay, overlay, (size_t)overlay_count * sizeof *overlay);
-    else
-        photo_picture->overlay_count = 0;
     COPY(stale_cells, cstale.missing); COPY(placed_cells, cstale.placed); COPY(stale_rows, cstale.rows);
     KEEP(occlusion_on, occlusion_on); COPY(occlusion_rect, occlusion_rect); KEEP(surface_valid, surface_valid);
 #undef COPY
@@ -191,7 +214,11 @@ int pc_hw_photo_restore_now(void)
     render_photo_restore();
 #define RESTORE(value, field) value = photo_picture->field
 #define COPY(value, field) memcpy(value, photo_picture->field, sizeof photo_picture->field)
+    for (int i = 0; i < 3; ++i)
+        free(recordings[i].ops);
     COPY(recordings, frames);
+    for (int i = 0; i < 3; ++i)
+        photo_picture->frames[i].ops = NULL;
     RESTORE(recording_index, index); RESTORE(newest, newest); RESTORE(previous, previous);
     COPY(arrival, arrival); COPY(display_rect, display); COPY(shown_rect, shown);
     RESTORE(frame_serial, serial); RESTORE(presenting_replay, replayed); RESTORE(present_blend, blend);

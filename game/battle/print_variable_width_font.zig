@@ -4,6 +4,8 @@ const psx = common.psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
+const DialogueArrow = *const fn (c_int) callconv(.c) void;
+
 /// orig: _printVariableWidthFont (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Draws up to `speed` characters of the box's text (the typewriter), handling page breaks, the continue arrow,
 /// the end, newlines, speed, sound, moves, font switches, the shake, and inline numbers and strings; then advances
@@ -60,6 +62,7 @@ pub fn printVariableWidthFont(box_arg: ?*v.vs_battle_textBox) callconv(.c) void 
                             chars_remaining = 0;
                         } else {
                             done = @rem(@as(c_int, psx.getBits(&box.flags, "arrowAnimFrame")) +% v.g.vs_gametime_tickspeed().*, 24);
+                            if (psx.weak(DialogueArrow, "pc_dialogue_arrow")) |arrow| arrow(done >> 3);
                             print_x = c.vs_battle_printVariableWidthFontChar(@bitCast(0xBC - (done >> 3)), print_x, print_y, ot);
                             psx.setBits(&box.flags, "arrowAnimFrame", psx.conv(u8, done));
                         }

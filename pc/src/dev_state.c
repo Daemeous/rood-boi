@@ -13,8 +13,6 @@ extern int vs_main_startState;
 /* 146C.h: the room the player is in (the last door's destination). INITBTL
  * starts it from vs_state_savedEntryDoor, which then holds the saved location only: the
  * game copies the current room back into it when saving. */
-/* 146C.h: vs_battle_actors[0] is Ashley; its unk3C points at the HUD record
- * (name[24], then currentHP, maxHP, currentMP, maxMP, risk as shorts). */
 extern int sprintf(char*, const char*, ...);
 extern unsigned long strlen(const char*);
 extern char* strcat(char*, const char*);
@@ -36,11 +34,15 @@ void pc_dev_state(struct pc_dev_state* out)
 {
     D_800F4538_t* player = vs_actors_actorRecords[0];
     vs_battle_actor* actor = vs_battle_actors[0];
-    short* stats = NULL;
+    const vs_battle_actor2* stats = NULL;
     if (!pc_game_pointer_ok(player, sizeof *player))
         player = NULL;
-    if (pc_game_pointer_ok(actor, sizeof *actor) && pc_game_pointer_ok(actor->unk3C, 0x24))
-        stats = (short*)((unsigned char*)actor->unk3C + 0x18);
+    if (pc_game_pointer_ok(actor, sizeof *actor)) {
+        const vs_battle_actor2* candidate = actor->unk3C;
+        /* The HUD reads only the leading stats. Validate the same prefix through strength. */
+        if (pc_game_pointer_ok(candidate, __builtin_offsetof(vs_battle_actor2, totalStrength)))
+            stats = candidate;
+    }
     out->valid = 1;
     const _mpdRoomDoorSection_t* location = vs_field_pendingDestinationDoor.zndId ? &vs_field_pendingDestinationDoor : &vs_state_savedEntryDoor;
     out->zone = location->zndId;
@@ -48,11 +50,11 @@ void pc_dev_state(struct pc_dev_state* out)
     out->start_state = vs_main_startState;
     out->music_id = vs_main_getCurrentMusicId();
     out->music_slot = vs_main_soundData.currentMusicSlot;
-    out->hp = stats ? stats[0] : 0;
-    out->max_hp = stats ? stats[1] : 0;
-    out->mp = stats ? stats[2] : 0;
-    out->max_mp = stats ? stats[3] : 0;
-    out->risk = stats ? (unsigned short)stats[4] : 0;
+    out->hp = stats ? stats->currentHP : 0;
+    out->max_hp = stats ? stats->maxHP : 0;
+    out->mp = stats ? stats->currentMP : 0;
+    out->max_mp = stats ? stats->maxMP : 0;
+    out->risk = stats ? stats->risk : 0;
     out->game_over = vs_main_stateFlags.gameOver;
     out->intro_state = vs_main_stateFlags.introState;
     out->has_player = player != NULL;
@@ -195,6 +197,45 @@ static void put(struct json* j, const char* key, long value)
         j->p += sprintf(j->p, "\"%s\":%ld,", key, value);
 }
 #define F(j, o, field) put(j, #field, (long)(o)->field)
+/* The gimmick's leading fields as read by battle_state. Keep the RPC's
+ * original key names and raw packed flags for comparisons with older builds. */
+typedef struct {
+    char boneCount;
+    char reserved1;
+    char reserved2;
+    char reserved3;
+    int reserved4;
+    u_int motionFlags;
+    u_int supportFlags;
+    u_char reserved10;
+    signed char delay;
+    u_char parent;
+    u_char linkedGimmick;
+    int reserved14;
+    short rotationTicks;
+    short mode;
+    short positionX;
+    short positionY;
+    short positionZ;
+    short reserved22;
+    short rotationX;
+    short rotationY;
+    u_char transformAndBones[__builtin_offsetof(D_800F45E0_t, unk6C)
+        + sizeof(D_800F4538_t2[42]) - __builtin_offsetof(D_800F45E0_t, unk28)];
+    u_int poseFlags;
+} gimmick_state_record;
+
+_Static_assert(__builtin_offsetof(gimmick_state_record, motionFlags) == 8, "gimmick motion flags");
+_Static_assert(__builtin_offsetof(gimmick_state_record, supportFlags) == 12, "gimmick support flags");
+_Static_assert(__builtin_offsetof(gimmick_state_record, parent) ==
+    __builtin_offsetof(D_800F45E0_t, unk12), "gimmick parent");
+_Static_assert(__builtin_offsetof(gimmick_state_record, positionX) ==
+    __builtin_offsetof(D_800F45E0_t, unk1C), "gimmick position");
+_Static_assert(__builtin_offsetof(gimmick_state_record, transformAndBones) ==
+    __builtin_offsetof(D_800F45E0_t, unk28), "gimmick RPC header size");
+_Static_assert(__builtin_offsetof(gimmick_state_record, poseFlags) ==
+    __builtin_offsetof(D_800F45E0_t, unk6C) + sizeof(D_800F4538_t2[42]), "gimmick pose flags");
+
 /* The effect runtime (the script nodes of vs_effects_primaryInstances and their particles), by value: a 64-bit FNV-1a of each node's
  * records and, per particle, its numbers as text. Pointers are left out, so two builds with different layouts
  * agree when the effects do (build_compare.py compares them step by step). */
@@ -263,8 +304,8 @@ void pc_rpc_battle_state(char* out, unsigned size)
             put(&j, "unk10", a->unk10.s32); F(&j, a, unk14); F(&j, a, unk18); F(&j, a, subType); F(&j, a, unk1C);
             F(&j, a, weaponDrawn); F(&j, a, defeated); put(&j, "flags30", a->flags30.raw); F(&j, a, unk34);
             F(&j, a, unk38); F(&j, a, unk40);
-            if (pc_game_pointer_ok(a->unk3C, sizeof *a->unk3C)) {
-                vs_battle_actor2* t = a->unk3C;
+            const vs_battle_actor2* t = a->unk3C;
+            if (pc_game_pointer_ok(t, sizeof *t)) {
                 F(&j, t, currentHP); F(&j, t, currentMP); F(&j, t, statuses);
             }
             j.p += sprintf(j.p, "\"end\":0},");
@@ -284,10 +325,15 @@ void pc_rpc_battle_state(char* out, unsigned size)
         D_800F45E0_t* q = i < 16 ? vs_field_gimmickInstances[i] : NULL;
         if (pc_game_pointer_ok(q, sizeof *q)) {
             j.p += sprintf(j.p, "\"model\":{");
-            F(&j, q, unk0); F(&j, q, unk1); F(&j, q, unk12); F(&j, q, unk13); F(&j, q, unk1A); F(&j, q, unk1C);
-            F(&j, q, unk1E); F(&j, q, unk20); F(&j, q, unk22); F(&j, q, unk24); F(&j, q, unk26);
-            put(&j, "flags8", *(unsigned*)((char*)q + 8)); put(&j, "flagsC", *(unsigned*)((char*)q + 0xC));
-            put(&j, "flags5AC", *(unsigned*)((char*)&q->unk6C + sizeof q->unk6C));
+            const gimmick_state_record* model = (const gimmick_state_record*)q;
+            put(&j, "unk0", model->boneCount); put(&j, "unk1", model->reserved1);
+            put(&j, "unk12", model->parent); put(&j, "unk13", model->linkedGimmick);
+            put(&j, "unk1A", model->mode);
+            put(&j, "unk1C", model->positionX); put(&j, "unk1E", model->positionY); put(&j, "unk20", model->positionZ);
+            put(&j, "unk22", model->reserved22);
+            put(&j, "unk24", model->rotationX); put(&j, "unk26", model->rotationY);
+            put(&j, "flags8", model->motionFlags); put(&j, "flagsC", model->supportFlags);
+            put(&j, "flags5AC", model->poseFlags);
             j.p += sprintf(j.p, "\"end\":0},");
         }
         if (s) {

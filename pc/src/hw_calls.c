@@ -7,7 +7,7 @@
 #include <string.h>
 
 /* The renderer's own functions (gpu_hw.c). */
-extern int pc_hw_dump_now(const char*, int);
+extern int pc_hw_dump_now(const char*, pc_hw_dump_target, int[4]);
 extern int pc_hw_redraw_now(int*);
 extern int pc_hw_redraw_present_now(void);
 extern int pc_hw_set_scale_now(int);
@@ -30,8 +30,7 @@ extern void pc_hw_supersample_now(int, int);
 extern void pc_hw_detail_view_now(int);
 extern int pc_hw_present_world_now(void);
 extern int pc_hw_present_menu_model_now(void);
-extern const uint16_t* pc_hw_renderer_vram_now(void);
-extern void pc_hw_vram_copy_now(uint16_t* dst, pc_tex_versions* versions);
+extern void pc_hw_texture_snapshot_now(uint16_t* dst, pc_tex_versions* versions);
 extern pc_tex_view pc_hw_emissive_tex_view_now(void);
 extern int pc_hw_active;
 extern int pc_hw_store; /* gpu_hw.c: the null renderer keeps the texture memory */
@@ -53,12 +52,14 @@ static void call(void (*fn)(void*), void* arg)
 }
 typedef struct {
     const char* path;
-    int replay, result;
+    pc_hw_dump_target target;
+    int* rect;
+    int result;
 } dump_args;
-static void dump_call(void* p) { dump_args* a = p; a->result = pc_hw_dump_now(a->path, a->replay); }
-int pc_hw_dump(const char* path, int replay_target)
+static void dump_call(void* p) { dump_args* a = p; a->result = pc_hw_dump_now(a->path, a->target, a->rect); }
+int pc_hw_dump(const char* path, pc_hw_dump_target target, int rect[4])
 {
-    dump_args a = { path, replay_target, 0 };
+    dump_args a = { path, target, rect, 0 };
     call(dump_call, &a);
     return a.result;
 }
@@ -183,31 +184,22 @@ void pc_hw_supersample(int view_h, int display_h)
     call(supersample_call, v);
 }
 
-/* The renderer's VRAM, for the readers on the game thread (lighting's environment, the emitters' texels, emissive, the RPC's prompt tools). The array
- * is the renderer thread's (its records write it as they apply), so the game thread reads a copy that a request made after every record the caller
- * had made was applied: the same VRAM in every mode (a copy published at the renderer's frame boundary would be the VRAM of whichever frame the
- * thread had reached). The copy stays right until something more is posted (pc_rt_pushed), so the many reads of one moment are one copy. On the
- * renderer's own thread, or with the thread off, the array itself. */
-static uint16_t vram_copy[1024 * 512];
-static pc_tex_versions vram_copy_versions; /* (the versions of the cells, as of the same request) */
-static unsigned long long vram_key = ~0ull;
-static void vram_copy_call(void* p) { pc_hw_vram_copy_now(p, &vram_copy_versions); }
-static const uint16_t* game_side_vram(void)
+/* Game-side readers share a packed texture snapshot until the caller posts more work.
+ * The renderer's own readers take a provider view directly. */
+static uint16_t texture_snapshot[1024 * 512];
+static pc_tex_versions snapshot_versions; /* (the versions of the cells, as of the same request) */
+static unsigned long long texture_snapshot_key = ~0ull;
+static void texture_snapshot_call(void* p) { pc_hw_texture_snapshot_now(p, &snapshot_versions); }
+static const uint16_t* game_side_texture_snapshot(void)
 {
     pc_hwc_flush();
-    if (vram_key != pc_rt_pushed()) {
-        pc_rt_call(vram_copy_call, vram_copy);
-        vram_key = pc_rt_pushed();
+    if (texture_snapshot_key != pc_rt_pushed()) {
+        pc_rt_call(texture_snapshot_call, texture_snapshot);
+        texture_snapshot_key = pc_rt_pushed();
     }
-    return vram_copy;
+    return texture_snapshot;
 }
-const uint16_t* pc_hw_renderer_vram(void)
-{
-    if (pc_rt_on_thread() || !pc_rt_active())
-        return pc_hw_renderer_vram_now();
-    return game_side_vram();
-}
-/* The same with its versions (tex_provider.h): where the game side copies the array, it copies the versions of the same request. */
+/* Game-side readers get the texture words and versions from the same renderer request. */
 pc_tex_view pc_hw_emissive_tex_view(int renderer_side)
 {
     if (renderer_side || pc_rt_on_thread() || !pc_rt_active()) {
@@ -215,10 +207,9 @@ pc_tex_view pc_hw_emissive_tex_view(int renderer_side)
             pc_hwc_flush();
         return pc_hw_emissive_tex_view_now();
     }
-    pc_tex_view view = { game_side_vram(), &vram_copy_versions };
+    pc_tex_view view = { game_side_texture_snapshot(), &snapshot_versions };
     return view;
 }
-/* emissive.cpp's VRAM (T1 R4d): the renderer's copy, current (the commands pending are applied); renderer_side: the caller is the renderer's. */
 
 /* The picture's camera (what the presented picture's surfaces were drawn with, or the interpolated frame's): asked for per query by the lights,
  * the editors and the pickers. The renderer answers after everything posted before; the answer holds until something more is posted, so the

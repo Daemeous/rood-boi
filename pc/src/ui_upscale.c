@@ -535,7 +535,7 @@ static uint16_t decode_buffer[256 * 256];
 int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, unsigned window, int u0, int v0,
     int u1, int v1, int scale, int16_t offset[2])
 {
-    if (!view.image || (window & 0x3ff) || u0 < 0 || v0 < 0 || u1 > 255 || v1 > 255 || u1 < u0 || v1 < v0)
+    if (!pc_tex_view_valid(view) || (window & 0x3ff) || u0 < 0 || v0 < 0 || u1 > 255 || v1 > 255 || u1 < u0 || v1 < v0)
         return 0;
     /* ui_text: a glyph the font draws (whatever ui_upscale is). */
     uint64_t glyph_key = 0;

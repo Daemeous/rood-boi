@@ -7,8 +7,42 @@ const pad = @import("common").pad;
 const gte = @import("common").gte;
 const sprite_item = @import("common").sprite_item;
 
-fn shortAt(base: [*]u8, offset: isize) c_int {
-    return psx.byteAt(i16, base, offset).*;
+// Battle_TargetVolume (func_800C1564_t) and the wireframe prefix of
+// Battle_TargetSphere. The generated C views still own the shared ABI.
+const TargetVolume = extern struct {
+    kind: u8,
+    reserved: u8,
+    angle: i16,
+    extents: [4]u8,
+    position: [4]i16,
+};
+
+const TargetSphereWireframe = extern struct {
+    volumes: [2]TargetVolume,
+    depth: i16,
+    cameraYaw: i16,
+    wirePhase: extern struct {
+        x: i16,
+        y: i16,
+        z: i16,
+        wireShape: i16,
+    },
+    targetCount: u8,
+    selectedTarget: u8,
+    sphereMode: u8,
+    reserved: [2]u8,
+    targetMode: u8,
+    vertexCount: i16,
+};
+
+comptime {
+    if (@sizeOf(TargetVolume) != @sizeOf(v.func_800C1564_t) or
+        @offsetOf(TargetVolume, "angle") != @offsetOf(v.func_800C1564_t, "unk2") or
+        @offsetOf(TargetVolume, "extents") != @offsetOf(v.func_800C1564_t, "unk4") or
+        @offsetOf(TargetVolume, "position") != @offsetOf(v.func_800C1564_t, "unk8") or
+        @offsetOf(TargetSphereWireframe, "wirePhase") != @offsetOf(v.D_800EB9B8_t, "unk24") or
+        @offsetOf(TargetSphereWireframe, "vertexCount") != @offsetOf(v.D_800EB9B8_t, "unk32"))
+        @compileError("target sphere wireframe layout changed");
 }
 
 /// orig: vs_battle_drawSphereVolumeWireframe (pc/src/battle_gte.c)
@@ -18,15 +52,16 @@ fn shortAt(base: [*]u8, offset: isize) c_int {
 /// nonzero pad draws a segment from the previous point (func_800C0990) with
 /// an intensity from the pair's depth. Scratchpad 0x398.. holds the current
 /// and previous projected point (SXY, depth / 4).
-pub fn drawMenuTargetShape(shape: [*]u8, color_in: c_uint) callconv(.c) void {
+pub fn drawMenuTargetShape(shape_bytes: [*]u8, color_in: c_uint) callconv(.c) void {
     const block = v.g.vs_battle_targetSphere().*.?;
-    var point: usize = @intFromPtr(&block.points);
+    const sphere: *TargetSphereWireframe = @ptrCast(block);
+    const shape: *align(1) TargetVolume = @ptrCast(shape_bytes);
     const scratch: [*]u32 = pad.many(u32, 0x398);
     const halves: [*]u16 = @ptrCast(scratch);
     const matrix: [*c]c.MATRIX = @ptrCast(scratch);
-    const scale = c.func_800C085C(shape + 4, shortAt(shape, 2));
-    _ = c.RotMatrixYXZ_gte(@ptrFromInt(@intFromPtr(&block.unk24)), matrix);
-    const factor = c.rcos(block.unk2A << 6);
+    const scale = c.func_800C085C(@ptrCast(&shape.extents), shape.angle);
+    _ = c.RotMatrixYXZ_gte(@ptrCast(&sphere.wirePhase), matrix);
+    const factor = c.rcos(sphere.wirePhase.wireShape << 6);
     var scaling = c.VECTOR{ .vx = factor, .vy = factor, .vz = factor, .pad = 0 };
     _ = c.ScaleMatrix(matrix, &scaling);
     _ = c.vs_core_mathMultiplyMatrixIntoRight(scale, matrix);
@@ -34,23 +69,23 @@ pub fn drawMenuTargetShape(shape: [*]u8, color_in: c_uint) callconv(.c) void {
     const frame = gte.frame();
     // The light matrix (the composed rotation's five words) and the background colour, as the registers took them.
     const light: [5]c_uint = .{ scratch[0], scratch[1], scratch[2], scratch[3], scratch[4] };
-    const background: [3]c_uint = .{ @bitCast(shortAt(shape, 8)), @bitCast(shortAt(shape, 0xa)), @bitCast(shortAt(shape, 0xc)) };
+    const origin: [3]i16 = shape.position[0..3].*;
+    const background: [3]c_uint = .{ @bitCast(@as(c_int, origin[0])), @bitCast(@as(c_int, origin[1])), @bitCast(@as(c_int, origin[2])) };
     const color = sprite_item.rgbCode(color_in, 0x44);
-    var count: c_uint = @as(c_uint, @as(u16, @bitCast(block.unk32)));
-    const divisor: c_int = if (shape[6] < shape[4]) shape[4] else shape[6];
-    const bias: c_int = @as(c_int, block.unk20) << 1;
+    var count: c_uint = @as(c_uint, @as(u16, @bitCast(sphere.vertexCount)));
+    const divisor: c_int = @max(shape.extents[0], shape.extents[2]);
+    const bias: c_int = @as(c_int, sphere.depth) << 1;
     // The renderer draws the shape as a world object between two game frames (pc/src/draw_items.h): the points, the matrix that turns them, the place, the rules.
-    const origin: [3]i16 = .{ @intCast(shortAt(shape, 8)), @intCast(shortAt(shape, 0xa)), @intCast(shortAt(shape, 0xc)) };
     const slot: usize = @min(1, (@intFromPtr(shape) -% @intFromPtr(pad.many(u8, 0x378))) >> 4);
-    const world = sprite_item.sphereBegin(slot, shape[0], @intCast(count), @ptrCast(&block.points), @ptrCast(&light), &origin, divisor, bias, color_in & 0xffffff);
+    const world = sprite_item.sphereBegin(slot, shape.kind, @intCast(count), @ptrCast(&block.points), @ptrCast(&light), &origin, divisor, bias, color_in & 0xffffff);
     var index: usize = 0;
     var here: [2]f32 = .{ 0, 0 };
     var before: [2]f32 = .{ 0, 0 };
     while (count != 0) {
         count -%= 1;
-        const ir = gte.lightTransform(&light, &background, @as(*align(1) const [3]i16, @ptrFromInt(point))); // gte_mvmva(1, 1, 0, 1, 0)
-        const flag: c_int = psx.byteAt(i16, @as([*]u8, @ptrFromInt(point)), 6).*;
-        point +%= 8;
+        const point = psx.at(&block.points, index);
+        const ir = gte.lightTransform(&light, &background, &point.xyz); // gte_mvmva(1, 1, 0, 1, 0)
+        const flag: c_int = point.flags;
         const projected = gte.project(&frame, &ir); // gte_rtps
         before = here;
         here = gte.lastProjection();

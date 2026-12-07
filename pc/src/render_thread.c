@@ -26,17 +26,20 @@ static struct {
     pthread_t thread;
     message ring[RING];
     unsigned long long pushed, completed; /* messages pushed, and run to their end */
-    int started, quit, finished; /* finished: the process is ending (pc_rt_finish) */
+    int started, quit, finished, exit_registered; /* finished: the process is ending (pc_rt_finish) */
 } rt = { .lock = PTHREAD_MUTEX_INITIALIZER, .wake = PTHREAD_COND_INITIALIZER, .done = PTHREAD_COND_INITIALIZER,
          .room = PTHREAD_COND_INITIALIZER };
 static __thread int is_renderer;
+static int env_override;
 extern void pc_jitter(int) __attribute__((weak)); /* render_jitter.c (the R4 harness) */
 extern int pc_vk_active __attribute__((weak)); /* vk_hooks.h: the Vulkan presenter is the one the thread serves (a GL context is bound to its thread) */
 __attribute__((constructor)) static void env_init(void)
 {
     const char* v = getenv("ROOD_RENDER_THREAD");
-    if (v && *v)
-        pc_render_thread = atoi(v);
+    if (v && (strcmp(v, "0") == 0 || strcmp(v, "1") == 0 || strcmp(v, "2") == 0)) {
+        env_override = 1;
+        pc_render_thread = v[0] - '0';
+    }
 }
 
 static void* thread_main(void* unused)
@@ -78,11 +81,29 @@ static int start(void)
         return 0;
     }
     rt.started = 1;
-    atexit(exit_stop);
+    if (!rt.exit_registered) {
+        atexit(exit_stop);
+        rt.exit_registered = 1;
+    }
     fprintf(stderr, "[render] renderer thread started (%s)\n", pc_render_thread >= 2 ? "async" : "lockstep");
     return 1;
 }
 int pc_rt_active(void) { return pc_render_thread && rt.started; }
+extern void pc_hwc_flush(void) __attribute__((weak)); /* absent in the mailbox test */
+void pc_rt_set_mode(int mode)
+{
+    if (env_override || mode < 0 || mode > 2 || mode == pc_render_thread)
+        return;
+    if (rt.started) {
+        if (pc_hwc_flush)
+            pc_hwc_flush();
+        if (!mode)
+            pc_rt_stop();
+        else
+            pc_rt_drain();
+    }
+    pc_render_thread = mode;
+}
 /* The engine reload (engine_reload.c) unloads the library this thread runs in: everything posted runs, the thread ends and is joined; the library
  * loaded next starts its own at its first use (its statics are fresh). */
 void pc_rt_stop(void)
@@ -203,7 +224,7 @@ static const char* hook_name[MAX_HOOKS];
 static unsigned long long hook_count[MAX_HOOKS];
 void pc_rt_note_hook(int hook, const char* name)
 {
-    if (!pc_rt_active() || pc_rt_on_thread() || hook < 0 || hook >= MAX_HOOKS)
+    if (pc_rt_on_thread() || !pc_rt_active() || hook < 0 || hook >= MAX_HOOKS)
         return;
     hook_name[hook] = name;
     if (!hook_count[hook]++ && trace_level() >= 2) {

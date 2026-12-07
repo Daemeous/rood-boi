@@ -55,36 +55,101 @@ static struct {
     } tables[TABLES];
     int table_next;
     int ui_count;
-    pc_ui_record ui[PC_UI_RECORDS];
+    struct {
+        int kind;
+        union {
+            pc_ui_damage damage;
+            pc_ui_actor_word word;
+            pc_ui_gauges gauges;
+        };
+        int actor;
+        short world[3], spread[3];
+        int has_world;
+    } ui[PC_UI_RECORDS];
     int ui_ticks[PC_UI_RECORDS][2]; /* compatibility items that maintain this tick's drawing state */
     struct {
         const uint32_t *at, *head;
     } splice_of[4];
 } book PC_SAVED_STATE;
 extern int pc_present_ui_record_on(int kind) __attribute__((weak));
+static int ui_ordinal;
+static int ui_order[PC_UI_RECORDS];
+static struct {
+    pc_ui_record ui;
+    int first, end, ordinal;
+} ordered_ui[PC_UI_RECORDS];
+static int ordered_ui_count;
+static int dialogue_first = -1;
+int pc_dialogue_present_on(void);
 
 int pc_frame_ui_add(const pc_ui_record* ui, int first, int end)
 {
-    if (book.ui_count == PC_UI_RECORDS)
+    if (book.ui_count + ordered_ui_count >= PC_UI_RECORDS)
         return 0;
-    int i = book.ui_count++;
-    book.ui[i] = *ui;
+    const int i = book.ui_count++;
+    book.ui[i].kind = ui->kind;
+    memcpy(&book.ui[i].damage, &ui->damage, sizeof book.ui[i].damage);
+    book.ui[i].actor = ui->actor;
+    memcpy(book.ui[i].world, ui->world, sizeof book.ui[i].world);
+    memcpy(book.ui[i].spread, ui->spread, sizeof book.ui[i].spread);
+    book.ui[i].has_world = ui->has_world;
+    ui_order[i] = 0;
     book.ui_ticks[i][0] = first;
     book.ui_ticks[i][1] = end;
     return 1;
 }
 
-/* Keep the same compatibility items in saved game/draw state with the
- * presenter switched either way. The walk still applies their draw modes
- * and tracks their bounds when the hardware pass supplies their pixels. */
-static int ui_tick_hidden(int index)
+int pc_frame_ui_add_ordered(const pc_ui_record* ui, int first, int end)
 {
-    if (!pc_present_ui_record_on || index < 0)
+    if (first >= end || ordered_ui_count + book.ui_count >= PC_UI_RECORDS)
         return 0;
-    for (int i = book.ui_count - 1; i >= 0; --i)
-        if (index >= book.ui_ticks[i][0] && index < book.ui_ticks[i][1])
-            return pc_present_ui_record_on(book.ui[i].kind);
+    const int i = ordered_ui_count++;
+    ordered_ui[i].ui = *ui;
+    ordered_ui[i].first = first;
+    ordered_ui[i].end = end;
+    ordered_ui[i].ordinal = 0;
+    return 1;
+}
+
+static int dialogue_record_on(int kind)
+{
+    if (kind != PC_UI_DIALOGUE_FADE)
+        return 1;
+    for (int i = 0; i < ordered_ui_count; ++i)
+        if (ordered_ui[i].ui.kind >= PC_UI_DIALOGUE_TEXT && ordered_ui[i].ui.kind < PC_UI_DIALOGUE_FADE
+            && ordered_ui[i].ordinal)
+            return 1;
     return 0;
+}
+
+static int ui_walk_item(int index)
+{
+    if (index < 0 || (!book.ui_count && !ordered_ui_count))
+        return 0;
+    ++ui_ordinal;
+    for (int i = ordered_ui_count - 1; i >= 0; --i) {
+        if (index < ordered_ui[i].first || index >= ordered_ui[i].end
+            || !dialogue_record_on(ordered_ui[i].ui.kind))
+            continue;
+        if (!ordered_ui[i].ordinal)
+            ordered_ui[i].ordinal = ui_ordinal;
+        return 1;
+    }
+    for (int i = book.ui_count - 1; i >= 0; --i) {
+        if (index < book.ui_ticks[i][0] || index >= book.ui_ticks[i][1])
+            continue;
+        if (!ui_order[i])
+            ui_order[i] = ui_ordinal;
+        return pc_present_ui_record_on && pc_present_ui_record_on(book.ui[i].kind);
+    }
+    return 0;
+}
+
+static void clear_frame_dialogue(void)
+{
+    ordered_ui_count = ui_ordinal = 0;
+    dialogue_first = -1;
+    memset(ui_order, 0, sizeof ui_order);
 }
 
 static void clear_frame_ui(void)
@@ -94,19 +159,39 @@ static void clear_frame_ui(void)
         memset(book.ui_ticks, 0, (size_t)book.ui_count * sizeof book.ui_ticks[0]);
     }
     book.ui_count = 0;
+    clear_frame_dialogue();
+}
+
+static int compare_ui_order(const void* a, const void* b)
+{
+    const pc_ui_record* x = a;
+    const pc_ui_record* y = b;
+    return x->ordinal - y->ordinal;
 }
 
 void pc_frame_ui_submit(void)
 {
-    if (book.ui_count) {
-        pc_ui_record active[PC_UI_RECORDS];
-        int count = 0;
-        for (int i = 0; i < book.ui_count; ++i) {
-            if (!pc_present_ui_record_on || pc_present_ui_record_on(book.ui[i].kind))
-                active[count++] = book.ui[i];
+    static pc_ui_record active[PC_UI_RECORDS];
+    int count = 0;
+    for (int i = 0; i < book.ui_count; ++i) {
+        if (pc_present_ui_record_on && !pc_present_ui_record_on(book.ui[i].kind))
+            continue;
+        pc_ui_record* ui = &active[count++];
+        *ui = (pc_ui_record){ .kind = book.ui[i].kind, .ordinal = ordered_ui_count ? ui_order[i] : -i,
+            .actor = book.ui[i].actor, .has_world = book.ui[i].has_world };
+        memcpy(&ui->damage, &book.ui[i].damage, sizeof book.ui[i].damage);
+        memcpy(ui->world, book.ui[i].world, sizeof ui->world);
+        memcpy(ui->spread, book.ui[i].spread, sizeof ui->spread);
+    }
+    for (int i = 0; i < ordered_ui_count && count < PC_UI_RECORDS; ++i) {
+        if (ordered_ui[i].ordinal) {
+            active[count] = ordered_ui[i].ui;
+            active[count++].ordinal = ordered_ui[i].ordinal;
         }
-        if (count)
-            pc_hwc_ui(active, count);
+    }
+    if (count) {
+        qsort(active, (size_t)count, sizeof *active, compare_ui_order);
+        pc_hwc_ui(active, count);
     }
     clear_frame_ui();
 }
@@ -397,6 +482,7 @@ unsigned pc_frame_serial(void) { return frame_serial; }
 void pc_frame_restored(void)
 {
     frame_serial += 2;
+    clear_frame_dialogue();
 }
 const pc_present_path* pc_frame_drawing_present; /* the item being drawn's actor anchor (present_path.h; boot_runtime.c), NULL none */
 int pc_frame_drawing_phase, pc_frame_drawing_phases; /* the item being drawn's phase tag (boot_runtime.c), 0 none */
@@ -773,6 +859,185 @@ void pc_frame_begin(void)
     prim_begin();
     sphere_now.shape[0].on = sphere_now.shape[1].on = 0;
     memset(sphere_item, 0, sizeof sphere_item);
+}
+
+extern int pc_hw_active __attribute__((weak));
+extern int pc_ui_menus __attribute__((weak));
+extern int pc_ui_bubbles __attribute__((weak));
+extern int pc_classic_capturing(void) __attribute__((weak));
+extern int pc_classic_parity_on(void) __attribute__((weak));
+
+int pc_dialogue_present_on(void)
+{
+    return &pc_hw_active && pc_hw_active && (!&pc_ui_menus || !pc_ui_menus)
+        && (!&pc_ui_bubbles || !pc_ui_bubbles)
+        && pc_present_text_on && pc_present_text_on()
+        && (!pc_classic_capturing || !pc_classic_capturing())
+        && (!pc_classic_parity_on || !pc_classic_parity_on());
+}
+
+static struct {
+    unsigned serial, lifetime, identity;
+    int state, x, y, center_x, center_y, scale;
+} dialogue_box[8];
+
+static pc_ui_record dialogue_sample(int kind, int box)
+{
+    pc_ui_record record = { .kind = kind };
+    record.dialogue.box = box;
+    record.dialogue.lifetime = dialogue_box[box].lifetime;
+    record.dialogue.state = dialogue_box[box].state;
+    record.dialogue.x = dialogue_box[box].x, record.dialogue.y = dialogue_box[box].y;
+    record.dialogue.center_x = dialogue_box[box].center_x, record.dialogue.center_y = dialogue_box[box].center_y;
+    record.dialogue.scale = dialogue_box[box].scale;
+    return record;
+}
+
+void pc_dialogue_box(int box, int state, unsigned identity, int x, int y, int center_x, int center_y, int scale)
+{
+    if (!pc_dialogue_present_on())
+        return;
+    if (dialogue_box[box].serial != frame_serial - 1 || !dialogue_box[box].state
+        || (state > 0 && state < dialogue_box[box].state)
+        || (state > 0 && dialogue_box[box].state < 0)
+        || dialogue_box[box].identity != identity)
+        dialogue_box[box].lifetime = frame_serial;
+    dialogue_box[box].serial = frame_serial;
+    dialogue_box[box].identity = identity;
+    dialogue_box[box].state = state;
+    dialogue_box[box].x = x, dialogue_box[box].y = y;
+    dialogue_box[box].center_x = center_x, dialogue_box[box].center_y = center_y;
+    dialogue_box[box].scale = scale;
+}
+
+static pc_ui_record dialogue_text;
+static int dialogue_arrow = -1;
+
+void pc_dialogue_text_begin(int box, int fixed, int anchor)
+{
+    if (!pc_dialogue_present_on())
+        return;
+    dialogue_text = dialogue_sample(PC_UI_DIALOGUE_TEXT, box);
+    dialogue_text.dialogue.text.fixed = fixed;
+    dialogue_text.dialogue.text.anchor = anchor;
+    dialogue_first = pc_item_frame.count;
+    dialogue_arrow = -1;
+}
+
+void pc_dialogue_arrow(int frame)
+{
+    if (dialogue_first >= 0)
+        dialogue_arrow = frame;
+}
+
+void pc_dialogue_glyph(int code, int bank, int style, unsigned brightness,
+    int x, int y, int advance, int scale)
+{
+    if (dialogue_first < 0)
+        return;
+    pc_ui_dialogue* run = &dialogue_text.dialogue;
+    if (run->text.count < PC_UI_DIALOGUE_GLYPHS) {
+        run->text.glyph[run->text.count++] = (pc_ui_dialogue_glyph){
+            .code = code, .bank = bank, .style = style, .brightness = brightness,
+            .x = x, .y = y, .advance = advance, .scale = scale, .arrow = dialogue_arrow
+        };
+    } else {
+        run->text.count = 0;
+        dialogue_first = -1;
+    }
+    dialogue_arrow = -1;
+}
+
+void pc_dialogue_text_end(int opacity)
+{
+    if (dialogue_first < 0)
+        return;
+    dialogue_text.dialogue.text.opacity = opacity;
+    if (pc_item_frame.count > dialogue_first)
+        pc_frame_ui_add_ordered(&dialogue_text, dialogue_first, pc_item_frame.count);
+    dialogue_first = -1;
+}
+
+void pc_dialogue_frame(int box, const unsigned char* art, int size, int tail, int flip,
+    int brightness, const int rect[4], int first)
+{
+    if (!pc_dialogue_present_on() || !dialogue_box[box].state || size > PC_UI_DIALOGUE_ART)
+        return;
+    pc_ui_record record = dialogue_sample(PC_UI_DIALOGUE_FACE, box);
+    pc_ui_dialogue* window = &record.dialogue;
+    window->frame.x = rect[0], window->frame.y = rect[1];
+    window->frame.w = rect[2], window->frame.h = rect[3];
+    window->frame.size = size, window->frame.tail = tail, window->frame.flip = flip;
+    window->frame.brightness = brightness;
+    memcpy(window->frame.art, art, (size_t)size);
+    for (int i = first; i < pc_item_frame.count; ++i) {
+        const pc_item* item = &pc_item_frame.item[i];
+        if (item->kind != PC_ITEM_BUBBLE)
+            continue;
+        record.kind = item->verts == 1 ? PC_UI_DIALOGUE_FACE : PC_UI_DIALOGUE_SHADOW;
+        pc_frame_ui_add_ordered(&record, i, i + 1);
+    }
+}
+
+void pc_dialogue_band(int box, int top, int edge, int lines, int wh, int uv, int left, int first)
+{
+    if (!pc_dialogue_present_on() || !dialogue_box[box].state)
+        return;
+    pc_ui_record record = dialogue_sample(PC_UI_DIALOGUE_BAND, box);
+    record.dialogue.band.top = top, record.dialogue.band.edge = edge, record.dialogue.band.lines = lines;
+    record.dialogue.band.wh = wh, record.dialogue.band.uv = uv, record.dialogue.band.left = left;
+    int end = pc_item_frame.count;
+    if (wh && first < end && pc_item_frame.item[end - 1].kind == PC_ITEM_SPRITE) {
+        --end;
+        record.kind = PC_UI_DIALOGUE_HEADER;
+        pc_frame_ui_add_ordered(&record, end, end + 1);
+        record.kind = PC_UI_DIALOGUE_BAND;
+    }
+    if (first < end)
+        pc_frame_ui_add_ordered(&record, first, end);
+}
+
+void pc_dialogue_fade(int screen, int level, int white)
+{
+    if (!pc_dialogue_present_on() || screen < 0 || screen >= pc_item_frame.count
+        || pc_item_frame.item[screen].kind != PC_ITEM_SCREEN)
+        return;
+    pc_ui_record record = { .kind = PC_UI_DIALOGUE_FADE,
+        .dialogue.fade = { .level = level, .white = white } };
+    pc_frame_ui_add_ordered(&record, screen, screen + 1);
+}
+
+void pc_dialogue_terminal(int box, int opacity, int item)
+{
+    if (!pc_dialogue_present_on() || item < 0 || item >= pc_item_frame.count
+        || dialogue_box[box].serial != frame_serial - 1)
+        return;
+    pc_ui_record record = dialogue_sample(opacity ? PC_UI_DIALOGUE_TEXT : PC_UI_DIALOGUE_FACE, box);
+    dialogue_box[box].state = 0;
+    record.dialogue.state = record.dialogue.scale = 0;
+    record.dialogue.x = record.dialogue.center_x, record.dialogue.y = record.dialogue.center_y;
+    pc_frame_ui_add_ordered(&record, item, item + 1);
+}
+
+/* Classic claims can replace a tick's travelling item markers. The
+ * publication still belongs to that draw site and its new table positions. */
+void pc_dialogue_retarget(int first, int end, int replacement, int last)
+{
+    for (int i = 0; i < ordered_ui_count; ++i) {
+        const int kind = ordered_ui[i].ui.kind;
+        const int begin = ordered_ui[i].first, finish = ordered_ui[i].end;
+        if (kind != PC_UI_DIALOGUE_TEXT || begin < first || finish > end)
+            continue;
+        int lo = last, hi = last;
+        for (int j = replacement; j < last; ++j) {
+            if (pc_item_frame.item[j].kind == PC_ITEM_SPRITE) {
+                if (lo == last)
+                    lo = j;
+                hi = j + 1;
+            }
+        }
+        ordered_ui[i].first = lo, ordered_ui[i].end = hi;
+    }
 }
 
 static pc_item spare; /* where a full frame's item goes: never drawn */
@@ -1603,6 +1868,7 @@ void pc_frame_immediate(int first)
 /* Draws a run. `mode` is the draw mode the GPU is in; a packet sets it only when an item needs another
  * (a textured polygon sets its page itself, as it did). */
 /* One item lowered at `at` of the arena and drawn; `mode` and `window` are the draw mode and texture window the GPU is in. */
+static int ui_published_item = -1;
 static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* window_in, int index, int element)
 {
     int mode = *mode_in;
@@ -1653,7 +1919,7 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
         mode = (mode & ~0x1ff) | (it->mode & 0x1ff);
     unsigned words = lower(it, at + 3);
     at[2] = words << 24;
-    pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0 || ui_tick_hidden(index);
+    pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0 || (index >= 0 && index == ui_published_item);
     pc_draw_item_packet(at + 2);
     pc_frame_drawing_hidden = 0;
     pc_frame_drawing_anchor = pc_frame_drawing_opacity = -1;
@@ -1728,9 +1994,13 @@ static void draw_run(int first, int count)
         return;
     for (int k = 0; k < n; k++) {
         int index = (int)(0xffffffffu - (uint32_t)keys[k]);
-        if (variants.phases && variant_attach[index])
+        const int published = ui_walk_item(index);
+        ui_published_item = published ? index : -1;
+        if (!published && variants.phases && variant_attach[index])
             draw_variants(index, &mode, &window);
         if (pc_item_frame.item[index].kind == PC_ITEM_BUBBLE) {
+            if (published && !pc_item_frame.item[index].verts)
+                continue;
             draw_bubble(&pc_item_frame.item[index], arena + (size_t)index * STRIDE, &mode, &window, index, 0, 0);
             continue;
         }
@@ -1748,6 +2018,7 @@ static void draw_run(int first, int count)
         }
         draw_one(&pc_item_frame.item[index], arena + (size_t)index * STRIDE, &mode, &window, index, 0);
     }
+    ui_published_item = -1;
 }
 
 void pc_frame_draw(void)

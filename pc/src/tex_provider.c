@@ -223,7 +223,7 @@ typedef struct palette_store {
     uint16_t colour[256];
 } palette_store;
 typedef struct {
-    int eager;            /* a store the renderer owns (pc_tex_eager): every write reaches it with its pixels, so a band no write has touched since `zero_epoch` is as it was at the start */
+    int eager;            /* a store the renderer owns (pc_tex_init_store): every write reaches it with its pixels, so a band no write has touched since `zero_epoch` is as it was at the start */
     uint32_t zero_epoch;  /* eager: the versions' epoch the image was known to be all zero at (cells at or below it have not been written) */
     layer_store layer[LAYERS];
     palette_store** palette; /* by (wide << 15 | clut), 65,536 entries, allocated on the first palette read */
@@ -366,11 +366,6 @@ void pc_tex_clut(pc_tex_view view, unsigned clut, int wide, uint16_t* out)
  * pixels instead of read from the image again later: every resident band of a layer the rectangle touches, and every palette read from a row it touches,
  * that was current before the write. What was not resident or not current is read from the image when it is next asked for. The rectangle must lie
  * inside the image (one that wraps is a plain write). The caller writes the pixels into the image after this (the verify below reads it then). */
-typedef struct {
-    int layer, band, palette; /* what the last call made, for pc_tex_feed_verify (a palette: its key + 1 in `layer`, its width in `band`) */
-} fed_entry;
-static fed_entry fed[LAYERS * 16 + 4096];
-static int fed_count;
 /* Whether the page columns [tx, tx + pw) (halfwords, wrapping at 1024) hold any column of [x, x + w). */
 static int columns_meet(int tx, int pw, int x, int w)
 {
@@ -378,26 +373,20 @@ static int columns_meet(int tx, int pw, int x, int w)
     return lo < pw || lo + w > 1024;
 }
 static void uploaded_inner(store* st, pc_tex_versions* t, int x, int y, int w, int h, const uint16_t* pixels);
-void pc_tex_eager(pc_tex_versions* t, const uint16_t* image)
+void pc_tex_init_store(pc_tex_versions* t)
 {
     store* st = store_of(t);
     if (!st)
-        return;
-    st->eager = 1;
-    int zero = 1;
-    for (size_t i = 0; zero && i < 1024 * 512; i++)
-        zero = image[i] == 0;
-    if (zero) {
-        st->zero_epoch = t->epoch; /* (layers and palettes of an image that is all zero are zero: nothing to fill) */
-        return;
+        abort();
+    if (!st->eager) {
+        pc_tex_written_all(t);
+        st->zero_epoch = t->epoch;
+        st->eager = 1;
     }
-    st->zero_epoch = 0;
-    pc_tex_uploaded(t, 0, 0, 1024, 512, image);
 }
 void pc_tex_uploaded(pc_tex_versions* t, int x, int y, int w, int h, const uint16_t* pixels)
 {
     store* st = pixels && w > 0 && h > 0 && w <= 1024 && h <= 512 ? store_of(t) : NULL;
-    fed_count = 0;
     if (!st) {
         pc_tex_written_as(t, x, y, w, h, PC_TEX_BY_UNFED);
         return;
@@ -496,8 +485,6 @@ static void uploaded_inner(store* st, pc_tex_versions* t, int x, int y, int w, i
                 }
             l->band[b] = area_version(t, tx, ty + b * 16, pw, 16) + 1;
             ++stat->bands_fed;
-            if (fed_count < (int)(sizeof fed / sizeof *fed))
-                fed[fed_count++] = (fed_entry) { layer, b, 0 };
         }
     }
     for (int n = 0; n < touched_n; n++) {
@@ -512,8 +499,6 @@ static void uploaded_inner(store* st, pc_tex_versions* t, int x, int y, int w, i
         }
         p->version = area_version(t, cx, cy, count, 1) + 1;
         ++stat->palettes_fed;
-        if (fed_count < (int)(sizeof fed / sizeof *fed))
-            fed[fed_count++] = (fed_entry) { p->key + 1, p->wide, 1 };
     }
 }
 /* The halfwords of the rectangle (x, y, w, h), wrapping at the edges, rows in order (the inverse of pc_tex_uploaded), read from the 16-bit layers (the mask bit included). A
@@ -561,7 +546,6 @@ void pc_tex_reset(pc_tex_versions* t)
         for (palette_store* p = st->row[row]; p; p = p->next)
             p->version = 0;
     st->zero_epoch = t->epoch; /* (every band not written since is zero: as at the start) */
-    fed_count = 0;
 }
 /* A reset store given an image as its cells: each 64 x 16 cell that is not all zero is fed as an upload of its own rows (a cell not fed is zero). */
 void pc_tex_feed_cells(pc_tex_versions* t, const uint16_t* image)
@@ -580,24 +564,20 @@ void pc_tex_feed_cells(pc_tex_versions* t, const uint16_t* image)
                 pc_tex_uploaded(t, cx * 64, cy * 16, 64, 16, cell);
         }
 }
-/* An image that replaces the one the eager store was made from (`current`: the image its layers equal), fed as the 64 x 16 cells that differ, each as an upload of its rows: a cell
- * the same in both is not written (its layers, palettes and versions stay as they are, so what is cached from them stays valid), which gives the layers pc_tex_feed_cells gives. A store
- * that is not eager is rebuilt from the cells as pc_tex_feed_cells does. Returns the number of cells fed. */
-int pc_tex_feed_cells_over(pc_tex_versions* t, const uint16_t* image, const uint16_t* current)
+/* Restore packed texture words a cell at a time. Keep versions for cells already equal to the snapshot. */
+int pc_tex_feed_cells_over(pc_tex_versions* t, const uint16_t* image)
 {
-    store* st = store_of(t);
-    if (!st || !st->eager || !current) {
-        pc_tex_feed_cells(t, image);
-        return PC_TEX_CELLS_X * PC_TEX_CELLS_Y;
-    }
+    pc_tex_view view = { NULL, t };
     int fed_cells = 0;
     for (int cy = 0; cy < PC_TEX_CELLS_Y; cy++)
         for (int cx = 0; cx < PC_TEX_CELLS_X; cx++) {
             uint16_t cell[64 * 16];
+            uint16_t prior[64 * 16];
+            pc_tex_read(view, cx * 64, cy * 16, 64, 16, prior);
             int differs = 0;
             for (int r = 0; r < 16; r++) {
                 const uint16_t* row = image + (size_t)(cy * 16 + r) * 1024 + (size_t)cx * 64;
-                differs |= memcmp(row, current + (size_t)(cy * 16 + r) * 1024 + (size_t)cx * 64, 64 * sizeof *cell) != 0;
+                differs |= memcmp(row, prior + r * 64, 64 * sizeof *cell) != 0;
                 memcpy(cell + r * 64, row, 64 * sizeof *cell);
             }
             if (!differs)
@@ -607,36 +587,17 @@ int pc_tex_feed_cells_over(pc_tex_versions* t, const uint16_t* image, const uint
         }
     return fed_cells;
 }
-/* Debug (ROOD_TEX_CHECK): what the last pc_tex_uploaded made from the pixels is what the image says now (call after the pixels are written). Returns the
- * number of differing texels and colours. */
-long pc_tex_feed_verify(pc_tex_view view)
-{
-    store* st = view.versions ? store_of(view.versions) : NULL;
-    long bad = 0;
-    for (int n = 0; st && n < fed_count; n++) {
-        if (fed[n].palette) {
-            unsigned clut = (unsigned)(fed[n].layer - 1);
-            uint16_t want[256];
-            clut_from_image(view.image, clut, fed[n].band, want);
-            const palette_store* p = st->palette[clut | (unsigned)fed[n].band << 15];
-            for (int i = 0; i < (fed[n].band ? 256 : 16); i++)
-                bad += want[i] != p->colour[i];
-            continue;
-        }
-        int layer = fed[n].layer, depth = layer / 32, tpage = layer & 31;
-        uint16_t want[256 * 16];
-        for (int v = 0; v < 16; v++)
-            for (int u = 0; u < 256; u++)
-                want[v * 256 + u] = (uint16_t)pc_tex_index_at(view.image, depth, pc_tex_page_x((unsigned)tpage), pc_tex_page_y((unsigned)tpage), u, fed[n].band * 16 + v);
-        bad += memcmp(want, st->layer[layer].texels + fed[n].band * 16 * 256, sizeof want) != 0;
-    }
-    stat_eager.verify_bad += (unsigned long long)bad;
-    stat_eager.verified += (unsigned long long)fed_count;
-    return bad;
-}
 /* Debug (ROOD_TEX_CHECK, at exit): every band and palette the store holds as current equals what the image decodes to now. Returns the count of bands and palettes that differ. */
 long pc_tex_resident_verify(pc_tex_view view)
 {
+    uint16_t* snapshot = NULL;
+    if (!view.image && view.versions) {
+        snapshot = malloc(1024 * 512 * sizeof *snapshot);
+        if (!snapshot)
+            abort();
+        pc_tex_read(view, 0, 0, 1024, 512, snapshot);
+        view.image = snapshot;
+    }
     store* st = view.versions ? store_of(view.versions) : NULL;
     long bad = 0;
     for (int layer = 0; st && layer < LAYERS; layer++) {
@@ -662,6 +623,7 @@ long pc_tex_resident_verify(pc_tex_view view)
             clut_from_image(view.image, p->key, p->wide, want);
             bad += memcmp(want, p->colour, (size_t)count * sizeof *want) != 0;
         }
+    free(snapshot);
     return bad;
 }
 /* Layers the store holds allocated (each 256 x 256 halfwords, 128 KB) and palettes it keeps (each up to 512 bytes). */

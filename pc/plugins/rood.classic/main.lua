@@ -578,9 +578,9 @@ local function make_look()
 end
 
 local SETTINGS = { "ui_text_edge_margin", "ui_text_word_space", "ui_text_descender_lift", "menu_edges", "ui_glide_curve",
-  "ui_glide_max", "menu_fade_dip" }
+  "menu_fade_dip" }
 local look
-local glide_curve, glide_max = 2, 48 -- the hand's glide (settings ui_glide_curve, ui_glide_max)
+local glide_curve = 2 -- the list's glide (setting ui_glide_curve)
 local fade_dip = 0.5 -- menu_fade plain: where in the fade the field is black (setting menu_fade_dip)
 local chain_text = {} -- "$3 CHAINS" by count, made once (no string per frame)
 
@@ -588,7 +588,7 @@ local function refresh()
   look = make_look()
   local edges = S("menu_edges")
   menu_edges_on = edges == nil or (edges ~= 0 and edges ~= false)
-  glide_curve, glide_max = S("ui_glide_curve") or 2, S("ui_glide_max") or 48
+  glide_curve = S("ui_glide_curve") or 2
   fade_dip = S("menu_fade_dip") or 0.5
   M.look = look
   chain_text = {}
@@ -1214,21 +1214,6 @@ M.at.menu_row = function(a, b, t)
   r.x, r.y = ra.x + (rb.x - ra.x) * t, ra.y + (rb.y - ra.y) * t
   r.w = round(ra.w + (rb.w - ra.w) * t)
   return at_row
-end
-
--- The hand one game frame on (a claim's `at`: previous record, this record, t): between the two cells it points at, the same sprite at the place
--- an ease-out of the move has at t (1 - (1 - t) ^ ui_glide_curve; the pulse and the colour are the tick's: a blink stays a blink). The glide takes
--- the game frame the game moved the hand in, so the image at a game frame is the game's own. A move farther than ui_glide_max, or from one
--- edge's row to another's in 16:9 (the anchor differs), is a jump: nothing in between.
-local at_cursor = {}
-M.at.menu_cursor = function(a, b, t)
-  local dx, dy = b.call_x - a.call_x, b.call_y - a.call_y
-  if (dx == 0 and dy == 0) or a.edge ~= b.edge or dx * dx + dy * dy > glide_max * glide_max then return nil end
-  local s = 1 - (1 - t) ^ glide_curve
-  local e = at_cursor
-  e.step, e.color, e.edge = b.step, b.color, b.edge
-  e.call_x, e.call_y = a.call_x + dx * s, a.call_y + dy * s
-  return e
 end
 
 -- map_rooms: the map's rooms by MENU5's own draw from a camera: the game frame's own (the record's), or one of the phases between two (`at`'s:
@@ -2375,7 +2360,7 @@ for _, kind in ipairs({ "status", "chain", "gauges", "figure", "status_icons", "
                         "file_element", "menuf", "menuf_load", "map_rooms", "minimap" }) do
   local at = M.at[kind]
   rood.hud.claim(kind, function(e, d) return M.draw[kind](e, d) end, { flavour = "classic",
-    native_present = kind == "actor_word" or kind == "gauges",
+    native_present = kind == "actor_word" or kind == "gauges" or kind == "menu_cursor",
     at = at and function(a, b, t) return at(a, b, t) end })
 end
 

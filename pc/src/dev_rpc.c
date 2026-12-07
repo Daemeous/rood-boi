@@ -165,7 +165,7 @@
  *                                path N: bubble N's outline points
  *   texmem {x, y, w, h}          the renderer's texture memory (VRAM words) in a
  *                                rectangle as hex (little-endian 16-bit; at most 16384 words)
- *   gpu_dump {path, replay}      write the scaled hardware VRAM target as a PPM
+ *   gpu_dump {path, replay, composed}      write the scaled hardware VRAM target as a PPM
  *                                (replay: the last interpolated frame's)
  *   gpu_draw {packet, texture_x, texture_y, texture_w, texture_h, texture,
  *             area_x, area_y, area_w, area_h, offset_x, offset_y}
@@ -518,7 +518,8 @@ extern unsigned pc_vsync_count(void);
 extern int pc_capture_display(const char* path, int* width, int* height);
 extern void pc_window_tick(void);
 extern void pc_window_redraw(void);
-extern int pc_hw_dump(const char* path, int replay) __attribute__((weak));
+#include "hw_calls.h"
+extern int pc_hw_dump(const char*, pc_hw_dump_target, int[4]) __attribute__((weak));
 extern int pc_hw_set_scale(int scale) __attribute__((weak));
 extern int pc_hw_active __attribute__((weak)), pc_hw_scale __attribute__((weak));
 extern int pc_gl_filter __attribute__((weak)), pc_gl_aspect __attribute__((weak));
@@ -3011,7 +3012,7 @@ static void handle_method(int fd, const char* request)
             rw = (r[4] - r[2] + 1) * (int)factor, rh = (r[5] - r[3] + 1) * (int)factor;
             uint32_t* texels = malloc((size_t)rw * rh * sizeof *texels);
             pc_tex_view vram = pc_renderer_tex_view(0);
-            rendered = texels && vram.image
+            rendered = texels && pc_tex_view_valid(vram)
                     && pc_ui_text_render(vram, (unsigned)r[0], (unsigned)r[1], r[2], r[3], r[4], r[5], (int)factor,
                         texels);
             if (rendered) /* distance texels as the PS1 colours drawn at that factor */
@@ -3208,8 +3209,9 @@ static void handle_method(int fd, const char* request)
             && sscanf(mask_param, " [ %d , %d , %d , %d , %d , %d ]", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]) == 6) {
             extern pc_tex_view pc_renderer_tex_view(int);
             static unsigned char bits[256 * 256];
-            int n = pc_renderer_tex_view(0).image
-                      ? pc_button_prompts_mask(pc_renderer_tex_view(0), 12, 223u << 6 | 944 / 16, m[0], m[1], m[2], m[3], m[4],
+            pc_tex_view view = pc_renderer_tex_view(0);
+            int n = pc_tex_view_valid(view)
+                      ? pc_button_prompts_mask(view, 12, 223u << 6 | 944 / 16, m[0], m[1], m[2], m[3], m[4],
                             m[5], bits)
                       : 0;
             int w = n ? (m[2] - m[0] + 1) * m[4] : 0, h = w ? n / w : 0;
@@ -3261,7 +3263,7 @@ static void handle_method(int fd, const char* request)
 
         if (params && string_value(member(params, "redraw"), path, sizeof path)) {
             extern int pc_hw_redraw(int area[4]);
-            if (pc_hw_redraw(area) || !pc_hw_dump || pc_hw_dump(path, 1)) {
+            if (pc_hw_redraw(area) || !pc_hw_dump || pc_hw_dump(path, PC_HW_DUMP_REPLAY, NULL)) {
                 fail(fd, id, -32000, "nothing recorded to redraw");
                 return;
             }
@@ -5109,16 +5111,20 @@ static void handle_method(int fd, const char* request)
     } else if (!strcmp(method, "gpu_dump")) {
         char path[400];
         snprintf(path, sizeof path, "%s", pc_out_path("rpc-gpu.ppm"));
-        int replay = 0;
+        int replay = 0, composed = 0;
         if (params) {
             string_value(member(params, "path"), path, sizeof path);
             bool_value(member(params, "replay"), &replay);
+            bool_value(member(params, "composed"), &composed);
         }
-        if (!pc_hw_dump || pc_hw_dump(path, replay)) {
+        const pc_hw_dump_target target = composed ? PC_HW_DUMP_COMPOSED : replay ? PC_HW_DUMP_REPLAY : PC_HW_DUMP_LIVE;
+        int rect[4];
+        if (!pc_hw_dump || pc_hw_dump(path, target, rect)) {
             fail(fd, id, -32000, "hardware renderer inactive or dump failed");
             return;
         }
-        snprintf(result, sizeof result, "{\"path\":\"%s\"}", json_str(path));
+        snprintf(result, sizeof result, "{\"path\":\"%s\",\"display\":[%d,%d,%d,%d]}",
+            json_str(path), rect[0], rect[1], rect[2], rect[3]);
         reply(fd, id, result);
     } else if (!strcmp(method, "input_record")) {
         /* Input recording/replay (input_record.c, ROOD_RECORD / ROOD_REPLAY):

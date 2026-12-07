@@ -1036,7 +1036,7 @@ int pc_ui_text_classify(pc_tex_view view, unsigned tpage, unsigned clut, int u0,
     static int debug = -1;
     if (debug < 0)
         debug = getenv("ROOD_UI_DEBUG") ? atoi(getenv("ROOD_UI_DEBUG")) : 0;
-    if (pc_ui_text != PC_UI_TEXT_FONT || !view.image)
+    if (pc_ui_text != PC_UI_TEXT_FONT || !pc_tex_view_valid(view))
         return 0;
     if (!identify(tpage, clut, u0, v0, u1, v1, &g)) {
         int found[MAX_REGION_LABELS];
@@ -1621,7 +1621,7 @@ void pc_ui_text_call_copy(const void* from, const void* to)
 int pc_ui_text_piece(pc_tex_view view, unsigned tpage, unsigned clut, int u, int v, int w, int h)
 {
     glyph_info g;
-    if (!view.image || w != 12 || h < 1 || h > 12 || !identify(tpage, clut, u, v, u + w - 1, v + h - 1, &g))
+    if (!pc_tex_view_valid(view) || w != 12 || h < 1 || h > 12 || !identify(tpage, clut, u, v, u + w - 1, v + h - 1, &g))
         return 0;
     if ((g.style != PC_UI_TEXT_DIALOGUE && g.style != PC_UI_TEXT_MENU) || u != g.box_u)
         return 0;
@@ -2562,7 +2562,7 @@ static int status_layout(pc_tex_view view, status_string* s)
 int pc_ui_text_status_quad(pc_tex_view view, const void* command, int u, int v, int w, int h, unsigned tpage,
     unsigned clut, pc_ui_text_quad* quad)
 {
-    if (pc_ui_text != PC_UI_TEXT_FONT || !view.image || !command || h != 10)
+    if (pc_ui_text != PC_UI_TEXT_FONT || !pc_tex_view_valid(view) || !command || h != 10)
         return 0;
     unsigned now = call_now();
     for (int k = 1; k <= STATUS_STRINGS; k++) {
@@ -2655,7 +2655,7 @@ int pc_ui_text_word_quad(pc_tex_view view, const void* command, int u, int v, in
     unsigned clut, pc_ui_text_quad* quad)
 {
     glyph_info g;
-    if (pc_ui_text != PC_UI_TEXT_FONT || pc_ui_text_info_words < 0.5f || !view.image || !command || h != 10
+    if (pc_ui_text != PC_UI_TEXT_FONT || pc_ui_text_info_words < 0.5f || !pc_tex_view_valid(view) || !command || h != 10
         || !identify(tpage, clut, u, v, u + w - 1, v + h - 1, &g) || g.style != PC_UI_TEXT_INFO || g.symbol)
         return 0;
     static status_string found;

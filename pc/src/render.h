@@ -206,6 +206,13 @@ uint32_t render_list_begin(const render_camera* camera, const render_rules* rule
 /* The camera list `id` was begun with (the camera its frame is drawn with);
  * 0 when the list is gone. */
 int render_list_camera(uint32_t list, render_camera* out);
+/* Candidates for a held room, in room group order. The live draw list
+ * still carries the game-camera selection and its per-group fades. */
+void render_list_room_candidate(uint32_t list, unsigned group, unsigned flags,
+    const render_instance* instance);
+void render_list_shadow_candidate(uint32_t list, render_mesh mesh,
+    const render_transform* transform, int actor);
+
 void render_list_add(uint32_t list, const render_instance* instance);
 /* Vertex colour adjustment for the whole list (vs_render_tintRoomGeometryPrimitives on the room
  * packets): fade toward each colour's luminance by fade/4096, then add the

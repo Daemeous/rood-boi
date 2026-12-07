@@ -7,6 +7,7 @@
 #include "view.h"
 #include "hud/hud.h"
 #include "hud/ui_damage.h"
+#include "render_thread.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,7 +20,7 @@
 extern "C" {
 extern int pc_gl_filter, pc_gl_aspect, pc_hw_perspective, pc_hw_subpixel,
     pc_hw_interpolate, pc_hw_texture_filter, pc_hw_scale, pc_hw_scale_setting, pc_hw_scale_hold, pc_interp_skeleton, pc_interp_holds, pc_interp_uv,
-    pc_present_rate, pc_present_pacing, pc_render_thread;
+    pc_present_rate, pc_present_pacing;
 int pc_hw_set_scale(int scale);
 extern int pc_gi_enabled, pc_rt_shadows, pc_baked_shadows, pc_shadow_samples, pc_gi_bounces, pc_gi_rays,
     pc_fog_steps, pc_gi_denoise, pc_baked_estimate, pc_glow_shadows;
@@ -236,6 +237,9 @@ float pc_load_screen_delay = 0.5f;
 /* load_frames N (default 2): the load queue's latency in vsyncs (main.c: from a file's being first in line to its being Loaded; 2 is the original
  * queue, 0 loads at the request). The game's waits for loads, and so what moves when, follow it. */
 extern "C" int pc_load_frames = 2;
+extern "C" {
+bool pc_disc_log_reads = false;
+}
 /* movie_filter 0 | 1 (T21 M4): how the presenters sample the intro movie's 320x224 picture: 0 nearest (the original's hard pixels, the default),
  * 1 bilinear. */
 extern "C" int pc_movie_filter = 0;
@@ -418,6 +422,7 @@ const Entry entries[] = {
     I("internal_resolution_hold", pc_hw_scale_hold), /* presents a lower need must hold before the targets shrink */
     I("filter", pc_gl_filter),
     I("movie_filter", pc_movie_filter),
+    B("disc_log_reads", pc_disc_log_reads),
     I("aspect", pc_gl_aspect),
     I("view_square", pc_view_square), /* 1: the internal resolution also meets the picture's width (square pixels at any shape); 0: the height alone */
     F("view_aspect_min", pc_view_aspect_min), /* the picture is never narrower than this shape (4:3 or more; bars below it) */
@@ -1008,6 +1013,13 @@ int apply_line(const char* line, int* scale, bool now)
         return 1;
     if (pc_emissive_view_setting(key, rest)) /* editor tools: the emissive texture view's look */
         return 1;
+    if (!strcmp(key, "render_thread")) {
+        char* end;
+        long mode = strtol(rest, &end, 10);
+        if (end != rest && mode >= 0 && mode <= 2)
+            pc_rt_set_mode((int)mode);
+        return 1;
+    }
     if (!strcmp(key, "qol_skip_charging")) { /* 0 off, else skip (older settings: 1 fast, 2 skip) */
         char* end;
         long v = strtol(rest, &end, 10);

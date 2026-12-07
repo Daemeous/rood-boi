@@ -125,12 +125,24 @@ int pc_actor_pose_state(const void* object, pc_nm_actor_pose* state)
  * (a locked bone), and the world offset the draw is placed at (scratch->offset, whole units). The chain's translations, which the
  * game truncates to whole units at every link, are recomposed from this in float (actor_native.c). 0 when `object` is not an actor's
  * record or `model` is not the model of its draw. */
-typedef struct { /* an armature record by what the chain reads of it (3A1A0.h _armature_t) */
+/* C's view of the on-disc armature record. The game and Zig keep the shared _armature_t layout. */
+typedef struct {
     int length;
-    u_char parent, parent_pad[3];
-    int kind;
-    u_char lock, lock_pad[3];
+    u_char parentIndex;
+    u_char reserved5;
+    u_char tag;
+    u_char limbIds;
+    u_char auxiliaryTag;
+    u_char reserved9;
+    u_short jointInitValue;
+    u_char poseLockSlot;
+    u_char reserved[3];
 } bone_link;
+_Static_assert(sizeof(bone_link) == sizeof(_armature_t), "armature stride");
+_Static_assert(__builtin_offsetof(bone_link, length) == __builtin_offsetof(_armature_t, unk0), "armature length");
+_Static_assert(__builtin_offsetof(bone_link, parentIndex) == __builtin_offsetof(_armature_t, unk4), "armature parent");
+_Static_assert(__builtin_offsetof(bone_link, auxiliaryTag) == __builtin_offsetof(_armature_t, unk8), "armature tag");
+_Static_assert(__builtin_offsetof(bone_link, poseLockSlot) == __builtin_offsetof(_armature_t, unkC), "armature pose lock");
 
 extern int pc_actor_subunit_offset(int index, int x, int y, int z, float out[3]); /* analog_move.c */
 /* The fraction of a unit each actor's body was last drawn past the game's offset, and the position it was for, is kept by analog_move.c (this
@@ -183,14 +195,14 @@ int pc_actor_bone_links(const void* object, const void* model, int bones, int* p
         actorTransformScratch* scratch = VS_XFORM(actorTransformScratch);
         if (!model || (const void*)scratch->model != model || bones < 1 || bones > 42)
             return 0;
-        const bone_link* m = (const bone_link*)((const char*)model + sizeof(vs_actors_ShpModel));
+        const bone_link* armatures = (const bone_link*)scratch->model->armatures;
         for (int i = 0; i < bones; i++) {
-            int p = i ? m[i].parent : 0;
+            int p = i ? armatures[i].parentIndex : 0;
             if (i && (p < 0 || p >= i))
                 return 0;
             parent[i] = p;
-            length[i] = i ? (short)-(int)(u_short)m[p].length : 0; /* (the chain's (-length, 0, 0) is an SVECTOR: a short) */
-            locked[i] = i && m[i].lock != 0;
+            length[i] = i ? (short)-(int)(u_short)armatures[p].length : 0; /* (the chain's (-length, 0, 0) is an SVECTOR: a short) */
+            locked[i] = i && armatures[i].poseLockSlot != 0;
         }
         offset[0] = scratch->offset.vx, offset[1] = scratch->offset.vy, offset[2] = scratch->offset.vz;
         pc_actor_subunit_offset(slot, ACTOR_BODY(actor).position.vx, ACTOR_BODY(actor).position.vy, ACTOR_BODY(actor).position.vz, fraction);
@@ -270,12 +282,13 @@ int pc_weapon_pose_state(const void* weapon, pc_nm_weapon_pose* pose)
         if (!w || (const void*)w != weapon || !w->offsets)
             continue;
         const vs_actors_ShpModel* model = (const vs_actors_ShpModel*)w->offsets;
+        const bone_link* armatures = (const bone_link*)model->armatures;
         pose->bones = w->nBones > PC_NM_WEAPON_BONES ? PC_NM_WEAPON_BONES : w->nBones;
         pose->scale = w->scale;
         for (int i = 0; i < pose->bones; i++) {
-            int parent = model->armatures[i].unk4;
+            int parent = armatures[i].parentIndex;
             pose->parent[i] = parent;
-            pose->parent_length[i] = i ? (short)model->armatures[parent].unk0 : 0;
+            pose->parent_length[i] = i ? (short)armatures[parent].length : 0;
             for (int k = 0; k < 3; k++)
                 pose->turns[i][k] = ((const short*)w->unkBoneInfo[i])[k];
         }
@@ -382,15 +395,16 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     actor->bones[0] = scratch->matrix;
     scratch->translation.vx = scratch->translation.vy = 0;
 
+    const bone_link* armatures = (const bone_link*)scratch->model->armatures;
     for (i = 1; i < ACTOR_BODY(actor).nBones; ++i) {
-        value = scratch->model->armatures[i].unkC;
+        value = armatures[i].poseLockSlot;
         if (value != 0) {
             vs_actors_applyLockedBoneTransform(actor, parent, i, value);
         } else {
-            parentBone = scratch->model->armatures[i].unk4;
+            parentBone = armatures[i].parentIndex;
             scratch->parent = &actor->bones[parentBone];
             view = vs_gte_view_of(scratch->parent, VS_GTE_NO_SCREEN);
-            length = (u_short)scratch->model->armatures[parentBone].unk0;
+            length = (u_short)armatures[parentBone].length;
             scratch->translation.vy = 0;
             scratch->translation.vz = 0;
             scratch->translation.vx = -length;
@@ -398,7 +412,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
             scratch->rotation.vx = actor->blendPose.turns[i].vx >> 1;
             scratch->rotation.vy = actor->blendPose.turns[i].vy >> 1;
             scratch->rotation.vz = actor->blendPose.turns[i].vz >> 1;
-            value = (i + scratch->model->armatures)->unk8;
+            value = armatures[i].auxiliaryTag;
 
             switch (value) {
             case 0:

@@ -516,8 +516,43 @@ extern int pc_present_fades_on(void) __attribute__((weak));
 extern int pc_ui_bubbles __attribute__((weak)); /* ui_bubbles.c: 1 vector (the bubbles' frames redrawn from the tick's geometry) */
 extern int pc_bubble_presentable(int) __attribute__((weak));
 /* A kind's own switch (settings interp_ui_hud, interp_ui_menus, interp_ui_text, interp_ui_fades, under the master interp_ui that pc_present_phases reads). */
+extern int pc_dialogue_present_on(void) __attribute__((weak));
+extern void pc_dialogue_retarget(int, int, int, int) __attribute__((weak));
+extern int pc_frame_ui_add_ordered(const pc_ui_record*, int, int) __attribute__((weak));
+
+static int publish_menu_hand(const pc_hud_fields* f, const pc_hud_classic_cmd* cmd, int count)
+{
+    if (!pc_frame_ui_add_ordered || !&pc_hw_active || !pc_hw_active
+        || !pc_present_menus_on || !pc_present_menus_on()
+        || pc_classic_parity_on() || pc_classic_capturing()
+        || (pc_photo_hide_hud && pc_photo_hide_hud()))
+        return 0;
+    if (count != 1 || cmd->type != PC_HUD_CMD_SPRITE || cmd->align || !cmd->font || cmd->alpha < 0.99f)
+        return 0;
+    int anchor = pc_hud_classic_anchor ? pc_hud_classic_anchor() : f->anchor;
+    if (cmd->edge == PC_HUD_ANCHOR_LEFT || cmd->edge == PC_HUD_ANCHOR_RIGHT)
+        anchor = cmd->edge;
+    const pc_ui_record record = {
+        .kind = PC_UI_MENU_HAND,
+        .hand = {
+            .screen = vs_battle_menuState.currentMenu,
+            .layer = slot_offset(f->kind, cmd->layer),
+            .anchor = anchor < 0 ? f->anchor : anchor,
+            .sprite = {
+                .x = cmd->x, .y = cmd->y, .w = cmd->w, .h = cmd->h,
+                .u = cmd->c, .v = cmd->d, .tex_w = cmd->w, .tex_h = cmd->h,
+                .tpage = cmd->a, .clut = cmd->b, .bgr = cmd->color & 0xffffff,
+            },
+        },
+    };
+    return pc_frame_ui_add_ordered(&record, shown_first, shown_end);
+}
+
 static int phase_kind_on(int kind)
 {
+    if ((kind == PC_HUD_TEXT_FRAME || kind == PC_HUD_TEXT_BAND || kind == PC_HUD_BOX_TEXT)
+        && pc_dialogue_present_on && pc_dialogue_present_on())
+        return 0;
     if (kind == PC_HUD_DAMAGE)
         return 0;
     if (kind == PC_HUD_MAP_ROOMS || kind == PC_HUD_MINIMAP) /* (the map's own switch: interp_ui_map; the area map in the field's corner is the map too) */
@@ -665,8 +700,12 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
         shown_first = pc_frame_count();
         classic_packets(cmds, count, f->anchor, kind, 0);
         shown_end = pc_frame_count();
+        if ((kind == PC_HUD_TEXT_FRAME || kind == PC_HUD_TEXT_BAND || kind == PC_HUD_BOX_TEXT)
+            && pc_dialogue_retarget)
+            pc_dialogue_retarget(items_first, items_end, shown_first, shown_end);
         const int published = kind != PC_HUD_DAMAGE && pc_hud_classic_native_present && pc_hud_classic_native_present(kind)
-            && publish_native_ui(f, shown_first, shown_end);
+            && (kind == PC_HUD_MENU_CURSOR ? publish_menu_hand(f, cmds, count)
+                                           : publish_native_ui(f, shown_first, shown_end));
         if (!published && !native_cmd)
             classic_phases(kind, f->anchor, f->box_id);
     } else

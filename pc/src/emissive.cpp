@@ -210,7 +210,7 @@ uint16_t texel(unsigned u, unsigned v, unsigned tpage, unsigned clut, unsigned* 
 {
     pc_tex_view view = emissive_view();
     u &= 255, v &= 255;
-    if (!view.image) {
+    if (!pc_tex_view_valid(view)) {
         if (index)
             *index = 0;
         return 0;
@@ -259,7 +259,7 @@ std::string content_key(unsigned tpage, unsigned clut, int u0, int v0, int u1, i
     Md5 m;
     std::vector<uint16_t> indices;
     int width = u1 - u0 + 1, height = v1 - v0 + 1;
-    if (width > 0 && height > 0 && view.image) {
+    if (width > 0 && height > 0 && pc_tex_view_valid(view)) {
         indices.resize((size_t)width * (size_t)height);
         indices.resize(pc_tex_box_indices(view, &s, indices.data(), indices.size()));
     }
@@ -295,7 +295,7 @@ std::string clut_key(unsigned tpage, unsigned clut)
     if (view.versions && s.palette.version && memo_get(at, s, true, &cached))
         return cached;
     uint16_t colours[256] = {};
-    if (view.image)
+    if (pc_tex_view_valid(view))
         pc_tex_palette_colours(view, &s, colours, 256); /* (without an image the entries read as zero, as vram_at did) */
     int n = depth == 0 ? 16 : 256;
     Md5 m;
@@ -318,7 +318,7 @@ int palette_extent(unsigned tpage, unsigned clut, const uint8_t box[4])
     if (((tpage >> 7) & 3) != 1)
         return 0;
     pc_tex_view view = emissive_view();
-    if (!view.image)
+    if (!pc_tex_view_valid(view))
         return 0;
     int b[4] = { box[0], box[1], box[2], box[3] };
     pc_tex_sampling s = sampling_of(view, tpage, clut, b);
@@ -347,7 +347,7 @@ std::string object_palette_key(unsigned tpage, unsigned clut, int extent)
     if (view.versions && s.palette.version && memo_get(at, s, true, &cached))
         return cached;
     uint16_t colours[256] = {};
-    if (view.image)
+    if (pc_tex_view_valid(view))
         pc_tex_palette_colours(view, &s, colours, 256);
     Md5 m;
     for (int i = 0; i < extent; i++) {
@@ -1516,7 +1516,7 @@ static std::vector<uint16_t> use_clut(const Use& u)
     std::vector<uint16_t> out;
     pc_tex_view view = emissive_view();
     int depth = (int)((u.page >> 7) & 3);
-    if (!view.image || depth >= 2)
+    if (!pc_tex_view_valid(view) || depth >= 2)
         return out;
     int box[4] = { u.box[0], u.box[1], u.box[2], u.box[3] };
     pc_tex_sampling sampling = sampling_of(view, u.page, u.clut, box);
@@ -1528,7 +1528,7 @@ static std::vector<uint16_t> use_clut(const Use& u)
 static void remember_vram(Use& u)
 {
     pc_tex_view view = emissive_view();
-    u.has_seen = view.image && view.versions;
+    u.has_seen = pc_tex_view_valid(view) && view.versions;
     if (u.has_seen) {
         int box[4] = { u.box[0], u.box[1], u.box[2], u.box[3] };
         u.seen = sampling_of(view, u.page, u.clut, box);
@@ -1547,7 +1547,7 @@ static void remember_clut(Use& u)
 static bool texels_unchanged(const Use& u)
 {
     pc_tex_view view = emissive_view();
-    return u.has_seen && view.image && view.versions && pc_tex_box_current(view.versions, &u.seen);
+    return u.has_seen && pc_tex_view_valid(view) && view.versions && pc_tex_box_current(view.versions, &u.seen);
 }
 static bool vram_unchanged(const Use& u)
 {
@@ -1818,7 +1818,7 @@ std::vector<uint16_t> clut_colours(unsigned tpage, unsigned clut)
     std::vector<uint16_t> out;
     int depth = (int)((tpage >> 7) & 3);
     pc_tex_view view = emissive_view();
-    if (depth >= 2 || !view.image)
+    if (depth >= 2 || !pc_tex_view_valid(view))
         return out;
     out.resize(depth == 0 ? 16 : 256);
     pc_tex_clut(view, clut, depth != 0, out.data());
@@ -2801,8 +2801,8 @@ static void publish(int r0, int r1)
         pc_tex_view view = emissive_view();
         /* (the copy and its versions only when a write has happened since the last one: the epoch counts them all) */
         bool same = view.versions && pub.has_versions && pub.versions.epoch == view.versions->epoch;
-        if (view.image && !same)
-            memcpy(pub.vram.data(), view.image, 1024 * 512 * sizeof(uint16_t));
+        if (pc_tex_view_valid(view) && !same)
+            pc_tex_read(view, 0, 0, 1024, 512, pub.vram.data());
         pub.has_versions = view.versions != nullptr;
         if (view.versions && !same)
             pub.versions = *view.versions;

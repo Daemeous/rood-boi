@@ -6,6 +6,13 @@ const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 const sprite_item = common.sprite_item;
 
+const DialogueGlyph = *const fn (c_int, c_int, c_int, c_uint, c_int, c_int, c_int, c_int) callconv(.c) void;
+fn publish(code: c_uint, x: c_int, y: c_int, width: c_int, style: c_int) void {
+    if (psx.weak(DialogueGlyph, "pc_dialogue_glyph")) |glyph| {
+        glyph(@bitCast(code), v.g.vs_battle_fontBank().*, style, @bitCast(v.g._fontBrightness().*),
+            shl16(x), shl16(y), width, 0x10000);
+    }
+}
 const GlyphHook = *const fn (?*const anyopaque, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
 const ClassicCharHook = *const fn (c_int, c_int, c_int) callconv(.c) void;
 const ClassicMutedHook = *const fn () callconv(.c) c_int;
@@ -31,7 +38,9 @@ fn pcTextChar(commands: ?*const anyopaque, count: c_int, glyph: c_int, x: c_int,
 pub fn printVariableWidthFontChar(glyph_id: c_uint, x: c_int, y: c_int, ot: [*c]c_uint) callconv(.c) c_int {
     // PC_CLASSIC (classic_hook.h): the glyph recorded as it is set.
     if (psx.weak(ClassicCharHook, "pc_classic_text_char")) |hook| hook(@bitCast(glyph_id), x, y);
+    const style: c_int = v.g.D_800F4CB8().*;
     if (glyph_id == 143) {
+        publish(glyph_id, x, y, 6, style);
         pcTextChar(null, 0, -1, x, y, 6);
         return x +% 6;
     }
@@ -41,7 +50,7 @@ pub fn printVariableWidthFontChar(glyph_id: c_uint, x: c_int, y: c_int, ot: [*c]
     const xy: c_uint = (@as(c_uint, @bitCast(x)) & 0xFFFF) | (@as(c_uint, @bitCast(y)) << 16);
     const glyphRow: c_int = psx.conv(c_int, glyphId / 21);
     const glyphCol: c_uint = glyphId % 21;
-    const fontBits: c_uint = ((((@as(c_uint, v.g.D_800F4CB8().*) *% 0x10) +% 0x340) >> 4) & 0x3F) | 0x3780;
+    const fontBits: c_uint = ((((@as(c_uint, @intCast(style)) *% 0x10) +% 0x340) >> 4) & 0x3F) | 0x3780;
     const sprite = sprite_item.sprite(psx.at(ot, 3), v.g._fontBrightness().*, @bitCast(xy), 0xC000C, @bitCast(@as(c_uint, 0xE100002D)), @bitCast((glyphCol *% 0xC) |
         @as(c_uint, @bitCast(glyphRow *% 0xC00)) |
         (fontBits << 16)));
@@ -51,5 +60,6 @@ pub fn printVariableWidthFontChar(glyph_id: c_uint, x: c_int, y: c_int, ot: [*c]
     var commands = [1]?*anyopaque{@constCast(sprite_item.command(sprite))};
     pcTextChar(@ptrCast(&commands), 1, psx.conv(c_int, glyphId), x, y, width);
 
+    publish(glyph_id, x, y, width, style);
     return x +% width;
 }

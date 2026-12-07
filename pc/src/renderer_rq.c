@@ -12,20 +12,18 @@ extern void pc_hw_resync(const uint16_t*, const uint8_t*) __attribute__((weak));
 extern int pc_hw_texmem_view(uint16_t*) __attribute__((weak));
 extern int pc_hw_texmem_feed(const uint16_t*) __attribute__((weak));
 extern int pc_hw_texmem_read(int, int, int, int, uint16_t*) __attribute__((weak));
-extern void pc_hw_capture_read(int, int, int, int, int) __attribute__((weak));
-extern void pc_hw_readback_into(pc_rq_readback* reply); /* gpu_hw.c: where the next read-backs put their pixels (NULL: the game's array) */
+extern void pc_hw_capture_target(int, int, int, int, pc_target_capture, pc_rq_readback*) __attribute__((weak));
 
 void pc_rq_run(pc_rq* rq)
 {
     rq->result = 0;
     switch (rq->kind) {
     case PC_RQ_CAPTURE:
-        if (rq->out)
-            memset(rq->out, 0, rq->out_bytes), pc_hw_readback_into(rq->out);
-        if (pc_hw_capture_read)
-            pc_hw_capture_read(rq->arg[0], rq->arg[1], rq->arg[2], rq->arg[3], rq->arg[4]);
-        if (rq->out)
-            pc_hw_readback_into(NULL);
+        if (rq->out) {
+            memset(rq->out, 0, rq->out_bytes);
+            if (pc_hw_capture_target)
+                pc_hw_capture_target(rq->arg[0], rq->arg[1], rq->arg[2], rq->arg[3], rq->arg[4], rq->out);
+        }
         break;
     case PC_RQ_DRAIN:
         if (pc_hw_drain)

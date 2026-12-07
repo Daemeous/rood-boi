@@ -106,7 +106,7 @@ static uint32_t edge_generation; /* 2D polygon edges of this ordering table (pc_
 #define MAX_VERTICES 65536
 
 int pc_hw_active;
-int pc_hw_store; /* the null renderer: no GPU, but the renderer's VRAM (the provider's layers and the image beside them) takes every write, so the game has one owner of the texture memory in every mode */
+int pc_hw_store; /* the null renderer: no GPU, but the provider's texture store takes every write, so the game has one owner of the texture memory in every mode */
 int pc_hw_scale = 1;
 /* Frames left unpresented (battle charging's skip, charge_skip.c): each
  * still ends as at a present (pc_hw_skip_present). pc_hw_history_cut counts
@@ -791,54 +791,44 @@ static uint32_t own_bands[16];
 static void own_apply(void);
 /* The renderer's VRAM (T5 S2): the texture memory, the one image of it: what the stream's commands (upload, fill, copy: each applied at its event) and the read-backs have made, and
  * nothing else. The sampled copy, the UI text and upscale lookups and the replays' undo read this array; the game keeps no image of its own. */
-static uint16_t rvram[1024 * 512];
 /* The command-menu dim transforms room CLUT slots 0 through 2. Record their
  * channel sums for replay, excluding unrelated actor and effect palettes in
  * the same upload. */
 static float palette_sum[3];
 static int upload_mode, room_dim_upload;
+static pc_tex_versions texture_versions;
+static pc_tex_view renderer_view(void)
+{
+    pc_tex_view view = { NULL, &texture_versions };
+    return view;
+}
 static void palette_measure(int x, int y, int w, int h)
 {
     if (x + w <= 768 || x >= 1024 || y + h <= 224 || y >= 227)
         return;
     unsigned long long sum[3] = { 0, 0, 0 };
-    for (int row = 224; row < 227; row++)
-        for (int col = 768; col < 1024; col++) {
-            unsigned v = rvram[(size_t)row * 1024 + (size_t)col];
+    pc_tex_view view = renderer_view();
+    for (unsigned row = 224; row < 227; row++) {
+        uint16_t colours[256];
+        pc_tex_clut(view, (row << 6) | (768 / 16), 1, colours);
+        for (int col = 0; col < 256; col++) {
+            unsigned v = colours[col];
             sum[0] += v & 31, sum[1] += v >> 5 & 31, sum[2] += v >> 10 & 31;
         }
+    }
     for (int c = 0; c < 3; c++)
         palette_sum[c] = (float)sum[c];
 }
-static pc_tex_versions rvram_versions; /* what changed where, per 64 x 16 cell (tex_provider.h): the renderer's copy's handles' versions */
-/* The renderer's VRAM with its versions (the native-VRAM comparison has none: nothing is cached on versions then). */
-static pc_tex_view renderer_view(void)
+/* Export an immutable copy to readers on the game thread. */
+void pc_hw_texture_snapshot_now(uint16_t* dst, pc_tex_versions* versions)
 {
-    pc_tex_view view = { rvram, &rvram_versions };
-    return view;
+    pc_tex_read(renderer_view(), 0, 0, 1024, 512, dst);
+    *versions = texture_versions;
 }
-/* The renderer's copy with its versions, for the provider's readers on the renderer's thread. */
-pc_tex_view pc_hw_tex_view_now(void) { pc_tex_view view = { rvram, &rvram_versions }; return view; }
-const uint16_t* pc_hw_renderer_vram_now(void) { PC_HW_METER(renderer_vram); return rvram; }
-/* A copy of the renderer's VRAM for the game thread's readers (hw_calls.c pc_hw_renderer_vram: it runs as a request, after the records the caller made). */
-void pc_hw_vram_copy_now(uint16_t* dst, pc_tex_versions* versions)
-{
-    memcpy(dst, rvram, sizeof rvram);
-    *versions = rvram_versions;
-}
-static uint32_t tiles_for(int x0, int y0, int x1, int y1);
-/* emissive.cpp's VRAM (T1 R4d): the renderer's copy, current (the commands pending are applied), not a hook the walk counts. */
-pc_tex_view pc_hw_emissive_tex_view_now(void)
-{
-    pc_tex_view view = { rvram, &rvram_versions };
-    return view;
-}
-/* The renderer's VRAM takes the rectangle (x, y, w, h) (wrapping at the edges as the hardware does): from `pixels`, the rectangle's
- * rows in order as the game wrote them when the event happened (the records carry them: nothing here reads the game's
- * memory), or, with NULL, from the renderer's own VRAM as it is (the target made from it again). */
-#define RVRAM_CURRENT ((const uint16_t*)1) /* (rvram_put: the renderer's copy has the rectangle already) */
-/* The renderer's scratch for a write's rows (one buffer, kept: a copy or a re-fed rectangle of the replay is not allocated for each time). */
-static uint16_t* rvram_scratch(size_t halfwords)
+
+pc_tex_view pc_hw_emissive_tex_view_now(void) { return renderer_view(); }
+
+static uint16_t* texture_copy_scratch(size_t halfwords)
 {
     static uint16_t* buf;
     static size_t cap;
@@ -851,97 +841,35 @@ static uint16_t* rvram_scratch(size_t halfwords)
     }
     return buf;
 }
-/* Whether the words of a rectangle that lies in the image (no wrapping) are the ones `pixels` holds (rows in order, w each). */
-static int rvram_same(int x, int y, int w, int h, const uint16_t* pixels)
+
+static int texture_rect_matches(int x, int y, int w, int h, const uint16_t* pixels)
 {
-    for (int row = 0; row < h; row++)
-        if (memcmp(rvram + (size_t)(y + row) * 1024 + x, pixels + (size_t)row * w, (size_t)w * sizeof *rvram))
+    uint16_t words[1024];
+    for (int row = 0; row < h; row++) {
+        pc_tex_read(renderer_view(), x, y + row, w, 1, words);
+        if (memcmp(words, pixels + (size_t)row * w, (size_t)w * sizeof *words))
             return 0;
+    }
     return 1;
 }
-static int resync_whole; /* pc_hw_resync's whole-image upload: the provider's store is rebuilt from the image's cells (pc_tex_feed_cells), not fed as one upload */
-static void rvram_put(int x, int y, int w, int h, const uint16_t* pixels)
+
+static void texture_put(int x, int y, int w, int h, const uint16_t* pixels)
 {
-    static int check = -1, feed; /* ROOD_TEX_CHECK: what a write made from its pixels is compared with the image it then decodes to; ROOD_TEX_FEED=0: every write is plain (the layers read the image) */
-    if (check < 0) {
-        const char* env = getenv("ROOD_TEX_CHECK");
-        check = env && *env && *env != '0';
-        env = getenv("ROOD_TEX_FEED");
-        feed = !(env && *env == '0');
-    }
-    if (!pixels)
-        pixels = RVRAM_CURRENT; /* (no pixels: the renderer's own VRAM is the source, as it is) */
-    /* A write with its pixels in hand (an upload, a fill, a read-back of the target) makes the layers and palettes read from its rectangle from them: not decoded from the image again. */
-    int fed = feed && pixels && pixels != RVRAM_CURRENT;
-    if (pixels == RVRAM_CURRENT && feed && resync_whole && x == 0 && y == 0 && w == 1024 && h == 512)
-        return; /* (a resync from the renderer's own image: the layers equal it already, so no band or palette is written, no version moves, and what is cached from them stays valid) */
-    if (pixels == RVRAM_CURRENT) { /* (a wrapping copy's non-wrapping part, whose copy the renderer's own array has done: its words are read from there) */
-        uint16_t* now = feed && x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512 ? rvram_scratch((size_t)w * (size_t)h) : NULL;
-        if (now) {
-            for (int row = 0; row < h; row++)
-                memcpy(now + (size_t)row * w, rvram + (size_t)(y + row) * 1024 + x, (size_t)w * sizeof *now);
-            pc_tex_uploaded(&rvram_versions, x, y, w, h, now);
-        } else
-            pc_tex_written_as(&rvram_versions, x, y, w, h, PC_TEX_BY_RESYNC);
+    if (!pixels || w <= 0 || h <= 0 || w > 1024 || h > 512)
         return;
-    }
-    fed = feed && w > 0 && h > 0 && w <= 1024 && h <= 512;
-    if (fed && !resync_whole && x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512 && rvram_same(x, y, w, h, pixels))
-        return; /* (the words the image holds already: the layers equal them, nothing is written and no version moves; a replayed frame writes mostly what it wrote before) */
-    if (fed && resync_whole && x == 0 && y == 0 && w == 1024 && h == 512)
-        pc_tex_feed_cells_over(&rvram_versions, pixels, rvram); /* (rvram is the image the layers equal: only the cells that differ are fed) */
-    else if (fed)
-        pc_tex_uploaded(&rvram_versions, x, y, w, h, pixels);
-    else
-        pc_tex_written_as(&rvram_versions, x, y, w, h, PC_TEX_BY_UNFED);
-    if (x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512) {
-        for (int row = 0; row < h; row++)
-            memcpy(rvram + (size_t)(y + row) * 1024 + x, pixels + (size_t)row * w, (size_t)w * sizeof *rvram);
-        if (check && fed)
-            pc_tex_feed_verify(renderer_view());
+    if (x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512 && texture_rect_matches(x, y, w, h, pixels))
         return;
-    }
-    for (int row = 0; row < h; row++)
-        for (int col = 0; col < w; col++) {
-            size_t i = (size_t)((y + row) & 511) * 1024 + (size_t)((x + col) & 1023);
-            rvram[i] = pixels[(size_t)row * w + col];
-        }
-    if (check && fed)
-        pc_tex_feed_verify(renderer_view());
+    pc_tex_uploaded(&texture_versions, x, y, w, h, pixels);
 }
-/* The stream's copy event applied to the renderer's own VRAM (T5-3): the game's loop on the renderer's array, 16 pixels read before
- * they are written, rows top to bottom, wrapping at the edges, the destination's mask bit kept when mask_check and set when mask_set.
- * It carries no pixels: the copy's source is in the renderer's VRAM as the stream and the raster posts made it. */
-static void rvram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check)
+
+/* The copy sees its own earlier writes, in rows of 16-word blocks. */
+static void texture_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check)
 {
-    static int feed_copies = -1, check_copies;
-    if (feed_copies < 0) {
-        const char* env = getenv("ROOD_TEX_FEED");
-        feed_copies = !(env && *env == '0');
-        env = getenv("ROOD_TEX_CHECK");
-        check_copies = env && *env && *env != '0';
-    }
-    if (!feed_copies || w <= 0 || h <= 0 || w > 1024 || h > 512) { /* (the layers read the image: the loop on the image itself) */
-        pc_tex_written_as(&rvram_versions, dx, dy, w, h, PC_TEX_BY_COPY);
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x += 16) {
-                uint16_t block[16];
-                int count = w - x < 16 ? w - x : 16;
-                for (int j = 0; j < count; j++)
-                    block[j] = rvram[(size_t)((sy + y) & 511) * 1024 + (size_t)((sx + x + j) & 1023)];
-                for (int j = 0; j < count; j++) {
-                    uint16_t* dst = &rvram[(size_t)((dy + y) & 511) * 1024 + (size_t)((dx + x + j) & 1023)];
-                    if (!mask_check || !(*dst & 0x8000))
-                        *dst = (uint16_t)(block[j] | (mask_set ? 0x8000 : 0));
-                }
-            }
+    if (w <= 0 || h <= 0 || w > 1024 || h > 512)
         return;
-    }
-    /* The words come from the provider's 16-bit layers (mask bit included), not from the image: `now` holds the destination's words (as they were, then as the copy
-     * leaves them); a source word that lies in the destination is read from there (the others from `src`, the source as it was), so a copy that overlaps itself sees the rows it has written as the loop above does. */
-    pc_tex_view view = { rvram, &rvram_versions };
-    uint16_t* now = rvram_scratch((size_t)w * (size_t)h * 2);
-    uint16_t* src = now + (size_t)w * (size_t)h; /* the source rectangle as it was before the copy */
+    pc_tex_view view = renderer_view();
+    uint16_t* now = texture_copy_scratch((size_t)w * (size_t)h * 2);
+    uint16_t* src = now + (size_t)w * (size_t)h;
     pc_tex_read(view, dx, dy, w, h, now);
     pc_tex_read(view, sx, sy, w, h, src);
     for (int y = 0; y < h; y++)
@@ -949,11 +877,8 @@ static void rvram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_se
             uint16_t block[16];
             int count = w - x < 16 ? w - x : 16;
             for (int j = 0; j < count; j++) {
-                int px = (sx + x + j) & 1023, py = (sy + y) & 511, rx = (px - dx) & 1023, ry = (py - dy) & 511;
-                if (rx < w && ry < h)
-                    block[j] = now[(size_t)ry * w + rx];
-                else
-                    block[j] = src[(size_t)y * w + x + j];
+                int rx = (sx + x + j - dx) & 1023, ry = (sy + y - dy) & 511;
+                block[j] = rx < w && ry < h ? now[(size_t)ry * w + rx] : src[(size_t)y * w + x + j];
             }
             for (int j = 0; j < count; j++) {
                 uint16_t* dst = &now[(size_t)y * w + x + j];
@@ -961,14 +886,7 @@ static void rvram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_se
                     *dst = (uint16_t)(block[j] | (mask_set ? 0x8000 : 0));
             }
         }
-    if (dx >= 0 && dy >= 0 && dx + w <= 1024 && dy + h <= 512 && rvram_same(dx, dy, w, h, now))
-        return; /* (the copy leaves the destination's words as they are: nothing is written and no version moves) */
-    pc_tex_uploaded(&rvram_versions, dx, dy, w, h, now);
-    for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
-            rvram[(size_t)((dy + y) & 511) * 1024 + (size_t)((dx + x) & 1023)] = now[(size_t)y * w + x];
-    if (check_copies)
-        pc_tex_feed_verify(renderer_view());
+    texture_put(dx, dy, w, h, now);
 }
 
 static const char* draw_vertex_source =
@@ -1241,7 +1159,7 @@ static struct {
 static GLuint ui_pass_fbo;
 static struct {
     unsigned frame, sequence;
-    int rect[4], valid;
+    int rect[4], valid, overlay;
     GLuint source;
     float time;
 } ui_image;
@@ -1319,8 +1237,7 @@ void pc_hw_init_now(void)
     const char* backend = getenv("ROOD_RENDERER");
     if (backend && !strcmp(backend, "null")) {
         /* No graphics target, even if called explicitly; the texture memory is kept all the same (no draws reach it). */
-        pc_tex_written_all(&rvram_versions);
-        pc_tex_eager(&rvram_versions, rvram);
+        pc_tex_init_store(&texture_versions);
         pc_hw_store = 1;
         return;
     }
@@ -1330,8 +1247,7 @@ void pc_hw_init_now(void)
     pc_hw_scale_setting = pc_hw_scale;
     if (setting && pc_settings_env_override)
         pc_settings_env_override("internal_resolution"); /* not saved as the user's (project_settings.cpp) */
-    pc_tex_written_all(&rvram_versions);
-    pc_tex_eager(&rvram_versions, rvram); /* the renderer's layers are filled by its writes from here on (an image that is not zero is fed whole) */
+    pc_tex_init_store(&texture_versions);
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         if (!pc_vk_hw_init(pc_hw_scale, sizeof(hw_vertex)))
@@ -1543,10 +1459,8 @@ void pc_hw_mark_drawn(const int* clip)
 { PC_HW_METER(mark_drawn);
     mark_stale_kind(clip, PC_STALE_DRAWN);
 }
-/* The sampled copy of VRAM: `bands` (dirty_bands' layout) from `vram`
- * (1024 x 512 halfwords), as one copy per run of bands in a column, all in
- * one call. */
-static void upload_bands_from(const uint16_t* vram, const uint32_t bands[16])
+/* Upload packed words from the provider, one rectangle per run of bands in a column. */
+static void upload_sampled_bands(const uint32_t bands[16])
 {
     int rects[16 * 16][4], count = 0, halfwords = 0;
     for (int c = 0; c < 16; c++)
@@ -1567,28 +1481,29 @@ static void upload_bands_from(const uint16_t* vram, const uint32_t bands[16])
     uint64_t cost = pc_cost_begin();
     pc_cost_count(PC_COUNT_UPLOADS, 1);
     pc_cost_count(PC_COUNT_UPLOAD_KB, (unsigned)(halfwords / 512));
+    pc_tex_view view = renderer_view();
 #ifdef ROOD_VULKAN
     if (pc_vk_on())
-        pc_vk_hw_upload_rects(vram, rects, count);
+        pc_vk_hw_upload_rects(view, rects, count);
     else
 #endif
     {
+        static uint16_t pixels[64 * 512]; /* one column of bands */
         gl_BindTexture(GL_TEXTURE_2D, native_texture);
         gl_PixelStorei(GL_UNPACK_ALIGNMENT, 2);
-        gl_PixelStorei(GL_UNPACK_ROW_LENGTH, 1024);
+        gl_PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
         for (int i = 0; i < count; i++) {
             const int* r = rects[i];
-            gl_TexSubImage2D(GL_TEXTURE_2D, 0, r[0], r[1], r[2], r[3], GL_RED_INTEGER, GL_UNSIGNED_SHORT,
-                vram + r[1] * 1024 + r[0]);
+            pc_tex_read(view, r[0], r[1], r[2], r[3], pixels);
+            gl_TexSubImage2D(GL_TEXTURE_2D, 0, r[0], r[1], r[2], r[3], GL_RED_INTEGER, GL_UNSIGNED_SHORT, pixels);
         }
-        gl_PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     }
     pc_cost_end(PC_COST_UPLOAD, cost);
 }
 /* `bands` from native VRAM, dirty or not (a replay drew its own copy there). */
 static void upload_bands(const uint32_t bands[16])
 {
-    upload_bands_from(rvram, bands);
+    upload_sampled_bands(bands);
     for (int c = 0; c < 16; c++)
         dirty_bands[c] &= ~bands[c];
     dirty_tiles = tiles_of_bands(dirty_bands);
@@ -1610,7 +1525,7 @@ static void upload_dirty(const uint32_t want[16])
         bands[c] = want[c] & dirty_bands[c];
         dirty_bands[c] &= ~bands[c];
     }
-    upload_bands_from(rvram, bands);
+    upload_sampled_bands(bands);
     dirty_tiles = tiles_of_bands(dirty_bands);
 }
 /* The bands an own copy left (the target's, not native VRAM) are dirty again. */
@@ -1919,11 +1834,12 @@ static void flush(void)
         text_run_flush(); /* buffered text first: it was drawn before what follows */
     if (batch_count) {
         pc_ui_upscale_prepare(); /* the magnified 2D regions it samples */
-        if (ui_pass_fbo)
+        if (overlay_on && !batch_ui_motion && batch_blend >= BLEND_TEXT && batch_blend < BLEND_TEXT_TARGET)
+            overlay_hold();
+        else if (ui_pass_fbo) {
+            overlay_bake_under(batch, batch_count, batch_clip);
             draw_batch(ui_pass_fbo, batch, batch_count, batch_blend, batch_clip);
-        else if (overlay_on && !batch_ui_motion && batch_blend >= BLEND_TEXT && batch_blend < BLEND_TEXT_TARGET)
-            overlay_hold(); /* text: at the window's resolution, unless something comes over it */
-        else {
+        } else {
             overlay_bake_under(batch, batch_count, batch_clip);
             record_batch();
             if (batch_variants) { /* (the frame as drawn is the tick's lists: the others are in the recording alone) */
@@ -1980,6 +1896,34 @@ static overlay_triangle* overlay; /* overlay_cap entries, grown by overlay_reser
 static int overlay_cap;
 static uint64_t overlay_cells[32]; /* 32 rows of 64 columns of 16 x 16 VRAM pixels: any held there */
 static uint8_t* overlay_pick; /* overlay_cap entries */
+
+/* The composed image has its own overlay. Baking or holding while drawing
+ * that image must leave the game framebuffer's text and recording intact. */
+static struct {
+    overlay_triangle* triangles;
+    uint8_t* pick;
+    int count, capacity;
+    uint64_t cells[32];
+} ui_overlay;
+
+static void swap_ui_overlay(void)
+{
+    overlay_triangle* triangles = overlay;
+    uint8_t* pick = overlay_pick;
+    int count = overlay_count, capacity = overlay_cap;
+    uint64_t cells[32];
+    memcpy(cells, overlay_cells, sizeof cells);
+    overlay = ui_overlay.triangles;
+    overlay_pick = ui_overlay.pick;
+    overlay_count = ui_overlay.count;
+    overlay_cap = ui_overlay.capacity;
+    memcpy(overlay_cells, ui_overlay.cells, sizeof overlay_cells);
+    ui_overlay.triangles = triangles;
+    ui_overlay.pick = pick;
+    ui_overlay.count = count;
+    ui_overlay.capacity = capacity;
+    memcpy(ui_overlay.cells, cells, sizeof cells);
+}
 static long overlay_baked, overlay_presented; /* triangles (RPC ui_text: tests) */
 static void record_vertices(const hw_vertex* v, int count, int blend, const int* clip, int triangles);
 static void unrecord_triangles(int count);
@@ -2081,7 +2025,7 @@ static int overlay_bake_rect(int x0, int y0, int x1, int y1)
     if (any) {
         for (int i = 0; i < overlay_count; i++)
             overlay_baked += overlay_pick[i];
-        overlay_draw_picked(target_fbo, 1, NULL);
+        overlay_draw_picked(ui_pass_fbo ? ui_pass_fbo : target_fbo, !ui_pass_fbo, NULL);
         overlay_remove_picked();
     }
     return any;
@@ -2142,9 +2086,23 @@ static void overlay_bake_under(const hw_vertex* v, int count, const int* clip)
         }
     }
     if (any) {
+        /* Earlier held triangles that overlap anything baked must go
+         * first, including where the new primitive does not cover them. */
+        if (ui_pass_fbo) {
+            for (int i = overlay_count - 1; i >= 0; --i) {
+                if (!overlay_pick[i])
+                    continue;
+                const int* b = overlay[i].box;
+                for (int j = 0; j < i; ++j) {
+                    const int* o = overlay[j].box;
+                    if (o[0] < b[2] && b[0] < o[2] && o[1] < b[3] && b[1] < o[3])
+                        overlay_pick[j] = 1;
+                }
+            }
+        }
         for (int i = 0; i < overlay_count; i++)
             overlay_baked += overlay_pick[i];
-        overlay_draw_picked(target_fbo, 1, NULL);
+        overlay_draw_picked(ui_pass_fbo ? ui_pass_fbo : target_fbo, !ui_pass_fbo, NULL);
         overlay_remove_picked();
     }
 }
@@ -2179,8 +2137,9 @@ static void overlay_hold(void)
     if (!overlay_reserve(overlay_count + triangles))
         overlay_bake_all(); /* (past OVERLAY_MAX or out of memory: what is held is drawn) */
     if (!overlay_reserve(overlay_count + triangles)) {
-        record_batch();
-        draw_batch(target_fbo, batch, batch_count, batch_blend, batch_clip);
+        if (!ui_pass_fbo)
+            record_batch();
+        draw_batch(ui_pass_fbo ? ui_pass_fbo : target_fbo, batch, batch_count, batch_blend, batch_clip);
         return;
     }
     /* Not held: what no path would draw. A triangle whose box is empty lies outside its drawing area (drawn clipped away) and nothing ever picks it:
@@ -2224,7 +2183,8 @@ static void overlay_hold(void)
         o->box[3] = o->box[3] < batch_clip[1] + batch_clip[3] ? o->box[3] : batch_clip[1] + batch_clip[3];
         overlay_cells_set(o->box);
     }
-    unrecord_triangles(triangles); /* (recorded where they are baked, if they are) */
+    if (!ui_pass_fbo)
+        unrecord_triangles(triangles); /* (recorded where they are baked, if they are) */
 }
 /* Whether to hold text back (at each present, for the view presented): the
  * overlay on, text or icons from fonts, and the target not exactly the
@@ -2325,12 +2285,12 @@ static void tex_report(void)
     if (tex_check) {
         pc_tex_stats st;
         pc_tex_stats_get(&st);
-        long resident_bad = pc_tex_resident_verify(pc_hw_tex_view_now());
+        long resident_bad = pc_tex_resident_verify(renderer_view());
         int resident_layers, resident_palettes;
-        pc_tex_resident_size(pc_hw_tex_view_now(), &resident_layers, &resident_palettes);
-        fprintf(stderr, "[tex] renderer store at exit: %ld resident bands or palettes differ from the image; palettes made from the 16-bit layers: %llu; %d layers (%d KB) and %d palettes resident\n", resident_bad, st.palettes_from_layers, resident_layers, resident_layers * 128, resident_palettes);
-        fprintf(stderr, "[tex] layers: %llu bands read from an image (%llu the first read of the band), %llu made from a write's pixels; palettes: %llu read (%llu the first), %llu made from pixels; %llu fed writes verified against the image, %llu differ\n",
-            st.bands_decoded, st.bands_first, st.bands_fed, st.palettes_read, st.palettes_first, st.palettes_fed, st.verified, st.verify_bad);
+        pc_tex_resident_size(renderer_view(), &resident_layers, &resident_palettes);
+        fprintf(stderr, "[tex] renderer store at exit: %ld resident bands or palettes differ from packed texture words; palettes made from the 16-bit layers: %llu; %d layers (%d KB) and %d palettes resident\n", resident_bad, st.palettes_from_layers, resident_layers, resident_layers * 128, resident_palettes);
+        fprintf(stderr, "[tex] layers: %llu bands read from an image (%llu the first read of the band), %llu made from a write's pixels; palettes: %llu read (%llu the first), %llu made from pixels\n",
+            st.bands_decoded, st.bands_first, st.bands_fed, st.palettes_read, st.palettes_first, st.palettes_fed);
         {
             pc_tex_stats ot;
             pc_tex_stats_get_others(&ot);
@@ -2430,7 +2390,7 @@ static int tex_ensure(unsigned tpage, unsigned clut, unsigned window, const int 
     tex_init();
     if (!(tex_check || tex_switch) || !pc_vk_hw_tex_ready())
         return ++tex_why[0], 0;
-    *sampling = pc_tex_describe(&rvram_versions, tpage, clut, window, box);
+    *sampling = pc_tex_describe(&texture_versions, tpage, clut, window, box);
     {
         /* Not a pure-upload page where the sampled copy holds the target's pixels (an own copy of the frame this draw or an earlier one made, not yet folded
          * back): such a draw samples the VRAM image (the hybrid; the frame-sampling draws move to captures in a later step). */
@@ -2459,7 +2419,7 @@ static int tex_palette_ready(unsigned tpage, unsigned clut, unsigned window)
     tex_init();
     if (!tex_switch || !pc_vk_hw_tex_ready())
         return 0;
-    pc_tex_sampling sampling = pc_tex_describe(&rvram_versions, tpage, clut, window, whole);
+    pc_tex_sampling sampling = pc_tex_describe(&texture_versions, tpage, clut, window, whole);
     if (sampling.mode == PC_TEX_DIRECT16)
         return 0;
     int span[2][4], n = pc_tex_reach(&sampling, span);
@@ -2477,7 +2437,7 @@ static int tex_palette_current(unsigned tpage, unsigned clut)
     static const int whole[4] = { 0, 0, 255, 255 };
     if (!tex_switch || !pc_vk_hw_tex_ready())
         return 0;
-    pc_tex_sampling sampling = pc_tex_describe(&rvram_versions, tpage, clut, 0, whole);
+    pc_tex_sampling sampling = pc_tex_describe(&texture_versions, tpage, clut, 0, whole);
     if (sampling.mode == PC_TEX_DIRECT16)
         return 0;
     int slot = tex_slot_of[(clut & 0x7fff) | (unsigned)(pc_tex_depth(tpage) == 1) << 15] - 1;
@@ -2501,7 +2461,7 @@ static int tex_list_visit(void* context, unsigned tpage, unsigned clut)
 static int tex_pair_current(unsigned tpage, unsigned clut)
 {
     static const int whole[4] = { 0, 0, 255, 255 };
-    pc_tex_sampling s = pc_tex_describe(&rvram_versions, tpage, clut, 0, whole);
+    pc_tex_sampling s = pc_tex_describe(&texture_versions, tpage, clut, 0, whole);
     int layer = tex_layer_of(tpage);
     if (!tex_layer_filled[layer] || tex_layer_version[layer] != s.page.version)
         return 0;
@@ -3289,7 +3249,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         int captured = !ui_pass_fbo && capture_taken && (((tpage >> 7) & 3) == 2 || (tpage == capture_tpage && clut == capture_clut)); /* (an indexed page: the one the capture was taken for) */
         if (!ui_pass_fbo && textured)
             ++tex_how[tex_pure ? 0 : captured ? 1 : 2];
-        v->window = window | (ui_pass_fbo ? 0 : triangle_tag) | (tex_pure ? WINDOW_RESOURCE : 0) | (captured ? WINDOW_CAPTURE : 0);
+        v->window = window | (!ui_pass_fbo || distance ? triangle_tag : 0) | (tex_pure ? WINDOW_RESOURCE : 0) | (captured ? WINDOW_CAPTURE : 0);
         if (captured) {
             if (capture_log < 0)
                 capture_log = getenv("ROOD_CAPTURE_LOG") != NULL;
@@ -3301,12 +3261,12 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         v->ui[0] = ui_offset[0], v->ui[1] = ui_offset[1];
     }
     batch_tag[(batch_count - 3) / 3] = cur_attr.phases ? (uint16_t)(cur_attr.phase | cur_attr.phases << 8) : 0;
-    batch_run[(batch_count - 3) / 3] = ui_pass_fbo ? 0 : triangle_run;
+    batch_run[(batch_count - 3) / 3] = triangle_run;
     batch_glyph[(batch_count - 3) / 3] = (glyph_id){ glyph_calls, glyph_piece, glyph_image };
-    if (!ui_pass_fbo && triangle_run && (triangle_tag & TEXT_TAG_LINE) && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)) /* (held for the window: its pixels are the grid) */
+    if ((!ui_pass_fbo || distance) && triangle_run && (triangle_tag & TEXT_TAG_LINE) && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)) /* (held for the window: its pixels are the grid) */
         text_run_snap(&batch[batch_count - 3]);
     batch_variants += TAG_VARIANT(batch_tag[(batch_count - 3) / 3]);
-    if (!ui_pass_fbo && glyph_log_on && glyph_piece >= 0 && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)
+    if ((!ui_pass_fbo || distance) && glyph_log_on && glyph_piece >= 0 && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)
         && (triangle_tag & (pc_ui_text == PC_UI_TEXT_FONT ? (pc_ui_text_layout == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_LINE : TEXT_TAG_CELL) : TEXT_TAG_GLYPH))) {
         const hw_vertex* t = &batch[batch_count - 3];
         uint32_t n = __atomic_load_n(&glyph_log_count, __ATOMIC_RELAXED);
@@ -3325,7 +3285,8 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             (fminf(t[0].y, fminf(t[1].y, t[2].y)) - clip[1]) / clip[3],
             (fmaxf(t[0].x, fmaxf(t[1].x, t[2].x)) - clip[0]) / clip[2],
             (fmaxf(t[0].y, fmaxf(t[1].y, t[2].y)) - clip[1]) / clip[3] };
-        record_fade((blend == BLEND_FADE_ADD ? -1.0f : 1.0f) * rgb[0] / 255.0f, rect);
+        if (!ui_pass_fbo)
+            record_fade((blend == BLEND_FADE_ADD ? -1.0f : 1.0f) * rgb[0] / 255.0f, rect);
         /* Again at far depth (z 65536: depth 1, what fills and uploads
          * leave): a backdrop the game filled or uploaded (ClearImage,
          * LoadImage) is no 3D either. Subtracted at depth 0 alone, the 2D
@@ -3338,7 +3299,8 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             batch_run[batch_count / 3] = 0;
             batch_glyph[batch_count / 3].piece = -1;
             batch_count += 3;
-            record_triangle(NULL, code, tpage, clut, uv);
+            if (!ui_pass_fbo)
+                record_triangle(NULL, code, tpage, clut, uv);
         }
     }
     if (flags & FLAG_UI) {
@@ -3464,7 +3426,7 @@ static void text_emit(int count, const pc_ui_text_quad* quads)
         int found = 0;
         if (q->image >= 0) {
             found = pc_ui_upscale_lookup_image(q->image, pc_hw_scale, text_offset);
-            if (found < 0) { /* the atlas is full: as pc_hw_triangle does */
+            if (found < 0 && !ui_pass_fbo) { /* the atlas is full: as pc_hw_triangle does */
                 flush();
                 pc_ui_upscale_reset();
                 forget_recordings();
@@ -4042,12 +4004,12 @@ static void fill_target(GLuint fbo, int x, int y, int w, int h, int r, int g, in
 void pc_hw_fill(int x, int y, int w, int h, int r, int g, int b, const uint16_t* pixels)
 { PC_HW_METER(fill);
     if (!pc_hw_active && pc_hw_store && w > 0 && h > 0) {
-        rvram_put(x, y, w, h, pixels);
+        texture_put(x, y, w, h, pixels);
         return;
     }
     if (!pc_hw_active || w <= 0 || h <= 0)
         return;
-    rvram_put(x, y, w, h, pixels); /* the stream's fill event */
+    texture_put(x, y, w, h, pixels); /* the stream's fill event */
     flush();
     overlay_bake_rect(x, y, x + w, y + h);
     record_fill(x, y, w, h, r, g, b);
@@ -4280,17 +4242,15 @@ static void side_paint_primitive(int x0, int y0, int x1, int y1, unsigned code, 
 static int widescreen_screen_upload(int x, int y, int w, int h);
 /* Native VRAM rectangle (already written by the CPU) into the scaled target. */
 /* apply_scale's whole-image upload: the new targets get the picture memory; the textures are as they were (not fed to the store again). */
-static int refill_targets;
 void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels)
 { PC_HW_METER(upload);
     if (!pc_hw_active && pc_hw_store && w > 0 && h > 0) {
-        rvram_put(x, y, w, h, pixels); /* (the null renderer: the texture memory alone) */
+        texture_put(x, y, w, h, pixels); /* (the null renderer: the texture memory alone) */
         return;
     }
     if (!pc_hw_active || w <= 0 || h <= 0)
         return;
-    if (!refill_targets)
-        rvram_put(x, y, w, h, pixels); /* the stream's upload event */
+    texture_put(x, y, w, h, pixels); /* the stream's upload event */
     palette_measure(x, y, w, h);
     if (upload_mode == PC_UPLOAD_ROOM_DIM)
         room_dim_upload = 1;
@@ -4350,12 +4310,12 @@ void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int 
      * for every copy (the game copies two pixels from the screen's corner every frame). */
     pc_stale_copy(&cstale, sx, sy, dx, dy, w, h);
     if (!pc_hw_active && pc_hw_store && w > 0 && h > 0) {
-        rvram_copy(sx, sy, dx, dy, w, h, mask_set, mask_check);
+        texture_copy(sx, sy, dx, dy, w, h, mask_set, mask_check);
         return;
     }
     if (!pc_hw_active || w <= 0 || h <= 0)
         return;
-    rvram_copy(sx, sy, dx, dy, w, h, mask_set, mask_check); /* the stream's copy event */
+    texture_copy(sx, sy, dx, dy, w, h, mask_set, mask_check); /* the stream's copy event */
     flush();
     overlay_bake_rect(sx, sy, sx + w, sy + h); /* what it reads */
     overlay_bake_rect(dx, dy, dx + w, dy + h);
@@ -4368,7 +4328,7 @@ void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int 
     if (sx + w > 1024 || sy + h > 512 || dx + w > 1024 || dy + h > 512) {
         /* Wrapping copies are rare; take them from the exact native result. */
         pc_hw_mark(dx, dy, dx + w - 1, dy + h - 1);
-        pc_hw_upload(dx, dy, dx + w > 1024 ? 1024 - dx : w, dy + h > 512 ? 512 - dy : h, RVRAM_CURRENT);
+        pc_hw_upload(dx, dy, dx + w > 1024 ? 1024 - dx : w, dy + h > 512 ? 512 - dy : h, NULL);
         return;
     }
 #ifdef ROOD_VULKAN
@@ -4500,9 +4460,7 @@ int pc_hw_texmem_feed(const uint16_t* image)
 {
     if (!pc_hw_active && !pc_hw_store)
         return 0;
-    resync_whole = 1;
-    rvram_put(0, 0, 1024, 512, image);
-    resync_whole = 0;
+    pc_tex_feed_cells_over(&texture_versions, image);
     if (pc_hw_active)
         mark_dirty_tiles(0xffffffffu);
     return 1;
@@ -4512,7 +4470,7 @@ int pc_hw_texmem_read(int x, int y, int w, int h, uint16_t* out)
 {
     if (!pc_hw_active && !pc_hw_store)
         return 0;
-    pc_tex_read((pc_tex_view) { rvram, &rvram_versions }, x, y, w, h, out);
+    pc_tex_read(renderer_view(), x, y, w, h, out);
     return 1;
 }
 /* The renderer's texture memory for a save state or a rewind mark, read from the provider's 16-bit layers (1024 x 512 halfwords into `out`); 0 with no renderer. */
@@ -4520,7 +4478,7 @@ int pc_hw_texmem_view(uint16_t* out)
 {
     if (!pc_hw_active && !pc_hw_store)
         return 0;
-    pc_tex_read((pc_tex_view) { rvram, &rvram_versions }, 0, 0, 1024, 512, out);
+    pc_tex_read(renderer_view(), 0, 0, 1024, 512, out);
     return 1;
 }
 /* After a restore (save state, rewind, engine reload, photo): the renderer's state rebuilt from the texture memory image `vram` (a state's or a mark's cells, the engine
@@ -4529,11 +4487,8 @@ extern int pc_vram_drawn_bit(int column, int band);
 void pc_hw_resync(const uint16_t* vram, const uint8_t* picture)
 { PC_HW_METER(resync);
     if (!pc_hw_active) {
-        if (pc_hw_store) { /* (the null renderer: the texture memory rebuilt from the image, as below) */
-            resync_whole = 1;
-            rvram_put(0, 0, 1024, 512, vram);
-            resync_whole = 0;
-        }
+        if (pc_hw_store && vram)
+            pc_tex_feed_cells_over(&texture_versions, vram);
         return;
     }
     flush();
@@ -4544,9 +4499,9 @@ void pc_hw_resync(const uint16_t* vram, const uint8_t* picture)
     memset(&cstale, 0, sizeof cstale);
     memset(rec_cells, 0, sizeof rec_cells);
     mark_dirty_tiles(0xffffffffu);
-    resync_whole = 1;
-    pc_hw_upload(0, 0, 1024, 512, vram);
-    resync_whole = 0;
+    if (vram)
+        pc_tex_feed_cells_over(&texture_versions, vram);
+    pc_hw_upload(0, 0, 1024, 512, NULL);
     /* A state file's picture (snapshot.c): the target holds what the primitives drew, which the array lacks, in the cells the game's own
      * mask says a primitive drew in: stale again, as they were when the state was saved. */
     if (picture) {
@@ -4587,7 +4542,7 @@ static int apply_scale(int scale)
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         occlusion_on = surface_valid = 0;
-        uint32_t epoch_before = rvram_versions.epoch;
+        uint32_t epoch_before = texture_versions.epoch;
         int made = pc_vk_hw_resize(scale);
         if (made < 1)
             made = 1; /* (nothing could be made: the 1x attempt failed too; draws into empty attachments are refused by the checks) */
@@ -4597,12 +4552,10 @@ static int apply_scale(int scale)
         pc_hw_scale = scale;
         forget_recordings();
         mark_dirty_tiles(0xffffffffu);
-        refill_targets = 1;
         pc_hw_upload(0, 0, 1024, 512, NULL);
-        refill_targets = 0;
         /* (the texture store's versions moved by the change: 0, or every page and palette in use is read and filled again at once: 35 fills in the
          * next picture, after which a save point's column blinked out for seconds; resolution_switch_smoke.py) */
-        fprintf(stderr, "[gpu] internal resolution %dx (texture versions moved: %u)\n", scale, (unsigned)(rvram_versions.epoch - epoch_before));
+        fprintf(stderr, "[gpu] internal resolution %dx (texture versions moved: %u)\n", scale, (unsigned)(texture_versions.epoch - epoch_before));
         return scale;
     }
 #endif
@@ -4645,9 +4598,7 @@ static int apply_scale(int scale)
     forget_recordings();
     gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
     mark_dirty_tiles(0xffffffffu);
-    refill_targets = 1;
     pc_hw_upload(0, 0, 1024, 512, NULL);
-    refill_targets = 0;
     fprintf(stderr, "[gpu] internal resolution %dx\n", scale);
     return scale;
 }
@@ -5287,7 +5238,7 @@ void pc_hw_native_translucent(uint32_t list, int first, int count, int ox, int o
  * The renderer's VRAM lacks what the target drew. Every drawing area is
  * remembered (the drawn areas); a draw that samples one takes own copies of
  * it (own_apply), and the game's frame reads, screenshots and checkpoints are
- * captures of exactly the rectangle they name (pc_hw_capture_read). */
+ * captures of exactly the rectangle they name (pc_hw_capture_target). */
 /* Why each is stale: STALE_MISSING, native VRAM lacks what native draws
  * drew; STALE_PLACED, widescreen placed what is drawn there differently
  * (2D compressed or spread over the view, Hor+ 3D). StoreImage reads back
@@ -5298,9 +5249,6 @@ void pc_hw_native_translucent(uint32_t list, int first, int count, int ox, int o
 static GLuint sync_fbo, sample_texture;
 static void mark_stale(const int* clip) { mark_stale_kind(clip, STALE_MISSING); }
 static void mark_stale_kind(const int* clip, int kind) { pc_stale_mark(&cstale, clip, kind); }
-/* Where the read-backs of the request being run put their pixels (renderer_rq.h); NULL: nowhere (a request that asks for none). */
-static pc_rq_readback* readback_reply;
-void pc_hw_readback_into(pc_rq_readback* reply) { readback_reply = reply; }
 /* The colour of `fbo` (the live target, or the replay's) over the native
  * rectangle (x0, y0)-(x1, y1), exclusive, scaled down to native pixels
  * (nearest, as GL's blit) into `pixels` (RGBA8 rows of x1 - x0). */
@@ -5461,18 +5409,17 @@ static void capture_into_renderer(int x0, int y0, int x1, int y1)
     const unsigned char* src = pixels;
     for (int i = 0; i < w * h; i++, src += 4)
         packed[i] = (uint16_t)((src[0] >> 3) | ((src[1] >> 3) << 5) | ((src[2] >> 3) << 10) | (src[3] >= 128 ? 0x8000 : 0));
-    rvram_put(x0, y0, w, h, packed);
+    texture_put(x0, y0, w, h, packed);
     free(packed);
     mark_dirty(x0, y0, x1 - 1, y1 - 1); /* the sampled copy follows */
 }
 /* A capture: the target's picture of the rectangle (x, y, w, h) as it is, read in one blit of exactly that extent. The extent is the
  * request's, never a stale rectangle's: the driver's nearest blit places its samples by the extent it is given (measured with a probe:
  * the same pixels read as 64 x 224 and as 320 x 224 differ in 1,903 channel values), so a read whose extent followed the stale areas
- * gave a picture that depended on how the frame happened to be drawn. The pixels go to the reply and, but for a view (pure 3), to the renderer's VRAM like a
- * read-back's; the stale areas stay as they are. */
-void pc_hw_capture_read(int x, int y, int w, int h, int pure)
+ * gave a picture that depended on how the frame happened to be drawn. The pixels go to the reply and, for a game frame read, also to the texture provider. */
+void pc_hw_capture_target(int x, int y, int w, int h, pc_target_capture mode, pc_rq_readback* reply)
 { PC_HW_METER(capture_read);
-    if (!pc_hw_active || w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > 1024 || y + h > 512 || !readback_reply)
+    if (!pc_hw_active || w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > 1024 || y + h > 512 || !reply)
         return;
     int x0 = x, y0 = y, x1 = x + w, y1 = y + h;
     flush();
@@ -5482,28 +5429,28 @@ void pc_hw_capture_read(int x, int y, int w, int h, int pure)
         ms_end_over(x0, y0, x1 - x0, y1 - y0);
     static unsigned char pixels[1024 * 512 * 4];
     read_native_pixels(target_fbo, x0, y0, x1, y1, pixels);
-    if (pure == 2) { /* the target's own pixels, 8 bits a channel (a state file's picture: nothing else changes) */
-        uint16_t* raw = readback_reply->count < 8 ? malloc((size_t)w * (size_t)h * 4) : NULL;
+    if (mode == PC_CAPTURE_RGBA8) { /* the target's own pixels, 8 bits a channel (a state file's picture: nothing else changes) */
+        uint16_t* raw = reply->count < 8 ? malloc((size_t)w * (size_t)h * 4) : NULL;
         if (!raw)
             return;
         memcpy(raw, pixels, (size_t)w * (size_t)h * 4);
-        int k = readback_reply->count++;
-        readback_reply->rect[k].x = x0, readback_reply->rect[k].y = y0, readback_reply->rect[k].w = w, readback_reply->rect[k].h = h;
-        readback_reply->rect[k].pixels = raw;
+        int k = reply->count++;
+        reply->rect[k].x = x0, reply->rect[k].y = y0, reply->rect[k].w = w, reply->rect[k].h = h;
+        reply->rect[k].pixels = raw;
         return;
     }
-    uint16_t* packed = readback_reply->count < 8 ? malloc((size_t)w * (size_t)h * sizeof *packed) : NULL;
+    uint16_t* packed = reply->count < 8 ? malloc((size_t)w * (size_t)h * sizeof *packed) : NULL;
     if (!packed)
         return;
     const unsigned char* src = pixels;
     for (int i = 0; i < w * h; i++, src += 4)
         packed[i] = (uint16_t)((src[0] >> 3) | ((src[1] >> 3) << 5) | ((src[2] >> 3) << 10) | (src[3] >= 128 ? 0x8000 : 0));
-    int k = readback_reply->count++;
-    readback_reply->rect[k].x = x0, readback_reply->rect[k].y = y0, readback_reply->rect[k].w = w, readback_reply->rect[k].h = h;
-    readback_reply->rect[k].pixels = packed;
-    if (pure == 3)
+    int k = reply->count++;
+    reply->rect[k].x = x0, reply->rect[k].y = y0, reply->rect[k].w = w, reply->rect[k].h = h;
+    reply->rect[k].pixels = packed;
+    if (mode == PC_CAPTURE_DISPLAY)
         return; /* a view: the picture is the reply's alone, nothing in the renderer changes */
-    rvram_put(x0, y0, w, h, packed);
+    texture_put(x0, y0, w, h, packed);
     mark_dirty(x0, y0, x1 - 1, y1 - 1);
 }
 /* Whether what the CPU rasterizer draws inside drawing area `clip` lands
@@ -5954,6 +5901,14 @@ void pc_hw_frame_ui(const pc_ui_record* ui, int count)
         count = PC_UI_RECORDS - rec->ui_count;
     memcpy(rec->ui + rec->ui_count, ui, (size_t)count * sizeof *ui);
     rec->ui_count += count;
+    for (int i = 0; i < count; ++i) {
+        if (ui[i].kind != PC_UI_DIALOGUE_FADE)
+            continue;
+        const float rect[4] = { 0, 0, 1, 1 };
+        const int triangles = rec->fade_triangles;
+        record_fade(ui[i].dialogue.fade.level / 255.0f * (ui[i].dialogue.fade.white ? -1 : 1), rect);
+        rec->fade_triangles = triangles;
+    }
 }
 void pc_hw_frame_menu_model(int on)
 { PC_HW_METER(frame_menu_model);
@@ -6637,6 +6592,13 @@ static int phase_pick(float t, int phases)
     return m < 1 ? 1 : m > phases ? phases : m;
 }
 
+/* Keep the authored pose in the endpoint cell of the finest dialogue
+ * phase grid. The continuous evaluator uses the same game-tick boundary. */
+static int dialogue_tick_pose(float time)
+{
+    return phase_pick(time, 16) == 16;
+}
+
 /* Evaluate a group's common translation and scale from the two finished
  * samples. A new dialogue box grows from its authored centre. */
 static void ui_motion_transform(const pc_ui_motion* old, const pc_ui_motion* box, float t, hw_vertex* v)
@@ -6682,9 +6644,7 @@ static void ui_motion_transform(const pc_ui_motion* old, const pc_ui_motion* box
             v[i].nx = alpha;
         return;
     }
-    /* Keep authored dialogue poses for presents within the endpoint
-     * cell of the finest classic phase list (16 phases). */
-    if (box->id < PC_DIALOGUE_BOXES && phase_pick(t, 16) == 16)
+    if (box->id < PC_DIALOGUE_BOXES && dialogue_tick_pose(t))
         return;
     float x = old->x, y = old->y, scale = old->scale;
     if (old->style != box->style) {
@@ -7194,7 +7154,7 @@ static void run_refs_make(const float rect[4], int view_w, uint32_t drop, float 
         }
     }
 }
-void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view)
+static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view)
 { PC_HW_METER(text_overlay);
     if (!pc_hw_active || !overlay_count || view_w <= 0 || view_h <= 0 || shown_rect[2] <= 0 || shown_rect[3] <= 0)
         return;
@@ -7292,6 +7252,17 @@ void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_v
     }
     (void)view_x, (void)view_y, (void)to_view;
 }
+static int ui_overlay_selected;
+
+void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view)
+{
+    if (ui_overlay_selected)
+        swap_ui_overlay();
+    draw_text_overlay(view_x, view_y, view_w, view_h, to_view);
+    if (ui_overlay_selected)
+        swap_ui_overlay();
+}
+
 int pc_hw_text_overlay_held(void) { PC_HW_METER(text_overlay_held); return overlay_on ? overlay_count : -1; }
 void pc_hw_text_overlay_stats_now(long* held, long* baked, long* presented)
 { PC_HW_METER(text_overlay_stats);
@@ -7554,6 +7525,335 @@ static void ui_cell(const pc_ui_cell* cell)
     }
 }
 
+#include "ui/ui_dialogue_art.h"
+
+static float ui_between(float a, float b, float time)
+{
+    return a + (b - a) * time;
+}
+
+static void dialogue_polygon(const struct window_rect* point, const int (*texels)[2],
+    int n, unsigned color, int code, unsigned page, unsigned clut, unsigned window)
+{
+    const pc_hw_tri_decision decision = { .action = PC_HW_TRI_DRAW, .ui = 1 };
+    static const int order[2][3] = { { 0, 1, 2 }, { 1, 3, 2 } };
+    for (int tri = 0; tri < n - 2; ++tri) {
+        int xy[6], uv[6] = { 0 }, rgb[9];
+        for (int k = 0; k < 3; ++k) {
+            int index = order[tri][k];
+            xy[k * 2] = (int)(exact_xy[k * 2] = shown_rect[0] + point[index].x);
+            xy[k * 2 + 1] = (int)(exact_xy[k * 2 + 1] = shown_rect[1] + point[index].y);
+            if (texels) {
+                uv[k * 2] = texels[index][0];
+                uv[k * 2 + 1] = texels[index][1];
+            }
+            for (int channel = 0; channel < 3; ++channel)
+                rgb[k * 3 + channel] = (color >> (8 * channel)) & 255;
+        }
+        const int precise = has_exact;
+        if (precise == 2)
+            has_exact = 0; /* At a tick, join outlines to these whole-pixel edges. */
+        pc_hw_triangle_apply(xy, uv, rgb, code, page, clut, window, shown_rect, 0, 0, &decision);
+        has_exact = precise;
+    }
+}
+
+static void dialogue_quad(float x, float y, float w, float h, unsigned color, int code, unsigned page)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    const struct window_rect p[4] = { { x, y, 0, 0 }, { x + w, y, 0, 0 },
+        { x, y + h, 0, 0 }, { x + w, y + h, 0, 0 } };
+    dialogue_polygon(p, NULL, 4, color, code, page, 0, 0);
+}
+
+extern int pc_bubble_shadow_dx, pc_bubble_shadow_dy, pc_bubble_shadow_color, pc_bubble_outline_color;
+extern int pc_bubble_outline_width;
+
+static void dialogue_line(struct window_rect a, struct window_rect b, float width, unsigned color)
+{
+    if (has_exact == 2 && width == 1) {
+        has_exact = 0;
+        pc_hw_line(shown_rect[0] + a.x, shown_rect[1] + a.y, shown_rect[0] + b.x,
+            shown_rect[1] + b.y, color, color, 0, 0, shown_rect, 0);
+        has_exact = 2;
+        return;
+    }
+    float dx = b.x - a.x, dy = b.y - a.y;
+    if (fabsf(dx) >= fabsf(dy)) {
+        a.x += dx < 0;
+        b.x += dx >= 0;
+        const struct window_rect p[4] = { a, b, { a.x, a.y + width }, { b.x, b.y + width } };
+        dialogue_polygon(p, NULL, 4, color, 0, 0, 0, 0);
+    } else {
+        a.y += dy < 0;
+        b.y += dy >= 0;
+        const struct window_rect p[4] = { a, b, { a.x + width, a.y }, { b.x + width, b.y } };
+        dialogue_polygon(p, NULL, 4, color, 0, 0, 0, 0);
+    }
+}
+
+static void dialogue_frame(const pc_ui_dialogue* a, const pc_ui_dialogue* b, float t, int shadow)
+{
+    struct window_art art;
+    const pc_ui_dialogue* form = b->state ? b : a;
+    if (!window_art_decode(&art, form->frame.art, form->frame.size, form->frame.tail, form->frame.flip))
+        return;
+    const struct window_rect start = { a->frame.x, a->frame.y, a->frame.w, a->frame.h };
+    const struct window_rect end = b->state
+        ? (struct window_rect){ b->frame.x, b->frame.y, b->frame.w, b->frame.h }
+        : (struct window_rect){ b->x, b->y, 0, 0 };
+    struct window_rect points[WINDOW_ART_POINTS];
+    for (unsigned i = 0; i < art.point_count; ++i) {
+        const struct window_rect old = window_art_point_at(start, art.point[i], 1);
+        const struct window_rect now = window_art_point_at(end, art.point[i], 1);
+        points[i] = (struct window_rect){ ui_between(old.x, now.x, t), ui_between(old.y, now.y, t), 0, 0 };
+    }
+    primitive_narrowed = 0;
+    has_exact = t <= 0 || t >= 1 || !memcmp(&start, &end, sizeof start) ? 2 : 1;
+    for (size_t i = art.face_count; i > 0; --i) {
+        const struct window_art_face* face = &art.face[i - 1];
+        int count = face->point[3] == 255 ? 3 : 4;
+        struct window_rect p[4];
+        float x = points[face->point[0]].x, y = points[face->point[0]].y;
+        for (int j = 0; j < count; ++j) {
+            p[j] = points[face->point[j]];
+            x = fminf(x, p[j].x), y = fminf(y, p[j].y);
+        }
+        if (shadow) {
+            for (int j = 0; j < count; ++j) {
+                p[j].x += pc_bubble_shadow_dx;
+                p[j].y += pc_bubble_shadow_dy;
+            }
+            dialogue_polygon(p, NULL, count, pc_bubble_shadow_color, 0, 0, 0, 0);
+            const int ring[] = { 0, 1, count == 4 ? 3 : 1, 2, 0 };
+            for (int j = 0; j < 4; ++j)
+                dialogue_line(p[ring[j]], p[ring[j + 1]], pc_bubble_outline_width, pc_bubble_outline_color);
+        } else {
+            int uv[4][2];
+            x = floorf(x / 64) * 64, y = floorf(y / 64) * 64;
+            for (int j = 0; j < count; ++j) {
+                uv[j][0] = (int)(p[j].x - x) & 255;
+                uv[j][1] = (int)(p[j].y - y) & 255;
+            }
+            dialogue_polygon(p, uv, count, form->frame.brightness, 4, 0x17, 0x373e, 0x318);
+        }
+    }
+    if (!shadow) {
+        for (size_t i = 0; i < art.outline_count; ++i) {
+            const unsigned from = art.outline[i], to = art.outline[(i + 1) % art.outline_count];
+            /* The closing edge connects from the body to the tail. Keep the
+             * authored direction for the line rasterizer's half-pixel ties. */
+            if (from >= art.body_count && to < art.body_count)
+                dialogue_line(points[to], points[from], 1, 0x303030);
+            else
+                dialogue_line(points[from], points[to], 1, 0x303030);
+        }
+    }
+    primitive_narrowed = has_exact = 1;
+}
+
+extern float pc_info_box_feather_min, pc_info_box_feather_max, pc_info_box_alpha_near, pc_info_box_alpha_far;
+extern float pc_info_box_cover, pc_info_box_inset, pc_info_box_header_dy;
+extern float pc_info_box_pixel_ratio(void);
+
+static void dialogue_band(const pc_ui_dialogue* a, const pc_ui_dialogue* b, float t)
+{
+    const float grown = fmaxf(0, ui_between(a->band.edge, b->band.edge, t));
+    const float feather = fminf(pc_info_box_feather_max,
+        fmaxf(pc_info_box_feather_min, 13 * b->band.lines + 4 - grown));
+    const float boundary = b->band.top ? grown + 1 : 240.0f - grown;
+    const float far = boundary + (b->band.top ? -feather : feather);
+    const float cover = pc_info_box_cover;
+    primitive_cover = 1;
+    if (b->band.top)
+        dialogue_quad(-cover, -cover, shown_rect[2] + 2 * cover, far + cover, 0, 0, 0);
+    else
+        dialogue_quad(-cover, far, shown_rect[2] + 2 * cover, 240.0f + cover - far, 0, 0, 0);
+    edge_fade_y[0] = shown_rect[1] + boundary, edge_fade_y[1] = shown_rect[1] + far;
+    edge_fade_a[0] = roundf(pc_info_box_alpha_near * 255) / 255;
+    edge_fade_a[1] = roundf(pc_info_box_alpha_far * 255) / 255;
+    primitive_edge_fade = 1;
+    dialogue_quad(-cover, fminf(boundary, far), shown_rect[2] + 2 * cover, feather, 0, 0, 0);
+    primitive_edge_fade = primitive_cover = 0;
+}
+
+static void dialogue_header(const pc_ui_dialogue* header)
+{
+    const pc_ui_cell cell = {
+        .x = pc_info_box_inset / pc_info_box_pixel_ratio(),
+        .y = roundf(240.0f - (13 * header->band.lines + 4) + pc_info_box_header_dy),
+        .w = header->band.wh & 0xffff, .h = (unsigned)header->band.wh >> 16,
+        .u = header->band.uv & 255, .v = (header->band.uv >> 8) & 255,
+        .tex_w = header->band.wh & 0xffff, .tex_h = (unsigned)header->band.wh >> 16,
+        .tpage = 0x0c, .clut = (unsigned)header->band.uv >> 16, .bgr = 0x808080
+    };
+    primitive_narrowed = 0;
+    primitive_anchor = header->band.left; /* The producer selects game placement (0) or the left edge (1). */
+    ui_cell(&cell);
+    primitive_anchor = 0;
+    primitive_narrowed = 1;
+}
+
+static void dialogue_text_draw(const pc_ui_dialogue* a, const pc_ui_dialogue* b, float t)
+{
+    static pc_ui_text_piece_info pieces[PC_UI_DIALOGUE_GLYPHS];
+    static pc_ui_text_quad quads[PC_UI_DIALOGUE_GLYPHS];
+    int count = 0;
+    const pc_ui_dialogue* run = b->state ? b : a;
+    const int opacity = (int)ui_between(a->text.opacity, b->text.opacity, t);
+    if (opacity <= 0)
+        return;
+    const float ratio = run->text.fixed && run->scale > 0
+        ? ui_between(a->scale, b->scale, t) / run->scale : 1;
+    const float dx = run->text.fixed ? ui_between(a->x, b->x, t) - run->x * ratio : 0;
+    const float dy = run->text.fixed ? ui_between(a->y, b->y, t) - run->y * ratio : 0;
+    unsigned string = 1;
+    for (int i = run->text.count - 1; i >= 0; --i) {
+        const pc_ui_dialogue_glyph* glyph = &run->text.glyph[i];
+        if (glyph->code == 143)
+            continue;
+        if (i == run->text.count - 1 || glyph->y != run->text.glyph[i + 1].y
+            || glyph->x >= run->text.glyph[i + 1].x)
+            ++string;
+        const unsigned encoded = (glyph->arrow < 0 ? glyph->code : 0xbc - glyph->arrow) + 189 * glyph->bank;
+        const pc_ui_text_piece_info info = {
+            .x = shown_rect[0] + dx + glyph->x * ratio / 65536,
+            .y = shown_rect[1] + dy + glyph->y * ratio / 65536,
+            .k = glyph->scale * ratio / 65536,
+            .u = (encoded % 21) * 12, .v = (encoded / 21) * 12, .h = 12,
+            .tpage = run->text.fixed ? 0x0d : 0x2d, .clut = 0x3780 | ((glyph->style + 0x34) & 63),
+            .clip = { shown_rect[0], shown_rect[1], shown_rect[2], shown_rect[3] },
+            .string = string, .advance = glyph->advance
+        };
+        pieces[count] = info;
+        text_pieces[count++] = (text_piece){ .info = info,
+            .rgb = run->text.fixed ? glyph->brightness & 0xffffff : (glyph->brightness & 255) * 0x010101,
+            .code = run->text.fixed ? 4 | ((glyph->brightness >> 24) & 3) : 4 | ((glyph->brightness >> 7) & 2),
+            .is_2d = 1, .anchor = run->text.anchor, .opacity = opacity >> 8,
+            .sprite = !run->text.fixed
+        };
+    }
+    const uint32_t saved_tag = triangle_tag;
+    text_emitting = 1;
+    if (pc_ui_text_layout_on(pc_hw_scale) && pc_ui_upscale_draw_factor()) {
+        triangle_tag = pc_ui_text_layout == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_LINE : TEXT_TAG_CELL;
+        pc_ui_text_layout_run(renderer_view(), pieces, count, pc_hw_scale, pc_ui_text_layout, quads);
+    } else {
+        triangle_tag = 0;
+        for (int i = 0; i < count; i++)
+            quads[i] = (pc_ui_text_quad){ .image = -1 };
+    }
+    text_emit(count, quads);
+    text_emitting = 0;
+    triangle_tag = saved_tag;
+    primitive_narrowed = has_exact = 1;
+    primitive_anchor = 0;
+    primitive_opacity = 256;
+}
+
+extern float pc_ui_glide_curve, pc_ui_glide_max;
+
+static void draw_menu_hand(const pc_ui_menu_hand* hand, const recording* prior, float time, int narrowing)
+{
+    pc_ui_cell sprite = hand->sprite;
+    const float max = pc_ui_glide_max;
+    if (time < 1) {
+        for (int i = 0; i < prior->ui_count; ++i) {
+            const pc_ui_record* record = &prior->ui[i];
+            if (record->kind != PC_UI_MENU_HAND)
+                continue;
+            const pc_ui_menu_hand* before = &record->hand;
+            if (before->screen != hand->screen || before->anchor != hand->anchor || before->layer != hand->layer)
+                continue;
+            const float dx = sprite.x - before->sprite.x, dy = sprite.y - before->sprite.y;
+            if (dx * dx + dy * dy <= max * max) {
+                const float left = powf(1 - time, pc_ui_glide_curve);
+                sprite.x -= dx * left;
+                sprite.y -= dy * left;
+            }
+            break;
+        }
+    }
+    const float scale = pc_view_k(narrowing);
+    const float origin = hand->anchor == PC_HUD_ANCHOR_LEFT ? 0
+        : hand->anchor == PC_HUD_ANCHOR_RIGHT ? shown_rect[2] : shown_rect[2] * 0.5f;
+    sprite.x = origin + (sprite.x - origin) * scale;
+    sprite.w *= scale;
+    ui_cell(&sprite);
+}
+
+static int continues_dialogue(const pc_ui_record* a, const pc_ui_record* b)
+{
+    return a->kind == b->kind && a->dialogue.box == b->dialogue.box
+        && a->dialogue.lifetime == b->dialogue.lifetime && a->dialogue.state != 0;
+}
+
+static void draw_dialogue(const pc_ui_record* item, const recording* prior, float time)
+{
+    const pc_ui_dialogue* b = &item->dialogue;
+    const pc_ui_dialogue* a = b;
+    if (time < 1) {
+        for (int i = 0; i < prior->ui_count; ++i) {
+            const pc_ui_record* prev = &prior->ui[i];
+            if (continues_dialogue(prev, item)
+                || (item->kind == PC_UI_DIALOGUE_FADE && prev->kind == item->kind
+                    && prev->dialogue.fade.white == b->fade.white)) {
+                a = &prev->dialogue;
+                break;
+            }
+        }
+    }
+    switch (item->kind) {
+    case PC_UI_DIALOGUE_TEXT:
+        dialogue_text_draw(a, b, time);
+        break;
+    case PC_UI_DIALOGUE_FACE: {
+        const pc_ui_dialogue *shadow = NULL, *ink = NULL;
+        if (!b->state) {
+            if (a == b || time >= 1)
+                break;
+            for (int i = 0; i < prior->ui_count; ++i) {
+                const pc_ui_record* prev = &prior->ui[i];
+                if (prev->dialogue.box != b->box || prev->dialogue.lifetime != b->lifetime)
+                    continue;
+                if (prev->kind == PC_UI_DIALOGUE_SHADOW)
+                    shadow = &prev->dialogue;
+                if (prev->kind == PC_UI_DIALOGUE_TEXT)
+                    ink = &prev->dialogue;
+            }
+        }
+        if (shadow)
+            dialogue_frame(shadow, b, time, 1);
+        dialogue_frame(a, b, time, 0);
+        if (ink && ink->text.fixed) {
+            pc_ui_dialogue end = { .x = b->x, .y = b->y };
+            end.text.opacity = ink->text.opacity;
+            dialogue_text_draw(ink, &end, time);
+        }
+        break;
+    }
+    case PC_UI_DIALOGUE_SHADOW:
+        dialogue_frame(a, b, time, 1);
+        break;
+    case PC_UI_DIALOGUE_BAND:
+        dialogue_band(a, b, time);
+        break;
+    case PC_UI_DIALOGUE_HEADER:
+        dialogue_header(b);
+        break;
+    case PC_UI_DIALOGUE_FADE: {
+        int level = (int)roundf(ui_between(a->fade.level, b->fade.level, time));
+        const int screen = primitive_screen;
+        primitive_screen = 1;
+        dialogue_quad(0, 0, shown_rect[2], shown_rect[3], (unsigned)level * 0x010101,
+            b->fade.white && level == 255 ? 0 : 2, b->fade.white ? 32 : 64);
+        primitive_screen = screen;
+        break;
+    }
+    }
+}
+
 static void draw_present_ui(const recording* shown, float time)
 {
     const recording* prior = &recordings[previous];
@@ -7561,6 +7861,8 @@ static void draw_present_ui(const recording* shown, float time)
     /* The quad path normally takes attributes and pending geometry from
      * the draw stream. Give the pass its own unrounded 2D state. */
     pc_hw_attr saved_attr = cur_attr;
+    const uintptr_t saved_packet = current_packet;
+    const int saved_effect = poly_effect;
     const int saved_2d = primitive_2d, saved_cover = primitive_cover, saved_extend = primitive_extend;
     const int saved_anchor = primitive_anchor, saved_narrowed = primitive_narrowed, saved_opacity = primitive_opacity;
     const int saved_fade = primitive_edge_fade, saved_depth = has_pending_depth, saved_precise = has_pending_precise;
@@ -7571,15 +7873,33 @@ static void draw_present_ui(const recording* shown, float time)
     memcpy(saved_uv, primitive_uv_shift, sizeof saved_uv);
     memcpy(saved_xy, exact_xy, sizeof saved_xy);
 
-    cur_attr = (pc_hw_attr){ 0 };
+    cur_attr = (pc_hw_attr){ .effect = -1 };
     primitive_2d = primitive_narrowed = has_exact = 1;
     primitive_cover = primitive_extend = primitive_anchor = primitive_edge_fade = 0;
     primitive_opacity = 256;
+    const int suppressed = rsuppress;
+    rsuppress = 0;
     primitive_uv_shift[0] = primitive_uv_shift[1] = 0;
     has_pending_depth = has_pending_precise = exact_cover = has_text_xy = has_line_x = occlusion_on = 0;
-    /* Labels are stacked at the head of their layer in submission order. */
-    for (int i = shown->ui_count - 1; i >= 0; --i) {
+    const float saved_anchor_left = anchor_left, saved_anchor_right = anchor_right;
+    const float saved_edge_y[2] = { edge_fade_y[0], edge_fade_y[1] };
+    const float saved_edge_a[2] = { edge_fade_a[0], edge_fade_a[1] };
+    anchor_left = shown_rect[0];
+    anchor_right = shown_rect[0] + shown_rect[2];
+    const float ordered_time = shown == &recordings[newest]
+        && shown->seq == prior->seq + 1 ? time : 1;
+    for (int i = 0; i < shown->ui_count; ++i) {
         const pc_ui_record* item = &shown->ui[i];
+        if (item->kind == PC_UI_MENU_HAND) {
+            draw_menu_hand(&item->hand, prior, ordered_time, shown->narrowing);
+            continue;
+        }
+        if (item->kind >= PC_UI_DIALOGUE_TEXT) {
+            const float sample_time = item->kind != PC_UI_DIALOGUE_FADE && dialogue_tick_pose(ordered_time)
+                ? 1 : ordered_time;
+            draw_dialogue(item, prior, sample_time);
+            continue;
+        }
         if (item->kind == PC_HUD_GAUGES) {
             /* The adjacent tick samples are the start and end of the
              * interval. With one sample, hold its values and slide. */
@@ -7626,7 +7946,13 @@ static void draw_present_ui(const recording* shown, float time)
     }
     flush();
 
+    rsuppress = suppressed;
+    anchor_left = saved_anchor_left, anchor_right = saved_anchor_right;
+    memcpy(edge_fade_y, saved_edge_y, sizeof saved_edge_y);
+    memcpy(edge_fade_a, saved_edge_a, sizeof saved_edge_a);
     cur_attr = saved_attr;
+    current_packet = saved_packet;
+    poly_effect = saved_effect;
     primitive_2d = saved_2d, primitive_cover = saved_cover, primitive_extend = saved_extend;
     primitive_anchor = saved_anchor, primitive_narrowed = saved_narrowed, primitive_opacity = saved_opacity;
     primitive_edge_fade = saved_fade, has_pending_depth = saved_depth, has_pending_precise = saved_precise;
@@ -7638,6 +7964,7 @@ static void draw_present_ui(const recording* shown, float time)
 
 static GLuint present_ui(GLuint source)
 {
+    ui_overlay_selected = 0;
     if (photo_preparing || shown_rect[2] <= 0 || shown_rect[3] <= 0
         || (!recordings[newest].ui_count && !recordings[previous].ui_count))
         return source;
@@ -7657,9 +7984,11 @@ static GLuint present_ui(GLuint source)
         fbo = ui_target.fbo, colour = ui_target.color;
     }
     if (ui_image.valid && ui_image.frame == frame_serial && ui_image.sequence == shown->seq
-        && ui_image.source == source && ui_image.time == time
-        && !memcmp(ui_image.rect, shown_rect, sizeof shown_rect))
+        && ui_image.source == source && ui_image.time == time && ui_image.overlay == overlay_on
+        && !memcmp(ui_image.rect, shown_rect, sizeof shown_rect)) {
+        ui_overlay_selected = 1;
         return colour;
+    }
 
     const int x = shown_rect[0], y = shown_rect[1], x1 = x + shown_rect[2], y1 = y + shown_rect[3];
 #ifdef ROOD_VULKAN
@@ -7673,13 +8002,36 @@ static GLuint present_ui(GLuint source)
         gl_Disable(GL_SCISSOR_TEST);
         copy_target_gl(presenting_replay ? replay.fbo : target_fbo, fbo, x, y, x1, y1);
     }
+    const overlay_triangle* scene_text = overlay;
+    const int scene_count = overlay_count;
+    swap_ui_overlay();
+    overlay_count = 0;
+    memset(overlay_cells, 0, sizeof overlay_cells);
+    if (scene_count && overlay_reserve(scene_count)) {
+        for (int i = 0; i < scene_count; ++i) {
+            const overlay_triangle* glyph = &scene_text[i];
+            if (glyph->tag && (glyph->tag & 255) != phase_pick(time, glyph->tag >> 8))
+                continue;
+            overlay[overlay_count] = *glyph;
+            overlay[overlay_count++].tag = 0;
+            overlay_cells_set(glyph->box);
+        }
+    } else if (scene_count) {
+        /* Keep the original image and overlay on allocation failure. */
+        swap_ui_overlay();
+        ui_image.valid = 0;
+        return source;
+    }
     ui_pass_fbo = fbo;
     draw_present_ui(shown, time);
     ui_pass_fbo = 0;
+    swap_ui_overlay();
+    ui_overlay_selected = 1;
 
     ui_image.valid = 1;
     ui_image.frame = frame_serial, ui_image.sequence = shown->seq, ui_image.source = source;
     ui_image.time = time;
+    ui_image.overlay = overlay_on;
     memcpy(ui_image.rect, shown_rect, sizeof shown_rect);
     return colour;
 }
@@ -7773,6 +8125,7 @@ static void forget_recordings(void)
     photo_restored = 0;
     presenting_replay = 0;
     ui_image.valid = 0;
+    ui_overlay_selected = 0;
     for (int i = 0; i < 3; i++) {
         recording* rec = &recordings[i];
         rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = rec->presents = rec->wire_count = rec->segment_count = 0;
@@ -7789,19 +8142,35 @@ static void forget_recordings(void)
 #include "gpu_hw_photo.inc"
 
 /* Developer RPC: write the whole scaled VRAM target as a PPM (row 0 = VRAM
- * row 0); `replay`: the last interpolated frame's target instead. Returns 0
- * on success. */
-int pc_hw_dump_now(const char* path, int replay_target)
+ * row 0). The composed image includes the selected present-time UI,
+ * with its held glyphs drawn at the target's resolution for pixel analysis. */
+int pc_hw_dump_now(const char* path, pc_hw_dump_target target, int rect[4])
 { PC_HW_METER(dump);
     if (!pc_hw_active)
         return -1;
     flush();
-    if (!replay_target)
+    const int selected = target == PC_HW_DUMP_COMPOSED;
+    const int composed = selected && ui_overlay_selected;
+    const int use_replay = selected ? presenting_replay : target == PC_HW_DUMP_REPLAY;
+    if (rect)
+        memcpy(rect, selected ? shown_rect : display_rect, sizeof shown_rect);
+    if (composed) {
+#ifdef ROOD_VULKAN
+        ui_pass_fbo = pc_vk_on() ? VK_TOKEN_UI : ui_target.fbo;
+#else
+        ui_pass_fbo = ui_target.fbo;
+#endif
+        swap_ui_overlay();
+        overlay_bake_all();
+        swap_ui_overlay();
+        ui_pass_fbo = 0;
+        ui_image.valid = 0; /* The next present rebuilds the window-resolution overlay. */
+    } else if (!use_replay)
         overlay_bake_all(); /* (the target as the game drew it) */
     ms_end();
 #ifdef ROOD_VULKAN
     if (pc_vk_on())
-        return pc_vk_hw_dump(path, replay_target);
+        return pc_vk_hw_dump(path, composed ? VK_TOKEN_UI : use_replay ? VK_TOKEN_REPLAY : VK_TOKEN_LIVE);
 #endif
     int w = 1024 * pc_hw_scale, h = 512 * pc_hw_scale;
     unsigned char* pixels = malloc((size_t)w * h * 4);
@@ -7810,7 +8179,7 @@ int pc_hw_dump_now(const char* path, int replay_target)
         free(pixels);
         return -1;
     }
-    gl_BindFramebuffer(GL_FRAMEBUFFER, replay_target ? replay.fbo : target_fbo);
+    gl_BindFramebuffer(GL_FRAMEBUFFER, composed ? ui_target.fbo : use_replay ? replay.fbo : target_fbo);
     gl_ReadBuffer(GL_COLOR_ATTACHMENT0);
     gl_PixelStorei(GL_PACK_ALIGNMENT, 1);
     gl_ReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);

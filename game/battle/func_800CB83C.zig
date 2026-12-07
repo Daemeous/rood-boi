@@ -9,6 +9,11 @@ const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaq
 const BubbleRect = *const fn (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
 const BubbleText = *const fn (c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
 const BubbleTerminal = *const fn (c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) ?*anyopaque;
+const DialogueBox = *const fn (c_int, c_int, c_uint, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
+const DialogueBegin = *const fn (c_int, c_int, c_int) callconv(.c) void;
+const ItemCount = *const fn () callconv(.c) c_int;
+const DialogueEnd = *const fn (c_int) callconv(.c) void;
+const DialogueTerminal = *const fn (c_int, c_int, c_int) callconv(.c) void;
 const TextBegin = *const fn () callconv(.c) void;
 const InfoEdge = *const fn (c_int) callconv(.c) c_int;
 const BodyX = *const fn (c_int) callconv(.c) c_int;
@@ -54,13 +59,20 @@ fn text(box: *v.vs_battle_textBox, id: c_int, state: c_int, duration: c_int, sca
 
 /// The text: the typewriter once the box has opened, the fixed-width font while it closes.
 fn textDraw(box: *v.vs_battle_textBox, id: c_int, state: c_int, duration: c_int, scale: c_int) void {
+    if (state != duration + 1 and state >= 0) return;
+    if (psx.weak(DialogueBegin, "pc_dialogue_text_begin")) |begin| {
+        const edge: c_int = if (psx.weak(InfoEdge, "pc_menu_info_edge")) |get_edge| get_edge(id) else 0;
+        begin(id, @intFromBool(state < 0), edge);
+    }
     if (state == duration + 1) {
         if (psx.weak(TextBegin, "pc_classic_text_begin")) |begin| begin();
         const first = cursor().*;
         c._printVariableWidthFont(@ptrCast(box));
+        if (psx.weak(DialogueEnd, "pc_dialogue_text_end")) |end| end(0x10000);
         classic(18, box, id, 0, first); // PC_CLASSIC_SITE_TEXT
     } else if (state < 0) {
         c._printFixedWidthFont(@ptrCast(box), scale);
+        if (psx.weak(DialogueEnd, "pc_dialogue_text_end")) |end| end(0x10000);
     }
 }
 
@@ -92,7 +104,11 @@ pub fn func_800CB83C() callconv(.c) void {
                     if (v.g.vs_menu_activeTextBoxOrderingTable().*) |table| {
                         const slot = psx.at(table, id * 4 + 3);
                         const mark = cursor();
+                        const first = if (psx.weak(ItemCount, "pc_frame_count")) |count| count() else -1;
                         mark.* = record(id, @intFromBool(opacity), mark.*, slot);
+                        if (psx.weak(DialogueTerminal, "pc_dialogue_terminal")) |terminal| {
+                            terminal(id, @intFromBool(opacity), first);
+                        }
                     }
                 };
                 box.state = 0;
@@ -144,6 +160,10 @@ pub fn func_800CB83C() callconv(.c) void {
         box.unk26 = psx.conv(i16, (y +% cy) >> 16);
         box.unk28 = psx.conv(i16, width >> 16);
         box.unk2A = psx.conv(i16, height >> 16);
+        if (psx.weak(DialogueBox, "pc_dialogue_box")) |publish| {
+            publish(id, state, @as(c_uint, @bitCast(flags)) & 0x0000FFCF,
+                (x +% cx) >> 16, (y +% cy) >> 16, center_x, center_y, scale);
+        }
         switch (kind) {
             0 => {
                 if (state < 0) {

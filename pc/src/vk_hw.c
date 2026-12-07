@@ -374,7 +374,7 @@ int pc_vk_hw_resize(int scale)
 
 /* ---- native VRAM ---- */
 
-void pc_vk_hw_upload_rects(const uint16_t* vram, const int (*rects)[4], int count)
+void pc_vk_hw_upload_rects(pc_tex_view view, const int (*rects)[4], int count)
 {
     if (count <= 0)
         return;
@@ -388,8 +388,7 @@ void pc_vk_hw_upload_rects(const uint16_t* vram, const int (*rects)[4], int coun
         vk_slice slice = vk_arena((VkDeviceSize)w * h * 2, 16);
         if (!slice.data)
             return;
-        for (int row = 0; row < h; row++)
-            memcpy((uint16_t*)slice.data + row * w, vram + (y + row) * 1024 + x, (size_t)w * 2);
+        pc_tex_read(view, x, y, w, h, slice.data);
         if (n == 64 || (buffer && buffer != slice.buffer)) {
             vkCmdCopyBufferToImage(cmd, buffer, vk_hw.vram.image, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)n, regions);
             n = 0;
@@ -979,12 +978,12 @@ int pc_vk_hw_ui_copy(unsigned source, int x0, int y0, int x1, int y1)
 
 /* ---- readbacks ---- */
 
-int pc_vk_hw_dump(const char* path, int replay)
+int pc_vk_hw_dump(const char* path, unsigned target)
 {
     int w = vk_hw.width, h = vk_hw.height;
     unsigned char* pixels = malloc((size_t)w * h * 4);
-    if (!pixels || !vk_read_image(&target_of(replay ? VK_TOKEN_REPLAY : VK_TOKEN_LIVE)->color,
-                       VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, w, h, pixels, 4)) {
+    const vk_target* image = target == VK_TOKEN_UI ? &vk_hw.ui : target_of(target);
+    if (!pixels || !vk_read_image(&image->color, VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, w, h, pixels, 4)) {
         free(pixels);
         return -1;
     }

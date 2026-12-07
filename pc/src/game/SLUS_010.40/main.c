@@ -8222,11 +8222,11 @@ static void _drawLoadingPicture(void)
     setRECT(&rect, (320 - IMG_W(_nowLoading_header)) / 2,
         (224 - IMG_H(_nowLoading_header)) / 2, IMG_W(_nowLoading_header),
         IMG_H(_nowLoading_header));
-    LoadImage(&rect, (u_long*)&_nowLoading_header + 1);
+    pc_texture_upload(&rect, (u_long*)&_nowLoading_header + 1);
     setRECT(&rect, ((320 - IMG_W(_nowLoading_header)) / 2) + 320,
         (224 - IMG_H(_nowLoading_header)) / 2, IMG_W(_nowLoading_header),
         IMG_H(_nowLoading_header));
-    LoadImage(&rect, (u_long*)&_nowLoading_header + 1);
+    pc_texture_upload(&rect, (u_long*)&_nowLoading_header + 1);
     vs_main_setDisplayOn(1);
 #ifdef ROOD_PC
     pc_load_mark("loading screen drawn");
@@ -8259,7 +8259,7 @@ static void _bufferLoadingScreen(void)
             (224 - IMG_H(_nowLoading_header)) / 2, IMG_W(_nowLoading_header),
             IMG_H(_nowLoading_header));
     }
-    LoadImage(&rect, _nowLoading_data);
+    pc_texture_upload(&rect, _nowLoading_data);
 }
 
 #ifdef ROOD_PC
@@ -8540,7 +8540,7 @@ static void _sysReinit(void)
     RECT rect2 = { .x = 0, .y = 0, .w = 1024, .h = 512 };
 
     ResetCallback();
-    ClearImage(&rect2, 0, 0, 0);
+    pc_surface_clear(&rect2, 0, 0, 0);
     _displayLoadingScreen();
     SsUtReverbOn();
     InitGeom();
@@ -11588,7 +11588,7 @@ void vs_main_loadClut(u_short const* img, u_int slot, u_int colorOffset, u_int c
 
     if (slot >= 14) {
         setRECT(&rect, colorOffset + 768, slot + 224, count, 1);
-        LoadImage(&rect, (u_long*)img);
+        pc_texture_upload(&rect, (u_long*)img);
         return;
     }
 
@@ -11741,7 +11741,7 @@ void vs_main_commitClut(void)
             PC_UPLOAD_AS(PC_UPLOAD_ROOM_DIM);
         roomDimUpload = 0;
 #endif
-        LoadImage(&rect, (u_long*)_clutBuffer[0]);
+        pc_texture_upload(&rect, (u_long*)_clutBuffer[0]);
         _clutState.uploadPending = 0;
     }
 }

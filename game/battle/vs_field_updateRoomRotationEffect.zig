@@ -2,6 +2,7 @@
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_2842C");
+const geometry = @import("mpd_geometry_group.zig");
 
 /// orig: vs_field_updateRoomRotationEffect (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
 /// Steps a swinging angle channel, writes its angle into the room geometry, and returns 1 while it still swings.
@@ -37,14 +38,14 @@ pub fn vs_field_updateRoomRotationEffect(arg0: ?*v.vs_field_SwingEffectRecord) c
         }
     }
 
-    const off: isize = s.geometryOffset;
+    const group = geometry.atOffset(base.?, s.geometryOffset);
     if (s.axis == 1) {
-        psx.byteAt(i32, base.?, off + 20).* = s.angle;
-        psx.byteAt(i32, base.?, off).* |= 0x6000;
+        group.rotationY = s.angle;
+        group.flags |= 0x6000;
     } else if (s.axis == 2) {
-        psx.byteAt(i32, base.?, off + 16).* = s.angle;
+        group.rotationX = s.angle;
     } else {
-        psx.byteAt(i32, base.?, off + 24).* = s.angle;
+        group.rotationZ = s.angle;
     }
 
     if (ret != 0) {

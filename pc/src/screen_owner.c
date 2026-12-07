@@ -140,7 +140,7 @@ static int texels_opaque(pc_tex_view view, const pc_tex_sampling* s)
 
 int pc_screen_owner_texels_opaque(pc_tex_view view, unsigned tpage, unsigned clut, const int uv[4])
 {
-    if (uv[2] < uv[0] || uv[3] < uv[1] || !view.image)
+    if (uv[2] < uv[0] || uv[3] < uv[1] || !pc_tex_view_valid(view))
         return 0;
     for (int i = 0; i < CACHE; i++)
         if (cache[i].valid && cache[i].tpage == tpage && cache[i].clut == clut && !memcmp(cache[i].uv, uv, sizeof cache[i].uv)

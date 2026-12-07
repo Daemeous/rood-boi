@@ -3,6 +3,8 @@ const common = @import("common");
 const psx = common.psx;
 const v = @import("views_5BF94");
 
+const ItemCount = *const fn () callconv(.c) c_int;
+const DialogueBand = *const fn (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
 const InfoEdge = *const fn (c_int) callconv(.c) c_int;
 const MenuOpen = *const fn () callconv(.c) c_int;
 const Emit = *const fn (?*anyopaque, c_int, c_int, c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
@@ -30,5 +32,10 @@ pub fn func_800CD158(id: c_int) callconv(.c) void {
         const info_edge: c_int = if (psx.weak(InfoEdge, "pc_menu_info_edge")) |e| e(id) else 0;
         left = @intFromBool(info_edge != 0 or !in_menu);
     }
-    psx.weak(Emit, "pc_info_box_emit").?(ot, @intFromBool(top), box.unk2A, box.lineCount, @intFromBool(header), wh, uv_clut, left);
+    const first = if (psx.weak(ItemCount, "pc_frame_count")) |count| count() else 0;
+    const edge = box.unk2A;
+    psx.weak(Emit, "pc_info_box_emit").?(ot, @intFromBool(top), edge, box.lineCount, @intFromBool(header), wh, uv_clut, left);
+    if (psx.weak(DialogueBand, "pc_dialogue_band")) |publish| {
+        publish(id, @intFromBool(top), edge, box.lineCount, wh, uv_clut, left, first);
+    }
 }

@@ -390,8 +390,8 @@ int vs_menu5_exec(u_char* state)
             (&menuBgBackRects[1])->w = 32;
             (&menuBgBackRects[1])->h = 240;
 
-            ClearImage(menuBgBackRects, 0, 0, 0);
-            ClearImage(&menuBgBackRects[1], 0, 0, 0);
+            pc_surface_clear(menuBgBackRects, 0, 0, 0);
+            pc_surface_clear(&menuBgBackRects[1], 0, 0, 0);
             vs_main_loadClut((u_short*)menuBgBackup, 3, 0, 0x100);
             vs_battle_renderImage(0x010002A0, menuBgBackup + 0x80, 0xF00060);
 

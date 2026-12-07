@@ -38,34 +38,30 @@ typedef struct {
                              version moves with every write anywhere in the page, a CLUT row that lies under it included) */
     unsigned window;   /* the texture window word (GP0 E2: mask and offset), 0 for none */
 } pc_tex_sampling;
-/* A VRAM image with its versions (neither is owned here). */
+/* A resident texture store or a packed snapshot. Neither is owned by the view. */
 typedef struct {
-    const uint16_t* image; /* 1024 x 512 halfwords */
+    const uint16_t* image; /* optional packed snapshot (1024 x 512 halfwords) */
     const pc_tex_versions* versions;
 } pc_tex_view;
+static inline int pc_tex_view_valid(pc_tex_view view) { return view.versions || view.image; }
 
 /* Writes: the rectangle (x, y, w, h), wrapping at the edges as the hardware does, changed; or all of it. */
 void pc_tex_written(pc_tex_versions* versions, int x, int y, int w, int h);
 void pc_tex_written_as(pc_tex_versions* versions, int x, int y, int w, int h, int cause); /* (PC_TEX_BY_*, for the statistics) */
-/* A write whose pixels the caller has (an upload, a fill, a read-back of the target): as pc_tex_written, and the layers and palettes the CPU side has decoded from the rectangle are made
- * from `pixels` (the rectangle's rows in order, w per row) in place of being read from the image again; call before writing them into the image. A rectangle
- * that wraps, or no pixels, is a plain write. */
+/* Apply packed texture words to resident pages and palettes. The rectangle can wrap at the edges. */
 void pc_tex_uploaded(pc_tex_versions* versions, int x, int y, int w, int h, const uint16_t* pixels);
 /* The halfwords of a rectangle, wrapping at the edges, rows in order, read from the 16-bit layers (mask bit included): the inverse of pc_tex_uploaded. */
 void pc_tex_read(pc_tex_view view, int x, int y, int w, int h, uint16_t* out);
 /* The store back to an all-zero image's state (every version moves on), and an image given to it as its non-zero 64 x 16 cells, each fed as an upload. */
 void pc_tex_reset(pc_tex_versions* versions);
 void pc_tex_feed_cells(pc_tex_versions* versions, const uint16_t* image);
-/* As pc_tex_feed_cells for an eager store whose layers equal `current`: only the 64 x 16 cells that differ from it are fed (the layers come out the same), nothing else is touched; returns the cells fed. */
-int pc_tex_feed_cells_over(pc_tex_versions* versions, const uint16_t* image, const uint16_t* current);
-/* ROOD_TEX_CHECK: after the pixels are in the image, whether what the last pc_tex_uploaded made equals what the image decodes to (differences counted). */
-long pc_tex_feed_verify(pc_tex_view view);
+/* Restore the cells that differ from this snapshot. Returns the count of cells fed. */
+int pc_tex_feed_cells_over(pc_tex_versions* versions, const uint16_t* image);
 /* ROOD_TEX_CHECK, at exit: every band and palette the store keeps as current equals what the image decodes to (count of those that differ). */
 long pc_tex_resident_verify(pc_tex_view view);
 void pc_tex_resident_size(pc_tex_view view, int* layers, int* palettes); /* what the store holds (a layer is 128 KB) */
-/* Makes the store of this versions block the renderer's resident one: every write reaches it with its pixels (pc_tex_uploaded), so its layers are filled by the writes
- * and its palettes read from the 16-bit layers, and nothing is decoded from the image. Call once, with the image as it is (an all-zero image costs nothing). */
-void pc_tex_eager(pc_tex_versions* versions, const uint16_t* image);
+/* Initialize an empty resident store. The caller supplies pixels for every write. */
+void pc_tex_init_store(pc_tex_versions* versions);
 typedef struct {
     unsigned long long bands_decoded; /* 16-row bands of a layer read from an image */
     unsigned long long bands_first;   /* of them, bands never read before (the rest: written by something other than a fed write since) */
@@ -76,7 +72,6 @@ typedef struct {
     unsigned long long palettes_from_layers; /* palettes of the eager store made from its 16-bit layers (no image read) */
     unsigned long long bands_by[PC_TEX_BY_COUNT];    /* the bands read again (not the first read), by what last wrote them */
     unsigned long long palettes_by[PC_TEX_BY_COUNT]; /* likewise the palettes */
-    unsigned long long verified, verify_bad;
 } pc_tex_stats;
 void pc_tex_stats_get(pc_tex_stats* out);        /* the renderer's resident (eager) store */
 void pc_tex_stats_get_others(pc_tex_stats* out); /* every other view */

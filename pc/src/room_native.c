@@ -442,7 +442,7 @@ static room_block* list_block;
 static const unsigned* list_first; /* the first packet of the call (tint range) */
 static double camera_inverse[3][3], camera_translation[3];
 static int near_bucket, far_bucket;
-static uint32_t last_list;
+static uint32_t last_list, room_candidate_list;
 static int instance_index; /* of the group being walked (-1: none) */
 static const group_mesh* instance_mesh;
 static int translucent_failed;
@@ -452,6 +452,8 @@ static int next_cut_ghost;
 extern int pc_live_camera_active(void) __attribute__((weak));
 extern int pc_camera_float(const void* view_matrix, double rotation[3][3], double translation[3]); /* actor_native.c */
 extern int pc_photo_hide_savepoints __attribute__((weak)); /* photo_ui.cpp */
+static void room_candidates(const unsigned char* data, unsigned count);
+
 /* vs_render_drawRoomGeometry begins: returns 2 when the native list takes this block's opaque
  * polygons (the semi-transparent ones stay packets with a marker), 0 to draw them
  * all as packets (the hardware path is off). */
@@ -547,6 +549,8 @@ int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first)
     list_first = first;
     instance_index = -1;
     translucent_failed = 0;
+    if (room)
+        room_candidates(data, count);
     return list_mode;
 }
 /* The next group's dithered share left out (gameplay_walls.c's fades and
@@ -555,19 +559,12 @@ void pc_room_native_group_cut(float cut, float cut_previous, int ghost)
 {
     next_cut = cut, next_cut_previous = cut_previous, next_cut_ghost = ghost;
 }
-/* A visible group (room_geometry.c decided): its camera-composed matrix
- * (group + 0x20) and the packet flags `gp` (bias in the top half,
- * subdivision level in bits 13-14). */
-void pc_room_native_group(const void* group_record, unsigned gp)
+static group_mesh* room_instance(const unsigned char* group, unsigned gp, render_instance* out)
 {
-    instance_mesh = NULL;
-    if (!list)
-        return;
-    const unsigned char* group = group_record;
     unsigned flags = *(const unsigned*)group;
     group_mesh* m = mesh_for(list_block, *(const unsigned*)(group + 0x1c), flags & 0x800 ? 0 : 3);
     if (!m || !m->mesh)
-        return;
+        return NULL;
     mesh_follow(list_block, m);
     const gte_matrix* mv = (const gte_matrix*)(group + 0x20);
     render_instance instance;
@@ -604,6 +601,34 @@ void pc_room_native_group(const void* group_record, unsigned gp)
     }
     instance.bias = (int)gp >> 16;
     instance.subdivision_level = (int)((gp >> 13) & 3);
+    *out = instance;
+    return m;
+}
+
+static void room_candidates(const unsigned char* data, unsigned count)
+{
+    for (unsigned i = 0; i < count; ++i) {
+        const unsigned char* group = data + 4 + i * 0x40;
+        unsigned flags = *(const unsigned*)group;
+        if (flags & 0x100)
+            continue; /* no view matrix and never submitted, even for the whole room */
+        unsigned gp = (flags & 0xffff6000) | (flags & 0x800 ? 0 : 3);
+        render_instance instance;
+        if (room_instance(group, gp, &instance))
+            render_list_room_candidate(list, i, flags, &instance);
+    }
+}
+
+/* The group the live game's hide, facing and smart-wall tests selected. */
+void pc_room_native_group(const void* group_record, unsigned gp)
+{
+    instance_mesh = NULL;
+    if (!list)
+        return;
+    render_instance instance;
+    group_mesh* m = room_instance(group_record, gp, &instance);
+    if (!m)
+        return;
     instance.cut = next_cut, instance.cut_previous = next_cut_previous, instance.cut_ghost = next_cut_ghost;
     next_cut = next_cut_previous = 0, next_cut_ghost = 0;
     render_list_add(list, &instance);
@@ -664,10 +689,17 @@ unsigned* pc_room_native_end(unsigned* packet, unsigned* ot)
     }
     packet = render_list_link(list, ot + bucket, packet);
     last_list = list_block && list_block->room ? list : 0;
+    if (last_list)
+        room_candidate_list = last_list;
     list = 0;
     instance_mesh = NULL;
     return packet;
 }
+void pc_room_native_shadow_candidate(render_mesh mesh, const render_transform* transform, int actor)
+{
+    render_list_shadow_candidate(room_candidate_list, mesh, transform, actor);
+}
+
 /* vs_render_tintRoomGeometryPrimitives tints the room packets of [start, ...): the same tint for
  * the native list built with them. */
 void pc_room_native_tint(const unsigned* start, int dr, int dg, int db, int fade)

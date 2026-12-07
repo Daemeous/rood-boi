@@ -11,6 +11,7 @@
 #define ROOD_VK_HOOKS_H
 #include <stddef.h>
 #include <stdint.h>
+#include "tex_provider.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -49,7 +50,7 @@ int pc_vk_hw_init(int scale, size_t vertex_size);
 int pc_vk_hw_resize(int scale); /* the scale made (lower than asked when memory is short), 0: none */
 void pc_vk_hw_idle(void); /* the GPU has finished everything submitted (a drain) */
 /* Native VRAM rectangles (x, y, w, h; inside VRAM) into its sampled copy (VK_TOKEN_VRAM). */
-void pc_vk_hw_upload_rects(const uint16_t* vram, const int (*rects)[4], int count);
+void pc_vk_hw_upload_rects(pc_tex_view view, const int (*rects)[4], int count);
 /* The texture resources (vk_hw.h tex_pages and the others): physical page layer `layer` from 256 x 256 halfwords; palette `slot` (256 halfwords); the table entries that name them; a layer or slot read back (synchronously). 0 when the resources are not made. */
 int pc_vk_hw_tex_ready(void);
 void pc_vk_hw_tex_page(int layer, const uint16_t* texels);
@@ -80,7 +81,7 @@ void pc_vk_hw_clear_depth(unsigned token, int x0, int y0, int x1, int y1);
  * the replay target. */
 void pc_vk_hw_replay_copy(int x0, int y0, int x1, int y1);
 int pc_vk_hw_ui_copy(unsigned source, int x0, int y0, int x1, int y1);
-int pc_vk_hw_dump(const char* path, int replay);
+int pc_vk_hw_dump(const char* path, unsigned target);
 /* Renderer-owned photo presentation checkpoint (all target attachments). */
 int pc_vk_hw_photo_mark(void);
 int pc_vk_hw_photo_restore(void);
@@ -136,7 +137,7 @@ void pc_tex_resources_room_begin(int serial); /* a new room's triangles (scene c
 struct SDL_Window;
 struct SDL_Window* pc_vk_create_window(const char* title, int width, int height);
 void pc_vk_resize(int width, int height);
-void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h);
+void pc_vk_present(int x, int y, int w, int h);
 
 /* ---- dev_overlay.cpp -> vk_overlay.cpp ---- */
 int pc_vk_overlay_init(void);

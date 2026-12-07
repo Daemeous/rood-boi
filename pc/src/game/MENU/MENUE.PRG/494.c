@@ -499,7 +499,7 @@ static void _copySprites(u_long const* buffer, int count)
     for (i = 0; i < count; ++i) {
         rect.x = (i % 48) * 4 + 832;
         rect.y = (i / 48) * 16 + 256;
-        LoadImage2(&rect, (u_long*)buffer);
+        pc_texture_upload(&rect, (u_long*)buffer);
         buffer += 4 * 16 / 2;
     }
 }
@@ -515,7 +515,7 @@ static void _copyCluts(u_long* buffer, int count)
     for (i = 0; i < count; ++i) {
         rect.x = (i % 16) * 16 + 768;
         rect.y = i / 16 + 496;
-        LoadImage2(&rect, buffer);
+        pc_texture_upload(&rect, buffer);
         buffer += 8;
     }
 }

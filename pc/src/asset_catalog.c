@@ -4,12 +4,14 @@
  * sector. The game names files by sector (its tables, T9); this is the one place that turns a sector into a file. An asset id
  * is the index into the table: stable for a build, not saved anywhere but in a queue slot of a save state, which a build's
  * states share. */
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
 #include <string.h>
 
 extern void pc_unimplemented(const char*) __attribute__((noreturn));
+extern bool pc_disc_log_reads; /* project_settings.cpp */
 
 extern const struct pc_asset {
     const char* path; /* "MENU/MAINMENU.PRG" */
@@ -136,8 +138,9 @@ int pc_asset_read(int asset, int sector, unsigned int size, void* dest)
     if (asset < 0 || asset >= pc_asset_count || sector < 0)
         pc_unimplemented("a read names no file or a negative sector");
     int lba = pc_assets[asset].lba + sector;
-    fprintf(stderr, "[disc] %s LBA %d, %u bytes -> %p (%s)\n", pc_asset_path(asset) ? pc_asset_path(asset) : "?", lba, size, dest,
-        source() == FROM_FILES ? "extracted files" : source() == CHECK ? "image, checked against the files" : "image");
+    if (pc_disc_log_reads)
+        fprintf(stderr, "[disc] %s LBA %d, %u bytes -> %p (%s)\n", pc_assets[asset].path, lba, size, dest,
+            source() == FROM_FILES ? "extracted files" : source() == CHECK ? "image, checked against the files" : "image");
     FILE* image = NULL;
     int from_image = 0; /* sectors of this read the tree lacked (logged once) */
     while (size) {

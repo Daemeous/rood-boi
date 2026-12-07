@@ -6,6 +6,10 @@ const psx = common.psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
+extern fn pc_frame_read(rect: *v.RECT, pixels: *anyopaque) c_int;
+
+const DialogueBegin = *const fn (c_int, c_int, c_int) callconv(.c) void;
+const DialogueEnd = *const fn (c_int) callconv(.c) void;
 const OpacityOn = *const fn () callconv(.c) c_int;
 const OpacityPackets = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(.c) void;
 const ItemCount = *const fn () callconv(.c) c_int;
@@ -92,6 +96,7 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
     const box_id: c_int = v.g.D_800F4E80().*;
     const buf: ?[*]u16 = if (fadeBegin(box, box_id)) null else @ptrCast(@alignCast(c.vs_main_allocHeapR(@bitCast(width *% height *% 2))));
 
+    if (buf == null) if (psx.weak(DialogueBegin, "pc_dialogue_text_begin")) |begin| begin(box_id, 0, 0);
     if ((arg1 >> 0x10) != 0) arg1 = 0x10000;
 
     var rect: v.RECT = .{
@@ -100,7 +105,7 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
         .w = psx.conv(i16, width),
         .h = psx.conv(i16, height),
     };
-    if (buf) |b| _ = c.StoreImage(@ptrCast(&rect), @ptrCast(@alignCast(b)));
+    if (buf) |b| _ = pc_frame_read(&rect, @ptrCast(b));
 
     v.g.vs_battle_fontBank().* = 1;
 
@@ -116,8 +121,7 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
                         if (buf) |b| {
                             c.vs_render_blendGlyphIntoPixels(@ptrCast(psx.at(b, printX +% printY *% @as(c_uint, @bitCast(width)))), currentChar, width, @bitCast(arg1));
                         } else {
-                            fadeGlyph(currentChar -% @as(c_uint, v.g.vs_battle_fontBank().*) *% 21 *% 9,
-                                x +% @as(c_int, @bitCast(printX)), y +% @as(c_int, @bitCast(printY)));
+                            fadeGlyph(currentChar -% @as(c_uint, v.g.vs_battle_fontBank().*) *% 21 *% 9, x +% @as(c_int, @bitCast(printX)), y +% @as(c_int, @bitCast(printY)));
                         }
                     }
                 } else if (buf == null) {
@@ -177,6 +181,7 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
 
     const b = buf orelse {
         fadeEnd(arg1, first_item, box_id, box.state >= 0);
+        if (psx.weak(DialogueEnd, "pc_dialogue_text_end")) |end| end(arg1);
         return;
     };
     c.vs_battle_renderImage((x +% v.g.vs_main_frameBuf().* *% 320) | (_y << 0x10), @ptrCast(b), width | (height << 0x10));

@@ -129,8 +129,9 @@ extern int pc_hw_triangle(const int*, const int*, const int*, unsigned, unsigned
 extern void pc_hw_rect(int, int, int, int, int, int, unsigned, unsigned, unsigned, unsigned,
     unsigned, const int*, int, int);
 extern void pc_hw_line(int, int, int, int, unsigned, unsigned, int, unsigned, const int*, int);
-/* A frame read (screenshots, checkpoints, the game's own reads of the frame): the target's pixels of the rectangle (gpu_hw.c; absent in unit probes). */
-extern void pc_hw_capture_read(int, int, int, int, int) __attribute__((weak));
+/* Display captures and game reads may be absent in unit probes. */
+extern void pc_hwc_capture_view(pc_rq_readback*, int, int, int, int) __attribute__((weak));
+extern int pc_hwc_frame_read(int, int, int, int, uint16_t*) __attribute__((weak));
 extern void pc_hw_sample_texture(unsigned, unsigned, unsigned, int, int, int, int, const int*) __attribute__((weak));
 /* What a VRAM write replaces, kept for frame interpolation (gpu_hw.c). */
 extern void pc_hw_set_2d(int);
@@ -193,7 +194,7 @@ static int stop_at_loading, stop_at_title, stop_at_opening, opening_ready;
 static unsigned opening_frames, battle_frames, stop_at_battle_frame;
 extern void pc_window_init(int, int);
 extern void pc_window_tick(void);
-extern void pc_window_frame(const uint16_t*, int, int, int, int);
+extern void pc_window_frame(int, int, int, int);
 int pc_skip_movies;
 /* The publisher and developer logos before the first title (TITLE's
  * _displayPublisherAndDeveloper); skipped with the intro movie when the
@@ -590,7 +591,7 @@ static void vram_transfer(int x, int y, int w, int h, void* data, int write, int
     stream_event(write ? 1 : 2, x, y, w, h, write ? data : NULL, write ? (size_t)w * (size_t)h * 2 : 0);
     if (!write && win_read(x, y, w, h, data))
         return; /* (an area no primitive draws into: nothing to fetch from the renderer) */
-    if (!write && fenced && pc_hw_capture_read && w > 0 && h > 0 && pc_hwc_frame_read(x, y, w, h, data)) {
+    if (!write && fenced && pc_hwc_frame_read && w > 0 && h > 0 && pc_hwc_frame_read(x, y, w, h, data)) {
         vram_note_readback(x, y, x + w - 1, y + h - 1); /* a read of the frame: the renderer has everything before it, and the target's pixels of exactly this rectangle are the answer (and now in its texture memory) */
         return;
     }
@@ -668,22 +669,9 @@ static void copy_file(const char* from, const char* to)
 /* Displayed pixel (x, y) as 8-bit RGB: BGR555, or while the intro movie is on show (pc_display_movie, set by movie.c) its picture's
  * RGB bytes. */
 int pc_display_movie;
-/* The target's pixels of the display rectangle for a screenshot or a checkpoint (pc_present_post CAPTURE), looked at in place of the game's array
- * where they cover it: the array is the game's state and is not written. NULL: the array alone. */
+/* A screenshot or checkpoint reads the captured display rectangle. Pixels outside it come from the texture provider. */
 static pc_rq_readback* display_view __attribute__((section(".data.rood_host"))) = NULL; /* host */
-/* The image the presenter shows when it does not show the target (the movie's 24-bit frames, no hardware renderer): the texture memory as the renderer has it, as a copy
- * of every record made so far (hw_calls.c). With the target shown the presenter reads no image. */
-extern const uint16_t* pc_hw_renderer_vram(void) __attribute__((weak));
-const unsigned char* pc_movie_picture(void); /* movie.c: the intro movie's picture (320 x 224 RGB) */
-static uint16_t movie_vram[1024 * 512] __attribute__((section(".bss.rood_host"))); /* what the presenters' VRAM image holds while the picture is shown: nothing */
-static const uint16_t* present_vram(void)
-{
-    if (pc_display_movie && pc_movie_picture())
-        return movie_vram;
-    if (&pc_hw_active && pc_hw_active && !pc_display_movie)
-        return NULL;
-    return pc_hw_renderer_vram && (&pc_hw_store && pc_hw_store || &pc_hw_active && pc_hw_active) ? pc_hw_renderer_vram() : NULL;
-}
+const unsigned char* pc_movie_picture(void);
 static int display_row_at __attribute__((section(".data.rood_host"))) = -1;
 static uint16_t display_row[1024] __attribute__((section(".bss.rood_host")));
 /* engine_host.c's reload scan reads the host's writable data for words that address the old engine library; these stores hold
@@ -692,7 +680,7 @@ extern int pc_movie_picture_holds(const void*);
 int pc_host_pixels_hold(const void* p)
 {
     const char* c = p;
-    return (c >= (const char*)win_store && c < (const char*)(win_store + WIN_WORDS)) || (c >= (const char*)movie_vram && c < (const char*)(movie_vram + 1024 * 512))
+    return (c >= (const char*)win_store && c < (const char*)(win_store + WIN_WORDS))
         || (c >= (const char*)display_row && c < (const char*)(display_row + 1024)) || pc_movie_picture_holds(p);
 }
 static uint16_t display_word(int y, int x)
@@ -823,14 +811,13 @@ static void pc_present_now(void)
     if (display_unwritten)
         write_display();
 }
-/* The picture a checkpoint writes: the display as shown, then (with a renderer) the renderer's pixels of the display rectangle looked at in place of the game's
- * VRAM array's (display_view), the array untouched. */
+/* Checkpoints present the frame, then use a capture of the display rectangle for the saved picture. */
 static void present_checkpoint(void)
 {
     pc_present_now();
-    if (pc_hw_capture_read) {
+    if (pc_hwc_capture_view) {
         pc_rq_readback capture = { 0 };
-        pc_present_post(&(pc_present_request) { .kind = PC_PRESENT_CAPTURE, .vram = NULL, .x = display_x, .y = display_y, .w = display_w, .h = display_h, .capture = &capture });
+        pc_hwc_capture_view(&capture, display_x, display_y, display_w, display_h);
         display_view = &capture;
         pc_present_now();
         display_view = NULL;
@@ -2196,11 +2183,10 @@ unsigned pc_battle_frame_count(void) { return battle_frames; }
 /* Developer RPC screenshot: the displayed frame as a binary PPM. */
 int pc_capture_display(const char* path, int* width, int* height)
 {
-    /* Looking at the game does not change it: the display rectangle's pixels from the renderer are looked at where they are (display_view), never put
-     * into the VRAM array (the game's state: a state hash or a save state taken after a screenshot equals one taken without). */
+    /* Capture into the caller's reply so taking a screenshot preserves the game and texture state. */
     pc_rq_readback capture = { 0 };
-    if (pc_hw_capture_read) {
-        pc_present_post(&(pc_present_request) { .kind = PC_PRESENT_CAPTURE, .vram = NULL, .x = display_x, .y = display_y, .w = display_w, .h = display_h, .capture = &capture });
+    if (pc_hwc_capture_view) {
+        pc_hwc_capture_view(&capture, display_x, display_y, display_w, display_h);
         display_view = &capture;
     }
     FILE* f = fopen(path, "wb");
@@ -2223,7 +2209,7 @@ int pc_capture_display(const char* path, int* width, int* height)
     return fclose(f) ? -1 : 0;
 }
 /* Present the current frame again (paused developer view). */
-void pc_window_redraw(void) { pc_window_frame(present_vram(), display_x, display_y, display_w, display_h); }
+void pc_window_redraw(void) { pc_window_frame(display_x, display_y, display_w, display_h); }
 /* Battle charging skip (charge_skip.c): this vsync judged (before its pacing),
  * and whether it is presented. */
 extern void pc_charge_skip_vsync(void) __attribute__((weak));
@@ -2288,7 +2274,7 @@ static void tick_frame_work(void)
         return;
     }
     /* The images of this vsync, and its fractions when interpolating, are the present service's (present_service.h). */
-    pc_present_post(&(pc_present_request) { PC_PRESENT_FRAME, present_vram(), display_x, display_y, display_w, display_h });
+    pc_present_post(&(pc_present_request) { .x = display_x, .y = display_y, .w = display_w, .h = display_h });
 }
 
 /* What the game is in, for host features that only belong in play (post.h:
