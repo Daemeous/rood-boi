@@ -142,6 +142,19 @@ paths = ["pc/src/cutscene*", "pc/src/story_boot.c", "pc/assets/cutscenes/*", "pc
 suites = ["input:data-menu-five-times-then-walk"]
 paths = ["pc/src/memory_card.c", "pc/src/game/MENU/*"]
 
+[[long]]
+# The PS1 input census reruns the Linux build body.
+suites = ["ps1_inputs"]
+paths = ["pc/tools/build_boot.py", "pc/tools/ps1_tables.py", "pc/tools/export_ps1_symbols.py", "pc/names/**"]
+
+[[rule]]
+paths = ["pc/tools/build_boot.py", "pc/tools/ps1_tables.py", "pc/tools/export_ps1_symbols.py", "pc/names/**"]
+suites = ["ps1_inputs"]
+
+[[rule]]
+paths = ["pc/tools/build_boot.py", "pc/names/**"]
+suites = ["function_tables_check"]
+
 # ---- documentation and repository chores: nothing to run ----
 [[rule]]
 paths = ["*.md", "docs/*", "pc/docs/*", "LICENSE", "THIRD_PARTY.md", ".github/*", ".vscode/*",

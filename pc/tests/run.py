@@ -142,6 +142,11 @@ def suites(args, mode="egl"):
                   ROOT / "pc/src/state_diff.c", ROOT / "pc/src/snapshot.c", ROOT / "pc/src/input_record.c"]),
         Suite("ps1_address_lint", [PY, str(ROOT / "pc/tools/ps1_address_lint.py")], 60, binary=None,
               note="the PS1 addresses and guest-pointer helpers in the game's code may only go down"),
+        Suite("ps1_inputs", [PY, str(ROOT / "pc/tools/ps1_inputs.py"), "--check"], 1200, binary=None, gpu=False,
+              note="the Linux LP64 build's PS1 input counts may only go down",
+              sources=[TESTS / "ps1_inputs_baseline.json"]),
+        Suite("function_tables_check", [PY, str(TESTS / "function_tables_check.py")], 60, binary=None, gpu=False,
+              note="the generated function tables and BATTLE callbacks match the extracted PS1 files"),
         Suite("material_agent", [PY, str(TESTS / "material_agent_test.py")], 120, binary=None,
               note="the mask maths of the AI-assisted material layers tool (pc/tools/material_agent.py), offline: the texels a triangle covers, islands from "
                    "shared edges, the colour numbering, a layer's mask (union of colours inside only_islands, outside minus_islands), the plan schema",

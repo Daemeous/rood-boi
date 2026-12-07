@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Build a fail-fast x86 startup diagnostic from the original C and local disc data."""
 
+import os
+import sys
+
 import argparse
 import concurrent.futures
 import functools
@@ -89,8 +92,11 @@ battle = parsed.battle or arch64
 no_audio = parsed.no_audio
 
 root = pathlib.Path(__file__).resolve().parents[2]
-out = root / ("pc/build/win64" if win else "pc/build/dev64" if engine_library
-              else "pc/build/boot64" if arch64 else "pc/build/boot")
+names_dir = root / "pc/names"
+# ROOD_BUILD_OUT: a scratch output directory under the repository (the census, ps1_inputs.py, builds into its own so that
+# it never relinks the binary the test suites running beside it launch).
+out = root / (os.environ.get("ROOD_BUILD_OUT") or ("pc/build/win64" if win else "pc/build/dev64" if engine_library
+                                                    else "pc/build/boot64" if arch64 else "pc/build/boot"))
 out.mkdir(parents=True, exist_ok=True)
 # One build at a time per output tree: every run recompiles the objects and then
 # renames symbols in place (name -> name__overlay), so a second run in the same
@@ -153,103 +159,6 @@ def run_long(args, rsp):
     quote = lambda a: '"' + str(a).replace("\\", "\\\\").replace('"', '\\"') + '"'
     rsp.write_text("\n".join(quote(a) for a in args[1:]) + "\n")
     return run([args[0], f"@{rsp}"])
-
-
-# The symbol links below exist only for their symbol tables: overlays link
-# against main with -R, so MIPS relocation overflows are expected. Hide those
-# known lines and show anything else the linker says.
-_LD_NOISE = re.compile(
-    r"relocation truncated to fit|: in function `|additional relocation overflows"
-    r"|has a LOAD segment with RWX permissions"
-)
-
-
-@functools.cache
-def reference_inputs():
-    return sorted(path for path in (root / "build").rglob("*") if path.is_file())
-
-
-@functools.cache
-def mips_identity(tool):
-    executable = shutil.which(f"mipsel-linux-gnu-{tool}")
-    if executable:
-        return shared_cache._file_digest(executable)
-    return run(["docker", "image", "inspect", "--format", "{{.Id}}", "rood-reverse-dev:local"],
-               capture_output=True, text=True).stdout.strip()
-
-
-def reference_key(tool, args, inputs):
-    # The linker resolves script and object paths by name. The output
-    # directory itself does not appear in the reference ELF.
-    portable = [str(arg).replace(str(out.relative_to(root)), "@OUTPUT@") for arg in args]
-    names = [str(path.relative_to(root)) for path in inputs if not path.is_relative_to(out)]
-    return result_cache.key(["reference-elf", tool, mips_identity(tool), *portable, *names], inputs)
-
-
-def reference_output(tool, args, output, inputs):
-    """Restore a reference ELF or run the original tool to generate it."""
-    key = reference_key(tool, args, inputs)
-    value = result_cache.get(key)
-    if value is not None:
-        output.write_bytes(value)
-        return None
-    return mips_tool(tool, args)
-
-
-def link_symbols(args):
-    # The links read only the decomp's build/ tree (its linker scripts and
-    # objects): skip one whose inputs and output are as the last one left them.
-    output = root / args[args.index("-o") + 1]
-    key_file = output.with_name(output.name + ".inputs")
-    key = build_stamp.fingerprint([("build", None)], [], []) + " " + toolchain + " " + " ".join(args)
-    if output.exists() and key_file.exists() and key_file.read_text() == key + "\n" + str(output.stat().st_mtime_ns):
-        return
-    key_file.unlink(missing_ok=True)
-    inputs = list(reference_inputs())
-    if "-R" in args:
-        inputs.append(root / args[args.index("-R") + 1])
-    result = reference_output("ld", args, output, inputs)
-    if result is None:
-        key_file.write_text(key + "\n" + str(output.stat().st_mtime_ns))
-        return
-    shown = [line for line in (result.stdout + result.stderr).splitlines() if not _LD_NOISE.search(line)]
-    for line in shown:
-        print(line, file=sys.stderr)
-    # --noinhibit-exe writes the ELF anyway; a symbol defined twice would leave
-    # its address to link order, and the host imports read these tables.
-    duplicates = [line for line in shown if "multiple definition" in line]
-    if duplicates:
-        raise SystemExit(f"{output.name}: symbols defined twice in the reference link:\n" + "\n".join(duplicates))
-    if result.returncode:
-        raise subprocess.CalledProcessError(result.returncode, result.args)
-    if not shown:
-        cache_key = reference_key("ld", args, inputs)
-        result_cache.put(cache_key, output.read_bytes())
-    key_file.write_text(key + "\n" + str(output.stat().st_mtime_ns))
-
-
-def mips_tool(tool, args):
-    """Run a MIPS binutils tool (ld, objcopy) on paths relative to the root:
-    the host's cross binutils, else the decomp's docker image."""
-    if shutil.which(f"mipsel-linux-gnu-{tool}"):
-        command = [f"mipsel-linux-gnu-{tool}", *args]
-    else:
-        command = [
-            "docker",
-            "run",
-            "--rm",
-            "--cpus=2",
-            "-u",
-            f"{os.getuid()}:{os.getgid()}",
-            "-v",
-            f"{root}:/work",
-            "-w",
-            "/work",
-            "rood-reverse-dev:local",
-            f"mipsel-linux-gnu-{tool}",
-            *args,
-        ]
-    return subprocess.run(command, cwd=root, capture_output=True, text=True)
 
 
 flags = [
@@ -342,8 +251,7 @@ def aobj(path):
     return twin(path) if coff else pathlib.Path(path)
 
 
-NM, OBJDUMP, READELF = ([MINGW + "nm"], [MINGW + "objdump"], [MINGW + "readelf"]) if coff \
-    else (["nm"], ["objdump"], ["readelf"])
+NM, OBJDUMP = ([MINGW + "nm"], [MINGW + "objdump"]) if coff else (["nm"], ["objdump"])
 
 
 def defined_name(symbol, kind):
@@ -821,6 +729,7 @@ from build_cache import ObjectCache, ResultCache, Stamp, parse_depfile
 sys.path.insert(0, str(root / "pc/tools"))
 import zig_toolchain  # noqa: E402
 import symbol_names  # noqa: E402
+from ps1_tables import FUNCTION_TABLE_IMAGES, NULL_WORD, load_symbols, select_function_tables, table_rows  # noqa: E402
 
 # The pinned Zig for the owned code in game/ (pc/docs/Ownership.md). Optional
 # while no game code is owned yet: without it the owned objects are skipped
@@ -834,7 +743,7 @@ if ZIG is None:
     print(f"warning: Zig {zig_toolchain.VERSION} not installed: building without the owned objects (game/); "
           "`python3 pc/tools/zig_toolchain.py --help` installs it")
 
-stamp_tools = ["gcc", "g++", "nm", "objcopy", "objdump", "readelf", "gdb", "mipsel-linux-gnu-ld", "docker"] \
+stamp_tools = ["gcc", "g++", "nm", "objcopy", "objdump", "readelf", "gdb"] \
     + ([MINGW_GCC, MINGW_GXX] + [MINGW + t for t in ["objcopy", "objdump", "nm", "readelf", "windres"]] if win else [])
 if ZIG:
     stamp_tools.append(ZIG)
@@ -851,14 +760,27 @@ build_stamp = Stamp(root, out, {
     "env": {k: os.environ.get(k) for k in ("CC", "CXX", "CFLAGS", "CXXFLAGS", "ROOD_NO_ZIG", "ROOD_ZIG", "ROOD_NRD",
                                                  "SOURCE_DATE_EPOCH", "ZIG_LIB_DIR", "ZIG_LIBC", *cpp_search_env)},
 })
-stamp_trees = [("include", None), ("config", None), ("build", None), ("pc/src", None),
+splat_sources = (
+    ("main", "SLUS_010.40", 0x80010000 - 0x800, 0x800),
+    ("battle", "BATTLE/BATTLE.PRG", 0x80068800, 0),
+    ("init", "BATTLE/INITBTL.PRG", 0x80068800, 0),
+    ("ending", "ENDING/ENDING.PRG", 0x80068800, 0),
+    ("title", "TITLE/TITLE.PRG", 0x80068800, 0),
+)
+# The generated asset headers under build/src/include are P5 inputs.
+stamp_trees = [("include", None), ("build/src/include", ".h"), ("pc/src", None),
                ("pc/include", None), ("pc/shaders", None), ("pc/third_party", None), ("tools/etc", ".py"),
                ("pc/tests", (".c", ".h")), ("pc/names", None), ("game", None)] \
     + [(f"pc/tools/{tool}.py", None) for tool in ["build_boot", "build_cache", "lp64_report",
                                                    "import_types", "nrd", "gl_shaders", "vk_shaders", "zig_toolchain", "ownership",
                                                    "snapshot_layout", "shared_cache", "engine_boundary", "game_lib",
-                                                   "zig_views", "zig_c", "battle_statics", "asset_ids", "layout_table", "symbol_names"]]
+                                                   "zig_views", "zig_c", "battle_statics", "asset_ids",
+                                                   "symbol_names", "ps1_tables", "layout_table"]]
 stamp_files = [root / "data/SLUS_010.40", root / "data/BATTLE/BATTLE.PRG", root / "data/ENDING/ENDING.PRG",
+               root / "build/config/SLUS-01040_LBA.txt",
+               root / "build/assets/TITLE/TITLE.PRG/_titleScreenBg.rleRgb555.img.bin",
+               *(names_dir / table for table in ("symbols_ps1.tsv", "function_tables.tsv", "plg_duplicates.tsv", "segments_ps1.tsv",
+                                                 "symbols.tsv", "fields.tsv")),
                root / "pc/docs/porting/battle/MEANINGS.tsv",  # the views' readable names (zig_views.py)
                root / "pc/docs/porting/battle/STATE.tsv",  # the statics the build globalises (battle_statics.py)
                sdl_library, *(nrd["libraries"] if nrd else []), *glslang_libraries,
@@ -960,66 +882,6 @@ def finish(*outputs):
     object_cache.finish()
 
 
-# Keep the full data symbol manifest reproducible; upstream intentionally strips
-# its exported ELF. This local-only reference contains no host executable code.
-ldargs = [
-    "-nostdlib",
-    "--build-id=none",
-    "--unresolved-symbols=ignore-all",
-    "--noinhibit-exe",
-    "-L",
-    "build/config/SLUS_010.40",
-    "-T",
-    "link.ld",
-    "-T",
-    "undefined_funcs_auto.txt",
-    "-T",
-    "undefined_syms_auto.txt",
-    "-o",
-    str(out.relative_to(root) / "main-symbols.elf"),
-]
-link_symbols(ldargs)
-if battle:
-    # The overlays resolve main's symbols with -R. Main's ELF also keeps
-    # absolute symbols that are other overlays' data (exports.txt retains
-    # vs_battle_mapCompletionFlags, BATTLE's, for the MENU links): BATTLE's
-    # objects define those themselves, so -R reads a copy without them.
-    slus_elf = root / "build/data/SLUS_010.40.elf"
-    main_symbols = out / "slus-symbols.elf"
-    foreign = sorted(parts[7] for parts in map(str.split, query([*READELF, "-sW", str(slus_elf)]).splitlines())
-                     if len(parts) >= 8 and parts[6] == "ABS" and parts[3] != "FILE")
-    stamp = main_symbols.with_name(main_symbols.name + ".inputs")
-    key = f"{slus_elf.stat().st_mtime_ns} {' '.join(foreign)}"
-    if not (main_symbols.exists() and stamp.exists() and stamp.read_text() == key):
-        stamp.unlink(missing_ok=True)
-        args = [*[f"--strip-symbol={n}" for n in foreign],
-                str(slus_elf.relative_to(root)), str(main_symbols.relative_to(root))]
-        result = reference_output("objcopy", args, main_symbols, [slus_elf])
-        if result is not None:
-            if result.returncode:
-                raise SystemExit(f"objcopy {slus_elf.name}: {result.stderr.strip()}")
-            cache_key = reference_key("objcopy", args, [slus_elf])
-            result_cache.put(cache_key, main_symbols.read_bytes())
-        stamp.write_text(key)
-    for config, name in [
-        ("BATTLE/BATTLE.PRG", "battle-symbols"),
-        ("BATTLE/INITBTL.PRG", "init-symbols"),
-    ]:
-        args = [
-            "-nostdlib",
-            "--build-id=none",
-            "--unresolved-symbols=ignore-all",
-            "--noinhibit-exe",
-            "-L",
-            f"build/config/{config}",
-            "-T",
-            "link.ld",
-            "-R",
-            str(main_symbols.relative_to(root)),
-            "-o",
-            str(out.relative_to(root) / (name + ".elf")),
-        ]
-        link_symbols(args)
 objects = []
 sources = [
     ("pc/src/game/SLUS_010.40/main.c", "main"),
@@ -1032,70 +894,6 @@ sources = [
     ("pc/src/game/TITLE/TITLE.PRG/libpress/BUILD.c", "title_vlc_build"),
 ]
 if battle:
-    # Only explicitly identified callback tables are rehomed. Verify their exact targets
-    # against the original, privately supplied overlay before accepting a build.
-    overlay = (root / "data/BATTLE/BATTLE.PRG").read_bytes()
-    for address, targets in [
-        (0x800EC25C, [0x800CBBCC, 0x800CC128, 0x800CC204, 0x800CC600]),
-        (
-            0x800F1760,
-            [0x800E3EAC, 0x800E3C30] * 2
-            + [0x800E3FF4, 0x800E3C3C] * 2
-            + [0x800E40F0, 0x800E3C48] * 2,
-        ),
-        (
-            0x800F1790,
-            [
-                0x800DBA4C,
-                0x800DBA88,
-                0x800DBB98,
-                0x800DA5CC,
-                0x800DA6A4,
-                0x800DA738,
-                0x800DAA6C,
-                0x800DAAD8,
-                0x800DBC0C,
-                0,
-            ],
-        ),
-        (
-            0x800E85CC,
-            [
-                0x80091C6C,
-                0x80091FE8,
-                0x80091E10,
-                0x80092540,
-                0x80092540,
-                0x80092540,
-                0x800923F8,
-            ],
-        ),
-        (
-            0x800E85E8,
-            [
-                0x80092C68,
-                0x80092E14,
-                0x80092F6C,
-                0x80092F74,
-                0x80092F98,
-                0x80092FBC,
-                0x8009352C,
-                0x800935B8,
-                0x80092E7C,
-                0x800935F8,
-                0x8009361C,
-                0x800936F0,
-                0x80093640,
-            ],
-        ),
-    ]:
-        actual = struct.unpack_from(
-            "<" + "I" * len(targets), overlay, address - 0x80068800
-        )
-        if list(actual) != targets:
-            raise RuntimeError(
-                f"Callback table {address:#x} differs from native mapping"
-            )
     sources += [
         ("pc/src/game/EFFECT/EFFPURGE.BIN/0.c", "effect_dispatch"),
         ("pc/src/game/GIM/SCREFF2.PRG/0.c", "screff2_main"),
@@ -1893,87 +1691,13 @@ if arch64:
         raise SystemExit(f"{platform} build: units failed to compile (see {report})")
 # SDK/function imports are explicit fail-fast traps. Data imports retain original
 # addresses into the private disc image. Never emit a callable MIPS address.
-addresses = {}
-# The reference (config/, the ELFs) keeps the decomp's names; the code uses ours (pc/names/symbols.tsv).
 rename_symbol = symbol_names.renamer()
-for config in ["SLUS_010.40", "TITLE/TITLE.PRG", "BATTLE/BATTLE.PRG"]:
-    for p in [
-        root / f"config/{config}/symbol_addrs.txt",
-        root / f"build/config/{config}/undefined_syms_auto.txt",
-    ]:
-        if p.exists():
-            for name, value in re.findall(
-                r"^(\w+)\s*=\s*(0x[0-9A-Fa-f]+)", p.read_text(), re.M
-            ):
-                addresses.setdefault(rename_symbol(name), int(value, 16))
-# Full reference ELF distinguishes data objects from functions, including assets.
-functions = set()
-function_addresses = {}
-function_sites = set()  # (name, address): static names two overlays define keep both
-for elf in [out / "main-symbols.elf", root / "build/data/TITLE/TITLE.PRG.elf"] + (
-    [
-        out / "battle-symbols.elf",
-        out / "init-symbols.elf",
-        root / "build/data/MENU/MAINMENU.PRG.elf",
-    ]
-    + sorted((root / "build/data/MENU").glob("MENU?.PRG.elf"))
-    if battle
-    else []
-):
-    symbols = query([*READELF, "-sW", str(elf)])
-    for line in symbols.splitlines():
-        parts = line.split()
-        if (
-            len(parts) >= 8
-            and parts[3] in ("OBJECT", "FUNC", "NOTYPE")
-            and parts[6] != "UND"
-        ):
-            name = rename_symbol(parts[7])
-            if parts[3] == "FUNC":
-                functions.add(name)
-                function_addresses[name] = int(parts[1], 16)
-                function_sites.add((name, int(parts[1], 16)))
-            else:
-                addresses[name] = int(parts[1], 16)
-ending_elf = root / "build/data/ENDING/ENDING.PRG.elf"
-if battle:
-    # ENDING's names only fill gaps: where an earlier overlay uses one name
-    # for other data (MENU9's _score), ENDING's objects get name__ending.
-    for line in query([*READELF, "-sW", str(ending_elf)]).splitlines():
-        parts = line.split()
-        if len(parts) >= 8 and parts[3] in ("OBJECT", "FUNC", "NOTYPE") and parts[6] != "UND":
-            name = rename_symbol(parts[7])
-            if parts[3] == "FUNC":
-                functions.add(name)
-                function_addresses.setdefault(name, int(parts[1], 16))
-                function_sites.add((name, int(parts[1], 16)))
-            else:
-                addresses.setdefault(name, int(parts[1], 16))
-# Overlays are linked side by side, but on the PS1 each was loaded alone, so two
-# overlays may import different data under one name (TITLE's _fontTable is not
-# BATTLE's). Give an object its own overlay's address for such a name by
-# renaming the reference to name__overlay; everything else keeps one address.
-overlay_elfs = {"main": out / "main-symbols.elf", "title": root / "build/data/TITLE/TITLE.PRG.elf"}
-if battle:
-    overlay_elfs.update(
-        {
-            "battle": out / "battle-symbols.elf",
-            "init": out / "init-symbols.elf",
-            "mainmenu": root / "build/data/MENU/MAINMENU.PRG.elf",
-        }
-    )
-    for menu in sorted((root / "build/data/MENU").glob("MENU?.PRG.elf")):
-        overlay_elfs[menu.name.split(".")[0].lower()] = menu
-    for plg in sorted((root / "build/data/EFFECT").glob("PLG*.BIN.elf")):
-        overlay_elfs[plg.name.split(".")[0].lower()] = plg
-    overlay_elfs["ending"] = ending_elf
-overlay_data = {}
-for key, elf in overlay_elfs.items():
-    overlay_data[key] = {}
-    for line in query([*READELF, "-sW", str(elf)]).splitlines():
-        parts = line.split()
-        if len(parts) >= 8 and parts[3] in ("OBJECT", "NOTYPE") and parts[6] != "UND":
-            overlay_data[key][rename_symbol(parts[7])] = int(parts[1], 16)
+addresses, function_addresses, function_sites, overlay_data = load_symbols(
+    names_dir / "symbols_ps1.tsv", rename_symbol, battle
+)
+functions = set(function_addresses)
+plg_duplicates = table_rows(names_dir / "plg_duplicates.tsv")
+
 overlay_keys = sorted(overlay_data, key=len, reverse=True)
 
 
@@ -2054,13 +1778,10 @@ if battle:
     indices = [int(v, 16) for v in re.findall(r"0x[0-9a-fA-F]+", c_array("_effectEntryPointIndices"))]
     entry_names = re.findall(r"\w+", c_array("_effectEntryPoints"))
     plg_files = [v.strip() for v in c_array("_plgFiles").split(",") if v.strip()]
-    # Byte-identical plug-ins share one decompiled source: the matching build
-    # copies e.g. PLG045 to PLG290 (config/EFFECT/Makefile duplicate rules).
-    makefile = (root / "config/EFFECT/Makefile").read_text().replace("\\\n", " ")
-    for copies, original in re.findall(r"\$\(call PLGBINS,([\d ]+)\):\s*\$\(call PLGBINS,(\d+)\)", makefile):
-        for copy in copies.split():
-            if "plg" + original in plg_functions:
-                plg_functions["plg" + copy] = plg_functions["plg" + original]
+    # Byte-identical plug-ins share one decompiled source and its entries.
+    for copy, original in plg_duplicates:
+        if "plg" + original in plg_functions:
+            plg_functions["plg" + copy] = plg_functions["plg" + original]
     entries = ["0"] * len(entry_names)
     native, missing_plgs = 0, set()
     # Effects with an entry that has no native function. The original table
@@ -2269,87 +1990,28 @@ if coff:  # provided by the PE linker (ld's default script for PE+)
                  "__RUNTIME_PSEUDO_RELOC_LIST__", "__RUNTIME_PSEUDO_RELOC_LIST_END__", "__data_start__",
                  "__data_end__", "__bss_start__", "__bss_end__", "__end__", "_end"})
 missing = undefined - defined - libc
-# Function-pointer tables in BATTLE data hold guest code addresses. Rehome a
-# table natively when every word is a named function (or null): native C
-# where it exists, otherwise a fail-fast trap. Each word is checked against the
-# private overlay first. Tables with mid-function entries stay explicit.
-generated_tables = {}
-slus_image = (root / "data/SLUS_010.40").read_bytes()
-images = [(root / "build/src/SLUS_010.40", slus_image, 0x80010000 - 0x800)]
-if battle:
-    images.append((root / "build/src/BATTLE/BATTLE.PRG", overlay, 0x80068800))
-for data_dir, image, image_base in images:
-    tables = {}
-    order = []  # labels in file order, to rejoin tables splat split
-    for data in sorted(data_dir.glob("*data.s")):
-        current = None
-        for line in data.read_text().splitlines():
-            label = re.match(r"\s*dlabel (\w+)", line)
-            if label:
-                current = rename_symbol(label.group(1))
-                tables[current] = []
-                order.append(current)
-                continue
-            if re.match(r"\s*enddlabel", line):
-                current = None
-                continue
-            if current is None or tables[current] is None or not line.strip():
-                continue
-            word = re.search(r"\.word (\w+)", line)
-            tables[current] = tables[current] + [rename_symbol(word.group(1))] if word else None
-    def function_words(words):
-        return words is not None and all(e == "0x00000000" or e in functions for e in words)
-    for name in sorted(missing):
-        entries = tables.get(name)
-        if not entries or name.startswith("jtbl_") or name not in addresses:
-            continue
-        if not 0 <= addresses[name] - image_base < len(image):
-            continue
-        # splat splits a table wherever code names an entry's address (e.g.
-        # vs_audio_mixerCommandHandlers[0xD0]); rejoin contiguous function-only labels up to the
-        # next label native code references by name.
-        if function_words(entries):
-            index = order.index(name) + 1
-            end = addresses[name] + 4 * len(entries)
-            while index < len(order):
-                follow = order[index]
-                if follow in missing or addresses.get(follow) != end:
-                    break
-                if not function_words(tables[follow]) or not tables[follow]:
-                    break
-                entries = entries + tables[follow]
-                end += 4 * len(tables[follow])
-                index += 1
-        # splat can leave unrelated trailing words under a table's label; use
-        # the leading run of function/null entries (the rest stays in guest RAM).
-        for cut, e in enumerate(entries):
-            if not (e == "0x00000000" or e in functions):
-                if e.startswith("0x"):
-                    entries = entries[:cut]
-                break
-        if not entries or not all(e == "0x00000000" or e in functions for e in entries):
-            continue
-        if all(e == "0x00000000" for e in entries):
-            continue
-        offset = addresses[name] - image_base
-        actual = struct.unpack_from("<" + "I" * len(entries), image, offset)
-        expected = [0 if e == "0x00000000" else function_addresses[e] for e in entries]
-        if list(actual) != expected:
-            raise RuntimeError(f"Function table {name} differs from the overlay")
-        generated_tables[name] = entries
+# File bytes are also needed by the LP64 data import mover below.
+images = [(key, (root / "data" / key).read_bytes(), base)
+          for key, base in FUNCTION_TABLE_IMAGES[:2 if battle else 1]]
+image_ranges = [(key, base, len(image)) for key, image, base in images]
+# Rehome function-pointer tables with native C or fail-fast traps.
+# The function_tables_check suite compares them with the extracted images.
+generated_tables = {name: entries for _, name, entries in select_function_tables(
+    names_dir / "function_tables.tsv", rename_symbol, image_ranges, addresses, functions, missing
+)}
 for entries in generated_tables.values():
     for e in entries:
-        if e != "0x00000000" and e not in defined:
+        if e != NULL_WORD and e not in defined:
             missing.add(e)
             calls.add(e)
 missing -= set(generated_tables)
-externs = sorted({e for t in generated_tables.values() for e in t if e != "0x00000000"})
+externs = sorted({e for t in generated_tables.values() for e in t if e != NULL_WORD})
 (out / "function_tables.c").write_text(
     "/* Generated by build_boot.py from verified function tables. */\n"
     + "".join(f"extern char {e}[];\n" for e in externs)
     + "".join(
         f"void* {name}[] = {{ "
-        + ", ".join("0" if e == "0x00000000" else f"(void*){e}" for e in entries)
+        + ", ".join("0" if e == NULL_WORD else f"(void*){e}" for e in entries)
         + " };\n"
         for name, entries in generated_tables.items()
     )
@@ -2439,7 +2101,10 @@ def lp64_native_imports():
     # Extents end at the next data import: symbols nothing imports (or that C
     # defines natively) do not bound an array (vs_battle_commonWepBuffs[2]
     # is followed by an unused label one word in).
-    battle_end = 0x80068800 + len(overlay) if battle else 0
+    battle_end = 0
+    if battle:
+        battle_base, battle_image = image_ranges[1]
+        battle_end = battle_base + len(battle_image)
     # ENDING loads over BATTLE (both at 0x80068800), so the imports only its
     # objects use there are a separate group: their extents, regions and
     # restart are ENDING's.
@@ -2626,39 +2291,30 @@ def lp64_native_imports():
     # The words of the data the guest copy holds that look like a RAM address, with where they sit: a word of a game file only matters if the port follows
     # it from guest RAM, which it does through the data imports that keep their PS1 address (the words inside a pinned import) and over
     # the bytes between imports (an array read past its end, a table reached by arithmetic); never through code or through a moved import, whose words
-    # the mover relocates. Code is told from data by the decompilation's segment types (config/<file>/splat.yaml). The overlays share addresses, so
+    # the mover relocates. Code is told from data by the decompilation's segment types (pc/names/segments_ps1.tsv, from config/<file>/splat.yaml). The overlays share addresses, so
     # an overlay's words only count for the executable's data and its own (and BATTLE's for what BATTLE's image holds).
-    import yaml
-    def data_ranges(config, size):
-        spec = yaml.safe_load((root / config).read_text())
-        starts = []
-        for segment in spec["segments"]:
-            if not isinstance(segment, dict):
-                continue
-            for sub in segment.get("subsegments", [segment]):
-                if isinstance(sub, dict):
-                    starts.append((sub["start"], sub["type"]))
-                elif len(sub) > 1:
-                    starts.append((sub[0], sub[1]))
-        starts.sort()
+    segment_starts = {}  # file -> [(start, type)], the decompilation's segments (pc/names/segments_ps1.tsv: export_ps1_symbols.py)
+    for line in (names_dir / "segments_ps1.tsv").read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            source, start, kind = line.split("\t")
+            segment_starts.setdefault(source, []).append((int(start), kind))
+    def data_ranges(source, size):
+        starts = sorted(segment_starts[source])
         ranges = []
         for i, (offset, kind) in enumerate(starts):
             end = starts[i + 1][0] if i + 1 < len(starts) else size
             # Pixel data (the decompilation's image types) holds no pointers either: a word of a texture or a palette that happens to look like an
             # address is a colour pair, not something the code follows.
-            if str(kind) not in ("c", "hasm", "asm", "code", "header", "indexed", "rgb555", "rleRgb555", "rgb555Sized", "pad") and offset < end:
+            if kind not in ("c", "hasm", "asm", "code", "header", "indexed", "rgb555", "rleRgb555", "rgb555Sized", "pad") and offset < end:
                 ranges.append((offset, end))
         return ranges
     word_sources = []  # (value, location, source file key)
-    for key, path, base, config, skip in [("main", root / "data/SLUS_010.40", 0x80010000 - 0x800, "config/SLUS_010.40/splat.yaml", 0x800),
-                                          ("battle", root / "data/BATTLE/BATTLE.PRG", 0x80068800, "config/BATTLE/BATTLE.PRG/splat.yaml", 0),
-                                          ("init", root / "data/BATTLE/INITBTL.PRG", 0x80068800, "config/BATTLE/INITBTL.PRG/splat.yaml", 0),
-                                          ("ending", root / "data/ENDING/ENDING.PRG", 0x80068800, "config/ENDING/ENDING.PRG/splat.yaml", 0),
-                                          ("title", root / "data/TITLE/TITLE.PRG", 0x80068800, "config/TITLE/TITLE.PRG/splat.yaml", 0)]:
+    for key, source, base, skip in splat_sources:
+        path = root / "data" / source
         if not path.is_file():
             continue
         blob = path.read_bytes()
-        for lo, hi in data_ranges(config, len(blob)):
+        for lo, hi in data_ranges(source, len(blob)):
             lo = max(lo, skip) + (-max(lo, skip) % 4)
             for offset in range(lo, min(hi, len(blob)) - 3, 4):
                 word = struct.unpack_from("<I", blob, offset)[0]
@@ -3036,13 +2692,13 @@ if shadowed:
 compile_generated(["gcc", *flags, "-c", str(out / "traps.c"), "-o", str(out / "traps.o")])
 # Bounds of each overlay's native statics (linker-provided __start_/__stop_ of
 # the sections renamed above), for overlay_modules.c. Byte-identical PLG copies
-# (config/EFFECT/Makefile duplicate rules) load the same statics.
+# load the same statics.
 statics_files = {f: f for f in (win_overlay_statics if coff else overlay_statics)}
-makefile = (root / "config/EFFECT/Makefile").read_text().replace("\\\n", " ")
-for copies, original in re.findall(r"\$\(call PLGBINS,([\d ]+)\):\s*\$\(call PLGBINS,(\d+)\)", makefile):
-    for copy in copies.split():
-        if f"EFFECT/PLG{original}.BIN" in statics_files:
-            statics_files[f"EFFECT/PLG{copy}.BIN"] = f"EFFECT/PLG{original}.BIN"
+for copy, original in plg_duplicates:
+    if f"EFFECT/PLG{original}.BIN" in statics_files:
+        statics_files[f"EFFECT/PLG{copy}.BIN"] = f"EFFECT/PLG{original}.BIN"
+
+
 def module_name(path):
     """A module's name: its file's directory and stem, lowercase (MENU/MAINMENU.PRG -> menu/mainmenu); the saved
     state's range names, so one module's statics are found by it."""
