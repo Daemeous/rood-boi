@@ -1,15 +1,12 @@
 //! Terrain movement: steers a movement state toward its destination tile (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
-const psx = @import("common").psx;
+const nav_grid = @import("nav_grid.zig");
 const pad = @import("common").pad;
 const v = @import("views_771A8");
 const c = @import("c_771A8");
 
-/// Low nibble of the terrain entry at (z, x) in the tile table whose address the scratchpad slot 0x1F8003C0 holds.
+/// Navigation area encoded in the low nibble of a tile.
 fn terrainTile(z: u8, x: u8) c_int {
-    const table: usize = @intFromPtr(pad.nav.cells.?);
-    const off: u32 = @as(u32, z) *% 64 +% @as(u32, x) *% 2;
-    const p: *align(1) const u16 = @ptrFromInt(table +% @as(usize, off));
-    return @as(c_int, p.*) & 15;
+    return @as(c_int, nav_grid.cell(pad.nav.cells.?, x, z).*) & 15;
 }
 
 /// orig: vs_battle_aiUpdateNavigationAreaMovement (pc/src/game/BATTLE/BATTLE.PRG/771A8.c)

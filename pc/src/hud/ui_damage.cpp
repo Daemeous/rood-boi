@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace {
 using prefab::Json;
@@ -29,7 +30,7 @@ Texture texture(const Json& object)
 {
     const int bits = number(object, "bits");
     return { static_cast<unsigned>(number(object, "page_x") / 64
-                 | number(object, "page_y") / 256 << 4 | (bits == 16 ? 2 : bits == 8 ? 1 : 0) << 7),
+                 | number(object, "page_y") / 256 << 4 | number(object, "abr") << 5 | (bits == 16 ? 2 : bits == 8 ? 1 : 0) << 7),
         static_cast<unsigned>(number(object, "clut_x") / 16 | number(object, "clut_y") << 6),
         field(object, "raw").boolean };
 }
@@ -86,7 +87,7 @@ extern "C" int pc_ui_damage_cells(const pc_ui_damage* damage, float age, int nar
     int count = 0;
     auto cell = [&](float cx, float cy, int cw, int ch, int cu, int cv, Texture tex, unsigned bgr) {
         cells[count++] = { origin + (cx - origin) * k + shift[0], cy + shift[1],
-            cw * k, static_cast<float>(ch), cu, cv, cw, ch, tex.tpage, tex.clut, bgr, tex.raw };
+            cw * k, static_cast<float>(ch), cu, cv, cw, ch, tex.tpage, tex.clut, bgr, tex.raw, 0, 0, 0 };
     };
     const char* const pools[] = { "hp", "mp", "stat" };
     const Json& colours = field(field(*look, "colours"), pools[damage->pool]);
@@ -120,4 +121,292 @@ extern "C" int pc_ui_damage_cells(const pc_ui_damage* damage, float age, int nar
             static_cast<int>(icon[0].number), static_cast<int>(icon[1].number), texture(field(stat, "icon")), 0);
     }
     return count;
+}
+
+namespace {
+const Json* word_look()
+{
+    static const Json* look = pc_ui_look("actor_word");
+    return look;
+}
+
+struct WordPose {
+    int dx, step;
+};
+
+WordPose word_pose(const Json& look, int age)
+{
+    const int enter = number(look, "enter"), leave = number(look, "leave");
+    const auto& slide = field(look, "slide").items;
+    if (age < enter || age >= leave) {
+        const int step = age < enter ? age : number(look, "life") - age;
+        if (step >= 0 && static_cast<size_t>(step) < slide.size())
+            return { (age < enter ? 1 : -1) * static_cast<int>(slide[step].number), step };
+    }
+    return { 0, age < number(look, "lit_until") || age >= number(look, "lit_from") ? 5 : 4 };
+}
+
+int word_channel(int colour, int step, const Json& look)
+{
+    if (step == 5)
+        return colour / 2 + number(look, "lit");
+    if (step == 4)
+        return colour / 2;
+    const auto& fade = field(look, "fade").items;
+    return static_cast<size_t>(step) < fade.size() ? colour * static_cast<int>(fade[step].number) / 32 : 0;
+}
+}
+
+extern "C" int pc_ui_actor_word_ready(void)
+{
+    return word_look() != nullptr;
+}
+
+extern "C" int pc_ui_actor_word_cells(const pc_ui_actor_word* word, float age, int narrowing,
+    const float shift[2], pc_ui_cell cells[PC_UI_WORD_CELLS])
+{
+    const Json* look = word_look();
+    if (!look)
+        return 0;
+    const Json& place = field(*look, "place");
+    const int life = number(*look, "life");
+    age = std::clamp(age, 0.0f, static_cast<float>(life));
+    const int tick = static_cast<int>(age), next = std::min(tick + 1, life);
+    const float t = age - tick;
+    const float k = pc_view_k(narrowing);
+    const auto& anchor = field(place, "anchor").string;
+    const float origin = anchor == "left" ? 0 : anchor == "right" ? PC_VIEW_BASE_W : PC_VIEW_BASE_W / 2;
+    float x = word->x + number(place, "dx"), y = word->y + number(place, "dy");
+    int count = 0;
+    auto emit = [&](float left, float top, int w, float h, int u, int v, int tex_h,
+                    const Json& sprite, unsigned bgr, bool semi) {
+        if (count == PC_UI_WORD_CELLS || w <= 0 || h <= 0 || left >= PC_VIEW_BASE_W || left + w < 0)
+            return;
+        const Texture tex = texture(sprite);
+        cells[count++] = { origin + (left - origin) * k + shift[0], top + shift[1],
+            w * k, h, u, v, w, tex_h, tex.tpage, tex.clut, bgr, tex.raw, semi, 0, 0 };
+    };
+    if (word->miss) {
+        const Json& miss = field(*look, "miss");
+        const auto& squash = field(miss, "squash").items;
+        const int enter = number(*look, "enter"), leave = number(*look, "leave");
+        auto half = [&](int tick) {
+            const int step = tick < enter ? tick : tick >= leave ? life - tick : enter;
+            return static_cast<size_t>(step) < squash.size() ? static_cast<float>(squash[step].number) : 0.0f;
+        };
+        const float h = half(tick) + (half(next) - half(tick)) * t;
+        const auto& letters = field(miss, "letters").items;
+        float right = x + number(miss, "dx");
+        for (const auto& letter : letters)
+            if (letter.items.size() == 3)
+                right += letter.items[2].number;
+        for (auto it = letters.rbegin(); it != letters.rend(); ++it) {
+            if (it->items.size() != 3)
+                continue;
+            const int w = it->items[2].number;
+            right -= w;
+            emit(right, y - h, w, h * 2, it->items[0].number, it->items[1].number, number(miss, "h"),
+                field(miss, "sprite"), 0x808080, field(miss, "alpha").number < 1);
+        }
+        return count;
+    }
+
+    const auto& labels = field(*look, "labels").items;
+    const auto& pieces = field(*look, "pieces").items;
+    const auto& colours = field(*look, "colours").items;
+    if (static_cast<size_t>(word->label) >= labels.size())
+        return 0;
+    const auto& label = labels[word->label].items;
+    if (label.size() < 2)
+        return 0;
+    const size_t colour = word->lowered ? 0 : label[0].number;
+    if (colour >= colours.size() || colours[colour].items.size() != 3)
+        return 0;
+    const auto a = word_pose(*look, tick), b = word_pose(*look, next);
+    if (!word->lowered)
+        x += a.dx + (b.dx - a.dx) * t;
+    int width = 0;
+    for (size_t i = 1; i < label.size(); ++i) {
+        const size_t piece = label[i].number;
+        if (piece >= pieces.size() || pieces[piece].items.size() != 3)
+            return 0;
+        width += pieces[piece].items[2].number;
+    }
+    unsigned bgr = 0;
+    for (int i = 0; i < 3; ++i) {
+        const int c = colours[colour].items[i].number;
+        const int from = word_channel(c, a.step, *look), to = word_channel(c, b.step, *look);
+        bgr |= static_cast<unsigned>(std::clamp(std::lround(from + (to - from) * t), 0L, 255L)) << (i * 8);
+    }
+    const auto& sprite = field(*look, a.step == 4 ? "held" : "fading");
+    const int h = number(*look, "h");
+    float right = x - width / 2 + width;
+    for (size_t i = label.size() - 1; i > 0; --i) {
+        const auto& piece = pieces[static_cast<size_t>(label[i].number)].items;
+        const int w = piece[2].number;
+        right -= w;
+        emit(right, y - number(*look, "half"), w, h, piece[0].number, piece[1].number, h,
+            sprite, bgr, field(*look, "alpha").number < 1);
+    }
+    const auto& arrow = field(*look, "arrow");
+    const int from = number(arrow, "from");
+    if (word->lowered && tick >= from) {
+        const int cell = std::min(tick - from, number(arrow, "steps"));
+        const int h = number(arrow, "h");
+        emit(x + number(arrow, "dx"), y + number(arrow, "dy"), number(arrow, "w"), h,
+            number(arrow, "u") + cell * number(arrow, "u_step"), number(arrow, "v"), h,
+            field(arrow, "sprite"), 0x808080, false);
+    }
+    return count;
+}
+
+namespace {
+const Json* gauges_look()
+{
+    static const Json* look = pc_ui_look("gauges");
+    return look;
+}
+
+float gauge_fill(int value, int maximum, int width)
+{
+    // The endpoints use the classic filled-pixel width. Interpolate
+    // between those widths so even a change of one pixel moves at 144 Hz.
+    return maximum > 0 ? (std::clamp(value, 0, maximum) * width + maximum - 1) / maximum : 0;
+}
+
+unsigned gauge_colour(unsigned empty, unsigned full, float ratio)
+{
+    unsigned bgr = 0;
+    for (int k = 0; k < 24; k += 8) {
+        const int a = (empty >> k) & 255, b = (full >> k) & 255;
+        bgr |= static_cast<unsigned>(a + (b - a) * ratio) << k;
+    }
+    return bgr;
+}
+}
+
+extern "C" int pc_hw_interpolate __attribute__((weak));
+
+extern "C" int pc_ui_gauges_ready(void)
+{
+    // With no in-between images, the tick's gauge items already have the
+    // configured typography (including the typeset RISK ZERO).
+    return &pc_hw_interpolate && pc_hw_interpolate && gauges_look() != nullptr;
+}
+
+extern "C" int pc_ui_gauge_cells(const pc_ui_gauges* before, const pc_ui_gauges* now, float time, int narrowing,
+    pc_ui_cell cells[PC_UI_GAUGE_CELLS])
+{
+    const Json* look = gauges_look();
+    if (!look)
+        return 0;
+    const Json& place = field(*look, "place"), &bar = field(*look, "bar"), &font = field(*look, "font");
+    const Json& zero = field(*look, "zero");
+    const auto& pools = field(*look, "pools").items;
+    const auto& stops = field(bar, "stops").items;
+    const auto& fonts = field(font, "cells").items;
+    if (pools.size() != 3 || stops.size() != 3 || fonts.size() != 3)
+        return 0;
+
+    const float scale = pc_view_k(narrowing);
+    const auto& anchor = field(place, "anchor").string;
+    const float origin = anchor == "right" ? PC_VIEW_BASE_W : anchor == "centre" ? PC_VIEW_BASE_W / 2 : 0;
+    const float dx = number(place, "dx");
+    const float dy = number(place, "dy") - (before->slide + (now->slide - before->slide) * time) / 65536.0f;
+    int count = 0, value_count = 0;
+    pc_ui_cell values[PC_UI_GAUGE_CELLS];
+    auto sprite = [&](float x, float y, int w, int h, int u, int v, const Json& art, unsigned bgr, bool value = false) {
+        if (count + value_count == PC_UI_GAUGE_CELLS || w <= 0 || h <= 0)
+            return;
+        const Texture tex = texture(art);
+        auto& cell = value ? values[value_count++] : cells[count++];
+        cell = { origin + (x + dx - origin) * scale, y + dy, w * scale, static_cast<float>(h),
+            u, v, w, h, tex.tpage, tex.clut, bgr, tex.raw, 0, 0, 0 };
+    };
+    auto rect = [&](float x, float y, float w, float h, unsigned left, unsigned right) {
+        if (count + value_count == PC_UI_GAUGE_CELLS || w <= 0 || h <= 0)
+            return;
+        cells[count++] = { origin + (x + dx - origin) * scale, y + dy, w * scale, h,
+            0, 0, 0, 0, 0, 0, left, 0, 0, 1, right };
+    };
+    auto digit = [&](unsigned face, int x, int y, int value) {
+        const auto& cell = fonts[face].items;
+        if (cell.size() == 6)
+            sprite(x, y + cell[5].number, cell[0].number, cell[1].number,
+                cell[2].number + value * cell[4].number, cell[3].number, font, 0x808080, face != 2);
+    };
+    auto value = [&](unsigned face, int x, int y, int amount) {
+        int count = 1, divisor = 1;
+        for (int rest = amount; rest >= 10; rest /= 10)
+            ++count, divisor *= 10;
+        const int step = number(*look, "digit_step") + face;
+        for (int i = count - 1; i >= 0; --i, divisor /= 10)
+            digit(face, x - i * step, y, amount / divisor % 10);
+        return count * step;
+    };
+
+    const int risk_limit = number(*look, "risk_max");
+    const int source[] = { before->hp, before->mp, before->risk };
+    const int target[] = { now->hp, now->mp, now->risk };
+    const int start_limit[] = { before->max_hp, before->max_mp, before->risk ? risk_limit : 0 };
+    const int end_limit[] = { now->max_hp, now->max_mp, now->risk ? risk_limit : 0 };
+    const int width = number(bar, "fill_w");
+    for (int i = 2; i >= 0; --i) {
+        const int limit = end_limit[i] > 0 ? end_limit[i] : time < 1 ? start_limit[i] : 0;
+        if (limit <= 0) {
+            if (i == 2) {
+                const auto& glyphs = field(zero, "glyphs").items;
+                const Json& art = field(zero, "sprite");
+                for (auto it = glyphs.rbegin(); it != glyphs.rend(); ++it) {
+                    const auto& g = it->items;
+                    if (g.size() == 4)
+                        sprite(number(zero, "x") + g[0].number, number(zero, "y"), g[3].number,
+                            number(art, "h"), g[1].number, g[2].number, art, number(zero, "colour"));
+                }
+            }
+            continue;
+        }
+        const auto& pool = pools[i];
+        const auto& pos = field(pool, "bar").items;
+        const auto& label = field(pool, "label").items;
+        if (pos.size() != 2 || label.size() != 2)
+            continue;
+        const int x = pos[0].number, y = pos[1].number;
+        const Json& art = field(pool, "sprite");
+        sprite(label[0].number, label[1].number, number(art, "w"), number(art, "h"),
+            number(art, "u"), number(art, "v"), art, 0x808080);
+
+        // The offsets are packed game coordinates. The carry of a
+        // negative x offset into y is part of the classic placement.
+        auto coord = [](unsigned packed) {
+            return std::pair<int, int>(static_cast<short>(packed), static_cast<int>(packed) >> 16);
+        };
+        const unsigned packed = static_cast<unsigned>(x + y * 65536);
+        const int current = std::max(end_limit[i] > 0 ? target[i] : source[i], 0);
+        if (i == 2) {
+            const auto [cx, cy] = coord(packed + number(*look, "risk_value"));
+            value(1, cx, cy, current);
+        } else {
+            const unsigned max_at = packed + number(*look, "maximum");
+            const auto [mx, my] = coord(max_at);
+            const unsigned separator = max_at - value(0, mx, my, limit);
+            const auto [sx, sy] = coord(separator);
+            digit(2, sx, sy, 0);
+            const auto [cx, cy] = coord(separator + number(*look, "separator"));
+            value(1, cx, cy, current);
+        }
+
+        const unsigned background = number(bar, "background"), stop = stops[i].number;
+        const float start = gauge_fill(source[i], start_limit[i], width);
+        const float end = gauge_fill(target[i], end_limit[i], width);
+        const float fill = start + (end - start) * time;
+        const int inset = number(bar, "inset");
+        rect(x, y, number(bar, "w"), number(bar, "h"), background, background);
+        if (width > 0)
+            rect(x + inset, y + inset, fill, number(bar, "fill_h"),
+                gauge_colour(stop, number(bar, "full"), fill / width), stop);
+    }
+    // The values' ordering-table slot draws over the bars and separator.
+    std::copy_n(values, value_count, cells + count);
+    return count + value_count;
 }

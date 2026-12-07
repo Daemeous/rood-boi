@@ -84,3 +84,8 @@ std::string sha256_hex(const void* data, size_t size)
     return s.hex();
 }
 } // namespace rl
+
+extern "C" int pc_sha256_matches(const void* data, size_t size, const char* expected)
+{
+    return rl::sha256_hex(data, size) == expected;
+}

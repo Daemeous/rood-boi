@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""The classic UI's phase lists (T2, pc/docs/plans/2026-12-01-t2-display-rate.md) under what can go wrong while a gauge animates: each falls back to
-the tick's list, the game keeps running, and no phase of another time is drawn.
+"""Native gauge presentation across plugin faults, plugin reloads and rewinds.
+A custom claim exercises the Lua phase-list error path.
 
     python3 pc/tests/phase_robust_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144]
 
-On a simulated display, with Ashley's HP draining by 24 a game frame (the bar moves on most images while the phases run):
+On a simulated display, with Ashley's HP draining by 24 a game frame (the bar moves on most images with the native presenter):
 - a Lua error in the claim's `at` (a claim made again in the plugin's sandbox with an `at` that raises): the game keeps running, the claim fails and the
   game draws the gauge, every image of the burst has the bar;
-- the plugin reloaded: the phases run again (the bar moves on most images);
+- the plugin reloaded: the native presenter resumes (the bar moves on most images);
 - a plugin reload while it drains, and a rewind to a mark taken before the drain (a save state put back: engine reload needs the engine library
   build, which engine_reload_smoke has) while it drains: afterwards, with HP held, no image of the next frames shows the bar anywhere but where the held HP puts it (a phase of the drain left over
-  would show it part way), and the phases run again on the next drain.
+  would show it part way), and the native presenter resumes on the next drain.
 
 SKIP (77) without the pinned test card."""
 import argparse
@@ -79,7 +79,7 @@ def main():
 
         fresh()
         base = burst(lambda: drain(g))
-        check(moves(base) >= 16, f"the phases run: the bar changes on {moves(base)} of {len(base) - 1} image pairs")
+        check(moves(base) >= 16, f"native presentation: the bar changes on {moves(base)} of {len(base) - 1} image pairs")
 
         # a Lua error in `at`
         reply = g.repl(op="eval", plugin="rood.classic", code='rood.hud.claim("gauges", function(e, d) return M.draw.gauges(e, d) end, '
@@ -94,7 +94,7 @@ def main():
         g.call("lua", action="reload", plugin="rood.classic")
         fresh()
         again = burst(lambda: drain(g))
-        check(moves(again) >= 16, f"the plugin reloaded: the phases run again ({moves(again)} of {len(again) - 1} image pairs change)")
+        check(moves(again) >= 16, f"the plugin reloaded: the native presenter resumes ({moves(again)} of {len(again) - 1} image pairs change)")
 
         # a reload, a rewind and an engine reload while it drains: nothing of the drain is left over once HP is held
         def settle():
@@ -126,7 +126,7 @@ def main():
                   f"{what} while it drains: with HP held no image of the next frames shows the bar part way ({len({crop(f).tobytes() for f in after})} pictures)")
             fresh()
             more = burst(lambda: drain(g))
-            check(moves(more) >= 16, f"{what}: the phases run again on the next drain ({moves(more)} of {len(more) - 1})")
+            check(moves(more) >= 16, f"{what}: the native presenter resumes on the next drain ({moves(more)} of {len(more) - 1})")
     finally:
         r.close()
     print("FAIL" if failures else "PASS", flush=True)

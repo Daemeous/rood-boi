@@ -1,4 +1,5 @@
 //! Sending an actor to a tile (D2: 7C7E0.s; oracle pc/src/actor_update.c).
+const RoomTiles = @import("../nav_grid.zig").RoomTiles;
 const ai = @import("views_71618");
 const c = @import("c_actor_update");
 const v = @import("views_actor_update");
@@ -28,7 +29,7 @@ pub fn startActorRoute(id: c_uint, x: c_int, z: c_int) callconv(.c) c_int {
     const target: c_uint = (@as(c_uint, @bitCast(z)) << 16) | @as(c_uint, @bitCast(x));
     if (id >= 17) c.pc_unimplemented("actor navigation index");
     const state: ?*ai.vs_battle_aiState = @ptrCast(@alignCast(v.g.vs_battle_aiActorAiStates()[id]));
-    if (v.g.D_800F58B8().* == null or state == null) return 0;
+    if (RoomTiles.flags().* == null or state == null) return 0;
     c.vs_battle_aiDisengageActor(@ptrCast(state));
     c.vs_battle_aiResetActorAwarenessIndicator(@ptrCast(state));
     c.vs_battle_aiUnlinkEngagedActor(@ptrCast(state));

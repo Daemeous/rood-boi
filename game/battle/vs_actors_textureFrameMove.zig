@@ -5,6 +5,17 @@ const psx = common.psx;
 const v = @import("views_40564");
 const c = @import("c_40564");
 
+const TextureAnimationFrames = extern struct {
+    paletteFadeState: [2]u8,
+    frames: [2]v.func_800AB098_t,
+};
+
+comptime {
+    const std = @import("std");
+    const type_size = @sizeOf(@FieldType(v.D_800F4538_t, "unk1802"));
+    std.debug.assert(@sizeOf(TextureAnimationFrames) == type_size);
+}
+
 /// orig: vs_actors_textureFrameMove (pc/src/game/BATTLE/BATTLE.PRG/40564.c)
 /// Draws animation frame `frame` of `index` from the actor's texture-map overlay as a move packet.
 pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: c_int) callconv(.c) void {
@@ -12,9 +23,8 @@ pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: 
     const sel: c_int = v.g.vs_actors_sharedSequenceBankIndex().*;
     if (psx.at(&a.unk183E, sel).* == 0xFF) return;
 
-    // &actor->unk1802[2] + index: 4-byte steps from the third byte of unk1802.
-    const anim_off: c_int = 2 +% index *% 4;
-    var anim: *v.func_800AB098_t = psx.fieldAt(v.func_800AB098_t, &a.unk1802, @as(isize, anim_off));
+    const animation: *TextureAnimationFrames = @ptrCast(&a.unk1802);
+    var anim = psx.at(&animation.frames, index);
     var fallback: v.func_800AB098_t = undefined;
     if (anim.columns == 0) {
         fallback.overlay = if (index != 0) 7 else 5;

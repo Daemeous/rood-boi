@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""The HP, MP and risk gauges at the display's rate (T2 slice 1: pc/docs/plans/2026-12-01-t2-display-rate.md, "phase lists"): the classic
-draw function draws each gauge from the record at the image's own moment between two game frames, and at the game's own frames the picture
-is the game's.
+"""The HP, MP and risk gauges at the display's rate. The native pass draws each gauge from the records at the image's moment
+between two game frames. The images at game frames match the classic tick draw.
 
     python3 pc/tests/gauge_present_smoke.py [--card pc/build/test-card1.mcd] [--out DIR] [--hz 144]
 

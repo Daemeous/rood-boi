@@ -9,17 +9,18 @@ const c = @import("c_74088");
 pub fn vs_battle_aiApplySimulatedActionResults(stats: ?*v.actionStatSnapshot) callconv(.c) void {
     const app: *v.actionStatApplication = @ptrCast(psx.get(v.g.vs_battle_aiPlanningWorkspace().*).?);
 
+    const rows: ?[*]v.actionStatSnapshot = @ptrCast(stats);
+
     if (app.first.skip == 0) {
         // &vs_main_actions[action]: the C does not check the index against 256.
         const action: *align(1) v.actionCostView = @ptrCast(psx.at(v.g.actions(), app.action));
-        const base0: usize = if (stats) |s| @intFromPtr(s) else 0;
-        const row: ?*v.actionStatSnapshot = @ptrFromInt(base0 +% @as(usize, app.first.actor) *% @sizeOf(v.actionStatSnapshot));
-        const amount: c_int = psx.byteAt(u8, action, 3).*;
+        const row = &rows.?[app.first.actor];
+        const amount: c_int = @intCast(action.flags >> 24);
 
         switch ((action.flags >> 17) & 7) {
-            1 => c.vs_battle_aiApplySimulatedStatDelta(&row.?.mp, &row.?.maxMP, amount, 1),
-            3 => c.vs_battle_aiApplySimulatedStatDelta(&row.?.hp, &row.?.maxHP, amount, 1),
-            6 => c.vs_battle_aiApplySimulatedStatDelta(&row.?.value10, &row.?.limit10, amount, 1),
+            1 => c.vs_battle_aiApplySimulatedStatDelta(&row.mp, &row.maxMP, amount, 1),
+            3 => c.vs_battle_aiApplySimulatedStatDelta(&row.hp, &row.maxHP, amount, 1),
+            6 => c.vs_battle_aiApplySimulatedStatDelta(&row.value10, &row.limit10, amount, 1),
             else => {},
         }
     }
@@ -28,9 +29,7 @@ pub fn vs_battle_aiApplySimulatedActionResults(stats: ?*v.actionStatSnapshot) ca
     while (i < @as(c_int, app.count)) : (i +%= 1) {
         const entry: *v.actionStatDelta = if (i < 0) &app.first else psx.at(&app.entries, i);
         if (entry.skip == 0) {
-            const base0: usize = if (stats) |s| @intFromPtr(s) else 0;
-            const row: ?*v.actionStatSnapshot = @ptrFromInt(base0 +% @as(usize, entry.actor) *% @sizeOf(v.actionStatSnapshot));
-            const r = row.?;
+            const r = &rows.?[entry.actor];
             c.vs_battle_aiApplySimulatedStatDelta(&r.hp, &r.maxHP, @as(c_int, entry.hp), psx.conv(c_int, entry.modes & 3));
             c.vs_battle_aiApplySimulatedStatDelta(&r.mp, &r.maxMP, @as(c_int, entry.mp), psx.conv(c_int, (entry.modes >> 2) & 3));
             c.vs_battle_aiApplySimulatedStatDelta(&r.value10, &r.limit10, @as(c_int, entry.value10), psx.conv(c_int, (entry.modes >> 18) & 3));

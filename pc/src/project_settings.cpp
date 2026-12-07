@@ -5,6 +5,7 @@
 // editor (File > Save settings) and reloaded when the file changes on disk.
 // One "key value..." line per setting; unknown keys are ignored.
 #include "view.h"
+#include "hud/hud.h"
 #include "hud/ui_damage.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -181,13 +182,24 @@ extern "C" int pc_effect_hidden_by_surfaces; /* effect_native.c */
 extern "C" float pc_weather_box_size, pc_weather_box_density, pc_weather_box_fade;
 extern "C" int pc_bubble_shadow_dx, pc_bubble_shadow_dy, pc_bubble_shadow_color, pc_bubble_outline_color, pc_bubble_outline_width; /* draw_items.c (bubble_native.inc) */
 extern "C" float pc_sky_dome_scale, pc_sky_dome_lift; /* draw_items.c (sky_native.inc) */
-int pc_interp_ui_damage = 1;
+int pc_interp_ui_damage = 1, pc_interp_ui_actor_word = 1, pc_interp_ui_gauges = 1;
 int pc_interp_ui = 1, pc_interp_ui_hud = 1, pc_interp_ui_menus = 1, pc_interp_ui_text = 1, pc_interp_ui_map = 1, pc_interp_ui_fades = 1;
 extern int pc_hw_active __attribute__((weak));
 extern int pc_ui_menus;
-extern "C" int pc_present_damage_on(void)
+extern "C" int pc_present_ui_record_on(int kind)
 {
-    return pc_interp_ui_damage && pc_interp_ui && !pc_ui_menus && &pc_hw_active && pc_hw_active && pc_ui_damage_ready();
+    if (!pc_interp_ui || pc_ui_menus || !&pc_hw_active || !pc_hw_active)
+        return 0;
+    switch (kind) {
+    case PC_HUD_DAMAGE:
+        return pc_interp_ui_damage && pc_ui_damage_ready();
+    case PC_HUD_ACTOR_WORD:
+        return pc_interp_ui_hud && pc_interp_ui_actor_word && pc_ui_actor_word_ready();
+    case PC_HUD_GAUGES:
+        return pc_interp_ui_hud && pc_interp_ui_gauges && pc_ui_gauges_ready();
+    default:
+        return 0;
+    }
 }
 extern "C" int pc_present_hud_on(void) { return pc_interp_ui && pc_interp_ui_hud; }
 /* interp_ui_menus (slice 2): the classic menus' pieces (the pointing hand, windows, rows) at the display's rate, under the master. The hand's glide is
@@ -315,6 +327,7 @@ int pc_ui_menu_tint;                         /* PC_UI_TINT_* */
 int pc_ui_menu_tint_custom[3] = { 8, 7, 7 }; /* Custom's colour, 0..31 per channel */
 }
 #include "camera_stick.h" /* the right-stick camera (camera_stick_*) */
+#include "cursor_autohide.h" /* the mouse cursor hides after the gamepad (cursor_autohide) */
 #include "editor_overlays.h"
 #include "gameplay_walls.h" /* gameplay_walls original | smart, gameplay_walls_ghost, _opacity, _radius */
 #include <cstdio>
@@ -336,7 +349,6 @@ extern float pc_menu_end_fade, pc_menu_end_fade_length; /* gpu_hw.c */
 #include "post.h" /* post_* (post profiles; the old post_flags, focus_mode, ... still load) */
 #include "editor_selection.h" /* editor_hidden_<zone>_<room>: objects hidden in the editor */
 #include "editor_colour.h" /* editor_colour_tabs, editor_recent_colours */
-#include "hud/hud.h" /* hud_classic_override */
 #include "lua/lua_runtime.h" /* plugins_elevated, plugin_enabled, plugin_order, plugin_grant, plugin_budget_* */
 #include "editor_fit_window.h" /* editor_fit_window_offset, _kelvin */
 #include "editor_shell.h" /* editor_shell_*, editor_palette_* */
@@ -550,6 +562,9 @@ const Entry entries[] = {
     I("camera_stick_r3_reset", pc_camera_stick_r3),
     F("camera_stick_idle_reset", pc_camera_stick_idle_reset),
     I("camera_stick_keys", pc_camera_stick_keys),
+    I("cursor_autohide", pc_cursor_autohide), /* 0 off, 1 controller: hidden while the gamepad was the last device */
+    I("cursor_motion_px", pc_cursor_motion_px), /* mouse travel (pixels) that brings the cursor back */
+    I("cursor_pad_axis", pc_cursor_pad_axis), /* stick travel (of 32767) that counts as the gamepad */
     I("qol_map_invert", pc_qol_map_invert),
     I("qol_map_controls", pc_qol_map_controls),
     I("qol_fp_invert_y", pc_qol_fp_invert_y),
@@ -860,11 +875,19 @@ int apply_line(const char* line, int* scale, bool now)
             pc_load_screen_delay = seconds < 0 ? 0 : seconds > 30 ? 30 : seconds;
         return 1;
     }
-    if (!strcmp(key, "interp_ui") || !strcmp(key, "interp_ui_hud") || !strcmp(key, "interp_ui_menus") || !strcmp(key, "interp_ui_text") || !strcmp(key, "interp_ui_map") || !strcmp(key, "interp_ui_fades") || !strcmp(key, "interp_ui_damage")) { /* 0 | 1 (or off | on) */
+    const struct { const char* key; int* value; } interp_ui_settings[] = {
+        { "interp_ui", &pc_interp_ui }, { "interp_ui_hud", &pc_interp_ui_hud },
+        { "interp_ui_menus", &pc_interp_ui_menus }, { "interp_ui_text", &pc_interp_ui_text },
+        { "interp_ui_map", &pc_interp_ui_map }, { "interp_ui_fades", &pc_interp_ui_fades },
+        { "interp_ui_damage", &pc_interp_ui_damage }, { "interp_ui_actor_word", &pc_interp_ui_actor_word },
+        { "interp_ui_gauges", &pc_interp_ui_gauges },
+    };
+    for (const auto& setting : interp_ui_settings) {
+        if (strcmp(key, setting.key))
+            continue;
         char name[32] = "";
         sscanf(rest, "%31s", name);
-        int on = !(!strcmp(name, "off") || !strcmp(name, "0") || !strcmp(name, "false"));
-        (!strcmp(key, "interp_ui") ? pc_interp_ui : !strcmp(key, "interp_ui_hud") ? pc_interp_ui_hud : !strcmp(key, "interp_ui_menus") ? pc_interp_ui_menus : !strcmp(key, "interp_ui_text") ? pc_interp_ui_text : !strcmp(key, "interp_ui_map") ? pc_interp_ui_map : !strcmp(key, "interp_ui_fades") ? pc_interp_ui_fades : pc_interp_ui_damage) = on;
+        *setting.value = strcmp(name, "off") && strcmp(name, "0") && strcmp(name, "false");
         return 1;
     }
     if (!strcmp(key, "ui_phases")) { /* 0 (auto) | 2 .. 16 */
@@ -1221,6 +1244,8 @@ extern "C" void pc_settings_write(FILE* f)
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
     fprintf(f, "load_screen %s\nload_screen_delay %g\nload_frames %d\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay, pc_load_frames);
     fprintf(f, "interp_ui_damage %d\n", pc_interp_ui_damage);
+    fprintf(f, "interp_ui_actor_word %d\n", pc_interp_ui_actor_word);
+    fprintf(f, "interp_ui_gauges %d\n", pc_interp_ui_gauges);
     fprintf(f, "interp_ui %d\ninterp_ui_hud %d\ninterp_ui_menus %d\ninterp_ui_text %d\ninterp_ui_map %d\ninterp_ui_fades %d\nui_phases %d\n", pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text, pc_interp_ui_map, pc_interp_ui_fades, pc_ui_phases);
     fprintf(f, "screen_copy %s\n", pc_hw_screen_copy ? "native" : "ps1");
     {

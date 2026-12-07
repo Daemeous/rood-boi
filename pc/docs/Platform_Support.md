@@ -17,8 +17,10 @@ How to build and play it is in the README ("Platform support", "Windows").
 implies `--arch 64`) writes `pc/build/win64/rood.exe`, a static executable
 with no DLLs to ship. `pc/tools/windows_dist.py DIR` assembles a folder to
 play from (the executable without its debug information, `play.bat`,
-`data/`, the lighting packs, `pc/assets`, the fonts in `pc/third_party/fonts`
-and the licences of the statically linked code in `licenses/`).
+the lighting packs, `pc/assets`, the fonts in `pc/third_party/fonts`
+and the licences of the statically linked code in `licenses/`). The game
+uses the disc image at `disks/SLUS-01040.bin`. Pass `--disc` to copy it
+into the distribution.
 
 ### Twin objects
 

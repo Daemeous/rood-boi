@@ -3,6 +3,7 @@
 //! spreads their thresholds (pc/src/game/BATTLE/BATTLE.PRG/74088.c).
 const common = @import("common");
 const psx = common.psx;
+const orbit = @import("arena_orbit.zig");
 const v = @import("views_74088");
 const c = @import("c_74088");
 
@@ -173,13 +174,13 @@ pub fn vs_battle_aiBuildActorActionPlan(state: ?*v.vs_battle_aiState) callconv(.
         planFn("vs_battle_aiSelectActionMovementMode")(s);
     }
 
-    if (v.g.D_800F5920().* != null) {
+    if (orbit.state().*) |motion| {
         const self = psx.get(s.actor).?;
         if (c.vs_battle_getStateFlag(0xA6) == 4 and self.unk9 == 24 and self.unkC == 4) {
             c.vs_battle_setStateFlag(0xA6, 5);
         }
-        if (v.g.D_800F5920().*.?.unk16 != 0 and @as(c_uint, @bitCast(@as(c_int, self.subType) -% 172)) < 2) {
-            v.g.D_800F5920().*.?.unk17 = psx.conv(u8, s.count470);
+        if (motion.planSaved != 0 and @as(c_uint, @bitCast(@as(c_int, self.subType) -% 172)) < 2) {
+            motion.savedPlanCount = psx.conv(u8, s.count470);
             s.count470 = 0;
         }
     }

@@ -102,6 +102,14 @@ int pc_bubble_commit(int* first, int* count)
     bubble_staged = 0;
     if (!n)
         return 0;
+    /* A classic claim can re-emit the box immediately after the game's draw.
+     * Both sets of items can refer to the same immutable geometry. */
+    int previous = bubble_now.count - n;
+    if (previous >= 0 &&
+        memcmp(&bubble_now.cell[previous], bubble_stage, (size_t)n * sizeof bubble_stage[0]) == 0) {
+        *first = previous, *count = n;
+        return 1;
+    }
     if (bubble_now.count + n > BUBBLE_CELLS) {
         if (!bubble_full++)
             fprintf(stderr, "[bubbles] a frame holds %d bubble cells: the rest are left out\n", BUBBLE_CELLS);

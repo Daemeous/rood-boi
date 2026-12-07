@@ -5578,8 +5578,17 @@ static void own_apply(void)
 #ifdef ROOD_VULKAN
     if (own_want_valid && screen_copy_native() && pc_vk_on() && (((own_tpage >> 7) & 3) == 2 || tex_palette_ready(own_tpage, own_clut, own_window))) {
         const int* w = own_want;
-        if (ms_scope == target_fbo)
-            ms_end_over(w[0], w[1], w[2] - w[0], w[3] - w[1]);
+        if (ms_scope == target_fbo && ms_touches(w[0], w[1], w[2] - w[0], w[3] - w[1])) {
+            /* The copy reads resolved pixels, but subsequent draws still
+             * need the target's individual samples. Resolve just the part
+             * the copy reads and keep the multisample scope open. */
+            int intersection[4] = { w[0] > ms_rect[0] ? w[0] : ms_rect[0],
+                w[1] > ms_rect[1] ? w[1] : ms_rect[1], w[2] < ms_rect[2] ? w[2] : ms_rect[2],
+                w[3] < ms_rect[3] ? w[3] : ms_rect[3] };
+            int scaled[4];
+            ms_scaled(intersection, scaled);
+            pc_vk_hw_ms_resolve(ms_scope, scaled[0], scaled[1], scaled[2], scaled[3]);
+        }
         capture_taken = pc_vk_hw_capture(0, w[0], w[1], w[2], w[3]);
         capture_tpage = own_tpage, capture_clut = own_clut;
     }
@@ -5922,6 +5931,7 @@ static void record_fade(float amount, const float rect[4])
 static float present_fade, present_fade_rect[4]; /* the shown picture's (hw_target) */
 static float fade_image; /* interp_ui_fades: the fade of the image being presented where it is not present_fade (the RPC and the header read present_fade: the game frame's) */
 static int fade_image_on, fade_picture;
+static float fade_world; /* with fade_picture: the level of the retained picture's 3D pixels (the fade is a level of the picture, not a step of it: screen_fade.h) */
 /* The modern menu's Ashley model view (ui/ashley_bridge.c): the frame just
  * drawn (its ordering table) is the menu's model alone over a flat 2D tile,
  * the world frozen and not drawn. Tagged per frame, so what a present shows
@@ -5984,6 +5994,14 @@ int pc_hw_present_fade_now(float* fade, float rect[4])
 int pc_hw_present_fade_picture(void)
 {
     return fade_picture;
+}
+/* The level the 3D pixels of a retained picture are faded at (1: set; 0: the same as the picture's). */
+int pc_hw_present_fade_world(float* level)
+{
+    if (!fade_picture || !fade_image_on)
+        return 0;
+    *level = fade_world;
+    return 1;
 }
 /* The shown picture's screen fade (0: none) and where it lands (u0, v0, u1, v1 of the display area). */
 float pc_hw_present_fade(float rect[4])
@@ -7416,7 +7434,12 @@ static GLuint hw_target(void)
      * takes `t` of the tile's amount (t = 1 is today's picture), so the picture falls a step over the game frame and not once at its start. */
     if (r_fades && !cut && fade_picture && interval >= 1 && interval <= 8
         && (interval >= 2 || (pc_window_display_images && pc_window_display_images() > 1))) {
-        fade_image = pc_screen_fade_level(0.0f, b->fade, pc_screen_fade_time((int)(vsync - arrival[newest]), pc_present_phase, interval)), fade_image_on = 1;
+        float at = pc_screen_fade_time((int)(vsync - arrival[newest]), pc_present_phase, interval);
+        fade_image = pc_screen_fade_level(0.0f, b->fade, at), fade_image_on = 1;
+        /* ... which is a step of a screen without a camera (the title's tiles, subtracted from the picture it keeps), and a level of a room (a
+         * door's, kept while the next loads: the grade pass fades its 3D pixels at the game's level, the line between the frames'; from 0 the
+         * room came back at full brightness at the start of every game frame of the black). */
+        fade_world = b->valid && art < 0 ? pc_screen_fade_level(a->fade, b->fade, at) : fade_image;
         return target_texture;
     }
     /* ... and a fade that goes on across two frames the picture cannot be replayed between (a camera cut: the menu's close, a new room): the
@@ -7490,13 +7513,17 @@ static const recording* ui_recording(void)
     return b >= a ? &recordings[newest] : &recordings[previous];
 }
 
-static int continues_damage(const pc_ui_record* a, const pc_ui_record* b)
+static int continues_ui_label(const pc_ui_record* a, const pc_ui_record* b)
 {
-    return a->kind == b->kind && a->actor == b->actor
-        && a->damage.value == b->damage.value && a->damage.sign == b->damage.sign
+    if (a->kind != b->kind || a->actor != b->actor || memcmp(a->spread, b->spread, sizeof a->spread))
+        return 0;
+    if (b->kind == PC_HUD_ACTOR_WORD)
+        return a->word.miss == b->word.miss && a->word.label == b->word.label
+            && a->word.lowered == b->word.lowered
+            && b->word.age >= a->word.age && b->word.age - a->word.age <= 4;
+    return a->damage.value == b->damage.value && a->damage.sign == b->damage.sign
         && a->damage.pool == b->damage.pool && a->damage.stat == b->damage.stat
-        && b->damage.age >= a->damage.age && b->damage.age - a->damage.age <= 4
-        && !memcmp(a->spread, b->spread, sizeof a->spread);
+        && b->damage.age >= a->damage.age && b->damage.age - a->damage.age <= 4;
 }
 
 static void ui_cell(const pc_ui_cell* cell)
@@ -7508,8 +7535,8 @@ static void ui_cell(const pc_ui_cell* cell)
     static const int order[2][3] = { { 0, 1, 2 }, { 1, 3, 2 } };
     const pc_hw_tri_decision decision = { .action = PC_HW_TRI_DRAW, .ui = 1 };
     int rgb[9];
-    for (int i = 0; i < 9; i++)
-        rgb[i] = (cell->bgr >> (i % 3 * 8)) & 255;
+    const int code = cell->untextured ? 0x38 : 0x2c | cell->raw | (cell->semi << 1);
+    const unsigned left = cell->bgr, right = cell->untextured ? cell->right_bgr : left;
     for (int tri = 0; tri < 2; tri++) {
         int xy[6], uv[6];
         for (int i = 0; i < 3; i++) {
@@ -7519,8 +7546,11 @@ static void ui_cell(const pc_ui_cell* cell)
                 xy[2 * i + k] = (int)corners[corner][k];
                 uv[2 * i + k] = texels[corner][k];
             }
+            const unsigned bgr = corner & 1 ? right : left;
+            for (int k = 0; k < 3; ++k)
+                rgb[3 * i + k] = (bgr >> (k * 8)) & 255;
         }
-        pc_hw_triangle_apply(xy, uv, rgb, 0x2c | cell->raw, cell->tpage, cell->clut, 0, shown_rect, 0, 0, &decision);
+        pc_hw_triangle_apply(xy, uv, rgb, code, cell->tpage, cell->clut, 0, shown_rect, 0, 0, &decision);
     }
 }
 
@@ -7550,16 +7580,35 @@ static void draw_present_ui(const recording* shown, float time)
     /* Labels are stacked at the head of their layer in submission order. */
     for (int i = shown->ui_count - 1; i >= 0; --i) {
         const pc_ui_record* item = &shown->ui[i];
-        if (item->kind != PC_HUD_DAMAGE)
+        if (item->kind == PC_HUD_GAUGES) {
+            /* The adjacent tick samples are the start and end of the
+             * interval. With one sample, hold its values and slide. */
+            const pc_ui_gauges* before = &item->gauges;
+            if (time < 1) {
+                for (int j = prior->ui_count - 1; j >= 0; --j) {
+                    if (prior->ui[j].kind == PC_HUD_GAUGES) {
+                        before = &prior->ui[j].gauges;
+                        break;
+                    }
+                }
+            }
+            pc_ui_cell cells[PC_UI_GAUGE_CELLS];
+            const int count = pc_ui_gauge_cells(before, &item->gauges, time, shown->narrowing, cells);
+            for (int j = 0; j < count; ++j)
+                ui_cell(&cells[j]);
             continue;
-        float age = item->damage.age, shift[2] = { 0, 0 };
+        }
+        const int word = item->kind == PC_HUD_ACTOR_WORD;
+        const int now = word ? item->word.age : item->damage.age;
+        float age = now, shift[2] = { 0, 0 };
         if (time < 1) {
             for (int j = prior->ui_count - 1; j >= 0; --j) {
                 const pc_ui_record* before = &prior->ui[j];
-                if (used[j] || !continues_damage(before, item))
+                if (used[j] || !continues_ui_label(before, item))
                     continue;
                 used[j] = 1;
-                age = before->damage.age + (item->damage.age - before->damage.age) * time;
+                const int start = word ? before->word.age : before->damage.age;
+                age = start + (now - start) * time;
                 if (before->has_world && item->has_world) {
                     pc_present_path path = { .has_world = 1 };
                     memcpy(path.world_prev, before->world, sizeof path.world_prev);
@@ -7570,7 +7619,8 @@ static void draw_present_ui(const recording* shown, float time)
             }
         }
         pc_ui_cell cells[PC_UI_DAMAGE_CELLS];
-        int count = pc_ui_damage_cells(&item->damage, age, shown->narrowing, shift, cells);
+        int count = word ? pc_ui_actor_word_cells(&item->word, age, shown->narrowing, shift, cells)
+                         : pc_ui_damage_cells(&item->damage, age, shown->narrowing, shift, cells);
         for (int j = 0; j < count; ++j)
             ui_cell(&cells[j]);
     }

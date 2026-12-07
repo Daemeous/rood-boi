@@ -25,9 +25,8 @@ pub fn enableExitLinks() callconv(.c) void {
     if (v.g.D_800F58C0().* == null) return;
     var one: c_uint = 0;
     var one_known = false;
-    var offset: c_uint = 0;
-    while (offset < 0x400) : (offset += 4) {
-        const entry: *align(1) c_uint = @ptrFromInt(@intFromPtr(v.g.D_800F58C0().*.?) +% @as(usize, offset));
+    const area_links: *align(1) [256]u32 = @ptrCast(v.g.D_800F58C0().*.?);
+    for (area_links, 0..) |*entry, index| {
         var value = entry.*;
         if (value & 0x04000400 != 0) {
             value |= (@as(c_uint, 1) << 31) | (1 << 15);
@@ -66,7 +65,7 @@ pub fn enableExitLinks() callconv(.c) void {
             }
             entry.* = value;
         }
-        one = @intFromBool(offset + 4 < 0x400);
+        one = @intFromBool(index + 1 < area_links.len);
         one_known = true;
     }
 }

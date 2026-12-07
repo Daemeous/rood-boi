@@ -1,5 +1,8 @@
 //! Per-frame actor navigation update (D2: 7C7E0.s; oracle pc/src/actor_update.c).
 const ai = @import("views_71618");
+const actor_words = @import("../actor_words.zig");
+const nav_grid = @import("../nav_grid.zig");
+const RoomTiles = nav_grid.RoomTiles;
 const c = @import("c_actor_update");
 const v = @import("views_actor_update");
 const psx = @import("common").psx;
@@ -42,11 +45,8 @@ pub fn updateActorNavigation() callconv(.c) void {
         if (a.unk8 & 0xc0 != 0) continue;
         const id: c_uint = @bitCast(a.id);
         if (id >= 17) c.pc_unimplemented("actor navigation index");
-        // An actor without an AI state (no attribute bit 0/2) has a null entry;
-        // the original then loads its route record from address 0x18C, the PS1
-        // kernel area (read here through guest RAM).
-        const base: *align(4) ai.vs_battle_aiState = if (pad.aiState(id)) |e| @ptrCast(@alignCast(e)) else @ptrFromInt(0x8000_0000);
-        const route = base.route;
+        const base: ?*align(4) ai.vs_battle_aiState = @ptrCast(@alignCast(pad.aiState(id)));
+        const route = if (base) |state| state.route else null;
         pad.move.randomIncrement = @bitCast(c.vs_core_elapsedFrameCounterTicks());
         const state = route orelse continue;
         state.waitTimer = 0;
@@ -63,17 +63,17 @@ pub fn updateActorNavigation() callconv(.c) void {
         state.movementFlags.raw = (flags & ~@as(c_uint, 0xfe0)) | (steps << 5);
         const model = v.g.vs_actors_actorRecords()[id];
         if (model == null) c.pc_unimplemented("actor navigation model missing");
-        const body: *ai.vs_actors_ModelInstance = @ptrCast(@alignCast(model.?));
-        const tile: c_uint = @bitCast([4]u8{ body.currentTileX, body.unk5D, body.currentTileZ, body.unk5F });
-        var x: c_uint = @bitCast([2]i16{ body.position.vx, body.position.vy });
-        var z: c_uint = @bitCast([2]i16{ body.position.vz, body.position.pad });
+        const body = actor_words.body(model.?);
+        const tile = actor_words.tileWord(body);
+        var x = actor_words.positionWord(body);
+        var z = actor_words.depthWord(body);
         state.tile.raw = tile;
         state.position.step.raw = x;
         state.position.word[1] = @bitCast(z);
-        const cell = ((tile >> 16) & 255) *% 32 +% (tile & 255);
-        if (cell >= 1024) c.pc_unimplemented("actor navigation tile outside grid");
-        const grid: [*]align(1) u16 = @ptrCast(v.g.D_800F58B8().*.?);
-        const ground: c_uint = grid[cell] & 15;
+        const tile_x: u8 = body.currentTileX;
+        const tile_z: u8 = body.currentTileZ;
+        if (@as(c_uint, tile_z) * 32 + tile_x >= 1024) c.pc_unimplemented("actor navigation tile outside grid");
+        const ground: c_uint = nav_grid.cell(RoomTiles.flags().*.?, tile_x, tile_z).* & 15;
         x &= 65535;
         z &= 65535;
         state.unk120 = (x >> 6) | ((z >> 6) << 16);

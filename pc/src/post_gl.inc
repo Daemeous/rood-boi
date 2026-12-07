@@ -30,7 +30,7 @@ static const char* grade_fragment_source =
     "    vec2 st = (vec2(p) + 0.5) / PG_LIT;\n" /* GL images count rows from the bottom */
     "    vec2 at = vec2(st.x, 1.0 - st.y);\n"
     "    if (c0.a > 9000.0) {\n"
-    "        vec3 picture = PG(28).y != 0.0 ? pg_screen_fade(c0.rgb, at) : c0.rgb;\n"
+    "        vec3 picture = PG(28).y != 0.0 ? pg_screen_fade(c0.rgb, at, PG(28).x) : c0.rgb;\n"
     "        color = vec4(picture, last_ != 0 ? 1.0 : c0.a);\n"
     "        return;\n"
     "    }\n"

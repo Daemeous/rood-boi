@@ -3,6 +3,22 @@ const psx = @import("common").psx;
 const v = @import("views_74088");
 const c = @import("c_74088");
 
+const PlanningWorkspace = extern struct {
+    simulation: v.func_800DEEA4_t,
+    simulationEntries: [0x9cc - @sizeOf(v.func_800DEEA4_t)]u8,
+    passCandidates: [3][16]v.actionCandidateEntry,
+    candidateExclusions: [16][256]u8,
+    fallbackCandidates: [16]v.actionCandidateEntry,
+};
+
+comptime {
+    const std = @import("std");
+    std.debug.assert(@offsetOf(PlanningWorkspace, "passCandidates") == 0x9cc);
+    std.debug.assert(@offsetOf(PlanningWorkspace, "candidateExclusions") == 0xd8c);
+    std.debug.assert(@offsetOf(PlanningWorkspace, "fallbackCandidates") == 0x1d8c);
+    std.debug.assert(@sizeOf(PlanningWorkspace) == 0x1ecc);
+}
+
 const VoidPtrFn = *const fn (?*anyopaque) callconv(.c) void;
 /// (A function, not a module-level pointer constant: that would be a relocated data slot in the engine library.)
 inline fn planStateFn() VoidPtrFn {
@@ -23,11 +39,13 @@ pub fn vs_battle_aiRebuildActorActionPlans(arg0: ?*anyopaque) callconv(.c) c_int
     const context: ?*align(1) v.actorEvaluationContext = @ptrCast(arg0);
 
     v.g.vs_battle_aiRoomAiState().*.?.unk18 = 0;
-    const heap: ?*anyopaque = c.vs_main_allocHeapR(0x1ECC);
-    v.g.vs_battle_aiPlanningWorkspace().* = @ptrCast(@alignCast(heap));
-    v.g.D_800F58EC().* = @ptrFromInt(@intFromPtr(heap) +% 0x9CC);
-    v.g.D_800F5904().* = @ptrFromInt(@intFromPtr(heap) +% 0xD8C);
-    v.g.D_800F58F8().* = @ptrFromInt(@intFromPtr(heap) +% 0x1D8C);
+    const heap: ?*PlanningWorkspace = @ptrCast(@alignCast(c.vs_main_allocHeapR(@sizeOf(PlanningWorkspace))));
+    v.g.vs_battle_aiPlanningWorkspace().* = @ptrCast(heap);
+    // The interior bindings retain their offsets on allocation failure.
+    const workspace: *allowzero PlanningWorkspace = @ptrCast(heap);
+    psx.Global(?*anyopaque, "D_800F58EC").ptr().* = @ptrCast(&workspace.passCandidates);
+    psx.Global(?[*][256]u8, "D_800F5904").ptr().* = &workspace.candidateExclusions;
+    psx.Global(?*v.actionCandidateEntry, "D_800F58F8").ptr().* = @ptrCast(&workspace.fallbackCandidates);
 
     if (v.g.vs_battle_aiPlanningWorkspace().* != null) {
         c.vs_battle_aiReconcileCompletedActionPlan(@ptrCast(@alignCast(arg0)));

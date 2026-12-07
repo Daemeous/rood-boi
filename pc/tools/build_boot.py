@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a fail-fast x86 startup diagnostic from the original C and local disc data."""
+"""Build a fail-fast x86 startup diagnostic from the original C and committed symbolic tables."""
 
 import os
 import sys
@@ -13,7 +13,6 @@ import os
 import pathlib
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import zlib
@@ -92,6 +91,10 @@ battle = parsed.battle or arch64
 no_audio = parsed.no_audio
 
 root = pathlib.Path(__file__).resolve().parents[2]
+if audit_output := os.environ.get("ROOD_BUILD_AUDIT"):
+    from ps1_inputs import install_build_audit
+    install_build_audit(audit_output, __file__)
+
 names_dir = root / "pc/names"
 # ROOD_BUILD_OUT: a scratch output directory under the repository (the census, ps1_inputs.py, builds into its own so that
 # it never relinks the binary the test suites running beside it launch).
@@ -731,6 +734,7 @@ from build_cache import ObjectCache, ResultCache, Stamp, parse_depfile
 sys.path.insert(0, str(root / "pc/tools"))
 import zig_toolchain  # noqa: E402
 import symbol_names  # noqa: E402
+from import_tables import ImportTables  # noqa: E402
 from ps1_tables import FUNCTION_TABLE_IMAGES, NULL_WORD, load_symbols, select_function_tables, table_rows  # noqa: E402
 
 # The pinned Zig for the owned code in game/ (pc/docs/Ownership.md). Optional
@@ -762,13 +766,6 @@ build_stamp = Stamp(root, out, {
     "env": {k: os.environ.get(k) for k in ("CC", "CXX", "CFLAGS", "CXXFLAGS", "ROOD_NO_ZIG", "ROOD_ZIG", "ROOD_NRD",
                                                  "SOURCE_DATE_EPOCH", "ZIG_LIB_DIR", "ZIG_LIBC", *cpp_search_env)},
 })
-splat_sources = (
-    ("main", "SLUS_010.40", 0x80010000 - 0x800, 0x800),
-    ("battle", "BATTLE/BATTLE.PRG", 0x80068800, 0),
-    ("init", "BATTLE/INITBTL.PRG", 0x80068800, 0),
-    ("ending", "ENDING/ENDING.PRG", 0x80068800, 0),
-    ("title", "TITLE/TITLE.PRG", 0x80068800, 0),
-)
 stamp_trees = [("include", None), ("pc/src", None),
                ("pc/include", None), ("pc/shaders", None), ("pc/third_party", None), ("tools/etc", ".py"),
                ("pc/tests", (".c", ".h")), ("pc/names", None), ("game", None)] \
@@ -776,9 +773,8 @@ stamp_trees = [("include", None), ("pc/src", None),
                                                    "import_types", "nrd", "gl_shaders", "vk_shaders", "zig_toolchain", "ownership",
                                                    "snapshot_layout", "shared_cache", "engine_boundary", "game_lib",
                                                    "zig_views", "zig_c", "battle_statics", "asset_ids", "string_assets",
-                                                   "symbol_names", "ps1_tables", "layout_table"]]
-stamp_files = [root / "data/SLUS_010.40", root / "data/BATTLE/BATTLE.PRG", root / "data/ENDING/ENDING.PRG",
-               *(names_dir / table for table in ("symbols_ps1.tsv", "function_tables.tsv", "plg_duplicates.tsv", "segments_ps1.tsv",
+                                                   "symbol_names", "ps1_tables", "layout_table", "import_tables"]]
+stamp_files = [*(names_dir / table for table in ("symbols_ps1.tsv", "function_tables.tsv", "plg_duplicates.tsv", "segments_ps1.tsv",
                                                  "symbols.tsv", "fields.tsv")),
                root / "pc/docs/porting/battle/MEANINGS.tsv",  # the views' readable names (zig_views.py)
                root / "pc/docs/porting/battle/STATE.tsv",  # the statics the build globalises (battle_statics.py)
@@ -797,6 +793,9 @@ if up_to_date and not parsed.verbose:
     print(f"{out.relative_to(root)}: up to date (nothing changed since its last build)")
     raise SystemExit(0)
 build_stamp.begin(stamp_trees, stamp_files)  # no stamp until this build completes
+import_tables = ImportTables(names_dir)
+identities = out / "include/import_file_identities.inc" if arch64 else out / "import_file_identities.inc"
+import_tables.write_file_identities(identities)
 object_cache = ObjectCache(root, out, build_stamp, toolchain)
 
 
@@ -1273,11 +1272,13 @@ for name in ["runtime", "window", "controller", "gamepad"]:
             and name in STATE_HOST_UNITS:
         state_sections(obj)
     objects.append(obj)
-for name in ["ownership", "audio_libspu", "audio_output", "sound_bank", "sound_stream", "input_record", "movie", "asset_catalog", "xa_audio", "str_decode", "memory_card", "save_store", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_modules", "import_data", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/menu_ext", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "view", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
+for name in ["ownership", "audio_libspu", "audio_output", "sound_bank", "sound_stream", "input_record", "movie", "asset_catalog", "xa_audio", "str_decode", "memory_card", "save_store", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_modules", "import_data", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/menu_ext", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "view", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "cursor_autohide", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
         + (["engine_host", "engine_reload", "engine_alloc"] if engine_library else []):
     obj = out / (name.replace("/", "_") + ".o")
     # ui_text rasterizes fonts with the stb_truetype that Dear ImGui vendors.
     extra = ["-Ipc/third_party/imgui"] if name == "ui_text" else []
+    if name == "import_data":
+        extra = ["-iquote", str(identities.parent)]
     if name == "sound_bank":
         extra = ["-I.", "-idirafter", "pc/include", "-idirafter", "include/psx"]
     if name == "ownership" and not ZIG:
@@ -1989,10 +1990,8 @@ if coff:  # provided by the PE linker (ld's default script for PE+)
                  "__RUNTIME_PSEUDO_RELOC_LIST__", "__RUNTIME_PSEUDO_RELOC_LIST_END__", "__data_start__",
                  "__data_end__", "__bss_start__", "__bss_end__", "__end__", "_end"})
 missing = undefined - defined - libc
-# File bytes are also needed by the LP64 data import mover below.
-images = [(key, (root / "data" / key).read_bytes(), base)
-          for key, base in FUNCTION_TABLE_IMAGES[:2 if battle else 1]]
-image_ranges = [(key, base, len(image)) for key, image, base in images]
+image_ranges = [(key, base, import_tables.file_sizes[key])
+                for key, base in FUNCTION_TABLE_IMAGES[:2 if battle else 1]]
 # Rehome function-pointer tables with native C or fail-fast traps.
 # The function_tables_check suite compares them with the extracted images.
 generated_tables = {name: entries for _, name, entries in select_function_tables(
@@ -2076,46 +2075,23 @@ def lp64_native_imports():
         if info.get("size", 0) == 0 and element:
             return element["size"] != element["ps1_size"]
         return info.get("size") != info.get("ps1_size")
-    image_ranges = [(base, image) for _, image, base in images]
-    # ENDING loads over BATTLE (both at 0x80068800): its regions read its image.
-    ending_image = (root / "data/ENDING/ENDING.PRG").read_bytes() if battle else b""
-    # TITLE loads there too: the same, with its own image (a TITLE import defined with BATTLE's bytes at its address would be wrong).
-    title_image = (root / "data/TITLE/TITLE.PRG").read_bytes() if battle else b""
-    overlay_images = {"ending": ending_image, "title": title_image}
     overlay_sections = {"ending": ("rood_ovl_ending_ending_prg_data", "ENDING/ENDING.PRG"),
                         "title": ("rood_ovl_title_title_prg_data", "TITLE/TITLE.PRG")}
-    def plugin_image(owner):
-        """The file of effect plug-in `owner` (plgNNN), loaded at 0x800F9800."""
-        path = root / "data/EFFECT" / ("PLG" + owner[3:] + ".BIN")
-        return path.read_bytes() if path.is_file() else b""
-    def image_bytes(address, size, owner=None):
-        if owner and owner.startswith("plg"):
-            image = plugin_image(owner)
-            return image[address - 0x800F9800: address - 0x800F9800 + size] if address - 0x800F9800 + size <= len(image) else None
-        for base, image in ([(0x80068800, overlay_images[owner])] if owner in overlay_images else image_ranges):
-            if base <= address and address + size <= base + len(image):
-                return image[address - base: address - base + size]
-        return None
-    manifest = []  # (region, bytes in the region, kind, disc file, file offset, bytes in the file, pad): what the game reads from the disc at start-up (import_data.c)
-    reloc_lists = {}  # region -> [(byte offset, address expression)]: a pointer word that points into another moved import
+    overlay_sizes = {owner: import_tables.file_sizes[path] for owner, (_, path) in overlay_sections.items()}
+    def plugin_size(owner):
+        return import_tables.file_sizes[f"EFFECT/{owner.upper()}.BIN"]
     def image_file(address, size, owner):
-        """The disc file and the offset in it image_bytes() reads (address, size) from."""
-        if owner and owner.startswith("plg"):
-            return f"EFFECT/PLG{owner[3:]}.BIN", address - 0x800F9800
+        if owner.startswith("plg"):
+            return f"EFFECT/{owner.upper()}.BIN", address - 0x800F9800
         if owner in overlay_sections:
             return overlay_sections[owner][1], address - 0x80068800
-        for key, image, base in images:
-            if base <= address and address + size <= base + len(image):
+        for key, base, length in image_ranges:
+            if base <= address and address + size <= base + length:
                 return key, address - base
-        raise RuntimeError(f"LP64 data {address:#x}+{size:#x} is in no image")
+        return "-", 0
+
     import bisect
-    # Extents end at the next data import: symbols nothing imports (or that C
-    # defines natively) do not bound an array (vs_battle_commonWepBuffs[2]
-    # is followed by an unused label one word in).
-    battle_end = 0
-    if battle:
-        battle_base, battle_image = image_ranges[1]
-        battle_end = battle_base + len(battle_image)
+    battle_end = 0x80068800 + import_tables.file_sizes["BATTLE/BATTLE.PRG"]
     # ENDING loads over BATTLE (both at 0x80068800), so the imports only its
     # objects use there are a separate group: their extents, regions and
     # restart are ENDING's.
@@ -2129,10 +2105,10 @@ def lp64_native_imports():
                 return next(iter(keys))
             return None
         keys = users.get(name, set())
-        if "ending" in keys and len(keys) > 1 and 0x80068800 <= addresses[name] < 0x80068800 + len(ending_image):
+        if "ending" in keys and len(keys) > 1 and 0x80068800 <= addresses[name] < 0x80068800 + overlay_sizes["ending"]:
             raise RuntimeError(f"LP64 import {name} is shared by ENDING and {keys - {'ending'}}")
-        for overlay_group, image in overlay_images.items():
-            if keys == {overlay_group} and 0x80068800 <= addresses[name] < 0x80068800 + len(image):
+        for overlay_group, size in overlay_sizes.items():
+            if keys == {overlay_group} and 0x80068800 <= addresses[name] < 0x80068800 + size:
                 return overlay_group
         return None
     groups = {n: group(n) for n in data}
@@ -2192,7 +2168,6 @@ def lp64_native_imports():
     moved = {name for region in regions for name in region[2]}
     definitions = []
     placements = []  # (kind, group, start, end, region, pad): where each moved import's bytes went (pointer words are relocated into them)
-    deferred = {}  # index in definitions -> (attributes, region, count, words, owner): a pointer region's initial words, relocated at the end
     for start, end, names, owner in regions:
         # Other imports inside would keep reading the guest copy (symbols
         # nothing imports do not matter).
@@ -2229,22 +2204,14 @@ def lp64_native_imports():
             win_overlay_statics.setdefault("BATTLE/BATTLE.PRG", set()).add("data")
         attributes += "))"
         count = (end - start) // 4
-        content = image_bytes(start, end - start, owner)
-        if owner in overlay_images and content is None:
-            raise RuntimeError(f"LP64 region {start:#x}-{end:#x} ({', '.join(names)}) of overlay group {owner} is outside its image")
-        placements.append(("ptr", owner or "", start, end, region, 0))
-        definitions.append(f"{attributes} unsigned long long {region}[{count}];")  # (zero: the game reads its words from the disc at start-up)
-        if content is not None and any(content):
-            words = struct.unpack_from(f"<{count}I", content)
-            deferred[region] = (words, owner or "")
-            path, offset = image_file(start, end - start, owner)
-            manifest.append((region, count * 8, 1, path, offset, end - start, 0))
+        placements.append(("ptr", owner, start, end, region, 0))
+        definitions.append(f"{attributes} unsigned long long {region}[{count}];")
         for name in names:
             offset = 2 * (addresses[name] - start)
             definitions.append(f'__asm__(".globl {name}\\n.type {name}, @object\\n'
                                f'.set {name}, {region} + {offset}");')
     # Plain data (no pointers, a complete type of at most PLAIN_MAX bytes) the guest image does not point
-    # into moves too: defined natively with the image's bytes, so it no longer needs its PS1 address. It
+    # into moves too: defined natively and initialized from the disc, so it no longer needs its PS1 address. It
     # stays pinned when anything could still reach it by address: another import inside, at or around it
     # (an incomplete array before it may run into it), a pointer word in any overlay file, a user that
     # would see it from the wrong overlay. T10/T15 (pc/docs/PS1_Ties.md).
@@ -2299,55 +2266,6 @@ def lp64_native_imports():
             name = match.group(2)
             if name in data and (match.group(1) or not match.group(3)):
                 taken_names.add(name)
-    # The words of the data the guest copy holds that look like a RAM address, with where they sit: a word of a game file only matters if the port follows
-    # it from guest RAM, which it does through the data imports that keep their PS1 address (the words inside a pinned import) and over
-    # the bytes between imports (an array read past its end, a table reached by arithmetic); never through code or through a moved import, whose words
-    # the mover relocates. Code is told from data by the decompilation's segment types (pc/names/segments_ps1.tsv, from config/<file>/splat.yaml). The overlays share addresses, so
-    # an overlay's words only count for the executable's data and its own (and BATTLE's for what BATTLE's image holds).
-    segment_starts = {}  # file -> [(start, type)], the decompilation's segments (pc/names/segments_ps1.tsv: export_ps1_symbols.py)
-    for line in (names_dir / "segments_ps1.tsv").read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#"):
-            source, start, kind = line.split("\t")
-            segment_starts.setdefault(source, []).append((int(start), kind))
-    def data_ranges(source, size):
-        starts = sorted(segment_starts[source])
-        ranges = []
-        for i, (offset, kind) in enumerate(starts):
-            end = starts[i + 1][0] if i + 1 < len(starts) else size
-            # Pixel data (the decompilation's image types) holds no pointers either: a word of a texture or a palette that happens to look like an
-            # address is a colour pair, not something the code follows.
-            if kind not in ("c", "hasm", "asm", "code", "header", "indexed", "rgb555", "rleRgb555", "rgb555Sized", "pad") and offset < end:
-                ranges.append((offset, end))
-        return ranges
-    word_sources = []  # (value, location, source file key)
-    for key, source, base, skip in splat_sources:
-        path = root / "data" / source
-        if not path.is_file():
-            continue
-        blob = path.read_bytes()
-        for lo, hi in data_ranges(source, len(blob)):
-            lo = max(lo, skip) + (-max(lo, skip) % 4)
-            for offset in range(lo, min(hi, len(blob)) - 3, 4):
-                word = struct.unpack_from("<I", blob, offset)[0]
-                if 0x80010000 <= word < 0x80200000:
-                    word_sources.append((word, base + offset, key))
-    word_sources.sort()
-    word_values = [w[0] for w in word_sources]
-    def pointed_into(start, end, keys=(), group="", self_name=None):
-        """Whether a word the port can follow points into [start, end): see above. Words inside a moved import (or a still-candidate one)
-        do not count; those inside a pinned import, or in no import, do."""
-        allowed = None if start < 0x80068800 else {"main", "battle", "init"} if group.startswith("plg") else {"main", group} if group else {"main", "battle", "init"}
-        i = bisect.bisect_left(word_values, start)
-        while i < len(word_values) and word_values[i] < end:
-            word, loc, source = word_sources[i]
-            i += 1
-            if allowed is not None and source not in allowed:
-                continue
-            holder = import_at(loc, source)
-            if holder is not None and holder != self_name and (holder in moved or holder in candidates):
-                continue
-            return True
-        return False
     def complete_size(name):
         infos = declarations.get(declared_name(name), [])
         sizes = [info["ps1_size"] for _, info in infos if info.get("size")]
@@ -2362,30 +2280,6 @@ def lp64_native_imports():
     covers += [(start, end, names[0]) for start, end, names, _ in regions]
     covers.sort()
     starts = [start for start, _, _ in covers]
-    cover_index = {}
-    cover_starts = {}
-    def import_at(loc, source):
-        """The import whose extent holds an address, among the imports of the place the source file is loaded in."""
-        if not cover_index:
-            for n in data:
-                size = complete_size(n)
-                if not size and next_address.get(n) is not None:
-                    size = next_address[n] - addresses[n]
-                cover_index.setdefault(groups[n] or "", []).append((addresses[n], addresses[n] + max(size, 4), n))
-            for start, end, names, owner in regions:
-                cover_index.setdefault(owner or "", []).append((start, end, names[0]))
-            for owner, entries in cover_index.items():
-                entries.sort()
-                cover_starts[owner] = [e[0] for e in entries]
-        owner = source if source in overlay_images else ""
-        entries = cover_index.get(owner, ())
-        i = bisect.bisect_right(cover_starts.get(owner, ()), loc) - 1
-        while i >= 0 and entries[i][0] <= loc:
-            if loc < entries[i][1]:
-                return entries[i][2]
-            i -= 1
-            break
-        return None
     incomplete_before = set()  # addresses whose nearest import before is an incomplete array (its extent is unknown)
     previous = {}  # per place (the executable and BATTLE, ENDING's overlay, TITLE's): an array of another overlay is at its own addresses
     for n in sorted(data, key=lambda n: addresses[n]):
@@ -2429,7 +2323,7 @@ def lp64_native_imports():
             j += 1
         next_address[n] = addresses[sorted_data[j]] if j < len(sorted_data) else None
         if next_address[n] is None and (groups[n] or "").startswith("plg"):
-            next_address[n] = 0x800F9800 + len(plugin_image(groups[n]))  # the last table of a plug-in runs to the end of its file
+            next_address[n] = 0x800F9800 + plugin_size(groups[n])  # the last table of a plug-in runs to the end of its file
     candidates = {}  # import -> (start, size, class of its place, unsized)
     overlaps = {}  # candidate -> the imports its extent crosses
     for name in sorted(data - moved):
@@ -2460,18 +2354,16 @@ def lp64_native_imports():
         else:
             in_exe = end <= 0x80068800
             in_battle = 0x80068800 <= start and end <= battle_end and not group_name and not keys & {"ending"}
-            in_ending = group_name == "ending" and end <= 0x80068800 + len(ending_image)
-            in_title = group_name == "title" and end <= 0x80068800 + len(title_image)
+            in_ending = group_name == "ending" and end <= 0x80068800 + overlay_sizes["ending"]
+            in_title = group_name == "title" and end <= 0x80068800 + overlay_sizes["title"]
             # (The program's and INITBTL's code reads BATTLE's variables while BATTLE is the loaded overlay, as the game's own save and battle set-up do:
             # one native object in BATTLE's section is re-initialised when BATTLE loads, as the guest bytes are overwritten.)
             in_battle_bss = battle_end <= start and end <= 0x800F9800 and not group_name and not keys & {"ending"}
-            in_plugin = group_name.startswith("plg") and end <= 0x800F9800 + len(plugin_image(group_name))
+            in_plugin = group_name.startswith("plg") and end <= 0x800F9800 + plugin_size(group_name)
             if 0x800F9800 <= start < 0x80102800 and not in_plugin:
                 pinned[name] = "in the plug-in slot: the link places it in pc_plugin_slot, not at its PS1 address"
             elif not (in_exe or in_battle or in_ending or in_title or in_battle_bss or in_plugin):
                 pinned[name] = "shared between BATTLE, INITBTL and the program or menus (one object over several overlays)"
-            elif False:  # (the pointer-word test runs after the candidates are known: see below)
-                pinned[name] = "a pointer word in a game file points into it"
             elif name in taken_names and not unsized and packet_storage(name):
                 pinned[name] = "GPU packet or ordering-table storage whose address is taken (the GPU links 24 bits of a guest RAM address)"
             else:
@@ -2497,17 +2389,9 @@ def lp64_native_imports():
         del candidates[name]
     # An unsized array may run into what follows it: it moves only together with the next import (one region,
     # the layout kept), and an import after an array that stays moves with it or not at all.
-    # The pointer-word test, to a fixpoint (pinning an import puts its own words in the count).
-    changed = True
-    while changed:
-        changed = False
-        for name in sorted(candidates, key=lambda n: addresses[n]):
-            start, size, kind, unsized = candidates[name]
-            if pointed_into(start, start + size, users.get(name, set()), kind[0], name):
-                pinned[name] = "a pointer word in a game file points into it"
-                del candidates[name]
-                changed = True
-                break
+    # The scan found no incoming references from pinned data to these candidates.
+    # Check the same candidate extents against the committed analysis.
+    import_tables.check_candidates(candidates)
     changed = True
     while changed:
         changed = False
@@ -2516,7 +2400,7 @@ def lp64_native_imports():
             if unsized:
                 follower = next((n for n in candidates if addresses[n] == start + size and n != name and (candidates[n][2] == kind or not plugin_of(name))), None)
                 # (the last table of a plug-in runs to the end of its file: nothing follows it)
-                at_file_end = kind[0].startswith("plg") and start + size == 0x800F9800 + len(plugin_image(kind[0]))
+                at_file_end = kind[0].startswith("plg") and start + size == 0x800F9800 + plugin_size(kind[0])
                 if (follower is None and not at_file_end) or (follower is not None and candidates[follower][2] != kind):
                     pinned[name] = "an array of unknown length whose next import stays at its address"
                     del candidates[name]
@@ -2575,14 +2459,8 @@ def lp64_native_imports():
         region = f"rood_lp64_plain_{start:08x}" + (f"_{group_name}" if group_name else "")
         # (the region starts at an address of the guest's alignment: a member keeps the alignment it had)
         pad = start % 8
-        content = image_bytes(start, size, group_name)
-        if group_name in overlay_images and content is None:
-            raise RuntimeError(f"LP64 plain data {start:#x}+{size:#x} ({', '.join(names)}) of overlay group {group_name} is outside its image")
-        placements.append(("plain", group_name or "", start, start + size, region, pad))
-        definitions.append(f"{attributes} unsigned char {region}[{pad + size}];")  # (zero: the game reads its bytes from the disc at start-up)
-        if content is not None and any(content):
-            path, offset = image_file(start, size, group_name)
-            manifest.append((region, pad + size, 0, path, offset, size, pad))
+        placements.append(("plain", group_name, start, end, region, pad))
+        definitions.append(f"{attributes} unsigned char {region}[{pad + size}];")
         for name in names:
             definitions.append(f'__asm__(".globl {name}\\n.type {name}, @object\\n.set {name}, {region} + {pad + addresses[name] - start}");')
             moved.add(name)
@@ -2604,32 +2482,7 @@ def lp64_native_imports():
         } for name in sorted(data)}, indent=1, sort_keys=True) + "\n")
     if problems:
         raise RuntimeError("LP64 data imports that cannot move natively: " + "; ".join(problems))
-    # Guest data that holds the address of a moved import would now point at a stale copy.
-    moved_addresses = {addresses[n]: n for n in moved}
-    for _, image, base in images:
-        for offset in range(0x800 if base < 0x80010000 else 0, len(image) - 3, 4):
-            word = struct.unpack_from("<I", image, offset)[0]
-            if word in moved_addresses:
-                print(f"LP64 import {moved_addresses[word]}: its PS1 address appears in guest data at {base + offset:#x}")
-    # A pointer word of a moved region that points into another moved import is the guest address of an object that no longer lives
-    # there: it becomes that object's native address (an address constant; the link is non-PIE). The words of an overlay group see
-    # its own imports and the executable's, the others the executable's and BATTLE's.
-    relocated_words = []
-    def relocate(word, owner):
-        for kind, group_of, lo, hi, region, pad in placements:
-            if lo <= word < hi and (group_of == owner or (owner in overlay_images and group_of == "" and hi <= 0x80068800)):
-                relocated_words.append(word)
-                offset = 2 * (word - lo) if kind == "ptr" else pad + word - lo
-                return f"(unsigned long long)((char*)&{region}[0] + {offset})"
-        return f"{word:#x}"
-    for region, (words, owner) in deferred.items():
-        for index, w in enumerate(words):
-            if 0x80010000 <= w < 0x80200000:
-                expression = relocate(w, owner)
-                if not expression.startswith("0x"):
-                    reloc_lists.setdefault(region, []).append((index * 8, expression))
-    if relocated_words:
-        print(f"LP64: {len(relocated_words)} pointer words relocated to moved imports")
+    manifest, reloc_lists = import_tables.initializers(placements, image_file)
     declarations_text = "".join(f"extern unsigned {'long long' if kind == 'ptr' else 'char'} {region}[];\n"
                                 for kind, _, _, _, region, _ in placements)
     # What the game reads from the disc at start-up (import_data.c): the regions above are zero, their bytes and pointer words come from the original's files,

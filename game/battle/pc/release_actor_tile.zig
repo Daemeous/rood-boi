@@ -11,8 +11,8 @@ const psx = @import("common").psx;
 /// 0xE with the bits from its own low five bits up.
 pub fn releaseActorTile(state: *ai.vs_battle_aiState) callconv(.c) void {
     const grid = v.g.vs_battle_aiRoomAiState().*.?;
-    const x: c_uint = psx.fieldAt(u8, &state.next, 0).*;
-    const z: c_uint = psx.fieldAt(u8, &state.next, 2).*;
+    const x: c_uint = @intCast(psx.getBits(&state.next.movementPosition.p, "x"));
+    const z: c_uint = @intCast(psx.getBits(&state.next.movementPosition.p, "z"));
     const active = state.gate;
     state.f1A = 0;
     // As the assembly reads the bounds: x between bytes 1 and 0, z between bytes 3 and 2 (the record's names are the C's).

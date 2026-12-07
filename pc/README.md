@@ -324,6 +324,7 @@ stick put them. An R3 reset in a menu waits for the field.
 | `camera_stick_r3_reset` | 1 | R3 resets the camera (off: R3 is the game's) |
 | `camera_stick_idle_reset` | 0 | seconds without stick input before the camera resets itself (0 off) |
 | `camera_stick_keys` | 1 | the keyboard keys above |
+| `cursor_autohide` | 1 | the mouse cursor: 0 always shown, 1 hidden while the gamepad was the last device used (a button, or a stick or trigger past `cursor_pad_axis` of 32767, default 16000); it returns when the mouse moves `cursor_motion_px` pixels (default 4), clicks or scrolls, or a key is pressed, and always while the F1 overlay is open (Options > Controls > Mouse cursor; RPC `system` reply `cursor`) |
 | `camera_stick_menus` | `command magic arts abilities loot chest shortcut message` | the menus where the stick turns the camera, space separated (`none`: none); also `items`, `status`, `equip`, `map`, `data`, `options`, `score`, `manual`, `setup`, `storage`, `menu11`, `menu15`; saved only when changed |
 | `qol_map_invert` | 0 | the map screen pans the other way on both axes (D-pad, the left stick the game reads as the D-pad, arrow keys) |
 | `qol_map_controls` | 0 | the map screen's right stick and triggers: 0 Modern (the right stick turns and tilts, L2 / R2 alone zoom out / in), 1 Original (the PlayStation's: L2 / R2 with the right stick, the right stick pans) |
@@ -1768,9 +1769,9 @@ centred compositions and stay the game's. Dev tools panel (Graphics, beside Text
 (`menu_edges`). Tests: `pc/tests/menu_edges_smoke.py`, `pc/tests/menu_edges_screens_smoke.py`.
 
 **Classic UI at the display's rate (`interp_ui 0 | 1` default 1, `interp_ui_hud 0 | 1` default 1, `ui_phases 0 | 2..16` default 0, auto: four for each image a vsync can show).** The classic
-UI is drawn once per game frame (30 a second); with frame interpolation on, a classic piece is drawn again by its own draw function
-(rood.classic's `M.draw.*`) at moments between two game frames (for example, `M.at.gauges` and `M.at.actor_word`). The presenter picks the phase list
-nearest each image's time (T2, `pc/docs/plans/2026-12-01-t2-display-rate.md`, "phase lists"). This covers HP, MP and risk gauges and MISS. With `interp_ui_menus 0 | 1`
+UI advances once per game frame (normally 30 a second). With frame interpolation on, the menus and other pieces with phase lists draw through
+rood.classic's `M.draw.*` and `M.at.*`. The presenter picks the phase list nearest each image's time (T2,
+`pc/docs/plans/2026-12-01-t2-display-rate.md`, "phase lists"). The battle HUD presenters are described below. With `interp_ui_menus 0 | 1`
 (default 1), the classic menus' pointing hand (`M.at.menu_cursor`: it glides from the cell it pointed at to the one the game moved it to, an ease-out over
 the game frame it moved in, so it arrives with the game's picture; `ui_glide_curve` is the ease's exponent, 1 linear, default 2, and `ui_glide_max` the farthest
 it glides in game pixels, default 48: a longer move, or one between two rows of different edges in 16:9, jumps; the pulse and colour stay the game frame's). The
@@ -1798,6 +1799,13 @@ the `display_rate_smoke.py` rows.
 bounce and draws the classic digit sprites over the image selected for display. The sprite cells, colours and layout come from
 `pc/assets/ui/classic_damage.json`. The Graphics panel's Damage numbers checkbox and the settings RPC control the pass under `interp_ui`.
 Test: `pc/tests/damage_present_smoke.py`.
+
+**Native combat words (`interp_ui_actor_word 0 | 1`, default 1).** The same pass draws MISS and status words from their
+age and actor anchor. `interp_ui_hud` gates combat words and battle gauges. The squash, slide and fade curves are in `pc/assets/ui/classic_actor_word.json`. Test: `pc/tests/actor_word_present_smoke.py`.
+
+**Native battle gauges (`interp_ui_gauges 0 | 1`, default 1).** Each tick publishes HP, MP, risk, the limits and the HUD slide offset.
+The renderer draws the fills between adjacent samples and places the labels and digits at the image's slide position.
+Gauge art and placement are in `pc/assets/ui/classic_gauges.json`. Test: `pc/tests/gauge_native_present_smoke.py`.
 
 **Screen copies (`screen_copy native | ps1`, default native).** A sprite that samples a
 frame buffer as a 16-bit texture (the menus' blend with the previous screen, the feathers

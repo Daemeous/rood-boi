@@ -1,4 +1,5 @@
 //! Finds the nearest enabled waypoint to a state's position and writes its cell to a destination (pc/src/game/BATTLE/BATTLE.PRG/74088.c).
+const RoomTiles = @import("nav_grid.zig").RoomTiles;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -23,7 +24,7 @@ pub fn vs_battle_aiFindNearestActiveWaypoint(state: ?*v.vs_battle_aiState, desti
     var closest: c_uint = 0xFFFF_FFFF;
     var index: c_int = 0;
     const savedMap = pad.nav.floors; // the slot is borrowed for the special-terrain heights while the loop runs
-    pad.nav.floors = v.g.D_800F58D0().*;
+    pad.nav.floors = RoomTiles.heights().*;
 
     while (index < 8) : (index +%= 1) {
         const entry: u16 = nearestWaypointAddress(v.g.D_800F58C8().*.?, index).*;

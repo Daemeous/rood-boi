@@ -6,14 +6,11 @@
 
 The folder gets rood.exe (static: no DLLs to ship; stripped, so resolve crash
 addresses with the build's own pc/build/win64/rood.exe), play.bat, the files
-the game reads relative to its working directory (data/ from your disc, the
+the game reads relative to its working directory (the
 lighting packs, pc/assets, the fonts in pc/third_party/fonts), the licences
 of the code linked into it (licenses/) and empty pc/user, pc/save,
-pc/lights. The disc
-image is copied only with --disc (it is ~740 MB; or place it at
-disks/SLUS-01040.bin yourself). Existing saves and settings in the folder
-are kept. Like data/, the result contains your own game data: keep it to
-yourself.
+pc/lights. Place your disc image at disks/SLUS-01040.bin or use --disc to
+copy it into the folder. Existing saves and settings in the folder are kept.
 """
 import argparse
 import json
@@ -50,8 +47,6 @@ def main():
     exe = ROOT / "pc/build/win64/rood.exe"
     if not exe.exists():
         raise SystemExit(f"{exe.relative_to(ROOT)} is missing: run pc/tools/build_boot.py --target windows")
-    if not (ROOT / "data/SLUS_010.40").exists():
-        raise SystemExit("data/ is missing: run the decompilation's make first (README, Build step 3)")
     dest = args.destination
     dest.mkdir(parents=True, exist_ok=True)
     shutil.copy2(exe, dest / "rood.exe")
@@ -61,7 +56,7 @@ def main():
     strip = "strip" if os.name == "nt" else "x86_64-w64-mingw32-strip"
     subprocess.run([strip, "--strip-debug", str(dest / "rood.exe")], check=True)
     (dest / "play.bat").write_bytes(PLAY_BAT.replace("\n", "\r\n").encode())
-    for tree in ["data", "lighting", "pc/assets", "pc/third_party/fonts", "pc/plugins"]:
+    for tree in ["lighting", "pc/assets", "pc/third_party/fonts", "pc/plugins"]:
         shutil.copytree(ROOT / tree, dest / tree, dirs_exist_ok=True)
     # Licences: this project's, the vendored code linked into rood.exe, NRD
     # and its dependencies (when the build fetched them) and the MinGW-w64

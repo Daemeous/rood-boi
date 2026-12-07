@@ -1,7 +1,7 @@
 //! Tile occupancy counts (D2: 7E05C.s; oracle pc/src/battle_movement.c).
+const RoomTiles = @import("../nav_grid.zig").RoomTiles;
 const psx = @import("common").psx;
 const words = @import("../actor_words.zig");
-const v = @import("views_battle_movement");
 
 /// orig: tile_occupancy (pc/src/battle_movement.c)
 /// Adds `delta` (in steps of 0x400) to the count of the D_800F58D0 cell under
@@ -9,8 +9,8 @@ const v = @import("views_battle_movement");
 /// placement is read first, as in the original).
 fn tileOccupancy(actor: [*]u8, delta: c_int) void {
     const placement: c_uint = words.tileWord(words.body(actor));
-    if (v.g.D_800F58B8().* == null) return;
-    const address = @intFromPtr(v.g.D_800F58D0().*.?) +% @as(usize, (placement & 0xff) *% 2 +% ((placement << 8) >> 18));
+    if (RoomTiles.flags().* == null) return;
+    const address = @intFromPtr(RoomTiles.heights().*.?) +% @as(usize, (placement & 0xff) *% 2 +% ((placement << 8) >> 18));
     const cell: *align(1) u16 = @ptrFromInt(address);
     cell.* = psx.conv(u16, @as(c_int, cell.*) +% (delta << 10));
 }

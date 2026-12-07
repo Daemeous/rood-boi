@@ -7,6 +7,33 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Only file sizes and digests are compiled in. Check every input behind the
+ * committed import analysis before writing any of the game's initial data. */
+static const struct { const char* path; unsigned size; const char* sha256; } import_files[] = {
+#include "import_file_identities.inc"
+};
+
+extern int pc_sha256_matches(const void* data, size_t size, const char* expected);
+
+static void check_import_files(void)
+{
+    for (size_t i = 0; i < sizeof import_files / sizeof *import_files; ++i) {
+        const char* path = import_files[i].path;
+        unsigned size;
+        unsigned char* file = pc_asset_load(path, &size);
+        if (!file) {
+            fprintf(stderr, "rood: the disc is missing %s\n", path);
+            exit(1);
+        }
+        int matches = size == import_files[i].size && pc_sha256_matches(file, size, import_files[i].sha256);
+        free(file);
+        if (!matches) {
+            fprintf(stderr, "rood: %s differs from the disc the game was written for\n", path);
+            exit(1);
+        }
+    }
+}
+
 /* The text arrays the C units named (disc_text.h), in constructor order. */
 static struct { void* array; unsigned bytes; const char* key; } texts[256];
 static int text_count;
@@ -22,6 +49,7 @@ void pc_disc_text_register(void* array, unsigned bytes, const char* key)
 
 void pc_import_data_load(void)
 {
+    check_import_files();
     const char* loaded = NULL;
     unsigned char* file = NULL;
     unsigned size = 0;

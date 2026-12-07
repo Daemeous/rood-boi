@@ -179,12 +179,12 @@ float pg_noise(vec2 p, float channel)
 
 // The grade of one (3D) pixel: its lit colour `centre`; uv: 0..1 over the view (v down); st: where the
 // includer samples it, st_per_uv its direction ((1, 1) Vulkan, (1, -1) OpenGL).
-vec3 pg_screen_fade(vec3 outc, vec2 uv)
+vec3 pg_screen_fade(vec3 outc, vec2 uv, float level)
 {
     // The game's screen fade (a full-screen quad that subtracts or, negative, adds: gpu_hw.c BLEND_FADE, BLEND_FADE_ADD), as the PS1 blends it on display values.
     // Where it covers: the whole view, or (widescreen without the cover fix) the 4:3 middle.
-    if (PG(28).x != 0.0 && all(greaterThanEqual(uv, PG(29).xy)) && all(lessThanEqual(uv, PG(29).zw)))
-        outc -= PG(28).x;
+    if (level != 0.0 && all(greaterThanEqual(uv, PG(29).xy)) && all(lessThanEqual(uv, PG(29).zw)))
+        outc -= level;
     return clamp(outc, 0.0, 1.0);
 }
 
@@ -260,6 +260,6 @@ vec3 pg_pixel(vec4 centre, vec2 uv, vec2 st, vec2 st_per_uv)
         vec2 px = floor(uv * PG_VIEW);
         outc += (pg_hash(vec3(px, 17.0)) + pg_hash(vec3(px, 41.0)) - 1.0) * PG_DITHER / 255.0;
     }
-    return pg_screen_fade(outc, uv);
+    return pg_screen_fade(outc, uv, PG(28).z); // (3D pixels: their own level, PG(28).z)
 }
 #endif

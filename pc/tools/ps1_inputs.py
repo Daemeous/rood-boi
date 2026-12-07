@@ -177,19 +177,9 @@ def measure(output):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".ps1-inputs-", dir=output.parent) as temporary:
         raw = pathlib.Path(temporary) / "audit.json"
-        # Install the hook in the build process before running the entry point.
-        launcher = (
-            "import runpy, sys\n"
-            "sys.path.insert(0, 'pc/tools')\n"
-            "from ps1_inputs import install_build_audit\n"
-            "output, script, *args = sys.argv[1:]\n"
-            "install_build_audit(output, script)\n"
-            "sys.argv = [script, *args]\n"
-            "runpy.run_path(script, run_name='__main__')\n"
-        )
-        result = subprocess.run([sys.executable, "-c", launcher, str(raw), BUILD,
-                                 "--arch", "64", "--battle", "--verbose"], cwd=ROOT,
-                                env={**os.environ, "ROOD_BUILD_OUT": SCRATCH_BUILD},
+        result = subprocess.run([sys.executable, BUILD, "--arch", "64", "--battle", "--verbose"], cwd=ROOT,
+                                env={**os.environ, "ROOD_BUILD_AUDIT": str(raw),
+                                     "ROOD_BUILD_OUT": os.environ.get("ROOD_BUILD_OUT") or SCRATCH_BUILD},
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         if result.returncode:
             print(result.stdout, end="", file=sys.stderr)
@@ -215,10 +205,6 @@ def main():
     parser.add_argument("--output", type=pathlib.Path,
                         default=pathlib.Path(os.environ.get("ROOD_OUT", ROOT / "pc/build")) / "ps1_inputs.json")
     args = parser.parse_args()
-    missing = [name for name in ("build", "data") if not (ROOT / name).is_dir()]
-    if missing:
-        print(f"SKIP: required input directories missing: {', '.join(missing)}")
-        return 77
     if args.output.resolve() == args.baseline.resolve():
         parser.error("--output and --baseline must be different files")
     baseline = json.loads(args.baseline.read_text()) if args.check or args.update else {}

@@ -1,5 +1,6 @@
 //! Marks a terrain tile while the movement state's facing is computed, then
 //! restores it (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
+const actor_command = @import("actor_command.zig");
 const psx = @import("common").psx;
 const pad = @import("common").pad;
 const v = @import("views_771A8");
@@ -10,12 +11,9 @@ const c = @import("c_771A8");
 pub fn vs_battle_aiMoveWithHeightFilteredDirections(state: ?*v.vs_battle_aiState) callconv(.c) void {
     const s = state.?;
 
-    // TERRAIN_TILE_MASK base is the guest pointer stored at scratchpad 0x1F8003C4;
-    // the row width is the byte at 0x1F8003DC. The index is never negative.
-    const table: usize = @intFromPtr(pad.nav.bitmap.?);
-    const width: c_int = pad.move.width;
-    const index: c_int = @as(c_int, s.tile.terrain.p.z) *% width +% @as(c_int, s.tile.terrain.p.x);
-    const tile: *align(1) u8 = @ptrFromInt(table +% @as(usize, @as(u32, @bitCast(index))));
+    const width: usize = pad.move.width;
+    const index = @as(usize, s.tile.terrain.p.z) * width + s.tile.terrain.p.x;
+    const tile = &pad.nav.bitmap.?[index];
     const old: c_int = tile.*;
     const actor = psx.get(s.actor);
 
@@ -32,11 +30,9 @@ pub fn vs_battle_aiMoveWithHeightFilteredDirections(state: ?*v.vs_battle_aiState
     // x86 masks a variable shift count to 5 bits; the C relies on that.
     const shift: u5 = @truncate(@as(u32, @bitCast(mode)));
     if (((@as(c_int, 0xA0) >> shift) & 1) != 0) {
-        actor.?.unk9 = 9;
-        if (mode == 5) {
-            @as(*align(1) u16, @ptrCast(&actor.?.unkC)).* = psx.conv(u16, @as(c_int, s.heading) << 9);
-        } else {
-            @as(*align(1) u16, @ptrCast(&actor.?.unkC)).* = psx.conv(u16, s.heading);
-        }
+        const cmd = actor_command.of(actor.?);
+        cmd.opcode = 9;
+        const heading = if (mode == 5) @as(c_int, s.heading) << 9 else @as(c_int, s.heading);
+        cmd.arg0.halves[0] = psx.conv(u16, heading);
     }
 }

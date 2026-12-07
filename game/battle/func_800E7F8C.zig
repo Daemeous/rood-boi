@@ -1,6 +1,7 @@
-//! Steps the battle state flag 0xA6 machine for `arg0` and its D_800F5920 timers (pc/src/game/BATTLE/BATTLE.PRG/7EE98.c).
+//! Steps the battle state flag 0xA6 machine for `arg0` and its orbit timers (pc/src/game/BATTLE/BATTLE.PRG/7EE98.c).
 const common = @import("common");
 const psx = common.psx;
+const orbit = @import("arena_orbit.zig");
 const v = @import("views_7EE98");
 const c = @import("c_7EE98");
 
@@ -14,37 +15,37 @@ pub fn func_800E7F8C(arg0: ?*v.vs_battle_aiState) callconv(.c) c_int {
     }
 
     var state: u8 = c.vs_battle_getStateFlag(0xA6);
-    const temp = v.g.D_800F5920().*.?;
+    const temp = orbit.state().*.?;
 
-    if (temp.unkC > 0) {
-        temp.unkC -%= 1;
+    if (temp.cooldown > 0) {
+        temp.cooldown -%= 1;
     }
 
     switch (state) {
         0 => {
-            if (temp.unk16 != 0) {
-                temp.unk16 = 0;
-                self.count470 = temp.unk17;
+            if (temp.planSaved != 0) {
+                temp.planSaved = 0;
+                self.count470 = temp.savedPlanCount;
             }
 
-            temp.unkA = 0;
+            temp.isOrbiting = 0;
             c.vs_battle_aiUpdateBossOrbitTracking(@ptrCast(self));
 
-            if (temp.unkE != 0 and temp.unkC == 0 and psx.get(self.stats.actor2).?.limbs[4].hp >= 2) {
-                temp.unkC = 900;
-                temp.unkE = 0;
-                temp.unk17 = psx.conv(u8, self.count470);
+            if (temp.requested != 0 and temp.cooldown == 0 and psx.get(self.stats.actor2).?.limbs[4].hp >= 2) {
+                temp.cooldown = 900;
+                temp.requested = 0;
+                temp.savedPlanCount = psx.conv(u8, self.count470);
                 state = 1;
                 self.count470 = 0;
-                temp.unk16 = 1;
+                temp.planSaved = 1;
             }
         },
         4 => {
-            temp.unk1C = 0;
+            temp.started = 0;
             c.vs_battle_aiDisengageActor(@ptrCast(self));
 
             if (c.func_800E7698(@ptrCast(self)) != 0) {
-                if (temp.unkA != 0) {
+                if (temp.isOrbiting != 0) {
                     const temp_a1 = psx.get(self.actor).?;
 
                     if (psx.get(temp_a1.stats).?.limbs[4].hp >= 2) {
@@ -59,15 +60,15 @@ pub fn func_800E7F8C(arg0: ?*v.vs_battle_aiState) callconv(.c) c_int {
                         temp_a1.unk8 = 0x80;
                     }
 
-                    temp.unk12 = @bitCast(self.position.v.vy);
-                    self.count470 = temp.unk17;
-                    temp.unk16 = 0;
+                    temp.savedHeight = self.position.v.vy;
+                    self.count470 = temp.savedPlanCount;
+                    temp.planSaved = 0;
                 } else {
                     state = 6;
                 }
 
                 v.g.D_800F591C().* = 0;
-                temp.unkE = 0;
+                temp.requested = 0;
                 v.g.D_800F5918().* = 0;
             }
         },

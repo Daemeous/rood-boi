@@ -20,6 +20,7 @@
 extern void pc_jitter(int) __attribute__((weak)); /* render_jitter.c (the R4 harness) */
 #include "camera_stick.h"
 #include "button_prompts.h"
+#include "cursor_autohide.h"
 #include "ui/ui_settings.h" /* binding capture: PC_UI_CAPTURE_* */
 #ifdef ROOD_VULKAN
 #include "antialias.h"
@@ -398,6 +399,47 @@ static void device_lost_tick(void)
         pc_quit(); /* the auto-snapshot when ROOD_AUTOSNAP is set */
     }
 }
+/* cursor_autohide.h: the last device used decides whether the OS cursor shows. */
+extern int pc_overlay_visible(void) __attribute__((weak));
+static int cursor_hidden;
+static void cursor_note(const SDL_Event* e)
+{
+    switch (e->type) {
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        pc_cursor_note_pad(0);
+        break;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        pc_cursor_note_pad(e->gaxis.value);
+        break;
+    case SDL_EVENT_KEY_DOWN:
+        pc_cursor_note_key();
+        break;
+    case SDL_EVENT_MOUSE_MOTION:
+        pc_cursor_note_mouse(e->motion.x, e->motion.y, 1);
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        pc_cursor_note_mouse(e->button.x, e->button.y, 0);
+        break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        pc_cursor_note_mouse(e->wheel.mouse_x, e->wheel.mouse_y, 0);
+        break;
+    default:
+        break;
+    }
+}
+static void cursor_apply(void)
+{
+    int want = pc_cursor_hidden_wanted(pc_overlay_visible && pc_overlay_visible());
+    if (want == cursor_hidden)
+        return;
+    cursor_hidden = want;
+    if (want)
+        SDL_HideCursor();
+    else
+        SDL_ShowCursor();
+}
+/* RPC (system): the cursor's state (cursor_autohide.h). */
+int pc_cursor_state_json(char* out, int size) { return pc_cursor_json(out, size, cursor_hidden); }
 void pc_window_tick(void)
 {
     long long paced_start = 0;
@@ -408,6 +450,7 @@ void pc_window_tick(void)
     window_mode_apply(); /* a switch asked for since the last tick (pc_window_mode_set) */
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
+        cursor_note(&event);
         /* A binding capture (System > Bindings) takes keys and pad buttons first. */
         if (capture_filter(&event))
             continue;
@@ -481,6 +524,7 @@ void pc_window_tick(void)
             break;
         }
     }
+    cursor_apply();
     pc_controller_poll();
     if (pc_photo_input_tick)
         pc_photo_input_tick(); /* a plugin's input capture: the pad's and the RPC's buttons as events */

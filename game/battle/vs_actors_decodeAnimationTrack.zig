@@ -2,6 +2,7 @@
 //! (pc_nm_track_step: the one reading of the packet format, shared with the studio); the track's state sits in the actor's pose block as the PS1 kept it,
 //! the value's pad holding the position in the stream and the delta vector's (0x2A0 bytes on) the frame the delta lasts to. This function is the only code
 //! that maps between the two.
+const TrackPair = @import("pose_track.zig").TrackPair;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_44F14");
@@ -11,8 +12,9 @@ const c = @import("c_44F14");
 /// Advances an SVECTOR's animation stream over the caller's frame range, applying each frame's deltas.
 pub fn vs_actors_decodeAnimationTrack(offset: c_int, value: ?*v.SVECTOR, rotation: c_int, frames: ?*c.animationFrameScratch) callconv(.c) void {
     const scratch = frames.?;
-    const val = value.?;
-    const delta = psx.byteAt(v.SVECTOR, val, 0x2A0);
+    const pair: *TrackPair = @ptrCast(value.?);
+    const val = &pair.key;
+    const delta = &pair.delta;
 
     const table: [*c]const u8 = @ptrCast(psx.get(scratch.data));
     var track: c.pc_nm_track = .{

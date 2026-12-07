@@ -1,8 +1,33 @@
 //! Battle actor setup: records an actor's kind and, for an active actor, builds its initialization state (pc/src/game/BATTLE/BATTLE.PRG/7CD68.c).
+const RoomTiles = @import("nav_grid.zig").RoomTiles;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_7CD68");
 const c = @import("c_7CD68");
+
+const InitializationModel = extern struct {
+    body: v.vs_actors_ModelInstance,
+    boneMatrices: [8]v.MATRIX,
+    kind: u32,
+};
+
+const ModelTile = extern union {
+    coordinates: extern struct {
+        x: u8,
+        y: u8,
+        z: u8,
+        flags: u8,
+    },
+    word: u32,
+};
+
+comptime {
+    const std = @import("std");
+    std.debug.assert(@offsetOf(InitializationModel, "boneMatrices") == @offsetOf(v.D_800F4538_t, "bones"));
+    std.debug.assert(@offsetOf(InitializationModel, "kind") == @offsetOf(v.D_800F4538_t, "bones") + 0x100);
+    std.debug.assert(@sizeOf(ModelTile) == @offsetOf(v.vs_actors_ModelInstance, "lastTouchedTileX") -
+        @offsetOf(v.vs_actors_ModelInstance, "currentTileX"));
+}
 
 /// orig: vs_battle_aiCreateActorAiState (pc/src/game/BATTLE/BATTLE.PRG/7CD68.c)
 /// Registers an actor for battle and, when it is active, builds its initialization state; returns 1 when the state is a placed one.
@@ -20,8 +45,8 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
 
     if (a.unk40 == 0) {
         const object: *v.D_800F4538_t = @ptrCast(@alignCast(psx.get(a.unk44).?));
-        // The kind word sits 0x100 bytes into the object's bone records.
-        const kind = psx.fieldAt(c_uint, &object.bones, 0x100).* & 7;
+        const creation: *const InitializationModel = @ptrCast(object);
+        const kind = creation.kind & 7;
         if (kind == 2 or kind == 4) {
             const table = v.g.vs_battle_aiRoomAiState().*.?;
             for (0..4) |k| {
@@ -68,7 +93,8 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
     }
 
     psx.put(&state.position60.shorts, &model.unk0.position.vx);
-    psx.put(&state.tilePointer.words, psx.fieldAt(u32, &model.unk0.currentTileX, 0));
+    const tile: *ModelTile = @ptrCast(@alignCast(&model.unk0.currentTileX));
+    psx.put(&state.tilePointer.words, &tile.word);
     state.unk89 = 0;
     state.field8A = 0;
     state.direction = 1;
@@ -112,10 +138,10 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
 
     if (id != 0) {
         if ((state.flags & 0x30) != 0 and (state.flags & 0xC6) != 0 and
-            (psx.at(psx.at(v.g.D_800F58B8().*.?, model.unk0.currentTileZ), model.unk0.currentTileX).* & 0x10) != 0 and
+            (psx.at(psx.at(RoomTiles.flags().*.?, model.unk0.currentTileZ), model.unk0.currentTileX).* & 0x10) != 0 and
             (common.object.flags8(model).* & 0x200000) == 0)
         {
-            state.next.nextView = psx.conv(i32, psx.fieldAt(u32, &model.unk0.currentTileX, 0).*);
+            state.next.nextView = @bitCast(tile.word);
             c.vs_battle_aiIssueActorCommand(@ptrCast(state), 12);
         } else if (so < 0 or !((@as(c_int, so) << 26) < 0)) {
             if (a.unk1F != 0) {

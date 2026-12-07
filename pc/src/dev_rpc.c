@@ -134,6 +134,9 @@
  *   system {window_mode, master_volume, brightness, bind, key, pad, virtual_pad, down,
  *           mouse: [x, y], button}   (mouse: window pixels, button 1-3 with
  *                                down, or 0: a wheel step of `wheel`)
+ *                                The reply's "cursor" is the mouse cursor's state
+ *                                (cursor_autohide.h): {autohide "off" | "controller",
+ *                                last_device "none" | "pad" | "mouse" | "keyboard", hidden}.
  *                                System settings (pc/src/ui/ui_settings.h hooks):
  *                                set window_mode (windowed | borderless |
  *                                fullscreen), master_volume, brightness; bind
@@ -3468,15 +3471,17 @@ static void handle_method(int fd, const char* request)
                 return;
             }
         }
-        char window_json[512], capture_json[512], display_json[1024];
+        char window_json[512], capture_json[512], display_json[1024], cursor_json[192];
+        extern int pc_cursor_state_json(char*, int);
+        pc_cursor_state_json(cursor_json, sizeof cursor_json);
         pc_window_mode_json(window_json, sizeof window_json);
         pc_capture_json(capture_json, sizeof capture_json);
         pc_window_display_json(display_json, sizeof display_json);
         snprintf(result, sizeof result,
             "{\"window_mode\":\"%s\",\"master_volume\":%d,\"gain\":%g,\"audio_recorded\":%u,\"brightness\":%d,"
-            "\"window\":%s,\"capture\":%s,\"display\":%s}",
+            "\"window\":%s,\"capture\":%s,\"display\":%s,\"cursor\":%s}",
             modes[pc_window_mode_get() % 3], pc_master_volume_get(), pc_master_gain(), pc_audio_output_recorded(),
-            pc_brightness_get(), window_json, capture_json, display_json);
+            pc_brightness_get(), window_json, capture_json, display_json, cursor_json);
         reply(fd, id, result);
     } else if (!strcmp(method, "options")) {
         /* The Option pages (pc/docs/Extensions.md "Option pages"): the classic screen in the game's own Option

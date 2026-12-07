@@ -1209,11 +1209,25 @@ class Popups:
         self.g = game
         self.pool = "vs_battle_floatingLabels[0]"
 
+    def set(self, *records):
+        self.g.store_data(self.pool, b"".join(records))
+        self.g.store_data("vs_battle_floatingLabelCount", struct.pack("<h", len(records)))
+
     def show(self, *records, vsyncs=3):
         for _ in range(vsyncs):  # (each vsync: the records as written, drawn in the next frame)
-            self.g.store_data(self.pool, b"".join(records))
-            self.g.store_data("vs_battle_floatingLabelCount", struct.pack("<h", len(records)))
+            self.set(*records)
             self.g.run(1)
+
+    def show_in_both_buffers(self, *records):
+        target = self.g.status()["battle_frame"] + 2
+
+        def drawn():
+            if self.g.status()["battle_frame"] >= target:
+                return True
+            self.set(*records)
+            return False
+
+        self.g.until(drawn, step=1, guard=60, what="both game buffers redrawn")
 
     def clear(self):
         self.g.store("vs_battle_floatingLabelCount", 0)
@@ -1288,7 +1302,10 @@ def check_status_words(game, work, settings, shots):
     st = reloaded_style(game)
     check(abs(st["size"] - 1.5) < 1e-6 and abs(st["tracking"] - 0.12) < 1e-6,
           f"settings: the status style takes the settings file's values without a restart ({st})")
-    pop.show(slow, chains)
+    # Layout is reported when the back buffer is drawn. Wait for the next
+    # game frame as well so the presented picture uses the edited drawing.
+    pop.show_in_both_buffers(slow, chains)
+    game.wait_presents()
     bigger = status_words(game)
     big = np.asarray(Image.open(game.present_screenshot(work / "status-big.png")).convert("RGB")).astype(int)
     if check("SLOW!" in bigger, "settings: SLOW! set again"):

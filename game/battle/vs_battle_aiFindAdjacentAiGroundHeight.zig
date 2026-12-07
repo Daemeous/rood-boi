@@ -1,4 +1,5 @@
 //! Finds the first free neighbour cell of (arg0, arg1) and projects its centre (pc/src/game/BATTLE/BATTLE.PRG/7CD68.c).
+const RoomTiles = @import("nav_grid.zig").RoomTiles;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_7CD68");
@@ -14,7 +15,7 @@ pub fn vs_battle_aiFindAdjacentAiGroundHeight(arg0: c_int, arg1: c_int) callconv
         const x: c_uint = psx.conv(c_uint, arg0 +% @as(c_int, psx.getBits(entry, "dx")));
         const z: c_uint = psx.conv(c_uint, arg1 +% @as(c_int, psx.getBits(entry, "dz")));
         if (x < 32 and z < 32) {
-            const grid = v.g.D_800F58B8().*.?;
+            const grid = RoomTiles.flags().*.?;
             if ((@as(c_int, grid[@as(usize, z)][@as(usize, x)]) & 0x70) == 0) {
                 const sx: c_int = psx.conv(c_int, (x << 7) | 0x40);
                 const sz: c_int = psx.conv(c_int, (z << 7) | 0x40);

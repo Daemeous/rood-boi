@@ -260,13 +260,10 @@ Never commit anything from `disks/`, `data/`, `build/` or `pc/build/`.
 
 ## Build
 
-The port builds from this repository alone: C, Zig and the committed tables under
-`pc/names/`. It reads your disc only for the game's own text (the string
-headers and tables are generated from it, `pc/tools/string_assets.py`) and the
-pointer analysis of the original's data. The decompilation's own pipeline
-(its Makefile, splat, Docker toolchain) is not part of this repository; only
-`pc/tools/export_ps1_symbols.py` remains, to regenerate `pc/names/` from a
-decompilation checkout (`--decomp DIR`).
+The port builds from this repository's C, Zig and symbolic tables under
+`pc/names/`. The game reads its starting data, text and assets from your
+disc image at runtime. `pc/tools/export_ps1_symbols.py` can export symbol
+metadata from a decompilation checkout (`--decomp DIR`).
 
 **1. Clone** the repository:
 
@@ -277,7 +274,7 @@ cd rood-boi
 
 **2. Add your disc image** as `disks/SLUS-01040.bin` (see above).
 
-**3. Extract the disc's files** (once, and again only when the image changes):
+**3. Optional.** Extract the disc files to run checks that compare against them:
 
 ```sh
 python3 pc/tools/extract_disc.py
@@ -469,15 +466,14 @@ exits with status 0 once the original title code reaches its input loop.
 
 The 64-bit build runs natively on Windows as `rood.exe` (Vulkan or OpenGL,
 ray-traced lighting and NRD, WASAPI audio, XInput/HID gamepads). It is
-built on Linux, or in **WSL2** on the Windows machine itself, since the
-decompilation's `make` and the port's symbol analysis need Linux tools: the
-build compiles every unit twice, for Linux (the analysis) and with MinGW-w64
-(the executable). How it works and its limits are in
+built on Linux, or in **WSL2** on the Windows machine itself. The cross-build
+compiles every unit for Linux (symbol analysis) and with MinGW-w64 (the
+executable). How it works and its limits are in
 [`pc/docs/Platform_Support.md`](pc/docs/Platform_Support.md).
 
-1. In Linux or WSL2 (Ubuntu), follow [Build](#build) steps 1-3 (in WSL, keep
-   the checkout in the Linux file system, e.g. `~/rood-boi`, not under
-   `/mnt/c`), and install MinGW-w64: `sudo apt install mingw-w64` (Arch:
+1. In Linux or WSL2 (Ubuntu), clone the repository and put your disc image
+   in `disks/SLUS-01040.bin` to use `--disc` when packaging. Keep the WSL
+   checkout in the Linux file system. Install MinGW-w64: `sudo apt install mingw-w64` (Arch:
    `sudo pacman -S --needed mingw-w64-gcc`).
 2. Build: `python3 pc/tools/build_boot.py --target windows` (it also builds
    the Linux 64-bit objects it analyses; NRD's Windows library is compiled

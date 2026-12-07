@@ -155,6 +155,10 @@ suites = ["ps1_inputs"]
 paths = ["pc/tools/build_boot.py", "pc/names/**"]
 suites = ["function_tables_check", "string_headers_check"]
 
+[[rule]]
+paths = ["pc/tools/build_boot.py", "pc/tools/import_tables.py", "pc/names/import_*.tsv", "pc/tests/import_tables_check.py"]
+suites = ["import_tables_check"]
+
 # the data imports' starting values come from the disc at start-up, not from the built program (T11 P4)
 [[rule]]
 paths = ["pc/tools/build_boot.py", "pc/src/import_data.*", "pc/src/disc_text.h", "pc/tests/import_data_absent_check.py"]
@@ -514,7 +518,7 @@ paths = ["pc/src/emissive*", "pc/assets/emissive/*", "pc/assets/materials/*", "p
 suites = ["emissive_smoke", "emissive_colour_map_smoke", "emissive_entries_smoke", "emissive_tools_smoke", "emissive_metadata", "editor_selection_smoke", "editor_undo_smoke",
           "editor_schema_smoke", "editor_inspect_smoke", "material_smoke", "material_relief_smoke", "material_survey_smoke",
           "material_catalog", "material_instances_smoke", "material_palette_anim_smoke",
-          "emissive_palette_anim_smoke", "material_key_light_smoke", "weapon_held_smoke"]
+          "emissive_palette_anim_smoke", "material_key_light_smoke", "weapon_held_smoke", "window_light_shadow_smoke"]
 
 # Shader hot reload (pc/docs/Vulkan_Renderer.md "Hot reload"): the in-process compiler.
 [[rule]]
@@ -644,6 +648,10 @@ suites = ["view_aspect_smoke", "widescreen_*", "golden_frames", "menu_edges_smok
 [[rule]]
 paths = ["pc/tests/send_key.c", "pc/tests/send_mouse.c"]
 suites = ["input:*", "window_smoke"]
+
+[[rule]]
+paths = ["pc/src/cursor_autohide.*", "pc/tests/cursor_autohide_smoke.py"]
+suites = ["cursor_autohide_smoke", "system_settings_smoke", "ctest"]
 
 [[rule]]
 paths = ["pc/src/boot_controller.*", "pc/src/boot_gamepad.c"]
@@ -790,3 +798,14 @@ suites = ["material_detail_smoke", "room_reload_flat_smoke"]
 [[rule]]
 paths = ["pc/src/ptgi.c", "pc/src/gpu_hw.c"]
 suites = ["room_pairs_tour_smoke"]
+
+[[rule]]
+paths = ["pc/assets/ui/classic_actor_word.json", "pc/src/hud/ui_damage.*", "pc/src/hud/hud_bridge.c",
+         "pc/src/gpu_hw.c", "pc/tests/actor_word_present_smoke.py"]
+suites = ["actor_word_present_smoke"]
+
+
+[[rule]]
+paths = ["pc/assets/ui/classic_gauges.json", "pc/src/hud/ui_damage.*", "pc/src/hud/hud_bridge.c",
+         "pc/src/gpu_hw.c", "pc/tests/gauge_native_present_smoke.py", "pc/tests/actor_word_present_smoke.py"]
+suites = ["gauge_native_present_smoke"]

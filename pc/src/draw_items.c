@@ -56,25 +56,59 @@ static struct {
     int table_next;
     int ui_count;
     pc_ui_record ui[PC_UI_RECORDS];
+    int ui_ticks[PC_UI_RECORDS][2]; /* compatibility items that maintain this tick's drawing state */
     struct {
         const uint32_t *at, *head;
     } splice_of[4];
 } book PC_SAVED_STATE;
-int pc_frame_ui_add(const pc_ui_record* ui)
+extern int pc_present_ui_record_on(int kind) __attribute__((weak));
+
+int pc_frame_ui_add(const pc_ui_record* ui, int first, int end)
 {
     if (book.ui_count == PC_UI_RECORDS)
         return 0;
-    book.ui[book.ui_count++] = *ui;
+    int i = book.ui_count++;
+    book.ui[i] = *ui;
+    book.ui_ticks[i][0] = first;
+    book.ui_ticks[i][1] = end;
     return 1;
+}
+
+/* Keep the same compatibility items in saved game/draw state with the
+ * presenter switched either way. The walk still applies their draw modes
+ * and tracks their bounds when the hardware pass supplies their pixels. */
+static int ui_tick_hidden(int index)
+{
+    if (!pc_present_ui_record_on || index < 0)
+        return 0;
+    for (int i = book.ui_count - 1; i >= 0; --i)
+        if (index >= book.ui_ticks[i][0] && index < book.ui_ticks[i][1])
+            return pc_present_ui_record_on(book.ui[i].kind);
+    return 0;
+}
+
+static void clear_frame_ui(void)
+{
+    if (book.ui_count) {
+        memset(book.ui, 0, (size_t)book.ui_count * sizeof book.ui[0]);
+        memset(book.ui_ticks, 0, (size_t)book.ui_count * sizeof book.ui_ticks[0]);
+    }
+    book.ui_count = 0;
 }
 
 void pc_frame_ui_submit(void)
 {
     if (book.ui_count) {
-        pc_hwc_ui(book.ui, book.ui_count);
-        memset(book.ui, 0, (size_t)book.ui_count * sizeof book.ui[0]);
+        pc_ui_record active[PC_UI_RECORDS];
+        int count = 0;
+        for (int i = 0; i < book.ui_count; ++i) {
+            if (!pc_present_ui_record_on || pc_present_ui_record_on(book.ui[i].kind))
+                active[count++] = book.ui[i];
+        }
+        if (count)
+            pc_hwc_ui(active, count);
     }
-    book.ui_count = 0;
+    clear_frame_ui();
 }
 
 #define markers book.markers
@@ -728,7 +762,7 @@ void pc_frame_begin(void)
     }
     pc_item_frame.count = 0;
     pc_item_frame.full = 0;
-    book.ui_count = 0;
+    clear_frame_ui();
     ++frame_serial;
     if (variants.phases)
         memset(variant_tick, 0, sizeof variant_tick), memset(variant_attach, 0, sizeof variant_attach), memset(variant_head, 0, sizeof variant_head);
@@ -1619,7 +1653,7 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
         mode = (mode & ~0x1ff) | (it->mode & 0x1ff);
     unsigned words = lower(it, at + 3);
     at[2] = words << 24;
-    pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0; /* (boot_runtime.c draw_packet leaves it out of the hardware picture) */
+    pc_frame_drawing_hidden = (it->flags & PC_ITEM_HW_HIDDEN) != 0 || ui_tick_hidden(index);
     pc_draw_item_packet(at + 2);
     pc_frame_drawing_hidden = 0;
     pc_frame_drawing_anchor = pc_frame_drawing_opacity = -1;

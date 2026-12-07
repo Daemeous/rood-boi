@@ -1,6 +1,7 @@
 //! Applies an action's stat changes to the actor they hit: reaction timers, counters and classifications (pc/src/game/BATTLE/BATTLE.PRG/74088.c).
 const common = @import("common");
 const psx = common.psx;
+const orbit = @import("arena_orbit.zig");
 const v = @import("views_74088");
 const c = @import("c_74088");
 
@@ -48,9 +49,8 @@ pub fn vs_battle_aiApplyActorActionReaction(state: ?*v.vs_battle_aiState, app: ?
         psx.setBits(&target.p, "timer", 28);
 
         if (c.vs_battle_aiIsActionHarmfulToActor(action, @as(c_int, st.id)) != 0) {
-            if (v.g.D_800F5920().* != null and source == 0 and (entry.modes & 3) != 2 and entry.hp > 0) {
-                const motion: *v.actionReactionMotion = @ptrCast(v.g.D_800F5920().*.?);
-                motion.flag = 0;
+            if (source == 0 and (entry.modes & 3) != 2 and entry.hp > 0) {
+                if (orbit.state().*) |motion| motion.isOrbiting = 0;
             }
             if (source == 0 and st.flag27 != 0) {
                 reactionFn1(st);

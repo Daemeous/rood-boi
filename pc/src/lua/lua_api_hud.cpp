@@ -93,6 +93,7 @@ struct Claim {
     bool failed = false;   // its draw raised an error: not honoured until the plugin reloads (or retry_at)
     double retry_at = 0;   // a shipped plugin's failed claim is honoured again from then (fault_cooldown_s)
     int flavours = FLAVOUR_BOTH; // the looks it draws in
+    bool native_present = false; // the shipped classic draw has a native presenter
     int at_ref = LUA_NOREF; // its time function (the claim's `at` option: the record at a moment between two game frames), if any
 };
 // Whether a claim is down now: failed, and (a shipped plugin's) not yet due to be tried again.
@@ -1779,13 +1780,16 @@ int api_claim(lua_State* L)
             hud::kind_name(kind), hud::kind_name(kind));
     luaL_checktype(L, 2, LUA_TFUNCTION);
     int flavours = FLAVOUR_BOTH;
-    bool has_at = false;
+    bool has_at = false, native_present = false;
     if (!lua_isnoneornil(L, 3)) {
         luaL_checktype(L, 3, LUA_TTABLE);
         lua_getfield(L, 3, "at");
         has_at = !lua_isnil(L, -1);
         if (has_at && !lua_isfunction(L, -1))
             return luaL_error(L, "rood.hud.claim: at must be a function (previous record, this record, t) -> the record at t");
+        lua_pop(L, 1);
+        lua_getfield(L, 3, "native_present");
+        native_present = lua_toboolean(L, -1);
         lua_pop(L, 1);
         lua_getfield(L, 3, "flavour");
         static const char* const names[] = { "modern", "classic", "both", nullptr };
@@ -1812,6 +1816,7 @@ int api_claim(lua_State* L)
     Claim made{ p, p->generation, ref, next_claim++ };
     made.flavours = flavours;
     made.at_ref = at_ref;
+    made.native_present = native_present && !has_at && p->shipped && p->id() == "rood.classic";
     claims[kind].push_back(made);
     choose(kind);
     const Claim* now = owner(kind);
@@ -3661,6 +3666,11 @@ extern "C" int pc_hud_classic_parity_draw(const pc_hud_classic_cmd** out, const 
     return rl::initialized() ? rl::classic_draw(true, why) : -1;
 }
 extern "C" int pc_hud_classic_anchor(void) { return rl::classic_anchor; }
+extern "C" int pc_hud_classic_native_present(int kind)
+{
+    const rl::Claim* claim = rl::owner(kind);
+    return claim && claim->native_present;
+}
 extern "C" int pc_hud_classic_phased(void) { return rl::phase_ready; }
 extern "C" int pc_hud_classic_phase_world(short prev[3], short now[3])
 {

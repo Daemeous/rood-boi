@@ -149,6 +149,9 @@ def suites(args, mode="egl"):
               note="the built game holds none of the original's bytes (T11 P4): 64-byte windows of the executable, overlays and effect plug-ins are not in the binary, and the "
                    "pre-P4 control (--expect-hits) sees them",
               sources=[TESTS / "import_data_absent_check.py", ROOT / "pc/src/import_data.c"]),
+        Suite("import_tables_check", [PY, str(TESTS / "import_tables_check.py")], 60, binary=None, gpu=False,
+              note="symbolic native import regions and relocations match the build and disc",
+              sources=[TESTS / "import_tables_check.py", ROOT / "pc/tools/import_tables.py"]),
         Suite("function_tables_check", [PY, str(TESTS / "function_tables_check.py")], 60, binary=None, gpu=False,
               note="the generated function tables and BATTLE callbacks match the extracted PS1 files"),
         Suite("string_headers_check", [PY, str(TESTS / "string_headers_check.py")], 120, binary=None, gpu=False,
@@ -321,6 +324,11 @@ def suites(args, mode="egl"):
               note="ray-traced surfaces follow the picture's camera (Vulkan)"),
         Suite("nrd_smoke", [PY, str(TESTS / "nrd_smoke.py")], 300,
               note="NVIDIA NRD denoises the indirect light (Vulkan built with NRD)"),
+        Suite("window_light_shadow_smoke", [PY, str(TESTS / "window_light_shadow_smoke.py")], 600,
+              note="the generated window lights (City Walls East, aperture model) light the floor and, with shadows on, change the "
+                   "crates' crop against shadows off (steps frames: a paused redraw is one frame)",
+              sources=[ROOT / "pc/src/lights.cpp", ROOT / "pc/src/window_pattern.h", ROOT / "pc/shaders/vulkan/window_pattern.glsl",
+                       ROOT / "pc/shaders/vulkan/rt_lights.glsl", ROOT / "pc/shaders/vulkan/rt_paths.glsl"]),
         Suite("gi_repeat_smoke", [PY, str(TESTS / "gi_repeat_smoke.py")], 300,
               note="a paused game redrawn many times keeps its path-traced picture (the GI target is bit-identical)"),
         *([Suite("vk_validation_menu_smoke", [PY, str(TESTS / "vk_validation_menu_smoke.py"), "--card", str(args.save)], 600,
@@ -1030,6 +1038,16 @@ def suites(args, mode="egl"):
                  note="Native battle damage numbers at 144 Hz compared with the setting off, at 4:3 and 16:9, "
                       "with render_thread 0 and 2. The endpoint pictures and game memory match.")]
           if args.save.exists() and args.arch == "64" else []),
+        *([Suite("door_black_smoke", [PY, str(TESTS / "door_black_smoke.py"), "--card", str(args.save)], 900,
+                 note="A door's black (simulated 144 and 90 Hz displays, every presented image of the warp): once the picture is black the room left behind "
+                      "does not come back for single images (the fade of a picture the target keeps is a level of it, not a step), and the new room is lit at the end")]
+          if args.save.exists() and args.arch == "64" else []),
+        *([Suite("actor_word_present_smoke", [PY, str(TESTS / "actor_word_present_smoke.py"), "--card", str(args.save)], 1200,
+                 note="Native MISS squash and combat-word slide at 144 Hz, with endpoint and memory comparisons.")]
+          if args.save.exists() and args.arch == "64" else []),
+        *([Suite("gauge_native_present_smoke", [PY, str(TESTS / "gauge_native_present_smoke.py"), "--card", str(args.save)], 1200,
+                 note="Native battle HUD fills and slide at 144 Hz, with endpoint and memory comparisons.")]
+          if args.save.exists() and args.arch == "64" else []),
         *([Suite("screen_fade_smoke", [PY, str(TESTS / "screen_fade_smoke.py"), "--card", str(args.save)], 900,
                  note="T2 native UI slice 1 ( the screen fade layer, simulated 144 Hz display): a fade the game draws as a full-screen quad over a screen of 2D alone "
                       "(the credits' skip) changes the picture on every image (interp_ui_fades 1) and steps at the game's rate with it 0; the first and last "
@@ -1284,6 +1302,9 @@ def suites(args, mode="egl"):
                  note="System screen through the shell: a row per settings page live + saved (debounce, Cross), "
                       "greyed rows, slider drag, binding capture (blocks navigation, Esc, pad, reset), Data, relaunch")]
           if args.save.exists() else []),
+        Suite("cursor_autohide_smoke", [PY, str(TESTS / "cursor_autohide_smoke.py")], 180,
+              note="the mouse cursor hides after a gamepad event and returns on the mouse or a key; the F1 overlay "
+                   "keeps it; off never hides; saved (injected SDL events, RPC system cursor)"),
         Suite("system_settings_smoke", [PY, str(TESTS / "system_settings_smoke.py"),
                                         *(["--card", str(args.save)] if args.save.exists() else [])], 360,
               note="System settings: brightness, master volume (WAV), window mode, binding capture (SDL events; "
@@ -1497,7 +1518,7 @@ CHECKPOINT_SUITES = {
     "ui_system_smoke", "ui_abilities_smoke", "ui_items_smoke", "quick_sort_smoke", "ui_items_pickup_smoke", "menu0_levelled_smoke", "fast_travel_smoke", "fast_travel_shell_smoke", "post_smoke", "dof_smoke", "dof_subject_smoke", "dof_range_smoke", "dof_handover_smoke", "occlusion_smoke",
     "transition_fade_smoke", "title_fade_smoke", "ui_loot_smoke", "ui_workshop_smoke", "player_state_smoke", "window_mode_smoke",
     "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
-    "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
+    "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
     "ui_ashley_detail_smoke", "ui_score_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke",
     "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke",
@@ -1514,7 +1535,7 @@ CHECKPOINT_SUITES = {
 # summed time / --heavy-jobs is a floor for the run's wall time).
 HEAVY_SUITES = {
     "rood_studio_smoke", "mesh_race_stress_test", "studio_lights_smoke", "studio_ghost_smoke", "studio_orient_smoke", "material_agent_hints_smoke",
-    "glow_stability_smoke", "save_point_glow_smoke", "probe_gi_smoke", "gi_smoke", "gi_repeat_smoke", "gi_lag_smoke", "nrd_smoke",
+    "glow_stability_smoke", "save_point_glow_smoke", "probe_gi_smoke", "gi_smoke", "gi_repeat_smoke", "gi_lag_smoke", "nrd_smoke", "window_light_shadow_smoke",
     "rt_camera_smoke", "vk_validation_menu_smoke", "aa_flip_smoke", "studio_smoke", "studio_locate_smoke", "open_in_studio_smoke", "sky_smoke", "game_sky_smoke", "lighting_presets_smoke", "emissive_smoke", "ui_ashley_stability_smoke",
 }
 

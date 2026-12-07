@@ -13,11 +13,12 @@ fn word5AC(actor: *v.D_800F4538_t) c_int {
     return psx.bitsAt(c_int, &actor._bits_unk5AC_0, 0).*;
 }
 
-/// The vertex word `which` of vertex `index` in the actor's model (`(short*)(vertexOffset + index * 8)`).
-fn vertexWord(actor: *v.D_800F4538_t, index: c_int, which: c_int) *align(1) i16 {
+/// The model's editable vertex array begins at its vertex table offset.
+fn modelVertex(actor: *v.D_800F4538_t, index: c_int) *align(1) v.SVECTOR {
     const model = psx.get(actor.unk0.model).?;
-    const base: [*]u8 = @ptrFromInt(@intFromPtr(model) +% model.vertexOffset);
-    return psx.byteAt(i16, base, @as(isize, index) * 8 + @as(isize, which) * 2);
+    const model_bytes: [*]u8 = @ptrCast(model);
+    const vertices: [*]align(1) v.SVECTOR = @ptrCast(model_bytes + model.vertexOffset);
+    return psx.at(vertices, index);
 }
 
 /// The sound pan of `target` (cases 5, 7, 8): 0x80 when it is a spectator, else from its position.
@@ -25,7 +26,9 @@ fn targetPan(id: c_int, target: *v.D_800F4538_t) c_int {
     if (psx.bitsAt(c_int, &target.unk0._bits_skip, 0).* & 0x3F9F00 != 0x8000) {
         _ = c.vs_actors_targetPoint(id, 0xFF, @ptrCast(&target.unk6FC), 0);
     }
-    return c.vs_main_computeSfxPan(psx.fieldAt(c_int, &target.unk6FC, 0).*, target.unk6FC.vz);
+    const point = target.unk6FC;
+    const packed_xy: c_int = @bitCast([2]i16{ point.vx, point.vy });
+    return c.vs_main_computeSfxPan(packed_xy, point.vz);
 }
 
 /// `delta << 8 | lo` minus `base`, as the motion fields take it.
@@ -199,7 +202,13 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
             packed_ >>= 9;
             delta = packed_;
             if (mode == 2) delta = psx.conv(i16, -%@as(c_int, packed_));
-            const w = vertexWord(actor, arg.*, op - 36);
+            const vertex = modelVertex(actor, arg.*);
+            const w = switch (op) {
+                36 => &vertex.vx,
+                37 => &vertex.vy,
+                38 => &vertex.vz,
+                else => unreachable,
+            };
             w.* = psx.conv(i16, @as(c_int, w.*) +% delta);
             psx.setBits(actor, "unk5AC_23", 1);
         },
@@ -211,9 +220,10 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
             packed_ >>= 9;
             const dy: c_int = @as(i8, @bitCast(s[3]));
             const dz: c_int = @as(i8, @bitCast(s[4]));
-            const w0 = vertexWord(actor, arg.*, 0);
-            const w1 = vertexWord(actor, arg.*, 1);
-            const w2 = vertexWord(actor, arg.*, 2);
+            const vertex = modelVertex(actor, arg.*);
+            const w0 = &vertex.vx;
+            const w1 = &vertex.vy;
+            const w2 = &vertex.vz;
             if (mode == 2) {
                 w0.* = psx.conv(i16, @as(c_int, w0.*) -% packed_);
                 w1.* = psx.conv(i16, @as(c_int, w1.*) -% dy);

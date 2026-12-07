@@ -97,10 +97,12 @@ static int read_disc(FILE** image, int lba, unsigned char* out, unsigned n)
         exit(1);
     }
     unsigned char sector[2352];
-    if (fseek(*image, (long)lba * 2352, SEEK_SET) || fread(sector, 1, sizeof sector, *image) != sizeof sector)
-        pc_unimplemented("disc read failed");
-    if (sector[15] != 1 && sector[15] != 2)
-        pc_unimplemented("unsupported sector format");
+    if (fseek(*image, (long)lba * 2352, SEEK_SET) || fread(sector, 1, sizeof sector, *image) != sizeof sector
+        || (sector[15] != 1 && sector[15] != 2)) {
+        const char* path = pc_asset_path(pc_asset_at(lba, NULL));
+        fprintf(stderr, "[disc] cannot read sector %d of %s from '%s'\n", lba, path ? path : "unknown file", image_path());
+        exit(1);
+    }
     memcpy(out, sector + (sector[15] == 2 ? 24 : 16), n);
     return 1;
 }

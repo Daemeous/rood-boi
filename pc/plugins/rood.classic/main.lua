@@ -76,25 +76,7 @@ local function make_look()
     -- risk, RISK ZERO. The game's places (vs_battle_hudGaugePositions, vs_battle_hudGaugeLabelPositions: x, y before the display's slide), labels
     -- (the field UI page's HP, MP, RISK: vs_battle_hudGaugeLabelWidths, D_800EBC00) and the steps between them as data; the
     -- slots (bytes from vs_scratch.unk4) the game links them into.
-    gauges = {
-      place = { anchor = "left", dx = 0, dy = 0 }, -- 16:9: the panel's left edge
-      pools = {
-        { pool = "hp", bar = { 10, 18 }, label = { 10, 10 }, sprite = { page_x = 768, page_y = 0, bits = 4,
-          u = 144, v = 0, w = 16, h = 9, clut_x = 864, clut_y = 223 } },
-        { pool = "mp", bar = { 80, 18 }, label = { 80, 10 }, sprite = { page_x = 768, page_y = 0, bits = 4,
-          u = 160, v = 0, w = 18, h = 9, clut_x = 864, clut_y = 223 } },
-        { pool = "risk", bar = { 10, 22 }, label = { 10, 26 }, sprite = { page_x = 768, page_y = 0, bits = 4,
-          u = 180, v = 0, w = 26, h = 9, clut_x = 864, clut_y = 223 } },
-      },
-      -- (steps as the game writes them: packed x | y << 16, added to its packed place: x's carry reaches y)
-      maximum = 56 | (-8 << 16),        -- the small maximum's rightmost digit from the bar's place
-      separator = 0xFFF9 | (0xFFFE << 16), -- the large current value's from the pen the maximum leaves
-      risk_value = 54 | (3 << 16),      -- RISK's value (no maximum) from its bar's place
-      digit_step = 5,                   -- the small digits' advance (vs_battle_renderValue: 5 + its font)
-      risk_max = 100,
-      zero = { text = "RISK  ZERO", x = 12, y = 22, colour = 0x808080 },
-      layers = { bars = -12, digits = -16 },
-    },
+    gauges = rood.hud.look_data("gauges"),
     -- Ashley's silhouette: D_800EBCEC / D_800EBD14 / D_800EBD3C, in the game's limb order.
     -- Each row is {dx, dy, width, height, u, v}; stance 0 then 1. Colours are vs_battle_limbStatusColors,
     -- indexed by the game's read-only condition (critical, damaged, wounded, good, excellent).
@@ -190,30 +172,7 @@ local function make_look()
     -- colour (vs_battle_statusLabelColors: r, g, b) faded in (`fade` / 32), held at half plus 96 (`lit`), then half; a lowered
     -- stat's word (`lowered`) does not slide, takes the first colour and shows the arrow (func_800957D0)
     -- from age 15, its cell stepping right to the fourth.
-    actor_word = {
-      place = { anchor = "centre", dx = 0, dy = 0 }, layer = -20,
-      enter = 4, leave = 27, life = 30,                -- (ages: the first held step, the first leaving one, 0 at)
-      miss = { dx = -16, letters = { { 100, 86, 11 }, { 70, 86, 4 }, { 160, 86, 9 }, { 160, 86, 9 } }, h = 10,
-        squash = { 1, 2, 4, 5, 5 }, alpha = 0.5,
-        sprite = { page_x = 768, page_y = 0, bits = 4, clut_x = 864, clut_y = 223, raw = true } },
-      labels = { { 0, 31 }, { 0, 29, 27 }, { 0, 30, 27 }, { 0, 28, 26 }, { 0, 32, 27 }, { 0, 1, 5 }, { 1, 1, 4 },
-        { 0, 2, 5 }, { 1, 2, 4 }, { 0, 3, 5 }, { 1, 3, 4 }, { 2, 7 }, { 2, 8 }, { 2, 9 }, { 2, 10 }, { 2, 11 },
-        { 2, 12 }, { 3, 13 }, { 3, 14 }, { 0, 15, 5 }, { 1, 15, 4 }, { 2, 16, 19 }, { 2, 16, 20 }, { 2, 16, 21 },
-        { 2, 16, 22 }, { 2, 17, 19 }, { 2, 17, 20 }, { 2, 17, 21 }, { 2, 17, 22 } },
-      pieces = { { 0, 64, 36 }, { 0, 64, 24 }, { 24, 64, 20 }, { 44, 64, 24 }, { 224, 64, 16 }, { 212, 76, 32 },
-        { 150, 64, 26 }, { 68, 64, 40 }, { 108, 64, 30 }, { 138, 64, 50 }, { 188, 64, 36 }, { 0, 76, 52 },
-        { 52, 76, 30 }, { 144, 88, 58 }, { 120, 76, 60 }, { 180, 76, 30 }, { 136, 88, 8 }, { 104, 88, 32 },
-        { 76, 88, 40 }, { 0, 88, 16 }, { 20, 88, 20 }, { 40, 88, 30 }, { 72, 88, 32 }, { 102, 76, 16 },
-        { 220, 100, 18 }, { 152, 52, 26 }, { 182, 40, 30 }, { 214, 40, 24 }, { 152, 52, 28 }, { 180, 52, 40 },
-        { 220, 52, 30 }, { 108, 64, 30 }, { 216, 28, 28 } },
-      colours = { { 208, 208, 208 }, { 64, 192, 255 }, { 255, 208, 48 }, { 160, 224, 96 } },
-      h = 12, half = 6, alpha = 0.5,
-      slide = { 32, 14, 6, 2 }, fade = { 5, 9, 13, 15 }, lit_until = 6, lit_from = 25, lit = 96,
-      fading = { page_x = 448, page_y = 256, bits = 4, abr = 1, clut_x = 960, clut_y = 220 },
-      held = { page_x = 448, page_y = 256, bits = 4, clut_x = 976, clut_y = 220 },
-      arrow = { from = 15, steps = 4, dx = -8, dy = -5, w = 16, h = 10, u = 64, u_step = 16, v = 48,
-        sprite = { page_x = 448, page_y = 256, bits = 4, clut_x = 992, clut_y = 220, raw = true } },
-    },
+    actor_word = rood.hud.look_data("actor_word"),
     -- The time attack's timer (5BF94.c _renderTimer, while the lower screen shows it): the game's string
     -- (mm:ss:hh, its digits the game's) in the info capitals at 128, 200, grey, slot -4.
     timer = { place = { anchor = "centre", dx = 0, dy = 0 }, layer = -4, x = 128, y = 200, colour = 0x808080 },
@@ -683,7 +642,7 @@ local function digits(v)
   while v >= 10 do v, n = v // 10, n + 1 end
   return n
 end
-local function gauge(d, g, i, current, max, dy, fill)
+local function gauge(d, g, i, current, max, dy)
   local p = g.pools[i]
   if max == 0 then return end -- (the game draws nothing for a pool with no maximum)
   local bx, by = xy(p.bar[1] + g.place.dx, p.bar[2] + g.place.dy, dy << 16)
@@ -707,7 +666,7 @@ local function gauge(d, g, i, current, max, dy, fill)
     d.value(0, mx, my, max)
   end
   d.layer(g.layers.bars)
-  d.bar(bx, by, fill or current, max, p.pool) -- (the bar's own fill: between two game frames it is not the digits')
+  d.bar(bx, by, current, max, p.pool)
 end
 M.draw.gauges = function(e, d)
   local g = look.gauges
@@ -717,40 +676,14 @@ M.draw.gauges = function(e, d)
     d.layer(g.layers.bars)
     d.text_raw(g.zero.text, g.zero.x + g.place.dx, g.zero.y + g.place.dy + dy, g.zero.colour)
   else
-    gauge(d, g, 3, e.risk, g.risk_max, dy, e.fill_risk)
+    gauge(d, g, 3, e.risk, g.risk_max, dy)
   end
-  gauge(d, g, 2, e.mp, e.max_mp, dy, e.fill_mp)
-  gauge(d, g, 1, e.hp, e.max_hp, dy, e.fill_hp)
+  gauge(d, g, 2, e.mp, e.max_mp, dy)
+  gauge(d, g, 1, e.hp, e.max_hp, dy)
 end
 
--- The record at a moment between two game frames (a claim's `at`: previous record, this record, t = 0 .. 1 of the way): what M.draw.gauges is
--- given for an image there. The values that exist per game frame (HP, MP, risk) move from one record's to the other's, and the draw function
--- computes the bar's width, its colour and the rest by its own rules from them; the numerals and the label are discrete and hold. A pool
--- the record before did not have (its maximum 0; risk 0: RISK ZERO) appears with its bar growing from empty; one that this record does not
--- have empties, its numerals those of the record that had it. t = 1 is never asked for: that is this record, drawn as always.
 M.at = {}
 local function round(v) return math.floor(v + 0.5) end
--- One pool: its numerals' value and maximum, and the fill the bar shows (the fraction moves; the maximum may change at a level).
-local function pool_at(a_cur, a_max, b_cur, b_max, t)
-  if b_max > 0 then
-    if a_max > 0 then
-      return b_cur, b_max, round(((a_cur / a_max) * (1 - t) + (b_cur / b_max) * t) * b_max)
-    end
-    return b_cur, b_max, round(b_cur * t)
-  end
-  if a_max > 0 then return a_cur, a_max, round(a_cur * (1 - t)) end
-  return b_cur, b_max, 0
-end
-local at_gauges = {}
-M.at.gauges = function(a, b, t)
-  local e, g = at_gauges, look.gauges
-  e.slide = round(a.slide + (b.slide - a.slide) * t)
-  e.hp, e.max_hp, e.fill_hp = pool_at(a.hp, a.max_hp, b.hp, b.max_hp, t)
-  e.mp, e.max_mp, e.fill_mp = pool_at(a.mp, a.max_mp, b.mp, b.max_mp, t)
-  local r_max
-  e.risk, r_max, e.fill_risk = pool_at(a.risk, a.risk > 0 and g.risk_max or 0, b.risk, b.risk > 0 and g.risk_max or 0, t)
-  return e
-end
 
 -- Commands are in drawing order: the game's last limb is at the head of the slot.
 local limb_fields = { "limb_0_status", "limb_1_status", "limb_2_status", "limb_3_status", "limb_4_status" }
@@ -898,13 +831,6 @@ end
 -- damage: func_80094B0C (x, y: where the label loop placed it, its record's spread applied). The digits from
 -- the left (the game's last linked), each off the screen left out as the game leaves it; a stat's sign and
 -- icon after them.
--- Evaluate MISS's squash between the table's whole ages.
-local function curve_at(fn, a, b, age)
-  local i = math.floor(age)
-  local v = fn(a, b, i)
-  if i == age then return v end
-  return v + (fn(a, b, i + 1) - v) * (age - i)
-end
 local function bounce_of(m, gain, i, rank) -- a digit's offset at a whole age: the table's, halved by its rank towards zero as the game does
   local frame = i < m.last_frame + 1 and i or m.last_frame
   local v = m.bounce[frame + (gain and 0 or m.loss_frame) + 1]
@@ -962,7 +888,7 @@ local function squash_of(m, a, i)
 end
 local function miss(e, d, a)
   local m = a.miss
-  local squash = curve_at(squash_of, m, a, e.age_f or e.age)
+  local squash = squash_of(m, a, e.age)
   local x = e.call_x + m.dx + a.place.dx
   local y0, y1 = e.call_y + a.place.dy - squash, e.call_y + a.place.dy + squash
   local right = x
@@ -1022,19 +948,6 @@ M.draw.actor_word = function(e, d)
   d.anchor(anch(a.place.anchor))
   d.layer(a.layer)
   if e.word == "miss" then miss(e, d, a) else label(e, d, a) end
-end
-
--- MISS follows the actor through the 3D in-between (present_path.h). An age reset or a jump in position starts a new label.
-local function same_label(a, b)
-  return a.age < b.age and math.abs(a.call_x - b.call_x) <= 40 and math.abs(a.call_y - b.call_y) <= 40
-end
-local at_word = {}
-M.at.actor_word = function(a, b, t)
-  if a.word ~= "miss" or b.word ~= "miss" or not same_label(a, b) then return nil end
-  local e = at_word
-  e.word, e.call_x, e.call_y, e.age = b.word, b.call_x, b.call_y, b.age
-  e.age_f = a.age + (b.age - a.age) * t
-  return e
 end
 
 -- timer: _renderTimer's vs_battle_renderTextRaw (its string, as the game composed it: e.text).
@@ -2462,6 +2375,7 @@ for _, kind in ipairs({ "status", "chain", "gauges", "figure", "status_icons", "
                         "file_element", "menuf", "menuf_load", "map_rooms", "minimap" }) do
   local at = M.at[kind]
   rood.hud.claim(kind, function(e, d) return M.draw[kind](e, d) end, { flavour = "classic",
+    native_present = kind == "actor_word" or kind == "gauges",
     at = at and function(a, b, t) return at(a, b, t) end })
 end
 

@@ -18,6 +18,7 @@ extern "C" {
 }
 #include "button_prompts.h"
 #include "camera_stick.h"
+#include "cursor_autohide.h"
 #include "fast_travel.h"
 #include "gameplay_walls.h"
 #include "lighting_quality.h"
@@ -762,6 +763,12 @@ void build()
         "Degrees past the diagonal her facing must turn before chests, doors and blocks pick the other side.",
         &pc_analog_hysteresis, 0, 44, "%d")
                     .grey(need_analog));
+    {
+        static const char* const cursor_modes[PC_CURSOR_MODES] = {"Always shown", "Hide after gamepad"};
+        c.push_back(choice("cursor_autohide", "Mouse cursor",
+            "Hide after gamepad: the cursor disappears while the gamepad was the last thing used, and returns when the mouse moves or a key is pressed.",
+            &pc_cursor_autohide, cursor_modes, PC_CURSOR_MODES));
+    }
     c.push_back(islider("rumble_strength", "Rumble strength",
         "The gamepad's motors, from what the game asks for (its Vibration option below decides whether it asks).",
         &pc_rumble_strength, 0, 100, "%d%%"));

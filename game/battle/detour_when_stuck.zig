@@ -2,6 +2,7 @@
 //! compass directions around it (pc/src/game/BATTLE/BATTLE.PRG/71618.c).
 const psx = @import("common").psx;
 const pad = @import("common").pad;
+const orbit = @import("arena_orbit.zig");
 const v = @import("views_71618");
 const c = @import("c_71618");
 
@@ -11,7 +12,7 @@ pub fn detourWhenStuck(state: ?*v.vs_battle_aiState) callconv(.c) c_int {
     // Scratchpad table of direction deltas (D_800F16EC_t, one byte per entry).
     const dirTable: [*]v.D_800F16EC_t = pad.directions(v.D_800F16EC_t);
 
-    if (v.g.D_800F5920().* == null) {
+    if (orbit.state().* == null) {
         const s = state.?;
         if ((s.tile.stuck.raw & 0xFF00FF) == (s.previous.stuckMovementPosition.raw & 0xFF00FF)) {
             s.flags0.b[2] = 1;

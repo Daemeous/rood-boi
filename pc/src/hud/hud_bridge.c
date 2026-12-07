@@ -45,9 +45,10 @@
 #include "hud.h"
 #include "ui_damage.h"
 
-extern int pc_frame_ui_add(const pc_ui_record*) __attribute__((weak));
-extern int pc_present_damage_on(void) __attribute__((weak));
+extern int pc_frame_ui_add(const pc_ui_record*, int first, int end) __attribute__((weak));
+extern int pc_hw_active __attribute__((weak));
 extern int pc_photo_hide_hud(void) __attribute__((weak));
+extern int pc_battle_field_menu_open(void); /* weapon_slots.c */
 #include "../draw_items.h"
 #include "../menu_edges.h"
 /* The element records the hooks build each call (their statics): scratch of the host, fully made again every call, read by the claim; not the game's
@@ -602,6 +603,9 @@ static void classic_phases(int kind, int anchor, int box_id)
     pc_frame_variants_cost_end(cost);
 }
 
+extern int pc_hud_classic_native_present(int kind) __attribute__((weak));
+static int publish_native_ui(const pc_hud_fields* f, int first, int end);
+
 /* After a hook's statement, its fields read: the capture (RPC packets, the gate), the record, then the
  * parity gate, the classic claim's draw (the game's packets suppressed) or the game's own drawing.
  * slots: the game's (bytes from vs_scratch.unk4), drawing order sorted by the walk; enclosing: the
@@ -661,7 +665,9 @@ static int classic_finish(int kind, pc_hud_fields* f, void* first, void* end, co
         shown_first = pc_frame_count();
         classic_packets(cmds, count, f->anchor, kind, 0);
         shown_end = pc_frame_count();
-        if (!native_cmd)
+        const int published = kind != PC_HUD_DAMAGE && pc_hud_classic_native_present && pc_hud_classic_native_present(kind)
+            && publish_native_ui(f, shown_first, shown_end);
+        if (!published && !native_cmd)
             classic_phases(kind, f->anchor, f->box_id);
     } else
         shown_first = items_first, shown_end = items_end;
@@ -1491,23 +1497,39 @@ static void label_world(pc_hud_fields* f, int x, int y)
     memcpy(f->world, world_at, sizeof f->world);
 }
 
-/* The label loop supplies the point and the game's label supplies the
- * value and age. The compatibility draw is inspected only for HUD diagnostics. */
-static int publish_damage(const pc_hud_fields* f)
+/* Store per-tick UI data with the frame being built. The renderer's
+ * switches choose which layer supplies pixels, so the saved tick's
+ * drawing state is identical with either setting. */
+static int publish_native_ui(const pc_hud_fields* f, int first, int end)
 {
-    if (!pc_present_damage_on || !pc_present_damage_on() || !pc_frame_ui_add
-        || pc_classic_parity_on() || pc_classic_capturing()
+    if (!pc_frame_ui_add || pc_classic_parity_on() || pc_classic_capturing()
         || (pc_photo_hide_hud && pc_photo_hide_hud()))
         return 0;
-    pc_ui_record ui = {
-        .kind = PC_HUD_DAMAGE,
-        .damage = { f->value, f->age, f->sign, f->pool, f->stat, (float)f->call_x, (float)f->call_y },
-        .actor = label_actor,
-        .has_world = f->has_world,
-    };
+    pc_ui_record ui = { .kind = f->kind };
+    switch (f->kind) {
+    case PC_HUD_GAUGES:
+        /* Field menus composite over the tick's gauges. Keep their draw
+         * order while a menu is open. The native pass draws above it. */
+        if (pc_battle_field_menu_open())
+            return 0;
+        ui.gauges = (pc_ui_gauges) { f->hp, f->max_hp, f->mp, f->max_mp, f->risk, f->slide };
+        return pc_frame_ui_add(&ui, first, end);
+    case PC_HUD_ACTOR_WORD:
+        ui.word = (pc_ui_actor_word) { f->word_miss, f->word_label, f->word_lowered, f->age, f->call_x, f->call_y };
+        break;
+    case PC_HUD_DAMAGE:
+        if (!&pc_hw_active || !pc_hw_active)
+            return 0;
+        ui.damage = (pc_ui_damage) { f->value, f->age, f->sign, f->pool, f->stat, f->call_x, f->call_y };
+        break;
+    default:
+        return 0;
+    }
+    ui.actor = label_actor;
+    ui.has_world = f->has_world;
     memcpy(ui.world, f->world, sizeof ui.world);
     memcpy(ui.spread, label_spread, sizeof ui.spread);
-    return pc_frame_ui_add(&ui);
+    return pc_frame_ui_add(&ui, first, end);
 }
 
 void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end)
@@ -1524,7 +1546,6 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
     f.key = p;
     f.age = p->unkB;
     f.call_x = x, f.call_y = y;
-    int native = 0;
     if (kind == PC_HUD_DAMAGE) {
         amount = p->unkC & 0xFFFF;
         f.value = amount & 0x7FFF;
@@ -1536,16 +1557,16 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
         f.life = DAMAGE_LIFE;
         f.anchor = PC_HUD_ANCHOR_CENTRE;
         label_world(&f, x, y);
-        native = publish_damage(&f);
     }
 
     n = quads(first, end, q);
-    if (!n && !native)
+    if (!n) {
+        if (kind == PC_HUD_DAMAGE)
+            publish_native_ui(&f, 0, 0);
         return;
-    if (n) {
-        f.rgb = q[0].rgb;
-        box(&f, q, n);
     }
+    f.rgb = q[0].rgb;
+    box(&f, q, n);
     switch (kind) {
     case PC_HUD_STATUS:
         f.timing = p->unkC < 5 ? p->unkC : 0;
@@ -1578,8 +1599,6 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
         break;
     case PC_HUD_DAMAGE:
         f.x = (float)x, f.y = (float)y;
-        if (!n)
-            break;
         if (f.pool == 2) {
             /* its icon's word (vs_battle_drawValueLabelCaption's image: STR, INT, AGL, RISK, ...) */
             u_int* w = q[0].packet;
@@ -1602,15 +1621,14 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
         f.rgb = q[n - 1].rgb; /* the digits' (a stat's icon is drawn in its own colours) */
         break;
     }
-    if (native) {
-        int begin, finish;
-        pc_hud_record(&f);
-        pc_classic_site_items(&begin, &finish);
-        pc_classic_suppress(first, end);
-        pc_frame_suppress(begin, finish);
-        return;
-    }
     amount = classic_finish(kind, &f, first, end, &kind_slot[kind], 1, 0);
+    if (kind == PC_HUD_DAMAGE) {
+        int begin, finish;
+        pc_classic_site_items(&begin, &finish);
+        if (shown_end > shown_first)
+            begin = shown_first, finish = shown_end;
+        publish_native_ui(&f, begin, finish);
+    }
     if (amount == 1) /* the modern look: the claim draws over the picture */
         for (i = 0; i < n; ++i)
             q[i].packet ? (void)(q[i].packet[0] &= 0x00ffffff) : (void)pc_frame_suppress(q[i].item, q[i].item + 1);

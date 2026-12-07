@@ -1,14 +1,54 @@
-//! Copying an actor's stat words and block (D2: 73B0C.s; oracle pc/src/battle_helpers.c).
-const psx = @import("common").psx;
+//! Copy the actor stats that the AI mutates during planning.
+const ActorStats = @import("views_74088").vs_battle_actor2;
 const c = @import("c_battle_helpers");
 
+const Gait = extern struct {
+    movementClass: u8,
+    walkSpeed: u8,
+    gaitClass: u8,
+    runSpeed: u8,
+};
+
+// Only the fields the planning snapshot copies. The gaps belong to the
+// surrounding actor stats record.
+const PlanningStats = extern struct {
+    name: @FieldType(ActorStats, "name"),
+    currentHP: i16,
+    maxHP: i16,
+    currentMP: i16,
+    maxMP: i16,
+    other_base_stats: [0x10]u8,
+    gait: Gait,
+    equipment: [0x398 - 0x34]u8,
+    limbs: @FieldType(ActorStats, "limbs"),
+    other_limb_stats: [0x948 - 0x8c0]u8,
+    statuses: i32,
+};
+
+comptime {
+    for (.{ "currentHP", "maxHP", "currentMP", "maxMP", "limbs", "statuses" }) |field| {
+        if (@offsetOf(PlanningStats, field) != @offsetOf(ActorStats, field)) {
+            @compileError("Unexpected layout of planning stats field " ++ field);
+        }
+    }
+    if (@offsetOf(PlanningStats, "gait") != @offsetOf(ActorStats, "unk30")) {
+        @compileError("Unexpected AI planning gait layout");
+    }
+}
+
 /// orig: vs_battle_aiCopyPlanningActorStats (pc/src/battle_helpers.c)
-/// Copies the stat words at 0x18, 0x1C, 0x948 and 0x30 (in that order), then
-/// the 0x528-byte block at 0x398, from `src` to `dst`.
-pub fn copyActorStats(src: [*]u8, dst: [*]u8) callconv(.c) void {
-    psx.byteAt(c_uint, dst, 0x18).* = psx.byteAt(c_uint, src, 0x18).*;
-    psx.byteAt(c_uint, dst, 0x1c).* = psx.byteAt(c_uint, src, 0x1c).*;
-    psx.byteAt(c_uint, dst, 0x948).* = psx.byteAt(c_uint, src, 0x948).*;
-    psx.byteAt(c_uint, dst, 0x30).* = psx.byteAt(c_uint, src, 0x30).*;
-    c.vs_main_memcpy(psx.byteAt(u8, dst, 0x398), psx.byteAt(u8, src, 0x398), 0x528);
+pub fn copyActorStats(src: *align(1) const PlanningStats, dst: *align(1) PlanningStats) callconv(.c) void {
+    const hp = src.currentHP;
+    const max_hp = src.maxHP;
+    const mp = src.currentMP;
+    const max_mp = src.maxMP;
+    const statuses = src.statuses;
+    const gait = src.gait;
+    dst.currentHP = hp;
+    dst.maxHP = max_hp;
+    dst.currentMP = mp;
+    dst.maxMP = max_mp;
+    dst.statuses = statuses;
+    dst.gait = gait;
+    c.vs_main_memcpy(&dst.limbs, @constCast(&src.limbs), @sizeOf(@FieldType(PlanningStats, "limbs")));
 }

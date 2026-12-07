@@ -13,10 +13,10 @@ pub fn vs_actors_selectSharedSequenceBank(index: c_uint) callconv(.c) c_int {
     while (i < 17) : (i += 1) {
         const temp = v.g.vs_actors_actorRecords()[i];
         if (temp) |actor| {
-            // The bytes from unk183C: vs_actors_sharedSequenceBankIndex + 2 (unk183E) and index + 1; index is 1..3 here.
-            const selOff: isize = @as(isize, v.g.vs_actors_sharedSequenceBankIndex().*) + 2;
-            const idxOff: isize = @as(isize, @intCast(index)) + 1;
-            if (psx.fieldAt(u8, &actor.unk183C, selOff).* != 0xFF and psx.fieldAt(u8, &actor.unk183C, idxOff).* == 0xFF) {
+            const row_offsets: *[3]u8 = @ptrCast(&actor.unk183E);
+            const selected = v.g.vs_actors_sharedSequenceBankIndex().*;
+            const requested = index - 1;
+            if (psx.at(row_offsets, selected).* != 0xFF and row_offsets[requested] == 0xFF) {
                 if (actor.unk180C[0].currentFrame >= 2) {
                     _ = c.vs_actors_textureFrameMove(@ptrCast(actor), 0, 0);
                 }

@@ -21,9 +21,9 @@ inline fn flagsWord(actor: *v.D_800F4538_t) c_uint {
     return psx.bitsAt(c_uint, &actor._bits_unk5AC_0, 0).*;
 }
 
-/// The u32 at byte 0xC (the unkC_0 area nibble and its neighbours).
-inline fn areaWord(actor: *v.D_800F4538_t) c_uint {
-    return psx.fieldAt(c_uint, &body(actor)._bits_skip, 4).*;
+/// The support layer recorded in the model's movement flags.
+inline fn supportLayer(actor: *v.D_800F4538_t) u4 {
+    return @intCast(psx.getBits(body(actor), "unkC_0"));
 }
 
 const RemainderFn = *const fn (c_int) callconv(.c) ?[*]c_int;
@@ -125,7 +125,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
         return 3;
     }
     if ((statusWord(actor) & 0x180000) == 0x100000) {
-        if ((areaWord(actor) & 0xF) != 0) {
+        if (supportLayer(actor) != 0) {
             c.vs_actors_saveActorGroundedTransform(@ptrCast(actor));
             if (psx.at(v.g.vs_field_areMovingPlatformsPaused(), psx.getBits(body(actor), "unkC_0")).* == 7 and
                 c.vs_field_sampleActorSupportHeight(psx.cptr(c.SVECTOR, &body(actor).position), 0, 0, 1) <= @as(c_int, body(actor).position.vy))
@@ -180,13 +180,13 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
                             if (index != 0) {
                                 return 3;
                             }
-                            const flags = psx.fieldAt(v.vs_battleMovementModeFlags, &actor._bits_unk5AC_0, 4);
+                            const jump_flags = psx.getBits(actor, "unk5B0_0");
                             if (@divTrunc(distance, 4096) >= @as(c_int, actor.unk5B9)) {
-                                if ((common.object.flags5B0(actor).* & 4) == 0) {
+                                if ((jump_flags & 4) == 0) {
                                     distance = @as(c_int, actor.unk5BA) << 12;
                                 }
                             } else {
-                                psx.setBits(flags, "fast", 0);
+                                psx.setBits(actor, "unk5B0_0", jump_flags & 3);
                             }
                             const moveType: c_int = @as(c_int, psx.getBits(body(actor), "unkA_0"));
                             if (moveType != 0) {
@@ -234,7 +234,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
                                 actor.unk1846 = 0;
                             }
                             if (actor.unk6E4 == 0) {
-                                if (actor.unk1840 != 0 or (areaWord(actor) & 0xF) != 0) {
+                                if (actor.unk1840 != 0 or supportLayer(actor) != 0) {
                                     actor.unk1840 = 0;
                                 } else if ((flagsWord(actor) & 0x1000) == 0) {
                                     animation = actor.animationId;
@@ -614,7 +614,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
             motion.vz = 0;
             return fall(actor);
         }
-        if ((areaWord(actor) & 0xF) != 0) {
+        if (supportLayer(actor) != 0) {
             _ = c.vs_field_movingPlatformContactHeight(@as(c_int, body(actor).position.vx), @as(c_int, body(actor).position.vy), @as(c_int, body(actor).position.vz), 0);
             psx.setBits(body(actor), "unkC_0", psx.conv(u4, v.g.D_800F49F4().*));
         }
@@ -635,13 +635,10 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
             body(actor).unk34.vy = 0;
             _ = c.vs_actors_playActorAnimation(index, 0x2F, 0, 4);
             psx.setBits(body(actor), "unkA_0", 3);
-            const flags = psx.fieldAt(v.vs_battleMovementModeFlags, &actor._bits_unk5AC_0, 4);
-            psx.setBits(flags, "fast", 0);
-            psx.setBits(flags, "mode", 1);
-            if (distance >= @as(c_int, actor.unk5B9)) {
-                psx.setBits(flags, "mode", 2);
-                psx.setBits(flags, "fast", 1);
-            }
+            const fast = distance >= @as(c_int, actor.unk5B9);
+            const jump_profile: u3 = if (fast) 2 else 1;
+            const jump_started: u3 = @intFromBool(fast);
+            psx.setBits(actor, "unk5B0_0", jump_profile | (jump_started << 2));
             psx.setBits(body(actor), "unkC_0", 0);
             return 3;
         }

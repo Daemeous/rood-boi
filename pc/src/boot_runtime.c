@@ -1221,12 +1221,14 @@ int main(int argc, char** argv)
     pc_audio_output_start();
     int exe = pc_asset_find("SLUS_010.40");
     if (exe < 0 || !pc_asset_source_present()) {
-        fprintf(stderr, "original executable: not on the disc (the image, or the extracted tree with ROOD_ASSETS=files)\n");
+        fprintf(stderr, "SLUS_010.40: original executable unavailable (the image, or the extracted tree with ROOD_ASSETS=files)\n");
         return 1;
     }
     unsigned char header[2048];
-    if (!pc_asset_read(exe, 0, sizeof header, header) || memcmp(header, "PS-X EXE", 8))
+    if (!pc_asset_read(exe, 0, sizeof header, header) || memcmp(header, "PS-X EXE", 8)) {
+        fprintf(stderr, "rood: SLUS_010.40 has an invalid executable header\n");
         return 1;
+    }
     pc_log(sizeof(void*) == 8
             ? "64-bit native game startup; MIPS code is non-executable"
             : "32-bit native game startup; MIPS code is non-executable");

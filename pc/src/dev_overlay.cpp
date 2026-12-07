@@ -894,7 +894,7 @@ static void graphics_panel()
                 if (ImGui::Checkbox("Battle HUD", &hud))
                     pc_interp_ui_hud = hud;
                 if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Battle gauges and MISS animate at the display's rate. Settings key interp_ui_hud.");
+                    ImGui::SetTooltip("Battle gauges and combat words animate at the display's rate. Settings key interp_ui_hud.");
                 ImGui::SameLine();
                 if (ImGui::Checkbox("Menus", &menus))
                     pc_interp_ui_menus = menus;
@@ -910,13 +910,26 @@ static void graphics_panel()
                     pc_interp_ui_fades = fades;
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Screen fades (the title's, a door's) and the menu background's fade ramp at the display's rate.\nSettings key interp_ui_fades.");
-                ImGui::SameLine();
                 extern int pc_interp_ui_damage;
                 bool damage = pc_interp_ui_damage != 0;
                 if (ImGui::Checkbox("Damage numbers", &damage))
                     pc_interp_ui_damage = damage;
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Draw battle damage numbers at the display's rate. Settings key interp_ui_damage.");
+                ImGui::SameLine();
+                extern int pc_interp_ui_actor_word;
+                bool actor_word = pc_interp_ui_actor_word != 0;
+                if (ImGui::Checkbox("Combat words", &actor_word))
+                    pc_interp_ui_actor_word = actor_word;
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Draw MISS and combat words at the display's rate. Settings key interp_ui_actor_word.");
+                ImGui::SameLine();
+                extern int pc_interp_ui_gauges;
+                bool gauges = pc_interp_ui_gauges != 0;
+                if (ImGui::Checkbox("Battle gauges", &gauges))
+                    pc_interp_ui_gauges = gauges;
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Draw battle gauges at the display's rate. Settings key interp_ui_gauges.");
                 ImGui::SameLine();
                 bool sphere = pc_native_sphere != 0;
                 if (ImGui::Checkbox("Targeting sphere", &sphere))
