@@ -823,16 +823,30 @@ static int vrt_tlas(void)
     vk_barrier();
     return 1;
 }
+/* The movers' BLAS entries in use (RPC render_stats gi_mover_entries): the table the traced lighting keeps, bounded by VRT_MAX_MOVERS. */
+int pc_vk_gi_mover_entries(void)
+{
+    int n = 0;
+    for (int i = 0; i < vrt_entry_count; i++)
+        n += vrt_entries[i].mesh != 0;
+    return n;
+}
 /* The room, this present's movers and the TLAS over them. */
 static int vrt_scene(void)
 {
     ++vrt.updates;
-    if (!vrt_room())
+    int room = vrt_room();
+    pc_cost_mark("gi_room");
+    if (!room)
         return 0;
     vrt_movers();
+    pc_cost_mark("gi_movers");
     pc_tex_resources_refresh(); /* the flagged triangles' pages and palettes (the room's, the movers'), as of this frame's uploads */
+    pc_cost_mark("gi_tex_refresh");
     triangle_count = room_triangles;
-    return vrt_tlas();
+    int tlas = vrt_tlas();
+    pc_cost_mark("gi_tlas");
+    return tlas;
 }
 /* Mover shading triangles and their previous positions for descriptors
  * (a dummy range when there are none). */
@@ -1543,6 +1557,7 @@ int pc_vk_gi_update(int x, int y, int w, int h, int replay)
     vrt_light_count = pc_ph_lights_list(vrt_light_list, PC_LIGHTS_MAX);
     int lights = vrt_light_count || (pc_ph()->gi_baked_bounce > 0 && pc_gi_enabled);
     gather_env(); /* the room's sun and sky: the passes run for them alone too */
+    pc_cost_mark("gi_lights");
     pc_baked_shadows_active = pc_ph()->baked_shadows && (emitter_count || pc_ph()->contact_radius > 0);
     if (!(lights || pc_ph()->baked_shadows_active || (emitter_count && pc_emitter_light > 0) || ao || env_active))
         return 0;
@@ -1599,6 +1614,7 @@ int pc_vk_gi_update(int x, int y, int w, int h, int replay)
     vk_descriptors_image(&d, 11, target->material.view, vk.nearest);
     vk_descriptors_storage_image(&d, 12, vrt.images[VRT_MATERIAL].view);
     vrt_dispatch(vrt.surface, vrt.surface_layout, &d);
+    pc_cost_mark("gi_surface");
     /* World -> GI image (column-major, w = view depth), as ptgi.c. */
     float to_image[16];
     for (int k = 0; k < 4; k++) {
@@ -1609,6 +1625,7 @@ int pc_vk_gi_update(int x, int y, int w, int h, int replay)
         to_image[k * 4 + 3] = r2;
     }
     vrt_run(to_image, eye, 1.0f / (hh * (float)gh / (float)h));
+    pc_cost_mark("gi_run");
     memcpy(vrt.eye, eye, sizeof vrt.eye);
     vrt.replay = replay;
     if (vrt.dump_left > 0) {

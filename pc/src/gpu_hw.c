@@ -2568,6 +2568,8 @@ int pc_tex_resource_for(unsigned tpage, unsigned clut)
     }
     return 1;
 }
+/* How many (page, palette) pairs the rays' triangles keep as resources (refreshed before every dispatch that reads them: RPC render_stats gi_tex_pairs). */
+int pc_tex_resource_pairs(void) { return tex_rt_count; }
 void pc_tex_resources_refresh(void)
 {
     static const int whole[4] = { 0, 0, 255, 255 };
@@ -2582,7 +2584,7 @@ void pc_tex_resources_refresh(void)
         static unsigned calls, found, tiles;
         ++calls, found += dirty_tiles != 0, tiles += (unsigned)__builtin_popcount(dirty_tiles);
         if (calls % 300 == 0)
-            fprintf(stderr, "[tex] ray refresh: %u calls, %u found dirty bands (%u tiles of 64 x 256)\n", calls, found, tiles);
+            fprintf(stderr, "[tex] ray refresh: %u calls, %u found dirty bands (%u tiles of 64 x 256), %d page and palette pairs kept\n", calls, found, tiles, tex_rt_count);
     }
     if (dirty_tiles)
         upload_all_dirty();

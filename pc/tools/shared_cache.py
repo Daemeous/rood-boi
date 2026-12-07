@@ -9,6 +9,7 @@ $ROOD_BUILD_CACHE (default $XDG_CACHE_HOME/rood-boi, else ~/.cache/rood-boi):
                                 MinGW-w64 libraries (nrd_win)
     third-party/<name>-<key>.lock    held while that entry is built
     objects/                    the object cache (build_cache.ObjectCache)
+    analysis/                   content-addressed build queries and preprocessing
     wine/<version>/             the Wine prefix of pc/tests/replace_file_test.py
 
 <key> is a digest of everything that makes the output differ: the source
@@ -34,6 +35,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 COMPLETE = ".complete"  # written last into an entry before it is renamed into place
@@ -150,6 +152,25 @@ def entry(name, key_parts, build):
     return final
 
 
+def atomic_write(path, data):
+    """Publish bytes with a unique temporary file, even with concurrent writers."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+        tmp = pathlib.Path(handle.name)
+        try:
+            handle.write(data)
+            handle.close()
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def available_cpus():
+    if hasattr(os, "sched_getaffinity"):
+        return len(os.sched_getaffinity(0))
+    return os.cpu_count() or 1
+
+
 def wine_prefix():
     """A Wine prefix for the installed Wine, made once (`wineboot --init`)
     and shared: wine/<version>/prefix. Wine runs any number of processes in
@@ -209,8 +230,9 @@ def main():
         directory = root / group
         if directory.is_dir():
             rows += [(f"{group}/{p.name}", _size(p)) for p in sorted(directory.iterdir()) if p.is_dir()]
-    if (root / "objects").is_dir():
-        rows.append(("objects", _size(root / "objects")))
+    for group in ("objects", "analysis"):
+        if (root / group).is_dir():
+            rows.append((group, _size(root / group)))
     for name, size in rows:
         print(f"{size / 2**20:9.1f} MB  {name}")
     print(f"{sum(s for _, s in rows) / 2**20:9.1f} MB  total")

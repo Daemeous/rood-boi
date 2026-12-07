@@ -4355,6 +4355,8 @@ static void handle_method(int fd, const char* request)
             s.sampled ? "true" : "false", *path ? ",\"dump\":\"" : "", path, *path ? "\"" : "");
         reply(fd, id, result);
     } else if (!strcmp(method, "render_stats")) {
+        extern int pc_tex_resource_pairs(void) __attribute__((weak));
+        extern int pc_vk_gi_mover_entries(void) __attribute__((weak));
         render_stats st;
         memset(&st, 0, sizeof st);
         if (render_stats_get)
@@ -4371,7 +4373,7 @@ static void handle_method(int fd, const char* request)
             "\"effect_markers\":%d,\"effect_polygons\":%d,\"skipped_effect_triangles\":%d,"
             "\"legacy_effect_triangles\":%d,\"vram_syncs\":%d,\"stale_rects\":%d,\"uv_effects\":%d,"
             "\"narrowed_triangles\":%d,\"frame_serial\":%u,\"afterimages_skipped\":%ld,"
-            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld}",
+            "\"rain_drops\":%ld,\"rain_drops_hidden\":%ld,\"gi_tex_pairs\":%d,\"gi_mover_entries\":%d}",
             st.lists, st.instances, st.native_triangles,
             st.meshes, st.mesh_polygons, st.mesh_updates,
             st.object_lists, st.object_instances, st.object_triangles,
@@ -4383,7 +4385,8 @@ static void handle_method(int fd, const char* request)
             st.shadow_polygons, st.effect_markers, st.effect_polygons,
             st.skipped_effect_triangles, st.legacy_effect_triangles, st.vram_syncs, st.stale_rects, st.uv_effects,
             st.narrowed_triangles, render_frame_serial(), &pc_hw_afterimages_skipped ? pc_hw_afterimages_skipped : 0,
-            &pc_weather_drops ? pc_weather_drops : 0, &pc_weather_drops_hidden ? pc_weather_drops_hidden : 0);
+            &pc_weather_drops ? pc_weather_drops : 0, &pc_weather_drops_hidden ? pc_weather_drops_hidden : 0,
+            pc_tex_resource_pairs ? pc_tex_resource_pairs() : 0, pc_vk_gi_mover_entries ? pc_vk_gi_mover_entries() : 0);
         reply(fd, id, result);
     } else if (!strcmp(method, "scene")) {
         if (!pc_scene_triangles) {

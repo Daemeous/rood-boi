@@ -1129,7 +1129,9 @@ void pc_vk_present(const uint16_t* vram, int x, int y, int w, int h)
     pc_cost_mark("window_image");
     if (pc_hw_active)
         pc_hw_set_display(x, y, w, h);
-    unsigned target = pc_hw_active ? pc_hw_target() : 0;
+    pc_cost_mark("hw_set_display");
+    unsigned target = pc_hw_active ? pc_hw_target() : 0; /* the in-between image's replay: the game's drawing again */
+    pc_cost_mark("hw_target");
     post_frame = pc_ph()->post; /* the post profile for this present */
     if (pc_hw_active) /* the screen fade at this image's own moment (interp_ui_fades): the header's was filled once per game frame */
         apply_present_fade(&post_frame);

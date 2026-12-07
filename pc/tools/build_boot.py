@@ -2,14 +2,18 @@
 """Build a fail-fast x86 startup diagnostic from the original C and local disc data."""
 
 import argparse
+import concurrent.futures
+import functools
+import hashlib
 import json
-import pathlib
-import subprocess
-import re
 import os
+import pathlib
+import re
 import shutil
 import struct
+import subprocess
 import sys
+import zlib
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument(
@@ -126,6 +130,8 @@ generated.mkdir(parents=True, exist_ok=True)
 
 import asset_ids
 
+analysis_enabled = os.environ.get("ROOD_ANALYSIS_CACHE", "1") != "0"
+
 asset_ids.write_header()  # before any game unit compiles: they include it
 
 
@@ -158,6 +164,38 @@ _LD_NOISE = re.compile(
 )
 
 
+@functools.cache
+def reference_inputs():
+    return sorted(path for path in (root / "build").rglob("*") if path.is_file())
+
+
+@functools.cache
+def mips_identity(tool):
+    executable = shutil.which(f"mipsel-linux-gnu-{tool}")
+    if executable:
+        return shared_cache._file_digest(executable)
+    return run(["docker", "image", "inspect", "--format", "{{.Id}}", "rood-reverse-dev:local"],
+               capture_output=True, text=True).stdout.strip()
+
+
+def reference_key(tool, args, inputs):
+    # The linker resolves script and object paths by name. The output
+    # directory itself does not appear in the reference ELF.
+    portable = [str(arg).replace(str(out.relative_to(root)), "@OUTPUT@") for arg in args]
+    names = [str(path.relative_to(root)) for path in inputs if not path.is_relative_to(out)]
+    return result_cache.key(["reference-elf", tool, mips_identity(tool), *portable, *names], inputs)
+
+
+def reference_output(tool, args, output, inputs):
+    """Restore a reference ELF or run the original tool to generate it."""
+    key = reference_key(tool, args, inputs)
+    value = result_cache.get(key)
+    if value is not None:
+        output.write_bytes(value)
+        return None
+    return mips_tool(tool, args)
+
+
 def link_symbols(args):
     # The links read only the decomp's build/ tree (its linker scripts and
     # objects): skip one whose inputs and output are as the last one left them.
@@ -167,7 +205,13 @@ def link_symbols(args):
     if output.exists() and key_file.exists() and key_file.read_text() == key + "\n" + str(output.stat().st_mtime_ns):
         return
     key_file.unlink(missing_ok=True)
-    result = mips_tool("ld", args)
+    inputs = list(reference_inputs())
+    if "-R" in args:
+        inputs.append(root / args[args.index("-R") + 1])
+    result = reference_output("ld", args, output, inputs)
+    if result is None:
+        key_file.write_text(key + "\n" + str(output.stat().st_mtime_ns))
+        return
     shown = [line for line in (result.stdout + result.stderr).splitlines() if not _LD_NOISE.search(line)]
     for line in shown:
         print(line, file=sys.stderr)
@@ -178,6 +222,9 @@ def link_symbols(args):
         raise SystemExit(f"{output.name}: symbols defined twice in the reference link:\n" + "\n".join(duplicates))
     if result.returncode:
         raise subprocess.CalledProcessError(result.returncode, result.args)
+    if not shown:
+        cache_key = reference_key("ld", args, inputs)
+        result_cache.put(cache_key, output.read_bytes())
     key_file.write_text(key + "\n" + str(output.stat().st_mtime_ns))
 
 
@@ -370,12 +417,28 @@ def compile_twin(args, source, kind="c"):
     return result.returncode == 0
 
 
+def transform_object(tool, args, obj):
+    """Apply an in-place binutils edit; restore identical edits from cache."""
+    path = pathlib.Path(obj)
+    key = result_cache.key(["objcopy", query_tool(tool), *args], [path])
+    value = result_cache.get(key)
+    if value is not None:
+        path.write_bytes(value)
+        return
+    result = run([tool, *args, str(path)], capture_output=True)
+    if result.stdout or result.stderr:
+        sys.stdout.buffer.write(result.stdout)
+        sys.stderr.buffer.write(result.stderr)
+    else:
+        result_cache.put(key, path.read_bytes())
+
+
 def objcopy(args, obj):
     """Apply a symbol edit to an object and to its COFF twin."""
     if not coff:
-        run(["objcopy", *args, str(obj)])
+        transform_object("objcopy", args, obj)
     if win:
-        run([MINGW + "objcopy", *args, str(twin(obj))])
+        transform_object(MINGW + "objcopy", args, twin(obj))
 
 
 # Host units whose statics are game state (state_sections).
@@ -449,7 +512,7 @@ def state_sections(obj):
         if section and int(section.group(4), 16) and "rood_host" not in section.group(1):
             renames.append(f"--rename-section={section.group(1)}=rood_state_{section.group(2)}")
     if renames:
-        run(["objcopy", *renames, str(obj)])
+        transform_object("objcopy", renames, obj)
 
 
 def state_sections_coff(obj):
@@ -472,7 +535,7 @@ def state_sections_coff(obj):
             raise RuntimeError(f"{path.name}: game state in {section} (expected .data$)")
         renames.append(f"--rename-section={section}=.data$rood.state.m")
     if renames:
-        run([MINGW + "objcopy", *renames, str(path)])
+        transform_object(MINGW + "objcopy", renames, path)
 
 
 
@@ -541,14 +604,43 @@ def check_zig_object(obj, overlay):
                                      "keep state in guest memory or host C")
 
 
+@functools.cache
+def zig_sources(directory):
+    # Zig imports and @embedFile paths are relative to a module's root.
+    return sorted(path for path in directory.rglob("*") if path.is_file())
+
+
+def build_zig_object(target, modules, root_name, obj):
+    args = zig_command(target, modules, root_name, obj)
+    # Zig DWARF has absolute source paths. Each checkout retains its own
+    # compiled object when the sources and generated modules are unchanged.
+    if os.environ.get("ZIG_LIB_DIR") or os.environ.get("ZIG_LIBC"):
+        run(args)
+        return
+    inputs = [root / path for path, _ in modules.values()]
+    game_dirs = sorted({path.parent for path in inputs if path.is_relative_to(root / "game")})
+    transitive = [path for directory in game_dirs for path in zig_sources(directory)]
+    if any(b"@cImport" in path.read_bytes() for path in transitive if path.suffix == ".zig"):
+        run(args)
+        return
+    inputs = sorted(set(inputs + transitive))
+    key = result_cache.key(["zig-object-serial", toolchain, root, *args, *inputs], inputs)
+    value = result_cache.get(key)
+    if value is None:
+        run(args)
+        result_cache.put(key, obj.read_bytes())
+    else:
+        obj.write_bytes(value)
+
+
 def compile_zig(name, modules, root_name, overlay=None, win_modules=None):
     """Compile an owned object (and its COFF twin, from win_modules when the
     twin's generated modules differ); returns its path."""
     obj = out / f"{name}.o"
     if not coff:
-        run(zig_command(ZIG_ELF, modules, root_name, obj))
+        build_zig_object(ZIG_ELF, modules, root_name, obj)
     if win:
-        run(zig_command(ZIG_COFF, win_modules or modules, root_name, twin(obj)))
+        build_zig_object(ZIG_COFF, win_modules or modules, root_name, twin(obj))
     check_zig_object(obj, overlay)
     print(f"Zig: {obj.name} ({ZIG_ELF[0]}{', ' + ZIG_COFF[0] if win else ''})")
     return obj
@@ -587,7 +679,7 @@ def sdl_entry(target, args, compilers, files=None):
         generator = ["-G", "Ninja"] if shutil.which("ninja") else []
         run(["cmake", "-S", str(sdl_source), "-B", str(work), *generator, *[a.replace(WORK, str(work)) for a in args]],
             stdout=subprocess.DEVNULL)
-        run(["cmake", "--build", str(work), "--parallel", str(min(os.cpu_count() or 4, 8))], stdout=subprocess.DEVNULL)
+        run(["cmake", "--build", str(work), "--parallel", str(shared_cache.available_cpus())], stdout=subprocess.DEVNULL)
         shutil.copy2(work / "libSDL3.a", tmp / "libSDL3.a")
         shutil.rmtree(work)
 
@@ -601,7 +693,6 @@ sdl_flags.append("-I" + str(out))
 if arch64:
     # The Vulkan renderer (ROOD_RENDERER=vulkan, pc/docs/Vulkan_Renderer.md):
     # its shaders compiled to SPIR-V by the vendored glslang into a header.
-    run([sys.executable, "pc/tools/vk_shaders.py", "--out", str(out / "vk_shaders.h")])
     sdl_flags += ["-DROOD_VULKAN", "-I" + str(out)]
     # NVIDIA NRD (not vendored: its license is not CC0): fetched pinned and
     # built once per machine into the shared build cache; None builds
@@ -620,6 +711,23 @@ if arch64:
     import vk_shaders
 
     glslang_key = vk_shaders.glslang_key()
+    if not analysis_enabled:
+        run([sys.executable, "pc/tools/vk_shaders.py", "--out", str(out / "vk_shaders.h")])
+    else:
+        shader_dirs = [vk_shaders.SHADERS, *vk_shaders.INCLUDE_DIRS]
+        shader_inputs = {str(path.relative_to(root)): shared_cache._file_digest(path)
+                         for directory in shader_dirs for path in sorted(directory.rglob("*")) if path.is_file()}
+        shader_key = [glslang_key, shader_inputs, shared_cache._file_digest(root / "pc/tools/vk_shaders.py")]
+
+        def build_shaders(tmp):
+            run([sys.executable, "pc/tools/vk_shaders.py", "--out", str(tmp / "vk_shaders.h")])
+
+        shaders = shared_cache.entry("vulkan-shaders", shader_key, build_shaders)
+        for path in (shaders / "vk_shaders.h", shaders / "vk_shaders_digest.h", *sorted((shaders / "vk_spv").iterdir())):
+            target = out / path.relative_to(shaders)
+            if not target.exists() or path.read_bytes() != target.read_bytes():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, target)
     glslang_libraries = [] if coff else [str(p) for p in vk_shaders.glslang_libraries(glslang_key)]
     win_glslang_libraries = [str(p) for p in vk_shaders.glslang_libraries(glslang_key, "windows",
                                                                           (MINGW_GCC, MINGW_GXX))] if win else []
@@ -708,7 +816,7 @@ if not (out / "third-party.json").exists() or (out / "third-party.json").read_te
 # No-op when nothing changed (pc/tools/build_cache.py): the last complete
 # build of this configuration in this tree saw the same inputs and left these
 # outputs. Otherwise every compile below is checked against the object cache.
-from build_cache import ObjectCache, ResultCache, Stamp
+from build_cache import ObjectCache, ResultCache, Stamp, parse_depfile
 
 sys.path.insert(0, str(root / "pc/tools"))
 import zig_toolchain  # noqa: E402
@@ -731,6 +839,8 @@ stamp_tools = ["gcc", "g++", "nm", "objcopy", "objdump", "readelf", "gdb", "mips
 if ZIG:
     stamp_tools.append(ZIG)
 toolchain = tool_identity(stamp_tools)
+cpp_search_env = ("CPATH", "C_INCLUDE_PATH", "GCC_EXEC_PREFIX", "COMPILER_PATH",
+                  "DEPENDENCIES_OUTPUT", "SUNPRO_DEPENDENCIES")
 build_stamp = Stamp(root, out, {
     "battle": battle, "no_audio": no_audio, "arch": parsed.arch, "target": parsed.target, "coff": coff,
     "engine_library": engine_library,
@@ -738,15 +848,16 @@ build_stamp = Stamp(root, out, {
     "nrd": [nrd and nrd["libraries"], win_nrd and win_nrd["libraries"]], "toolchain": toolchain,
     "glslang": [glslang_libraries, win_glslang_libraries],
     # every variable this script (or a tool it imports) reads that changes what is built: a changed one rebuilds
-    "env": {k: os.environ.get(k) for k in ("CC", "CXX", "CFLAGS", "CXXFLAGS", "ROOD_NO_ZIG", "ROOD_ZIG", "ROOD_NRD")},
+    "env": {k: os.environ.get(k) for k in ("CC", "CXX", "CFLAGS", "CXXFLAGS", "ROOD_NO_ZIG", "ROOD_ZIG", "ROOD_NRD",
+                                                 "SOURCE_DATE_EPOCH", "ZIG_LIB_DIR", "ZIG_LIBC", *cpp_search_env)},
 })
 stamp_trees = [("include", None), ("config", None), ("build", None), ("pc/src", None),
                ("pc/include", None), ("pc/shaders", None), ("pc/third_party", None), ("tools/etc", ".py"),
-               ("pc/tests", (".c", ".h")), ("game", None)] \
+               ("pc/tests", (".c", ".h")), ("pc/names", None), ("game", None)] \
     + [(f"pc/tools/{tool}.py", None) for tool in ["build_boot", "build_cache", "lp64_report",
                                                    "import_types", "nrd", "gl_shaders", "vk_shaders", "zig_toolchain", "ownership",
                                                    "snapshot_layout", "shared_cache", "engine_boundary", "game_lib",
-                                                   "zig_views", "zig_c", "battle_statics", "asset_ids"]]
+                                                   "zig_views", "zig_c", "battle_statics", "asset_ids", "layout_table", "symbol_names"]]
 stamp_files = [root / "data/SLUS_010.40", root / "data/BATTLE/BATTLE.PRG", root / "data/ENDING/ENDING.PRG",
                root / "pc/docs/porting/battle/MEANINGS.tsv",  # the views' readable names (zig_views.py)
                root / "pc/docs/porting/battle/STATE.tsv",  # the statics the build globalises (battle_statics.py)
@@ -766,19 +877,85 @@ if up_to_date and not parsed.verbose:
     raise SystemExit(0)
 build_stamp.begin(stamp_trees, stamp_files)  # no stamp until this build completes
 object_cache = ObjectCache(root, out, build_stamp, toolchain)
-result_cache = ResultCache(out, toolchain)
+
+
+class AnalysisCache(ResultCache):
+    """Shared results whose inputs are fully described by their key."""
+
+    def __init__(self):
+        self.dir = shared_cache.base() / "analysis"
+        self.identity = "rood-analysis-v1"
+        self._hashes = {}
+
+    def get(self, key):
+        if not analysis_enabled:
+            return None
+        try:
+            return zlib.decompress((self.dir / key[:2] / key).read_bytes())
+        except (OSError, zlib.error):
+            return None
+
+    def put(self, key, value):
+        if analysis_enabled:
+            shared_cache.atomic_write(self.dir / key[:2] / key, zlib.compress(value, 1))
+
+    def remember(self, parts, files, compute, data=b""):
+        key = self.key(parts, files, data)
+        value = self.get(key)
+        if value is None:
+            value = compute()
+            self.put(key, value)
+        return value
+
+
+result_cache = AnalysisCache()
+query_environment = [os.environ.get(k) for k in ("LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES", "LC_CTYPE")]
+
+
+@functools.cache
+def query_tool(executable):
+    return shared_cache._file_digest(shutil.which(executable))
 
 
 def query(args):
     """The output of a read-only nm/objdump/readelf of one file (its last
     argument), cached by the file's content."""
-    return result_cache.run(args, root).decode()
+    path = pathlib.Path(args[-1])
+    # Thin archives refer to separate object files. Keep these queries live.
+    if path.suffix == ".a":
+        with (root / path).open("rb") as handle:
+            if handle.read(8) == b"!<thin>\n":
+                return run(args, capture_output=True).stdout.decode()
+
+    def inspect():
+        output = run(args, capture_output=True).stdout
+        if "objdump" in args[0]:
+            # Binutils prints the input path in the header. The callers
+            # consume only sections, symbols and relocations.
+            output = output.replace(b"\n" + os.fsencode(path) + b":", b"\nobject:", 1)
+        return output
+    return result_cache.remember(["binutils", query_tool(args[0]), *args[:-1], *query_environment],
+                                 [root / path], inspect).decode()
+
+
+def write_layout(binary):
+    import layout_table
+
+    sidecar = pathlib.Path(str(binary) + ".layout")
+    inputs = [binary, root / "pc/tools/layout_table.py", root / "pc/tools/symbol_names.py",
+              *sorted((root / "pc/names").glob("*.tsv"))]
+
+    def generate():
+        layout_table.Table.from_binary(binary).write(sidecar)
+        return sidecar.read_bytes()
+
+    value = result_cache.remember(["layout-table", binary.name], inputs, generate)
+    asset_ids.write_changed(sidecar, value.decode())
 
 
 def finish(*outputs):
     """A complete build: the next one with the same inputs is a no-op."""
     build_stamp.write(stamp_trees, stamp_files, [p for p in outputs if p and pathlib.Path(p).exists()])
-    result_cache.prune()
     print(f"object cache: {object_cache.hits} reused, {object_cache.misses} compiled ({object_cache.store})")
     object_cache.finish()
 
@@ -815,10 +992,14 @@ if battle:
     key = f"{slus_elf.stat().st_mtime_ns} {' '.join(foreign)}"
     if not (main_symbols.exists() and stamp.exists() and stamp.read_text() == key):
         stamp.unlink(missing_ok=True)
-        result = mips_tool("objcopy", [*[f"--strip-symbol={n}" for n in foreign],
-                                       str(slus_elf.relative_to(root)), str(main_symbols.relative_to(root))])
-        if result.returncode:
-            raise SystemExit(f"objcopy {slus_elf.name}: {result.stderr.strip()}")
+        args = [*[f"--strip-symbol={n}" for n in foreign],
+                str(slus_elf.relative_to(root)), str(main_symbols.relative_to(root))]
+        result = reference_output("objcopy", args, main_symbols, [slus_elf])
+        if result is not None:
+            if result.returncode:
+                raise SystemExit(f"objcopy {slus_elf.name}: {result.stderr.strip()}")
+            cache_key = reference_key("objcopy", args, [slus_elf])
+            result_cache.put(cache_key, main_symbols.read_bytes())
         stamp.write_text(key)
     for config, name in [
         ("BATTLE/BATTLE.PRG", "battle-symbols"),
@@ -1091,26 +1272,104 @@ def pc_unit_statics(source, name, obj, pre, win_pre):
     listed_entries = battle_static_list.get(name, [])
     if not coff:
         unlisted_statics[name] = battle_statics.globalise_unit(
-            obj, name, listed_entries, lambda args, o: run(["objcopy", *args, str(o)]),
+            obj, name, listed_entries, lambda args, o: transform_object("objcopy", args, o),
             work=out / name, source=pre.read_bytes())
     if win:
         extra = battle_statics.globalise_unit(
-            twin(obj), name, listed_entries, lambda args, o: run([MINGW + "objcopy", *args, str(o)]),
+            twin(obj), name, listed_entries, lambda args, o: transform_object(MINGW + "objcopy", args, o),
             nm=(MINGW + "nm",), work=out / (name + ".win"), source=win_pre.read_bytes())
         unlisted_statics.setdefault(name, extra)
+
+
+view_globals = {}
+for subsystem in active.subsystems:
+    view_globals.setdefault(subsystem.unit, set()).update(subsystem.views.get("globals", []))
 
 
 def views_keep(source):
     """A function that takes the address of every global the unit's Zig views name. The C no longer calls
     the functions that used them, but its declarations are what size and type a data import (the object's
     DWARF; build_boot's LP64 data imports) and the views read: this keeps each in the unit's object."""
-    names = sorted({n for s in active.subsystems if s.unit == source for n in s.views.get("globals", [])})
+    names = sorted(view_globals.get(source, ()))
     if not names:
         return b""
     body = "".join(f'    __asm__ volatile ("" : : "r"(&{n}));\n' for n in names)
     return ("\nstatic void pc_views_keep(void) __attribute__((used));\n"
             f"static void pc_views_keep(void)\n{{\n{body}}}\n").encode()
 
+
+# The game's -nostdinc compile has a fixed search path. An added file can
+# shadow a dependency without changing the old file, so include the names
+# in the source, decomp and generated-header trees in the lookup key.
+@functools.cache
+def include_topology():
+    names = []
+    for directory, subdirs, files in os.walk(root):
+        here = pathlib.Path(directory).relative_to(root)
+        if here == pathlib.Path("."):
+            subdirs[:] = [d for d in subdirs if not d.startswith(".") and d not in ("data", "disks")]
+        elif here == pathlib.Path("pc/build") or here.name == "__pycache__":
+            subdirs[:] = []
+            files = []
+        names.extend(str(here / name) for name in files if name != ".git" and not name.endswith(".pyc"))
+    names.extend(str(path.relative_to(root)) for path in generated.rglob("*") if path.is_file())
+    return hashlib.sha256("\0".join(sorted(names)).encode()).hexdigest()
+
+
+def preprocess(command, depfile, depend=()):
+    """Cached -E results with GCC's own dependency list."""
+    if not analysis_enabled or not arch64 or engine_library or any(os.environ.get(k) for k in cpp_search_env):
+        execute = subprocess.run if arch64 else run
+        return execute([*command, *depend], capture_output=True, **({"cwd": root} if arch64 else {}))
+    key = result_cache.key(["cpp-v2", toolchain, *command, include_topology(), os.environ.get("SOURCE_DATE_EPOCH")],
+                           [root / command[-1]])
+    index = result_cache.get(key)
+    entries = json.loads(index) if index is not None else []
+    for dependencies, value_key in entries:
+        try:
+            valid = all(result_cache.file_hash(root / name) == digest for name, digest in dependencies)
+        except OSError:
+            valid = False
+        if valid:
+            value = result_cache.get(value_key)
+            if value is not None:
+                build_stamp.deps.update(str(root / name) for name, _ in dependencies)
+                return subprocess.CompletedProcess(command, 0, value)
+    try:
+        cpp = subprocess.run([*command, "-Werror=date-time", "-MD", "-MF", str(depfile), "-MT", "preprocessed"],
+                             cwd=root, capture_output=True)
+        if cpp.returncode:
+            return subprocess.run(command, cwd=root, capture_output=True)
+        if not depfile.exists():
+            return cpp
+        names = parse_depfile(depfile.read_text())
+        build_stamp.deps.update(str(root / name) for name in names)
+        # Keep the fast path on the known search trees. A redirected include
+        # or a dependency outside the checkout needs a live search.
+        if not names or any(pathlib.Path(name).is_absolute() or
+                            (root / name).resolve() != pathlib.Path(os.path.normpath(root / name))
+                            for name in names):
+            return cpp
+        dependencies = [(name, result_cache.file_hash(root / name)) for name in names]
+        value_key = result_cache.key(["cpp-output", key, dependencies])
+        result_cache.put(value_key, cpp.stdout)
+        entries = [[deps, value] for deps, value in entries if value != value_key]
+        result_cache.put(key, json.dumps([[dependencies, value_key], *entries[:7]]).encode())
+        return cpp
+    finally:
+        depfile.unlink(missing_ok=True)
+
+
+string_tools = [pathlib.Path(sys.executable), *sorted((root / "tools/etc").glob("vsString*.py"))]
+
+
+def encode_game_source(data, windows=False):
+    def encode():
+        result = run([sys.executable, "-m", "tools.etc.vsStringTransformer"],
+                     capture_output=True, input=data).stdout
+        return lp64_longs(result) if windows else result
+
+    return result_cache.remember(["game-strings-v1", windows], string_tools, encode, data)
 
 game_objects = []  # objects of the game's (-nostdinc) units
 for source, name in sources:
@@ -1127,32 +1386,25 @@ for source, name in sources:
     ]
     # --engine-library: the unit's headers (engine_lib.py: a change to one is a host change).
     depend = ["-MD", "-MF", str(out / (name + ".i.d")), "-MT", str(out / (name + ".o"))] if engine_library else []
-    cpp = None if coff else (subprocess.run if arch64 else run)(
-        ["gcc", *cpp_args, *depend],
-        capture_output=True,
-        **({"cwd": root} if arch64 else {}),
-    )
+    cpp = None if coff else preprocess(["gcc", *cpp_args], out / (name + ".cpp.d"), depend)
     win_pre = None
     if win and (coff or not cpp.returncode):
         # The twin is preprocessed by MinGW: the compiler's own macros
         # (__UINTPTR_TYPE__ is unsigned long long under LLP64) end up in the
         # source.
-        win_cpp = subprocess.run([MINGW_GCC, "-mno-ms-bitfields", "-D_WIN32_WINNT=0x0A00", *cpp_args],
-                                 capture_output=True, cwd=root)
+        win_cpp = preprocess([MINGW_GCC, "-mno-ms-bitfields", "-D_WIN32_WINNT=0x0A00", *cpp_args],
+                             out / (name + ".win.cpp.d"))
         if win_cpp.returncode:
             arch64_results.append(("c", "win:" + source, win_cpp.returncode, win_cpp.stderr.decode(errors="replace")))
             continue
         win_pre = out / (name + ".win.i")
-        win_pre.write_bytes(lp64_longs(result_cache.run([sys.executable, "-m", "tools.etc.vsStringTransformer"], root,
-                                                        files=sorted((root / "tools/etc").glob("vsString*.py")),
-                                                        input=win_cpp.stdout)) + views_keep(source))
+        win_pre.write_bytes(encode_game_source(win_cpp.stdout, windows=True) + views_keep(source))
     if not coff and arch64 and cpp.returncode:  # record it and go on, like a compile error
         arch64_results.append(("c", source, cpp.returncode, cpp.stderr.decode(errors="replace")))
         continue
     pre = out / (name + ".i")
     if not coff:
-        encoded = result_cache.run([sys.executable, "-m", "tools.etc.vsStringTransformer"], root,
-                                   files=sorted((root / "tools/etc").glob("vsString*.py")), input=cpp.stdout)
+        encoded = encode_game_source(cpp.stdout)
         pre.write_bytes(encoded + views_keep(source))
     obj = out / (name + ".o")
     # main.c and MAINMENU statics that only other code calls (by address on
@@ -1175,7 +1427,7 @@ for source, name in sources:
                 renames.append(f"--rename-section={section.group(1)}=rood_ovl_{key}_{kind}")
                 overlay_statics.setdefault(overlay_file, set()).add(kind)
         if renames:
-            run(["objcopy", *renames, str(obj)])
+            transform_object("objcopy", renames, obj)
         if win:
             # COFF: .data$<name> (GCC on MinGW puts zero-initialised statics
             # there too). ld sorts grouped .data$ sections by name, so
@@ -1192,16 +1444,16 @@ for source, name in sources:
                     renames.append(f"--rename-section={section}=.{kind}$rood_ovl_{key}_{kind}_m")
                     win_overlay_statics.setdefault(overlay_file, set()).add(kind)
             if renames:
-                run([MINGW + "objcopy", *renames, str(twin(obj))])
+                transform_object(MINGW + "objcopy", renames, twin(obj))
         # The battle statics STATE.tsv lists become globals the owned Zig code
         # links to, in their own section still (battle_statics.py, PORTING.md §6.5).
         statics = battle_static_list.get(name) if overlay_file == "BATTLE/BATTLE.PRG" else None
         if statics and not coff:
-            battle_statics.globalise(obj, name, statics, lambda args, o: run(["objcopy", *args, str(o)]),
+            battle_statics.globalise(obj, name, statics, lambda args, o: transform_object("objcopy", args, o),
                                      work=out / name, source=pre.read_bytes())
         if statics and win:
             battle_statics.globalise(twin(obj), name, statics,
-                                     lambda args, o: run([MINGW + "objcopy", *args, str(o)]),
+                                     lambda args, o: transform_object(MINGW + "objcopy", args, o),
                                      nm=(MINGW + "nm",), work=out / (name + ".win"), source=win_pre.read_bytes())
     else:
         state_sections(obj)
@@ -1237,6 +1489,20 @@ for name in ["ownership", "audio_libspu", "audio_output", "sound_bank", "sound_s
             and name in STATE_HOST_UNITS:
         state_sections(obj)
     objects.append(obj)
+def views_dump(obj, types, names, path):
+    def compute():
+        path.unlink(missing_ok=True)
+        zig_views.dump_with_gdb(obj, types, names, path)
+        return path.read_bytes()
+
+    value = result_cache.remember(["zig-views", query_tool("gdb"), types, names], [obj, root / "pc/tools/zig_views.py"], compute)
+    path.write_bytes(value)
+    request = pathlib.Path(str(path) + ".request")
+    request.write_text(json.dumps({"types": types, "globals": names, "out": str(path), "lenient": False}))
+    return json.loads(value)
+
+
+
 if ZIG:
     if engine_library:
         # The development host's trampolines into the reloadable library (game_host.inc).
@@ -1247,12 +1513,13 @@ if ZIG:
         objects.append(routing_obj)
         game_objects.append(routing_obj)
     ownership_module = out / "ownership.zig"
-    ownership_module.write_text(ownership_tool.ownership_zig(ownership_table))
+    asset_ids.write_changed(ownership_module, ownership_tool.ownership_zig(ownership_table))
     assets_module = out / "assets.zig"  # the files' ids for the Zig modules (`@import("assets")`)
     asset_ids.write_changed(assets_module, asset_ids.zig_source())
     zig_dir = out / "zig"
     zig_dir.mkdir(exist_ok=True)
     unit_names = dict(sources)
+    view_names = zig_views.load_names()
     generated = {}  # overlay -> {module: (path, deps)}, and the COFF twin's
     win_generated = {}
     for owned_overlay in sorted({s.overlay for s in active.subsystems}):
@@ -1274,7 +1541,7 @@ if ZIG:
             view_cmd = ["-O0", "-fno-eliminate-unused-debug-types", "-c"]
             compile_object(["gcc", *flags, *view_cmd, str(out / f"{unit_name}.i"), "-o", str(view_obj)], f"views:{unit}",
                            win_args=win and ["gcc", *flags, *view_cmd, str(out / f"{unit_name}.win.i"), "-o", str(view_obj)])
-            dump = zig_views.dump_with_gdb(twin(view_obj) if coff else view_obj, types, names,
+            dump = views_dump(twin(view_obj) if coff else view_obj, types, names,
                                            zig_dir / f"views_{stem}.json")
             views_path = zig_dir / f"views_{stem}.zig"
             unlisted = sorted(set(dump.get("statics", [])) - {battle_statics.view_name(*e) for e in
@@ -1283,7 +1550,7 @@ if ZIG:
             if unlisted:
                 raise SystemExit(f"views_{stem}: {', '.join(unlisted)}: a static of the unit that STATE.tsv does not "
                                  f"list, so the build does not globalise it (PORTING.md §6.5)")
-            text = zig_views.emit(dump, zig_views.load_names(), unit_object=unit_name)
+            text = zig_views.emit(dump, view_names, unit_object=unit_name)
             if not views_path.exists() or views_path.read_text() != text:
                 views_path.write_text(text)
             if win and not coff:
@@ -1291,8 +1558,8 @@ if ZIG:
                 # DWARF). They are equal by construction (the twin's game longs
                 # are respelled long long, -mno-ms-bitfields, the same
                 # -funsigned-char): check it against the twin's own DWARF.
-                win_text = zig_views.emit(zig_views.dump_with_gdb(
-                    twin(view_obj), types, names, zig_dir / f"views_{stem}.win.json"), zig_views.load_names(),
+                win_text = zig_views.emit(views_dump(
+                    twin(view_obj), types, names, zig_dir / f"views_{stem}.win.json"), view_names,
                     unit_object=unit_name)
                 if win_text != text:
                     diff = next(f"ELF: {a!r}\n  COFF: {b!r}" for a, b in
@@ -1707,9 +1974,13 @@ for key, elf in overlay_elfs.items():
         parts = line.split()
         if len(parts) >= 8 and parts[3] in ("OBJECT", "NOTYPE") and parts[6] != "UND":
             overlay_data[key][rename_symbol(parts[7])] = int(parts[1], 16)
+overlay_keys = sorted(overlay_data, key=len, reverse=True)
+
+
+@functools.cache
 def object_overlay(obj):
     stem = obj.stem
-    for key in sorted(overlay_data, key=len, reverse=True):
+    for key in overlay_keys:
         if stem == key or stem.startswith(key + "_"):
             return key
     return None
@@ -2099,7 +2370,6 @@ def lp64_native_imports():
     initialised pointer tables get the image's guest addresses zero-extended.
     Imports inside an overlay's file restart with it (overlay statics), as the
     PS1's reload of the file would reset them. Returns the moved names."""
-    import concurrent.futures
     import json
     import tempfile
 
@@ -2110,30 +2380,31 @@ def lp64_native_imports():
     wanted = {}  # object -> names it references
     users = {}  # import -> overlay keys of the objects that reference it
     for obj in [*objects, *library_objects]:
+        owner = object_overlay(obj)
         names = [line.split()[-1] for line in
                  query([*NM, "-u", str(aobj(obj))]).splitlines()]
         for n in names:
-            users.setdefault(n, set()).add(object_overlay(obj))
+            users.setdefault(n, set()).add(owner)
         names = sorted({declared_name(n) for n in names if n in data})
         if names:
             wanted[obj] = names
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="import_types", dir=out))
     def query_types(item):
         obj, names = item
-        key = result_cache.key(["import_types", *names], [aobj(obj), root / "pc/tools/import_types.py"])
+        key = result_cache.key(["import_types-v2", query_tool("gdb"), *names], [aobj(obj), root / "pc/tools/import_types.py"])
         cached = result_cache.get(key)
         if cached is not None:
             return obj, json.loads(cached)
         request, reply = scratch / (obj.stem + ".in.json"), scratch / (obj.stem + ".out.json")
         request.write_text(json.dumps(names))
-        subprocess.run(["gdb", "-batch", "-nx", str(aobj(obj)), "-ex",
+        subprocess.run(["gdb", "-batch", "-nx", "-iex", "set auto-load off", str(aobj(obj)), "-ex",
                         f"python import sys; sys.argv = ['import_types', {str(request)!r}, {str(reply)!r}]",
                         "-x", str(root / "pc/tools/import_types.py")],
                        cwd=root, check=True, capture_output=True)
         result_cache.put(key, reply.read_bytes())
         return obj, json.loads(reply.read_text())
     declarations = {}  # declared name -> [(object, info)]
-    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+    with concurrent.futures.ThreadPoolExecutor(shared_cache.available_cpus()) as pool:
         for obj, found in pool.map(query_types, wanted.items()):
             for name, info in found.items():
                 declarations.setdefault(name, []).append((obj, info))
@@ -2303,6 +2574,13 @@ def lp64_native_imports():
     # would see it from the wrong overlay. T10/T15 (pc/docs/PS1_Ties.md).
     PLAIN_MAX = 0x40000
     def address_taken(obj):
+        if is_zig(obj):
+            return set()  # Zig's source is analysed below.
+        return set(json.loads(result_cache.remember(
+            ["address-taken-v1", query_tool("objdump")], [aobj(obj)],
+            lambda: json.dumps(sorted(scan_address_taken(obj))).encode())))
+
+    def scan_address_taken(obj):
         """Imports an object uses other than by a PC-relative load or store: its address is taken (lea, an
         absolute or GOT reference, a relocation in data). Declared types lie about size (vs_menu_textBoxOrderingTables is a u_long
         and the start of the ordering table), and GPU packets and DMA buffers must stay in guest RAM, so an
@@ -2310,7 +2588,6 @@ def lp64_native_imports():
         accessor that returns its address (its object cannot tell a read from a pointer use), so its source
         is read instead: only X().* not under & is a plain load or store. The C's pc_views_keep references
         do not count."""
-        zig = is_zig(obj)  # owned Zig: read from its source below
         taken = set()
         function = ""
         instruction = ""
@@ -2321,7 +2598,7 @@ def lp64_native_imports():
                 continue
             relocation = re.match(r"\s+[0-9a-f]+:\s+(R_X86_64_\w+)\s+([\w.]+)", line)
             if relocation:
-                if function != "pc_views_keep" and not zig and (relocation.group(1) != "R_X86_64_PC32"
+                if function != "pc_views_keep" and (relocation.group(1) != "R_X86_64_PC32"
                                                                 or instruction.startswith("lea")):
                     taken.add(relocation.group(2))
                 continue
@@ -2333,11 +2610,11 @@ def lp64_native_imports():
                 section = header.group(1)
                 continue
             relocation = re.match(r"[0-9a-f]+\s+R_X86_64_\w+\s+([\w.]+)", line)
-            if relocation and not zig and not section.startswith(".text"):
+            if relocation and not section.startswith(".text"):
                 taken.add(relocation.group(1))
         return taken
     taken_names = set()
-    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+    with concurrent.futures.ThreadPoolExecutor(shared_cache.available_cpus()) as pool:
         for found in pool.map(address_taken, [*objects, *library_objects]):
             taken_names |= found
     for path in sorted((root / "game").rglob("*.zig")):
@@ -2417,7 +2694,9 @@ def lp64_native_imports():
     covers = [(addresses[n], addresses[n] + max(complete_size(n), 4), n) for n in data]
     covers += [(start, end, names[0]) for start, end, names, _ in regions]
     covers.sort()
+    starts = [start for start, _, _ in covers]
     cover_index = {}
+    cover_starts = {}
     def import_at(loc, source):
         """The import whose extent holds an address, among the imports of the place the source file is loaded in."""
         if not cover_index:
@@ -2428,10 +2707,12 @@ def lp64_native_imports():
                 cover_index.setdefault(groups[n] or "", []).append((addresses[n], addresses[n] + max(size, 4), n))
             for start, end, names, owner in regions:
                 cover_index.setdefault(owner or "", []).append((start, end, names[0]))
-            for entries in cover_index.values():
+            for owner, entries in cover_index.items():
                 entries.sort()
-        entries = cover_index.get(source if source in overlay_images else "", [])
-        i = bisect.bisect_right([e[0] for e in entries], loc) - 1
+                cover_starts[owner] = [e[0] for e in entries]
+        owner = source if source in overlay_images else ""
+        entries = cover_index.get(owner, ())
+        i = bisect.bisect_right(cover_starts.get(owner, ()), loc) - 1
         while i >= 0 and entries[i][0] <= loc:
             if loc < entries[i][1]:
                 return entries[i][2]
@@ -2528,7 +2809,7 @@ def lp64_native_imports():
                 pinned[name] = "GPU packet or ordering-table storage whose address is taken (the GPU links 24 bits of a guest RAM address)"
             else:
                 candidates[name] = (start, size, (group_name, in_exe, in_battle, in_ending, in_title), unsized)
-                overlaps[name] = [who for a, b, who in covers if a < end and b > start and who != name and not unrelated(name, who)]
+                overlaps[name] = [who for _, b, who in covers[:bisect.bisect_left(starts, end)] if b > start and who != name and not unrelated(name, who)]
     # Imports whose extents cross (members of a larger declaration, or neighbours declared wider than their labels)
     # are one object: they move together, in one region, or not at all.
     changed = True
@@ -2839,7 +3120,7 @@ if win:
         symbols = query([MINGW + "nm", str(twin(obj))]).split()
         clashes = [n for n in ["EnterCriticalSection", "__main"] if n in symbols]
         if clashes:
-            run([MINGW + "objcopy", *[f"--redefine-sym={n}=psx_{n}" for n in clashes], str(twin(obj))])
+            transform_object(MINGW + "objcopy", [f"--redefine-sym={n}=psx_{n}" for n in clashes], twin(obj))
     # A function or variable declared weak in a header and defined by a unit that includes it
     # is a weak definition in COFF (a weak external aliasing .weak.<name>.<other symbol>). Where
     # other objects also hold weak references to it, ld can resolve the name to one of their
@@ -3035,8 +3316,7 @@ if engine_library:
     print(f"Built {out / 'rood_host'} and {library}: {len(boundary['functions'])} engine functions and "
           f"{len(boundary['data'])} host-owned engine variables cross, the host exports {len(boundary['exports'])}")
     sys.path.insert(0, str(root / "pc/tools"))
-    import layout_table
-    layout_table.Table.from_binary(out / "rood_host").write(str(out / "rood_host") + ".layout")  # (the RPC's names)
+    write_layout(out / "rood_host")  # the RPC's names
     finish(out / "rood_host", library, *([game_library] if ZIG else []),
            out / "engine_library.json", out / "engine_boundary.json", out / "objects.txt",
            report, out / "report.json", out / "lp64_imports.json", str(out / "rood_host") + ".layout")
@@ -3091,8 +3371,7 @@ if arch64:
     # The layout table the game's RPC `field` and `symbol_info` read (pc/src/dev_layout.c): from the DWARF of
     # this very link, beside the executable.
     sys.path.insert(0, str(root / "pc/tools"))
-    import layout_table
-    layout_table.Table.from_binary(out / "rood_battle_probe").write(str(out / "rood_battle_probe") + ".layout")
+    write_layout(out / "rood_battle_probe")
     finish(out / "rood_battle_probe", out / "objects.txt", report, out / "report.json", out / "lp64_imports.json",
            str(out / "rood_battle_probe") + ".layout")
     raise SystemExit(0)  # the probes below are 32-bit host programs

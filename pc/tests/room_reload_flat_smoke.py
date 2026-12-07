@@ -13,6 +13,11 @@ second (the first warms the pipelines, the shadow atlas and the objects a first 
   - the frame's counted work per vsync (ROOD_PERF counters: passes, barriers, uploads, texels hashed), which does not
     depend on the machine's speed the way a time does;
   - the dynamic shadow casters;
+  - what the traced lighting keeps (RPC render_stats gi_tex_pairs, gi_mover_entries: pages and palettes kept as resources, movers' acceleration structures);
+  - the file checks a frame makes (ROOD_PERF counter file_stats): material detail's data files were stat'ed by every draw list, so a frame cost a
+    stat per list, slow enough on Windows to cost 30 ms of every image (issue 28): at most two a vsync in every round;
+  - the presenter's time (ROOD_PERF cpu_marks): the part of an image that holds the traced lighting update and the in-between image's drawing
+    (gi_update; with the shadow-map path it is the replay's) stays within 3 times round 2's and 3 ms;
   - the process's resident memory (a bound, not equality: allocators move it a little).
 Skips when the card or the disc has no zone 29."""
 import argparse
@@ -30,6 +35,8 @@ ZONE = 29
 ROUND = (6, 5, 4, 3, 2, 3, 4, 5, 6, 2)
 SETTLE = 200
 COUNTERS = ("passes", "barriers", "uploads", "upload_kb", "hashed_texels")
+STATS_PER_VSYNC = 2.0
+GI_FACTOR, GI_SLACK_MS = 3.0, 3.0
 RSS_SLACK_MB = 24  # after the first round; a leak per reload would be several MB a round
 
 
@@ -63,7 +70,12 @@ def sample(g, pid):
     row["casters"] = g.call("hw_calls")["casters"]
     for name in COUNTERS:
         row[name] = round(counts.get(name, 0.0), 2)
+    row["gi_tex_pairs"] = stats.get("gi_tex_pairs", 0)
+    row["gi_mover_entries"] = stats.get("gi_mover_entries", 0)
     row["rss"] = rss_mb(pid)
+    row["file_stats"] = counts.get("file_stats", 0.0)
+    marks = perf.get("cpu_marks", {})
+    row["gi_update_ms"] = marks.get("gi_update", 0.0) + marks.get("hw_target", 0.0)
     return row
 
 
@@ -113,10 +125,15 @@ def main():
     base = rows[1]
     for n, row in enumerate(rows[2:], start=3):
         for key in base:
-            if key == "rss":
+            if key in ("rss", "file_stats", "gi_update_ms"):
                 continue
             tolerance = 2 if key in ("instances", "lists") else 0
             check(abs(row[key] - base[key]) <= tolerance, f"round {n} {key} {row[key]} (round 2 {base[key]})")
+    for n, row in enumerate(rows, start=1):
+        check(row["file_stats"] <= STATS_PER_VSYNC, f"round {n} file checks a vsync {row['file_stats']} (limit {STATS_PER_VSYNC})")
+    for n, row in enumerate(rows[2:], start=3):
+        limit = base["gi_update_ms"] * GI_FACTOR + GI_SLACK_MS
+        check(row["gi_update_ms"] <= limit, f"round {n} the traced lighting and in-between drawing {row['gi_update_ms']:.2f} ms an image (round 2 {base['gi_update_ms']:.2f}, limit {limit:.2f})")
     if base["rss"] is not None:
         grown = rows[-1]["rss"] - base["rss"]
         check(grown <= RSS_SLACK_MB, f"resident memory grew {grown:.1f} MB over {len(rows) - 2} rounds (limit {RSS_SLACK_MB})")

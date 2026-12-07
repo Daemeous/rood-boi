@@ -91,19 +91,26 @@ def orig_comment_problems(table, game_root=ROOT / "game"):
     """Each route with a Zig name must be a `pub fn` under game/<overlay>/
     whose doc comment has the line `/// orig: <name> (<unit>)` (PORTING.md
     §16): the table and the source say the same pairing. [] when they do."""
+    # Lookahead permits consecutive orig lines on the same doc comment.
+    pattern = re.compile(r"(?=^[ \t]*/// orig: ([^\n]*?)[ \t]*\n"
+                         r"(?:[ \t]*///[^\n]*\n)*[ \t]*pub fn ([^\n(]+)\()", re.M)
+    overlays = {s.overlay for s in table.subsystems if s.zig}
+    indexed = {}
+    for overlay in overlays:
+        counts = indexed[overlay] = {}
+        for path in (pathlib.Path(game_root) / overlay).rglob("*.zig"):
+            for key in set(pattern.findall(path.read_text())):
+                counts[key] = counts.get(key, 0) + 1
     out = []
     for s in table.subsystems:
         for _, name in s.functions:
             if name not in s.zig:
                 continue
             fn = s.zig[name].rsplit(".", 1)[-1]
-            pattern = re.compile(r"^[ \t]*/// orig: " + re.escape(name) + r" \(" + re.escape(s.unit) + r"\)[ \t]*\n"
-                                 r"(?:[ \t]*///[^\n]*\n)*[ \t]*pub fn " + re.escape(fn) + r"\(", re.M)
-            hits = [p for p in sorted((pathlib.Path(game_root) / s.overlay).rglob("*.zig"))
-                    if pattern.search(p.read_text())]
-            if len(hits) != 1:
+            hits = indexed[s.overlay].get((f"{name} ({s.unit})", fn), 0)
+            if hits != 1:
                 out.append(f"{s.name}: {name} -> {s.zig[name]}: expected one `/// orig: {name} ({s.unit})` "
-                           f"doc line on `pub fn {fn}` under game/{s.overlay}/, found {len(hits)}")
+                           f"doc line on `pub fn {fn}` under game/{s.overlay}/, found {hits}")
     return out
 
 

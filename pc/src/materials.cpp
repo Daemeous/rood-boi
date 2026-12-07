@@ -1,5 +1,6 @@
 // Material channel maps (materials.h, pc/docs/Materials.md).
 #include "materials.h"
+#include "files_due.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -563,17 +564,7 @@ bool read_master(const std::string& path, Master& m)
         }
     return true;
 }
-/* Whether files asked about every frame or batch are due a look: at most four times a
- * second (stat is cheap on Linux, not on Windows). `last_at` < 0 means look now. */
-bool files_due(long long& last_at)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    const long long now_ms = (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-    if (last_at >= 0 && now_ms - last_at < 250) return false;
-    last_at = now_ms;
-    return true;
-}
+bool files_due(long long& last_at) { return pc_files_due(&last_at) != 0; }
 /* Both master folders' stamps (and their files': a graph saved in place
  * changes its file, not always its folder). */
 long long masters_stamp_last_at = -1; /* (masters_changed resets it) */

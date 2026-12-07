@@ -21,6 +21,7 @@
 #include "tex_provider.h"
 #include "vk_hooks.h" /* pc_tex_resource_for */
 #include "present_header.h" /* the present frame header: the Vulkan GI code reads its settings there (T1 R4b) */
+#include "frame_cost.h" /* pc_cost_mark: where the traced lighting update goes (ROOD_PERF) */
 #include "gl_api.h"
 #include "scene_capture.h"
 #include <math.h>

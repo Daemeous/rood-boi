@@ -13,6 +13,8 @@
 #include "materials.h"
 #include "pc_paths.h"
 #include "png_io.h"
+#include "files_due.h"
+#include "frame_cost.h"
 
 using prefab::Json;
 namespace fs = std::filesystem;
@@ -42,6 +44,7 @@ struct State {
     bool atlas_dirty = false;
     float built_for[3] = { -2, -2, -2 }; /* the multipliers the table was built with, and the enabled switch */
     long long stamp = 0;
+    long long looked_at = -1; /* when the files were last looked at (pc_files_due) */
     int missing = 0;
     std::string status;
 } S;
@@ -71,6 +74,7 @@ double number(const Json& j, const char* key, double fallback)
 }
 long long file_stamp(const std::string& path)
 {
+    pc_cost_count(PC_COUNT_FILE_STATS, 1);
     struct stat st;
     return stat(path.c_str(), &st) == 0 ? (long long)st.st_mtime * 1000003LL + (long long)st.st_size : 0;
 }
@@ -242,9 +246,12 @@ void build_table()
 void refresh()
 {
     ensure();
-    long long stamp = file_stamp(shipped_file()) ^ file_stamp(user_file()) << 1;
-    if (stamp != S.stamp)
-        load();
+    /* Every draw list asks: the files are looked at four times a second (a stat is slow on Windows). */
+    if (pc_files_due(&S.looked_at)) {
+        long long stamp = file_stamp(shipped_file()) ^ file_stamp(user_file()) << 1;
+        if (stamp != S.stamp)
+            load();
+    }
     resolve_settings();
     float now[3] = { (float)pc_material_detail, pc_material_detail_strength, pc_material_detail_roughness };
     if (memcmp(now, S.built_for, sizeof now) != 0) {

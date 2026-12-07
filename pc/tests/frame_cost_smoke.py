@@ -113,7 +113,7 @@ def run(args, out, card):
     parts = {part.split()[0] for line in images for part in line.partition(":")[2].split(",") if part.strip()}
     known = {"sync_swapchain", "window_image", "lit_pass_record", "post_chain_record", "text_overlay", "overlay_record", "capture",
              "acquire", "blit_record", "frame_submit", "submit", "slot_wait_and_pool_reset", "queue_present", "present_done",
-             "end_frame_timestamps", "timestamp_readback", "frame_done_callbacks", "pipeline_cache_save", "gi_update", "probes_update",
+             "end_frame_timestamps", "timestamp_readback", "frame_done_callbacks", "pipeline_cache_save", "gi_update", "hw_set_display", "hw_target", "gi_room", "gi_movers", "gi_tex_refresh", "gi_tlas", "gi_lights", "gi_surface", "gi_run", "probes_update",
              "fogvol_update", "particles_update", "post_setup", "ubo_and_lights", "medium_texture", "photo_capture",
              "material_graph_poll", "shader_reload_poll"}
     check(parts and parts <= known | {"after"}, f"its parts are the presenter's named steps (unknown: {sorted(parts - known - {'after'})})")

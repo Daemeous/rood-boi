@@ -767,3 +767,8 @@ suites = ["menu_edges_smoke", "menu_edges_screens_smoke", "menu_open_slide_smoke
 [[rule]]
 paths = ["pc/tools/actor_materials.py", "pc/assets/materials/actor-materials.json", "pc/tests/actor_detail_smoke.py", "pc/tests/actor_standin.py", "pc/tests/actor_detail_game.py"]
 suites = ["material_catalog", "actor_detail_smoke", "material_detail_smoke"]
+
+# the file-check throttle material detail and the material catalog share (issue 28)
+[[rule]]
+paths = ["pc/src/files_due.h", "pc/src/material_detail.cpp"]
+suites = ["material_detail_smoke", "room_reload_flat_smoke"]

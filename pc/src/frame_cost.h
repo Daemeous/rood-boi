@@ -47,6 +47,7 @@ enum {
     PC_COUNT_DEBUG_PPM,  /* debug images written */
     PC_COUNT_PASSES,     /* Vulkan: rendering begun (each a render pass on the GPU) */
     PC_COUNT_BARRIERS,   /* Vulkan: full memory barriers recorded */
+    PC_COUNT_FILE_STATS, /* stat calls on data files watched for changes (material detail's) */
     PC_COUNTERS
 };
 
@@ -71,7 +72,8 @@ int pc_cost_json(char* out, int size, int reset, const char* extra);
  * ROOD_PERF_STALL_MS (default 12) or more prints `[perf] present image 31.2 ms: sync 0.1, lit_pass 0.3, queue_present 29.4`
  * with its parts of 0.2 ms or more and the rest unnamed, the first 300 of them. (The sections above name one call each and
  * the slow-frame lines add them across threads; this names the order inside one image, so a wait no section covers shows as
- * the part it follows.) With ROOD_PERF unset each call is a load and a branch. */
+ * the part it follows.) RPC perf also reports each part's mean ms an image since its last reset ("cpu_marks": the images and each
+ * part by name), which tests bound where a long image's line would not print. With ROOD_PERF unset each call is a load and a branch. */
 void pc_cost_marks_begin(void);
 void pc_cost_mark(const char* name);
 void pc_cost_marks_end(void);
