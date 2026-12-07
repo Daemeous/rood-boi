@@ -325,9 +325,9 @@ def suites(args, mode="egl"):
         Suite("nrd_smoke", [PY, str(TESTS / "nrd_smoke.py")], 300,
               note="NVIDIA NRD denoises the indirect light (Vulkan built with NRD)"),
         Suite("window_light_shadow_smoke", [PY, str(TESTS / "window_light_shadow_smoke.py")], 600,
-              note="the generated window lights (City Walls East, aperture model) light the floor and, with shadows on, change the "
-                   "crates' crop against shadows off (steps frames: a paused redraw is one frame)",
-              sources=[ROOT / "pc/src/lights.cpp", ROOT / "pc/src/window_pattern.h", ROOT / "pc/shaders/vulkan/window_pattern.glsl",
+              note="the shipped window lights (City Walls East, aperture model) brighten the floor, and shadow toggles change the crates' crop",
+              sources=[ROOT / "pc/assets/emissive/catalog.json", ROOT / "lighting/default/generated/zone28_room14.txt",
+                       ROOT / "pc/src/lights.cpp", ROOT / "pc/src/window_pattern.h", ROOT / "pc/shaders/vulkan/window_pattern.glsl",
                        ROOT / "pc/shaders/vulkan/rt_lights.glsl", ROOT / "pc/shaders/vulkan/rt_paths.glsl"]),
         Suite("gi_repeat_smoke", [PY, str(TESTS / "gi_repeat_smoke.py")], 300,
               note="a paused game redrawn many times keeps its path-traced picture (the GI target is bit-identical)"),

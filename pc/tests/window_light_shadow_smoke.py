@@ -6,15 +6,14 @@ windows, aperture model (pattern_mode 1), crates on the floor. The user layer ov
 lights by id ("light:gen.window_*"; the prefix is part of the id) and the picture is
 compared in two crops, floor and crates:
 
+  - shipped lighting against intensity 0: the floor pool is visibly brighter;
   - intensity 0 against intensity 20: the floor changes (the lights reach it);
   - shadows=1 against shadows=0 at intensity 20: the crates' crop changes beyond the
     frame-to-frame noise measured by two captures with identical settings.
 
 Each capture steps the game (run), it does not redraw: a paused game redrawn again and
 again is one frame (the path tracer's repeat skip, gi_repeat_smoke), so lights toggled
-under a paused redraw show hardly any change and say nothing. The shipped intensity of
-these lights (0.06) is not tested here: the test is that the machinery works when the
-lights are bright enough to see, not how bright the data makes them.
+under a paused redraw show hardly any change and say nothing.
 
 Run with ROOD_ARCH=64 ROOD_RENDERER=vulkan. Skipped (exit 77) otherwise."""
 import os
@@ -38,6 +37,7 @@ if os.environ.get("ROOD_RENDERER") != "vulkan" or os.environ.get("ROOD_ARCH") !=
 ZONE, ROOM = 28, 14
 STEP = 150
 FLOOR = (250, 560, 850, 900)  # x0 y0 x1 y1 of the 1280x960 picture (no HUD in either crop)
+FLOOR_POOL = (650, 690, 750, 740)  # the window stripe on the floor in front of the crates
 CRATES = (650, 100, 1250, 560)
 failures = []
 
@@ -76,16 +76,22 @@ def main():
         ids = [light["id"] for light in game.call("lights")["lights"] if "gen.window_" in light["id"]]
         check(len(ids) >= 4, f"the room's generated window lights are listed ({len(ids)})")
         layer = user / f"zone{ZONE:02d}_room{ROOM:02d}.txt"
-        for label, extra in (("off", "intensity=0"), ("lit", "intensity=20"), ("shadowed", "intensity=20 shadows=1"),
+        for label, extra in (("shipped", None), ("off", "intensity=0"), ("lit", "intensity=20"),
+                             ("shadowed", "intensity=20 shadows=1"),
                              ("unshadowed", "intensity=20 shadows=0"), ("lit_again", "intensity=20")):
-            layer.write_text("rood-lighting 2\n" + "".join(f"override {ident} {extra}\n" for ident in ids))
-            game.call("lights", action="reload")
+            if extra is not None:
+                layer.write_text("rood-lighting 2\n" + "".join(f"override {ident} {extra}\n" for ident in ids))
+                game.call("lights", action="reload")
             game.run(STEP)
             path = out / f"{label}.png"
             game.present_screenshot(path)
             images[label] = np.asarray(Image.open(path).convert("RGB"), dtype=float)
     finally:
         game.close()
+    x0, y0, x1, y1 = FLOOR_POOL
+    lift = (images["shipped"][y0:y1, x0:x1] - images["off"][y0:y1, x0:x1]) @ (0.2126, 0.7152, 0.0722)
+    # Vulkan captures measured about 0.5 levels at 0.06 intensity and 39 at 4.0.
+    check(lift.mean() >= 20.0, f"shipped windows lift the floor pool by {lift.mean():.2f} luma levels (need 20)")
     floor = changed(images["off"], images["lit"], FLOOR)
     floor_px = (FLOOR[2] - FLOOR[0]) * (FLOOR[3] - FLOOR[1])
     check(floor > floor_px // 10, f"window lights at intensity 20 against 0 change the floor: {floor} of {floor_px} pixels")

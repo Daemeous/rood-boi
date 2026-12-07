@@ -546,9 +546,9 @@
       "color": [0.842, 0.889, 1],
       "strength": 1.25,
       "light": 1,
-      "rect_light": { "intensity": 0.06, "radius": 1500, "offset": 2, "min_area": 512, "max_per_room": 16 },
+      "rect_light": { "intensity": 4.0, "radius": 1500, "offset": 2, "min_area": 512, "max_per_room": 16 },
       "review": "checked",
-      "note": "The actual recessed opening, not the stone jamb: a single texel stretched over the backing, made white by the game's bright vertex colors. RPC pick identifies polygon 26324 at the upper west slit. Palette, room and surface scope are essential for this common 1x1 key; all 20 matches in each of these four geometry-equivalent rooms are bright backings. Tint balances the sampled stone-colored texel to neutral daylight. Keep the 16 connected openings separate: wall merging puts their source centers behind solid stone. Low intensity avoids washing out the room; small decorative uses elsewhere are excluded."
+      "note": "The actual recessed opening, not the stone jamb: a single texel stretched over the backing, made white by the game's bright vertex colors. RPC pick identifies polygon 26324 at the upper west slit. Palette, room and surface scope are essential for this common 1x1 key; all 20 matches in each of these four geometry-equivalent rooms are bright backings. Tint balances the sampled stone-colored texel to neutral daylight. Keep the 16 connected openings separate: wall merging puts their source centers behind solid stone. The rect intensity keeps the floor pools and crate shadows visible. Small decorative uses elsewhere are excluded."
     }
   ]
 }
