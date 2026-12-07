@@ -9,6 +9,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
     vs_gte_view view;
     vs_gte_result projected;
     int screenPoints[10];
+    SVECTOR held[10]; /* the line's points without the jitter of the curve's samples, in the space `view` takes to the camera */
     int depths[10];
     CVECTOR color;
     int blendMode = (((u_int*)arg0)[1] >> 26) & 3;
@@ -57,6 +58,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
         controlPoints = &arg3->unk4[particleIndex * 4];
         projected = vs_gte_project(&view, controlPoints);
         screenPoints[0] = projected.sxy;
+        held[0] = controlPoints[0];
         depths[0] = projected.otz;
         for (segment = 1; segment < 8; ++segment) {
             vs_battle_splineInterpolate(controlPoints, controlPoints + 1,
@@ -65,10 +67,14 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
             projected = vs_gte_project(&view, &arg1->unk2C);
             screenPoints[segment] = projected.sxy;
             depths[segment] = projected.otz;
+            vs_battle_splineInterpolate(controlPoints, controlPoints + 1,
+                controlPoints + 2, controlPoints + 3, (segment * 0x600) - 0x1000, &held[segment]);
         }
         projected = vs_gte_project(&view, controlPoints + 3);
         screenPoints[segment] = projected.sxy;
         depths[segment] = projected.otz;
+        held[segment] = controlPoints[3];
+
         for (renderSegment = 0; renderSegment < 8; ++renderSegment) {
             depth = (depths[renderSegment] + depths[renderSegment + 1]) / 2;
             if (depth < 0x800 && vs_main_nearClip < depth) {
@@ -101,8 +107,10 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
                 endpoint = &screenPoints[renderSegment + endpointStep];
                 vs_effect_xy(prim, 1, *endpoint);
                 vs_effect_shorten_line(prim);
+                vs_effect_line(prim, &view, &held[renderSegment], screenPoints[renderSegment], &held[renderSegment + 1],
+                    screenPoints[renderSegment + 1]);
             }
         }
     }
-    vs_effect_stage_end();
+    vs_effect_stage_end_world(arg3);
 }

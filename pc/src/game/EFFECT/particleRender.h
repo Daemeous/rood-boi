@@ -15,6 +15,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
     vs_gte_result projected;
     pc_item quad;
     DVECTOR screenPoints[10];
+    SVECTOR held[10]; /* the ribbon's points without the jitter of the curve's samples, in the space `view` takes to the camera: what the ribbon's pixels are measured from */
     int depths[10];
     int angles[8];
     CVECTOR color;
@@ -76,6 +77,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
 
         controlPoints = &arg3->unk4[particleIndex * 4];
         projected = vs_gte_project(&view, controlPoints);
+        held[0] = controlPoints[0];
         screenPoints[0].vx = projected.sx;
         screenPoints[0].vy = projected.sy;
         depths[0] = projected.otz;
@@ -93,11 +95,14 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
                 controlPoints + 2, controlPoints + 3, curveSamples[segment] - 0x1000,
                 &arg1->unk2C);
             projected = vs_gte_project(&view, &arg1->unk2C);
+            vs_battle_splineInterpolate(controlPoints, controlPoints + 1,
+                controlPoints + 2, controlPoints + 3, segment * 0x600 - 0x1000, &held[segment]);
             screenPoints[segment].vx = projected.sx;
             screenPoints[segment].vy = projected.sy;
             depths[segment] = projected.otz;
         }
         projected = vs_gte_project(&view, controlPoints + 3);
+        held[segment] = controlPoints[3];
         screenPoints[segment].vx = projected.sx;
         screenPoints[segment].vy = projected.sy;
         depths[segment] = projected.otz;
@@ -171,6 +176,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
                 vs_effect_rgb(prim, 1, *(int*)&color);
                 vs_effect_rgb(prim, 2, *(int*)&color);
                 vs_effect_rgb(prim, 3, *(int*)&color);
+                vs_effect_ribbon(prim, &quad, &view, &held[segment], &held[segment + 1]);
             }
             vs_effect_advance(&quad, 0, 1);
             vs_effect_advance(&quad, 2, 3);
@@ -217,7 +223,8 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
             vs_effect_rgb(prim, 1, *(int*)&color);
             vs_effect_rgb(prim, 2, *(int*)&color);
             vs_effect_rgb(prim, 3, *(int*)&color);
+            vs_effect_ribbon(prim, &quad, &view, &held[segment], &held[segment + 1]);
         }
     }
-    vs_effect_stage_end();
+    vs_effect_stage_end_world(arg3);
 }

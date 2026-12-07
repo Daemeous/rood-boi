@@ -3,6 +3,8 @@
  * Each including module supplies its original function and state symbols.
  */
 #define TRAIL_SAMPLE_COUNT 5
+/* The sample `k` samples back from a trail's newest, in its ring. */
+#define TRAIL_SAMPLE(trail, k) (&(trail)->splineSamples[(((trail)->currentSplineSample - (k)) % TRAIL_SAMPLE_COUNT + TRAIL_SAMPLE_COUNT) % TRAIL_SAMPLE_COUNT])
 
 #include "common.h"
 #include "pc/src/game/EFFECT/trails.h"
@@ -586,6 +588,8 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
                     vs_effect_rgb_of(temp_a3, 1, &sp10, 1);
                     vs_effect_rgb_of(temp_a3, 2, &sp10, 0);
                     vs_effect_rgb_of(temp_a3, 3, &sp10, 1);
+                    vs_effect_ribbon(temp_a3, &sp10, &view, TRAIL_SAMPLE(temp_s1, j),
+                        TRAIL_SAMPLE(temp_s1, j + 1));
                 }
                 vs_effect_advance(&sp10, 0, 1);
                 vs_effect_advance(&sp10, 2, 3);
@@ -614,10 +618,12 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
                 vs_effect_rgb_of(temp_a3, 1, &sp10, 1);
                 vs_effect_rgb_of(temp_a3, 2, &sp10, 0);
                 vs_effect_rgb_of(temp_a3, 3, &sp10, 1);
+                vs_effect_ribbon(temp_a3, &sp10, &view, TRAIL_SAMPLE(temp_s1, j),
+                    TRAIL_SAMPLE(temp_s1, j + 1));
             }
         }
     }
-    vs_effect_stage_end();
+    vs_effect_stage_end_world(arg3);
 }
 
 int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
@@ -771,4 +777,5 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
 #undef VS_TRAIL_RENDER_FUNCTION
 #undef VS_TRAIL_DISPATCH_FUNCTION
 #undef VS_TRAIL_CORNER_STATE
+#undef TRAIL_SAMPLE
 #undef TRAIL_SAMPLE_COUNT

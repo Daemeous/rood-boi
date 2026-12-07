@@ -15,7 +15,7 @@ pub fn vs_actors_actorRootOffset(actor: ?*v.D_800F4538_t) callconv(.c) void {
     v.g.D_800F2458().scales[2] = 64;
 
     // 0x10001000 as one int covers unk2C and unk2E, both 0x1000 (little endian).
-    if (psx.fieldAt(c_int, &a.unk0.scaleX, 0).* == 0x10001000 and a.unk0.scaleZ == 4096) {
+    if (a.unk0.scaleX == 0x1000 and a.unk0.scaleY == 0x1000 and a.unk0.scaleZ == 4096) {
         scratch.offset.vx = psx.conv(i16, @as(c_int, psx.conv(i16, a.blendPose.turns[41].vx)) >> 1);
         scratch.offset.vy = psx.conv(i16, @as(c_int, psx.conv(i16, a.blendPose.turns[41].vy)) >> 1);
         scratch.offset.vz = psx.conv(i16, @as(c_int, psx.conv(i16, a.blendPose.turns[41].vz)) >> 1);

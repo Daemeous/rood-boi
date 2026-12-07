@@ -14,11 +14,22 @@ fn state() *v.vs_battle_ActionState {
 // type 0, value 4: actor 4, reserved 5, part 6, or a SVECTOR position), others[16] 0xD0, position 0xE0.
 const source_offset = 4;
 const targets_offset = 0x10;
-const target_size = 12;
 
-/// The byte offset of targets[k] (k < 0: the source); not bounded, as in the C.
-fn target(k: c_int) isize {
-    return if (k < 0) source_offset else targets_offset + @as(isize, k) * target_size;
+/// A request's source or target (12 bytes): `kind` 4 names an actor and a part of it, 5 a position in the world.
+const RequestTarget = extern struct {
+    kind: u16,
+    unused: u16,
+    value: extern union {
+        actor: extern struct { actor: u8, reserved: u8, part: i8, unused: u8, rest: u32 },
+        position: v.SVECTOR,
+    },
+};
+
+/// The request's targets[k] (k < 0: the source); not bounded, as in the C.
+fn target(request: *v.func_800CF0E8_t, k: c_int) *align(1) RequestTarget {
+    const bytes: [*]u8 = @ptrCast(request);
+    const at: isize = if (k < 0) source_offset else targets_offset + @as(isize, k) * @sizeOf(RequestTarget);
+    return @ptrCast(bytes + @as(usize, @intCast(at)));
 }
 
 /// orig: vs_battle_startActionPresentation (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
@@ -83,10 +94,11 @@ pub fn startCast() callconv(.c) void {
 
     request.effectId = psx.at(v.g.actions(), action.actionIndex).unk1;
     request.unk3 = 0; // otherCount
-    psx.byteAt(u16, &request, target(-1)).* = 4;
-    psx.byteAt(u8, &request, target(-1) + 4).* = action.primaryTarget.target.targetActor;
-    psx.byteAt(u8, &request, target(-1) + 5).* = 0;
-    psx.byteAt(i8, &request, target(-1) + 6).* = psx.conv(i8, c.func_800A152C(@as(c_int, action.primaryTarget.target.targetActor), 255, 2));
+    const source = target(&request, -1);
+    source.kind = 4;
+    source.value.actor.actor = action.primaryTarget.target.targetActor;
+    source.value.actor.reserved = 0;
+    source.value.actor.part = psx.conv(i8, c.func_800A152C(@as(c_int, action.primaryTarget.target.targetActor), 255, 2));
 
     var count: c_int = 0;
     var i: c_int = 0;
@@ -98,28 +110,30 @@ pub fn startCast() callconv(.c) void {
             var j: c_int = 0;
             while (j < count) : (j += 1) {
                 if (psx.at(&action.targets, j).unk40 == 0 and
-                    psx.byteAt(u8, &request, target(j) + 4).* == hit.target.targetActor)
+                    target(&request, j).value.actor.actor == hit.target.targetActor)
                 {
-                    psx.byteAt(i8, &request, target(j) + 6).* = 0;
+                    target(&request, j).value.actor.part = 0;
                     duplicate = true;
                 }
             }
             if (duplicate) continue;
-            psx.byteAt(u16, &request, target(count)).* = 4;
-            psx.byteAt(u8, &request, target(count) + 4).* = hit.target.targetActor;
-            psx.byteAt(u8, &request, target(count) + 5).* = 0;
-            psx.byteAt(i8, &request, target(count) + 6).* = psx.conv(i8, c.func_800A152C(@as(c_int, hit.target.targetActor), @as(c_int, hit.target.targetLimb), 2));
+            const slot = target(&request, count);
+            slot.kind = 4;
+            slot.value.actor.actor = hit.target.targetActor;
+            slot.value.actor.reserved = 0;
+            slot.value.actor.part = psx.conv(i8, c.func_800A152C(@as(c_int, hit.target.targetActor), @as(c_int, hit.target.targetLimb), 2));
             // Original bug: the limb tested is hit `count`'s, not hit `i`'s (the part is then set again either way).
             if (psx.at(&action.targets, count).target.targetLimb == -1) {
                 const limb = psx.getBits(psx.get(psx.at(v.g.vs_battle_actors(), hit.target.targetActor).*.?.stats).?, "unk36");
-                psx.byteAt(i8, &request, target(count) + 6).* = psx.conv(i8, c.func_800A152C(@as(c_int, hit.target.targetActor), @as(c_int, limb), 2));
+                slot.value.actor.part = psx.conv(i8, c.func_800A152C(@as(c_int, hit.target.targetActor), @as(c_int, limb), 2));
             } else {
-                psx.byteAt(i8, &request, target(count) + 6).* = psx.conv(i8, c.func_800A152C(@as(c_int, hit.target.targetActor), @as(c_int, hit.target.targetLimb), 2));
+                slot.value.actor.part = psx.conv(i8, c.func_800A152C(@as(c_int, hit.target.targetActor), @as(c_int, hit.target.targetLimb), 2));
             }
             count += 1; // at most unk4A (u16)
         } else {
-            psx.byteAt(u16, &request, target(count)).* = 5;
-            psx.byteAt(v.SVECTOR, &request, target(count) + 4).* = @as(*align(1) const v.SVECTOR, @ptrCast(&hit.target)).*;
+            const slot = target(&request, count);
+            slot.kind = 5;
+            slot.value.position = @as(*align(1) const v.SVECTOR, @ptrCast(&hit.target)).*;
             count += 1; // at most unk4A (u16)
         }
     }

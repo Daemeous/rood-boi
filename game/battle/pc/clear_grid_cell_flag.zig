@@ -1,4 +1,5 @@
 //! Navigation grid cell flags (D2: 7BDD4.s; oracle pc/src/actor_cleanup.c).
+const nav_grid = @import("../nav_grid.zig");
 const v = @import("views_actor_cleanup");
 
 /// orig: vs_battle_aiReleaseAiDestinationTile (pc/src/actor_cleanup.c)
@@ -6,7 +7,6 @@ const v = @import("views_actor_cleanup");
 /// row; nothing without a grid. The offset is 32-bit unsigned arithmetic.
 pub fn clearGridCellFlag(x: c_int, z: c_int) callconv(.c) void {
     if (v.g.D_800F58B8().*) |grid| {
-        const cell: *align(1) u16 = @ptrFromInt(@intFromPtr(grid) +% @as(usize, @as(c_uint, @bitCast(x)) *% 2 +% @as(c_uint, @bitCast(z)) *% 64));
-        cell.* &= 0xff7f;
+        nav_grid.cell(grid, x, z).* &= 0xff7f;
     }
 }

@@ -3,6 +3,7 @@ const ai = @import("views_71618");
 const c = @import("c_battle_movement");
 const v = @import("views_battle_movement");
 const psx = @import("common").psx;
+const words = @import("../actor_words.zig");
 const pad = @import("common").pad;
 
 /// orig: vs_battle_aiApproachActor (pc/src/battle_movement.c)
@@ -17,7 +18,7 @@ pub fn approachActor(state: *ai.vs_battle_aiState, id: c_int, distance: c_int, o
     if (cached == null) {
         result = id *% 4;
     } else {
-        const model: [*]u8 = @ptrCast(model_slot.?);
+        const model = words.body(model_slot.?);
         const busy: c_int = state.flags & 0x38;
         var group: c_int = 0;
         var grouped = false;
@@ -27,18 +28,18 @@ pub fn approachActor(state: *ai.vs_battle_aiState, id: c_int, distance: c_int, o
         }
         state.actorId = psx.conv(u8, id);
         state.range = distance;
-        if (busy == 0 and model[0xa] & 0x1f != 0) {
-            const tile = psx.byteAt(u32, model, 0x60).*;
+        if (busy == 0 and (psx.getBits(model, "unkA_0") != 0 or psx.getBits(model, "unkA_3") != 0)) {
+            const tile = words.lastTileWord(model);
             state.destination168.destination = tile;
             if (tile & 0xff00 != 0) {
                 group = @as(c_int, @intCast((tile & 0xff00) >> 8)) -% 2;
                 grouped = true;
             }
-        } else if ((@as(c_int, state.f29) | busy) != 0 and model[0xc] & 0xf != 0) {
-            group = @as(c_int, model[0xc] & 0xf) -% 2;
+        } else if ((@as(c_int, state.f29) | busy) != 0 and psx.getBits(model, "unkC_0") != 0) {
+            group = @as(c_int, psx.getBits(model, "unkC_0")) -% 2;
             grouped = true;
         } else {
-            state.destination168.destination = psx.byteAt(u32, model, 0x5c).*;
+            state.destination168.destination = words.tileWord(model);
         }
         if (grouped) {
             const waypoint = c.vs_field_movingPlatformTargetWaypoint(group);

@@ -3,6 +3,11 @@ const psx = @import("common").psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
+/// The loader's picture size: its width in the low byte of unk4 and its height (the row count) in the high.
+fn setSize(gim: *v.gim_t, width: c_int, height: c_int) void {
+    gim.unk4 = @bitCast([2]u8{ psx.conv(u8, width), psx.conv(u8, height) });
+}
+
 /// orig: vs_render_updateGimImageSet (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Runs one step of the GIM loader state machine on the loader at vs_render_gimLayers.
 pub fn vs_render_updateGimImageSet() callconv(.c) void {
@@ -28,8 +33,7 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
             width = count & 0xFF;
             j = count >> 8;
             count = width *% j +% 4;
-            psx.byteAt(u8, gim, 4).* = psx.conv(u8, width);
-            psx.byteAt(u8, gim, 5).* = psx.conv(u8, j);
+            setSize(gim, width, j);
             // The C copies up to count entries, past the end of imageTable.
             i = 0;
             while (i < count) : (i +%= 1) {
@@ -39,8 +43,7 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
             if (psx.at(data, 3).* != 0) {
                 width = @as(c_int, psx.at(data, count).*);
                 tiles = width >> 8;
-                psx.byteAt(u8, second, 4).* = psx.conv(u8, width);
-                psx.byteAt(u8, second, 5).* = psx.conv(u8, tiles);
+                setSize(second, width, tiles);
                 width = (width & 0xFF) *% tiles +% 4;
                 i = 0;
                 while (i < width) : (i +%= 1) {
@@ -51,8 +54,7 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
                 if (psx.at(data, 3).* == 2) {
                     width = @as(c_int, psx.at(data, count).*);
                     tiles = width >> 8;
-                    psx.byteAt(u8, third, 4).* = psx.conv(u8, width);
-                    psx.byteAt(u8, third, 5).* = psx.conv(u8, tiles);
+                    setSize(third, width, tiles);
                     width = (width & 0xFF) *% tiles +% 4;
                     i = 0;
                     while (i < width) : (i +%= 1) {

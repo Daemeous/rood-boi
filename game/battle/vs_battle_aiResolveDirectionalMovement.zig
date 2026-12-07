@@ -87,7 +87,7 @@ pub fn vs_battle_aiResolveDirectionalMovement(approach: ?*v.vs_battle_aiState, a
                         return;
                     }
                 }
-                const f0: Table4 = @ptrFromInt(@intFromPtr((psx.at(&table[0], mode).*).?));
+                const f0: Table4 = @ptrCast((psx.at(&table[0], mode).*).?);
                 if (f0(state, left, right, approachTest) == 0) {
                     c.vs_battle_aiRecoverMovement(@ptrCast(state));
                     return;
@@ -143,7 +143,7 @@ pub fn vs_battle_aiResolveDirectionalMovement(approach: ?*v.vs_battle_aiState, a
             }
         }
         if (action != 0) {
-            const f1: Table4 = @ptrFromInt(@intFromPtr((psx.at(&table[1], mode).*).?));
+            const f1: Table4 = @ptrCast((psx.at(&table[1], mode).*).?);
             if (f1(state, @as(c_int, state.heading), if (leftOpen != 0) 1 else -1, approachTest) == 0) {
                 c.vs_battle_aiRecoverMovement(@ptrCast(state));
                 return;
@@ -182,7 +182,7 @@ pub fn vs_battle_aiResolveDirectionalMovement(approach: ?*v.vs_battle_aiState, a
         c.vs_battle_aiRecoverMovement(@ptrCast(state));
         return;
     }
-    const f2: Table3 = @ptrFromInt(@intFromPtr((psx.at(&table[2], mode).*).?));
+    const f2: Table3 = @ptrCast((psx.at(&table[2], mode).*).?);
     if (f2(state, distance, approachTest) == 0) {
         c.vs_battle_aiRecoverMovement(@ptrCast(state));
         return;

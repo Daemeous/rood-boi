@@ -26,67 +26,64 @@ pub fn vs_actors_initializeActorAnimationPose(arg0: ?*anyopaque, arg1: ?*anyopaq
     const ret = c.vs_actors_findActorAnimationHeader(actor, @as(c_int, actor.animationId), &headerC);
     if (ret == null) return;
     const anim: *align(1) v.func_800AD494_t = @ptrCast(ret.?);
-    const dataBase: usize = @intFromPtr(ret.?) +% anim.dataOffset;
+    // The animation's key data: byte streams at offsets from dataOffset, as the header's words name them.
+    const animBytes: [*]align(1) u8 = @ptrCast(ret.?);
+    const keys: [*]align(1) u8 = animBytes + anim.dataOffset;
     var header: [*]align(1) c_ushort = @ptrCast(headerC);
 
     if (header[2] == 0) {
         pose.unk542 = 0xFFFF;
     } else {
-        var data: *align(1) u8 = @ptrFromInt(dataBase);
-        data = psx.byteAt(u8, data, @as(isize, header[2]));
-        var value: c_int = data.*;
+        var data: [*]align(1) u8 = keys + header[2];
+        var value: c_int = data[0];
         if (value == 0xFF) {
-            value = @as(c_int, psx.byteAt(u8, data, 1).*) +% 0xFF;
-            data = psx.byteAt(u8, data, 2);
+            value = @as(c_int, data[1]) +% 0xFF;
+            data += 2;
         } else {
-            data = psx.byteAt(u8, data, 1);
+            data += 1;
         }
         pose.unk542 = psx.conv(u16, value);
-        psx.put(&pose.unk544, data);
+        psx.put(&pose.unk544, &data[0]);
     }
     psx.setBits(pose, "holdingLastFrame", 0);
     psx.bitsAt(u8, &pose._bits_unk548_0, 0).* = actor.animationId;
 
     if (header[4] != 0) {
-        const data: *align(1) u8 = @ptrFromInt(dataBase +% psx.conv(u32, header[4]));
-        c.vs_actors_decodeInitialPoseVector(psx.cptr(c.SVECTOR, &pose.scaleKeys[41]), @ptrCast(data), 0xFF);
+        c.vs_actors_decodeInitialPoseVector(psx.cptr(c.SVECTOR, &pose.scaleKeys[41]), @ptrCast(keys + header[4]), 0xFF);
     }
 
-    const frame: c_int = psx.byteAt(u8, header, 2).*;
+    // The header's frame byte (the high byte of its second word) and its flags byte (the next one).
+    const frame: c_int = @as([*]align(1) u8, @ptrCast(header))[2];
     if (frame != 0xFF) {
         const stride: c_int = (@as(c_int, actor.unk0.nBones) *% 4 +% 10) *% frame +% 8;
-        header = @ptrCast(psx.byteAt(c_ushort, anim, @as(isize, stride)));
+        header = @ptrCast(animBytes + @as(usize, @intCast(stride)));
     }
+    const headerBytes: [*]align(1) u8 = @ptrCast(header);
 
-    {
-        const data: *align(1) u8 = @ptrFromInt(dataBase +% psx.conv(u32, header[3]));
-        c.vs_actors_decodeInitialPoseVector(psx.cptr(c.SVECTOR, &pose.turns[41]), @ptrCast(data), frame);
-    }
+    c.vs_actors_decodeInitialPoseVector(psx.cptr(c.SVECTOR, &pose.turns[41]), @ptrCast(keys + header[3]), frame);
 
     var i: c_int = 0;
     while (i < actor.unk0.nBones) : (i +%= 1) {
-        const data: *align(1) u8 = @ptrFromInt(dataBase +% psx.conv(u32, header[@as(usize, @intCast(5 +% i))]));
-        c.vs_actors_decodeInitialPoseVector(psx.cptr(c.SVECTOR, psx.at(&pose.turns, i)), @ptrCast(data), frame);
+        c.vs_actors_decodeInitialPoseVector(psx.cptr(c.SVECTOR, psx.at(&pose.turns, i)), @ptrCast(keys + header[@as(usize, @intCast(5 +% i))]), frame);
     }
 
-    if ((psx.byteAt(u8, header, 3).* & 1) != 0) {
+    if ((headerBytes[3] & 1) != 0) {
         i = 0;
         while (i < actor.unk0.nBones) : (i +%= 1) {
             const hi: usize = @intCast(@as(c_int, actor.unk0.nBones) +% i +% 5);
-            var data: *align(1) u8 = @ptrFromInt(dataBase +% psx.conv(u32, header[hi]));
+            const data: [*]align(1) u8 = keys + header[hi];
             const sv = psx.at(&pose.scaleKeys, i);
-            if (data.* == 0xFE and psx.byteAt(u8, data, 1).* == 1) {
-                data = psx.byteAt(u8, data, 2);
-                c.vs_actors_decodeInitialPoseVector(psx.cptr(c.SVECTOR, sv), @ptrCast(data), frame);
+            if (data[0] == 0xFE and data[1] == 1) {
+                c.vs_actors_decodeInitialPoseVector(psx.cptr(c.SVECTOR, sv), @ptrCast(data + 2), frame);
                 sv.pad = 0;
                 sv.vx >>= 1;
                 sv.vy >>= 1;
                 sv.vz >>= 1;
                 if (frame == 0xFF) sv.pad = 8;
             } else {
-                sv.vx = data.*;
-                sv.vy = psx.byteAt(u8, data, 1).*;
-                sv.vz = psx.byteAt(u8, data, 2).*;
+                sv.vx = data[0];
+                sv.vy = data[1];
+                sv.vz = data[2];
                 sv.pad = 0;
                 if (frame == 0xFF) sv.pad = 3;
             }

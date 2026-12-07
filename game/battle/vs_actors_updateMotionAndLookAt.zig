@@ -54,7 +54,7 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
     const a = actor.?;
     const body = &a.unk0;
 
-    if (psx.fieldAt(c_int, &body.scaleX, 0).* == 0x10001000 and body.scaleZ == 4096) {
+    if (body.scaleX == 0x1000 and body.scaleY == 0x1000 and body.scaleZ == 4096) {
         scratch.offset.vx = @as(i16, @bitCast(a.blendPose.turns[41].vx)) >> 1;
         scratch.offset.vy = @as(i16, @bitCast(a.blendPose.turns[41].vy)) >> 1;
         scratch.offset.vz = @as(i16, @bitCast(a.blendPose.turns[41].vz)) >> 1;
@@ -126,10 +126,16 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
     }
     c.vs_actors_transformRootOffset(@ptrCast(a));
     if (word8(a) & 0x3F0000 == 0) {
-        psx.fieldAt(c_int, &body.lastTouchedTileX, 0).* = psx.fieldAt(c_int, &body.currentTileX, 0).*;
-        psx.fieldAt([2]c_int, &body.unk4C, 0).* = psx.fieldAt([2]c_int, &body.position, 0).*;
+        // The tile the actor stands on is remembered as the last touched one; its position (x, y, z and the pad) is saved in unk4C..unk52.
+        body.lastTouchedTileX = body.currentTileX;
+        body.unk61 = body.unk5D;
+        body.lastTouchedTileZ = body.currentTileZ;
+        body.unk63 = body.unk5F;
+        body.unk4C = @bitCast([2]i16{ body.position.vx, body.position.vy });
+        body.unk50 = body.position.vz;
+        body.unk52 = body.position.pad;
         if (psx.getBits(body, "unkC_0") == 0) {
-            a.unk1868 = psx.fieldAt(c_int, &body.currentTileX, 0).*;
+            a.unk1868 = @bitCast([4]u8{ body.currentTileX, body.unk5D, body.currentTileZ, body.unk5F });
         }
         body.unk52 = body.facing;
     }
@@ -198,7 +204,7 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
         yaw = wrapClamp(yaw);
         pitch = wrapClamp(pitch);
         apply(a, scratch, yaw, pitch);
-    } else if (psx.fieldAt(c_int, &body.unk14, 0).* != 0) {
+    } else if ((body.unk14 != 0 or body.unk16 != 0)) {
         apply(a, scratch, 0, 0);
     } else {
         scratch.angleX = 0;

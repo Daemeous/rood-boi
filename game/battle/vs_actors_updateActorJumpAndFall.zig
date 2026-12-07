@@ -209,14 +209,15 @@ fn airborne(arg0: c_int, actor: *Actor, profile: c_int, state: c_int) void {
             return;
         }
     }
-    psx.fieldAt(i16, &actor.unk6EE, 0).* = 0;
+    actor.unk6EE = 0;
+    actor.unk6EF = 0;
     psx.setBits(&actor.unk0, "unkC_0", @truncate(@as(u8, @truncate(@as(c_uint, @bitCast(v.g.D_800F49F4().*))))));
     actor.unk0.unk5D = psx.conv(u8, v.g.D_800F49F4().*);
     psx.setBits(actor, "unk5AC_28", @truncate(v.g.vs_actors_supportingGimmickIndex().*));
     vel.vy = psx.conv(i16, y -% pos.vy);
     common.object.flags8(actor).* = (common.object.flags8(actor).* & ~@as(c_uint, 0x70000)) | 0x40000;
     c.vs_actors_setActorTranslation(arg0, @ptrCast(vel), 0);
-    var floor: c_int = @as(c_int, pos.vy) -% psx.fieldAt(i16, &actor.unk0.unk4C, 2).*;
+    var floor: c_int = @as(c_int, pos.vy) -% @as([2]i16, @bitCast(actor.unk0.unk4C))[1];
     floor = @divTrunc(floor, 64);
     actor.unk0.unk11 = 0;
     if (y < 3000) {

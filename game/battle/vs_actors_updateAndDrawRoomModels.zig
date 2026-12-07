@@ -161,8 +161,8 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
     const weapons = v.g.vs_battle_wepModels();
     while (true) {
         if (psx.at(weapons, i).*) |weapon| {
-            if (psx.byteAt(c_uint, weapon, 8).* & 0x10 != 0 and weapon.unkD != 0) {
-                if (psx.at(entries, @as(u8, @truncate(psx.byteAt(c_uint, weapon, 8).*)) & 0xF).*) |actor| {
+            if (psx.getBits(weapon, "unk8_4") != 0 and weapon.unkD != 0) {
+                if (psx.at(entries, psx.getBits(weapon, "actorId")).*) |actor| {
                     const flags = common.object.flags8(actor).*;
                     if (flags & 1 == 0 and flags & 2 != 0 and flags & 0x1000 == 0) {
                         if (actor.unk0.slot == 0) common.analog.poseWeapon(weapon, actor);
@@ -185,14 +185,14 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
                     const tick = v.g.vs_gametime_tickspeed().*;
                     c.vs_field_updateGimmickMotion(@ptrCast(object), (tick +% @as(c_int, @bitCast(@as(c_uint, @bitCast(tick)) >> 31))) >> 1);
                 }
-                const packedPosition = psx.fieldAt(c_int, &object.unk1C, 0).*;
                 const offset = objectOffset();
                 offset.vz = object.unk20;
                 const modelHeight: c_uint = @bitCast(psx.byteAt(c_int, psx.get(object.unk68).?, 0x50).*);
-                psx.byteAt(c_int, offset, 0).* = packedPosition;
+                offset.vx = object.unk1C;
+                offset.vy = object.unk1E;
                 offset.vy = psx.conv(i16, @as(c_int, @as(u16, @bitCast(offset.vy))) +% @divTrunc(@as(c_int, @bitCast(modelHeight)), 2));
                 if (object.unk64.unk0 != 0) c.vs_actors_updatePalettePulse(null, @ptrCast(object), 0);
-                if (psx.fieldAt(c_uint, &object._bits_unk8_0, 0).* & 0xF00 != 0) c.vs_actors_updateActorAppearanceTransition(@ptrCast(object));
+                if (psx.getBits(object, "unk9_0") != 0) c.vs_actors_updateActorAppearanceTransition(@ptrCast(object));
                 c.vs_actors_placeGimmick(@ptrCast(object), @ptrCast(camera));
             }
         }

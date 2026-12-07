@@ -266,14 +266,20 @@ static mesh_vertex* mesh_vertices(const render_polygon* polygons, int count, con
     for (int i = 0; i < count; i++) {
         const render_polygon* p = &polygons[i];
         float n[3] = { p->normal[0], p->normal[1], p->normal[2] };
-        int sprite = (p->flags & RENDER_POLY_SPRITE) != 0;
-        if (!sprite && n[0] == 0 && n[1] == 0 && n[2] == 0)
+        int sprite = (p->flags & RENDER_POLY_SPRITE) != 0, ribbon = (p->flags & RENDER_POLY_RIBBON) != 0;
+        if (!sprite && !ribbon && n[0] == 0 && n[1] == 0 && n[2] == 0)
             face_normal(p, n);
         for (int k = 0; k < 4; k++) {
             int s = (p->flags & RENDER_POLY_QUAD) || k < 3 ? k : 2;
             mesh_vertex* v = &vertices[i * 4 + k];
             memcpy(v->position, p->position[sprite ? 0 : s], sizeof v->position);
             memcpy(v->normal, (p->flags & RENDER_POLY_SMOOTH) && !sprite ? p->vnormal[s] : n, sizeof n);
+            if (ribbon) {
+                /* The vertex's screen offset (sixteenths of a pixel), in place of the normal; no depth to scale from. */
+                v->normal[0] = p->offset[s][0] / 16.0f;
+                v->normal[1] = p->offset[s][1] / 16.0f;
+                v->normal[2] = 0;
+            }
             if (sprite) {
                 /* The vertex's screen offset and the depth it was measured
                  * at, in place of the normal (sprites face the camera). */
@@ -1379,7 +1385,7 @@ int render_mesh_dump(render_mesh mesh, const char* path)
         int v = 0;
         for (int i = 0; i < slot->polygons; i++) {
             const render_polygon* p = &slot->cpu[i];
-            if (p->flags & RENDER_POLY_SPRITE)
+            if (p->flags & (RENDER_POLY_SPRITE | RENDER_POLY_RIBBON))
                 continue;
             int quad = (p->flags & RENDER_POLY_QUAD) != 0;
             for (int t = 0; t < (quad ? 2 : 1); t++) {
@@ -1438,7 +1444,7 @@ static int mesh_triangles(render_mesh mesh, render_posed_triangle* out, int max,
     int n = 0;
     for (int i = 0; i < slot->polygons && n < max; i++) {
         const render_polygon* p = &slot->cpu[i];
-        if ((p->flags & RENDER_POLY_SPRITE) || (!bind && !(p->code & 4)))
+        if ((p->flags & (RENDER_POLY_SPRITE | RENDER_POLY_RIBBON)) || (!bind && !(p->code & 4)))
             continue;
         int quad = (p->flags & RENDER_POLY_QUAD) != 0;
         for (int t = 0; t < (quad ? 2 : 1) && n < max; t++, n++) {
@@ -1557,23 +1563,10 @@ static unsigned effective_clut(const list_instance* in, const render_polygon* po
 {
     return in->override & RENDER_OVERRIDE_TEXTURE ? (in->clut + poly->clut) & 0xffffu : poly->clut;
 }
-/* A sprite's corners in world space: as the geometry shader places them
- * (facing the list's camera at the centre's depth), back through the camera. */
-static int sprite_corners(const draw_list* list, const render_polygon* poly, const render_transform* x,
-    float world[4][3])
+/* The inverse of the list's camera rotation (0: it has none). */
+static int camera_inverse(const render_camera* cam, double inv[3][3])
 {
-    const render_camera* cam = &list->camera;
-    float c[3], view[3];
-    for (int k = 0; k < 3; k++)
-        c[k] = x->rotation[k][0] * poly->position[0][0] + x->rotation[k][1] * poly->position[0][1]
-             + x->rotation[k][2] * poly->position[0][2] + x->translation[k];
-    for (int a = 0; a < 3; a++)
-        view[a] = cam->rotation[a][0] * c[0] + cam->rotation[a][1] * c[1] + cam->rotation[a][2] * c[2]
-                + cam->translation[a];
-    float z = floorf(view[2]);
-    if (z < 1.0f || cam->h <= 0)
-        return 0;
-    double r[3][3], inv[3][3];
+    double r[3][3];
     for (int a = 0; a < 3; a++)
         for (int b = 0; b < 3; b++)
             r[a][b] = cam->rotation[a][b];
@@ -1586,18 +1579,68 @@ static int sprite_corners(const draw_list* list, const render_polygon* poly, con
             int a1 = (b + 1) % 3, a2 = (b + 2) % 3, b1 = (a + 1) % 3, b2 = (a + 2) % 3;
             inv[a][b] = (r[a1][b1] * r[a2][b2] - r[a1][b2] * r[a2][b1]) / det;
         }
+    return 1;
+}
+
+/* The point of the world `c` projects to, moved on the screen by (dx, dy) pixels (scaled by `k`), at its depth, in the world: as the geometry shader
+ * places a sprite's or a ribbon's corner (facing the list's camera). 0: behind the camera. */
+static int screen_offset_corner(const render_camera* cam, const double inv[3][3], const float c[3], float dx, float dy, float k, float world[3])
+{
+    float view[3];
+    for (int a = 0; a < 3; a++)
+        view[a] = cam->rotation[a][0] * c[0] + cam->rotation[a][1] * c[1] + cam->rotation[a][2] * c[2] + cam->translation[a];
+    float z = floorf(view[2]);
+    if (z < 1.0f || cam->h <= 0)
+        return 0;
     float hx = cam->h * pc_view_k(cam->widescreen);
-    float k = poly->offset_depth ? (float)poly->offset_depth / z : 1.0f;
     float sx = floorf(hx * floorf(view[0]) / z), sy = floorf(cam->h * floorf(view[1]) / z);
+    float q[3] = { (sx + dx * k * (hx / cam->h)) * z / hx, (sy + dy * k) * z / cam->h, z };
+    for (int a = 0; a < 3; a++) {
+        double sum = 0;
+        for (int b = 0; b < 3; b++)
+            sum += inv[a][b] * (q[b] - cam->translation[b]);
+        world[a] = (float)sum;
+    }
+    return 1;
+}
+
+static void posed_point(const render_transform* x, const float position[3], float out[3])
+{
+    for (int k = 0; k < 3; k++)
+        out[k] = x->rotation[k][0] * position[0] + x->rotation[k][1] * position[1] + x->rotation[k][2] * position[2] + x->translation[k];
+}
+
+/* A sprite's corners in world space: as the geometry shader places them
+ * (facing the list's camera at the centre's depth), back through the camera. */
+static int sprite_corners(const draw_list* list, const render_polygon* poly, const render_transform* x,
+    float world[4][3])
+{
+    const render_camera* cam = &list->camera;
+    double inv[3][3];
+    float c[3], view_z;
+    posed_point(x, poly->position[0], c);
+    view_z = floorf(cam->rotation[2][0] * c[0] + cam->rotation[2][1] * c[1] + cam->rotation[2][2] * c[2] + cam->translation[2]);
+    if (view_z < 1.0f || !camera_inverse(cam, inv))
+        return 0;
+    float k = poly->offset_depth ? (float)poly->offset_depth / view_z : 1.0f;
+    for (int v = 0; v < 4; v++)
+        if (!screen_offset_corner(cam, inv, c, poly->offset[v][0], poly->offset[v][1], k, world[v]))
+            return 0;
+    return 1;
+}
+
+/* A ribbon's corners in world space: each at its own point's depth, the game's pixels from its projection. */
+static int ribbon_corners(const draw_list* list, const render_polygon* poly, const render_transform* palette, int bones, float world[4][3])
+{
+    const render_camera* cam = &list->camera;
+    double inv[3][3];
+    if (!camera_inverse(cam, inv))
+        return 0;
     for (int v = 0; v < 4; v++) {
-        float q[3] = { (sx + poly->offset[v][0] * k * (hx / cam->h)) * z / hx, (sy + poly->offset[v][1] * k) * z / cam->h,
-            z };
-        for (int a = 0; a < 3; a++) {
-            double sum = 0;
-            for (int b = 0; b < 3; b++)
-                sum += inv[a][b] * (q[b] - cam->translation[b]);
-            world[v][a] = (float)sum;
-        }
+        float c[3];
+        posed_point(&palette[poly->bone[v] < bones ? poly->bone[v] : 0], poly->position[v], c);
+        if (!screen_offset_corner(cam, inv, c, poly->offset[v][0] / 16.0f, poly->offset[v][1] / 16.0f, 1.0f, world[v]))
+            return 0;
     }
     return 1;
 }
@@ -1632,7 +1675,10 @@ static int emit_triangles(uint32_t id, int translucent, int (*keep)(void*, uint3
                 continue;
             float world[4][3];
             int count = poly->flags & RENDER_POLY_QUAD ? 4 : 3;
-            if (poly->flags & RENDER_POLY_SPRITE) {
+            if (poly->flags & RENDER_POLY_RIBBON) {
+                if (!ribbon_corners(list, poly, palette, in->bones, world))
+                    continue;
+            } else if (poly->flags & RENDER_POLY_SPRITE) {
                 if (!sprite_corners(list, poly, &palette[poly->bone[0] < in->bones ? poly->bone[0] : 0], world))
                     continue;
                 count = 4;
@@ -1841,7 +1887,7 @@ void render_vertex_trace_present(unsigned vsync, float t, const uint32_t* ids, i
             int step = slot->polygons / 24 + 1;
             for (int pi = 0; pi < slot->polygons; pi += step) {
                 const render_polygon* p = &slot->cpu[pi];
-                if (p->flags & RENDER_POLY_SPRITE)
+                if (p->flags & (RENDER_POLY_SPRITE | RENDER_POLY_RIBBON))
                     continue;
                 for (int c = 0; c < 1; c++) {
                     float w[3], v[3], f[3], a[2], b[2];

@@ -89,7 +89,7 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
     );
     v.g.vs_actors_skeletonPose()[0] = scratch.matrix;
     @as(*v.MATRIX, @ptrCast(&obj.unk6C[0])).* = scratch.matrix;
-    if (psx.fieldAt(c_int, &obj.unk2C, 0).* != 0x400040 or obj.unk30 != 64) {
+    if (obj.unk2C != 0x40 or obj.unk2E != 0x40 or obj.unk30 != 64) {
         scratch.scale.vx = obj.unk2C;
         scratch.scale.vy = obj.unk2E;
         scratch.scale.vz = obj.unk30;

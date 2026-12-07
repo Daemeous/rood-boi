@@ -4,28 +4,21 @@ const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
 const v = @import("views_40564");
+const extent = @import("actor_extent.zig");
 
 /// orig: vs_field_canActorSeparateFromOverlaps (pc/src/game/BATTLE/BATTLE.PRG/40564.c)
 /// Returns 1 when moving the actor by `motion` brings it no closer to any overlapping actor, else 0; marks the actors that overlap in the scratchpad.
 pub fn vs_field_canActorSeparateFromOverlaps(actor: ?*v.D_800F4538_t, motion: ?*v.SVECTOR) callconv(.c) c_int {
     const a = actor.?;
-    // scratchpad exclusion bytes: one `excluded` byte per slot i at 0x1F8003BC + i + 4
-    const scratch: usize = @intFromPtr(pad.collision([4]u8));
-
-    var k: c_int = 16;
-    var clear: usize = scratch + 16;
-    while (k >= 0) : ({
-        k -%= 1;
-        clear -%= 1;
-    }) {
-        @as(*align(1) v.actorCollisionExclusion, @ptrFromInt(clear)).excluded = 0;
-    }
+    // scratchpad exclusion bytes: one `excluded` byte per slot i, 0 to 16
+    const excluded: [*]u8 = @ptrCast(&pad.collision(v.actorCollisionExclusion).excluded);
+    @memset(excluded[0..17], 0);
 
     const flags: c_uint = psx.bitsAt(c_uint, &a._bits_unk5AC_0, 0).*;
     if ((flags & 0x800) != 0) return psx.conv(c_int, flags & 0x800);
 
-    const radius: c_int = psx.fieldAt(u16, &a.unk640, 0).*;
-    var minY: c_int = @as(c_int, a.unk0.position.vy) -% @as(c_int, psx.fieldAt(u16, &a.unk640, 2).*);
+    const radius: c_int = extent.of(a).radius;
+    var minY: c_int = @as(c_int, a.unk0.position.vy) -% @as(c_int, extent.of(a).height);
     const minX: c_int = @as(c_int, a.unk0.position.vx) -% radius;
     const maxX: c_int = @as(c_int, a.unk0.position.vx) +% radius;
     const minZ: c_int = @as(c_int, a.unk0.position.vz) -% radius;
@@ -43,7 +36,7 @@ pub fn vs_field_canActorSeparateFromOverlaps(actor: ?*v.D_800F4538_t, motion: ?*
         if (other.unk0.unk13 == 0xFC) continue;
         if ((otherFlags & 0xF000000) == 0x2000000) continue;
 
-        const otherRadius: c_int = psx.fieldAt(u16, &other.unk640, 0).*;
+        const otherRadius: c_int = extent.of(other).radius;
         const ox: c_int = other.unk0.position.vx;
         const oy: c_int = other.unk0.position.vy;
         const oz: c_int = other.unk0.position.vz;
@@ -52,9 +45,9 @@ pub fn vs_field_canActorSeparateFromOverlaps(actor: ?*v.D_800F4538_t, motion: ?*
         if (oz +% otherRadius < minZ) continue;
         if (maxZ < oz -% otherRadius) continue;
         if (oy < minY) continue;
-        if (@as(c_int, a.unk0.position.vy) < oy -% @as(c_int, psx.fieldAt(u16, &other.unk640, 2).*)) continue;
+        if (@as(c_int, a.unk0.position.vy) < oy -% @as(c_int, extent.of(other).height)) continue;
 
-        @as(*align(1) v.actorCollisionExclusion, @ptrFromInt(scratch + @as(usize, @intCast(i)))).excluded = 1;
+        excluded[@intCast(i)] = 1;
 
         const otherX: i16 = other.unk0.position.vx;
         const actorX: i16 = a.unk0.position.vx;

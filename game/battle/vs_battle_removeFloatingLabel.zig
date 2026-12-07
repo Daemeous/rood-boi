@@ -9,8 +9,11 @@ const c = @import("c_2842C");
 // argument addresses show.
 const elem_size = 24;
 
-/// Byte pointer to the table's base, read from the global each time as the C does.
-inline fn entries() [*]u8 {
+/// A floating label's entry, which this code only moves and clears.
+const Label = extern struct { raw: [elem_size]u8 };
+
+/// The table's entries, from its base read from the global each time as the C does.
+inline fn entries() [*]Label {
     return @ptrCast(v.g.vs_battle_floatingLabels().*.?);
 }
 
@@ -24,13 +27,13 @@ pub fn vs_battle_removeFloatingLabel(arg0: c_int) callconv(.c) void {
         var i: c_int = arg0;
         while (i < @as(c_int, v.g.vs_battle_floatingLabelCount().*)) : (i +%= 1) {
             const base = entries();
-            const dst = psx.byteAt(u8, base, @as(isize, i) * elem_size);
-            const src = psx.byteAt(u8, base, @as(isize, i +% 1) * elem_size);
-            c.vs_main_memcpy(dst, src, @as(c_uint, elem_size));
+            const dst = &base[@as(usize, @bitCast(@as(isize, i)))];
+            const src = &base[@as(usize, @bitCast(@as(isize, i +% 1)))];
+            c.vs_main_memcpy(&dst.raw, &src.raw, @as(c_uint, elem_size));
         }
     }
 
     const base = entries();
-    const last = psx.byteAt(u8, base, @as(isize, v.g.vs_battle_floatingLabelCount().*) * elem_size);
-    c.vs_main_bzero(last, @as(c_int, elem_size));
+    const last = &base[@as(usize, @bitCast(@as(isize, v.g.vs_battle_floatingLabelCount().*)))];
+    c.vs_main_bzero(&last.raw, @as(c_int, elem_size));
 }

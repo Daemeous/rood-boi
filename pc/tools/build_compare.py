@@ -426,7 +426,9 @@ ENEMY_ROOMS = ("56,22;24,1;48,25;48,18;52,5;29,0;40,24;50,14;55,1;22,0;24,0;24,4
 ENEMY_SKIPS = {147: "an enemy of zone 13 room 9 casting it reads a sector far past the disc's end (the effect's file is named by data that room lacks): the disc read fails"}  # action id -> why the enemies lane leaves it out
 SCHOOLS = (("warlock", 18), ("shaman", 6), ("sorcerer", 18), ("enchanter", 8))
 SAMPLE = int(os.environ.get("ROOD_CAST_SAMPLE", 6))  # vsyncs between display hashes in an action (to narrow a difference: 1)
-CAST_ONLY = [int(i) for i in os.environ.get("ROOD_CAST_ONLY", "").split(",") if i]  # --casts: only these spell ids
+CAST_EXTRA = [int(i) for i in os.environ.get("ROOD_CAST_EXTRA", "").split(",") if i]  # --casts enemies: action ids the first enemy of each room is also made to start (abilities no enemy has: the effects the game plays from scripts, or never)
+DRIVE_ONLY = [int(i) for i in os.environ.get("ROOD_DRIVE_ONLY", "").split(",") if i]  # --casts drive: only these action ids driven (the menus' casts that capture the states are all made)
+CAST_ONLY = [int(i) for i in os.environ.get("ROOD_CAST_ONLY", "").split(",") if i]  # --casts: only these spell ids (the enemies lane: these action ids)
 
 
 def play_casts(binary, card, out, kinds, limit):
@@ -450,7 +452,7 @@ def play_casts(binary, card, out, kinds, limit):
     if os.environ.get("BUILD_COMPARE_ASPECT") == "16:9":  # (the casts in the widescreen picture: a wide window and the setting on)
         env |= {"ROOD_WINDOW": "1280x720", "ROOD_WIDESCREEN": "1"}
     os.environ.pop("ROOD_SETTINGS", None)
-    (out / "settings.cfg").write_text("shader_reload 0\n")  # (the shaders as built: no reload from the worktree)
+    (out / "settings.cfg").write_text("shader_reload 0\n" + os.environ.get("BUILD_COMPARE_SETTINGS", ""))  # (the shaders as built: no reload from the worktree)
     env["ROOD_SETTINGS"] = str(out / "settings.cfg")
     card_copy = out / "card1.mcd"
     card_copy.write_bytes(pathlib.Path(card).read_bytes())
@@ -535,15 +537,18 @@ def play_casts(binary, card, out, kinds, limit):
         reply = g.call("action", id=action_id) if actor is None else g.call("action", id=action_id, actor=actor)
         if not reply["accepted"]:
             print(f"build_compare: action {action_id} not started: no captured state", file=sys.stderr)
+            self.why[what] = "no captured state"
             return None
         for _ in range(60):
             g.run(2)
             if g.call("action")["started"] > before:
                 return self.watch(what)
         print(f"build_compare: action {action_id} not started: the game was not free to act", file=sys.stderr)
+        self.why[what] = "the game was not free to act"
         return None
 
     Cast.drive = drive
+    Cast.why = {}  # (an action's name: why it was not started, for the result)
     r = Cast("casts", snap, card_copy, env, out, socket, fast=True)
     g = r.g
     actions, sites, peak, states = {}, [], 0, {}
@@ -576,8 +581,11 @@ def play_casts(binary, card, out, kinds, limit):
                 stats = f"vs_battle_actors[{slot}]->stats"
                 if g.value(f"vs_battle_actors[{slot}]") and g.value(stats):
                     todo += [(slot, i) for i in sorted({g.value(f"{stats}.armor[{k // 4}][{k % 4}].id") for k in range(24)}) if 0 < i < 256]
+            first_enemy = next((slot for slot, _ in todo if slot), None)
+            if first_enemy:
+                todo += [(first_enemy, i) for i in CAST_EXTRA]
             for slot, action_id in todo:
-                if name0(action_id) in (0xE7, 0) or action_id in by_actor or action_id in ENEMY_SKIPS or (limit and count >= limit):
+                if (name0(action_id) in (0xE7, 0) and action_id not in CAST_EXTRA) or action_id in by_actor or action_id in ENEMY_SKIPS or (CAST_ONLY and action_id not in CAST_ONLY) or (limit and count >= limit):
                     continue
                 by_actor.add(action_id)  # (one actor's run of an action: the effect is the same for any other)
                 g.rewind()
@@ -704,6 +712,8 @@ def play_casts(binary, card, out, kinds, limit):
             for action_id in range(int(os.environ.get("BUILD_COMPARE_FROM", "0")), 256):
                 if limit and count >= limit:
                     break
+                if DRIVE_ONLY and action_id not in DRIVE_ONLY:
+                    continue
                 if action_id in crashers:
                     skipped[action_id] = crashers[action_id]
                     continue
@@ -771,7 +781,7 @@ def play_casts(binary, card, out, kinds, limit):
         for log in out.glob("*.log"):
             (pathlib.Path(keep) / f"{os.getpid()}-{log.name}").write_bytes(log.read_bytes())
     tripwire(out)
-    print("RESULT" + json.dumps({"actions": actions, "states": states, "sites": sites, "peak": peak}))
+    print("RESULT" + json.dumps({"actions": actions, "states": states, "sites": sites, "peak": peak, "why": Cast.why}))
 
 
 MENU_SAMPLE = 10  # vsyncs between display hashes in a menu route
@@ -1528,7 +1538,7 @@ def run_casts(binary, args):
             shutil.rmtree(keep, ignore_errors=True)
             os.makedirs(keep)
         done = subprocess.run([sys.executable, __file__, "--play-casts", binary, "--casts", args.casts, "--cast-limit",
-                               str(args.cast_limit), "--card", args.card, "--out", out], capture_output=True, text=True)
+                               str(args.cast_limit), "--card", args.card, "--out", out], stdout=subprocess.PIPE, stderr=None if os.environ.get("BUILD_COMPARE_STDERR") else subprocess.PIPE, text=True)  # (BUILD_COMPARE_STDERR: the driver's own messages, what it drives and what it refuses, as they come)
         tails = log_tails(out) if not any(line.startswith("RESULT") for line in done.stdout.splitlines()) else ""
     note_tripwire(done.stdout)
     lines = [line for line in done.stdout.splitlines() if line.startswith("RESULT")]
@@ -1546,6 +1556,8 @@ def compare_casts(args):
     noise, changed = differ(first, control), differ(first, new)
     done = [k for k, v in first["actions"].items() if v]
     print(f"{len(done)} actions cast ({len(first['actions']) - len(done)} refused here)")
+    for name, why in sorted(first.get("why", {}).items()):
+        print(f"  {name} refused: {why}")
     print(f"control (old against old): {len(noise)} actions differ" if args.control else "control (old against old): skipped (--control)")
     print(f"old against new: {len(changed)} actions differ{(': ' + ', '.join(changed[:8])) if changed else ''}")
     for name in changed[:3]:  # what differs first, by name (the samples' battle_state: the actors' and the effects' fields)

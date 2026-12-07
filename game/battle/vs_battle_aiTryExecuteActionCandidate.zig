@@ -17,7 +17,7 @@ pub fn vs_battle_aiTryExecuteActionCandidate(context: ?*v.vs_battle_aiState, act
     v.g.D_800F58E0().* = 1;
 
     const actor = v.g.vs_actors_actorRecords()[psx.getBits(act, "unkC_0")];
-    if (actor != null and (psx.fieldAt(c_uint, &actor.?.unk0._bits_skip, 0).* & 0x180000) != 0) {
+    if (actor != null and psx.getBits(&actor.?.unk0, "unkA_3") != 0) {
         psx.setBits(act, "unkC_4", psx.conv(u3, c.vs_battle_aiNextActorRandomMasked(2)));
         psx.setBits(act, "unkC_7", 217);
     }

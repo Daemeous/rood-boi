@@ -17,12 +17,16 @@ pub fn vs_actors_attachActorToParentBone(arg0: c_int, arg1: c_int, arg2: c_int, 
         temp_a0.unk0.unk13 = psx.conv(u8, arg2);
     }
 
-    // The C stores 4-byte zeros over the SVECTOR halves (vx/vy, then vz/pad).
-    psx.fieldAt(c_int, &temp_a0.unk0.position.vx, 0).* = 0;
-    psx.fieldAt(c_int, &temp_a0.unk0.position.vz, 0).* = 0;
+    // The C stores 4-byte zeros over the SVECTOR halves (vx/vy, then vz/pad), and over pitch with facing, and roll with the halfword after it.
+    temp_a0.unk0.position.vx = 0;
+    temp_a0.unk0.position.vy = 0;
+    temp_a0.unk0.position.vz = 0;
+    temp_a0.unk0.position.pad = 0;
     temp_a0.unk0.translationFrames = 0;
-    psx.fieldAt(c_int, &temp_a0.unk0.pitch, 0).* = 0;
-    psx.fieldAt(c_int, &temp_a0.unk0.roll, 0).* = 0;
+    temp_a0.unk0.pitch = 0;
+    temp_a0.unk0.facing = 0;
+    temp_a0.unk0.roll = 0;
+    temp_a0.unk0.unk2A = 0;
     temp_a0.unk0.turnFrames = 0;
     psx.setBits(&temp_a0.unk0, "unk9_5", 1);
 }

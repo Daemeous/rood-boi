@@ -37,7 +37,9 @@ pub fn startJump(actor: ?*v.D_800F4538_t, target: [*c]u8, speed_in: c_int, facin
         y = c.vs_field_actorSupportHeight(x, z);
     }
 
-    psx.fieldAt(c_int, &a.unk5EC.vx, 0).* = psx.byteAt(c_int, target, 0).*;
+    const xy: [2]i16 = @bitCast(@as([*]align(1) const [4]u8, @ptrCast(target))[0]);
+    a.unk5EC.vx = xy[0];
+    a.unk5EC.vy = xy[1];
     a.unk1814 = psx.conv(i16, x);
     a.unk1818 = psx.conv(i16, z);
     x -%= @as(c_int, a.unk0.position.vx);

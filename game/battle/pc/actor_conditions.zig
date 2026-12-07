@@ -38,9 +38,10 @@ pub fn slotUsable(state: *ai.vs_battle_aiState, row: c_int, column: c_int) callc
     const flags: c_uint = @bitCast(stats.statuses);
     const hp = pair(stats.currentHP, stats.maxHP);
     if (psx.at(&stats.limbs, row).hp >= 2) {
-        const entry = psx.byteAt(u8, v.g.actions(), @as(isize, @intCast(action * 0x34))); // action <= 0xFFFF
-        const kind: c_int = (psx.byteAt(u8, entry, 2).* >> 1) & 7;
-        const cost: c_int = psx.byteAt(u8, entry, 3).*;
+        const actions: [*]v.vs_action_t = @ptrCast(v.g.actions()); // action <= 0xFFFF
+        const entry = &actions[action];
+        const kind: c_int = psx.getBits(entry, "type");
+        const cost: c_int = entry.cost;
         if (flags & 0x2000 == 0 or (@as(c_int, 1) << @intCast(kind)) & 6 != 0) {
             if (kind == 1) {
                 usable = @intFromBool(!(stats.currentMP < cost) and flags & 0x1000 == 0);
@@ -53,8 +54,9 @@ pub fn slotUsable(state: *ai.vs_battle_aiState, row: c_int, column: c_int) callc
             }
         }
     }
-    const slot_flags = psx.fieldAt(c_uint, &state.configs, @as(isize, slot *% 8));
-    slot_flags.* = (slot_flags.* & ~@as(c_uint, 0x80)) | (@as(c_uint, @bitCast(usable)) << 7);
+    // (slot is the row's and column's position in the table, which a row outside it reads on from, as in C.)
+    const configs: [*]ai.actionSlotConfig = @ptrCast(&state.configs);
+    psx.setBits(&configs[@intCast(slot)], "enabled", @truncate(@as(c_uint, @bitCast(usable))));
     return usable;
 }
 

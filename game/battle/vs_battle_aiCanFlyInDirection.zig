@@ -1,6 +1,7 @@
 //! Movement check: whether a step from the cached tile in one direction is open,
 //! memoised per direction in the scratchpad (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
 const common = @import("common");
+const nav_grid = @import("nav_grid.zig");
 const pad = @import("common").pad;
 const psx = common.psx;
 const v = @import("views_771A8");
@@ -35,9 +36,7 @@ pub fn vs_battle_aiCanFlyInDirection(state: ?*v.vs_battle_aiState, direction: c_
 
         // The tile table: a guest address in the scratchpad, rows of 32 u16. x and z are
         // at least minX and minZ (u8), so they are nonnegative here.
-        const tile_base: usize = @intFromPtr(pad.nav.cells.?);
-        const tile_addr: usize = tile_base + @as(usize, @intCast(z)) * 64 + @as(usize, @intCast(x)) * 2;
-        const tile: u16 = @as(*align(1) const u16, @ptrFromInt(tile_addr)).*;
+        const tile: u16 = nav_grid.cell(pad.nav.cells.?, x, z).*;
         if ((tile & 0x40) != 0) break :check false;
 
         if (@as(c_int, st.previous.directionalCachePoint.p.x) == x and @as(c_int, st.previous.directionalCachePoint.p.z) == z) break :check false;

@@ -1,6 +1,7 @@
 //! Resolving a step onto a flagged cell (D2: 72B70.s; oracle pc/src/battle_movement.c).
 const ai = @import("views_71618");
 const c = @import("c_battle_movement");
+const nav_grid = @import("../nav_grid.zig");
 const psx = @import("common").psx;
 const pad = @import("common").pad;
 
@@ -24,12 +25,12 @@ fn directionDz(packed_direction: c_int) c_int {
 /// returned unchanged. As in the original, the flagged-cell walk continues
 /// past the step limit while byte 0xB2 is nonzero.
 pub fn resolveFlaggedCell(state: *ai.vs_battle_aiState, tile_in: c_uint, dir: c_int, from: c_uint) callconv(.c) c_uint {
-    const cells: usize = @intFromPtr(pad.nav.cells.?);
+    const cells = pad.nav.cells.?;
     var tile = tile_in & 0xffffff;
     var x: c_int = @intCast(tile & 0xff);
     var z: c_int = @intCast(tile >> 16);
     const limit: c_int = state.radiusB2;
-    if (psx.byteAt(u16, @as([*]u8, @ptrFromInt(cells +% @as(usize, @intCast(z * 64 + x * 2)))), 0).* & 0x20 == 0) return tile; // 0 <= x, z <= 255
+    if (nav_grid.cell(cells, x, z).* & 0x20 == 0) return tile; // 0 <= x, z <= 255
     const packed_direction: c_int = pad.directionAt(dir).*;
     var result: c_int = 0;
     const max_steps: c_int = if (limit < 3) limit else 3;
@@ -38,7 +39,7 @@ pub fn resolveFlaggedCell(state: *ai.vs_battle_aiState, tile_in: c_uint, dir: c_
         x = (x +% directionDx(packed_direction)) & 0xff;
         z = (z +% directionDz(packed_direction)) & 0xff;
         tile = (@as(c_uint, @intCast(z)) << 16) | @as(c_uint, @intCast(x));
-        if (psx.byteAt(u16, @as([*]u8, @ptrFromInt(cells +% @as(usize, @intCast(z * 64 + x * 2)))), 0).* & 0x20 != 0) {
+        if (nav_grid.cell(cells, x, z).* & 0x20 != 0) {
             if (limit != 0) continue;
             break;
         }

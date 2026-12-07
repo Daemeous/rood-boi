@@ -3,6 +3,7 @@ const ai = @import("views_71618");
 const c = @import("c_battle_movement");
 const v = @import("views_battle_movement");
 const psx = @import("common").psx;
+const words = @import("../actor_words.zig");
 
 /// orig: vs_battle_aiHasNearbyEnemy (pc/src/battle_movement.c)
 /// 1 unless some hostile actor (relation >= 3) stands within two tiles of
@@ -17,11 +18,11 @@ pub fn noHostileNearTarget(state: *ai.vs_battle_aiState, id: c_int) callconv(.c)
         const other: c_uint = @bitCast(n.id);
         // An id past the list reads PS1 RAM beyond the record (the C's guest_word): never observed, and unimplemented here.
         if (other >= 16) c.pc_unimplemented("actor engagement read outside the actor list");
-        const relation: c_uint = psx.fieldAt(u32, &state.tbl.t.targets.bits32, @as(isize, @intCast(other * 4))).*;
+        const relation: c_uint = state.tbl.t.targets.bits32[other];
         if (((relation >> 6) & 3) < 3) continue;
-        const tile: c_uint = psx.byteAt(u32, @as([*]u8, @ptrCast(v.g.vs_actors_actorRecords()[other].?)), 0x5c).*;
-        const target: [*]u8 = @ptrCast(psx.at(v.g.vs_field_gimmickInstances(), id).*.?);
-        if (c.vs_core_mathSquaredTileDistance(tile, psx.byteAt(u32, target, 0x5c).*) < 3) return 0;
+        const tile: c_uint = words.tileWord(words.body(v.g.vs_actors_actorRecords()[other].?));
+        const target = words.body(psx.at(v.g.vs_field_gimmickInstances(), id).*.?);
+        if (c.vs_core_mathSquaredTileDistance(tile, words.tileWord(target)) < 3) return 0;
     }
     return 1;
 }

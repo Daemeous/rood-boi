@@ -6,11 +6,9 @@ const pad = @import("common").pad;
 const v = @import("views_49268");
 const c = @import("c_49268");
 
-/// A matrix at byte offset `off` of `base`, as a C `MATRIX*`. The offsets are multiples of 4 from
-/// 4-aligned bases, so the pointer is aligned; the alignment cast only states that.
-fn matrixAt(base: anytype, off: isize) [*c]c.MATRIX {
-    const p: *align(1) v.MATRIX = psx.byteAt(v.MATRIX, base, off);
-    return psx.cptr(c.MATRIX, @as(*align(4) v.MATRIX, @alignCast(p)));
+/// A weapon's bone matrices: an array of MATRIX at +0x20 of its record (the record's unk20..unk5F, which the C view names as words, overlay it).
+fn bones(weapon: *v.vs_battle_wepModels_t) [*]align(4) v.MATRIX {
+    return @ptrCast(@alignCast(@as([*]u8, @ptrCast(weapon)) + 0x20));
 }
 
 /// orig: vs_actors_buildWeaponBoneChain (pc/src/game/BATTLE/BATTLE.PRG/49268.c)
@@ -47,7 +45,7 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
     }
 
     v.g.vs_actors_skeletonPose()[0] = scratch.matrix;
-    psx.byteAt(v.MATRIX, w, 32).* = scratch.matrix;
+    bones(w)[0] = scratch.matrix;
     scratch.translation.vx = 0;
     scratch.translation.vy = 0;
 
@@ -57,8 +55,7 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
     var i: c_int = 1;
     while (i < pose.bones) : (i +%= 1) {
         const parentBone: c_int = pose.parent[@intCast(i)];
-        const parentOffset: c_int = parentBone << 5;
-        psx.put(&scratch.parent, psx.byteAt(v.MATRIX, w, @as(isize, parentOffset +% 0x20)));
+        psx.put(&scratch.parent, &bones(w)[@intCast(parentBone)]);
 
         const parent = psx.get(scratch.parent).?;
         const view = gte.viewOf(parent, gte.no_screen);
@@ -72,39 +69,41 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
         scratch.rotation.vx = pose.turns[@intCast(i)][0];
         scratch.rotation.vy = pose.turns[@intCast(i)][1];
         scratch.rotation.vz = pose.turns[@intCast(i)][2];
-        psx.fieldAt(c_int, &scratch.rotation, 0).* &= 0x0FFF0FFF;
-        psx.fieldAt(c_int, &scratch.rotation.vz, 0).* &= 0xFFF;
+        scratch.rotation.vx &= 0xFFF;
+        scratch.rotation.vy &= 0xFFF;
+        scratch.rotation.vz &= 0xFFF;
+        scratch.rotation.pad = 0;
 
         c.vs_core_mathBuildEulerRotationMatrixQuadrant(@ptrCast(&scratch.rotation), psx.cptr(c.MATRIX, &scratch.matrix));
         c.vs_core_mathPremultiplyRotationMatrix(
-            matrixAt(v.g.vs_actors_skeletonPose(), parentOffset),
+            psx.cptr(c.MATRIX, &v.g.vs_actors_skeletonPose()[@intCast(parentBone)]),
             psx.cptr(c.MATRIX, &scratch.matrix),
         );
         v.g.vs_actors_skeletonPose()[@intCast(i)] = scratch.matrix;
-        psx.byteAt(v.MATRIX, w, @as(isize, (i << 5) + 32)).* = scratch.matrix;
+        bones(w)[@intCast(i)] = scratch.matrix;
     }
 
     const a = actor.?;
-    if ((psx.bitsAt(c_int, &a.unk0._bits_skip, 0).* & 2) != 0) {
+    if (psx.getBits(&a.unk0, "visible") != 0) {
         if (a.unk0.position.vy >= 256) {
             if (a.unk0.slot == 0 or c.vs_event_eventPlaybackState() != 4) return;
         }
         if (c.vs_render_projectModelVertices(
             w,
-            matrixAt(w, 32),
+            psx.cptr(c.MATRIX, &bones(w)[0]),
             (-%v.g.vs_main_nearClip().*) << 2,
             psx.get(w.offsets),
         ) != 0) {
             scratch.tpage = psx.conv(u16, psx.at(v.g.vs_battle_wepTextures(), w.texSlot).tpage);
             scratch.clut = psx.conv(u16, psx.at(v.g.vs_battle_wepTextures(), w.clutSlotOffset).clut0);
 
-            const flags: c_uint = psx.bitsAt(c_uint, &a.unk0._bits_skip, 0).*;
+            const group: c_uint = psx.getBits(&a.unk0, "unk9_0");
             var value: c_int = 0;
-            if ((((flags >> 8) & 15) -% 4) < 5) {
+            if ((group -% 4) < 5) {
                 value = 1;
-                if ((flags & 0xF00) == 0x600) value = 0;
+                if (group == 6) value = 0;
             }
-            if ((flags & 0xF00) == 0xF00) value = 1;
+            if (group == 15) value = 1;
 
             // color.cd is uninitialised in the first branch; the port zeroes it.
             var color: v.CVECTOR = .{ .r = 0, .g = 0, .b = 0, .cd = 0 };
@@ -113,7 +112,8 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
                 color.g = w.unk5C0;
                 color.b = w.unk5C0;
             } else {
-                psx.fieldAt(c_int, &color, 0).* = a.unk0.unk54;
+                const rgbc: [4]u8 = @bitCast(a.unk0.unk54);
+                color = .{ .r = rgbc[0], .g = rgbc[1], .b = rgbc[2], .cd = rgbc[3] };
             }
 
             if (value != 0) {

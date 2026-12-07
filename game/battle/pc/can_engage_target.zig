@@ -9,13 +9,13 @@ const psx = @import("common").psx;
 /// encounter (vs_battle_aiRoomAiState): forced by 0x8E, blocked by 0x98, otherwise the
 /// target relation bit 0 plus the room's counters and per-actor mask. The
 /// original calls vs_battle_aiIsActionCooldownReady and discards its result.
-pub fn canEngageTarget(state: *ai.vs_battle_aiState, candidate: [*]u8) callconv(.c) c_int {
+pub fn canEngageTarget(state: *ai.vs_battle_aiState, candidate: *align(1) v.actionCandidateEntry) callconv(.c) c_int {
     const room = v.g.vs_battle_aiRoomAiState().*.?;
     _ = c.vs_battle_aiIsActionCooldownReady(state, candidate);
     if (state.timer8E != 0) return 1;
     if (state.timer98 != 0) return 0;
-    const target: usize = psx.byteAt(u32, candidate, 12).* & 0xf;
-    if (psx.fieldAt(u32, &state.tbl.t.targets.bits32, @as(isize, @intCast(target * 4))).* & 1 == 0) return 0; // target < 16
+    const target: usize = psx.getBits(candidate, "targetId");
+    if (state.tbl.t.targets.bits32[target] & 1 == 0) return 0; // target < 16
 
     const count: c_uint = room.unkD;
     if (count < @as(c_uint, @bitCast(room.unk24))) return 0;

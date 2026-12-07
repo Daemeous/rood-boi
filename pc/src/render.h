@@ -42,6 +42,10 @@ enum {
     /* Smooth shading: `vnormal` holds a normal for each vertex (model space), interpolated across the polygon; without the flag the polygon has the one normal. A
      * polygon marked for render_polygons_smooth before the call has them made by it. */
     RENDER_POLY_SMOOTH = 16,
+    /* A ribbon's quad (effect trails and lines): each vertex is a bone point in the world (position, bone) and `offset` its screen offset in sixteenths of a pixel
+     * from the point's own projection (the pixels the game gave it, a line's half pixel): the vertex is drawn there, at the point's depth, so the ribbon faces the camera and keeps
+     * its width in pixels (as RENDER_POLY_SPRITE does for one centre and the depth it was measured at). */
+    RENDER_POLY_RIBBON = 32,
 };
 #define RENDER_MAX_BONES 64
 typedef struct {

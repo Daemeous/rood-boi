@@ -9,9 +9,12 @@ const v = @import("views_battle_motion");
 fn lookRequest(id: c_int, position: [*]const c_int, b: c_int, kind: c_int) void {
     const a = v.g.vs_actors_actorRecords()[@intCast(id)].?;
     // unk5EC is the SVECTOR the words land in: vx and vy, then vz and the pad.
-    psx.fieldAt(c_int, &a.unk5EC, 0).* = position[0];
-    psx.fieldAt(c_int, &a.unk5EC, 4).* = position[1];
-    psx.fieldAt(u16, &a.unk5EC, 6).* = @truncate(@as(c_uint, @bitCast(b)));
+    const xy: [2]i16 = @bitCast(position[0]);
+    const z: [2]i16 = @bitCast(position[1]);
+    a.unk5EC.vx = xy[0];
+    a.unk5EC.vy = xy[1];
+    a.unk5EC.vz = z[0];
+    a.unk5EC.pad = @truncate(b);
     const flags = psx.bitsAt(u8, &a.unk0._bits_skip, 3);
     flags.* = (flags.* & 0x8f) | @as(u8, @truncate(@as(c_uint, @bitCast(kind))));
 }

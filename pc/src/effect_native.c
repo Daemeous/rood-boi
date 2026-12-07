@@ -32,6 +32,7 @@
 #include "gte_value_core.h"
 #include "psx_types.h"
 #include "render.h"
+#include "view.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -606,6 +607,7 @@ static struct {
 } patch_keys[PATCH_KEYS];
 static uint32_t patch_list, patch_list_serial = ~0u, patch_camera_serial = ~0u;
 static int patch_camera_ok;
+static render_camera patch_cam; /* the frame's camera (patch_frame) */
 int pc_effect_hidden_by_surfaces; /* settings key effect_hidden_by_surfaces: 1 hides the patches behind nearer surfaces of the room (the game's own never were) */
 unsigned long long pc_effect_patches_made, pc_effect_patches_blended, pc_effect_patches_attached; /* (RPC prims) */
 
@@ -637,18 +639,14 @@ static int patch_key(const void* owner, uint32_t serial, int rows, int cols)
     return slot;
 }
 
-int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsigned* list_out, int* first_out)
+/* The frame's camera and the list the world-space effects are made in (made at the first use of a frame); 0 when there is none. */
+static int patch_frame(uint32_t* serial_out)
 {
-    if (!pc_hw_active || !p->vertices || !p->view || p->rows < 2 || p->cols < 2 || p->rows * p->cols > PATCH_POINTS || p->cols > RENDER_MAX_BONES / 2)
-        return 0;
-    if (studio_hides_effects()) { /* taken, and drawn by nothing */
-        *list_out = 0, *first_out = 0;
-        return 1;
-    }
     uint32_t serial = render_frame_serial();
     render_camera camera;
     if (patch_camera_serial != serial) {
         patch_camera_ok = pc_native_camera(&camera); /* (also sets the camera inverse pc_native_world_point reads) */
+        patch_cam = camera;
         patch_camera_serial = serial;
     }
     if (!patch_camera_ok)
@@ -665,7 +663,20 @@ int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsign
             patch_list = render_list_begin(&camera, &rules);
         }
     }
-    if (!patch_list)
+    *serial_out = serial;
+    return patch_list != 0;
+}
+
+int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsigned* list_out, int* first_out)
+{
+    if (!pc_hw_active || !p->vertices || !p->view || p->rows < 2 || p->cols < 2 || p->rows * p->cols > PATCH_POINTS || p->cols > RENDER_MAX_BONES / 2)
+        return 0;
+    if (studio_hides_effects()) { /* taken, and drawn by nothing */
+        *list_out = 0, *first_out = 0;
+        return 1;
+    }
+    uint32_t serial;
+    if (!patch_frame(&serial))
         return 0;
     /* the points in the world: the GTE's transform into the view (rotation 4.12, translation whole), then the camera's inverse */
     const vs_gte_view* view = p->view;
@@ -742,6 +753,173 @@ int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsign
     for (int k = 0; k < cells; k++)
         entries[k] = cell_entry[order[k]];
     int first = render_list_translucent(patch_list, entries, NULL, cells);
+    if (first < 0)
+        return 0;
+    ++pc_effect_patches_made;
+    *list_out = patch_list, *first_out = first;
+    return 1;
+}
+
+/* ---- batches: ribbons and meshes of polygons the game staged, as world-space polygons ---- */
+
+/* A corner of a staged polygon: the screen position (sx, sy) the game gave it, at the depth of `point` (in the space `view` takes to the camera): the
+ * point the game's camera draws there (the renderer's own projection, inverted), so the picture at the game's camera is the game's, to the pixel. */
+int pc_effect_corner_world(const void* view_in, const short* point, int sx, int sy, float out[3])
+{
+    const vs_gte_view* view = view_in;
+    uint32_t serial;
+    if (!pc_hw_active || !patch_frame(&serial))
+        return 0;
+    double z = (view->rot[2][0] * (double)point[0] + view->rot[2][1] * (double)point[1] + view->rot[2][2] * (double)point[2]) / 4096.0 + view->t[2];
+    double h = patch_cam.h, hx = h * pc_view_k(patch_cam.widescreen);
+    if (z < 1.0 || h < 1.0)
+        return 0;
+    double in[3] = { (sx - (double)patch_cam.ofx) * z / hx, (sy - (double)patch_cam.ofy) * z / h, z };
+    pc_native_world_point(in, out);
+    return 1;
+}
+
+/* A ribbon's corner (RENDER_POLY_RIBBON): the point (in the space `view` takes to the camera) in the world, and the pixels, in sixteenths, from where the
+ * frame's camera projects it to the screen position (sx, sy) the game gave the corner. */
+int pc_effect_ribbon_corner(const void* view_in, const short* point, int sx, int sy, float world[3], short offset[2])
+{
+    const vs_gte_view* view = view_in;
+    uint32_t serial;
+    if (!pc_hw_active || !patch_frame(&serial))
+        return 0;
+    double in[3];
+    for (int r = 0; r < 3; r++)
+        in[r] = (view->rot[r][0] * (double)point[0] + view->rot[r][1] * (double)point[1] + view->rot[r][2] * (double)point[2]) / 4096.0 + view->t[r];
+    pc_native_world_point(in, world);
+    double c[3], h = patch_cam.h, hx = h * pc_view_k(patch_cam.widescreen);
+    for (int a = 0; a < 3; a++)
+        c[a] = patch_cam.rotation[a][0] * (double)world[0] + patch_cam.rotation[a][1] * (double)world[1] + patch_cam.rotation[a][2] * (double)world[2] + patch_cam.translation[a];
+    if (c[2] < 1.0 || h < 1.0)
+        return 0;
+    double dx = (sx - (patch_cam.ofx + hx * c[0] / c[2])) * 16.0, dy = (sy - (patch_cam.ofy + h * c[1] / c[2])) * 16.0;
+    if (dx < -32000 || dx > 32000 || dy < -32000 || dy > 32000)
+        return 0;
+    offset[0] = (short)lround(dx), offset[1] = (short)lround(dy);
+    return 1;
+}
+
+#define BATCH_KEYS 64
+static struct {
+    const void* owner;
+    int ordinal, count, has_was;
+    uint32_t serial;
+    float (*now)[3];
+    float (*was)[3];
+    int capacity;
+} batch_keys[BATCH_KEYS];
+
+/* The key of this frame's batch of `owner` (its `ordinal`th of the frame): as patch_key. */
+static int batch_key(const void* owner, uint32_t serial)
+{
+    int ordinal = 0, slot = -1;
+    for (;; ordinal++) {
+        slot = -1;
+        for (int i = 0; i < BATCH_KEYS && slot < 0; i++)
+            if (batch_keys[i].owner == owner && batch_keys[i].ordinal == ordinal)
+                slot = i;
+        if (slot < 0 || batch_keys[slot].serial != serial)
+            break;
+    }
+    if (slot < 0) {
+        slot = 0;
+        for (int i = 0; i < BATCH_KEYS; i++) {
+            if (!batch_keys[i].owner) {
+                slot = i;
+                break;
+            }
+            if ((uint32_t)(serial - batch_keys[i].serial) > (uint32_t)(serial - batch_keys[slot].serial))
+                slot = i;
+        }
+        float(*now)[3] = batch_keys[slot].now, (*was)[3] = batch_keys[slot].was;
+        int capacity = batch_keys[slot].capacity;
+        memset(&batch_keys[slot], 0, sizeof batch_keys[slot]);
+        batch_keys[slot].now = now, batch_keys[slot].was = was, batch_keys[slot].capacity = capacity;
+        batch_keys[slot].owner = owner, batch_keys[slot].ordinal = ordinal, batch_keys[slot].serial = serial - 2;
+    }
+    return slot;
+}
+
+#define BATCH_CELLS 16 /* the cells of an instance (four bones each) */
+int pc_effect_batch_native(const void* owner, const pc_native_cell* cells, int count, const int* order, unsigned* list_out, int* first_out)
+{
+    uint32_t serial;
+    if (!pc_hw_active || count < 1 || count > 4096)
+        return 0;
+    if (studio_hides_effects()) {
+        *list_out = 0, *first_out = 0;
+        return 1;
+    }
+    if (!patch_frame(&serial))
+        return 0;
+    int key = batch_key(owner, serial);
+    int points = count * 4;
+    if (batch_keys[key].capacity < points) {
+        float(*now)[3] = realloc(batch_keys[key].now, (size_t)points * sizeof *now);
+        float(*was)[3] = realloc(batch_keys[key].was, (size_t)points * sizeof *was);
+        if (!now || !was)
+            return 0;
+        batch_keys[key].now = now, batch_keys[key].was = was, batch_keys[key].capacity = points;
+        batch_keys[key].serial = serial - 2; /* (no shape to blend from) */
+    }
+    int has_was = batch_keys[key].serial + 1 == serial && batch_keys[key].count == count;
+    if (has_was)
+        memcpy(batch_keys[key].was, batch_keys[key].now, (size_t)points * sizeof batch_keys[key].was[0]);
+    for (int k = 0; k < count; k++)
+        memcpy(batch_keys[key].now[k * 4], cells[k].world, sizeof cells[k].world);
+    batch_keys[key].serial = serial, batch_keys[key].count = count, batch_keys[key].has_was = has_was;
+    static uint32_t cell_entry[4096], entries[4096];
+    for (int c0 = 0; c0 < count; c0 += BATCH_CELLS) {
+        int n = count - c0 < BATCH_CELLS ? count - c0 : BATCH_CELLS;
+        render_polygon polygons[BATCH_CELLS];
+        render_transform now[BATCH_CELLS * 4], was[BATCH_CELLS * 4];
+        int instance = render_list_instances(patch_list);
+        if (instance < 0)
+            return 0;
+        memset(polygons, 0, sizeof polygons);
+        memset(now, 0, sizeof now);
+        for (int k = 0; k < n; k++) {
+            const pc_native_cell* c = &cells[c0 + k];
+            render_polygon* q = &polygons[k];
+            int textured = (c->flags & PC_ITEM_TEXTURED) != 0, shaded = (c->flags & PC_ITEM_SHADED) != 0, quad = c->verts == 4;
+            for (int v = 0; v < 4; v++) {
+                int b = k * 4 + v, src = v < c->verts ? v : c->verts - 1;
+                now[b].rotation[0][0] = now[b].rotation[1][1] = now[b].rotation[2][2] = 1;
+                was[b] = now[b];
+                memcpy(now[b].translation, c->world[src], sizeof now[b].translation);
+                memcpy(was[b].translation, has_was ? batch_keys[key].was[(c0 + k) * 4 + v] : c->world[src], sizeof was[b].translation);
+                q->bone[v] = (uint8_t)b;
+                q->offset[v][0] = c->offset[src][0], q->offset[v][1] = c->offset[src][1];
+                q->uv[v][0] = c->u[src], q->uv[v][1] = c->v[src];
+                for (int a = 0; a < 3; a++) {
+                    float shade = (float)c->rgb[shaded ? src : 0][a] * pc_effect_brightness;
+                    q->rgb[v][a] = (uint8_t)(shade < 0.0f ? 0.0f : shade > 255.0f ? 255.0f : shade);
+                }
+            }
+            q->code = (uint8_t)(0x20 | (quad ? 8 : 0) | (textured ? 4 : 0) | (shaded ? 0x10 : 0) | (c->flags & PC_ITEM_SEMI ? 2 : 0));
+            q->tpage = c->mode, q->clut = c->clut;
+            q->flags = (uint8_t)((quad ? RENDER_POLY_QUAD : 0) | RENDER_POLY_DOUBLE_SIDED | (c->ribbon ? RENDER_POLY_RIBBON : 0));
+            cell_entry[c0 + k] = (uint32_t)instance << 16 | (uint32_t)k;
+        }
+        render_mesh mesh = render_mesh_transient(polygons, n);
+        if (!mesh)
+            return 0;
+        render_instance in;
+        memset(&in, 0, sizeof in);
+        in.mesh = mesh;
+        in.palette = now;
+        in.previous = has_was ? was : NULL;
+        in.bones = n * 4;
+        render_list_add(patch_list, &in);
+        pc_effect_patches_blended += has_was;
+    }
+    for (int k = 0; k < count; k++)
+        entries[k] = cell_entry[order[k]];
+    int first = render_list_translucent(patch_list, entries, NULL, count);
     if (first < 0)
         return 0;
     ++pc_effect_patches_made;

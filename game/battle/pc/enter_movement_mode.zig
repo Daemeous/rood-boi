@@ -32,10 +32,10 @@ pub fn enterMovementMode(state: *ai.vs_battle_aiState, mode: c_int) callconv(.c)
         const tile_x: c_int = @intCast(tile & 0xff);
         const tile_z: c_int = @intCast((tile >> 16) & 0xff);
         var choice: c_int = -1;
-        const entries: [*]align(1) const i16 = @ptrFromInt(@intFromPtr(v.g.D_800F58D8().*.?) +% @as(usize, state.row) *% 16);
+        const entries = &v.g.D_800F58D8().*.?[state.row];
         var i: c_int = 0;
         while (i < 8) : (i += 1) { // i < 8: the entry count
-            const entry: c_int = entries[@intCast(i)];
+            const entry: c_int = @as(i16, @bitCast(entries[@intCast(i)]));
             if (entry >= 0) continue;
             const dx: c_int = (entry & 0x1f) -% tile_x;
             const dz: c_int = @as(c_int, @bitCast((@as(c_uint, @bitCast(entry)) >> 5) & 0x1f)) -% tile_z;
@@ -50,7 +50,8 @@ pub fn enterMovementMode(state: *ai.vs_battle_aiState, mode: c_int) callconv(.c)
         result = 1;
     }
     state.field8A = psx.conv(u8, mode);
-    psx.fieldAt(u8, &state.requests, @as(isize, mode *% 2)).* = 0;
+    const requests: [*]u16 = @ptrCast(&state.requests);
+    requests[@intCast(mode)] &= 0xff00; // (its low byte: the kind)
     c.func_800E4BB8(state);
     return result;
 }

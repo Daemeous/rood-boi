@@ -1,6 +1,7 @@
 //! Remembering an actor's best target (D2: 7BDD4.s; oracle pc/src/battle_movement.c).
 const ai = @import("views_71618");
 const psx = @import("common").psx;
+const words = @import("../actor_words.zig");
 const v = @import("views_battle_movement");
 
 /// orig: vs_battle_aiRememberAiActionTarget (pc/src/battle_movement.c)
@@ -12,7 +13,7 @@ pub fn rememberTarget(state: *ai.vs_battle_aiState) callconv(.c) void {
     const candidate: [*]const c_uint = @ptrCast(state.entries.candidates[0].?);
     const target: c_uint = candidate[3] & 0xf;
     state.previous.stuckMovementPosition.raw = (target << 24) | (state.tile.raw & 0xffffff);
-    const model: [*]u8 = @ptrCast(v.g.vs_actors_actorRecords()[target].?);
-    state.unk3C = psx.byteAt(c_uint, model, 0x5c).*;
+    const model = words.body(v.g.vs_actors_actorRecords()[target].?);
+    state.unk3C = words.tileWord(model);
     state.unk40 = 900;
 }

@@ -197,6 +197,27 @@ int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor);
  * ones one item and one marker (0: none staged). Cells keep the slot `depth` they were staged at. */
 pc_item* pc_prim_stage(int kind, int verts, int flags, int depth);
 int pc_prim_commit(unsigned* ot, unsigned** cursor);
+/* A staged polygon's corner in the world: the screen position (sx, sy) the game gave it, at the depth of `point` (short x, y, z, in the space `view` takes
+ * to the camera): the point of that depth that the game's camera draws there, so the picture at the game's camera is the game's own, to the pixel (a
+ * ribbon's width in pixels becomes a length in the world). A batch whose cells all have the four corners is drawn
+ * from an effects list (pc_prim_commit_owned: `owner` is the effect, the key of the batch's shape the frame before). 0: no world (the cell stays a screen one). */
+int pc_prim_stage_corner(pc_item* item, int corner, const void* view, const short* point, int sx, int sy);
+int pc_prim_commit_owned(const void* owner, unsigned* ot, unsigned** cursor);
+/* A staged polygon's corner as a ribbon's: the world point `point` (short x, y, z, in the space `view` takes to the camera) and the screen position (sx, sy)
+ * the game gave the corner. What the renderer keeps is the pixels from the point's own projection (to a sixteenth): it draws the corner that far from the
+ * point's projection at whatever camera is looking, so the ribbon faces it and keeps its width in pixels (RENDER_POLY_RIBBON) and, at the game's camera,
+ * has the corner where the game put it; the point is what blends between game ticks. */
+int pc_prim_stage_ribbon(pc_item* item, int corner, const void* view, const short* point, int sx, int sy);
+/* A batch's cell in the world (effect_native.c pc_effect_batch_native fills the effects list from them, its entries in the order `order` names the cells in). */
+typedef struct {
+    float world[4][3]; /* the corners (a ribbon's: the points the corners are offset from) */
+    short offset[4][2]; /* a ribbon's corners' screen offsets in sixteenths of a pixel */
+    unsigned char ribbon; /* the corners are a ribbon's */
+    unsigned char u[4], v[4], rgb[4][3];
+    unsigned char verts;
+    unsigned short flags, mode, clut;
+} pc_native_cell;
+int pc_effect_batch_native(const void* owner, const pc_native_cell* cells, int count, const int* order, unsigned* list, int* first);
 /* The renderer's primitives as JSON (RPC prims). The effect colour scale (1: as the plugins built it). */
 int pc_prim_json(char* out, int size);
 extern float pc_effect_brightness;

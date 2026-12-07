@@ -27,7 +27,7 @@ pub fn vs_actors_restoreActorBasePose(actorId: c_int, animation: c_int) callconv
                 if (!skipMove) {
                     const movementFlags = psx.bitsAt(u32, &a.unk0._bits_skip, 0).*;
                     if ((movementFlags & 0x180000) == 0x100000) {
-                        if (psx.fieldAt(u32, &a.unk0.turnFrames, 0).* != 0) {
+                        if (a.unk0.turnFrames != 0 or a.unk0.translationFrames != 0) {
                             a.unk0.translationFrames = 0;
                             a.unk0.turnFrames = 0;
                             a.unk0.position.vx = psx.conv(i16, @as(c_int, psx.conv(u16, a.unk0.position.vx)) +%

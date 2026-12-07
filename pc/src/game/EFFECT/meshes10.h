@@ -192,6 +192,9 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                 vs_effect_xy(prim, 0, screen[VS_MESH10_FACES[index][0]]);
                 vs_effect_xy(prim, 1, screen[VS_MESH10_FACES[index][1]]);
                 vs_effect_xy(prim, 2, screen[VS_MESH10_FACES[index][2]]);
+                vs_effect_corner(prim, 0, &view, &vertices[VS_MESH10_FACES[index][0]], prim->x[0], prim->y[0]);
+                vs_effect_corner(prim, 1, &view, &vertices[VS_MESH10_FACES[index][1]], prim->x[1], prim->y[1]);
+                vs_effect_corner(prim, 2, &view, &vertices[VS_MESH10_FACES[index][2]], prim->x[2], prim->y[2]);
                 vs_effect_rgb(prim, 0, *(int*)&colors[VS_MESH10_VERTICES[VS_MESH10_FACES[index][0]].pad]);
                 vs_effect_rgb(prim, 1, *(int*)&colors[VS_MESH10_VERTICES[VS_MESH10_FACES[index][1]].pad]);
                 vs_effect_rgb(prim, 2, *(int*)&colors[VS_MESH10_VERTICES[VS_MESH10_FACES[index][2]].pad]);
@@ -202,7 +205,7 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                 prim->clut = texture->clut;
             }
         }
-        vs_effect_stage_end();
+        vs_effect_stage_end_world(state);
         if (effect->unk3) {
             child.unk60 = 0;
             if (effect->flags & 0x20000) {

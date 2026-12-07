@@ -18,6 +18,10 @@ One battle (the room of charge_skip_soak.py), Ashley casting a spell whose plugi
 Spells 100, 114 and 97 (--spell) draw in an actor's bone space (the 0x20000 flag): the same checks hold for them, since the points are taken to the world
 through the actor's matrix of the tick and blended between ticks as the actor's own pose is.
 
+Spells 45, 78 and 98 (effect 45) draw ribbons (particleRender) whose width and curve samples are random each tick: the renderer gets each ribbon corner as a
+point (the unjittered spline point, blended between ticks) and the pixels the game put it from that point (the tick's jitter, held), and draws it there
+at whichever camera looks (RPC prims `ribbons`).
+
 Needs the pinned test card (pc/build/test-card1.mcd); SKIP (77) without it. The pictures stay in --out."""
 import argparse
 import pathlib
@@ -34,6 +38,8 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 
 SPELL = 126  # a spell whose plugin draws rings (prims_native_smoke's first)
 ATTACHED = (58, 97, 100, 101, 102, 114)  # spells whose plugins draw in an actor's space (the 0x20000 flag): RPC prims `attached`
+PARTICLES = (45, 78, 98)  # spells whose plugins draw ribbons with random jitter (particleRender): RPC prims `ribbons`
+TRAILS = (122,)  # spells whose plugins draw trails (ribbons the game staged as polygons): RPC prims `batches_native`
 FRAMES = 40  # steps of two game frames to look for the moment the ring is up
 CAPABILITIES = ["game.pause", "camera", "post", "ui.hide", "capture", "input.capture"]
 PLUGIN = "test.photo"
@@ -200,7 +206,29 @@ def main():
             prims = g.call("prims")
             if prims["native"] > 0 and prims["cells"] >= 24:
                 break
-        check(prims["native"] > 0, f"the patches are native: {prims['native']} made this frame ({prims['patches']} patches, {prims['cells']} cells)")
+        if args.spell not in PARTICLES:
+            check(prims["native"] > 0, f"the patches are native: {prims['native']} made this frame ({prims['patches']} patches, {prims['cells']} cells)")
+        if args.spell in TRAILS:
+            for _ in range(FRAMES):  # (a frame the trail is up in)
+                if prims["batches_native"] > 0:
+                    break
+                g.run(2)
+                prims = g.call("prims")
+            check(prims["batches_native"] > 0, f"the trails are world-space polygons too ({prims['batches_native']} native batches of {prims['batches']})")
+        if args.spell in PARTICLES:
+            # the ribbons' corners are points the renderer blends between ticks and pixel offsets it keeps (RENDER_POLY_RIBBON): the tick's random jitter
+            # is in the offsets, so it changes at ticks only, and the ribbon faces whichever camera looks
+            for _ in range(FRAMES * 2):
+                g.run(2)
+                prims = g.call("prims")
+                if prims["ribbons"] > 0:
+                    break
+            check(prims["ribbons"] > 0, f"the ribbons are camera-facing polygons ({prims['ribbons']} cells of {prims['cells']})")
+            if failures:
+                print(f"{len(failures)} failure(s)")
+                return 1
+            print("PASS: the ribbons are held as points and pixels")
+            return 0
         if args.spell in ATTACHED:
             check(prims["attached"] > 0, f"the patches attached to an actor are in the world too ({prims['attached']} made)")
         stats = g.call("render_stats")

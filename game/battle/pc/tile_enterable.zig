@@ -1,15 +1,15 @@
 //! Whether a tile can be entered (D2: 70D4C.s; oracle pc/src/battle_movement.c).
 const ai = @import("views_71618");
 const c = @import("c_battle_movement");
+const nav_grid = @import("../nav_grid.zig");
 const v = @import("views_battle_movement");
 const psx = @import("common").psx;
 const pad = @import("common").pad;
 
 /// orig: nav_cell (pc/src/battle_movement.c)
 /// The navigation cell of tile (x, z) in the grid cached at scratchpad 0x3C0.
-fn navCell(x: c_int, z: c_int) *align(1) u16 {
-    const cells: usize = @intFromPtr(pad.nav.cells.?);
-    return @ptrFromInt(cells +% @as(usize, @bitCast(@as(isize, z *% 64 +% x *% 2))));
+fn navCell(x: c_int, z: c_int) *u16 {
+    return nav_grid.cell(pad.nav.cells.?, x, z);
 }
 
 /// orig: vs_battle_aiDestinationOccupancy (pc/src/battle_movement.c)
@@ -31,18 +31,19 @@ pub fn tileEnterable(state: *ai.vs_battle_aiState, tile: c_uint) callconv(.c) c_
     while (node) |n| : (node = @ptrCast(n.next)) {
         const id = n.id;
         if (id == state.id) continue;
-        const model: [*]u8 = @ptrCast(psx.at(v.g.vs_actors_actorRecords(), id).*.?);
+        const model: *v.D_800F4538_t = psx.at(v.g.vs_actors_actorRecords(), id).*.?;
         // An actor without an AI state has a null slot: the PC C then reads
         // zeroes (the original read PS1 address 0).
         const other: *align(4) ai.vs_battle_aiState = if (pad.aiState(id)) |w| @ptrCast(@alignCast(w)) else @alignCast(@ptrCast(psx.absent(ai.vs_battle_aiState, @src())));
         var position: c_uint = undefined;
         var depth: c_uint = undefined;
-        if (id != 0 and model[0xa] & 0x1f != 0) {
+        if (id != 0 and (psx.getBits(&model.unk0, "unkA_0") != 0 or psx.getBits(&model.unk0, "unkA_3") != 0)) {
             position = other.unk174;
             depth = other.unk178;
         } else {
-            position = psx.byteAt(u32, model, 0x1c).*;
-            depth = psx.byteAt(u16, model, 0x20).*;
+            const at = &model.unk0.position;
+            position = @bitCast([2]i16{ at.vx, at.vy });
+            depth = @as(u16, @bitCast(at.vz));
         }
         var dx: c_int = @as(c_int, @intCast(position & 0xffff)) -% point_x;
         var dy: c_int = (@as(c_int, @bitCast(position)) >> 16) -% height;

@@ -40,7 +40,7 @@ pub fn vs_actors_targetPoint(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, arg3: 
         v.g.pc_gte_anchored().* -%= 1;
 
         arg2.?.vx = psx.conv(i16, sp10);
-        arg2.?.vy = psx.byteAt(i16, &sp10, 2).*;
+        arg2.?.vy = @as([2]i16, @bitCast(sp10))[1];
 
         return 0;
     }

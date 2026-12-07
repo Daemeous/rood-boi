@@ -3,6 +3,7 @@ const ai = @import("views_71618");
 const c = @import("c_battle_movement");
 const v = @import("views_battle_movement");
 const psx = @import("common").psx;
+const words = @import("../actor_words.zig");
 const pad = @import("common").pad;
 
 /// orig: direction_dx (pc/src/battle_movement.c)
@@ -54,16 +55,16 @@ pub fn blockingActor(state: *ai.vs_battle_aiState, dir: c_int) callconv(.c) c_in
     while (node) |n| : (node = @ptrCast(n.next)) {
         const id = n.id;
         if (id == state.id) continue;
-        const model: [*]u8 = @ptrCast(psx.at(v.g.vs_actors_actorRecords(), id).*.?);
+        const model = words.body(psx.at(v.g.vs_actors_actorRecords(), id).*.?);
         const other: ?*align(4) ai.vs_battle_aiState = @ptrCast(@alignCast(pad.aiState(id)));
         var position: c_uint = undefined;
         var depth: c_uint = undefined;
-        if (id != 0 and model[0xa] & 0x1f != 0) {
+        if (id != 0 and (psx.getBits(model, "unkA_0") != 0 or psx.getBits(model, "unkA_3") != 0)) {
             position = other.?.unk174;
             depth = other.?.unk178;
         } else {
-            position = psx.byteAt(u32, model, 0x1c).*;
-            depth = psx.byteAt(u16, model, 0x20).*;
+            position = words.positionWord(model);
+            depth = @as(u16, @bitCast(model.position.vz));
         }
         var ox: c_int = @as(c_int, @intCast(position & 0xffff)) -% @as(c_int, @bitCast(x));
         var oy: c_int = (@as(c_int, @bitCast(position)) >> 16) -% height;

@@ -1,6 +1,7 @@
 //! Wander step: picks the next direction for a wandering actor from the open
 //! neighbours of its goal tile (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
 const psx = @import("common").psx;
+const nav_grid = @import("nav_grid.zig");
 const pad = @import("common").pad;
 const v = @import("views_771A8");
 const c = @import("c_771A8");
@@ -14,9 +15,7 @@ fn wanderDirection(index: c_int) *const v.D_800F16EC_t {
 /// WANDER_TILES[row][col]: a u16 table of 32 columns whose guest address is in
 /// scratchpad 0x1F8003C0. No bounds check, as in the C.
 fn wanderTile(row: c_int, col: c_int) c_int {
-    const base: usize = @intFromPtr(pad.nav.cells.?);
-    const addr: usize = base +% @as(usize, @intCast(row)) *% 64 +% @as(usize, @intCast(col)) *% 2;
-    return @as(c_int, @as(*align(1) const u16, @ptrFromInt(addr)).*);
+    return @as(c_int, nav_grid.cell(pad.nav.cells.?, col, row).*);
 }
 
 /// orig: vs_battle_aiChooseNextWanderTile (pc/src/game/BATTLE/BATTLE.PRG/771A8.c)

@@ -3,10 +3,14 @@ const psx = @import("common").psx;
 const v = @import("views_3A1A0");
 const c = @import("c_3A1A0");
 
+/// What a.unk17EC remembers of the platform the actor stood on a frame ago: its position, and its contact id (the one the AI's occupancy holds).
+const PlatformMemory = extern struct { x: i16, y: i16, z: i16, id: i16 };
+
 /// orig: vs_actors_updateActorPlatformContact (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c)
 /// Updates an actor's contact for `mode`: 0 moves it by the contact offset, 1 prepares a new contact, 2 commits the contact ID.
 pub fn vs_actors_updateActorPlatformContact(actor: ?*v.D_800F4538_t, mode: c_int) callconv(.c) void {
     const a = actor.?;
+    const memory: *PlatformMemory = @ptrCast(@alignCast(&a.unk17EC));
     // Uninitialised in the original for a mode other than 0..2: reads address 0, as the PS1 would.
     var contact: *align(1) v.func_8008D2C0_t = psx.absent(v.func_8008D2C0_t, @src());
 
@@ -14,12 +18,12 @@ pub fn vs_actors_updateActorPlatformContact(actor: ?*v.D_800F4538_t, mode: c_int
         0 => {
             if (psx.getBits(&a.unk0, "unkC_0") == 0) return;
             contact = @ptrCast(c.func_800A4A24(@as(c_int, psx.getBits(&a.unk0, "unkC_0"))));
-            a.unk6EE = psx.conv(u8, @as(c_int, contact.unk0) -% @as(c_int, psx.fieldAt(i16, &a.unk17EC, 0).*));
-            a.unk6EF = psx.conv(u8, @as(c_int, contact.unk4) -% @as(c_int, psx.fieldAt(i16, &a.unk17EC, 4).*));
+            a.unk6EE = psx.conv(u8, @as(c_int, contact.unk0) -% @as(c_int, memory.x));
+            a.unk6EF = psx.conv(u8, @as(c_int, contact.unk4) -% @as(c_int, memory.z));
             a.unk0.position.vx = psx.conv(i16, @as(c_int, a.unk0.position.vx) +% @as(c_int, psx.conv(i8, a.unk6EE)));
             a.unk0.position.vz = psx.conv(i16, @as(c_int, a.unk0.position.vz) +% @as(c_int, psx.conv(i8, a.unk6EF)));
             a.unk0.position.vy = psx.conv(i16, @as(c_int, a.unk0.position.vy) +%
-                (@as(c_int, contact.unk2) -% @as(c_int, psx.fieldAt(i16, &a.unk17EC, 2).*)));
+                (@as(c_int, contact.unk2) -% @as(c_int, memory.y)));
         },
         1 => {
             const movement: c_uint = psx.bitsAt(c_uint, &a.unk0._bits_skip, 0).* & 0x70000;
@@ -27,7 +31,7 @@ pub fn vs_actors_updateActorPlatformContact(actor: ?*v.D_800F4538_t, mode: c_int
             const contactId: c_int = @as(c_int, psx.getBits(&a.unk0, "unkC_0"));
             if (@as(c_int, psx.getBits(&a.unk0, "unkC_4")) != contactId) {
                 if (a.unk0.slot == 0 and contactId != 0 and
-                    contactId != @as(c_int, psx.fieldAt(i16, &a.unk17EC, 6).*))
+                    contactId != @as(c_int, memory.id))
                 {
                     c.vs_battle_aiSetAiContactOccupancy(contactId);
                 }
@@ -42,7 +46,7 @@ pub fn vs_actors_updateActorPlatformContact(actor: ?*v.D_800F4538_t, mode: c_int
             const previous: c_int = @as(c_int, psx.getBits(&a.unk0, "unkC_4"));
             if (current != previous) {
                 if (psx.getBits(&a.unk0, "unkC_0") != 0) {
-                    psx.fieldAt(i16, &a.unk17EC, 6).* = psx.conv(i16, current);
+                    memory.id = psx.conv(i16, current);
                     c.vs_field_setMovingPlatformActor(@as(c_int, psx.getBits(&a.unk0, "unkC_0")) -% 2, @as(c_int, a.unk0.slot));
                 } else {
                     c.vs_field_setMovingPlatformActor(previous -% 2, -1);
@@ -53,10 +57,10 @@ pub fn vs_actors_updateActorPlatformContact(actor: ?*v.D_800F4538_t, mode: c_int
                 }
             }
             if (a.unk0.slot == 0 and (psx.bitsAt(c_uint, &a.unk0._bits_skip, 0).* & 0x70000) == 0 and
-                @as(c_int, psx.getBits(&a.unk0, "unkC_0")) != @as(c_int, psx.fieldAt(i16, &a.unk17EC, 6).*))
+                @as(c_int, psx.getBits(&a.unk0, "unkC_0")) != @as(c_int, memory.id))
             {
-                c.vs_battle_aiClearAiContactOccupancy(@as(c_int, psx.fieldAt(i16, &a.unk17EC, 6).*));
-                psx.fieldAt(i16, &a.unk17EC, 6).* = 0;
+                c.vs_battle_aiClearAiContactOccupancy(@as(c_int, memory.id));
+                memory.id = 0;
             }
             a.unk0.unk5D = psx.conv(u8, psx.getBits(&a.unk0, "unkC_0"));
             psx.setBits(&a.unk0, "unkC_4", psx.getBits(&a.unk0, "unkC_0"));
@@ -65,7 +69,7 @@ pub fn vs_actors_updateActorPlatformContact(actor: ?*v.D_800F4538_t, mode: c_int
         else => {},
     }
 
-    psx.fieldAt(i16, &a.unk17EC, 0).* = contact.unk0;
-    psx.fieldAt(i16, &a.unk17EC, 2).* = contact.unk2;
-    psx.fieldAt(i16, &a.unk17EC, 4).* = contact.unk4;
+    memory.x = contact.unk0;
+    memory.y = contact.unk2;
+    memory.z = contact.unk4;
 }

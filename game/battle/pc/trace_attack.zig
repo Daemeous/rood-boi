@@ -2,6 +2,7 @@
 const ai = @import("views_71618");
 const c = @import("c_battle_movement");
 const psx = @import("common").psx;
+const words = @import("../actor_words.zig");
 const v = @import("views_battle_movement");
 
 /// orig: clear_of_obstacles (pc/src/battle_movement.c)
@@ -53,26 +54,26 @@ pub fn traceAttack(from: [*]const c_uint, to: [*]const c_uint, out: [*]c_uint, s
             const index: usize = @intCast(id);
             const actor: *ai.vs_battle_actor = @ptrCast(@alignCast(v.g.vs_battle_actors()[index] orelse continue));
             if ((@as(u8, @truncate(actor.allegiance)) & 0xea) != 0 or id == self) continue;
-            var body: [*]u8 = undefined;
+            var body: *ai.vs_actors_ModelInstance = undefined;
             var reach: c_int = 0x3f;
             var height: c_int = undefined;
             if (v.g.vs_field_gimmickInstances()[index]) |engaged| {
-                body = @ptrCast(engaged);
-                if (body[0x12] == 0 or body[0x1a] != 0) continue;
+                body = words.body(engaged);
+                if (body.attachParent == 0 or @as(u8, @truncate(body.translationFrames)) != 0) continue;
                 height = 0x80;
             } else {
                 const object = v.g.vs_actors_actorRecords()[index] orelse continue;
-                body = @ptrCast(object);
+                body = words.body(object);
                 const pose = psx.bitsAt(u8, &object.unk0._bits_skip, 3).* & 0xf;
                 reach = object.collisionRadius;
                 if (pose == 1 or pose == 2 or (psx.bitsAt(u8, &object._bits_unk5AC_0, 3).* & 1) == 1) continue;
                 height = object.menuCameraHeightOffset;
             }
-            const position: c_uint = psx.byteAt(c_uint, body, 0x1c).*;
+            const position: c_uint = words.positionWord(body);
             height >>= 1;
             const px: c_int = psx.conv(i16, position);
             const py: c_int = (@as(c_int, @bitCast(position)) >> 16) -% height;
-            const pz: c_int = psx.byteAt(u16, body, 0x20).*;
+            const pz: c_int = @as(u16, @bitCast(body.position.vz));
             const ahead: c_int = (px -% start_x) *% step_x +% step_z *% (pz -% start_z);
             var dx = px -% x;
             var dy = py -% y;

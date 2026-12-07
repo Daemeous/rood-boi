@@ -1,15 +1,15 @@
 //! Whether an actor may step between two tiles (D2: 70D4C.s; oracle pc/src/battle_movement.c).
 const ai = @import("views_71618");
 const c = @import("c_battle_movement");
+const nav_grid = @import("../nav_grid.zig");
 const v = @import("views_battle_movement");
 const psx = @import("common").psx;
 const pad = @import("common").pad;
 
 /// orig: nav_cell (pc/src/battle_movement.c)
 /// The navigation cell of tile (x, z) in the grid cached at scratchpad 0x3C0.
-fn navCell(x: c_int, z: c_int) *align(1) u16 {
-    const cells: usize = @intFromPtr(pad.nav.cells.?);
-    return @ptrFromInt(cells +% @as(usize, @bitCast(@as(isize, z *% 64 +% x *% 2))));
+fn navCell(x: c_int, z: c_int) *u16 {
+    return nav_grid.cell(pad.nav.cells.?, x, z);
 }
 
 /// orig: vs_battle_aiCanTraverseTileEdge (pc/src/battle_movement.c)

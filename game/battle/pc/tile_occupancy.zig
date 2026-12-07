@@ -1,5 +1,6 @@
 //! Tile occupancy counts (D2: 7E05C.s; oracle pc/src/battle_movement.c).
 const psx = @import("common").psx;
+const words = @import("../actor_words.zig");
 const v = @import("views_battle_movement");
 
 /// orig: tile_occupancy (pc/src/battle_movement.c)
@@ -7,7 +8,7 @@ const v = @import("views_battle_movement");
 /// the actor's placement word (0x5C); nothing when D_800F58B8 is null (the
 /// placement is read first, as in the original).
 fn tileOccupancy(actor: [*]u8, delta: c_int) void {
-    const placement: c_uint = psx.byteAt(c_uint, actor, 0x5c).*;
+    const placement: c_uint = words.tileWord(words.body(actor));
     if (v.g.D_800F58B8().* == null) return;
     const address = @intFromPtr(v.g.D_800F58D0().*.?) +% @as(usize, (placement & 0xff) *% 2 +% ((placement << 8) >> 18));
     const cell: *align(1) u16 = @ptrFromInt(address);

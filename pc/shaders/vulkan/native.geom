@@ -183,6 +183,26 @@ void sprite_main() {
     triangle(0, 1, 2);
     triangle(1, 3, 2);
 }
+// A ribbon's quad (RENDER_POLY_RIBBON): every vertex its own point, projected as the GTE projects it, moved on the screen by the pixels the game gave it
+// (the width of the ribbon, constant in pixels), at the point's own depth: the quad faces the camera whichever way the camera looks.
+void ribbon_main() {
+    float zmin = 1e30, r = 0.0;
+    for (int i = 0; i < 4; i++) {
+        vec3 c = u.vertex_snap != 0 ? floor(g_pos[i]) : g_pos[i];
+        if (c.z < 1.0) return;
+        vec2 sc = u.vertex_snap != 0 ? floor(screen(c)) : screen(c);
+        vec2 d = g_normal[i].xy;
+        r = max(r, length(d));
+        zmin = min(zmin, c.z);
+        d.x *= u.projection.x / u.projection.y;
+        vec2 q = sc + d;
+        p[i] = vec3((q.x - u.offset.x) * c.z / u.projection.x, (q.y - u.offset.y) * c.z / u.projection.y, c.z);
+    }
+    z_near = min(r * zmin / u.projection.y, zmin - 1.0);
+    n = vec3(0.0, 0.0, -1.0);
+    triangle(0, 1, 2);
+    triangle(1, 3, 2);
+}
 void main() {
     uint code = g_color[0].a, flags = g_uvf[0].z;
     // A blended instance: textured, modulated, semi-transparent.
@@ -209,6 +229,7 @@ void main() {
     if (u.instance_blend.x != 0) tpage = (tpage & ~0x60u) | uint(u.instance_blend.y);
     if (u.override_texture.z != 0) { tpage |= uint(u.override_texture.x); clut = (uint(u.override_texture.y) + clut) & 0xffffu; }
     if ((flags & 8u) != 0u) { sprite_main(); return; }
+    if ((flags & 32u) != 0u) { ribbon_main(); return; }
     if (u.objects != 0) { objects_main(flags, quad, twosided); return; }
     // Sort depth: the largest vertex SZ (the GTE saturates to 0..65535).
     float zmax = max(max(p[0].z, p[1].z), p[2].z);
