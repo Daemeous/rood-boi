@@ -2545,31 +2545,87 @@ static int tex_list_pure(uint32_t list)
 static void tex_note(unsigned tpage, unsigned clut, unsigned window, const int box[4]);
 enum { TEX_RT_SLOTS = 8192 };
 static uint32_t tex_rt_key[TEX_RT_SLOTS]; /* tpage << 16 | clut, | 1 << 31 (0: free) */
-static int tex_rt_count;
+static uint32_t tex_rt_used[TEX_RT_SLOTS]; /* the room epoch each pair was last asked for in */
+static uint32_t tex_rt_epoch = 1;
+static int tex_rt_count, tex_rt_dropped, tex_rt_retire_due;
+extern int pc_gi_tex_pairs_max; /* project_settings.cpp: gi_tex_pairs_max, the most pairs kept */
+static void tex_rt_retire(void);
+static int tex_rt_cap(void) { return pc_gi_tex_pairs_max < 16 ? 16 : pc_gi_tex_pairs_max > TEX_RT_SLOTS / 2 ? TEX_RT_SLOTS / 2 : pc_gi_tex_pairs_max; }
 int pc_tex_resource_for(unsigned tpage, unsigned clut)
 {
     static const int whole[4] = { 0, 0, 255, 255 };
     pc_tex_sampling s;
     int layer, slot;
     tex_init();
-    if (!tex_switch || !pc_vk_hw_tex_ready() || tex_rt_count >= TEX_RT_SLOTS / 2)
+    if (!tex_switch || !pc_vk_hw_tex_ready())
         return 0;
     tpage &= 0x19f, clut &= 0xffff; /* (the page and the depth: the blend bits make no other page) */
     if (!tex_ensure(tpage, clut, 0, whole, &s, &layer, &slot))
         return 0;
     uint32_t key = tpage << 16 | clut | 1u << 31;
+    int cap = tex_rt_cap();
     for (uint32_t i = (key * 0x9e3779b1u) >> 19;; i = (i + 1) & (TEX_RT_SLOTS - 1)) {
-        if (tex_rt_key[i] == key)
+        if (tex_rt_key[i] == key) {
+            tex_rt_used[i] = tex_rt_epoch;
             break;
+        }
         if (!tex_rt_key[i]) {
-            tex_rt_key[i] = key, ++tex_rt_count;
+            if (tex_rt_count >= cap) {
+                if (tex_rt_retire_due) { /* (the room changed: what its predecessors held makes room; the table moved, so look again) */
+                    tex_rt_retire();
+                    return pc_tex_resource_for(tpage, clut);
+                }
+                ++tex_rt_dropped; /* (the triangle stays an unflagged one: the draw's own copy of the image) */
+                return 0;
+            }
+            tex_rt_key[i] = key, tex_rt_used[i] = tex_rt_epoch, ++tex_rt_count;
             break;
         }
     }
     return 1;
 }
+/* Open addressing, so the survivors are put in again: the pairs not asked for in the current room epoch are let go. */
+static void tex_rt_retire(void)
+{
+    static uint32_t keep[TEX_RT_SLOTS];
+    int n = 0;
+    for (int i = 0; i < TEX_RT_SLOTS; i++)
+        if (tex_rt_key[i] && tex_rt_used[i] == tex_rt_epoch)
+            keep[n++] = tex_rt_key[i];
+    tex_rt_retire_due = 0;
+    if (n == tex_rt_count)
+        return;
+    memset(tex_rt_key, 0, sizeof tex_rt_key);
+    memset(tex_rt_used, 0, sizeof tex_rt_used);
+    tex_rt_count = 0;
+    for (int k = 0; k < n; k++)
+        for (uint32_t i = (keep[k] * 0x9e3779b1u) >> 19;; i = (i + 1) & (TEX_RT_SLOTS - 1))
+            if (!tex_rt_key[i]) {
+                tex_rt_key[i] = keep[k], tex_rt_used[i] = tex_rt_epoch, ++tex_rt_count;
+                break;
+            }
+}
+/* A new room's triangles (scene capture `serial`) are about to be flagged (vk_rt.inc vrt_room, vk_probes.inc probe_vk_bvh): the pairs asked for from here on are the
+ * room's, the movers' and the casters' of this room, and the previous rooms' are let go (when the next refresh has seen what asked again, or at once when the table is full):
+ * the table would otherwise only grow, and the refresh walks all of it every image. The same capture asked again (the room's second look, the probes' own list) is the same room. */
+void pc_tex_resources_room_begin(int serial)
+{
+    static int begun = -1;
+    if (serial == begun)
+        return;
+    begun = serial;
+    ++tex_rt_epoch;
+    tex_rt_retire_due = 1;
+    if (tex_rt_count > tex_rt_cap()) { /* (the cap was lowered below what is held: what the new room asks for is all there is to keep) */
+        memset(tex_rt_key, 0, sizeof tex_rt_key);
+        memset(tex_rt_used, 0, sizeof tex_rt_used);
+        tex_rt_count = 0;
+    }
+}
 /* How many (page, palette) pairs the rays' triangles keep as resources (refreshed before every dispatch that reads them: RPC render_stats gi_tex_pairs). */
 int pc_tex_resource_pairs(void) { return tex_rt_count; }
+/* (RPC render_stats gi_tex_pairs_dropped: pairs refused at the gi_tex_pairs_max cap, their triangles read the unflagged way) */
+int pc_tex_resource_dropped(void) { return tex_rt_dropped; }
 void pc_tex_resources_refresh(void)
 {
     static const int whole[4] = { 0, 0, 255, 255 };
@@ -2588,6 +2644,8 @@ void pc_tex_resources_refresh(void)
     }
     if (dirty_tiles)
         upload_all_dirty();
+    if (tex_rt_retire_due)
+        tex_rt_retire();
     if (!tex_rt_count || !tex_switch)
         return;
     for (int i = 0; i < TEX_RT_SLOTS; i++)
@@ -2738,6 +2796,9 @@ static int tex_list_pure(uint32_t list) { (void)list; return 0; }
 static void tex_list_audit(uint32_t list) { (void)list; }
 int pc_tex_resource_for(unsigned tpage, unsigned clut) { (void)tpage, (void)clut; return 0; }
 void pc_tex_resources_refresh(void) { }
+void pc_tex_resources_room_begin(int serial) { (void)serial; }
+int pc_tex_resource_pairs(void) { return 0; }
+int pc_tex_resource_dropped(void) { return 0; }
 #endif
 static int report_mask_check;
 /* Depth (GTE SZ) for the next pc_hw_triangle only; primitives without it are 2D. */

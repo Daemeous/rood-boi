@@ -19,7 +19,18 @@ second (the first warms the pipelines, the shadow atlas and the objects a first 
   - the presenter's time (ROOD_PERF cpu_marks): the part of an image that holds the traced lighting update and the in-between image's drawing
     (gi_update; with the shadow-map path it is the replay's) stays within 3 times round 2's and 3 ms;
   - the process's resident memory (a bound, not equality: allocators move it a little).
-Skips when the card or the disc has no zone 29."""
+Skips when the card or the disc has no zone 29.
+
+    python3 pc/tests/room_reload_flat_smoke.py --tour [N]
+
+The tour (Vulkan, the ray-query lighting engaged): the save room, then N rooms spread over every zone the disc has, then the save room again. The
+(page, palette) pairs the rays keep as texture resources (render_stats gi_tex_pairs) were only ever added to, so a walk through the game left the last
+room's behind every earlier room's, and every image refreshed all of them (and past the cap new ones were dropped without a word). Now:
+  - the lighting is engaged: the save room keeps pairs;
+  - back in the save room the table holds exactly what it did the first time (the others' were let go), though the tour kept more in between;
+  - with the cap lowered (settings gi_tex_pairs_max, RPC settings) the table never holds more than the cap, and what did not fit is counted
+    (gi_tex_pairs_dropped);
+  - and raised again, the save room's own count returns."""
 import argparse
 import os
 import pathlib
@@ -79,8 +90,61 @@ def sample(g, pid):
     return row
 
 
+def tour(args):
+    """The tour: see the module's docstring."""
+    out = pathlib.Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "settings.cfg").write_text("qol_skip_charging 0\nshader_reload 0\n")
+    env = {"ROOD_RENDERER": "vulkan", "ROOD_GI": "1", "ROOD_WINDOW": "960x720", "ROOD_INTERPOLATE": "0", "ROOD_SETTINGS": str(out / "settings.cfg"),
+           "ROOD_AUDIO": "none", "ROOD_OUT": str(out), "ROOD_CARD2": str(out / "absent-card2.mcd")}
+    failures = []
+
+    def check(ok, message):
+        print(("ok:   " if ok else "FAIL: ") + message, flush=True)
+        if not ok:
+            failures.append(message)
+
+    g = launch_at("save_room", card=args.card, fast=True, log=out / "game.log", extra_env=env)
+    try:
+        rooms = [(r["zone"], r["room"]) for r in g.call("rooms")["rooms"]]
+        g.call("graphics", interpolate=False)
+        g.run(30)
+
+        def pairs(zone, room):
+            warp(g, zone, room, False)
+            g.run(SETTLE)
+            stats = g.call("render_stats")
+            return stats.get("gi_tex_pairs", 0), stats.get("gi_tex_pairs_dropped", 0)
+
+        home = pairs(ZONE, 0)[0]
+        check(home > 0, f"the traced lighting keeps pairs in the save room ({home})")
+        step = max(1, len(rooms) // args.tour)
+        seen = [pairs(z, r)[0] for z, r in rooms[::step]]
+        check(max(seen) > 0, f"the tour's rooms keep pairs (most {max(seen)} in {len(seen)} rooms)")
+        again = pairs(ZONE, 0)[0]
+        check(again == home, f"back in the save room the table holds {again} pairs (the first time {home}; the tour's rooms' were let go)")
+        cap = max(16, home // 2)
+        g.call("settings", apply=[f"gi_tex_pairs_max {cap}"])
+        pairs(ZONE, 6)  # (a room the lighting builds, with the cap in force: a room it does not build leaves the table as it was)
+        most, dropped = 0, 0
+        for z, r in rooms[::step][:12] + [(ZONE, 0)]:
+            n, dropped = pairs(z, r)
+            print(f"  cap {cap}: room {z}/{r} keeps {n} pairs, {dropped} dropped so far", flush=True)
+            most = max(most, n)
+        check(most <= cap, f"with the cap at {cap} the table held at most {most}")
+        check(dropped > 0, f"the pairs that did not fit are counted ({dropped} dropped)")
+        g.call("settings", apply=["gi_tex_pairs_max 4096"])
+        back = pairs(ZONE, 6)[0], pairs(ZONE, 0)[0]
+        check(back[1] == home, f"with the cap raised again the save room's {back[1]} pairs are back to {home}")
+    finally:
+        g.close()
+    print("PASS" if not failures else f"{len(failures)} failed")
+    return 1 if failures else 0
+
+
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--tour", nargs="?", const=40, type=int, default=0, help="the pairs tour over N rooms (default 40)")
     parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
     parser.add_argument("--out", default=str(rood_rpc.OUT / "room_reload_flat_smoke"))
     parser.add_argument("--rounds", type=int, default=5)
@@ -88,6 +152,8 @@ def main():
     if not pathlib.Path(args.card).exists():
         print(f"skip: no memory card {args.card}")
         return 0
+    if args.tour:
+        return tour(args)
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "settings.cfg").write_text("qol_skip_charging 0\nshader_reload 0\n")

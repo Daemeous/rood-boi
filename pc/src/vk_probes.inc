@@ -203,6 +203,7 @@ static int probe_vk_bvh(void)
     const scene_triangle* room = pc_ph_scene_triangle_data(&room_count);
     pvk.bvh_serial = serial;
     pvk.bvh_triangles = 0;
+    pc_tex_resources_room_begin(serial);
     triangle_count = 0;
     for (int i = 0; i < room_count; i++) {
         const scene_triangle* t = &room[i];

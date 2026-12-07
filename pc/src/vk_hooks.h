@@ -130,6 +130,7 @@ void pc_vk_mesh_destroy(uint32_t mesh);
 /* Whether the pure-upload resources for (tpage, clut) are current (brought up to date, and kept so by pc_tex_resources_refresh): the triangle's page word may carry the flag. */
 int pc_tex_resource_for(unsigned tpage, unsigned clut);
 void pc_tex_resources_refresh(void); /* before a dispatch that reads flagged triangles */
+void pc_tex_resources_room_begin(int serial); /* a new room's triangles (scene capture `serial`) are about to be flagged: the pairs the rooms before it held are let go */
 
 /* ---- boot_window.c -> vk_present.c ---- */
 struct SDL_Window;

@@ -505,6 +505,7 @@ static int vrt_room(void)
         vrt_room_uvs(room, room_count);
         return vrt.room_opaque + vrt.room_cutout > 0;
     }
+    pc_tex_resources_room_begin(serial);
     triangle_count = 0;
     for (int i = 0; i < room_count; i++) {
         const scene_triangle* t = &room[i];

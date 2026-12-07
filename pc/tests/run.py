@@ -814,6 +814,11 @@ def suites(args, mode="egl"):
                  sources=[TESTS / "room_reload_flat_smoke.py", ROOT / "pc/src/room_native.c", ROOT / "pc/src/scene_capture.c",
                           ROOT / "pc/src/emissive.cpp", ROOT / "pc/src/render.c"])]
           if args.save.exists() else []),
+        *([Suite("room_pairs_tour_smoke", [PY, str(TESTS / "room_reload_flat_smoke.py"), "--card", str(args.save), "--tour"], 600,
+                 note="the (page, palette) pairs the rays keep as resources (issue 28): a tour of 40 rooms with the ray-query lighting engaged, and back in the "
+                      "save room the table holds what it did the first time; with gi_tex_pairs_max lowered it never holds more and counts what did not fit",
+                 sources=[TESTS / "room_reload_flat_smoke.py", ROOT / "pc/src/gpu_hw.c", ROOT / "pc/src/ptgi.c", ROOT / "pc/src/project_settings.cpp"])]
+          if args.save.exists() else []),
         *([Suite("rood_studio_smoke", [PY, str(TESTS / "rood_studio_smoke.py")], 900,
                  note="rood-studio, the standalone model studio (no game): the native SHP/WEP/ZUD decoders against the in-game studio "
                       "(polygons, texture words, CLUT words, content keys, the skeleton's chain: characters of both record layouts, an "

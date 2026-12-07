@@ -32,6 +32,7 @@ extern int pc_lights_enabled, pc_gi_enabled, pc_rt_shadows, pc_baked_shadows, pc
     pc_hw_interpolate;
 extern float pc_gi_resolution, pc_shadow_softness, pc_fog_density, pc_shadow_history;
 extern int pc_gl_compute;
+extern int pc_gi_tex_pairs_max; /* project_settings.cpp (gi_tex_pairs_max) */
 /* Material response (emissive.h): the specular switch and its tunables. */
 extern int pc_specular, pc_reflection_bounces, pc_auto_height, pc_key_light;
 extern float pc_key_light_strength, pc_baked_texture_relief, pc_painted_texture_relief;
@@ -992,6 +993,9 @@ extern "C" void pc_lighting_panel(void)
     if (pc_gi_method == PC_GI_PATH) {
         ImGui::SliderInt("Bounces", &pc_gi_bounces, 1, 4);
         ImGui::SliderInt("Rays per pixel", &pc_gi_rays, 1, 8);
+        ImGui::SliderInt("Texture pairs kept", &pc_gi_tex_pairs_max, 16, 4096);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+            ImGui::SetTooltip("Most (page, palette) pairs the rays read as texture resources at once. A room's own are kept, the previous rooms' let go.\nPast it a triangle reads the draw's copy of the image the unflagged way (RPC render_stats gi_tex_pairs_dropped).");
         if (c.vulkan) {
             checkbox("Radiance cache", &pc_gi_cache);
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))

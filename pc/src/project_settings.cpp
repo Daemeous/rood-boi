@@ -99,6 +99,10 @@ int pc_rumble_strength = 100;
  * delays what is heard by as much. Without an audio device the sound is clocked by the game's fields
  * instead and this does nothing. */
 int pc_audio_latency_ms = 50;
+/* gi_tex_pairs_max: how many (page, palette) pairs the traced lighting keeps as texture resources at once (gpu_hw.c; 16..4096). The pairs of rooms
+ * left behind are let go when the next room's triangles are built, so this bounds one room and its casters; a pair past it is read the unflagged way
+ * (render_stats gi_tex_pairs_dropped counts them). */
+int pc_gi_tex_pairs_max = 4096;
 bool pc_xa_replace = true; /* use plugin WAVs at XA stream start */
 bool pc_sample_replace = true; /* use plugin WAVs when a sample bank is loaded */
 /* sound_autopan_quirk: the LFO wave types of 16 and up (auto pan 30, 40, 65, 72 in MUSIC047, 147, 159, 169, 172) read a few
@@ -551,6 +555,7 @@ const Entry entries[] = {
     I("qol_fp_invert_y", pc_qol_fp_invert_y),
     I("rumble_strength", pc_rumble_strength), /* percent, 0..100 */
     I("audio_latency_ms", pc_audio_latency_ms), /* 10..500 */
+    I("gi_tex_pairs_max", pc_gi_tex_pairs_max), /* 16..4096 */
     B("xa_replace", pc_xa_replace),
     B("sample_replace", pc_sample_replace),
     I("sound_autopan_quirk", pc_sound_autopan_quirk), /* 1: the original's auto pan of types 16 and up; 0: flat */

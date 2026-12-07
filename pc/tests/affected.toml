@@ -772,3 +772,8 @@ suites = ["material_catalog", "actor_detail_smoke", "material_detail_smoke"]
 [[rule]]
 paths = ["pc/src/files_due.h", "pc/src/material_detail.cpp"]
 suites = ["material_detail_smoke", "room_reload_flat_smoke"]
+
+# the rays' (page, palette) resource table: kept per room, capped by data (issue 28)
+[[rule]]
+paths = ["pc/src/ptgi.c", "pc/src/gpu_hw.c"]
+suites = ["room_pairs_tour_smoke"]
