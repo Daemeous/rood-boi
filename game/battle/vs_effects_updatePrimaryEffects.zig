@@ -119,7 +119,7 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
         },
         9 => {
             if (v.g.D_800F5218().*) |slot| {
-                if (slot.state != 4) {
+                if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) == 0) {
                     var_s2 = 1;
                     break :sw;
                 }

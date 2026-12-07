@@ -14,7 +14,7 @@ fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
     }
 
     const slot: [*c]c.vs_main_CdQueueSlot = @ptrCast(cur.*.?);
-    if (slot.*.state == c.vs_main_CdQueueStateLoaded) {
+    if (c.vs_main_cdSlotLoaded(slot) != 0) {
         c.vs_main_freeCdQueueSlot(slot);
         cur.* = null;
         return 0;

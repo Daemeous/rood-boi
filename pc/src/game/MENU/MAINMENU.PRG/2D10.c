@@ -1159,7 +1159,7 @@ int vs_mainMenu_loadItemText(int load)
         return 1;
     }
 
-    if (_itemNamesCdQueueSlot->state == 4) {
+    if (vs_main_cdSlotLoaded(_itemNamesCdQueueSlot)) {
 
         vs_main_freeCdQueueSlot(_itemNamesCdQueueSlot);
 

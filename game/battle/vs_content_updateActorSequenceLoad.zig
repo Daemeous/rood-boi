@@ -145,7 +145,7 @@ fn startLoad(object: *v.vs_battle_objectData, actor: ?*v.D_800F4538_t, sectors: 
 /// Waits for the queued disc read: -1 while it is still loading, then frees the slot and moves on.
 fn waitForLoad() c_int {
     const slot = v.g.vs_content_legacySequenceDiscRequest().*;
-    if (slot.?.state != 4) return -1;
+    if (c.vs_main_cdSlotLoaded(@ptrCast(slot.?)) == 0) return -1;
     c.vs_main_freeCdQueueSlot(psx.cptr(c.vs_main_CdQueueSlot, slot.?));
     v.g._loadShpState().* = 2;
     return -1;

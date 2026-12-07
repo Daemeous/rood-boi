@@ -261,7 +261,7 @@ static int _loadMapBackground(int arg0)
     }
     switch (state) {
     case 0:
-        if (slot->state == 4) {
+        if (vs_main_cdSlotLoaded(slot)) {
             vs_main_freeCdQueueSlot(slot);
             vs_main_loadClut(buf, 3, 0, 256);
             vs_battle_renderImage(vs_getXY(640, 256), buf + 256, vs_getWH(160, 240));
@@ -548,7 +548,7 @@ static int _loadArmFile(void)
         return 0;
     }
 
-    if (_sceneCdQueueSlot->state != vs_main_CdQueueStateLoaded) {
+    if (!vs_main_cdSlotLoaded(_sceneCdQueueSlot)) {
         return 0;
     }
 
@@ -941,7 +941,7 @@ static int _menuManager(void)
     case initNewMap:
         _geomOffsetX += 64;
 
-        if ((_sceneCdQueueSlot->state == vs_main_CdQueueStateLoaded)
+        if ((vs_main_cdSlotLoaded(_sceneCdQueueSlot))
             && (_geomOffsetX >= 384)) {
 
             _isPaling = 0;

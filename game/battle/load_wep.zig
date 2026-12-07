@@ -62,7 +62,7 @@ pub fn loadWep(arg0: ?*v.vs_battle_objectData) callconv(.c) c_int {
     if (!skipToParse) {
         // case 1: wait for the read; once it is done, release its slot and move on.
         const slot = v.g._wepCdSlot().*.?;
-        if (@as(c_int, slot.state) != 4) {
+        if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) == 0) {
             return -1;
         }
         c.vs_main_freeCdQueueSlot(@ptrCast(v.g._wepCdSlot().*));

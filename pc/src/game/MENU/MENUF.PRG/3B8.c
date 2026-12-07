@@ -151,7 +151,7 @@ int _initCongratulationsScreen(void)
         ++vs_battle_submenuState;
 
     } else if (vs_battle_submenuState == 1) {
-        if (cdSlot->state == vs_main_CdQueueStateLoaded) {
+        if (vs_main_cdSlotLoaded(cdSlot)) {
 
             for (i = 0; i < 3; ++i) {
                 TIM_IMAGE tim;
@@ -290,7 +290,7 @@ int _initTimeAttackEnd(void)
         ++vs_battle_submenuState;
 
     } else if (state == 1) {
-        if (cdSlot->state == vs_main_CdQueueStateLoaded) {
+        if (vs_main_cdSlotLoaded(cdSlot)) {
             TIM_IMAGE tim;
 
             vs_battle_parseTim(timData, &tim);
@@ -402,7 +402,7 @@ int _initTimeAttackStart(void)
 
         ++vs_battle_submenuState;
     } else if (vs_battle_submenuState == 1) {
-        if (cdSlot->state == vs_main_CdQueueStateLoaded) {
+        if (vs_main_cdSlotLoaded(cdSlot)) {
             int i;
             TIM_IMAGE tim;
 
@@ -2302,7 +2302,7 @@ int _initCubePuzzleStart(void)
         ++vs_battle_submenuState;
 
     } else if (vs_battle_submenuState == 1) {
-        if (_iqDisCdSlot->state == vs_main_CdQueueStateLoaded) {
+        if (vs_main_cdSlotLoaded(_iqDisCdSlot)) {
             int i;
             TIM_IMAGE tim;
             for (i = 0; i < 2; ++i) {
@@ -2399,7 +2399,7 @@ int _initCubePuzzleQuit(void)
         ++vs_battle_submenuState;
 
     } else if (vs_battle_submenuState == 1) {
-        if (_escDisCdSLot->state == vs_main_CdQueueStateLoaded) {
+        if (vs_main_cdSlotLoaded(_escDisCdSLot)) {
             for (i = 0; i <= 0; ++i) {
 
                 vs_battle_parseTim(_escDisData + i * 0x8220, &tim);

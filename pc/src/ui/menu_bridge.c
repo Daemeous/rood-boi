@@ -127,8 +127,8 @@ static void mainmenu_wait(int resident)
     if (n >= (int)sizeof line)
         n = sizeof line - 1;
     if (slot >= _cdQueue && slot < _cdQueue + 32)
-        n += pc_format(line + n, (int)sizeof line - n, "its CD slot %d: state %d, priority %d, file %s; ",
-            (int)(slot - _cdQueue), slot->state, slot->priority, pc_asset_path(slot->asset));
+        n += pc_format(line + n, (int)sizeof line - n, "its CD slot %d: state %d, pass %d, file %s; ",
+            (int)(slot - _cdQueue), slot->state, slot->when, pc_asset_path(slot->asset));
     else
         n += pc_format(line + n, (int)sizeof line - n, "its CD slot pointer is no queue slot; ");
     if (n >= (int)sizeof line)

@@ -17,7 +17,7 @@ pub fn finishLoadZnd(id: c_int) callconv(.c) void {
     const heard = musicOn and c.vs_main_getCurrentMusicId() != psx.at(psx.GlobalMany(u8, "vs_field_zoneMusicIds").ptr(), id).*;
     c.pc_load_mark(if (heard) "znd wait (music fades)" else "znd wait");
     if (heard) c.pc_room_load_audible(1);
-    while (psx.get(zone.zndCdFile).?.state != c.vs_main_CdQueueStateLoaded) {
+    while (c.vs_main_cdSlotLoaded(@ptrCast(psx.get(zone.zndCdFile).?)) == 0) {
         _ = c.vs_main_gametimeUpdate(0);
     }
     if (heard) c.pc_room_load_audible(0);

@@ -17,7 +17,7 @@ fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
     }
 
     const slot = v.g.vs_effects_resourceReadSlot().*.?;
-    if (@as(c_int, slot.state) == @as(c_int, c.vs_main_CdQueueStateLoaded)) {
+    if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) != 0) {
         c.vs_main_freeCdQueueSlot(@ptrCast(slot));
         v.g.vs_effects_resourceReadSlot().* = null;
         return 0;

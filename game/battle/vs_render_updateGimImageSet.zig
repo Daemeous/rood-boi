@@ -20,7 +20,7 @@ pub fn vs_render_updateGimImageSet() callconv(.c) void {
         0 => {},
         1 => {
             const slot = psx.get(gim.cdQueueSlot).?;
-            if (slot.state != 4) return;
+            if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) == 0) return;
             c.vs_main_freeCdQueueSlot(psx.cptr(c.vs_main_CdQueueSlot, slot));
 
             const data = psx.get(gim.data).?;

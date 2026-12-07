@@ -15,7 +15,7 @@ pub fn loadScreff2(load: c_int) callconv(.c) void {
         c.vs_main_cdEnqueue(@ptrCast(@alignCast(psx.get(p.slot))), v.g.vs_overlay_slots()[1]);
         return;
     }
-    if (psx.get(p.slot).?.state == 4) {
+    if (c.vs_main_cdSlotLoaded(@ptrCast(psx.get(p.slot).?)) != 0) {
         c.vs_main_freeCdQueueSlot(@ptrCast(@alignCast(psx.get(p.slot))));
         p.unk0 = 0;
         c.vs_main_wait();

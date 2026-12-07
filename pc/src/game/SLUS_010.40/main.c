@@ -14,6 +14,8 @@
 extern int pc_asset_at(int lba, int* offset); /* asset_catalog.c */
 extern int pc_asset_after(int base, int sectors);
 extern int pc_overlay_module_of(int asset); /* overlay_modules.c */
+extern const char* pc_asset_path(int id);
+void pc_queue_trace(const char* event, const char* file, int slot, int detail); /* boot_sdk.c */
 extern void pc_xa_attenuation(const unsigned char atv[4]); /* xa_audio.c: CD(L)->L, CD(L)->R, CD(R)->R, CD(R)->L */
 extern void pc_xa_stream_start(int asset);
 extern void pc_xa_stream_stop(void);
@@ -117,6 +119,8 @@ void __main(void);
 static void _unlockPadModeSwitch(void);
 static void _padResetDefaults(int, char[34]);
 static void _padSetActData(int arg0, int arg1, int arg2);
+static int _queuePass; /* queue passes run so far (the pass a slot is read at is counted from it) */
+
 static void _initCdQueue(void);
 static void _diskReset(void);
 extern int pc_load_frames; /* project_settings.cpp: load_frames */
@@ -8020,7 +8024,7 @@ static void _awaitLoad(vs_main_CdQueueSlot* slot)
         return;
     }
 #endif
-    while (slot->state != vs_main_CdQueueStateLoaded) {
+    while (!vs_main_cdSlotLoaded(slot)) {
         vs_main_gametimeUpdate(0);
     }
 }
@@ -9320,10 +9324,17 @@ static int _diskInitRead(int asset, int sector, u_int bytes, void* vram)
     return pc_asset_read(asset, sector, bytes, vram);
 }
 
+static void _setLoaded(vs_main_CdQueueSlot* slot)
+{
+    pc_queue_trace("L", pc_asset_path(slot->asset), (int)(slot - _cdQueue), 0);
+    slot->state = vs_main_CdQueueStateLoaded;
+}
+
 /* The queue's read of a slot's file. An overlay file's code and data are native: its load is its module's (the statics restart, as
  * its image's do on the PS1) and reads nothing, but for the main menu's file, whose background follows its code. */
 static void _readSlot(vs_main_CdQueueSlot* slot)
 {
+    pc_queue_trace("R", pc_asset_path(slot->asset), (int)(slot - _cdQueue), slot->size);
     extern int pc_module_load(int module); /* overlay_modules.c */
     if (slot->module) {
         int kind = pc_module_load(slot->module);
@@ -9395,6 +9406,7 @@ static void _initCdQueue(void)
         _cdQueue[i].state = vs_main_CdQueueStateFree;
     }
     *(int*)&_cdQueueCount = 0;
+    _queuePass = 0;
 }
 
 static vs_main_CdQueueSlot* _allocateCdQueueSlot(int asset, int sector, int size)
@@ -9408,6 +9420,7 @@ static vs_main_CdQueueSlot* _allocateCdQueueSlot(int asset, int sector, int size
             _cdQueue[i].sector = sector;
             _cdQueue[i].size = size;
             _cdQueue[i].module = pc_overlay_module_of(asset);
+            pc_queue_trace("A", pc_asset_path(asset), i, size);
             return &_cdQueue[i];
         }
     }
@@ -9446,33 +9459,45 @@ vs_main_CdQueueSlot* vs_main_allocateSectorSlot(vs_main_CdFile const* file)
     return _allocateCdQueueSlot(asset, sector, file->size);
 }
 
+int vs_main_cdSlotLoaded(vs_main_CdQueueSlot const* slot) { return slot->state == vs_main_CdQueueStateLoaded; }
+
+int vs_main_cdSlotError(vs_main_CdQueueSlot const* slot) { return slot->state == vs_main_CdQueueStateError; }
+
+/* The sound bank's slot is handed to the sound chip's transfer once Loaded; its transfer ends the slot's life. */
+int vs_main_cdSlotDispatched(vs_main_CdQueueSlot const* slot) { return slot->state == vs_main_CdQueueStateDispatched; }
+
+void vs_main_cdSlotDispatch(vs_main_CdQueueSlot* slot) { slot->state = vs_main_CdQueueStateDispatched; }
+
 void vs_main_freeCdQueueSlot(vs_main_CdQueueSlot* slot)
 {
     u_short state = slot->state - 2;
     if (state < vs_main_CdQueueStateLoaded - 2) {
         vs_main_nop9(163, 0);
     }
+    pc_queue_trace("F", pc_asset_path(slot->asset), (int)(slot - _cdQueue), 0);
     slot->state = vs_main_CdQueueStateFree;
 }
 
-/* The load's latency is pc_load_frames (setting load_frames): the queue passes (one a vsync) from the slot being first in line to its being Loaded.
- * 2 is the original: read at the first pass, Loaded at the next; 1 reads and finishes in one pass; 0 reads at the call. The order stays
- * first come first served, one read a pass (a priority enqueue goes to the front). */
+/* The load's latency is pc_load_frames (setting load_frames), counted in queue passes (_processCdQueue, once a vsync): a slot is read at the
+ * pass its place in line gives it and is Loaded load_frames - 1 passes later. 2 is the original: read at the first pass after the call (a free
+ * line), Loaded at the next; 1 reads and finishes in one pass; 0 reads at the call. One read a pass, first come first served (a priority
+ * enqueue goes to the front and moves the others back one pass). `when` holds the pass a slot is read at, then the pass it is Loaded at. */
 static void _loadNow(vs_main_CdQueueSlot* slot)
 {
     _readSlot(slot);
-    slot->state = vs_main_CdQueueStateLoaded;
+    _setLoaded(slot);
 }
 
 void vs_main_cdEnqueue(vs_main_CdQueueSlot* slot, void* vram)
 {
+    pc_queue_trace("E", pc_asset_path(slot->asset), (int)(slot - _cdQueue), _cdQueueCount.queued);
     slot->vram = vram;
     if (pc_load_frames == 0) {
         _loadNow(slot);
         return;
     }
     slot->state = vs_main_CdQueueStateEnqueued;
-    slot->priority = _cdQueueCount.queued++;
+    slot->when = _queuePass + 1 + _cdQueueCount.queued++;
 }
 
 void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* vram)
@@ -9480,9 +9505,10 @@ void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* vram)
     int i;
     vs_main_CdQueueSlot* queue = _cdQueue;
 
+    pc_queue_trace("P", pc_asset_path(slot->asset), (int)(slot - _cdQueue), _cdQueueCount.queued);
     for (i = 0; i < 32; ++i, ++queue) {
         if (queue->state == vs_main_CdQueueStateEnqueued) {
-            ++queue->priority;
+            ++queue->when;
         }
     }
     slot->vram = vram;
@@ -9491,7 +9517,7 @@ void vs_main_cdEnqueuePriority(vs_main_CdQueueSlot* slot, void* vram)
         return;
     }
     slot->state = vs_main_CdQueueStateEnqueued;
-    slot->priority = 0;
+    slot->when = _queuePass + 1;
     ++_cdQueueCount.queued;
 }
 
@@ -9499,29 +9525,26 @@ static void _nop4(void) { }
 
 static void _processCdQueue(void)
 {
+    ++_queuePass;
     if (*(int*)&_cdQueueCount != 0) {
         vs_main_CdQueueSlot* slot = _cdQueue;
         int i;
         for (i = 0; i < 32; ++i, ++slot) {
             if (slot->state == vs_main_CdQueueStateEnqueued) {
-                if (slot->priority == 0) {
+                if (slot->when == _queuePass) {
                     _readSlot(slot);
                     --_cdQueueCount.queued;
                     if (pc_load_frames <= 1) {
-                        slot->state = vs_main_CdQueueStateLoaded;
+                        _setLoaded(slot);
                     } else {
                         slot->state = vs_main_CdQueueStateReading;
-                        slot->priority = pc_load_frames - 2; /* the passes it stays Reading */
+                        slot->when = _queuePass + pc_load_frames - 1; /* Loaded then */
                         ++_cdQueueCount.processing;
                     }
-                } else {
-                    --slot->priority;
                 }
             } else if (slot->state == vs_main_CdQueueStateReading) {
-                if (slot->priority > 0) {
-                    --slot->priority;
-                } else {
-                    slot->state = vs_main_CdQueueStateLoaded;
+                if (slot->when <= _queuePass) {
+                    _setLoaded(slot);
                     --_cdQueueCount.processing;
                 }
             }
@@ -9535,12 +9558,12 @@ static void _processCdQueue(void)
  * two vertical blanks (the host's disc reads are synchronous). */
 int pc_cd_queue_load(vs_main_CdQueueSlot* slot)
 {
-    if (slot == NULL || slot->state != vs_main_CdQueueStateEnqueued || slot->priority != 0) {
+    if (slot == NULL || slot->state != vs_main_CdQueueStateEnqueued || slot->when != _queuePass + 1) {
         return 0;
     }
     _readSlot(slot);
     --_cdQueueCount.queued;
-    slot->state = vs_main_CdQueueStateLoaded;
+    _setLoaded(slot);
     return 1;
 }
 #endif
@@ -9735,15 +9758,13 @@ int vs_main_clearMusicLoadSlot(u_int slot)
 {
     if ((slot - 1) < 4) {
         if (vs_main_soundData.musicQueueSlot[slot - 1] != 0) {
-            if (vs_main_soundData.musicQueueSlot[slot - 1]->state
-                == vs_main_CdQueueStateLoaded) {
+            if (vs_main_cdSlotLoaded(vs_main_soundData.musicQueueSlot[slot - 1])) {
                 vs_main_freeCdQueueSlot(
                     vs_main_soundData.musicQueueSlot[slot - 1]);
                 vs_main_soundData.musicQueueSlot[slot - 1] = NULL;
                 return 0;
             }
-            if (vs_main_soundData.musicQueueSlot[slot - 1]->state
-                == vs_main_CdQueueStateError) {
+            if (vs_main_cdSlotError(vs_main_soundData.musicQueueSlot[slot - 1])) {
                 vs_main_freeCdQueueSlot(
                     vs_main_soundData.musicQueueSlot[slot - 1]);
                 vs_main_soundData.musicQueueSlot[slot - 1] = (vs_main_CdQueueSlot*)(__INTPTR_TYPE__)-1;
@@ -10224,15 +10245,13 @@ int vs_main_freeSfxQueueSlot(u_int slot)
 {
     if ((slot - 1) < 3) {
         if (vs_main_soundData.sfxQueueSlot[slot - 1] != NULL) {
-            if (vs_main_soundData.sfxQueueSlot[slot - 1]->state
-                == vs_main_CdQueueStateLoaded) {
+            if (vs_main_cdSlotLoaded(vs_main_soundData.sfxQueueSlot[slot - 1])) {
                 vs_main_freeCdQueueSlot(
                     vs_main_soundData.sfxQueueSlot[slot - 1]);
                 vs_main_soundData.sfxQueueSlot[slot - 1] = NULL;
                 return 0;
             }
-            if (vs_main_soundData.sfxQueueSlot[slot - 1]->state
-                == vs_main_CdQueueStateError) {
+            if (vs_main_cdSlotError(vs_main_soundData.sfxQueueSlot[slot - 1])) {
                 vs_main_freeCdQueueSlot(
                     vs_main_soundData.sfxQueueSlot[slot - 1]);
                 vs_main_soundData.sfxQueueSlot[slot - 1] = (vs_main_CdQueueSlot*)(__INTPTR_TYPE__)-1;
@@ -10548,8 +10567,7 @@ int vs_main_processSoundQueue(void)
     int temp_v0;
 
     if (vs_main_soundData.soundQueueSlot != NULL) {
-        if (vs_main_soundData.soundQueueSlot->state
-            == vs_main_CdQueueStateDispatched) {
+        if (vs_main_cdSlotDispatched(vs_main_soundData.soundQueueSlot)) {
             temp_v0 = vs_sound_spuTransferring();
             if (temp_v0 == 0) {
                 vs_main_freeCdQueueSlot(vs_main_soundData.soundQueueSlot);
@@ -10569,15 +10587,12 @@ int vs_main_processSoundQueue(void)
             }
             return 1;
         }
-        if (vs_main_soundData.soundQueueSlot->state
-            == vs_main_CdQueueStateLoaded) {
-            vs_main_soundData.soundQueueSlot->state =
-                vs_main_CdQueueStateDispatched;
+        if (vs_main_cdSlotLoaded(vs_main_soundData.soundQueueSlot)) {
+            vs_main_cdSlotDispatch(vs_main_soundData.soundQueueSlot);
             vs_audio_samplesLoadMusicBank(vs_main_soundData.soundData, 0);
             return 1;
         }
-        if (vs_main_soundData.soundQueueSlot->state
-            == vs_main_CdQueueStateError) {
+        if (vs_main_cdSlotError(vs_main_soundData.soundQueueSlot)) {
             vs_main_freeCdQueueSlot(vs_main_soundData.soundQueueSlot);
             vs_main_soundData.soundQueueSlot = NULL;
             vs_main_freeHeapR(vs_main_soundData.soundData);

@@ -59,7 +59,7 @@ pub fn loadMenuPrg(request: c_int) callconv(.c) c_int {
 
     // The C dereferences the queue slot unconditionally.
     const slot = psx.get(state.cdQueue).?;
-    if (@as(c_int, slot.state) == c.vs_main_CdQueueStateLoaded) {
+    if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) != 0) {
         c.vs_main_freeCdQueueSlot(@ptrCast(@alignCast(slot)));
         c.vs_main_wait();
 

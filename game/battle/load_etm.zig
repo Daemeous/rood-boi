@@ -45,7 +45,7 @@ pub fn loadEtm(objdata: ?*v.vs_battle_objectData) callconv(.c) c_int {
     // case 1: wait for the file, then upload its image.
     const od = objdata.?;
     const slot = v.g._etmFileCdSlot().*.?;
-    if (slot.state != 4) {
+    if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) == 0) {
         return -1;
     }
 

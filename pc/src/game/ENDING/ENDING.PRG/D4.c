@@ -1633,7 +1633,7 @@ static int vs_ending_loadClearResultsStep(void)
 
     } else if (_submenuState == 1) {
 
-        if (cdSlot->state != vs_main_CdQueueStateLoaded) {
+        if (!vs_main_cdSlotLoaded(cdSlot)) {
             return 0;
         }
 

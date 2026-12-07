@@ -9,7 +9,7 @@ const c = @import("c_146C");
 /// orig: vs_field_finishTiledBackgroundLoad (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Uploads a finished TIM load and returns 0, or frees the staging buffer of a finished second load and returns 1; 0 otherwise.
 pub fn vs_field_finishTiledBackgroundLoad() callconv(.c) c_int {
-    if (v.g.vs_field_backgroundTextureDiscRequest().* != null and v.g.vs_field_backgroundTextureDiscRequest().*.?.state == 4) {
+    if (v.g.vs_field_backgroundTextureDiscRequest().* != null and c.vs_main_cdSlotLoaded(@ptrCast(v.g.vs_field_backgroundTextureDiscRequest().*.?)) != 0) {
         var tim = std.mem.zeroes(v.TIM_IMAGE);
 
         v.g.vs_field_legacyBackgroundTimBuffer().*.?[0] = 0x10;
@@ -30,7 +30,7 @@ pub fn vs_field_finishTiledBackgroundLoad() callconv(.c) c_int {
         return 0;
     }
 
-    if (v.g.vs_field_backgroundLayoutDiscRequest().* != null and v.g.vs_field_backgroundLayoutDiscRequest().*.?.state == 4) {
+    if (v.g.vs_field_backgroundLayoutDiscRequest().* != null and c.vs_main_cdSlotLoaded(@ptrCast(v.g.vs_field_backgroundLayoutDiscRequest().*.?)) != 0) {
         c.vs_main_freeHeapR(@ptrCast(v.g.vs_field_legacyBackgroundTimBuffer().*));
         v.g.vs_field_legacyBackgroundTimBuffer().* = null;
         c.vs_main_freeCdQueueSlot(psx.cptr(c.vs_main_CdQueueSlot, v.g.vs_field_backgroundLayoutDiscRequest().*.?));

@@ -1010,7 +1010,7 @@ static int _initMemcard(int init)
 
     switch (state) {
     case none:
-        if (cdQueueSlot->state == vs_main_CdQueueStateLoaded) {
+        if (vs_main_cdSlotLoaded(cdQueueSlot)) {
             vs_main_freeCdQueueSlot(cdQueueSlot);
             _drawImage(vs_getXY(800, 256), _spmcimg, vs_getWH(224, 256));
             state = queueReady;
@@ -1028,7 +1028,7 @@ static int _initMemcard(int init)
         return 0;
     }
 
-    if (cdQueueSlot->state == vs_main_CdQueueStateLoaded) {
+    if (vs_main_cdSlotLoaded(cdQueueSlot)) {
         vs_main_freeCdQueueSlot(cdQueueSlot);
         vs_main_enableReset(0);
         EnterCriticalSection();

@@ -261,7 +261,6 @@ static int _showMenu(void)
     int lastPage;
     int selectedRow;
     int currentPage;
-    int cdState;
 
     switch (_showMenuState) {
     case init:
@@ -307,8 +306,7 @@ static int _showMenu(void)
         vs_mainMenu_dismissInformationBox();
         break;
     case loadSubMenu:
-        cdState = _helpAssetsCdQueue->state;
-        if (cdState != vs_main_CdQueueStateLoaded) {
+        if (!vs_main_cdSlotLoaded(_helpAssetsCdQueue)) {
             break;
         }
         vs_main_freeCdQueueSlot(_helpAssetsCdQueue);
@@ -321,7 +319,7 @@ static int _showMenu(void)
         _showMenuState = initSubMenu;
         break;
     case initSubMenu:
-        if (_helpTextCdQueue->state != vs_main_CdQueueStateLoaded) {
+        if (!vs_main_cdSlotLoaded(_helpTextCdQueue)) {
             break;
         }
         vs_main_freeCdQueueSlot(_helpTextCdQueue);

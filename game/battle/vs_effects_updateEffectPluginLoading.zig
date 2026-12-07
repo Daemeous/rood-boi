@@ -15,7 +15,7 @@ fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
         return 1;
     }
 
-    if (slot.*.?.state == c.vs_main_CdQueueStateLoaded) {
+    if (c.vs_main_cdSlotLoaded(@ptrCast(slot.*.?)) != 0) {
         _ = c.vs_main_freeCdQueueSlot(slot.*.?);
         slot.* = null;
         return 0;

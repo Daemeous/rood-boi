@@ -42,10 +42,10 @@ enum vs_main_CdQueueState {
 
 typedef struct {
     short state;
-    short priority;
     int asset; /* the disc file the read is of (a catalog id, asset_catalog.c) */
     int sector; /* the read's first sector, counted from the file's start */
     int size;   /* bytes */
+    int when;   /* the queue pass the slot is read at (Enqueued) or becomes Loaded at (Reading); passes are counted by main.c */
     int module; /* the overlay module the file is (pc_overlay_module_of: row + 1), 0 for any other file */
     void* vram;
 } vs_main_CdQueueSlot;
@@ -525,6 +525,10 @@ void vs_main_freeHeapR(void*);
 void vs_main_freeHeap(void*);
 void* vs_main_allocHeapR(u_int);
 void* vs_main_allocHeap(u_int);
+int vs_main_cdSlotLoaded(vs_main_CdQueueSlot const*); /* the queue has read the slot's file (the game polls; the queue owns when) */
+int vs_main_cdSlotError(vs_main_CdQueueSlot const*);
+int vs_main_cdSlotDispatched(vs_main_CdQueueSlot const*);
+void vs_main_cdSlotDispatch(vs_main_CdQueueSlot*);
 vs_main_CdQueueSlot* vs_main_allocateSectorSlot(vs_main_CdFile const*); /* by the sector a disc's data names */
 vs_main_CdQueueSlot* vs_main_allocateAssetSlot(int asset, int size);
 vs_main_CdQueueSlot* vs_main_allocateAssetFileSlot(vs_main_AssetFile const* file);

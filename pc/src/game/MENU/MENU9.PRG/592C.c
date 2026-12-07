@@ -184,7 +184,7 @@ int vs_menu9_parseZudFile(void)
     pc_nm_zud zud;
 
     if (_zudCdSlot != NULL) {
-        if (_zudCdSlot->state != vs_main_CdQueueStateLoaded) {
+        if (!vs_main_cdSlotLoaded(_zudCdSlot)) {
             return 1;
         }
 

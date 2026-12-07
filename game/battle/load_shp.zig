@@ -53,7 +53,7 @@ fn startLoad(arg0: ?*v.vs_battle_objectData) c_int {
 /// Waits for the CD read to finish; when it has, frees the queue slot and moves to the parse state.
 fn awaitCd() c_int {
     const slot = v.g._shpCdSlot().*.?;
-    if (slot.state != 4) return -1;
+    if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) == 0) return -1;
     c.vs_main_freeCdQueueSlot(psx.cptr(c.vs_main_CdQueueSlot, slot));
     v.g._loadShpState().* = 2;
     return -1;

@@ -1055,7 +1055,7 @@ static int _initMemcard(int init)
 
     switch (_initMemcardState) {
     case none:
-        if (_initMemcardCdQueueSlot->state == vs_main_CdQueueStateLoaded) {
+        if (vs_main_cdSlotLoaded(_initMemcardCdQueueSlot)) {
             vs_main_freeCdQueueSlot(_initMemcardCdQueueSlot);
             _renderImage(vs_getXY(800, 256), _spmcimg, vs_getWH(224, 256));
             _initMemcardState = queueReady;
@@ -1073,7 +1073,7 @@ static int _initMemcard(int init)
         return 0;
     }
 
-    if (_initMemcardCdQueueSlot->state == vs_main_CdQueueStateLoaded) {
+    if (vs_main_cdSlotLoaded(_initMemcardCdQueueSlot)) {
         vs_main_freeCdQueueSlot(_initMemcardCdQueueSlot);
         vs_main_enableReset(0);
         EnterCriticalSection();
@@ -3309,7 +3309,7 @@ static int _loadIntroSaveFile(int action)
     switch (action) {
     case 0:
         new_var = &gametime;
-        if (_opmcimgSlot->state == vs_main_CdQueueStateLoaded) {
+        if (vs_main_cdSlotLoaded(_opmcimgSlot)) {
             vs_main_freeCdQueueSlot(_opmcimgSlot);
             gametime.t = vs_main_gametime.t;
             _spmcimg = (char*)(_opMcImg - 1);
@@ -3385,7 +3385,7 @@ static int _initGameOver(int arg0)
     }
     switch (state) {
     case 0:
-        if (queueSlot->state == 4) {
+        if (vs_main_cdSlotLoaded(queueSlot)) {
             vs_main_freeCdQueueSlot(queueSlot);
             vs_battle_renderImage(vs_getXY(832, 256), gameOverBin, vs_getWH(24, 128));
             vs_battle_renderImage(vs_getXY(832, 384), _menuItemTextClut, vs_getWH(48, 1));

@@ -2528,7 +2528,7 @@ static int _loadSyd(int id)
         return 1;
     }
 
-    if (_sydCdQueueSlot->state == 4) {
+    if (vs_main_cdSlotLoaded(_sydCdQueueSlot)) {
         vs_main_freeCdQueueSlot(_sydCdQueueSlot);
         _sydFileLoading = 0;
         return 1;

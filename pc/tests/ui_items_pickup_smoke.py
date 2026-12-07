@@ -49,7 +49,7 @@ from ui_loot_smoke import Loot, CURE_ROOT, CURE_BULB  # noqa: E402
 
 CLOSED = 0x3F
 CATEGORIES = ["weapons", "blades", "grips", "shields", "armor", "gems", "misc"]
-SLOT = 24             # sizeof vs_main_CdQueueSlot
+SLOT = 32             # sizeof vs_main_CdQueueSlot (state, asset, sector, size, when, module, vram)
 LOADING = "Loading"
 SETTLE = 60           # vsyncs a check waits after opening a category
 LONGEST = 10          # the longest wait for MAINMENU a menu open may take (ticks; 2 or 3 seen)
@@ -89,9 +89,9 @@ class Session:
         self.g.press(button, vsyncs=3, settle=settle)
 
     def queue(self):
-        """The CD queue's slots in use (state, priority, lba) and its counts (processing, queued)."""
+        """The CD queue's slots in use (state, asset) and its counts (processing, queued)."""
         raw = self.g.data("_cdQueue", 32 * SLOT)
-        used = [struct.unpack_from("<hhi", raw, i * SLOT) for i in range(32) if struct.unpack_from("<h", raw, i * SLOT)[0]]
+        used = [struct.unpack_from("<hxxi", raw, i * SLOT) for i in range(32) if struct.unpack_from("<h", raw, i * SLOT)[0]]
         return used, struct.unpack("<hh", self.g.data("_cdQueueCount", 4))
 
     def shell_items(self):

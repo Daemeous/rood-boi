@@ -957,7 +957,7 @@ int _menuInput(void)
         return 2;
 
     case 13:
-        if (_monBinCdQueueSlot->state == vs_main_CdQueueStateLoaded) {
+        if (vs_main_cdSlotLoaded(_monBinCdQueueSlot)) {
 
             vs_main_freeCdQueueSlot(_monBinCdQueueSlot);
 
