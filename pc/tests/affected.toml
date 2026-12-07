@@ -263,9 +263,10 @@ suites = ["info_box_smoke", "battle_message_label_smoke", "text_fade_smoke", "cl
 
 # ---- sound ----
 [[rule]]
-paths = ["pc/src/audio*"]
-suites = ["heal_audio_smoke", "heal_audio_noirq_smoke", "room_entry_sound_smoke", "movie_smoke", "skip_intro_smoke",
-          "rpc_smoke"]
+paths = ["pc/src/audio*", "pc/src/sound_bank.*", "pc/src/sound_stream.*", "pc/src/game/SLUS_010.40/25AC.c",
+         "pc/third_party/psycross-audio/src/audio/PsyX_SPUCore.*"]
+suites = ["audio_golden_smoke", "sound_bank_smoke", "heal_audio_smoke", "sound_stream_smoke", "room_entry_sound_smoke",
+          "sample_replace_smoke", "movie_smoke", "skip_intro_smoke", "rpc_smoke"]
 
 # ---- input recording and replay (rewind marks, the oracle's replays) ----
 [[rule]]

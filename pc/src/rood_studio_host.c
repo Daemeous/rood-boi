@@ -3,6 +3,7 @@
  *   - the room the studio shows (the same words the game's studio holds for it, studio.c pc_studio_app_room) for the scene capture and ray tracing;
  *   - a vsync is the host's tick (the frame is presented); the game's functions that the host's units reach but the studio never calls do nothing;
  *   - the few game tables the host reads are empty (a game that is not loaded: zeros, as the game's own are before it loads anything). */
+#include "sound_stream.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -46,6 +47,8 @@ void pc_vblank_wait(void) { pc_tick(); }
 void* RotMatrixYXZ_gte(void* vector, void* matrix) { (void)vector; return matrix; }
 void pc_deliver_event(unsigned long event, long spec) { (void)event; (void)spec; }
 void pc_sound_lfo_quirk_load(const unsigned char* bytes) { (void)bytes; }
+void vs_audio_cutsceneSetRepeatAddresses(unsigned left, unsigned right) { (void)left; (void)right; }
+void vs_audio_cutsceneStopStream(void) {}
 void DecDCTvlcBuild(uint16_t* table) { (void)table; }
 void vs_main_exec(void) {}
 int pc_weather_raining(void) { return 0; }

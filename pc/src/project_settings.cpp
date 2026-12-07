@@ -100,6 +100,7 @@ int pc_rumble_strength = 100;
  * instead and this does nothing. */
 int pc_audio_latency_ms = 50;
 bool pc_xa_replace = true; /* use plugin WAVs at XA stream start */
+bool pc_sample_replace = true; /* use plugin WAVs when a sample bank is loaded */
 /* sound_autopan_quirk: the LFO wave types of 16 and up (auto pan 30, 40, 65, 72 in MUSIC047, 147, 159, 169, 172) read a few
  * bytes of the PS1 executable's code as their wave on the original (25AC.c pc_sound_lfo_wave). 1 (default): the same, so those
  * tracks sound as they did; 0: a flat wave, no pan movement. */
@@ -551,6 +552,7 @@ const Entry entries[] = {
     I("rumble_strength", pc_rumble_strength), /* percent, 0..100 */
     I("audio_latency_ms", pc_audio_latency_ms), /* 10..500 */
     B("xa_replace", pc_xa_replace),
+    B("sample_replace", pc_sample_replace),
     I("sound_autopan_quirk", pc_sound_autopan_quirk), /* 1: the original's auto pan of types 16 and up; 0: flat */
     I("analog_move", pc_analog_move),
     I("analog_dead_zone", pc_analog_dead_zone), /* percent of the stick's travel */

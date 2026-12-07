@@ -7,18 +7,13 @@
  * (audio_output.c). The driver's state is shared with game logic as on the
  * PS1, where the timer interrupt could land between any two instructions:
  * the commands mask it (DisableEvent -> pc_sound_mask) and everything here
- * takes the sound lock. Host transfers finish at once, so DMA completion
- * callbacks run before SpuWrite/SpuRead return (the driver busy-waits on
- * the flag they clear). */
+ * takes the sound lock. Sample banks and streams upload directly to SPU RAM. */
 #include "psx_types.h" /* psx_long: the SDK's 32-bit long on every build */
 #include "audio.h"
+#include "sound_stream.h"
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef void (*callback_t)(void);
-static callback_t transfer_callback, irq_callback;
-static psx_long irq_enabled;
-static psx_ulong irq_address;
 static psx_long (*driver_tick)(void);
 static int tick_enabled, reverb_depth_left, reverb_depth_right;
 
@@ -27,8 +22,8 @@ static int tick_enabled, reverb_depth_left, reverb_depth_right;
 void SpuStart(void)
 {
     pc_sound_lock();
+    pc_sound_stream_stop();
     pc_spu_reset();
-    pc_spu_set_transfer_mode(0);
     pc_spu_set_control(0xC000);
     pc_sound_unlock();
 }
@@ -59,91 +54,6 @@ void SpuSetReverbModeDepth(short left, short right)
 void SpuGetReverbModeType(psx_long* mode) { *mode = pc_spu_get_reverb_mode(); }
 void SpuSetCommonMasterVolume(short left, short right) { pc_spu_set_master_volume(left, right); }
 void SpuGetVoiceEnvelope(int voice, short* envx) { *envx = pc_spu_get_envelope(voice); }
-psx_long SpuInitMalloc(psx_long num, char* top)
-{
-    (void)top;
-    return num;
-}
-psx_long SpuSetTransferMode(psx_long mode)
-{
-    pc_spu_set_transfer_mode(mode == 1 /* SPU_TRANSFER_BY_IO */);
-    return mode;
-}
-psx_ulong SpuSetTransferStartAddr(psx_ulong addr) { return pc_spu_set_transfer_addr(addr); }
-psx_ulong SpuWrite(unsigned char* data, psx_ulong size)
-{
-    pc_sound_lock(); /* the write and its completion callback together */
-    psx_ulong written = pc_spu_write(data, size);
-    if (transfer_callback)
-        transfer_callback();
-    pc_sound_unlock();
-    return written;
-}
-psx_ulong SpuRead(unsigned char* data, psx_ulong size)
-{
-    pc_sound_lock();
-    psx_ulong read = pc_spu_read(data, size);
-    if (transfer_callback)
-        transfer_callback();
-    pc_sound_unlock();
-    return read;
-}
-callback_t SpuSetTransferCallback(callback_t fn)
-{
-    pc_sound_lock();
-    callback_t previous = transfer_callback;
-    transfer_callback = fn;
-    pc_sound_unlock();
-    return previous;
-}
-/* SPU address interrupt (SPUCNT bit 6): the sound driver streams effect and
- * cutscene sounds through a double buffer in SPU RAM and arms the interrupt
- * at the half a voice reaches next; the callback loads the following part,
- * and the last one keys the voices off (src 25AC.c Sound_Cutscene_*). The
- * core raises it when a voice reads the block holding the address
- * (audio_spu.cpp); pc_audio_slice runs the callback after the slice that
- * raised it, on the audio thread (the game thread without a device), as the PS1's interrupt handler would
- * between two driver ticks. As in libspu, disabling it acknowledges it. The
- * enable and address live here (saved with the game's statics) and are handed
- * to the core before each render. ROOD_SPU_IRQ=0 never runs the callback (a
- * diagnostic: streams then loop until the driver's stop command). */
-psx_long SpuSetIRQ(psx_long on)
-{
-    pc_sound_lock();
-    if (on == 0 || on == 3)
-        irq_enabled = 0;
-    pc_spu_set_irq(irq_enabled, (unsigned int)irq_address);
-    if (on == 1 || on == 3)
-        irq_enabled = 1;
-    pc_spu_set_irq(irq_enabled, (unsigned int)irq_address);
-    pc_sound_unlock();
-    return on;
-}
-psx_ulong SpuSetIRQAddr(psx_ulong addr)
-{
-    if (addr > 0x7FFF8)
-        return 0;
-    pc_sound_lock();
-    irq_address = addr;
-    pc_spu_set_irq(irq_enabled, (unsigned int)irq_address);
-    pc_sound_unlock();
-    return addr;
-}
-void pc_spu_irq_get(int* enabled, unsigned int* addr)
-{
-    pc_sound_lock();
-    *enabled = irq_enabled != 0;
-    *addr = (unsigned int)irq_address;
-    pc_sound_unlock();
-}
-callback_t SpuSetIRQCallback(callback_t fn)
-{
-    pc_sound_lock();
-    callback_t previous = irq_callback;
-    irq_callback = fn;
-    pc_sound_unlock();
-    return previous;
-}
 /* Root counter 2 is only used to clock the sound driver. */
 psx_long SetRCnt(psx_ulong spec, unsigned short target, psx_long mode)
 {
@@ -181,19 +91,16 @@ void pc_audio_enable_tick(int enabled)
  * sound call or command lands between two slices, never inside one). */
 void pc_audio_slice(short* out, int frames)
 {
-    /* ROOD_SPU_IRQ=0: never serve the interrupt (read each slice: a static
-     * would be restored by save states) */
-    const char* irq_env = getenv("ROOD_SPU_IRQ");
-    int raise = !irq_env || atoi(irq_env) != 0;
     pc_sound_lock();
     if (driver_tick && tick_enabled)
         driver_tick();
     pc_spu_sync_registers();
-    pc_spu_set_irq((int)irq_enabled, (unsigned int)irq_address);
     pc_xa_stream_slice();
-    pc_spu_render(out, frames);
-    if (pc_spu_take_irq() && irq_callback && raise)
-        irq_callback();
+    /* Service a crossing after rendering the entire slice, at the same
+     * point as the old address IRQ handler. Repeat registers and uploads
+     * must not affect any samples from the slice that saw the crossing. */
+    if (pc_spu_render(out, frames, pc_sound_stream_watch_block()))
+        pc_sound_stream_advance();
     pc_sound_unlock();
 }
 

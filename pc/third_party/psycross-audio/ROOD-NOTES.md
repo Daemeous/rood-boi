@@ -48,12 +48,11 @@ the core's Exact-renderer state as bytes for the port's save states
 (`pc/src/snapshot.c`, through `pc/src/audio_spu.cpp`). The Ideal/Reference
 renderers' resampler and reverb histories are not saved (LoadState resets them).
 
-## rood-boi changes: SPU address interrupt
+## rood-boi changes: streamed ADPCM block observation
 
-`SPUCore::SetIrq` / `TakeIrq` (PsyX_SPUCore.cpp, "SetIrq") model the SPU
-interrupt from the psx-spx description: while enabled, a voice decoding the
-ADPCM block that holds the IRQ address raises a flag that stays set until the
-interrupt is disabled. Only voice reads raise it (not transfers, reverb or
-capture-buffer writes). The game's sound driver needs it to stream effect
-sounds through a double buffer; `pc/src/audio_libspu.c` runs the callback.
-The enable, address and flags are part of the save state.
+`SPUCore::RenderFramesWatchingBlock` reports whether any voice decoded a
+specified ADPCM block during a full render slice. This uses the same voice
+read as the former address interrupt, including reads by keyed-off voices.
+`pc/src/audio_libspu.c` feeds the alternating buffers at the end of that slice.
+The observation is local to the render; the host feeder saves the next block
+to watch with the stream cursor.

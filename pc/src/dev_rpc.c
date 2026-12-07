@@ -145,9 +145,8 @@
  *                                returns the values, the window's state, the
  *                                audio gain (frames recorded with ROOD_AUDIO=wav)
  *                                and the capture state
- *   spu                          the software SPU (audio_spu.cpp): voices keyed
- *                                and sounding, reverb sends and master enable,
- *                                the address interrupt (enabled, address, raised)
+ *   spu {stop_stream?}           keyed and sounding voices, reverb, XA and the effect stream.
+ *                                stop_stream runs the driver's E2 command for tests.
  *   release                      drop all injected buttons
  *   screenshot {path}            write the displayed frame as a PPM
  *   present_dump {path}          the next presented window image (as seen) as a PPM
@@ -3340,7 +3339,42 @@ static void handle_method(int fd, const char* request)
             fail(fd, id, -32000, "spu needs the audio build");
             return;
         }
+        int stop_stream = 0;
+        if (params && bool_value(member(params, "stop_stream"), &stop_stream) && stop_stream) {
+            extern void vs_audio_controlStopCutsceneStream(void) __attribute__((weak));
+            if (!vs_audio_controlStopCutsceneStream) {
+                fail(fd, id, -32000, "stop_stream needs the sound driver");
+                return;
+            }
+            vs_audio_controlStopCutsceneStream();
+        }
         pc_spu_status_json(result, sizeof result);
+        reply(fd, id, result);
+    } else if (!strcmp(method, "spu_sample_dump") && getenv("ROOD_TEST_SAMPLE_DUMP")) {
+        extern int pc_sound_bank_dump_sample(int, unsigned, const char*) __attribute__((weak));
+        char path[1024];
+        long long bank, instrument;
+        if (!pc_sound_bank_dump_sample || !params ||
+            !number_value(member(params, "bank"), &bank) || bank < 0 || bank > 9999 ||
+            !number_value(member(params, "instrument"), &instrument) ||
+            instrument < 0 || instrument > UINT32_MAX ||
+            !string_value(member(params, "path"), path, sizeof path)) {
+            fail(fd, id, -32602, "spu_sample_dump needs a bank id, instrument number and raw PCM output path");
+            return;
+        }
+        int frames = pc_sound_bank_dump_sample((int)bank, (unsigned)instrument, path);
+        if (frames < 0) {
+            fail(fd, id, -32000, "sample is unavailable or has no End block in the bank");
+            return;
+        }
+        snprintf(result, sizeof result, "{\"frames\":%d}", frames);
+        reply(fd, id, result);
+    } else if (!strcmp(method, "spu_banks")) {
+        extern int pc_sound_bank_status_json(char*, int) __attribute__((weak)); /* sound_bank.c */
+        if (!pc_sound_bank_status_json || pc_sound_bank_status_json(result, sizeof result) < 0) {
+            fail(fd, id, -32000, "SPU bank status unavailable");
+            return;
+        }
         reply(fd, id, result);
     } else if (!strcmp(method, "system")) {
         /* System settings that live outside project_settings' variables (window mode: boot_window.c, master

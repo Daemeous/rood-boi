@@ -74,6 +74,7 @@ unsigned pc_battle_frame_count(void);
 void pc_rpc_set_paused(int paused);
 void pc_rpc_request_step(long vsyncs);
 int pc_rpc_is_paused(void);
+#include "sound_bank.h"
 }
 
 extern "C" void pc_settings_load(void);
@@ -1341,7 +1342,62 @@ static void look_panel()
 
 extern "C" int pc_rumble_strength, pc_analog_move, pc_analog_dead_zone, pc_analog_run, pc_audio_latency_ms, pc_analog_pace,
     pc_analog_curve, pc_analog_min_speed, pc_analog_anim_rate, pc_analog_hysteresis, pc_enemy_free_angle, pc_anim_blend, pc_sound_autopan_quirk; /* project_settings.cpp */
-extern "C" bool pc_xa_replace; /* project_settings.cpp */
+extern "C" bool pc_xa_replace, pc_sample_replace; /* project_settings.cpp */
+
+static void sound_banks_panel()
+{
+    if (!ImGui::CollapsingHeader("SPU sample banks"))
+        return;
+    pc_sound_bank_view view;
+    pc_sound_bank_get_view(&view);
+    if (ImGui::BeginTable("spu-banks", 6, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("Kind");
+        ImGui::TableSetupColumn("SPU bytes");
+        ImGui::TableSetupColumn("Size");
+        ImGui::TableSetupColumn("Instruments");
+        ImGui::TableSetupColumn("Asset");
+        ImGui::TableSetupColumn("WAV overrides");
+        ImGui::TableHeadersRow();
+        for (unsigned i = 0; i < view.bank_count; ++i) {
+            const auto& bank = view.banks[i];
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(bank.kind);
+            ImGui::TableNextColumn();
+            ImGui::Text("%05X–%05X", bank.address, bank.address + bank.size);
+            ImGui::TableNextColumn();
+            ImGui::Text("%u", bank.size);
+            ImGui::TableNextColumn();
+            ImGui::Text("%u–%u", bank.first_instrument, bank.first_instrument + bank.instrument_count);
+            ImGui::TableNextColumn();
+            if (bank.asset)
+                ImGui::TextUnformatted(bank.asset);
+            else
+                ImGui::Text("AKAO %d", bank.akao_id);
+            ImGui::TableNextColumn();
+            std::string overrides;
+            for (unsigned j = 0; j < bank.instrument_count; ++j) {
+                if (bank.override_bits[j / 8] & (1u << (j % 8))) {
+                    if (!overrides.empty())
+                        overrides += ", ";
+                    overrides += std::to_string(bank.declared_first + j);
+                }
+            }
+            if (!overrides.empty())
+                ImGui::TextWrapped("%s", overrides.c_str());
+        }
+        ImGui::EndTable();
+    }
+    ImGui::TextDisabled("Range ends are exclusive.");
+    ImGui::TextUnformatted("Free SPU RAM");
+    for (unsigned i = 0; i < view.free_count; ++i) {
+        const auto& range = view.free_ranges[i];
+        ImGui::BulletText("%05X–%05X (%u bytes)", range.address, range.end, range.end - range.address);
+    }
+    if (!view.free_count)
+        ImGui::TextDisabled("No free ranges");
+}
+
 /* Graphics > Controls: analog movement (analog_move.c; off by default) and the gamepad's rumble. */
 static void analog_panel()
 {
@@ -1385,6 +1441,7 @@ static void analog_panel()
         ImGui::SetTooltip("How far ahead the audio thread keeps the sound queued for the audio device. More rides out a\n"
                           "stall on a loaded machine and delays what you hear by as much. (No audio device: unused.)");
     ImGui::Checkbox("Use XA replacement WAVs", &pc_xa_replace);
+    ImGui::Checkbox("Use sample replacement WAVs on bank load", &pc_sample_replace);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Use audio/ENDING.XA.wav or audio/TITLE.STR.wav from a user plugin folder.\n"
                           "Takes effect when a stream starts or a state is loaded.");
@@ -2608,6 +2665,7 @@ static void details(float x, float y, float w, float h, double frame_ms)
                 camera_stick_panel();
                 look_panel();
                 analog_panel();
+                sound_banks_panel();
                 button_roles_panel();
             }
             if (ImGui::CollapsingHeader("Gameplay"))

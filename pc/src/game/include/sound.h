@@ -539,7 +539,6 @@ typedef struct {
 // Sound API - IDK I'm just picking names right now....
 
 #define SPU_MALLOC_NUM_BLOCKS 4
-char g_SpuMallocRecTable[SPU_MALLOC_RECSIZ * (SPU_MALLOC_NUM_BLOCKS + 1)];
 
 typedef struct FAkaoHeader {
     /* 0x00 */ u_int Magic;
@@ -562,32 +561,16 @@ typedef struct FSoundCutsceneStreamData {
 } FSoundCutsceneStreamData; /** size 0x80 + DataBlob */
 
 typedef struct FSoundCutsceneStreamState {
-    /* 0x00 */ void* pCurrentChunk;
-    /* 0x04 */ void* unk_Mask_0x4;
-    /* 0x08 */ int field2_0x8;
-    /* 0x0C */ int VoicesInUseFlags;
-    /* 0x10 */ int VoiceIndex;
-    /* 0x14 */ u_int TotalPages; // Probably a bad name judged on the usage in
-                                 // Sound_Cutscene_BeginPlayback
-    /* 0x18 */ int CurrentPage;
-    /* 0x1C */ int field7_0x1c;
-    /* 0x20 */ int field8_0x20;
-    /* 0x24 */ int field9_0x24;
-    /* 0x28 */ int PageIndex;
-    /* 0x2C */ FSoundCutsceneStreamData* pStreamBase;
-    /* 0x30 */ int field12_0x30;
-    /* 0x34 */ u_int StreamPageIndex;
-    /* 0x38 */ int field14_0x38;
-    /* 0x3C */ u_int PageRingBufferSize;
-    /* 0x40 */ int Volume;
-    /* 0x44 */ int VolFadeStepSize;
-    /* 0x48 */ int VolFadeStepsRemaining;
-    /* 0x4C */ union {
+    int Stereo;
+    int VoicesInUseFlags;
+    int VoiceIndex;
+    int Volume;
+    int VolFadeStepSize;
+    int VolFadeStepsRemaining;
+    union {
         int s32;
         u_char u8[4];
     } field19_0x4c;
-    /* 0x50 */ int field23_0x50;
-    /* 0x54 */ int field24_0x54;
-    /* 0x58 */ int VoiceSampleRate;
-    /* 0x5C */ int ControlFlags;
+    int VoiceSampleRate;
+    int ControlFlags;
 } FSoundCutsceneStreamState;

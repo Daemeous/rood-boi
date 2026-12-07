@@ -1119,6 +1119,9 @@ def suites(args, mode="egl"):
                  note="misc item 357 (unnamed, action 0) used in battle, charging skip off: BATTLE frames the empty "
                       "actor slot 1 (read from PS1 address 0, as the PS1); no crash, back in the field, clean")]
           if args.save.exists() else []),
+        Suite("wav_flush_smoke", [PY, str(TESTS / "wav_flush_smoke.py")], 120, gpu=False,
+              sources=[ROOT / "pc/src/audio_output.c"],
+              note="a ROOD_AUDIO=wav: recording holds every frame reported as recorded when the game is killed (tests read it after close)"),
         *([Suite("xa_clock_smoke", [PY, str(TESTS / "xa_clock_smoke.py"), "--card", str(args.save)], 90,
                  gpu=False, sources=[ROOT / "pc/src" / name for name in
                                      ("xa_audio.c", "audio_libspu.c", "audio_output.c", "audio_spu.cpp")],
@@ -1130,15 +1133,24 @@ def suites(args, mode="egl"):
                  note="plugin WAV PCM positions, CD gain, EOF silence, rewind and process resume for ending and intro XA")]
           if args.save.exists() else []),
         Suite("audio_golden_smoke", [PY, str(TESTS / "audio_golden_smoke.py"), "--card", str(args.save)], 600,
-              note="field-clocked PCM digests for the title, New Game, a fight, field menus, the intro and the ending"),
+              note="field-clocked PCM digests for the title, New Game, a fight, field menus, a Cure Root stream, the intro and the ending"),
+        *([Suite("sound_bank_smoke", [PY, str(TESTS / "sound_bank_smoke.py"), "--card", str(args.save)], 90,
+                 gpu=False, sources=[ROOT / "pc/src" / name for name in
+                                     ("sound_bank.c", "sound_bank.h", "audio_spu.cpp", "game/SLUS_010.40/25AC.c")],
+                 note="whole-SPU-RAM and instrument digests at title, New Game, a fight and ending XA")]
+          if args.save.exists() else []),
+        *([Suite("sample_replace_smoke", [PY, str(TESTS / "sample_replace_smoke.py"), "--card", str(args.save)], 120,
+                 gpu=False, sources=[ROOT / "pc/src" / name for name in
+                                     ("sound_bank.c", "audio_spu.cpp", "project_settings.cpp", "lua/lua_plugins.cpp")],
+                 note="bank WAV round-trip, one-shot timing, smpl loops and mid-sample process resume")]
+          if args.save.exists() else []),
         *([Suite("heal_audio_smoke", [PY, str(TESTS / "heal_audio_smoke.py"), "--card", str(args.save)], 300,
-                 note="Cure Root in the field (audio recorded): its streamed sound fed by the SPU interrupt and "
+                 note="Cure Root in the field (audio recorded): its streamed sound refilled by the host feeder and "
                       "keyed off at its end; afterwards the room's level and no repeating phrase (no endless echo)")]
           if args.save.exists() else []),
-        *([Suite("heal_audio_noirq_smoke",
-                 [PY, str(TESTS / "heal_audio_smoke.py"), "--card", str(args.save), "--no-irq"], 300,
-                 note="the same without the SPU interrupt (ROOD_SPU_IRQ=0): the driver's stop command, sent "
-                      "between two driver ticks, still keys the looping stream off (key on/off writes not lost)")]
+        *([Suite("sound_stream_smoke", [PY, str(TESTS / "sound_stream_smoke.py"), "--card", str(args.save)], 120,
+                 gpu=False,
+                 note="Cure Root stream: midstream snapshot and rewind PCM, plus the driver's explicit stop command")]
           if args.save.exists() else []),
         *([Suite("ui_equip_smoke", [PY, str(TESTS / "ui_equip_smoke.py"), "--card", str(args.save)], 900,
                  note="Equipment screen: same RAM as the original equip page (MENU3) for weapon/shield/armor/"

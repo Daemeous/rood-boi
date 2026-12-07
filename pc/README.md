@@ -900,13 +900,14 @@ at 44.1 kHz stereo, run by an audio thread of its own that keeps `audio_latency_
 the game thread, so a headless run stays deterministic.
 The game's sound driver writes the SPU's registers itself (`pc/src/audio_spu.cpp`
 mirrors them into the software SPU); key on/off writes apply at once, as they do
-on the chip, and the SPU address interrupt is raised by voice reads
-(`pc/src/audio_libspu.c`): item and effect sounds are streamed through a double
-buffer that the interrupt refills and ends (`ROOD_SPU_IRQ=0` never serves it,
-a diagnostic). RPC `spu` reports the voices keyed and sounding, the reverb and
-the interrupt. `pc/tests/heal_audio_smoke.py` checks a Cure Root's sound (fed,
-ended, its voices keyed off, no repeating phrase afterwards); with `--no-irq`
-it checks that the driver's stop command keys a looping stream off.
+on the chip. The host feeder (`pc/src/sound_stream.c`) uploads item and effect
+sounds into two alternating SPU RAM buffers. The ADPCM decoder reports a
+buffer read and the feeder services it after that render slice. RPC `spu`
+reports the voices keyed and sounding, reverb, and the feeder's next block
+and remaining bytes. `pc/tests/heal_audio_smoke.py` checks that a Cure Root
+stream refills and terminates without leaving a repeating phrase.
+`pc/tests/sound_stream_smoke.py` checks PCM after rewind and process restart
+and exercises the driver's explicit stream stop command.
 
 The window uses an OpenGL 4.6 core context, or 3.3 core where 4.6 is not
 offered (`pc/src/gl_present.c`; SDL loads libGL or libEGL at run time and

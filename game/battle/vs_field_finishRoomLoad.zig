@@ -18,9 +18,7 @@ pub fn vs_field_finishRoomLoad(arg0: c_int) callconv(.c) void {
         c._loadMpd(arg0);
     }
 
-    while (c.vs_main_cdSlotLoaded(@ptrCast(psx.get(zone.mpdCdFile).?)) == 0) {
-        _ = c.vs_main_gametimeUpdate(0);
-    }
+    c.vs_main_cdWait(@ptrCast(psx.get(zone.mpdCdFile).?));
 
     c.vs_main_freeCdQueueSlot(psx.cptr(c.vs_main_CdQueueSlot, psx.get(zone.mpdCdFile).?));
     psx.put(&zone.mpdCdFile, null);

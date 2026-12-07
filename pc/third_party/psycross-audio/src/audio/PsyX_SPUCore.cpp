@@ -135,6 +135,10 @@ void SPUCore::Reset(bool clearRamAndVoices)
     if (clearRamAndVoices) // (a state load overwrites both whole: not cleared first)
     {
         memset(m_ram, 0, sizeof(m_ram));
+        m_sampleOverrides.entries.clear();
+        m_sampleOverrides.needsRebind = false;
+        for (auto& playback : m_sampleOverrides.voices)
+            playback = {};
 
         for (int i = 0; i < kNumVoices; ++i)
         {
@@ -168,8 +172,8 @@ void SPUCore::Reset(bool clearRamAndVoices)
     m_noiseTimer = 0;
     m_noiseLevel = 1;
 
-    m_irqEnabled = m_irqFlag = m_irqPending = false;
-    m_irqAddress = 0;
+    m_watchedReadAddress = kSpuRamSize;
+    m_watchedBlockRead = false;
     m_cdEnable = false;
     m_cdReverb = false;
     m_cdVolL = m_cdVolR = 0;
@@ -230,7 +234,7 @@ u_int SPUCore::Write(const u_char* src, u_int sizeBytes)
     u_int n = (sizeBytes < remaining) ? sizeBytes : remaining;
     if (n > 0)
     {
-        memcpy(m_ram + m_transferCurAddr, src, n);
+        WriteRam(m_transferCurAddr, src, n);
         m_transferCurAddr += n;
     }
     return n;
@@ -622,13 +626,21 @@ void SPUCore::KeyOnVoice(SPUVoiceState& v, int voiceIndex)
     v.ovrCount = 0;
     v.ovrPos = 0;
     v.ovrStep = 0x10000u;
+    SamplePlayback& playback = m_sampleOverrides.voices[voiceIndex];
+    playback = {};
+    const auto sample = m_sampleOverrides.entries.find(v.curAddr);
+    if (sample != m_sampleOverrides.entries.end())
+    {
+        playback.fingerprint = sample->second.fingerprint;
+        playback.addr = v.curAddr;
+    }
+    else if (g_PsyX_SfxOverride != nullptr)
     {
         const short* modPcm = nullptr;
         int modCount = 0;
         int modRate = 0;
 
-        if (g_PsyX_SfxOverride != nullptr &&
-            g_PsyX_SfxOverride(static_cast<int>(v.attr.addr), &modPcm, &modCount, &modRate) &&
+        if (g_PsyX_SfxOverride(static_cast<int>(v.attr.addr), &modPcm, &modCount, &modRate) &&
             modCount > 0 && modPcm != nullptr)
         {
             // A replacement whose rate is KNOWN plays at the rate it was AUTHORED
@@ -1019,6 +1031,206 @@ void SPUCore::ClearCdQueue()
 // SPU-ADPCM decode (block-on-demand)
 // ---------------------------------------------------------------------------
 
+static void DecodeAdpcmPayload(const uint8_t* block, SPUVoiceState& v)
+{
+    uint8_t shiftFilter = block[0];
+
+    int shift = shiftFilter & 0xF;
+    int filter = (shiftFilter >> 4) & 0xF;
+    if (shift >= 13) shift = 9;      // documented hardware quirk: shift 13..15 behave as 9
+    if (filter > 4) filter = 4;      // defensive clamp; filter>4 is undocumented/unused by real data
+
+    int32_t f0 = s_adpcmFilterK0[filter];
+    int32_t f1 = s_adpcmFilterK1[filter];
+
+    int32_t hist1 = v.adpcmHist1;
+    int32_t hist2 = v.adpcmHist2;
+
+    for (int i = 0; i < kAdpcmBlockSamples; ++i)
+    {
+        uint8_t byte = block[2 + (i >> 1)];
+        int nibble = (i & 1) ? (byte >> 4) : (byte & 0xF);
+        int32_t t = static_cast<int16_t>(nibble << 12); // sign-extend the 4bit nibble into bit15
+        int32_t sample = t >> shift;
+        sample += ((hist1 * f0 + hist2 * f1) >> 6);
+        sample = SaturateS16(sample);
+
+        v.blockSamples[i] = static_cast<int16_t>(sample);
+        hist2 = hist1;
+        hist1 = sample;
+    }
+
+    v.adpcmHist1 = hist1;
+    v.adpcmHist2 = hist2;
+}
+
+bool SPUCore::ReadAdpcmSample(uint32_t addr, uint32_t repeatAddr, uint32_t end,
+    SampleBounds& bounds, std::vector<int16_t>* pcm) const
+{
+    const uint32_t start = addr;
+    SPUVoiceState v{};
+    bounds = {};
+    if (pcm)
+        pcm->clear();
+    end = std::min(end, kSpuRamSize);
+    while (addr < end && end - addr >= kAdpcmBlockBytes)
+    {
+        const uint8_t* block = m_ram + addr;
+        const uint8_t flags = block[1];
+        if (flags & 4)
+            repeatAddr = addr;
+        if (pcm)
+        {
+            DecodeAdpcmPayload(block, v);
+            pcm->insert(pcm->end(), v.blockSamples, v.blockSamples + kAdpcmBlockSamples);
+        }
+        bounds.count += kAdpcmBlockSamples;
+        if (flags & 1)
+        {
+            if ((flags & 2) && repeatAddr >= start && repeatAddr <= addr &&
+                (repeatAddr - start) % kAdpcmBlockBytes == 0)
+            {
+                bounds.loops = true;
+                bounds.loopStart = (repeatAddr - start) / kAdpcmBlockBytes * kAdpcmBlockSamples;
+            }
+            return true;
+        }
+        addr += kAdpcmBlockBytes;
+    }
+    return false;
+}
+
+void SPUCore::RegisterSampleOverride(uint32_t addr, const int16_t* pcm, uint32_t count,
+    uint32_t loopStart, uint32_t loopEnd, uint32_t bankAddr)
+{
+    if (addr > kSpuRamSize - kAdpcmBlockBytes || !pcm || !count || loopEnd > count ||
+        loopStart > loopEnd)
+        return;
+    uint64_t hash = 14695981039346656037ull;
+    for (uint32_t i = 0; i < count; ++i)
+        hash = (hash ^ static_cast<uint16_t>(pcm[i])) * 1099511628211ull;
+    hash = (hash ^ loopStart) * 1099511628211ull;
+    hash = (hash ^ loopEnd) * 1099511628211ull;
+    ClearSampleOverride(addr);
+    m_sampleOverrides.entries.emplace(addr, SampleOverride{
+        std::vector<int16_t>(pcm, pcm + count), loopStart, loopEnd, bankAddr, hash ? hash : 1
+    });
+}
+
+bool SPUCore::HasSampleOverride(uint32_t addr) const
+{
+    return m_sampleOverrides.entries.count(addr) != 0;
+}
+
+void SPUCore::ClearSampleOverride(uint32_t addr)
+{
+    if (!m_sampleOverrides.entries.erase(addr) || m_sampleOverrides.needsRebind)
+        return;
+    for (int i = 0; i < kNumVoices; ++i)
+    {
+        SamplePlayback& playback = m_sampleOverrides.voices[i];
+        if (playback.fingerprint && playback.addr == addr)
+            FallBackToAdpcm(m_voices[i], playback);
+    }
+}
+
+void SPUCore::UnregisterSampleBankOverrides(uint32_t bankAddr)
+{
+    for (auto it = m_sampleOverrides.entries.begin(); it != m_sampleOverrides.entries.end();)
+    {
+        const auto& entry = *it++;
+        if (entry.second.bankAddr == bankAddr)
+            ClearSampleOverride(entry.first);
+    }
+}
+
+void SPUCore::WriteRam(uint32_t addr, const void* data, uint32_t size)
+{
+    if (!size || addr >= kSpuRamSize || size > kSpuRamSize - addr)
+        return;
+    memcpy(m_ram + addr, data, size);
+    const uint32_t first = addr >= kAdpcmBlockBytes - 1 ? addr - (kAdpcmBlockBytes - 1) : 0;
+    for (auto it = m_sampleOverrides.entries.lower_bound(first);
+        it != m_sampleOverrides.entries.end() && it->first < addr + size;)
+        ClearSampleOverride((it++)->first);
+}
+
+void SPUCore::DecodeSampleOverrideBlock(SPUVoiceState& v, SamplePlayback& playback, int voiceIndex)
+{
+    const SampleOverride& sample = m_sampleOverrides.entries.find(playback.addr)->second;
+    const bool loops = sample.loopStart < sample.loopEnd;
+    const uint32_t end = loops ? sample.loopEnd : static_cast<uint32_t>(sample.pcm.size());
+    uint32_t start = playback.blockStart + playback.blockLength;
+    if (start == end)
+        start = sample.loopStart;
+    const uint32_t length = std::min<uint32_t>(kAdpcmBlockSamples, end - start);
+    playback.blockStart = start;
+    playback.blockLength = length;
+
+    // Right-align a short block so the usual end-of-block check still
+    // lands on the exact WAV loop or end sample.
+    v.blockSamplePos = kAdpcmBlockSamples - length;
+    std::copy_n(sample.pcm.data() + start, length, v.blockSamples + v.blockSamplePos);
+    v.blockValid = true;
+    v.blockLoopEnd = start + length == end;
+    v.forceReleaseOnBlockEnd = v.blockLoopEnd && !loops;
+    v.reachedLoopEnd |= v.blockLoopEnd;
+    if (m_renderer == RendererMode::Reference)
+        m_referenceVoices[voiceIndex].resampler.PushSamples(v.blockSamples + v.blockSamplePos, length);
+}
+
+void SPUCore::FallBackToAdpcm(SPUVoiceState& v, SamplePlayback& playback)
+{
+    // Rebuild the original decoder's history and interpolation taps at the
+    // replacement cursor. Bound the walk even if the WAV or the state is long.
+    const uint32_t maxSamples = kSpuRamSize / kAdpcmBlockBytes * kAdpcmBlockSamples;
+    const int pos = v.blockSamplePos - kAdpcmBlockSamples +
+        static_cast<int>(std::min<uint32_t>(playback.blockLength, kAdpcmBlockSamples));
+    const uint64_t position = static_cast<uint64_t>(playback.blockStart) + std::max(0, pos);
+    v.curAddr = std::min(playback.addr, kSpuRamSize);
+    v.adpcmHist1 = v.adpcmHist2 = 0;
+    std::fill_n(v.interpTaps, 4, 0);
+    v.blockValid = v.blockLoopEnd = v.forceReleaseOnBlockEnd = v.reachedLoopEnd = false;
+    playback = {};
+    for (uint32_t i = 0; i < std::min<uint64_t>(position, maxSamples); ++i)
+    {
+        const bool ended = v.forceReleaseOnBlockEnd && v.blockSamplePos >= kAdpcmBlockSamples;
+        ShiftInNextRawSample(v);
+        if (ended)
+            break;
+    }
+}
+
+void SPUCore::RebindSampleOverrides()
+{
+    m_sampleOverrides.needsRebind = false;
+    for (int i = 0; i < kNumVoices; ++i)
+    {
+        SamplePlayback& playback = m_sampleOverrides.voices[i];
+        if (!playback.fingerprint)
+            continue;
+        SPUVoiceState& v = m_voices[i];
+        const auto found = m_sampleOverrides.entries.find(playback.addr);
+        if (found != m_sampleOverrides.entries.end() && found->second.fingerprint == playback.fingerprint)
+        {
+            const auto& sample = found->second;
+            const uint32_t end = sample.loopStart < sample.loopEnd
+                ? sample.loopEnd : static_cast<uint32_t>(sample.pcm.size());
+            const int first = kAdpcmBlockSamples - static_cast<int>(std::min<uint32_t>(
+                playback.blockLength, kAdpcmBlockSamples));
+            if ((!v.blockValid && !playback.blockStart && !playback.blockLength) ||
+                (playback.blockStart < end && playback.blockLength == std::min<uint32_t>(
+                    kAdpcmBlockSamples, end - playback.blockStart) &&
+                    v.blockSamplePos >= first && v.blockSamplePos <= kAdpcmBlockSamples))
+            {
+                std::copy_n(sample.pcm.data() + playback.blockStart, playback.blockLength, v.blockSamples + first);
+                continue;
+            }
+        }
+        FallBackToAdpcm(v, playback);
+    }
+}
+
 void SPUCore::DecodeAdpcmBlock(SPUVoiceState& v, int voiceIndex)
 {
     if (v.ovrPcm != nullptr)
@@ -1068,21 +1280,11 @@ void SPUCore::DecodeAdpcmBlock(SPUVoiceState& v, int voiceIndex)
         return;
     }
 
-    if (m_irqEnabled && !m_irqFlag && m_irqAddress - v.curAddr < kAdpcmBlockBytes)
-        m_irqFlag = m_irqPending = true;
+    if (m_watchedReadAddress - v.curAddr < kAdpcmBlockBytes)
+        m_watchedBlockRead = true;
 
     const uint8_t* block = m_ram + v.curAddr;
-    uint8_t shiftFilter = block[0];
-    uint8_t flags = block[1];
-
-    int shift = shiftFilter & 0xF;
-    int filter = (shiftFilter >> 4) & 0xF;
-    if (shift >= 13) shift = 9;      // documented hardware quirk: shift 13..15 behave as 9
-    if (filter > 4) filter = 4;      // defensive clamp; filter>4 is undocumented/unused by real data
-
-    int32_t f0 = s_adpcmFilterK0[filter];
-    int32_t f1 = s_adpcmFilterK1[filter];
-
+    const uint8_t flags = block[1];
     bool loopEnd = (flags & 0x1) != 0;
     bool loopRepeat = (flags & 0x2) != 0;
     bool loopStart = (flags & 0x4) != 0;
@@ -1090,25 +1292,7 @@ void SPUCore::DecodeAdpcmBlock(SPUVoiceState& v, int voiceIndex)
     if (loopStart)
         v.repeatAddr = v.curAddr; // hardware auto-latches current block addr as the repeat address
 
-    int32_t hist1 = v.adpcmHist1;
-    int32_t hist2 = v.adpcmHist2;
-
-    for (int i = 0; i < kAdpcmBlockSamples; ++i)
-    {
-        uint8_t byte = block[2 + (i >> 1)];
-        int nibble = (i & 1) ? (byte >> 4) : (byte & 0xF);
-        int32_t t = static_cast<int16_t>(nibble << 12); // sign-extend the 4bit nibble into bit15
-        int32_t sample = t >> shift;
-        sample += ((hist1 * f0 + hist2 * f1) >> 6);
-        sample = SaturateS16(sample);
-
-        v.blockSamples[i] = static_cast<int16_t>(sample);
-        hist2 = hist1;
-        hist1 = sample;
-    }
-
-    v.adpcmHist1 = hist1;
-    v.adpcmHist2 = hist2;
+    DecodeAdpcmPayload(block, v);
     v.blockSamplePos = 0;
     v.blockValid = true;
 
@@ -1131,25 +1315,22 @@ void SPUCore::DecodeAdpcmBlock(SPUVoiceState& v, int voiceIndex)
         m_referenceVoices[voiceIndex].resampler.PushSamples(v.blockSamples, kAdpcmBlockSamples);
 }
 
-void SPUCore::SetIrq(bool enabled, uint32_t address)
+bool SPUCore::RenderFramesWatchingBlock(int16_t* out, int frames, uint32_t block)
 {
-    m_irqAddress = address & (kSpuRamSize - 1u);
-    m_irqEnabled = enabled;
-    if (!enabled)
-        m_irqFlag = m_irqPending = false; // disabling acknowledges the interrupt
-}
-
-bool SPUCore::TakeIrq()
-{
-    bool taken = m_irqPending;
-    m_irqPending = false;
-    return taken;
+    // The old watch was at block + 8. A voice can start at an 8-byte
+    // boundary, so its decoded block may start at the watched byte.
+    m_watchedReadAddress = block + kAdpcmBlockBytes / 2;
+    m_watchedBlockRead = false;
+    RenderFrames(out, frames);
+    m_watchedReadAddress = kSpuRamSize;
+    return m_watchedBlockRead;
 }
 
 void SPUCore::ShiftInNextRawSample(SPUVoiceState& v, int voiceIndex)
 {
     if (!v.blockValid || v.blockSamplePos >= kAdpcmBlockSamples)
     {
+        SamplePlayback* playback = voiceIndex >= 0 ? &m_sampleOverrides.voices[voiceIndex] : nullptr;
         // Was the block we just finished flagged Loop End? Apply the
         // pending jump/mute now, before decoding the next block.
         if (v.blockValid && v.blockLoopEnd)
@@ -1160,12 +1341,17 @@ void SPUCore::ShiftInNextRawSample(SPUVoiceState& v, int voiceIndex)
             v.curAddr = v.repeatAddr;
             if (wasForceRelease)
             {
+                if (playback && playback->fingerprint)
+                    *playback = {};
                 v.envPhase = EnvPhase::Release;
                 v.envLevel = 0;
                 v.envCounter = 0;
             }
         }
-        DecodeAdpcmBlock(v, voiceIndex);
+        if (playback && playback->fingerprint)
+            DecodeSampleOverrideBlock(v, *playback, voiceIndex);
+        else
+            DecodeAdpcmBlock(v, voiceIndex);
     }
 
     int16_t newSample = v.blockSamples[v.blockSamplePos++];
@@ -1467,6 +1653,8 @@ void SPUCore::StepSharedNoise()
 
 void SPUCore::RenderFrames(int16_t* outInterleavedLR, int frameCount, SplitOutput* split)
 {
+    if (m_sampleOverrides.needsRebind)
+        RebindSampleOverrides();
     for (int f = 0; f < frameCount; ++f)
     {
         // One shared noise-generator tick per output frame, regardless of
@@ -1485,7 +1673,7 @@ void SPUCore::RenderFrames(int16_t* outInterleavedLR, int frameCount, SplitOutpu
             SPUVoiceState& v = m_voices[vi];
 
             // Hardware always keeps decoding/advancing every voice
-            // regardless of key state (ENDX/IRQ can still fire on a keyed-
+            // regardless of key state (ENDX can still latch on a keyed-
             // off voice) - see psx-spx: "even if the ADSR pattern has
             // finished the Release period". We mirror that: the pitch
             // counter and ADPCM decoder always run - even for Noise-mode
@@ -1723,7 +1911,9 @@ void SPUCore::BeginHighRateLogicalFrame()
         else
         {
             SPUVoiceState preview = v;
+            const SamplePlayback playback = m_sampleOverrides.voices[vi];
             boundaryRaw = StepVoiceOneSample(preview, vi, prevVoiceOutX);
+            m_sampleOverrides.voices[vi] = playback;
         }
 
         StepAdsr(v);
@@ -1880,6 +2070,8 @@ void SPUCore::RenderHighRateSubframe(double* left, double* right)
 
 void SPUCore::RenderFramesDouble(double* outInterleavedLR, int frameCount)
 {
+    if (m_sampleOverrides.needsRebind)
+        RebindSampleOverrides();
     if (!outInterleavedLR || frameCount <= 0)
         return;
     if (m_renderer == RendererMode::Exact)
@@ -1925,25 +2117,34 @@ struct Reader
         return true;
     }
 };
-const uint32_t kStateMagic = 0x53505531u; // "SPU1"
+const uint32_t kStateMagic = 0x53505532u; // "SPU2"
 } // namespace
 
 #define SPU_STATE_FIELDS(X)                                                                        \
-    X(m_ram) X(m_voices) X(m_malloc.initialized) X(m_malloc.heapBase) X(m_malloc.heapEnd)          \
+    X(m_malloc.initialized) X(m_malloc.heapBase) X(m_malloc.heapEnd)          \
     X(m_malloc.maxRecords) X(m_transferStartAddr) X(m_transferCurAddr) X(m_transferMode)           \
     X(m_masterVolL) X(m_masterVolR) X(m_masterVolModeL) X(m_masterVolModeR) X(m_curMasterVolL)    \
     X(m_curMasterVolR) X(m_masterSweepCounterL) X(m_masterSweepCounterR) X(m_muted)              \
     X(m_reverbMasterEnable) X(m_reverbAttr) X(m_reverb) X(m_noiseClock) X(m_noiseTimer)           \
     X(m_noiseLevel) X(m_cdEnable) X(m_cdReverb) X(m_cdVolL) X(m_cdVolR) X(m_xaMasterGainQ16)      \
     X(m_xaMasterGain) X(m_lastCdFrame) X(m_renderer) X(m_clipMode) X(m_nativePhase)              \
-    X(m_highRateVoiceSamples) X(m_highRateVoiceSteps) X(m_highRateCdL) X(m_highRateCdR)            \
-    X(m_irqEnabled) X(m_irqAddress) X(m_irqFlag) X(m_irqPending)
+    X(m_highRateVoiceSamples) X(m_highRateVoiceSteps) X(m_highRateCdL) X(m_highRateCdR)
 
 void SPUCore::SaveState(std::vector<uint8_t>& out) const
 {
     out.clear();
     put(out, kStateMagic);
-    put(out, static_cast<uint32_t>(sizeof(*this)));
+    static_assert(alignof(SampleOverrides) == alignof(SPUCore), "legacy SPU state alignment");
+    put(out, static_cast<uint32_t>(sizeof(*this) - sizeof(m_sampleOverrides)));
+    put(out, m_ram);
+    for (int i = 0; i < kNumVoices; ++i)
+    {
+        SPUVoiceState voice;
+        memcpy(&voice, &m_voices[i], sizeof voice);
+        if (m_sampleOverrides.voices[i].fingerprint)
+            memset(voice.blockSamples, 0, sizeof voice.blockSamples);
+        put(out, voice);
+    }
 #define PUT_FIELD(f) put(out, f);
     SPU_STATE_FIELDS(PUT_FIELD)
 #undef PUT_FIELD
@@ -1956,15 +2157,28 @@ void SPUCore::SaveState(std::vector<uint8_t>& out) const
     put(out, static_cast<uint32_t>(m_cdQueueDouble.size()));
     for (const CdFrameDouble& f : m_cdQueueDouble)
         put(out, f);
+    for (const auto& playback : m_sampleOverrides.voices)
+    {
+        put(out, playback.fingerprint);
+        put(out, playback.addr);
+        put(out, playback.blockStart);
+        put(out, playback.blockLength);
+    }
 }
 
 bool SPUCore::LoadState(const uint8_t* data, size_t size)
 {
     Reader in = { data, size };
     uint32_t magic = 0, layout = 0, count = 0;
-    if (!in.get(magic) || magic != kStateMagic || !in.get(layout) || layout != sizeof(*this))
+    if (!in.get(magic) || magic != kStateMagic || !in.get(layout) || layout != sizeof(*this) - sizeof(m_sampleOverrides))
         return false;
+    m_sampleOverrides.entries.clear();
+    m_sampleOverrides.needsRebind = false;
+    for (auto& playback : m_sampleOverrides.voices)
+        playback = {};
     Reset(false); // the alternative renderers' histories restart (the sound RAM and the voices are read from the state)
+    if (!in.get(m_ram) || !in.get(m_voices))
+        return false;
 #define GET_FIELD(f) if (!in.get(f)) return false;
     SPU_STATE_FIELDS(GET_FIELD)
 #undef GET_FIELD
@@ -1986,6 +2200,13 @@ bool SPUCore::LoadState(const uint8_t* data, size_t size)
     for (CdFrameDouble& f : m_cdQueueDouble)
         if (!in.get(f))
             return false;
+    if (!in.left)
+        return true; // older states have no bank override cursors
+    for (auto& playback : m_sampleOverrides.voices)
+        if (!in.get(playback.fingerprint) || !in.get(playback.addr) ||
+            !in.get(playback.blockStart) || !in.get(playback.blockLength))
+            return false;
+    m_sampleOverrides.needsRebind = true;
     return in.left == 0;
 }
 

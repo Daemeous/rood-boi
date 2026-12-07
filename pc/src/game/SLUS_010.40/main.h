@@ -525,6 +525,7 @@ void vs_main_freeHeapR(void*);
 void vs_main_freeHeap(void*);
 void* vs_main_allocHeapR(u_int);
 void* vs_main_allocHeap(u_int);
+void vs_main_cdWait(vs_main_CdQueueSlot const*); /* returns once the slot is Loaded (a game frame per queue pass) */
 int vs_main_cdSlotLoaded(vs_main_CdQueueSlot const*); /* the queue has read the slot's file (the game polls; the queue owns when) */
 int vs_main_cdSlotError(vs_main_CdQueueSlot const*);
 int vs_main_cdSlotDispatched(vs_main_CdQueueSlot const*);

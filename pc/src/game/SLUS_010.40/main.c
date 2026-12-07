@@ -8024,9 +8024,7 @@ static void _awaitLoad(vs_main_CdQueueSlot* slot)
         return;
     }
 #endif
-    while (!vs_main_cdSlotLoaded(slot)) {
-        vs_main_gametimeUpdate(0);
-    }
+    vs_main_cdWait(slot);
 }
 
 static void _loadBattlePrg(void)
@@ -9457,6 +9455,13 @@ vs_main_CdQueueSlot* vs_main_allocateSectorSlot(vs_main_CdFile const* file)
     int asset = pc_asset_at(file->lba, &sector);
 
     return _allocateCdQueueSlot(asset, sector, file->size);
+}
+
+void vs_main_cdWait(vs_main_CdQueueSlot const* slot)
+{
+    while (!vs_main_cdSlotLoaded(slot)) {
+        vs_main_gametimeUpdate(0);
+    }
 }
 
 int vs_main_cdSlotLoaded(vs_main_CdQueueSlot const* slot) { return slot->state == vs_main_CdQueueStateLoaded; }

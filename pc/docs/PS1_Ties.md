@@ -366,7 +366,7 @@ needs the user's game files at runtime: the extracted tree (`data/`) or the disc
   `pc_asset_stream_sector(asset, index, out)`); `room_catalog.c`, `ui/item_names.c` no longer do, and the drive is gone.
 - A count (by grep, 2026-11-08): 566 distinct `VS_*_LBA` constants referenced in `pc/src/game` C files.
 
-**Status.** Fully PS1-shaped.
+**Status (2026-12-06).** Every load names a catalog file: a queue slot is `{asset, sector in the file, size, module}`, an overlay file's load is its module's (`pc_module_load`: the statics restart, nothing is read but the main menu's background), the disc reader (`pc_asset_read(asset, sector, size, dest)`) knows no overlay, and no game unit names a sector by constant (`asset_catalog_test`). The queue is pass arithmetic: a slot holds the pass it is read at and then the pass it is Loaded at (`when`; `load_frames` 2, the original, is the default and 0 and 1 are settings); the game asks `vs_main_cdSlotLoaded`/`Error`/`Dispatched` and waits with `vs_main_cdWait`, never reading the slot's state. What is PS1-shaped still: the five loads whose sector a disc file's own data names (zone MPD and ZUD tables, the room's background texture and layout; `vs_main_allocateSectorSlot`, `room_catalog`), and the loads still being queue passes the game's frame loops poll (kept: the original timing is the default). (Plans: 2026-11-29-t9-disc-assets.md steps 7a, b1-b3.)
 
 **To replace.** Large. Files named by asset id, loaded by a loader that owns the timing, with the data
 formats the game parses unchanged at first. The game's wait-for-loaded loops and the 32-slot queue are
@@ -691,7 +691,8 @@ by the driver while the audio thread may sync them (a half-updated voice lasts o
 under a race detector.
 
 **Evidence.**
-- `pc/src/audio_libspu.c`: `pc_audio_frame` (the four ticks), `SpuSetIRQ`, `GetRCnt`.
+- `pc/src/audio_libspu.c`: `pc_audio_frame` (the four ticks) and `GetRCnt`.
+- `pc/src/sound_stream.c`: the AKAO stream cursor, priming and refills.
 - `pc/src/audio_spu.cpp`: the register page and `pc_spu_sync_registers`, `pc_spu_render`.
 - `pc/src/audio_output.c`: the audio thread, the sound lock, the device stream.
 - `pc/src/game/include/hw.h`, `sound.h`.
@@ -703,9 +704,19 @@ being told from an id by lying above 0xFFFF. The alias, `psx_word`, `psx_word_pt
 No 32-bit word names the arenas any more; `psx_addr`'s remaining users are the executable's code addresses (the pinned image is below 4 GB).
 Layout table: `pc/docs/memory_layouts/t18-sound-words.tsv`; plan section 3.7.
 
-**Status.** Partly native; off the game thread (T18b, moderate version) when there is an audio device. While a
-photo mode render runs the sound lock is held, so the sound is quiet for those frames. CD-XA is still fed per
-game field (T19).
+**Status.** Partly native. T18a B1 parses and relocates AKAO sample banks in the
+host and uploads them directly to SPU RAM. `spu_banks` exposes bank ranges and
+digests for SPU RAM and the instrument table. B4 allows a plugin PCM WAV to
+replace an individual bank instrument by name. The SPU voice retains its pitch,
+envelope, interpolation, volume and reverb. The developer bank table lists
+the WAV overrides. See the [native audio plan](plans/2026-12-06-t19-t18a-native-audio.md#b4-instrument-wavs-2026-12-06).
+In B5 the host feeds cutscene and
+long-effect ADPCM streams through the same SPU RAM halves after the slice that
+decoded the crossing block. The game's stream commands and voice programming
+still drive playback. Cure Root PCM matches the parent, with an identical
+midstream tail after rewind and process restart. With an audio device,
+T18b runs the driver off the game thread. Photo mode holds the sound lock during
+rendering. Ending XA follows the audio clock with a device (T19).
 
 **To replace.** Large. Replacing the sample format and the voice model while keeping the sequencing is a
 mixer project, and the driver is original code that calls the chip directly.

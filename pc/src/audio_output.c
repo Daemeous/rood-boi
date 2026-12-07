@@ -39,8 +39,7 @@ static int latency_frames(void)
     return (ms < 10 ? 10 : ms > 500 ? 500 : ms) * 44100 / 1000;
 }
 
-/* The lock between the game thread and the audio thread (above): recursive, since the driver's
- * callbacks run SDK calls (SpuWrite) under the slice's hold. */
+/* Recursive so the driver and stream feeder can use SPU helpers under the slice's hold. */
 static pthread_mutex_t sound_mutex;
 static pthread_once_t sound_once = PTHREAD_ONCE_INIT;
 static void sound_init(void)
@@ -171,6 +170,8 @@ void pc_audio_output_push(const short* frames, int count)
     wav_frames += count;
     if (wav_frames % 44100 < (uint32_t)count)
         wav_header();
+    else
+        fflush(wav); /* every recorded frame is in the file when pc_audio_output_recorded says so: a game that is killed (a test's close under load) loses none */
 }
 
 /* ---- the audio thread ---- */

@@ -40,6 +40,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <deque>
+#include <map>
 #include <vector>
 
 namespace PsyX
@@ -248,6 +249,11 @@ public:
     uint8_t*       RamData()       { return m_ram; }
     const uint8_t* RamData() const { return m_ram; }
     static uint32_t RamSize() { return kSpuRamSize; }
+    uint32_t ReverbWorkAreaStart() const
+    {
+        uint32_t base = m_reverb.GetBaseAddressRaw() * 8u;
+        return base ? base : kSpuRamSize; // reset has no configured work area
+    }
 
     // ---- Sound RAM Data Transfer port (1F801DA6h/1F801DA8h-equivalent) ---
     // PsyQ exposes byte addresses; the SDK hides the hardware register's /8 units.
@@ -442,16 +448,24 @@ public:
     // ---- Direct access for tests/tools -------------------------------------
     const SPUVoiceState& GetVoiceState(int voiceIndex) const { return m_voices[voiceIndex]; }
 
-    // ---- SPU address interrupt (rood-boi; SPUCNT bit 6, IRQ address 1F801DA4h)
-    // psx-spx "SPU Interrupt": while enabled, a voice reading the ADPCM block
-    // that holds the IRQ address sets the interrupt flag, which stays set
-    // until the interrupt is disabled (acknowledged). Only voice reads are
-    // modelled (not transfers, reverb or capture-buffer writes). The caller
-    // owns the enable and address (SpuSetIRQ / SpuSetIRQAddr) and polls the
-    // flag after rendering: TakeIrq() returns true once per interrupt.
-    void SetIrq(bool enabled, uint32_t address);
-    bool TakeIrq();
-    bool IrqRaised() const { return m_irqFlag; }
+    // Render a full slice and report whether any voice read the midpoint of
+    // this ADPCM block, including keyed-off voices. The host feeder acts after
+    // the slice. Only the feeder's next block persists across slices.
+    bool RenderFramesWatchingBlock(int16_t* outInterleavedLR, int frameCount, uint32_t block);
+
+    // Bank overrides are host data, keyed by the byte address latched at Key On.
+    // loopEnd is exclusive. Equal loop bounds describe a one-shot.
+    void RegisterSampleOverride(uint32_t addr, const int16_t* pcm, uint32_t count,
+        uint32_t loopStart, uint32_t loopEnd, uint32_t bankAddr);
+    void UnregisterSampleBankOverrides(uint32_t bankAddr);
+    bool HasSampleOverride(uint32_t addr) const;
+    void WriteRam(uint32_t addr, const void* data, uint32_t size);
+    void RebindSampleOverrides();
+
+    // Inspect the first pass to an End block, optionally decoding from zero history.
+    struct SampleBounds { uint32_t count, loopStart; bool loops; };
+    bool ReadAdpcmSample(uint32_t addr, uint32_t repeatAddr, uint32_t end,
+        SampleBounds& bounds, std::vector<int16_t>* pcm = nullptr) const;
 
     // ---- Save states (rood-boi, pc/src/snapshot.c) ---------------------------
     // The state the Exact renderer runs on (RAM, voices, allocator, transfer,
@@ -492,10 +506,8 @@ private:
     int32_t  m_noiseTimer;  // psx-spx noise timer (counts down at 44.1 kHz)
     uint32_t m_noiseLevel;  // low 16 bits are the signed noise sample
 
-    bool     m_irqEnabled = false;
-    uint32_t m_irqAddress = 0;
-    bool     m_irqFlag = false;    // raised (the interrupt line), until disabled
-    bool     m_irqPending = false; // raised and not yet taken by the caller
+    uint32_t m_watchedReadAddress = kSpuRamSize; // outside RAM while no watch is active
+    bool     m_watchedBlockRead = false;
 
     bool    m_cdEnable;
     bool    m_cdReverb;
@@ -524,12 +536,34 @@ private:
     double m_highRateCdL = 0.0;
     double m_highRateCdR = 0.0;
 
+    struct SampleOverride
+    {
+        std::vector<int16_t> pcm;
+        uint32_t loopStart, loopEnd, bankAddr;
+        uint64_t fingerprint;
+    };
+    struct SamplePlayback
+    {
+        uint64_t fingerprint; // zero for an ordinary ADPCM or loose SFX voice
+        uint32_t addr, blockStart, blockLength;
+    };
+    // Keep this last so the legacy SPU state layout marker excludes these fields.
+    struct SampleOverrides
+    {
+        std::map<uint32_t, SampleOverride> entries;
+        SamplePlayback voices[kNumVoices]{};
+        bool needsRebind = false;
+    } m_sampleOverrides;
+
     void ResetVoice(SPUVoiceState& v);
     void ApplyVoiceAttrFields(SPUVoiceState& v, const SpuVoiceAttr& src, uint32_t mask);
     void KeyOnVoice(SPUVoiceState& v, int voiceIndex);
     void KeyOffVoice(SPUVoiceState& v);
 
     void DecodeAdpcmBlock(SPUVoiceState& v, int voiceIndex = -1);
+    void DecodeSampleOverrideBlock(SPUVoiceState& v, SamplePlayback& playback, int voiceIndex);
+    void FallBackToAdpcm(SPUVoiceState& v, SamplePlayback& playback);
+    void ClearSampleOverride(uint32_t addr);
     void ShiftInNextRawSample(SPUVoiceState& v, int voiceIndex = -1);
     // Advances pitch/decoder by 1 tick and returns the interpolated raw
     // sample. voiceIndex/prevVoiceOutX are needed only for the PMON pitch-

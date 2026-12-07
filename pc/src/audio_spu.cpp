@@ -3,7 +3,7 @@
  *  - the game's sound driver writes voice/key/mode registers directly
  *    (pc/src/game/include/hw.h); those land in the array pc_spu_regs (the driver's, hw.h) and
  *    are synchronised into the core by pc_spu_sync_registers();
- *  - the SDK library calls (SpuWrite, reverb, ...) are replaced on PC by
+ *  - the SDK library calls (reverb, volume, ...) are replaced on PC by
  *    pc/src/audio_libspu.c, which calls the pc_spu_* helpers below.
  * The core is rendered on the audio thread when there is a device (the game
  * thread otherwise): every entry point here holds the sound lock
@@ -23,6 +23,8 @@ using PsyX::SPUCore;
 
 extern "C" {
 #include "audio.h"
+#include "sound_bank.h"
+#include "sound_stream.h"
 }
 
 struct SoundLock {
@@ -83,6 +85,7 @@ extern "C" void pc_spu_sync_registers(void)
 {
     SoundLock lock;
     SPUCore& s = spu();
+    pc_sound_bank_restore_uploads();
     for (int voice = 0; voice < 24; ++voice) {
         volatile uint16_t* r = regs + voice * 8;
         uint16_t now[8];
@@ -180,7 +183,7 @@ extern "C" {
 unsigned pc_xa_cd_underrun_frames __attribute__((section(".bss.rood_host")));
 }
 
-extern "C" void pc_spu_render(short* out, int frames)
+extern "C" int pc_spu_render(short* out, int frames, unsigned watch_block)
 {
     SoundLock lock;
     SPUCore& s = spu();
@@ -189,7 +192,11 @@ extern "C" void pc_spu_render(short* out, int frames)
         if (pending < static_cast<size_t>(frames))
             pc_xa_cd_underrun_frames += frames - static_cast<unsigned>(pending);
     }
-    s.RenderFrames(out, frames);
+    bool crossed = false;
+    if (watch_block)
+        crossed = s.RenderFramesWatchingBlock(out, frames, watch_block);
+    else
+        s.RenderFrames(out, frames);
     static int calls;
     if (getenv("ROOD_AUDIO_DEBUG") && ++calls % 960 == 0) {
         int nonzero = 0, peak = 0;
@@ -205,6 +212,7 @@ extern "C" void pc_spu_render(short* out, int frames)
         fprintf(stderr, "[spu] ram nonzero=%d peak=%d env0=%d key0=%d mute=%d master=%d/%d\n", nonzero, peak,
             env0, keys[0], spu().GetMute(), ml, mr);
     }
+    return crossed;
 }
 /* A reset (SpuStart, also on every return to the title) clears the core's
  * voices, masks and main volume, so forget the register values last applied:
@@ -215,49 +223,71 @@ extern "C" void pc_spu_reset(void)
 {
     SoundLock lock;
     spu().Reset();
+    pc_sound_bank_reset();
     memset(last_valid, 0, sizeof(last_valid));
     memset(last_mode, 0xff, sizeof(last_mode));
     last_main[0] = last_main[1] = last_control = 0xffff;
 }
-extern "C" unsigned int pc_spu_set_transfer_addr(unsigned int addr)
+extern "C" void pc_spu_upload(unsigned int addr, const void* data, unsigned int size)
+{
+    static_assert(PC_SPU_RAM_SIZE == PsyX::kSpuRamSize, "SPU RAM size");
+    SoundLock lock;
+    if (size && addr < PC_SPU_RAM_SIZE && size <= PC_SPU_RAM_SIZE - addr) {
+        spu().WriteRam(addr, data, size);
+        pc_sound_bank_overwrite(addr, size);
+    }
+}
+extern "C" void pc_spu_register_sample_override(unsigned addr, const short* pcm, unsigned count,
+    unsigned loop_start, unsigned loop_end, unsigned bank_addr)
+{
+    spu().RegisterSampleOverride(addr, pcm, count, loop_start, loop_end, bank_addr);
+}
+extern "C" void pc_spu_unregister_sample_bank(unsigned bank_addr)
+{
+    spu().UnregisterSampleBankOverrides(bank_addr);
+}
+extern "C" int pc_spu_has_sample_override(unsigned addr)
+{
+    return spu().HasSampleOverride(addr);
+}
+extern "C" void pc_spu_rebind_sample_overrides(void)
+{
+    spu().RebindSampleOverrides();
+}
+extern "C" int pc_spu_sample_loop(unsigned addr, unsigned repeat, unsigned end,
+    unsigned* loop_start, unsigned* loop_end)
+{
+    SPUCore::SampleBounds bounds;
+    if (!spu().ReadAdpcmSample(addr, repeat, end, bounds) || !bounds.loops)
+        return 0;
+    *loop_start = bounds.loopStart;
+    *loop_end = bounds.count;
+    return 1;
+}
+extern "C" int pc_spu_dump_sample(unsigned addr, unsigned repeat, unsigned end, const char* path)
+{
+    SPUCore::SampleBounds bounds;
+    std::vector<int16_t> pcm;
+    if (!spu().ReadAdpcmSample(addr, repeat, end, bounds, &pcm))
+        return -1;
+    FILE* file = fopen(path, "wb");
+    if (!file)
+        return -1;
+    const bool written = fwrite(pcm.data(), sizeof(int16_t), pcm.size(), file) == pcm.size();
+    return fclose(file) == 0 && written ? static_cast<int>(pcm.size()) : -1;
+}
+extern "C" unsigned long long pc_spu_ram_digest(void)
 {
     SoundLock lock;
-    return spu().SetTransferStartAddr(addr);
+    return pc_audio_digest(spu().RamData(), PC_SPU_RAM_SIZE);
 }
-extern "C" void pc_spu_set_transfer_mode(int io)
+extern "C" const unsigned char* pc_spu_ram_data(unsigned* reverb_start)
 {
-    SoundLock lock;
-    spu().SetTransferMode(io ? PsyX::TransferMode::ManualWrite : PsyX::TransferMode::DmaWrite);
+    SPUCore& s = spu();
+    *reverb_start = s.ReverbWorkAreaStart();
+    return s.RamData();
 }
-extern "C" unsigned int pc_spu_write(const unsigned char* data, unsigned int size)
-{
-    SoundLock lock;
-    return spu().Write(data, static_cast<u_int>(size));
-}
-extern "C" unsigned int pc_spu_read(unsigned char* data, unsigned int size)
-{
-    SoundLock lock;
-    return spu().Read(data, static_cast<u_int>(size));
-}
-extern "C" void pc_spu_init_malloc(int records, unsigned int base)
-{
-    SoundLock lock;
-    spu().InitMalloc(records, base);
-}
-extern "C" void pc_spu_set_irq(int enabled, unsigned int addr)
-{
-    SoundLock lock;
-    spu().SetIrq(enabled != 0, addr);
-}
-extern "C" int pc_spu_take_irq(void)
-{
-    SoundLock lock;
-    return spu().TakeIrq();
-}
-/* RPC spu (dev_rpc.c): voices keyed (attack..sustain), sounding (envelope
- * above 0), reverb sends (EON as last synced) and the reverb master enable,
- * and the address interrupt: the enable and address the game set
- * (audio_libspu.c) and whether a voice has raised it. */
+/* RPC spu (dev_rpc.c): voice masks, reverb, XA and the effect stream feeder. */
 extern "C" int pc_spu_status_json(char* out, int size)
 {
     SoundLock lock;
@@ -271,17 +301,13 @@ extern "C" int pc_spu_status_json(char* out, int size)
         sounding |= envx ? 1u << voice : 0;
     }
     uint32_t eon = last_mode[4] | (static_cast<uint32_t>(last_mode[5]) << 16);
-    int irq_enabled;
-    unsigned irq_address;
-    pc_spu_irq_get(&irq_enabled, &irq_address);
     return snprintf(out, size,
         "{\"keyed\":%u,\"sounding\":%u,\"reverb_voices\":%u,\"reverb\":%d,"
         "\"cd_enabled\":%d,\"xa_sector\":%d,\"xa_cd_underrun_frames\":%u,"
-        "\"irq\":{\"enabled\":%d,\"address\":%u,\"raised\":%d}}",
+        "\"stream\":{\"next_block\":%u,\"bytes_left\":%u}}",
         keyed, sounding, eon & 0xffffff, s.GetReverbMasterEnable() ? 1 : 0, s.GetCdAudioEnable() ? 1 : 0, pc_xa_stream_index(),
         pc_xa_cd_underrun_frames,
-        irq_enabled, irq_address,
-        s.IrqRaised() ? 1 : 0);
+        pc_sound_stream_watch_block(), pc_sound_stream_bytes_left());
 }
 extern "C" void pc_spu_set_reverb(int on)
 {
@@ -377,6 +403,7 @@ extern "C" int pc_spu_state_load(const void* in, int size)
     const uint8_t* bytes = static_cast<const uint8_t*>(in);
     if (!spu().LoadState(bytes + sizeof(adapter_state), static_cast<size_t>(size) - sizeof(adapter_state)))
         return 0;
+    pc_sound_bank_forget_uploads();
     adapter_state a;
     memcpy(&a, bytes, sizeof a);
     memcpy(last_valid, a.last_valid, sizeof last_valid);

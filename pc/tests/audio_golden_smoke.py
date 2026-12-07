@@ -14,6 +14,7 @@ import shutil
 import tempfile
 
 from checkpoints import ROOT, launch_at
+from heal_audio_smoke import CLOSED, confirm_cure_root, heal_mode, roots, stream_voices, wait_for
 from rood_rpc import OUT, Game, RpcError
 
 
@@ -74,16 +75,39 @@ def ending_input(game):
     game.run(60)  # let the XA stream start, as in stream_smoke
 
 
+def prepare_heal(game):
+    game.call("ui_menu", modern=False)
+    game.call("skip_charging", mode="off")
+    game.run(360)
+    # L2 + Up opens the classic quick misc list, even with the null renderer.
+    game.call("input", buttons=["l2"], vsyncs=80)
+    game.run(30)
+    game.press("up", vsyncs=3, settle=70)
+    if heal_mode(game)[1] != 4 or game.value("vs_battle_shortcutInvoked") != 5:
+        raise RpcError("the quick misc list did not open")
+    game.press("circle", vsyncs=3, settle=1)
+    wait_for(game, lambda: heal_mode(game) == (2, CLOSED), 300, "the target")
+    game.run(20)
+    if stream_voices(game) or not roots(game):
+        raise RpcError("expected a Cure Root and no active stream before confirming the target")
+
+
+def heal_input(game):
+    confirm_cure_root(game)
+    wait_for(game, lambda: stream_voices(game), 360, "the Cure Root ADPCM stream")
+
+
 # name, checkpoint (None for the intro), vsyncs, MD5 of interleaved s16le PCM
 SPANS = (
     ("title", "title", 600, "26f7ad21f8c6ea982182446832ff21d6"),
     ("opening", "opening", 600, "2fbfe36683f324a719da73d43125f376"),
     ("fight", "save_room", 600, "9756390ae61cec8fd4e23c783afd872f"),
     ("menu", "save_room", 300, "d8a6059ee340631582ac0e9f44bb9acc"),
+    ("heal", "save_room", 480, "406c15e933d46ce67f6f60cb26d27efb"),
     ("intro", None, 900, "aebe0c008f552858bfcbaac764488c9c"),
     ("ending", "save_room", 900, "e109690d3247125077a378faf8dda80e"),
 )
-INPUT = {"title": title_input, "opening": opening_input, "menu": menu_input}
+INPUT = {"title": title_input, "opening": opening_input, "menu": menu_input, "heal": heal_input}
 
 
 def capture(name, checkpoint, fields, card, out):
@@ -108,6 +132,9 @@ def capture(name, checkpoint, fields, card, out):
             game.call("skip_charging", mode="off", reset=True)
         elif name == "ending":
             ending_input(game)
+        elif name == "heal":
+            prepare_heal(game)
+            roots_before = roots(game)
         start = game.status()["vsync"]
         first = recorded(game)
         if name in INPUT:
@@ -118,6 +145,8 @@ def capture(name, checkpoint, fields, card, out):
         last = recorded(game)
         if name == "intro" and game.value("pc_display_movie") != 1:
             raise RpcError("the intro movie ended before the span did")
+        if name == "heal" and (roots(game) != roots_before - 1 or stream_voices(game)):
+            raise RpcError("the Cure Root was not used or its stream did not finish")
         if name == "fight":
             actions = game.call("skip_charging")["ended"].split()
             # Each entry is actor:action:wound_up:window_seen:window_at.

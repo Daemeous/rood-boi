@@ -51,14 +51,16 @@ def check(card, out):
         if not game.call("ending")["requested"]:
             raise RpcError("the ending request was rejected")
 
-        # Step to the first delivered sector. This also exercises the
-        # shallow startup queue before decoded sectors accumulate.
-        for _ in range(180):
+        # Step to the first delivered sector. The audio thread delivers
+        # sectors by the device's wall clock, so the stream's real start is
+        # awaited in real time (bounded), not in a count of vsyncs: fast
+        # stepping under load can pass many vsyncs before the thread runs.
+        deadline = time.monotonic() + 20
+        while game.call("spu")["xa_sector"] < 1:
+            if time.monotonic() > deadline:
+                raise RpcError("the ending XA did not start within 20 s")
             game.run(1)
-            if game.call("spu")["xa_sector"] >= 1:
-                break
-        else:
-            raise RpcError("the ending XA did not start")
+            time.sleep(0.01)
         stall(game, "start of XA")
 
         game.run(300)

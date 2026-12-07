@@ -11,16 +11,12 @@
 #include <libetc.h>
 #include <libcd.h>
 #include "pc/src/psx_types.h"
+#include "pc/src/audio.h"
+#include "pc/src/sound_bank.h"
+#include "pc/src/sound_stream.h"
 
 #define SPU_VOICE_INDEX_STRIDE                                                           \
     8 // u16s to skip per voice when indexing voice register arrays
-
-typedef struct {
-    int unk0;
-    int unk4;
-    int unk8;
-    int unkC;
-} D_80036770_t;
 
 // From https://ff7-mods.github.io/ff7-flat-wiki/FF7/PSX/Sound/AKAO_sequence.html
 
@@ -65,14 +61,6 @@ typedef struct {
     int extParam2;
 } vs_audio_CommandArguments;
 
-// Streaming state for vs_audio_samplesUploadBankChunk (instrument bank uploaded in chunks)
-typedef struct {
-    int* pInstrumentDst; // next g_InstrumentInfo word to fill
-    int SpuAddr; // next SPU transfer address; 0 = start a new stream
-    u_int SpuBytesRemaining;
-    u_int InstrumentBytesRemaining;
-} vs_audio_BankStreamState;
-
 #define AKAO_MAGIC 0x4F414B41 // 'AKAO'
 
 // A field-music sequence queued by sound command 0x14 (guest address), started
@@ -97,18 +85,8 @@ int vs_audio_samplesSoundEffectBankSlot(int);
 u_int vs_audio_mixerDispatchCommand(u_int);
 psx_long vs_audio_seqTickPlayback(void);
 static void StopSound(void);
-static void _writeSpu(char* data, u_int len);
-static void _waitTransferAvailable(void);
-void Sound_CopyAndRelocateInstruments(FSoundInstrumentInfo* in_A,
-    FSoundInstrumentInfo* in_B, int in_AddrOffset, int in_Count);
 void Sound_ClearVoiceFromSchedulerState(FSoundChannel* arg0, int arg1);
-void Sound_Cutscene_OnInitialTransferComplete(void);
-void Sound_Cutscene_InitVoice(int, int, int, int);
-void Sound_Cutscene_BeginPlayback(int, int, void (*)(void));
-void Sound_Cutscene_LoadNextBuffer(int, int, int, void (*)(void));
-void Sound_Cutscene_OnBufferAComplete(void);
-void Sound_Cutscene_OnBufferBComplete(void);
-void IRQCallbackProc(void);
+static void Sound_Cutscene_InitVoice(int, int, int, int);
 void Sound_LoadAkaoSequence(FAkaoSequence* in_Sequence);
 void Sound_SetMusicSequence(FAkaoSequence* in_Sequence, int in_SwapWithSavedState);
 void vs_audio_seqReleaseSavedVoiceConflicts(void);
@@ -127,7 +105,6 @@ void vs_audio_mixerCommitPlaybackVoices();
 extern int _soundEvent;
 extern char _soundFlush[64];
 extern CdlATV _cdlAtv;
-extern D_80036770_t D_80036770;
 extern int D_800377E0[3];
 extern u_int* g_Sound_SfxProgramOffsets;
 extern u_short* g_Sound_SfxMetadataTable;
@@ -135,8 +112,6 @@ extern char* g_Sound_SfxProgramData;
 extern int D_800378A0;
 vs_audio_CommandArguments vs_audio_driverCommandArguments;
 extern int vs_audio_mixerMutedMusicChannels;
-extern char _spuMemInfo;
-extern volatile int _isSpuTransfer;
 /* Defined here (LP64): the channels and configs mix words with pointers, so they cannot be imports. */
 /* The 12 sound channels are one array: the game indexes it as vs_audio_soundEffectsChannels[0..11] and
  * as SfxSoundChannels[-10..1] (SfxSoundChannels = vs_audio_soundEffectsChannels + 10). */
@@ -157,9 +132,6 @@ extern int D_80037898;
 extern int D_8003789C;
 extern int D_80039B00;
 extern u_int vs_audio_seqSemitonePitches[];
-extern int vs_audio_samplesBankStreamDestination;
-vs_audio_BankStreamState vs_audio_samplesBankStream;
-extern int D_80037850[16];
 FSoundCommandParams D_80037790;
 extern FSoundCommandHandler vs_audio_mixerCommandHandlers[];
 
@@ -194,7 +166,6 @@ FSoundCutsceneStreamState g_Sound_Cutscene_StreamState;
 extern u_int g_Sound_ProgramCounter;
 extern FSoundChannelConfig* g_Sound_VoiceChannelConfigs[VOICE_COUNT];
 #define SfxSoundChannels (vs_audio_soundEffectsChannels + 10)
-extern volatile int g_bSpuTransferring;
 #define SPU_PAN_TABLE_SIZE (0x100)
 #define PAN_CENTER_INDEX (SPU_PAN_TABLE_SIZE / 2)
 extern short g_Sound_StereoPanGainTableQ15[SPU_PAN_TABLE_SIZE];
@@ -313,7 +284,7 @@ int vs_audio_playbackMusicVolume(u_int arg0)
 
 int vs_audio_playbackPackedMusicSampleBankIds(void)
 {
-    return (u_short)D_80036770.unk0 | ((u_short)D_80036770.unk4 << 0x10);
+    return (u_short)D_80036770.primary | ((u_short)D_80036770.alternate << 0x10);
 }
 
 int vs_audio_playbackLongestMusicFade(int arg0)
@@ -765,87 +736,21 @@ void vs_audio_controlStopSceneSoundEffects(void) { vs_audio_mixerDispatchCommand
 
 void vs_audio_samplesLoadBank(void* arg0, int arg1)
 {
-    while (vs_audio_samplesLoadDeclaredBank(arg0, arg1) == 1)
-        ;
+    vs_audio_samplesLoadDeclaredBank(arg0, arg1);
 }
 
-int vs_sound_spuTransferring(void) { return _isSpuTransfer; }
+int vs_sound_spuTransferring(void) { return pc_sound_bank_result(); }
 
 int vs_audio_samplesChooseMusicBankDestination(u_int* arg0, int* arg1, int* arg2)
 {
-    int var_a3;
-
-    if (g_pActiveMusicConfig->ActiveChannelMask == 0) {
-        g_pActiveMusicConfig->StatusFlags &= ~0x60;
-    }
-
-    var_a3 = 0;
-
-    if ((arg0[7] >= 0x21U) || (arg0[5] > 0x20000U)) {
-        g_Sound_GlobalFlags.MixBehavior &= 0xFFFEFFFF;
-        D_80036770.unk4 = 0;
-        D_80036770.unk0 = 0;
-    } else {
-        if ((g_pActiveMusicConfig->StatusFlags & 0x20)
-            || (!(g_pActiveMusicConfig->StatusFlags & 0x40) && (D_80039AFC & 0x10000))) {
-            var_a3 = 1;
-            g_Sound_GlobalFlags.MixBehavior &= 0xFFFEFFFF;
-        } else {
-            g_Sound_GlobalFlags.MixBehavior |= 0x10000;
-        }
-    }
-    if (var_a3 == 0) {
-        *arg1 = 0x40;
-        *arg2 = 0x35100;
-        D_80036770.unk0 = arg0[1];
-        if (D_80036770.unk4 == arg0[1]) {
-            D_80036770.unk4 = 0;
-        }
-    } else {
-        *arg1 = 0x60;
-        *arg2 = 0x55100;
-        D_80036770.unk4 = arg0[1];
-        if (D_80036770.unk0 == arg0[1]) {
-            D_80036770.unk0 = 0;
-        }
-    }
-    return var_a3;
-}
-
-static int vs_audio_samplesChooseSoundEffectBankDestination(int* arg0, int* arg1, int* arg2, int arg3)
-{
-    u_int i;
-
-    for (i = 0; i < 3; ++i) {
-        if (D_800377E0[i] == arg0[1]) {
-            D_800377E0[i] = 0;
-        }
-    }
-    switch (arg3) {
-    case 1:
-        *arg1 = 0xA0;
-        *arg2 = 0x13100;
-        D_800377E0[1] = arg0[1];
-        break;
-    case 2:
-        *arg1 = 0xC0;
-        *arg2 = 0x1B100;
-        D_800377E0[2] = arg0[1];
-        break;
-    default:
-        *arg1 = 0x80;
-        *arg2 = 0xB100;
-        D_800377E0[0] = arg0[1];
-        break;
-    }
-    return arg3;
+    return pc_sound_bank_choose_music(arg0, arg1, arg2);
 }
 
 int func_80012E50(int arg0)
 {
-    if (D_80036770.unk0 == arg0) {
+    if (D_80036770.primary == arg0) {
         g_Sound_GlobalFlags.MixBehavior |= 0x10000;
-    } else if (D_80036770.unk4 == arg0) {
+    } else if (D_80036770.alternate == arg0) {
         g_Sound_GlobalFlags.MixBehavior &= 0xFFFEFFFF;
     }
     return D_80039AFC & 0x10000;
@@ -853,107 +758,36 @@ int func_80012E50(int arg0)
 
 int vs_audio_samplesClearMusicBankIds(void)
 {
+    pc_sound_lock();
     g_Sound_GlobalFlags.MixBehavior &= ~0x10000;
-    D_80036770.unk4 = 0;
-    D_80036770.unk0 = 0;
+    D_80036770.alternate = 0;
+    D_80036770.primary = 0;
+    pc_sound_bank_clear_music();
+    pc_sound_unlock();
     return 0;
 }
 
 int vs_audio_samplesBeginBankStream(void)
 {
-    vs_audio_samplesBankStreamDestination = 0;
-    g_Sound_GlobalFlags.ControlLatches |= 1;
-    return 0;
+    return pc_sound_bank_begin_stream();
 }
 
 int vs_audio_samplesUploadBankChunk(int* in_Data, u_int in_Size, int in_Slot, int in_Wait)
 {
-    int instrumentIndex;
-    int spuAddr;
-    u_int chunk;
-    u_int spuChunk;
-
-    if (g_Sound_GlobalFlags.ControlLatches & 1) {
-        if (vs_audio_samplesBankStream.SpuAddr == 0) {
-            if (Sound_IsNotAkaoFile(in_Data) == 0) {
-                if (in_Data[4] == 0x35100) {
-                    vs_audio_samplesChooseMusicBankDestination((u_int*)in_Data, &instrumentIndex, &spuAddr);
-                } else if (in_Data[4] == 0xB100) {
-                    vs_audio_samplesChooseSoundEffectBankDestination(in_Data, &instrumentIndex, &spuAddr, in_Slot);
-                } else {
-                    spuAddr = in_Data[4];
-                    instrumentIndex = in_Data[6];
-                }
-                Sound_memcpy32(in_Data, D_80037850, 0x40);
-                in_Data += 0x10;
-                in_Size -= 0x40;
-                D_80037850[4] = spuAddr;
-                vs_audio_samplesBankStream.SpuAddr = spuAddr;
-                D_80037850[6] = instrumentIndex;
-                vs_audio_samplesBankStream.SpuBytesRemaining = D_80037850[5];
-                vs_audio_samplesBankStream.pInstrumentDst = (int*)&g_InstrumentInfo[instrumentIndex];
-                vs_audio_samplesBankStream.InstrumentBytesRemaining =
-                    D_80037850[7] * sizeof(FSoundInstrumentInfo);
-            } else {
-                in_Size = 0;
-                vs_audio_samplesBankStream.SpuBytesRemaining = 0;
-                vs_audio_samplesBankStream.InstrumentBytesRemaining = 0;
-            }
-        }
-        if ((vs_audio_samplesBankStream.InstrumentBytesRemaining != 0) && (in_Size != 0)) {
-            chunk = vs_audio_samplesBankStream.InstrumentBytesRemaining;
-            if (chunk >= in_Size) {
-                chunk = in_Size;
-            }
-            // The original reuses the spuAddr stack slot for the chunk size.
-            spuAddr = chunk;
-            Sound_memcpy32(in_Data, vs_audio_samplesBankStream.pInstrumentDst, spuAddr);
-            in_Data += (u_int)spuAddr / 4;
-            in_Size -= spuAddr;
-            vs_audio_samplesBankStream.pInstrumentDst += (u_int)spuAddr / 4;
-            vs_audio_samplesBankStream.InstrumentBytesRemaining -= spuAddr;
-            if (vs_audio_samplesBankStream.InstrumentBytesRemaining == 0) {
-                Sound_CopyAndRelocateInstruments(&g_InstrumentInfo[D_80037850[6]],
-                    &g_InstrumentInfo[D_80037850[6]], D_80037850[4], D_80037850[7]);
-            }
-        }
-        if ((in_Size != 0) && (vs_audio_samplesBankStream.SpuBytesRemaining != 0)) {
-            spuChunk = vs_audio_samplesBankStream.SpuBytesRemaining;
-            if (spuChunk >= in_Size) {
-                spuChunk = in_Size;
-            }
-            in_Size = spuChunk;
-            SpuSetTransferStartAddr(vs_audio_samplesBankStream.SpuAddr);
-            _writeSpu((char*)in_Data, in_Size);
-            vs_audio_samplesBankStream.SpuAddr += in_Size;
-            vs_audio_samplesBankStream.SpuBytesRemaining -= in_Size;
-            if (in_Wait != 0) {
-                _waitTransferAvailable();
-            }
-        }
-        if (vs_audio_samplesBankStream.SpuBytesRemaining == 0) {
-            g_Sound_GlobalFlags.ControlLatches &= ~1;
-        }
-    }
-    return vs_audio_samplesBankStream.SpuBytesRemaining;
+    (void)in_Wait;
+    return pc_sound_bank_upload_chunk(in_Data, in_Size, in_Slot);
 }
 
 int vs_audio_samplesLoadMusicBank(void* arg0, int arg1)
 {
-    int sp10;
-    int sp14;
-    int temp_s0 = vs_audio_samplesChooseMusicBankDestination(arg0, &sp10, &sp14);
-    vs_audio_samplesUploadBank(arg0, arg1, sp10, sp14);
-    return temp_s0;
+    (void)arg1;
+    return pc_sound_bank_load(PC_SOUND_BANK_MUSIC, arg0, PC_SOUND_BANK_SIZE_UNKNOWN, 0);
 }
 
 int vs_audio_samplesLoadSoundEffectBank(void* arg0, int arg1, int arg2)
 {
-    int sp10;
-    int sp14;
-
-    vs_audio_samplesChooseSoundEffectBankDestination((int*)arg0, &sp10, &sp14, arg1);
-    vs_audio_samplesUploadBank(arg0, arg2, sp10, sp14);
+    (void)arg2;
+    pc_sound_bank_load(PC_SOUND_BANK_EFFECT, arg0, PC_SOUND_BANK_SIZE_UNKNOWN, arg1);
     return 0;
 }
 
@@ -1003,90 +837,21 @@ void vs_audio_controlSetCutscenePan(int arg0)
     vs_audio_mixerDispatchCommand(0xE6);
 }
 
-void Sound_CopyAndRelocateInstruments(FSoundInstrumentInfo* in_A,
-    FSoundInstrumentInfo* in_B, int in_AddrOffset, int in_Count)
-{
-    do {
-        in_B->StartAddr = in_A->StartAddr + in_AddrOffset;
-        in_B->LoopAddr = in_A->LoopAddr + in_AddrOffset;
-        *(int*)&in_B->FineTune = *(int*)&in_A->FineTune;
-        *(int*)&in_B->AdsrLower = *(int*)&in_A->AdsrLower;
-        in_A++;
-        in_B++;
-        in_Count--;
-    } while (in_Count != 0);
-}
-
 static int Sound_IsNotAkaoFile(int* data)
 {
     return data[0] - ('A' | ('K' << 8) | ('A' << 16) | ('O' << 24));
 }
 
-static void _spuWriteComplete(void)
-{
-    SpuSetTransferCallback(NULL);
-    _isSpuTransfer = 0;
-}
-
-void spuSetTransferCallback(void)
-{
-    _isSpuTransfer = 1;
-    SpuSetTransferCallback(_spuWriteComplete);
-}
-
-static void _writeSpu(char* data, u_int len)
-{
-    _isSpuTransfer = 1;
-    SpuSetTransferCallback(_spuWriteComplete);
-    SpuWrite(data, len);
-}
-
-static void _readSpu(char* data, u_int len)
-{
-    spuSetTransferCallback();
-    SpuRead(data, len);
-}
-
-static void _waitTransferAvailable(void)
-{
-    if (_isSpuTransfer == 1) {
-        do {
-
-        } while (_isSpuTransfer == 1);
-    }
-}
-
 int vs_audio_samplesLoadDeclaredBank(void* arg0, int arg1)
 {
-    if (Sound_IsNotAkaoFile(arg0) == 0) {
-        vs_audio_samplesUploadBank(arg0, arg1, ((int*)arg0)[6], ((int*)arg0)[4]);
-        return 0;
-    }
-    return -1;
+    (void)arg1;
+    return pc_sound_bank_load(PC_SOUND_BANK_DECLARED, arg0, PC_SOUND_BANK_SIZE_UNKNOWN, 0);
 }
 
 int vs_audio_samplesUploadBank(void* in_Data, int in_Wait, int in_FirstInstrument, int in_SpuAddr)
 {
-    FAkaoSequence* header;
-    FSoundInstrumentInfo* instruments;
-
-    _waitTransferAvailable();
-    if (Sound_IsNotAkaoFile(in_Data) == 0) {
-        header = in_Data;
-        SpuSetTransferStartAddr(in_SpuAddr);
-        in_Data = ((FAkaoSequence*)in_Data)->Payload;
-        instruments = in_Data;
-        in_Data = instruments + header->unk1C;
-        _writeSpu(in_Data, header->unk14);
-        Sound_CopyAndRelocateInstruments(instruments,
-            &g_InstrumentInfo[in_FirstInstrument], in_SpuAddr, header->unk1C);
-        if (in_Wait != 0) {
-            _waitTransferAvailable();
-        }
-        return 0;
-    }
-    _isSpuTransfer = -1;
-    return -1;
+    (void)in_Wait;
+    return pc_sound_bank_upload(in_Data, in_FirstInstrument, in_SpuAddr);
 }
 
 // https://decomp.me/scratch/nDizh
@@ -1109,8 +874,8 @@ void vs_audio_driverResetPlaybackState(void)
     g_Sound_GlobalFlags.ControlLatches = 0;
     g_Sound_LfoPhase = 0;
     D_80037788.PendingSequence = 0;
-    D_80036770.unk4 = 0;
-    D_80036770.unk0 = 0;
+    D_80036770.alternate = 0;
+    D_80036770.primary = 0;
     D_800377E0[2] = 0;
     D_800377E0[1] = 0;
     D_800377E0[0] = 0;
@@ -1200,14 +965,8 @@ static void StartSound(void)
     int event;
 
     SpuStart();
-    SpuInitMalloc(4, &_spuMemInfo);
-    SpuSetTransferMode(SPU_TRANSFER_BY_DMA);
-    SpuSetTransferStartAddr(0x1010);
-    _writeSpu(_soundFlush, 64);
-    _waitTransferAvailable();
+    pc_spu_upload(0x1010, _soundFlush, sizeof _soundFlush);
     vs_audio_driverResetPlaybackState();
-    SpuSetIRQ(SPU_OFF);
-    SpuSetIRQCallback(NULL);
     while (SetRCnt(RCntCNT2, 0x44E8, RCntMdINTR) == 0)
         ;
     while (StartRCnt(RCntCNT2) == 0)
@@ -1222,10 +981,6 @@ static void StartSound(void)
 
 static void StopSound(void)
 {
-    if (_isSpuTransfer == 1) {
-        _writeSpu(_soundFlush, 64);
-        _waitTransferAvailable();
-    }
     while (StopRCnt(RCntCNT2) == 0)
         ;
     UnDeliverEvent(RCntCNT2, EvSpINT);
@@ -1233,6 +988,7 @@ static void StopSound(void)
         ;
     while (CloseEvent(_soundEvent) == 0)
         ;
+    pc_sound_stream_stop();
     SetVoiceKeyOff(0xFFFFFF);
     SpuQuit();
 }
@@ -2644,7 +2400,7 @@ void Sound_LoadAkaoSequence(FAkaoSequence* in_Sequence)
     g_pActiveMusicConfig->AllocatedVoiceMask = pSequence->AllocatedVoiceMask;
     g_pActiveMusicConfig->StatusFlags &= ~0x61;
     g_pActiveMusicConfig->StatusFlags |=
-        pSequence->unk14 == D_80036770.unk4 ? 0x40 : 0x20;
+        pSequence->unk14 == D_80036770.alternate ? 0x40 : 0x20;
     pRegion = (char*)pSequence + (pSequence->PatchRegionOffset + 0x30);
     g_pActiveMusicConfig->SequencePatchTable = pSequence->PatchRegionOffset != 0 ? (FAkaoSequence*)pRegion : NULL;
     pRegion = (char*)pSequence + (pSequence->KeymapRegionOffset + 0x34);
@@ -3093,7 +2849,7 @@ void Sound_SetMusicSequence(FAkaoSequence* in_Sequence, int in_SwapWithSavedStat
 
     g_pActiveMusicConfig->StatusFlags &= ~0x60;
     g_pActiveMusicConfig->StatusFlags |=
-        in_Sequence->unk14 == D_80036770.unk4 ? 0x40 : 0x20;
+        in_Sequence->unk14 == D_80036770.alternate ? 0x40 : 0x20;
 
     delta = (int)(__UINTPTR_TYPE__)in_Sequence - vs_audio_seqPrimaryMusicConfig.unk38;
     g_pActiveMusicConfig->unk38 = (int)(__UINTPTR_TYPE__)in_Sequence; /* an identity: compared, never followed */
@@ -6460,17 +6216,14 @@ void SoundVM_XX_Unimplemented(FSoundChannel* in_pChannel, u_int in_VoiceFlags)
     SoundVM_A0_FinishChannel(in_pChannel, in_VoiceFlags);
 }
 
-void IRQCallbackProc(void)
+void vs_audio_cutsceneStopStream(void)
 {
-    int temp_a2;
-
-    if (g_Sound_Cutscene_StreamState.VoicesInUseFlags != 0) {
-        SpuSetIRQ(0);
-        SpuSetIRQCallback(NULL);
-        SetVoiceKeyOff(g_Sound_Cutscene_StreamState.VoicesInUseFlags);
-        temp_a2 = g_Sound_Cutscene_StreamState.VoicesInUseFlags;
+    pc_sound_stream_stop();
+    u_int voices = g_Sound_Cutscene_StreamState.VoicesInUseFlags;
+    if (voices != 0) {
+        SetVoiceKeyOff(voices);
         g_Sound_Cutscene_StreamState.VoicesInUseFlags = 0;
-        g_Sound_VoiceSchedulerState.ReverbVoiceFlags &= ~temp_a2;
+        g_Sound_VoiceSchedulerState.ReverbVoiceFlags &= ~voices;
         g_Sound_GlobalFlags.UpdateFlags |= 0x100;
     }
 }
@@ -6506,66 +6259,27 @@ int Sound_Cutscene_FindFreeVoicePair(void)
     return -1;
 }
 
-void vs_audio_cutsceneUploadSecondMonoBuffer(void)
+static void Sound_Cutscene_StartStream(const u_int* header, int pan, int reverb)
 {
-    u_char* temp_s0 = g_Sound_Cutscene_StreamState.pCurrentChunk + 0x800;
-    SpuSetTransferStartAddr(0x2100);
-    SpuSetTransferCallback(Sound_Cutscene_OnInitialTransferComplete);
-    SpuWrite(temp_s0, 0x800);
-}
-
-void vs_audio_cutsceneBeginStereoPlayback(void);
-
-void Sound_Cutscene_StartStream(u_int* arg0, int arg1, int arg2)
-{
-    int VoiceIndex;
-    u_int transferSize;
-
-    VoiceIndex = Sound_Cutscene_FindFreeVoicePair();
-    if (VoiceIndex != -1) {
-        u_int* s3;
-        g_Sound_Cutscene_StreamState.field19_0x4c.s32 = arg1;
-        SpuSetIRQ(0);
-        SpuSetIRQCallback(NULL);
-        s3 = arg0;
-        g_Sound_Cutscene_StreamState.pCurrentChunk = s3 + 0x10;
-        g_Sound_Cutscene_StreamState.TotalPages = s3[4];
-        g_Sound_Cutscene_StreamState.CurrentPage = s3[8];
-        g_Sound_Cutscene_StreamState.VoiceIndex = VoiceIndex;
-        g_Sound_Cutscene_StreamState.VoicesInUseFlags =
-            (1 << VoiceIndex) | (1 << (VoiceIndex + 1));
+    int voice = Sound_Cutscene_FindFreeVoicePair();
+    if (voice != -1) {
+        g_Sound_Cutscene_StreamState.field19_0x4c.s32 = pan;
+        g_Sound_Cutscene_StreamState.VoiceIndex = voice;
+        g_Sound_Cutscene_StreamState.VoicesInUseFlags = 3u << voice;
         SetVoiceKeyOff(g_Sound_Cutscene_StreamState.VoicesInUseFlags);
-        g_Sound_Cutscene_StreamState.field2_0x8 = s3[6];
-        g_Sound_Cutscene_StreamState.VoiceSampleRate = (u_short)s3[7];
-        g_Sound_Cutscene_StreamState.VoiceIndex = VoiceIndex;
-        g_Sound_Cutscene_StreamState.VoicesInUseFlags =
-            (1 << VoiceIndex) | (1 << (VoiceIndex + 1));
+        g_Sound_Cutscene_StreamState.Stereo = header[6] & 1;
+        g_Sound_Cutscene_StreamState.VoiceSampleRate = (u_short)header[7];
         SetVoiceKeyOff(g_Sound_Cutscene_StreamState.VoicesInUseFlags);
-        SpuSetTransferMode(0);
-        SpuSetTransferStartAddr(0x1100U);
-        _isSpuTransfer = 1;
 
-        g_Sound_Cutscene_StreamState.unk_Mask_0x4 = (g_Sound_Cutscene_StreamState.field2_0x8 & 2)
-                ? g_Sound_Cutscene_StreamState.pCurrentChunk + s3[5]
-                : NULL;
-        if (g_Sound_Cutscene_StreamState.field2_0x8 & 1) {
-            g_Sound_Cutscene_StreamState.field7_0x1c =
-                (g_Sound_Cutscene_StreamState.field2_0x8 & 2)
-                    ? g_Sound_Cutscene_StreamState.TotalPages - (s3[5] >> 1)
-                    : 0;
-            SpuSetTransferCallback(vs_audio_cutsceneBeginStereoPlayback);
-            transferSize = 0x2000;
-        } else {
-            g_Sound_Cutscene_StreamState.field7_0x1c =
-                (g_Sound_Cutscene_StreamState.field2_0x8 & 2)
-                    ? g_Sound_Cutscene_StreamState.TotalPages - s3[5]
-                    : 0;
-            SpuSetTransferCallback(vs_audio_cutsceneUploadSecondMonoBuffer);
-            transferSize = 0x800;
-        }
-        SpuWrite(
-            (u_char*)g_Sound_Cutscene_StreamState.pCurrentChunk, transferSize);
-        if (arg2 != 0) {
+        pc_sound_stream_start(header);
+        int stereo = g_Sound_Cutscene_StreamState.Stereo;
+        unsigned right = stereo ? PC_SOUND_STREAM_CHANNEL_BYTES : 0;
+        Sound_Cutscene_InitVoice(voice, stereo ? 1 : 0,
+            PC_SOUND_STREAM_BUFFER_A, PC_SOUND_STREAM_BUFFER_B);
+        Sound_Cutscene_InitVoice(voice + 1, stereo ? 2 : 0,
+            PC_SOUND_STREAM_BUFFER_A + right, PC_SOUND_STREAM_BUFFER_B + right);
+        SetVoiceKeyOn(g_Sound_Cutscene_StreamState.VoicesInUseFlags);
+        if (reverb != 0) {
             g_Sound_VoiceSchedulerState.ReverbVoiceFlags |=
                 g_Sound_Cutscene_StreamState.VoicesInUseFlags;
         } else {
@@ -6580,7 +6294,7 @@ void Sound_Cutscene_StartStream(u_int* arg0, int arg1, int arg2)
     }
 }
 
-void Sound_Cutscene_InitVoice(
+static void Sound_Cutscene_InitVoice(
     int in_Voice, int in_PanMode, int in_StartAddr, int in_RepeatAddr)
 {
     short VolR;
@@ -6626,114 +6340,21 @@ void Sound_Cutscene_InitVoice(
     SetVoiceAdsrReleaseRateAndMode(in_Voice, 6, 3);
 }
 
-void Sound_Cutscene_BeginPlayback(
-    int in_SomeIndex, int in_SampleAddr, void (*in_Callback)())
+void vs_audio_cutsceneSetRepeatAddresses(unsigned left, unsigned right)
 {
-    int var_s2 = in_SampleAddr;
-    if (g_Sound_Cutscene_StreamState.VoicesInUseFlags != 0) {
-        SpuSetTransferCallback(NULL);
-        _isSpuTransfer = 0;
-        if (g_Sound_Cutscene_StreamState.TotalPages >= 0x1001) {
-            g_Sound_Cutscene_StreamState.TotalPages -= 0x1000;
-            (g_Sound_Cutscene_StreamState.pCurrentChunk) += (in_SomeIndex);
-            SpuSetIRQCallback(in_Callback);
-        } else {
-            SpuSetIRQCallback(IRQCallbackProc);
-            var_s2 = 0x1030;
-            g_Sound_Cutscene_StreamState.TotalPages = 0;
-        }
-        SpuSetIRQAddr(var_s2 + 8);
-        SetVoiceKeyOn(g_Sound_Cutscene_StreamState.VoicesInUseFlags);
-        SpuSetIRQ(1);
-    }
+    int voice = g_Sound_Cutscene_StreamState.VoiceIndex;
+    SetVoiceRepeatAddr(voice, left);
+    SetVoiceRepeatAddr(voice + 1, right);
 }
-
-void Sound_Cutscene_OnInitialTransferComplete(void)
-{
-    Sound_Cutscene_InitVoice(g_Sound_Cutscene_StreamState.VoiceIndex, 0, 0x1100, 0x2100);
-    Sound_Cutscene_InitVoice(
-        g_Sound_Cutscene_StreamState.VoiceIndex + 1, 0, 0x1100, 0x2100);
-    Sound_Cutscene_BeginPlayback(0x1000, 0x2100, Sound_Cutscene_OnBufferAComplete);
-}
-
-void vs_audio_cutsceneRefillStereoFirstBuffer(void);
-
-void vs_audio_cutsceneBeginStereoPlayback(void)
-{
-    Sound_Cutscene_InitVoice(g_Sound_Cutscene_StreamState.VoiceIndex, 1, 0x1100, 0x2100);
-    Sound_Cutscene_InitVoice(
-        g_Sound_Cutscene_StreamState.VoiceIndex + 1, 2, 0x1900, 0x2900);
-    Sound_Cutscene_BeginPlayback(0x2000, 0x2100, vs_audio_cutsceneRefillStereoFirstBuffer);
-}
-
-void Sound_Cutscene_LoadNextBuffer(
-    int in_RepeatAddressL, int in_RepeatAddressR, int in_Param3, void (*in_IrqCallback)())
-{
-    if ((g_Sound_Cutscene_StreamState.VoicesInUseFlags != 0)
-        && (g_Sound_Cutscene_StreamState.TotalPages != 0)) {
-        SpuSetTransferStartAddr(in_RepeatAddressL);
-        spuSetTransferCallback();
-        SpuWrite((u_char*)g_Sound_Cutscene_StreamState.pCurrentChunk, in_Param3);
-        SpuSetIRQ(0);
-        if (g_Sound_Cutscene_StreamState.TotalPages > 0x800) {
-            SpuSetIRQCallback(in_IrqCallback);
-            g_Sound_Cutscene_StreamState.TotalPages -= 0x800;
-            (g_Sound_Cutscene_StreamState.pCurrentChunk) += (in_Param3);
-        } else if (g_Sound_Cutscene_StreamState.unk_Mask_0x4 != 0) {
-            SpuSetIRQCallback(in_IrqCallback);
-            g_Sound_Cutscene_StreamState.pCurrentChunk = g_Sound_Cutscene_StreamState.unk_Mask_0x4;
-            g_Sound_Cutscene_StreamState.TotalPages =
-                g_Sound_Cutscene_StreamState.field7_0x1c;
-        } else {
-            SpuSetIRQCallback(IRQCallbackProc);
-            in_RepeatAddressR = 0x1030;
-            in_RepeatAddressL = 0x1030;
-            g_Sound_Cutscene_StreamState.TotalPages = 0;
-        }
-        SetVoiceRepeatAddr(g_Sound_Cutscene_StreamState.VoiceIndex, in_RepeatAddressL);
-        SetVoiceRepeatAddr(
-            g_Sound_Cutscene_StreamState.VoiceIndex + 1, in_RepeatAddressR);
-        SpuSetIRQAddr(in_RepeatAddressL + 8);
-        SpuSetIRQ(1);
-    }
-}
-
-void Sound_Cutscene_OnBufferAComplete(void)
-{
-    Sound_Cutscene_LoadNextBuffer(
-        0x1100, 0x1100, 0x800, Sound_Cutscene_OnBufferBComplete);
-}
-
-void Sound_Cutscene_OnBufferBComplete(void)
-{
-    Sound_Cutscene_LoadNextBuffer(
-        0x2100, 0x2100, 0x800, Sound_Cutscene_OnBufferAComplete);
-}
-
-void vs_audio_cutsceneRefillStereoSecondBuffer();
-
-void vs_audio_cutsceneRefillStereoFirstBuffer(void)
-{
-    Sound_Cutscene_LoadNextBuffer(0x1100, 0x1900, 0x1000, vs_audio_cutsceneRefillStereoSecondBuffer);
-}
-
-void vs_audio_cutsceneRefillStereoSecondBuffer(void)
-{
-    Sound_Cutscene_LoadNextBuffer(0x2100, 0x2900, 0x1000, vs_audio_cutsceneRefillStereoFirstBuffer);
-}
-
-void Sound_Cutscene_StartStream(u_int*, int, int);
 
 /* The handler of sound command 0xE0 (vs_audio_mixerCommandHandlers): its argument is the command's FSoundCommandParams. */
 void vs_audio_cutsceneReplaceStream(FSoundCommandParams* arg0)
 {
-    IRQCallbackProc();
-    Sound_Cutscene_StartStream((u_int*)arg0->Param1, arg0->Param2, arg0->Param3);
+    vs_audio_cutsceneStopStream();
+    Sound_Cutscene_StartStream((const u_int*)arg0->Param1, arg0->Param2, arg0->Param3);
     g_Sound_VoiceSchedulerState.ActiveChannelMask &=
         ~g_Sound_Cutscene_StreamState.VoicesInUseFlags;
 }
-
-void vs_audio_cutsceneStopStream(void) { IRQCallbackProc(); }
 
 void Sound_Cmd_E4_SetCutsceneVolume(FSoundCommandParams* in_Params)
 {
@@ -6769,7 +6390,7 @@ void vs_audio_cutsceneSetStreamPan(int* arg0)
             SetVoiceVolume(g_Sound_Cutscene_StreamState.VoiceIndex, var_s0, var_s0, 0);
             SetVoiceVolume(
                 g_Sound_Cutscene_StreamState.VoiceIndex + 1, var_s0, var_s0, 0);
-        } else if (g_Sound_Cutscene_StreamState.field2_0x8 & 1) {
+        } else if (g_Sound_Cutscene_StreamState.Stereo) {
             int var_s0 = g_Sound_Cutscene_StreamState.Volume;
             var_s0 <<= 0xF;
             var_s0 >>= 0x10;
