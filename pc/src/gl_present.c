@@ -36,9 +36,9 @@ static char renderer_name[160]; /* GL_RENDERER (pc_gl_renderer) */
 static SDL_Window* window;
 static SDL_GLContext context;
 static GLuint program, vram_texture, movie_texture, vertex_array;
-static GLint u_rect, u_vram, u_rgb24, u_movie;
+static GLint u_rect, u_vram, u_rgb24, u_movie, u_movie_crop;
 extern int pc_display_masked __attribute__((weak)); /* boot_sdk.c SetDispMask */
-extern int pc_display_movie, pc_movie_filter;
+extern int pc_display_movie, pc_movie_filter, pc_movie_scale;
 const unsigned char* pc_movie_picture(void); /* movie.c */
 static int window_w, window_h;
 int pc_gl_active;
@@ -141,11 +141,13 @@ static const char* fragment_source =
     "uniform ivec4 rect;\n" /* display x, y, width, height in VRAM pixels */
     "uniform int rgb24;\n"
     "uniform sampler2D movie;\n"
+    "uniform vec2 movie_crop;\n"
     "void main() {\n"
     "    ivec2 p = ivec2(floor(uv * vec2(rect.zw)));\n"
     "    p = clamp(p, ivec2(0), rect.zw - 1);\n"
     "    if (rgb24 != 0) {\n"
-    "        color = vec4(texture(movie, uv).rgb, 1.0);\n"
+    "        vec2 sample_uv = uv * movie_crop + (1.0 - movie_crop) * 0.5;\n"
+    "        color = vec4(texture(movie, sample_uv).rgb, 1.0);\n"
     "        return;\n"
     "    }\n"
     "    uint v = texelFetch(vram, ivec2((rect.x + p.x) & 1023, (rect.y + p.y) & 511), 0).r;\n"
@@ -1175,6 +1177,7 @@ SDL_Window* pc_gl_create_window(const char* title, int width, int height)
     u_vram = gl_GetUniformLocation(program, "vram");
     u_rgb24 = gl_GetUniformLocation(program, "rgb24");
     u_movie = gl_GetUniformLocation(program, "movie");
+    u_movie_crop = gl_GetUniformLocation(program, "movie_crop");
     gl_GenTextures(1, &movie_texture);
     gl_BindTexture(GL_TEXTURE_2D, movie_texture);
     gl_TexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 320, 224, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
@@ -1189,6 +1192,7 @@ SDL_Window* pc_gl_create_window(const char* title, int width, int height)
     SDL_GL_SetSwapInterval(0); /* the frame loop paces to 59.94 Hz itself */
     window = win;
     SDL_GetWindowSizeInPixels(win, &window_w, &window_h);
+    pc_view_window(window_w, window_h);
     pc_gl_active = 1;
     snprintf(renderer_name, sizeof renderer_name, "%s", (const char*)gl_GetString(GL_RENDERER));
     fprintf(stderr, "[gl] %s, OpenGL %s%s\n", gl_GetString(GL_RENDERER), gl_GetString(GL_VERSION),
@@ -1659,38 +1663,17 @@ static void finish_frame(void)
 /* Window margins (left, top, right, bottom, in pixels) the game image keeps
  * clear: the editor docks its panels there. */
 int pc_gl_inset[4];
-static void update_view(int* out_w, int* out_h)
+static void update_view(const int area[4], int mode, int narrowing, int* out_w, int* out_h)
 {
-    int area_x = pc_gl_inset[0], area_y = pc_gl_inset[1];
-    int area_w = window_w - pc_gl_inset[0] - pc_gl_inset[2], area_h = window_h - pc_gl_inset[1] - pc_gl_inset[3];
-    if (area_w < 64 || area_h < 48)
-        area_x = area_y = 0, area_w = window_w, area_h = window_h;
-    int view_w = area_w, view_h = area_h;
-    /* Stretch fills the window, not the editor's Game panel: a panel is any shape the user drags it to (the picture was stretched into a
-     * strip a tenth of its height), so inside one the picture keeps its aspect. */
-    int in_panel = (pc_gl_inset[0] | pc_gl_inset[1] | pc_gl_inset[2] | pc_gl_inset[3]) != 0;
-    if (pc_gl_aspect == 0 || pc_gl_aspect == 2 || in_panel) {
-        /* 4:3, or 16:9 when the GTE projects widescreen (Hor+); movie frames
-         * (24-bit display) are 4:3 pictures: pillarboxed in widescreen. */
-        int vn = pc_display_movie ? 0 : pc_view_n(); /* (the movie is a 4:3 picture: n 0) */
-        long long aw = 4LL * PC_VIEW_ONE, ah = 3LL * (PC_VIEW_ONE - vn);
-        view_h = (int)((area_w * ah + aw / 2) / aw); /* (to the nearest pixel: a window of the record's own shape has no bar) */
-        if (view_h > area_h) {
-            view_h = area_h;
-            view_w = (int)((area_h * aw + ah / 2) / ah);
-        }
-        int base_w = (PC_VIEW_BASE_W * PC_VIEW_ONE + (PC_VIEW_ONE - vn) - 1) / (PC_VIEW_ONE - vn);
-        if (pc_gl_aspect == 2 && view_w >= base_w && view_h >= 240) {
-            int n = view_w / base_w < view_h / 240 ? view_w / base_w : view_h / 240;
-            view_w = base_w * n;
-            view_h = 240 * n;
-        }
-    }
-    pc_gl_view[0] = area_x + (area_w - view_w) / 2;
-    pc_gl_view[1] = area_y + (area_h - view_h) / 2; /* top-left origin */
-    pc_gl_view[2] = view_w;
-    pc_gl_view[3] = view_h;
-    *out_w = view_w, *out_h = view_h;
+    const int* inset = pc_gl_inset;
+    /* The editor panel always keeps the image's aspect. */
+    const int in_panel = (inset[0] | inset[1] | inset[2] | inset[3]) != 0;
+    if (mode == 0 || mode == 2 || in_panel)
+        pc_view_fit(area, narrowing, mode == 2, pc_gl_view);
+    else
+        memcpy(pc_gl_view, area, sizeof pc_gl_view);
+    *out_w = pc_gl_view[2];
+    *out_h = pc_gl_view[3];
 }
 
 /* Draw the display area (x, y, w, h in VRAM) letterboxed at 4:3. */
@@ -1812,6 +1795,12 @@ extern int pc_hw_texmem_read(int, int, int, int, uint16_t*);
 void pc_gl_present(int x, int y, int w, int h)
 {
     static int last[4];
+    int area[4];
+    pc_view_area(window_w, window_h, pc_gl_inset, area);
+    pc_view_window(area[2], area[3]);
+    const int movie_fit = pc_display_movie && !pc_movie_scale;
+    const int view_mode = movie_fit && pc_gl_aspect == 1 ? 0 : pc_gl_aspect;
+    const int view_n = movie_fit ? 0 : pc_view_n();
     pc_lighting_sync(); /* lighting quality: first-run preset, Custom on changes */
     if (getenv("ROOD_GL_DEBUG") && (last[0] != x || last[1] != y || last[2] != w || last[3] != h)) {
         fprintf(stderr, "[gl] display %d,%d %dx%d\n", x, y, w, h);
@@ -1820,7 +1809,7 @@ void pc_gl_present(int x, int y, int w, int h)
     /* Editor view (F2): our own render of the captured room replaces the game's. */
     if (pc_editor_separate && pc_editor_separate()) {
         int view_w, view_h;
-        update_view(&view_w, &view_h); /* the window may have been resized meanwhile */
+        update_view(area, view_mode, view_n, &view_w, &view_h); /* the window may have been resized meanwhile */
         if (pc_hw_active)
             pc_hw_target();
         pc_hw_present_done();
@@ -1833,7 +1822,7 @@ void pc_gl_present(int x, int y, int w, int h)
     }
     if (pc_hw_active && w > 0 && h > 0) { /* supersampling: the internal resolution the view needs */
         int view_w, view_h;
-        update_view(&view_w, &view_h);
+        update_view(area, view_mode, view_n, &view_w, &view_h);
         pc_hw_supersample(pc_view_need_h(view_w, view_h, w, h), h);
     }
     /* Finish the hardware target first: its flush sets its own viewport. */
@@ -1858,7 +1847,7 @@ void pc_gl_present(int x, int y, int w, int h)
     gl_Clear(GL_COLOR_BUFFER_BIT);
     if (w > 0 && h > 0 && !(&pc_display_masked && pc_display_masked)) { /* SetDispMask(0): black */
         int view_w, view_h;
-        update_view(&view_w, &view_h);
+        update_view(area, view_mode, view_n, &view_w, &view_h);
         gl_Viewport(pc_gl_view[0], window_h - pc_gl_view[1] - view_h, view_w, view_h);
         pc_gl_display[0] = x, pc_gl_display[1] = y, pc_gl_display[2] = w, pc_gl_display[3] = h;
         /* The lit image: view-sized, or with supersampling the display area at the internal resolution. */
@@ -2121,6 +2110,10 @@ void pc_gl_present(int x, int y, int w, int h)
                 gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
                 gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
                 gl_Uniform1i(u_movie, 1);
+                float crop[2] = { 1.0f, 1.0f };
+                if (!movie_fit)
+                    pc_view_cover_uv(view_w, view_h, 0, crop);
+                gl_Uniform2f(u_movie_crop, crop[0], crop[1]);
                 gl_ActiveTexture(GL_TEXTURE0);
             }
         }

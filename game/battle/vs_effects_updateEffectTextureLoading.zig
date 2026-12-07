@@ -3,6 +3,7 @@ const common = @import("common");
 const psx = common.psx;
 const v = @import("views_6F014");
 const c = @import("c_6F014");
+extern fn pc_texture_upload(rect: *const v.RECT, pixels: ?*const anyopaque) void;
 
 /// Starts or polls one CD read into `buf` (the static `_loadfile` of 6F014.c, carried here).
 fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
@@ -52,7 +53,7 @@ pub fn vs_effects_updateEffectTextureLoading() callconv(.c) c_int {
 
             if (var_s0 == 0) {
                 var slot: c_int = @as(c_int, psx.at(&v.g.vs_effects_textureLoads().slots, v.g.vs_effects_textureLoadIndex().*).*);
-                var sp50: v.RECT = undefined;
+                var region: v.RECT = undefined;
 
                 if (psx.at(&v.g.vs_effects_textureLoads().isClut, v.g.vs_effects_textureLoadIndex().*).* == 0) {
                     slot +%= 24;
@@ -60,17 +61,17 @@ pub fn vs_effects_updateEffectTextureLoading() callconv(.c) c_int {
                     // x86 shifts count by the low 5 bits.
                     const sh: u5 = @truncate(psx.conv(c_uint, slot));
                     v.g.D_800F5874().* |= @bitCast(@as(c_uint, temp_s1) << sh);
-                    sp50.x = psx.conv(i16, (slot -% @divTrunc(slot, 16) *% 16) << 6);
-                    sp50.y = psx.conv(i16, @divTrunc(slot, 16) << 8);
-                    sp50.w = 64;
-                    sp50.h = 256;
-                    _ = c.LoadImage(psx.cptr(c.RECT, &sp50), @ptrCast(v.g.vs_effects_textureLoadBuffer().*));
+                    region.x = psx.conv(i16, (slot -% @divTrunc(slot, 16) *% 16) << 6);
+                    region.y = psx.conv(i16, @divTrunc(slot, 16) << 8);
+                    region.w = 64;
+                    region.h = 256;
+                    pc_texture_upload(&region, v.g.vs_effects_textureLoadBuffer().*);
                 } else {
-                    sp50.x = 768;
-                    sp50.y = psx.conv(i16, slot +% 240);
-                    sp50.w = 256;
-                    sp50.h = psx.conv(i16, 5 -% slot);
-                    _ = c.LoadImage(psx.cptr(c.RECT, &sp50), @ptrCast(v.g.vs_effects_textureLoadBuffer().*));
+                    region.x = 768;
+                    region.y = psx.conv(i16, slot +% 240);
+                    region.w = 256;
+                    region.h = psx.conv(i16, 5 -% slot);
+                    pc_texture_upload(&region, v.g.vs_effects_textureLoadBuffer().*);
                 }
 
                 v.g.vs_effects_textureLoadIndex().* +%= 1;

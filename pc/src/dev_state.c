@@ -3,6 +3,7 @@
 #include "game_pointer.h"
 #include "psx_types.h"
 #include "common.h"
+#include "actor_model_state.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
@@ -311,15 +312,18 @@ void pc_rpc_battle_state(char* out, unsigned size)
             j.p += sprintf(j.p, "\"end\":0},");
         }
         if (o) {
+            const vs_actors_RecordAppearance* appearance = vs_actors_recordAppearance(o);
+            const vs_actors_ModelInstance* instance = &appearance->instance;
+            const vs_actors_ModelDrawState* draw = (const void*)instance;
             j.p += sprintf(j.p, "\"object\":{");
-            put(&j, "x", o->unk0.position.vx); put(&j, "y", o->unk0.position.vy); put(&j, "z", o->unk0.position.vz);
-            put(&j, "angleX", o->unk0.rotationX); F(&j, &o->unk0, facing); put(&j, "angleZ", o->unk0.rotationZ);
-            put(&j, "tileX", o->unk0.currentTileX); put(&j, "tileZ", o->unk0.currentTileZ);
-            put(&j, "flags8", *(unsigned*)((char*)&o->unk0 + 8)); put(&j, "flagsC", *(unsigned*)((char*)&o->unk0 + 0xC));
-            put(&j, "flags5AC", VS_OBJECT_FLAGS5AC(o)); F(&j, o, animationId); F(&j, o, unk5B9); F(&j, o, unk5BA);
-            F(&j, o, unk5BC); F(&j, o, unk6E6); F(&j, o, companionSlot); F(&j, o, unk18D2); F(&j, o, unk18D4);
+            put(&j, "x", instance->position.vx); put(&j, "y", instance->position.vy); put(&j, "z", instance->position.vz);
+            put(&j, "angleX", instance->rotationX); F(&j, instance, facing); put(&j, "angleZ", instance->rotationZ);
+            put(&j, "tileX", instance->currentTileX); put(&j, "tileZ", instance->currentTileZ);
+            put(&j, "flags8", draw->motionFlags); put(&j, "flagsC", draw->supportFlags);
+            put(&j, "flags5AC", appearance->poseFlags); F(&j, o, animationId); put(&j, "unk5B9", appearance->runSpeed); put(&j, "unk5BA", appearance->walkSpeed);
+            F(&j, o, unk5BC); F(&j, o, unk6E6); F(&j, o, companionSlot); put(&j, "unk18D2", appearance->pendingTargetX); put(&j, "unk18D4", appearance->pendingTargetZ);
             F(&j, &o->pose, frame); F(&j, &o->pose, unk542); F(&j, &o->blendPose, frame); F(&j, &o->blendPose, unk542);
-            put(&j, "unk6EE", o->unk6EE); put(&j, "unk6EF", o->unk6EF);
+            put(&j, "unk6EE", appearance->platformOffsetX); put(&j, "unk6EF", appearance->platformOffsetZ);
             j.p += sprintf(j.p, "\"end\":0},");
         }
         D_800F45E0_t* q = i < 16 ? vs_field_gimmickInstances[i] : NULL;

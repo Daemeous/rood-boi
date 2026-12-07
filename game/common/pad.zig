@@ -47,7 +47,7 @@ pub const Nav = extern struct {
 /// The AI state of actor `id`, unchecked as the pad's table was (a slot past the 17 reads on).
 pub inline fn aiState(id: anytype) ?*anyopaque {
     const index: isize = @intCast(id);
-    return @as(*const ?*anyopaque, @ptrFromInt(@intFromPtr(&nav.aiStates) +% @as(usize, @bitCast(index *% 8)))).*;
+    return psx.at(&nav.aiStates, index).*;
 }
 pub const nav: *Nav = if (psx.library or psx.host)
     @extern(*Nav, .{ .name = "vs_nav" })
@@ -114,11 +114,14 @@ pub inline fn directions(comptime T: type) [*]align(1) T {
 /// A byte of the movement frame's tables by index, unchecked as the pad's bytes were (the index is a direction, 0..7, or a
 /// neighbour cell, 0..11): the actor's blocking-actor cache, packed direction steps and neighbourhood lookup.
 pub inline fn blockerAt(index: anytype) *u8 {
-    return @ptrFromInt(@intFromPtr(&move.blocker) + @as(usize, @intCast(index)));
+    const blocker: [*]u8 = &move.blocker;
+    return &blocker[@intCast(index)];
 }
 pub inline fn directionAt(index: anytype) *u8 {
-    return @ptrFromInt(@intFromPtr(&move.directions) + @as(usize, @intCast(index)));
+    const direction: [*]u8 = &move.directions;
+    return &direction[@intCast(index)];
 }
 pub inline fn lookupAt(index: anytype) *u8 {
-    return @ptrFromInt(@intFromPtr(&move.lookup) + @as(usize, @intCast(index)));
+    const lookup: [*]i8 = &move.lookup;
+    return @ptrCast(&lookup[@intCast(index)]);
 }

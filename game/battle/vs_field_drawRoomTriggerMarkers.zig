@@ -3,6 +3,7 @@ const common = @import("common");
 const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
+extern fn pc_texture_copy(sx: c_int, sy: c_int, dx: c_int, dy: c_int, width: c_int, height: c_int) void;
 
 /// orig: vs_field_drawRoomTriggerMarkers (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Advances each room section-9 timer and shows its effect while the timer runs.
@@ -42,9 +43,11 @@ pub fn vs_field_drawRoomTriggerMarkers() callconv(.c) void {
                         v.g.vs_field_triggerMarkerFrameTicks().* = psx.conv(u16, @as(c_int, v.g.vs_field_triggerMarkerFrameTicks().*) -% 8);
                         s2 = @rem(@as(c_int, v.g.vs_field_roomAnimationTicks().*) >> 3, 5);
                         marker.textureSource.x = psx.conv(i16, (s2 *% 8) +% 0x48);
-                        v.g.D_800E85C4().x = psx.conv(i16, (s2 *% 4) +% 4);
-                        _ = c.MoveImage(psx.cptr(c.RECT, &marker.textureSource), 0x40, 0x180);
-                        _ = c.MoveImage(psx.cptr(c.RECT, v.g.D_800E85C4()), 0, 0x140);
+                        const palette = v.g.D_800E85C4();
+                        palette.x = psx.conv(i16, (s2 *% 4) +% 4);
+                        const texture = &marker.textureSource;
+                        pc_texture_copy(texture.x, texture.y, 0x40, 0x180, texture.w, texture.h);
+                        pc_texture_copy(palette.x, palette.y, 0, 0x140, palette.w, palette.h);
                     }
                     s2 = 0;
                 }

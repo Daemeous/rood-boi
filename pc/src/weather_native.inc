@@ -9,23 +9,11 @@
  * Look parameters, all data (settings keys weather_density, weather_size, weather_brightness; the dev tools' panel next to the sky's):
  * the share of sparkles drawn (1: all), their size scale and a brightness scale. The defaults draw what the game drew. */
 
-enum { WEATHER_NONE, WEATHER_SPARKLES, WEATHER_DROP, WEATHER_SPLASH, WEATHER_FLAKE, WEATHER_STREAK, WEATHER_POOL }; /* the item's `verts`: what it is */
 static vs_gte_view weather_view PC_SAVED_STATE; /* the camera the frame's rain is projected through */
 static int weather_drops, weather_splashes;         /* the last frame's, for the RPC */
 static int weather_drops_now, weather_splashes_now; /* this frame's, as made */
 static int weather_flakes, weather_flakes_now, weather_streaks, weather_streaks_now;
 extern int pc_gte_anchored; /* PsyX_GTE.cpp: > 0 while projections are not narrowed (widescreen) */
-#define WEATHER_MAX 1024
-
-typedef struct {
-    short x, y, z, prev_x, prev_y;
-    unsigned char odd, pad;
-} weather_sparkle;
-
-typedef struct {
-    int kind, count, fade;
-    weather_sparkle sparkle[WEATHER_MAX];
-} pc_weather_state;
 static pc_weather_state weather_now PC_SAVED_STATE = { 0 };
 static weather_sparkle weather_stage[WEATHER_MAX];
 static int weather_staged;
@@ -40,9 +28,6 @@ float pc_weather_box_size = 16384.0f;
 float pc_weather_box_density = 1.0f;
 float pc_weather_box_fade = 12.0f;
 
-typedef struct {
-    int kind, count, vel[3], time; /* the pool as the game last handed it; the ticks it has run (the box's particles are on the same clock) */
-} weather_pool;
 static weather_pool pool_now PC_SAVED_STATE;
 /* Not saved: a photo render rewinds the game's state, and the blend has to go on across renders. */
 static float weather_blend;      /* 0: the game's particles, 1: the box's */

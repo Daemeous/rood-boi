@@ -855,6 +855,7 @@ audio) through one host call, `pc_movie_play`, and keeps its own timing words (t
   (stream position, frames waiting, pictures) is saved with a save state, so a state taken during the movie resumes at the same frame
   with sound.
 - The presenters sample the picture as an RGB texture of their own: setting `movie_filter 0 | 1` (nearest, the default, or bilinear; dev tools Graphics panel).
+- `movie_scale fit` keeps the full movie in view at its original 4:3 aspect. `movie_scale fill` crops the centre to fill the game view. Both are available in the dev tools Graphics panel.
 - `pc/src/str_decode.c` is the picture decoder: `DecDCTvlc2` is a label-by-label translation of Sony's MIPS (`libpress/VLC_C.s`, BS v2 and
   v3) over the table from the game's own `DecDCTvlcBuild` (`libpress/BUILD.c`, compiled natively), and `pc_str_decode_picture` is the
   MDEC chip's arithmetic (dequantisation, integer IDCT, YCbCr to 24-bit RGB; psx-spx).

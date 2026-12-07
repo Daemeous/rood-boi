@@ -8,12 +8,15 @@ layout(binding = 1) uniform sampler2D movie;
 layout(push_constant) uniform Push {
     ivec4 rect; // display x, y, width, height in VRAM pixels
     int rgb24;
+    float crop_u, crop_v;
 } pc;
 void main() {
     ivec2 p = ivec2(floor(uv * vec2(pc.rect.zw)));
     p = clamp(p, ivec2(0), pc.rect.zw - 1);
     if (pc.rgb24 != 0) {
-        color = vec4(texture(movie, uv).rgb, 1.0);
+        vec2 crop = vec2(pc.crop_u, pc.crop_v);
+        vec2 sample_uv = uv * crop + (1.0 - crop) * 0.5;
+        color = vec4(texture(movie, sample_uv).rgb, 1.0);
         return;
     }
     uint v = texelFetch(vram, ivec2((pc.rect.x + p.x) & 1023, (pc.rect.y + p.y) & 511), 0).r;

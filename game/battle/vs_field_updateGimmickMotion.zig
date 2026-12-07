@@ -33,8 +33,6 @@ fn settleAxis(pos: *i16, vel: *i16) void {
 pub fn vs_field_updateGimmickMotion(object: ?*v.objectAnimationState, _: c_int) callconv(.c) void {
     const obj = object.?;
     const scratch: *v.actorTransformScratch = pad.xform(v.actorTransformScratch);
-    // *(int*)&object->material: the four bytes from material on.
-    const mat4: *align(1) c_int = psx.byteAt(c_int, obj, @offsetOf(v.objectAnimationState, "material"));
     var step: c_int = 0;
     var other: c_int = 0;
 
@@ -168,19 +166,20 @@ pub fn vs_field_updateGimmickMotion(object: ?*v.objectAnimationState, _: c_int) 
             }
             other = @as(c_int, obj.material) & 7;
             if (other >= 5) {
-                mat4.* &= ~@as(c_int, 0x30);
+                obj.material &= ~@as(u8, 0x30);
                 other = c.vs_field_findTopGimmickAtTile(@as(c_int, obj.tileX), @as(c_int, obj.tileZ), 1);
                 if (other != 0) {
                     const landed = psx.at(v.g.vs_field_gimmickInstances(), other).*.?;
-                    other = @as(c_int, psx.fieldAt(u8, &landed.unk6C, 256).*) & 7;
+                    const objectInfo = &landed.unk6C[8];
+                    other = psx.getBits(objectInfo, "actorId");
                     if (other >= 5) {
                         if (other == (@as(c_int, obj.material) & 7)) {
                             obj.mode = 0xFD;
                             obj.frame = 0;
-                            mat4.* = (mat4.* & ~@as(c_int, 0x30)) | 0x20;
+                            obj.material = (obj.material & ~@as(u8, 0x30)) | 0x20;
                             c.vs_main_panSfx(0x7E, 0x30, psx.cptr(c.SVECTOR, &obj.position));
                         } else {
-                            mat4.* = (mat4.* & ~@as(c_int, 0x30)) | 0x10;
+                            obj.material = (obj.material & ~@as(u8, 0x30)) | 0x10;
                             c.vs_main_panSfx(0x7E, 0x31, psx.cptr(c.SVECTOR, &obj.position));
                             obj.mode = 0;
                             c.vs_battle_aiAddAiTileOccupant(obj);

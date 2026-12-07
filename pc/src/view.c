@@ -55,6 +55,56 @@ double pc_view_aspect(void)
     refresh();
     return cache.aspect;
 }
+void pc_view_area(int width, int height, const int inset[4], int area[4])
+{
+    area[0] = inset[0];
+    area[1] = inset[1];
+    area[2] = width - inset[0] - inset[2];
+    area[3] = height - inset[1] - inset[3];
+    if (area[2] < 64 || area[3] < 48) {
+        area[0] = area[1] = 0;
+        area[2] = width;
+        area[3] = height;
+    }
+}
+
+void pc_view_fit(const int area[4], int narrowing, int integer_scale, int rect[4])
+{
+    const int width = area[2], height = area[3];
+    const long long aspect_w = 4LL * PC_VIEW_ONE;
+    const long long aspect_h = 3LL * (PC_VIEW_ONE - narrowing);
+    int w = width;
+    int h = (int)((width * aspect_h + aspect_w / 2) / aspect_w);
+    if (h > height) {
+        h = height;
+        w = (int)((height * aspect_w + aspect_h / 2) / aspect_h);
+    }
+    if (integer_scale) {
+        const int base_h = 240;
+        const int base_w = (int)((base_h * aspect_w + aspect_h - 1) / aspect_h);
+        const int scale_x = w / base_w, scale_y = h / base_h;
+        const int scale = scale_x < scale_y ? scale_x : scale_y;
+        if (scale > 0) {
+            w = base_w * scale;
+            h = base_h * scale;
+        }
+    }
+    rect[0] = area[0] + (width - w) / 2;
+    rect[1] = area[1] + (height - h) / 2;
+    rect[2] = w;
+    rect[3] = h;
+}
+
+void pc_view_cover_uv(int width, int height, int narrowing, float uv[2])
+{
+    uv[0] = uv[1] = 1.0f;
+    if (width <= 0 || height <= 0)
+        return;
+    const float relative_aspect = ((float)width / (float)height) * pc_view_k(narrowing) * (3.0f / 4.0f);
+    uv[0] = fminf(relative_aspect, 1.0f);
+    uv[1] = fminf(1.0f / relative_aspect, 1.0f);
+}
+
 int pc_view_square = 1;
 int pc_view_need_h(int view_w, int view_h, int display_w, int display_h)
 {

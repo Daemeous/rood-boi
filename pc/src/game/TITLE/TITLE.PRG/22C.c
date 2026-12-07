@@ -97,7 +97,7 @@ static void _drawImage(int xy, void* buffer, int wh)
 
     *(int*)&rect.x = xy;
     *(int*)&rect.w = wh;
-    LoadImage(&rect, buffer);
+    pc_texture_upload(&rect, buffer);
 }
 
 static void _readImage(int xy, void* buffer, int wh)
@@ -3276,7 +3276,7 @@ static void _initSaveScreen(void)
     vs_main_setDisplay(320, 0, 320, 240, 224, 0);
     vs_main_setDrawArea(0, 0, 320, 240, 10, 0, 0, 0, 0);
     setRECT(&rect, 0, 0, 640, 240);
-    ClearImage(&rect, 0, 0, 0);
+    pc_surface_clear(&rect, 0, 0, 0);
     vs_main_setDisplayOn(1);
 }
 
@@ -3338,9 +3338,9 @@ static int _gameLoadScreen(void)
     _drawImage(vs_getXY(960, 66), _debugFont, vs_getWH(64, 158));
     _drawImage(vs_getXY(768, 227), &_saveMenuBg_clut.clut, vs_getWH(256, 1));
     setRECT(&rect, 640, 256, 32, 240);
-    ClearImage(&rect, 0, 0, 0);
+    pc_surface_clear(&rect, 0, 0, 0);
     setRECT(&rect, 768, 256, 32, 240);
-    ClearImage(&rect, 0, 0, 0);
+    pc_surface_clear(&rect, 0, 0, 0);
     _drawImage(vs_getXY(672, 256), &_saveMenuBg_clut.data, vs_getWH(96, 240));
     _initSaveScreen();
     state = init;
@@ -3518,9 +3518,9 @@ static void _gameSaveScreen(void)
     _drawImage(vs_getXY(960, 66), _debugFont, vs_getWH(64, 158));
     _drawImage(vs_getXY(768, 227), &_saveMenuBg_clut.clut, vs_getWH(256, 1));
     setRECT(&rect, 640, 256, 32, 240);
-    ClearImage(&rect, 0, 0, 0);
+    pc_surface_clear(&rect, 0, 0, 0);
     setRECT(&rect, 768, 256, 32, 240);
-    ClearImage(&rect, 0, 0, 0);
+    pc_surface_clear(&rect, 0, 0, 0);
     _drawImage(vs_getXY(672, 256), &_saveMenuBg_clut.data, vs_getWH(96, 240));
     _initSaveScreen();
 
@@ -3611,7 +3611,7 @@ static void _displayPublisherAndDeveloper()
 #endif
 
     setRECT(&rect, 0, 0, 320, 512);
-    ClearImage(&rect, 0, 0, 0);
+    pc_surface_clear(&rect, 0, 0, 0);
     _drawImage(vs_getXY(320, 64), publisher_clut, vs_getWH(16, 1));
     _drawImage(vs_getXY(320, 0), publisher_clut + 32, vs_getWH(256 / 4, 48));
     vs_main_setDisplay(0, 256, 320, 240, 224, 0);
@@ -3796,16 +3796,16 @@ static void _copyTitleBgData(void)
 #ifdef ROOD_PC
     PC_UPLOAD_AS(PC_UPLOAD_SCREEN_PICTURE); /* widescreen: compressed once shown */
 #endif
-    LoadImage(&rect, data);
+    pc_texture_upload(&rect, data);
     setRECT(&rect, 0, 448, 544, 64);
-    LoadImage(&rect, data + 0x22000); // Outlines and menu BG
+    pc_texture_upload(&rect, data + 0x22000); // Outlines and menu BG
 
     for (i = 0; i < 8; ++i) {
         setRECT(&rect, 480, i + 384, 16, 1);
-        LoadImage(&rect, (u_long*)_menuItemTextClut);
+        pc_texture_upload(&rect, _menuItemTextClut);
     }
     setRECT(&rect, 480, 394, 16, 1);
-    LoadImage(&rect, (u_long*)_menuItemTextClut[2]);
+    pc_texture_upload(&rect, _menuItemTextClut[2]);
     vs_main_freeHeap(data);
 }
 
@@ -3882,9 +3882,9 @@ static void _fadeInMenu(u_short* bgData, int textBlendFactor)
                | 0x8000;
     }
     setRECT(&rect, 192, 448, 160, 64);
-    LoadImage(&rect, (u_long*)dst);
+    pc_texture_upload(&rect, dst);
     setRECT(&rect, 352, 448, 160, 64);
-    LoadImage(&rect, (u_long*)dst + 0x1400);
+    pc_texture_upload(&rect, dst + 160 * 64);
     vs_main_waitFrames(4);
     vs_main_processPadState();
 }
@@ -3930,7 +3930,7 @@ static void _fadeInMenuCopyright(u_short* arg0, int textBlendFactor)
 #ifdef ROOD_PC
     PC_UPLOAD_AS(PC_UPLOAD_SCREEN_IMAGE); /* widescreen: compressed like the 2D */
 #endif
-    LoadImage(&rect, (u_long*)dst);
+    pc_texture_upload(&rect, dst);
 }
 
 static void _setMenuItemClut(int menuItem, int textBlendFactor, int clut0, int clut1)
@@ -3969,7 +3969,7 @@ static void _setMenuItemClut(int menuItem, int textBlendFactor, int clut0, int c
                 | 0x8000;
     }
     setRECT(&rect, 480, menuItem + 384, 16, 1);
-    LoadImage(&rect, (u_long*)&clut);
+    pc_texture_upload(&rect, clut);
 }
 
 static void _setTitleMenuState(void)
@@ -4614,7 +4614,7 @@ static void _initScreen(int w, int h, int distance, int r, int g, int b)
     SetGeomOffset(w / 2, h / 2);
     SetGeomScreen(distance);
     vs_main_setFrames(w, h, 1, r, g, b);
-    ClearImage(&rect, 0, 0, 0);
+    pc_surface_clear(&rect, 0, 0, 0);
     FntLoad(960, 0);
     vs_main_showFrame(vs_main_frameBuf);
 }

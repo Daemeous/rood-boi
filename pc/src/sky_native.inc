@@ -12,29 +12,6 @@
  * gradient's reach) and sky_dome_lift (screen pixels the dome is moved down), settings keys and the dev tools' Lighting panel's Sky row.
  * The defaults draw what the game drew. */
 
-enum { SKY_NONE, SKY_SPHERE, SKY_FLAT, SKY_PANORAMA };
-#define SKY_TILES 961 /* a layout's width and height are at most 31 */
-#define SKY_DOME_VERTS 64
-#define SKY_DOME_TRIS 128
-
-typedef struct {
-    short uv[4]; /* the tile's rectangle in its page: x, y, w, h */
-    unsigned char colour[4][4]; /* the four corners' colours: r, g, b and the corner's colour mode bit */
-} sky_tile;
-
-typedef struct {
-    int kind;
-    int widescreen;        /* the view is widened: the sphere is the 3D view's own part, not 4:3 */
-    int colour[5];         /* sphere: the rings' colours 0x00BBGGRR, zenith to nadir */
-    vs_gte_view view;      /* sphere: the camera's rotation (and translation, zero for a free camera): the dome turns with it */
-    int rgb;               /* flat: the tint (0x00BBGGRR); */
-    int page, clut;        /* flat and panorama: the texture page word and CLUT the picture is read from */
-    int texel[2];          /* flat: the one texel the quad stretches */
-    int columns, rows;     /* panorama: the layout's size in tiles */
-    int scroll[2];         /* panorama: the layout's offset, in pixels (what the camera's yaw and pitch and the room's offset make) */
-    int roll[2];           /* panorama: cos and sin of the camera's roll, 4.12 */
-    sky_tile tile[SKY_TILES];
-} pc_sky_state;
 static pc_sky_state sky_now PC_SAVED_STATE = { 0 };
 
 /* Tuning (settings keys sky_dome_scale, sky_dome_lift). */
@@ -90,6 +67,8 @@ static int sky_begin(int kind)
         return 0;
     memset(&sky_now, 0, offsetof(pc_sky_state, tile));
     sky_now.kind = kind;
+    if (kind != SKY_FLAT)
+        sky_now.view_n = pc_view_n();
     return 1;
 }
 /* The gradient sphere: the five ring colours, and the camera's view (its rotation turns the dome; the translation is the eye's, zero when a free camera flies). */
@@ -101,8 +80,7 @@ int pc_sky_sphere(const int colour[5], const void* view)
     sky_now.view = *(const vs_gte_view*)view;
     if (pc_live_camera_active && pc_live_camera_active()) /* (the sphere is about the eye: the free camera's view matrix is built from its own, which would offset the sky) */
         sky_now.view.t[0] = sky_now.view.t[1] = sky_now.view.t[2] = 0;
-    sky_now.widescreen = pc_view_n();
-    if (sky_now.widescreen)
+    if (sky_now.view_n)
         pc_frame_anchor(pc_frame_count() - 1, pc_frame_count(), PC_ANCHOR_SCENE);
     return 1;
 }
@@ -126,7 +104,6 @@ int pc_sky_panorama(const void* layout, int page, int clut, int scroll_x, int sc
     memcpy(sky_now.tile, head + 3, (size_t)n * sizeof sky_now.tile[0]);
     sky_now.page = page, sky_now.clut = clut, sky_now.scroll[0] = scroll_x, sky_now.scroll[1] = scroll_y;
     sky_now.roll[0] = roll_cos, sky_now.roll[1] = roll_sin;
-    sky_now.widescreen = pc_view_n();
     pc_frame_anchor(pc_frame_count() - 1, pc_frame_count(), PC_ANCHOR_SCENE);
     return 1;
 }
@@ -137,7 +114,8 @@ int pc_sky_panorama(const void* layout, int page, int clut, int scroll_x, int sc
  * view as shaded items. In creation order: they draw last first, as the game's run did. */
 static int sky_build_sphere(const pc_sky_state* s, pc_item* out, int max)
 {
-    int xyz[SKY_DOME_VERTS][4], count = 0, margin = pc_view_margin(s->widescreen);
+    int xyz[SKY_DOME_VERTS][4], count = 0;
+    const int half_width = PC_VIEW_BASE_W / 2 + pc_view_margin(s->view_n);
     if (!dome.tried)
         sky_dome_load();
     for (int i = 0; i < dome.verts; i++) {
@@ -156,12 +134,13 @@ static int sky_build_sphere(const pc_sky_state* s, pc_item* out, int max)
         int x[3], y[3];
         for (int j = 0; j < 3; j++) {
             v[j] = xyz[dome.t[i][j]];
-            x[j] = v[j][0] + 160;
+            x[j] = v[j][0] + PC_VIEW_BASE_W / 2;
             y[j] = v[j][1] + 120 + lift;
         }
         if (v[0][2] <= 0 && v[1][2] <= 0 && v[2][2] <= 0)
             continue;
-        if ((x[0] < -margin && x[1] < -margin && x[2] < -margin) || (x[0] >= 320 + margin && x[1] >= 320 + margin && x[2] >= 320 + margin)
+        if ((v[0][0] < -half_width && v[1][0] < -half_width && v[2][0] < -half_width)
+            || (v[0][0] >= half_width && v[1][0] >= half_width && v[2][0] >= half_width)
             || (y[0] < 0 && y[1] < 0 && y[2] < 0) || (y[0] >= 224 && y[1] >= 224 && y[2] >= 224))
             continue;
         pc_item* item = &out[count++];
@@ -196,13 +175,16 @@ static int sky_build_panorama(const pc_sky_state* s, pc_item* out, int max)
 {
     int count = 0;
     int c = s->roll[0], n = s->roll[1], step_c = c * 32, step_s = n * 32;
-    int wide = pc_view_margin(s->widescreen);
+    const int margin = pc_view_margin(s->view_n);
+    /* Cull tile origins with room for the rotated tile overhang, in 20.12 screen coordinates. */
+    const int left = -(64 + margin) * 4096;
+    const int right = (PC_VIEW_BASE_W + 64 + margin) * 4096;
     for (int row = 0; row < s->rows * 32; row += 32) {
         int y = row - s->scroll[1];
         for (int col = 0; col < 1024; col += 32) {
             int x = ((col + s->scroll[0]) & 1023) - 512;
             int sx = c * x - n * y, sy = n * x + c * y;
-            if (sx < -0x40000 - (wide << 12) || sx > 0x180000 + (wide << 12) || sy < -0x40000 || sy > 0x130000)
+            if (sx < left || sx > right || sy < -0x40000 || sy > 0x130000)
                 continue;
             const sky_tile* tile = &s->tile[(row / 32) * s->columns + (col / 32) % s->columns];
             if (tile->uv[2] == 0 && tile->uv[3] == 0)
@@ -260,7 +242,7 @@ int pc_sky_json(char* out, int size)
     const pc_sky_state* s = &sky_now;
     int n = snprintf(out, (size_t)size, "{\"kind\":\"%s\",\"colours\":[%d,%d,%d,%d,%d],\"widescreen\":%d,\"tint\":%d,\"polygons\":%d,\"tiles\":%d,\"dome\":{\"vertices\":%d,\"triangles\":%d,"
                      "\"scale\":%g,\"lift\":%g}}",
-        names[s->kind & 3], s->colour[0], s->colour[1], s->colour[2], s->colour[3], s->colour[4], s->widescreen, s->rgb, sky_drawn_triangles,
+        names[s->kind & 3], s->colour[0], s->colour[1], s->colour[2], s->colour[3], s->colour[4], s->view_n, s->rgb, sky_drawn_triangles,
         s->columns * s->rows, dome.verts, dome.tris, (double)pc_sky_dome_scale, (double)pc_sky_dome_lift);
     return n;
 }

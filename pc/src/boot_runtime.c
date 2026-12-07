@@ -11,6 +11,7 @@
 #include "hw_meter.h"
 #include "tex_provider.h" /* pc_renderer_tex_view */
 #include "hw_cmd.h" /* the walk records the renderer calls that need no answer (T1 R1) */ /* ROOD_HW_METER: the renderer hooks counted (T1 plan R0) */
+#include "photo_effects.h"
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -206,6 +207,7 @@ static int display_x, display_y, display_w = 320, display_h = 224;
 static int draw_x, draw_y, clip_x, clip_y, clip_w = 1024, clip_h = 512, tpage;
 static unsigned int frames;
 static unsigned texture_window, mask_set, mask_check;
+
 void vs_main_exec(void);
 /* Overlay statics restart on each overlay load (overlay_modules.c). */
 extern void pc_overlay_modules_init(void);
@@ -1602,6 +1604,50 @@ static void stream_commands_now(const uint32_t* p, unsigned n)
         i += len;
     }
 }
+
+static void copy_texture_region(int sx, int sy, int dx, int dy, int w, int h)
+{
+    stream_event(5, dx, dy, w, h, (int[]) { sx, sy }, 2 * sizeof(int));
+
+    /* A copy inherits the source cells' draw and readback state. */
+    int drawn = 0, read_back = 0;
+    for (int c = sx >> 6; c <= (sx + w - 1) >> 6 && c < 16; c++) {
+        for (int b = sy >> 4; b <= (sy + h - 1) >> 4 && b < 32; b++) {
+            drawn |= (vram_drawn[c] >> b) & 1;
+            read_back |= (vram_readback[c] >> b) & 1;
+        }
+    }
+    if (drawn)
+        vram_note_drawn(dx, dy, dx + w - 1, dy + h - 1);
+    else
+        vram_note_written(dx, dy, w, h);
+    if (read_back)
+        vram_note_readback(dx, dy, dx + w - 1, dy + h - 1);
+    pc_hwc_mark(dx, dy, dx + w - 1, dy + h - 1);
+    pc_hwc_vram_copy(sx, sy, dx, dy, w, h, mask_set, mask_check != 0);
+    win_load(dx, dy, w, h, dx + w > 1024 || dy + h > 512);
+}
+
+/* Update the live texture or palette slot from an atlas region. Horizontal
+ * coordinates and widths count packed 16-bit words. */
+void pc_texture_copy(int sx, int sy, int dx, int dy, int w, int h)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    sx &= 1023;
+    sy &= 511;
+    dx &= 1023;
+    dy &= 511;
+    w = ((w - 1) & 1023) + 1;
+    h = ((h - 1) & 511) + 1;
+
+    /* Count the copy at its original position in the transfer trace. */
+    ++stream.draws;
+    /* The drawing digest records the transfer's region and masks directly. */
+    stream_record(5, (int[]) { sx, sy, dx, dy, w, h, mask_set, mask_check != 0 }, 8);
+    copy_texture_region(sx, sy, dx, dy, w, h);
+}
+
 static void commands(uint32_t* p, unsigned n)
 {
     unsigned i = 0;
@@ -1635,22 +1681,7 @@ static void commands(uint32_t* p, unsigned n)
             unsigned dx = p[i + 2] & 1023, dy = (p[i + 2] >> 16) & 511;
             unsigned w = ((p[i + 3] - 1) & 1023) + 1;
             unsigned h = (((p[i + 3] >> 16) - 1) & 511) + 1;
-            stream_event(5, (int)dx, (int)dy, (int)w, (int)h, (int[]) { (int)sx, (int)sy }, 2 * sizeof(int));
-            {   /* (a copy out of a drawn cell is no more exact than its source) */
-                int drawn = 0, read_back = 0;
-                for (int c = (int)sx >> 6; c <= (int)(sx + w - 1) >> 6 && c < 16; c++)
-                    for (int b = (int)sy >> 4; b <= (int)(sy + h - 1) >> 4 && b < 32; b++)
-                        drawn |= vram_drawn[c] >> b & 1, read_back |= vram_readback[c] >> b & 1;
-                if (drawn)
-                    vram_note_drawn((int)dx, (int)dy, (int)(dx + w - 1), (int)(dy + h - 1));
-                else
-                    vram_note_written((int)dx, (int)dy, (int)w, (int)h);
-                if (read_back)
-                    vram_note_readback((int)dx, (int)dy, (int)(dx + w - 1), (int)(dy + h - 1));
-            }
-            pc_hwc_mark(dx, dy, dx + w - 1, dy + h - 1);
-            pc_hwc_vram_copy((int)sx, (int)sy, (int)dx, (int)dy, (int)w, (int)h, (int)mask_set, mask_check ? 1 : 0);
-            win_load((int)dx, (int)dy, (int)w, (int)h, dx + w > 1024 || dy + h > 512); /* (a copy into a window: the renderer's rows, now that it has applied the copy) */
+            copy_texture_region(sx, sy, dx, dy, w, h);
             i += 4;
             continue;
         }
@@ -2411,4 +2442,12 @@ void pc_battle_frame_complete(void)
     pc_log(
         "OPENING SCRIPT CHECKPOINT: original VKP Headquarters card rendered; not gameplay");
     exit(0);
+}
+
+void pc_photo_effect_draw_state(photo_effect_draw_state* state)
+{
+    *state = (photo_effect_draw_state){
+        { clip_x, clip_y, clip_w, clip_h }, { draw_x, draw_y },
+        (unsigned)tpage, texture_window, mask_set, mask_check
+    };
 }

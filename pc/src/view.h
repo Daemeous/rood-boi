@@ -17,9 +17,15 @@ extern float pc_view_ratio, pc_view_aspect_min, pc_view_aspect_max;
 int pc_view_parse(const char* text);
 void pc_view_text(char* out, int size);
 void pc_view_set_env(const char* value); /* ROOD_WIDESCREEN */
-void pc_view_window(int w, int h); /* the picture's area in the window, from the present header's fill */
+void pc_view_window(int w, int h); /* feed auto aspect the drawable area on the game thread */
 double pc_view_aspect(void); /* the picture's shape now, w / h */
 int pc_view_margin_now(void);
+/* The drawable area in window pixels, with the editor's reserved insets removed. */
+void pc_view_area(int width, int height, const int inset[4], int area[4]);
+/* The presented image in window pixels, with a top-left origin. */
+void pc_view_fit(const int area[4], int narrowing, int integer_scale, int rect[4]);
+/* Centred source UV scale for filling a destination viewport. */
+void pc_view_cover_uv(int width, int height, int narrowing, float uv[2]);
 /* Sharp at any shape (V4): the scale (internal resolution) is chosen from the view's height over the display's (vertical need); a wider
  * picture also needs the view's width over the display's, or its columns are wider than its rows. This returns the height whose vertical
  * need equals the larger of the two, so every caller of the scale rule gets both. pc_view_square 0 gives the height as given (settings key

@@ -6,6 +6,57 @@ extern int render_photo_mark(void);
 extern void render_photo_restore(void);
 extern void render_photo_drop(void);
 
+#include "photo_effects.h"
+
+typedef struct {
+    photo_effect_submission submission;
+    /* A marker can fall inside a pending triangle batch. Keep both the
+     * operation and the vertex cursor without breaking up live batches. */
+    int op, vertex, end_op, end_vertex;
+} photo_effect_record;
+
+void pc_hw_photo_effect_now(const photo_effect_submission* submission, const void* data)
+{
+    recording* rec = recording_now();
+    if (rec->photo_effect_incomplete)
+        return;
+    size_t payload = (size_t)submission->state_bytes + submission->table_bytes;
+    size_t needed = rec->photo_effect_bytes + sizeof(photo_effect_record) + payload;
+    if (needed > rec->photo_effect_capacity) {
+        size_t capacity = rec->photo_effect_capacity ? rec->photo_effect_capacity * 2 : 4096;
+        if (capacity < needed)
+            capacity = needed;
+        unsigned char* grown = realloc(rec->photo_effects, capacity);
+        if (!grown) {
+            rec->photo_effect_incomplete = 1;
+            return;
+        }
+        rec->photo_effects = grown;
+        rec->photo_effect_capacity = capacity;
+    }
+    photo_effect_record marker = { .submission = *submission, .op = rec->op_count,
+        .vertex = rec->vertex_count + batch_count };
+    rec->photo_effect_open = rec->photo_effect_bytes + 1;
+    unsigned char* dst = rec->photo_effects + rec->photo_effect_bytes;
+    memcpy(dst, &marker, sizeof marker);
+    memcpy(dst + sizeof marker, data, payload);
+    rec->photo_effect_bytes = needed;
+}
+
+void pc_hw_photo_effect_end_now(void)
+{
+    recording* rec = recording_now();
+    if (!rec->photo_effect_open)
+        return;
+    unsigned char* src = rec->photo_effects + rec->photo_effect_open - 1;
+    photo_effect_record marker;
+    memcpy(&marker, src, sizeof marker);
+    marker.end_op = rec->op_count;
+    marker.end_vertex = rec->vertex_count + batch_count;
+    memcpy(src, &marker, sizeof marker);
+    rec->photo_effect_open = 0;
+}
+
 typedef struct {
     GLuint fbo, color, normal, albedo, shade, depth;
 } photo_target;
@@ -38,7 +89,16 @@ static int photo_copy_recordings(void)
             return 0;
         if (bytes)
             memcpy(ops, src->ops, bytes);
+        unsigned char* effects = src->photo_effect_bytes ? malloc(src->photo_effect_bytes) : NULL;
+        if (src->photo_effect_bytes && !effects) {
+            free(ops);
+            return 0;
+        }
+        if (effects)
+            memcpy(effects, src->photo_effects, src->photo_effect_bytes);
         memcpy(dst, src, sizeof *dst);
+        dst->photo_effects = effects;
+        dst->photo_effect_capacity = src->photo_effect_bytes;
         dst->ops = ops;
         dst->op_capacity = src->op_count;
     }
@@ -98,8 +158,10 @@ void pc_hw_photo_drop_now(void)
         memset(photo_gl_depth, 0, sizeof photo_gl_depth);
     }
     if (photo_picture) {
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < 3; ++i) {
             free(photo_picture->frames[i].ops);
+            free(photo_picture->frames[i].photo_effects);
+        }
         free(photo_picture->overlay);
     }
     free(photo_picture);
@@ -214,11 +276,15 @@ int pc_hw_photo_restore_now(void)
     render_photo_restore();
 #define RESTORE(value, field) value = photo_picture->field
 #define COPY(value, field) memcpy(value, photo_picture->field, sizeof photo_picture->field)
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 3; ++i) {
         free(recordings[i].ops);
+        free(recordings[i].photo_effects);
+    }
     COPY(recordings, frames);
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 3; ++i) {
         photo_picture->frames[i].ops = NULL;
+        photo_picture->frames[i].photo_effects = NULL;
+    }
     RESTORE(recording_index, index); RESTORE(newest, newest); RESTORE(previous, previous);
     COPY(arrival, arrival); COPY(display_rect, display); COPY(shown_rect, shown);
     RESTORE(frame_serial, serial); RESTORE(presenting_replay, replayed); RESTORE(present_blend, blend);

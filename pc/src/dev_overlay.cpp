@@ -1071,6 +1071,14 @@ static void graphics_panel()
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("How the intro movie's 320x224 picture is sampled. Nearest: the original's hard pixels.\nSettings key movie_filter.");
         }
+        {
+            static const char* scales[] = { "Fit", "Fill" };
+            ImGui::SetNextItemWidth(120);
+            extern int pc_movie_scale;
+            ImGui::Combo("Intro movie scaling", &pc_movie_scale, scales, 2);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Fit keeps the movie's picture in view. Fill crops the movie to the game view.\nSettings key movie_scale.");
+        }
         if (ImGui::TreeNode("Text boxes' band (INFORMATION, CAUTION, scene messages)")) {
             extern float pc_info_box_feather_min, pc_info_box_feather_max, pc_info_box_alpha_near, pc_info_box_alpha_far, pc_info_box_cover, /* project_settings.cpp */
                 pc_info_box_inset, pc_info_box_body_indent, pc_info_box_header_dy, pc_info_box_body_dy;

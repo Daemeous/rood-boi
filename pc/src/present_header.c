@@ -61,7 +61,7 @@ extern int pc_lighting_ssao(int traced_this_frame);
 extern float pc_lighting_low_haze_density(int traced_haze);
 extern float pc_lighting_baked_scale(float room_baked, int light_count);
 
-extern int pc_baked_shadows_active, pc_display_movie, pc_movie_filter, pc_gi_debug, pc_gi_enabled, pc_gl_aa, pc_gl_aspect, pc_gl_filter,
+extern int pc_baked_shadows_active, pc_display_movie, pc_movie_filter, pc_movie_scale, pc_gi_debug, pc_gi_enabled, pc_gl_aa, pc_gl_aspect, pc_gl_filter,
     pc_gl_show_depth, pc_studio_edges, pc_gl_view_mode, pc_view_live, pc_present_brightness, pc_rt_shadows;
 extern float pc_fog_anisotropy, pc_fog_density, pc_gi_strength, pc_light_size, pc_lights_baked, pc_normal_smoothing,
     pc_shadow_softness;
@@ -222,10 +222,9 @@ int pc_present_header_fill(void)
         int w = 0, h = 0;
         if (pc_window_pixel_size)
             pc_window_pixel_size(&w, &h);
-        int area_w = w - pc_gl_inset[0] - pc_gl_inset[2], area_h = h - pc_gl_inset[1] - pc_gl_inset[3];
-        if (area_w < 64 || area_h < 48)
-            area_w = w, area_h = h;
-        pc_view_window(area_w, area_h);
+        int area[4];
+        pc_view_area(w, h, pc_gl_inset, area);
+        pc_view_window(area[2], area[3]);
     }
     pc_view_live = pc_view_n(); /* (the viewport record's copy for the presenters) */
     pc_hwc_sync_widescreen(); /* (the renderer's copy follows the stream) */

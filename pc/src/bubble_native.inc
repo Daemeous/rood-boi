@@ -14,7 +14,7 @@
  * bubble_outline_width; the dev tools' panel): the shadow's offset in pixels (the game's: 2, 2), the shadow's colour and the colour of its
  * outline (0xRRGGBB; the game's: black), the outline's width in pixels (1: the game's one-pixel lines; more: flat quads). */
 
-enum { BUBBLE_FACE = 1, BUBBLE_SHADOW = 2 }; /* the item's `verts`: which part of the box it is */
+
 #define BUBBLE_STAGE 128 /* cells of one box: its outline's edges and its face cells */
 #define BUBBLE_CELLS 4096 /* cells of a frame, its phase lists' boxes too */
 #define BUBBLE_PAGE 0x17 /* the face's page: the paper texture's, and its CLUT */
@@ -48,10 +48,6 @@ void* pc_ui_slide_terminal(int id, int x, unsigned* mark, unsigned* slot)
     return ui_terminal(id, 1, x, mark, slot);
 }
 
-typedef struct {
-    short x[4], y[4];
-    unsigned char verts, pad[3];
-} bubble_cell;
 static struct {
     int count;
     bubble_cell cell[BUBBLE_CELLS];

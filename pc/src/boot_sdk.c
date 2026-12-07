@@ -70,18 +70,8 @@ void pc_surface_clear(const RECT* r, unsigned char red, unsigned char green, uns
     else
         pc_vram_clear(r->x, r->y, w, h, red, green, blue);
 }
-int ClearImage(RECT* r, u_char red, u_char green, u_char blue)
-{
-    pc_surface_clear(r, red, green, blue);
-    return 0;
-}
-int ClearImage2(RECT* r, u_char red, u_char green, u_char blue)
-{
-    return ClearImage(r, red, green, blue);
-}
-/* The classic layer's immediate-draw recorder (classic_parity.c, PC_CLASSIC_IMMEDIATE in classic_hook.h): inside an
- * open range the game's DrawPrim / LoadImage are recorded and, while a classic claim may draw instead, held back
- * (1: not done now); a StoreImage is recorded and done. Weak: absent outside the battle builds. */
+/* The classic layer records immediate draws, uploads and reads. A claimed
+ * draw or upload can be held back. Weak outside the battle builds. */
 extern int pc_classic_immediate_draw(const void* packet) __attribute__((weak));
 extern int pc_classic_immediate_load(int x, int y, int w, int h, const void* pixels) __attribute__((weak));
 extern void pc_classic_immediate_store(int x, int y, int w, int h) __attribute__((weak));
@@ -91,16 +81,8 @@ void pc_texture_upload(const RECT* rect, const void* pixels)
         return;
     pc_vram_transfer(rect->x, rect->y, rect->w, rect->h, (void*)pixels, 1);
 }
-int LoadImage(RECT* rect, u_long* pixels)
-{
-    pc_texture_upload(rect, pixels);
-    return 0;
-}
-/* Synchronous variant (waits for the GPU first); host transfers already are.
- * MENUE (Quick Manual) loads its pages with it. */
-int LoadImage2(RECT* r, u_long* p) { return LoadImage(r, p); }
-/* The game's two kinds of VRAM read (what StoreImage was, split by what is read): a transfer area, which the texture memory holds exactly, and the drawn frame, which the renderer
- * reads back from the target. The three frame readers (TITLE's two title-picture rectangles, MENU5's map-background backup) call pc_frame_read; every other read is pc_vram_read. */
+/* Read packed texture words from the provider, or capture the drawn frame
+ * from the renderer's target. */
 extern void pc_vram_read_area(int, int, int, int, void*);
 int pc_vram_read(RECT* r, u_long* p)
 {
@@ -118,8 +100,6 @@ int pc_frame_read(RECT* r, u_long* p)
     pc_vram_transfer(r->x, r->y, r->w, r->h, p, 0);
     return 0;
 }
-/* The SDK's StoreImage, for the lifted PS1 code that still calls it: the frame read (the read-back first), as always. */
-int StoreImage(RECT* r, u_long* p) { return pc_frame_read(r, p); }
 static int ticks;
 /* The pad snapshot (pad_input.h): the game's own data, written here at each vblank; its rumble goes to the gamepad's motors. */
 extern vs_main_PadInput vs_main_padInput[2] __attribute__((weak));
@@ -698,17 +678,3 @@ u_long* FntFlush(int id)
     (void)id;
     return 0;
 }
-
-/* Synchronous host counterpart: use the same VRAM-copy decoder as DR_MOVE. */
-int MoveImage(RECT* rect, int x, int y)
-{
-    if (rect->w <= 0 || rect->h <= 0)
-        return -1;
-    unsigned packet[5] = { 0x04ffffff, 0x80u << 24, /* GPU command 0x80: copy rectangle VRAM to VRAM */
-        (unsigned short)rect->x | ((unsigned)(unsigned short)rect->y << 16),
-        (unsigned short)x | ((unsigned)(unsigned short)y << 16),
-        (unsigned short)rect->w | ((unsigned)(unsigned short)rect->h << 16) };
-    pc_draw_packet(packet, 0);
-    return 0;
-}
-int MoveImage2(RECT* rect, int x, int y) { return MoveImage(rect, x, y); }

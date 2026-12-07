@@ -5,6 +5,7 @@ const common = @import("common");
 const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
+extern fn pc_texture_upload(rect: *const v.RECT, pixels: ?*const anyopaque) void;
 
 /// orig: vs_field_finishTiledBackgroundLoad (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Uploads a finished TIM load and returns 0, or frees the staging buffer of a finished second load and returns 1; 0 otherwise.
@@ -20,7 +21,7 @@ pub fn vs_field_finishTiledBackgroundLoad() callconv(.c) c_int {
                 ((@as(c_int, v.g.vs_field_legacyBackgroundTexturePage().*) & 0xF) << 6));
             prect.y = psx.conv(i16, @as(c_int, psx.conv(u8, prect.y)) +%
                 ((@as(c_int, v.g.vs_field_legacyBackgroundTexturePage().*) & 0x10) * 0x10));
-            _ = c.LoadImage(psx.cptr(c.RECT, prect), paddr);
+            pc_texture_upload(prect, paddr);
         }
         if (tim.caddr) |caddr| {
             c.vs_main_loadClut(@ptrCast(caddr), 0xE, 0, 0x100);

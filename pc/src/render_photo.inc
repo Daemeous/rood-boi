@@ -1,6 +1,44 @@
 /* Renderer-owned photo checkpoint. Lists contain palettes and camera/projection
  * data for the picture already drawn, not the game frame at the pause boundary.
  * Deep copies are necessary: photo renders reuse both list IDs and ring slots. */
+#include "photo_effects.h"
+
+static int camera_inverse(const render_camera* cam, double inv[3][3]);
+
+static void photo_sparkle_point(const vs_gte_view* view, const double inverse[3][3],
+    int x, int y, double depth, float out[3])
+{
+    double point[3] = {
+        (x - view->screen.ofx / 65536.0) * depth / view->screen.h - view->t[0],
+        (y - view->screen.ofy / 65536.0) * depth / view->screen.h - view->t[1],
+        depth - view->t[2]
+    };
+    for (int i = 0; i < 3; ++i)
+        out[i] = (float)(inverse[i][0] * point[0] + inverse[i][1] * point[1]
+            + inverse[i][2] * point[2]);
+}
+
+int render_photo_sparkles(const vs_gte_view* view, const weather_sparkle* authored,
+    int count, photo_sparkle* out)
+{
+    render_camera camera = {0};
+    double inverse[3][3];
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 3; ++col)
+            camera.rotation[row][col] = view->rot[row][col] / 4096.0f;
+    if (view->screen.h <= 0 || !camera_inverse(&camera, inverse))
+        return 0;
+    for (int i = 0; i < count; ++i) {
+        const weather_sparkle* sparkle = &authored[i];
+        /* The distortion denominator is the authored depth. The old trail
+         * endpoint has only x/y, so both samples use that depth. */
+        double depth = 3072.0 + 4.0 * sparkle->z;
+        out[i].authored = *sparkle;
+        photo_sparkle_point(view, inverse, sparkle->x, sparkle->y, depth, out[i].position);
+        photo_sparkle_point(view, inverse, sparkle->prev_x, sparkle->prev_y, depth, out[i].previous);
+    }
+    return count;
+}
 static draw_list* photo_lists;
 static uint32_t photo_list_serial;
 static render_mesh* photo_meshes;

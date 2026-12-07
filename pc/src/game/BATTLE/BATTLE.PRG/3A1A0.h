@@ -364,10 +364,78 @@ typedef struct {
 /* The room an actor's object takes in its heap block: the object, rounded up to 0x100 bytes. */
 #define VS_OBJECT_REGION (((unsigned long)sizeof(D_800F4538_t) + 0xFF) & ~0xFFUL)
 
-/* The words of the bitfield runs, which follow the bone matrices and unk646: addressed from
- * their neighbours, so a layout change moves them along. */
-#define VS_OBJECT_FLAGS5AC(o) (*(u_int*)((char*)&(o)->bones + sizeof((o)->bones)))
-#define VS_OBJECT_FLAGS648(o) (*(u_int*)((char*)&(o)->unk646 + sizeof((o)->unk646)))
+/* The C view of actor appearance fields. Keep the shared record above for
+ * the Zig views generated from its layout. */
+#define VS_ACTOR_OFFSET(field) __builtin_offsetof(D_800F4538_t, field)
+#define VS_ACTOR_FIELD_END(field) (VS_ACTOR_OFFSET(field) + sizeof(((D_800F4538_t*)0)->field))
+#define VS_ACTOR_GAP(first, last) (VS_ACTOR_OFFSET(last) - VS_ACTOR_FIELD_END(first))
+typedef struct __attribute__((may_alias)) {
+    vs_actors_ModelInstance instance;
+    MATRIX bones[42];
+    u_int poseFlags;
+    u_char beforeSpeeds[VS_ACTOR_OFFSET(unk5B9) - VS_ACTOR_FIELD_END(bones) - sizeof(u_int)];
+    u_char runSpeed;
+    u_char walkSpeed;
+    u_char textureSlot;
+    u_char beforeCluts[VS_ACTOR_GAP(unk5BB, unk6E8)];
+    short clutA;
+    short clutB;
+    short ledgeHeight;
+    u_char platformOffsetX;
+    u_char platformOffsetZ;
+    u_char fadeBlue;
+    u_char fadeGreen;
+    u_char fadeRed;
+    u_char beforeCompanionColor[VS_ACTOR_GAP(unk6F2, unk6F8)];
+    D_800F4538_unk58_2 companionColor;
+    u_char beforePaletteFade[VS_ACTOR_GAP(unk6F8, unk1802)];
+    u_char paletteFadeState[2];
+    u_char beforeScale[VS_ACTOR_OFFSET(unk183C) - VS_ACTOR_OFFSET(unk1802) - 2];
+    short scale;
+    u_char beforeShadow[VS_ACTOR_GAP(unk183C, unk1864)];
+    D_800F4538_unk1864 shadowBlend;
+    u_char beforeLockedBones[VS_ACTOR_GAP(unk1864, unk1890)];
+    MATRIX lockedBoneMatrices[2];
+    u_char lockedBones[2];
+    short pendingTargetX;
+    short pendingTargetZ;
+} vs_actors_RecordAppearance;
+
+#define VS_ACTOR_CHECK(name, field) \
+    _Static_assert(__builtin_offsetof(vs_actors_RecordAppearance, name) == VS_ACTOR_OFFSET(field), \
+        "actor appearance layout: " #name)
+_Static_assert(__builtin_offsetof(vs_actors_RecordAppearance, poseFlags) == VS_ACTOR_FIELD_END(bones),
+    "actor pose flags follow the bone matrices");
+VS_ACTOR_CHECK(instance, unk0);
+VS_ACTOR_CHECK(bones, bones);
+VS_ACTOR_CHECK(runSpeed, unk5B9);
+VS_ACTOR_CHECK(walkSpeed, unk5BA);
+VS_ACTOR_CHECK(textureSlot, unk5BB);
+VS_ACTOR_CHECK(clutA, unk6E8);
+VS_ACTOR_CHECK(clutB, unk6EA);
+VS_ACTOR_CHECK(ledgeHeight, unk6EC);
+VS_ACTOR_CHECK(platformOffsetX, unk6EE);
+VS_ACTOR_CHECK(platformOffsetZ, unk6EF);
+VS_ACTOR_CHECK(fadeBlue, unk6F0);
+VS_ACTOR_CHECK(fadeGreen, unk6F1);
+VS_ACTOR_CHECK(fadeRed, unk6F2);
+VS_ACTOR_CHECK(companionColor, unk6F8);
+VS_ACTOR_CHECK(paletteFadeState, unk1802);
+VS_ACTOR_CHECK(scale, unk183C);
+VS_ACTOR_CHECK(shadowBlend, unk1864);
+VS_ACTOR_CHECK(lockedBoneMatrices, unk1890);
+VS_ACTOR_CHECK(lockedBones, unk18D0);
+VS_ACTOR_CHECK(pendingTargetX, unk18D2);
+VS_ACTOR_CHECK(pendingTargetZ, unk18D4);
+#undef VS_ACTOR_CHECK
+#undef VS_ACTOR_GAP
+#undef VS_ACTOR_FIELD_END
+#undef VS_ACTOR_OFFSET
+
+static inline vs_actors_RecordAppearance* vs_actors_recordAppearance(void* actor)
+{
+    return actor;
+}
 
 typedef struct {
     u_char nBones;

@@ -795,38 +795,19 @@ static void brightness_draw(int view_x, int view_y, int view_w, int view_h)
 #include "post_vk.inc" /* the post stack: grade pass, Gaussian and convolution bloom, meter */
 
 /* The game image's rectangle in the window (as gl_present.c's update_view). */
-static void update_view(int* out_w, int* out_h)
+static void update_view(int mode, int narrowing, int* out_w, int* out_h)
 {
-    int area_x = pc_ph()->gl_inset[0], area_y = pc_ph()->gl_inset[1];
-    int area_w = window_w - pc_ph()->gl_inset[0] - pc_ph()->gl_inset[2], area_h = window_h - pc_ph()->gl_inset[1] - pc_ph()->gl_inset[3];
-    if (area_w < 64 || area_h < 48)
-        area_x = area_y = 0, area_w = window_w, area_h = window_h;
-    int view_w = area_w, view_h = area_h;
-    /* Stretch fills the window, not the editor's Game panel: a panel is any shape the user drags it to (the picture was stretched into a
-     * strip a tenth of its height), so inside one the picture keeps its aspect. */
-    int in_panel = (pc_ph()->gl_inset[0] | pc_ph()->gl_inset[1] | pc_ph()->gl_inset[2] | pc_ph()->gl_inset[3]) != 0;
-    if (pc_ph()->gl_aspect == 0 || pc_ph()->gl_aspect == 2 || in_panel) {
-        /* 4:3, or 16:9 when the GTE projects widescreen (Hor+); movie frames
-         * (24-bit display) are 4:3 pictures: pillarboxed in widescreen. */
-        int vn = pc_ph()->display_movie ? 0 : pc_ph()->view_n; /* (the movie is a 4:3 picture: n 0) */
-        long long aw = 4LL * PC_VIEW_ONE, ah = 3LL * (PC_VIEW_ONE - vn);
-        view_h = (int)((area_w * ah + aw / 2) / aw); /* (to the nearest pixel: a window of the record's own shape has no bar) */
-        if (view_h > area_h) {
-            view_h = area_h;
-            view_w = (int)((area_h * aw + ah / 2) / ah);
-        }
-        int base_w = (PC_VIEW_BASE_W * PC_VIEW_ONE + (PC_VIEW_ONE - vn) - 1) / (PC_VIEW_ONE - vn);
-        if (pc_ph()->gl_aspect == 2 && view_w >= base_w && view_h >= 240) {
-            int n = view_w / base_w < view_h / 240 ? view_w / base_w : view_h / 240;
-            view_w = base_w * n;
-            view_h = 240 * n;
-        }
-    }
-    pc_gl_view[0] = area_x + (area_w - view_w) / 2;
-    pc_gl_view[1] = area_y + (area_h - view_h) / 2;
-    pc_gl_view[2] = view_w;
-    pc_gl_view[3] = view_h;
-    *out_w = view_w, *out_h = view_h;
+    const int* inset = pc_ph()->gl_inset;
+    int area[4];
+    pc_view_area(window_w, window_h, inset, area);
+    /* The editor panel always keeps the image's aspect. */
+    const int in_panel = (inset[0] | inset[1] | inset[2] | inset[3]) != 0;
+    if (mode == 0 || mode == 2 || in_panel)
+        pc_view_fit(area, narrowing, mode == 2, pc_gl_view);
+    else
+        memcpy(pc_gl_view, area, sizeof area);
+    *out_w = pc_gl_view[2];
+    *out_h = pc_gl_view[3];
 }
 
 static pc_light_gpu present_lights[PC_LIGHTS_MAX];
@@ -1119,13 +1100,16 @@ void pc_vk_present(int x, int y, int w, int h)
     /* (lighting quality's sync ran in the header's fill, on the game thread) */
     sync_swapchain(); /* a resize or window mode switch: the frame boundary */
     pc_cost_mark("sync_swapchain");
+    const int movie_fit = pc_ph()->display_movie && !pc_ph()->movie_scale;
+    const int view_mode = movie_fit && pc_ph()->gl_aspect == 1 ? 0 : pc_ph()->gl_aspect;
+    const int view_n = movie_fit ? 0 : pc_ph()->view_n;
     if (!ensure_window_image()) {
         vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
         return;
     }
     if (pc_hw_active && w > 0 && h > 0) { /* supersampling: the internal resolution the view needs */
         int view_w, view_h;
-        update_view(&view_w, &view_h);
+        update_view(view_mode, view_n, &view_w, &view_h);
         pc_hw_supersample(pc_view_need_h(view_w, view_h, w, h), h);
     }
     pc_cost_mark("window_image");
@@ -1152,7 +1136,7 @@ void pc_vk_present(int x, int y, int w, int h)
     vk_barrier();
     if (w > 0 && h > 0 && !(&pc_display_masked && pc_display_masked)) { /* SetDispMask(0): black */
         int view_w, view_h;
-        update_view(&view_w, &view_h);
+        update_view(view_mode, view_n, &view_w, &view_h);
         pc_gl_display[0] = x, pc_gl_display[1] = y, pc_gl_display[2] = w, pc_gl_display[3] = h;
         int view_x = pc_gl_view[0], view_y = pc_gl_view[1];
         brightness_stage = brightness_on(view_w, view_h); /* settings brightness: one more stage (above) */
@@ -1432,9 +1416,15 @@ void pc_vk_present(int x, int y, int w, int h)
                 vk_descriptors_image(&d, 0, present_vram.view, vk.nearest);
                 vk_descriptors_image(&d, 1, present_movie.view, pc_ph()->movie_filter ? vk.linear : vk.nearest);
                 vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, vram_layout);
-                int push[8] = { x, y, w, h, movie_picture != NULL, 0, 0, 0 };
+                struct {
+                    int rect[4], rgb24;
+                    float crop[2];
+                    int pad;
+                } push = { { x, y, w, h }, movie_picture != NULL, { 1.0f, 1.0f }, 0 };
+                if (movie_picture && !movie_fit)
+                    pc_view_cover_uv(view_w, view_h, 0, push.crop);
                 vkCmdPushConstants(cmd, vram_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                    sizeof push, push);
+                    sizeof push, &push);
                 vkCmdDraw(cmd, 3, 1, 0, 0);
             }
         }

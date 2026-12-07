@@ -1,0 +1,96 @@
+#ifndef ROOD_PHOTO_EFFECTS_H
+#define ROOD_PHOTO_EFFECTS_H
+
+#include "draw_items.h"
+#include "gte_value_core.h"
+
+enum { SKY_NONE, SKY_SPHERE, SKY_FLAT, SKY_PANORAMA };
+#define SKY_TILES 961 /* a layout's width and height are at most 31 */
+#define SKY_DOME_VERTS 64
+#define SKY_DOME_TRIS 128
+
+typedef struct {
+    short uv[4]; /* the tile's rectangle in its page: x, y, w, h */
+    unsigned char colour[4][4]; /* the four corners' colours: r, g, b and the corner's colour mode bit */
+} sky_tile;
+
+typedef struct {
+    int kind;
+    int view_n;            /* captured viewport narrowing used to derive the sky's horizontal bounds */
+    int colour[5];         /* sphere: the rings' colours 0x00BBGGRR, zenith to nadir */
+    vs_gte_view view;      /* sphere: the camera's rotation (and translation, zero for a free camera): the dome turns with it */
+    int rgb;               /* flat: the tint (0x00BBGGRR); */
+    int page, clut;        /* flat and panorama: the texture page word and CLUT the picture is read from */
+    int texel[2];          /* flat: the one texel the quad stretches */
+    int columns, rows;     /* panorama: the layout's size in tiles */
+    int scroll[2];         /* panorama: the layout's offset, in pixels (what the camera's yaw and pitch and the room's offset make) */
+    int roll[2];           /* panorama: cos and sin of the camera's roll, 4.12 */
+    sky_tile tile[SKY_TILES];
+} pc_sky_state;
+
+enum { WEATHER_NONE, WEATHER_SPARKLES, WEATHER_DROP, WEATHER_SPLASH, WEATHER_FLAKE, WEATHER_STREAK, WEATHER_POOL }; /* the item's `verts`: what it is */
+
+#define WEATHER_MAX 1024
+
+typedef struct {
+    short x, y, z, prev_x, prev_y;
+    unsigned char odd, pad;
+} weather_sparkle;
+
+typedef struct {
+    int kind, count, fade;
+    weather_sparkle sparkle[WEATHER_MAX];
+} pc_weather_state;
+
+typedef struct {
+    int kind, count, vel[3], time; /* the pool as the game last handed it; the ticks it has run (the box's particles are on the same clock) */
+} weather_pool;
+
+enum { BUBBLE_FACE = 1, BUBBLE_SHADOW = 2 }; /* the item's `verts`: which part of the box it is */
+
+typedef struct {
+    short x[4], y[4];
+    unsigned char verts, pad[3];
+} bubble_cell;
+
+/* Snowfly's authored samples are screen coordinates with a synthetic depth.
+ * Retain both the authored values and world points for a moved camera. */
+typedef struct {
+    vs_gte_view view;
+    int count, fade;
+} photo_sparkle_state;
+
+typedef struct {
+    weather_sparkle authored;
+    float position[3], previous[3];
+} photo_sparkle;
+
+typedef struct {
+    vs_gte_view view;
+    float blend, pool_rate;
+} photo_weather_view;
+
+/* Draw state at the point where the typed item is expanded. The draw mode
+ * and texture window are the effective GPU state, even across placed runs. */
+typedef struct {
+    int clip[4], offset[2];
+    unsigned mode, window, mask_set, mask_check;
+} photo_effect_draw_state;
+
+typedef struct {
+    pc_item item;
+    photo_effect_draw_state draw;
+    int element, phase, phases;
+    unsigned state_bytes, table_bytes;
+} photo_effect_submission;
+
+int render_photo_sparkles(const vs_gte_view* view, const weather_sparkle* authored,
+    int count, photo_sparkle* out);
+void pc_photo_effect_draw_state(photo_effect_draw_state* state);
+void pc_hwc_photo_effect(const photo_effect_submission* submission,
+    const void* state, const void* table);
+void pc_hwc_photo_effect_end(void);
+void pc_hw_photo_effect_end_now(void);
+void pc_hw_photo_effect_now(const photo_effect_submission* submission, const void* data);
+
+#endif

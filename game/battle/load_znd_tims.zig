@@ -3,13 +3,14 @@
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
+extern fn pc_texture_upload(rect: *const v.RECT, pixels: ?*const anyopaque) void;
 
 inline fn readInt(p: [*]const u8) c_int {
     return @as(*align(1) const c_int, @ptrCast(p)).*;
 }
 
 /// orig: _loadZndTims (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Parses the TIM blocks of a ZND pack and uploads each one: CLUT rows to the palette sprite, the rest with LoadImage.
+/// Parses the TIM blocks of a ZND pack and uploads each one: CLUT rows to the palette sprite, the rest to the texture atlas.
 pub fn loadZndTims(data: ?*anyopaque) callconv(.c) void {
     var tim: v.TIM_IMAGE = undefined;
     const base: [*]u8 = @ptrCast(data.?);
@@ -53,11 +54,10 @@ pub fn loadZndTims(data: ?*anyopaque) callconv(.c) void {
                 const rect = tim.prect.?;
                 rect.x = psx.conv(i16, @as(c_int, rect.x) -% 320);
                 rect.y = psx.conv(i16, @as(c_int, rect.y) +% 256);
-                _ = c.LoadImage(psx.cptr(c.RECT, rect), @ptrCast(paddr));
+                pc_texture_upload(rect, paddr);
             }
         }
 
         cursor += @as(usize, psx.conv(u32, byteOffset >> 2)) *% 4;
     }
-
 }

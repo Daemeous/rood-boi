@@ -5671,6 +5671,9 @@ typedef struct {
     recorded_triangle triangles[MAX_RECORDED_VERTICES / 3];
     recorded_op* ops; /* op_capacity of them, doubled when full (recording_op_room) */
     int op_capacity;
+    unsigned char* photo_effects;
+    size_t photo_effect_bytes, photo_effect_capacity, photo_effect_open;
+    int photo_effect_incomplete;
     int vertex_count, triangle_count, op_count, overflow, writes, bind_count;
     int presents; /* the presenter paths of the frame (recorded_triangle.present) */
     int wire_count, segment_count;
@@ -7332,6 +7335,8 @@ static void close_frame(unsigned vsync)
         memset(next->segment_of, 0, sizeof next->segment_of);
         memset(next->ui_motion, 0, sizeof next->ui_motion);
         next->dialogue_end_count = 0;
+        next->photo_effect_bytes = next->photo_effect_open = 0;
+        next->photo_effect_incomplete = 0;
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
         next->fade = 0, next->fade_triangles = 0;
@@ -8131,6 +8136,8 @@ static void forget_recordings(void)
         rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = rec->presents = rec->wire_count = rec->segment_count = 0;
         memset(rec->ui_motion, 0, sizeof rec->ui_motion);
         rec->dialogue_end_count = 0;
+        rec->photo_effect_bytes = rec->photo_effect_open = 0;
+        rec->photo_effect_incomplete = 0;
         memset(rec->segment_of, 0, sizeof rec->segment_of);
         rec->valid = rec->menu_model = 0;
         rec->fade = 0, rec->fade_triangles = 0;

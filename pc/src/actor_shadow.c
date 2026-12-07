@@ -98,11 +98,11 @@ transform:;
     RotMatrixYXZ_gte(&slope, &terrain);
     vs_core_mathPremultiplyRotationMatrix(camera, &terrain);
     SVECTOR angles = *(SVECTOR*)&actor->unk0.rotationX; /* unk24, facing, unk28, unk2A */
-    angles.vy += (short)actor->unk1864.unk8;
+    angles.vy += (short)vs_actors_recordAppearance(actor)->shadowBlend.unk8;
     RotMatrixYXZ_gte(&angles, &rotation);
     vs_core_mathPremultiplyRotationMatrix(&terrain, &rotation);
-    unsigned scale_x = (unsigned)(int)(short)actor->unk1864.radiusExpandRate >> 1;
-    unsigned scale_z = (unsigned)(int)(short)actor->unk1864.radiusShrinkRate >> 1;
+    unsigned scale_x = (unsigned)(int)(short)vs_actors_recordAppearance(actor)->shadowBlend.radiusExpandRate >> 1;
+    unsigned scale_z = (unsigned)(int)(short)vs_actors_recordAppearance(actor)->shadowBlend.radiusShrinkRate >> 1;
     VECTOR scale = { (((size * (unsigned short)actor->unk0.scaleY) >> 12) * scale_z) >> 12,
         *(unsigned*)&actor->unk0.scaleZ, /* unk30 and unk32 */
         (((size * (unsigned short)actor->unk0.scaleX) >> 12) * scale_x) >> 12, 0 };
@@ -124,9 +124,9 @@ transform:;
     }
     *(unsigned*)&actor->unk6FC.vx = xy[0];
     *(unsigned*)&actor->unk6FC.vz = depth[0];
-    unsigned rgb = actor->unk1864.unk0;
+    unsigned rgb = vs_actors_recordAppearance(actor)->shadowBlend.unk0;
     int light = (((rgb & 255) + ((rgb >> 8) & 255) * 2 + (rgb >> 16)) >> 2) + 64
-              - (signed char)actor->unk6F2 * 4;
+              - (signed char)vs_actors_recordAppearance(actor)->fadeRed * 4;
     if (light < 0)
         light = 0;
     if (light > 255)

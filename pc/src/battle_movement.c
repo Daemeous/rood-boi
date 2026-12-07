@@ -119,14 +119,32 @@ extern void vs_battle_aiClearAiContactOccupancy(int);
 extern int vs_battle_aiFindRouteGateAtTile(int, unsigned, int);
 extern int vs_battle_aiDestinationOccupancy(void*, unsigned);
 extern void vs_battle_aiIssueActorCommand(void*, int);
-extern unsigned short* D_800F5910; /* the room's u16 link pairs */
+typedef struct {
+    unsigned short tileX : 5;
+    unsigned short tileZ : 5;
+    unsigned short reservedBits10 : 6;
+} vs_battle_RouteGateEnd;
+_Static_assert(sizeof(vs_battle_RouteGateEnd) == sizeof(D_800F5910_t), "route gate end stride");
+
+/* The shared Zig table still links under the existing symbol. */
+extern const vs_battle_RouteGateEnd* vs_battle_routeGates __asm__("D_800F5910");
+
+typedef struct __attribute__((may_alias)) {
+    unsigned packedTile;
+} vs_battle_RouteGateExit;
+_Static_assert(__builtin_offsetof(vs_battle_aiState, exit) % _Alignof(vs_battle_RouteGateExit) == 0,
+    "route exit word alignment");
+_Static_assert(__builtin_offsetof(vs_battle_aiState, unk19F) ==
+    __builtin_offsetof(vs_battle_aiState, exit) + sizeof(vs_battle_RouteGateExit) - 1,
+    "route exit word includes the last byte");
+
 /* 766FC.s L800DF8A4: continue a route through a room link (gate). Byte 0x19B
  * is the gate bit the actor holds in the room flags (vs_battle_aiSetAiContactOccupancy by
  * vs_battle_aiResolveNavigationAreaRoute), word 0x19C the far end it is heading to. Off a link tile
  * (tile byte 1 < 2) the gate is released (vs_battle_aiClearAiContactOccupancy), the far end reset
  * to -1 and 0x19B cleared. On a link tile, vs_battle_aiFindRouteGateAtTile finds the link whose
- * far end is 0x19C; when its near end (even halfword `index` * 2 of
- * D_800F5910: x bits 0-4, z bits 5-9) can be entered (vs_battle_aiDestinationOccupancy > 0), the
+ * far end is 0x19C; when its near end (even entry `index` * 2 of
+ * vs_battle_routeGates) can be entered (vs_battle_aiDestinationOccupancy > 0), the
  * gate of pair index / 2 is released, the step is stored at 0x170 and command
  * 14 issued; otherwise vs_battle_aiRecoverMovement recovers.
  * The original builds the step tile in the caller's $s2 (it saves $s2 but
@@ -138,22 +156,25 @@ unsigned pc_route_continuations; /* times run (tests read it by symbol) */
 void pc_route_continuation(void* state, unsigned caller_s2)
 {
     vs_battle_aiState* base = state;
+    vs_battle_RouteGateExit* exit = (void*)&base->exit;
     ++pc_route_continuations;
-    if (base->tile.b[1] < 2) {
-        *(int*)&base->exit = -1;
+    if (base->tile.position.p.y < 2) {
+        exit->packedTile = ~0u;
         vs_battle_aiClearAiContactOccupancy(base->gate);
         base->gate = 0;
         return;
     }
-    int index = vs_battle_aiFindRouteGateAtTile((int)(__UINTPTR_TYPE__)base, *(unsigned*)&base->exit, 0);
+    int index = vs_battle_aiFindRouteGateAtTile(0, exit->packedTile, 0);
     if (index >= 0) {
-        unsigned link = D_800F5910[index * 2];
-        unsigned tile = (caller_s2 & 0xff000000u) | (link & 0x1f) | (((link >> 5) & 0x1f) << 16);
-        if (vs_battle_aiDestinationOccupancy(state, tile) > 0) {
-            *(int*)&base->exit = -1;
+        const vs_battle_RouteGateEnd* entry = &vs_battle_routeGates[index * 2];
+        vs_battle_movementPosition tile = { .p = {
+            .x = entry->tileX, .z = entry->tileZ, .status = caller_s2 >> 24
+        } };
+        if (vs_battle_aiDestinationOccupancy(state, tile.raw) > 0) {
+            exit->packedTile = ~0u;
             vs_battle_aiClearAiContactOccupancy((index >> 1) + 2);
             base->gate = 0;
-            base->next.movementPosition.raw = tile;
+            base->next.movementPosition = tile;
             vs_battle_aiIssueActorCommand(state, 14);
             return;
         }
@@ -726,17 +747,6 @@ void vs_battle_aiSetAiContactOccupancy(int bit);
 void func_800E4C64(int id);
 
 
-/* 7E05C.s: adjust the occupancy count of the tile under an actor's placement
- * word (0x5C) by +1 (vs_battle_aiAddAiTileOccupant) or -1 (vs_battle_aiRemoveAiTileOccupant), in steps of 0x400. */
-static void tile_occupancy(unsigned char* actor, int delta)
-{
-    unsigned placement = *(unsigned*)(actor + 0x5c);
-    if (!D_800F58B8)
-        return;
-    unsigned short* cell =
-        (unsigned short*)((unsigned char*)D_800F58D0 + (placement & 0xff) * 2 + ((placement << 8) >> 18));
-    *cell += delta << 10;
-}
 void vs_battle_aiAddAiTileOccupant(void* actor);
 
 void vs_battle_aiRemoveAiTileOccupant(void* actor);

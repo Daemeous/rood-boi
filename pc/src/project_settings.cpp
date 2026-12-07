@@ -243,6 +243,7 @@ bool pc_disc_log_reads = false;
 /* movie_filter 0 | 1 (T21 M4): how the presenters sample the intro movie's 320x224 picture: 0 nearest (the original's hard pixels, the default),
  * 1 bilinear. */
 extern "C" int pc_movie_filter = 0;
+extern "C" int pc_movie_scale = 0; /* fit | fill */
 extern "C" int pc_load_screen_auto(void) { return pc_load_screen == 0; }
 extern "C" float pc_load_screen_delay_seconds(void) { return pc_load_screen_delay; }
 /* The plain fade at a step of the game's (1..15 of 16: the main menu's _renderBackground, and the classic Lua's menu_background):
@@ -901,6 +902,17 @@ int apply_line(const char* line, int* scale, bool now)
             pc_ui_phases = n <= 0 ? 0 : n < 2 ? 2 : n > 16 ? 16 : n;
         return 1;
     }
+    if (!strcmp(key, "movie_scale")) {
+        char name[16] = "";
+        sscanf(rest, "%15s", name);
+        if (!strcmp(name, "fit"))
+            pc_movie_scale = 0;
+        else if (!strcmp(name, "fill"))
+            pc_movie_scale = 1;
+        else
+            fprintf(stderr, "[settings] movie_scale expects fit or fill\n");
+        return 1;
+    }
     if (!strcmp(key, "view_aspect") || !strcmp(key, "widescreen")) { /* 4:3 | 16:9 | auto | W:H | a number; the old widescreen 0 | 1 is 4:3 | 16:9 */
         char name[40] = "";
         sscanf(rest, "%39s", name);
@@ -1265,6 +1277,7 @@ extern "C" void pc_settings_write(FILE* f)
         pc_view_text(view, sizeof view);
         fprintf(f, "view_aspect %s\n", view);
     }
+    fprintf(f, "movie_scale %s\n", pc_movie_scale ? "fill" : "fit");
     fprintf(f, "gameplay_walls %s\n", pc_gameplay_walls ? "smart" : "original");
     pc_occlusion_settings_write(f);
     fprintf(f, "gim_text_fill %s\n", *pc_gim_text_fill ? pc_gim_text_fill : "-");

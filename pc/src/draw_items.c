@@ -5,6 +5,8 @@
 #include <math.h>
 #include "draw_items.h"
 #include "hw_cmd.h"
+#include "photo_effects.h"
+#include "view_state.h"
 #include <stddef.h>
 #include "gte_value_core.h"
 #include "frame_cost.h"
@@ -1943,6 +1945,62 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
 #include "bubble_native.inc"
 #include "prim_native.inc"
 
+static void photo_effect_submit(const pc_item* item, int element, int phase, int phases)
+{
+    photo_effect_submission submission = { .item = *item, .element = element,
+        .phase = phase, .phases = phases };
+    const void* state = NULL;
+    const void* table = NULL;
+    photo_weather_view weather = {0};
+    photo_sparkle_state sparkles = {0};
+    static photo_sparkle world[WEATHER_MAX];
+    switch (item->kind) {
+    case PC_ITEM_SKY:
+        state = &sky_now;
+        submission.state_bytes = offsetof(pc_sky_state, tile);
+        table = sky_now.tile;
+        submission.table_bytes = (unsigned)(sky_now.columns * sky_now.rows) * sizeof sky_now.tile[0];
+        break;
+    case PC_ITEM_WEATHER:
+        if (item->verts == WEATHER_SPARKLES) {
+            const unsigned char* matrix = PC_VIEW_MATRIX;
+            memcpy(sparkles.view.rot, matrix, sizeof sparkles.view.rot);
+            memcpy(sparkles.view.t, matrix + offsetof(vs_gte_view, t), sizeof sparkles.view.t);
+            sparkles.view.screen = vs_gte_screen_current();
+            sparkles.count = render_photo_sparkles(&sparkles.view, weather_now.sparkle, weather_now.count, world);
+            sparkles.fade = weather_now.fade;
+            state = &sparkles;
+            submission.state_bytes = sizeof sparkles;
+            table = world;
+            submission.table_bytes = (unsigned)sparkles.count * sizeof world[0];
+        } else {
+            weather = (photo_weather_view){ weather_view, weather_blend, weather_rate };
+            state = &weather;
+            submission.state_bytes = sizeof weather;
+            if (item->verts == WEATHER_POOL) {
+                table = &pool_now;
+                submission.table_bytes = sizeof pool_now;
+            }
+        }
+        break;
+    case PC_ITEM_BUBBLE:
+        if (item->verts) {
+            const bubble_cell* cells = item->native_list ? bubble_phase : bubble_now.cell;
+            int held = item->native_list ? bubble_phase_count : bubble_now.count;
+            int first = item->native_first, count = item->native_count;
+            if (first < 0 || first > held || count < 0 || count > held - first)
+                return;
+            table = cells + first;
+            submission.table_bytes = (unsigned)count * sizeof *cells;
+            submission.item.native_first = 0;
+            submission.item.native_list = 0;
+        }
+        break;
+    }
+    pc_photo_effect_draw_state(&submission.draw);
+    pc_hwc_photo_effect(&submission, state, table);
+}
+
 /* The lists of the phases attached to tick item `index`: each phase's items of its attachment, in the order a frame draws items of one depth
  * (the later submission first), lowered in a part of the arena of their own (a packet address names a draw: ui_text and the anchors read it) and
  * tagged with the phase. */
@@ -1959,9 +2017,11 @@ static void draw_variants(int index, int* mode, unsigned* window)
     unsigned window_was = *window;
     for (int v = variant_head[index] - 1; v >= 0; v = variant_next[v] - 1) {
         pc_frame_drawing_phase = variants.list[v].phase, pc_frame_drawing_phases = variants.phases;
-        if (variants.list[v].item.kind == PC_ITEM_BUBBLE)
+        if (variants.list[v].item.kind == PC_ITEM_BUBBLE) {
+            photo_effect_submit(&variants.list[v].item, variants.list[v].element, variants.list[v].phase, variants.phases);
             draw_bubble(&variants.list[v].item, variant_arena + (size_t)v * STRIDE, mode, window, -1, variants.list[v].element, variants.list[v].phase);
-        else
+            pc_hwc_photo_effect_end();
+        } else
             draw_one(&variants.list[v].item, variant_arena + (size_t)v * STRIDE, mode, window, -1, variants.list[v].element);
     }
     /* The GPU is left as the tick's items found it (what the next of them relies on is the state its predecessor left, with or without
@@ -2001,7 +2061,9 @@ static void draw_run(int first, int count)
         if (pc_item_frame.item[index].kind == PC_ITEM_BUBBLE) {
             if (published && !pc_item_frame.item[index].verts)
                 continue;
+            photo_effect_submit(&pc_item_frame.item[index], 0, 0, 0);
             draw_bubble(&pc_item_frame.item[index], arena + (size_t)index * STRIDE, &mode, &window, index, 0, 0);
+            pc_hwc_photo_effect_end();
             continue;
         }
         if (pc_item_frame.item[index].kind == PC_ITEM_PRIM) {
@@ -2009,11 +2071,15 @@ static void draw_run(int first, int count)
             continue;
         }
         if (pc_item_frame.item[index].kind == PC_ITEM_WEATHER) {
+            photo_effect_submit(&pc_item_frame.item[index], 0, 0, 0);
             draw_weather(&pc_item_frame.item[index], &mode, &window);
+            pc_hwc_photo_effect_end();
             continue;
         }
         if (pc_item_frame.item[index].kind == PC_ITEM_SKY) {
+            photo_effect_submit(&pc_item_frame.item[index], 0, 0, 0);
             draw_sky(&pc_item_frame.item[index], &mode, &window);
+            pc_hwc_photo_effect_end();
             continue;
         }
         draw_one(&pc_item_frame.item[index], arena + (size_t)index * STRIDE, &mode, &window, index, 0);

@@ -305,18 +305,6 @@ int vs_field_setWeatherAmbientSound(int arg0);
 
 void vs_field_setRoomBackgroundOffset(int arg0, int arg1);
 
-/* The sky panorama's tiles drawn (their top-left corner, 20.12 screen X): in
- * widescreen (port) as far past the sides as the 16:9 view reaches
- * (pc/src/widescreen.h). */
-#ifdef ROOD_PC
-#define SKY_LEFT (-0x40000 - (PC_WIDESCREEN_MARGIN << 12))
-#define SKY_RIGHT (0x180000 + (PC_WIDESCREEN_MARGIN << 12))
-#else
-#define SKY_LEFT -0x40000
-#define SKY_RIGHT 0x180000
-#endif
-
-
 void vs_field_duckWeatherAmbientSound(int arg0);
 
 void* vs_field_findRoomGeometryGroup(int arg0);

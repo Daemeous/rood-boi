@@ -8188,7 +8188,7 @@ static void _displayLoadingScreen(void)
          * load_screen_delay (_loadSkipsVSync). */
         _initScreen(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
         setRECT(&rect, 0, 0, 1024, 512);
-        ClearImage2(&rect, 0, 0, 0);
+        pc_surface_clear(&rect, 0, 0, 0);
         vs_main_setDisplayOn(0);
         _loadBegin();
         return;
@@ -8201,7 +8201,7 @@ static void _displayLoadingScreen(void)
 
     _initScreen(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
     setRECT(&rect, 0, 0, 1024, 512);
-    ClearImage2(&rect, 0, 0, 0);
+    pc_surface_clear(&rect, 0, 0, 0);
     vs_main_waitFrames(2);
     _drawLoadingPicture();
 }
@@ -8240,7 +8240,7 @@ static void _showLoadingPicture(void)
 
     _initScreen(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
     setRECT(&rect, 0, 0, 1024, 512);
-    ClearImage2(&rect, 0, 0, 0);
+    pc_surface_clear(&rect, 0, 0, 0);
     pc_load_mark("loading screen shown (delay)");
     _drawLoadingPicture();
 }

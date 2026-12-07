@@ -1008,19 +1008,6 @@ M.draw.text_frame = function(e, d)
   d.frame(e.box_x + t.place.dx, e.box_y + t.place.dy, e.box_w, e.box_h, frame)
 end
 
--- The frame one game frame on (a claim's `at`): a talk bubble zooming or a window growing is the box's place and size at each game frame, a straight
--- line between the two (the game's own curve is the tick's values; each tick's picture is the game's). A box that is another shape, flip or tail
--- than a game frame before is not the same piece (nothing in between); the frame's pieces are the game's own routine's on the box at that moment.
-local at_frame = {}
-M.at.text_frame = function(a, b, t)
-  if a.box ~= b.box or a.shape ~= b.shape or a.flip ~= b.flip or a.tail ~= b.tail then return nil end
-  local e = at_frame
-  e.box, e.shape, e.flip, e.tail = b.box, b.shape, b.flip, b.tail
-  e.box_x, e.box_y = round(a.box_x + (b.box_x - a.box_x) * t), round(a.box_y + (b.box_y - a.box_y) * t)
-  e.box_w, e.box_h = round(a.box_w + (b.box_w - a.box_w) * t), round(a.box_h + (b.box_h - a.box_h) * t)
-  return e
-end
-
 -- text_band: func_800CD158 for the box as the game set it this frame.
 local band = {}
 M.draw.text_band = function(e, d)

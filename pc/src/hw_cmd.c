@@ -1,5 +1,6 @@
 /* The draw walk's commands to the hardware renderer (hw_cmd.h). Host state: nothing here is game state. */
 #include "hw_cmd.h"
+#include "photo_effects.h"
 #include "renderer_rq.h"
 #include "hw_registry.h"
 #include "render_thread.h"
@@ -72,7 +73,7 @@ extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws 
 
 enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_WIDESCREEN, C_UPLOAD_MODE, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
 
-enum { C_UI_MOTION = C_FRAME_UI + 1, C_DIALOGUE_END };
+enum { C_UI_MOTION = C_FRAME_UI + 1, C_DIALOGUE_END, C_PHOTO_EFFECT, C_PHOTO_EFFECT_END };
 
 struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
 int pc_hwc_pending;
@@ -193,6 +194,32 @@ void pc_hwc_set_precise(const float* xy6)
 void pc_hwc_ui_motion(const pc_ui_motion* motion)
 {
     memcpy(record(C_UI_MOTION, sizeof *motion), motion, sizeof *motion);
+    if (inline_now())
+        pc_hwc_flush();
+}
+
+void pc_hwc_photo_effect(const photo_effect_submission* submission,
+    const void* state, const void* table)
+{
+    if (!pc_hw_active)
+        return;
+    int bytes = (int)(sizeof *submission + submission->state_bytes + submission->table_bytes);
+    unsigned char* dst = record(C_PHOTO_EFFECT, bytes);
+    memcpy(dst, submission, sizeof *submission);
+    dst += sizeof *submission;
+    if (submission->state_bytes)
+        memcpy(dst, state, submission->state_bytes);
+    if (submission->table_bytes)
+        memcpy(dst + submission->state_bytes, table, submission->table_bytes);
+    if (inline_now())
+        pc_hwc_flush();
+}
+
+void pc_hwc_photo_effect_end(void)
+{
+    if (!pc_hw_active)
+        return;
+    record(C_PHOTO_EFFECT_END, 0);
     if (inline_now())
         pc_hwc_flush();
 }
@@ -885,6 +912,17 @@ static void apply_batch(batch* b)
             at += 1 + (int)sizeof motion;
             break;
         }
+        case C_PHOTO_EFFECT: {
+            photo_effect_submission submission;
+            memcpy(&submission, r, sizeof submission);
+            pc_hw_photo_effect_now(&submission, r + sizeof submission);
+            at += 1 + (int)(sizeof submission + submission.state_bytes + submission.table_bytes);
+            break;
+        }
+        case C_PHOTO_EFFECT_END:
+            pc_hw_photo_effect_end_now();
+            ++at;
+            break;
         case C_DIALOGUE_END: {
             int end[3];
             memcpy(end, r, sizeof end);
