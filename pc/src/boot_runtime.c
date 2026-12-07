@@ -208,6 +208,7 @@ static unsigned texture_window, mask_set, mask_check;
 void vs_main_exec(void);
 /* Overlay statics restart on each overlay load (overlay_modules.c). */
 extern void pc_overlay_modules_init(void);
+extern void pc_import_data_load(void); /* import_data.c */
 extern void pc_sound_lfo_quirk_load(const unsigned char* bytes); /* 25AC.c */
 /* Plugins (pc/src/lua, pc/docs/Extensions.md "Where Lua runs"); weak: probes link this file alone. */
 extern void pc_lua_init(void) __attribute__((weak));
@@ -1237,6 +1238,7 @@ int main(int argc, char** argv)
             : "32-bit native game startup; MIPS code is non-executable");
     pc_log(window ? "backend: keyboard/gamepad input, file-backed memory cards (pc/save)"
                   : "backend: disconnected controllers, file-backed memory cards (pc/save)");
+    pc_import_data_load(); /* the data imports' starting values, from the disc: before the overlay modules take their initial statics */
     pc_overlay_modules_init();
     if (pc_snapshot_resume_if_requested)
         pc_snapshot_resume_if_requested(); /* ROOD_SNAPSHOT: does not return (snapshot.c) */

@@ -155,6 +155,11 @@ suites = ["ps1_inputs"]
 paths = ["pc/tools/build_boot.py", "pc/names/**"]
 suites = ["function_tables_check"]
 
+# the data imports' starting values come from the disc at start-up, not from the built program (T11 P4)
+[[rule]]
+paths = ["pc/tools/build_boot.py", "pc/src/import_data.*", "pc/tests/import_data_absent_check.py"]
+suites = ["import_data_absent_check", "snapshot_equivalence", "snapshot_resume_smoke", "engine_rewind_smoke", "audio_golden_smoke"]
+
 # ---- documentation and repository chores: nothing to run ----
 [[rule]]
 paths = ["*.md", "docs/*", "pc/docs/*", "LICENSE", "THIRD_PARTY.md", ".github/*", ".vscode/*",

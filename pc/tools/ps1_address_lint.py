@@ -131,8 +131,7 @@ ONLY_UNDER = {"renderer_symbol": ("game/", "pc/src/game/"), "vram_frame_readers"
 # packets are for, T16), and the typed items' lowering to packets (it goes when a renderer takes items directly).
 SKIP_FOR = {# the PS1 build's own register map and SDK sources (the decompilation matches them; the PC build compiles none of them: the sound
             # driver reaches the chip through hw.h's SPU_REG and pc_spu_regs, and the root counters, pad and MDEC-DMA calls are replaced)
-            "io_register": ("pc/src/game/include/hw.h", "pc/src/game/SLUS_010.40/libapi/COUNTER.c", "pc/src/game/SLUS_010.40/libpad/PADMAIN.c",
-                            "pc/src/game/SLUS_010.40/libpad/WAITRC2.c", "pc/src/game/TITLE/TITLE.PRG/libpress/LIBPRESS.c"),
+            "io_register": ("pc/src/game/include/hw.h", "pc/src/game/TITLE/TITLE.PRG/libpress/LIBPRESS.c"),
             "ordering_table": ("pc/src/game/SLUS_010.40/libgpu/",),
             "vram_direct": ("pc/src/boot_runtime.c", "pc/src/gpu_hw.c", "pc/src/hw_cmd.c", "pc/src/renderer_rq.c", "pc/src/boot_window.c", "pc/src/vk_hw.c", "pc/src/vram_texels.h"),
             "vram_pointer": ("pc/src/boot_runtime.c", "pc/src/gpu_hw.c"),
@@ -144,7 +143,7 @@ SKIP_FOR = {# the PS1 build's own register map and SDK sources (the decompilatio
                                   "pc/src/draw_items.c",
                                   # not GPU packets: the SPU's registers and volume words, the movie library's data words,
                                   # and the classic layer's own records (a `.tag` field of its suppression list)
-                                  "pc/src/game/SLUS_010.40/libspu/", "pc/src/game/SLUS_010.40/25AC.c",
+                                  "pc/src/game/SLUS_010.40/25AC.c",
                                   "pc/src/game/TITLE/TITLE.PRG/libpress/", "pc/src/classic/classic_parity.c")}
 COMMENTS = re.compile(r'"(?:\\.|[^"\\\n])*"|/\*.*?\*/|//[^\n]*', re.S)
 

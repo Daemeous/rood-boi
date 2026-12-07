@@ -138,7 +138,7 @@ import asset_ids
 
 analysis_enabled = os.environ.get("ROOD_ANALYSIS_CACHE", "1") != "0"
 
-asset_ids.write_header()  # before any game unit compiles: they include it
+asset_ids.write_headers(out / "include")  # before any game unit compiles: they include them (-iquote out/include)
 
 
 def run(args, **kwargs):
@@ -358,7 +358,7 @@ STATE_HOST_UNITS = {"analog_state", "runtime", "movie", "str_decode", "xa_audio"
 # skip), the audio output and the software SPU (spu_*: the audio thread never
 # runs library code), and the library's loader. Every other unit is the
 # engine library's (pc/docs/plans/2026-10-19-engine-reload.md).
-HOST_UNITS = STATE_HOST_UNITS | {"snapshot", "state_diff", "state_rewind", "savestate_slots", "overlay_modules", "asset_catalog", "ownership", "routing",
+HOST_UNITS = STATE_HOST_UNITS | {"snapshot", "state_diff", "state_rewind", "savestate_slots", "overlay_modules", "import_data", "asset_catalog", "ownership", "routing",
                                  "memory_card", "save_store", "input_record", "charge_skip", "audio_output", "engine_host", "render_state", "draw_items",
                                  "action_driver"}
 engine_units = {}  # --engine-library: object -> its compile command (position-independent)
@@ -767,8 +767,7 @@ splat_sources = (
     ("ending", "ENDING/ENDING.PRG", 0x80068800, 0),
     ("title", "TITLE/TITLE.PRG", 0x80068800, 0),
 )
-# The generated asset headers under build/src/include are P5 inputs.
-stamp_trees = [("include", None), ("build/src/include", ".h"), ("pc/src", None),
+stamp_trees = [("include", None), ("pc/src", None),
                ("pc/include", None), ("pc/shaders", None), ("pc/third_party", None), ("tools/etc", ".py"),
                ("pc/tests", (".c", ".h")), ("pc/names", None), ("game", None)] \
     + [(f"pc/tools/{tool}.py", None) for tool in ["build_boot", "build_cache", "lp64_report",
@@ -777,8 +776,6 @@ stamp_trees = [("include", None), ("build/src/include", ".h"), ("pc/src", None),
                                                    "zig_views", "zig_c", "battle_statics", "asset_ids",
                                                    "symbol_names", "ps1_tables", "layout_table"]]
 stamp_files = [root / "data/SLUS_010.40", root / "data/BATTLE/BATTLE.PRG", root / "data/ENDING/ENDING.PRG",
-               root / "build/config/SLUS-01040_LBA.txt",
-               root / "build/assets/TITLE/TITLE.PRG/_titleScreenBg.rleRgb555.img.bin",
                *(names_dir / table for table in ("symbols_ps1.tsv", "function_tables.tsv", "plg_duplicates.tsv", "segments_ps1.tsv",
                                                  "symbols.tsv", "fields.tsv")),
                root / "pc/docs/porting/battle/MEANINGS.tsv",  # the views' readable names (zig_views.py)
@@ -1179,7 +1176,7 @@ for source, name in sources:
             f"-D{n}=pc_psx_{n}"
             for n in ["open", "read", "write", "close", "rename"]
         ],
-        f"-DMENUBGSZ={(root / 'build/assets/TITLE/TITLE.PRG/_titleScreenBg.rleRgb555.img.bin').stat().st_size}",
+        f"-DMENUBGSZ={asset_ids.constant('MENUBGSZ')}",
         source,
     ]
     # --engine-library: the unit's headers (engine_lib.py: a change to one is a host change).
@@ -1274,7 +1271,7 @@ for name in ["runtime", "window", "controller", "gamepad"]:
             and name in STATE_HOST_UNITS:
         state_sections(obj)
     objects.append(obj)
-for name in ["ownership", "audio_libspu", "audio_output", "sound_bank", "sound_stream", "input_record", "movie", "asset_catalog", "xa_audio", "str_decode", "memory_card", "save_store", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_modules", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/menu_ext", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "view", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
+for name in ["ownership", "audio_libspu", "audio_output", "sound_bank", "sound_stream", "input_record", "movie", "asset_catalog", "xa_audio", "str_decode", "memory_card", "save_store", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_modules", "import_data", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/menu_ext", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "view", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
         + (["engine_host", "engine_reload", "engine_alloc"] if engine_library else []):
     obj = out / (name.replace("/", "_") + ".o")
     # ui_text rasterizes fonts with the stb_truetype that Dear ImGui vendors.
@@ -1981,7 +1978,7 @@ for library in host_libraries:
 libc.update({"_GLOBAL_OFFSET_TABLE_", "__dso_handle", "__data_start", "_end", "__executable_start", "etext",
              "__start_rood_state_data", "__stop_rood_state_data", "__start_rood_state_bss",
              "__stop_rood_state_bss"})  # linker-provided (snapshot.c: code hash, state sections)
-libc.update({"pc_overlay_modules", "pc_overlay_modules_count", "pc_assets", "pc_asset_count"})  # generated before linking
+libc.update({"pc_overlay_modules", "pc_overlay_modules_count", "pc_assets", "pc_asset_count", "pc_import_regions", "pc_import_region_count"})  # generated before linking
 if engine_library:  # engine_boundary.S (generated before linking the host)
     libc.update({"rood_engine_slots", "rood_engine_slot_names", "rood_engine_slot_count", "rood_engine_owned",
                  "rood_engine_owned_count", "rood_engine_unbound"})
@@ -2097,6 +2094,18 @@ def lp64_native_imports():
             if base <= address and address + size <= base + len(image):
                 return image[address - base: address - base + size]
         return None
+    manifest = []  # (region, bytes in the region, kind, disc file, file offset, bytes in the file, pad): what the game reads from the disc at start-up (import_data.c)
+    reloc_lists = {}  # region -> [(byte offset, address expression)]: a pointer word that points into another moved import
+    def image_file(address, size, owner):
+        """The disc file and the offset in it image_bytes() reads (address, size) from."""
+        if owner and owner.startswith("plg"):
+            return f"EFFECT/PLG{owner[3:]}.BIN", address - 0x800F9800
+        if owner in overlay_sections:
+            return overlay_sections[owner][1], address - 0x80068800
+        for key, image, base in images:
+            if base <= address and address + size <= base + len(image):
+                return key, address - base
+        raise RuntimeError(f"LP64 data {address:#x}+{size:#x} is in no image")
     import bisect
     # Extents end at the next data import: symbols nothing imports (or that C
     # defines natively) do not bound an array (vs_battle_commonWepBuffs[2]
@@ -2222,12 +2231,12 @@ def lp64_native_imports():
         if owner in overlay_images and content is None:
             raise RuntimeError(f"LP64 region {start:#x}-{end:#x} ({', '.join(names)}) of overlay group {owner} is outside its image")
         placements.append(("ptr", owner or "", start, end, region, 0))
-        if content is None or not any(content):
-            definitions.append(f"{attributes} unsigned long long {region}[{count}];")
-        else:
+        definitions.append(f"{attributes} unsigned long long {region}[{count}];")  # (zero: the game reads its words from the disc at start-up)
+        if content is not None and any(content):
             words = struct.unpack_from(f"<{count}I", content)
-            deferred[len(definitions)] = (attributes, region, count, words, owner or "")
-            definitions.append(None)
+            deferred[region] = (words, owner or "")
+            path, offset = image_file(start, end - start, owner)
+            manifest.append((region, count * 8, 1, path, offset, end - start, 0))
         for name in names:
             offset = 2 * (addresses[name] - start)
             definitions.append(f'__asm__(".globl {name}\\n.type {name}, @object\\n'
@@ -2568,11 +2577,10 @@ def lp64_native_imports():
         if group_name in overlay_images and content is None:
             raise RuntimeError(f"LP64 plain data {start:#x}+{size:#x} ({', '.join(names)}) of overlay group {group_name} is outside its image")
         placements.append(("plain", group_name or "", start, start + size, region, pad))
-        if content is None or not any(content):
-            definitions.append(f"{attributes} unsigned char {region}[{pad + size}];")
-        else:
-            definitions.append(f"{attributes} unsigned char {region}[{pad + size}] = {{ "
-                               + ", ".join(f"{b:#x}" for b in bytes(pad) + content) + " };")
+        definitions.append(f"{attributes} unsigned char {region}[{pad + size}];")  # (zero: the game reads its bytes from the disc at start-up)
+        if content is not None and any(content):
+            path, offset = image_file(start, size, group_name)
+            manifest.append((region, pad + size, 0, path, offset, size, pad))
         for name in names:
             definitions.append(f'__asm__(".globl {name}\\n.type {name}, @object\\n.set {name}, {region} + {pad + addresses[name] - start}");')
             moved.add(name)
@@ -2612,19 +2620,34 @@ def lp64_native_imports():
                 offset = 2 * (word - lo) if kind == "ptr" else pad + word - lo
                 return f"(unsigned long long)((char*)&{region}[0] + {offset})"
         return f"{word:#x}"
-    for index, (attributes, region, count, words, owner) in deferred.items():
-        definitions[index] = (f"{attributes} unsigned long long {region}[{count}] = {{ "
-                              + ", ".join(relocate(w, owner) if 0x80010000 <= w < 0x80200000 else f"{w:#x}" for w in words) + " };")
+    for region, (words, owner) in deferred.items():
+        for index, w in enumerate(words):
+            if 0x80010000 <= w < 0x80200000:
+                expression = relocate(w, owner)
+                if not expression.startswith("0x"):
+                    reloc_lists.setdefault(region, []).append((index * 8, expression))
     if relocated_words:
         print(f"LP64: {len(relocated_words)} pointer words relocated to moved imports")
     declarations_text = "".join(f"extern unsigned {'long long' if kind == 'ptr' else 'char'} {region}[];\n"
                                 for kind, _, _, _, region, _ in placements)
+    # What the game reads from the disc at start-up (import_data.c): the regions above are zero, their bytes and pointer words come from the original's files,
+    # so the built game holds none of them. The pointer words a region holds that point into another moved import are address constants here.
+    manifest_text = ""
+    for n, (region, _, _, _, _, _, _) in enumerate(manifest):
+        if region in reloc_lists:
+            manifest_text += f"static const struct pc_import_reloc import_relocs_{n}[] = {{\n" + "".join(
+                f"    {{ {offset}, {expression} }},\n" for offset, expression in reloc_lists[region]) + "};\n"
+    manifest_text += "const struct pc_import_region pc_import_regions[] = {\n"
+    for n, (region, size, kind, path, offset, nbytes, pad) in enumerate(manifest):
+        relocs = f"import_relocs_{n}, {len(reloc_lists[region])}" if region in reloc_lists else "0, 0"
+        manifest_text += f'    {{ {region}, {size}, {kind}, "{path}", {offset}, {nbytes}, {pad}, {relocs} }},\n'
+    manifest_text += f"}};\nconst int pc_import_region_count = {len(manifest)};\n"
     source = out / "native_imports.c"
-    source.write_text("/* Generated by build_boot.py --arch 64: data imports with an LP64 layout. */\n" + declarations_text
-                      + "\n".join(definitions) + "\n")
+    source.write_text("/* Generated by build_boot.py --arch 64: data imports with an LP64 layout. */\n#include \"import_data.h\"\n" + declarations_text
+                      + "\n".join(definitions) + "\n" + manifest_text)
     obj = out / "native_imports.o"
     if not coff:
-        run(["gcc", *flags, "-c", str(source), "-o", str(obj)])
+        run(["gcc", *flags, "-Ipc/src", "-c", str(source), "-o", str(obj)])
     state_sections(obj)  # game data (save states); overlay regions keep their rood_ovl_ sections
     if win:
         # PE: no .type directive; overlay data goes to its grouped section.
@@ -2633,7 +2656,7 @@ def lp64_native_imports():
         text = re.sub(r'section\("(rood_ovl_\w+_data)"\)', r'section(".data$\1_m")', text)
         win_source = out / "native_imports_win.c"
         win_source.write_text(text)
-        run(win_command(["gcc", *flags, "-c", str(win_source), "-o", str(obj)]))
+        run(win_command(["gcc", *flags, "-Ipc/src", "-c", str(win_source), "-o", str(obj)]))
         state_sections_coff(obj)
     objects.append(obj)
     print(f"LP64: {len(moved)} data imports defined natively in {len(regions)} regions")

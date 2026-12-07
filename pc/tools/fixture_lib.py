@@ -43,7 +43,7 @@ CATALOG = ROOT / "pc/assets/fixtures/catalog.json"
 # ---- the disc ----
 
 
-LBA_LOG = ROOT / "build/config/SLUS-01040_LBA.txt"  # the disc's layout (mkpsxiso's log): kind, name, sectors, first sector, time, bytes, tree path
+LBA_LOG = ROOT / "pc/names/disc_files.tsv"  # the retail disc's layout: path, kind, first sector, sectors, bytes
 
 
 class Disc:
@@ -60,10 +60,10 @@ class Disc:
             if not LBA_LOG.exists() or not (ROOT / "data").is_dir():
                 raise OSError(f"{path}: no disc image, and no extracted tree (data/) with {LBA_LOG.relative_to(ROOT)} to read instead")
             self._files = {}  # "MAP/ZONE001.ZND" -> (first sector, bytes)
-            for line in LBA_LOG.read_text().splitlines():
-                cols = [c.strip() for c in line.split("|")]
-                if len(cols) == 7 and cols[0] in ("File", "XA") and cols[6].startswith("data/"):
-                    self._files[cols[6][5:]] = (int(cols[3]), int(cols[5]))
+            for line in LBA_LOG.read_text(encoding="utf-8").splitlines():
+                cols = line.split("\t")
+                if len(cols) == 5 and cols[1] in ("File", "XA"):
+                    self._files[cols[0]] = (int(cols[2]), int(cols[4]))
             return
         self.f = open(path, "rb")
         pvd = self.sector(16)

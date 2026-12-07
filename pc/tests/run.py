@@ -145,6 +145,10 @@ def suites(args, mode="egl"):
         Suite("ps1_inputs", [PY, str(ROOT / "pc/tools/ps1_inputs.py"), "--check"], 1200, binary=None, gpu=False,
               note="the Linux LP64 build's PS1 input counts may only go down",
               sources=[TESTS / "ps1_inputs_baseline.json"]),
+        Suite("import_data_absent_check", [PY, str(TESTS / "import_data_absent_check.py")], 300, binary=None, gpu=False,
+              note="the built game holds none of the original's bytes (T11 P4): 64-byte windows of the executable, overlays and effect plug-ins are not in the binary, and the "
+                   "pre-P4 control (--expect-hits) sees them",
+              sources=[TESTS / "import_data_absent_check.py", ROOT / "pc/src/import_data.c"]),
         Suite("function_tables_check", [PY, str(TESTS / "function_tables_check.py")], 60, binary=None, gpu=False,
               note="the generated function tables and BATTLE callbacks match the extracted PS1 files"),
         Suite("material_agent", [PY, str(TESTS / "material_agent_test.py")], 120, binary=None,

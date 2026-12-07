@@ -855,9 +855,6 @@ int vs_audio_samplesUploadBank(void* in_Data, int in_Wait, int in_FirstInstrumen
 }
 
 // https://decomp.me/scratch/nDizh
-#ifndef ROOD_PC
-INCLUDE_ASM("build/src/SLUS_010.40/nonmatchings/25AC", vs_audio_driverResetPlaybackState);
-#else
 /* PC only: the decomp's closest non-matching C (rood-reverse .work/ultracode/
  * r15-25AC-ENDING/i69_85.c, score 85); it differs only in register allocation/scheduling.
  */
@@ -958,7 +955,6 @@ void vs_audio_driverResetPlaybackState(void)
     SpuSetReverb(SPU_ON);
 }
 
-#endif
 
 static void StartSound(void)
 {
@@ -2259,9 +2255,6 @@ u_short Sound_MapInstrumentToBaseSampleBank(u_int in_Flags, FSoundChannel* in_Ch
     return in_Channel->InstrumentIndex;
 }
 
-#ifndef ROOD_PC
-INCLUDE_ASM("build/src/SLUS_010.40/nonmatchings/25AC", vs_audio_seqReleaseSavedVoiceConflicts);
-#else
 /* PC only: the decomp's closest non-matching C (rood-reverse .work/ultracode/
  * r16-25AC/f5bac_60.c, score 60); it differs only in register allocation/scheduling. */
 void vs_audio_seqReleaseSavedVoiceConflicts(void)
@@ -2307,7 +2300,6 @@ void vs_audio_seqReleaseSavedVoiceConflicts(void)
     }
 }
 
-#endif
 
 void vs_audio_seqSelectChannelInstrument(FSoundChannel* arg0, int arg1);
 

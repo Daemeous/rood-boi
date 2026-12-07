@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The asset catalog (pc/src/asset_catalog.c, generated into the build by build_boot.py): sorted by sector, no two files overlap,
-and every file the game names by a VS_<NAME>_LBA constant (build/src/include/lbas.h) starts an asset of the catalog, whose id is the
-VS_<NAME>_ASSET of build/src/include/asset_ids.h.
+and every file the game names by a VS_<NAME>_LBA constant (lbas.h, generated) starts an asset of the catalog, whose id is the
+VS_<NAME>_ASSET of asset_ids.h.
 
     python3 pc/tests/asset_catalog_test.py [build dir]"""
 import pathlib
@@ -9,7 +9,9 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-table = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "pc/build/boot64") / "asset_catalog_table.c"
+build = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "pc/build/boot64")
+table = build / "asset_catalog_table.c"
+headers = build / "include/build/src/include"  # the build writes them from pc/names/disc_files.tsv (asset_ids.py)
 rows = [(m[0], int(m[1]), int(m[2])) for m in re.findall(r'\{ "([^"]+)", (\d+), (\d+), \d+u, \'\w\' \}', table.read_text())]
 count = int(re.search(r"pc_asset_count = (\d+)", table.read_text())[1])
 assert rows and len(rows) == count, f"{len(rows)} rows, count {count}"
@@ -17,13 +19,13 @@ assert [r[1] for r in rows] == sorted(r[1] for r in rows), "not sorted by sector
 for (a, la, na), (b, lb, _) in zip(rows, rows[1:]):
     assert la + na <= lb, f"{a} ({la}+{na}) overlaps {b} ({lb})"
 starts = {lba for _, lba, _ in rows}
-names = re.findall(r"^#define (VS_\w+)_LBA (\d+)$", (ROOT / "build/src/include/lbas.h").read_text(), re.M)
+names = re.findall(r"^#define (VS_\w+)_LBA (\d+)$", (headers / "lbas.h").read_text(), re.M)
 missing = [n for n, lba in names if int(lba) not in starts]
 assert not missing, f"{len(missing)} VS_*_LBA constants start no asset: {missing[:5]}"
 # asset_ids.h (generated beside lbas.h): VS_<FILE>_ASSET is the index of the asset that VS_<FILE>_LBA starts, and VS_<FILE>_SIZE is
 # its sectors' bytes: the three say the same file.
-ids = dict(re.findall(r"^#define (VS_\w+)_ASSET (\d+)$", (ROOT / "build/src/include/asset_ids.h").read_text(), re.M))
-sizes = dict(re.findall(r"^#define (VS_\w+)_SIZE (\d+)$", (ROOT / "build/src/include/lbas.h").read_text(), re.M))
+ids = dict(re.findall(r"^#define (VS_\w+)_ASSET (\d+)$", (headers / "asset_ids.h").read_text(), re.M))
+sizes = dict(re.findall(r"^#define (VS_\w+)_SIZE (\d+)$", (headers / "lbas.h").read_text(), re.M))
 assert len(ids) == len(rows) and set(ids) == {n for n, _ in names}, "asset_ids.h and lbas.h name different files"
 wrong = [n for n, lba in names if rows[int(ids[n])][1] != int(lba)]
 assert not wrong, f"{len(wrong)} VS_*_ASSET ids are not the asset at their VS_*_LBA: {wrong[:5]}"

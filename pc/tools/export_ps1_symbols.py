@@ -151,19 +151,48 @@ def segment_rows():
                     yield source, str(sub[0]), str(sub[1])
 
 
+def disc_file_rows():
+    """Every file of the retail disc as mkpsxiso laid it out (build/config/SLUS-01040_LBA.txt): path, kind, first sector, sectors, bytes. These are facts about
+    the disc's files (where they start and how long they are), not their content."""
+    stack = []
+    for line in (ROOT / "build/config/SLUS-01040_LBA.txt").read_text().splitlines():
+        cells = [c.strip() for c in line.split("|")]
+        if len(cells) < 6 or cells[0] in ("Type", ""):
+            continue
+        kind, name = cells[0], cells[1]
+        if kind == "Dir":
+            stack.append(name)
+        elif kind == "End":
+            stack.pop()
+        elif kind in ("File", "XA", "STR", "CDDA"):
+            yield "/".join(stack + [name]), kind, cells[3], cells[2], cells[5]
+
+
+def constant_rows():
+    """Sizes of pieces the decompilation extracted from the files that the C source is compiled against: MENUBGSZ, the title screen's background (TITLE.PRG)."""
+    yield "MENUBGSZ", str((ROOT / "build/assets/TITLE/TITLE.PRG/_titleScreenBg.rleRgb555.img.bin").stat().st_size), "TITLE/TITLE.PRG _titleScreenBg.rleRgb555"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=pathlib.Path, default=ROOT / "pc/names",
                         help="where to write the TSV files (default: pc/names)")
+    parser.add_argument("--disc-only", action="store_true",
+                        help="write only the disc's file table and constants (they need no MIPS toolchain)")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="ps1-symbols-") as directory:
-        symbols = list(symbol_rows(reference_elfs(pathlib.Path(directory).resolve())))
     tables = {
-        "symbols_ps1.tsv": ("source\tkind\taddress\tname", symbols),
-        "function_tables.tsv": ("image\tlabel\twords...", list(function_table_rows())),
-        "plg_duplicates.tsv": ("copy\toriginal", list(plg_duplicate_rows())),
-        "segments_ps1.tsv": ("file\tstart\ttype", list(segment_rows())),
+        "disc_files.tsv": ("path\tkind\tfirst sector\tsectors\tbytes", list(disc_file_rows())),
+        "constants_ps1.tsv": ("name\tvalue\tsource", list(constant_rows())),
     }
+    if not args.disc_only:
+        with tempfile.TemporaryDirectory(prefix="ps1-symbols-") as directory:
+            symbols = list(symbol_rows(reference_elfs(pathlib.Path(directory).resolve())))
+        tables.update({
+            "symbols_ps1.tsv": ("source\tkind\taddress\tname", symbols),
+            "function_tables.tsv": ("image\tlabel\twords...", list(function_table_rows())),
+            "plg_duplicates.tsv": ("copy\toriginal", list(plg_duplicate_rows())),
+            "segments_ps1.tsv": ("file\tstart\ttype", list(segment_rows())),
+        })
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for name, (columns, rows) in tables.items():
         path = args.output_dir / name
