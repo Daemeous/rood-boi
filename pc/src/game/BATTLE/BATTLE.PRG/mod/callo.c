@@ -16,7 +16,7 @@ void vs_mod_spawnCallo(void);
 /* AI state setup / teardown (6E644.c, not yet decompiled) */
 int vs_battle_aiCreateActorAiState(vs_battle_actor*, int);
 void vs_battle_aiFreeActorAiState(vs_battle_actor*);
-void func_8009DF3C(int, int);
+void vs_battle_setEnemyCombatPose(int, int);
 /* Per-slot AI states (0x484 bytes each). +0x1A4 + id * 4 is this AI's attitude to actor id:
  * top two bits of the first byte, 3 = hostile (attack candidate), 2 = friendly, 1 = ignore. */
 extern u_char* vs_battle_aiActorAiStates[16];
@@ -177,7 +177,7 @@ void vs_mod_spawnCallo(void)
     callo->unk1E = 2; /* room entry team byte for a hostile placement */
     callo->unk27 = CALLO_ENTRY_INDEX;
     callo->defeated = 0;
-    callo->unk29 = 0;
+    callo->killCounted = 0;
 
     /* Team 4 with weapon drawn comes from CALLO_SPAWN_PARAM, like Sydney's room spawn;
      * the AI mode below makes her fight the other enemies */
@@ -191,7 +191,7 @@ void vs_mod_spawnCallo(void)
 #endif
     /* She must stay on the enemy team (4): team 1 is driven by the controller (no AI)
      * and crashed when entering/leaving rooms with enemies (tests L1/L2). */
-    func_8009DF3C(slot, vs_battle_aiCreateActorAiState(callo, -1) ? 0 : callo->unk1F);
+    vs_battle_setEnemyCombatPose(slot, vs_battle_aiCreateActorAiState(callo, -1) ? 0 : callo->unk1F);
     _makeEnemiesHostile(slot);
 }
 
