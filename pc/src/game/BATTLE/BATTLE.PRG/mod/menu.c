@@ -232,7 +232,7 @@ void vs_menu_frameworkCloneActorPreview(int); /* MAINMENU: build the preview fro
 void vs_menu_frameworkResetActorPreviewPose(void); /* MAINMENU: place the preview */
 int vs_actors_findActorAnimationHeader(void*, int, u_short**);
 void vs_actors_initializeActorAnimationPose(void*, void*);
-void func_800AFA28(void*, void*, int);
+void vs_actors_advanceSkeletalAnimation(void*, void*, int);
 
 #define PREVIEW 1
 #define UNARMED_CATEGORY 10
@@ -282,15 +282,15 @@ static void _resetCalloAnimation(void)
     model->animationId = anim;
     model->unk5AC_20 = 0;
     model->unk187C = vs_actors_findActorAnimationHeader(model, anim, &frames);
-    model->unk6E3 = D_800F49DC;
-    model->unk5BC = *frames;
+    model->animationSet = D_800F49DC;
+    model->animationLength = *frames;
     vs_actors_initializeActorAnimationPose(model, &model->pose);
-    func_800AFA28(model, &model->pose, 1);
+    vs_actors_advanceSkeletalAnimation(model, &model->pose, 1);
     vs_main_memcpy(&model->blendPose, &model->pose, sizeof model->blendPose);
     model->pose.frame = 0;
     model->queuedAnimation = 0;
-    model->unk5CD = 0;
-    model->unk5CC = 0;
+    model->blendFrames = 0;
+    model->blendFrame = 0;
 }
 
 static void _loadCalloAnimSet(int category)
@@ -383,7 +383,7 @@ static int _equipCallo(vs_battle_actor* callo, int category, int wepId, int mate
         preview = vs_actors_actorRecords[PREVIEW];
         preview->unk0.weaponDrawn = 0;
         vs_actors_playActorAnimation(PREVIEW, ANIM_IDLE, 0, 0);
-        func_800AFA28(preview, &preview->pose, 1);
+        vs_actors_advanceSkeletalAnimation(preview, &preview->pose, 1);
         vs_main_memcpy(&preview->blendPose, &preview->pose, sizeof preview->blendPose);
         for (i = 0; i < 2; ++i) {
             if (vs_battle_unusedGlobal1[i] != NULL) {
