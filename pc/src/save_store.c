@@ -173,6 +173,10 @@ int ss_mkdirs(const char* path)
     for (size_t i = 1; i <= n; i++) {
         if (buf[i] != '/' && buf[i] != '\\' && buf[i] != 0)
             continue;
+#ifdef _WIN32
+        if (i == 2 && buf[1] == ':')
+            continue; /* the drive ("C:"): Windows' mkdir says "access denied" for it, not EEXIST */
+#endif
         char c = buf[i];
         buf[i] = 0;
         if (pc_mkdir(buf) && errno != EEXIST)
