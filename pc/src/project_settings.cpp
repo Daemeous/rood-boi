@@ -410,7 +410,7 @@ extern "C" int pc_gim_text_fill_force;
 
 const char* const pc_blend_names[PC_BLEND_STYLE_COUNT] = { "classic", "linear", "modern", "opaque", "alpha" };
 static std::mutex blend_mutex;
-static pc_blend_settings blend_settings = { { PC_BLEND_CLASSIC, PC_BLEND_CLASSIC }, 0.5f, 1.0f, 1.0f };
+static pc_blend_settings blend_settings = { { PC_BLEND_MODERN, PC_BLEND_CLASSIC }, 0.5f, 1.0f, 1.0f };
 
 pc_blend_settings pc_blend_get(void)
 {
