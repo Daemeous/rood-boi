@@ -7,11 +7,8 @@ const c = @import("c_5BF94");
 /// orig: vs_effects_tickActionControlTrack (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Dispatches queue entry `arg1` by its kind when its tag matches `arg0`'s, then retires it through vs_effects_advanceTimelineKey.
 pub fn vs_effects_tickActionControlTrack(arg0: ?*v.vs_effects_EffectInstance, arg1: ?*v.func_800D5780_t) callconv(.c) c_int {
-    // The entry pointer is a u32* in the PS1 layout: the offset is scaled by 4 (pointer minus int).
-    const entry_base: usize = @intFromPtr(psx.get(arg1.?.keys).?);
-    // entry_base - (-keyIndex) * 4: the entry is keyIndex words past the keys.
-    const entry_addr: usize = entry_base +% @as(usize, @bitCast(@as(isize, @as(c_int, arg1.?.keyIndex)) *% 4));
-    const entry: *align(1) v.func_800D6894_t = @ptrFromInt(entry_addr);
+    const keys: [*]align(1) v.func_800D6894_t = @ptrCast(psx.get(arg1.?.keys).?);
+    const entry = psx.at(keys, arg1.?.keyIndex);
 
     const expected = psx.get(arg0.?.context.unk30).?;
     if (@as(c_int, entry.unk0) & 0x1FF == @as(c_int, expected.frame)) {

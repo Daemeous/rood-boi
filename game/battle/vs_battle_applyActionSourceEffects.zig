@@ -18,7 +18,7 @@ pub fn vs_battle_applyActionSourceEffects(arg0: c_int, _: ?*v.func_8006CE70_t) c
     if (@as(c_int, t.primaryTarget.target.targetActor) == arg0 and t.primaryTarget.unk40 == 0) {
         switch (@as(c_int, t.primaryTarget.target.unk3)) {
             2, 3, 4 => {},
-            0, 1 => c.func_8009EA14(arg0, psx.cptr(c.SVECTOR, &t.unk844)),
+            0, 1 => c.func_8009EA14(arg0, psx.cptr(c.SVECTOR, &t.focusPosition)),
             5 => {
                 if (arg0 == 0) {
                     c.func_8009E070(0, null, 6);

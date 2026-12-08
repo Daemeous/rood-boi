@@ -217,8 +217,6 @@ int vs_main_nextRandom15(void)
     rng = rng * 1103515245u + 12345u;
     return (rng >> 16) & 32767;
 }
-/* The original effect plugins still draw from this same game sequence. */
-int rand(void) __attribute__((alias("vs_main_nextRandom15")));
 
 /* Original game register defaults, used with the software GTE. */
 extern void CTC2(unsigned int, int);
@@ -299,12 +297,6 @@ void pc_field_frame_draw(u_long* p)
     pc_draw_area_background(!pc_undrawn_debug && pc_frame_has_sky()
         ? PC_VIEW_BACKGROUND_SKY : PC_VIEW_BACKGROUND_HELD);
     pc_frame_table_draw(p);
-}
-/* The title still requests the original diagnostic font. */
-void FntLoad(int x, int y)
-{
-    (void)x;
-    (void)y;
 }
 /* Single-threaded event queue; memory-card completions are raised immediately. */
 static struct {
@@ -410,17 +402,17 @@ void pc_frame_table_clear(u_long* ot, int n, int reverse)
  * VectorNormalS and vs_core_mathNormalizeShortVectorQ12. Normalizes (x, y, z) in place to 4096
  * and returns the squared length. Keeps the original reciprocal-square-root
  * table and fixed-point rounding. */
-extern short D_80040D98[192];
-extern short D_80040C18[192];
+extern short vs_core_mathReciprocalSqrtTable[192];
+extern short vs_core_mathSqrtTable[192];
 extern u_char vs_core_mathArcTangentTable[516];
 /* The square-root tables of 32154.s are 192 entries each (the argument is normalized to 64..255 and indexed minus 64), laid side by side:
- * the arctangent table (516 bytes), the root table D_80040C18, the reciprocal table D_80040D98. The original's index goes to -64 when the
+ * the arctangent table (516 bytes), the root table vs_core_mathSqrtTable, the reciprocal table vs_core_mathReciprocalSqrtTable. The original's index goes to -64 when the
  * normalized argument is 0 (a zero vector: normalize3 has no early out; screff2_warp's tiny radii shift by a masked count), and reads the
  * 64 entries before the table: the end of the table before it. Those reads are named here; any other index is refused and logged. */
 int pc_root_table(int index)
 {
     if (index >= 0 && index < 192)
-        return (unsigned short)D_80040C18[index];
+        return (unsigned short)vs_core_mathSqrtTable[index];
     if (index >= -64 && index < 0) {
         const u_char* tail = vs_core_mathArcTangentTable + 516 + 2 * index;
         return tail[0] | tail[1] << 8;
@@ -431,9 +423,9 @@ int pc_root_table(int index)
 int pc_reciprocal_table(int index)
 {
     if (index >= 0 && index < 192)
-        return D_80040D98[index];
+        return vs_core_mathReciprocalSqrtTable[index];
     if (index >= -64 && index < 0)
-        return (unsigned short)D_80040C18[192 + index];
+        return (unsigned short)vs_core_mathSqrtTable[192 + index];
     pc_table_index_ok("reciprocal table", index, 192, "normalized argument", 0, 0);
     return 0;
 }
@@ -536,41 +528,6 @@ MATRIX* vs_core_mathRotationXYZ(SVECTOR* angles, MATRIX* result)
     result->m[2][0] = (sx_sz - ((sy * cx_cz) >> 12)) >> 2;
     result->m[2][1] = (((sy * cx_sz) >> 12) + sx_cz) >> 2;
     result->m[2][2] = (cy * cx) >> 13;
-    return result;
-}
-
-/* 31724.s RotMatrix_gte: XYZ order, preserving GPF intermediate rounding. */
-MATRIX* RotMatrix_gte(SVECTOR* angles, MATRIX* result)
-{
-    int sy = vs_core_mathSineQ12(angles->vy), cy = vs_core_mathCosineQ12(angles->vy);
-    int sx2 = vs_core_mathSineQ12(angles->vx) * 2, cx2 = vs_core_mathCosineQ12(angles->vx) * 2;
-    int sz2 = vs_core_mathSineQ12(angles->vz) * 2, cz2 = vs_core_mathCosineQ12(angles->vz) * 2;
-    MTC2(sz2, 8);
-    MTC2(sx2, 9);
-    MTC2(cx2, 10);
-    MTC2(cy, 11);
-    gte_gpf12();
-    int a0 = (int)MFC2(9), a1 = (int)MFC2(10), m01 = -((int)MFC2(11) >> 1);
-    MTC2(cz2, 8);
-    MTC2(sx2, 9);
-    MTC2(cx2, 10);
-    MTC2(cy, 11);
-    gte_gpf12();
-    int a2 = (int)MFC2(9), a3 = (int)MFC2(10), m00 = (int)MFC2(11) >> 1;
-    MTC2(sy, 8);
-    MTC2(a2, 9);
-    MTC2(a0, 10);
-    MTC2(a3, 11);
-    gte_gpf12();
-    result->m[0][0] = m00;
-    result->m[0][1] = m01;
-    result->m[0][2] = sy;
-    result->m[1][0] = ((int)MFC2(9) + a1) >> 2;
-    result->m[1][1] = (a3 - (int)MFC2(10)) >> 2;
-    result->m[1][2] = -((cy * sx2) >> 13);
-    result->m[2][0] = (a0 - (int)MFC2(11)) >> 2;
-    result->m[2][1] = (((sy * a1) >> 12) + a2) >> 2;
-    result->m[2][2] = (cy * cx2) >> 13;
     return result;
 }
 

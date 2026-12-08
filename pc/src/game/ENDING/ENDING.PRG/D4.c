@@ -157,18 +157,18 @@ static inline unsigned pc_phantom_pain_ripple(int i, int j)
 #endif
 extern u_char vs_ending_creditsScriptBytes[];
 extern u_char _glyphWidths[];
-extern vs_ending_CreditsTimHeader D_8007005C;
-extern vs_ending_CreditsTimHeader D_8007709C;
-extern vs_ending_CreditsTimHeader D_80088ABC;
-extern vs_ending_CreditsTimHeader D_8009A4DC;
-extern vs_ending_CreditsTimHeader D_800ABEFC;
-extern vs_ending_CreditsTimHeader D_800BD91C;
-extern vs_ending_CreditsTimHeader D_800CF33C;
-extern vs_ending_CreditsTimHeader D_800D7F7C;
-extern vs_ending_CreditsTimHeader D_800D837C;
-extern vs_ending_CreditsTimHeader D_800D975C;
-extern vs_ending_CreditsTimHeader D_800DB09C;
-extern vs_ending_CreditsTimHeader D_800DB26C;
+extern vs_ending_CreditsTimHeader vs_ending_creditsStartupTexture01;
+extern vs_ending_CreditsTimHeader vs_ending_creditsStartupTexture08;
+extern vs_ending_CreditsTimHeader vs_ending_creditsStartupTexture09;
+extern vs_ending_CreditsTimHeader vs_ending_creditsStartupTexture10;
+extern vs_ending_CreditsTimHeader vs_ending_creditsStartupTexture11;
+extern vs_ending_CreditsTimHeader vs_ending_creditsStartupTexture12;
+extern vs_ending_CreditsTimHeader vs_ending_creditsStartupTexture02;
+extern vs_ending_CreditsTimHeader vs_ending_creditsStartupTexture03;
+extern vs_ending_CreditsTimHeader vs_ending_creditsStartupTexture05;
+extern vs_ending_CreditsTimHeader vs_ending_creditsStartupTexture04;
+extern vs_ending_CreditsTimHeader vs_ending_creditsStartupTexture06;
+extern vs_ending_CreditsTimHeader vs_ending_creditsStartupTexture07;
 extern int _countableRooms[];
 extern u_char vs_ending_creditsIllustrationDecodePhase;
 extern vs_ending_CreditsTimHeader* vs_ending_creditsIllustrationTimWorkspace;
@@ -970,18 +970,18 @@ void vs_ending_exec(void)
     vs_main_frames[0].tpage = 0x20; /* (the credits draw into another page than the frame buffers' default) */
     vs_main_frames[1].tpage = 0x20;
 
-    vs_ending_creditsUploadTexture(&D_8007005C);
-    vs_ending_creditsUploadTexture(&D_800CF33C);
-    vs_ending_creditsUploadTexture(&D_800D7F7C);
-    vs_ending_creditsUploadTexture(&D_800D975C);
-    vs_ending_creditsUploadTexture(&D_800D837C);
-    vs_ending_creditsUploadTexture(&D_800DB09C);
-    vs_ending_creditsUploadTexture(&D_800DB26C);
-    vs_ending_creditsUploadTexture(&D_8007709C);
-    vs_ending_creditsUploadTexture(&D_80088ABC);
-    vs_ending_creditsUploadTexture(&D_8009A4DC);
-    vs_ending_creditsUploadTexture(&D_800ABEFC);
-    vs_ending_creditsUploadTexture(&D_800BD91C);
+    vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture01);
+    vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture02);
+    vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture03);
+    vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture04);
+    vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture05);
+    vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture06);
+    vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture07);
+    vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture08);
+    vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture09);
+    vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture10);
+    vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture11);
+    vs_ending_creditsUploadTexture(&vs_ending_creditsStartupTexture12);
 
     for (i = 5; i < 16; ++i) {
         vs_ending_creditsIllustrationResources[i] = vs_main_allocHeapR(_illustSizes[i - 5]);
@@ -1328,8 +1328,8 @@ static void vs_ending_creditsInitializeDisplay(int arg0, int arg1, int arg2, int
     rect = (RECT) { 0, 0, 1024, 512 };
 
     vs_main_setDisplayOn(0);
-    SetGeomOffset(arg0 / 2, (arg1 + (int)((u_int)arg1 >> 0x1F)) >> 1);
-    SetGeomScreen(arg2);
+    vs_gte_set_projection_origin(arg0 / 2, (arg1 + (int)((u_int)arg1 >> 0x1F)) >> 1);
+    vs_gte_set_projection_distance(arg2);
 
     temp_s1 = arg1 - 0x10;
 
@@ -1407,7 +1407,7 @@ static void _do_updateClearGameStats(void)
 static void vs_ending_creditsAllocateRenderBuffers(void)
 {
     vs_ending_creditsInitializeDisplay(0x140, 0xF0, 0x200, 0, 0, 0);
-    vs_main_initHeap((vs_main_HeapHeader*)ROOD_HEAP_BASE, VS_MAIN_HEAP_SIZE);
+    vs_main_initHeap();
 }
 
 static void _updateClearGameStats(void) { _do_updateClearGameStats(); }

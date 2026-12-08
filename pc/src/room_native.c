@@ -20,6 +20,8 @@
 #include "view.h"
 #include "psx_types.h"
 #include "render.h"
+#include "photo_actor_pose.h"
+#include "photo_room.h"
 #include "room_editor.h"
 #include "room_effects.h"
 #include "blend_style.h"
@@ -456,6 +458,7 @@ extern int pc_photo_hide_savepoints __attribute__((weak)); /* photo_ui.cpp */
 static const signed char* save_point_groups(const void* data);
 static const signed char* list_save_points;
 static void room_candidates(const unsigned char* data, unsigned count);
+static unsigned photo_room_traits(const void* data, unsigned index);
 
 /* vs_render_drawRoomGeometry begins: returns 2 when the native list takes this block's opaque
  * polygons (the semi-transparent ones stay packets with a marker), 0 to draw them
@@ -618,8 +621,17 @@ static void room_candidates(const unsigned char* data, unsigned count)
             continue; /* no view matrix and never submitted, even for the whole room */
         unsigned gp = (flags & 0xffff6000) | (flags & 0x800 ? 0 : 3);
         render_instance instance;
-        if (room_instance(group, gp, &instance))
-            render_list_room_candidate(list, i, flags, &instance);
+        if (room_instance(group, gp, &instance)) {
+            const short* position = (const short*)(group + 4);
+            const short* angles = (const short*)(group + 0x10);
+            const gte_matrix* view = (const gte_matrix*)(group + 0x20);
+            const photo_room_pose pose = {
+                .position = {position[0], position[2], position[4]},
+                .angles = {angles[0], angles[2], angles[4]},
+                .fixed_axes = {view->m[0][2], view->m[1][2], view->m[2][0], view->m[2][1]},
+            };
+            render_list_room_candidate(list, i, flags, photo_room_traits(data, i), &instance, &pose);
+        }
     }
 }
 
@@ -704,9 +716,10 @@ unsigned* pc_room_native_end(unsigned* packet, unsigned* ot)
     instance_mesh = NULL;
     return packet;
 }
-void pc_room_native_shadow_candidate(render_mesh mesh, const render_transform* transform, int actor)
+void pc_room_native_shadow_candidate(render_mesh mesh, const render_transform* transform, int actor,
+    const photo_bone_pose pose[2])
 {
-    render_list_shadow_candidate(room_candidate_list, mesh, transform, actor);
+    render_list_shadow_candidate(room_candidate_list, mesh, transform, actor, pose);
 }
 
 /* vs_render_tintRoomGeometryPrimitives tints the room packets of [start, ...): the same tint for
@@ -924,26 +937,23 @@ int pc_room_savepoint_hidden(const void* data, unsigned index)
         return 0;
     return group_is_save_point(data, index);
 }
+static unsigned photo_room_traits(const void* data, unsigned index)
+{
+    if (!list_save_points || index >= editor_count)
+        return 0;
+    return (group_is_black(data, index) ? PHOTO_ROOM_BLACK : 0)
+        | (editor_hidden[index] ? PHOTO_ROOM_OUTLINER_HIDDEN : 0)
+        | (list_save_points[index] ? PHOTO_ROOM_SAVE_POINT : 0);
+}
+
 /* The facing mask vs_render_drawRoomGeometry tests while the free camera flies: the bits
  * scene_submit.inc sets for a game camera with the free camera's yaw (from
  * the view matrix vs_render_buildCameraViewMatrix built from it), or 0x10000 (as first-person
  * view: every group) with pc_editor_game_cutaway off. */
 unsigned pc_room_editor_facing(void)
 {
-    if (!pc_editor_game_cutaway || pc_room_photo_whole())
-        return 0x10000;
     const gte_matrix* view = (const gte_matrix*)PC_VIEW_MATRIX;
-    /* Row 2 is the view direction in world space; the game's yaw is that of
-     * the direction from the target to the camera, ratan2(x, z). */
-    double x = -view->m[2][0], z = -view->m[2][2];
-    if (x == 0 && z == 0)
-        return 0x10000; /* straight down or up: no yaw */
-    double turns = atan2(x, z) / (2 * 3.14159265358979323846);
-    int yaw = ((int)floor(turns * 4096 + 0.5) + 4096) & 0xfff;
-    unsigned left = 1u << (((0x9c0 - yaw) & 0xfff) >> 9);
-    unsigned right = 1u << (((0x840 - yaw) & 0xfff) >> 9);
-    unsigned front = 1u << (((0x900 - yaw) & 0xfff) >> 9);
-    return left | right | front;
+    return photo_room_facing(view->m[2], pc_editor_game_cutaway && !pc_room_photo_whole());
 }
 /* vs_render_drawRoomGeometry, free camera: 1 when group `index` of block `data` is left
  * out (a black shell, or hidden in the Outliner). */

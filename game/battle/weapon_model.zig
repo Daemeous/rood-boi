@@ -6,6 +6,8 @@ const pad = @import("common").pad;
 const v = @import("views_49268");
 const c = @import("c_49268");
 
+const PhotoPose = *const fn (*const anyopaque, *const anyopaque, *const c.pc_nm_weapon_pose, *const anyopaque) callconv(.c) void;
+
 /// A weapon's bone matrices: an array of MATRIX at +0x20 of its record (the record's unk20..unk5F, which the C view names as words, overlay it).
 fn bones(weapon: *v.vs_battle_wepModels_t) [*]align(4) v.MATRIX {
     return @ptrCast(@alignCast(@as([*]u8, @ptrCast(weapon)) + 0x20));
@@ -51,7 +53,8 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
 
     // the pose the chain reads: the weapon's parents, lengths and turns by their names (native_model's pc_nm_weapon_pose, the one rood-studio places the weapon from)
     var pose: c.pc_nm_weapon_pose = undefined;
-    _ = c.pc_weapon_pose_state(w, &pose);
+    var local_rotations: [4]v.MATRIX = undefined;
+    const have_pose = c.pc_weapon_pose_state(w, &pose) != 0;
     var i: c_int = 1;
     while (i < pose.bones) : (i +%= 1) {
         const parentBone: c_int = pose.parent[@intCast(i)];
@@ -75,12 +78,19 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
         scratch.rotation.pad = 0;
 
         c.vs_core_mathBuildEulerRotationMatrixQuadrant(@ptrCast(&scratch.rotation), psx.cptr(c.MATRIX, &scratch.matrix));
+        local_rotations[@intCast(i)] = scratch.matrix;
         c.vs_core_mathPremultiplyRotationMatrix(
             psx.cptr(c.MATRIX, &v.g.vs_actors_skeletonPose()[@intCast(parentBone)]),
             psx.cptr(c.MATRIX, &scratch.matrix),
         );
         v.g.vs_actors_skeletonPose()[@intCast(i)] = scratch.matrix;
         bones(w)[@intCast(i)] = scratch.matrix;
+    }
+
+    if (have_pose) {
+        if (psx.weak(PhotoPose, "pc_photo_weapon_pose")) |capture| {
+            capture(&bones(w)[0], source.?, &pose, &local_rotations);
+        }
     }
 
     const a = actor.?;

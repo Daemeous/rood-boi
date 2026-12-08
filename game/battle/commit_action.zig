@@ -95,14 +95,14 @@ pub fn commitAction(kind: c_int) callconv(.c) void {
     }
 
     if (c.vs_battle_actionTargetDistance() >= 0x1C1 and psx.getBits(psx.at(v.g.actions(), state().unk8.actionIndex), "flagsD_4") == 1) {
-        state().unk2C0E = 0;
+        state().cameraZoomState = 0;
     } else {
-        state().unk2C0E = psx.getBits(psx.at(v.g.actions(), state().unk8.actionIndex), "flagsD_4");
+        state().cameraZoomState = psx.getBits(psx.at(v.g.actions(), state().unk8.actionIndex), "flagsD_4");
     }
-    state().unk2C02 = 0;
+    state().previousChainButtons = 0;
     state().previousChainInput = 0;
     state().chainAbilitySlot = 0;
-    state().unk2C07 = 0;
+    state().defenseContinued = 0;
 
     if (state().unk8.actionIndex >= 55) {
         psx.Global(u8, "D_8005FFAF").ptr().* = 0;

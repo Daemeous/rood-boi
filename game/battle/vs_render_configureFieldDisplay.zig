@@ -1,5 +1,6 @@
 //! Screen geometry and the display and draw environments for a frame buffer (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const common = @import("common");
+const gte = common.gte;
 const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -10,8 +11,8 @@ pub fn vs_render_configureFieldDisplay(arg0: c_int, arg1: c_int, arg2: c_int, ar
     const temp_s3: c_uint = psx.conv(c_uint, arg1 -% 16);
     const half: c_int = psx.conv(c_int, temp_s3 +% (temp_s3 >> 31)) >> 1;
 
-    _ = c.SetGeomOffset(@divTrunc(arg0, 2), half +% 0x10);
-    _ = c.SetGeomScreen(arg2);
+    gte.setProjectionOrigin(@divTrunc(arg0, 2), half +% 0x10);
+    gte.setProjectionDistance(arg2);
 
     c.vs_main_setFrames(arg0, arg1, 0, arg3, arg4, arg5);
 

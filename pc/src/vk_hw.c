@@ -101,18 +101,24 @@ static void make_attachments(vk_attachments* a, const vk_target* t, const vk_ima
     a->width = vk_hw.width;
     a->height = vk_hw.height;
 }
-static int make_target(vk_target* t)
+static int make_target_attachments(vk_target* t)
 {
     VkImageUsageFlags color = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
                             | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     VkImageUsageFlags depth = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
                             | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    return vk_image_create(&t->color, vk_hw.width, vk_hw.height, vk_hw_color_format(), color)
-        && vk_image_create(&t->normal, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT, color)
+    return vk_image_create(&t->normal, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT, color)
         && vk_image_create(&t->albedo, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT, color)
         && vk_image_create(&t->shade, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT, color)
         && vk_image_create(&t->material, vk_hw.width, vk_hw.height, VK_MATERIAL_FORMAT, color)
         && vk_image_create(&t->depth, vk_hw.width, vk_hw.height, vk.depth_format, depth);
+}
+static int make_target(vk_target* t)
+{
+    VkImageUsageFlags color = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
+                            | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    return vk_image_create(&t->color, vk_hw.width, vk_hw.height, vk_hw_color_format(), color)
+        && make_target_attachments(t);
 }
 static void destroy_target(vk_target* t)
 {
@@ -913,12 +919,12 @@ void pc_vk_hw_fill(unsigned fbo, int x, int y, int w, int h, int r, int g, int b
     clears[5] = (VkClearAttachment){ VK_IMAGE_ASPECT_DEPTH_BIT, 0, { .depthStencil = { 1.0f, 0 } } };
     vkCmdClearAttachments(vk_cmd(), 6, clears, 1, &rect);
 }
-void pc_vk_hw_upload_rect(int x, int y, int w, int h)
+static void upload_rect_to(const vk_attachments* attachments, int x, int y, int w, int h)
 {
     VkClearRect rect;
     if (!clear_rect(x, y, w, h, &rect))
         return;
-    vk_begin_rendering(&live_attachments);
+    vk_begin_rendering(attachments);
     VkCommandBuffer cmd = vk_cmd();
     VkViewport viewport = { 0, 0, (float)vk_hw.width, (float)vk_hw.height, 0, 1 };
     vkCmdSetViewport(cmd, 0, 1, &viewport);
@@ -939,6 +945,16 @@ void pc_vk_hw_upload_rect(int x, int y, int w, int h)
         clears[i] = (VkClearAttachment){ VK_IMAGE_ASPECT_COLOR_BIT, (uint32_t)(i + 1), { .color = { { 0, 0, 0, 0 } } } };
     vkCmdClearAttachments(cmd, 4, clears, 1, &rect);
 }
+void pc_vk_hw_upload_rect(int x, int y, int w, int h)
+{
+    upload_rect_to(&live_attachments, x, y, w, h);
+}
+void pc_vk_hw_observed_upload(int x, int y, int w, int h, const uint16_t* words)
+{
+    tex_upload(&vk_hw.vram, x, y, w, h, words);
+    upload_rect_to(&replay_attachments, x, y, w, h);
+}
+
 /* A state file's picture of the target (1024 x 512 RGBA8, the target's own values at the 1x grid) over the whole target: the pixels the
  * game's array lacks come back exactly (at a larger scale each texel covers scale x scale). The G-buffer is marked unlit as an upload does. */
 void pc_vk_hw_upload_picture(const uint8_t* rgba)
@@ -1066,6 +1082,7 @@ void pc_vk_hw_update_blend_format(void)
 
 struct pc_vk_recorded_colour {
     vk_image image;
+    vk_target opening;
 };
 
 struct pc_vk_recorded_colour* pc_vk_hw_make_recorded_colour(int w, int h)
@@ -1088,6 +1105,7 @@ void pc_vk_hw_drop_recorded_colour(struct pc_vk_recorded_colour* page)
 {
     if (page) {
         vk_image_destroy_later(&page->image);
+        destroy_target(&page->opening);
         free(page);
     }
 }
@@ -1097,6 +1115,17 @@ void pc_vk_hw_keep_recorded_colour(struct pc_vk_recorded_colour* page, int sx, i
     vk_end_rendering();
     vk_barrier();
     copy_image(&vk_hw.live.color, &page->image, sx, sy, dx, dy, w, h);
+    vk_barrier();
+}
+
+void pc_vk_hw_observed_colour(const struct pc_vk_recorded_colour* page, int capture,
+    int sx, int sy, int dx, int dy, int w, int h)
+{
+    const int scale = vk_hw.scale;
+    vk_end_rendering();
+    vk_barrier();
+    copy_image(&page->image, capture ? &vk_hw.copy : &vk_hw.replay.color,
+        sx * scale, sy * scale, dx * scale, dy * scale, w * scale, h * scale);
     vk_barrier();
 }
 
@@ -1151,6 +1180,27 @@ static void copy_target(const vk_target* src, const vk_target* dst, int x0, int 
     for (int i = 0; i < 6; i++)
         copy_image(from[i], to[i], x0, y0, x0, y0, x1 - x0, y1 - y0);
     vk_barrier();
+}
+
+int pc_vk_hw_keep_recorded_opening(struct pc_vk_recorded_colour* page)
+{
+    if (!page->opening.depth.image && !make_target_attachments(&page->opening)) {
+        destroy_target(&page->opening);
+        return 0;
+    }
+    vk_target opening = page->opening;
+    opening.color = page->image;
+    vk_end_rendering();
+    vk_barrier();
+    copy_target(&vk_hw.live, &opening, 0, 0, vk_hw.width, vk_hw.height);
+    return 1;
+}
+
+void pc_vk_hw_use_recorded_opening(const struct pc_vk_recorded_colour* page)
+{
+    vk_target opening = page->opening;
+    opening.color = page->image;
+    copy_target(&opening, &vk_hw.replay, 0, 0, vk_hw.width, vk_hw.height);
 }
 
 void pc_vk_hw_replay_copy(int x0, int y0, int x1, int y1)
@@ -1286,7 +1336,7 @@ int pc_vk_hw_capture(int replay, int x0, int y0, int x1, int y1)
 static VkDescriptorSetLayout vram_copy_set;
 static VkPipelineLayout vram_copy_layout;
 static VkPipeline vram_copy_pipeline;
-int pc_vk_hw_vram_from_target(int replay, int x0, int y0, int x1, int y1)
+static int vram_from_colour(const vk_image* source, int x0, int y0, int x1, int y1)
 {
     if (!vram_storage)
         return 0;
@@ -1318,7 +1368,7 @@ int pc_vk_hw_vram_from_target(int replay, int x0, int y0, int x1, int y1)
     vk_barrier(); /* the target's drawing so far */
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, vram_copy_pipeline);
     vk_descriptors d = { 0 };
-    vk_descriptors_image(&d, 0, target_of(replay ? VK_TOKEN_REPLAY : VK_TOKEN_LIVE)->color.view, vk.nearest);
+    vk_descriptors_image(&d, 0, source->view, vk.nearest);
     vk_descriptors_storage_image(&d, 1, vk_hw.vram.view);
     vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_COMPUTE, vram_copy_layout);
     int push[8] = { x0, y0, x1 - x0, y1 - y0, vk_hw.scale };
@@ -1326,6 +1376,15 @@ int pc_vk_hw_vram_from_target(int replay, int x0, int y0, int x1, int y1)
     vkCmdDispatch(cmd, (uint32_t)(x1 - x0 + 7) / 8, (uint32_t)(y1 - y0 + 7) / 8, 1);
     vk_barrier(); /* before the draws that sample it */
     return 1;
+}
+
+int pc_vk_hw_vram_from_target(int replay, int x0, int y0, int x1, int y1)
+{
+    return vram_from_colour(&target_of(replay ? VK_TOKEN_REPLAY : VK_TOKEN_LIVE)->color, x0, y0, x1, y1);
+}
+int pc_vk_hw_observed_sample(int x0, int y0, int x1, int y1)
+{
+    return vram_from_colour(&vk_hw.copy, x0, y0, x1, y1);
 }
 
 /* ---- MSAA (antialias.h): the multisampled twins ---- */

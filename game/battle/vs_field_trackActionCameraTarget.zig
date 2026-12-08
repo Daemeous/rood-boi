@@ -22,9 +22,9 @@ pub fn vs_field_trackActionCameraTarget(arg0: c_int) callconv(.c) void {
             if (ability.highlightedTargetPreviewIndex != 0xFF and ability.previewCount != 0) {
                 // unk298D is a u8 index that the C does not bound to the 23 entries.
                 const entry = psx.at(&ability.previews, ability.highlightedTargetPreviewIndex);
-                targetPos.vx = entry.unk0.vx;
-                targetPos.vy = entry.unk0.vy;
-                targetPos.vz = entry.unk0.vz;
+                targetPos.vx = entry.position.vx;
+                targetPos.vy = entry.position.vy;
+                targetPos.vz = entry.position.vz;
             }
             _ = c._stepTowardTarget(psx.cptr(c.SVECTOR, &targetPos), 0, 0x28);
         },

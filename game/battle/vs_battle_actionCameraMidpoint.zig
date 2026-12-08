@@ -24,7 +24,7 @@ pub fn vs_battle_actionCameraMidpoint(arg0: ?*v.SVECTOR) callconv(.c) void {
             sp18 = @as(*align(1) v.SVECTOR, @ptrCast(&temp_s0.targets[0].target)).*;
         }
     } else {
-        sp18 = temp_s0.unk844;
+        sp18 = temp_s0.focusPosition;
     }
 
     arg0.?.vx = psx.conv(i16, @as(c_int, sp10.vx) +% @divTrunc(@as(c_int, sp18.vx) -% @as(c_int, sp10.vx), 2));

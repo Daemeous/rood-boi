@@ -1,11 +1,12 @@
 /* Shared three-row textured ring effect. The overlay supplies its entry point and color
  * table. */
+#include "pc/src/fixed_angle.h"
+#include "pc/src/game_random.h"
 #include "common.h"
 #include "pc/src/gte_value.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "gpu.h"
-#include <rand.h>
 #include "pc/src/game/EFFECT/effectItem.h"
 #ifndef VS_RING_TYPES
 #define VS_RING_TYPES
@@ -124,11 +125,11 @@ int VS_RING_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         state->heightSpeed += scratch->accelerationMin.vy;
         state->height += scratch->forceMin.vy + state->heightSpeed;
         radius[2] = state->height + scratch->unkA8.vy;
-        column = rsin(scratch->unkE8.vx);
+        column = vs_core_mathSineQ12(scratch->unkE8.vx);
         height[2] = (radius[2] * column) >> 12;
         radius[1] = (radius[2] * fraction) >> 12;
         height[1] = (radius[1] * column) >> 12;
-        row = rcos(scratch->unkE8.vx);
+        row = vs_core_mathCosineQ12(scratch->unkE8.vx);
         radius[1] = ((radius[1] * row) >> 12) + radius[0];
         radius[2] = ((radius[2] * row) >> 12) + radius[0];
         do {
@@ -138,10 +139,10 @@ int VS_RING_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         row = state->angle;
         if (speed != maxSpeed) {
             if (maxSpeed < speed) {
-                speed = rand() % (scratch->speedRange[0] - scratch->speedRange[1] + 1)
+                speed = vs_main_nextRandom15() % (scratch->speedRange[0] - scratch->speedRange[1] + 1)
                       + scratch->speedRange[1];
             } else {
-                speed = rand() % (scratch->speedRange[1] - scratch->speedRange[0] + 1)
+                speed = vs_main_nextRandom15() % (scratch->speedRange[1] - scratch->speedRange[0] + 1)
                       + scratch->speedRange[0];
             }
         }
@@ -155,8 +156,8 @@ int VS_RING_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             angleA = baseAngleCopy + (scratch->unkC8.vx * column) / 8;
             angleB = -scratch->unkC8.vy / 2 + ((angle = scratch->unkC8.vy) * column) / 8;
             angle = angleA + angleB;
-            cosAngle = rcos(angle);
-            sinAngle = rsin(angle);
+            cosAngle = vs_core_mathCosineQ12(angle);
+            sinAngle = vs_core_mathSineQ12(angle);
             for (row = 0; row < 3; ++row) {
                 vertices[row][column].vx =
                     scratch->unk98.vx + ((radius[row] * cosAngle) >> 12);

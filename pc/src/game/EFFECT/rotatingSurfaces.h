@@ -1,11 +1,11 @@
 /* Animated five-row rotating surface with radial, height, and twist acceleration. */
+#include "pc/src/fixed_angle.h"
+#include "pc/src/game_random.h"
 #include "common.h"
 #include "pc/src/gte_value.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "gpu.h"
-#include <rand.h>
-#include <rand.h>
 #include "pc/src/game/EFFECT/effectItem.h"
 #ifndef VS_ROTATING_SURFACE_TYPES
 #define VS_ROTATING_SURFACE_TYPES
@@ -139,10 +139,10 @@ int VS_ROTATING_SURFACE_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         oldAngle = state->angle;
         if (scratch->speedRange[0] != scratch->speedRange[1]) {
             if (scratch->speedRange[1] < scratch->speedRange[0]) {
-                speed = rand() % (scratch->speedRange[0] - scratch->speedRange[1] + 1)
+                speed = vs_main_nextRandom15() % (scratch->speedRange[0] - scratch->speedRange[1] + 1)
                       + scratch->speedRange[1];
             } else {
-                speed = rand() % (scratch->speedRange[1] - scratch->speedRange[0] + 1)
+                speed = vs_main_nextRandom15() % (scratch->speedRange[1] - scratch->speedRange[0] + 1)
                       + scratch->speedRange[0];
             }
         } else {
@@ -157,10 +157,10 @@ int VS_ROTATING_SURFACE_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         for (row = 0; row < 5; ++row) {
             for (column = 0, quadrant = 0; column < 4; ++column, ++quadrant) {
                 vertices[row][quadrant].vx =
-                    (cosAngle = (radiusValue * rcos(baseAngle + column * 256)) >> 12);
+                    (cosAngle = (radiusValue * vs_core_mathCosineQ12(baseAngle + column * 256)) >> 12);
                 vertices[row][column + 12].vz = vertices[row][column + 8].vx =
                     -(vertices[row][column + 4].vz = cosAngle);
-                sinAngle = rsin(baseAngle + column * 256);
+                sinAngle = vs_core_mathSineQ12(baseAngle + column * 256);
                 sinAngle = (radiusValue * sinAngle) >> 12;
                 vertices[row][quadrant].vz = sinAngle;
                 vertices[row][column + 12].vx = sinAngle;

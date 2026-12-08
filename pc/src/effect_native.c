@@ -32,6 +32,7 @@
 #include "gte_value_core.h"
 #include "psx_types.h"
 #include "render.h"
+#include "photo_actor_pose.h"
 #include "view.h"
 #include <math.h>
 #include <stdint.h>
@@ -120,12 +121,13 @@ static struct {
 
 extern int pc_vertex_snap;
 extern int pc_actor_drawn_fraction(const void* object, float out[3]) __attribute__((weak)); /* actor_prepare.c */
-extern void pc_room_native_shadow_candidate(render_mesh mesh, const render_transform* transform, int actor);
+extern void pc_room_native_shadow_candidate(render_mesh mesh, const render_transform* transform, int actor,
+    const photo_bone_pose pose[2]);
 extern int pc_dev_actor_of(const void* object) __attribute__((weak));
 
 unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, const unsigned char* faces,
     const unsigned short* buckets, int count, unsigned* start, unsigned* ot, const unsigned* disc,
-    const unsigned* disc_faces)
+    const unsigned* disc_faces, const photo_bone_pose pose[2])
 {
     unsigned* end = start;
     D_800E9A68 = disc;
@@ -141,7 +143,7 @@ unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, con
             float fraction[3];
             if (!pc_vertex_snap && pc_actor_drawn_fraction && pc_actor_drawn_fraction(actor, fraction))
                 now.translation[0] += fraction[0], now.translation[2] += fraction[2];
-            pc_room_native_shadow_candidate(mesh, &now, pc_dev_actor_of ? pc_dev_actor_of(actor) : -1);
+            pc_room_native_shadow_candidate(mesh, &now, pc_dev_actor_of ? pc_dev_actor_of(actor) : -1, pose);
         }
         if (mesh && count > 0) {
             render_rules rules;

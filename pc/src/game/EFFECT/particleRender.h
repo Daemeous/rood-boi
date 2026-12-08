@@ -1,4 +1,6 @@
 /* Shared segmented particle ribbon renderer. */
+#include "pc/src/fixed_angle.h"
+#include "pc/src/game_random.h"
 #include "pc/src/gte_value.h"
 #include "gpu.h"
 #include "pc/src/game/EFFECT/effectItem.h"
@@ -87,7 +89,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
              * particle on it holds the previous one's, which can be 0
              * (Thunderwave, PLG140). The PS1's div does not trap on 0: the
              * remainder is the dividend. */
-            int jitter = rand();
+            int jitter = vs_main_nextRandom15();
             if (width != 0)
                 jitter %= width;
             curveSamples[segment] = segment * 0x600 + jitter - width / 2;
@@ -110,16 +112,16 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
 
         for (segment = 0; segment < 8; ++segment) {
             DVECTOR* p = &screenPoints[segment];
-            angles[segment] = ratan2(p[1].vy - p[0].vy, p[1].vx - p[0].vx);
+            angles[segment] = vs_core_mathAtan2Angle(p[1].vy - p[0].vy, p[1].vx - p[0].vx);
             angles[segment] -= 0x400;
         }
 
         width = arg1->accelerationMin.vx / 2;
         screenStart = screenPoints;
         if (arg1->accelerationMin.vy)
-            width += (rand() % arg1->accelerationMin.vy) / 2;
-        offsetX = (rcos(angles[0]) * width) >> 0xC;
-        offsetY = (rsin(angles[0]) * width) >> 0xC;
+            width += (vs_main_nextRandom15() % arg1->accelerationMin.vy) / 2;
+        offsetX = (vs_core_mathCosineQ12(angles[0]) * width) >> 0xC;
+        offsetY = (vs_core_mathSineQ12(angles[0]) * width) >> 0xC;
         quad.x[0] = screenStart[0].vx + offsetX;
         quad.y[0] = screenStart[0].vy + offsetY;
         quad.x[2] = screenStart[0].vx - offsetX;
@@ -133,10 +135,10 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
         for (segment = 0; segment < 7; ++segment) {
             width = arg1->accelerationMin.vx / 2;
             if (arg1->accelerationMin.vy)
-                width += (rand() % arg1->accelerationMin.vy) / 2;
+                width += (vs_main_nextRandom15() % arg1->accelerationMin.vy) / 2;
             angleOrDepth = (angles[segment] + angles[segment + 1]) / 2;
-            offsetX = (rcos(angleOrDepth) * width) >> 0xC;
-            offsetY = (rsin(angleOrDepth) * width) >> 0xC;
+            offsetX = (vs_core_mathCosineQ12(angleOrDepth) * width) >> 0xC;
+            offsetY = (vs_core_mathSineQ12(angleOrDepth) * width) >> 0xC;
             point = &screenStart[segment];
             quad.x[1] = point[1].vx + offsetX;
             quad.y[1] = point[1].vy + offsetY;
@@ -184,9 +186,9 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
 
         width = arg1->accelerationMin.vx / 2;
         if (arg1->accelerationMin.vy)
-            width += (rand() % arg1->accelerationMin.vy) / 2;
-        offsetX = (rcos(angles[segment]) * width) >> 0xC;
-        offsetY = (rsin(angles[segment]) * width) >> 0xC;
+            width += (vs_main_nextRandom15() % arg1->accelerationMin.vy) / 2;
+        offsetX = (vs_core_mathCosineQ12(angles[segment]) * width) >> 0xC;
+        offsetY = (vs_core_mathSineQ12(angles[segment]) * width) >> 0xC;
         quad.x[1] = ((u_short*)screenStart)[segment * 2 + 2] + offsetX;
         quad.y[1] = ((u_short*)screenStart)[segment * 2 + 3] + offsetY;
         quad.x[3] = ((u_short*)screenStart)[segment * 2 + 2] - offsetX;

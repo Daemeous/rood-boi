@@ -1084,8 +1084,6 @@ static void run_game_on_low_stack(void)
 /* Guest memory at its PS1 addresses (RAM, scratchpad, the I/O page); NULL
  * when a range is taken. */
 /* The port arena's place, for game/common/port_arena.zig (the one definition is psx_types.h's). */
-const uintptr_t rood_arena_base = ROOD_ARENA_BASE;
-const unsigned rood_arena_size = ROOD_ARENA_SIZE;
 const uintptr_t rood_port_base = ROOD_PORT_BASE;
 const unsigned rood_port_size = ROOD_PORT_SIZE;
 

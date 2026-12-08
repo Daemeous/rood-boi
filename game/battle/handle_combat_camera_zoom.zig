@@ -27,13 +27,13 @@ fn castWhenSettled() void {
 }
 
 /// orig: _handleCombatCameraZoom (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// While the camera aims (delta mode 1 or 3), by the zoom kind vs_battle_actionState->unk2C0E: 0 steps toward the target, 1
+/// While the camera aims (delta mode 1 or 3), by the zoom kind vs_battle_actionState->cameraZoomState: 0 steps toward the target, 1
 /// widens the projection to 0x300 and pulls the distance in to 0x600, 2 pushes the distance out to 0x900, each then
 /// stepping (vs_battle_stepCameraTowardActionMidpoint first); the cast starts once the camera has settled. Any other kind starts it as soon as
 /// the camera does not turn.
 pub fn handleCombatCameraZoom() callconv(.c) void {
     if (!aiming()) return;
-    const zoom = v.g.vs_battle_actionState().*.?.unk2C0E;
+    const zoom = v.g.vs_battle_actionState().*.?.cameraZoomState;
     if (zoom == 0) {
         c.vs_battle_stepCameraTowardActionMidpoint(1);
         castWhenSettled();

@@ -14,6 +14,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/30DB0.h"
 #include "pc/src/psx_types.h"
 #include "pc/src/gte_value.h"
+#include "pc/src/photo_actor_pose.h"
 #include "pc/src/native_model/native_model_formats.h"
 
 /* The actor record's first member: the body (position, facing, model, tint). */
@@ -66,6 +67,33 @@ void func_800B4B14(void*);
 void vs_render_drawModelGouraudPolygonsWithOverrides(void*, void*, void*, void*);
 void func_8008C458(int, int, void*, void*);
 int vs_gte_rsqrt(int);
+
+extern int pc_hw_active;
+void pc_photo_actor_view(int eye[3], int angles[3])
+{
+    eye[0] = vs_view.camera.position.vx / ONE;
+    eye[1] = vs_view.camera.position.vy / ONE;
+    eye[2] = vs_view.camera.position.vz / ONE;
+    angles[0] = vs_view.camera.angles.vx;
+    angles[1] = vs_view.camera.angles.vy;
+    angles[2] = vs_view.camera.angles.vz;
+}
+
+static void photo_bone_capture(photo_bone_pose* pose, const MATRIX* local, const SVECTOR* offset,
+    int translation_parent, int rotation_parent)
+{
+    memcpy(pose->rotation, local->m, sizeof pose->rotation);
+    pose->translation[0] = offset->vx;
+    pose->translation[1] = offset->vy;
+    pose->translation[2] = offset->vz;
+    pose->translation_parent = translation_parent;
+    pose->rotation_parent = rotation_parent;
+    for (int axis = 0; axis < 3; ++axis) {
+        pose->scale[0][axis] = 4096;
+        pose->scale[1][axis] = 4096;
+        pose->draw_scale[axis] = 4096;
+    }
+}
 
 static inline void vs_actors_applyLockedBoneTransform(void* actorData, MATRIX* parent, int bone, int saved)
 {
@@ -333,6 +361,10 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     vs_gte_view view;
     vs_gte_result transformed;
 
+    photo_bone_pose photo_bones[42] = {0};
+    int photo_count = draw->geometry.boneCount;
+    int capture_photo = pc_hw_active && photo_count > 0 && photo_count <= 42;
+
     scratch->model = appearance->instance.model;
     view = vs_gte_view_of(parent, VS_GTE_NO_SCREEN);
     scratch->translation = scratch->offset;
@@ -375,6 +407,8 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     scratch->rotation.vz &= 0xFFF;
     scratch->rotation.pad = 0;
     vs_core_mathBuildEulerRotationMatrixQuadrant(&scratch->rotation, &scratch->matrix);
+    if (capture_photo)
+        photo_bone_capture(&photo_bones[0], &scratch->matrix, &scratch->translation, PHOTO_POSE_VIEW, PHOTO_POSE_VIEW);
     vs_core_mathPremultiplyRotationMatrix(parent, &scratch->matrix);
 
     if (!draw->isAttached) {
@@ -389,6 +423,13 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         scratch->scale.vz = appearance->instance.scaleX;
         vs_core_mathScaleMatrixColumns(&scratch->matrix, &scratch->scale);
     }
+    if (capture_photo) {
+        for (int axis = 0; axis < 3; ++axis)
+            photo_bones[0].scale[0][axis] = draw->isAttached ? 4096 : appearance->scale;
+        photo_bones[0].scale[1][0] = appearance->instance.scaleY;
+        photo_bones[0].scale[1][1] = appearance->instance.scaleZ;
+        photo_bones[0].scale[1][2] = appearance->instance.scaleX;
+    }
     *vs_actors_skeletonPose = scratch->matrix;
 
     D_800F2458.boneScales[0].vx = scratch->scale.vx = actor->blendPose.scaleKeys[0].vx;
@@ -400,6 +441,11 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         scratch->scale.vz <<= 6;
         vs_core_mathScaleMatrixColumns(&scratch->matrix, &scratch->scale);
     }
+    if (capture_photo) {
+        photo_bones[0].draw_scale[0] = actor->blendPose.scaleKeys[0].vx * 64;
+        photo_bones[0].draw_scale[1] = actor->blendPose.scaleKeys[0].vy * 64;
+        photo_bones[0].draw_scale[2] = actor->blendPose.scaleKeys[0].vz * 64;
+    }
     actor->bones[0] = scratch->matrix;
     scratch->translation.vx = scratch->translation.vy = 0;
 
@@ -408,6 +454,9 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         value = armatures[i].poseLockSlot;
         if (value != 0) {
             vs_actors_applyLockedBoneTransform(actor, parent, i, value);
+            if (capture_photo)
+                photo_bone_capture(&photo_bones[i], &appearance->lockedBoneMatrices[value - 1],
+                    &scratch->translation, PHOTO_POSE_VIEW, PHOTO_POSE_VIEW);
         } else {
             parentBone = armatures[i].parentIndex;
             scratch->parent = &actor->bones[parentBone];
@@ -422,6 +471,13 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
             scratch->rotation.vz = actor->blendPose.turns[i].vz >> 1;
             value = armatures[i].auxiliaryTag;
 
+            if (capture_photo && value >= 7) {
+                photo_bones[i].view_tag = value;
+                photo_bones[i].pitch = scratch->rotation.vx;
+                photo_bones[i].pivot[0] = scratch->offset.vx;
+                photo_bones[i].pivot[1] = scratch->offset.vy;
+                photo_bones[i].pivot[2] = scratch->offset.vz;
+            }
             switch (value) {
             case 0:
                 break;
@@ -495,6 +551,14 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
             scratch->rotation.pad = 0;
             if (value >= 7) {
                 vs_core_mathRotationYXZ(&scratch->rotation, &scratch->matrix);
+                if (capture_photo) {
+                    photo_bone_capture(&photo_bones[i], &scratch->matrix, &scratch->translation, parentBone, PHOTO_POSE_VIEW);
+                    for (int axis = 0; axis < 3; ++axis)
+                        photo_bones[i].scale[0][axis] = appearance->scale;
+                    photo_bones[i].scale[1][0] = appearance->instance.scaleY;
+                    photo_bones[i].scale[1][1] = appearance->instance.scaleZ;
+                    photo_bones[i].scale[1][2] = appearance->instance.scaleX;
+                }
                 vs_core_mathPremultiplyRotationMatrix(parent, &scratch->matrix);
                 scratch->scale.vx = appearance->scale;
                 scratch->scale.vy = appearance->scale;
@@ -506,6 +570,8 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                 vs_core_mathScaleMatrixColumns(&scratch->matrix, &scratch->scale);
             } else {
                 vs_core_mathBuildEulerRotationMatrixQuadrant(&scratch->rotation, &scratch->matrix);
+                if (capture_photo)
+                    photo_bone_capture(&photo_bones[i], &scratch->matrix, &scratch->translation, parentBone, parentBone);
                 vs_core_mathPremultiplyRotationMatrix(&D_800F2458.boneMatrices[parentBone], &scratch->matrix);
             }
 
@@ -532,6 +598,11 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                 D_800F2458.boneScales[i].vy = scratch->scale.vy;
                 D_800F2458.boneScales[i].vz = scratch->scale.vz;
             }
+            if (capture_photo) {
+                photo_bones[i].draw_scale[0] = scratch->scale.vx * 64;
+                photo_bones[i].draw_scale[1] = scratch->scale.vy * 64;
+                photo_bones[i].draw_scale[2] = scratch->scale.vz * 64;
+            }
             *(D_800F2458.boneMatrices + i) = scratch->matrix;
             if (scratch->scale.vx != 64 || scratch->scale.vy != 64
                 || scratch->scale.vz != 64) {
@@ -544,6 +615,8 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         }
     }
 
+    if (capture_photo)
+        pc_photo_actor_pose(actor->bones, parent, photo_bones, photo_count);
     if (!draw->isVisible) {
         return;
     }

@@ -90,12 +90,12 @@ pub fn vs_battle_advanceBattleAbilitySequence() callconv(.c) void {
         state().unk8.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(stats(state().unk8.targets[0].target.targetActor), "unk36"));
         state().unk8.targetCount = 1;
         _ = c.vs_actors_actorPlacement(saved.target.targetActor, &position);
-        state().unk8.unk844.vx = position.location.position.vx;
-        state().unk8.unk844.vz = position.location.position.vz;
-        state().unk8.unk844.vy = position.location.position.vy;
+        state().unk8.focusPosition.vx = position.location.position.vx;
+        state().unk8.focusPosition.vz = position.location.position.vz;
+        state().unk8.focusPosition.vy = position.location.position.vy;
         state().unk0 +%= 1;
         action = &state().queue[state().unk0 & 3];
-        state().unk2C07 = 1;
+        state().defenseContinued = 1;
         c.vs_battle_resolveActionTargets(psx.at(&v.g.vs_main_settings().mappedDefenseAbilities, @as(c_int, state().chainAbilitySlot) - 1).*,
             @ptrCast(action), @ptrCast(&state().unk8), 1);
         countKill();

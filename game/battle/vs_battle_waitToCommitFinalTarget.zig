@@ -7,7 +7,7 @@ const c = @import("c_146C");
 /// orig: vs_battle_waitToCommitFinalTarget (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Counts down the action wait, then runs the finish of the action (or the battle end) once the wait ends.
 pub fn vs_battle_waitToCommitFinalTarget() callconv(.c) void {
-    if (v.g.vs_battle_actionState().*.?.unk2984 != 0) {
+    if (v.g.vs_battle_actionState().*.?.isPlayerAction != 0) {
         if (v.g.vs_battle_actionState().*.?.unk8.primaryTarget.target.targetActor != 0) {
             v.g.vs_battle_actionState().*.?.actionSelectionWaitFrames +%= 1;
             if (@as(c_int, v.g.vs_battle_actionState().*.?.actionSelectionWaitFrames) >= 0x1F) {

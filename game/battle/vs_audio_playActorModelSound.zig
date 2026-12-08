@@ -46,7 +46,7 @@ pub fn vs_audio_playActorModelSound(arg0: ?*v.vs_actors_ModelInstance, arg1: c_i
     if (kind == 8) {
         _ = c.func_8006CD60(@ptrCast(akao), sp0, sp1);
     } else if (kind == 4) {
-        c.vs_audio_playBankSfx(0x7E, akao, psx.conv(c_uint, @rem(c.rand(), 4) +% 4), sp0, sp1);
+        c.vs_audio_playBankSfx(0x7E, akao, psx.conv(c_uint, @rem(common.nextRandom15(), 4) +% 4), sp0, sp1);
     } else {
         c.vs_audio_playBankSfx(0x180, akao, psx.conv(c_uint, kind), sp0, sp1);
     }

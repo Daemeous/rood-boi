@@ -4,6 +4,8 @@ const psx = common.psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
+const SegmentTable = @import("vs_effects_segmentedEffectCurveDuration.zig").SegmentTable;
+
 /// orig: vs_effects_tickVibrationTrack (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// At the command's frame: plays block 11's sound (vs_input_startVibrationPattern) when its target condition holds (0: always; 1, 2: the unk0 / unk18 target is actor 0; 3: any of the P-file's sound targets is), then the next command; else 1.
 pub fn vs_effects_tickVibrationTrack(actor_arg: ?*v.vs_effects_EffectInstance, event_arg: ?*v.func_800D5780_t) callconv(.c) c_int {
@@ -38,10 +40,10 @@ pub fn vs_effects_tickVibrationTrack(actor_arg: ?*v.vs_effects_EffectInstance, e
         else => unreachable, // a u16 >> 14 is 0..3
     }
     if (play) {
-        const sound: [*]u8 = @ptrCast(psx.get(v.g.vs_effects_package().*.?.block11Data).?);
-        const offsets: [*]align(1) i16 = @ptrCast(sound + 4);
-        const offset: isize = offsets[(psx.at(data, event.keyIndex).* >> 9) & 31];
-        _ = c.vs_input_startVibrationPattern(@ptrFromInt(@intFromPtr(sound) +% @as(usize, @bitCast(offset))), 255, 1);
+        const sound: *align(1) const SegmentTable = @ptrCast(psx.get(v.g.vs_effects_package().*.?.block11Data).?);
+        const offset = psx.at(&sound.segmentOffsets, (psx.at(data, event.keyIndex).* >> 9) & 31).*;
+        const bytes: [*]const u8 = @ptrCast(sound);
+        _ = c.vs_input_startVibrationPattern(@constCast(psx.at(bytes, offset)), 255, 1);
     }
     result = c.vs_effects_advanceTimelineKey(@ptrCast(event));
     return result;

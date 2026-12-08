@@ -259,12 +259,12 @@ void pc_classic_site_items(int* first, int* end);
  * after: draw_items.h pc_frame_site). A site draws as either, or both: whichever its game code emits. */
 #define PC_CLASSIC(kind, record, x, y, statement) \
     do { \
-        void* pc_classic_first = vs_scratch.unk0; \
+        void* pc_classic_first = vs_scratch_menu()->primitiveCursor; \
         int pc_classic_items = pc_frame_count(); \
         statement; \
         if (pc_classic_site) { \
             pc_frame_site(pc_classic_items, pc_frame_count()); \
-            pc_classic_site(kind, record, x, y, pc_classic_first, vs_scratch.unk0); \
+            pc_classic_site(kind, record, x, y, pc_classic_first, vs_scratch_menu()->primitiveCursor); \
         } \
     } while (0)
 /* PC_CLASSIC_EDGE: PC_CLASSIC for a menu piece that holds a screen edge in 4:3 (menu_edges, pc/src/menu_edges.h: PC_MENU_EDGE_LEFT /

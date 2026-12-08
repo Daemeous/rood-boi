@@ -19,7 +19,7 @@ fn link(k: c_int) *v.vs_battle_ActionRequest {
 }
 
 /// orig: vs_battle_finishActionSequence (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// While D_800F19EC is 1 or 3, eases the projection distance to 512 (by 64) and the camera distance to unk2C0C (by
+/// While D_800F19EC is 1 or 3, eases the projection distance to 512 (by 64) and the camera distance to preferredCameraDistance (by
 /// 192). Once both are there (D_800F19D8 too) and the look-at has arrived, and no hit actor of any chain link is
 /// still busy (vs_actors_isActorActionAnimationBusy), plays every hit's reaction and every link user's own (vs_battle_resolveActorDefeat), then, unless
 /// in battle state 3, ends the action (func_80073898 when vs_event_evaluateRoomEventTriggers(0xC) answers 1, else vs_items_openPendingEnemyLoot).
@@ -43,19 +43,19 @@ pub fn vs_battle_finishActionSequence() callconv(.c) void {
             }
             gte.setProjectionDistance(projection.*);
         }
-        if (camera.distance < state().unk2C0C) {
+        if (camera.distance < state().preferredCameraDistance) {
             camera.distance +%= 192;
-            if (camera.distance > state().unk2C0C) {
-                camera.distance = state().unk2C0C;
+            if (camera.distance > state().preferredCameraDistance) {
+                camera.distance = state().preferredCameraDistance;
             }
-        } else if (camera.distance > state().unk2C0C) {
+        } else if (camera.distance > state().preferredCameraDistance) {
             camera.distance -%= 192;
-            if (camera.distance < state().unk2C0C) {
-                camera.distance = state().unk2C0C;
+            if (camera.distance < state().preferredCameraDistance) {
+                camera.distance = state().preferredCameraDistance;
             }
         }
     }
-    if (projection.* == 0x200 and camera.distance == state().unk2C0C and c._isLookAtAtDestination() != 0) {
+    if (projection.* == 0x200 and camera.distance == state().preferredCameraDistance and c._isLookAtAtDestination() != 0) {
         var idle = true;
         var k: c_int = 0;
         // unk4C has 30 entries; the hit count unk4A is not bounded by the C.

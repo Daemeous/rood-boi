@@ -4,6 +4,33 @@ const psx = common.psx;
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
 const shp_file = @import("shp_file.zig");
+const actor_extent = @import("actor_extent.zig");
+const TileTarget = @import("tile_target.zig").TileTarget;
+
+const Tint = extern struct {
+    red: u8,
+    green: u8,
+    blue: u8,
+    step: u8,
+};
+
+const Fade = extern struct {
+    blue: u8,
+    green: u8,
+    red: u8,
+    reserved: u8,
+};
+
+const Joint = extern struct {
+    armatureValue: u16,
+    reserved: u16,
+};
+
+fn copyPlacement(actor: *v.vs_actors_ModelInstance, placement: *const v.vs_battle_objectData_flags) void {
+    const source: *align(1) const TileTarget = @ptrCast(placement);
+    const destination: *align(1) TileTarget = @ptrCast(&actor.currentTileX);
+    destination.* = source.*;
+}
 
 /// The C calls memcpy and memset without a prototype: an int size goes as its 32 bits, zero-extended.
 const Memcpy = *const fn (?*anyopaque, ?*const anyopaque, usize) callconv(.c) ?*anyopaque;
@@ -79,8 +106,7 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
             if (modelId == 0x7F) {
                 a.unk6E6 = psx.conv(u16, modelId);
                 a.unk0.slot = psx.conv(u8, object.index);
-                psx.fieldAt(u16, &a.unk640, 0).* = 0x40;
-                psx.fieldAt(u16, &a.unk640, 2).* = 10000;
+                actor_extent.of(a).* = .{ .radius = 0x40, .height = 10000 };
                 reset(a.unk0.slot);
                 psx.setBits(&a.unk0, "skip", 0);
                 c.vs_actors_placeActorInRoom(a.unk0.slot, @ptrCast(&object.placement), 0, 1);
@@ -110,17 +136,23 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
                 psx.at(textures, at).refCount +%= 1;
             }
         }
-        psx.fieldAt(v.vs_battle_objectData_flags, &actor.unk0.currentTileX, 0).* = object.placement;
+        copyPlacement(&actor.unk0, &object.placement);
         clutCount.* = if (flagWord(actor) & 0x08000000 != 0) 0xA0 else 0x10;
         stage = .setup_palettes;
     }
 
     if (stage == .parse) {
         const f = shp_file.decode(data);
-        psx.fieldAt(v.vs_battle_objectData_flags, &actor.unk0.currentTileX, 0).* = object.placement;
+        copyPlacement(&actor.unk0, &object.placement);
         psx.setBits(&actor.unk0, "skip", 1);
-        psx.fieldAt(c_int, &actor.unk0.nBones, 0).* = f.n_bones;
-        psx.fieldAt(c_int, &actor.unk0.nQuads, 0).* = f.n_quads;
+        const boneCounts: u32 = @bitCast(f.n_bones);
+        const polygonCounts: u32 = @bitCast(f.n_quads);
+        const instance = &actor.unk0;
+        instance.nBones = @truncate(boneCounts);
+        instance.nVertexGroups = @truncate(boneCounts >> 8);
+        instance.nTriangles = @truncate(boneCounts >> 16);
+        instance.nQuads = @truncate(polygonCounts);
+        instance.nOther = @truncate(polygonCounts >> 16);
         c.vs_main_memcpy(&actor.texMapOverlays, @constCast(f.overlays), 0xE8);
         const model: ?*v.vs_actors_ShpModel = @ptrCast(@alignCast(c.vs_main_allocHeap(psx.conv(c_uint, f.model_size))));
         _ = memcpy(model, f.model, @as(u32, @bitCast(f.model_size)));
@@ -218,7 +250,8 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
 
     if (stage == .fix_uvs) {
         const header = psx.get(actor.unk0.model).?;
-        const prim: [*]u8 = @ptrFromInt(@intFromPtr(header) +% header.polyOffset);
+        const modelBytes: [*]u8 = @ptrCast(header);
+        const prim: [*]u8 = @ptrCast(psx.at(modelBytes, header.polyOffset));
         const slot_index: c_int = actor.unk5BB;
         if (c.pc_table_index_ok("actor texture slots", slot_index, 24, "actor texture slot", @intCast(slot_index), 0) == 0) return -2;
         var place: c.pc_nm_texture_slot = undefined;
@@ -281,19 +314,23 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
     psx.setBits(&actor.unk0, "unkC_4", 0);
     psx.setBits(actor, "unk5AC_11", 0);
     psx.setBits(&actor.unk0, "unk9_7", 1);
-    psx.fieldAt(c_int, &actor.unk6F0, 0).* = 0;
+    const fade: *Fade = @ptrCast(&actor.unk6F0);
+    fade.* = .{ .blue = 0, .green = 0, .red = 0, .reserved = 0 };
     psx.setBits(actor, "unk648_0", 800);
     actor.unk0.unk54 = 0x808080;
-    psx.fieldAt(c_int, &actor.unk0.tint, 0).* = 0x404040;
+    const tint: *Tint = @ptrCast(&actor.unk0.tint);
+    tint.* = .{ .red = 0x40, .green = 0x40, .blue = 0x40, .step = 0 };
     actor.unk183C = psx.conv(i16, v.g.D_800F4438().vx);
 
     var i: c_int = 0;
     while (i < actor.unk0.nBones) : (i += 1) {
         const armature = psx.at(&psx.get(actor.unk0.model).?.armatures, i);
         if (armature.unk8 >= 3 and armature.unk8 < 7) {
-            const joint = psx.fieldAt([2]u16, &actor.unk1880, (@as(isize, armature.unk8) - 3) * 4);
-            joint[1] = 0;
-            joint[0] = psx.fieldAt(u16, &armature.unkA, 0).*;
+            const joints: *align(1) [4]Joint = @ptrCast(&actor.unk1880);
+            joints[armature.unk8 - 3] = .{
+                .armatureValue = @as(u16, armature.unkA) | (@as(u16, armature.unkB) << 8),
+                .reserved = 0,
+            };
         }
     }
     i = 0;

@@ -1,4 +1,5 @@
 /* Animated nine-by-nine textured effect grid. */
+#include "pc/src/fixed_angle.h"
 #include "common.h"
 #include "pc/src/gte_value.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
@@ -136,9 +137,9 @@ int VS_GRID_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             zPhase += scratch->speedRange[1];
             for (column = 0; column < 9; ++column) {
                 vertices[row][column].vx =
-                    x[column] + ((rsin(angleX) * scratch->unkE8.vx) >> 12);
+                    x[column] + ((vs_core_mathSineQ12(angleX) * scratch->unkE8.vx) >> 12);
                 vertices[row][column].vz =
-                    z[row] + ((rcos(angleZ) * scratch->unkE8.vy) >> 12);
+                    z[row] + ((vs_core_mathCosineQ12(angleZ) * scratch->unkE8.vy) >> 12);
                 vertices[row][column].vy = scratch->unk98.vy;
                 angleX += scratch->unkC8.vx;
                 angleZ += scratch->unkC8.vy;

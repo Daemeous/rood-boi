@@ -8,6 +8,9 @@ const pad = @import("common").pad;
 const v = @import("views_49268");
 const c = @import("c_49268");
 
+const PhotoPose = *const fn (*const anyopaque, *const anyopaque, *const anyopaque, ?*const anyopaque,
+    *const v.SVECTOR, *const v.VECTOR, *const v.VECTOR) callconv(.c) void;
+
 // gte_stlvnl: the translation vector stored to three words.
 fn stlvnl(t: *[3]i32, mac: *const [3]i32) void {
     t.* = mac.*;
@@ -20,6 +23,9 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
     const cam = camera.?;
     const scratch: *v.weaponTransformScratch = pad.xform(v.weaponTransformScratch);
     var holderRotation: v.MATRIX = undefined;
+    var photo_rotation: v.MATRIX = undefined;
+    var photo_post: ?*const v.MATRIX = null;
+    var photo_scale: v.VECTOR = .{ .vx = 4096, .vy = 4096, .vz = 4096, .pad = 0 };
     var anchors: [2]v.SVECTOR = undefined;
 
     psx.put(&scratch.model, psx.get(obj.unk68));
@@ -59,10 +65,13 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
                 scratch.rotation.vz = psx.conv(i16, obj.unk28);
                 stlvnl(&scratch.matrix.t, &mac);
                 _ = native_math.vs_core_mathRotationYXZ(@ptrCast(&scratch.rotation), @ptrCast(&scratch.matrix));
+                photo_rotation = scratch.matrix;
+                const post: *v.MATRIX = @ptrCast(&obj.unk6C[4]);
+                photo_post = post;
                 c.vs_core_mathPremultiplyRotationMatrix(psx.cptr(c.MATRIX, cam), psx.cptr(c.MATRIX, &scratch.matrix));
                 _ = native_math.vs_core_mathMultiplyRotationIntoLeft(
                     psx.cptr(native_math.MATRIX, &scratch.matrix),
-                    psx.cptr(native_math.MATRIX, @as(*v.MATRIX, @ptrCast(&obj.unk6C[4]))),
+                    psx.cptr(native_math.MATRIX, post),
                 );
                 break :composed;
             }
@@ -81,15 +90,18 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
             @as(*align(1) c_int, @ptrCast(&scratch.rotation.vz)).* &= 0xFFF;
             c.vs_core_mathBuildEulerRotationMatrixQuadrant(psx.cptr(c.SVECTOR, &scratch.rotation), psx.cptr(c.MATRIX, &scratch.matrix));
         }
+        photo_rotation = scratch.matrix;
         c.vs_core_mathPremultiplyRotationMatrix(psx.cptr(c.MATRIX, cam), psx.cptr(c.MATRIX, &scratch.matrix));
     }
 
+    const view_scale: *v.VECTOR = @ptrCast(&v.g.vs_actors_skeletonPose()[63]);
+    const placed_matrix: *v.MATRIX = @ptrCast(&obj.unk6C[0]);
     c.vs_core_mathScaleMatrixColumns(
         psx.cptr(c.MATRIX, &scratch.matrix),
-        psx.cptr(c.VECTOR, @as(*v.VECTOR, @ptrCast(&v.g.vs_actors_skeletonPose()[63]))),
+        psx.cptr(c.VECTOR, view_scale),
     );
     v.g.vs_actors_skeletonPose()[0] = scratch.matrix;
-    @as(*v.MATRIX, @ptrCast(&obj.unk6C[0])).* = scratch.matrix;
+    placed_matrix.* = scratch.matrix;
     if (obj.unk2C != 0x40 or obj.unk2E != 0x40 or obj.unk30 != 64) {
         scratch.scale.vx = obj.unk2C;
         scratch.scale.vy = obj.unk2E;
@@ -97,16 +109,20 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
         scratch.scale.vx <<= 6;
         scratch.scale.vy <<= 6;
         scratch.scale.vz <<= 6;
+        photo_scale = scratch.scale;
         c.vs_core_mathScaleMatrixColumns(psx.cptr(c.MATRIX, &scratch.matrix), psx.cptr(c.VECTOR, &scratch.scale));
         v.g.vs_actors_skeletonPose()[0] = scratch.matrix;
-        @as(*v.MATRIX, @ptrCast(&obj.unk6C[0])).* = scratch.matrix;
+        placed_matrix.* = scratch.matrix;
     }
     v.g.D_800F3C78().* = scratch.matrix;
     @as(*v.MATRIX, @ptrCast(&obj.unk6C[1])).* = scratch.matrix;
     if ((psx.bitsAt(c_int, &obj._bits_unk8_0, 0).* & 2) != 0) {
+        if (psx.weak(PhotoPose, "pc_photo_gimmick_pose")) |capture| {
+            capture(placed_matrix, cam, &photo_rotation, photo_post, &scratch.translation, view_scale, &photo_scale);
+        }
         if (c.vs_render_projectModelVertices(
             obj,
-            psx.cptr(c.MATRIX, @as(*v.MATRIX, @ptrCast(&obj.unk6C[0]))),
+            psx.cptr(c.MATRIX, placed_matrix),
             (-%v.g.vs_main_nearClip().*) << 2,
             psx.get(obj.unk68),
         ) != 0) {

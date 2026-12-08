@@ -70,8 +70,8 @@ endlabel DpqColor
 
 glabel InvSquareRoot
     mtc2    $a0, $30
-    lui     $v0, %hi(D_80040D98)
-    addiu   $v0, $v0, %lo(D_80040D98)
+    lui     $v0, %hi(vs_core_mathReciprocalSqrtTable)
+    addiu   $v0, $v0, %lo(vs_core_mathReciprocalSqrtTable)
     mfc2    $t2, $31
     addi    $t1, $zero, 0x1F
     srl     $t0, $t2, 5
@@ -141,8 +141,8 @@ glabel vs_core_mathNormalizeVector
     mtc2    $t0, $9
     mtc2    $t1, $10
     mtc2    $t2, $11
-    lui     $t7, %hi(D_80040D98)
-    addiu   $t7, $t7, %lo(D_80040D98)
+    lui     $t7, %hi(vs_core_mathReciprocalSqrtTable)
+    addiu   $t7, $t7, %lo(vs_core_mathReciprocalSqrtTable)
     sqr     0
     mfc2    $t3, $25
     mfc2    $t4, $26
@@ -184,8 +184,8 @@ endlabel vs_core_mathNormalizeVector
 
 glabel vs_gte_rsqrt
     mtc2    $a0, $30
-    lui     $v0, %hi(D_80040C18)
-    addiu   $v0, $v0, %lo(D_80040C18)
+    lui     $v0, %hi(vs_core_mathSqrtTable)
+    addiu   $v0, $v0, %lo(vs_core_mathSqrtTable)
     mfc2    $t2, $31
     addi    $t1, $zero, 0x1F
     srl     $t0, $t2, 5
@@ -213,8 +213,8 @@ endlabel vs_gte_rsqrt
 
 glabel SquareRoot12
     mtc2    $a0, $30
-    lui     $v0, %hi(D_80040C18)
-    addiu   $v0, $v0, %lo(D_80040C18)
+    lui     $v0, %hi(vs_core_mathSqrtTable)
+    addiu   $v0, $v0, %lo(vs_core_mathSqrtTable)
     mfc2    $t2, $31
     addiu   $t1, $zero, 0x13
     srl     $t0, $t2, 5

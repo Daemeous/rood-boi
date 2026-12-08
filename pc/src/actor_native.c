@@ -47,6 +47,7 @@
 #include <string.h>
 
 #include "photo_projection.h"
+#include "photo_actor_pose.h"
 extern float pc_gte_view_ofx(void);
 extern int pc_hw_active;
 extern void render_count_object_mesh_built(void);
@@ -88,6 +89,142 @@ static const gte_matrix* last_matrices;
 /* The matrices the palette is taken from: last_matrices, or what pose_blend.c drew in their place (Ashley's slowed stride
  * between its ticks, setting anim_blend). last_matrices stays the game's: it names the draw (palette records). */
 static const gte_matrix* draw_matrices;
+extern void pc_photo_actor_view(int eye[3], int angles[3]) __attribute__((weak));
+typedef struct {
+    const photo_matrix* matrices;
+    int first, inherited, bones;
+} staged_photo_pose;
+
+static staged_photo_pose* photo_poses;
+static int photo_pose_used, photo_pose_capacity;
+static photo_bone_pose* photo_bones;
+static int photo_bone_used, photo_bone_capacity;
+static uint32_t photo_pose_serial;
+
+/* Staging addresses are identities for this frame's submissions. The
+ * checkpoint copies the flattened operands, with indices for all links. */
+static const staged_photo_pose* find_photo_pose(const void* matrices, int* bone)
+{
+    uintptr_t address = (uintptr_t)matrices;
+    for (int i = photo_pose_used; i > 0; --i) {
+        const staged_photo_pose* stage = &photo_poses[i - 1];
+        uintptr_t start = (uintptr_t)stage->matrices;
+        if (address >= start && address - start < (size_t)stage->bones * sizeof(photo_matrix)
+            && (address - start) % sizeof(photo_matrix) == 0) {
+            *bone = (int)((address - start) / sizeof(photo_matrix));
+            return stage;
+        }
+    }
+    return NULL;
+}
+
+void pc_photo_actor_pose(const void* matrices, const void* parent, const photo_bone_pose* bones, int count)
+{
+    if (!pc_hw_active || count <= 0 || count > RENDER_MAX_BONES)
+        return;
+    uint32_t serial = render_frame_serial();
+    if (serial != photo_pose_serial) {
+        photo_pose_serial = serial;
+        photo_pose_used = photo_bone_used = 0;
+    }
+    int parent_bone = 0;
+    int inherited = 0, first = 0, external = PHOTO_POSE_VIEW;
+    if (parent != PC_VIEW_MATRIX) {
+        const staged_photo_pose* base = find_photo_pose(parent, &parent_bone);
+        if (base) {
+            first = base->first;
+            inherited = base->inherited + parent_bone + 1;
+            external = inherited - 1;
+        } else {
+            const photo_matrix zero = {0};
+            if (!parent || memcmp(parent, &zero, sizeof zero))
+                return;
+            external = PHOTO_POSE_ZERO;
+        }
+    }
+    if (inherited + count > 32767)
+        return;
+    if (photo_pose_used == photo_pose_capacity) {
+        int capacity = photo_pose_capacity ? photo_pose_capacity * 2 : 16;
+        staged_photo_pose* grown = realloc(photo_poses, (size_t)capacity * sizeof *grown);
+        if (!grown)
+            return;
+        photo_poses = grown;
+        photo_pose_capacity = capacity;
+    }
+    int end = photo_bone_used + inherited + count;
+    if (end > photo_bone_capacity) {
+        int capacity = photo_bone_capacity * 2;
+        if (capacity < end)
+            capacity = end;
+        photo_bone_pose* grown = realloc(photo_bones, (size_t)capacity * sizeof *grown);
+        if (!grown)
+            return;
+        photo_bones = grown;
+        photo_bone_capacity = capacity;
+    }
+    photo_bone_pose* destination = photo_bones + photo_bone_used;
+    memcpy(destination, photo_bones + first, (size_t)inherited * sizeof *destination);
+    for (int i = 0; i < count; ++i) {
+        photo_bone_pose* next = &destination[inherited + i];
+        *next = bones[i];
+        int translation = next->translation_parent, rotation = next->rotation_parent;
+        if (translation >= i || rotation >= i)
+            return;
+        next->translation_parent = translation == PHOTO_POSE_VIEW ? external : translation < 0 ? translation : inherited + translation;
+        next->rotation_parent = rotation == PHOTO_POSE_VIEW ? external : rotation < 0 ? rotation : inherited + rotation;
+        if (rotation == PHOTO_POSE_VIEW && external >= 0)
+            next->rotation_uses_draw = 1;
+    }
+    photo_poses[photo_pose_used++] = (staged_photo_pose){ matrices, photo_bone_used, inherited, count };
+    photo_bone_used = end;
+}
+static photo_bone_pose photo_local_pose(int parent, int x, int y, int z)
+{
+    return (photo_bone_pose){
+        .rotation = {{4096, 0, 0}, {0, 4096, 0}, {0, 0, 4096}},
+        .translation = {x, y, z},
+        .scale = {{4096, 4096, 4096}, {4096, 4096, 4096}},
+        .draw_scale = {4096, 4096, 4096},
+        .translation_parent = parent,
+        .rotation_parent = parent,
+    };
+}
+
+void pc_photo_weapon_pose(const void* matrices, const void* source, const pc_nm_weapon_pose* weapon,
+    const photo_matrix* rotations)
+{
+    if (weapon->bones < 1 || weapon->bones > PC_NM_WEAPON_BONES)
+        return;
+    photo_bone_pose pose[PC_NM_WEAPON_BONES];
+    pose[0] = photo_local_pose(PHOTO_POSE_VIEW, 0, 0, 0);
+    for (int axis = 0; axis < 3; ++axis)
+        pose[0].scale[0][axis] = weapon->scale * 64;
+    for (int i = 1; i < weapon->bones; ++i) {
+        pose[i] = photo_local_pose(weapon->parent[i], -weapon->parent_length[i], 0, 0);
+        memcpy(pose[i].rotation, rotations[i].m, sizeof pose[i].rotation);
+    }
+    pc_photo_actor_pose(matrices, source, pose, weapon->bones);
+}
+
+void pc_photo_gimmick_pose(const void* matrices, const void* camera, const photo_matrix* rotation,
+    const photo_matrix* post_rotation, const short offset[3], const int scale[3], const int draw_scale[3])
+{
+    photo_bone_pose pose[2];
+    pose[0] = photo_local_pose(PHOTO_POSE_VIEW, offset[0], offset[1], offset[2]);
+    memcpy(pose[0].rotation, rotation->m, sizeof pose[0].rotation);
+    for (int axis = 0; axis < 3; ++axis) {
+        pose[0].scale[0][axis] = scale[axis];
+        pose[0].scale[1][axis] = draw_scale[axis];
+    }
+    if (post_rotation) {
+        pose[0].has_post_rotation = 1;
+        memcpy(pose[0].post_rotation, post_rotation->m, sizeof pose[0].post_rotation);
+    }
+    pose[1] = pose[0];
+    pc_photo_actor_pose(matrices, camera, pose, 2);
+}
+
 extern const void* pc_pose_blend_matrices(const void*) __attribute__((weak));
 void pc_object_native_matrices(const void* object, const void* matrices, const void* model)
 {
@@ -848,6 +985,26 @@ static void studio_bounds_add(const void* object, const void* model, const rende
         }
     }
 }
+/* Keep the entire projection stream, including vertices no face references. */
+static int photo_model_vertices(const void* object, const void* model, int bones,
+    photo_model_vertex out[768])
+{
+    const unsigned char* header = model;
+    unsigned group_count = ((const unsigned char*)object)[1];
+    const unsigned* groups = (const unsigned*)(header + *(const unsigned*)(header + 0x34));
+    const short* vertices = (const short*)(header + *(const unsigned*)(header + 0x38));
+    unsigned cursor = 0;
+    for (unsigned g = 0; g < group_count; ++g) {
+        unsigned end = groups[g] >> 16, bone = groups[g] & 0xffff;
+        if (end < cursor || end > 768 || bone >= (unsigned)bones)
+            return 0;
+        for (; cursor < end; ++cursor) {
+            const short* vertex = vertices + cursor * 4;
+            out[cursor] = (photo_model_vertex){{vertex[0], vertex[1], vertex[2]}, bone};
+        }
+    }
+    return (int)cursor;
+}
 /* Returns the list the model went into (0: it stays packets). */
 static uint32_t submit(int kind, const void* object, const void* model, unsigned color, unsigned texture,
     const unsigned* xy, const unsigned* depths, const unsigned* ot)
@@ -975,7 +1132,20 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
         .narrowing = pc_gte_anchored > 0 && pc_widescreen_layout != 0 ? 0 : pc_view_n(),
     };
     projection.centre_x = pc_widescreen_layout == 0 ? projection.screen.ofx : (PC_VIEW_BASE_W / 2) * 65536;
-    render_list_add_actor(list, &instance, shift, &projection, last_matrices);
+    photo_model_vertex vertices[768];
+    int vertex_count = photo_model_vertices(object, model, c->bones, vertices);
+    const photo_bone_pose* pose = NULL;
+    int inherited = 0, base_bone = 0;
+    const staged_photo_pose* stage = serial == photo_pose_serial ? find_photo_pose(last_matrices, &base_bone) : NULL;
+    if (stage && base_bone == 0 && stage->bones >= c->bones) {
+        pose = photo_bones + stage->first;
+        inherited = stage->inherited;
+        if (pc_photo_actor_view) {
+            pc_photo_actor_view(projection.eye, projection.angles);
+            projection.has_pose_view = 1;
+        }
+    }
+    render_list_add_actor(list, &instance, shift, &projection, last_matrices, vertices, vertex_count, pose, inherited);
     int index = group.instances++;
 
     /* Every polygon's ordering-table index from the depths vs_render_projectModelVertices

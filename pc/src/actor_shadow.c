@@ -9,6 +9,7 @@
 #include <sys/types.h>
 #include <libgte.h>
 #include "gte_value.h"
+#include "photo_actor_pose.h"
 extern int vs_field_sampleActorSupportHeight(SVECTOR*, int, int, int);
 extern MATRIX* vs_core_mathRotationYXZ(SVECTOR*, MATRIX*);
 extern MATRIX* vs_core_mathPremultiplyRotationMatrix(MATRIX*, MATRIX*);
@@ -21,7 +22,7 @@ extern void pc_unimplemented(const char*);
  * at packet `start`; returns the packet pointer past its markers, NULL when it takes none (the triangles are then draw items). */
 extern unsigned* pc_shadow_native(const void* actor, const void* matrix, int light, const unsigned char* faces,
     const unsigned short* buckets, int count, unsigned* start, unsigned* ot, const unsigned* disc,
-    const unsigned* disc_faces) __attribute__((weak));
+    const unsigned* disc_faces, const photo_bone_pose pose[2]) __attribute__((weak));
 extern void pc_shadow_items(const void* start, const void* end) __attribute__((weak));
 /* Drop-shadow mode (lights panel): 0 auto, 1 original, 2 contact only, 3
  * off. Auto: off while the path tracer shadows the baked light around
@@ -97,10 +98,12 @@ transform:;
     MATRIX terrain = { 0 }, rotation = { 0 };
     MATRIX* camera = &vs_view.viewMatrix;
     vs_core_mathRotationYXZ(&slope, &terrain);
+    const MATRIX local_terrain = terrain;
     vs_core_mathPremultiplyRotationMatrix(camera, &terrain);
     SVECTOR angles = *(SVECTOR*)&actor->unk0.rotationX; /* unk24, facing, unk28, unk2A */
     angles.vy += (short)vs_actors_recordAppearance(actor)->shadowBlend.unk8;
     vs_core_mathRotationYXZ(&angles, &rotation);
+    const MATRIX local_rotation = rotation;
     vs_core_mathPremultiplyRotationMatrix(&terrain, &rotation);
     unsigned scale_x = (unsigned)(int)(short)vs_actors_recordAppearance(actor)->shadowBlend.radiusExpandRate >> 1;
     unsigned scale_z = (unsigned)(int)(short)vs_actors_recordAppearance(actor)->shadowBlend.radiusShrinkRate >> 1;
@@ -178,9 +181,20 @@ transform:;
     }
     /* The native list takes the kept triangles (no draw items); when it does not, they are items, each a semi-transparent Gouraud
      * triangle in the mode B-F placed in its bucket by a marker. */
-    unsigned* native = pc_shadow_native ? pc_shadow_native(actor, &rotation, base_light, kept, kept_bucket, kept_count, start, ot,
-                                              D_800E9A68, D_800E9AD4)
-                                        : NULL;
+    unsigned* native = NULL;
+    if (pc_shadow_native) {
+        photo_bone_pose pose[2] = {
+            { .translation = {origin.vx, origin.vy, origin.vz},
+                .scale = {{4096, 4096, 4096}, {4096, 4096, 4096}}, .draw_scale = {4096, 4096, 4096},
+                .translation_parent = PHOTO_POSE_VIEW, .rotation_parent = PHOTO_POSE_VIEW },
+            { .scale = {{scale.vx, scale.vy, scale.vz}, {4096, 4096, 4096}}, .draw_scale = {4096, 4096, 4096},
+                .translation_parent = 0, .rotation_parent = 0 },
+        };
+        memcpy(pose[0].rotation, local_terrain.m, sizeof pose[0].rotation);
+        memcpy(pose[1].rotation, local_rotation.m, sizeof pose[1].rotation);
+        native = pc_shadow_native(actor, &rotation, base_light, kept, kept_bucket, kept_count, start, ot,
+            D_800E9A68, D_800E9AD4, pose);
+    }
     if (native)
         packet = native;
     else {

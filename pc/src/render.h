@@ -210,17 +210,22 @@ uint32_t render_list_begin(const render_camera* camera, const render_rules* rule
 int render_list_camera(uint32_t list, render_camera* out);
 /* Candidates for a held room, in room group order. The live draw list
  * still carries the game-camera selection and its per-group fades. */
-void render_list_room_candidate(uint32_t list, unsigned group, unsigned flags,
-    const render_instance* instance);
+struct photo_room_pose;
+void render_list_room_candidate(uint32_t list, unsigned group, unsigned flags, unsigned traits,
+    const render_instance* instance, const struct photo_room_pose* pose);
+struct photo_bone_pose;
 void render_list_shadow_candidate(uint32_t list, render_mesh mesh,
-    const render_transform* transform, int actor);
+    const render_transform* transform, int actor, const struct photo_bone_pose* pose);
 
 void render_list_add(uint32_t list, const render_instance* instance);
 /* Keep the ordering table displacement relative to this actor list's first draw. */
 struct photo_projection;
 struct photo_matrix;
+struct photo_model_vertex;
 void render_list_add_actor(uint32_t list, const render_instance* instance, int bucket_shift,
-    const struct photo_projection* projection, const struct photo_matrix* matrices);
+    const struct photo_projection* projection, const struct photo_matrix* matrices,
+    const struct photo_model_vertex* vertices, int vertex_count,
+    const struct photo_bone_pose* pose, int inherited);
 /* Vertex colour adjustment for the whole list (vs_render_tintRoomGeometryPrimitives on the room
  * packets): fade toward each colour's luminance by fade/4096, then add the
  * signed offsets, clamped to 0..255. */

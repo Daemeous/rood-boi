@@ -22,6 +22,8 @@
 #include "draw_items.h"
 #include "render_state.h"
 #include "photo_projection.h"
+#include "photo_actor_pose.h"
+#include "photo_room.h"
 #include "room_editor.h"
 #include "occlusion.h" /* fading what hides the characters in play */
 #include "emissive.h"
@@ -619,6 +621,8 @@ typedef struct {
     int bias, subdivision_level;
     int actor_bucket_shift;
     int actor_matrix_first;
+    int actor_pose_first, actor_pose_inherited;
+    int actor_vertex_first, actor_vertex_count;
     photo_projection actor_projection;
     int first, bones; /* palette in the list's transforms; the previous one follows when has_previous */
     int has_previous;
@@ -640,7 +644,8 @@ typedef struct {
     int cut_ghost, blend_effect;
 } list_instance;
 typedef struct {
-    unsigned group, flags;
+    unsigned group, flags, traits;
+    photo_room_pose pose;
     render_mesh mesh;
     render_transform transform;
     int bias, subdivision_level;
@@ -649,6 +654,7 @@ typedef struct {
     render_mesh mesh;
     render_transform transform;
     int actor;
+    photo_bone_pose pose[2];
 } shadow_candidate;
 typedef struct {
     uint32_t id;
@@ -664,6 +670,10 @@ typedef struct {
     int shadow_candidate_count, shadow_candidate_capacity;
     photo_matrix* actor_matrices;
     int actor_matrix_count, actor_matrix_capacity;
+    photo_bone_pose* actor_poses;
+    int actor_pose_count, actor_pose_capacity;
+    photo_model_vertex* actor_vertices;
+    int actor_vertex_count, actor_vertex_capacity;
     render_transform* transforms;
     int transform_count, transform_capacity;
     uint32_t* order; /* PS1 draw order: instance << 16 | polygon */
@@ -712,6 +722,8 @@ uint32_t render_list_begin(const render_camera* camera, const render_rules* rule
     list->shadow_candidate_count = 0;
     list->transform_count = 0;
     list->actor_matrix_count = 0;
+    list->actor_pose_count = 0;
+    list->actor_vertex_count = 0;
     list->order_used = 0;
     list->translucent_used = 0;
     list->uv_effect_count = 0;
@@ -1142,6 +1154,10 @@ void render_list_add(uint32_t id, const render_instance* instance)
     in->bias = instance->bias;
     in->actor_bucket_shift = 0;
     in->actor_matrix_first = -1;
+    in->actor_pose_first = -1;
+    in->actor_pose_inherited = 0;
+    in->actor_vertex_first = 0;
+    in->actor_vertex_count = 0;
     in->actor_projection = (photo_projection){0};
     in->subdivision_level = instance->subdivision_level;
     in->first = first;

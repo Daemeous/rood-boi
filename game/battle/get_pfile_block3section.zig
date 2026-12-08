@@ -8,5 +8,6 @@ const v = @import("views_5BF94");
 pub fn getPFileBlock3section(block: ?*v.pFileBlock3, index: c_int) callconv(.c) ?*anyopaque {
     const b = block.?;
     const offset: usize = psx.at(&b.offsets, index).*;
-    return @ptrFromInt(@intFromPtr(b) +% offset);
+    const bytes: [*]u8 = @ptrCast(b);
+    return psx.at(bytes, offset);
 }

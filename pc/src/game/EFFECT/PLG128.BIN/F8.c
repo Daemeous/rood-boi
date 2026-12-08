@@ -1,10 +1,11 @@
 #define TRAIL_SAMPLE_COUNT 5
 
+#include "pc/src/fixed_angle.h"
+#include "pc/src/game_random.h"
 #include "common.h"
 #include "pc/src/gte_value.h"
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "gpu.h"
-#include <rand.h>
 #include "pc/src/game/EFFECT/trails.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
@@ -172,20 +173,20 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
         state->height += scratch->forceMin.vy + state->heightSpeed;
         radius[2] = state->height + scratch->unkA8.vy;
 
-        column = rsin(scratch->unkE8.vx);
+        column = vs_core_mathSineQ12(scratch->unkE8.vx);
         height[2] = (radius[2] * column) >> 12;
         radius[1] = (radius[2] * fraction) >> 12;
         height[1] = (radius[1] * column) >> 12;
-        row = rcos(scratch->unkE8.vx);
+        row = vs_core_mathCosineQ12(scratch->unkE8.vx);
         radius[1] = ((radius[1] * row) >> 12) + radius[0];
         radius[2] = ((radius[2] * row) >> 12) + radius[0];
         oldAngle = state->angle;
         if (scratch->speedRange[0] != scratch->speedRange[1]) {
             if (scratch->speedRange[1] < scratch->speedRange[0]) {
-                speed = (rand() % ((scratch->speedRange[0] - scratch->speedRange[1]) + 1))
+                speed = (vs_main_nextRandom15() % ((scratch->speedRange[0] - scratch->speedRange[1]) + 1))
                       + scratch->speedRange[1];
             } else {
-                speed = (rand() % ((scratch->speedRange[1] - scratch->speedRange[0]) + 1))
+                speed = (vs_main_nextRandom15() % ((scratch->speedRange[1] - scratch->speedRange[0]) + 1))
                       + scratch->speedRange[0];
             }
         } else {
@@ -195,10 +196,10 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
         baseAngle = (state->angle = maxSpeed);
         for (column = 0; column < 4; ++column) {
             for (row = 0; row < 3; ++row) {
-                cosAngle = (radius[row] * rcos(baseAngle + (column * 256))) >> 12;
+                cosAngle = (radius[row] * vs_core_mathCosineQ12(baseAngle + (column * 256))) >> 12;
                 vertices[row][column + 12].vz = vertices[row][column + 8].vx =
                     -(vertices[row][column + 4].vz = vertices[row][column].vx = cosAngle);
-                sinAngle = (radius[row] * rsin(baseAngle + (column * 256))) >> 12;
+                sinAngle = (radius[row] * vs_core_mathSineQ12(baseAngle + (column * 256))) >> 12;
                 vertices[row][column].vz = sinAngle;
                 vertices[row][column + 12].vx = sinAngle;
                 vertices[row][column + 8].vz = -sinAngle;
@@ -392,9 +393,9 @@ void func_800FDC80(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg
     arg0->unk98.vy = arg1->unk98.vy;
     arg0->unk98.vz = arg1->unk98.vz;
     arg0->unk88.vx = arg1->unk98.vx
-                   + ((-arg1->attractionJitter.vx * rsin(arg2->unk1C[arg3->unkC8].unkBE)) >> 12);
+                   + ((-arg1->attractionJitter.vx * vs_core_mathSineQ12(arg2->unk1C[arg3->unkC8].unkBE)) >> 12);
     arg0->unk88.vz = arg1->unk98.vz
-                   + ((-arg1->attractionJitter.vx * rcos(arg2->unk1C[arg3->unkC8].unkBE)) >> 12);
+                   + ((-arg1->attractionJitter.vx * vs_core_mathCosineQ12(arg2->unk1C[arg3->unkC8].unkBE)) >> 12);
     arg0->unk88.vy = arg1->unk98.vy;
 }
 
@@ -464,12 +465,12 @@ int func_800FDEC4(func_800D4910_t* arg0, u_int arg1, int arg2)
         switch (scratch->flags & 0x38) {
         case 0:
             func_800FD9A4(state, &state->unk88);
-            scratch->unk170 = rsin(scratch->unkE8.vx);
+            scratch->unk170 = vs_core_mathSineQ12(scratch->unkE8.vx);
             if (scratch->unk170 > 0)
                 scratch->unk170 = -scratch->unk170;
-            scratch->unk178 = rcos(scratch->unkE8.vx);
-            scratch->unk174 = rsin(scratch->unkE8.vy);
-            scratch->unk17C = rcos(scratch->unkE8.vy);
+            scratch->unk178 = vs_core_mathCosineQ12(scratch->unkE8.vx);
+            scratch->unk174 = vs_core_mathSineQ12(scratch->unkE8.vy);
+            scratch->unk17C = vs_core_mathCosineQ12(scratch->unkE8.vy);
             scratch->unk2C.vx =
                 (((scratch->unkA8.vx * scratch->unk178) >> 12) * scratch->unk17C) >> 12;
             scratch->unk2C.vy =
@@ -478,8 +479,8 @@ int func_800FDEC4(func_800D4910_t* arg0, u_int arg1, int arg2)
             break;
         case 0x20:
             func_800FD9A4(state, &state->unk88);
-            scratch->unk170 = rsin(scratch->unkE8.vx);
-            scratch->unk178 = rcos(scratch->unkE8.vx);
+            scratch->unk170 = vs_core_mathSineQ12(scratch->unkE8.vx);
+            scratch->unk178 = vs_core_mathCosineQ12(scratch->unkE8.vx);
             scratch->unk2C.vx = (scratch->unkA8.vx * scratch->unk178) >> 12;
             scratch->unk2C.vz = scratch->unkA8.vz;
             scratch->unk2C.vy = (scratch->unkA8.vy * scratch->unk170) >> 12;

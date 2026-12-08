@@ -209,9 +209,9 @@ pub fn battleAction(actor: *c_int, action: *c_int, phase: *c_int, chain: *c_int,
     // the actions table has 256 entries: the index is checked first
     kind.* = if (a.actionIndex < 256) @as(c_int, psx.getBits(&v.g.actions()[a.actionIndex], "type")) else 0;
     plain.* = if (a.actionIndex < 256) @intFromBool(psx.getBits(&v.g.actions()[a.actionIndex], "unk2_0") == 0) else 1;
-    aim[0] = block.unk8.unk844.vx;
-    aim[1] = block.unk8.unk844.vy;
-    aim[2] = block.unk8.unk844.vz;
+    aim[0] = block.unk8.focusPosition.vx;
+    aim[1] = block.unk8.focusPosition.vy;
+    aim[2] = block.unk8.focusPosition.vz;
     target.* = if (a.targetCount != 0 and targetsActor(a.targets[0])) @as(c_int, a.targets[0].target.targetActor) else -1;
     return 1;
 }
@@ -252,9 +252,9 @@ pub fn battleCameraTarget(position: *[3]c_int) callconv(.c) c_int {
     if (character == null or character.?.weaponDrawn != 1 or v.g.vs_battle_actionState().* == null) return 0;
     const block = v.g.vs_battle_actionState().*.?;
     if (block.highlightedTargetPreviewIndex == 0xFF or block.previewCount == 0 or block.highlightedTargetPreviewIndex >= 23) return 0;
-    position[0] = block.previews[block.highlightedTargetPreviewIndex].unk0.vx;
-    position[1] = block.previews[block.highlightedTargetPreviewIndex].unk0.vy;
-    position[2] = block.previews[block.highlightedTargetPreviewIndex].unk0.vz;
+    position[0] = block.previews[block.highlightedTargetPreviewIndex].position.vx;
+    position[1] = block.previews[block.highlightedTargetPreviewIndex].position.vy;
+    position[2] = block.previews[block.highlightedTargetPreviewIndex].position.vz;
     return 1;
 }
 
@@ -276,10 +276,10 @@ pub fn battleCameraFocus(out: *[14]c_int) callconv(.c) void {
         const mode = v.g._cameraMode().*;
         if ((mode == 1 or mode == 3) and b.highlightedTargetPreviewIndex != 0xFF and b.previewCount != 0 and b.highlightedTargetPreviewIndex < 23) {
             out[2] = 1;
-            out[3] = b.previews[b.highlightedTargetPreviewIndex].unk0.vx;
-            out[4] = b.previews[b.highlightedTargetPreviewIndex].unk0.vy;
-            out[5] = b.previews[b.highlightedTargetPreviewIndex].unk0.vz;
-            out[13] = b.previews[b.highlightedTargetPreviewIndex].unk9;
+            out[3] = b.previews[b.highlightedTargetPreviewIndex].position.vx;
+            out[4] = b.previews[b.highlightedTargetPreviewIndex].position.vy;
+            out[5] = b.previews[b.highlightedTargetPreviewIndex].position.vz;
+            out[13] = b.previews[b.highlightedTargetPreviewIndex].actorId;
         } else if (mode == 2) {
             out[6] = 1;
             out[7] = b.pendingAreaTargetCenter.vx;

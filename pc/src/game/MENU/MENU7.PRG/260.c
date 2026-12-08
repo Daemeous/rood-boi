@@ -3259,7 +3259,7 @@ static int _displayGameOverScreen(int init)
     static int selectedOption;
     static char _[8];
 
-    u_long* nextPrim = vs_scratch.unk8;
+    u_long* nextPrim = vs_scratch_menu()->overlayOrderingTable;
 
     if (init != 0) {
         color1 = 0;
@@ -3823,7 +3823,7 @@ static void _drawPlayTime(void)
     if (time[3] >= 100) {
         *(int*)&time = 0;
         time[3] = 0;
-        vs_battle_renderTextRaw("1", 0xC800D8, vs_scratch.unk4 - 0x14);
+        vs_battle_renderTextRaw("1", 0xC800D8, vs_scratch_menu()->orderingTable - 0x14);
     } else {
         time[0] = ((((time[0] << 14) + vs_battle_keystreamBits(15)) * 5u) >> 14) / 3;
     }
@@ -3833,8 +3833,8 @@ static void _drawPlayTime(void)
         _playTime[9 - i * 3] = (digits >> 4) + 48;
         _playTime[10 - i * 3] = (digits & 0xF) + 48;
     }
-    vs_battle_renderTextRaw(_playTime, 0xC800E0, vs_scratch.unk4 - 0x14);
-    vs_battle_renderTextRaw("PLAY    TIME", 0xBC00E0, vs_scratch.unk4 - 0x14);
+    vs_battle_renderTextRaw(_playTime, 0xC800E0, vs_scratch_menu()->orderingTable - 0x14);
+    vs_battle_renderTextRaw("PLAY    TIME", 0xBC00E0, vs_scratch_menu()->orderingTable - 0x14);
 }
 
 #ifdef ROOD_PC
@@ -3902,7 +3902,7 @@ int vs_menu7_dataMenu(u_char* state)
         }
 
         D_800F4E6B = vs_field_currentSavePointId();
-        if (!D_800F4E6B || (vs_main_stateFlags.unkA7 != 0)) {
+        if (!D_800F4E6B || (vs_main_stateFlags.saveDisabled != 0)) {
             rowTypes[0] |= 1;
         }
 #ifdef ROOD_PC
@@ -3910,7 +3910,7 @@ int vs_menu7_dataMenu(u_char* state)
          * memory untouched) */
         if (_pcFramed) {
             pc_ui_data_frame_ops(
-                !(rowTypes[0] & 1), D_800F4E6B != 0, vs_main_stateFlags.unkA7 != 0);
+                !(rowTypes[0] & 1), D_800F4E6B != 0, vs_main_stateFlags.saveDisabled != 0);
             vs_field_setFieldRenderingEnabled(0);
             *state = 6;
             break;
@@ -3963,7 +3963,7 @@ int vs_menu7_dataMenu(u_char* state)
                 break; /* the frame says why Save is off */
             }
 #endif
-            if (((D_800F4E6B != 0) && (vs_main_stateFlags.unkA7 != 0))
+            if (((D_800F4E6B != 0) && (vs_main_stateFlags.saveDisabled != 0))
                 && (vs_mainMenu_getConfirmedRow() == 0)) {
                 vs_battle_initInformationTextBox(1);
                 vs_battle_textBoxes[7].state = 11;

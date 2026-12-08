@@ -11,11 +11,11 @@ pub fn vs_battle_setSingleActionTarget() callconv(.c) void {
     d.unk8.targetCount = 1;
     // unk298C is a u8 index into 23 entries; the C does not check it, so psx.at is used.
     const entry = psx.at(&d.previews, d.selectedTargetPreviewIndex);
-    const temp: u8 = entry.unk9;
+    const temp: u8 = entry.actorId;
     if (temp < 16) {
         d.unk8.targets[0].unk40 = 0;
-        d.unk8.targets[0].target.targetActor = entry.unk9;
-        d.unk8.targets[0].target.targetLimb = psx.conv(i8, entry.unkA);
+        d.unk8.targets[0].target.targetActor = entry.actorId;
+        d.unk8.targets[0].target.targetLimb = psx.conv(i8, entry.limb);
         if (d.unk8.targets[0].target.targetLimb == -1) {
             const actor = v.g.vs_battle_actors()[@as(usize, d.unk8.targets[0].target.targetActor)].?;
             const stats = psx.get(actor.stats).?;
@@ -23,18 +23,18 @@ pub fn vs_battle_setSingleActionTarget() callconv(.c) void {
         }
     } else {
         d.unk8.targets[0].unk40 = if ((temp & 0x10) != 0) 4 else 1;
-        // *(SVECTOR*)&unk4C[0].unk0 = entry.unk0: an 8-byte copy into an align(2) field.
+        // *(SVECTOR*)&unk4C[0].unk0 = entry.position: an 8-byte copy into an align(2) field.
         const dst: *align(1) v.SVECTOR = @ptrCast(&d.unk8.targets[0].target);
-        dst.* = entry.unk0;
-        d.unk8.targets[0].target.mp = psx.conv(i16, entry.unk9);
+        dst.* = entry.position;
+        d.unk8.targets[0].target.mp = psx.conv(i16, entry.actorId);
     }
     if (d.unk8.primaryTarget.unk40 == 0) {
-        if (entry.unk9 == d.unk8.primaryTarget.target.targetActor) {
+        if (entry.actorId == d.unk8.primaryTarget.target.targetActor) {
             _ = c.vs_battle_aimActionBehindSource(@ptrCast(&d.unk8));
             return;
         }
-        d.unk8.unk844 = entry.unk0;
+        d.unk8.focusPosition = entry.position;
         return;
     }
-    d.unk8.unk844 = entry.unk0;
+    d.unk8.focusPosition = entry.position;
 }

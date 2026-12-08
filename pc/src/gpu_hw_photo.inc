@@ -67,6 +67,10 @@ static struct {
     recording frames[3];
     int index, newest, previous, display[4], shown[4], replayed;
     unsigned arrival[3], serial;
+    int scene_frame, scene_previous;
+    float scene_fraction;
+    photo_scene_draw* scene_draws;
+    int scene_draw_count, scene_complete;
     float blend, r[3][3], t[3], h, ofx, ofy, fade, fade_rect[4];
     int menu_model, redraw, redraw_origin[2];
     overlay_triangle* overlay; /* overlay_count held triangles, copied */
@@ -79,6 +83,92 @@ static struct {
     render_camera view;
     int view_valid;
 } *photo_picture;
+
+/* The projection and recorded operations must come from the same picture.
+ * A live double-buffered picture can show A while the game just drew B.
+ * An interpolated picture shows B's operations and palettes at its latched
+ * fraction from A. The screenshot targets do not identify these records. */
+static void photo_select_displayed_recording(void)
+{
+    uint32_t room;
+    int replayed = presenting_replay;
+    const recording* shown = presenting_replay ? &recordings[newest] : shown_recording(&replayed, &room);
+    photo_picture->scene_frame = shown ? (int)(shown - recordings) : -1;
+    photo_picture->scene_previous = replayed ? previous : photo_picture->scene_frame;
+    photo_picture->scene_fraction = replayed ? present_blend : 1.0f;
+}
+
+static int photo_cursor_before(photo_draw_cursor a, photo_draw_cursor b)
+{
+    return a.op < b.op || (a.op == b.op && a.vertex < b.vertex);
+}
+
+static int photo_copy_draw_sequence(void)
+{
+    const int slot = photo_picture->scene_frame;
+    if (slot < 0)
+        return 0;
+    const recording* frame = &photo_picture->frames[slot];
+    if (frame->overflow || frame->photo_effect_incomplete || frame->photo_effect_open)
+        return 0;
+    /* Each typed operation can split a span into two. Bound by the bytes
+     * already owned by the recording before accounting for payload sizes. */
+    size_t capacity = 1 + 2 * (frame->photo_effect_bytes / sizeof(photo_effect_record));
+    photo_picture->scene_draws = calloc(capacity, sizeof *photo_picture->scene_draws);
+    if (!photo_picture->scene_draws)
+        return 0;
+    photo_scene_draw* draws = photo_picture->scene_draws;
+    int used = 0;
+    photo_draw_cursor cursor = {0, 0};
+    const photo_draw_cursor end = {frame->op_count, frame->vertex_count};
+    for (size_t offset = 0; offset < frame->photo_effect_bytes;) {
+        photo_effect_record marker;
+        size_t remaining = frame->photo_effect_bytes - offset;
+        if (remaining < sizeof marker)
+            return 0;
+        memcpy(&marker, frame->photo_effects + offset, sizeof marker);
+        size_t bytes = (size_t)marker.submission.state_bytes + marker.submission.table_bytes;
+        if (bytes > remaining - sizeof marker)
+            return 0;
+        photo_draw_cursor first = {marker.op, marker.vertex};
+        photo_draw_cursor next = {marker.end_op, marker.end_vertex};
+        if (photo_cursor_before(first, cursor) || photo_cursor_before(next, first)
+            || photo_cursor_before(end, next) || first.vertex < cursor.vertex
+            || next.vertex < first.vertex || next.vertex > end.vertex)
+            return 0;
+        if (photo_cursor_before(cursor, first))
+            draws[used++] = (photo_scene_draw){ cursor, first, SIZE_MAX };
+        draws[used++] = (photo_scene_draw){ first, next, offset };
+        cursor = next;
+        offset += sizeof marker + bytes;
+    }
+    if (photo_cursor_before(cursor, end))
+        draws[used++] = (photo_scene_draw){ cursor, end, SIZE_MAX };
+    photo_picture->scene_draw_count = used;
+    return 1;
+}
+
+int pc_hw_photo_scene_draw_now(int index, photo_scene_draw* draw)
+{
+    if (!photo_picture || !photo_picture->scene_complete || index < 0 || index >= photo_picture->scene_draw_count)
+        return 0;
+    *draw = photo_picture->scene_draws[index];
+    return 1;
+}
+
+int pc_hw_photo_scene_state_now(photo_scene_state* state)
+{
+    if (!photo_picture || photo_picture->scene_frame < 0)
+        return 0;
+    const recording* frame = &photo_picture->frames[photo_picture->scene_frame];
+    const recording* previous_frame = &photo_picture->frames[photo_picture->scene_previous];
+    *state = (photo_scene_state){ .frame = frame->seq, .previous = previous_frame->seq,
+        .fraction = photo_picture->scene_fraction, .operations = frame->op_count,
+        .effect_bytes = frame->photo_effect_bytes, .draws = photo_picture->scene_draw_count,
+        .complete = photo_picture->scene_complete };
+    memcpy(state->rect, photo_picture->shown, sizeof state->rect);
+    return 1;
+}
 
 static int photo_copy_recordings(void)
 {
@@ -167,6 +257,7 @@ void pc_hw_photo_drop_now(void)
             release_recorded_images(&photo_picture->frames[i].observed);
         }
         free(photo_picture->overlay);
+        free(photo_picture->scene_draws);
     }
     free(photo_picture);
     photo_picture = NULL;
@@ -226,11 +317,13 @@ int pc_hw_photo_mark_now(void)
             photo_gl_copy(i ? before_fbo : room_depth_fbo, photo_gl_depth[i].fbo, 0);
         }
     }
+    photo_select_displayed_recording();
     if (!photo_copy_recordings() || !render_photo_mark()
         || (!photo_picture->vulkan && gl_GetError() != GL_NO_ERROR)) {
         pc_hw_photo_drop();
         return 0;
     }
+    photo_picture->scene_complete = photo_copy_draw_sequence();
 #define KEEP(field, value) photo_picture->field = value
 #define COPY(field, value) memcpy(photo_picture->field, value, sizeof photo_picture->field)
     KEEP(index, recording_index); KEEP(newest, newest); KEEP(previous, previous);

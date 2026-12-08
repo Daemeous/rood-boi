@@ -22,7 +22,7 @@ const TargetPreview = extern struct {
         const Shared = v.D_800F19CC_t5;
         if (@sizeOf(@This()) != @sizeOf(Shared) or
             @offsetOf(@This(), "previewAmount") != @offsetOf(Shared, "unkC") or
-            @offsetOf(@This(), "hitChance") != @offsetOf(Shared, "unkE") or
+            @offsetOf(@This(), "hitChance") != @offsetOf(Shared, "hitChance") or
             @offsetOf(@This(), "actionKind") != @offsetOf(Shared, "unk14"))
             @compileError("shared target preview layout changed");
     }
@@ -50,13 +50,13 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
     var result: v.vs_battle_ActionRequest = undefined;
     const actors = v.g.vs_battle_actors();
     const action: c_int = state().unk8.actionIndex;
-    state().unk2988 = arg0;
+    state().sourceActorId = arg0;
     // vs_main_actions has 256 entries in the views; actionIndex is a u16 the C does not bound: psx.at.
-    state().unk29A0 = psx.getBits(psx.at(v.g.actions(), action), "shape");
+    state().rangeShape = psx.getBits(psx.at(v.g.actions(), action), "shape");
     const spec = psx.at(v.g.actions(), action);
-    state().unk29A1 = 1;
+    state().rangeKind = 1;
     _ = c.vs_actors_actorPlacement(state().unk8.primaryTarget.target.targetActor, &actorState);
-    state().unk29A2 = actorState.location.position.pad;
+    state().rangeFacing = actorState.location.position.pad;
     const attacker = psx.get(actors[state().unk8.primaryTarget.target.targetActor].?.stats);
     if (spec.rangeX == 0xFF) {
         state().rangeX = psx.getBits(attacker.?, "currentRange");
@@ -70,8 +70,8 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
         state().rangeAngle = @as(u8, psx.getBits(spec, "angle")) << 3;
     }
     c.vs_actors_anchorPoint(state().unk8.primaryTarget.target.targetActor, 250, &state().rangeOrigin, 0);
-    if (state().unk2984 != 0) {
-        c.func_800C05EC(&state().unk29A0, null, 0, null);
+    if (state().isPlayerAction != 0) {
+        c.func_800C05EC(&state().rangeShape, null, 0, null);
     }
     const kind = psx.getBits(psx.at(v.g.actions(), action), "unk2_4");
     var count: c_int = 0;
@@ -92,10 +92,10 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
                     const part = c.func_800A152C(i, limb, 2);
                     if (part >= 0) {
                         _ = c.func_800A1B9C(i, limb, @ptrCast(psx.at(&state().previews, count)), 0);
-                        if (c.vs_battle_isPointInTargetVolume(@ptrCast(&state().unk29A0), @ptrCast(psx.at(&state().previews, count))) != 0) {
-                            psx.at(&state().previews, count).unk8 = psx.conv(u8, c.vs_actors_boneTagValue(i, part, 0));
-                            psx.at(&state().previews, count).unkA = psx.conv(u8, limb);
-                            psx.at(&state().previews, count).unk9 = psx.conv(u8, i);
+                        if (c.vs_battle_isPointInTargetVolume(@ptrCast(&state().rangeShape), @ptrCast(psx.at(&state().previews, count))) != 0) {
+                            psx.at(&state().previews, count).kind = psx.conv(u8, c.vs_actors_boneTagValue(i, part, 0));
+                            psx.at(&state().previews, count).limb = psx.conv(u8, limb);
+                            psx.at(&state().previews, count).actorId = psx.conv(u8, i);
                             _ = c.vs_battle_previewActionAgainstLimb(action, state().unk8.primaryTarget.target.targetActor, i, limb, &result);
                             c.vs_battle_populateActionTargetPreview(@ptrCast(psx.at(&state().previews, count)), @ptrCast(&result), @ptrCast(&result.targets[0]));
                             count += 1; // at most 96
@@ -104,10 +104,10 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
                 }
             } else {
                 c.vs_actors_anchorPoint(i, 255, psx.at(&state().previews, count), 0);
-                if (c.vs_battle_isPointInTargetVolume(@ptrCast(&state().unk29A0), @ptrCast(psx.at(&state().previews, count))) != 0) {
-                    psx.at(&state().previews, count).unk8 = 16;
+                if (c.vs_battle_isPointInTargetVolume(@ptrCast(&state().rangeShape), @ptrCast(psx.at(&state().previews, count))) != 0) {
+                    psx.at(&state().previews, count).kind = 16;
                     psx.at(&@as(*v.actionTargetContextView, @ptrCast(state())).targets, count).limb = -1;
-                    psx.at(&state().previews, count).unk9 = psx.conv(u8, i);
+                    psx.at(&state().previews, count).actorId = psx.conv(u8, i);
                     _ = c.vs_battle_previewActionAgainstLimb(action, state().unk8.primaryTarget.target.targetActor, i,
                         psx.getBits(psx.get(actors[@intCast(i)].?.stats).?, "unk36"), &result);
                     c.vs_battle_populateActionTargetPreview(@ptrCast(psx.at(&state().previews, count)), @ptrCast(&result), @ptrCast(&result.targets[0]));
@@ -125,7 +125,7 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
             target.position.vx = psx.conv(i16, @as(c_int, chest.tileX) *% 128 +% 64);
             target.position.vz = psx.conv(i16, @as(c_int, chest.tileZ) *% 128 +% 64);
             target.position.vy = psx.conv(i16, (@as(c_int, c.vs_field_floorHeightAt((@as(c_int, chest.tileX) << 7) | 64, (@as(c_int, chest.tileZ) << 7) | 64)) << 17) >> 17);
-            if (chest.openedFlag < 64 and c.vs_battle_isPointInTargetVolume(@ptrCast(&state().unk29A0), @ptrCast(target)) != 0) {
+            if (chest.openedFlag < 64 and c.vs_battle_isPointInTargetVolume(@ptrCast(&state().rangeShape), @ptrCast(target)) != 0) {
                 target.kind = 16;
                 target.limb = 16;
                 target.actorId = psx.conv(u8, j | 0x20);
@@ -146,13 +146,13 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
         }
     }
     state().previewCount = psx.conv(u16, count);
-    if (state().unk2984 != 0) {
+    if (state().isPlayerAction != 0) {
         c.vs_battle_setSphereTargets(count, &state().previews, 0);
     }
     if (state().unk8.primaryTarget.target.targetActor != 0) {
         count = 0;
         while (count < state().previewCount) : (count += 1) { // count < a u16
-            if (@as(c_int, psx.at(&state().previews, count).unk9) == userHalf(false) and
+            if (@as(c_int, psx.at(&state().previews, count).actorId) == userHalf(false) and
                 @as(c_int, psx.at(&@as(*v.actionTargetContextView, @ptrCast(state())).targets, count).limb) == userHalf(true))
             {
                 state().selectedTargetPreviewIndex = psx.conv(u8, count);
@@ -161,7 +161,7 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
         if (state().selectedTargetPreviewIndex == 0xFF) {
             count = 0;
             while (count < state().previewCount) : (count += 1) { // count < a u16
-                if (@as(c_int, psx.at(&state().previews, count).unk9) == userHalf(false)) {
+                if (@as(c_int, psx.at(&state().previews, count).actorId) == userHalf(false)) {
                     state().selectedTargetPreviewIndex = psx.conv(u8, count);
                 }
             }

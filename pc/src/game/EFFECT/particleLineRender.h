@@ -1,4 +1,5 @@
 /* Shared untextured spline-particle line renderer. */
+#include "pc/src/game_random.h"
 #include "pc/src/gte_value.h"
 #include "gpu.h"
 #include "pc/src/game/EFFECT/effectItem.h"
@@ -63,7 +64,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
         for (segment = 1; segment < 8; ++segment) {
             vs_battle_splineInterpolate(controlPoints, controlPoints + 1,
                 controlPoints + 2, controlPoints + 3,
-                (segment * 0x600) - 0x1000 + rand() % width - width / 2, &arg1->unk2C);
+                (segment * 0x600) - 0x1000 + vs_main_nextRandom15() % width - width / 2, &arg1->unk2C);
             projected = vs_gte_project(&view, &arg1->unk2C);
             screenPoints[segment] = projected.sxy;
             depths[segment] = projected.otz;

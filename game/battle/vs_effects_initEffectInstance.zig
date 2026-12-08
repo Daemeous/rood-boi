@@ -21,8 +21,9 @@ pub fn vs_effects_initEffectInstance(src_block: ?*v.vs_effects_EffectSpawnReques
     psx.setBits(dst, "unk14_16", 0);
 
     for (&dst.unk1C) |*entry| {
-        psx.fieldAt(i16, &entry.unk4, 2).* = 0;
-        entry.unk4 = 0;
+        const transform: *align(1) v.effectTransformState = @ptrCast(entry);
+        transform.flags = 0;
+        transform.rotation[2] = 0;
         entry.unk0 = 0;
         entry.unkC = 0;
         entry.unk8 = 0;

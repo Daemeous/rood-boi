@@ -90,7 +90,7 @@ pub fn timingWindow() callconv(.c) void {
                     } else if (@as(c_int, state().battleAbilityTargetWindow) +% margin >= timer) {
                         _ = c.vs_battle_renderBattleAbilityTimingResult(2);
                         if (state().battleAbilityInputAttempted == 0) {
-                            const fresh: c_int = ~@as(c_int, state().unk2C02) & @as(c_int, ability_buttons);
+                            const fresh: c_int = ~@as(c_int, state().previousChainButtons) & @as(c_int, ability_buttons);
                             if (v.g.vs_main_buttonsPressed().all & @as(c_uint, @bitCast(fresh)) != 0) {
                                 if (slot.primaryTarget.target.targetActor == 0) {
                                     if (state().previousChainInput != button and settings.mappedChainAbilities[index] != 0) {

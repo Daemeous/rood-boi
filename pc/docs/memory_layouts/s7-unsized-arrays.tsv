@@ -3,8 +3,8 @@
 # name	address	ledger bytes	gap to next import	declared as	now	verdict
 _cdlAtv	0x800365d0	4	4	CdlATV	moved	g_Sound_LfoTable is declared with its real extent (short *[16]; types of 16 and up go through pc_sound_lfo_wave, sound_autopan_quirk), so nothing unsized precedes it
 vs_core_mathArcTangentTable	0x80040a14		516	u_char []	pinned	not in the ledger; extent from the code per case
-D_80040C18	0x80040c18		384	short []	pinned	not in the ledger; extent from the code per case
-_nowLoading_header	0x80049150	4	4	imgHeader_t	pinned	follows D_80040D98 (pinned, short []): held until its extent is declared
+vs_core_mathSqrtTable	0x80040c18		384	short []	pinned	not in the ledger; extent from the code per case
+_nowLoading_header	0x80049150	4	4	imgHeader_t	pinned	follows vs_core_mathReciprocalSqrtTable (pinned, short []): held until its extent is declared
 _nowLoading_data	0x80049154	-1	10376	u_long []	pinned	ledger smaller than the gap: unlabelled bytes after it
 vs_main_locationZoneMapIds	0x8004f0cc	1024	1024	char []	moved	declared with its real extent (batch 1: ledger = gap, index range checked in the code)
 vs_main_zndFiles	0x8004f4cc	2048	2048	struct {...} []	moved	declared with its real extent (batch 1: ledger = gap, index range checked in the code)
@@ -31,8 +31,8 @@ D_80069C0C	0x80069c0c		12	unsigned char []	pinned	not in the ledger; extent from
 D_80069C18	0x80069c18	1284	4	unsigned char []	pinned	ledger row larger than the gap: it spans following labels (overlap), per case
 vs_battle_aiPerceptionRangesSquared	0x80069c1c		32	unsigned int []	pinned	declared with its real extent (batch 2: gap and the code agree)
 _glyphWidths	0x8006ff7c	440244	224	u_char []	pinned	follows vs_ending_creditsScriptBytes (pinned, u_char []): held until its extent is declared
-D_8007005C	0x8007005c	20	11952	vs_ending_CreditsTimHeader	pinned	follows _glyphWidths (pinned, u_char []): held until its extent is declared
-D_800BD91C	0x800bd91c	20	18764	vs_ending_CreditsTimHeader	pinned	follows _debugFont (pinned, u_long []): held until its extent is declared
+vs_ending_creditsStartupTexture01	0x8007005c	20	11952	vs_ending_CreditsTimHeader	pinned	follows _glyphWidths (pinned, u_char []): held until its extent is declared
+vs_ending_creditsStartupTexture12	0x800bd91c	20	18764	vs_ending_CreditsTimHeader	pinned	follows _debugFont (pinned, u_long []): held until its extent is declared
 vs_field_lockedDoorIndexRanges	0x800e849c		16	short []	pinned	not in the ledger; extent from the code per case
 vs_field_lockedDoorRoomPairs	0x800e84ac		92	char [][4]	pinned	not in the ledger; extent from the code per case
 vs_actors_textureSlotRowOffsets	0x800e8f90		24	u_char []	pinned	not in the ledger; extent from the code per case

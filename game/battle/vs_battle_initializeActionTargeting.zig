@@ -16,27 +16,27 @@ pub fn vs_battle_initializeActionTargeting(action: c_int) callconv(.c) void {
     if (action == 0) {
         var state: v.func_8006EBF8_t = undefined;
 
-        v.g.vs_battle_actionState().*.?.unk29A0 = 1;
-        v.g.vs_battle_actionState().*.?.unk29A1 = 3;
+        v.g.vs_battle_actionState().*.?.rangeShape = 1;
+        v.g.vs_battle_actionState().*.?.rangeKind = 3;
         _ = c.vs_actors_actorPlacement(0, @ptrCast(&state));
-        v.g.vs_battle_actionState().*.?.unk29A2 = state.location.position.pad;
+        v.g.vs_battle_actionState().*.?.rangeFacing = state.location.position.pad;
         v.g.vs_battle_actionState().*.?.rangeX = 4;
         v.g.vs_battle_actionState().*.?.rangeY = 4;
         v.g.vs_battle_actionState().*.?.rangeZ = 4;
         v.g.vs_battle_actionState().*.?.rangeAngle = 0;
         _ = c.vs_actors_anchorPoint(0, 250, @ptrCast(&v.g.vs_battle_actionState().*.?.rangeOrigin), 0);
-        _ = c.func_800C05EC(@ptrCast(&v.g.vs_battle_actionState().*.?.unk29A0), null, 0, null);
+        _ = c.func_800C05EC(@ptrCast(&v.g.vs_battle_actionState().*.?.rangeShape), null, 0, null);
 
-        v.g.vs_battle_actionState().*.?.unk29B0 = 2;
-        v.g.vs_battle_actionState().*.?.unk29B1 = 3;
+        v.g.vs_battle_actionState().*.?.areaShape = 2;
+        v.g.vs_battle_actionState().*.?.areaKind = 3;
         _ = c.vs_actors_actorPlacement(1, @ptrCast(&state));
-        v.g.vs_battle_actionState().*.?.unk29B2 = state.location.position.pad;
+        v.g.vs_battle_actionState().*.?.areaFacing = state.location.position.pad;
         v.g.vs_battle_actionState().*.?.areaX = 4;
         v.g.vs_battle_actionState().*.?.areaY = 4;
         v.g.vs_battle_actionState().*.?.areaZ = 4;
-        v.g.vs_battle_actionState().*.?.unk29B7 = 0;
+        v.g.vs_battle_actionState().*.?.areaAngle = 0;
         _ = c.vs_actors_anchorPoint(1, 250, @ptrCast(&v.g.vs_battle_actionState().*.?.areaOrigin), 0);
-        c.func_800C0700(@ptrCast(&v.g.vs_battle_actionState().*.?.unk29B0));
+        c.func_800C0700(@ptrCast(&v.g.vs_battle_actionState().*.?.areaShape));
 
         var limb: c_int = 0;
         var count: c_int = 0;
@@ -47,9 +47,9 @@ pub fn vs_battle_initializeActionTargeting(action: c_int) callconv(.c) void {
                 const slot: usize = @intCast(count);
                 const el = &v.g.vs_battle_actionState().*.?.previews[slot];
                 _ = c.func_800A1B9C(1, limb, @ptrCast(el), 0);
-                el.unk8 = psx.conv(u8, c.vs_actors_boneTagValue(1, part, 0));
-                el.unkA = psx.conv(u8, limb);
-                el.unk9 = 1;
+                el.kind = psx.conv(u8, c.vs_actors_boneTagValue(1, part, 0));
+                el.limb = psx.conv(u8, limb);
+                el.actorId = 1;
                 count +%= 1;
             }
         }

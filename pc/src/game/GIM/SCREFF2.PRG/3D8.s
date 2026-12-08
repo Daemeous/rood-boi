@@ -38,8 +38,8 @@ glabel func_800F9BD8
     sra     $a2, $s0, 12
     addiu   $t8, $zero, -0x2
     addiu   $t7, $zero, 0x1F
-    lui     $v0, %hi(D_80040C18)
-    addiu   $t6, $v0, %lo(D_80040C18)
+    lui     $v0, %hi(vs_core_mathSqrtTable)
+    addiu   $t6, $v0, %lo(vs_core_mathSqrtTable)
 .L800F9C5C:
     addiu   $a0, $zero, 0x1
     lbu     $a3, 0x3($t2)

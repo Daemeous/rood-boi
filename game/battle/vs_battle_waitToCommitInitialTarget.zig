@@ -6,7 +6,7 @@ const c = @import("c_146C");
 /// Counts the frames a target is held and closes the wait after 31 of them, or once the chosen target is found.
 pub fn vs_battle_waitToCommitInitialTarget() callconv(.c) void {
     const state = v.g.vs_battle_actionState().*.?;
-    if (state.unk2984 != 0) {
+    if (state.isPlayerAction != 0) {
         if (state.unk8.primaryTarget.target.targetActor != 0) {
             state.actionSelectionWaitFrames +%= 1;
             if (state.actionSelectionWaitFrames >= 0x1F) {

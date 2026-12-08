@@ -29,7 +29,7 @@
  * (224.c: vs_menu_frameworkLoadActorPreview builds it in actor slot 1, vs_menu_frameworkDrawActorPreview animates and
  * draws it with a view matrix, vs_menu_frameworkReleaseActorPreview frees it) and freezes the world
  * meanwhile (vs_field_setFieldRenderingEnabled(0): vs_battle_exec then skips the sky, the actors'
- * animation and drawing, the load queue and its SetGeomOffset(160, 112);
+ * animation and drawing, the load queue and its projection origin (160, 112);
  * D_800EB9AE = 1 keeps the field HUD's status line off). The Ashley tab does
  * the same while it shows:
  *   build   the tab shows, MAINMENU is resident (its code), the load queue is
@@ -52,8 +52,8 @@
  *           our yaw and pitch, our projection distance and a geometry offset
  *           that centres the model in the layout's model column
  *           (pc_ui_draw_model_column), vs_render_buildCameraViewMatrix + vs_menu_frameworkDrawActorPreview, and the
- *           world's camera, view matrix, projection distance and
- *           SetGeomOffset(160, 112) back right after. The menu tick runs
+ *           world's camera, view matrix, projection distance and projection
+ *           origin (160, 112) restored right after. The menu tick runs
  *           before vs_battle_exec's (gated) world draw and DrawOTag, as
  *           MENU4's does, so the clone goes into this frame's ordering table
  *           (actor_native.c reads the camera at each draw).
@@ -63,6 +63,8 @@
  *           slot 1). A soft reset only forgets (the heap is the next game's).
  * Turning: the right stick (the camera stick's settings) and the shell's
  * drag; never on its own. */
+#include "pc/src/fixed_angle.h"
+#include "pc/src/gte_value_core.h"
 #include "../view.h"
 #include "common.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
@@ -355,7 +357,7 @@ static void restore_world_view(void)
     vs_view.viewMatrix = model.view;
     vs_render_cameraBasisMatrix = model.view_copy;
     vs_battle_setProjectionDistance(model.projection);
-    SetGeomOffset(160, 112);
+    vs_gte_set_projection_origin(160, 112);
 }
 
 /* The orbit camera: MENU4 _drawScreen with its xOffset 0 (the look-at point
@@ -372,9 +374,9 @@ static void place_camera(void)
     camera->lookAt.vx = model.spot.vx * ONE;
     camera->lookAt.vy = model.spot.vy * ONE - (x * ONE / 2);
     camera->lookAt.vz = model.spot.vz * ONE;
-    camera->position.vx = camera->lookAt.vx + ((rcos(model.yaw) * rcos(model.pitch)) >> 0xA) * z;
-    camera->position.vy = camera->lookAt.vy - rsin(model.pitch) * z * 4;
-    t = ((rsin(model.yaw) * rcos(model.pitch)) >> 0xA) * z;
+    camera->position.vx = camera->lookAt.vx + ((vs_core_mathCosineQ12(model.yaw) * vs_core_mathCosineQ12(model.pitch)) >> 0xA) * z;
+    camera->position.vy = camera->lookAt.vy - vs_core_mathSineQ12(model.pitch) * z * 4;
+    t = ((vs_core_mathSineQ12(model.yaw) * vs_core_mathCosineQ12(model.pitch)) >> 0xA) * z;
     camera->position.vz = camera->lookAt.vz + t;
     camera->angles.vx = camera->angles.vy = camera->angles.vz = 0;
     camera->farClip = ONE;
@@ -722,7 +724,7 @@ void pc_ui_ashley_model_tick(int resident, int held)
     backup_world_view();
     vs_battle_setProjectionDistance((int)(h + 0.5f));
     place_camera();
-    SetGeomOffset((int)(ofx + 0.5f), (int)(ofy + 0.5f));
+    vs_gte_set_projection_origin((int)(ofx + 0.5f), (int)(ofy + 0.5f));
     vs_render_buildCameraViewMatrix();
     vs_menu_frameworkDrawActorPreview(&vs_view.viewMatrix);
     restore_world_view();

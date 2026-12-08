@@ -8542,7 +8542,7 @@ static void _sysReinit(void)
     _displayLoadingScreen();
     SsUtReverbOn();
     vs_gte_reset_projection();
-    vs_main_initHeap((vs_main_HeapHeader*)ROOD_HEAP_BASE, VS_MAIN_HEAP_SIZE);
+    vs_main_initHeap();
     _initCdQueue();
 #ifdef ROOD_PC
     pc_load_mark("before diskReset");
@@ -9214,14 +9214,16 @@ void* vs_main_allocHeap(u_int size)
     }
 }
 
-void vs_main_initHeap(vs_main_HeapHeader* node, u_int value)
+void vs_main_initHeap(void)
 {
+    vs_main_HeapHeader* node = (vs_main_HeapHeader*)ROOD_HEAP_BASE;
+
     heapA.prev = node;
     heapA.next = node;
     heapA.blockSz = 0;
     node->prev = &heapA;
     node->next = &heapA;
-    node->blockSz = value / VS_HEAP_UNIT - 1;
+    node->blockSz = ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1;
     heapB.prev = &heapB;
     heapB.next = &heapB;
     heapB.blockSz = 0;

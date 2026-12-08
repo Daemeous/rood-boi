@@ -24,7 +24,7 @@ inline fn pkg() *v.D_800F569C_t {
 }
 
 inline fn dataOf(cur: *align(1) v.p_file_t) *align(1) anyopaque {
-    return @ptrCast(psx.byteAt(u8, cur, 4));
+    return @ptrCast(&cur.data);
 }
 
 /// orig: vs_effects_bindEffectPackageBlocks (pc/src/game/BATTLE/BATTLE.PRG/6F014.c)
@@ -66,30 +66,33 @@ pub fn bind(first: *align(1) v.p_file_t) void {
         }
         // Advance by the block size (meta & 0xFFFF, a byte count), wrapping as C pointer arithmetic does.
         const size: usize = @as(c_uint, @bitCast(meta)) & 0xFFFF;
-        cur = @ptrFromInt(@intFromPtr(cur) +% size);
+        const bytes: [*]u8 = @ptrCast(cur);
+        cur = @ptrCast(psx.at(bytes, size));
     }
 }
 
 fn block1(d: *v.D_800F569C_t, b: *align(1) v.pFileBlock1) void {
     d.block1TableCount = b.tableCount;
     // The data and the tables are offsets from the block: the u16 data offset zero-extends, a table's i32 offset is taken as a u32.
-    const dataAddr: usize = @intFromPtr(b) +% @as(usize, b.dataOffset);
-    psx.put(&d.block1Data, @as(*align(1) v.pFileBlock1Data, @ptrFromInt(dataAddr)));
+    const bytes: [*]u8 = @ptrCast(b);
+    const textureData: *align(1) v.pFileBlock1Data = @ptrCast(psx.at(bytes, b.dataOffset));
+    psx.put(&d.block1Data, textureData);
     var i: c_int = 0;
     while (i < d.block1TableCount) : (i +%= 1) {
         const off: i32 = psx.at(&b.tableOffsets, i).*;
-        const tableAddr: usize = @intFromPtr(b) +% @as(usize, psx.conv(u32, off));
-        psx.put(psx.at(&d.block1Tables, i), @as(*align(1) v.pFileBlock1Indices, @ptrFromInt(tableAddr)));
+        const indices: *align(1) v.pFileBlock1Indices = @ptrCast(psx.at(bytes, psx.conv(u32, off)));
+        psx.put(psx.at(&d.block1Tables, i), indices);
     }
 }
 
 fn curveBlock(d: *v.D_800F569C_t, b: *align(1) v.pFileCurveBlock) void {
     psx.put(&d.curveBlock, b);
-    var p = psx.byteAt(u8, b, @as(isize, b.dataOffset));
+    const bytes: [*]u8 = @ptrCast(b);
+    var curve = psx.at(bytes, b.dataOffset);
     var i: c_int = 0;
     // count is re-read each pass, as the C does; curves has 32 entries and the C does not check count.
     while (i < @as(c_int, b.count)) : (i +%= 1) {
-        psx.put(psx.at(&d.curves, i), p);
-        p = psx.byteAt(u8, p, @as(isize, psx.at(&b.curveSizes, i).*));
+        psx.put(psx.at(&d.curves, i), curve);
+        curve = psx.at(curve, psx.at(&b.curveSizes, i).*);
     }
 }

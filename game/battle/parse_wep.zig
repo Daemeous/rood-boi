@@ -62,7 +62,6 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
             }
         }
     } else if (pass.* == 1) {
-        data = @intFromPtr((wep_file.current() orelse return -2).bone_info);
         next = .fix_prims;
     }
 
@@ -79,7 +78,7 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
                 }
             }
             if (object.index < 4) {
-                data = @intFromPtr(psx.get(m.offsets));
+                const source = psx.get(m.offsets);
                 var buf: ?*v._wepModelOffsets = undefined;
                 if (object.index < 2) {
                     buf = v.g.vs_battle_commonWepBuffs()[@intCast(object.index)];
@@ -88,7 +87,7 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
                     buf = @ptrCast(@alignCast(c.vs_main_allocHeap(@sizeOf(v._wepModelOffsets))));
                     psx.put(&m.offsets, buf);
                 }
-                c.vs_main_memcpy(buf, @ptrFromInt(data), @sizeOf(v._wepModelOffsets));
+                c.vs_main_memcpy(buf, source, @sizeOf(v._wepModelOffsets));
             }
             m.clutSlotOffset = psx.conv(u8, @as(c_int, object.unk11) +% (@as(c_int, object.actorId) << 1) +% 16);
             c._loadMaterialPalette(object.index, object.material);
@@ -103,14 +102,16 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
             return 0;
         },
         .fix_prims => {
+            const file = wep_file.current() orelse return -2;
             const m = model.?;
             const offsets = psx.get(m.offsets).?;
-            const records: [*]u8 = @ptrFromInt(@intFromPtr(offsets) +% @as(u32, @bitCast(offsets.polygonsOffset)));
+            const modelBytes: [*]u8 = @ptrCast(offsets);
+            const records: [*]u8 = @ptrCast(psx.at(modelBytes, @as(u32, @bitCast(offsets.polygonsOffset))));
             var place: c.pc_nm_texture_slot = undefined;
             if (c.pc_nm_weapon_texture_slot(m.texSlot, &place) == 0) return -2;
             // the texture slot's column and row added to every texture coordinate: native_model's, the flat records' layout
             c.pc_nm_fix_records(records, m.nTriangles, m.nQuads, m.nOther, 0, place.u_add, place.v_add);
-            _ = memcpy(&m.unkBoneInfo, @ptrFromInt(data), intBits(@as(c_int, m.nBones) * 8));
+            _ = memcpy(&m.unkBoneInfo, file.bone_info, intBits(@as(c_int, m.nBones) * 8));
             wep_file.release();
             c._loadMaterialPalette(object.index, object.material);
             m.scale = 64;

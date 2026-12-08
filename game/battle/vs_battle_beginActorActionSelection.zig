@@ -15,23 +15,23 @@ pub fn vs_battle_beginActorActionSelection(arg0: c_int, arg1: c_ushort) callconv
     c.vs_field_storePreferredActionCameraDistance();
     c.func_80088CA0();
     if (arg0 != 0) {
-        v.g.vs_battle_actionState().*.?.unk2984 = 0;
+        v.g.vs_battle_actionState().*.?.isPlayerAction = 0;
     } else {
-        v.g.vs_battle_actionState().*.?.unk2984 = 1;
+        v.g.vs_battle_actionState().*.?.isPlayerAction = 1;
     }
     v.g.vs_battle_actionState().*.?.selectedTargetPreviewIndex = 0xFF;
     v.g.vs_battle_actionState().*.?.highlightedTargetPreviewIndex = 0xFF;
 
     // vs_battle_actors[arg0]: no bounds check, as in the C; a null actor traps where the C would fault.
     const temp_a0: *v.vs_battle_actor = psx.at(v.g.vs_battle_actors(), arg0).*.?;
-    v.g.vs_battle_actionState().*.?.previews[0].unk9 = temp_a0.unk10.u8[0];
-    v.g.vs_battle_actionState().*.?.previews[0].unkA = temp_a0.unk10.u8[2];
+    v.g.vs_battle_actionState().*.?.previews[0].actorId = temp_a0.unk10.u8[0];
+    v.g.vs_battle_actionState().*.?.previews[0].limb = temp_a0.unk10.u8[2];
     v.g.vs_battle_actionState().*.?.unk8.targetCount = 0;
     v.g.vs_battle_actionState().*.?.actionSelectionWaitFrames = 0;
     v.g.vs_battle_actionState().*.?.unk4 = 0;
     c.func_8009E5C4(@as(c_int, v.g.vs_battle_actionState().*.?.unk8.primaryTarget.target.targetActor));
 
-    if (v.g.vs_battle_actionState().*.?.unk2984 != 0) {
+    if (v.g.vs_battle_actionState().*.?.isPlayerAction != 0) {
         c.func_800C031C();
         c.vs_render_transformRoomPalettes(0xD, 4, -4, -4, 0);
     }
@@ -54,7 +54,7 @@ pub fn vs_battle_beginActorActionSelection(arg0: c_int, arg1: c_ushort) callconv
     }
     c.vs_field_setRoomAnimationsPaused(1);
     c.vs_field_setMovingPlatformsPaused(1);
-    if (v.g.vs_battle_actionState().*.?.unk2984 != 0) {
+    if (v.g.vs_battle_actionState().*.?.isPlayerAction != 0) {
         c.vs_battle_setActorMarkersHidden(1);
     }
     c.vs_battle_initializeActionTargeting(@as(c_int, v.g.vs_battle_actionState().*.?.unk8.actionIndex));

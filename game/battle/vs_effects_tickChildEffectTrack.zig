@@ -24,6 +24,12 @@ fn setAddress(field: anytype, address: usize) void {
     }
 }
 
+const ActorTarget = extern struct {
+    kind: u16,
+    routing: u16,
+    binding: extern struct { slot: u8, actorIndex: u8 },
+};
+
 /// orig: vs_effects_tickChildEffectTrack (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// From its frame on: spawns one child script per P-file target (a delay between them), each told its actor, then a final one once the children are done; 0 after that.
 pub fn vs_effects_tickChildEffectTrack(script: ?*v.vs_effects_EffectInstance, state_arg: ?*v.timedSpawnState, kind: c_int) callconv(.c) c_int {
@@ -49,8 +55,9 @@ pub fn vs_effects_tickChildEffectTrack(script: ?*v.vs_effects_EffectInstance, st
                     spawn.token = psx.getBits(s, "unk14_0");
                     const child: *v.vs_effects_EffectInstance = @ptrCast(@alignCast(c.vs_effects_createPrimaryEffectInstance(@ptrCast(&spawn)).?));
                     psx.setBits(s, "unk14_11", psx.getBits(s, "unk14_11") +% 1);
-                    if (psx.get(spawn.target).?.unk0.unk0 == 4) {
-                        child.unk10[1] = psx.at(&event.actors, @as(*u8, @ptrFromInt(@intFromPtr(psx.get(spawn.target)) + 5)).*).*; // actors[6]: the byte is not checked
+                    const target: *align(1) const ActorTarget = @ptrCast(psx.get(spawn.target).?);
+                    if (target.kind == 4) {
+                        child.unk10[1] = psx.at(&event.actors, target.binding.actorIndex).*; // actors[6]: the byte is not checked
                     } else {
                         child.unk10[1] = event.actors[0];
                     }

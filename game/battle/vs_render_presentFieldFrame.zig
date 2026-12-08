@@ -1,5 +1,6 @@
 //! Frame end for the battle overlay: flips the frame buffer, reads the pads, presents the frame and flushes text (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const common = @import("common");
+const gte = common.gte;
 const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -9,7 +10,7 @@ const c = @import("c_146C");
 pub fn vs_render_presentFieldFrame(otag: [*c]c_uint) callconv(.c) c_int {
     v.g.vs_main_frameBuf().* = @intFromBool(v.g.vs_main_frameBuf().* == 0);
     _ = c.vs_main_getRand(0);
-    c.SetGeomOffset(160, 112);
+    gte.setProjectionOrigin(160, 112);
     const ret: c_int = c.vs_main_gametimeUpdate(v.g.vs_gametime_tickspeed().*);
     if (v.g.vs_render_isFrameStepPaused().* != 0) {
         const state = v.g.vs_main_buttonsState();

@@ -275,7 +275,7 @@ typedef struct {
     char gameOver;
     char unkA5;
     char unkA6;
-    char unkA7;
+    char saveDisabled;
     char unkA8;
     char unkA9;
     char unkAA;
@@ -621,9 +621,9 @@ int vs_audio_fadeMusicSlotVolume(int id, int arg1, int arg2);
 int vs_main_getCurrentMusicId(void);
 void vs_audio_stopSfx(int arg0, int arg1);
 void vs_main_wait(void);
-void vs_main_initHeap(vs_main_HeapHeader* node, u_int value);
+void vs_main_initHeap(void);
 /* The game's heap: a free list in its own arena (ROOD_HEAP_BASE, psx_types.h). */
-#define VS_MAIN_HEAP_SIZE 0xF2000
+#define VS_MAIN_HEAP_SIZE ROOD_HEAP_SIZE
 void vs_main_resetGame(void);
 int vs_main_processSoundQueue(void);
 int vs_main_setCurrentSfx(int id);

@@ -8,7 +8,6 @@
 #include <string.h>
 
 int pc_widescreen_layout = 1;
-extern int pc_gte_centre;
 static int narrowing;
 
 int pc_view_n(void)
@@ -40,7 +39,7 @@ int main(void)
         projection.screen.ofy = (int)(next() % 10000000);
         narrowing = projection.narrowing = i & 1 ? 250000 : 0;
         pc_widescreen_layout = !(i & 2);
-        projection.centre_x = pc_widescreen_layout ? pc_gte_centre * 65536 : projection.screen.ofx;
+        projection.centre_x = pc_widescreen_layout ? (PC_VIEW_BASE_W / 2) * 65536 : projection.screen.ofx;
         vs_gte_view view = { .screen = projection.screen };
         memcpy(view.rot, model_view.m, sizeof view.rot);
         memcpy(view.t, model_view.t, sizeof view.t);

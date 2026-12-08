@@ -8,7 +8,7 @@ const c = @import("c_146C");
 /// Advances the wait counter while a target is set, else asks vs_battle_updateSphereTargetPosition; runs vs_battle_filterAreaActionTargets once the wait is over.
 pub fn vs_battle_waitToFilterAreaTargets() callconv(.c) void {
     const state = v.g.vs_battle_actionState().*.?;
-    if (state.unk2984 != 0) {
+    if (state.isPlayerAction != 0) {
         if (state.unk8.primaryTarget.target.targetActor != 0) {
             state.actionSelectionWaitFrames +%= 1;
             const count: c_uint = state.actionSelectionWaitFrames;

@@ -1,11 +1,12 @@
 /* Shared particle origin, target, and control-point generation.
  * The including effect supplies its original function and state symbols. */
+#include "pc/src/fixed_angle.h"
+#include "pc/src/game_random.h"
 #include "common.h"
 #include "pc/src/gte_value.h"
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/6E644.h"
-#include <rand.h>
 
 #ifndef VS_PARTICLE_SETUP_TYPES
 #define VS_PARTICLE_SETUP_TYPES
@@ -78,13 +79,13 @@ void VS_PARTICLE_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
 
             temp_s1 = arg3->unk4 + (i * 4);
 
-            temp_v0 = rand();
-            arg1->unk170 = rsin(temp_v0);
-            arg1->unk178 = rcos(temp_v0);
+            temp_v0 = vs_main_nextRandom15();
+            arg1->unk170 = vs_core_mathSineQ12(temp_v0);
+            arg1->unk178 = vs_core_mathCosineQ12(temp_v0);
 
-            temp_v0 = rand();
-            arg1->unk174 = rsin(temp_v0);
-            arg1->unk17C = rcos(temp_v0);
+            temp_v0 = vs_main_nextRandom15();
+            arg1->unk174 = vs_core_mathSineQ12(temp_v0);
+            arg1->unk17C = vs_core_mathCosineQ12(temp_v0);
 
             temp_s1->vx =
                 (((arg1->unkA8.vx * arg1->unk178) >> 0xC) * arg1->unk17C) >> 0xC;
@@ -113,7 +114,7 @@ void VS_PARTICLE_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
             switch (arg1->flags & 0x1800) {
             case 0x0:
             case 0x800:
-                switch (rand() % 6) {
+                switch (vs_main_nextRandom15() % 6) {
                 case 0:
                     temp_s1->vx = arg1->unkA8.vx;
                     goto jump1;
@@ -224,22 +225,22 @@ void VS_PARTICLE_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
     if ((arg1->flags & 0x1800) != 0x1000) {
         VS_PARTICLE_CORNER_STATE %= arg1->ringPositions;
         temp_s0_2 = (VS_PARTICLE_CORNER_STATE * temp_lo) + 0x200;
-        sp10 = (rcos(temp_s0_2) * arg1->unkA8.vx) >> 0xC;
-        var_fp = (rsin(temp_s0_2) * arg1->unkA8.vz) >> 0xC;
+        sp10 = (vs_core_mathCosineQ12(temp_s0_2) * arg1->unkA8.vx) >> 0xC;
+        var_fp = (vs_core_mathSineQ12(temp_s0_2) * arg1->unkA8.vz) >> 0xC;
     }
 
     for (i = 0; i < arg3->unk2; ++i) {
         temp_s1 = arg3->unk4 + (i * 4);
         VS_PARTICLE_CORNER_STATE = (VS_PARTICLE_CORNER_STATE + 1) % arg1->ringPositions;
         temp_s0_2 = (VS_PARTICLE_CORNER_STATE * temp_lo) + 0x200;
-        temp_s3 = (rcos(temp_s0_2) * arg1->unkA8.vx) >> 0xC;
-        temp_s0_2 = (rsin(temp_s0_2) * arg1->unkA8.vz) >> 0xC;
+        temp_s3 = (vs_core_mathCosineQ12(temp_s0_2) * arg1->unkA8.vx) >> 0xC;
+        temp_s0_2 = (vs_core_mathSineQ12(temp_s0_2) * arg1->unkA8.vz) >> 0xC;
 
         if ((arg1->flags & 0x1800) == 0x1000) {
             temp_s1->vx = temp_s3;
             temp_s1->vz = temp_s0_2;
         } else {
-            temp_v0_4 = rand() >> 3;
+            temp_v0_4 = vs_main_nextRandom15() >> 3;
             temp_s1->vx = (((temp_s3 - sp10) * temp_v0_4) >> 0xC) + sp10;
             temp_s1->vz = (((temp_s0_2 - var_fp) * temp_v0_4) >> 0xC) + var_fp;
         }
@@ -334,7 +335,7 @@ void VS_PARTICLE_CONTROL_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effect
 
         if (arg1->forceMin.vx != 0) {
             int var_v0_2 =
-                (arg1->speedRange[0] + (rand() % arg1->forceMin.vx)) - (arg1->forceMin.vx / 2);
+                (arg1->speedRange[0] + (vs_main_nextRandom15() % arg1->forceMin.vx)) - (arg1->forceMin.vx / 2);
             if (&arg1->unk34) {
                 sp10.vz = (temp_s0 * var_v0_2) / 256;
             } else {
@@ -346,7 +347,7 @@ void VS_PARTICLE_CONTROL_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effect
 
         if (arg1->forceMin.vy != 0) {
             int var_v0_3 =
-                (arg1->speedRange[1] + (rand() % arg1->forceMin.vy)) - (arg1->forceMin.vy / 2);
+                (arg1->speedRange[1] + (vs_main_nextRandom15() % arg1->forceMin.vy)) - (arg1->forceMin.vy / 2);
             sp18.vz = temp_s0 + ((temp_s0 * var_v0_3) / 256);
         } else {
             sp18.vz = temp_s0 + ((temp_s0 * arg1->speedRange[1]) / 256);
@@ -355,31 +356,31 @@ void VS_PARTICLE_CONTROL_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effect
         var_s3 = arg1->unk124[0];
 
         if (arg1->unk124[1] != 0) {
-            var_s3 += rand() % arg1->unk124[1];
+            var_s3 += vs_main_nextRandom15() % arg1->unk124[1];
         }
 
         var_s4 = arg1->unk12C[0];
 
         if (arg1->unk12C[1] != 0) {
-            var_s4 += rand() % arg1->unk12C[1];
+            var_s4 += vs_main_nextRandom15() % arg1->unk12C[1];
         }
 
         var_s0 = arg1->unkE8.vx;
 
         if (arg1->unkC8.vx != 0) {
-            var_s0 += (rand() % (arg1->unkC8.vx * 2)) - arg1->unkC8.vx;
+            var_s0 += (vs_main_nextRandom15() % (arg1->unkC8.vx * 2)) - arg1->unkC8.vx;
         }
 
         var_s1 = arg1->unkE8.vy;
 
         if (arg1->unkC8.vy != 0) {
-            var_s1 += (rand() % (arg1->unkC8.vy * 2)) - arg1->unkC8.vy;
+            var_s1 += (vs_main_nextRandom15() % (arg1->unkC8.vy * 2)) - arg1->unkC8.vy;
         }
 
-        sp10.vx = (rcos(var_s0) * var_s3) >> 0xC;
-        sp10.vy = (rsin(var_s0) * var_s3) >> 0xC;
-        sp18.vx = (rcos(var_s1) * var_s4) >> 0xC;
-        sp18.vy = (rsin(var_s1) * var_s4) >> 0xC;
+        sp10.vx = (vs_core_mathCosineQ12(var_s0) * var_s3) >> 0xC;
+        sp10.vy = (vs_core_mathSineQ12(var_s0) * var_s3) >> 0xC;
+        sp18.vx = (vs_core_mathCosineQ12(var_s1) * var_s4) >> 0xC;
+        sp18.vy = (vs_core_mathSineQ12(var_s1) * var_s4) >> 0xC;
 
         vs_battle_svecToVec(temp_s5, &arg1->unk34);
         vs_battle_svecToVec(temp_s5 + 3, &arg1->unk44);

@@ -19,21 +19,21 @@ fn state() *v.vs_battle_ActionState {
 /// Records the current action's shape, range, angle and area of effect and the attacker's facing; lists the
 /// actors 0..9 the action may target (alive and targetable, the attacker only when its kind allows, of an
 /// allegiance it reaches, not untargetable 0x8000): every limb with a part for limb-targeting kinds, else the
-/// body; then the attacker's own point and position, the area preview (func_800C05EC) when unk2984 is set, and
+/// body; then the attacker's own point and position, the area preview (func_800C05EC) for the player, and
 /// camera mode 2.
 pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
     var actorState: v.func_8006EBF8_t = undefined;
     const actors = v.g.vs_battle_actors();
     const attacker = psx.get(actors[state().unk8.primaryTarget.target.targetActor].?.stats);
     const action: c_int = state().unk8.actionIndex;
-    state().unk2988 = arg0;
+    state().sourceActorId = arg0;
     // vs_main_actions has 256 entries in the views; actionIndex is a u16 the C does not bound: psx.at.
     const spec = psx.at(v.g.actions(), action);
     const targeting = actionDefinition.targeting(spec);
-    state().unk29A0 = targeting.rangeShape.shape;
-    state().unk29A1 = 2;
+    state().rangeShape = targeting.rangeShape.shape;
+    state().rangeKind = 2;
     _ = c.vs_actors_actorPlacement(state().unk8.primaryTarget.target.targetActor, &actorState);
-    state().unk29A2 = actorState.location.position.pad;
+    state().rangeFacing = actorState.location.position.pad;
     var count: c_int = 0;
     // The C tests the whole range word's top 5 bits against 0xFF: never true.
     if (@as(u32, targeting.rangeShape.angle) == 0xFF) {
@@ -46,12 +46,12 @@ pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
         state().rangeY = spec.rangeY;
         state().rangeZ = spec.rangeZ;
         state().rangeAngle = @as(u8, targeting.rangeShape.angle) << 3;
-        state().unk29B2 = 0;
-        state().unk29B0 = spec.aoe_24 & 7;
+        state().areaFacing = 0;
+        state().areaShape = spec.aoe_24 & 7;
         state().areaX = spec.aoe_0;
         state().areaY = spec.aoe_8;
         state().areaZ = spec.aoe_16;
-        state().unk29B7 = spec.aoe_24 & 0xF8;
+        state().areaAngle = spec.aoe_24 & 0xF8;
         const kind = targeting.flags.category;
         var i: c_int = 0;
         while (i < 10) : (i += 1) { // i < 10
@@ -69,16 +69,16 @@ pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
                         const part = c.func_800A152C(i, limb, 2);
                         if (part >= 0) {
                             _ = c.func_800A1B9C(i, limb, @ptrCast(psx.at(&state().previews, count)), 0);
-                            psx.at(&state().previews, count).unk8 = psx.conv(u8, c.vs_actors_boneTagValue(i, part, 0));
-                            psx.at(&state().previews, count).unkA = psx.conv(u8, limb);
-                            psx.at(&state().previews, count).unk9 = psx.conv(u8, i);
+                            psx.at(&state().previews, count).kind = psx.conv(u8, c.vs_actors_boneTagValue(i, part, 0));
+                            psx.at(&state().previews, count).limb = psx.conv(u8, limb);
+                            psx.at(&state().previews, count).actorId = psx.conv(u8, i);
                             count += 1; // at most 60
                         }
                     }
                 } else {
                     c.vs_actors_anchorPoint(i, 255, psx.at(&state().previews, count), 0);
                     psx.at(&@as(*v.actionTargetContextView, @ptrCast(state())).targets, count).limb = -1;
-                    psx.at(&state().previews, count).unk9 = psx.conv(u8, i);
+                    psx.at(&state().previews, count).actorId = psx.conv(u8, i);
                     count += 1; // at most 60
                 }
             }
@@ -90,8 +90,8 @@ pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
         state().pendingAreaTargetCenter = unk10Vector(actors[state().unk8.primaryTarget.target.targetActor]);
         state().pendingAreaTargetCenter.pad = 0;
     }
-    if (state().unk2984 != 0) {
-        c.func_800C05EC(&state().unk29A0, &state().unk29B0, count, &state().previews);
+    if (state().isPlayerAction != 0) {
+        c.func_800C05EC(&state().rangeShape, &state().areaShape, count, &state().previews);
     }
     v.g._cameraMode().* = 2;
 }

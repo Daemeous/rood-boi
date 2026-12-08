@@ -1,9 +1,10 @@
+#include "pc/src/fixed_angle.h"
+#include "pc/src/game_random.h"
 #include "common.h"
 #include "pc/src/gte_value.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "gpu.h"
-#include <rand.h>
 #include "pc/src/game/EFFECT/effectItem.h"
 
 #define VS_SURFACE_FUNCTION func_800F9800
@@ -140,20 +141,20 @@ int func_800FB00C(func_800D4910_t* arg0, u_int arg1, int arg2)
         state->height += scratch->forceMin.vy + state->heightSpeed;
         radius[2] = state->height + scratch->unkA8.vy;
 
-        column = rsin(scratch->unkE8.vx);
+        column = vs_core_mathSineQ12(scratch->unkE8.vx);
         height[2] = (radius[2] * column) >> 12;
         radius[1] = (radius[2] * fraction) >> 12;
         height[1] = (radius[1] * column) >> 12;
-        row = rcos(scratch->unkE8.vx);
+        row = vs_core_mathCosineQ12(scratch->unkE8.vx);
         radius[1] = ((radius[1] * row) >> 12) + radius[0];
         radius[2] = ((radius[2] * row) >> 12) + radius[0];
         oldAngle = state->angle;
         if (scratch->speedRange[0] != scratch->speedRange[1]) {
             if (scratch->speedRange[1] < scratch->speedRange[0]) {
-                speed = (rand() % ((scratch->speedRange[0] - scratch->speedRange[1]) + 1))
+                speed = (vs_main_nextRandom15() % ((scratch->speedRange[0] - scratch->speedRange[1]) + 1))
                       + scratch->speedRange[1];
             } else {
-                speed = (rand() % ((scratch->speedRange[1] - scratch->speedRange[0]) + 1))
+                speed = (vs_main_nextRandom15() % ((scratch->speedRange[1] - scratch->speedRange[0]) + 1))
                       + scratch->speedRange[0];
             }
         } else {
@@ -163,10 +164,10 @@ int func_800FB00C(func_800D4910_t* arg0, u_int arg1, int arg2)
         baseAngle = (state->angle = maxSpeed);
         for (column = 0; column < 4; ++column) {
             for (row = 0; row < 3; ++row) {
-                cosAngle = (radius[row] * rcos(baseAngle + (column * 256))) >> 12;
+                cosAngle = (radius[row] * vs_core_mathCosineQ12(baseAngle + (column * 256))) >> 12;
                 vertices[row][column + 12].vz = vertices[row][column + 8].vx =
                     -(vertices[row][column + 4].vz = vertices[row][column].vx = cosAngle);
-                sinAngle = (radius[row] * rsin(baseAngle + (column * 256))) >> 12;
+                sinAngle = (radius[row] * vs_core_mathSineQ12(baseAngle + (column * 256))) >> 12;
                 vertices[row][column].vz = sinAngle;
                 vertices[row][column + 12].vx = sinAngle;
                 vertices[row][column + 8].vz = -sinAngle;

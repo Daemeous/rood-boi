@@ -9,8 +9,8 @@ const v = @import("views_5BF94");
 pub fn initTextBox(id: c_int, flags: c_int, x: c_int, y: c_int, charsPerLine: c_int, h: c_int, centerX: c_int, centerY: c_int) callconv(.c) void {
     const box = psx.at(v.g.textBoxes(), id);
 
-    // *(int*)&box->unk0 = flags & 0xFFFF;
-    psx.byteAt(c_int, box, 0).* = flags & 0xFFFF;
+    const initialFlags: u32 = @as(u32, @bitCast(flags)) & 0xFFFF;
+    box.flags = .{ ._bits_unk0_0 = @bitCast(initialFlags) };
     psx.setBits(&box.flags, "unk0_24", 32);
     box.x = psx.conv(i16, x);
     box.y = psx.conv(i16, y);

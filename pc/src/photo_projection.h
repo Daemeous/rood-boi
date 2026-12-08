@@ -17,7 +17,15 @@ typedef struct photo_projection {
     vs_gte_screen screen;
     int centre_x; /* pixel centre for Hor+ narrowing, in 16.16 */
     int narrowing; /* millionths */
+    int eye[3]; /* whole world units */
+    int angles[3]; /* 4096 to a turn */
+    int has_pose_view;
 } photo_projection;
+
+typedef struct photo_model_vertex {
+    short position[3];
+    unsigned short bone;
+} photo_model_vertex;
 
 typedef struct {
     unsigned xy, depth;
@@ -78,8 +86,14 @@ static inline int photo_project_area(unsigned a, unsigned b, unsigned c)
 
 /* Return unsorted painter keys for the retained list. A null moved view
  * uses the projection captured with each instance. Each output has space
- * for capacity keys, and counts gives the opaque and translucent sizes. */
+ * for capacity keys, and counts gives the opaque and translucent sizes.
+ * markers, when supplied, receives one bucket per instance. */
 int render_photo_actor_keys(uint32_t list, const photo_projection* moved,
-    uint64_t* opaque, uint64_t* translucent, int capacity, int counts[2]);
+    uint64_t* opaque, uint64_t* translucent, int capacity, int counts[2], int* markers, int marker_capacity);
+
+/* Unsorted drop-shadow face keys (bucket, candidate, face) for a held room.
+ * Returns the number written, or -1 when the room or capacity is missing. */
+int render_photo_shadow_keys(uint32_t list, const photo_projection* view, int hide_actors,
+    uint64_t* keys, int capacity);
 
 #endif

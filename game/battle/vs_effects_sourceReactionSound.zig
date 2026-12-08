@@ -14,7 +14,7 @@ pub fn vs_effects_sourceReactionSound(script: ?*v.vs_effects_EffectInstance, var
         } else {
             var pick: c_int = undefined;
             while (true) {
-                pick = @rem(c.rand(), 3);
+                pick = @rem(common.nextRandom15(), 3);
                 if (pick != v.g.vs_effects_lastReactionSoundVariant().*) break;
             }
             v.g.vs_effects_lastReactionSoundVariant().* = psx.conv(u8, pick);

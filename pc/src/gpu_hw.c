@@ -1664,7 +1664,7 @@ static void set_blend(int mode)
         break;
     }
 }
-static void record_batch(void);
+static void issue_batch(void);
 static void draw_batch(GLuint fbo, const hw_vertex* vertices, int count, int blend, const int* clip)
 {
     /* Text drawn three ways (TEXT_TAG_*): the way the options choose now. */
@@ -1858,17 +1858,7 @@ static void flush(void)
             draw_batch(ui_pass_fbo, batch, batch_count, batch_blend, batch_clip);
         } else {
             overlay_bake_under(batch, batch_count, batch_clip);
-            record_batch();
-            if (batch_variants) { /* (the frame as drawn is the tick's lists: the others are in the recording alone) */
-                static hw_vertex live[MAX_VERTICES];
-                int n = 0;
-                for (int t = 0; t < batch_count / 3; t++)
-                    if (!TAG_VARIANT(batch_tag[t]))
-                        memcpy(live + 3 * n++, batch + 3 * t, 3 * sizeof *batch);
-                if (n)
-                    draw_batch(target_fbo, live, 3 * n, batch_blend, batch_clip);
-            } else
-                draw_batch(target_fbo, batch, batch_count, batch_blend, batch_clip);
+            issue_batch();
         }
         batch_count = batch_variants = 0;
     }
@@ -1947,7 +1937,9 @@ typedef struct {
     uint64_t order;
     uint16_t phase_tag;
 } baked_glyph;
-static void record_vertices(const hw_vertex* v, int count, int blend, const int* clip, const baked_glyph* glyphs);
+static int record_vertices(const hw_vertex* v, int count, int blend, const int* clip, const baked_glyph* glyphs);
+static void issue_vertices(const hw_vertex* vertices, int count, int blend, const int* clip,
+    const baked_glyph* glyphs);
 static void unrecord_triangles(int count);
 
 static void overlay_cells_set(const int* b)
@@ -1994,15 +1986,17 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
         if (i < overlay_count && !o)
             continue;
         if (n && (!o || o->blend != blend || memcmp(oc, clip, sizeof clip) || n + 3 > MAX_VERTICES)) {
-            if (record)
-                record_vertices(v, n, blend, clip, glyphs);
             pc_ui_upscale_prepare();
-            int m = 0; /* (a phase list's text that is not the tick's is in the recording alone) */
-            for (int k = 0; k < n / 3; k++)
-                if (!TAG_VARIANT(glyphs[k].phase_tag))
-                    memcpy(live + 3 * m++, v + 3 * k, 3 * sizeof *v);
-            if (m)
-                draw_batch(fbo, live, 3 * m, blend, clip);
+            if (record)
+                issue_vertices(v, n, blend, clip, glyphs);
+            else {
+                int m = 0;
+                for (int k = 0; k < n / 3; k++)
+                    if (!TAG_VARIANT(glyphs[k].phase_tag))
+                        memcpy(live + 3 * m++, v + 3 * k, 3 * sizeof *v);
+                if (m)
+                    draw_batch(fbo, live, 3 * m, blend, clip);
+            }
             n = 0;
         }
         if (!o)
@@ -2156,9 +2150,10 @@ static void overlay_hold(void)
     if (!overlay_reserve(overlay_count + triangles))
         overlay_bake_all(); /* (past OVERLAY_MAX or out of memory: what is held is drawn) */
     if (!overlay_reserve(overlay_count + triangles)) {
-        if (!ui_pass_fbo)
-            record_batch();
-        draw_batch(ui_pass_fbo ? ui_pass_fbo : target_fbo, batch, batch_count, batch_blend, batch_clip);
+        if (ui_pass_fbo)
+            draw_batch(ui_pass_fbo, batch, batch_count, batch_blend, batch_clip);
+        else
+            issue_batch();
         return;
     }
     /* Not held: what no path would draw. A triangle whose box is empty lies outside its drawing area (drawn clipped away) and nothing ever picks it:
@@ -4295,13 +4290,43 @@ static void side_paint_primitive(int x0, int y0, int x1, int y1, unsigned code, 
     }
 }
 static int widescreen_screen_upload(int x, int y, int w, int h);
+static int screen_upload_compressed(int x, int y, int w, int h);
 typedef enum {
-    IMAGE_UPLOAD, IMAGE_COPY, IMAGE_CAPTURE, IMAGE_SAMPLE,
+    IMAGE_UPLOAD, IMAGE_COPY, IMAGE_CAPTURE, IMAGE_SAMPLE, IMAGE_OPENING,
 } recorded_image_kind;
-static void record_image_upload(int x, int y, int w, int h, const uint16_t* pixels, int mode, uint64_t order);
+static void record_image_upload(int x, int y, int w, int h, const uint16_t* pixels, int compressed, uint64_t order);
 static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x, int y, int w, int h,
     uint64_t order);
 static void drop_recorded_images(void);
+static void copy_target_gl(GLuint from, GLuint to, int x0, int y0, int x1, int y1);
+
+static void upload_target_gl(GLuint fbo, int x, int y, int w, int h)
+{
+    gl_BindFramebuffer(GL_FRAMEBUFFER, fbo);
+    gl_Viewport(0, 0, 1024 * pc_hw_scale, 512 * pc_hw_scale);
+    gl_UseProgram(upload_program);
+    gl_ActiveTexture(GL_TEXTURE0);
+    gl_BindTexture(GL_TEXTURE_2D, native_texture);
+    gl_Uniform1i(u_upload_vram, 0);
+    gl_Uniform4i(u_upload_rect, x, y, w, h);
+    gl_Uniform1f(u_upload_scale, (float)pc_hw_scale);
+    gl_BindVertexArray(empty_array);
+    gl_DrawBuffers(1, all_buffers); /* the image itself; then mark it unlit */
+    gl_DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    gl_BindVertexArray(0);
+    gl_DrawBuffers(4, all_buffers);
+    {
+        static const float zero[4] = { 0, 0, 0, 0 };
+        int s = pc_hw_scale;
+        gl_Enable(GL_SCISSOR_TEST);
+        gl_Scissor(x * s, y * s, w * s, h * s);
+        gl_ClearBufferfv(GL_COLOR, 1, zero);
+        gl_ClearBufferfv(GL_COLOR, 2, zero);
+        gl_ClearBufferfv(GL_COLOR, 3, zero);
+        gl_Disable(GL_SCISSOR_TEST);
+    }
+    gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
+}
 
 /* Native VRAM rectangle (already written by the CPU) into the scaled target. */
 /* apply_scale's whole-image upload: the new targets get the picture memory; the textures are as they were (not fed to the store again). */
@@ -4331,8 +4356,7 @@ void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels, uint64_t o
         bands_for(x, y, x + w - 1, y + h - 1, rect);
         upload_dirty(rect);
     }
-    if (order)
-        record_image_upload(x, y, w, h, pixels, upload_mode, order);
+    record_image_upload(x, y, w, h, pixels, screen_upload_compressed(x, y, w, h), order);
     if (widescreen_screen_upload(x, y, w, h))
         return;
     pc_stale_clear_covered(&cstale, x, y, w, h); /* (the array and the target are equal there now) */
@@ -4342,30 +4366,7 @@ void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels, uint64_t o
         return;
     }
 #endif
-    gl_BindFramebuffer(GL_FRAMEBUFFER, target_fbo);
-    gl_Viewport(0, 0, 1024 * pc_hw_scale, 512 * pc_hw_scale);
-    gl_UseProgram(upload_program);
-    gl_ActiveTexture(GL_TEXTURE0);
-    gl_BindTexture(GL_TEXTURE_2D, native_texture);
-    gl_Uniform1i(u_upload_vram, 0);
-    gl_Uniform4i(u_upload_rect, x, y, w, h);
-    gl_Uniform1f(u_upload_scale, (float)pc_hw_scale);
-    gl_BindVertexArray(empty_array);
-    gl_DrawBuffers(1, all_buffers); /* the image itself; then mark it unlit */
-    gl_DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    gl_BindVertexArray(0);
-    gl_DrawBuffers(4, all_buffers);
-    {
-        static const float zero[4] = { 0, 0, 0, 0 };
-        int s = pc_hw_scale;
-        gl_Enable(GL_SCISSOR_TEST);
-        gl_Scissor(x * s, y * s, w * s, h * s);
-        gl_ClearBufferfv(GL_COLOR, 1, zero);
-        gl_ClearBufferfv(GL_COLOR, 2, zero);
-        gl_ClearBufferfv(GL_COLOR, 3, zero);
-        gl_Disable(GL_SCISSOR_TEST);
-    }
-    gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
+    upload_target_gl(target_fbo, x, y, w, h);
 }
 /* VRAM-to-VRAM copy (GP0 0x80) in the scaled target, through a scratch copy
  * so overlapping rectangles read the source before it is overwritten. */
@@ -5409,7 +5410,7 @@ static const char* vram_copy_fragment_source = /* (pc/shaders/vulkan/own_from_ta
     "    vram = uvec4((c.r >> 3) | ((c.g >> 3) << 5) | ((c.b >> 3) << 10) | (c.a >= 128u ? 0x8000u : 0u));\n"
     "}\n";
 static int vram_copy_failed; /* (the GL copy program did not build: own_apply reads back) */
-static int own_from_target(int replay_target, int x0, int y0, int x1, int y1)
+static int own_from_colour(int replay_target, GLuint source, int x0, int y0, int x1, int y1)
 {
     if (vram_copy_failed)
         return 0;
@@ -5445,7 +5446,7 @@ static int own_from_target(int replay_target, int x0, int y0, int x1, int y1)
         gl_Disable(GL_DEPTH_TEST);
         gl_UseProgram(vram_copy_program);
         gl_ActiveTexture(GL_TEXTURE0);
-        gl_BindTexture(GL_TEXTURE_2D, replay_target ? replay.color : target_texture);
+        gl_BindTexture(GL_TEXTURE_2D, source);
         gl_Uniform1i(u_vram_copy_target, 0);
         gl_Uniform1i(u_vram_copy_scale, pc_hw_scale);
         gl_Uniform1i(u_vram_copy_average, screen_copy_native());
@@ -5460,6 +5461,11 @@ static int own_from_target(int replay_target, int x0, int y0, int x1, int y1)
     pc_cost_count(PC_COUNT_GPU_COPIES, (unsigned)done);
     return done;
 }
+static int own_from_target(int replay_target, int x0, int y0, int x1, int y1)
+{
+    return own_from_colour(replay_target, replay_target ? replay.color : target_texture, x0, y0, x1, y1);
+}
+
 /* An own copy where the GPU cannot copy (Vulkan without R16 storage images): the target's pixels of the rectangle, read back into the renderer's
  * VRAM. */
 static void capture_into_renderer(int x0, int y0, int x1, int y1)
@@ -5741,6 +5747,7 @@ typedef struct {
 } recorded_op;
 typedef struct {
     int id, op, draw_x, draw_y;
+    size_t images_before;
 } dialogue_end;
 /* Content at a stream position. Uploads refer to native words, and the other
  * entries to subrectangles of the recording's scaled colour pages. */
@@ -5749,12 +5756,12 @@ typedef struct {
     int op, rect[4];
     recorded_image_kind kind;
     union {
-        struct { size_t first; int mode; } upload;
+        struct { size_t first; int compressed; } upload;
         struct { int page, x, y; } colour;
     };
 } recorded_image;
 typedef struct {
-    GLuint fbo, texture;
+    GLuint fbo, texture, normal, albedo, shade, depth;
 #ifdef ROOD_VULKAN
     struct pc_vk_recorded_colour* vk;
 #endif
@@ -5851,9 +5858,16 @@ static void draw_compressed_rect(int x, int y, int w, int h, const int* screen)
  * before it is shown (the title's background), drawn compressed at the
  * first present that shows it (widescreen_picture). */
 void pc_hw_upload_mode(int mode) { PC_HW_METER(upload_mode); upload_mode = mode; }
+static int screen_upload_compressed(int x, int y, int w, int h)
+{
+    const int* d = display_rect;
+    return upload_mode == PC_UPLOAD_SCREEN_IMAGE && hw_wide && layout_enabled() && x >= d[0] && y >= d[1]
+        && x + w <= d[0] + d[2] && y + h <= d[1] + d[3];
+}
 static int widescreen_screen_upload(int x, int y, int w, int h)
 {
     int mode = upload_mode;
+    const int compressed = screen_upload_compressed(x, y, w, h);
     upload_mode = 0;
     if (mode == 2) {
         picture_rect[0] = x, picture_rect[1] = y, picture_rect[2] = w, picture_rect[3] = h;
@@ -5861,8 +5875,7 @@ static int widescreen_screen_upload(int x, int y, int w, int h)
         return 0; /* (1:1 until it is shown) */
     }
     const int* d = display_rect;
-    if (mode != 1 || !hw_wide || !layout_enabled() || x < d[0] || y < d[1] || x + w > d[0] + d[2]
-        || y + h > d[1] + d[3])
+    if (!compressed)
         return 0;
     static int logged;
     if (getenv("ROOD_WIDESCREEN_DEBUG") && logged++ < 40)
@@ -5931,8 +5944,10 @@ static void release_recorded_images(recorded_image_store* store)
 #endif
         if (page->fbo)
             gl_DeleteFramebuffers(1, &page->fbo);
-        if (page->texture)
-            gl_DeleteTextures(1, &page->texture);
+        if (page->texture) {
+            const GLuint textures[] = { page->texture, page->normal, page->albedo, page->shade, page->depth };
+            gl_DeleteTextures(5, textures);
+        }
     }
     free(store->images);
     free(store->image_words);
@@ -5963,7 +5978,7 @@ static recorded_image* record_image_slot(recorded_image_store* store)
     return &store->images[store->image_count];
 }
 
-static void record_image_upload(int x, int y, int w, int h, const uint16_t* pixels, int mode, uint64_t order)
+static void record_image_upload(int x, int y, int w, int h, const uint16_t* pixels, int compressed, uint64_t order)
 {
     recording* rec = recording_now();
     recorded_image_store* store = &rec->observed;
@@ -5996,7 +6011,7 @@ static void record_image_upload(int x, int y, int w, int h, const uint16_t* pixe
     else
         pc_tex_read(renderer_view(), x, y, w, h, store->image_words + first);
     *entry = (recorded_image){ .kind = IMAGE_UPLOAD, .order = order, .op = rec->op_count,
-        .rect = { x, y, w, h }, .upload = { first, mode } };
+        .rect = { x, y, w, h }, .upload = { first, compressed } };
     store->image_word_count = end;
     ++store->image_count;
 }
@@ -6090,11 +6105,32 @@ static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x,
     }
     const int px = store->image_x, py = store->image_y, s = pc_hw_scale;
 #ifdef ROOD_VULKAN
-    if (pc_vk_on())
-        pc_vk_hw_keep_recorded_colour(page->vk, sx * s, sy * s, px * s, py * s, w * s, h * s);
-    else
+    if (pc_vk_on()) {
+        if (kind == IMAGE_OPENING) {
+            if (!pc_vk_hw_keep_recorded_opening(page->vk)) {
+                store->image_incomplete = 1;
+                return;
+            }
+        } else {
+            pc_vk_hw_keep_recorded_colour(page->vk, sx * s, sy * s, px * s, py * s, w * s, h * s);
+        }
+    } else
 #endif
-    {
+    if (kind == IMAGE_OPENING) {
+        gl_Disable(GL_SCISSOR_TEST);
+        if (!page->depth) {
+            make_depth(page->fbo, &page->depth);
+            make_gbuffer(page->fbo, &page->normal, &page->albedo, &page->shade);
+        }
+        gl_BindFramebuffer(GL_FRAMEBUFFER, page->fbo);
+        const int ready = gl_CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
+        if (!ready) {
+            store->image_incomplete = 1;
+            return;
+        }
+        copy_target_gl(target_fbo, page->fbo, 0, 0, 1024, 512);
+    } else {
         gl_Disable(GL_SCISSOR_TEST);
         gl_BindFramebuffer(GL_READ_FRAMEBUFFER, target_fbo);
         gl_ReadBuffer(GL_COLOR_ATTACHMENT0);
@@ -6132,7 +6168,7 @@ void pc_hw_dialogue_end(int id, int draw_x, int draw_y)
     if (rec->dialogue_end_count == PC_UI_MOTION_COUNT)
         return;
     flush();
-    rec->dialogue_ends[rec->dialogue_end_count++] = (dialogue_end){ id, rec->op_count, draw_x, draw_y };
+    rec->dialogue_ends[rec->dialogue_end_count++] = (dialogue_end){ id, rec->op_count, draw_x, draw_y, rec->observed.image_count };
 }
 /* Room for one more op in `rec`: its array doubled when full. 0 (and the frame marked as overflowed) when it cannot grow. */
 static int recording_op_room(recording* rec)
@@ -6325,7 +6361,6 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
         t->present = (uint8_t)(k + 1);
     }
 }
-static void record_batch(void) { record_vertices(batch, batch_count, batch_blend, batch_clip, NULL); }
 /* Held-back text leaves the frame's triangle records (the current batch's,
  * the last ones recorded). */
 static void unrecord_triangles(int count)
@@ -6336,14 +6371,14 @@ static void unrecord_triangles(int count)
 /* A batch drawn now. Baked glyphs bring their original submission metadata
  * because the corresponding triangle records were removed when held. Insert
  * them ahead of any triangle records belonging to the batch being gathered. */
-static void record_vertices(const hw_vertex* batch, int batch_count, int batch_blend, const int* batch_clip,
+static int record_vertices(const hw_vertex* batch, int batch_count, int batch_blend, const int* batch_clip,
     const baked_glyph* glyphs)
 {
     recording* rec = recording_now();
     if (rec->vertex_count + batch_count > MAX_RECORDED_VERTICES || !recording_op_room(rec)
         || (glyphs && rec->triangle_count + batch_count / 3 > MAX_RECORDED_VERTICES / 3)) {
         rec->overflow = 1;
-        return;
+        return 0;
     }
     if (glyphs) {
         int at = rec->vertex_count / 3, n = batch_count / 3, ahead = rec->triangle_count - at;
@@ -6407,6 +6442,39 @@ static void record_vertices(const hw_vertex* batch, int batch_count, int batch_b
         op->bounds[i] = (int16_t)(bounds[i] < -4096 ? -4096 : bounds[i] > 4096 ? 4096 : bounds[i]);
     }
     rec->vertex_count += batch_count;
+    return 1;
+}
+/* Issue the authored triangles at their stream position. A following copy
+ * or texture sample sees the records consumed up to that point. */
+static void issue_vertices(const hw_vertex* vertices, int count, int blend, const int* clip,
+    const baked_glyph* glyphs)
+{
+    recording* rec = recording_now();
+    if (record_vertices(vertices, count, blend, clip, glyphs)) {
+        const recorded_op* op = &rec->ops[rec->op_count - 1];
+        vertices = rec->vertices + op->first;
+        clip = op->clip;
+        blend = op->blend;
+        count = op->count;
+    }
+    if (!glyphs && !batch_variants) {
+        draw_batch(target_fbo, vertices, count, blend, clip);
+        return;
+    }
+    static hw_vertex authored[MAX_VERTICES];
+    int n = 0;
+    for (int i = 0; i < count / 3; i++) {
+        uint16_t tag = glyphs ? glyphs[i].phase_tag : batch_tag[i];
+        if (!TAG_VARIANT(tag))
+            memcpy(authored + 3 * n++, vertices + 3 * i, 3 * sizeof *vertices);
+    }
+    if (n)
+        draw_batch(target_fbo, authored, 3 * n, blend, clip);
+}
+
+static void issue_batch(void)
+{
+    issue_vertices(batch, batch_count, batch_blend, batch_clip, NULL);
 }
 static void record_fill(int x, int y, int w, int h, int r, int g, int b, uint64_t order)
 {
@@ -7047,25 +7115,97 @@ static void dialogue_finish(const recording* previous, const recording* current,
     }
     tex_restore();
 }
-/* Draw B as it would look at fraction `t` of the way from A. */
-static void replay_frame(const recording* a, const recording* b, float t)
+/* Apply the image operation at its recorded position in the draw stream. */
+static void apply_image_observation(const recorded_image_store* store, const recorded_image* image,
+    int* captured, int* sampled, uint32_t restore[16])
 {
-    static hw_vertex scratch[MAX_VERTICES];
-    for (int i = 0; i < 3; i++) {
-        replay_t[i] = a->t[i] + (b->t[i] - a->t[i]) * t;
-        for (int k = 0; k < 3; k++)
-            replay_r[i][k] = a->r[i][k] + (b->r[i][k] - a->r[i][k]) * t;
+    const int* r = image->rect;
+    if (r[0] < 0 || r[1] < 0 || r[2] > 1024 - r[0] || r[3] > 512 - r[1])
+        return;
+    if (image->kind == IMAGE_UPLOAD) {
+        /* A compressed upload already contributed its draw records. */
+        if (image->upload.compressed)
+            return;
+        if (ms_scope == replay.fbo)
+            ms_end_over(r[0], r[1], r[2], r[3]);
+        const uint16_t* words = store->image_words + image->upload.first;
+#ifdef ROOD_VULKAN
+        if (pc_vk_on())
+            pc_vk_hw_observed_upload(r[0], r[1], r[2], r[3], words);
+        else
+#endif
+        {
+            gl_BindTexture(GL_TEXTURE_2D, native_texture);
+            gl_PixelStorei(GL_UNPACK_ALIGNMENT, 2);
+            gl_PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+            gl_TexSubImage2D(GL_TEXTURE_2D, 0, r[0], r[1], r[2], r[3], GL_RED_INTEGER, GL_UNSIGNED_SHORT, words);
+            upload_target_gl(replay.fbo, r[0], r[1], r[2], r[3]);
+        }
+        uint32_t bands[16] = { 0 };
+        bands_for(r[0], r[1], r[0] + r[2] - 1, r[1] + r[3] - 1, bands);
+        upload_bands(bands);
+        return;
     }
-    /* The projection too (cutscene cameras zoom: H changes frame to frame). */
-    replay_h = a->h + (b->h - a->h) * t;
-    replay_ofx = a->ofx + (b->ofx - a->ofx) * t;
-    replay_ofy = a->ofy + (b->ofy - a->ofy) * t;
-    float hx = b->h * (pc_view_k(b->narrowing)), replay_hx = replay_h * (pc_view_k(b->narrowing));
-    /* Start from B over the displayed area and everything B drew, so
-     * anything not replayed is B: images the game uploads straight into
-     * the framebuffer (save thumbnails, icons) are not draw commands. */
+    const recorded_colour_page* page = &store->image_pages[image->colour.page];
+    const int sx = image->colour.x, sy = image->colour.y;
+    const int reads = image->kind == IMAGE_CAPTURE || image->kind == IMAGE_SAMPLE;
+    if (image->kind == IMAGE_COPY && ms_scope == replay.fbo)
+        ms_end_over(r[0], r[1], r[2], r[3]);
+    int sample_ready = 0;
+#ifdef ROOD_VULKAN
+    if (pc_vk_on()) {
+        if (image->kind == IMAGE_OPENING) {
+            pc_vk_hw_use_recorded_opening(page->vk);
+            return;
+        }
+        pc_vk_hw_observed_colour(page->vk, reads, sx, sy, r[0], r[1], r[2], r[3]);
+        if (image->kind == IMAGE_SAMPLE)
+            sample_ready = pc_vk_hw_observed_sample(r[0], r[1], r[0] + r[2], r[1] + r[3]);
+    } else
+#endif
+    if (image->kind == IMAGE_OPENING) {
+        copy_target_gl(page->fbo, replay.fbo, 0, 0, 1024, 512);
+        return;
+    } else {
+        const int s = pc_hw_scale;
+        gl_Disable(GL_SCISSOR_TEST);
+        gl_BindFramebuffer(GL_READ_FRAMEBUFFER, page->fbo);
+        gl_BindFramebuffer(GL_DRAW_FRAMEBUFFER, reads ? copy_fbo : replay.fbo);
+        gl_DrawBuffers(1, all_buffers);
+        gl_BlitFramebuffer(sx * s, sy * s, (sx + r[2]) * s, (sy + r[3]) * s,
+            r[0] * s, r[1] * s, (r[0] + r[2]) * s, (r[1] + r[3]) * s,
+            GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        if (!reads)
+            gl_DrawBuffers(4, all_buffers);
+        gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
+        if (image->kind == IMAGE_SAMPLE)
+            sample_ready = own_from_colour(0, copy_texture, r[0], r[1], r[0] + r[2], r[1] + r[3]);
+    }
+    if (image->kind == IMAGE_CAPTURE)
+        *captured = 1;
+    if (sample_ready) {
+        bands_for(r[0], r[1], r[0] + r[2] - 1, r[1] + r[3] - 1, restore);
+        *sampled = 1;
+    }
+}
+
+static int recording_has_opening(const recording* frame)
+{
+    const recorded_image_store* store = &frame->observed;
+    if (frame->overflow || store->image_incomplete || !store->image_count
+        || store->images[0].kind != IMAGE_OPENING)
+        return 0;
+#ifdef ROOD_VULKAN
+    if (pc_vk_on())
+        return pc_vk_hw_recorded_colour_matches(store->image_pages[0].vk);
+#endif
+    return 1;
+}
+
+static void seed_debug_redraw(const recording* b)
+{
     int x0 = shown_rect[0], y0 = shown_rect[1], x1 = shown_rect[0] + shown_rect[2],
-        y1 = shown_rect[1] + shown_rect[3], s = pc_hw_scale;
+        y1 = shown_rect[1] + shown_rect[3];
     if (shown_rect[2] <= 0 || shown_rect[3] <= 0)
         x0 = 1024, y0 = 512, x1 = 0, y1 = 0;
     for (int o = 0; o < b->op_count; o++) {
@@ -7090,9 +7230,27 @@ static void replay_frame(const recording* a, const recording* b, float t)
             continue;
         copy_to_replay(t[0], t[1], t[2], t[3]);
     }
+}
+/* Draw B as it would look at fraction `t` of the way from A. */
+static void replay_frame(const recording* a, const recording* b, float t)
+{
+    static hw_vertex scratch[MAX_VERTICES];
+    for (int i = 0; i < 3; i++) {
+        replay_t[i] = a->t[i] + (b->t[i] - a->t[i]) * t;
+        for (int k = 0; k < 3; k++)
+            replay_r[i][k] = a->r[i][k] + (b->r[i][k] - a->r[i][k]) * t;
+    }
+    /* The projection too (cutscene cameras zoom: H changes frame to frame). */
+    replay_h = a->h + (b->h - a->h) * t;
+    replay_ofx = a->ofx + (b->ofx - a->ofx) * t;
+    replay_ofy = a->ofy + (b->ofy - a->ofy) * t;
+    float hx = b->h * (pc_view_k(b->narrowing)), replay_hx = replay_h * (pc_view_k(b->narrowing));
+    const recorded_image_store* store = &b->observed;
+    const int observed = recording_has_opening(b);
     int occlusion_was = occlusion_on, surface_was = surface_valid, occlusion_rect_was[4];
     memcpy(occlusion_rect_was, occlusion_rect, sizeof occlusion_rect_was);
     occlusion_on = surface_valid = 0;
+    ms_end();
     if (r_fades && b->room_dim) {
         float gain[3];
         for (int c = 0; c < 3; c++) {
@@ -7102,11 +7260,22 @@ static void replay_frame(const recording* a, const recording* b, float t)
         render_gain(gain);
     }
     int end_index = 0;
+    size_t next_image = 0;
     for (int o = 0; o <= b->op_count; o++) {
-        while (end_index < b->dialogue_end_count && b->dialogue_ends[end_index].op == o)
+        int retained_capture = 0, retained_sample = 0;
+        uint32_t restore[16] = { 0 };
+        while (end_index < b->dialogue_end_count && b->dialogue_ends[end_index].op == o) {
+            while (observed && next_image < b->dialogue_ends[end_index].images_before)
+                apply_image_observation(store, &store->images[next_image++], &retained_capture, &retained_sample, restore);
             dialogue_finish(a, b, &b->dialogue_ends[end_index++], t, scratch);
-        if (o == b->op_count)
+        }
+        while (observed && next_image < store->image_count && store->images[next_image].op == o)
+            apply_image_observation(store, &store->images[next_image++], &retained_capture, &retained_sample, restore);
+        if (o == b->op_count) {
+            if (retained_sample)
+                upload_bands(restore);
             break;
+        }
         const recorded_op* op = &b->ops[o];
         if (op->fill == 2 || op->fill == 3) {
             tex_restore(); /* (a list reads the current versions) */
@@ -7122,6 +7291,8 @@ static void replay_frame(const recording* a, const recording* b, float t)
             } else
                 draw_native(replay.fbo, (uint32_t)op->first, op->clip, op->count, op->blend, op->window, (int)op->mask,
                     &camera, t);
+            if (retained_sample)
+                upload_bands(restore);
             continue;
         }
         if (!op->fill) {
@@ -7135,6 +7306,8 @@ static void replay_frame(const recording* a, const recording* b, float t)
         if (op->fill) {
             fill_target(replay.fbo, op->clip[0], op->clip[1], op->clip[2], op->clip[3], op->first, op->count,
                 op->blend);
+            if (retained_sample)
+                upload_bands(restore);
             continue;
         }
         memcpy(scratch, b->vertices + op->first, (size_t)op->count * sizeof *scratch);
@@ -7224,7 +7397,6 @@ static void replay_frame(const recording* a, const recording* b, float t)
                 }
             }
         }
-        uint32_t restore[16] = { 0 };
         /* A screen copy is drawn from the capture (WINDOW_CAPTURE): the replay target over its texels, the multisampled scope resolved there as
          * the live draw's own_apply does; the shader reads nothing else for it, so the copy of those texels into the sampled VRAM is left out. */
         int captured = 0;
@@ -7233,12 +7405,12 @@ static void replay_frame(const recording* a, const recording* b, float t)
         if (captured && ms_scope == replay.fbo)
             ms_end_over(op->texels[0], op->texels[1], op->texels[2] - op->texels[0], op->texels[3] - op->texels[1]);
 #endif
-        if (op_feedback(b, o) && !captured) {
+        if (op_feedback(b, o) && !captured && !retained_sample) {
             ++tex_stat_replay_copy;
             replay_sample_own(op->texels, restore);
         }
 #ifdef ROOD_VULKAN
-        if (captured)
+        if (captured && !retained_capture)
             pc_vk_hw_capture(1, op->texels[0], op->texels[1], op->texels[2], op->texels[3]);
 #endif
         if (r_fades && (op->blend == BLEND_FADE || op->blend == BLEND_FADE_ADD)) { /* the fade layer: the quads at this image's level of the published fade */
@@ -7301,6 +7473,8 @@ int pc_hw_redraw_now(int area[4])
     if (!op)
         return -1;
     memcpy(area, op->clip, 4 * sizeof(int));
+    if (!recording_has_opening(b))
+        seed_debug_redraw(b);
     replay_frame(&recordings[previous], b, 1.0f);
     if (overlay_count && redraw_text) { /* text held back for the window: drawn into the picture (as it would be) */
         memset(overlay_pick, 1, (size_t)overlay_count);
@@ -7678,6 +7852,11 @@ static void close_frame(unsigned vsync)
         next->photo_effect_bytes = next->photo_effect_open = 0;
         next->photo_effect_incomplete = 0;
         reset_recorded_images(&next->observed);
+        if (pc_hw_draw_interpolate) {
+            /* Both display buffers share VRAM. Capture before any command
+             * of the next frame can change either buffer. */
+            record_image_colour(IMAGE_OPENING, 0, 0, 0, 0, 1024, 512, 0);
+        }
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
         next->fade = 0, next->fade_triangles = 0;
@@ -7766,7 +7945,8 @@ static GLuint hw_target(void)
         fade_image = pc_screen_fade_level(a->fade, b->fade, pc_screen_fade_time((int)(vsync - arrival[newest]), pc_present_phase, interval)), fade_image_on = 1;
         return target_texture;
     }
-    if (!pc_hw_draw_interpolate || !matching || interval < shortest || interval > 8 || cut)
+    if (!pc_hw_draw_interpolate || !matching || interval < shortest || interval > 8 || cut
+        || !recording_has_opening(b))
         return target_texture; /* 60 fps, a cut, stale, or after a skip: the newest frame as drawn */
     /* Where B is. The game double-buffers: it draws B into the buffer that
      * is not on screen and shows A meanwhile, flipping to B when it has

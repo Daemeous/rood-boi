@@ -153,7 +153,7 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         scratch->unk2C.vx = (state->rotation.vx += scratch->unkC8.vx) + scratch->unkE8.vx;
         scratch->unk2C.vy = (state->rotation.vy += scratch->unkC8.vy) + scratch->unkE8.vy;
         scratch->unk2C.vz = (state->rotation.vz += scratch->unkC8.vz) + scratch->unkE8.vz;
-        RotMatrix_gte(&scratch->unk2C, &scratch->unk64);
+        vs_core_mathRotationXYZ(&scratch->unk2C, &scratch->unk64);
         scratch->unk64.t[0] = scratch->unk98.vx;
         scratch->unk64.t[1] = scratch->unk98.vy;
         scratch->unk64.t[2] = scratch->unk98.vz;

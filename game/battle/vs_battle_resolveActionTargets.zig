@@ -47,7 +47,7 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
             dstVec.* = @as(*v.SVECTOR, @ptrCast(&from.target)).*;
         }
     }
-    res.unk844 = src.unk844;
+    res.focusPosition = src.focusPosition;
 
     var best: c_int = 0;
     var max: i16 = 0;
@@ -135,14 +135,14 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
                                 entry.unk40 = 1;
                                 @as(*v.SVECTOR, @ptrCast(&entry.target)).* = impact;
                                 entry.target.mp = 0x80;
-                                res.unk48 = 1;
+                                res.targetRedirected = 1;
                             } else {
                                 if (psx.conv(u16, impact.pad) < 17) {
                                     target = impact.pad;
                                     if (target -% 1 != @as(c_int, entry.target.targetActor)) {
                                         entry.target.targetActor = psx.conv(u8, target -% 1);
                                         entry.target.targetLimb = psx.conv(i8, psx.getBits(psx.get(v.g.vs_battle_actors()[entry.target.targetActor].?.stats).?, "unk36"));
-                                        res.unk48 = 1;
+                                        res.targetRedirected = 1;
                                     }
                                 }
                                 redirected = 0;

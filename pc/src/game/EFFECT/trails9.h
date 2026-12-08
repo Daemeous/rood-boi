@@ -6,13 +6,14 @@
 /* The sample `k` samples back from a trail's newest, in its ring. */
 #define TRAIL_SAMPLE(trail, k) (&(trail)->splineSamples[(((trail)->currentSplineSample - (k)) % TRAIL_SAMPLE_COUNT + TRAIL_SAMPLE_COUNT) % TRAIL_SAMPLE_COUNT])
 
+#include "pc/src/fixed_angle.h"
+#include "pc/src/game_random.h"
 #include "common.h"
 #include "pc/src/game/EFFECT/trails9Types.h"
 #include "pc/src/game/SLUS_010.40/32154.h"
 #include "gpu.h"
 #include <libgte.h>
 #include "pc/src/gte_value.h"
-#include <rand.h>
 #include "pc/src/game/EFFECT/effectItem.h"
 
 
@@ -66,13 +67,13 @@ static void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_eff
 
             splinePoint = &arg3->trails[i].splinePoints[0];
 
-            temp_v0 = rand();
-            arg1->unk170 = rsin(temp_v0);
-            arg1->unk178 = rcos(temp_v0);
+            temp_v0 = vs_main_nextRandom15();
+            arg1->unk170 = vs_core_mathSineQ12(temp_v0);
+            arg1->unk178 = vs_core_mathCosineQ12(temp_v0);
 
-            temp_v0 = rand();
-            arg1->unk174 = rsin(temp_v0);
-            arg1->unk17C = rcos(temp_v0);
+            temp_v0 = vs_main_nextRandom15();
+            arg1->unk174 = vs_core_mathSineQ12(temp_v0);
+            arg1->unk17C = vs_core_mathCosineQ12(temp_v0);
 
             setVector(splinePoint,
                 ((((arg1->unkA8.vx * arg1->unk178) >> 0xC) * arg1->unk17C) >> 0xC),
@@ -96,7 +97,7 @@ static void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_eff
             switch (arg1->flags & 0x1800) {
             case 0x0:
             case 0x800:
-                switch (rand() % 6) {
+                switch (vs_main_nextRandom15() % 6) {
                 case 0:
                     splinePoint->vx = arg1->unkA8.vx;
                     if (0) {
@@ -203,22 +204,22 @@ static void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_eff
     if ((arg1->flags & 0x1800) != 0x1000) {
         VS_TRAIL_CORNER_STATE = VS_TRAIL_CORNER_STATE % arg1->ringPositions;
         temp_s0_2 = (VS_TRAIL_CORNER_STATE * temp_lo) + ONE / 8;
-        sp10 = (rcos(temp_s0_2) * arg1->unkA8.vx) >> 0xC;
-        sp14 = (rsin(temp_s0_2) * arg1->unkA8.vz) >> 0xC;
+        sp10 = (vs_core_mathCosineQ12(temp_s0_2) * arg1->unkA8.vx) >> 0xC;
+        sp14 = (vs_core_mathSineQ12(temp_s0_2) * arg1->unkA8.vz) >> 0xC;
     }
 
     for (i = 0; i < arg3->trailcount; ++i) {
         splinePoint = &arg3->trails[i].splinePoints[0];
         VS_TRAIL_CORNER_STATE = (VS_TRAIL_CORNER_STATE + 1) % arg1->ringPositions;
         temp_s0_2 = (VS_TRAIL_CORNER_STATE * temp_lo) + ONE / 8;
-        temp_s3 = (rcos(temp_s0_2) * arg1->unkA8.vx) >> 0xC;
-        temp_s0_2 = (rsin(temp_s0_2) * arg1->unkA8.vz) >> 0xC;
+        temp_s3 = (vs_core_mathCosineQ12(temp_s0_2) * arg1->unkA8.vx) >> 0xC;
+        temp_s0_2 = (vs_core_mathSineQ12(temp_s0_2) * arg1->unkA8.vz) >> 0xC;
 
         if ((arg1->flags & 0x1800) == 0x1000) {
             splinePoint->vx = temp_s3;
             splinePoint->vz = temp_s0_2;
         } else {
-            temp_v0_4 = rand() >> 3;
+            temp_v0_4 = vs_main_nextRandom15() >> 3;
             splinePoint->vx = (((temp_s3 - sp10) * temp_v0_4) >> 0xC) + sp10;
             splinePoint->vz = (((temp_s0_2 - sp14) * temp_v0_4) >> 0xC) + sp14;
         }
@@ -314,7 +315,7 @@ static void VS_TRAIL_CONTROL_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_ef
 
             if (arg1->forceMin.vx != 0) {
                 int var_v0_2 =
-                    (arg1->speedRange[0] + (rand() % arg1->forceMin.vx)) - (arg1->forceMin.vx / 2);
+                    (arg1->speedRange[0] + (vs_main_nextRandom15() % arg1->forceMin.vx)) - (arg1->forceMin.vx / 2);
                 sp10.vz = (temp_s0 * var_v0_2) / 256;
             } else {
                 sp10.vz = (temp_s0 * arg1->speedRange[0]) / 256;
@@ -322,7 +323,7 @@ static void VS_TRAIL_CONTROL_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_ef
 
             if (arg1->forceMin.vy != 0) {
                 int var_v0_3 =
-                    (arg1->speedRange[1] + (rand() % arg1->forceMin.vy)) - (arg1->forceMin.vy / 2);
+                    (arg1->speedRange[1] + (vs_main_nextRandom15() % arg1->forceMin.vy)) - (arg1->forceMin.vy / 2);
                 sp18.vz = temp_s0 + ((temp_s0 * var_v0_3) / 256);
             } else {
                 sp18.vz = temp_s0 + ((temp_s0 * arg1->speedRange[1]) / 256);
@@ -332,35 +333,35 @@ static void VS_TRAIL_CONTROL_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_ef
 
             var_s0 = arg1->unk124[1] != 0;
             if (var_s0) {
-                var_s3 += rand() % arg1->unk124[1];
+                var_s3 += vs_main_nextRandom15() % arg1->unk124[1];
             }
 
             var_s4 = arg1->unk12C[0];
 
             if (arg1->unk12C[1] != 0) {
-                var_s4 += rand() % arg1->unk12C[1];
+                var_s4 += vs_main_nextRandom15() % arg1->unk12C[1];
             }
 
             var_s0 = arg1->unkE8.vx;
 
             if (arg1->unkC8.vx != 0) {
-                var_s0 += (rand() % (arg1->unkC8.vx * 2)) - arg1->unkC8.vx;
+                var_s0 += (vs_main_nextRandom15() % (arg1->unkC8.vx * 2)) - arg1->unkC8.vx;
             }
 
             var_s1 = arg1->unkE8.vy;
 
             if (arg1->unkC8.vy != 0) {
                 if (&arg1->unk34) {
-                    var_s1 += (rand() % (arg1->unkC8.vy * 2)) - arg1->unkC8.vy;
+                    var_s1 += (vs_main_nextRandom15() % (arg1->unkC8.vy * 2)) - arg1->unkC8.vy;
                 } else {
-                    var_s1 += (rand() % (arg1->unkC8.vy * 2)) - arg1->unkC8.vy;
+                    var_s1 += (vs_main_nextRandom15() % (arg1->unkC8.vy * 2)) - arg1->unkC8.vy;
                 }
             }
 
-            sp10.vx = (rcos(var_s0) * var_s3) >> 0xC;
-            sp10.vy = (rsin(var_s0) * var_s3) >> 0xC;
-            sp18.vx = (rcos(var_s1) * var_s4) >> 0xC;
-            sp18.vy = (rsin(var_s1) * var_s4) >> 0xC;
+            sp10.vx = (vs_core_mathCosineQ12(var_s0) * var_s3) >> 0xC;
+            sp10.vy = (vs_core_mathSineQ12(var_s0) * var_s3) >> 0xC;
+            sp18.vx = (vs_core_mathCosineQ12(var_s1) * var_s4) >> 0xC;
+            sp18.vy = (vs_core_mathSineQ12(var_s1) * var_s4) >> 0xC;
 
             vs_battle_svecToVec(temp_s5, &arg1->unk34);
             vs_battle_svecToVec(temp_s5 + 3, &arg1->unk44);
@@ -521,13 +522,13 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
 
             for (j = 0; j < (temp_s1->splineSampleCount - 1); ++j) {
                 DVECTOR* p = &sp50[j];
-                spA0[j] = ratan2(p[1].vy - p[0].vy, p[1].vx - p[0].vx);
+                spA0[j] = vs_core_mathAtan2Angle(p[1].vy - p[0].vy, p[1].vx - p[0].vx);
                 spA0[j] -= 0x400;
             }
 
             temp_s3 = arg1->accelerationMin.vx / 2;
-            temp_s0 = (rcos(spA0[0]) * temp_s3) >> 0xC;
-            temp_a1_2 = (rsin(spA0[0]) * temp_s3) >> 0xC;
+            temp_s0 = (vs_core_mathCosineQ12(spA0[0]) * temp_s3) >> 0xC;
+            temp_a1_2 = (vs_core_mathSineQ12(spA0[0]) * temp_s3) >> 0xC;
             spF0 = sp50;
             sp10.x[0] = spF0[0].vx + temp_s0;
             sp10.y[0] = spF0[0].vy + temp_a1_2;
@@ -557,8 +558,8 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
                     var_s0_2 += 0x800;
                 }
 
-                temp_s0 = (rcos(var_s0_2) * temp_s3) >> 0xC;
-                temp_a1_2 = (rsin(var_s0_2) * temp_s3) >> 0xC;
+                temp_s0 = (vs_core_mathCosineQ12(var_s0_2) * temp_s3) >> 0xC;
+                temp_a1_2 = (vs_core_mathSineQ12(var_s0_2) * temp_s3) >> 0xC;
                 temp2 = &spF0[j];
                 sp10.x[1] = temp2[1].vx + temp_s0;
                 sp10.y[1] = temp2[1].vy + temp_a1_2;
@@ -603,8 +604,8 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
                 vs_effect_rgb_of(&sp10, 0, &sp10, 1);
             }
 
-            temp_s0 = (rcos(spA0[j]) * temp_s3) >> 0xC;
-            temp_a1_2 = (rsin(spA0[j]) * temp_s3) >> 0xC;
+            temp_s0 = (vs_core_mathCosineQ12(spA0[j]) * temp_s3) >> 0xC;
+            temp_a1_2 = (vs_core_mathSineQ12(spA0[j]) * temp_s3) >> 0xC;
             sp10.x[1] = ((u_short*)spF0)[j * 2 + 2] + temp_s0;
             sp10.y[1] = ((u_short*)spF0)[j * 2 + 3] + temp_a1_2;
             sp10.x[3] = ((u_short*)spF0)[j * 2 + 2] - temp_s0;

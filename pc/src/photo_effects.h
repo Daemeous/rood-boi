@@ -3,6 +3,8 @@
 
 #include "draw_items.h"
 #include "gte_value_core.h"
+#include <stddef.h>
+#include <stdint.h>
 
 enum { SKY_NONE, SKY_SPHERE, SKY_FLAT, SKY_PANORAMA };
 #define SKY_TILES 961 /* a layout's width and height are at most 31 */
@@ -83,6 +85,31 @@ typedef struct {
     int element, phase, phases;
     unsigned state_bytes, table_bytes;
 } photo_effect_submission;
+
+/* Identity, interpolation and draw extent of the displayed recording in
+ * the renderer checkpoint. Its commands still own their per-op state. */
+typedef struct {
+    uint32_t frame, previous;
+    float fraction;
+    int rect[4], operations, draws;
+    size_t effect_bytes;
+    int complete;
+} photo_scene_state;
+
+/* An operation boundary can lie inside a recorded triangle batch. A
+ * span keeps both coordinates so the typed expansion it replaces can be
+ * dropped without losing its neighboring triangles. */
+typedef struct {
+    int op, vertex;
+} photo_draw_cursor;
+
+typedef struct {
+    photo_draw_cursor first, end;
+    size_t effect_offset; /* offset in the retained typed payload, SIZE_MAX for a recorded span */
+} photo_scene_draw;
+
+int pc_hw_photo_scene_state_now(photo_scene_state* state);
+int pc_hw_photo_scene_draw_now(int index, photo_scene_draw* draw);
 
 int render_photo_sparkles(const vs_gte_view* view, const weather_sparkle* authored,
     int count, photo_sparkle* out);

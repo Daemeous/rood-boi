@@ -15,7 +15,7 @@ pub fn vs_battle_beginPendingAbilityReward() callconv(.c) void {
                 break :blk d.unk8.actionIndex != 0 and
                     psx.getBits(psx.at(v.g.actions(), d.unk8.actionIndex), "unlocked") == 0 and
                     d.unk8.primaryTarget.unk40 == 0 and
-                    d.unk2C07 == 0 and
+                    d.defenseContinued == 0 and
                     d.unk8.primaryTarget.target.targetActor == 0;
             }) {
                 v.g._cameraMode().* = 0xD;
@@ -32,7 +32,7 @@ pub fn vs_battle_beginPendingAbilityReward() callconv(.c) void {
                 break :blk d.unk8.actionIndex != 0 and
                     psx.getBits(psx.at(v.g.actions(), d.unk8.actionIndex), "unlocked") == 0 and
                     d.unk8.primaryTarget.unk40 == 0 and
-                    d.unk2C07 == 0 and
+                    d.defenseContinued == 0 and
                     d.unk8.primaryTarget.target.targetActor == 0;
             }) {
                 v.g._cameraMode().* = 0xD;

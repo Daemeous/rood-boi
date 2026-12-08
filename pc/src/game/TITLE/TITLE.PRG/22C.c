@@ -1,3 +1,4 @@
+#include "pc/src/gte_value_core.h"
 #include "pc/src/game/immediateItem.h"
 #include "22C.h"
 void pc_frame_table_draw(unsigned* head);
@@ -11,13 +12,12 @@ void pc_vram_rect(int x, int y, int w, int h, int r, int g, int b);
 #include "build/src/include/asset_ids.h"
 #include "vs_string.h"
 #include "build/assets/MENU/MCMAN.BIN.h"
-#include <libapi.h>
+#include "pc/src/memory_card.h"
 #include <libds.h>
 #include <libetc.h>
 #include <libpress.h>
 #include <libspu.h>
 #include <strings.h>
-#include <sys/file.h>
 #ifdef ROOD_PC
 #include "pc/src/widescreen.h"
 #include "pc/src/classic/classic_hook.h"
@@ -42,16 +42,6 @@ static void _playMenuLeaveSfx(void) { vs_main_playSfxDefault(0x7E, VS_SFX_MENULE
 
 static char const* _memcardFilenameTemplate = "bu00:BASLUS-01040VAG0";
 
-enum memcardEvents_e { memcardEventsSw, memcardEventsHw = 4 };
-
-enum testMemcardEvents_e {
-    memcardInternalEventIoEnd,
-    memcardInternalEventError,
-    memcardInternalEventTimeout,
-    memcardInternalEventUnformatted,
-    memcardInternalEventNone,
-};
-
 enum memcardEventHandler_e {
     memcardEventPending = 0,
     memcardEventIoEnd = 1,
@@ -66,29 +56,6 @@ static u_int _keystreamBits(int value)
 
     _keystreamState = seed * 0x19660D;
     return seed >> (32 - value);
-}
-
-static long _memcardEventDescriptors[8];
-
-static enum testMemcardEvents_e _testMemcardEvents(enum memcardEvents_e type)
-{
-    int i;
-
-    for (i = 0; i < 4; ++i) {
-        if (TestEvent(_memcardEventDescriptors[i + type]) == 1) {
-            return i;
-        }
-    }
-    return i;
-}
-
-static void _resetMemcardEvents(enum memcardEvents_e type)
-{
-    int i;
-
-    for (i = 0; i < 4; ++i) {
-        TestEvent(_memcardEventDescriptors[i + type]);
-    }
 }
 
 static void _drawImage(int xy, void* buffer, int wh)
@@ -188,15 +155,14 @@ typedef struct {
     char unkFE0[32];
     u_short textTable[0x800];
     saveFileInfo_t saveFileInfo[5];
-    struct DIRENTRY _dirEntBuf;
 } mcdata_t;
 
 static char* _spmcimg;
 static mcdata_t* _mcData;
 static u_short* _textTable;
 static char _0[4] __attribute__((unused));
-static struct DIRENTRY* _memcardFiles[15];
-static struct DIRENTRY* _dirEntBuf;
+static pc_save_card_file _memcardFiles[15];
+static int _memcardFileCount;
 static saveFileInfo_t* _saveFileInfo;
 
 static u_int _getNewestSaveFile(void)
@@ -282,7 +248,7 @@ typedef struct {
     vs_state_AshleySnapshot unk6C8;
     char unk7C8[15][256];
     char unk16C8[0xB0];
-    _mpdRoomDoorSection_t unk1778;
+    _mpdRoomDoorSection_t entryDoor;
     vs_main_scoredata_t unk1784;
     int unk1898;
     char unk189C[0x520];
@@ -338,14 +304,7 @@ static int _readSaveFileInfo(int id)
     id &= 7;
 
     for (i = 0; i < 3; ++i) {
-        int bytesRead;
-        int file = open(_memcardMakeFilename(port, id), O_RDONLY);
-
-        if (file == -1) {
-            continue;
-        }
-        bytesRead = read(file, saveInfo, sizeof saveInfo);
-        close(file);
+        int bytesRead = pc_save_file_read(_memcardMakeFilename(port, id), saveInfo, sizeof saveInfo);
         if (bytesRead != sizeof saveInfo) {
             continue;
         }
@@ -365,9 +324,9 @@ static int _memcardSaveIdExists(int id)
 {
     int i;
 
-    for (i = 0; i < 15; ++i) {
-        char* filename = _memcardFiles[i]->name;
-        if ((filename != NULL) && (_memcardFileNumberFromFilename(filename) != 0)
+    for (i = 0; i < _memcardFileCount; ++i) {
+        char* filename = _memcardFiles[i].name;
+        if ((_memcardFileNumberFromFilename(filename) != 0)
             && (filename[15] == id)) {
             return 1;
         }
@@ -383,7 +342,7 @@ static int _deleteRedundantTempFiles(int port)
     for (i = 0; i < 5; ++i) {
         if ((_memcardSaveIdExists(i + '1') != 0)
             && (_memcardSaveIdExists(i + 'A') != 0)) {
-            if (erase(_memcardMakeTempFilename(port, i + 1)) == 0) {
+            if (pc_save_file_remove(_memcardMakeTempFilename(port, i + 1)) == 0) {
                 return 0x80;
             }
             ret |= 1 << i;
@@ -399,29 +358,15 @@ static int _initSaveFileInfo(int port)
     int tempFilesDeleted;
     int slotsAvailable = 15;
 
-    for (i = 14; i >= 0; --i) {
-        _memcardFiles[i] = NULL;
-    }
-
-    fileNo = (long)firstfile((port == 1) ? ("bu00:*") : ("bu10:*"), _dirEntBuf);
-    _memcardFiles[0] = (void*)fileNo;
-
-    for (i = 1; (i < 15) && fileNo; ++i) {
-        fileNo = (long)nextfile(_dirEntBuf + i);
-        _memcardFiles[i] = (void*)fileNo;
-    }
+    _memcardFileCount = pc_save_card_list(port - 1, _memcardFiles, 15);
 
     memset(_saveFileInfo, 0, sizeof *_saveFileInfo * 5);
     tempFilesDeleted = _deleteRedundantTempFiles((port - 1) * 16);
     if (tempFilesDeleted & 0x80) {
         return 1;
     }
-    for (i = 0; i < 15; ++i) {
-        struct DIRENTRY* file = _memcardFiles[i];
-
-        if (file == NULL) {
-            continue;
-        }
+    for (i = 0; i < _memcardFileCount; ++i) {
+        pc_save_card_file* file = &_memcardFiles[i];
         fileNo = _memcardFileNumberFromFilename(file->name);
         if (fileNo != 0) {
             if (fileNo < 0) {
@@ -452,123 +397,45 @@ static int _initSaveFileInfo(int port)
 
 static int _createSaveFile(int port, int id)
 {
-    long file;
     char* fileName = _memcardMakeFilename((port - 1) * 16, id);
-
-    erase(fileName);
-    file = open(fileName, O_CREAT | (3 << 16));
-    if (file != -1) {
-        close(file);
-        return 0;
-    }
-    return -1;
+    pc_save_file_remove(fileName);
+    return pc_save_file_create(fileName, 3) ? 0 : -1;
 }
 
 static enum memcardEventHandler_e _memcardEventHandler(int initPort)
 {
-    enum state {
-        init = 0,
-        ready = 1,
-        unformatted = 2,
-        confirmed = 3,
-        loadReady = 4,
-        loaded = 5,
-    };
-
+    enum state { checking, reading_directory, status_reported };
     static char state;
-    static char port;
-    static char initTimeout;
-    static char timeout;
-    static char eventType;
-
-    int event;
+    static char slot;
+    static char attempts;
+    static char idle_frames;
 
     if (initPort != 0) {
-        port = (initPort - 1) * 16;
-        state = init;
-        initTimeout = 0;
+        slot = initPort - 1;
+        state = checking;
+        attempts = 0;
         return memcardEventPending;
     }
     switch (state) {
-    case init:
-        if (++initTimeout >= 4) {
+    case checking:
+        if (++attempts >= 4)
             return memcardEventTimeout;
-        }
-        _resetMemcardEvents(memcardEventsSw);
-        if (_card_info(port) == 0) {
-            break;
-        }
-        state = ready;
-        timeout = 0;
-        eventType = memcardEventsSw;
-        // fallthrough
-    case ready:
-        switch (_testMemcardEvents(memcardEventsSw)) {
-        case memcardInternalEventIoEnd:
-            state = loadReady;
-            break;
-        case memcardInternalEventError:
-        case memcardInternalEventTimeout:
-            state = init;
-            break;
-        case memcardInternalEventUnformatted:
-            state = unformatted;
-            break;
-        case memcardInternalEventNone:
-            if (timeout++ > 64) {
-                state = init;
-            }
-            break;
-        }
+        if (pc_save_card_probe(slot))
+            state = reading_directory;
         break;
-    case unformatted:
-        _resetMemcardEvents(memcardEventsHw);
-        if (_card_clear(port) == 0) {
+    case reading_directory: {
+        pc_save_card_status status = pc_save_card_get_status(slot);
+        if (status == PC_SAVE_CARD_ABSENT) {
+            state = checking;
             break;
         }
-        state = confirmed;
-        timeout = 0;
-        eventType = memcardEventsHw;
-        // fallthrough
-    case confirmed:
-        do {
-            event = _testMemcardEvents(memcardEventsHw);
-        } while (event == memcardInternalEventNone);
-        if (event == memcardInternalEventIoEnd) {
-            state = loadReady;
-            break;
-        }
-        if (event < memcardInternalEventIoEnd)
-            break;
-        if (event >= memcardInternalEventNone)
-            break;
-        state = init;
-        break;
-    case loadReady:
-        _resetMemcardEvents(memcardEventsSw);
-        if (_card_load(port) == 0) {
-            break;
-        }
-        state = loaded;
-        timeout = 0;
-        // fallthrough
-    case loaded:
-        event = _testMemcardEvents(memcardEventsSw);
-        switch (event) {
-        case memcardInternalEventIoEnd:
-            return eventType + memcardEventIoEnd;
-        case memcardInternalEventError:
-        case memcardInternalEventTimeout:
-            state = init;
-            break;
-        case memcardInternalEventUnformatted:
-            return eventType + memcardEventUnformatted;
-        case memcardInternalEventNone:
-            if (timeout++ > 64) {
-                state = init;
-            }
-            break;
-        }
+        state = status_reported;
+        idle_frames = 0;
+        return status == PC_SAVE_CARD_READY ? memcardEventIoEnd : memcardEventUnformatted;
+    }
+    case status_reported:
+        if (idle_frames++ > 64)
+            state = checking;
         break;
     }
     return memcardEventPending;
@@ -635,7 +502,7 @@ static int _applyLoadedSaveFile(int verifyOnly)
     _rMemcpy(&vs_main_inventory, spmcimg[1].unk7C8, sizeof vs_main_inventory);
     _rMemcpy(
         &vs_main_inventoryIndices, spmcimg[1].unk16C8, sizeof vs_main_inventoryIndices);
-    _rMemcpy(&vs_state_savedEntryDoor, &spmcimg[1].unk1778, sizeof vs_state_savedEntryDoor);
+    _rMemcpy(&vs_state_savedEntryDoor, &spmcimg[1].entryDoor, sizeof vs_state_savedEntryDoor);
     _rMemcpy(&vs_main_scoredata, &spmcimg[1].unk1784, sizeof vs_main_scoredata);
     vs_state_currentRoomStateSlot = s4->unk1898;
     _rMemcpy(D_80061078, spmcimg[1].unk189C, sizeof D_80061078);
@@ -744,7 +611,7 @@ static void _packageGameSaveData(int targetFile)
     _rMemcpy(&savedata->unk6C8, &vs_state_ashleySnapshot, sizeof savedata->unk6C8);
     _rMemcpy(savedata->unk7C8, &vs_main_inventory, sizeof savedata->unk7C8);
     _rMemcpy(savedata->unk16C8, &vs_main_inventoryIndices, sizeof savedata->unk16C8);
-    _rMemcpy(&savedata->unk1778, &vs_state_savedEntryDoor, sizeof savedata->unk1778);
+    _rMemcpy(&savedata->entryDoor, &vs_state_savedEntryDoor, sizeof savedata->entryDoor);
     _rMemcpy(&savedata->unk1784, &vs_main_scoredata, sizeof savedata->unk1784);
     _rMemcpy(&savedata->containerData, &savedata2->containerData,
         sizeof savedata->containerData);
@@ -781,7 +648,7 @@ static int _fileProgressCounter;
 
 static int _loadSaveData(int portFileno)
 {
-    enum state { init = 0, reading = 1 };
+    enum state { init = 0, complete = 1 };
 
     static char state;
     static char port;
@@ -789,7 +656,6 @@ static int _loadSaveData(int portFileno)
     static char isTempSave;
     static char errors;
     static short _ __attribute__((unused));
-    static int fd;
 
     void* temp_s2 = (savedata_t*)_spmcimg + 1;
 
@@ -830,36 +696,16 @@ static int _loadSaveData(int portFileno)
         } else {
             filename = _memcardMakeFilename(port, file);
         }
-        fd = open(filename, O_NOWAIT | O_RDONLY);
-        if (fd == -1) {
+        nBytes = isTempSave ? 0x2000 : sizeof(savedata_t);
+        if (pc_save_file_read(filename, temp_s2, nBytes) < 0) {
             ++errors;
             break;
         }
-        _resetMemcardEvents(memcardEventsSw);
-        nBytes = sizeof(savedata_t);
-        if (isTempSave != 0) {
-            nBytes = 0x2000;
-        }
-        if (read(fd, temp_s2, nBytes) == -1) {
-            close(fd);
-            ++errors;
-            break;
-        }
-        state = reading;
+        state = complete;
+        return 1;
     }
-        // fallthrough
-    case reading: {
-        int event = _testMemcardEvents(memcardEventsSw);
-        if (event < memcardInternalEventNone) {
-            close(fd);
-            if (event == memcardInternalEventIoEnd) {
-                return 1;
-            }
-            state = init;
-            ++errors;
-        }
+    case complete:
         break;
-    }
     }
     return errors == 3 ? -1 : 0;
 }
@@ -869,7 +715,6 @@ static int _saveFile(int portFile)
     enum state {
         init = 0,
         tempFileCreated = 1,
-        readReady = 2,
         verifyPending = 3,
         fileVerified = 4
     };
@@ -880,7 +725,6 @@ static int _saveFile(int portFile)
     static char errors;
     static char renameErrors;
     static char _[3] __attribute__((unused));
-    static int fd;
 
     int temp_v1_2;
     int i;
@@ -899,7 +743,7 @@ static int _saveFile(int portFile)
     }
     switch (state) {
     case init:
-        if (rename(_memcardMakeFilename(port, file), _memcardMakeTempFilename(port, file))
+        if (pc_save_file_rename(_memcardMakeFilename(port, file), _memcardMakeTempFilename(port, file))
             != 0) {
             errors = 0;
             renameErrors = 0;
@@ -916,38 +760,17 @@ static int _saveFile(int portFile)
         _filePreviousProgressCounter = _fileProgressCounter;
         _fileProgressTarget = 384;
         _fileProgressPosition += temp_v1_2;
-        fd = open(_memcardMakeTempFilename(port, file), O_NOWAIT | O_WRONLY);
-        ;
-        if (fd == -1) {
+        if (pc_save_file_write(_memcardMakeTempFilename(port, file), _spmcimg, sizeof(savedata_t)) < 0) {
             ++errors;
             break;
         }
-        _resetMemcardEvents(memcardEventsSw);
-        if (write(fd, _spmcimg, sizeof(savedata_t)) == -1) {
-            close(fd);
-            ++errors;
-            break;
-        }
-        state = readReady;
-        // fallthrough
-    case readReady: {
-        temp_s3 = _testMemcardEvents(memcardEventsSw);
-        if (temp_s3 < memcardInternalEventNone) {
-            close(fd);
-            if (temp_s3 == memcardInternalEventIoEnd) {
-                state = verifyPending;
-                i = _fileProgressPosition;
-                temp_s3 = _filePreviousProgressCounter;
-                _loadSaveData((port << 12) | (file + 8));
-                _fileProgressPosition = i;
-                _filePreviousProgressCounter = temp_s3;
-            } else {
-                ++errors;
-                state = tempFileCreated;
-            }
-        }
+        state = verifyPending;
+        i = _fileProgressPosition;
+        temp_s3 = _filePreviousProgressCounter;
+        _loadSaveData((port << 12) | (file + 8));
+        _fileProgressPosition = i;
+        _filePreviousProgressCounter = temp_s3;
         break;
-    }
     case verifyPending:
         temp_s3 = _loadSaveData(0);
         if (temp_s3 == 0) {
@@ -967,7 +790,7 @@ static int _saveFile(int portFile)
         state = fileVerified;
         break;
     case fileVerified:
-        if (rename(_memcardMakeTempFilename(port, file), _memcardMakeFilename(port, file))
+        if (pc_save_file_rename(_memcardMakeTempFilename(port, file), _memcardMakeFilename(port, file))
             == 0) {
             ++renameErrors;
             errors = (renameErrors >> 4);
@@ -986,20 +809,15 @@ static int _initMemcard(int init)
         enqueued = 2,
     };
 
-    static u_short _eventSpecs[] = { EvSpIOE, EvSpERROR, EvSpTIMOUT, EvSpNEW };
     static char state;
     static char _[3] __attribute__((unused));
     static vs_main_CdQueueSlot* cdQueueSlot;
-
-    int i;
-    u_int event;
 
     if (init != 0) {
         _spmcimg = vs_main_allocHeap(VS_SPMCIMG_BIN_SIZE);
         _mcData = (mcdata_t*)(_spmcimg + sizeof(savedata_t) * 3);
         _textTable = _mcData->textTable;
         _saveFileInfo = _mcData->saveFileInfo;
-        _dirEntBuf = &_mcData->_dirEntBuf;
         cdQueueSlot = vs_main_allocateAssetSlot(VS_SPMCIMG_BIN_ASSET, VS_SPMCIMG_BIN_SIZE);
         vs_main_cdEnqueue(cdQueueSlot, _spmcimg);
         state = none;
@@ -1030,19 +848,6 @@ static int _initMemcard(int init)
         vs_main_freeCdQueueSlot(cdQueueSlot);
         vs_main_enableReset(0);
 
-        for (i = 0; i < 8; ++i) {
-            event = SwCARD;
-            if (i & 4) {
-                event = HwCARD;
-            }
-            _memcardEventDescriptors[i] =
-                OpenEvent(event, _eventSpecs[i & 3], EvMdNOINTR, NULL);
-        }
-
-
-        for (i = 0; i < 8; ++i) {
-            EnableEvent(_memcardEventDescriptors[i]);
-        }
         return 1;
     }
     return 0;
@@ -1050,17 +855,6 @@ static int _initMemcard(int init)
 
 static void _shutdownMemcard(void)
 {
-    int i;
-
-    for (i = 0; i < 8; ++i) {
-        DisableEvent(_memcardEventDescriptors[i]);
-    }
-
-
-    for (i = 0; i < 8; ++i) {
-        CloseEvent(_memcardEventDescriptors[i]);
-    }
-
     vs_main_enableReset(1);
     vs_main_freeHeap(_spmcimg);
 }
@@ -2675,7 +2469,7 @@ static int _promptFormat(int initPort)
         }
         return 0;
     case format:
-        if (_card_format((port - 1) * 16) == 0) {
+        if (pc_save_card_format(port - 1) == 0) {
             _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_formatFailed);
             return -1;
         }
@@ -3009,9 +2803,7 @@ static int _selectSaveMemoryCard(int initPort)
             break;
         case memcardEventUnformatted:
             memset(_saveFileInfo, 0, sizeof *_saveFileInfo * 5);
-            for (i = 14; i >= 0; --i) {
-                _memcardFiles[i] = NULL;
-            }
+            _memcardFileCount = 0;
             j = slotStateAvailable;
             for (i = 4; i >= 0; --i) {
                 _saveFileInfo[i].unk4.base.slotState = j;
@@ -3379,8 +3171,7 @@ static int _gameLoadScreen(void)
 
 static int _saveFileExists(void)
 {
-    struct DIRENTRY dir;
-    char filename[22];
+    pc_save_card_file files[15];
     int memCardState;
     int i;
     int ret = 0;
@@ -3399,15 +3190,17 @@ static int _saveFileExists(void)
         } while (memCardState == memcardEventPending);
 
         if (memCardState == memcardEventIoEnd) {
-            _rMemcpy(filename, _memcardFilenameTemplate, sizeof filename);
-
-            filename[2] = i + '/';
-            filename[20] = '?';
-
-            if (firstfile(filename, &dir) != NULL) {
-                ret = 1;
-                break;
+            int count = pc_save_card_list(i - 1, files, 15);
+            for (int j = 0; j < count; ++j) {
+                const char* name = files[j].name;
+                /* The title detects any 16-byte name with this game's prefix. */
+                if (strlen(name) == 16 && strncmp(name, _memcardFilenameTemplate + 5, 15) == 0) {
+                    ret = 1;
+                    break;
+                }
             }
+            if (ret)
+                break;
         }
     }
     _shutdownMemcard();
@@ -4611,11 +4404,10 @@ static void _initScreen(int w, int h, int distance, int r, int g, int b)
 {
     RECT rect = (RECT) { 0, 0, 1024, 512 };
     vs_main_setDisplayOn(0);
-    SetGeomOffset(w / 2, h / 2);
-    SetGeomScreen(distance);
+    vs_gte_set_projection_origin(w / 2, h / 2);
+    vs_gte_set_projection_distance(distance);
     vs_main_setFrames(w, h, 1, r, g, b);
     pc_surface_clear(&rect, 0, 0, 0);
-    FntLoad(960, 0);
     vs_main_showFrame(vs_main_frameBuf);
 }
 

@@ -3,6 +3,13 @@
 const psx = @import("common").psx;
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
+const tile = @import("tile_target.zig");
+
+const ModelCounts = packed struct(u32) {
+    bones: u8,
+    vertexGroups: u8,
+    triangles: u16,
+};
 
 /// The object actor's data: the header, eight bone records and three words (vs_battle_actor_dat2 from unk9B4).
 const object_bytes: usize = @offsetOf(v.D_800F45E0_t, "unk6C") + 8 * @sizeOf(v.D_800F4538_t2) + 12;
@@ -48,7 +55,8 @@ pub fn vs_field_createGimmickInstance(arg0: ?*v.vs_battle_objectData) callconv(.
             return -2;
         }
         const ent: *v.D_800E8FB4_t = @ptrCast(@alignCast(psx.at(v.g.vs_field_gimmickModelTemplates(), idx).*.?));
-        psx.fieldAt(i32, &s1.unk0, 0).* = ent.unk0;
+        const counts: *align(1) ModelCounts = @ptrCast(&s1.unk0);
+        counts.* = @bitCast(ent.unk0);
         s1.unk4 = ent.unk4;
         const temp_s0: c_int = ent.unk8;
         const after: *anyopaque = @ptrCast(@as([*]v.D_800E8FB4_t, @ptrCast(ent)) + 1);
@@ -56,7 +64,9 @@ pub fn vs_field_createGimmickInstance(arg0: ?*v.vs_battle_objectData) callconv(.
 
         if (psx.get(s1.unk68) == null) return -2;
         const header = psx.get(s1.unk68).?;
-        const temp_v1_2: ?*anyopaque = @ptrFromInt(@intFromPtr(header) +% header.unk3C);
+        const model: *align(1) v.vs_actors_ShpModel = @ptrCast(header);
+        const modelBytes: [*]u8 = @ptrCast(model);
+        const polygons = psx.at(modelBytes, model.polyOffset);
 
         var j: c_int = obj.actorId;
         if (j >= 6) {
@@ -64,7 +74,7 @@ pub fn vs_field_createGimmickInstance(arg0: ?*v.vs_battle_objectData) callconv(.
         }
 
         c.vs_content_offsetModelTextureCoordinates(
-            temp_v1_2,
+            polygons,
             temp_s0,
             1,
             @as(c_int, v.g.D_800E8FA8()[@intCast(j * 2)]),
@@ -96,8 +106,10 @@ pub fn vs_field_createGimmickInstance(arg0: ?*v.vs_battle_objectData) callconv(.
     s1.unk64.unk0 = 0;
     psx.setBits(s1, "unk8_0", 1);
     psx.setBits(s1, "unk8_1", 0);
-    psx.fieldAt(i32, &s1.unk5C, 0).* = psx.fieldAt(i32, &obj.placement, 0).*;
-    s1.unk5F = 0;
+    const placement: *align(1) const tile.TileTarget = @ptrCast(&obj.placement);
+    const currentTile = @constCast(tile.gimmickTile(s1));
+    currentTile.* = placement.*;
+    currentTile.facing = 0;
     s1.unk1C = psx.conv(i16, (@as(c_int, s1.unk5C) << 7) +% 0x40);
     s1.unk20 = psx.conv(i16, (@as(c_int, s1.unk5E) << 7) +% 0x40);
     s1.unk1E = psx.conv(i16, c.vs_field_sampleActorSupportHeight(@ptrCast(&s1.unk1C), 0, 0, 1) -% (@as(c_int, obj.variant) << 7));
@@ -109,7 +121,7 @@ pub fn vs_field_createGimmickInstance(arg0: ?*v.vs_battle_objectData) callconv(.
         var j: c_int = 0;
         while (j < @as(c_int, obj.index)) : (j += 1) {
             const temp_a0 = psx.at(t, j).* orelse continue;
-            if (psx.fieldAt(i32, &temp_a0.unk5C, 0).* == psx.fieldAt(i32, &s1.unk5C, 0).* and
+            if (@as(u32, @bitCast(tile.gimmickTile(temp_a0).*)) == @as(u32, @bitCast(currentTile.*)) and
                 @as(c_int, temp_a0.unk1E) == @as(c_int, s1.unk1E) +% 0x80 and
                 @as(c_int, psx.getBits(&temp_a0.unk6C[8], "actorId")) > 4)
             {

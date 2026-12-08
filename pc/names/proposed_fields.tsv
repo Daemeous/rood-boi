@@ -68,16 +68,10 @@ D_800F18EC_t.executeAbility.fields	unk0_0	-	int:9	unknown	rood-boi	pc/src/game/B
 D_800F18EC_t.executeAbility.fields	unk0_14	-	int:5	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
 D_800F18EC_t.executeAbility.fields	unk0_19	-	int:13	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
 D_800F18EC_t.executeAbility.fields	unk0_9	-	int:5	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
-D_800F19CC_t5	unk0	position	SVECTOR	medium	VS-NativePort:T00227.000	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
-D_800F19CC_t5	unk10	removedStatuses	int	medium	VS-NativePort:T00227.007	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 D_800F19CC_t5	unk14	-	int	unknown	VS-NativePort:T00227.008	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; unresolved ledger candidate action_kind
-D_800F19CC_t5	unk8	kind	char	medium	VS-NativePort:T00227.001	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
-D_800F19CC_t5	unk9	actorId	char	medium	VS-NativePort:T00227.002	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
-D_800F19CC_t5	unkA	limb	char	medium	VS-NativePort:T00227.003	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 D_800F19CC_t5	unkB	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration
 D_800F19CC_t5	unkC	-	char	unknown	VS-NativePort:T00227.005	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; unresolved ledger candidate preview_amount
 D_800F19CC_t5	unkD	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration
-D_800F19CC_t5	unkE	hitChance	short	medium	VS-NativePort:T00227.006	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 D_800F1BAC_t	unk0	-	short	unknown	VS-NativePort:T00230.000	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; unresolved ledger candidate position
 D_800F1BAC_t	unk10	scaleX	short	medium	VS-NativePort:T00230.007	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 D_800F1BAC_t	unk12	scaleY	short	medium	VS-NativePort:T00230.008	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
@@ -1290,7 +1284,6 @@ savedEnemyState	unk0	spawnSlot	char	medium	VS-NativePort:T00597.000	pc/src/game/
 savedEnemyState	unk1E	reserved1e	short	medium	VS-NativePort:T00597.011	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 savedata_t	unk100	reserved100	char[128]	low	VS-NativePort:T00598.002,T00599.002	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; ledger member name and type class agree
 savedata_t	unk16C8	-	conflicting declarations	unknown	VS-NativePort:T00598.010,T00599.010	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; pc/src/game/MENU/MENU7.PRG/260.c:636 _rMemcpy(&savedata->unk16C8, &vs_main_inventoryIndices, sizeof savedata->unk16C8);; unresolved ledger candidate inventory_indices
-savedata_t	unk1778	entryDoor	_mpdRoomDoorSection_t	high	VS-NativePort:T00598.011,T00599.011	Reviewed: MENU7 copies this record by size into vs_state_savedEntryDoor on card load. pc/src/game/TITLE/TITLE.PRG/22C.c declaration; pc/src/game/MENU/MENU7.PRG/260.c:526 _rMemcpy(&vs_state_savedEntryDoor, &spmcimg[1].unk1778, sizeof vs_state_savedEntryDoor);; ledger member name and type class agree
 savedata_t	unk1784	-	vs_main_scoredata_t	unknown	VS-NativePort:T00599.012	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; pc/src/game/TITLE/TITLE.PRG/22C.c:639 _rMemcpy(&vs_main_scoredata, &spmcimg[1].unk1784, sizeof vs_main_scoredata);; ledger member name and type class agree; conflicting local declaration or identifier: scoreData
 savedata_t	unk1898	roomStateSlot	int	medium	VS-NativePort:T00598.013,T00599.013	Reviewed: Loaded directly into the current room state slot. pc/src/game/TITLE/TITLE.PRG/22C.c:640.
 savedata_t	unk189C	recentRoomEnemyStates	char[1312]	medium	VS-NativePort:T00598.014,T00599.014	Reviewed: Card restore copies this array into the recent-room enemy records. pc/src/game/TITLE/TITLE.PRG/22C.c:641.
@@ -1362,30 +1355,14 @@ vs_audio_CommandArguments	unk8	param3	int	medium	VS-NativePort:T00202.002	pc/src
 vs_audio_CommandArguments	unkC	param4	int	medium	VS-NativePort:T00202.003	pc/src/game/SLUS_010.40/25AC.c declaration; ledger member name and type class agree
 vs_battle_ActionRequest	unk2	affinity	char	medium	VS-NativePort:T00226.001	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 vs_battle_ActionRequest	unk3	damageType	char	medium	VS-NativePort:T00226.002	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
-vs_battle_ActionRequest	unk48	targetRedirected	short	medium	VS-NativePort:T00226.004	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
-vs_battle_ActionRequest	unk844	focusPosition	SVECTOR	medium	VS-NativePort:T00226.007	Reviewed: Scene submission uses the XYZ vector in the queued request as its aim point. game/battle/scene_submit.zig:212.
 vs_battle_ActionState	unk0	queueIndex	int	medium	VS-NativePort:T00225.000	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
-vs_battle_ActionState	unk2984	isPlayerAction	int	medium	VS-NativePort:T00225.004	Reviewed: The player-action branch waits on preview input before committing its target. game/battle/func_80078248.zig:9.
-vs_battle_ActionState	unk2988	sourceActorId	int	medium	VS-NativePort:T00225.005	Reviewed: Direct-target gathering stores the source actor argument here. game/battle/vs_battle_collectDirectActionTargets.zig:53.
 vs_battle_ActionState	unk298F	reserved298f	char	medium	VS-NativePort:T00225.009	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
-vs_battle_ActionState	unk2990	committedAreaTargetCenter	SVECTOR	medium	VS-NativePort:T00225.010	Reviewed: Copies the pending area center into the committed center on target filtering. game/battle/vs_battle_filterAreaActionTargets.zig:16.
-vs_battle_ActionState	unk29A0	rangeShape	char	medium	VS-NativePort:T00225.012	Reviewed: Stores the action range shape for direct targeting. game/battle/vs_battle_collectDirectActionTargets.zig:55.
-vs_battle_ActionState	unk29A1	rangeKind	char	medium	VS-NativePort:T00225.013	Reviewed: Direct targeting initializes the range kind selector to one. game/battle/vs_battle_collectDirectActionTargets.zig:57.
-vs_battle_ActionState	unk29A2	rangeFacing	short	medium	VS-NativePort:T00225.014	Reviewed: Copies actor facing from position.pad as the range orientation. game/battle/vs_battle_collectDirectActionTargets.zig:59.
-vs_battle_ActionState	unk29B0	areaShape	char	medium	VS-NativePort:T00225.020	Reviewed: Stores the area shape from the low three bits of the area specification. game/battle/vs_battle_collectGroundAreaActionTargets.zig:50.
-vs_battle_ActionState	unk29B1	areaKind	char	medium	VS-NativePort:T00225.021	Reviewed: Source-centered targeting initializes the area kind selector to one. game/battle/vs_battle_collectSourceAreaActionTargets.zig:35.
-vs_battle_ActionState	unk29B2	areaFacing	short	medium	VS-NativePort:T00225.022	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; game/battle/vs_battle_initializeActionTargeting.zig:33 v.g.vs_battle_actionState().*.?.unk29B2 = state.location.position.pad;; ledger member name and type class agree
-vs_battle_ActionState	unk29B7	packedAreaAngle	char	medium	VS-NativePort:T00225.026	Reviewed: Stores the high five bits of the area shape-and-angle byte with no shift. game/battle/vs_battle_collectGroundAreaActionTargets.zig:54.
 vs_battle_ActionState	unk2BE8	-	int	unknown	VS-NativePort:T00225.029	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
 vs_battle_ActionState	unk2BEC	-	int	unknown	VS-NativePort:T00225.030	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
 vs_battle_ActionState	unk2BF0	-	int	unknown	VS-NativePort:T00225.031	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
 vs_battle_ActionState	unk2BF4	-	int	unknown	VS-NativePort:T00225.032	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
 vs_battle_ActionState	unk2BF8	-	int	unknown	VS-NativePort:T00225.033	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
 vs_battle_ActionState	unk2BFC	-	int	unknown	VS-NativePort:T00225.034	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
-vs_battle_ActionState	unk2C02	previousChainButtons	char	medium	VS-NativePort:T00225.036	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; game/battle/timing_window.zig:93 const fresh: c_int = ~@as(c_int, state().unk2C02) & @as(c_int, ability_buttons);; ledger member name and type class agree
-vs_battle_ActionState	unk2C07	defenseContinued	char	medium	VS-NativePort:T00225.041	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; game/battle/vs_battle_showPendingRewardUnlock.zig:15 block.*.?.unk8.primaryTarget.unk40 == 0 and block.*.?.unk2C07 == 0 and; ledger member name and type class agree
-vs_battle_ActionState	unk2C0C	preferredCameraDistance	short	medium	VS-NativePort:T00225.044	Reviewed: The camera finish path compares its current distance to this stored distance. game/battle/vs_battle_finishActionSequence.zig:46.
-vs_battle_ActionState	unk2C0E	cameraZoomState	short	medium	VS-NativePort:T00225.045	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; game/battle/commit_action.zig:100 state().unk2C0E = psx.getBits(psx.at(v.g.actions(), state().unk8.actionIndex), "flagsD_4");; ledger member name and type class agree
 vs_battle_ActionState	unk4	chainStep	int	medium	VS-NativePort:T00225.001	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 vs_battle_ActionState	unk8	-	vs_battle_ActionRequest	unknown	VS-NativePort:T00225.002	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; unresolved ledger candidate selection
 vs_battle_actor	unk10	commandArg1	nested	medium	VS-NativePort:T00630.007	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
@@ -1838,7 +1815,6 @@ vs_main_flags_t	unk9	reserved9	char	medium	VS-NativePort:T00695.009	pc/src/game/
 vs_main_flags_t	unkA	reservedA	char	medium	VS-NativePort:T00695.010	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unkA5	reservedA5	char	medium	VS-NativePort:T00695.041	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unkA6	reservedA6	char	medium	VS-NativePort:T00695.042	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
-vs_main_flags_t	unkA7	saveDisabled	char	high	VS-NativePort:T00695.043	Reviewed: MENU7 checks this flag when deciding whether to enable the save choices. pc/src/game/SLUS_010.40/main.h declaration; pc/src/game/MENU/MENU7.PRG/260.c:3907 !(rowTypes[0] & 1), D_800F4E6B != 0, vs_main_stateFlags.unkA7 != 0);; ledger member name and type class agree
 vs_main_flags_t	unkA8	roomScriptFastForward	char	medium	VS-NativePort:T00695.044	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unkA9	reservedA9	char	medium	VS-NativePort:T00695.045	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_flags_t	unkAA	reservedAa	char	medium	VS-NativePort:T00695.046	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree

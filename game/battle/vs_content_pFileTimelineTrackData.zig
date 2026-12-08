@@ -9,5 +9,6 @@ const c = @import("c_5BF94");
 pub fn vs_content_pFileTimelineTrackData(block: ?*v.pFileBlock3, section: c_int, index: c_int) callconv(.c) ?*anyopaque {
     const entry: *align(1) v.vs_content_PFileTimelineTable = @ptrCast(c._getPFileBlock3section(@ptrCast(block), section).?);
     const off = psx.at(&entry.tracks, index).dataOffset;
-    return @ptrFromInt(@intFromPtr(block) +% @as(usize, off));
+    const bytes: [*c]u8 = @ptrCast(block);
+    return psx.at(bytes, off);
 }

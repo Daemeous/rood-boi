@@ -1876,3 +1876,17 @@ data	BATTLE/BATTLE.PRG	D_800E8184	vs_battle_actionCategoryUsesTargeting	high	VS-
 function	BATTLE.PRG	func_80078248	vs_battle_waitToCommitInitialTarget	high	VS-NativePort:F00183
 function	BATTLE.PRG	func_800782E4	vs_battle_waitToFilterAreaTargets	high	VS-NativePort:F00184
 function	BATTLE.PRG	func_80078364	vs_battle_waitToCommitFinalTarget	high	VS-NativePort:F00185
+data	ENDING/ENDING.PRG	D_8007005C	vs_ending_creditsStartupTexture01	high	VS-NativePort:G00789
+data	ENDING/ENDING.PRG	D_8007709C	vs_ending_creditsStartupTexture08	high	VS-NativePort:G00790
+data	ENDING/ENDING.PRG	D_80088ABC	vs_ending_creditsStartupTexture09	high	VS-NativePort:G00791
+data	ENDING/ENDING.PRG	D_8009A4DC	vs_ending_creditsStartupTexture10	high	VS-NativePort:G00792
+data	ENDING/ENDING.PRG	D_800ABEFC	vs_ending_creditsStartupTexture11	high	VS-NativePort:G00793
+data	ENDING/ENDING.PRG	D_800BD91C	vs_ending_creditsStartupTexture12	high	VS-NativePort:G00794
+data	ENDING/ENDING.PRG	D_800CF33C	vs_ending_creditsStartupTexture02	high	VS-NativePort:G00795
+data	ENDING/ENDING.PRG	D_800D7F7C	vs_ending_creditsStartupTexture03	high	VS-NativePort:G00796
+data	ENDING/ENDING.PRG	D_800D837C	vs_ending_creditsStartupTexture05	high	VS-NativePort:G00797
+data	ENDING/ENDING.PRG	D_800D975C	vs_ending_creditsStartupTexture04	high	VS-NativePort:G00798
+data	ENDING/ENDING.PRG	D_800DB09C	vs_ending_creditsStartupTexture06	high	VS-NativePort:G00799
+data	ENDING/ENDING.PRG	D_800DB26C	vs_ending_creditsStartupTexture07	high	VS-NativePort:G00800
+data	SLUS_010.40	D_80040C18	vs_core_mathSqrtTable	high	rood-boi
+data	SLUS_010.40	D_80040D98	vs_core_mathReciprocalSqrtTable	high	rood-boi

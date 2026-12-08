@@ -92,7 +92,7 @@ static void fill(pc_ft_state* s)
     s->game = vs_main_stateFlags.unkB5;
     s->intro = vs_main_stateFlags.introState;
     s->warped = (pc_room_warp_warped && pc_room_warp_warped(NULL, NULL)) || (phase >= 1 && phase <= 3);
-    s->no_save = vs_main_stateFlags.unkA7 != 0;
+    s->no_save = vs_main_stateFlags.saveDisabled != 0;
     s->circle = a ? vs_field_currentSavePointId() : 0;
     s->here = a ? pc_ft_here(vs_battle_getCurrentRoomId()) : PC_FT_POINTS;
     s->event = vs_event_playbackPhase != 0 || vs_event_roomChangeState != 0 || vs_battle_screenTransitionStep != 0
