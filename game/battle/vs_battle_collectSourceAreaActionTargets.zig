@@ -97,6 +97,6 @@ pub fn vs_battle_collectSourceAreaActionTargets(_: c_int) callconv(.c) void {
     }
     state().previewCount = psx.conv(u16, count);
     c.vs_battle_setSphereTargets(count, &state().previews, 1);
-    state().unk298C = 240;
+    state().selectedTargetPreviewIndex = 240;
     v.g._cameraMode().* = 3;
 }

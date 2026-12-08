@@ -13,7 +13,7 @@ pub fn vs_battle_filterAreaActionTargets() callconv(.c) void {
     // uninitialised in the original: written by vs_battle_previewActionAgainstLimb before it is read
     var result: v.vs_battle_ActionRequest = std.mem.zeroes(v.vs_battle_ActionRequest);
 
-    d.unk2990 = d.unk2998;
+    d.unk2990 = d.pendingAreaTargetCenter;
     c.func_800C06E0();
     if (d.unk2990.pad != 0) {
         c.func_800C16DC();

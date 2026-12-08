@@ -1603,7 +1603,7 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
                         ((var_s1[var_s3[0]][0] - 8) & 0xFFFF)
                             | ((var_s1[var_s3[0]][1] << 16) + 0xFFF80000),
                         *((_menuFramesCounter & 0xF) + (new_var = _ashleyIconBrightness)),
-                        vs_scratch.unk4 + 32);
+                        vs_scratch_menu()->orderingTable + 32);
                     break;
 
                 case 1:
@@ -2124,30 +2124,30 @@ static void _drawUIControls(void)
         int index = displayX;
 
         vs_mainmenu_renderButton(
-            buttonIdL1, index + 8, 15, vs_scratch.unk4 + 24);
+            buttonIdL1, index + 8, 15, vs_scratch_menu()->orderingTable + 24);
         vs_mainmenu_renderButton(
-            buttonIdR1, displayX + 64, 15, vs_scratch.unk4 + 24);
+            buttonIdR1, displayX + 64, 15, vs_scratch_menu()->orderingTable + 24);
         vs_mainmenu_renderButton(
-            buttonIdL2, displayX + 8, 33, vs_scratch.unk4 + 24);
+            buttonIdL2, displayX + 8, 33, vs_scratch_menu()->orderingTable + 24);
         vs_mainmenu_renderButton(
-            buttonIdR2, displayX + 8, 52, vs_scratch.unk4 + 24);
+            buttonIdR2, displayX + 8, 52, vs_scratch_menu()->orderingTable + 24);
         vs_mainmenu_renderButton(
-            buttonIdCircle, displayX + 8, 70, vs_scratch.unk4 + 24);
+            buttonIdCircle, displayX + 8, 70, vs_scratch_menu()->orderingTable + 24);
 
         switch (commandsState) {
         case 0: {
             int v = ((displayX + 28) & 0xFFFF) | 0x120000;
 
             vs_battle_renderTextRawColor(
-                "BACK", v, vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+                "BACK", v, vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("NEXT", vs_getXY(displayX + 84, 18),
-                vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+                vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("ROTATION", vs_getXY(displayX + 28, 36),
-                vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+                vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("ZOOM", vs_getXY(displayX + 28, 54),
-                vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+                vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("MENU", vs_getXY(displayX + 28, 72),
-                vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+                vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
             break;
         }
 
@@ -2155,15 +2155,15 @@ static void _drawUIControls(void)
             int v = ((displayX + 28) & 0xFFFF) | 0x120000;
 
             vs_battle_renderTextRawColor(
-                "BACK", v, vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+                "BACK", v, vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("NEXT", vs_getXY(displayX + 84, 18),
-                vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+                vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("ROTATION", vs_getXY(displayX + 28, 36),
-                vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("ZOOM", vs_getXY(displayX + 28, 54),
-                vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("MENU", vs_getXY(displayX + 28, 72),
-                vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+                vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
             break;
         }
 
@@ -2171,15 +2171,15 @@ static void _drawUIControls(void)
             int v = ((displayX + 28) & 0xFFFF) | 0x120000;
 
             vs_battle_renderTextRawColor(
-                "BACK", v, vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                "BACK", v, vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("NEXT", vs_getXY(displayX + 84, 18),
-                vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("ROTATION", vs_getXY(displayX + 28, 36),
-                vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("ZOOM", vs_getXY(displayX + 28, 54),
-                vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+                vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("MENU", vs_getXY(displayX + 28, 72),
-                vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+                vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
             break;
         }
 
@@ -2187,15 +2187,15 @@ static void _drawUIControls(void)
             int v = ((displayX + 28) & 0xFFFF) | 0x120000;
 
             vs_battle_renderTextRawColor(
-                "BACK", v, vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                "BACK", v, vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("NEXT", vs_getXY(displayX + 84, 18),
-                vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("ROTATION", vs_getXY(displayX + 28, 36),
-                vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+                vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("ZOOM", vs_getXY(displayX + 28, 54),
-                vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("MENU", vs_getXY(displayX + 28, 72),
-                vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+                vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
             break;
         }
 
@@ -2203,15 +2203,15 @@ static void _drawUIControls(void)
             int v = ((displayX + 28) & 0xFFFF) | 0x120000;
 
             vs_battle_renderTextRawColor(
-                "BACK", v, vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                "BACK", v, vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("NEXT", vs_getXY(displayX + 84, 18),
-                vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("ROTATION", vs_getXY(displayX + 28, 36),
-                vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("ZOOM", vs_getXY(displayX + 28, 54),
-                vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("MENU", vs_getXY(displayX + 28, 72),
-                vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+                vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
             break;
         }
 
@@ -2219,15 +2219,15 @@ static void _drawUIControls(void)
             int v = ((displayX + 28) & 0xFFFF) | 0x120000;
 
             vs_battle_renderTextRawColor(
-                "BACK", v, vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                "BACK", v, vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("NEXT", vs_getXY(displayX + 84, 18),
-                vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("ROTATION", vs_getXY(displayX + 28, 36),
-                vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("ZOOM", vs_getXY(displayX + 28, 54),
-                vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             vs_battle_renderTextRawColor("MENU", vs_getXY(displayX + 28, 72),
-                vs_getRGB888(32, 32, 32), vs_scratch.unk4 + 24);
+                vs_getRGB888(32, 32, 32), vs_scratch_menu()->orderingTable + 24);
             break;
         }
         }
@@ -2252,7 +2252,7 @@ static void _drawUIControls(void)
 
     } else {
         vs_battle_renderTextRawColor("JAMMING", vs_getXY(displayX + 28, 18),
-            vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 24);
+            vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 24);
 #ifdef ROOD_PC
         pc_frame_ui_slide_from(controlsFirst, pc_frame_count(), PC_UI_MOTION_MAP_CONTROLS, 2,
             displayX, 0, previousX, 0, PC_UI_MAP);

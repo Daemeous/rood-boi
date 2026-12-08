@@ -217,7 +217,7 @@ int vs_menu_frameworkDrawActorPreview(MATRIX* arg0)
 
     if (temp_s1->companionSlot != 0) {
         new_var2 = (appearance->companionOffset.depthBias * 4) + 0xC0;
-        vs_scratch.unk4 += new_var2;
+        vs_scratch_menu()->orderingTable += new_var2;
 
         applyVector(&appearance->instance.position, appearance->companionOffset.offsetX, appearance->companionOffset.offsetY,
             appearance->companionOffset.offsetZ, +=);
@@ -226,7 +226,7 @@ int vs_menu_frameworkDrawActorPreview(MATRIX* arg0)
         vs_actors_drawActorModel(temp_s1, arg0, temp_s1->companionSlot);
 
         new_var3 = (appearance->companionOffset.depthBias * 4) + 0xC0;
-        vs_scratch.unk4 -= new_var3;
+        vs_scratch_menu()->orderingTable -= new_var3;
 
         applyVector(&appearance->instance.position, appearance->companionOffset.offsetX, appearance->companionOffset.offsetY,
             appearance->companionOffset.offsetZ, -=);

@@ -18,8 +18,8 @@
  *                  option. vs_battle_exec's case 1 tests Circle (draw,
  *                  attack: the targeting sphere) and Cross (interact,
  *                  sheathe).
- *   targeting      D_800F196C 2 with _cameraMode 1..3 (func_80078248,
- *                  func_800782E4, func_80078364: the target list and the
+ *   targeting      D_800F196C 2 with _cameraMode 1..3 (vs_battle_waitToCommitInitialTarget,
+ *                  vs_battle_waitToFilterAreaTargets, vs_battle_waitToCommitFinalTarget: the target list and the
  *                  area target of an attack, a spell or an item): either
  *                  option. It is a menu confirm and the attack's second
  *                  press, so it follows Cross whenever one option is on.

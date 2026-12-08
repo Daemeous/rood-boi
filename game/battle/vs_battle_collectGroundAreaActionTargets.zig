@@ -87,8 +87,8 @@ pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
     state().previewCount = psx.conv(u16, count);
     c.vs_actors_anchorPoint(state().unk8.primaryTarget.target.targetActor, 250, &state().rangeOrigin, 0);
     if (state().unk8.primaryTarget.target.targetActor != 0) {
-        state().unk2998 = unk10Vector(actors[state().unk8.primaryTarget.target.targetActor]);
-        state().unk2998.pad = 0;
+        state().pendingAreaTargetCenter = unk10Vector(actors[state().unk8.primaryTarget.target.targetActor]);
+        state().pendingAreaTargetCenter.pad = 0;
     }
     if (state().unk2984 != 0) {
         c.func_800C05EC(&state().unk29A0, &state().unk29B0, count, &state().previews);

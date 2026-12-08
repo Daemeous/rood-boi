@@ -155,14 +155,14 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
             if (@as(c_int, psx.at(&state().previews, count).unk9) == userHalf(false) and
                 @as(c_int, psx.at(&@as(*v.actionTargetContextView, @ptrCast(state())).targets, count).limb) == userHalf(true))
             {
-                state().unk298C = psx.conv(u8, count);
+                state().selectedTargetPreviewIndex = psx.conv(u8, count);
             }
         }
-        if (state().unk298C == 0xFF) {
+        if (state().selectedTargetPreviewIndex == 0xFF) {
             count = 0;
             while (count < state().previewCount) : (count += 1) { // count < a u16
                 if (@as(c_int, psx.at(&state().previews, count).unk9) == userHalf(false)) {
-                    state().unk298C = psx.conv(u8, count);
+                    state().selectedTargetPreviewIndex = psx.conv(u8, count);
                 }
             }
         }

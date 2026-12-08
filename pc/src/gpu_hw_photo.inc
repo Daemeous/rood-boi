@@ -103,6 +103,7 @@ static int photo_copy_recordings(void)
         dst->photo_effect_capacity = src->photo_effect_bytes;
         dst->ops = ops;
         dst->op_capacity = src->op_count;
+        dst->observed = (recorded_image_store){ 0 };
     }
     return 1;
 }
@@ -163,6 +164,7 @@ void pc_hw_photo_drop_now(void)
         for (int i = 0; i < 3; ++i) {
             free(photo_picture->frames[i].ops);
             free(photo_picture->frames[i].photo_effects);
+            release_recorded_images(&photo_picture->frames[i].observed);
         }
         free(photo_picture->overlay);
     }
@@ -249,6 +251,12 @@ int pc_hw_photo_mark_now(void)
     KEEP(occlusion_on, occlusion_on); COPY(occlusion_rect, occlusion_rect); KEEP(surface_valid, surface_valid);
 #undef COPY
 #undef KEEP
+    /* The borrowed render can resize and recycle its image pages. Move the
+     * original pages into the checkpoint after all fallible work succeeds. */
+    for (int i = 0; i < 3; ++i) {
+        photo_picture->frames[i].observed = recordings[i].observed;
+        recordings[i].observed = (recorded_image_store){ 0 };
+    }
     photo_preparing = 0;
     return 1;
 }
@@ -281,11 +289,13 @@ int pc_hw_photo_restore_now(void)
     for (int i = 0; i < 3; ++i) {
         free(recordings[i].ops);
         free(recordings[i].photo_effects);
+        release_recorded_images(&recordings[i].observed);
     }
     COPY(recordings, frames);
     for (int i = 0; i < 3; ++i) {
         photo_picture->frames[i].ops = NULL;
         photo_picture->frames[i].photo_effects = NULL;
+        photo_picture->frames[i].observed = (recorded_image_store){ 0 };
     }
     RESTORE(recording_index, index); RESTORE(newest, newest); RESTORE(previous, previous);
     COPY(arrival, arrival); COPY(display_rect, display); COPY(shown_rect, shown);

@@ -30,6 +30,22 @@ typedef struct {
 PSX_ASSERT_SIZE(vs_view_t, 0x58);
 
 extern vs_scratch_t vs_scratch;
+
+/* C names for the draw pointers shared by the menus and battle overlay. */
+typedef struct __attribute__((may_alias)) {
+    void* primitiveCursor;
+    void* orderingTable;
+    void* overlayOrderingTable;
+} vs_scratch_MenuDraw;
+
+_Static_assert(__builtin_offsetof(vs_scratch_MenuDraw, primitiveCursor) == __builtin_offsetof(vs_scratch_t, unk0), "primitive cursor layout");
+_Static_assert(__builtin_offsetof(vs_scratch_MenuDraw, orderingTable) == __builtin_offsetof(vs_scratch_t, unk4), "ordering table layout");
+_Static_assert(__builtin_offsetof(vs_scratch_MenuDraw, overlayOrderingTable) == __builtin_offsetof(vs_scratch_t, unk8), "overlay ordering table layout");
+
+static inline vs_scratch_MenuDraw* vs_scratch_menu(void)
+{
+    return (vs_scratch_MenuDraw*)(void*)&vs_scratch;
+}
 /* The scratchpad's remaining bytes: the per-file scratch views, the actor transform and AI slots and the work
  * areas of collision and the GTE (the PS1 kept them in its scratchpad). They overlay one another, so they are one
  * block, indexed by their PS1 offset from 0x1F800000 (0x68..0x3FF; the bytes below are vs_scratch and vs_view).

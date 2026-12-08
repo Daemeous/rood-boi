@@ -75,6 +75,13 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
 void pc_vk_hw_fill(unsigned fbo, int x, int y, int w, int h, int r, int g, int b);
 void pc_vk_hw_upload_rect(int x, int y, int w, int h);
 void pc_vk_hw_copy(int sx, int sy, int dx, int dy, int w, int h);
+/* Immutable colour observations kept in pages owned by the frame recorder.
+ * Dimensions and copy coordinates are in scaled target pixels. */
+struct pc_vk_recorded_colour;
+struct pc_vk_recorded_colour* pc_vk_hw_make_recorded_colour(int w, int h);
+int pc_vk_hw_recorded_colour_matches(const struct pc_vk_recorded_colour* page);
+void pc_vk_hw_drop_recorded_colour(struct pc_vk_recorded_colour* page);
+void pc_vk_hw_keep_recorded_colour(struct pc_vk_recorded_colour* page, int sx, int sy, int dx, int dy, int w, int h);
 /* Depth rectangle (scaled pixels, x1/y1 exclusive) between depth tokens. */
 void pc_vk_hw_copy_depth(unsigned from, unsigned to, int x0, int y0, int x1, int y1);
 /* A depth token's rectangle (scaled pixels, x1/y1 exclusive) to far (1). */

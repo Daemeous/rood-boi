@@ -19,15 +19,15 @@ pub fn vs_battle_beginActorActionSelection(arg0: c_int, arg1: c_ushort) callconv
     } else {
         v.g.vs_battle_actionState().*.?.unk2984 = 1;
     }
-    v.g.vs_battle_actionState().*.?.unk298C = 0xFF;
-    v.g.vs_battle_actionState().*.?.unk298D = 0xFF;
+    v.g.vs_battle_actionState().*.?.selectedTargetPreviewIndex = 0xFF;
+    v.g.vs_battle_actionState().*.?.highlightedTargetPreviewIndex = 0xFF;
 
     // vs_battle_actors[arg0]: no bounds check, as in the C; a null actor traps where the C would fault.
     const temp_a0: *v.vs_battle_actor = psx.at(v.g.vs_battle_actors(), arg0).*.?;
     v.g.vs_battle_actionState().*.?.previews[0].unk9 = temp_a0.unk10.u8[0];
     v.g.vs_battle_actionState().*.?.previews[0].unkA = temp_a0.unk10.u8[2];
     v.g.vs_battle_actionState().*.?.unk8.targetCount = 0;
-    v.g.vs_battle_actionState().*.?.unk298E = 0;
+    v.g.vs_battle_actionState().*.?.actionSelectionWaitFrames = 0;
     v.g.vs_battle_actionState().*.?.unk4 = 0;
     c.func_8009E5C4(@as(c_int, v.g.vs_battle_actionState().*.?.unk8.primaryTarget.target.targetActor));
 

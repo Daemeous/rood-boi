@@ -411,7 +411,7 @@ int _warlockMagicMenu(u_int initShortcutInvoked)
 
         _setMPCost(selectedRow + i);
 
-        temp_s6 = vs_scratch.unk4 - 4;
+        temp_s6 = vs_scratch_menu()->orderingTable - 4;
 
         for (level = 0; level < 4; ++level) {
             int first = pc_frame_count();

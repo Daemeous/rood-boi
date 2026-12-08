@@ -89,7 +89,7 @@ void _renderScrollableMenuItem(vs_battle_menuItem_t* menuItem)
     }
 
     xy = *(int*)&menuItem->x;
-    before = vs_scratch.unk8 + 8;
+    before = vs_scratch_menu()->overlayOrderingTable + 8;
     w = menuItem->w;
     animState = menuItem->gradientState;
     isScrollable = menuItem->isScrollable - 1;
@@ -136,7 +136,7 @@ void _renderScrollableMenuItem(vs_battle_menuItem_t* menuItem)
         return;
     }
 
-    prim = vs_scratch.unk0;
+    prim = vs_scratch_menu()->primitiveCursor;
 
     for (i = 0, s5 = 0; i < 12; s5 += 8, ++i) {
         if (isScrollable == 0) {
@@ -166,7 +166,7 @@ void _renderScrollableMenuItem(vs_battle_menuItem_t* menuItem)
         xy += vs_getXY(0, 1);
     }
 
-    vs_scratch.unk0 = prim;
+    vs_scratch_menu()->primitiveCursor = prim;
 
     if (isScrollable == 0) {
         vs_battle_tileFlatItem(before, 0, 0, ((xy + 2) & 0xFFFF) | ((xy >> 0x10) << 0x10), w | vs_getWH(0, 2));
@@ -1665,14 +1665,14 @@ void _renderTopMenu(int animStep)
 
     PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the score and rank bars hold the left edge) */
         vs_battle_renderTextRawColor("SCORE", (((animStep * 16) - 120) & 0xFFFF) | (16 << 16),
-            vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 0x1C);
+            vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 0x1C);
         vs_battle_renderTextRawColor(sp28, ((animStep * 16) & 0xFFFF) | (16 << 16),
-            vs_getRGB888(128, 128, 128), vs_scratch.unk4 + 0x1C);
+            vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 0x1C);
 
         _renderGradientQuad((animStep * 16) - 128, 16, 136, 12, 2);
         vs_battle_renderTextRawColor("RISK   BREAKER   RANK",
             (((animStep * 16) - 120) & 0xFFFF) | (184 << 16), vs_getRGB888(128, 128, 128),
-            vs_scratch.unk4 + 0x1C);
+            vs_scratch_menu()->orderingTable + 0x1C);
 
         _renderGradientQuad((animStep * 16) - 128, 184, 136, 12, 1);
     });
@@ -2062,24 +2062,24 @@ void _renderEnemyDetailScreen(int animState, int state)
 
         PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the rotation / zoom controls and the number hold the left edge) */
         vs_mainmenu_renderButton(
-            buttonIdL2, temp_s4 - 120, 15, vs_scratch.unk4 + 24);
+            buttonIdL2, temp_s4 - 120, 15, vs_scratch_menu()->orderingTable + 24);
 
         temp_s0 = (temp_s4 - 100) & 0xFFFF;
 
         vs_battle_renderTextRawColor("ROTATION", temp_s0 | (18 << 16), _rotationColor,
-            vs_scratch.unk4 + 24);
+            vs_scratch_menu()->orderingTable + 24);
 
         temp_s6 = temp_s4 - 112;
 
         _renderEnemyInfoBg(temp_s6, 18, 96, 12, 3);
         vs_mainmenu_renderButton(
-            buttonIdR2, temp_s4 - 120, 34, vs_scratch.unk4 + 24);
+            buttonIdR2, temp_s4 - 120, 34, vs_scratch_menu()->orderingTable + 24);
         vs_battle_renderTextRawColor("ZOOM", temp_s0 | (36 << 16), _zoomColor,
-            vs_scratch.unk4 + 24);
+            vs_scratch_menu()->orderingTable + 24);
         _renderEnemyInfoBg(temp_s6, 36, 78, 12, 3);
         sprintf(sp60, "NO.   %03d/%03d", _selectedEnemy + 1, 78);
         vs_battle_renderTextRawColor(sp60, ((temp_s4 - 120) & 0xFFFF) | 0xA00000,
-            0x808080, vs_scratch.unk4 + 0x1C);
+            0x808080, vs_scratch_menu()->orderingTable + 0x1C);
         _renderGradientQuad(temp_s4 - 128, 160, 100, 12, 2);
         });
         PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, { /* (the class name's bar holds the right edge, with the name row above it) */
@@ -2507,14 +2507,14 @@ void _renderBossRushRecords(int selected)
     }
 
     vs_battle_renderTextRawColor("PLAYER TIME", vs_getXY((selected * 0x10) - 0x78, 0x20),
-        0x808080, vs_scratch.unk4 + 0x1C);
+        0x808080, vs_scratch_menu()->orderingTable + 0x1C);
     _renderGradientQuad((selected * 0x10) - 0x80, 0x20, 0x60, 0xC, 1);
     vs_battle_renderTextRawColor("1ST", vs_getXY((selected * 0x10) - 0x68, 0x32),
-        0x808080, vs_scratch.unk4 + 0x1C);
+        0x808080, vs_scratch_menu()->orderingTable + 0x1C);
     vs_battle_renderTextRawColor("2ND", vs_getXY((selected * 0x10) - 0x68, 0x50),
-        0x808080, vs_scratch.unk4 + 0x1C);
+        0x808080, vs_scratch_menu()->orderingTable + 0x1C);
     vs_battle_renderTextRawColor("3RD", vs_getXY((selected * 0x10) - 0x68, 0x6E),
-        0x808080, vs_scratch.unk4 + 0x1C);
+        0x808080, vs_scratch_menu()->orderingTable + 0x1C);
 
     for (j = 0; j < 3; ++j) {
 
@@ -2525,32 +2525,32 @@ void _renderBossRushRecords(int selected)
                 sp28, "$%02d:%02d:%02d", time >> 0x10, (time >> 8) & 0xFF, time & 0xFF);
             vs_battle_renderTextRawColor(sp28,
                 vs_getXY_2((selected * 16) - 40, 50 + j * 30), vs_getRGB(128, 128, 128),
-                vs_scratch.unk4 + 0x1C);
+                vs_scratch_menu()->orderingTable + 0x1C);
             sprintf(sp28, "ROUND    %d",
                 vs_main_scoredata.bossTimeTrialScores[sp38][j].round + 1);
             vs_battle_renderTextRawColor(sp28,
                 vs_getXY_2((selected * 16) - 60, 62 + j * 30), vs_getRGB(128, 128, 128),
-                vs_scratch.unk4 + 0x1C);
+                vs_scratch_menu()->orderingTable + 0x1C);
         } else {
             vs_battle_renderTextRawColor("$--:--:--",
                 vs_getXY_2((selected * 16) - 40, 50 + j * 30), vs_getRGB(80, 80, 80),
-                vs_scratch.unk4 + 0x1C);
+                vs_scratch_menu()->orderingTable + 0x1C);
         }
     }
 
     _renderGradientQuad((selected * 0x10) - 0x70, 0x32, 0x80, 0x54, 2);
     vs_battle_renderTextRawColor("REFERENCE TIME", vs_getXY(selected * 16 - 0x78, 0x8C),
-        vs_getRGB(128, 128, 128), vs_scratch.unk4 + 0x1C);
+        vs_getRGB(128, 128, 128), vs_scratch_menu()->orderingTable + 0x1C);
     _renderGradientQuad((selected * 0x10) - 0x80, 0x8C, 0x70, 0xC, 1);
 
     if ((var_s7 == 8) && (selected == var_s7)) {
         if (sp3C->disabled != 0) {
             vs_battle_renderTextRawColor("$--:--:--", vs_getXY(88, 158),
-                vs_getRGB(80, 80, 80), vs_scratch.unk4 + 0x1C);
+                vs_getRGB(80, 80, 80), vs_scratch_menu()->orderingTable + 0x1C);
         } else {
             vs_battle_renderTextRawColor(_timeAttackReferenceTimes[sp38],
                 vs_getXY(88, 158), vs_getRGB(128, 128, 128),
-                vs_scratch.unk4 + 0x1C);
+                vs_scratch_menu()->orderingTable + 0x1C);
         }
     }
     _renderGradientQuad((selected * 0x10) - 0x70, 0x9E, 0x80, 0xC, 2);

@@ -60,7 +60,7 @@ pub fn vs_battle_initializeActionTargeting(action: c_int) callconv(.c) void {
     }
 
     const category: u8 = actionDefinition.targeting(psx.at(v.g.actions(), action)).flags.category;
-    if (v.g.D_800E8184()[category] != 0) {
+    if (v.g.vs_battle_actionCategoryUsesTargeting()[category] != 0) {
         if (v.g.D_800E8194()[category] != 0) {
             if (v.g.vs_battle_categoryTargetsBodyParts()[category] == 0) {
                 _ = c.vs_battle_collectGroundAreaActionTargets(0);

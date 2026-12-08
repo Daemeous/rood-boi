@@ -29,7 +29,7 @@ void func_800F986C(void)
     int y;
     u_long* temp_s4;
 
-    temp_s4 = vs_scratch.unk4;
+    temp_s4 = vs_scratch_menu()->orderingTable;
 
     for (y = 192; y >= 0; y -= 32) {
         for (var_s2 = 0x100; var_s2 >= 0; var_s2 -= 64) {

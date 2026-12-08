@@ -1872,3 +1872,7 @@ function	INITBTL.PRG	func_800FA35C	vs_boot_initializeGameplayOverlay	high	F01858
 function	MAINMENU.PRG	func_800FA3FC	vs_menu_frameworkQueueAshleyWeaponAnimations	high	F02471
 function	BATTLE/BATTLE.PRG	func_800B28A8	vs_actors_drawActorModel	high	F01023
 function	BATTLE/BATTLE.PRG	func_800B002C	vs_actors_updateMotionAndLookAt	med	F04130
+data	BATTLE/BATTLE.PRG	D_800E8184	vs_battle_actionCategoryUsesTargeting	high	VS-NativePort:G00019
+function	BATTLE.PRG	func_80078248	vs_battle_waitToCommitInitialTarget	high	VS-NativePort:F00183
+function	BATTLE.PRG	func_800782E4	vs_battle_waitToFilterAreaTargets	high	VS-NativePort:F00184
+function	BATTLE.PRG	func_80078364	vs_battle_waitToCommitFinalTarget	high	VS-NativePort:F00185

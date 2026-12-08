@@ -436,9 +436,9 @@ pub fn battleExec() callconv(.c) void {
                             2 => {
                                 c.func_80088B8C();
                                 camera: switch (v.g._cameraMode().*) {
-                                    1 => c.func_80078248(),
-                                    2 => c.func_800782E4(),
-                                    3 => c.func_80078364(),
+                                    1 => c.vs_battle_waitToCommitInitialTarget(),
+                                    2 => c.vs_battle_waitToFilterAreaTargets(),
+                                    3 => c.vs_battle_waitToCommitFinalTarget(),
                                     4 => {
                                         // ROOD_PC: the charging skip (pc/src/charge_skip.inc).
                                         if (c.pc_charge_skip(4) != 0) break :camera;

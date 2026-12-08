@@ -1064,6 +1064,42 @@ void pc_vk_hw_update_blend_format(void)
     ui_attachments.colors[0] = vk_hw.ui.color.view;
 }
 
+struct pc_vk_recorded_colour {
+    vk_image image;
+};
+
+struct pc_vk_recorded_colour* pc_vk_hw_make_recorded_colour(int w, int h)
+{
+    struct pc_vk_recorded_colour* page = calloc(1, sizeof *page);
+    if (page && !vk_image_create(&page->image, w, h, vk_hw_color_format(),
+            VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
+        free(page);
+        return NULL;
+    }
+    return page;
+}
+
+int pc_vk_hw_recorded_colour_matches(const struct pc_vk_recorded_colour* page)
+{
+    return page && page->image.format == vk_hw.live.color.format;
+}
+
+void pc_vk_hw_drop_recorded_colour(struct pc_vk_recorded_colour* page)
+{
+    if (page) {
+        vk_image_destroy_later(&page->image);
+        free(page);
+    }
+}
+
+void pc_vk_hw_keep_recorded_colour(struct pc_vk_recorded_colour* page, int sx, int sy, int dx, int dy, int w, int h)
+{
+    vk_end_rendering();
+    vk_barrier();
+    copy_image(&vk_hw.live.color, &page->image, sx, sy, dx, dy, w, h);
+    vk_barrier();
+}
+
 void pc_vk_hw_copy(int sx, int sy, int dx, int dy, int w, int h)
 {
     int s = vk_hw.scale;

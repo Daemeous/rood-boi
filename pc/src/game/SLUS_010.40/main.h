@@ -203,7 +203,7 @@ typedef struct {
 } vs_state_AshleyLimbSnapshot;
 
 typedef struct {
-    int unk0;
+    int isPending;
     short currentHP;
     short maxHP;
     short currentMP;

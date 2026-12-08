@@ -40,7 +40,7 @@ void func_800F9FB8(void)
     int i;
     void** temp_s4;
 
-    temp_s4 = vs_scratch.unk8;
+    temp_s4 = vs_scratch_menu()->overlayOrderingTable;
     func_800F9EBC(0xE00140, 6, temp_s4);
     func_800F9EBC(0xE00000, 0x16, temp_s4);
     func_800F9EBC(0, 0x26, temp_s4);

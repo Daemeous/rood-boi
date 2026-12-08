@@ -7,7 +7,7 @@
  *   status_panel  vs_battle_drawBattleHud (146C.c's frame): HP / MP / RISK gauges and
  *                 digits, RISK ZERO, the limbs' figure, the status icons, the
  *                 chain abilities' icons, the top-right sprite; its slots:
- *                 vs_scratch.unk8 (the ability icons) and unk4 - 4 .. - 16. */
+ *                 vs_scratch_menu()->overlayOrderingTable (the ability icons) and unk4 - 4 .. - 16. */
 #include "common.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "classic_parity.h"
@@ -77,7 +77,7 @@ static int enclosed_anchor(const unsigned* tag, void* user)
     return anchor ? anchor : *(const int*)user;
 }
 
-/* Walks slots (byte offsets from vs_scratch.unk4, or the unk8 one) in drawing order (the
+/* Walks slots (byte offsets from vs_scratch_menu()->orderingTable, or the unk8 one) in drawing order (the
  * ordering table is drawn from its top: the higher slot first), into out. */
 int pc_classic_walk_slots(const int* offsets, int count, int with_unk8, int enclosing, const void* first,
     const void* end, pc_classic_packet* out, int max)
@@ -85,13 +85,13 @@ int pc_classic_walk_slots(const int* offsets, int count, int with_unk8, int encl
     pc_classic_walker walker = pc_classic_guest();
     const u_long* slots[8];
     int n = 0, total = 0, i, j;
-    char* base = vs_scratch.unk4;
+    char* base = vs_scratch_menu()->orderingTable;
     walker.anchor = enclosed_anchor;
     walker.user = &enclosing;
     for (i = 0; i < count && n < 7; ++i)
         slots[n++] = (const u_long*)(base + offsets[i]);
     if (with_unk8)
-        slots[n++] = (const u_long*)vs_scratch.unk8;
+        slots[n++] = (const u_long*)vs_scratch_menu()->overlayOrderingTable;
     for (i = 1; i < n; ++i) /* (insertion sort: highest address first) */
         for (j = i; j > 0 && slots[j] > slots[j - 1]; --j) {
             const u_long* t = slots[j];
@@ -120,7 +120,7 @@ void pc_classic_site_items(int* first, int* end) { *first = site_first, *end = s
 /* The game's drawing of the site hidden: its packets no-ops and its items not drawn. */
 static void hide_site(void* first)
 {
-    pc_classic_suppress(first, vs_scratch.unk0);
+    pc_classic_suppress(first, vs_scratch_menu()->primitiveCursor);
     pc_frame_suppress(site_first, site_end);
 }
 

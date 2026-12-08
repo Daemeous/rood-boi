@@ -384,24 +384,24 @@ static int _showMenu(void)
             }
         }
         PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the controls hold the left edge) */
-        vs_mainmenu_renderButton(buttonIdSquare, 8, 16, (u_long*)vs_scratch.unk4 + 6);
+        vs_mainmenu_renderButton(buttonIdSquare, 8, 16, (u_long*)vs_scratch_menu()->orderingTable + 6);
         vs_battle_renderTextRawColor(
-            "TURN    PAGE", 0x12001C, 0x808080, (u_long*)vs_scratch.unk4 + 6);
+            "TURN    PAGE", 0x12001C, 0x808080, (u_long*)vs_scratch_menu()->orderingTable + 6);
         _drawControlsBg(0x10, 0x12, 0x60, 0xC);
-        vs_mainmenu_renderButton(buttonIdCircle, 8, 34, (u_long*)vs_scratch.unk4 + 6);
+        vs_mainmenu_renderButton(buttonIdCircle, 8, 34, (u_long*)vs_scratch_menu()->orderingTable + 6);
         vs_battle_renderTextRawColor(
-            "MENU", 0x24001C, 0x808080, (u_long*)vs_scratch.unk4 + 6);
+            "MENU", 0x24001C, 0x808080, (u_long*)vs_scratch_menu()->orderingTable + 6);
         _drawControlsBg(0x10, 0x24, 0x40, 0xC);
         });
         PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, { /* (the page counter holds the right edge) */
         vs_battle_renderTextRawColor(
-            "PAGE", 0xC400D8, 0x808080, (u_long*)vs_scratch.unk4 + 7);
+            "PAGE", 0xC400D8, 0x808080, (u_long*)vs_scratch_menu()->orderingTable + 7);
         sprintf(charBuf, "#%d/", currentPage + 1);
         vs_battle_renderTextRawColor(
-            charBuf, 0xC40118, 0x808080, (u_long*)vs_scratch.unk4 + 7);
+            charBuf, 0xC40118, 0x808080, (u_long*)vs_scratch_menu()->orderingTable + 7);
         sprintf(charBuf, "#%d", lastPage + 1);
         vs_battle_renderTextRawColor(
-            charBuf, 0xC40130, 0x808080, (u_long*)vs_scratch.unk4 + 7);
+            charBuf, 0xC40130, 0x808080, (u_long*)vs_scratch_menu()->orderingTable + 7);
         });
         vs_battle_manualDisplayState
             .scrollPositions[vs_battle_manualDisplayState.currentManual] =

@@ -19,9 +19,9 @@ pub fn vs_field_trackActionCameraTarget(arg0: c_int) callconv(.c) void {
         1, 3 => {
             c.vs_field_updateCameraOrbitInput();
             const ability = v.g.vs_battle_actionState().*.?;
-            if (ability.unk298D != 0xFF and ability.previewCount != 0) {
+            if (ability.highlightedTargetPreviewIndex != 0xFF and ability.previewCount != 0) {
                 // unk298D is a u8 index that the C does not bound to the 23 entries.
-                const entry = psx.at(&ability.previews, ability.unk298D);
+                const entry = psx.at(&ability.previews, ability.highlightedTargetPreviewIndex);
                 targetPos.vx = entry.unk0.vx;
                 targetPos.vy = entry.unk0.vy;
                 targetPos.vz = entry.unk0.vz;
@@ -31,9 +31,9 @@ pub fn vs_field_trackActionCameraTarget(arg0: c_int) callconv(.c) void {
         2 => {
             c.vs_field_updateCameraOrbitInput();
             const ability = v.g.vs_battle_actionState().*.?;
-            targetPos.vx = ability.unk2998.vx;
-            targetPos.vy = ability.unk2998.vy;
-            targetPos.vz = ability.unk2998.vz;
+            targetPos.vx = ability.pendingAreaTargetCenter.vx;
+            targetPos.vy = ability.pendingAreaTargetCenter.vy;
+            targetPos.vz = ability.pendingAreaTargetCenter.vz;
             if (c.func_800C4734() == 1) {
                 _ = c._stepTowardTarget(psx.cptr(c.SVECTOR, &targetPos), 0, 8);
                 return;

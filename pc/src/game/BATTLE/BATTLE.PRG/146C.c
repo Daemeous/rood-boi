@@ -121,12 +121,12 @@ typedef struct {
     vs_battle_ActionRequest queue[4];
     int unk2984;
     int unk2988;
-    u_char unk298C;
-    u_char unk298D;
-    char unk298E;
+    u_char selectedTargetPreviewIndex;
+    u_char highlightedTargetPreviewIndex;
+    char actionSelectionWaitFrames;
     char unk298F;
     SVECTOR unk2990;
-    SVECTOR unk2998;
+    SVECTOR pendingAreaTargetCenter;
     char unk29A0;
     char unk29A1;
     short unk29A2;
@@ -662,7 +662,7 @@ extern u_char vs_battle_statusParams19Duration;
 extern char D_8005FFAF;
 extern D_800F18EC_t* D_800F18EC;
 extern int vs_field_legacyBackgroundGradientPackets[];
-extern char D_800E8184[];
+extern char vs_battle_actionCategoryUsesTargeting[];
 extern char _wepIdCategories[];
 extern u_char D_800E8200[];
 extern int D_800E8204[];
@@ -1219,11 +1219,11 @@ void vs_battle_actionCameraMidpoint(SVECTOR* arg0);
 
 void vs_battle_stepCameraTowardActionMidpoint(int arg0);
 
-void func_80078248(void);
+void vs_battle_waitToCommitInitialTarget(void);
 
-void func_800782E4(void);
+void vs_battle_waitToFilterAreaTargets(void);
 
-void func_80078364(void);
+void vs_battle_waitToCommitFinalTarget(void);
 
 void _handleCombatCameraZoom(void);
 

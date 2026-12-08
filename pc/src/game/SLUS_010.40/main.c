@@ -8566,7 +8566,7 @@ static void _sysReinit(void)
     vs_main_gametime.t.m = 0;
     vs_main_gametime.t.s = 0;
     vs_main_gametime.t.f = 0;
-    vs_state_ashleySnapshot.stats.unk0 = 0;
+    vs_state_ashleySnapshot.stats.isPending = 0;
 }
 
 /* The title program: start-up, the title, then the game's files; the game runs next. */
@@ -8630,7 +8630,7 @@ void vs_main_wait(void) { }
 
 void vs_main_enableReset(int enable) { _resetEnabled = enable; }
 
-void vs_save_markAshleySnapshotValid(void) { vs_state_ashleySnapshot.stats.unk0 = 1; }
+void vs_save_markAshleySnapshotValid(void) { vs_state_ashleySnapshot.stats.isPending = 1; }
 
 void vs_save_captureAshleySnapshot(void)
 {

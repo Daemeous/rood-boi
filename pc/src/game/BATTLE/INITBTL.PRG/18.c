@@ -349,7 +349,7 @@ static void vs_actors_restoreAshleyRuntimeState(void)
         vs_battle_setHudBattleMode(1);
     }
 
-    vs_state_ashleySnapshot.stats.unk0 = 0;
+    vs_state_ashleySnapshot.stats.isPending = 0;
     vs_battle_cameraCurrentSpherical.delta.pitch = s1->cameraPitch;
     vs_battle_cameraCurrentSpherical.initialDistance = s1->cameraDistance;
 }
@@ -451,7 +451,7 @@ static void vs_actors_spawnAshleyWithEquipment(void)
 
     vs_battle_nop0(vs_battle_actorStats(vs_battle_characterState));
 
-    if (vs_state_ashleySnapshot.stats.unk0 != 0) {
+    if (vs_state_ashleySnapshot.stats.isPending != 0) {
         vs_actors_restoreAshleyRuntimeState();
     }
 

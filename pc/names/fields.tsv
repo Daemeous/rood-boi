@@ -254,6 +254,10 @@ saveFileInfo_t	unk4	summary	high	T00595.001
 saveFileSubInfo_t	unk20	cardTitleTail	high	T00596.002
 savedEnemyState	unk2	aiFlags	high	T00597.002
 savedata_unk180_t	unk180	cipherHeader	high	T00601.000
+vs_battle_ActionState	unk298C	selectedTargetPreviewIndex	high	VS-NativePort:T00225.006
+vs_battle_ActionState	unk298D	highlightedTargetPreviewIndex	high	VS-NativePort:T00225.007
+vs_battle_ActionState	unk298E	actionSelectionWaitFrames	high	VS-NativePort:T00225.008
+vs_battle_ActionState	unk2998	pendingAreaTargetCenter	high	VS-NativePort:T00225.011
 vs_battle_actor2	unk944	statusImmunities	high	T00631.034
 vs_battle_actor2	unk954	actionRecoveryTimer	high	T00631.037
 vs_battle_actor2	unk957	actorId	high	T00631.041
@@ -270,5 +274,6 @@ vs_main_disk_t	unk38	ringSectorsWritten	high	T00694.017
 vs_main_disk_t	unk3C	ringWriteIndex	high	T00694.018
 vs_main_disk_t	unk4	sectorsReceived	high	T00694.004
 vs_main_sfxContext	unk9	flags	high	T00708.003
+vs_state_AshleyStatsSnapshot	unk0	isPending	medium	T00209.000
 zudHeader	unk0	characterIds	high	T00741.000
 zudHeader	unk4	shieldIds	high	T00741.001

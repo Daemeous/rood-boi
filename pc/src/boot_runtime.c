@@ -1939,7 +1939,7 @@ static int ot_has_native(void)
 static void draw_packet(void* data, int chain);
 /* The ordering table's layers. The battle code (BATTLE 146C.c) clears an
  * ordering table of 0x822 entries and keeps its scene slots' base in the
- * scratchpad (vs_scratch.unk4, ot + 18; the screen transitions' ot + 16):
+ * scratchpad (vs_scratch_menu()->orderingTable, ot + 18; the screen transitions' ot + 16):
  * 3D (models, room, effects at projected points: the targeting sphere's
  * lines at ot + depth) links at or behind it, and the slots in front of it
  * hold screen furniture (menus, HUD: vs_battle_addTile and friends link at
@@ -2001,7 +2001,7 @@ void pc_draw_item_packet(void* packet)
 }
 /* The photo mode's hidden game 2D (photo.cpp, rood.ui.hide{game2d}): in the field's ordering tables
  * (vs_render_legacyOrderingTables, 0x822 entries each, drawn from the far end), the packets linked at entries below
- * pc_photo_game2d_slots (the HUD, text and window layer: vs_scratch.unk4 is entry 18, the game's 2D
+ * pc_photo_game2d_slots (the HUD, text and window layer: vs_scratch_menu()->orderingTable is entry 18, the game's 2D
  * slots lie within 16 entries of it) are not drawn; native lists' markers and mode packets still are. */
 extern int pc_photo_hide_game2d __attribute__((weak));
 extern int pc_photo_game2d_slots __attribute__((weak));

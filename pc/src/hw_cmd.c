@@ -59,8 +59,8 @@ extern void pc_emissive_room_mesh(uint32_t, unsigned, unsigned, unsigned);
 extern void pc_emissive_frame_room(int valid, int zone, int room);
 extern void pc_hw_frame_background(pc_view_background, const int[4]);
 extern void pc_hw_fill(int, int, int, int, int, int, int, const uint16_t*, uint64_t);
-extern void pc_hw_upload(int, int, int, int, const uint16_t*);
-extern void pc_hw_copy(int, int, int, int, int, int, int, int);
+extern void pc_hw_upload(int, int, int, int, const uint16_t*, uint64_t);
+extern void pc_hw_copy(int, int, int, int, int, int, int, int, uint64_t);
 extern void pc_hw_upload_mode(int);
 extern void pc_hw_sample_texture(unsigned, unsigned, unsigned, int, int, int, int, const int*);
 extern void pc_stream_apply(int op, unsigned tag, const int* v, int n); /* boot_runtime.c: the digest's side of a record */
@@ -770,9 +770,11 @@ typedef struct {
 } vram_fill_record;
 typedef struct {
     vram_pixels p;
+    uint64_t order;
     int x, y, w, h;
 } vram_upload_record;
 typedef struct {
+    uint64_t order;
     int sx, sy, dx, dy, w, h, mask_set, mask_check;
 } vram_copy_record;
 static void vram_fill_event(int x, int y, int w, int h, int r, int g, int b, int colour)
@@ -793,7 +795,7 @@ void pc_hwc_vram_upload(int x, int y, int w, int h, const uint16_t* pixels)
 {
     if (!(pc_hw_active || pc_hw_store) || w <= 0 || h <= 0)
         return;
-    vram_upload_record q = { { 0, NULL }, x, y, w, h };
+    vram_upload_record q = { .order = pc_hwc_next_2d_order(), .x = x, .y = y, .w = w, .h = h };
     unsigned char* slot = vram_reserve(C_VRAM_UPLOAD, sizeof q, (size_t)w * (size_t)h);
     vram_take(&q.p, x, y, w, h, pixels, -1);
     memcpy(slot, &q, sizeof q);
@@ -804,7 +806,7 @@ void pc_hwc_vram_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set
 {
     if (!(pc_hw_active || pc_hw_store) || w <= 0 || h <= 0)
         return;
-    vram_copy_record q = { sx, sy, dx, dy, w, h, mask_set, mask_check };
+    vram_copy_record q = { pc_hwc_next_2d_order(), sx, sy, dx, dy, w, h, mask_set, mask_check };
     memcpy(record(C_VRAM_COPY, (int)sizeof q), &q, sizeof q);
     if (inline_now())
         pc_hwc_flush();
@@ -1132,7 +1134,7 @@ static void apply_batch(batch* b)
         case C_VRAM_UPLOAD: {
             vram_upload_record q;
             memcpy(&q, r, sizeof q);
-            pc_hw_upload(q.x, q.y, q.w, q.h, vram_pixels_of(b, &q.p));
+            pc_hw_upload(q.x, q.y, q.w, q.h, vram_pixels_of(b, &q.p), q.order);
             free(q.p.block);
             at += 1 + (int)sizeof q;
             break;
@@ -1140,7 +1142,7 @@ static void apply_batch(batch* b)
         case C_VRAM_COPY: {
             vram_copy_record q;
             memcpy(&q, r, sizeof q);
-            pc_hw_copy(q.sx, q.sy, q.dx, q.dy, q.w, q.h, q.mask_set, q.mask_check);
+            pc_hw_copy(q.sx, q.sy, q.dx, q.dy, q.w, q.h, q.mask_set, q.mask_check, q.order);
             at += 1 + (int)sizeof q;
             break;
         }

@@ -10,7 +10,7 @@ pub fn vs_battle_setSingleActionTarget() callconv(.c) void {
     const d = v.g.vs_battle_actionState().*.?;
     d.unk8.targetCount = 1;
     // unk298C is a u8 index into 23 entries; the C does not check it, so psx.at is used.
-    const entry = psx.at(&d.previews, d.unk298C);
+    const entry = psx.at(&d.previews, d.selectedTargetPreviewIndex);
     const temp: u8 = entry.unk9;
     if (temp < 16) {
         d.unk8.targets[0].unk40 = 0;

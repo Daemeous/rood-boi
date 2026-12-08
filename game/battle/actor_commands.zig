@@ -277,7 +277,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                 state = psx.conv(u16, psx.at(armor, @as(c_uint, shorts[0]) *% 4 +% shorts[1]).id);
                 if (state == 0) state = 1;
                 c.vs_battle_beginActorActionSelection(actor.id, psx.conv(u16, state));
-                state = @as(c_int, @intFromBool(v.g.vs_battle_actionState().*.?.unk298C == 0xFF)) << 3;
+                state = @as(c_int, @intFromBool(v.g.vs_battle_actionState().*.?.selectedTargetPreviewIndex == 0xFF)) << 3;
             },
             else => state = 0, // case 1 and the rest
         }

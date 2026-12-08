@@ -851,7 +851,7 @@ static int number_value(const char* v, long long* out)
 /* Digest masks are bounded pairs, parsed fully before changing the baseline. */
 static int readable(uintptr_t address, uintptr_t length);
 static int field_readable(uintptr_t address, uintptr_t length);
-/* One mask by name: {"path": "vs_scratch.unk0"} (its range is the field's), optionally "size" (the bytes from its
+/* One mask by name: {"path": "vs_scratch_menu()->primitiveCursor"} (its range is the field's), optionally "size" (the bytes from its
  * address) and "deref": true (the range starts where the pointer there points: a frame's buffer, not the pointer).
  * Returns 1 and fills start and size, else 0. The ranges are the game's own names, so a step that moves state
  * leaves the masks as they are (memory lane S2). */

@@ -739,7 +739,7 @@ static void _renderStatBar(int colorIndex, int current, int max, int xy)
     current <<= 6;
 
     vs_battle_renderStatBar(colorIndex & 0xFF, ((current + max) - 1) / max,
-        vs_scratch.unk4 - 0xC, xy);
+        vs_scratch_menu()->orderingTable - 0xC, xy);
 }
 
 /**
@@ -750,7 +750,7 @@ static void _renderBasicStats(void)
     int i;
     int y;
     vs_battle_actor2* actor = vs_battle_actorStats(vs_battle_actors[_selectedActor - 1]);
-    u_long* insertBefore = vs_scratch.unk4 - 0xC;
+    u_long* insertBefore = vs_scratch_menu()->orderingTable - 0xC;
 #ifdef ROOD_PC
     int previousStats = _basicStatsAnimState;
 #endif
@@ -945,12 +945,12 @@ static void _renderStatusIcons(vs_battle_actor2* actor, int animationStep)
 
             if (i >= new_var) {
                 // Element indicator
-                vs_battle_spriteItem(vs_scratch.unk4 - 8, 128, ((x + 8) & 0xFFFF) | y, vs_getWH(8, 8),
+                vs_battle_spriteItem(vs_scratch_menu()->orderingTable - 8, 128, ((x + 8) & 0xFFFF) | y, vs_getWH(8, 8),
                     VS_SPRITE_PAGE, ((((i & 3) * 8) + 0x3068) | (getClut(1008, 223) << 16)));
             }
 
             // 0x0F0F906A = Flags for toggling the icon palette
-            vs_battle_spriteItem(vs_scratch.unk4 - 8, 128, (x & 0xFFFF) | y, vs_getWH(16, 16), VS_SPRITE_PAGE,
+            vs_battle_spriteItem(vs_scratch_menu()->orderingTable - 8, 128, (x & 0xFFFF) | y, vs_getWH(16, 16), VS_SPRITE_PAGE,
                 (vs_battle_statusIconTexOffsets[i]
                     | (((0x0F0F906A >> i) & 1) ? (getClut(912, 223) << 16) : (getClut(896, 223) << 16))));
             // 0x37F90000 : 0x37F80000
@@ -2146,7 +2146,7 @@ static int _screenQuad(unsigned* slot, int semi, int x0, int x1, int u0, int u1,
  */
 static void _fadeScreenLeft(void)
 {
-    unsigned* slot = (unsigned*)vs_scratch.unk4 - 1;
+    unsigned* slot = (unsigned*)vs_scratch_menu()->orderingTable - 1;
     int tpage = vs_getUV1Tpage(96, 0, vs_main_frameBuf == 0 ? 320 : 0, 0, direct16Bit, semiTransparencyHalf) >> 16;
     int item;
 
@@ -2164,12 +2164,12 @@ static void _fadeScreenLeft(void)
  */
 static void _drawMenuBackground(void)
 {
-    unsigned* slot = (unsigned*)((char*)vs_scratch.unk4 + 0x1FF4);
+    unsigned* slot = (unsigned*)((char*)vs_scratch_menu()->orderingTable + 0x1FF4);
     int tpage = vs_getUV1Tpage(160, 0, vs_main_frameBuf == 0 ? 320 : 0, 0, direct16Bit, semiTransparencyHalf) >> 16;
     int item;
 
     if (_drawBackgroundFirst != 0) {
-        slot = (unsigned*)vs_scratch.unk4 - 1;
+        slot = (unsigned*)vs_scratch_menu()->orderingTable - 1;
     }
 
     /* The items link at the slot's head as the packets did (the last made draws first): the dark picture over everything (the draw

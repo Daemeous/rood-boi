@@ -19,7 +19,7 @@ pub fn commitAction(kind: c_int) callconv(.c) void {
     // ROOD_PC: the dev RPC action captures the state the menus leave here (pc/src/action_driver.c).
     c.pc_action_capture(@ptrCast(state()), kind, @bitCast(v.g.D_800F196C().*), @as(c_int, @as(*const u8, @ptrCast(v.g.vs_battle_menuState())).*));
     c.vs_field_storePreferredActionCameraDistance();
-    const pending = state().unk298C;
+    const pending = state().selectedTargetPreviewIndex;
     c.func_800C16DC();
     c.func_800C06E0();
     c.func_800C0738();

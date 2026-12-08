@@ -514,7 +514,7 @@ void vs_mainmenu_renderButton(
     enum vs_mainMenu_buttonIDs buttonId, int x, int y, u_long* before)
 {
     if (before == NULL) {
-        before = vs_scratch.unk8;
+        before = vs_scratch_menu()->overlayOrderingTable;
     }
 
     vs_battle_spriteItem(before, 128, vs_getXY_2(x, y), vs_getWH(16, 16), VS_SPRITE_PAGE,
@@ -528,7 +528,7 @@ int vs_mainMenu_renderCursor(u_int animStep, int xy)
 #ifdef ROOD_PC
     /* PC_CLASSIC (classic_hook.h): the hand, from its step, place and colour. */
     pc_classic_menu_cursor pcCursor = { cursorAnimStep, xy, vs_mainMenu_cursorColor };
-    void* pcCursorFirst = vs_scratch.unk0;
+    void* pcCursorFirst = vs_scratch_menu()->primitiveCursor;
     int pcCursorItems = pc_frame_count();
 #endif
 
@@ -546,7 +546,7 @@ int vs_mainMenu_renderCursor(u_int animStep, int xy)
     if (pc_classic_site) {
         pc_frame_site(pcCursorItems, pc_frame_count());
         pc_classic_site(PC_CLASSIC_SITE_MENU_CURSOR, &pcCursor, (short)xy, xy >> 16,
-            pcCursorFirst, vs_scratch.unk0);
+            pcCursorFirst, vs_scratch_menu()->primitiveCursor);
     }
 #endif
 
@@ -661,10 +661,10 @@ void vs_mainMenu_renderMenuRowIcon(int icon, int x, int y)
 
     if (fade == 0) {
         if (icon >= 23) {
-            vs_battle_spriteItem(vs_scratch.unk8 + 4, 64 << brightness, vs_getXY_2(x, y) - 12,
+            vs_battle_spriteItem(vs_scratch_menu()->overlayOrderingTable + 4, 64 << brightness, vs_getXY_2(x, y) - 12,
                 vs_getWH(16, 16), VS_SPRITE_PAGE, vs_getUV0Clut(iconUvs[icon], 0, 976, 223));
         } else {
-            vs_battle_spriteItem(vs_scratch.unk8 + 4, 64 << brightness, vs_getXY_2(x, y),
+            vs_battle_spriteItem(vs_scratch_menu()->overlayOrderingTable + 4, 64 << brightness, vs_getXY_2(x, y),
                 vs_getWH(16, 16), VS_SPRITE_PAGE, vs_getUV0Clut(iconUvs[icon], 0, 992, 223));
         }
 
@@ -674,7 +674,7 @@ void vs_mainMenu_renderMenuRowIcon(int icon, int x, int y)
         }
 
         _renderFeatheredIcon(fade, vs_getXY_2(x, y),
-            vs_getUV0Clut(iconUvs[icon], 0, 992, 223), vs_scratch.unk8 + 4);
+            vs_getUV0Clut(iconUvs[icon], 0, 992, 223), vs_scratch_menu()->overlayOrderingTable + 4);
     }
 }
 
@@ -695,7 +695,7 @@ static void _renderAbilityCost(void)
 {
     static u_char animState = 8;
 
-    u_long* scratch = vs_scratch.unk4 - 4;
+    u_long* scratch = vs_scratch_menu()->orderingTable - 4;
 
     if (vs_mainMenu_displayActionCost != 0) {
         if (animState != 0) {
@@ -1291,7 +1291,7 @@ static void _anchorPicture(int first)
 #endif
 }
 /* The background picture's ordering-table slot. */
-static u_long* _backgroundSlot(void) { return vs_scratch.unk4 + _backgroundOtOffset * 4; }
+static u_long* _backgroundSlot(void) { return vs_scratch_menu()->orderingTable + _backgroundOtOffset * 4; }
 
 #ifdef ROOD_PC
 /* The picture is opaque over the whole 4:3 screen (fade 16) and the original draws nothing outside it. In 16:9 the 2D the game keeps
@@ -1564,7 +1564,7 @@ static void _renderScrollableRow(vs_battle_menuItem_t* menuItem)
     }
 
     xy = *(int*)&menuItem->x;
-    before = vs_scratch.unk8 + 8;
+    before = vs_scratch_menu()->overlayOrderingTable + 8;
     wh = menuItem->w;
     gradientState = menuItem->gradientState;
     scroll = menuItem->isScrollable - 1;
@@ -1950,7 +1950,7 @@ static void _renderMenuItem(vs_battle_menuItem_t* menuItem)
     {
 #endif
         j = menuItem->max;
-        before = vs_scratch.unk8 + 8;
+        before = vs_scratch_menu()->overlayOrderingTable + 8;
 
         if (j != 0) {
             int xy;

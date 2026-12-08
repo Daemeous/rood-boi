@@ -36,8 +36,8 @@ int vs_field_sampleCollisionHeightCode(unsigned x, unsigned z, unsigned layer);
 
 /* The sprite entry points of 573B8.c are items (game/spriteItem.h). */
 /* The packet cursor, and the table's default slot, as the items' markers use them. */
-static unsigned* cursor_get(void) { return vs_scratch.unk0; }
-static void cursor_set(unsigned* cursor) { vs_scratch.unk0 = cursor; }
+static unsigned* cursor_get(void) { return vs_scratch_menu()->primitiveCursor; }
+static void cursor_set(unsigned* cursor) { vs_scratch_menu()->primitiveCursor = cursor; }
 /* The free packet space the items' markers are made at (effect_native.c's fallback reads where its items left it). */
 unsigned* vs_battle_itemCursor(void) { return cursor_get(); }
 
@@ -50,7 +50,7 @@ int vs_battle_spriteItem(unsigned* ot, int brightness, int xy, int wh, int mode,
     pc_frame_sprite(0, (short)xy, (short)(xy >> 16), (short)wh, (short)(wh >> 16), uv_clut & 255, uv_clut >> 8 & 255,
         (int)(grey * 0x010101u), uv_clut >> 16 & 0xffff, mode ? mode & 0x3fff : PC_ITEM_INHERIT,
         (brightness >> 7) & 2 ? PC_ITEM_SEMI : 0);
-    cursor_set(pc_frame_place(first, pc_frame_count() - first, ot ? ot : vs_scratch.unk8, cursor));
+    cursor_set(pc_frame_place(first, pc_frame_count() - first, ot ? ot : vs_scratch_menu()->overlayOrderingTable, cursor));
     return first;
 }
 /* vs_battle_addTile as an item: a flat tile (code 0x60, 0x62: wh its size) or a flat line (0x40, 0x42: wh its end), placed
@@ -279,7 +279,7 @@ void pc_info_box_emit(unsigned* ot, int top, int edge, int lines, int header, in
 }
 
 /* The room's sky (draw_items.h pc_sky_*): one item, placed where the sky's packets were linked: the ordering table's far slot. */
-static unsigned* sky_slot(void) { return (unsigned*)((char*)vs_scratch.unk4 + 0x1FFC); }
+static unsigned* sky_slot(void) { return (unsigned*)((char*)vs_scratch_menu()->orderingTable + 0x1FFC); }
 /* The weather's sparkles (draw_items.h pc_weather_*): staged one at a time, then one item placed at `ot`. */
 void vs_battle_weatherSparkle(int x, int y, int z, int prev_x, int prev_y, int odd) { pc_weather_sparkle(x, y, z, prev_x, prev_y, odd); }
 int vs_battle_weatherSparklesItem(unsigned* ot, int fade)
@@ -427,7 +427,7 @@ void vs_battle_gt4Item(int depth, int semi, int tpage, int clut, const int* rgb,
 {
     unsigned* cursor = cursor_get();
     pc_item* it = pc_frame_poly_at(depth, PC_ITEM_POLY, 4, PC_ITEM_TEXTURED | PC_ITEM_SHADED | PC_ITEM_BRACKET | (semi ? PC_ITEM_SEMI : 0),
-        vs_scratch.unk4, &cursor);
+        vs_scratch_menu()->orderingTable, &cursor);
     cursor_set(cursor);
     if (!it)
         return;

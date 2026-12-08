@@ -1842,8 +1842,6 @@ static void record_translucent(uint32_t list, int first, int count, const int* c
     int mask);
 static int overlay_on, overlay_count;
 static void overlay_hold(void);
-static const uint64_t* record_orders; /* original submission of glyphs baked from the overlay */
-static const uint16_t* record_tags; /* record_vertices, triangles: the phase tag of each (batch_tag's) */
 static void overlay_bake_under(const hw_vertex* v, int count, const int* clip);
 static int overlay_bake_rect(int x0, int y0, int x1, int y1);
 static void overlay_bake_all(void);
@@ -1893,8 +1891,8 @@ static void flush(void)
  * exactly the target's resolution, such batches are held back instead (overlay[]) and drawn
  * by the presenters at the window's own resolution over the finished
  * picture (pc_hw_text_overlay). The order of drawing stays the game's: a
- * held-back triangle is drawn into the target ("baked", recorded with the
- * frame where it is drawn) as soon as anything else would draw where it is
+ * held-back triangle is drawn into the target ("baked", with its original
+ * submission key) as soon as anything else would draw where it is
  * (a primitive, a fill, an upload or copy, a native list) or anything reads
  * that area (a copy's source, a readback to native VRAM); one nothing came
  * near is still on top of the picture at the end of the frame, so drawing
@@ -1945,7 +1943,11 @@ static void swap_ui_overlay(void)
     memcpy(ui_overlay.cells, cells, sizeof cells);
 }
 static long overlay_baked, overlay_presented; /* triangles (RPC ui_text: tests) */
-static void record_vertices(const hw_vertex* v, int count, int blend, const int* clip, int triangles);
+typedef struct {
+    uint64_t order;
+    uint16_t phase_tag;
+} baked_glyph;
+static void record_vertices(const hw_vertex* v, int count, int blend, const int* clip, const baked_glyph* glyphs);
 static void unrecord_triangles(int count);
 
 static void overlay_cells_set(const int* b)
@@ -1970,12 +1972,11 @@ static int overlay_cells_hit(int x0, int y0, int x1, int y1)
 }
 /* Draw the picked triangles (overlay_pick) into `fbo`, in their order, a
  * batch per run of one blend and drawing area; `record`: as part of the
- * frame being recorded (where they are drawn now). */
+ * frame being recorded, retaining each glyph's submission key. */
 static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
 {
     static hw_vertex v[MAX_VERTICES], live[MAX_VERTICES];
-    static uint16_t tags[MAX_VERTICES / 3];
-    static uint64_t orders[MAX_VERTICES / 3];
+    static baked_glyph glyphs[MAX_VERTICES / 3];
     int n = 0, blend = 0, clip[4] = { 0, 0, 0, 0 };
     for (int i = 0; i <= overlay_count; i++) {
         const overlay_triangle* o = i < overlay_count && overlay_pick[i] ? &overlay[i] : NULL;
@@ -1993,17 +1994,12 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
         if (i < overlay_count && !o)
             continue;
         if (n && (!o || o->blend != blend || memcmp(oc, clip, sizeof clip) || n + 3 > MAX_VERTICES)) {
-            if (record) {
-                record_tags = tags;
-                record_orders = orders;
-                record_vertices(v, n, blend, clip, 1);
-                record_tags = NULL;
-                record_orders = NULL;
-            }
+            if (record)
+                record_vertices(v, n, blend, clip, glyphs);
             pc_ui_upscale_prepare();
             int m = 0; /* (a phase list's text that is not the tick's is in the recording alone) */
             for (int k = 0; k < n / 3; k++)
-                if (!TAG_VARIANT(tags[k]))
+                if (!TAG_VARIANT(glyphs[k].phase_tag))
                     memcpy(live + 3 * m++, v + 3 * k, 3 * sizeof *v);
             if (m)
                 draw_batch(fbo, live, 3 * m, blend, clip);
@@ -2014,8 +2010,7 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
         blend = o->blend;
         memcpy(clip, oc, sizeof clip);
         memcpy(v + n, o->v, sizeof o->v);
-        tags[n / 3] = o->tag;
-        orders[n / 3] = o->order;
+        glyphs[n / 3] = (baked_glyph){ .order = o->order, .phase_tag = o->tag };
         n += 3;
     }
 }
@@ -4300,9 +4295,17 @@ static void side_paint_primitive(int x0, int y0, int x1, int y1, unsigned code, 
     }
 }
 static int widescreen_screen_upload(int x, int y, int w, int h);
+typedef enum {
+    IMAGE_UPLOAD, IMAGE_COPY, IMAGE_CAPTURE, IMAGE_SAMPLE,
+} recorded_image_kind;
+static void record_image_upload(int x, int y, int w, int h, const uint16_t* pixels, int mode, uint64_t order);
+static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x, int y, int w, int h,
+    uint64_t order);
+static void drop_recorded_images(void);
+
 /* Native VRAM rectangle (already written by the CPU) into the scaled target. */
 /* apply_scale's whole-image upload: the new targets get the picture memory; the textures are as they were (not fed to the store again). */
-void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels)
+void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels, uint64_t order)
 { PC_HW_METER(upload);
     if (!pc_hw_active && pc_hw_store && w > 0 && h > 0) {
         texture_put(x, y, w, h, pixels); /* (the null renderer: the texture memory alone) */
@@ -4328,6 +4331,8 @@ void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels)
         bands_for(x, y, x + w - 1, y + h - 1, rect);
         upload_dirty(rect);
     }
+    if (order)
+        record_image_upload(x, y, w, h, pixels, upload_mode, order);
     if (widescreen_screen_upload(x, y, w, h))
         return;
     pc_stale_clear_covered(&cstale, x, y, w, h); /* (the array and the target are equal there now) */
@@ -4364,7 +4369,7 @@ void pc_hw_upload(int x, int y, int w, int h, const uint16_t* pixels)
 }
 /* VRAM-to-VRAM copy (GP0 0x80) in the scaled target, through a scratch copy
  * so overlapping rectangles read the source before it is overwritten. */
-void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check)
+void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check, uint64_t order)
 { PC_HW_METER(copy);
     /* A VRAM copy: a stale source makes the destination stale (copied back when something reads it), rather than reading the target back
      * for every copy (the game copies two pixels from the screen's corner every frame). */
@@ -4388,9 +4393,10 @@ void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int 
     if (sx + w > 1024 || sy + h > 512 || dx + w > 1024 || dy + h > 512) {
         /* Wrapping copies are rare; take them from the exact native result. */
         pc_hw_mark(dx, dy, dx + w - 1, dy + h - 1);
-        pc_hw_upload(dx, dy, dx + w > 1024 ? 1024 - dx : w, dy + h > 512 ? 512 - dy : h, NULL);
+        pc_hw_upload(dx, dy, dx + w > 1024 ? 1024 - dx : w, dy + h > 512 ? 512 - dy : h, NULL, order);
         return;
     }
+    record_image_colour(IMAGE_COPY, sx, sy, dx, dy, w, h, order);
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         pc_vk_hw_copy(sx, sy, dx, dy, w, h);
@@ -4564,7 +4570,7 @@ void pc_hw_resync(const uint16_t* vram, const uint8_t* picture)
     mark_dirty_tiles(0xffffffffu);
     if (vram)
         pc_tex_feed_cells_over(&texture_versions, vram);
-    pc_hw_upload(0, 0, 1024, 512, NULL);
+    pc_hw_upload(0, 0, 1024, 512, NULL, 0);
     /* A state file's picture (snapshot.c): the target holds what the primitives drew, which the array lacks, in the cells the game's own
      * mask says a primitive drew in: stale again, as they were when the state was saved. */
     if (picture) {
@@ -4602,6 +4608,7 @@ static int apply_scale(int scale)
     flush();
     overlay_bake_all(); /* (into the old target: the game draws its text again) */
     ms_end();
+    drop_recorded_images();
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         occlusion_on = surface_valid = 0;
@@ -4615,7 +4622,7 @@ static int apply_scale(int scale)
         pc_hw_scale = scale;
         forget_recordings();
         mark_dirty_tiles(0xffffffffu);
-        pc_hw_upload(0, 0, 1024, 512, NULL);
+        pc_hw_upload(0, 0, 1024, 512, NULL, 0);
         /* (the texture store's versions moved by the change: 0, or every page and palette in use is read and filled again at once: 35 fills in the
          * next picture, after which a save point's column blinked out for seconds; resolution_switch_smoke.py) */
         fprintf(stderr, "[gpu] internal resolution %dx (texture versions moved: %u)\n", scale, (unsigned)(texture_versions.epoch - epoch_before));
@@ -4661,7 +4668,7 @@ static int apply_scale(int scale)
     forget_recordings();
     gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
     mark_dirty_tiles(0xffffffffu);
-    pc_hw_upload(0, 0, 1024, 512, NULL);
+    pc_hw_upload(0, 0, 1024, 512, NULL, 0);
     fprintf(stderr, "[gpu] internal resolution %dx\n", scale);
     return scale;
 }
@@ -5600,6 +5607,8 @@ static void own_apply(void)
             pc_vk_hw_ms_resolve(ms_scope, scaled[0], scaled[1], scaled[2], scaled[3]);
         }
         capture_taken = pc_vk_hw_capture(0, w[0], w[1], w[2], w[3]);
+        if (capture_taken)
+            record_image_colour(IMAGE_CAPTURE, w[0], w[1], w[0], w[1], w[2] - w[0], w[3] - w[1], primitive_order);
         capture_tpage = own_tpage, capture_clut = own_clut;
     }
 #endif
@@ -5609,6 +5618,8 @@ static void own_apply(void)
             overlay_bake_rect(r[0], r[1], r[0] + r[2], r[1] + r[3]);
         if (ms_scope == target_fbo)
             ms_end_over(r[0], r[1], r[2], r[3]);
+        if (((own_tpage >> 7) & 3) == 2)
+            record_image_colour(IMAGE_SAMPLE, r[0], r[1], r[0], r[1], r[2], r[3], primitive_order);
         if (own_from_target(0, r[0], r[1], r[0] + r[2], r[1] + r[3]))
             bands_for(r[0], r[1], r[0] + r[2] - 1, r[1] + r[3] - 1, own_bands);
         else {
@@ -5731,6 +5742,34 @@ typedef struct {
 typedef struct {
     int id, op, draw_x, draw_y;
 } dialogue_end;
+/* Content at a stream position. Uploads refer to native words, and the other
+ * entries to subrectangles of the recording's scaled colour pages. */
+typedef struct {
+    uint64_t order;
+    int op, rect[4];
+    recorded_image_kind kind;
+    union {
+        struct { size_t first; int mode; } upload;
+        struct { int page, x, y; } colour;
+    };
+} recorded_image;
+typedef struct {
+    GLuint fbo, texture;
+#ifdef ROOD_VULKAN
+    struct pc_vk_recorded_colour* vk;
+#endif
+    int height;
+} recorded_colour_page;
+typedef struct {
+    recorded_image* images;
+    size_t image_count, image_capacity;
+    int image_incomplete;
+    uint16_t* image_words;
+    size_t image_word_count, image_word_capacity;
+    recorded_colour_page* image_pages;
+    size_t image_page_count, image_page_capacity;
+    int image_x, image_y, image_row;
+} recorded_image_store;
 typedef struct {
     hw_vertex vertices[MAX_RECORDED_VERTICES];
     recorded_triangle triangles[MAX_RECORDED_VERTICES / 3];
@@ -5739,6 +5778,7 @@ typedef struct {
     unsigned char* photo_effects;
     size_t photo_effect_bytes, photo_effect_capacity, photo_effect_open;
     int photo_effect_incomplete;
+    recorded_image_store observed;
     int vertex_count, triangle_count, op_count, overflow, writes, bind_count;
     int presents; /* the presenter paths of the frame (recorded_triangle.present) */
     int wire_count, segment_count;
@@ -5852,7 +5892,7 @@ static void widescreen_picture(const int* d)
     compressed = wanted;
     if (!wanted) {
         flush();
-        pc_hw_upload(d[0], d[1], d[2], d[3], NULL); /* (the picture compressing off: the renderer's VRAM again: a resync path) */
+        pc_hw_upload(d[0], d[1], d[2], d[3], NULL, 0); /* (the picture compressing off: the renderer's VRAM again: a resync path) */
         return;
     }
     int y0 = p[1] > d[1] ? p[1] : d[1], y1 = p[1] + p[3] < d[1] + d[3] ? p[1] + p[3] : d[1] + d[3];
@@ -5875,6 +5915,201 @@ void pc_hw_set_packet(const void* packet)
     poly_effect = cur_attr.effect;
 }
 static recording* recording_now(void) { return &recordings[recording_index]; }
+
+static void reset_recorded_images(recorded_image_store* store)
+{
+    store->image_count = store->image_word_count = store->image_page_count = 0;
+    store->image_x = store->image_y = store->image_row = store->image_incomplete = 0;
+}
+
+static void release_recorded_images(recorded_image_store* store)
+{
+    for (size_t i = 0; i < store->image_page_capacity; ++i) {
+        recorded_colour_page* page = &store->image_pages[i];
+#ifdef ROOD_VULKAN
+        pc_vk_hw_drop_recorded_colour(page->vk);
+#endif
+        if (page->fbo)
+            gl_DeleteFramebuffers(1, &page->fbo);
+        if (page->texture)
+            gl_DeleteTextures(1, &page->texture);
+    }
+    free(store->images);
+    free(store->image_words);
+    free(store->image_pages);
+    *store = (recorded_image_store){ 0 };
+}
+
+static void drop_recorded_images(void)
+{
+    for (int i = 0; i < 3; ++i)
+        release_recorded_images(&recordings[i].observed);
+}
+
+static recorded_image* record_image_slot(recorded_image_store* store)
+{
+    if (store->image_incomplete)
+        return NULL;
+    if (store->image_count == store->image_capacity) {
+        const size_t cap = store->image_capacity ? 2 * store->image_capacity : 64;
+        recorded_image* entries = cap <= MAX_RECORDED_OPS ? realloc(store->images, cap * sizeof *entries) : NULL;
+        if (!entries) {
+            store->image_incomplete = 1;
+            return NULL;
+        }
+        store->images = entries;
+        store->image_capacity = cap;
+    }
+    return &store->images[store->image_count];
+}
+
+static void record_image_upload(int x, int y, int w, int h, const uint16_t* pixels, int mode, uint64_t order)
+{
+    recording* rec = recording_now();
+    recorded_image_store* store = &rec->observed;
+    recorded_image* entry = record_image_slot(store);
+    if (!entry)
+        return;
+    if (w > 1024 || h > 512) {
+        store->image_incomplete = 1;
+        return;
+    }
+    const size_t first = store->image_word_count;
+    const size_t end = first + (size_t)w * h;
+    if (end > SIZE_MAX / sizeof *store->image_words / 2) {
+        store->image_incomplete = 1;
+        return;
+    }
+    if (end > store->image_word_capacity) {
+        const size_t doubled = 2 * store->image_word_capacity;
+        const size_t cap = end > doubled ? end : doubled;
+        uint16_t* words = realloc(store->image_words, cap * sizeof *words);
+        if (!words) {
+            store->image_incomplete = 1;
+            return;
+        }
+        store->image_words = words;
+        store->image_word_capacity = cap;
+    }
+    if (pixels)
+        memcpy(store->image_words + first, pixels, (end - first) * sizeof *pixels);
+    else
+        pc_tex_read(renderer_view(), x, y, w, h, store->image_words + first);
+    *entry = (recorded_image){ .kind = IMAGE_UPLOAD, .order = order, .op = rec->op_count,
+        .rect = { x, y, w, h }, .upload = { first, mode } };
+    store->image_word_count = end;
+    ++store->image_count;
+}
+
+static recorded_colour_page* next_recorded_colour_page(recorded_image_store* store, int height)
+{
+    const size_t index = store->image_page_count;
+    if (index == store->image_page_capacity) {
+        const size_t cap = index ? 2 * index : 1;
+        recorded_colour_page* pages = realloc(store->image_pages, cap * sizeof *pages);
+        if (!pages)
+            return NULL;
+        memset(pages + index, 0, (cap - index) * sizeof *pages);
+        store->image_pages = pages;
+        store->image_page_capacity = cap;
+    }
+    recorded_colour_page* page = &store->image_pages[index];
+    if (page->height < height
+#ifdef ROOD_VULKAN
+        || (pc_vk_on() && !pc_vk_hw_recorded_colour_matches(page->vk))
+#endif
+    ) {
+        int rows = 64;
+        while (rows < height)
+            rows *= 2;
+        const int s = pc_hw_scale;
+#ifdef ROOD_VULKAN
+        if (pc_vk_on()) {
+            struct pc_vk_recorded_colour* image = pc_vk_hw_make_recorded_colour(1024 * s, rows * s);
+            if (!image)
+                return NULL;
+            pc_vk_hw_drop_recorded_colour(page->vk);
+            page->vk = image;
+        } else
+#endif
+        {
+            GLuint texture;
+            gl_GenTextures(1, &texture);
+            if (!page->fbo)
+                gl_GenFramebuffers(1, &page->fbo);
+            gl_BindTexture(GL_TEXTURE_2D, texture);
+            gl_TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024 * s, rows * s, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+            gl_BindFramebuffer(GL_FRAMEBUFFER, page->fbo);
+            gl_FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+            const int ready = gl_CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+            gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
+            if (page->texture)
+                gl_DeleteTextures(1, &page->texture);
+            page->texture = texture;
+            if (!ready) {
+                page->height = 0;
+                return NULL;
+            }
+        }
+        page->height = rows;
+    }
+    store->image_x = store->image_y = store->image_row = 0;
+    ++store->image_page_count;
+    return page;
+}
+
+static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x, int y, int w, int h,
+    uint64_t order)
+{
+    /* The transfer is queued between the draw that produced these pixels
+     * and the next write, including the scratch restore after a text read. */
+    w = w > 1024 - sx ? 1024 - sx : w;
+    h = h > 512 - sy ? 512 - sy : h;
+    if (sx < 0 || sy < 0 || w <= 0 || h <= 0)
+        return;
+    recording* rec = recording_now();
+    recorded_image_store* store = &rec->observed;
+    recorded_image* entry = record_image_slot(store);
+    if (!entry)
+        return;
+    if (store->image_x + w > 1024) {
+        store->image_x = 0;
+        store->image_y += store->image_row;
+        store->image_row = 0;
+    }
+    recorded_colour_page* page = store->image_page_count ? &store->image_pages[store->image_page_count - 1] : NULL;
+    if (!page || store->image_y + h > page->height
+#ifdef ROOD_VULKAN
+        || (pc_vk_on() && !pc_vk_hw_recorded_colour_matches(page->vk))
+#endif
+    )
+        page = next_recorded_colour_page(store, h);
+    if (!page) {
+        store->image_incomplete = 1;
+        return;
+    }
+    const int px = store->image_x, py = store->image_y, s = pc_hw_scale;
+#ifdef ROOD_VULKAN
+    if (pc_vk_on())
+        pc_vk_hw_keep_recorded_colour(page->vk, sx * s, sy * s, px * s, py * s, w * s, h * s);
+    else
+#endif
+    {
+        gl_Disable(GL_SCISSOR_TEST);
+        gl_BindFramebuffer(GL_READ_FRAMEBUFFER, target_fbo);
+        gl_ReadBuffer(GL_COLOR_ATTACHMENT0);
+        gl_BindFramebuffer(GL_DRAW_FRAMEBUFFER, page->fbo);
+        gl_BlitFramebuffer(sx * s, sy * s, (sx + w) * s, (sy + h) * s,
+            px * s, py * s, (px + w) * s, (py + h) * s, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+    *entry = (recorded_image){ .kind = kind, .order = order, .op = rec->op_count,
+        .rect = { x, y, w, h }, .colour = { (int)store->image_page_count - 1, px, py } };
+    store->image_x += w;
+    if (h > store->image_row)
+        store->image_row = h;
+    ++store->image_count;
+}
 
 void pc_hw_ui_motion(const pc_ui_motion* motion)
 {
@@ -6090,7 +6325,7 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
         t->present = (uint8_t)(k + 1);
     }
 }
-static void record_batch(void) { record_vertices(batch, batch_count, batch_blend, batch_clip, 0); }
+static void record_batch(void) { record_vertices(batch, batch_count, batch_blend, batch_clip, NULL); }
 /* Held-back text leaves the frame's triangle records (the current batch's,
  * the last ones recorded). */
 static void unrecord_triangles(int count)
@@ -6098,19 +6333,19 @@ static void unrecord_triangles(int count)
     recording* rec = recording_now();
     rec->triangle_count = rec->triangle_count >= count ? rec->triangle_count - count : 0;
 }
-/* A batch of `count` vertices drawn now; `triangles`: their 2D triangle
- * records too, before those of the batch being gathered (text held back
- * and drawn later: overlay_draw_picked). */
+/* A batch drawn now. Baked glyphs bring their original submission metadata
+ * because the corresponding triangle records were removed when held. Insert
+ * them ahead of any triangle records belonging to the batch being gathered. */
 static void record_vertices(const hw_vertex* batch, int batch_count, int batch_blend, const int* batch_clip,
-    int triangles)
+    const baked_glyph* glyphs)
 {
     recording* rec = recording_now();
     if (rec->vertex_count + batch_count > MAX_RECORDED_VERTICES || !recording_op_room(rec)
-        || (triangles && rec->triangle_count + batch_count / 3 > MAX_RECORDED_VERTICES / 3)) {
+        || (glyphs && rec->triangle_count + batch_count / 3 > MAX_RECORDED_VERTICES / 3)) {
         rec->overflow = 1;
         return;
     }
-    if (triangles) {
+    if (glyphs) {
         int at = rec->vertex_count / 3, n = batch_count / 3, ahead = rec->triangle_count - at;
         if (ahead < 0)
             ahead = 0, at = rec->triangle_count;
@@ -6118,10 +6353,10 @@ static void record_vertices(const hw_vertex* batch, int batch_count, int batch_b
         for (int i = 0; i < n; i++) {
             recorded_triangle* t = &rec->triangles[at + i];
             memset(t, 0, sizeof *t);
-            t->order = record_orders ? record_orders[i] : 0;
+            t->order = glyphs[i].order;
             t->surface = 0x7e47u; /* (2D: never matched between frames) */
-            if (record_tags && record_tags[i])
-                t->phase = record_tags[i] & 255, t->phases = record_tags[i] >> 8;
+            t->phase = glyphs[i].phase_tag & 255;
+            t->phases = glyphs[i].phase_tag >> 8;
         }
         rec->triangle_count += n;
     }
@@ -6132,7 +6367,7 @@ static void record_vertices(const hw_vertex* batch, int batch_count, int batch_b
     memcpy(op->clip, batch_clip, sizeof op->clip);
     op->first = rec->vertex_count;
     op->count = batch_count;
-    op->ui_motion = triangles ? 0 : (uint8_t)batch_ui_motion;
+    op->ui_motion = glyphs ? 0 : (uint8_t)batch_ui_motion;
     memcpy(rec->vertices + rec->vertex_count, batch, (size_t)batch_count * sizeof *batch);
     int resources = pc_hw_draw_interpolate; /* (without interpolation nothing replays: no versions to keep) */
     static uint32_t bind_epoch;
@@ -7442,6 +7677,7 @@ static void close_frame(unsigned vsync)
         next->dialogue_end_count = 0;
         next->photo_effect_bytes = next->photo_effect_open = 0;
         next->photo_effect_incomplete = 0;
+        reset_recorded_images(&next->observed);
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
         next->fade = 0, next->fade_triangles = 0;
@@ -8289,6 +8525,7 @@ static void forget_recordings(void)
         rec->dialogue_end_count = 0;
         rec->photo_effect_bytes = rec->photo_effect_open = 0;
         rec->photo_effect_incomplete = 0;
+        reset_recorded_images(&rec->observed);
         memset(rec->segment_of, 0, sizeof rec->segment_of);
         rec->valid = rec->menu_model = 0;
         rec->fade = 0, rec->fade_triangles = 0;

@@ -251,10 +251,10 @@ pub fn battleCameraTarget(position: *[3]c_int) callconv(.c) c_int {
     const character = psx.get(v.g.vs_battle_characterState().*);
     if (character == null or character.?.weaponDrawn != 1 or v.g.vs_battle_actionState().* == null) return 0;
     const block = v.g.vs_battle_actionState().*.?;
-    if (block.unk298D == 0xFF or block.previewCount == 0 or block.unk298D >= 23) return 0;
-    position[0] = block.previews[block.unk298D].unk0.vx;
-    position[1] = block.previews[block.unk298D].unk0.vy;
-    position[2] = block.previews[block.unk298D].unk0.vz;
+    if (block.highlightedTargetPreviewIndex == 0xFF or block.previewCount == 0 or block.highlightedTargetPreviewIndex >= 23) return 0;
+    position[0] = block.previews[block.highlightedTargetPreviewIndex].unk0.vx;
+    position[1] = block.previews[block.highlightedTargetPreviewIndex].unk0.vy;
+    position[2] = block.previews[block.highlightedTargetPreviewIndex].unk0.vz;
     return 1;
 }
 
@@ -274,17 +274,17 @@ pub fn battleCameraFocus(out: *[14]c_int) callconv(.c) void {
     if (block != null and v.g.D_800F196C().* == 2) {
         const b = block.?;
         const mode = v.g._cameraMode().*;
-        if ((mode == 1 or mode == 3) and b.unk298D != 0xFF and b.previewCount != 0 and b.unk298D < 23) {
+        if ((mode == 1 or mode == 3) and b.highlightedTargetPreviewIndex != 0xFF and b.previewCount != 0 and b.highlightedTargetPreviewIndex < 23) {
             out[2] = 1;
-            out[3] = b.previews[b.unk298D].unk0.vx;
-            out[4] = b.previews[b.unk298D].unk0.vy;
-            out[5] = b.previews[b.unk298D].unk0.vz;
-            out[13] = b.previews[b.unk298D].unk9;
+            out[3] = b.previews[b.highlightedTargetPreviewIndex].unk0.vx;
+            out[4] = b.previews[b.highlightedTargetPreviewIndex].unk0.vy;
+            out[5] = b.previews[b.highlightedTargetPreviewIndex].unk0.vz;
+            out[13] = b.previews[b.highlightedTargetPreviewIndex].unk9;
         } else if (mode == 2) {
             out[6] = 1;
-            out[7] = b.unk2998.vx;
-            out[8] = b.unk2998.vy;
-            out[9] = b.unk2998.vz;
+            out[7] = b.pendingAreaTargetCenter.vx;
+            out[8] = b.pendingAreaTargetCenter.vy;
+            out[9] = b.pendingAreaTargetCenter.vz;
         }
     }
     out[10] = v.g.vs_view().camera.lookAt.vx >> 12;
