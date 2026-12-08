@@ -5,7 +5,8 @@
     python3 pc/tools/windows_dist.py /mnt/c/Games/rood-boi
 
 The folder gets rood.exe (static: no DLLs to ship; stripped, so resolve crash
-addresses with the build's own pc/build/win64/rood.exe), play.bat, the files
+addresses with the build's own pc/build/win64/rood.exe), play.bat, Record bug
+report.bat (pc/tools/bug_report), build-info.txt (the commit), the files
 the game reads relative to its working directory (the
 lighting packs, pc/assets, the fonts in pc/third_party/fonts), the licences
 of the code linked into it (licenses/) and empty pc/user, pc/save,
@@ -13,6 +14,7 @@ pc/lights. Place your disc image at disks/SLUS-01040.bin or use --disc to
 copy it into the folder. Existing saves and settings in the folder are kept.
 """
 import argparse
+import datetime
 import json
 import os
 import pathlib
@@ -37,6 +39,33 @@ if errorlevel 1 (
     pause
 )
 """
+
+RECORD_BAT = r"""@echo off
+rem Record a bug report: play while the game records what you press, then get ONE zip
+rem file to attach to your GitHub issue. You play on copies of your saves and settings,
+rem so your own saves are not changed. Close the game window when the bug has happened.
+cd /d "%~dp0"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0pc\bug-report\record-bug-report.ps1" %*
+"""
+
+
+def write_build_info(dest):
+    """build-info.txt: which source the play folder was built from ("key: value" lines; bug reports quote it)."""
+    def git(*command):
+        try:
+            return subprocess.run(["git", *command], cwd=ROOT, capture_output=True, text=True,
+                                  check=True).stdout.strip()
+        except (OSError, subprocess.CalledProcessError):
+            return ""
+    lines = [f"commit: {git('rev-parse', 'HEAD') or 'unknown'}"]
+    subject = git("log", "-1", "--format=%cs %s")
+    if subject:
+        lines.append(f"commit subject: {subject}")
+    branch = git("rev-parse", "--abbrev-ref", "HEAD")
+    if branch:
+        lines.append(f"branch: {branch}")
+    lines.append(f"built: {datetime.datetime.now().astimezone().strftime('%Y-%m-%d %H:%M:%S %z')}")
+    (dest / "build-info.txt").write_bytes(("\r\n".join(lines) + "\r\n").encode())
 
 
 def main():
@@ -81,6 +110,13 @@ def main():
         subprocess.run([strip, "--strip-debug", str(dest / "rood-extras.exe")], check=True)
         bat = PLAY_BAT.replace("rood.exe", "rood-extras.exe").replace("rood.log", "rood-extras.log")
         (dest / "play-extras.bat").write_bytes(bat.replace("\n", "\r\n").encode())
+    # Bug reports: "Record bug report.bat" records a session (inputs, the saves it started from, the log)
+    # into one zip for an issue (pc/tools/bug_report; pc/tools/replay_report.py replays it).
+    (dest / "pc/bug-report").mkdir(parents=True, exist_ok=True)
+    ps1 = (ROOT / "pc/tools/bug_report/record-bug-report.ps1").read_text().replace("\r\n", "\n")
+    (dest / "pc/bug-report/record-bug-report.ps1").write_bytes(ps1.replace("\n", "\r\n").encode())
+    (dest / "Record bug report.bat").write_bytes(RECORD_BAT.replace("\n", "\r\n").encode())
+    write_build_info(dest)
     for tree in ["lighting", "pc/assets", "pc/third_party/fonts", "pc/plugins"]:
         shutil.copytree(ROOT / tree, dest / tree, dirs_exist_ok=True)
     # Licences: this project's, the vendored code linked into rood.exe, NRD
