@@ -278,7 +278,8 @@ class Session:
         self.game.close()
         shutil.rmtree(self.lights, ignore_errors=True)
         log = pathlib.Path(self.game.log).read_text(errors="replace")
-        return not ("[crash]" in log or "[gl] shader" in log or "[vk] validation:" in log)
+        return not ("[crash]" in log or "[gl] shader" in log or "[vk] validation:" in log
+                    or "room tracking called from the renderer thread" in log)
 
 
 def door_measures(frames):
@@ -318,7 +319,7 @@ def main():
         try:
             session.run()
         finally:
-            check(session.close(), f"cover {cover}: no crash, shader or validation error in the log")
+            check(session.close(), f"cover {cover}: no crash, shader, validation or renderer-thread room error in the log")
         results[cover] = session.result
     old, new = results[0], results[1]
 

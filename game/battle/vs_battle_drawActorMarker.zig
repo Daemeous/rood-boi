@@ -32,7 +32,7 @@ pub fn vs_battle_drawActorMarker(actor: c_int, kind_arg: c_int) callconv(.c) voi
     var other: v.SVECTOR = undefined;
     var depth: c_int = undefined;
     var side: c_int = undefined;
-    const flagsWord = v.g.D_800F2274();
+    const flagsWord = v.g.vs_battle_actorMarkerSides();
     const record = v.g.pc_emote_record();
 
     if (kind & 8 == 0) {
@@ -125,7 +125,7 @@ pub fn vs_battle_drawActorMarker(actor: c_int, kind_arg: c_int) callconv(.c) voi
             &[4]c_int{ c.vs_core_mathAddPackedScreenCoordinates(xy, corners[0]), c.vs_core_mathAddPackedScreenCoordinates(xy, corners[1]), c.vs_core_mathAddPackedScreenCoordinates(xy, corners[2]), c.vs_core_mathAddPackedScreenCoordinates(xy, corners[3]) },
             &[4]c_int{ uv[0], uv[1], uv[2], uv[3] });
     } else {
-        const bubbles = v.g.D_800F2260();
+        const bubbles = v.g.vs_battle_actorMarkers();
         if (c.vs_actors_anchorPoint(actor, 255, psx.cptr(c.SVECTOR, &other), 0) == 0) {
             if (c.vs_actors_anchorPoint(0, 255, psx.cptr(c.SVECTOR, &position), 0) != 0) return;
             position.vx = psx.conv(i16, @as(c_int, position.vx) -% other.vx);

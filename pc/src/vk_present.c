@@ -1205,7 +1205,7 @@ void pc_vk_present(int x, int y, int w, int h)
                 && pc_ph_medium_gpu_get(&pu->medium, pc_ph()->low_haze, pu->room_lo, pu->room_hi);
             pu->quality0[0] = !pu->haze_grid[3] && medium_any
                 /* the uniform haze alone with nothing to light it would only darken: as before, none */
-                && (present_light_count > 0 || pu->env_mode[2] || pc_medium_has_fog());
+                && (present_light_count > 0 || pu->env_mode[2] || pc_ph()->medium_has_fog);
             /* The sky's ambient term where neither the path tracer nor the probes trace the sky. */
             pu->env_mode[1] = pu->env.zenith[3] > 0.5f && !(gi && pc_ph()->gi_enabled) && !probes;
             /* The depth of field's focus probe (post.h focus_probe): the depth around its point, read back. */

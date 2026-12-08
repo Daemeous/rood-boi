@@ -13,7 +13,8 @@ Runs are deterministic (no wall clock in game logic, no input), so two builds of
 the same behaviour draw the same frames. A room with enemies is entered from the
 save room checkpoint and left to play: the enemies walk, attack and cast. Every
 quarter second the frame's hash is taken and, at the end, what was cast. NEW_BINARY
-defaults to this tree's build. Lean by default: OLD and NEW run once each. --control adds OLD against OLD
+defaults to this tree's build. OLD's shipped plugins are discovered beside the probe or in its checkout.
+Use --old-plugins DIR when keeping OLD outside that tree. Lean by default: OLD and NEW run once each. --control adds OLD against OLD
 again as the control (for when a lane differs and flakiness is suspected): if that differs, the comparison
 proves nothing and the tool says so. Every lane renders at 1x internal resolution (--scale N; ROOD_SCALE in the
 environment wins; a lane with the path tracer on, BUILD_COMPARE_GI other than 0, keeps the game's own default).
@@ -120,11 +121,66 @@ def frozen_plugins(out):
     (a checkout, a merge, a rebuild) would draw with the files of the moment they changed: a run of the GI platforms lane differed from its
     own control for its whole length that way (shaders hot reloaded at boot, 'rood.options files changed: reloading'). The lane
     tests the build and its files as they were when it started."""
-    import shutil
     dst = pathlib.Path(out) / "shipped-plugins"
     if not dst.exists():
-        shutil.copytree(ROOT / "pc/plugins", dst)
+        plugins = pathlib.Path(os.environ.get("BUILD_COMPARE_PLUGINS", ROOT / "pc/plugins"))
+        shutil.copytree(plugins, dst)
     return str(dst)
+
+
+def old_plugins(binary, override):
+    """Find the shipped plugins beside the probe or in its source tree."""
+    if override is not None:
+        plugins = pathlib.Path(override).resolve()
+        if not plugins.is_dir():
+            sys.exit(f"build_compare: --old-plugins is not a directory: {plugins}")
+        return plugins
+    binary = pathlib.Path(binary)
+    for path in (binary.absolute(), binary.resolve()):
+        for parent in path.parents:
+            for plugins in (parent / "plugins", parent / "pc/plugins"):
+                if plugins.is_dir():
+                    return plugins
+    sys.exit(f"build_compare: cannot find shipped plugins for {binary}; pass --old-plugins DIR")
+
+
+def old_layout(binary, out):
+    """Expose today's names through the old image's own types and addresses."""
+    from layout_table import Table
+
+    table = Table.for_binary(binary, cache=False)
+    names = Table()
+    names.load_names()
+    for name in table.syms:
+        prefix, sep, symbol = name.rpartition(":")
+        if symbol in names.aliases:
+            alias = prefix + sep + names.aliases[symbol]
+            if table.symbol(alias) is None:
+                table.aliases[alias] = name
+    members = {}
+    for t in table.types.values():
+        if t["name"] in names.faliases:
+            members.setdefault(t["name"], set()).update(f[0] for f in t["fields"])
+    for scope, present in members.items():
+        aliases = table.faliases.setdefault(scope, {})
+        for name, previous in names.faliases[scope].items():
+            if name not in present and previous in present:
+                aliases[name] = previous
+    path = pathlib.Path(out).resolve() / "compare.layout"
+    table.write(path)
+    return str(path)
+
+
+def lane_env(lane, args, out, env=None):
+    env = dict(os.environ if env is None else env)
+    env.setdefault("ROOD_PLUGINS", str(pathlib.Path(out).resolve() / "plugins"))
+    env.setdefault("ROOD_PLUGIN_DATA", str(pathlib.Path(out).resolve() / "plugin_data"))
+    if lane == "old":
+        env["BUILD_COMPARE_PLUGINS"] = str(old_plugins(args.old, args.old_plugins))
+        env["ROOD_LAYOUT"] = old_layout(args.old, out)
+    else:
+        env["BUILD_COMPARE_PLUGINS"] = str(ROOT / "pc/plugins")
+    return env
 
 
 def start(card, out, name):
@@ -930,7 +986,7 @@ def scene_emote_arrow(g, cp):
     (first_bubble) an actor shows the arrow emote and is moved through a grid of places around and beyond the view
     (classic_parity.py's OFFSETS), its position written each vsync; also every balloon emote once (the text-box icons)."""
     import struct
-    kinds_at, sides_at = "D_800F2260", "D_800F2274"
+    kinds_at, sides_at = "vs_battle_actorMarkers", "vs_battle_actorMarkerSides"
     g.store_data("vs_battle_actorMarkersHidden", bytes(2))
     g.run(200)  # (the bubble's zoom)
     actors = cp.emote_actors(g)
@@ -1405,9 +1461,9 @@ def log_tails(out, lines=40):
     return "\n".join(text)
 
 
-def env_of(binary, args):
+def env_of(lane, args):
     """--new-env's settings, for NEW's runs only."""
-    return args.new_env if binary == args.new else []
+    return args.new_env if lane == "new" else []
 
 
 @contextlib.contextmanager
@@ -1423,12 +1479,13 @@ def workdir():
             yield out
 
 
-def run_menus(binary, args, names):
+def run_menus(lane, args, names):
+    binary = getattr(args, lane)
     with workdir() as out:
         done = subprocess.run([sys.executable, __file__, "--play-menus", binary, "--menus", ",".join(names), "--menu-sample",
                                str(args.menu_sample), "--claims", args.claims, "--aspect", args.aspect, "--renderer", args.renderer] + [a for kv in args.setting for a in ("--setting", kv)] + [ "--card", args.card, "--out", out]
-                              + [a for kv in env_of(binary, args) for a in ("--env", kv)],
-                              capture_output=True, text=True)
+                              + [a for kv in env_of(lane, args) for a in ("--env", kv)],
+                              capture_output=True, text=True, env=lane_env(lane, args, out))
         tails = log_tails(out) if not any(line.startswith("RESULT") for line in done.stdout.splitlines()) else ""
     note_tripwire(done.stdout)
     lines = [line for line in done.stdout.splitlines() if line.startswith("RESULT")]
@@ -1474,8 +1531,8 @@ def compare_menus(args):
     unknown = [n for n in names if n not in SCENES]
     if unknown:
         sys.exit(f"build_compare: no route {unknown} (have {', '.join(SCENES)})")
-    first = run_menus(args.old, args, names)
-    control, new = control_run(args, first, lambda: run_menus(args.old, args, names)), run_menus(args.new, args, names)
+    first = run_menus("old", args, names)
+    control, new = control_run(args, first, lambda: run_menus("old", args, names)), run_menus("new", args, names)
     code = 0
     for name in names:
         a, b, c = first[name]["hashes"], control[name]["hashes"], new[name]["hashes"]
@@ -1531,14 +1588,15 @@ def coverage(binary, sites):
     return len(set(sites)), len(calls), len(ran & every), len(every), len(plugins(ran)), len(plugins(every))
 
 
-def run_casts(binary, args):
+def run_casts(lane, args):
+    binary = getattr(args, lane)
     keep = os.environ.get("ROOD_CAST_OUT")  # keep the game's logs here (a debug print in the game), one run per call
     with (contextlib.nullcontext(keep) if keep else tempfile.TemporaryDirectory(prefix="build-compare-", dir=ROOT / "pc/build")) as out:
         if keep:
             shutil.rmtree(keep, ignore_errors=True)
             os.makedirs(keep)
         done = subprocess.run([sys.executable, __file__, "--play-casts", binary, "--casts", args.casts, "--cast-limit",
-                               str(args.cast_limit), "--card", args.card, "--out", out], stdout=subprocess.PIPE, stderr=None if os.environ.get("BUILD_COMPARE_STDERR") else subprocess.PIPE, text=True)  # (BUILD_COMPARE_STDERR: the driver's own messages, what it drives and what it refuses, as they come)
+                               str(args.cast_limit), "--card", args.card, "--out", out], stdout=subprocess.PIPE, stderr=None if os.environ.get("BUILD_COMPARE_STDERR") else subprocess.PIPE, text=True, env=lane_env(lane, args, out))  # (BUILD_COMPARE_STDERR: the driver's own messages, what it drives and what it refuses, as they come)
         tails = log_tails(out) if not any(line.startswith("RESULT") for line in done.stdout.splitlines()) else ""
     note_tripwire(done.stdout)
     lines = [line for line in done.stdout.splitlines() if line.startswith("RESULT")]
@@ -1548,8 +1606,8 @@ def run_casts(binary, args):
 
 
 def compare_casts(args):
-    first = run_casts(args.old, args)
-    control, new = control_run(args, first, lambda: run_casts(args.old, args)), run_casts(args.new, args)
+    first = run_casts("old", args)
+    control, new = control_run(args, first, lambda: run_casts("old", args)), run_casts("new", args)
 
     def differ(a, b):
         return [k for k in a["actions"] if a["actions"][k] != b["actions"].get(k)]
@@ -1595,8 +1653,8 @@ def compare_rooms(args):
     sites, code = set(), 0
     for room in args.rooms.split(";"):
         env = dict(os.environ, BUILD_COMPARE_ROOM=room)
-        first = run(args.old, args, env)
-        control, new = control_run(args, first, lambda: run(args.old, args, env)), run(args.new, args, env)
+        first = run("old", args, env)
+        control, new = control_run(args, first, lambda: run("old", args, env)), run("new", args, env)
         noise, changed = differing(first, control), differing(first, new)
         sites |= set(new.get("sites") or [])
         frames_n = len(first["frames"])
@@ -1619,10 +1677,11 @@ def compare_rooms(args):
 STATE_ROUTES = "title,map,storage,manual,setup,score,items,status,data,loot,mainmenu,magic,arts,abilities,levelled"  # the menu routes of the state lane (the routes' list in the menus lane)
 
 
-def run_states(binary, args, env=None):
+def run_states(lane, args, env=None):
+    binary = getattr(args, lane)
     with workdir() as out:
         done = subprocess.run([sys.executable, __file__, "--play-states", binary, "--seconds", str(args.seconds), "--card", args.card,
-                               "--out", out], capture_output=True, text=True, env=env)
+                               "--out", out], capture_output=True, text=True, env=lane_env(lane, args, out, env))
         tails = log_tails(out) if not any(line.startswith("RESULT") for line in done.stdout.splitlines()) else ""
     lines = [line for line in done.stdout.splitlines() if line.startswith("RESULT")]
     if not lines:
@@ -1642,8 +1701,8 @@ def compare_state_lane(args):
     rooms = [None] + ([r for r in args.rooms.split(";") if r] if args.rooms else [])
     for room in rooms:
         env = dict(os.environ, **({"BUILD_COMPARE_ROOM": room} if room else {}))
-        first = run_states(args.old, args, env)
-        new = run_states(args.new, args, env)
+        first = run_states("old", args, env)
+        new = run_states("new", args, env)
         step = compare_states(first, new)
         statics = lambda r: [x.split(":")[0] for x in r["hashes"]]  # (state:heap:overlays)
         comparable = first["layout_key"] == new["layout_key"]  # (a build that changed the state sections' symbols or sizes hashes them differently)
@@ -1661,7 +1720,7 @@ def compare_state_lane(args):
     if unknown:
         sys.exit(f"build_compare: no route {unknown} (have {', '.join(SCENES)})")
     args.renderer = "null"
-    first, new = run_menus(args.old, args, names), run_menus(args.new, args, names)
+    first, new = run_menus("old", args, names), run_menus("new", args, names)
     for name in names:
         a, b = first[name], new[name]
         part = lambda r, i: [h.split(":")[i] for h in r["hashes"]]  # (the drawing stream's chain, the statics, the heap, the overlays' statics)
@@ -1683,10 +1742,11 @@ def compare_state_lane(args):
     return code
 
 
-def run(binary, args, env=None):
+def run(lane, args, env=None):
+    binary = getattr(args, lane)
     with tempfile.TemporaryDirectory(prefix="build-compare-", dir=ROOT / "pc/build") as out:
         done = subprocess.run([sys.executable, __file__, "--play", binary, "--seconds", str(args.seconds), "--card", args.card,
-                               "--out", out], capture_output=True, text=True, env=env)
+                               "--out", out], capture_output=True, text=True, env=lane_env(lane, args, out, env))
         tails = log_tails(out) if not any(line.startswith("RESULT") for line in done.stdout.splitlines()) else ""
     note_tripwire(done.stdout)
     lines = [line for line in done.stdout.splitlines() if line.startswith("RESULT")]
@@ -1759,7 +1819,8 @@ def play_audio(binary, card, out):
     from checkpoints import launch_at
     out = pathlib.Path(out)
     g = launch_at("save_room", card=card, fast=True, log=out / "audio.log", audio=f"wav:{out / 'audio.wav'}", extra_env={
-        "ROOD_GI": os.environ.get("BUILD_COMPARE_GI", "0"), "ROOD_INTERPOLATE": "0", "ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(out / "lights"), "ROOD_PREFABS": str(out / "prefabs")})
+        "ROOD_GI": os.environ.get("BUILD_COMPARE_GI", "0"), "ROOD_INTERPOLATE": "0", "ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(out / "lights"), "ROOD_PREFABS": str(out / "prefabs"),
+        "ROOD_PLUGINS_SHIPPED": frozen_plugins(out)})
     try:
         g.call("room_goto", hold=True, zone=ROOM[0], room=ROOM[1], enemies=True, scripts=False)
         for _ in range(80):
@@ -1774,10 +1835,11 @@ def play_audio(binary, card, out):
     print("RESULT")
 
 
-def run_audio(binary, args):
+def run_audio(lane, args):
     """The recording's samples (the 44-byte header's length is only updated once a second: it is skipped)."""
+    binary = getattr(args, lane)
     with tempfile.TemporaryDirectory(prefix="build-compare-", dir=ROOT / "pc/build") as out:
-        done = subprocess.run([sys.executable, __file__, "--play-audio", binary, "--card", args.card, "--out", out], capture_output=True, text=True)
+        done = subprocess.run([sys.executable, __file__, "--play-audio", binary, "--card", args.card, "--out", out], capture_output=True, text=True, env=lane_env(lane, args, out))
         wav = pathlib.Path(out) / "audio.wav"
         if "RESULT" not in done.stdout or not wav.exists():
             sys.exit(f"build_compare: {binary} did not finish the sound run:\n{done.stderr[-1500:]}")
@@ -1807,7 +1869,8 @@ def play_audio_rooms(binary, card, out, rooms, settings, vsyncs):
     out = pathlib.Path(out)
     for n, (zone, room, music) in enumerate(rooms):
         g = launch_at("save_room", card=card, fast=True, log=out / f"audio-{n}.log", audio=f"wav:{out / f'audio-{n}.wav'}", extra_env={
-            "ROOD_GI": os.environ.get("BUILD_COMPARE_GI", "0"), "ROOD_INTERPOLATE": "0", "ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(out / "lights"), "ROOD_PREFABS": str(out / "prefabs")})
+            "ROOD_GI": os.environ.get("BUILD_COMPARE_GI", "0"), "ROOD_INTERPOLATE": "0", "ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(out / "lights"), "ROOD_PREFABS": str(out / "prefabs"),
+            "ROOD_PLUGINS_SHIPPED": frozen_plugins(out)})
         try:
             if settings:
                 g.call("settings", apply=list(settings))
@@ -1837,12 +1900,13 @@ def play_audio_rooms(binary, card, out, rooms, settings, vsyncs):
     print("RESULT")
 
 
-def run_audio_rooms(binary, args, settings=()):
+def run_audio_rooms(lane, args, settings=()):
+    binary = getattr(args, lane)
     with tempfile.TemporaryDirectory(prefix="build-compare-", dir=ROOT / "pc/build") as out:
         command = [sys.executable, __file__, "--play-audio-rooms", args.audio_rooms, binary, "--card", args.card, "--out", out, "--audio-vsyncs", str(args.audio_vsyncs)]
         for line in settings:
             command += ["--audio-setting", line]
-        done = subprocess.run(command, capture_output=True, text=True)
+        done = subprocess.run(command, capture_output=True, text=True, env=lane_env(lane, args, out))
         wavs = [pathlib.Path(out) / f"audio-{n}.wav" for n in range(len(parse_audio_rooms(args.audio_rooms)))]
         if "RESULT" not in done.stdout or not all(w.exists() for w in wavs):
             sys.exit(f"build_compare: {binary} did not finish the sound run:\n{done.stderr[-1500:]}")
@@ -1857,8 +1921,8 @@ def run_audio_rooms(binary, args, settings=()):
 def compare_audio_rooms(args):
     """The audio lane over rooms: OLD, OLD again (the control, with --control) and NEW (with the --audio-setting lines applied),
     each room's recorded mix byte for byte. 0 when NEW's recording is OLD's."""
-    first = run_audio_rooms(args.old, args)
-    control, new = control_run(args, first, lambda: run_audio_rooms(args.old, args)), run_audio_rooms(args.new, args, args.audio_setting)
+    first = run_audio_rooms("old", args)
+    control, new = control_run(args, first, lambda: run_audio_rooms("old", args)), run_audio_rooms("new", args, args.audio_setting)
     noise, changed = first_difference(first, control), first_difference(first, new)
     seconds = lambda i: i // 4 / 44100
     print(f"audio rooms {args.audio_rooms}: control {('identical' if noise is None else f'differs from {seconds(noise):.2f} s') if args.control else 'skipped'}; "
@@ -1881,8 +1945,8 @@ def first_difference(a, b):
 
 def compare_audio(args):
     """Old, old again (the control) and new: 0 when the new recording is the old one, byte for byte."""
-    first = run_audio(args.old, args)
-    control, new = control_run(args, first, lambda: run_audio(args.old, args)), run_audio(args.new, args)
+    first = run_audio("old", args)
+    control, new = control_run(args, first, lambda: run_audio("old", args)), run_audio("new", args)
     noise, changed = first_difference(first, control), first_difference(first, new)
     seconds = lambda i: i // 4 / 44100
     print(f"audio: control {('identical' if noise is None else f'differs from {seconds(noise):.2f} s') if args.control else 'skipped'}; "
@@ -1897,6 +1961,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("old")
     parser.add_argument("new", nargs="?", default=str(ROOT / "pc/build/boot64/rood_battle_probe"))
+    parser.add_argument("--old-plugins", metavar="DIR", help="OLD's shipped plugins (default: discover beside OLD or in its checkout)")
     parser.add_argument("--card", default=str(ROOT / "pc/build/test-card1.mcd"))
     parser.add_argument("--seconds", type=int, default=30)
     parser.add_argument("--present", action="store_true", help="the comparison is of the presented picture (RPC present_dump: what the player sees) and no RPC screenshot is taken (a screenshot reads the display back and bakes the text overlay where a stale area is read, which changes what is shown). Fight, rooms, --menus")
@@ -1969,8 +2034,8 @@ def main():
         return compare_menus(args)
     if args.casts:
         return compare_casts(args)
-    first = run(args.old, args)
-    control, new = control_run(args, first, lambda: run(args.old, args)), run(args.new, args, new_env(args))
+    first = run("old", args)
+    control, new = control_run(args, first, lambda: run("old", args)), run("new", args, new_env(args))
     noise, changed = differing(first, control), differing(first, new)
     stream = stream_verdict("fight", first.get("stream"), control.get("stream"), new.get("stream")) if STREAM else 0
     if stream == 2:

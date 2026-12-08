@@ -62,7 +62,7 @@ ui_text font, so nothing moves between the two images. Checks:
   the same picture either way (frame-exact); in the save room with frame
   interpolation the HUD's held-back numbers present the same on every image;
 - emote bubbles over actors (BATTLE.PRG vs_battle_drawActorMarker, pc/src/ui_emotes.c;
-  every kind forced on the opening's actors: D_800F2260, vs_battle_actorMarkersHidden): with
+  every kind forced on the opening's actors: vs_battle_actorMarkers, vs_battle_actorMarkersHidden): with
   ui_text font and ui_bubbles vector the same recorded frame changes only
   inside the regions the 2D path drew from shapes and fonts, the balloons,
   dots and marks are drawn again (RPC ui_bubbles emotes), and with both
@@ -1010,7 +1010,7 @@ def run_emotes(work, shots):
         game.store_data("vs_battle_actorMarkersHidden", bytes(2))  # (the scene keeps them off)
         before = game.call("ui_bubbles")["emotes"]
         for kind in range(1, 8):
-            game.store_data("D_800F2260", bytes([0] + [kind] * 15))
+            game.store_data("vs_battle_actorMarkers", bytes([0] + [kind] * 15))
             game.call("graphics", ui_text="original", ui_bubbles="original")
             game.run(4)
             plain, info = redraw(game, work, "original", f"emote-{kind}-plain")
@@ -1037,7 +1037,7 @@ def run_emotes(work, shots):
             if shots:
                 Image.fromarray(np.concatenate([again[crop], drawn[crop]], axis=1)).save(shots / f"emote-{kind}.png")
             del plain
-        game.store_data("D_800F2260", bytes(16))
+        game.store_data("vs_battle_actorMarkers", bytes(16))
         after = game.call("ui_bubbles")["emotes"]
         check(after["balloons"] > before["balloons"] and after["dots"] > before["dots"]
               and after["marks"] > before["marks"], f"emotes: balloons, dots and marks drawn again ({after})")

@@ -225,8 +225,10 @@ data	BATTLE/BATTLE.PRG	D_800F1DD8	vs_field_roomEffectInstances	high	G00361
 data	BATTLE/BATTLE.PRG	D_800F2258	vs_field_roomEffectSoundId	high	G00362
 data	BATTLE/BATTLE.PRG	D_800F225A	vs_field_textureEffectCount	high	G00363
 data	BATTLE/BATTLE.PRG	D_800F225B	vs_field_roomEffectScriptCount	high	G00364
+data	BATTLE/BATTLE.PRG	D_800F2260	vs_battle_actorMarkers	medium	VS-NativePort:G00365,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800F2270	vs_battle_actorMarkersHidden	high	G00366
 data	BATTLE/BATTLE.PRG	D_800F2272	vs_battle_abilityTimingCueFrames	high	G00367
+data	BATTLE/BATTLE.PRG	D_800F2274	vs_battle_actorMarkerSides	medium	VS-NativePort:G00368,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800F2278	vs_battle_statusLabelStepTimer	medium	VS-NativePort:G00369,ModulePointers.cpp
 data	BATTLE/BATTLE.PRG	D_800F227A	vs_battle_ashleyStatusLabelsSuppressed	medium	VS-NativePort:G00370
 data	BATTLE/BATTLE.PRG	D_800F227C	vs_battle_placedLabelCount	high	G00371

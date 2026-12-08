@@ -36,6 +36,7 @@
 #include "imgui_internal.h" /* the hovered window, for drops on the view */
 #include "ui/ui_shell.h" /* pc_ui_shell_wants_mouse */
 #include "dev_state.h"
+#include "render_thread.h"
 #include "ImGuizmo.h"
 #include "editor_overlays.h"
 #include "probe_gi.h"
@@ -249,9 +250,17 @@ static void suggest(bool wait = false)
     }
 }
 
-/* Follow room changes (called every presented frame). */
+/* Follow room changes (called every presented frame). The room's lights, layers and fog are the game thread's: loading them
+ * from the renderer thread (async) races the game thread's own load and corrupts the heap, so a call there is refused and
+ * reported (widescreen_smoke reads the log); the renderer reads what it needs from the present header. */
 void rood_lights::track_room()
 {
+    if (pc_rt_on_thread()) {
+        static std::atomic<bool> told { false };
+        if (!told.exchange(true))
+            fprintf(stderr, "[lights] error: room tracking called from the renderer thread (refused)\n");
+        return;
+    }
     if (!pc_dev_state) {
         finish_suggest();
         return;

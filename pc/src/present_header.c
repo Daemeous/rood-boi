@@ -292,6 +292,7 @@ int pc_present_header_fill(void)
     /* the atmosphere */
     h->medium_traced_ok = pc_medium_gpu_get(&h->medium_traced, h->traced_haze, h->room_lo, h->room_hi);
     h->medium_low_ok = pc_medium_gpu_get(&h->medium_low, h->low_haze, h->room_lo, h->room_hi);
+    h->medium_has_fog = pc_medium_has_fog();
     h->fogvol_count = pc_fogvol_gpu_get(&h->fogvol_medium, &h->fogvol, &h->fogvol_info, h->room_lo, h->room_hi);
     h->medium_hash = pc_medium_hash(), h->env_hash = pc_env_hash();
     pc_overlay_build_hook(); /* last: the UI reads and edits the live settings after the values above were copied, as the present's own overlay did */

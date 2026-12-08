@@ -434,9 +434,9 @@ class Table:
         return table
 
     @classmethod
-    def for_binary(cls, path):
+    def for_binary(cls, path, *, cache=True):
         """The table of `path`: its sidecar when that is newer than the binary and matches its size, else generated
-        from the binary's DWARF and cached beside it."""
+        from the binary's DWARF and cached beside it when cache is enabled."""
         path = pathlib.Path(path)
         sidecar = pathlib.Path(str(path) + ".layout")
         stat = path.stat()
@@ -445,10 +445,11 @@ class Table:
             if table.build.split(" ")[0] == str(stat.st_size):
                 return table
         table = cls.from_binary(path)
-        try:
-            table.write(sidecar)
-        except OSError:
-            pass
+        if cache:
+            try:
+                table.write(sidecar)
+            except OSError:
+                pass
         return table
 
     # ---- resolution (the same grammar as pc/src/dev_layout.c)

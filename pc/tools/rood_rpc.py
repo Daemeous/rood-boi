@@ -132,7 +132,8 @@ def layout():
     if _table is None:
         import layout_table
         image = os.environ.get("ROOD_SYMBOLS") or str(BUILD / ("rood.exe" if WINDOWS else "rood_battle_probe"))
-        _table = layout_table.Table.for_binary(image)
+        override = os.environ.get("ROOD_LAYOUT")
+        _table = layout_table.Table.read(override) if override else layout_table.Table.for_binary(image)
     return _table
 
 

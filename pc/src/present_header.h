@@ -160,6 +160,7 @@ typedef struct {
      * fog volumes, the change hashes, the probes' base lights; a call with other arguments falls back to the live function (a guard hit) */
     unsigned medium_hash, env_hash;
     int medium_traced_ok, medium_low_ok, fogvol_count, probe_light_count;
+    int medium_has_fog; /* pc_medium_has_fog, asked on the game thread: it follows the room, which the renderer must not load */
     pc_medium_gpu medium_traced, medium_low, fogvol_medium;
     pc_fogvol_gpu fogvol;
     pc_fogvol_info fogvol_info;

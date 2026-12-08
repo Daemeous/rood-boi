@@ -729,7 +729,7 @@ def tour_emote(g, check, counters):
     way), then the off-screen arrow: an emoting actor moved (its position written each frame) through a grid
     of places around and beyond the view, every direction it reaches compared; a far actor's sprite."""
     import struct
-    kinds_at, sides_at = "D_800F2260", "D_800F2274"
+    kinds_at, sides_at = "vs_battle_actorMarkers", "vs_battle_actorMarkerSides"
     saved = [(kinds_at, g.data(kinds_at, 16)), (sides_at, g.data(sides_at, 4)),
              ("vs_battle_actorMarkersHidden", g.data("vs_battle_actorMarkersHidden", 2))]
     g.store("vs_battle_actorMarkersHidden", 0)
@@ -796,7 +796,7 @@ def tour_emote(g, check, counters):
 
 def keep_emotes(g):
     g.store("vs_battle_actorMarkersHidden", 0)
-    g.store_data("D_800F2260", bytes([0] + [1] * 15))
+    g.store_data("vs_battle_actorMarkers", bytes([0] + [1] * 15))
 
 
 def ability_icons_fixture(g, weapon_mode=False):
@@ -4300,7 +4300,7 @@ def run_opening(out, env, check, waivers, kinds):
                 + [("box_text", 0)] * ("box_text" in kinds))
         for kind, emote in runs:
             g.store("vs_battle_actorMarkersHidden", 0)
-            g.store_data("D_800F2260", bytes([0] + [emote] * 15))
+            g.store_data("vs_battle_actorMarkers", bytes([0] + [emote] * 15))
             g.run(4)
             g.pause()
             g.mark()

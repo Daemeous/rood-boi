@@ -210,7 +210,7 @@ extern char vs_field_weatherVolumeByIntensity[];
 extern int D_80068F04[6][4];
 extern u_short D_80068F64[6][4];
 extern int D_80068F94[6];
-extern int D_800F2274;
+extern int vs_battle_actorMarkerSides;
 int vs_core_mathAddPackedScreenCoordinates(int, int);
 int vs_field_gimmickSubtype(int);
 void vs_battle_drawDirectionalGroundMarker(SVECTOR*, int);
@@ -254,7 +254,7 @@ int pc_effect_slot(int slot, const unsigned char** record)
 extern short vs_field_roomEffectSoundId;
 extern char vs_field_textureEffectCount;
 extern char vs_field_roomEffectScriptCount;
-extern char D_800F2260[];
+extern char vs_battle_actorMarkers[];
 extern short vs_battle_actorMarkersHidden;
 extern short vs_battle_abilityTimingCueFrames;
 extern short vs_battle_statusLabelStepTimer;
