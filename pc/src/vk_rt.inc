@@ -1341,7 +1341,9 @@ static void vrt_run(const float to_image[16], const float eye[3], float footprin
     vk_slice ubo = vk_arena(sizeof(vrt_trace_ubo), ubo_alignment);
     if (!ubo.data)
         return;
-    vrt_trace_ubo* u = ubo.data;
+    /* Filled and hashed here, copied to the arena once the frame is traced: the arena can be device-local (resizable BAR),
+     * where every read goes over the bus (byte by byte in vrt_hash: milliseconds per image). */
+    vrt_trace_ubo trace, *u = &trace;
     memset(u, 0, sizeof *u);
     memcpy(u->eye, eye, 3 * sizeof(float));
     /* The lights: every one, in a storage buffer (binding 11; light_list.h). */
@@ -1397,7 +1399,7 @@ static void vrt_run(const float to_image[16], const float eye[3], float footprin
         int knobs[6] = { pc_ph()->gi_denoise, pc_ph()->gi_rays, pc_ph()->shadow_samples, pc_ph()->gi_bounces, prog, (int)pc_hw_history_cut };
         unsigned ps = 2166136261u;
         ps = vrt_hash(ps, u, sizeof *u);
-        ps = vrt_hash(ps, vrt_lights_slice.data, (size_t)vrt_light_count * sizeof(pc_light_gpu));
+        ps = vrt_hash(ps, vrt_light_list, (size_t)vrt_light_count * sizeof(pc_light_gpu));
         ps = vrt_hash(ps, to_image, 16 * sizeof(float));
         ps = vrt_hash(ps, serials, sizeof serials);
         ps = vrt_hash(ps, knobs, sizeof knobs);
@@ -1433,7 +1435,7 @@ static void vrt_run(const float to_image[16], const float eye[3], float footprin
         float history[4] = { pc_ph()->shadow_history, pc_ph()->shadow_motion_history, footprint, pc_ph()->shadow_motion_clip };
         unsigned signature = 2166136261u, vsync = pc_ph()->vsync_count; /* (the frame as requested: the game thread runs on) */
         signature = vrt_hash(signature, u, sizeof *u);
-        signature = vrt_hash(signature, vrt_lights_slice.data, (size_t)vrt_light_count * sizeof(pc_light_gpu)); /* (the lights in it: the slice holds one more than none) */
+        signature = vrt_hash(signature, vrt_light_list, (size_t)vrt_light_count * sizeof(pc_light_gpu)); /* (the lights in it, from their host copy) */
         signature = vrt_hash(signature, to_image, 16 * sizeof(float));
         signature = vrt_hash(signature, &vsync, sizeof vsync);
         signature = vrt_hash(signature, &phase, sizeof phase);
@@ -1444,6 +1446,7 @@ static void vrt_run(const float to_image[16], const float eye[3], float footprin
         vrt.run_signature = signature;
     }
     u->i2[3] = (int)++vrt.frame;
+    memcpy(ubo.data, u, sizeof *u);
     vk_descriptors d = { 0 };
     vrt_cache_run(u, ubo);
     vk_section("gi trace");
