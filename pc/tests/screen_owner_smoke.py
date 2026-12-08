@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A screen that owns the display clears the 16:9 view's sides (pc/src/screen_owner.c, gpu_hw.c screen_owner_primitive).
+"""Game Over supplies a side matte for the 16:9 view.
 
     python3 pc/tests/screen_owner_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
 
@@ -8,11 +8,11 @@ right" (16:9). The Game Over picture is tiles of a GIM image, opaque 2D over the
 the room drawn before it. Widescreen compresses the tiles to the 4:3 part of the view and the room (3D, drawn across the
 whole view) shows in the sides wherever no tile extends into them (the rows whose tiles are textured).
 
-Checks, in a 1280 x 720 window with the widescreen picture:
+Checks in a 1280 x 720 window:
  - Game Over, the setting screen_owner 0: the room's chunk is in the right side (a positive control: the picture that was
    reported, 20+ mean brightness there);
  - the same frame with screen_owner 1: both sides black (mean < 2) and the 4:3 part of the picture unchanged (the same pixels
-   to within the sides' bands);
+   to within the sides' bands). The opaque coverage counters stay idle while the plate draws.
  - screen_owner_fill, a tunable: the sides take another colour (RPC settings apply);
  - a field frame with the HUD and the command menu open (opaque 2D, never the whole screen): no table completes (the
    counters of RPC graphics do not move) and the view's sides keep the scene (a no-coverage control).
@@ -116,8 +116,13 @@ def run(args, out, card):
         on_left, on_right = sides(on)
         stats = game.call("graphics")
         check(on_left < 2 and on_right < 2, f"Game Over, screen_owner 1: both sides black (left {on_left:.1f}, right {on_right:.1f})")
-        check(stats["screen_owner_cleared"] > 0, f"Game Over: the picture completed and its sides were cleared "
-                                                 f"({stats['screen_owner_completed']} completed, {stats['screen_owner_cleared']} runs)")
+        game.run(10)
+        after = game.call("graphics")
+        check(after["screen_owner_completed"] == stats["screen_owner_completed"]
+              and after["screen_owner_cleared"] == stats["screen_owner_cleared"],
+              f"Game Over uses its declared matte over 10 frames ({stats['screen_owner_completed']} -> "
+              f"{after['screen_owner_completed']} inferred, {stats['screen_owner_cleared']} -> "
+              f"{after['screen_owner_cleared']} side runs)")
         h, w = on.shape[:2]
         middle = slice(w // 8, w - w // 8)
         same = float(np.abs(on[:, middle] - off[:, middle]).mean())

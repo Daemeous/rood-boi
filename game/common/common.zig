@@ -15,4 +15,6 @@ pub const port_arena = @import("port_arena.zig");
 pub const analog = @import("analog.zig");
 
 extern fn vs_main_nextRandom15() callconv(.c) c_int;
+extern fn vs_main_seedRandom(seed: c_uint) callconv(.c) void;
 pub const nextRandom15 = vs_main_nextRandom15;
+pub const seedRandom = vs_main_seedRandom;

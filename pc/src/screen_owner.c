@@ -57,6 +57,12 @@ static int follows(const int clip[4])
     return 1;
 }
 
+void pc_screen_owner_declare(const int clip[4])
+{
+    if (follows(clip))
+        state.done = 1;
+}
+
 int pc_screen_owner_cover(const int clip[4], int x0, int y0, int x1, int y1)
 {
     if (!follows(clip))

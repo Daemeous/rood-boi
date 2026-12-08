@@ -517,6 +517,7 @@ extern int pc_ui_bubbles __attribute__((weak)); /* ui_bubbles.c: 1 vector (the b
 extern int pc_bubble_presentable(int) __attribute__((weak));
 /* A kind's own switch (settings interp_ui_hud, interp_ui_menus, interp_ui_text, interp_ui_fades, under the master interp_ui that pc_present_phases reads). */
 extern int pc_dialogue_present_on(void) __attribute__((weak));
+extern int pc_dialogue_band_present_on(void) __attribute__((weak));
 extern void pc_dialogue_retarget(int, int, int, int) __attribute__((weak));
 extern int pc_frame_ui_add_ordered(const pc_ui_record*, int, int) __attribute__((weak));
 
@@ -550,7 +551,9 @@ static int publish_menu_hand(const pc_hud_fields* f, const pc_hud_classic_cmd* c
 
 static int phase_kind_on(int kind)
 {
-    if ((kind == PC_HUD_TEXT_FRAME || kind == PC_HUD_TEXT_BAND || kind == PC_HUD_BOX_TEXT)
+    if (kind == PC_HUD_TEXT_BAND && pc_dialogue_band_present_on && pc_dialogue_band_present_on())
+        return 0;
+    if ((kind == PC_HUD_TEXT_FRAME || kind == PC_HUD_BOX_TEXT)
         && pc_dialogue_present_on && pc_dialogue_present_on())
         return 0;
     if (kind == PC_HUD_DAMAGE)
@@ -807,6 +810,7 @@ void pc_hud_image(void* record, void* first, void* end)
 }
 
 static int target_motion_index HUD_HOST = -1, target_motion_from_x HUD_HOST;
+static int target_plate HUD_HOST;
 void pc_hud_target_row_motion(int index, int from_x)
 {
     target_motion_index = index;
@@ -837,6 +841,7 @@ void pc_hud_target_row(void* record, void* first, void* end)
     f.x = (float)row->x + 36, f.y = (float)row->y + 4, f.w = 72, f.h = 8; /* (the plate's box) */
     f.anchor = PC_HUD_ANCHOR_CENTRE;
     element_slot = row->slot;
+    target_plate = -1;
     classic_finish(PC_HUD_TARGET_ROW, &f, first, end, &row->slot, 1, 0);
     if (target_motion_index >= 0 && target_motion_index < 24) {
         unsigned style = row->x < 160 ? 1u : 2u;
@@ -844,6 +849,8 @@ void pc_hud_target_row(void* record, void* first, void* end)
             style = (style ^ *p) * 16777619u;
         pc_frame_ui_slide_from(shown_first, shown_end, PC_UI_MOTION_TARGET_ROWS + target_motion_index,
             (int)(style & INT_MAX) | 1, row->x, row->y, target_motion_from_x, row->y, PC_UI_TEXT);
+        if (target_plate >= shown_first && target_plate < shown_end)
+            pc_frame_ui_target_plate(target_plate, row->bank);
     }
 }
 
@@ -2585,6 +2592,13 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
         emit_depth = slot_offset(kind, c->layer) / 4;
         before = pc_frame_count();
         emit_command(c, slot_for(kind, c->layer), kind, shadowed);
+        if (!shadowed && !phase_list && kind == PC_HUD_TARGET_ROW && c->type == PC_HUD_CMD_PLATE) {
+            for (int part = before; part < pc_frame_count(); ++part) {
+                const pc_item* item = pc_frame_item(part);
+                if (item->kind == PC_ITEM_POLY && item->verts == 4 && (item->flags & (PC_ITEM_SHADED | PC_ITEM_TEXTURED)) == PC_ITEM_SHADED)
+                    target_plate = part;
+            }
+        }
         if (!shadowed && kind == PC_HUD_RENAME_GRID) {
             int commands = c->edge == PC_HUD_ANCHOR_LEFT;
             pc_frame_ui_slide(before, pc_frame_count(),

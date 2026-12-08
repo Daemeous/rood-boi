@@ -58,7 +58,8 @@ layout(std140, binding = 0) uniform Draw {
     vec4 detail;
     vec4 detail_distance; // 608
     vec4 gain; // 624: render_gain: the vertex colours' gain (1: none)
-    int composite_mode, blend_pad;
+    int composite_mode;
+    float add_gain;
     float half_alpha, sub_strength;
 } u;
 // Animated materials (render_list_uv_effects), entry 0 none: the UV offset

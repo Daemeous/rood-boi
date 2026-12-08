@@ -14,6 +14,7 @@ extern "C" {
 typedef enum {
     PC_VIEW_BACKGROUND_HELD,
     PC_VIEW_BACKGROUND_SKY,
+    PC_VIEW_BACKGROUND_SIDE_MATTE,
 } pc_view_background;
 
 /* The settings (project_settings.cpp reads and writes them; pc_view_parse / pc_view_text are the key `view_aspect`'s text). */
@@ -32,12 +33,15 @@ void pc_view_area(int width, int height, const int inset[4], int area[4]);
 void pc_view_fit(const int area[4], int narrowing, int integer_scale, int rect[4]);
 /* Centred source UV scale for filling a destination viewport. */
 void pc_view_cover_uv(int width, int height, int narrowing, float uv[2]);
-/* Sharp at any shape (V4): the scale (internal resolution) is chosen from the view's height over the display's (vertical need); a wider
- * picture also needs the view's width over the display's, or its columns are wider than its rows. This returns the height whose vertical
- * need equals the larger of the two, so every caller of the scale rule gets both. pc_view_square 0 gives the height as given (settings key
- * view_square). 4:3 is unchanged: its width need is 7% below its height need. */
+/* The viewport samples a source rectangle. Keep the two axes independent
+ * until the renderer has to choose a uniform scale for its shared target. */
+typedef struct {
+    int view_w, view_h, source_w, source_h;
+    int match_width;
+} pc_view_sampling;
+typedef struct { int output, source; } pc_sampling_axis;
+pc_sampling_axis pc_view_dominant_axis(pc_view_sampling sampling);
 extern int pc_view_square;
-int pc_view_need_h(int view_w, int view_h, int display_w, int display_h);
 /* The game thread's live narrowing (what is set now); the renderer's copies travel in the stream and the present header. */
 int pc_view_n(void);
 /* The squeeze k = 1 - n: 1 at 4:3, 3/4 at 16:9. */

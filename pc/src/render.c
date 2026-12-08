@@ -21,6 +21,7 @@
 #include "render_gl.h"
 #include "draw_items.h"
 #include "render_state.h"
+#include "photo_projection.h"
 #include "room_editor.h"
 #include "occlusion.h" /* fading what hides the characters in play */
 #include "emissive.h"
@@ -617,6 +618,8 @@ typedef struct {
     render_mesh mesh;
     int bias, subdivision_level;
     int actor_bucket_shift;
+    int actor_matrix_first;
+    photo_projection actor_projection;
     int first, bones; /* palette in the list's transforms; the previous one follows when has_previous */
     int has_previous;
     int override;
@@ -634,7 +637,7 @@ typedef struct {
     uint8_t carrier_bone;
     float blend_offset, blend_scale; /* render_instance's (scale 1 when 0) */
     float cut, cut_previous; /* render_instance's dithered share left out */
-    int cut_ghost;
+    int cut_ghost, blend_effect;
 } list_instance;
 typedef struct {
     unsigned group, flags;
@@ -659,6 +662,8 @@ typedef struct {
     int room_candidate_count, room_candidate_capacity;
     shadow_candidate* shadow_candidates;
     int shadow_candidate_count, shadow_candidate_capacity;
+    photo_matrix* actor_matrices;
+    int actor_matrix_count, actor_matrix_capacity;
     render_transform* transforms;
     int transform_count, transform_capacity;
     uint32_t* order; /* PS1 draw order: instance << 16 | polygon */
@@ -706,6 +711,7 @@ uint32_t render_list_begin(const render_camera* camera, const render_rules* rule
     list->room_candidate_count = 0;
     list->shadow_candidate_count = 0;
     list->transform_count = 0;
+    list->actor_matrix_count = 0;
     list->order_used = 0;
     list->translucent_used = 0;
     list->uv_effect_count = 0;
@@ -1135,6 +1141,8 @@ void render_list_add(uint32_t id, const render_instance* instance)
     in->mesh = instance->mesh;
     in->bias = instance->bias;
     in->actor_bucket_shift = 0;
+    in->actor_matrix_first = -1;
+    in->actor_projection = (photo_projection){0};
     in->subdivision_level = instance->subdivision_level;
     in->first = first;
     in->bones = bones;
@@ -1149,6 +1157,7 @@ void render_list_add(uint32_t id, const render_instance* instance)
     in->cut = instance->cut;
     in->cut_previous = instance->cut_previous;
     in->cut_ghost = instance->cut_ghost;
+    in->blend_effect = instance->blend_effect;
     in->blend_scale = instance->blend_scale > 0 ? instance->blend_scale : 1.0f;
     in->carrier_list = 0;
     if (previous && list->rules.objects) {
@@ -1496,6 +1505,24 @@ int render_mesh_bind_triangles(render_mesh mesh, render_posed_triangle* out, int
 {
     return mesh_triangles(mesh, out, max, 1);
 }
+/* A list carries the viewport's horizontal projection at submission. An
+ * interpolated or held camera can replace the lens and pose for the draw. */
+static float viewport_focal_x(const render_camera* viewport, float focal_length)
+{
+    return focal_length * pc_view_k(viewport->widescreen);
+}
+
+/* Both rasterizers and bounds projection use the same lens and target offset. */
+static const render_camera* list_projection(const draw_list* list, const render_target* target, float projection[4])
+{
+    const render_camera* cam = target->camera ? target->camera : &list->camera;
+    projection[0] = viewport_focal_x(&list->camera, cam->h);
+    projection[1] = cam->h;
+    projection[2] = cam->ofx + (float)target->ox;
+    projection[3] = cam->ofy + (float)target->oy;
+    return cam;
+}
+
 /* Where list `id` draws in `target` (native VRAM pixels x, y, w, h within
  * its drawing area; MSAA copies and syncs only that much): each instance's
  * per-bone boxes of its polygons through the palette it is drawn with,
@@ -1507,8 +1534,9 @@ int render_list_screen_bounds(uint32_t id, const render_target* target, int out[
     draw_list* list = find_list(id);
     if (!list)
         return 0;
-    const render_camera* cam = target->camera ? target->camera : &list->camera;
-    float hx = cam->h * pc_view_k(list->camera.widescreen);
+    float projection[4];
+    const render_camera* cam = list_projection(list, target, projection);
+    float hx = projection[0];
     float lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
     static float box[RENDER_MAX_BONES][6];
     render_transform palette[RENDER_MAX_BONES];
@@ -1611,7 +1639,7 @@ static int screen_offset_corner(const render_camera* cam, const double inv[3][3]
     float z = floorf(view[2]);
     if (z < 1.0f || cam->h <= 0)
         return 0;
-    float hx = cam->h * pc_view_k(cam->widescreen);
+    float hx = viewport_focal_x(cam, cam->h);
     float sx = floorf(hx * floorf(view[0]) / z), sy = floorf(cam->h * floorf(view[1]) / z);
     float q[3] = { (sx + dx * k * (hx / cam->h)) * z / hx, (sy + dy * k) * z / cam->h, z };
     for (int a = 0; a < 3; a++) {
@@ -1877,7 +1905,6 @@ void render_vertex_trace_present(unsigned vsync, float t, const uint32_t* ids, i
     memset(&cam, 0, sizeof cam);
     if (!pc_hw_view_camera_now || !pc_hw_view_camera_now(cam.rotation, cam.translation, &cam.h, &cam.ofx, &cam.ofy))
         return;
-    float hx = cam.h; /* (widescreen: the draw's projection[0]) */
     fprintf(vtrace_file, "# camera %u %g %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.5f %.4f %.4f %.4f\n", vsync, t, cam.rotation[0][0], cam.rotation[0][1],
         cam.rotation[0][2], cam.rotation[1][0], cam.rotation[1][1], cam.rotation[1][2], cam.rotation[2][0], cam.rotation[2][1], cam.rotation[2][2],
         cam.translation[0], cam.translation[1], cam.translation[2]);
@@ -1885,8 +1912,7 @@ void render_vertex_trace_present(unsigned vsync, float t, const uint32_t* ids, i
         const draw_list* list = find_list(ids[l]);
         if (!list)
             continue;
-        if (list->camera.widescreen)
-            hx = cam.h * pc_view_k(list->camera.widescreen);
+        const float hx = viewport_focal_x(&list->camera, cam.h);
         for (int i = 0; i < list->count; i++) {
             const list_instance* in = &list->instances[i];
             mesh_slot* slot = lookup(in->mesh);
@@ -2150,7 +2176,7 @@ static const char* geometry_source =
     "uniform ivec4 uv_offset[65];\n" /* animated materials: the UV offset per entry (render_list_uv_effects) */
     "uniform int uv_count;\n" /* entries (0 is none) */
     "uniform mat3 normal_matrix;\n" /* room: inverse transpose of the model-view rotation */
-    "uniform vec4 projection;\n" /* H * (3/4 in widescreen), H, OFX + draw x, OFY + draw y */
+    "uniform vec4 projection;\n" /* horizontal focal length, vertical focal length, target-space centre */
     "uniform vec2 offset;\n" /* OFX, OFY (screen space, for the PS1 area test) */
     "uniform ivec4 rules;\n" /* near bucket, far bucket, LOD bucket, instance bias */
     "uniform ivec2 split;\n" /* subdivision switch, instance subdivision level */
@@ -2965,7 +2991,8 @@ static int layer_slack(const draw_list* list)
  * drawing area, program and the list's uniforms. */
 static const render_camera* begin_draw(const draw_list* list, const render_target* target, GLuint fbo)
 {
-    const render_camera* cam = target->camera ? target->camera : &list->camera;
+    float projection[4];
+    const render_camera* cam = list_projection(list, target, projection);
     int scale = target->scale;
     const int* clip = target->clip;
     gl_BindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -3007,8 +3034,7 @@ static const render_camera* begin_draw(const draw_list* list, const render_targe
     gl_Uniform1i(u_filtering, target->filtering);
     gl_Uniform1ui(u_window, target->window);
     gl_Uniform1i(u_mask_set, target->mask_set);
-    float hx = cam->h * pc_view_k(list->camera.widescreen);
-    gl_Uniform4f(u_projection, hx, cam->h, cam->ofx + (float)target->ox, cam->ofy + (float)target->oy);
+    gl_Uniform4fv(u_projection, 1, projection);
     gl_Uniform2f(u_offset, cam->ofx, cam->ofy);
     gl_Uniform4f(u_tint, (float)list->tint[0], (float)list->tint[1], (float)list->tint[2], (float)list->tint[3]);
     gl_Uniform2f(u_clip_z, 1.0f, 65536.0f);

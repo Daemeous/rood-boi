@@ -27,6 +27,8 @@ extern long pc_screen_owner_completed, pc_screen_owner_cleared;
 
 /* A table's start: nothing is covered. */
 void pc_screen_owner_begin(void);
+/* The producer supplied a backdrop for this area. */
+void pc_screen_owner_declare(const int clip[4]);
 /* An opaque rectangle (x0, y0)-(x1, y1), exclusive ends, in the drawing area clip (x, y, w, h). 1 when, with it, the
  * whole area is covered (once for a table). */
 int pc_screen_owner_cover(const int clip[4], int x0, int y0, int x1, int y1);

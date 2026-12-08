@@ -5,6 +5,7 @@
 #include "game/BATTLE/BATTLE.PRG/ai_state.h"
 #include "draw_items.h"
 #include "scratch.h"
+#include "view.h"
 extern void pc_unimplemented(const char*);
 void vs_core_memoryClearAlignedWords(void* destination, unsigned bytes);
 
@@ -110,6 +111,20 @@ static int place(unsigned* ot, unsigned* cursor, int first)
 {
     cursor_set(pc_frame_place(first, pc_frame_count() - first, ot, cursor));
     return first;
+}
+
+/* Submitted after a plate so its slot draws the matte beneath the plate. */
+void pc_battle_view_matte(unsigned* ot)
+{
+    if (!pc_view_n())
+        return;
+    unsigned* cursor = cursor_get();
+    int first = pc_frame_count();
+    pc_item* it = pc_frame_add(PC_ITEM_BACKGROUND, 0);
+    if (it) {
+        it->verts = PC_VIEW_BACKGROUND_SIDE_MATTE;
+        place(ot, cursor, first);
+    }
 }
 /* A flat triangle or quad (`verts`), `rgb` 0xBBGGRR, corners as x low, y high words. */
 void vs_battle_flatItem(unsigned* ot, int verts, int semi, int rgb, const int* xy)

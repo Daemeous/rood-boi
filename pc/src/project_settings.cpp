@@ -410,7 +410,7 @@ extern "C" int pc_gim_text_fill_force;
 
 const char* const pc_blend_names[PC_BLEND_STYLE_COUNT] = { "classic", "linear", "modern", "opaque", "alpha" };
 static std::mutex blend_mutex;
-static pc_blend_settings blend_settings = { { PC_BLEND_CLASSIC, PC_BLEND_CLASSIC }, 0.5f, 1.0f };
+static pc_blend_settings blend_settings = { { PC_BLEND_CLASSIC, PC_BLEND_CLASSIC }, 0.5f, 1.0f, 1.0f };
 
 pc_blend_settings pc_blend_get(void)
 {
@@ -422,6 +422,72 @@ void pc_blend_set(pc_blend_settings settings)
 {
     const std::lock_guard<std::mutex> lock(blend_mutex);
     blend_settings = settings;
+}
+
+namespace {
+struct BlendOverride {
+    int style = -1;
+    float add_gain = -1.0f, half_alpha = -1.0f, sub_strength = -1.0f;
+};
+
+struct BlendOverrides {
+    BlendOverride effects[PC_BLEND_EFFECT_COUNT];
+
+    BlendOverrides()
+    {
+        const char* path = getenv("ROOD_BLEND_OVERRIDES");
+        FILE* file = fopen(path && *path ? path : "pc/assets/blend/overrides.txt", "r");
+        if (!file)
+            return;
+        const char* const names[] = { "", "save_point" };
+        static_assert(sizeof names / sizeof names[0] == PC_BLEND_EFFECT_COUNT);
+        char line[256];
+        while (fgets(line, sizeof line, file)) {
+            char effect[32], key[32], value[32];
+            if (sscanf(line, "%31s %31s %31s", effect, key, value) != 3 || effect[0] == '#')
+                continue;
+            int id = 1;
+            while (id < PC_BLEND_EFFECT_COUNT && strcmp(effect, names[id]))
+                ++id;
+            if (id == PC_BLEND_EFFECT_COUNT)
+                continue;
+            BlendOverride& entry = effects[id];
+            if (!strcmp(key, "style")) {
+                for (int style = 0; style < PC_BLEND_STYLE_COUNT; ++style)
+                    if (!strcmp(value, pc_blend_names[style]))
+                        entry.style = style;
+                continue;
+            }
+            char* end;
+            const float number = strtof(value, &end);
+            if (end == value || *end || !(number >= 0.0f))
+                continue;
+            if (!strcmp(key, "add_gain") && number <= PC_BLEND_ADD_GAIN_MAX)
+                entry.add_gain = number;
+            else if (!strcmp(key, "half_alpha") && number <= 1.0f)
+                entry.half_alpha = number;
+            else if (!strcmp(key, "sub_strength") && number <= 1.0f)
+                entry.sub_strength = number;
+        }
+        fclose(file);
+    }
+};
+}
+
+void pc_blend_apply_effect(pc_blend_effect effect, int* style, pc_blend_settings* settings)
+{
+    if (*style != PC_BLEND_MODERN || effect <= PC_BLEND_EFFECT_NONE || effect >= PC_BLEND_EFFECT_COUNT)
+        return;
+    static const BlendOverrides overrides;
+    const BlendOverride& entry = overrides.effects[effect];
+    if (entry.style >= 0)
+        *style = entry.style;
+    if (entry.add_gain >= 0.0f)
+        settings->add_gain = entry.add_gain;
+    if (entry.half_alpha >= 0.0f)
+        settings->half_alpha = entry.half_alpha;
+    if (entry.sub_strength >= 0.0f)
+        settings->sub_strength = entry.sub_strength;
 }
 
 namespace {
@@ -820,6 +886,15 @@ int apply_line(const char* line, int* scale, bool now)
             }
         }
         fprintf(stderr, "[settings] %s: unknown value '%s'\n", key, name);
+        return 1;
+    }
+    if (!strcmp(key, "blend_modern_add_gain")) {
+        float value;
+        if (sscanf(rest, "%f", &value) == 1 && value >= 0.0f && value <= PC_BLEND_ADD_GAIN_MAX) {
+            pc_blend_settings settings = pc_blend_get();
+            settings.add_gain = value;
+            pc_blend_set(settings);
+        }
         return 1;
     }
     if (!strcmp(key, "blend_modern_half_alpha") || !strcmp(key, "blend_modern_sub_strength")) {
@@ -1299,6 +1374,7 @@ extern "C" void pc_settings_write(FILE* f)
         fprintf(f, "internal_resolution %d\n", pc_hw_scale_setting);
     const pc_blend_settings blend = pc_blend_get();
     fprintf(f, "blend_style %s\nblend_style_2d %s\n", pc_blend_names[blend.style[0]], pc_blend_names[blend.style[1]]);
+    fprintf(f, "blend_modern_add_gain %g\n", blend.add_gain);
     fprintf(f, "blend_modern_half_alpha %g\nblend_modern_sub_strength %g\n", blend.half_alpha, blend.sub_strength);
     fprintf(f, "aa %s\n", pc_aa_string());
     if (pc_aa_lost_note[0])

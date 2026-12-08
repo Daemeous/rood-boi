@@ -1,6 +1,7 @@
 //! The battle charging skip, game side: the host code of pc/src/charge_skip.inc compiled into
 //! pc/src/game/BATTLE/BATTLE.PRG/146C.c. Its state stays in the unit's file statics (globalised, PORTING.md §6.5).
 const nextRandom15 = @import("common").nextRandom15;
+const seedRandom = @import("common").seedRandom;
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -193,7 +194,7 @@ pub fn battleState(camera: *c_int, actor: *c_int, action: *c_int) callconv(.c) c
 /// orig: pc_charge_skip_reseed (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// The random numbers from `seed`, as _initRand seeds them at boot.
 pub fn reseed(seed: c_uint) callconv(.c) void {
-    c.srand(seed);
+    seedRandom(seed);
     var i: usize = 0;
     while (i < 97) : (i += 1) {
         v.g.randArr().*[i] = nextRandom15();

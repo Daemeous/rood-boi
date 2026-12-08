@@ -200,6 +200,7 @@ typedef struct {
      * polygons' edges and marks the pixels drawn as a ghost (G-buffer). */
     float cut, cut_previous;
     int cut_ghost;
+    int blend_effect; /* pc_blend_effect for native translucent draws (0: global settings) */
 } render_instance;
 /* Start a list for this frame; returns its id (nonzero), 0 when native
  * drawing is unavailable. The camera and rules are copied. */
@@ -216,7 +217,10 @@ void render_list_shadow_candidate(uint32_t list, render_mesh mesh,
 
 void render_list_add(uint32_t list, const render_instance* instance);
 /* Keep the ordering table displacement relative to this actor list's first draw. */
-void render_list_add_actor(uint32_t list, const render_instance* instance, int bucket_shift);
+struct photo_projection;
+struct photo_matrix;
+void render_list_add_actor(uint32_t list, const render_instance* instance, int bucket_shift,
+    const struct photo_projection* projection, const struct photo_matrix* matrices);
 /* Vertex colour adjustment for the whole list (vs_render_tintRoomGeometryPrimitives on the room
  * packets): fade toward each colour's luminance by fade/4096, then add the
  * signed offsets, clamped to 0..255. */

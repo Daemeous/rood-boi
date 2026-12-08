@@ -864,6 +864,7 @@ void blend_panel()
     bool changed = ImGui::Combo("World blending", &settings.style[0], pc_blend_names, PC_BLEND_STYLE_COUNT);
     changed |= ImGui::Combo("2D blending", &settings.style[1], pc_blend_names, PC_BLEND_STYLE_COUNT);
     if (settings.style[0] == PC_BLEND_MODERN || settings.style[1] == PC_BLEND_MODERN) {
+        changed |= ImGui::SliderFloat("Additive gain", &settings.add_gain, 0.0f, PC_BLEND_ADD_GAIN_MAX);
         changed |= ImGui::SliderFloat("Half-blend opacity", &settings.half_alpha, 0.0f, 1.0f);
         changed |= ImGui::SliderFloat("Darkening strength", &settings.sub_strength, 0.0f, 1.0f);
     }

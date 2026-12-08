@@ -22,7 +22,7 @@ layout(push_constant) uniform Push {
     int emissive; // emissive texels: the slot map (binding 3) is read
     int materials; // material response: the slot map's material planes (material.glsl)
     int composite_mode;
-    float half_alpha, sub_strength;
+    float half_alpha, sub_strength, add_gain;
 } pc;
 layout(binding = 0) uniform usampler2D vram;
 #ifdef SURFACE_MS // MSAA (hw_ms.frag): the native surfaces' depth multisampled, sample 0
@@ -183,7 +183,7 @@ void main() {
             coverage = smoothstep(0.0, 8.0, wall - v_z_affine);
         }
         color = vec4(blend_composite(b.rgb, c, pc.composite_mode - 1,
-            vec2(pc.half_alpha, pc.sub_strength), coverage), b.a);
+            vec3(pc.half_alpha, pc.sub_strength, pc.add_gain), coverage), b.a);
     }
     if (pc.pass >= 4) color.a = (text_alpha < 0.0 ? 1.0 : text_alpha) * (pc.pass == 5 ? pc.text_factor : 1.0) * fade;
     // FLAG_COVER (untextured 2D shapes, gpu_hw.c BLEND_COVER): U is the coverage.

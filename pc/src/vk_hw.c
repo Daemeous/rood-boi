@@ -81,7 +81,7 @@ typedef struct {
     int emissive; /* emissive texels: the slot map (binding 3) is read */
     int materials; /* material response (material.glsl) */
     int composite_mode; /* 0: fixed function, 1..4: shader blend */
-    float half_alpha, sub_strength;
+    float half_alpha, sub_strength, add_gain;
 } draw_push;
 typedef struct {
     int rect[4];
@@ -773,6 +773,7 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_blend[centre][pipeline] : packet->blend[pipeline]);
         push.pass = 2;
         push.composite_mode = composite ? mode + 1 : 0;
+        push.add_gain = style == PC_BLEND_MODERN ? settings.add_gain : 1.0f;
         push.half_alpha = style == PC_BLEND_MODERN ? settings.half_alpha : 0.5f;
         push.sub_strength = style == PC_BLEND_MODERN ? settings.sub_strength : -1.0f;
         vkCmdPushConstants(cmd, draw_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push,

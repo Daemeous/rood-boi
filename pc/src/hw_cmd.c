@@ -57,6 +57,7 @@ extern void pc_emissive_note_instance(uint32_t, const void*, int, int, unsigned,
 extern void pc_emissive_mesh_gone(uint32_t);
 extern void pc_emissive_room_mesh(uint32_t, unsigned, unsigned, unsigned);
 extern void pc_emissive_frame_room(int valid, int zone, int room);
+extern void pc_hw_frame_background(pc_view_background, const int[4]);
 extern void pc_hw_fill(int, int, int, int, int, int, int, const uint16_t*, uint64_t);
 extern void pc_hw_upload(int, int, int, int, const uint16_t*);
 extern void pc_hw_copy(int, int, int, int, int, int, int, int);
@@ -393,7 +394,9 @@ void pc_hwc_rect(int x, int y, int w, int h, int u, int v, unsigned color, unsig
 {
     if (code & 4 && &pc_vram_census_sample)
         pc_vram_census_sample(tpage, clut, u, v, u + w - 1, v + h - 1);
-    rect_record r = { x, y, w, h, u, v, color, code, tpage, clut, window, { 0, 0, 0, 0 }, mask_set, mask_check, pc_gpu_command, pc_gpu_immediate, 0, 0, 0, { 0, 0, 0, 0 } };
+    rect_record r = { .x = x, .y = y, .w = w, .h = h, .u = u, .v = v, .color = color,
+        .code = code, .tpage = tpage, .clut = clut, .window = window, .mask_set = mask_set,
+        .mask_check = mask_check, .command = pc_gpu_command, .immediate = pc_gpu_immediate };
     {   /* what it draws is the target's alone: the area is stale in the game's VRAM (the decision a triangle of it would get) */
         pc_hw_tri_decision d;
         const int uv[6] = { u, v, u + w, v, u, v + h };
@@ -1114,8 +1117,7 @@ static void apply_batch(batch* b)
         case C_FRAME_BACKGROUND: {
             int v[5];
             memcpy(v, r, sizeof v);
-            if (v[0] == PC_VIEW_BACKGROUND_SKY)
-                pc_hw_fill(v[1], v[2], v[3], v[4], 0, 0, 0, NULL, 0); /* order 0: the background clear precedes every 2D record */
+            pc_hw_frame_background((pc_view_background)v[0], v + 1);
             at += 1 + (int)sizeof v;
             break;
         }

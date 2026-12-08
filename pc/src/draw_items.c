@@ -474,6 +474,21 @@ void pc_frame_text_opacity(int first, int end, int box, int opacity, int opening
         .interpolate = !pc_present_text_on || pc_present_text_on(), .opening = opening != 0,
         .opacity = opacity, .style = 1 });
 }
+/* The target row shares one translation across its name, shadow and plate.
+ * Only the plate's gradient interpolates its colours. */
+void pc_frame_ui_target_plate(int item, int bank)
+{
+    if (item < 0 || item >= pc_item_frame.count || !slide_item[item].index)
+        return;
+    const pc_item* plate = &pc_item_frame.item[item];
+    pc_ui_slide_sample* sample = &slide_item[item];
+    for (int side = 0; side < 2; ++side) {
+        const unsigned char* rgb = plate->rgb[side];
+        sample->plate_bgr[side] = rgb[0] | (unsigned)rgb[1] << 8 | (unsigned)rgb[2] << 16;
+    }
+    sample->plate_bank = bank + 1;
+}
+
 static pc_sphere_state sphere_now; /* the targeting sphere's shapes of this game frame (pc_sphere_begin) */
 unsigned pc_frame_serial(void) { return frame_serial; }
 /* The game's state was put back (a save state loaded, a rewind, an engine reload resumed): what the presenters kept from the game frame before is another
@@ -874,13 +889,17 @@ extern int pc_ui_bubbles __attribute__((weak));
 extern int pc_classic_capturing(void) __attribute__((weak));
 extern int pc_classic_parity_on(void) __attribute__((weak));
 
-int pc_dialogue_present_on(void)
+int pc_dialogue_band_present_on(void)
 {
     return &pc_hw_active && pc_hw_active && (!&pc_ui_menus || !pc_ui_menus)
-        && (!&pc_ui_bubbles || !pc_ui_bubbles)
         && pc_present_text_on && pc_present_text_on()
         && (!pc_classic_capturing || !pc_classic_capturing())
         && (!pc_classic_parity_on || !pc_classic_parity_on());
+}
+
+int pc_dialogue_present_on(void)
+{
+    return pc_dialogue_band_present_on() && (!&pc_ui_bubbles || !pc_ui_bubbles);
 }
 
 static struct {
@@ -902,7 +921,7 @@ static pc_ui_record dialogue_sample(int kind, int box)
 
 void pc_dialogue_box(int box, int state, unsigned identity, int x, int y, int center_x, int center_y, int scale)
 {
-    if (!pc_dialogue_present_on())
+    if (!pc_dialogue_band_present_on())
         return;
     if (dialogue_box[box].serial != frame_serial - 1 || !dialogue_box[box].state
         || (state > 0 && state < dialogue_box[box].state)
@@ -922,7 +941,8 @@ static int dialogue_arrow = -1;
 
 void pc_dialogue_text_begin(int box, int fixed, int anchor)
 {
-    if (!pc_dialogue_present_on())
+    const int band = (dialogue_box[box].identity & 7u) == 4;
+    if (band ? !pc_dialogue_band_present_on() : !pc_dialogue_present_on())
         return;
     dialogue_text = dialogue_sample(PC_UI_DIALOGUE_TEXT, box);
     dialogue_text.dialogue.text.fixed = fixed;
@@ -988,7 +1008,7 @@ void pc_dialogue_frame(int box, const unsigned char* art, int size, int tail, in
 
 void pc_dialogue_band(int box, int top, int edge, int lines, int wh, int uv, int left, int first)
 {
-    if (!pc_dialogue_present_on() || !dialogue_box[box].state)
+    if (!pc_dialogue_band_present_on() || !dialogue_box[box].state)
         return;
     pc_ui_record record = dialogue_sample(PC_UI_DIALOGUE_BAND, box);
     record.dialogue.band.top = top, record.dialogue.band.edge = edge, record.dialogue.band.lines = lines;
@@ -1536,13 +1556,26 @@ int pc_frame_command_item(const void* command)
  * (the fewest items) winning, as the smallest range of packets did. They used to be ranges of the item arena's addresses in
  * the hardware path's tables, which outlived the frame whose items they named. */
 extern int pc_hw_item_anchor(int anchor) __attribute__((weak));
-void pc_frame_anchor(int first, int end, int anchor)
+static int layer_placement(int layer)
 {
-    if (end <= first) /* (an empty range records nothing: not even what a muted one reports) */
-        return;
-    int a = pc_hw_item_anchor ? pc_hw_item_anchor(anchor) : -1;
-    if (a < 0)
-        return;
+    switch (layer) {
+    case PC_LAYER_COVER_IMAGE: return PC_ANCHOR_FILL;
+    case PC_LAYER_WORLD: return PC_ANCHOR_SCENE;
+    case PC_LAYER_VIEW_PIXELS: return PC_ANCHOR_COVER;
+    default: return 0;
+    }
+}
+
+extern int pc_hw_layout_enabled(void) __attribute__((weak));
+extern int pc_hw_scene_enabled(void) __attribute__((weak));
+int pc_frame_wipe_span(int edges[2])
+{
+    pc_view_world_span_now(edges);
+    return edges[0] != 0 && pc_hw_scene_enabled && pc_hw_scene_enabled() && pc_hw_layout_enabled && pc_hw_layout_enabled();
+}
+
+static void place_items(int first, int end, int a)
+{
     /* PC_ANCHOR_SLIDE (7, widescreen.h) is the weakest kind: the screen a slide belongs to is anchored as one, after the pieces that
      * name their own place (a range at a screen edge, a picture): those keep theirs, whichever range is the smaller. */
     const int slide = 7;
@@ -1555,6 +1588,23 @@ void pc_frame_anchor(int first, int end, int anchor)
             it->anchor_span = end - first;
         }
     }
+}
+
+void pc_frame_view_layer(int first, pc_view_layer layer)
+{
+    int end = pc_item_frame.count;
+    int placement = layer_placement(layer);
+    if (end > first && placement && pc_hw_item_anchor && pc_hw_item_anchor(placement) >= 0)
+        place_items(first, end, layer);
+}
+
+void pc_frame_anchor(int first, int end, int anchor)
+{
+    if (end <= first) /* an empty range records nothing, including in a muted run */
+        return;
+    int a = pc_hw_item_anchor ? pc_hw_item_anchor(anchor) : -1;
+    if (a >= 0)
+        place_items(first, end, a);
 }
 
 /* Items [first, end) drawn at `opacity` (16.16: 0x10000 opaque), as the packets of a range were (the last range to name an item wins). */
@@ -1873,12 +1923,21 @@ void pc_frame_immediate(int first)
  * (a textured polygon sets its page itself, as it did). */
 /* One item lowered at `at` of the arena and drawn; `mode` and `window` are the draw mode and texture window the GPU is in. */
 static int ui_published_item = -1;
+extern void pc_draw_area_background(pc_view_background background) __attribute__((weak));
 static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* window_in, int index, int element)
 {
+    if (it->kind == PC_ITEM_BACKGROUND) {
+        if (pc_draw_area_background)
+            pc_draw_area_background(it->verts);
+        return;
+    }
     int mode = *mode_in;
     unsigned window = *window_in;
     int textured_poly = it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED);
     pc_frame_drawing_anchor = it->flags & PC_ITEM_ANCHORED ? it->anchor : -1;
+    int layer = layer_placement(pc_frame_drawing_anchor);
+    if (layer)
+        pc_frame_drawing_anchor = layer & 0xf;
     pc_frame_drawing_opacity = it->flags & PC_ITEM_OPACITY ? it->opacity : -1;
     pc_frame_drawing_screen = it->kind == PC_ITEM_SCREEN;
     if (it->flags & PC_ITEM_FADE)
@@ -1943,15 +2002,12 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
 }
 
 /* Convert a native layer's coordinate space to the rasterizer's placement. */
-typedef enum { VIEW_OVERLAY_WORLD, VIEW_OVERLAY_SCREEN } view_overlay_space;
-
-static void place_view_overlay(pc_item* item, view_overlay_space placement)
+static void place_view_overlay(pc_item* item, pc_view_layer layer)
 {
-    int space = placement == VIEW_OVERLAY_SCREEN ? PC_ANCHOR_COVER : PC_ANCHOR_SCENE;
-    int anchor = pc_hw_item_anchor ? pc_hw_item_anchor(space) : -1;
+    int anchor = pc_hw_item_anchor ? pc_hw_item_anchor(layer_placement(layer)) : -1;
     if (anchor >= 0) {
         item->flags |= PC_ITEM_ANCHORED;
-        item->anchor = (unsigned char)anchor;
+        item->anchor = (unsigned char)layer;
     }
 }
 

@@ -328,7 +328,7 @@ void main() {
             coverage = smoothstep(0.0, 8.0, wall - v_z);
         }
         color = vec4(blend_composite(b.rgb, c, u.composite_mode - 1,
-            vec2(u.half_alpha, u.sub_strength), coverage), b.a);
+            vec3(u.half_alpha, u.sub_strength, u.add_gain), coverage), b.a);
     }
     normal_out = vec4(normalize(v_normal) * 0.5 + 0.5, ghost ? 0.55 : u.surface);
     albedo_out = vec4(albedo, 1.0);

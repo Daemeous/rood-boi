@@ -1016,17 +1016,6 @@ M.draw.text_band = function(e, d)
   d.band(e.box, band)
 end
 
--- The band one game frame on: the rows it has grown (edge) a straight line between the two game frames'; which edge, the lines, the icon and
--- whether it has settled (it opens its icon at the game frame it settles in) are the earlier game frame's until the next one.
-local at_band = {}
-M.at.text_band = function(a, b, t)
-  if a.box ~= b.box or a.top ~= b.top or a.edge == b.edge then return nil end
-  local e = at_band
-  e.box, e.top, e.lines, e.settled, e.icon = a.box, a.top, a.lines, a.settled, a.icon
-  e.edge = a.edge + (b.edge - a.edge) * t -- (a fraction of a row: the feather's edge is drawn there)
-  return e
-end
-
 -- box_text: e.glyphs, 6 integers a glyph (code, font table, style, x, y, brightness) in the order the printer set
 -- them; each links at the head of the box's entry, so the commands go last glyph first.
 M.draw.box_text = function(e, d)
@@ -1055,7 +1044,7 @@ end
 M.draw.target_row = function(e, d)
   local r = look.target_row
   local p, n, plate, sh = r.place, r.name, r.plate, r.shadow
-  local step, bank = e.fade_step or (e.selected and plate.steps or e.fade), e.bank * plate.steps
+  local step, bank = (e.selected and plate.steps or e.fade), e.bank * plate.steps
   if bank > plate.steps or step < 0 or step > plate.steps then return end
   local near = lerp(r.near[1], r.near[2], plate.brightness, bank)
   local far = lerp(r.far[1], r.far[2], plate.brightness, bank)
@@ -1067,18 +1056,6 @@ M.draw.target_row = function(e, d)
   if p.anchor == "edges" then d.anchor(widescreen() and (left and "left" or "right") or "game") else d.anchor(anch(p.anchor)) end
   d.plate(x, y, plate.w, plate.h, left_c, right_c, x + sh.dx - wider, y + sh.dy, plate.w + wider, plate.h)
   d.text_raw(e.text, x + (left and n.left or n.right), y + n.dy, e.selected and n.selected or n.colour)
-end
-
-local at_target_row = {}
-M.at.target_row = function(a, b, t)
-  if a.text ~= b.text or a.bank ~= b.bank or a.call_x ~= b.call_x or a.call_y ~= b.call_y then return nil end
-  local steps = look.target_row.plate.steps
-  local previous, current = a.selected and steps or a.fade, b.selected and steps or b.fade
-  if previous == current then return nil end
-  at_target_row.call_x, at_target_row.call_y = b.call_x, b.call_y
-  at_target_row.bank, at_target_row.text, at_target_row.selected = b.bank, b.text, b.selected
-  at_target_row.fade_step = previous + (current - previous) * t
-  return at_target_row
 end
 
 -- target_line: func_800C1DC4's leader lines for the selected row. Each links at the head of vs_scratch.unk8: the

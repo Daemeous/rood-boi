@@ -192,6 +192,12 @@ extern "C" void vs_gte_op0(unsigned r11, unsigned r22, unsigned r33, unsigned ir
         mac[i] = (int)regs.CP2D.p[25 + i].d;
 }
 
+extern "C" void vs_gte_set_projection_origin(int x, int y)
+{
+    frame_screen.ofx = (int)((unsigned)x << 16);
+    frame_screen.ofy = (int)((unsigned)y << 16);
+}
+
 extern "C" void vs_gte_set_projection_distance(int distance)
 {
     frame_screen.h = (short)distance;

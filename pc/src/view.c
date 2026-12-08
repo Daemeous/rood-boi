@@ -106,12 +106,15 @@ void pc_view_cover_uv(int width, int height, int narrowing, float uv[2])
 }
 
 int pc_view_square = 1;
-int pc_view_need_h(int view_w, int view_h, int display_w, int display_h)
+pc_sampling_axis pc_view_dominant_axis(pc_view_sampling sampling)
 {
-    if (!pc_view_square || view_w <= 0 || view_h <= 0 || display_w <= 0 || display_h <= 0)
-        return view_h;
-    long long wide = ((long long)view_w * display_h + display_w - 1) / display_w; /* the height whose need per display row is the width's per display column */
-    return wide > view_h ? (int)wide : view_h;
+    const pc_sampling_axis vertical = { sampling.view_h, sampling.source_h };
+    const pc_sampling_axis horizontal = { sampling.view_w, sampling.source_w };
+    if (sampling.match_width && horizontal.output > 0 && horizontal.source > 0
+        && vertical.output > 0 && vertical.source > 0
+        && (long long)horizontal.output * vertical.source > (long long)vertical.output * horizontal.source)
+        return horizontal;
+    return vertical;
 }
 int pc_view_margin_now(void) { return pc_view_margin(pc_view_n()); }
 void pc_view_world_span_now(int x[2]) { pc_view_world_span(pc_view_n(), x); }

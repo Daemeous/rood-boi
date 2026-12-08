@@ -473,7 +473,7 @@ pub fn battleExec() callconv(.c) void {
                         c.vs_field_drawRoomBackground(null);
                         c.vs_field_drawRoomScene();
                         c.vs_field_advanceRoomAnimationClock();
-                        c.SetGeomOffset(160, 112);
+                        common.gte.setProjectionOrigin(160, 112);
                         if (v.g.vs_field_isFieldRenderingEnabled().* != 0) {
                             c.vs_actors_updateAndDrawRoomModels(psx.cptr(c.MATRIX, &v.g.vs_view().viewMatrix));
                             _ = c.vs_battle_processObjectDataQueue();

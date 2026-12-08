@@ -34,7 +34,7 @@ extern fn vs_gte_run4(view: *const View, v: *const [4][3]i16, caller: ?*const an
 extern fn vs_gte_nclip(sxy0: c_uint, sxy1: c_uint, sxy2: c_uint) callconv(.c) c_int;
 extern fn vs_gte_avsz3(zsf3: c_int, sz1: c_uint, sz2: c_uint, sz3: c_uint) callconv(.c) c_uint;
 extern fn vs_gte_op0(r11: c_uint, r22: c_uint, r33: c_uint, ir1: c_uint, ir2: c_uint, ir3: c_uint, mac: *[3]c_int) callconv(.c) void;
-extern fn SetGeomOffset(ofx: c_int, ofy: c_int) callconv(.c) void;
+extern fn vs_gte_set_projection_origin(x: c_int, y: c_int) callconv(.c) void;
 extern fn vs_gte_light_transform(llm: *const [5]c_uint, bk: *const [3]c_uint, v: *const [3]i16, ir: *[3]i16) callconv(.c) void;
 extern fn vs_gte_ctx_init(ctx: *Ctx) callconv(.c) void;
 extern fn vs_gte_mtc2(ctx: *Ctx, reg: c_int, value: c_uint) callconv(.c) void;
@@ -60,6 +60,9 @@ pub fn lastProjection() [2]f32 {
 
 /// Update the camera's projection distance in the screen record.
 pub const setProjectionDistance = vs_gte_set_projection_distance;
+
+/// Update the camera's projection origin in whole pixels.
+pub const setProjectionOrigin = vs_gte_set_projection_origin;
 
 /// Build an XYZ rotation from the three angles, leaving translation alone.
 pub fn rotationXYZ(angles: anytype, matrix: anytype) void {
@@ -185,11 +188,6 @@ pub const Ctx = extern struct {
         vs_gte_cop2(ctx, op);
     }
 };
-
-/// SetGeomOffset: the screen offset in pixels (the registers and the screen record).
-pub fn setGeomOffset(ofx: c_int, ofy: c_int) void {
-    SetGeomOffset(ofx, ofy);
-}
 
 /// MVMVA through the light matrix with the background colour as the translation (the raw CTC2 register values: the matrix's
 /// five words, the colour's three); IR1-3 of the vector.

@@ -4,6 +4,7 @@
 
 #include "psx/libgte.h"
 #include "psx/gtereg.h"
+#include "../../../../src/view.h"
 
 #include <math.h>
 #include <string.h>
@@ -18,8 +19,6 @@ GTE_THREAD GTERegisters* gte_cur = 0;
  * renderer then tells GTE-projected (3D) vertices from 2D ones by looking
  * their screen positions up in this short-lived log. */
 extern "C" {
-/* The viewport record's narrowing, in millionths (pc/src/view.h): 0 is 4:3, 250000 is 16:9 (X squeezed to 3/4). */
-int pc_view_n(void);
 /* Set while the game projects a point it places 2D at (labels and icons over
  * characters, pc/src/widescreen.h): those projections are not narrowed (the
  * renderer compresses that 2D like the rest). ROOD_WIDESCREEN_LAYOUT=0
@@ -30,18 +29,14 @@ static int rood_narrow(void)
 {
 	return pc_view_n() && !(pc_gte_anchored > 0 && (!&pc_widescreen_layout || pc_widescreen_layout != 0));
 }
-/* The screen's centre in GTE X (pc_display_env: half the display width).
- * Narrowing is about it, not about OFX: a projection centred elsewhere (the
- * menus draw Ashley left of the middle) keeps its place in the 4:3 layout,
- * where the 2D compressed about the same centre expects it, and the view
- * widens evenly on both sides. ROOD_WIDESCREEN_LAYOUT=0: about OFX (as
- * before). */
-int pc_gte_centre = 160;
+/* The viewport widens about the centre of the game's projection space.
+ * OFX can lie elsewhere (for example, a menu draws Ashley left of centre).
+ * The legacy layout toggle makes OFX the pivot instead. */
 static long long rood_centre16(void)
 {
 	if (&pc_widescreen_layout && pc_widescreen_layout == 0)
 		return (long long)C2_OFX;
-	return (long long)pc_gte_centre << 16;
+	return (long long)(PC_VIEW_BASE_W / 2) << 16;
 }
 /* OFX as a renderer projecting with H * 3/4 sees it in widescreen: centre +
  * (OFX - centre) * 3/4, so sx = OFX' + 3/4 H x / z narrows about the centre

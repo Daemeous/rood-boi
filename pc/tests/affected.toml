@@ -217,7 +217,7 @@ paths = ["pc/src/gpu_hw.c", "pc/src/blend_style.h", "pc/src/render.*", "pc/src/r
          "pc/src/vk_core.*", "pc/src/vk_hw.*", "pc/src/vk_hooks.h", "pc/src/vk_present.c", "pc/src/vk_render.inc",
          "pc/src/vk_overlay.cpp", "pc/src/materials.*", "pc/src/render_state.*", "pc/shaders/vulkan/vram_from_target.comp",
          "pc/shaders/vulkan/hw*", "pc/shaders/vulkan/native*", "pc/shaders/vulkan/blend_style.glsl",
-         "pc/shaders/vulkan/vram.glsl",
+         "pc/shaders/vulkan/vram.glsl", "pc/assets/blend/overrides.txt",
          "pc/shaders/vulkan/upload.*", "pc/shaders/vulkan/present_vram.frag", "pc/shaders/vulkan/fullscreen.vert",
          "pc/shaders/vulkan/scaled.frag", "pc/shaders/vulkan/downsample.*", "pc/shaders/vulkan/brightness.*",
          "pc/src/tex_provider.*", "pc/src/hw_calls.c", "pc/third_party/glslang/*"]

@@ -23,10 +23,9 @@ fn wipeSegment(ot: [*c]c_uint, a: c_int, b: c_int, y: c_int, tile: c_int, tpage:
 /// (above) with each line's width, from the side unk3 names; the full image at 4096 (vs_render_drawGimTiles).
 /// The reveal follows the viewport edges, with ground colour outside the image tiles.
 pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint) callconv(.c) void {
-    const Recorded = *const fn (c_int) callconv(.c) c_int;
+    const Span = *const fn (*[2]c_int) callconv(.c) c_int;
     const Count = *const fn () callconv(.c) c_int;
-    const Anchor = *const fn (c_int, c_int, c_int) callconv(.c) void;
-    const scene_space = 0x14;
+    const Layer = *const fn (c_int, c_int) callconv(.c) void;
     const image = image_arg.?;
     var left: [240]i16 = undefined;
     var right: [240]i16 = undefined;
@@ -87,9 +86,8 @@ pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]
         if (psx.weak(Words, "pc_gim_text_words")) |words| words(image, 5, 16, 4096, 0, 0, 0x80, ot, &left, &right);
         if (psx.weak(Boxes, "pc_gim_text_boxes")) |get| box_count = @intCast(@max(get(&boxes), 0));
     }
-    const edges = psx.worldViewSpan();
-    const recorded = psx.weak(Recorded, "pc_hw_anchor_recorded");
-    const spread = edges[0] != 0 and recorded != null and recorded.?(scene_space) != 0;
+    var edges: [2]c_int = undefined;
+    const spread = psx.weak(Span, "pc_frame_wipe_span").?(&edges) != 0;
     if (spread) {
         const width = edges[1] - edges[0];
         for (&left, &right) |*l, *r| {
@@ -180,6 +178,6 @@ pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]
         }
     }
     if (spread) {
-        psx.weak(Anchor, "pc_frame_anchor").?(wipe_start, count(), scene_space);
+        psx.weak(Layer, "pc_frame_view_layer").?(wipe_start, c.PC_LAYER_WORLD);
     }
 }

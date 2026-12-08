@@ -219,7 +219,8 @@ typedef struct {
     float detail[4]; /* material detail (material_detail.h pc_material_detail_uniforms): x 1 the detail planes are read, y z the fade, 0 */
     float detail_distance[4]; /* near, far */
     float gain[4]; /* render_gain: the vertex colours' gain */
-    int composite_mode, blend_pad;
+    int composite_mode;
+    float add_gain;
     float half_alpha, sub_strength;
 } native_ubo;
 _Static_assert(offsetof(native_ubo, projection) == 48 && offsetof(native_ubo, rules) == 96
@@ -478,7 +479,6 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
 /* The uniforms shared by list and translucent draws (as begin_draw). */
 static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* list, const render_target* target)
 {
-    const render_camera* cam = target->camera ? target->camera : &list->camera;
     memset(s, 0, sizeof *s);
     s->ubo_alignment = vk.properties.limits.minUniformBufferOffsetAlignment;
     s->ssbo_alignment = vk.properties.limits.minStorageBufferOffsetAlignment;
@@ -491,9 +491,7 @@ static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* lis
     u->relief_fade[0] = pc_relief_aniso < 0 ? 0 : pc_relief_aniso, u->relief_fade[1] = pc_relief_footprint < 0 ? 0 : pc_relief_footprint;
     u->window = target->window;
     u->mask_set = target->mask_set;
-    float hx = cam->h * pc_view_k(list->camera.widescreen);
-    u->projection[0] = hx, u->projection[1] = cam->h;
-    u->projection[2] = cam->ofx + (float)target->ox, u->projection[3] = cam->ofy + (float)target->oy;
+    const render_camera* cam = list_projection(list, target, u->projection);
     for (int a = 0; a < 3; a++) {
         for (int b = 0; b < 3; b++)
             u->cam_rows[a][b] = pc_vertex_snap ? (float)(a == b) : cam->rotation[a][b];
@@ -829,12 +827,10 @@ static int vk_draw_translucent(uint32_t id, int first, int count, const render_t
     if (vk_hw_token_samples(target->fbo) > 1)
         s.surface_before = s.room_key = s.room_only = vk_hw.ms_room.view; /* unused, but of the multisampled kind */
     const pc_blend_settings settings = pc_blend_get();
-    int style = settings.style[0];
-    if ((style == PC_BLEND_LINEAR || style == PC_BLEND_MODERN) && !vk_hw_prepare_blend_background(target->fbo))
-        style = PC_BLEND_CLASSIC;
-    int composite = style == PC_BLEND_LINEAR || style == PC_BLEND_MODERN;
-    s.ubo.half_alpha = style == PC_BLEND_MODERN ? settings.half_alpha : 0.5f;
-    s.ubo.sub_strength = style == PC_BLEND_MODERN ? settings.sub_strength : -1.0f;
+    int world_style = settings.style[0];
+    if ((world_style == PC_BLEND_LINEAR || world_style == PC_BLEND_MODERN)
+        && !vk_hw_prepare_blend_background(target->fbo))
+        world_style = PC_BLEND_CLASSIC;
     vk_begin_rendering(a);
     if (!vk_hw_viewport_scissor(target->clip))
         return 0;
@@ -873,6 +869,13 @@ static int vk_draw_translucent(uint32_t id, int first, int count, const render_t
             ++k;
             continue;
         }
+        int style = world_style;
+        pc_blend_settings material = settings;
+        pc_blend_apply_effect(in->blend_effect, &style, &material);
+        int composite = style == PC_BLEND_LINEAR || style == PC_BLEND_MODERN;
+        s.ubo.add_gain = style == PC_BLEND_MODERN ? material.add_gain : 1.0f;
+        s.ubo.half_alpha = style == PC_BLEND_MODERN ? material.half_alpha : 0.5f;
+        s.ubo.sub_strength = style == PC_BLEND_MODERN ? material.sub_strength : -1.0f;
         s.ubo.forced[0] = (flags[k] & RENDER_TRANSLUCENT_DECIDED) != 0;
         s.ubo.forced[1] = (flags[k] & RENDER_TRANSLUCENT_HALVE) != 0;
         /* Opaque texels (no STP bit) as opaque surfaces... */

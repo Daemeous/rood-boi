@@ -26,7 +26,7 @@ extern void pc_hw_photo_drop_now(void);
 extern int pc_hw_photo_mark_now(void);
 extern int pc_hw_photo_restore_now(void);
 extern void pc_hw_forget_timeline_now(void);
-extern void pc_hw_supersample_now(int, int);
+extern void pc_hw_supersample_now(pc_view_sampling);
 extern void pc_hw_detail_view_now(int);
 extern int pc_hw_present_world_now(void);
 extern int pc_hw_present_menu_model_now(void);
@@ -177,11 +177,10 @@ void pc_hw_detail_view(int on)
     int_args a = { on, 0 };
     call(detail_view_call, &a);
 }
-static void supersample_call(void* p) { int* v = p; pc_hw_supersample_now(v[0], v[1]); }
-void pc_hw_supersample(int view_h, int display_h)
+static void supersample_call(void* p) { pc_hw_supersample_now(*(const pc_view_sampling*)p); }
+void pc_hw_supersample(pc_view_sampling sampling)
 {
-    int v[2] = { view_h, display_h };
-    call(supersample_call, v);
+    call(supersample_call, &sampling);
 }
 
 /* Game-side readers share a packed texture snapshot until the caller posts more work.

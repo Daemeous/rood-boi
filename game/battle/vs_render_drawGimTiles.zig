@@ -6,9 +6,10 @@ const c = @import("c_5BF94");
 const sprite_item = common.sprite_item;
 
 /// orig: vs_render_drawGimTiles (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// The image's tile grid at its position and scale (sprites at 4096, else textured quads), its ground colour around and under empty tiles; ROOD_PC: a full-screen image is anchored as the scene (pc_hw_anchor_packets).
+/// Draws the tile grid and its ground colour. Full-frame plates cover the viewport at their source proportions.
 pub fn vs_render_drawGimTiles(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint) callconv(.c) void {
-    const Anchor = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(.c) void;
+    const Count = *const fn () callconv(.c) c_int;
+    const Layer = *const fn (c_int, c_int) callconv(.c) void;
     const image = image_arg.?;
     var alpha: c_int = image.unk3;
     var semi: bool = undefined;
@@ -17,9 +18,7 @@ pub fn vs_render_drawGimTiles(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint)
     const scale: c_int = image.unkC & 0x3FFF;
     const columns: c_int = @as(*const [2]u8, @ptrCast(&image.unk4))[0];
     const rows: c_int = @as(*const [2]u8, @ptrCast(&image.unk4))[1];
-    const scratch = v.g.vs_scratch();
-    // ROOD_PC: the anchor's start.
-    const image_start = psx.get(scratch.unk0);
+    const image_start = psx.weak(Count, "pc_frame_count").?();
     var j: c_int = @as(c_int, image.unk8) + 160;
     const origin_x: c_int = j - 160;
     // The columns' x and the rows' y (the pad's top 0x400 held them; a count is a byte, so 256 entries each).
@@ -198,15 +197,20 @@ pub fn vs_render_drawGimTiles(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint)
             }
         }
     }
-    // ROOD_PC: a full-screen image is the scene (5BF94.c).
+    // A solid plate covering the source frame fills the view without distorting it.
     var full = columns * rows > 0;
     i = 0;
     while (full and i < columns * rows) : (i += 1) {
         full = tiles[@intCast(i)] != 0;
     }
-    if (psx.weak(Anchor, "pc_hw_anchor_packets")) |anchor| {
-        if (full and column_x[0] <= 0 and column_x[@intCast(columns)] >= 320 and row_y[0] <= 0 and row_y[@intCast(rows)] >= 224) {
-            anchor(image_start, psx.get(scratch.unk0), 0x13);
-        }
+    if (full and column_x[0] <= 0 and column_x[@intCast(columns)] >= 320 and row_y[0] <= 0 and row_y[@intCast(rows)] >= 224) {
+        psx.weak(Layer, "pc_frame_view_layer").?(image_start, c.PC_LAYER_COVER_IMAGE);
+    }
+    // GAMEOVER.GIM owns the picture at full opacity. Its artwork stays
+    // centred and its backing extends to the edges of the viewport.
+    const game_over_plate = 9; // _gimFiles in gimLbas.c
+    if (image.id == game_over_plate and alpha == 0x80 and scale == 4096) {
+        const Matte = *const fn ([*c]c_uint) callconv(.c) void;
+        if (psx.weak(Matte, "pc_battle_view_matte")) |matte| matte(ot);
     }
 }

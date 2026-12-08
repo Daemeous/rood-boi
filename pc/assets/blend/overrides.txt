@@ -1,0 +1,2 @@
+# Modern world overrides: effect property value. Missing properties use the global settings.
+save_point add_gain 3.75

@@ -4,7 +4,7 @@
  * developer overlay) drawn into a window-sized image, then copied to the
  * swapchain. Settings are gl_present.c's (pc_ph()->gl_filter, pc_post_*, ...). */
 #define _POSIX_C_SOURCE 200809L
-#include "view.h"
+#include "hw_calls.h"
 #include "vk_hw.h"
 #include "frame_cost.h" /* ROOD_PERF: acquire, present and swapchain timings */
 #include "present_header.h" /* the game-owned values the presenter reads (T1 R4a) */
@@ -53,7 +53,6 @@ static void apply_present_fade(pc_post_frame* f)
 }
 extern void pc_hw_present_done(void);
 extern void pc_hw_set_display(int x, int y, int w, int h);
-extern void pc_hw_supersample(int view_h, int display_h);
 extern void pc_hw_present_origin(int* x, int* y);
 extern void pc_overlay_init(SDL_Window*, void*);
 extern void pc_settings_env_override(const char* key) __attribute__((weak)); /* project_settings.cpp */
@@ -1110,7 +1109,7 @@ void pc_vk_present(int x, int y, int w, int h)
     if (pc_hw_active && w > 0 && h > 0) { /* supersampling: the internal resolution the view needs */
         int view_w, view_h;
         update_view(view_mode, view_n, &view_w, &view_h);
-        pc_hw_supersample(pc_view_need_h(view_w, view_h, w, h), h);
+        pc_hw_supersample((pc_view_sampling){ view_w, view_h, w, h, pc_ph()->view_square });
     }
     pc_cost_mark("window_image");
     if (pc_hw_active)

@@ -22,6 +22,7 @@
 #include "render.h"
 #include "room_editor.h"
 #include "room_effects.h"
+#include "blend_style.h"
 #include <math.h>
 #include "view_state.h"
 #include <stdint.h>
@@ -452,6 +453,8 @@ static int next_cut_ghost;
 extern int pc_live_camera_active(void) __attribute__((weak));
 extern int pc_camera_float(const void* view_matrix, double rotation[3][3], double translation[3]); /* actor_native.c */
 extern int pc_photo_hide_savepoints __attribute__((weak)); /* photo_ui.cpp */
+static const signed char* save_point_groups(const void* data);
+static const signed char* list_save_points;
 static void room_candidates(const unsigned char* data, unsigned count);
 
 /* vs_render_drawRoomGeometry begins: returns 2 when the native list takes this block's opaque
@@ -549,6 +552,7 @@ int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first)
     list_first = first;
     instance_index = -1;
     translucent_failed = 0;
+    list_save_points = room ? save_point_groups(data) : NULL;
     if (room)
         room_candidates(data, count);
     return list_mode;
@@ -629,6 +633,11 @@ void pc_room_native_group(const void* group_record, unsigned gp)
     group_mesh* m = room_instance(group_record, gp, &instance);
     if (!m)
         return;
+    if (list_save_points) {
+        unsigned index = (unsigned)((const unsigned char*)group_record - (const unsigned char*)list_block->data - 4) / 0x40;
+        if (list_save_points[index])
+            instance.blend_effect = PC_BLEND_EFFECT_SAVE_POINT;
+    }
     instance.cut = next_cut, instance.cut_previous = next_cut_previous, instance.cut_ghost = next_cut_ghost;
     next_cut = next_cut_previous = 0, next_cut_ghost = 0;
     render_list_add(list, &instance);
@@ -899,6 +908,13 @@ static int group_is_save_point(const void* data, unsigned index)
     if (editor_save[index] < 0)
         work_out_save_points(data);
     return editor_save[index];
+}
+static const signed char* save_point_groups(const void* data)
+{
+    if (!editor_block(data))
+        return NULL;
+    group_is_save_point(data, 0); /* fills the classification for the loaded room */
+    return editor_save;
 }
 /* vs_render_drawRoomGeometry, while the photo mode hides save points (photo.h): 1 when group `index` of block `data` is
  * the save point's circle or column. */

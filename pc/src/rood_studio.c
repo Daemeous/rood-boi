@@ -5,6 +5,7 @@
 #include "view.h"
 #include "asset_catalog.h"
 #include "draw_items.h"
+#include "gte_value_core.h"
 #include "native_model/native_model.h"
 #include "render.h"
 #include "studio.h"
@@ -31,8 +32,6 @@ extern void pc_studio_app_room(unsigned char* block, unsigned length);
 extern int pc_studio_app_look(const char* name);
 extern void pc_studio_app_stage(pc_stage_cfg*, int*);
 extern int pc_studio_app_sky(int*);
-extern void SetGeomOffset(int, int);
-extern void SetGeomScreen(int);
 /* boot_sdk.c's own: what LoadImage, vs_main_setDrawArea and vs_main_setDisplay hand the renderer */
 extern void pc_vram_clear(int x, int y, int w, int h, int r, int g, int b);
 extern void pc_draw_env(int x, int y, int w, int h, int ofs_x, int ofs_y, int tpage);
@@ -308,8 +307,8 @@ static void make_camera(const view_t* v, render_camera* cam)
 static int background = 30;
 static void screen_init(void)
 {
-    SetGeomOffset(160, 112);
-    SetGeomScreen(312);
+    vs_gte_set_projection_origin(160, 112);
+    vs_gte_set_projection_distance(312);
 }
 static void put_frame(int buffer)
 {

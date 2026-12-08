@@ -104,15 +104,34 @@ void render_list_shadow_candidate(uint32_t id, render_mesh mesh, const render_tr
     list->shadow_candidates[list->shadow_candidate_count++] = (shadow_candidate){ mesh, *transform, actor };
 }
 
-void render_list_add_actor(uint32_t id, const render_instance* instance, int bucket_shift)
+void render_list_add_actor(uint32_t id, const render_instance* instance, int bucket_shift,
+    const photo_projection* projection, const photo_matrix* matrices)
 {
     draw_list* list = find_list(id);
     if (!list)
         return;
     int index = list->count;
     render_list_add(id, instance);
-    if (list->count > index)
-        list->instances[index].actor_bucket_shift = bucket_shift;
+    if (list->count == index)
+        return;
+    list_instance* in = &list->instances[index];
+    in->actor_bucket_shift = bucket_shift;
+    int first = list->actor_matrix_count;
+    int end = first + in->bones;
+    if (end > list->actor_matrix_capacity) {
+        int capacity = list->actor_matrix_capacity * 2;
+        if (capacity < end)
+            capacity = end;
+        photo_matrix* grown = realloc(list->actor_matrices, (size_t)capacity * sizeof *grown);
+        if (!grown)
+            return;
+        list->actor_matrices = grown;
+        list->actor_matrix_capacity = capacity;
+    }
+    memcpy(list->actor_matrices + first, matrices, (size_t)in->bones * sizeof *matrices);
+    list->actor_matrix_count = end;
+    in->actor_matrix_first = first;
+    in->actor_projection = *projection;
 }
 
 static void photo_list_free(draw_list* list)
@@ -121,6 +140,7 @@ static void photo_list_free(draw_list* list)
     free(list->room_candidates);
     free(list->instances);
     free(list->transforms);
+    free(list->actor_matrices);
     free(list->order);
     free(list->translucent);
     free(list->translucent_flags);
@@ -173,6 +193,7 @@ int render_photo_mark(void)
         dst->room_candidates = NULL;
         dst->instances = NULL;
         dst->transforms = NULL;
+        dst->actor_matrices = NULL;
         dst->order = dst->translucent = NULL;
         dst->translucent_flags = NULL;
 #define PHOTO_COPY(member, used, capacity_field) \
@@ -185,6 +206,7 @@ int render_photo_mark(void)
         PHOTO_COPY(room_candidates, room_candidate_count, room_candidate_capacity)
         PHOTO_COPY(shadow_candidates, shadow_candidate_count, shadow_candidate_capacity)
         PHOTO_COPY(instances, count, capacity)
+        PHOTO_COPY(actor_matrices, actor_matrix_count, actor_matrix_capacity)
         PHOTO_COPY(transforms, transform_count, transform_capacity)
         PHOTO_COPY(order, order_used, order_capacity)
         PHOTO_COPY(translucent, translucent_used, translucent_capacity)
@@ -241,4 +263,106 @@ void render_photo_restore(void)
     photo_meshes = NULL;
     photo_mesh_count = 0;
     render_photo_drop();
+}
+
+/* Compose the held model-view matrices with the change of view. The
+ * original matrices are used directly when only the lens changes. */
+static int photo_actor_matrices(const draw_list* list, const list_instance* in,
+    const photo_projection* projection, photo_matrix out[RENDER_MAX_BONES])
+{
+    if (in->actor_matrix_first < 0)
+        return 0;
+    const photo_matrix* source = list->actor_matrices + in->actor_matrix_first;
+    const photo_matrix* held = &in->actor_projection.camera;
+    const photo_matrix* moved = &projection->camera;
+    if (!memcmp(held->m, moved->m, sizeof held->m) && !memcmp(held->t, moved->t, sizeof held->t)) {
+        memcpy(out, source, (size_t)in->bones * sizeof *out);
+        return 1;
+    }
+
+    render_camera held_camera = {0};
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 3; ++col)
+            held_camera.rotation[row][col] = held->m[row][col] / 4096.0f;
+    double inverse[3][3];
+    if (!camera_inverse(&held_camera, inverse))
+        return 0;
+
+    double delta[3][3] = {{0}};
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 3; ++col)
+            for (int k = 0; k < 3; ++k)
+                delta[row][col] += moved->m[row][k] / 4096.0 * inverse[k][col];
+
+    for (int bone = 0; bone < in->bones; ++bone) {
+        out[bone] = (photo_matrix){0};
+        for (int row = 0; row < 3; ++row) {
+            double translation = moved->t[row];
+            for (int k = 0; k < 3; ++k)
+                translation += delta[row][k] * ((double)source[bone].t[k] - held->t[k]);
+            out[bone].t[row] = (int)llround(translation);
+            for (int col = 0; col < 3; ++col) {
+                double coefficient = 0;
+                for (int k = 0; k < 3; ++k)
+                    coefficient += delta[row][k] * source[bone].m[k][col];
+                out[bone].m[row][col] = (short)llround(coefficient);
+            }
+        }
+    }
+    return 1;
+}
+
+int render_photo_actor_keys(uint32_t id, const photo_projection* moved,
+    uint64_t* opaque, uint64_t* translucent, int capacity, int counts[2])
+{
+    counts[0] = counts[1] = 0;
+    if (!id || !photo_lists)
+        return 0;
+    const draw_list* list = &photo_lists[id % LIST_RING];
+    if (list->id != id || !list->rules.objects || list->count > 65536)
+        return 0;
+
+    for (int instance = 0; instance < list->count; ++instance) {
+        const list_instance* in = &list->instances[instance];
+        const photo_projection* projection = moved ? moved : &in->actor_projection;
+        mesh_slot* mesh = lookup(in->mesh);
+        photo_matrix matrices[RENDER_MAX_BONES];
+        if (!mesh || mesh->polygons > 65536 || !photo_actor_matrices(list, in, projection, matrices))
+            return 0;
+        for (int index = 0; index < mesh->polygons; ++index) {
+            const render_polygon* polygon = &mesh->cpu[index];
+            int quad = (polygon->flags & RENDER_POLY_QUAD) != 0;
+            photo_projected_vertex projected[4];
+            unsigned sum = 0;
+            for (int corner = 0; corner < 3 + quad; ++corner) {
+                const float* position = polygon->position[corner];
+                short vertex[3] = { (short)position[0], (short)position[1], (short)position[2] };
+                projected[corner] = photo_project_vertex(projection, &matrices[polygon->bone[corner]], vertex);
+                sum += projected[corner].depth;
+            }
+            int depth = quad ? (int)(sum >> 4) : (int)(((int64_t)projection->screen.zsf3 * sum) >> 12);
+            int bucket = depth + polygon->actor_sort_offset;
+            unsigned entry = (unsigned)instance << 16 | (unsigned)index;
+            if (in->blend || (polygon->code & 2)) {
+                /* Split records have both low model flags set. Their
+                 * translucent sort is two-sided and uses no depth bias. */
+                int bias = polygon->flags & RENDER_POLY_SPLIT ? 0 : polygon->bias;
+                if (depth + bias >= 0x7c0)
+                    continue;
+                if (!(polygon->flags & (RENDER_POLY_DOUBLE_SIDED | RENDER_POLY_SPLIT))
+                    && photo_project_area(projected[0].xy, projected[1].xy, projected[2].xy) <= 0)
+                    continue;
+                bucket = photo_project_clamp(bucket, 0, 0x7bf);
+                if (counts[1] == capacity)
+                    return 0;
+                translucent[counts[1]++] = ((uint64_t)(unsigned)bucket << 32) | entry;
+            } else {
+                bucket += in->actor_bucket_shift + 0x10000;
+                if (counts[0] == capacity)
+                    return 0;
+                opaque[counts[0]++] = ((uint64_t)(unsigned)(bucket > 0 ? bucket : 0) << 32) | entry;
+            }
+        }
+    }
+    return 1;
 }

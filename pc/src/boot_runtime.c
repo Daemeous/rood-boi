@@ -1229,7 +1229,6 @@ int main(int argc, char** argv)
     run_game_on_low_stack();
     return 0;
 }
-extern int pc_gte_centre __attribute__((weak)); /* PsyX_GTE.cpp: widescreen narrows about it */
 /* The display area's size (the picture shows it: the field's 320 x 224; the HUD layer's
  * coordinates, pc/src/hud/hud_draw.cpp). */
 void pc_display_size(int* w, int* h)
@@ -1481,8 +1480,6 @@ void pc_display_env(int x, int y, int w, int h)
 {
     if (w <= 0 || h <= 0 || w > 1024 || h > 512)
         pc_unimplemented("display dimensions");
-    if (&pc_gte_centre)
-        pc_gte_centre = w / 2;
     display_x = x;
     display_y = y;
     display_w = w;
@@ -2142,6 +2139,8 @@ static void draw_packet(void* data, int chain)
                 .draw_x = draw_x, .draw_y = draw_y,
                 .brightness = sample->brightness, .old_brightness = sample->old_brightness,
                 .has_brightness = sample->has_brightness,
+                .plate_bgr = { sample->plate_bgr[0], sample->plate_bgr[1] },
+                .plate_bank = sample->plate_bank,
                 .opacity = sample->opacity < 0 ? -1.0f : (float)sample->opacity / 65536.0f };
             if (motion.opening == PC_UI_MOTION_LEADER)
                 motion.draw_x += (float)display_w * 0.5f * (1.0f - k);

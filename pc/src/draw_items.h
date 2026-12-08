@@ -41,7 +41,8 @@ enum {
     PC_ITEM_SKY,    /* the room's sky (pc_sky_*): the state the game submitted, whose polygons the renderer makes at the draw (last: the frame list is saved state, and the kinds before it keep their numbers) */
     PC_ITEM_WEATHER, /* the room's weather particles (pc_weather_*): the state the game submitted, whose tiles the renderer makes at the draw */
     PC_ITEM_BUBBLE, /* a talk bubble's faces or shadows (pc_bubble_*): the cells the game handed over, whose polygons and lines the renderer makes at the draw */
-    PC_ITEM_PRIM    /* an effect's patch or batch of polygons (pc_prim_*): one item, one marker; each cell takes a slot of its own at the draw */
+    PC_ITEM_PRIM,   /* an effect's patch or batch of polygons (pc_prim_*): one item, one marker; each cell takes a slot of its own at the draw */
+    PC_ITEM_BACKGROUND, /* viewport background policy carried in verts */
 };
 
 enum {
@@ -64,6 +65,16 @@ enum {
     PC_ITEM_BEFORE = 256  /* textured polygon: `before` is the draw mode (GP0 E1) set before it, whose dither and display bits it
                            * draws with (its own page word sets the rest) */
 };
+
+/* Coordinate spaces for native scene and cutscene layers, stored in the item's placement byte.
+ * The low values remain available for saved items with classic layout anchors. */
+typedef enum {
+    PC_LAYER_COVER_IMAGE = 8,
+    PC_LAYER_WORLD,
+    PC_LAYER_VIEW_PIXELS,
+} pc_view_layer;
+void pc_frame_view_layer(int first, pc_view_layer layer);
+int pc_frame_wipe_span(int edges[2]);
 
 /* The draw mode a tile, a sprite or an untextured polygon draws with, from a
  * libgpu texture page word (getTPage: page, blend, colour depth): what
@@ -97,7 +108,7 @@ typedef struct {
     int native_first, native_count; /* PC_ITEM_NATIVE, translucent: its entries */
     unsigned short after;     /* PC_ITEM_AFTER: the draw mode word's bits */
     unsigned short before;    /* PC_ITEM_BEFORE: likewise */
-    unsigned char anchor;     /* PC_ITEM_ANCHORED: PC_ANCHOR_* (gpu_hw.c), 0x20 set when exact */
+    unsigned char anchor;     /* PC_ITEM_ANCHORED: viewport layer or classic placement */
     unsigned short opacity;   /* PC_ITEM_OPACITY */
     float fade_y[2];          /* PC_ITEM_FADE: the two screen lines (draw coordinates, fractions of a pixel too) the opacity is given at */
     unsigned char fade_a[2];  /* PC_ITEM_FADE: the opacity (0..255) at each; past them the nearer one's */
@@ -407,6 +418,7 @@ void* pc_ui_slide_terminal(int id, int x, unsigned* mark, unsigned* slot);
 void pc_frame_ui_leader(int first, int end, int id, int x0, int y0, int x1, int y1);
 void pc_frame_ui_brightness(int first, int end, int id, int brightness, int previous, int screen);
 void pc_frame_text_opacity(int first, int end, int box, int opacity, int opening);
+void pc_frame_ui_target_plate(int item, int bank);
 /* A horizontal line item drawn as one row of a filled shape (the area map's floor): the shape it has, as gpu_hw.c draws it at upscale. */
 /* The unrounded ends of the line item made next (battle_helpers.c vs_battle_lineModeItem takes them). */
 void pc_frame_wire_next(float x0, float y0, float x1, float y1);

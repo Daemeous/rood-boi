@@ -2,7 +2,7 @@
  * context draws the PS1 display area from a VRAM texture, aspect-correct,
  * into a resizable window. SDL loads libGL/libEGL at run time. */
 #define _POSIX_C_SOURCE 200809L
-#include "view.h"
+#include "hw_calls.h"
 #include "platform.h" /* pc_replace_file */
 #include "gl_api.h"
 #include "dev_state.h"
@@ -993,7 +993,6 @@ extern int pc_hw_active, pc_hw_scale;
 extern void pc_hw_init(void);
 extern GLuint pc_hw_target(void);
 extern void pc_hw_present_done(void);
-extern void pc_hw_supersample(int view_h, int display_h);
 extern void pc_hw_set_display(int x, int y, int w, int h);
 extern void pc_hw_present_origin(int* x, int* y);
 
@@ -1823,7 +1822,7 @@ void pc_gl_present(int x, int y, int w, int h)
     if (pc_hw_active && w > 0 && h > 0) { /* supersampling: the internal resolution the view needs */
         int view_w, view_h;
         update_view(area, view_mode, view_n, &view_w, &view_h);
-        pc_hw_supersample(pc_view_need_h(view_w, view_h, w, h), h);
+        pc_hw_supersample((pc_view_sampling){ view_w, view_h, w, h, pc_view_square });
     }
     /* Finish the hardware target first: its flush sets its own viewport. */
     if (pc_hw_active)

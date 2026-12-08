@@ -4060,6 +4060,24 @@ void pc_hw_fill(int x, int y, int w, int h, int r, int g, int b, const uint16_t*
         mark_stale_kind(area, STALE_PLACED);
     }
 }
+/* A scene layer supplies a side matte explicitly. The centred source
+ * picture draws over the held image between these bands. */
+void pc_hw_frame_background(pc_view_background background, const int area[4])
+{
+    const int x = area[0], y = area[1], w = area[2], h = area[3];
+    if (background == PC_VIEW_BACKGROUND_SKY) {
+        pc_hw_fill(x, y, w, h, 0, 0, 0, NULL, 0);
+    } else if (background == PC_VIEW_BACKGROUND_SIDE_MATTE && pc_hw_active && hw_n
+        && layout_enabled() && pc_screen_owner_on() && w > 0 && h > 0) {
+        const int r = pc_screen_owner_fill[0], g = pc_screen_owner_fill[1], b = pc_screen_owner_fill[2];
+        const float centre = x + w * 0.5f;
+        const int left_end = (int)ceilf(centre + (x - centre) * hw_k - 0.001f);
+        const int right_start = (int)floorf(centre + (x + w - centre) * hw_k + 0.001f);
+        pc_hw_fill(x, y, left_end - x, h, r, g, b, NULL, 0);
+        pc_hw_fill(right_start, y, x + w - right_start, h, r, g, b, NULL, 0);
+        pc_screen_owner_declare(area);
+    }
+}
 static void fill_target(GLuint fbo, int x, int y, int w, int h, int r, int g, int b)
 {
     int s = pc_hw_scale;
@@ -4405,11 +4423,13 @@ static int supersample_scale;
 static int apply_scale(int scale);
 /* A detail view (pc_hw_detail_view): one internal pixel per window pixel
  * or finer, at the view size the presenters last gave. */
-static int detail_view, last_view_h, last_display_h;
+static int detail_view;
+static pc_view_sampling last_sampling;
 static int detail_min_lines; /* a detail view's least height in lines (rood-studio: 1080 on a smaller window); 0: the window's own */
-static int window_scale(int view_h, int display_h)
+static int window_scale(pc_sampling_axis axis)
 {
-    int s = view_h > 0 && display_h > 0 ? (int)ceilf((float)view_h / (float)display_h - 0.01f) : pc_hw_scale_setting;
+    int s = axis.output > 0 && axis.source > 0 ? (int)ceilf((float)axis.output / (float)axis.source - 0.01f)
+                                             : pc_hw_scale_setting;
     return s < 1 ? 1 : s > 8 ? 8 : s;
 }
 int pc_hw_set_scale_now(int scale)
@@ -4418,24 +4438,25 @@ int pc_hw_set_scale_now(int scale)
         return pc_hw_scale;
     pc_hw_scale_auto = scale == 0;
     if (pc_hw_scale_auto)
-        scale = window_scale(last_view_h, last_display_h);
+        scale = window_scale(pc_view_dominant_axis(last_sampling));
     pc_hw_scale_setting = scale;
     return apply_scale(supersample_scale > scale ? supersample_scale : scale);
 }
-/* Supersampling at a view `view_h` window pixels tall showing a display
- * area `display_h` VRAM pixels tall: the scale it needs, or the setting
- * again when it is off (the presenters, before drawing a frame). */
-void pc_hw_supersample_now(int view_h, int display_h)
+/* The fitted view and its source each have their own pixel dimensions.
+ * The uniform target scale must satisfy the more demanding axis. */
+void pc_hw_supersample_now(pc_view_sampling sampling)
 { PC_HW_METER(supersample);
     if (!pc_hw_active)
         return;
-    last_view_h = view_h, last_display_h = display_h;
-    if (pc_hw_scale_auto && view_h > 0 && display_h > 0)
-        pc_hw_scale_setting = window_scale(view_h, display_h); /* "Match window": follows the window */
-    supersample_scale = pc_aa_ssaa_scale(view_h, display_h);
-    if (detail_view && view_h > 0 && display_h > 0) {
-        int detail = (int)ceilf((float)(view_h > detail_min_lines ? view_h : detail_min_lines) / (float)display_h - 0.01f);
-        detail = detail > 8 ? 8 : detail;
+    last_sampling = sampling;
+    pc_sampling_axis axis = pc_view_dominant_axis(sampling);
+    if (pc_hw_scale_auto && axis.output > 0 && axis.source > 0)
+        pc_hw_scale_setting = window_scale(axis);
+    supersample_scale = pc_aa_ssaa_scale(axis.output, axis.source);
+    if (detail_view && sampling.view_h > 0 && sampling.source_h > 0) {
+        if (sampling.view_h < detail_min_lines)
+            sampling.view_h = detail_min_lines;
+        int detail = window_scale(pc_view_dominant_axis(sampling));
         if (detail > supersample_scale)
             supersample_scale = detail;
     }
@@ -4471,8 +4492,8 @@ void pc_hw_detail_view_now(int on)
         return;
     detail_view = !!on;
     detail_min_lines = on > 1 ? on : 0;
-    if (last_view_h > 0 && last_display_h > 0)
-        pc_hw_supersample(last_view_h, last_display_h);
+    if (last_sampling.view_h > 0 && last_sampling.source_h > 0)
+        pc_hw_supersample(last_sampling);
 }
 /* A save state was resumed (snapshot.c): native VRAM is the saved game's.
  * Refill the target from it (what was drawn at the internal resolution
@@ -5677,7 +5698,7 @@ typedef struct {
     uint64_t order;
     uint32_t surface;  /* hash of code, tpage, clut and UVs */
     uint8_t has_world, keyed;
-    uint8_t ui_motion;
+    uint8_t ui_motion, ui_plate;
     uint8_t present; /* an element's item drawn over an actor (draw_items.h pc_frame_variants_world): its anchor's place in the recording's table + 1, 0 none */
     uint8_t phase, phases; /* a phase list's item (draw_items.h pc_frame_variants_begin): its list's phase of phases (the tick's own: phases), 0 none */
     uint16_t wire; /* a corner of a segment of the targeting sphere (draw_items.h): its entry in the recording's wire table + 1, 0 none */
@@ -5857,8 +5878,17 @@ static recording* recording_now(void) { return &recordings[recording_index]; }
 
 void pc_hw_ui_motion(const pc_ui_motion* motion)
 {
-    recording_now()->ui_motion[motion->id] = *motion;
+    pc_ui_motion* sample = &recording_now()->ui_motion[motion->id];
+    const unsigned bgr[2] = { sample->plate_bgr[0], sample->plate_bgr[1] };
+    const int bank = sample->plate_bank;
+    *sample = *motion;
+    if (!motion->plate_bank) {
+        sample->plate_bgr[0] = bgr[0];
+        sample->plate_bgr[1] = bgr[1];
+        sample->plate_bank = bank;
+    }
     cur_attr.ui_motion = (uint8_t)(motion->id + 1);
+    cur_attr.ui_plate = motion->plate_bank != 0;
 }
 
 void pc_hw_dialogue_end(int id, int draw_x, int draw_y)
@@ -6022,6 +6052,7 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
     recorded_triangle* t = &rec->triangles[rec->triangle_count++];
     t->has_world = world != NULL;
     t->order = primitive_order;
+    t->ui_plate = cur_attr.ui_plate;
     if (world)
         memcpy(t->world, world, sizeof t->world);
     uint32_t h = 2166136261u;
@@ -6654,6 +6685,27 @@ static int dialogue_tick_pose(float time)
 
 /* Evaluate a group's common translation and scale from the two finished
  * samples. A new dialogue box grows from its authored centre. */
+static uint8_t target_tint_channel(unsigned a, unsigned b, int shift, float t)
+{
+    int from = (a >> shift) & 255, to = (b >> shift) & 255;
+    return (uint8_t)(from + (to - from) * t);
+}
+
+static void target_plate_tint(const pc_ui_motion* old, const pc_ui_motion* now, float t, hw_vertex* v)
+{
+    if (old->plate_bank != now->plate_bank || old->style != now->style
+        || old->x != now->x || old->y != now->y)
+        return;
+    float midpoint = (fminf(v[0].x, fminf(v[1].x, v[2].x)) + fmaxf(v[0].x, fmaxf(v[1].x, v[2].x))) * 0.5f;
+    for (int i = 0; i < 3; ++i) {
+        int side = v[i].x > midpoint;
+        unsigned a = old->plate_bgr[side], b = now->plate_bgr[side];
+        v[i].r = target_tint_channel(a, b, 0, t);
+        v[i].g = target_tint_channel(a, b, 8, t);
+        v[i].b = target_tint_channel(a, b, 16, t);
+    }
+}
+
 static void ui_motion_transform(const pc_ui_motion* old, const pc_ui_motion* box, float t, hw_vertex* v)
 {
     if (!box->interpolate || box->scale <= 0.0f || t >= 1.0f)
@@ -6859,6 +6911,8 @@ static void replay_frame(const recording* a, const recording* b, float t)
             listed += not_shown[v / 3];
             if (tri->ui_motion) {
                 int id = tri->ui_motion - 1;
+                if (tri->ui_plate && b->ui_motion[id].interpolate)
+                    target_plate_tint(&a->ui_motion[id], &b->ui_motion[id], t, &scratch[v]);
                 ui_motion_transform(&a->ui_motion[id], &b->ui_motion[id], t, &scratch[v]);
             }
             if (tri->wire) {

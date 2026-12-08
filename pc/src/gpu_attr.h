@@ -41,6 +41,8 @@ typedef struct {
     float draw_x, draw_y;
     float brightness, old_brightness;
     int has_brightness;
+    unsigned plate_bgr[2];
+    int plate_bank; /* 0 without a plate, otherwise the palette bank plus one */
     float opacity; /* -1 for geometry motion, 0..1 for an opacity track */
 } pc_ui_motion;
 typedef struct {
@@ -53,6 +55,8 @@ typedef struct {
     int style;
     short brightness, old_brightness;
     unsigned char has_brightness;
+    unsigned plate_bgr[2];
+    int plate_bank;
 } pc_ui_slide_sample;
 enum { PC_UI_MOTION_GROW = 1, PC_UI_MOTION_SLIDE = 2, PC_UI_MOTION_LEADER = 3 };
 /* A segment of the battle targeting sphere (draw_items.h), as the game frame that drew it had its shape: what the renderer draws it from in an image
@@ -88,6 +92,7 @@ typedef struct {
     unsigned char has_sub; /* a phase list's item placed finer than whole pixels (draw_items.h pc_item sub): the offsets */
     float sub[3];
     unsigned char ui_motion; /* the shared per-present transform, index + 1 */
+    unsigned char ui_plate; /* this item uses the target row's two tint endpoints */
     unsigned char phase, phases; /* a draw item of an element with phase lists (draw_items.h pc_frame_variants_begin): its list's phase (the tick's own: phases) of phases, 0 none */
 
 } pc_hw_attr;

@@ -965,8 +965,8 @@ void vs_ending_exec(void)
     vs_main_CdQueueSlot* slot;
 
     vs_ending_creditsAllocateRenderBuffers();
-    SetGeomOffset(0xA0, 0x70);
-    SetGeomScreen(0x200);
+    vs_gte_set_projection_origin(0xA0, 0x70);
+    vs_gte_set_projection_distance(0x200);
     vs_main_frames[0].tpage = 0x20; /* (the credits draw into another page than the frame buffers' default) */
     vs_main_frames[1].tpage = 0x20;
 

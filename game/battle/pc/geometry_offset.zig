@@ -12,5 +12,5 @@ pub fn getGeomOffset(offset: [*]c_uint) callconv(.c) void {
 /// orig: vs_battle_setGeomOffset (pc/src/room_geometry.c)
 /// Writes the GTE screen offset (OFX/OFY) from two integers.
 pub fn setGeomOffset(offset: [*]const c_uint) callconv(.c) void {
-    gte.setGeomOffset(@bitCast(offset[0]), @bitCast(offset[1]));
+    gte.setProjectionOrigin(@bitCast(offset[0]), @bitCast(offset[1]));
 }

@@ -46,7 +46,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "gte_value_core.h" /* vs_gte_screen_current: the projection the game set */
+#include "photo_projection.h"
 extern float pc_gte_view_ofx(void);
 extern int pc_hw_active;
 extern void render_count_object_mesh_built(void);
@@ -67,11 +67,8 @@ extern int pc_weapon_texture_column(const void* weapon) __attribute__((weak)); /
 /* editor_inspect.cpp: which actor slot a model mesh was drawn for (-1: none known). */
 extern void pc_inspect_model_actor(uint32_t mesh, int slot) __attribute__((weak));
 
-typedef struct {
-    short m[3][3];
-    short pad;
-    int t[3];
-} gte_matrix; /* libgte MATRIX */
+typedef photo_matrix gte_matrix; /* libgte MATRIX */
+extern int pc_gte_anchored, pc_widescreen_layout;
 
 /* The packet builders (pc_object_native_draw's `kind`). */
 enum {
@@ -972,7 +969,13 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     instance.blend = blend;
     instance.owner = (uint32_t)(uintptr_t)object;
     int shift = (int)(ot - group.ot);
-    render_list_add_actor(list, &instance, shift);
+    photo_projection projection = {
+        .camera = *(const gte_matrix*)PC_VIEW_MATRIX,
+        .screen = vs_gte_screen_current(),
+        .narrowing = pc_gte_anchored > 0 && pc_widescreen_layout != 0 ? 0 : pc_view_n(),
+    };
+    projection.centre_x = pc_widescreen_layout == 0 ? projection.screen.ofx : (PC_VIEW_BASE_W / 2) * 65536;
+    render_list_add_actor(list, &instance, shift, &projection, last_matrices);
     int index = group.instances++;
 
     /* Every polygon's ordering-table index from the depths vs_render_projectModelVertices

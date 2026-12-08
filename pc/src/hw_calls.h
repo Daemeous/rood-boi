@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "tex_provider.h"
+#include "view.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -35,7 +36,7 @@ unsigned pc_hw_native_texture(void); /* GLuint: the native VRAM as an R16UI text
 int pc_hw_present_world(void);
 int pc_hw_present_menu_model(void);
 void pc_hw_detail_view(int on);
-void pc_hw_supersample(int view_h, int display_h);
+void pc_hw_supersample(pc_view_sampling sampling);
 int pc_hw_view_camera(float r[3][3], float t[3], float* h, float* ofx, float* ofy);
 int pc_hw_replay_camera(float r[3][3], float t[3]);
 int pc_hw_replay_projection(float* h, float* ofx, float* ofy);

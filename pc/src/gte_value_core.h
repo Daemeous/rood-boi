@@ -91,6 +91,8 @@ void vs_gte_cop2(vs_gte_ctx* ctx, int op);
  * one piece of GTE state left global, until the camera holds it. */
 vs_gte_screen vs_gte_screen_current(void);
 void vs_gte_reset_projection(void);
+/* Set the camera's projection origin in whole pixels. */
+void vs_gte_set_projection_origin(int x, int y);
 void vs_gte_set_projection_distance(int distance);
 void vs_gte_set_near_depth_cue(int near, int projection);
 

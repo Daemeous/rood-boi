@@ -16,8 +16,19 @@ typedef enum {
 
 typedef struct {
     int style[2]; /* world, screen */
-    float half_alpha, sub_strength;
+    float half_alpha, sub_strength, add_gain;
 } pc_blend_settings;
+
+#define PC_BLEND_ADD_GAIN_MAX 8.0f
+
+typedef enum {
+    PC_BLEND_EFFECT_NONE,
+    PC_BLEND_EFFECT_SAVE_POINT,
+    PC_BLEND_EFFECT_COUNT
+} pc_blend_effect;
+
+/* Resolve the effect's optional overrides when world blending is modern. */
+void pc_blend_apply_effect(pc_blend_effect effect, int* style, pc_blend_settings* settings);
 
 extern const char* const pc_blend_names[PC_BLEND_STYLE_COUNT];
 pc_blend_settings pc_blend_get(void);
