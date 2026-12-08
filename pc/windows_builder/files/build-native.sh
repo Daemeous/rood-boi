@@ -77,24 +77,7 @@ else
 fi
 git log -1 --format='%h %s'
 
-# The decompilation's Makefiles download Linux programs (the PS1 compilers, mkpsxiso, xdelta):
-# put Windows ones where they look instead.
-for v in 2.7.2-psx 2.7.2-cdk 2.8.1-psx; do
-    mkdir -p tools/old-gcc/$v
-    cmp -s "$TOOLS/old-gcc/$v/cc1.exe" tools/old-gcc/$v/cc1.exe || cp "$TOOLS/old-gcc/$v/cc1.exe" tools/old-gcc/$v/
-done
-if [ ! -f tools/mkpsxiso/dumpsxiso.exe ]; then
-    mkdir -p tools/mkpsxiso
-    curl -fsSL -o /tmp/mkpsxiso.zip https://github.com/Lameguy64/mkpsxiso/releases/download/v2.30/mkpsxiso-2.30-win64.zip
-    unzip -q -j -o /tmp/mkpsxiso.zip -d tools/mkpsxiso
-fi
-if [ ! -f tools/xdelta/xdelta3.exe ]; then
-    mkdir -p tools/xdelta
-    curl -fsSL -o /tmp/xdelta.zip https://github.com/jmacd/xdelta/releases/download/v3.2.2/xdelta3-3.2.2-windows-x86_64.zip
-    unzip -q -j -o /tmp/xdelta.zip -d tools/xdelta
-fi
-cp "$HERE/native-helpers/xdelta3-inplace" tools/xdelta/
-# The decompilation's Python tools, in their own environment (Windows CPython: PyPI has its
+# The build's Python tools, in their own environment (Windows CPython: PyPI has its
 # packages ready-built); sitecustomize.py keeps their piped output in Unix line endings.
 if [ ! -x tools/python/Scripts/python.exe ] || [ requirements.txt -nt tools/python ]; then
     echo "setting up the Python tools"
@@ -105,20 +88,19 @@ cp "$HERE/native-helpers/sitecustomize.py" tools/python/Lib/site-packages/
 touch tools/python tools/.sysdeps
 VPY=tools/python/Scripts/python.exe
 
-step "3/5 Your disc, extracted and checked"
+step "3/5 Your disc, checked"
 mkdir -p disks
 if ! cmp -s "$DISC" disks/SLUS-01040.bin; then
     echo "copying $(basename "$DISC")"
     cp "$DISC" disks/SLUS-01040.bin
 fi
-if ! make -j"$(nproc)" PYTHON="$PYTHON" VPYTHON=$VPY XDELTA=tools/xdelta/xdelta3-inplace > "$NATIVE/make.log" 2>&1; then
-    tail -25 "$NATIVE/make.log"
+# (the game reads its data from the disc when it starts: nothing is extracted)
+if ! "$VPY" pc/tools/check_disc.py; then
     echo
-    echo "The decompilation's build failed. If it says files don't match, your .bin isn't a clean"
-    echo "Vagrant Story (USA) image (it must be unmodified: no Zenith, Randomizer or other patches)."
+    echo "Your .bin isn't a clean Vagrant Story (USA) image (it must be unmodified: no Zenith,"
+    echo "Randomizer or other patches)."
     exit 1
 fi
-tail -2 "$NATIVE/make.log"
 
 # Without Merlose, the extras the player chose get their own build (rood-extras)
 extras=()
