@@ -11,6 +11,58 @@ const gte = common.gte;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
+// Zig view of the shared particle definition in P-file block 5.
+const ParticleDefinition = extern struct {
+    animationId: u8,
+    textureIndex: u8,
+    endEvent: u8,
+    tickEvent: u8,
+    flagsAndTransparency: [4]u8,
+    positionCurve: u8,
+    extentCurve: u8,
+    directionCurve: u8,
+    directionJitterCurve: u8,
+    speedCurve: u8,
+    forceCurve: u8,
+    accelerationCurve: u8,
+    attractionOffsetCurve: u8,
+    attractionJitterCurve: u8,
+    attractionCurve: u8,
+    massCurve: u8,
+    gravityScaleCurve: u8,
+    lifetimeCurve: u8,
+    countCurve: u8,
+    intervalCurve: u8,
+    innerExtentCurve: u8,
+    positionRange: [6]i16,
+    extentRange: [6]i16,
+    innerExtentRange: [2]i16,
+    vectorRanges: [8][6]i16,
+    pairRanges: [5][4]i16,
+    countRange: [2]i16,
+    intervalRange: [2]i16,
+    rCurve: u8,
+    gCurve: u8,
+    bCurve: u8,
+    reservedC7: u8,
+    transformIndex: u8,
+    attractionTransform: u8,
+    ringSegments: u8,
+    ringPositions: u8,
+
+    const Shared = v.vs_effects_ParticleDefinition;
+    pub const bitfields = Shared.bitfields;
+
+    comptime {
+        if (@sizeOf(@This()) != @sizeOf(Shared) or @alignOf(@This()) != @alignOf(Shared) or
+            @offsetOf(@This(), "flagsAndTransparency") != @offsetOf(Shared, "_bits_flags") or
+            @offsetOf(@This(), "positionRange") != @offsetOf(Shared, "unk18") or
+            @offsetOf(@This(), "vectorRanges") != @offsetOf(Shared, "unk34") or
+            @offsetOf(@This(), "rCurve") != @offsetOf(Shared, "rCurve"))
+            @compileError("particle definition must match the shared layout");
+    }
+};
+
 const Node = v.func_800D2904_t;
 const Scratch = v.vs_effects_ParticleEmitterScratch;
 
@@ -82,12 +134,12 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
     var prevX: c_int = 0; // set before it is read (the ring's interpolated modes)
     var prevZ: c_int = 0;
     const scratch: *Scratch = v.g.pc_effect_scratch();
-    const def = psx.at(&psx.get(v.g.vs_effects_package().*.?.block5Data).?.definitions, event);
+    const def: *ParticleDefinition = @ptrCast(psx.at(&psx.get(v.g.vs_effects_package().*.?.block5Data).?.definitions, event));
 
     scratch.flags = psx.getBits(def, "flags");
     scratch.unk28 = psx.conv(u16, scratch.flags);
-    scratch.unk168 = def.unkC8;
-    scratch.unk16C = def.unkC9;
+    scratch.unk168 = def.transformIndex;
+    scratch.unk16C = def.attractionTransform;
 
     if (arg2 != 0) {
         scratch.unk180 = psx.conv(u8, arg2);
@@ -105,10 +157,10 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
 
     const frame: c_int = psx.getBits(effect, "unk14_16");
     var sample: c_int = undefined;
-    if (@rem(frame, c.func_800CFE1C(&def.unkC0, curveAt(def.unk16))) != 0) return;
+    if (@rem(frame, c.func_800CFE1C(&def.intervalRange, curveAt(def.intervalCurve))) != 0) return;
 
     var matrix: *v.MATRIX = &psx.at(&effect.unk1C, scratch.unk168).unk38;
-    var count = c.func_800CFE1C(&def.unkBC, curveAt(def.unk15));
+    var count = c.func_800CFE1C(&def.countRange, curveAt(def.countCurve));
     if (count +% v.g.vs_effects_usedParticleCount().* >= v.g.vs_effects_particleCapacity().*) {
         count = v.g.vs_effects_particleCapacity().* -% v.g.vs_effects_usedParticleCount().*;
     }
@@ -119,10 +171,10 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
         node = n;
         n.unk6A = psx.conv(u8, scratch.unk168);
         n.unk6B = psx.conv(u8, scratch.unk16C);
-        c.vs_effects_restartTextureAnimation(@ptrCast(&n.sprite), def.unk1, def.unk0);
+        c.vs_effects_restartTextureAnimation(@ptrCast(&n.sprite), def.textureIndex, def.animationId);
     }
 
-    c.vs_battle_lerpVector(&def.unk18, curveAt(def.unk8), vp(&scratch.unk98));
+    c.vs_battle_lerpVector(&def.positionRange, curveAt(def.positionCurve), vp(&scratch.unk98));
     const first = node;
 
     switch (scratch.flags & 7) {
@@ -144,9 +196,9 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
     scratch.unk98.vy = shl(scratch.unk98.vy, 12);
     scratch.unk98.vz = shl(scratch.unk98.vz, 12);
 
-    c.vs_battle_lerpVector(&def.unk24, curveAt(def.unk9), vp(&scratch.unkA8));
+    c.vs_battle_lerpVector(&def.extentRange, curveAt(def.extentCurve), vp(&scratch.unkA8));
     node = first;
-    sample = c.func_800CFE1C(&def.unk30, curveAt(def.unk17));
+    sample = c.func_800CFE1C(&def.innerExtentRange, curveAt(def.innerExtentCurve));
 
     // The rotation the emitter's nodes are placed by (vs_effects_placeParticleSpawn): the first matrix, translation zero (gte_zrtr).
     const emitterView = gte.viewRotation(matrix, gte.no_screen);
@@ -289,9 +341,9 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
                 scratch.ringSegments = 4;
                 scratch.ringPositions = 4;
             } else {
-                scratch.ringSegments = def.unkCA;
+                scratch.ringSegments = def.ringSegments;
                 if (scratch.ringSegments == 0) scratch.ringSegments = 1;
-                scratch.ringPositions = def.unkCB;
+                scratch.ringPositions = def.ringPositions;
                 if (scratch.ringPositions == 0) scratch.ringPositions = scratch.ringSegments;
             }
             const step = @divTrunc(@as(c_int, 0x1000), scratch.ringSegments);
@@ -334,11 +386,11 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
         else => {},
     }
 
-    c.vs_battle_lerp2DVector(&def.pairRanges[2], curveAt(def.unkC), &scratch.speedRange);
+    c.vs_battle_lerp2DVector(&def.pairRanges[2], curveAt(def.speedCurve), &scratch.speedRange);
     scratch.speedRange[0] = shl(scratch.speedRange[0], 5);
     scratch.speedRange[1] = shl(scratch.speedRange[1], 5);
-    c.vs_battle_lerpVector(&def.unk34[1], curveAt(def.unkB), vp(&scratch.unkC8));
-    c.vs_battle_lerpVector(&def.unk34[0], curveAt(def.unkA), vp(&scratch.unkE8));
+    c.vs_battle_lerpVector(&def.vectorRanges[1], curveAt(def.directionJitterCurve), vp(&scratch.unkC8));
+    c.vs_battle_lerpVector(&def.vectorRanges[0], curveAt(def.directionCurve), vp(&scratch.unkE8));
     node = first;
 
     const b = &scratch.unkB8;
@@ -370,7 +422,8 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
                 gte.rotationXYZ(sp(s), scratch);
                 // The translation is zero throughout (gte_zrtr): each transform is the rotation of the last matrix set.
                 const scratchView = gte.viewRotation(scratch, gte.no_screen);
-                psx.byteAt(c_int, s, 0).* = 0;
+                s.vx = 0;
+                s.vy = 0;
                 s.vz = 0x1000;
                 rotTrans(vp(b), &scratchView, s);
                 if (aim == 0x8000) {
@@ -414,10 +467,10 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
         else => {},
     }
 
-    c.vs_battle_lerpSvector(&def.unk34[2], curveAt(def.unkD), sp(&scratch.forceMin));
-    c.vs_battle_lerpSvector(&def.unk34[3], curveAt(def.unkD), sp(&scratch.unk100));
-    c.vs_battle_lerpSvector(&def.unk34[4], curveAt(def.unkE), sp(&scratch.accelerationMin));
-    c.vs_battle_lerpSvector(&def.unk34[5], curveAt(def.unkE), sp(&scratch.accelerationMax));
+    c.vs_battle_lerpSvector(&def.vectorRanges[2], curveAt(def.forceCurve), sp(&scratch.forceMin));
+    c.vs_battle_lerpSvector(&def.vectorRanges[3], curveAt(def.forceCurve), sp(&scratch.unk100));
+    c.vs_battle_lerpSvector(&def.vectorRanges[4], curveAt(def.accelerationCurve), sp(&scratch.accelerationMin));
+    c.vs_battle_lerpSvector(&def.vectorRanges[5], curveAt(def.accelerationCurve), sp(&scratch.accelerationMax));
     node = first;
     i = 0;
     while (i < count) : (i += 1) {
@@ -431,9 +484,9 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
         node = next(n);
     }
 
-    c.vs_battle_lerp2DVector(&def.pairRanges[0], curveAt(def.unk12), &scratch.unk124);
-    c.vs_battle_lerp2DVector(&def.pairRanges[1], curveAt(def.unk13), &scratch.unk12C);
-    c.vs_battle_lerp2DVector(&def.pairRanges[4], curveAt(def.unk14), &scratch.unk134);
+    c.vs_battle_lerp2DVector(&def.pairRanges[0], curveAt(def.massCurve), &scratch.unk124);
+    c.vs_battle_lerp2DVector(&def.pairRanges[1], curveAt(def.gravityScaleCurve), &scratch.unk12C);
+    c.vs_battle_lerp2DVector(&def.pairRanges[4], curveAt(def.lifetimeCurve), &scratch.unk134);
     node = first;
     i = 0;
     while (i < count) : (i += 1) {
@@ -444,8 +497,8 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
         node = next(n);
     }
 
-    c.vs_battle_lerpSvector(&def.unk34[6], curveAt(def.unkF), sp(&scratch.attractionOffset));
-    c.vs_battle_lerpSvector(&def.unk34[7], curveAt(def.unk10), sp(&scratch.attractionJitter));
+    c.vs_battle_lerpSvector(&def.vectorRanges[6], curveAt(def.attractionOffsetCurve), sp(&scratch.attractionOffset));
+    c.vs_battle_lerpSvector(&def.vectorRanges[7], curveAt(def.attractionJitterCurve), sp(&scratch.attractionJitter));
     node = first;
 
     const pivot = &scratch.attractionOffset;
@@ -484,9 +537,14 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
         else => {},
     }
 
-    c.vs_battle_lerp2DVector(&def.pairRanges[3], curveAt(def.unk11), &scratch.attractionRange);
+    c.vs_battle_lerp2DVector(&def.pairRanges[3], curveAt(def.attractionCurve), &scratch.attractionRange);
     node = first;
-    scratch.colorCurves.@"packed" = psx.fieldAt(i32, &def.rCurve, 0).*;
+    scratch.colorCurves.fields = .{
+        .rCurve = def.rCurve,
+        .gCurve = def.gCurve,
+        .bCurve = def.bCurve,
+        .age = def.reservedC7,
+    };
     // The PC C skips this read when no node was taken (count 0).
     if (count > 0) scratch.colorCurves.fields.age = node.?.unk74.fields.age;
     i = 0;
@@ -496,7 +554,8 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
         const value = uniform(scratch.attractionRange[0], scratch.attractionRange[1]);
         n.unk74.@"packed" = scratch.colorCurves.@"packed";
         n.unk70 = value;
-        psx.fieldAt(u16, &n.endEvent, 0).* = psx.fieldAt(u16, &def.unk2, 0).*;
+        n.endEvent = def.endEvent;
+        n.tickEvent = def.tickEvent;
         psx.setBits(n, "unk60_0", scratch.unk180);
         psx.setBits(n, "unk60_8", psx.conv(u4, arg3));
         node = next(n);

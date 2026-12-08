@@ -1,4 +1,5 @@
 //! The stat bar with its value digits and label (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const foreground = @import("battle_foreground_slots.zig");
 const psx = @import("common").psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
@@ -9,9 +10,7 @@ const sprite_item = @import("common").sprite_item;
 pub fn renderStatBar(colorIndex: c_int, current: c_int, max: c_int) callconv(.c) void {
     var cur = current;
 
-    // vs_scratch.unk4 - 0xC: a guest address minus 12 bytes, as the C computes it.
-    const base_addr: usize = @intFromPtr(psx.get(v.g.vs_scratch().unk4).?);
-    const prim: [*c]c_uint = @ptrFromInt(base_addr -% 12);
+    const prim: [*c]c_uint = &foreground.before(psx.get(v.g.vs_scratch().unk4).?).statusGauges;
     var xy: c_int = psx.at(v.g.vs_battle_hudGaugePositions(), colorIndex).* -% v.g.vs_battle_hudSlideOffset().*;
 
     if (max != 0) {

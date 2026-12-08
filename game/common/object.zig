@@ -16,17 +16,45 @@ pub inline fn animationSteps(a: anytype) *u8 {
 pub inline fn flags8(a: anytype) *align(1) c_uint {
     return psx.bitsAt(c_uint, &header(a)._bits_skip, 0);
 }
-/// unk0's second word of the run: bytes C..F.
-pub inline fn flagsC(a: anytype) *align(1) c_uint {
-    return psx.fieldAt(c_uint, &header(a)._bits_skip, 4);
+const ModelSupport = packed struct(u8) {
+    supportLayer: u4,
+    placementLayer: u4,
+};
+
+/// The layer byte after the model's first four flag bytes.
+pub inline fn modelSupport(a: anytype) *ModelSupport {
+    const model = header(a);
+    const layer = @TypeOf(model.*).bitfields.unkC_0;
+    const placement = @TypeOf(model.*).bitfields.unkC_4;
+    comptime {
+        if (layer.bit != 0 or layer.width != 4 or placement.byte != layer.byte or
+            placement.bit != 4 or placement.width != 4)
+            @compileError("model support layers must match the shared bitfields");
+    }
+    return @ptrCast(&model._bits_skip[layer.byte - @offsetOf(@TypeOf(model.*), "_bits_skip")]);
 }
 /// The state flag run after the bone matrices.
 pub inline fn flags5AC(a: anytype) *align(1) c_uint {
     return psx.bitsAt(c_uint, &a._bits_unk5AC_0, 0);
 }
-/// The movement-mode run that follows it.
-pub inline fn flags5B0(a: anytype) *align(1) c_uint {
-    return psx.fieldAt(c_uint, &a._bits_unk5AC_0, 4);
+const ActorAnimationFlags = packed struct(u8) {
+    jumpProfile: u2,
+    jumpStarted: bool,
+    fastAnimation: bool,
+    previewPose: bool,
+    holdsTextureSlots: bool,
+    reserved: u2,
+};
+
+/// The actor's animation flags after the state word.
+pub inline fn animationFlags(a: anytype) *const ActorAnimationFlags {
+    const Actor = @TypeOf(a.*);
+    const fastAnimation = Actor.bitfields.unk5B0_3;
+    comptime {
+        if (fastAnimation.bit != 3 or fastAnimation.width != 1)
+            @compileError("fast animation must match the shared actor bitfield");
+    }
+    return @ptrCast(&a._bits_unk5AC_0[fastAnimation.byte - @offsetOf(Actor, "_bits_unk5AC_0")]);
 }
 /// unkC54's flag run.
 pub inline fn flags119C(a: anytype) *align(1) c_uint {

@@ -110,17 +110,23 @@ typedef struct {
     char actionsLearned[32];
     char mapStatus[0x48];
     vs_main_settings_t settings;
-    vs_state_AshleySnapshot unk6C8;
+    vs_state_AshleySnapshot ashleySnapshot;
     vs_main_inventory_t inventory;
-    vs_main_inventoryIndices_t unk16C8;
-    _mpdRoomDoorSection_t unk1778;
+    vs_main_inventoryIndices_t inventoryIndices;
+    _mpdRoomDoorSection_t entryDoor;
     vs_main_scoredata_t scoreData;
-    int unk1898;
-    char unk189C[0x520];
+    int currentRoomStateSlot;
+    char roomEnemyStates[0x520];
     vs_main_artsStatus_t artsStatus;
     vs_menu_cardContainer containerData;
     char unk59E0[0x220];
 } savedata_t;
+
+_Static_assert(__builtin_offsetof(savedata_t, ashleySnapshot) == 0x6C8, "save snapshot layout");
+_Static_assert(__builtin_offsetof(savedata_t, inventoryIndices) == 0x16C8, "save inventory index layout");
+_Static_assert(__builtin_offsetof(savedata_t, entryDoor) == 0x1778, "save entry door layout");
+_Static_assert(__builtin_offsetof(savedata_t, currentRoomStateSlot) == 0x1898, "save room state slot layout");
+_Static_assert(__builtin_offsetof(savedata_t, roomEnemyStates) == 0x189C, "save room enemy state layout");
 
 enum fileMenuElementState_e {
     fileMenuElementStateInactive = 0,
@@ -519,14 +525,14 @@ static int _applyLoadedSaveFile(int write)
         vs_main_actionsLearned, spmcimg[1].actionsLearned, sizeof vs_main_actionsLearned);
     _rMemcpy(&vs_main_mapStatus, spmcimg[1].mapStatus, sizeof vs_main_mapStatus);
     _rMemcpy(&vs_main_settings, &spmcimg[1].settings, sizeof vs_main_settings);
-    _rMemcpy(&vs_state_ashleySnapshot, &spmcimg[1].unk6C8, sizeof vs_state_ashleySnapshot);
+    _rMemcpy(&vs_state_ashleySnapshot, &spmcimg[1].ashleySnapshot, sizeof vs_state_ashleySnapshot);
     _rMemcpy(&vs_main_inventory, &spmcimg[1].inventory, sizeof vs_main_inventory);
     _rMemcpy(
-        &vs_main_inventoryIndices, &spmcimg[1].unk16C8, sizeof vs_main_inventoryIndices);
-    _rMemcpy(&vs_state_savedEntryDoor, &spmcimg[1].unk1778, sizeof vs_state_savedEntryDoor);
+        &vs_main_inventoryIndices, &spmcimg[1].inventoryIndices, sizeof vs_main_inventoryIndices);
+    _rMemcpy(&vs_state_savedEntryDoor, &spmcimg[1].entryDoor, sizeof vs_state_savedEntryDoor);
     _rMemcpy(&vs_main_scoredata, &spmcimg[1].scoreData, sizeof vs_main_scoredata);
-    vs_state_currentRoomStateSlot = s4->unk1898;
-    _rMemcpy(D_80061078, spmcimg[1].unk189C, sizeof D_80061078);
+    vs_state_currentRoomStateSlot = s4->currentRoomStateSlot;
+    _rMemcpy(D_80061078, spmcimg[1].roomEnemyStates, sizeof D_80061078);
     spmcimg2 = &vs_main_artsStatus;
     _rMemcpy(&vs_main_artsStatus, &spmcimg[1].artsStatus, sizeof vs_main_artsStatus);
     vs_main_gametime.t = spmcimg[1].cipherBlock.stats.gameTime.t;
@@ -631,10 +637,10 @@ static void _packageGameSaveData(int targetFile)
         sizeof savedata->actionsLearned);
     _rMemcpy(savedata->mapStatus, &vs_main_mapStatus, sizeof savedata->mapStatus);
     _rMemcpy(&savedata->settings, &vs_main_settings, sizeof savedata->settings);
-    _rMemcpy(&savedata->unk6C8, &vs_state_ashleySnapshot, sizeof savedata->unk6C8);
+    _rMemcpy(&savedata->ashleySnapshot, &vs_state_ashleySnapshot, sizeof savedata->ashleySnapshot);
     _rMemcpy(&savedata->inventory, &vs_main_inventory, sizeof savedata->inventory);
-    _rMemcpy(&savedata->unk16C8, &vs_main_inventoryIndices, sizeof savedata->unk16C8);
-    _rMemcpy(&savedata->unk1778, &vs_state_savedEntryDoor, sizeof savedata->unk1778);
+    _rMemcpy(&savedata->inventoryIndices, &vs_main_inventoryIndices, sizeof savedata->inventoryIndices);
+    _rMemcpy(&savedata->entryDoor, &vs_state_savedEntryDoor, sizeof savedata->entryDoor);
     _rMemcpy(&savedata->scoreData, &vs_main_scoredata, sizeof savedata->scoreData);
 #ifdef ROOD_PC
     if (resident != NULL) {
@@ -643,8 +649,8 @@ static void _packageGameSaveData(int targetFile)
 #endif
     _rMemcpy(&savedata->containerData, &savedata2->containerData,
         sizeof savedata->containerData);
-    savedata->unk1898 = vs_state_currentRoomStateSlot;
-    _rMemcpy(savedata->unk189C, D_80061078, sizeof savedata->unk189C);
+    savedata->currentRoomStateSlot = vs_state_currentRoomStateSlot;
+    _rMemcpy(savedata->roomEnemyStates, D_80061078, sizeof savedata->roomEnemyStates);
     _rMemcpy(&savedata->artsStatus, &vs_main_artsStatus, sizeof savedata->artsStatus);
 
     for (i = 0; i < 92; ++i) {

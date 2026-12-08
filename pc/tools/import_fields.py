@@ -474,21 +474,25 @@ def main():
     return apply(final, applied, args.declare_only)
 
 
-def apply(final, applied, declare_only=False):
+def field_edits(final, declare_only=False, extra_files=()):
+    """Plan declarations and uses for a field mapping."""
+    if not final:
+        return {}, 0
     mapping = {c[1]: c[2] for c in final}
     # 1. declarations (positions per file, from the end so offsets hold)
     by_file = collections.defaultdict(list)
     for c in final:
         by_file[c[5].file].append((c[6].pos, c[1], c[2]))
+    edits = {}
     for f, items in by_file.items():
         path = ROOT / f
         t = path.read_text()
         for pos, old, new in sorted(items, reverse=True):
             assert t[pos:pos + len(old)] == old, (f, pos, old)
             t = t[:pos] + new + t[pos + len(old):]
-        path.write_text(t)
+        edits[f] = t
     if declare_only:
-        return finish(final, applied, mapping, len(by_file), 0)
+        return edits, len(by_file)
     # 2. uses
     old_alt = "|".join(re.escape(o) for o in sorted(mapping, key=len, reverse=True))
     use = re.compile(r"(?<![.])(\.|->)(" + old_alt + r")(?![A-Za-z0-9_])")
@@ -507,13 +511,12 @@ def apply(final, applied, declare_only=False):
     def zoffset(m):
         head = smap.get(m.group(2), {}).get(m.group(4))
         return m.group(0) if head is None else m.group(1) + m.group(2) + m.group(3) + head + m.group(5)
-    changed = 0
-    for f in git("ls-files", *USE_TREES).splitlines():
+    for f in sorted(set(git("ls-files", *USE_TREES).splitlines()) | set(extra_files)):
         if not f.endswith(USE_SUFFIXES) or f.startswith(USE_SKIP):
             continue
         p = ROOT / f
         try:
-            t = p.read_text()
+            t = edits[f] if f in edits else p.read_text()
         except (UnicodeDecodeError, OSError):
             continue
         n = use.sub(lambda m: m.group(1) + mapping[m.group(2)], t)
@@ -521,12 +524,18 @@ def apply(final, applied, declare_only=False):
         n = ouse.sub(offsetof, n)
         n = zoff.sub(zoffset, n)
         if n != t:
-            p.write_text(n)
-            changed += 1
-    return finish(final, applied, mapping, len(by_file), changed)
+            edits[f] = n
+    return edits, len(by_file)
 
 
-def finish(final, applied, mapping, headers, changed):
+def apply(final, applied, declare_only=False):
+    edits, headers = field_edits(final, declare_only)
+    for filename, contents in edits.items():
+        (ROOT / filename).write_text(contents)
+    return finish(final, applied, headers, len(edits))
+
+
+def finish(final, applied, headers, changed):
     # 3. MEANINGS.tsv's Type.field keys
     meanings = ROOT / "pc/docs/porting/battle/MEANINGS.tsv"
     per = {(c[0], c[1]): c[2] for c in final}

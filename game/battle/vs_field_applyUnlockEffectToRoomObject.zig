@@ -1,20 +1,48 @@
-//! Battle room-section lock and switch handling, dispatched on the trigger's
-//! kind bits in unk6 (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+//! Unlock effects for doors and treasure chests, selected by the target's pad field (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
 
+// Zig view of the shared MPD treasure chest record.
+const TreasureChest = extern struct {
+    tileX: i16,
+    tileZ: i16,
+    layer: i16,
+    lidRotationId: i16,
+    isOpen: i16,
+    reservedA: i16,
+    lockLevel: i16,
+    reservedE: i16,
+    openedFlag: i16,
+    facing: i16,
+    loot: v.vs_battle_loot,
+
+    comptime {
+        if (@sizeOf(@This()) != @sizeOf(v._mpdRoomSection13) or
+            @alignOf(@This()) != @alignOf(v._mpdRoomSection13) or
+            @offsetOf(@This(), "lockLevel") != @offsetOf(v._mpdRoomSection13, "unkC") or
+            @offsetOf(@This(), "openedFlag") != @offsetOf(v._mpdRoomSection13, "openedFlag"))
+            @compileError("treasure chest view must match the shared MPD record");
+    }
+};
+
 /// orig: vs_field_applyUnlockEffectToRoomObject (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Opens a lock or switch slot when its state is in range and the check passes; otherwise runs the fallback.
 pub fn vs_field_applyUnlockEffectToRoomObject(arg0: ?*v.func_8006CE70_t) callconv(.c) void {
     const self = arg0.?;
+    comptime {
+        if (@offsetOf(v.func_8006CE70_t, "unk6") != @offsetOf(v.SVECTOR, "pad"))
+            @compileError("unlock effect target selector must match SVECTOR.pad");
+    }
+    const position: *const v.SVECTOR = @ptrCast(self);
+    const target = @as(c_int, position.pad);
+    const slot: usize = @intCast(target & 0xF);
 
-    switch (@as(c_int, self.unk6) & 0x1F0) {
+    switch (target & 0x1F0) {
         0x10 => {
             var sp10: c_int = undefined;
-            const rooms: [*c]v._mpdRoomSectionA = @ptrFromInt(@intFromPtr(c.func_8008E3B8(&sp10)));
-            const slot: usize = @intCast(@as(c_int, self.unk6) & 0xF);
+            const rooms: [*c]v._mpdRoomSectionA = @ptrCast(c.func_8008E3B8(&sp10));
             const entry = &rooms[slot];
             const state: c_int = entry.trigger.unk8.lock.state;
 
@@ -29,15 +57,14 @@ pub fn vs_field_applyUnlockEffectToRoomObject(arg0: ?*v.func_8006CE70_t) callcon
         },
         0x20, 0x100 => {
             var sp10: c_int = undefined;
-            const rooms: [*c]v._mpdRoomSection13 = @ptrFromInt(@intFromPtr(c.vs_items_roomTreasureChests(&sp10)));
-            const slot: usize = @intCast(@as(c_int, self.unk6) & 0xF);
+            const rooms: [*]TreasureChest = @alignCast(@ptrCast(c.vs_items_roomTreasureChests(&sp10).?));
             const entry = &rooms[slot];
 
-            if (entry.unkC < 4 and entry.unkC >= 2 and
+            if (entry.lockLevel < 4 and entry.lockLevel >= 2 and
                 c.vs_battle_getStateFlag(psx.conv(c_short, @as(c_int, entry.openedFlag) +% 0x3C0)) == 0 and
                 c.vs_field_rollRiskLockBreak() != 0)
             {
-                entry.unkC = 0;
+                entry.lockLevel = 0;
 
                 c.vs_main_playSfxDefault(0x7E, 0x3F);
                 c.vs_main_playSfxDefault(0x7E, 0x40);

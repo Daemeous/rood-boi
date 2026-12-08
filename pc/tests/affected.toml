@@ -160,6 +160,10 @@ suites = ["function_tables_check", "string_headers_check"]
 paths = ["pc/tools/build_boot.py", "pc/tools/import_tables.py", "pc/names/import_*.tsv", "pc/tests/import_tables_check.py"]
 suites = ["import_tables_check"]
 
+[[rule]]
+paths = ["pc/names/proposed_*.tsv", "pc/names/symbols.tsv", "pc/names/fields.tsv", "pc/tools/apply_names.py", "pc/tools/name_table.py", "pc/tools/import_names.py", "pc/tools/import_fields.py", "pc/tests/name_table_check.py"]
+suites = ["name_table_check"]
+
 # the data imports' starting values come from the disc at start-up, not from the built program (T11 P4)
 [[rule]]
 paths = ["pc/tools/build_boot.py", "pc/src/import_data.*", "pc/src/disc_text.h", "pc/tests/import_data_absent_check.py"]

@@ -1,4 +1,5 @@
 //! Draws an ability's timing result word, sliding in and out (pc/src/game/BATTLE/BATTLE.PRG/2842C.c).
+const foreground = @import("battle_foreground_slots.zig");
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_2842C");
@@ -32,7 +33,7 @@ pub fn vs_battle_drawAbilityTimingResult(x_arg: c_int, y: c_int, p: *v.D_800F1BA
     // PC_TEXT_STATUS (ui_text: the status words' packets). unkC is 0..4 and displayTextLen 0..7 here
     // (the result and the praise drawn for it): past them the C reads its stack as the text.
     const first = psx.get(common.scratch.get().unk0);
-    const prims: ?*anyopaque = @ptrFromInt(@intFromPtr(psx.get(common.scratch.get().unk4)) -% 16);
+    const prims: ?*anyopaque = &foreground.before(psx.get(common.scratch.get().unk4)).actionText;
     if (p.unkC != 2) {
         c.vs_battle_renderTextRawColor(timing[p.unkC], (x & 0xFFFF) | (y << 16), colors[p.unkC], prims);
     } else {

@@ -2,6 +2,7 @@
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_146C");
+const ActionSelection = @import("action_selection.zig").ActionSelection;
 const c = @import("c_146C");
 
 /// orig: vs_field_updateChestContentsSelection (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
@@ -13,9 +14,9 @@ pub fn vs_field_updateChestContentsSelection() callconv(.c) c_int {
         return 0;
     }
     c.vs_menu_frameworkUpdateMenuOverlay();
-    const temp: *align(1) v.D_800F18EC_t = @ptrCast(c.vs_menu_frameworkActionSelectionState().?);
-    if (temp.unk0 == 1) return 1;
-    if (temp.unk2 != 0) {
+    const temp: *align(1) const ActionSelection = @ptrCast(c.vs_menu_frameworkActionSelectionState().?);
+    if (temp.menuStatus == 1) return 1;
+    if (temp.selectionKind != 0) {
         c.vs_battle_setStateFlag(
             psx.conv(c_short, @as(c_int, psx.get(v.g.vs_field_interactionFocus().unk0).?.linkedLockIndex) +% 0x3C0),
             1,

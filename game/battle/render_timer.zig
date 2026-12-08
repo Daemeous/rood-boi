@@ -1,4 +1,5 @@
 //! Draws the puzzle timer (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const foreground = @import("battle_foreground_slots.zig");
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_5BF94");
@@ -21,6 +22,6 @@ pub fn renderTimer(value: [*c]c_int) callconv(.c) void {
         text[@intCast(6 - i * 3)] = psx.conv(u8, (bcd >> 4) +% '0');
         text[@intCast(7 - i * 3)] = psx.conv(u8, (bcd & 0xF) +% '0');
     }
-    const ot: ?*anyopaque = @ptrFromInt(@intFromPtr(psx.get(v.g.vs_scratch().unk4)) -% 4);
+    const ot: ?*anyopaque = &foreground.before(psx.get(v.g.vs_scratch().unk4)).cursorAndStatus;
     c.vs_battle_renderTextRaw(text, (200 << 16) | (128 & 0xFFFF), ot);
 }

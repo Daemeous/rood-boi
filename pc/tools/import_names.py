@@ -29,11 +29,12 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 NAMES = ROOT / "pc/names"
 OLD = re.compile(r"\b(?:D|func)_80[0-9A-Fa-f]{6}\b")
+OLD_VARIANT = re.compile(r"\b((?:D|func)_80[0-9A-Fa-f]{6})(?=__\w+\b|\b)")
 OLD_FULL = re.compile(r"(?:D|func)_80[0-9A-F]{6}$")
 RENAME_ROOTS = ("pc", "game")
 RENAME_SKIP = ("pc/docs/plans/", "pc/docs/porting/reviews/", "pc/names/", "pc/assets/", "pc/build/", "pc/src/third_party/",
                # shader source is compiled (a comment is in the SPIR-V and the embedded text): not names only
-               "pc/shaders/", "pc/src/editor_view.cpp")
+               "pc/shaders/", "pc/src/editor_view.cpp", "pc/third_party/")
 KEYWORDS = set("auto break case char const continue default do double else enum extern float for goto if inline int long "
                "register restrict return short signed sizeof static struct switch typedef union unsigned void volatile "
                "while".split())
@@ -169,6 +170,31 @@ def plan(ledgers, applied, rejected, merged=frozenset()):
     return cands, skipped
 
 
+def symbol_edits(mapping, contents):
+    """Plan symbol edits and Zig moves before writing any files."""
+    edits, moves = {}, []
+    if not mapping:
+        return edits, moves
+    for filename, text in contents.items():
+        renamed = OLD_VARIANT.sub(lambda m: mapping.get(m.group(), m.group()), text)
+        if renamed != text:
+            edits[filename] = renamed
+        path = pathlib.Path(filename)
+        if path.suffix == ".zig" and path.stem in mapping:
+            target = path.with_name(mapping[path.stem] + ".zig")
+            if (ROOT / target).exists():
+                raise FileExistsError(target)
+            moves.append((filename, str(target)))
+    return edits, moves
+
+
+def write_symbol_edits(edits, moves):
+    for filename, contents in edits.items():
+        (ROOT / filename).write_text(contents)
+    for source, target in moves:
+        subprocess.run(["git", "-C", str(ROOT), "mv", source, target], check=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("ledgers", type=pathlib.Path)
@@ -262,19 +288,9 @@ def main():
     rows = applied_rows + [[c[0], c[1], c[2], c[3], c[4], c[5]] for c in sel]
     rows.sort(key=lambda r: (r[0], r[2]))
     (NAMES / "symbols.tsv").write_text("".join(header) + "".join("\t".join(r) + "\n" for r in rows))
-    changed = 0
-    for f, t in contents.items():
-        n = OLD.sub(lambda m: mapping.get(m.group(0), m.group(0)), t)
-        if n != t:
-            (ROOT / f).write_text(n)
-            changed += 1
-    moved = 0
-    for f in files:
-        p = pathlib.Path(f)
-        if p.suffix == ".zig" and p.stem in mapping:
-            subprocess.run(["git", "-C", str(ROOT), "mv", f, str(p.with_name(mapping[p.stem] + ".zig"))], check=True)
-            moved += 1
-    print(f"applied {len(sel)}: {changed} files edited, {moved} Zig files moved")
+    edits, moves = symbol_edits(mapping, contents)
+    write_symbol_edits(edits, moves)
+    print(f"applied {len(sel)}: {len(edits)} files edited, {len(moves)} Zig files moved")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 //! Appends the four textured quads of a bar, sized by a step from `data.unkB`, to the
 //! ordering table (pc/src/game/BATTLE/BATTLE.PRG/2842C.c).
+const foreground = @import("battle_foreground_slots.zig");
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_2842C");
@@ -30,7 +31,7 @@ pub fn func_8009506C(left: c_int, centerY: c_int, arg2: ?*v.D_800F1BAC_t) callco
     const y1: c_int = centerY +% half;
 
     // The slot 20 bytes before the table the scratchpad names.
-    const ot: ?*anyopaque = @ptrFromInt(@intFromPtr(psx.get(scratch.unk4).?) -% 20);
+    const ot = &foreground.before(psx.get(scratch.unk4).?).actorValueLabels;
 
     var i: usize = 0;
     while (i < 4) : (i += 1) {

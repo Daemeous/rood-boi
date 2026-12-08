@@ -31,13 +31,46 @@ void vs_actors_beginNavigationJump(int id, int* target, int speed, int facing)
 {
     motion_animated(id, vs_actors_actorRecords[id], target, speed, facing);
 }
-/* The motion request block (unk1848): the kind word, the packed pair, a word and the position. */
-void func_800B64CC(int id, int a, int b, int c)
+typedef struct __attribute__((may_alias)) {
+    u_char mode;
+    u_char reserved1;
+    u_char reserved2;
+    u_char reserved3;
+    u_short direction;
+    short facing;
+    u_int distance;
+    int reservedC;
+    SVECTOR step;
+} vs_actors_MovementRequest;
+
+#define VS_MOTION_FIELD(name, field) \
+    _Static_assert(__builtin_offsetof(vs_actors_MovementRequest, name) \
+        == __builtin_offsetof(D_800F4538_unk1848, field), "movement request layout: " #name)
+VS_MOTION_FIELD(mode, unk0);
+VS_MOTION_FIELD(reserved1, unk1);
+VS_MOTION_FIELD(reserved2, unk2);
+VS_MOTION_FIELD(reserved3, unk3);
+VS_MOTION_FIELD(direction, unk4);
+VS_MOTION_FIELD(facing, unk6);
+VS_MOTION_FIELD(distance, unk8);
+VS_MOTION_FIELD(reservedC, unkC);
+VS_MOTION_FIELD(step, step);
+#undef VS_MOTION_FIELD
+_Static_assert(sizeof(vs_actors_MovementRequest) == sizeof(D_800F4538_unk1848),
+    "movement request size");
+
+void func_800B64CC(int id, int direction, int distance, int facing)
 {
-    D_800F4538_unk1848* request = &vs_actors_actorRecords[id]->unk1848;
-    *(unsigned*)&request->unk4 = ((unsigned)c << 16) | (unsigned)a; /* unk4 and unk6 as one word */
-    request->unk8 = b;
-    *(unsigned*)&request->unk0 = 1; /* the kind */
+    vs_actors_MovementRequest* request = (void*)&vs_actors_actorRecords[id]->unk1848;
+    /* The high half of direction is ORed into facing by the original packed write. */
+    unsigned orientation = ((unsigned)facing << 16) | (unsigned)direction;
+    request->direction = (u_short)orientation;
+    request->facing = (short)(orientation >> 16);
+    request->distance = (u_int)distance;
+    request->mode = 1;
+    request->reserved1 = 0;
+    request->reserved2 = 0;
+    request->reserved3 = 0;
 }
 void vs_actors_setDirectMovement(int id, int a, int b);
 

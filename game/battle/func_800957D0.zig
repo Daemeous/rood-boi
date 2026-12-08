@@ -1,5 +1,6 @@
 //! Draws one shaded textured quad (an FT4 primitive) at the scratchpad's
 //! packet cursor and links it into the ordering table (pc/src/game/BATTLE/BATTLE.PRG/2842C.c).
+const foreground = @import("battle_foreground_slots.zig");
 const common = @import("common");
 const psx = common.psx;
 const sprite_item = common.sprite_item;
@@ -19,7 +20,7 @@ pub fn func_800957D0(arg0: c_int, arg1: c_int, arg2: c_int) callconv(.c) void {
     // arg2 <<= 4 wraps as a 32-bit shift.
     const tex: c_int = @bitCast(@as(c_uint, @bitCast(arg2)) << 4);
     // The slot 20 bytes before the table the scratchpad names (its base).
-    const ot: ?*anyopaque = @ptrFromInt(@intFromPtr(common.scratch.get().unk4) -% 20);
+    const ot: ?*anyopaque = &foreground.before(common.scratch.get().unk4).actorValueLabels;
 
     // A raw-textured quad (the shade bit set on it: setShadeTex(prim, 1)).
     _ = sprite_item.ft4(ot, true, false, 0x17, 0x373E, 0,

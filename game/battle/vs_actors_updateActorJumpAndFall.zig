@@ -59,9 +59,10 @@ pub fn vs_actors_updateActorJumpAndFall(arg0: c_int, arg1: ?*Actor) callconv(.c)
                 if (actor.unk181A == 0) actor.unk0.unk34.vy = -30;
                 actor.unk5B7 = 0;
                 common.object.flags8(actor).* = (common.object.flags8(actor).* & 0xFFF8FFFF) | 0x30000;
-                if (common.object.flagsC(actor).* & 0xF != 0) {
-                    c.vs_field_setMovingPlatformActor(@as(c_int, psx.getBits(&actor.unk0, "unkC_0")) -% 2, -1);
-                    common.object.flagsC(actor).* &= ~@as(c_uint, 0xF);
+                const support = common.object.modelSupport(actor);
+                if (support.supportLayer != 0) {
+                    c.vs_field_setMovingPlatformActor(@as(c_int, support.supportLayer) -% 2, -1);
+                    support.supportLayer = 0;
                 }
             }
         },

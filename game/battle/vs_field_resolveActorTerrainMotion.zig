@@ -381,7 +381,7 @@ pub fn vs_field_resolveActorTerrainMotion(actor: ?*v.D_800F4538_t, motion: ?*v.S
         scratch.unk40 = -0x100;
         psx.setBits(a, "unk5AC_10", 0);
         psx.setBits(a, "unk5AC_12", 0);
-        if (common.object.flagsC(a).* & 0xF == 0) {
+        if (common.object.modelSupport(a).supportLayer == 0) {
             l.probeTiles[0] = c.vs_field_findCollisionCellAtPosition(@ptrCast(&a.unk0.position), a.unk0.unk5D);
             if (l.probeTiles[0] == null) psx.setBits(a, "unk5AC_10", 1);
         }
@@ -405,7 +405,7 @@ pub fn vs_field_resolveActorTerrainMotion(actor: ?*v.D_800F4538_t, motion: ?*v.S
     c.vs_field_sampleActorCollisionPerimeter(@ptrCast(a), l.diagonal);
     c.vs_field_applyActorWallRepulsion(@ptrCast(a), @ptrCast(m));
     psx.setBits(a, "unk5AC_10", 0);
-    if (common.object.flagsC(a).* & 0xF == 0) {
+    if (common.object.modelSupport(a).supportLayer == 0) {
         l.probeTiles[0] = c.vs_field_findCollisionCellAtPosition(@ptrCast(&a.unk0.position), a.unk0.unk5D);
         psx.setBits(a, "unk5AC_10", @intFromBool(l.probeTiles[0] == null));
     }

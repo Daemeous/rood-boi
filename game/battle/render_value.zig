@@ -1,5 +1,6 @@
 //! Renders a value as BCD digits, one `_renderDigit` per nibble, moving left
 //! (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const foreground = @import("battle_foreground_slots.zig");
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_5BF94");
@@ -12,9 +13,8 @@ pub fn renderValue(font: c_int, xy: c_int, value: c_int, before: [*c]c_uint) cal
     var val: c_int = value;
     var b: [*c]c_uint = before;
 
-    // The field is a void pointer: `- 0x10` steps back 16 bytes.
     if (b == null) {
-        b = @ptrFromInt(@intFromPtr(psx.get(v.g.vs_scratch().unk4).?) -% 16);
+        b = &foreground.before(psx.get(v.g.vs_scratch().unk4).?).actionText;
     }
 
     while (true) {

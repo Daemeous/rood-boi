@@ -1,4 +1,5 @@
 //! Floating number digits: bouncing textured quads (pc/src/game/BATTLE/BATTLE.PRG/2842C.c).
+const foreground = @import("battle_foreground_slots.zig");
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_2842C");
@@ -58,8 +59,7 @@ pub fn func_80094B0C(x_in: c_int, y_in: c_int, p: ?*v.D_800F1BAC_t) callconv(.c)
 
     const ci: usize = @intCast(color);
     const scratch = common.scratch.get();
-    // The slot 20 bytes before the table the scratchpad names.
-    const ot: ?*anyopaque = @ptrFromInt(@intFromPtr(psx.get(scratch.unk4).?) -% 20);
+    const ot = &foreground.before(psx.get(scratch.unk4).?).actorValueLabels;
 
     i = @as(c_int, q.displayTextLen) -% 1;
     while (i >= 0) : ({
@@ -70,7 +70,7 @@ pub fn func_80094B0C(x_in: c_int, y_in: c_int, p: ?*v.D_800F1BAC_t) callconv(.c)
         offset = @divTrunc(offset, 2);
         if (psx.conv(c_uint, x +% 8) < 328) {
             // The glyph of the character at displayText[i], in this number's colour.
-            const glyph: c_int = @as(c_int, psx.byteAt(i8, q, @as(isize, i) + 20).*) -% '0';
+            const glyph: c_int = @as(c_int, @as(i8, @bitCast(psx.at(&q.displayText, i).*))) -% '0';
             const base: c_int = glyph *% 8;
             const rgb: c_int = @as(c_int, colors[ci].r) | (@as(c_int, colors[ci].@"g") << 8) | (@as(c_int, colors[ci].b) << 16);
             _ = sprite_item.ft4(ot, false, false, (768 & 0x3ff) >> 6, (223 << 6) | ((832 >> 4) & 0x3f), rgb,

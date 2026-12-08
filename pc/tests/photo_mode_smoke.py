@@ -265,7 +265,9 @@ def run(out, card):
 
     photos = out / "photos"
     settings = out / "settings.cfg"
-    settings.write_text("aspect 4:3\nui_menus 0\n")
+    # Classic blending: the hide checks measure Ashley's pixels, and she stands in the save point's light, which
+    # modern blending brightens over her (the measure is about hiding, not blending, as with GI off).
+    settings.write_text("aspect 4:3\nui_menus 0\nblend_style classic\n")
     settings_before = settings.read_text()
     env = {"ROOD_WINDOW": "960x720", "ROOD_SETTINGS": str(settings), "ROOD_PLUGINS": str(out / "plugins"),
            "ROOD_PLUGIN_DATA": str(out / "plugin_data"), "ROOD_PHOTOS": str(photos), "ROOD_GI": "0",

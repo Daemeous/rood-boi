@@ -45,11 +45,21 @@ int pc_battle_overlay_loaded;
 void* const vs_overlay_slots[5] = { _noSlot, _mainMenuSlot, _noSlot, _noSlot, _noSlot };
 
 typedef struct {
-    int unk0[2];
+    int active;
+    int level;
+    int levelStep;
+    int targetLevel;
+} padMotorLevel_t;
+
+typedef struct {
+    int mixedLevels[2];
     u_short active;
     u_short ownerTag;
     char* pattern;
-    int unk10[10];
+    padMotorLevel_t smallMotor;
+    int smallMotorCursor;
+    int smallMotorTicks;
+    padMotorLevel_t largeMotor;
 } padAct_t;
 
 typedef struct {
@@ -7962,7 +7972,7 @@ int vs_main_statusEffectParams[][4] = { { 1, 0, 4096, 0 }, { 2, 0, 0, 0 }, { 4, 
 */
 
 extern int randArr[97];
-/* [2] and a spare: _padAct[i].unk10[10..11] is _padAct[i + 1].unk0, which for i = 1 is past the array. */
+/* Each large motor's cursor and ticks occupy the next slot's two leading words. */
 padAct_t _padAct[3];
 /* The heap's two list heads: native, the header holds real pointers. */
 vs_main_HeapHeader heapA;
@@ -8763,12 +8773,12 @@ int vs_input_startVibrationPattern(char* arg0, u_int arg1, int arg2)
     if (ret != 0) {
         i = ret - 1;
         _padAct[i].pattern = arg0;
-        _padAct[i].unk10[4] = 1;
-        _padAct[i].unk10[10] = *arg0;
-        _padAct[i].unk10[11] = 0;
-        _padAct[i].unk10[5] = 0;
-        _padAct[i].unk10[7] = 0;
-        _padAct[i].unk10[1] = 0;
+        _padAct[i].smallMotorCursor = 1;
+        _padAct[i + 1].mixedLevels[0] = *arg0;
+        _padAct[i + 1].mixedLevels[1] = 0;
+        _padAct[i].smallMotorTicks = 0;
+        _padAct[i].largeMotor.level = 0;
+        _padAct[i].smallMotor.level = 0;
         _padAct[i].active = 1;
         _padAct[i].ownerTag = arg2;
         return ret;
@@ -8779,8 +8789,8 @@ int vs_input_startVibrationPattern(char* arg0, u_int arg1, int arg2)
 static int vs_input_clearVibrationSlot(int arg0)
 {
     int i = arg0 - 1;
-    _padAct[i].unk10[7] = 0;
-    _padAct[i].unk10[1] = 0;
+    _padAct[i].largeMotor.level = 0;
+    _padAct[i].smallMotor.level = 0;
     _padAct[i].pattern = 0;
     _padAct[i].active = 0;
 
@@ -8870,8 +8880,8 @@ void vs_main_resetPadAct(void)
 
     for (i = 0; i < 2; ++i) {
         _padAct[i].pattern = NULL;
-        _padAct[i].unk10[7] = 0;
-        _padAct[i].unk10[1] = 0;
+        _padAct[i].largeMotor.level = 0;
+        _padAct[i].smallMotor.level = 0;
         _padAct[i].active = 0;
     }
 }
@@ -8880,16 +8890,12 @@ static inline int _abs2(int arg) { return arg < 0 ? arg += 0xFF : arg; }
 
 void vs_main_setVibrateParams(void)
 {
-    int temp_a0;
-    int var_a2_2;
     int i;
     int j;
-    int var_v0;
     char* temp_t1;
-    int new_var;
 
-    _padAct[0].unk0[1] = 0;
-    _padAct[0].unk0[0] = 0;
+    _padAct[0].mixedLevels[1] = 0;
+    _padAct[0].mixedLevels[0] = 0;
 
     for (j = 0; j < 2; ++j) {
         if (_padAct[j].active == 0) {
@@ -8900,41 +8906,42 @@ void vs_main_setVibrateParams(void)
 
         if (temp_t1 != 0) {
             for (i = 0; i < 2; ++i) {
-                int (*a1)[6] = (int (*)[6])_padAct[j].unk10;
-                if (a1[i][5] == 0) {
-                    temp_a0 = a1[i][4];
-                    a1[i][5] = temp_t1[temp_a0++];
-                    a1[i][1] = a1[i][3] = temp_t1[temp_a0++] << 8;
-                    if (a1[i][5] == 0) {
-                        a1[i][1] = 0;
-                        a1[i][0] = 0;
+                padMotorLevel_t* motor = i == 0 ? &_padAct[j].smallMotor : &_padAct[j].largeMotor;
+                int* cursor = i == 0 ? &_padAct[j].smallMotorCursor : &_padAct[j + 1].mixedLevels[0];
+                int* ticks = i == 0 ? &_padAct[j].smallMotorTicks : &_padAct[j + 1].mixedLevels[1];
+                if (*ticks == 0) {
+                    int cursorOffset = *cursor;
+                    *ticks = temp_t1[cursorOffset++];
+                    motor->level = motor->targetLevel = temp_t1[cursorOffset++] << 8;
+                    if (*ticks == 0) {
+                        motor->level = 0;
+                        motor->active = 0;
                     } else {
-                        new_var = i != 0;
-                        a1[i][3] = temp_t1[temp_a0 + 1] << 8;
-                        if (new_var) {
-                            a1[i][2] = ((a1[i][3] - a1[i][1]) / a1[i][5]);
+                        motor->targetLevel = temp_t1[cursorOffset + 1] << 8;
+                        if (i != 0) {
+                            motor->levelStep = ((motor->targetLevel - motor->level) / *ticks);
                         } else {
-                            a1[i][2] = 0;
+                            motor->levelStep = 0;
                         }
-                        a1[i][0] = 1;
-                        a1[i][4] += 2;
+                        motor->active = 1;
+                        *cursor += 2;
                     }
                 }
-                if (a1[i][5] != 0) {
-                    a1[i][1] += a1[i][2];
-                    a1[i][5] -= 1;
+                if (*ticks != 0) {
+                    motor->level += motor->levelStep;
+                    *ticks -= 1;
                 } else {
-                    a1[i][1] = a1[i][3];
+                    motor->level = motor->targetLevel;
                 }
 
-                _padAct[0].unk0[i] += a1[i][1];
-                if (_padAct[0].unk0[i] > 0xFF00) {
-                    _padAct[0].unk0[i] = 0xFF00;
-                } else if (_padAct[0].unk0[i] < 0) {
-                    _padAct[0].unk0[i] = 0;
+                _padAct[0].mixedLevels[i] += motor->level;
+                if (_padAct[0].mixedLevels[i] > 0xFF00) {
+                    _padAct[0].mixedLevels[i] = 0xFF00;
+                } else if (_padAct[0].mixedLevels[i] < 0) {
+                    _padAct[0].mixedLevels[i] = 0;
                 }
             }
-            _padAct[j].active = _padAct[j].unk10[0] | _padAct[j].unk10[6];
+            _padAct[j].active = _padAct[j].smallMotor.active | _padAct[j].largeMotor.active;
             if (_padAct[j].active == 0) {
                 _padAct[j].pattern = 0;
             }
@@ -8944,8 +8951,8 @@ void vs_main_setVibrateParams(void)
     }
 
     if (vs_main_settings.vibrationOn != 0) {
-        _padSetActData(0, 0, _abs2(_padAct[0].unk0[0]) >> 8);
-        _padSetActData(0, 1, _abs2(_padAct[0].unk0[1]) >> 8);
+        _padSetActData(0, 0, _abs2(_padAct[0].mixedLevels[0]) >> 8);
+        _padSetActData(0, 1, _abs2(_padAct[0].mixedLevels[1]) >> 8);
     }
 }
 

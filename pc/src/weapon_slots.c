@@ -545,7 +545,7 @@ static void slot_mode(int new_dpad)
  * category's table, the pose and the model flags. */
 static void finish_models(D_800F4538_t* a, int animation)
 {
-    a->unk187C = 0;
+    vs_actors_recordAppearance(a)->animationTableToken = 0;
     vs_actors_playActorAnimation(0, animation, 0, 0);
     func_800AFA28(a, &a->pose, 1);
     vs_main_memcpy(&a->blendPose, &a->pose, sizeof a->blendPose);

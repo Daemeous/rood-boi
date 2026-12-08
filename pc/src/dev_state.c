@@ -323,7 +323,7 @@ void pc_rpc_battle_state(char* out, unsigned size)
             put(&j, "tileX", instance->currentTileX); put(&j, "tileZ", instance->currentTileZ);
             put(&j, "flags8", draw->motionFlags); put(&j, "flagsC", draw->supportFlags);
             put(&j, "flags5AC", appearance->poseFlags); F(&j, o, animationId); put(&j, "unk5B9", appearance->runSpeed); put(&j, "unk5BA", appearance->walkSpeed);
-            F(&j, o, unk5BC); F(&j, o, unk6E6); F(&j, o, companionSlot); put(&j, "unk18D2", appearance->pendingTargetX); put(&j, "unk18D4", appearance->pendingTargetZ);
+            put(&j, "unk5BC", appearance->animationFrameCount); F(&j, o, unk6E6); F(&j, o, companionSlot); put(&j, "unk18D2", appearance->pendingTargetX); put(&j, "unk18D4", appearance->pendingTargetZ);
             F(&j, &o->pose, frame); F(&j, &o->pose, unk542); F(&j, &o->blendPose, frame); F(&j, &o->blendPose, unk542);
             put(&j, "unk6EE", appearance->platformOffsetX); put(&j, "unk6EF", appearance->platformOffsetZ);
             j.p += sprintf(j.p, "\"end\":0},");

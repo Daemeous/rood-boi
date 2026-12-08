@@ -2,6 +2,7 @@
 const psx = @import("common").psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
+const ActionSelection = @import("action_selection.zig").ActionSelection;
 const block = @import("menu_block.zig");
 const std = @import("std");
 
@@ -14,20 +15,6 @@ const MenuHeap = extern struct {
         std.debug.assert(@offsetOf(MenuHeap, "stringBuf") == block.strings_at);
         std.debug.assert(@offsetOf(MenuHeap, "rowTypeBuf") == block.row_types_at);
         std.debug.assert(@offsetOf(MenuHeap, "rowTypeBuf") + @sizeOf(@FieldType(MenuHeap, "rowTypeBuf")) == block.total);
-    }
-};
-
-const ActionSelection = extern struct {
-    menuStatus: i16,
-    selectionKind: i16,
-    executeAbility: @FieldType(v.D_800F18EC_t, "executeAbility"),
-
-    comptime {
-        std.debug.assert(@offsetOf(ActionSelection, "menuStatus") == 0);
-        std.debug.assert(@offsetOf(ActionSelection, "selectionKind") == 2);
-        std.debug.assert(@offsetOf(ActionSelection, "executeAbility") == 4);
-        std.debug.assert(@sizeOf(ActionSelection) == @sizeOf(v.D_800F18EC_t));
-        std.debug.assert(@alignOf(ActionSelection) == @alignOf(v.D_800F18EC_t));
     }
 };
 

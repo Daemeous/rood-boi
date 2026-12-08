@@ -9,10 +9,30 @@ const c = @import("c_44F14");
 
 const Actor = v.D_800F4538_t;
 
-/// Moves the ordering table's base by `bytes` (the actor's draws link that much deeper), and back.
-fn shiftTable(bytes: c_int) void {
-    const scratch = common.scratch.get();
-    scratch.unk4 = @ptrFromInt(@intFromPtr(scratch.unk4) +% @as(usize, @bitCast(@as(isize, bytes))));
+const FrameScratch = extern struct {
+    primitiveCursor: ?*anyopaque,
+    orderingTable: [*c]u32,
+    overlayOrderingTable: ?*anyopaque,
+    reserved: ?*anyopaque,
+
+    comptime {
+        const Shared = common.scratch.Scratch;
+        if (@sizeOf(@This()) != @sizeOf(Shared) or
+            @offsetOf(@This(), "orderingTable") != @offsetOf(Shared, "unk4"))
+            @compileError("ordering table must match the shared scratch layout");
+    }
+};
+
+// The model height word follows the geometry header and bounds.
+const GimmickModel = extern struct {
+    geometryAndBounds: [0x50]u8,
+    modelHeight: i32,
+};
+
+/// Moves the ordering table's base by this many entries, then back after drawing.
+fn shiftTable(entries: c_int) void {
+    const scratch: *FrameScratch = @ptrCast(common.scratch.get());
+    scratch.orderingTable = psx.at(scratch.orderingTable, entries);
 }
 
 /// The object offset of the scratchpad transform block (actorTransformScratch.offset at 0x1F80035C).
@@ -106,7 +126,7 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
                         c.vs_actors_updateMotionAndLookAt(@ptrCast(actor), 0);
                     }
                     if (i == 0) common.analog.poseActor(actor, camera); // PC: her stride between its ticks (the draw only)
-                    actor.framesPerStep = psx.conv(u8, ((common.object.flags5B0(actor).* >> 3) & 1) +% 1);
+                    actor.framesPerStep = @as(u8, @intFromBool(common.object.animationFlags(actor).fastAnimation)) + 1;
                 } else {
                     c.vs_actors_actorRootOffset(@ptrCast(actor));
                 }
@@ -140,11 +160,11 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
                                 loadTexture(entries, i, attached);
                             }
                         }
-                        shiftTable(@as(c_int, actor.unk6F4.unk3) *% 4);
+                        shiftTable(actor.unk6F4.unk3);
                         shift(actor, 1);
                         c.vs_actors_updateMotionAndLookAt(@ptrCast(actor), @as(c_int, actor.companionSlot));
                         c.vs_actors_drawActorModel(@ptrCast(actor), @ptrCast(camera), actor.companionSlot);
-                        shiftTable(-(@as(c_int, actor.unk6F4.unk3) *% 4));
+                        shiftTable(-@as(c_int, actor.unk6F4.unk3));
                         shift(actor, -1);
                     }
                 }
@@ -177,20 +197,22 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
 
     i = 0;
     const objects = v.g.vs_field_gimmickInstances();
-    shiftTable(0x10);
+    const pushedGimmickIndex = v.g.D_800F4B19();
+    const isActorUpdateComplete = v.g.D_800F4B18();
+    shiftTable(4);
     while (true) {
         if (psx.at(objects, i).*) |object| {
             if (object.unk0 != 0) {
-                if ((i == v.g.D_800F4B19().* and v.g.D_800F4B18().* == 0) or object.unk1A == 0xF7) {
+                if ((i == pushedGimmickIndex.* and isActorUpdateComplete.* == 0) or object.unk1A == 0xF7) {
                     const tick = v.g.vs_gametime_tickspeed().*;
                     c.vs_field_updateGimmickMotion(@ptrCast(object), (tick +% @as(c_int, @bitCast(@as(c_uint, @bitCast(tick)) >> 31))) >> 1);
                 }
                 const offset = objectOffset();
                 offset.vz = object.unk20;
-                const modelHeight: c_uint = @bitCast(psx.byteAt(c_int, psx.get(object.unk68).?, 0x50).*);
+                const model: *align(1) const GimmickModel = @ptrCast(psx.get(object.unk68).?);
                 offset.vx = object.unk1C;
                 offset.vy = object.unk1E;
-                offset.vy = psx.conv(i16, @as(c_int, @as(u16, @bitCast(offset.vy))) +% @divTrunc(@as(c_int, @bitCast(modelHeight)), 2));
+                offset.vy = psx.conv(i16, @as(c_int, @as(u16, @bitCast(offset.vy))) +% @divTrunc(model.modelHeight, 2));
                 if (object.unk64.unk0 != 0) c.vs_actors_updatePalettePulse(null, @ptrCast(object), 0);
                 if (psx.getBits(object, "unk9_0") != 0) c.vs_actors_updateActorAppearanceTransition(@ptrCast(object));
                 c.vs_actors_placeGimmick(@ptrCast(object), @ptrCast(camera));
@@ -199,7 +221,7 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
         i += 1;
         if (i >= 0x10) break;
     }
-    v.g.D_800F4B18().* = 0;
-    shiftTable(-0x10);
+    isActorUpdateComplete.* = 0;
+    shiftTable(-4);
     v.g.D_800E9308().* +%= 1;
 }

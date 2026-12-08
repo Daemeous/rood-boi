@@ -1,4 +1,5 @@
 //! Draws a status icon's sprite pair into the battle scratch packet (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const foreground = @import("battle_foreground_slots.zig");
 const psx = @import("common").psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
@@ -21,7 +22,7 @@ pub fn vs_battle_drawSlidingStatusIcon(icon: c_int, dx: c_int, row: c_int) callc
 
         // The shift count is the low 5 bits of icon, as the x86 shift masks it.
         const sh: u5 = @truncate(psx.conv(c_uint, icon));
-        _ = sprite_item.sprite(@ptrFromInt(@intFromPtr(psx.get(v.g.vs_scratch().unk4)) -% 4), 0x80, y | 0x80000, s1 | 0x100000, sprite_item.page, s2 | (if ((((@as(c_int, 0x0F0F906A) >> sh) & 1)) != 0) @as(c_int, 0x37F90000) else 0x37F80000));
+        _ = sprite_item.sprite(&foreground.before(psx.get(v.g.vs_scratch().unk4)).cursorAndStatus, 0x80, y | 0x80000, s1 | 0x100000, sprite_item.page, s2 | (if ((((@as(c_int, 0x0F0F906A) >> sh) & 1)) != 0) @as(c_int, 0x37F90000) else 0x37F80000));
 
         if ((icon & 0x10) != 0 and (y & 8) == 0) {
             s2 = ((icon & 3) *% 8) +% 0x3068;
@@ -37,7 +38,7 @@ pub fn vs_battle_drawSlidingStatusIcon(icon: c_int, dx: c_int, row: c_int) callc
                 s2 = (((icon & 3) *% 8) +% 0x3070) -% s1;
             }
 
-            _ = sprite_item.sprite(@ptrFromInt(@intFromPtr(psx.get(v.g.vs_scratch().unk4)) -% 4), 0x80, y | 0x80000, s1 | 0x80000, sprite_item.page, s2 | 0x37FF0000);
+            _ = sprite_item.sprite(&foreground.before(psx.get(v.g.vs_scratch().unk4)).cursorAndStatus, 0x80, y | 0x80000, s1 | 0x80000, sprite_item.page, s2 | 0x37FF0000);
         }
     }
 }
