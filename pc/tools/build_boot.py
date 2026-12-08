@@ -2222,7 +2222,7 @@ def lp64_native_imports():
         if is_zig(obj):
             return set()  # Zig's source is analysed below.
         return set(json.loads(result_cache.remember(
-            ["address-taken-v1", query_tool("objdump")], [aobj(obj)],
+            ["address-taken-v2", query_tool("objdump")], [aobj(obj)],
             lambda: json.dumps(sorted(scan_address_taken(obj))).encode())))
 
     def scan_address_taken(obj):
@@ -2241,10 +2241,11 @@ def lp64_native_imports():
             if label:
                 function = label.group(1)
                 continue
-            relocation = re.match(r"\s+[0-9a-f]+:\s+(R_X86_64_\w+)\s+([\w.]+)", line)
+            # (ELF names its relocations R_X86_64_*, COFF IMAGE_REL_AMD64_*: a Windows host's objects are COFF)
+            relocation = re.match(r"\s+[0-9a-f]+:\s+(R_X86_64_\w+|IMAGE_REL_AMD64_\w+)\s+([\w.]+)", line)
             if relocation:
-                if function != "pc_views_keep" and (relocation.group(1) != "R_X86_64_PC32"
-                                                                or instruction.startswith("lea")):
+                pc_relative = relocation.group(1) == "R_X86_64_PC32" or relocation.group(1).startswith("IMAGE_REL_AMD64_REL32")
+                if function != "pc_views_keep" and (not pc_relative or instruction.startswith("lea")):
                     taken.add(relocation.group(2))
                 continue
             instruction = line.split("\t", 1)[1].strip() if "\t" in line else ""
@@ -2254,7 +2255,7 @@ def lp64_native_imports():
             if header:
                 section = header.group(1)
                 continue
-            relocation = re.match(r"[0-9a-f]+\s+R_X86_64_\w+\s+([\w.]+)", line)
+            relocation = re.match(r"[0-9a-f]+\s+(?:R_X86_64|IMAGE_REL_AMD64)_\w+\s+([\w.]+)", line)
             if relocation and not section.startswith(".text"):
                 taken.add(relocation.group(1))
         return taken
