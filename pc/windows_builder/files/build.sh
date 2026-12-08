@@ -131,20 +131,19 @@ else
 fi
 git log -1 --format='%h %s'
 
-step "3/5 Your disc, extracted and checked"
+step "3/5 Your disc, checked"
 mkdir -p disks
 if ! cmp -s "$DISC" disks/SLUS-01040.bin; then
     echo "copying $(basename "$DISC")"
     cp "$DISC" disks/SLUS-01040.bin
 fi
-if ! make -j"$(nproc)" > /root/make.log 2>&1; then
-    tail -25 /root/make.log
+# (the game reads its data from the disc when it starts: nothing is extracted)
+if ! python3 pc/tools/check_disc.py; then
     echo
-    echo "The decompilation's build failed. If it says files don't match, your .bin isn't a clean"
-    echo "Vagrant Story (USA) image (it must be unmodified: no Zenith, Randomizer or other patches)."
+    echo "Your .bin isn't a clean Vagrant Story (USA) image (it must be unmodified: no Zenith,"
+    echo "Randomizer or other patches)."
     exit 1
 fi
-tail -2 /root/make.log
 
 # Without Merlose, the extras the player chose get their own build (rood-extras)
 extras=()
@@ -199,7 +198,7 @@ else
     if ! cmp -s disks/SLUS-01040.bin "$PLAY/disks/SLUS-01040.bin"; then
         cp disks/SLUS-01040.bin "$PLAY/disks/SLUS-01040.bin"
     fi
-    for tree in data lighting pc/assets pc/third_party/fonts; do
+    for tree in lighting pc/assets pc/third_party/fonts; do
         mkdir -p "$PLAY/$tree"
         cp -r "$tree/." "$PLAY/$tree/"
     done
