@@ -69,13 +69,7 @@ static bool valid_name(const std::string& name)
             return false;
     return true;
 }
-static long long stamp(const std::string& path)
-{
-    struct stat st;
-    if (stat(path.c_str(), &st))
-        return 0;
-    return PC_MTIME_NS(st) + st.st_size;
-}
+static long long stamp(const std::string& path) { return pc_file_stamp(path.c_str()); }
 static void mkdirs(const std::string& path)
 {
     std::error_code ec;
@@ -337,8 +331,11 @@ void poll()
             w.second = stamp(w.first);
             ++files_generation;
         }
+    /* ...and at most a millisecond of them: a file system's lookups can be
+     * slow (Windows), and this runs on the renderer's thread. */
+    const uint64_t budget = SDL_GetPerformanceFrequency() / 1000, from = SDL_GetPerformanceCounter();
     auto it = cache.lower_bound(next);
-    for (size_t n = 0; n < 256 && n < cache.size(); n++, ++it) {
+    for (size_t n = 0; n < 256 && n < cache.size() && SDL_GetPerformanceCounter() - from < budget; n++, ++it) {
         if (it == cache.end())
             it = cache.begin();
         const std::string &key = it->first.first, &name = it->first.second;
