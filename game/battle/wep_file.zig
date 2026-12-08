@@ -33,12 +33,12 @@ pub const WepFile = extern struct {
     }
 };
 
-/// Reads the file at `at` (its address in the buffer) into the WEP record of the port arena (replacing the one a load that never finished left):
+/// Reads the file at the supplied buffer into the WEP record of the port arena (replacing the one a load that never finished left):
 /// the layout is native_model's (pc_nm_wep_layout, the one decoder rood-studio reads the same files with). Null when the arena is full.
-pub fn decode(at: usize) ?*WepFile {
+pub fn decode(data: [*c]const u8) ?*WepFile {
     const file = port_arena.put(WepFile, .wep) orelse return null;
     var parts: c.pc_nm_wep_parts = undefined;
-    c.pc_nm_wep_layout(@ptrFromInt(at), &parts);
+    c.pc_nm_wep_layout(data, &parts);
     file.n_bones = parts.n_bones;
     file.n_quads = parts.n_quads;
     file.offsets_size = @intCast(parts.offsets_size);

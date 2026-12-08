@@ -39,7 +39,7 @@ pub fn state(phase: *c_int, skipping: *c_int, actor: *c_int, action: *c_int) cal
         v.g.charge_skip_from_set().* = 0;
         return 0;
     }
-    const a = &block().queue[block().unk0 & 3];
+    const a = &block().queue[block().queueIndex & 3];
     // the actions table has 256 entries: the index is checked first
     if (a.actionIndex >= 256 or psx.getBits(&v.g.actions()[a.actionIndex], "unk2_0") == 0) {
         v.g.charge_skip_from_set().* = 0;
@@ -97,7 +97,7 @@ pub fn skip(phase: c_int) callconv(.c) c_int {
     c.vs_audio_stopSfx(0x7E, 0x35);
     c.vs_audio_stopSfx(0x7E, 0x36);
     // the index is a u8, the table has 17 entries: the C does not check
-    const actor = psx.at(v.g.vs_actors_actorRecords(), block().queue[block().unk0 & 3].primaryTarget.target.targetActor).*;
+    const actor = psx.at(v.g.vs_actors_actorRecords(), block().queue[block().queueIndex & 3].primaryTarget.target.targetActor).*;
     if (actor != null and actor.?.unk0.turnFrames != 0) {
         const unk0 = &actor.?.unk0;
         unk0.pitch = psx.conv(i16, (@as(c_int, unk0.pitch) +% unk0.rotationStepX) & 0xFFF);
@@ -120,7 +120,7 @@ pub fn hold() callconv(.c) c_int {
     v.g.charge_skip_held().* = 0;
     if (v.g.nameWindowText().* == null or c.charge_skip_now() == 0) return 0;
     var vsyncs: c_int = floatToInt(v.g.pc_qol_skip_charging_name().* * 60.0 + 0.5);
-    vsyncs -%= c.charge_skip_hold_vsyncs(block().queue[block().unk0 & 3].primaryTarget.target.targetActor);
+    vsyncs -%= c.charge_skip_hold_vsyncs(block().queue[block().queueIndex & 3].primaryTarget.target.targetActor);
     if (vsyncs > @as(c_int, v.g.nameWindowTimer().*)) vsyncs = v.g.nameWindowTimer().*;
     if (vsyncs <= 0) return 0;
     v.g.charge_skip_held().* = 1;
@@ -184,7 +184,7 @@ pub fn battleState(camera: *c_int, actor: *c_int, action: *c_int) callconv(.c) c
     action.* = -1;
     if (v.g.vs_battle_actionState().* == null) return -1;
     if (v.g.D_800F196C().* == 2) {
-        const a = &block().queue[block().unk0 & 3];
+        const a = &block().queue[block().queueIndex & 3];
         actor.* = a.primaryTarget.target.targetActor;
         action.* = a.actionIndex;
     }

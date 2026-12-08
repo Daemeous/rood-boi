@@ -51,7 +51,7 @@ pub fn func_800DA738(state: ?*v.vs_battle_aiState) callconv(.c) c_int {
                             @as(c_int, point.b[0]) -% psx.conv(c_int, tile.raw & 255),
                             @as(c_int, point.b[2]) -% psx.conv(c_int, (tile.raw >> 16) & 255),
                         ), 320);
-                        psx.byteAt(u8, s, 1).* = 1;
+                        s.flags0.b[1] = 1;
                         c.vs_battle_aiDispatchAiLocomotionMode(@ptrCast(s), 0, 0);
                         if (s.timer44 == 0) s.timer44 = 10;
                         return 1;

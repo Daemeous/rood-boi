@@ -28,8 +28,8 @@ int pc_vk_shadows_sun(const float dir[3], float matrix[16], float light[4], floa
 #include <string.h>
 
 extern int pc_display_masked __attribute__((weak)); /* boot_sdk.c SetDispMask */
-extern int pc_hw_active, pc_hw_scale, pc_hw_perspective;
-extern int pc_gl_view[4], pc_gl_display[4];
+extern int pc_hw_active, pc_hw_scale_x, pc_hw_scale, pc_hw_perspective;
+extern int pc_gl_view[4], pc_gl_display[4], pc_present_view_n;
 static pc_post_frame post_frame; /* this present's resolved post profile (post.h) */
 static int post_hdr; /* the present shader's post bit 8: HDR out, the grade pass tone maps */
 static int post_grade_on; /* the grade pass runs this present (emissive texels may exceed 1: post bit 32) */
@@ -805,6 +805,7 @@ static void update_view(int mode, int narrowing, int* out_w, int* out_h)
         pc_view_fit(area, narrowing, mode == 2, pc_gl_view);
     else
         memcpy(pc_gl_view, area, sizeof area);
+    pc_present_view_n = narrowing;
     *out_w = pc_gl_view[2];
     *out_h = pc_gl_view[3];
 }
@@ -1109,7 +1110,7 @@ void pc_vk_present(int x, int y, int w, int h)
     if (pc_hw_active && w > 0 && h > 0) { /* supersampling: the internal resolution the view needs */
         int view_w, view_h;
         update_view(view_mode, view_n, &view_w, &view_h);
-        pc_hw_supersample((pc_view_sampling){ view_w, view_h, w, h, pc_ph()->view_square });
+        pc_hw_supersample((pc_view_sampling){ view_w, view_h, w, h, pc_ph()->view_square, pc_ph()->aa_ssaa });
     }
     pc_cost_mark("window_image");
     if (pc_hw_active)
@@ -1163,8 +1164,8 @@ void pc_vk_present(int x, int y, int w, int h)
              * -> [supersampling's downsample] -> the window. The lit image is view-sized, or with
              * supersampling as large as the display area at the internal resolution. */
             int lit_w = view_w, lit_h = view_h, ssaa = 0;
-            if (pc_ph()->aa_ssaa > 1.0f && w * pc_hw_scale > view_w && h * pc_hw_scale > view_h)
-                ssaa = 1, lit_w = w * pc_hw_scale, lit_h = h * pc_hw_scale;
+            if (pc_ph()->aa_ssaa > 1.0f && w * pc_hw_scale_x > view_w && h * pc_hw_scale > view_h)
+                ssaa = 1, lit_w = w * pc_hw_scale_x, lit_h = h * pc_hw_scale;
             int post = pc_ph()->gl_aa == PC_AA_FXAA || (pc_ph()->gl_aa == PC_AA_SMAA && smaa_ready()) ? pc_ph()->gl_aa : PC_AA_OFF;
             int blur = !pc_ph()->gl_show_depth && (post_frame.flags & 3);
             /* The post stack's grade pass (post.h): only when an effect is on; never on the depth view. */

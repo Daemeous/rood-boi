@@ -1,6 +1,6 @@
 /* How a reader reads the pixels of a VRAM image (T5-1, pc/docs/plans/2026-11-17-vram.md): the one place that knows the array's shape (1024 halfwords by
  * 512 rows, coordinates wrapped as the hardware wraps them). The readers (ui_text, ui_upscale, ui_emotes, button_prompts, button_roles, emissive,
- * environment, ptgi, screen_owner) take an image `v` (the game's mirror or the renderer's copy: they are not told which) and ask for a texel, a row
+ * environment, ptgi) take an image `v` (the game's mirror or the renderer's copy: they are not told which) and ask for a texel, a row
  * or a CLUT row here; none indexes it by hand. The lint rule `vram_direct` counts the hand indexing left. */
 #ifndef PC_VRAM_TEXELS_H
 #define PC_VRAM_TEXELS_H

@@ -143,7 +143,7 @@ int pc_vk_fogvol_update(int x, int y, int w, int h, int replay, int traced)
         return 0;
     float hx = hh * pc_view_k(pc_ph()->view_n);
     float res = pc_ph()->fog_volume_resolution < 0.125f ? 0.125f : pc_ph()->fog_volume_resolution > 1 ? 1 : pc_ph()->fog_volume_resolution;
-    int mw = (int)(w * pc_hw_scale * res + 0.5f), mh = (int)(h * pc_hw_scale * res + 0.5f);
+    int mw = (int)(w * pc_hw_scale_x * res + 0.5f), mh = (int)(h * pc_hw_scale * res + 0.5f);
     mw = mw < 1 ? 1 : mw, mh = mh < 1 ? 1 : mh;
     if (!vfv_images(mw, mh))
         return 0;

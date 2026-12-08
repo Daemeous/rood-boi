@@ -7,7 +7,7 @@ const v = @import("views_146C");
 /// Scales the first character's HP plus MP by the action's first hit stat factor, plus the field's base value less one.
 pub fn previousHitFactor1(arg0: ?*v.vs_action_t, _: ?*v._hitEntity_t, _: ?*v._hitEntity_t, arg3: c_int, _: c_int) callconv(.c) c_short {
     const player: *v.vs_battle_ActionState = v.g.vs_battle_actionState().*.?;
-    const entry = &player.unk8.targets[0];
+    const entry = &player.selection.targets[0];
 
     // Both operands promote to int; the product wraps as in C.
     const hpSum: c_int = @as(c_int, entry.target.hp) +% @as(c_int, entry.target.mp);
@@ -16,6 +16,6 @@ pub fn previousHitFactor1(arg0: ?*v.vs_action_t, _: ?*v._hitEntity_t, _: ?*v._hi
     const scaled: c_int = @divTrunc(hpSum *% statFactor, 10);
 
     // The sum is unsigned (unk0 is u32), so it wraps in unsigned arithmetic before the short conversion.
-    const sum: c_uint = psx.conv(c_uint, scaled) +% (player.unk0 -% 1);
+    const sum: c_uint = psx.conv(c_uint, scaled) +% (player.queueIndex -% 1);
     return psx.conv(c_short, sum);
 }

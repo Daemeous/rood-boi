@@ -16,7 +16,8 @@ fn uv(u: c_int, t: c_int) c_int {
 /// piece of the row has (page 768, 0; its colour from the sign), a rectangle of the page's texels (`ux`, `uy`, `w`, `h`).
 fn piece(x: c_int, y: c_int, w: c_int, h: c_int, ux: c_int, uy: c_int, clut: c_int, rgb: [4]u8) void {
     const scratch = common.scratch.get();
-    const ot: ?*anyopaque = if (psx.get(scratch.unk4)) |q| @ptrFromInt(@intFromPtr(q) +% 8) else @ptrFromInt(8);
+    const table: [*c]u32 = @ptrCast(@alignCast(psx.get(scratch.unk4)));
+    const ot: ?*anyopaque = @ptrCast(table + 2);
     const corners = [4]c_int{ xy(x, y), xy(x +% w, y), xy(x, y +% h), xy(x +% w, y +% h) };
     const texels = [4]c_int{ uv(ux, uy), uv(ux +% w, uy), uv(ux, uy +% h), uv(ux +% w, uy +% h) };
     _ = sprite_item.ft4(ot, false, false, 12, clut, @as(c_int, rgb[0]) | (@as(c_int, rgb[1]) << 8) | (@as(c_int, rgb[2]) << 16), &corners, &texels);

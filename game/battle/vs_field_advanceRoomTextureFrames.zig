@@ -25,7 +25,7 @@ pub fn vs_field_advanceRoomTextureFrames(arg0: ?*v.vs_field_TextureFrameEffect) 
         const u: c_int = @bitCast(@as(c_uint, anim.baseU) +% @as(c_uint, anim.frameWidth) *% (frame % columns));
         const w: c_int = @bitCast(@as(c_uint, anim.baseV) +% @as(c_uint, anim.frameHeight) *% (frame / columns));
 
-        mpd_polygon.setUv(mpd_polygon.at(@intFromPtr(base), anim.geometryOffset), anim.u, anim.v, u, w);
+        mpd_polygon.setUv(mpd_polygon.at(base, anim.geometryOffset), anim.u, anim.v, u, w);
     }
     return 1;
 }

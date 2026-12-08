@@ -31,7 +31,9 @@ pub fn vs_render_drawFramebufferEffect(ot: ?*anyopaque) callconv(.c) void {
         const m30 = v.g.vs_render_framebufferEffectScale();
         const code = v.g.vs_render_framebufferEffectTint();
         const rgb: c_int = @as(c_int, code.r0) | (@as(c_int, code.g0) << 8) | (@as(c_int, code.b0) << 16);
-        const slot: ?*anyopaque = @ptrFromInt(@intFromPtr(ot) +% @as(usize, v.g.vs_render_framebufferEffectDepth().* *% 4));
+        const table: [*c]u32 = @ptrCast(@alignCast(ot));
+        const depth = v.g.vs_render_framebufferEffectDepth().*;
+        const slot: ?*anyopaque = @ptrCast(table + (depth & 0x3FFFFFFF));
         // The picture drawn so far (the frame buffer, 64 across for each of five strips; the other buffer when vs_render_framebufferEffectUsesPreviousFrame), semi-transparent.
         const buffer: c_int = if (v.g.vs_render_framebufferEffectUsesPreviousFrame().* != 0) v.g.vs_main_frameBuf().* ^ 1 else v.g.vs_main_frameBuf().* & 1;
         if ((@as(c_int, v.g.vs_render_framebufferEffectRotation()[2]) & 0xFFF) != 0 or m30[0] != 0x1000 or m30[1] != m30[0]) {

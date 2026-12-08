@@ -10,7 +10,7 @@ layout(binding = 0) uniform sampler2D target;
 layout(binding = 1, r16ui) uniform writeonly uimage2D vram;
 layout(push_constant) uniform Push {
     ivec4 rect; // native x, y, w, h
-    int scale;
+    ivec2 scale;
 } pc;
 
 void main() {

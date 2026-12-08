@@ -7,7 +7,7 @@ const c = @import("c_146C");
 pub fn vs_battle_waitToCommitInitialTarget() callconv(.c) void {
     const state = v.g.vs_battle_actionState().*.?;
     if (state.isPlayerAction != 0) {
-        if (state.unk8.primaryTarget.target.targetActor != 0) {
+        if (state.selection.primaryTarget.target.targetActor != 0) {
             state.actionSelectionWaitFrames +%= 1;
             if (state.actionSelectionWaitFrames >= 0x1F) {
                 c.vs_battle_commitSelectedAction(1);

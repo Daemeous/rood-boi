@@ -79,7 +79,7 @@ static struct {
     uint32_t stale_cells[16], placed_cells[16];
     uint16_t stale_rows[16][32];
     int occlusion_on, occlusion_rect[4], surface_valid;
-    int scale, vulkan;
+    int scale_x, scale_y, vulkan;
     render_camera view;
     int view_valid;
 } *photo_picture;
@@ -200,7 +200,7 @@ static int photo_copy_recordings(void)
 
 static void photo_gl_copy(GLuint from, GLuint to, int colors)
 {
-    int w = 1024 * pc_hw_scale, h = 512 * pc_hw_scale;
+    int w = 1024 * pc_hw_scale_x, h = 512 * pc_hw_scale;
     gl_Disable(GL_SCISSOR_TEST);
     gl_BindFramebuffer(GL_READ_FRAMEBUFFER, from);
     gl_BindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
@@ -281,7 +281,7 @@ int pc_hw_photo_mark_now(void)
     photo_picture = calloc(1, sizeof *photo_picture);
     if (!photo_picture)
         return 0;
-    photo_picture->scale = pc_hw_scale;
+    photo_picture->scale_x = pc_hw_scale_x, photo_picture->scale_y = pc_hw_scale;
     photo_picture->view_valid = pc_scene_camera_get(photo_picture->view.rotation,
         photo_picture->view.translation, &photo_picture->view.h,
         &photo_picture->view.ofx, &photo_picture->view.ofy);
@@ -355,7 +355,7 @@ int pc_hw_photo_mark_now(void)
 }
 int pc_hw_photo_restore_now(void)
 { PC_HW_METER(photo_restore);
-    if (!photo_picture || !pc_hw_active || photo_picture->scale != pc_hw_scale)
+    if (!photo_picture || !pc_hw_active || photo_picture->scale_x != pc_hw_scale_x || photo_picture->scale_y != pc_hw_scale)
         return 0;
 #ifdef ROOD_VULKAN
     if (photo_picture->vulkan != !!pc_vk_on())

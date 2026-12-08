@@ -26,16 +26,15 @@ pub fn vs_render_drawGimLayer(index: c_int) callconv(.c) void {
     v.g.D_800F51C8().* = 0;
     // ROOD_PC: PC_CLASSIC (classic_hook.h) around the draw: the image, its drawer, CLUT and slot.
     const scratch = v.g.vs_scratch();
-    const ot_address: usize = if ((gim.unkC & 0x4000) != 0)
-        @intFromPtr(psx.get(scratch.unk4).?) +% @as(usize, @bitCast(@as(isize, 0x1FF8 - @as(isize, index) * 4)))
+    const ot: [*c]c_uint = if ((gim.unkC & 0x4000) != 0)
+        psx.at(@as([*]u32, @ptrCast(@alignCast(psx.get(scratch.unk4).?))), 0x7FE - @as(isize, index))
     else
-        @intFromPtr(psx.get(scratch.unk8).?) +% @as(usize, @bitCast(@as(isize, 0x18 - @as(isize, index) * 8)));
-    const ot: [*c]c_uint = @ptrFromInt(ot_address);
+        psx.at(@as([*]u32, @ptrCast(@alignCast(psx.get(scratch.unk8).?))), 6 - @as(isize, index) * 2);
     var record = c.pc_classic_image{
         .image = index,
         .mode = psx.getBits(gim, "unk0_3"),
         .clut = clut << 16,
-        .slot = @truncate(@as(isize, @bitCast(ot_address -% @intFromPtr(psx.get(scratch.unk4).?)))),
+        .slot = @truncate(@as(isize, @bitCast(@intFromPtr(ot) -% @intFromPtr(psx.get(scratch.unk4).?)))),
         .gim = gim,
     };
     const first: ?*anyopaque = v.g.vs_scratch().unk0;

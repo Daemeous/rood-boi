@@ -86,6 +86,6 @@ pub fn vs_field_drawMovingPlatformShadows() callconv(.c) void {
 
 /// `(u_long*)ot + depth`: the ordering table entry `depth` words in.
 fn otEntry(depth: c_int) ?*anyopaque {
-    const base: usize = @intFromPtr(psx.get(scratch().unk4));
-    return @ptrFromInt(base +% @as(usize, @bitCast(@as(isize, depth) *% 4)));
+    const table: [*c]u32 = @ptrCast(@alignCast(psx.get(scratch().unk4)));
+    return @ptrCast(table + @as(usize, @bitCast(@as(isize, depth))));
 }

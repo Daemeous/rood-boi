@@ -55,7 +55,7 @@ pub fn loadWep(arg0: ?*v.vs_battle_objectData) callconv(.c) c_int {
             v.g._wepFile().asset = c.vs_main_assetAfter(assets.VS_01_WEP_ASSET, @as(c_int, psx.at(v.g.vs_content_legacyWepDiscOffsets(), obj.modelId).*));
             v.g._wepFile().size = wepFileSize;
             v.g._wepCdSlot().* = @ptrCast(c.vs_main_allocateAssetFileSlot(psx.cptr(c.vs_main_AssetFile, v.g._wepFile())));
-            c.vs_main_cdEnqueue(@ptrCast(v.g._wepCdSlot().*), @as(?*anyopaque, @ptrFromInt(@as(usize, obj.dataAddr))));
+            c.vs_main_cdEnqueue(@ptrCast(v.g._wepCdSlot().*), v.g._wepFileData().*);
         }
     }
 

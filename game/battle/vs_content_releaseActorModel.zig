@@ -35,8 +35,11 @@ pub fn vs_content_releaseActorModel(slot: c_int) callconv(.c) c_int {
         };
 
         if (!found) {
-            c.vs_audio_stopBankSfx(0x180, @ptrFromInt(@intFromPtr(psx.get(temp.unk0.model).?) +% psx.get(temp.unk0.model).?.akaoOffset), 0);
-            c.vs_main_freeHeap(psx.get(temp.unk0.model));
+            const model = psx.get(temp.unk0.model).?;
+            const bytes: [*]align(4) u8 = @ptrCast(model);
+            const bank: *c_int = @ptrCast(@alignCast(bytes + model.akaoOffset));
+            c.vs_audio_stopBankSfx(0x180, bank, 0);
+            c.vs_main_freeHeap(model);
             c.vs_main_freeHeap(psx.get(temp.unk5D0));
         }
 

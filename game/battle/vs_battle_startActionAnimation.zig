@@ -17,29 +17,29 @@ fn state() *v.vs_battle_ActionState {
 pub fn vs_battle_startActionAnimation() callconv(.c) void {
     state().battleAbilityTargetWindow = 0;
     state().battleAbilityTimer = 0;
-    const slot = &state().queue[state().unk0 & 3];
+    const slot = &state().queue[state().queueIndex & 3];
     if (psx.conv(c_uint, @as(c_int, slot.actionIndex)) -% 0x16 < 0x20 and slot.primaryTarget.unk40 == 0 and
         slot.primaryTarget.target.targetActor == 0)
     {
         c.vs_battle_setStateFlag(0xB8, 1);
     }
-    const link: c_int = @bitCast(state().unk0);
+    const link: c_int = @bitCast(state().queueIndex);
     if (link == 0) {
         // the action index is not bounded by the C
         if (psx.getBits(psx.at(v.g.actions(), slot.actionIndex), "unk2_0") == 0) {
-            c.vs_battle_playMeleeAttackAnimation(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().unk8.focusPosition), @as(c_int, slot.targetRedirected));
+            c.vs_battle_playMeleeAttackAnimation(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), @as(c_int, slot.targetRedirected));
             state().battleAbilityTargetWindow = psx.conv(u16, c.vs_actors_animationBattleWindowFrame(@as(c_int, slot.primaryTarget.target.targetActor)) *% 2);
         } else {
             if (slot.actionIndex >= 0x8D) {
                 if (slot.actionIndex < 0xB8) {
-                    c.func_8009F298(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().unk8.focusPosition), 1);
+                    c.func_8009F298(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), 1);
                 } else if (slot.actionIndex < 0xE0) {
-                    c.func_8009EFEC(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().unk8.focusPosition), 1);
+                    c.func_8009EFEC(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), 1);
                 } else {
-                    c.func_8009E2E0(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().unk8.focusPosition), 1);
+                    c.func_8009E2E0(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), 1);
                 }
             } else {
-                c.func_8009E2E0(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().unk8.focusPosition), 1);
+                c.func_8009E2E0(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), 1);
             }
             state().battleAbilityTargetWindow = 0;
             v.g.vs_gametime_tickspeed().* = 4;
@@ -48,9 +48,9 @@ pub fn vs_battle_startActionAnimation() callconv(.c) void {
         if (slot.actionIndex < 0x28) {
             // mappedChainAbilities[unk2C03 - 1]: the C does not check the index
             const ability = psx.at(&v.g.vs_main_settings().mappedChainAbilities, @as(c_int, state().chainAbilitySlot) - 1).*;
-            c.vs_battle_playChainAbilityAnimation(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().unk8.focusPosition), @as(c_int, ability) - 0x16, link);
+            c.vs_battle_playChainAbilityAnimation(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), @as(c_int, ability) - 0x16, link);
         } else {
-            c.vs_battle_playDefenseAbilityAnimation(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().unk8.focusPosition), 0);
+            c.vs_battle_playDefenseAbilityAnimation(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), 0);
         }
         state().battleAbilityTargetWindow = psx.conv(u16, c.vs_actors_animationBattleWindowFrame(@as(c_int, slot.primaryTarget.target.targetActor)) *% 2);
     }

@@ -3009,12 +3009,12 @@ static const render_camera* begin_draw(const draw_list* list, const render_targe
 {
     float projection[4];
     const render_camera* cam = list_projection(list, target, projection);
-    int scale = target->scale;
+    int sx = target->scale_x, sy = target->scale_y;
     const int* clip = target->clip;
     gl_BindFramebuffer(GL_FRAMEBUFFER, fbo);
-    gl_Viewport(0, 0, 1024 * scale, 512 * scale);
+    gl_Viewport(0, 0, 1024 * sx, 512 * sy);
     gl_Enable(GL_SCISSOR_TEST);
-    gl_Scissor(clip[0] * scale, clip[1] * scale, clip[2] > 0 ? clip[2] * scale : 0, clip[3] > 0 ? clip[3] * scale : 0);
+    gl_Scissor(clip[0] * sx, clip[1] * sy, clip[2] > 0 ? clip[2] * sx : 0, clip[3] > 0 ? clip[3] * sy : 0);
     gl_DepthMask(GL_TRUE);
     gl_Enable(GL_DEPTH_TEST);
     gl_DepthFunc(GL_LESS);
@@ -3099,8 +3099,8 @@ static int room_keyed;
 /* The target's depth over its drawing area into `to` (a room key framebuffer). */
 static void keep_room_depth(const render_target* target, GLuint to)
 {
-    int s = target->scale, x0 = target->clip[0] * s, y0 = target->clip[1] * s;
-    int x1 = x0 + target->clip[2] * s, y1 = y0 + target->clip[3] * s;
+    int x0 = target->clip[0] * target->scale_x, y0 = target->clip[1] * target->scale_y;
+    int x1 = x0 + target->clip[2] * target->scale_x, y1 = y0 + target->clip[3] * target->scale_y;
     gl_Disable(GL_SCISSOR_TEST);
     gl_BindFramebuffer(GL_READ_FRAMEBUFFER, target->fbo);
     gl_BindFramebuffer(GL_DRAW_FRAMEBUFFER, to);

@@ -31,7 +31,7 @@ pub fn loadEtm(objdata: ?*v.vs_battle_objectData) callconv(.c) c_int {
         // sectorSize is at most 255 here: the shift cannot overflow.
         const fileSize: c_int = sectorSize << 11;
         const data = c.vs_main_allocHeapR(psx.conv(c_uint, fileSize));
-        v.g._etmData().* = @ptrFromInt(@intFromPtr(data));
+        v.g._etmData().* = @ptrCast(@alignCast(data));
         if (v.g._etmData().* == null) {
             return -2;
         }

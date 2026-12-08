@@ -9,9 +9,9 @@ const c = @import("c_146C");
 pub fn vs_battle_aimActionBehindSource(state: ?*v.vs_battle_ActionState) callconv(.c) void {
     const s = state.?;
     var sp10: v.func_8006EBF8_t = undefined;
-    _ = c.vs_actors_actorPlacement(psx.conv(c_int, psx.conv(u8, s.unk4)), &sp10);
+    _ = c.vs_actors_actorPlacement(psx.conv(c_int, psx.conv(u8, s.chainStep)), &sp10);
 
-    const armor = @as(*align(1) v.SVECTOR, @ptrCast(&s.unk8.targets[29].armorDp));
+    const armor = @as(*align(1) v.SVECTOR, @ptrCast(&s.selection.targets[29].armorDp));
     const angle: c_int = @as(c_int, sp10.location.position.pad) +% 0x800;
     armor.vx = psx.conv(i16, @as(c_int, sp10.location.position.vx) +% fixed_angle.sineQ12(angle));
     armor.vz = psx.conv(i16, @as(c_int, sp10.location.position.vz) +% fixed_angle.cosineQ12(angle));

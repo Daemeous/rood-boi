@@ -17,7 +17,7 @@ typedef struct {
     vk_image material;
 } vk_target;
 typedef struct {
-    int scale, width, height; /* 1024 x 512 times scale */
+    int scale_x, scale_y, width, height; /* VRAM dimensions scaled per axis */
     vk_target live, replay, ui;
     vk_image copy; /* scratch for VRAM-to-VRAM copies */
     vk_image scratch; /* the live target's colour over a rectangle, kept while held text is drawn into it for a read and taken out again (pc_vk_hw_scratch) */

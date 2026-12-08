@@ -1,4 +1,4 @@
-/* File-backed memory card: BIOS file calls, directory listing, events and the
+/* File-backed memory card: native file operations, directory listing and the
  * raw .mcd image they persist; the other card file formats (DexDrive .gme,
  * VGS .mem, read-only PSP/Vita .vmp) and files that are no card at all. */
 #include <stdio.h>
@@ -8,38 +8,12 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-struct DIRENTRY {
-    char name[20];
-    long attr;
-    long size;
-    struct DIRENTRY* next;
-    long head;
-    char system[4];
-};
-long _card_info(long);
-long _card_load(long);
-long _card_format(long);
-long pc_psx_open(const char*, unsigned long);
-long pc_psx_read(long, void*, long);
-long pc_psx_write(long, void*, long);
-long pc_psx_close(long);
-long pc_psx_rename(const char*, const char*);
-long erase(const char*);
-struct DIRENTRY* firstfile(const char*, struct DIRENTRY*);
-struct DIRENTRY* nextfile(struct DIRENTRY*);
+#include "../src/memory_card.h"
+
 void pc_memory_card_set_path(int slot, const char* path);
 const char* pc_memory_card_path_setting(int slot);
 void pc_memory_card_describe(int slot, char* out, unsigned size);
 
-static unsigned long last_event;
-static long last_spec;
-static int deliveries;
-void pc_deliver_event(unsigned long event, long spec)
-{
-    last_event = event;
-    last_spec = spec;
-    ++deliveries;
-}
 
 #define CHECK(x)                                                                            \
     do {                                                                                    \
@@ -115,20 +89,20 @@ static int format_case(const char* name, const char* magic, int magic_size, long
         static unsigned char data[3 * 8192];
         for (unsigned i = 0; i < sizeof data; i++)
             data[i] = i * 5 + 1;
-        long fd = pc_psx_open("bu00:BASLUS-01040VAG1", 0x200 | 3 << 16);
+        int fd = pc_save_file_open("bu00:BASLUS-01040VAG1", 1, 3);
         if (!writable) {
             /* Inserted, empty, and every write refused. */
-            struct DIRENTRY entry;
-            _exit(fd == -1 && _card_info(0x00) == 1 && last_spec == 0x0004
-                        && firstfile("bu00:*", &entry) == NULL && _card_format(0x00) == 0
+            pc_save_card_file entry;
+            _exit(fd == -1 && pc_save_card_probe(0)
+                        && pc_save_card_list(0, &entry, 1) == 0 && pc_save_card_format(0) == 0
                     ? 0
                     : 1);
         }
         if (fd < 0)
             _exit(2);
-        pc_psx_close(fd);
-        fd = pc_psx_open("bu00:BASLUS-01040VAG1", 2);
-        _exit(pc_psx_write(fd, data, sizeof data) == sizeof data ? 0 : 3);
+        pc_save_file_close(fd);
+        fd = pc_save_file_open("bu00:BASLUS-01040VAG1", 1, 0);
+        _exit(pc_save_file_transfer(fd, data, sizeof data, 1) == sizeof data ? 0 : 3);
     }
     int status;
     CHECK(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
@@ -169,32 +143,32 @@ static int path_setting_case(void)
     if (child == 0) {
         unsetenv("ROOD_CARD1");
         char quoted[64], info[700];
-        struct DIRENTRY entry;
+        pc_save_card_file entry;
         snprintf(quoted, sizeof quoted, "  \"%s\"\r\n", a);
         pc_memory_card_set_path(0, quoted);
         if (strcmp(pc_memory_card_path_setting(0), a))
             _exit(1);
-        long fd = pc_psx_open("bu00:BASLUS-01040VAG1", 0x200 | 1 << 16);
-        if (fd < 0 || pc_psx_close(fd) != fd)
+        int fd = pc_save_file_open("bu00:BASLUS-01040VAG1", 1, 1);
+        if (fd < 0 || pc_save_file_close(fd) != fd)
             _exit(2);
-        fd = pc_psx_open("bu00:BASLUS-01040VAG1", 1); /* open: the swap waits */
+        fd = pc_save_file_open("bu00:BASLUS-01040VAG1", 0, 0); /* open: the swap waits */
         pc_memory_card_set_path(0, b);
-        if (!firstfile("bu00:*", &entry) || strcmp(entry.name, "BASLUS-01040VAG1"))
+        if (!pc_save_card_list(0, &entry, 1) || strcmp(entry.name, "BASLUS-01040VAG1"))
             _exit(3);
-        pc_psx_close(fd);
+        pc_save_file_close(fd);
         pc_memory_card_describe(0, info, sizeof info); /* closed: still card a until the game's card check */
-        if (!firstfile("bu00:*", &entry) || !strstr(info, a) || !strstr(info, "next card check"))
+        if (!pc_save_card_list(0, &entry, 1) || !strstr(info, a) || !strstr(info, "next card check"))
             _exit(6);
-        _card_info(0x00);
+        pc_save_card_probe(0);
         pc_memory_card_describe(0, info, sizeof info); /* checked: now card b, not on disk yet */
-        if (firstfile("bu00:*", &entry) || !strstr(info, b) || !strstr(info, "new card"))
+        if (pc_save_card_list(0, &entry, 1) || !strstr(info, b) || !strstr(info, "new card"))
             _exit(4);
         setenv("ROOD_CARD1", a, 1);
         pc_memory_card_set_path(0, "default");
-        _card_info(0x00);
+        pc_save_card_probe(0);
         pc_memory_card_describe(0, info, sizeof info);
         if (pc_memory_card_path_setting(0)[0] || !strstr(info, a) || !strstr(info, "ROOD_CARD1")
-            || !firstfile("bu00:*", &entry))
+            || !pc_save_card_list(0, &entry, 1))
             _exit(5);
         _exit(0);
     }
@@ -217,15 +191,14 @@ static int same_file_case(void)
     if (child == 0) {
         setenv("ROOD_CARD1", a, 1);
         unsetenv("ROOD_CARD2");
-        long fd = pc_psx_open("bu00:BASLUS-01040VAG1", 0x200 | 1 << 16);
-        if (fd < 0 || pc_psx_close(fd) != fd)
+        int fd = pc_save_file_open("bu00:BASLUS-01040VAG1", 1, 1);
+        if (fd < 0 || pc_save_file_close(fd) != fd)
             _exit(1);
         pc_memory_card_set_path(1, a);
-        _card_info(0x10);
-        if (last_spec != 0x0100 || pc_psx_open("bu10:BASLUS-01040VAG2", 0x200 | 1 << 16) != -1)
+        if (pc_save_card_probe(1) || pc_save_file_open("bu10:BASLUS-01040VAG2", 1, 1) != -1)
             _exit(2);
-        struct DIRENTRY entry;
-        _exit(firstfile("bu00:*", &entry) && !strcmp(entry.name, "BASLUS-01040VAG1") ? 0 : 3);
+        pc_save_card_file entry;
+        _exit(pc_save_card_list(0, &entry, 1) && !strcmp(entry.name, "BASLUS-01040VAG1") ? 0 : 3);
     }
     int status;
     CHECK(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
@@ -250,7 +223,7 @@ static int unreadable_case(void)
     pid_t child = fork();
     if (child == 0) {
         setenv("ROOD_CARD1", path, 1);
-        _exit(pc_psx_open("bu00:BASLUS-01040VAG1", 0x200 | 3 << 16) == -1 && _card_format(0x00) == 0 ? 0 : 1);
+        _exit(pc_save_file_open("bu00:BASLUS-01040VAG1", 1, 3) == -1 && pc_save_card_format(0) == 0 ? 0 : 1);
     }
     int status;
     CHECK(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
@@ -282,43 +255,39 @@ int main(void)
     setenv("ROOD_CARD1", path, 1);
     setenv("ROOD_CARD2", "/nonexistent/rood-card2.mcd", 1);
 
-    CHECK(_card_info(0x00) == 1 && last_event == 0xF4000001ul && last_spec == 0x0004);
-    CHECK(_card_info(0x10) == 1 && last_spec == 0x0100);
-    CHECK(_card_load(0x00) == 1 && last_spec == 0x0004);
-    CHECK(pc_psx_open("bu00:BASLUS-01040VAG1", 1) == -1);
-    CHECK(pc_psx_open("bu10:BASLUS-01040VAG1", 0x200 | 3 << 16) == -1);
+    CHECK(pc_save_card_probe(0));
+    CHECK(!pc_save_card_probe(1));
+    CHECK(pc_save_card_get_status(0) == PC_SAVE_CARD_READY);
+    CHECK(pc_save_file_open("bu00:BASLUS-01040VAG1", 0, 0) == -1);
+    CHECK(pc_save_file_open("bu10:BASLUS-01040VAG1", 1, 3) == -1);
 
-    long fd = pc_psx_open("bu00:BASLUS-01040VAG1", 0x200 | 3 << 16);
-    CHECK(fd >= 0 && pc_psx_close(fd) == fd);
-    CHECK(pc_psx_open("bu00:BASLUS-01040VAG1", 0x200 | 1 << 16) == -1);
+    int fd = pc_save_file_open("bu00:BASLUS-01040VAG1", 1, 3);
+    CHECK(fd >= 0 && pc_save_file_close(fd) == fd);
+    CHECK(pc_save_file_open("bu00:BASLUS-01040VAG1", 1, 1) == -1);
 
     static unsigned char data[3 * 8192], back[3 * 8192];
     for (unsigned i = 0; i < sizeof data; i++)
         data[i] = i * 7 + (i >> 13);
-    fd = pc_psx_open("bu00:BASLUS-01040VAG1", 0x8000 | 2);
-    deliveries = 0;
-    CHECK(pc_psx_write(fd, data, sizeof data) == sizeof data && deliveries == 1
-        && last_spec == 0x0004);
-    CHECK(pc_psx_write(fd, data, 128) == 0);
-    pc_psx_close(fd);
-    fd = pc_psx_open("bu00:BASLUS-01040VAG1", 1);
-    deliveries = 0;
-    CHECK(pc_psx_read(fd, back, sizeof back) == sizeof back && deliveries == 0);
+    fd = pc_save_file_open("bu00:BASLUS-01040VAG1", 1, 0);
+    CHECK(pc_save_file_transfer(fd, data, sizeof data, 1) == sizeof data);
+    CHECK(pc_save_file_transfer(fd, data, 128, 1) == 0);
+    pc_save_file_close(fd);
+    fd = pc_save_file_open("bu00:BASLUS-01040VAG1", 0, 0);
+    CHECK(pc_save_file_transfer(fd, data, sizeof data, 1) == -1);
+    CHECK(pc_save_file_transfer(fd, back, sizeof back, 0) == sizeof back);
     CHECK(!memcmp(data, back, sizeof data));
-    pc_psx_close(fd);
+    pc_save_file_close(fd);
 
-    CHECK(pc_psx_rename("bu00:BASLUS-01040VAG1", "bu00:BASLUS-01040VAGA") == 1);
-    CHECK(pc_psx_rename("bu00:BASLUS-01040VAG1", "bu00:BASLUS-01040VAG2") == 0);
-    fd = pc_psx_open("bu00:BASLUS-01040VAG2", 0x200 | 1 << 16);
-    pc_psx_close(fd);
+    CHECK(pc_save_file_rename("bu00:BASLUS-01040VAG1", "bu00:BASLUS-01040VAGA") == 1);
+    CHECK(pc_save_file_rename("bu00:BASLUS-01040VAG1", "bu00:BASLUS-01040VAG2") == 0);
+    fd = pc_save_file_open("bu00:BASLUS-01040VAG2", 1, 1);
+    pc_save_file_close(fd);
 
-    struct DIRENTRY entries[3];
-    CHECK(firstfile("bu00:*", &entries[0]) == &entries[0]);
+    pc_save_card_file entries[3];
+    CHECK(pc_save_card_list(0, entries, 3) == 2);
     CHECK(!strcmp(entries[0].name, "BASLUS-01040VAGA") && entries[0].size == 3 * 8192);
-    CHECK(nextfile(&entries[1]) == &entries[1] && !strcmp(entries[1].name, "BASLUS-01040VAG2"));
-    CHECK(nextfile(&entries[2]) == NULL);
-    CHECK(firstfile("bu00:BASLUS-01040VAG?", &entries[0]) && nextfile(&entries[1]));
-    CHECK(firstfile("bu00:OTHER*", &entries[0]) == NULL);
+    CHECK(!strcmp(entries[1].name, "BASLUS-01040VAG2"));
+    CHECK(pc_save_card_list(0, entries, 1) == 1);
 
     FILE* f = fopen(path, "rb");
     static unsigned char image[0x20000];
@@ -333,11 +302,11 @@ int main(void)
     CHECK(!strcmp((char*)image + 0x8A, "BASLUS-01040VAGA"));
     CHECK(!memcmp(image + 0x2000, data, sizeof data));
 
-    CHECK(erase("bu00:BASLUS-01040VAGA") == 1 && erase("bu00:BASLUS-01040VAGA") == 0);
-    CHECK(firstfile("bu00:*", &entries[0]) && !strcmp(entries[0].name, "BASLUS-01040VAG2"));
-    CHECK(_card_format(0x00) == 1 && firstfile("bu00:*", &entries[0]) == NULL);
-    CHECK(_card_format(0x10) == 0);
+    CHECK(pc_save_file_remove("bu00:BASLUS-01040VAGA") == 1 && pc_save_file_remove("bu00:BASLUS-01040VAGA") == 0);
+    CHECK(pc_save_card_list(0, entries, 3) == 1 && !strcmp(entries[0].name, "BASLUS-01040VAG2"));
+    CHECK(pc_save_card_format(0) == 1 && pc_save_card_list(0, entries, 3) == 0);
+    CHECK(pc_save_card_format(1) == 0);
     unlink(path);
-    puts("PASS: memory card files, listing, async events, rename/erase/format and .mcd layout");
+    puts("PASS: memory card files, listing, rename/erase/format and .mcd layout");
     return 0;
 }

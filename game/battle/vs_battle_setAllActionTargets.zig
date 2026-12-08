@@ -8,12 +8,12 @@ const v = @import("views_146C");
 pub fn vs_battle_setAllActionTargets() callconv(.c) void {
     const d = v.g.vs_battle_actionState().*.?;
 
-    d.unk8.targetCount = d.previewCount;
+    d.selection.targetCount = d.previewCount;
 
     var i: c_int = 0;
-    while (i < @as(c_int, d.unk8.targetCount)) : (i +%= 1) {
+    while (i < @as(c_int, d.selection.targetCount)) : (i +%= 1) {
         const src = psx.at(&d.previews, i);
-        const dst = psx.at(&d.unk8.targets, i);
+        const dst = psx.at(&d.selection.targets, i);
         if (@as(c_int, src.actorId) < 0x10) {
             dst.unk40 = 0;
             dst.target.targetActor = src.actorId;
@@ -31,10 +31,10 @@ pub fn vs_battle_setAllActionTargets() callconv(.c) void {
         }
     }
 
-    if (d.unk8.primaryTarget.target.targetActor != 0) {
-        const enemy = v.g.vs_battle_actors()[d.unk8.primaryTarget.target.targetActor].?;
-        d.unk8.focusPosition = @as(*align(1) v.SVECTOR, @ptrCast(&enemy.unk10)).*;
+    if (d.selection.primaryTarget.target.targetActor != 0) {
+        const enemy = v.g.vs_battle_actors()[d.selection.primaryTarget.target.targetActor].?;
+        d.selection.focusPosition = @as(*align(1) v.SVECTOR, @ptrCast(&enemy.unk10)).*;
         return;
     }
-    d.unk8.focusPosition = d.savedAreaCenter;
+    d.selection.focusPosition = d.savedAreaCenter;
 }

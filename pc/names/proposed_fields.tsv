@@ -1355,7 +1355,6 @@ vs_audio_CommandArguments	unk8	param3	int	medium	VS-NativePort:T00202.002	pc/src
 vs_audio_CommandArguments	unkC	param4	int	medium	VS-NativePort:T00202.003	pc/src/game/SLUS_010.40/25AC.c declaration; ledger member name and type class agree
 vs_battle_ActionRequest	unk2	affinity	char	medium	VS-NativePort:T00226.001	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 vs_battle_ActionRequest	unk3	damageType	char	medium	VS-NativePort:T00226.002	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
-vs_battle_ActionState	unk0	queueIndex	int	medium	VS-NativePort:T00225.000	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 vs_battle_ActionState	unk298F	reserved298f	char	medium	VS-NativePort:T00225.009	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 vs_battle_ActionState	unk2BE8	-	int	unknown	VS-NativePort:T00225.029	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
 vs_battle_ActionState	unk2BEC	-	int	unknown	VS-NativePort:T00225.030	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
@@ -1363,8 +1362,6 @@ vs_battle_ActionState	unk2BF0	-	int	unknown	VS-NativePort:T00225.031	pc/src/game
 vs_battle_ActionState	unk2BF4	-	int	unknown	VS-NativePort:T00225.032	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
 vs_battle_ActionState	unk2BF8	-	int	unknown	VS-NativePort:T00225.033	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
 vs_battle_ActionState	unk2BFC	-	int	unknown	VS-NativePort:T00225.034	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
-vs_battle_ActionState	unk4	chainStep	int	medium	VS-NativePort:T00225.001	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
-vs_battle_ActionState	unk8	-	vs_battle_ActionRequest	unknown	VS-NativePort:T00225.002	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; unresolved ledger candidate selection
 vs_battle_actor	unk10	commandArg1	nested	medium	VS-NativePort:T00630.007	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 vs_battle_actor	unk14	commandArg2	int	medium	VS-NativePort:T00630.008	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 vs_battle_actor	unk18	modelId	short	medium	VS-NativePort:T00630.009	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree

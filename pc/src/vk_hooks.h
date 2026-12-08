@@ -49,7 +49,7 @@ enum {
 int pc_vk_hw_blend_format_pending(void);
 void pc_vk_hw_update_blend_format(void);
 int pc_vk_hw_init(int scale, size_t vertex_size);
-int pc_vk_hw_resize(int scale); /* the scale made (lower than asked when memory is short), 0: none */
+int pc_vk_hw_resize(int* scale_x, int* scale_y); /* writes the scales tried, returns their cap, 0 on failure */
 void pc_vk_hw_idle(void); /* the GPU has finished everything submitted (a drain) */
 /* Native VRAM rectangles (x, y, w, h; inside VRAM) into its sampled copy (VK_TOKEN_VRAM). */
 void pc_vk_hw_upload_rects(pc_tex_view view, const int (*rects)[4], int count);

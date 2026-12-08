@@ -2667,7 +2667,7 @@ int vs_menuD_exec(u_char* arg0)
         if (vs_menu_containerCapacityListSlideStep != 0 && vs_menu_containerCapacityListSlideStep != 10)
             pcSlideMoving = 1;
         if (pcSlideMoving)
-            pc_frame_anchor(pcSlideFirst, pc_frame_count(), PC_ANCHOR_SLIDE);
+            pc_frame_view_layer(pcSlideFirst, PC_LAYER_SLIDING_MENU);
 #endif
     }
     return 0;

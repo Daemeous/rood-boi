@@ -699,14 +699,13 @@ static void _renderllustration(_creditsElement* element)
         break;
     }
 
-    /* The picture is the 4:3 screen's: centred in 16:9 at its own proportions (placed by this anchor, not left to
-     * pc_hw_set_bounds' guess of a full-screen picture: it spread the two halves over the view and the 4:3 box cropped them). */
+    /* Both halves share the same centered placement and keep their source proportions. */
     int pcPicture = pc_frame_count();
     pc_frame_sprite(4, 0, 0, 0xA0, 0xE0, 0, 0, PC_GREY(vs_ending_creditsIllustrationBrightness),
         getClut(0, vs_ending_creditsIllustrationPaletteY), PC_ITEM_MODE(getTPage(1, 2, vs_ending_creditsIllustrationTexturePageX, 256)), PC_ITEM_SEMI);
     pc_frame_sprite(4, 0xA0, 0, 0xA0, 0xE0, 0x20, 0, PC_GREY(vs_ending_creditsIllustrationBrightness),
         getClut(0, vs_ending_creditsIllustrationPaletteY), PC_ITEM_MODE(getTPage(1, 2, vs_ending_creditsIllustrationTexturePageX + 64, 256)), PC_ITEM_SEMI);
-    pc_frame_anchor(pcPicture, pc_frame_count(), PC_ANCHOR_CENTRE | PC_ANCHOR_EXACT);
+    pc_frame_view_layer(pcPicture, PC_LAYER_CENTERED_IMAGE);
 }
 
 static int _creditsStrWidth(u_char* str)
@@ -879,6 +878,13 @@ static void _renderBackground(_creditsElement* arg0 __attribute__((unused)))
 
     pc_frame_ui_brightness(first, pc_frame_count(), PC_UI_MOTION_CREDITS_BACKGROUND,
         vs_ending_creditsBackgroundBrightness, 0, 1);
+#ifdef ROOD_PC
+    if (pc_view_n()) {
+        pc_item* matte = pc_frame_add(PC_ITEM_BACKGROUND, 0x7FF);
+        if (matte != NULL)
+            matte->verts = PC_VIEW_BACKGROUND_SIDE_MATTE;
+    }
+#endif
     poly = pc_frame_add(PC_ITEM_POLY, 2);
     if (poly != NULL) {
         poly->verts = 4;

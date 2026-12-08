@@ -193,10 +193,20 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
     actor.unk27 = enemy.index;
     actor.unk29 = 0;
     actor.defeated = 0;
-    stats.miscItem.id = enemy.itemId;
-    stats.miscItem.count = enemy.itemCount;
-    psx.byteAt(u16, stats, 0x95C).* = enemy.item2Id;
-    psx.byteAt(u8, stats, 0x95E).* = enemy.item2Count;
+    const DropRecords = extern struct {
+        misc: v.vs_battle_uiMisc,
+        second: extern struct { id: u16, count: u8, padding: u8 },
+
+        comptime {
+            std.debug.assert(@offsetOf(@This(), "second") ==
+                @offsetOf(v.vs_battle_actor2, "unk95C") - @offsetOf(v.vs_battle_actor2, "miscItem"));
+        }
+    };
+    const drops: *DropRecords = @ptrCast(&stats.miscItem);
+    drops.misc.id = enemy.itemId;
+    drops.misc.count = enemy.itemCount;
+    drops.second.id = enemy.item2Id;
+    drops.second.count = enemy.item2Count;
     stats.unk960.id = enemy.item3Id;
     stats.unk960.dropRate = enemy.item3Count;
     // the spawn's 8 setting bytes fill flags30 and unk34

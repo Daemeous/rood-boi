@@ -10,7 +10,7 @@ const c = @import("c_146C");
 /// Fills a request from the current battle actor and hit entity `arg1` against `targetLimb`, then hands it to vs_effects_beginSecondaryEffects.
 pub fn func_8006C4C4(arg0: c_int, arg1: ?*v._hitEntity_t, targetLimb: c_int) callconv(.c) void {
     const base = v.g.vs_battle_actionState().*.?;
-    const temp = &base.queue[base.unk0 & 3];
+    const temp = &base.queue[base.queueIndex & 3];
 
     // Zeroed first: the fields the request does not set reach vs_effects_beginSecondaryEffects as zero.
     var sp10 = std.mem.zeroes(v.func_8006C4C4_t);

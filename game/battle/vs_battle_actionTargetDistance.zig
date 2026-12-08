@@ -8,7 +8,7 @@ const c = @import("c_146C");
 /// Returns the distance between the current action's source point and its target point.
 pub fn vs_battle_actionTargetDistance() callconv(.c) c_int {
     const d = v.g.vs_battle_actionState().*.?;
-    const temp_s0 = psx.at(&d.queue, d.unk0);
+    const temp_s0 = psx.at(&d.queue, d.queueIndex);
     var from: v.SVECTOR = undefined;
     var to: v.SVECTOR = undefined;
 

@@ -48,9 +48,9 @@ void main() {
     if (g.x >= u.size.x || g.y >= u.size.y) return;
     // display coordinates of this pixel's centre; the target texel under it
     vec2 display = (vec2(g) + 0.5) / u.scale.yz;
-    int s = int(u.scale.x + 0.5);
-    ivec2 q = clamp(ivec2(floor(display * float(s))), ivec2(0), u.rect.zw * s - 1) + u.rect.xy * s;
-    q = ivec2(q.x % (1024 * s), q.y % (512 * s));
+    ivec2 s = textureSize(depth_tex, 0) / ivec2(1024, 512);
+    ivec2 q = clamp(ivec2(floor(display * vec2(s))), ivec2(0), u.rect.zw * s - 1) + u.rect.xy * s;
+    q = (q % (ivec2(1024, 512) * s));
     float d = texelFetch(depth_tex, q, 0).r;
     bool far = d >= 1.0 || d * 65536.0 < 0.5; // nothing drawn, or 2D (no depth): the fog's far side
     float z = far ? 1e6 : d * 65536.0;

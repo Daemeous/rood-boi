@@ -1,5 +1,7 @@
 /* The room's pre-camera transform and its polygon rules, from
  * room_group_matrices.zig and room_geometry.c. */
+#include "blend_style.h"
+
 static photo_matrix photo_room_matrix(const room_candidate* group, const photo_room_projection* view)
 {
     const photo_room_pose* pose = &group->pose;
@@ -32,6 +34,62 @@ static photo_matrix photo_room_matrix(const room_candidate* group, const photo_r
     return result;
 }
 
+int render_photo_room_instances(uint32_t id, const photo_room_projection* view,
+    const photo_room_selection* selection, render_instance* instances, int capacity)
+{
+    if (!id || !photo_lists || capacity < 0 || (capacity && !instances))
+        return -1;
+    const draw_list* list = &photo_lists[id % LIST_RING];
+    if (list->id != id || !list->room_candidate_count)
+        return -1;
+    render_camera fixed = {0};
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 3; ++col)
+            fixed.rotation[row][col] = view->projection.camera.m[row][col] / 4096.0f;
+    double inverse[3][3];
+    if (!camera_inverse(&fixed, inverse))
+        return -1;
+    unsigned facing = photo_room_facing(view->projection.camera.m[2], selection->cutaway && !selection->whole);
+    int count = 0;
+    for (int i = 0; i < list->room_candidate_count; ++i) {
+        const room_candidate* group = &list->room_candidates[i];
+        if (!photo_room_group_kept(group, list, selection, facing))
+            continue;
+        if (count == capacity)
+            return -1;
+        render_instance* instance = &instances[count++];
+        *instance = (render_instance){
+            .mesh = group->mesh, .bias = group->bias, .subdivision_level = group->subdivision_level,
+            .blend_effect = group->traits & PHOTO_ROOM_SAVE_POINT ? PC_BLEND_EFFECT_SAVE_POINT : 0,
+        };
+        const photo_room_pose* pose = &group->pose;
+        /* Unsnapped groups with no local turn use their authored origin,
+         * avoiding seams where adjacent groups share an edge. */
+        if (!pc_vertex_snap && !(group->flags & 0x400)
+            && !(pose->angles[0] | pose->angles[1] | pose->angles[2])) {
+            for (int row = 0; row < 3; ++row) {
+                instance->rotation[row][row] = 1;
+                instance->translation[row] = pose->position[row];
+            }
+            continue;
+        }
+        photo_matrix matrix = photo_room_matrix(group, view);
+        for (int row = 0; row < 3; ++row) {
+            for (int col = 0; col < 3; ++col) {
+                double coefficient = 0;
+                for (int axis = 0; axis < 3; ++axis)
+                    coefficient += inverse[row][axis] * (matrix.m[axis][col] / 4096.0);
+                instance->rotation[row][col] = (float)coefficient;
+            }
+            double translation = 0;
+            for (int axis = 0; axis < 3; ++axis)
+                translation += inverse[row][axis] * ((double)matrix.t[axis] - view->projection.camera.t[axis]);
+            instance->translation[row] = (float)translation;
+        }
+    }
+    return count;
+}
+
 static int photo_room_poly_visible(const photo_projected_vertex vertices[4], int count, const int clip[4])
 {
     int left = 1, top = 1, right = 1, bottom = 1;
@@ -51,6 +109,8 @@ int render_photo_room_keys(uint32_t id, const photo_room_projection* view,
     const draw_list* list = &photo_lists[id % LIST_RING];
     if (list->id != id || !list->room_candidate_count)
         return -1;
+    render_rules opaque_rules = list->rules;
+    render_rules_free_camera(&opaque_rules);
     unsigned facing = photo_room_facing(view->projection.camera.m[2], selection->cutaway && !selection->whole);
     int used = 0;
     for (int i = 0; i < list->room_candidate_count; ++i) {
@@ -86,8 +146,8 @@ int render_photo_room_keys(uint32_t id, const photo_room_projection* view,
                 continue;
             int depth = (int)(far >> 2);
             int bucket = depth + group->bias;
-            if (!semi && (depth < list->rules.near_bucket || bucket < list->rules.near_bucket
-                    || bucket >= list->rules.far_bucket))
+            if (!semi && (depth < opaque_rules.near_bucket || bucket < opaque_rules.near_bucket
+                    || bucket >= opaque_rules.far_bucket))
                 continue;
             int split = list->rules.subdivision && (unsigned)area >= 0x200
                 && group->subdivision_level > (int)(far >> 9);
@@ -102,7 +162,7 @@ int render_photo_room_keys(uint32_t id, const photo_room_projection* view,
                 return -1;
             keys[used++] = (photo_room_polygon_key){
                 .order = ((uint64_t)(unsigned)(bucket > 0 ? bucket : 0) << 32) | (group->group << 16) | (unsigned)p,
-                .translucent = semi, .halve = !split && bucket >= view->lod_bucket,
+                .translucent = semi, .halve = !split && bucket >= (semi ? view->lod_bucket : opaque_rules.lod_bucket),
             };
         }
     }

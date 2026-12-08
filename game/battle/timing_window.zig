@@ -26,7 +26,7 @@ fn missed() void {
 /// hit (an enemy's action, which counts the streak). Then, for an aimed action, the actor told unless it is busy,
 /// and the next step (vs_battle_advanceBattleAbilitySequence) once the cast flash is over.
 pub fn timingWindow() callconv(.c) void {
-    const slot = &state().queue[state().unk0 & 3];
+    const slot = &state().queue[state().queueIndex & 3];
     var margin: c_int = undefined;
     if (slot.primaryTarget.target.targetActor == 0) {
         margin = if (c.vs_battle_getStateFlag(1) != 0) 8 else 10;
@@ -37,7 +37,7 @@ pub fn timingWindow() callconv(.c) void {
         }
     }
     // int -= u_int: computed unsigned, the bits kept
-    margin = @bitCast(@as(c_uint, @bitCast(margin)) -% state().unk0 / 3);
+    margin = @bitCast(@as(c_uint, @bitCast(margin)) -% state().queueIndex / 3);
     if (margin < 2) {
         margin = 2;
     }

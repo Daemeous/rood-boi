@@ -148,6 +148,15 @@ typedef struct {
      * unlit (G-buffer normal alpha 0) with their depth. */
     int effects;
 } render_rules;
+
+/* A flying view clips native surfaces geometrically. Marker placement
+ * still uses the scene's own bucket range. */
+static inline void render_rules_free_camera(render_rules* rules)
+{
+    rules->near_bucket = 0;
+    rules->far_bucket = 1 << 20;
+}
+
 enum {
     RENDER_EFFECTS_SHADOWS = 1, /* drop shadows (actor_shadow.c), platforms' squares (room_shadows.inc) */
     RENDER_EFFECTS_SPRITES = 2, /* particles and effect sprites */

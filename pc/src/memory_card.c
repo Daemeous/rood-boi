@@ -1,6 +1,4 @@
-/* File-backed PS1 memory cards for the BIOS card and file calls the game
- * makes (libcard _card_*, open/read/write/close/rename/erase and
- * firstfile/nextfile on "bu00:" and "bu10:").
+/* File-backed and native save storage.
  *
  * Each slot is a 128 KiB PS1 card image, so saves can move between this port
  * and an emulator:
@@ -9,7 +7,7 @@
  *   slot 2: $ROOD_CARD2, else the settings' card2, else pc/save/card2.mcd
  *           (inserted only if it exists)
  * A changed path (the settings file, or the overlay's File > Memory cards...)
- * swaps the card in at the game's next card check (_card_info) with no file
+ * swaps the card in at the game's next card check with no file
  * open on that slot, never between the steps of a save. One file is never in
  * both slots.
  * The format is recognised from the file's size and first bytes, not its name,
@@ -24,8 +22,6 @@
  * Any other file is never written: the slot shows a blank card that refuses
  * saves, so a wrong path can't destroy it. A missing (or empty) file becomes a
  * raw image on the first write.
- * Every operation completes immediately; asynchronous ones raise their
- * completion event at once.
  *
  * The native save store (settings native_saves, save_dir; save_store.h) is where a slot's saves live unless that slot's
  * $ROOD_CARDn names a card file: the card the game talks to is kept in memory, built from one file per save in
@@ -33,7 +29,6 @@
  * natively, the card file it used to have (the setting's card1 / card2, else pc/save/cardN.mcd) is imported once
  * (never changed or deleted), and a slot's saves can be exported to a card image for an emulator
  * (pc_save_export_card). pc/docs/plans/2026-12-04-t22-native-saves.md. */
-#include "psx_types.h" /* psx_long: the SDK's 32-bit long on every build */
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -45,31 +40,9 @@
 #include "save_store.h"
 #include "memory_card.h"
 
-extern void pc_deliver_event(psx_ulong event, psx_long spec);
-
 #define CARD_SIZE 0x20000
 #define BLOCK_SIZE 0x2000
 #define FRAME_SIZE 0x80
-#define SW_CARD 0xF4000001ul
-#define HW_CARD 0xF0000011ul
-#define EV_IOE 0x0004
-#define EV_TIMEOUT 0x0100
-#define EV_NEW 0x2000
-#define FILE_WRITE 0x0002
-#define FILE_CREATE 0x0200
-#define FILE_ASYNC 0x8000
-
-/* The SDK's DIRENTRY (kernel.h): the game reads its long members as 32-bit
- * (the LP64 build reads the SDK headers with long spelled int); next is a
- * native pointer, filled here and only followed by game code (runtime). */
-struct DIRENTRY {
-    char name[20];
-    int32_t attr;
-    int32_t size;
-    struct DIRENTRY* next;
-    int32_t head;
-    char system[4];
-};
 
 enum card_format { FORMAT_RAW, FORMAT_GME, FORMAT_VGS, FORMAT_VMP, FORMAT_UNKNOWN };
 static const struct {
@@ -101,14 +74,11 @@ static struct card {
 } cards[2];
 
 static struct {
-    int used, slot, first, async;
-    psx_long position, size;
+    int used, slot, first, writing;
+    int position, size;
 } files[16];
 
-/* Tests (dev_rpc.c "card"): data writes made (pc_psx_write calls that wrote),
- * writes refused as the Room Browser's warp refuses them, and a card that
- * reads as unformatted (_card_load raises EvSpNEW, as libcard does for a new
- * card, until the card is formatted). */
+/* Card RPC diagnostics and failure simulation. */
 static unsigned card_writes;
 static int fail_writes, unformatted;
 unsigned pc_card_write_count(void) { return card_writes; }
@@ -383,9 +353,6 @@ static int read_only(struct card* card, const char* what)
     fprintf(stderr, "[card] %s refused: %s is read only\n", what, card->path);
     return 1;
 }
-/* libcard ports are 0x00 (slot 1) and 0x10 (slot 2). */
-static struct card* port_card(psx_long port) { return slot_card((port >> 4) & 1); }
-
 /* ---- The settings' card1 / card2 (project_settings.cpp), File > Memory cards... ---- */
 
 /* A path, "" or "default" for pc/save/cardN.mcd; quotes around it are dropped
@@ -446,7 +413,7 @@ void pc_memory_card_describe(int slot, char* out, unsigned size)
     else
         snprintf(state, sizeof state, "%s: %s%s", card->path, formats[card->format].name,
             card->writable ? "" : ", read only");
-    if (cards[slot].swap) /* applied at the game's next card check (_card_info) */
+    if (cards[slot].swap) /* applied at the game's next card check */
         snprintf(out, size, "%s; switching to %s at the game's next card check%s", state, chosen_path(slot), note);
     else
         snprintf(out, size, "%s%s", state, note);
@@ -494,16 +461,6 @@ static const char* parse(const char* path, int* slot)
         return NULL;
     *slot = path[2] - '0';
     return path + 5;
-}
-static int match(const char* pattern, const char* name)
-{
-    for (; *pattern; pattern++, name++) {
-        if (*pattern == '*')
-            return 1;
-        if (*pattern != '?' && *pattern != *name)
-            return 0;
-    }
-    return !*name;
 }
 static int find(struct card* card, const char* name)
 {
@@ -945,29 +902,6 @@ int pc_save_card_list(int slot, pc_save_card_file* files, int capacity)
     return count;
 }
 
-/* The title still consumes card completion events. */
-psx_long _card_info(psx_long port)
-{
-    pc_deliver_event(SW_CARD, pc_save_card_probe((port >> 4) & 1) ? EV_IOE : EV_TIMEOUT);
-    return 1;
-}
-psx_long _card_load(psx_long port)
-{
-    pc_save_card_status status = pc_save_card_get_status((port >> 4) & 1);
-    pc_deliver_event(SW_CARD, status == PC_SAVE_CARD_READY ? EV_IOE :
-        status == PC_SAVE_CARD_UNFORMATTED ? EV_NEW : EV_TIMEOUT);
-    return 1;
-}
-psx_long _card_clear(psx_long port)
-{
-    pc_deliver_event(HW_CARD, port_card(port) ? EV_IOE : EV_TIMEOUT);
-    return 1;
-}
-psx_long _card_format(psx_long port)
-{
-    return pc_save_card_format((port >> 4) & 1);
-}
-
 /* The editor's Room Browser can refuse saves while the game is in a room it
  * was warped to (room_warp.c): a save there would resume in that room. The
  * game sees a card that cannot be written. */
@@ -989,20 +923,22 @@ static int saving_blocked(const char* what, const char* path)
     return 1;
 }
 
-static int open_file(const char* path, int writing, int create_file, int blocks, int async)
+int pc_save_file_open(const char* path, int writing, int blocks)
 {
     int slot, block, fd;
-    if ((writing || create_file) && saving_blocked("open for writing", path))
+    if (blocks < 0)
+        return -1;
+    if ((writing || blocks) && saving_blocked("open for writing", path))
         return -1;
     const char* name = parse(path, &slot);
     struct card* card = name ? slot_card(slot) : NULL;
-    if (!card || ((writing || create_file) && read_only(card, "open for writing")))
+    if (!card || ((writing || blocks) && read_only(card, "open for writing")))
         return -1;
     for (fd = 0; fd < 16 && files[fd].used; fd++)
         ;
     if (fd == 16)
         return -1;
-    if (create_file) {
+    if (blocks) {
         if ((block = create(card, name, blocks)) < 0)
             return -1;
         save(card);
@@ -1011,40 +947,35 @@ static int open_file(const char* path, int writing, int create_file, int blocks,
     files[fd].used = 1;
     files[fd].slot = slot;
     files[fd].first = block;
-    files[fd].async = async;
+    files[fd].writing = writing || blocks;
     files[fd].position = 0;
     files[fd].size = get32(frame(card, block + 1) + 4);
     return fd;
 }
-psx_long pc_psx_open(const char* path, psx_ulong mode)
-{
-    return open_file(path, !!(mode & (FILE_WRITE | FILE_CREATE)),
-        !!(mode & FILE_CREATE), mode >> 16, !!(mode & FILE_ASYNC));
-}
-
-static psx_long transfer(psx_long fd, unsigned char* buffer, psx_long bytes, int writing)
+int pc_save_file_transfer(int fd, void* buffer, int bytes, int writing)
 {
     if (fd < 0 || fd >= 16 || !files[fd].used || bytes < 0)
         return -1;
     struct card* card = slot_card(files[fd].slot);
-    if (writing && read_only(card, "write"))
+    if (writing && (!files[fd].writing || read_only(card, "write")))
         return -1;
-    psx_long done = 0;
+    unsigned char* bytes_buffer = buffer;
+    int done = 0;
     while (done < bytes && files[fd].position < files[fd].size) {
-        psx_long position = files[fd].position;
+        int position = files[fd].position;
         int block = files[fd].first;
-        for (psx_long skip = position / BLOCK_SIZE; skip && block >= 0; skip--)
+        for (int skip = position / BLOCK_SIZE; skip && block >= 0; skip--)
             block = next_block(card, block);
         if (block < 0)
             break;
-        psx_long offset = position % BLOCK_SIZE, chunk = BLOCK_SIZE - offset;
+        int offset = position % BLOCK_SIZE, chunk = BLOCK_SIZE - offset;
         if (chunk > bytes - done)
             chunk = bytes - done;
         unsigned char* data = card->image + (block + 1) * BLOCK_SIZE + offset;
         if (writing)
-            memcpy(data, buffer + done, chunk);
+            memcpy(data, bytes_buffer + done, chunk);
         else
-            memcpy(buffer + done, data, chunk);
+            memcpy(bytes_buffer + done, data, chunk);
         done += chunk;
         files[fd].position += chunk;
     }
@@ -1054,35 +985,27 @@ static psx_long transfer(psx_long fd, unsigned char* buffer, psx_long bytes, int
     }
     return done;
 }
-/* Asynchronous (FASYNC) transfers complete at once with a SwCARD IOE event. */
-static psx_long finish(psx_long fd, psx_long result)
-{
-    if (result >= 0 && files[fd].async)
-        pc_deliver_event(SW_CARD, EV_IOE);
-    return result;
-}
-psx_long pc_psx_read(psx_long fd, void* buffer, psx_long bytes) { return finish(fd, transfer(fd, buffer, bytes, 0)); }
-psx_long pc_psx_write(psx_long fd, void* buffer, psx_long bytes) { return finish(fd, transfer(fd, buffer, bytes, 1)); }
-static int close_file(int fd)
+int pc_save_file_close(int fd)
 {
     if (fd < 0 || fd >= 16 || !files[fd].used)
         return -1;
     files[fd].used = 0;
     return fd;
 }
-psx_long pc_psx_close(psx_long fd) { return close_file(fd); }
 
 int pc_save_file_create(const char* path, int blocks)
 {
-    int fd = open_file(path, 1, 1, blocks, 0);
-    return close_file(fd) >= 0;
+    if (blocks <= 0)
+        return 0;
+    int fd = pc_save_file_open(path, 1, blocks);
+    return pc_save_file_close(fd) >= 0;
 }
 
 static int transfer_file(const char* path, void* buffer, int bytes, int writing)
 {
-    int fd = open_file(path, writing, 0, 0, 0);
-    int count = transfer(fd, buffer, bytes, writing);
-    close_file(fd);
+    int fd = pc_save_file_open(path, writing, 0);
+    int count = pc_save_file_transfer(fd, buffer, bytes, writing);
+    pc_save_file_close(fd);
     return count;
 }
 
@@ -1096,7 +1019,6 @@ int pc_save_file_write(const char* path, void* buffer, int bytes)
     return transfer_file(path, buffer, bytes, 1);
 }
 
-/* BIOS rename and erase return 1 on success and 0 on failure. */
 int pc_save_file_rename(const char* from, const char* to)
 {
     int slot, other;
@@ -1128,40 +1050,4 @@ int pc_save_file_remove(const char* path)
     release(card, block);
     save(card);
     return 1;
-}
-
-psx_long pc_psx_rename(const char* from, const char* to)
-{
-    return pc_save_file_rename(from, to);
-}
-psx_long erase(const char* path) { return pc_save_file_remove(path); }
-
-static struct {
-    int slot, block;
-    char pattern[24];
-} listing;
-struct DIRENTRY* nextfile(struct DIRENTRY* entry)
-{
-    struct card* card = slot_card(listing.slot);
-    while (card && listing.block < 15) {
-        unsigned char* dir = frame(card, ++listing.block);
-        if (get32(dir) != 0x51 || !match(listing.pattern, (char*)dir + 10))
-            continue;
-        memset(entry, 0, sizeof *entry);
-        strncpy(entry->name, (char*)dir + 10, sizeof entry->name - 1);
-        entry->attr = 0x51;
-        entry->size = get32(dir + 4);
-        entry->head = listing.block - 1;
-        return entry;
-    }
-    return NULL;
-}
-struct DIRENTRY* firstfile(const char* path, struct DIRENTRY* entry)
-{
-    const char* pattern = parse(path, &listing.slot);
-    if (!pattern)
-        return NULL;
-    snprintf(listing.pattern, sizeof listing.pattern, "%s", pattern);
-    listing.block = 0;
-    return nextfile(entry);
 }

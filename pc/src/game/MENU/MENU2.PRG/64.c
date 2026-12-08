@@ -14,7 +14,7 @@
 /* The button a chain / defense ability is assigned to, beside its row: it holds the edge the row holds (menu_edges). */
 static void _renderAbilityButton(enum vs_mainMenu_buttonIDs buttonId, int x, int y, u_long* before)
 {
-    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, vs_mainmenu_renderButton(buttonId, x, y, before));
+    PC_MENU_VIEW_EDGE(PC_MENU_EDGE_RIGHT, vs_mainmenu_renderButton(buttonId, x, y, before));
 }
 
 /**
@@ -653,7 +653,7 @@ static void _setNextAbilityUnlockPointsRemaining(int row)
     pointsStr = pointsBuf + i;
     *pointsStr = '#';
 
-    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, { /* (the points line belongs to the rows at the right edge) */
+    PC_MENU_VIEW_EDGE(PC_MENU_EDGE_RIGHT, { /* (the points line belongs to the rows at the right edge) */
         vs_battle_renderTextRaw("NEXT", pos, 0);
         vs_battle_renderTextRaw(pointsStr, pos + 0x60, 0);
     });

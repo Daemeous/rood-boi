@@ -132,26 +132,6 @@ __asm__("glabel vs_battle_setSpriteDefault;"
 #endif
 
 #ifndef ROOD_PC
-__asm__("glabel vs_render_loadFrameViewMatrix;"
-        "addu     $sp, -0x8;"
-        "sw       $ra, ($sp);"
-        "lui      $a0, 0x1F80;"
-        "jal      SetRotMatrix;"
-        "addu     $a0, 0x14;"
-        "lui      $a0, 0x1F80;"
-        "jal      SetTransMatrix;"
-        "addu     $a0, 0x14;"
-        "lw       $ra, ($sp);"
-        ".nop;"
-        "j        $ra;"
-        "addu     $sp, 0x8;"
-        "endlabel vs_render_loadFrameViewMatrix;");
-#else
-void vs_render_loadFrameViewMatrix(void);
-
-#endif
-
-#ifndef ROOD_PC
 __asm__("glabel vs_battle_playSfx10;"
         "j         .L800C02FC;"
         "li        $a1, 10;"

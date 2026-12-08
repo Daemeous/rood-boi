@@ -7,8 +7,8 @@ const v = @import("views_146C");
 pub fn vs_battle_queueShieldPpDrain(_: ?*v.vs_action_t, _: ?*v._hitEntity_t, target: ?*v._hitEntity_t, _: c_int, _: c_int) callconv(.c) c_int {
     const entity = target.?;
     const actor = psx.get(v.g.vs_battle_actors()[entity.target.targetActor].?.stats);
-    const effect: c_int = psx.getBits(&v.g.vs_battle_actionState().*.?.unk8.primaryTarget, "hpEffect");
-    if (effect == 1 or psx.getBits(&v.g.vs_battle_actionState().*.?.unk8.primaryTarget, "hpEffect") == 3) {
+    const effect: c_int = psx.getBits(&v.g.vs_battle_actionState().*.?.selection.primaryTarget, "hpEffect");
+    if (effect == 1 or psx.getBits(&v.g.vs_battle_actionState().*.?.selection.primaryTarget, "hpEffect") == 3) {
         if (actor.?.shield.base.id != 0) {
             const amount = psx.conv(i16, actor.?.shield.currentPp);
             entity.shieldPp = psx.conv(i16, @as(c_int, entity.shieldPp) +% amount);

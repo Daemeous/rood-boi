@@ -19,9 +19,10 @@ fn classic(kind: c_int, record: ?*anyopaque, x: c_int, first: ?*anyopaque) void 
     if (psx.weak(Site, "pc_classic_site")) |site| site(kind, record, x, 0, first, cursor());
 }
 
-/// `vs_scratch.unk4 - bytes`: an OT entry below the front OT's end (void* arithmetic).
-fn frontOt(bytes: usize) [*c]c_uint {
-    return @ptrFromInt(@intFromPtr(psx.get(v.g.vs_scratch().unk4)) -% bytes);
+/// Ordering table entry `words` slots before the front table's end.
+fn frontOt(words: usize) [*c]c_uint {
+    const table: [*c]u32 = @ptrCast(@alignCast(psx.get(v.g.vs_scratch().unk4)));
+    return table - words;
 }
 
 /// `(flags >> bit) & 1` with a byte as the amount: x86 takes it modulo 32 (the C's shift is undefined past 31;
@@ -36,7 +37,7 @@ fn flagSet(flags: c_uint, bit: c_uint) bool {
 /// anchors).
 pub fn vs_battle_drawBattleHud() callconv(.c) void {
     const actor = psx.get(v.g.vs_battle_characterState().*.?.stats);
-    var ot: [*c]c_uint = frontOt(4);
+    var ot: [*c]c_uint = frontOt(1);
     {
         const start = psx.get(v.g.vs_scratch().unk0);
         c.vs_battle_drawShortcutHud();
@@ -57,7 +58,7 @@ pub fn vs_battle_drawBattleHud() callconv(.c) void {
         const first = cursor();
         const pulse = fixed_angle.sineQ12(v.g.vs_battle_battleModeIndicatorWobble().* & 0x7FF);
         // The sprite (brightness 0x140: grey 0x40, semi-transparent) in its own draw mode, its colour word raised by the pulse.
-        const item = sprite_item.sprite(frontOt(0xC), 0x140, (((@as(c_int, mode_step.*) * 3 - 4) << 16) -% v.g.vs_battle_hudSlideOffset().*) | 0xEC, 0xA0049, @bitCast(@as(c_uint, 0xE1000017)), 0x373D0040);
+        const item = sprite_item.sprite(frontOt(3), 0x140, (((@as(c_int, mode_step.*) * 3 - 4) << 16) -% v.g.vs_battle_hudSlideOffset().*) | 0xEC, 0xA0049, @bitCast(@as(c_uint, 0xE1000017)), 0x373D0040);
         sprite_item.color(item, @as(c_int, 0x404040) +% (pulse >> 5), true);
         if (psx.weak(Anchor, "pc_hw_anchor_packets")) |anchor| anchor(start, psx.get(v.g.vs_scratch().unk0), 2);
         notice.pulse = pulse >> 5;
@@ -102,7 +103,7 @@ pub fn vs_battle_drawBattleHud() callconv(.c) void {
             c._renderStatBar(2, k, 100);
         }
         if (k == 0) {
-            c.vs_battle_renderTextRaw("RISK  ZERO", 0x16000C -% v.g.vs_battle_hudSlideOffset().*, frontOt(0xC));
+            c.vs_battle_renderTextRaw("RISK  ZERO", 0x16000C -% v.g.vs_battle_hudSlideOffset().*, frontOt(3));
         }
         classic(8, actor, 0, first); // PC_CLASSIC_SITE_BARS
     }
@@ -174,7 +175,7 @@ pub fn vs_battle_drawBattleHud() callconv(.c) void {
     const first = cursor();
     draw: {
         c.vs_battle_drawSlidingStatusIcon(icons_state[2], right_x, 1);
-        ot = @ptrFromInt(@intFromPtr(ot) -% 4);
+        ot -= 1;
         c.vs_battle_drawSlidingStatusIcon(icons_state[1], k, 1);
         c.vs_battle_drawSlidingStatusIcon(icons_state[1], right_x, 0);
         c.vs_battle_drawSlidingStatusIcon(icons_state[0], k, 0);

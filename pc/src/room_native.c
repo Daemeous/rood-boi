@@ -536,10 +536,8 @@ int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first)
      * is the table's); the renderer clips at its own near plane instead, so
      * flying close to or far from the room keeps it. The game's own tests
      * for the semi-transparent polygons it keeps still apply. */
-    if (pc_live_camera_active && pc_live_camera_active()) {
-        rules.near_bucket = 0;
-        rules.far_bucket = 1 << 20;
-    }
+    if (pc_live_camera_active && pc_live_camera_active())
+        render_rules_free_camera(&rules);
     list = render_list_begin(&camera, &rules);
     if (!list)
         return 0;

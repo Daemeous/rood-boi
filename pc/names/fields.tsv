@@ -263,6 +263,7 @@ savedata_t	unk1778	entryDoor	high	VS-NativePort:T00598.011,T00599.011
 savedata_unk180_t	unk180	cipherHeader	high	T00601.000
 vs_battle_ActionRequest	unk48	targetRedirected	medium	VS-NativePort:T00226.004
 vs_battle_ActionRequest	unk844	focusPosition	medium	VS-NativePort:T00226.007
+vs_battle_ActionState	unk0	queueIndex	medium	VS-NativePort:T00225.000
 vs_battle_ActionState	unk2984	isPlayerAction	medium	VS-NativePort:T00225.004
 vs_battle_ActionState	unk2988	sourceActorId	medium	VS-NativePort:T00225.005
 vs_battle_ActionState	unk298C	selectedTargetPreviewIndex	high	VS-NativePort:T00225.006
@@ -281,6 +282,8 @@ vs_battle_ActionState	unk2C02	previousChainButtons	medium	VS-NativePort:T00225.0
 vs_battle_ActionState	unk2C07	defenseContinued	medium	VS-NativePort:T00225.041
 vs_battle_ActionState	unk2C0C	preferredCameraDistance	medium	VS-NativePort:T00225.044
 vs_battle_ActionState	unk2C0E	cameraZoomState	medium	VS-NativePort:T00225.045
+vs_battle_ActionState	unk4	chainStep	medium	VS-NativePort:T00225.001
+vs_battle_ActionState	unk8	selection	medium	VS-NativePort:T00225.002
 vs_battle_actor2	unk944	statusImmunities	high	T00631.034
 vs_battle_actor2	unk954	actionRecoveryTimer	high	T00631.037
 vs_battle_actor2	unk957	actorId	high	T00631.041

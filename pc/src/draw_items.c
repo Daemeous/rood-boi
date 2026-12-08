@@ -5,6 +5,7 @@
 #include <math.h>
 #include "draw_items.h"
 #include "hw_cmd.h"
+#include "menu_edges.h"
 #include "photo_effects.h"
 #include "view_state.h"
 #include "widescreen.h"
@@ -1562,8 +1563,22 @@ static int layer_placement(int layer)
     case PC_LAYER_COVER_IMAGE: return PC_ANCHOR_FILL;
     case PC_LAYER_WORLD: return PC_ANCHOR_SCENE;
     case PC_LAYER_VIEW_PIXELS: return PC_ANCHOR_COVER;
+    case PC_LAYER_CENTERED_IMAGE: return PC_ANCHOR_CENTRE | PC_ANCHOR_EXACT;
+    case PC_LAYER_PROJECTED: return PC_ANCHOR_PROJECTED;
+    case PC_LAYER_SLIDING_MENU: return PC_ANCHOR_SLIDE;
+    case PC_LAYER_MENU_LEFT: return PC_ANCHOR_LEFT_EDGE;
+    case PC_LAYER_MENU_RIGHT: return PC_ANCHOR_RIGHT_EDGE;
+    case PC_LAYER_MENU_CENTER: return PC_ANCHOR_CENTRE;
     default: return 0;
     }
+}
+
+int pc_frame_item_placement(const pc_item* item)
+{
+    if (!(item->flags & PC_ITEM_ANCHORED))
+        return -1;
+    int placement = layer_placement(item->anchor);
+    return placement ? placement & ~0x10 : item->anchor;
 }
 
 extern int pc_hw_layout_enabled(void) __attribute__((weak));
@@ -1576,13 +1591,14 @@ int pc_frame_wipe_span(int edges[2])
 
 static void place_items(int first, int end, int a)
 {
-    /* PC_ANCHOR_SLIDE (7, widescreen.h) is the weakest kind: the screen a slide belongs to is anchored as one, after the pieces that
-     * name their own place (a range at a screen edge, a picture): those keep theirs, whichever range is the smaller. */
-    const int slide = 7;
+    /* A sliding panel supplies viewport clipping to items without a more specific placement. */
+    const int slide = PC_ANCHOR_SLIDE & ~0x10;
+    int sliding = a == PC_LAYER_SLIDING_MENU || a == slide;
     for (int i = first; i < end && i < pc_item_frame.count; i++) {
         pc_item* it = &pc_item_frame.item[i];
-        int held = it->flags & PC_ITEM_ANCHORED, held_slide = held && it->anchor == slide;
-        if (!held || (a == slide ? 0 : held_slide || end - first < it->anchor_span)) {
+        int held = it->flags & PC_ITEM_ANCHORED;
+        int held_slide = held && (it->anchor == PC_LAYER_SLIDING_MENU || it->anchor == slide);
+        if (!held || (!sliding && (held_slide || end - first < it->anchor_span))) {
             it->flags |= PC_ITEM_ANCHORED;
             it->anchor = (unsigned char)a;
             it->anchor_span = end - first;
@@ -1596,6 +1612,15 @@ void pc_frame_view_layer(int first, pc_view_layer layer)
     int placement = layer_placement(layer);
     if (end > first && placement && pc_hw_item_anchor && pc_hw_item_anchor(placement) >= 0)
         place_items(first, end, layer);
+}
+
+void pc_frame_view_menu_edge(int first, int edge)
+{
+    switch (edge) {
+    case PC_MENU_EDGE_LEFT: pc_frame_view_layer(first, PC_LAYER_MENU_LEFT); break;
+    case PC_MENU_EDGE_RIGHT: pc_frame_view_layer(first, PC_LAYER_MENU_RIGHT); break;
+    case PC_MENU_EDGE_CENTRE: pc_frame_view_layer(first, PC_LAYER_MENU_CENTER); break;
+    }
 }
 
 void pc_frame_anchor(int first, int end, int anchor)
@@ -1934,10 +1959,7 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
     int mode = *mode_in;
     unsigned window = *window_in;
     int textured_poly = it->kind == PC_ITEM_POLY && (it->flags & PC_ITEM_TEXTURED);
-    pc_frame_drawing_anchor = it->flags & PC_ITEM_ANCHORED ? it->anchor : -1;
-    int layer = layer_placement(pc_frame_drawing_anchor);
-    if (layer)
-        pc_frame_drawing_anchor = layer & 0xf;
+    pc_frame_drawing_anchor = pc_frame_item_placement(it);
     pc_frame_drawing_opacity = it->flags & PC_ITEM_OPACITY ? it->opacity : -1;
     pc_frame_drawing_screen = it->kind == PC_ITEM_SCREEN;
     if (it->flags & PC_ITEM_FADE)

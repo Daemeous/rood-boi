@@ -7,7 +7,7 @@
    as one whole-image upload (b0bdb0013): that moved the version of every cell, so every page and palette in
    use was read and filled again in the next picture (35 fills against 0-2 a picture), after which a save
    point's column blinked out for seconds at a time as its texture scrolled. The game's log line
-   `[gpu] internal resolution Nx (texture versions moved: K)` must say K = 0 for every change.
+   `[gpu] internal resolution NxM (texture versions moved: K)` must say K = 0 for every change.
 2. `auto` and supersampling used to rebuild the 8192 x 4096 targets whenever the display's height changed
    within a scene (a battle intro, a letterbox): a lower need now waits `internal_resolution_hold` presents
    (up at once). With the hold at 40: after supersampling is switched off the scale stays for 20 presents and
@@ -67,9 +67,16 @@ def main():
             g.call("settings", apply=f"internal_resolution {scale}")
             g.wait_presents(20)
             check(g.call("graphics")["scale"] == scale, f"internal_resolution {scale} applied")
-        lines = re.findall(r"\[gpu\] internal resolution (\d)x \(texture versions moved: (\d+)\)", log.read_text(errors="replace"))
+        g.call("settings", apply="view_aspect 16:9")
+        g.call("settings", apply="internal_resolution auto")
+        g.wait_presents(20)
+        graphics = g.call("graphics")
+        check((graphics["scale_x"], graphics["scale"]) == (6, 5),
+              f"1920×1080 view over 320×224 uses independent scales ({graphics['scale_x']}×{graphics['scale']})")
+
+        lines = re.findall(r"\[gpu\] internal resolution (\d)x(\d) \(texture versions moved: (\d+)\)", log.read_text(errors="replace"))
         check(len(lines) >= 5, f"every change logged ({len(lines)})")
-        check(all(moved == "0" for _, moved in lines), f"a change of resolution leaves the texture store's versions alone ({lines})")
+        check(all(moved == "0" for _, _, moved in lines), f"a change of resolution leaves the texture store's versions alone ({lines})")
 
         g.call("settings", apply="internal_resolution_hold 40")
         g.call("settings", apply="internal_resolution 2")

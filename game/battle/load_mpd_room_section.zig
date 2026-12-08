@@ -3,13 +3,19 @@ const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
 
+const RoomSection = extern struct {
+    lengths: [24]c_int,
+    parts: [0]u8,
+};
+
 /// orig: _loadMpdRoomSection (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// The section starts with the 24 part lengths (the room header); with any data, copies the header and the parts
 /// into a heap block, points each part with a positive length at its bytes (null otherwise), marks the room loaded
 /// (unk2 = `room`), fixes up the geometry, section E's two lists, the collision map's tile count and the scene's
 /// rooms and door, then runs the room's setup calls. 0 for an empty section.
 pub fn loadMpdRoomSection(room: c_int, data: ?*anyopaque) callconv(.c) c_int {
-    const lengths: [*]c_int = @ptrCast(@alignCast(data.?));
+    const roomSection: *const RoomSection = @ptrCast(@alignCast(data.?));
+    const lengths = &roomSection.lengths;
     v.g.vs_field_isRoomTintActive().* = 0;
     var size: c_uint = 0;
     var i: c_int = 0;
@@ -20,16 +26,16 @@ pub fn loadMpdRoomSection(room: c_int, data: ?*anyopaque) callconv(.c) c_int {
         return 0;
     }
     const rooms = v.g.vs_battle_roomData();
-    c.vs_main_memcpy(&rooms.header, data, 0x60);
-    const heap = c.vs_main_allocHeap(size);
-    c.vs_main_memcpy(heap, @ptrFromInt(@intFromPtr(data) + 0x60), size);
+    c.vs_main_memcpy(&rooms.header, @constCast(lengths), @sizeOf(RoomSection));
+    const heap: [*]u8 = @ptrCast(c.vs_main_allocHeap(size).?);
+    c.vs_main_memcpy(heap, @constCast(&roomSection.parts), size);
     size = 0;
     // The 24 part pointers from geometrySection on.
     const parts: [*]?*anyopaque = @ptrCast(@alignCast(&rooms.geometrySection));
     i = 0;
     while (i < 24) : (i += 1) { // i < 24
         if (lengths[@intCast(i)] > 0) {
-            parts[@intCast(i)] = @ptrFromInt(@intFromPtr(heap) +% size);
+            parts[@intCast(i)] = heap + size;
         } else {
             parts[@intCast(i)] = null;
         }

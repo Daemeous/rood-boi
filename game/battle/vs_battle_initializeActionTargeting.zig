@@ -8,7 +8,7 @@ const c = @import("c_146C");
 /// orig: vs_battle_initializeActionTargeting (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Sets up battle action `action`: action 0 lays out the party rows and limb list, other actions pick their display routine.
 pub fn vs_battle_initializeActionTargeting(action: c_int) callconv(.c) void {
-    v.g.vs_battle_actionState().*.?.unk8.actionIndex = psx.conv(u16, action);
+    v.g.vs_battle_actionState().*.?.selection.actionIndex = psx.conv(u16, action);
     _ = c.func_800C16DC();
     _ = c.func_800C06E0();
     _ = c.func_800C0738();

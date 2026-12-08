@@ -59,7 +59,7 @@ pub fn vs_battle_finishActionSequence() callconv(.c) void {
         var idle = true;
         var k: c_int = 0;
         // unk4C has 30 entries; the hit count unk4A is not bounded by the C.
-        if (state().unk4 != 0) {
+        if (state().chainStep != 0) {
             while (true) {
                 const chain = link(k);
                 var h: c_int = 0;
@@ -74,15 +74,15 @@ pub fn vs_battle_finishActionSequence() callconv(.c) void {
                     }
                 }
                 k += 1; // k < a u32
-                if (!(psx.conv(c_uint, k) < state().unk4)) break;
+                if (!(psx.conv(c_uint, k) < state().chainStep)) break;
             }
         }
         if (idle) {
             c.vs_field_resumeFieldAfterMenu();
             c.vs_battle_setHudHidden(0);
             k = 0;
-            c.func_8009E5C4(state().unk8.primaryTarget.target.targetActor);
-            if (state().unk4 != 0) {
+            c.func_8009E5C4(state().selection.primaryTarget.target.targetActor);
+            if (state().chainStep != 0) {
                 while (true) {
                     const chain = link(k);
                     var h: c_int = 0;
@@ -96,11 +96,11 @@ pub fn vs_battle_finishActionSequence() callconv(.c) void {
                         }
                     }
                     k += 1; // k < a u32
-                    if (!(psx.conv(c_uint, k) < state().unk4)) break;
+                    if (!(psx.conv(c_uint, k) < state().chainStep)) break;
                 }
             }
             k = 0;
-            if (state().unk4 != 0) {
+            if (state().chainStep != 0) {
                 while (true) {
                     const chain = link(k);
                     if (chain.primaryTarget.unk40 == 0) {
@@ -108,7 +108,7 @@ pub fn vs_battle_finishActionSequence() callconv(.c) void {
                         _ = c.vs_battle_resolveActorDefeat(user, user, 1);
                     }
                     k += 1; // k < a u32
-                    if (!(psx.conv(c_uint, k) < state().unk4)) break;
+                    if (!(psx.conv(c_uint, k) < state().chainStep)) break;
                 }
             }
             if (v.g.D_800F196C().* != 3) {

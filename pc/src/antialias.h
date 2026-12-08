@@ -54,7 +54,7 @@ int pc_aa_lost_note_take(char* out, int size);
 /* The scale supersampling asks for at a view `view_h` window pixels tall
  * showing a display area `display_h` VRAM pixels tall (1-8), or 0 when
  * supersampling is off. */
-int pc_aa_ssaa_scale(int view_h, int display_h);
+int pc_aa_ssaa_scale(float factor, int output, int source);
 
 /* SMAA's lookup textures (pc/third_party/smaa/Textures, MIT): the area
  * texture (R8G8, 160 x 560) and the search texture (R8, 64 x 16). */

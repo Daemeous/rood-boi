@@ -1892,7 +1892,7 @@ static void _drawFileMenu(int framebuf)
 static void _drawFileMenuBg(void)
 {
 #ifdef ROOD_PC
-    /* (the background: the title's LOAD and save, the game over's) */
+    pc_draw_area_background(PC_VIEW_BACKGROUND_SIDE_MATTE);
     _pcFileMenuBegin(2);
 #endif
     _drawSprt(vs_getXY(256, 0), vs_getUV0Clut(0, 0, 768, 227), vs_getWH(64, 176),
@@ -3282,6 +3282,9 @@ static int _saveScreenConfirmation(int init)
 
 static void _saveScreenExitScreen(void)
 {
+#ifdef ROOD_PC
+    pc_draw_area_background(PC_VIEW_BACKGROUND_SIDE_MATTE);
+#endif
     _drawSprt(vs_getXY(256, 0), 0, vs_getWH(64, 224),
         getTPage(direct16Bit, semiTransparencySubtract, (1 - _frameBuf) * 320 + 256, 0));
     _drawSprt(0, 0, vs_getWH(256, 224),

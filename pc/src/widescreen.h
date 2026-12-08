@@ -26,6 +26,11 @@
  * they happen to land on a projected point: the rest were compressed. */
 enum { PC_ANCHOR_CENTRE = 0x10, PC_ANCHOR_LEFT_EDGE = 0x11, PC_ANCHOR_RIGHT_EDGE = 0x12, PC_ANCHOR_FILL = 0x13,
     PC_ANCHOR_SCENE = 0x14, PC_ANCHOR_COVER = 0x15, PC_ANCHOR_PROJECTED = 0x16, PC_ANCHOR_SLIDE = 0x17 };
+/* PC_ANCHOR_EXACT, or'ed with one of the above: a range placed by data (the
+ * classic look drawn in Lua, pc/src/classic): scaled about its anchor and
+ * nothing more: no edge extension, no cover or backdrop guesses, no side
+ * paint (gpu_hw.c's heuristics are for the game's own 2D). */
+#define PC_ANCHOR_EXACT 0x20
 #ifdef ROOD_PC
 #include "pc/src/draw_items.h"
 #include "pc/src/view.h"
@@ -38,11 +43,6 @@ void pc_hw_anchor_packets(const void* start, const void* end, int anchor) __attr
  * screen's centre like the rest of the 2D, but clipped to the whole view, so it travels from the view's own edge (setting
  * menu_slide; off, the original's clip at the 4:3 screen's edge). Set only for the pieces that move: gpu_hw.c keeps its edge
  * extension and the other guesses for them. */
-/* PC_ANCHOR_EXACT, or'ed with one of the above: a range placed by data (the
- * classic look drawn in Lua, pc/src/classic): scaled about its anchor and
- * nothing more: no edge extension, no cover or backdrop guesses, no side
- * paint (gpu_hw.c's heuristics are for the game's own 2D). */
-#define PC_ANCHOR_EXACT 0x20
 #define PC_GTE_UNNARROWED(statement) \
     do { \
         ++pc_gte_anchored; \
@@ -65,6 +65,15 @@ void pc_hw_anchor_packets(const void* start, const void* end, int anchor) __attr
  * places it). The packets and draw items the statements allocate are anchored to that edge of the view, when the setting
  * menu_edges is on (default); off, nothing is recorded: the layout of before. */
 extern int pc_menu_edges; /* project_settings.cpp */
+/* Place a native menu run in the presentation view. */
+#define PC_MENU_VIEW_EDGE(edge, ...) \
+    do { \
+        int pc_edge_side = pc_menu_edges ? (edge) : 0; \
+        int pc_edge_first = pc_frame_count(); \
+        __VA_ARGS__; \
+        if (pc_edge_side) \
+            pc_frame_view_menu_edge(pc_edge_first, pc_edge_side); \
+    } while (0)
 #define PC_MENU_EDGE(edge, ...) \
     do { \
         int pc_edge_side = pc_menu_edges ? (edge) : 0; \
@@ -92,5 +101,6 @@ void pc_menu_edge_call(int edge, void (*fn)(void*), void* arg);
 #else
 #define PC_MENU_EDGE(edge, ...) __VA_ARGS__ /* (the PS1 build: no widescreen) */
 #define PC_MENU_EDGE_NOW(edge, ...) __VA_ARGS__
+#define PC_MENU_VIEW_EDGE(edge, ...) __VA_ARGS__
 #endif
 #endif

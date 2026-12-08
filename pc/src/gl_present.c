@@ -163,7 +163,7 @@ static const char* scaled_fragment_source =
     "out vec4 color;\n"
     "uniform sampler2D target;\n"
     "uniform ivec4 rect;\n"
-    "uniform int scale;\n"
+    "#define scale (textureSize(target, 0) / ivec2(1024, 512))\n"
     "uniform int filtered;\n" /* 0 nearest, 1 bilinear, 2 supersample (box) */
     "uniform vec2 view;\n" /* viewport size in window pixels */
     "uniform int show_depth;\n"
@@ -272,7 +272,7 @@ static const char* scaled_fragment_source =
     "vec3 smooth_normal(ivec2 q, vec3 n, float z) {\n"
     "    if (normal_smoothing <= 0.0) return n;\n"
     "    vec3 sum = n;\n"
-    "    float r = normal_smoothing * float(scale);\n"
+    "    vec2 r = normal_smoothing * vec2(scale);\n"
     "    for (int k = 0; k < 12; k++) {\n"
     "        float a = float(k) * 0.5236, f = (k & 1) != 0 ? 1.0 : 0.55;\n"
     "        ivec2 o = q + ivec2(vec2(cos(a), sin(a)) * r * f);\n"
@@ -329,11 +329,11 @@ static const char* scaled_fragment_source =
     "    }\n"
     "    return lit / 16.0;\n"
     "}\n"
-    "vec2 full() { return vec2(1024.0, 512.0) * float(scale); }\n"
+    "vec2 full() { return vec2(1024.0, 512.0) * vec2(scale); }\n"
     "ivec2 texel(vec2 u) {\n"
     "    vec2 size = vec2(rect.zw * scale);\n"
     "    ivec2 p = clamp(ivec2(floor(u * size)), ivec2(0), ivec2(size) - 1);\n"
-    "    return ivec2((rect.x * scale + p.x) % (1024 * scale), (rect.y * scale + p.y) % (512 * scale));\n"
+    "    return ((rect.xy * scale + p) % (ivec2(1024, 512) * scale));\n"
     "}\n"
     "float depth_at(vec2 u) { return texelFetch(depth_tex, texel(u), 0).r; }\n"
     /* Screen-space AO (lighting quality, no ray tracing): hemisphere points
@@ -351,8 +351,8 @@ static const char* scaled_fragment_source =
     "        if (v.z < 1.0) continue;\n"
     "        vec2 s = v.xy * projection.xy / v.z + screen_offset;\n"
     "        if (any(lessThan(s, vec2(0.0))) || any(greaterThanEqual(s, vec2(rect.zw)))) continue;\n"
-    "        ivec2 q = ivec2((s + vec2(rect.xy)) * float(scale));\n"
-    "        q = ivec2(q.x % (1024 * scale), q.y % (512 * scale));\n"
+    "        ivec2 q = ivec2((s + vec2(rect.xy)) * vec2(scale));\n"
+    "        q = (q % (ivec2(1024, 512) * scale));\n"
     "        float sz = texelFetch(depth_tex, q, 0).r * 65536.0;\n"
     "        if (sz < 0.5) continue;\n"
     "        float behind = v.z - sz;\n"
@@ -409,7 +409,7 @@ static const char* scaled_fragment_source =
     "    return medium_limit_transmittance(exp(-depth));\n"
     "}\n"
     "vec3 world_at(ivec2 q, float z) {\n"
-    "    vec2 s = (vec2(q) + 0.5) / float(scale) - vec2(rect.xy) - screen_offset;\n"
+    "    vec2 s = (vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;\n"
     "    return inverse_rotation * (vec3(s.x * z / projection.x, s.y * z / projection.y, z) - camera_translation);\n"
     "}\n"
     /* A void pixel's haze (medium.glsl medium_void_pixel; scaled.frag the same): the room's medium marched
@@ -472,7 +472,7 @@ static const char* scaled_fragment_source =
     "        for (int j = 0; j < n.y; j++)\n"
     "            for (int i = 0; i < n.x; i++) {\n"
     "                ivec2 p = clamp(ivec2(origin + (vec2(i, j) + 0.5) * per / vec2(n)), ivec2(0), ivec2(size) - 1);\n"
-    "                sum += texelFetch(target, ivec2((rect.x * scale + p.x) % (1024 * scale), (rect.y * scale + p.y) % (512 * scale)), 0).rgb;\n"
+    "                sum += texelFetch(target, ((rect.xy * scale + p) % (ivec2(1024, 512) * scale)), 0).rgb;\n"
     "            }\n"
     "        return sum / float(n.x * n.y);\n"
     "    }\n"
@@ -560,7 +560,7 @@ static const char* scaled_fragment_source =
     "        }\n"
     "        if (!ui_ && void_px) hz = void_haze(vec3(0.0), texel(uv), min(d, 1.0), reach);\n"
     "        else if (!ui_ && (gi_on & 128) != 0 && fog_density > 0.0) {\n" /* traced (ptgi.c): its GI pixel */
-    "            vec2 display = (vec2(texel(uv)) + 0.5) / float(scale) - vec2(rect.xy);\n"
+    "            vec2 display = (vec2(texel(uv)) + 0.5) / vec2(scale) - vec2(rect.xy);\n"
     "            hz = max(texelFetch(gi_extra, clamp(ivec2(display / vec2(rect.zw) * vec2(gi_size)), ivec2(0), gi_size - 1), 0).gba, vec3(0.0));\n"
     "        } else if (!ui_ && quality0.x > 0.0) hz = low_haze(vec3(0.0), world_at(texel(uv), min(d, 0.999) * 65536.0));\n"
     "        if (!ui_ && fogvol_on.x != 0) hz += fogvol_apply(vec3(0.0), texel(uv), d);\n"
@@ -584,7 +584,7 @@ static const char* scaled_fragment_source =
     "        vec4 n = texelFetch(normal_tex, q, 0);\n"
     "        if (n.a > 0.5 && d > 0.0) {\n"
     "            float z = texelFetch(depth_tex, q, 0).r * 65536.0;\n"
-    "            vec2 s = (vec2(q) + 0.5) / float(scale) - vec2(rect.xy) - screen_offset;\n"
+    "            vec2 s = (vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;\n"
     "            vec3 p = vec3(s.x * z / projection.x, s.y * z / projection.y, z);\n"
     "            c = menu_studio(texelFetch(albedo_tex, q, 0).rgb, smooth_normal(q, normalize(n.xyz * 2.0 - 1.0), z), p);\n"
     "            if (em_px) c = max(c, em);\n"
@@ -598,7 +598,7 @@ static const char* scaled_fragment_source =
     "        vec4 n = texelFetch(normal_tex, q, 0);\n"
     "        if (n.a > 0.5 && d > 0.0) {\n" /* lit 3D surface (not under UI): reconstruct its view-space position */
     "            float z = texelFetch(depth_tex, q, 0).r * 65536.0;\n"
-    "            vec2 s = (vec2(q) + 0.5) / float(scale) - vec2(rect.xy) - screen_offset;\n"
+    "            vec2 s = (vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;\n"
     "            vec3 p = vec3(s.x * z / projection.x, s.y * z / projection.y, z);\n"
     "            vec3 normal = smooth_normal(q, normalize(n.xyz * 2.0 - 1.0), z);\n"
     "            vec3 albedo = texelFetch(albedo_tex, q, 0).rgb;\n"
@@ -610,7 +610,7 @@ static const char* scaled_fragment_source =
     "            vec3 world = inverse_rotation * (p - camera_translation);\n"
     "            vec3 world_normal = normalize(normal_to_world * normal);\n"
     "            vec4 extra = vec4(1.0, 0.0, 0.0, 0.0);\n"
-    "            vec4 gi = (gi_on & 128) != 0 ? gi_at((vec2(q) + 0.5) / float(scale) - vec2(rect.xy), world, world_normal, extra) : vec4(0.0, 0.0, 0.0, 1.0);\n"
+    "            vec4 gi = (gi_on & 128) != 0 ? gi_at((vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy), world, world_normal, extra) : vec4(0.0, 0.0, 0.0, 1.0);\n"
     /* gi_on 64: indirect light from the probe field (in place of the path-traced gi.rgb). */
     "            if ((gi_on & 64) != 0) gi.rgb += probe_irradiance_at(world, world_normal, normalize(world - inverse_rotation * -camera_translation));\n"
     "            float baked_vis = (gi_on & 16) != 0 ? extra.r : 1.0;\n"
@@ -719,7 +719,7 @@ static const char* scaled_fragment_source =
     "    color = vec4(over ? max(c, vec3(0.0)) : min(c, vec3(1.0)), coc);\n"
     "}\n";
 static GLuint scaled_program;
-static GLint u_scaled_rect, u_scaled_scale, u_scaled_target, u_scaled_filtered, u_scaled_view;
+static GLint u_scaled_rect, u_scaled_target, u_scaled_filtered, u_scaled_view;
 static GLint u_gi_tex, u_gi_on, u_gi_strength, u_gi_position, u_gi_normal, u_gi_size, u_gi_extra, u_fog_density,
     u_room_lo, u_room_hi;
 extern void pc_gi_room_bounds(float lo[3], float hi[3]);
@@ -911,7 +911,6 @@ static const char* smaa_edges_source = SMAA_GL_HEADER
     "uniform ivec4 rect;\n" /* the display area (VRAM pixels) */
     "uniform ivec4 info;\n" /* scale, geometric edges only */
     "#define AA_RECT rect\n"
-    "#define AA_SCALE info.x\n"
     "vec2 aa_picture(vec2 st) { return vec2(st.x, 1.0 - st.y); }\n" PC_GLSL_AA_GEOMETRY
     "void main() {\n"
     "    vec2 st = vec2(uv.x, 1.0 - uv.y);\n"
@@ -982,14 +981,14 @@ int pc_gl_filter = 2, pc_gl_aspect;
 extern void pc_hw_text_overlay(int view_x, int view_y, int view_w, int view_h, int to_view);
 /* Where the game image was last drawn (window pixels, top-left origin) and
  * the native display area it shows, for the lights editor's projection. */
-int pc_gl_view[4], pc_gl_display[4];
+int pc_gl_view[4], pc_gl_display[4], pc_present_view_n;
 extern int pc_hw_perspective;
 extern void pc_overlay_init(SDL_Window*, SDL_GLContext);
 extern void pc_settings_env_override(const char* key) __attribute__((weak)); /* project_settings.cpp */
 extern void pc_overlay_frame(int, int);
 extern int pc_editor_separate(void) __attribute__((weak));
 extern void pc_editor_render(int, int) __attribute__((weak));
-extern int pc_hw_active, pc_hw_scale;
+extern int pc_hw_active, pc_hw_scale_x, pc_hw_scale;
 extern void pc_hw_init(void);
 extern GLuint pc_hw_target(void);
 extern void pc_hw_present_done(void);
@@ -1096,7 +1095,6 @@ SDL_Window* pc_gl_create_window(const char* title, int width, int height)
     if (!program || !scaled_program || !fxaa_program)
         return abandon(win);
     u_scaled_rect = gl_GetUniformLocation(scaled_program, "rect");
-    u_scaled_scale = gl_GetUniformLocation(scaled_program, "scale");
     u_scaled_target = gl_GetUniformLocation(scaled_program, "target");
     u_scaled_filtered = gl_GetUniformLocation(scaled_program, "filtered");
     u_scaled_view = gl_GetUniformLocation(scaled_program, "view");
@@ -1671,6 +1669,7 @@ static void update_view(const int area[4], int mode, int narrowing, int* out_w, 
         pc_view_fit(area, narrowing, mode == 2, pc_gl_view);
     else
         memcpy(pc_gl_view, area, sizeof pc_gl_view);
+    pc_present_view_n = narrowing;
     *out_w = pc_gl_view[2];
     *out_h = pc_gl_view[3];
 }
@@ -1822,7 +1821,7 @@ void pc_gl_present(int x, int y, int w, int h)
     if (pc_hw_active && w > 0 && h > 0) { /* supersampling: the internal resolution the view needs */
         int view_w, view_h;
         update_view(area, view_mode, view_n, &view_w, &view_h);
-        pc_hw_supersample((pc_view_sampling){ view_w, view_h, w, h, pc_view_square });
+        pc_hw_supersample((pc_view_sampling){ view_w, view_h, w, h, pc_view_square, pc_aa_ssaa });
     }
     /* Finish the hardware target first: its flush sets its own viewport. */
     if (pc_hw_active)
@@ -1851,8 +1850,8 @@ void pc_gl_present(int x, int y, int w, int h)
         pc_gl_display[0] = x, pc_gl_display[1] = y, pc_gl_display[2] = w, pc_gl_display[3] = h;
         /* The lit image: view-sized, or with supersampling the display area at the internal resolution. */
         int lit_w = view_w, lit_h = view_h, ssaa = 0;
-        if (target && pc_aa_ssaa > 1.0f && w * pc_hw_scale > view_w && h * pc_hw_scale > view_h && downsample_ready())
-            ssaa = 1, lit_w = w * pc_hw_scale, lit_h = h * pc_hw_scale;
+        if (target && pc_aa_ssaa > 1.0f && w * pc_hw_scale_x > view_w && h * pc_hw_scale > view_h && downsample_ready())
+            ssaa = 1, lit_w = w * pc_hw_scale_x, lit_h = h * pc_hw_scale;
         /* Settings brightness: one more stage (below); set up before this frame binds its programs and textures. */
         brightness_stage = brightness_on(view_w, view_h);
         gl_ActiveTexture(GL_TEXTURE0);
@@ -1876,7 +1875,6 @@ void pc_gl_present(int x, int y, int w, int h)
             gl_UseProgram(scaled_program);
             gl_Uniform1i(u_scaled_target, 0);
             gl_Uniform4i(u_scaled_rect, x, y, w, h);
-            gl_Uniform1i(u_scaled_scale, pc_hw_scale);
             gl_Uniform1i(u_scaled_filtered, pc_gl_filter);
             gl_Uniform2f(u_scaled_view, (float)lit_w, (float)lit_h);
             gl_Uniform1i(u_scaled_show_depth, pc_gl_show_depth);

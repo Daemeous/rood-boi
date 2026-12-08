@@ -44,8 +44,10 @@ extern const float* pc_hw_casters(int* count, int* serial);
 extern const void* pc_hw_caster_surfaces(void);
 extern GLuint pc_hw_native_texture(void);
 extern GLuint pc_hw_depth_texture(void);
+#ifdef ROOD_VULKAN
+extern int pc_hw_scale, pc_hw_scale_x;
+#endif
 extern void pc_hw_gbuffer(GLuint* normal, GLuint* albedo);
-extern int pc_hw_scale;
 extern int pc_lights_world(float position[][4], float color[][4], float direction[][4], float extent_right[][4],
     float extent_up[][4], int shadows[], int max);
 extern int pc_lights_enabled;
@@ -1501,7 +1503,6 @@ static const char* game_surface_source =
     "uniform sampler2D normal_tex;\n" /* G-buffer: view normal * 0.5 + 0.5, a = lit surface */
     "uniform sampler2D depth_tex;\n"  /* SZ / 65536 */
     "uniform ivec4 rect;\n"           /* display x, y, w, h in VRAM pixels */
-    "uniform int scale;\n"            /* target pixels per VRAM pixel */
     "uniform vec2 gi_scale;\n"        /* GI pixels per display pixel */
     "uniform vec3 projection;\n"      /* H (narrowed for widescreen), H */
     "uniform vec2 screen_offset;\n"
@@ -1512,8 +1513,9 @@ static const char* game_surface_source =
     "    ivec2 g = ivec2(gl_GlobalInvocationID.xy), size = imageSize(position_out);\n"
     "    if (any(greaterThanEqual(g, size))) return;\n"
     "    vec2 display = (vec2(g) + 0.5) / gi_scale;\n" /* display pixels */
-    "    ivec2 q = ivec2((vec2(rect.xy) + display) * float(scale));\n"
-    "    q = ivec2(q.x % (1024 * scale), q.y % (512 * scale));\n"
+    "    ivec2 scale = textureSize(depth_tex, 0) / ivec2(1024, 512);\n"
+    "    ivec2 q = ivec2((vec2(rect.xy) + display) * vec2(scale));\n"
+    "    q = (q % (ivec2(1024, 512) * scale));\n"
     "    vec4 nn = texelFetch(normal_tex, q, 0);\n"
     "    float z = texelFetch(depth_tex, q, 0).r * 65536.0;\n"
     "    if (nn.a < 0.5 || z < 0.5 || z >= 65535.0) { imageStore(position_out, g, vec4(0.0)); imageStore(normal_out, g, vec4(0.0)); return; }\n"
@@ -2074,7 +2076,6 @@ GLuint pc_gi_update(int x, int y, int w, int h)
     gl_Uniform1i(U(pr, "depth_tex"), 1);
     gl_ActiveTexture(GL_TEXTURE0);
     gl_Uniform4i(U(pr, "rect"), x, y, w, h);
-    gl_Uniform1i(U(pr, "scale"), pc_hw_scale);
     gl_Uniform2f(U(pr, "gi_scale"), (float)gw / w, (float)gh / h);
     gl_Uniform3f(U(pr, "projection"), hx, hh, 0);
     gl_Uniform2f(U(pr, "screen_offset"), ox, oy);

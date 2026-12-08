@@ -72,8 +72,15 @@ typedef enum {
     PC_LAYER_COVER_IMAGE = 8,
     PC_LAYER_WORLD,
     PC_LAYER_VIEW_PIXELS,
+    PC_LAYER_CENTERED_IMAGE,
+    PC_LAYER_PROJECTED,
+    PC_LAYER_SLIDING_MENU,
+    PC_LAYER_MENU_LEFT,
+    PC_LAYER_MENU_RIGHT,
+    PC_LAYER_MENU_CENTER,
 } pc_view_layer;
 void pc_frame_view_layer(int first, pc_view_layer layer);
+void pc_frame_view_menu_edge(int first, int edge);
 int pc_frame_wipe_span(int edges[2]);
 
 /* The draw mode a tile, a sprite or an untextured polygon draws with, from a
@@ -118,6 +125,7 @@ typedef struct {
     float wire[4];            /* PC_ITEM_WIRE */
     float span[5];            /* PC_ITEM_SPAN: the row's length (x1 - x0) and how its ends join the rows above and below: top left, top right, bottom left, bottom right */
 } pc_item;
+int pc_frame_item_placement(const pc_item* item);
 
 /* The line item `it` takes the ends set by pc_frame_wire_next (if any). */
 void pc_frame_wire_take(pc_item* it);

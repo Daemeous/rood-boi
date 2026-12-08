@@ -2,7 +2,7 @@
 // A native VRAM rectangle into the scaled target (uploads, LoadImage).
 layout(push_constant) uniform Push {
     ivec4 rect;
-    float scale;
+    vec2 scale;
 } pc;
 layout(binding = 0) uniform usampler2D vram;
 layout(location = 0) out vec4 color;

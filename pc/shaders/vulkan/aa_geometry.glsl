@@ -11,17 +11,17 @@
 // nearest-sampled textures stay crisp; 2D/UI pixels never have edges, so the
 // HUD and text stay exactly as drawn.
 //
-// The includer defines AA_RECT (ivec4: display area, VRAM pixels), AA_SCALE
-// (int: the target's scale), aa_depth_tex and aa_normal_tex (the target's
+// The includer defines AA_RECT (ivec4: display area, VRAM pixels), aa_depth_tex and aa_normal_tex (the target's
 // depth and normals), and aa_picture(st): the picture's uv (0,0 top-left) of
 // image coordinates st (identity on Vulkan; OpenGL's images count rows from
 // the bottom).
 
 // The target texel shown at picture uv (as the present shader's texel()).
 ivec2 aa_texel(vec2 uv) {
-    vec2 size = vec2(AA_RECT.zw * AA_SCALE);
+    ivec2 scale = textureSize(aa_depth_tex, 0) / ivec2(1024, 512);
+    vec2 size = vec2(AA_RECT.zw * scale);
     ivec2 p = clamp(ivec2(floor(uv * size)), ivec2(0), ivec2(size) - 1);
-    return ivec2((AA_RECT.x * AA_SCALE + p.x) % (1024 * AA_SCALE), (AA_RECT.y * AA_SCALE + p.y) % (512 * AA_SCALE));
+    return (AA_RECT.xy * scale + p) % (ivec2(1024, 512) * scale);
 }
 float aa_sz(ivec2 q) { return texelFetch(aa_depth_tex, q, 0).r * 65536.0; }
 // Whether the geometry breaks between texels a and b (neighbours in the
@@ -37,7 +37,7 @@ bool aa_break(ivec2 a, ivec2 b, ivec2 c) {
         return true; // a crease (about 25 degrees)
     // Inverse depth is linear across a plane in screen space: b is off the
     // plane through a and c when 1/zb misses 2/za - 1/zc.
-    float zc = aa_sz(clamp(c, ivec2(0), ivec2(1024, 512) * AA_SCALE - 1));
+    float zc = aa_sz(clamp(c, ivec2(0), textureSize(aa_depth_tex, 0) - 1));
     float predicted = zc > 0.5 && zc < 65535.0 ? 2.0 / za - 1.0 / zc : 1.0 / za;
     return abs(1.0 / zb - predicted) * za > 0.02;
 }

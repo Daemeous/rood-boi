@@ -344,7 +344,6 @@ int pc_ui_menu_tint_custom[3] = { 8, 7, 7 }; /* Custom's colour, 0..31 per chann
 #include "ui_upscale.h" /* 2D / UI: ui_upscale nearest | mmpx, ui_subpixel */
 extern int pc_menu_slide; /* gpu_hw.c */
 extern float pc_menu_end_fade, pc_menu_end_fade_length; /* gpu_hw.c */
-#include "screen_owner.h" /* screen_owner, screen_owner_fill: the 16:9 view's sides when opaque 2D covers the 4:3 screen */
 #include "ui_text.h"    /* 2D / UI: ui_text original | font, ui_text_<style>_font ... */
 #include "ui_bubbles.h" /* 2D / UI: ui_lines, ui_outline_boost, ui_bubbles, ui_bubble_outline */
 #include "button_prompts.h" /* button_prompts auto | ...; bind_key_* / bind_pad_* */
@@ -677,7 +676,7 @@ const Entry entries[] = {
     I("hud_label_opaque", pc_hud_label_opaque), /* the stat bars' label opaque (1) or the original's 0x180 (0) */
     F("menu_fade_dip", pc_menu_fade_dip), /* menu_fade plain: where the field is black, 0.05..0.95 of the fade */
     I("opacity_2d", pc_opacity_2d), /* 2D at an opacity as primitives (1) or the game's read-back (0; ROOD_OPACITY_2D wins) */
-    I("screen_owner", pc_screen_owner), /* 16:9: a screen of opaque 2D clears the scene from the view's sides (1) or leaves them (0) */
+    I("screen_owner", pc_screen_owner), /* enable the matte declared by fullscreen artwork */
     IN("screen_owner_fill", pc_screen_owner_fill, 3), /* ... to this colour: red green blue, 0..255 */
     F("menu_end_fade", pc_menu_end_fade), /* 0..1: how far a menu list's end rows fade out toward the list's edge; 0 is the game's own twelve stepped lines */
     F("menu_end_fade_length", pc_menu_end_fade_length), /* the lines (of 240) that take to fade out (the row is 12 high) */

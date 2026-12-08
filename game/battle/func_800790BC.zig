@@ -10,10 +10,10 @@ pub fn func_800790BC() callconv(.c) void {
     const base = v.g.vs_battle_actionState().*.?;
     var s4: c_int = 1;
     var i: c_int = 0;
-    // uninitialised in the original when base.unk4 is 0; the port reads slot 0 there.
+    // uninitialised in the original when base.chainStep is 0; the port reads slot 0 there.
     var s3: *v.vs_battle_ActionRequest = &base.queue[0];
 
-    while (psx.conv(c_uint, i) < base.unk4) : (i +%= 1) {
+    while (psx.conv(c_uint, i) < base.chainStep) : (i +%= 1) {
         s3 = &base.queue[@intCast(@rem(i, 4))];
         var j: c_int = 0;
         while (j < @as(c_int, s3.targetCount)) : (j +%= 1) {
@@ -27,7 +27,7 @@ pub fn func_800790BC() callconv(.c) void {
     if (s4 != 0) {
         s4 = 1;
         i = 0;
-        while (psx.conv(c_uint, i) < base.unk4) : (i +%= 1) {
+        while (psx.conv(c_uint, i) < base.chainStep) : (i +%= 1) {
             s3 = &base.queue[@intCast(@rem(i, 4))];
             if (s3.primaryTarget.unk40 == 0) {
                 _ = c.vs_battle_beginActorDefeatAnimation(@as(c_int, s3.primaryTarget.target.targetActor));

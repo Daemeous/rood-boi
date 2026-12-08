@@ -36,15 +36,12 @@ const unsigned* pc_room_light_table(int* enabled)
 
 /* ---- the vsync ---- */
 int vs_main_frameCount(void) { return 0; }
-int VSync(int mode) { (void)mode; return vs_main_frameCount(); }
 void pc_vblank_wait(void) { pc_tick(); }
 
 /* ---- game functions the host's units reach and the studio does not call ---- */
 void* vs_core_mathRotationYXZ(void* vector, void* matrix) { (void)vector; return matrix; }
-void pc_deliver_event(unsigned long event, long spec) { (void)event; (void)spec; }
 void vs_audio_cutsceneSetRepeatAddresses(unsigned left, unsigned right) { (void)left; (void)right; }
 void vs_audio_cutsceneStopStream(void) {}
-void DecDCTvlcBuild(uint16_t* table) { (void)table; }
 void vs_main_exec(void) {}
 int pc_weather_raining(void) { return 0; }
 /* the container's sidecar file code (container_store_file.c) names the game's store; no container here */

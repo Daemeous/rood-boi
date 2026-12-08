@@ -204,7 +204,7 @@ static void _renderRenameMenu(int xOffset)
     }
 #endif
 
-    PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the commands hold the left edge: the buttons, the pad, the bars, their words) */
+    PC_MENU_VIEW_EDGE(PC_MENU_EDGE_LEFT, { /* (the commands hold the left edge: the buttons, the pad, the bars, their words) */
         vs_mainmenu_renderButton(buttonIdCross, (-xOffset + 16), 50, 0);
         vs_mainmenu_renderButton(buttonIdSquare, (-xOffset + 16), 66, 0);
         vs_mainmenu_renderButton(buttonIdTriangle, (-xOffset + 16), 82, 0);
@@ -215,7 +215,7 @@ static void _renderRenameMenu(int xOffset)
     _controllerActionAnimationCounters[_selectedControllerAction] = 8;
     _selectedControllerAction = 0;
 
-    PC_MENU_EDGE(PC_MENU_EDGE_LEFT, {
+    PC_MENU_VIEW_EDGE(PC_MENU_EDGE_LEFT, {
     for (i = 1; i < 5; ++i) {
 
         counter = _controllerActionAnimationCounters[i];
@@ -259,7 +259,7 @@ static void _renderRenameMenu(int xOffset)
 #endif
     vs_battle_setMenuItem(29, xOffset + 156, 48, 164, 0, namePlaceHolder)->selected = 1;
 
-    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, { /* (the name, the grid and its background hold the right edge, as the name's row does) */
+    PC_MENU_VIEW_EDGE(PC_MENU_EDGE_RIGHT, { /* (the name, the grid and its background hold the right edge, as the name's row does) */
     for (j = 0; j < 20; ++j) {
         counter = _stringBuf[j];
 
@@ -291,7 +291,7 @@ static void _renderRenameMenu(int xOffset)
         D_80105DB0 = 0;
         j = (_nameNavIconAnim >> 2);
 
-        PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, {
+        PC_MENU_VIEW_EDGE(PC_MENU_EDGE_RIGHT, {
         vs_battle_renderTextRawColor("1", vs_getXY(152, 51), color, 0);
         vs_battle_renderTextRawColor("L", vs_getXY(146, 51), color, 0);
         vs_battle_spriteItem(NULL, 128, (136 - j) | (48 << 16), vs_getWH(16, 16), VS_SPRITE_PAGE,
@@ -312,7 +312,7 @@ static void _renderRenameMenu(int xOffset)
 
     commandString = (char*)(_renderRenameMenuStrings + VS_rename_OFFSET_charTable);
 
-    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, {
+    PC_MENU_VIEW_EDGE(PC_MENU_EDGE_RIGHT, {
     for (i = 0; i < 9; ++i) {
         for (j = 0; j < 14; ++j) {
 
@@ -351,7 +351,7 @@ static void _highlightSelection(int x, int y, int w, int h)
     int pcBoxItems = pc_frame_count();
 #endif
 
-    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, /* (the grid's and the name's boxes hold the grid's edge) */
+    PC_MENU_VIEW_EDGE(PC_MENU_EDGE_RIGHT, /* (the grid's and the name's boxes hold the grid's edge) */
         vs_menu_g4(-16, vs_getTpage(0, 0, 0, semiTransparencyFull, ditheringOn), 1,
             vs_getRGB0(primPolyG4SemiTrans, 128, 160, 192), (x | (y << 16)), 0, (x + w) | (y << 16), 0, x | ((y + h) << 16),
             vs_getRGB888(128, 160, 192), (x + w) | ((y + h) << 16)));
@@ -927,10 +927,10 @@ int vs_menu8_execRename(char* state)
             --_animStep;
         }
 #ifdef ROOD_PC
-        int pcSlideFirst = pc_frame_count(); /* the rename panel slides while its offset is not 0 (PC_ANCHOR_SLIDE) */
+        int pcSlideFirst = pc_frame_count(); /* the rename panel slides while its offset is not 0 */
         _renderRenameMenu(vs_battle_rowAnimationSteps[_animStep]);
         if (vs_battle_rowAnimationSteps[_animStep] != 0)
-            pc_frame_anchor(pcSlideFirst, pc_frame_count(), PC_ANCHOR_SLIDE);
+            pc_frame_view_layer(pcSlideFirst, PC_LAYER_SLIDING_MENU);
 #else
         _renderRenameMenu(vs_battle_rowAnimationSteps[_animStep]);
 #endif
@@ -939,7 +939,7 @@ int vs_menu8_execRename(char* state)
 #ifdef ROOD_PC
         int pcSlideFirst = pc_frame_count();
         _renderRenameMenu(_animStep << 5);
-        pc_frame_anchor(pcSlideFirst, pc_frame_count(), PC_ANCHOR_SLIDE);
+        pc_frame_view_layer(pcSlideFirst, PC_LAYER_SLIDING_MENU);
 #else
         _renderRenameMenu(_animStep << 5);
 #endif

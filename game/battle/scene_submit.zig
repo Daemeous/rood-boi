@@ -189,7 +189,7 @@ fn roomState() u16 {
 fn runningAction() ?*v.vs_battle_ActionRequest {
     if (v.g.D_800F196C().* != 2 or v.g.vs_battle_actionState().* == null) return null;
     const block = v.g.vs_battle_actionState().*.?;
-    return &block.queue[block.unk0 & 3];
+    return &block.queue[block.queueIndex & 3];
 }
 
 /// Whether a target entry is an actor (the others are points).
@@ -205,13 +205,13 @@ pub fn battleAction(actor: *c_int, action: *c_int, phase: *c_int, chain: *c_int,
     actor.* = a.primaryTarget.target.targetActor;
     action.* = a.actionIndex;
     phase.* = psx.conv(c_int, v.g._cameraMode().*);
-    chain.* = psx.conv(c_int, block.unk0);
+    chain.* = psx.conv(c_int, block.queueIndex);
     // the actions table has 256 entries: the index is checked first
     kind.* = if (a.actionIndex < 256) @as(c_int, psx.getBits(&v.g.actions()[a.actionIndex], "type")) else 0;
     plain.* = if (a.actionIndex < 256) @intFromBool(psx.getBits(&v.g.actions()[a.actionIndex], "unk2_0") == 0) else 1;
-    aim[0] = block.unk8.focusPosition.vx;
-    aim[1] = block.unk8.focusPosition.vy;
-    aim[2] = block.unk8.focusPosition.vz;
+    aim[0] = block.selection.focusPosition.vx;
+    aim[1] = block.selection.focusPosition.vy;
+    aim[2] = block.selection.focusPosition.vz;
     target.* = if (a.targetCount != 0 and targetsActor(a.targets[0])) @as(c_int, a.targets[0].target.targetActor) else -1;
     return 1;
 }

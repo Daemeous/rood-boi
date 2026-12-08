@@ -54,10 +54,10 @@ fn alpha() c_int {
     return v.g.vs_battle_screenTransitionAlpha().*;
 }
 
-/// `ot + 4` as the C computes it on a void pointer.
+/// The transition's drawing slot is one word after the table's start.
 fn otPlus4(ot: ?*anyopaque) ?*anyopaque {
-    const base: usize = if (ot) |q| @intFromPtr(q) else 0;
-    return @ptrFromInt(base +% 4);
+    const table: [*c]u32 = @ptrCast(@alignCast(ot));
+    return @ptrCast(table + 1);
 }
 
 /// A corner as x low, y high.

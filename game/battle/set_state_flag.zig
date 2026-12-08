@@ -7,6 +7,6 @@ const v = @import("views_4A0A8");
 /// Stores `value` at byte `id` of the main state flags; a negative `id` reaches bytes before the block.
 pub fn setStateFlag(id: c_short, value: u8) callconv(.c) void {
     // flags[id]: the short index sign-extends, as C converts it to a pointer offset.
-    const flags = psx.byteAt(u8, v.g.vs_main_stateFlags(), @as(isize, id));
-    flags.* = value;
+    const flags: [*]u8 = @ptrCast(v.g.vs_main_stateFlags());
+    psx.at(flags, id).* = value;
 }

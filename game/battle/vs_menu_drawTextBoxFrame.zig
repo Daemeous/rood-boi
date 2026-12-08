@@ -30,8 +30,8 @@ pub fn vs_menu_drawTextBoxFrame(index: c_int) callconv(.c) void {
     var h = rect[3];
     var verts: ?[*]align(1) u16 = @ptrCast(psx.at(v.g.vs_event_textBoxFrameStyles(), psx.getBits(&box.flags, "unk0_8")).*);
     // vs_menu_activeTextBoxOrderingTable + index * 4: computed before the shape test, read only after it.
-    const ot_base: usize = if (v.g.vs_menu_activeTextBoxOrderingTable().*) |p| @intFromPtr(p) else 0;
-    const ot: [*c]c_uint = @ptrFromInt(ot_base +% @as(usize, @bitCast(@as(isize, index) * 16)));
+    const table: [*c]c_uint = @ptrCast(v.g.vs_menu_activeTextBoxOrderingTable().*);
+    const ot = table + @as(usize, @bitCast(@as(isize, index) * 4));
     if (verts == null) {
         return;
     }

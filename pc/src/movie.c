@@ -10,18 +10,13 @@
  * State records the stream position and frame references. After a restore,
  * the video data and pictures are reconstructed from the asset. */
 #include "movie.h"
-#include "psx_types.h"
-#include <stdint.h>
+#include "str_decode.h"
 #include <string.h>
-
-void DecDCTvlcBuild(uint16_t* table);
-int DecDCTvlc2(psx_ulong* bs, psx_ulong* buf, uint16_t* table);
-void pc_str_decode_picture(const uint32_t* codes, int width, int height, unsigned char* rgb);
 
 #include "asset_catalog.h"
 #include "audio.h"
 void pc_unimplemented(const char* name) __attribute__((noreturn));
-int VSync(int mode);
+int vs_main_frameCount(void);
 extern int pc_display_movie;
 void pc_display_env(int x, int y, int w, int h);
 void pc_rt_call(void (*fn)(void*), void* arg);
@@ -204,7 +199,7 @@ static int take_frame(void)
         return 0;
     }
     frame_t* f = &m.frames[index];
-    DecDCTvlc2((psx_ulong*)work.frames[index], (psx_ulong*)work.codes, work.table);
+    pc_str_decode_vlc(work.frames[index], work.codes, work.table);
     m.held_sector = f->first_sector;
     f->state = FREE;
     pop_free();
@@ -264,7 +259,7 @@ static void rebuild_codes(int first)
     uint32_t frame[MAX_SECTORS * FRAME_DATA / sizeof(uint32_t)] = { 0 };
     if (!rebuild_frame(first, 0, frame))
         pc_unimplemented("cannot reconstruct movie frame");
-    DecDCTvlc2((psx_ulong*)frame, (psx_ulong*)work.codes, work.table);
+    pc_str_decode_vlc(frame, work.codes, work.table);
 }
 
 void pc_movie_restore(void)
@@ -272,7 +267,7 @@ void pc_movie_restore(void)
     if (!m.active)
         return;
 
-    DecDCTvlcBuild(work.table);
+    pc_str_build_vlc_table(work.table);
     for (int i = 0; i < m.count; ++i) {
         int slot = (m.head + i) % RING;
         const frame_t* f = &m.frames[slot];
@@ -313,7 +308,7 @@ void pc_movie_start(int asset)
     memset(&m, 0, sizeof m);
     m.active = 1;
     m.held_sector = m.staged_sector = m.shown_sector = -1;
-    DecDCTvlcBuild(work.table);
+    pc_str_build_vlc_table(work.table);
     m.asset = asset;
     restart();
     --m.waits_left; /* the first step follows the caller's first wait */
@@ -324,7 +319,7 @@ enum pc_movie_step_result pc_movie_step(unsigned (*poll)(void), void (*unmask)(v
 {
     if (m.phase == SHOW_PICTURE) {
         unsigned pressed = poll();
-        if ((unsigned)(VSync(-1) - shown_at) >= (unsigned)limit)
+        if (((unsigned)vs_main_frameCount() - shown_at) >= (unsigned)limit)
             return PC_MOVIE_LIMIT;
         int already_shown = m.visible;
         show();

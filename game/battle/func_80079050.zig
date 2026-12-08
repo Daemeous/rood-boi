@@ -6,7 +6,7 @@ const c = @import("c_146C");
 /// Runs the two cleanup calls once the action slot at the current index reports free.
 pub fn func_80079050() callconv(.c) void {
     const d = v.g.vs_battle_actionState().*.?;
-    const index: usize = d.unk0 & 3;
+    const index: usize = d.queueIndex & 3;
     if (c.vs_battle_aiRebuildActorActionPlans(&d.queue[index]) == 0) {
         _ = c.func_80069D14();
         _ = c.vs_battle_beginActionTrailFade();

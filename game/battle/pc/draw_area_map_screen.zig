@@ -8,7 +8,8 @@ const gte = @import("common").gte;
 
 const SpanShape = *const fn (c_int, c_int, f32, f32, f32, f32) callconv(.c) void;
 const sprite_item = common.sprite_item;
-const AnchorPackets = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(.c) void;
+const FrameCount = *const fn () callconv(.c) c_int;
+const ViewLayer = *const fn (c_int, c_int) callconv(.c) void;
 
 /// orig: pc_map_partner (pc/src/map_view.c)
 /// The emitted span of row `row` overlapping [x0, x1] the most, or -1.
@@ -554,7 +555,7 @@ pub fn drawAreaMapScreen(origin: *c.SVECTOR, m: *c.MATRIX, scale: c_int) callcon
     }
 
     // Walk the right side downwards and emit the spans left of it.
-    const first_packet = common.scratch.get().unk0.?; // (the markers the rows' items link are in [first_packet, the cursor))
+    const first_item = psx.weak(FrameCount, "pc_frame_count").?();
     v.g.pc_map_emitted_count().* = 0;
     index = (top_index +% 1) & 31;
     while (true) {
@@ -632,8 +633,7 @@ pub fn drawAreaMapScreen(origin: *c.SVECTOR, m: *c.MATRIX, scale: c_int) callcon
         }
         index = (index +% 1) & 31;
     }
-    // Widescreen: the spans are made from the narrowed projections: drawn
-    // where they are (gpu_hw.c), not compressed as screen furniture.
-    if (psx.weak(AnchorPackets, "pc_hw_anchor_packets")) |anchor| anchor(first_packet, common.scratch.get().unk0.?, c.PC_ANCHOR_PROJECTED);
+    // The span coordinates already include the viewport projection.
+    psx.weak(ViewLayer, "pc_frame_view_layer").?(first_item, c.PC_LAYER_PROJECTED);
     mapSpanShapes();
 }

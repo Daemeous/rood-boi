@@ -203,13 +203,17 @@ pub fn vs_render_drawGimTiles(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint)
     while (full and i < columns * rows) : (i += 1) {
         full = tiles[@intCast(i)] != 0;
     }
-    if (full and column_x[0] <= 0 and column_x[@intCast(columns)] >= 320 and row_y[0] <= 0 and row_y[@intCast(rows)] >= 224) {
+    const covers_view = full and column_x[0] <= 0 and column_x[@intCast(columns)] >= 320 and row_y[0] <= 0 and row_y[@intCast(rows)] >= 224;
+    if (covers_view) {
         psx.weak(Layer, "pc_frame_view_layer").?(image_start, c.PC_LAYER_COVER_IMAGE);
     }
     // GAMEOVER.GIM owns the picture at full opacity. Its artwork stays
     // centred and its backing extends to the edges of the viewport.
     const game_over_plate = 9; // _gimFiles in gimLbas.c
-    if (image.id == game_over_plate and alpha == 0x80 and scale == 4096) {
+    const game_over = image.id == game_over_plate and alpha == 0x80 and scale == 4096;
+    // A centred GIM with an opaque backing colour owns the entire source frame.
+    const opaque_backing = color != 0 and !semi; // (semi is set from the blend select whenever color != 0)
+    if (game_over or (!covers_view and opaque_backing)) {
         const Matte = *const fn ([*c]c_uint) callconv(.c) void;
         if (psx.weak(Matte, "pc_battle_view_matte")) |matte| matte(ot);
     }

@@ -650,8 +650,9 @@ static int vk_draw_room_ordered(draw_list* list, const render_target* target)
         return -1;
     if (samples > 1) /* multisampled surfaces: unused bindings take a multisampled image too */
         s.surface_depth = s.surface_before = s.room_key = s.room_only = vk_hw.ms_room.view;
-    int s_ = target->scale, x0 = target->clip[0] * s_, y0 = target->clip[1] * s_;
-    int x1 = (target->clip[0] + target->clip[2]) * s_, y1 = (target->clip[1] + target->clip[3]) * s_;
+    int sx = target->scale_x, sy = target->scale_y;
+    int x0 = target->clip[0] * sx, y0 = target->clip[1] * sy;
+    int x1 = (target->clip[0] + target->clip[2]) * sx, y1 = (target->clip[1] + target->clip[3]) * sy;
     x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0;
     x1 = x1 > vk_hw.width ? vk_hw.width : x1, y1 = y1 > vk_hw.height ? vk_hw.height : y1;
     VkClearAttachment clear = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, { .depthStencil = { 1.0f, 0 } } };
@@ -724,8 +725,9 @@ static int vk_draw_list(uint32_t id, const render_target* target)
     if (!layered) {
         vk_room_keyed = -1; /* drawn by depth alone: no order keys */
         /* A room list resets depth over its drawing area first. */
-        int s_ = target->scale, x0 = target->clip[0] * s_, y0 = target->clip[1] * s_;
-        int x1 = (target->clip[0] + target->clip[2]) * s_, y1 = (target->clip[1] + target->clip[3]) * s_;
+        int sx = target->scale_x, sy = target->scale_y;
+        int x0 = target->clip[0] * sx, y0 = target->clip[1] * sy;
+        int x1 = (target->clip[0] + target->clip[2]) * sx, y1 = (target->clip[1] + target->clip[3]) * sy;
         x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0;
         x1 = x1 > vk_hw.width ? vk_hw.width : x1, y1 = y1 > vk_hw.height ? vk_hw.height : y1;
         if (x1 > x0 && y1 > y0) {

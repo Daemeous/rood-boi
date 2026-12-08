@@ -462,6 +462,10 @@ suites = ["ui_*", "menu0_levelled_smoke", "save_menu_smoke", "fast_travel_*", "w
           "button_roles_*", "interp_menu_2d_smoke", "input:data-menu*", "widescreen_smoke", "snapshot_equivalence",
           "hud_label_solid_smoke", "skip_charging_smoke", "options_*", "narrowed_2d_smoke", "quit_smoke"]
 
+[[rule]]
+paths = ["pc/src/game/menuItem.h"]
+suites = ["menu_model_smoke", "save_menu_smoke"]
+
 # ---- the battle overlay (field play too), its split config, the actors and the native helpers it calls ----
 [[rule]]
 paths = ["pc/src/game/BATTLE/*", "pc/src/charge_skip.*", "pc/src/gameplay_walls.*", "pc/src/actor_*",
@@ -704,7 +708,7 @@ paths = ["pc/src/weapon_slots.c", "pc/src/weapon_packets.c"]
 suites = ["weapon_slots_smoke", "animation_smoke", "ui_equip_smoke", "ui_ashley_*", "tunables_smoke"]
 
 [[rule]]
-paths = ["pc/src/str_decode.c", "pc/src/movie.c", "pc/src/movie.h", "pc/src/xa_audio.c"]
+paths = ["pc/src/str_decode.*", "pc/src/movie.c", "pc/src/movie.h", "pc/src/xa_audio.c"]
 suites = ["movie_smoke", "movie_resume_smoke", "stream_smoke", "skip_intro_smoke", "title_fade_smoke", "opening_smoke", "snapshot_equivalence", "ctest"]
 
 # ---- LP64 tools ----

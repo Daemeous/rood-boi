@@ -29,7 +29,8 @@ pub fn renderMenuItem(menuItem: ?*v.vs_battle_menuItem_t) callconv(.c) void {
         if (psx.weak(Anchor, "pc_frame_anchor")) |anchor| anchor(first, psx.weak(Count, "pc_frame_count").?(), anchor_slide);
     };
     var y: c_int = m.gradientState;
-    const scratch: [*c]c_uint = @ptrFromInt(@intFromPtr(v.g.vs_scratch().unk8) +% 8);
+    const table: [*c]u32 = @ptrCast(@alignCast(v.g.vs_scratch().unk8));
+    const scratch = table + 2;
     const w: c_int = m.w;
     const bgWidth: c_int = m.backgroundWidth;
     const text: [*]u8 = &m.text;

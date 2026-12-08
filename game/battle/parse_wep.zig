@@ -2,6 +2,7 @@
 const psx = @import("common").psx;
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
+const object_payload = @import("object_payload.zig");
 const wep_file = @import("wep_file.zig");
 
 /// The C calls memcpy and memset without a prototype: an int size goes as its 32 bits, zero-extended.
@@ -21,7 +22,7 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
     const memset = @extern(Memset, .{ .name = "memset" });
     const models = v.g.vs_battle_wepModels();
     var model = psx.at(models, object.index).*;
-    var data: usize = object.dataAddr;
+    const payload = object_payload.of(object);
 
     const Next = enum { parse, copy_slot, fix_prims };
     var next: Next = .parse;
@@ -36,7 +37,7 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
         }
         if (model.?.nBones != 0) return -3;
 
-        if (data < 20) {
+        if (payload.slot < 20) {
             next = .copy_slot;
         } else {
             var found = false;
@@ -55,7 +56,6 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
                 }
             }
             if (found) {
-                data = object.dataAddr;
                 next = .copy_slot;
             } else {
                 model.?.modelId = psx.conv(u8, object.modelId);
@@ -68,7 +68,7 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
     switch (next) {
         .copy_slot => {
             const m = model.?;
-            const slot: usize = data;
+            const slot: usize = payload.slot;
             c.vs_main_memcpy(m, models[slot], @sizeOf(v.vs_battle_wepModels_t));
             if (m.texSlot != 0xFF) {
                 const textures = v.g.vs_battle_wepTextures();
@@ -129,7 +129,7 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
 
     // A pass other than 0 and 1 parses into the slot as it is (null: the C crashes on it).
     const m = model.?;
-    const file = wep_file.decode(data) orelse return -2;
+    const file = wep_file.decode(payload.file) orelse return -2;
     @as(*align(1) c_int, @ptrCast(&m.nBones)).* = file.n_bones;
     @as(*align(1) c_int, @ptrCast(&m.nQuads)).* = file.n_quads;
 

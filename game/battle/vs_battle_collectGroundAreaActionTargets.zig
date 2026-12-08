@@ -24,15 +24,15 @@ fn state() *v.vs_battle_ActionState {
 pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
     var actorState: v.func_8006EBF8_t = undefined;
     const actors = v.g.vs_battle_actors();
-    const attacker = psx.get(actors[state().unk8.primaryTarget.target.targetActor].?.stats);
-    const action: c_int = state().unk8.actionIndex;
+    const attacker = psx.get(actors[state().selection.primaryTarget.target.targetActor].?.stats);
+    const action: c_int = state().selection.actionIndex;
     state().sourceActorId = arg0;
     // vs_main_actions has 256 entries in the views; actionIndex is a u16 the C does not bound: psx.at.
     const spec = psx.at(v.g.actions(), action);
     const targeting = actionDefinition.targeting(spec);
     state().rangeShape = targeting.rangeShape.shape;
     state().rangeKind = 2;
-    _ = c.vs_actors_actorPlacement(state().unk8.primaryTarget.target.targetActor, &actorState);
+    _ = c.vs_actors_actorPlacement(state().selection.primaryTarget.target.targetActor, &actorState);
     state().rangeFacing = actorState.location.position.pad;
     var count: c_int = 0;
     // The C tests the whole range word's top 5 bits against 0xFF: never true.
@@ -58,7 +58,7 @@ pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
             const status = c.vs_actors_actorStateFlags(i);
             const actor = actors[@intCast(i)];
             if (actor != null and (status & 0x3000001) == 1 and
-                (i != state().unk8.primaryTarget.target.targetActor or actionDefinition.categoryIncludesActingActor(kind)) and
+                (i != state().selection.primaryTarget.target.targetActor or actionDefinition.categoryIncludesActingActor(kind)) and
                 (@as(c_int, actor.?.allegiance) & actionDefinition.categoryTargetActorMask(kind)) != 0 and
                 (actor.?.allegiance & 0x8000) == 0)
             {
@@ -85,9 +85,9 @@ pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
         }
     }
     state().previewCount = psx.conv(u16, count);
-    c.vs_actors_anchorPoint(state().unk8.primaryTarget.target.targetActor, 250, &state().rangeOrigin, 0);
-    if (state().unk8.primaryTarget.target.targetActor != 0) {
-        state().pendingAreaTargetCenter = unk10Vector(actors[state().unk8.primaryTarget.target.targetActor]);
+    c.vs_actors_anchorPoint(state().selection.primaryTarget.target.targetActor, 250, &state().rangeOrigin, 0);
+    if (state().selection.primaryTarget.target.targetActor != 0) {
+        state().pendingAreaTargetCenter = unk10Vector(actors[state().selection.primaryTarget.target.targetActor]);
         state().pendingAreaTargetCenter.pad = 0;
     }
     if (state().isPlayerAction != 0) {

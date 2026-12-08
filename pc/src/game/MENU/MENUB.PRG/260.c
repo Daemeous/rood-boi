@@ -223,7 +223,7 @@ static int _topLevelMenuTransition(int category)
 
     if (_statusCommandAnimationStep != 0) {
 #ifdef ROOD_PC
-        int pcSlideFirst = pc_frame_count(); /* slides while stepValue is not 0 (PC_ANCHOR_SLIDE) */
+        int pcSlideFirst = pc_frame_count(); /* slides while stepValue is not 0 */
         /* PC_CLASSIC (classic_hook.h): the STATUS strip (MENU3's, 16C.c, copied here),
          * from its slide and its state. */
         pc_classic_items_status_button pcStatus = { stepValue, _statusCommandState };
@@ -236,7 +236,7 @@ static int _topLevelMenuTransition(int category)
 #ifdef ROOD_PC
         });
         if (stepValue != 0)
-            pc_frame_anchor(pcSlideFirst, pc_frame_count(), PC_ANCHOR_SLIDE);
+            pc_frame_view_layer(pcSlideFirst, PC_LAYER_SLIDING_MENU);
 #endif
     }
 
@@ -2284,7 +2284,7 @@ int vs_menuB_exec(u_char* state)
         _displayInventoryCapacities(i);
 #ifdef ROOD_PC
         if (i != 0)
-            pc_frame_anchor(pcSlideFirst, pc_frame_count(), PC_ANCHOR_SLIDE);
+            pc_frame_view_layer(pcSlideFirst, PC_LAYER_SLIDING_MENU);
 #endif
     }
 
@@ -2308,7 +2308,7 @@ int vs_menuB_exec(u_char* state)
         _displayCurrentLoot(i);
 #ifdef ROOD_PC
         if (i != 0)
-            pc_frame_anchor(pcSlideFirst, pc_frame_count(), PC_ANCHOR_SLIDE);
+            pc_frame_view_layer(pcSlideFirst, PC_LAYER_SLIDING_MENU);
 #endif
 
         if (D_8010A6B7 & 0xF) {

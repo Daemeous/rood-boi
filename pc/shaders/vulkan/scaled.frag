@@ -142,7 +142,7 @@ layout(binding = 14) uniform sampler2D probe_depth;
 layout(binding = 15) uniform sampler2D probe_data;
 #include "probe_common.glsl"
 #define rect u.rect
-#define scale u.i0.x
+#define scale (textureSize(target, 0) / ivec2(1024, 512))
 #define filtered u.i0.y
 #define show_depth u.i0.z
 #define post u.i0.w
@@ -191,7 +191,7 @@ int light_shadow(int i) { return lights[i].info.x; }
 vec3 smooth_normal(ivec2 q, vec3 n, float z) {
     if (normal_smoothing <= 0.0) return n;
     vec3 sum = n;
-    float r = normal_smoothing * float(scale);
+    vec2 r = normal_smoothing * vec2(scale);
     for (int k = 0; k < 12; k++) {
         float a = float(k) * 0.5236, f = (k & 1) != 0 ? 1.0 : 0.55;
         ivec2 o = q + ivec2(vec2(cos(a), sin(a)) * r * f);
@@ -204,11 +204,11 @@ vec3 smooth_normal(ivec2 q, vec3 n, float z) {
     }
     return normalize(sum);
 }
-vec2 full() { return vec2(1024.0, 512.0) * float(scale); }
+vec2 full() { return vec2(1024.0, 512.0) * vec2(scale); }
 ivec2 texel(vec2 uv_) {
     vec2 size = vec2(rect.zw * scale);
     ivec2 p = clamp(ivec2(floor(uv_ * size)), ivec2(0), ivec2(size) - 1);
-    return ivec2((rect.x * scale + p.x) % (1024 * scale), (rect.y * scale + p.y) % (512 * scale));
+    return ((rect.xy * scale + p) % (ivec2(1024, 512) * scale));
 }
 float depth_at(vec2 uv_) { return texelFetch(depth_tex, texel(uv_), 0).r; }
 vec3 base(vec2 uv_) {
@@ -225,7 +225,7 @@ vec3 base(vec2 uv_) {
         for (int j = 0; j < n.y; j++)
             for (int i = 0; i < n.x; i++) {
                 ivec2 p = clamp(ivec2(origin + (vec2(i, j) + 0.5) * per / vec2(n)), ivec2(0), ivec2(size) - 1);
-                ivec2 t = ivec2((rect.x * scale + p.x) % (1024 * scale), (rect.y * scale + p.y) % (512 * scale));
+                ivec2 t = ((rect.xy * scale + p) % (ivec2(1024, 512) * scale));
                 vec3 c = texelFetch(target, t, 0).rgb;
                 float ds = texelFetch(depth_tex, t, 0).r;
                 all += c;
@@ -241,7 +241,7 @@ vec3 base(vec2 uv_) {
         for (int j = 0; j < n.y; j++)
             for (int i = 0; i < n.x; i++) {
                 ivec2 p = clamp(ivec2(origin + (vec2(i, j) + 0.5) * per / vec2(n)), ivec2(0), ivec2(size) - 1);
-                sum += texelFetch(target, ivec2((rect.x * scale + p.x) % (1024 * scale), (rect.y * scale + p.y) % (512 * scale)), 0).rgb;
+                sum += texelFetch(target, ((rect.xy * scale + p) % (ivec2(1024, 512) * scale)), 0).rgb;
             }
         return sum / float(n.x * n.y);
     }
@@ -323,8 +323,8 @@ float screen_ao(vec3 world, vec3 wn) {
         if (v.z < 1.0) continue;
         vec2 s = v.xy * projection.xy / v.z + screen_offset;
         if (any(lessThan(s, vec2(0.0))) || any(greaterThanEqual(s, vec2(rect.zw)))) continue;
-        ivec2 q = ivec2((s + vec2(rect.xy)) * float(scale));
-        q = ivec2(q.x % (1024 * scale), q.y % (512 * scale));
+        ivec2 q = ivec2((s + vec2(rect.xy)) * vec2(scale));
+        q = (q % (ivec2(1024, 512) * scale));
         float sz = texelFetch(depth_tex, q, 0).r * 65536.0;
         if (sz < 0.5) continue; // UI
         float behind = v.z - sz;
@@ -372,7 +372,7 @@ vec3 low_haze(vec3 c, vec3 world) {
     return c * transmittance + medium_limit_light(sum);
 }
 vec3 world_at(ivec2 q, float z) {
-    vec2 s = (vec2(q) + 0.5) / float(scale) - vec2(rect.xy) - screen_offset;
+    vec2 s = (vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;
     return inverse_rotation() * (vec3(s.x * z / projection.x, s.y * z / projection.y, z) - camera_translation);
 }
 // The GI result at this pixel: its 2 x 2 GI pixels weighted bilinearly and by
@@ -451,18 +451,18 @@ vec3 relief_solve(vec3 a, vec3 b, float da, float db, vec3 n) {
 void relief_gradients(ivec2 q, vec3 world, vec3 wn, float z, float e_baked, float e_gi, bool want_gi,
                       out vec3 g_baked, out vec3 g_gi) {
     float radius = clamp(u.material3_.z * 0.125, 8.0, 64.0);
-    int r = int(clamp(radius * projection.x / max(z, 1.0) * float(scale), 1.0, 32.0 * float(scale)));
+    ivec2 r = ivec2(clamp(radius * projection.x / max(z, 1.0) * vec2(scale), vec2(1.0), 32.0 * vec2(scale)));
     vec3 axis_w[2] = vec3[2](vec3(0.0), vec3(0.0));
     float axis_b[2] = float[2](0.0, 0.0), axis_g[2] = float[2](0.0, 0.0);
     mat3 to_world = normal_to_world();
     for (int a = 0; a < 2; a++) {
         vec3 wp[2]; float eb[2], eg[2]; bool ok[2];
         for (int sgn = 0; sgn < 2; sgn++) {
-            ivec2 o = q + (a == 0 ? ivec2(r, 0) : ivec2(0, r)) * (sgn == 0 ? 1 : -1);
+            ivec2 o = q + (a == 0 ? ivec2(r.x, 0) : ivec2(0, r.y)) * (sgn == 0 ? 1 : -1);
             ok[sgn] = false; wp[sgn] = world; eb[sgn] = e_baked; eg[sgn] = e_gi;
-            vec2 disp = (vec2(o) + 0.5) / float(scale) - vec2(rect.xy);
+            vec2 disp = (vec2(o) + 0.5) / vec2(scale) - vec2(rect.xy);
             if (any(lessThan(disp, vec2(0.0))) || any(greaterThanEqual(disp, vec2(rect.zw)))) continue;
-            o = ivec2(o.x % (1024 * scale), o.y % (512 * scale));
+            o = (o % (ivec2(1024, 512) * scale));
             vec4 nn = texelFetch(normal_tex, o, 0);
             vec4 sh = texelFetch(shade_tex, o, 0);
             float zo = texelFetch(depth_tex, o, 0).r * 65536.0;
@@ -591,7 +591,7 @@ vec4 haze_at(vec2 display, float z) {
     return mix(a, b, f);
 }
 vec3 hazed(vec3 c, ivec2 q, float d) {
-    vec4 h = haze_at((vec2(q) + 0.5) / float(scale) - vec2(rect.xy), d * 65536.0);
+    vec4 h = haze_at((vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy), d * 65536.0);
     return any(isnan(h)) ? c : c * clamp(h.a, 0.0, 1.0) + max(h.rgb, vec3(0.0));
 }
 // A void pixel's haze (medium.glsl medium_void_pixel): the traced haze's froxels, else haze Low, only
@@ -628,7 +628,7 @@ vec4 fogvol_at(vec2 display, float z) {
 }
 vec3 fogvol_apply(vec3 c, ivec2 q, float d) {
     bool far = d >= 1.0 || d * 65536.0 < 0.5;
-    vec4 f = fogvol_at((vec2(q) + 0.5) / float(scale) - vec2(rect.xy), far ? 1e6 : d * 65536.0);
+    vec4 f = fogvol_at((vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy), far ? 1e6 : d * 65536.0);
     return c * clamp(f.a, 0.0, 1.0) + max(f.rgb, vec3(0.0));
 }
 void main() {
@@ -640,7 +640,7 @@ void main() {
         ? medium_void_reach(inverse_rotation() * -camera_translation, world_at(texel(uv), d * 65536.0)) : 0.0;
     if (u.fogvol.w != 0) { // fog_volume_debug: 1 the volumes' light alone, 2 their transmittance
         bool ui_ = d * 65536.0 < 0.5;
-        vec4 f = ui_ || u.fogvol.z == 0 ? vec4(0.0, 0.0, 0.0, 1.0) : fogvol_at((vec2(texel(uv)) + 0.5) / float(scale) - vec2(rect.xy), d >= 1.0 ? 1e6 : d * 65536.0);
+        vec4 f = ui_ || u.fogvol.z == 0 ? vec4(0.0, 0.0, 0.0, 1.0) : fogvol_at((vec2(texel(uv)) + 0.5) / vec2(scale) - vec2(rect.xy), d >= 1.0 ? 1e6 : d * 65536.0);
         color = vec4(u.fogvol.w == 2 ? vec3(clamp(f.a, 0.0, 1.0)) : min(f.rgb, vec3(1.0)), ui_ ? 9999.0 : 0.0);
         return;
     }
@@ -685,7 +685,7 @@ void main() {
         vec4 n = texelFetch(normal_tex, q, 0);
         if (n.a > 0.5 && d > 0.0) {
             float z = texelFetch(depth_tex, q, 0).r * 65536.0;
-            vec2 s = (vec2(q) + 0.5) / float(scale) - vec2(rect.xy) - screen_offset;
+            vec2 s = (vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;
             vec3 p = vec3(s.x * z / projection.x, s.y * z / projection.y, z);
             c = menu_studio(texelFetch(albedo_tex, q, 0).rgb, smooth_normal(q, normalize(n.xyz * 2.0 - 1.0), z), p);
             if (em_px) c = max(c, em);
@@ -699,7 +699,7 @@ void main() {
         vec4 n = texelFetch(normal_tex, q, 0);
         if (n.a > 0.5 && d > 0.0) { // lit 3D surface (not under UI): its view-space position
             float z = texelFetch(depth_tex, q, 0).r * 65536.0;
-            vec2 s = (vec2(q) + 0.5) / float(scale) - vec2(rect.xy) - screen_offset;
+            vec2 s = (vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy) - screen_offset;
             vec3 p = vec3(s.x * z / projection.x, s.y * z / projection.y, z);
             vec3 normal = smooth_normal(q, normalize(n.xyz * 2.0 - 1.0), z);
             vec3 albedo = texelFetch(albedo_tex, q, 0).rgb;
@@ -710,7 +710,7 @@ void main() {
             vec3 world = inverse_rotation() * (p - camera_translation);
             vec3 world_normal = normalize(normal_to_world() * normal);
             vec4 extra = vec4(1.0, 0.0, 0.0, 0.0);
-            vec4 gi = (gi_on & 128) != 0 ? gi_at((vec2(q) + 0.5) / float(scale) - vec2(rect.xy), world, world_normal, extra) : vec4(0.0, 0.0, 0.0, 1.0);
+            vec4 gi = (gi_on & 128) != 0 ? gi_at((vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy), world, world_normal, extra) : vec4(0.0, 0.0, 0.0, 1.0);
             // gi_on 64: indirect light from the probe field (in place of the path-traced gi.rgb).
             vec3 eye_world = inverse_rotation() * -camera_translation;
             if ((gi_on & 64) != 0) gi.rgb += probe_irradiance_at(world, world_normal, normalize(world - eye_world));
@@ -875,7 +875,7 @@ void main() {
                 // light it brings here is reflected as a uniform surround (env_specular), as is the
                 // indirect light where no reflection is traced.
                 float env_k = clamp(u.material2_.z, 0.0, 1.0);
-                if (u.material_.w > 0.5) spec += (texture(reflect_tex, ((vec2(q) + 0.5) / float(scale) - vec2(rect.xy)) / vec2(rect.zw)).rgb * ao * m_cav + baked_in * env_k) * f_env;
+                if (u.material_.w > 0.5) spec += (texture(reflect_tex, ((vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy)) / vec2(rect.zw)).rgb * ao * m_cav + baked_in * env_k) * f_env;
                 else spec += (baked_in + indirect * m_cav) * f_env * env_k;
                 spec *= u.material_.x;
                 if (view_mode == 6) { color = vec4(mat.rgb, 1.0); return; }
@@ -883,7 +883,7 @@ void main() {
                 if (view_mode == 10) { color = vec4(vec3(m_cav), 1.0); return; }
                 if (view_mode == 12) { color = vec4(f_baked * 0.5, f_indirect * 0.5, min(length(tau_b) * 0.5, 1.0), 1.0); return; }
                 // 8: the traced reflections alone (before Fresnel), magenta when none is bound
-                if (view_mode == 8) { color = u.material_.w > 0.5 ? vec4(min(texture(reflect_tex, ((vec2(q) + 0.5) / float(scale) - vec2(rect.xy)) / vec2(rect.zw)).rgb, vec3(1.0)), 1.0) : vec4(1.0, 0.0, 1.0, 1.0); return; }
+                if (view_mode == 8) { color = u.material_.w > 0.5 ? vec4(min(texture(reflect_tex, ((vec2(q) + 0.5) / vec2(scale) - vec2(rect.xy)) / vec2(rect.zw)).rgb, vec3(1.0)), 1.0) : vec4(1.0, 0.0, 1.0, 1.0); return; }
                 if (view_mode == 7) { color = vec4(min(spec, vec3(1.0)), 1.0); return; }
                 // The baked light under the same split as the dynamic light (baked_energy; 0: untouched).
                 vec3 kb = mix(vec3(1.0), kd, clamp(u.material2_.w, 0.0, 1.0) * min(u.material_.x, 1.0));

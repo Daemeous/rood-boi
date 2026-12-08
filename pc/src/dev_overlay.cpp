@@ -62,7 +62,7 @@ extern "C" int pc_keyboard_replay(SDL_Keycode key); /* boot_controller.c */
 #endif
 
 extern "C" {
-extern int pc_hw_active, pc_hw_scale;
+extern int pc_hw_active, pc_hw_scale, pc_hw_scale_x;
 int pc_hw_set_scale(int scale);
 extern int pc_hw_scale_setting;
 extern int pc_hw_scale_auto; /* gpu_hw.c: internal_resolution auto */
@@ -784,7 +784,7 @@ static void graphics_panel()
             pc_hw_set_scale(scale);
         if (ImGui::Checkbox("Match window", &match)) // settings internal_resolution auto
             pc_hw_set_scale(match ? 0 : pc_hw_scale_setting);
-        ImGui::Text("Render target %d x %d%s", 1024 * pc_hw_scale, 512 * pc_hw_scale,
+        ImGui::Text("Render target %d x %d%s", 1024 * pc_hw_scale_x, 512 * pc_hw_scale,
             pc_hw_scale != pc_hw_scale_setting ? " (supersampling)" : "");
     } else {
 #ifdef ROOD_VULKAN
@@ -1116,7 +1116,6 @@ static void graphics_panel()
                                   "and rows they darken, the afterimage) read it at the render target's resolution. Off: the\n"
                                   "PS1's own (a PS1-resolution copy, blocky). Settings key screen_copy (native | ps1).");
         }
-        extern int pc_screen_owner, pc_screen_owner_fill[3]; /* screen_owner.c */
         extern int pc_menu_slide; /* gpu_hw.c */
         extern float pc_menu_end_fade, pc_menu_end_fade_length; /* gpu_hw.c */
         ImGui::SliderFloat("Menu list end rows: fade", &pc_menu_end_fade, 0.0f, 1.0f, "%.2f");
@@ -1137,11 +1136,10 @@ static void graphics_panel()
                                   "16:9 view's own edge. Off: the original's clip, so they appear from the 4:3 screen's edge.\n"
                                   "Settings key menu_slide.");
             bool owner = pc_screen_owner != 0;
-            if (ImGui::Checkbox("16:9: a full 2D screen clears the view's sides", &owner))
+            if (ImGui::Checkbox("Fullscreen artwork mattes", &owner))
                 pc_screen_owner = owner;
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("When opaque 2D (a picture in tiles: Game Over, a GIM image) covers the whole 4:3 screen, the\n"
-                                  "scene behind it no longer shows in the 16:9 view's sides. Off: the sides keep what was drawn.");
+                ImGui::SetTooltip("Fill the sides when fullscreen artwork declares a matte.");
             if (pc_screen_owner) {
                 ImGui::SameLine();
                 float fill[3] = { pc_screen_owner_fill[0] / 255.0f, pc_screen_owner_fill[1] / 255.0f, pc_screen_owner_fill[2] / 255.0f };

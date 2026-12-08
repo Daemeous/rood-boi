@@ -36,19 +36,19 @@ pub fn loadZndTims(data: ?*anyopaque) callconv(.c) void {
         if (tim.paddr) |paddr| {
             if (@as(c_int, tim.prect.?.x) >= 768) {
                 var line: c_int = tim.prect.?.y;
-                var pixels: usize = @intFromPtr(paddr);
+                var pixels: [*]u16 = @ptrCast(paddr);
                 while (line < @as(c_int, tim.prect.?.y) + @as(c_int, tim.prect.?.h)) {
                     const clutIndex: c_uint = psx.conv(c_uint, line -% 224);
                     if (clutIndex < 4) {
                         c.vs_field_copyZonePaletteRow(
-                            @as(?*anyopaque, @ptrFromInt(pixels)),
+                            pixels,
                             psx.conv(c_int, clutIndex),
                             @as(c_int, tim.prect.?.x) -% 768,
                             @as(c_int, tim.prect.?.w),
                         );
                     }
                     line +%= 1;
-                    pixels +%= @as(usize, @bitCast(@as(isize, tim.prect.?.w) *% 2));
+                    pixels = @ptrCast(psx.at(pixels, tim.prect.?.w));
                 }
             } else {
                 const rect = tim.prect.?;

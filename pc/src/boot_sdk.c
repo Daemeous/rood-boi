@@ -189,12 +189,6 @@ int vs_main_waitFrames(int frames)
     return elapsed;
 }
 
-/* The movie uses the frame counter while waiting for the next picture. */
-int VSync(int mode)
-{
-    (void)mode;
-    return vs_main_frameCount();
-}
 extern void pc_display_env(int, int, int, int);
 extern int pc_display_movie;
 int pc_load_watch; /* the next vs_main_setDisplay calls to put in the load trace */
@@ -241,16 +235,6 @@ void vs_gte_set_near_depth_cue(int near, int projection)
 extern void pc_draw_env(int, int, int, int, int, int, int);
 extern void pc_display_env(int, int, int, int);
 extern void pc_draw_packet(void*, int);
-/* libgpu SetDrawArea: a two-word packet setting the drawing area's top-left
- * (GP0 0xE3) and bottom-right (GP0 0xE4), 10-bit x and y fields. The SDK's
- * encoders (func_80029924/func_800299BC) are not matched in the decomp. */
-void SetDrawArea(DR_AREA* p, RECT* r)
-{
-    int right = r->x + r->w - 1, bottom = r->y + r->h - 1;
-    setlen(p, 2);
-    p->code[0] = 0xE3000000 | ((r->y & 0x3FF) << 10) | (r->x & 0x3FF);
-    p->code[1] = 0xE4000000 | ((bottom & 0x3FF) << 10) | (right & 0x3FF);
-}
 /* A diagnostic clear fills the hardware target so an uncovered pixel stays
  * visible. It takes precedence over the field's production background. */
 int pc_undrawn_debug = -1;
@@ -298,11 +282,9 @@ void pc_field_frame_draw(u_long* p)
         ? PC_VIEW_BACKGROUND_SKY : PC_VIEW_BACKGROUND_HELD);
     pc_frame_table_draw(p);
 }
-/* Single-threaded event queue; memory-card completions are raised immediately. */
+/* Audio driver timer event descriptors. */
 static struct {
-    psx_ulong event;
-    psx_long spec;
-    int open, enabled, pending;
+    int open;
 } events[32];
 static int event_count;
 /* Root counter 2 (0xF2000002) with a handler clocks the sound driver; it is
@@ -310,9 +292,8 @@ static int event_count;
 static psx_long sound_event;
 psx_long OpenEvent(psx_ulong event, psx_long spec, psx_long mode, psx_long (*fn)())
 {
+    (void)spec;
     (void)mode;
-    /* Closed descriptors are reused, as in the BIOS event table: the
-     * memory-card screens open and close 8 events on every visit. */
     int slot = 0;
     while (slot < event_count && events[slot].open)
         ++slot;
@@ -320,10 +301,7 @@ psx_long OpenEvent(psx_ulong event, psx_long spec, psx_long mode, psx_long (*fn)
         pc_unimplemented("event callback/table full");
     if (slot == event_count)
         ++event_count;
-    events[slot].event = event;
-    events[slot].spec = spec;
     events[slot].open = 1;
-    events[slot].enabled = events[slot].pending = 0;
     if (fn) {
         if (!pc_audio_set_tick)
             pc_unimplemented("sound clock without the audio objects");
@@ -336,7 +314,6 @@ psx_long EnableEvent(psx_long id)
 {
     if (id < 1 || id > event_count)
         return 0;
-    events[id - 1].enabled = 1;
     if (id == sound_event && pc_audio_enable_tick)
         pc_audio_enable_tick(1);
     return 1;
@@ -345,7 +322,6 @@ psx_long DisableEvent(psx_long id)
 {
     if (id < 1 || id > event_count)
         return 0;
-    events[id - 1].enabled = 0;
     if (id == sound_event && pc_audio_enable_tick)
         pc_audio_enable_tick(0);
     return 1;
@@ -359,23 +335,6 @@ psx_long CloseEvent(psx_long id)
         sound_event = 0;
     return 1;
 }
-psx_long TestEvent(psx_long id)
-{
-    if (id < 1 || id > event_count)
-        return 0;
-    int result = events[id - 1].enabled && events[id - 1].pending;
-    events[id - 1].pending = 0;
-    return result;
-}
-/* Raise every open event of class `event` with descriptor `spec`, as the BIOS
- * does when a memory-card operation completes (pc/src/memory_card.c). */
-void pc_deliver_event(psx_ulong event, psx_long spec)
-{
-    for (int i = 0; i < event_count; i++)
-        if (events[i].open && events[i].event == event && events[i].spec == spec)
-            events[i].pending = 1;
-}
-
 void pc_insert_tpage(int after, int page)
 {
     /* the draw mode (GP0 E1) for what draws after it, as an item at slot `after` of the ordering table */

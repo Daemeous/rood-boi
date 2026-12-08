@@ -3,6 +3,7 @@ const common = @import("common");
 const psx = common.psx;
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
+const object_payload = @import("object_payload.zig");
 const shp_file = @import("shp_file.zig");
 const actor_extent = @import("actor_extent.zig");
 const TileTarget = @import("tile_target.zig").TileTarget;
@@ -77,11 +78,11 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
     var stage: Stage = .parse;
     // Uninitialised in the original when the pass is neither 0 nor 1 (a pass the loader never sets): null here.
     var actor_opt: ?*v.D_800F4538_t = null;
-    var data: usize = 0;
+    var data: [*c]const u8 = null;
 
     if (pass.* == 0) {
         if (object.index == 0 and object.modelId == 6) {
-            const f = shp_file.decode(object.dataAddr);
+            const f = shp_file.decode(object_payload.of(object).file);
             const a = actors[0].?;
             clutCount.* = a.unk0.unkE;
             v.g.D_800F22C0().* = 0x80;
@@ -117,7 +118,7 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
                 stage = .copy_shared;
             } else {
                 a.unk6E6 = psx.conv(u16, object.modelId);
-                data = object.dataAddr;
+                data = object_payload.of(object).file;
             }
         }
     } else if (pass.* == 1) {

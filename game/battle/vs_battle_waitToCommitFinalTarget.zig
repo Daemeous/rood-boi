@@ -8,7 +8,7 @@ const c = @import("c_146C");
 /// Counts down the action wait, then runs the finish of the action (or the battle end) once the wait ends.
 pub fn vs_battle_waitToCommitFinalTarget() callconv(.c) void {
     if (v.g.vs_battle_actionState().*.?.isPlayerAction != 0) {
-        if (v.g.vs_battle_actionState().*.?.unk8.primaryTarget.target.targetActor != 0) {
+        if (v.g.vs_battle_actionState().*.?.selection.primaryTarget.target.targetActor != 0) {
             v.g.vs_battle_actionState().*.?.actionSelectionWaitFrames +%= 1;
             if (@as(c_int, v.g.vs_battle_actionState().*.?.actionSelectionWaitFrames) >= 0x1F) {
                 v.g.vs_battle_actionState().*.?.selectedTargetPreviewIndex = 0;
@@ -17,9 +17,9 @@ pub fn vs_battle_waitToCommitFinalTarget() callconv(.c) void {
         } else if (c.vs_battle_updateTargetSelectionMenu(&v.g.vs_battle_actionState().*.?.highlightedTargetPreviewIndex) != 0) {
             v.g.vs_battle_actionState().*.?.selectedTargetPreviewIndex = v.g.vs_battle_actionState().*.?.highlightedTargetPreviewIndex;
             if (@as(c_int, v.g.vs_battle_actionState().*.?.selectedTargetPreviewIndex) == 0xFF) {
-                const action = psx.at(v.g.actions(), v.g.vs_battle_actionState().*.?.unk8.actionIndex);
+                const action = psx.at(v.g.actions(), v.g.vs_battle_actionState().*.?.selection.actionIndex);
                 if (v.g.vs_battle_actionCategoryUsesTargeting()[psx.getBits(action, "unk2_4")] != 0) {
-                    c.vs_battle_initializeActionTargeting(@as(c_int, v.g.vs_battle_actionState().*.?.unk8.actionIndex));
+                    c.vs_battle_initializeActionTargeting(@as(c_int, v.g.vs_battle_actionState().*.?.selection.actionIndex));
                     return;
                 }
                 c.func_800C16DC();

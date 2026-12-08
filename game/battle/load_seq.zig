@@ -6,14 +6,14 @@ const v = @import("views_30DB0");
 const c = @import("c_30DB0");
 
 /// A sequence block and a shared set as native_model reads them (pc_nm_seq_block_at, pc_nm_seq_shared_at: the one reading of the format).
-fn seqBlock(at: usize) c.pc_nm_seq_block {
+fn seqBlock(file: [*c]const u8) c.pc_nm_seq_block {
     var b: c.pc_nm_seq_block = undefined;
-    c.pc_nm_seq_block_at(@ptrFromInt(at), &b);
+    c.pc_nm_seq_block_at(file, &b);
     return b;
 }
-fn seqShared(at: usize) c.pc_nm_seq_shared {
+fn seqShared(file: [*c]const u8) c.pc_nm_seq_shared {
     var set: c.pc_nm_seq_shared = undefined;
-    c.pc_nm_seq_shared_at(@ptrFromInt(at), &set);
+    c.pc_nm_seq_shared_at(file, &set);
     return set;
 }
 
@@ -24,13 +24,13 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
     if (state == 1) return finishEtm(object);
     const obj = object.?;
     // The data the object names: a file's address, or (below 17) the slot of an actor that has it.
-    var at: usize = obj.dataAddr;
+    if (obj.actorId == 0 and obj.modelId != 0) _ = findSharedSequence(obj);
+    const at: usize = obj.dataAddr;
+    const fileAddress: *const [*c]u8 = @ptrCast(&obj.dataAddr);
+    const file = fileAddress.*;
 
     if (obj.actorId == 0) {
         const actor = psx.at(v.g.vs_actors_actorRecords(), obj.index).*.?;
-        if (obj.modelId != 0) {
-            if (findSharedSequence(obj)) at = obj.dataAddr;
-        }
         if (obj.modelId == 0) {
             if (at < 17) {
                 const source = psx.at(v.g.vs_actors_actorRecords(), @as(c_int, @intCast(at))).*.?;
@@ -38,7 +38,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
                 psx.put(&actor.unk5D4, psx.get(source.unk5D4));
                 return 0;
             }
-            const blk = seqBlock(at);
+            const blk = seqBlock(file);
             actor.unk5B4 = blk.head;
             const size = roundUp4(blk.size);
             const alloc = c.vs_main_allocHeap(psx.conv(c_uint, size));
@@ -48,7 +48,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
             return copySequence(seq, size, blk.data);
         }
         if (obj.modelId == 0xFF) {
-            const blk = seqBlock(at);
+            const blk = seqBlock(file);
             const size = roundUp4(blk.size);
             const alloc = c.vs_main_allocHeap(psx.conv(c_uint, size));
             if (alloc == null) return -2;
@@ -75,7 +75,7 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
             actor.unk5B1 = psx.conv(u8, obj.modelId);
             return 0;
         }
-        const blk = seqBlock(at);
+        const blk = seqBlock(file);
         actor.unk5B5 = blk.head;
         if (blk.bones != 0 and @as(c_int, blk.bones) != @as(c_int, actor.unk0.nBones)) return 0;
         const size = roundUp4(blk.size);
@@ -91,12 +91,12 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
         actor.unk5B1 = psx.conv(u8, obj.modelId);
         return copySequence(seq, size, blk.data);
     } else if (obj.actorId == 3) {
-        const blk = seqBlock(at);
+        const blk = seqBlock(file);
         const size = roundUp4(blk.size);
         return copySequence(seqOf(v.g.D_800F4768().*), size, blk.data);
     } else if (obj.actorId == 4 or obj.actorId == 5) {
         const actor = psx.at(v.g.vs_actors_actorRecords(), obj.index).*.?;
-        const blk = seqBlock(at);
+        const blk = seqBlock(file);
         actor.unk5B6 = blk.head;
         const size = roundUp4(blk.size);
         const alloc = c.vs_main_allocHeap(psx.conv(c_uint, size));
@@ -108,8 +108,8 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
         const slot: c_int = @as(c_int, obj.index) -% 1;
         psx.at(v.g.D_800F2450(), slot).* = 0;
         if (psx.at(v.g.vs_actors_sharedSequenceData(), slot).* != null) return -2;
-        psx.at(v.g.vs_actors_sharedSequenceData(), slot).* = @ptrFromInt(at);
-        const set = seqShared(at);
+        psx.at(v.g.vs_actors_sharedSequenceData(), slot).* = @ptrCast(file);
+        const set = seqShared(file);
         const count = set.count;
         var i: c_int = 0;
         while (i < count) : (i += 1) {
@@ -120,9 +120,11 @@ pub fn loadSeq(object: ?*v.vs_battle_objectData) callconv(.c) c_int {
             psx.at(psx.at(v.g.D_800F4938(), slot), i).* = psx.conv(i16, c.pc_nm_seq_shared_key(&set, i));
         }
         psx.at(psx.at(v.g.vs_actors_sharedSequenceAnimationIds(), slot), i).* = -1;
+        const streams = c.pc_nm_seq_shared_streams(&set);
         i = 0;
         while (i < count) : (i += 1) {
-            psx.at(psx.at(v.g.vs_actors_sharedSequenceAnimationData(), slot), i).* = toPtr(@as(usize, c.pc_nm_seq_shared_offset(&set, i)) +% @intFromPtr(c.pc_nm_seq_shared_streams(&set)));
+            const stream = streams + c.pc_nm_seq_shared_offset(&set, i);
+            psx.at(psx.at(v.g.vs_actors_sharedSequenceAnimationData(), slot), i).* = @constCast(stream);
         }
         psx.at(psx.at(v.g.vs_actors_sharedSequenceAnimationData(), slot), i).* = @ptrFromInt(std.math.maxInt(usize));
         i = 0;
@@ -161,10 +163,6 @@ fn cSeq(p: anytype) [*c]c.func_8009C378_t {
 
 fn seqOf(p: ?*anyopaque) ?*align(1) v.func_8009C378_t {
     return @ptrCast(p);
-}
-
-fn toPtr(a: usize) ?*u8 {
-    return @ptrFromInt(a);
 }
 
 /// orig: vs_battleFindSharedSequence (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)

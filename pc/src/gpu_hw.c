@@ -4,7 +4,7 @@
  * transfers wrote, and what the stale-area read-backs copied from the target for StoreImage, a sprite sampling
  * the frame, screenshots and checkpoints. Every primitive,
  * fill, copy and upload is mirrored here into an RGBA8 render target of
- * (1024 x 512) * scale, which is what the window displays. Textures are always
+ * the VRAM dimensions scaled per axis, which is what the window displays. Textures are always
  * decoded from native VRAM (an R16UI texture), re-uploaded per 64x256 tile only
  * when a draw samples a tile the CPU changed since the last upload. Colors
  * keep 8-bit precision (no 5-bit quantization or dithering), and the PS1's
@@ -44,7 +44,6 @@ extern void pc_ui_bubbles_frame(void) __attribute__((weak));
 #include "tex_provider.h" /* handles and versions over the renderer's VRAM */
 #include "vram_texels.h" /* the texture decode (pc_tex_index_at) the resources are filled with */
 #include "screen_fade.h" /* the published screen fade and its evaluation at an image */
-#include "screen_owner.h" /* a screen that owns the display: the sides cleared when opaque 2D covers the area */
 #include "hw_calls.h"    /* the game side's calls into the renderer: requests (the renderer's own uses of them just run) */
 #include "gl_shaders.h" /* PC_GLSL_MS_RESOLVE (pc/shaders/vulkan/ms_resolve.glsl) */
 #ifdef ROOD_VULKAN
@@ -108,7 +107,7 @@ static uint32_t edge_generation; /* 2D polygon edges of this ordering table (pc_
 
 int pc_hw_active;
 int pc_hw_store; /* the null renderer: no GPU, but the provider's texture store takes every write, so the game has one owner of the texture memory in every mode */
-int pc_hw_scale = 1;
+int pc_hw_scale = 1, pc_hw_scale_x = 1; /* target multiples: vertical, horizontal */
 /* Frames left unpresented (battle charging's skip, charge_skip.c): each
  * still ends as at a present (pc_hw_skip_present). pc_hw_history_cut counts
  * the skips that ended: the temporal filters (path-traced GI's history, NRD;
@@ -120,9 +119,9 @@ unsigned pc_hw_history_cut;
  * (the view record, view.h); 2D primitives, which the GTE did not project, are
  * compressed here about the drawing area's centre so they keep their shape. */
 /* The renderer's copy of the view record, set by the stream (hw_cmd.c C_SET_WIDESCREEN). */
-static int hw_wide, hw_n; /* the viewport record's narrowing (view.h), as the stream gave it; hw_wide: it is not 0 */
+static int hw_n; /* the viewport record's narrowing (view.h), as the stream gave it */
 static float hw_k = 1.0f; /* the squeeze it makes: 3/4 at 16:9 */
-void pc_hw_set_widescreen(int n) { hw_n = n, hw_wide = n != 0, hw_k = pc_view_k(n); }
+void pc_hw_set_widescreen(int n) { hw_n = n, hw_k = pc_view_k(n); }
 static int primitive_2d, primitive_cover;
 static uint64_t primitive_order; /* the game submission currently being lowered */
 /* Widescreen: untextured 2D reaching the screen's right (1) or left (-1)
@@ -336,16 +335,12 @@ static void trace_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned
 static void side_paint_primitive(int x0, int y0, int x1, int y1, unsigned code, const int* clip);
 static int side_paint_count;
 static void side_paint_forget(int x, int y, int w, int h);
-static unsigned bounds_tpage, bounds_clut; /* the primitive being placed: its texture page and CLUT, its texels (screen_owner_primitive) */
-static int bounds_uv[4], bounds_has_uv;
 void pc_hw_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv, const int* clip, uint64_t order)
 { PC_HW_METER(set_bounds);
     primitive_order = order;
     if (!primitive_2d || clip[2] <= 0 || clip[3] <= 0)
         return;
-    bounds_tpage = tpage, bounds_clut = clut, bounds_has_uv = uv != NULL;
-    if (uv)
-        memcpy(bounds_uv, uv, sizeof bounds_uv);
+    (void)clut;
     if (primitive_narrowed) {
         trace_bounds(x0, y0, x1, y1, code, tpage, uv, clip);
         side_paint_primitive(x0, y0, x1, y1, code, clip);
@@ -412,7 +407,7 @@ void pc_hw_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tp
     side_paint_primitive(x0, y0, x1, y1, code, clip);
     /* (Debug: 2D drawn compressed although it reaches well past the screen's
      * sides, e.g. a full-screen effect in pieces.) */
-    if (debug && !primitive_cover && hw_wide && (x0 < clip[0] - 8 || x1 > clip[0] + clip[2] + 8)
+    if (debug && !primitive_cover && hw_n && (x0 < clip[0] - 8 || x1 > clip[0] + clip[2] + 8)
         && x1 - x0 >= clip[2] / 4 && logged < 400) {
         static int seen[64][5], seen_count;
         int key[5] = { (int)code, x0 - clip[0], y0 - clip[1], x1 - clip[0], y1 - clip[1] };
@@ -492,7 +487,7 @@ int pc_hw_slide_enabled(void) { return slide_enabled(); }
 /* Scaled about a screen edge (the HUD's anchors). */
 static int edge_anchored(void)
 {
-    return hw_wide && (primitive_anchor == PC_ANCHOR_LEFT || primitive_anchor == PC_ANCHOR_RIGHT);
+    return hw_n && (primitive_anchor == PC_ANCHOR_LEFT || primitive_anchor == PC_ANCHOR_RIGHT);
 }
 /* primitive_anchor (above): of the packet being drawn */
 static float anchor_left, anchor_right; /* the screen's edges in VRAM X */
@@ -627,7 +622,6 @@ static void sync_blend_format(void)
 void pc_hw_begin_ot(void)
 { PC_HW_METER(begin_ot);
     photo_restored = 0;
-    pc_screen_owner_begin();
     cstale.in_ot = 1;
     if (text_piece_count && !text_emitting)
         text_run_flush(); /* the previous table's last text */
@@ -1111,7 +1105,7 @@ static const char* upload_fragment_source =
     "#version 330 core\n"
     "out vec4 color;\n"
     "uniform usampler2D vram;\n"
-    "uniform float scale;\n"
+    "uniform vec2 scale;\n"
     "void main() {\n"
     "    ivec2 p = ivec2(floor(gl_FragCoord.xy / scale));\n"
     "    uint t = texelFetch(vram, ivec2(p.x & 1023, p.y & 511), 0).r;\n"
@@ -1126,7 +1120,7 @@ static void make_depth(GLuint fbo, GLuint* texture)
     gl_BindTexture(GL_TEXTURE_2D, *texture);
     gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    gl_TexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, 1024 * pc_hw_scale, 512 * pc_hw_scale, 0,
+    gl_TexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, 1024 * pc_hw_scale_x, 512 * pc_hw_scale, 0,
         GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
     gl_BindFramebuffer(GL_FRAMEBUFFER, fbo);
     gl_FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, *texture, 0);
@@ -1138,7 +1132,7 @@ static GLuint make_color(GLenum attachment)
     gl_BindTexture(GL_TEXTURE_2D, texture);
     gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    gl_TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024 * pc_hw_scale, 512 * pc_hw_scale, 0, GL_RGBA,
+    gl_TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024 * pc_hw_scale_x, 512 * pc_hw_scale, 0, GL_RGBA,
         GL_UNSIGNED_BYTE, NULL);
     gl_FramebufferTexture2D(GL_FRAMEBUFFER, attachment, GL_TEXTURE_2D, texture, 0);
     return texture;
@@ -1161,7 +1155,7 @@ static void make_target(GLuint* texture, GLuint* fbo)
     gl_BindTexture(GL_TEXTURE_2D, *texture);
     gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    gl_TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024 * pc_hw_scale, 512 * pc_hw_scale, 0, GL_RGBA,
+    gl_TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024 * pc_hw_scale_x, 512 * pc_hw_scale, 0, GL_RGBA,
         GL_UNSIGNED_BYTE, NULL);
     gl_GenFramebuffers(1, fbo);
     gl_BindFramebuffer(GL_FRAMEBUFFER, *fbo);
@@ -1262,6 +1256,7 @@ void pc_hw_init_now(void)
     const char* setting = getenv("ROOD_SCALE");
     int scale = setting ? atoi(setting) : 4;
     pc_hw_scale = scale < 1 ? 1 : scale > 8 ? 8 : scale; /* (there is no CPU rasterizer to fall back to: ROOD_SCALE 0 is 1) */
+    pc_hw_scale_x = pc_hw_scale;
     pc_hw_scale_setting = pc_hw_scale;
     if (setting && pc_settings_env_override)
         pc_settings_env_override("internal_resolution"); /* not saved as the user's (project_settings.cpp) */
@@ -1355,7 +1350,7 @@ natives:
     if (pc_vk_on()) {
         pc_hw_active = 1;
         fprintf(stderr, "[gpu] hardware rasterizer at %dx (%dx%d VRAM target), Vulkan\n", pc_hw_scale,
-            1024 * pc_hw_scale, 512 * pc_hw_scale);
+            1024 * pc_hw_scale_x, 512 * pc_hw_scale);
         return;
     }
 #endif
@@ -1384,7 +1379,7 @@ natives:
     gl_BindVertexArray(0);
     pc_hw_active = 1;
     fprintf(stderr, "[gpu] hardware rasterizer at %dx (%dx%d VRAM target)\n", pc_hw_scale,
-        1024 * pc_hw_scale, 512 * pc_hw_scale);
+        1024 * pc_hw_scale_x, 512 * pc_hw_scale);
 }
 
 /* ---- native VRAM tile tracking ---- */
@@ -1642,9 +1637,8 @@ int pc_hw_emissive(unsigned* texture)
 
 static void set_scissor(const int* clip)
 {
-    int s = pc_hw_scale;
     gl_Enable(GL_SCISSOR_TEST);
-    gl_Scissor(clip[0] * s, clip[1] * s, clip[2] > 0 ? clip[2] * s : 0, clip[3] > 0 ? clip[3] * s : 0);
+    gl_Scissor(clip[0] * pc_hw_scale_x, clip[1] * pc_hw_scale, clip[2] > 0 ? clip[2] * pc_hw_scale_x : 0, clip[3] > 0 ? clip[3] * pc_hw_scale : 0);
 }
 static void set_blend(int mode)
 {
@@ -1705,7 +1699,7 @@ static void draw_batch(GLuint fbo, const hw_vertex* vertices, int count, int ble
     }
 #endif
     gl_BindFramebuffer(GL_FRAMEBUFFER, fbo);
-    gl_Viewport(0, 0, 1024 * pc_hw_scale, 512 * pc_hw_scale);
+    gl_Viewport(0, 0, 1024 * pc_hw_scale_x, 512 * pc_hw_scale);
     set_scissor(clip);
     gl_UseProgram(draw_program);
     gl_ActiveTexture(GL_TEXTURE0);
@@ -1728,9 +1722,8 @@ static void draw_batch(GLuint fbo, const hw_vertex* vertices, int count, int ble
     }
     gl_Uniform1i(u_draw_occlusion, occlusion_on);
     if (occlusion_on) {
-        int s = pc_hw_scale;
-        gl_Uniform4f(u_draw_occlusion_rect, (float)(occlusion_rect[0] * s), (float)(occlusion_rect[1] * s),
-            (float)((occlusion_rect[0] + occlusion_rect[2]) * s), (float)((occlusion_rect[1] + occlusion_rect[3]) * s));
+        gl_Uniform4f(u_draw_occlusion_rect, (float)(occlusion_rect[0] * pc_hw_scale_x), (float)(occlusion_rect[1] * pc_hw_scale),
+            (float)((occlusion_rect[0] + occlusion_rect[2]) * pc_hw_scale_x), (float)((occlusion_rect[1] + occlusion_rect[3]) * pc_hw_scale));
         gl_ActiveTexture(GL_TEXTURE1);
         gl_BindTexture(GL_TEXTURE_2D, room_depth_texture);
         gl_ActiveTexture(GL_TEXTURE0);
@@ -2942,7 +2935,7 @@ static void text_run_snap(hw_vertex* t)
     static uint32_t calls_seen;
     if (calls_seen != text_emit_calls)
         calls_seen = text_emit_calls, memset(ref, 0, sizeof ref);
-    float scale = (float)pc_hw_scale, x0 = fminf(t[0].x, fminf(t[1].x, t[2].x)), at = x0 * scale;
+    float scale = (float)pc_hw_scale_x, x0 = fminf(t[0].x, fminf(t[1].x, t[2].x)), at = x0 * scale;
     int s = (int)(triangle_run * 2654435761u >> 24);
     for (int probe = 0; probe < 8 && ref[s].run && ref[s].run != triangle_run; probe++)
         s = (s + 1) & 255;
@@ -2981,17 +2974,17 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
      * texture sampling it (a screen copy of rows of the frame being drawn,
      * as the memory-card screens' text box does) reads it back first, as
      * it does for displayed frames (pc_hw_set_display). */
-    if (!ui_pass_fbo && hw_wide && layout_enabled())
+    if (!ui_pass_fbo && hw_n && layout_enabled())
         mark_stale_kind(clip, STALE_PLACED);
     int textured = (code & 4) != 0, semi = (code & 2) != 0;
     /* Widescreen: an anchored primitive (HUD at a screen edge; its GTE
      * projections were not narrowed) scales about that edge, its drawing
      * area with it; other 2D compresses about the drawing area's centre,
      * except screen-covering 2D (pc_hw_set_bounds), which spans the view. */
-    int fill = hw_wide && primitive_anchor == PC_ANCHOR_FILL && !primitive_cover && layout_enabled();
+    int fill = hw_n && primitive_anchor == PC_ANCHOR_FILL && !primitive_cover && layout_enabled();
     int anchored = edge_anchored() && !primitive_cover;
-    int extend = hw_wide && primitive_2d && !anchored && !fill && !primitive_cover ? primitive_extend : 0;
-    int compress = hw_wide && primitive_2d && !anchored && !fill && !primitive_cover && !extend
+    int extend = hw_n && primitive_2d && !anchored && !fill && !primitive_cover ? primitive_extend : 0;
+    int compress = hw_n && primitive_2d && !anchored && !fill && !primitive_cover && !extend
         && !primitive_narrowed;
     float middle = clip[1] + clip[3] * 0.5f; /* PC_ANCHOR_FILL magnifies Y about it */
     float centre = clip[0] + clip[2] * 0.5f;
@@ -3028,7 +3021,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     int depth[3] = { 0, 0, 0 };
     if (has_pending_depth && !primitive_2d)
         memcpy(depth, pending_depth, sizeof depth);
-    if (!ui_pass_fbo && primitive_2d && primitive_narrowed && hw_wide)
+    if (!ui_pass_fbo && primitive_2d && primitive_narrowed && hw_n)
         ++packet_stats.narrowed_triangles;
     has_pending_depth = 0;
     if (other && (depth[0] | depth[1] | depth[2])) {
@@ -3292,7 +3285,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             glyph_record* r = &glyph_log[n];
             r->path = 0, r->id = glyph_calls, r->call = glyph_calls, r->vsync = pc_vsync_count(), r->tag = triangle_tag, r->phase = batch_tag[(batch_count - 3) / 3];
             r->piece = glyph_piece, r->image = glyph_image; /* (the glyph texels in the font page) */
-            r->x = fminf(t[0].x, fminf(t[1].x, t[2].x)) * (float)pc_hw_scale, r->y = fminf(t[0].y, fminf(t[1].y, t[2].y)) * (float)pc_hw_scale;
+            r->x = fminf(t[0].x, fminf(t[1].x, t[2].x)) * (float)pc_hw_scale_x, r->y = fminf(t[0].y, fminf(t[1].y, t[2].y)) * (float)pc_hw_scale;
             __atomic_store_n(&glyph_log_count, n + 1, __ATOMIC_RELEASE);
         } else
             ++glyph_log_dropped;
@@ -4065,12 +4058,10 @@ void pc_hw_frame_background(pc_view_background background, const int area[4])
         const int right_start = (int)floorf(centre + (x + w - centre) * hw_k + 0.001f);
         pc_hw_fill(x, y, left_end - x, h, r, g, b, NULL, 0);
         pc_hw_fill(right_start, y, x + w - right_start, h, r, g, b, NULL, 0);
-        pc_screen_owner_declare(area);
     }
 }
 static void fill_target(GLuint fbo, int x, int y, int w, int h, int r, int g, int b)
 {
-    int s = pc_hw_scale;
     /* A fill over a native list's area clears what hid packets there. */
     if (occlusion_on && x < occlusion_rect[0] + occlusion_rect[2] && occlusion_rect[0] < x + w
         && y < occlusion_rect[1] + occlusion_rect[3] && occlusion_rect[1] < y + h)
@@ -4090,7 +4081,7 @@ static void fill_target(GLuint fbo, int x, int y, int w, int h, int r, int g, in
 #endif
     gl_BindFramebuffer(GL_FRAMEBUFFER, fbo);
     gl_Enable(GL_SCISSOR_TEST);
-    gl_Scissor(x * s, y * s, w * s, h * s);
+    gl_Scissor(x * pc_hw_scale_x, y * pc_hw_scale, w * pc_hw_scale_x, h * pc_hw_scale);
     /* Fills store 5-bit colours, clear the G-buffer (unlit) and reset depth. */
     const float fill[4] = { (r >> 3) / 31.0f, (g >> 3) / 31.0f, (b >> 3) / 31.0f, 0 };
     static const float zero[4] = { 0, 0, 0, 0 }, far_depth = 1.0f;
@@ -4186,69 +4177,15 @@ static void side_paint_clear(int x0, int y0, int x1, int y1)
         i = 0; /* (the list changed) */
     }
 }
-/* ---- a screen that owns the display (screen_owner.h) ----
- *
- * Opaque 2D rectangles that cover the whole 4:3 drawing area hide what was drawn before them in the table in the
- * original (the room beside the Game Over banner's picture: tiles of the GIM image), but compressed to the 4:3 part of
- * the view they leave its sides to the scene. When the picture completes, the sides' rows no opaque 2D of the table
- * reached (an extended bar, a full-view tile) are cleared to screen_owner_fill, in the frame's order (recorded, so the
- * in-between images do it too). */
-static void screen_owner_clear_side(const int* clip, int right, int x0, int x1)
-{
-    int runs[64][2];
-    int n = pc_screen_owner_side_runs(clip, right, runs, 64);
-    for (int i = 0; i < n; i++) {
-        int y0 = runs[i][0], h = runs[i][1] - runs[i][0], w = x1 - x0;
-        if (w <= 0)
-            continue;
-        flush();
-        overlay_bake_rect(x0, y0, x1, y0 + h);
-        side_paint_forget(x0, y0, w, h);
-        record_fill(x0, y0, w, h, pc_screen_owner_fill[0], pc_screen_owner_fill[1], pc_screen_owner_fill[2], 0);
-        fill_target(target_fbo, x0, y0, w, h, pc_screen_owner_fill[0], pc_screen_owner_fill[1], pc_screen_owner_fill[2]);
-        int stale[4] = { x0, y0, w, h };
-        mark_stale_kind(stale, STALE_PLACED);
-        ++pc_screen_owner_cleared;
-    }
-}
-static void screen_owner_primitive(int x0, int y0, int x1, int y1, unsigned code, const int* clip)
-{
-    if (!pc_screen_owner_on() || primitive_narrowed || primitive_opacity != 256)
-        return;
-    if ((code & 0xe0) != 0x60 || (code & 2))
-        return; /* only opaque rectangles stand for a picture (a polygon's bounds are not its pixels) */
-    if (bounds_has_uv) {
-        /* every texel it samples is drawn (the renderer's VRAM: T5, follows it) */
-        pc_tex_view view = renderer_view();
-        if (!pc_screen_owner_texels_opaque(view, bounds_tpage, bounds_clut, bounds_uv))
-            return;
-    }
-    /* What opaque 2D reaches of the view's sides: a full-view cover, an extension, an edge-anchored one. */
-    /* (A picture that fills the view, PC_ANCHOR_FILL, draws in the sides too: the cutscene stills; clearing them boxed those.) */
-    int fills = primitive_anchor == PC_ANCHOR_FILL && !primitive_cover && layout_enabled();
-    if (primitive_cover || primitive_extend > 0 || edge_anchored() || fills)
-        pc_screen_owner_side_drawn(clip, 1, y0, y1);
-    if (primitive_cover || primitive_extend < 0 || edge_anchored() || fills)
-        pc_screen_owner_side_drawn(clip, 0, y0, y1);
-    if (!pc_screen_owner_cover(clip, x0, y0, x1, y1))
-        return;
-    float centre = clip[0] + clip[2] * 0.5f;
-    int left = clip[0], right = clip[0] + clip[2];
-    int inner_left = (int)ceilf(centre + (left - centre) * hw_k - 0.001f);
-    int inner_right = (int)floorf(centre + (right - centre) * hw_k + 0.001f);
-    screen_owner_clear_side(clip, 0, left, inner_left);
-    screen_owner_clear_side(clip, 1, inner_right, right);
-}
 /* A 2D primitive's bounds (pc_hw_set_bounds, its placement decided). */
 static void side_paint_primitive(int x0, int y0, int x1, int y1, unsigned code, const int* clip)
 {
     if (!pc_hw_active || rsuppress)
         return;
-    if (!hw_wide || !layout_enabled()) {
+    if (!hw_n || !layout_enabled()) {
         side_paint_count = 0;
         return;
     }
-    screen_owner_primitive(x0, y0, x1, y1, code, clip);
     int left = clip[0], right = clip[0] + clip[2], top = clip[1], bottom = clip[1] + clip[3];
     y0 = y0 > top ? y0 : top, y1 = y1 < bottom ? y1 : bottom;
     if (y1 <= y0)
@@ -4303,13 +4240,13 @@ static void copy_target_gl(GLuint from, GLuint to, int x0, int y0, int x1, int y
 static void upload_target_gl(GLuint fbo, int x, int y, int w, int h)
 {
     gl_BindFramebuffer(GL_FRAMEBUFFER, fbo);
-    gl_Viewport(0, 0, 1024 * pc_hw_scale, 512 * pc_hw_scale);
+    gl_Viewport(0, 0, 1024 * pc_hw_scale_x, 512 * pc_hw_scale);
     gl_UseProgram(upload_program);
     gl_ActiveTexture(GL_TEXTURE0);
     gl_BindTexture(GL_TEXTURE_2D, native_texture);
     gl_Uniform1i(u_upload_vram, 0);
     gl_Uniform4i(u_upload_rect, x, y, w, h);
-    gl_Uniform1f(u_upload_scale, (float)pc_hw_scale);
+    gl_Uniform2f(u_upload_scale, (float)pc_hw_scale_x, (float)pc_hw_scale);
     gl_BindVertexArray(empty_array);
     gl_DrawBuffers(1, all_buffers); /* the image itself; then mark it unlit */
     gl_DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -4317,9 +4254,8 @@ static void upload_target_gl(GLuint fbo, int x, int y, int w, int h)
     gl_DrawBuffers(4, all_buffers);
     {
         static const float zero[4] = { 0, 0, 0, 0 };
-        int s = pc_hw_scale;
         gl_Enable(GL_SCISSOR_TEST);
-        gl_Scissor(x * s, y * s, w * s, h * s);
+        gl_Scissor(x * pc_hw_scale_x, y * pc_hw_scale, w * pc_hw_scale_x, h * pc_hw_scale);
         gl_ClearBufferfv(GL_COLOR, 1, zero);
         gl_ClearBufferfv(GL_COLOR, 2, zero);
         gl_ClearBufferfv(GL_COLOR, 3, zero);
@@ -4390,7 +4326,6 @@ void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int 
     record_write(dx, dy, w, h);
     screen_copy_write(sx, sy, dx, dy, w, h, 1);
     side_paint_forget(dx, dy, w, h);
-    int s = pc_hw_scale;
     if (sx + w > 1024 || sy + h > 512 || dx + w > 1024 || dy + h > 512) {
         /* Wrapping copies are rare; take them from the exact native result. */
         pc_hw_mark(dx, dy, dx + w - 1, dy + h - 1);
@@ -4406,13 +4341,14 @@ void pc_hw_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int 
 #endif
     gl_BindFramebuffer(GL_READ_FRAMEBUFFER, target_fbo);
     gl_BindFramebuffer(GL_DRAW_FRAMEBUFFER, copy_fbo);
-    gl_BlitFramebuffer(sx * s, sy * s, (sx + w) * s, (sy + h) * s, 0, 0, w * s, h * s,
-        GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    int sw = w * pc_hw_scale_x, sh = h * pc_hw_scale;
+    gl_BlitFramebuffer(sx * pc_hw_scale_x, sy * pc_hw_scale, (sx + w) * pc_hw_scale_x, (sy + h) * pc_hw_scale,
+        0, 0, sw, sh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     gl_BindFramebuffer(GL_READ_FRAMEBUFFER, copy_fbo);
     gl_BindFramebuffer(GL_DRAW_FRAMEBUFFER, target_fbo);
     gl_DrawBuffers(1, all_buffers); /* a blit writes every draw buffer: colour only */
-    gl_BlitFramebuffer(0, 0, w * s, h * s, dx * s, dy * s, (dx + w) * s, (dy + h) * s,
-        GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    gl_BlitFramebuffer(0, 0, sw, sh, dx * pc_hw_scale_x, dy * pc_hw_scale,
+        (dx + w) * pc_hw_scale_x, (dy + h) * pc_hw_scale, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     gl_DrawBuffers(4, all_buffers);
     gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
 }
@@ -4426,62 +4362,99 @@ int pc_hw_scale_hold = 240; /* presents a lower need of the internal resolution 
  * setting follows the window, one internal pixel per window pixel or finer
  * (up to 8x), at the view size the presenters last gave. */
 int pc_hw_scale_auto;
-static int supersample_scale;
-static int apply_scale(int scale);
-/* A detail view (pc_hw_detail_view): one internal pixel per window pixel
- * or finer, at the view size the presenters last gave. */
+static int apply_scale(int scale_x, int scale_y);
+/* The studio can request more lines for a view of a small subject. */
 static int detail_view;
 static pc_view_sampling last_sampling;
-static int detail_min_lines; /* a detail view's least height in lines (rood-studio: 1080 on a smaller window); 0: the window's own */
+static int detail_min_lines;
+static int scale_limit; /* maximum axis scale after an allocation failure, 0 until a failure */
+
 static int window_scale(pc_sampling_axis axis)
 {
     int s = axis.output > 0 && axis.source > 0 ? (int)ceilf((float)axis.output / (float)axis.source - 0.01f)
                                              : pc_hw_scale_setting;
     return s < 1 ? 1 : s > 8 ? 8 : s;
 }
+
+static int sampling_scale(pc_sampling_axis axis, float ssaa_factor)
+{
+    int want = pc_hw_scale_auto ? window_scale(axis) : pc_hw_scale_setting;
+    int ssaa = pc_aa_ssaa_scale(ssaa_factor, axis.output, axis.source);
+    if (detail_view) {
+        int detail = window_scale(axis);
+        if (detail > want)
+            want = detail;
+    }
+    return want > ssaa ? want : ssaa;
+}
+
+static void wanted_scales(float ssaa_factor, int* x, int* y)
+{
+    pc_view_sampling sampling = last_sampling;
+    int detail_h = detail_view && sampling.view_h > 0 ? detail_min_lines : 0;
+    /* An explicit detail height raises the vertical floor only. */
+    pc_sampling_axis vertical = { sampling.view_h, sampling.source_h };
+    *y = sampling_scale(vertical, ssaa_factor);
+    if (detail_h > vertical.output) {
+        int detail = window_scale((pc_sampling_axis){ detail_h, vertical.source });
+        if (detail > *y)
+            *y = detail;
+    }
+    *x = *y;
+    if (sampling.match_width && sampling.view_w > 0 && sampling.source_w > 0) {
+        int horizontal = sampling_scale((pc_sampling_axis){ sampling.view_w, sampling.source_w }, ssaa_factor);
+        if (horizontal > *x)
+            *x = horizontal;
+    }
+    if (scale_limit) {
+        if (*x > scale_limit)
+            *x = scale_limit;
+        if (*y > scale_limit)
+            *y = scale_limit;
+    }
+}
+typedef struct { int waited, peak; } scale_hold;
+static scale_hold width_hold, height_hold;
+
 int pc_hw_set_scale_now(int scale)
 { PC_HW_METER(set_scale);
     if (!pc_hw_active || scale < 0 || scale > 8)
         return pc_hw_scale;
     pc_hw_scale_auto = scale == 0;
-    if (pc_hw_scale_auto)
-        scale = window_scale(pc_view_dominant_axis(last_sampling));
-    pc_hw_scale_setting = scale;
-    return apply_scale(supersample_scale > scale ? supersample_scale : scale);
+    if (!pc_hw_scale_auto)
+        pc_hw_scale_setting = scale;
+    int x, y;
+    wanted_scales(pc_aa_ssaa, &x, &y);
+    width_hold = height_hold = (scale_hold){ 0 };
+    return apply_scale(x, y);
 }
-/* The fitted view and its source each have their own pixel dimensions.
- * The uniform target scale must satisfy the more demanding axis. */
+
+/* Grow immediately. Shrink an axis to the largest need seen during its wait. */
+static int hold_scale(int want, int current, scale_hold* hold)
+{
+    if (want < current && pc_hw_scale_hold > 0) {
+        if (want > hold->peak)
+            hold->peak = want;
+        if (++hold->waited < pc_hw_scale_hold)
+            return current;
+        want = hold->peak;
+    }
+    *hold = (scale_hold){ 0 };
+    return want;
+}
+
 void pc_hw_supersample_now(pc_view_sampling sampling)
 { PC_HW_METER(supersample);
     if (!pc_hw_active)
         return;
     last_sampling = sampling;
-    pc_sampling_axis axis = pc_view_dominant_axis(sampling);
-    if (pc_hw_scale_auto && axis.output > 0 && axis.source > 0)
-        pc_hw_scale_setting = window_scale(axis);
-    supersample_scale = pc_aa_ssaa_scale(axis.output, axis.source);
-    if (detail_view && sampling.view_h > 0 && sampling.source_h > 0) {
-        if (sampling.view_h < detail_min_lines)
-            sampling.view_h = detail_min_lines;
-        int detail = window_scale(pc_view_dominant_axis(sampling));
-        if (detail > supersample_scale)
-            supersample_scale = detail;
-    }
-    int want = supersample_scale > pc_hw_scale_setting ? supersample_scale : pc_hw_scale_setting;
-    /* Up at once, down only after the smaller need has held for pc_hw_scale_hold presents (to the highest need seen
-     * meanwhile): the display's height changes within a scene (battle intros, letterboxes, the editor's view), and
-     * `auto` followed it, rebuilding the 8192 x 4096 targets each time: a hitch of its own. */
-    static int down_waited, down_peak;
-    if (want < pc_hw_scale && pc_hw_scale_hold > 0) {
-        if (want > down_peak)
-            down_peak = want;
-        if (++down_waited < pc_hw_scale_hold)
-            return;
-        want = down_peak;
-    }
-    down_waited = down_peak = 0;
-    if (want != pc_hw_scale)
-        apply_scale(want);
+    if (pc_hw_scale_auto && sampling.view_h > 0 && sampling.source_h > 0)
+        pc_hw_scale_setting = window_scale((pc_sampling_axis){ sampling.view_h, sampling.source_h });
+    int x, y;
+    wanted_scales(sampling.ssaa, &x, &y);
+    x = hold_scale(x, pc_hw_scale_x, &width_hold);
+    y = hold_scale(y, pc_hw_scale, &height_hold);
+    apply_scale(x, y);
 }
 /* A view that magnifies a small 3D subject (the modern menu's Ashley model
  * fills a column of the screen; the field shows him a few dozen lines
@@ -4499,8 +4472,11 @@ void pc_hw_detail_view_now(int on)
         return;
     detail_view = !!on;
     detail_min_lines = on > 1 ? on : 0;
-    if (last_sampling.view_h > 0 && last_sampling.source_h > 0)
-        pc_hw_supersample(last_sampling);
+    if (last_sampling.view_h > 0 && last_sampling.source_h > 0) {
+        pc_view_sampling sampling = last_sampling;
+        sampling.ssaa = pc_aa_ssaa;
+        pc_hw_supersample(sampling);
+    }
 }
 /* A save state was resumed (snapshot.c): native VRAM is the saved game's.
  * Refill the target from it (what was drawn at the internal resolution
@@ -4599,12 +4575,9 @@ void pc_hw_drain(void)
 }
 /* Change the internal resolution at runtime: rebuild the targets and refill
  * them from native VRAM (one frame shows native-resolution content). */
-static int scale_limit; /* the most the device could make (a lower scale was made when this was asked): 0 none */
-static int apply_scale(int scale)
+static int apply_scale(int scale_x, int scale_y)
 {
-    if (scale_limit && scale > scale_limit)
-        scale = scale_limit;
-    if (!pc_hw_active || scale < 1 || scale > 8 || scale == pc_hw_scale)
+    if (!pc_hw_active || (scale_x == pc_hw_scale_x && scale_y == pc_hw_scale))
         return pc_hw_scale;
     flush();
     overlay_bake_all(); /* (into the old target: the game draws its text again) */
@@ -4614,20 +4587,18 @@ static int apply_scale(int scale)
     if (pc_vk_on()) {
         occlusion_on = surface_valid = 0;
         uint32_t epoch_before = texture_versions.epoch;
-        int made = pc_vk_hw_resize(scale);
-        if (made < 1)
-            made = 1; /* (nothing could be made: the 1x attempt failed too; draws into empty attachments are refused by the checks) */
-        if (made < scale)
-            scale_limit = made;
-        scale = made;
-        pc_hw_scale = scale;
+        int requested_max = scale_x > scale_y ? scale_x : scale_y;
+        int made = pc_vk_hw_resize(&scale_x, &scale_y);
+        if (made < requested_max)
+            scale_limit = made ? made : 1;
+        pc_hw_scale_x = scale_x, pc_hw_scale = scale_y;
         forget_recordings();
         mark_dirty_tiles(0xffffffffu);
         pc_hw_upload(0, 0, 1024, 512, NULL, 0);
         /* (the texture store's versions moved by the change: 0, or every page and palette in use is read and filled again at once: 35 fills in the
          * next picture, after which a save point's column blinked out for seconds; resolution_switch_smoke.py) */
-        fprintf(stderr, "[gpu] internal resolution %dx (texture versions moved: %u)\n", scale, (unsigned)(texture_versions.epoch - epoch_before));
-        return scale;
+        fprintf(stderr, "[gpu] internal resolution %dx%d (texture versions moved: %u)\n", scale_x, scale_y, (unsigned)(texture_versions.epoch - epoch_before));
+        return scale_y;
     }
 #endif
     gl_DeleteFramebuffers(1, &target_fbo);
@@ -4656,7 +4627,7 @@ static int apply_scale(int scale)
     gl_DeleteFramebuffers(1, &before_fbo);
     gl_DeleteTextures(1, &before_texture);
     occlusion_on = surface_valid = 0;
-    pc_hw_scale = scale;
+    pc_hw_scale_x = scale_x, pc_hw_scale = scale_y;
     make_target(&target_texture, &target_fbo);
     make_depth(target_fbo, &depth_texture);
     make_gbuffer(target_fbo, &normal_texture, &albedo_texture, &shade_texture);
@@ -4670,8 +4641,8 @@ static int apply_scale(int scale)
     gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
     mark_dirty_tiles(0xffffffffu);
     pc_hw_upload(0, 0, 1024, 512, NULL, 0);
-    fprintf(stderr, "[gpu] internal resolution %dx\n", scale);
-    return scale;
+    fprintf(stderr, "[gpu] internal resolution %dx%d\n", scale_x, scale_y);
+    return scale_y;
 }
 
 /* ---- MSAA (antialias.h) ----
@@ -4891,8 +4862,7 @@ static void gl_depth_blit(GLuint from, GLuint to, const int* r)
 /* The scope's area in scaled pixels. */
 static void ms_scaled(const int* r, int* out)
 {
-    int s = pc_hw_scale;
-    out[0] = r[0] * s, out[1] = r[1] * s, out[2] = r[2] * s, out[3] = r[3] * s;
+    out[0] = r[0] * pc_hw_scale_x, out[1] = r[1] * pc_hw_scale, out[2] = r[2] * pc_hw_scale_x, out[3] = r[3] * pc_hw_scale;
 }
 /* Resolve the scope back into its target (nothing open: nothing to do). */
 static void ms_end(void)
@@ -4947,8 +4917,8 @@ static int ms_begin(GLuint fbo, const int* clip)
         return 1;
     ms_end();
     /* The twins cover the target from (0, 0) to past the area (64-pixel steps). */
-    int s = pc_hw_scale, w = ((x1 + 63) & ~63) * s, h = ((y1 + 63) & ~63) * s;
-    w = w > 1024 * s ? 1024 * s : w, h = h > 512 * s ? 512 * s : h;
+    int w = ((x1 + 63) & ~63) * pc_hw_scale_x, h = ((y1 + 63) & ~63) * pc_hw_scale;
+    w = w > 1024 * pc_hw_scale_x ? 1024 * pc_hw_scale_x : w, h = h > 512 * pc_hw_scale ? 512 * pc_hw_scale : h;
     /* The twins' memory budget (four colour images, two depths, six more at 24 bytes a sample): fewer samples past it. It is
      * decided over the WHOLE target, not the area: the area changes within a frame (the field, a menu's panel, the replay),
      * and a count that followed it re-made the twins and their pipelines several times a frame (a pipeline destroyed under
@@ -4959,7 +4929,7 @@ static int ms_begin(GLuint fbo, const int* clip)
     if (pc_vk_on())
         budget = pc_vk_hw_ms_budget();
 #endif
-    double full = (double)(1024 * s) * (512 * s) * 24;
+    double full = (double)(1024 * pc_hw_scale_x) * (512 * pc_hw_scale) * 24;
     while (samples > 2 && full * samples > budget)
         samples /= 2;
     if (full * samples > budget)
@@ -5026,8 +4996,8 @@ static void record_native(uint32_t list, const int* clip, int ox, int oy, unsign
  * PS1. */
 static void empty_surfaces(const int* clip)
 {
-    int s = pc_hw_scale, x0 = clip[0] * s, y0 = clip[1] * s, x1 = (clip[0] + clip[2]) * s,
-        y1 = (clip[1] + clip[3]) * s;
+    int x0 = clip[0] * pc_hw_scale_x, y0 = clip[1] * pc_hw_scale, x1 = (clip[0] + clip[2]) * pc_hw_scale_x,
+        y1 = (clip[1] + clip[3]) * pc_hw_scale;
     ms_end(); /* MSAA: the next scope loads the cleared surfaces into its twin */
 #ifdef ROOD_VULKAN
     if (pc_vk_on())
@@ -5063,7 +5033,7 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
     int ms = ms_begin(fbo, clip); /* MSAA: into the multisampled twins */
     render_target target;
     memset(&target, 0, sizeof target);
-    target.scale = pc_hw_scale;
+    target.scale_x = pc_hw_scale_x, target.scale_y = pc_hw_scale;
     memcpy(target.clip, clip, sizeof target.clip);
     target.ox = ox, target.oy = oy;
     target.window = window;
@@ -5107,8 +5077,8 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
     }
     if (objects == 1 && pc_native_actor_order) {
         /* The surfaces before this list, for its PS1-ordered instances. */
-        int s = pc_hw_scale, x0 = area[0] * s, y0 = area[1] * s, x1 = (area[0] + area[2]) * s,
-            y1 = (area[1] + area[3]) * s;
+        int x0 = area[0] * pc_hw_scale_x, y0 = area[1] * pc_hw_scale, x1 = (area[0] + area[2]) * pc_hw_scale_x,
+            y1 = (area[1] + area[3]) * pc_hw_scale;
 #ifdef ROOD_VULKAN
         if (pc_vk_on())
             pc_vk_hw_copy_depth(ms_twins ? VK_TOKEN_MS_ROOM_DEPTH : room_depth_fbo,
@@ -5135,8 +5105,8 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
     if (objects)
         return 1;
     if (drawn > 0) {
-        int s = pc_hw_scale, x0 = clip[0] * s, y0 = clip[1] * s, x1 = (clip[0] + clip[2]) * s,
-            y1 = (clip[1] + clip[3]) * s;
+        int x0 = clip[0] * pc_hw_scale_x, y0 = clip[1] * pc_hw_scale, x1 = (clip[0] + clip[2]) * pc_hw_scale_x,
+            y1 = (clip[1] + clip[3]) * pc_hw_scale;
         if (ms) { /* the twins' depth into the surfaces' twin (OpenGL: and sample 0 into the surfaces) */
 #ifdef ROOD_VULKAN
             if (pc_vk_on())
@@ -5246,7 +5216,7 @@ static int draw_translucent(GLuint fbo, uint32_t list, int first, int count, con
         upload_all_dirty();
     render_target target;
     memset(&target, 0, sizeof target);
-    target.scale = pc_hw_scale;
+    target.scale_x = pc_hw_scale_x, target.scale_y = pc_hw_scale;
     memcpy(target.clip, clip, sizeof target.clip);
     target.ox = ox, target.oy = oy;
     target.window = window;
@@ -5349,11 +5319,10 @@ static void read_native_pixels_gl(GLuint fbo, int x0, int y0, int x1, int y1, un
         gl_BindFramebuffer(GL_FRAMEBUFFER, sync_fbo);
         gl_FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sample_texture, 0);
     }
-    int s = pc_hw_scale;
     gl_BindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
     gl_ReadBuffer(GL_COLOR_ATTACHMENT0);
     gl_BindFramebuffer(GL_DRAW_FRAMEBUFFER, sync_fbo);
-    gl_BlitFramebuffer(x0 * s, y0 * s, x1 * s, y1 * s, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    gl_BlitFramebuffer(x0 * pc_hw_scale_x, y0 * pc_hw_scale, x1 * pc_hw_scale_x, y1 * pc_hw_scale, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     gl_BindFramebuffer(GL_READ_FRAMEBUFFER, sync_fbo);
     gl_PixelStorei(GL_PACK_ALIGNMENT, 1);
     gl_ReadPixels(x0, y0, x1 - x0, y1 - y0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
@@ -5379,7 +5348,7 @@ static void pixels_to_vram(const unsigned char* pixels, int x0, int y0, int x1, 
  * here (Vulkan without R16 storage images): the
  * caller reads back. */
 static GLuint vram_copy_fbo, vram_copy_program;
-static GLint u_vram_copy_target, u_vram_copy_scale, u_vram_copy_average;
+static GLint u_vram_copy_target, u_vram_copy_average;
 static const char* vram_copy_vertex_source =
     "#version 330 core\n"
     "void main() {\n"
@@ -5390,20 +5359,20 @@ static const char* vram_copy_fragment_source = /* (pc/shaders/vulkan/own_from_ta
     "#version 330 core\n"
     "out uvec4 vram;\n"
     "uniform sampler2D target;\n"
-    "uniform int scale;\n"
     "uniform int average;\n"
     "void main() {\n"
     "    ivec2 at = ivec2(gl_FragCoord.xy);\n"
+    "    ivec2 scale = textureSize(target, 0) / ivec2(1024, 512);\n"
     /* (OpenGL has no render-target capture: with screen_copy native a screen copy is this PS1-resolution copy, each pixel
-     * the average of its scale x scale block of the target, not a point sample of its middle: smooth text aliased into
+     * the average of its scaled block of the target, not a point sample of its middle: smooth text aliased into
      * blocks; screen_copy ps1: the middle) */
     "    vec4 sum = vec4(0.0);\n"
     "    float n = 1.0;\n"
     "    if (average != 0) {\n"
-    "        for (int y = 0; y < scale; y++)\n"
-    "            for (int x = 0; x < scale; x++)\n"
+    "        for (int y = 0; y < scale.y; y++)\n"
+    "            for (int x = 0; x < scale.x; x++)\n"
     "                sum += texelFetch(target, at * scale + ivec2(x, y), 0);\n"
-    "        n = float(scale * scale);\n"
+    "        n = float(scale.x * scale.y);\n"
     "    } else\n"
     "        sum = texelFetch(target, at * scale + scale / 2, 0);\n"
     "    uvec4 c = uvec4(round(sum / n * 255.0));\n"
@@ -5431,7 +5400,6 @@ static int own_from_colour(int replay_target, GLuint source, int x0, int y0, int
                 return 0;
             }
             u_vram_copy_target = gl_GetUniformLocation(vram_copy_program, "target");
-            u_vram_copy_scale = gl_GetUniformLocation(vram_copy_program, "scale");
             u_vram_copy_average = gl_GetUniformLocation(vram_copy_program, "average");
             gl_GenFramebuffers(1, &vram_copy_fbo);
             gl_BindFramebuffer(GL_FRAMEBUFFER, vram_copy_fbo);
@@ -5448,7 +5416,6 @@ static int own_from_colour(int replay_target, GLuint source, int x0, int y0, int
         gl_ActiveTexture(GL_TEXTURE0);
         gl_BindTexture(GL_TEXTURE_2D, source);
         gl_Uniform1i(u_vram_copy_target, 0);
-        gl_Uniform1i(u_vram_copy_scale, pc_hw_scale);
         gl_Uniform1i(u_vram_copy_average, screen_copy_native());
         gl_BindVertexArray(empty_array);
         gl_DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -5861,7 +5828,7 @@ void pc_hw_upload_mode(int mode) { PC_HW_METER(upload_mode); upload_mode = mode;
 static int screen_upload_compressed(int x, int y, int w, int h)
 {
     const int* d = display_rect;
-    return upload_mode == PC_UPLOAD_SCREEN_IMAGE && hw_wide && layout_enabled() && x >= d[0] && y >= d[1]
+    return upload_mode == PC_UPLOAD_SCREEN_IMAGE && hw_n && layout_enabled() && x >= d[0] && y >= d[1]
         && x + w <= d[0] + d[2] && y + h <= d[1] + d[3];
 }
 static int widescreen_screen_upload(int x, int y, int w, int h)
@@ -5871,7 +5838,7 @@ static int widescreen_screen_upload(int x, int y, int w, int h)
     upload_mode = 0;
     if (mode == 2) {
         picture_rect[0] = x, picture_rect[1] = y, picture_rect[2] = w, picture_rect[3] = h;
-        picture_pending = hw_wide && layout_enabled();
+        picture_pending = hw_n && layout_enabled();
         return 0; /* (1:1 until it is shown) */
     }
     const int* d = display_rect;
@@ -5891,7 +5858,7 @@ static void widescreen_picture(const int* d)
     /* Widescreen switched while the picture shows: drawn again (from native
      * VRAM: the picture and the 2D the game drew over it) 1:1 or compressed. */
     static int compressed;
-    int wanted = hw_wide && layout_enabled();
+    int wanted = hw_n && layout_enabled();
     if (d[2] <= 0 || d[3] <= 0 || p[2] <= 0)
         return;
     if (p[0] > d[0] || p[0] + p[2] < d[0] + d[2] || p[1] > d[1] + d[3] / 4 || p[1] + p[3] < d[1] + d[3] * 3 / 4) {
@@ -6037,10 +6004,10 @@ static recorded_colour_page* next_recorded_colour_page(recorded_image_store* sto
         int rows = 64;
         while (rows < height)
             rows *= 2;
-        const int s = pc_hw_scale;
+        const int s = pc_hw_scale_x, t = pc_hw_scale;
 #ifdef ROOD_VULKAN
         if (pc_vk_on()) {
-            struct pc_vk_recorded_colour* image = pc_vk_hw_make_recorded_colour(1024 * s, rows * s);
+            struct pc_vk_recorded_colour* image = pc_vk_hw_make_recorded_colour(1024 * s, rows * t);
             if (!image)
                 return NULL;
             pc_vk_hw_drop_recorded_colour(page->vk);
@@ -6053,7 +6020,7 @@ static recorded_colour_page* next_recorded_colour_page(recorded_image_store* sto
             if (!page->fbo)
                 gl_GenFramebuffers(1, &page->fbo);
             gl_BindTexture(GL_TEXTURE_2D, texture);
-            gl_TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024 * s, rows * s, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+            gl_TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024 * s, rows * t, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
             gl_BindFramebuffer(GL_FRAMEBUFFER, page->fbo);
             gl_FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
             const int ready = gl_CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
@@ -6103,7 +6070,7 @@ static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x,
         store->image_incomplete = 1;
         return;
     }
-    const int px = store->image_x, py = store->image_y, s = pc_hw_scale;
+    const int px = store->image_x, py = store->image_y, s = pc_hw_scale_x, t = pc_hw_scale;
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
         if (kind == IMAGE_OPENING) {
@@ -6112,7 +6079,7 @@ static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x,
                 return;
             }
         } else {
-            pc_vk_hw_keep_recorded_colour(page->vk, sx * s, sy * s, px * s, py * s, w * s, h * s);
+            pc_vk_hw_keep_recorded_colour(page->vk, sx * s, sy * t, px * s, py * t, w * s, h * t);
         }
     } else
 #endif
@@ -6135,8 +6102,8 @@ static void record_image_colour(recorded_image_kind kind, int sx, int sy, int x,
         gl_BindFramebuffer(GL_READ_FRAMEBUFFER, target_fbo);
         gl_ReadBuffer(GL_COLOR_ATTACHMENT0);
         gl_BindFramebuffer(GL_DRAW_FRAMEBUFFER, page->fbo);
-        gl_BlitFramebuffer(sx * s, sy * s, (sx + w) * s, (sy + h) * s,
-            px * s, py * s, (px + w) * s, (py + h) * s, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        gl_BlitFramebuffer(sx * s, sy * t, (sx + w) * s, (sy + h) * t,
+            px * s, py * t, (px + w) * s, (py + h) * t, GL_COLOR_BUFFER_BIT, GL_NEAREST);
         gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
     }
     *entry = (recorded_image){ .kind = kind, .order = order, .op = rec->op_count,
@@ -6800,16 +6767,17 @@ static void project(const float r[3][3], const float t[3], const float* w, float
  * target: picture, G-buffer and depth, as B drew them. */
 static void copy_target_gl(GLuint from, GLuint to, int x0, int y0, int x1, int y1)
 {
-    int s = pc_hw_scale;
+    x0 *= pc_hw_scale_x, x1 *= pc_hw_scale_x;
+    y0 *= pc_hw_scale, y1 *= pc_hw_scale;
     gl_BindFramebuffer(GL_READ_FRAMEBUFFER, from);
     gl_BindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
     for (int i = 0; i < 4; i++) {
         gl_ReadBuffer(all_buffers[i]);
         gl_DrawBuffers(1, &all_buffers[i]);
-        gl_BlitFramebuffer(x0 * s, y0 * s, x1 * s, y1 * s, x0 * s, y0 * s, x1 * s, y1 * s, GL_COLOR_BUFFER_BIT,
+        gl_BlitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT,
             GL_NEAREST);
     }
-    gl_BlitFramebuffer(x0 * s, y0 * s, x1 * s, y1 * s, x0 * s, y0 * s, x1 * s, y1 * s, GL_DEPTH_BUFFER_BIT,
+    gl_BlitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, GL_DEPTH_BUFFER_BIT,
         GL_NEAREST);
     gl_ReadBuffer(GL_COLOR_ATTACHMENT0);
     gl_BindFramebuffer(GL_FRAMEBUFFER, to);
@@ -6821,10 +6789,9 @@ static void copy_target_gl(GLuint from, GLuint to, int x0, int y0, int x1, int y
 static void copy_to_replay(int x0, int y0, int x1, int y1)
 {
     ms_end(); /* MSAA: the live picture complete, the replay's twins drawn afresh */
-    int s = pc_hw_scale;
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
-        pc_vk_hw_replay_copy(x0 * s, y0 * s, x1 * s, y1 * s);
+        pc_vk_hw_replay_copy(x0 * pc_hw_scale_x, y0 * pc_hw_scale, x1 * pc_hw_scale_x, y1 * pc_hw_scale);
         return;
     }
 #endif
@@ -7167,13 +7134,13 @@ static void apply_image_observation(const recorded_image_store* store, const rec
         copy_target_gl(page->fbo, replay.fbo, 0, 0, 1024, 512);
         return;
     } else {
-        const int s = pc_hw_scale;
+        const int s = pc_hw_scale_x, t = pc_hw_scale;
         gl_Disable(GL_SCISSOR_TEST);
         gl_BindFramebuffer(GL_READ_FRAMEBUFFER, page->fbo);
         gl_BindFramebuffer(GL_DRAW_FRAMEBUFFER, reads ? copy_fbo : replay.fbo);
         gl_DrawBuffers(1, all_buffers);
-        gl_BlitFramebuffer(sx * s, sy * s, (sx + r[2]) * s, (sy + r[3]) * s,
-            r[0] * s, r[1] * s, (r[0] + r[2]) * s, (r[1] + r[3]) * s,
+        gl_BlitFramebuffer(sx * s, sy * t, (sx + r[2]) * s, (sy + r[3]) * t,
+            r[0] * s, r[1] * t, (r[0] + r[2]) * s, (r[1] + r[3]) * t,
             GL_COLOR_BUFFER_BIT, GL_NEAREST);
         if (!reads)
             gl_DrawBuffers(4, all_buffers);
@@ -7452,7 +7419,7 @@ void pc_hw_set_display(int x, int y, int w, int h)
      * spread over the view only here), so whatever reads the frame buffer
      * (screen copies sampled as textures, StoreImage) takes it from the
      * target. */
-    if (hw_wide && cover_enabled())
+    if (hw_n && cover_enabled())
         mark_stale_kind(display_rect, STALE_PLACED);
 }
 /* Developer RPC (ui_upscale redraw): draw the newest recorded frame again,
@@ -8572,8 +8539,7 @@ static GLuint present_ui(GLuint source)
     const int x = shown_rect[0], y = shown_rect[1], x1 = x + shown_rect[2], y1 = y + shown_rect[3];
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
-        const int s = pc_hw_scale;
-        if (!pc_vk_hw_ui_copy(source, x * s, y * s, x1 * s, y1 * s))
+        if (!pc_vk_hw_ui_copy(source, x * pc_hw_scale_x, y * pc_hw_scale, x1 * pc_hw_scale_x, y1 * pc_hw_scale))
             return source;
     } else
 #endif
@@ -8747,7 +8713,7 @@ int pc_hw_dump_now(const char* path, pc_hw_dump_target target, int rect[4])
     if (pc_vk_on())
         return pc_vk_hw_dump(path, composed ? VK_TOKEN_UI : use_replay ? VK_TOKEN_REPLAY : VK_TOKEN_LIVE);
 #endif
-    int w = 1024 * pc_hw_scale, h = 512 * pc_hw_scale;
+    int w = 1024 * pc_hw_scale_x, h = 512 * pc_hw_scale;
     unsigned char* pixels = malloc((size_t)w * h * 4);
     FILE* f = pixels ? fopen(path, "wb") : NULL;
     if (!f) {
@@ -8774,7 +8740,7 @@ int pc_hw_dump_now(const char* path, pc_hw_dump_target target, int rect[4])
  * editor cutaway ghost, below 128 nothing) and depth. */
 static int pick_pixel(int x, int y, unsigned char n[4], float* depth)
 {
-    if (x < 0 || y < 0 || x >= 1024 * pc_hw_scale || y >= 512 * pc_hw_scale)
+    if (x < 0 || y < 0 || x >= 1024 * pc_hw_scale_x || y >= 512 * pc_hw_scale)
         return 0;
     ms_end();
 #ifdef ROOD_VULKAN
@@ -8796,7 +8762,7 @@ int pc_hw_pick_now(float vram_x, float vram_y, float* sz, float normal[3])
     if (!pc_hw_active)
         return 0;
     flush();
-    int x = (int)(vram_x * pc_hw_scale), y = (int)(vram_y * pc_hw_scale);
+    int x = (int)(vram_x * pc_hw_scale_x), y = (int)(vram_y * pc_hw_scale);
     unsigned char n[4];
     float depth = 1;
     if (!pick_pixel(x, y, n, &depth))

@@ -17,6 +17,11 @@ typedef enum {
     PC_VIEW_BACKGROUND_SIDE_MATTE,
 } pc_view_background;
 
+/* Producers choose the background policy at submission. */
+void pc_draw_area_background(pc_view_background background);
+extern int pc_screen_owner, pc_screen_owner_fill[3];
+int pc_screen_owner_on(void);
+
 /* The settings (project_settings.cpp reads and writes them; pc_view_parse / pc_view_text are the key `view_aspect`'s text). */
 extern int pc_view_mode; /* 0 4:3, 1 16:9, 2 auto (the window's shape), 3 a ratio (pc_view_ratio) */
 extern float pc_view_ratio, pc_view_aspect_min, pc_view_aspect_max;
@@ -33,14 +38,13 @@ void pc_view_area(int width, int height, const int inset[4], int area[4]);
 void pc_view_fit(const int area[4], int narrowing, int integer_scale, int rect[4]);
 /* Centred source UV scale for filling a destination viewport. */
 void pc_view_cover_uv(int width, int height, int narrowing, float uv[2]);
-/* The viewport samples a source rectangle. Keep the two axes independent
- * until the renderer has to choose a uniform scale for its shared target. */
+/* The viewport and source rectangles determine target sampling per axis. */
 typedef struct {
     int view_w, view_h, source_w, source_h;
     int match_width;
+    float ssaa;
 } pc_view_sampling;
 typedef struct { int output, source; } pc_sampling_axis;
-pc_sampling_axis pc_view_dominant_axis(pc_view_sampling sampling);
 extern int pc_view_square;
 /* The game thread's live narrowing (what is set now); the renderer's copies travel in the stream and the present header. */
 int pc_view_n(void);

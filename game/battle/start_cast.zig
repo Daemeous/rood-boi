@@ -54,7 +54,7 @@ pub fn startCast() callconv(.c) void {
         state().battleAbilityInputAttempted = 0;
     }
 
-    const action = &state().queue[state().unk0 & 3];
+    const action = &state().queue[state().queueIndex & 3];
     // the action index is not bounded by the C
     if (psx.getBits(psx.at(v.g.actions(), action.actionIndex), "unk2_0") == 0) {
         c.vs_battle_startActionAnimation();
@@ -69,25 +69,25 @@ pub fn startCast() callconv(.c) void {
     const caster: c_int = action.primaryTarget.target.targetActor;
     var mode: c_int = undefined;
     if (action.actionIndex < 0x8D) {
-        c.func_8009E2E0(caster, psx.cptr(c.SVECTOR, &state().unk8.focusPosition), 0);
+        c.func_8009E2E0(caster, psx.cptr(c.SVECTOR, &state().selection.focusPosition), 0);
         c.vs_main_panSfx(0x7E, 0x34, psx.cptr(c.SVECTOR, &sound_position));
         if (action.primaryTarget.target.targetActor == 0) {
             c.vs_battle_setStateFlag(0xB7, 1);
         }
         mode = 2;
     } else if (action.actionIndex < 0xB8) {
-        c.func_8009F298(caster, psx.cptr(c.SVECTOR, &state().unk8.focusPosition), 0);
+        c.func_8009F298(caster, psx.cptr(c.SVECTOR, &state().selection.focusPosition), 0);
         c.vs_main_panSfx(0x7E, 0x36, psx.cptr(c.SVECTOR, &sound_position));
         mode = 3;
     } else if (action.actionIndex < 0xE0) {
-        c.func_8009EFEC(caster, psx.cptr(c.SVECTOR, &state().unk8.focusPosition), 0);
+        c.func_8009EFEC(caster, psx.cptr(c.SVECTOR, &state().selection.focusPosition), 0);
         c.vs_main_panSfx(0x7E, 0x34, psx.cptr(c.SVECTOR, &sound_position));
         if (action.primaryTarget.target.targetActor == 0) {
             c.vs_battle_setStateFlag(0xB9, 1);
         }
         mode = 3;
     } else {
-        c.func_8009E2E0(caster, psx.cptr(c.SVECTOR, &state().unk8.focusPosition), 0);
+        c.func_8009E2E0(caster, psx.cptr(c.SVECTOR, &state().selection.focusPosition), 0);
         c.vs_main_panSfx(0x7E, 0x35, psx.cptr(c.SVECTOR, &sound_position));
         mode = 1;
     }

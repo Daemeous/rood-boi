@@ -8,7 +8,7 @@ const c = @import("c_146C");
 /// Runs the queued entries of slot `unk0 & 3` through their action callbacks, ticking after each.
 pub fn func_8006C84C(arg0: c_int) callconv(.c) c_int {
     const gs = v.g.vs_battle_actionState().*.?;
-    const temp = &gs.queue[@as(usize, gs.unk0 & 3)];
+    const temp = &gs.queue[@as(usize, gs.queueIndex & 3)];
 
     var i: c_int = 0;
     while (i < @as(c_int, temp.targetCount)) : (i +%= 1) {

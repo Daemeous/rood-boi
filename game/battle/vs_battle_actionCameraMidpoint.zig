@@ -8,7 +8,7 @@ const c = @import("c_146C");
 pub fn vs_battle_actionCameraMidpoint(arg0: ?*v.SVECTOR) callconv(.c) void {
     const d = v.g.vs_battle_actionState().*.?;
     // unk0 indexes unk854 without a check in the original.
-    const temp_s0 = psx.at(&d.queue, d.unk0);
+    const temp_s0 = psx.at(&d.queue, d.queueIndex);
     var sp10: v.SVECTOR = undefined;
     var sp18: v.SVECTOR = undefined;
 

@@ -46,7 +46,7 @@ fn startLoad(arg0: ?*v.vs_battle_objectData) c_int {
     const slot = c.vs_main_allocateAssetFileSlot(psx.cptr(c.vs_main_AssetFile, v.g._shpFile()));
     v.g._shpCdSlot().* = @ptrCast(slot);
 
-    c.vs_main_cdEnqueue(slot, @ptrFromInt(@as(usize, obj.dataAddr)));
+    c.vs_main_cdEnqueue(slot, data);
     return awaitCd();
 }
 

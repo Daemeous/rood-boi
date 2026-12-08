@@ -902,7 +902,7 @@ static void _drawLimbLeaderLine(
      * does (anchored to the edge a point lands 160 / 3 game pixels further out than compressed about the centre). */
     {
         int pcLabelEnd = labelX + (pc_menu_edges ? pc_view_half_extra(pc_view_n()) : 0);
-        PC_MENU_EDGE(PC_MENU_EDGE_CENTRE, {
+        PC_MENU_VIEW_EDGE(PC_MENU_EDGE_CENTRE, {
             int first = pc_frame_count();
             int kneeX = (short)temp_v0;
             vs_menu_line(-1, 0xE1000000, (opaque >> 24) & 2, opaque, temp_v0, (temp_t2 << 0x10) | pcLabelEnd);
@@ -1155,7 +1155,7 @@ static int _renderLimbUiBody(int init);
 static int _renderLimbUi(int init)
 {
     int result;
-    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, result = _renderLimbUiBody(init));
+    PC_MENU_VIEW_EDGE(PC_MENU_EDGE_RIGHT, result = _renderLimbUiBody(init));
     return result;
 }
 
@@ -1205,7 +1205,7 @@ static int _renderLimbUiBody(int init)
     }
 
 #ifdef ROOD_PC
-    /* PC_ANCHOR_SLIDE (widescreen.h): the limb list slides in from, and out to, the screen's right edge (the cases that step
+    /* the limb list slides in from, and out to, the screen's right edge (the cases that step
      * limbAnimSteps: the first and the last): their items travel the whole 16:9 view. */
     int pcSlideFirst = pc_frame_count();
     int pcSlideCase = state;
@@ -1344,7 +1344,7 @@ static int _renderLimbUiBody(int init)
     }
 #ifdef ROOD_PC
     if (pcSlideCase == _renderLimbUiInit || pcSlideCase == 3)
-        pc_frame_anchor(pcSlideFirst, pc_frame_count(), PC_ANCHOR_SLIDE);
+        pc_frame_view_layer(pcSlideFirst, PC_LAYER_SLIDING_MENU);
 #endif
     return 0;
 }
@@ -2856,7 +2856,7 @@ int vs_menu4_exec(u_char* state)
 
         userInput = vs_battle_rowAnimationSteps[_animationIndex];
 
-        PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the STATUS strip holds the left edge) */
+        PC_MENU_VIEW_EDGE(PC_MENU_EDGE_LEFT, { /* (the STATUS strip holds the left edge) */
             vs_mainmenu_renderButtonBackground(16 - userInput, 38, 88, 10);
             vs_mainmenu_renderButton(buttonIdSquare, 8 - userInput, 36, 0);
             vs_battle_renderTextRawColor(

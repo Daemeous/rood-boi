@@ -12,40 +12,15 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "platform.h"
-#include "psx_types.h"
+#include "memory_card.h"
 #include "save_store.h"
 
-struct DIRENTRY {
-    char name[20];
-    int32_t attr;
-    int32_t size;
-    struct DIRENTRY* next;
-    int32_t head;
-    char system[4];
-};
-psx_long _card_info(psx_long);
-psx_long pc_psx_open(const char*, psx_ulong);
-psx_long pc_psx_read(psx_long, void*, psx_long);
-psx_long pc_psx_write(psx_long, void*, psx_long);
-psx_long pc_psx_close(psx_long);
-psx_long pc_psx_rename(const char*, const char*);
-psx_long erase(const char*);
-struct DIRENTRY* firstfile(const char*, struct DIRENTRY*);
-struct DIRENTRY* nextfile(struct DIRENTRY*);
 void pc_memory_card_set_path(int slot, const char* path);
 void pc_memory_card_reload(int slot);
 int pc_memory_card_sidecar_path(int port, int file, char* out, int size);
 int pc_save_export_card(int slot, const char* path, char* msg, unsigned size);
 int pc_save_import_card(int slot, const char* path, char* msg, unsigned size);
 extern int pc_save_native;
-
-static psx_ulong last_event;
-static psx_long last_spec;
-void pc_deliver_event(psx_ulong event, psx_long spec)
-{
-    last_event = event;
-    last_spec = spec;
-}
 
 #define BLOCK 0x2000
 #define SAVE_BYTES (3 * BLOCK)
@@ -187,41 +162,36 @@ static void test_folder(void)
 }
 
 /* ---- memory_card.c ---- */
-static void card_check(int slot) { CHECK(_card_info(slot << 4) == 1); }
+static void card_check(int slot) { CHECK(pc_save_card_probe(slot)); }
 
 /* a card file made through the card calls (legacy mode, a card file), as the game does: name, then its bytes */
 static void write_card_file(const char* name, const unsigned char* data, unsigned size)
 {
     char full[64];
     snprintf(full, sizeof full, "bu00:%s", name);
-    psx_long fd = pc_psx_open(full, 0x0200 | 0x0002 | (size / BLOCK) << 16);
-    CHECK(fd >= 0);
-    CHECK(pc_psx_write(fd, (void*)data, (psx_long)size) == (psx_long)size);
-    CHECK(pc_psx_close(fd) == fd);
+    CHECK(pc_save_file_create(full, size / BLOCK));
+    CHECK(pc_save_file_write(full, (void*)data, (int)size) == (int)size);
 }
 static unsigned char* read_card_file(const char* name, unsigned* size)
 {
-    char full[64];
-    struct DIRENTRY entry;
-    unsigned char* data;
-    snprintf(full, sizeof full, "bu00:%s", name);
-    if (!firstfile(full, &entry))
-        return NULL;
-    *size = (unsigned)entry.size;
-    data = malloc(*size);
-    psx_long fd = pc_psx_open(full, 1);
-    CHECK(fd >= 0);
-    CHECK(pc_psx_read(fd, data, (psx_long)*size) == (psx_long)*size);
-    pc_psx_close(fd);
-    return data;
+    pc_save_card_file files[15];
+    int count = pc_save_card_list(0, files, 15);
+    for (int i = 0; i < count; i++) {
+        if (strcmp(files[i].name, name))
+            continue;
+        char full[64];
+        snprintf(full, sizeof full, "bu00:%s", name);
+        *size = (unsigned)files[i].size;
+        unsigned char* data = malloc(*size);
+        CHECK(data && pc_save_file_read(full, data, (int)*size) == (int)*size);
+        return data;
+    }
+    return NULL;
 }
 static int count_files(void)
 {
-    struct DIRENTRY entry;
-    int n = 0;
-    for (struct DIRENTRY* e = firstfile("bu00:*", &entry); e; e = nextfile(&entry))
-        n++;
-    return n;
+    pc_save_card_file files[15];
+    return pc_save_card_list(0, files, 15);
 }
 /* the card in `path` as a card file slot 1 reads (legacy mode, a new path) */
 static void use_card_file(const char* path)
@@ -311,7 +281,7 @@ static void test_cards(void)
     free(before);
 
     /* imported once: a save deleted natively stays deleted when the card is read again */
-    CHECK(erase("bu00:BASLUS-01040VAG2") == 1);
+    CHECK(pc_save_file_remove("bu00:BASLUS-01040VAG2") == 1);
     snprintf(file, sizeof file, "%s/BASLUS-01040VAG2.rsav", slot1);
     CHECK(!exists(file));
     use_native(saves, card_a);
@@ -326,8 +296,8 @@ static void test_cards(void)
         write_card_file("BASLUS-01040VAGA", d, SAVE_BYTES);
         snprintf(file, sizeof file, "%s/BASLUS-01040VAGA.rsav", slot1);
         CHECK(exists(file));
-        CHECK(erase("bu00:BASLUS-01040VAG1") == 1);
-        CHECK(pc_psx_rename("bu00:BASLUS-01040VAGA", "bu00:BASLUS-01040VAG1") == 1);
+        CHECK(pc_save_file_remove("bu00:BASLUS-01040VAG1") == 1);
+        CHECK(pc_save_file_rename("bu00:BASLUS-01040VAGA", "bu00:BASLUS-01040VAG1") == 1);
         CHECK(!exists(file));
         use_native(saves, NULL); /* taken on again from the folder */
         back = read_card_file("BASLUS-01040VAG1", &size);
@@ -349,12 +319,12 @@ static void test_cards(void)
     }
     use_native(saves, NULL);
     CHECK(count_files() == 1 && exists(file));
-    CHECK(erase("bu00:BASLUS-01040VAG1") == 1); /* a sync does not touch what it did not load */
+    CHECK(pc_save_file_remove("bu00:BASLUS-01040VAG1") == 1); /* a sync does not touch what it did not load */
     CHECK(exists(file));
 
     /* slot 2 is inserted only once its folder exists */
-    card_check(1);
-    CHECK(last_spec == 0x0100); /* EvTimeout: no card */
+    CHECK(!pc_save_card_probe(1));
+    CHECK(pc_save_card_get_status(1) == PC_SAVE_CARD_ABSENT);
 
     /* card B -> native -> card: the whole image */
     {

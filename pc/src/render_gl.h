@@ -6,7 +6,7 @@
 #include "render.h"
 
 typedef struct {
-    int scale; /* the target's internal resolution multiple */
+    int scale_x, scale_y; /* the target's internal resolution multiples */
     int clip[4]; /* drawing area (native VRAM pixels) */
     int ox, oy; /* drawing offset */
     unsigned window; /* texture window */

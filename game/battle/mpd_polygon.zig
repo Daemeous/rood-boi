@@ -1,32 +1,44 @@
-//! A textured polygon record of the room geometry (MPD section 1), as the animated and scrolling textures write it. The record
-//! is read by the renderer from the room's raw geometry section, so it is a view over the file's bytes, not a copy; this file
-//! is the one place that names its fields (any byte not named here is not touched by the port's own code).
-//!
-//!   +0x0F  code byte: (code & 0x3C) == 0x34 is a triangle (0x20 bytes per record), else a quad (0x28 bytes)
-//!   +0x18, +0x1C, +0x13  u of the first, second and third vertex;  +0x19, +0x1D, +0x17  their v
-//!   +0x23  u of the fourth vertex of a quad;  +0x27  its v
-//!   +0x1E  i16 texture id (offsetRoomTextureIds adds a room's base to it)
-pub const Polygon = [*]align(1) u8;
+//! The textured face records in room geometry.
+const psx = @import("common").psx;
 
-pub inline fn at(base: usize, offset: isize) Polygon {
-    return @ptrFromInt(base +% @as(usize, @bitCast(offset)));
+const Uv = extern struct { u: u8, v: u8 };
+
+pub const Polygon = extern struct {
+    prefix: [0xf]u8,
+    code: u8,
+    beforeThirdU: [3]u8,
+    thirdU: u8,
+    beforeThirdV: [3]u8,
+    thirdV: u8,
+    first: Uv,
+    afterFirst: [2]u8,
+    second: Uv,
+    textureId: [2]u8,
+};
+
+const Quad = extern struct {
+    face: Polygon,
+    beforeFourthU: [3]u8,
+    fourthU: u8,
+    beforeFourthV: [3]u8,
+    fourthV: u8,
+};
+
+pub inline fn at(section: *i32, offset: isize) *Polygon {
+    const bytes: [*]u8 = @ptrCast(section);
+    return @ptrCast(psx.at(bytes, offset));
 }
 
-pub inline fn isTriangle(p: Polygon) bool {
-    return (p[0xF] & 0x3C) == 0x34;
-}
-
-/// Writes the vertices' u and v (the fourth only for a quad). `u` and `v` have the animation's per-vertex bases; `du` and `dv` the window's position.
-pub fn setUv(p: Polygon, u: [4]u8, v: [4]u8, du: c_int, dv: c_int) void {
-    p[0x18] = trunc(@as(c_int, u[0]) +% du);
-    p[0x1C] = trunc(@as(c_int, u[1]) +% du);
-    p[0x13] = trunc(@as(c_int, u[2]) +% du);
-    p[0x19] = trunc(@as(c_int, v[0]) +% dv);
-    p[0x1D] = trunc(@as(c_int, v[1]) +% dv);
-    p[0x17] = trunc(@as(c_int, v[2]) +% dv);
-    if (!isTriangle(p)) {
-        p[0x23] = trunc(@as(c_int, u[3]) +% du);
-        p[0x27] = trunc(@as(c_int, v[3]) +% dv);
+/// Writes the animated UVs. Triangles end at the texture ID. Quads add two UV bytes in their fourth vertex.
+pub fn setUv(p: *Polygon, u: [4]u8, v: [4]u8, du: c_int, dv: c_int) void {
+    p.first = .{ .u = trunc(@as(c_int, u[0]) +% du), .v = trunc(@as(c_int, v[0]) +% dv) };
+    p.second = .{ .u = trunc(@as(c_int, u[1]) +% du), .v = trunc(@as(c_int, v[1]) +% dv) };
+    p.thirdU = trunc(@as(c_int, u[2]) +% du);
+    p.thirdV = trunc(@as(c_int, v[2]) +% dv);
+    if ((p.code & 0x3C) != 0x34) {
+        const quad: *Quad = @fieldParentPtr("face", p);
+        quad.fourthU = trunc(@as(c_int, u[3]) +% du);
+        quad.fourthV = trunc(@as(c_int, v[3]) +% dv);
     }
 }
 

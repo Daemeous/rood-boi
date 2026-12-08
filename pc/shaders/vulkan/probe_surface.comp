@@ -33,10 +33,10 @@ layout(binding = 6, rgba16f) uniform writeonly image2D irradiance_out; // rgb, a
 void main() {
     ivec2 g = ivec2(gl_GlobalInvocationID.xy), size = imageSize(position_out);
     if (any(greaterThanEqual(g, size))) return;
-    int scale = u.scale_.x;
+    ivec2 scale = textureSize(depth_tex, 0) / ivec2(1024, 512);
     vec2 display = (vec2(g) + 0.5) / u.gi_scale_.xy;
-    ivec2 q = ivec2((vec2(u.rect.xy) + display) * float(scale));
-    q = ivec2(q.x % (1024 * scale), q.y % (512 * scale));
+    ivec2 q = ivec2((vec2(u.rect.xy) + display) * vec2(scale));
+    q = (q % (ivec2(1024, 512) * scale));
     vec4 nn = texelFetch(normal_tex, q, 0);
     float z = texelFetch(depth_tex, q, 0).r * 65536.0;
     if (nn.a < 0.5 || z < 0.5 || z >= 65535.0) {

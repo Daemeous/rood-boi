@@ -18,7 +18,7 @@ pub fn vs_battle_playWeaponHitSounds(slot: c_int) callconv(.c) c_int {
     var sp20: v.SVECTOR = .{ .vx = 0, .vy = 0, .vz = 0, .pad = 0 };
 
     const base = v.g.vs_battle_actionState().*.?;
-    const temp = &base.queue[@intCast(base.unk0 & 3)];
+    const temp = &base.queue[@intCast(base.queueIndex & 3)];
 
     var i: c_int = 0;
     while (i < @as(c_int, temp.targetCount)) : (i +%= 1) {

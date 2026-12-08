@@ -7,7 +7,7 @@ const mpd_polygon = @import("mpd_polygon.zig");
 /// Advances a scrolling UV window every `delay` ticks and rewrites the quad's texture coordinates in the room geometry.
 pub fn vs_field_scrollRoomTextureCoordinates(arg0: ?*v.vs_field_TextureScrollEffect) callconv(.c) c_int {
     const quad = arg0.?;
-    const base: usize = @intFromPtr(psx.get(v.g.vs_battle_roomData().geometrySection));
+    const base = psx.get(v.g.vs_battle_roomData().geometrySection);
 
     // ++tick is a u8 increment: the stored (wrapped) value is what the comparison sees.
     quad.tick +%= 1;
@@ -40,7 +40,7 @@ pub fn vs_field_scrollRoomTextureCoordinates(arg0: ?*v.vs_field_TextureScrollEff
         quad.currentV = psx.conv(u8, vPos);
 
         // base + geometryOffset: a signed offset.
-        mpd_polygon.setUv(mpd_polygon.at(base, quad.geometryOffset), quad.u, quad.v, uPos, vPos);
+        mpd_polygon.setUv(mpd_polygon.at(base.?, quad.geometryOffset), quad.u, quad.v, uPos, vPos);
     }
     return 1;
 }

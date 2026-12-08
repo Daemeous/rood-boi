@@ -110,11 +110,11 @@ int pc_aa_lost_note_take(char* out, int size)
 
 const char* pc_aa_autodetect(int integrated) { return integrated ? "smaa" : "msaa4+smaa"; }
 
-int pc_aa_ssaa_scale(int view_h, int display_h)
+int pc_aa_ssaa_scale(float factor, int output, int source)
 {
-    if (!(pc_aa_ssaa > 1.0f) || view_h <= 0 || display_h <= 0)
+    if (!(factor > 1.0f) || output <= 0 || source <= 0)
         return 0;
-    int scale = (int)ceilf(pc_aa_ssaa * (float)view_h / (float)display_h - 0.01f);
+    int scale = (int)ceilf(factor * (float)output / (float)source - 0.01f);
     return scale < 1 ? 1 : scale > 8 ? 8 : scale;
 }
 

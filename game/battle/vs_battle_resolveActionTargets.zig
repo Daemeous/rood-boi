@@ -188,7 +188,7 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
     while (i < res.targetCount) : (i +%= 1) {
         c.vs_battle_finalizeActionHit(@ptrCast(psx.at(&res.targets, i)));
     }
-    if (v.g.vs_battle_actionState().*.?.unk0 == 0 and arg3 != 0) {
+    if (v.g.vs_battle_actionState().*.?.queueIndex == 0 and arg3 != 0) {
         src.* = res.*;
     }
     if (arg3 != 0 and attacker != null) {

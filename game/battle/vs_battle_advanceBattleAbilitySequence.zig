@@ -32,13 +32,13 @@ pub fn vs_battle_advanceBattleAbilitySequence() callconv(.c) void {
     var saved: v._hitEntity_t = undefined;
     var position: v.func_8006EBF8_t = undefined;
     v.g.vs_gametime_tickspeed().* = 2;
-    var action = &state().queue[state().unk0 & 3];
+    var action = &state().queue[state().queueIndex & 3];
     if (action.actionIndex >= 0x8D and action.actionIndex < 0xB8) {
         _ = c.vs_content_releaseActorSequence(action.primaryTarget.target.targetActor, 5);
     } else if (action.actionIndex >= 0xB8 and action.actionIndex < 0xE0) {
         _ = c.vs_content_releaseActorSequence(action.primaryTarget.target.targetActor, 4);
     }
-    if (state().unk0 >= 999) {
+    if (state().queueIndex >= 999) {
         c.vs_battle_finishBattleAbilitySequence();
         return;
     }
@@ -46,14 +46,14 @@ pub fn vs_battle_advanceBattleAbilitySequence() callconv(.c) void {
     if (state().battleAbilityInputSuccessful == 1 and stats(action.targets[0].target.targetActor).currentHP != 0) {
         c.vs_battle_aiNotifyActionRelationshipChanges(@ptrCast(action));
         v.g._cameraMode().* = 8;
-        state().unk4 +%= 1;
-        state().unk0 +%= 1;
+        state().chainStep +%= 1;
+        state().queueIndex +%= 1;
         c.vs_battle_resolveActionTargets(psx.at(&v.g.vs_main_settings().mappedChainAbilities, @as(c_int, state().chainAbilitySlot) - 1).*,
-            @ptrCast(&state().queue[state().unk0 & 3]), @ptrCast(&state().unk8), 1);
-        c.func_80093F24(state().unk0);
+            @ptrCast(&state().queue[state().queueIndex & 3]), @ptrCast(&state().selection), 1);
+        c.func_80093F24(state().queueIndex);
         const score = v.g.scoreData();
-        if (score.maxChain < state().unk0) {
-            score.maxChain = psx.conv(u16, state().unk0);
+        if (score.maxChain < state().queueIndex) {
+            score.maxChain = psx.conv(u16, state().queueIndex);
         }
         if (c.vs_battle_getStateFlag(0x82) >= 10) {
             countKill();
@@ -61,43 +61,43 @@ pub fn vs_battle_advanceBattleAbilitySequence() callconv(.c) void {
     } else if (state().battleAbilityInputSuccessful == 2) {
         c.vs_battle_aiNotifyActionRelationshipChanges(@ptrCast(action));
         v.g._cameraMode().* = 8;
-        state().unk4 +%= 1;
-        saved = state().unk8.primaryTarget;
+        state().chainStep +%= 1;
+        saved = state().selection.primaryTarget;
         var found = false;
         var i: c_int = 0;
         // unk4C has 30 entries; the hit count unk4A is not bounded by the C.
-        while (i < state().unk8.targetCount) : (i += 1) { // i < a u16
-            const hit = psx.at(&state().unk8.targets, i);
+        while (i < state().selection.targetCount) : (i += 1) { // i < a u16
+            const hit = psx.at(&state().selection.targets, i);
             if (hit.target.targetActor == 0 and (psx.getBits(hit, "hpEffect") != 0 or psx.getBits(hit, "mpEffect") != 0)) {
-                state().unk8.primaryTarget = hit.*;
+                state().selection.primaryTarget = hit.*;
                 found = true;
             }
         }
         if (!found) {
-            state().unk8.primaryTarget = state().unk8.targets[0];
+            state().selection.primaryTarget = state().selection.targets[0];
         }
-        state().unk8.primaryTarget.target.mp = 0;
-        state().unk8.primaryTarget.target.hp = 0;
+        state().selection.primaryTarget.target.mp = 0;
+        state().selection.primaryTarget.target.hp = 0;
         i = 0;
-        while (i < state().unk8.targetCount) : (i += 1) { // i < a u16
-            const hit = psx.at(&state().unk8.targets, i);
-            if (hit.target.targetActor == state().unk8.primaryTarget.target.targetActor) {
-                state().unk8.primaryTarget.target.hp = psx.conv(i16, @as(c_int, state().unk8.primaryTarget.target.hp) +% hit.target.hp);
-                state().unk8.primaryTarget.target.mp = psx.conv(i16, @as(c_int, state().unk8.primaryTarget.target.mp) +% hit.target.mp);
+        while (i < state().selection.targetCount) : (i += 1) { // i < a u16
+            const hit = psx.at(&state().selection.targets, i);
+            if (hit.target.targetActor == state().selection.primaryTarget.target.targetActor) {
+                state().selection.primaryTarget.target.hp = psx.conv(i16, @as(c_int, state().selection.primaryTarget.target.hp) +% hit.target.hp);
+                state().selection.primaryTarget.target.mp = psx.conv(i16, @as(c_int, state().selection.primaryTarget.target.mp) +% hit.target.mp);
             }
         }
-        state().unk8.targets[0] = saved;
-        state().unk8.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(stats(state().unk8.targets[0].target.targetActor), "unk36"));
-        state().unk8.targetCount = 1;
+        state().selection.targets[0] = saved;
+        state().selection.targets[0].target.targetLimb = psx.conv(i8, psx.getBits(stats(state().selection.targets[0].target.targetActor), "unk36"));
+        state().selection.targetCount = 1;
         _ = c.vs_actors_actorPlacement(saved.target.targetActor, &position);
-        state().unk8.focusPosition.vx = position.location.position.vx;
-        state().unk8.focusPosition.vz = position.location.position.vz;
-        state().unk8.focusPosition.vy = position.location.position.vy;
-        state().unk0 +%= 1;
-        action = &state().queue[state().unk0 & 3];
+        state().selection.focusPosition.vx = position.location.position.vx;
+        state().selection.focusPosition.vz = position.location.position.vz;
+        state().selection.focusPosition.vy = position.location.position.vy;
+        state().queueIndex +%= 1;
+        action = &state().queue[state().queueIndex & 3];
         state().defenseContinued = 1;
         c.vs_battle_resolveActionTargets(psx.at(&v.g.vs_main_settings().mappedDefenseAbilities, @as(c_int, state().chainAbilitySlot) - 1).*,
-            @ptrCast(action), @ptrCast(&state().unk8), 1);
+            @ptrCast(action), @ptrCast(&state().selection), 1);
         countKill();
     } else {
         c.vs_battle_finishBattleAbilitySequence();

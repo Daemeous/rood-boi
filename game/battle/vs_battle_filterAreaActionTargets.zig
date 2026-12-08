@@ -20,7 +20,7 @@ pub fn vs_battle_filterAreaActionTargets() callconv(.c) void {
         c.func_800C06E0();
         c.func_800C0738();
         c.func_800C05B4();
-        if (psx.getBits(psx.at(v.g.actions(), d.unk8.actionIndex), "unk2_0") == 0) {
+        if (psx.getBits(psx.at(v.g.actions(), d.selection.actionIndex), "unk2_0") == 0) {
             c.vs_menu_frameworkReleaseMenuRows();
             c.vs_battle_beginPostActionRecovery(0);
             return;
@@ -29,7 +29,7 @@ pub fn vs_battle_filterAreaActionTargets() callconv(.c) void {
         return;
     }
 
-    const action: c_int = @as(c_int, d.unk8.actionIndex);
+    const action: c_int = @as(c_int, d.selection.actionIndex);
     d.areaOrigin = d.savedAreaCenter;
     c.func_800C0700(@ptrCast(&d.areaShape));
 
@@ -41,7 +41,7 @@ pub fn vs_battle_filterAreaActionTargets() callconv(.c) void {
                 c.vs_main_memcpy(@ptrCast(psx.at(&d.previews, kept)), @ptrCast(psx.at(&d.previews, i)), 24);
                 _ = c.vs_battle_previewActionAgainstLimb(
                     action,
-                    @as(c_int, d.unk8.primaryTarget.target.targetActor),
+                    @as(c_int, d.selection.primaryTarget.target.targetActor),
                     @as(c_int, psx.at(&d.previews, kept).actorId),
                     @as(c_int, psx.conv(i8, psx.at(&d.previews, kept).limb)),
                     &result,
@@ -59,7 +59,7 @@ pub fn vs_battle_filterAreaActionTargets() callconv(.c) void {
             const stats = psx.get(v.g.vs_battle_actors()[slot].?.stats).?;
             _ = c.vs_battle_previewActionAgainstLimb(
                 action,
-                @as(c_int, d.unk8.primaryTarget.target.targetActor),
+                @as(c_int, d.selection.primaryTarget.target.targetActor),
                 @as(c_int, slot),
                 @as(c_int, psx.getBits(stats, "unk36")),
                 &result,

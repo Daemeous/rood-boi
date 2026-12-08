@@ -11,6 +11,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+int pc_screen_owner = 1;
+int pc_screen_owner_fill[3];
+
+/* The setting, with ROOD_SCREEN_OWNER=0 / 1 over it (comparisons of builds: build_compare --new-env). */
+int pc_screen_owner_on(void)
+{
+    static int env = -2;
+    if (env == -2)
+        env = getenv("ROOD_SCREEN_OWNER") && *getenv("ROOD_SCREEN_OWNER") ? atoi(getenv("ROOD_SCREEN_OWNER")) != 0 : -1;
+    return env >= 0 ? env : pc_screen_owner != 0;
+}
+
 enum { MODE_4_3, MODE_16_9, MODE_AUTO, MODE_RATIO };
 int pc_view_mode = MODE_4_3;
 float pc_view_ratio = 16.0f / 9.0f;                 /* MODE_RATIO */
@@ -106,16 +118,6 @@ void pc_view_cover_uv(int width, int height, int narrowing, float uv[2])
 }
 
 int pc_view_square = 1;
-pc_sampling_axis pc_view_dominant_axis(pc_view_sampling sampling)
-{
-    const pc_sampling_axis vertical = { sampling.view_h, sampling.source_h };
-    const pc_sampling_axis horizontal = { sampling.view_w, sampling.source_w };
-    if (sampling.match_width && horizontal.output > 0 && horizontal.source > 0
-        && vertical.output > 0 && vertical.source > 0
-        && (long long)horizontal.output * vertical.source > (long long)vertical.output * horizontal.source)
-        return horizontal;
-    return vertical;
-}
 int pc_view_margin_now(void) { return pc_view_margin(pc_view_n()); }
 void pc_view_world_span_now(int x[2]) { pc_view_world_span(pc_view_n(), x); }
 /* The window area the picture fills (the present header's fill, on the game thread, passes the window's size less the editor's docks). */

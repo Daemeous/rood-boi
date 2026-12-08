@@ -1227,13 +1227,6 @@ int main(int argc, char** argv)
     run_game_on_low_stack();
     return 0;
 }
-/* The display area's size (the picture shows it: the field's 320 x 224; the HUD layer's
- * coordinates, pc/src/hud/hud_draw.cpp). */
-void pc_display_size(int* w, int* h)
-{
-    *w = display_w;
-    *h = display_h;
-}
 /* The stream digest (T4 slice S0, pc/docs/plans/2026-11-12-t4-survey.md): FNV-1a over every word the walk hands to
  * commands(), a record for each native marker draw (list, run, clip, offset) and each draw or display environment set,
  * closed at every vsync into a ring. Two builds that describe each frame the same way give the same digests,

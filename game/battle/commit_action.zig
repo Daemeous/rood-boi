@@ -26,28 +26,28 @@ pub fn commitAction(kind: c_int) callconv(.c) void {
     c.func_800C05B4();
     if (kind != 0) {
         if (pending == 0xFF) {
-            if (state().unk8.primaryTarget.target.targetActor != 0) {
+            if (state().selection.primaryTarget.target.targetActor != 0) {
                 c.vs_menu_frameworkReleaseMenuRows();
-                c.func_800E4C64(@as(c_int, state().unk8.primaryTarget.target.targetActor));
-                state().unk8.actionIndex = 0;
+                c.func_800E4C64(@as(c_int, state().selection.primaryTarget.target.targetActor));
+                state().selection.actionIndex = 0;
                 c.vs_battle_beginPostActionRecovery(0);
                 return;
             }
             // the action index is not bounded by the C
-            if (psx.getBits(psx.at(v.g.actions(), state().unk8.actionIndex), "unk2_0") == 0) {
+            if (psx.getBits(psx.at(v.g.actions(), state().selection.actionIndex), "unk2_0") == 0) {
                 c.vs_menu_frameworkReleaseMenuRows();
-                state().unk8.actionIndex = 0;
+                state().selection.actionIndex = 0;
                 c.vs_battle_beginPostActionRecovery(0);
                 return;
             }
-            state().unk8.actionIndex = 0;
+            state().selection.actionIndex = 0;
             c.vs_battle_returnToBattleActionMenu();
             return;
         }
     }
-    state().unk4 = 1;
-    state().unk0 = 0;
-    if (state().unk8.primaryTarget.target.targetActor == 0) {
+    state().chainStep = 1;
+    state().queueIndex = 0;
+    if (state().selection.primaryTarget.target.targetActor == 0) {
         // ROOD_PC guard: the ability menu state is null until the menu first opens; the PS1 reads address 0.
         var absent_ability: v.D_800F18EC_t = undefined;
         const ability: *align(1) v.D_800F18EC_t = if (psx.Global(?*v.D_800F18EC_t, "D_800F18EC").ptr().*) |p| p else blk: {
@@ -61,7 +61,7 @@ pub fn commitAction(kind: c_int) callconv(.c) void {
         }
         ability.unk2 = 0;
     } else {
-        c.vs_battle_aiDisengageActorById(@as(c_int, state().unk8.primaryTarget.target.targetActor));
+        c.vs_battle_aiDisengageActorById(@as(c_int, state().selection.primaryTarget.target.targetActor));
     }
     c.vs_menu_frameworkReleaseMenuRows();
     if (kind == 0) {
@@ -71,13 +71,13 @@ pub fn commitAction(kind: c_int) callconv(.c) void {
     } else {
         c.vs_battle_setSingleActionTarget();
     }
-    c.vs_battle_resolveActionTargets(@as(c_int, state().unk8.actionIndex), @ptrCast(&state().queue[0]), @ptrCast(&state().unk8), 1);
+    c.vs_battle_resolveActionTargets(@as(c_int, state().selection.actionIndex), @ptrCast(&state().queue[0]), @ptrCast(&state().selection), 1);
 
-    if (state().unk8.primaryTarget.target.targetActor == 0) {
-        const index: c_int = state().unk8.actionIndex;
-        if ((index == 1 or psx.conv(c_uint, index -% 0xB8) < 0x28) and state().unk8.targets[0].unk40 == 0 and
+    if (state().selection.primaryTarget.target.targetActor == 0) {
+        const index: c_int = state().selection.actionIndex;
+        if ((index == 1 or psx.conv(c_uint, index -% 0xB8) < 0x28) and state().selection.targets[0].unk40 == 0 and
             // the target is not bounded by the C
-            psx.at(v.g.vs_battle_actors(), state().unk8.targets[0].target.targetActor).*.?.unk27 != 0x80)
+            psx.at(v.g.vs_battle_actors(), state().selection.targets[0].target.targetActor).*.?.unk27 != 0x80)
         {
             const attacks = &v.g.scoreData().weaponAttacks;
             if (v.g.vs_battle_characterState().*.?.equippedWeaponCategory == 0xA) {
@@ -94,19 +94,19 @@ pub fn commitAction(kind: c_int) callconv(.c) void {
         }
     }
 
-    if (c.vs_battle_actionTargetDistance() >= 0x1C1 and psx.getBits(psx.at(v.g.actions(), state().unk8.actionIndex), "flagsD_4") == 1) {
+    if (c.vs_battle_actionTargetDistance() >= 0x1C1 and psx.getBits(psx.at(v.g.actions(), state().selection.actionIndex), "flagsD_4") == 1) {
         state().cameraZoomState = 0;
     } else {
-        state().cameraZoomState = psx.getBits(psx.at(v.g.actions(), state().unk8.actionIndex), "flagsD_4");
+        state().cameraZoomState = psx.getBits(psx.at(v.g.actions(), state().selection.actionIndex), "flagsD_4");
     }
     state().previousChainButtons = 0;
     state().previousChainInput = 0;
     state().chainAbilitySlot = 0;
     state().defenseContinued = 0;
 
-    if (state().unk8.actionIndex >= 55) {
+    if (state().selection.actionIndex >= 55) {
         psx.Global(u8, "D_8005FFAF").ptr().* = 0;
-        switch (state().unk8.actionIndex) {
+        switch (state().selection.actionIndex) {
             0x4D, 0x60, 0xE0, 0xE1, 0xE2, 0xE3, 0xE8, 0xE9, 0xEA, 0xEB => {
                 const score = v.g.scoreData();
                 if (score.healCount < 0x3E8) {
@@ -120,7 +120,7 @@ pub fn commitAction(kind: c_int) callconv(.c) void {
     v.g._cameraMode().* = 4;
     var i: c_int = 0;
     while (i < 16) : (i += 1) {
-        if (i != state().unk8.primaryTarget.target.targetActor) {
+        if (i != state().selection.primaryTarget.target.targetActor) {
             c.func_8009E5C4(i);
         }
     }

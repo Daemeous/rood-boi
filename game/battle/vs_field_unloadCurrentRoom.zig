@@ -11,17 +11,15 @@ pub fn vs_field_unloadCurrentRoom() callconv(.c) void {
     var i: c_int = 0;
     while (i < 2) : (i += 1) {
         const frame: ?*anyopaque = psx.at(v.g.vs_render_legacyOrderingTables(), v.g.vs_main_frameBuf().*).*;
-        const frame_addr: usize = @intFromPtr(frame);
-        psx.put(&v.g.vs_scratch().unk4, @as(?*anyopaque, @ptrFromInt(frame_addr +% 0x10)));
+        const table: [*]u32 = @ptrCast(@alignCast(frame.?));
+        const slots = table + 4;
+        psx.put(&v.g.vs_scratch().unk4, slots);
 
-        // The scratch slot holds a guest address; it is passed on as the C's pointer value.
-        const slot = psx.get(v.g.vs_scratch().unk4);
-        const slot_addr: usize = @intFromPtr(slot);
-        c.pc_frame_table_clear(@ptrFromInt(slot_addr), 0x800, 1);
+        c.pc_frame_table_clear(slots, 0x800, 1);
         _ = c.func_8007DF40();
-        c._drawScreenTransition(@ptrFromInt(slot_addr));
+        c._drawScreenTransition(slots);
 
-        _ = c.vs_render_presentFieldFrame(@ptrFromInt(slot_addr +% 0x1FFC));
+        _ = c.vs_render_presentFieldFrame(&slots[0x7FF]);
     }
 
     // ROOD_PC: the room change's load begins (pc/src/game/SLUS_010.40/main.c pc_room_load_begin): the two frames above are real

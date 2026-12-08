@@ -85,7 +85,7 @@ typedef struct {
 } draw_push;
 typedef struct {
     int rect[4];
-    float scale;
+    float scale[2];
 } upload_push;
 
 static void make_attachments(vk_attachments* a, const vk_target* t, const vk_image* depth)
@@ -129,11 +129,11 @@ static void destroy_target(vk_target* t)
     vk_image_destroy_later(&t->material);
     vk_image_destroy_later(&t->depth);
 }
-static int make_targets(int scale)
+static int make_targets(int scale_x, int scale_y)
 {
-    vk_hw.scale = scale;
-    vk_hw.width = 1024 * scale;
-    vk_hw.height = 512 * scale;
+    vk_hw.scale_x = scale_x, vk_hw.scale_y = scale_y;
+    vk_hw.width = 1024 * scale_x;
+    vk_hw.height = 512 * scale_y;
     VkImageUsageFlags depth = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
                             | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     if (!make_target(&vk_hw.live) || !make_target(&vk_hw.replay)
@@ -215,9 +215,8 @@ static const vk_target* target_of(unsigned token)
 
 int vk_hw_viewport_scissor(const int* clip)
 {
-    int s = vk_hw.scale;
-    int x0 = clip[0] * s, y0 = clip[1] * s, x1 = (clip[0] + (clip[2] > 0 ? clip[2] : 0)) * s,
-        y1 = (clip[1] + (clip[3] > 0 ? clip[3] : 0)) * s;
+    int x0 = clip[0] * vk_hw.scale_x, y0 = clip[1] * vk_hw.scale_y, x1 = (clip[0] + (clip[2] > 0 ? clip[2] : 0)) * vk_hw.scale_x,
+        y1 = (clip[1] + (clip[3] > 0 ? clip[3] : 0)) * vk_hw.scale_y;
     x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0;
     x1 = x1 > vk_hw.width ? vk_hw.width : x1, y1 = y1 > vk_hw.height ? vk_hw.height : y1;
     if (x1 <= x0 || y1 <= y0)
@@ -326,7 +325,7 @@ int pc_vk_hw_init(int scale, size_t vertex_size)
         vram_storage = (props.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT)
             && features.features.shaderStorageImageExtendedFormats;
     }
-    if (!make_targets(scale)
+    if (!make_targets(scale, scale)
         || !vk_image_create(&vk_hw.vram, VK_VRAM_WIDTH, VK_VRAM_HEIGHT, VK_FORMAT_R16_UINT,
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT
                 | (vram_storage ? VK_IMAGE_USAGE_STORAGE_BIT : 0))
@@ -375,17 +374,21 @@ static void destroy_targets(void)
     vk_image_destroy_later(&vk_hw.room_key);
     vk_image_destroy_later(&vk_hw.room_only);
 }
-/* Rebuilds the targets at `scale`; when that cannot be made (memory) at the next lower one, and so on. Returns the
- * scale made (0: none: the old targets are gone, the caller must not draw). A half-made set is never kept: the
- * attachments always name images of the size they say. */
-int pc_vk_hw_resize(int scale)
+/* If allocation fails, cap both axes one step lower and retry. Only a
+ * complete set of attachments is published. */
+int pc_vk_hw_resize(int* scale_x, int* scale_y)
 {
     destroy_targets();
     vk_end_rendering();
-    for (; scale >= 1; scale--) {
-        if (make_targets(scale))
-            return scale;
-        fprintf(stderr, "[vk] cannot make %dx targets: trying %dx\n", scale, scale - 1);
+    int limit = *scale_x > *scale_y ? *scale_x : *scale_y;
+    for (; limit >= 1; limit--) {
+        if (*scale_x > limit)
+            *scale_x = limit;
+        if (*scale_y > limit)
+            *scale_y = limit;
+        if (make_targets(*scale_x, *scale_y))
+            return limit;
+        fprintf(stderr, "[vk] cannot make %dx%d targets\n", *scale_x, *scale_y);
         destroy_targets();
     }
     memset(&live_attachments, 0, sizeof live_attachments);
@@ -641,9 +644,8 @@ VkImageView vk_hw_blend_view(int ms, int composite)
 
 void vk_hw_copy_blend_background(unsigned fbo, const int* clip)
 {
-    int scale = vk_hw.scale;
-    int x0 = clip[0] * scale, y0 = clip[1] * scale;
-    int x1 = (clip[0] + clip[2]) * scale, y1 = (clip[1] + clip[3]) * scale;
+    int x0 = clip[0] * vk_hw.scale_x, y0 = clip[1] * vk_hw.scale_y;
+    int x1 = (clip[0] + clip[2]) * vk_hw.scale_x, y1 = (clip[1] + clip[3]) * vk_hw.scale_y;
     if (vk_hw_token_samples(fbo) > 1) {
         x1 = x1 < vk_hw.ms_width ? x1 : vk_hw.ms_width;
         y1 = y1 < vk_hw.ms_height ? y1 : vk_hw.ms_height;
@@ -695,11 +697,10 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
     vk_descriptors_image(&d, 5, vk_hw_blend_view(ms, style == PC_BLEND_LINEAR || style == PC_BLEND_MODERN), vk.nearest);
     vk_begin_rendering(a); /* initialising the blend snapshot may close the pass */
     if (occlusion) {
-        int s = vk_hw.scale;
-        push.occlusion_rect[0] = (float)(occlusion_rect[0] * s);
-        push.occlusion_rect[1] = (float)(occlusion_rect[1] * s);
-        push.occlusion_rect[2] = (float)((occlusion_rect[0] + occlusion_rect[2]) * s);
-        push.occlusion_rect[3] = (float)((occlusion_rect[1] + occlusion_rect[3]) * s);
+        push.occlusion_rect[0] = (float)(occlusion_rect[0] * vk_hw.scale_x);
+        push.occlusion_rect[1] = (float)(occlusion_rect[1] * vk_hw.scale_y);
+        push.occlusion_rect[2] = (float)((occlusion_rect[0] + occlusion_rect[2]) * vk_hw.scale_x);
+        push.occlusion_rect[3] = (float)((occlusion_rect[1] + occlusion_rect[3]) * vk_hw.scale_y);
     }
     vkCmdBindVertexBuffers(cmd, 0, 1, &slice.buffer, &slice.offset);
     vkCmdSetDepthTestEnable(cmd, VK_TRUE); /* ALWAYS: depth in draw order, never rejected */
@@ -893,8 +894,7 @@ void pc_vk_hw_text_overlay(const void* vertices, int count, int mode, const floa
 
 static int clear_rect(int x, int y, int w, int h, VkClearRect* rect)
 {
-    int s = vk_hw.scale;
-    int x0 = x * s, y0 = y * s, x1 = (x + w) * s, y1 = (y + h) * s;
+    int x0 = x * vk_hw.scale_x, y0 = y * vk_hw.scale_y, x1 = (x + w) * vk_hw.scale_x, y1 = (y + h) * vk_hw.scale_y;
     x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0;
     x1 = x1 > vk_hw.width ? vk_hw.width : x1, y1 = y1 > vk_hw.height ? vk_hw.height : y1;
     if (x1 <= x0 || y1 <= y0)
@@ -936,7 +936,7 @@ static void upload_rect_to(const vk_attachments* attachments, int x, int y, int 
     vk_descriptors d = { 0 };
     vk_descriptors_image(&d, 0, vk_hw.vram.view, vk.nearest);
     vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, upload_layout);
-    upload_push push = { { x, y, w, h }, (float)vk_hw.scale };
+    upload_push push = { { x, y, w, h }, { (float)vk_hw.scale_x, (float)vk_hw.scale_y } };
     vkCmdPushConstants(cmd, upload_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
     vkCmdDraw(cmd, 4, 1, 0, 0);
     /* The image itself; then mark it unlit (G-buffer cleared, depth kept). */
@@ -992,7 +992,7 @@ void pc_vk_hw_upload_picture(const uint8_t* rgba)
     vk_descriptors d = { 0 };
     vk_descriptors_image(&d, 0, picture_image.view, vk.nearest);
     vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, upload_layout);
-    upload_push push = { { 0, 0, 1024, 512 }, (float)vk_hw.scale };
+    upload_push push = { { 0, 0, 1024, 512 }, { (float)vk_hw.scale_x, (float)vk_hw.scale_y } };
     vkCmdPushConstants(cmd, upload_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
     vkCmdDraw(cmd, 4, 1, 0, 0);
     VkClearAttachment clears[4];
@@ -1121,21 +1121,20 @@ void pc_vk_hw_keep_recorded_colour(struct pc_vk_recorded_colour* page, int sx, i
 void pc_vk_hw_observed_colour(const struct pc_vk_recorded_colour* page, int capture,
     int sx, int sy, int dx, int dy, int w, int h)
 {
-    const int scale = vk_hw.scale;
+    const int scale_x = vk_hw.scale_x, scale_y = vk_hw.scale_y;
     vk_end_rendering();
     vk_barrier();
     copy_image(&page->image, capture ? &vk_hw.copy : &vk_hw.replay.color,
-        sx * scale, sy * scale, dx * scale, dy * scale, w * scale, h * scale);
+        sx * scale_x, sy * scale_y, dx * scale_x, dy * scale_y, w * scale_x, h * scale_y);
     vk_barrier();
 }
 
 void pc_vk_hw_copy(int sx, int sy, int dx, int dy, int w, int h)
 {
-    int s = vk_hw.scale;
     vk_end_rendering();
-    copy_image(&vk_hw.live.color, &vk_hw.copy, sx * s, sy * s, 0, 0, w * s, h * s);
+    copy_image(&vk_hw.live.color, &vk_hw.copy, sx * vk_hw.scale_x, sy * vk_hw.scale_y, 0, 0, w * vk_hw.scale_x, h * vk_hw.scale_y);
     vk_barrier();
-    copy_image(&vk_hw.copy, &vk_hw.live.color, 0, 0, dx * s, dy * s, w * s, h * s);
+    copy_image(&vk_hw.copy, &vk_hw.live.color, 0, 0, dx * vk_hw.scale_x, dy * vk_hw.scale_y, w * vk_hw.scale_x, h * vk_hw.scale_y);
     vk_barrier();
 }
 static int clamp_rect(int* x0, int* y0, int* x1, int* y1)
@@ -1286,10 +1285,9 @@ int pc_vk_hw_sync_read(int replay, int x0, int y0, int x1, int y1, unsigned char
         && !vk_image_create(&sync_image, 1024, 512, VK_TARGET_FORMAT,
             VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
         return 0;
-    int s = vk_hw.scale;
     vk_end_rendering();
     VkImageBlit blit = { .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-        .srcOffsets = { { x0 * s, y0 * s, 0 }, { x1 * s, y1 * s, 1 } },
+        .srcOffsets = { { x0 * vk_hw.scale_x, y0 * vk_hw.scale_y, 0 }, { x1 * vk_hw.scale_x, y1 * vk_hw.scale_y, 1 } },
         .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
         .dstOffsets = { { x0, y0, 0 }, { x1, y1, 1 } } };
     vkCmdBlitImage(vk_cmd(), (replay ? &vk_hw.replay : &vk_hw.live)->color.image, VK_IMAGE_LAYOUT_GENERAL,
@@ -1304,13 +1302,12 @@ void pc_vk_hw_scratch(int restore, int x0, int y0, int x1, int y1)
     x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > 1024 ? 1024 : x1, y1 = y1 > 512 ? 512 : y1;
     if (x1 <= x0 || y1 <= y0)
         return;
-    int s = vk_hw.scale;
     vk_end_rendering();
     vk_barrier(); /* the target's drawing so far */
     if (restore)
-        copy_image(&vk_hw.scratch, &vk_hw.live.color, x0 * s, y0 * s, x0 * s, y0 * s, (x1 - x0) * s, (y1 - y0) * s);
+        copy_image(&vk_hw.scratch, &vk_hw.live.color, x0 * vk_hw.scale_x, y0 * vk_hw.scale_y, x0 * vk_hw.scale_x, y0 * vk_hw.scale_y, (x1 - x0) * vk_hw.scale_x, (y1 - y0) * vk_hw.scale_y);
     else
-        copy_image(&vk_hw.live.color, &vk_hw.scratch, x0 * s, y0 * s, x0 * s, y0 * s, (x1 - x0) * s, (y1 - y0) * s);
+        copy_image(&vk_hw.live.color, &vk_hw.scratch, x0 * vk_hw.scale_x, y0 * vk_hw.scale_y, x0 * vk_hw.scale_x, y0 * vk_hw.scale_y, (x1 - x0) * vk_hw.scale_x, (y1 - y0) * vk_hw.scale_y);
     vk_barrier();
 }
 /* The render-target capture: the live (replay: the replay) target's colour over native rectangle x0..x1, y0..y1 kept
@@ -1322,11 +1319,10 @@ int pc_vk_hw_capture(int replay, int x0, int y0, int x1, int y1)
     x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > 1024 ? 1024 : x1, y1 = y1 > 512 ? 512 : y1;
     if (x1 <= x0 || y1 <= y0)
         return 1;
-    int s = vk_hw.scale;
     vk_end_rendering();
     vk_barrier(); /* the target's drawing so far */
-    copy_image(&target_of(replay ? VK_TOKEN_REPLAY : VK_TOKEN_LIVE)->color, &vk_hw.copy, x0 * s, y0 * s, x0 * s, y0 * s,
-        (x1 - x0) * s, (y1 - y0) * s);
+    copy_image(&target_of(replay ? VK_TOKEN_REPLAY : VK_TOKEN_LIVE)->color, &vk_hw.copy, x0 * vk_hw.scale_x, y0 * vk_hw.scale_y, x0 * vk_hw.scale_x, y0 * vk_hw.scale_y,
+        (x1 - x0) * vk_hw.scale_x, (y1 - y0) * vk_hw.scale_y);
     vk_barrier(); /* before the draws that sample it */
     return 1;
 }
@@ -1371,7 +1367,7 @@ static int vram_from_colour(const vk_image* source, int x0, int y0, int x1, int 
     vk_descriptors_image(&d, 0, source->view, vk.nearest);
     vk_descriptors_storage_image(&d, 1, vk_hw.vram.view);
     vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_COMPUTE, vram_copy_layout);
-    int push[8] = { x0, y0, x1 - x0, y1 - y0, vk_hw.scale };
+    int push[8] = { x0, y0, x1 - x0, y1 - y0, vk_hw.scale_x, vk_hw.scale_y };
     vkCmdPushConstants(cmd, vram_copy_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof push, push);
     vkCmdDispatch(cmd, (uint32_t)(x1 - x0 + 7) / 8, (uint32_t)(y1 - y0 + 7) / 8, 1);
     vk_barrier(); /* before the draws that sample it */

@@ -2792,17 +2792,15 @@ static void handle_method(int fd, const char* request)
             if (used < (int)sizeof result - 64)
                 used += snprintf(result + used - 1, sizeof result - used + 1, ",\"menu_studio\":%d}", pc_hw_menu_studio) - 1;
         }
-        /* A screen that owns the display (screen_owner.h): the setting, and how many tables completed / sides were cleared. */
+        /* Fullscreen artwork's declared matte. */
         extern int pc_screen_owner __attribute__((weak)), pc_screen_owner_fill[3] __attribute__((weak));
-        extern long pc_screen_owner_completed __attribute__((weak)), pc_screen_owner_cleared __attribute__((weak));
         if (&pc_screen_owner) {
             if (params && bool_value(member(params, "screen_owner"), &flag))
                 pc_screen_owner = flag;
             if (used < (int)sizeof result - 160)
                 used += snprintf(result + used - 1, sizeof result - used + 1,
-                            ",\"screen_owner\":%d,\"screen_owner_fill\":[%d,%d,%d],\"screen_owner_completed\":%ld,\"screen_owner_cleared\":%ld}",
-                            pc_screen_owner, pc_screen_owner_fill[0], pc_screen_owner_fill[1], pc_screen_owner_fill[2],
-                            pc_screen_owner_completed, pc_screen_owner_cleared) - 1;
+                            ",\"screen_owner\":%d,\"screen_owner_fill\":[%d,%d,%d]}",
+                            pc_screen_owner, pc_screen_owner_fill[0], pc_screen_owner_fill[1], pc_screen_owner_fill[2]) - 1;
         }
         /* The studio light's rig (ui/menu_light.h): read, set fields, "reset", "save"; only when asked. */
         extern int pc_ui_menu_light_rpc(const char*, char*, int) __attribute__((weak));
@@ -2850,13 +2848,14 @@ static void handle_method(int fd, const char* request)
                         &pc_gim_text ? pc_gim_text : 0, &pc_gim_text_size ? (double)pc_gim_text_size : 0.0, &pc_gim_text_gradient ? (double)pc_gim_text_gradient : 0.0,
                         &pc_gim_text_glow ? (double)pc_gim_text_glow : 0.0, &pc_gim_text_caps ? (double)pc_gim_text_caps : 0.0)
                 - 1;
-        extern int pc_hw_scale_setting __attribute__((weak));
+        extern int pc_hw_scale_setting __attribute__((weak)), pc_hw_scale_x __attribute__((weak));
         if (pc_aa_string && used < (int)sizeof result - 200)
             used += snprintf(result + used - 1, sizeof result - used + 1,
                         ",\"aa\":\"%s\",\"aa_downsample\":\"%s\",\"aa_geometry_edges\":%d,\"msaa_active\":%d,\"msaa_max\":%d,"
-                        "\"scale_setting\":%d}",
+                        "\"scale_setting\":%d,\"scale_x\":%d}",
                         pc_aa_string(), pc_aa_downsample_names[pc_aa_downsample], pc_aa_geometry_edges,
-                        pc_aa_msaa_active ? pc_aa_msaa_active() : 0, pc_aa_msaa_max ? pc_aa_msaa_max() : 0, &pc_hw_scale_setting ? pc_hw_scale_setting : 0)
+                        pc_aa_msaa_active ? pc_aa_msaa_active() : 0, pc_aa_msaa_max ? pc_aa_msaa_max() : 0, &pc_hw_scale_setting ? pc_hw_scale_setting : 0,
+                        &pc_hw_scale_x ? pc_hw_scale_x : 0)
                 - 1;
         for (int k = 0; k < editor_count && used < (int)sizeof result - 64; k++)
             used += editor_keys[k].flag

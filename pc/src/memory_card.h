@@ -21,3 +21,8 @@ int pc_save_file_read(const char* path, void* buffer, int bytes);
 int pc_save_file_write(const char* path, void* buffer, int bytes);
 int pc_save_file_remove(const char* path);
 int pc_save_file_rename(const char* from, const char* to);
+
+/* Keep a file open across transfers. A positive block count creates a file. */
+int pc_save_file_open(const char* path, int writing, int blocks);
+int pc_save_file_transfer(int fd, void* buffer, int bytes, int writing);
+int pc_save_file_close(int fd);

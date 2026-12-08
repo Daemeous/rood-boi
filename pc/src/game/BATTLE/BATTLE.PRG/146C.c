@@ -115,9 +115,9 @@ typedef struct {
 } D_800F19CC_t5;
 
 typedef struct {
-    u_int unk0;
-    u_int unk4;
-    vs_battle_ActionRequest unk8;
+    u_int queueIndex;
+    u_int chainStep;
+    vs_battle_ActionRequest selection;
     vs_battle_ActionRequest queue[4];
     int isPlayerAction;
     int sourceActorId;

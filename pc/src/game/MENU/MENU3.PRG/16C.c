@@ -1542,7 +1542,7 @@ int vs_menu3_exec(u_char* state)
 
     if (_statusCommandAnimationStep != 0) {
 #ifdef ROOD_PC
-        int pcSlideFirst = pc_frame_count(); /* the strip slides in from the screen's left edge while `row` is not 0 (PC_ANCHOR_SLIDE) */
+        int pcSlideFirst = pc_frame_count(); /* the strip slides in from the screen's left edge while `row` is not 0 */
         /* PC_CLASSIC (classic_hook.h): the STATUS strip, from its slide and its state. */
         pc_classic_items_status_button pcStatus = { row, _statusCommandState };
         PC_CLASSIC_EDGE(PC_CLASSIC_SITE_ITEMS_STATUS_BUTTON, &pcStatus, 0, 0, PC_MENU_EDGE_LEFT, {
@@ -1554,7 +1554,7 @@ int vs_menu3_exec(u_char* state)
 #ifdef ROOD_PC
         });
         if (row != 0)
-            pc_frame_anchor(pcSlideFirst, pc_frame_count(), PC_ANCHOR_SLIDE);
+            pc_frame_view_layer(pcSlideFirst, PC_LAYER_SLIDING_MENU);
 #endif
     }
 

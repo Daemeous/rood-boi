@@ -42,6 +42,6 @@ pub fn vs_render_blendGlyphIntoPixels(destination_arg: [*c]u16, glyph: c_uint, s
             }
         }
         row += 1;
-        destination = @ptrFromInt(@intFromPtr(destination) +% @as(usize, @bitCast(@as(isize, stride) * 2)));
+        destination = psx.at(destination, stride);
     }
 }

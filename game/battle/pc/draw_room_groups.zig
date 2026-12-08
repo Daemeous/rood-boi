@@ -31,7 +31,7 @@ const SceneRoomData = *const fn () callconv(.c) ?*const anyopaque;
 pub fn drawRoomGroups(data: [*]u8, mode: c_uint) callconv(.c) void {
     const scratch = common.scratch.get();
     var packet: [*]c_uint = @ptrCast(@alignCast(scratch.unk0.?));
-    const limit: [*]c_uint = @ptrFromInt(@intFromPtr(packet) +% 0x10000);
+    const limit: [*]c_uint = packet + 0x10000 / @sizeOf(c_uint);
     const first = packet;
     const ot: [*]c_uint = @ptrCast(@alignCast(scratch.unk4.?));
     const count: c_uint = @as(*align(1) const c_uint, @ptrCast(data)).*;

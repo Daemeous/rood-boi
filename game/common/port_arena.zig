@@ -16,7 +16,6 @@
 //! decoded format owns a root slot: `put` frees what the root held and allocates the new record, `clear` frees it,
 //! so an aborted load that never reaches its release cannot leak. Allocation failure (arena full) returns null and the
 //! decoder fails the way the game's own allocation failures do. `high` is the most the arena has held, for tuning.
-const std = @import("std");
 const psx = @import("psx.zig");
 
 /// One root slot per decoded format.
@@ -38,24 +37,34 @@ const Header = extern struct {
 };
 const header_size = (@sizeOf(Header) + unit - 1) & ~@as(u32, unit - 1);
 
-/// Where the arena is and how big (psx_types.h ROOD_PORT_BASE and ROOD_PORT_SIZE, defined once, in boot_runtime.c).
-inline fn base() usize {
-    return psx.Global(usize, "rood_port_base").ptr().*;
+const FreeBlock = extern struct { next: u32 };
+const Unit = extern union {
+    bytes: [unit]u8,
+    free: FreeBlock,
+};
+
+const Arena = extern struct {
+    header: Header,
+    alignmentPadding: [header_size - @sizeOf(Header)]u8,
+    units: [0]Unit,
+
+    fn block(self: *Arena, offset: u32) *Unit {
+        const units: [*]Unit = @ptrCast(&self.units);
+        return &units[(offset - header_size) / unit];
+    }
+};
+
+/// The native runtime exposes a pointer-sized constant for the mapped arena.
+inline fn arena() *Arena {
+    return psx.Global(*Arena, "rood_port_base").ptr().*;
 }
+
 inline fn capacity() u32 {
     return psx.Global(c_uint, "rood_port_size").ptr().*;
 }
 
-inline fn header() *Header {
-    return @ptrFromInt(base());
-}
-
-inline fn at(offset: u32) [*]u8 {
-    return @ptrFromInt(base() + offset);
-}
-
 fn init() *Header {
-    const h = header();
+    const h = &arena().header;
     if (h.top < header_size) h.top = header_size; // the arena starts zeroed
     return h;
 }
@@ -66,47 +75,46 @@ fn classOf(size: usize) ?usize {
     return units - 1;
 }
 
-/// A zeroed block of `size` bytes, 16-byte aligned; null when the arena is full or `size` exceeds `max_object`.
-pub fn allocBytes(size: usize) ?[*]u8 {
+/// Byte offset of a zeroed block of `size` bytes, aligned to one unit.
+fn allocBlock(size: usize) ?u32 {
     const class = classOf(size) orelse return null;
     const h = init();
     const bytes = (class + 1) * unit;
     var offset = h.free[class];
     if (offset != 0) {
-        h.free[class] = std.mem.readInt(u32, at(offset)[0..4], .little);
+        h.free[class] = arena().block(offset).free.next;
     } else {
         if (h.top + bytes > capacity()) return null;
         offset = h.top;
         h.top += @intCast(bytes);
         if (h.top > h.high) h.high = h.top;
     }
-    const p = at(offset);
-    @memset(p[0..bytes], 0);
-    return p;
+    const storage: [*]u8 = @ptrCast(arena().block(offset));
+    @memset(storage[0..bytes], 0);
+    return offset;
 }
 
-fn freeBytes(p: [*]u8, size: usize) void {
+fn freeBlock(offset: u32, size: usize) void {
     const class = classOf(size).?;
-    const h = header();
-    const offset: u32 = @intCast(@intFromPtr(p) - base());
-    std.mem.writeInt(u32, p[0..4], h.free[class], .little);
-    h.free[class] = offset;
+    const storage = arena();
+    storage.block(offset).free.next = storage.header.free[class];
+    storage.header.free[class] = offset;
 }
 
 /// The record `root` holds, or null.
 pub fn get(comptime T: type, root: Root) ?*T {
-    const offset = header().roots[@intFromEnum(root)];
+    const offset = arena().header.roots[@intFromEnum(root)];
     if (offset == 0) return null;
-    return @ptrCast(@alignCast(at(offset)));
+    return @ptrCast(@alignCast(arena().block(offset)));
 }
 
 /// Frees what `root` held, then allocates a zeroed T as its record. Null when the arena is full (the root is then empty).
 pub fn put(comptime T: type, root: Root) ?*T {
     comptime if (@sizeOf(T) > max_object) @compileError("port arena: object larger than max_object");
     clear(T, root);
-    const p = allocBytes(@sizeOf(T)) orelse return null;
-    header().roots[@intFromEnum(root)] = @intCast(@intFromPtr(p) - base());
-    return @ptrCast(@alignCast(p));
+    const offset = allocBlock(@sizeOf(T)) orelse return null;
+    arena().header.roots[@intFromEnum(root)] = offset;
+    return @ptrCast(@alignCast(arena().block(offset)));
 }
 
 /// Frees `root`'s record (of type T).
@@ -114,6 +122,6 @@ pub fn clear(comptime T: type, root: Root) void {
     const h = init();
     const offset = h.roots[@intFromEnum(root)];
     if (offset == 0) return;
-    freeBytes(at(offset), @sizeOf(T));
+    freeBlock(offset, @sizeOf(T));
     h.roots[@intFromEnum(root)] = 0;
 }

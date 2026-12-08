@@ -88,7 +88,7 @@ void main() {
             uint v = ((uint(q.y) & ~my) | ((((win >> 15) & 31u) * 8u) & my)) & 255u;
             uint shift = depth == 0u ? 2u : 1u;
             ivec2 at = ivec2(int((tpage & 15u) * 64u + (u >> shift)), int(((tpage >> 4) & 1u) * 256u + v));
-            int scale = textureSize(capture, 0).x / 1024;
+            ivec2 scale = textureSize(capture, 0) / ivec2(1024, 512);
             uvec4 cap = uvec4(round(texelFetch(capture, at * scale + scale / 2, 0) * 255.0));
             uint half_word = (cap.r >> 3) | ((cap.g >> 3) << 5) | ((cap.b >> 3) << 10) | (cap.a >= 128u ? 0x8000u : 0u);
             uint index = depth == 0u ? (half_word >> (4u * (u & 3u))) & 15u : (half_word >> (8u * (u & 1u))) & 255u;
@@ -98,7 +98,7 @@ void main() {
             // WINDOW_CAPTURE: a screen copy (15-bit texels of a frame buffer): the texels' own pixels of the captured target,
             // not the PS1-resolution copy of VRAM (a point sample of the target at each PS1 pixel: smooth text turned into
             // blocks). The captured picture is 8 bits a channel; the PS1's texel is 5 and black is transparent.
-            float scale = float(textureSize(capture, 0).x) / 1024.0;
+            vec2 scale = vec2(textureSize(capture, 0)) / vec2(1024.0, 512.0);
             vec2 at = (vec2(float((tpage & 15u) * 64u), float(((tpage >> 4) & 1u) * 256u)) + v_uv) * scale;
             vec2 lo = (vec2(float((tpage & 15u) * 64u), float(((tpage >> 4) & 1u) * 256u)) + vec2(v_bounds.xy)) * scale;
             vec2 hi = (vec2(float((tpage & 15u) * 64u), float(((tpage >> 4) & 1u) * 256u)) + vec2(max(v_bounds.zw, v_bounds.xy + 1u))) * scale;

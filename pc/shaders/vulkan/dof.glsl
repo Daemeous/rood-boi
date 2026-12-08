@@ -294,7 +294,7 @@ vec4 dof_composite(sampler2D lit, sampler2D far_layer, sampler2D near_layer, vec
 vec4 dof_probe(sampler2D depth)
 {
     ivec4 rect = ivec4(DP(7));
-    int scale = int(DP(6).w);
+    ivec2 scale = textureSize(depth, 0) / ivec2(1024, 512);
     vec2 size = vec2(rect.zw * scale);
     vec2 radius = DP(6).z * vec2(float(rect.w) / float(max(rect.z, 1)), 1.0);
     float sum = 0.0, n = 0.0;
@@ -302,7 +302,7 @@ vec4 dof_probe(sampler2D depth)
         for (int i = -2; i <= 2; i++) {
             vec2 u = DP(6).xy + vec2(i, j) * 0.5 * radius;
             ivec2 q = clamp(ivec2(floor(u * size)), ivec2(0), ivec2(size) - 1);
-            q = ivec2((rect.x * scale + q.x) % (1024 * scale), (rect.y * scale + q.y) % (512 * scale));
+            q = (rect.xy * scale + q) % (ivec2(1024, 512) * scale);
             float d = texelFetch(depth, q, 0).r;
             if (d * 65536.0 >= 0.5 && d < 1.0) {
                 sum += log2(d * 65536.0);

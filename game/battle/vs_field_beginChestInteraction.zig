@@ -27,6 +27,6 @@ pub fn vs_field_beginChestInteraction(arg0: ?*v._mpdRoomSectionA, arg1: c_int) c
     sp10[2] = psx.conv(c_short, (@as(c_int, section.trigger.tileZ) << 7) +% 0x40);
     c.func_8009E070(0, @ptrCast(&sp10), 1);
 
-    v.g.vs_battle_actionState().*.?.unk4 = 0;
-    v.g.vs_battle_actionState().*.?.unk8.actionIndex = 0;
+    v.g.vs_battle_actionState().*.?.chainStep = 0;
+    v.g.vs_battle_actionState().*.?.selection.actionIndex = 0;
 }

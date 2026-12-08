@@ -20,10 +20,9 @@ pub fn vs_battle_initTargetSelectionRow(arg0: c_int, arg1: c_int, arg2: c_int) c
 
     if (arg1 == 2) {
         item.unk4 = 320;
-        // The limb name's address plus one byte (a null entry gives 1).
-        const limb = v.g.vs_battle_limbNames()[src.unk8];
-        const addr: usize = if (limb) |p| @intFromPtr(p) else 0;
-        item.limbName = @ptrFromInt(addr +% 1);
+        // Skip the limb name's first byte.
+        const limb: [*c]u8 = @ptrCast(v.g.vs_battle_limbNames()[src.unk8]);
+        item.limbName = @ptrCast(limb + 1);
     } else {
         item.unk4 = -72;
         item.limbName = v.g.vs_battle_limbNames()[src.unk8];

@@ -20,6 +20,6 @@ pub fn vs_field_beginTrapInteraction(section: ?*v._mpdRoomSectionA, source: ?*v.
     if (v.g.vs_main_settings().information != 0) {
         c.vs_battle_displaySceneMessage(0xB, @as(c_int, section.?.trigger.unk6) +% 6, 1);
     }
-    v.g.vs_battle_actionState().*.?.unk4 = 0;
-    v.g.vs_battle_actionState().*.?.unk8.actionIndex = 0;
+    v.g.vs_battle_actionState().*.?.chainStep = 0;
+    v.g.vs_battle_actionState().*.?.selection.actionIndex = 0;
 }

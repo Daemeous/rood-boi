@@ -14,11 +14,9 @@ pub fn copyUiShieldStats(target: ?*v.vs_main_inventoryShield, source: ?*v.vs_bat
     src.base.currentDp = src.currentDp;
     src.base.currentPp = src.currentPp;
 
-    // &target->base: the address alone, so a null target gives offsetof(base) as the C does.
-    const armor: [*c]c.vs_main_inventoryArmor = if (target) |t|
-        psx.cptr(c.vs_main_inventoryArmor, &t.base)
-    else
-        @ptrFromInt(@offsetOf(v.vs_main_inventoryShield, "base"));
+    // A populated source has a destination inventory slot.
+    const shield = target.?;
+    const armor = psx.cptr(c.vs_main_inventoryArmor, &shield.base);
     const equipment: ?*c.vs_battle_uiEquipment = @ptrCast(&src.base);
     c.vs_battle_copyUiEquipmentStats(armor, equipment);
 
@@ -26,8 +24,7 @@ pub fn copyUiShieldStats(target: ?*v.vs_main_inventoryShield, source: ?*v.vs_bat
     while (i < 3) : (i += 1) {
         if (src.gems[i].id != 0) {
             // target->gems[i] - 1 is C int arithmetic: index -1 is possible and is not checked.
-            const t = target.?;
-            const idx: c_int = @as(c_int, t.gems[i]) - 1;
+            const idx: c_int = @as(c_int, shield.gems[i]) - 1;
             c.vs_battle_copyUiGemStats(
                 psx.cptr(c.vs_main_inventoryGem, psx.at(&v.g.vs_main_inventory().gems, idx)),
                 @ptrCast(&src.gems[i]),

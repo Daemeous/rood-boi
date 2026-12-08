@@ -22,13 +22,12 @@ pub fn vs_field_releaseRoomEffects() callconv(.c) c_int {
     }
 
     if (v.g.vs_field_roomEffectSoundId().* != -1) {
-        const section14: usize = @intFromPtr(psx.get(v.g.vs_battle_roomData().section14));
-        if (section14 != 0) {
+        if (psx.get(v.g.vs_battle_roomData().section14)) |section14| {
             // Called through the C's pointer type taken as an unaligned
             // pointer: the guest address is passed as the C gives it.
             const Transfer = *const fn (c_int, ?*anyopaque, c_int) callconv(.c) void;
             const transfer: Transfer = @ptrCast(&c.vs_audio_stopBankSfx);
-            transfer(0x200, @ptrFromInt(section14), @as(c_int, v.g.vs_field_roomEffectSoundId().*));
+            transfer(0x200, section14, @as(c_int, v.g.vs_field_roomEffectSoundId().*));
             v.g.vs_field_roomEffectSoundId().* = -1;
         }
     }

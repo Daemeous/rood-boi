@@ -27,11 +27,8 @@ pub fn func_800C1DC4(arg0: ?*target_row.Row) callconv(.c) void {
     var color: c_int = undefined;
     var pcRowFirst: ?*anyopaque = undefined;
 
-    // vs_scratch.unk8 is a void*: the subtraction below is in bytes, as GNU C does.
-    const scratchUnk8: usize = @intFromPtr(psx.get(v.g.vs_scratch().unk8).?);
-    const nOff: c_int = @as(c_int, selected) *% 4 -% 8;
-    const nextPrim: usize = scratchUnk8 -% @as(usize, @bitCast(@as(isize, nOff)));
-    const np: [*]align(1) c_uint = @ptrFromInt(nextPrim);
+    const table: [*]align(1) c_uint = @ptrCast(psx.get(v.g.vs_scratch().unk8).?);
+    const np: [*]align(1) c_uint = @ptrCast(psx.at(table, 2 -% @as(c_int, selected)));
 
     if (selected != 0) gradient = 8;
     color0 = 8 -% gradient;
@@ -65,7 +62,7 @@ pub fn func_800C1DC4(arg0: ?*target_row.Row) callconv(.c) void {
     pcRow.selected = @as(c_int, selected);
     pcRow.fade = @as(c_int, row.unk2);
     pcRow.bank = @as(c_int, row.unk7);
-    pcRow.slot = @truncate(@as(isize, @bitCast(nextPrim -% @intFromPtr(psx.get(v.g.vs_scratch().unk4).?))));
+    pcRow.slot = @truncate(@as(isize, @bitCast(@intFromPtr(np) -% @intFromPtr(psx.get(v.g.vs_scratch().unk4).?))));
     pcRowFirst = v.g.vs_scratch().unk0;
 
     c.vs_battle_renderTextRawColor(row.limbName, textXy, color, @ptrCast(np));

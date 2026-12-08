@@ -458,7 +458,7 @@ static void _renderMenuCommand(void)
         PC_CLASSIC(PC_CLASSIC_SITE_MENU_COMMAND, &pcCommand, 0, 0, {
 #endif
     if (action != 0) {
-        PC_MENU_EDGE(pc_menu_edges_held() ? PC_MENU_EDGE_RIGHT : PC_MENU_EDGE_GAME, /* (the title ends 8 pixels from the screen's right edge) */
+        PC_MENU_VIEW_EDGE(pc_menu_edges_held() ? PC_MENU_EDGE_RIGHT : PC_MENU_EDGE_GAME, /* (the title ends 8 pixels from the screen's right edge) */
             vs_battle_spriteItem(NULL, (1 << 8) | 128,
                 (312 - (menuActionRenderPostitions[action] & 0xFF)) | ((actionYPos - 4) << 16),
                 menuActionRenderPostitions[action],
@@ -538,7 +538,7 @@ int vs_mainMenu_renderCursor(u_int animStep, int xy)
         clut = vs_getUV0Clut(32, 48, 928, 223);
     }
 
-    PC_MENU_EDGE(pc_menu_cursor_edge((short)xy, xy >> 16),
+    PC_MENU_VIEW_EDGE(pc_menu_cursor_edge((short)xy, xy >> 16),
         vs_battle_spriteItem(NULL, vs_battle_cursorBrightnessAnimation[cursorAnimStep], xy,
             vs_getWH(16, 16), VS_SPRITE_PAGE, clut));
     vs_mainMenu_cursorColor = 0;
@@ -714,10 +714,10 @@ static void _renderAbilityCost(void)
         int x0;
         int x1 = -vs_battle_rowAnimationSteps[animState];
 #ifdef ROOD_PC
-        int pcSlideFirst = pc_frame_count(); /* the cost element slides in from the left while x1 is not 0 (PC_ANCHOR_SLIDE) */
+        int pcSlideFirst = pc_frame_count(); /* the cost element slides in from the left while x1 is not 0 */
 #endif
 
-        PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the cost strip, RISK, holds the left edge: its text stays at the bar's end) */
+        PC_MENU_VIEW_EDGE(PC_MENU_EDGE_LEFT, { /* (the cost strip, RISK, holds the left edge: its text stays at the bar's end) */
             for (i = 0; i < 2; ++i) {
                 vs_battle_renderTextRawColor(_textHeaders[i].text,
                     ((x1 + _textHeaders[i].x) & 0xFFFF) | (160 << 16),
@@ -735,7 +735,7 @@ static void _renderAbilityCost(void)
         });
 #ifdef ROOD_PC
         if (x1 != 0)
-            pc_frame_anchor(pcSlideFirst, pc_frame_count(), PC_ANCHOR_SLIDE);
+            pc_frame_view_layer(pcSlideFirst, PC_LAYER_SLIDING_MENU);
 #endif
     }
 }
@@ -1285,7 +1285,7 @@ void vs_mainMenu_renderItemsList(void)
 static void _anchorPicture(int first)
 {
 #ifdef ROOD_PC
-    pc_frame_anchor(first, pc_frame_count(), PC_ANCHOR_CENTRE | PC_ANCHOR_EXACT);
+    pc_frame_view_layer(first, PC_LAYER_CENTERED_IMAGE);
 #else
     (void)first;
 #endif
@@ -1299,17 +1299,22 @@ static u_long* _backgroundSlot(void) { return vs_scratch_menu()->orderingTable +
  * in the view's sides, sliced where the picture begins. A black tile in the picture's slot, spread over the whole view, covers
  * them (submitted after the picture, drawn before it: the items of a slot draw in the opposite order). Outside the classic site,
  * so the Lua background (rood.classic, which places its picture in the 4:3 screen) and the game's own draw alike get it. */
-static void _coverViewBehindPicture(int fadeStep)
+extern void pc_battle_view_matte(unsigned* ot);
+static void _coverViewBehindPicture(int fadeStep, int dim)
 {
     int first;
     u_long* before = _backgroundSlot();
 
     if (fadeStep != 16) {
+        /* The black dip owns the view once its backing is fully opaque.
+         * The producer submits it for both the classic claim and fallback. */
+        if (dim == 256)
+            pc_battle_view_matte(before);
         return;
     }
     first = pc_frame_count();
     vs_battle_tileFlatItem(before, 0, 0, 0, vs_getWH(320, 240));
-    pc_frame_anchor(first, pc_frame_count(), PC_ANCHOR_COVER);
+    pc_frame_view_layer(first, PC_LAYER_VIEW_PIXELS);
 }
 #endif
 
@@ -1505,7 +1510,7 @@ void vs_mainMenu_renderTabNavigation(int mode)
     {
         pc_classic_menu_tabs pcTabs = { mode, arrowAnimState,
             color != vs_getRGB888(64, 64, 64) };
-        PC_CLASSIC(PC_CLASSIC_SITE_MENU_TABS, &pcTabs, 0, 0, PC_MENU_EDGE(mode != 0 ? PC_MENU_EDGE_RIGHT : PC_MENU_EDGE_LEFT, {
+        PC_CLASSIC(PC_CLASSIC_SITE_MENU_TABS, &pcTabs, 0, 0, PC_MENU_VIEW_EDGE(mode != 0 ? PC_MENU_EDGE_RIGHT : PC_MENU_EDGE_LEFT, {
 #endif
 
     if (mode != 0) {
@@ -1936,7 +1941,7 @@ static void _renderMenuItems(void)
             }
             vs_battle_memcpy(pcRow.item, menuItem, sizeof pcRow.item);
             PC_CLASSIC(PC_CLASSIC_SITE_MENU_ROW, &pcRow, menuItem->x, menuItem->y,
-                PC_MENU_EDGE(pc_menu_row_edge(i, menuItem), _renderMenuItem(menuItem)));
+                PC_MENU_VIEW_EDGE(pc_menu_row_edge(i, menuItem), _renderMenuItem(menuItem)));
         }
     }
 }
@@ -2062,7 +2067,7 @@ void vs_mainMenu_renderScreen(void)
             if (fadeStep != 0)
                 _renderBackground(fadeStep);
         });
-        _coverViewBehindPicture(fadeStep);
+        _coverViewBehindPicture(fadeStep, pcBackground.dim);
     }
 #else
     if (fadeStep != 0)

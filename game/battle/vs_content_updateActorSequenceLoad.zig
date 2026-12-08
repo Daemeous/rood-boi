@@ -6,21 +6,6 @@ const psx = common.psx;
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
 
-/// Address `base + delta` with a signed byte offset, wrapping as the guest's 32-bit arithmetic does.
-fn offset(base: usize, delta: c_int) usize {
-    return base +% @as(usize, @bitCast(@as(isize, delta)));
-}
-
-fn loadU16(addr: usize) u16 {
-    const p: *align(1) const u16 = @ptrFromInt(addr);
-    return p.*;
-}
-
-fn loadU32(addr: usize) u32 {
-    const p: *align(1) const u32 = @ptrFromInt(addr);
-    return p.*;
-}
-
 /// orig: vs_battleFindSharedSequence (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
 /// Looks for another loaded actor on the same sequence set and, if found, shares its data address.
 fn findSharedSequence(object: *v.vs_battle_objectData) bool {
@@ -85,13 +70,13 @@ fn loadSpecial(object: *v.vs_battle_objectData, sectors: *c_uint, asset: *c_int)
 fn startLoad(object: *v.vs_battle_objectData, actor: ?*v.D_800F4538_t, sectors: *c_uint, asset: *c_int) ?c_int {
     switch (object.actorId) {
         0 => {
-            const sequences: usize = @intFromPtr(&actor.?.texMapOverlays); // the sequence tables start here
-            sectors.* = @as(c_uint, loadU16(offset(sequences, 0xA0 +% @as(c_int, object.modelId) *% 2)) >> 11);
+            const record = actor.?;
+            sectors.* = @as(c_uint, psx.at(&record.chainAttackAnimationIds, object.modelId).* >> 11);
             if (sectors.* == 0) return 0;
             v.g.vs_content_legacySequenceFileBuffer().* = c.vs_main_allocHeapR(sectors.* << 11);
             object.dataAddr = @intFromPtr(v.g.vs_content_legacySequenceFileBuffer().*);
             if (v.g.vs_content_legacySequenceFileBuffer().* == null) return -2;
-            v.g.vs_content_legacySequenceFileLocation().lba = psx.conv(i32, loadU32(offset(sequences, 0x70 +% @as(c_int, object.modelId) *% 4)));
+            v.g.vs_content_legacySequenceFileLocation().lba = psx.conv(i32, psx.at(&record.btSeqLbas, object.modelId).*);
             if (object.index == 0) {
                 const model = object.modelId;
                 if (model != 0) {
@@ -127,8 +112,10 @@ fn startLoad(object: *v.vs_battle_objectData, actor: ?*v.D_800F4538_t, sectors: 
             if (object.modelId == 0) return 0;
             object.modelId -%= 1;
             if (actor.?.unk6E6 == 2) return loadSpecial(object, sectors, asset);
-            const seq: usize = @intFromPtr(&actor.?.unk6BC) +% 0x10;
-            sectors.* = @as(c_uint, loadU16(offset(seq, @as(c_int, object.modelId) *% 2)) >> 11);
+            // The four leading words of unk6BC precede the special sequence lengths.
+            const SpecialSequences = extern struct { prefix: [4]i32, lengths: [8]u16 };
+            const seq: *const SpecialSequences = @ptrCast(&actor.?.unk6BC);
+            sectors.* = @as(c_uint, psx.at(&seq.lengths, object.modelId).* >> 11);
             if (sectors.* == 0) return -2;
             v.g.vs_content_legacySequenceFileLocation().lba = psx.conv(i32, psx.at(&actor.?.spSeqLbas, object.modelId).*);
             v.g.vs_content_legacySequenceFileBuffer().* = c.vs_main_allocHeapR(sectors.* << 11);
@@ -204,6 +191,7 @@ pub fn vs_content_updateActorSequenceLoad(object_: ?*v.vs_battle_objectData) cal
     else
         c.vs_main_allocateDataSlot(psx.cptr(c.vs_main_DataFile, &dataFile));
     v.g.vs_content_legacySequenceDiscRequest().* = @ptrCast(slot);
-    c.vs_main_cdEnqueue(slot, @ptrFromInt(@as(usize, object.dataAddr)));
+    const file: *const ?[*]u8 = @ptrCast(&object.dataAddr);
+    c.vs_main_cdEnqueue(slot, file.*);
     return waitForLoad();
 }

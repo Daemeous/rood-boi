@@ -12,10 +12,9 @@ Checks in a 1280 x 720 window:
  - Game Over, the setting screen_owner 0: the room's chunk is in the right side (a positive control: the picture that was
    reported, 20+ mean brightness there);
  - the same frame with screen_owner 1: both sides black (mean < 2) and the 4:3 part of the picture unchanged (the same pixels
-   to within the sides' bands). The opaque coverage counters stay idle while the plate draws.
+   to within the sides' bands).
  - screen_owner_fill, a tunable: the sides take another colour (RPC settings apply);
- - a field frame with the HUD and the command menu open (opaque 2D, never the whole screen): no table completes (the
-   counters of RPC graphics do not move) and the view's sides keep the scene (a no-coverage control).
+ - a field frame with the HUD and command menu open keeps the scene at both sides.
 
 --out keeps frames for looking (game imagery: keep it out of git)."""
 import argparse
@@ -81,15 +80,10 @@ def run(args, out, card):
     game = launch(out, card, "field")
     try:
         game.run(60)
-        before = game.call("graphics")
         game.press("triangle", vsyncs=3, settle=90)
         game.run(30)
         field = present(game, out, "field-menu")
-        after = game.call("graphics")
         left, right = sides(field)
-        check(after["screen_owner_completed"] == before["screen_owner_completed"],
-              f"field with the command menu: no table completed ({before['screen_owner_completed']} -> "
-              f"{after['screen_owner_completed']})")
         check(left > 8 or right > 8, f"field with the command menu: the sides keep the scene (left {left:.1f}, right {right:.1f})")
     finally:
         game.close()
@@ -114,15 +108,7 @@ def run(args, out, card):
         game_over(game)
         on = present(game, out, "gameover-on")
         on_left, on_right = sides(on)
-        stats = game.call("graphics")
         check(on_left < 2 and on_right < 2, f"Game Over, screen_owner 1: both sides black (left {on_left:.1f}, right {on_right:.1f})")
-        game.run(10)
-        after = game.call("graphics")
-        check(after["screen_owner_completed"] == stats["screen_owner_completed"]
-              and after["screen_owner_cleared"] == stats["screen_owner_cleared"],
-              f"Game Over uses its declared matte over 10 frames ({stats['screen_owner_completed']} -> "
-              f"{after['screen_owner_completed']} inferred, {stats['screen_owner_cleared']} -> "
-              f"{after['screen_owner_cleared']} side runs)")
         h, w = on.shape[:2]
         middle = slice(w // 8, w - w // 8)
         same = float(np.abs(on[:, middle] - off[:, middle]).mean())

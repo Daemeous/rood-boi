@@ -10,7 +10,7 @@ pub fn canUseBattleAbility(button: c_int) callconv(.c) c_int {
     const block = v.g.vs_battle_actionState().*.?;
     const settings = v.g.vs_main_settings();
     // unk0 & 3: below the 4 queued actions.
-    const current = &block.queue[block.unk0 & 3];
+    const current = &block.queue[block.queueIndex & 3];
     var ret: c_int = 1;
 
     if (current.primaryTarget.unk40 == 0 and current.targetCount != 0 and current.targets[0].unk40 == 0) {

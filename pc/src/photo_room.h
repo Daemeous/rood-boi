@@ -2,6 +2,7 @@
 #define ROOD_PHOTO_ROOM_H
 
 #include "photo_projection.h"
+#include "render.h"
 #include <math.h>
 
 /* The editor uses the view's backward horizontal direction to select the
@@ -56,5 +57,11 @@ int render_photo_room_keys(uint32_t list, const photo_room_projection* view,
  * missing. Free-camera draws suspend gameplay wall fades. */
 int render_photo_room_groups(uint32_t list, const photo_matrix* view,
     const photo_room_selection* selection, unsigned* groups, int capacity);
+
+/* Build the selected room's instances in the moved view, or return -1 if
+ * the held room, view or storage is unavailable. The instances own their
+ * world transforms and refer to meshes owned by the held scene. */
+int render_photo_room_instances(uint32_t list, const photo_room_projection* view,
+    const photo_room_selection* selection, render_instance* instances, int capacity);
 
 #endif

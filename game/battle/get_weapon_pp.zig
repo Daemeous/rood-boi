@@ -10,6 +10,6 @@ pub fn getWeaponPp(_: ?*v.vs_action_t, hit: ?*v._hitEntity_t, _: ?*v._hitEntity_
     const actor = v.g.vs_battle_actors()[hit.?.target.targetActor].?;
     const stats = psx.get(actor.stats).?;
     // (u_short)vs_battle_actionState->unk0: truncated to 16 bits, then promoted to int.
-    const counter: c_int = psx.conv(u16, v.g.vs_battle_actionState().*.?.unk0);
+    const counter: c_int = psx.conv(u16, v.g.vs_battle_actionState().*.?.queueIndex);
     return psx.conv(c_short, @as(c_int, stats.weapon.currentPp) +% (counter -% 1));
 }

@@ -10,8 +10,9 @@ const words = @import("../actor_words.zig");
 fn tileOccupancy(actor: [*]u8, delta: c_int) void {
     const placement: c_uint = words.tileWord(words.body(actor));
     if (RoomTiles.flags().* == null) return;
-    const address = @intFromPtr(RoomTiles.heights().*.?) +% @as(usize, (placement & 0xff) *% 2 +% ((placement << 8) >> 18));
-    const cell: *align(1) u16 = @ptrFromInt(address);
+    const bytes: [*]u8 = @ptrCast(RoomTiles.heights().*.?);
+    const offset = (placement & 0xff) *% 2 +% ((placement << 8) >> 18);
+    const cell: *align(1) u16 = @ptrCast(bytes + offset);
     cell.* = psx.conv(u16, @as(c_int, cell.*) +% (delta << 10));
 }
 

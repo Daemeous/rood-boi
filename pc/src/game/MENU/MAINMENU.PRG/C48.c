@@ -1,7 +1,7 @@
 #include "C48.h"
 #ifdef ROOD_PC
 #include "pc/src/widescreen.h"
-static int pcSlideMoving; /* the panel being drawn is sliding (PC_ANCHOR_SLIDE): set by its body */
+static int pcSlideMoving; /* the panel being drawn is sliding: set by its body */
 #endif
 #include "2D10.h"
 #include "58EC.h"
@@ -1128,7 +1128,7 @@ void vs_mainMenu_drawClassAffinityType(int arg0)
     vs_mainMenu_itemStatPage = statPage;
 }
 #ifdef ROOD_PC
-/* PC_ANCHOR_SLIDE (widescreen.h): the panel's draw items are a slide while it is moving, clipped to the whole 16:9 view, not the
+/* the panel's draw items are a slide while it is moving, clipped to the whole 16:9 view, not the
  * 4:3 screen it slides in from (the body notes it in pcSlideMoving where it steps the slide). */
 void vs_mainMenu_drawClassAffinityType(int arg0)
 {
@@ -1136,7 +1136,7 @@ void vs_mainMenu_drawClassAffinityType(int arg0)
     pcSlideMoving = 0;
     vs_mainMenu_drawClassAffinityTypeBody(arg0);
     if (pcSlideMoving)
-        pc_frame_anchor(first, pc_frame_count(), PC_ANCHOR_SLIDE);
+        pc_frame_view_layer(first, PC_LAYER_SLIDING_MENU);
 }
 #endif
 
@@ -1317,7 +1317,7 @@ void vs_mainMenu_renderEquipStats(int animate)
 #endif
 }
 #ifdef ROOD_PC
-/* PC_ANCHOR_SLIDE (widescreen.h): the panel's draw items are a slide while it is moving, clipped to the whole 16:9 view, not the
+/* the panel's draw items are a slide while it is moving, clipped to the whole 16:9 view, not the
  * 4:3 screen it slides in from (the body notes it in pcSlideMoving where it steps the slide). */
 void vs_mainMenu_renderEquipStats(int animate)
 {
@@ -1325,7 +1325,7 @@ void vs_mainMenu_renderEquipStats(int animate)
     pcSlideMoving = 0;
     vs_mainMenu_renderEquipStatsBody(animate);
     if (pcSlideMoving)
-        pc_frame_anchor(first, pc_frame_count(), PC_ANCHOR_SLIDE);
+        pc_frame_view_layer(first, PC_LAYER_SLIDING_MENU);
 }
 #endif
 

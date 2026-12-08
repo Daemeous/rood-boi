@@ -41,10 +41,10 @@ pub const ShpFile = struct {
     }
 };
 
-/// Reads the file at `at` (its address in the buffer): the layout is native_model's (pc_nm_shp_layout, the one decoder rood-studio reads the same files with).
-pub fn decode(at: usize) ShpFile {
+/// Reads the file at the supplied buffer: the layout is native_model's (pc_nm_shp_layout, the one decoder rood-studio reads the same files with).
+pub fn decode(data: [*c]const u8) ShpFile {
     var parts: c.pc_nm_shp_parts = undefined;
-    c.pc_nm_shp_layout(@ptrFromInt(at), &parts);
+    c.pc_nm_shp_layout(data, &parts);
     return .{
         .n_bones = parts.n_bones,
         .n_quads = parts.n_quads,

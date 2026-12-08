@@ -8,7 +8,7 @@ const c = @import("c_146C");
 /// Fills the environment target list of vs_battle_actionState for the current action.
 pub fn vs_battle_collectEnvironmentActionTargets() callconv(.c) void {
     const base = v.g.vs_battle_actionState().*.?;
-    const list: *align(1) v.environmentTargetList = @ptrCast(&base.unk8);
+    const list: *align(1) v.environmentTargetList = @ptrCast(&base.selection);
     var points: [4]v.func_8008D2C0_t = undefined;
     var count: c_int = undefined;
     var i: c_int = undefined;
@@ -50,5 +50,5 @@ pub fn vs_battle_collectEnvironmentActionTargets() callconv(.c) void {
         },
         else => {},
     }
-    c.vs_battle_aimActionBehindSource(@ptrCast(&base.unk8));
+    c.vs_battle_aimActionBehindSource(@ptrCast(&base.selection));
 }

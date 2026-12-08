@@ -12,11 +12,11 @@ pub fn vs_battle_beginPendingAbilityReward() callconv(.c) void {
         2 => {
             if (c._isArtOrAbilityUnlocked() != 0 or blk: {
                 const d = v.g.vs_battle_actionState().*.?;
-                break :blk d.unk8.actionIndex != 0 and
-                    psx.getBits(psx.at(v.g.actions(), d.unk8.actionIndex), "unlocked") == 0 and
-                    d.unk8.primaryTarget.unk40 == 0 and
+                break :blk d.selection.actionIndex != 0 and
+                    psx.getBits(psx.at(v.g.actions(), d.selection.actionIndex), "unlocked") == 0 and
+                    d.selection.primaryTarget.unk40 == 0 and
                     d.defenseContinued == 0 and
-                    d.unk8.primaryTarget.target.targetActor == 0;
+                    d.selection.primaryTarget.target.targetActor == 0;
             }) {
                 v.g._cameraMode().* = 0xD;
                 c.func_8009E070(0, null, 6);
@@ -29,11 +29,11 @@ pub fn vs_battle_beginPendingAbilityReward() callconv(.c) void {
         else => {
             if (blk: {
                 const d = v.g.vs_battle_actionState().*.?;
-                break :blk d.unk8.actionIndex != 0 and
-                    psx.getBits(psx.at(v.g.actions(), d.unk8.actionIndex), "unlocked") == 0 and
-                    d.unk8.primaryTarget.unk40 == 0 and
+                break :blk d.selection.actionIndex != 0 and
+                    psx.getBits(psx.at(v.g.actions(), d.selection.actionIndex), "unlocked") == 0 and
+                    d.selection.primaryTarget.unk40 == 0 and
                     d.defenseContinued == 0 and
-                    d.unk8.primaryTarget.target.targetActor == 0;
+                    d.selection.primaryTarget.target.targetActor == 0;
             }) {
                 v.g._cameraMode().* = 0xD;
                 c.func_8009E070(0, null, 6);

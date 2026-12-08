@@ -10,15 +10,15 @@ const c = @import("c_146C");
 pub fn vs_battle_showPendingRewardUnlock() callconv(.c) void {
     const block = v.g.vs_battle_actionState();
     // vs_main_actions has 256 entries in the views; actionIndex is a u16 the C does not bound: psx.at.
-    if (block.*.?.unk8.actionIndex != 0 and
-        psx.getBits(psx.at(v.g.actions(), block.*.?.unk8.actionIndex), "unlocked") == 0 and
-        block.*.?.unk8.primaryTarget.unk40 == 0 and block.*.?.defenseContinued == 0 and
-        block.*.?.unk8.primaryTarget.target.targetActor == 0)
+    if (block.*.?.selection.actionIndex != 0 and
+        psx.getBits(psx.at(v.g.actions(), block.*.?.selection.actionIndex), "unlocked") == 0 and
+        block.*.?.selection.primaryTarget.unk40 == 0 and block.*.?.defenseContinued == 0 and
+        block.*.?.selection.primaryTarget.target.targetActor == 0)
     {
         v.g._cameraMode().* = 6;
         c.vs_battle_beginRewardPause();
-        c.vs_battle_displaySceneMessage(0xC, block.*.?.unk8.actionIndex, 1);
-        psx.setBits(psx.at(v.g.actions(), block.*.?.unk8.actionIndex), "unlocked", 1);
+        c.vs_battle_displaySceneMessage(0xC, block.*.?.selection.actionIndex, 1);
+        psx.setBits(psx.at(v.g.actions(), block.*.?.selection.actionIndex), "unlocked", 1);
         return;
     }
     const unlocked: c_uint = @bitCast(c._isArtOrAbilityUnlocked());

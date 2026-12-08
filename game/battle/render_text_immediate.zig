@@ -16,12 +16,6 @@ const ItemCount = *const fn () callconv(.c) c_int;
 const ItemOpacity = *const fn (c_int, c_int, c_int) callconv(.c) void;
 const TextOpacity = *const fn (c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
 
-/// The C's `NULL + slot` on u_long elements.
-fn nullPlus(slot: c_int) ?[*]u32 {
-    const addr: usize = @as(usize, @bitCast(@as(isize, slot))) *% @sizeOf(u32);
-    return if (addr == 0) null else @ptrFromInt(addr);
-}
-
 /// orig: _pcFadeBegin (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// 1 when the box's text is drawn as glyph sprites (then nothing is read
 /// back): saves the ordering table, the packet heap's position, the colour
@@ -31,12 +25,9 @@ fn nullPlus(slot: c_int) ?[*]u32 {
 fn fadeBegin(box: *v.vs_battle_textBox, box_id: c_int) bool {
     const on = psx.weak(OpacityOn, "pc_hw_opacity_on") orelse return false;
     if (on() == 0) return false;
-    // C: vs_menu_activeTextBoxOrderingTable + D_800F4E80 * 4 (u_long elements), no dereference: a null base gives plain address arithmetic.
+    const table: [*c]u32 = @ptrCast(v.g.vs_menu_activeTextBoxOrderingTable().*);
     const slot = box_id *% 4;
-    v.g._pcFadeOt().* = if (v.g.vs_menu_activeTextBoxOrderingTable().*) |ot|
-        @ptrCast(psx.at(ot, slot))
-    else
-        nullPlus(slot);
+    v.g._pcFadeOt().* = @ptrCast(table + @as(usize, @bitCast(@as(isize, slot))));
     v.g._pcFadeStart().* = psx.get(v.g.vs_scratch().unk0);
     v.g._pcFadeColor().* = v.g.D_800F4CB8().*;
     v.g._pcFadeBrightness().* = v.g._fontBrightness().*;

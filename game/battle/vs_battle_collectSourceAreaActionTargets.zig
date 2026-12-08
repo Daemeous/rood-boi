@@ -25,8 +25,8 @@ pub fn vs_battle_collectSourceAreaActionTargets(_: c_int) callconv(.c) void {
     var origin: v.SVECTOR = undefined;
     var result: v.vs_battle_ActionRequest = undefined;
     const actors = v.g.vs_battle_actors();
-    const action: c_int = state().unk8.actionIndex;
-    c.func_800A1AF8(state().unk8.primaryTarget.target.targetActor, 0, @ptrCast(&origin), 0);
+    const action: c_int = state().selection.actionIndex;
+    c.func_800A1AF8(state().selection.primaryTarget.target.targetActor, 0, @ptrCast(&origin), 0);
     // vs_main_actions has 256 entries in the views; actionIndex is a u16 the C does not bound: psx.at.
     const spec = psx.at(v.g.actions(), action);
     const targeting = actionDefinition.targeting(spec);
@@ -36,15 +36,15 @@ pub fn vs_battle_collectSourceAreaActionTargets(_: c_int) callconv(.c) void {
     state().areaX = spec.rangeX;
     state().areaY = spec.rangeY;
     state().areaZ = spec.rangeZ;
-    if (state().unk8.primaryTarget.target.targetActor != 0) {
-        state().unk8.focusPosition = unk10Vector(actors[state().unk8.primaryTarget.target.targetActor]);
-        const dx = psx.conv(i16, @as(c_int, state().unk8.focusPosition.vx) - origin.vx);
-        const dz = psx.conv(i16, @as(c_int, state().unk8.focusPosition.vz) - origin.vz);
+    if (state().selection.primaryTarget.target.targetActor != 0) {
+        state().selection.focusPosition = unk10Vector(actors[state().selection.primaryTarget.target.targetActor]);
+        const dx = psx.conv(i16, @as(c_int, state().selection.focusPosition.vx) - origin.vx);
+        const dz = psx.conv(i16, @as(c_int, state().selection.focusPosition.vz) - origin.vz);
         state().areaFacing = psx.conv(i16, fixed_angle.atan2Angle(dx, dz));
-        const dy = psx.conv(i16, @as(c_int, state().unk8.focusPosition.vy) - origin.vy);
+        const dy = psx.conv(i16, @as(c_int, state().selection.focusPosition.vy) - origin.vy);
         const distance = c.vs_gte_rsqrt(@as(c_int, dx) *% dx +% @as(c_int, dz) *% dz); // two -0x8000s sum to 2^31: wraps
         state().areaAngle = psx.conv(u8, @divTrunc(fixed_angle.atan2Angle(dy, distance), 16) +% 64);
-        state().areaOrigin = unk10Vector(actors[state().unk8.primaryTarget.target.targetActor]);
+        state().areaOrigin = unk10Vector(actors[state().selection.primaryTarget.target.targetActor]);
     } else {
         state().areaAngle = 64;
         state().areaFacing = 0;
@@ -59,7 +59,7 @@ pub fn vs_battle_collectSourceAreaActionTargets(_: c_int) callconv(.c) void {
         const status = c.vs_actors_actorStateFlags(i);
         const actor = actors[@intCast(i)];
         if (actor != null and
-            (i != state().unk8.primaryTarget.target.targetActor or actionDefinition.categoryIncludesActingActor(category)) and
+            (i != state().selection.primaryTarget.target.targetActor or actionDefinition.categoryIncludesActingActor(category)) and
             (status & 0x3000001) == 1 and
             (@as(c_int, actor.?.allegiance) & actionDefinition.categoryTargetActorMask(category)) != 0 and
             (actor.?.allegiance & 0x8000) == 0)
@@ -75,7 +75,7 @@ pub fn vs_battle_collectSourceAreaActionTargets(_: c_int) callconv(.c) void {
                             psx.at(&state().previews, count).kind = psx.conv(u8, c.vs_actors_boneTagValue(i, part, 0));
                             psx.at(&state().previews, count).limb = psx.conv(u8, limb);
                             psx.at(&state().previews, count).actorId = psx.conv(u8, i);
-                            _ = c.vs_battle_previewActionAgainstLimb(action, state().unk8.primaryTarget.target.targetActor, i, limb, &result);
+                            _ = c.vs_battle_previewActionAgainstLimb(action, state().selection.primaryTarget.target.targetActor, i, limb, &result);
                             c.vs_battle_populateActionTargetPreview(@ptrCast(psx.at(&state().previews, count)), @ptrCast(&result), @ptrCast(&result.targets[0]));
                             count += 1; // at most 96
                         }
@@ -87,7 +87,7 @@ pub fn vs_battle_collectSourceAreaActionTargets(_: c_int) callconv(.c) void {
                     psx.at(&state().previews, count).kind = 16;
                     psx.at(&@as(*v.actionTargetContextView, @ptrCast(state())).targets, count).limb = -1;
                     psx.at(&state().previews, count).actorId = psx.conv(u8, i);
-                    _ = c.vs_battle_previewActionAgainstLimb(action, state().unk8.primaryTarget.target.targetActor, i,
+                    _ = c.vs_battle_previewActionAgainstLimb(action, state().selection.primaryTarget.target.targetActor, i,
                         psx.getBits(psx.get(actors[@intCast(i)].?.stats).?, "unk36"), &result);
                     c.vs_battle_populateActionTargetPreview(@ptrCast(psx.at(&state().previews, count)), @ptrCast(&result), @ptrCast(&result.targets[0]));
                     count += 1; // at most 96

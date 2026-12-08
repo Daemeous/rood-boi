@@ -24,8 +24,7 @@
 #include <string>
 #include <sys/stat.h>
 
-extern "C" int pc_gl_view[4];
-extern "C" void pc_display_size(int* w, int* h) __attribute__((weak)); // boot_runtime.c
+extern "C" int pc_gl_view[4], pc_gl_display[4], pc_present_view_n;
 
 namespace {
 using hud::Command;
@@ -73,12 +72,10 @@ struct Map {
     Map()
     {
         vx = (float)pc_gl_view[0], vy = (float)pc_gl_view[1], vw = (float)pc_gl_view[2], vh = (float)pc_gl_view[3];
-        int w = 320, h = 224;
-        if (pc_display_size)
-            pc_display_size(&w, &h);
+        const int w = pc_gl_display[2], h = pc_gl_display[3];
         gw = w >= 64 && w <= 1024 ? (float)w : 320.0f;
         gh = h >= 64 && h <= 512 ? (float)h : 224.0f;
-        wide = pc_view_n() != 0, k = pc_view_k(pc_view_n());
+        wide = pc_present_view_n != 0, k = pc_view_k(pc_present_view_n);
     }
     float x(float px, int anchor) const
     {
