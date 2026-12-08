@@ -173,7 +173,7 @@ suites = ["import_data_absent_check", "snapshot_equivalence", "snapshot_resume_s
 [[rule]]
 paths = ["*.md", "docs/*", "pc/docs/*", "LICENSE", "THIRD_PARTY.md", ".github/*", ".vscode/*",
          ".gitignore", "pc/tools/publish.sh", "pc/tools/where.sh", "pc/tools/dev_loop.sh", "pc/tools/memcap",
-         "pc/tools/new_worktree.sh", "pc/tools/remove_worktree.sh", "pc/tools/clean_build.py",
+         "pc/tools/new_worktree.sh", "pc/tools/remove_worktree.sh", "pc/tools/clean_build.py", "pc/tools/check_disc.py",
          "pc/tests/profile_report.py", "pc/tests/enemy_soak_report.py", "pc/run-game.sh", "pc/run-boot.sh",
          "pc/tools/steam-launch.sh", "assets/*"]
 suites = []

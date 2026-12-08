@@ -255,6 +255,10 @@ Japan) and other formats (ISO, CHD, PBP, ECM) are not supported.
    with the image. The built game carries none of the original's bytes: it
    reads your disc (or this tree) at start-up and stops with an error that
    names the file when one is missing or different.
+   `python3 pc/tools/check_disc.py` checks an image before that, writing
+   nothing: it reads the files the game checks at start-up
+   (`pc/names/import_files.tsv`) from the image and compares their sizes
+   and SHA-256 digests, so a patched or wrong image is found in seconds.
 
 Never commit anything from `disks/`, `data/`, `build/` or `pc/build/`.
 
