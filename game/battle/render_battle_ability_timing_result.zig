@@ -1,4 +1,5 @@
 //! Queues a battle ability timing result display (pc/src/game/BATTLE/BATTLE.PRG/2842C.c).
+const nextRandom15 = @import("common").nextRandom15;
 const psx = @import("common").psx;
 const v = @import("views_2842C");
 const c = @import("c_2842C");
@@ -25,7 +26,7 @@ pub fn renderBattleAbilityTimingResult(arg0: c_int) callconv(.c) c_int {
     q.unk8.u8[0] = 4;
     q.unk8.u8[1] = 0;
     q.unkC = psx.conv(u16, arg0);
-    q.displayTextLen = psx.conv(u8, c.rand() & 7);
+    q.displayTextLen = psx.conv(u8, nextRandom15() & 7);
     v.g.vs_battle_floatingLabelCount().* +%= 1;
     return 0;
 }

@@ -2,6 +2,7 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/30DB0.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h"
 #include <libgte.h>
+#include "gpu.h"
 
 extern char D_800E8F29;
 extern char _loadShpState;
@@ -31,9 +32,9 @@ void func_800FA7B0(void)
         pc_nm_texture_slot place;
         int palette = i < 12 ? i : 1;
         pc_nm_actor_texture_slot(i, &place);
-        vs_render_legacyActorTextureSlots[i].tpage = GetTPage(0, 0, place.page_x, place.page_y);
-        vs_render_legacyActorTextureSlots[i].clut0 = GetClut(768, pc_nm_actor_palette_row(palette, 0));
-        vs_render_legacyActorTextureSlots[i].clut1 = GetClut(768, pc_nm_actor_palette_row(palette, 1));
+        vs_render_legacyActorTextureSlots[i].tpage = vs_texturePageKey(0, 0, place.page_x, place.page_y);
+        vs_render_legacyActorTextureSlots[i].clut0 = vs_texturePaletteKey(768, pc_nm_actor_palette_row(palette, 0));
+        vs_render_legacyActorTextureSlots[i].clut1 = vs_texturePaletteKey(768, pc_nm_actor_palette_row(palette, 1));
         vs_render_legacyActorTextureSlots[i].refCount = 0;
     }
 
@@ -49,8 +50,8 @@ void func_800FA7B0(void)
         int palette_x, palette_y;
         pc_nm_weapon_texture_slot(i, &place);
         pc_nm_weapon_palette_at(i, &palette_x, &palette_y);
-        vs_battle_wepTextures[i].tpage = GetTPage(1, 0, place.page_x, place.page_y);
-        vs_battle_wepTextures[i].clut0 = GetClut(palette_x, palette_y);
+        vs_battle_wepTextures[i].tpage = vs_texturePageKey(1, 0, place.page_x, place.page_y);
+        vs_battle_wepTextures[i].clut0 = vs_texturePaletteKey(palette_x, palette_y);
         vs_battle_wepTextures[i].refCount = 0;
     }
 

@@ -1,4 +1,5 @@
 //! Per-group view matrices of a room (D2: 2EA3C.s; oracle pc/src/boot_sdk.c).
+const fixed_angle = @import("common").fixed_angle;
 const c = @import("c_boot_sdk");
 const common = @import("common");
 const psx = common.psx;
@@ -27,8 +28,8 @@ pub fn roomGroupMatrices(geometry: ?*anyopaque) callconv(.c) void {
     const count = section.groupCount;
     const angle: c_int = common.view.at(c_int, 0x4C).*;
     const scale: c_int = common.view.at(c_int, common.view.far_clip_offset).*;
-    const sine: c_int = @as(c_int, @bitCast(@as(c_uint, @bitCast(c.rsin(angle))) *% @as(c_uint, @bitCast(scale)))) >> 12;
-    const cosine: c_int = @as(c_int, @bitCast(@as(c_uint, @bitCast(c.rcos(angle))) *% @as(c_uint, @bitCast(scale)))) >> 12;
+    const sine: c_int = @as(c_int, @bitCast(@as(c_uint, @bitCast(fixed_angle.sineQ12(angle))) *% @as(c_uint, @bitCast(scale)))) >> 12;
+    const cosine: c_int = @as(c_int, @bitCast(@as(c_uint, @bitCast(fixed_angle.cosineQ12(angle))) *% @as(c_uint, @bitCast(scale)))) >> 12;
     if (count > 4096) c.pc_unimplemented("room group count");
     var i: c_uint = 0;
     while (i < count) : (i +%= 1) {

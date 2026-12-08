@@ -116,12 +116,12 @@ void vs_menu_frameworkResetActorPreviewPose(void)
 
     vs_actors_resetActorMotionState(1, i);
 
-    temp_s0->unk0.position.vx = 0;
-    temp_s0->unk0.position.vy = 0;
-    temp_s0->unk0.position.vz = 0;
+    vs_actors_recordAppearance(temp_s0)->instance.position.vx = 0;
+    vs_actors_recordAppearance(temp_s0)->instance.position.vy = 0;
+    vs_actors_recordAppearance(temp_s0)->instance.position.vz = 0;
     temp_s0->unk5B0_4 = 0;
-    temp_s0->unk0.skip = 0;
-    temp_s0->unk0.unk9_7 = 0;
+    vs_actors_recordAppearance(temp_s0)->instance.skip = 0;
+    vs_actors_recordAppearance(temp_s0)->instance.unk9_7 = 0;
     sp10.unk0 = -1;
     sp10.unk1 = -1;
     sp10.unk2 = -1;
@@ -134,7 +134,7 @@ void vs_menu_frameworkResetActorPreviewPose(void)
     if (vs_actors_actorRecords[16] == NULL) {
         func_8009F940(1, 1, (D_800F4538_unk58_2*)&sp18, &sp10);
     } else {
-        vs_actors_actorRecords[16]->unk0.skip = 0;
+        vs_actors_recordAppearance(vs_actors_actorRecords[16])->instance.skip = 0;
     }
 
     sp10.unk0 = 0;
@@ -188,11 +188,12 @@ int vs_menu_frameworkDrawActorPreview(MATRIX* arg0)
         return -1;
     }
 
-    if (temp_s1->unk0.nBones == 0) {
+    vs_actors_RecordAppearance* appearance = vs_actors_recordAppearance(temp_s1);
+    if (appearance->instance.nBones == 0) {
         return -1;
     }
 
-    if (temp_s1->unk0.skip) {
+    if (appearance->instance.skip) {
         return -1;
     }
 
@@ -201,7 +202,7 @@ int vs_menu_frameworkDrawActorPreview(MATRIX* arg0)
     temp_s1->framesPerStep =
         ((int)(vs_gametime_tickspeed + (((u_int)vs_gametime_tickspeed) >> 0x1F))) >> 1;
 
-    if (temp_s1->unk0.freeze) {
+    if (appearance->instance.freeze) {
         vs_actors_stepTextureScrolling(temp_s1);
         vs_actors_updateActorAnimationBlend(temp_s1);
     } else {
@@ -215,23 +216,23 @@ int vs_menu_frameworkDrawActorPreview(MATRIX* arg0)
     }
 
     if (temp_s1->companionSlot != 0) {
-        new_var2 = (temp_s1->unk6F4.unk3 * 4) + 0xC0;
+        new_var2 = (appearance->companionOffset.depthBias * 4) + 0xC0;
         vs_scratch.unk4 += new_var2;
 
-        applyVector(&temp_s1->unk0.position, temp_s1->unk6F4.unk0, temp_s1->unk6F4.unk1,
-            temp_s1->unk6F4.unk2, +=);
+        applyVector(&appearance->instance.position, appearance->companionOffset.offsetX, appearance->companionOffset.offsetY,
+            appearance->companionOffset.offsetZ, +=);
 
         vs_actors_updateMotionAndLookAt(temp_s1, temp_s1->companionSlot);
         vs_actors_drawActorModel(temp_s1, arg0, temp_s1->companionSlot);
 
-        new_var3 = (temp_s1->unk6F4.unk3 * 4) + 0xC0;
+        new_var3 = (appearance->companionOffset.depthBias * 4) + 0xC0;
         vs_scratch.unk4 -= new_var3;
 
-        applyVector(&temp_s1->unk0.position, temp_s1->unk6F4.unk0, temp_s1->unk6F4.unk1,
-            temp_s1->unk6F4.unk2, -=);
+        applyVector(&appearance->instance.position, appearance->companionOffset.offsetX, appearance->companionOffset.offsetY,
+            appearance->companionOffset.offsetZ, -=);
     }
 
-    if (temp_s1->unk0.unk9_4) {
+    if (appearance->instance.unk9_4) {
         return -2;
     }
 
@@ -242,15 +243,15 @@ int vs_menu_frameworkDrawActorPreview(MATRIX* arg0)
         if ((temp_a0 != 0) && temp_a0->unk8_4) {
             MATRIX* bone = &temp_s1->bones[temp_a0->unkD];
 
-            bone->t[0] -= temp_s1->unk6F4.unk0;
-            bone->t[1] -= temp_s1->unk6F4.unk1;
-            bone->t[2] -= temp_s1->unk6F4.unk2;
+            bone->t[0] -= appearance->companionOffset.offsetX;
+            bone->t[1] -= appearance->companionOffset.offsetY;
+            bone->t[2] -= appearance->companionOffset.offsetZ;
 
             vs_actors_buildWeaponBoneChain(temp_a0, bone);
 
-            bone->t[0] += temp_s1->unk6F4.unk0;
-            bone->t[1] += temp_s1->unk6F4.unk1;
-            bone->t[2] += temp_s1->unk6F4.unk2;
+            bone->t[0] += appearance->companionOffset.offsetX;
+            bone->t[1] += appearance->companionOffset.offsetY;
+            bone->t[2] += appearance->companionOffset.offsetZ;
         }
     }
 
@@ -315,7 +316,7 @@ void vs_menu_frameworkResetAshleyEquipmentPose(void)
         vs_battle_wepModels_t* var_a0 = vs_battle_wepModels[i];
 
         if (var_a0 != 0) {
-            if (temp_s1->unk0.weaponDrawn) {
+            if (vs_actors_recordAppearance(temp_s1)->instance.weaponDrawn) {
                 var_a0->scale = 0x40;
                 var_a0->unk8_4 = 1;
             } else {
@@ -328,7 +329,7 @@ void vs_menu_frameworkResetAshleyEquipmentPose(void)
 
     i_2 = 1;
 
-    if (temp_s1->unk0.weaponDrawn) {
+    if (vs_actors_recordAppearance(temp_s1)->instance.weaponDrawn) {
         i_2 = 101;
     }
 

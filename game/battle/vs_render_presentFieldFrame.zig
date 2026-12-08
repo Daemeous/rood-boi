@@ -40,7 +40,7 @@ pub fn vs_render_presentFieldFrame(otag: [*c]c_uint) callconv(.c) c_int {
     const HudPanels = *const fn (?*anyopaque) callconv(.c) void;
     if (psx.weak(HudPanels, "pc_hud_panels_classic")) |hud| hud(@ptrCast(otag));
 
-    c.pc_frame_table_draw(otag);
+    c.pc_field_frame_draw(otag);
 
     const SubmitUI = *const fn () callconv(.c) void;
     if (psx.weak(SubmitUI, "pc_frame_ui_submit")) |submit| submit();
@@ -48,6 +48,5 @@ pub fn vs_render_presentFieldFrame(otag: [*c]c_uint) callconv(.c) c_int {
     // ROOD_PC: frame-complete notification to the host.
     c.pc_battle_frame_complete();
 
-    _ = c.FntFlush(-1);
     return ret;
 }

@@ -1,5 +1,6 @@
 //! Starts an actor's move one tile along the direction its object selects
 //! (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c).
+const objectInfo = @import("gimmick_object_info.zig").objectInfo;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_3A1A0");
@@ -25,12 +26,12 @@ pub fn vs_field_beginGimmickInteraction(actorId: c_int) callconv(.c) c_int {
 
     object.unk34 = 0;
     object.unk38 = 0;
-    const mode = psx.fieldAt(u8, &object.unk6C, 256).* & 7;
+    const mode = objectInfo(object).flags.objectId;
     var step: c_int = 0;
     if (mode <= 3) {
         if (mode <= 1) {
-            const idx: c_int = @as(c_int, object.unk6C[8].unk2) *% 4 +% v.g.vs_field_gimmickInteractionDirection().*;
-            object.unk6C[8].unk2 = psx.at(v.g.D_800E8FD0(), idx).*;
+            const idx: c_int = @as(c_int, objectInfo(object).material) *% 4 +% v.g.vs_field_gimmickInteractionDirection().*;
+            objectInfo(object).material = psx.at(v.g.D_800E8FD0(), idx).*;
         }
         if (mode == 3) {
             step = 0x20;

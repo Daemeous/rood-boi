@@ -1,5 +1,6 @@
 //! Action candidate scoring for the battle AI: the score of one candidate action
 //! from every target's status, HP, MP and extra stats (pc/src/game/BATTLE/BATTLE.PRG/74088.c).
+const nextRandom15 = @import("common").nextRandom15;
 const std = @import("std");
 const common = @import("common");
 const psx = common.psx;
@@ -59,7 +60,7 @@ pub fn func_800DCC94(state: ?*v.vs_battle_aiState, candidate: ?*v.actionCandidat
     var special: c_int = 0;
     var flags: c_int = 0;
     if (action) |a| flags = @as(c_int, a.flags);
-    if ((flags & 32) != 0 and (c.rand() & 127) < 115) {
+    if ((flags & 32) != 0 and (nextRandom15() & 127) < 115) {
         candidate.?.score = std.math.minInt(c_int);
         return;
     }

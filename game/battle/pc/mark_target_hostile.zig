@@ -1,4 +1,5 @@
 //! Marking an actor as a target of the state (D2: 73C84.s; oracle pc/src/battle_helpers.c).
+const nextRandom15 = @import("common").nextRandom15;
 const ai = @import("views_71618");
 const psx = @import("common").psx;
 const c = @import("c_battle_helpers");
@@ -13,7 +14,7 @@ pub fn markTargetHostile(state: *ai.vs_battle_aiState, id: c_int) callconv(.c) v
     const target = psx.at(&state.tbl.t.targets.bits32, id);
     const flags = target.*;
     if (((flags >> 6) & 3) < 3) {
-        _ = c.rand();
+        _ = nextRandom15();
         state.unk18 = 1;
         c.vs_battle_aiSetTemporaryAwarenessIndicator(state, 6, 0x28);
         c.func_800E48A8(state, 2, 0x80);

@@ -1,4 +1,5 @@
 //! The action's phase 4: the camera converges on the cast (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const gte = @import("common").gte;
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -43,7 +44,7 @@ pub fn handleCombatCameraZoom() callconv(.c) void {
         if (projection.* >= 0x300) {
             projection.* = 0x300;
         }
-        c.SetGeomScreen(projection.*);
+        gte.setProjectionDistance(projection.*);
         if (camera().values.distance > 0x600) {
             camera().values.distance -%= 0xC0;
             if (camera().values.distance < 0x600) {

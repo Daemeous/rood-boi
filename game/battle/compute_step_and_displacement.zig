@@ -1,4 +1,5 @@
 //! The camera's step toward a target point (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const native_math = @import("c_boot_sdk");
 const psx = @import("common").psx;
 const gte = @import("common").gte;
 const v = @import("views_146C");
@@ -55,7 +56,7 @@ pub fn computeStepAndDisplacement(targetPos: ?*v.SVECTOR, outStep: ?*v.VECTOR, o
     fixed.vz = @divTrunc(out.vz, 4096);
     out.vy = @as(c_int, scaled.vy) *% 4096 -% lookAt.vy;
     fixed.vy = @divTrunc(out.vy, 4096);
-    _ = c.VectorNormal(@ptrCast(&fixed), @ptrCast(&direction));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&fixed), @ptrCast(&direction));
     const camera = v.g.vs_battle_cameraCurrentSpherical();
     if (notCentered != 0) {
         var distance: c_int = undefined;

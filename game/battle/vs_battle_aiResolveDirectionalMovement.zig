@@ -1,5 +1,6 @@
 //! Approach steering for a movement state: takes the path, the next tile, or
 //! the recovery route (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const pad = @import("common").pad;
 const v = @import("views_771A8");
@@ -139,7 +140,7 @@ pub fn vs_battle_aiResolveDirectionalMovement(approach: ?*v.vs_battle_aiState, a
             if (state.flags4.b[0] != 0) {
                 const sel: c_int = if (leftOpen != 0) right else left;
                 const angleDelta: c_uint = (psx.conv(c_uint, sel << 9) -% angle) & 0xFFF;
-                action = @as(c_int, @intFromBool(c.rcos(psx.conv(c_int, angleDelta)) >= 3959));
+                action = @as(c_int, @intFromBool(fixed_angle.cosineQ12(psx.conv(c_int, angleDelta)) >= 3959));
             }
         }
         if (action != 0) {

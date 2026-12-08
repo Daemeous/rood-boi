@@ -582,7 +582,6 @@ void vs_battle_aiAppendActionCandidate(void* state, void* candidate);
  * word (score), descending. The original packs left/right into bytes when
  * saving them, which is lossless for the 16-entry lists it sorts. The list
  * holds 4-byte guest pointers (PS1 layout of the AI record). */
-extern int rand(void);
 /* 73C84.s: give the first `count` candidates (0x430) one chance each, in
  * order, to take the lead: a candidate with a nonzero byte at bit 5 of word 4
  * wins when rand() & 0x7F is below its weight (bits 19-26 of word 0xC,

@@ -818,7 +818,7 @@ static int _equipShieldMenu(int initialize)
                     &vs_main_inventory.shields[_equippedItem - 1];
                 shield->isEquipped = 1;
 
-                actor = vs_battle_characterState->unk3C;
+                actor = vs_battle_actorStats(vs_battle_characterState);
                 wepId = shield->base.wepId;
                 material = shield->base.material;
 

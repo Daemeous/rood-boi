@@ -1,5 +1,8 @@
 //! The weapon transform: the weapon model's matrix from the object's pose, its holder's anchors and the camera (pc/src/game/BATTLE/BATTLE.PRG/49268.c).
+const objectInfo = @import("gimmick_object_info.zig").objectInfo;
+const native_math = @import("c_boot_sdk");
 const psx = @import("common").psx;
+const sprite_item = @import("common").sprite_item;
 const gte = @import("common").gte;
 const pad = @import("common").pad;
 const v = @import("views_49268");
@@ -27,7 +30,7 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
     scratch.translation.vy = psx.conv(i16, @as(c_int, scratch.position.vy) +% 16);
     scratch.translation.vz = scratch.position.vz;
     gte.transformTo(&mac, &view, &scratch.translation);
-    const attachment: c_uint = @as(c_uint, psx.getBits(&obj.unk6C[8], "actorId"));
+    const attachment: c_uint = @as(c_uint, objectInfo(obj).flags.objectId);
 
     composed: {
         if (attachment >= 4 and obj.unk12 != 0xFF) {
@@ -55,13 +58,11 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
                 scratch.rotation.vy = obj.unk26;
                 scratch.rotation.vz = psx.conv(i16, obj.unk28);
                 stlvnl(&scratch.matrix.t, &mac);
-                _ = c.RotMatrixYXZ_gte(psx.cptr(c.SVECTOR, &scratch.rotation), psx.cptr(c.MATRIX, &scratch.matrix));
+                _ = native_math.vs_core_mathRotationYXZ(@ptrCast(&scratch.rotation), @ptrCast(&scratch.matrix));
                 c.vs_core_mathPremultiplyRotationMatrix(psx.cptr(c.MATRIX, cam), psx.cptr(c.MATRIX, &scratch.matrix));
-                // CompMatrixLV called through the two-argument form (m0 = m0 * m1), as the C does.
-                const CompMatrixLV2 = *const fn ([*c]c.MATRIX, [*c]c.MATRIX) callconv(.c) void;
-                @as(CompMatrixLV2, @ptrCast(&c.CompMatrixLV))(
-                    psx.cptr(c.MATRIX, &scratch.matrix),
-                    psx.cptr(c.MATRIX, @as(*v.MATRIX, @ptrCast(&obj.unk6C[4]))),
+                _ = native_math.vs_core_mathMultiplyRotationIntoLeft(
+                    psx.cptr(native_math.MATRIX, &scratch.matrix),
+                    psx.cptr(native_math.MATRIX, @as(*v.MATRIX, @ptrCast(&obj.unk6C[4]))),
                 );
                 break :composed;
             }
@@ -109,11 +110,11 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
             (-%v.g.vs_main_nearClip().*) << 2,
             psx.get(obj.unk68),
         ) != 0) {
-            scratch.tpage = c.GetTPage(0, 0, 0x40, 0x100);
+            scratch.tpage = @intCast(sprite_item.texturePageKey(0, 0, 0x40, 0x100));
             if (obj.unk64.unk0 != 0 or ((psx.bitsAt(c_uint, &obj._bits_unk8_0, 0).* >> 8) & 0xF) >= 6) {
-                scratch.clut = c.GetClut((@as(c_int, obj.unkF) << 4) +% 0x300, 0xFF);
+                scratch.clut = sprite_item.paletteKey((@as(c_int, obj.unkF) << 4) +% 0x300, 0xFF);
             } else {
-                scratch.clut = c.GetClut((@as(c_int, obj.unkF) << 4) +% 0x300, 0xED);
+                scratch.clut = sprite_item.paletteKey((@as(c_int, obj.unkF) << 4) +% 0x300, 0xED);
             }
             const flags: c_uint = psx.bitsAt(c_uint, &obj._bits_unk8_0, 0).*;
             var value = false;

@@ -46,6 +46,8 @@ enum {
 };
 
 /* ---- gpu_hw.c -> vk_hw.c ---- */
+int pc_vk_hw_blend_format_pending(void);
+void pc_vk_hw_update_blend_format(void);
 int pc_vk_hw_init(int scale, size_t vertex_size);
 int pc_vk_hw_resize(int scale); /* the scale made (lower than asked when memory is short), 0: none */
 void pc_vk_hw_idle(void); /* the GPU has finished everything submitted (a drain) */

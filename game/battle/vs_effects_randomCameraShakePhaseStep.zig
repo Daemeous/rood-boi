@@ -1,4 +1,5 @@
 //! Random roll below a bound: a curve sample or a stored value (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const nextRandom15 = @import("common").nextRandom15;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_5BF94");
@@ -18,5 +19,5 @@ pub fn vs_effects_randomCameraShakePhaseStep(arg0: ?*v.D_800F54B8_t) callconv(.c
     }
 
     // rand() is non-negative, so the remainder is non-negative whatever the sign of var_s0.
-    return psx.conv(u8, @rem(c.rand(), var_s0));
+    return psx.conv(u8, @rem(nextRandom15(), var_s0));
 }

@@ -1,6 +1,7 @@
 //! An idle actor's wander step: rests and walks in timed periods, picks a
 //! free heading or a destination tile, and turns back at the map's edges
 //! (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -128,7 +129,7 @@ pub fn vs_battle_aiUpdateWanderMovement(state: ?*v.vs_battle_aiState, tile: c_ui
             2 => {
                 s.destination168.movementPosition = s.goal;
                 if (s.flags & 8 != 0) {
-                    const heading: c_int = c.ratan2(
+                    const heading: c_int = fixed_angle.atan2Angle(
                         @as(c_int, s.position.v.vx) -% @as(c_int, psx.getBits(&s.destination168.movementPosition.p, "x")) *% 128 -% 64,
                         @as(c_int, s.position.v.vz) -% @as(c_int, psx.getBits(&s.destination168.movementPosition.p, "z")) *% 128 -% 64,
                     ) & 4095;

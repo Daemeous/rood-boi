@@ -1,4 +1,5 @@
 //! Terrain movement: steers a movement state toward its destination tile (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const nav_grid = @import("nav_grid.zig");
 const pad = @import("common").pad;
 const v = @import("views_771A8");
@@ -48,7 +49,7 @@ pub fn vs_battle_aiUpdateNavigationAreaMovement(state: ?*v.vs_battle_aiState) ca
         }
     }
     // move:
-    const heading = c.ratan2(
+    const heading = fixed_angle.atan2Angle(
         @as(c_int, st.position.xyz[0]) -% st.moveX,
         @as(c_int, st.position.xyz[2]) -% st.moveZ,
     ) & 0xFFF;

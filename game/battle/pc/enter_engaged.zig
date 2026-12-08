@@ -1,4 +1,5 @@
 //! Entering the engaged state (D2: 7399C.s; oracle pc/src/battle_movement.c).
+const nextRandom15 = @import("common").nextRandom15;
 const ai = @import("views_71618");
 const c = @import("c_battle_movement");
 const psx = @import("common").psx;
@@ -9,7 +10,7 @@ const psx = @import("common").psx;
 /// callback (0x68 -> 0x6C) and installs behaviour vs_battle_aiUpdateEngagementApproachBehavior.
 pub fn enterEngaged(state: *ai.vs_battle_aiState, force: c_int) callconv(.c) void {
     if (force == 0) {
-        if ((@as(c_uint, @bitCast(c.rand())) & 0x7f) >= 0x4c) return;
+        if ((@as(c_uint, @bitCast(nextRandom15())) & 0x7f) >= 0x4c) return;
         state.unk126 +%= 1;
         if (state.unk126 < 2) return;
     }

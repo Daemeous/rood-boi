@@ -1,4 +1,5 @@
 //! Steps the camera shakes (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_5BF94");
@@ -17,7 +18,7 @@ pub fn vs_effects_updateCameraShakeChannels() callconv(.c) void {
         const shake = &shakes[i];
         var amount = c.vs_effects_sampleSegmentedEffectCurve(psx.getBits(shake, "unk1_0"), shake.unk0);
         if (amount >= 0) {
-            amount = ((c.rsin(@as(c_int, shake.unk5) * 32) *% amount) *% shake.unk4) >> 8;
+            amount = ((fixed_angle.sineQ12(@as(c_int, shake.unk5) * 32) *% amount) *% shake.unk4) >> 8;
             switch (i) {
                 0 => camera.unk20 = amount,
                 1 => camera.unk24 = amount,

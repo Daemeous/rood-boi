@@ -1,4 +1,5 @@
 //! Cosine between an actor's facing and the direction to a point (D2: 7B5DC.s; oracle pc/src/battle_gte.c).
+const native_math = @import("c_boot_sdk");
 const c = @import("c_battle_gte");
 const v = @import("views_battle_gte");
 
@@ -35,7 +36,7 @@ pub fn facingCosine(from: [*]const i16, to: [*]const i16, angle: c_int, distance
     const x_weight = facingTrig(base +% 0x400);
     var direction = c.VECTOR{ .vx = @as(c_int, to[0]) - @as(c_int, from[0]), .vy = 0, .vz = @as(c_int, to[2]) - @as(c_int, from[2]), .pad = 0 };
     var unit: c.VECTOR = undefined;
-    _ = c.VectorNormal(&direction, &unit);
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&direction), @ptrCast(&unit));
     const sum: c_uint = @as(c_uint, @bitCast(unit.vx)) *% @as(c_uint, @bitCast(x_weight)) +%
         @as(c_uint, @bitCast(unit.vz)) *% @as(c_uint, @bitCast(z_weight));
     const result = @as(c_int, @bitCast(sum)) >> 12;

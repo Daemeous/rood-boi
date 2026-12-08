@@ -1,4 +1,5 @@
 //! Builds a scaled rotation matrix in the scratchpad from three scale bytes and an angle (pc/src/game/BATTLE/BATTLE.PRG/573B8.c).
+const native_math = @import("c_boot_sdk");
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -15,9 +16,9 @@ pub fn func_800C085C(scale: [*c]u8, angle: c_int) callconv(.c) ?*v.MATRIX {
     scratch[0] = psx.conv(i16, -%(@as(c_int, scale[3]) << 4));
     scratch[1] = psx.conv(i16, angle);
     scratch[2] = 0;
-    _ = c.RotMatrixYXZ_gte(
-        psx.cptr(c.SVECTOR, @as(*v.SVECTOR, @ptrCast(scratch))),
-        psx.cptr(c.MATRIX, rotation),
+    _ = native_math.vs_core_mathRotationYXZ(
+        psx.cptr(native_math.SVECTOR, @as(*v.SVECTOR, @ptrCast(scratch))),
+        @ptrCast(rotation),
     );
 
     var axis: usize = 0;

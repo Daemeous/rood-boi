@@ -18,7 +18,7 @@
 #include <unistd.h>
 
 extern int pc_vsync_wait_frames(void) __attribute__((weak));
-extern int VSync(int);
+extern void pc_vblank_wait(void);
 extern void pc_rt_finish(void) __attribute__((weak)); /* render_thread.c */
 extern char pc_present_capture[400] __attribute__((weak));
 extern void pc_log(const char*);
@@ -1417,7 +1417,7 @@ static int run_fixed(int argc, char** argv)
         }
         put_frame(buffer);
         pc_frame_draw();
-        VSync(0);
+        pc_vblank_wait();
         if (dump && frame == frames && pc_present_capture)
             snprintf(pc_present_capture, 400, "%s", dump);
     }
@@ -1946,7 +1946,7 @@ static int run_app(int argc, char** argv)
         put_frame(buffer);
         unsigned presented = &pc_presents ? pc_presents : 0;
         pc_frame_draw();
-        VSync(0);
+        pc_vblank_wait();
         /* A picture asked for does not depend on the machine: every frame is shown before the next is made (the lighting's history, the temporal filters
          * and the exposure follow the frames, not how many images a busy machine got to show). */
         if (dump && &pc_presents)

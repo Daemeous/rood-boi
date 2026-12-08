@@ -1,4 +1,5 @@
 //! Ends an actor's move state, or clears a stalled object's state (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
+const objectInfo = @import("gimmick_object_info.zig").objectInfo;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_30DB0");
@@ -105,7 +106,7 @@ pub fn vs_actors_restoreActorBasePose(actorId: c_int, animation: c_int) callconv
         const object = psx.at(v.g.vs_field_gimmickInstances(), actorId).*;
         if (object) |obj| {
             const objectState: c_int = obj.unk1A;
-            if ((objectState == 0xF9 or objectState == 0xFF) and obj.unk6C[8].unk4 == 0) {
+            if ((objectState == 0xF9 or objectState == 0xFF) and objectInfo(obj).supportIndex == 0) {
                 obj.unk1A = 0;
             }
         }

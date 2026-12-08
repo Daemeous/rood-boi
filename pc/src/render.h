@@ -65,6 +65,7 @@ typedef struct {
      * of the list's UV effect table whose offset the vertices' UVs take
      * (uv = (uv + offset) & 255 per vertex, as the game writes them). */
     uint8_t uv_effect;
+    int8_t actor_sort_offset; /* signed bucket adjustment from the actor model record */
     /* What emitted it, for glows (glows.c): a particle system's tag
      * (effect_native.c), 0 for none (the instance's mesh stands for it). */
     uint32_t source;
@@ -214,6 +215,8 @@ void render_list_shadow_candidate(uint32_t list, render_mesh mesh,
     const render_transform* transform, int actor);
 
 void render_list_add(uint32_t list, const render_instance* instance);
+/* Keep the ordering table displacement relative to this actor list's first draw. */
+void render_list_add_actor(uint32_t list, const render_instance* instance, int bucket_shift);
 /* Vertex colour adjustment for the whole list (vs_render_tintRoomGeometryPrimitives on the room
  * packets): fade toward each colour's luminance by fade/4096, then add the
  * signed offsets, clamped to 0..255. */

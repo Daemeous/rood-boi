@@ -9,11 +9,8 @@ const c = @import("c_146C");
 pub fn equipShield(shield: ?*v.vs_main_inventoryShield) callconv(.c) void {
     const actor = v.g.vs_battle_characterState().*.?;
     const stats = psx.get(actor.stats);
-    // &stats->shield is computed without a dereference: a null stats block gives the field's offset, as in C.
-    const shieldSlot: *align(1) v.vs_battle_uiShield = if (stats) |s|
-        &s.shield
-    else
-        @ptrFromInt(@offsetOf(v.vs_battle_actor2, "shield"));
+    const equipment: *allowzero v.vs_battle_actor2 = @ptrCast(stats);
+    const shieldSlot = &equipment.shield;
 
     c.vs_battle_applyShield(@ptrCast(shieldSlot), @ptrCast(shield));
     c.vs_battle_nop0(@ptrCast(stats));

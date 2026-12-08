@@ -652,6 +652,21 @@ typedef struct vs_battle_actor {
     vs_battle_actor4* unk48[2];
 } vs_battle_actor;
 
+/* C view of the stats pointer in the shared battle actor record. */
+typedef struct __attribute__((may_alias)) {
+    u_char beforeStats[__builtin_offsetof(vs_battle_actor, unk3C)];
+    vs_battle_actor2* stats;
+} vs_battle_ActorStatsView;
+
+_Static_assert(__builtin_offsetof(vs_battle_ActorStatsView, stats)
+    == __builtin_offsetof(vs_battle_actor, unk3C), "battle actor stats pointer layout");
+
+static inline vs_battle_actor2* vs_battle_actorStats(const void* actor)
+{
+    const vs_battle_ActorStatsView* view = actor;
+    return view->stats;
+}
+
 typedef struct {
     struct {
         vs_battle_actor unk0;

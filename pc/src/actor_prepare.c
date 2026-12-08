@@ -1,3 +1,4 @@
+#include "pc/src/fixed_angle.h"
 /* Host-only actor transform preparation, recovered from the retained decomp
  * candidate r12-d/b28/v12.c (see docs/decomp-blockers.md). The original matching
  * build keeps its assembly. This source is not claimed to match the PS1 binary;
@@ -158,7 +159,7 @@ static int root_track_fraction(const D_800F4538_t* actor, const actorTransformSc
         return 0;
     SVECTOR rotation = { ACTOR_BODY(actor).rotationX, ACTOR_BODY(actor).facing, ACTOR_BODY(actor).rotationZ, 0 };
     MATRIX turn;
-    RotMatrixYXZ_gte(&rotation, &turn);
+    vs_core_mathRotationYXZ(&rotation, &turn);
     const double track[3] = { actor->blendPose.turns[41].vx, actor->blendPose.turns[41].vy, actor->blendPose.turns[41].vz };
     const double size = ACTOR_SIZE(actor) / 4096.0 / 2.0 / 4096.0;
     const int at[3] = { ACTOR_BODY(actor).position.vx, ACTOR_BODY(actor).position.vy, ACTOR_BODY(actor).position.vz };
@@ -461,7 +462,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                 if (dx == 0 && dz == 0) {
                     angle = 0;
                 } else {
-                    angle = -ratan2(dz, dx) & 0xFFF;
+                    angle = -vs_core_mathAtan2Angle(dz, dx) & 0xFFF;
                 }
                 scratch->rotation.vy = angle;
                 if (value == 8) {
@@ -478,7 +479,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                     dx = vs_gte_rsqrt(dx + dz);
                     dz = frame->camera.position.vy / ONE;
                     angle = scratch->offset.vy;
-                    scratch->rotation.vz = ratan2(dz - angle, dx) & 0xFFF;
+                    scratch->rotation.vz = vs_core_mathAtan2Angle(dz - angle, dx) & 0xFFF;
                 } else {
                     scratch->rotation.vz = 0;
                 }
@@ -493,7 +494,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
             scratch->rotation.vz &= 0xFFF;
             scratch->rotation.pad = 0;
             if (value >= 7) {
-                RotMatrixYXZ_gte(&scratch->rotation, &scratch->matrix);
+                vs_core_mathRotationYXZ(&scratch->rotation, &scratch->matrix);
                 vs_core_mathPremultiplyRotationMatrix(parent, &scratch->matrix);
                 scratch->scale.vx = appearance->scale;
                 scratch->scale.vy = appearance->scale;

@@ -1,5 +1,6 @@
 //! Marks a terrain tile while the movement state's facing is computed, then
 //! restores it (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const actor_command = @import("actor_command.zig");
 const psx = @import("common").psx;
 const pad = @import("common").pad;
@@ -19,7 +20,7 @@ pub fn vs_battle_aiMoveWithHeightFilteredDirections(state: ?*v.vs_battle_aiState
 
     tile.* = c.vs_battle_aiFilterDirectionsByGroundHeight(psx.conv(u8, old), s.tile.terrain.raw, @as(c_int, s.position.xyz[1]));
     c.vs_battle_aiResolveDirectionalMovement(@ptrCast(s),
-        c.ratan2(
+        fixed_angle.atan2Angle(
             @as(c_int, s.position.xyz[0]) -% s.moveX,
             @as(c_int, s.position.xyz[2]) -% s.moveZ,
         ) & 0xFFF,

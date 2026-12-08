@@ -68,7 +68,6 @@ typedef struct {
     char pad[0x1C];
     short x, y, z;
 } trackingMotionActor;
-int rand(void);
 int vs_gte_rsqrt(int);
 unsigned int vs_core_mathSquaredVectorLength(int, int, int);
 void vs_battle_aiUpdateBossOrbitTracking(vs_battle_aiState* state);

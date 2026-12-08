@@ -1,3 +1,4 @@
+#include "pc/src/fixed_angle.h"
 #ifdef ROOD_PC
 #include "pc/src/draw_items.h"
 #include "pc/src/widescreen.h"
@@ -48,7 +49,7 @@ static void _drawWeaponInfo(vs_battle_uiWeapon* weapon)
             sizeof weapon->classAffinityBaseline);
 
         vs_mainMenu_equipmentStats[63] =
-            weapon == &vs_battle_characterState->unk3C->weapon;
+            weapon == &vs_battle_actorStats(vs_battle_characterState)->weapon;
 
         for (i = 0; i < 4; ++i) {
             vs_mainMenu_equipmentStats[i + 32] = weapon->grip.types[i];
@@ -89,7 +90,7 @@ static void _drawShieldInfo(vs_battle_uiShield* shield)
             sizeof shield->classAffinityBaseline);
 
         vs_mainMenu_equipmentStats[63] =
-            shield == &vs_battle_characterState->unk3C->shield;
+            shield == &vs_battle_actorStats(vs_battle_characterState)->shield;
 
         for (i = 0; i < 4; ++i) {
             vs_mainMenu_equipmentStats[i + 32] = shield->types[i];
@@ -128,7 +129,7 @@ static void _drawArmorInfo(vs_battle_uiArmor* armor)
 
         for (i = 0; i < 5; ++i) {
             vs_mainMenu_equipmentStats[63] |=
-                armor == &vs_battle_characterState->unk3C->limbs[i].armor;
+                armor == &vs_battle_actorStats(vs_battle_characterState)->limbs[i].armor;
         }
 
         for (i = 0; i < 4; ++i) {
@@ -613,7 +614,7 @@ static int _switchCurrentActor(int init)
         _selectedActor = init & 0xF;
 
         vs_battle_setMenuItem(4, 180, 18, 140, 8,
-            vs_battle_actors[_selectedActor - 1]->unk3C->name)
+            vs_battle_actorStats(vs_battle_actors[_selectedActor - 1])->name)
             ->selected = 1;
 
         return 0;
@@ -748,7 +749,7 @@ static void _renderBasicStats(void)
 {
     int i;
     int y;
-    vs_battle_actor2* actor = vs_battle_actors[_selectedActor - 1]->unk3C;
+    vs_battle_actor2* actor = vs_battle_actorStats(vs_battle_actors[_selectedActor - 1]);
     u_long* insertBefore = vs_scratch.unk4 - 0xC;
 #ifdef ROOD_PC
     int previousStats = _basicStatsAnimState;
@@ -767,14 +768,14 @@ static void _renderBasicStats(void)
             }
         } else {
             --_basicStatsAnimState;
-            actor = vs_battle_actors[_previousActor - 1]->unk3C;
+            actor = vs_battle_actorStats(vs_battle_actors[_previousActor - 1]);
         }
         break;
 
     case 2:
         if (_basicStatsAnimState != 0) {
             --_basicStatsAnimState;
-            actor = vs_battle_actors[_previousActor - 1]->unk3C;
+            actor = vs_battle_actorStats(vs_battle_actors[_previousActor - 1]);
         } else if (_basicStatsAnimDelay == 0) {
             _renderBasicStatsState = 3;
         } else {
@@ -1121,7 +1122,7 @@ static int _getLimbCount(int actor)
     int i;
 
     for (i = 0; i < 6; ++i) {
-        if (vs_battle_actors[actor]->unk3C->limbs[i].nameIndex == 0) {
+        if (vs_battle_actorStats(vs_battle_actors[actor])->limbs[i].nameIndex == 0) {
             break;
         }
     }
@@ -1137,7 +1138,7 @@ static int _getLimbCount(int actor)
 static int _getEquipmentListRowCount(void)
 {
     return _getLimbCount(_selectedActor - 1) + 2
-         + (vs_battle_actors[_selectedActor - 1]->unk3C->accessory.accessory.id
+         + (vs_battle_actorStats(vs_battle_actors[_selectedActor - 1])->accessory.accessory.id
              != 0);
 }
 
@@ -1176,7 +1177,7 @@ static int _renderLimbUiBody(int init)
     int i;
     int step;
 
-    actor = vs_battle_actors[tempSelectedActor]->unk3C;
+    actor = vs_battle_actorStats(vs_battle_actors[tempSelectedActor]);
     limbCount = _getLimbCount(tempSelectedActor);
 
     if (init != 0) {
@@ -1559,7 +1560,7 @@ static int _equipmentDetailScreen(int row)
     vs_battle_menuItem_t* menuItem;
     unsigned char state;
 
-    vs_battle_actor2* actor = vs_battle_actors[_selectedActor - 1]->unk3C;
+    vs_battle_actor2* actor = vs_battle_actorStats(vs_battle_actors[_selectedActor - 1]);
 
     if (row != 0) {
         _selectedEquipmentRow = row - 1;
@@ -1955,7 +1956,7 @@ static int _equipmentScreen(int element)
     vs_battle_menuItem_t* menuItem;
     int new_var;
 
-    vs_battle_actor2* temp_s6 = vs_battle_actors[_selectedActor - 1]->unk3C;
+    vs_battle_actor2* temp_s6 = vs_battle_actorStats(vs_battle_actors[_selectedActor - 1]);
     vs_battle_uiEquipment_limb* limbs = temp_s6->limbs;
 
     limbCount = _getLimbCount(_selectedActor - 1);
@@ -2204,13 +2205,13 @@ static void _drawScreen(void)
 #endif
     vs_camera_t* camera = &vs_view.camera;
 
-    camera->lookAt.vx = ((-rsin(_xPos) * xOffset) >> 8) * z;
+    camera->lookAt.vx = ((-vs_core_mathSineQ12(_xPos) * xOffset) >> 8) * z;
     camera->lookAt.vy = -(x * ONE / 2);
-    camera->lookAt.vz = ((rcos(_xPos) * xOffset) >> 8) * z;
-    camera->position.vx = camera->lookAt.vx + ((rcos(_xPos) * rcos(_yPos)) >> 0xA) * z;
-    camera->position.vy = camera->lookAt.vy - rsin(_yPos) * z * 4;
+    camera->lookAt.vz = ((vs_core_mathCosineQ12(_xPos) * xOffset) >> 8) * z;
+    camera->position.vx = camera->lookAt.vx + ((vs_core_mathCosineQ12(_xPos) * vs_core_mathCosineQ12(_yPos)) >> 0xA) * z;
+    camera->position.vy = camera->lookAt.vy - vs_core_mathSineQ12(_yPos) * z * 4;
 
-    temp_lo_5 = (rsin(_xPos) * rcos(_yPos) >> 0xA) * z;
+    temp_lo_5 = (vs_core_mathSineQ12(_xPos) * vs_core_mathCosineQ12(_yPos) >> 0xA) * z;
     camera->angles.vx = 0;
     camera->angles.vy = 0;
     camera->angles.vz = 0;
@@ -2237,7 +2238,7 @@ static void _drawScreen(void)
 static void _renderSelectedLimbCondition(void)
 {
     vs_battle_uiEquipment_limb* limb =
-        &vs_battle_actors[_selectedActor - 1]->unk3C->limbs[_selectedElement];
+        &vs_battle_actorStats(vs_battle_actors[_selectedActor - 1])->limbs[_selectedElement];
     vs_battle_stringContext.strings[0] = (char*)&vs_battle_statusStrings[vs_battle_statusStrings[limb->nameIndex]];
     vs_battle_stringContext.strings[1] = (char*)&_statusStrings[_statusStrings[vs_battle_getLimbStatus(limb)
                                               + VS_status_INDEX_critical]];
@@ -2254,7 +2255,7 @@ static void _renderSelectedLimbStats(void)
 {
     int i;
     vs_battle_uiEquipment_limb* limb =
-        &vs_battle_actors[_selectedActor - 1]->unk3C->limbs[_selectedElement];
+        &vs_battle_actorStats(vs_battle_actors[_selectedActor - 1])->limbs[_selectedElement];
 
     for (i = 0; i < 16; ++i) {
         vs_mainMenu_equipmentStats[i + 16] = limb->affinities[i & 7];
@@ -2388,7 +2389,7 @@ int vs_menu4_exec(u_char* state)
         var_s5 = 0;
 
         if ((_selectedActor == 1)
-            || vs_battle_actors[_selectedActor - 1]->unk3C->isAnalyzed) {
+            || vs_battle_actorStats(vs_battle_actors[_selectedActor - 1])->isAnalyzed) {
             var_s5 = 1;
         }
 
@@ -2520,7 +2521,7 @@ int vs_menu4_exec(u_char* state)
 
                     if (userInput == 13) {
                         if (_navigateStatusModifiers(
-                                vs_battle_actors[_selectedActor - 1]->unk3C, 1)
+                                vs_battle_actorStats(vs_battle_actors[_selectedActor - 1]), 1)
                             == 0) {
                             vs_battle_playMenuChangeSfx();
                             *state = 6;
@@ -2601,7 +2602,7 @@ int vs_menu4_exec(u_char* state)
         var_s5 = 0;
 
         if ((_selectedActor == 1)
-            || vs_battle_actors[_selectedActor - 1]->unk3C->isAnalyzed) {
+            || vs_battle_actorStats(vs_battle_actors[_selectedActor - 1])->isAnalyzed) {
             var_s5 = 1;
         }
 
@@ -2609,7 +2610,7 @@ int vs_menu4_exec(u_char* state)
             if (_switchCurrentActor(0)) {
 
                 _navigateStatusModifiers(
-                    vs_battle_actors[_selectedActor - 1]->unk3C, 0);
+                    vs_battle_actorStats(vs_battle_actors[_selectedActor - 1]), 0);
 
                 animWait = 0;
 
@@ -2661,7 +2662,7 @@ int vs_menu4_exec(u_char* state)
 
                 animWait = 1;
 
-                if (vs_battle_getStatusFlags(vs_battle_actors[userInput]->unk3C)
+                if (vs_battle_getStatusFlags(vs_battle_actorStats(vs_battle_actors[userInput]))
                     == 0) {
                     *state = 5;
                 }

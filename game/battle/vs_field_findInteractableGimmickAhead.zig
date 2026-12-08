@@ -1,5 +1,6 @@
 //! The object an actor faces on its next tile, and whether the actor can
 //! act on it (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c).
+const objectInfo = @import("gimmick_object_info.zig").objectInfo;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_3A1A0");
@@ -53,8 +54,8 @@ pub fn vs_field_findInteractableGimmickAhead(actorId: c_int) callconv(.c) c_int 
     if (found == 0) return -1;
     const object = psx.at(v.g.vs_field_gimmickInstances(), found).*;
     const objectId: c_int = found;
-    const b16c: u8 = psx.fieldAt(u8, &object.?.unk6C, 256).*;
-    if ((b16c & 0x30) == 0x10) return -1;
+    const flags = objectInfo(object.?).flags;
+    if (flags.interaction == 1) return -1;
     if (object.?.unk1A != 0) return -1;
 
     x = (x *% 128) +% 64;
@@ -65,7 +66,7 @@ pub fn vs_field_findInteractableGimmickAhead(actorId: c_int) callconv(.c) c_int 
     if (@as(c_int, object.?.unk1E) < @as(c_int, actor.unk0.position.vy) -% 128) return -1;
     if (@as(c_int, actor.unk0.position.vy) +% 64 < @as(c_int, object.?.unk1E)) return -1;
 
-    if ((b16c & 7) < 4) {
+    if (flags.objectId < 4) {
         if (c.vs_field_canPlaceGimmickAtPoint(farX, farZ, @as(c_int, object.?.unk1E)) == 0) return -1;
     } else {
         direction = @as(c_int, actor.unk0.position.vy) -% 384;

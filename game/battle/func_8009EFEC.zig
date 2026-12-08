@@ -1,5 +1,6 @@
 //! Turns an actor to face a target, or picks its reaction animation and a
 //! height class for a target (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_30DB0");
@@ -21,7 +22,7 @@ pub fn func_8009EFEC(actorId: c_int, target: ?*v.SVECTOR, mode: c_int) callconv(
             if (dx == 0 and dz == 0) {
                 angle = @as(c_int, a.unk0.facing);
             } else {
-                angle = (0xC00 -% c.ratan2(dz, dx)) & 0xFFF;
+                angle = (0xC00 -% fixed_angle.atan2Angle(dz, dx)) & 0xFFF;
             }
             angle -%= @as(c_int, a.unk0.facing);
             if (angle > 0x800) {
@@ -87,7 +88,7 @@ pub fn func_8009EFEC(actorId: c_int, target: ?*v.SVECTOR, mode: c_int) callconv(
                 }
                 value = c.vs_gte_rsqrt(value +% verticalAngle);
                 _ = c.func_800A1AF8(@as(c_int, act.unk0.slot), 0, @ptrCast(&origin), 0);
-                verticalAngle = c.ratan2(
+                verticalAngle = fixed_angle.atan2Angle(
                     @as(c_int, t.vy) -% @as(c_int, origin.vy),
                     value,
                 );

@@ -56,7 +56,7 @@ int _loadObjectData(int category, int wepId, int material)
         vs_menu_frameworkCloneActorPreview(0);
         vs_menu_frameworkResetActorPreviewPose();
 
-        temp_s1->unk0.weaponDrawn = 0;
+        vs_actors_recordAppearance(temp_s1)->instance.weaponDrawn = 0;
 
         vs_actors_playActorAnimation(1, 1, 0, 0);
         func_800AFA28(temp_s1, &temp_s1->pose, 1);

@@ -16,6 +16,7 @@ pub fn func_8008FAC8() callconv(.c) void {
     const scratch = v.g.vs_scratch();
     const view = gte.viewOf(&v.g.vs_view().viewMatrix, gte.screenCurrent());
     weather_item.view(&view);
+    const edges = psx.worldViewSpan();
     const ticks: c_int = if (v.g.vs_field_areRoomUpdatesPaused().* == 0) 1 else 0;
     weather_item.pool(ordering(scratch, 1536), 4, v.g.vs_field_weatherParticleCount().*, .{ 0, -64 *% v.g.vs_gametime_tickspeed().*, 0 }, ticks);
     const base: ?*v.D_800F1DD4_t = v.g.vs_field_weatherParticles().*;
@@ -36,9 +37,8 @@ pub fn func_8008FAC8() callconv(.c) void {
         const x1: c_int = psx.conv(i16, sxy1);
         const y1: c_int = psx.conv(i16, sxy1 >> 16);
 
-        const widen: c_int = psx.viewMargin();
         const y1m: c_uint = psx.conv(c_uint, @as(c_int, psx.conv(u16, y1)) -% 1);
-        if (y1m >= 239 or x1 <= (0 -% widen) or x1 >= (@as(c_int, 320) +% widen) or depth <= 64 or depth >= 2048) continue;
+        if (y1m >= 239 or x1 <= edges[0] or x1 >= edges[1] or depth <= 64 or depth >= 2048) continue;
 
         particle.unk2 = psx.conv(i16, @as(c_int, particle.unk2) +% 192);
         v.g.pc_gte_anchored().* +%= 1;

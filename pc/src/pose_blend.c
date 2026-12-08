@@ -88,8 +88,8 @@ static int blend_scale(int from, int to, int s) { return from + (((to - from) * 
 void pc_pose_blend_actor(D_800F4538_t* actor, MATRIX* camera)
 {
     int s = &pc_analog_pose_progress ? pc_analog_pose_progress() : 0;
-    if (s <= 0 || actor->companionSlot != 0 || (*flags_of(actor) & FLAG_ATTACHED) || !actor->unk0.nBones
-        || actor->unk0.nBones > 41)
+    unsigned boneCount = vs_actors_recordAppearance(actor)->instance.nBones;
+    if (s <= 0 || actor->companionSlot != 0 || (*flags_of(actor) & FLAG_ATTACHED) || !boneCount || boneCount > 41)
         return;
     /* One tick on: the game's own step (the decode and, at the start of a walk, the blend from the pose before) run on a
      * copy: no events, no queued animation, no eased scale or position; the transform block it writes is put back. */
@@ -107,7 +107,7 @@ void pc_pose_blend_actor(D_800F4538_t* actor, MATRIX* camera)
     if (ahead.pose.holdingLastFrame || ahead.pose.reachedEnd || ahead.pose.frame != (u_short)(actor->pose.frame + 1))
         return;
     memcpy(&blended, actor, sizeof blended);
-    for (int i = 0; i < actor->unk0.nBones; i++) {
+    for (unsigned i = 0; i < boneCount; i++) {
         SVECTOR* r = &blended.blendPose.turns[i];
         const SVECTOR* to = &ahead.blendPose.turns[i];
         r->vx = blend_angle(r->vx, to->vx, s);

@@ -1,4 +1,5 @@
 //! An action request aimed at a target, resolved by vs_battle_resolveActionTargets (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const fixed_angle = @import("common").fixed_angle;
 const std = @import("std");
 const psx = @import("common").psx;
 const v = @import("views_146C");
@@ -34,10 +35,10 @@ pub fn vs_battle_previewActionAgainstActor(action: c_int, user: c_int, target: c
             area.unk4.values[2] = spec.rangeZ;
             const dx = @as(c_int, to.?.vx) - from.?.vx;
             const dz = @as(c_int, to.?.vz) - from.?.vz;
-            area.unk2 = psx.conv(i16, c.ratan2(dx, dz));
+            area.unk2 = psx.conv(i16, fixed_angle.atan2Angle(dx, dz));
             const dy = @as(c_int, to.?.vy) - from.?.vy;
             const distance = c.vs_gte_rsqrt(dx *% dx +% dz *% dz);
-            area.unk4.values[3] = psx.conv(u8, @divTrunc(c.ratan2(dy, distance), 16) +% 0x40);
+            area.unk4.values[3] = psx.conv(u8, @divTrunc(fixed_angle.atan2Angle(dy, distance), 16) +% 0x40);
             area.unk8 = from.?.*;
         },
         2, 4, 6, 8 => {

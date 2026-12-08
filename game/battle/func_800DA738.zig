@@ -1,4 +1,5 @@
 //! The da4bc decision step: steers toward the target or falls back to the candidate search (pc/src/game/BATTLE/BATTLE.PRG/71618.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -28,25 +29,25 @@ pub fn func_800DA738(state: ?*v.vs_battle_aiState) callconv(.c) c_int {
                 if (((psx.at(&s.tbl.t.targets.bits32, target).* >> 5) & 1) != 0) {
                     const first: *align(1) v.da4bcModel = @ptrCast(psx.at(v.g.vs_actors_actorRecords(), target).*.?);
                     const tile = first.tile;
-                    const angleA: c_int = c.ratan2(
+                    const angleA: c_int = fixed_angle.atan2Angle(
                         (@as(c_int, point.b[0]) << 7) -% (@as(c_int, first.x) -% 64),
                         (@as(c_int, point.b[2]) << 7) -% (@as(c_int, first.z) -% 64),
                     );
                     const second: *align(1) v.da4bcModel = @ptrCast(psx.at(v.g.vs_actors_actorRecords(), target).*.?);
-                    const angleB: c_int = c.ratan2(
+                    const angleB: c_int = fixed_angle.atan2Angle(
                         @as(c_int, s.position.v.vx) -% @as(c_int, second.x),
                         @as(c_int, s.position.v.vz) -% @as(c_int, second.z),
                     );
-                    const cosA = c.rcos(angleA);
-                    const cosB = c.rcos(angleB);
-                    const sinA = c.rsin(angleA);
-                    var dot: c_int = cosA *% cosB +% sinA *% c.rsin(angleB);
+                    const cosA = fixed_angle.cosineQ12(angleA);
+                    const cosB = fixed_angle.cosineQ12(angleB);
+                    const sinA = fixed_angle.sineQ12(angleA);
+                    var dot: c_int = cosA *% cosB +% sinA *% fixed_angle.sineQ12(angleB);
                     dot >>= 12;
                     if (s.timer44 != 0) s.timer44 -%= 1;
                     if (dot >= -1200 or s.timer44 != 0) {
                         // The tile word is passed by value: its bits are the C union's bits.
                         const tileBits: c.vs_battle_movementPosition = @bitCast(tile.raw);
-                        c.vs_battle_aiProjectClearRadialDestination(@ptrCast(s), tileBits, c.ratan2(
+                        c.vs_battle_aiProjectClearRadialDestination(@ptrCast(s), tileBits, fixed_angle.atan2Angle(
                             @as(c_int, point.b[0]) -% psx.conv(c_int, tile.raw & 255),
                             @as(c_int, point.b[2]) -% psx.conv(c_int, (tile.raw >> 16) & 255),
                         ), 320);

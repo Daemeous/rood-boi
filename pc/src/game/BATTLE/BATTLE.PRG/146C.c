@@ -1612,9 +1612,9 @@ static short _getPhysicalAttackDamage(vs_action_t* action, _hitEntity_t* source,
     int defense;
 
     vs_battle_actor2* sourceActor =
-        vs_battle_actors[source->target.targetActor]->unk3C;
+        vs_battle_actorStats(vs_battle_actors[source->target.targetActor]);
     vs_battle_actor2* targetActor =
-        vs_battle_actors[target->target.targetActor]->unk3C;
+        vs_battle_actorStats(vs_battle_actors[target->target.targetActor]);
     int limb = target->target.targetLimb;
 
     sp18.sourceClass = sourceActor->enemyClass;
@@ -2110,16 +2110,6 @@ void func_8008F440(void);
 
 void func_8008F9A4(int arg0, int arg1);
 
-/* The screen's X range for the weather particles drawn as 2D at projected
- * points: in widescreen (port) the 16:9 view's (pc/src/widescreen.h). */
-#ifdef ROOD_PC
-#define WEATHER_LEFT (-PC_WIDESCREEN_MARGIN)
-#define WEATHER_RIGHT (320 + PC_WIDESCREEN_MARGIN)
-#else
-#define WEATHER_LEFT 0
-#define WEATHER_RIGHT 320
-#endif
-
 void func_8008FA14(D_800F1DD4_t* arg0);
 
 void func_8008FAC8(void);
@@ -2144,6 +2134,7 @@ extern void pc_room_load_audible(int);
 extern void pc_load_mark(const char*);
 extern int pc_fast_travel_begin(int packed);
 extern void pc_battle_frame_complete(void);
+extern void pc_field_frame_draw(u_long*);
 
 /* Declared for the Zig's c module (the C bodies that declared them are gone). */
 extern int pc_weapon_slots_process_pad(void);

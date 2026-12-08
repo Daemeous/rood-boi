@@ -1,4 +1,5 @@
 //! Particle node renderer (D2: 6E644.s; oracle pc/src/effect_particles.c).
+const fixed_angle = @import("common").fixed_angle;
 const c = @import("c_effect_particles");
 const v = @import("views_effect_particles");
 const psx = @import("common").psx;
@@ -178,8 +179,8 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
         var tile: [*]u8 = @ptrFromInt(@intFromPtr(psx.get(v.g.vs_effects_package().*.?.block1Data)) +% @as(usize, indices.dataIndex) * @sizeOf(v.pFileBlock1Data));
         a = projection_scale;
         const scale: c_int = psx.getBits(&node.unk60.bits, "scale");
-        b = a *% (@divTrunc(c.rcos(node.sprite.unk14) *% scale, 4));
-        var sinv: c_int = @divTrunc(c.rsin(node.sprite.unk14) *% scale, 4);
+        b = a *% (@divTrunc(fixed_angle.cosineQ12(node.sprite.unk14) *% scale, 4));
+        var sinv: c_int = @divTrunc(fixed_angle.sineQ12(node.sprite.unk14) *% scale, 4);
         b >>= 12;
         b &= 0xFFFF;
         sinv *%= a;

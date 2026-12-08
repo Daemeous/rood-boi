@@ -28,7 +28,7 @@ int vs_menu9_loadZud(int zudId)
     case 2:
         vs_menu_frameworkResetActorPreviewPose();
 
-        vs_actors_actorRecords[1]->unk0.weaponDrawn = 1;
+        vs_actors_recordAppearance(vs_actors_actorRecords[1])->instance.weaponDrawn = 1;
 
         vs_actors_playActorAnimation(1, 1, 0, 0);
 
@@ -51,7 +51,7 @@ void func_801080C8(void)
     D_800F4538_t* p = vs_actors_actorRecords[1];
 
     p->animationId = 33;
-    p->unk0.weaponDrawn = 0;
+    vs_actors_recordAppearance(p)->instance.weaponDrawn = 0;
 
     vs_actors_initializeActorAnimationPose(p, &p->blendPose);
     vs_actors_setActorDisplayFlags(1, 3);

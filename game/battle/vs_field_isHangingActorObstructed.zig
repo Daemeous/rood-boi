@@ -1,4 +1,5 @@
 //! Sweeps the actor's collision probe over the scratchpad contact slots (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -18,7 +19,7 @@ pub fn vs_field_isHangingActorObstructed(actor: ?*v.D_800F4538_t) callconv(.c) c
     psx.setBits(&a.unk0, "unkC_0", 0);
     psx.setBits(&a.unk0, "unkA_3", 0);
     psx.setBits(&a.unk0, "unk9_6", 0);
-    _ = c.vs_field_sampleActorCollisionPerimeter(@ptrCast(a), @divTrunc(c.rsin(512) *% radius, 4096));
+    _ = c.vs_field_sampleActorCollisionPerimeter(@ptrCast(a), @divTrunc(fixed_angle.sineQ12(512) *% radius, 4096));
     psx.setBits(&a.unk0, "unkC_0", saved);
     psx.setBits(&a.unk0, "unkA_3", 2);
 

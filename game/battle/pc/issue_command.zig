@@ -1,4 +1,5 @@
 //! Actor movement/action commands (D2: 766FC.s; oracle pc/src/battle_movement.c).
+const fixed_angle = @import("common").fixed_angle;
 const ai = @import("views_71618");
 const actor_command = @import("../actor_command.zig");
 const ActorCommand = actor_command.ActorCommand;
@@ -78,8 +79,8 @@ fn moveToward(state: *ai.vs_battle_aiState, cmd: *ActorCommand, angle_in: c_int)
         return;
     }
     cmd.opcode = @intCast(kind); // 9 or 10
-    const step_x = c.rcos(turned) *% @as(c_int, @bitCast(speed));
-    const step_z = c.rsin(turned) *% @as(c_int, @bitCast(speed));
+    const step_x = fixed_angle.cosineQ12(turned) *% @as(c_int, @bitCast(speed));
+    const step_z = fixed_angle.sineQ12(turned) *% @as(c_int, @bitCast(speed));
     const z: c_int = state.position.xyz[2];
     const new_x = x +% (step_x >> 12);
     const new_z = z +% (step_z >> 12);
@@ -137,7 +138,7 @@ fn walkToTile(state: *ai.vs_battle_aiState, cmd: *ActorCommand) void {
     state.unk174 = (@as(c_uint, @bitCast(c.vs_field_groundHeightAtWorldPosition(x, z))) << 16) | @as(c_uint, @bitCast(x));
     const own_x: c_int = state.position.xyz[0];
     const own_z: c_int = state.position.xyz[2];
-    const heading = c.ratan2(own_x -% x, own_z -% z);
+    const heading = fixed_angle.atan2Angle(own_x -% x, own_z -% z);
     cmd.arg1.signed = heading;
     c.vs_battle_aiReserveAiDestinationTile(@intCast(tile & 0xff), @intCast((tile >> 16) & 0xff)); // bytes
 }
@@ -191,7 +192,7 @@ pub fn issueCommand(state: *ai.vs_battle_aiState, action: c_int) callconv(.c) vo
         6 => {
             const tile = state.tile.raw;
             const target = state.destination168.destination;
-            moveToward(state, cmd, c.ratan2(
+            moveToward(state, cmd, fixed_angle.atan2Angle(
                 @as(c_int, @intCast(tile & 0xff)) - @as(c_int, @intCast(target & 0xff)), // bytes
                 @bitCast(((tile >> 8) << 24) -% ((target >> 8) << 24)),
             ));

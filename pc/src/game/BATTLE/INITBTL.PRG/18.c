@@ -307,7 +307,7 @@ static void vs_actors_restoreAshleyRuntimeState(void)
 {
     int j;
     int i;
-    vs_battle_actor2* temp_s0 = vs_battle_characterState->unk3C;
+    vs_battle_actor2* temp_s0 = vs_battle_actorStats(vs_battle_characterState);
     vs_state_AshleyStatsSnapshot* s1 = &vs_state_ashleySnapshot.stats;
 
     temp_s0->currentHP = s1->currentHP;
@@ -401,55 +401,55 @@ static void vs_actors_spawnAshleyWithEquipment(void)
 
     vs_actors_initializeActorFromTemplate(0, &D_800FAB18, 0x10, 0, 0x80, 0);
     if (bladeIndex != 0) {
-        vs_battle_applyWeapon(&vs_battle_characterState->unk3C->weapon,
+        vs_battle_applyWeapon(&vs_battle_actorStats(vs_battle_characterState)->weapon,
             &vs_main_inventory.weapons[bladeIndex - 1]);
     } else {
-        vs_battle_applyWeapon(&vs_battle_characterState->unk3C->weapon, NULL);
+        vs_battle_applyWeapon(&vs_battle_actorStats(vs_battle_characterState)->weapon, NULL);
     }
 
-    vs_battle_characterState->unk3C->currentRange =
-        vs_battle_characterState->unk3C->weapon.range.range
-        + vs_battle_characterState->unk3C->reach;
-    vs_battle_characterState->unk3C->unk39 =
-        vs_battle_characterState->unk3C->weapon.range.unk1
-        + vs_battle_characterState->unk3C->reach;
-    vs_battle_characterState->unk3C->unk3A =
-        vs_battle_characterState->unk3C->weapon.range.unk2
-        + vs_battle_characterState->unk3C->reach;
-    vs_battle_characterState->unk3C->currentAttackShapeAngle =
-        vs_battle_characterState->unk3C->weapon.range.attackShapeAngle;
-    vs_battle_characterState->unk3C->unk3B_0 = 1;
+    vs_battle_actorStats(vs_battle_characterState)->currentRange =
+        vs_battle_actorStats(vs_battle_characterState)->weapon.range.range
+        + vs_battle_actorStats(vs_battle_characterState)->reach;
+    vs_battle_actorStats(vs_battle_characterState)->unk39 =
+        vs_battle_actorStats(vs_battle_characterState)->weapon.range.unk1
+        + vs_battle_actorStats(vs_battle_characterState)->reach;
+    vs_battle_actorStats(vs_battle_characterState)->unk3A =
+        vs_battle_actorStats(vs_battle_characterState)->weapon.range.unk2
+        + vs_battle_actorStats(vs_battle_characterState)->reach;
+    vs_battle_actorStats(vs_battle_characterState)->currentAttackShapeAngle =
+        vs_battle_actorStats(vs_battle_characterState)->weapon.range.attackShapeAngle;
+    vs_battle_actorStats(vs_battle_characterState)->unk3B_0 = 1;
 
     if (shieldIndex != 0) {
-        vs_battle_applyShield(&vs_battle_characterState->unk3C->shield,
+        vs_battle_applyShield(&vs_battle_actorStats(vs_battle_characterState)->shield,
             &vs_main_inventory.shields[shieldIndex - 1]);
     } else {
-        vs_battle_applyShield(&vs_battle_characterState->unk3C->shield, NULL);
+        vs_battle_applyShield(&vs_battle_actorStats(vs_battle_characterState)->shield, NULL);
     }
 
     for (i = 0; i < 6; ++i) {
         vs_battle_applyArmor(
-            &vs_battle_characterState->unk3C->limbs[i].armor, NULL);
+            &vs_battle_actorStats(vs_battle_characterState)->limbs[i].armor, NULL);
 
         for (j = 0; j < 16; ++j) {
             if (vs_main_inventory.armor[j].limb == i + 1) {
                 vs_battle_applyArmor(
-                    &vs_battle_characterState->unk3C->limbs[i].armor,
+                    &vs_battle_actorStats(vs_battle_characterState)->limbs[i].armor,
                     &vs_main_inventory.armor[j]);
             }
         }
     }
 
-    vs_battle_applyAccessory(&vs_battle_characterState->unk3C->accessory, NULL);
+    vs_battle_applyAccessory(&vs_battle_actorStats(vs_battle_characterState)->accessory, NULL);
 
     for (i = 0; i < 16; ++i) {
         if (vs_main_inventory.armor[i].limb == 7) {
-            vs_battle_applyAccessory(&vs_battle_characterState->unk3C->accessory,
+            vs_battle_applyAccessory(&vs_battle_actorStats(vs_battle_characterState)->accessory,
                 &vs_main_inventory.armor[i]);
         }
     }
 
-    vs_battle_nop0(vs_battle_characterState->unk3C);
+    vs_battle_nop0(vs_battle_actorStats(vs_battle_characterState));
 
     if (vs_state_ashleySnapshot.stats.unk0 != 0) {
         vs_actors_restoreAshleyRuntimeState();

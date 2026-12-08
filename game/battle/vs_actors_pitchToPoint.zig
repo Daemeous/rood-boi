@@ -1,4 +1,5 @@
 //! Elevation angle from an actor's ground point to a target point (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_30DB0");
@@ -27,5 +28,5 @@ pub fn vs_actors_pitchToPoint(actor: ?*v.D_800F4538_t, point: ?*v.SVECTOR) callc
 
     var_s0 = c.vs_gte_rsqrt(var_s0 +% var_v1);
     c.func_800A1AF8(@as(c_int, self.unk0.slot), 0, psx.cptr(c.SVECTOR, &sp10), 0);
-    return c.ratan2(@as(c_int, target.vy) -% @as(c_int, sp10.vy), var_s0);
+    return fixed_angle.atan2Angle(@as(c_int, target.vy) -% @as(c_int, sp10.vy), var_s0);
 }

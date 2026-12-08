@@ -1,5 +1,6 @@
 //! Points actor `slot` at a target and starts its move, or turns it in place
 //! (pc/src/game/BATTLE/BATTLE.PRG/40564.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_40564");
@@ -52,7 +53,7 @@ pub fn vs_actors_moveActorToPositionAtRate(arg0: c_int, arg1: ?*v.SVECTOR, arg2:
             if (angle == 0 and a0_2 == 0) {
                 angle = @as(c_int, psx.conv(i16, @as(c_int, temp_a2)));
             } else {
-                angle = 0xC00 -% c.ratan2(a0_2, angle);
+                angle = 0xC00 -% fixed_angle.atan2Angle(a0_2, angle);
                 angle &= 0xFFF;
             }
             temp_s0.unk0.facing = psx.conv(i16, angle);
@@ -74,7 +75,7 @@ pub fn vs_actors_moveActorToPositionAtRate(arg0: c_int, arg1: ?*v.SVECTOR, arg2:
         }
         angle = @as(c_int, psx.conv(i16, @as(c_int, temp_v1)));
     } else {
-        angle = 0xC00 -% c.ratan2(a0_2, angle);
+        angle = 0xC00 -% fixed_angle.atan2Angle(a0_2, angle);
         angle &= 0xFFF;
     }
 

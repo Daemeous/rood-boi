@@ -1,5 +1,6 @@
 //! Battle-field camera check for the unit at arg0, then the camera's follow or release call (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const common = @import("common");
+const MpdTileCell = @import("mpd_tile_cell.zig").MpdTileCell;
 const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -20,9 +21,9 @@ pub fn vs_field_updateCameraTileConstraint(arg0: c_int, arg1: ?*v.func_8006EBF8_
         var_a2 = @as(c_int, psx.getBits(f, "unk0_8"));
     }
 
-    // vs_field_collisionCellAt returns a room section whose unk0 word has bit 18 tested (byte 2, bit 2).
     const room = c.vs_field_collisionCellAt(psx.conv(c_uint, var_a0), psx.conv(c_uint, var_a1), var_a2);
-    if (((psx.byteAt(u8, room.?, 2).* >> 2) & 1) != 0) {
+    const tile: *align(1) const MpdTileCell = @ptrCast(room.?);
+    if ((tile.occlusionAndFloorFlags & 1) != 0) {
         const f = arg1.?;
         _ = c.func_8008C2C0(
             @as(c_int, psx.getBits(f, "unk0_0")),

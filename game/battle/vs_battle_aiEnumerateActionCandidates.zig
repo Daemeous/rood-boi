@@ -1,5 +1,6 @@
 //! Chooses each enabled action slot's best target and writes the candidate list
 //! (pc/src/game/BATTLE/BATTLE.PRG/74088.c).
+const nextRandom15 = @import("common").nextRandom15;
 const psx = @import("common").psx;
 const v = @import("views_74088");
 const c = @import("c_74088");
@@ -80,7 +81,7 @@ pub fn vs_battle_aiEnumerateActionCandidates(state: ?*v.vs_battle_aiState, thres
                                 psx.setBits(&list[1], "part", psx.conv(u3, last));
                                 c.func_800DCC94(@ptrCast(st), @ptrCast(candidate), 2, @ptrCast(@alignCast(info)));
                                 const chance: c_int = psx.conv(c_int, psx.getBits(&list[1], "weight"));
-                                if ((c.rand() & 127) < chance and list[1].score > list[2].score) {
+                                if ((nextRandom15() & 127) < chance and list[1].score > list[2].score) {
                                     c.vs_battle_aiCopyActionCandidate(@ptrCast(&list[2]), @ptrCast(candidate));
                                 }
                                 if (list[1].score > list[3].score) {
@@ -88,7 +89,7 @@ pub fn vs_battle_aiEnumerateActionCandidates(state: ?*v.vs_battle_aiState, thres
                                 }
                             }
                         }
-                        var part: c_int = c.rand();
+                        var part: c_int = nextRandom15();
                         part = (part & 3) +% ((part >> 2) & 1) +% ((part >> 3) & 1);
                         if (actorLimb(psx.get(a.stats).?, part).maxHp == 0 and last >= 0) {
                             part = last;
@@ -115,7 +116,7 @@ pub fn vs_battle_aiEnumerateActionCandidates(state: ?*v.vs_battle_aiState, thres
                             psx.setBits(&list[1], "heading", psx.conv(u12, absHeading));
                             c.func_800DCC94(@ptrCast(st), @ptrCast(candidate), 3, @ptrCast(@alignCast(info)));
                             const chance: c_int = psx.conv(c_int, psx.getBits(&list[1], "weight"));
-                            if ((c.rand() & 127) < chance and list[1].score > list[2].score) {
+                            if ((nextRandom15() & 127) < chance and list[1].score > list[2].score) {
                                 c.vs_battle_aiCopyActionCandidate(@ptrCast(&list[2]), @ptrCast(candidate));
                             }
                             if (list[1].score > list[3].score) {

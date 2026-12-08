@@ -1,3 +1,4 @@
+#include "blend_style.h"
 // Lighting quality presets and their settings (lighting_quality.h).
 //
 // The presets are data: "key value" lines, a value being choices in order of
@@ -857,6 +858,19 @@ bool preset_combo(const char* id, float width)
 }
 /* Anti-aliasing (antialias.h): a post-process filter, MSAA on the 3D and
  * supersampling, each on its own; none of them filters the PS1's texels. */
+void blend_panel()
+{
+    pc_blend_settings settings = pc_blend_get();
+    bool changed = ImGui::Combo("World blending", &settings.style[0], pc_blend_names, PC_BLEND_STYLE_COUNT);
+    changed |= ImGui::Combo("2D blending", &settings.style[1], pc_blend_names, PC_BLEND_STYLE_COUNT);
+    if (settings.style[0] == PC_BLEND_MODERN || settings.style[1] == PC_BLEND_MODERN) {
+        changed |= ImGui::SliderFloat("Half-blend opacity", &settings.half_alpha, 0.0f, 1.0f);
+        changed |= ImGui::SliderFloat("Darkening strength", &settings.sub_strength, 0.0f, 1.0f);
+    }
+    if (changed)
+        pc_blend_set(settings);
+}
+
 void antialiasing_panel()
 {
     static const char* const posts[3] = { "Off", "FXAA", "SMAA" };
@@ -1190,6 +1204,7 @@ extern "C" void pc_lighting_panel(void)
 
     ImGui::SeparatorText("Display (not part of the preset)");
     antialiasing_panel();
+    blend_panel();
     if (pc_hw_interpolate) {
         ImGui::SliderInt("Frame pacing (images per vsync)", &pc_present_rate, 0, 8,
             pc_present_rate ? "%d" : "match display");

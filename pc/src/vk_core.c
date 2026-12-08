@@ -817,6 +817,7 @@ int vk_core_init(const char* const* instance_extensions, uint32_t extension_coun
     VkPhysicalDeviceFeatures2 on = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &on12 };
     on.features.geometryShader = VK_TRUE;
     on.features.independentBlend = VK_TRUE;
+    vk.sample_rate_shading = on.features.sampleRateShading = features.features.sampleRateShading;
     on.features.fragmentStoresAndAtomics = features.features.fragmentStoresAndAtomics;
     on.features.shaderInt64 = features.features.shaderInt64;
     /* NRD's shaders (HLSL through DXC) declare storage images without formats. */

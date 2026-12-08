@@ -43,6 +43,7 @@
 #include <time.h>
 #include "platform.h"
 #include "save_store.h"
+#include "memory_card.h"
 
 extern void pc_deliver_event(psx_ulong event, psx_long spec);
 
@@ -898,23 +899,63 @@ int pc_save_import_card(int slot, const char* path, char* msg, unsigned size)
     return added;
 }
 
-psx_long _card_info(psx_long port)
+int pc_save_card_probe(int slot)
 {
-    /* A changed card path (settings card1 / card2) swaps the card here, where
-     * the game checks for a card before it lists, loads or saves (the PS1
-     * notices a card swap here too), never between the steps of a save. */
-    int slot = (port >> 4) & 1;
+    /* Apply a requested replacement between transactions. */
+    if (slot < 0 || slot > 1)
+        return 0;
     if (cards[slot].swap && !files_open(slot)) {
         cards[slot].swap = 0;
         cards[slot].loaded = 0;
     }
-    pc_deliver_event(SW_CARD, port_card(port) ? EV_IOE : EV_TIMEOUT);
+    return slot_card(slot) != NULL;
+}
+
+pc_save_card_status pc_save_card_get_status(int slot)
+{
+    if (!slot_card(slot))
+        return PC_SAVE_CARD_ABSENT;
+    return unformatted ? PC_SAVE_CARD_UNFORMATTED : PC_SAVE_CARD_READY;
+}
+
+int pc_save_card_format(int slot)
+{
+    struct card* card = slot_card(slot);
+    if (!card || read_only(card, "format"))
+        return 0;
+    format(card);
+    save(card);
+    unformatted = 0;
+    return 1;
+}
+
+int pc_save_card_list(int slot, pc_save_card_file* files, int capacity)
+{
+    struct card* card = slot_card(slot);
+    int count = 0;
+    for (int block = 1; card && block <= 15 && count < capacity; ++block) {
+        const unsigned char* dir = frame(card, block);
+        if (get32(dir) != 0x51)
+            continue;
+        strncpy(files[count].name, (const char*)dir + 10, sizeof files[count].name - 1);
+        files[count].name[sizeof files[count].name - 1] = 0;
+        files[count].size = get32(dir + 4);
+        ++count;
+    }
+    return count;
+}
+
+/* The title still consumes card completion events. */
+psx_long _card_info(psx_long port)
+{
+    pc_deliver_event(SW_CARD, pc_save_card_probe((port >> 4) & 1) ? EV_IOE : EV_TIMEOUT);
     return 1;
 }
 psx_long _card_load(psx_long port)
 {
-    struct card* card = port_card(port);
-    pc_deliver_event(SW_CARD, card ? unformatted ? EV_NEW : EV_IOE : EV_TIMEOUT);
+    pc_save_card_status status = pc_save_card_get_status((port >> 4) & 1);
+    pc_deliver_event(SW_CARD, status == PC_SAVE_CARD_READY ? EV_IOE :
+        status == PC_SAVE_CARD_UNFORMATTED ? EV_NEW : EV_TIMEOUT);
     return 1;
 }
 psx_long _card_clear(psx_long port)
@@ -924,13 +965,7 @@ psx_long _card_clear(psx_long port)
 }
 psx_long _card_format(psx_long port)
 {
-    struct card* card = port_card(port);
-    if (!card || read_only(card, "format"))
-        return 0;
-    format(card);
-    save(card);
-    unformatted = 0;
-    return 1;
+    return pc_save_card_format((port >> 4) & 1);
 }
 
 /* The editor's Room Browser can refuse saves while the game is in a room it
@@ -954,21 +989,21 @@ static int saving_blocked(const char* what, const char* path)
     return 1;
 }
 
-psx_long pc_psx_open(const char* path, psx_ulong mode)
+static int open_file(const char* path, int writing, int create_file, int blocks, int async)
 {
     int slot, block, fd;
-    if ((mode & (FILE_WRITE | FILE_CREATE)) && saving_blocked("open for writing", path))
+    if ((writing || create_file) && saving_blocked("open for writing", path))
         return -1;
     const char* name = parse(path, &slot);
     struct card* card = name ? slot_card(slot) : NULL;
-    if (!card || ((mode & (FILE_WRITE | FILE_CREATE)) && read_only(card, "open for writing")))
+    if (!card || ((writing || create_file) && read_only(card, "open for writing")))
         return -1;
     for (fd = 0; fd < 16 && files[fd].used; fd++)
         ;
     if (fd == 16)
         return -1;
-    if (mode & FILE_CREATE) {
-        if ((block = create(card, name, mode >> 16)) < 0)
+    if (create_file) {
+        if ((block = create(card, name, blocks)) < 0)
             return -1;
         save(card);
     } else if ((block = find(card, name)) < 0)
@@ -976,11 +1011,17 @@ psx_long pc_psx_open(const char* path, psx_ulong mode)
     files[fd].used = 1;
     files[fd].slot = slot;
     files[fd].first = block;
-    files[fd].async = !!(mode & FILE_ASYNC);
+    files[fd].async = async;
     files[fd].position = 0;
     files[fd].size = get32(frame(card, block + 1) + 4);
     return fd;
 }
+psx_long pc_psx_open(const char* path, psx_ulong mode)
+{
+    return open_file(path, !!(mode & (FILE_WRITE | FILE_CREATE)),
+        !!(mode & FILE_CREATE), mode >> 16, !!(mode & FILE_ASYNC));
+}
+
 static psx_long transfer(psx_long fd, unsigned char* buffer, psx_long bytes, int writing)
 {
     if (fd < 0 || fd >= 16 || !files[fd].used || bytes < 0)
@@ -1022,15 +1063,41 @@ static psx_long finish(psx_long fd, psx_long result)
 }
 psx_long pc_psx_read(psx_long fd, void* buffer, psx_long bytes) { return finish(fd, transfer(fd, buffer, bytes, 0)); }
 psx_long pc_psx_write(psx_long fd, void* buffer, psx_long bytes) { return finish(fd, transfer(fd, buffer, bytes, 1)); }
-psx_long pc_psx_close(psx_long fd)
+static int close_file(int fd)
 {
     if (fd < 0 || fd >= 16 || !files[fd].used)
         return -1;
     files[fd].used = 0;
     return fd;
 }
+psx_long pc_psx_close(psx_long fd) { return close_file(fd); }
+
+int pc_save_file_create(const char* path, int blocks)
+{
+    int fd = open_file(path, 1, 1, blocks, 0);
+    return close_file(fd) >= 0;
+}
+
+static int transfer_file(const char* path, void* buffer, int bytes, int writing)
+{
+    int fd = open_file(path, writing, 0, 0, 0);
+    int count = transfer(fd, buffer, bytes, writing);
+    close_file(fd);
+    return count;
+}
+
+int pc_save_file_read(const char* path, void* buffer, int bytes)
+{
+    return transfer_file(path, buffer, bytes, 0);
+}
+
+int pc_save_file_write(const char* path, void* buffer, int bytes)
+{
+    return transfer_file(path, buffer, bytes, 1);
+}
+
 /* BIOS rename and erase return 1 on success and 0 on failure. */
-psx_long pc_psx_rename(const char* from, const char* to)
+int pc_save_file_rename(const char* from, const char* to)
 {
     int slot, other;
     if (saving_blocked("rename", from))
@@ -1048,7 +1115,7 @@ psx_long pc_psx_rename(const char* from, const char* to)
     save(card);
     return 1;
 }
-psx_long erase(const char* path)
+int pc_save_file_remove(const char* path)
 {
     int slot;
     if (saving_blocked("erase", path))
@@ -1062,6 +1129,12 @@ psx_long erase(const char* path)
     save(card);
     return 1;
 }
+
+psx_long pc_psx_rename(const char* from, const char* to)
+{
+    return pc_save_file_rename(from, to);
+}
+psx_long erase(const char* path) { return pc_save_file_remove(path); }
 
 static struct {
     int slot, block;

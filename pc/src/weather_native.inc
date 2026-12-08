@@ -90,9 +90,9 @@ static int weather_build(const pc_weather_state* w, pc_item* out, int max)
             if (size < 1)
                 size = 1;
         }
-        if ((unsigned)x < 320 && (unsigned)y < 240 && n < max)
+        if ((unsigned)x < PC_VIEW_BASE_W && (unsigned)y < 240 && n < max)
             weather_tile(&out[n++], x, y, size, color);
-        if ((unsigned short)s->prev_x < 320 && (unsigned short)s->prev_y < 240 && n + 2 <= max) {
+        if ((unsigned short)s->prev_x < PC_VIEW_BASE_W && (unsigned short)s->prev_y < 240 && n + 2 <= max) {
             color >>= 1;
             weather_tile(&out[n++], s->prev_x, s->prev_y, size, color);
             color >>= 1;
@@ -278,27 +278,24 @@ static void box_column(int kind, double* lo, double* span)
         *lo = -2816.0, *span = 2816.0;
 }
 /* Whether a projected place is on the view the way the game's own culling of this kind decides (its window and its depths). */
-static int box_on_view(int kind, const vs_gte_result* r, int margin)
+static int box_on_view(int kind, const vs_gte_result* r, const int edges[2])
 {
     int x = r->sx, y = r->sy, depth = (int)r->otz;
     if (y < 1 || y > 239 || depth >= 2048)
         return 0;
-    if (kind == 1)
-        return x > 0 && x < 320 && depth > 4;
-    if (kind == 4)
-        return x > -margin && x < 320 + margin && depth > 64;
-    return x > -margin && x < 320 + margin && depth > 4;
+    return x > edges[0] && x < edges[1] && depth > (kind == 4 ? 64 : 4);
 }
 typedef void (*box_emit)(void* ctx, int i, const short pos[3], const short back[3]);
 /* The box of `n` particles `size` across, its places on the view: each is handed to `emit` (when there is one); the count of them. */
 static int box_run(int kind, int n, double size, const weather_pool* pool, box_emit emit, void* ctx)
 {
     double eye[3], lo, span, half = size * 0.5;
-    int seen = 0, margin = pc_view_margin(pc_view_n()); /* the culling margin past the 4:3 sides (view.h) */
+    /* Rain projects straight into the viewport. Snow and streaks use the
+     * unnarrowed projection so their geometry keeps its proportions. */
+    int seen = 0, edges[2];
+    pc_view_world_span(kind == 1 ? 0 : pc_view_n(), edges);
     box_eye(eye);
     box_column(kind, &lo, &span);
-    if (kind == 1)
-        margin = 0; /* (the game's rain is not widened) */
     for (int i = 0; i < n; i++) {
         double p[3] = { box_frac((unsigned)i, 0) * size + (double)pool->vel[0] * pool->time, 0, box_frac((unsigned)i, 2) * size + (double)pool->vel[2] * pool->time };
         double y = box_frac((unsigned)i, 1) * span + (double)pool->vel[1] * pool->time;
@@ -319,7 +316,7 @@ static int box_run(int kind, int n, double size, const weather_pool* pool, box_e
         r = weather_project(pos);
         if (kind != 1)
             pc_gte_anchored--;
-        if (!box_on_view(kind, &r, margin))
+        if (!box_on_view(kind, &r, edges))
             continue;
         seen++;
         if (emit) {
@@ -365,7 +362,6 @@ int pc_weather_pool(int kind, int count, const int vel[3], int ticks)
 }
 
 typedef struct {
-    const pc_item* item;
     int* mode;
     unsigned* window;
     int kind, blend, drawn, shown;
@@ -394,8 +390,8 @@ static void box_emit_one(void* ctx, int i, const short pos[3], const short back[
     for (int k = n - 1; k >= 0; k--) {
         out[k].flags |= (unsigned short)(in.flags & PC_ITEM_HW_HIDDEN);
         out[k].mode = (unsigned short)PC_ITEM_MODE(page);
-        if (d->item->flags & PC_ITEM_ANCHORED)
-            out[k].flags |= PC_ITEM_ANCHORED, out[k].anchor = d->item->anchor, out[k].anchor_span = d->item->anchor_span;
+        if (d->kind != 1)
+            place_view_overlay(&out[k], VIEW_OVERLAY_WORLD);
         if (d->blend < 256)
             out[k].flags |= PC_ITEM_OPACITY, out[k].opacity = (unsigned short)d->blend;
         draw_one(&out[k], weather_arena + (size_t)((d->shown * 2 + k) % (WEATHER_MAX * 3)) * STRIDE, d->mode, d->window, -1, 0);
@@ -404,7 +400,7 @@ static void box_emit_one(void* ctx, int i, const short pos[3], const short back[
 }
 static void draw_weather_box(const pc_item* item, int* mode, unsigned* window)
 {
-    box_draw d = { item, mode, window, item->x[1], (int)lroundf(weather_blend * 256.0f), 0, 0 };
+    box_draw d = { mode, window, item->x[1], (int)lroundf(weather_blend * 256.0f), 0, 0 };
     int before = *mode, total = box_count();
     weather_box_drawn = 0;
     if (d.blend <= 0 || total <= 0 || (d.kind != 1 && d.kind != 2 && d.kind != 4))
@@ -436,8 +432,7 @@ static void draw_weather(const pc_item* item, int* mode, unsigned* window)
             return;
         weather_build_streak(item, &one);
         weather_fade(&one);
-        if (item->flags & PC_ITEM_ANCHORED)
-            one.flags |= PC_ITEM_ANCHORED, one.anchor = item->anchor, one.anchor_span = item->anchor_span;
+        place_view_overlay(&one, VIEW_OVERLAY_WORLD);
         draw_one(&one, weather_arena + (size_t)((int)(item - pc_item_frame.item) % (WEATHER_MAX * 3)) * STRIDE, mode, window, -1, 0);
         return;
     }
@@ -448,8 +443,7 @@ static void draw_weather(const pc_item* item, int* mode, unsigned* window)
             return;
         for (int k = n - 1; k >= 0; k--) {
             weather_fade(&two[k]);
-            if (item->flags & PC_ITEM_ANCHORED) /* (the game anchored the snow to the scene, widescreen's) */
-                two[k].flags |= PC_ITEM_ANCHORED, two[k].anchor = item->anchor, two[k].anchor_span = item->anchor_span;
+            place_view_overlay(&two[k], VIEW_OVERLAY_WORLD);
             draw_one(&two[k], weather_arena + (size_t)(((int)(item - pc_item_frame.item) * 2 + k) % (WEATHER_MAX * 3)) * STRIDE, mode, window, -1, 0);
         }
         return;
@@ -474,8 +468,7 @@ static void draw_weather(const pc_item* item, int* mode, unsigned* window)
     n = weather_build(&weather_now, list, max);
     weather_drawn_tiles = n;
     for (int k = n - 1; k >= 0; k--) {
-        if (item->flags & PC_ITEM_ANCHORED)
-            list[k].flags |= PC_ITEM_ANCHORED, list[k].anchor = item->anchor, list[k].anchor_span = item->anchor_span;
+        place_view_overlay(&list[k], VIEW_OVERLAY_SCREEN);
         draw_one(&list[k], weather_arena + (size_t)k * STRIDE, mode, window, -1, 0);
     }
 }

@@ -1,4 +1,5 @@
 //! Steers a battle actor by the scratchpad mode: sets its facing vector and starts its move (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -37,8 +38,8 @@ pub fn func_800E1238(arg0: ?*v.vs_battle_aiState, arg1: c_int) callconv(.c) void
     }
 
     const angle: c_int = (-%value +% 3072) & 0xFFF;
-    const cosine = c.rcos(angle);
-    const sine = c.rsin(angle);
+    const cosine = fixed_angle.cosineQ12(angle);
+    const sine = fixed_angle.sineQ12(angle);
 
     const limit = c.vs_battle_aiLowestReachableGroundHeight(@ptrCast(self), psx.conv(c_uint, value));
     if (limit +% @as(c_int, self.heightBE) < @as(c_int, self.position.v.vy)) {

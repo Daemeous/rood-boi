@@ -9,6 +9,15 @@ const Command = *const fn (c_int) callconv(.c) ?*const anyopaque;
 pub const page: c_int = @bitCast(@as(c_uint, 0xE100000C));
 
 /// The draw mode (GP0 E1 word) of texture page `bits`: what the item makers take as a mode (0: the GPU's).
+pub fn texturePageKey(depth: c_uint, blend: c_int, x: c_int, y: c_int) c_int {
+    return @as(c_int, @intCast(depth & 3)) << 7 | (blend & 3) << 5 |
+        (y & 0x100) >> 4 | (x & 0x3ff) >> 6 | (y & 0x200) << 2;
+}
+
+pub fn paletteKey(x: c_int, y: c_int) u16 {
+    return @truncate(@as(c_uint, @bitCast((y << 6) | ((x >> 4) & 0x3f))));
+}
+
 pub fn pageMode(bits: c_uint) c_int {
     return @bitCast(bits | (@as(c_uint, 0xE1) << 24));
 }

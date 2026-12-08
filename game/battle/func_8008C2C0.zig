@@ -1,41 +1,47 @@
-//! Finds the room section-11 entry matching a request and plays its bytes
-//! (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
-const common = @import("common");
-const psx = common.psx;
+//! Matches the camera's tile and facing against the MPD view triggers.
+const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
 
+const MpdViewTrigger = extern struct {
+    tile: packed struct(u16) {
+        tileX: u5,
+        tileZ: u5,
+        floorLayer: u1,
+        viewDirection: u3,
+        mode: u1,
+        reserved: u1,
+    },
+    effectCount: u16,
+    effectIds: [0]u8,
+
+    comptime {
+        if (@sizeOf(@This()) != @sizeOf(v._mpdRoomSection11) or
+            @offsetOf(@This(), "effectIds") != @offsetOf(v._mpdRoomSection11, "effectIds"))
+            @compileError("MPD view trigger layout changed");
+    }
+};
+
 /// orig: func_8008C2C0 (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Finds the room section-11 entry for arg0..arg3 at the camera's facing, calls func_80091AC0 on each of its bytes and returns 1; returns 0 when none matches.
-pub fn func_8008C2C0(arg0: c_int, arg1: c_int, arg2: c_int, arg3: c_int) callconv(.c) c_int {
-    if (psx.get(v.g.vs_battle_roomData().section11) != null) {
-        c.vs_field_clearGeometryOcclusion();
-        const facing: c_int = ((v.g.vs_view().camera.angles.vy +% 0x900) & 0xFFF) >> 9;
-        var entry: *align(1) v._mpdRoomSection11 = psx.get(v.g.vs_battle_roomData().section11).?;
-        const len: c_int = psx.conv(c_int, v.g.vs_battle_roomData().header.section11Len);
-        var i: c_int = 0;
-        var j: c_int = 0;
-        while (i < len) {
-            const new_var = entry;
-            if (@as(c_int, psx.getBits(new_var, "unk0_0")) == arg0) {
-                if (@as(c_int, psx.getBits(new_var, "unk0_5")) == arg1 and
-                    @as(c_int, psx.getBits(new_var, "unk0_10")) == arg2 and
-                    @as(c_int, psx.getBits(new_var, "unk0_14")) == arg3 and
-                    @as(c_int, psx.getBits(new_var, "unk0_11")) == facing)
-                {
-                    // unk4 is the start of the byte list; s1 advances one byte per j.
-                    j = 0;
-                    while (j < @as(c_int, new_var.effectCount)) : (j +%= 1) {
-                        c.func_80091AC0(@as(c_int, psx.byteAt(u8, new_var, 4 + @as(isize, j)).*));
-                    }
-                    return 1;
-                }
-            }
-            const unk2: c_int = new_var.effectCount;
-            j = unk2 +% ((4 -% (unk2 & 3)) & 3) +% 4;
-            i +%= j;
-            entry = psx.byteAt(v._mpdRoomSection11, entry, @as(isize, j));
+pub fn func_8008C2C0(tileX: c_int, tileZ: c_int, floorLayer: c_int, mode: c_int) callconv(.c) c_int {
+    const room = v.g.vs_battle_roomData();
+    const start = psx.get(room.section11) orelse return 0;
+    c.vs_field_clearGeometryOcclusion();
+    const facing: c_int = ((v.g.vs_view().camera.angles.vy +% 0x900) & 0xFFF) >> 9;
+    const length: c_int = psx.conv(c_int, room.header.section11Len);
+    const bytes: [*]u8 = @ptrCast(start);
+    var offset: c_int = 0;
+    while (offset < length) {
+        const trigger: *align(1) const MpdViewTrigger = @ptrCast(psx.at(bytes, offset));
+        const ids: [*]const u8 = &trigger.effectIds;
+        if (trigger.tile.tileX == tileX and trigger.tile.tileZ == tileZ and
+            trigger.tile.floorLayer == floorLayer and trigger.tile.mode == mode and
+            trigger.tile.viewDirection == facing)
+        {
+            for (ids[0..trigger.effectCount]) |id| c.func_80091AC0(id);
+            return 1;
         }
+        offset +%= @sizeOf(MpdViewTrigger) + ((@as(c_int, trigger.effectCount) + 3) & ~@as(c_int, 3));
     }
     return 0;
 }

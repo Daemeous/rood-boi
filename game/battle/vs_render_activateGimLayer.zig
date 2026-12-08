@@ -1,4 +1,5 @@
 //! Fills gim's sine table and steps its keystream-driven angle (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
@@ -18,7 +19,7 @@ pub fn vs_render_activateGimLayer(arg0: c_uint, _: ?*anyopaque, _: [*c]u8) callc
 
         var i: c_int = 0;
         while (i < 240) : (i +%= 1) {
-            p[@as(usize, @intCast(i))] = psx.conv(i16, (c.rsin(angle) >> 3) +% 320);
+            p[@as(usize, @intCast(i))] = psx.conv(i16, (fixed_angle.sineQ12(angle) >> 3) +% 320);
             const step: c_int = psx.conv(c_int, c.vs_battle_keystreamBits(8) -% 64);
             const next: c_int = psx.conv(c_int, c.vs_battle_keystreamBits(10));
 

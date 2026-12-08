@@ -1,4 +1,5 @@
 //! Per-frame actor navigation update (D2: 7C7E0.s; oracle pc/src/actor_update.c).
+const fixed_angle = @import("common").fixed_angle;
 const ai = @import("views_71618");
 const actor_words = @import("../actor_words.zig");
 const nav_grid = @import("../nav_grid.zig");
@@ -24,7 +25,7 @@ fn routeTarget(state: *ai.vs_battle_aiState) void {
     state.moveX = @bitCast(x);
     state.moveZ = @bitCast(z);
     state.destination168.destination = (x >> 7) | ((z >> 7) << 16);
-    const angle = c.ratan2(@as(c_int, @bitCast(x)) -% state.position.xyz[0], @as(c_int, @bitCast(z)) -% state.position.xyz[2]);
+    const angle = fixed_angle.atan2Angle(@as(c_int, @bitCast(x)) -% state.position.xyz[0], @as(c_int, @bitCast(z)) -% state.position.xyz[2]);
     c.vs_battle_aiUpdateNavigationAreaMovement(state, angle);
 }
 

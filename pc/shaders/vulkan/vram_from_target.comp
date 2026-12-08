@@ -18,7 +18,7 @@ void main() {
     if (p.x >= pc.rect.z || p.y >= pc.rect.w)
         return;
     ivec2 at = pc.rect.xy + p;
-    uvec4 c = uvec4(round(texelFetch(target, at * pc.scale + pc.scale / 2, 0) * 255.0));
+    uvec4 c = uvec4(round(clamp(texelFetch(target, at * pc.scale + pc.scale / 2, 0), 0.0, 1.0) * 255.0));
     uint t = (c.r >> 3) | ((c.g >> 3) << 5) | ((c.b >> 3) << 10) | (c.a >= 128u ? 0x8000u : 0u);
     imageStore(vram, at, uvec4(t));
 }

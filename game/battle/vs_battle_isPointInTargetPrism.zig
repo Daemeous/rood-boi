@@ -18,7 +18,7 @@ pub fn vs_battle_isPointInTargetPrism(shape: ?*v.func_800C1564_t, position: [*c]
     work.local.vx = psx.conv(i16, @as(c_int, s.unk4.values[3]) << 4);
     work.local.vy = psx.conv(i16, -%@as(c_int, s.unk2));
     work.local.vz = 0;
-    _ = c.RotMatrix_gte(psx.cptr(c.SVECTOR, &work.local), psx.cptr(c.MATRIX, &matrix));
+    gte.rotationXYZ(&work.local, &matrix);
 
     const dst = [3]*i16{ &work.local.vx, &work.local.vy, &work.local.vz };
     var i: c_int = 0;

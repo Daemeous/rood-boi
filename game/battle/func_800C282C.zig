@@ -1,4 +1,5 @@
 //! Writes the camera yaw's cos and sin to the scratchpad as a 2x2 rotation and stores the yaw in vs_battle_targetSphere (pc/src/game/BATTLE/BATTLE.PRG/58578.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -12,8 +13,8 @@ pub fn func_800C282C() callconv(.c) ?*anyopaque {
     const p: [*]i16 = pad.many(i16, 0x350);
     _ = c.vs_battle_syncCameraAnglesFromPosition(psx.cptr(c._sphericalCamera, &camera));
     const yaw: c_int = camera.values.yaw;
-    const cosYaw: c_int = c.rcos(yaw);
-    const sinYaw: c_int = c.rsin(yaw);
+    const cosYaw: c_int = fixed_angle.cosineQ12(yaw);
+    const sinYaw: c_int = fixed_angle.sineQ12(yaw);
     p[0] = psx.conv(i16, cosYaw);
     p[2] = psx.conv(i16, sinYaw);
     p[8] = psx.conv(i16, -%sinYaw);

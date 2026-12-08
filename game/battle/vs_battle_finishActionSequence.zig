@@ -1,4 +1,5 @@
 //! After an action: the camera eases back, then the hits' reactions play (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const gte = @import("common").gte;
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -34,13 +35,13 @@ pub fn vs_battle_finishActionSequence() callconv(.c) void {
             if (projection.* <= 512) {
                 projection.* = 512;
             }
-            c.SetGeomScreen(projection.*);
+            gte.setProjectionDistance(projection.*);
         } else if (projection.* < 512) {
             projection.* +%= 64;
             if (projection.* >= 512) {
                 projection.* = 512;
             }
-            c.SetGeomScreen(projection.*);
+            gte.setProjectionDistance(projection.*);
         }
         if (camera.distance < state().unk2C0C) {
             camera.distance +%= 192;

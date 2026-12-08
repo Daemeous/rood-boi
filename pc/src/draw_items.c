@@ -7,6 +7,7 @@
 #include "hw_cmd.h"
 #include "photo_effects.h"
 #include "view_state.h"
+#include "widescreen.h"
 #include <stddef.h>
 #include "gte_value_core.h"
 #include "frame_cost.h"
@@ -74,11 +75,10 @@ static struct {
     } splice_of[4];
 } book PC_SAVED_STATE;
 extern int pc_present_ui_record_on(int kind) __attribute__((weak));
-static int ui_ordinal;
-static int ui_order[PC_UI_RECORDS];
+static uint64_t ui_order[PC_UI_RECORDS];
 static struct {
     pc_ui_record ui;
-    int first, end, ordinal;
+    int first, end;
 } ordered_ui[PC_UI_RECORDS];
 static int ordered_ui_count;
 static int dialogue_first = -1;
@@ -107,9 +107,9 @@ int pc_frame_ui_add_ordered(const pc_ui_record* ui, int first, int end)
         return 0;
     const int i = ordered_ui_count++;
     ordered_ui[i].ui = *ui;
+    ordered_ui[i].ui.order = 0;
     ordered_ui[i].first = first;
     ordered_ui[i].end = end;
-    ordered_ui[i].ordinal = 0;
     return 1;
 }
 
@@ -119,7 +119,7 @@ static int dialogue_record_on(int kind)
         return 1;
     for (int i = 0; i < ordered_ui_count; ++i)
         if (ordered_ui[i].ui.kind >= PC_UI_DIALOGUE_TEXT && ordered_ui[i].ui.kind < PC_UI_DIALOGUE_FADE
-            && ordered_ui[i].ordinal)
+            && ordered_ui[i].ui.order)
             return 1;
     return 0;
 }
@@ -128,20 +128,19 @@ static int ui_walk_item(int index)
 {
     if (index < 0 || (!book.ui_count && !ordered_ui_count))
         return 0;
-    ++ui_ordinal;
     for (int i = ordered_ui_count - 1; i >= 0; --i) {
         if (index < ordered_ui[i].first || index >= ordered_ui[i].end
             || !dialogue_record_on(ordered_ui[i].ui.kind))
             continue;
-        if (!ordered_ui[i].ordinal)
-            ordered_ui[i].ordinal = ui_ordinal;
+        if (!ordered_ui[i].ui.order)
+            ordered_ui[i].ui.order = pc_hwc_next_2d_order();
         return 1;
     }
     for (int i = book.ui_count - 1; i >= 0; --i) {
         if (index < book.ui_ticks[i][0] || index >= book.ui_ticks[i][1])
             continue;
         if (!ui_order[i])
-            ui_order[i] = ui_ordinal;
+            ui_order[i] = pc_hwc_next_2d_order();
         return pc_present_ui_record_on && pc_present_ui_record_on(book.ui[i].kind);
     }
     return 0;
@@ -149,7 +148,7 @@ static int ui_walk_item(int index)
 
 static void clear_frame_dialogue(void)
 {
-    ordered_ui_count = ui_ordinal = 0;
+    ordered_ui_count = 0;
     dialogue_first = -1;
     memset(ui_order, 0, sizeof ui_order);
 }
@@ -168,7 +167,7 @@ static int compare_ui_order(const void* a, const void* b)
 {
     const pc_ui_record* x = a;
     const pc_ui_record* y = b;
-    return x->ordinal - y->ordinal;
+    return (x->order > y->order) - (x->order < y->order);
 }
 
 void pc_frame_ui_submit(void)
@@ -176,20 +175,18 @@ void pc_frame_ui_submit(void)
     static pc_ui_record active[PC_UI_RECORDS];
     int count = 0;
     for (int i = 0; i < book.ui_count; ++i) {
-        if (pc_present_ui_record_on && !pc_present_ui_record_on(book.ui[i].kind))
+        if (!ui_order[i] || (pc_present_ui_record_on && !pc_present_ui_record_on(book.ui[i].kind)))
             continue;
         pc_ui_record* ui = &active[count++];
-        *ui = (pc_ui_record){ .kind = book.ui[i].kind, .ordinal = ordered_ui_count ? ui_order[i] : -i,
+        *ui = (pc_ui_record){ .kind = book.ui[i].kind, .order = ui_order[i],
             .actor = book.ui[i].actor, .has_world = book.ui[i].has_world };
         memcpy(&ui->damage, &book.ui[i].damage, sizeof book.ui[i].damage);
         memcpy(ui->world, book.ui[i].world, sizeof ui->world);
         memcpy(ui->spread, book.ui[i].spread, sizeof ui->spread);
     }
     for (int i = 0; i < ordered_ui_count && count < PC_UI_RECORDS; ++i) {
-        if (ordered_ui[i].ordinal) {
-            active[count] = ordered_ui[i].ui;
-            active[count++].ordinal = ordered_ui[i].ordinal;
-        }
+        if (ordered_ui[i].ui.order)
+            active[count++] = ordered_ui[i].ui;
     }
     if (count) {
         qsort(active, (size_t)count, sizeof *active, compare_ui_order);
@@ -836,6 +833,14 @@ int pc_item_census_json(char* out, int size, int on, int reset)
 
 static void bubble_begin(void); /* bubble_native.inc */
 static void prim_begin(void);   /* prim_native.inc */
+int pc_frame_has_sky(void)
+{
+    for (int i = 0; i < pc_item_frame.count; ++i)
+        if (pc_item_frame.item[i].kind == PC_ITEM_SKY)
+            return 1;
+    return 0;
+}
+
 void pc_frame_begin(void)
 {
     if (census_on)
@@ -1793,14 +1798,9 @@ int pc_frame_lower(int index, unsigned words[3][16], int lengths[3])
     return lower_item(&f->item[index], words, lengths);
 }
 
-/* The items from `first` drawn at once, as one packet, by DrawPrim (the classic layer's recorder sees it, as it did
- * the packet a screen built by hand), then given back. */
-extern void DrawPrim(void* packet) __attribute__((weak)); /* the game's: absent from rood-studio's own executable, which draws no packet */
-static void draw_prim(void* packet)
-{
-    if (DrawPrim)
-        DrawPrim(packet);
-}
+/* Studio has no immediate packet renderer. The game sends the packet through
+ * the classic capture before submitting it to the renderer. */
+extern void pc_draw_immediate_packet(void* packet) __attribute__((weak));
 static unsigned immediate_packet[1 + 8 * 48];
 /* The packet of the items from `first`; `commands` (when not NULL) takes the primitive of item first + k as commands[k] (up to `room` of them). */
 static const unsigned* immediate_build(int first, const void** commands, int room)
@@ -1829,7 +1829,8 @@ void pc_frame_immediate_words(const unsigned* words, int n)
         n = 16;
     memcpy(packet + 1, words, (size_t)n * sizeof *words);
     packet[0] = (unsigned)n << 24;
-    draw_prim(packet);
+    if (pc_draw_immediate_packet)
+        pc_draw_immediate_packet(packet);
 }
 void pc_frame_immediate_run(int first)
 {
@@ -1850,8 +1851,8 @@ void pc_frame_immediate_run(int first)
         }
         (void)last;
         immediate_packet[0] = (unsigned)words_n << 24;
-        if (words_n)
-            draw_prim(immediate_packet);
+        if (words_n && pc_draw_immediate_packet)
+            pc_draw_immediate_packet(immediate_packet);
     }
     pc_frame_rewind(first);
 }
@@ -1861,7 +1862,8 @@ void pc_frame_immediate(int first)
         const pc_ui_slide_sample* saved = pc_frame_drawing_ui_slide;
         if (first >= 0 && first < pc_item_frame.count && slide_item[first].index)
             pc_frame_drawing_ui_slide = &slide_item[first];
-        draw_prim(immediate_packet);
+        if (pc_draw_immediate_packet)
+            pc_draw_immediate_packet(immediate_packet);
         pc_frame_drawing_ui_slide = saved;
     }
     pc_frame_rewind(first);
@@ -1938,6 +1940,19 @@ static void draw_one(const pc_item* it, uint32_t* at, int* mode_in, unsigned* wi
         mode = it->after; /* (left set after it) */
     *mode_in = mode;
     *window_in = window;
+}
+
+/* Convert a native layer's coordinate space to the rasterizer's placement. */
+typedef enum { VIEW_OVERLAY_WORLD, VIEW_OVERLAY_SCREEN } view_overlay_space;
+
+static void place_view_overlay(pc_item* item, view_overlay_space placement)
+{
+    int space = placement == VIEW_OVERLAY_SCREEN ? PC_ANCHOR_COVER : PC_ANCHOR_SCENE;
+    int anchor = pc_hw_item_anchor ? pc_hw_item_anchor(space) : -1;
+    if (anchor >= 0) {
+        item->flags |= PC_ITEM_ANCHORED;
+        item->anchor = (unsigned char)anchor;
+    }
 }
 
 #include "sky_native.inc"
@@ -2078,7 +2093,7 @@ static void draw_run(int first, int count)
         }
         if (pc_item_frame.item[index].kind == PC_ITEM_SKY) {
             photo_effect_submit(&pc_item_frame.item[index], 0, 0, 0);
-            draw_sky(&pc_item_frame.item[index], &mode, &window);
+            draw_sky(&mode, &window);
             pc_hwc_photo_effect_end();
             continue;
         }

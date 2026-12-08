@@ -71,7 +71,8 @@ typedef struct {
 } pc_ui_menu_hand;
 
 typedef struct {
-    int kind, ordinal;
+    int kind;
+    unsigned long long order; /* sequence of the game draw this record replaces */
     union {
         pc_ui_damage damage;
         pc_ui_actor_word word;

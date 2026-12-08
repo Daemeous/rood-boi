@@ -1,4 +1,5 @@
 //! The battle camera's stick, d-pad and angle input (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -111,7 +112,7 @@ pub fn vs_actors_updateAshleyMovementInput() callconv(.c) c_int {
 
         if (pad[1] != 0 or pad[3] != 0) {
             // ratan2 is called once on every path of this block, with the same arguments.
-            const angle: c_int = (c.ratan2(pad[1], pad[3]) +% cam.values.yaw +% 2048) & 0xFFF;
+            const angle: c_int = (fixed_angle.atan2Angle(pad[1], pad[3]) +% cam.values.yaw +% 2048) & 0xFFF;
             if ((temp_s1 & 0x80000) != 0) {
                 c.vs_actors_setDirectMovement(0, angle, @as(c_int, temp_s0.?.unk31) *% 4096);
             } else if ((v.g.vs_main_buttonsPreviousState().* & (1 << 1)) != 0 or analog_walk) {
@@ -126,9 +127,9 @@ pub fn vs_actors_updateAshleyMovementInput() callconv(.c) c_int {
                 c.vs_actors_setDirectMovement(0, angle, runSpeed(temp_s0.?.unk33, analog_frac));
             }
         } else if ((temp_s1 & 0x80000) == 0 and (v.g.vs_main_buttonsPressed().all & (1 << 7)) != 0) {
-            c.vs_actors_beginActorJumpMovement(0, (c.ratan2(0, 0) +% cam.values.yaw +% 2048) & 0xFFF, 0);
+            c.vs_actors_beginActorJumpMovement(0, (fixed_angle.atan2Angle(0, 0) +% cam.values.yaw +% 2048) & 0xFFF, 0);
         } else {
-            c.vs_actors_setDirectMovement(0, c.ratan2(0, 0) & 0xFFF, 0);
+            c.vs_actors_setDirectMovement(0, fixed_angle.atan2Angle(0, 0) & 0xFFF, 0);
         }
     }
 

@@ -186,7 +186,7 @@ static inline int snapshotActorStats(void)
         return 0;
     }
     for (actor = vs_battle_actors[0]; actor != NULL; actor = actor->next) {
-        vs_battle_aiCopyPlanningActorStats(actor->unk3C, &vs_battle_aiPlanningStatsSnapshot[actor->id]);
+        vs_battle_aiCopyPlanningActorStats(vs_battle_actorStats(actor), &vs_battle_aiPlanningStatsSnapshot[actor->id]);
     }
     return 1;
 }
@@ -196,7 +196,7 @@ static inline void restoreActorStats(void)
     vs_battle_actor* actor;
 
     for (actor = vs_battle_actors[0]; actor != NULL; actor = actor->next) {
-        vs_battle_aiCopyPlanningActorStats(&vs_battle_aiPlanningStatsSnapshot[actor->id], actor->unk3C);
+        vs_battle_aiCopyPlanningActorStats(&vs_battle_aiPlanningStatsSnapshot[actor->id], vs_battle_actorStats(actor));
     }
     vs_main_freeHeapR(vs_battle_aiPlanningStatsSnapshot);
 }

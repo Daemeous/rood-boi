@@ -1,4 +1,5 @@
 //! A look-at view matrix (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const native_math = @import("c_boot_sdk");
 const common = @import("common");
 const psx = common.psx;
 const gte = common.gte;
@@ -16,11 +17,11 @@ pub fn vs_render_buildLookAtViewMatrix(position: ?*v.VECTOR, target: ?*v.VECTOR,
     forward.vx = target.?.vx -% position.?.vx;
     forward.vy = target.?.vy -% position.?.vy;
     forward.vz = target.?.vz -% position.?.vz;
-    _ = c.VectorNormal(@ptrCast(&forward), @ptrCast(&forward));
-    c.OuterProduct0(@ptrCast(&up), @ptrCast(&forward), @ptrCast(&right));
-    _ = c.VectorNormal(@ptrCast(&right), @ptrCast(&right));
-    c.OuterProduct0(@ptrCast(&right), @ptrCast(&forward), @ptrCast(&up));
-    _ = c.VectorNormal(@ptrCast(&up), @ptrCast(&up));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&forward), @ptrCast(&forward));
+    native_math.vs_core_mathCrossProductQ12(@ptrCast(&up), @ptrCast(&forward), @ptrCast(&right));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&right), @ptrCast(&right));
+    native_math.vs_core_mathCrossProductQ12(@ptrCast(&right), @ptrCast(&forward), @ptrCast(&up));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&up), @ptrCast(&up));
     view.m[0][0] = psx.conv(i16, -%right.vx);
     view.m[0][1] = psx.conv(i16, -%right.vy);
     view.m[0][2] = psx.conv(i16, -%right.vz);

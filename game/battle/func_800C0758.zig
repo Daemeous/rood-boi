@@ -9,17 +9,13 @@ pub fn func_800C0758(phase: c_int, segments: c_int, index: c_int) callconv(.c) c
     const trig: [*]i16 = pad.many(i16, 0x3B0);
     const basis: [*][4]i16 = pad.many([4]i16, 0x398);
     var idx = index;
-    // The C takes (char*)vs_battle_targetSphere + points + index * 8 with the int product wrapped first.
-    const base = v.g.vs_battle_targetSphere().*;
-    const scaled: c_int = index *% 8;
-    var vaddr: usize = @intFromPtr(base) +% @offsetOf(v.D_800EB9B8_t, "points") +% @as(usize, @bitCast(@as(isize, scaled)));
+    const sphere = v.g.vs_battle_targetSphere().*;
     var i: c_int = 0;
     while (i <= segments) : ({
         idx +%= 1;
         i +%= 1;
-        vaddr +%= 8;
     }) {
-        const vertex: *align(1) v.menuCircleVertex = @ptrFromInt(vaddr);
+        const vertex = psx.at(&sphere.?.points, idx);
         const idx1: usize = @intCast((i +% phase +% 8) & 31);
         const idx2: usize = @intCast((i +% phase) & 31);
         var component: usize = 0;

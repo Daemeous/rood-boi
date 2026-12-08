@@ -1,4 +1,5 @@
 //! Builds the menu circle's vertices and advances its shape state (pc/src/game/BATTLE/BATTLE.PRG/58578.c).
+const Wireframe = @import("target_sphere_wireframe.zig").TargetSphereWireframe;
 const psx = @import("common").psx;
 const pad = @import("common").pad;
 const v = @import("views_58578");
@@ -28,20 +29,21 @@ pub fn func_800C253C(type_: c_int) callconv(.c) void {
     var index: c_int = 0;
     var i: c_int = 0;
     var j: c_int = 0;
-    const ps = v.g.vs_battle_targetSphere();
+    const sphere = v.g.vs_battle_targetSphere().*.?;
+    const wire: *Wireframe = @ptrCast(sphere);
 
-    var shape: c_int = @as(c_int, ps.*.?.unk2A);
+    var shape: c_int = @as(c_int, wire.wirePhase.wireShape);
     if (shape != 0) {
-        ps.*.?.unk2A = psx.conv(i16, shape -% 1);
+        wire.wirePhase.wireShape = psx.conv(i16, shape -% 1);
     }
-    const vertices = psx.byteAt(v.menuCircleVertex, ps.*.?, @offsetOf(v.D_800EB9B8_t, "points"));
+    const vertices = &sphere.points;
 
     if (psx.conv(c_uint, type_) < 3) {
         if (type_ == 0) {
-            ps.*.?.unk24 = psx.conv(i16, @as(c_int, ps.*.?.unk24) +% (shape +% 1) *% 3);
-            ps.*.?.unk28 = psx.conv(i16, @as(c_int, ps.*.?.unk28) +% (shape +% 1) *% 11);
+            wire.wirePhase.x = psx.conv(i16, @as(c_int, wire.wirePhase.x) +% (shape +% 1) *% 3);
+            wire.wirePhase.z = psx.conv(i16, @as(c_int, wire.wirePhase.z) +% (shape +% 1) *% 11);
         }
-        ps.*.?.unk26 = psx.conv(i16, @as(c_int, ps.*.?.unk26) +% (shape *% 2 +% 1) *% 7);
+        wire.wirePhase.y = psx.conv(i16, @as(c_int, wire.wirePhase.y) +% (shape *% 2 +% 1) *% 7);
         shape +%= type_ *% 16;
     } else {
         shape = type_ +% 0x2D;
@@ -105,5 +107,5 @@ pub fn func_800C253C(type_: c_int) callconv(.c) void {
         }
     }
 
-    ps.*.?.unk32 = psx.conv(i16, index);
+    wire.vertexCount = psx.conv(i16, index);
 }

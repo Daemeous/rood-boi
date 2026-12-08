@@ -1,3 +1,4 @@
+#include "pc/src/fixed_angle.h"
 /* Native equivalents of the hand-written actor movement-state assembly in
  * BATTLE.PRG 72B70.s and its 7BDD4.s/7C7E0.s helpers. Guest structure offsets
  * keep the original ABI; return values reproduce the original $v0 where C
@@ -105,7 +106,6 @@ extern unsigned* vs_field_movingPlatformTargetWaypoint(int);
 extern void vs_battle_aiFindNearestRouteGateEntry(int, unsigned, unsigned, void*);
 extern int vs_battle_aiUpdateTargetApproachMovement(void*, int);
 extern int vs_battle_aiUpdateTargetFacing(void*, int);
-extern int ratan2(int, int);
 extern void vs_battle_aiRecoverMovement(void*, int);
 extern void vs_battle_aiUpdateNavigationAreaMovement(void*, int);
 extern void vs_battle_aiMoveWithHeightFilteredDirections(void*, int);
@@ -451,8 +451,6 @@ int vs_battle_aiCanTraverseTileEdge(void* state, unsigned from, unsigned to, int
 
 
 typedef int (*direction_test)(void*, int);
-extern int rcos(int);
-extern int rsin(int);
 extern void vs_battle_aiIssueActorCommand(void*, int);
 extern unsigned char D_800F1758[];
 
@@ -775,7 +773,6 @@ void vs_battle_aiAllocateOrbitingBossState(void* state);
 
 
 /* Engagement state helpers from 7399C.s and 73B0C.s. */
-extern int rand(void);
 extern void vs_battle_aiSetTemporaryAwarenessIndicator(void*, int, int);
 
 /* 7399C.s: leave the engaged state (0x13): restore the saved movement

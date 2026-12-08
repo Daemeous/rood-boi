@@ -1,4 +1,5 @@
 //! The circular menu's vertex rings and their scratchpad basis (pc/src/game/BATTLE/BATTLE.PRG/58578.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -11,10 +12,7 @@ pub fn func_800C2368(step: c_int, radius: c_int, index: c_int) callconv(.c) c_in
     const basis: [*]i16 = pad.many(i16, 0x398);
     var idx = index;
 
-    // (char*)vs_battle_targetSphere + (index * 8 + points), with the original index.
-    const table: ?*v.D_800EB9B8_t = v.g.vs_battle_targetSphere().*;
-    const table_base: usize = @intFromPtr(table);
-    var vaddr: usize = table_base +% @as(usize, psx.conv(u32, idx *% 8 +% @as(c_int, @offsetOf(v.D_800EB9B8_t, "points"))));
+    const sphere = v.g.vs_battle_targetSphere().*;
 
     var base: c_int = 0;
     while (base < 0x1000) : (base +%= 0x400) {
@@ -27,12 +25,11 @@ pub fn func_800C2368(step: c_int, radius: c_int, index: c_int) callconv(.c) c_in
             idx +%= 1;
             point +%= 1;
             phase +%= step;
-            vaddr +%= 8;
         }) {
-            const vertex: *align(1) v.menuCircleVertex = @ptrFromInt(vaddr);
-            vertex.xyz[0] = psx.conv(i16, (x *% c.rcos(phase)) >> 12);
+            const vertex = psx.at(&sphere.?.points, idx);
+            vertex.xyz[0] = psx.conv(i16, (x *% fixed_angle.cosineQ12(phase)) >> 12);
             vertex.xyz[1] = psx.conv(i16, y);
-            vertex.xyz[2] = psx.conv(i16, (z *% c.rsin(phase)) >> 12);
+            vertex.xyz[2] = psx.conv(i16, (z *% fixed_angle.sineQ12(phase)) >> 12);
             const i: c_int = @intFromBool(point != 0);
             vertex.flags = psx.conv(i16, i);
             x +%= 0x200;

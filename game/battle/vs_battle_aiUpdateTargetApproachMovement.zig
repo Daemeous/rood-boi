@@ -1,4 +1,5 @@
 //! Target movement: advances a targeting actor's movement toward its target and returns 0 when the target cannot be reached (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const pad = @import("common").pad;
 const v = @import("views_771A8");
@@ -83,7 +84,7 @@ pub fn vs_battle_aiUpdateTargetApproachMovement(s: ?*v.vs_battle_aiState, option
                         const oldPosition: c_uint = st.destination168.targetMovementPoint.raw;
                         const dx: c_int = @as(c_int, st.position.v.vx) -% (@as(c_int, st.destination168.targetMovementPoint.b[0]) << 7) -% 64;
                         const dz: c_int = @as(c_int, st.position.v.vz) -% (@as(c_int, st.destination168.targetMovementPoint.b[2]) << 7) -% 64;
-                        const angle: c_int = c.ratan2(dx, dz) & 4095;
+                        const angle: c_int = fixed_angle.atan2Angle(dx, dz) & 4095;
                         var distance: c_int = psx.conv(c_int, c.vs_core_mathSquaredVectorLength(dx, 0, dz));
                         st.previous48.targetMovementPoint.raw = oldPosition;
                         distance = c.vs_gte_rsqrt(distance);
@@ -117,7 +118,7 @@ pub fn vs_battle_aiUpdateTargetApproachMovement(s: ?*v.vs_battle_aiState, option
                     } else {
                         st.movementTargetId = psx.conv(u8, target);
                     }
-                    const angle: c_int = c.ratan2(st.moveX -% @as(c_int, st.position.v.vx), st.moveZ -% @as(c_int, st.position.v.vz));
+                    const angle: c_int = fixed_angle.atan2Angle(st.moveX -% @as(c_int, st.position.v.vx), st.moveZ -% @as(c_int, st.position.v.vz));
                     c.vs_battle_aiDispatchAiLocomotionMode(st, 1, angle);
                     if (psx.get(st.actor).?.id >= 9) st.bE8 = 1;
                 },

@@ -1,5 +1,6 @@
 //! Steps a timed interpolation and writes its scale into scratchpad 0x1F800088
 //! and its offset into the record (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -27,19 +28,19 @@ pub fn func_800BE01C(arg0: ?*v.vs_event_ShakeOscillator) callconv(.c) c_int {
             scratch.* = 0x1000;
         },
         1 => {
-            scratch.* = c.rsin(@divTrunc(unk8 << 10, unk9) +% 0x400);
+            scratch.* = fixed_angle.sineQ12(@divTrunc(unk8 << 10, unk9) +% 0x400);
         },
         2 => {
-            scratch.* = c.rsin(@divTrunc(unk8 << 11, unk9));
+            scratch.* = fixed_angle.sineQ12(@divTrunc(unk8 << 11, unk9));
         },
         3 => {
-            scratch.* = c.rsin(@divTrunc(unk8 << 10, unk9));
+            scratch.* = fixed_angle.sineQ12(@divTrunc(unk8 << 10, unk9));
         },
         else => {},
     }
 
     // The C reads the scratchpad scale after the rsin call above.
-    const sinv: c_int = c.rsin(@divTrunc(temp_s1 *% unk8, unk9));
+    const sinv: c_int = fixed_angle.sineQ12(@divTrunc(temp_s1 *% unk8, unk9));
     const amp: c_int = (sinv *% @as(c_int, e.unk6)) >> 12;
     e.displacement = psx.conv(i16, (amp *% scratch.*) >> 12);
 

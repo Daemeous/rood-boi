@@ -1,5 +1,6 @@
 //! Fills an actor's settings state from its settings word and its actor's flags
 //! (pc/src/game/BATTLE/BATTLE.PRG/7CD68.c).
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const v = @import("views_7CD68");
 const c = @import("c_7CD68");
@@ -21,7 +22,7 @@ pub fn applyActorSettings(state: ?*v.vs_battle_aiState, settings: ?*v.actorSetti
     s.nearDistance = rangeSquared;
     s.angle128 = v.g.vs_battle_aiViewAngles()[@as(usize, w.half[1] & 3)][0];
     const halfAngle: c_int = @divTrunc(@as(c_int, s.angle128), 2);
-    s.angleLimit = @bitCast(c.rcos(@divTrunc(halfAngle *% 4096, 360)));
+    s.angleLimit = @bitCast(fixed_angle.cosineQ12(@divTrunc(halfAngle *% 4096, 360)));
     s.unk25 = psx.conv(u8, (w.raw >> 15) & 1);
     s.f29 = psx.conv(u8, (w.raw >> 14) & 1);
     s.f24 = psx.conv(u8, (w.raw >> 13) & 1);

@@ -1,5 +1,6 @@
 //! The movement recovery step: gives up after a long wait, else faces the
 //! target or the best open direction (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -28,7 +29,7 @@ pub fn vs_battle_aiRecoverMovement(state: ?*v.vs_battle_aiState) callconv(.c) vo
     if (st.movementTargetId != 16) {
         const actorSlot = psx.at(v.g.vs_actors_actorRecords(), st.movementTargetId).*;
         const actor: *v.movementActorPosition = @ptrCast(actorSlot.?);
-        const direction: c_int = c.ratan2(
+        const direction: c_int = fixed_angle.atan2Angle(
             @as(c_int, st.position.v.vx) -% @as(c_int, actor.x),
             @as(c_int, st.position.v.vz) -% @as(c_int, actor.z),
         ) & 0xFFF;
@@ -36,7 +37,7 @@ pub fn vs_battle_aiRecoverMovement(state: ?*v.vs_battle_aiState) callconv(.c) vo
         st.timer13A = st.duration;
         c.vs_battle_aiIssueActorCommand(@ptrCast(st), 4);
     } else if (st.flags8.b[1] != 0) {
-        const direction: c_int = c.ratan2(
+        const direction: c_int = fixed_angle.atan2Angle(
             @as(c_int, st.position.v.vx) -% @as(c_int, st.targetX),
             @as(c_int, st.position.v.vz) -% @as(c_int, st.targetZ),
         ) & 0xFFF;

@@ -1,5 +1,6 @@
 //! The battle camera's scene draw: the background tile layout, the full-screen
 //! flash quad, and the view matrices (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_146C");
@@ -16,7 +17,7 @@ pub fn vs_field_drawRoomBackground(arg0: ?*v.VECTOR) callconv(.c) void {
             const y: c_int = @as(c_int, v.g.vs_field_backgroundOffsetY().*) -% @divTrunc(v.g.vs_view().camera.angles.vx *% @as(c_int, v.g.vs_field_backgroundParallaxScaleYFixed12().*), 4096);
 
             // The sky is the renderer's: the layout, its page and CLUT, the scroll and the camera's roll (the tiles' places are made there).
-            sky_item.panorama(@ptrCast(layout), @as(c_int, v.g.vs_field_legacyBackgroundTexturePage().*), 0x3BB0, x, y, c.rcos(v.g.vs_view().camera.angles.vz), c.rsin(v.g.vs_view().camera.angles.vz));
+            sky_item.panorama(@ptrCast(layout), @as(c_int, v.g.vs_field_legacyBackgroundTexturePage().*), 0x3BB0, x, y, fixed_angle.cosineQ12(v.g.vs_view().camera.angles.vz), fixed_angle.sineQ12(v.g.vs_view().camera.angles.vz));
         }
     } else if (v.g.vs_field_isSolidBackground().* != 0) {
         // The full-screen flash: one texel of the page, stretched over the view and tinted by the flash colour (the renderer makes the quad).

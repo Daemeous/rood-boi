@@ -1,5 +1,6 @@
 //! Steers a stuck movement state out of a blocked spot by probing the four
 //! compass directions around it (pc/src/game/BATTLE/BATTLE.PRG/71618.c).
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const pad = @import("common").pad;
 const orbit = @import("arena_orbit.zig");
@@ -17,7 +18,7 @@ pub fn detourWhenStuck(state: ?*v.vs_battle_aiState) callconv(.c) c_int {
         if ((s.tile.stuck.raw & 0xFF00FF) == (s.previous.stuckMovementPosition.raw & 0xFF00FF)) {
             s.flags0.b[2] = 1;
             if (s.detourStep == 0) {
-                var angle: c_uint = psx.conv(c_uint, c.ratan2(
+                var angle: c_uint = psx.conv(c_uint, fixed_angle.atan2Angle(
                     @as(c_int, s.position.v.vx) -% @as(c_int, s.destination168.stuckMovementPosition.p.x) *% 128 -% 64,
                     @as(c_int, s.position.v.vz) -% @as(c_int, s.destination168.stuckMovementPosition.p.z) *% 128 -% 64,
                 ));

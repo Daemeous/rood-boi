@@ -1,4 +1,5 @@
 //! Probes whether the actor can stand at a sideways offset from its position (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_3A1A0");
@@ -26,7 +27,7 @@ pub fn vs_field_canActorHangFromLedge(actor: ?*v.D_800F4538_t, offset: ?*v.SVECT
     if (c.vs_field_resolveActorTerrainMotion(@ptrCast(a), @ptrCast(motion), &height, 0) != 3 and
         psx.getBits(a, "unk5AC_13") == 0 and height < 5)
     {
-        height = c.rsin(0x200);
+        height = fixed_angle.sineQ12(0x200);
         height = @divTrunc(height *% @as(c_int, a.collisionRadius), 4096);
         if (((@as(c_int, v.g.vs_field_collisionProbeDirection().*) >> 1) & 1) != 0) {
             off.vz = psx.conv(i16, height);

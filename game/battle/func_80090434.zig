@@ -1,9 +1,16 @@
 //! The sparkle particles: they drift on the view and are drawn as one or two tiles each (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const nextRandom15 = @import("common").nextRandom15;
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const gte = @import("common").gte;
 const v = @import("views_146C");
 const c = @import("c_146C");
 const weather_item = @import("common").weather_item;
+
+// Particle coordinates are phases across the viewport. Keep their period
+// stable when the window changes so the simulation and trails stay continuous.
+const horizontalPeriod: c_int = 320;
+const verticalPeriod: c_int = 240;
 
 const WeatherParticle = extern struct {
     position: v.SVECTOR,
@@ -62,49 +69,49 @@ pub fn func_80090434() callconv(.c) void {
         if (v.g.vs_field_areRoomUpdatesPaused().* == 0) {
             var j: c_int = 0;
             while (j < (v.g.vs_gametime_tickspeed().* >> 1)) : (j +%= 1) {
-                particle.speed = psx.conv(u8, @as(c_int, particle.speed) +% ((c.rand() & 15) -% 7));
+                particle.speed = psx.conv(u8, @as(c_int, particle.speed) +% ((nextRandom15() & 15) -% 7));
                 particle.speed &= 127;
                 if (particle.swayPhase != 0) {
                     particle.position.vx = psx.conv(i16, @as(c_int, particle.position.vx) +%
-                        (origin.vx +% (c.rsin(@as(c_int, particle.speed) << 5) >> 9)));
+                        (origin.vx +% (fixed_angle.sineQ12(@as(c_int, particle.speed) << 5) >> 9)));
                     particle.position.vz = psx.conv(i16, @as(c_int, particle.position.vz) +%
-                        (origin.vz -% (c.rcos(@as(c_int, particle.speed) << 5) >> 9)));
+                        (origin.vz -% (fixed_angle.cosineQ12(@as(c_int, particle.speed) << 5) >> 9)));
                     particle.position.vy = psx.conv(i16, @as(c_int, particle.position.vy) -%
-                        (c.rsin(@as(c_int, particle.swayPhase) << 6) >> 9));
+                        (fixed_angle.sineQ12(@as(c_int, particle.swayPhase) << 6) >> 9));
                     particle.swayPhase +%= 1;
                     if (particle.swayPhase > 32) {
                         particle.swayPhase = 0;
                     }
                 } else {
                     particle.position.vx = psx.conv(i16, @as(c_int, particle.position.vx) +%
-                        (origin.vx +% (c.rsin(@as(c_int, particle.speed) << 5) >> 10)));
+                        (origin.vx +% (fixed_angle.sineQ12(@as(c_int, particle.speed) << 5) >> 10)));
                     particle.position.vz = psx.conv(i16, @as(c_int, particle.position.vz) +%
-                        (origin.vz -% (c.rcos(@as(c_int, particle.speed) << 5) >> 10)));
-                    if ((c.rand() & 127) == 0) {
+                        (origin.vz -% (fixed_angle.cosineQ12(@as(c_int, particle.speed) << 5) >> 10)));
+                    if ((nextRandom15() & 127) == 0) {
                         particle.swayPhase = 1;
                     }
                 }
                 particle.position.vy = psx.conv(i16, @as(c_int, particle.position.vy) +% origin.vy);
                 particle.position.vz &= 255;
                 if (particle.position.vx < 0) {
-                    particle.position.vx = psx.conv(i16, @as(c_int, particle.position.vx) +% 320);
+                    particle.position.vx = psx.conv(i16, @as(c_int, particle.position.vx) +% horizontalPeriod);
                 }
-                if (particle.position.vx > 320) {
-                    particle.position.vx = psx.conv(i16, @as(c_int, particle.position.vx) -% 320);
+                if (particle.position.vx > horizontalPeriod) {
+                    particle.position.vx = psx.conv(i16, @as(c_int, particle.position.vx) -% horizontalPeriod);
                 }
                 if (particle.position.vy < 0) {
-                    particle.position.vy = psx.conv(i16, @as(c_int, particle.position.vy) +% 240);
+                    particle.position.vy = psx.conv(i16, @as(c_int, particle.position.vy) +% verticalPeriod);
                 }
-                if (particle.position.vy > 240) {
-                    particle.position.vy = psx.conv(i16, @as(c_int, particle.position.vy) -% 240);
+                if (particle.position.vy > verticalPeriod) {
+                    particle.position.vy = psx.conv(i16, @as(c_int, particle.position.vy) -% verticalPeriod);
                 }
             }
         }
 
-        const x: c_int = @divTrunc((@as(c_int, particle.position.vx) -% 160) << 12,
-            (@as(c_int, particle.position.vz) << 2) +% 3072) +% 160;
-        const y: c_int = @divTrunc((@as(c_int, particle.position.vy) -% 120) << 12,
-            (@as(c_int, particle.position.vz) << 2) +% 3072) +% 120;
+        const x: c_int = @divTrunc((@as(c_int, particle.position.vx) -% (horizontalPeriod / 2)) << 12,
+            (@as(c_int, particle.position.vz) << 2) +% 3072) +% (horizontalPeriod / 2);
+        const y: c_int = @divTrunc((@as(c_int, particle.position.vy) -% (verticalPeriod / 2)) << 12,
+            (@as(c_int, particle.position.vz) << 2) +% 3072) +% (verticalPeriod / 2);
         // The renderer makes the tiles (weather_native.inc): this says where the sparkle is and where it was.
         weather_item.sparkle(x, y, particle.position.vz, @as(c_int, particle.screenX), @as(c_int, particle.screenY), (flags & 1) != 0);
 

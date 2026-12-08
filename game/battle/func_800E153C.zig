@@ -1,4 +1,5 @@
 //! Steers a movement destination state toward its target cell, retrying nearby cells after repeated failures (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -14,7 +15,7 @@ pub fn func_800E153C(state: ?*v.vs_battle_aiState, _: c_int) callconv(.c) void {
     const reached: bool = search: {
         if ((st.tile.position.raw & 0xFF00FF) == (st.destination168.movementPosition.raw & 0xFF00FF)) break :search false;
 
-        const angle: c_int = c.ratan2(
+        const angle: c_int = fixed_angle.atan2Angle(
             @as(c_int, st.position.v.vx) -% @as(c_int, psx.getBits(&st.destination168.movementPosition.p, "x")) *% 128 -% 64,
             @as(c_int, st.position.v.vz) -% @as(c_int, psx.getBits(&st.destination168.movementPosition.p, "z")) *% 128 -% 64,
         );

@@ -1,3 +1,4 @@
+#include "pc/src/fixed_angle.h"
 #include "common.h"
 #include "pc/src/game/SLUS_010.40/main.h"
 #include "pc/src/game/SLUS_010.40/31724.h"
@@ -11,7 +12,7 @@
 #include "pc/src/game/menufLeaf.h"
 #include <stdio.h>
 #include <libetc.h>
-#include <rand.h>
+#include "pc/src/game_random.h"
 #include <string.h>
 #include <abs.h>
 
@@ -199,7 +200,7 @@ int _initCongratulationsScreen(void)
         _screenTimer = 0;
         _screenState = 0;
         _elementAnimationState = 0;
-        _buffReelSelection = (rand() & 0xF0) | 8;
+        _buffReelSelection = (vs_main_nextRandom15() & 0xF0) | 8;
 
         strength = _getTotalStrength();
         intelligence = _getTotalIntelligence();
@@ -981,7 +982,7 @@ static void _renderAllStoredTimes(int arg0, int arg1, int arg2);
 
 int _renderTimeAttackEnd(void)
 {
-    int var_v0 = rsin(_elementAnimationState);
+    int var_v0 = vs_core_mathSineQ12(_elementAnimationState);
 
     _pulseTimeAttackEnd(ABS(var_v0) / 256);
 
@@ -2500,7 +2501,7 @@ int _renderCubePuzzleEnd(void)
 
     int var_v0;
 
-    _pulseCubePuzzleEnd((rsin(_elementAnimationState) / 512) + 8);
+    _pulseCubePuzzleEnd((vs_core_mathSineQ12(_elementAnimationState) / 512) + 8);
 
     _elementAnimationState = (_elementAnimationState + 64) & 0xFFF;
 
@@ -2584,7 +2585,7 @@ static void _renderChicken(int arg0, int arg1);
 
 int _renderCubePuzzleQuit(void)
 {
-    _pulseCubePuzzleEnd((rsin(_elementAnimationState) / 512) + 8);
+    _pulseCubePuzzleEnd((vs_core_mathSineQ12(_elementAnimationState) / 512) + 8);
 
     _elementAnimationState = (_elementAnimationState + 64) & 0xFFF;
 
@@ -2898,91 +2899,96 @@ void _nop2(void) { }
 
 int _getTotalStrength(void)
 {
-    return vs_battle_characterState->unk3C->totalStrength;
+    return vs_battle_actorStats(vs_battle_characterState)->totalStrength;
 }
 
 int _getTotalIntelligence(void)
 {
-    return vs_battle_characterState->unk3C->totalIntelligence;
+    return vs_battle_actorStats(vs_battle_characterState)->totalIntelligence;
 }
 
 int _getTotalAgility(void)
 {
-    return vs_battle_characterState->unk3C->totalAgility;
+    return vs_battle_actorStats(vs_battle_characterState)->totalAgility;
 }
 
 void _raiseMaxStrength(int amount)
 {
-    vs_battle_characterState->unk3C->totalStrength += amount;
+    vs_battle_actor2* stats = vs_battle_actorStats(vs_battle_characterState);
+    stats->totalStrength += amount;
 
-    if (vs_battle_characterState->unk3C->totalStrength > 999) {
-        vs_battle_characterState->unk3C->totalStrength = 999;
+    if (stats->totalStrength > 999) {
+        stats->totalStrength = 999;
     }
 
-    vs_battle_characterState->unk3C->strength += amount;
+    stats->strength += amount;
 
-    if (vs_battle_characterState->unk3C->strength > 999) {
-        vs_battle_characterState->unk3C->strength = 999;
+    if (stats->strength > 999) {
+        stats->strength = 999;
     }
 }
 
 void _raiseMaxIntelligence(int amount)
 {
-    vs_battle_characterState->unk3C->totalIntelligence += amount;
+    vs_battle_actor2* stats = vs_battle_actorStats(vs_battle_characterState);
+    stats->totalIntelligence += amount;
 
-    if (vs_battle_characterState->unk3C->totalIntelligence > 999) {
-        vs_battle_characterState->unk3C->totalIntelligence = 999;
+    if (stats->totalIntelligence > 999) {
+        stats->totalIntelligence = 999;
     }
 
-    vs_battle_characterState->unk3C->intelligence += amount;
+    stats->intelligence += amount;
 
-    if (vs_battle_characterState->unk3C->intelligence > 999) {
-        vs_battle_characterState->unk3C->intelligence = 999;
+    if (stats->intelligence > 999) {
+        stats->intelligence = 999;
     }
 }
 
 void _raiseMaxAgility(int amount)
 {
-    vs_battle_characterState->unk3C->totalAgility += amount;
+    vs_battle_actor2* stats = vs_battle_actorStats(vs_battle_characterState);
+    stats->totalAgility += amount;
 
-    if (vs_battle_characterState->unk3C->totalAgility > 999) {
-        vs_battle_characterState->unk3C->totalAgility = 999;
+    if (stats->totalAgility > 999) {
+        stats->totalAgility = 999;
     }
 
-    vs_battle_characterState->unk3C->agility += amount;
+    stats->agility += amount;
 
-    if (vs_battle_characterState->unk3C->agility > 999) {
-        vs_battle_characterState->unk3C->agility = 999;
+    if (stats->agility > 999) {
+        stats->agility = 999;
     }
 }
 
 void _raiseMaxHP(int amount)
 {
-    vs_battle_characterState->unk3C->maxHP += amount;
+    vs_battle_actor2* stats = vs_battle_actorStats(vs_battle_characterState);
+    stats->maxHP += amount;
 
-    if (vs_battle_characterState->unk3C->maxHP > 999) {
-        vs_battle_characterState->unk3C->maxHP = 999;
+    if (stats->maxHP > 999) {
+        stats->maxHP = 999;
     }
 
-    vs_battle_characterState->unk3C->currentHP += amount;
+    stats->currentHP += amount;
 
-    if (vs_battle_characterState->unk3C->currentHP > 999) {
-        vs_battle_characterState->unk3C->currentHP = 999;
+    if (stats->currentHP > 999) {
+        stats->currentHP = 999;
     }
 }
 
 void _raiseMaxMP(int amount)
 {
-    vs_battle_characterState->unk3C->maxMP += amount;
+    vs_battle_actor2* stats = vs_battle_actorStats(vs_battle_characterState);
+    stats->maxMP += amount;
 
-    if (vs_battle_characterState->unk3C->maxMP > 999) {
-        vs_battle_characterState->unk3C->maxMP = 999;
+    if (stats->maxMP > 999) {
+        stats->maxMP = 999;
     }
 
-    vs_battle_characterState->unk3C->currentMP += amount;
+    stats->currentMP += amount;
 
-    if (vs_battle_characterState->unk3C->currentMP > 999) {
-        vs_battle_characterState->unk3C->currentMP = 999;
+    if (stats->currentMP > 999) {
+        stats->currentMP = 999;
     }
 }
 

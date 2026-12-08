@@ -1,4 +1,6 @@
 //! The view matrix from the camera (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const fixed_angle = @import("common").fixed_angle;
+const native_math = @import("c_boot_sdk");
 const psx = @import("common").psx;
 const gte = @import("common").gte;
 const v = @import("views_146C");
@@ -39,11 +41,11 @@ pub fn vs_render_buildCameraViewMatrix() callconv(.c) void {
     if ((delta.vx | delta.vz) == 0) {
         delta.vz = 1;
     }
-    _ = c.VectorNormal(@ptrCast(&delta), @ptrCast(&forward));
-    c.OuterProduct0(@ptrCast(&forward), @ptrCast(&up), @ptrCast(&right));
-    _ = c.VectorNormal(@ptrCast(&right), @ptrCast(&right));
-    c.OuterProduct0(@ptrCast(&right), @ptrCast(&forward), @ptrCast(&up));
-    _ = c.VectorNormal(@ptrCast(&up), @ptrCast(&up));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&delta), @ptrCast(&forward));
+    native_math.vs_core_mathCrossProductQ12(@ptrCast(&forward), @ptrCast(&up), @ptrCast(&right));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&right), @ptrCast(&right));
+    native_math.vs_core_mathCrossProductQ12(@ptrCast(&right), @ptrCast(&forward), @ptrCast(&up));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&up), @ptrCast(&up));
     const copy = psx.Global(v.MATRIX, "vs_render_cameraBasisMatrix").ptr();
     const viewMatrix = &view.viewMatrix;
     const axes = [3]*v.VECTOR{ &right, &up, &forward };
@@ -55,9 +57,9 @@ pub fn vs_render_buildCameraViewMatrix() callconv(.c) void {
         viewMatrix.m[row][2] = psx.conv(i16, low(axis.vz));
         copy.m[row][2] = viewMatrix.m[row][2];
     }
-    roll.m[0][0] = psx.conv(i16, c.rcos(view.camera.angles.vz));
+    roll.m[0][0] = psx.conv(i16, fixed_angle.cosineQ12(view.camera.angles.vz));
     roll.m[1][1] = roll.m[0][0];
-    roll.m[1][0] = psx.conv(i16, c.rsin(view.camera.angles.vz));
+    roll.m[1][0] = psx.conv(i16, fixed_angle.sineQ12(view.camera.angles.vz));
     roll.m[0][1] = psx.conv(i16, -@as(c_int, roll.m[1][0]));
     roll.m[2][2] = 4096;
     roll.m[2][1] = 0;
@@ -67,7 +69,7 @@ pub fn vs_render_buildCameraViewMatrix() callconv(.c) void {
     delta.vx = 4608;
     delta.vy = 4096;
     delta.vz = 4096;
-    _ = c.ScaleMatrix(@ptrCast(&roll), @ptrCast(&delta));
+    gte.scaleRotationColumns(&roll, &delta);
     c.vs_core_mathMultiplyMatrixIntoRight(@ptrCast(&roll), @ptrCast(viewMatrix));
     negative.vx = psx.conv(i16, @divTrunc(-%position.vx, 4096));
     negative.vy = psx.conv(i16, @divTrunc(-%position.vy, 4096));
@@ -76,7 +78,7 @@ pub fn vs_render_buildCameraViewMatrix() callconv(.c) void {
     delta.vx = view.camera.farClip;
     delta.vy = delta.vx;
     delta.vz = delta.vy;
-    _ = c.ScaleMatrix(@ptrCast(viewMatrix), @ptrCast(&delta));
+    gte.scaleRotationColumns(viewMatrix, &delta);
     viewMatrix.t[0] = @divTrunc(viewMatrix.t[0] *% view.camera.farClip, 4096);
     viewMatrix.t[1] = @divTrunc(viewMatrix.t[1] *% view.camera.farClip, 4096);
     viewMatrix.t[2] = @divTrunc(viewMatrix.t[2] *% view.camera.farClip, 4096);

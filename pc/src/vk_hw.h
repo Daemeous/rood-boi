@@ -46,6 +46,11 @@ typedef struct {
     int ms_samples, ms_width, ms_height;
 } vk_hw_state;
 extern vk_hw_state vk_hw;
+VkFormat vk_hw_color_format(void);
+int vk_hw_prepare_blend_background(unsigned fbo);
+VkImageView vk_hw_blend_view(int ms, int composite);
+void vk_hw_copy_blend_background(unsigned fbo, const int* clip);
+
 #define VK_TEX_PAGES_Y 512
 #define VK_TEX_LAYERS 144 /* physical page layers (12 rows of 12): the 96 logical pages and the versions kept for a replay */
 #define VK_TEX_PALETTES_Y 3584

@@ -1,57 +1,74 @@
 //! Builds the per-entry table for a script block's ids (pc/src/game/BATTLE/BATTLE.PRG/2842C.c).
-const common = @import("common");
-const psx = common.psx;
+const psx = @import("common").psx;
 const v = @import("views_2842C");
 const c = @import("c_2842C");
+const Group = @import("mpd_geometry_group.zig").Group;
+
+const RoomEffectScriptHeader = extern struct {
+    objectCount: u8,
+    reserved01: u8,
+    isActive: u8,
+    reserved03: u8,
+    objectIds: [0]i8,
+};
+
+const RoomEffectObject = extern struct {
+    sceneEntry: ?*align(1) Group,
+    scriptCursor: ?*anyopaque,
+    objectId: i16,
+    reserved: i16,
+    position: v.VECTOR,
+    rotation: v.SVECTOR,
+    velocity: v.SVECTOR,
+    angularVelocity: v.SVECTOR,
+
+    comptime {
+        const Shared = v.func_80092F74_t;
+        if (@sizeOf(@This()) != @sizeOf(Shared) or
+            @offsetOf(@This(), "scriptCursor") != @offsetOf(Shared, "unk4") or
+            @offsetOf(@This(), "objectId") != @offsetOf(Shared, "unk8") or
+            @offsetOf(@This(), "position") != @offsetOf(Shared, "unkC") or
+            @offsetOf(@This(), "rotation") != @offsetOf(Shared, "unk1C"))
+            @compileError("room effect object layout changed");
+    }
+};
 
 /// orig: vs_field_createRoomEffectObjects (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
-/// Allocates one entry per script id in `arg0`'s block, fills each from its id's record and points the block at the table.
+/// Allocates one entry per script id, initializes it from its scene group, and points the block at the table.
 pub fn vs_field_createRoomEffectObjects(arg0: ?*v.vs_field_RoomEffectInstance) callconv(.c) void {
-    const a = arg0.?;
-    const count: c_int = a.unk1;
-
-    const elem_base: ?*v.func_80092F74_t = @ptrCast(@alignCast(c.vs_main_allocHeap(
-        @as(c_uint, @sizeOf(v.func_80092F74_t)) *% @as(c_uint, a.unk1),
+    const instance = arg0.?;
+    const objectCount: u32 = instance.unk1;
+    const objects: ?*RoomEffectObject = @ptrCast(@alignCast(c.vs_main_allocHeap(
+        @as(c_uint, @sizeOf(RoomEffectObject)) *% objectCount,
     )));
 
-    // The id block's address is read before the field is overwritten with the table.
-    var ids: usize = @intFromPtr(psx.get(a.unk4));
-    psx.put(&a.unk4, @as(?*v.vs_field_SwingEffectRecord, @ptrCast(elem_base)));
-    ids +%= 4;
+    const currentData = psx.get(instance.unk4);
+    psx.put(&instance.unk4, @as(?*v.vs_field_SwingEffectRecord, @ptrCast(objects)));
+    if (objectCount == 0) return;
+    const header: *align(1) RoomEffectScriptHeader = @ptrCast(currentData.?);
+    const ids: [*]i8 = &header.objectIds;
+    const script = ids + ((objectCount + 3) & ~@as(u32, 3));
 
-    var script: usize = ids +% @as(usize, a.unk1);
-    if (a.unk1 % 4 != 0) {
-        script = script +% (4 -% @as(usize, a.unk1 % 4));
-    }
-
-    var i: c_int = 0;
-    while (i < count) : (i +%= 1) {
-        const e = psx.at(elem_base.?, i);
-
-        const id_ptr: *align(1) i8 = @ptrFromInt(ids +% @as(usize, @intCast(i)));
-        e.unk8 = id_ptr.*;
-        psx.put(&e.unk4, @as(?*anyopaque, @ptrFromInt(script)));
-
-        if (e.unk8 >= 0) {
-            const entry_addr: usize = @intFromPtr(c.vs_field_findRoomGeometryGroup(@as(c_int, e.unk8)));
-            psx.put(&e.unk0, @as(?*i32, @ptrFromInt(entry_addr)));
-            if (entry_addr != 0) {
-                const entry: [*]align(1) i32 = @ptrFromInt(entry_addr);
-                e.unkC = entry[1] *% 16;
-                e.unk10 = entry[2] *% 16;
-                e.unk14 = entry[3] *% 16;
-                e.unk1C.vx = psx.conv(i16, entry[4]);
-                e.unk1C.vy = psx.conv(i16, entry[5]);
-                e.unk1C.vz = psx.conv(i16, entry[6]);
-            }
+    var i: u32 = 0;
+    while (i < objectCount) : (i += 1) {
+        const object = psx.at(objects.?, i);
+        object.objectId = ids[i];
+        object.scriptCursor = @ptrCast(script);
+        object.sceneEntry = if (object.objectId >= 0)
+            @ptrCast(c.vs_field_findRoomGeometryGroup(object.objectId))
+        else
+            null;
+        if (object.sceneEntry) |group| {
+            object.position.vx = group.position[0] *% 16;
+            object.position.vy = group.position[1] *% 16;
+            object.position.vz = group.position[2] *% 16;
+            object.rotation.vx = psx.conv(i16, group.rotationX);
+            object.rotation.vy = psx.conv(i16, group.rotationY);
+            object.rotation.vz = psx.conv(i16, group.rotationZ);
         } else {
-            psx.put(&e.unk0, null);
+            object.objectId = -1;
         }
-
-        e.unk18 = 0;
-        e.unk1C.pad = 0;
-        if (psx.get(e.unk0) == null) {
-            e.unk8 = -1;
-        }
+        object.position.pad = 0;
+        object.rotation.pad = 0;
     }
 }

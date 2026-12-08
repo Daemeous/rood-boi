@@ -1,5 +1,6 @@
 //! Object animation step: rotation, then the slide, fall, settle and tick modes
 //! (pc/src/game/BATTLE/BATTLE.PRG/44F14.c).
+const objectInfo = @import("gimmick_object_info.zig").objectInfo;
 const psx = @import("common").psx;
 const pad = @import("common").pad;
 const v = @import("views_44F14");
@@ -170,8 +171,7 @@ pub fn vs_field_updateGimmickMotion(object: ?*v.objectAnimationState, _: c_int) 
                 other = c.vs_field_findTopGimmickAtTile(@as(c_int, obj.tileX), @as(c_int, obj.tileZ), 1);
                 if (other != 0) {
                     const landed = psx.at(v.g.vs_field_gimmickInstances(), other).*.?;
-                    const objectInfo = &landed.unk6C[8];
-                    other = psx.getBits(objectInfo, "actorId");
+                    other = objectInfo(landed).flags.objectId;
                     if (other >= 5) {
                         if (other == (@as(c_int, obj.material) & 7)) {
                             obj.mode = 0xFD;

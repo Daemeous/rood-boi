@@ -1,3 +1,5 @@
+#include "game_random.h"
+#include "pc/src/fixed_angle.h"
 #include <string.h>
 #include <sys/types.h>
 #include <libgte.h>
@@ -18,6 +20,7 @@ extern void pc_unimplemented(const char*);
 extern void pc_tick(void);
 #include "audio.h"
 #include "view_state.h"
+#include "view.h"
 #include "widescreen.h"
 #include "draw_items.h"
 /* Weak so the standalone GTE/GPU probes link without the audio objects. */
@@ -26,21 +29,7 @@ extern void pc_tick(void);
 extern int vs_core_elapsedFrameCounterTicks(void);
 extern unsigned pc_window_buttons(void);
 extern int pc_window_enabled;
-static long video_mode;
-static void (*vsync_callback)(void);
 static unsigned int rng = 1;
-void __main(void) { }
-psx_long SetVideoMode(psx_long mode)
-{
-    long old = video_mode;
-    video_mode = mode;
-    return old;
-}
-int ResetCallback(void)
-{
-    vsync_callback = 0;
-    return 0;
-}
 /* vs_main_setDisplayOn(0) blanks the display until vs_main_setDisplayOn(1): the PS1 shows
  * black, not VRAM, while the game loads or rebuilds its frame buffers
  * (skipping the title's idle cutscene). The presenters draw black then;
@@ -108,7 +97,7 @@ extern void pc_controller_rumble(int small, int large) __attribute__((weak)); /*
  * the stack (the game's frames below, the host's above). Weak: the GTE probe
  * links this unit with its own pc_tick. */
 extern void pc_vsync_boundary(void) __attribute__((weak));
-/* One vertical blank: the field is presented and the VSync handler runs. */
+/* Advance the frame clock, present the field and sample the controller. */
 static int pc_load_trace_on(void);
 static void pc_load_slow_check(void);
 void pc_vblank_wait(void)
@@ -131,8 +120,6 @@ void pc_vblank_wait(void)
         if (pc_controller_rumble)
             pc_controller_rumble(pad->smallMotor, pad->largeMotor);
     }
-    if (vsync_callback)
-        vsync_callback();
 }
 /* ROOD_LOAD_TRACE=1: "[load] <label> tick=<vsyncs> ms=<since the first mark>" at the marks the game's load paths place (main.c). */
 /* read once at load of the program: the game's frames call pc_load_mark often, and a first-call getenv would leave a host return address
@@ -179,23 +166,34 @@ void pc_queue_trace(const char* event, const char* file, int slot, int detail)
     pc_format(line, sizeof line, "[queue] %s %s slot=%d tick=%d %d", event, file ? file : "?", slot, ticks, detail);
     pc_log_line(line);
 }
-int VSync(int mode)
+int vs_main_frameCount(void)
 {
-    if (mode < 0)
-        return ticks;
-    int elapsed = vs_core_elapsedFrameCounterTicks();
-    if (mode == 1)
-        return elapsed; /* Original mode 1 queries elapsed scanlines without waiting. */
-    int count = mode > 1 ? mode : 1;
+    return ticks;
+}
+
+int vs_main_elapsedTicks(void)
+{
+    return vs_core_elapsedFrameCounterTicks();
+}
+
+int vs_main_waitFrames(int frames)
+{
+    if (frames < 0)
+        return vs_main_frameCount();
+    int elapsed = vs_main_elapsedTicks();
+    if (frames == 1)
+        return elapsed;
+    int count = frames > 1 ? frames : 1;
     while (count--)
         pc_vblank_wait();
     return elapsed;
 }
-int VSyncCallback(void (*fn)(void))
+
+/* The movie uses the frame counter while waiting for the next picture. */
+int VSync(int mode)
 {
-    int old = (int)(__UINTPTR_TYPE__)vsync_callback; /* a code address: the executable is below 4 GB */
-    vsync_callback = fn;
-    return old;
+    (void)mode;
+    return vs_main_frameCount();
 }
 extern void pc_display_env(int, int, int, int);
 extern int pc_display_movie;
@@ -212,19 +210,19 @@ void vs_main_setDisplay(int x, int y, int width, int height, int screenHeight, i
     pc_display_movie = 0; /* the movie's picture (movie.c) is on show until the game's next display */
     pc_display_env(x, y, width, screenHeight > 0 && shown < height ? shown : height);
 }
-void InitCARD(int mode) { (void)mode; }
-void StartCARD(void) { }
-void _bu_init(void) { }
 /* There is no CD drive: movie.c plays TITLE.STR and xa_audio.c the ending's XA, both from the asset catalog. */
-void srand(unsigned int seed) { rng = seed; }
-int rand(void)
+void vs_main_seedRandom(unsigned seed) { rng = seed; }
+int vs_main_nextRandom15(void)
 {
     rng = rng * 1103515245u + 12345u;
     return (rng >> 16) & 32767;
 }
+/* The original effect plugins still draw from this same game sequence. */
+int rand(void) __attribute__((alias("vs_main_nextRandom15")));
+
 /* Original game register defaults, used with the software GTE. */
 extern void CTC2(unsigned int, int);
-void InitGeom(void)
+void vs_gte_reset_projection(void)
 {
     CTC2(0x155, 29);
     CTC2(0x100, 30);
@@ -234,10 +232,17 @@ void InitGeom(void)
     CTC2(0, 24);
     CTC2(0, 25);
 }
+void vs_gte_set_near_depth_cue(int near, int projection)
+{
+    if (projection == 0 || projection == -1)
+        pc_unimplemented("invalid projection distance for depth cue");
+    CTC2((unsigned)((-320 * near) / projection), 27);
+    CTC2(0x1400000, 28);
+}
+
 extern void pc_draw_env(int, int, int, int, int, int, int);
 extern void pc_display_env(int, int, int, int);
 extern void pc_draw_packet(void*, int);
-psx_long GetVideoMode(void) { return video_mode; }
 /* libgpu SetDrawArea: a two-word packet setting the drawing area's top-left
  * (GP0 0xE3) and bottom-right (GP0 0xE4), 10-bit x and y fields. The SDK's
  * encoders (func_80029924/func_800299BC) are not matched in the decomp. */
@@ -248,18 +253,10 @@ void SetDrawArea(DR_AREA* p, RECT* r)
     p->code[0] = 0xE3000000 | ((r->y & 0x3FF) << 10) | (r->x & 0x3FF);
     p->code[1] = 0xE4000000 | ((bottom & 0x3FF) << 10) | (right & 0x3FF);
 }
-/* The editor's free camera sees past what the game's camera covers; the game
- * never clears, so clear each new draw area black while it flies. */
-extern int pc_live_camera_active(void) __attribute__((weak));
-/* Diagnostic (ROOD_UNDRAWN_DEBUG=1, RPC graphics undrawn_debug): each new
- * drawing area is filled magenta in the hardware target only (VRAM and the
- * game are untouched), so pixels a frame does not draw show magenta instead
- * of the picture drawn there two frames before. The field redraws its whole
- * screen every frame (the background sky, drawn by the renderer from the game's sky state, then
- * the set): any magenta there is a hole (widescreen_undrawn_smoke.py).
- * Screens that draw over a held picture (menus) show magenta by design. */
+/* A diagnostic clear fills the hardware target so an uncovered pixel stays
+ * visible. It takes precedence over the field's production background. */
 int pc_undrawn_debug = -1;
-extern void pc_hwc_vram_fill(int x, int y, int w, int h, int r, int g, int b); /* hw_cmd.c */
+extern void pc_draw_area_clear(int r, int g, int b);
 void vs_main_setDrawArea(int x, int y, int width, int height, int tpage, int bg, int r, int g, int b)
 {
     pc_draw_env(x, y, width, height, x, y, tpage);
@@ -267,12 +264,10 @@ void vs_main_setDrawArea(int x, int y, int width, int height, int tpage, int bg,
         pc_undrawn_debug = getenv("ROOD_UNDRAWN_DEBUG") && *getenv("ROOD_UNDRAWN_DEBUG") == '1';
     if (bg)
         pc_vram_clear(x, y, width, height, r, g, b);
-    else if (pc_live_camera_active && pc_live_camera_active())
-        pc_vram_clear(x, y, width, height, 0, 0, 0);
     else if (pc_undrawn_debug)
-        pc_hwc_vram_fill(x, y, width, height, 255, 0, 255);
+        pc_draw_area_clear(255, 0, 255);
 }
-void DrawPrim(void* p)
+void pc_draw_immediate_packet(void* p)
 {
     if (pc_classic_immediate_draw && pc_classic_immediate_draw(p))
         return;
@@ -293,21 +288,23 @@ void pc_frame_table_draw(u_long* p)
     pc_hwc_end_ot();
     pc_gte_new_generation();
 }
-/* Diagnostic font output is disabled; no game UI uses this debug font. */
+/* The sky is the field frame's background layer. Clear its target before
+ * drawing it, so any uncovered pixels start black. A field frame without
+ * that layer uses the held picture, as on an overlay that stopped the scene.
+ * Both use the regular hardware stream, including under the renderer thread. */
+extern int pc_frame_has_sky(void);
+extern void pc_draw_area_background(pc_view_background background);
+void pc_field_frame_draw(u_long* p)
+{
+    pc_draw_area_background(!pc_undrawn_debug && pc_frame_has_sky()
+        ? PC_VIEW_BACKGROUND_SKY : PC_VIEW_BACKGROUND_HELD);
+    pc_frame_table_draw(p);
+}
+/* The title still requests the original diagnostic font. */
 void FntLoad(int x, int y)
 {
     (void)x;
     (void)y;
-}
-int FntOpen(int x, int y, int w, int h, int bg, int n)
-{
-    (void)x;
-    (void)y;
-    (void)w;
-    (void)h;
-    (void)bg;
-    (void)n;
-    return 0;
 }
 /* Single-threaded event queue; memory-card completions are raised immediately. */
 static struct {
@@ -409,10 +406,10 @@ void pc_frame_table_clear(u_long* ot, int n, int reverse)
     memset(ot, 0, (size_t)n * sizeof *ot);
 }
 
-/* pc/src/game/SLUS_010.40/32154.s: vs_core_mathNormalizeVector, shared by VectorNormal,
- * VectorNormalS and VectorNormalSS. Normalizes (x, y, z) in place to 4096
+/* pc/src/game/SLUS_010.40/32154.s: vs_core_mathNormalizeVector, shared by vs_core_mathNormalizeVectorQ12,
+ * VectorNormalS and vs_core_mathNormalizeShortVectorQ12. Normalizes (x, y, z) in place to 4096
  * and returns the squared length. Keeps the original reciprocal-square-root
- * table and GTE register effects. */
+ * table and fixed-point rounding. */
 extern short D_80040D98[192];
 extern short D_80040C18[192];
 extern u_char vs_core_mathArcTangentTable[516];
@@ -440,30 +437,26 @@ int pc_reciprocal_table(int index)
     pc_table_index_ok("reciprocal table", index, 192, "normalized argument", 0, 0);
     return 0;
 }
+static unsigned leading_zeroes(unsigned value)
+{
+    return value ? __builtin_clz(value) : 32;
+}
+
 static unsigned normalize3(int* x, int* y, int* z)
 {
-    MTC2(*x, 9);
-    MTC2(*y, 10);
-    MTC2(*z, 11);
-    gte_sqr0();
-    unsigned sum = MFC2(25) + MFC2(26) + MFC2(27);
-    MTC2(sum, 30);
-    unsigned leading = MFC2(31) & ~1u;
+    int vx = (short)*x, vy = (short)*y, vz = (short)*z;
+    unsigned sum = (unsigned)(vx * vx) + (unsigned)(vy * vy) + (unsigned)(vz * vz);
+    unsigned leading = leading_zeroes(sum) & ~1u;
     unsigned scaled = leading >= 24 ? sum << ((leading - 24) & 31)
                                     : (unsigned)((int)sum >> ((24 - leading) & 31));
-    int reciprocal = pc_reciprocal_table((int)scaled - 64);
-    MTC2(*x, 9);
-    MTC2(*y, 10);
-    MTC2(*z, 11);
-    MTC2(reciprocal, 8);
-    gte_gpf0();
+    int reciprocal = (short)pc_reciprocal_table((int)scaled - 64);
     unsigned shift = ((31 - (int)leading) >> 1) & 31;
-    *x = (int)MFC2(25) >> shift;
-    *y = (int)MFC2(26) >> shift;
-    *z = (int)MFC2(27) >> shift;
+    *x = (vx * reciprocal) >> shift;
+    *y = (vy * reciprocal) >> shift;
+    *z = (vz * reciprocal) >> shift;
     return sum;
 }
-psx_long VectorNormal(VECTOR* input, VECTOR* output)
+psx_long vs_core_mathNormalizeVectorQ12(VECTOR* input, VECTOR* output)
 {
     int x = input->vx, y = input->vy, z = input->vz;
     long sum = (long)normalize3(&x, &y, &z);
@@ -473,7 +466,7 @@ psx_long VectorNormal(VECTOR* input, VECTOR* output)
     return sum;
 }
 /* SVECTOR in and out (pad untouched). */
-psx_long VectorNormalSS(SVECTOR* input, SVECTOR* output)
+psx_long vs_core_mathNormalizeShortVectorQ12(SVECTOR* input, SVECTOR* output)
 {
     int x = input->vx, y = input->vy, z = input->vz;
     long sum = (long)normalize3(&x, &y, &z);
@@ -484,12 +477,11 @@ psx_long VectorNormalSS(SVECTOR* input, SVECTOR* output)
 }
 
 /* 32154.s composes rotation only, columns 2,1,0, retaining translation.
- * This game's CompMatrixLV is an in-place two-argument entry, unlike PsyQ's
- * normal three-argument API. Give that ABI its own C name and linker symbol. */
+ * The result may be either operand. */
 static MATRIX* compose_rotation(MATRIX* a, MATRIX* b, MATRIX* result)
 {
     MATRIX right = *b;
-    SetRotMatrix(a);
+    gte_SetRotMatrix(a);
     for (int column = 2; column >= 0; --column) {
         SVECTOR v = { right.m[0][column], right.m[1][column], right.m[2][column], 0 };
         gte_ldv0(&v);
@@ -501,50 +493,58 @@ static MATRIX* compose_rotation(MATRIX* a, MATRIX* b, MATRIX* result)
     return result;
 }
 MATRIX* vs_core_mathMultiplyMatrixIntoRight(MATRIX* a, MATRIX* b) { return compose_rotation(a, b, b); }
-MATRIX* pc_comp_matrix(MATRIX*, MATRIX*) __asm__("CompMatrixLV");
-MATRIX* pc_comp_matrix(MATRIX* a, MATRIX* b) { return compose_rotation(a, b, a); }
+MATRIX* vs_core_mathMultiplyRotationIntoLeft(MATRIX* a, MATRIX* b) { return compose_rotation(a, b, a); }
 
-/* 31724.s: retain the original three GPF stages and their rounding order. */
-MATRIX* RotMatrixYXZ_gte(SVECTOR* angles, MATRIX* result)
+/* YXZ rotation with the original Q12 rounding between products. */
+MATRIX* vs_core_mathRotationYXZ(SVECTOR* angles, MATRIX* result)
 {
-    int sx = rsin(angles->vx), cx = rcos(angles->vx);
-    int sy2 = rsin(angles->vy) * 2, cy2 = rcos(angles->vy) * 2;
-    int sz2 = rsin(angles->vz) * 2, cz2 = rcos(angles->vz) * 2;
-    MTC2(sz2, 8);
-    MTC2(sy2, 9);
-    MTC2(cy2, 10);
-    MTC2(cx, 11);
-    gte_gpf12();
-    int a0 = (int)MFC2(9), a1 = (int)MFC2(10), m10 = (int)MFC2(11) >> 1;
-    MTC2(cz2, 8);
-    MTC2(sy2, 9);
-    MTC2(cy2, 10);
-    MTC2(cx, 11);
-    gte_gpf12();
-    int a2 = (int)MFC2(9), a3 = (int)MFC2(10), m11 = (int)MFC2(11) >> 1;
-    MTC2(sx, 8);
-    MTC2(a0, 9);
-    MTC2(a2, 10);
-    MTC2(a1, 11);
-    gte_gpf12();
-    result->m[0][0] = ((int)MFC2(9) + a3) >> 2;
-    result->m[0][1] = ((int)MFC2(10) - a1) >> 2;
-    result->m[0][2] = (cx * sy2) >> 13;
-    result->m[1][0] = m10;
-    result->m[1][1] = m11;
+    const int sx = vs_core_mathSineQ12(angles->vx), cx = vs_core_mathCosineQ12(angles->vx);
+    const int sy = 2 * vs_core_mathSineQ12(angles->vy), cy = 2 * vs_core_mathCosineQ12(angles->vy);
+    const int sz = 2 * vs_core_mathSineQ12(angles->vz), cz = 2 * vs_core_mathCosineQ12(angles->vz);
+    const int sy_sz = (sy * sz) >> 12;
+    const int cy_sz = (cy * sz) >> 12;
+    const int sy_cz = (sy * cz) >> 12;
+    const int cy_cz = (cy * cz) >> 12;
+    result->m[0][0] = (((sx * sy_sz) >> 12) + cy_cz) >> 2;
+    result->m[0][1] = (((sx * sy_cz) >> 12) - cy_sz) >> 2;
+    result->m[0][2] = (cx * sy) >> 13;
+    result->m[1][0] = (cx * sz) >> 13;
+    result->m[1][1] = (cx * cz) >> 13;
     result->m[1][2] = -sx;
-    result->m[2][0] = ((int)MFC2(11) - a2) >> 2;
-    result->m[2][1] = (((sx * a3) >> 12) + a0) >> 2;
-    result->m[2][2] = (cx * cy2) >> 13;
+    result->m[2][0] = (((sx * cy_sz) >> 12) - sy_cz) >> 2;
+    result->m[2][1] = (((sx * cy_cz) >> 12) + sy_sz) >> 2;
+    result->m[2][2] = (cx * cy) >> 13;
+    return result;
+}
+
+/* XYZ rotation with the original Q12 rounding between products. */
+MATRIX* vs_core_mathRotationXYZ(SVECTOR* angles, MATRIX* result)
+{
+    const int sy = vs_core_mathSineQ12(angles->vy), cy = vs_core_mathCosineQ12(angles->vy);
+    const int sx = 2 * vs_core_mathSineQ12(angles->vx), cx = 2 * vs_core_mathCosineQ12(angles->vx);
+    const int sz = 2 * vs_core_mathSineQ12(angles->vz), cz = 2 * vs_core_mathCosineQ12(angles->vz);
+    const int sx_sz = (sx * sz) >> 12;
+    const int cx_sz = (cx * sz) >> 12;
+    const int sx_cz = (sx * cz) >> 12;
+    const int cx_cz = (cx * cz) >> 12;
+    result->m[0][0] = (cy * cz) >> 13;
+    result->m[0][1] = -((cy * sz) >> 13);
+    result->m[0][2] = sy;
+    result->m[1][0] = (((sy * sx_cz) >> 12) + cx_sz) >> 2;
+    result->m[1][1] = (cx_cz - ((sy * sx_sz) >> 12)) >> 2;
+    result->m[1][2] = -((cy * sx) >> 13);
+    result->m[2][0] = (sx_sz - ((sy * cx_cz) >> 12)) >> 2;
+    result->m[2][1] = (((sy * cx_sz) >> 12) + sx_cz) >> 2;
+    result->m[2][2] = (cy * cx) >> 13;
     return result;
 }
 
 /* 31724.s RotMatrix_gte: XYZ order, preserving GPF intermediate rounding. */
 MATRIX* RotMatrix_gte(SVECTOR* angles, MATRIX* result)
 {
-    int sy = rsin(angles->vy), cy = rcos(angles->vy);
-    int sx2 = rsin(angles->vx) * 2, cx2 = rcos(angles->vx) * 2;
-    int sz2 = rsin(angles->vz) * 2, cz2 = rcos(angles->vz) * 2;
+    int sy = vs_core_mathSineQ12(angles->vy), cy = vs_core_mathCosineQ12(angles->vy);
+    int sx2 = vs_core_mathSineQ12(angles->vx) * 2, cx2 = vs_core_mathCosineQ12(angles->vx) * 2;
+    int sz2 = vs_core_mathSineQ12(angles->vz) * 2, cz2 = vs_core_mathCosineQ12(angles->vz) * 2;
     MTC2(sz2, 8);
     MTC2(sx2, 9);
     MTC2(cx2, 10);
@@ -582,10 +582,9 @@ MATRIX* vs_core_mathScaleMatrixColumns(MATRIX* matrix, VECTOR* scale);
 
 
 /* 32154.s: table-based square roots, with the original leading-zero scaling. */
-psx_long SquareRoot12(psx_long value)
+psx_long vs_core_mathSqrtQ12(psx_long value)
 {
-    MTC2(value, 30);
-    unsigned leading = MFC2(31);
+    unsigned leading = leading_zeroes((unsigned)value);
     if (leading >> 5)
         return 0;
     leading &= 30;
@@ -597,8 +596,7 @@ psx_long SquareRoot12(psx_long value)
 }
 int vs_gte_rsqrt(int value)
 {
-    MTC2(value, 30);
-    unsigned leading = MFC2(31);
+    unsigned leading = leading_zeroes((unsigned)value);
     if (leading >> 5)
         return 0;
     leading &= 30;
@@ -608,22 +606,13 @@ int vs_gte_rsqrt(int value)
     return (root << (((31 - leading) >> 1) & 31)) >> 12;
 }
 
-void OuterProduct0(VECTOR* a, VECTOR* b, VECTOR* result)
+void vs_core_mathCrossProductQ12(VECTOR* a, VECTOR* b, VECTOR* result)
 {
-    unsigned old0 = CFC2(0), old2 = CFC2(2), old4 = CFC2(4);
-    CTC2(a->vx, 0);
-    CTC2(a->vy, 2);
-    CTC2(a->vz, 4);
-    MTC2(b->vx, 9);
-    MTC2(b->vy, 10);
-    MTC2(b->vz, 11);
-    gte_op12();
-    result->vx = MFC2(25);
-    result->vy = MFC2(26);
-    result->vz = MFC2(27);
-    CTC2(old0, 0);
-    CTC2(old2, 2);
-    CTC2(old4, 4);
+    const int ax = (short)a->vx, ay = (short)a->vy, az = (short)a->vz;
+    const int bx = (short)b->vx, by = (short)b->vy, bz = (short)b->vz;
+    result->vx = (ay * bz - az * by) >> 12;
+    result->vy = (az * bx - ax * bz) >> 12;
+    result->vz = (ax * by - ay * bx) >> 12;
 }
 
 /* 2EA3C.s: local YXZ rotation followed by the scratchpad camera rotation.
@@ -632,7 +621,7 @@ void OuterProduct0(VECTOR* a, VECTOR* b, VECTOR* result)
 void pc_room_transform(VECTOR* position, VECTOR* angles, MATRIX* camera, MATRIX* result, const int translation[3])
 {
     SVECTOR rotation = { angles->vx, angles->vy, angles->vz, 0 };
-    RotMatrixYXZ_gte(&rotation, result);
+    vs_core_mathRotationYXZ(&rotation, result);
     compose_rotation(camera, result, result);
     vs_gte_view view = vs_gte_view_of(camera, VS_GTE_NO_SCREEN);
     view.t[0] = translation[0];
@@ -670,11 +659,3 @@ void vs_render_buildScaleCompensatedRoomView(VECTOR* position, VECTOR* angles, M
 void vs_render_updateRoomGroupTransforms(void* geometry);
 
 int vs_core_mathSquaredVectorLength(int x, int y, int z);
-
-
-/* Pair with disabled FntLoad/FntOpen above; this is Sony's debug font only. */
-u_long* FntFlush(int id)
-{
-    (void)id;
-    return 0;
-}

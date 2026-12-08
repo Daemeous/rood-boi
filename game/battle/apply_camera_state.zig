@@ -65,7 +65,7 @@ pub fn applyCameraState() callconv(.c) void {
         rotation.vz = 0;
         rotation.vx = 0;
         rotation.vy = psx.conv(i16, c._atan2FixedPoint(lookAt.vx -% position.vx, lookAt.vz -% position.vz));
-        _ = c.RotMatrix_gte(psx.cptr(c.SVECTOR, rotation), psx.cptr(c.MATRIX, matrix));
+        gte.rotationXYZ(rotation, matrix);
         gte.applyMatrixLV(matrix, v1, v1);
         gte.applyMatrixLV(matrix, v2, v2);
         _ = c._vectorAdd(cv(&lookAt), cv(&lookAt), cv(v1));

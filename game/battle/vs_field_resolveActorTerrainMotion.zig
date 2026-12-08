@@ -1,6 +1,7 @@
 //! An actor's step collision against the map: probes the tiles ahead and
 //! beside the move, accepts it, keeps one axis, or slides along a wall
 //! corner (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c).
+const fixed_angle = @import("common").fixed_angle;
 const std = @import("std");
 const common = @import("common");
 const pad = @import("common").pad;
@@ -364,7 +365,7 @@ pub fn vs_field_resolveActorTerrainMotion(actor: ?*v.D_800F4538_t, motion: ?*v.S
         .result = result,
         .scratch = scratch,
         .radius = radius,
-        .diagonal = @divTrunc(c.rsin(0x200) *% radius, 4096),
+        .diagonal = @divTrunc(fixed_angle.sineQ12(0x200) *% radius, 4096),
     };
     scratch.unk0 = -0xC0;
     if (common.object.flags8(a).* & 0x800000 != 0) {

@@ -15,18 +15,18 @@ int vs_battle_aiScoreActorCondition(int a, int b, int c, int d);
 
 
 extern const unsigned char _trig_table[2052]; /* 513 (sin, cos) pairs of 16 bits */
-extern psx_long VectorNormal(VECTOR*, VECTOR*);
+extern psx_long vs_core_mathNormalizeVectorQ12(VECTOR*, VECTOR*);
 /* 7B5DC.s trig lookup: interleaved 4-byte table entries, quadrant folding on
  * the (possibly reflected) angle; bits above 0xFFF are ignored, as in the
  * original's unmasked second lookup. */
 /* 7B5DC.s: cosine (Q12, clamped to +-0x1000) between the facing `angle` and
  * the XZ direction from `from` to `to`; 0x1000 when `distance` is zero. The
- * direction is normalised by vs_core_mathNormalizeVector, the VectorNormal core. */
+ * direction is normalised by vs_core_mathNormalizeVector, the vs_core_mathNormalizeVectorQ12 core. */
 int vs_battle_aiTargetFacingCosine(short* from, short* to, int angle, unsigned distance);
 
 
 extern MATRIX* func_800C085C(unsigned char*, int);
-extern MATRIX* RotMatrixYXZ_gte(SVECTOR*, MATRIX*);
+extern MATRIX* vs_core_mathRotationYXZ(SVECTOR*, MATRIX*);
 extern MATRIX* vs_core_mathMultiplyMatrixIntoRight(MATRIX*, MATRIX*);
 extern void vs_render_loadFrameViewMatrix(void);
 extern void func_800C0990(void*, void*, unsigned, int);

@@ -986,10 +986,6 @@ if battle:
         (p.relative_to(root).as_posix(), "ending_" + p.stem)
         for p in sorted((root / "pc/src/game/ENDING/ENDING.PRG").glob("*.c"))
     ]
-    sources += [
-        (p.relative_to(root).as_posix(), "gpu_" + p.stem)
-        for p in sorted((root / "pc/src/game/SLUS_010.40/libgpu").glob("P*.c"))
-    ]
 if battle:
     # Effect plug-ins (PLGnnn.BIN) all load at 0x800F9800 and reuse function
     # names, so each object's own symbols are prefixed plgnnn_ after compiling;
@@ -1272,7 +1268,7 @@ for name in ["runtime", "window", "controller", "gamepad"]:
             and name in STATE_HOST_UNITS:
         state_sections(obj)
     objects.append(obj)
-for name in ["ownership", "audio_libspu", "audio_output", "sound_bank", "sound_stream", "input_record", "movie", "asset_catalog", "xa_audio", "str_decode", "memory_card", "save_store", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_modules", "import_data", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/menu_ext", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "view", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "cursor_autohide", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
+for name in ["ownership", "audio_libspu", "audio_output", "sound_bank", "sound_stream", "input_record", "movie", "asset_catalog", "xa_audio", "str_decode", "memory_card", "save_store", "dev_rpc", "dev_layout", "charge_skip", "camera_stick", "analog_move", "gl_present", "gpu_hw", "render", "render_state", "draw_items", "room_native", "gameplay_walls", "occlusion", "room_effects", "actor_native", "effect_native", "scene_capture", "floor_grid", "shadows", "ptgi", "glows", "overlay_modules", "import_data", "ui_upscale", "antialias", "ui_text", "button_prompts", "ui_bubbles", "ui_emotes", "room_catalog", "fast_travel_rules", "ui/item_names", "ui/vs_encode", "ui/menu_ext", "ui/manual_parse", "ui/manual_cache", "ui/data_plan", "ui/score_format", "ui/score_nav", "ui/mon_parse", "ui/score_mon", "snapshot", "state_diff", "state_rewind", "savestate_slots", "frame_cost", "fixed_angle", "render_jitter", "render_thread", "present_header", "hw_meter", "hw_cmd", "hw_registry", "view", "screen_owner", "tex_provider", "model_key", "studio_stage", "native_model/native_model", "rood_studio", "analog_state", "hw_calls", "renderer_rq", "display_confirm", "cursor_autohide", "quit_options", "ui/option_actions", "ui/options_nav", "ui/option_style", "ui/option_peek", "ui/container_caps", "ui/container_store_file", "host_format", "classic/classic_parity"] + (["vk_core", "vk_shader_lookup", "vk_hw", "vk_present", "vk_shadows"] if arch64 else []) \
         + (["engine_host", "engine_reload", "engine_alloc"] if engine_library else []):
     obj = out / (name.replace("/", "_") + ".o")
     # ui_text rasterizes fonts with the stb_truetype that Dear ImGui vendors.
@@ -1636,8 +1632,6 @@ for name, compiler, source, extra in [
             "c",
             "-std=gnu11",
             "-fgnu89-inline",
-            "-DInitGeom=psycross_InitGeom",
-            "-DCompMatrixLV=psycross_CompMatrixLV",
         ],
     ),
 ]:
@@ -2550,13 +2544,11 @@ for name in sorted(missing):
         raise RuntimeError(
             f"Unclassified import: {name}; refusing to fake data with a function"
         )
-# Only the game's own SystemError may be a trap (the PS1 library routine the port never runs): any other function a linked object calls
-# and nothing defines is a renamed or dropped definition that would abort when reached.
 # --engine-library: the PIC objects (thread-locals: pc_present_inside) call the dynamic loader's own __tls_get_addr. It is no trap: a trap
 # defined in the host would take the library's calls (the loader's symbol is found after the executable's) and abort the game at its first one.
 if engine_library:
     traps = [n for n in traps if n != "__tls_get_addr" and not n.startswith("__real_")]  # (__real_*: the library's -Wl,--wrap, engine_alloc.c)
-extra_traps = [n for n in traps if n != "SystemError" and not n.startswith("_Unwind_")]
+extra_traps = [n for n in traps if not n.startswith("_Unwind_")]
 if extra_traps:
     raise RuntimeError("Functions called but defined nowhere (they would be traps): " + ", ".join(extra_traps))
 # A script assignment silently replaces an object's definition: an import
@@ -2647,16 +2639,6 @@ if win:
         "extern void pc_unimplemented(const char*) __attribute__((noreturn));\n"
         + "".join(f'void {n}(void) {{ pc_unimplemented("{n}"); }}\n' for n in traps if not n.startswith("_Unwind_")))
     run(win_command(["gcc", *flags, "-c", str(out / "traps_win.c"), "-o", str(out / "traps.o")]))
-    # PS1 SDK functions named like Windows runtime ones are renamed in the
-    # game's objects: kernel32's EnterCriticalSection (used by the C++ and
-    # thread runtimes), and libsn's __main, which would replace the MinGW
-    # one that main() calls to run the C++ constructors. (rand and srand
-    # override the C library's as they do on Linux.)
-    for obj in [*game_objects, out / "traps.o"]:
-        symbols = query([MINGW + "nm", str(twin(obj))]).split()
-        clashes = [n for n in ["EnterCriticalSection", "__main"] if n in symbols]
-        if clashes:
-            transform_object(MINGW + "objcopy", [f"--redefine-sym={n}=psx_{n}" for n in clashes], twin(obj))
     # A function or variable declared weak in a header and defined by a unit that includes it
     # is a weak definition in COFF (a weak external aliasing .weak.<name>.<other symbol>). Where
     # other objects also hold weak references to it, ld can resolve the name to one of their

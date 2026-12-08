@@ -120,11 +120,12 @@ pub fn GlobalMany(comptime T: type, comptime name: []const u8) type {
     };
 }
 
-/// The viewport record's culling margin (pc/src/view.h): the pixels the view shows beyond each side of the 4:3 screen; 0 at 4:3.
-pub inline fn viewMargin() c_int {
-    const Margin = *const fn () callconv(.c) c_int;
-    if (weak(Margin, "pc_view_margin_now")) |margin| return margin();
-    return 0;
+/// Horizontal edges in the reference projection's units.
+pub inline fn worldViewSpan() [2]c_int {
+    const Span = *const fn (*[2]c_int) callconv(.c) void;
+    var edges = [2]c_int{ 0, 320 };
+    if (weak(Span, "pc_view_world_span_now")) |span| span(&edges);
+    return edges;
 }
 
 /// A host hook the C declares `__attribute__((weak))` and tests for null

@@ -1,6 +1,7 @@
 //! An actor's per-frame transform update: eases its scale, rotation and
 //! position deltas, places it, and turns its head toward a target
 //! (pc/src/game/BATTLE/BATTLE.PRG/44F14.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -184,7 +185,7 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
                 dx = @as(c_int, other.unk0.position.vx) - body.position.vx;
                 dz = @as(c_int, other.unk0.position.vz) - body.position.vz;
             }
-            yaw = 0xC00 -% c.ratan2(dz, dx);
+            yaw = 0xC00 -% fixed_angle.atan2Angle(dz, dx);
             yaw &= 0xFFF;
             yaw -%= body.facing;
             dx *%= dx;
@@ -197,7 +198,7 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
             } else {
                 dz = @as(c_int, psx.at(v.g.vs_actors_actorRecords(), a.unk17FC).*.?.unk0.position.vy) - body.position.vy;
             }
-            pitch = c.ratan2(dx, dz);
+            pitch = fixed_angle.atan2Angle(dx, dz);
             pitch -%= 0x400;
             pitch &= 0xFFF;
         }

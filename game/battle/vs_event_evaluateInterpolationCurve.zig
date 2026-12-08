@@ -1,5 +1,6 @@
 //! Eases a frame/duration ratio through a curve (linear, sine, cosine, or a powered curve)
 //! (pc/src/game/BATTLE/BATTLE.PRG/573B8.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_573B8");
@@ -12,9 +13,9 @@ pub fn vs_event_evaluateInterpolationCurve(mode: c_short, frame: c_short, durati
     const dur: c_int = duration;
     switch (@as(c_int, mode)) {
         0 => return @divTrunc(position << 12, dur),
-        1 => return c.rsin(@divTrunc(position << 10, dur)),
-        2 => return (c.rcos(@divTrunc(position << 11, dur) +% 0x800) +% 0x1000) >> 1,
-        3 => return c.rsin(@divTrunc(position << 10, dur) -% 0x400) +% 0x1000,
+        1 => return fixed_angle.sineQ12(@divTrunc(position << 10, dur)),
+        2 => return (fixed_angle.cosineQ12(@divTrunc(position << 11, dur) +% 0x800) +% 0x1000) >> 1,
+        3 => return fixed_angle.sineQ12(@divTrunc(position << 10, dur) -% 0x400) +% 0x1000,
         else => {
             // mode -= 4 on a short: the result is truncated to short.
             const idx: i16 = psx.conv(i16, @as(c_int, mode) -% 4);
@@ -39,9 +40,9 @@ pub fn vs_event_evaluateInterpolationCurve(mode: c_short, frame: c_short, durati
             }
             const kind: u8 = @bitCast(row[0]);
             switch (@as(c_int, kind)) {
-                1 => return c.rsin(@divTrunc(value, 4)),
-                2 => return (c.rcos(@divTrunc(value, 2) +% 0x800) +% 0x1000) >> 1,
-                3 => return c.rsin(@divTrunc(value, 4) -% 0x400) +% 0x1000,
+                1 => return fixed_angle.sineQ12(@divTrunc(value, 4)),
+                2 => return (fixed_angle.cosineQ12(@divTrunc(value, 2) +% 0x800) +% 0x1000) >> 1,
+                3 => return fixed_angle.sineQ12(@divTrunc(value, 4) -% 0x400) +% 0x1000,
                 else => return value,
             }
         },

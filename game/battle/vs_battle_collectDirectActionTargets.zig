@@ -1,7 +1,32 @@
 //! A melee action's targeting: its range, the actors (or limbs) and chests inside it, the user's last target (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const definition = @import("action_definition.zig");
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
+
+const TargetPreview = extern struct {
+    position: v.SVECTOR,
+    kind: u8,
+    actorId: u8,
+    limb: i8,
+    effect: u8,
+    previewAmount: i16,
+    hitChance: i16,
+    removedStatuses: i32,
+    actionKind: u8,
+    opaque15: u8,
+    opaque16: u8,
+    enemyClass: u8,
+
+    comptime {
+        const Shared = v.D_800F19CC_t5;
+        if (@sizeOf(@This()) != @sizeOf(Shared) or
+            @offsetOf(@This(), "previewAmount") != @offsetOf(Shared, "unkC") or
+            @offsetOf(@This(), "hitChance") != @offsetOf(Shared, "unkE") or
+            @offsetOf(@This(), "actionKind") != @offsetOf(Shared, "unk14"))
+            @compileError("shared target preview layout changed");
+    }
+};
 
 /// vs_battle_actionState, read at each use as the C does.
 fn state() *v.vs_battle_ActionState {
@@ -55,9 +80,9 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
         const status = c.vs_actors_actorStateFlags(i);
         const actor = actors[@intCast(i)];
         if (actor != null and
-            (i != state().unk8.primaryTarget.target.targetActor or psx.GlobalMany(u8, "D_800E81B4").ptr()[kind] != 0) and
+            (i != state().unk8.primaryTarget.target.targetActor or definition.categoryIncludesActingActor(kind)) and
             (status & 0x3000001) == 1 and
-            (@as(c_int, actor.?.allegiance) & psx.GlobalMany(u8, "D_800E81D4").ptr()[kind]) != 0 and
+            (@as(c_int, actor.?.allegiance) & definition.categoryTargetActorMask(kind)) != 0 and
             (actor.?.allegiance & 0x8000) == 0)
         {
             // unk29C0 has 23 entries: the C does not bound the count (the views' targets alias them).
@@ -91,33 +116,32 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
             }
         }
     }
-    if (psx.GlobalMany(u8, "D_800E81D4").ptr()[kind] & 0x80 != 0) {
+    if (definition.categoryTargetActorMask(kind) & 0x80 != 0) {
         const chests: [*c]v._mpdRoomSection13 = @ptrCast(@alignCast(c.vs_items_roomTreasureChests(&i)));
         var j: c_int = 0;
         while (j < i) : (j += 1) { // j < an int
             const chest = &chests[@intCast(j)];
-            const target = psx.at(&state().previews, count);
-            target.unk0.vx = psx.conv(i16, @as(c_int, chest.tileX) *% 128 +% 64);
-            target.unk0.vz = psx.conv(i16, @as(c_int, chest.tileZ) *% 128 +% 64);
-            target.unk0.vy = psx.conv(i16, (@as(c_int, c.vs_field_floorHeightAt((@as(c_int, chest.tileX) << 7) | 64, (@as(c_int, chest.tileZ) << 7) | 64)) << 17) >> 17);
+            const target: *TargetPreview = @ptrCast(psx.at(&state().previews, count));
+            target.position.vx = psx.conv(i16, @as(c_int, chest.tileX) *% 128 +% 64);
+            target.position.vz = psx.conv(i16, @as(c_int, chest.tileZ) *% 128 +% 64);
+            target.position.vy = psx.conv(i16, (@as(c_int, c.vs_field_floorHeightAt((@as(c_int, chest.tileX) << 7) | 64, (@as(c_int, chest.tileZ) << 7) | 64)) << 17) >> 17);
             if (chest.openedFlag < 64 and c.vs_battle_isPointInTargetVolume(@ptrCast(&state().unk29A0), @ptrCast(target)) != 0) {
-                target.unk8 = 16;
-                target.unkA = 16;
-                target.unk9 = psx.conv(u8, j | 0x20);
-                psx.byteAt(i16, target, 12).* = 0;
+                target.kind = 16;
+                target.limb = 16;
+                target.actorId = psx.conv(u8, j | 0x20);
+                target.previewAmount = 0;
                 if (psx.conv(c_uint, @as(c_int, @as(u16, @bitCast(chest.unkC))) - 2) < 2 and chest.isOpen == 0) {
-                    target.unkE = psx.conv(i16, @divTrunc((@as(c_int, attacker.?.risk) + 150) * 100, 256)); // a u16: no overflow
+                    target.hitChance = psx.conv(i16, @divTrunc((@as(c_int, attacker.?.risk) + 150) * 100, 256)); // a u16: no overflow
                 } else {
-                    target.unkE = 0;
+                    target.hitChance = 0;
                 }
                 count += 1; // at most 96 + chests
-                const bytes: [*]u8 = @ptrCast(target);
-                bytes[20] = 10;
-                bytes[23] = 0;
-                bytes[22] = 0;
-                bytes[21] = 0;
-                target.unk10 = 0;
-                target.unkB = 0;
+                target.actionKind = 10;
+                target.enemyClass = 0;
+                target.opaque16 = 0;
+                target.opaque15 = 0;
+                target.removedStatuses = 0;
+                target.effect = 0;
             }
         }
     }

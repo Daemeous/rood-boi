@@ -1,4 +1,5 @@
 //! Battle slot bookkeeping: marks a slot's partner and walks the slot's object list (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
+const objectInfo = @import("gimmick_object_info.zig").objectInfo;
 const psx = @import("common").psx;
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
@@ -7,7 +8,7 @@ const c = @import("c_30DB0");
 /// Flags slot `slot`, finds its partner slot and updates the candidates, then clears the objects listed under the slot.
 pub fn vs_field_dropUnsupportedGimmickStack(slot: c_int) callconv(.c) void {
     const owner: *v.D_800F45E0_t = psx.at(v.g.vs_field_gimmickInstances(), slot).*.?;
-    psx.setBits(&owner.unk6C[8], "unk0_3", 1);
+    objectInfo(owner).flags.isFalling = true;
     const listSlot: c_int = c.vs_field_findTopGimmickAtTile(@as(c_int, owner.unk5C), @as(c_int, owner.unk5E), 0);
     const partner: c_int = c.vs_field_findGimmickBelow(@ptrCast(owner));
 
@@ -17,7 +18,7 @@ pub fn vs_field_dropUnsupportedGimmickStack(slot: c_int) callconv(.c) void {
         target.unk1A = 0xFC;
         c.vs_battle_aiRemoveAiTileOccupant(@ptrCast(target));
 
-        if (psx.getBits(&target.unk6C[8], "unk0_4") == 2) {
+        if (objectInfo(target).flags.interaction == 2) {
             c.vs_battle_aiRemoveAiTileOccupant(@ptrCast(target));
         }
 
@@ -26,16 +27,16 @@ pub fn vs_field_dropUnsupportedGimmickStack(slot: c_int) callconv(.c) void {
             // k < 16: the slot count.
             if (psx.at(v.g.vs_field_gimmickInstances(), k).*) |other| {
                 if (other != target and psx.getBits(other, "unk8_0") == 0) {
-                    other.unk6C[8].unk3 = 0xFF;
+                    objectInfo(other).carrier = 0xFF;
                     if (other.unk1A == 0 and
-                        psx.getBits(&other.unk6C[8], "unk0_3") == 0 and
+                        !objectInfo(other).flags.isFalling and
                         other.unk12 == 0xFF and
                         other.unk5C == target.unk5C and
                         other.unk5D == target.unk5D and
                         other.unk5E == target.unk5E and
                         other.unk1E <= target.unk1E)
                     {
-                        other.unk6C[8].unk3 = psx.conv(u8, partner);
+                        objectInfo(other).carrier = psx.conv(u8, partner);
                     }
                 }
             }

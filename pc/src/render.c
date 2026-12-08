@@ -616,6 +616,7 @@ int render_mesh_polygons(render_mesh mesh)
 typedef struct {
     render_mesh mesh;
     int bias, subdivision_level;
+    int actor_bucket_shift;
     int first, bones; /* palette in the list's transforms; the previous one follows when has_previous */
     int has_previous;
     int override;
@@ -1133,6 +1134,7 @@ void render_list_add(uint32_t id, const render_instance* instance)
     list_instance* in = &list->instances[list->count++];
     in->mesh = instance->mesh;
     in->bias = instance->bias;
+    in->actor_bucket_shift = 0;
     in->subdivision_level = instance->subdivision_level;
     in->first = first;
     in->bones = bones;

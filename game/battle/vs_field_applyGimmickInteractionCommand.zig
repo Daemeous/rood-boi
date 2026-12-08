@@ -1,4 +1,5 @@
 //! Battle camera-object setup for the acting actor's tile: the mode 2 hold, the mode 1 step, and the normal move (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c).
+const objectInfo = @import("gimmick_object_info.zig").objectInfo;
 const std = @import("std");
 const common = @import("common");
 const psx = common.psx;
@@ -13,13 +14,13 @@ pub fn vs_field_applyGimmickInteractionCommand(actor: ?*v.D_800F4538_t, mode: c_
 
     if (mode == 2) {
         const obj = object.?;
-        switch (psx.fieldAt(u8, &obj.unk6C, 256).* & 7) {
+        switch (objectInfo(obj).flags.objectId) {
             0, 1 => obj.unk1A = 0xF9,
             2 => obj.unk1A = 0xFF,
             3 => obj.unk1A = 0xFE,
             else => {},
         }
-        obj.unk6C[8].unk4 = 0;
+        objectInfo(obj).supportIndex = 0;
         _ = c.vs_battle_aiRemoveAiTileOccupant(@ptrCast(obj));
         return;
     }
@@ -67,7 +68,7 @@ pub fn vs_field_applyGimmickInteractionCommand(actor: ?*v.D_800F4538_t, mode: c_
     const obj = object.?;
     _ = c.vs_battle_aiReleaseAiDestinationTile(@as(c_int, obj.unk5C), @as(c_int, obj.unk5E));
     _ = c.vs_battle_aiRemoveAiTileOccupant(@ptrCast(obj));
-    if ((psx.fieldAt(c_int, &obj.unk6C, 256).* & 0x30) == 0x20) {
+    if (objectInfo(obj).flags.interaction == 2) {
         _ = c.vs_battle_aiRemoveAiTileOccupant(@ptrCast(obj));
     }
 

@@ -1,3 +1,4 @@
+#include "pc/src/fixed_angle.h"
 #include "168.h"
 #include "9258.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/146C.h"
@@ -24,11 +25,11 @@ static void _drawOk(int row, int brightness)
 {
 #ifdef ROOD_PC
     /* PC_CLASSIC (classic_hook.h): the OK mark, from its place and level. */
-    pc_classic_ok_mark pcOk = { 175, row * 16 + 32, (rsin(brightness * 8) >> 5) + 64 };
+    pc_classic_ok_mark pcOk = { 175, row * 16 + 32, (vs_core_mathSineQ12(brightness * 8) >> 5) + 64 };
     PC_CLASSIC(PC_CLASSIC_SITE_OK_MARK, &pcOk, 0, 0, {
 #endif
     vs_battle_renderTextRawColor("OK", vs_getXY(175, row * 16 + 32),
-        ((rsin(brightness * 8) >> 5) + 64) * vs_getRGB888(1, 1, 1),
+        ((vs_core_mathSineQ12(brightness * 8) >> 5) + 64) * vs_getRGB888(1, 1, 1),
         vs_scratch.unk4 - 0xC);
 #ifdef ROOD_PC
     });

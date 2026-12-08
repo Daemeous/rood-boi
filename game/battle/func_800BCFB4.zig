@@ -1,4 +1,5 @@
 //! The event camera's straight dolly step against the room's height (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c).
+const native_math = @import("c_boot_sdk");
 const psx = @import("common").psx;
 const pad = @import("common").pad;
 const v = @import("views_4A0A8");
@@ -46,7 +47,7 @@ fn toNormalIntegerVector(src: *v.VECTOR, dst: *v.VECTOR) void {
     whole.vx = src.vx >> 12;
     whole.vy = src.vy >> 12;
     whole.vz = src.vz >> 12;
-    _ = c.VectorNormal(cv(&whole), cv(dst));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(cv(&whole)), @ptrCast(cv(dst)));
 }
 
 /// orig: func_800BCFB4 (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c)

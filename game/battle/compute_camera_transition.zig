@@ -1,5 +1,7 @@
 //! Camera transition setup: direction, frame count, look-at point and per-frame steps
 //! toward a target position (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const fixed_angle = @import("common").fixed_angle;
+const native_math = @import("c_boot_sdk");
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -16,7 +18,7 @@ pub fn computeCameraTransition(targetPosition: ?*v.VECTOR) callconv(.c) void {
     cameraToTarget.vz = @divTrunc(target.vz -% view.camera.position.vz, 4096);
     cameraToTarget.vy = @divTrunc(target.vy -% view.camera.position.vy, 4096);
 
-    _ = c.VectorNormal(psx.cptr(c.VECTOR, &cameraToTarget), psx.cptr(c.VECTOR, &ct.direction));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&cameraToTarget), @ptrCast(&ct.direction));
 
     ct.transitionSpeed = 0x80;
 
@@ -28,11 +30,11 @@ pub fn computeCameraTransition(targetPosition: ?*v.VECTOR) callconv(.c) void {
 
     ct.transitionFrames = @divTrunc(cameraToTarget.vy, ct.direction.vy *% ct.transitionSpeed);
 
-    ct.targetLookAt.vx = -%c.rsin(ct.toSpherical.values.yaw);
-    ct.targetLookAt.vz = -%c.rcos(ct.toSpherical.values.yaw);
-    ct.targetLookAt.vy = @divTrunc((-%c.rsin(ct.toSpherical.values.pitch)) *% 4096, c.rcos(ct.toSpherical.values.pitch));
+    ct.targetLookAt.vx = -%fixed_angle.sineQ12(ct.toSpherical.values.yaw);
+    ct.targetLookAt.vz = -%fixed_angle.cosineQ12(ct.toSpherical.values.yaw);
+    ct.targetLookAt.vy = @divTrunc((-%fixed_angle.sineQ12(ct.toSpherical.values.pitch)) *% 4096, fixed_angle.cosineQ12(ct.toSpherical.values.pitch));
 
-    _ = c.VectorNormal(psx.cptr(c.VECTOR, &ct.targetLookAt), psx.cptr(c.VECTOR, &ct.targetLookAt));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&ct.targetLookAt), @ptrCast(&ct.targetLookAt));
 
     ct.targetLookAt.vx = (ct.targetLookAt.vx *% 0x900) +% ct.targetPosition.vx;
     ct.targetLookAt.vz = (ct.targetLookAt.vz *% 0x900) +% ct.targetPosition.vz;

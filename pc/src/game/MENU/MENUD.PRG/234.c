@@ -1,3 +1,4 @@
+#include "pc/src/fixed_angle.h"
 #ifdef ROOD_PC
 #include "pc/src/widescreen.h"
 #endif
@@ -1313,6 +1314,7 @@ void func_80106464(int arg0, int arg1, int arg2)
 
 void func_80106504(void)
 {
+    vs_menu_InventoryStorageView* storage = vs_menu_inventoryStorageView(vs_menu_inventoryStorage);
     int i;
     int var_s1_2;
 #ifdef ROOD_PC
@@ -1322,10 +1324,10 @@ void func_80106504(void)
     for (i = 0; i < 7; ++i) {
         pcCounts.capacity[0][i] = vs_mainMenu_inventoryItemCapacities[i];
         pcCounts.count[0][i] =
-            _countContainerItems(i, &vs_menu_inventoryStorage->unk105B0.data);
+            _countContainerItems(i, &storage->gadgetBag.data);
         pcCounts.capacity[1][i] = pc_ctr_cap(i);
         pcCounts.count[1][i] =
-            _countContainerItems(i, &vs_menu_inventoryStorage->unkC430.data);
+            _countContainerItems(i, &storage->container.data);
     }
     PC_CLASSIC(PC_CLASSIC_SITE_STORAGE_COUNTS, &pcCounts, 0, 0, {
 #endif
@@ -1337,10 +1339,10 @@ void func_80106504(void)
     for (i = 0; i < 7; ++i, var_s1_2 += 0xC) {
         func_80106464(vs_mainMenu_inventoryItemCapacities[i],
             ((0x64 + 0xC * i) << 16) | 0x70,
-            _countContainerItems(i, &vs_menu_inventoryStorage->unk105B0.data));
+            _countContainerItems(i, &storage->gadgetBag.data));
         vs_battle_renderTextRaw(vs_menu_containerCategoryLabels[i], ((0x64 + 0xC * i) << 16) | 0xA0, NULL);
         func_80106464(pc_ctr_cap(i), ((0x64 + 0xC * i) << 16) | 0xF8,
-            _countContainerItems(i, &vs_menu_inventoryStorage->unkC430.data));
+            _countContainerItems(i, &storage->container.data));
     }
 #ifdef ROOD_PC
     });
@@ -1412,13 +1414,14 @@ void func_80106A50(void)
 
 int func_80106C64(int itemCategory, char** text, int* rowTypes, char* textBuf)
 {
+    vs_menu_InventoryStorageView* storage = vs_menu_inventoryStorageView(vs_menu_inventoryStorage);
     int itemCount;
     u_short* indices;
     int itemIndex;
     int parentIndex;
     int i;
     int rowType;
-    vs_menu_containerData* container = &vs_menu_inventoryStorage->unk87B0;
+    vs_menu_containerData* container = &storage->stagedTransfer;
     char* c;
     itemCount = 0;
     c = textBuf;
@@ -1426,7 +1429,7 @@ int func_80106C64(int itemCategory, char** text, int* rowTypes, char* textBuf)
     if (itemCategory == 7) {
 
         for (i = 0; i < 64; ++i, c += 0x60) {
-            itemIndex = vs_menu_inventoryStorage->itemsToTransfer[i];
+            itemIndex = storage->itemsToTransfer[i];
             itemCategory = PC_CTR_ENTRY_CATEGORY(itemIndex);
 
             if ((itemIndex & 0xFFF) == 0) {
@@ -1659,6 +1662,7 @@ int func_801072B0(int arg0)
 
 int func_80107490(int arg0)
 {
+    vs_menu_InventoryStorageView* storage = vs_menu_inventoryStorageView(vs_menu_inventoryStorage);
     static char vs_menu_containerItemActionIds[8];
     static char D_80109A68;
     static char vs_menu_containerCategoryEmpty;
@@ -1698,16 +1702,16 @@ loop_1:
             memset(vs_menu_frameworkMenuMemory.unkA0, 0, sizeof vs_menu_frameworkMenuMemory.unkA0);
         }
         vs_battle_rMemzero(
-            &vs_menu_inventoryStorage->unk87B0, sizeof vs_menu_inventoryStorage->unk87B0);
-        vs_battle_rMemzero(vs_menu_inventoryStorage->itemsToTransfer,
-            sizeof vs_menu_inventoryStorage->itemsToTransfer);
+            &storage->stagedTransfer, sizeof storage->stagedTransfer);
+        vs_battle_rMemzero(storage->itemsToTransfer,
+            sizeof storage->itemsToTransfer);
         D_80109A7A = arg0 - 1;
         if (D_80109A7A) {
-            vs_menuD_containerData = &vs_menu_inventoryStorage->unk105B0;
-            vs_menu_containerOtherStorage = &vs_menu_inventoryStorage->unkC430;
+            vs_menuD_containerData = &storage->gadgetBag;
+            vs_menu_containerOtherStorage = &storage->container;
         } else {
-            vs_menuD_containerData = &vs_menu_inventoryStorage->unkC430;
-            vs_menu_containerOtherStorage = &vs_menu_inventoryStorage->unk105B0;
+            vs_menuD_containerData = &storage->container;
+            vs_menu_containerOtherStorage = &storage->gadgetBag;
         }
         D_80109A68 = 1;
         return 0;
@@ -1758,7 +1762,7 @@ loop_1:
             }
             if (vs_main_buttonsPressed.all & 0x40) {
                 vs_battle_playMenuLeaveSfx();
-                if (vs_menu_inventoryStorage->itemsToTransfer[0] == 0) {
+                if (storage->itemsToTransfer[0] == 0) {
                     return -1;
                 }
                 if (var_s4 == 7) {
@@ -1821,7 +1825,7 @@ loop_1:
             } else if (D_80109A6C == -2) {
                 return -2;
             } else {
-                if (vs_menu_inventoryStorage->itemsToTransfer[0] == 0) {
+                if (storage->itemsToTransfer[0] == 0) {
                     vs_mainMenu_clearMenuExcept(0);
                     return -1;
                 }
@@ -2011,11 +2015,11 @@ loop_1:
 
             for (temp_s2 = 0; temp_s2 < 7; ++temp_s2) {
                 temp_s0 +=
-                    _countContainerItems(temp_s2, &vs_menu_inventoryStorage->unk87B0);
+                    _countContainerItems(temp_s2, &storage->stagedTransfer);
             }
 
             func_801031A0();
-            var_a2 = _copyContainerItem(6, &vs_menu_inventoryStorage->unk4BB0, temp_s3,
+            var_a2 = _copyContainerItem(6, &storage->transferPreview, temp_s3,
                 &vs_menuD_containerData->data);
             if ((D_80109A7A == 0) && (var_a2 > 0x40)) {
                 var_a2 = 0;
@@ -2026,10 +2030,10 @@ loop_1:
                     int i;
                     int temp_a0 = vs_menuD_containerData->data.misc[temp_s3].count;
                     for (i = 0; i < pc_ctr_slots(itemCategoryMisc); ++i) {
-                        if (vs_menu_inventoryStorage->unk87B0.misc[i].id
+                        if (storage->stagedTransfer.misc[i].id
                             == vs_menuD_containerData->data.misc[temp_s3].id) {
                             temp_a0 +=
-                                vs_menu_inventoryStorage->unk87B0.misc[i].count - 0x64;
+                                storage->stagedTransfer.misc[i].count - 0x64;
                         }
                     }
                     var_a2 = temp_a0 < 1;
@@ -2270,19 +2274,19 @@ loop_1:
             } else {
                 // Pointless check and duplicated loops
                 if (D_80109A7A != 0) {
-                    while ((temp_s2 = vs_menu_inventoryStorage->itemsToTransfer[0])) {
+                    while ((temp_s2 = storage->itemsToTransfer[0])) {
                         _copyContainerItem(PC_CTR_ENTRY_CATEGORY(temp_s2) | 0x10, &vs_menu_containerOtherStorage->data,
-                            PC_CTR_ENTRY_SLOT(temp_s2), &vs_menu_inventoryStorage->unk87B0);
+                            PC_CTR_ENTRY_SLOT(temp_s2), &storage->stagedTransfer);
                         _initContainerObject(PC_CTR_ENTRY_CATEGORY(temp_s2), PC_CTR_ENTRY_SLOT(temp_s2),
-                            &vs_menu_inventoryStorage->unk87B0);
+                            &storage->stagedTransfer);
                         func_80106A50();
                     }
                 } else {
-                    while ((temp_s2 = vs_menu_inventoryStorage->itemsToTransfer[0])) {
+                    while ((temp_s2 = storage->itemsToTransfer[0])) {
                         _copyContainerItem(PC_CTR_ENTRY_CATEGORY(temp_s2) | 0x10, &vs_menu_containerOtherStorage->data,
-                            PC_CTR_ENTRY_SLOT(temp_s2), &vs_menu_inventoryStorage->unk87B0);
+                            PC_CTR_ENTRY_SLOT(temp_s2), &storage->stagedTransfer);
                         _initContainerObject(PC_CTR_ENTRY_CATEGORY(temp_s2), PC_CTR_ENTRY_SLOT(temp_s2),
-                            &vs_menu_inventoryStorage->unk87B0);
+                            &storage->stagedTransfer);
                         func_80106A50();
                     }
                 }
@@ -2365,11 +2369,11 @@ int func_801089BC(int arg0)
         /* PC_CLASSIC (classic_hook.h): the OK mark, from its place and level. */
         {
             pc_classic_ok_mark pcOk = { 0xC8, 0x42,
-                (rsin((vs_menu_containerTransferDirectionOkBlink) * 8) >> 5) + 0x40 };
+                (vs_core_mathSineQ12((vs_menu_containerTransferDirectionOkBlink) * 8) >> 5) + 0x40 };
             PC_CLASSIC(PC_CLASSIC_SITE_OK_MARK, &pcOk, 0, 0, {
 #endif
         vs_battle_renderTextRawColor("OK", 0x4200C8,
-            ((rsin((vs_menu_containerTransferDirectionOkBlink) * 8) >> 5) + 0x40) * 0x10101,
+            ((vs_core_mathSineQ12((vs_menu_containerTransferDirectionOkBlink) * 8) >> 5) + 0x40) * 0x10101,
             vs_scratch.unk4 - 0xC);
 #ifdef ROOD_PC
             });
@@ -2407,6 +2411,7 @@ int func_801089BC(int arg0)
 
 int vs_menuD_exec(u_char* arg0)
 {
+    vs_menu_InventoryStorageView* storage = vs_menu_inventoryStorageView(vs_menu_inventoryStorage);
     static u_int D_80109A74;
     static char vs_menu_containerDirectionReopenDelay;
     static u_char vs_menu_containerCapacityListSlideStep;
@@ -2432,9 +2437,9 @@ int vs_menuD_exec(u_char* arg0)
         vs_mainMenu_loadItemText(1);
         vs_mainMenu_initInformationBox();
         func_80103D50(0);
-        vs_battle_memcpy(&vs_menu_inventoryStorage->unkC430.data,
-            &vs_menu_inventoryStorage->unkFB0,
-            sizeof vs_menu_inventoryStorage->unkC430.data);
+        vs_battle_memcpy(&storage->container.data,
+            &storage->storedContainer,
+            sizeof storage->container.data);
         _copyInventoryToContainer();
         vs_menu_containerCapacityListSlideStep = 0;
         vs_menu_containerDirectionReopenDelay = 0;
@@ -2493,10 +2498,10 @@ int vs_menuD_exec(u_char* arg0)
         if (vs_mainMenu_ensureItemTextUnloaded() != 0) {
             _copyContainerToInventory();
             for (i = 0; i < 7; ++i) {
-                _defragmentContainerItems(i, &vs_menu_inventoryStorage->unkC430);
+                _defragmentContainerItems(i, &storage->container);
             }
             for (i = 0; i < 7; ++i) {
-                if (_countContainerItems(i, &vs_menu_inventoryStorage->unkC430.data)
+                if (_countContainerItems(i, &storage->container.data)
                     != 0) {
                     break;
                 }
@@ -2533,7 +2538,7 @@ int vs_menuD_exec(u_char* arg0)
                 menuItem->selected = 1;
                 if (itemCategory == 7) {
                     for (i = 0; i < 64; ++i) {
-                        if (vs_menu_inventoryStorage->itemsToTransfer[i] == 0) {
+                        if (storage->itemsToTransfer[i] == 0) {
                             break;
                         }
                     }
@@ -2628,7 +2633,7 @@ int vs_menuD_exec(u_char* arg0)
                                              : vs_mainMenu_inventoryItemCapacities[s3];
                 pcCounts.count[0][s3] =
                     _countContainerItems(s3, &vs_menu_containerOtherStorage->data)
-                    + _countContainerItems(s3, &vs_menu_inventoryStorage->unk87B0);
+                    + _countContainerItems(s3, &storage->stagedTransfer);
             }
             pcCounts.capacity[0][6] = D_80109A7A != 0 ? 0x100 : 0x40;
             pcCounts.count[0][6] = D_80109A82;
@@ -2646,7 +2651,7 @@ int vs_menuD_exec(u_char* arg0)
             }
             temp_s0_2 = _countContainerItems(s3, &vs_menu_containerOtherStorage->data);
             temp_a2 =
-                temp_s0_2 + _countContainerItems(s3, &vs_menu_inventoryStorage->unk87B0);
+                temp_s0_2 + _countContainerItems(s3, &storage->stagedTransfer);
             if (D_80109A7A != 0) {
                 var_a0 = pc_ctr_cap(s3);
             } else {

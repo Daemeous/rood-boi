@@ -104,6 +104,17 @@ void render_list_shadow_candidate(uint32_t id, render_mesh mesh, const render_tr
     list->shadow_candidates[list->shadow_candidate_count++] = (shadow_candidate){ mesh, *transform, actor };
 }
 
+void render_list_add_actor(uint32_t id, const render_instance* instance, int bucket_shift)
+{
+    draw_list* list = find_list(id);
+    if (!list)
+        return;
+    int index = list->count;
+    render_list_add(id, instance);
+    if (list->count > index)
+        list->instances[index].actor_bucket_shift = bucket_shift;
+}
+
 static void photo_list_free(draw_list* list)
 {
     free(list->shadow_candidates);

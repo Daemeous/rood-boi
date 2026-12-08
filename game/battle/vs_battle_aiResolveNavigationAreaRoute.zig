@@ -1,6 +1,7 @@
 //! Follows a route edge of the area graph from the actor's tile: a gate,
 //! a jump, a step along the edge, or a new destination
 //! (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -53,7 +54,7 @@ fn center(s: *v.vs_battle_aiState, candidate: Position) c_int {
         s.moveX = @as(c_int, psx.getBits(&candidate.p, "x")) *% 128 +% 64;
         s.moveZ = @as(c_int, psx.getBits(&candidate.p, "z")) *% 128 +% 64;
     }
-    s.angle18A = psx.conv(i16, c.ratan2(@as(c_int, s.position.v.vx) -% s.moveX, @as(c_int, s.position.v.vz) -% s.moveZ) & 0xFFF);
+    s.angle18A = psx.conv(i16, fixed_angle.atan2Angle(@as(c_int, s.position.v.vx) -% s.moveX, @as(c_int, s.position.v.vz) -% s.moveZ) & 0xFFF);
     s.timer13A = s.duration;
     return 4;
 }

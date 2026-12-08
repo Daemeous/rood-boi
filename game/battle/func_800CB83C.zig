@@ -1,4 +1,5 @@
 //! Draws the text boxes (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_5BF94");
@@ -123,7 +124,7 @@ pub fn func_800CB83C() callconv(.c) void {
             scale = state -% 1;
             var settle = false; // the C's `goto settle`
             switch ((@as(c_uint, @bitCast(flags)) >> 4) & 3) {
-                0, 1 => scale = c.rsin(@divTrunc(scale << 10, duration)) *% 16,
+                0, 1 => scale = fixed_angle.sineQ12(@divTrunc(scale << 10, duration)) *% 16,
                 2 => {
                     if (scale < duration - 1) {
                         scale = @divTrunc(scale << 16, duration - 2);

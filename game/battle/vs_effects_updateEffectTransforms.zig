@@ -1,5 +1,7 @@
 //! Per-frame transform update of the battle's effect instances (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
+const gte = @import("common").gte;
 const psx = common.psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
@@ -40,14 +42,14 @@ pub fn vs_effects_updateEffectTransforms(arg0: ?*v.vs_effects_EffectInstance) ca
         if ((definition.unk0 & 2) != 0) {
             if ((definition.unk0 & 0xC000) == 0x4000) {
                 const words: *align(1) [8]i32 = @ptrCast(&state.attachment);
-                const cos = c.rcos(@as(c_int, state.saved.pad));
+                const cos = fixed_angle.cosineQ12(@as(c_int, state.saved.pad));
                 words[4] = cos;
                 words[0] = cos;
-                words[1] = c.rsin(@as(c_int, state.saved.pad));
+                words[1] = fixed_angle.sineQ12(@as(c_int, state.saved.pad));
                 words[3] = -%words[1];
                 words[2] = 0x1000;
             }
-            _ = c.CompMatrix(psx.cptr(c.MATRIX, &state.attachment), psx.cptr(c.MATRIX, &scratch.unk48), psx.cptr(c.MATRIX, &state.world));
+            gte.composeLocalTransform(&state.attachment, &scratch.unk48, &state.world);
         } else {
             state.world = scratch.unk48;
         }
@@ -91,9 +93,9 @@ pub fn vs_effects_updateEffectTransforms(arg0: ?*v.vs_effects_EffectInstance) ca
                 state.facing.t[1] = state.world.t[1];
                 state.facing.t[2] = state.world.t[2];
             }
-            _ = c.CompMatrix(psx.cptr(c.MATRIX, &state.facing), psx.cptr(c.MATRIX, &scratch.unk48), psx.cptr(c.MATRIX, &state.world));
+            gte.composeLocalTransform(&state.facing, &scratch.unk48, &state.world);
         }
 
-        _ = c.CompMatrix(psx.cptr(c.MATRIX, &v.g.vs_view().viewMatrix), psx.cptr(c.MATRIX, &state.world), psx.cptr(c.MATRIX, &state.view));
+        gte.composeLocalTransform(&v.g.vs_view().viewMatrix, &state.world, &state.view);
     }
 }

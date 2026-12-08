@@ -1,4 +1,5 @@
 //! Turns a battle actor toward a tile (pc/src/game/BATTLE/BATTLE.PRG/40564.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_40564");
@@ -16,7 +17,7 @@ pub fn vs_actors_setActorTileTurn(slot: c_int, target: ?*v.func_8006EBF8_t_field
     if (angle == 0 and dz == 0) {
         angle = @as(c_int, psx.getBits(t, "unk0_24")) *% 16;
     } else {
-        angle = 0xC00 -% c.ratan2(dz, angle);
+        angle = 0xC00 -% fixed_angle.atan2Angle(dz, angle);
         angle = @rem(angle, 4096);
     }
 

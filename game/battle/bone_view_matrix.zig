@@ -6,6 +6,17 @@ const gte = @import("common").gte;
 const v = @import("views_38C1C");
 const c = @import("c_38C1C");
 
+const WeaponBoneTransforms = extern struct {
+    header: [@offsetOf(v.vs_battle_wepModels_t, "unk20")]u8,
+    boneWorldMatrices: [4]v.MATRIX,
+
+    comptime {
+        const Shared = v.vs_battle_wepModels_t;
+        if (@sizeOf(@This()) != @offsetOf(Shared, "unkBoneInfo"))
+            @compileError("shared weapon bone matrix layout changed");
+    }
+};
+
 /// orig: func_800A1DE8 (pc/src/game/BATTLE/BATTLE.PRG/38C1C.c)
 /// Returns an actor's bone matrix (or its object, weapon or root offset) placed for the camera, in the scratchpad.
 pub fn boneViewMatrix(actorId: c_int, bone: c_int, _: ?*v.MATRIX) callconv(.c) ?*v.MATRIX {
@@ -15,7 +26,8 @@ pub fn boneViewMatrix(actorId: c_int, bone: c_int, _: ?*v.MATRIX) callconv(.c) ?
     if (actor) |a| {
         if ((bone & 0xF0) == 0x40) {
             const weapon = psx.at(v.g.vs_battle_wepModels(), actorId *% 2).* orelse return null;
-            scratch.matrix = psx.at(psx.byteAt(v.MATRIX, weapon, 32), bone -% 63).*;
+            const transforms: *align(1) const WeaponBoneTransforms = @ptrCast(weapon);
+            scratch.matrix = psx.at(&transforms.boneWorldMatrices, bone -% 63).*;
         } else if (bone == 255) {
             // Root offset: three u16 fields at +0x84C.. halved, scaled by unk183C / 4096.
             scratch.offset.vx = psx.conv(i16, @as(c_int, @as(i16, @bitCast(a.blendPose.turns[41].vx))) >> 1);

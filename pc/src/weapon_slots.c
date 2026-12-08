@@ -338,7 +338,7 @@ static void begin_swap(vs_main_inventoryWeapon* w)
 static int swap_allowed(void)
 {
     return ((vs_battle_screenTransitionStep - 1) >= 2U) && (vs_battle_screenTransitionStep != 4)
-        && !(vs_actors_actorStateFlags(0) & 0x6000) && (vs_battle_characterState->unk3C->actionRecoveryTimer == 0)
+        && !(vs_actors_actorStateFlags(0) & 0x6000) && (vs_battle_actorStats(vs_battle_characterState)->actionRecoveryTimer == 0)
         && (vs_actors_isActorActionAnimationBusy(0) == 0) && (vs_battle_objectDataSlots[0].dataType == 0);
 }
 
@@ -550,7 +550,7 @@ static void finish_models(D_800F4538_t* a, int animation)
     func_800AFA28(a, &a->pose, 1);
     vs_main_memcpy(&a->blendPose, &a->pose, sizeof a->blendPose);
     a->pose.frame = 0;
-    vs_actors_setActorWeaponDrawn(0, a->unk0.weaponDrawn, 2);
+    vs_actors_setActorWeaponDrawn(0, vs_actors_recordAppearance(a)->instance.weaponDrawn, 2);
 }
 
 /* The swap state machine, one step per frame; 1 while it holds the frame. */
@@ -711,8 +711,8 @@ void pc_weapon_slots_json(char* out, unsigned size)
     /* What Ashley's battle record has on (the equip routines' result): the
      * inventory index of the weapon and the shield (0 none), the model's
      * category. Only in battle: over the title they are a past battle's. */
-    if (s.in_battle && vs_battle_characterState && vs_battle_characterState->unk3C && vs_actors_actorRecords[0]) {
-        vs_battle_actor2* actor = vs_battle_characterState->unk3C;
+    if (s.in_battle && vs_battle_characterState && vs_battle_actorStats(vs_battle_characterState) && vs_actors_actorRecords[0]) {
+        vs_battle_actor2* actor = vs_battle_actorStats(vs_battle_characterState);
         p += sprintf(p, ",\"actor_weapon\":%d,\"actor_shield\":%d,\"actor_category\":%d,\"weapon_drawn\":%d",
             actor->weapon.index, actor->shield.index, vs_actors_actorRecords[0]->unk5B1,
             vs_battle_characterState->weaponDrawn & 1);

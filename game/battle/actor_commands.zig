@@ -1,4 +1,6 @@
 //! The actors' queued commands (pc/src/actor_commands.inc, compiled into pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const fixed_angle = @import("common").fixed_angle;
+const native_math = @import("c_boot_sdk");
 const std = @import("std");
 const actor_command = @import("actor_command.zig");
 const psx = @import("common").psx;
@@ -12,7 +14,7 @@ fn header(cmd: *const actor_command.ActorCommand) u32 {
 
 /// `ratan2(target - position)` plus a half turn: the angle toward the target actor.
 fn angleToTarget(target: *v.func_8006EBF8_t, position: *v.func_8006EBF8_t) c_int {
-    return c.ratan2(@as(c_int, target.location.position.vx) -% position.location.position.vx, @as(c_int, target.location.position.vz) -% position.location.position.vz) +% 0x800;
+    return fixed_angle.atan2Angle(@as(c_int, target.location.position.vx) -% position.location.position.vx, @as(c_int, target.location.position.vz) -% position.location.position.vz) +% 0x800;
 }
 
 /// orig: vs_actors_executeQueuedActorCommands (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
@@ -159,7 +161,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                     angle = position.location.position.pad;
                 } else {
                     _ = c.vs_actors_actorPlacement(cmd.target, &target);
-                    angle = c.ratan2(
+                    angle = fixed_angle.atan2Angle(
                         (@as(c_int, psx.getBits(&target.location.packedTile.fields, "unk0_0")) -% cmd.arg0.bytes[0]) << 12,
                         (@as(c_int, psx.getBits(&target.location.packedTile.fields, "unk0_16")) -% cmd.arg0.bytes[2]) << 12,
                     ) +% 0x800;
@@ -174,9 +176,9 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                 } else {
                     speed = @as(c_int, psx.get(actor.stats).?.unk31) << 12;
                 }
-                _ = c.VectorNormalSS(@ptrCast(&cmd.arg0.signed), psx.cptr(c.SVECTOR, &vector));
+                _ = native_math.vs_core_mathNormalizeShortVectorQ12(@ptrCast(&cmd.arg0.signed), @ptrCast(&vector));
                 if (cmd.target >= 16) {
-                    angle = c.ratan2(vector.vx, vector.vz) +% 0x800;
+                    angle = fixed_angle.atan2Angle(vector.vx, vector.vz) +% 0x800;
                 } else {
                     _ = c.vs_actors_actorPlacement(cmd.target, &target);
                     angle = angleToTarget(&target, &position);
@@ -191,9 +193,9 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                 } else {
                     speed = @as(c_int, psx.get(actor.stats).?.unk31) << 12;
                 }
-                _ = c.VectorNormalSS(@ptrCast(&cmd.arg0.signed), psx.cptr(c.SVECTOR, &vector));
+                _ = native_math.vs_core_mathNormalizeShortVectorQ12(@ptrCast(&cmd.arg0.signed), @ptrCast(&vector));
                 if (cmd.target >= 16) {
-                    angle = c.ratan2(vector.vx, vector.vz) +% 0x800;
+                    angle = fixed_angle.atan2Angle(vector.vx, vector.vz) +% 0x800;
                 } else {
                     _ = c.vs_actors_actorPlacement(cmd.target, &target);
                     angle = angleToTarget(&target, &position);
@@ -206,7 +208,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                 vector.vy = psx.conv(i16, @divTrunc(cmd.arg2.signed, 4096) -% position.location.position.vy);
                 vector.vz = psx.conv(i16, @divTrunc(cmd.arg1.signed, 4096) -% position.location.position.vz);
                 if (cmd.target >= 16) {
-                    angle = c.ratan2(vector.vx, vector.vz) +% 0x800;
+                    angle = fixed_angle.atan2Angle(vector.vx, vector.vz) +% 0x800;
                 } else {
                     _ = c.vs_actors_actorPlacement(cmd.target, &target);
                     angle = angleToTarget(&target, &position);
@@ -233,7 +235,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                     vector.vx = psx.conv(i16, @divTrunc(@as(c_int, cmd.arg0.signedHalves[0]), 4096) -% position.location.position.vx);
                     vector.vy = psx.conv(i16, @divTrunc(@as(c_int, cmd.arg0.signedHalves[1]), 4096) -% position.location.position.vy);
                     vector.vz = psx.conv(i16, @divTrunc(@as(c_int, cmd.arg1.signedHalves[0]), 4096) -% position.location.position.vz);
-                    angle = c.ratan2(vector.vx, vector.vz) +% 0x800;
+                    angle = fixed_angle.atan2Angle(vector.vx, vector.vz) +% 0x800;
                 } else {
                     _ = c.vs_actors_actorPlacement(cmd.target, &target);
                     angle = angleToTarget(&target, &position);
@@ -246,7 +248,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                     vector.vx = psx.conv(i16, @divTrunc(@as(c_int, cmd.arg0.bytes[0]), 4096) -% psx.getBits(&position.location.packedTile.fields, "unk0_0"));
                     vector.vy = psx.conv(i16, @divTrunc(@as(c_int, cmd.arg0.bytes[1]), 4096) -% psx.getBits(&position.location.packedTile.fields, "unk0_8"));
                     vector.vz = psx.conv(i16, @divTrunc(@as(c_int, cmd.arg0.bytes[2]), 4096) -% psx.getBits(&position.location.packedTile.fields, "unk0_16"));
-                    angle = c.ratan2(vector.vx, vector.vz) +% 0x800;
+                    angle = fixed_angle.atan2Angle(vector.vx, vector.vz) +% 0x800;
                 } else {
                     _ = c.vs_actors_actorPlacement(cmd.target, &target);
                     angle = angleToTarget(&target, &position);

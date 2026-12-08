@@ -1,4 +1,5 @@
 //! Actor relation update: distance, range and height gates, view, line-of-sight blocking and the kind timer toward actor `id` (pc/src/game/BATTLE/BATTLE.PRG/6FC00.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -169,7 +170,7 @@ pub fn vs_battle_aiUpdateTargetPerception(state: ?*v.vs_battle_aiState, id: c_in
     const owner: c_int = @as(c_int, s.id);
     const targetDistance: c_uint = psx.at(&s.tbl.t.distances, id).*;
     const target_obj = objectOf(id);
-    const heading: c_int = c.ratan2(
+    const heading: c_int = fixed_angle.atan2Angle(
         @as(c_int, target_obj.position.vx) -% x,
         @as(c_int, target_obj.position.vz) -% z,
     );
@@ -187,14 +188,14 @@ pub fn vs_battle_aiUpdateTargetPerception(state: ?*v.vs_battle_aiState, id: c_in
             continue;
         }
         const cand_obj = modelObject(candidate);
-        const angle: c_int = c.ratan2(
+        const angle: c_int = fixed_angle.atan2Angle(
             @as(c_int, cand_obj.position.vx) -% x,
             @as(c_int, cand_obj.position.vz) -% z,
         ) -% heading;
-        if (c.rcos(angle) < 0) continue;
+        if (fixed_angle.cosineQ12(angle) < 0) continue;
         // vs_gte_rsqrt takes and returns int: the u32 distance goes in as C converts it, the result is stored as u_int.
         const root: c_uint = psx.conv(c_uint, c.vs_gte_rsqrt(psx.conv(c_int, psx.at(&s.tbl.t.distances, candidate).*)));
-        var distance: c_int = psx.conv(c_int, root *% psx.conv(c_uint, c.rsin(angle))) >> 12;
+        var distance: c_int = psx.conv(c_int, root *% psx.conv(c_uint, fixed_angle.sineQ12(angle))) >> 12;
         if (distance < 0) distance = -%distance;
         if (psx.conv(c_uint, distance) < @as(c_uint, radius)) {
             blocked = 1;

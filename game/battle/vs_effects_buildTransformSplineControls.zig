@@ -1,4 +1,6 @@
 //! An effect point's random spline controls (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const nextRandom15 = @import("common").nextRandom15;
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const gte = common.gte;
@@ -43,19 +45,19 @@ pub fn vs_effects_buildTransformSplineControls(mode_arg: ?*v.func_800D0548_arg0,
     var radius1: c_int = (limit >> 3) & 0x1E0;
     var radius0: c_int = radius1;
     if ((limit & 0xF000) != 0) {
-        radius0 = radius1 +% @rem(c.rand(), (limit >> 12) << 5);
-        radius1 +%= @rem(c.rand(), (limit >> 12) << 5);
+        radius0 = radius1 +% @rem(nextRandom15(), (limit >> 12) << 5);
+        radius1 +%= @rem(nextRandom15(), (limit >> 12) << 5);
     }
     var angle1: c_int = (@as(c_int, psx.conv(u8, a.shape12)) & 15) << 8;
     var angle0: c_int = angle1;
     if ((shape & 0xF0) != 0) {
-        angle0 = angle1 +% @rem(c.rand(), (shape * 16) & 0xF00); // shape < 0x10000: no overflow
-        angle1 +%= @rem(c.rand(), (shape * 16) & 0xF00);
+        angle0 = angle1 +% @rem(nextRandom15(), (shape * 16) & 0xF00); // shape < 0x10000: no overflow
+        angle1 +%= @rem(nextRandom15(), (shape * 16) & 0xF00);
     }
-    control0.vx = psx.conv(i16, (c.rcos(angle0) *% radius0) >> 12);
-    control0.vy = psx.conv(i16, (c.rsin(angle0) *% radius0) >> 12);
-    control1.vx = psx.conv(i16, (c.rcos(angle1) *% radius1) >> 12);
-    control1.vy = psx.conv(i16, (c.rsin(angle1) *% radius1) >> 12);
+    control0.vx = psx.conv(i16, (fixed_angle.cosineQ12(angle0) *% radius0) >> 12);
+    control0.vy = psx.conv(i16, (fixed_angle.sineQ12(angle0) *% radius0) >> 12);
+    control1.vx = psx.conv(i16, (fixed_angle.cosineQ12(angle1) *% radius1) >> 12);
+    control1.vy = psx.conv(i16, (fixed_angle.sineQ12(angle1) *% radius1) >> 12);
     c.vs_battle_lookAt(@ptrCast(&start), @ptrCast(&end), @ptrCast(&transform));
     transform.t[0] = start.vx;
     transform.t[1] = start.vy;

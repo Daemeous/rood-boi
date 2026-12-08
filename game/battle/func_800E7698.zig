@@ -1,5 +1,6 @@
 //! Advances a radial motion one frame: aims it at the centre and steps the state along its circle
 //! (pc/src/game/BATTLE/BATTLE.PRG/7EE98.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const orbit = @import("arena_orbit.zig");
@@ -18,7 +19,7 @@ pub fn func_800E7698(state: ?*v.vs_battle_aiState) callconv(.c) c_int {
     switch (motion.phase) {
         0 => {
             motion.isOrbiting = 1;
-            var angle: c_int = c.ratan2(@as(c_int, st.position.v.vx) -% 0x7C0, @as(c_int, st.position.v.vz) -% 0x7C0) & 0xFFF;
+            var angle: c_int = fixed_angle.atan2Angle(@as(c_int, st.position.v.vx) -% 0x7C0, @as(c_int, st.position.v.vz) -% 0x7C0) & 0xFFF;
             angle = -%angle;
             angle +%= 0xC00;
             motion.orbitAngle = psx.conv(i16, angle & 0xFFF);
@@ -35,7 +36,7 @@ pub fn func_800E7698(state: ?*v.vs_battle_aiState) callconv(.c) c_int {
                     return 0;
                 }
                 motion.phase = 0;
-                var angle: c_int = c.ratan2(@as(c_int, 0x7C0) -% @as(c_int, st.position.v.vx), @as(c_int, 0x7C0) -% @as(c_int, st.position.v.vz)) & 0xFFF;
+                var angle: c_int = fixed_angle.atan2Angle(@as(c_int, 0x7C0) -% @as(c_int, st.position.v.vx), @as(c_int, 0x7C0) -% @as(c_int, st.position.v.vz)) & 0xFFF;
                 angle = -%angle;
                 angle +%= 0xC00;
                 motion.heading = psx.conv(u16, angle & 0xFFF);
@@ -45,9 +46,9 @@ pub fn func_800E7698(state: ?*v.vs_battle_aiState) callconv(.c) c_int {
         },
         else => {},
     }
-    var angle: c_int = c.rcos(@as(c_int, motion.orbitAngle));
+    var angle: c_int = fixed_angle.cosineQ12(@as(c_int, motion.orbitAngle));
     st.moveX = (@as(c_int, st.position.v.vx) << 12) +% (@as(c_int, v.g.D_800F17DC()[motion.pathStep][0]) *% angle);
-    angle = c.rsin(@as(c_int, motion.orbitAngle));
+    angle = fixed_angle.sineQ12(@as(c_int, motion.orbitAngle));
     st.moveZ = (@as(c_int, st.position.v.vz) << 12) +% (@as(c_int, v.g.D_800F17DC()[motion.pathStep][0]) *% angle);
     st.moveY = (@as(c_int, st.position.v.vy) +% @as(c_int, v.g.D_800F17DC()[motion.pathStep][1])) << 12;
     c.vs_battle_aiIssueActorCommand(@ptrCast(st), 8);

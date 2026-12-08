@@ -1,3 +1,4 @@
+#include "pc/src/fixed_angle.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/224.h"
@@ -92,17 +93,17 @@ static void _renderAshley(int mode)
             int offsetZ;
             int cameraDistance = vs_actors_actorRecords[1]->menuCameraDistance;
 
-            setVector(&camera->lookAt, ((-rsin(0xB00) * yOffset) >> 8) * cameraDistance,
+            setVector(&camera->lookAt, ((-vs_core_mathSineQ12(0xB00) * yOffset) >> 8) * cameraDistance,
                 -(vs_actors_actorRecords[1]->menuCameraHeightOffset << 0xB),
-                ((rcos(0xB00) * yOffset) >> 8) * cameraDistance);
+                ((vs_core_mathCosineQ12(0xB00) * yOffset) >> 8) * cameraDistance);
 
             scaledDistance = cameraDistance * 4;
-            offsetX = rcos(0xB00) * scaledDistance;
+            offsetX = vs_core_mathCosineQ12(0xB00) * scaledDistance;
 
             camera->position.vx = camera->lookAt.vx + offsetX;
             camera->position.vy = camera->lookAt.vy;
 
-            offsetZ = rsin(0xB00) * scaledDistance;
+            offsetZ = vs_core_mathSineQ12(0xB00) * scaledDistance;
 
             setVector(&camera->angles, 0, 0, 0);
             camera->farClip = 0x1000;

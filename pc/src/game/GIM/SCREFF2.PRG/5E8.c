@@ -1,3 +1,4 @@
+#include "pc/src/fixed_angle.h"
 #include "common.h"
 #include "0.h"
 #include "pc/src/game/SLUS_010.40/31724.h"
@@ -17,8 +18,8 @@ static int func_800F9DF8(int arg0, int arg1)
         var_s1 = -var_s1;
     }
     var_s1 += 0x40;
-    return ((((((rcos(arg0 << 6) * arg1 * 0xB) >> 0xF) * var_s1) >> 6) + 0xA0) & 0xFFFF)
-         | ((((((rsin(arg0 << 6) * arg1) >> 0xC) * var_s1) >> 6) + 0x70) << 0x10);
+    return ((((((vs_core_mathCosineQ12(arg0 << 6) * arg1 * 0xB) >> 0xF) * var_s1) >> 6) + 0xA0) & 0xFFFF)
+         | ((((((vs_core_mathSineQ12(arg0 << 6) * arg1) >> 0xC) * var_s1) >> 6) + 0x70) << 0x10);
 }
 
 /* The border's ring: four semi-transparent triangles from the corner `arg0` to the points arg1 + 1 and arg1 round the edge. */

@@ -1,4 +1,5 @@
 //! Builds a battle rotation block from a transform's values and its GTE rotation matrix (pc/src/game/BATTLE/BATTLE.PRG/58578.c).
+const gte = @import("common").gte;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_58578");
@@ -22,5 +23,5 @@ pub fn vs_battle_buildTargetVolumeTestTransform(arg0: ?*v.func_800C1564_t, arg1:
     dst.unk0.vz = 0;
 
     const mat: [*c]c.MATRIX = if (arg2) |m| psx.cptr(c.MATRIX, m) else null;
-    _ = c.RotMatrix_gte(psx.cptr(c.SVECTOR, &dst.unk0), mat);
+    gte.rotationXYZ(&dst.unk0, mat);
 }

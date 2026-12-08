@@ -1,4 +1,5 @@
 //! An actor's screen-space heading (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const std = @import("std");
 const psx = @import("common").psx;
 const gte = @import("common").gte;
@@ -23,6 +24,6 @@ pub fn vs_event_actorDialogAnchor(arg0: c_int, out: *v.SVECTOR) callconv(.c) c_i
     _ = c.vs_actors_targetPoint(arg0, 1, psx.cptr(c.SVECTOR, out), sp30[2]);
     const sy: i16 = @truncate(sp30[0] >> 16); // ((short*)&sp30)[1]: the high half of the screen xy
     const sx: i16 = @truncate(sp30[0]); // (short)sp30[0]
-    out.vz = psx.conv(i16, c.ratan2(@as(c_int, sy) -% out.vy, @as(c_int, sx) -% out.vx));
+    out.vz = psx.conv(i16, fixed_angle.atan2Angle(@as(c_int, sy) -% out.vy, @as(c_int, sx) -% out.vx));
     return out.vz;
 }

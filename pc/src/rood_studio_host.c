@@ -35,16 +35,12 @@ const unsigned* pc_room_light_table(int* enabled)
 }
 
 /* ---- the vsync ---- */
-int VSync(int mode)
-{
-    if (mode >= 0)
-        pc_tick();
-    return 0;
-}
+int vs_main_frameCount(void) { return 0; }
+int VSync(int mode) { (void)mode; return vs_main_frameCount(); }
 void pc_vblank_wait(void) { pc_tick(); }
 
 /* ---- game functions the host's units reach and the studio does not call ---- */
-void* RotMatrixYXZ_gte(void* vector, void* matrix) { (void)vector; return matrix; }
+void* vs_core_mathRotationYXZ(void* vector, void* matrix) { (void)vector; return matrix; }
 void pc_deliver_event(unsigned long event, long spec) { (void)event; (void)spec; }
 void vs_audio_cutsceneSetRepeatAddresses(unsigned left, unsigned right) { (void)left; (void)right; }
 void vs_audio_cutsceneStopStream(void) {}

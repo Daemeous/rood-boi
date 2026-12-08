@@ -1,4 +1,6 @@
 //! A battle menu's target shape (D2: 58350.s; oracle pc/src/battle_gte.c).
+const fixed_angle = @import("common").fixed_angle;
+const native_math = @import("c_boot_sdk");
 const std = @import("std");
 const c = @import("c_battle_gte");
 const v = @import("views_battle_gte");
@@ -7,33 +9,9 @@ const pad = @import("common").pad;
 const gte = @import("common").gte;
 const sprite_item = @import("common").sprite_item;
 
-// Battle_TargetVolume (func_800C1564_t) and the wireframe prefix of
-// Battle_TargetSphere. The generated C views still own the shared ABI.
-const TargetVolume = extern struct {
-    kind: u8,
-    reserved: u8,
-    angle: i16,
-    extents: [4]u8,
-    position: [4]i16,
-};
-
-const TargetSphereWireframe = extern struct {
-    volumes: [2]TargetVolume,
-    depth: i16,
-    cameraYaw: i16,
-    wirePhase: extern struct {
-        x: i16,
-        y: i16,
-        z: i16,
-        wireShape: i16,
-    },
-    targetCount: u8,
-    selectedTarget: u8,
-    sphereMode: u8,
-    reserved: [2]u8,
-    targetMode: u8,
-    vertexCount: i16,
-};
+const wireframe = @import("../target_sphere_wireframe.zig");
+const TargetVolume = wireframe.TargetVolume;
+const TargetSphereWireframe = wireframe.TargetSphereWireframe;
 
 comptime {
     if (@sizeOf(TargetVolume) != @sizeOf(v.func_800C1564_t) or
@@ -60,10 +38,10 @@ pub fn drawMenuTargetShape(shape_bytes: [*]u8, color_in: c_uint) callconv(.c) vo
     const halves: [*]u16 = @ptrCast(scratch);
     const matrix: [*c]c.MATRIX = @ptrCast(scratch);
     const scale = c.func_800C085C(@ptrCast(&shape.extents), shape.angle);
-    _ = c.RotMatrixYXZ_gte(@ptrCast(&sphere.wirePhase), matrix);
-    const factor = c.rcos(sphere.wirePhase.wireShape << 6);
+    _ = native_math.vs_core_mathRotationYXZ(@ptrCast(&sphere.wirePhase), @ptrCast(matrix));
+    const factor = fixed_angle.cosineQ12(sphere.wirePhase.wireShape << 6);
     var scaling = c.VECTOR{ .vx = factor, .vy = factor, .vz = factor, .pad = 0 };
-    _ = c.ScaleMatrix(matrix, &scaling);
+    gte.scaleRotationColumns(matrix, &scaling);
     _ = c.vs_core_mathMultiplyMatrixIntoRight(scale, matrix);
     c.vs_render_loadFrameViewMatrix();
     const frame = gte.frame();

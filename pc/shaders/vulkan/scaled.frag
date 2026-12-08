@@ -669,6 +669,7 @@ void main() {
         return;
     }
     vec3 c = base(uv);
+    bool blend_hdr = (post & 64) != 0 && any(greaterThan(c, vec3(1.0)));
     // Emissive texels (post bit 16; emissive.h): the shade target's alpha 0.25
     // marks them, its rgb is their emission / 2. Kept above the lit result
     // (never darkened), above 1 for bloom when the grade pass runs (bit 32).
@@ -904,13 +905,13 @@ void main() {
             else if (u.haze_grid.w != 0) { c = hazed(c, q, d); haze_done = true; }
             else if (u.quality0.x > 0.0) { c = low_haze(c, world); haze_done = true; }
             // Soft shoulder above 0.8 (post shoulder_start, _width) instead of clipping at white (lit pixels only).
-            if ((post & 8) == 0 && !em_px) c = mix(c, 1.0 - shoulder.y * exp(-(c - shoulder.x) / shoulder.y), step(shoulder.x, c)); // 8: HDR out
+            if ((post & 8) == 0 && !em_px && !blend_hdr) c = mix(c, 1.0 - shoulder.y * exp(-(c - shoulder.x) / shoulder.y), step(shoulder.x, c)); // 8: HDR out
             if (any(isnan(c)) || any(isinf(c))) c = base(uv);
         }
     }
     bool ui = d * 65536.0 < 0.5;
     if (em_px && !lit_done) c = max(c, em); // unlit: the raster's colour has it up to 1
-    bool over = (post & 8) != 0 || (em_px && (post & 32) != 0);
+    bool over = blend_hdr || (post & 8) != 0 || (em_px && (post & 32) != 0);
     if (ui && u.backdrop.x != 0) // the menu's model view: the world behind, under the ground
         c = mix(u.backdrop.x == 2 ? texture(backdrop_tex, uv).rgb : u.backdrop_color.rgb, u.backdrop_color.rgb,
             u.backdrop_color.a);

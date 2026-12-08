@@ -19,14 +19,6 @@ extern int puts(const char* text);
 extern int memcmp(const void* a, const void* b, __SIZE_TYPE__ size);
 extern int pc_view_mode;
 
-/* (vs_gte_apply_matrix_lv calls the SDK routine, which is not part of this probe.) */
-VECTOR* ApplyMatrixLV(MATRIX* m, VECTOR* v0, VECTOR* v1)
-{
-    (void)m;
-    (void)v0;
-    return v1;
-}
-
 static unsigned long long rng = 0x9e3779b97f4a7c15ull;
 static unsigned next(void)
 {

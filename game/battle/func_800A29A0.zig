@@ -13,7 +13,8 @@ pub fn func_800A29A0(arg0: ?*v.D_800F4538_t) callconv(.c) void {
             word.* &= 0xFFDF_FFFF;
             _ = c.vs_actors_playActorAnimation(@as(c_int, a.unk0.slot), 0x13, 0, 8);
             _ = c.vs_actors_queueActorAnimation(@as(c_int, a.unk0.slot), 0x14, 8, 0);
-            psx.fieldAt(u8, &a.unk0.unk54, 3).* = 0;
+            const baseColor: *c.CVECTOR = @ptrCast(&a.unk0.unk54);
+            baseColor.cd = 0;
             word.* = (((word.* & 0xF0FF_FFFF) | 0x0200_0000) & ~@as(c_uint, 0xF00)) | 0x600;
         },
         2 => {
@@ -30,7 +31,7 @@ pub fn func_800A29A0(arg0: ?*v.D_800F4538_t) callconv(.c) void {
                 }
                 if (take and v2 == 0) {
                     word.* = (word.* & ~@as(c_uint, 0xF00)) | 0x900;
-                    _ = c.vs_actors_translateActorToTileAtRate(a.unk0.slot, @ptrCast(psx.fieldAt(u8, &a.unk5EC.vx, 0)), 0);
+                    _ = c.vs_actors_translateActorToTileAtRate(a.unk0.slot, @ptrCast(&a.unk5EC), 0);
                     a.unk0.facing = psx.conv(i16, a.unk5EC.pad);
                     _ = c.vs_actors_playActorAnimation(@as(c_int, a.unk0.slot), 0x15, 0, 8);
                     _ = c.vs_actors_queueActorAnimation(@as(c_int, a.unk0.slot), 0x16, 8, 0);

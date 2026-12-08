@@ -85,7 +85,7 @@ static void bench_enemies(void)
             continue;
         pc_room_warp_benched(i, actor->unk18);
         vs_actors_setActorDetached(i, 1);
-        vs_actors_setActorDisplayFlags(i, (flags & 0x1805) | (vs_actors_actorRecords[i]->unk0.unk9_7 << 6));
+        vs_actors_setActorDisplayFlags(i, (flags & 0x1805) | (vs_actors_recordAppearance(vs_actors_actorRecords[i])->instance.unk9_7 << 6));
     }
 }
 

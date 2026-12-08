@@ -74,6 +74,7 @@ static inline void pc_hwc_sync(void)
 #define PC_HWC_SYNC() pc_hwc_sync()
 
 #include "hud/ui_damage.h"
+uint64_t pc_hwc_next_2d_order(void);
 void pc_hwc_ui(const pc_ui_record* ui, int count);
 void pc_hwc_frame_menu_model(int on);
 void pc_hwc_set_2d(int is_2d);
@@ -106,6 +107,7 @@ void pc_hwc_line(int x0, int y0, int x1, int y1, unsigned ca, unsigned cb, int s
 void pc_hwc_mark(int x0, int y0, int x1, int y1);
 void pc_hwc_begin_ot(void);
 void pc_hwc_end_ot(void);
+void pc_hwc_frame_background(pc_view_background background, const int area[4]);
 /* The VRAM hooks (T1 R1b): what the game's VRAM commands tell the renderer. The two read-backs are fences: they apply every
  * record, then run on the renderer and return when the rectangle's pixels are in the game's VRAM array (the game continues with
  * them): a frame read (pc_frame_read, a capture) and sample_texture (a sprite or polygon about to sample what only the GPU target holds). */
@@ -143,7 +145,7 @@ void pc_hwc_emissive_room_mesh(uint32_t mesh, unsigned offset, unsigned tris, un
 void pc_hwc_frame_room(void);
 /* uv4 may be NULL (an untextured rectangle). */
 void pc_hwc_sync_widescreen(void); /* a record when the narrowing changed (the header fill calls it) */
-void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv4, const int* clip4);
+void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv4, const int* clip4, uint64_t order);
 
 #ifdef __cplusplus
 }

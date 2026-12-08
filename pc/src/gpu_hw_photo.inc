@@ -17,6 +17,7 @@ typedef struct {
 
 void pc_hw_photo_effect_now(const photo_effect_submission* submission, const void* data)
 {
+    weather_primitive = submission->item.kind == PC_ITEM_WEATHER;
     recording* rec = recording_now();
     if (rec->photo_effect_incomplete)
         return;
@@ -45,6 +46,7 @@ void pc_hw_photo_effect_now(const photo_effect_submission* submission, const voi
 
 void pc_hw_photo_effect_end_now(void)
 {
+    weather_primitive = 0;
     recording* rec = recording_now();
     if (!rec->photo_effect_open)
         return;

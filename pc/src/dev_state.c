@@ -39,7 +39,7 @@ void pc_dev_state(struct pc_dev_state* out)
     if (!pc_game_pointer_ok(player, sizeof *player))
         player = NULL;
     if (pc_game_pointer_ok(actor, sizeof *actor)) {
-        const vs_battle_actor2* candidate = actor->unk3C;
+        const vs_battle_actor2* candidate = vs_battle_actorStats(actor);
         /* The HUD reads only the leading stats. Validate the same prefix through strength. */
         if (pc_game_pointer_ok(candidate, __builtin_offsetof(vs_battle_actor2, totalStrength)))
             stats = candidate;
@@ -60,10 +60,11 @@ void pc_dev_state(struct pc_dev_state* out)
     out->intro_state = vs_main_stateFlags.introState;
     out->has_player = player != NULL;
     if (player != NULL) {
-        out->x = player->unk0.position.vx;
-        out->y = player->unk0.position.vy;
-        out->z = player->unk0.position.vz;
-        out->facing = player->unk0.facing;
+        const vs_actors_ModelInstance* model = &vs_actors_recordAppearance(player)->instance;
+        out->x = model->position.vx;
+        out->y = model->position.vy;
+        out->z = model->position.vz;
+        out->facing = model->facing;
         float sub[3];
         drawn_past(0, out->x, out->y, out->z, sub);
         out->sub_x = sub[0], out->sub_y = sub[1], out->sub_z = sub[2];
@@ -81,14 +82,15 @@ int pc_dev_actors(struct pc_dev_actor* out, int max)
             continue;
         out[n].slot = i;
         float sub[3];
-        drawn_past(i, actor->unk0.position.vx, actor->unk0.position.vy, actor->unk0.position.vz, sub);
-        out[n].pos[0] = actor->unk0.position.vx + sub[0];
-        out[n].pos[1] = actor->unk0.position.vy + sub[1];
-        out[n].pos[2] = actor->unk0.position.vz + sub[2];
+        const vs_actors_ModelInstance* model = &vs_actors_recordAppearance(actor)->instance;
+        drawn_past(i, model->position.vx, model->position.vy, model->position.vz, sub);
+        out[n].pos[0] = model->position.vx + sub[0];
+        out[n].pos[1] = model->position.vy + sub[1];
+        out[n].pos[2] = model->position.vz + sub[2];
         out[n].sub[0] = sub[0], out[n].sub[1] = sub[1], out[n].sub[2] = sub[2];
         out[n].radius = actor->shadowRadius;
-        out[n].facing = actor->unk0.facing & 0xfff;
-        out[n].weapon_drawn = actor->unk0.weaponDrawn == 1;
+        out[n].facing = model->facing & 0xfff;
+        out[n].weapon_drawn = model->weaponDrawn == 1;
         n++;
     }
     return n;
@@ -305,7 +307,7 @@ void pc_rpc_battle_state(char* out, unsigned size)
             put(&j, "unk10", a->unk10.s32); F(&j, a, unk14); F(&j, a, unk18); F(&j, a, subType); F(&j, a, unk1C);
             F(&j, a, weaponDrawn); F(&j, a, defeated); put(&j, "flags30", a->flags30.raw); F(&j, a, unk34);
             F(&j, a, unk38); F(&j, a, unk40);
-            const vs_battle_actor2* t = a->unk3C;
+            const vs_battle_actor2* t = vs_battle_actorStats(a);
             if (pc_game_pointer_ok(t, sizeof *t)) {
                 F(&j, t, currentHP); F(&j, t, currentMP); F(&j, t, statuses);
             }

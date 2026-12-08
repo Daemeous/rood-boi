@@ -192,13 +192,18 @@ extern "C" void vs_gte_op0(unsigned r11, unsigned r22, unsigned r33, unsigned ir
         mac[i] = (int)regs.CP2D.p[25 + i].d;
 }
 
+extern "C" void vs_gte_set_projection_distance(int distance)
+{
+    frame_screen.h = (short)distance;
+}
+
 /* SetGeomOffset and SetGeomScreen: the record is set; the registers are not written. */
 extern "C" void rood_gte_screen_set(int reg, int value)
 {
     switch (reg) {
     case 24: frame_screen.ofx = value; break;
     case 25: frame_screen.ofy = value; break;
-    case 26: frame_screen.h = (short)value; break;
+    case 26: vs_gte_set_projection_distance(value); break;
     }
 }
 
@@ -242,15 +247,25 @@ extern "C" unsigned vs_gte_cfc2(vs_gte_ctx* ctx, int reg)
 }
 extern "C" void vs_gte_cop2(vs_gte_ctx* ctx, int op) { ON_CTX(ctx, doCOP2(op)); }
 
-/* ApplyMatrixLV (the SDK routine, on a register set of its own): the long vector rotated by a matrix. */
-extern "C" void* ApplyMatrixLV(void* m, void* v0, void* v1);
+/* The wide rotation splits components into signed 15-bit pieces.
+ * Round the low dot product at Q12 and add the high product in units of 8.
+ * Copy the input first because the game often rotates a vector in place. */
 extern "C" void vs_gte_apply_matrix_lv(void* m, void* v0, void* v1)
 {
-    GTERegisters regs = {};
-    GTERegisters* saved = gte_cur;
-    gte_cur = &regs;
-    ApplyMatrixLV(m, v0, v1);
-    gte_cur = saved;
+    short rotation[3][3];
+    int input[3], output[3];
+    __builtin_memcpy(rotation, m, sizeof rotation);
+    __builtin_memcpy(input, v0, sizeof input);
+    for (int row = 0; row < 3; ++row) {
+        long long high = 0, low = 0;
+        for (int col = 0; col < 3; ++col) {
+            const int x = input[col];
+            high += (long long)rotation[row][col] * (short)(x / 32768);
+            low += (long long)rotation[row][col] * (x % 32768);
+        }
+        output[row] = (int)((high * 8) + (low >> 12));
+    }
+    __builtin_memcpy(v1, output, sizeof output);
 }
 
 extern "C" int rood_screen_ofx(void)

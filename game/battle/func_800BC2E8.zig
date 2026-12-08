@@ -184,11 +184,12 @@ pub fn func_800BC2E8(script: [*c]u8, _: c_short) callconv(.c) c_int {
         10 => {
             const id = c.vs_event_resolveScriptActorReference(psx.conv(u16, c.vs_battle_getShort(script + 1)));
             scratch.value = id;
-            _ = c.vs_actors_actorPlacement(id, @ptrCast(&camera().unk1CC[1]));
+            const actorQueryScratch: *v.func_8006EBF8_t = @ptrCast(&camera().unk1CC[1]);
+            _ = c.vs_actors_actorPlacement(id, @ptrCast(actorQueryScratch));
             scratch.rotation2.vz = 0;
             scratch.rotation2.vx = 0;
-            scratch.rotation2.vy = psx.byteAt(i16, camera(), 0x1DA).*;
-            _ = c.RotMatrix_gte(psx.cptr(c.SVECTOR, rotation2), psx.cptr(c.MATRIX, matrix));
+            scratch.rotation2.vy = actorQueryScratch.location.position.pad;
+            gte.rotationXYZ(rotation2, matrix);
             _ = c._setVectorImm(cv(v1), script + 4);
             gte.applyMatrixLV(matrix, v1, v1);
             c.vs_actors_anchorPoint(scratch.value, script[3], psx.cptr(c.SVECTOR, rotation2), 2);

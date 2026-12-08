@@ -1,4 +1,5 @@
 //! Draws the battle HUD (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_5BF94");
@@ -54,7 +55,7 @@ pub fn vs_battle_drawBattleHud() callconv(.c) void {
         const start = psx.get(v.g.vs_scratch().unk0);
         var notice = c.pc_classic_battle_mode{ .step = mode_step.*, .slide = v.g.vs_battle_hudSlideOffset().*, .pulse = 0 };
         const first = cursor();
-        const pulse = c.rsin(v.g.vs_battle_battleModeIndicatorWobble().* & 0x7FF);
+        const pulse = fixed_angle.sineQ12(v.g.vs_battle_battleModeIndicatorWobble().* & 0x7FF);
         // The sprite (brightness 0x140: grey 0x40, semi-transparent) in its own draw mode, its colour word raised by the pulse.
         const item = sprite_item.sprite(frontOt(0xC), 0x140, (((@as(c_int, mode_step.*) * 3 - 4) << 16) -% v.g.vs_battle_hudSlideOffset().*) | 0xEC, 0xA0049, @bitCast(@as(c_uint, 0xE1000017)), 0x373D0040);
         sprite_item.color(item, @as(c_int, 0x404040) +% (pulse >> 5), true);

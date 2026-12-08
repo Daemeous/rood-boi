@@ -1,3 +1,4 @@
+#include "pc/src/fixed_angle.h"
 #include "common.h"
 #include "pc/src/game/spriteItem.h"
 #include "pc/src/draw_items.h"
@@ -1510,15 +1511,15 @@ void _buildCameraMatrix(MATRIX* cameraMatrix)
     int angle2;
     vs_view_t* scratch;
 
-    angle0 = (angle1 = rsin(_cameraAngles.vy));
-    angle1 = rcos(_cameraAngles.vx);
+    angle0 = (angle1 = vs_core_mathSineQ12(_cameraAngles.vy));
+    angle1 = vs_core_mathCosineQ12(_cameraAngles.vx);
     position.vx = (((angle0 * _cameraDistance) / ONE) * angle1) / ONE;
 
-    angle0 = rcos(_cameraAngles.vy);
-    angle1 = rcos(_cameraAngles.vx);
+    angle0 = vs_core_mathCosineQ12(_cameraAngles.vy);
+    angle1 = vs_core_mathCosineQ12(_cameraAngles.vx);
     position.vz = (((angle0 * -_cameraDistance) / ONE) * angle1) / ONE;
 
-    angle2 = rsin(_cameraAngles.vx) * -_cameraDistance;
+    angle2 = vs_core_mathSineQ12(_cameraAngles.vx) * -_cameraDistance;
     position.vy = (angle2 / ONE) - (_cameraHeightOffset / 2);
 
     scratch = &vs_view;
@@ -1543,8 +1544,8 @@ void _buildCameraMatrix(MATRIX* cameraMatrix)
  */
 void _buildYawMatrix(MATRIX* cameraMatrix, short angle)
 {
-    int sine = rsin(-angle);
-    int cosine = rcos(-angle);
+    int sine = vs_core_mathSineQ12(-angle);
+    int cosine = vs_core_mathCosineQ12(-angle);
 
     cameraMatrix->m[0][0] = cosine;
     cameraMatrix->m[0][1] = 0;
@@ -1562,8 +1563,8 @@ void _buildYawMatrix(MATRIX* cameraMatrix, short angle)
  */
 void _buildPitchMatrix(MATRIX* pitchMatrix, short angle)
 {
-    int sine = rsin(angle);
-    int cosine = rcos(angle);
+    int sine = vs_core_mathSineQ12(angle);
+    int cosine = vs_core_mathCosineQ12(angle);
 
     pitchMatrix->m[0][0] = ONE;
     pitchMatrix->m[0][1] = 0;

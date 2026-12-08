@@ -1,4 +1,5 @@
 //! The event camera's per-frame move of one point (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c).
+const native_math = @import("c_boot_sdk");
 const psx = @import("common").psx;
 const gte = @import("common").gte;
 const pad = @import("common").pad;
@@ -62,7 +63,7 @@ fn toNormalIntegerVector(src: *v.VECTOR, dst: *v.VECTOR) void {
     whole.vx = src.vx >> 12;
     whole.vy = src.vy >> 12;
     whole.vz = src.vz >> 12;
-    _ = c.VectorNormal(cv(&whole), cv(dst));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(cv(&whole)), @ptrCast(cv(dst)));
 }
 
 /// The easing curve `ease` at the point's time (vs_event_evaluateInterpolationCurve).
@@ -108,7 +109,7 @@ pub fn func_800BCA8C(arg: ?*v.vs_event_CameraTrack, _: ?*v.vs_event_CameraTrack)
             const angleDelta: c_int = cam.angleDelta;
             const turn = eased(cam, cam.ease1);
             scratch.rotation.vy = psx.conv(i16, @as(c_int, angle) +% ((angleDelta *% turn) >> 12));
-            _ = c.RotMatrix_gte(psx.cptr(c.SVECTOR, rotation), psx.cptr(c.MATRIX, matrix));
+            gte.rotationXYZ(rotation, matrix);
             const radius = cam.value;
             const grow = eased(cam, cam.ease2);
             scratch.v1.vz = radius +% fixedPointMult(cam.delta, grow);

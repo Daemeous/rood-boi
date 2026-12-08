@@ -1,6 +1,7 @@
 //! A flying or climbing actor's step toward its destination tile: hovers
 //! onto ledges, settles on the destination, and arcs over obstacles
 //! (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -54,7 +55,7 @@ pub fn func_800E0A68(state: ?*v.vs_battle_aiState, action: c_int) callconv(.c) v
     }
     var x: c_int = @as(c_int, s.destination168.directionalCachePoint.p.x) * 128 + 64;
     var z: c_int = @as(c_int, s.destination168.directionalCachePoint.p.z) * 128 + 64;
-    var angle: c_int = c.ratan2(@as(c_int, s.position.step.p.x) -% x, @as(c_int, s.position.v.vz) -% z);
+    var angle: c_int = fixed_angle.atan2Angle(@as(c_int, s.position.step.p.x) -% x, @as(c_int, s.position.v.vz) -% z);
     angle &= 0xFFF;
     if (s.flags0.b[0] != 0 and c.vs_core_mathSquaredTileDistance(s.tile.cache.raw, s.destination168.directionalCachePoint.raw) < 2 and
         gridTile(s.destination168.directionalCachePoint.p.z, s.destination168.directionalCachePoint.p.x) & 0x40 != 0)
@@ -73,17 +74,17 @@ pub fn func_800E0A68(state: ?*v.vs_battle_aiState, action: c_int) callconv(.c) v
         if (abs(rise) < step) {
             angle = @as(c_int, s.tile.cache.p.x) * 128 + 64;
             const centerZ: c_int = @as(c_int, s.tile.cache.p.z) * 128 + 64;
-            const centerAngle = c.ratan2(@as(c_int, s.position.step.p.x) -% angle, @as(c_int, s.position.v.vz) -% centerZ);
+            const centerAngle = fixed_angle.atan2Angle(@as(c_int, s.position.step.p.x) -% angle, @as(c_int, s.position.v.vz) -% centerZ);
             s.moveY = selectedHeight << 12;
             const heading: c_int = (-%centerAngle +% 4096 * 3 / 4) & 0xFFF;
             const offsetX: c_int = @as(c_int, s.position.step.p.x) -% angle;
             if (abs(offsetX) < step) {
                 s.moveX = angle << 12;
             } else {
-                s.moveX = (@as(c_int, s.position.step.p.x) << 12) +% step *% c.rcos(heading);
+                s.moveX = (@as(c_int, s.position.step.p.x) << 12) +% step *% fixed_angle.cosineQ12(heading);
             }
             const offsetZ: c_int = @as(c_int, s.position.v.vz) -% centerZ;
-            s.moveZ = if (abs(offsetZ) < step) centerZ << 12 else (@as(c_int, s.position.v.vz) << 12) +% step *% c.rsin(heading);
+            s.moveZ = if (abs(offsetZ) < step) centerZ << 12 else (@as(c_int, s.position.v.vz) << 12) +% step *% fixed_angle.sineQ12(heading);
             c.vs_battle_aiIssueActorCommand(@ptrCast(s), 8);
             return;
         }
@@ -138,8 +139,8 @@ pub fn func_800E0A68(state: ?*v.vs_battle_aiState, action: c_int) callconv(.c) v
             angle +%= 4096 * 3 / 4;
             angle &= 0xFFF;
             s.moveY = 0;
-            s.moveX = c.rcos(angle);
-            s.moveZ = c.rsin(angle);
+            s.moveX = fixed_angle.cosineQ12(angle);
+            s.moveZ = fixed_angle.sineQ12(angle);
             c.vs_battle_aiIssueActorCommand(@ptrCast(s), mode);
             return;
         },
@@ -186,8 +187,8 @@ pub fn func_800E0A68(state: ?*v.vs_battle_aiState, action: c_int) callconv(.c) v
             angle = -%angle;
             angle +%= 4096 * 3 / 4;
             angle &= 0xFFF;
-            x = (px << 12) +% step *% c.rcos(angle);
-            z = (pz << 12) +% step *% c.rsin(angle);
+            x = (px << 12) +% step *% fixed_angle.cosineQ12(angle);
+            z = (pz << 12) +% step *% fixed_angle.sineQ12(angle);
             if (height < ground) {
                 height = ground;
             } else if (top < height) {

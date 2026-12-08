@@ -1,4 +1,5 @@
 //! Drops or animates a battle actor from its slot, or resets its object slot when the actor is gone (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
+const objectInfo = @import("gimmick_object_info.zig").objectInfo;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_30DB0");
@@ -47,7 +48,7 @@ pub fn vs_actors_beginActorDeath(actorId: c_int, context: ?*anyopaque, animate: 
     } else {
         if (psx.at(v.g.vs_field_gimmickInstances(), actorId).*) |object| {
             object.unk1A = 0xF7;
-            object.unk6C[8].unk4 = 0;
+            objectInfo(object).supportIndex = 0;
             _ = c.vs_audio_playGimmickSoundPair(@ptrCast(object), 0x32, 0);
         }
     }

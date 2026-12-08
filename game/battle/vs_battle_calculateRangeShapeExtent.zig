@@ -1,4 +1,5 @@
 //! Projects a shape's range along its angle: the range times the absolute cosine or sine of the angle (pc/src/game/BATTLE/BATTLE.PRG/7CD68.c).
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const v = @import("views_7CD68");
 const c = @import("c_7CD68");
@@ -15,13 +16,13 @@ pub fn vs_battle_calculateRangeShapeExtent(arg0: ?*v.func_800E5568_t) callconv(.
     var sample: c_int = undefined;
     if ((mask & 0x16) != 0) {
         r = @as(c_int, p.rangeZ);
-        sample = c.rcos(angle);
+        sample = fixed_angle.cosineQ12(angle);
     } else if ((mask & 0x8) != 0) {
         r = @as(c_int, p.rangeY);
-        sample = c.rcos(angle);
+        sample = fixed_angle.cosineQ12(angle);
     } else {
         r = @as(c_int, p.rangeY);
-        sample = c.rsin(angle);
+        sample = fixed_angle.sineQ12(angle);
     }
 
     const abs_sample: c_int = if (sample >= 0) sample else -%sample;

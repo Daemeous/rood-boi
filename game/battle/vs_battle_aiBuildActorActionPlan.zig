@@ -1,6 +1,7 @@
 //! Plans an AI actor's next actions: scores candidates at three look-ahead
 //! delays on a snapshot of every actor's stats, keeps a quota from each, and
 //! spreads their thresholds (pc/src/game/BATTLE/BATTLE.PRG/74088.c).
+const nextRandom15 = @import("common").nextRandom15;
 const common = @import("common");
 const psx = common.psx;
 const orbit = @import("arena_orbit.zig");
@@ -164,7 +165,7 @@ pub fn vs_battle_aiBuildActorActionPlan(state: ?*v.vs_battle_aiState) callconv(.
             psx.setBits(entryAt(s, i), "threshold", psx.conv(u16, @as(c_int, psx.getBits(entryAt(s, 0), "threshold")) +% 80));
         }
         const e = entryAt(s, i);
-        psx.setBits(e, "threshold", psx.conv(u16, @as(c_int, psx.getBits(e, "threshold")) +% (c.rand() & 7)));
+        psx.setBits(e, "threshold", psx.conv(u16, @as(c_int, psx.getBits(e, "threshold")) +% (nextRandom15() & 7)));
     }
 
     _ = @extern(*const fn (?*anyopaque) callconv(.c) c_int, .{ .name = "vs_battle_aiRefreshActionCandidateReadiness" })(s);

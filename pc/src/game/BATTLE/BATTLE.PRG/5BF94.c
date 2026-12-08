@@ -24,6 +24,7 @@
 #include "gpu.h"
 #include <memory.h>
 #include <libetc.h>
+#include "pc/src/game_random.h"
 #include <rand.h>
 #include <abs.h>
 #include <inline_c.h>
@@ -989,8 +990,8 @@ void vs_effects_placeParticleSpawn(vs_effects_ParticleEmitterScratch* arg0, func
 /* Uniform integer between a and b (inclusive) using 30 random bits. */
 #define RAND_UNIFORM_WIDE(a, b)                                                    \
     ((a) == (b)  ? (a)                                                             \
-     : (b) < (a) ? (rand() + (rand() << 16)) % ((a) - (b) + 1) + (b)               \
-                 : (rand() + (rand() << 16)) % ((b) - (a) + 1) + (a))
+     : (b) < (a) ? (vs_main_nextRandom15() + (vs_main_nextRandom15() << 16)) % ((a) - (b) + 1) + (b)               \
+                 : (vs_main_nextRandom15() + (vs_main_nextRandom15() << 16)) % ((b) - (a) + 1) + (a))
 
 void func_800D2ADC( vs_effects_EffectInstance* arg0, int event, int arg2, int arg3, func_800FB4C0_t* parent);
 

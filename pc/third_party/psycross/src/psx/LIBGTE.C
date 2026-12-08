@@ -43,17 +43,6 @@ inline int fst_max(int a, int b)
 extern void rood_gte_screen_written(int reg);
 extern void rood_gte_screen_set(int reg, int value);
 
-void InitGeom()
-{
-	C2_ZSF3 = 341;
-	C2_ZSF4 = 256;
-	C2_H = 1000;
-	C2_DQA = -98;
-	C2_DQB = 340;
-	C2_OFX = 0;
-	C2_OFY = 0;
-}
-
 void SetGeomOffset(int ofx, int ofy)
 {
 	/* ROOD: the projection is the game's screen record (pc/src/gte_value.cpp), not the registers. */
@@ -64,11 +53,6 @@ void SetGeomOffset(int ofx, int ofy)
 void SetGeomScreen(int h)
 {
 	rood_gte_screen_set(26, h);
-}
-
-void SetRotMatrix(MATRIX* m)
-{
-	gte_SetRotMatrix(m);
 }
 
 void SetLightMatrix(MATRIX* m)
@@ -247,15 +231,6 @@ void ColorDpq(VECTOR* v0, CVECTOR* v1, int p, CVECTOR* v2)
 void ColorCol(VECTOR* v0, CVECTOR* v1, CVECTOR* v2)
 {
 	gte_ColorCol(v0, v1, v2);
-}
-
-int NormalClip(int sxy0, int sxy1, int sxy2)
-{
-	int opz;
-
-	gte_NormalClip(&sxy0, &sxy1, &sxy2, &opz);
-	
-	return opz;
 }
 
 void LocalLight(SVECTOR* v0, VECTOR* v1)
@@ -557,85 +532,6 @@ SVECTOR* ApplyMatrixSV(MATRIX* m, SVECTOR* v0, SVECTOR* v1)
 	return v1;
 }
 
-VECTOR* ApplyMatrixLV(MATRIX* m, VECTOR* v0, VECTOR* v1)
-{
-#if 1
-	// correct Psy-Q implementation
-	VECTOR tmpHI;
-	VECTOR tmpLO;
-
-	gte_SetRotMatrix(m);
-
-	tmpHI.vx = v0->vx;
-	tmpHI.vy = v0->vy;
-	tmpHI.vz = v0->vz;
-
-	if (tmpHI.vx < 0)
-	{
-		tmpLO.vx = -(-tmpHI.vx >> 0xf);
-		tmpHI.vx = -(-tmpHI.vx & 0x7fff);
-	}
-	else
-	{
-		tmpLO.vx = tmpHI.vx >> 0xf;
-		tmpHI.vx = tmpHI.vx & 0x7fff;
-	}
-
-	if (tmpHI.vy < 0)
-	{
-		tmpLO.vy = -(-tmpHI.vy >> 0xf);
-		tmpHI.vy = -(-tmpHI.vy & 0x7fff);
-	}
-	else
-	{
-		tmpLO.vy = tmpHI.vy >> 0xf;
-		tmpHI.vy = tmpHI.vy & 0x7fff;
-	}
-
-	if (tmpHI.vz < 0)
-	{
-		tmpLO.vz = -(-tmpHI.vz >> 0xf);
-		tmpHI.vz = -(-tmpHI.vz & 0x7fff);
-	}
-	else
-	{
-		tmpLO.vz = tmpHI.vz >> 0xf;
-		tmpHI.vz = tmpHI.vz & 0x7fff;
-	}
-
-	gte_ldlvl(&tmpLO);
-	gte_rtir_sf0();
-	gte_stlvnl(&tmpLO);
-
-	gte_ldlvl(&tmpHI);
-	gte_rtir();
-
-	if (tmpLO.vx < 0)
-		tmpLO.vx *= 8;
-	else
-		tmpLO.vx <<= 3;
-
-	if (tmpLO.vy < 0)
-		tmpLO.vy *= 8;
-	else
-		tmpLO.vy <<= 3;
-
-	if (tmpLO.vz < 0)
-		tmpLO.vz *= 8;
-	else
-		tmpLO.vz <<= 3;
-
-	gte_stlvnl(&tmpHI);
-
-	v1->vx = tmpHI.vx + tmpLO.vx;
-	v1->vy = tmpHI.vy + tmpLO.vy;
-	v1->vz = tmpHI.vz + tmpLO.vz;
-#else
-	APPLYMATRIX(m, v0, v1);
-#endif
-	return v1;
-}
-
 MATRIX* RotMatrix(SVECTOR* r, MATRIX* m)
 {
 	// correct Psy-Q implementation
@@ -795,132 +691,6 @@ MATRIX* RotMatrixZYX_gte(SVECTOR* r, MATRIX* m)
 	return m;
 }
 
-MATRIX* CompMatrix(MATRIX* m0, MATRIX* m1, MATRIX* m2)
-{
-	// UNTESTED
-	SVECTOR tmp;
-	gte_MulMatrix0(m0, m1, m2);
-
-	tmp.vx = m1->t[0];
-	tmp.vy = m1->t[1];
-	tmp.vz = m1->t[2];
-
-	gte_ldv0(&tmp);
-	gte_rtv0();
-	gte_stlvnl(m2->t);
-
-	m2->t[0] += m0->t[0];
-	m2->t[1] += m0->t[1];
-	m2->t[2] += m0->t[2];
-
-	return m2;
-}
-
-MATRIX* CompMatrixLV(MATRIX* m0, MATRIX* m1, MATRIX* m2)
-{
-	// UNTESTED
-	// correct Psy-Q implementation
-	VECTOR tmpHI;
-	VECTOR tmpLO;
-
-	gte_MulMatrix0(m0, m1, m2);
-
-	// next... same as ApplyMatrixLV
-	tmpHI.vx = m1->t[0];
-	tmpHI.vy = m1->t[1];
-	tmpHI.vz = m1->t[2];
-
-	if (tmpHI.vx < 0)
-	{
-		tmpLO.vx = -(-tmpHI.vx >> 0xf);
-		tmpHI.vx = -(-tmpHI.vx & 0x7fff);
-	}
-	else 
-	{
-		tmpLO.vx = tmpHI.vx >> 0xf;
-		tmpHI.vx = tmpHI.vx & 0x7fff;
-	}
-
-	if (tmpHI.vy < 0)
-	{
-		tmpLO.vy = -(-tmpHI.vy >> 0xf);
-		tmpHI.vy = -(-tmpHI.vy & 0x7fff);
-	}
-	else 
-	{
-		tmpLO.vy = tmpHI.vy >> 0xf;
-		tmpHI.vy = tmpHI.vy & 0x7fff;
-	}
-
-	if (tmpHI.vz < 0)
-	{
-		tmpLO.vz = -(-tmpHI.vz >> 0xf);
-		tmpHI.vz = -(-tmpHI.vz & 0x7fff);
-	}
-	else
-	{
-		tmpLO.vz = tmpHI.vz >> 0xf;
-		tmpHI.vz = tmpHI.vz & 0x7fff;
-	}
-
-	gte_ldlvl(&tmpLO);
-	gte_rtir_sf0();
-	gte_stlvnl(&tmpLO);
-
-	gte_ldlvl(&tmpHI);
-	gte_rtir();
-
-	if (tmpLO.vx < 0)
-		tmpLO.vx = tmpLO.vx * 8;
-	else
-		tmpLO.vx = tmpLO.vx << 3;
-
-	if (tmpLO.vy < 0)
-		tmpLO.vy = tmpLO.vy * 8;
-	else
-		tmpLO.vy = tmpLO.vy << 3;
-
-	if (tmpLO.vz < 0)
-		tmpLO.vz = tmpLO.vz * 8;
-	else
-		tmpLO.vz = tmpLO.vz << 3;
-
-	gte_stlvnl(&tmpHI);
-
-	m2->t[0] = tmpHI.vx + tmpLO.vx + m0->t[0];
-	m2->t[1] = tmpHI.vy + tmpLO.vy + m0->t[1];
-	m2->t[2] = tmpHI.vz + tmpLO.vz + m0->t[2];
-
-	return m2;
-}
-
-MATRIX* TransMatrix(MATRIX* m, VECTOR* v)
-{
-	m->t[0] = v->vx;
-	m->t[1] = v->vy;
-	m->t[2] = v->vz;
-	return m;
-}
-
-/* ROOD: as the PS1 libgte (three GPF sf=1 on the columns): m = m * diag(v),
- * column j scaled by v[j], each result saturated to 16 bits. Scaling the
- * rows instead distorted every inverse camera built with it (a carried
- * crate drifted from Ashley's hands across the room). */
-static short rood_scale_entry(int m, long v)
-{
-	long long r = ((long long)m * v) >> 12;
-	return (short)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
-}
-MATRIX* ScaleMatrix(MATRIX* m, VECTOR* v)
-{
-	for (int row = 0; row < 3; row++) {
-		m->m[row][0] = rood_scale_entry(m->m[row][0], v->vx);
-		m->m[row][1] = rood_scale_entry(m->m[row][1], v->vy);
-		m->m[row][2] = rood_scale_entry(m->m[row][2], v->vz);
-	}
-	return m;
-}
-
 void SetDQA(int iDQA)
 {
 	CTC2(*(uint*)&iDQA, 27);
@@ -929,16 +699,6 @@ void SetDQA(int iDQA)
 void SetDQB(int iDQB)
 {
 	CTC2(*(uint*)&iDQB, 28);
-}
-
-void SetFogNear(int a, int h)
-{
-	//Error division by 0
-	assert(h != 0);
-	int depthQ = -(((a << 2) + a) << 6);
-	assert(h != -1 && depthQ != 0x8000);
-	SetDQA(depthQ / h);
-	SetDQB(20971520);
 }
 
 void SetFogNearFar(int a, int b, int h)

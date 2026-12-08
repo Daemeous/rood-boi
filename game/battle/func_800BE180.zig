@@ -20,13 +20,9 @@ pub fn func_800BE180() callconv(.c) void {
     const base: *v.vs_event_CameraState = v.g.vs_event_camera().*.?;
 
     var count: i16 = 0;
-    var i: i16 = 0;
-    var entry: *v.vs_event_ShakeOscillator = @ptrCast(&base.unk1A4.displacement);
-
-    while (i < 2) : ({
-        entry = @ptrFromInt(@intFromPtr(entry) +% @sizeOf(v.vs_event_ShakeOscillator));
-        i +%= 1;
-    }) {
+    // The original oscillator walk starts at the first displacement, two bytes into the record.
+    const oscillators: *[2]v.vs_event_ShakeOscillator = @ptrCast(&base.unk1A4.displacement);
+    for (oscillators) |*entry| {
         if (c.func_800BE01C(psx.cptr(c.vs_event_ShakeOscillator, entry)) != 0) {
             const unkA: c_int = entry.axisMask;
             const x: c_int = @as(c_int, entry.displacement) *% (((unkA >> 2) & 3) -% 1);

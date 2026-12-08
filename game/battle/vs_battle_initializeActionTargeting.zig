@@ -1,5 +1,6 @@
 //! Battle action setup: the action's display routine, or the party layout for action 0 (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const common = @import("common");
+const actionDefinition = @import("action_definition.zig");
 const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -58,9 +59,7 @@ pub fn vs_battle_initializeActionTargeting(action: c_int) callconv(.c) void {
         return;
     }
 
-    // The action header is the first byte-aligned flags byte of vs_main_actions[action] (no bounds check, as the C).
-    const header = psx.byteAt(v.actionHeaderView, psx.at(v.g.actions(), action), 0);
-    const category: u8 = header.flags >> 4;
+    const category: u8 = actionDefinition.targeting(psx.at(v.g.actions(), action)).flags.category;
     if (v.g.D_800E8184()[category] != 0) {
         if (v.g.D_800E8194()[category] != 0) {
             if (v.g.vs_battle_categoryTargetsBodyParts()[category] == 0) {

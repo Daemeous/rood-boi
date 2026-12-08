@@ -1,4 +1,6 @@
 //! Tracking camera motion: orbits the camera around the battle centre and eases its facing toward the player (pc/src/game/BATTLE/BATTLE.PRG/7EE98.c).
+const nextRandom15 = @import("common").nextRandom15;
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const orbit = @import("arena_orbit.zig");
 const v = @import("views_7EE98");
@@ -17,7 +19,7 @@ pub fn vs_battle_aiUpdateBossOrbitTracking(state: ?*v.vs_battle_aiState) callcon
     const drift = v.g.D_800F591C();
 
     if (motion.started == 0) {
-        var initialAngle: c_int = c.ratan2(0x7C0 -% @as(c_int, st.position.v.vx), 0x7C0 -% @as(c_int, st.position.v.vz)) & 0xFFF;
+        var initialAngle: c_int = fixed_angle.atan2Angle(0x7C0 -% @as(c_int, st.position.v.vx), 0x7C0 -% @as(c_int, st.position.v.vz)) & 0xFFF;
         initialAngle = -%initialAngle;
         initialAngle +%= 0xC00;
         motion.heading = psx.conv(u16, initialAngle & 0xFFF);
@@ -52,18 +54,18 @@ pub fn vs_battle_aiUpdateBossOrbitTracking(state: ?*v.vs_battle_aiState) callcon
     const centerZ: c_int = 0x7C0000;
 
     const player: *align(1) v.trackingMotionActor = @ptrCast(v.g.vs_actors_actorRecords()[0].?);
-    const playerAngle = c.ratan2(0x7C0 -% @as(c_int, player.x), 0x7C0 -% @as(c_int, player.z));
-    const currentAngle = c.ratan2(0x7C0 -% @as(c_int, st.position.v.vx), 0x7C0 -% @as(c_int, st.position.v.vz));
+    const playerAngle = fixed_angle.atan2Angle(0x7C0 -% @as(c_int, player.x), 0x7C0 -% @as(c_int, player.z));
+    const currentAngle = fixed_angle.atan2Angle(0x7C0 -% @as(c_int, st.position.v.vx), 0x7C0 -% @as(c_int, st.position.v.vz));
 
     const hit = c.func_800E78F4(@ptrCast(st)) != 0 and c.vs_battle_aiIsEngagementReady(@ptrCast(st)) != 0;
     const tracking = hit;
     const heading: c_int = if (hit) playerAngle else playerAngle +% 0x800;
 
     const sign: c_int = if (rate.* >= 0) 1 else -1;
-    const cosCurrent = c.rcos(-%currentAngle +% 0xC00);
-    const sinTarget = c.rsin(-%heading +% 0xC00);
-    const sinCurrent = c.rsin(-%currentAngle +% 0xC00);
-    const cosTarget = c.rcos(-%heading +% 0xC00);
+    const cosCurrent = fixed_angle.cosineQ12(-%currentAngle +% 0xC00);
+    const sinTarget = fixed_angle.sineQ12(-%heading +% 0xC00);
+    const sinCurrent = fixed_angle.sineQ12(-%currentAngle +% 0xC00);
+    const cosTarget = fixed_angle.cosineQ12(-%heading +% 0xC00);
     const aligned = ((cosCurrent *% sinTarget -% sinCurrent *% cosTarget) *% sign) >= 0;
 
     var delta: c_int = undefined;
@@ -76,7 +78,7 @@ pub fn vs_battle_aiUpdateBossOrbitTracking(state: ?*v.vs_battle_aiState) callcon
     } else {
         delta = @divTrunc(rate.*, 4) +% (sign << 16);
     }
-    if (tracking or c.rcos(currentAngle -% heading) < c.rcos(222)) {
+    if (tracking or fixed_angle.cosineQ12(currentAngle -% heading) < fixed_angle.cosineQ12(222)) {
         if (!aligned) delta = -%delta;
     }
     rate.* +%= delta;
@@ -92,7 +94,7 @@ pub fn vs_battle_aiUpdateBossOrbitTracking(state: ?*v.vs_battle_aiState) callcon
         if ((motion.healthPhase == 0 and ratio < 0xC000) or (motion.healthPhase == 1 and ratio < 0x4000)) {
             motion.healthPhase +%= 1;
             trigger = true;
-        } else if (abs32(rate.*) < 0x40000 and tracking and drift.* < 30 and (c.rand() & 511) == 0) {
+        } else if (abs32(rate.*) < 0x40000 and tracking and drift.* < 30 and (nextRandom15() & 511) == 0) {
             trigger = true;
         }
         if (trigger) motion.requested = 1;
@@ -101,9 +103,9 @@ pub fn vs_battle_aiUpdateBossOrbitTracking(state: ?*v.vs_battle_aiState) callcon
     motion.heading = psx.conv(u16, @as(c_int, motion.heading) +% (rate.* >> 16));
     const facing: c_int = @as(c_int, motion.heading);
     st.movementTargetId = 0;
-    const trigCos = c.rcos(facing);
+    const trigCos = fixed_angle.cosineQ12(facing);
     st.moveX = centerX +% radius *% trigCos;
-    const trigSin = c.rsin(facing);
+    const trigSin = fixed_angle.sineQ12(facing);
     st.moveZ = centerZ +% radius *% trigSin;
 
     var denominator: c_int = undefined;

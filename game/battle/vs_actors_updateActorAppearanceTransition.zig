@@ -1,5 +1,6 @@
 //! Battle object colour fade and CLUT animation, with its weapon models'
 //! (pc/src/game/BATTLE/BATTLE.PRG/40564.c).
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const v = @import("views_40564");
 const c = @import("c_40564");
@@ -44,7 +45,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
     const temp_v1: c_uint = psx.bitsAt(c_uint, &a._bits_unk8_0, 0).*;
     if (((temp_v1 >> 8) & 0xF) < 6) {
         if ((temp_v1 & 0x70000) != 0) {
-            var_v0 = c.rsin(0x200) *% @as(c_int, stats.slideRadius);
+            var_v0 = fixed_angle.sineQ12(0x200) *% @as(c_int, stats.slideRadius);
             var_a1 = var_v0;
             if (var_v0 < 0) var_a1 = var_v0 +% 0xFFF;
             c.vs_field_sampleActorCollisionPerimeter(a, var_a1 >> 12);

@@ -1,5 +1,6 @@
 //! Turns an actor toward a target point and starts its pose animation
 //! (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_30DB0");
@@ -23,7 +24,7 @@ pub fn func_8009E2E0(slot: c_int, target: ?*v.SVECTOR, phase: c_int) callconv(.c
             var angle: c_int = if (dx == 0 and dz == 0)
                 @as(c_int, actor.unk0.facing)
             else
-                (0xC00 -% c.ratan2(dz, dx)) & 0xFFF;
+                (0xC00 -% fixed_angle.atan2Angle(dz, dx)) & 0xFFF;
 
             angle -%= @as(c_int, actor.unk0.facing);
 

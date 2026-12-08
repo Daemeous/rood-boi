@@ -20,14 +20,14 @@ extern void pc_hw_set_precise(const float*);
 extern void pc_hw_set_depth(const int*);
 extern void pc_hw_set_packet(const void*);
 extern void pc_hw_set_flipped_uv(const int*, const int*);
-extern void pc_hw_set_bounds(int, int, int, int, unsigned, unsigned, unsigned, const int*, const int*);
+extern void pc_hw_set_bounds(int, int, int, int, unsigned, unsigned, unsigned, const int*, const int*, uint64_t);
 extern void pc_hw_set_attr(const pc_hw_attr*, int, int);
 extern void pc_hw_set_sphere(const pc_hw_sphere_seg*);
 extern int pc_sphere_segment(int, pc_hw_sphere_seg*);
 extern void pc_hw_set_widescreen(int);
 extern void pc_hw_set_settings(const int*);
 extern int pc_present_fades_on(void) __attribute__((weak)); /* project_settings.cpp: interp_ui_fades under the master */
-extern void pc_hw_set_exact(const float*, int);
+extern void pc_hw_set_exact(const float*, int, uint64_t);
 extern void pc_hw_clear_exact(void);
 extern void pc_hw_ui_motion(const pc_ui_motion*);
 extern void pc_hw_dialogue_end(int, int, int);
@@ -57,7 +57,7 @@ extern void pc_emissive_note_instance(uint32_t, const void*, int, int, unsigned,
 extern void pc_emissive_mesh_gone(uint32_t);
 extern void pc_emissive_room_mesh(uint32_t, unsigned, unsigned, unsigned);
 extern void pc_emissive_frame_room(int valid, int zone, int room);
-extern void pc_hw_fill(int, int, int, int, int, int, int, const uint16_t*);
+extern void pc_hw_fill(int, int, int, int, int, int, int, const uint16_t*, uint64_t);
 extern void pc_hw_upload(int, int, int, int, const uint16_t*);
 extern void pc_hw_copy(int, int, int, int, int, int, int, int);
 extern void pc_hw_upload_mode(int);
@@ -74,6 +74,7 @@ extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws 
 enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_WIDESCREEN, C_UPLOAD_MODE, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
 
 enum { C_UI_MOTION = C_FRAME_UI + 1, C_DIALOGUE_END, C_PHOTO_EFFECT, C_PHOTO_EFFECT_END };
+enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1 };
 
 struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
 int pc_hwc_pending;
@@ -149,7 +150,14 @@ static unsigned char* record(int type, int size)
     return record_raw(type, size);
 }
 
-/* The frame being drawn holds the modern menu's model view (ui/ashley_bridge.c): the renderer tags its recording with it. */
+/* The game submits 2D in painter order. Keep the sequence across frames
+ * because the display may still hold glyphs from a preceding frame. */
+uint64_t pc_hwc_next_2d_order(void)
+{
+    static uint64_t order;
+    return ++order;
+}
+
 void pc_hwc_ui(const pc_ui_record* ui, int count)
 {
     const int limit = ((int)sizeof current->buffer - 1 - (int)sizeof count) / (int)sizeof *ui;
@@ -231,6 +239,12 @@ void pc_hwc_dialogue_end(int id, int draw_x, int draw_y)
     if (inline_now())
         pc_hwc_flush();
 }
+typedef struct {
+    uint64_t order;
+    float xy[6];
+    int cover;
+} exact_record;
+
 /* A 2D triangle the port builds at unrounded positions (ui_bubbles): the exact positions and the coverage flag, the triangle, then the positions
  * cleared, as records (the decision of the triangle is the producer's). */
 void pc_hwc_shape_triangle(const float* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window,
@@ -240,11 +254,8 @@ void pc_hwc_shape_triangle(const float* xy, const int* uv, const int* rgb, unsig
     for (int i = 0; i < 6; i++)
         ixy[i] = (int)floorf(xy[i] + 0.5f);
     pc_hwc_set_packet(NULL);
-    struct {
-        float xy[6];
-        int cover;
-    } e;
-    memcpy(e.xy, xy, sizeof e.xy), e.cover = cover;
+    exact_record e = { .order = pc_hwc_next_2d_order(), .cover = cover };
+    memcpy(e.xy, xy, sizeof e.xy);
     memcpy(record(C_SET_EXACT, sizeof e), &e, sizeof e);
     pc_hwc_triangle(ixy, uv, rgb, code, tpage, clut, window, clip, mask_set, 0);
     record(C_CLEAR_EXACT, 0);
@@ -280,13 +291,17 @@ void pc_hwc_set_flipped_uv(const int* xy6, const int* uv6)
     if (inline_now())
         pc_hwc_flush();
 }
-void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv4, const int* clip4)
+typedef struct {
+    uint64_t order;
+    int x0, y0, x1, y1;
+    unsigned code, tpage, clut;
+    int has_uv, uv[4], clip[4];
+} bounds_record;
+
+void pc_hwc_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv4, const int* clip4, uint64_t order)
 {
-    struct {
-        int x0, y0, x1, y1;
-        unsigned code, tpage, clut;
-        int has_uv, uv[4], clip[4];
-    } b = { x0, y0, x1, y1, code, tpage, clut, uv4 != NULL, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
+    bounds_record b = { .order = order, .x0 = x0, .y0 = y0, .x1 = x1, .y1 = y1,
+        .code = code, .tpage = tpage, .clut = clut, .has_uv = uv4 != NULL };
     if (uv4)
         memcpy(b.uv, uv4, sizeof b.uv);
     memcpy(b.clip, clip4, sizeof b.clip);
@@ -319,6 +334,13 @@ void pc_hwc_begin_ot(void)
 void pc_hwc_end_ot(void)
 {
     record(C_END_OT, 0);
+}
+void pc_hwc_frame_background(pc_view_background background, const int area[4])
+{
+    int v[5] = { background, area[0], area[1], area[2], area[3] };
+    memcpy(record(C_FRAME_BACKGROUND, sizeof v), v, sizeof v);
+    if (inline_now())
+        pc_hwc_flush();
 }
 void pc_hwc_native_marker(unsigned list, int draw_x, int draw_y, const int* clip4, unsigned window, int mask_set)
 {
@@ -740,6 +762,7 @@ static void vram_take(vram_pixels* p, int x, int y, int w, int h, const uint16_t
 static const uint16_t* vram_pixels_of(const batch* b, const vram_pixels* p) { return p->block ? p->block : p->offset == (size_t)-1 ? NULL : b->pool + p->offset; }
 typedef struct {
     vram_pixels p;
+    uint64_t order;
     int x, y, w, h, r, g, b;
 } vram_fill_record;
 typedef struct {
@@ -753,7 +776,8 @@ static void vram_fill_event(int x, int y, int w, int h, int r, int g, int b, int
 {
     if (!(pc_hw_active || pc_hw_store) || w <= 0 || h <= 0)
         return;
-    vram_fill_record q = { { 0, NULL }, x, y, w, h, r, g, b };
+    vram_fill_record q = { .order = pc_hwc_next_2d_order(), .x = x, .y = y,
+        .w = w, .h = h, .r = r, .g = g, .b = b };
     unsigned char* slot = vram_reserve(C_VRAM_FILL, sizeof q, (size_t)w * (size_t)h);
     vram_take(&q.p, x, y, w, h, NULL, colour);
     memcpy(slot, &q, sizeof q);
@@ -834,13 +858,9 @@ static void apply_batch(batch* b)
             break;
         }
         case C_SET_BOUNDS: {
-            struct {
-                int x0, y0, x1, y1;
-                unsigned code, tpage, clut;
-                int has_uv, uv[4], clip[4];
-            } b;
+            bounds_record b;
             memcpy(&b, r, sizeof b);
-            pc_hw_set_bounds(b.x0, b.y0, b.x1, b.y1, b.code, b.tpage, b.clut, b.has_uv ? b.uv : NULL, b.clip);
+            pc_hw_set_bounds(b.x0, b.y0, b.x1, b.y1, b.code, b.tpage, b.clut, b.has_uv ? b.uv : NULL, b.clip, b.order);
             at += 1 + (int)sizeof b;
             break;
         }
@@ -892,12 +912,9 @@ static void apply_batch(batch* b)
             break;
         }
         case C_SET_EXACT: {
-            struct {
-                float xy[6];
-                int cover;
-            } e;
+            exact_record e;
             memcpy(&e, r, sizeof e);
-            pc_hw_set_exact(e.xy, e.cover);
+            pc_hw_set_exact(e.xy, e.cover, e.order);
             at += 1 + (int)sizeof e;
             break;
         }
@@ -1094,10 +1111,18 @@ static void apply_batch(batch* b)
             at += 1 + (int)sizeof mode;
             break;
         }
+        case C_FRAME_BACKGROUND: {
+            int v[5];
+            memcpy(v, r, sizeof v);
+            if (v[0] == PC_VIEW_BACKGROUND_SKY)
+                pc_hw_fill(v[1], v[2], v[3], v[4], 0, 0, 0, NULL, 0); /* order 0: the background clear precedes every 2D record */
+            at += 1 + (int)sizeof v;
+            break;
+        }
         case C_VRAM_FILL: {
             vram_fill_record q;
             memcpy(&q, r, sizeof q);
-            pc_hw_fill(q.x, q.y, q.w, q.h, q.r, q.g, q.b, vram_pixels_of(b, &q.p));
+            pc_hw_fill(q.x, q.y, q.w, q.h, q.r, q.g, q.b, vram_pixels_of(b, &q.p), q.order);
             free(q.p.block);
             at += 1 + (int)sizeof q;
             break;

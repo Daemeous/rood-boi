@@ -1,4 +1,5 @@
 //! Finds the nearest entry above `arg2` in the active table, for entries matching `arg0`/`arg1`, less 128 (pc/src/game/BATTLE/BATTLE.PRG/44F14.c).
+const objectInfo = @import("gimmick_object_info.zig").objectInfo;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_44F14");
@@ -14,7 +15,7 @@ pub fn vs_field_gimmickSupportHeightBelow(arg0: c_int, arg1: c_int, arg2: c_int)
         const temp_v1 = table[i] orelse continue;
 
         if (psx.getBits(temp_v1, "unk8_0") != 0) continue;
-        if (psx.getBits(&temp_v1.unk6C[8], "unk0_3") != 0) continue;
+        if (objectInfo(temp_v1).flags.isFalling) continue;
         if (@as(c_int, temp_v1.unk5C) != arg0) continue;
         if (@as(c_int, temp_v1.unk5E) != arg1) continue;
 

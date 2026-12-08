@@ -386,7 +386,13 @@ typedef struct __attribute__((may_alias)) {
     u_char fadeBlue;
     u_char fadeGreen;
     u_char fadeRed;
-    u_char beforeCompanionColor[VS_ACTOR_GAP(unk6F2, unk6F8)];
+    u_char beforeCompanionOffset[VS_ACTOR_GAP(unk6F2, unk6F4)];
+    struct {
+        signed char offsetX;
+        signed char offsetY;
+        signed char offsetZ;
+        u_char depthBias;
+    } companionOffset;
     D_800F4538_unk58_2 companionColor;
     u_char beforePaletteFade[VS_ACTOR_GAP(unk6F8, unk1802)];
     u_char paletteFadeState[2];
@@ -419,6 +425,7 @@ VS_ACTOR_CHECK(platformOffsetZ, unk6EF);
 VS_ACTOR_CHECK(fadeBlue, unk6F0);
 VS_ACTOR_CHECK(fadeGreen, unk6F1);
 VS_ACTOR_CHECK(fadeRed, unk6F2);
+VS_ACTOR_CHECK(companionOffset, unk6F4);
 VS_ACTOR_CHECK(companionColor, unk6F8);
 VS_ACTOR_CHECK(paletteFadeState, unk1802);
 VS_ACTOR_CHECK(scale, unk183C);

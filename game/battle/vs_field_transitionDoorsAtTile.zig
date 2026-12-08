@@ -1,4 +1,5 @@
 //! Collects the room's door sections that match a door key (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const nextRandom15 = @import("common").nextRandom15;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_146C");
@@ -14,7 +15,7 @@ pub fn vs_field_transitionDoorsAtTile(arg0: c_int, arg1: c_int, arg2: c_int) cal
     out.count = 0;
     const temp_s1: c_int = psx.conv(c_int, room.header.doorSectionLen / 12);
 
-    v.g.vs_main_stateFlags().unkAC[7] = psx.conv(u8, c.rand());
+    v.g.vs_main_stateFlags().unkAC[7] = psx.conv(u8, nextRandom15());
 
     var i: c_int = 0;
     while (i < temp_s1) : (i +%= 1) {

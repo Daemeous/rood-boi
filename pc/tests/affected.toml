@@ -85,6 +85,7 @@ paths = [
     "pc/third_party/SDL3/*", "pc/third_party/psycross/*", "pc/third_party/psycross-audio/*",
     # the runtime: guest memory, the boot path, the SDK shims, the disc, the window, save states
     "pc/src/boot_runtime.c", "pc/src/boot_sdk.c", "pc/src/boot_window.c", "pc/src/boot_*.inc",
+    "pc/src/fixed_angle.*", "pc/src/game_random.h",
     "pc/src/snapshot.*", "pc/src/memory.*", "pc/src/overlay_module*", "pc/src/psx_*", "pc/src/platform.h",
     "pc/src/win_compat.h", "pc/src/pc_paths.h", "pc/src/xa_audio.c",
     "pc/src/cd_drive.c", # deleted 2026-12-05: a change since an older base still names it
@@ -140,7 +141,7 @@ paths = ["pc/src/cutscene*", "pc/src/story_boot.c", "pc/assets/cutscenes/*", "pc
 [[long]]
 # 126 s: the data menu five times, then a walk
 suites = ["input:data-menu-five-times-then-walk"]
-paths = ["pc/src/memory_card.c", "pc/src/game/MENU/*"]
+paths = ["pc/src/memory_card.*", "pc/src/game/MENU/*"]
 
 [[long]]
 # The PS1 input census reruns the Linux build body.
@@ -210,12 +211,13 @@ suites = ["snapshot_equivalence", "snapshot_resume_smoke", "engine_saved_state_t
 # ---- the renderer every frame goes through (both renderers; GL's own files
 # also run on GL in the quick lane: [quick] gl_paths) ----
 [[rule]]
-paths = ["pc/src/gpu_hw.c", "pc/src/render.*", "pc/src/render_gl.h", "pc/src/gl_api.h", "pc/src/gl_present.c",
+paths = ["pc/src/gpu_hw.c", "pc/src/blend_style.h", "pc/src/render.*", "pc/src/render_gl.h", "pc/src/gl_api.h", "pc/src/gl_present.c",
          "pc/src/post_gl.inc", "pc/src/scene_submit.inc", "pc/src/room_native.c", "pc/src/room_render.c",
          "pc/src/room_geometry.c", "pc/src/room_callbacks.inc", "pc/src/room_editor.h",
          "pc/src/vk_core.*", "pc/src/vk_hw.*", "pc/src/vk_hooks.h", "pc/src/vk_present.c", "pc/src/vk_render.inc",
          "pc/src/vk_overlay.cpp", "pc/src/materials.*", "pc/src/render_state.*", "pc/shaders/vulkan/vram_from_target.comp",
-         "pc/shaders/vulkan/hw*", "pc/shaders/vulkan/native*", "pc/shaders/vulkan/vram.glsl",
+         "pc/shaders/vulkan/hw*", "pc/shaders/vulkan/native*", "pc/shaders/vulkan/blend_style.glsl",
+         "pc/shaders/vulkan/vram.glsl",
          "pc/shaders/vulkan/upload.*", "pc/shaders/vulkan/present_vram.frag", "pc/shaders/vulkan/fullscreen.vert",
          "pc/shaders/vulkan/scaled.frag", "pc/shaders/vulkan/downsample.*", "pc/shaders/vulkan/brightness.*",
          "pc/src/tex_provider.*", "pc/src/hw_calls.c", "pc/third_party/glslang/*"]
@@ -274,7 +276,7 @@ suites = ["editor_*", "tunables_smoke", "room_browser_smoke", "photo_mode_smoke"
 
 # ---- settings (settings.cfg, the Option and System pages' storage) ----
 [[rule]]
-paths = ["pc/src/project_settings.cpp"]
+paths = ["pc/src/project_settings.cpp", "pc/src/blend_style.h"]
 suites = ["system_settings_smoke", "ui_system_smoke", "options_*", "window_mode_smoke", "tunables_smoke", "vsync_row_smoke",
           "camera_options_smoke", "analog_move_smoke", "skip_intro_smoke", "rpc_smoke"]
 
@@ -689,7 +691,7 @@ suites = ["fast_travel_*", "ctest"]
 
 # ---- saves, weapons, movies ----
 [[rule]]
-paths = ["pc/src/memory_card.c", "pc/src/save_store.*", "pc/tests/save_store_test.c", "pc/tests/save_native_smoke.py"]
+paths = ["pc/src/memory_card.*", "pc/src/save_store.*", "pc/tests/save_store_test.c", "pc/tests/save_native_smoke.py"]
 suites = ["save_native_smoke", "save_menu_smoke", "ui_data_smoke", "ui_container_smoke", "replace_file_test", "fast_travel_smoke",
           "weapon_slots_smoke", "snapshot_equivalence", "input:data-menu*", "ctest"]
 

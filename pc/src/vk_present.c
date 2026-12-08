@@ -1200,6 +1200,8 @@ void pc_vk_present(int x, int y, int w, int h)
             memcpy(light_slice.data, present_lights, (size_t)present_light_count * sizeof(pc_light_gpu));
             VkImageView haze_view = vk_hw.dummy_color.view;
             present_ubo* pu = ubo.data;
+            if (t->color.format == VK_FORMAT_R16G16B16A16_SFLOAT)
+                pu->i0[3] |= 64; /* PS1 blend highlights may exceed display white */
             if (gi && pc_vk_haze_bind && pc_vk_haze_bind(&haze_view, pu->haze_grid, pu->haze_range))
                 pu->f1[1] = 0; /* no per-pixel haze */
             /* gi_on 128: a GI result is bound; 64: add the probe field per pixel; 256: the bound result's

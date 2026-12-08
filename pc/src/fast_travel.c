@@ -23,7 +23,7 @@ extern short vs_event_roomChangeState; /* a script room change is pending */
 extern char vs_main_locationZoneMapIds[1024]; /* 512 x (zone, room) */
 void vs_field_beginBattleActionMenu(int arg0, int arg1);
 u_int vs_actors_actorStateFlags(int actorId); /* (as room_warp.c declares it) */
-int VSync(int mode);
+int vs_main_frameCount(void);
 int pc_window_travel_held(void);        /* boot_window.c: the Travel binding is held (focused) */
 unsigned pc_window_travel_shared(void); /* boot_window.c: PS1 buttons on the same key or pad element */
 
@@ -44,7 +44,7 @@ float pc_fast_travel_prompt_stroke HOST;
  * qol_fast_travel_prompt_hold vsyncs (8). */
 #define PRESS_VSYNCS 240
 static int held_before HOST;
-static int rpc_press HOST; /* RPC fast_travel {press}: VSync(-1) + 1 when asked */
+static int rpc_press HOST; /* RPC fast_travel {press}: vs_main_frameCount() + 1 when asked */
 static unsigned presses HOST, opened HOST, ignored HOST;
 static int prompt_ok HOST, prompt_vsync HOST;
 static struct {
@@ -81,7 +81,7 @@ static vs_battle_actor2* ashley(void)
     if (!room_live || vs_battle_roomData.unk0 != 1 || vs_battle_roomData.collisionMapSection == NULL
         || vs_battle_characterState == NULL || vs_battle_actors[0] == NULL)
         return NULL;
-    return vs_battle_characterState->unk3C;
+    return vs_battle_actorStats(vs_battle_characterState);
 }
 
 static void fill(pc_ft_state* s)
@@ -193,7 +193,7 @@ static void arrival(void)
     pc_ft_log_arrival(&last);
 }
 
-void pc_fast_travel_press(void) { rpc_press = VSync(-1) + 1; }
+void pc_fast_travel_press(void) { rpc_press = vs_main_frameCount() + 1; }
 
 /* room_warp.c's field poll (vs_battle_exec case 1): the arrival check, the
  * prompt's state, the Travel button. 1: the field loop breaks out (as after a
@@ -204,7 +204,7 @@ int pc_fast_travel_poll(void)
     pc_ft_settings c = settings();
     pc_ft_state s;
     const char* why;
-    int held = pc_window_travel_held(), now = VSync(-1);
+    int held = pc_window_travel_held(), now = vs_main_frameCount();
     int pressed = (held && !held_before) || (rpc_press && now - (rpc_press - 1) <= PRESS_VSYNCS);
     held_before = held;
     rpc_press = 0;
@@ -243,7 +243,7 @@ int pc_fast_travel_prompt(void)
     /* (the field still: no menu opened since the poll) */
     int hold = pc_qol_fast_travel_prompt_hold < 1 ? 1 : pc_qol_fast_travel_prompt_hold > 600 ? 600
                                                                                               : pc_qol_fast_travel_prompt_hold;
-    int offered = prompt_forced || (pc_qol_fast_travel_prompt && prompt_ok && VSync(-1) - prompt_vsync <= hold);
+    int offered = prompt_forced || (pc_qol_fast_travel_prompt && prompt_ok && vs_main_frameCount() - prompt_vsync <= hold);
     return offered && D_800F196C == 1 && vs_battle_menuState.currentMenu == 0x3F;
 }
 

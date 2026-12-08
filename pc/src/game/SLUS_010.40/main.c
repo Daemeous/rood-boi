@@ -26,7 +26,7 @@ extern void pc_unimplemented(const char*) __attribute__((noreturn));
 #include <libsnd.h>
 #include <libspu.h>
 #include <libgpu.h>
-#include <rand.h>
+#include "pc/src/game_random.h"
 #include "pc/src/psx_types.h"
 #include "pc/src/gte_value.h"
 #ifdef ROOD_PC
@@ -115,7 +115,6 @@ typedef struct {
     int xaVolume;
 } vs_main_disk_t;
 
-void __main(void);
 static void _padSetActData(int arg0, int arg1, int arg2);
 static int _queuePass; /* queue passes run so far (the pass a slot is read at is counted from it) */
 
@@ -8408,10 +8407,6 @@ __attribute__((noinline)) static int _gametimeVSync(int vsync)
 }
 #endif
 
-int vs_main_frameCount(void) { return VSync(-1); }
-
-int vs_main_elapsedTicks(void) { return VSync(1); }
-
 int vs_main_gametimeUpdate(int vsync)
 {
 #ifdef ROOD_PC
@@ -8457,7 +8452,6 @@ int vs_main_gametimeUpdate(int vsync)
 
 static void _gpuSyncVoidCallback(void) { }
 
-static void _vSyncVoidCallback(void) { }
 
 static void _nop0(void) { }
 
@@ -8471,10 +8465,10 @@ static void _initRand(void)
 {
     int i;
 
-    srand(1);
+    vs_main_seedRandom(1);
 
     for (i = 0; i < (int)(sizeof randArr / sizeof randArr[0]); ++i) {
-        randArr[i] = rand();
+        randArr[i] = vs_main_nextRandom15();
     }
     randIndex = (sizeof randArr / sizeof randArr[0]) - 1;
 }
@@ -8494,7 +8488,7 @@ int vs_main_getRand(int max)
     randIndex = var_v0 >> 0xF;
 
     temp_s0 = 0x7FFF - randArr[randIndex];
-    randArr[randIndex] = rand();
+    randArr[randIndex] = vs_main_nextRandom15();
 
     var_a0 = temp_s0 * max;
 
@@ -8516,12 +8510,7 @@ int vs_main_getRandSmoothed(int arg0)
 
 static void _sysInit(void)
 {
-    SetVideoMode(MODE_NTSC);
     vs_main_setDisplayOn(0);
-    ResetCallback();
-    InitCARD(0);
-    StartCARD();
-    _bu_init();
     _padSetActData(0, 0, 0);
     _padSetActData(0, 1, 0);
     vs_main_padDisconnectAll();
@@ -8539,12 +8528,10 @@ static void _sysReinit(void)
     RECT rect1 __attribute__((unused)) = { .x = 819, .y = 819, .w = 819, .h = 0 };
     RECT rect2 = { .x = 0, .y = 0, .w = 1024, .h = 512 };
 
-    ResetCallback();
     pc_surface_clear(&rect2, 0, 0, 0);
     _displayLoadingScreen();
     SsUtReverbOn();
-    InitGeom();
-    VSyncCallback(_vSyncVoidCallback);
+    vs_gte_reset_projection();
     vs_main_initHeap((vs_main_HeapHeader*)ROOD_HEAP_BASE, VS_MAIN_HEAP_SIZE);
     _initCdQueue();
 #ifdef ROOD_PC
@@ -8617,7 +8604,6 @@ static void _runGame(void)
 
 void vs_main_exec(void)
 {
-    __main();
     _sysInit();
     _phase = _phaseTitle;
     /* Where _enterPhase lands: the frames of the program that was running are dropped, the next one starts from here. */
@@ -8669,7 +8655,7 @@ void vs_save_captureAshleySnapshot(void)
         }
         vs_main_actionsLearned[var_s1] = actionsLearned;
     }
-    temp_t0 = vs_battle_characterState->unk3C;
+    temp_t0 = vs_battle_actorStats(vs_battle_characterState);
     temp_t5 = &vs_state_ashleySnapshot;
     temp_t5->stats.currentHP = temp_t0->currentHP;
     temp_t5->stats.maxHP = temp_t0->maxHP;

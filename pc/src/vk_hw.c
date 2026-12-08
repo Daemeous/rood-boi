@@ -5,6 +5,7 @@
 #include "vk_hw.h"
 /* ROOD_VK_VALIDATE/ROOD_VK_CHECKS: every graphics bind is compared with the open pass's sample count (vk_core.c). */
 #define vkCmdBindPipeline(cmd, point, pipeline) (vk_check_bind((point), (pipeline), __builtin_return_address(0)), (vkCmdBindPipeline)((cmd), (point), (pipeline)))
+#include "blend_style.h"
 #include "emissive.h"
 #include "vk_hooks.h"
 #include "vk_shaders.h"
@@ -33,12 +34,21 @@ typedef struct {
 static VkDescriptorSetLayout draw_set, upload_set;
 static int vram_storage; /* the VRAM image is a storage image (pc_vk_hw_vram_from_target) */
 static VkPipelineLayout draw_layout, upload_layout;
-static VkPipeline opaque_pipeline, blend_pipelines[4], cover_pipeline, upload_pipeline, upload_picture_pipeline;
+typedef struct {
+    VkPipeline opaque, blend[5], cover, text_solid, text_add, text_sub, upload, upload_picture;
+} packet_pipelines;
+static packet_pipelines packet_sets[2];
+static packet_pipelines* packet = &packet_sets[0];
+static int hdr_target;
+VkFormat vk_hw_color_format(void)
+{
+    return hdr_target ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_TARGET_FORMAT;
+}
+static vk_image blend_background, ms_blend_background;
 static vk_image picture_image; /* a state file's picture (pc_vk_hw_upload_picture): RGBA8 1024 x 512, made on first use */
 /* Text from distance texels (gpu_hw.c BLEND_TEXT): its solid pixels' G-buffer
  * and depth (colour untouched), its colour added / subtracted by coverage
- * ("over": cover_pipeline). */
-static VkPipeline text_solid_pipeline, text_add_pipeline, text_sub_pipeline;
+ * ("over": packet->cover). */
 static int text_colour_only; /* text drawn for a read (pc_vk_hw_text_colour_only): colour only, the G-buffer and depth untouched */
 void pc_vk_hw_text_colour_only(int on) { text_colour_only = on; }
 static vk_attachments ui_attachments;
@@ -46,7 +56,7 @@ static vk_attachments live_attachments, replay_attachments, object_attachments, 
 /* MSAA: the twins' attachments, the packet pipelines at their sample count
  * ([1]: 2D, every sample at the pixel centre), and load/resolve. */
 static vk_attachments ms_attachments, ms_object_attachments;
-static VkPipeline ms_opaque[2], ms_blend[2][4], ms_cover; /* ms_cover: BLEND_COVER, at the pixel centre */
+static VkPipeline ms_opaque[2], ms_blend[2][5], ms_cover; /* ms_cover: BLEND_COVER, at the pixel centre */
 static VkPipeline ms_text_solid, ms_text_add, ms_text_sub; /* BLEND_TEXT, at the pixel centre */
 /* The text overlay (pc_vk_hw_text_overlay): into the window image ([0]) or
  * the brightness input ([1]), over / added / subtracted by coverage. */
@@ -61,7 +71,7 @@ typedef struct {
 static VkDescriptorSetLayout ms_set;
 static VkPipelineLayout ms_layout;
 static VkPipeline ms_load_pipeline, ms_depth_pipeline, ms_resolve_pipeline, ms_sync_pipeline;
-static int ms_pipeline_samples;
+static int ms_pipeline_samples, ms_pipeline_hdr;
 
 typedef struct {
     float occlusion_rect[4];
@@ -70,6 +80,8 @@ typedef struct {
     float text_factor; /* text's translucent pass: the PS1 mode's alpha factor */
     int emissive; /* emissive texels: the slot map (binding 3) is read */
     int materials; /* material response (material.glsl) */
+    int composite_mode; /* 0: fixed function, 1..4: shader blend */
+    float half_alpha, sub_strength;
 } draw_push;
 typedef struct {
     int rect[4];
@@ -95,7 +107,7 @@ static int make_target(vk_target* t)
                             | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     VkImageUsageFlags depth = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
                             | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    return vk_image_create(&t->color, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT, color)
+    return vk_image_create(&t->color, vk_hw.width, vk_hw.height, vk_hw_color_format(), color)
         && vk_image_create(&t->normal, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT, color)
         && vk_image_create(&t->albedo, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT, color)
         && vk_image_create(&t->shade, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT, color)
@@ -119,9 +131,9 @@ static int make_targets(int scale)
     VkImageUsageFlags depth = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
                             | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     if (!make_target(&vk_hw.live) || !make_target(&vk_hw.replay)
-        || !vk_image_create(&vk_hw.copy, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT,
+        || !vk_image_create(&vk_hw.copy, vk_hw.width, vk_hw.height, vk_hw_color_format(),
             VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT)
-        || !vk_image_create(&vk_hw.scratch, vk_hw.width, vk_hw.height, VK_TARGET_FORMAT,
+        || !vk_image_create(&vk_hw.scratch, vk_hw.width, vk_hw.height, vk_hw_color_format(),
             VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)
         || !vk_image_create(&vk_hw.room_depth, vk_hw.width, vk_hw.height, vk.depth_format, depth)
         || !vk_image_create(&vk_hw.before, vk_hw.width, vk_hw.height, vk.depth_format, depth)
@@ -216,7 +228,7 @@ static VkPipeline target_pipeline_ms(VkShaderModule vs, VkShaderModule fs, VkPip
     const VkVertexInputBindingDescription* binding, const VkVertexInputAttributeDescription* attributes, int count,
     VkPrimitiveTopology topology, int blend, unsigned masks, int samples, int centre)
 {
-    static const VkFormat formats[5] = { VK_TARGET_FORMAT, VK_TARGET_FORMAT, VK_TARGET_FORMAT, VK_TARGET_FORMAT,
+    const VkFormat formats[5] = { vk_hw_color_format(), VK_TARGET_FORMAT, VK_TARGET_FORMAT, VK_TARGET_FORMAT,
         VK_MATERIAL_FORMAT };
     vk_pipeline_desc d = { .vertex = vs,
         .fragment = fs,
@@ -253,6 +265,45 @@ static const VkVertexInputAttributeDescription attributes[8] = {
     { 6, 0, VK_FORMAT_R8G8B8A8_UINT, offsetof(hw_vertex, uv_min) },
     { 7, 0, VK_FORMAT_R16G16_SINT, offsetof(hw_vertex, ui) },
 };
+static int make_packet_pipelines(packet_pipelines* set)
+{
+    VkShaderModule vs = VK_SHADER(hw_vert),
+                   fs = VK_SHADER(hw_frag);
+    set->opaque = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
+        VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, -1, 0xfffff);
+    for (int m = 0; m < 5; m++)
+        set->blend[m] = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
+            VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, m == 4 ? -1 : m, 0x000f);
+    /* gpu_hw.c's BLEND_COVER (anti-aliased 2D shapes): "over" by coverage,
+     * colour only (the mask bit in alpha and the G-buffer kept). */
+    set->cover = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
+        VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 4, 0x0007);
+    set->text_solid = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
+        VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, -1, 0xffff0);
+    set->text_add = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
+        VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 5, 0x0007);
+    set->text_sub = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
+        VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 6, 0x0007);
+    VkShaderModule uvs = VK_SHADER(upload_vert),
+                   ufs = VK_SHADER(upload_frag);
+    set->upload = target_pipeline(uvs, ufs, upload_layout, NULL, NULL, 0, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
+        -1, 0x000f);
+    VkShaderModule pfs = VK_SHADER(upload_picture_frag);
+    set->upload_picture = target_pipeline(uvs, pfs, upload_layout, NULL, NULL, 0, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, -1, 0x000f);
+    vkDestroyShaderModule(vk.device, pfs, NULL);
+    vkDestroyShaderModule(vk.device, vs, NULL);
+    vkDestroyShaderModule(vk.device, fs, NULL);
+    vkDestroyShaderModule(vk.device, uvs, NULL);
+    vkDestroyShaderModule(vk.device, ufs, NULL);
+    if (!set->opaque || !set->upload || !set->upload_picture || !set->cover || !set->text_solid || !set->text_add
+        || !set->text_sub)
+        return 0;
+    for (int m = 0; m < 5; m++)
+        if (!set->blend[m])
+            return 0;
+    return 1;
+}
+
 int pc_vk_hw_init(int scale, size_t vertex_size)
 {
     if (vertex_size != sizeof(hw_vertex)) {
@@ -280,12 +331,11 @@ int pc_vk_hw_init(int scale, size_t vertex_size)
         || !vk_image_create(&vk_hw.dummy_color, 1, 1, VK_FORMAT_R16G16B16A16_SFLOAT,
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
         return 0;
-    /* Five bindings (the fifth, hw_frag.glsl's capture, was once left at 0: VK_DESCRIPTOR_TYPE_SAMPLER, so the
-     * layout and the push writes disagreed; AMD's descriptors differ in size and the draw read garbage). */
-    VkDescriptorType draw_types[5];
-    for (int i = 0; i < 5; i++)
+    /* hw_frag.glsl reads the capture and the blend background through separate bindings. */
+    VkDescriptorType draw_types[6];
+    for (int i = 0; i < 6; i++)
         draw_types[i] = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    draw_set = vk_push_layout(draw_types, 5);
+    draw_set = vk_push_layout(draw_types, 6);
     upload_set = vk_push_layout(draw_types, 1);
     VkPushConstantRange draw_range = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(draw_push) };
     VkPipelineLayoutCreateInfo layout = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
@@ -302,41 +352,7 @@ int pc_vk_hw_init(int scale, size_t vertex_size)
     if (!vk_check(vkCreatePipelineLayout(vk.device, &layout, NULL, &upload_layout), "vkCreatePipelineLayout"))
         return 0;
 
-    VkShaderModule vs = VK_SHADER(hw_vert),
-                   fs = VK_SHADER(hw_frag);
-    opaque_pipeline = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
-        VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, -1, 0xfffff);
-    for (int m = 0; m < 4; m++)
-        blend_pipelines[m] = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
-            VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, m, 0x000f);
-    /* gpu_hw.c's BLEND_COVER (anti-aliased 2D shapes): "over" by coverage,
-     * colour only (the mask bit in alpha and the G-buffer kept). */
-    cover_pipeline = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
-        VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 4, 0x0007);
-    text_solid_pipeline = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
-        VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, -1, 0xffff0);
-    text_add_pipeline = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
-        VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 5, 0x0007);
-    text_sub_pipeline = target_pipeline(vs, fs, draw_layout, &binding, attributes, 8,
-        VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, 6, 0x0007);
-    VkShaderModule uvs = VK_SHADER(upload_vert),
-                   ufs = VK_SHADER(upload_frag);
-    upload_pipeline = target_pipeline(uvs, ufs, upload_layout, NULL, NULL, 0, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
-        -1, 0x000f);
-    VkShaderModule pfs = VK_SHADER(upload_picture_frag);
-    upload_picture_pipeline = target_pipeline(uvs, pfs, upload_layout, NULL, NULL, 0, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, -1, 0x000f);
-    vkDestroyShaderModule(vk.device, pfs, NULL);
-    vkDestroyShaderModule(vk.device, vs, NULL);
-    vkDestroyShaderModule(vk.device, fs, NULL);
-    vkDestroyShaderModule(vk.device, uvs, NULL);
-    vkDestroyShaderModule(vk.device, ufs, NULL);
-    if (!opaque_pipeline || !upload_pipeline || !cover_pipeline || !text_solid_pipeline || !text_add_pipeline
-        || !text_sub_pipeline)
-        return 0;
-    for (int m = 0; m < 4; m++)
-        if (!blend_pipelines[m])
-            return 0;
-    return 1;
+    return make_packet_pipelines(packet);
 }
 
 void pc_vk_hw_idle(void) { vkDeviceWaitIdle(vk.device); }
@@ -347,6 +363,7 @@ static void destroy_targets(void)
     destroy_target(&vk_hw.ui);
     vk_image_destroy_later(&vk_hw.copy);
     vk_image_destroy_later(&vk_hw.scratch);
+    vk_image_destroy_later(&blend_background);
     vk_image_destroy_later(&vk_hw.room_depth);
     vk_image_destroy_later(&vk_hw.before);
     vk_image_destroy_later(&vk_hw.room_key);
@@ -587,6 +604,53 @@ void pc_vk_hw_upload_detail_tiles(const uint8_t* rgba, int rows)
     vk_barrier();
 }
 
+/* Copy from the current target between translucent primitives. Each
+ * fragment may cover a pixel already changed by the preceding primitive. */
+static void copy_image(const vk_image*, const vk_image*, int, int, int, int, int, int);
+static int clamp_rect(int*, int*, int*, int*);
+
+static const vk_image* blend_color(unsigned fbo)
+{
+    if (vk_hw_token_samples(fbo) > 1)
+        return &vk_hw.ms.color;
+    return fbo == VK_TOKEN_UI ? &vk_hw.ui.color : &target_of(fbo)->color;
+}
+
+int vk_hw_prepare_blend_background(unsigned fbo)
+{
+    int ms = vk_hw_token_samples(fbo) > 1;
+    vk_image* background = ms ? &ms_blend_background : &blend_background;
+    return background->view || vk_image_create_ms(background,
+        ms ? vk_hw.ms_width : vk_hw.width, ms ? vk_hw.ms_height : vk_hw.height, vk_hw_color_format(),
+        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        ms ? vk_hw.ms_samples : 1);
+}
+
+VkImageView vk_hw_blend_view(int ms, int composite)
+{
+    if (composite)
+        return ms ? ms_blend_background.view : blend_background.view;
+    return ms ? vk_hw.ms_room.view : vk_hw.dummy_color.view;
+}
+
+void vk_hw_copy_blend_background(unsigned fbo, const int* clip)
+{
+    int scale = vk_hw.scale;
+    int x0 = clip[0] * scale, y0 = clip[1] * scale;
+    int x1 = (clip[0] + clip[2]) * scale, y1 = (clip[1] + clip[3]) * scale;
+    if (vk_hw_token_samples(fbo) > 1) {
+        x1 = x1 < vk_hw.ms_width ? x1 : vk_hw.ms_width;
+        y1 = y1 < vk_hw.ms_height ? y1 : vk_hw.ms_height;
+    }
+    if (!clamp_rect(&x0, &y0, &x1, &y1))
+        return;
+    const vk_image* background = vk_hw_token_samples(fbo) > 1 ? &ms_blend_background : &blend_background;
+    vk_end_rendering();
+    copy_image(blend_color(fbo), background, x0, y0, x0, y0, x1 - x0, y1 - y0);
+    vk_barrier();
+    vk_begin_rendering(vk_hw_attachments(fbo));
+}
+
 /* ---- packet batches ---- */
 
 int pc_hw_emissive(unsigned* texture); /* gpu_hw.c: the slot map is current; shaders read it */
@@ -617,6 +681,13 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
     draw_push push = { .perspective = pc_hw_draw_perspective, .filtering = pc_hw_draw_filter, .occlusion = occlusion,
         .ui_scale = atlas ? pc_ui_upscale_draw_factor() : 0, .emissive = pc_hw_emissive(NULL),
         .materials = pc_material_active() };
+    int ms = fbo == VK_TOKEN_MS;
+    const pc_blend_settings settings = pc_blend_get();
+    int style = blend >= 0 && blend < 12 ? settings.style[blend >= 4 && blend < 8] : PC_BLEND_CLASSIC;
+    if ((style == PC_BLEND_LINEAR || style == PC_BLEND_MODERN) && !vk_hw_prepare_blend_background(fbo))
+        style = PC_BLEND_CLASSIC;
+    vk_descriptors_image(&d, 5, vk_hw_blend_view(ms, style == PC_BLEND_LINEAR || style == PC_BLEND_MODERN), vk.nearest);
+    vk_begin_rendering(a); /* initialising the blend snapshot may close the pass */
     if (occlusion) {
         int s = vk_hw.scale;
         push.occlusion_rect[0] = (float)(occlusion_rect[0] * s);
@@ -630,14 +701,14 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
     vkCmdSetDepthWriteEnable(cmd, VK_TRUE);
     /* Multisampled: 2D (any vertex without depth) takes every sample at the
      * pixel centre, exactly as single-sampled; 3D packets get coverage AA. */
-    int ms = fbo == VK_TOKEN_MS, centre = 0;
+    int centre = 0;
     if (ms)
         for (int i = 0; i < count && !centre; i++)
             centre = ((const hw_vertex*)vertices)[i].z <= 0.0f;
     if (blend >= 16) { /* BLEND_TEXT (+ the PS1 mode, 4: opaque): text from distance texels; + 8: 2D at an opacity */
         int mode = (blend - 16) & 7;
         if (!text_colour_only) { /* (the solid pass writes the G-buffer and depth; the passes after it only colour) */
-            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_text_solid : text_solid_pipeline);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_text_solid : packet->text_solid);
             vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, draw_layout);
             push.pass = 3;
             vkCmdPushConstants(cmd, draw_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push,
@@ -645,15 +716,15 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
             vkCmdDraw(cmd, (uint32_t)count, 1, 0, 0);
         }
         vkCmdSetDepthWriteEnable(cmd, VK_FALSE);
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_cover : cover_pipeline);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_cover : packet->cover);
         push.pass = 4;
         vkCmdPushConstants(cmd, draw_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push,
             &push);
         vkCmdDraw(cmd, (uint32_t)count, 1, 0, 0);
         if (mode < 4) {
-            VkPipeline p = mode == 0 ? (ms ? ms_cover : cover_pipeline)
-                         : mode == 2 ? (ms ? ms_text_sub : text_sub_pipeline)
-                                     : (ms ? ms_text_add : text_add_pipeline);
+            VkPipeline p = mode == 0 ? (ms ? ms_cover : packet->cover)
+                         : mode == 2 ? (ms ? ms_text_sub : packet->text_sub)
+                                     : (ms ? ms_text_add : packet->text_add);
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
             push.pass = 5;
             push.text_factor = mode == 0 ? 0.5f : mode == 3 ? 0.25f : 1.0f;
@@ -668,7 +739,7 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
          * only (depth 0, and far: drawn twice, gpu_hw.c pc_hw_triangle) */
         vkCmdSetDepthCompareOp(cmd, VK_COMPARE_OP_EQUAL);
         vkCmdSetDepthWriteEnable(cmd, VK_FALSE);
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_blend[centre][blend == 14 ? 1 : 2] : blend_pipelines[blend == 14 ? 1 : 2]);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_blend[centre][blend == 14 ? 1 : 2] : packet->blend[blend == 14 ? 1 : 2]);
         vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, draw_layout);
         push.pass = 2;
         vkCmdPushConstants(cmd, draw_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push,
@@ -677,7 +748,7 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
         return;
     }
     if (blend == 12) { /* BLEND_COVER (2D shapes): one blended pass, depth "UI" */
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_cover : cover_pipeline);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_cover : packet->cover);
         vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, draw_layout);
         push.pass = 2;
         vkCmdPushConstants(cmd, draw_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push,
@@ -685,22 +756,41 @@ void pc_vk_hw_draw_batch(unsigned fbo, const void* vertices, int count, int blen
         vkCmdDraw(cmd, (uint32_t)count, 1, 0, 0);
         return;
     }
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_opaque[centre] : opaque_pipeline);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_opaque[centre] : packet->opaque);
     vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, draw_layout);
-    push.pass = blend < 0 ? 0 : 1;
+    push.pass = blend < 0 || style == PC_BLEND_OPAQUE ? 0 : 1;
     vkCmdPushConstants(cmd, draw_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
     vkCmdDraw(cmd, (uint32_t)count, 1, 0, 0);
-    if (blend >= 0) {
+    if (blend >= 0 && style != PC_BLEND_OPAQUE) {
         /* Translucent texels keep the depth and the surface behind them;
          * 2D ones (blend + 4) replace the depth with "UI", except additive
          * ones (they only add light). */
         int additive = (blend & 3) == 1 || (blend & 3) == 3;
         vkCmdSetDepthWriteEnable(cmd, blend >= 4 && !additive ? VK_TRUE : VK_FALSE);
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_blend[centre][blend & 3] : blend_pipelines[blend & 3]);
+        int mode = style == PC_BLEND_ALPHA ? 0 : blend & 3;
+        int composite = style == PC_BLEND_LINEAR || style == PC_BLEND_MODERN;
+        int pipeline = composite ? 4 : mode;
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ms ? ms_blend[centre][pipeline] : packet->blend[pipeline]);
         push.pass = 2;
+        push.composite_mode = composite ? mode + 1 : 0;
+        push.half_alpha = style == PC_BLEND_MODERN ? settings.half_alpha : 0.5f;
+        push.sub_strength = style == PC_BLEND_MODERN ? settings.sub_strength : -1.0f;
         vkCmdPushConstants(cmd, draw_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push,
             &push);
-        vkCmdDraw(cmd, (uint32_t)count, 1, 0, 0);
+        if (composite) {
+            for (int first = 0; first < count; first += 3) {
+                const hw_vertex* tri = (const hw_vertex*)vertices + first;
+                int x0 = (int)floorf(fminf(tri[0].x, fminf(tri[1].x, tri[2].x)));
+                int y0 = (int)floorf(fminf(tri[0].y, fminf(tri[1].y, tri[2].y)));
+                int x1 = (int)ceilf(fmaxf(tri[0].x, fmaxf(tri[1].x, tri[2].x)));
+                int y1 = (int)ceilf(fmaxf(tri[0].y, fmaxf(tri[1].y, tri[2].y)));
+                int bounds[4] = { x0, y0, x1 - x0, y1 - y0 };
+                vk_hw_copy_blend_background(fbo, bounds);
+                vkCmdDraw(cmd, 3, 1, (uint32_t)first, 0);
+            }
+        } else {
+            vkCmdDraw(cmd, (uint32_t)count, 1, 0, 0);
+        }
     }
 }
 
@@ -835,7 +925,7 @@ void pc_vk_hw_upload_rect(int x, int y, int w, int h)
     vkCmdSetDepthTestEnable(cmd, VK_FALSE);
     vkCmdSetDepthWriteEnable(cmd, VK_FALSE);
     vkCmdSetDepthCompareOp(cmd, VK_COMPARE_OP_ALWAYS);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, upload_pipeline);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, packet->upload);
     vk_descriptors d = { 0 };
     vk_descriptors_image(&d, 0, vk_hw.vram.view, vk.nearest);
     vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, upload_layout);
@@ -852,7 +942,7 @@ void pc_vk_hw_upload_rect(int x, int y, int w, int h)
  * game's array lacks come back exactly (at a larger scale each texel covers scale x scale). The G-buffer is marked unlit as an upload does. */
 void pc_vk_hw_upload_picture(const uint8_t* rgba)
 {
-    if (!rgba || !upload_picture_pipeline)
+    if (!rgba || !packet->upload_picture)
         return;
     vk_end_rendering();
     if (!picture_image.image
@@ -881,7 +971,7 @@ void pc_vk_hw_upload_picture(const uint8_t* rgba)
     vkCmdSetDepthTestEnable(cmd, VK_FALSE);
     vkCmdSetDepthWriteEnable(cmd, VK_FALSE);
     vkCmdSetDepthCompareOp(cmd, VK_COMPARE_OP_ALWAYS);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, upload_picture_pipeline);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, packet->upload_picture);
     vk_descriptors d = { 0 };
     vk_descriptors_image(&d, 0, picture_image.view, vk.nearest);
     vk_descriptors_push(&d, VK_PIPELINE_BIND_POINT_GRAPHICS, upload_layout);
@@ -897,6 +987,17 @@ static void copy_image(const vk_image* from, const vk_image* to, int sx, int sy,
 {
     if (w <= 0 || h <= 0)
         return;
+    if (from->format != to->format) {
+        VkImageBlit blit = {
+            .srcSubresource = { from->aspect, 0, 0, 1 },
+            .srcOffsets = { { sx, sy, 0 }, { sx + w, sy + h, 1 } },
+            .dstSubresource = { to->aspect, 0, 0, 1 },
+            .dstOffsets = { { dx, dy, 0 }, { dx + w, dy + h, 1 } }
+        };
+        vkCmdBlitImage(vk_cmd(), from->image, VK_IMAGE_LAYOUT_GENERAL, to->image, VK_IMAGE_LAYOUT_GENERAL,
+            1, &blit, VK_FILTER_NEAREST);
+        return;
+    }
     VkImageCopy region = { .srcSubresource = { from->aspect, 0, 0, 1 },
         .srcOffset = { sx, sy, 0 },
         .dstSubresource = { to->aspect, 0, 0, 1 },
@@ -904,6 +1005,64 @@ static void copy_image(const vk_image* from, const vk_image* to, int sx, int sy,
         .extent = { (uint32_t)w, (uint32_t)h, 1 } };
     vkCmdCopyImage(vk_cmd(), from->image, VK_IMAGE_LAYOUT_GENERAL, to->image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
 }
+int pc_vk_hw_blend_format_pending(void)
+{
+    const pc_blend_settings settings = pc_blend_get();
+    int world = settings.style[0], screen = settings.style[1];
+    int hdr = world == PC_BLEND_LINEAR || world == PC_BLEND_MODERN
+        || screen == PC_BLEND_LINEAR || screen == PC_BLEND_MODERN;
+    return hdr != hdr_target;
+}
+
+/* Only the colour attachments change format. Keep the target's existing
+ * contents for copies and redraws of a held frame. */
+void pc_vk_hw_update_blend_format(void)
+{
+    if (!pc_vk_hw_blend_format_pending())
+        return;
+    hdr_target = !hdr_target;
+    packet_pipelines* next = &packet_sets[hdr_target];
+    static int hdr_pipelines;
+    if (hdr_target && !hdr_pipelines) {
+        hdr_pipelines = make_packet_pipelines(next);
+        if (!hdr_pipelines) {
+            hdr_target = 0;
+            return;
+        }
+    }
+    vk_image* images[] = { &vk_hw.live.color, &vk_hw.replay.color, &vk_hw.ui.color, &vk_hw.copy, &vk_hw.scratch };
+    vk_image fresh[sizeof images / sizeof *images] = { 0 };
+    for (unsigned i = 0; i < sizeof images / sizeof *images; i++) {
+        if (!images[i]->image)
+            continue;
+        VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        if (i < 3)
+            usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        else if (i == 3)
+            usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
+        if (!vk_image_create(&fresh[i], vk_hw.width, vk_hw.height, vk_hw_color_format(), usage)) {
+            for (unsigned j = 0; j <= i; j++)
+                vk_image_destroy_later(&fresh[j]);
+            hdr_target = !hdr_target;
+            return;
+        }
+    }
+    for (unsigned i = 0; i < sizeof images / sizeof *images; i++) {
+        if (fresh[i].image) {
+            copy_image(images[i], &fresh[i], 0, 0, 0, 0, vk_hw.width, vk_hw.height);
+            vk_image_destroy_later(images[i]);
+            *images[i] = fresh[i];
+        }
+    }
+    vk_barrier();
+    packet = next;
+    vk_image_destroy_later(&blend_background);
+    vk_image_destroy_later(&ms_blend_background);
+    live_attachments.colors[0] = object_attachments.colors[0] = vk_hw.live.color.view;
+    replay_attachments.colors[0] = object_replay_attachments.colors[0] = vk_hw.replay.color.view;
+    ui_attachments.colors[0] = vk_hw.ui.color.view;
+}
+
 void pc_vk_hw_copy(int sx, int sy, int dx, int dy, int w, int h)
 {
     int s = vk_hw.scale;
@@ -983,7 +1142,21 @@ int pc_vk_hw_dump(const char* path, unsigned target)
     int w = vk_hw.width, h = vk_hw.height;
     unsigned char* pixels = malloc((size_t)w * h * 4);
     const vk_target* image = target == VK_TOKEN_UI ? &vk_hw.ui : target_of(target);
-    if (!pixels || !vk_read_image(&image->color, VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, w, h, pixels, 4)) {
+    vk_image converted = { 0 };
+    const vk_image* source = &image->color;
+    if (pixels && source->format != VK_TARGET_FORMAT) {
+        if (!vk_image_create(&converted, w, h, VK_TARGET_FORMAT,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
+            free(pixels);
+            return -1;
+        }
+        copy_image(source, &converted, 0, 0, 0, 0, w, h);
+        vk_barrier();
+        source = &converted;
+    }
+    int read = pixels && vk_read_image(source, VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, w, h, pixels, 4);
+    vk_image_destroy_later(&converted);
+    if (!read) {
         free(pixels);
         return -1;
     }
@@ -1139,6 +1312,7 @@ double pc_vk_hw_ms_budget(void)
 static void ms_destroy(void)
 {
     vk_image_destroy_later(&vk_hw.ms.color);
+    vk_image_destroy_later(&ms_blend_background);
     vk_image_destroy_later(&vk_hw.ms.normal);
     vk_image_destroy_later(&vk_hw.ms.albedo);
     vk_image_destroy_later(&vk_hw.ms.shade);
@@ -1156,16 +1330,16 @@ static void ms_destroy(void)
  * falls back to fewer samples under the memory cap) used to destroy those under the recording: a command
  * buffer that binds a destroyed pipeline is invalid when it is submitted. */
 typedef struct {
-    VkPipeline opaque[2], blend[2][4], cover, text_solid, text_add, text_sub, load, depth, resolve, sync;
+    VkPipeline opaque[2], blend[2][5], cover, text_solid, text_add, text_sub, load, depth, resolve, sync;
     int made;
 } ms_pipeline_set;
-static ms_pipeline_set ms_pipeline_cache[4]; /* by log2(samples) - 1: 2, 4, 8 */
+static ms_pipeline_set ms_pipeline_cache[2][4]; /* by log2(samples) - 1: 2, 4, 8 */
 static int ms_set_index(int samples) { return samples == 2 ? 0 : samples == 4 ? 1 : samples == 8 ? 2 : 3; }
 static int ms_make_pipelines(int samples)
 {
-    if (ms_pipeline_samples == samples)
+    if (ms_pipeline_samples == samples && ms_pipeline_hdr == hdr_target)
         return 1;
-    ms_pipeline_set* cached = &ms_pipeline_cache[ms_set_index(samples)];
+    ms_pipeline_set* cached = &ms_pipeline_cache[hdr_target][ms_set_index(samples)];
     if (cached->made) {
         memcpy(ms_opaque, cached->opaque, sizeof ms_opaque);
         memcpy(ms_blend, cached->blend, sizeof ms_blend);
@@ -1173,6 +1347,7 @@ static int ms_make_pipelines(int samples)
         ms_text_sub = cached->text_sub, ms_load_pipeline = cached->load, ms_depth_pipeline = cached->depth;
         ms_resolve_pipeline = cached->resolve, ms_sync_pipeline = cached->sync;
         ms_pipeline_samples = samples;
+        ms_pipeline_hdr = hdr_target;
         return 1;
     }
     ms_cover = VK_NULL_HANDLE;
@@ -1198,6 +1373,7 @@ static int ms_make_pipelines(int samples)
     /* hw_ms.frag: the native surfaces' depth (occlusion) read from its twin. */
     VkShaderModule vs = VK_SHADER(hw_vert),
                    fs = VK_SHADER(hw_ms_frag),
+                   composite = vk.sample_rate_shading ? VK_SHADER(hw_ms_composite_frag) : VK_NULL_HANDLE,
                    fullscreen = VK_SHADER(fullscreen_vert),
                    load = VK_SHADER(ms_load_frag),
                    depth = VK_SHADER(ms_depth_frag),
@@ -1208,9 +1384,9 @@ static int ms_make_pipelines(int samples)
         ms_opaque[c] = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 8,
             VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, -1, 0xfffff, samples, c);
         ok = ok && ms_opaque[c];
-        for (int m = 0; m < 4; m++) {
-            ms_blend[c][m] = target_pipeline_ms(vs, fs, draw_layout, &binding, attributes, 8,
-                VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, m, 0x000f, samples, c);
+        for (int m = 0; m < 5; m++) {
+            ms_blend[c][m] = target_pipeline_ms(vs, m == 4 && composite ? composite : fs, draw_layout, &binding, attributes, 8,
+                VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, m == 4 ? -1 : m, 0x000f, samples, c);
             ok = ok && ms_blend[c][m];
         }
     }
@@ -1242,9 +1418,10 @@ static int ms_make_pipelines(int samples)
     /* Resolve: into the single-sampled target. */
     ms_resolve_pipeline = target_pipeline_ms(fullscreen, resolve, ms_layout, NULL, NULL, 0,
         VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, -1, 0xfffff, 1, 0);
-    VkShaderModule modules[7] = { vs, fs, fullscreen, load, depth, resolve, sync };
-    for (int i = 0; i < 7; i++)
-        vkDestroyShaderModule(vk.device, modules[i], NULL);
+    VkShaderModule modules[] = { vs, fs, composite, fullscreen, load, depth, resolve, sync };
+    for (unsigned i = 0; i < sizeof modules / sizeof *modules; i++)
+        if (modules[i])
+            vkDestroyShaderModule(vk.device, modules[i], NULL);
     ok = ok && ms_load_pipeline && ms_depth_pipeline && ms_resolve_pipeline && ms_sync_pipeline;
     if (ok) {
         memcpy(cached->opaque, ms_opaque, sizeof ms_opaque);
@@ -1254,9 +1431,10 @@ static int ms_make_pipelines(int samples)
         cached->resolve = ms_resolve_pipeline, cached->sync = ms_sync_pipeline;
         cached->made = 1;
         ms_pipeline_samples = samples;
+        ms_pipeline_hdr = hdr_target;
     } else { /* never bound: safe to destroy */
         VkPipeline all[] = { ms_opaque[0], ms_opaque[1], ms_blend[0][0], ms_blend[0][1], ms_blend[0][2], ms_blend[0][3],
-            ms_blend[1][0], ms_blend[1][1], ms_blend[1][2], ms_blend[1][3], ms_cover, ms_text_solid, ms_text_add,
+            ms_blend[1][0], ms_blend[1][1], ms_blend[1][2], ms_blend[1][3], ms_blend[0][4], ms_blend[1][4], ms_cover, ms_text_solid, ms_text_add,
             ms_text_sub, ms_load_pipeline, ms_depth_pipeline, ms_resolve_pipeline, ms_sync_pipeline };
         for (size_t i = 0; i < sizeof all / sizeof *all; i++)
             if (all[i])
@@ -1272,7 +1450,8 @@ int pc_vk_hw_ms_make(int samples, int width, int height)
 {
     if (samples < 2 || !(vk.msaa_counts & (VkSampleCountFlags)samples))
         return 0;
-    if (vk_hw.ms_samples == samples && vk_hw.ms_width >= width && vk_hw.ms_height >= height)
+    if (vk_hw.ms_samples == samples && vk_hw.ms_width >= width && vk_hw.ms_height >= height
+        && vk_hw.ms.color.format == vk_hw_color_format())
         return 1;
     vk_end_rendering();
     ms_destroy();
@@ -1283,7 +1462,7 @@ int pc_vk_hw_ms_make(int samples, int width, int height)
     VkImageUsageFlags depth = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
                             | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     vk_target* t = &vk_hw.ms;
-    if (!vk_image_create_ms(&t->color, width, height, VK_TARGET_FORMAT, color, samples)
+    if (!vk_image_create_ms(&t->color, width, height, vk_hw_color_format(), color | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, samples)
         || !vk_image_create_ms(&t->normal, width, height, VK_TARGET_FORMAT, color, samples)
         || !vk_image_create_ms(&t->albedo, width, height, VK_TARGET_FORMAT, color, samples)
         || !vk_image_create_ms(&t->shade, width, height, VK_TARGET_FORMAT, color, samples)

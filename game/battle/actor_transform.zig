@@ -1,5 +1,6 @@
 //! Actor transforms through the scratchpad and the GTE
 //! (pc/src/game/BATTLE/BATTLE.PRG/44F14.c).
+const native_math = @import("c_boot_sdk");
 const common = @import("common");
 const pad = @import("common").pad;
 const psx = common.psx;
@@ -14,7 +15,7 @@ pub fn offsetToWorld(actor: ?psx.GuestPtr(v.D_800F4538_t)) callconv(.c) void {
     scratch.rotation.vx = actor.?.unk0.pitch;
     scratch.rotation.vy = actor.?.unk0.facing;
     scratch.rotation.vz = actor.?.unk0.roll;
-    _ = c.RotMatrixYXZ_gte(psx.cptr(c.SVECTOR, &scratch.rotation), psx.cptr(c.MATRIX, &scratch.matrix));
+    _ = native_math.vs_core_mathRotationYXZ(@ptrCast(&scratch.rotation), @ptrCast(&scratch.matrix));
     scratch.matrix.t[0] = 0;
     scratch.matrix.t[1] = 0;
     scratch.matrix.t[2] = 0;

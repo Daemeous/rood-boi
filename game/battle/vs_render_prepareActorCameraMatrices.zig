@@ -1,8 +1,10 @@
 //! Builds the camera rotation and zoom matrix in the scratchpad and stores it
 //! in D_800F49B8 with the source's translation (pc/src/game/BATTLE/BATTLE.PRG/44F14.c).
+const fixed_angle = @import("common").fixed_angle;
 const std = @import("std");
 const common = @import("common");
 const pad = @import("common").pad;
+const gte = @import("common").gte;
 const psx = common.psx;
 const v = @import("views_44F14");
 const c = @import("c_44F14");
@@ -25,10 +27,10 @@ pub fn vs_render_prepareActorCameraMatrices(source: ?*v.MATRIX) callconv(.c) voi
     }
 
     const neg_angle: c_int = -%camera_angle.*;
-    const cos_v: i16 = psx.conv(i16, c.rcos(neg_angle));
+    const cos_v: i16 = psx.conv(i16, fixed_angle.cosineQ12(neg_angle));
     rotation.m[1][1] = cos_v;
     rotation.m[0][0] = cos_v;
-    rotation.m[1][0] = psx.conv(i16, c.rsin(neg_angle));
+    rotation.m[1][0] = psx.conv(i16, fixed_angle.sineQ12(neg_angle));
     rotation.m[0][1] = psx.conv(i16, -%@as(c_int, rotation.m[1][0]));
     rotation.m[2][2] = 4096;
     rotation.m[0][2] = 0;
@@ -39,7 +41,7 @@ pub fn vs_render_prepareActorCameraMatrices(source: ?*v.MATRIX) callconv(.c) voi
     scratch.scale.vx = 3640;
     scratch.scale.vy = 4096;
     scratch.scale.vz = 4096;
-    _ = c.ScaleMatrix(psx.cptr(c.MATRIX, &scratch.matrix), psx.cptr(c.VECTOR, &scratch.scale));
+    gte.scaleRotationColumns(psx.cptr(c.MATRIX, &scratch.matrix), psx.cptr(c.VECTOR, &scratch.scale));
     c.vs_core_mathMultiplyMatrixIntoRight(psx.cptr(c.MATRIX, &scratch.matrix), psx.cptr(c.MATRIX, &rotation));
     scratch.matrix = rotation;
 
@@ -47,7 +49,7 @@ pub fn vs_render_prepareActorCameraMatrices(source: ?*v.MATRIX) callconv(.c) voi
     scratch.scale.vx = i;
     scratch.scale.vy = i;
     scratch.scale.vz = i;
-    _ = c.ScaleMatrix(psx.cptr(c.MATRIX, &scratch.matrix), psx.cptr(c.VECTOR, &scratch.scale));
+    gte.scaleRotationColumns(psx.cptr(c.MATRIX, &scratch.matrix), psx.cptr(c.VECTOR, &scratch.scale));
 
     // ROOD_PC: the first word holds the source's guest address, the rest of D_800F4910 is zero.
     const src = source.?;

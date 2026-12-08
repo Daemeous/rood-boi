@@ -12,6 +12,14 @@
 #include <libgte.h>
 #include "gte_value_core.h"
 
+/* Fixed-point vector math. The normalization functions return the squared length. */
+int vs_core_mathNormalizeVectorQ12(VECTOR* input, VECTOR* output);
+int vs_core_mathNormalizeShortVectorQ12(SVECTOR* input, SVECTOR* output);
+int vs_core_mathSqrtQ12(int value);
+void vs_core_mathCrossProductQ12(VECTOR* a, VECTOR* b, VECTOR* result);
+MATRIX* vs_core_mathRotationYXZ(SVECTOR* angles, MATRIX* result);
+MATRIX* vs_core_mathRotationXYZ(SVECTOR* angles, MATRIX* result);
+
 /* For a transform or a rotation, which do not project. */
 #define VS_GTE_NO_SCREEN ((vs_gte_screen){ 0, 0, 0, 0, 0, 0, 0 })
 

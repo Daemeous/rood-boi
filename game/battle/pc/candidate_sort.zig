@@ -1,5 +1,6 @@
 //! Sorting and shuffling an actor's action candidates (D2: 73B0C.s, 73C84.s, 7E05C.s;
 //! oracle pc/src/battle_helpers.c, through its static sort_candidates).
+const nextRandom15 = @import("common").nextRandom15;
 const ai = @import("views_71618");
 const psx = @import("common").psx;
 const c = @import("c_battle_helpers");
@@ -62,7 +63,7 @@ pub fn shuffleActorCandidates(state: *ai.vs_battle_aiState, count: c_int) callco
     if (count > 16) c.pc_unimplemented("candidate shuffle beyond the 16-entry list");
     var i: c_int = 0;
     while (i < count) : (i +%= 1) {
-        const roll: c_uint = @as(c_uint, @bitCast(c.rand())) & 0x7f;
+        const roll: c_uint = @as(c_uint, @bitCast(nextRandom15())) & 0x7f;
         const candidate: [*]align(1) c_uint = @ptrCast(list[@intCast(i)].?); // i < count, and a 0..16 list
         if (((candidate[1] >> 5) & 0xff) == 0) continue;
         const weight: c_uint = (candidate[3] >> 19) & 0xff;

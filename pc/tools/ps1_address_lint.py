@@ -78,6 +78,25 @@ RULES = {
         r"|->(?:poly\.)?tag\s*=(?!=)|\.tag\s*=(?!=)|\bdrawMode\s*=(?!=)|\|\s*0[xX]0[0-9a-fA-F]000000\b"
         # a command or link byte shifted into a packet's top byte as a constant (the Zig printers: (96 << 24), (0xE1 << 24))
         r"|\(\s*(?:0[xX](?:[2-7][0-9a-fA-F]|[eE][1-6])|(?:3[2-9]|[4-9][0-9]|1[01][0-9]|12[0-7]))\s*<<\s*24\s*\)"),
+    # T16: named SDK/BIOS entry points in PC code, including declarations and
+    # definitions. The VRAM transfers and packet macros have their own rules.
+    "sdk_bios_entry": re.compile(
+        r"\bpsx_long\s+erase\b|"
+        r"\b(?:__main|VSync(?:Callback)?|ResetCallback|SetVideoMode|GetVideoMode"
+        r"|Fnt(?:Load|Open|Flush|Print)|DrawPrim|GetTPage|GetClut|SetDrawArea"
+        r"|TermPrim|Set(?:Poly|Sprt|Line|Tile|SemiTrans|Draw(?:Mode|Move|Stp|TPage))\w*"
+        r"|DrawSync(?:Callback)?|ResetGraph|SetGraphDebug|SetDumpFnt|SetDispMask|PutDrawEnv|PutDispEnv"
+        r"|EnterCriticalSection|ExitCriticalSection|PadInitDirect|PadGetState|PadSetAct"
+        r"|InitGeom|(?:Init|Start)CARD|_bu_init|SystemError"
+        r"|(?:Open|Close|Enable|Disable|Test|Deliver|UnDeliver)Event"
+        r"|(?:Set|Get|Start|Stop|Reset)RCnt|_card_(?:clear|format|info|load)"
+        r"|pc_psx_(?:open|read|write|close|rename)|firstfile|nextfile"
+        r"|ApplyMatrixLV|CompMatrix(?:LV)?|NormalClip|OuterProduct0|RotMatrix(?:YXZ)?(?:_gte)?"
+        r"|ScaleMatrix|SetFogNear|SetGeom(?:Offset|Screen)|SetRotMatrix"
+        r"|SquareRoot12|TransMatrix|VectorNormal(?:SS)?|ratan2|rcos|rsin"
+        r"|Cd[A-Z]\w*|Ds[A-Z]\w*|Spu(?:Get|Set|Start|Quit|Init|Read|Write|Malloc|Free|Transfer|Is)\w*|SsUt[A-Z]\w*|DecDCT\w*)\b"),
+    # The deterministic game RNG was exposed under the SDK's libc names.
+    "sdk_random": re.compile(r"\b(?:srand|rand)\s*\("),
     # Ordering tables (PS1_Ties.md T4): the frame is typed draw items ordered by their slot (pc/src/draw_items.c), not packets the host walks. The calls
     # that made, linked and drew a table by the SDK's names, and the libgpu macros that link a packet: nothing in the game or the engine uses them
     # (the frame's tables are pc_frame_table_clear and pc_frame_table_draw, boot_sdk.c). Baseline 0: it is not allowed to rise.
@@ -124,8 +143,14 @@ RULES = {
         r"|\bPC_UPLOAD_AS\b|\bpc_hw_anchor_packets\b|\bpc_frame_anchor\b|\bpc_menu_edge_call\b"),
     "vram_readback": re.compile(r"\b(?:pc_hw_sync(?:_store|_texture|s)?|pc_hwc_fence_sync|pc_rq_readback_apply|pc_hw_capture_read|rvram_apply|pc_hw_stale\w*|pc_hwc_stale\w*)\b"),
 }
+# These two consumers call the BIOS file functions through names shared by
+# native I/O. build_boot.py maps their open/read/write/close/rename at compile time.
+SDK_CARD_CLIENTS = {"pc/src/game/MENU/MENU7.PRG/260.c", "pc/src/game/TITLE/TITLE.PRG/22C.c"}
+SDK_CARD_CALLS = re.compile(r"\b(?:open|read|write|close|rename|erase)\s*\(")
+
 # Rules that count only under a path (the others count in every tree).
-ONLY_UNDER = {"renderer_symbol": ("game/", "pc/src/game/"), "vram_frame_readers": ("pc/src/game/TITLE/", "pc/src/game/MENU/MENU5.PRG/", "pc/src/game/MENU/MENU7.PRG/"),
+ONLY_UNDER = {"sdk_random": ("game/", "pc/src/game/", "pc/src/boot_sdk.c"),
+              "renderer_symbol": ("game/", "pc/src/game/"), "vram_frame_readers": ("pc/src/game/TITLE/", "pc/src/game/MENU/MENU5.PRG/", "pc/src/game/MENU/MENU7.PRG/"),
               "cpu_raster": ("pc/src/boot_polygons.inc", "pc/src/boot_lines.inc")} # (the files are gone: 0)
 # Rules that leave out paths: the SDK's own libgpu and the walker that draws the packets (they are what the game's
 # packets are for, T16), and the typed items' lowering to packets (it goes when a renderer takes items directly).
@@ -198,6 +223,8 @@ def scan():
                 if not name.startswith(ONLY_UNDER.get(rule, "")) or name.startswith(SKIP_FOR.get(rule, ("\0",))):
                     continue
                 found = pattern.findall(line)
+                if rule == "sdk_bios_entry" and name in SDK_CARD_CLIENTS:
+                    found += SDK_CARD_CALLS.findall(line)
                 if found:
                     counts[rule] += len(found)
                     hits[rule].append((name, number, line.strip()[:110]))

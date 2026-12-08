@@ -26,11 +26,19 @@ inline fn frameEvent() EventFn {
     return @extern(EventFn, .{ .name = "vs_actors_runAnimationEvents" });
 }
 
-/// A bone pose inside the state block at byte offset `off` (always even), as a C pointer.
-fn poseAt(st: *v.D_800F4538_unkC54, off: c_int) [*c]c.SVECTOR {
-    const p: *v.SVECTOR = @alignCast(psx.byteAt(v.SVECTOR, st, @as(isize, off)));
-    return psx.cptr(c.SVECTOR, p);
-}
+// The animation header precedes the bone rotation and optional scale track offsets.
+const AnimationHeader = extern struct {
+    frameCount: u16,
+    flags: packed struct(u16) {
+        reservedLow: u9,
+        hasScaleTracks: bool,
+        reservedHigh: u6,
+    },
+    basePose: u16,
+    rootRotationTrack: u16,
+    rootScaleTrack: u16,
+    boneTracks: [0]u16,
+};
 
 /// orig: func_800AFA28 (pc/src/game/BATTLE/BATTLE.PRG/44F14.c)
 /// Advances an actor's animation by its pending frames and applies the frame's root motion and bone poses.
@@ -45,7 +53,7 @@ pub fn func_800AFA28(actor: ?*v.D_800F4538_t, state: ?*v.D_800F4538_unkC54, mode
     const flags = psx.bitsAt(c_uint, &st._bits_unk548_0, 0);
     flags.* &= 0xFFFD_FFFF;
 
-    var frameOrOffset: c_int = @as(c_int, psx.conv(i16, st.frame));
+    var firstFrame: c_int = @as(c_int, psx.conv(i16, st.frame));
     var i: c_int = 0;
     if (a.framesPerStep != 0) {
         const shadow = &a.unk1864;
@@ -95,18 +103,20 @@ pub fn func_800AFA28(actor: ?*v.D_800F4538_t, state: ?*v.D_800F4538_unkC54, mode
     if (frame != 1 and (flags.* & 0x10000) == 0) {
         const lastFrame = frame -% 1;
         if (psx.bitsAt(u8, &st._bits_unk548_0, 1).* == 0) {
-            if (lastFrame < frameOrOffset) frameOrOffset = 1;
-            if (frameOrOffset == 0) frameOrOffset = 1;
+            if (lastFrame < firstFrame) firstFrame = 1;
+            if (firstFrame == 0) firstFrame = 1;
 
             var header: [*c]u16 = null;
             const dataWord = loadAnimation()(@ptrCast(a), @as(c_int, a.animationId), @ptrCast(&header));
             if (dataWord != null) {
                 const frames: *align(1) u8 = @ptrCast(dataWord.?);
-                scratch.first = psx.conv(@TypeOf(scratch.first), frameOrOffset);
+                scratch.first = psx.conv(@TypeOf(scratch.first), firstFrame);
                 scratch.last = psx.conv(@TypeOf(scratch.last), lastFrame);
                 psx.put(&scratch.data, frames);
 
-                const rootTrack: u16 = psx.at(header, 4).*;
+                const animation: *align(1) const AnimationHeader = @ptrCast(header.?);
+                const tracks: [*]align(1) const u16 = &animation.boneTracks;
+                const rootTrack = animation.rootScaleTrack;
                 if (rootTrack != 0) {
                     c.vs_actors_decodeAnimationTrack(@as(c_int, rootTrack), psx.cptr(c.SVECTOR, &st.scaleKeys[41]), 0, scratch);
 
@@ -123,30 +133,25 @@ pub fn func_800AFA28(actor: ?*v.D_800F4538_t, state: ?*v.D_800F4538_unkC54, mode
                     a.unk0.position.vz = psx.conv(i16, @as(c_int, psx.conv(u16, a.unk0.position.vz)) +% (z >> 2));
                 }
 
-                c.vs_actors_decodeAnimationTrack(@as(c_int, psx.at(header, 3).*), psx.cptr(c.SVECTOR, &st.turns[41]), 0, scratch);
+                c.vs_actors_decodeAnimationTrack(@as(c_int, animation.rootRotationTrack), psx.cptr(c.SVECTOR, &st.turns[41]), 0, scratch);
 
                 i = 0;
                 if (a.unk0.nBones != 0) {
-                    frameOrOffset = 0x150;
-                    // boneState = state + boneOff: each bone's pose is 8 bytes further on.
-                    var boneOff: c_int = 0;
                     while (true) {
                         c.vs_actors_decodeAnimationTrack(
-                            @as(c_int, psx.at(header, i +% 5).*),
-                            poseAt(st, boneOff),
+                            @as(c_int, psx.at(tracks, i).*),
+                            psx.cptr(c.SVECTOR, psx.at(&st.turns, i)),
                             1,
                             scratch,
                         );
-                        if ((psx.byteAt(u8, header, 3).* & 2) != 0) {
+                        if (animation.flags.hasScaleTracks) {
                             c.vs_actors_decodeAnimationTrack(
-                                @as(c_int, psx.at(header, i +% @as(c_int, a.unk0.nBones) +% 5).*),
-                                poseAt(st, frameOrOffset),
+                                @as(c_int, psx.at(tracks, i +% @as(c_int, a.unk0.nBones)).*),
+                                psx.cptr(c.SVECTOR, psx.at(&st.scaleKeys, i)),
                                 0,
                                 scratch,
                             );
                         }
-                        frameOrOffset +%= 8;
-                        boneOff +%= 8;
                         i +%= 1;
                         if (i >= @as(c_int, a.unk0.nBones)) break;
                     }

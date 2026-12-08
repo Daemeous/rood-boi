@@ -1,3 +1,4 @@
+#include "pc/src/fixed_angle.h"
 #include "4D8.h"
 #ifdef ROOD_PC
 #include "pc/src/psx_types.h"
@@ -564,7 +565,7 @@ static int _loadArmFile(void)
     _currentRoomIndex = _getCurrentRoomIndex(vs_battle_sceneBuffer);
 
     _snapMapToRoom(vs_battle_sceneBuffer, _currentRoomIndex);
-    SetFogNear(768, vs_main_projectionDistance);
+    vs_gte_set_near_depth_cue(768, vs_main_projectionDistance);
     _setMenuItemMapName((char*)&_mapNames[_mapNames[_currentScene]], 1);
 
     return 1;
@@ -1070,9 +1071,9 @@ static void _buildCamera(short yaw, short pitch, int distance, SVECTOR* pos, vs_
     MATRIX sp18;
     MATRIX sp38;
 
-    pos->vx = (((rsin(yaw) * distance) / ONE) * rcos(pitch)) / ONE;
-    pos->vz = (((rcos(yaw) * -distance) / ONE) * rcos(pitch)) / ONE;
-    pos->vy = (rsin(pitch) * -distance) / ONE;
+    pos->vx = (((vs_core_mathSineQ12(yaw) * distance) / ONE) * vs_core_mathCosineQ12(pitch)) / ONE;
+    pos->vz = (((vs_core_mathCosineQ12(yaw) * -distance) / ONE) * vs_core_mathCosineQ12(pitch)) / ONE;
+    pos->vy = (vs_core_mathSineQ12(pitch) * -distance) / ONE;
 
     _buildYawMatrix(&sp18, yaw);
     _buildPitchMatrix(&sp38, pitch);
@@ -1893,8 +1894,8 @@ static void _scaleRoomVertices(vs_battle_scene* scene, int factor)
 
 static void _buildYawMatrix(MATRIX* arg0, short arg1)
 {
-    int temp_s0 = rsin(-arg1);
-    int temp_v0 = rcos(-arg1);
+    int temp_s0 = vs_core_mathSineQ12(-arg1);
+    int temp_v0 = vs_core_mathCosineQ12(-arg1);
 
     arg0->m[0][0] = temp_v0;
     arg0->m[0][1] = 0;
@@ -1909,8 +1910,8 @@ static void _buildYawMatrix(MATRIX* arg0, short arg1)
 
 static void _buildPitchMatrix(MATRIX* arg0, short arg1)
 {
-    int temp_s0 = rsin(arg1);
-    int temp_v0 = rcos(arg1);
+    int temp_s0 = vs_core_mathSineQ12(arg1);
+    int temp_v0 = vs_core_mathCosineQ12(arg1);
 
     arg0->m[0][0] = 0x1000;
     arg0->m[0][1] = 0;
@@ -1994,7 +1995,7 @@ static void _applyPalingScreenEffect(void)
     for (y = 0; y < 239; ++y) {
         int x;
 
-        x = rsin((_menuFramesCounter + y) << 6);
+        x = vs_core_mathSineQ12((_menuFramesCounter + y) << 6);
         if (y & 1) {
             if (x < 0) {
                 x += 127;
@@ -2011,7 +2012,7 @@ static void _applyPalingScreenEffect(void)
         vs_menu_sprite(8, PC_ITEM_MODE(getTPage(2, 0, vs_main_frameBuf != 0 ? 320 : 0, 0)), 1, 0, 0x808080, x, y, 192, 1, 0, y,
             getClut(0, 0));
 
-        x = rsin((_menuFramesCounter + y) << 6);
+        x = vs_core_mathSineQ12((_menuFramesCounter + y) << 6);
         if (y & 1) {
             if (x < 0) {
                 x += 127;
@@ -2396,8 +2397,8 @@ static void _renderCompass(int x, int y, int angle)
 static void _computeRotatedRect(int arg0, int arg1, int arg2, int arg3, int arg4)
 {
     int i;
-    int temp_s1 = rsin(arg4);
-    int temp_v0 = rcos(arg4);
+    int temp_s1 = vs_core_mathSineQ12(arg4);
+    int temp_v0 = vs_core_mathCosineQ12(arg4);
 
     _compassBounds[0].x = (-arg2 * temp_v0) + (arg3 * temp_s1);
     _compassBounds[0].y = (-arg3 * temp_v0) - (arg2 * temp_s1);

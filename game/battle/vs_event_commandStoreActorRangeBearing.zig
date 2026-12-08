@@ -1,4 +1,5 @@
 //! An event script opcode (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c): the distance and heading between two actors into state flags.
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const std = @import("std");
 const v = @import("views_4A0A8");
@@ -17,6 +18,6 @@ pub fn vs_event_commandStoreActorRangeBearing(script: [*c]u8, _: c_short) callco
     const dz = psx.conv(i16, @as(c_int, first.location.position.vz) -% second.location.position.vz);
     const distance = @divTrunc(c.vs_gte_rsqrt(@as(c_int, dx) * dx +% @as(c_int, dz) * dz), @as(c_int, script[5])); // a short squared: no overflow
     c.vs_battle_setStateFlag(flag, psx.conv(u8, if (distance < 0x100) distance & 0xFF else -1));
-    c.vs_battle_setStateFlag(psx.conv(i16, @as(c_int, flag) +% 1), psx.conv(u8, (c.ratan2(dx, dz) >> 4) & 0xFF));
+    c.vs_battle_setStateFlag(psx.conv(i16, @as(c_int, flag) +% 1), psx.conv(u8, (fixed_angle.atan2Angle(dx, dz) >> 4) & 0xFF));
     return 0;
 }

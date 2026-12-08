@@ -1,15 +1,9 @@
 //! Room-driven scene effects: drifts the room's effect values and runs the scene effect selected by vs_field_roomWeatherKind (pc/src/game/BATTLE/BATTLE.PRG/2842C.c).
+const nextRandom15 = @import("common").nextRandom15;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_2842C");
 const c = @import("c_2842C");
-
-const Anchor = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(.c) void;
-
-/// The packet cursor.
-fn scratchPointer() ?*const anyopaque {
-    return common.scratch.get().unk0;
-}
 
 /// orig: vs_field_updateRoomWeather (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
 /// Drifts the room's effect values on their timers, then runs the scene effect selected by vs_field_roomWeatherKind.
@@ -24,7 +18,7 @@ pub fn vs_field_updateRoomWeather() callconv(.c) void {
         if (v.g.vs_field_areRoomUpdatesPaused().* == 0 and v.g.vs_field_isWeatherVariationEnabled().* != 0) {
             var changed: c_int = 0;
             if ((@as(c_int, v.g.vs_field_roomAnimationTicks().*) & psx.at(&masks, r.unk3A).*) == 0) {
-                if ((c.rand() & 7) < 3) {
+                if ((nextRandom15() & 7) < 3) {
                     d[7] = psx.conv(i16, @as(c_int, d[7]) *% -1);
                 }
                 d[5] = psx.conv(i16, @as(c_int, d[5]) +% d[7]);
@@ -33,7 +27,7 @@ pub fn vs_field_updateRoomWeather() callconv(.c) void {
                 changed = 1;
             }
             if (((@as(c_int, v.g.vs_field_roomAnimationTicks().*) +% 30) & psx.at(&masks, r.unk46).*) == 0) {
-                if ((c.rand() & 7) < 3) {
+                if ((nextRandom15() & 7) < 3) {
                     d[9] = psx.conv(i16, @as(c_int, d[9]) *% -1);
                 }
                 d[4] = psx.conv(i16, @as(c_int, d[4]) +% d[9]);
@@ -41,7 +35,7 @@ pub fn vs_field_updateRoomWeather() callconv(.c) void {
                 changed = 1;
             }
             if (((@as(c_int, v.g.vs_field_roomAnimationTicks().*) +% 60) & psx.at(&masks, r.unk40).*) == 0) {
-                if ((c.rand() & 7) < 3) {
+                if ((nextRandom15() & 7) < 3) {
                     d[8] = psx.conv(i16, @as(c_int, d[8]) *% -1);
                 }
                 v.g.vs_field_weatherIntensity().* = psx.conv(i16, @as(c_int, v.g.vs_field_weatherIntensity().*) +% v.g.D_800F1DA8().*);
@@ -56,27 +50,9 @@ pub fn vs_field_updateRoomWeather() callconv(.c) void {
 
         switch (@as(c_int, v.g.vs_field_roomWeatherKind().*)) {
             1 => c.func_8008F440(),
-            2 => {
-                const start = scratchPointer();
-                c.func_8008FDC4();
-                if (psx.weak(Anchor, "pc_hw_anchor_packets")) |hook| {
-                    hook(start, scratchPointer(), psx.conv(c_int, c.PC_ANCHOR_SCENE));
-                }
-            },
-            3 => {
-                const start = scratchPointer();
-                c.func_80090434();
-                if (psx.weak(Anchor, "pc_hw_anchor_packets")) |hook| {
-                    hook(start, scratchPointer(), psx.conv(c_int, c.PC_ANCHOR_COVER));
-                }
-            },
-            4 => {
-                const start = scratchPointer();
-                c.func_8008FAC8();
-                if (psx.weak(Anchor, "pc_hw_anchor_packets")) |hook| {
-                    hook(start, scratchPointer(), psx.conv(c_int, c.PC_ANCHOR_SCENE));
-                }
-            },
+            2 => c.func_8008FDC4(),
+            3 => c.func_80090434(),
+            4 => c.func_8008FAC8(),
             else => {},
         }
     }

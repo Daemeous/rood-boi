@@ -90,6 +90,17 @@ typedef struct {
 #define vs_getWH(w, h) vs_getXY((w), (h))
 /* The draw mode word (GP0 E1) the item makers take for a texture page. */
 #define VS_MODE_E1 ((unsigned)0xE1 << 24)
+/* Texture and palette keys for the packed fields in draw items. */
+static inline unsigned short vs_texturePageKey(unsigned depth, unsigned blend, unsigned x, unsigned y)
+{
+    return ((depth & 3) << 7) | ((blend & 3) << 5) | ((y & 0x100) >> 4)
+        | ((x & 0x3ff) >> 6) | ((y & 0x200) << 2);
+}
+static inline unsigned short vs_texturePaletteKey(unsigned x, unsigned y)
+{
+    return (y << 6) | ((x >> 4) & 0x3f);
+}
+
 #define vs_getTpage(x, y, tp, abr, dtd) (VS_MODE_E1 | (((dtd) & 1) << 9) | getTPage((tp), (abr), (x), (y)))
 #define vs_getTpageRaw(tpageVal) (VS_MODE_E1 | ((tpageVal) & 0xFFFF))
 #define vs_getRGB(r, g, b) vs_getRGB0(0, (r), (g), (b))

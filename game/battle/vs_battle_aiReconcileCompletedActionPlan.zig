@@ -1,5 +1,6 @@
 //! Battle slot check: matches a request against its slot's candidate list and
 //! cancels or keeps the entry (pc/src/game/BATTLE/BATTLE.PRG/74088.c).
+const objectInfo = @import("gimmick_object_info.zig").objectInfo;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_74088");
@@ -35,7 +36,7 @@ pub fn vs_battle_aiReconcileCompletedActionPlan(arg0: ?*v.func_800DEEA4_t) callc
                     const actor: ?*v.D_800F45E0_t = psx.at(v.g.vs_field_gimmickInstances(), elem.unk0).*;
 
                     if (actor == null or
-                        ((@as(c_int, 0x14) >> @as(u5, psx.getBits(&actor.?.unk6C[8], "actorId"))) & 1) != 0)
+                        ((@as(c_int, 0x14) >> @as(u5, objectInfo(actor.?).flags.objectId)) & 1) != 0)
                     {
                         c.vs_battle_aiForgetAiActionTarget(@ptrCast(entry));
                         return;

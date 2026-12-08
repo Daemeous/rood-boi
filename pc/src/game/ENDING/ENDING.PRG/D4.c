@@ -1,3 +1,4 @@
+#include "pc/src/fixed_angle.h"
 #include "common.h"
 #include "pc/src/game/SLUS_010.40/main.h"
 #include "pc/src/game/SLUS_010.40/31724.h"
@@ -11,11 +12,12 @@
 #include "pc/src/draw_items.h"
 #include "pc/src/widescreen.h"
 #include "pc/src/gte_value.h"
-#include <libapi.h>
 #include <libetc.h>
 #include <memory.h>
 #include <stdio.h>
 #include <abs.h>
+
+extern void pc_unimplemented(const char*) __attribute__((noreturn));
 
 typedef struct _creditsElement {
     void (*renderer)(struct _creditsElement*);
@@ -382,7 +384,7 @@ void _renderPhantomPain(_creditsElement* element)
     vs_ending_creditsRipplePhaseAngle += 200;
     scale = (_ease(3, 90 - vs_ending_creditsRippleScaleFrame, 90) * 65) >> 10;
 
-    RotMatrix_gte(&rot, &matrix);
+    vs_core_mathRotationXYZ(&rot, &matrix);
     matrix.t[0] = matrix.t[1] = 0;
     matrix.t[2] = 512;
     view = vs_gte_view_of(&matrix, vs_gte_screen_current());
@@ -1106,7 +1108,7 @@ _creditsElement* _addRenderer(void (*renderer)(_creditsElement*))
         }
     }
 
-    SystemError('M', 100);
+    pc_unimplemented("ending credits element pool exhausted");
 }
 
 _creditsElement* _replaceMainRenderer(void (*renderer)(_creditsElement*))
@@ -1227,11 +1229,11 @@ static int _ease(short mode, short currentStep, short totalSteps)
     case 0:
         return (currentStep * ONE) / totalSteps;
     case 1:
-        return rsin((currentStep * (ONE / 4)) / totalSteps);
+        return vs_core_mathSineQ12((currentStep * (ONE / 4)) / totalSteps);
     case 2:
-        return (rcos(((currentStep * (ONE / 2)) / totalSteps) + (ONE / 2)) + ONE) >> 1;
+        return (vs_core_mathCosineQ12(((currentStep * (ONE / 2)) / totalSteps) + (ONE / 2)) + ONE) >> 1;
     case 3:
-        return rsin(((currentStep * (ONE / 4)) / totalSteps) - (ONE / 4)) + ONE;
+        return vs_core_mathSineQ12(((currentStep * (ONE / 4)) / totalSteps) - (ONE / 4)) + ONE;
     }
 }
 
@@ -1339,7 +1341,6 @@ static void vs_ending_creditsInitializeDisplay(int arg0, int arg1, int arg2, int
     vs_render_viewportHeight = temp_s1;
 
     pc_surface_clear(&rect, 0, 0, 0);
-    FntLoad(0x3C0, 0);
     vs_main_showFrame(vs_main_frameBuf);
 
     vs_main_frameDuration = 0;

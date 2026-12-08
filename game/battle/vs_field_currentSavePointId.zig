@@ -1,5 +1,6 @@
 //! Looks up the room section at the current position and returns its value (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const common = @import("common");
+const MpdTileCell = @import("mpd_tile_cell.zig").MpdTileCell;
 const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -19,15 +20,14 @@ pub fn vs_field_currentSavePointId() callconv(.c) c_int {
     const var_a2: c_uint = if (temp_a2 != 0) temp_a2 >> 16 else @as(c_uint, psx.getBits(s0, "unk0_8"));
 
     // vs_field_collisionCellAt(u_int, u_int, int): the first two ints are converted to unsigned, the third unsigned to int.
-    // vs_field_collisionCellAt(...)->unk0_16 & 1: bit 16 of the struct's first word, i.e. byte 2 bit 0 (little endian).
     const sec3 = c.vs_field_collisionCellAt(
         psx.conv(c_uint, var_a0),
         psx.conv(c_uint, var_a1),
         psx.conv(c_int, var_a2),
     ).?;
-    const flagByte: *align(1) u8 = @ptrFromInt(@intFromPtr(sec3) + 2);
+    const tile: *align(1) const MpdTileCell = @ptrCast(sec3);
 
-    if ((flagByte.* & 1) != 0 and (temp_v0_2 & 0x504000) == 0) {
+    if (tile.hasRoomTrigger and (temp_v0_2 & 0x504000) == 0) {
         // The section lookup reads the fields again: the C re-reads them after the calls above.
         const room: ?*v._mpdRoomSection9 = @ptrCast(c.vs_field_findRoomTriggerAtTile(
             @as(c_int, psx.getBits(s0, "unk0_0")),

@@ -222,6 +222,8 @@ static render_mesh build_mesh(const model_view* m, int kind, const unsigned char
     pc_nm_sort* sort = NULL;
     int semi = 0;
     int count = pc_nm_view_polygons(&view, 0, 0, &polygons, &sort, &semi);
+    for (int p = 0; p < count; ++p)
+        polygons[p].actor_sort_offset = sort[p].offset;
     render_mesh mesh = count > 0 ? render_mesh_create(polygons, count) : 0;
     if (mesh) {
         *sort_out = sort;
@@ -969,14 +971,14 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     instance.clut = (uint16_t)(texture >> 16);
     instance.blend = blend;
     instance.owner = (uint32_t)(uintptr_t)object;
-    render_list_add(list, &instance);
+    int shift = (int)(ot - group.ot);
+    render_list_add_actor(list, &instance, shift);
     int index = group.instances++;
 
     /* Every polygon's ordering-table index from the depths vs_render_projectModelVertices
      * just computed: the PS1's paint order (opaque polygons, PS1 order
      * within the list: plus the table pointer's shift since the group's
      * first draw) and the buckets of the translucent ones. */
-    int shift = (int)(ot - group.ot);
     int zsf3 = vs_gte_screen_current().zsf3;
     int translucent = blend || c->semi;
     for (int p = 0; c->sort && p < c->polygons; p++) {

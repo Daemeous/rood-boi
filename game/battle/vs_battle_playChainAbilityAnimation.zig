@@ -1,5 +1,6 @@
 //! Faces battle actor `arg0` toward a target and starts its pose animation
 //! (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_30DB0");
@@ -31,7 +32,7 @@ pub fn vs_battle_playChainAbilityAnimation(arg0: c_int, arg1: ?*v.SVECTOR, arg2:
 
         dist = c.vs_gte_rsqrt(dist +% zz);
         c.func_800A1AF8(@as(c_int, actor.unk0.slot), 0, psx.cptr(c.SVECTOR, &sp10), 0);
-        pitch = c.ratan2(@as(c_int, target.vy) -% @as(c_int, sp10.vy), dist);
+        pitch = fixed_angle.atan2Angle(@as(c_int, target.vy) -% @as(c_int, sp10.vy), dist);
     }
 
     if (pitch >= -0xE4) {
@@ -58,7 +59,7 @@ pub fn vs_battle_playChainAbilityAnimation(arg0: c_int, arg1: ?*v.SVECTOR, arg2:
         if (dx == 0 and dz == 0) {
             angle = @as(c_int, actor.unk0.facing);
         } else {
-            angle = (3072 -% c.ratan2(dz, dx)) & 0xFFF;
+            angle = (3072 -% fixed_angle.atan2Angle(dz, dx)) & 0xFFF;
         }
 
         angle -%= @as(c_int, actor.unk0.facing);

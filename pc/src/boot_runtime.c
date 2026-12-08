@@ -136,7 +136,6 @@ extern int pc_hwc_frame_read(int, int, int, int, uint16_t*) __attribute__((weak)
 extern void pc_hw_sample_texture(unsigned, unsigned, unsigned, int, int, int, int, const int*) __attribute__((weak));
 /* What a VRAM write replaces, kept for frame interpolation (gpu_hw.c). */
 extern void pc_hw_set_2d(int);
-extern void pc_hw_set_bounds(int, int, int, int, unsigned, unsigned, unsigned, const int*, const int*);
 extern void pc_hw_set_packet(const void*);
 extern int pc_ui_precise_lookup(int, const unsigned*, int, float*) __attribute__((weak)); /* ui_upscale.c */
 extern int pc_ui_precise_find(int, const unsigned*, int, float*) __attribute__((weak)); /* ui_upscale.c */
@@ -1503,6 +1502,15 @@ void pc_draw_env(int x, int y, int w, int h, int ox, int oy, int tp)
     tpage = tp;
     { int v[7] = { x, y, w, h, ox, oy, tp }; stream_record(2, v, 7); }
 }
+void pc_draw_area_clear(int r, int g, int b)
+{
+    pc_hwc_vram_fill(clip_x, clip_y, clip_w, clip_h, r, g, b);
+}
+void pc_draw_area_background(pc_view_background background)
+{
+    const int area[4] = { clip_x, clip_y, clip_w, clip_h };
+    pc_hwc_frame_background(background, area);
+}
 /* The command word of the sprite or polygon the hardware path is being
  * handed (gpu_hw.c: which game string a glyph belongs to, ui_text.c). */
 const void* pc_gpu_command;
@@ -1767,7 +1775,7 @@ static void commands(uint32_t* p, unsigned n)
                 int clip[4] = { clip_x, clip_y, clip_w, clip_h };
                 pc_hwc_set_2d(1); /* sprites and tiles are screen-space */
                 int texels[4] = { (int)(uv & 255), (int)((uv >> 8) & 255), (int)(uv & 255) + (int)w - 1, (int)((uv >> 8) & 255) + (int)h - 1 };
-                pc_hwc_set_bounds(x, y, x + (int)w, y + (int)h, code, tpage, uv >> 16, tex ? texels : NULL, clip);
+                pc_hwc_set_bounds(x, y, x + (int)w, y + (int)h, code, tpage, uv >> 16, tex ? texels : NULL, clip, pc_hwc_next_2d_order());
                 pc_gpu_command = GUEST(p + i);
                 pc_hwc_rect(x, y, (int)w, (int)h, uv & 255, (uv >> 8) & 255, p[i] & 0xffffff, code,
                     tpage, uv >> 16, texture_window, clip, mask_set, mask_check);

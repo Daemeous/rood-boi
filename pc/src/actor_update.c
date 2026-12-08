@@ -1,3 +1,4 @@
+#include "pc/src/fixed_angle.h"
 /* 7DDDC.s and 7C7E0.s: actor navigation frame preparation. Native C keeps
  * its own stack; scratchpad data layout and explicit missing callees remain. */
 #include <string.h>
@@ -18,7 +19,6 @@ extern void vs_battle_aiIssueActorCommand(void*, int);
 extern void vs_battle_aiDispatchAiLocomotionMode(void*, int, int);
 extern void vs_battle_aiSaveMovementRandomState(void);
 extern void vs_main_freeHeapR(void*);
-extern int ratan2(int, int);
 extern void vs_battle_aiUpdateNavigationAreaMovement(void*, int);
 extern void* vs_main_allocHeapR(unsigned);
 extern void vs_core_memoryClearAlignedWords(void*, unsigned);

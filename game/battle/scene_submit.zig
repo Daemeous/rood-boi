@@ -1,5 +1,6 @@
 //! The room submission of pc/src/scene_submit.inc (compiled into pc/src/game/BATTLE/BATTLE.PRG/146C.c): the
 //! scene's packets, the area map's frame and its host queries.
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -146,7 +147,7 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
     var frame_rgb: [4]c_int = undefined;
     var edge_rgb: [2]c_int = undefined;
     if (psx.get(v.g.vs_battle_characterState().*).?.weaponDrawn == 1) {
-        const pulse = @divTrunc(c.rsin(v.g.vs_field_minimapBorderPulsePhase().* << 8), 64);
+        const pulse = @divTrunc(fixed_angle.sineQ12(v.g.vs_field_minimapBorderPulsePhase().* << 8), 64);
         v.g.vs_field_minimapBorderPulsePhase().* +%= @divTrunc(v.g.vs_gametime_tickspeed().*, 2);
         const red: c_int = 128 -% pulse;
         frame_rgb = .{ rgb(red, 0, 0), rgb(red +% 32, 0, 0), rgb(red +% 63, 0, 0), rgb(red +% 32, 0, 0) };

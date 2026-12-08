@@ -1,3 +1,4 @@
+#include "pc/src/fixed_angle.h"
 /* Native translation of BATTLE/4B16C.s func_800B4B14: the three-ring
  * Gouraud shadow follows nearby terrain, then enters the original PSX OT. */
 #include "common.h"
@@ -9,7 +10,7 @@
 #include <libgte.h>
 #include "gte_value.h"
 extern int vs_field_sampleActorSupportHeight(SVECTOR*, int, int, int);
-extern MATRIX* RotMatrixYXZ_gte(SVECTOR*, MATRIX*);
+extern MATRIX* vs_core_mathRotationYXZ(SVECTOR*, MATRIX*);
 extern MATRIX* vs_core_mathPremultiplyRotationMatrix(MATRIX*, MATRIX*);
 extern MATRIX* vs_core_mathScaleMatrixColumns(MATRIX*, VECTOR*);
 extern int D_800F49F4; /* the platform contact: its index plus two, 0 for none */
@@ -42,7 +43,7 @@ static short slope_angle(int a, int b, unsigned radius)
 {
     unsigned aa = a < 0 ? 0u - (unsigned)a : (unsigned)a;
     unsigned ab = b < 0 ? 0u - (unsigned)b : (unsigned)b;
-    int angle = ratan2(aa <= ab ? a : b, radius);
+    int angle = vs_core_mathAtan2Angle(aa <= ab ? a : b, radius);
     return angle >= -640 && angle < 640 ? angle : 0;
 }
 /* photo.h (rood.ui.hide{actors}), dev_state.c: a hidden character casts no drop shadow either. */
@@ -95,11 +96,11 @@ flat:
 transform:;
     MATRIX terrain = { 0 }, rotation = { 0 };
     MATRIX* camera = &vs_view.viewMatrix;
-    RotMatrixYXZ_gte(&slope, &terrain);
+    vs_core_mathRotationYXZ(&slope, &terrain);
     vs_core_mathPremultiplyRotationMatrix(camera, &terrain);
     SVECTOR angles = *(SVECTOR*)&actor->unk0.rotationX; /* unk24, facing, unk28, unk2A */
     angles.vy += (short)vs_actors_recordAppearance(actor)->shadowBlend.unk8;
-    RotMatrixYXZ_gte(&angles, &rotation);
+    vs_core_mathRotationYXZ(&angles, &rotation);
     vs_core_mathPremultiplyRotationMatrix(&terrain, &rotation);
     unsigned scale_x = (unsigned)(int)(short)vs_actors_recordAppearance(actor)->shadowBlend.radiusExpandRate >> 1;
     unsigned scale_z = (unsigned)(int)(short)vs_actors_recordAppearance(actor)->shadowBlend.radiusShrinkRate >> 1;

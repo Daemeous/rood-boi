@@ -1,4 +1,5 @@
 //! Plays an actor's reaction animation, picked from where the source of the hit stands (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c).
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const v = @import("views_30DB0");
 const c = @import("c_30DB0");
@@ -25,7 +26,7 @@ pub fn func_8009EA14(actorId: c_int, source: ?*v.SVECTOR) callconv(.c) void {
                     const distance = c.vs_gte_rsqrt(dx +% dz2);
                     var anchor: v.SVECTOR = undefined;
                     c.func_800A1AF8(actor.unk0.slot, 0, psx.cptr(c.SVECTOR, &anchor), 0);
-                    elevation = c.ratan2(@as(c_int, s.vy) -% anchor.vy, distance);
+                    elevation = fixed_angle.atan2Angle(@as(c_int, s.vy) -% anchor.vy, distance);
                 }
                 animation = 0x45;
                 if (elevation < -0xE4) break :side;
@@ -40,7 +41,7 @@ pub fn func_8009EA14(actorId: c_int, source: ?*v.SVECTOR) callconv(.c) void {
                 if (dx == 0 and dz == 0) {
                     angle = actor.unk0.facing;
                 } else {
-                    angle = (0xC00 -% c.ratan2(dz, dx)) & 0xFFF;
+                    angle = (0xC00 -% fixed_angle.atan2Angle(dz, dx)) & 0xFFF;
                 }
                 angle -%= actor.unk0.facing;
                 if (angle > 0x800) {

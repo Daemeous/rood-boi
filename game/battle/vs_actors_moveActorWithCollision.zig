@@ -1,6 +1,8 @@
 //! Moves one battle actor a step towards a heading: tilts, falls, stops and
 //! animation choices from the actor's flags and the terrain probe
 //! (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c).
+const objectInfo = @import("gimmick_object_info.zig").objectInfo;
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_3A1A0");
@@ -316,8 +318,8 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
             return done(actor, distance, direction, status);
         }
         const angle: c_int = 0xC00 -% direction;
-        var stepX: c_int = c.rcos(angle) *% speed;
-        var stepZ: c_int = c.rsin(angle) *% speed;
+        var stepX: c_int = fixed_angle.cosineQ12(angle) *% speed;
+        var stepZ: c_int = fixed_angle.sineQ12(angle) *% speed;
         // PC: the step's lost fraction carried to the next frame (analog_move.c: Ashley under analog movement, the
         // enemies under enemy_free_angle), so the heading is not bent by the truncation to whole units.
         carry = if (psx.weak(RemainderFn, "pc_analog_step_remainder")) |f| f(index) else null;
@@ -525,7 +527,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
                 if ((flagsWord(actor) & 0xF0000000) != 0) {
                     const object: *v.D_800F45E0_t = v.g.vs_field_gimmickInstances()[flagsWord(actor) >> 28].?;
                     if (object.unk1A == 0xFD) {
-                        i = @as(c_int, object.unk6C[8].unk4);
+                        i = @as(c_int, objectInfo(object).supportIndex);
                         while (i < 15) : (i +%= 1) {
                             const step: c_int = @as(c_int, @as(i8, @bitCast(psx.at(v.g.D_800E91AC(), i).*)));
                             motion.vy = psx.conv(i16, @as(c_int, motion.vy) +% step);

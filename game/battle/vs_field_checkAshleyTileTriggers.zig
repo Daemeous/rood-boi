@@ -1,5 +1,7 @@
 //! An actor's step onto a cell: the cell's event, object or door, and falling out of the map (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const std = @import("std");
+const TileTarget = @import("tile_target.zig").TileTarget;
+const MpdTileCell = @import("mpd_tile_cell.zig").MpdTileCell;
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -19,11 +21,12 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
     var status: c_int = @bitCast(c.vs_actors_actorStateFlags(actorId));
     const falling: c_int = @intFromBool((status & 0x4000) != 0);
     const position: *v.vs_actors_ActorLocation = @ptrCast(@alignCast(cell));
-    var room: ?*v._mpdRoomSection3 = undefined;
+    const tile: *align(1) const TileTarget = @ptrCast(&position.packedTile);
+    var room: ?*align(1) const MpdTileCell = undefined;
     if (status & 0x70000 != 0) {
         room = @ptrCast(c.vs_field_collisionCellAt(0, 0, (status & 0x70000) >> 16));
     } else {
-        room = @ptrCast(c.vs_field_collisionCellAt(cell[0], cell[2], cell[1]));
+        room = @ptrCast(c.vs_field_collisionCellAt(tile.tileX, tile.tileZ, tile.tileLayer));
     }
     if (v.g.vs_battle_screenTransitionStep().* != 0) {
         return 0;
@@ -32,15 +35,15 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
         return 0;
     }
     const actor = psx.at(v.g.vs_battle_actors(), actorId).*.?;
-    const word = psx.byteAt(i32, cell, 0);
+    const word: *const i32 = &position.packedTile.value;
     if ((word.* & 0xFFFFFF) != (actor.unk2C.s32 & 0xFFFFFF) or falling != actor.unk2C.u8[3] or (status & 0x70000) != 0) {
         if (v.g.D_800F196C().* != 3) {
-            if (psx.getBits(room.?, "unk0_13") != 0 and c.vs_event_evaluateRoomEventTriggers(2, 0, 0, 0) == 1) {
+            if (room.?.hasEventTrigger and c.vs_event_evaluateRoomEventTriggers(2, 0, 0, 0) == 1) {
                 c.func_80073898();
                 actor.unk2C.s32 = word.*;
                 actor.unk2C.u8[3] = @intCast(falling); // 0 or 1
-                if (psx.getBits(room.?, "unk0_16") != 0) {
-                    const object = c.vs_field_findRoomTriggerAtTile(cell[0], cell[2], cell[1]);
+                if (room.?.hasRoomTrigger) {
+                    const object = c.vs_field_findRoomTriggerAtTile(tile.tileX, tile.tileZ, tile.tileLayer);
                     if (object != null and object.*.unk6 == 0x10) {
                         c.func_8006F4B0(@ptrCast(position));
                     }
@@ -48,8 +51,8 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
                 c.vs_actors_resetActorRunMomentum(actorId);
                 return 1;
             }
-            if (psx.getBits(room.?, "unk0_16") != 0 and (status & 0x504000) == 0) {
-                const object = c.vs_field_findRoomTriggerAtTile(cell[0], cell[2], cell[1]);
+            if (room.?.hasRoomTrigger and (status & 0x504000) == 0) {
+                const object = c.vs_field_findRoomTriggerAtTile(tile.tileX, tile.tileZ, tile.tileLayer);
                 if (object != null) {
                     if (object.*.unk6 != 0x10) {
                         c.vs_field_beginTrapInteraction(@ptrCast(object), @ptrCast(position), actorId);
@@ -60,7 +63,7 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
                     c.func_8006F4B0(@ptrCast(position));
                 }
             }
-            if (psx.getBits(room.?, "unk0_14") != 0 and (status & 0x4000) == 0) {
+            if (room.?.isPlatformDocked and (status & 0x4000) == 0) {
                 var doors: ?*v.vs_field_DoorMatchList = undefined;
                 if (status & 0x70000 != 0) {
                     if (status & 0x20000000 != 0) {
@@ -69,7 +72,7 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
                         doors = @ptrCast(c.vs_field_transitionDoorsAtTile(0, 0, (status & 0x70000) >> 16));
                     }
                 } else {
-                    doors = @ptrCast(c.vs_field_transitionDoorsAtTile(cell[0], cell[2], cell[1]));
+                    doors = @ptrCast(c.vs_field_transitionDoorsAtTile(tile.tileX, tile.tileZ, tile.tileLayer));
                 }
                 if (doors) |list| {
                     var i: c_int = 0;
@@ -94,18 +97,18 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
         }
         actor.unk2C.u8[3] = @intCast(falling); // 0 or 1
     }
-    if (!entered and psx.getBits(room.?, "unk0_17") != 0 and position.position.vy > 16) {
+    if (!entered and room.?.isPit and position.position.vy > 16) {
         status = c.vs_field_roomFallDestination();
         if (status != -1 and status != 0) {
             door.zndId = psx.conv(u8, @divTrunc(status, 65536));
             door.mpdId = psx.conv(u8, @rem(status, 65536));
-            psx.setBits(&door.tileLocation, "unk0_0", psx.conv(u5, cell[0]));
+            psx.setBits(&door.tileLocation, "unk0_0", psx.conv(u5, tile.tileX));
             psx.setBits(&door, "unk4_8", psx.getBits(&door.tileLocation, "unk0_0"));
-            psx.setBits(&door.tileLocation, "unk0_5", psx.conv(u5, cell[2]));
+            psx.setBits(&door.tileLocation, "unk0_5", psx.conv(u5, tile.tileZ));
             psx.setBits(&door, "unk6_10", psx.getBits(&door.tileLocation, "unk0_5"));
-            psx.setBits(&door.tileLocation, "unk0_10", psx.conv(u3, cell[1]));
+            psx.setBits(&door.tileLocation, "unk0_10", psx.conv(u3, tile.tileLayer));
             psx.setBits(&door.tileLocation, "unk0_13", 7);
-            psx.setBits(&door, "unk4_13", psx.conv(u2, cell[3] >> 6));
+            psx.setBits(&door, "unk4_13", psx.conv(u2, tile.facing >> 6));
             psx.setBits(&door, "unk4_15", 0);
             psx.setBits(&door, "unk6_15", 0);
             if (@as(c_int, door.zndId) == v.g._zoneContext().zndId) {

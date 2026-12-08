@@ -79,8 +79,9 @@ typedef struct {
  * (0..127: 0..1), in a text batch (BLEND_TEXT, or BLEND_TEXT_TARGET). */
 enum { FLAG_TEXTURED = 1, FLAG_RAW = 2, FLAG_SEMI = 4, FLAG_MASK = 8, FLAG_UI = 16, FLAG_CLAMP = 32, FLAG_COVER = 64,
     FLAG_FADE = 128 };
+#define BLEND_WORLD_SCREEN 8 /* depthless in-world effects, with the screen depth rules */
 /* Batch blend for FLAG_COVER: colour over the target by coverage, the
- * target's mask bit kept (above the PS1 modes 0-3 and their 2D + 4). */
+ * target's mask bit kept. */
 #define BLEND_COVER 12
 /* Batch blends for text and icons from distance texels (ui_text.h), + the
  * PS1 mode (0-3) of a semi-transparent primitive or 4: anti-aliased by
@@ -123,6 +124,7 @@ static int hw_wide, hw_n; /* the viewport record's narrowing (view.h), as the st
 static float hw_k = 1.0f; /* the squeeze it makes: 3/4 at 16:9 */
 void pc_hw_set_widescreen(int n) { hw_n = n, hw_wide = n != 0, hw_k = pc_view_k(n); }
 static int primitive_2d, primitive_cover;
+static uint64_t primitive_order; /* the game submission currently being lowered */
 /* Widescreen: untextured 2D reaching the screen's right (1) or left (-1)
  * edge (menu bars, title bars) stretches to that edge of the view from its
  * compressed other end (pc_hw_set_bounds); primitive_span is its x0, x1. */
@@ -145,6 +147,7 @@ static int primitive_opacity = 256; /* of the packet being drawn (pc_hw_opacity_
  * menu_end_fade_length, the lines it takes to fade out. */
 float pc_menu_end_fade = 1.0f, pc_menu_end_fade_length = 12.0f;
 static int primitive_edge_fade;        /* of the packet being drawn (pc_hw_set_attr) */
+static int weather_primitive; /* the weather draw scope, even for depthless sparkles */
 static int primitive_screen;           /* of the packet being drawn: a screen quad (draw_items.h PC_ITEM_SCREEN) */
 static float edge_fade_y[2], edge_fade_a[2]; /* its two lines and opacities (0..1) */
 /* The opacity (0..127, the normal's x) at screen line `y` of the packet's edge fade. */
@@ -158,6 +161,7 @@ static int8_t edge_fade_at(float y)
 void pc_hw_set_2d(int is_2d)
 { PC_HW_METER(set_2d);
     primitive_2d = is_2d;
+    primitive_order = 0;
     primitive_cover = 0;
     primitive_extend = 0;
     /* (A range of 2D made from projections, PC_ANCHOR_PROJECTED: narrowed
@@ -334,8 +338,9 @@ static int side_paint_count;
 static void side_paint_forget(int x, int y, int w, int h);
 static unsigned bounds_tpage, bounds_clut; /* the primitive being placed: its texture page and CLUT, its texels (screen_owner_primitive) */
 static int bounds_uv[4], bounds_has_uv;
-void pc_hw_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv, const int* clip)
+void pc_hw_set_bounds(int x0, int y0, int x1, int y1, unsigned code, unsigned tpage, unsigned clut, const int* uv, const int* clip, uint64_t order)
 { PC_HW_METER(set_bounds);
+    primitive_order = order;
     if (!primitive_2d || clip[2] <= 0 || clip[3] <= 0)
         return;
     bounds_tpage = tpage, bounds_clut = clut, bounds_has_uv = uv != NULL;
@@ -606,6 +611,17 @@ static void text_run_flush(void);
 /* The drawn areas (hw_registry.h): where the target holds what the game's VRAM lacks; a draw that samples one takes own copies of it. */
 static pc_stale_set cstale;
 void pc_hw_end_ot(void) { PC_HW_METER(end_ot); cstale.in_ot = 0; }
+static void sync_blend_format(void)
+{
+#ifdef ROOD_VULKAN
+    if (pc_vk_on() && pc_vk_hw_blend_format_pending()) {
+        flush();
+        ms_end();
+        pc_vk_hw_update_blend_format();
+    }
+#endif
+}
+
 /* The renderer's part of a table's start; the registrations, the bubbles' frame and the suppress flag are the producer's
  * (hw_registry.c pc_hwr_begin_ot, called by pc_hwc_begin_ot). */
 void pc_hw_begin_ot(void)
@@ -619,6 +635,7 @@ void pc_hw_begin_ot(void)
         fprintf(stderr, "[widescreen trace] end\n");
     if (has_pending_translucent)
         flush(); /* the previous table's last translucent range */
+    sync_blend_format();
     occlusion_on = surface_valid = 0;
     drawn_list_count = 0;
     cur_attr.span = -1;
@@ -763,6 +780,7 @@ static int batch_ui_motion;
 /* Phase lists (draw_items.h): per triangle of the batch, its list's phase | phases << 8 (0 none); the triangles of a list that is not the tick's are
  * recorded with the frame (the replay draws the one its image is at) and left out of what the target is drawn with. */
 static uint16_t batch_tag[MAX_VERTICES / 3];
+static uint64_t batch_order[MAX_VERTICES / 3];
 static uint32_t batch_run[MAX_VERTICES / 3]; /* per triangle of the batch: triangle_run */
 typedef struct {
     uint32_t call;
@@ -1824,6 +1842,7 @@ static void record_translucent(uint32_t list, int first, int count, const int* c
     int mask);
 static int overlay_on, overlay_count;
 static void overlay_hold(void);
+static const uint64_t* record_orders; /* original submission of glyphs baked from the overlay */
 static const uint16_t* record_tags; /* record_vertices, triangles: the phase tag of each (batch_tag's) */
 static void overlay_bake_under(const hw_vertex* v, int count, const int* clip);
 static int overlay_bake_rect(int x0, int y0, int x1, int y1);
@@ -1891,6 +1910,7 @@ typedef struct {
     uint16_t tag;     /* a phase list's item: batch_tag */
     uint32_t run;     /* batch_run */
     glyph_id glyph;   /* batch_glyph */
+    uint64_t order;
 } overlay_triangle;
 static overlay_triangle* overlay; /* overlay_cap entries, grown by overlay_reserve */
 static int overlay_cap;
@@ -1955,6 +1975,7 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
 {
     static hw_vertex v[MAX_VERTICES], live[MAX_VERTICES];
     static uint16_t tags[MAX_VERTICES / 3];
+    static uint64_t orders[MAX_VERTICES / 3];
     int n = 0, blend = 0, clip[4] = { 0, 0, 0, 0 };
     for (int i = 0; i <= overlay_count; i++) {
         const overlay_triangle* o = i < overlay_count && overlay_pick[i] ? &overlay[i] : NULL;
@@ -1974,8 +1995,10 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
         if (n && (!o || o->blend != blend || memcmp(oc, clip, sizeof clip) || n + 3 > MAX_VERTICES)) {
             if (record) {
                 record_tags = tags;
+                record_orders = orders;
                 record_vertices(v, n, blend, clip, 1);
                 record_tags = NULL;
+                record_orders = NULL;
             }
             pc_ui_upscale_prepare();
             int m = 0; /* (a phase list's text that is not the tick's is in the recording alone) */
@@ -1992,6 +2015,7 @@ static void overlay_draw_picked(GLuint fbo, int record, const int* limit)
         memcpy(clip, oc, sizeof clip);
         memcpy(v + n, o->v, sizeof o->v);
         tags[n / 3] = o->tag;
+        orders[n / 3] = o->order;
         n += 3;
     }
 }
@@ -2169,6 +2193,7 @@ static void overlay_hold(void)
             o->v[k].window &= ~WINDOW_RESOURCE; /* (drawn later, once the resources may have moved on: the VRAM image it samples then, as before) */
         memcpy(o->clip, batch_clip, sizeof o->clip);
         o->tag = batch_tag[t];
+        o->order = batch_order[t];
         o->run = batch_run[t];
         o->glyph = batch_glyph[t];
         o->blend = batch_blend;
@@ -3083,6 +3108,8 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         && primitive_2d && !(depth[0] | depth[1] | depth[2]) && !exact_cover;
     if (fade && !distance)
         blend = BLEND_TEXT_TARGET + (semi ? (int)((tpage >> 5) & 3) : 4);
+    if (blend >= 4 && blend < 8 && (weather_primitive || cur_attr.effect >= 0))
+        blend += BLEND_WORLD_SCREEN - 4;
     if (blend != batch_blend || batch_ui_motion != cur_attr.ui_motion || memcmp(area, batch_clip, sizeof batch_clip)
         || batch_count + (blend == BLEND_FADE || blend == BLEND_FADE_ADD ? 6 : 3) > MAX_VERTICES) {
         flush();
@@ -3262,6 +3289,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     }
     batch_tag[(batch_count - 3) / 3] = cur_attr.phases ? (uint16_t)(cur_attr.phase | cur_attr.phases << 8) : 0;
     batch_run[(batch_count - 3) / 3] = triangle_run;
+    batch_order[(batch_count - 3) / 3] = primitive_order;
     batch_glyph[(batch_count - 3) / 3] = (glyph_id){ glyph_calls, glyph_piece, glyph_image };
     if ((!ui_pass_fbo || distance) && triangle_run && (triangle_tag & TEXT_TAG_LINE) && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)) /* (held for the window: its pixels are the grid) */
         text_run_snap(&batch[batch_count - 3]);
@@ -3296,6 +3324,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             for (int i = 0; i < 3; i++)
                 batch[batch_count + i].z = 65536.0f;
             batch_tag[batch_count / 3] = 0;
+            batch_order[batch_count / 3] = primitive_order;
             batch_run[batch_count / 3] = 0;
             batch_glyph[batch_count / 3].piece = -1;
             batch_count += 3;
@@ -3357,6 +3386,7 @@ static void rect_triangles(int x, int y, int w, int h, int u, int v, unsigned rg
 #define TEXT_PIECES 4096
 typedef struct {
     pc_ui_text_piece_info info;
+    uint64_t order;
     unsigned rgb, code, window;
     int mask_set, mask_check;
     int is_2d, cover, extend, narrowed, anchor, opacity, uv_shift[2];
@@ -3412,6 +3442,7 @@ static void text_emit(int count, const pc_ui_text_quad* quads)
         triangle_run = q->run ? (q->run ^ mix) | 1u : 0;
         glyph_piece = i, glyph_image = p->info.u | p->info.v << 8; /* (the glyph's texels in the game's font page: which letter) */
         primitive_2d = p->is_2d, primitive_cover = p->cover;
+        primitive_order = p->order;
         primitive_extend = p->extend, primitive_narrowed = p->narrowed, primitive_anchor = p->anchor;
         primitive_opacity = p->opacity;
         cur_attr.has_sub = p->has_sub, memcpy(cur_attr.sub, p->sub, sizeof p->sub);
@@ -3457,6 +3488,7 @@ static void text_run_flush(void)
     text_piece_count = 0;
     text_emitting = 1;
     /* The state of whatever is being drawn now, restored after. */
+    const uint64_t was_order = primitive_order;
     int was_2d = primitive_2d, was_cover = primitive_cover, was_extend = primitive_extend;
     int was_narrowed = primitive_narrowed, was_anchor = primitive_anchor, was_suppress = rsuppress;
     int was_opacity = primitive_opacity, was_edge_fade = primitive_edge_fade;
@@ -3487,6 +3519,7 @@ static void text_run_flush(void)
         text_emit(count, quads);
     }
     triangle_tag = 0;
+    primitive_order = was_order;
     primitive_2d = was_2d, primitive_cover = was_cover, primitive_extend = was_extend;
     primitive_narrowed = was_narrowed, primitive_anchor = was_anchor, rsuppress = was_suppress;
     primitive_opacity = was_opacity, primitive_edge_fade = was_edge_fade;
@@ -3520,6 +3553,7 @@ static void text_piece_add(const pc_ui_text_piece_info* info, int sprite, unsign
         text_run_flush();
     text_piece* p = &text_pieces[text_piece_count++];
     p->info = *info;
+    p->order = primitive_order;
     if (call_advance >= 0.0f)
         p->info.string = call_string, p->info.advance = call_advance;
     else
@@ -3767,14 +3801,16 @@ static void shape_triangle(const float* xy, const int* uv, const int* rgb, unsig
     has_exact = exact_cover = has_line_x = 0;
 }
 /* The unrounded positions the next triangle record is drawn at (pc_hwc_shape_triangle's records bracket it), and the coverage blending. */
-void pc_hw_set_exact(const float* xy, int cover)
+void pc_hw_set_exact(const float* xy, int cover, uint64_t order)
 { PC_HW_METER(set_exact);
+    primitive_order = order;
     memcpy(exact_xy, xy, sizeof exact_xy);
     has_exact = 1;
     exact_cover = cover;
 }
 void pc_hw_clear_exact(void)
 { PC_HW_METER(clear_exact);
+    primitive_order = 0;
     has_exact = exact_cover = has_line_x = 0;
 }
 int pc_ui_lines = 1;         /* PC_UI_LINES_*: joined (default) or legacy */
@@ -3998,10 +4034,10 @@ void pc_hw_line(int x0, int y0, int x1, int y1, unsigned c0, unsigned c1, int se
 
 /* Fill (GP0 0x02 / ClearImage) with hardware wrapping already resolved by
  * the caller into an in-range rectangle. */
-static void record_fill(int x, int y, int w, int h, int r, int g, int b);
+static void record_fill(int x, int y, int w, int h, int r, int g, int b, uint64_t order);
 static void record_write(int x, int y, int w, int h);
 static void fill_target(GLuint fbo, int x, int y, int w, int h, int r, int g, int b);
-void pc_hw_fill(int x, int y, int w, int h, int r, int g, int b, const uint16_t* pixels)
+void pc_hw_fill(int x, int y, int w, int h, int r, int g, int b, const uint16_t* pixels, uint64_t order)
 { PC_HW_METER(fill);
     if (!pc_hw_active && pc_hw_store && w > 0 && h > 0) {
         texture_put(x, y, w, h, pixels);
@@ -4012,11 +4048,17 @@ void pc_hw_fill(int x, int y, int w, int h, int r, int g, int b, const uint16_t*
     texture_put(x, y, w, h, pixels); /* the stream's fill event */
     flush();
     overlay_bake_rect(x, y, x + w, y + h);
-    record_fill(x, y, w, h, r, g, b);
+    record_fill(x, y, w, h, r, g, b, order);
     screen_copy_write(0, 0, x, y, w, h, 0);
     side_paint_forget(x, y, w, h);
     fill_target(target_fbo, x, y, w, h, r, g, b);
-    pc_stale_clear_covered(&cstale, x, y, w, h); /* (the array and the target are equal there now) */
+    if (pixels) {
+        pc_stale_clear_covered(&cstale, x, y, w, h);
+    } else {
+        /* The frame background and diagnostic clears change only the target. */
+        const int area[4] = { x, y, w, h };
+        mark_stale_kind(area, STALE_PLACED);
+    }
 }
 static void fill_target(GLuint fbo, int x, int y, int w, int h, int r, int g, int b)
 {
@@ -4122,7 +4164,7 @@ static void side_paint_clear(int x0, int y0, int x1, int y1)
         }
         flush();
         overlay_bake_rect(a0, b0, a1, b1);
-        record_fill(a0, b0, a1 - a0, b1 - b0, 0, 0, 0);
+        record_fill(a0, b0, a1 - a0, b1 - b0, 0, 0, 0, 0);
         fill_target(target_fbo, a0, b0, a1 - a0, b1 - b0, 0, 0, 0);
         int stale[4] = { a0, b0, a1 - a0, b1 - b0 };
         mark_stale_kind(stale, STALE_PLACED);
@@ -4154,7 +4196,7 @@ static void screen_owner_clear_side(const int* clip, int right, int x0, int x1)
         flush();
         overlay_bake_rect(x0, y0, x1, y0 + h);
         side_paint_forget(x0, y0, w, h);
-        record_fill(x0, y0, w, h, pc_screen_owner_fill[0], pc_screen_owner_fill[1], pc_screen_owner_fill[2]);
+        record_fill(x0, y0, w, h, pc_screen_owner_fill[0], pc_screen_owner_fill[1], pc_screen_owner_fill[2], 0);
         fill_target(target_fbo, x0, y0, w, h, pc_screen_owner_fill[0], pc_screen_owner_fill[1], pc_screen_owner_fill[2]);
         int stale[4] = { x0, y0, w, h };
         mark_stale_kind(stale, STALE_PLACED);
@@ -5632,6 +5674,7 @@ float pc_present_phase;
 #define MAX_PRESENT_PATHS 200
 typedef struct {
     float world[9];
+    uint64_t order;
     uint32_t surface;  /* hash of code, tpage, clut and UVs */
     uint8_t has_world, keyed;
     uint8_t ui_motion;
@@ -5652,6 +5695,7 @@ typedef struct {
      * count/blend = offset); 3: translucent entries (as 2, range in
      * range_first/range_count) */
     int fill;
+    uint64_t order; /* game fill; a batch has one key per triangle */
     int blend, clip[4], first, count;
     unsigned window, mask;
     int range_first, range_count;
@@ -5796,7 +5840,7 @@ static void widescreen_picture(const int* d)
         fprintf(stderr, "[widescreen] picture loaded into the display %d,%d %dx%d: drawn compressed\n", p[0], p[1],
             p[2], p[3]);
     flush();
-    record_fill(d[0], y0, d[2], y1 - y0, 0, 0, 0);
+    record_fill(d[0], y0, d[2], y1 - y0, 0, 0, 0, 0);
     fill_target(target_fbo, d[0], y0, d[2], y1 - y0, 0, 0, 0);
     int clip[4] = { d[0], y0, d[2], y1 - y0 };
     draw_compressed_rect(d[0], y0, d[2], y1 - y0, clip);
@@ -5977,6 +6021,7 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
     }
     recorded_triangle* t = &rec->triangles[rec->triangle_count++];
     t->has_world = world != NULL;
+    t->order = primitive_order;
     if (world)
         memcpy(t->world, world, sizeof t->world);
     uint32_t h = 2166136261u;
@@ -6042,6 +6087,7 @@ static void record_vertices(const hw_vertex* batch, int batch_count, int batch_b
         for (int i = 0; i < n; i++) {
             recorded_triangle* t = &rec->triangles[at + i];
             memset(t, 0, sizeof *t);
+            t->order = record_orders ? record_orders[i] : 0;
             t->surface = 0x7e47u; /* (2D: never matched between frames) */
             if (record_tags && record_tags[i])
                 t->phase = record_tags[i] & 255, t->phases = record_tags[i] >> 8;
@@ -6050,6 +6096,7 @@ static void record_vertices(const hw_vertex* batch, int batch_count, int batch_b
     }
     recorded_op* op = &rec->ops[rec->op_count++];
     op->fill = 0;
+    op->order = 0;
     op->blend = batch_blend;
     memcpy(op->clip, batch_clip, sizeof op->clip);
     op->first = rec->vertex_count;
@@ -6095,7 +6142,7 @@ static void record_vertices(const hw_vertex* batch, int batch_count, int batch_b
     }
     rec->vertex_count += batch_count;
 }
-static void record_fill(int x, int y, int w, int h, int r, int g, int b)
+static void record_fill(int x, int y, int w, int h, int r, int g, int b, uint64_t order)
 {
     photo_restored = 0;
     recording* rec = recording_now();
@@ -6104,6 +6151,7 @@ static void record_fill(int x, int y, int w, int h, int r, int g, int b)
     rec_note(x, y, x + w, y + h);
     recorded_op* op = &rec->ops[rec->op_count++];
     op->fill = 1;
+    op->order = order;
     op->clip[0] = x, op->clip[1] = y, op->clip[2] = w, op->clip[3] = h;
     op->first = r, op->count = g, op->blend = b;
 }
@@ -6115,6 +6163,7 @@ static void record_native(uint32_t list, const int* clip, int ox, int oy, unsign
     rec_note(clip[0], clip[1], clip[0] + clip[2], clip[1] + clip[3]);
     recorded_op* op = &rec->ops[rec->op_count++];
     op->fill = 2;
+    op->order = 0;
     memcpy(op->clip, clip, sizeof op->clip);
     op->first = (int)list, op->count = ox, op->blend = oy;
     op->window = window, op->mask = (unsigned)mask;
@@ -6128,6 +6177,7 @@ static void record_translucent(uint32_t list, int first, int count, const int* c
     rec_note(clip[0], clip[1], clip[0] + clip[2], clip[1] + clip[3]);
     recorded_op* op = &rec->ops[rec->op_count++];
     op->fill = 3;
+    op->order = 0;
     memcpy(op->clip, clip, sizeof op->clip);
     op->first = (int)list, op->count = ox, op->blend = oy;
     op->window = window, op->mask = (unsigned)mask;
@@ -6954,6 +7004,7 @@ int pc_hw_redraw_now(int area[4])
     if (!pc_hw_active)
         return -1;
     flush();
+    sync_blend_format();
     static const int everywhere[4] = { -4096, -4096, 8192, 8192 };
     int overlap;
     recording* b = &recordings[newest];
@@ -7732,7 +7783,7 @@ static void dialogue_text_draw(const pc_ui_dialogue* a, const pc_ui_dialogue* b,
             .string = string, .advance = glyph->advance
         };
         pieces[count] = info;
-        text_pieces[count++] = (text_piece){ .info = info,
+        text_pieces[count++] = (text_piece){ .info = info, .order = primitive_order,
             .rgb = run->text.fixed ? glyph->brightness & 0xffffff : (glyph->brightness & 255) * 0x010101,
             .code = run->text.fixed ? 4 | ((glyph->brightness >> 24) & 3) : 4 | ((glyph->brightness >> 7) & 2),
             .is_2d = 1, .anchor = run->text.anchor, .opacity = opacity >> 8,
@@ -7859,7 +7910,55 @@ static void draw_dialogue(const pc_ui_record* item, const recording* prior, floa
     }
 }
 
-static void draw_present_ui(const recording* shown, float time)
+/* Held glyphs are input to this pass alongside native records. Bucket them
+ * by the next native draw while keeping the glyph order within each gap. */
+typedef struct {
+    const overlay_triangle* scene;
+    int first[PC_UI_RECORDS + 1];
+    int next[OVERLAY_MAX];
+} ui_glyph_order;
+
+static void order_ui_glyphs(ui_glyph_order* order, const recording* shown,
+    const overlay_triangle* scene, int count, float time)
+{
+    order->scene = scene;
+    for (int i = 0; i <= shown->ui_count; ++i)
+        order->first[i] = -1;
+    for (int i = count - 1; i >= 0; --i) {
+        const overlay_triangle* glyph = &scene[i];
+        if (glyph->tag && (glyph->tag & 255) != phase_pick(time, glyph->tag >> 8))
+            continue;
+        int lo = 0, hi = shown->ui_count;
+        while (lo < hi) {
+            const int mid = lo + (hi - lo) / 2;
+            if (shown->ui[mid].order <= glyph->order)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        order->next[i] = order->first[lo];
+        order->first[lo] = i;
+    }
+}
+
+static void append_ui_glyphs(const ui_glyph_order* order, int gap)
+{
+    int index = order->first[gap];
+    if (index < 0)
+        return;
+    flush();
+    while (index >= 0) {
+        if (overlay_count == overlay_cap && !overlay_reserve(overlay_count + 1))
+            overlay_bake_all();
+        const overlay_triangle* glyph = &order->scene[index];
+        overlay[overlay_count] = *glyph;
+        overlay[overlay_count++].tag = 0;
+        overlay_cells_set(glyph->box);
+        index = order->next[index];
+    }
+}
+
+static void draw_present_ui(const recording* shown, float time, const ui_glyph_order* glyphs)
 {
     const recording* prior = &recordings[previous];
     unsigned char used[PC_UI_RECORDS] = { 0 };
@@ -7868,6 +7967,7 @@ static void draw_present_ui(const recording* shown, float time)
     pc_hw_attr saved_attr = cur_attr;
     const uintptr_t saved_packet = current_packet;
     const int saved_effect = poly_effect;
+    const uint64_t saved_order = primitive_order;
     const int saved_2d = primitive_2d, saved_cover = primitive_cover, saved_extend = primitive_extend;
     const int saved_anchor = primitive_anchor, saved_narrowed = primitive_narrowed, saved_opacity = primitive_opacity;
     const int saved_fade = primitive_edge_fade, saved_depth = has_pending_depth, saved_precise = has_pending_precise;
@@ -7894,7 +7994,9 @@ static void draw_present_ui(const recording* shown, float time)
     const float ordered_time = shown == &recordings[newest]
         && shown->seq == prior->seq + 1 ? time : 1;
     for (int i = 0; i < shown->ui_count; ++i) {
+        append_ui_glyphs(glyphs, i);
         const pc_ui_record* item = &shown->ui[i];
+        primitive_order = item->order;
         if (item->kind == PC_UI_MENU_HAND) {
             draw_menu_hand(&item->hand, prior, ordered_time, shown->narrowing);
             continue;
@@ -7950,6 +8052,7 @@ static void draw_present_ui(const recording* shown, float time)
             ui_cell(&cells[j]);
     }
     flush();
+    append_ui_glyphs(glyphs, shown->ui_count);
 
     rsuppress = suppressed;
     anchor_left = saved_anchor_left, anchor_right = saved_anchor_right;
@@ -7958,6 +8061,7 @@ static void draw_present_ui(const recording* shown, float time)
     cur_attr = saved_attr;
     current_packet = saved_packet;
     poly_effect = saved_effect;
+    primitive_order = saved_order;
     primitive_2d = saved_2d, primitive_cover = saved_cover, primitive_extend = saved_extend;
     primitive_anchor = saved_anchor, primitive_narrowed = saved_narrowed, primitive_opacity = saved_opacity;
     primitive_edge_fade = saved_fade, has_pending_depth = saved_depth, has_pending_precise = saved_precise;
@@ -8012,23 +8116,16 @@ static GLuint present_ui(GLuint source)
     swap_ui_overlay();
     overlay_count = 0;
     memset(overlay_cells, 0, sizeof overlay_cells);
-    if (scene_count && overlay_reserve(scene_count)) {
-        for (int i = 0; i < scene_count; ++i) {
-            const overlay_triangle* glyph = &scene_text[i];
-            if (glyph->tag && (glyph->tag & 255) != phase_pick(time, glyph->tag >> 8))
-                continue;
-            overlay[overlay_count] = *glyph;
-            overlay[overlay_count++].tag = 0;
-            overlay_cells_set(glyph->box);
-        }
-    } else if (scene_count) {
+    if (scene_count && !overlay_reserve(scene_count)) {
         /* Keep the original image and overlay on allocation failure. */
         swap_ui_overlay();
         ui_image.valid = 0;
         return source;
     }
+    static ui_glyph_order glyphs;
+    order_ui_glyphs(&glyphs, shown, scene_text, scene_count, time);
     ui_pass_fbo = fbo;
-    draw_present_ui(shown, time);
+    draw_present_ui(shown, time, &glyphs);
     ui_pass_fbo = 0;
     swap_ui_overlay();
     ui_overlay_selected = 1;

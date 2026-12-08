@@ -1,6 +1,7 @@
 //! Aims the destination of a movement from a source position at an angle and distance,
 //! walking inwards until the step is clear and clamping to the battle bounds
 //! (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_771A8");
@@ -20,11 +21,11 @@ pub fn vs_battle_aiProjectClearRadialDestination(state: ?*v.vs_battle_aiState, s
         i += 1;
         remaining -%= step;
     }) {
-        const x: c_int = (@as(c_int, @bitCast(remaining *% @as(c_uint, @bitCast(c.rcos(heading))))) >> 12) +% 64;
+        const x: c_int = (@as(c_int, @bitCast(remaining *% @as(c_uint, @bitCast(fixed_angle.cosineQ12(heading))))) >> 12) +% 64;
         const sx: c_int = @as(c_int, psx.getBits(&source.p, "x"));
         psx.setBits(&dest.p, "x", psx.conv(u8, ((sx *% 128) +% x) >> 7));
 
-        const z: c_int = (@as(c_int, @bitCast(remaining *% @as(c_uint, @bitCast(c.rsin(heading))))) >> 12) +% 64;
+        const z: c_int = (@as(c_int, @bitCast(remaining *% @as(c_uint, @bitCast(fixed_angle.sineQ12(heading))))) >> 12) +% 64;
         const sz: c_int = @as(c_int, psx.getBits(&source.p, "z"));
         psx.setBits(&dest.p, "z", psx.conv(u8, ((sz *% 128) +% z) >> 7));
 

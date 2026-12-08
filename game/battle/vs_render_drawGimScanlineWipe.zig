@@ -21,10 +21,12 @@ fn wipeSegment(ot: [*c]c_uint, a: c_int, b: c_int, y: c_int, tile: c_int, tpage:
 /// orig: vs_render_drawGimScanlineWipe (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Draws the image's 15-line tile rows clipped per line to a span that grows (unkC below 4096) or shrinks
 /// (above) with each line's width, from the side unk3 names; the full image at 4096 (vs_render_drawGimTiles).
-/// ROOD_PC: in widescreen the spans are spread over the 16:9 view and the sides filled with the ground colour.
+/// The reveal follows the viewport edges, with ground colour outside the image tiles.
 pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]c_uint) callconv(.c) void {
     const Recorded = *const fn (c_int) callconv(.c) c_int;
-    const Anchor = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(.c) void;
+    const Count = *const fn () callconv(.c) c_int;
+    const Anchor = *const fn (c_int, c_int, c_int) callconv(.c) void;
+    const scene_space = 0x14;
     const image = image_arg.?;
     var left: [240]i16 = undefined;
     var right: [240]i16 = undefined;
@@ -37,9 +39,8 @@ pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]
     var column: c_int = undefined;
     var x: c_int = undefined;
     var end: c_int = undefined;
-    // ROOD_PC: the widescreen wipe (5BF94.c).
-    const wipe_start = psx.get(v.g.vs_scratch().unk0);
-    var margin: c_int = 0;
+    const count = psx.weak(Count, "pc_frame_count").?;
+    const wipe_start = count();
 
     end = image.unk3;
     x = image.unkC & 0x3FFF;
@@ -86,16 +87,14 @@ pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]
         if (psx.weak(Words, "pc_gim_text_words")) |words| words(image, 5, 16, 4096, 0, 0, 0x80, ot, &left, &right);
         if (psx.weak(Boxes, "pc_gim_text_boxes")) |get| box_count = @intCast(@max(get(&boxes), 0));
     }
-    if (psx.viewMargin() != 0) {
-        if (psx.weak(Recorded, "pc_hw_anchor_recorded")) |recorded| {
-            if (recorded(20) != 0) { // PC_ANCHOR_SCENE
-                margin = psx.viewMargin();
-                y = 0;
-                while (y < 240) : (y += 1) {
-                    left[@intCast(y)] = psx.conv(i16, -margin + @divTrunc(@as(c_int, left[@intCast(y)]) * (320 + 2 * margin), 320));
-                    right[@intCast(y)] = psx.conv(i16, -margin + @divTrunc(@as(c_int, right[@intCast(y)]) * (320 + 2 * margin), 320));
-                }
-            }
+    const edges = psx.worldViewSpan();
+    const recorded = psx.weak(Recorded, "pc_hw_anchor_recorded");
+    const spread = edges[0] != 0 and recorded != null and recorded.?(scene_space) != 0;
+    if (spread) {
+        const width = edges[1] - edges[0];
+        for (&left, &right) |*l, *r| {
+            l.* = psx.conv(i16, edges[0] + @divTrunc(@as(c_int, l.*) * width, 320));
+            r.* = psx.conv(i16, edges[0] + @divTrunc(@as(c_int, r.*) * width, 320));
         }
     }
     y = 0;
@@ -170,9 +169,9 @@ pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]
             }
         }
         column = 0;
-        while (margin != 0 and color != 0 and column < 2) : (column += 1) {
-            x = if (column != 0) 320 else -margin;
-            end = if (column != 0) 320 + margin else 0;
+        while (spread and color != 0 and column < 2) : (column += 1) {
+            x = if (column != 0) 320 else edges[0];
+            end = if (column != 0) edges[1] else 0;
             x = if (left[@intCast(y)] > x) left[@intCast(y)] else x;
             end = if (right[@intCast(y)] < end) right[@intCast(y)] else end;
             if (end > x) {
@@ -180,8 +179,7 @@ pub fn vs_render_drawGimScanlineWipe(image_arg: ?*v.gim_t, clut: c_int, ot: [*c]
             }
         }
     }
-    if (margin != 0) {
-        // The C calls the weak hook without a test: absent, it crashes.
-        psx.weak(Anchor, "pc_hw_anchor_packets").?(wipe_start, psx.get(v.g.vs_scratch().unk0), 20);
+    if (spread) {
+        psx.weak(Anchor, "pc_frame_anchor").?(wipe_start, count(), scene_space);
     }
 }

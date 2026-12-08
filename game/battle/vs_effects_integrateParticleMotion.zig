@@ -1,4 +1,5 @@
 //! Effect motion integration over a linked list of effect nodes (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const native_math = @import("c_boot_sdk");
 const psx = @import("common").psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
@@ -36,7 +37,7 @@ pub fn vs_effects_integrateParticleMotion(node: ?*v.func_800D2904_t) callconv(.c
             direction.vy = @as(c_int, n.unk62[1]) -% (state.y >> 12);
             direction.vz = @as(c_int, n.unk62[2]) -% (state.z >> 12);
             if (direction.vx != 0 or direction.vy != 0 or direction.vz != 0) {
-                _ = c.VectorNormal(psx.cptr(c.VECTOR, &direction), psx.cptr(c.VECTOR, &direction));
+                _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&direction), @ptrCast(&direction));
                 direction.vx = (direction.vx *% damping) >> 12;
                 direction.vy = (direction.vy *% damping) >> 12;
                 direction.vz = (direction.vz *% damping) >> 12;

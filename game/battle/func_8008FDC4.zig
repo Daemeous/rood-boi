@@ -1,4 +1,6 @@
 //! The snow: drifting flakes drawn as one or two tiles, landed flakes fading (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const nextRandom15 = @import("common").nextRandom15;
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const gte = @import("common").gte;
 const v = @import("views_146C");
@@ -8,11 +10,6 @@ const weather_item = @import("common").weather_item;
 /// `ot + depth` with the C's 4-byte u_long entries.
 fn ordering(scratch: *v.vs_scratch_t, depth: c_int) ?*anyopaque {
     return @ptrCast(psx.at(@as([*]u32, @ptrCast(@alignCast(psx.get(scratch.unk4).?))), depth));
-}
-
-/// The view's margin beyond the 4:3 screen (PC_GTE_UNNARROWED: 54 pixels each side at 16:9).
-fn margin() c_int {
-    return psx.viewMargin();
 }
 
 /// Projects a flake (anchored for the widescreen hook); its screen place as x low, y high in `sxy`.
@@ -37,6 +34,7 @@ pub fn func_8008FDC4() callconv(.c) void {
     var flags: c_int = undefined;
     const scratch = v.g.vs_scratch();
     const view = gte.viewOf(&v.g.vs_view().viewMatrix, gte.screenCurrent());
+    const edges = psx.worldViewSpan();
     const wind = v.g.D_800F1D98();
     weather_item.view(&view);
     const ticks: c_int = if (v.g.vs_field_areRoomUpdatesPaused().* == 0) (v.g.vs_gametime_tickspeed().* >> 1) else 0;
@@ -56,20 +54,20 @@ pub fn func_8008FDC4() callconv(.c) void {
                         // x86 shifts by the amount & 31 (unkE is 2 here).
                         drop.unk2 = psx.conv(i16, @as(c_int, drop.unk2) +% (@as(c_int, wind[1]) << @truncate(drop.unkE)));
                     } else {
-                        drop.unkF = psx.conv(u8, @as(c_int, drop.unkF) +% ((c.rand() & 15) - 7));
+                        drop.unkF = psx.conv(u8, @as(c_int, drop.unkF) +% ((nextRandom15() & 15) - 7));
                         drop.unkF &= 127;
                         if (drop.unkD != 0) {
-                            drop.unk0 = psx.conv(i16, @as(c_int, drop.unk0) +% ((wind[0] >> 3) +% (c.rsin(@as(c_int, drop.unkF) << 5) >> 9)));
-                            drop.unk4 = psx.conv(i16, @as(c_int, drop.unk4) +% ((wind[2] >> 3) -% (c.rcos(@as(c_int, drop.unkF) << 5) >> 9)));
-                            drop.unk2 = psx.conv(i16, @as(c_int, drop.unk2) -% (c.rsin(@as(c_int, drop.unkD) << 6) >> 9));
+                            drop.unk0 = psx.conv(i16, @as(c_int, drop.unk0) +% ((wind[0] >> 3) +% (fixed_angle.sineQ12(@as(c_int, drop.unkF) << 5) >> 9)));
+                            drop.unk4 = psx.conv(i16, @as(c_int, drop.unk4) +% ((wind[2] >> 3) -% (fixed_angle.cosineQ12(@as(c_int, drop.unkF) << 5) >> 9)));
+                            drop.unk2 = psx.conv(i16, @as(c_int, drop.unk2) -% (fixed_angle.sineQ12(@as(c_int, drop.unkD) << 6) >> 9));
                             drop.unkD +%= 1;
                             if (drop.unkD > 32) {
                                 drop.unkD = 0;
                             }
                         } else {
-                            drop.unk0 = psx.conv(i16, @as(c_int, drop.unk0) +% ((wind[0] >> 3) +% (c.rsin(@as(c_int, drop.unkF) << 5) >> 10)));
-                            drop.unk4 = psx.conv(i16, @as(c_int, drop.unk4) +% ((wind[2] >> 3) -% (c.rcos(@as(c_int, drop.unkF) << 5) >> 10)));
-                            if ((c.rand() & 127) == 0) {
+                            drop.unk0 = psx.conv(i16, @as(c_int, drop.unk0) +% ((wind[0] >> 3) +% (fixed_angle.sineQ12(@as(c_int, drop.unkF) << 5) >> 10)));
+                            drop.unk4 = psx.conv(i16, @as(c_int, drop.unk4) +% ((wind[2] >> 3) -% (fixed_angle.cosineQ12(@as(c_int, drop.unkF) << 5) >> 10)));
+                            if ((nextRandom15() & 127) == 0) {
                                 drop.unkD = 1;
                             }
                         }
@@ -86,15 +84,15 @@ pub fn func_8008FDC4() callconv(.c) void {
                     const y: c_int = psx.conv(i16, sxy >> 16);
                     // The renderer projects the flake and makes its tiles (weather_native.inc): this decides which are on the view.
                     var tiles: c_int = 0;
-                    if (psx.conv(c_uint, @as(c_int, psx.conv(u16, y)) - 1) < 239 and x > -margin() and x < 320 + margin()) {
+                    if (psx.conv(c_uint, @as(c_int, psx.conv(u16, y)) - 1) < 239 and x > edges[0] and x < edges[1]) {
                         tiles |= 1 | (if (i & 1 != 0) @as(c_int, 4) else 0);
                         drop.unkE = 0;
                     }
-                    const dx = c.rsin(i << 5) >> 6;
-                    const dy = -%(c.rcos(i << 5) >> 6);
+                    const dx = fixed_angle.sineQ12(i << 5) >> 6;
+                    const dy = -%(fixed_angle.cosineQ12(i << 5) >> 6);
                     projection = x +% dx;
                     flags = y +% dy;
-                    if (psx.conv(c_uint, flags -% 1) < 239 and projection > -margin() and projection < 320 + margin() and depth > 4) {
+                    if (psx.conv(c_uint, flags -% 1) < 239 and projection > edges[0] and projection < edges[1] and depth > 4) {
                         tiles |= 2 | (if ((i & 1) == 0) @as(c_int, 8) else 0);
                         drop.unkE = 0;
                     }
@@ -121,8 +119,8 @@ pub fn func_8008FDC4() callconv(.c) void {
         } else {
             var sxy: c_int = 0;
             const depth = project(&view, drop, &sxy, &projection, &flags);
-            if (psx.conv(c_uint, @as(c_int, psx.conv(u16, sxy >> 16)) - 1) < 239 and psx.conv(i16, sxy) > -margin() and
-                psx.conv(i16, sxy) < 320 + margin() and depth > 4)
+            if (psx.conv(c_uint, @as(c_int, psx.conv(u16, sxy >> 16)) - 1) < 239 and psx.conv(i16, sxy) > edges[0] and
+                psx.conv(i16, sxy) < edges[1] and depth > 4)
             {
                 weather_item.flake(ordering(scratch, depth), drop, 0, 0, 1 | 4, @as(c_int, psx.conv(u8, 128 -% (@as(c_int, drop.unkD) << 4))));
                 c.pc_insert_tpage(depth, 96);

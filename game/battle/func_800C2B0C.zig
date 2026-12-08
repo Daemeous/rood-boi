@@ -1,5 +1,6 @@
 //! Fills one row of the 9x9 height and collision grid around the character
 //! (pc/src/game/BATTLE/BATTLE.PRG/58578.c).
+const objectInfo = @import("gimmick_object_info.zig").objectInfo;
 const psx = @import("common").psx;
 const v = @import("views_58578");
 const c = @import("c_58578");
@@ -41,7 +42,7 @@ pub fn func_800C2B0C(position: [*c]c_ushort, row: c_uint) callconv(.c) void {
                 _ = c.vs_field_measureTileStack(x, z, &offset);
                 if (offset != 0) {
                     const p = psx.at(v.g.vs_field_gimmickInstances(), c.vs_field_findTopGimmickAtTile(x, z, 0)).*.?;
-                    if (@as(c_int, psx.getBits(&p.unk6C[8], "actorId")) < 2) {
+                    if (@as(c_int, objectInfo(p).flags.objectId) < 2) {
                         value = 0;
                         offset +%= 0x20;
                     } else {

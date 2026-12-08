@@ -1,4 +1,5 @@
 //! A look-at rotation from one point to another (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const native_math = @import("c_boot_sdk");
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -17,11 +18,11 @@ pub fn lookAt(from: ?*v.VECTOR, to: ?*v.VECTOR, mat: ?*v.MATRIX) callconv(.c) vo
     direction.vx = to.?.vx -% from.?.vx;
     direction.vy = to.?.vy -% from.?.vy;
     direction.vz = to.?.vz -% from.?.vz;
-    _ = c.VectorNormal(@ptrCast(&direction), @ptrCast(&forward));
-    c.OuterProduct0(@ptrCast(&forward), @ptrCast(&upward), @ptrCast(&side));
-    _ = c.VectorNormal(@ptrCast(&side), @ptrCast(&side));
-    c.OuterProduct0(@ptrCast(&side), @ptrCast(&forward), @ptrCast(&upward));
-    _ = c.VectorNormal(@ptrCast(&upward), @ptrCast(&upward));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&direction), @ptrCast(&forward));
+    native_math.vs_core_mathCrossProductQ12(@ptrCast(&forward), @ptrCast(&upward), @ptrCast(&side));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&side), @ptrCast(&side));
+    native_math.vs_core_mathCrossProductQ12(@ptrCast(&side), @ptrCast(&forward), @ptrCast(&upward));
+    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&upward), @ptrCast(&upward));
     const m = &mat.?.m;
     m[0][0] = psx.conv(i16, side.vx);
     m[1][0] = psx.conv(i16, side.vy);

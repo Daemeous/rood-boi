@@ -90,6 +90,9 @@ void vs_gte_cop2(vs_gte_ctx* ctx, int op);
 /* The projection the game has set so far (SetGeomOffset, SetGeomScreen): the
  * one piece of GTE state left global, until the camera holds it. */
 vs_gte_screen vs_gte_screen_current(void);
+void vs_gte_reset_projection(void);
+void vs_gte_set_projection_distance(int distance);
+void vs_gte_set_near_depth_cue(int near, int projection);
 
 #ifdef __cplusplus
 }

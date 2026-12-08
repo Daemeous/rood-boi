@@ -1,4 +1,5 @@
 #include "common.h"
+#include "pc/src/gte_value.h"
 #include "146C.h"
 #include "2842C.h"
 #include "30DB0.h"
@@ -1095,7 +1096,7 @@ static void _toNormalIntegerVector(VECTOR* arg0, VECTOR* arg1)
     VECTOR sp10;
 
     setVector(&sp10, arg0->vx >> 0xC, arg0->vy >> 0xC, arg0->vz >> 0xC);
-    VectorNormal(&sp10, arg1);
+    vs_core_mathNormalizeVectorQ12(&sp10, arg1);
 }
 
 int _loadMpdClearedScriptDoorSections(void* clearedSection, u_short clearedSectionLen, void* scriptSection, u_short scriptSectionLen, void* doorSection, u_short doorSectionLen, int startState);

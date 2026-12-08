@@ -1,4 +1,6 @@
 //! The target cursor's step (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const fixed_angle = @import("common").fixed_angle;
+const native_math = @import("c_boot_sdk");
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_5BF94");
@@ -81,11 +83,11 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
             }
         }
         // Object order: rcos then rsin, then rsin then rcos.
-        const cos0 = c.rcos(angle);
-        const sin0 = c.rsin(angle);
+        const cos0 = fixed_angle.cosineQ12(angle);
+        const sin0 = fixed_angle.sineQ12(angle);
         offset.vec.vx = psx.conv(i16, @as(c_int, offset.vec.vx) +% ((-%stick_x *% cos0 -% stick_y *% sin0 +% 0x200) >> 10));
-        const sin1 = c.rsin(angle);
-        const cos1 = c.rcos(angle);
+        const sin1 = fixed_angle.sineQ12(angle);
+        const cos1 = fixed_angle.cosineQ12(angle);
         offset.vec.vz = psx.conv(i16, @as(c_int, offset.vec.vz) +% ((-%stick_x *% sin1 +% stick_y *% cos1 +% 0x200) >> 10));
         scale = c.vs_gte_rsqrt(@as(c_int, offset.vec.vx) * offset.vec.vx + @as(c_int, offset.vec.vz) * offset.vec.vz); // two i16 squares: no overflow
         if (scale > 0x1000) {
@@ -93,8 +95,8 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
             stick_y = @as(c_int, offset.vec.vz) - old_z;
             offset.vec.vx = psx.conv(i16, @divTrunc(@as(c_int, offset.vec.vx) << 12, scale));
             offset.vec.vz = psx.conv(i16, @divTrunc(@as(c_int, offset.vec.vz) << 12, scale));
-            const heading = c.ratan2(offset.vec.vx, offset.vec.vz);
-            scale = (heading -% c.ratan2(stick_x, stick_y)) & 0xFFF;
+            const heading = fixed_angle.atan2Angle(offset.vec.vx, offset.vec.vz);
+            scale = (heading -% fixed_angle.atan2Angle(stick_x, stick_y)) & 0xFFF;
             if (psx.conv(c_uint, scale - 8) >= 0xFF0) {
                 offset.vec.vx = psx.conv(i16, old_x);
                 offset.vec.vz = psx.conv(i16, old_z);
@@ -146,7 +148,7 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
         switch (cur.unk0[0].unk0 & 0x7F) {
             1 => {
                 scale = @divTrunc(@as(c_int, cur.unk38.vec.vy) * 2, unit);
-                scale = c.SquareRoot12(0x1000 -% scale *% scale);
+                scale = native_math.vs_core_mathSqrtQ12(0x1000 -% scale *% scale);
             },
             2, 3 => scale = 0x1000,
             4 => scale = @divTrunc((unit * 32 + cur.unk38.vec.vy) << 7, unit),

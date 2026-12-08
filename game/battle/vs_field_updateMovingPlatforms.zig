@@ -1,4 +1,5 @@
 //! The room's moving objects (section 12) stepped along their paths (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const MovingPlatform = @import("mpd_moving_platform.zig").MovingPlatform;
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -32,8 +33,8 @@ pub fn vs_field_updateMovingPlatforms() callconv(.c) c_int {
         }
         return 0; // a bare `return;` in the C: its object returns 0
     }
-    var object: [*]v._mpdRoomSection12 = @ptrCast(psx.get(room.section12).?);
-    const count = psx.conv(c_int, room.header.section12Len / @sizeOf(v._mpdRoomSection12));
+    var object: [*]MovingPlatform = @ptrCast(psx.get(room.section12).?);
+    const count = psx.conv(c_int, room.header.section12Len / @sizeOf(MovingPlatform));
     const counters = v.g.vs_field_platformBounceFrames();
     var i: c_int = 0;
     while (i < count) : ({
@@ -41,8 +42,8 @@ pub fn vs_field_updateMovingPlatforms() callconv(.c) c_int {
         object += 1;
     }) {
         const o = &object[0];
-        if (psx.getBits(o, "unk0_9") == 0) {
-            if (psx.getBits(o, "unk0_8") == 0 or (psx.byteAt(u32, o, 4).* & 0xFE) != 0xFE) {
+        if (!o.path.isHidden) {
+            if (!o.path.isLooping or o.motion.controlState != 0x7F) {
                 var tick: c_int = 0;
                 while (tick < (v.g.vs_gametime_tickspeed().* >> 1)) : (tick += 1) { // tick < an int
                     const height: c_uint = counters[@intCast(i)];
@@ -52,69 +53,68 @@ pub fn vs_field_updateMovingPlatforms() callconv(.c) c_int {
                             counters[@intCast(i)] = 7;
                         }
                     }
-                    // velocities has 6 entries; unk0_29 is 3 bits: the C does not bound it.
-                    const motion: *v.RoomMotionVectors = @ptrCast(o);
-                    if (psx.getBits(o, "unk4_0") == 0) {
-                        const velocity = psx.at(&motion.velocities, psx.getBits(o, "unk0_29"));
-                        o.unkA8 +%= velocity.vx;
-                        o.unkAC +%= velocity.vy;
-                        o.unkB0 +%= velocity.vz;
-                        point.vy = psx.conv(i16, -%@divTrunc(o.unkAC, 4096));
-                        point.vx = psx.conv(i16, @divTrunc(o.unkA8, 4096));
-                        point.vz = psx.conv(i16, @divTrunc(o.unkB0, 4096));
+                    // The 3-bit segment index is unchecked in the original.
+                    if (!o.motion.isWaiting) {
+                        const velocity = psx.at(&o.segmentVelocities, o.path.currentSegment);
+                        o.positionX +%= velocity.vx;
+                        o.positionY +%= velocity.vy;
+                        o.positionZ +%= velocity.vz;
+                        point.vy = psx.conv(i16, -%@divTrunc(o.positionY, 4096));
+                        point.vx = psx.conv(i16, @divTrunc(o.positionX, 4096));
+                        point.vz = psx.conv(i16, @divTrunc(o.positionZ, 4096));
                         if (c.vs_field_checkPlatformActorObstruction(i +% 2, @ptrCast(&point)) != 0) {
-                            const back = psx.at(&motion.velocities, psx.getBits(o, "unk0_29"));
-                            o.unkA8 -%= back.vx;
-                            o.unkAC -%= back.vy;
-                            o.unkB0 -%= back.vz;
+                            const back = psx.at(&o.segmentVelocities, o.path.currentSegment);
+                            o.positionX -%= back.vx;
+                            o.positionY -%= back.vy;
+                            o.positionZ -%= back.vz;
                         } else {
-                            psx.setBits(o, "unk4_16", psx.getBits(o, "unk4_16") +% 1);
-                            if (@as(c_int, psx.getBits(o, "unk4_16")) >= psx.at(&motion.velocities, psx.getBits(o, "unk0_29")).pad) {
-                                psx.setBits(o, "unk4_16", 0);
-                                psx.setBits(o, "unk4_0", 1);
-                                o.unkA8 = o.unk8[psx.getBits(o, "unk0_27")].vx;
-                                o.unkAC = o.unk8[psx.getBits(o, "unk0_27")].vy;
-                                o.unkB0 = o.unk8[psx.getBits(o, "unk0_27")].vz;
-                                if (psx.getBits(o, "unk0_27") == psx.getBits(o, "unk4_8")) {
-                                    @as(*u32, @ptrCast(&o.unkB4)).* |= 0x4000;
+                            o.motion.motionTicks = o.motion.motionTicks +% 1;
+                            if (@as(c_int, o.motion.motionTicks) >= psx.at(&o.segmentVelocities, o.path.currentSegment).pad) {
+                                o.motion.motionTicks = 0;
+                                o.motion.isWaiting = true;
+                                o.positionX = o.waypoints[o.path.currentWaypoint].vx;
+                                o.positionY = o.waypoints[o.path.currentWaypoint].vy;
+                                o.positionZ = o.waypoints[o.path.currentWaypoint].vz;
+                                if (o.path.currentWaypoint == o.motion.terminalWaypoint) {
+                                    @as(*u32, @ptrCast(&o.tileCell)).* |= 0x4000;
                                 }
                             }
                         }
                     } else {
-                        psx.setBits(o, "unk4_16", psx.getBits(o, "unk4_16") +% 1);
-                        if (@as(c_int, psx.getBits(o, "unk4_16")) >= o.unk8[psx.getBits(o, "unk0_27")].pad) {
-                            psx.setBits(o, "unk4_16", 0);
-                            psx.setBits(o, "unk4_0", 0);
-                            psx.setBits(o, "unk0_14", psx.getBits(o, "unk0_27"));
-                            psx.setBits(o, "unk0_29", psx.getBits(o, "unk0_29") +% 1);
-                            @as(*u32, @ptrCast(&o.unkB4)).* &= ~@as(u32, 0x4000);
-                            if (psx.getBits(o, "unk0_14") == 0) {
-                                psx.setBits(o, "unk0_26", 1);
-                                psx.setBits(o, "unk0_29", 0);
-                            } else if (psx.getBits(o, "unk0_14") == psx.getBits(o, "unk0_10")) {
-                                psx.setBits(o, "unk0_26", 0);
+                        o.motion.motionTicks = o.motion.motionTicks +% 1;
+                        if (@as(c_int, o.motion.motionTicks) >= o.waypoints[o.path.currentWaypoint].pad) {
+                            o.motion.motionTicks = 0;
+                            o.motion.isWaiting = false;
+                            o.path.startWaypoint = o.path.currentWaypoint;
+                            o.path.currentSegment = o.path.currentSegment +% 1;
+                            @as(*u32, @ptrCast(&o.tileCell)).* &= ~@as(u32, 0x4000);
+                            if (o.path.startWaypoint == 0) {
+                                o.path.isMovingForward = true;
+                                o.path.currentSegment = 0;
+                            } else if (o.path.startWaypoint == o.path.endWaypoint) {
+                                o.path.isMovingForward = false;
                             }
-                            if (psx.getBits(o, "unk0_26") != 0) {
-                                psx.setBits(o, "unk0_27", psx.getBits(o, "unk0_27") +% 1);
+                            if (o.path.isMovingForward) {
+                                o.path.currentWaypoint = o.path.currentWaypoint +% 1;
                             } else {
-                                psx.setBits(o, "unk0_27", psx.getBits(o, "unk0_27") -% 1);
+                                o.path.currentWaypoint = o.path.currentWaypoint -% 1;
                             }
                         }
                     }
                 }
             }
-            const scene = c.vs_field_findRoomGeometryGroup(psx.getBits(o, "unk0_0"));
+            const scene = c.vs_field_findRoomGeometryGroup(o.path.sceneObjectId);
             if (scene != null) {
-                scene[1] = @divTrunc(o.unkA8, 4096);
-                const y = @divTrunc(o.unkAC, 4096);
+                scene[1] = @divTrunc(o.positionX, 4096);
+                const y = @divTrunc(o.positionY, 4096);
                 // vs_field_platformBounceFrames's counters are 0..7: larger would read further past the table (the port traps).
                 const lifted = psx.conv(c_uint, @as(c_int, heights[counters[@intCast(i)]]) -% y);
                 scene[2] = @bitCast(lifted);
-                scene[3] = @divTrunc(o.unkB0, 4096);
+                scene[3] = @divTrunc(o.positionZ, 4096);
                 scene[0] &= ~@as(c_int, 0x100);
             }
         } else {
-            const scene = c.vs_field_findRoomGeometryGroup(psx.getBits(o, "unk0_0"));
+            const scene = c.vs_field_findRoomGeometryGroup(o.path.sceneObjectId);
             if (scene != null) {
                 scene[0] |= 0x100;
             }

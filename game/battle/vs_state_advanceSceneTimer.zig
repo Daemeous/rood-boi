@@ -1,4 +1,5 @@
 //! The event timer vs_state_sceneTimer: counts up (mode 1) or down a tick (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const nextRandom15 = @import("common").nextRandom15;
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -52,7 +53,7 @@ pub fn vs_state_advanceSceneTimer() callconv(.c) c_int {
         timer.frames = psx.conv(i8, @as(c_int, timer.frames) -% v.g.vs_gametime_tickspeed().*);
     }
     if (timer.frames != 0) {
-        const dithered = (psx.conv(c_uint, (@as(c_int, timer.frames) << 14) +% c.rand()) *% 5) >> 14;
+        const dithered = (psx.conv(c_uint, (@as(c_int, timer.frames) << 14) +% nextRandom15()) *% 5) >> 14;
         c.vs_battle_setStateFlag(0xA0, psx.conv(u8, dithered / 3));
     } else {
         c.vs_battle_setStateFlag(0xA0, psx.conv(u8, timer.frames));

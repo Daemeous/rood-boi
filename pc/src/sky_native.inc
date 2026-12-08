@@ -59,7 +59,6 @@ static void sky_dome_load(void)
 
 /* ---- what the game submits ---- */
 extern int pc_live_camera_active(void) __attribute__((weak)); /* a free camera flies */
-#define PC_ANCHOR_SCENE 0x14                                  /* 2D that is part of the 3D view (widescreen.h) */
 static int sky_begin(int kind)
 {
     pc_item* it = pc_frame_add(PC_ITEM_SKY, 0);
@@ -80,8 +79,6 @@ int pc_sky_sphere(const int colour[5], const void* view)
     sky_now.view = *(const vs_gte_view*)view;
     if (pc_live_camera_active && pc_live_camera_active()) /* (the sphere is about the eye: the free camera's view matrix is built from its own, which would offset the sky) */
         sky_now.view.t[0] = sky_now.view.t[1] = sky_now.view.t[2] = 0;
-    if (sky_now.view_n)
-        pc_frame_anchor(pc_frame_count() - 1, pc_frame_count(), PC_ANCHOR_SCENE);
     return 1;
 }
 /* The flat backdrop: a texel of the page, stretched over the view, tinted. */
@@ -104,7 +101,6 @@ int pc_sky_panorama(const void* layout, int page, int clut, int scroll_x, int sc
     memcpy(sky_now.tile, head + 3, (size_t)n * sizeof sky_now.tile[0]);
     sky_now.page = page, sky_now.clut = clut, sky_now.scroll[0] = scroll_x, sky_now.scroll[1] = scroll_y;
     sky_now.roll[0] = roll_cos, sky_now.roll[1] = roll_sin;
-    pc_frame_anchor(pc_frame_count() - 1, pc_frame_count(), PC_ANCHOR_SCENE);
     return 1;
 }
 
@@ -211,7 +207,7 @@ static int sky_build_panorama(const pc_sky_state* s, pc_item* out, int max)
 
 /* Draws the sky item: its polygons made from the state and drawn, last made first (the order a run of items at one depth drew in). */
 static uint32_t* sky_arena;
-static void draw_sky(const pc_item* sky, int* mode, unsigned* window)
+static void draw_sky(int* mode, unsigned* window)
 {
     static pc_item list[SKY_TILES + SKY_DOME_TRIS + 2];
     int n = 0, max = (int)(sizeof list / sizeof list[0]);
@@ -229,9 +225,10 @@ static void draw_sky(const pc_item* sky, int* mode, unsigned* window)
         break;
     }
     sky_drawn_triangles = n;
+    int projected = sky_now.kind == SKY_PANORAMA || (sky_now.kind == SKY_SPHERE && sky_now.view_n);
     for (int k = n - 1; k >= 0; k--) {
-        if (sky->flags & PC_ITEM_ANCHORED)
-            list[k].flags |= PC_ITEM_ANCHORED, list[k].anchor = sky->anchor, list[k].anchor_span = sky->anchor_span;
+        if (projected)
+            place_view_overlay(&list[k], VIEW_OVERLAY_WORLD);
         draw_one(&list[k], sky_arena + (size_t)k * STRIDE, mode, window, -1, 0);
     }
 }

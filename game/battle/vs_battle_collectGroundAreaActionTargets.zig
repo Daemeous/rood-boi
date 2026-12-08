@@ -1,4 +1,5 @@
 //! An action's targeting: its area and the actors (or their limbs) in reach (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const actionDefinition = @import("action_definition.zig");
 const psx = @import("common").psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
@@ -27,14 +28,15 @@ pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
     const action: c_int = state().unk8.actionIndex;
     state().unk2988 = arg0;
     // vs_main_actions has 256 entries in the views; actionIndex is a u16 the C does not bound: psx.at.
-    state().unk29A0 = psx.getBits(psx.at(v.g.actions(), action), "shape");
     const spec = psx.at(v.g.actions(), action);
+    const targeting = actionDefinition.targeting(spec);
+    state().unk29A0 = targeting.rangeShape.shape;
     state().unk29A1 = 2;
     _ = c.vs_actors_actorPlacement(state().unk8.primaryTarget.target.targetActor, &actorState);
     state().unk29A2 = actorState.location.position.pad;
     var count: c_int = 0;
     // The C tests the whole range word's top 5 bits against 0xFF: never true.
-    if ((psx.byteAt(u32, spec, 4).* >> 27) == 0xFF) {
+    if (@as(u32, targeting.rangeShape.angle) == 0xFF) {
         state().rangeX = psx.getBits(attacker.?, "currentRange");
         state().rangeY = psx.getBits(attacker.?, "unk39");
         state().rangeZ = psx.getBits(attacker.?, "unk3A");
@@ -43,21 +45,21 @@ pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
         state().rangeX = spec.rangeX;
         state().rangeY = spec.rangeY;
         state().rangeZ = spec.rangeZ;
-        state().rangeAngle = @as(u8, psx.getBits(spec, "angle")) << 3;
+        state().rangeAngle = @as(u8, targeting.rangeShape.angle) << 3;
         state().unk29B2 = 0;
         state().unk29B0 = spec.aoe_24 & 7;
         state().areaX = spec.aoe_0;
         state().areaY = spec.aoe_8;
         state().areaZ = spec.aoe_16;
         state().unk29B7 = spec.aoe_24 & 0xF8;
-        const kind = psx.getBits(psx.at(v.g.actions(), action), "unk2_4");
+        const kind = targeting.flags.category;
         var i: c_int = 0;
         while (i < 10) : (i += 1) { // i < 10
             const status = c.vs_actors_actorStateFlags(i);
             const actor = actors[@intCast(i)];
             if (actor != null and (status & 0x3000001) == 1 and
-                (i != state().unk8.primaryTarget.target.targetActor or psx.GlobalMany(u8, "D_800E81B4").ptr()[kind] != 0) and
-                (@as(c_int, actor.?.allegiance) & psx.GlobalMany(u8, "D_800E81D4").ptr()[kind]) != 0 and
+                (i != state().unk8.primaryTarget.target.targetActor or actionDefinition.categoryIncludesActingActor(kind)) and
+                (@as(c_int, actor.?.allegiance) & actionDefinition.categoryTargetActorMask(kind)) != 0 and
                 (actor.?.allegiance & 0x8000) == 0)
             {
                 // unk29C0 has 23 entries: the C does not bound the count (the views' targets alias them).

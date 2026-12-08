@@ -1,6 +1,7 @@
 //! A standing actor's step to the edge in front of it: the offset to the
 //! platform's edge or to the next 128-unit cell, a probe move there, and
 //! whether the move was blocked (pc/src/game/BATTLE/BATTLE.PRG/40564.c).
+const fixed_angle = @import("common").fixed_angle;
 const psx = @import("common").psx;
 const v = @import("views_40564");
 const c = @import("c_40564");
@@ -89,7 +90,7 @@ pub fn func_800A9530(arg0: ?*v.D_800F4538_t, arg1: ?*v.SVECTOR) callconv(.c) c_i
     psx.setBits(&actor.unk0, "unkC_0", 0);
     actor.unk0.position.vx = psx.conv(i16, @as(c_int, actor.unk0.position.vx) + offset.vx);
     actor.unk0.position.vz = psx.conv(i16, @as(c_int, actor.unk0.position.vz) + offset.vz);
-    var distance = c.rsin(0x200);
+    var distance = fixed_angle.sineQ12(0x200);
     distance *%= @as(c_int, actor.collisionRadius);
     distance = @divTrunc(distance, 4096);
     c.vs_field_sampleActorCollisionPerimeter(@ptrCast(actor), distance);

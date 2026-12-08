@@ -118,8 +118,8 @@ fn wipe(ot: ?*anyopaque) void {
     screenCenter.vx = 160;
     screenCenter.vy = 120;
     screenCenter.vz = 0;
-    _ = c.RotMatrix_gte(psx.cptr(c.SVECTOR, &zRotation), psx.cptr(c.MATRIX, &rotTransMatrix));
-    _ = c.TransMatrix(psx.cptr(c.MATRIX, &rotTransMatrix), psx.cptr(c.VECTOR, &screenCenter));
+    gte.rotationXYZ(&zRotation, &rotTransMatrix);
+    rotTransMatrix.t = .{ screenCenter.vx, screenCenter.vy, screenCenter.vz };
     const view = gte.viewOf(&rotTransMatrix, gte.no_screen);
 
     wipeEdgePos.vz = 0;

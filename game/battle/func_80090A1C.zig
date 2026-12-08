@@ -1,4 +1,5 @@
 //! Chooses a random start position for a battle actor from the room's section B data (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const nextRandom15 = @import("common").nextRandom15;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_146C");
@@ -12,18 +13,18 @@ pub fn func_80090A1C(arg0: ?*v.D_800F1DD4_t) callconv(.c) void {
     if (section) |s| {
         const base0: c_int = s.unk48[0].s16[0];
         const span0: c_int = s.unk48[1].s16[0];
-        out.unk0 = psx.conv(i16, base0 +% @rem(c.rand(), span0));
+        out.unk0 = psx.conv(i16, base0 +% @rem(nextRandom15(), span0));
 
         const base1: c_int = s.unk48[0].s16[1];
         const span1: c_int = s.unk48[1].s16[1];
-        out.unk4 = psx.conv(i16, base1 +% @rem(c.rand(), span1));
+        out.unk4 = psx.conv(i16, base1 +% @rem(nextRandom15(), span1));
     } else {
-        out.unk0 = psx.conv(i16, @rem(c.rand(), 4096));
-        out.unk4 = psx.conv(i16, @rem(c.rand(), 4096));
+        out.unk0 = psx.conv(i16, @rem(nextRandom15(), 4096));
+        out.unk4 = psx.conv(i16, @rem(nextRandom15(), 4096));
     }
-    out.unk2 = psx.conv(i16, @rem(c.rand(), 512) -% 2560);
+    out.unk2 = psx.conv(i16, @rem(nextRandom15(), 512) -% 2560);
     out.unkE = 2;
     out.unkC = 0;
     out.unkD = 0;
-    out.unkF = psx.conv(u8, c.rand() & 0x7F);
+    out.unkF = psx.conv(u8, nextRandom15() & 0x7F);
 }

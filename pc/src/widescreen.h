@@ -11,14 +11,6 @@
  * allocated between start and end; PC_ANCHOR_*). */
 #ifndef ROOD_WIDESCREEN_H
 #define ROOD_WIDESCREEN_H
-#ifdef ROOD_PC
-#include "pc/src/draw_items.h"
-#include "pc/src/view.h"
-#include "pc/src/menu_edges.h"
-extern int pc_gte_anchored; /* > 0: projections are not narrowed */
-int pc_gte_unnarrow_x(int sx); /* a narrowed screen X as the 4:3 projection gives it */
-void pc_hw_anchor_packets(const void* start, const void* end, int anchor) __attribute__((weak));
-#include "pc/src/upload_mode.h"
 /* PC_ANCHOR_FILL: a full-screen picture magnified to fill the 16:9 view.
  * (0x10: part of the layout fixes, off with ROOD_WIDESCREEN_LAYOUT=0.) */
 /* PC_ANCHOR_SCENE: 2D that is part of the 3D view (the sky panorama, weather
@@ -34,6 +26,14 @@ void pc_hw_anchor_packets(const void* start, const void* end, int anchor) __attr
  * they happen to land on a projected point: the rest were compressed. */
 enum { PC_ANCHOR_CENTRE = 0x10, PC_ANCHOR_LEFT_EDGE = 0x11, PC_ANCHOR_RIGHT_EDGE = 0x12, PC_ANCHOR_FILL = 0x13,
     PC_ANCHOR_SCENE = 0x14, PC_ANCHOR_COVER = 0x15, PC_ANCHOR_PROJECTED = 0x16, PC_ANCHOR_SLIDE = 0x17 };
+#ifdef ROOD_PC
+#include "pc/src/draw_items.h"
+#include "pc/src/view.h"
+#include "pc/src/menu_edges.h"
+extern int pc_gte_anchored; /* > 0: projections are not narrowed */
+int pc_gte_unnarrow_x(int sx); /* a narrowed screen X as the 4:3 projection gives it */
+void pc_hw_anchor_packets(const void* start, const void* end, int anchor) __attribute__((weak));
+#include "pc/src/upload_mode.h"
 /* PC_ANCHOR_SLIDE: 2D a menu slides in from, or out to, a screen edge (its rows, its labels, its picture): compressed about the
  * screen's centre like the rest of the 2D, but clipped to the whole view, so it travels from the view's own edge (setting
  * menu_slide; off, the original's clip at the 4:3 screen's edge). Set only for the pieces that move: gpu_hw.c keeps its edge
@@ -43,11 +43,6 @@ enum { PC_ANCHOR_CENTRE = 0x10, PC_ANCHOR_LEFT_EDGE = 0x11, PC_ANCHOR_RIGHT_EDGE
  * nothing more: no edge extension, no cover or backdrop guesses, no side
  * paint (gpu_hw.c's heuristics are for the game's own 2D). */
 #define PC_ANCHOR_EXACT 0x20
-/* The 4:3 screen's X range widened to the 16:9 view, for culling tests on
- * un-narrowed screen X (PC_GTE_UNNARROWED projections): 320 * (4/3 - 1) / 2
- * = 53.3 more pixels each side in widescreen, 0 otherwise. */
-int pc_view_margin_now(void); /* view.h: the margin of the live view record */
-#define PC_WIDESCREEN_MARGIN (pc_view_margin_now())
 #define PC_GTE_UNNARROWED(statement) \
     do { \
         ++pc_gte_anchored; \

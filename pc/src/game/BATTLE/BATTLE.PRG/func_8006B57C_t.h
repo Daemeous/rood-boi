@@ -181,6 +181,38 @@ typedef struct {
     vs_menu_container unk105B0;
 } vs_menu_inventoryStorage_t;
 
+/* Named C view of the inventory storage shared with the container UI. */
+typedef struct __attribute__((may_alias)) {
+    char savedInventory[15][256];
+    vs_main_inventoryIndices_t savedInventoryIndices;
+    vs_menu_containerData storedContainer;
+    vs_menu_containerData transferPreview;
+    vs_menu_containerData stagedTransfer;
+    u_short itemsToTransfer[64];
+    vs_menu_container container;
+    vs_menu_container gadgetBag;
+} vs_menu_InventoryStorageView;
+
+#define VS_MENU_STORAGE_CHECK(name, field) \
+    _Static_assert(__builtin_offsetof(vs_menu_InventoryStorageView, name) \
+        == __builtin_offsetof(vs_menu_inventoryStorage_t, field), "inventory storage layout: " #name)
+VS_MENU_STORAGE_CHECK(savedInventory, unk0);
+VS_MENU_STORAGE_CHECK(savedInventoryIndices, unkF00);
+VS_MENU_STORAGE_CHECK(storedContainer, unkFB0);
+VS_MENU_STORAGE_CHECK(transferPreview, unk4BB0);
+VS_MENU_STORAGE_CHECK(stagedTransfer, unk87B0);
+VS_MENU_STORAGE_CHECK(itemsToTransfer, itemsToTransfer);
+VS_MENU_STORAGE_CHECK(container, unkC430);
+VS_MENU_STORAGE_CHECK(gadgetBag, unk105B0);
+#undef VS_MENU_STORAGE_CHECK
+_Static_assert(sizeof(vs_menu_InventoryStorageView) == sizeof(vs_menu_inventoryStorage_t),
+    "inventory storage size");
+
+static inline vs_menu_InventoryStorageView* vs_menu_inventoryStorageView(void* storage)
+{
+    return storage;
+}
+
 enum vs_itemCategories {
     itemCategoryWeapon,
     itemCategoryBlade,

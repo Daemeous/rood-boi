@@ -1,4 +1,5 @@
 //! Picks the slot in vs_field_gimmickInstances that matches arg0/arg1 with the smallest unk1E, or 0 if none (pc/src/game/BATTLE/BATTLE.PRG/40564.c).
+const objectInfo = @import("gimmick_object_info.zig").objectInfo;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_40564");
@@ -17,7 +18,7 @@ pub fn vs_field_findTopGimmickAtTile(arg0: c_int, arg1: c_int, arg2: c_int) call
         if (psx.getBits(t, "unk8_0") != 0) continue;
         if (arg2 != 0 and t.unk1A != 0) continue;
         if (t.unk12 != 0xFF) continue;
-        if (@as(c_int, t.unk6C[8].unk3) != @as(c_int, t.unk12)) continue;
+        if (@as(c_int, objectInfo(t).carrier) != @as(c_int, t.unk12)) continue;
         if (@as(c_int, t.unk5C) != arg0) continue;
         if (@as(c_int, t.unk5E) != arg1) continue;
         if (var_t2 < @as(c_int, t.unk1E)) continue;

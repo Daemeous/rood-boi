@@ -1,5 +1,6 @@
 //! Movement decision step: turns an actor to its target's heading
 //! (pc/src/game/BATTLE/BATTLE.PRG/771A8.c).
+const fixed_angle = @import("common").fixed_angle;
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_771A8");
@@ -20,7 +21,7 @@ pub fn vs_battle_aiUpdateTargetFacing(context: ?*v.vs_battle_aiState, targetId: 
         ctx.pending = 0;
         return 0;
     }
-    const angle = c.ratan2(@as(c_int, ctx.position.v.vx) -% ctx.moveX, @as(c_int, ctx.position.v.vz) -% ctx.moveZ);
+    const angle = fixed_angle.atan2Angle(@as(c_int, ctx.position.v.vx) -% ctx.moveX, @as(c_int, ctx.position.v.vz) -% ctx.moveZ);
     if ((ctx.destination168.destination & 0xFF00FF) != (ctx.previousDestination & 0xFF00FF) and
         ((psx.at(&ctx.tbl.targetFlags, targetId).* >> 5) & 1) != 0)
     {

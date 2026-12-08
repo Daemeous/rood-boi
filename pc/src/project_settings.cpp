@@ -1,3 +1,5 @@
+#include "blend_style.h"
+#include <mutex>
 // User settings for everything not tied to a room: graphics, post effects,
 // path tracer quality and shared lighting values. Loaded at startup from the
 // file named by ROOD_SETTINGS (pc/run-game.sh passes pc/user/settings.cfg;
@@ -406,6 +408,22 @@ extern "C" float pc_gim_text_size, pc_gim_text_gradient, pc_gim_text_caps, pc_gi
 extern "C" char pc_gim_text_fill[1024];
 extern "C" int pc_gim_text_fill_force;
 
+const char* const pc_blend_names[PC_BLEND_STYLE_COUNT] = { "classic", "linear", "modern", "opaque", "alpha" };
+static std::mutex blend_mutex;
+static pc_blend_settings blend_settings = { { PC_BLEND_CLASSIC, PC_BLEND_CLASSIC }, 0.5f, 1.0f };
+
+pc_blend_settings pc_blend_get(void)
+{
+    const std::lock_guard<std::mutex> lock(blend_mutex);
+    return blend_settings;
+}
+
+void pc_blend_set(pc_blend_settings settings)
+{
+    const std::lock_guard<std::mutex> lock(blend_mutex);
+    blend_settings = settings;
+}
+
 namespace {
 struct Entry {
     const char* key;
@@ -790,6 +808,32 @@ int apply_line(const char* line, int* scale, bool now)
         return 1;
     if (pc_post_settings_parse(key, rest))
         return 1;
+    if (!strcmp(key, "blend_style") || !strcmp(key, "blend_style_2d")) {
+        char name[32] = "";
+        sscanf(rest, "%31s", name);
+        for (int i = 0; i < PC_BLEND_STYLE_COUNT; i++) {
+            if (!strcmp(name, pc_blend_names[i])) {
+                pc_blend_settings settings = pc_blend_get();
+                settings.style[!strcmp(key, "blend_style_2d")] = i;
+                pc_blend_set(settings);
+                return 1;
+            }
+        }
+        fprintf(stderr, "[settings] %s: unknown value '%s'\n", key, name);
+        return 1;
+    }
+    if (!strcmp(key, "blend_modern_half_alpha") || !strcmp(key, "blend_modern_sub_strength")) {
+        float value;
+        if (sscanf(rest, "%f", &value) == 1 && value >= 0.0f && value <= 1.0f) {
+            pc_blend_settings settings = pc_blend_get();
+            if (!strcmp(key, "blend_modern_half_alpha"))
+                settings.half_alpha = value;
+            else
+                settings.sub_strength = value;
+            pc_blend_set(settings);
+        }
+        return 1;
+    }
     if (!strcmp(key, "aa")) { /* off | fxaa | smaa, msaa2/4/8, ssaa[factor], joined by '+' */
         char text[64] = "";
         sscanf(rest, "%63s", text);
@@ -1253,6 +1297,9 @@ extern "C" void pc_settings_write(FILE* f)
         fprintf(f, "internal_resolution auto\n");
     else
         fprintf(f, "internal_resolution %d\n", pc_hw_scale_setting);
+    const pc_blend_settings blend = pc_blend_get();
+    fprintf(f, "blend_style %s\nblend_style_2d %s\n", pc_blend_names[blend.style[0]], pc_blend_names[blend.style[1]]);
+    fprintf(f, "blend_modern_half_alpha %g\nblend_modern_sub_strength %g\n", blend.half_alpha, blend.sub_strength);
     fprintf(f, "aa %s\n", pc_aa_string());
     if (pc_aa_lost_note[0])
         fprintf(f, "aa_device_lost %s\n", pc_aa_lost_note);

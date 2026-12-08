@@ -1,4 +1,5 @@
 //! Actor rotation matrix (D2: 48C7C.s; oracle pc/src/boot_sdk.c).
+const fixed_angle = @import("common").fixed_angle;
 const c = @import("c_boot_sdk");
 const psx = @import("common").psx;
 const gte = @import("common").gte;
@@ -17,12 +18,12 @@ fn mfc2(ctx: *gte.Ctx, reg: c_int) c_int {
 /// RotMatrixYXZ_gte's), in three GPF stages that keep the original rounding; returns `result`.
 pub fn actorRotationMatrix(angles: [*c]c.SVECTOR, result: [*c]c.MATRIX) callconv(.c) [*c]c.MATRIX {
     var ctx = gte.Ctx.init(); // this call's own registers
-    const sy = c.rsin(@as(c_int, angles.*.vy));
-    const cy = c.rcos(@as(c_int, angles.*.vy));
-    const sx2 = c.rsin(@as(c_int, angles.*.vx)) *% 2;
-    const cx2 = c.rcos(@as(c_int, angles.*.vx)) *% 2;
-    const sz2 = c.rsin(@as(c_int, angles.*.vz)) *% 2;
-    const cz2 = c.rcos(@as(c_int, angles.*.vz)) *% 2;
+    const sy = fixed_angle.sineQ12(@as(c_int, angles.*.vy));
+    const cy = fixed_angle.cosineQ12(@as(c_int, angles.*.vy));
+    const sx2 = fixed_angle.sineQ12(@as(c_int, angles.*.vx)) *% 2;
+    const cx2 = fixed_angle.cosineQ12(@as(c_int, angles.*.vx)) *% 2;
+    const sz2 = fixed_angle.sineQ12(@as(c_int, angles.*.vz)) *% 2;
+    const cz2 = fixed_angle.cosineQ12(@as(c_int, angles.*.vz)) *% 2;
     mtc2(&ctx, sz2, 8);
     mtc2(&ctx, sx2, 9);
     mtc2(&ctx, cx2, 10);

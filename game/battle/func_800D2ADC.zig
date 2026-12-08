@@ -2,6 +2,9 @@
 //! from the effect's pool, their start positions by the emitter shape, their
 //! velocities, sizes, colours and lifetimes from the event's curves
 //! (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
+const nextRandom15 = @import("common").nextRandom15;
+const fixed_angle = @import("common").fixed_angle;
+const native_math = @import("c_boot_sdk");
 const common = @import("common");
 const psx = common.psx;
 const gte = common.gte;
@@ -34,21 +37,17 @@ fn curveAt(i: u8) c_int {
     return psx.at(v.g.vs_effects_curveSamples(), i).*;
 }
 
-fn rand() c_int {
-    return c.rand();
-}
-
 fn uniform(a: c_int, b: c_int) c_int {
     return c.vs_battle_randUniformInt(a, b);
 }
 
-/// RAND_UNIFORM_WIDE(a, b) (5BF94.c): a 31-bit draw (two rand()s) in [min, max].
+/// RAND_UNIFORM_WIDE(a, b) (5BF94.c): a 31-bit draw (two nextRandom15()s) in [min, max].
 fn uniformWide(a: c_int, b: c_int) c_int {
     if (a == b) return a;
     const lo = if (b < a) b else a;
     const hi = if (b < a) a else b;
-    const low = rand();
-    const r = low +% shl(rand(), 16);
+    const low = nextRandom15();
+    const r = low +% shl(nextRandom15(), 16);
     return @rem(r, hi -% lo +% 1) +% lo;
 }
 
@@ -161,12 +160,12 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
             d.vz = (a.vz *% sample) >> 12;
             i = 0;
             while (i < count) : (i += 1) {
-                var angle = rand();
-                scratch.unk170 = c.rsin(angle);
-                scratch.unk178 = c.rcos(angle);
-                angle = rand();
-                scratch.unk174 = c.rsin(angle);
-                scratch.unk17C = c.rcos(angle);
+                var angle = nextRandom15();
+                scratch.unk170 = fixed_angle.sineQ12(angle);
+                scratch.unk178 = fixed_angle.cosineQ12(angle);
+                angle = nextRandom15();
+                scratch.unk174 = fixed_angle.sineQ12(angle);
+                scratch.unk17C = fixed_angle.cosineQ12(angle);
                 const mode = scratch.flags & 0x1800;
                 if (mode == 0 or mode == 0x800 or mode == 0x1000) {
                     if (mode == 0) {
@@ -192,12 +191,12 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
             while (i < count) : (i += 1) {
                 switch (scratch.flags & 0x1800) {
                     0 => {
-                        const angle = rand();
+                        const angle = nextRandom15();
                         s.vx = s16(if (angle & 1 != 0) uniform(a.vx, d.vx) else uniform(-%a.vx, -%d.vx));
                         s.vy = s16(if (angle & 2 != 0) uniform(a.vy, d.vy) else uniform(-%a.vy, -%d.vy));
                         s.vz = s16(if (angle & 4 != 0) uniform(a.vz, d.vz) else uniform(-%a.vz, -%d.vz));
                     },
-                    0x800 => switch (@rem(rand(), 6)) {
+                    0x800 => switch (@rem(nextRandom15(), 6)) {
                         0, 1 => |face| {
                             s.vx = s16(if (face == 0) a.vx else -%a.vx);
                             s.vy = s16(uniform(a.vy, -%a.vy));
@@ -234,9 +233,9 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
             d.vz = (a.vz *% sample) >> 12;
             i = 0;
             while (i < count) : (i += 1) {
-                const angle = rand();
-                scratch.unk170 = c.rsin(angle);
-                scratch.unk178 = c.rcos(angle);
+                const angle = nextRandom15();
+                scratch.unk170 = fixed_angle.sineQ12(angle);
+                scratch.unk178 = fixed_angle.cosineQ12(angle);
                 const mode = scratch.flags & 0x1800;
                 if (mode == 0 or mode == 0x800 or mode == 0x1000) {
                     if (mode == 0) {
@@ -259,9 +258,9 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
             d.vz = (a.vz *% sample) >> 12;
             i = 0;
             while (i < count) : (i += 1) {
-                const angle = rand();
-                scratch.unk170 = c.rsin(angle);
-                scratch.unk178 = c.rcos(angle);
+                const angle = nextRandom15();
+                scratch.unk170 = fixed_angle.sineQ12(angle);
+                scratch.unk178 = fixed_angle.cosineQ12(angle);
                 const mode = scratch.flags & 0x1800;
                 if (mode == 0 or mode == 0x800 or mode == 0x1000) {
                     if (mode == 0) {
@@ -301,27 +300,27 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
             if (mode != 0x1000) {
                 point.* = @rem(point.*, scratch.ringPositions);
                 const angle = point.* *% step +% 0x200;
-                prevX = (c.rcos(angle) *% a.vx) >> 12;
-                prevZ = (c.rsin(angle) *% a.vz) >> 12;
+                prevX = (fixed_angle.cosineQ12(angle) *% a.vx) >> 12;
+                prevZ = (fixed_angle.sineQ12(angle) *% a.vz) >> 12;
             }
             i = 0;
             while (i < count) : (i += 1) {
                 const range = 0x1194 -% sample;
                 point.* = @rem(point.* +% 1, scratch.ringPositions);
                 const angle = point.* *% step +% 0x200;
-                const x = (c.rcos(angle) *% a.vx) >> 12;
-                const z = (c.rsin(angle) *% a.vz) >> 12;
+                const x = (fixed_angle.cosineQ12(angle) *% a.vx) >> 12;
+                const z = (fixed_angle.sineQ12(angle) *% a.vz) >> 12;
                 if (mode == 0x1000) {
                     s.vx = s16(x);
                     s.vz = s16(z);
                 } else {
-                    var value = rand() >> 3;
+                    var value = nextRandom15() >> 3;
                     s.vx = s16((((x -% prevX) *% value) >> 12) +% prevX);
                     s.vz = s16((((z -% prevZ) *% value) >> 12) +% prevZ);
                     prevX = x;
                     prevZ = z;
                     if (mode != 0x800) {
-                        value = c.SquareRoot12(((rand() *% range) >> 15) +% sample);
+                        value = native_math.vs_core_mathSqrtQ12(((nextRandom15() *% range) >> 15) +% sample);
                         if (value > 0x1000) value = 0x1000;
                         s.vx = s16((@as(c_int, s.vx) *% value) >> 12);
                         s.vz = s16((@as(c_int, s.vz) *% value) >> 12);
@@ -368,7 +367,7 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
                 s.vx = s16(e.vx +% uniform(r.vx, -%r.vx));
                 s.vy = s16(e.vy +% uniform(r.vy, -%r.vy));
                 s.vz = s16(e.vz +% uniform(r.vz, -%r.vz));
-                _ = c.RotMatrix_gte(sp(s), @ptrCast(scratch));
+                gte.rotationXYZ(sp(s), scratch);
                 // The translation is zero throughout (gte_zrtr): each transform is the rotation of the last matrix set.
                 const scratchView = gte.viewRotation(scratch, gte.no_screen);
                 psx.byteAt(c_int, s, 0).* = 0;
@@ -400,7 +399,7 @@ pub fn func_800D2ADC(arg0: ?*v.vs_effects_EffectInstance, event: c_int, arg2: c_
                 b.vz = (scratch.unk98.vz -% n.unk14) >> 12;
                 scratch.unk120 = uniform(scratch.speedRange[0], scratch.speedRange[1]);
                 if (b.vx != 0 or b.vy != 0 or b.vz != 0) {
-                    _ = c.VectorNormal(vp(b), vp(b));
+                    _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(vp(b)), @ptrCast(vp(b)));
                     n.unk18[0] = (b.vx *% scratch.unk120) >> 12;
                     n.unk18[1] = (b.vy *% scratch.unk120) >> 12;
                     n.unk18[2] = (b.vz *% scratch.unk120) >> 12;
