@@ -6,8 +6,10 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import apply_names
 import import_fields
 import import_names
 import name_table as table
@@ -25,8 +27,50 @@ def rows(path):
     return result
 
 
+def check_shared_receiver_plan():
+    c = """typedef struct { int unk11; } First;
+typedef struct { int unk11; } Second;
+int read(void *a, void *b) {
+    return ((First *)a)->unk11 + ((Second *)b)->unk11 + offsetof(Second, unk11);
+}
+"""
+    zig = 'const offset = @offsetOf(v.Second, "unk11"); // b.unk11\n'
+    declarations = []
+    for scope, pos in zip(("First", "Second"), (m.start() for m in re.finditer("int unk11", c))):
+        struct = import_fields.Struct("struct", scope, "game/example.c", 0)
+        member = import_fields.Member("unk11", pos + len("int "), "int", "", None, None)
+        struct.members.append(member)
+        declarations.append((scope, struct, member))
+    rows = [
+        ["First", "unk11", "count", "int", "high", "rood-boi", "Reviewed: test"],
+        ["Second", "unk11", "size", "int", "high", "rood-boi", "Reviewed: test"],
+    ]
+    texts = {"game/example.c": c, "game/example.zig": zig}
+    with patch.object(table, "struct_members", return_value=declarations):
+        edits, selected, _ = apply_names.field_plan(rows[:1], texts)
+        assert [row[0] for row in selected] == ["First"]
+        assert "int count; } First" in edits["game/example.c"]
+        assert "((First *)a)->count + ((Second *)b)->unk11" in edits["game/example.c"]
+        assert "game/example.zig" not in edits
+        edits, selected, _ = apply_names.field_plan(rows, texts)
+        assert len(selected) == 2
+        assert "offsetof(Second, size)" in edits["game/example.c"]
+        assert '@offsetOf(v.Second, "size"); // b.unk11' in edits["game/example.zig"]
+        edits, selected, _ = apply_names.field_plan(rows, {
+            **texts, "game/unknown.zig": "const field = receiver.unk11;",
+        })
+        assert not edits and not selected
+
+
 def main():
+    check_shared_receiver_plan()
     symbols, fields = rows(table.SYMBOLS), rows(table.FIELDS)
+    bindings = import_names.read_tsv(table.NAMES / "field_receivers.tsv")
+    unique([tuple(row[:2]) for row in bindings], "reviewed receiver expression")
+    for filename, expression, scope, digest in bindings:
+        assert filename.startswith(("game/", "pc/")) and (table.ROOT / filename).is_file(), filename
+        assert re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", expression), expression
+        assert re.fullmatch(r"[a-f0-9]{64}", digest), digest
     seen_symbols, seen_fields = table.inventory()
     applied_symbols = import_names.read_tsv(table.NAMES / "symbols.tsv")
     applied_fields = import_names.read_tsv(table.NAMES / "fields.tsv")
@@ -40,6 +84,9 @@ def main():
     for scope, _, member in table.struct_members():
         occupied[scope].add(member.name)
         types[scope, member.name].add(table.field_type(member))
+    for _, expression, scope, _ in bindings:
+        old = expression.rsplit(".", 1)[-1]
+        assert (scope, old) in types or any(row[:2] == [scope, old] for row in applied_fields)
     missing = {key for key in types if import_fields.PLACEHOLDER.fullmatch(key[1])}
     missing -= {(r[0], r[1]) for r in fields}
     assert not missing, sorted(missing)[:20]
