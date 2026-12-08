@@ -14,7 +14,7 @@ pub fn func_800E1238(arg0: ?*v.vs_battle_aiState, arg1: c_int) callconv(.c) void
     var value = arg1;
 
     // The C passes the pointer on before it dereferences it: no unwrap yet.
-    if (c.func_800E0918(@ptrCast(arg0), value, 0) != 0) {
+    if (c.vs_battle_aiUpdateFlightGroundTransition(@ptrCast(arg0), value, 0) != 0) {
         return;
     }
 

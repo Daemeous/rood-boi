@@ -246,7 +246,7 @@ void synthetic_fields(int kind, const ShowArgs& a, pc_hud_fields& f)
         f.x = 44, f.y = 69;
         f.rgb = full(0x1040A0);
         break;
-    case PC_HUD_BUFF: { // func_8009695C at (8, 172): two words, a sign, the digits
+    case PC_HUD_BUFF: { // vs_battle_drawEquipmentStatChange at (8, 172): two words, a sign, the digits
         f.slot = a.slot, f.stat = a.stat, f.sign = a.sign, f.value = a.value;
         std::snprintf(f.text, sizeof f.text, "%s %s %c%s", SLOTS[a.slot], STATS[a.stat], a.sign < 0 ? '-' : '+',
             digits);
@@ -260,7 +260,7 @@ void synthetic_fields(int kind, const ShowArgs& a, pc_hud_fields& f)
         f.rgb = a.sign < 0 ? 0xFF8000 : 0x0080FF;
         break;
     }
-    case PC_HUD_DAMAGE: { // func_80094B0C over an actor: the picture's middle here
+    case PC_HUD_DAMAGE: { // vs_battle_drawActorValueLabel over an actor: the picture's middle here
         f.value = a.value, f.sign = a.sign, f.pool = a.pool, f.stat = a.stat;
         std::snprintf(f.text, sizeof f.text, "%s", digits);
         float half = 3.0f * (float)std::strlen(digits);
@@ -272,7 +272,7 @@ void synthetic_fields(int kind, const ShowArgs& a, pc_hud_fields& f)
         f.rgb = colours[(a.pool == 1 ? 2 : 0) + (a.sign > 0)];
         break;
     }
-    case PC_HUD_NAME_WINDOW: // text box 7: a band across the bottom (func_800CD158), 43 rows for one line
+    case PC_HUD_NAME_WINDOW: // text box 7: a band across the bottom (vs_menu_drawInformationBoxBackdrop), 43 rows for one line
         std::snprintf(f.text, sizeof f.text, "%s", a.text[0] ? a.text : "NAME WINDOW");
         f.variant = a.variant, f.value = a.value;
         f.w = 320, f.h = 43;

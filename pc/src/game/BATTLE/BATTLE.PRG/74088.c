@@ -73,9 +73,9 @@ typedef struct {
 void vs_battle_aiApplySimulatedStatDelta(short*, short*, int, int);
 void vs_battle_aiApplySimulatedActionResults(actionStatSnapshot* stats);
 
-void func_800DCAA0(vs_battle_aiState* arg0, void* arg1, func_800DCAA0_t* arg2, int arg3);
+void vs_battle_aiSimulateActionCandidate(vs_battle_aiState* arg0, void* arg1, func_800DCAA0_t* arg2, int arg3);
 
-void func_800DCBD8(func_800DCAA0_t* arg0);
+void vs_battle_aiUpdateCandidateHitWeight(func_800DCAA0_t* arg0);
 
 INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/74088", D_80069B68);
 
@@ -89,7 +89,7 @@ void vs_battle_aiCaptureActorConditionTable(actionStatSnapshot*);
 int vs_battle_aiScoreActorCondition(int, int, int, int);
 const signed char D_80069BD0[] = { -51, -39, -39, -39, -26, -51, 50, -13, 12, -13, 12, 25,
     -51, -26, -45, -26, -39, 76, 19, -13, 12, 12, 12, 12, 12, 12, 12, 12, 12, 0, 0, 0 };
-void func_800DCC94(vs_battle_aiState* state, actionCandidateEntry* candidate, int mode, actionScoreMetadata* action);
+void vs_battle_aiEvaluateActionCandidate(vs_battle_aiState* state, actionCandidateEntry* candidate, int mode, actionScoreMetadata* action);
 
 typedef struct {
     char pad0[20];

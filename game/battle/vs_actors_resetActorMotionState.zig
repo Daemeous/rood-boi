@@ -10,7 +10,7 @@ pub fn vs_actors_resetActorMotionState(index: c_int, _: c_int) callconv(.c) void
         slot.unk0.scaleX = 0x1000;
         slot.unk0.scaleY = 0x1000;
         slot.unk0.scaleZ = 0x1000;
-        slot.unk17FC = -2;
+        slot.headTrackTarget = -2;
         slot.unk0.unk11 = 0;
         slot.scaleFrames = 0;
         slot.unk0.turnFrames = 0;
@@ -41,15 +41,15 @@ pub fn vs_actors_resetActorMotionState(index: c_int, _: c_int) callconv(.c) void
         var sp10: v.D_800F4538_unk64 = undefined;
         sp10.unk0 = 0;
         _ = c.vs_actors_setActorSoundOverrides(index, psx.cptr(c.D_800F4538_unk64, &sp10));
-        slot.unk5BE = 4;
-        slot.unk17FF = 0;
+        slot.speedQuarters = 4;
+        slot.ledgeAttempts = 0;
         slot.unk0.palettePulse.unk0 = 0;
         slot.unk1860 = 0;
         psx.setBits(&slot.unk0, "unkC_0", 0);
         psx.setBits(&slot.unk0, "unkC_4", 0);
         psx.setBits(&slot.unk0, "unkA_3", 0);
         psx.setBits(&slot.unk0, "unk9_6", 0);
-        psx.setBits(slot, "unk5AC_3", 0);
+        psx.setBits(slot, "isCarrying", 0);
         psx.setBits(&slot.unk0, "unk9_0", 0);
         var var_a2: c_int = 0x62;
         if (index == 0) {
@@ -57,10 +57,10 @@ pub fn vs_actors_resetActorMotionState(index: c_int, _: c_int) callconv(.c) void
         }
         _ = c.vs_actors_playActorAnimation(index, var_a2, 0, 0);
         slot.queuedAnimation = 0;
-        slot.unk6EC = 0;
-        slot.unk6EE = 0;
-        slot.unk6EF = 0;
-        slot.unk1846 = 0;
+        slot.ledgeHeight = 0;
+        slot.platformOffsetX = 0;
+        slot.platformOffsetZ = 0;
+        slot.runFrames = 0;
         psx.setBits(slot, "unk5AC_24", 0);
         psx.setBits(&slot.unk0, "skip", 1);
         psx.setBits(&slot.unk0, "visible", 1);
@@ -70,6 +70,6 @@ pub fn vs_actors_resetActorMotionState(index: c_int, _: c_int) callconv(.c) void
         _ = c.memset(s0, @as(c_int, 0), @as(usize, @sizeOf(v.D_800F4538_unk1864)));
         s0.radiusExpandRate = slot.shadowRadiusExpandRate;
         s0.radiusShrinkRate = slot.shadowRadiusShrinkRate;
-        _ = c.memset(&slot.unk1848, @as(c_int, 0), @as(usize, @sizeOf(v.D_800F4538_unk1848)));
+        _ = c.memset(&slot.turnState, @as(c_int, 0), @as(usize, @sizeOf(v.D_800F4538_unk1848)));
     }
 }

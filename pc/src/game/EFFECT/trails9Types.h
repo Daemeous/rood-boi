@@ -16,12 +16,12 @@ typedef struct {
 } vs_trail9;
 
 typedef struct {
-    u_char unk0;
-    u_char unk1;
+    u_char lifetime;
+    u_char effect;
     u_char trailcount;
-    u_char unk3;
+    u_char initialized;
     vs_trail9* trails;
     int curveSampleDistance;
-    func_800D6CF_t unkC;
+    func_800D6CF_t texture;
     u_char sampledTransparencyCurve[0];
 } vs_trail9State;

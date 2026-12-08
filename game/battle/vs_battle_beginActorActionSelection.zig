@@ -7,13 +7,13 @@ const c = @import("c_146C");
 /// orig: vs_battle_beginActorActionSelection (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Sets up the action record for target actor `arg0` with action index `arg1` and prepares the battle for it.
 pub fn vs_battle_beginActorActionSelection(arg0: c_int, arg1: c_ushort) callconv(.c) void {
-    v.g.D_800F196C().* = 2;
+    v.g.vs_battle_execMode().* = 2;
     c.vs_main_bzero(&v.g.vs_battle_actionState().*.?.selection, 0x84C);
     v.g.vs_battle_actionState().*.?.selection.primaryTarget.unk40 = 0;
     v.g.vs_battle_actionState().*.?.selection.primaryTarget.target.targetActor = psx.conv(u8, arg0);
     v.g.vs_battle_actionState().*.?.selection.actionIndex = arg1;
     c.vs_field_storePreferredActionCameraDistance();
-    c.func_80088CA0();
+    c.vs_battle_resetTargetingRiskPenaltyTimer();
     if (arg0 != 0) {
         v.g.vs_battle_actionState().*.?.isPlayerAction = 0;
     } else {
@@ -32,7 +32,7 @@ pub fn vs_battle_beginActorActionSelection(arg0: c_int, arg1: c_ushort) callconv
     c.func_8009E5C4(@as(c_int, v.g.vs_battle_actionState().*.?.selection.primaryTarget.target.targetActor));
 
     if (v.g.vs_battle_actionState().*.?.isPlayerAction != 0) {
-        c.func_800C031C();
+        c.vs_battle_initializeSphereState();
         c.vs_render_transformRoomPalettes(0xD, 4, -4, -4, 0);
     }
 

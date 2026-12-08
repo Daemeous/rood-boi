@@ -821,7 +821,7 @@ static void _pcMenuFCall(int op, int x, int y, int tex, int a, int b, P_CODE* co
     do { \
         int pcPrevEdge = _pcMenuFEdge; \
         _pcMenuFEdge = (edge); \
-        PC_MENU_EDGE(edge, __VA_ARGS__); \
+        PC_MENU_VIEW_EDGE(edge, __VA_ARGS__); \
         _pcMenuFEdge = pcPrevEdge; \
     } while (0)
 #else

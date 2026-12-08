@@ -42,18 +42,18 @@ pub fn vs_field_applyGimmickInteractionCommand(actor: ?*v.D_800F4538_t, mode: c_
         const obj = object.?;
         obj.unk5C = psx.conv(u8, x);
         obj.unk5E = psx.conv(u8, z);
-        obj.unk1C = psx.conv(i16, (x << 7) +% 0x40);
-        obj.unk20 = psx.conv(i16, (z << 7) +% 0x40);
-        obj.unk26 = psx.conv(i16, (@as(c_int, obj.unk26) +% (step << 10)) & 0xFFF);
+        obj.positionX = psx.conv(i16, (x << 7) +% 0x40);
+        obj.positionZ = psx.conv(i16, (z << 7) +% 0x40);
+        obj.rotationY = psx.conv(i16, (@as(c_int, obj.rotationY) +% (step << 10)) & 0xFFF);
         // Uninitialised in the original; the callee fills both entries.
         var points = std.mem.zeroes([2]v.SVECTOR);
         _ = c.vs_actors_anchorPoint(@as(c_int, obj.unk12), @as(c_int, 0xF0), psx.cptr(c.SVECTOR, &points[0]), @as(c_int, 1));
         _ = c.vs_actors_anchorPoint(@as(c_int, obj.unk12), @as(c_int, 0xF1), psx.cptr(c.SVECTOR, &points[1]), @as(c_int, 1));
-        obj.unk1E = psx.conv(i16, @divTrunc(@as(c_int, points[0].vy) +% points[1].vy, 2) +% 0x3C);
+        obj.positionY = psx.conv(i16, @divTrunc(@as(c_int, points[0].vy) +% points[1].vy, 2) +% 0x3C);
         obj.unk1A = 0xFC;
         obj.unk36 = 0x18;
         obj.unk12 = 0xFF;
-        psx.setBits(act, "unk5AC_3", 0);
+        psx.setBits(act, "isCarrying", 0);
         return;
     }
 
@@ -82,15 +82,15 @@ pub fn vs_field_applyGimmickInteractionCommand(actor: ?*v.D_800F4538_t, mode: c_
         obj.unk38 = psx.conv(i16, @as(c_int, obj.unk38) +% step);
     }
 
-    const facing: c_int = (@as(c_int, psx.conv(u16, obj.unk26)) +% ((4 -% v.g.vs_field_gimmickInteractionDirection().*) << 10)) & 0xFFF;
+    const facing: c_int = (@as(c_int, psx.conv(u16, obj.rotationY)) +% ((4 -% v.g.vs_field_gimmickInteractionDirection().*) << 10)) & 0xFFF;
     var direction: c_int = facing +% 0x200;
     direction &= 0xFFF;
-    obj.unk26 = psx.conv(i16, facing);
+    obj.rotationY = psx.conv(i16, facing);
     direction = @divTrunc(direction, 1024);
-    obj.unk26 = psx.conv(i16, direction *% 1024);
+    obj.rotationY = psx.conv(i16, direction *% 1024);
     obj.unk5C = 0xFF;
     obj.unk1A = 8;
     obj.unk12 = act.unk0.slot;
     act.unk0.unk13 = psx.conv(u8, v.g.vs_field_interactingGimmickId().*);
-    psx.setBits(act, "unk5AC_3", 1);
+    psx.setBits(act, "isCarrying", 1);
 }

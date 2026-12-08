@@ -182,7 +182,7 @@ No `[UNIMPLEMENTED]` was hit. Four native crashes were found and fixed. Each one
 |---|---|---|
 | zone 24 room 7 (Cracked Pleasures) | `vs_actors_updateActorPlatformContact`: no matching platform (`func_800A4A24` NULL) | both copies of `func_800A4A24` (3A1A0.c, 40564.c) return address 0 |
 | zone 24 room 7 | `vs_field_sampleActorCollisionPerimeter`: off-floor centre tile (`vs_field_findCollisionCellAtPosition` NULL) | read address 0 |
-| zone 49 room 4 (A Knight Sells his Sword) | `func_800C0700`: target shape already freed | write to address 0 |
-| zones 53/55 (Bonfire, Burning, Bootikens) | `func_8009DDF4`: a fire effect hits an empty actor slot | the actor is read at address 0 |
+| zone 49 room 4 (A Knight Sells his Sword) | `vs_battle_setSecondarySphereVolume`: target shape already freed | write to address 0 |
+| zones 53/55 (Bonfire, Burning, Bootikens) | `vs_battle_playWeaponDrawnAttack`: a fire effect hits an empty actor slot | the actor is read at address 0 |
 
 After the fixes, the crash rooms were played again twice: 3000 and 5000 vsyncs, two seeds. There were no findings.

@@ -69,14 +69,14 @@
 
 extern int sprintf(char*, const char*, ...);
 
-extern u_int D_800F196C; /* field mode: 0 held, 1 field, 6 L2 shortcuts, 10 (un)sheathing */
+extern u_int vs_battle_execMode; /* field mode: 0 held, 1 field, 6 L2 shortcuts, 10 (un)sheathing */
 extern u_char vs_battle_shortcutHudAnimationStep; /* L2 overlay slide: 10 hidden, 0 fully in */
 int vs_actors_isActorActionAnimationBusy(int); /* the actor is busy (an animation runs) */
 void vs_battle_beginAshleyWeaponToggle(void); /* draw/sheathe toggle (the field's button) */
 void vs_field_endShortcutMenu(void); /* leave the L2 shortcut mode (6) for the field (1) */
 void vs_menu_frameworkResetAshleyEquipmentPose(void); /* MAINMENU 224.c: actor 0 after the equip menu's model load (BATTLE data only) */
 int vs_battle_shortcutIconBrightness(int); /* L2 overlay: the label's sprite (0 = not drawn) */
-void func_800C9F98(int xy, int sprite); /* L2 overlay: a label's bullet */
+void vs_battle_drawShortcutButtonMarker(int xy, int sprite); /* L2 overlay: a label's bullet */
 
 int pc_weapon_slots_process_pad(void);
 void pc_ui_menu_heartbeat(void); /* ui/menu_bridge.c: ends a shell session the menu stopped running */
@@ -328,7 +328,7 @@ static void begin_swap(vs_main_inventoryWeapon* w)
     queue_models(category, wep, material, shield, 1);
 
     s.target = w;
-    D_800F196C = 0; /* hold the world as the menu does (mode 0 does nothing) */
+    vs_battle_execMode = 0; /* hold the world as the menu does (mode 0 does nothing) */
     s.loading = 1;
     ++s.swaps;
 }
@@ -349,7 +349,7 @@ static void start_swap(vs_main_inventoryWeapon* w)
     s.redraw = vs_battle_characterState->weaponDrawn & 1;
     if (s.redraw) {
         vs_battle_beginAshleyWeaponToggle();
-        D_800F196C = 0;
+        vs_battle_execMode = 0;
         s.target = w;
         s.wait = SHEATHE_TIMEOUT;
         s.loading = 2;
@@ -484,7 +484,7 @@ int pc_weapon_slots_label(int id)
     step = (u_char)vs_battle_rowAnimationSteps[vs_battle_shortcutHudAnimationStep];
     if (id >= 4)
         step = -step;
-    func_800C9F98(((xy[2] + step) & 0xFFFF) | (xy[3] << 16), w ? 0x180 : 0x140);
+    vs_battle_drawShortcutButtonMarker(((xy[2] + step) & 0xFFFF) | (xy[3] << 16), w ? 0x180 : 0x140);
     if (w) { /* an empty slot shows the bullet only */
         draw_text((const u_char*)w->name, ((xy[0] + step) & 0xFFFF) | (xy[1] << 16), t[0],
             ((id & 1) * 6) | (palettes[s.assign * 2 + (w->isEquipped & 1)] << 3));
@@ -547,7 +547,7 @@ static void finish_models(D_800F4538_t* a, int animation)
 {
     vs_actors_recordAppearance(a)->animationTableToken = 0;
     vs_actors_playActorAnimation(0, animation, 0, 0);
-    func_800AFA28(a, &a->pose, 1);
+    vs_actors_advanceSkeletalAnimation(a, &a->pose, 1);
     vs_main_memcpy(&a->blendPose, &a->pose, sizeof a->blendPose);
     a->pose.frame = 0;
     vs_actors_setActorWeaponDrawn(0, vs_actors_recordAppearance(a)->instance.weaponDrawn, 2);
@@ -559,7 +559,7 @@ static int swap_step(void)
     D_800F4538_t* a = vs_actors_actorRecords[0];
     vs_battle_textBox* box;
 
-    if (D_800F196C == 0) {
+    if (vs_battle_execMode == 0) {
         vs_actors_setDirectMovement(0, 0, 0); /* stand still, as the game does while (un)sheathing */
     } else if (s.loading == 2) {
         s.loading = 0; /* something else took over the world: give up */
@@ -576,11 +576,11 @@ static int swap_step(void)
      * category's table and refresh the pose and the model flags, as
      * vs_menu_frameworkResetAshleyEquipmentPose does after the menu changed the weapon. */
     finish_models(a, 1);
-    if (D_800F196C == 0) {
+    if (vs_battle_execMode == 0) {
         if (s.redraw)
             vs_battle_beginAshleyWeaponToggle(); /* draw the new weapon (mode 10) */
         else
-            D_800F196C = 1;
+            vs_battle_execMode = 1;
         box = &vs_battle_textBoxes[7];
         if (box->state == 0 || s.msg) {
             vs_battle_initInformationTextBox(informationTextBoxHeaderNone);
@@ -646,7 +646,7 @@ int pc_weapon_slots_process_pad(void)
 
     /* L2 + R2: the overlay shows weapons. The mode stays on until the overlay
      * is hidden, so the game's labels do not flash while it slides out. */
-    mode = D_800F196C;
+    mode = vs_battle_execMode;
     both = (vs_main_buttonsState & (PADL2 | PADR2)) == (PADL2 | PADR2);
     if (both) {
         if (FIELD_MENU_CLOSED(vs_battle_menuState.currentMenu) && (mode == 1 || mode == 6))
@@ -688,7 +688,7 @@ void pc_weapon_slots_json(char* out, unsigned size)
     p += sprintf(p,
         "{\"enabled\":%d,\"overlay\":%d,\"assign\":%d,\"loading\":%d,\"swaps\":%d,\"assigns\":%d,"
         "\"field_mode\":%d,\"equipped\":%d,\"menu_reload\":%d,\"weapons\":[",
-        pc_qol_weapon_slots != 0, s.wmode, s.assign, s.loading, s.swaps, s.assigns, (int)D_800F196C,
+        pc_qol_weapon_slots != 0, s.wmode, s.assign, s.loading, s.swaps, s.assigns, (int)vs_battle_execMode,
         equipped_weapon(), s.menu);
     for (i = 0; i < 8; ++i) {
         vs_main_inventoryWeapon* w = &vs_main_inventory.weapons[i];
@@ -740,7 +740,7 @@ int pc_weapon_slots_menu_can_load(void)
  * reloads only the shield's: the weapon's model and texture come back the
  * same (ui_equip_smoke compares the model headers and actor 0 with the
  * original's after each change), at the cost of one more queue entry. The
- * field mode (D_800F196C) is left alone; the main
+ * field mode (vs_battle_execMode) is left alone; the main
  * loop drains the queue at the top level and pc_weapon_slots_menu_busy
  * finishes. 0 when queued, -1 when a load or a swap is under way. */
 int pc_weapon_slots_menu_models(vs_main_inventoryWeapon* w, vs_main_inventoryShield* shield)

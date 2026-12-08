@@ -191,7 +191,7 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
     actor.unk1E = enemy.facing;
     actor.unk1F = enemy.unk26;
     actor.unk27 = enemy.index;
-    actor.unk29 = 0;
+    actor.killCounted = 0;
     actor.defeated = 0;
     const DropRecords = extern struct {
         misc: v.vs_battle_uiMisc,
@@ -207,8 +207,8 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
     drops.misc.count = enemy.itemCount;
     drops.second.id = enemy.item2Id;
     drops.second.count = enemy.item2Count;
-    stats.unk960.id = enemy.item3Id;
-    stats.unk960.dropRate = enemy.item3Count;
+    stats.randomDropItem.id = enemy.item3Id;
+    stats.randomDropItem.dropRate = enemy.item3Count;
     // the spawn's 8 setting bytes fill flags30 and unk34
     actor.flags30.raw = std.mem.readInt(u32, enemy.settings.bytes[0..4], .little);
     actor.unk34 = std.mem.readInt(i32, enemy.settings.bytes[4..8], .little);
@@ -234,9 +234,9 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
         result = c.vs_battle_aiCreateActorAiState(@ptrCast(actor), -1);
     }
     if (result == 0) {
-        c.func_8009DF3C(id, enemy.unk26);
+        c.vs_battle_setEnemyCombatPose(id, enemy.unk26);
     } else {
-        c.func_8009DF3C(id, 0);
+        c.vs_battle_setEnemyCombatPose(id, 0);
     }
     return actor;
 }

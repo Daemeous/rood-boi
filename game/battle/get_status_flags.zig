@@ -12,7 +12,7 @@ pub fn getStatusFlags(arg0: ?*v.vs_battle_actor2) callconv(.c) c_int {
     var var_a2: c_int = temp_v1 & 0xFFFF;
     temp_v1 >>= 16;
 
-    const table = v.g.D_800EBC68();
+    const table = v.g.vs_battle_upperStatusIconFlags();
     var i: u5 = 0;
     while (i < 8) : (i += 1) {
         if (((temp_v1 >> i) & 1) != 0) {

@@ -38,7 +38,7 @@ pub fn vs_event_evaluateRoomEventTriggers(arg0: c_int, arg1: c_int, arg2: isize,
             v.g._mpdScriptSection().* = 0;
             v.g.vs_event_playbackPhase().* = 1;
             v.g.vs_event_eventSource().* = 1;
-            v.g.D_800F4BA8().* = 1;
+            v.g.vs_event_isDirectEventRequest().* = 1;
             return 1;
         }
     }
@@ -46,10 +46,10 @@ pub fn vs_event_evaluateRoomEventTriggers(arg0: c_int, arg1: c_int, arg2: isize,
         v.g._evtFile().* = psx.conv(i16, arg1);
         v.g.vs_event_eventSource().* = 0;
         v.g.vs_event_playbackPhase().* = 1;
-        v.g.D_800F4BA8().* = 1;
+        v.g.vs_event_isDirectEventRequest().* = 1;
         return 1;
     }
-    if (v.g.vs_event_playbackPhase().* != 0 and v.g.D_800F4BA8().* != 0) return 2;
+    if (v.g.vs_event_playbackPhase().* != 0 and v.g.vs_event_isDirectEventRequest().* != 0) return 2;
 
     // BUG in the original: no return after the 16th trigger. Both objects (32- and 64-bit) return
     // the last trigger's type byte when its mask missed, else its last condition's result, or the
@@ -83,7 +83,7 @@ pub fn vs_event_evaluateRoomEventTriggers(arg0: c_int, arg1: c_int, arg2: isize,
                         v.g.vs_event_eventSource().* = 0;
                     }
                     v.g.vs_event_playbackPhase().* = 1;
-                    v.g.D_800F4BA8().* = 0;
+                    v.g.vs_event_isDirectEventRequest().* = 0;
                     return 1;
                 },
                 1 => {

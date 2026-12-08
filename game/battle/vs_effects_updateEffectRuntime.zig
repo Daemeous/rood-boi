@@ -4,9 +4,9 @@ const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
 /// orig: vs_effects_updateEffectRuntime (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Toggles D_800EC2E4, runs two battle steps, and calls vs_effects_updateEffectCameraMotion when vs_effects_primaryPhase is 4.
+/// Toggles vs_effects_effectBufferIndex, runs two battle steps, and calls vs_effects_updateEffectCameraMotion when vs_effects_primaryPhase is 4.
 pub fn vs_effects_updateEffectRuntime() callconv(.c) c_int {
-    const flag = v.g.D_800EC2E4();
+    const flag = v.g.vs_effects_effectBufferIndex();
     flag.* = psx.conv(u8, @as(c_int, 1) -% @as(c_int, flag.*));
     c.vs_effects_selectEffectResourceContext(1);
     const temp_s1 = c.vs_effects_updatePrimaryEffects();

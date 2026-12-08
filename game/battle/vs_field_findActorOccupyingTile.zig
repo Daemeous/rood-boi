@@ -19,7 +19,7 @@ pub fn vs_field_findActorOccupyingTile(tile_x: c_int, tile_z: c_int, y_floor: c_
             psx.getBits(&actor.unk0, "unkA_0") != 0 or
             psx.getBits(&actor.unk0, "unkB_0") != 0))
         {
-            const pos = &actor.unk5EC;
+            const pos = &actor.routeTarget;
             if ((@as(c_int, pos.vx) & 0xFF) == tile_x and tile_z == (@as(c_int, pos.vy) & 0xFF)) return actor;
             continue;
         }

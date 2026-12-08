@@ -46,7 +46,7 @@ pub fn timingWindow() callconv(.c) void {
     if (state().battleAbilityTargetWindow != 0) {
         if (timer == @as(c_int, state().battleAbilityTargetWindow) -% v.g.vs_gametime_tickspeed().* *% 2) {
             if (c.vs_battle_canTriggerBattleAbility(0) != 0) {
-                c.func_80096FF0(@divTrunc(margin *% 2, v.g.vs_gametime_tickspeed().*));
+                c.vs_battle_showAbilityTimingCue(@divTrunc(margin *% 2, v.g.vs_gametime_tickspeed().*));
             }
         }
     }
@@ -136,7 +136,7 @@ pub fn timingWindow() callconv(.c) void {
                         psx.Global(i16, "D_8005FFB0").ptr().* = 0;
                     }
                 } else {
-                    if (v.g.D_800F1868().* & 3 == 0) {
+                    if (v.g.vs_effects_effectBusyFlags().* & 3 == 0) {
                         c.vs_battle_advanceBattleAbilitySequence();
                     }
                     return;
@@ -161,7 +161,7 @@ pub fn timingWindow() callconv(.c) void {
             c.func_8009E5C4(@as(c_int, slot.primaryTarget.target.targetActor));
         }
     }
-    if (v.g.D_800F1868().* & 3 == 0) {
+    if (v.g.vs_effects_effectBusyFlags().* & 3 == 0) {
         c.vs_battle_advanceBattleAbilitySequence();
     }
 }

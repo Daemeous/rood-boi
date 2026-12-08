@@ -275,15 +275,15 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
     if (object.index == 16) {
         c.pc_nm_actor_palette_clut(1, 1, &first, &column);
         c.vs_main_loadClut(@ptrCast(@alignCast(palettes)), psx.conv(c_uint, first), psx.conv(c_uint, column), clutCount.*);
-        actor.unk6E8 = textures[1].clut1;
-        actor.unk6EA = textures[1].clut1;
+        actor.clutA = textures[1].clut1;
+        actor.clutB = textures[1].clut1;
     } else {
         c.pc_nm_actor_palette_clut(object.index, 0, &first, &column);
         c.pc_nm_actor_palette_clut(object.index, 1, &second, &column);
         c.vs_main_loadClut(@ptrCast(@alignCast(palettes)), psx.conv(c_uint, first), psx.conv(c_uint, column), clutCount.*);
         c.vs_main_loadClut(@ptrCast(@alignCast(palettes)), psx.conv(c_uint, second), psx.conv(c_uint, column), clutCount.*);
-        actor.unk6E8 = psx.at(textures, object.index).clut0;
-        actor.unk6EA = psx.at(textures, object.index).clut1;
+        actor.clutA = psx.at(textures, object.index).clut0;
+        actor.clutB = psx.at(textures, object.index).clut1;
     }
     if (object.index == 0 and object.modelId == 6) return 0;
 
@@ -291,22 +291,22 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
     actor.unk0.variant = object.variant;
     psx.setBits(&actor.unk0, "unk8_7", 1);
     psx.setBits(&actor.unk0, "unk9_0", 0);
-    actor.unk6E5 = 13;
+    actor.travelAnimation = 13;
     psx.put(&actor.unk5D4, null);
     psx.put(&actor.unk5D8, null);
     psx.put(&actor.unk5DC[3], null);
     actor.unk5B4 = 0;
     actor.unk5B5 = 0;
     actor.unk5B6 = 0;
-    actor.unk5B3 = 0;
+    actor.idleTicks = 0;
     actor.unk5B1 = 0;
-    actor.unk5BC = 0;
+    actor.animationLength = 0;
     actor.unk6DC = 0;
     psx.setBits(&actor.unk0, "weaponDrawn", 0);
     psx.setBits(actor, "unk5AC_18", 0);
     psx.setBits(actor, "unk5AC_8", 0);
-    actor.unk5C2 = 8;
-    actor.unk5C0 = 0x20;
+    actor.moveRate = 8;
+    actor.turnRate = 0x20;
     actor.unk0.scaleX = 0x1000;
     actor.unk0.scaleY = 0x1000;
     actor.unk0.scaleZ = 0x1000;
@@ -321,7 +321,7 @@ pub fn parseShp(object: *v.vs_battle_objectData) callconv(.c) c_int {
     actor.unk0.unk54 = 0x808080;
     const tint: *Tint = @ptrCast(&actor.unk0.tint);
     tint.* = .{ .red = 0x40, .green = 0x40, .blue = 0x40, .step = 0 };
-    actor.unk183C = psx.conv(i16, v.g.D_800F4438().vx);
+    actor.scale = psx.conv(i16, v.g.D_800F4438().vx);
 
     var i: c_int = 0;
     while (i < actor.unk0.nBones) : (i += 1) {

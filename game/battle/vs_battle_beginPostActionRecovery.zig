@@ -20,7 +20,7 @@ pub fn vs_battle_beginPostActionRecovery(arg0: c_int) callconv(.c) void {
     c.vs_main_setClutState(1);
     c.vs_field_setRoomAnimationsPaused(0);
     c.vs_battle_setActorMarkersHidden(0);
-    v.g.D_800F18FC().* = arg0;
+    v.g.vs_battle_recoveryRewardMode().* = arg0;
     v.g.vs_gametime_tickspeed().* = 2;
     v.g._cameraMode().* = 0xB;
 }

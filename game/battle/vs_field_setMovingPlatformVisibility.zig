@@ -9,10 +9,10 @@ const c = @import("c_146C");
 pub fn vs_field_setMovingPlatformVisibility(arg0: c_int, arg1: c_int) callconv(.c) void {
     if (psx.get(v.g.vs_battle_roomData().section12)) |section12| {
         const entry = psx.at(section12, arg0);
-        psx.setBits(entry, "unk0_9", psx.conv(u1, arg1 -% 1));
-        const word = c.vs_field_findRoomGeometryGroup(@as(c_int, psx.getBits(entry, "unk0_0")));
+        psx.setBits(entry, "isHidden", psx.conv(u1, arg1 -% 1));
+        const word = c.vs_field_findRoomGeometryGroup(@as(c_int, psx.getBits(entry, "sceneObjectId")));
         if (word != null) {
-            if (psx.getBits(entry, "unk0_9") == 0) {
+            if (psx.getBits(entry, "isHidden") == 0) {
                 word.* &= ~@as(c_int, 0x100);
             } else {
                 word.* |= 0x100;

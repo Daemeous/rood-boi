@@ -101,8 +101,7 @@ RULES = {
     # that made, linked and drew a table by the SDK's names, and the libgpu macros that link a packet: nothing in the game or the engine uses them
     # (the frame's tables are pc_frame_table_clear and pc_frame_table_draw, boot_sdk.c). Baseline 0: it is not allowed to rise.
     "ordering_table": re.compile(r"\b(?:ClearOTagR?|DrawOTag\w*|AddPrims?|catPrim|termPrim|setaddr|getaddr|pc_frame_splice)\b"),
-    # The packet-to-item decoder (pc_frame_add_packets, the claims' word commands in hud_bridge.c): it only shrinks, as the
-    # printers and the screens that need it move to items.
+    # The retired GP0-to-item decoder. Game and classic claim drawing submit typed items.
     "lift_bridge": re.compile(r"\bpc_frame_add_packets\s*\("),
     # The VRAM lane (pc/docs/plans/2026-11-17-vram.md, T5): the game's 1024 x 512 array and the calls that move pixels in and out of it.
     # vram_direct: a reader that indexes a VRAM image by hand (`vram[...]`, `vram + y * 1024`): the readers go through pc/src/vram_texels.h (T5-1);

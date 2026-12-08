@@ -43,7 +43,7 @@ pub fn vs_audio_playActorSurfaceContactSound(arg0: c_int, arg1: ?*v.D_800F4538_t
     } else {
         var sp10: c_int = undefined;
         var sp14: c_int = undefined;
-        c.func_8008EB04(&sp10, &sp14);
+        c.vs_effects_roomWeatherStateOf(&sp10, &sp14);
         if (sp14 >= 6 and sp10 > 0 and sp10 < 3) {
             id +%= 8;
         }

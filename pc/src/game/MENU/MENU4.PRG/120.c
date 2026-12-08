@@ -902,7 +902,7 @@ static void _drawLimbLeaderLine(
      * does (anchored to the edge a point lands 160 / 3 game pixels further out than compressed about the centre). */
     {
         int pcLabelEnd = labelX + (pc_menu_edges ? pc_view_half_extra(pc_view_n()) : 0);
-        PC_MENU_VIEW_EDGE(PC_MENU_EDGE_CENTRE, {
+        PC_MENU_VIEW_LAYER(PC_LAYER_MENU_CENTER, {
             int first = pc_frame_count();
             int kneeX = (short)temp_v0;
             vs_menu_line(-1, 0xE1000000, (opaque >> 24) & 2, opaque, temp_v0, (temp_t2 << 0x10) | pcLabelEnd);
@@ -1155,7 +1155,7 @@ static int _renderLimbUiBody(int init);
 static int _renderLimbUi(int init)
 {
     int result;
-    PC_MENU_VIEW_EDGE(PC_MENU_EDGE_RIGHT, result = _renderLimbUiBody(init));
+    PC_MENU_VIEW_LAYER(PC_LAYER_MENU_RIGHT, result = _renderLimbUiBody(init));
     return result;
 }
 
@@ -2292,7 +2292,7 @@ int vs_menu4_exec(u_char* state)
         0x005400A0, 0x006400A0, 0x00920098, 0x009C0098, 0x00A60098, 0x0004FFFC,
         0x00040042, 0x000CFFFC, 0x000C0042 };
 
-    static int D_801080FC[] = { 0x000A010A, 0x010A0200, 0x020A0301, 0x030A0402,
+    static int vs_menu_statusLimbNavigation[] = { 0x000A010A, 0x010A0200, 0x020A0301, 0x030A0402,
         0x040A0503, 0x050A0604, 0x060D0705, 0x070D0806, 0x080D0807, 0x0A090B09,
         0x0009000A, 0x000B0D09 };
 
@@ -2326,7 +2326,7 @@ int vs_menu4_exec(u_char* state)
             break;
         }
 
-        D_800EB9AE = 1;
+        vs_battle_hudStatusIconsHidden = 1;
 
         vs_field_setFieldRenderingEnabled(0);
         vs_mainMenu_setBackgroundRenderPriority(2046, 128);
@@ -2500,7 +2500,7 @@ int vs_menu4_exec(u_char* state)
                 } else {
 
                     userInput = _selectedElement;
-                    limbs = D_801080FC[userInput];
+                    limbs = vs_menu_statusLimbNavigation[userInput];
 
                     if (vs_main_buttonRepeat & PADLup) {
                         userInput = limbs;
@@ -2800,7 +2800,7 @@ int vs_menu4_exec(u_char* state)
         vs_menu_frameworkReleaseActorPreview();
         vs_mainMenu_setBackgroundRenderPriority(-2, 128);
 
-        D_800EB9AE = 0;
+        vs_battle_hudStatusIconsHidden = 0;
         animWait = 8;
         screenEnabled = 0;
         ++*state;
@@ -2856,7 +2856,7 @@ int vs_menu4_exec(u_char* state)
 
         userInput = vs_battle_rowAnimationSteps[_animationIndex];
 
-        PC_MENU_VIEW_EDGE(PC_MENU_EDGE_LEFT, { /* (the STATUS strip holds the left edge) */
+        PC_MENU_VIEW_LAYER(PC_LAYER_MENU_LEFT, { /* (the STATUS strip holds the left edge) */
             vs_mainmenu_renderButtonBackground(16 - userInput, 38, 88, 10);
             vs_mainmenu_renderButton(buttonIdSquare, 8 - userInput, 36, 0);
             vs_battle_renderTextRawColor(

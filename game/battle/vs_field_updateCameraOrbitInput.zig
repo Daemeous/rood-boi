@@ -5,7 +5,7 @@ const v = @import("views_146C");
 
 /// CAMERA_INPUT_LOCKED: the camera ignores turn and zoom input in these battle states.
 fn cameraInputLocked() bool {
-    const phase = v.g.D_800F196C().*;
+    const phase = v.g.vs_battle_execMode().*;
     const mode = v.g._cameraMode().*;
     return phase == 3 or (phase == 2 and (mode == 4 or mode == 11));
 }

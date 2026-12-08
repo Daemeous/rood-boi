@@ -4,7 +4,7 @@ const psx = common.psx;
 const v = @import("views_30DB0");
 
 /// orig: vs_actors_setActorTravelStepCounts (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
-/// Sets unk5C2 and unk5C0 of table entry arg0 (negative values become 1); an empty entry is left alone.
+/// Sets moveRate and turnRate of table entry arg0 (negative values become 1); an empty entry is left alone.
 pub fn vs_actors_setActorTravelStepCounts(arg0: c_int, arg1: c_int, arg2: c_int) callconv(.c) void {
     // The C indexes vs_actors_actorRecords without a bounds check.
     const temp_a0 = psx.at(v.g.vs_actors_actorRecords(), arg0).* orelse return;
@@ -13,11 +13,11 @@ pub fn vs_actors_setActorTravelStepCounts(arg0: c_int, arg1: c_int, arg2: c_int)
     if (value1 < 0) {
         value1 = 1;
     }
-    temp_a0.unk5C2 = psx.conv(u16, value1);
+    temp_a0.moveRate = psx.conv(u16, value1);
 
     var value2 = arg2;
     if (value2 < 0) {
         value2 = 1;
     }
-    temp_a0.unk5C0 = psx.conv(u16, value2);
+    temp_a0.turnRate = psx.conv(u16, value2);
 }

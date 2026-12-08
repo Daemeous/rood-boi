@@ -19,12 +19,12 @@ pub fn vs_actors_targetPoint(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, arg3: 
             if (psx.getBits(&a.unk0, "unkB_0") != 0) return -1;
             arg2.?.vx = a.unk0.position.vx;
             arg2.?.vz = a.unk0.position.vz;
-            arg2.?.vy = psx.conv(i16, @as(c_int, a.unk0.position.vy) -% @as(c_int, a.unk646));
+            arg2.?.vy = psx.conv(i16, @as(c_int, a.unk0.position.vy) -% @as(c_int, a.targetPointHeight));
         } else {
             const slot = psx.at(v.g.vs_field_gimmickInstances(), arg0).* orelse return -1;
-            arg2.?.vx = slot.unk1C;
-            arg2.?.vz = slot.unk20;
-            arg2.?.vy = psx.conv(i16, @as(c_int, slot.unk1E) -% 0xC0);
+            arg2.?.vx = slot.positionX;
+            arg2.?.vz = slot.positionZ;
+            arg2.?.vy = psx.conv(i16, @as(c_int, slot.positionY) -% 0xC0);
         }
 
         const rot: *v.MATRIX = common.view.at(v.MATRIX, common.view.matrix_offset);

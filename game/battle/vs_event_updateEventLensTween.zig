@@ -1,0 +1,23 @@
+//! Steps an interpolation toward its target by the game's tick speed (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c).
+const common = @import("common");
+const psx = common.psx;
+const v = @import("views_4A0A8");
+const c = @import("c_4A0A8");
+
+/// orig: vs_event_updateEventLensTween (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c)
+/// Advances an active interpolation by half the tick speed and writes its eased value to `unk2`.
+pub fn vs_event_updateEventLensTween(arg0: ?*v.vs_event_LensTween) callconv(.c) void {
+    const a = arg0.?;
+    if (a.durationFrames != 0) {
+        a.elapsedFrames = psx.conv(u8, @as(c_int, a.elapsedFrames) +% (v.g.vs_gametime_tickspeed().* >> 1));
+        if (@as(c_int, a.durationFrames) < @as(c_int, a.elapsedFrames)) {
+            a.elapsedFrames = a.durationFrames;
+        }
+        const fraction = c.vs_event_evaluateInterpolationCurve(@as(c_int, a.easingMode), @as(c_int, a.elapsedFrames), @as(c_int, a.durationFrames));
+        a.value = psx.conv(i16, @as(c_int, a.startValue) +% ((@as(c_int, a.deltaValue) *% fraction) >> 12));
+        if (a.elapsedFrames == a.durationFrames) {
+            a.durationFrames = 0;
+        }
+        a.hasChanged = 1;
+    }
+}

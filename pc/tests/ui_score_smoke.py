@@ -280,7 +280,7 @@ class Session:
         return ok
 
     def wait_top_level(self):
-        return self.wait(lambda: self.current_menu() == 0 and self.i32("D_800F4CC0") >= 0
+        return self.wait(lambda: self.current_menu() == 0 and self.i32("vs_menu_mainMenuCursorAnimation") >= 0
                          and self.game.data("vs_battle_menuItems", 4) != b"\0\0\0\0")
 
     def wait_page(self, mode):

@@ -14,16 +14,16 @@ int VS_PARTICLE_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     case 1:
 #ifdef VS_PARTICLE_UNTEXTURED
         /* This variant uses only the state prefix, without texture animation. */
-        temp_s1 = vs_main_allocHeapR(PSX_OFFSET(func_800FA098_arg3, unk10, 0x10));
+        temp_s1 = vs_main_allocHeapR(PSX_OFFSET(func_800FA098_arg3, textureAnimation, 0x10));
 #else
         temp_s1 = vs_main_allocHeapR(PSX_SIZE(func_800FA098_arg3, 0x30));
 #endif
         arg0->unk8 = temp_s1;
-        temp_s1->unk1 = arg2 >> 8;
-        temp_s1->unk0 = arg2;
-        temp_s1->unkC = 0;
-        temp_s1->unk8 = 0;
-        temp_s2 = &vs_effects_package->block5Data->definitions[temp_s1->unk1];
+        temp_s1->definitionIndex = arg2 >> 8;
+        temp_s1->lifetime = arg2;
+        temp_s1->age = 0;
+        temp_s1->cooldown = 0;
+        temp_s2 = &vs_effects_package->block5Data->definitions[temp_s1->definitionIndex];
 
         var_v0 = temp_s2->unkC0[1];
         if (temp_s2->unkC0[1] < temp_s2->unkC0[0]) {
@@ -36,55 +36,55 @@ int VS_PARTICLE_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             var_a0 = 8;
         }
 
-        temp_s1->unk4 = vs_main_allocHeapR(var_a0 << 5);
+        temp_s1->controlPoints = vs_main_allocHeapR(var_a0 << 5);
 #ifndef VS_PARTICLE_UNTEXTURED
-        vs_effects_clearTextureAnimation((int*)(&temp_s1->unk10));
-        vs_effects_restartTextureAnimation(&temp_s1->unk10, temp_s2->unk1, temp_s2->unk0);
+        vs_effects_clearTextureAnimation((int*)(&temp_s1->textureAnimation));
+        vs_effects_restartTextureAnimation(&temp_s1->textureAnimation, temp_s2->unk1, temp_s2->unk0);
 #endif
         break;
 
     case 2:
-        temp_s2 = &vs_effects_package->block5Data->definitions[temp_s1->unk1];
+        temp_s2 = &vs_effects_package->block5Data->definitions[temp_s1->definitionIndex];
 #ifdef VS_PARTICLE_UNTEXTURED
         a2->flags = temp_s2->flags & 0x3FFFFFF;
 #else
         a2->flags = temp_s2->flags;
 #endif
-        temp_s1->unk2 = func_800CFE1C(
-            temp_s2->unkC0, vs_battle_sampleCurve(temp_s2->unk16, temp_s1->unkC));
+        temp_s1->count = func_800CFE1C(
+            temp_s2->unkC0, vs_battle_sampleCurve(temp_s2->unk16, temp_s1->age));
 
-        if (temp_s1->unk2 >= 9) {
-            temp_s1->unk2 = 8;
+        if (temp_s1->count >= 9) {
+            temp_s1->count = 8;
         }
 
-        if (temp_s1->unk8 <= 0) {
+        if (temp_s1->cooldown <= 0) {
             VS_PARTICLE_ORIGIN_FUNCTION(temp_s2, a2, temp_s0, temp_s1);
             VS_PARTICLE_TARGET_FUNCTION(temp_s2, a2, temp_s0, temp_s1);
-            temp_s1->unk8 = temp_s2->unk34[5][2];
+            temp_s1->cooldown = temp_s2->unk34[5][2];
         }
 
-        temp_s1->unk8 = (temp_s1->unk8 - 1);
+        temp_s1->cooldown = (temp_s1->cooldown - 1);
 
         VS_PARTICLE_CONTROL_FUNCTION(temp_s2, a2, temp_s0, temp_s1);
         VS_PARTICLE_RENDER_FUNCTION(temp_s2, a2, temp_s0, temp_s1);
 
-        ++temp_s1->unkC;
+        ++temp_s1->age;
 
-        if (temp_s1->unk0 != 0) {
-            --temp_s1->unk0;
-            if (!temp_s1->unk0) {
-                vs_main_freeHeapR(temp_s1->unk4);
+        if (temp_s1->lifetime != 0) {
+            --temp_s1->lifetime;
+            if (!temp_s1->lifetime) {
+                vs_main_freeHeapR(temp_s1->controlPoints);
                 s3 = 0;
             }
         }
         break;
 
     case 3:
-        temp_s1->unk0 = 1;
+        temp_s1->lifetime = 1;
         break;
 
     case 4:
-        vs_main_freeHeapR(temp_s1->unk4);
+        vs_main_freeHeapR(temp_s1->controlPoints);
         s3 = 0;
         break;
     }

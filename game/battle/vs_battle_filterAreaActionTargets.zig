@@ -14,12 +14,12 @@ pub fn vs_battle_filterAreaActionTargets() callconv(.c) void {
     var result: v.vs_battle_ActionRequest = std.mem.zeroes(v.vs_battle_ActionRequest);
 
     d.savedAreaCenter = d.pendingAreaTargetCenter;
-    c.func_800C06E0();
+    c.vs_battle_clearPrimarySphereVolume();
     if (d.savedAreaCenter.pad != 0) {
-        c.func_800C16DC();
-        c.func_800C06E0();
-        c.func_800C0738();
-        c.func_800C05B4();
+        c.vs_battle_clearSphereTargetCount();
+        c.vs_battle_clearPrimarySphereVolume();
+        c.vs_battle_clearSecondarySphereVolume();
+        c.vs_battle_freeTargetSphereState();
         if (psx.getBits(psx.at(v.g.actions(), d.selection.actionIndex), "unk2_0") == 0) {
             c.vs_menu_frameworkReleaseMenuRows();
             c.vs_battle_beginPostActionRecovery(0);
@@ -31,7 +31,7 @@ pub fn vs_battle_filterAreaActionTargets() callconv(.c) void {
 
     const action: c_int = @as(c_int, d.selection.actionIndex);
     d.areaOrigin = d.savedAreaCenter;
-    c.func_800C0700(@ptrCast(&d.areaShape));
+    c.vs_battle_setSecondarySphereVolume(@ptrCast(&d.areaShape));
 
     var kept: c_int = 0;
     var i: c_int = 0;

@@ -27,7 +27,7 @@ pub fn applyWeaponStats(target: ?*v.vs_battle_uiWeapon, source: ?*v.vs_battle_we
     // grip.types[damageType]: the C does not check the damage type.
     t.damageTypeValue = psx.conv(u8, psx.at(&s.grip.types, t.damageType).*);
     t.risk = s.blade.cost;
-    t.unk10B = s.blade.unk14;
+    t.recoveryDelay = s.blade.unk14;
     t.range = s.blade.range;
     t.currentDp = s.blade.currentDp;
     t.maxDp = s.blade.maxDp;
@@ -62,7 +62,7 @@ pub fn applyWeaponStats(target: ?*v.vs_battle_uiWeapon, source: ?*v.vs_battle_we
             s.gems[1].affinities[k] +% s.gems[2].affinities[k]);
         t.classAffinityCurrent.affinity[0][k] = t.classAffinityCurrent.affinity[1][k];
         t.classAffinityBaseline.affinity[k] = psx.conv(u16, t.classAffinityCurrent.affinity[0][k]);
-        t.unk168[k] = 0;
+        t.affinityModifiers[k] = 0;
     }
 
     i = 0;

@@ -36,8 +36,8 @@ const Next = enum { proceed, land, fall };
 /// frames, then the jump sound, or the take-off: vy -30, state 3, its
 /// platform released); 3, the flight (gravity by state, the hover's
 /// half-steps at 0x400000, a bounce off the floor or a slope, the wind
-/// sound by speed, the slide limits unk1814/unk1818 and the platform jump of
-/// unk181A 2) and the landing (on a platform, or the ground: contact, fall
+/// sound by speed, the slide limits destinationX/destinationZ and the platform jump of
+/// destinationMode 2) and the landing (on a platform, or the ground: contact, fall
 /// damage sounds 0x41/0x42 by height, the landing sound, state 4); 4, the
 /// recovery (unk11 frames, then the actor's end of the jump).
 pub fn vs_actors_updateActorJumpAndFall(arg0: c_int, arg1: ?*Actor) callconv(.c) void {
@@ -56,8 +56,8 @@ pub fn vs_actors_updateActorJumpAndFall(arg0: c_int, arg1: ?*Actor) callconv(.c)
                     actor.unk0.unk11 = 0;
                 }
             } else {
-                if (actor.unk181A == 0) actor.unk0.unk34.vy = -30;
-                actor.unk5B7 = 0;
+                if (actor.destinationMode == 0) actor.unk0.unk34.vy = -30;
+                actor.tickRemainder = 0;
                 common.object.flags8(actor).* = (common.object.flags8(actor).* & 0xFFF8FFFF) | 0x30000;
                 const support = common.object.modelSupport(actor);
                 if (support.supportLayer != 0) {
@@ -76,14 +76,14 @@ pub fn vs_actors_updateActorJumpAndFall(arg0: c_int, arg1: ?*Actor) callconv(.c)
             actor.unk0.unk11 = psx.conv(u8, @as(c_int, actor.unk0.unk11) -% halfTick());
             if (timer(actor) < 0) actor.unk0.unk11 = 0;
             if (timer(actor) == 0) {
-                actor.unk6EC = 0;
+                actor.ledgeHeight = 0;
                 if (actor.unk0.slot != 0) {
-                    if (common.object.flags8(actor).* & 0x400000 == 0 and actor.unk5CC != 0) return;
+                    if (common.object.flags8(actor).* & 0x400000 == 0 and actor.blendFrame != 0) return;
                     if (profile != 3) c.vs_actors_playActorAnimation(arg0, 1, 0, 8);
                     c.vs_battle_aiReleaseAiDestinationTile(@as(c_int, actor.unk0.currentTileX), @as(c_int, actor.unk0.currentTileZ));
                     c.vs_battle_aiReleaseActorAiContactOccupancy(actor.unk0.slot);
                 }
-                actor.unk1846 = 0;
+                actor.runFrames = 0;
                 common.object.flags8(actor).* &= 0xFFF8FFFF;
             }
         },
@@ -105,12 +105,12 @@ fn airborne(arg0: c_int, actor: *Actor, profile: c_int, state: c_int) void {
     var y: c_int = undefined;
     var limit: c_int = undefined;
     if (common.object.flags8(actor).* & 0x400000 != 0) {
-        // func_800AC690_timer_t.timer: the top byte of the word at 0x5B4 (unk5B7).
+        // func_800AC690_timer_t.timer: the top byte of the word at 0x5B4 (tickRemainder).
         y = halfTick();
-        actor.unk5B7 = psx.conv(u8, @as(c_int, actor.unk5B7) +% y);
+        actor.tickRemainder = psx.conv(u8, @as(c_int, actor.tickRemainder) +% y);
         limit = 7;
-        y = actor.unk5B7 >> 1;
-        actor.unk5B7 = psx.conv(u8, @as(c_int, actor.unk5B7) -% y *% 2);
+        y = actor.tickRemainder >> 1;
+        actor.tickRemainder = psx.conv(u8, @as(c_int, actor.tickRemainder) -% y *% 2);
     } else {
         limit = 9;
         y = halfTick() *% state;
@@ -133,8 +133,8 @@ fn airborne(arg0: c_int, actor: *Actor, profile: c_int, state: c_int) void {
             if (arg0 != 0) {
                 vel.vx = 0;
                 vel.vz = 0;
-                actor.unk181A = 0;
-                const tile: *const [8]u8 = @ptrCast(&actor.unk5EC);
+                actor.destinationMode = 0;
+                const tile: *const [8]u8 = @ptrCast(&actor.routeTarget);
                 c.vs_battle_aiReleaseAiDestinationTile(@as(c_int, tile[0]), @as(c_int, tile[2]));
             }
         }
@@ -147,20 +147,20 @@ fn airborne(arg0: c_int, actor: *Actor, profile: c_int, state: c_int) void {
     }
 
     var next: Next = .proceed;
-    switch (actor.unk181A) {
+    switch (actor.destinationMode) {
         0 => if (vel.vy < 0) {
             next = .fall;
         },
         1 => slide(actor),
         2 => {
             const vy: c_int = vel.vy;
-            actor.unk1816 -%= 1;
+            actor.jumpFrames -%= 1;
             if (vy < 0) {
                 next = .fall;
             } else {
                 y = c.vs_field_movingPlatformContactHeight(@as(c_int, pos.vx) +% vel.vx, @as(c_int, pos.vy) +% vy, @as(c_int, pos.vz) +% vel.vz, 2);
                 const contact = v.g.D_800F49F4();
-                const tile: *const [8]u8 = @ptrCast(&actor.unk5EC);
+                const tile: *const [8]u8 = @ptrCast(&actor.routeTarget);
                 if (contact.* != 0 and contact.* != tile[1]) {
                     actor.unk6E4 = psx.conv(u8, contact.*);
                     actor.unk0.currentTileX = psx.conv(u8, @divTrunc(@as(c_int, pos.vx), 128));
@@ -171,7 +171,7 @@ fn airborne(arg0: c_int, actor: *Actor, profile: c_int, state: c_int) void {
                     contact.* = 0;
                     c.func_800E6764(arg0);
                     next = .land;
-                } else if (actor.unk1816 > 0) {
+                } else if (actor.jumpFrames > 0) {
                     next = .fall;
                 } else {
                     slide(actor);
@@ -184,7 +184,7 @@ fn airborne(arg0: c_int, actor: *Actor, profile: c_int, state: c_int) void {
     if (next == .proceed) {
         y = c.vs_field_sampleActorSupportHeight(@ptrCast(pos), vel.vx, vel.vz, 1);
         if (y == 3000 and psx.at(v.g.D_800E9278(), v.g.vs_field_collisionProbeTile().*.?[0] & 0x1F).* == 20) {
-            if (pos.vy <= 0 and @as(c_int, pos.vy) +% vel.vy >= 0) c.func_8006F450(@ptrCast(pos));
+            if (pos.vy <= 0 and @as(c_int, pos.vy) +% vel.vy >= 0) c.vs_effects_spawnGroundPlaneImpactEffect(@ptrCast(pos));
         }
         const top = @as(c_int, pos.vy) +% vel.vy;
         next = .land;
@@ -206,12 +206,12 @@ fn airborne(arg0: c_int, actor: *Actor, profile: c_int, state: c_int) void {
     if (v.g.vs_actors_supportingGimmickIndex().* != 0) {
         const platform = psx.at(v.g.vs_field_gimmickInstances(), v.g.vs_actors_supportingGimmickIndex().*).*.?;
         if (platform.unk1A != 0) {
-            pos.vy = psx.conv(i16, @as(c_int, platform.unk1E) -% 0x80);
+            pos.vy = psx.conv(i16, @as(c_int, platform.positionY) -% 0x80);
             return;
         }
     }
-    actor.unk6EE = 0;
-    actor.unk6EF = 0;
+    actor.platformOffsetX = 0;
+    actor.platformOffsetZ = 0;
     psx.setBits(&actor.unk0, "unkC_0", @truncate(@as(u8, @truncate(@as(c_uint, @bitCast(v.g.D_800F49F4().*))))));
     actor.unk0.unk5D = psx.conv(u8, v.g.D_800F49F4().*);
     psx.setBits(actor, "unk5AC_28", @truncate(v.g.vs_actors_supportingGimmickIndex().*));
@@ -232,25 +232,25 @@ fn airborne(arg0: c_int, actor: *Actor, profile: c_int, state: c_int) void {
             }
         }
     }
-    actor.unk181A = 0;
+    actor.destinationMode = 0;
     common.object.flags5AC(actor).* &= ~@as(c_uint, 0x0400_0000);
     c.vs_actors_playActorAnimation(arg0, psx.at(v.g.D_800E9300(), profile).*, 0, 8);
 }
 
-/// The slide limits: a move past unk1814 (x) or unk1818 (z) stops that axis.
+/// The slide limits: a move past destinationX (x) or destinationZ (z) stops that axis.
 fn slide(actor: *Actor) void {
     const pos = &actor.unk0.position;
     const vel = &actor.unk0.unk34;
     var speed = vel.vx;
     if (speed != 0) {
         const nextX = @as(c_int, pos.vx) +% speed;
-        const hit = if (speed > 0) actor.unk1814 < nextX else nextX < actor.unk1814;
+        const hit = if (speed > 0) actor.destinationX < nextX else nextX < actor.destinationX;
         if (hit) vel.vx = 0;
     }
     speed = vel.vz;
     if (speed != 0) {
         const nextZ = @as(c_int, pos.vz) +% speed;
-        const hit = if (speed > 0) actor.unk1818 < nextZ else nextZ < actor.unk1818;
+        const hit = if (speed > 0) actor.destinationZ < nextZ else nextZ < actor.destinationZ;
         if (hit) vel.vz = 0;
     }
 }

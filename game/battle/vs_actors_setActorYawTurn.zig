@@ -18,7 +18,7 @@ pub fn vs_actors_setActorYawTurn(index: c_int, turn: c_short, mode: c_int) callc
         recenter = true;
     } else if (mode == -1) {
         if (m < 0) m = -%m;
-        const speed: c_int = m *% @as(c_int, a.unk5C0);
+        const speed: c_int = m *% @as(c_int, a.turnRate);
         a.unk0.turnFrames = psx.conv(u16, @divTrunc(speed, 4096));
         if ((speed & 0xFFF) != 0) {
             a.unk0.turnFrames = psx.conv(u16, @divTrunc(speed, 4096) +% 1);

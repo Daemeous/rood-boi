@@ -15,7 +15,7 @@ pub fn startJump(actor: ?*v.D_800F4538_t, target: [*c]u8, speed_in: c_int, facin
     const word5ac: *align(1) c_uint = psx.bitsAt(c_uint, &a._bits_unk5AC_0, 0);
     word5ac.* &= ~@as(c_uint, 0x4000000);
     var speed = speed_in;
-    if (speed >= @as(c_int, a.unk5B9)) {
+    if (speed >= @as(c_int, a.runSpeed)) {
         a.unk0.unk11 = 2;
     }
     if (speed < 18) {
@@ -38,10 +38,10 @@ pub fn startJump(actor: ?*v.D_800F4538_t, target: [*c]u8, speed_in: c_int, facin
     }
 
     const xy: [2]i16 = @bitCast(@as([*]align(1) const [4]u8, @ptrCast(target))[0]);
-    a.unk5EC.vx = xy[0];
-    a.unk5EC.vy = xy[1];
-    a.unk1814 = psx.conv(i16, x);
-    a.unk1818 = psx.conv(i16, z);
+    a.routeTarget.vx = xy[0];
+    a.routeTarget.vy = xy[1];
+    a.destinationX = psx.conv(i16, x);
+    a.destinationZ = psx.conv(i16, z);
     x -%= @as(c_int, a.unk0.position.vx);
     y -%= @as(c_int, a.unk0.position.vy);
     z -%= @as(c_int, a.unk0.position.vz);
@@ -113,8 +113,8 @@ pub fn startJump(actor: ?*v.D_800F4538_t, target: [*c]u8, speed_in: c_int, facin
         if ((flags.* & 0x400000) != 0) animation = 35;
     }
 
-    a.unk1816 = psx.conv(i16, frames);
-    a.unk181A = 2;
+    a.jumpFrames = psx.conv(i16, frames);
+    a.destinationMode = 2;
     c.vs_actors_playActorAnimation(@as(c_int, a.unk0.slot), animation, 0, 4);
     flags.* = (flags.* & ~@as(c_uint, 0x70000)) | 0x20000;
     c.vs_actors_turnActorToAtRate(@as(c_int, a.unk0.slot), @as(c_int, facing), 8);

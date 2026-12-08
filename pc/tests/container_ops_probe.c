@@ -349,7 +349,7 @@ static void test_staging(void)
     pc_ctr_stage(&c, 6, 7);
     pc_ctr_transfer_clean(&c);
     CHECK(pc_ctr_misc_count(&c) == 2 && st->unk4BB0.misc[0].count == 100 && st->unk4BB0.misc[1].count == 30,
-        "the misc simulation: 60 + 70 -> 100 and 30, 2 stacks (D_80109A82 %d)", pc_ctr_misc_count(&c));
+        "the misc simulation: 60 + 70 -> 100 and 30, 2 stacks (vs_menu_containerTransferredMiscCount %d)", pc_ctr_misc_count(&c));
     /* unstage the misc (entry 5) and stage it again */
     pc_ctr_unstage(&c, 5);
     pc_ctr_transfer_clean(&c);

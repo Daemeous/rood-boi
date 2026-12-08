@@ -323,7 +323,7 @@ typedef struct {
     int unk170;
     int unk174;
     int unk178;
-    int unk17C;
+    int cosAngle1;
     u_char unk180;
     int ringSegments;
     int ringPositions;
@@ -367,7 +367,7 @@ typedef struct {
     u_char* block11Data;
     void* block12Data;
     void* block13Data;
-    int unkCC;
+    int auxiliarySoundHandle;
     void* unkD0;
 } D_800F569C_t;
 
@@ -616,12 +616,12 @@ void vs_menu_frameworkOpenLootEntryMenu(vs_battle_loot*);
 void vs_menu_frameworkOpenChestStorageMenu(int);
 void _setArtAndAbilityToUnlock(int art, int battleAbility);
 void vs_battle_displaySceneMessage(int, int, int);
-int func_800CB45C(void);
-void func_800CB50C(void);
+int vs_menu_pollSceneMessage(void);
+void vs_menu_closeSceneMessage(void);
 void vs_battle_showPuzzleTimer(void);
 void vs_battle_hidePuzzleTimer(void);
 void vs_battle_setHudHidden(int);
-void func_800CB7DC(void);
+void vs_effects_screenDistortionReleaseScreenOverlay(void);
 void vs_battle_rMemzero(void* arg0, int arg1);
 void vs_battle_rMemcpy(void* dest, void const* src, int size);
 
@@ -648,16 +648,16 @@ int vs_effects_beginActionEffect(func_800CF0E8_t*, int, int);
 void vs_effects_clearPrimaryEffects(void);
 int vs_effects_beginSecondaryEffects(func_800CF0E8_t*, int);
 int func_800CF48C(void);
-void func_800CF7A8(int, int, int, int);
+void vs_effects_makeBoneTrailRequest(int, int, int, int);
 void func_800CF830(int, int);
-void func_800CF920(void);
+void vs_effects_clearActionEffectMode(void);
 int vs_battle_getTextLineLength(char* str);
 int vs_battle_validateShortcutSelection(int shortcut);
 void vs_render_updateGimImageSet(void);
 void vs_battle_showShortcutHud(void);
 void vs_battle_drawBattleHud(void);
 int vs_menu_frameworkOpenGameMenu(int menuState, int arg1);
-void func_800CB83C(void);
+void vs_menu_updateTextBoxes(void);
 int vs_effects_updateEffectRuntime(void);
 void vs_battle_addVecToSvec(VECTOR* arg0, SVECTOR* arg1, VECTOR* arg2);
 void vs_battle_lerp2DVector(short* src, int t, int* vec);
@@ -693,7 +693,7 @@ void vs_battle_splineInterpolate(
 
 void vs_battle_svecToVec(SVECTOR* arg0, VECTOR* arg1);
 void vs_battle_vecToSvec(VECTOR* arg0, SVECTOR* arg1);
-void func_800D2ADC(vs_effects_EffectInstance*, int, int, int, func_800FB4C0_t*);
+void vs_effects_emitParticleEvent(vs_effects_EffectInstance*, int, int, int, func_800FB4C0_t*);
 void vs_effects_clearTextureAnimation(void* sprite); /* a func_800D6CF_t, cleared whole */
 void vs_effects_restartTextureAnimation(func_800D6CF_t* arg0, int arg1, int arg2);
 
@@ -701,7 +701,7 @@ extern u_short vs_battle_menuStrings[];
 extern char* vs_battle_limbNames[20]; /* the 20 limb names, by name index */
 extern char vs_battle_characterWidths[];
 extern u_short vs_battle_statusStrings[];
-extern char D_800EB9AE;
+extern char vs_battle_hudStatusIconsHidden;
 extern char vs_battle_hudHidden;
 extern int vs_battle_hudSlideOffset;
 extern vs_battle_lootListNode* vs_menu_frameworkLootLists;

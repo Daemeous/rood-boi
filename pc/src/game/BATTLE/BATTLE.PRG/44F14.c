@@ -8,7 +8,7 @@
 #include "../../SLUS_010.40/main.h"
 #include "pc/src/psx_types.h"
 
-void func_8008EB04(int*, int*);
+void vs_effects_roomWeatherStateOf(int*, int*);
 int vs_field_findTopGimmickAtTile(int, int, int);
 /* Returns the animation record's guest address as an int (40564.c). */
 void* vs_actors_findActorAnimationHeader(D_800F4538_t*, u_char, u_short**);
@@ -29,11 +29,11 @@ int vs_actors_setTextureAnimation(int, int, int, int);
 void func_800AE46C();
 void func_800AE474();
 void vs_actors_setActorBonePoseLock(D_800F4538_t* arg0, int arg1, int arg2);
-void func_800CF8BC(void);
+void vs_effects_makeSourceActorEffect(void);
 short vs_event_eventPlaybackState(void);
 extern u_char vs_actors_animationEventLengths[];
 extern u_char D_800E92DC[];
-extern int D_800F1868;
+extern int vs_effects_effectBusyFlags;
 extern u_short D_800E9A28[][4];
 
 int vs_actors_runAnimationEvents(D_800F4538_t* actor, D_800F4538_unkC54* state, int mode);
@@ -93,8 +93,8 @@ typedef struct {
 
 void vs_render_prepareActorCameraMatrices(MATRIX* source);
 
-void func_800AEEC4(D_800F4538_t* arg0) __attribute__((unused));
-void func_800AEEC4(D_800F4538_t* arg0);
+void vs_actors_stepSoundTransition(D_800F4538_t* arg0) __attribute__((unused));
+void vs_actors_stepSoundTransition(D_800F4538_t* arg0);
 
 void vs_actors_stepTextureAnimations(void*);
 void vs_actors_stepTextureScrolling(void*);
@@ -118,10 +118,10 @@ void vs_actors_updateActorAnimationBlend(D_800F4538_t* arg0);
 
 void vs_actors_alignPoseRotationBranches(SVECTOR* dst, SVECTOR* src, int count);
 
-void func_800AF960(D_800F45E0_t* arg0) __attribute__((unused));
-void func_800AF960(D_800F45E0_t* arg0);
+void vs_actors_advanceShadowBlend(D_800F45E0_t* arg0) __attribute__((unused));
+void vs_actors_advanceShadowBlend(D_800F45E0_t* arg0);
 
-/* The frame range and the data of the animation being decoded: func_800AFA28's local, which it hands to each
+/* The frame range and the data of the animation being decoded: vs_actors_advanceSkeletalAnimation's local, which it hands to each
  * vs_actors_decodeAnimationTrack (the PS1 kept it in the pad at 0x3EC). */
 struct animationFrameScratch {
     char prefix[8];
@@ -131,7 +131,7 @@ struct animationFrameScratch {
 };
 PSX_ASSERT_SIZE(struct animationFrameScratch, 0x1c);
 void vs_actors_decodeAnimationTrack(int, SVECTOR*, int, struct animationFrameScratch*);
-void func_800AFA28(D_800F4538_t* actor, D_800F4538_unkC54* state, int mode);
+void vs_actors_advanceSkeletalAnimation(D_800F4538_t* actor, D_800F4538_unkC54* state, int mode);
 
 void vs_actors_decodeAnimationTrack(int offset, SVECTOR* value, int rotation, struct animationFrameScratch* frames);
 

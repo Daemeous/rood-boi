@@ -309,9 +309,9 @@ class Session:
         return ok
 
     def wait_top(self):
-        """The original top level takes input (rows slid in: D_800F4CC0 >= 0)."""
+        """The original top level takes input (rows slid in: vs_menu_mainMenuCursorAnimation >= 0)."""
         return self.wait(lambda: self.current_menu() == 0 and struct.unpack(
-            "<i", self.game.data("D_800F4CC0", 4))[0] >= 0 and self.game.data("vs_battle_menuItems", 4) != b"\0\0\0\0")
+            "<i", self.game.data("vs_menu_mainMenuCursorAnimation", 4))[0] >= 0 and self.game.data("vs_battle_menuItems", 4) != b"\0\0\0\0")
 
     def wait_shell(self):
         ok = self.wait(lambda: self.shell()["visible"] and self.current_menu() == 0, 300, 3)

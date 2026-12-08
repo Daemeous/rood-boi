@@ -49,23 +49,17 @@ void pc_hw_anchor_packets(const void* start, const void* end, int anchor) __attr
         statement; \
         --pc_gte_anchored; \
     } while (0)
-/* Anchor the packets the statement allocates from the scratchpad's packet
- * pointer (0x1F800000), and the draw items it adds. */
-#define PC_ANCHOR_PACKETS(anchor, statement) \
-    do { \
-        void* pc_anchor_start = vs_scratch.unk0; \
-        int pc_anchor_items = pc_frame_count(); \
-        statement; \
-        if (pc_hw_anchor_packets) { \
-            pc_hw_anchor_packets(pc_anchor_start, vs_scratch.unk0, anchor); \
-            pc_frame_anchor(pc_anchor_items, pc_frame_count(), anchor); \
-        } \
-    } while (0)
-/* PC_MENU_EDGE (menu_edges.h): a classic menu piece holds the edge it holds in 4:3 (PC_MENU_EDGE_LEFT / _RIGHT; _GAME: as the game
- * places it). The packets and draw items the statements allocate are anchored to that edge of the view, when the setting
- * menu_edges is on (default); off, nothing is recorded: the layout of before. */
 extern int pc_menu_edges; /* project_settings.cpp */
 /* Place a native menu run in the presentation view. */
+#define PC_MENU_VIEW_LAYER(layer, ...) \
+    do { \
+        pc_view_layer pc_menu_layer = pc_menu_edges ? (layer) : PC_LAYER_DEFAULT; \
+        int pc_layer_first = pc_frame_count(); \
+        __VA_ARGS__; \
+        if (pc_menu_layer != PC_LAYER_DEFAULT) \
+            pc_frame_view_layer(pc_layer_first, pc_menu_layer); \
+    } while (0)
+/* The row and cursor rules also supply classic plugin data in edge units. */
 #define PC_MENU_VIEW_EDGE(edge, ...) \
     do { \
         int pc_edge_side = pc_menu_edges ? (edge) : 0; \
@@ -74,16 +68,7 @@ extern int pc_menu_edges; /* project_settings.cpp */
         if (pc_edge_side) \
             pc_frame_view_menu_edge(pc_edge_first, pc_edge_side); \
     } while (0)
-#define PC_MENU_EDGE(edge, ...) \
-    do { \
-        int pc_edge_side = pc_menu_edges ? (edge) : 0; \
-        if (pc_edge_side) { \
-            PC_ANCHOR_PACKETS(pc_edge_side == 1 ? PC_ANCHOR_LEFT_EDGE : pc_edge_side == 2 ? PC_ANCHOR_RIGHT_EDGE : PC_ANCHOR_CENTRE, __VA_ARGS__); \
-        } else { \
-            __VA_ARGS__; \
-        } \
-    } while (0)
-/* PC_MENU_EDGE for what is drawn at once (DrawPrim: MENU7's file menu, the title's copy of it): no packet or draw item stays to
+/* Viewport placement for what is drawn at once (DrawPrim: MENU7's file menu, the title's copy of it): no packet or draw item stays to
  * anchor, so what the statements draw is held to the edge as it is drawn (draw_items.c pc_frame_immediate_hold). */
 #define PC_MENU_EDGE_NOW(edge, ...) \
     do { \
@@ -96,11 +81,9 @@ extern int pc_menu_edges; /* project_settings.cpp */
             __VA_ARGS__; \
         } \
     } while (0)
-/* PC_MENU_EDGE for code that is not C (the battle's Zig): `fn(arg)` anchored to the edge (5BF94.c). */
-void pc_menu_edge_call(int edge, void (*fn)(void*), void* arg);
 #else
-#define PC_MENU_EDGE(edge, ...) __VA_ARGS__ /* (the PS1 build: no widescreen) */
 #define PC_MENU_EDGE_NOW(edge, ...) __VA_ARGS__
 #define PC_MENU_VIEW_EDGE(edge, ...) __VA_ARGS__
+#define PC_MENU_VIEW_LAYER(layer, ...) __VA_ARGS__
 #endif
 #endif

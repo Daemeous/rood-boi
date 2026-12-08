@@ -19,7 +19,7 @@ pub fn vs_field_dispatchBattleActionMenuResult(command: ?*v.D_800F18EC_t) callco
         10 => {
             var sp18: v.func_8006EBF8_t = undefined;
             _ = c.vs_actors_actorPlacement(0, @ptrCast(&sp18));
-            _ = c.func_8006F4B0(@ptrCast(&sp18.location));
+            _ = c.vs_effects_spawnTrapTileEffect(@ptrCast(&sp18.location));
 
             // ROOD_PC: fast travel (pc/src/fast_travel.c) decides the trip; the flag is set only when it begins.
             if (c.pc_fast_travel_begin(cmd.executeAbility.s32) != 0) {
@@ -39,7 +39,7 @@ pub fn vs_field_dispatchBattleActionMenuResult(command: ?*v.D_800F18EC_t) callco
             if (@as(c_int, actor.currentMP) >= @as(c_int, psx.getBits(fields, "unk0_19"))) {
                 actor.currentMP = psx.conv(i16, @as(c_int, actor.currentMP) -% @as(c_int, psx.getBits(fields, "unk0_19")));
             }
-            c.func_8009E070(0, null, 7);
+            c.vs_actors_playActorActionPose(0, null, 7);
         },
         else => {},
     }

@@ -110,9 +110,9 @@ pub fn vs_field_createGimmickInstance(arg0: ?*v.vs_battle_objectData) callconv(.
     const currentTile = @constCast(tile.gimmickTile(s1));
     currentTile.* = placement.*;
     currentTile.facing = 0;
-    s1.unk1C = psx.conv(i16, (@as(c_int, s1.unk5C) << 7) +% 0x40);
-    s1.unk20 = psx.conv(i16, (@as(c_int, s1.unk5E) << 7) +% 0x40);
-    s1.unk1E = psx.conv(i16, c.vs_field_sampleActorSupportHeight(@ptrCast(&s1.unk1C), 0, 0, 1) -% (@as(c_int, obj.variant) << 7));
+    s1.positionX = psx.conv(i16, (@as(c_int, s1.unk5C) << 7) +% 0x40);
+    s1.positionZ = psx.conv(i16, (@as(c_int, s1.unk5E) << 7) +% 0x40);
+    s1.positionY = psx.conv(i16, c.vs_field_sampleActorSupportHeight(@ptrCast(&s1.positionX), 0, 0, 1) -% (@as(c_int, obj.variant) << 7));
     _ = c.vs_field_setGimmickOrientation(@as(c_int, obj.index), @as(c_int, obj.material));
     c.vs_battle_aiAddAiTileOccupant(@ptrCast(s1));
     psx.setBits(&s1.unk6C[8], "unk0_4", 0);
@@ -122,7 +122,7 @@ pub fn vs_field_createGimmickInstance(arg0: ?*v.vs_battle_objectData) callconv(.
         while (j < @as(c_int, obj.index)) : (j += 1) {
             const temp_a0 = psx.at(t, j).* orelse continue;
             if (@as(u32, @bitCast(tile.gimmickTile(temp_a0).*)) == @as(u32, @bitCast(currentTile.*)) and
-                @as(c_int, temp_a0.unk1E) == @as(c_int, s1.unk1E) +% 0x80 and
+                @as(c_int, temp_a0.positionY) == @as(c_int, s1.positionY) +% 0x80 and
                 @as(c_int, psx.getBits(&temp_a0.unk6C[8], "actorId")) > 4)
             {
                 if (@as(c_int, psx.getBits(&temp_a0.unk6C[8], "actorId")) !=
@@ -131,7 +131,7 @@ pub fn vs_field_createGimmickInstance(arg0: ?*v.vs_battle_objectData) callconv(.
                     psx.setBits(&s1.unk6C[8], "unk0_4", 1);
                 } else {
                     psx.setBits(&s1.unk6C[8], "unk0_4", 2);
-                    s1.unk1E = psx.conv(i16, @as(c_int, s1.unk1E) -% 0x80);
+                    s1.positionY = psx.conv(i16, @as(c_int, s1.positionY) -% 0x80);
                     c.vs_battle_aiAddAiTileOccupant(@ptrCast(s1));
                 }
                 break;

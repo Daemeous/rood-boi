@@ -3,7 +3,7 @@
 
     python3 pc/tests/miss_stroke_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
 
-MISS (BATTLE.PRG func_8009506C) draws its letters from the info style's page as a semi-transparent sprite
+MISS (BATTLE.PRG vs_battle_drawLockedFloatingLabel) draws its letters from the info style's page as a semi-transparent sprite
 (B/2 + F/2). The info CLUT's black outline (index 1) is 0x8000: the STP bit stands in for "not the colour key", so
 on the PS1 the outline blended half and half with the picture while the white fill, without the bit, stayed solid.
 ui_text font draws the glyph from a distance field: its outline is a band of the glyph, not texels of its own, and
@@ -71,7 +71,7 @@ def main():
         if not lab:
             return 1
         raw = bytearray(lab["raw"])
-        raw[14], raw[11] = 2, 12  # style 2: MISS (func_800941FC: unkE == 2)
+        raw[14], raw[11] = 2, 12  # style 2: MISS (vs_battle_updateAndDrawFloatingLabels: unkE == 2)
         g.store_data(D.POOL + "[0]", bytes(raw))
         g.call("graphics", ui_text="font", scale=4)
         g.call("ui_text", forget_signs=True)

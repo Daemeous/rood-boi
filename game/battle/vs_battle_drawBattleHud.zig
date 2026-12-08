@@ -41,7 +41,7 @@ pub fn vs_battle_drawBattleHud() callconv(.c) void {
     {
         const start = psx.get(v.g.vs_scratch().unk0);
         c.vs_battle_drawShortcutHud();
-        if (psx.weak(Anchor, "pc_hw_anchor_packets")) |anchor| anchor(start, psx.get(v.g.vs_scratch().unk0), 0);
+        if (psx.weak(Anchor, "pc_view_anchor_range")) |anchor| anchor(start, psx.get(v.g.vs_scratch().unk0), 0);
     }
     const mode_step = v.g.vs_battle_battleModeIndicatorStep();
     if (v.g.vs_battle_hudBattleMode().* == 1) {
@@ -60,7 +60,7 @@ pub fn vs_battle_drawBattleHud() callconv(.c) void {
         // The sprite (brightness 0x140: grey 0x40, semi-transparent) in its own draw mode, its colour word raised by the pulse.
         const item = sprite_item.sprite(frontOt(3), 0x140, (((@as(c_int, mode_step.*) * 3 - 4) << 16) -% v.g.vs_battle_hudSlideOffset().*) | 0xEC, 0xA0049, @bitCast(@as(c_uint, 0xE1000017)), 0x373D0040);
         sprite_item.color(item, @as(c_int, 0x404040) +% (pulse >> 5), true);
-        if (psx.weak(Anchor, "pc_hw_anchor_packets")) |anchor| anchor(start, psx.get(v.g.vs_scratch().unk0), 2);
+        if (psx.weak(Anchor, "pc_view_anchor_range")) |anchor| anchor(start, psx.get(v.g.vs_scratch().unk0), 2);
         notice.pulse = pulse >> 5;
         classic(11, &notice, 0, first); // PC_CLASSIC_SITE_BATTLE_MODE
         v.g.vs_battle_battleModeIndicatorWobble().* = psx.conv(u16, @as(c_int, v.g.vs_battle_battleModeIndicatorWobble().*) +% v.g.vs_gametime_tickspeed().* *% 64);
@@ -82,7 +82,7 @@ pub fn vs_battle_drawBattleHud() callconv(.c) void {
             while (i < 5) : (i += 1) {
                 const j = i + side * 5;
                 const limb = &psx.get(v.g.vs_battle_characterState().*.?.stats).?.limbs[i];
-                const item = sprite_item.sprite(ot, 0, k +% v.g.D_800EBCEC()[j], v.g.D_800EBD14()[j], sprite_item.page, @bitCast(v.g.D_800EBD3C()[j]));
+                const item = sprite_item.sprite(ot, 0, k +% v.g.vs_battle_limbDisplaySpriteOffsets()[j], v.g.vs_battle_limbDisplaySpriteSizes()[j], sprite_item.page, @bitCast(v.g.vs_battle_limbDisplaySpriteTexCoords()[j]));
                 // (the status colour word: its bit 25, when set, makes the sprite semi-transparent)
                 const word: c_uint = @as(c_uint, @bitCast(psx.at(v.g.vs_battle_limbStatusColors(), c.vs_battle_getLimbStatus(@ptrCast(limb))).*));
                 sprite_item.color(item, @bitCast(word & 0xFFFFFF), word & 0x02000000 != 0);
@@ -107,10 +107,10 @@ pub fn vs_battle_drawBattleHud() callconv(.c) void {
         }
         classic(8, actor, 0, first); // PC_CLASSIC_SITE_BARS
     }
-    if (v.g.D_800EB9AE().* != 0) {
+    if (v.g.vs_battle_hudStatusIconsHidden().* != 0) {
         return;
     }
-    const icons_state = &v.g.D_800EB9D0().u8;
+    const icons_state = &v.g.vs_battle_statusIconCarousel().u8;
     const flags: c_uint = @bitCast(c.vs_battle_getStatusFlags(@ptrCast(actor)));
     var count: c_uint = 0;
     var selected: c_int = 0xFF;

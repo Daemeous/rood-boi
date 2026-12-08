@@ -11,14 +11,14 @@
 #ifdef ROOD_PC
 /* Fast travel (pc/src/fast_travel.c, pc/docs/Fast_Travel.md): Teleportation
  * offered from the first Circle of Magic (the port's unlock beside the game's
- * unkB5), its cost mode, the port's refusals greying the row, the Travel
+ * teleportationState), its cost mode, the port's refusals greying the row, the Travel
  * button's entry straight into the destinations list. */
 #include "pc/src/fast_travel.h"
 #define TELEPORT_UNLOCK pc_fast_travel_unlock()
 #define TELEPORT_COST(cost) pc_fast_travel_cost(cost)
 #define TELEPORT_MASK pc_fast_travel_mask(0xB7)
 #else
-#define TELEPORT_UNLOCK vs_main_stateFlags.unkB5
+#define TELEPORT_UNLOCK vs_main_stateFlags.teleportationState
 #define TELEPORT_COST(cost) (cost)
 #define TELEPORT_MASK 0xB7
 #endif

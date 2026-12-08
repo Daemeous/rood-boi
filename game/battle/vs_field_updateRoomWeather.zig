@@ -13,46 +13,46 @@ pub fn vs_field_updateRoomWeather() callconv(.c) void {
 
     if (room != null and v.g.vs_field_roomWeatherKind().* != 0) {
         const r = room.?;
-        const d = v.g.D_800F1D98();
+        const d = v.g.vs_field_weatherParameters();
 
         if (v.g.vs_field_areRoomUpdatesPaused().* == 0 and v.g.vs_field_isWeatherVariationEnabled().* != 0) {
             var changed: c_int = 0;
-            if ((@as(c_int, v.g.vs_field_roomAnimationTicks().*) & psx.at(&masks, r.unk3A).*) == 0) {
+            if ((@as(c_int, v.g.vs_field_roomAnimationTicks().*) & psx.at(&masks, r.windDirectionInterval).*) == 0) {
                 if ((nextRandom15() & 7) < 3) {
                     d[7] = psx.conv(i16, @as(c_int, d[7]) *% -1);
                 }
                 d[5] = psx.conv(i16, @as(c_int, d[5]) +% d[7]);
                 d[5] = psx.conv(i16, @as(c_int, d[5]) & 0xFFF);
-                d[5] = psx.conv(i16, c.vs_battle_clamp(d[5], @as(c_int, r.unk36), @as(c_int, r.unk38)));
+                d[5] = psx.conv(i16, c.vs_battle_clamp(d[5], @as(c_int, r.windDirection), @as(c_int, r.windDirectionLimit)));
                 changed = 1;
             }
-            if (((@as(c_int, v.g.vs_field_roomAnimationTicks().*) +% 30) & psx.at(&masks, r.unk46).*) == 0) {
+            if (((@as(c_int, v.g.vs_field_roomAnimationTicks().*) +% 30) & psx.at(&masks, r.windStrengthInterval).*) == 0) {
                 if ((nextRandom15() & 7) < 3) {
                     d[9] = psx.conv(i16, @as(c_int, d[9]) *% -1);
                 }
                 d[4] = psx.conv(i16, @as(c_int, d[4]) +% d[9]);
-                d[4] = psx.conv(i16, c.vs_battle_clamp(d[4], @as(c_int, r.unk42), @as(c_int, r.unk44)));
+                d[4] = psx.conv(i16, c.vs_battle_clamp(d[4], @as(c_int, r.windStrength), @as(c_int, r.windStrengthLimit)));
                 changed = 1;
             }
-            if (((@as(c_int, v.g.vs_field_roomAnimationTicks().*) +% 60) & psx.at(&masks, r.unk40).*) == 0) {
+            if (((@as(c_int, v.g.vs_field_roomAnimationTicks().*) +% 60) & psx.at(&masks, r.weatherIntensityInterval).*) == 0) {
                 if ((nextRandom15() & 7) < 3) {
                     d[8] = psx.conv(i16, @as(c_int, d[8]) *% -1);
                 }
                 v.g.vs_field_weatherIntensity().* = psx.conv(i16, @as(c_int, v.g.vs_field_weatherIntensity().*) +% v.g.D_800F1DA8().*);
-                v.g.vs_field_weatherIntensity().* = psx.conv(i16, c.vs_battle_clamp(v.g.vs_field_weatherIntensity().*, @as(c_int, r.unk3C), @as(c_int, r.unk3E)));
+                v.g.vs_field_weatherIntensity().* = psx.conv(i16, c.vs_battle_clamp(v.g.vs_field_weatherIntensity().*, @as(c_int, r.weatherIntensity), @as(c_int, r.weatherIntensityLimit)));
                 c.vs_field_applyWeatherIntensity();
                 changed = 1;
             }
             if (changed != 0) {
-                c.func_80090B28();
+                c.vs_effects_updateWeatherWindVector();
             }
         }
 
         switch (@as(c_int, v.g.vs_field_roomWeatherKind().*)) {
-            1 => c.func_8008F440(),
-            2 => c.func_8008FDC4(),
-            3 => c.func_80090434(),
-            4 => c.func_8008FAC8(),
+            1 => c.vs_effects_drawRainParticles(),
+            2 => c.vs_effects_drawSnowParticles(),
+            3 => c.vs_effects_drawScreenWeatherParticles(),
+            4 => c.vs_effects_drawRisingEmberParticles(),
             else => {},
         }
     }

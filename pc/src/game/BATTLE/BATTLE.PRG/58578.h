@@ -10,18 +10,18 @@ typedef struct {
 } func_800C1564_flags;
 
 typedef struct {
-    u_char unk0;
-    u_char unk1;
-    short unk2;
+    u_char kind;
+    u_char rangeKind;
+    short angle;
     union {
         func_800C1564_flags flags;
         u_char values[4];
-    } unk4;
+    } scale;
     SVECTOR unk8;
 } func_800C1564_t;
 
 int vs_battle_mapStickDeadZone(int);
 int vs_battle_isPointInTargetVolume(func_800C1564_t* arg0, u_short* arg1);
-void func_800C16DC();
-int func_800C4734(void);
-void func_800C0D78(void);
+void vs_battle_clearSphereTargetCount();
+int vs_battle_sphereInteractionMode(void);
+void vs_battle_drawSphere(void);

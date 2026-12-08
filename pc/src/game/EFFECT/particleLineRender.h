@@ -24,26 +24,26 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
     u_int endpointStep;
     SVECTOR* controlPoints;
     pc_item* prim;
-    width = func_800CFE1C(arg0->unk30, vs_battle_sampleCurve(arg0->unk17, arg3->unkC));
+    width = func_800CFE1C(arg0->unk30, vs_battle_sampleCurve(arg0->unk17, arg3->age));
     if (!width)
         width = 1;
 
     if (arg0->rCurve != 0) {
-        segment = vs_battle_sampleCurve(arg0->rCurve, arg3->unkC) * 2;
+        segment = vs_battle_sampleCurve(arg0->rCurve, arg3->age) * 2;
         color.r = segment <= 255 ? segment : 255;
     } else {
         color.r = 128;
     }
 
     if (arg0->gCurve != 0) {
-        segment = vs_battle_sampleCurve(arg0->gCurve, arg3->unkC) * 2;
+        segment = vs_battle_sampleCurve(arg0->gCurve, arg3->age) * 2;
         color.g = segment <= 255 ? segment : 255;
     } else {
         color.g = 128;
     }
 
     if (arg0->bCurve != 0) {
-        segment = vs_battle_sampleCurve(arg0->bCurve, arg3->unkC) * 2;
+        segment = vs_battle_sampleCurve(arg0->bCurve, arg3->age) * 2;
         color.b = segment <= 255 ? segment : 255;
     } else {
         color.b = 128;
@@ -55,8 +55,8 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
         view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
     }
 
-    for (particleIndex = 0; particleIndex < arg3->unk2; ++particleIndex) {
-        controlPoints = &arg3->unk4[particleIndex * 4];
+    for (particleIndex = 0; particleIndex < arg3->count; ++particleIndex) {
+        controlPoints = &arg3->controlPoints[particleIndex * 4];
         projected = vs_gte_project(&view, controlPoints);
         screenPoints[0] = projected.sxy;
         held[0] = controlPoints[0];

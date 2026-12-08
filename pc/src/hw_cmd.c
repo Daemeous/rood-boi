@@ -75,7 +75,7 @@ extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws 
 enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_WIDESCREEN, C_UPLOAD_MODE, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
 
 enum { C_UI_MOTION = C_FRAME_UI + 1, C_DIALOGUE_END, C_PHOTO_EFFECT, C_PHOTO_EFFECT_END };
-enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1 };
+enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END };
 
 struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
 int pc_hwc_pending;
@@ -229,6 +229,37 @@ void pc_hwc_photo_effect_end(void)
     if (!pc_hw_active)
         return;
     record(C_PHOTO_EFFECT_END, 0);
+    if (inline_now())
+        pc_hwc_flush();
+}
+
+void pc_hwc_photo_placement(const int64_t* keys, int count, int64_t origin)
+{
+    if (!pc_hw_active)
+        return;
+    for (int first = 0; first < count;) {
+        /* A command must fit in the regular command batch even for a large
+         * coalesced range. Keep the original part index across chunks. */
+        int n = count - first < 128 ? count - first : 128;
+        int header[] = { n, first, count };
+        unsigned char* dst = record(C_PHOTO_PLACEMENT, (int)(sizeof header + n * sizeof *keys));
+        memcpy(dst, header, sizeof header);
+        dst += sizeof header;
+        for (int i = 0; i < n; ++i) {
+            int64_t key = keys[first + i] - origin;
+            memcpy(dst + i * sizeof key, &key, sizeof key);
+        }
+        first += n;
+        if (inline_now())
+            pc_hwc_flush();
+    }
+}
+
+void pc_hwc_photo_placement_end(void)
+{
+    if (!pc_hw_active)
+        return;
+    record(C_PHOTO_PLACEMENT_END, 0);
     if (inline_now())
         pc_hwc_flush();
 }
@@ -943,6 +974,17 @@ static void apply_batch(batch* b)
         }
         case C_PHOTO_EFFECT_END:
             pc_hw_photo_effect_end_now();
+            ++at;
+            break;
+        case C_PHOTO_PLACEMENT: {
+            int header[3];
+            memcpy(header, r, sizeof header);
+            pc_hw_photo_placement_now(r + sizeof header, header[0], header[1], header[2]);
+            at += 1 + (int)(sizeof header + header[0] * sizeof(int64_t));
+            break;
+        }
+        case C_PHOTO_PLACEMENT_END:
+            pc_hw_photo_placement_end_now();
             ++at;
             break;
         case C_DIALOGUE_END: {

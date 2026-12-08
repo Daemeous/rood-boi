@@ -71,7 +71,7 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
     }
     c.vs_actors_anchorPoint(state().selection.primaryTarget.target.targetActor, 250, &state().rangeOrigin, 0);
     if (state().isPlayerAction != 0) {
-        c.func_800C05EC(&state().rangeShape, null, 0, null);
+        c.vs_battle_setSphereVolumes(&state().rangeShape, null, 0, null);
     }
     const kind = psx.getBits(psx.at(v.g.actions(), action), "unk2_4");
     var count: c_int = 0;

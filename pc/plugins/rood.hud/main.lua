@@ -168,7 +168,7 @@ M.draw.buff = function(e, d)
   end
 end
 
--- damage: the digits at the game's place and bounce (func_80094B0C: from the right, each one's
+-- damage: the digits at the game's place and bounce (vs_battle_drawActorValueLabel: from the right, each one's
 -- rise half the one before's); a stat's word, sign and digits in their boxes
 M.draw.damage = function(e, d)
   local p = e.parts

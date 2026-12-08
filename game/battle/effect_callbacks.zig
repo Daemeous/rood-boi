@@ -14,9 +14,9 @@ pub fn pc_effect_func_800D474C(node: ?*anyopaque) callconv(.c) c_int {
 }
 
 /// orig: pc_effect_func_800D4778 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Effect command table entry: runs func_800D4778 on the node.
+/// Effect command table entry: runs vs_effects_spawnChildScript on the node.
 pub fn pc_effect_func_800D4778(node: ?*anyopaque) callconv(.c) c_int {
-    return c.func_800D4778(@ptrCast(node));
+    return c.vs_effects_spawnChildScript(@ptrCast(node));
 }
 
 /// orig: pc_effect_func_800D47C0 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
@@ -26,9 +26,9 @@ pub fn pc_effect_func_800D47C0(node: ?*anyopaque) callconv(.c) c_int {
 }
 
 /// orig: pc_effect_func_800D47C8 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Effect command table entry: runs func_800D47C8 on the node.
+/// Effect command table entry: runs vs_effects_setScriptSelector on the node.
 pub fn pc_effect_func_800D47C8(node: ?*anyopaque) callconv(.c) c_int {
-    return c.func_800D47C8(@ptrCast(node));
+    return c.vs_effects_setScriptSelector(@ptrCast(node));
 }
 
 /// orig: pc_effect_func_800D47F4 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
@@ -50,15 +50,15 @@ pub fn pc_effect_func_800D48A4(node: ?*anyopaque) callconv(.c) c_int {
 }
 
 /// orig: pc_effect_func_800D48E4 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Effect command table entry: runs func_800D48E4 on the node.
+/// Effect command table entry: runs vs_effects_branchIfActionVariantCleared on the node.
 pub fn pc_effect_func_800D48E4(node: ?*anyopaque) callconv(.c) c_int {
-    return c.func_800D48E4(@ptrCast(node));
+    return c.vs_effects_branchIfActionVariantCleared(@ptrCast(node));
 }
 
 /// orig: pc_effect_func_800D5150 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Effect command table entry: runs func_800D5150 on the node.
+/// Effect command table entry: runs vs_effects_reportInvalidInstruction on the node.
 pub fn pc_effect_func_800D5150(node: ?*anyopaque) callconv(.c) c_int {
-    return c.func_800D5150(@ptrCast(node));
+    return c.vs_effects_reportInvalidInstruction(@ptrCast(node));
 }
 
 /// orig: pc_effect_func_800D4910 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
@@ -86,9 +86,9 @@ pub fn pc_effect_func_800D4A94(node: ?*anyopaque) callconv(.c) c_int {
 }
 
 /// orig: pc_effect_func_800D4AB4 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Effect command table entry: runs func_800D4AB4 on the node.
+/// Effect command table entry: runs vs_effects_loadActionVariantRegister on the node.
 pub fn pc_effect_func_800D4AB4(node: ?*anyopaque) callconv(.c) c_int {
-    return c.func_800D4AB4(@ptrCast(node));
+    return c.vs_effects_loadActionVariantRegister(@ptrCast(node));
 }
 
 /// orig: pc_effect_func_800D4AEC (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
@@ -128,15 +128,15 @@ pub fn pc_effect_func_800D4D44(node: ?*anyopaque) callconv(.c) c_int {
 }
 
 /// orig: pc_effect_func_800D4D64 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Effect command table entry: runs func_800D4D64 on the node.
+/// Effect command table entry: runs vs_effects_sourceActorToSignal on the node.
 pub fn pc_effect_func_800D4D64(node: ?*anyopaque) callconv(.c) c_int {
-    return c.func_800D4D64(@ptrCast(node));
+    return c.vs_effects_sourceActorToSignal(@ptrCast(node));
 }
 
 /// orig: pc_effect_func_800D4D98 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Effect command table entry: runs func_800D4D98 on the node.
+/// Effect command table entry: runs vs_effects_clearActionVariant on the node.
 pub fn pc_effect_func_800D4D98(node: ?*anyopaque) callconv(.c) c_int {
-    return c.func_800D4D98(@ptrCast(node));
+    return c.vs_effects_clearActionVariant(@ptrCast(node));
 }
 
 /// orig: pc_effect_func_800D4DA8 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
@@ -176,9 +176,9 @@ pub fn pc_effect_func_800D4F00(node: ?*anyopaque) callconv(.c) c_int {
 }
 
 /// orig: pc_effect_func_800D4FB4 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Effect command table entry: runs func_800D4FB4 on the node.
+/// Effect command table entry: runs vs_effects_applyPairedColorPreset on the node.
 pub fn pc_effect_func_800D4FB4(node: ?*anyopaque) callconv(.c) c_int {
-    return c.func_800D4FB4(@ptrCast(node));
+    return c.vs_effects_applyPairedColorPreset(@ptrCast(node));
 }
 
 /// orig: pc_effect_func_800D5048 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
@@ -188,7 +188,7 @@ pub fn pc_effect_func_800D5048(node: ?*anyopaque) callconv(.c) c_int {
 }
 
 /// orig: pc_effect_func_800D5088 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Effect command table entry: runs func_800D5088 on the node.
+/// Effect command table entry: runs vs_effects_applyColorPresetTable on the node.
 pub fn pc_effect_func_800D5088(node: ?*anyopaque) callconv(.c) c_int {
-    return c.func_800D5088(@ptrCast(node));
+    return c.vs_effects_applyColorPresetTable(@ptrCast(node));
 }

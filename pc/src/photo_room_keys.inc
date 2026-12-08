@@ -47,7 +47,7 @@ int render_photo_room_instances(uint32_t id, const photo_room_projection* view,
         for (int col = 0; col < 3; ++col)
             fixed.rotation[row][col] = view->projection.camera.m[row][col] / 4096.0f;
     double inverse[3][3];
-    if (!camera_inverse(&fixed, inverse))
+    if (!render_camera_inverse(&fixed, inverse))
         return -1;
     unsigned facing = photo_room_facing(view->projection.camera.m[2], selection->cutaway && !selection->whole);
     int count = 0;

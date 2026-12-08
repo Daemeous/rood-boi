@@ -11,5 +11,5 @@ pub fn vs_battle_beginRewardPause() callconv(.c) void {
     c.vs_field_setRoomAnimationsPaused(1);
     _ = c.vs_field_setMinimapVisible(0);
     c.vs_audio_setRoomAmbienceDucked(1);
-    v.g.D_800F1968().* = 1;
+    v.g.vs_field_isInteractionPaused().* = 1;
 }

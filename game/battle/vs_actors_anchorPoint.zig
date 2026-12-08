@@ -20,7 +20,7 @@ pub fn vs_actors_anchorPoint(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, arg3: 
             arg2.?.vy = psx.conv(i16, @as(c_int, arg2.?.vy) -% 0xC0);
         } else {
             arg2.?.* = a2.?.unk0.position;
-            arg2.?.vy = psx.conv(i16, @as(c_int, arg2.?.vy) -% @as(c_int, a2.?.unk646));
+            arg2.?.vy = psx.conv(i16, @as(c_int, arg2.?.vy) -% @as(c_int, a2.?.targetPointHeight));
         }
 
         return 0;
@@ -44,7 +44,7 @@ pub fn vs_actors_anchorPoint(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, arg3: 
 
         arg2.?.* = actor.unk0.position;
         // ONE is 4096.
-        const product = @as(c_int, actor.unk65A) *% @as(c_int, actor.unk183C);
+        const product = @as(c_int, actor.anchorHeight) *% @as(c_int, actor.scale);
         v0 = @divTrunc(product, 4096);
         arg2.?.vy = psx.conv(i16, @as(c_int, arg2.?.vy) +% v0);
         return 0;

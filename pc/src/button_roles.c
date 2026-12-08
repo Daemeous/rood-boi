@@ -14,21 +14,21 @@
  * game's own state, read here (battle builds; this file is compiled with
  * the game headers):
  *
- *   field          D_800F196C 1 (the field, Ashley free to act): the field
+ *   field          vs_battle_execMode 1 (the field, Ashley free to act): the field
  *                  option. vs_battle_exec's case 1 tests Circle (draw,
  *                  attack: the targeting sphere) and Cross (interact,
  *                  sheathe).
- *   targeting      D_800F196C 2 with _cameraMode 1..3 (vs_battle_waitToCommitInitialTarget,
+ *   targeting      vs_battle_execMode 2 with _cameraMode 1..3 (vs_battle_waitToCommitInitialTarget,
  *                  vs_battle_waitToFilterAreaTargets, vs_battle_waitToCommitFinalTarget: the target list and the
  *                  area target of an attack, a spell or an item): either
  *                  option. It is a menu confirm and the attack's second
  *                  press, so it follows Cross whenever one option is on.
  *   the game's     buttons stay the game's own:
- *                  - D_800F196C 2 with any other _cameraMode: the action
+ *                  - vs_battle_execMode 2 with any other _cameraMode: the action
  *                    runs (vs_battle_updateBattleAbilityTiming reads the chain and defense
  *                    abilities on Circle, Triangle and Square as the player
  *                    put them there);
- *                  - D_800F196C 6 (the L2 shortcut overlay: Circle and Cross
+ *                  - vs_battle_execMode 6 (the L2 shortcut overlay: Circle and Cross
  *                    pick slots) and 7 (the first-person view: Cross, R3 or
  *                    Start leave it);
  *                  - the Battle Abilities lists (MENU2 vs_menu2_exec state
@@ -76,7 +76,7 @@
 extern int sprintf(char*, const char*, ...);
 
 extern int pc_qol_confirm_cross, pc_qol_field_cross_attack; /* project_settings.cpp */
-extern u_int D_800F196C;  /* field mode (weapon_slots.c lists them) */
+extern u_int vs_battle_execMode;  /* field mode (weapon_slots.c lists them) */
 extern u_int _cameraMode; /* BATTLE 146C.c: in field mode 2, the action's phase */
 extern unsigned pc_vsync_count(void);
 extern unsigned pc_battle_frame_count(void);
@@ -118,7 +118,7 @@ int pc_button_roles_context(void)
         return CONTEXT_MENUS;
     if (ability_lists() || (pc_ui_shell_face_buttons && pc_ui_shell_face_buttons()))
         return CONTEXT_GAME;
-    switch (D_800F196C) {
+    switch (vs_battle_execMode) {
     case 1:
         return CONTEXT_FIELD;
     case 2:

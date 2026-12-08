@@ -39,7 +39,7 @@ path exists next to the PS1 one), **native**.
 | T1 | The game's loop blocks in `VSync`; host work runs inside it, on one thread | Frame hitches stall sound and input; no unlocked frame rate | partly: the renderer runs on its own thread by default (setting render_thread 2; 0 puts it back on the game's thread) | very large | T4, T7, T13 |
 | T2 | Logic runs at 30 or 20 per second; the host interpolates some things, paced to the display | Characters smooth, HUD, menus and many effects step at 30 | partly | large | T1, T4 |
 | T3 | Wall-clock time read as PS1 "scanlines" | Done 2026-11-08 | native | done | none |
-| T4 | GPU packets and ordering tables built in RAM, then walked | Draw order and effects follow PS1 rules; widescreen and 2D compromises | native but for `lift_bridge` 3 (no packets or ordering tables) | very large | T13, T14 |
+| T4 | GPU packets and ordering tables built in RAM, then walked | Draw order and effects follow PS1 rules; widescreen and 2D compromises | native (`lift_bridge` 0) | very large | T13, T14 |
 | T5 | Textures and palettes live in a 1024 x 512 16-bit VRAM; a CPU rasterizer still runs | Texture size, 256-colour limits, palette animation | partly: textures and palettes native, CPU rasterizer gone; the array remains | large | T4 |
 | T6 | 320 x 224 display area, never-cleared frame buffer, 4:3 assumptions | Widescreen is a set of fixes on a 4:3 game | partly | large | T4, T7 |
 | T7 | The GTE (3D maths coprocessor) as a global register state machine | Nothing directly | native (no shared register state) | done | none |
@@ -49,7 +49,7 @@ path exists next to the PS1 one), **native**.
 | T11 | The build still links the PS1 symbol map and reads the original executable | Nothing directly | PS1 | large | T13, T15 |
 | T12 | 2 MB fixed RAM at `0x80000000`, a 970 KB game heap, a stack below 2 GB | Hard limits; nothing can grow | partly: the 2 MB RAM block is gone (S9 step 6); the fixed heap remains | very large | T13 |
 | T13 | 4-byte "guest pointers" and PS1-layout structs | Nothing directly | mostly native: guest pointers 0; `byte_offset_access` 344 left | very large | none |
-| T14 | The 1 KB scratchpad used as shared game memory | Nothing directly | native (scratchpad 0) | large | T13 |
+| T14 | The 1 KB scratchpad used as shared game memory | Nothing directly | native (scratchpad 0, pad_overlay 0) | large | T13 |
 | T15 | Globals at PS1 addresses; code named after addresses; raw memory in Zig | Nothing directly | partly: PS1 addresses 0; names and Zig raw memory left | very large | T13 |
 | T16 | The SDK/BIOS layer is hand-written and covers only what this game calls | Nothing directly (crashes with a message on anything uncovered) | partly | medium | T9, T20 |
 | T17 | Save states, rewind and the RPC depend on the memory layout | Nothing directly | partly: state format 3, no RAM range | follows T12, T13 | T12, T13 |
@@ -496,27 +496,15 @@ code overlays it. The lint count is the progress meter.
 
 ## T14. The scratchpad as shared game memory
 
-**What it is.** The PS1 has 1 KB of fast memory. The game uses it as shared scratch state: the
-current packet cursor and ordering table base, per-actor AI state tables, camera and matrix scratch,
-accessed as raw addresses (`0x1F80xxxx`) or by `getScratchAddr`. On the PC this is a real page mapped at
-the same address.
+The PS1 shared 1 KB of fast memory among drawing, camera, actor movement and geometry routines.
+The PC stores the view and submission cursors in separate records and gives each remaining workspace
+to its owner. The camera and text-box temporaries are local to their operations. Minimap projection,
+the area-target scan converter, the map menu and the screen warp each hold their own working data.
+The targeting sphere shares a typed basis and the current volume transforms across its drawing routines.
+The lifetime table records the earlier splits into movement, navigation, transform and collision
+workspaces. See `memory_layouts/s3b-pad-overlays.tsv`.
 
-**Player feels.** Nothing directly.
-
-**Evidence.**
-- Baseline `scratchpad` count: 1020 (2026-11-08; since then the scratchpad is a native block `vs_pad` of 0x408 bytes, reached by `pad.at`, `pad.many`, `pad.addr` and `PC_PAD`; its owner table is pc/docs/memory_layouts/scratchpad-overlays.tsv; the lint's old `scratchpad` rule also counted I/O registers, now `io_register`). By file (grep of the lint's hits): `pc/src/game/BATTLE` 351,
-  `game/battle` (Zig) 258, `pc/src/game/MENU` 114, `pc/src/game/EFFECT` 47, `pc/src/game/ENDING` 29,
-  `pc/src/scene_submit.inc` 19.
-- `pc/src/game/include/scratch.h` (`vs_scratch_t`); `pc/src/boot_runtime.c` maps the page.
-- Example of an unnamed shared slot: the AI loops write `*(int*)0x1F8003FC` and index
-  `0x1F80037C` by actor id (`BATTLE/BATTLE.PRG/6FC00.c`, `71618.c`).
-
-**Status.** Fully PS1-shaped.
-
-**To replace.** Large. Each slot becomes a named, typed field in an owned struct. The AI state table is
-the biggest and the one tied to behaviour.
-
-**Depends on.** T13.
+**Status.** Native. Both the `scratchpad` and `pad_overlay` lint counts are zero.
 
 ## T15. Globals at PS1 addresses, address-named code, raw memory in Zig
 

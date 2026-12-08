@@ -8,7 +8,7 @@ pub fn vs_actors_actorSavedPlacement(arg0: c_int, arg1: c_int, arg2: ?*v.func_80
     const temp = psx.at(v.g.vs_actors_actorRecords(), arg0).*;
     if (temp) |t| {
         const out = arg2.?;
-        out.location.packedTile.value = t.unk1868;
+        out.location.packedTile.value = t.savedPlacement;
         if (psx.getBits(&t.unk0, "unkA_5") != 0 and (arg1 == 0x10 or arg1 == 0x20)) {
             // *(int*)&temp->unk0.currentTileX: an unaligned 4-byte read across the tile fields.
             const word: *align(1) i32 = @ptrCast(&t.unk0.currentTileX);

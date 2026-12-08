@@ -110,9 +110,9 @@ extern void vs_battle_aiRecoverMovement(void*, int);
 extern void vs_battle_aiUpdateNavigationAreaMovement(void*, int);
 extern void vs_battle_aiMoveWithHeightFilteredDirections(void*, int);
 extern void vs_battle_aiResolveDirectionalMovement(void*, int, int);
-extern void func_800E0A68(void*, int);
+extern void vs_battle_aiUpdateFlightMovement(void*, int);
 extern void func_800E1238(void*, int);
-extern void func_800E153C(void*, int);
+extern void vs_battle_aiMoveToRadialDestination(void*, int);
 extern void vs_battle_aiMoveAwayFromReference(void*, int);
 
 extern void vs_battle_aiClearAiContactOccupancy(int);

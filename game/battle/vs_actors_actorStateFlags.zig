@@ -26,7 +26,7 @@ pub fn vs_actors_actorStateFlags(actorId: c_int) callconv(.c) c_uint {
         if (psx.getBits(&a.unk0, "unk9_7") != 0) out.* |= 0x40;
         if (psx.getBits(&a.pose, "holdingLastFrame") != 0) out.* |= 0x08000080;
         if (psx.getBits(&a.pose, "reachedEnd") != 0) out.* |= 0x100;
-        if (psx.getBits(a, "unk5AC_4") != 0) out.* |= 0x200;
+        if (psx.getBits(a, "attachedChildCount") != 0) out.* |= 0x200;
         if (a.unk0.attachParent != 0xFF) out.* |= 0x400;
 
         // Weapon model slots: the C indexes past the 20-entry array for large unkF; psx.at keeps that.
@@ -43,7 +43,7 @@ pub fn vs_actors_actorStateFlags(actorId: c_int) callconv(.c) c_uint {
         if (psx.getBits(&a.unk0, "unkA_0") != 0) out.* |= 0x4000;
         const c0 = psx.getBits(&a.unk0, "unkC_0");
         if (c0 != 0) out.* |= @as(c_uint, c0) << 16;
-        if (psx.getBits(a, "unk5AC_3") != 0) out.* |= 0x80000;
+        if (psx.getBits(a, "isCarrying") != 0) out.* |= 0x80000;
 
         const anim: c_int = @as(c_int, a.animationId) -% 0x47;
         if (psx.conv(c_uint, anim) < 0xE) out.* |= 0x80000;

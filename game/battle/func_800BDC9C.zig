@@ -4,7 +4,7 @@ const v = @import("views_4A0A8");
 
 /// orig: func_800BDC9C (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c)
 /// Opcodes 234..236 set the projection distance, near clip or far clip at once (script[3] 0) or start
-/// a ramp to it over script[2]; 239 stops both unk1A4 slots (script[2] 0) or fills the first free one.
+/// a ramp to it over script[2]; 239 stops both shakeOscillatorA slots (script[2] 0) or fills the first free one.
 pub fn func_800BDC9C(script: [*c]u8, _: c_short) callconv(.c) c_int {
     const cam = v.g.vs_event_camera().*.?;
     switch (script[0]) {
@@ -60,23 +60,23 @@ pub fn func_800BDC9C(script: [*c]u8, _: c_short) callconv(.c) c_int {
             return 0;
         },
         239 => {
-            // (vs_event_ShakeOscillator*)&unk1A4.unk2: two 12-byte slots from byte 0x1A6
-            const entries: [*]v.vs_event_ShakeOscillator = @ptrCast(&cam.unk1A4.displacement);
+            // (vs_event_ShakeOscillator*)&shakeOscillatorA.unk2: two 12-byte slots from byte 0x1A6
+            const entries: [*]v.vs_event_ShakeOscillator = @ptrCast(&cam.shakeOscillatorA.displacement);
             if (script[2] == 0) {
-                entries[1].unk9 = 0;
-                entries[0].unk9 = 0;
+                entries[1].durationFrames = 0;
+                entries[0].durationFrames = 0;
                 return 0;
             }
             var i: usize = 0;
             while (i < 2) : (i += 1) {
                 const entry = &entries[i];
-                if (entry.unk9 == 0) {
-                    entry.unk4 = script[1];
-                    entry.unk6 = script[2];
+                if (entry.durationFrames == 0) {
+                    entry.cycles = script[1];
+                    entry.amplitude = script[2];
                     entry.axisMask = script[3];
                     entry.unk0.u8[1] = script[4];
-                    entry.unk9 = script[5];
-                    entry.unk8 = 0;
+                    entry.durationFrames = script[5];
+                    entry.elapsedFrames = 0;
                     break;
                 }
             }

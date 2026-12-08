@@ -11,7 +11,7 @@ pub fn vs_field_canActorHangFromLedge(actor: ?*v.D_800F4538_t, offset: ?*v.SVECT
     const a = actor.?;
     var height: c_int = 0;
     var valid: c_int = 0;
-    if (@as(c_int, a.unk6EC) <= @as(c_int, v.g.vs_field_collisionProbeHeight().*)) {
+    if (@as(c_int, a.ledgeHeight) <= @as(c_int, v.g.vs_field_collisionProbeHeight().*)) {
         return 0;
     }
     const off = offset.?;

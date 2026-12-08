@@ -73,10 +73,10 @@ static void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_eff
 
             temp_v0 = vs_main_nextRandom15();
             arg1->unk174 = vs_core_mathSineQ12(temp_v0);
-            arg1->unk17C = vs_core_mathCosineQ12(temp_v0);
+            arg1->cosAngle1 = vs_core_mathCosineQ12(temp_v0);
 
             setVector(splinePoint,
-                ((((arg1->unkA8.vx * arg1->unk178) >> 0xC) * arg1->unk17C) >> 0xC),
+                ((((arg1->unkA8.vx * arg1->unk178) >> 0xC) * arg1->cosAngle1) >> 0xC),
                 ((((arg1->unkA8.vy * arg1->unk178) >> 0xC) * arg1->unk174) >> 0xC),
                 ((arg1->unkA8.vz * arg1->unk170) >> 0xC));
 
@@ -501,9 +501,9 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
         view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
     }
 
-    vs_effects_advanceTextureAnimation(&arg3->unkC);
+    vs_effects_advanceTextureAnimation(&arg3->texture);
 
-    temp_s7 = &vs_effects_package->block1Data[arg3->unkC.unk1C->dataIndex];
+    temp_s7 = &vs_effects_package->block1Data[arg3->texture.unk1C->dataIndex];
 
     for (i = 0; i < arg3->trailcount; ++i) {
 
@@ -653,10 +653,10 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     case 1:
         temp_v0 = vs_main_allocHeapR(sizeof *temp_v0 + 12);
         arg0->unk8 = temp_v0;
-        temp_v0->unk1 = arg2 >> 8;
-        temp_v0->unk0 = arg2;
+        temp_v0->effect = arg2 >> 8;
+        temp_v0->lifetime = arg2;
         temp_v0->curveSampleDistance = 0;
-        temp_s3 = &vs_effects_package->block5Data->definitions[temp_v0->unk1];
+        temp_s3 = &vs_effects_package->block5Data->definitions[temp_v0->effect];
         trail = temp_s3->unkC0[0];
 
         if (trail > 8) {
@@ -665,7 +665,7 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
 
         temp_v0->trails = vs_main_allocHeapR(trail * sizeof *temp_v0->trails);
         temp_v0->trailcount = trail;
-        temp_v0->unk3 = 0;
+        temp_v0->initialized = 0;
 
         if (temp_s3->transparencyCurve != 0) {
 
@@ -688,21 +688,21 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             }
         }
 
-        vs_effects_clearTextureAnimation((int*)&temp_v0->unkC);
-        vs_effects_restartTextureAnimation(&temp_v0->unkC, temp_s3->unk1, temp_s3->unk0);
+        vs_effects_clearTextureAnimation((int*)&temp_v0->texture);
+        vs_effects_restartTextureAnimation(&temp_v0->texture, temp_s3->unk1, temp_s3->unk0);
 
         break;
 
     case 2:
-        temp_s3 = &vs_effects_package->block5Data->definitions[temp_s0->unk1];
+        temp_s3 = &vs_effects_package->block5Data->definitions[temp_s0->effect];
         s4->flags = temp_s3->flags;
 
-        if (temp_s0->unk3 == 0) {
+        if (temp_s0->initialized == 0) {
             VS_TRAIL_ORIGIN_FUNCTION(temp_s3, s4, temp_s5, temp_s0);
             VS_TRAIL_TARGET_FUNCTION(temp_s3, s4, temp_s5, temp_s0);
             VS_TRAIL_CONTROL_FUNCTION(temp_s3, s4, temp_s5, temp_s0);
             VS_TRAIL_INIT_FUNCTION(temp_s3, s4, temp_s5, temp_s0);
-            temp_s0->unk3 = 1;
+            temp_s0->initialized = 1;
         }
 
         VS_TRAIL_UPDATE_FUNCTION(temp_s3, s4, temp_s5, temp_s0);
@@ -747,15 +747,15 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                                 .vz
                             * ONE);
                 }
-                func_800D2ADC(temp_s5, temp_s3->unk3 - 1, 0, 0, &sp18);
+                vs_effects_emitParticleEvent(temp_s5, temp_s3->unk3 - 1, 0, 0, &sp18);
             }
         }
 
         ++temp_s0->curveSampleDistance;
 
-        if (temp_s0->unk0 != 0) {
-            --temp_s0->unk0;
-            if (!temp_s0->unk0) {
+        if (temp_s0->lifetime != 0) {
+            --temp_s0->lifetime;
+            if (!temp_s0->lifetime) {
                 vs_main_freeHeapR(temp_s0->trails);
                 s6 = 0;
             }
@@ -763,7 +763,7 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         break;
 
     case 3:
-        temp_s0->unk0 = 1;
+        temp_s0->lifetime = 1;
         break;
 
     case 4:

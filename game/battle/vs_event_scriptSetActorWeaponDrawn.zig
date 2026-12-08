@@ -19,7 +19,7 @@ pub fn vs_event_scriptSetActorWeaponDrawn(arg0: [*c]u8, _: c_short) callconv(.c)
     while (true) {
         const temp: c_int = c.vs_event_nextScriptSelectedActor(psx.cptr(c.vs_event_ActorSelection, &sp10));
         if (temp == 1) break;
-        c.vs_battle_setActorBattleMode(temp, v.g.D_800E9B4C()[instruction.weaponDrawn]);
+        c.vs_battle_setActorBattleMode(temp, v.g.vs_event_weaponDrawStates()[instruction.weaponDrawn]);
     }
     return 0;
 }

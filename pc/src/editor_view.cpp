@@ -34,6 +34,8 @@ extern "C" {
 }
 #include "dev_state.h"
 #include "room_editor.h"
+#include "photo_view.h"
+#include "photo.h"
 #include "lighting_quality.h"
 #include "ui/ui_shell.h" /* pc_ui_shell_wants_mouse */
 
@@ -656,6 +658,64 @@ extern "C" void pc_editor_photo_set(const float in_eye[3], float in_yaw, float i
     photo_roll = roll;
     photo_fov = fabsf(fov - photo_game_fov) < 1e-3f ? 0 : fov;
 }
+extern "C" {
+void pc_room_render_rules(int*, int*, int*) __attribute__((weak));
+int pc_photo_view_far_scale(void) __attribute__((weak));
+float pc_gte_view_ofx(void);
+extern int pc_photo_hide_actors, pc_photo_hide_savepoints, pc_photo_actors_held;
+extern int pc_widescreen_layout;
+}
+
+extern "C" int pc_editor_photo_view(photo_view* result)
+{
+    if (!photo || !pc_photo_view_far_scale || !pc_room_render_rules)
+        return 0;
+    *result = {};
+    result->moved = 1;
+    auto& room = result->room;
+    auto& projection = room.projection;
+    float f[3];
+    forward_vector(f);
+    int position[4] = {}, look_at[4] = {};
+    for (int k = 0; k < 3; ++k) {
+        position[k] = (int32_t)(eye[k] * 4096);
+        look_at[k] = (int32_t)((eye[k] + f[k] * 1024) * 4096);
+        projection.eye[k] = position[k] / 4096;
+    }
+    projection.has_pose_view = 1;
+    const double turn = 4096.0 / (2 * 3.14159265358979323846);
+    projection.angles[0] = (int)lround(atan2(-f[1], hypot(f[0], f[2])) * turn);
+    projection.angles[1] = (int)lround(atan2(-f[0], -f[2]) * turn) & 0xfff;
+    projection.angles[2] = (int)lroundf(photo_roll * 4096.0f / 360.0f);
+    projection.screen = vs_gte_screen_current();
+    if (photo_fov > 0 && photo_game_h > 0) {
+        const float h = photo_game_h * tanf(photo_game_fov * 3.14159265f / 360.0f) / tanf(photo_fov * 3.14159265f / 360.0f);
+        projection.screen.h = (int)lroundf(fmaxf(16, fminf(h, 8192)));
+    }
+    projection.narrowing = pc_view_n();
+    projection.centre_x = pc_widescreen_layout ? (PC_VIEW_BASE_W / 2) * 65536 : projection.screen.ofx;
+    room.far_scale = pc_photo_view_far_scale();
+    if (!pc_photo_view_matrix(position, look_at, projection.angles[2], room.far_scale, &projection.camera))
+        return 0;
+    memcpy(room.frame_translation, projection.camera.t, sizeof room.frame_translation);
+    pc_room_render_rules(&room.near_bucket, &room.far_bucket, &room.lod_bucket);
+    result->room_selection = {pc_room_photo_whole(), pc_editor_game_cutaway, pc_editor_hide_masks, pc_photo_hide_savepoints};
+    result->hidden_layers = pc_photo_ui_hidden();
+    result->hide_actors = pc_photo_hide_actors;
+    result->hide_attachments = pc_photo_actors_held;
+    auto& camera = result->camera;
+    pc_native_camera_lens(&camera, projection.screen.h, projection.screen.ofy);
+    double rotation[3][3], translation[3];
+    bool precise = !pc_vertex_snap && pc_float_camera(position, look_at, projection.angles[2], room.far_scale,
+        rotation, translation);
+    for (int row = 0; row < 3; ++row) {
+        for (int col = 0; col < 3; ++col)
+            camera.rotation[row][col] = (float)(precise ? rotation[row][col] : projection.camera.m[row][col] / 4096.0);
+        camera.translation[row] = (float)(precise ? translation[row] : projection.camera.t[row]);
+    }
+    return camera.h > 0 && room.far_scale > 0;
+}
+
 /* The separate renderer draws the view (not the game). */
 extern "C" int pc_editor_separate(void) { return active && !live; }
 

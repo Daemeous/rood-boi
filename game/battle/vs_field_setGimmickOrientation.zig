@@ -22,8 +22,8 @@ const GimmickRotation = extern struct {
     comptime {
         const Instance = v.D_800F45E0_t;
         const start = @offsetOf(Instance, "unk18");
-        if (@offsetOf(@This(), "rotationX") != @offsetOf(Instance, "unk24") - start or
-            @offsetOf(@This(), "rotationY") != @offsetOf(Instance, "unk26") - start or
+        if (@offsetOf(@This(), "rotationX") != @offsetOf(Instance, "rotationX") - start or
+            @offsetOf(@This(), "rotationY") != @offsetOf(Instance, "rotationY") - start or
             @offsetOf(@This(), "rotationZ") != @offsetOf(Instance, "unk28") - start)
             @compileError("gimmick rotation must match the shared instance");
     }

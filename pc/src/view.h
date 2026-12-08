@@ -34,10 +34,21 @@ int pc_view_margin_now(void);
 void pc_view_world_span_now(int x[2]);
 /* The drawable area in window pixels, with the editor's reserved insets removed. */
 void pc_view_area(int width, int height, const int inset[4], int area[4]);
-/* The presented image in window pixels, with a top-left origin. */
-void pc_view_fit(const int area[4], int narrowing, int integer_scale, int rect[4]);
-/* Centred source UV scale for filling a destination viewport. */
-void pc_view_cover_uv(int width, int height, int narrowing, float uv[2]);
+/* Source placement in the game viewport. The movie's display aspect is 4:3. */
+typedef enum {
+    PC_VIEW_GAME,
+    PC_VIEW_MOVIE_FIT,
+    PC_VIEW_MOVIE_FILL,
+} pc_view_picture;
+
+static inline pc_view_picture pc_view_picture_for(int movie, int fill)
+{
+    return !movie ? PC_VIEW_GAME : fill ? PC_VIEW_MOVIE_FILL : PC_VIEW_MOVIE_FIT;
+}
+
+/* The image's window rectangle (top-left origin), projection narrowing, and centered source crop. */
+int pc_view_place_picture(const int area[4], const int inset[4], int mode, int narrowing,
+    pc_view_picture picture, int rect[4], float crop[2]);
 /* The viewport and source rectangles determine target sampling per axis. */
 typedef struct {
     int view_w, view_h, source_w, source_h;

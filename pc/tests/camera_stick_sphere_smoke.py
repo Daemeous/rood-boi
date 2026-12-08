@@ -63,7 +63,7 @@ def main():
             g.run(1)
             c = g.call("camera_stick")
             rows.append({"tag": tag, "distance": c["distance"], "zoom": c["zoom_applied"], "target": c["zoom_target"],
-                         "mode": g.value("_cameraMode"), "field": g.value("D_800F196C")})
+                         "mode": g.value("_cameraMode"), "field": g.value("vs_battle_execMode")})
 
     try:
         g.call("room_goto", zone=9, room=18, enemies=True, scripts=False)

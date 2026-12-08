@@ -398,10 +398,10 @@ emulate exactly the reads the corpus showed the game does through `NULL`
 (empty actor slots, an unopened ability menu, a missing platform):
 
 ```c
-D_800F18EC_t* ability = D_800F18EC != NULL ? D_800F18EC : (D_800F18EC_t*)0x80000000;
+D_800F18EC_t* ability = vs_battle_actionSelection != NULL ? vs_battle_actionSelection : (D_800F18EC_t*)0x80000000;
 ```
 ```zig
-const ability: *v.D_800F18EC_t = v.g.D_800F18EC().* orelse psx.lowRam(v.D_800F18EC_t);
+const ability: *v.D_800F18EC_t = v.g.vs_battle_actionSelection().* orelse psx.lowRam(v.D_800F18EC_t);
 ```
 
 Port these guards **exactly where the PC C has them, and nowhere else**. Do
@@ -547,7 +547,7 @@ write the plain name. The build renames the battle Zig object's reference to
 ### 6.2 Names that alias
 
 splat names any address code takes, so one byte range can have two names:
-`vs_effects_actionRequestPointer` is `D_800F56C8.unkD0`, `D_800F192C` is `vs_battle_actors[1]`.
+`vs_effects_actionRequestPointer` is `D_800F56C8.unkD0`, `vs_field_auxiliaryActor` is `vs_battle_actors[1]`.
 The C uses whichever name its author used; so does the port. `STATE.tsv`
 marks aliases ("inside X+0xNN" in `ps1_specific`, and in `zig_plan` the other
 names in the same 64-bit `rood_lp64_*` region). On 64-bit an alias of a moved

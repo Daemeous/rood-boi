@@ -2,7 +2,7 @@
  * qol_skip_charging_who, System > Gameplay; off by default).
  *
  * An action with an effect (a spell, an item, a Break Art) winds up before
- * it takes effect: BATTLE's action state (D_800F196C 2) runs _cameraMode 4
+ * it takes effect: BATTLE's action state (vs_battle_execMode 2) runs _cameraMode 4
  * (the camera zooms in), 5 (the casting: its name window, the cast
  * animation and sound, the effect's file loading) and 6 (the cast flash
  * fades), then 7 releases it. The action is committed before all of that

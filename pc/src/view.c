@@ -80,7 +80,7 @@ void pc_view_area(int width, int height, const int inset[4], int area[4])
     }
 }
 
-void pc_view_fit(const int area[4], int narrowing, int integer_scale, int rect[4])
+static void fit_picture(const int area[4], int narrowing, int integer_scale, int rect[4])
 {
     const int width = area[2], height = area[3];
     const long long aspect_w = 4LL * PC_VIEW_ONE;
@@ -107,14 +107,35 @@ void pc_view_fit(const int area[4], int narrowing, int integer_scale, int rect[4
     rect[3] = h;
 }
 
-void pc_view_cover_uv(int width, int height, int narrowing, float uv[2])
+static void crop_movie(int width, int height, float uv[2])
 {
-    uv[0] = uv[1] = 1.0f;
     if (width <= 0 || height <= 0)
         return;
-    const float relative_aspect = ((float)width / (float)height) * pc_view_k(narrowing) * (3.0f / 4.0f);
+    const float relative_aspect = ((float)width / (float)height) * (3.0f / 4.0f);
     uv[0] = fminf(relative_aspect, 1.0f);
     uv[1] = fminf(1.0f / relative_aspect, 1.0f);
+}
+
+int pc_view_place_picture(const int area[4], const int inset[4], int mode, int narrowing,
+    pc_view_picture picture, int rect[4], float crop[2])
+{
+    if (picture == PC_VIEW_MOVIE_FIT) {
+        narrowing = 0;
+        if (mode == 1)
+            mode = 0;
+    }
+
+    /* The editor panel always keeps the image's aspect. */
+    const int in_panel = (inset[0] | inset[1] | inset[2] | inset[3]) != 0;
+    if (mode == 0 || mode == 2 || in_panel)
+        fit_picture(area, narrowing, mode == 2, rect);
+    else
+        memcpy(rect, area, 4 * sizeof *rect);
+
+    crop[0] = crop[1] = 1.0f;
+    if (picture == PC_VIEW_MOVIE_FILL)
+        crop_movie(rect[2], rect[3], crop);
+    return narrowing;
 }
 
 int pc_view_square = 1;

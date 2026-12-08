@@ -81,7 +81,7 @@ pub fn vs_field_sampleActorCollisionPerimeter(actor: ?*v.D_800F4538_t, diagonal:
     var j: c_int = undefined;
     if (psx.getBits(&a.unk0, "unkA_0") == 3 and a.unk0.unk34.vy > 0) {
         j = @as(c_int, a.unk0.position.vy) -% 32;
-    } else if (a.unk1848.unk8 == 0) {
+    } else if (a.turnState.unk8 == 0) {
         j = @as(c_int, a.unk0.position.vy) -% 64;
     } else {
         j = @as(c_int, a.unk0.position.vy) -% 96;
@@ -102,7 +102,7 @@ pub fn vs_field_sampleActorCollisionPerimeter(actor: ?*v.D_800F4538_t, diagonal:
     }
 
     if (psx.getBits(&a.unk0, "unkA_0") != 0) {
-        i = @divTrunc(@as(c_int, psx.conv(i16, a.unk1848.unk4)) +% 256, 512);
+        i = @divTrunc(@as(c_int, psx.conv(i16, a.turnState.unk4)) +% 256, 512);
         j = 0;
         while (true) {
             const delta = relativeSampleHeight(samples, i, j -% 1, @as(c_int, a.unk0.position.vy));

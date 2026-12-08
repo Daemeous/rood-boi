@@ -46,20 +46,6 @@ static inline vs_scratch_MenuDraw* vs_scratch_menu(void)
 {
     return (vs_scratch_MenuDraw*)(void*)&vs_scratch;
 }
-/* The scratchpad's remaining bytes: the per-file scratch views, the actor transform and AI slots and the work
- * areas of collision and the GTE (the PS1 kept them in its scratchpad). They overlay one another, so they are one
- * block, indexed by their PS1 offset from 0x1F800000 (0x68..0x3FF; the bytes below are vs_scratch and vs_view).
- * Defined in 146C.c. */
-extern unsigned char vs_pad[0x408];
-/* A T at PS1 offset `offset` of the pad (checked at compile time to lie inside it): the overlays that stay shared. */
-static inline void* vs_pad_at_(unsigned long offset)
-{
-    unsigned char* base = vs_pad;
-    return base + offset;
-}
-#ifndef VS_PAD_AT
-#define VS_PAD_AT(T, offset) ((T*)vs_pad_at_((offset) + 0 * sizeof(char[((offset) + sizeof(T) <= 0x408) ? 1 : -1])))
-#endif
 /* The navigation pointers the AI reads, real pointers (memory lane S3b: they were 4-byte guest words in vs_pad at 0x37C,
  * 0x3BC, 0x3C0, 0x3C4 and 0x3F4, filled each actor update by pc_actor_scratch; the overlays at those offsets no longer
  * share them). game/common/pad.zig mirrors the layout. */

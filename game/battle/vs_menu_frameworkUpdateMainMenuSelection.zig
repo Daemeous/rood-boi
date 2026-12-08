@@ -42,7 +42,7 @@ pub fn vs_menu_frameworkUpdateMainMenuSelection(mode_arg: c_int) callconv(.c) c_
         v.g.vs_battle_submenuStates()[0] = psx.conv(u8, selected);
         c.vs_battle_rMemzero(@ptrCast(v.g.vs_battle_menuItems().*), @intCast(block.total));
         if (c.pc_ui_menu_open(mode) != 0) {
-            v.g.D_800F4CC0().* = 0;
+            v.g.vs_menu_mainMenuCursorAnimation().* = 0;
             return 0;
         }
         mask = 9;
@@ -53,11 +53,11 @@ pub fn vs_menu_frameworkUpdateMainMenuSelection(mode_arg: c_int) callconv(.c) c_
                 mask += 1;
             }
         }
-        v.g.D_800F4CC0().* = @bitCast(-%mask);
+        v.g.vs_menu_mainMenuCursorAnimation().* = @bitCast(-%mask);
         return 0;
     }
-    if (v.g.D_800F4CC0().* < 0) {
-        v.g.D_800F4CC0().* += 1;
+    if (v.g.vs_menu_mainMenuCursorAnimation().* < 0) {
+        v.g.vs_menu_mainMenuCursorAnimation().* += 1;
         selected = 0;
         while (mode < 10) : (mode += 1) { // mode is 0 here
             if (rowEnabled(enabled, @intCast(mode))) {
@@ -110,14 +110,14 @@ pub fn vs_menu_frameworkUpdateMainMenuSelection(mode_arg: c_int) callconv(.c) c_
         v.g.vs_battle_submenuStates()[0] = psx.conv(u8, selected);
     }
     psx.at(items, selected).selected = 1;
-    v.g.D_800F4CC0().* = c.vs_battle_drawCursor(v.g.D_800F4CC0().*, (@as(c_int, psx.at(items, selected).y) >> 4) - 1);
+    v.g.vs_menu_mainMenuCursorAnimation().* = c.vs_battle_drawCursor(v.g.vs_menu_mainMenuCursorAnimation().*, (@as(c_int, psx.at(items, selected).y) >> 4) - 1);
     if (psx.at(items, selected).unselectable != 0) {
         if ((v.g.vs_main_buttonsState().* & ((1 << 12) | (1 << 14))) != 0) {
             return 0;
         }
         c.vs_battle_initInformationTextBox(1);
         v.g.textBoxes()[7].state = 11;
-        _ = c.vs_battle_setTextBox(7, @ptrCast(v.g.D_800EBA78()));
+        _ = c.vs_battle_setTextBox(7, @ptrCast(v.g.vs_menu_frameworkMainMenuHelpText()));
         mask = 0;
         if (selected == 0) {
             mask = 0xB7;

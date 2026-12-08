@@ -17,17 +17,17 @@ typedef struct {
     int age;
     D_800F54D8_t startCamera;
     D_800F54D8_t endCamera;
-    VECTOR unk88;
-    VECTOR unk98;
-    MATRIX unkA8;
+    VECTOR position;
+    VECTOR target;
+    MATRIX view;
     int nearClip;
     int padCC;
 } func_800FD9A4_t;
 
 void vs_effects_captureEffectCamera(D_800F54D8_t*);
 void vs_effects_setEffectCameraTransitionMode(int);
-extern short D_800F54D0;
-extern short D_800F55A0;
+extern short vs_effects_cameraMotionFrame;
+extern short vs_effects_cameraMotionDuration;
 extern D_800F54D8_t vs_effects_cameraMotionEnds[2];
 
 void func_800FE3D0(
@@ -294,7 +294,7 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
                 (&child.unkC)->vy = scratch->unk98.vy * 4096,
                 (&child.unkC)->vz = scratch->unk98.vz * 4096;
             }
-            func_800D2ADC(battle, effect->unk3 - 1, 0, 0, &child);
+            vs_effects_emitParticleEvent(battle, effect->unk3 - 1, 0, 0, &child);
         }
         ++state->age;
         if (state->lifetime) {
@@ -331,10 +331,10 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
 
 void func_800FD9A4(func_800FD9A4_t* arg0, VECTOR* arg1)
 {
-    vs_battle_lookAt(&arg0->unk98, &arg0->unk88, &arg0->unkA8);
-    arg0->unkA8.t[0] = arg1->vx;
-    arg0->unkA8.t[1] = arg1->vy;
-    arg0->unkA8.t[2] = arg1->vz;
+    vs_battle_lookAt(&arg0->target, &arg0->position, &arg0->view);
+    arg0->view.t[0] = arg1->vx;
+    arg0->view.t[1] = arg1->vy;
+    arg0->view.t[2] = arg1->vz;
 }
 
 void func_800FDA04(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg1, vs_effects_EffectInstance* arg2,
@@ -352,9 +352,9 @@ void func_800FDA04(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg
         arg1->unk98.vz += arg2->unk1C[arg3->unkC8].unk38.t[2];
         break;
     }
-    arg0->unk88.vx = arg1->unk98.vx;
-    arg0->unk88.vy = arg1->unk98.vy;
-    arg0->unk88.vz = arg1->unk98.vz;
+    arg0->position.vx = arg1->unk98.vx;
+    arg0->position.vy = arg1->unk98.vy;
+    arg0->position.vz = arg1->unk98.vz;
     switch (arg1->flags & 0x1C0) {
     case 0:
         break;
@@ -369,9 +369,9 @@ void func_800FDA04(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg
         arg1->attractionOffset.vz += vs_effects_actionRequest.unkE0.vz;
         break;
     }
-    arg0->unk98.vx = arg1->attractionOffset.vx;
-    arg0->unk98.vy = arg1->attractionOffset.vy;
-    arg0->unk98.vz = arg1->attractionOffset.vz;
+    arg0->target.vx = arg1->attractionOffset.vx;
+    arg0->target.vy = arg1->attractionOffset.vy;
+    arg0->target.vz = arg1->attractionOffset.vz;
 }
 
 void func_800FDC80(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg1, vs_effects_EffectInstance* arg2,
@@ -389,24 +389,24 @@ void func_800FDC80(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg
         arg1->unk98.vz += arg2->unk1C[arg3->unkC8].unk38.t[2];
         break;
     }
-    arg0->unk98.vx = arg1->unk98.vx;
-    arg0->unk98.vy = arg1->unk98.vy;
-    arg0->unk98.vz = arg1->unk98.vz;
-    arg0->unk88.vx = arg1->unk98.vx
+    arg0->target.vx = arg1->unk98.vx;
+    arg0->target.vy = arg1->unk98.vy;
+    arg0->target.vz = arg1->unk98.vz;
+    arg0->position.vx = arg1->unk98.vx
                    + ((-arg1->attractionJitter.vx * vs_core_mathSineQ12(arg2->unk1C[arg3->unkC8].unkBE)) >> 12);
-    arg0->unk88.vz = arg1->unk98.vz
+    arg0->position.vz = arg1->unk98.vz
                    + ((-arg1->attractionJitter.vx * vs_core_mathCosineQ12(arg2->unk1C[arg3->unkC8].unkBE)) >> 12);
-    arg0->unk88.vy = arg1->unk98.vy;
+    arg0->position.vy = arg1->unk98.vy;
 }
 
 void func_800FDE78(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* scratch)
 {
-    arg0->endCamera.position.vx = arg0->unk88.vx << 12;
-    arg0->endCamera.position.vy = arg0->unk88.vy << 12;
-    arg0->endCamera.position.vz = arg0->unk88.vz << 12;
-    arg0->endCamera.lookAt.vx = arg0->unk98.vx << 12;
-    arg0->endCamera.lookAt.vy = arg0->unk98.vy << 12;
-    arg0->endCamera.lookAt.vz = arg0->unk98.vz << 12;
+    arg0->endCamera.position.vx = arg0->position.vx << 12;
+    arg0->endCamera.position.vy = arg0->position.vy << 12;
+    arg0->endCamera.position.vz = arg0->position.vz << 12;
+    arg0->endCamera.lookAt.vx = arg0->target.vx << 12;
+    arg0->endCamera.lookAt.vy = arg0->target.vy << 12;
+    arg0->endCamera.lookAt.vz = arg0->target.vz << 12;
 }
 
 int func_800FDEC4(func_800D4910_t* arg0, u_int arg1, int arg2)
@@ -427,8 +427,8 @@ int func_800FDEC4(func_800D4910_t* arg0, u_int arg1, int arg2)
         state->age = 0;
         vs_effects_captureEffectCamera(&state->startCamera);
         vs_effects_captureEffectCamera(&state->endCamera);
-        D_800F54D0 = 0;
-        D_800F55A0 = arg2 & 0xFF;
+        vs_effects_cameraMotionFrame = 0;
+        vs_effects_cameraMotionDuration = arg2 & 0xFF;
         switch (state->mode) {
         case 0:
         case 1:
@@ -464,21 +464,21 @@ int func_800FDEC4(func_800D4910_t* arg0, u_int arg1, int arg2)
         }
         switch (scratch->flags & 0x38) {
         case 0:
-            func_800FD9A4(state, &state->unk88);
+            func_800FD9A4(state, &state->position);
             scratch->unk170 = vs_core_mathSineQ12(scratch->unkE8.vx);
             if (scratch->unk170 > 0)
                 scratch->unk170 = -scratch->unk170;
             scratch->unk178 = vs_core_mathCosineQ12(scratch->unkE8.vx);
             scratch->unk174 = vs_core_mathSineQ12(scratch->unkE8.vy);
-            scratch->unk17C = vs_core_mathCosineQ12(scratch->unkE8.vy);
+            scratch->cosAngle1 = vs_core_mathCosineQ12(scratch->unkE8.vy);
             scratch->unk2C.vx =
-                (((scratch->unkA8.vx * scratch->unk178) >> 12) * scratch->unk17C) >> 12;
+                (((scratch->unkA8.vx * scratch->unk178) >> 12) * scratch->cosAngle1) >> 12;
             scratch->unk2C.vy =
                 (((scratch->unkA8.vy * scratch->unk178) >> 12) * scratch->unk174) >> 12;
             scratch->unk2C.vz = (scratch->unkA8.vz * scratch->unk170) >> 12;
             break;
         case 0x20:
-            func_800FD9A4(state, &state->unk88);
+            func_800FD9A4(state, &state->position);
             scratch->unk170 = vs_core_mathSineQ12(scratch->unkE8.vx);
             scratch->unk178 = vs_core_mathCosineQ12(scratch->unkE8.vx);
             scratch->unk2C.vx = (scratch->unkA8.vx * scratch->unk178) >> 12;
@@ -486,8 +486,8 @@ int func_800FDEC4(func_800D4910_t* arg0, u_int arg1, int arg2)
             scratch->unk2C.vy = (scratch->unkA8.vy * scratch->unk170) >> 12;
             break;
         }
-        view = vs_gte_view_of(&state->unkA8, VS_GTE_NO_SCREEN);
-        vs_gte_transform_to(&state->unk88, &view, &scratch->unk2C);
+        view = vs_gte_view_of(&state->view, VS_GTE_NO_SCREEN);
+        vs_gte_transform_to(&state->position, &view, &scratch->unk2C);
         switch (state->mode) {
         case 0:
         case 1:

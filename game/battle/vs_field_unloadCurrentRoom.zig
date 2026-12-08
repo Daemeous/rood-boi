@@ -34,7 +34,7 @@ pub fn vs_field_unloadCurrentRoom() callconv(.c) void {
         c.vs_main_freeHeap(mpd);
     }
 
-    if (v.g.D_800F192C().*) |actor| {
+    if (v.g.vs_field_auxiliaryActor().*) |actor| {
         c.vs_battle_aiFreeActorAiState(@ptrCast(actor));
     }
     c.vs_field_removeRoomActors();

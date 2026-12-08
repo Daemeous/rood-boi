@@ -108,7 +108,7 @@ pub fn vs_field_finishRoomLoad(arg0: c_int) callconv(.c) void {
     c.pc_room_warp_room_spawned();
 
     c.vs_field_snapRoomActorsToSupport();
-    c.func_80093FEC(
+    c.vs_battle_queueActorStatusLabels(
         0,
         0,
         psx.get(v.g.vs_battle_characterState().*.?.stats).?.statuses & 0x21000,
@@ -116,10 +116,10 @@ pub fn vs_field_finishRoomLoad(arg0: c_int) callconv(.c) void {
     );
     c.vs_battle_removeActorStatuses(0x21000, @ptrCast(psx.get(v.g.vs_battle_characterState().*.?.stats)));
 
-    v.g.D_800F19C8().* = 0;
+    v.g.vs_field_roomGeometryDrawMode().* = 0;
     v.g._firstPersonViewEnabled().* = 0;
-    v.g.D_800F1A50()[0] = 1;
-    v.g.D_800F1868().* = 0;
+    v.g.vs_actors_ashleyMoveInput()[0] = 1;
+    v.g.vs_effects_effectBusyFlags().* = 0;
     _ = c.vs_actors_setOtherActorLogicEnabled(1);
     v.g.D_8005E1D4().* = 0;
     v.g.D_8005E244().* = 0;
@@ -180,17 +180,17 @@ pub fn vs_field_finishRoomLoad(arg0: c_int) callconv(.c) void {
     c.vs_render_configureFieldDisplay(0x140, 0xF0, v.g.vs_main_projectionDistance().*, 0, 0, 0);
 
     if ((tempS4 << 16) != 0) {
-        _ = c.func_8008EA90(1);
+        _ = c.vs_effects_initializeRoomWeather(1);
         c.vs_event_prepareCutsceneActors();
     } else {
         if (c.vs_event_evaluateRoomEventTriggers(1, 0, 0, 0) == 1) {
             _ = c.vs_event_requestEventStart();
-            _ = c.func_8008EA90(1);
+            _ = c.vs_effects_initializeRoomWeather(1);
             c.vs_event_prepareCutsceneActors();
         } else {
-            c.func_8007BF2C();
+            c.vs_field_showPrimaryRoomGeometry();
             c.vs_actors_enableAllActorModels();
-            _ = c.func_8008EA90(0);
+            _ = c.vs_effects_initializeRoomWeather(0);
             c.vs_field_restoreRoomEffectSoundVolume();
             c.func_8006F5CC();
             c.vs_battle_setHudHidden(0);

@@ -366,7 +366,7 @@ const char* draw_panel(const Frame& f, const ui::Theme& t, const Layout& L, cons
         text(f, fonts.label, 13, x0 + 4, ry + 3, t.ash, upper(CAT_NAMES[i]).c_str(), 0.18f);
         char b[48];
         int n = c.dest_count[i], s = c.dest_staged[i], cap = c.dest_cap[i];
-        if (i == 6) // misc after stacking (as D_80109A82, live) against 256 or 64
+        if (i == 6) // misc after stacking (as vs_menu_containerTransferredMiscCount, live) against 256 or 64
             n = c.misc_live, s = 0, cap = c.misc_cap;
         if (s > 0)
             std::snprintf(b, sizeof b, "%d + %d / %d", n, s, cap);

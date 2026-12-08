@@ -8,5 +8,5 @@ const v = @import("views_5BF94");
 pub fn setFontStyle(arg0: c_int) callconv(.c) void {
     v.g.vs_battle_fontBank().* = 0;
     v.g._fontBrightness().* = 384;
-    v.g.D_800F4CB8().* = psx.conv(u8, arg0);
+    v.g.vs_render_fontPaletteStyle().* = psx.conv(u8, arg0);
 }

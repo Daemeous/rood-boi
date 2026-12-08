@@ -15,8 +15,8 @@ pub fn vs_battle_isPointInTargetPrism(shape: ?*v.func_800C1564_t, position: [*c]
     work.origin[0] = s.unk8.vx;
     work.origin[1] = s.unk8.vy;
     work.origin[2] = s.unk8.vz;
-    work.local.vx = psx.conv(i16, @as(c_int, s.unk4.values[3]) << 4);
-    work.local.vy = psx.conv(i16, -%@as(c_int, s.unk2));
+    work.local.vx = psx.conv(i16, @as(c_int, s.scale.values[3]) << 4);
+    work.local.vy = psx.conv(i16, -%@as(c_int, s.angle));
     work.local.vz = 0;
     gte.rotationXYZ(&work.local, &matrix);
 
@@ -30,12 +30,12 @@ pub fn vs_battle_isPointInTargetPrism(shape: ?*v.func_800C1564_t, position: [*c]
     }
 
     gte.applyMatrixSV(&work.rotated, &matrix, &work.local);
-    if (@as(c_int, psx.conv(u16, -%@as(c_int, work.rotated.vy))) > (@as(c_int, s.unk4.values[1]) << 5)) {
+    if (@as(c_int, psx.conv(u16, -%@as(c_int, work.rotated.vy))) > (@as(c_int, s.scale.values[1]) << 5)) {
         return 0;
     }
 
-    const x: c_int = @as(c_int, s.unk4.values[0]) << 5;
-    const z: c_int = @as(c_int, s.unk4.values[2]) << 5;
+    const x: c_int = @as(c_int, s.scale.values[0]) << 5;
+    const z: c_int = @as(c_int, s.scale.values[2]) << 5;
     var offsetX: c_int = 0;
     var offsetZ: c_int = 0;
     if (angled != 0) {

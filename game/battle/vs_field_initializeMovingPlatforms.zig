@@ -27,16 +27,16 @@ pub fn vs_field_initializeMovingPlatforms() callconv(.c) void {
             i +%= 1;
             s2 = psx.at(s2, 1);
         }) {
-            const temp_v0: [*c]c_int = c.vs_field_findRoomGeometryGroup(@as(c_int, psx.getBits(s2, "unk0_0")));
+            const temp_v0: [*c]c_int = c.vs_field_findRoomGeometryGroup(@as(c_int, psx.getBits(s2, "sceneObjectId")));
             if (temp_v0 != null) {
-                if (psx.getBits(s2, "unk0_9") != 0) {
+                if (psx.getBits(s2, "isHidden") != 0) {
                     temp_v0[0] |= 0x100;
                 }
 
                 // ONE is 4096.
-                temp_v0[1] = @divTrunc(s2.unkA8, 4096);
-                temp_v0[2] = -%@divTrunc(s2.unkAC, 4096);
-                temp_v0[3] = @divTrunc(s2.unkB0, 4096);
+                temp_v0[1] = @divTrunc(s2.positionX, 4096);
+                temp_v0[2] = -%@divTrunc(s2.positionY, 4096);
+                temp_v0[3] = @divTrunc(s2.positionZ, 4096);
             }
         }
     }

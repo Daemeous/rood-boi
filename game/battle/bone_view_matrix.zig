@@ -29,11 +29,11 @@ pub fn boneViewMatrix(actorId: c_int, bone: c_int, _: ?*v.MATRIX) callconv(.c) ?
             const transforms: *align(1) const WeaponBoneTransforms = @ptrCast(weapon);
             scratch.matrix = psx.at(&transforms.boneWorldMatrices, bone -% 63).*;
         } else if (bone == 255) {
-            // Root offset: three u16 fields at +0x84C.. halved, scaled by unk183C / 4096.
+            // Root offset: three u16 fields at +0x84C.. halved, scaled by scale / 4096.
             scratch.offset.vx = psx.conv(i16, @as(c_int, @as(i16, @bitCast(a.blendPose.turns[41].vx))) >> 1);
             scratch.offset.vy = psx.conv(i16, @as(c_int, @as(i16, @bitCast(a.blendPose.turns[41].vy))) >> 1);
             scratch.offset.vz = psx.conv(i16, @as(c_int, @as(i16, @bitCast(a.blendPose.turns[41].vz))) >> 1);
-            const scale: c_int = a.unk183C;
+            const scale: c_int = a.scale;
             scratch.offset.vx = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vx) *% scale, 4096));
             scratch.offset.vy = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vy) *% scale, 4096));
             scratch.offset.vz = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vz) *% scale, 4096));

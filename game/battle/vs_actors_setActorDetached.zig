@@ -19,7 +19,7 @@ pub fn vs_actors_setActorDetached(arg0: c_int, arg1: c_int) callconv(.c) void {
             const temp_s0 = c._insertActor(@ptrCast(temp_a0));
             c.vs_actors_setActorAnimationLocked(arg0, 0);
             if (temp_s0 != 0) {
-                c.func_800E5998();
+                c.vs_battle_aiResolveAiLinkedActors();
                 _ = c.vs_battle_aiRebuildActorActionPlans(null);
             }
         }

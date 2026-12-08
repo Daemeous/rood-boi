@@ -11,7 +11,7 @@ pub fn vs_battle_resetFloatingLabels() callconv(.c) void {
     v.g.vs_battle_actorMarkersHidden().* = 0;
     v.g.vs_battle_abilityTimingCueFrames().* = 0;
     v.g.vs_battle_floatingLabelCount().* = 0;
-    v.g.D_800F2278().* = 0;
-    v.g.D_800F227A().* = 0;
+    v.g.vs_battle_statusLabelStepTimer().* = 0;
+    v.g.vs_battle_ashleyStatusLabelsSuppressed().* = 0;
     c.vs_main_bzero(v.g.vs_battle_floatingLabels().*, queue_size);
 }

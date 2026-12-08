@@ -28,7 +28,7 @@ pub fn vs_field_checkActorTrapAndFallTriggers(arg0: c_int, arg1: ?*v.vs_actors_A
                 temp_s3 != @as(c_int, temp_s0.unk2C.u8[3]) or
                 (temp_v0 & 0x70000) != 0)
             {
-                if (v.g.D_800F196C().* != 3) {
+                if (v.g.vs_battle_execMode().* != 3) {
                     if (psx.getBits(temp_s4.?, "unk0_16") != 0) {
                         if ((temp_v0 & 0x1670_4000) == 0) {
                             const temp_v0_2: ?*v._mpdRoomSection9 = @ptrCast(c.vs_field_findRoomTriggerAtTile(

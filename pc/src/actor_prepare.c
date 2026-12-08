@@ -69,6 +69,11 @@ void func_8008C458(int, int, void*, void*);
 int vs_gte_rsqrt(int);
 
 extern int pc_hw_active;
+int pc_photo_view_far_scale(void)
+{
+    return vs_view.camera.farClip;
+}
+
 void pc_photo_actor_view(int eye[3], int angles[3])
 {
     eye[0] = vs_view.camera.position.vx / ONE;
@@ -336,6 +341,26 @@ int pc_weapon_texture_column(const void* weapon)
         if (vs_battle_wepModels[slot] && (const void*)vs_battle_wepModels[slot] == weapon)
             return (slot & 1) * 64;
     return 0;
+}
+
+static void actor_body_tint(const vs_actors_RecordAppearance* appearance, const vs_actors_ModelDrawState* draw,
+    int floor_lit, SVECTOR* offset, CVECTOR* tint)
+{
+    if (appearance->poseFlags & 0x100)
+        return;
+    if (!floor_lit) {
+        tint->r = tint->g = tint->b = 0x80;
+        return;
+    }
+    unsigned position = ((unsigned)appearance->instance.position.vz << 16)
+        | (unsigned)appearance->instance.position.vx;
+    func_8008C458((int)position, draw->currentTileLayer, tint, offset);
+}
+
+static u_char actor_tint_channel(u_char tint, signed char fade)
+{
+    int value = tint + fade * 4;
+    return value < 0 ? 0 : value > 255 ? 255 : (u_char)value;
 }
 
 void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
@@ -644,65 +669,53 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
         scratch->tpage = vs_render_legacyActorTextureSlots[sourceAppearance->textureSlot].tpage;
     }
 
+    blend = 0;
+    if (D_800E8FC0 != 0 || sourceAppearance->instance.palettePulse.unk0 != 0) {
+        blend = 1;
+    }
+    if ((unsigned)(sourceDraw->actionAnimationState - 4) < 5
+        && sourceDraw->actionAnimationState != 6) {
+        blend = 1;
+    }
+    if (sourceDraw->actionAnimationState == 15) {
+        blend = 1;
+    }
     if (vs_render_projectModelVertices(actor, actor->bones, -vs_main_nearClip << 2, scratch->model) == 0) {
         draw->isPreviewModel = 1;
+        if (capture_photo) {
+            unsigned texture = (unsigned)scratch->tpage | ((unsigned)scratch->palette << 16);
+            if (draw->uvLayout) {
+                pc_photo_actor_rejected(blend ? PHOTO_ACTOR_COLORED_OVERRIDES : PHOTO_ACTOR_COLORED,
+                    actor, scratch->model, &draw->baseColor, texture);
+            } else if (arg2 == 1) {
+                pc_photo_actor_rejected(PHOTO_ACTOR_FLAT, actor, scratch->model, &appearance->companionColor, texture);
+            } else {
+                CVECTOR color = sourceDraw->baseColor;
+                if (sourceDraw->actionAnimationState < 4) {
+                    CVECTOR tint = draw->tint;
+                    actor_body_tint(appearance, draw, actor->unk648_16, &scratch->offset, &tint);
+                    color.r = actor_tint_channel(tint.r, sourceAppearance->fadeRed);
+                    color.g = actor_tint_channel(tint.g, sourceAppearance->fadeGreen);
+                    color.b = actor_tint_channel(tint.b, sourceAppearance->fadeBlue);
+                }
+                pc_photo_actor_rejected(blend ? PHOTO_ACTOR_FLAT_OVERRIDES : PHOTO_ACTOR_FLAT,
+                    actor, scratch->model, &color, texture);
+            }
+        }
     } else {
-        blend = 0;
         draw->isPreviewModel = 0;
-        if (D_800E8FC0 != 0 || sourceAppearance->instance.palettePulse.unk0 != 0) {
-            blend = 1;
-        }
-        if ((unsigned)(sourceDraw->actionAnimationState - 4) < 5
-            && sourceDraw->actionAnimationState != 6) {
-            blend = 1;
-        }
-        if (sourceDraw->actionAnimationState == 15) {
-            blend = 1;
-        }
         if (!draw->uvLayout) {
             if (arg2 == 1) {
                 vs_render_drawModelFlatPolygons(&D_800F2458, actor, &appearance->companionColor, scratch->model);
             } else {
-                if (!(appearance->poseFlags & 0x100)) {
-                    if (actor->unk648_16) {
-                        value = appearance->instance.position.vz;
-                        value <<= 16;
-                        func_8008C458(value | appearance->instance.position.vx, draw->currentTileLayer,
-                            &draw->tint, &scratch->offset);
-                    } else {
-                        draw->tint.r = 0x80;
-                        draw->tint.g = 0x80;
-                        draw->tint.b = 0x80;
-                    }
-                }
+                actor_body_tint(appearance, draw, actor->unk648_16, &scratch->offset, &draw->tint);
                 if (sourceDraw->actionAnimationState < 4) {
-                    ((u_char*)&sourceAppearance->shadowBlend)[0] = value = draw->tint.r;
-                    value += (signed char)sourceAppearance->fadeRed * 4;
-                    if (value < 0) {
-                        value = 0;
-                    }
-                    if (value >= 256) {
-                        value = 255;
-                    }
-                    sourceDraw->baseColor.r = value;
-                    ((u_char*)&sourceAppearance->shadowBlend)[1] = value = draw->tint.g;
-                    value += (signed char)sourceAppearance->fadeGreen * 4;
-                    if (value < 0) {
-                        value = 0;
-                    }
-                    if (value >= 256) {
-                        value = 255;
-                    }
-                    sourceDraw->baseColor.g = value;
-                    ((u_char*)&sourceAppearance->shadowBlend)[2] = value = draw->tint.b;
-                    value += (signed char)sourceAppearance->fadeBlue * 4;
-                    if (value < 0) {
-                        value = 0;
-                    }
-                    if (value >= 256) {
-                        value = 255;
-                    }
-                    sourceDraw->baseColor.b = value;
+                    ((u_char*)&sourceAppearance->shadowBlend)[0] = draw->tint.r;
+                    ((u_char*)&sourceAppearance->shadowBlend)[1] = draw->tint.g;
+                    ((u_char*)&sourceAppearance->shadowBlend)[2] = draw->tint.b;
+                    sourceDraw->baseColor.r = actor_tint_channel(draw->tint.r, sourceAppearance->fadeRed);
+                    sourceDraw->baseColor.g = actor_tint_channel(draw->tint.g, sourceAppearance->fadeGreen);
+                    sourceDraw->baseColor.b = actor_tint_channel(draw->tint.b, sourceAppearance->fadeBlue);
                 }
                 if (blend) {
                     func_800B516C(

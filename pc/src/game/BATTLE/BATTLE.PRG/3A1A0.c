@@ -37,7 +37,7 @@ typedef struct {
     short unk6;
 } func_800A6660_t;
 
-void func_800A29A0(D_800F4538_t*);
+void vs_actors_updateActorTeleportTransition(D_800F4538_t*);
 void vs_actors_saveActorGroundedTransform(D_800F4538_t*);
 void vs_battle_aiReleaseAiDestinationTile();
 u_int vs_actors_translateActorToTileAtRate(u_char, void*, int);
@@ -68,15 +68,15 @@ extern SVECTOR vs_field_collisionProbePosition;
 extern char D_800F4B18;
 extern u_char D_800E9278[];
 
-void func_800A29A0(D_800F4538_t* arg0);
+void vs_actors_updateActorTeleportTransition(D_800F4538_t* arg0);
 
-void func_800A2C48(D_800F4538_t* arg0);
+void vs_actors_cancelActorTeleportTransition(D_800F4538_t* arg0);
 
 void vs_actors_stepActorTransitionDisplacement(D_800F4538_t*);
 void vs_actors_turnActorToAtRate(int, short, int);
 void vs_actors_translateActorToOverTime(int, SVECTOR*, int);
 
-void func_800A2CD4(D_800F4538_t* arg0);
+void vs_actors_updateActorTravelTransition(D_800F4538_t* arg0);
 
 void vs_actors_stepActorTransitionDisplacement(D_800F4538_t* arg0);
 
@@ -110,12 +110,12 @@ int vs_field_findTopGimmickAtTile(int, int, int);
 int vs_field_findInteractableGimmickAhead(int actorId);
 
 int vs_field_roomCeilingHeight(int arg0, int arg1);
-D_800F4538_t* func_800A3C00(D_800F45E0_t* arg0, u_int arg1);
+D_800F4538_t* vs_field_findActorAboveGimmick(D_800F45E0_t* arg0, u_int arg1);
 int vs_field_canPlaceGimmickAtPoint(int x, int z, int minimumHeight);
 
 int vs_field_roomCeilingHeight(int arg0, int arg1);
 
-D_800F4538_t* func_800A3C00(D_800F45E0_t* arg0, u_int arg1);
+D_800F4538_t* vs_field_findActorAboveGimmick(D_800F45E0_t* arg0, u_int arg1);
 
 D_800F4538_t* vs_field_findActorOccupyingTile(int arg0, int arg1, int arg2, int arg3);
 
@@ -171,7 +171,7 @@ void vs_actors_updateRoomActorMovement(void);
 void vs_actors_applyActorGroundOffset(D_800F4538_t*); /* extern */
 void vs_actors_applyActorFlightMovement(D_800F4538_t*); /* extern */
 void vs_actors_applyActorMovementVector(D_800F4538_t*); /* extern */
-void func_800A2CD4(D_800F4538_t*); /* extern */
+void vs_actors_updateActorTravelTransition(D_800F4538_t*); /* extern */
 int vs_field_isPointOnMovingPlatform(int, SVECTOR*); /* extern */
 void vs_actors_clearActorMovementRequest(D_800F4538_t*); /* extern */
 int vs_actors_moveActorWithCollision(int, int, int, SVECTOR*); /* extern */
@@ -198,7 +198,7 @@ int vs_field_canActorHangFromLedge(D_800F4538_t*, SVECTOR*, SVECTOR*);
 int vs_field_hasActorLedgeSideSupport(D_800F4538_t*);
 int vs_actors_updateActorLocomotionAnimation(D_800F4538_t*, int, int);
 int vs_field_resolveActorTerrainMotion(D_800F4538_t*, SVECTOR*, int*, int);
-int func_800A9530(D_800F4538_t*, SVECTOR*);
+int vs_field_calcActorLedgeOffset(D_800F4538_t*, SVECTOR*);
 void vs_actors_setActorMotion(int, SVECTOR*, int);
 void vs_actors_setActorTranslation(int, SVECTOR*, int);
 void vs_audio_playActorModelSound(vs_actors_ModelInstance*, int);

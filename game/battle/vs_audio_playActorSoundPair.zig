@@ -10,7 +10,7 @@ pub fn vs_audio_playActorSoundPair(arg0: ?*v.D_800F4538_t, arg1: c_int, arg2: c_
     const temp: *v.D_800F4538_t = psx.at(v.g.vs_actors_actorRecords(), @as(c_uint, arg0.?.unk0.slot)).*.?;
     var sp10: [2]c_int = undefined;
 
-    if (temp.unk17E4.unk0 == 2) {
+    if (temp.actorSoundOverride.unk0 == 2) {
         sp10[0] = 0x80;
         sp10[1] = 0;
     } else {
@@ -30,14 +30,14 @@ pub fn vs_audio_playActorSoundPair(arg0: ?*v.D_800F4538_t, arg1: c_int, arg2: c_
         );
         sp10[0] = temp_v0 >> 16;
 
-        if (temp.unk17E4.unk1 != 0) {
-            sp10[0] = @as(c_int, temp.unk17E4.unk1);
+        if (temp.actorSoundOverride.unk1 != 0) {
+            sp10[0] = @as(c_int, temp.actorSoundOverride.unk1);
         }
 
         sp10[1] = temp_v0 & 0xFFFF;
 
-        if (temp.unk17E4.unk2 != 0) {
-            sp10[1] = @as(c_int, temp.unk17E4.unk2);
+        if (temp.actorSoundOverride.unk2 != 0) {
+            sp10[1] = @as(c_int, temp.actorSoundOverride.unk2);
         }
     }
 

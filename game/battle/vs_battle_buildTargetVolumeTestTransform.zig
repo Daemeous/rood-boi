@@ -15,11 +15,11 @@ pub fn vs_battle_buildTargetVolumeTestTransform(arg0: ?*v.func_800C1564_t, arg1:
     while (i < 3) : (i +%= 1) {
         const k: usize = @intCast(i);
         dst.unk10[k] = psx.at(&src.unk8.vx, i).*;
-        dst.unk18[k] = psx.conv(i16, @divTrunc(@as(c_int, 0x8000), @as(c_int, src.unk4.values[k])));
+        dst.unk18[k] = psx.conv(i16, @divTrunc(@as(c_int, 0x8000), @as(c_int, src.scale.values[k])));
     }
 
-    dst.unk0.vx = psx.conv(i16, @as(c_int, src.unk4.values[3]) *% 0x10);
-    dst.unk0.vy = psx.conv(i16, -%@as(c_int, src.unk2));
+    dst.unk0.vx = psx.conv(i16, @as(c_int, src.scale.values[3]) *% 0x10);
+    dst.unk0.vy = psx.conv(i16, -%@as(c_int, src.angle));
     dst.unk0.vz = 0;
 
     const mat: [*c]c.MATRIX = if (arg2) |m| psx.cptr(c.MATRIX, m) else null;

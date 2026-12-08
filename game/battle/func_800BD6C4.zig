@@ -83,25 +83,25 @@ pub fn func_800BD6C4(script: [*c]u8, _: c_short) callconv(.c) c_int {
             return 0;
         },
         237 => {
-            if (v.g.vs_event_camera().*.?.unk25C.durationFrames > 0) {
+            if (v.g.vs_event_camera().*.?.screenEffectTween.durationFrames > 0) {
                 return 1;
             }
-            v.g.vs_event_camera().*.?.unk25C.durationFrames = @as(i16, script[4]);
-            if (v.g.vs_event_camera().*.?.unk25C.durationFrames == 0) {
+            v.g.vs_event_camera().*.?.screenEffectTween.durationFrames = @as(i16, script[4]);
+            if (v.g.vs_event_camera().*.?.screenEffectTween.durationFrames == 0) {
                 const effectValue: i16 = psx.conv(i16, @as(c_int, script[1]) << 6);
                 const st = v.g.vs_event_camera().*.?;
-                st.unk25C.currentValue0 = effectValue;
-                st.unk25C.currentValue1 = @as(i16, psx.conv(i8, script[2]));
+                st.screenEffectTween.currentValue0 = effectValue;
+                st.screenEffectTween.currentValue1 = @as(i16, psx.conv(i8, script[2]));
                 // ROOD_PC: the screen-effect warp hook (func_800F9BC0 on the PS1).
-                c.pc_screff2_set_warp(@as(c_int, effectValue), @as(c_int, st.unk25C.currentValue1));
+                c.pc_screff2_set_warp(@as(c_int, effectValue), @as(c_int, st.screenEffectTween.currentValue1));
             } else {
                 const st = v.g.vs_event_camera().*.?;
-                st.unk25C.elapsedFrames = 0;
-                st.unk25C.startValue0 = st.unk25C.currentValue0;
-                st.unk25C.deltaValue0 = psx.conv(i16, (@as(c_int, script[1]) << 6) -% @as(c_int, st.unk25C.startValue0));
-                st.unk25C.startValue1 = st.unk25C.currentValue1;
-                st.unk25C.deltaValue1 = psx.conv(i16, @as(c_int, psx.conv(i8, script[2])) -% @as(c_int, st.unk25C.startValue1));
-                st.unk25C.easingMode = script[3];
+                st.screenEffectTween.elapsedFrames = 0;
+                st.screenEffectTween.startValue0 = st.screenEffectTween.currentValue0;
+                st.screenEffectTween.deltaValue0 = psx.conv(i16, (@as(c_int, script[1]) << 6) -% @as(c_int, st.screenEffectTween.startValue0));
+                st.screenEffectTween.startValue1 = st.screenEffectTween.currentValue1;
+                st.screenEffectTween.deltaValue1 = psx.conv(i16, @as(c_int, psx.conv(i8, script[2])) -% @as(c_int, st.screenEffectTween.startValue1));
+                st.screenEffectTween.easingMode = script[3];
             }
             return 0;
         },

@@ -192,7 +192,7 @@ game's state every present and never written (`scene_submit.inc`
 `pc_battle_action`, `pc_battle_camera_focus`; `dev_state.c`;
 `post_profile.cpp` `subject_depth`):
 
-- **Battle actions.** BATTLE's action state (`D_800F196C` 2) runs one action
+- **Battle actions.** BATTLE's action state (`vs_battle_execMode` 2) runs one action
   at a time, any actor's. From the wind-up on (`_cameraMode` 4:
   `_handleCombatCameraZoom`) the camera steps toward `vs_battle_actionCameraMidpoint`'s
   point, halfway between the performer (the action record's
@@ -252,7 +252,7 @@ action) without touching the focus code; no Lua API exposes it yet. RPC
 `actor` (its slot, -1 a point; the performer for `actor_target`), `depth`
 (its view depth, GTE SZ), `near` / `far` (the in-focus range's edges, equal
 for a single plane), `targets` (the slots in the range), `fallback`, `pulling` (easing to a new subject), `state` / `mode` (the
-game's `D_800F196C` / `_cameraMode`), `performer`, `action_target`}; `focus` and `focus_far`
+game's `vs_battle_execMode` / `_cameraMode`), `performer`, `action_target`}; `focus` and `focus_far`
 are the focal range used (equal for a single plane). Details > Post-processing shows it under the lens
 readout. Tests: `dof_subject_smoke`, `dof_range_smoke`.
 

@@ -11,7 +11,7 @@ extern fn pc_frame_read(rect: *v.RECT, pixels: *anyopaque) c_int;
 const DialogueBegin = *const fn (c_int, c_int, c_int) callconv(.c) void;
 const DialogueEnd = *const fn (c_int) callconv(.c) void;
 const OpacityOn = *const fn () callconv(.c) c_int;
-const OpacityPackets = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(.c) void;
+const GlyphFadeRange = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(.c) void;
 const ItemCount = *const fn () callconv(.c) c_int;
 const ItemOpacity = *const fn (c_int, c_int, c_int) callconv(.c) void;
 const TextOpacity = *const fn (c_int, c_int, c_int, c_int, c_int) callconv(.c) void;
@@ -23,15 +23,15 @@ const TextOpacity = *const fn (c_int, c_int, c_int, c_int, c_int) callconv(.c) v
 /// views _pcFadeOt, _pcFadeStart, _pcFadeColor, _pcFadeBrightness) and sets
 /// the box's colour and brightness.
 fn fadeBegin(box: *v.vs_battle_textBox, box_id: c_int) bool {
-    const on = psx.weak(OpacityOn, "pc_hw_opacity_on") orelse return false;
+    const on = psx.weak(OpacityOn, "pc_frame_glyph_fade_enabled") orelse return false;
     if (on() == 0) return false;
     const table: [*c]u32 = @ptrCast(v.g.vs_menu_activeTextBoxOrderingTable().*);
     const slot = box_id *% 4;
     v.g._pcFadeOt().* = @ptrCast(table + @as(usize, @bitCast(@as(isize, slot))));
     v.g._pcFadeStart().* = psx.get(v.g.vs_scratch().unk0);
-    v.g._pcFadeColor().* = v.g.D_800F4CB8().*;
+    v.g._pcFadeColor().* = v.g.vs_render_fontPaletteStyle().*;
     v.g._pcFadeBrightness().* = v.g._fontBrightness().*;
-    v.g.D_800F4CB8().* = psx.conv(u8, (1 -% (@as(c_int, @as(*const u8, @ptrCast(box)).*) & 1)) *% 4);
+    v.g.vs_render_fontPaletteStyle().* = psx.conv(u8, (1 -% (@as(c_int, @as(*const u8, @ptrCast(box)).*) & 1)) *% 4);
     v.g._fontBrightness().* = box.brightness;
     return true;
 }
@@ -45,7 +45,7 @@ fn fadeGlyph(character: c_uint, x: c_int, y: c_int) void {
 /// orig: _pcFadeEnd (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// The glyphs drawn since fadeBegin at `alpha` (16.16); the colour and brightness restored.
 fn fadeEnd(alpha: c_int, first_item: c_int, box_id: c_int, opening: bool) void {
-    if (psx.weak(OpacityPackets, "pc_hw_opacity_packets")) |packets| {
+    if (psx.weak(GlyphFadeRange, "pc_frame_glyph_fade_range")) |packets| {
         packets(v.g._pcFadeStart().*, psx.get(v.g.vs_scratch().unk0), alpha);
     }
     // The glyphs are draw items: faded as the packets are.
@@ -56,7 +56,7 @@ fn fadeEnd(alpha: c_int, first_item: c_int, box_id: c_int, opening: bool) void {
             record(first_item, end, box_id, alpha, @intFromBool(opening));
         }
     }
-    v.g.D_800F4CB8().* = psx.conv(u8, v.g._pcFadeColor().*);
+    v.g.vs_render_fontPaletteStyle().* = psx.conv(u8, v.g._pcFadeColor().*);
     v.g._fontBrightness().* = v.g._pcFadeBrightness().*;
 }
 
@@ -84,7 +84,7 @@ pub fn renderTextImmediate(arg0: ?*v.vs_battle_textBox, arg1_in: c_int) callconv
     if (x < 0 or y < 0 or x +% width >= 320 or y +% height >= 224) return;
 
     const first_item: c_int = if (psx.weak(ItemCount, "pc_frame_count")) |count| count() else 0;
-    const box_id: c_int = v.g.D_800F4E80().*;
+    const box_id: c_int = v.g.vs_render_activeTextBoxIndex().*;
     const buf: ?[*]u16 = if (fadeBegin(box, box_id)) null else @ptrCast(@alignCast(c.vs_main_allocHeapR(@bitCast(width *% height *% 2))));
 
     if (buf == null) if (psx.weak(DialogueBegin, "pc_dialogue_text_begin")) |begin| begin(box_id, 0, 0);

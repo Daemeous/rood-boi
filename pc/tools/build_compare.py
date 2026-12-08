@@ -926,7 +926,7 @@ def hud_tour(name):
 
 
 def scene_emote_arrow(g, cp):
-    """The off-screen emote arrow (func_80095C18's kind 4, whose edge arrow is func_8009651C's shadow quad): at the opening
+    """The off-screen emote arrow (vs_battle_drawActorMarker's kind 4, whose edge arrow is vs_battle_drawDirectionalGroundMarker's shadow quad): at the opening
     (first_bubble) an actor shows the arrow emote and is moved through a grid of places around and beyond the view
     (classic_parity.py's OFFSETS), its position written each vsync; also every balloon emote once (the text-box icons)."""
     import struct
@@ -1040,8 +1040,8 @@ def platforms(rooms=((9, 5), (15, 7), (24, 2), (25, 2), (32, 0))):
 
 
 def weather(zone, room):
-    """A room with weather, left to run: zone 40 (Snowfly Forest) has the motes (146C.c func_80090434), zone 48 the rain
-    (func_8008F440); no room has the snow or the falling particles (a scan of all 419 rooms), whose code is gone."""
+    """A room with weather, left to run: zone 40 (Snowfly Forest) has the motes (146C.c vs_effects_drawScreenWeatherParticles), zone 48 the rain
+    (vs_effects_drawRainParticles); no room has the snow or the falling particles (a scan of all 419 rooms), whose code is gone."""
     def scene(g, cp):
         g.call("room_goto", hold=True, zone=zone, room=room, enemies=False, scripts=False)
         for _ in range(80):
@@ -1187,7 +1187,7 @@ def story_scene(scene_id, warp=False, scaled=0):
                     break
             return
         if warp:
-            state = "D_800F4ED8"  # (the screen effect's state: words 4 and 5 the border's, 2 and 3 the warp's base scale and growth)
+            state = "vs_effects_screenOverlayState"  # (the screen effect's state: words 4 and 5 the border's, 2 and 3 the warp's base scale and growth)
             for _ in range(frames // 10 + 12):
                 g.run(10)
                 if g.value(state + "[4]") or g.value(state + "[5]"):

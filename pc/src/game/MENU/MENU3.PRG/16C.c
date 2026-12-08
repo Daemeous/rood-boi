@@ -113,7 +113,7 @@ static int _getSelectedItemRow(void)
  */
 static void _processEquipSubMenu(int hasSfx)
 {
-    static char D_80109620 = 0;
+    static char vs_menu_inventoryEquipmentChoicesCursorAnimation = 0;
 
     int temp_s0;
     int temp_s4;
@@ -306,7 +306,7 @@ static void _processEquipSubMenu(int hasSfx)
             i -= 0xE;
         }
 
-        D_80109620 = vs_mainMenu_renderCursor(D_80109620, i);
+        vs_menu_inventoryEquipmentChoicesCursorAnimation = vs_mainMenu_renderCursor(vs_menu_inventoryEquipmentChoicesCursorAnimation, i);
         break;
     }
 }
@@ -1248,7 +1248,7 @@ int vs_menu3_exec(u_char* state)
         quitToBattle
     };
 
-    static char D_80109649 = 0;
+    static char vs_menu_inventoryRestoreItemCursor = 0;
     static char vs_menu_inventoryCloseDelay;
 
     int category;
@@ -1281,9 +1281,9 @@ int vs_menu3_exec(u_char* state)
         vs_battle_hudSlideOffset = 0x200000;
 
         _renderAshley(1);
-        _itemNavigation(D_80109649 + 1);
+        _itemNavigation(vs_menu_inventoryRestoreItemCursor + 1);
 
-        D_80109649 = 0;
+        vs_menu_inventoryRestoreItemCursor = 0;
         *state = loadItemNamesWait;
         // Fallthrough
 
@@ -1484,7 +1484,7 @@ int vs_menu3_exec(u_char* state)
         break;
 
     case 13:
-        D_80109649 = 1;
+        vs_menu_inventoryRestoreItemCursor = 1;
         *state = none;
 
         break;
@@ -1545,7 +1545,7 @@ int vs_menu3_exec(u_char* state)
         int pcSlideFirst = pc_frame_count(); /* the strip slides in from the screen's left edge while `row` is not 0 */
         /* PC_CLASSIC (classic_hook.h): the STATUS strip, from its slide and its state. */
         pc_classic_items_status_button pcStatus = { row, _statusCommandState };
-        PC_CLASSIC_EDGE(PC_CLASSIC_SITE_ITEMS_STATUS_BUTTON, &pcStatus, 0, 0, PC_MENU_EDGE_LEFT, {
+        PC_CLASSIC_LAYER(PC_CLASSIC_SITE_ITEMS_STATUS_BUTTON, &pcStatus, 0, 0, PC_LAYER_MENU_LEFT, {
 #endif
         vs_mainmenu_renderButtonBackground(16 - row, 38, 88, 10);
         vs_mainmenu_renderButton(buttonIdSquare, 8 - row, 36, NULL);

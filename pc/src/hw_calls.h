@@ -40,7 +40,7 @@ void pc_hw_supersample(pc_view_sampling sampling);
 int pc_hw_view_camera(float r[3][3], float t[3], float* h, float* ofx, float* ofy);
 int pc_hw_replay_camera(float r[3][3], float t[3]);
 int pc_hw_replay_projection(float* h, float* ofx, float* ofy);
-int pc_hw_photo_prepare(void);
+int pc_hw_photo_prepare(int require_scene);
 void pc_hw_photo_drop(void);
 int pc_hw_photo_mark(void);
 int pc_hw_photo_restore(void);

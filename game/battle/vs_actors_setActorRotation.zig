@@ -29,7 +29,7 @@ pub fn vs_actors_setActorRotation(slot: c_int, speed: ?*v.SVECTOR, timer: c_int)
         const mz: c_int = if (az >= 0) az else -%az;
         if (m < mz) m = mz;
 
-        m *%= @as(c_int, a.unk5C0);
+        m *%= @as(c_int, a.turnRate);
         a.unk0.turnFrames = psx.conv(u16, @divTrunc(m, 4096));
         if ((m & 0xFFF) != 0) {
             a.unk0.turnFrames = psx.conv(u16, @divTrunc(m, 4096) +% 1);

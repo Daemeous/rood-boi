@@ -58,7 +58,7 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
     var sfx0: c_int = undefined;
     var sfx1: c_int = undefined;
     switch (op) {
-        14 => c.func_8006C480(id, s[1]),
+        14 => c.vs_effects_makeWeaponTrailRequest(id, s[1]),
         15 => c.func_8006C4A4(id, s[1]),
         29 => {
             psx.setBits(actor, "unk5AC_21", 1);
@@ -141,11 +141,11 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
             arg.* = s[1];
             const target = psx.at(v.g.vs_actors_actorRecords(), id).*.?;
             sfx1 = s[2];
-            if (target.unk17E4.unk0 == 2) {
+            if (target.actorSoundOverride.unk0 == 2) {
                 sfx0 = 0x80;
             } else {
                 sfx0 = targetPan(id, target) >> 16;
-                if (target.unk17E4.unk1 != 0) sfx0 = target.unk17E4.unk1;
+                if (target.actorSoundOverride.unk1 != 0) sfx0 = target.actorSoundOverride.unk1;
             }
             if (sfx1 != 0) {
                 c.vs_main_playSfx(if (op == 5) 0x7E else 0xFF000, arg.*, sfx0, sfx1);
@@ -154,15 +154,15 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
         7 => {
             arg.* = s[1];
             const target = psx.at(v.g.vs_actors_actorRecords(), id).*.?;
-            if (target.unk17E4.unk0 == 2) {
+            if (target.actorSoundOverride.unk0 == 2) {
                 sfx0 = 0x80;
                 sfx1 = 0;
             } else {
                 const value = targetPan(id, target);
                 sfx0 = value >> 16;
-                if (target.unk17E4.unk1 != 0) sfx0 = target.unk17E4.unk1;
+                if (target.actorSoundOverride.unk1 != 0) sfx0 = target.actorSoundOverride.unk1;
                 sfx1 = value & 0xFFFF;
-                if (target.unk17E4.unk2 != 0) sfx1 = target.unk17E4.unk2;
+                if (target.actorSoundOverride.unk2 != 0) sfx1 = target.actorSoundOverride.unk2;
             }
             if (sfx1 != 0) {
                 c.vs_main_playSfx(0xFF000, arg.*, sfx0, sfx1);
@@ -180,7 +180,7 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
             if (word5AC(actor) & 0x10000 == 0) _ = c.vs_effects_startEffectTrack(s[1]);
         },
         13 => {
-            if (v.g.D_800F1868().* == 1 and word5AC(actor) & 0x40000 == 0) {
+            if (v.g.vs_effects_effectBusyFlags().* == 1 and word5AC(actor) & 0x40000 == 0) {
                 c.vs_actors_initializeActorAnimationPose(actor, state);
                 psx.setBits(actor, "unk5AC_16", 1);
                 return .reload;
@@ -188,7 +188,7 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
             psx.setBits(actor, "unk5AC_18", 0);
         },
         2 => {
-            if (c.func_8006C84C(id) == 0) {
+            if (c.vs_effects_queueActionImpactEffects(id) == 0) {
                 sfx0 = 1;
                 _ = c.vs_actors_playActorAnimation(id, sfx0, 0, arg.*);
                 return .reload;
@@ -293,8 +293,8 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
             psx.setBits(&actor.unk0, "unkA_3", 0);
             psx.setBits(&actor.unk0, "unk9_6", 0);
         },
-        61 => psx.setBits(actor, "unk5B0_3", 0),
-        62 => psx.setBits(actor, "unk5B0_3", 1),
+        61 => psx.setBits(actor, "fastAnimation", 0),
+        62 => psx.setBits(actor, "fastAnimation", 1),
         60 => {
             arg.* = s[1];
             const point: [*]const u16 = @as([*]const u16, @ptrCast(&v.g.D_800E9A28()[0])) + @as(usize, @intCast(arg.*)) * 4;
@@ -312,11 +312,11 @@ fn execute(actor: *v.D_800F4538_t, state: *v.D_800F4538_unkC54, mode: c_int, id:
             }
         },
         63 => {
-            if (word5AC(actor) & 0x10000 == 0) c.func_800CF8BC();
+            if (word5AC(actor) & 0x10000 == 0) c.vs_effects_makeSourceActorEffect();
         },
         64 => psx.setBits(actor, "unk5AC_20", 0),
         else => {
-            state.unk542 = 0xFFFF;
+            state.nextEventFrame = 0xFFFF;
             return .done;
         },
     }
@@ -329,7 +329,7 @@ pub fn vs_actors_runAnimationEvents(actor: ?*v.D_800F4538_t, state: ?*v.D_800F45
     const a = actor.?;
     const st = state.?;
     const id: c_int = a.unk0.slot;
-    var script: [*]u8 = @ptrCast(psx.get(st.unk544).?);
+    var script: [*]u8 = @ptrCast(psx.get(st.eventScript).?);
     // Uninitialised in the original until the first command sets it; read by
     // command 2's animation call when it comes first (0 here).
     var arg: c_int = 0;
@@ -343,7 +343,7 @@ pub fn vs_actors_runAnimationEvents(actor: ?*v.D_800F4538_t, state: ?*v.D_800F45
             2 => @as(c_uint, @bitCast(op -% 0x24)) < 4,
             3 => blk: {
                 if (op != 2) break :blk false;
-                return st.unk542;
+                return st.nextEventFrame;
             },
             else => true,
         };
@@ -359,16 +359,16 @@ pub fn vs_actors_runAnimationEvents(actor: ?*v.D_800F4538_t, state: ?*v.D_800F45
                 } else {
                     script += 1;
                 }
-                st.unk542 = psx.conv(u16, arg);
-                psx.put(&st.unk544, &script[0]);
+                st.nextEventFrame = psx.conv(u16, arg);
+                psx.put(&st.eventScript, &script[0]);
             },
             .reload => {
-                arg = st.unk542;
-                script = @ptrCast(psx.get(st.unk544).?);
+                arg = st.nextEventFrame;
+                script = @ptrCast(psx.get(st.eventScript).?);
                 st.frame = 0;
             },
         }
-        const counter: c_int = if (mode >= 2) @as(u16, @bitCast(a.unk5BC)) else @as(i16, @bitCast(st.frame));
+        const counter: c_int = if (mode >= 2) @as(u16, @bitCast(a.animationLength)) else @as(i16, @bitCast(st.frame));
         if (!(counter < arg)) continue;
         return 0;
     }

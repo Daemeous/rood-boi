@@ -20,7 +20,7 @@ pub fn vs_actors_restoreActorBasePose(actorId: c_int, animation: c_int) callconv
                 const action = flags & 0x0F000000;
                 var skipMove = false;
                 if (action == 0x3000000) {
-                    _ = c.func_800A2C48(@ptrCast(a));
+                    _ = c.vs_actors_cancelActorTeleportTransition(@ptrCast(a));
                 } else if (action != 0) {
                     // goto resetState
                     skipMove = true;
@@ -82,11 +82,11 @@ pub fn vs_actors_restoreActorBasePose(actorId: c_int, animation: c_int) callconv
                                     );
                                 }
                             }
-                            if (psx.getBits(a, "unk5AC_3") != 0) {
+                            if (psx.getBits(a, "isCarrying") != 0) {
                                 _ = c.vs_actors_playActorAnimation(@as(c_int, a.unk0.slot), 0x4B, 0, 0xC);
                             } else {
                                 _ = c.vs_actors_playActorAnimation(actorId, animation, 0, 0x10);
-                                a.unk1846 = 0;
+                                a.runFrames = 0;
                             }
                         }
                     }

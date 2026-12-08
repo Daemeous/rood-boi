@@ -36,13 +36,13 @@ typedef struct { int animation, offset, group, availability; } pc_classic_abilit
 typedef struct { const void* label; int miss, age, index, lowered; } pc_classic_actor_word;
 #define PC_CLASSIC_SITE_ACTOR_WORD 13
 #define PC_CLASSIC_SITE_TIMER 14 /* _renderTimer: its record the string it composed (vs_battle_puzzleTimerTextPointer) */
-/* An emote over an actor (2842C.c func_80095C18), as the game decided it inside the function: draw 1 the
+/* An emote over an actor (2842C.c vs_battle_drawActorMarker), as the game decided it inside the function: draw 1 the
  * balloon and its marks (kind, side, the screen place, z the depth slot), 2 the off-screen arrow
- * (func_8009651C: direction, the clamped place), 3 a far actor's sprite (frame); 0 nothing. */
+ * (vs_battle_drawDirectionalGroundMarker: direction, the clamped place), 3 a far actor's sprite (frame); 0 nothing. */
 typedef struct { int draw, kind, side, x, y, z, direction, frame; } pc_classic_emote;
 #define PC_CLASSIC_SITE_EMOTE 15
 #define PC_CLASSIC_SITE_TEXT_FRAME 16 /* vs_menu_drawTextBoxFrame: its record the text box (read only), x its id */
-#define PC_CLASSIC_SITE_TEXT_BAND 17 /* func_800CD158: likewise */
+#define PC_CLASSIC_SITE_TEXT_BAND 17 /* vs_menu_drawInformationBoxBackdrop: likewise */
 #define PC_CLASSIC_SITE_BOX_TEXT 18 /* _printVariableWidthFont: likewise (its glyphs recorded as it sets them) */
 /* An image (vs_render_drawGimLayer: the portraits and stills): its index (0..2), drawer (vs_render_gimLayerDrawRoutines), CLUT word and slot
  * (bytes from vs_scratch.unk4: the table's far end, or after unk8). */
@@ -51,7 +51,7 @@ typedef struct {
     void* gim; /* its record (gim_t: identity, for the drawer) */
 } pc_classic_image;
 #define PC_CLASSIC_SITE_IMAGE 19
-/* A target row (58578.c func_800C1DC4: a part's name and its plate), as the game reads it before it draws: the row
+/* A target row (58578.c vs_battle_drawSphereTargetLabel: a part's name and its plate), as the game reads it before it draws: the row
  * (identity only), its name, place (x the row's, y with the list's offset), selected, the plate's fade step
  * (before the call steps it), its colour bank and its ordering-table slot (bytes from vs_scratch.unk4). */
 typedef struct {
@@ -60,14 +60,14 @@ typedef struct {
     int x, y, selected, fade, bank, slot;
 } pc_classic_target_row;
 #define PC_CLASSIC_SITE_TARGET_ROW 20
-/* A selected row's leader lines (func_800C1DC4's func_800C16FC / func_800C1A40 calls): the row (identity only), the
+/* A selected row's leader lines (vs_battle_drawSphereTargetLabel's vs_battle_drawRightTargetLabelLink / vs_battle_drawLeftTargetLabelLink calls): the row (identity only), the
  * line's start (its 3D point projected), the row's place and the line's age (unk3: the lines' sweep). */
 typedef struct {
     const void* row;
     int x, y, row_x, row_y, age;
 } pc_classic_target_line;
 #define PC_CLASSIC_SITE_TARGET_LINE 21
-/* The area target's marker (58578.c func_800C28AC): its place (the point projected), lock (the call's arg1: the
+/* The area target's marker (58578.c vs_battle_drawSpherePositionCursor): its place (the point projected), lock (the call's arg1: the
  * pitch locked, the brackets' quads off and the other sprites) and its brightness step (vs_battle_positionCursorBlinkFrame, stepped). */
 typedef struct { int x, y, lock, step; } pc_classic_target_marker;
 #define PC_CLASSIC_SITE_TARGET_MARKER 22
@@ -151,12 +151,12 @@ typedef struct {
 typedef struct { int x, y, level; } pc_classic_ok_mark;
 #define PC_CLASSIC_SITE_OK_MARK 35
 /* Storage's button strip (MENUD 234.c vs_menuD_exec: two windows, Square / Triangle / Cross and STATUS / CANCEL / END):
- * its slide (x) and its state (D_80109A7D: STATUS lit by bits 0..1, END dimmed by bit 2). */
+ * its slide (x) and its state (vs_menu_containerControlsPanelMode: STATUS lit by bits 0..1, END dimmed by bit 2). */
 typedef struct { int x, state; } pc_classic_storage_buttons;
 #define PC_CLASSIC_SITE_STORAGE_BUTTONS 36
 /* Storage's counts (func_80106464's "count / capacity" per category, MENUD 234.c): layout 0 the strip's
  * (vs_menuD_exec: the bag's or the container's name, its categories and counts from x, the last row the transfer
- * list's), 1 the top menu's (func_80106504: GADGET BAG and CONTAINER, both columns); container (D_80109A7A); each
+ * list's), 1 the top menu's (func_80106504: GADGET BAG and CONTAINER, both columns); container (vs_menu_containerBrowsingGadgetBag); each
  * column's capacities and counts (layout 0: column 0 only, row 6 the transfer list's). */
 typedef struct { int layout, x, container, capacity[2][7], count[2][7]; } pc_classic_storage_counts;
 #define PC_CLASSIC_SITE_STORAGE_COUNTS 37
@@ -267,9 +267,7 @@ void pc_classic_site_items(int* first, int* end);
             pc_classic_site(kind, record, x, y, pc_classic_first, vs_scratch_menu()->primitiveCursor); \
         } \
     } while (0)
-/* PC_CLASSIC_EDGE: PC_CLASSIC for a menu piece that holds a screen edge in 4:3 (menu_edges, pc/src/menu_edges.h: PC_MENU_EDGE_LEFT /
- * _RIGHT): the game's own draw is anchored to that edge of the 16:9 view, and so is the classic look's (rood.classic: the kind's
- * place.anchor "edge_left" / "edge_right"). */
-#define PC_CLASSIC_EDGE(kind, record, x, y, edge, ...) PC_CLASSIC(kind, record, x, y, PC_MENU_EDGE(edge, __VA_ARGS__))
+/* The native menu run and its classic draw hold the same viewport edge. */
+#define PC_CLASSIC_LAYER(kind, record, x, y, layer, ...) PC_CLASSIC(kind, record, x, y, PC_MENU_VIEW_LAYER(layer, __VA_ARGS__))
 #endif
 #endif

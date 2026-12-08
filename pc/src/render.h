@@ -234,7 +234,7 @@ struct photo_model_vertex;
 void render_list_add_actor(uint32_t list, const render_instance* instance, int bucket_shift,
     const struct photo_projection* projection, const struct photo_matrix* matrices,
     const struct photo_model_vertex* vertices, int vertex_count,
-    const struct photo_bone_pose* pose, int inherited);
+    const struct photo_bone_pose* pose, int inherited, int actor_slot, int attachment);
 /* Vertex colour adjustment for the whole list (vs_render_tintRoomGeometryPrimitives on the room
  * packets): fade toward each colour's luminance by fade/4096, then add the
  * signed offsets, clamped to 0..255. */

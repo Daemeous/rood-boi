@@ -8,7 +8,7 @@
 #include "pc/src/widescreen.h"
 #endif
 
-void func_8009DF3C(int, int);
+void vs_battle_setEnemyCombatPose(int, int);
 int func_800A152C(int, int, int);
 int func_800A17BC(int, int, void*, int*);
 int func_800A1C10(int arg0, int arg1, u_short* arg2, int arg3);
@@ -60,7 +60,7 @@ void vs_actors_beginActorJumpToTile(D_800F4538_t* actor, u_char* target, int spe
 
 void vs_actors_playActorTurnAnimation(int arg0, int arg1);
 
-void func_800A2574(int arg0, short arg1);
+void vs_battle_finishEnemyCombatPose(int arg0, short arg1);
 
 int vs_field_sampleActorSupportHeight(SVECTOR*, int, int, int);
 void* vs_field_findCollisionCellAtPosition(SVECTOR*, int);

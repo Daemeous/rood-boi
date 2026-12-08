@@ -77,10 +77,10 @@ pub fn vs_actors_placeActorInRoom(actorId: c_int, placement: ?*v.vs_field_ActorP
     value = tile[3];
     actor.unk0.facingDelta = 0;
     actor.unk0.turnFrames = 0;
-    actor.unk18D2 = 0;
-    actor.unk18D4 = 0;
-    actor.unk18D6 = 0;
-    actor.unk18D8 = 0;
+    actor.pendingTargetX = 0;
+    actor.pendingTargetZ = 0;
+    actor.previousTargetX = 0;
+    actor.previousTargetZ = 0;
     value *%= 0x10;
     actor.unk0.facing = psx.conv(i16, value);
     _ = c.vs_actors_resetActorRunMomentum(actorId);

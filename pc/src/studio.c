@@ -317,7 +317,7 @@ int pc_studio_scene(const pc_studio_scene_cfg* c, pc_studio_scene_out* out)
             vs_actors_playActorAnimation(slot, c->animation, 0, 0);
     }
     out->animation = a->animationId;
-    out->animation_frames = *(short*)((char*)a + __builtin_offsetof(D_800F4538_t, unk5BC)); /* (still named by its offset: pc/names) */
+    out->animation_frames = *(short*)((char*)a + __builtin_offsetof(D_800F4538_t, animationLength));
     return 0;
 }
 

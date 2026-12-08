@@ -7,7 +7,7 @@ const c = @import("c_146C");
 /// orig: _applyBattleAbilityEffect (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Applies a hit entity's HP, MP, stat, equipment and status effects to its target actor.
 pub fn applyBattleAbilityEffect(arg0: ?*v._hitEntity_t) callconv(.c) void {
-    c.func_800971D4();
+    c.vs_battle_activateQueuedEquipmentStatLabels();
 
     const hit = arg0.?;
     const targetActorId: c_int = @as(c_int, hit.target.targetActor);
@@ -260,10 +260,10 @@ pub fn applyBattleAbilityEffect(arg0: ?*v._hitEntity_t) callconv(.c) void {
             if (status != 0 and (actor.?.statuses & flag) != 0) {
                 if (targetActorId != 0) {
                     if (actor.?.currentHP != 0) {
-                        c.func_80093FEC(targetActorId, 0, status, 1);
+                        c.vs_battle_queueActorStatusLabels(targetActorId, 0, status, 1);
                     }
                 } else {
-                    c.func_80093FEC(0, 0, status, 1);
+                    c.vs_battle_queueActorStatusLabels(0, 0, status, 1);
                 }
 
                 c.vs_battle_removeActorStatuses(hit.inflictStatuses & flag, @ptrCast(actor));
@@ -283,10 +283,10 @@ pub fn applyBattleAbilityEffect(arg0: ?*v._hitEntity_t) callconv(.c) void {
             if (status != 0 and (actor.?.statuses & flag) == 0) {
                 if (targetActorId != 0) {
                     if (actor.?.currentHP != 0) {
-                        c.func_80093FEC(targetActorId, 0, status, 0);
+                        c.vs_battle_queueActorStatusLabels(targetActorId, 0, status, 0);
                     }
                 } else {
-                    c.func_80093FEC(0, 0, status, 0);
+                    c.vs_battle_queueActorStatusLabels(0, 0, status, 0);
                 }
 
                 c.vs_battle_inflictActorStatuses(hit.removeStatuses & flag, @ptrCast(actor));

@@ -13,8 +13,8 @@ pub fn vs_actors_queueActorAnimation(index: c_int, value0: c_int, value1: c_int,
     const rec = record.?;
 
     rec.queuedAnimation = psx.conv(u8, value0);
-    rec.unk6E1 = psx.conv(u8, value1);
-    rec.unk6E2 = psx.conv(u8, value2);
+    rec.queuedBlendFrames = psx.conv(u8, value1);
+    rec.queuedStartFrame = psx.conv(u8, value2);
 
     return 0;
 }

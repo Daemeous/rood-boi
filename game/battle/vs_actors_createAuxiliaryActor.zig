@@ -8,7 +8,7 @@ const c = @import("c_146C");
 /// Slot 0xFF takes the first free of 2..15 (none: vs_main_nop10(0x86) and null). An empty slot gets a cleared heap
 /// actor (its stats and model block inside it, unk18 0xFE, allegiance 0x10), a model request (object data type 6,
 /// the flags with unk0_8 cut to its low bit, variant from its high nibble, actorId and its high byte, the
-/// material), waits for the object data queue, then is set up (func_8007647C, vs_battle_aiCreateActorAiState, vs_actors_setActorDisplayFlags).
+/// material), waits for the object data queue, then is set up (vs_actors_buildPlaceholderActorStats, vs_battle_aiCreateActorAiState, vs_actors_setActorDisplayFlags).
 /// Returns the new actor, or null for a slot already in use.
 pub fn vs_actors_createAuxiliaryActor(slot: c_int, actorId: c_int, flags: ?*v.vs_battle_objectData_flags, material: c_int, _: c_int) callconv(.c) ?*v.vs_battle_actor {
     var index = slot;
@@ -61,7 +61,7 @@ pub fn vs_actors_createAuxiliaryActor(slot: c_int, actorId: c_int, flags: ?*v.vs
             _ = c.vs_main_gametimeUpdate(0);
         }
         psx.at(actors, index).* = actor;
-        c.func_8007647C(index, actorId);
+        c.vs_actors_buildPlaceholderActorStats(index, actorId);
         _ = c.vs_battle_aiCreateActorAiState(@ptrCast(actor), -1);
         c.vs_actors_setActorDisplayFlags(index, 0x1846);
         return actor;

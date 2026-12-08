@@ -18,8 +18,8 @@ pub fn vs_actors_updateActorLocomotionAnimation(actor: ?*v.D_800F4538_t, speed: 
     const ua: c_uint = @bitCast(animation);
 
     var quadrant: c_int = 0;
-    if (a.unk1848.unk0 == 1) {
-        quadrant = @as(c_int, a.unk1848.unk6) -% @as(c_int, psx.conv(i16, a.unk1848.unk4)) +% 0x200;
+    if (a.turnState.unk0 == 1) {
+        quadrant = @as(c_int, a.turnState.unk6) -% @as(c_int, psx.conv(i16, a.turnState.unk4)) +% 0x200;
         quadrant &= 0xFFF;
         quadrant = @divTrunc(quadrant, 1024);
     }
@@ -41,7 +41,7 @@ pub fn vs_actors_updateActorLocomotionAnimation(actor: ?*v.D_800F4538_t, speed: 
         if (animation == 0x5F) return 0;
         play_pending = true;
     } else if ((psx.bitsAt(c_uint, &a.unk0._bits_skip, 0).* & 0x400000) != 0) {
-        if (speed >= @as(c_int, a.unk5B9)) {
+        if (speed >= @as(c_int, a.runSpeed)) {
             next = @as(c_int, v.g.D_800E90D0()[@intCast(quadrant)]);
             frames = 20;
         } else if (speed > 0) {
@@ -69,7 +69,7 @@ pub fn vs_actors_updateActorLocomotionAnimation(actor: ?*v.D_800F4538_t, speed: 
         if (entry == null) next = 6;
         _ = c.vs_actors_playActorAnimation(a.unk0.slot, next, 0, 8);
         return 0;
-    } else if (speed >= @as(c_int, a.unk5B9) - 1) {
+    } else if (speed >= @as(c_int, a.runSpeed) - 1) {
         if (ua -% 0x13 < 2) return 0;
         if ((ua -% 0xF < 4) or (ua -% 0x2E < 11) or (ua -% 9 < 4) or animation == 1 or animation == 6) {
             const old = psx.bitsAt(c_uint, &a._bits_unk5AC_0, 0).*;
@@ -132,13 +132,13 @@ pub fn vs_actors_updateActorLocomotionAnimation(actor: ?*v.D_800F4538_t, speed: 
             _ = c.vs_actors_queueActorAnimation(a.unk0.slot, 1, 10, 0);
             return 0;
         }
-        if (animation != 1 and a.unk1848.unk0 != 6) {
+        if (animation != 1 and a.turnState.unk0 != 6) {
             _ = c.vs_actors_playActorAnimation(a.unk0.slot, 1, 0, 10);
-            a.unk5B3 = 0;
+            a.idleTicks = 0;
         }
-        a.unk5B3 = psx.conv(u8, @as(c_int, a.unk5B3) +% @divTrunc(v.g.vs_gametime_tickspeed().*, 2));
-        if (a.unk5B3 >= 250) {
-            a.unk5B3 = 250;
+        a.idleTicks = psx.conv(u8, @as(c_int, a.idleTicks) +% @divTrunc(v.g.vs_gametime_tickspeed().*, 2));
+        if (a.idleTicks >= 250) {
+            a.idleTicks = 250;
         }
     }
 

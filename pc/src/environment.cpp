@@ -474,7 +474,7 @@ extern "C" int pc_env_gpu_get(pc_env_gpu* out)
     return on;
 }
 
-/* The game's rain is projected PS1 lines and splashes (146C.c func_8008F440),
+/* The game's rain is projected PS1 lines and splashes (146C.c vs_effects_drawRainParticles),
  * not port emitters. A drop is left out of the picture (never out of the
  * game's state) when solid room geometry hides it:
  * - a roof above it: the original drew drops indoors too (its rooms rarely
@@ -490,7 +490,7 @@ long pc_weather_drops, pc_weather_drops_hidden; /* asked, hidden (RPC render_sta
 }
 static int drop_hidden(int x, int y, int z);
 /* The game still draws every drop (native VRAM, the game's state and its replays stay the PS1's); the hardware picture
- * leaves the hidden ones out (the drop's item is marked PC_ITEM_HW_HIDDEN by 146C.c func_8008F440). */
+ * leaves the hidden ones out (the drop's item is marked PC_ITEM_HW_HIDDEN by 146C.c vs_effects_drawRainParticles). */
 extern "C" int pc_weather_drop_hidden(int x, int y, int z)
 {
     ++pc_weather_drops;

@@ -38,7 +38,7 @@ pub fn vs_field_classifyActorTerrainProbe(point: ?*v.SVECTOR, slot: c_int) callc
         if (h >= 0) h = 0xBB8;
     }
 
-    if (h -% @as(c_int, actor.unk1E) < -0x17F) return 0xFF;
+    if (h -% @as(c_int, actor.positionY) < -0x17F) return 0xFF;
 
     const los = c.vs_field_movingPlatformContactHeight(@as(c_int, pos.vx), limit, @as(c_int, pos.vz), 0);
     if (los == 0) {

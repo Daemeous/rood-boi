@@ -1660,19 +1660,6 @@ static void finish_frame(void)
 /* Window margins (left, top, right, bottom, in pixels) the game image keeps
  * clear: the editor docks its panels there. */
 int pc_gl_inset[4];
-static void update_view(const int area[4], int mode, int narrowing, int* out_w, int* out_h)
-{
-    const int* inset = pc_gl_inset;
-    /* The editor panel always keeps the image's aspect. */
-    const int in_panel = (inset[0] | inset[1] | inset[2] | inset[3]) != 0;
-    if (mode == 0 || mode == 2 || in_panel)
-        pc_view_fit(area, narrowing, mode == 2, pc_gl_view);
-    else
-        memcpy(pc_gl_view, area, sizeof pc_gl_view);
-    pc_present_view_n = narrowing;
-    *out_w = pc_gl_view[2];
-    *out_h = pc_gl_view[3];
-}
 
 /* Draw the display area (x, y, w, h in VRAM) letterboxed at 4:3. */
 /* The GL_RENDERER string (lighting quality: integrated GPU detection). */
@@ -1796,9 +1783,9 @@ void pc_gl_present(int x, int y, int w, int h)
     int area[4];
     pc_view_area(window_w, window_h, pc_gl_inset, area);
     pc_view_window(area[2], area[3]);
-    const int movie_fit = pc_display_movie && !pc_movie_scale;
-    const int view_mode = movie_fit && pc_gl_aspect == 1 ? 0 : pc_gl_aspect;
-    const int view_n = movie_fit ? 0 : pc_view_n();
+    const pc_view_picture picture = pc_view_picture_for(pc_display_movie, pc_movie_scale);
+    const int view_n = pc_view_n();
+    float crop[2];
     pc_lighting_sync(); /* lighting quality: first-run preset, Custom on changes */
     if (getenv("ROOD_GL_DEBUG") && (last[0] != x || last[1] != y || last[2] != w || last[3] != h)) {
         fprintf(stderr, "[gl] display %d,%d %dx%d\n", x, y, w, h);
@@ -1806,8 +1793,7 @@ void pc_gl_present(int x, int y, int w, int h)
     }
     /* Editor view (F2): our own render of the captured room replaces the game's. */
     if (pc_editor_separate && pc_editor_separate()) {
-        int view_w, view_h;
-        update_view(area, view_mode, view_n, &view_w, &view_h); /* the window may have been resized meanwhile */
+        pc_present_view_n = pc_view_place_picture(area, pc_gl_inset, pc_gl_aspect, view_n, picture, pc_gl_view, crop);
         if (pc_hw_active)
             pc_hw_target();
         pc_hw_present_done();
@@ -1819,8 +1805,8 @@ void pc_gl_present(int x, int y, int w, int h)
         return;
     }
     if (pc_hw_active && w > 0 && h > 0) { /* supersampling: the internal resolution the view needs */
-        int view_w, view_h;
-        update_view(area, view_mode, view_n, &view_w, &view_h);
+        pc_present_view_n = pc_view_place_picture(area, pc_gl_inset, pc_gl_aspect, view_n, picture, pc_gl_view, crop);
+        const int view_w = pc_gl_view[2], view_h = pc_gl_view[3];
         pc_hw_supersample((pc_view_sampling){ view_w, view_h, w, h, pc_view_square, pc_aa_ssaa });
     }
     /* Finish the hardware target first: its flush sets its own viewport. */
@@ -1834,7 +1820,7 @@ void pc_gl_present(int x, int y, int w, int h)
     /* The grade pass's programs, made now (not between the present shader's uniforms). */
     int grade_ready = post_frame.grade && pc_hw_active && post_ready();
     /* The intro movie's picture is its own texture: the scaled target does not hold it, so present the native path. */
-    if (pc_display_movie)
+    if (picture != PC_VIEW_GAME)
         target = 0;
     /* An interpolated frame may come from another area of the target (the
      * off-screen buffer the game shows next). */
@@ -1844,8 +1830,8 @@ void pc_gl_present(int x, int y, int w, int h)
     gl_ClearColor(0, 0, 0, 1);
     gl_Clear(GL_COLOR_BUFFER_BIT);
     if (w > 0 && h > 0 && !(&pc_display_masked && pc_display_masked)) { /* SetDispMask(0): black */
-        int view_w, view_h;
-        update_view(area, view_mode, view_n, &view_w, &view_h);
+        pc_present_view_n = pc_view_place_picture(area, pc_gl_inset, pc_gl_aspect, view_n, picture, pc_gl_view, crop);
+        const int view_w = pc_gl_view[2], view_h = pc_gl_view[3];
         gl_Viewport(pc_gl_view[0], window_h - pc_gl_view[1] - view_h, view_w, view_h);
         pc_gl_display[0] = x, pc_gl_display[1] = y, pc_gl_display[2] = w, pc_gl_display[3] = h;
         /* The lit image: view-sized, or with supersampling the display area at the internal resolution. */
@@ -2082,7 +2068,7 @@ void pc_gl_present(int x, int y, int w, int h)
             gl_Uniform1i(u_shade_tex, 12);
             gl_ActiveTexture(GL_TEXTURE0);
         } else {
-            const unsigned char* movie_picture = pc_display_movie ? pc_movie_picture() : NULL;
+            const unsigned char* movie_picture = picture != PC_VIEW_GAME ? pc_movie_picture() : NULL;
             gl_BindTexture(GL_TEXTURE_2D, vram_texture);
             if (!movie_picture) {
                 uint16_t words[1024 * 16];
@@ -2107,9 +2093,6 @@ void pc_gl_present(int x, int y, int w, int h)
                 gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
                 gl_TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
                 gl_Uniform1i(u_movie, 1);
-                float crop[2] = { 1.0f, 1.0f };
-                if (!movie_fit)
-                    pc_view_cover_uv(view_w, view_h, 0, crop);
                 gl_Uniform2f(u_movie_crop, crop[0], crop[1]);
                 gl_ActiveTexture(GL_TEXTURE0);
             }

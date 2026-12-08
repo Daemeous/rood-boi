@@ -178,14 +178,14 @@ typedef struct {
 } func_80092548_t;
 
 short vs_field_floorHeightAt(int, int);
-void func_8008F29C(int, int);
-void func_8008F30C(int, int);
-void func_8008F440(void);
-void func_8008F9A4(int, int);
-void func_8008FAC8(void);
-void func_8008FDC4(void);
-void func_80090434(void);
-void func_80090B28(void);
+void vs_effects_initializeFallingWeatherParticles(int, int);
+void vs_effects_initializeScreenWeatherParticles(int, int);
+void vs_effects_drawRainParticles(void);
+void vs_effects_initializeRisingEmberParticles(int, int);
+void vs_effects_drawRisingEmberParticles(void);
+void vs_effects_drawSnowParticles(void);
+void vs_effects_drawScreenWeatherParticles(void);
+void vs_effects_updateWeatherWindVector(void);
 int vs_battle_clamp(short, int, int);
 void vs_field_applyWeatherIntensity(void);
 void vs_field_createRoomEffectObjects(vs_field_RoomEffectInstance*);
@@ -194,9 +194,9 @@ int vs_field_startRoomEffect(int);
 void vs_field_writeRoomEffectTransform(func_80092F74_t* arg0);
 int vs_field_stepRoomEffectGravity(func_80092F74_t* arg0);
 int vs_field_stepRoomEffectDampedMotion(func_80092F74_t* arg0);
-int func_8009406C(int, int, int, int);
+int vs_battle_queueActorStatusLabel(int, int, int, int);
 int vs_battle_drawValueLabelCaption(int, int, D_800F1BAC_t*);
-void func_80095C18(int, int);
+void vs_battle_drawActorMarker(int, int);
 int vs_actors_targetPoint(int, int, SVECTOR*, int);
 int func_800A152C(int, int, int);
 int vs_actors_anchorPoint(int, int, SVECTOR*, int);
@@ -213,7 +213,7 @@ extern int D_80068F94[6];
 extern int D_800F2274;
 int vs_core_mathAddPackedScreenCoordinates(int, int);
 int vs_field_gimmickSubtype(int);
-void func_8009651C(SVECTOR*, int);
+void vs_battle_drawDirectionalGroundMarker(SVECTOR*, int);
 extern char D_800691E4[4]; /* the format "%d" */
 extern RECT vs_battle_labelCaptionRects[];
 typedef struct {
@@ -230,7 +230,7 @@ extern short vs_battle_lockedLabelHalfHeights[];
 extern RECT vs_battle_lockedLabelPieces[];
 extern u_short vs_field_roomAnimationTicks;
 extern short vs_field_isRoomEffectSoundRestored;
-extern short D_800F1D98[];
+extern short vs_field_weatherParameters[];
 extern short D_800F1DA4;
 extern short D_800F1DA8;
 extern short vs_field_backgroundOffsetX;
@@ -257,19 +257,19 @@ extern char vs_field_roomEffectScriptCount;
 extern char D_800F2260[];
 extern short vs_battle_actorMarkersHidden;
 extern short vs_battle_abilityTimingCueFrames;
-extern short D_800F2278;
-extern short D_800F227A;
+extern short vs_battle_statusLabelStepTimer;
+extern short vs_battle_ashleyStatusLabelsSuppressed;
 extern short vs_battle_placedLabelCount;
 extern short vs_battle_floatingLabelCount;
 void vs_battle_drawAbilityTimingCue(void);
-void func_80094844(short*, D_800F1BAC_t*);
+void vs_battle_placeActorValueLabel(short*, D_800F1BAC_t*);
 void vs_battle_advanceFloatingLabelQueue(D_800F1BAC_t*);
-void func_80094B0C(int, int, D_800F1BAC_t*);
-void func_8009506C(int, int, D_800F1BAC_t*);
-void func_80095258(int, int, D_800F1BAC_t*);
+void vs_battle_drawActorValueLabel(int, int, D_800F1BAC_t*);
+void vs_battle_drawLockedFloatingLabel(int, int, D_800F1BAC_t*);
+void vs_battle_drawActorStatusLabel(int, int, D_800F1BAC_t*);
 void vs_battle_drawAbilityTimingResult(int, int, D_800F1BAC_t*);
 void vs_battle_drawChainCount(int, int, D_800F1BAC_t*);
-void func_8009695C(int, int, D_800F1BAC_t*);
+void vs_battle_drawEquipmentStatChange(int, int, D_800F1BAC_t*);
 void vs_battle_compactFloatingLabels(int);
 extern SVECTOR vs_battle_abilityTimingCuePosition;
 
@@ -317,7 +317,7 @@ int vs_field_swapRoomGeometryGroupFlags(int arg0, int arg1);
 
 int vs_field_addRoomGeometryDepthBias(int arg0, int arg1);
 
-int func_80091AC0(int arg0);
+int vs_field_disableRoomGeometryGroup(int arg0);
 
 void vs_field_updateRoomEffects(void);
 
@@ -393,15 +393,15 @@ void vs_battle_resetFloatingLabels(void);
 
 int vs_battle_queueWorldLockedLabel(u_short* arg0);
 
-int func_80093B68(int arg0, int arg1, int arg2, int arg3);
+int vs_battle_queueActorValueLabel(int arg0, int arg1, int arg2, int arg3);
 
 int vs_battle_renderBattleAbilityTimingResult(int arg0);
 
-int func_80093F24(int arg0);
+int vs_battle_queueChainCount(int arg0);
 
-int func_80093FEC(int arg0, int arg1, int arg2, int arg3);
+int vs_battle_queueActorStatusLabels(int arg0, int arg1, int arg2, int arg3);
 
-int func_8009406C(int arg0, int arg1, int arg2, int arg3);
+int vs_battle_queueActorStatusLabel(int arg0, int arg1, int arg2, int arg3);
 
 INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", D_80068F04);
 
@@ -432,21 +432,21 @@ INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", D_800691E4);
     } while (0)
 #endif
 
-void func_800941FC(void);
+void vs_battle_updateAndDrawFloatingLabels(void);
 
-void func_80094844(short* pos, D_800F1BAC_t* label);
+void vs_battle_placeActorValueLabel(short* pos, D_800F1BAC_t* label);
 
 void vs_battle_advanceFloatingLabelQueue(D_800F1BAC_t* arg0);
 
-void func_80094B0C(int x, int y, D_800F1BAC_t* p);
+void vs_battle_drawActorValueLabel(int x, int y, D_800F1BAC_t* p);
 
 int vs_battle_drawValueLabelCaption(int x, int y, D_800F1BAC_t* p);
 
-void func_8009506C(int arg0, int arg1, D_800F1BAC_t* arg2);
+void vs_battle_drawLockedFloatingLabel(int arg0, int arg1, D_800F1BAC_t* arg2);
 
-void func_80095258(int x, int y, D_800F1BAC_t* p);
+void vs_battle_drawActorStatusLabel(int x, int y, D_800F1BAC_t* p);
 
-void func_800957D0(int arg0, int arg1, int arg2);
+void vs_battle_drawStatusRemovalMarker(int arg0, int arg1, int arg2);
 
 #ifdef ROOD_PC
 /* ui_text font (pc/src/ui_text.c): the status words' packets, set as words. */
@@ -471,16 +471,16 @@ void vs_battle_setActorMarkersHidden(int arg0);
 void vs_battle_setActorMarker(int arg0, int arg1);
 
 #ifdef ROOD_PC
-/* PC_CLASSIC: what func_80095C18 decided, as it decides it, for the classic layer
- * (classic_hook.h). Defined in hud_bridge.c: func_8009627C's Zig port hands it to the site too. */
+/* PC_CLASSIC: what vs_battle_drawActorMarker decided, as it decides it, for the classic layer
+ * (classic_hook.h). Defined in hud_bridge.c: vs_battle_drawActorMarkers's Zig port hands it to the site too. */
 extern pc_classic_emote pc_emote_record;
 #endif
 
-void func_80095C18(int actor, int kind);
+void vs_battle_drawActorMarker(int actor, int kind);
 
 int vs_core_mathAddPackedScreenCoordinates(int arg0, int arg1);
 
-void func_8009627C(void);
+void vs_battle_drawActorMarkers(void);
 
 void* vs_battle_reserveFloatingLabel(void);
 
@@ -488,17 +488,17 @@ void vs_battle_compactFloatingLabels(int arg0);
 
 void vs_battle_removeFloatingLabel(int arg0);
 
-void func_8009651C(SVECTOR* position, int direction);
+void vs_battle_drawDirectionalGroundMarker(SVECTOR* position, int direction);
 
-int func_80096768(int arg0, int arg1, int arg2);
+int vs_battle_queueEquipmentStatChangeLabel(int arg0, int arg1, int arg2);
 
-void func_8009695C(int x, int y, D_800F1BAC_t* p);
+void vs_battle_drawEquipmentStatChange(int x, int y, D_800F1BAC_t* p);
 
-void func_80096FF0(int arg0);
+void vs_battle_showAbilityTimingCue(int arg0);
 
 void vs_battle_drawAbilityTimingCue(void);
 
-void func_800971D4(void);
+void vs_battle_activateQueuedEquipmentStatLabels(void);
 
 void vs_battle_suppressAshleyStatusLabels(void);
 

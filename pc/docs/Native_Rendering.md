@@ -942,19 +942,16 @@ as a ring with a cross: solid and labelled while it ghosts what hides it,
 dashed while it is in plain view.
 
 **A plugin's free camera sees the whole room (`photo_full_room`, default
-on).** The photo mode's camera (`rood.camera`, `photo_camera.cpp`) and the
-cutscene player's borrow the live free camera (`editor_view.cpp` `photo`),
-but they are not the editor: a photo is taken from anywhere, so the rules
-above, made for seeing into a room from outside, left whole walls and floors
-out (the facing masks mark a wall only for the directions the game camera
-looks from in that room). While such a camera flies, `vs_render_drawRoomGeometry`
-(`room_geometry.c`, asking `pc_room_photo_whole` in `room_native.c`) draws
-every group the room has:
+on).** Photo mode and the cutscene player borrow the editor’s free camera.
+Photo mode selects groups from the renderer’s held room and rebuilds their
+ordering for the moved camera. The cutscene player still runs the room
+draw at its temporary stage camera. The whole-room reasons and group
+rules are shared:
 
 | Layer (game camera) | With a plugin's free camera |
 | --- | --- |
 | facing cutaway (flags low byte vs the camera's three yaw bits) | none: `pc_room_editor_facing` gives 0x10000 |
-| the hide list (group flag 0x1000: room section 11 by Ashley's place, the camera's direction and zoom, `func_8008C2C0`; cleared by `vs_field_clearGeometryOcclusion`) | ignored |
+| the hide list (group flag 0x1000: room section 11 by Ashley's place, the camera's direction and zoom, `vs_field_applyCameraGeometryOcclusion`; cleared by `vs_field_clearGeometryOcclusion`) | ignored |
 | the room's own hides (flag 0x100: event scripts, `vs_field_hideRoomGeometryGroup` / `vs_field_showRoomGeometryGroup`) | kept (the room's state) |
 | the alternate set (flag 0x8000 with the mode's bit 0) | kept as the game draws it |
 | black shells | left out (they mask the void around the room; from outside they would cover it) |
@@ -976,15 +973,28 @@ Vermillion: light blue at the zenith, black below the horizon), placed by
 `vs_field_drawRoomBackground` at the game camera's position through the view matrix. With
 the free camera's view matrix that left it offset by the distance between the
 two eyes, off the screen: black where the sky belongs. While a free camera
-flies the sphere is about its own eye (no translation, as the game's
-camera has). The photo camera also writes its yaw and pitch to the scratch
-camera angles in `vs_render_buildCameraViewMatrix`'s hook (as its roll), so what is placed
-from them that frame follows it (the sky panorama, `pc_sky_panorama`,
-sprites turned to the camera); renders are rewound, so the game never keeps
-them. (`env sky` is light only, never drawn as pixels; its colours come from this
-sphere, the flat backdrop or the panorama by default: Vulkan_Renderer.md
-"The game's sky".)
-`pc/tests/photo_full_room_smoke.py` checks all of it on GL and Vulkan.
+flies the sphere stays centred on its eye. The retained renderer rotates its
+authored colours with the moved view. Panorama and remaining screen-space
+effects use their held draws. The cutscene stage can still rebuild these
+from its temporary view. `env sky` describes lighting derived from the
+scene’s sky, flat backdrop or panorama. See [Vulkan_Renderer.md](Vulkan_Renderer.md).
+`pc/tests/photo_full_room_smoke.py` checks room coverage and the spherical sky.
+
+**Retained photo camera timing.**
+
+The timings cover eight 3° orbit steps per scene on Vulkan at 960×720,
+internal scale 1, with GI and interpolation off. The GPU was an NVIDIA
+RTX PRO 6000. Each value measures the elapsed time of the host draw
+request. It excludes the initial renderer checkpoint and GPU completion.
+The simulation meter and disc log counted zero game vsyncs and zero
+asset reads on every timed step.
+
+| Held scene | Median | Range |
+|---|---:|---:|
+| Save room | 1.03 ms | 1.01–1.06 ms |
+| Rue Vermillion, zone 32 room 0 | 0.58 ms | 0.47–0.68 ms |
+| Fight, zone 48 room 10 | 1.42 ms | 1.39–2.01 ms |
+| Spell 126, 48 native effect cells | 1.23 ms | 1.12–1.79 ms |
 
 The editor's viewport overlays (`editor_overlays.cpp`: room edges and points,
 snap targets) follow the same rules on the CPU: with the free camera live a
@@ -1302,7 +1312,7 @@ See-through walls, amount, size and softness.
 
 How the game animates, from the decompilation (BATTLE.PRG): every actor
 with the animating flag is advanced once per game frame by `vs_actors_updateAndDrawRoomModels`
-→ `vs_actors_updateActorAnimationBlend`/`func_800AFA28`, which runs `unk5B2` animation ticks
+→ `vs_actors_updateActorAnimationBlend`/`vs_actors_advanceSkeletalAnimation`, which runs `unk5B2` animation ticks
 (1, or 2 with the SEQ "double speed" flag, doubled again when the game runs
 at 4 vsyncs per frame, `vs_gametime_tickspeed` 4) and then decodes the SEQ
 tracks for those ticks (`vs_actors_decodeAnimationTrack`). A SEQ track is a stream of

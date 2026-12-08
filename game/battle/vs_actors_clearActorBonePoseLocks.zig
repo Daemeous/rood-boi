@@ -8,8 +8,8 @@ const v = @import("views_40564");
 /// Clears the two bytes at unk18D0 and the armature unkC of each of the unit's bones.
 pub fn vs_actors_clearActorBonePoseLocks(unit: ?*v.D_800F4538_t) callconv(.c) void {
     const s = unit.?;
-    s.unk18D0[0] = 0;
-    s.unk18D0[1] = 0;
+    s.lockedBones[0] = 0;
+    s.lockedBones[1] = 0;
 
     var i: c_int = 0;
     while (i < @as(c_int, s.unk0.nBones)) : (i +%= 1) {

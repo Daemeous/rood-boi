@@ -57,7 +57,7 @@ pub fn vs_battle_aiUpdateBossOrbitTracking(state: ?*v.vs_battle_aiState) callcon
     const playerAngle = fixed_angle.atan2Angle(0x7C0 -% @as(c_int, player.x), 0x7C0 -% @as(c_int, player.z));
     const currentAngle = fixed_angle.atan2Angle(0x7C0 -% @as(c_int, st.position.v.vx), 0x7C0 -% @as(c_int, st.position.v.vz));
 
-    const hit = c.func_800E78F4(@ptrCast(st)) != 0 and c.vs_battle_aiIsEngagementReady(@ptrCast(st)) != 0;
+    const hit = c.vs_battle_aiIsBossActionReady(@ptrCast(st)) != 0 and c.vs_battle_aiIsEngagementReady(@ptrCast(st)) != 0;
     const tracking = hit;
     const heading: c_int = if (hit) playerAngle else playerAngle +% 0x800;
 

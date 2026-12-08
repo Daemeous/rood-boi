@@ -58,7 +58,7 @@ pub fn getBits(p: anytype, comptime name: []const u8) BitInt(bitSpec(@TypeOf(p),
 
 /// The bytes a bitfield spans, in the narrowest word that holds them: with a u64 for a 4-byte field,
 /// Zig 0.17's LLVM on i686 widened the truncated value back without its mask (a u26 `flags` kept the
-/// next field's bits; battle 32-bit, func_800D2ADC).
+/// next field's bits; battle 32-bit, vs_effects_emitParticleEvent).
 fn Word(comptime n: usize) type {
     return if (n <= 4) u32 else u64;
 }

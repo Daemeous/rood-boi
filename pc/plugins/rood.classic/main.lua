@@ -77,7 +77,7 @@ local function make_look()
     -- (the field UI page's HP, MP, RISK: vs_battle_hudGaugeLabelWidths, D_800EBC00) and the steps between them as data; the
     -- slots (bytes from vs_scratch.unk4) the game links them into.
     gauges = rood.hud.look_data("gauges"),
-    -- Ashley's silhouette: D_800EBCEC / D_800EBD14 / D_800EBD3C, in the game's limb order.
+    -- Ashley's silhouette: vs_battle_limbDisplaySpriteOffsets / vs_battle_limbDisplaySpriteSizes / vs_battle_limbDisplaySpriteTexCoords, in the game's limb order.
     -- Each row is {dx, dy, width, height, u, v}; stance 0 then 1. Colours are vs_battle_limbStatusColors,
     -- indexed by the game's read-only condition (critical, damaged, wounded, good, excellent).
     figure = {
@@ -137,7 +137,7 @@ local function make_look()
         dot_uv = 0x0C1A, strip_uv = 0x0C00, clut = 0x37F4 },
       sprite = { page_x = 768, page_y = 0, bits = 4, bgr = 0x808080 },
     },
-    -- An equipment's class or affinity change (2842C.c func_8009695C, the label loop's kind 6): WEAPON HUMAN +1,
+    -- An equipment's class or affinity change (2842C.c vs_battle_drawEquipmentStatChange, the label loop's kind 6): WEAPON HUMAN +1,
     -- textured quads of the field UI page at 8, 172 less the record's rise (10 for each buff shown after it).
     -- The words' texels (D_80069144 by equipment, D_8006917C by class / affinity: u, v, w, h), the colour
     -- words (a gain, a loss), the gaps between the pieces, the sign's and the small digits' cells.
@@ -158,29 +158,29 @@ local function make_look()
       words = { page_x = 768, page_y = 0, bits = 4, clut_x = 848, clut_y = 223 },
       figures = { page_x = 768, page_y = 0, bits = 4, clut_x = 832, clut_y = 223 },
     },
-    -- A number over an actor (func_80094B0C, kind 1): damage, healing, MP; a stat's change (vs_battle_drawValueLabelCaption:
+    -- A number over an actor (vs_battle_drawActorValueLabel, kind 1): damage, healing, MP; a stat's change (vs_battle_drawValueLabelCaption:
     -- its icon of the combat labels (vs_battle_labelCaptionRects by D_800E861C: u, v, w), its sign, the digits, drifting
     -- by half the age). The large digits' cells, colour words by pool (a loss, a gain), the bounce by frame
     -- (a gain from frame 0, a loss from frame 4; each digit to the left half the one before).
     damage = rood.hud.look_data("damage"), -- (pc/assets/ui/classic_damage.json: the renderer's UI pass reads the same)
-    -- A word over an actor (2842C.c's label loop, slot -20), the draw the game chose. MISS (func_8009506C): the
+    -- A word over an actor (2842C.c's label loop, slot -20), the draw the game chose. MISS (vs_battle_drawLockedFloatingLabel): the
     -- info capitals M, I, S, S (vs_battle_lockedLabelPieces: u, v, w; 10 texels high) from 16 pixels left of its place, squashed
     -- open over its first ages and shut over its last (vs_battle_lockedLabelHalfHeights: half its height by step), raw and half
-    -- blended. A combat label (func_80095258): the ailments' and buffs' words, one or two pieces of the combat
+    -- blended. A combat label (vs_battle_drawActorStatusLabel): the ailments' and buffs' words, one or two pieces of the combat
     -- labels' page (vs_battle_statusLabelLayouts: its colour, then its pieces; `pieces` is vs_battle_labelCaptionRects: u, v, w; 12 high), centred
     -- on its place, sliding in from the right and out to the left (`slide`, by its first and last ages), its
     -- colour (vs_battle_statusLabelColors: r, g, b) faded in (`fade` / 32), held at half plus 96 (`lit`), then half; a lowered
-    -- stat's word (`lowered`) does not slide, takes the first colour and shows the arrow (func_800957D0)
+    -- stat's word (`lowered`) does not slide, takes the first colour and shows the arrow (vs_battle_drawStatusRemovalMarker)
     -- from age 15, its cell stepping right to the fourth.
     actor_word = rood.hud.look_data("actor_word"),
     -- The time attack's timer (5BF94.c _renderTimer, while the lower screen shows it): the game's string
     -- (mm:ss:hh, its digits the game's) in the info capitals at 128, 200, grey, slot -4.
     timer = { place = { anchor = "centre", dx = 0, dy = 0 }, layer = -4, x = 128, y = 200, colour = 0x808080 },
-    -- An emote over an actor (2842C.c func_80095C18), linked into its actor's depth slot (the layer the
+    -- An emote over an actor (2842C.c vs_battle_drawActorMarker), linked into its actor's depth slot (the layer the
     -- kind's own). The balloon (D_80068F04's corners and D_80068F64's texels by side: 0, 1 the speech balloon
     -- facing either way, 2, 3 the shout, 4, 5 the surprise strokes), then its marks from the place by side
     -- (D_80068F94, packed as the game adds them): one to three dots, '!' in the shout, the heart; '?' alone
-    -- sets its own page. An off-screen actor's arrow (func_8009651C, slot -16): eight points about the clamped
+    -- sets its own page. An off-screen actor's arrow (vs_battle_drawDirectionalGroundMarker, slot -16): eight points about the clamped
     -- place, turned by the direction (1 left, 2 right, 4 up, 8 down and their pairs). (A far actor's sprite,
     -- the kind's bit 8, stays the game's: the gate has no scene that shows one.)
     emote = {
@@ -212,7 +212,7 @@ local function make_look()
     -- an option, redraw these copies as they do the game's.)
     -- (place: anchor "game", widescreen placing the box as it places the game's own 2D: the edge extension too)
     text_frame = { place = { anchor = "game", dx = 0, dy = 0 } },
-    -- A text box's band across the screen (func_800CD158: the name window's): the picture behind it darkened row by
+    -- A text box's band across the screen (vs_menu_drawInformationBoxBackdrop: the name window's): the picture behind it darkened row by
     -- row, black past it, the action's icon once settled, by the game's own routine on a copy of the box (d.band).
     text_band = { place = { anchor = "game" } }, -- (across the screen: widescreen stretches it to the edges as the game's)
     -- A text box's text as the game's printer set it this frame (_printVariableWidthFont: the typewriter, pages, the
@@ -223,7 +223,7 @@ local function make_look()
     -- A portrait or still (vs_render_drawGimLayer; the opening's cards), by the game's own tiled drawer as the game calls it,
     -- placed as the game's (its full-screen stills fill 16:9 as the drawer itself decides).
     image = { place = { anchor = "game" } },
-    -- A row of the targeting list (58578.c func_800C1DC4): the part's name by the raw printer (dx from the row's x:
+    -- A row of the targeting list (58578.c vs_battle_drawSphereTargetLabel): the part's name by the raw printer (dx from the row's x:
     -- `left` on the screen's left half, `right` on the other; one up), grey or, selected, white; under it the plate:
     -- a gradient across w x h between two colours of a bank (vs_battle_uiGradientStop: each bank's `near` and `far`
     -- by _lerpColor, the row's fade step between them, selected the last step; mirrored on the left half), and its
@@ -238,7 +238,7 @@ local function make_look()
       near = { 0x6B4100, 0x6C8219 }, far = { 0x330500, 0x262801 }, -- (bank 0's, bank 1's: PS1 colour words)
       shadow = { dx = 2, dy = 2, wider = 2 },
     },
-    -- A selected row's leader lines (func_800C16FC, on the left half func_800C1A40): from the part's point to the row
+    -- A selected row's leader lines (vs_battle_drawRightTargetLabelLink, on the left half vs_battle_drawLeftTargetLabelLink): from the part's point to the row
     -- (`ring`: from the row's place, by the screen's half), swept in by their age (the count `lag` behind it), and
     -- from `trail` on a second one behind (its count the age plus `step`, wrapped at `cycle`).
     target_line = {
@@ -250,7 +250,7 @@ local function make_look()
       ring = { left = 71, right = 0, dy = 4 },
       lag = 2, trail = 18, step = 14, cycle = 32,
     },
-    -- The area target's marker (func_800C28AC) at the point the game projected: unless the pitch is locked (`lock`),
+    -- The area target's marker (vs_battle_drawSpherePositionCursor) at the point the game projected: unless the pitch is locked (`lock`),
     -- the brackets (`brackets`: two quads of the field UI page, mirrored, their corners packed as the game adds
     -- them), then three sprites (`sprites`: the step packed, w, h, u, v; vs_battle_positionCursorSpriteOffsets, vs_battle_positionCursorSpriteSizes, vs_battle_positionCursorSpriteTexCoords: from
     -- the first, or locked from the third), the one at `pulse_at` by the brightness step (`pulse`:
@@ -374,10 +374,10 @@ local function make_look()
       -- the compared ones, the equipped ones (offsets in the stats) and its rows' extent (16 a row)
       top = 0x40, name_x = 0x40, value_x = 88, diff_x = 0xA4, gauge_x = 116,
       white = 0x808080, grey = 0x404040, up = 0x804020, down = 0x204080,
-      positive = { 0x40817318, 0x40D0E030, 0x40D0E030, 0x40817318 },
-      negative = { 0x40693F6E, 0x409F78DC, 0x409F78DC, 0x40693F6E },
-      frame = 0x40D0E030, frame_light = 0x40978918, shade = 0x40330500, shade_dark = 0x405D3200,
-      line = { 0x50330500, 0x5D3200 }, modes = { 0xE1000000, 0xE1000200 },
+      positive = { 0x817318, 0xD0E030, 0xD0E030, 0x817318 },
+      negative = { 0x693F6E, 0x9F78DC, 0x9F78DC, 0x693F6E },
+      frame = 0xD0E030, frame_light = 0x978918, shade = 0x330500, shade_dark = 0x5D3200,
+      line = { 0x330500, 0x5D3200 }, modes = { 0, 0x200 },
       names = { [0] = "#HUMAN", "#BEAST", "#UNDEAD", "#PHANTOM", "#DRAGON", "#EVIL", false, false, "#PHYSICAL",
         "#AIR", "#FIRE", "#EARTH", "#WATER", "#LIGHT", "#DARK", false, "#BLUNT", "#EDGED", "#PIERCING" },
       window = { 24, 48, 135, 12 }, button = { 16, 46 },
@@ -427,7 +427,7 @@ local function make_look()
       pad = { x = 16, y = 34, sprite = { page_x = 768, page_y = 0, bits = 4, u = 176, v = 112, w = 16, h = 16,
         clut_x = 944, clut_y = 223, bgr = 0x808080 } },
       bar = { top = 20, line = 16, rows = 12, length = 96, near = { 0x6B4100, 0x6C8219 }, far = { 0x330500, 0x262801 },
-        brightness = 0x80, code = 0x50000000, modes = { 0xE1000200, 0xE1000000 } },
+        brightness = 0x80, modes = { 0x200, 0 } },
       words = { x = 40, y = 84, line = 16, step = 6 },
       name = { x = 162, y = 48, step = 6, blank = 0x8F },
       style = 4,
@@ -436,9 +436,9 @@ local function make_look()
         sprite_y = 48, clut_lit = 896, clut_dim = 912,
         sprite = { page_x = 768, page_y = 0, bits = 4, u = 0, v = 48, w = 16, h = 16, clut_x = 912, clut_y = 223,
           bgr = 0x808080 } },
-      window = { 0xE1000200, 0x38000000, 0x001E00D0, 0, 0x002000E8, 0xC0A080, 0x002E00E8, 0, 0x001E0100 },
+      window = { mode = 0x200, vertices = { {208, 30, 0}, {232, 32, 0}, {232, 46, 0xC0A080}, {256, 30, 0} } },
       table = { x = 130, y = 78, step = 12, line = 16 },
-      background = { mode = 0xE1000200, top = 0x386B4100, colour = 0x330500,
+      background = { mode = 0x200, top = 0x6B4100, colour = 0x330500,
         corners = { { 216, 72 }, { 142, 180 }, { 112, 72 }, { 112, 224 }, { 216, 72 }, { 216, 224 }, { 142, 180 },
           { 112, 224 }, { 216, 72 }, { 290, 180 }, { 216, 224 }, { 320, 224 }, { 216, 72 }, { 320, 72 }, { 290, 180 },
           { 320, 224 } } },
@@ -446,7 +446,7 @@ local function make_look()
     -- A highlight box on the rename grid (21A0.c _highlightSelection): a semi-transparent shaded polygon, its draw mode
     -- (`mode`), the top-left's colour word (`code`: with the polygon's code), the bottom-left's (`colour`); the others
     -- black.
-    rename_box = { place = { anchor = "edge_right", dx = 0, dy = 0 }, mode = 0xE1000220, code = 0x3AC0A080,
+    rename_box = { place = { anchor = "edge_right", dx = 0, dy = 0 }, mode = 0x220,
       colour = 0xC0A080 },
     -- MENU7's file menu (260.c _drawFileMenu: the save list after Storage, Data's SAVE / LOAD), drawn at once. `font`:
     -- its printer's (_printCharacter: 12 x 12 cells, `columns` a row of the page at page_x, the CLUT row clut_y from
@@ -461,8 +461,8 @@ local function make_look()
     -- hand, the fade; `background`: the title's and the game over's) and the progress animations (`progress`).
     -- Places are the game's (320 x 240); the pieces that hold a screen edge (menu_edges) say so with d.edge, the rest are the game's 2D.
     file_menu = {
-      font = { page_x = 832, columns = 21, cell = 12, clut_x = 896, clut_y = 222, mode = 0xE100002D,
-        colour = 0x66808080, space = 0x8F, arrow = 0xBC, line = 13,
+      font = { page_x = 832, columns = 21, cell = 12, clut_x = 896, clut_y = 222, mode = 0x2D,
+        colour = 0x808080, space = 0x8F, arrow = 0xBC, line = 13,
         widths = { 6, 62, 12, 1, 6, 22, 12, 1, 6, 88, 12, 15, 8, 1, 5, 1, 7, 1, 8, 1, 7, 3, 6, 3, 7, 3, 9, 1, 7, 4, 6, 1, 7, 2, 6, 1, 8, 1, 7, 1, 8, 2, 9, 1, 8, 2, 4, 1, 7, 1, 5, 1, 7, 2, 6, 1, 8, 1, 7, 3, 6, 1, 8, 1, 6, 1, 8, 2, 7, 1, 6, 1, 7, 1, 6, 1, 8, 2, 7, 2, 8, 1, 7, 1, 5, 1, 6, 1, 7, 1, 6, 1, 7, 3, 8, 1, 12, 1, 7, 9, 6, 4, 7, 9, 12, 1, 7, 5, 8, 4, 7, 12, 12, 27, 6, 1, 12, 6, 8, 1, 12, 1, 6, 1, 5, 1, 4, 1, 12, 4, 4, 1, 6, 2, 12, 2, 6, 2, 3, 3, 4, 1, 6, 1, 12, 1, 6, 3, 12, 1, 5, 1, 6, 1, 12, 19 } },
       info = {
         { 248, 8, 832, 3, 8 }, { 242, 0, 832, 13, 8 }, { 224, 120, 848, 17, 8 }, { 128, 56, 848, 22, 8 },
@@ -472,21 +472,21 @@ local function make_look()
       digits = { clut_x = 832, clut_y = 223, w = 6, h = 10, step = 5, page = 0x0C },
       hp_digits = { u = 64, cell = 8, w = 7, h = 12, step = 6 },
       panel = { near = { 0x6B4100, 0x6C8219 }, far = { 0x330500, 0x262801 }, lit = { 0x663040, 0x203840 },
-        dark = { 0x200808, 0x081010 }, mode = 0xE1000200, shadow = 0x60000000, code = 0x38000000,
+        dark = { 0x200808, 0x081010 }, mode = 0x200, shadow = 0,
         text_x = 6, top = 72, rows = 0x51 },
-      gauge = { hp = 0xCFE02D, mp = 0x9F78DC, full = { 255, 240, 158 }, back = 0x60402800, mode = 0xE1000200,
-        code = 0x38000000, w = 66, h = 5 },
+      gauge = { hp = 0xCFE02D, mp = 0x9F78DC, full = { 255, 240, 158 }, back = 0x402800, mode = 0x200,
+        w = 66, h = 5 },
       picture = { clut_x = 768, clut_y = 227, clut_w = 256, w = 64, h = 32, u = 0, v = 0, page = 832, slots = 48,
         special = 64 },
       clear_badge = { 240, 16, 912, 223, 16, 16, page = 0x0C },
       frame = { band = { { 256, 176, 64, 64, 0x9C }, { 0, 176, 256, 64, 0x9A }, v = 176, clut_x = 768, clut_y = 227 },
         background = { { 256, 0, 64, 176, 0x9C }, { 0, 0, 256, 176, 0x9A }, v = 0, clut_x = 768, clut_y = 227 },
         rows = { top = 187, w = { 256, 64 } }, caution = { 10, 181, 64, 145, 848, 33, 7 },
-        message = { tile = 0x60000000, y = 187, h = 52, x = 16, text_y = 192 },
+        message = { y = 187, h = 52, x = 16, text_y = 192 },
         hand = { u = 32, v = 48, clut_x = 896, w = 16, h = 16,
           saturation = { 0, -56, -112, -104, -96, -88, -80, -72, -64, -56, -48, -40, -32, -24, -16, -8 } },
-        fade = { mode = 0xE1000140, code = 0x62000000, step = 0x080808, w = 320, h = 224 } },
-      progress = { mode = 0xE1000220, code = 0x3A000000, tile = 0x62000000, load = 0x00FFE0, save = 0x7F00FF,
+        fade = { mode = 0x140, step = 0x080808, w = 320, h = 224 } },
+      progress = { mode = 0x220, load = 0x00FFE0, save = 0x7F00FF,
         edge = 48, left = 64, h = 32, step = 16 },
     },
     -- MENUF's screens (3B8.c: the congratulations, the time attack's start and end, the cube puzzle's start, end and
@@ -797,7 +797,7 @@ M.draw.ability_icons = function(e, d)
   end
 end
 
--- buff: func_8009695C (x, y: its call's 8, 172). The game links each quad at the head of its slot: the commands
+-- buff: vs_battle_drawEquipmentStatChange (x, y: its call's 8, 172). The game links each quad at the head of its slot: the commands
 -- go in drawing order (the digits from the left, then the sign, the class or affinity, the equipment).
 local function quad(d, q, x, y, w, h, u, v, tw, th, bgr)
   q.u, q.v, q.w, q.h, q.bgr = u, v, tw, th, bgr -- (descriptors reused: no table per frame)
@@ -828,7 +828,7 @@ M.draw.buff = function(e, d)
   quad(d, b.words, x, y, slot[3], slot[4], slot[1], slot[2], slot[3], slot[4], colour)
 end
 
--- damage: func_80094B0C (x, y: where the label loop placed it, its record's spread applied). The digits from
+-- damage: vs_battle_drawActorValueLabel (x, y: where the label loop placed it, its record's spread applied). The digits from
 -- the left (the game's last linked), each off the screen left out as the game leaves it; a stat's sign and
 -- icon after them.
 local function bounce_of(m, gain, i, rank) -- a digit's offset at a whole age: the table's, halved by its rank towards zero as the game does
@@ -876,7 +876,7 @@ M.draw.damage = function(e, d)
   end
 end
 
--- actor_word: func_8009506C (MISS) or func_80095258 (a combat label) at the label loop's place. The game links
+-- actor_word: vs_battle_drawLockedFloatingLabel (MISS) or vs_battle_drawActorStatusLabel (a combat label) at the label loop's place. The game links
 -- each piece at the head of the slot: the commands go last piece first (a label's arrow, linked before its
 -- pieces, after them).
 local function word_quad(d, q, x, y, w, h, u, v, th, bgr, alpha)
@@ -958,7 +958,7 @@ M.draw.timer = function(e, d)
   d.text_raw(e.text, t.x + t.place.dx, t.y + t.place.dy, t.colour)
 end
 
--- emote: func_80095C18 as it decided (e.draw). The game links each piece at the head of the slot: the balloon
+-- emote: vs_battle_drawActorMarker as it decided (e.draw). The game links each piece at the head of the slot: the balloon
 -- (linked last) first, then its marks in the reverse of the game's calls.
 local function emote_balloon(d, m, e)
   local q = m.balloon
@@ -1008,7 +1008,7 @@ M.draw.text_frame = function(e, d)
   d.frame(e.box_x + t.place.dx, e.box_y + t.place.dy, e.box_w, e.box_h, frame)
 end
 
--- text_band: func_800CD158 for the box as the game set it this frame.
+-- text_band: vs_menu_drawInformationBoxBackdrop for the box as the game set it this frame.
 local band = {}
 M.draw.text_band = function(e, d)
   band.top, band.edge, band.lines, band.settled, band.icon = e.top, e.edge, e.lines, e.settled, e.icon
@@ -1031,7 +1031,7 @@ M.draw.image = function(e, d)
   d.image(e.image, e.drawer, e.clut)
 end
 
--- target_row: func_800C1DC4's name and plate for the row as the game read it (its fade before the game steps it). The
+-- target_row: vs_battle_drawSphereTargetLabel's name and plate for the row as the game read it (its fade before the game steps it). The
 -- game links the plate after the name at the head of the row's slot: the plate's command first.
 local function lerp(c0, c1, brightness, f) -- (_lerpColor: each of a colour word's three bytes)
   local out = 0
@@ -1058,7 +1058,7 @@ M.draw.target_row = function(e, d)
   d.text_raw(e.text, x + (left and n.left or n.right), y + n.dy, e.selected and n.selected or n.colour)
 end
 
--- target_line: func_800C1DC4's leader lines for the selected row. Each links at the head of vs_scratch.unk8: the
+-- target_line: vs_battle_drawSphereTargetLabel's leader lines for the selected row. Each links at the head of vs_scratch.unk8: the
 -- second (from `trail` on) is drawn first, so its command goes first.
 M.draw.target_line = function(e, d)
   local l = look.target_line
@@ -1076,7 +1076,7 @@ M.draw.target_line = function(e, d)
   d.leader(x0, y0, x1, y1, e.age - l.lag, left)
 end
 
--- target_marker: func_800C28AC's sprites and brackets. Each links at the head of the slot: the last sprite's command
+-- target_marker: vs_battle_drawSpherePositionCursor's sprites and brackets. Each links at the head of the slot: the last sprite's command
 -- first, the brackets' last.
 M.draw.target_marker = function(e, d)
   local m = look.target_marker
@@ -1488,6 +1488,21 @@ end
 
 -- stat_page: _renderStatPage's calls in its order, recorded, then made last to first (each links at its slot's
 -- head). The packed places as the game packs them (u16 x, y above).
+-- Primitives for the classic draw runs. Colours are BGR and coordinates are in screen pixels.
+local function classic_vertex(x, y, colour, u, v) return {x, y, colour, u, v} end
+local function classic_line(x0, y0, x1, y1, left, right)
+  return { kind = "line", shaded = right ~= nil, vertices = {{x0, y0, left}, {x1, y1, right}} }
+end
+local function classic_quad(a, b, c, d, semi)
+  return { kind = "quad", shaded = true, semi = semi, vertices = {a, b, c, d} }
+end
+local function classic_tile(x, y, w, h, colour, semi)
+  return { kind = "tile", w = w, h = h, semi = semi, vertices = {{x, y, colour}} }
+end
+local function classic_gradient(x, y, w, h, a, b, c, d, semi)
+  return classic_quad({x, y, a}, {x+w, y, b}, {x, y+h, c}, {x+w, y+h, d}, semi)
+end
+
 local page_ops, page_n = {}, 0
 local function page_op(kind, layer, a, b, c, w, x)
   page_n = page_n + 1
@@ -1552,38 +1567,38 @@ M.draw.stat_page = function(e, d)
     end
     local name = c.names[j + page * 8]
     if name then page_op("text", -12, name, u16(xo + c.name_x), y, nil, colour) end
-    page_op("packet3", -12, c.frame, gx | ((row + 0x42 + dy) << 16), gx | ((row + 0x45 + dy) << 16))
-    page_op("packet3", -12, c.frame_light, gx | (y << 16), gx | ((row + 0x47 + dy) << 16))
+    page_op("line", -12, gx, row + 0x42 + dy, gx, row + 0x45 + dy, c.frame)
+    page_op("line", -12, gx, y, gx, row + 0x47 + dy, c.frame_light)
     local w = trunc_div(value * 24, 100)
     if w > 24 then w = 24 end
     if w < -24 then w = -24 end
     if w >= 0 then
       for i = 0, 3 do
-        local ly = (row + i + 66 + dy) << 16
-        page_op("packet3", -12, c.positive[i + 1], gx | ly, u16(xo + w + 116) | ly)
+        local ly = row + i + 66 + dy
+        page_op("line", -12, gx, ly, u16(xo + w + 116), ly, c.positive[i + 1])
         if w == 24 - i then w = w - 1 end
       end
     else
       for i = 0, 3 do
-        local ly = (row - i + 0x45 + dy) << 16
-        page_op("packet3", -12, c.negative[i + 1], gx | ly, u16(xo + w + 0x74) | ly)
+        local ly = row - i + 0x45 + dy
+        page_op("line", -12, gx, ly, u16(xo + w + 0x74), ly, c.negative[i + 1])
         if w == i - 24 then w = i - 23 end
       end
     end
     for k = 2, 5 do
-      local ly = (row + k + 64 + dy) << 16
-      page_op("packet3", -12, c.shade, u16(xo - k + 97) | ly, u16(xo - k + 142) | ly)
+      local ly = row + k + 64 + dy
+      page_op("line", -12, u16(xo - k + 97), ly, u16(xo - k + 142), ly, c.shade)
     end
     for k = 0, 7 do
-      local ly = (row + k + 64 + dy) << 16
-      page_op("packet3", -12, c.shade_dark, u16(xo - k + 97) | ly, u16(xo - k + 145) | ly)
+      local ly = row + k + 64 + dy
+      page_op("line", -12, u16(xo - k + 97), ly, u16(xo - k + 145), ly, c.shade_dark)
     end
-    page_op("packet1", -12, c.modes[1])
+    page_op("mode", -12, c.modes[1])
     for k = 0, 10 do
-      local ly = (row + k + 0x40 + dy) << 16
-      page_op("packet4", -12, u16(xo) | ly, u16(xo - (k - 0x60)) | ly)
+      local ly = row + k + 0x40 + dy
+      page_op("shaded_line", -12, u16(xo), ly, u16(xo - (k - 0x60)), ly)
     end
-    page_op("packet1", -12, c.modes[2])
+    page_op("mode", -12, c.modes[2])
   end
   local win = c.window
   page_op("window", -12, xo + win[1], win[2] + dy, win[3], win[4])
@@ -1606,9 +1621,9 @@ M.draw.stat_page = function(e, d)
     d.layer(o[2])
     if k == "int" then d.menu_int(o[3], o[6], o[7], o[4])
     elseif k == "text" then d.text_raw(o[3], o[4], o[5], o[7])
-    elseif k == "packet3" then d.packet(o[3], o[4], o[5])
-    elseif k == "packet1" then d.packet(o[3])
-    elseif k == "packet4" then d.packet(c.line[1], o[3], c.line[2], o[4])
+    elseif k == "line" then d.draw_run(nil, nil, classic_line(o[3], o[4], o[5], o[6], o[7]))
+    elseif k == "mode" then d.draw_run(o[3], nil)
+    elseif k == "shaded_line" then d.draw_run(nil, nil, classic_line(o[3], o[4], o[5], o[6], c.line[1], c.line[2]))
     elseif k == "window" then d.button_background(o[3], o[4], o[5], o[6])
     elseif k == "button" then d.sprite(o[3], o[4], c.sprite)
     elseif k == "font" then d.font_text(o[3], o[4], o[5], o[6])
@@ -1777,10 +1792,7 @@ local function grid_flush(d)
     d.edge(o.edge)
     if o.unk8 then d.layer("unk8", o.layer) else d.layer(o.layer) end
     local k = o.kind
-    if k == "packet" then
-      local w = o.a
-      if o.b == 6 then d.packet(w[1], w[2], w[3], w[4], w[5], w[6])
-      else d.packet(w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9]) end
+    if k == "run" then d.draw_run(o.a, o.b, o.c)
     elseif k == "font" then d.font_text(o.a, o.b, o.c, o.d, o.step)
     elseif k == "text" then d.text_raw(o.a, o.b, o.c, o.d)
     elseif k == "button" then buttons.sprite.u = buttons.u[o.a] d.sprite(o.b, o.c, buttons.sprite)
@@ -1792,13 +1804,10 @@ local function grid_flush(d)
   end
   grid_n = 0
 end
-local grid_words = {} -- (the packets' words, reused: one table a packet)
 local grid_codes = {} -- (one-code strings of the name, reused)
-local function words(n) local w = grid_words[n] if not w then w = {} grid_words[n] = w end return w end
 M.draw.rename_grid = function(e, d)
   local c, r = look.rename_grid, e.rename
   local xo, dx, dy = r.x_offset, c.place.dx, c.place.dy
-  local nw = 0
   d.anchor(anch(c.place.anchor))
   grid_edge = "left"
   for _, b in ipairs(c.buttons) do grid_op("button", 0, true, b[1], -xo + b[2] + dx, b[3] + dy) end
@@ -1808,15 +1817,12 @@ M.draw.rename_grid = function(e, d)
   local far = lerp(bar.far[1], bar.far[2], bar.brightness, 0)
   for i = 1, 4 do
     local fade = r.fade[i]
-    local left = lerp(near, far, 128, 8 - fade) | bar.code
+    local left = lerp(near, far, 128, 8 - fade)
     local right = lerp(near, far, 128, fade)
     for j = 0, bar.rows - 1 do
-      local y = (j + bar.top + i * bar.line) << 16
-      nw = nw + 1
-      local w = words(nw)
-      w[1], w[2], w[3], w[4] = bar.modes[1], left, ((-xo + dx) & 0xFFFF) | y, right
-      w[5], w[6] = ((-xo - j + bar.length + dx) & 0xFFFF) | y, bar.modes[2]
-      grid_op("packet", -4, false, w, 6)
+      local y = j + bar.top + i * bar.line
+      grid_op("run", -4, false, bar.modes[1], bar.modes[2],
+        classic_line(-xo + dx, y, -xo - j + bar.length + dx, y, left, right))
     end
   end
   local wd = c.words
@@ -1844,7 +1850,7 @@ M.draw.rename_grid = function(e, d)
     for _, t in ipairs(a.right) do grid_op("text", 0, true, t[1], t[2] + dx, a.y + dy, colour) end
     o = grid_op("sprite", 0, true, a.sprite, a.right.x + r.step + dx, a.sprite_y + dy, a.right.u)
     o.step = clut
-    grid_op("packet", 0, true, c.window, 9)
+    grid_op("run", 0, true, c.window.mode, nil, classic_quad(table.unpack(c.window.vertices)))
   end
   local t = c.table
   for i = 0, 8 do
@@ -1852,27 +1858,23 @@ M.draw.rename_grid = function(e, d)
   end
   local bg = c.background
   for j = 1, 16, 4 do
-    nw = nw + 1
-    local w = words(nw)
-    w[1], w[2] = bg.mode, bg.top
+    local vertices = {}
     for k = 0, 3 do
       local p = bg.corners[j + k]
-      w[3 + 2 * k] = (xo + dx + (p[1] | ((p[2] + dy) << 16))) & 0xFFFFFFFF
-      if k < 3 then w[4 + 2 * k] = bg.colour end
+      vertices[k + 1] = classic_vertex(xo + dx + p[1], p[2] + dy, k == 0 and bg.top or bg.colour)
     end
-    grid_op("packet", -4, false, w, 9)
+    grid_op("run", -4, false, bg.mode, nil, classic_quad(table.unpack(vertices)))
   end
   grid_flush(d)
 end
 
--- rename_box: the box's polygon (a draw mode, then four corners: the top-left's colour with the code, the bottom-left's).
+-- rename_box: the highlighted cell's shaded quad.
 M.draw.rename_box = function(e, d)
   local c, b = look.rename_box, e.highlight
   local x, y = b.x + c.place.dx, b.y + c.place.dy
   d.anchor(anch(c.place.anchor))
   d.layer("unk8")
-  d.packet(c.mode, c.code, x | (y << 16), 0, (x + b.w) | (y << 16), 0, x | ((y + b.h) << 16), c.colour,
-    (x + b.w) | ((y + b.h) << 16))
+  d.draw_run(c.mode, nil, classic_gradient(x, y, b.w, b.h, c.colour, 0, 0, c.colour, true))
 end
 
 -- MENU7's file menu (file_menu, file_element): drawn at once in the game's order (DrawPrim's: no ordering table, so not
@@ -1884,7 +1886,8 @@ local function file_uvc(u, v, cx, cy) return (u | (v << 8)) | (file_clut(cx, cy)
 -- _drawSprt: its page word (0x9FF of it), the colour 0x80 less the page's high half (signed), a 16-bit sprite.
 local function file_sprite(d, xy, uvclut, wh, page)
   local rgb = (0x80 - (page // 65536)) * 0x010101
-  d.packet(0xE1000000 | (page & 0x9FF), (0x64000000 | rgb) & W, xy & W, uvclut & W, wh & W)
+  d.draw_run(page & 0x9FF, nil, { kind = "sprite", w = s16(wh), h = s16(wh >> 16), vertices = {
+    classic_vertex(s16(xy), s16(xy >> 16), rgb, uvclut & 255, (uvclut >> 8) & 255) }, clut = uvclut >> 16 })
 end
 -- _printCharacter: a code at x, y in colour `clut`; the pen after it.
 local function file_char(d, f, c, x, y, clut)
@@ -1893,9 +1896,9 @@ local function file_char(d, f, c, x, y, clut)
     d.text_glyph(-1, x, y, adv)
   else
     d.text_glyph(c, x, y, adv)
-    d.packet(f.mode, f.colour, ((x & 0xFFFF) | (y << 16)) & W,
-      file_uvc((c % f.columns) * f.cell, (c // f.columns) * f.cell, clut * 16 + f.clut_x, f.clut_y),
-      f.cell | (f.cell << 16))
+    d.draw_run(f.mode, nil, { kind = "sprite", semi = true, w = f.cell, h = f.cell, vertices = {
+      classic_vertex(x, y, f.colour, (c % f.columns) * f.cell, (c // f.columns) * f.cell) },
+      clut = file_clut(clut * 16 + f.clut_x, f.clut_y) })
   end
   return x + adv
 end
@@ -1944,8 +1947,8 @@ local function file_gauge(d, c, xy, mp, value, max) -- _drawHPMP
     | (((((fill * g.full[3]) + (rgb0 >> 16) * f) & W) >> 6) << 16)
   local back = xy + (8 << 16)
   xy = xy + 1
-  d.packet(g.mode, g.back, back & W, g.w | (g.h << 16), (g.code | rgb1) & W, (xy + (9 << 16)) & W, rgb0,
-    (xy + fill + (9 << 16)) & W, rgb1, (xy + (12 << 16)) & W, rgb0, (xy + (fill + (12 << 16))) & W)
+  d.draw_run(g.mode, nil, classic_tile(s16(back), s16(back >> 16), g.w, g.h, g.back),
+    classic_gradient(s16(xy), s16(xy >> 16) + 9, fill, 3, rgb1, rgb0, rgb1, rgb0))
   local cd, md = file_count(value), file_count(max)
   file_info(d, c, xy - 1, mp and c.info.ids.mp or c.info.ids.hp)
   xy = (xy - (cd * 6 - 55)) - md * 5
@@ -1988,9 +1991,8 @@ M.draw.file_element = function(e, d)
   local p, outer, arrow = c.panel, f.outer, f.arrow
   local v1, v2 = file_panel_colour(p, 8 - outer, f.inner), file_panel_colour(p, outer, f.inner)
   local y = f.y << 16
-  d.packet(p.mode, p.shadow, (((f.x + 2) & 0xFFFF) | ((f.y + 2) << 16)) & W, (f.w | (f.h << 16)) & W,
-    p.code | v1, ((f.x & 0xFFFF) | y) & W, v2, (((f.x + f.w) & 0xFFFF) | y) & W, v1,
-    ((f.x & 0xFFFF) | ((f.y + f.h) << 16)) & W, v2, (((f.x + f.w) & 0xFFFF) | ((f.y + f.h) << 16)) & W)
+  d.draw_run(p.mode, nil, classic_tile(f.x + 2, f.y + 2, f.w, f.h, p.shadow),
+    classic_gradient(f.x, f.y, f.w, f.h, v1, v2, v1, v2))
   local x, t, i = f.x + p.text_x, f.text, 1
   while t[i] do
     local code = t[i]
@@ -2066,10 +2068,16 @@ M.draw.file_element = function(e, d)
     -- table's end)
     local c0 = (f.saving and colour + (colour << 15) or (colour - (colour // 8)) + (colour << 8)) & W
     local c1 = 0
-    d.packet(g.mode, (g.tile | c0) & W, (y | 64) & W, 256 | (32 << 16))
+    -- A negative flash colour disables the tile and the strip that starts in that colour.
+    if c0 < 0x80000000 then
+      d.draw_run(g.mode, nil, classic_tile(64, s16(y >> 16), 256, 32, c0, true))
+    else
+      d.draw_run(g.mode, nil)
+    end
     for _ = 1, 2 do
-      local yo = y + (-8 << 16)
-      d.packet((g.code | c1) & W, (yo | 64) & W, c1, (yo | 320) & W, c0, (y | 64) & W, c0, (y | 320) & W)
+      if c1 < 0x80000000 then
+        d.draw_run(nil, nil, classic_gradient(64, s16(y >> 16) - 8, 256, 8, c1, c1, c0, c0, true))
+      end
       y, c1, c0 = y + (40 << 16), c0, 0
     end
   elseif f.progress == 1 then -- _fileProcessingAnim
@@ -2078,8 +2086,9 @@ M.draw.file_element = function(e, d)
     if (left & W) < g.left then left = g.left end
     local g1, g2 = 0, f.saving and g.save or g.load
     for _ = 1, 2 do
-      d.packet(g.mode, (g.code | g1) & W, (left | y) & W, g2, (px | y) & W, g1, (left | (y + (g.h << 16))) & W, g2,
-        (px | (y + (g.h << 16))) & W)
+      d.draw_run(g.mode, nil, classic_quad({s16(left), s16((left | y) >> 16), g1},
+        {s16(px), s16((px | y) >> 16), g2}, {s16(left), s16((left | (y + (g.h << 16))) >> 16), g1},
+        {s16(px), s16((px | (y + (g.h << 16))) >> 16), g2}, true))
       left, px, g1, g2 = px, px + g.step, g2, 0
     end
   end
@@ -2108,7 +2117,7 @@ M.draw.file_menu = function(e, d)
   file_sprite(d, k[1] | (k[2] << 16), file_uvc(k[3], k[4], k[5], c.info.clut_y), k[6] | (k[7] << 16), c.digits.page)
   d.edge("game")
   local msg = fr.message
-  d.packet(msg.tile, msg.y << 16, 320 | (msg.h << 16))
+  d.draw_run(nil, nil, classic_tile(0, msg.y, 320, msg.h, 0))
   if m.cursor_xy ~= 0 then
     local h = fr.hand
     d.edge(anch("edges", m.hand_edge))
@@ -2120,7 +2129,7 @@ M.draw.file_menu = function(e, d)
   d.edge("game")
   if m.fade ~= 0 then
     local z = fr.fade
-    d.packet(z.mode, (z.code | (m.fade * z.step)) & W, 0, z.w | (z.h << 16))
+    d.draw_run(z.mode, nil, classic_tile(0, 0, z.w, z.h, m.fade * z.step, true))
   end
 end
 
@@ -2128,8 +2137,6 @@ end
 -- packed as the game packs them), the calls last to first (the game's prepends to its slots: the reverse of its
 -- calls). menuf_load: the screen's uploads, the game's own pixels (the record's handles), in their order.
 local function clut_word(x, y) return (y << 6) | ((x >> 4) & 0x3F) end
-local function xy16(x, y) return (x & 0xFFFF) | ((y & 0xFFFF) << 16) end
-local function uv(u, v) return (u & 0xFF) | ((v & 0xFF) << 8) end
 local function rgb(r, g, b) return (r & 0xFF) | ((g & 0xFF) << 8) | ((b & 0xFF) << 16) end
 local function grey(v) return rgb(v, v, v) end
 local function channels(c) return c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF, (c >> 24) & 0xFF end
@@ -2142,27 +2149,17 @@ local mf_edge = "game" -- (the edge of the call being replayed: menu_edges, a pi
 local function mf_op(slot)
   mf_n = mf_n + 1
   local o = mf_ops[mf_n]
-  if not o then o = { w = {} } mf_ops[mf_n] = o end
-  o.slot, o.text, o.count, o.edge = slot, nil, 0, mf_edge
+  if not o then o = {} mf_ops[mf_n] = o end
+  o.slot, o.text, o.primitive, o.edge = slot, nil, nil, mf_edge
   return o
 end
--- A textured four-point polygon: flat (POLY_FT4, 9 words) or shaded (POLY_GT4, 12: the colours by corner).
-local function mf_quad(code, colours, x, y, w, h, u, v, uw, clut, tpage)
+-- A textured quad, with either one colour or a colour at each corner.
+local function mf_quad(colours, x, y, w, h, u, v, uw, clut, tpage, shaded, raw)
   local o = mf_op(look.menuf.layer)
-  local t = o.w
   x, y = x + look.menuf.place.dx, y + look.menuf.place.dy
-  local x1, y1 = x + w, y + h
-  if code & 0x10 == 0 then
-    t[1], t[2], t[3], t[4], t[5] = (code << 24) | colours[1], xy16(x, y), uv(u, v) | (clut << 16), xy16(x1, y), uv(u + uw, v) | (tpage << 16)
-    t[6], t[7], t[8], t[9] = xy16(x, y1), uv(u, v + h), xy16(x1, y1), uv(u + uw, v + h)
-    o.count = 9
-  else
-    t[1], t[2], t[3] = (code << 24) | colours[1], xy16(x, y), uv(u, v) | (clut << 16)
-    t[4], t[5], t[6] = colours[2], xy16(x1, y), uv(u + uw, v) | (tpage << 16)
-    t[7], t[8], t[9] = colours[3], xy16(x, y1), uv(u, v + h)
-    t[10], t[11], t[12] = colours[4], xy16(x1, y1), uv(u + uw, v + h)
-    o.count = 12
-  end
+  o.primitive = {kind = "quad", shaded = shaded, raw = raw, semi = not raw, textured = true, page = tpage, clut = clut,
+    vertices = {{x, y, colours[1], u, v}, {x+w, y, shaded and colours[2] or 0, u+uw, v},
+      {x, y+h, shaded and colours[3] or 0, u, v+h}, {x+w, y+h, shaded and colours[4] or 0, u+uw, v+h}}}
 end
 local mf_c = {}
 local function mf_fade(c, brightness, clut)
@@ -2170,15 +2167,15 @@ local function mf_fade(c, brightness, clut)
   if brightness <= 0 then return end
   if brightness < f.steps then
     mf_c[1] = grey(brightness * f.unit)
-    mf_quad(0x2E, mf_c, c.x, c.y, c.w, c.h, c.u, c.v, c.w, clut + 1, c.tpage | m.semi)
+    mf_quad(mf_c, c.x, c.y, c.w, c.h, c.u, c.v, c.w, clut + 1, c.tpage | m.semi)
   else
     mf_c[1] = grey(f.grey)
-    mf_quad(0x2E, mf_c, c.x, c.y, c.w, c.h, c.u, c.v, c.w, clut, c.tpage)
+    mf_quad(mf_c, c.x, c.y, c.w, c.h, c.u, c.v, c.w, clut, c.tpage)
   end
 end
 local function mf_shaded(c, left, right, clut, tpage)
   mf_c[1], mf_c[2], mf_c[3], mf_c[4] = left, right, left, right
-  mf_quad(0x3E, mf_c, c.x, c.y, c.w, c.h, c.u, c.v, c.w, clut, tpage)
+  mf_quad(mf_c, c.x, c.y, c.w, c.h, c.u, c.v, c.w, clut, tpage, true)
 end
 local function mf_tint(c)
   local m = look.menuf
@@ -2228,7 +2225,7 @@ local function mf_wipe(c)
     local b = clamp(edge - (x + seg), 0, wp.edge)
     local left, right = scaled(c.colour1, a, wp.edge), scaled(c.colour2, b, wp.edge)
     mf_c[1], mf_c[2], mf_c[3], mf_c[4] = left, right, left, right
-    mf_quad(0x3E, mf_c, x, c.y, seg, c.h, u, c.v, seg, c.clut + 1, c.tpage | m.semi)
+    mf_quad(mf_c, x, c.y, seg, c.h, u, c.v, seg, c.clut + 1, c.tpage | m.semi, true)
     i, x, u = i + wp.strip, x + wp.strip, u + wp.strip
   end
 end
@@ -2243,20 +2240,20 @@ local function mf_wheel(c)
     if level then
       if level < 0 then level = 0 end
       mf_c[1] = grey(level)
-      mf_quad(0x2E, mf_c, c.x, y, c.w, 1, c.u, v, c.w, faded, c.tpage | m.semi)
-      mf_quad(0x2E, mf_c, c.x, y, c.w, 1, c.u, v, c.w, faded, c.tpage | m.subtract)
+      mf_quad(mf_c, c.x, y, c.w, 1, c.u, v, c.w, faded, c.tpage | m.semi)
+      mf_quad(mf_c, c.x, y, c.w, 1, c.u, v, c.w, faded, c.tpage | m.subtract)
     else
       mf_c[1] = grey(wh.grey)
-      mf_quad(0x2E, mf_c, c.x, y, c.w, 1, c.u, v, c.w, plain, c.tpage)
+      mf_quad(mf_c, c.x, y, c.w, 1, c.u, v, c.w, plain, c.tpage)
     end
     y, v = y + 1, v + 1
   end
 end
 local function mf_area(c)
   local o = mf_op(look.menuf.layer)
-  o.w[1] = 0xE3000000 | ((c.y & 0x3FF) << 10) | (c.x & 0x3FF)
-  o.w[2] = 0xE4000000 | (((c.y + c.b - 1) & 0x3FF) << 10) | ((c.x + c.a - 1) & 0x3FF)
-  o.count = 2
+  local x, y = c.x & 0x3FF, c.y & 0x3FF
+  o.primitive = {kind = "area", vertices = {{x, y}},
+    w = ((c.x + c.a - 1) & 0x3FF) - x + 1, h = ((c.y + c.b - 1) & 0x3FF) - y + 1}
 end
 local mf_words = {}
 local function mf_prompt(c, words)
@@ -2275,8 +2272,8 @@ local function mf_prompt(c, words)
   local s = b.sprite
   local u = b.u[p.button]
   mf_c[1] = 0
-  mf_quad(0x2D, mf_c, x, y + p.top, p.w, p.h, u, s.v, p.w, clut_word(s.clut_x, s.clut_y),
-    ((s.page_y & 0x100) >> 4) | ((s.page_x & 0x3FF) >> 6))
+  mf_quad(mf_c, x, y + p.top, p.w, p.h, u, s.v, p.w, clut_word(s.clut_x, s.clut_y),
+    ((s.page_y & 0x100) >> 4) | ((s.page_x & 0x3FF) >> 6), false, true)
 end
 local function mf_string(codes)
   local s = ""
@@ -2300,11 +2297,7 @@ M.draw.menuf = function(e, d)
     d.edge(o.edge)
     if o.slot == "unk8" then d.layer("unk8") else d.layer(o.slot) end
     if o.text then d.text_raw(o.text, o.x, o.y, look.menuf.prompt.colour)
-    else
-      local w = o.w
-      if o.count == 2 then d.packet(w[1], w[2])
-      elseif o.count == 9 then d.packet(w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9])
-      else d.packet(w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12]) end
+    else d.draw_run(nil, nil, o.primitive)
     end
   end
   mf_n = 0

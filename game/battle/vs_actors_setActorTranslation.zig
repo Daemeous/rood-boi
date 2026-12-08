@@ -45,7 +45,7 @@ pub fn vs_actors_setActorTranslation(slot: c_int, step: ?*v.SVECTOR, mode: c_int
         temp = temp *% temp;
         if (temp < 0) temp = -%temp;
 
-        dist = psx.conv(c_int, c.vs_gte_rsqrt(dist +% temp)) *% @as(c_int, actor.unk5C2);
+        dist = psx.conv(c_int, c.vs_gte_rsqrt(dist +% temp)) *% @as(c_int, actor.moveRate);
         actor.unk0.translationFrames = psx.conv(u16, @divTrunc(dist, 128));
         if ((dist & 0x7F) != 0) {
             actor.unk0.translationFrames = psx.conv(u16, @divTrunc(dist, 128) +% 1);

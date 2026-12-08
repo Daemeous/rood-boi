@@ -12,33 +12,33 @@ pub fn vs_field_resetMovingPlatformWaypoint(arg0: c_int, arg1: c_int) callconv(.
 
     const s0 = psx.at(sections.?, arg0);
     var target: c_int = arg1;
-    if (target == -1) target = @as(c_int, psx.getBits(s0, "unk4_8"));
+    if (target == -1) target = @as(c_int, psx.getBits(s0, "terminalWaypoint"));
     if (target < 0) return;
 
-    psx.setBits(s0, "unk0_9", 0);
+    psx.setBits(s0, "isHidden", 0);
     psx.setBits(s0, "unk4_1", 0);
-    psx.setBits(s0, "unk0_27", psx.conv(u2, target));
-    psx.setBits(s0, "unk0_14", psx.conv(u2, target));
-    psx.setBits(s0, "unk0_29", psx.conv(u3, target));
-    psx.setBits(s0, "unk4_16", 0);
-    psx.setBits(s0, "unk4_0", 0);
+    psx.setBits(s0, "currentWaypoint", psx.conv(u2, target));
+    psx.setBits(s0, "startWaypoint", psx.conv(u2, target));
+    psx.setBits(s0, "currentSegment", psx.conv(u3, target));
+    psx.setBits(s0, "motionTicks", 0);
+    psx.setBits(s0, "isWaiting", 0);
 
-    s0.unkA8 = s0.unk8[psx.getBits(s0, "unk0_27")].vx;
-    s0.unkAC = s0.unk8[psx.getBits(s0, "unk0_27")].vy;
-    s0.unkB0 = s0.unk8[psx.getBits(s0, "unk0_27")].vz;
+    s0.positionX = s0.unk8[psx.getBits(s0, "currentWaypoint")].vx;
+    s0.positionY = s0.unk8[psx.getBits(s0, "currentWaypoint")].vy;
+    s0.positionZ = s0.unk8[psx.getBits(s0, "currentWaypoint")].vz;
 
-    if (psx.getBits(s0, "unk0_14") == psx.getBits(s0, "unk0_10")) {
-        psx.setBits(s0, "unk0_26", 0);
-        psx.setBits(s0, "unk0_27", psx.conv(u2, @as(c_int, psx.getBits(s0, "unk0_27")) -% 1));
+    if (psx.getBits(s0, "startWaypoint") == psx.getBits(s0, "endWaypoint")) {
+        psx.setBits(s0, "isMovingForward", 0);
+        psx.setBits(s0, "currentWaypoint", psx.conv(u2, @as(c_int, psx.getBits(s0, "currentWaypoint")) -% 1));
     } else {
-        psx.setBits(s0, "unk0_26", 1);
-        psx.setBits(s0, "unk0_27", psx.conv(u2, @as(c_int, psx.getBits(s0, "unk0_27")) +% 1));
+        psx.setBits(s0, "isMovingForward", 1);
+        psx.setBits(s0, "currentWaypoint", psx.conv(u2, @as(c_int, psx.getBits(s0, "currentWaypoint")) +% 1));
     }
 
-    const temp = c.vs_field_findRoomGeometryGroup(@as(c_int, psx.getBits(s0, "unk0_0")));
+    const temp = c.vs_field_findRoomGeometryGroup(@as(c_int, psx.getBits(s0, "sceneObjectId")));
     if (temp != null) {
-        temp[1] = @divTrunc(s0.unkA8, 4096);
-        temp[2] = -%@divTrunc(s0.unkAC, 4096);
-        temp[3] = @divTrunc(s0.unkB0, 4096);
+        temp[1] = @divTrunc(s0.positionX, 4096);
+        temp[2] = -%@divTrunc(s0.positionY, 4096);
+        temp[3] = @divTrunc(s0.positionZ, 4096);
     }
 }

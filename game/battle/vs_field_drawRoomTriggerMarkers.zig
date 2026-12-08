@@ -43,7 +43,7 @@ pub fn vs_field_drawRoomTriggerMarkers() callconv(.c) void {
                         v.g.vs_field_triggerMarkerFrameTicks().* = psx.conv(u16, @as(c_int, v.g.vs_field_triggerMarkerFrameTicks().*) -% 8);
                         s2 = @rem(@as(c_int, v.g.vs_field_roomAnimationTicks().*) >> 3, 5);
                         marker.textureSource.x = psx.conv(i16, (s2 *% 8) +% 0x48);
-                        const palette = v.g.D_800E85C4();
+                        const palette = v.g.vs_field_triggerMarkerPaletteSource();
                         palette.x = psx.conv(i16, (s2 *% 4) +% 4);
                         const texture = &marker.textureSource;
                         pc_texture_copy(texture.x, texture.y, 0x40, 0x180, texture.w, texture.h);

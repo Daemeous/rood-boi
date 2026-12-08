@@ -13,8 +13,8 @@ pub fn vs_actors_restartsTextureFrames(arg0: c_int) callconv(.c) void {
         var i: c_int = 0;
         while (i < 17) : (i += 1) {
             if (table[@intCast(i)]) |temp| {
-                // unk183E is [2]u8: arg0 is not checked against 2 by the C.
-                if (psx.at(&temp.unk183E, arg0).* != 0xFF) {
+                // textureRowOffsets is [2]u8: arg0 is not checked against 2 by the C.
+                if (psx.at(&temp.textureRowOffsets, arg0).* != 0xFF) {
                     c.vs_actors_textureFrameMove(@ptrCast(temp), 0, 0);
                     c.vs_actors_textureFrameMove(@ptrCast(temp), 1, 0);
                 }

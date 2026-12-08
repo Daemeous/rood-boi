@@ -23,7 +23,7 @@ glabel vs_battle_drawSphereVolumeWireframe
     sw      $s2, 0x28($sp)
     sw      $s1, 0x24($sp)
     lh      $a1, 0x2($s7)
-    jal     func_800C085C
+    jal     vs_battle_buildSphereVolumeTransform
     addiu   $s6, $v0, 0x48
     lui     $a1, (0x1F800398 >> 16)
     ori     $a1, $a1, (0x1F800398 & 0xFFFF)
@@ -122,7 +122,7 @@ glabel vs_battle_drawSphereVolumeWireframe
     sll     $a2, $a2, 25
     subu    $a2, $fp, $a2
     addiu   $v0, $zero, 0x20
-    jal     func_800C0990
+    jal     vs_battle_drawSphereWireLine
     subu    $a3, $v0, $a3
 .L800C0D20:
     addu    $a2, $zero, $zero

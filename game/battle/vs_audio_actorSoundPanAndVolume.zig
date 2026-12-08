@@ -8,7 +8,7 @@ const c = @import("c_40564");
 pub fn vs_audio_actorSoundPanAndVolume(actor: c_int, volume: [*c]c_int, pan: [*c]c_int) callconv(.c) void {
     const s = psx.at(v.g.vs_actors_actorRecords(), actor).*.?;
 
-    if (s.unk17E4.unk0 == 2) {
+    if (s.actorSoundOverride.unk0 == 2) {
         volume[0] = 0x80;
         if (pan != null) {
             pan[0] = 0;
@@ -32,14 +32,14 @@ pub fn vs_audio_actorSoundPanAndVolume(actor: c_int, volume: [*c]c_int, pan: [*c
     const temp_v0: c_int = c.vs_main_computeSfxPan(sfx_xy.*, @as(c_int, s.unk6FC.vz));
 
     volume[0] = temp_v0 >> 0x10;
-    if (s.unk17E4.unk1 != 0) {
-        volume[0] = @as(c_int, s.unk17E4.unk1);
+    if (s.actorSoundOverride.unk1 != 0) {
+        volume[0] = @as(c_int, s.actorSoundOverride.unk1);
     }
 
     if (pan != null) {
         pan[0] = temp_v0 & 0xFFFF;
-        if (s.unk17E4.unk2 != 0) {
-            pan[0] = @as(c_int, s.unk17E4.unk2);
+        if (s.actorSoundOverride.unk2 != 0) {
+            pan[0] = @as(c_int, s.actorSoundOverride.unk2);
         }
     }
 }

@@ -99,16 +99,10 @@ int pc_dev_actors(struct pc_dev_actor* out, int max)
  * (vs_battle_wepModels: drawn by vs_actors_buildWeaponBoneChain from the holder's bone; their own records, outside the
  * actor's) does while photo_ui.cpp actors_held is on; -1 none (actor_native.c: rood.ui.hide{actors}). */
 extern int pc_photo_actors_held __attribute__((weak));
-int pc_dev_actor_of(const void* p)
+int pc_dev_actor_body_of(const void* p);
+
+int pc_dev_actor_gear_of(const void* p)
 {
-    for (int i = 0; i < 17; i++) {
-        D_800F4538_t* actor = vs_actors_actorRecords[i];
-        if (pc_game_pointer_ok(actor, sizeof *actor) && (const char*)p >= (const char*)actor
-            && (const char*)p < (const char*)actor + sizeof *actor)
-            return i;
-    }
-    if (!&pc_photo_actors_held || !pc_photo_actors_held)
-        return -1;
     for (int i = 0; i < 20; i++) {
         vs_battle_wepModels_t* held = vs_battle_wepModels[i];
         if (pc_game_pointer_ok(held, sizeof *held) && (const char*)p >= (const char*)held
@@ -116,6 +110,14 @@ int pc_dev_actor_of(const void* p)
             return held->actorId;
     }
     return -1;
+}
+
+int pc_dev_actor_of(const void* p)
+{
+    int slot = pc_dev_actor_body_of(p);
+    if (slot >= 0 || !&pc_photo_actors_held || !pc_photo_actors_held)
+        return slot;
+    return pc_dev_actor_gear_of(p);
 }
 /* The actor slot whose own record holds p (its model, not a weapon or shield it holds); -1 none. */
 int pc_dev_actor_body_of(const void* p)
@@ -233,7 +235,7 @@ _Static_assert(__builtin_offsetof(gimmick_state_record, supportFlags) == 12, "gi
 _Static_assert(__builtin_offsetof(gimmick_state_record, parent) ==
     __builtin_offsetof(D_800F45E0_t, unk12), "gimmick parent");
 _Static_assert(__builtin_offsetof(gimmick_state_record, positionX) ==
-    __builtin_offsetof(D_800F45E0_t, unk1C), "gimmick position");
+    __builtin_offsetof(D_800F45E0_t, positionX), "gimmick position");
 _Static_assert(__builtin_offsetof(gimmick_state_record, transformAndBones) ==
     __builtin_offsetof(D_800F45E0_t, unk28), "gimmick RPC header size");
 _Static_assert(__builtin_offsetof(gimmick_state_record, poseFlags) ==
@@ -324,7 +326,7 @@ void pc_rpc_battle_state(char* out, unsigned size)
             put(&j, "flags8", draw->motionFlags); put(&j, "flagsC", draw->supportFlags);
             put(&j, "flags5AC", appearance->poseFlags); F(&j, o, animationId); put(&j, "unk5B9", appearance->runSpeed); put(&j, "unk5BA", appearance->walkSpeed);
             put(&j, "unk5BC", appearance->animationFrameCount); F(&j, o, unk6E6); F(&j, o, companionSlot); put(&j, "unk18D2", appearance->pendingTargetX); put(&j, "unk18D4", appearance->pendingTargetZ);
-            F(&j, &o->pose, frame); F(&j, &o->pose, unk542); F(&j, &o->blendPose, frame); F(&j, &o->blendPose, unk542);
+            F(&j, &o->pose, frame); put(&j, "unk542", (long)o->pose.nextEventFrame); F(&j, &o->blendPose, frame); put(&j, "unk542", (long)o->blendPose.nextEventFrame);
             put(&j, "unk6EE", appearance->platformOffsetX); put(&j, "unk6EF", appearance->platformOffsetZ);
             j.p += sprintf(j.p, "\"end\":0},");
         }

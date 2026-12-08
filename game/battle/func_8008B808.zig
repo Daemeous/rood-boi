@@ -13,7 +13,7 @@ pub fn func_8008B808(arg0: c_int, arg1: c_int, arg2: c_int, arg3: c_int) callcon
         if (arg2 >= 2) {
             if (psx.get(room.section12)) |section12| {
                 // arg2 >= 2: the subtraction cannot overflow.
-                psx.setBits(&psx.at(section12, arg2 -% 2).unkB4, "unk0_10", psx.conv(u3, value));
+                psx.setBits(&psx.at(section12, arg2 -% 2).tileCell, "unk0_10", psx.conv(u3, value));
                 return 1;
             }
         } else {

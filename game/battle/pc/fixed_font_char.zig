@@ -24,7 +24,7 @@ const TextGlyph = *const fn (?*const ?*anyopaque, c_int, c_int, c_int, c_int, c_
 pub fn fixedFontChar(cursor: *?*anyopaque, character: c_int, x: c_uint, y: c_uint, width: c_uint, height: c_uint, scale: c_uint) callconv(.c) c_int {
     // The cursor, the table and the packets are guest addresses the C uses as-is (any alignment).
     @setRuntimeSafety(false);
-    const style: c_int = v.g.D_800F4CB8().*;
+    const style: c_int = v.g.vs_render_fontPaletteStyle().*;
     if (character == 0x8f) {
         publish(character, x, y, 6, scale, style);
         if (psx.weak(TextGlyph, "pc_text_glyph")) |glyph_hook| {
@@ -35,7 +35,7 @@ pub fn fixedFontChar(cursor: *?*anyopaque, character: c_int, x: c_uint, y: c_uin
     const glyph: c_uint = @bitCast(character +% @as(c_int, v.g.vs_battle_fontBank().*) *% 189);
     // The text boxes' table: the glyph is a draw item placed at its box's slot (a box's slots are four apiece, the glyphs' the fourth).
     const table = psx.Global(?[*]c_uint, "vs_menu_activeTextBoxOrderingTable").ptr().*.?;
-    const slot: *c_uint = &table[@as(usize, v.g.D_800F4E80().*) *% 4 +% 3];
+    const slot: *c_uint = &table[@as(usize, v.g.vs_render_activeTextBoxIndex().*) *% 4 +% 3];
     const clut: c_uint = (((@as(c_uint, @intCast(style)) *% 16 +% 0x340) >> 4) & 63) | 0x3780;
     const row = glyph / 21;
     const column = glyph % 21;

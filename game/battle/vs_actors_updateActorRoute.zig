@@ -16,13 +16,13 @@ pub fn vs_actors_updateActorRoute(arg0: c_int, arg1: ?*v.D_800F4538_t) callconv(
                 if (psx.getBits(&p.unk0, "unkA_5") != 0) {
                     c.vs_actors_playActorAnimation(arg0, 0x1F, 0, 8);
                 } else {
-                    c.vs_actors_playActorAnimation(arg0, @as(c_int, p.unk6E5), 0, 8);
+                    c.vs_actors_playActorAnimation(arg0, @as(c_int, p.travelAnimation), 0, 8);
                 }
 
-                if (psx.getBits(p, "unk5AC_2") == 0) {
-                    c.vs_actors_translateActorToAtRate(arg0, @ptrCast(&p.unk5EC), @as(c_int, p.unk5C4));
+                if (psx.getBits(p, "routeUsesDuration") == 0) {
+                    c.vs_actors_translateActorToAtRate(arg0, @ptrCast(&p.routeTarget), @as(c_int, p.routeMoveRate));
                 } else {
-                    c.vs_actors_translateActorToOverTime(arg0, @ptrCast(&p.unk5EC), @as(c_int, p.unk5C4));
+                    c.vs_actors_translateActorToOverTime(arg0, @ptrCast(&p.routeTarget), @as(c_int, p.routeMoveRate));
                 }
 
                 psx.setBits(p, "unk5AC_0", 2);
@@ -32,14 +32,14 @@ pub fn vs_actors_updateActorRoute(arg0: c_int, arg1: ?*v.D_800F4538_t) callconv(
             if (p.unk0.translationFrames == 0) {
                 c.vs_actors_playActorAnimation(arg0, 1, 0, 8);
 
-                var temp_a1: c_int = @as(c_int, psx.conv(u16, p.unk5EC.pad));
+                var temp_a1: c_int = @as(c_int, psx.conv(u16, p.routeTarget.pad));
 
                 if (temp_a1 != 0x8000) {
                     temp_a1 &= 0xFFF;
-                    if (psx.getBits(p, "unk5AC_2") == 0) {
-                        c.vs_actors_turnActorToAtRate(arg0, psx.conv(c_short, temp_a1), @as(c_int, p.unk5C6));
+                    if (psx.getBits(p, "routeUsesDuration") == 0) {
+                        c.vs_actors_turnActorToAtRate(arg0, psx.conv(c_short, temp_a1), @as(c_int, p.routeTurnRate));
                     } else {
-                        c.vs_actors_turnActorToOverTime(arg0, psx.conv(u16, temp_a1), @as(c_int, p.unk5C6));
+                        c.vs_actors_turnActorToOverTime(arg0, psx.conv(u16, temp_a1), @as(c_int, p.routeTurnRate));
                     }
                 }
 

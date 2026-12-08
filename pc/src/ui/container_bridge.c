@@ -153,14 +153,14 @@ typedef struct {
 
 static struct {
     int active;
-    int first_top;     /* D_80109A2E: the top menu's first entry this MENUD load */
+    int first_top;     /* vs_menu_containerDirectionCursorResetPending: the top menu's first entry this MENUD load */
     int mode;          /* PC_UI_CTR_* */
-    int dir;           /* D_80109A7A */
+    int dir;           /* vs_menu_containerBrowsingGadgetBag */
     int built;         /* vs_menu_containerItemListFirstEntry: the list's first build (its cursor memory per the option) */
     int empty;         /* vs_menu_containerCategoryEmpty */
-    int picked;        /* D_80109A6C: the row picked (1-based) */
+    int picked;        /* vs_menu_containerItemListSelectedRow: the row picked (1-based) */
     int switching;     /* func_80107490 state 3: a tab changed, the rebuild waits for the buttons */
-    int misc_after;    /* D_80109A82 */
+    int misc_after;    /* vs_menu_containerTransferredMiscCount */
     row_list list;
     action_list act;
     int act_kind[8];   /* vs_menu_containerItemActionIds */
@@ -636,7 +636,7 @@ static void mode_init(int arg0) /* func_80107490(arg0 != 0) (2429) */
         vs_menuD_containerData = &st->unk105B0;
     else
         vs_menuD_containerData = &st->unkC430;
-    /* the right panel slides in (D_80109A7D 1, vs_menu_containerControlsPanelSlideStep 0): func_80103270 */
+    /* the right panel slides in (vs_menu_containerControlsPanelMode 1, vs_menu_containerControlsPanelSlideStep 0): func_80103270 */
     c = ctx();
     S.misc_after = pc_ctr_misc_count(&c);
     rebuild();
@@ -1470,7 +1470,7 @@ static void fill(void)
     m->tab_cap[7] = 64;
     m->misc_after = S.misc_after;
     if (S.dirty) { /* the panel's live count: the destination's misc with the staged misc poured in, on a
-                    * host copy (D_80109A82 / unk4BB0 are recomputed only where the original does) */
+                    * host copy (vs_menu_containerTransferredMiscCount / unk4BB0 are recomputed only where the original does) */
         static vs_menu_containerData scratch;
         int e;
         copy(scratch.misc, c.dst->data.misc, sizeof scratch.misc); /* (vs_battle_memcpy copies whole 8-byte words) */

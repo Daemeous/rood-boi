@@ -30,7 +30,7 @@ fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
 /// Starts the effect purge on first call, then queues or completes EFFPURGE.BIN's load; returns 1 while it is pending.
 pub fn loadEffPurge() callconv(.c) c_int {
     if (v.g.D_800F5684().* == 0) {
-        _ = c.func_8007E180(2);
+        _ = c.vs_content_acquireOverlayWorkspace(2);
         v.g.D_800F5684().* = 1;
     }
 

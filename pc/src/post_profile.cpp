@@ -910,7 +910,7 @@ float ashley_depth()
 
 /* ---- the camera subject (dof_focus subject) ----
  * Whom the game's camera frames, from the game's state (read only; dev_state.c, scene_submit.inc):
- *   - BATTLE's action state (D_800F196C 2), _cameraMode 4 to 10: from the wind-up on, the action camera
+ *   - BATTLE's action state (vs_battle_execMode 2), _cameraMode 4 to 10: from the wind-up on, the action camera
  *     (_handleCombatCameraZoom) steps toward vs_battle_actionCameraMidpoint's point, halfway between the performer and its
  *     first target (or its aim point), and holds the performer through the cast, the release, the chain
  *     steps and the hits; 11 is the camera's return to Ashley. That look-at is no actor's: the subject is
@@ -963,7 +963,7 @@ struct SubjectNow {
     bool fallback = false; /* the choice had no depth: Ashley instead */
     float near = -1, far = -1; /* the in-focus range's edges (view depth; the actor_target kind, else both = depth) */
     int targets[8] = {}, target_count = 0; /* the action's target actors with a depth, in the range */
-    int state = -1, mode = 0, performer = -1, target = -1; /* the game's: D_800F196C, _cameraMode, the action's */
+    int state = -1, mode = 0, performer = -1, target = -1; /* the game's: vs_battle_execMode, _cameraMode, the action's */
 } subject_now;
 std::string targets_json()
 {

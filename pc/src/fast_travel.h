@@ -2,14 +2,14 @@
  * own Teleportation (MENU0 _teleportMenu, BATTLE vs_field_dispatchBattleActionMenuResult case 10,
  * vs_field_teleportToLocation, the door's room load), offered from the first Circle once the
  * prologue is over (setting qol_fast_travel) instead of only once the game has
- * set vs_main_stateFlags.unkB5. The settings (cost mode, the port's
+ * set vs_main_stateFlags.teleportationState. The settings (cost mode, the port's
  * refusals) apply whoever unlocked it, while qol_fast_travel is on; with it
  * off, the game's own spell is the stock game's.
  *
  * fast_travel_rules.c: the rules, plain C with no game headers
  * (pc/tests/fast_travel_probe.c). fast_travel.c (battle builds) fills
  * pc_ft_state from the game and is what the src hooks call (MENU0 15AC.c
- * includes this header under ROOD_PC). Nothing writes unkB5, menuFlags,
+ * includes this header under ROOD_PC). Nothing writes teleportationState, menuFlags,
  * savePointStates or magicUsed. */
 #ifndef ROOD_FAST_TRAVEL_H
 #define ROOD_FAST_TRAVEL_H
@@ -57,7 +57,7 @@ typedef struct {
 } pc_ft_settings;
 
 typedef struct {
-    int game;     /* vs_main_stateFlags.unkB5: 0 not learned, 1 learned, 2 the spirit paling */
+    int game;     /* vs_main_stateFlags.teleportationState: 0 not learned, 1 learned, 2 the spirit paling */
     int intro;    /* introState (3 and up: the prologue is over) */
     int warped;   /* the Room Browser: warped, or a warp under way */
     int no_save;  /* unkA7: the game refuses to save here now */
@@ -73,7 +73,7 @@ typedef struct {
 int pc_ft_here(int location);             /* this room's point (MENU0's search: PC_FT_POINTS when none) */
 int pc_ft_raw_cost(int here, int target); /* _getTeleportCost */
 int pc_ft_whose(const pc_ft_settings* c, const pc_ft_state* s);
-int pc_ft_unlock(const pc_ft_settings* c, const pc_ft_state* s); /* what MENU0 reads for unkB5 */
+int pc_ft_unlock(const pc_ft_settings* c, const pc_ft_state* s); /* what MENU0 reads for teleportationState */
 /* The port's settings apply now: qol_fast_travel on and either unlock in effect
  * (the port's, or the game's own once the Lich has taught Teleportation). */
 int pc_ft_applies(const pc_ft_settings* c, const pc_ft_state* s);
@@ -124,7 +124,7 @@ void pc_ft_log_trip(const pc_ft_trip* t);
 void pc_ft_log_arrival(const pc_ft_trip* t);
 
 /* fast_travel.c (battle builds): the src hooks and the field poll. */
-int pc_fast_travel_unlock(void);             /* MENU0, for vs_main_stateFlags.unkB5 */
+int pc_fast_travel_unlock(void);             /* MENU0, for vs_main_stateFlags.teleportationState */
 int pc_fast_travel_cost(int raw);            /* MENU0: what destination of raw cost `raw` costs */
 unsigned pc_fast_travel_mask(unsigned bits); /* MENU0 / BATTLE: the menu mask bits that grey Magic */
 unsigned pc_fast_travel_menu_bits(void);     /* BATTLE vs_menu_frameworkUpdateMainMenuSelection: commands shown, never stored */

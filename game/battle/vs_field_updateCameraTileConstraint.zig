@@ -6,7 +6,7 @@ const v = @import("views_146C");
 const c = @import("c_146C");
 
 /// orig: vs_field_updateCameraTileConstraint (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Calls func_8008C2C0 with the camera's slot and distance when the room section's flag is set, else vs_field_clearGeometryOcclusion.
+/// Calls vs_field_applyCameraGeometryOcclusion with the camera's slot and distance when the room section's flag is set, else vs_field_clearGeometryOcclusion.
 pub fn vs_field_updateCameraTileConstraint(arg0: c_int, arg1: ?*v.func_8006EBF8_t_fields) callconv(.c) void {
     const temp_v0: c_uint = psx.conv(c_uint, c.vs_actors_actorStateFlags(arg0)) & 0x70000;
     var var_a0: u8 = 0;
@@ -25,7 +25,7 @@ pub fn vs_field_updateCameraTileConstraint(arg0: c_int, arg1: ?*v.func_8006EBF8_
     const tile: *align(1) const MpdTileCell = @ptrCast(room.?);
     if ((tile.occlusionAndFloorFlags & 1) != 0) {
         const f = arg1.?;
-        _ = c.func_8008C2C0(
+        _ = c.vs_field_applyCameraGeometryOcclusion(
             @as(c_int, psx.getBits(f, "unk0_0")),
             @as(c_int, psx.getBits(f, "unk0_16")),
             @as(c_int, psx.getBits(f, "unk0_8")),

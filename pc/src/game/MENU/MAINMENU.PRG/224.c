@@ -295,7 +295,7 @@ static int vs_field_isGimmickWithinHeightBand(int arg0, int arg1, int arg2)
 
         if (var_t0[i] && !var_t0[i]->unk8_0 && !temp_v1->unk9_0
             && (temp_v1->unk5C == arg0) && (temp_v1->unk5E == arg1)
-            && (temp_v1->unk1E >= arg2) && (new_var >= temp_v1->unk1E)) {
+            && (temp_v1->positionY >= arg2) && (new_var >= temp_v1->positionY)) {
             return 1;
         }
     }
@@ -342,7 +342,7 @@ void vs_menu_frameworkResetAshleyEquipmentPose(void)
     appearance->animationFrameCount = *sp10;
 
     vs_actors_initializeActorAnimationPose(temp_s1, &temp_s1->pose);
-    func_800AFA28(temp_s1, &temp_s1->pose, 1);
+    vs_actors_advanceSkeletalAnimation(temp_s1, &temp_s1->pose, 1);
     vs_main_memcpy(&temp_s1->blendPose, &temp_s1->pose, sizeof temp_s1->blendPose);
 
     temp_s1->pose.frame = 0;

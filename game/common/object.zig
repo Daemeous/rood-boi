@@ -49,7 +49,7 @@ const ActorAnimationFlags = packed struct(u8) {
 /// The actor's animation flags after the state word.
 pub inline fn animationFlags(a: anytype) *const ActorAnimationFlags {
     const Actor = @TypeOf(a.*);
-    const fastAnimation = Actor.bitfields.unk5B0_3;
+    const fastAnimation = Actor.bitfields.fastAnimation;
     comptime {
         if (fastAnimation.bit != 3 or fastAnimation.width != 1)
             @compileError("fast animation must match the shared actor bitfield");

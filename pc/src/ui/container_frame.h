@@ -114,7 +114,7 @@ typedef struct {
     int settling;              /* its first ticks (the press that answered MENU7's Yes): input dropped */
     int handed_back;           /* this run's MENUD returned (MENU7 resumes at state 8) */
     int mode;                  /* PC_UI_CTR_* */
-    int dir;                   /* D_80109A7A: 0 Remove, 1 Store; -1 before the first choice */
+    int dir;                   /* vs_menu_containerBrowsingGadgetBag: 0 Remove, 1 Store; -1 before the first choice */
     int top;                   /* the top menu's cursor (vs_menu_frameworkMenuMemory.unk9E): 0 Remove, 1 Store, 2 End */
     char top_label[3][32];     /* MENUD's REMOVE / STORE, and End */
     char top_desc[3][PC_UI_CTR_TEXT]; /* removeDesc, storeDesc, "End item transfer." */
@@ -129,7 +129,7 @@ typedef struct {
     int tab_count[PC_UI_CTR_TABS], tab_cap[PC_UI_CTR_TABS];
     int bag_count[7], bag_cap[7], box_count[7], box_cap[7]; /* the summary table (TOP) */
     int dest_count[7], dest_staged[7], dest_cap[7];          /* the right panel: destination + staged / cap */
-    int misc_after, misc_cap;                                /* misc after stacking (D_80109A82) / the container's limit or 64 */
+    int misc_after, misc_cap;                                /* misc after stacking (vs_menu_containerTransferredMiscCount) / the container's limit or 64 */
     int misc_live;             /* the same for what is staged now (host scratch: the panel's live count) */
     pc_ui_ctr_card card;
     pc_ui_ctr_menu menu;       /* ACTIONS, SORT, the Yes / No's */

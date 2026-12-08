@@ -32,7 +32,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
     while (i < 16) : (i +%= 1) {
         const actor = v.g.vs_battle_actors()[@intCast(i)] orelse continue; // i < 16
         if ((c.vs_actors_actorStateFlags(i) & 0x1000000) != 0) continue;
-        if (actor.allegiance != 4 and actor.allegiance != 2 and v.g.D_800F196C().* != 3) continue;
+        if (actor.allegiance != 4 and actor.allegiance != 2 and v.g.vs_battle_execMode().* != 3) continue;
 
         const cmd = actor_command.of(actor);
         if (cmd.state == 0x40) {
@@ -56,7 +56,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                 else => c.vs_main_nop9(0xC1, 0),
             }
             cmd.state = psx.conv(u8, state);
-            if (v.g.D_800F196C().* == 3) c.vs_actors_updateActorMovement(i);
+            if (v.g.vs_battle_execMode().* == 3) c.vs_actors_updateActorMovement(i);
             continue;
         }
 
@@ -68,8 +68,8 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
             c.vs_audio_playActorModelSound(@ptrCast(psx.get(actor.unk44)), psx.conv(c_int, (flags >> 24) & 3));
         }
         switch ((header(cmd) >> 26) & 3) {
-            1 => c.func_8006D028(i),
-            2 => c.func_8006D064(),
+            1 => c.vs_effects_tintActionActorRed(i),
+            2 => c.vs_effects_restoreActionActorTint(),
             else => {},
         }
         cmd.flags &= 0xF3; // camera = 0
@@ -257,7 +257,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                 c.func_800B65E8(i, &cmd.arg0.signed, angle);
             },
             20 => {
-                c.func_800A2574(i, position.location.position.pad);
+                c.vs_battle_finishEnemyCombatPose(i, position.location.position.pad);
                 state = 0x40;
             },
             8 => {
@@ -283,7 +283,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
         }
 
         cmd.state = psx.conv(u8, state);
-        if (v.g.D_800F196C().* == 3) {
+        if (v.g.vs_battle_execMode().* == 3) {
             c.vs_actors_updateActorMovement(i);
         } else {
             const result = c.vs_field_checkActorTrapAndFallTriggers(i, @ptrCast(&position.location));

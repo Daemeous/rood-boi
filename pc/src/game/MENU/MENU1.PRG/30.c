@@ -85,7 +85,7 @@ static void _setNextArtUnlockPointsRemaining(int xOffset, int weaponCategory, in
     pointsStr = pointsBuf + i;
     pointsStr[0] = '#';
 
-    PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, { /* (the points line belongs to the rows at the right edge) */
+    PC_MENU_VIEW_LAYER(PC_LAYER_MENU_RIGHT, { /* (the points line belongs to the rows at the right edge) */
         vs_battle_renderTextRaw("NEXT", pos, NULL);
         vs_battle_renderTextRaw(pointsStr, pos + 96, NULL);
     });

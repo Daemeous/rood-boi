@@ -52,7 +52,7 @@ static u_char _lootLeftEdge;
 static char _selectedLoot;
 static u_char _lootListOffset;
 static u_char _lootListCount;
-static char D_8010A6B7;
+static char vs_menu_lootPreviewRow;
 static char _lootClaimed;
 
 /* items1.h declares these two as externs, and _toggleUi.h redeclares them static after it: the original's
@@ -227,7 +227,7 @@ static int _topLevelMenuTransition(int category)
         /* PC_CLASSIC (classic_hook.h): the STATUS strip (MENU3's, 16C.c, copied here),
          * from its slide and its state. */
         pc_classic_items_status_button pcStatus = { stepValue, _statusCommandState };
-        PC_CLASSIC_EDGE(PC_CLASSIC_SITE_ITEMS_STATUS_BUTTON, &pcStatus, 0, 0, PC_MENU_EDGE_LEFT, {
+        PC_CLASSIC_LAYER(PC_CLASSIC_SITE_ITEMS_STATUS_BUTTON, &pcStatus, 0, 0, PC_LAYER_MENU_LEFT, {
 #endif
         vs_mainmenu_renderButtonBackground(0x10 - stepValue, 0x26, 0x58, 10);
         vs_mainmenu_renderButton(buttonIdSquare, 8 - stepValue, 0x24, NULL);
@@ -261,7 +261,7 @@ static int _disassembleItem(int itemIndex)
     static char cursorMemory = 0;
 
     static char state;
-    static char D_8010A683;
+    static char vs_menu_lootDisassemblyYesNoChoice;
     static char lootCount;
     static u_char targetItemIndex;
     static char disassembleItemCategory;
@@ -281,7 +281,7 @@ static int _disassembleItem(int itemIndex)
         disassembleItemCategory = _lootList[targetItemIndex].itemCategory;
         _selectedLoot = 0;
         _lootListOffset = 0;
-        D_8010A683 = 0;
+        vs_menu_lootDisassemblyYesNoChoice = 0;
         state = init;
 
         return 0;
@@ -369,14 +369,14 @@ static int _disassembleItem(int itemIndex)
         break;
 
     case processCommand:
-        vs_battle_getMenuItem(30 + D_8010A683)->selected = 1;
-        vs_battle_getMenuItem(31 - D_8010A683)->selected = 0;
+        vs_battle_getMenuItem(30 + vs_menu_lootDisassemblyYesNoChoice)->selected = 1;
+        vs_battle_getMenuItem(31 - vs_menu_lootDisassemblyYesNoChoice)->selected = 0;
 
         if (vs_main_buttonsPressed.all & (PADRright | PADRdown)) {
             vs_mainMenu_menuItemFlyoutRight(30);
             vs_mainMenu_menuItemFlyoutRight(31);
             _showLoot = 0;
-            if ((D_8010A683 != 0) || (vs_main_buttonsPressed.all & PADRdown)) {
+            if ((vs_menu_lootDisassemblyYesNoChoice != 0) || (vs_main_buttonsPressed.all & PADRdown)) {
                 vs_battle_playMenuLeaveSfx();
                 state = finalize;
             } else {
@@ -391,10 +391,10 @@ static int _disassembleItem(int itemIndex)
 
         if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
             vs_battle_playMenuChangeSfx();
-            D_8010A683 = (1 - D_8010A683);
+            vs_menu_lootDisassemblyYesNoChoice = (1 - vs_menu_lootDisassemblyYesNoChoice);
         }
 
-        cursorMemory = vs_battle_drawCursor(cursorMemory, D_8010A683 + 8);
+        cursorMemory = vs_battle_drawCursor(cursorMemory, vs_menu_lootDisassemblyYesNoChoice + 8);
         break;
 
     case disassemble:
@@ -469,7 +469,7 @@ static int _consolidateMiscItems(int lootIndex)
     static u_short amountToAdd;
     static u_short itemId;
     static char state;
-    static char D_8010A68F;
+    static char vs_menu_lootStackConsolidationYesNoChoice;
     static u_char lootCount;
 
     _lootListItem* loot;
@@ -490,7 +490,7 @@ static int _consolidateMiscItems(int lootIndex)
         itemId = _inventory->misc[_lootList[lootIndex - 1].itemIndex].id;
         _selectedLoot = 0;
         _lootListOffset = 0;
-        D_8010A68F = 0;
+        vs_menu_lootStackConsolidationYesNoChoice = 0;
         state = 0;
         return 0;
     }
@@ -604,8 +604,8 @@ static int _consolidateMiscItems(int lootIndex)
         break;
 
     case 4:
-        vs_battle_getMenuItem(30 + D_8010A68F)->selected = 1;
-        vs_battle_getMenuItem(31 - D_8010A68F)->selected = 0;
+        vs_battle_getMenuItem(30 + vs_menu_lootStackConsolidationYesNoChoice)->selected = 1;
+        vs_battle_getMenuItem(31 - vs_menu_lootStackConsolidationYesNoChoice)->selected = 0;
 
         if (vs_main_buttonsPressed.all & 0x60) {
 
@@ -614,7 +614,7 @@ static int _consolidateMiscItems(int lootIndex)
 
             _showLoot = 0;
 
-            if ((D_8010A68F != 0) || (vs_main_buttonsPressed.all & PADRdown)) {
+            if ((vs_menu_lootStackConsolidationYesNoChoice != 0) || (vs_main_buttonsPressed.all & PADRdown)) {
                 vs_battle_playMenuLeaveSfx();
                 state = 6;
             } else {
@@ -633,10 +633,10 @@ static int _consolidateMiscItems(int lootIndex)
 
         if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
             vs_battle_playMenuChangeSfx();
-            D_8010A68F = 1 - D_8010A68F;
+            vs_menu_lootStackConsolidationYesNoChoice = 1 - vs_menu_lootStackConsolidationYesNoChoice;
         }
 
-        cursorMemory = vs_battle_drawCursor(cursorMemory, D_8010A68F + 8);
+        cursorMemory = vs_battle_drawCursor(cursorMemory, vs_menu_lootStackConsolidationYesNoChoice + 8);
         break;
 
     case 5:
@@ -972,14 +972,14 @@ void _displayInventoryCapacities(int edgeX)
     item = NULL;
     var_fp = 1;
 
-    if (D_8010A6B7 != 0) {
+    if (vs_menu_lootPreviewRow != 0) {
 
         item = (_lootListItem*)1;
 
-        if (D_8010A6B7 & 0xF) {
+        if (vs_menu_lootPreviewRow & 0xF) {
 
             var_fp = 0;
-            item = &_lootList[_lootListOffset + D_8010A6B7 - 1];
+            item = &_lootList[_lootListOffset + vs_menu_lootPreviewRow - 1];
 
             for (i = 0; i < _lootListCount; ++i) {
                 var_fp += _lootList[i].state;
@@ -1002,7 +1002,7 @@ void _displayInventoryCapacities(int edgeX)
             pcLoot.incoming[i] =
                 pcLoot.looking == 2 ? _itemIncludesItemsInCategory(i, item) : 0;
         }
-        PC_CLASSIC_EDGE(PC_CLASSIC_SITE_LOOT_CAPACITIES, &pcLoot, 0, 0, PC_MENU_EDGE_RIGHT, {
+        PC_CLASSIC_LAYER(PC_CLASSIC_SITE_LOOT_CAPACITIES, &pcLoot, 0, 0, PC_LAYER_MENU_RIGHT, {
 #endif
     vs_battle_renderTextRaw("GADGET BAG", (edgeX + 176) | (12 << 16), NULL);
 
@@ -1318,7 +1318,7 @@ static int _discardItems(int init)
     static char cursorAnimStep = 0;
 
     static char state;
-    static char D_8010A692;
+    static char vs_menu_lootLeaveConfirmationYesNoChoice;
     static char _ __attribute__((unused));
     static char* itemName;
 
@@ -1327,7 +1327,7 @@ static int _discardItems(int init)
     if (init != 0) {
         int i;
 
-        D_8010A692 = 1;
+        vs_menu_lootLeaveConfirmationYesNoChoice = 1;
         state = 0;
 
         if (_lootListCount == 0) {
@@ -1378,8 +1378,8 @@ static int _discardItems(int init)
         break;
 
     case 3:
-        vs_battle_getMenuItem(30 + D_8010A692)->selected = 1;
-        vs_battle_getMenuItem(31 - D_8010A692)->selected = 0;
+        vs_battle_getMenuItem(30 + vs_menu_lootLeaveConfirmationYesNoChoice)->selected = 1;
+        vs_battle_getMenuItem(31 - vs_menu_lootLeaveConfirmationYesNoChoice)->selected = 0;
 
         if (vs_main_buttonsPressed.all & (PADRright | PADRdown)) {
 
@@ -1390,7 +1390,7 @@ static int _discardItems(int init)
                 vs_mainMenu_dismissInformationBox();
             }
 
-            if ((D_8010A692 == 0) && !(vs_main_buttonsPressed.all & PADRdown)) {
+            if ((vs_menu_lootLeaveConfirmationYesNoChoice == 0) && !(vs_main_buttonsPressed.all & PADRdown)) {
                 int var_v1;
                 vs_main_playSfxDefault(0x7E, 0x1C);
                 var_v1 = 1;
@@ -1407,10 +1407,10 @@ static int _discardItems(int init)
 
         if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
             vs_battle_playMenuChangeSfx();
-            D_8010A692 = (1 - D_8010A692);
+            vs_menu_lootLeaveConfirmationYesNoChoice = (1 - vs_menu_lootLeaveConfirmationYesNoChoice);
         }
 
-        cursorAnimStep = vs_battle_drawCursor(cursorAnimStep, D_8010A692 + 8);
+        cursorAnimStep = vs_battle_drawCursor(cursorAnimStep, vs_menu_lootLeaveConfirmationYesNoChoice + 8);
         break;
 
     case 4:
@@ -2148,7 +2148,7 @@ int _processLootMenu(int initialize)
         break;
     }
 
-    D_8010A6B7 = (state & 7) == 1 ? _selectedLoot + 1 : -128;
+    vs_menu_lootPreviewRow = (state & 7) == 1 ? _selectedLoot + 1 : -128;
 
     return 0;
 }
@@ -2161,7 +2161,7 @@ int vs_menuB_exec(u_char* state)
     int i;
     void* buf;
 
-    D_8010A6B7 = 0;
+    vs_menu_lootPreviewRow = 0;
 
     switch (*state) {
     case 0:
@@ -2311,8 +2311,8 @@ int vs_menuB_exec(u_char* state)
             pc_frame_view_layer(pcSlideFirst, PC_LAYER_SLIDING_MENU);
 #endif
 
-        if (D_8010A6B7 & 0xF) {
-            vs_battle_getMenuItem(D_8010A6B7 + 31)->selected = 1;
+        if (vs_menu_lootPreviewRow & 0xF) {
+            vs_battle_getMenuItem(vs_menu_lootPreviewRow + 31)->selected = 1;
         }
     }
 

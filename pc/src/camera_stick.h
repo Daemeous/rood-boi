@@ -58,7 +58,7 @@ unsigned pc_camera_stick_buttons(unsigned buttons);
  * behind the camera_stick switch: the stick has nothing else to do there. */
 void pc_camera_stick_first_person(int* yaw, int* pitch);
 /* vs_battle_exec, once per game frame before the camera is derived (ROOD_PC
- * hook): the field mode (D_800F196C), the camera mode and
+ * hook): the field mode (vs_battle_execMode), the camera mode and
  * vs_battle_menuState.currentMenu. In a menu context camera_stick_menus
  * lists, the stick turns and zooms the camera; 1 when it moved, and the
  * caller places the camera again from its spherical values. */

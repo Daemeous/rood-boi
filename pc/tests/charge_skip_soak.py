@@ -17,10 +17,10 @@ in the room, greyed) is counted and passed over. Each action that runs:
   - its hold skipped (_cameraMode 5 and 6): at most 32 vsyncs, none
     presented; the camera's move before it (4) presented;
   - its name window (the Information option on) opened with its name;
-  - a watchdog: BATTLE's action state (D_800F196C 2) for more than 2000
+  - a watchdog: BATTLE's action state (vs_battle_execMode 2) for more than 2000
     vsyncs fails (stuck in the wind-up or after it);
   - afterwards clean: _cameraMode 0, no effects in either list, no name
-    window, D_800F522C 0, the object data slots empty;
+    window, vs_effects_actionVariant 0, the object data slots empty;
   - no crash, no [UNIMPLEMENTED].
 Ashley's HP and MP are refilled before each, and the enemies' HP (a kill's
 loot window would wait for input). --out keeps the logs."""
@@ -179,7 +179,7 @@ def main():
             hold, shown = s["phases"][1] + s["phases"][2], sum(s["phases_presented"][1:])
             results.append((kind, what, s["vsyncs"], hold, shown, res["vsyncs"], res["clean"], s["phases"]))
             idle = (res["clean"]["camera"], res["clean"]["effects"], res["clean"]["background"],
-                    res["clean"]["name window"], res["clean"]["D_800F522C"], res["clean"]["object slots"])
+                    res["clean"]["name window"], res["clean"]["vs_effects_actionVariant"], res["clean"]["object slots"])
             skipping = args.mode == "skip"
             if not ((not skipping or (hold <= smoke.HOLD_MAX and shown == 0))
                     and s["phases_presented"][0] == s["phases"][0] and idle == (0, 0, 0, 0, 0, [])):

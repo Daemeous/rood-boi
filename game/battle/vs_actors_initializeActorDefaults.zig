@@ -55,14 +55,14 @@ pub fn vs_actors_initializeActorDefaults(id: c_uint, arg1: c_int, arg2: c_int, a
     }
     stats.unk31 = 9;
     stats.unk33 = 18;
-    stats.weapon.unk10B = 20;
+    stats.weapon.recoveryDelay = 20;
     stats.weapon.range.range = 5;
     stats.weapon.range.unk1 = 4;
     stats.weapon.range.unk2 = 5;
     psx.setBits(stats, "unk956_0", 0);
     psx.setBits(&stats.weapon.range, "attackShapeAngle", 0);
     actor.unk27 = 128;
-    actor.unk29 = 0;
+    actor.killCounted = 0;
     actor.defeated = 0;
     stats.actorId = 128;
 }

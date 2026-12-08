@@ -77,7 +77,7 @@ pub fn loadMpdRoomSection(room: c_int, data: ?*anyopaque) callconv(.c) c_int {
     c.vs_items_restoreRoomChestStates();
     c.vs_field_initializeMovingPlatforms();
     c.vs_battle_resetFloatingLabels();
-    c.func_8008E8F8();
+    c.vs_effects_allocateWeatherParticles();
     c.vs_field_initializeRoomBackgroundColors();
     c.vs_field_uploadRoomPalettes();
     psx.Global(u8, "D_800F1BBC").ptr().* = 0;

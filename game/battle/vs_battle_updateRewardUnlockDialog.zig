@@ -9,10 +9,10 @@ pub fn vs_battle_updateRewardUnlockDialog() callconv(.c) void {
     c.vs_menu_frameworkUpdateMenuOverlay();
     // The C dereferences the result unconditionally: a null pointer traps here.
     const entry: *const ActionSelection = @ptrCast(@alignCast(c.vs_menu_frameworkActionSelectionState().?));
-    if (entry.menuStatus != 1 and c.func_800CB45C() == 0) {
+    if (entry.menuStatus != 1 and c.vs_menu_pollSceneMessage() == 0) {
         c.vs_battle_endRewardPause();
         c.vs_menu_frameworkReleaseMenuRows();
-        c.func_800CB50C();
-        c.func_8007B508();
+        c.vs_menu_closeSceneMessage();
+        c.vs_battle_checkRewardUnlocks();
     }
 }

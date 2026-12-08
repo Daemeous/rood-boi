@@ -18,13 +18,13 @@ pub fn printFixedWidthFont(box_arg: ?*v.vs_battle_textBox, scale: c_int) callcon
     if (box.speed != 0) {
         var print_x: c_int = (@as(c_int, box.unk24) << 16) +% ((@as(c_int, box.xIndent) - box.x) *% scale);
         var print_y: c_int = (@as(c_int, box.unk26) << 16) +% ((@as(c_int, box.yIndent) - box.y) *% scale);
-        v.g.D_800F4CB8().* = psx.conv(u8, (1 - (@as(c_int, @as(*const u8, @ptrCast(box)).*) & 1)) * 4);
+        v.g.vs_render_fontPaletteStyle().* = psx.conv(u8, (1 - (@as(c_int, @as(*const u8, @ptrCast(box)).*) & 1)) * 4);
         v.g.vs_battle_fontBank().* = @intFromBool(psx.getBits(&box.flags, "unk0_0") != 4);
         v.g._fontBrightness().* = box.brightness;
         const line_start = print_x;
         if (psx.getBits(&box.flags, "unk0_0") == 2) {
             v.g.vs_battle_fontBank().* = 0;
-            v.g.D_800F4CB8().* = 0;
+            v.g.vs_render_fontPaletteStyle().* = 0;
         }
         var done: c_int = box.brightness;
         v.g._fontBrightness().* = @bitCast(sprite_item.rgbCode(@bitCast(done | (done << 8) | (done << 0x10)), 0x2C));
@@ -76,7 +76,7 @@ pub fn printFixedWidthFont(box_arg: ?*v.vs_battle_textBox, scale: c_int) callcon
                                 print_x = line_start +% ((@as(c_int, box.charsPerLine) * 2 -% c.vs_battle_getTextLineLength(str)) *% (char_width >> 2));
                             }
                         } else {
-                            v.g.D_800F4CB8().* = (v.g.D_800F4CB8().* & 4) | psx.conv(u8, param);
+                            v.g.vs_render_fontPaletteStyle().* = (v.g.vs_render_fontPaletteStyle().* & 4) | psx.conv(u8, param);
                         }
                     },
                     else => {},

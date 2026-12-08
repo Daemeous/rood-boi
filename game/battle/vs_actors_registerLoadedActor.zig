@@ -12,7 +12,7 @@ pub fn vs_actors_registerLoadedActor(actor: ?*v.vs_battle_actor, slot: c_int, ar
     psx.at(v.g.vs_battle_actors(), slot).* = actor;
     c.vs_actors_initializeActorDefaults(psx.conv(c_uint, slot), arg2, arg3, arg4, arg5);
     c.vs_actors_setActorWalkRunSpeeds(slot, 0x9000, 0x12000);
-    c.func_8009DF3C(slot, 0);
+    c.vs_battle_setEnemyCombatPose(slot, 0);
 
     const a = actor.?;
     if ((@as(c_int, a.allegiance) & 7) != 0) {

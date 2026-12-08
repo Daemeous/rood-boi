@@ -42,7 +42,7 @@ pub fn vs_field_interactWithLockedRoomObject(arg0: ?*v._mpdRoomSectionA) callcon
             }
             c.vs_battle_displaySceneMessage(template, @as(c_int, sec.keyOrSigil), 1);
         }
-        c.func_8009E070(0, &sp10, 5);
+        c.vs_actors_playActorActionPose(0, &sp10, 5);
         _ = c.vs_field_beginDoorToggle(psx.cptr(c._mpdRoomSectionA, sec));
         return 0;
     }

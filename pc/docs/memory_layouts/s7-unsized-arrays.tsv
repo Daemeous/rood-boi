@@ -9,7 +9,7 @@ _nowLoading_data	0x80049154	-1	10376	u_long []	pinned	ledger smaller than the ga
 vs_main_locationZoneMapIds	0x8004f0cc	1024	1024	char []	moved	declared with its real extent (batch 1: ledger = gap, index range checked in the code)
 vs_main_zndFiles	0x8004f4cc	2048	2048	struct {...} []	moved	declared with its real extent (batch 1: ledger = gap, index range checked in the code)
 vs_field_zoneMusicIds	0x8004fccc		260	[0]u8	moved	unsized in the source; moved because its next import moved (the mover keeps the group in its guest layout; the extent is the gap)
-D_8004FDD0	0x8004fdd0	20	20	char []	moved	[20] declared; func_8007647C copies the 20 bytes and the 4 of vs_main_artsPointsRequirements[0][0..1] (10, 65) by name: no adjacency
+D_8004FDD0	0x8004fdd0	20	20	char []	moved	[20] declared; vs_actors_buildPlaceholderActorStats copies the 20 bytes and the 4 of vs_main_artsPointsRequirements[0][0..1] (10, 65) by name: no adjacency
 vs_main_artsPointsRequirements	0x8004fde4	120	120	u_short [][4]	moved	declared with its real extent (batch 1: ledger = gap, index range checked in the code)
 vs_main_battleAbilitiesPointsRequirements	0x8004fe5c	300	44	u_short []	moved	declared with its real extent (batch 1: ledger = gap, index range checked in the code); ledger row 300 spans following labels, code indexes < 22
 randArr	0x8004ff88	388	388	int [97]	pinned	follows vs_actors_usesSecondaryBodyModel (pinned, [0]u8): held until its extent is declared
@@ -44,8 +44,8 @@ vs_field_gimmickOrientationRotations	0x800e9030		96	u_char []	pinned	not in the 
 D_800E9090	0x800e9090	3232	12	u_char []	pinned	ledger row larger than the gap: it spans following labels (overlap), per case
 vs_field_interactingGimmickId	0x800e90a8		4	int	pinned	follows D_800E909C (pinned, u_char []): held until its extent is declared
 vs_event_skipPaletteResetCommand	0x800e9be0		8	char []	pinned	not in the ledger; extent from the code per case
-D_800E9BE8	0x800e9be8	328	4	char []	pinned	ledger row larger than the gap: it spans following labels (overlap), per case
-D_800E9BEC	0x800e9bec	324	4	u_char []	pinned	ledger row larger than the gap: it spans following labels (overlap), per case
+vs_event_skipSoundRestoreMarker	0x800e9be8	328	4	char []	pinned	ledger row larger than the gap: it spans following labels (overlap), per case
+vs_event_dialogPlacementOrder	0x800e9bec	324	4	u_char []	pinned	ledger row larger than the gap: it spans following labels (overlap), per case
 vs_event_menuTransitionModes	0x800e9bf0		4	u_char []	pinned	not in the ledger; extent from the code per case
 vs_event_sceneTimerModes	0x800e9bf4		4	short []	pinned	not in the ledger; extent from the code per case
 vs_event_sceneTimerResetScopes	0x800e9bf8		8	short []	pinned	not in the ledger; extent from the code per case
@@ -59,18 +59,18 @@ vs_battle_positionCursorSpriteOffsets	0x800ea670		20	int []	pinned	follows vs_ba
 vs_battle_positionCursorSpriteSizes	0x800ea684		20	int []	pinned	follows vs_battle_positionCursorSpriteOffsets (pinned, int []): held until its extent is declared
 vs_battle_positionCursorSpriteTexCoords	0x800ea698		20	int []	pinned	follows vs_battle_positionCursorSpriteSizes (pinned, int []): held until its extent is declared
 vs_battle_positionCursorBlinkFrame	0x800ea6ac		4	u_char	pinned	follows vs_battle_positionCursorSpriteTexCoords (pinned, int []): held until its extent is declared
-D_800EB708	0x800eb708	264	172	u_char []	pinned	follows vs_event_textBoxFrameStyles (moved, u_char *[]): held until its extent is declared
-vs_render_compactGlyphWidths	0x800eb7b4		32	u_char []	pinned	follows D_800EB708 (pinned, u_char []): held until its extent is declared
+vs_render_compactGlyphLeftTrim	0x800eb708	264	172	u_char []	pinned	follows vs_event_textBoxFrameStyles (moved, u_char *[]): held until its extent is declared
+vs_render_compactGlyphWidths	0x800eb7b4		32	u_char []	pinned	follows vs_render_compactGlyphLeftTrim (pinned, u_char []): held until its extent is declared
 vs_render_compactGlyphIndices	0x800eb7d4	60	60	u_char []	pinned	declared with its real extent (batch 1: ledger = gap, index range checked in the code)
 vs_battle_characterWidths	0x800eb810	413	380	unsigned char []	moved	unsized in the source; moved because its next import moved (the mover keeps the group in its guest layout; the extent is the gap)
-D_800EB98C	0x800eb98c	32	32	u_short [16]	moved	unsized in the source; moved because its next import moved (the mover keeps the group in its guest layout; the extent is the gap)
-D_800EBD68	0x800ebd68	8	8	char []	moved	declared with its real extent (batch 1: ledger = gap, index range checked in the code)
+vs_render_glyphPixelExpansion	0x800eb98c	32	32	u_short [16]	moved	unsized in the source; moved because its next import moved (the mover keeps the group in its guest layout; the extent is the gap)
+vs_menu_frameworkAbilityGroupActionRanges	0x800ebd68	8	8	char []	moved	declared with its real extent (batch 1: ledger = gap, index range checked in the code)
 _spellClassCounts	0x800ebda8	4	4	u_char []	moved	declared with its real extent (batch 1: ledger = gap, index range checked in the code)
 vs_battle_chainAbilityOffsets	0x800ebdbc	16	16	char []	moved	declared with its real extent (batch 1: ledger = gap, index range checked in the code)
 vs_battle_defenseAbilityOffsets	0x800ebdcc	16	16	char []	moved	declared with its real extent (batch 1: ledger = gap, index range checked in the code)
 vs_battle_doorStrings	0x800ebddc		380	u_short []	pinned	not in the ledger; extent from the code per case
 D_800EBF58	0x800ebf58	788	768	char [][12]	pinned	ledger row larger than the gap: it spans following labels (overlap), per case
-D_800F1A50	0x800f1a50	48	24	int []	pinned	ledger row larger than the gap: it spans following labels (overlap), per case
+vs_actors_ashleyMoveInput	0x800f1a50	48	24	int []	pinned	ledger row larger than the gap: it spans following labels (overlap), per case
 vs_actors_sequenceTexturePagesOneBased	0x800f244f		1	u_char []	pinned	not in the ledger; extent from the code per case
 D_800F2450	0x800f2450	8424	8	u_char []	pinned	ledger row larger than the gap: it spans following labels (overlap), per case
 vs_field_gimmickPaletteColors	0x800f4448		224	char []	pinned	not in the ledger; extent from the code per case

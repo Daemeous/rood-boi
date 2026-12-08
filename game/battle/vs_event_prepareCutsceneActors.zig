@@ -8,7 +8,7 @@ const c = @import("c_146C");
 pub fn vs_event_prepareCutsceneActors() callconv(.c) void {
     const actors = v.g.vs_battle_actors();
 
-    v.g.D_800F196C().* = 3;
+    v.g.vs_battle_execMode().* = 3;
     v.g._cameraMode().* = 2;
     c.vs_battle_setStateFlag(0xAC, psx.conv(u8, v.g.vs_battle_characterState().*.?.weaponDrawn & 1));
     c.vs_battle_setStateFlag(

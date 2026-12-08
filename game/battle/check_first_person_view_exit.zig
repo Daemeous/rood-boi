@@ -12,7 +12,7 @@ pub fn checkFirstPersonViewExit() callconv(.c) void {
 
     v.g._cameraMode().* = 2;
     v.g._firstPersonViewEnabled().* = 0;
-    v.g.D_800F19C8().* = 0;
+    v.g.vs_field_roomGeometryDrawMode().* = 0;
 
     var sp10: v.func_8006EBF8_t = undefined;
     _ = c.vs_actors_actorPlacement(0, &sp10);

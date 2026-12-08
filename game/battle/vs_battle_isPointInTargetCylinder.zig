@@ -23,7 +23,7 @@ pub fn vs_battle_isPointInTargetCylinder(actor: ?*v.func_800C1564_t, point: [*c]
 
     gte.applyMatrixSV(&work.unk8, &matrix, &work.unk0);
 
-    const flags = &actor.?.unk4.flags;
+    const flags = &actor.?.scale.flags;
 
     if (adjust != 0) {
         work.unk8.vy = psx.conv(i16, @as(c_int, work.unk8.vy) -% (@as(c_int, psx.getBits(flags, "unk1")) << 4));

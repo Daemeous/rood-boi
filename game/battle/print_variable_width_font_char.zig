@@ -38,7 +38,7 @@ fn pcTextChar(commands: ?*const anyopaque, count: c_int, glyph: c_int, x: c_int,
 pub fn printVariableWidthFontChar(glyph_id: c_uint, x: c_int, y: c_int, ot: [*c]c_uint) callconv(.c) c_int {
     // PC_CLASSIC (classic_hook.h): the glyph recorded as it is set.
     if (psx.weak(ClassicCharHook, "pc_classic_text_char")) |hook| hook(@bitCast(glyph_id), x, y);
-    const style: c_int = v.g.D_800F4CB8().*;
+    const style: c_int = v.g.vs_render_fontPaletteStyle().*;
     if (glyph_id == 143) {
         publish(glyph_id, x, y, 6, style);
         pcTextChar(null, 0, -1, x, y, 6);

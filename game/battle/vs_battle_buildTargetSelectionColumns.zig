@@ -16,7 +16,7 @@ pub fn vs_battle_buildTargetSelectionColumns() callconv(.c) void {
         while (group < 16) : (group +%= 1) {
             var count: c_int = 0;
             var i: c_int = 0;
-            while (i < @as(c_int, v.g.vs_battle_targetSphere().*.?.unk2C)) : (i +%= 1) {
+            while (i < @as(c_int, v.g.vs_battle_targetSphere().*.?.targetCount)) : (i +%= 1) {
                 const entry = psx.at(v.g.vs_battle_targetSphere().*.?.unk40.?, i);
                 if (@as(c_int, entry.unk9) == group) count +%= 1;
             }
@@ -24,7 +24,7 @@ pub fn vs_battle_buildTargetSelectionColumns() callconv(.c) void {
         }
     }
     var i: c_int = 0;
-    while (i < @as(c_int, v.g.vs_battle_targetSphere().*.?.unk2C)) : (i +%= 1) {
+    while (i < @as(c_int, v.g.vs_battle_targetSphere().*.?.targetCount)) : (i +%= 1) {
         const group: c_int = @as(c_int, psx.at(v.g.vs_battle_targetSphere().*.?.unk40.?, i).unk9);
         if ((group >> 4) != 0) c.vs_battle_appendTargetGroupToColumn(group);
     }

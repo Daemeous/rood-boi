@@ -17,7 +17,7 @@ void vs_battle_aiIssueActorCommand(vs_battle_aiState*, int);
 struct vs_battle_aiState;
 int vs_battle_aiCanFlyInDirection(struct vs_battle_aiState*, int);
 struct vs_battle_aiState;
-int func_800E0918(struct vs_battle_aiState*, int, int);
+int vs_battle_aiUpdateFlightGroundTransition(struct vs_battle_aiState*, int, int);
 void vs_battle_aiRecoverMovement(vs_battle_aiState*);
 void vs_battle_aiResolveDirectionalMovement(vs_battle_aiState*, int, int);
 int vs_field_groundHeightAtTile(int, int);
@@ -86,7 +86,7 @@ void func_800E4B70();
 unsigned int vs_core_mathSquaredTileDistance(unsigned int, unsigned int);
 int vs_field_groundHeightAtPackedTile(unsigned int);
 void func_800E4B10(void*);
-int func_800E0918(vs_battle_aiState* state, int action, int mode);
+int vs_battle_aiUpdateFlightGroundTransition(vs_battle_aiState* state, int action, int mode);
 
 typedef struct {
     char pad0[0x1E];
@@ -99,7 +99,7 @@ typedef struct {
 int vs_battle_aiFlightDirectionObstruction(vs_battle_aiState*, int, int);
 int vs_battle_aiMinimumAiGroundHeightAlongSegment(int, int, int, int);
 void func_800E1238(vs_battle_aiState*, int);
-void func_800E0A68(vs_battle_aiState* state, int action);
+void vs_battle_aiUpdateFlightMovement(vs_battle_aiState* state, int action);
 
 
 void func_800E1238(vs_battle_aiState* arg0, int arg1);
@@ -109,7 +109,7 @@ void vs_battle_aiProjectClearRadialDestination(vs_battle_aiState* state, vs_batt
 unsigned int vs_core_mathSquaredVectorLength(int, int, int);
 unsigned int vs_core_mathSquaredTileDistance(unsigned int, unsigned int);
 void vs_battle_aiMoveActorTowardDestinationTile(vs_battle_aiState*, int);
-void func_800E153C(vs_battle_aiState* state, int unused);
+void vs_battle_aiMoveToRadialDestination(vs_battle_aiState* state, int unused);
 
 void vs_battle_aiMoveAwayFromReference(vs_battle_aiState* state, int angle);
 

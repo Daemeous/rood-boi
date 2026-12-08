@@ -20,7 +20,7 @@ pub fn vs_actors_initializeActorAnimationPose(arg0: ?*anyopaque, arg1: ?*anyopaq
     pose.scaleKeys[41].vy = 0;
     pose.scaleKeys[41].vz = 0;
     pose.scaleKeys[41].pad = 0;
-    pose.unk3F0[41].pad = 0;
+    pose.scaleDeltas[41].pad = 0;
 
     var headerC: [*c]c_ushort = null;
     const ret = c.vs_actors_findActorAnimationHeader(actor, @as(c_int, actor.animationId), &headerC);
@@ -32,7 +32,7 @@ pub fn vs_actors_initializeActorAnimationPose(arg0: ?*anyopaque, arg1: ?*anyopaq
     var header: [*]align(1) c_ushort = @ptrCast(headerC);
 
     if (header[2] == 0) {
-        pose.unk542 = 0xFFFF;
+        pose.nextEventFrame = 0xFFFF;
     } else {
         var data: [*]align(1) u8 = keys + header[2];
         var value: c_int = data[0];
@@ -42,8 +42,8 @@ pub fn vs_actors_initializeActorAnimationPose(arg0: ?*anyopaque, arg1: ?*anyopaq
         } else {
             data += 1;
         }
-        pose.unk542 = psx.conv(u16, value);
-        psx.put(&pose.unk544, &data[0]);
+        pose.nextEventFrame = psx.conv(u16, value);
+        psx.put(&pose.eventScript, &data[0]);
     }
     psx.setBits(pose, "holdingLastFrame", 0);
     psx.bitsAt(u8, &pose._bits_unk548_0, 0).* = actor.animationId;
@@ -87,7 +87,7 @@ pub fn vs_actors_initializeActorAnimationPose(arg0: ?*anyopaque, arg1: ?*anyopaq
                 sv.pad = 0;
                 if (frame == 0xFF) sv.pad = 3;
             }
-            psx.at(&pose.unk3F0, i).pad = 0;
+            psx.at(&pose.scaleDeltas, i).pad = 0;
         }
     } else {
         i = 0;
@@ -97,7 +97,7 @@ pub fn vs_actors_initializeActorAnimationPose(arg0: ?*anyopaque, arg1: ?*anyopaq
             sv.vy = 0x40;
             sv.vz = 0x40;
             sv.pad = 0;
-            psx.at(&pose.unk3F0, i).pad = 0;
+            psx.at(&pose.scaleDeltas, i).pad = 0;
         }
     }
 }

@@ -262,7 +262,7 @@ int func_800FB00C(func_800D4910_t* arg0, u_int arg1, int arg2)
                 (&child.unkC)->vy = scratch->unk98.vy * 4096,
                 (&child.unkC)->vz = scratch->unk98.vz * 4096;
             }
-            func_800D2ADC(battle, effect->unk3 - 1, 0, 0, &child);
+            vs_effects_emitParticleEvent(battle, effect->unk3 - 1, 0, 0, &child);
         }
         ++state->age;
         if (state->lifetime) {

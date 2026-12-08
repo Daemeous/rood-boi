@@ -458,7 +458,7 @@ static void _renderMenuCommand(void)
         PC_CLASSIC(PC_CLASSIC_SITE_MENU_COMMAND, &pcCommand, 0, 0, {
 #endif
     if (action != 0) {
-        PC_MENU_VIEW_EDGE(pc_menu_edges_held() ? PC_MENU_EDGE_RIGHT : PC_MENU_EDGE_GAME, /* (the title ends 8 pixels from the screen's right edge) */
+        PC_MENU_VIEW_LAYER(pc_menu_edges_held() ? PC_LAYER_MENU_RIGHT : PC_LAYER_DEFAULT, /* (the title ends 8 pixels from the screen's right edge) */
             vs_battle_spriteItem(NULL, (1 << 8) | 128,
                 (312 - (menuActionRenderPostitions[action] & 0xFF)) | ((actionYPos - 4) << 16),
                 menuActionRenderPostitions[action],
@@ -717,7 +717,7 @@ static void _renderAbilityCost(void)
         int pcSlideFirst = pc_frame_count(); /* the cost element slides in from the left while x1 is not 0 */
 #endif
 
-        PC_MENU_VIEW_EDGE(PC_MENU_EDGE_LEFT, { /* (the cost strip, RISK, holds the left edge: its text stays at the bar's end) */
+        PC_MENU_VIEW_LAYER(PC_LAYER_MENU_LEFT, { /* (the cost strip, RISK, holds the left edge: its text stays at the bar's end) */
             for (i = 0; i < 2; ++i) {
                 vs_battle_renderTextRawColor(_textHeaders[i].text,
                     ((x1 + _textHeaders[i].x) & 0xFFFF) | (160 << 16),
@@ -1510,7 +1510,7 @@ void vs_mainMenu_renderTabNavigation(int mode)
     {
         pc_classic_menu_tabs pcTabs = { mode, arrowAnimState,
             color != vs_getRGB888(64, 64, 64) };
-        PC_CLASSIC(PC_CLASSIC_SITE_MENU_TABS, &pcTabs, 0, 0, PC_MENU_VIEW_EDGE(mode != 0 ? PC_MENU_EDGE_RIGHT : PC_MENU_EDGE_LEFT, {
+        PC_CLASSIC(PC_CLASSIC_SITE_MENU_TABS, &pcTabs, 0, 0, PC_MENU_VIEW_LAYER(mode != 0 ? PC_LAYER_MENU_RIGHT : PC_LAYER_MENU_LEFT, {
 #endif
 
     if (mode != 0) {

@@ -69,6 +69,7 @@ enum {
 /* Coordinate spaces for native scene and cutscene layers, stored in the item's placement byte.
  * The low values remain available for saved items with classic layout anchors. */
 typedef enum {
+    PC_LAYER_DEFAULT = 0,
     PC_LAYER_COVER_IMAGE = 8,
     PC_LAYER_WORLD,
     PC_LAYER_VIEW_PIXELS,
@@ -78,6 +79,7 @@ typedef enum {
     PC_LAYER_MENU_LEFT,
     PC_LAYER_MENU_RIGHT,
     PC_LAYER_MENU_CENTER,
+    PC_LAYER_MINIMAP,
 } pc_view_layer;
 void pc_frame_view_layer(int first, pc_view_layer layer);
 void pc_frame_view_menu_edge(int first, int edge);
@@ -98,11 +100,13 @@ int pc_frame_wipe_span(int edges[2]);
 #define PC_NATIVE_MARKER 0x00524e44u
 #define PC_NATIVE_TRANSLUCENT_MARKER 0x00544e44u
 
+enum { PC_ITEM_PHOTO_HUD = 1, PC_ITEM_PHOTO_TIMER, PC_ITEM_PHOTO_WORD, PC_ITEM_PHOTO_GAME2D };
+
 typedef struct {
     unsigned char kind;  /* PC_ITEM_* */
     unsigned char verts; /* polygon: 3 or 4 */
     unsigned short flags; /* PC_ITEM_* flags */
-    unsigned short group; /* items added together as one call (pc_frame_add_packets) share it; 0: none */
+    unsigned short group; /* items added as one run share it; 0: none */
     unsigned short mode; /* see PC_ITEM_MODE */
     unsigned short clut; /* textured: the CLUT word (y << 6 | x >> 4) */
     int depth; /* sort key: larger first (see above) */
@@ -122,6 +126,7 @@ typedef struct {
     int anchor_span;          /* the items in the range that set `anchor` (the innermost range wins) */
     float sub[3];             /* a phase list's item (has_sub): where it lies past the whole pixels of its corners, in game pixels: x, the top's y, the bottom's y */
     unsigned char has_sub;
+    unsigned char photo_layer; /* visibility of this item in a held presentation */
     float wire[4];            /* PC_ITEM_WIRE */
     float span[5];            /* PC_ITEM_SPAN: the row's length (x1 - x0) and how its ends join the rows above and below: top left, top right, bottom left, bottom right */
 } pc_item;
@@ -276,6 +281,7 @@ void pc_frame_sprite(int depth, int x, int y, int w, int h, int u, int v, int rg
 pc_item* pc_frame_poly_at(int depth, int kind, int verts, int flags, unsigned* ot, unsigned** cursor);
 /* The number of items so far: the first index of the next run. */
 int pc_frame_count(void);
+void pc_frame_photo_layer(int first, int end, int layer);
 /* The classic layer's protocol (pc/src/classic): a site is a range of items, [first, end) of the frame's
  * list. pc_frame_site sets the range of the site about to be reported (PC_CLASSIC does, around the
  * statement), pc_frame_site_range reads it. */
@@ -290,13 +296,8 @@ int pc_frame_is_placed(int index);
 /* Reads (pc_frame_order, pc_frame_lower) see the last finished frame's items while on, not the frame being built: the
  * guest's packets at a vsync are the last frame's (the dev RPC's scan). */
 void pc_frame_view_last(int on);
-/* Raw GP0 words in draw order (one packet's payload, or several joined) as items at `depth`: polygons, tiles, sprites,
- * flat lines and drawing areas, each with the draw mode (E1) and texture window (E2) the words had set before it.
- * The items are added so that they draw in the order of the words. Returns how many items were added (from index *first); 0 when the words are anything else (a state word after the last primitive that a window changes, other commands): nothing is added then.
- * Words that only set the draw mode and the texture window are one mode item. */
-int pc_frame_add_packets(int depth, const unsigned* words, int n, int* first);
-/* The same without words: a run of items made in the order they draw, with the draw mode (GP0 E1) and texture window (GP0 E2) that
- * apply to what follows set between them, as the words set them. pc_frame_run_end leaves them as pc_frame_add_packets does
+/* Items made in drawing order, with draw mode and texture window changes between them.
+ * pc_frame_run_end attaches trailing state to the run
  * (a mode set after the last primitive stays with it, a window set after it is an item of its own). A primitive's `flags` are the
  * PC_ITEM_ ones of its kind (SEMI, RAW, TEXTURED, SHADED); a textured polygon takes its page word and CLUT. The caller fills the
  * item's corners, texels and colours. NULL when the frame is full (the run is then dropped by pc_frame_run_end). */
@@ -309,6 +310,7 @@ void pc_frame_run_state(pc_frame_run* run, int mode, int window); /* -1: left as
 pc_item* pc_frame_run_poly(pc_frame_run* run, int verts, int flags, int page, int clut);
 pc_item* pc_frame_run_tile(pc_frame_run* run, int flags);
 pc_item* pc_frame_run_line(pc_frame_run* run, int flags);
+void pc_frame_run_append(pc_frame_run* run, const pc_item* primitive);
 /* Returns how many items the run made (from index *first), 0 when none (nothing is kept then): in the order a frame draws items of
  * one depth (the last made first), so they draw as the run was made. */
 int pc_frame_run_end(pc_frame_run* run, int* first);

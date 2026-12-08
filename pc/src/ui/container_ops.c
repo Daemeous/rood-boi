@@ -639,7 +639,7 @@ void pc_ctr_misc_sim(const pc_ctr* c) /* func_801031A0 259 */
     }
 }
 
-int pc_ctr_misc_count(const pc_ctr* c) /* func_80103270 276 (D_80109A82) */
+int pc_ctr_misc_count(const pc_ctr* c) /* func_80103270 276 (vs_menu_containerTransferredMiscCount) */
 {
     pc_ctr_misc_sim(c);
     return (u_short)pc_ctr_count(itemCategoryMisc, &c->st->unk4BB0);

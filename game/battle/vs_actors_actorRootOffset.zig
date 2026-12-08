@@ -25,9 +25,9 @@ pub fn vs_actors_actorRootOffset(actor: ?*v.D_800F4538_t) callconv(.c) void {
         scratch.offset.vz = psx.conv(i16, @divTrunc(@as(c_int, a.blendPose.turns[41].vz) *% @as(c_int, a.unk0.scaleZ), 8192));
     }
 
-    scratch.offset.vx = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vx) *% @as(c_int, a.unk183C), 4096));
-    scratch.offset.vy = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vy) *% @as(c_int, a.unk183C), 4096));
-    scratch.offset.vz = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vz) *% @as(c_int, a.unk183C), 4096));
+    scratch.offset.vx = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vx) *% @as(c_int, a.scale), 4096));
+    scratch.offset.vy = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vy) *% @as(c_int, a.scale), 4096));
+    scratch.offset.vz = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vz) *% @as(c_int, a.scale), 4096));
 
     c.vs_actors_transformRootOffset(@ptrCast(a));
 

@@ -34,7 +34,7 @@ void func_800FA7B0(void);
 
 // Defaulted elements deliberately omitted for brevity, refer to the definition of
 // vs_battle_charInitData if you need to modify these.
-static vs_battle_charInitData D_800FAB18 = {
+static vs_battle_charInitData vs_actors_ashleyInitialLoadout = {
     .subType      = 174,
     .reach        = 7,
     .name         = "Ashley|>6|Riot\0",
@@ -235,8 +235,8 @@ static vs_battle_charInitData D_800FAB18 = {
 extern int D_800F1874;
 extern int D_800F18F4;
 extern int vs_field_isFieldRenderingEnabled;
-extern int D_800F1968;
-extern int D_800F196C;
+extern int vs_field_isInteractionPaused;
+extern int vs_battle_execMode;
 extern void* vs_battle_actionState;
 
 static void func_800F9818(void)
@@ -399,7 +399,7 @@ static void vs_actors_spawnAshleyWithEquipment(void)
     vs_battle_characterState = vs_actors_createActorWithEquipment(
         0, 0, bladeWepId, bladeMaterial, shieldWepId, shieldMaterial, &sp20, 0);
 
-    vs_actors_initializeActorFromTemplate(0, &D_800FAB18, 0x10, 0, 0x80, 0);
+    vs_actors_initializeActorFromTemplate(0, &vs_actors_ashleyInitialLoadout, 0x10, 0, 0x80, 0);
     if (bladeIndex != 0) {
         vs_battle_applyWeapon(&vs_battle_actorStats(vs_battle_characterState)->weapon,
             &vs_main_inventory.weapons[bladeIndex - 1]);
@@ -492,7 +492,7 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
     vs_effects_initEffectRuntime();
     func_800FA6B8();
     func_800FA7B0();
-    func_8007DF48();
+    vs_render_initializeTexturePages();
     _loadSystemDat();
     func_800E6EAC();
     vs_main_resetPadAct();
@@ -515,10 +515,10 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
     vs_battle_screenTransitionStep = 4;
     vs_battle_screenTransitionSpeed = 8;
     vs_battle_screenTransitionWipeAngle = 0xC00;
-    D_800F1968 = 0;
+    vs_field_isInteractionPaused = 0;
     _lootListHead = NULL;
     D_800F1874 = 0;
-    D_800F196C = 0;
+    vs_battle_execMode = 0;
     vs_gametime_tickspeed = 2;
     vs_main_projectionDistance = 0x200;
     vs_main_nearClip = 0x40;

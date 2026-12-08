@@ -16,7 +16,7 @@ levels not), MP full.
 Parity, a non-levelled spell (Heal), two game processes from copies of the
 same card: (a) ui_menus off: the original MENU0 (Triangle, Magick, Shaman,
 the Heal row, Circle); (b) ui_menus on: the shell's Magick > Shaman, Heal,
-Circle. Once targeting is up (D_800F196C 2, currentMenu 0x3F) the hand-off is
+Circle. Once targeting is up (vs_battle_execMode 2, currentMenu 0x3F) the hand-off is
 compared: vs_menu_frameworkActionSelection (8 bytes), vs_battle_menuState currentMenu / returnState
 / executeAbilityType, vs_battle_submenuStates[0], vs_menu_frameworkMenuMemory.cursorMemories
 (52 bytes). (The shell's own flag, a cancelled target's way back, lives in
@@ -76,7 +76,7 @@ from weapon_slots_smoke import default_card  # noqa: E402
 
 CLOSED = 0x3F
 MENU0 = 0x41       # currentMenu while the original Magick screen runs from the top level
-TARGETING = 2      # D_800F196C while a spell's target is chosen
+TARGETING = 2      # vs_battle_execMode while a spell's target is chosen
 PTR = 8 if os.environ.get("ROOD_ARCH") == "64" else 4  # host pointers (vs_battle_menuItems, characterState)
 
 ACTOR2 = "vs_battle_characterState->stats"  # the character's stats record (vs_battle_actor2: currentMP, maxMP, statuses)
@@ -187,7 +187,7 @@ class Session:
         self.g.run(2)
 
     def targeting(self):
-        return self.g.data("D_800F196C", 1)[0] == TARGETING
+        return self.g.data("vs_battle_execMode", 1)[0] == TARGETING
 
     def handoff(self):
         """The game state a spell's hand-off writes (compared between the processes)."""

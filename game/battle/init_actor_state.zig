@@ -118,7 +118,7 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
 
     var packed_: c_int = a.unk38;
     if ((@as(c_uint, @bitCast(a.unk34)) & 1) != 0) {
-        c.func_800E5A74(&packed_, @ptrCast(&a.flags30));
+        c.vs_battle_aiApplySavedAiSettingsFlags(&packed_, @ptrCast(&a.flags30));
     }
     _ = c.vs_battle_aiApplyActorAiSettings(@ptrCast(state), @ptrCast(&packed_));
     c.vs_battle_aiInitializeActorAiRelations(@ptrCast(state));

@@ -159,6 +159,8 @@ static void catalogue(void)
     PC_PH_INTS(PC_PH_ADD)
     PC_PH_FLOATS(PC_PH_ADD)
 #undef PC_PH_ADD
+    add("display_movie", &pc_display_movie, sizeof pc_display_movie);
+    add("movie_scale", &pc_movie_scale, sizeof pc_movie_scale);
     add("gl_inset", pc_gl_inset, sizeof pc_gl_inset);
     /* Level 2: the renderer's own settings the presenter still reads live (the 3D-maths slice's settings requests will carry them). */
     if (canary_level == 2)
@@ -218,7 +220,7 @@ int pc_present_header_fill(void)
     pc_present_header_target = h; /* (the fill's own reads of pc_ph() are of this slot) */
     filling = 1, emitters_gathered = 0;
     {
-        /* The viewport record follows the window: the area the picture fills (less the editor's docks, as update_view takes it). */
+        /* The viewport record follows the window: the area the picture fills (less the editor's docks). */
         int w = 0, h = 0;
         if (pc_window_pixel_size)
             pc_window_pixel_size(&w, &h);
@@ -243,6 +245,7 @@ int pc_present_header_fill(void)
     PC_PH_INTS(PC_PH_COPY)
     PC_PH_FLOATS(PC_PH_COPY)
 #undef PC_PH_COPY
+    h->picture = pc_view_picture_for(pc_display_movie, pc_movie_scale);
     memcpy(h->gl_inset, pc_gl_inset, sizeof h->gl_inset);
     /* the scene */
     h->game_camera_ok = pc_scene_game_camera(h->game_r, h->game_t, &h->game_h, &h->game_ofx, &h->game_ofy);

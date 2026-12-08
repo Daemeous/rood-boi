@@ -17,13 +17,13 @@ typedef struct {
 } func_800FA098_arg3_2;
 
 typedef struct {
-    u_char unk0;
-    u_char unk1;
-    short unk2;
-    SVECTOR* unk4;
-    int unk8;
-    int unkC;
-    func_800D6CF_t unk10;
+    u_char lifetime;
+    u_char definitionIndex;
+    short count;
+    SVECTOR* controlPoints;
+    int cooldown;
+    int age;
+    func_800D6CF_t textureAnimation;
 } func_800FA098_arg3;
 
 #endif
@@ -53,7 +53,7 @@ void VS_PARTICLE_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
     MATRIX* temp_s0;
 
     vs_battle_lerpVector(
-        arg0->unk18, vs_battle_sampleCurve(arg0->unk8, arg3->unkC), &arg1->unk98);
+        arg0->unk18, vs_battle_sampleCurve(arg0->unk8, arg3->age), &arg1->unk98);
     temp_s0 = &arg2->unk1C[arg0->unkC8].unk38;
 
     switch (arg1->flags & 7) {
@@ -70,14 +70,14 @@ void VS_PARTICLE_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
     }
 
     vs_battle_lerpVector(
-        arg0->unk24, vs_battle_sampleCurve(arg0->unk9, arg3->unkC), &arg1->unkA8);
+        arg0->unk24, vs_battle_sampleCurve(arg0->unk9, arg3->age), &arg1->unkA8);
     view = vs_gte_view_rotation(temp_s0, VS_GTE_NO_SCREEN);
 
     switch (arg1->flags & 0x38) {
     case 0:
-        for (i = 0; i < arg3->unk2; ++i) {
+        for (i = 0; i < arg3->count; ++i) {
 
-            temp_s1 = arg3->unk4 + (i * 4);
+            temp_s1 = arg3->controlPoints + (i * 4);
 
             temp_v0 = vs_main_nextRandom15();
             arg1->unk170 = vs_core_mathSineQ12(temp_v0);
@@ -85,10 +85,10 @@ void VS_PARTICLE_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
 
             temp_v0 = vs_main_nextRandom15();
             arg1->unk174 = vs_core_mathSineQ12(temp_v0);
-            arg1->unk17C = vs_core_mathCosineQ12(temp_v0);
+            arg1->cosAngle1 = vs_core_mathCosineQ12(temp_v0);
 
             temp_s1->vx =
-                (((arg1->unkA8.vx * arg1->unk178) >> 0xC) * arg1->unk17C) >> 0xC;
+                (((arg1->unkA8.vx * arg1->unk178) >> 0xC) * arg1->cosAngle1) >> 0xC;
             temp_s1->vy =
                 (((arg1->unkA8.vy * arg1->unk178) >> 0xC) * arg1->unk174) >> 0xC;
             temp_s1->vz = (arg1->unkA8.vz * arg1->unk170) >> 0xC;
@@ -107,9 +107,9 @@ void VS_PARTICLE_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
         return;
 
     case 8:
-        for (i = 0; i < arg3->unk2; ++i) {
+        for (i = 0; i < arg3->count; ++i) {
 
-            temp_s1 = arg3->unk4 + i * 4;
+            temp_s1 = arg3->controlPoints + i * 4;
 
             switch (arg1->flags & 0x1800) {
             case 0x0:
@@ -229,8 +229,8 @@ void VS_PARTICLE_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
         var_fp = (vs_core_mathSineQ12(temp_s0_2) * arg1->unkA8.vz) >> 0xC;
     }
 
-    for (i = 0; i < arg3->unk2; ++i) {
-        temp_s1 = arg3->unk4 + (i * 4);
+    for (i = 0; i < arg3->count; ++i) {
+        temp_s1 = arg3->controlPoints + (i * 4);
         VS_PARTICLE_CORNER_STATE = (VS_PARTICLE_CORNER_STATE + 1) % arg1->ringPositions;
         temp_s0_2 = (VS_PARTICLE_CORNER_STATE * temp_lo) + 0x200;
         temp_s3 = (vs_core_mathCosineQ12(temp_s0_2) * arg1->unkA8.vx) >> 0xC;
@@ -265,9 +265,9 @@ void VS_PARTICLE_TARGET_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
     int i;
 
     vs_battle_lerpSvector(
-        arg0->unk34[6], vs_battle_sampleCurve(arg0->unkF, arg3->unkC), &arg1->attractionOffset);
+        arg0->unk34[6], vs_battle_sampleCurve(arg0->unkF, arg3->age), &arg1->attractionOffset);
     vs_battle_lerpSvector(
-        arg0->unk34[7], vs_battle_sampleCurve(arg0->unk10, arg3->unkC), &arg1->attractionJitter);
+        arg0->unk34[7], vs_battle_sampleCurve(arg0->unk10, arg3->age), &arg1->attractionJitter);
 
     switch (arg1->flags & 0x1C0) {
     case 0xC0:
@@ -284,8 +284,8 @@ void VS_PARTICLE_TARGET_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
         break;
     }
 
-    for (i = 0; i < arg3->unk2; ++i) {
-        SVECTOR* temp_s0 = &arg3->unk4[i * 4 + 3];
+    for (i = 0; i < arg3->count; ++i) {
+        SVECTOR* temp_s0 = &arg3->controlPoints[i * 4 + 3];
         temp_s0->vx =
             arg1->attractionOffset.vx + vs_battle_randUniformInt(arg1->attractionJitter.vx, -arg1->attractionJitter.vx);
         temp_s0->vy =
@@ -308,9 +308,9 @@ void VS_PARTICLE_CONTROL_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effect
     int var_s3;
     int var_s4;
 
-    for (i = 0; i < arg3->unk2; ++i) {
+    for (i = 0; i < arg3->count; ++i) {
 
-        SVECTOR* temp_s5 = &arg3->unk4[i * 4];
+        SVECTOR* temp_s5 = &arg3->controlPoints[i * 4];
 
         arg1->unk34.vx = temp_s5[3].vx - temp_s5[0].vx;
         arg1->unk34.vy = temp_s5[3].vy - temp_s5[0].vy;
@@ -321,17 +321,17 @@ void VS_PARTICLE_CONTROL_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effect
                                + (arg1->unk34.vz * arg1->unk34.vz));
 
         vs_battle_lerp2DVector(
-            arg0->pairRanges[0], vs_battle_sampleCurve(arg0->unk12, arg3->unkC), arg1->unk124);
+            arg0->pairRanges[0], vs_battle_sampleCurve(arg0->unk12, arg3->age), arg1->unk124);
         vs_battle_lerp2DVector(
-            arg0->pairRanges[1], vs_battle_sampleCurve(arg0->unk13, arg3->unkC), arg1->unk12C);
+            arg0->pairRanges[1], vs_battle_sampleCurve(arg0->unk13, arg3->age), arg1->unk12C);
         vs_battle_lerp2DVector(
-            arg0->pairRanges[2], vs_battle_sampleCurve(arg0->unkC, arg3->unkC), arg1->speedRange);
+            arg0->pairRanges[2], vs_battle_sampleCurve(arg0->unkC, arg3->age), arg1->speedRange);
         vs_battle_lerpVector(
-            arg0->unk34[1], vs_battle_sampleCurve(arg0->unkB, arg3->unkC), &arg1->unkC8);
+            arg0->unk34[1], vs_battle_sampleCurve(arg0->unkB, arg3->age), &arg1->unkC8);
         vs_battle_lerpVector(
-            arg0->unk34[0], vs_battle_sampleCurve(arg0->unkA, arg3->unkC), &arg1->unkE8);
+            arg0->unk34[0], vs_battle_sampleCurve(arg0->unkA, arg3->age), &arg1->unkE8);
         vs_battle_lerpSvector(
-            arg0->unk34[2], vs_battle_sampleCurve(arg0->unkD, arg3->unkC), &arg1->forceMin);
+            arg0->unk34[2], vs_battle_sampleCurve(arg0->unkD, arg3->age), &arg1->forceMin);
 
         if (arg1->forceMin.vx != 0) {
             int var_v0_2 =

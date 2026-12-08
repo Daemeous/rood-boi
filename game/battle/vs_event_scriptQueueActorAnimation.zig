@@ -10,7 +10,7 @@ pub fn vs_event_scriptQueueActorAnimation(arg0: [*c]u8) callconv(.c) c_int {
     // Argument evaluation order: vs_battle_getShort, then vs_event_resolveScriptActorReference, then the table read and the rest.
     _ = c.vs_actors_queueActorAnimation(
         c.vs_event_resolveScriptActorReference(psx.conv(c_ushort, c.vs_battle_getShort(arg0 + 1))),
-        @as(c_int, v.g.D_800E9B58()[@as(usize, arg0[5] >> 6)]) +% @as(c_int, arg0[3]),
+        @as(c_int, v.g.vs_event_animationBankBases()[@as(usize, arg0[5] >> 6)]) +% @as(c_int, arg0[3]),
         @as(c_int, arg0[5] & 0x3F),
         0,
     );

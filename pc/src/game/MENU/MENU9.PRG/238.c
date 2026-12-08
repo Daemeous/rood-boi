@@ -1663,7 +1663,7 @@ void _renderTopMenu(int animStep)
     sprintf(sp28, "#%ld", _score);
 
 
-    PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the score and rank bars hold the left edge) */
+    PC_MENU_VIEW_LAYER(PC_LAYER_MENU_LEFT, { /* (the score and rank bars hold the left edge) */
         vs_battle_renderTextRawColor("SCORE", (((animStep * 16) - 120) & 0xFFFF) | (16 << 16),
             vs_getRGB888(128, 128, 128), vs_scratch_menu()->orderingTable + 0x1C);
         vs_battle_renderTextRawColor(sp28, ((animStep * 16) & 0xFFFF) | (16 << 16),
@@ -2052,7 +2052,7 @@ void _renderEnemyDetailScreen(int animState, int state)
     if (_hideUi == 0) {
         temp_s2 = (8 - animState) * 16;
 
-        PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, { /* (the foe's name sits in the class bar's second line) */
+        PC_MENU_VIEW_LAYER(PC_LAYER_MENU_RIGHT, { /* (the foe's name sits in the class bar's second line) */
         vs_battle_renderMenuItem(vs_battle_setMenuItem(
             0, temp_s2 + 184, 166, 256, 0, &_monBinData[_selectedEnemy].name[2]));
         });
@@ -2060,7 +2060,7 @@ void _renderEnemyDetailScreen(int animState, int state)
 
         temp_s4 = animState * 16;
 
-        PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the rotation / zoom controls and the number hold the left edge) */
+        PC_MENU_VIEW_LAYER(PC_LAYER_MENU_LEFT, { /* (the rotation / zoom controls and the number hold the left edge) */
         vs_mainmenu_renderButton(
             buttonIdL2, temp_s4 - 120, 15, vs_scratch_menu()->orderingTable + 24);
 
@@ -2082,7 +2082,7 @@ void _renderEnemyDetailScreen(int animState, int state)
             0x808080, vs_scratch_menu()->orderingTable + 0x1C);
         _renderGradientQuad(temp_s4 - 128, 160, 100, 12, 2);
         });
-        PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, { /* (the class name's bar holds the right edge, with the name row above it) */
+        PC_MENU_VIEW_LAYER(PC_LAYER_MENU_RIGHT, { /* (the class name's bar holds the right edge, with the name row above it) */
         vs_battle_renderTextRawColor(enemyClassName[_monBinData[_selectedEnemy].classId],
             ((temp_s2 + 188) & 0xFFFF) | 0x9B0000, 0x808080, NULL);
         _renderGradientQuad(temp_s2 + 180, 155, 140, 26, 1);

@@ -15,13 +15,12 @@
 #include "environment.h"
 #include "scene_capture.h"
 #include "atmosphere.h"
+#include "view.h"
 #define PC_PH_INTS(X) \
     X(aa_downsample, pc_aa_downsample) \
     X(aa_geometry_edges, pc_aa_geometry_edges) \
     X(baked_shadows_active, pc_baked_shadows_active) \
-    X(display_movie, pc_display_movie) \
     X(movie_filter, pc_movie_filter) \
-    X(movie_scale, pc_movie_scale) \
     X(fog_volume_debug, pc_fog_volume_debug) \
     X(gi_debug, pc_gi_debug) \
     X(gi_progressive, pc_gi_progressive) \
@@ -121,6 +120,7 @@ typedef struct {
     PC_PH_FLOATS(PC_PH_FLOAT_FIELD)
 #undef PC_PH_INT_FIELD
 #undef PC_PH_FLOAT_FIELD
+    pc_view_picture picture;
     int gl_inset[4];
     /* the scene (scene_capture.c): projection, camera and its inverse, the room's bounds */
     /* The GTE camera of the frame the game is building (no overrides): the picture's camera is the renderer's to decide while it presents (the

@@ -11,10 +11,10 @@ const heights = [8]i16{ 8, 14, 16, 11, 7, 3, 1, 0 };
 
 /// orig: vs_field_updateMovingPlatforms (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// While the lights timer vs_field_platformFreezeFrames runs, counts it down (flickering the lights under 30 on odd frames, off at 0)
-/// and nothing else. Otherwise each section-12 object not hidden (unk0_9) and not parked moves per tick: rising to
+/// and nothing else. Otherwise each section-12 object visible and not parked moves per tick: rising to
 /// height 7, then either sliding by its leg's velocity (backed out when vs_field_checkPlatformActorObstruction reports a collision; at the
 /// leg's length it snaps to its next stop) or pausing at the stop (then turning to the next leg, ping-ponging
-/// between stop 0 and unk0_10). Its scene object (vs_field_findRoomGeometryGroup) follows it, or is hidden (0x100).
+/// between stop 0 and endWaypoint). Its scene object (vs_field_findRoomGeometryGroup) follows it, or is hidden (0x100).
 pub fn vs_field_updateMovingPlatforms() callconv(.c) c_int {
     var point: v.SVECTOR = undefined;
     const room = v.g.vs_battle_roomData();

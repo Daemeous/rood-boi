@@ -23,7 +23,7 @@ pub fn vs_battle_aiEnumerateActionCandidates(state: ?*v.vs_battle_aiState, thres
     c.vs_core_memoryClearAlignedWords(@ptrCast(&list), @sizeOf(v.actionCandidateEntry));
     list[0].distanceSquared = 256;
     psx.setBits(&list[0], "threshold", psx.conv(u16, threshold));
-    c.func_800DCC94(@ptrCast(st), @ptrCast(&list[0]), 0, null);
+    c.vs_battle_aiEvaluateActionCandidate(@ptrCast(st), @ptrCast(&list[0]), 0, null);
     c.vs_battle_aiCopyActionCandidate(@ptrCast(&list[1]), @ptrCast(&list[0]));
     psx.setBits(&list[1], "threshold", psx.conv(u16, threshold));
     const candidate: *v.actionCandidateEntry = &list[1];
@@ -64,7 +64,7 @@ pub fn vs_battle_aiEnumerateActionCandidates(state: ?*v.vs_battle_aiState, thres
 
                 switch (psx.getBits(config, "mode")) {
                     1 => {
-                        c.func_800DCC94(@ptrCast(st), @ptrCast(candidate), 1, @ptrCast(@alignCast(info)));
+                        c.vs_battle_aiEvaluateActionCandidate(@ptrCast(st), @ptrCast(candidate), 1, @ptrCast(@alignCast(info)));
                         c.vs_battle_aiCacheFallbackActionCandidate(@ptrCast(candidate), @ptrCast(@alignCast(info)));
                         if (list[1].score > list[0].score) {
                             c.vs_battle_aiAppendActionCandidate(@ptrCast(st), @ptrCast(candidate));
@@ -79,7 +79,7 @@ pub fn vs_battle_aiEnumerateActionCandidates(state: ?*v.vs_battle_aiState, thres
                             if (actorLimb(psx.get(a.stats).?, limb).maxHp != 0) {
                                 last = limb;
                                 psx.setBits(&list[1], "part", psx.conv(u3, last));
-                                c.func_800DCC94(@ptrCast(st), @ptrCast(candidate), 2, @ptrCast(@alignCast(info)));
+                                c.vs_battle_aiEvaluateActionCandidate(@ptrCast(st), @ptrCast(candidate), 2, @ptrCast(@alignCast(info)));
                                 const chance: c_int = psx.conv(c_int, psx.getBits(&list[1], "weight"));
                                 if ((nextRandom15() & 127) < chance and list[1].score > list[2].score) {
                                     c.vs_battle_aiCopyActionCandidate(@ptrCast(&list[2]), @ptrCast(candidate));
@@ -114,7 +114,7 @@ pub fn vs_battle_aiEnumerateActionCandidates(state: ?*v.vs_battle_aiState, thres
                             const h: c_int = target.height;
                             const absHeading: c_int = if (h >= 0) h else -%h;
                             psx.setBits(&list[1], "heading", psx.conv(u12, absHeading));
-                            c.func_800DCC94(@ptrCast(st), @ptrCast(candidate), 3, @ptrCast(@alignCast(info)));
+                            c.vs_battle_aiEvaluateActionCandidate(@ptrCast(st), @ptrCast(candidate), 3, @ptrCast(@alignCast(info)));
                             const chance: c_int = psx.conv(c_int, psx.getBits(&list[1], "weight"));
                             if ((nextRandom15() & 127) < chance and list[1].score > list[2].score) {
                                 c.vs_battle_aiCopyActionCandidate(@ptrCast(&list[2]), @ptrCast(candidate));

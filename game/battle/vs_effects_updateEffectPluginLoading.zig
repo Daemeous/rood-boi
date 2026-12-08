@@ -35,7 +35,7 @@ pub fn vs_effects_updateEffectPluginLoading() callconv(.c) c_int {
     // emits a writable jump table in the engine library's .data).
     if (state == 1) {
         if (v.g.D_800F5684().* == 0) {
-            _ = c.func_8007E180(2);
+            _ = c.vs_content_acquireOverlayWorkspace(2);
             v.g.D_800F5684().* = psx.conv(i32, state);
         }
     }

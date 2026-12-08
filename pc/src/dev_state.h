@@ -42,7 +42,7 @@ int pc_dev_battle_targets(int* out, int max) __attribute__((weak));
  * pc_battle_camera_focus), for the depth of field's camera subject
  * (post_profile.cpp): returns 0 outside the battle overlay's states. */
 struct pc_dev_camera {
-    int state; /* D_800F196C: 2 the action state */
+    int state; /* vs_battle_execMode: 2 the action state */
     int mode; /* _cameraMode */
     int candidate; /* modes 1 and 3: a target candidate is chosen (the targeting sphere's) */
     float candidate_pos[3]; /* its point (the body part's or the actor's), world units */

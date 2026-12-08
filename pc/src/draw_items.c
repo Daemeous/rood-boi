@@ -254,6 +254,10 @@ int pc_frame_run_live(int first, int count)
 static int order_marker[ITEMS + 16384];
 static const uint32_t* order_at[ITEMS + 16384]; /* (a spliced table's run: the entry it is drawn after) */
 static int order_cell[ITEMS + 16384]; /* the run's cell packet (pc_frame_table_order), -1 none */
+static int order_key_first[ITEMS + 16384 + 1];
+static int64_t order_keys[ITEMS + 16384];
+static int64_t order_slot_stride, order_head_key;
+static int order_table;
 typedef struct {
     long long key; /* (slot << 20, then the cell's place under it: past 32 bits for a table of 0x822 entries; Windows' long is 32 bits) */
     int marker, cell, cellno;
@@ -285,6 +289,7 @@ int pc_frame_table_order(const void* head)
     if (t < 0)
         return -1;
     static keyed run[ITEMS + CELL_PACKETS];
+    order_table = t;
     cell_packets = 0;
     for (int i = 0; i < marker_count && n < ITEMS + CELL_PACKETS; i++) {
         if (!markers[i].entry || !pc_frame_run_live(markers[i].first, markers[i].count))
@@ -325,7 +330,7 @@ int pc_frame_table_order(const void* head)
             if (tables[t].reverse ? slot > from : slot < from) /* (drawing starts at `head`: the slots before it are not reached) */
                 continue;
             /* (the key of a run, then the cell's place under it: the run's order is the key it had, scaled; the cells of one run draw last first) */
-            run[n].key = ((((tables[t].reverse ? -slot : slot) << 20) + sub) * CELL_MAX) + (markers[i].tail ? cell : CELL_MAX - 1 - cell);
+            run[n].key = (((tables[t].reverse ? -slot : slot) * (1LL << 20) + sub) * CELL_MAX) + (markers[i].tail ? cell : CELL_MAX - 1 - cell);
             run[n].marker = i, run[n].at = at, run[n].cell = packet, run[n].cellno = markers[i].cells ? cell : -1;
             if (packet >= 0) {
                 uint32_t* w = cell_packet[cell_packets++];
@@ -335,10 +340,13 @@ int pc_frame_table_order(const void* head)
         }
     }
     qsort(run, (size_t)n, sizeof run[0], keyed_cmp);
+    order_slot_stride = (tables[t].reverse ? -1 : 1) * (INT64_C(1) << 20) * CELL_MAX;
+    order_head_key = (h - tables[t].base) * order_slot_stride;
     /* The cells of a native patch that follow each other in the walk and in its list (the list holds them in the order the table draws them) are one
      * run: the packet of the first names how many (past 16 bits of its last word). */
     int merged = 0;
     for (int i = 0; i < n; i++) {
+        order_keys[i] = run[i].key;
         if (merged && run[i].cell >= 0 && run[i].marker == run[merged - 1].marker && run[i].at == run[merged - 1].at && &pc_frame_cell_entry) {
             keyed* head = &run[merged - 1];
             int length = (int)(cell_packet[head->cell][3] >> 16) + 1, first = markers[head->marker].first;
@@ -348,12 +356,21 @@ int pc_frame_table_order(const void* head)
                 continue;
             }
         }
+        order_key_first[merged] = i;
         run[merged++] = run[i];
     }
+    order_key_first[merged] = n;
     n = merged;
     for (int i = 0; i < n; i++)
         order_marker[i] = run[i].marker, order_at[i] = run[i].at, order_cell[i] = run[i].cell;
     return n;
+}
+
+const int64_t* pc_frame_table_keys(int run, int scene_from_head, int* count, int64_t* origin)
+{
+    *origin = order_head_key + scene_from_head * order_slot_stride;
+    *count = order_key_first[run + 1] - order_key_first[run];
+    return order_keys + order_key_first[run];
 }
 /* Run `k` of the last pc_frame_table_order: its marker packet, the entry it is placed at and (a spliced table's run) the entry of the
  * table drawn that its table is drawn after, else NULL. */
@@ -1118,6 +1135,12 @@ void pc_frame_sprite(int depth, int x, int y, int w, int h, int u, int v, int rg
 }
 
 int pc_frame_count(void) { return pc_item_frame.count; }
+void pc_frame_photo_layer(int first, int end, int layer)
+{
+    for (int i = first; i < end && i < pc_item_frame.count; ++i)
+        if (!pc_item_frame.item[i].photo_layer)
+            pc_item_frame.item[i].photo_layer = (unsigned char)layer;
+}
 
 /* The classic layer's site range (draw_items.h). */
 static int site_first, site_end;
@@ -1155,144 +1178,7 @@ int pc_frame_is_placed(int index)
     return index >= 0 && index < pc_item_frame.count && (pc_item_frame.item[index].flags & PC_ITEM_PLACED) != 0;
 }
 
-/* Raw GP0 words as items (draw_items.h): the inverse of `lower`, with the draw mode and texture window set along the way. */
-int pc_frame_add_packets(int depth, const unsigned* w, int n, int* first)
-{
-    int start = pc_item_frame.count, i = 0, mode = -1, window = -1, prims = 0, state_after = 0, last_mode = -1, last_window = -1;
-    pc_item* last = NULL;
-    *first = start;
-    while (i < n) {
-        unsigned c = w[i] >> 24;
-        pc_item* it;
-        if (c == 0xe1) {
-            mode = (int)(w[i] & 0x3fff), state_after = 1, i++;
-            continue;
-        }
-        if (c == 0xe2) {
-            window = (int)(w[i] & 0xfffff), state_after = 1, i++;
-            continue;
-        }
-        state_after = 0;
-        if (c == 0xe3 && i + 1 < n && w[i + 1] >> 24 == 0xe4) {
-            int x = (int)(w[i] & 0x3ff), y = (int)(w[i] >> 10 & 0x3ff), x1 = (int)(w[i + 1] & 0x3ff), y1 = (int)(w[i + 1] >> 10 & 0x3ff);
-            if (!(it = pc_frame_add(PC_ITEM_AREA, depth)))
-                goto fail;
-            it->x[0] = (int16_t)x, it->y[0] = (int16_t)y, it->w = (int16_t)(x1 - x + 1), it->h = (int16_t)(y1 - y + 1);
-            i += 2, prims++;
-            last_mode = mode, last_window = window, last = it;
-            continue;
-        }
-        if (c >= 0x20 && c < 0x40) {
-            int quad = (c & 8) != 0, tex = (c & 4) != 0, shade = (c & 0x10) != 0, verts = quad ? 4 : 3, k = i;
-            if (i + (shade ? verts : 1) + verts + (tex ? verts : 0) > n || !(it = pc_frame_add(PC_ITEM_POLY, depth)))
-                goto fail;
-            it->verts = (uint8_t)verts;
-            it->flags = (uint8_t)((c & 2 ? PC_ITEM_SEMI : 0) | (c & 1 ? PC_ITEM_RAW : 0) | (tex ? PC_ITEM_TEXTURED : 0)
-                | (shade ? PC_ITEM_SHADED : 0));
-            for (int v = 0; v < verts; v++) {
-                if (v == 0 || shade) {
-                    it->rgb[v][0] = (uint8_t)w[k], it->rgb[v][1] = (uint8_t)(w[k] >> 8), it->rgb[v][2] = (uint8_t)(w[k] >> 16);
-                    k++;
-                }
-                it->x[v] = (int16_t)w[k], it->y[v] = (int16_t)(w[k] >> 16);
-                k++;
-                if (tex) {
-                    it->u[v] = (uint8_t)w[k], it->v[v] = (uint8_t)(w[k] >> 8);
-                    if (v == 0)
-                        it->clut = (uint16_t)(w[k] >> 16);
-                    else if (v == 1)
-                        it->mode = (uint16_t)(w[k] >> 16);
-                    k++;
-                }
-            }
-            if (!tex)
-                it->mode = mode < 0 ? PC_ITEM_INHERIT : (uint16_t)mode;
-            else if (mode >= 0)
-                it->flags |= PC_ITEM_BEFORE, it->before = (uint16_t)mode; /* (the draw mode its dither bits come from) */
-            i = k, prims++;
-        } else if ((c & 0xfc) == 0x60 || (c & 0xfc) == 0x64) { /* a tile or a sprite, of a size it carries */
-            int tex = (c & 4) != 0, need = tex ? 4 : 3;
-            if (i + need > n || !(it = pc_frame_add(tex ? PC_ITEM_SPRITE : PC_ITEM_TILE, depth)))
-                goto fail;
-            it->flags = (uint8_t)((c & 2 ? PC_ITEM_SEMI : 0) | (c & 1 ? PC_ITEM_RAW : 0));
-            it->mode = mode < 0 ? PC_ITEM_INHERIT : (uint16_t)mode;
-            it->rgb[0][0] = (uint8_t)w[i], it->rgb[0][1] = (uint8_t)(w[i] >> 8), it->rgb[0][2] = (uint8_t)(w[i] >> 16);
-            it->x[0] = (int16_t)w[i + 1], it->y[0] = (int16_t)(w[i + 1] >> 16);
-            if (tex)
-                it->u[0] = (uint8_t)w[i + 2], it->v[0] = (uint8_t)(w[i + 2] >> 8), it->clut = (uint16_t)(w[i + 2] >> 16);
-            it->w = (int16_t)w[i + need - 1], it->h = (int16_t)(w[i + need - 1] >> 16);
-            i += need, prims++;
-        } else if (c == 0x40 || c == 0x42 || c == 0x50 || c == 0x52) { /* a line, flat or shaded */
-            int shaded = c >= 0x50, need = shaded ? 4 : 3;
-            if (i + need > n || !(it = pc_frame_add(PC_ITEM_LINE, depth)))
-                goto fail;
-            it->flags = (uint8_t)((c & 2 ? PC_ITEM_SEMI : 0) | (shaded ? PC_ITEM_SHADED : 0));
-            it->mode = mode < 0 ? PC_ITEM_INHERIT : (uint16_t)mode;
-            it->rgb[0][0] = (uint8_t)w[i], it->rgb[0][1] = (uint8_t)(w[i] >> 8), it->rgb[0][2] = (uint8_t)(w[i] >> 16);
-            it->x[0] = (int16_t)w[i + 1], it->y[0] = (int16_t)(w[i + 1] >> 16);
-            if (shaded)
-                it->rgb[1][0] = (uint8_t)w[i + 2], it->rgb[1][1] = (uint8_t)(w[i + 2] >> 8), it->rgb[1][2] = (uint8_t)(w[i + 2] >> 16);
-            it->x[1] = (int16_t)w[i + need - 1], it->y[1] = (int16_t)(w[i + need - 1] >> 16);
-            i += need, prims++;
-        } else if (c == 0x48 || c == 0x4a) { /* a flat polyline (to the 0x5555 word): a line to each next vertex */
-            int j = i + 1, verts;
-            while (j < n && (w[j] & 0xf000f000u) != 0x50005000u)
-                j++;
-            verts = j - i - 1;
-            if (j >= n || verts < 2)
-                goto fail;
-            for (int v = 0; v + 1 < verts; v++) {
-                if (!(it = pc_frame_add(PC_ITEM_LINE, depth)))
-                    goto fail;
-                it->flags = (uint8_t)(c & 2 ? PC_ITEM_SEMI : 0);
-                it->mode = mode < 0 ? PC_ITEM_INHERIT : (uint16_t)mode;
-                it->rgb[0][0] = (uint8_t)w[i], it->rgb[0][1] = (uint8_t)(w[i] >> 8), it->rgb[0][2] = (uint8_t)(w[i] >> 16);
-                it->x[0] = (int16_t)w[i + 1 + v], it->y[0] = (int16_t)(w[i + 1 + v] >> 16);
-                it->x[1] = (int16_t)w[i + 2 + v], it->y[1] = (int16_t)(w[i + 2 + v] >> 16);
-                if (window >= 0 && v + 2 < verts)
-                    it->flags |= PC_ITEM_WINDOW, it->tw = (unsigned)window;
-            }
-            i = j + 1, prims++;
-        } else
-            goto fail;
-        if (window >= 0)
-            it->flags |= PC_ITEM_WINDOW, it->tw = (unsigned)window;
-        last_mode = mode, last_window = window, last = it;
-    }
-    /* (a draw mode set after the last primitive stays with it; a window set after it is an item of its own) */
-    if (!prims) { /* (state words alone: a draw mode and a texture window set, as the item that sets them) */
-        pc_item* set;
-        if ((mode < 0 && window < 0) || !(set = pc_frame_add(PC_ITEM_MODE_SET, depth)))
-            goto fail;
-        set->mode = mode < 0 ? PC_ITEM_INHERIT : (uint16_t)mode;
-        if (window >= 0)
-            set->flags |= PC_ITEM_WINDOW, set->tw = (unsigned)window;
-        set->group = (unsigned short)(start + 1);
-        return 1;
-    }
-    if (state_after && window != last_window) { /* (a texture window set after the last primitive: an item of its own, with the mode if it changed) */
-        pc_item* set = pc_frame_add(PC_ITEM_MODE_SET, depth);
-        if (!set)
-            goto fail;
-        set->mode = mode != last_mode ? (uint16_t)mode : PC_ITEM_INHERIT;
-        if (window >= 0)
-            set->flags |= PC_ITEM_WINDOW, set->tw = (unsigned)window;
-    } else if (state_after && mode != last_mode)
-        last->flags |= PC_ITEM_AFTER, last->after = (uint16_t)mode;
-    for (int a = start; a < pc_item_frame.count; a++)
-        pc_item_frame.item[a].group = (unsigned short)(start + 1);
-    for (int a = start, b = pc_item_frame.count - 1; a < b; a++, b--) { /* (items of one depth draw last first) */
-        pc_item t = pc_item_frame.item[a];
-        pc_item_frame.item[a] = pc_item_frame.item[b];
-        pc_item_frame.item[b] = t;
-    }
-    return pc_item_frame.count - start;
-fail:
-    pc_frame_rewind(start);
-    return 0;
-}
-
-/* ---- runs made without words (draw_items.h): what pc_frame_add_packets makes of the words, item by item ---- */
+/* Draw items submitted together in their drawing order. */
 
 void pc_frame_run_begin(pc_frame_run* run, int depth)
 {
@@ -1355,6 +1241,47 @@ pc_item* pc_frame_run_line(pc_frame_run* run, int flags)
     it->mode = run->mode < 0 ? PC_ITEM_INHERIT : (uint16_t)run->mode;
     return run_done(run, it);
 }
+void pc_frame_run_append(pc_frame_run* run, const pc_item* primitive)
+{
+    pc_item* item;
+    switch (primitive->kind) {
+    case PC_ITEM_POLY:
+        item = pc_frame_run_poly(run, primitive->verts, primitive->flags, primitive->mode, primitive->clut);
+        break;
+    case PC_ITEM_LINE:
+        item = pc_frame_run_line(run, primitive->flags);
+        break;
+    case PC_ITEM_SPRITE:
+        item = run_item(run, PC_ITEM_SPRITE, primitive->flags);
+        if (item) {
+            item->mode = run->mode < 0 ? PC_ITEM_INHERIT : (uint16_t)run->mode;
+            item->clut = primitive->clut;
+            run_done(run, item);
+        }
+        break;
+    case PC_ITEM_TILE:
+        item = pc_frame_run_tile(run, primitive->flags);
+        break;
+    case PC_ITEM_AREA:
+        item = run_item(run, PC_ITEM_AREA, 0);
+        if (item)
+            run_done(run, item);
+        break;
+    default:
+        run->bad = 1;
+        return;
+    }
+    if (item) {
+        memcpy(item->x, primitive->x, sizeof item->x);
+        memcpy(item->y, primitive->y, sizeof item->y);
+        memcpy(item->rgb, primitive->rgb, sizeof item->rgb);
+        memcpy(item->u, primitive->u, sizeof item->u);
+        memcpy(item->v, primitive->v, sizeof item->v);
+        item->w = primitive->w;
+        item->h = primitive->h;
+    }
+}
+
 int pc_frame_run_end(pc_frame_run* run, int* first)
 {
     int start = run->start;
@@ -1557,6 +1484,7 @@ int pc_frame_command_item(const void* command)
  * (the fewest items) winning, as the smallest range of packets did. They used to be ranges of the item arena's addresses in
  * the hardware path's tables, which outlived the frame whose items they named. */
 extern int pc_hw_item_anchor(int anchor) __attribute__((weak));
+extern int pc_hw_anchor_recorded(int anchor) __attribute__((weak));
 static int layer_placement(int layer)
 {
     switch (layer) {
@@ -1569,6 +1497,8 @@ static int layer_placement(int layer)
     case PC_LAYER_MENU_LEFT: return PC_ANCHOR_LEFT_EDGE;
     case PC_LAYER_MENU_RIGHT: return PC_ANCHOR_RIGHT_EDGE;
     case PC_LAYER_MENU_CENTER: return PC_ANCHOR_CENTRE;
+    /* The minimap keeps its own viewport placement when menu layout is disabled. */
+    case PC_LAYER_MINIMAP: return PC_ANCHOR_RIGHT_EDGE & ~0x10;
     default: return 0;
     }
 }
@@ -1610,7 +1540,9 @@ void pc_frame_view_layer(int first, pc_view_layer layer)
 {
     int end = pc_item_frame.count;
     int placement = layer_placement(layer);
-    if (end > first && placement && pc_hw_item_anchor && pc_hw_item_anchor(placement) >= 0)
+    /* Native placement lives on the items, including the temporary items built for a classic draw.
+     * Use the display gates without the side effects of the muted legacy range path. */
+    if (end > first && placement && pc_hw_anchor_recorded && pc_hw_anchor_recorded(placement))
         place_items(first, end, layer);
 }
 
@@ -2038,6 +1970,40 @@ static void place_view_overlay(pc_item* item, pc_view_layer layer)
 #include "bubble_native.inc"
 #include "prim_native.inc"
 
+void pc_frame_table_photo_patches(const void* scene)
+{
+    const uint32_t* base = tables[order_table].base;
+    const uint32_t* end = base + tables[order_table].n;
+    const uint32_t* scene_entry = scene;
+    if (scene_entry < base || scene_entry >= end)
+        return;
+    for (int i = 0; i < marker_count; ++i) {
+        if (!markers[i].entry || markers[i].entry < base || markers[i].entry >= end || !markers[i].cells)
+            continue;
+        const pc_item* item = &pc_item_frame.item[markers[i].first];
+        if (item->kind != PC_ITEM_PRIM || item->verts != PRIM_PATCH)
+            continue;
+        const prim_patch_rec* patch = &prim_now.patch[item->native_first];
+        if (!patch->native || !patch->native_list)
+            continue;
+        long long sub = markers[i].tail ? (1LL << 19) + ITEMS + i : (1LL << 19) + (ITEMS - 1 - i);
+        photo_patch_placement placement = {
+            .order = sub * CELL_MAX, .slot_stride = order_slot_stride,
+            .slot = (int)(markers[i].entry - scene_entry), .add = patch->depth_add,
+            .mode = patch->depth_mode, .near_depth = patch->near_clip,
+        };
+        photo_effect_submission submission = { .item = *item,
+            .state_bytes = sizeof placement, .table_bytes = (unsigned)markers[i].cells };
+        submission.item.native_list = patch->native_list;
+        submission.item.native_first = patch->native_first;
+        submission.item.native_count = markers[i].cells;
+        submission.item.flags = markers[i].tail;
+        pc_photo_effect_draw_state(&submission.draw);
+        pc_hwc_photo_effect(&submission, &placement, patch->rank);
+        pc_hwc_photo_effect_end();
+    }
+}
+
 static void photo_effect_submit(const pc_item* item, int element, int phase, int phases)
 {
     photo_effect_submission submission = { .item = *item, .element = element,
@@ -2175,7 +2141,12 @@ static void draw_run(int first, int count)
             pc_hwc_photo_effect_end();
             continue;
         }
-        draw_one(&pc_item_frame.item[index], arena + (size_t)index * STRIDE, &mode, &window, index, 0);
+        const pc_item* item = &pc_item_frame.item[index];
+        if (item->photo_layer)
+            photo_effect_submit(item, 0, 0, 0);
+        draw_one(item, arena + (size_t)index * STRIDE, &mode, &window, index, 0);
+        if (item->photo_layer)
+            pc_hwc_photo_effect_end();
     }
     ui_published_item = -1;
 }

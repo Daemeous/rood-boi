@@ -11,7 +11,7 @@ An effect plugin (PLGnnn) is loaded when its effect id is requested (EFFPURGE _c
   constants the effect ids code starts with a literal (`effectId = 56`, 20, 36, 54 ...): found in game/battle/*.zig;
   traps     vs_field_triggerActorTrap: effect and action `trigger.unk6 + 6` for the room's trap triggers (a byte of the room data, not read): bounded
             here to the rows of the action table whose type is a trap (7), which is what resolveActionTargets takes the damage of;
-  scripts   the event opcode 0xA0 (vs_event_commandPlayActorEffect: func_8007BE20(effect id, actor)), found by walking every block of
+  scripts   the event opcode 0xA0 (vs_event_commandPlayActorEffect: vs_effects_startScriptedActorEffect(effect id, actor)), found by walking every block of
             data/EVENT/*.EVT with the opcode sizes of BATTLE.PRG (needs the disc data; without it the scripts are reported as not read);
   children  an effect starting another by id: none found (the plugins' `vs_effects_actionRequest` uses only read the request).
 

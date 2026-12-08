@@ -1,12 +1,12 @@
-//! Clears the two battle counters at D_800F1860/D_800F1864, then runs func_8007B7DC
+//! Clears the two battle counters at vs_battle_lootMenuOpened/vs_battle_rewardsFollowAction, then runs vs_battle_setRewardCameraMode
 //! (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const v = @import("views_146C");
 const c = @import("c_146C");
 
 /// orig: vs_battle_beginEventRewardResults (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Resets the two counters at D_800F1860 and D_800F1864, then calls func_8007B7DC.
+/// Resets the two counters at vs_battle_lootMenuOpened and vs_battle_rewardsFollowAction, then calls vs_battle_setRewardCameraMode.
 pub fn vs_battle_beginEventRewardResults() callconv(.c) void {
-    v.g.D_800F1860().* = 0;
-    v.g.D_800F1864().* = 0;
-    c.func_8007B7DC();
+    v.g.vs_battle_lootMenuOpened().* = 0;
+    v.g.vs_battle_rewardsFollowAction().* = 0;
+    c.vs_battle_setRewardCameraMode();
 }

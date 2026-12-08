@@ -82,18 +82,18 @@ pub fn vs_battle_deriveLimbInjuryStatuses(arg0: ?*v._hitEntity_t) callconv(.c) v
                     a2 = psx.conv(u16, target.limbs[li].hp);
                 },
             }
-            const param = v.g.vs_main_statusEffectParams()[v.g.D_800E8200()[li]][0];
+            const param = v.g.vs_main_statusEffectParams()[v.g.vs_battle_limbInjuryStatusIds()[li]][0];
             if ((target.statuses & param) == 0) {
                 const shifted: c_int = @bitCast(@as(c_uint, a2) << 16);
                 const v1: c_int = @intFromBool(0x10000 < shifted);
                 if (v1 == 0) {
-                    _ = c._setApplicableStatuses(@as(c_int, v.g.D_800E8200()[li]), @ptrCast(arg0));
+                    _ = c._setApplicableStatuses(@as(c_int, v.g.vs_battle_limbInjuryStatusIds()[li]), @ptrCast(arg0));
                 }
             } else {
                 const shifted: c_int = @bitCast(@as(c_uint, a2) << 16);
                 const v1: c_int = @intFromBool(shifted > 0x10000);
                 if (v1 != 0) {
-                    _ = c._setInflictedStatuses(@as(c_int, v.g.D_800E8200()[li]), @ptrCast(arg0));
+                    _ = c._setInflictedStatuses(@as(c_int, v.g.vs_battle_limbInjuryStatusIds()[li]), @ptrCast(arg0));
                 }
             }
         }

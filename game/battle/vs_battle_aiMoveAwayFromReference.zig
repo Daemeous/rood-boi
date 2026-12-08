@@ -32,5 +32,5 @@ pub fn vs_battle_aiMoveAwayFromReference(state: ?*v.vs_battle_aiState, angle: c_
         s.destination168.movementPosition.raw = previous;
     }
 
-    c.func_800E153C(@ptrCast(s), angle);
+    c.vs_battle_aiMoveToRadialDestination(@ptrCast(s), angle);
 }

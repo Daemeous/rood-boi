@@ -34,7 +34,7 @@ pub fn vs_field_trackActionCameraTarget(arg0: c_int) callconv(.c) void {
             targetPos.vx = ability.pendingAreaTargetCenter.vx;
             targetPos.vy = ability.pendingAreaTargetCenter.vy;
             targetPos.vz = ability.pendingAreaTargetCenter.vz;
-            if (c.func_800C4734() == 1) {
+            if (c.vs_battle_sphereInteractionMode() == 1) {
                 _ = c._stepTowardTarget(psx.cptr(c.SVECTOR, &targetPos), 0, 8);
                 return;
             }

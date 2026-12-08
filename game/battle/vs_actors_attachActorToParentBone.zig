@@ -10,7 +10,7 @@ pub fn vs_actors_attachActorToParentBone(arg0: c_int, arg1: c_int, arg2: c_int, 
     if (arg1 != -1) {
         if (temp_a0.unk0.attachParent != 0xFF) {
             if (psx.at(v.g.vs_actors_actorRecords(), @as(c_int, temp_a0.unk0.attachParent)).*) |other| {
-                psx.setBits(other, "unk5AC_4", psx.conv(u2, @as(c_int, psx.getBits(other, "unk5AC_4")) -% 1));
+                psx.setBits(other, "attachedChildCount", psx.conv(u2, @as(c_int, psx.getBits(other, "attachedChildCount")) -% 1));
             }
         }
         temp_a0.unk0.attachParent = psx.conv(u8, arg1);

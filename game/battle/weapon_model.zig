@@ -6,6 +6,8 @@ const pad = @import("common").pad;
 const v = @import("views_49268");
 const c = @import("c_49268");
 
+const PhotoRejectedFlat = *const fn (c_int, *const anyopaque, *const anyopaque, *const anyopaque, c_uint) callconv(.c) void;
+
 const PhotoPose = *const fn (*const anyopaque, *const anyopaque, *const c.pc_nm_weapon_pose, *const anyopaque) callconv(.c) void;
 
 /// A weapon's bone matrices: an array of MATRIX at +0x20 of its record (the record's unk20..unk5F, which the C view names as words, overlay it).
@@ -98,14 +100,17 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
         if (a.unk0.position.vy >= 256) {
             if (a.unk0.slot == 0 or c.vs_event_eventPlaybackState() != 4) return;
         }
-        if (c.vs_render_projectModelVertices(
+        const model = psx.get(w.offsets);
+        const accepted = c.vs_render_projectModelVertices(
             w,
             psx.cptr(c.MATRIX, &bones(w)[0]),
             (-%v.g.vs_main_nearClip().*) << 2,
-            psx.get(w.offsets),
-        ) != 0) {
-            scratch.tpage = psx.conv(u16, psx.at(v.g.vs_battle_wepTextures(), w.texSlot).tpage);
-            scratch.clut = psx.conv(u16, psx.at(v.g.vs_battle_wepTextures(), w.clutSlotOffset).clut0);
+            model,
+        ) != 0;
+        const rejected = psx.weak(PhotoRejectedFlat, "pc_photo_actor_rejected_flat");
+        if (accepted or rejected != null) {
+            const tpage = psx.conv(u16, psx.at(v.g.vs_battle_wepTextures(), w.texSlot).tpage);
+            const clut = psx.conv(u16, psx.at(v.g.vs_battle_wepTextures(), w.clutSlotOffset).clut0);
 
             const group: c_uint = psx.getBits(&a.unk0, "unk9_0");
             var value: c_int = 0;
@@ -125,6 +130,13 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
                 const rgbc: [4]u8 = @bitCast(a.unk0.unk54);
                 color = .{ .r = rgbc[0], .g = rgbc[1], .b = rgbc[2], .cd = rgbc[3] };
             }
+
+            if (!accepted) {
+                if (model) |asset| rejected.?(value, w, asset, &color, @as(c_uint, tpage) | (@as(c_uint, clut) << 16));
+                return;
+            }
+            scratch.tpage = tpage;
+            scratch.clut = clut;
 
             if (value != 0) {
                 c.func_800B516C(v.g.D_800F2458(), w, &color, psx.get(scratch.model));

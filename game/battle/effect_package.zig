@@ -60,7 +60,7 @@ pub fn bind(first: *align(1) v.p_file_t) void {
             0xD0000 => {
                 const d = pkg();
                 psx.put(&d.block13Data, data);
-                d.unkCC = c.vs_audio_bindRoomCutsceneStream(data);
+                d.auxiliarySoundHandle = c.vs_audio_bindRoomCutsceneStream(data);
             },
             else => {},
         }

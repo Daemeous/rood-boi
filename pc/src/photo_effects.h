@@ -79,6 +79,13 @@ typedef struct {
     unsigned mode, window, mask_set, mask_check;
 } photo_effect_draw_state;
 
+/* A native patch's world cells already live in its list. Their authored
+ * depth rule and the source marker's tier order belong to the held scene. */
+typedef struct {
+    int64_t order, slot_stride;
+    int slot, add, mode, near_depth;
+} photo_patch_placement;
+
 typedef struct {
     pc_item item;
     photo_effect_draw_state draw;
@@ -103,6 +110,16 @@ typedef struct {
     int op, vertex;
 } photo_draw_cursor;
 
+/* Each placed cell keeps its own ordering key, including cells emitted in the
+ * same native draw. part indexes the cell's entry within that draw range. */
+typedef struct {
+    int64_t key;
+    photo_draw_cursor cursor, end;
+    uint32_t list;
+    int first, count, native_op; /* recorded draw state for a native range */
+    int part, parts;
+} photo_scene_placement;
+
 typedef struct {
     photo_draw_cursor first, end;
     size_t effect_offset; /* offset in the retained typed payload, SIZE_MAX for a recorded span */
@@ -110,6 +127,13 @@ typedef struct {
 
 int pc_hw_photo_scene_state_now(photo_scene_state* state);
 int pc_hw_photo_scene_draw_now(int index, photo_scene_draw* draw);
+const photo_scene_placement* pc_hw_photo_scene_placements_now(int* count);
+void pc_hwc_photo_placement(const int64_t* keys, int count, int64_t origin);
+void pc_hwc_photo_placement_end(void);
+void pc_hw_photo_placement_now(const void* keys, int count, int first, int total);
+void pc_hw_photo_placement_end_now(void);
+
+int pc_photo_sky_sphere(const pc_sky_state* sky, pc_item* out, int capacity);
 
 int render_photo_sparkles(const vs_gte_view* view, const weather_sparkle* authored,
     int count, photo_sparkle* out);

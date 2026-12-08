@@ -142,7 +142,7 @@ EVERY_DIFFICULTY = 7  # difficultyFlags: droppable at every difficulty
 
 CURE_ROOT, CURE_BULB, KEYS = 323, 324, (459, 460)
 SAVE_ROOM_CHEST_FLAG = 47 + 0x3C0  # the save room's chest (MPD section 13 unk10 47): opened flag 0x3C0 + 47
-FIELD_FREE = 1  # D_800F196C: the field's mode with Ashley free to act
+FIELD_FREE = 1  # vs_battle_execMode: the field's mode with Ashley free to act
 KEY_FLAG = 438  # MENUB _setKeyFlag: vs_battle_setStateFlag(id + 438, 1)
 
 # Shell layout (4:3, 960 x 720 layout units; ui_loot_draw.cpp): the list's first row
@@ -248,7 +248,7 @@ class Session:
         return self.g.heap_free()
 
     def field_mode(self):
-        return self.word("D_800F196C")
+        return self.word("vs_battle_execMode")
 
     def dump(self):
         """What a session may change (compared byte for byte between the processes)."""
@@ -316,12 +316,12 @@ class Session:
         self.g.run(2)
 
     def o_input(self, limit=400):
-        """MENUB's list takes input: _processLootMenu's processInput (D_8010A6B7 the row + 1), rows in place."""
+        """MENUB's list takes input: _processLootMenu's processInput (vs_menu_lootPreviewRow the row + 1), rows in place."""
         calm = 0
 
         def ready():
             nonlocal calm
-            v = self.byte("D_8010A6B7")
+            v = self.byte("vs_menu_lootPreviewRow")
             ok = 1 <= v <= 8 and self.byte("_lootLeftEdge") == 0 and self.byte("_controlsEnabled") == 1
             calm = calm + 1 if ok else 0
             return calm >= 3

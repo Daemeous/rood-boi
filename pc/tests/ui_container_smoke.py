@@ -121,8 +121,8 @@ class Timeout(Exception):
 
 
 MENUD, MAINMENU = "rood_ovl_menu_menud_prg", "rood_ovl_menu_mainmenu_prg"  # overlay statics are named <overlay>:<name>
-MENUD_NAMES = ("D_80109A70", "D_80109A68", "vs_menu_containerCategoryEmpty", "state", "vs_menu_containerTransferConfirmationStep",
-               "D_80109A47", "D_80109A30")  # (the statics of MENUD this test reads; MAINMENU's are the others)
+MENUD_NAMES = ("vs_menu_containerTransferDirectionStep", "vs_menu_containerItemListStep", "vs_menu_containerCategoryEmpty", "state", "vs_menu_containerTransferConfirmationStep",
+               "vs_menu_containerGemDetailsStep", "vs_menu_containerWeaponDetailsStep")  # (the statics of MENUD this test reads; MAINMENU's are the others)
 STORAGE_AT = "vs_menu_inventoryStorage[0]"  # the container record the menus work in (behind a pointer): offsets are its layout
 
 
@@ -285,9 +285,9 @@ class Session:
         if self.menu() == 14:
             md = self.md_state()
             if md == 3:
-                return rd("D_80109A70") == 3
+                return rd("vs_menu_containerTransferDirectionStep") == 3
             if md == 5:
-                st = rd("D_80109A68")
+                st = rd("vs_menu_containerItemListStep")
                 if st == 2:
                     return (rd("vs_menu_containerCategoryEmpty") != 0 and self.items_ready()) or rows_in()
                 if st == 6:
@@ -301,7 +301,7 @@ class Session:
                     return (ds in (3, 7) and acts_in()) or ds == 5
                 if st == 7:  # the details (weapons: _weaponNavigation's, gems: _gemNavigation's handleInput, 2)
                     tab = (self.g.data("vs_menu_frameworkMenuMemory", 1, offset=0xA0)[0] - 1) & 7
-                    return rd("D_80109A30" if tab == 0 else "D_80109A47") == 2
+                    return rd("vs_menu_containerWeaponDetailsStep" if tab == 0 else "vs_menu_containerGemDetailsStep") == 2
                 return False
             return False
         return self.items_ready()
@@ -324,7 +324,7 @@ class Session:
         self.g.press(button, vsyncs=HOLD, settle=4)
         if os.environ.get("ROOD_CTR_TRACE"):  # debugging a script: the states after each press
             print(f"trace {self.name} {button}: menu {self.menu()} MENUD {self.md_state()} "
-                  f"80107490 {self.g.data(MENUD + ':D_80109A68', 1)[0]} top {self.g.data('vs_menu_frameworkMenuMemory', 1, offset=0x9E)[0]} "
+                  f"80107490 {self.g.data(MENUD + ':vs_menu_containerItemListStep', 1)[0]} top {self.g.data('vs_menu_frameworkMenuMemory', 1, offset=0x9E)[0]} "
                   f"tab {(self.g.data('vs_menu_frameworkMenuMemory', 1, offset=0xA0)[0] - 1) & 7} staged "
                   f"{self.g.data(STORAGE_AT, 12, offset=ITEMS_TO_TRANSFER).hex()}", flush=True)
 

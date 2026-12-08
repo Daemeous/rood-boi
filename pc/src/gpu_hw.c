@@ -20,6 +20,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render_gl.h"
+#include "photo_effects.h"
+#include "photo_view.h"
+#include "photo.h"
 #include "gpu_attr.h"
 #include "view.h"
 #include "hud/ui_damage.h"
@@ -1827,12 +1830,14 @@ static struct {
     uint32_t list;
     int first, count, clip[4], ox, oy, mask;
     unsigned window;
+    size_t placement_first;
 } pending_translucent;
 static int has_pending_translucent;
 static int draw_translucent(GLuint fbo, uint32_t list, int first, int count, const int* clip, int ox, int oy,
     unsigned window, int mask, const render_camera* camera, float t);
 static void record_translucent(uint32_t list, int first, int count, const int* clip, int ox, int oy, unsigned window,
-    int mask);
+    int mask, size_t placement_first);
+static size_t photo_place_translucent(uint32_t list, int first, int count);
 static int overlay_on, overlay_count;
 static void overlay_hold(void);
 static void overlay_bake_under(const hw_vertex* v, int count, const int* clip);
@@ -1861,7 +1866,8 @@ static void flush(void)
         overlay_bake_rect(t->clip[0], t->clip[1], t->clip[0] + t->clip[2], t->clip[1] + t->clip[3]);
         if (draw_translucent(target_fbo, t->list, t->first, t->count, t->clip, t->ox, t->oy, t->window, t->mask, NULL,
                 1.0f))
-            record_translucent(t->list, t->first, t->count, t->clip, t->ox, t->oy, t->window, t->mask);
+            record_translucent(t->list, t->first, t->count, t->clip, t->ox, t->oy, t->window, t->mask,
+                t->placement_first);
     }
 }
 /* ---- text at the window's resolution (ui_text_overlay) ----
@@ -5264,10 +5270,12 @@ void pc_hw_native_translucent(uint32_t list, int first, int count, int ox, int o
     typeof(pending_translucent)* t = &pending_translucent;
     if (has_pending_translucent && t->list == list && t->first + t->count == first && t->ox == ox && t->oy == oy
         && !memcmp(t->clip, clip, sizeof t->clip) && t->window == window && t->mask == mask) {
+        photo_place_translucent(list, first, count);
         t->count += count;
         return;
     }
     flush();
+    t->placement_first = photo_place_translucent(list, first, count);
     t->list = list, t->first = first, t->count = count;
     memcpy(t->clip, clip, sizeof t->clip);
     t->ox = ox, t->oy = oy, t->window = window, t->mask = mask;
@@ -5753,6 +5761,9 @@ typedef struct {
     size_t photo_effect_bytes, photo_effect_capacity, photo_effect_open;
     int photo_effect_incomplete;
     recorded_image_store observed;
+    photo_scene_placement* photo_placements;
+    size_t photo_placement_count, photo_placement_capacity, photo_placement_open;
+    int photo_placement_incomplete;
     int vertex_count, triangle_count, op_count, overflow, writes, bind_count;
     int presents; /* the presenter paths of the frame (recorded_triangle.present) */
     int wire_count, segment_count;
@@ -6456,11 +6467,13 @@ static void record_fill(int x, int y, int w, int h, int r, int g, int b, uint64_
     op->clip[0] = x, op->clip[1] = y, op->clip[2] = w, op->clip[3] = h;
     op->first = r, op->count = g, op->blend = b;
 }
+static void photo_place_opaque(recording* rec, uint32_t list);
 static void record_native(uint32_t list, const int* clip, int ox, int oy, unsigned window, int mask)
 {
     recording* rec = recording_now();
     if (!recording_op_room(rec))
         return;
+    photo_place_opaque(rec, list);
     rec_note(clip[0], clip[1], clip[0] + clip[2], clip[1] + clip[3]);
     recorded_op* op = &rec->ops[rec->op_count++];
     op->fill = 2;
@@ -6470,11 +6483,18 @@ static void record_native(uint32_t list, const int* clip, int ox, int oy, unsign
     op->window = window, op->mask = (unsigned)mask;
 }
 static void record_translucent(uint32_t list, int first, int count, const int* clip, int ox, int oy, unsigned window,
-    int mask)
+    int mask, size_t placement_first)
 {
     recording* rec = recording_now();
     if (!recording_op_room(rec))
         return;
+    /* Native draws can coalesce independently of the source walk. Bind
+     * their individual placements to the operation that was actually kept. */
+    for (size_t i = placement_first; i < rec->photo_placement_count; ++i) {
+        photo_scene_placement* p = &rec->photo_placements[i];
+        if (p->native_op < 0 && p->list == list && p->first >= first && p->first - first <= count - p->count)
+            p->native_op = rec->op_count;
+    }
     rec_note(clip[0], clip[1], clip[0] + clip[2], clip[1] + clip[3]);
     recorded_op* op = &rec->ops[rec->op_count++];
     op->fill = 3;
@@ -7824,6 +7844,8 @@ static void close_frame(unsigned vsync)
              * of the next frame can change either buffer. */
             record_image_colour(IMAGE_OPENING, 0, 0, 0, 0, 1024, 512, 0);
         }
+        next->photo_placement_count = next->photo_placement_open = 0;
+        next->photo_placement_incomplete = 0;
         next->seq = ++recording_serial;
         tex_frame(next->seq, recordings[newest].seq);
         next->fade = 0, next->fade_triangles = 0;
@@ -8672,6 +8694,8 @@ static void forget_recordings(void)
         rec->photo_effect_bytes = rec->photo_effect_open = 0;
         rec->photo_effect_incomplete = 0;
         reset_recorded_images(&rec->observed);
+        rec->photo_placement_count = rec->photo_placement_open = 0;
+        rec->photo_placement_incomplete = 0;
         memset(rec->segment_of, 0, sizeof rec->segment_of);
         rec->valid = rec->menu_model = 0;
         rec->fade = 0, rec->fade_triangles = 0;

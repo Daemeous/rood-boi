@@ -12,19 +12,19 @@ pub fn vs_battle_initTargetSelectionRow(arg0: c_int, arg1: c_int, arg2: c_int) c
     const src = psx.at(base.unk40.?, arg0);
 
     c.vs_battle_rMemzero(item, @sizeOf(v.D_800EB9B8_unk990));
-    item.unk0 = psx.conv(u8, arg1);
-    item.unk6 = psx.conv(u8, @as(c_int, arg2) *% 11 +% 32);
+    item.state = psx.conv(u8, arg1);
+    item.offsetY = psx.conv(u8, @as(c_int, arg2) *% 11 +% 32);
     const temp_v1: i32 = src.unk4;
     item.unk8.words[0] = src.unk0;
     item.unk8.words[1] = temp_v1;
 
     if (arg1 == 2) {
-        item.unk4 = 320;
+        item.screenX = 320;
         // Skip the limb name's first byte.
         const limb: [*c]u8 = @ptrCast(v.g.vs_battle_limbNames()[src.unk8]);
         item.limbName = @ptrCast(limb + 1);
     } else {
-        item.unk4 = -72;
+        item.screenX = -72;
         item.limbName = v.g.vs_battle_limbNames()[src.unk8];
         item.unk7 = 1;
     }

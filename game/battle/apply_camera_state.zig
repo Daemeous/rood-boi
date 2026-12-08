@@ -2,15 +2,8 @@
 const std = @import("std");
 const psx = @import("common").psx;
 const gte = @import("common").gte;
-const pad = @import("common").pad;
 const v = @import("views_4A0A8");
 const c = @import("c_4A0A8");
-
-/// The scratchpad block the shake offsets are built in (cameraScratch at 0x1F800088).
-const v1: *v.VECTOR = pad.ptr(v.VECTOR, 0x98); // scratch.v1
-const v2: *v.VECTOR = pad.ptr(v.VECTOR, 0xA8); // scratch.v2
-const rotation: *v.SVECTOR = pad.ptr(v.SVECTOR, 0xD8); // ((SVECTOR*)0x1F800088)[10]
-const matrix: *v.MATRIX = pad.ptr(v.MATRIX, 0xF8); // scratch.matrix
 
 fn cv(p: *v.VECTOR) [*c]c.VECTOR {
     return psx.cptr(c.VECTOR, p);
@@ -41,9 +34,17 @@ fn sVectorToFixedPointVector(dst: *v.VECTOR, src: *v.SVECTOR) *v.VECTOR {
 /// orig: vs_battle_applyCameraState (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c)
 /// Sets the camera's look-at and position (on the first frame, vs_event_skipNextFieldCameraRestore, from the default
 /// spherical view, which the points take; else the points plus the unk1EC offset unless unk1E8 is
-/// 0x2000), with the shake offsets turned to the view's heading, then any pending roll, unk174,
+/// 0x2000), with the shake offsets turned to the view's heading, then any pending roll, capturedScreenRoll,
 /// projection distance and clip requests (each cleared).
 pub fn applyCameraState() callconv(.c) void {
+    var v1_storage: v.VECTOR = undefined;
+    const v1 = &v1_storage;
+    var v2_storage: v.VECTOR = undefined;
+    const v2 = &v2_storage;
+    var rotation_storage: v.SVECTOR = undefined;
+    const rotation = &rotation_storage;
+    var matrix_storage: v.MATRIX = undefined;
+    const matrix = &matrix_storage;
     // The C's stack vectors: their pad words are never written (0 here; the setters read vx..vz)
     var lookAt = std.mem.zeroes(v.VECTOR);
     var position = std.mem.zeroes(v.VECTOR);
@@ -59,9 +60,9 @@ pub fn applyCameraState() callconv(.c) void {
             _ = c._vectorAdd(cv(&position), cv(&position), cv(&camera().originOffset));
         }
     }
-    if (camera().unk1A4.unk0.s16 != 0) {
-        _ = sVectorToFixedPointVector(v1, @ptrCast(&camera().shakeEyeOffsetX)); // (SVECTOR*)&unk1BE: unk1BE..unk1C2
-        _ = sVectorToFixedPointVector(v2, @ptrCast(&camera().shakeLookAtOffsetX)); // (SVECTOR*)&unk1C6: unk1C6..unk1CA
+    if (camera().shakeOscillatorA.unk0.s16 != 0) {
+        _ = sVectorToFixedPointVector(v1, @ptrCast(&camera().shakeEyeOffsetX)); // (SVECTOR*)&unk1BE: unk1BE..shakeEyeOffsetZ
+        _ = sVectorToFixedPointVector(v2, @ptrCast(&camera().shakeLookAtOffsetX)); // (SVECTOR*)&unk1C6: unk1C6..shakeLookAtOffsetZ
         rotation.vz = 0;
         rotation.vx = 0;
         rotation.vy = psx.conv(i16, c._atan2FixedPoint(lookAt.vx -% position.vx, lookAt.vz -% position.vz));
@@ -73,13 +74,13 @@ pub fn applyCameraState() callconv(.c) void {
     }
     c.vs_battle_setCameraLookAt(cv(&lookAt));
     c.vs_battle_setCameraPosition(cv(&position));
-    if (camera().unk168.hasChanged != 0) {
-        c.vs_battle_setCameraRoll(camera().unk168.angle);
-        camera().unk168.hasChanged = 0;
+    if (camera().cameraRoll.hasChanged != 0) {
+        c.vs_battle_setCameraRoll(camera().cameraRoll.angle);
+        camera().cameraRoll.hasChanged = 0;
     }
-    if (camera().unk174.hasChanged != 0) {
-        c.vs_render_setFramebufferEffectRoll(camera().unk174.angle);
-        camera().unk174.hasChanged = 0;
+    if (camera().capturedScreenRoll.hasChanged != 0) {
+        c.vs_render_setFramebufferEffectRoll(camera().capturedScreenRoll.angle);
+        camera().capturedScreenRoll.hasChanged = 0;
     }
     if (camera().projectionDistance.hasChanged != 0) {
         c.vs_battle_setProjectionDistance(camera().projectionDistance.value);
@@ -90,7 +91,7 @@ pub fn applyCameraState() callconv(.c) void {
         camera().nearClip.hasChanged = 0;
     }
     if (camera().farClip.hasChanged != 0) {
-        c.vs_battle_setFarClip(camera().farClip.value, v.g.D_800F4C6A().*);
+        c.vs_battle_setFarClip(camera().farClip.value, v.g.vs_event_isScriptBackdropEnabled().*);
         camera().farClip.hasChanged = 0;
     }
 }

@@ -44,5 +44,5 @@ pub fn vs_battle_playDefenseAbilityAnimation(arg0: c_int, arg1: ?*v.SVECTOR, _: 
         temp_s0.unk0.unk11 = 0;
     }
 
-    _ = c.func_8006C84C(arg0);
+    _ = c.vs_effects_queueActionImpactEffects(arg0);
 }

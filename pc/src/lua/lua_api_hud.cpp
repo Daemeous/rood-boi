@@ -848,7 +848,7 @@ int api_frame(lua_State* L)
 }
 
 // d.band(box, {top, edge, lines, settled?, icon?}): classic only: a text box's band across the screen drawn by the
-// game's own routine (func_800CD158: the name window's, now the box layout's pc_info_box_emit) on a copy of box `box`
+// game's own routine (vs_menu_drawInformationBoxBackdrop: the name window's, now the box layout's pc_info_box_emit) on a copy of box `box`
 // (0..7: its ordering-table entry): top (true: from the screen's top), edge (the rows it has grown, 0..240: a fraction of a row
 // is kept: the feather's edge moves by it), lines (its text's), settled (open: the icon shown, at the bottom), icon (the
 // box's icon field, 0..15).
@@ -1127,36 +1127,84 @@ int api_stat_bar(lua_State* L)
     return 1;
 }
 
-// d.packet(w1[, w2 .. w15]): classic only: one primitive of the game's own words (1..15 of them, after its tag,
-// which links it into the layer's slot as vs_battle_addTile and vs_battle_insertTpage link theirs): a tile
-// (code and colour, place, size), a draw mode word, a shaded line (colour, place, colour, place), a shaded
-// four-point polygon with its draw mode (the rename grid's: mode, colour, place, colour, place, ...); in an
-// immediate draw (MENU7's file menu) drawn at once, as DrawPrim draws one (a tile and a polygon in one tag: 12).
-int api_packet(lua_State* L)
+// d.draw_run(mode, after[, primitive[, primitive]]), with nil leaving the mode alone.
+// Each primitive supplies named geometry, colour and texture fields. A run is one draw at the current layer.
+int api_draw_run(lua_State* L)
 {
-    const char* fn = "rood.draw.packet";
-    int n = lua_gettop(L);
-    if (n < 1 || n > 15)
-        return luaL_error(L, "%s: 1..15 words", fn);
-    uint32_t w[15] = { 0 };
-    for (int i = 0; i < n; ++i) {
-        lua_Integer v = luaL_checkinteger(L, i + 1);
-        if (v < -0x80000000LL || v > 0xFFFFFFFFLL)
-            return luaL_error(L, "%s: word %d is not 32 bits", fn, i + 1);
-        w[i] = (uint32_t)v;
-    }
+    const char* fn = "rood.draw.draw_run";
     need_classic(L, fn);
-    // (words 5.. in the arena, aligned)
-    unsigned at = (classic_arena_used + 3u) & ~3u, extra = n > 4 ? (unsigned)(n - 4) * 4u : 0u;
-    pc_hud_classic_cmd* c = !extra || at + extra <= sizeof classic_arena ? next_classic(PC_HUD_CMD_PACKET) : nullptr;
-    if (c) {
-        c->w = n;
-        c->a = (int)w[0], c->b = (int)w[1], c->c = (int)w[2], c->d = (int)w[3];
-        if (extra) {
-            std::memcpy(classic_arena + at, w + 4, extra);
-            c->text = classic_arena + at;
-            classic_arena_used = at + extra;
+    pc_hud_draw_run run{};
+    run.mode = (int)luaL_optinteger(L, 1, -1);
+    run.after = (int)luaL_optinteger(L, 2, -1);
+    run.count = lua_gettop(L) - 2;
+    if (run.count < 0 || run.count > 2)
+        return luaL_error(L, "%s: expected two mode arguments and up to two primitives", fn);
+    for (int i = 0; i < run.count; ++i) {
+        int index = 3 + i;
+        luaL_checktype(L, index, LUA_TTABLE);
+        auto number = [&](const char* key) {
+            lua_getfield(L, index, key);
+            lua_Integer value = luaL_optinteger(L, -1, 0);
+            lua_pop(L, 1);
+            return value;
+        };
+        auto flag = [&](const char* key) {
+            lua_getfield(L, index, key);
+            bool value = lua_toboolean(L, -1);
+            lua_pop(L, 1);
+            return value;
+        };
+        pc_item& item = run.item[i];
+        lua_getfield(L, index, "kind");
+        const char* kind = luaL_checkstring(L, -1);
+        if (std::strcmp(kind, "quad") == 0)
+            item.kind = PC_ITEM_POLY, item.verts = 4;
+        else if (std::strcmp(kind, "line") == 0)
+            item.kind = PC_ITEM_LINE, item.verts = 2;
+        else if (std::strcmp(kind, "tile") == 0)
+            item.kind = PC_ITEM_TILE;
+        else if (std::strcmp(kind, "sprite") == 0)
+            item.kind = PC_ITEM_SPRITE;
+        else if (std::strcmp(kind, "area") == 0)
+            item.kind = PC_ITEM_AREA;
+        else
+            return luaL_error(L, "%s: unknown primitive %s", fn, kind);
+        lua_pop(L, 1);
+        item.mode = (unsigned short)number("page");
+        item.clut = (unsigned short)number("clut");
+        item.flags = (flag("semi") ? PC_ITEM_SEMI : 0) | (flag("raw") ? PC_ITEM_RAW : 0)
+            | (flag("textured") ? PC_ITEM_TEXTURED : 0) | (flag("shaded") ? PC_ITEM_SHADED : 0);
+        item.w = (short)number("w");
+        item.h = (short)number("h");
+        lua_getfield(L, index, "vertices");
+        luaL_checktype(L, -1, LUA_TTABLE);
+        for (int v = 0; v < (item.verts ? item.verts : 1); ++v) {
+            lua_rawgeti(L, -1, v + 1);
+            luaL_checktype(L, -1, LUA_TTABLE);
+            int vertex = lua_gettop(L);
+            auto component = [&](int slot) {
+                lua_rawgeti(L, vertex, slot);
+                lua_Integer value = luaL_optinteger(L, -1, 0);
+                lua_pop(L, 1);
+                return value;
+            };
+            item.x[v] = (short)component(1);
+            item.y[v] = (short)component(2);
+            unsigned rgb = (unsigned)component(3);
+            item.rgb[v][0] = (unsigned char)rgb;
+            item.rgb[v][1] = (unsigned char)(rgb >> 8);
+            item.rgb[v][2] = (unsigned char)(rgb >> 16);
+            item.u[v] = (unsigned char)component(4);
+            item.v[v] = (unsigned char)component(5);
+            lua_pop(L, 1);
         }
+        lua_pop(L, 1);
+    }
+    pc_hud_classic_cmd* c = next_classic(PC_HUD_CMD_DRAW_RUN);
+    if (c) {
+        static pc_hud_draw_run runs[PC_HUD_CLASSIC_COMMANDS];
+        runs[classic_used - 1] = run;
+        c->run = &runs[classic_used - 1];
     }
     lua_pushboolean(L, c != nullptr);
     return 1;
@@ -1331,7 +1379,7 @@ int api_button_background(lua_State* L)
 }
 
 // d.plate(x, y, w, h, left, right, shadow_x, shadow_y, shadow_w, shadow_h): classic only (target_row's): a target
-// row's plate as func_800C1DC4 builds it, one packet: a black tile (shadow_x, shadow_y, shadow_w x shadow_h), then a
+// row's plate as vs_battle_drawSphereTargetLabel builds it, one packet: a black tile (shadow_x, shadow_y, shadow_w x shadow_h), then a
 // gradient across x, y, w x h from the colour word left to right (PS1 BGR, 0x80 full), dithered.
 int api_plate(lua_State* L)
 {
@@ -1353,7 +1401,7 @@ int api_plate(lua_State* L)
 }
 
 // d.leader(x0, y0, x1, y1, count, left): classic only (target_line's): a target row's leader line by the game's own
-// routine (func_800C16FC; left true: func_800C1A40, the left half's) as func_800C1DC4 calls it: from x0, y0 (the
+// routine (vs_battle_drawRightTargetLabelLink; left true: vs_battle_drawLeftTargetLabelLink, the left half's) as vs_battle_drawSphereTargetLabel calls it: from x0, y0 (the
 // part's point) to x1, y1 (the row), count its sweep (the segments lit, their fade); in the kind's slot.
 int api_leader(lua_State* L)
 {
@@ -2572,7 +2620,7 @@ void fill_element(lua_State* L, const hud::Element& e, bool fresh = false)
         set_nil(L, "group");
         set_nil(L, "availability");
     }
-    if (k == PC_HUD_TEXT_BAND) { // the box as func_800CD158 reads it
+    if (k == PC_HUD_TEXT_BAND) { // the box as vs_menu_drawInformationBoxBackdrop reads it
         set_int(L, "box", f.box_id);
         set_bool(L, "top", f.band_top != 0);
         set_int(L, "edge", f.band_edge);
@@ -2638,7 +2686,7 @@ void fill_element(lua_State* L, const hud::Element& e, bool fresh = false)
         for (const char* k2 : box_fields)
             set_nil(L, k2);
     }
-    if (k == PC_HUD_EMOTE) { // what func_80095C18 decided
+    if (k == PC_HUD_EMOTE) { // what vs_battle_drawActorMarker decided
         set_str(L, "draw", f.emote_draw == 1 ? "balloon" : f.emote_draw == 2 ? "arrow" : "far");
         set_int(L, "emote", f.emote_kind);
         set_int(L, "side", f.emote_side);
@@ -2714,7 +2762,7 @@ void fill_element(lua_State* L, const hud::Element& e, bool fresh = false)
         set_nil(L, "call_x");
         set_nil(L, "call_y");
     }
-    if (k == PC_HUD_TARGET_ROW) { // the row as func_800C1DC4 reads it (fade: before the game steps it)
+    if (k == PC_HUD_TARGET_ROW) { // the row as vs_battle_drawSphereTargetLabel reads it (fade: before the game steps it)
         set_bool(L, "selected", f.row_selected != 0);
         set_int(L, "fade", f.row_fade);
         set_int(L, "bank", f.row_bank);
@@ -2731,7 +2779,7 @@ void fill_element(lua_State* L, const hud::Element& e, bool fresh = false)
         set_nil(L, "row_x");
         set_nil(L, "row_y");
     }
-    if (k == PC_HUD_TARGET_MARKER) { // func_800C28AC's lock (arg1) and the brightness step it stepped
+    if (k == PC_HUD_TARGET_MARKER) { // vs_battle_drawSpherePositionCursor's lock (arg1) and the brightness step it stepped
         set_bool(L, "lock", f.marker_lock != 0);
         set_int(L, "step", f.marker_step);
     } else {
@@ -3046,7 +3094,7 @@ void open_hud(lua_State* L, Plugin* p)
     set_cfunction(L, -1, "option_bar", api_option_bar);
     set_cfunction(L, -1, "button_background", api_button_background);
     set_cfunction(L, -1, "menu_int", api_menu_int);
-    set_cfunction(L, -1, "packet", api_packet);
+    set_cfunction(L, -1, "draw_run", api_draw_run);
     set_cfunction(L, -1, "image_store", api_image_store);
     set_cfunction(L, -1, "image_load", api_image_load);
     set_cfunction(L, -1, "image_restore", api_image_restore);

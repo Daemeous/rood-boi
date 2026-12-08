@@ -50,7 +50,7 @@ pub fn triggerClassChange(_: ?*v.vs_action_t, equipment: ?*v.vs_battle_uiEquipme
         target.* +%= 1;
 
         if (actorId == 0) {
-            c.func_80096768(arg3, targetClass, 1);
+            c.vs_battle_queueEquipmentStatChangeLabel(arg3, targetClass, 1);
         }
 
         const opp0 = psx.at(&eq.classes, opposingClass0);
@@ -61,7 +61,7 @@ pub fn triggerClassChange(_: ?*v.vs_action_t, equipment: ?*v.vs_battle_uiEquipme
                 opp0.* -%= 1;
 
                 if (actorId == 0) {
-                    c.func_80096768(arg3, opposingClass0, psx.conv(c_int, @as(c_uint, 0x8000_0001)));
+                    c.vs_battle_queueEquipmentStatChangeLabel(arg3, opposingClass0, psx.conv(c_int, @as(c_uint, 0x8000_0001)));
                 }
             }
         }
@@ -74,7 +74,7 @@ pub fn triggerClassChange(_: ?*v.vs_action_t, equipment: ?*v.vs_battle_uiEquipme
                 opp1.* -%= 1;
 
                 if (actorId == 0) {
-                    c.func_80096768(arg3, opposingClass1, psx.conv(c_int, @as(c_uint, 0x8000_0001)));
+                    c.vs_battle_queueEquipmentStatChangeLabel(arg3, opposingClass1, psx.conv(c_int, @as(c_uint, 0x8000_0001)));
                 }
             }
         }

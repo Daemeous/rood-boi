@@ -152,7 +152,7 @@ class Session:
             if self.lt().get("mode") == "confirm":
                 self.press("up", settle=4)
                 self.press("circle", settle=10)
-        self.wait(lambda: self.menu() == CLOSED and self.u8("D_800F196C") == 1, 900, 4)
+        self.wait(lambda: self.menu() == CLOSED and self.u8("vs_battle_execMode") == 1, 900, 4)
         self.g.run(60)
 
 

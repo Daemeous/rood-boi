@@ -29,7 +29,7 @@ pub fn dropLoot(enemy: ?*v.vs_battle_actor) callconv(.c) void {
     }
 
     lootList.actorId |= c._dropMisc(@ptrCast(&lootList.loot), @ptrCast(&temp_s2.miscItem));
-    lootList.actorId |= c._dropMiscRand(@ptrCast(&lootList.loot), @ptrCast(&temp_s2.unk960));
+    lootList.actorId |= c._dropMiscRand(@ptrCast(&lootList.loot), @ptrCast(&temp_s2.randomDropItem));
 
     if (lootList.actorId != 0) {
         var node: ?*v.vs_battle_lootListNode = v.g._lootListHead().*;

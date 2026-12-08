@@ -225,16 +225,16 @@ decides how it looks. The kinds:
 | `notice` | a line of the port's own news: the save state slots' ("Saved to slot 3", `pc/src/savestate_notice.cpp`; never the classic flavour) | `slot` (the save state slot, 0 none), `corner` (which of its corners goes on `x, y`: 1, its top middle), `unit` (game pixels per layout unit of the menus, 720 high) |
 | `name_window` | the action's name in text box 7 (vs_battle_displaySceneMessage: a band across the bottom); an event, never claimed: the game draws it | `index` (the action, `vs_main_actions`), `message` (the scene message: 11 a technique's name, 12 a spell mastered, ...) |
 | `gauges` | the classic look's only (claimed with `{flavour = "classic"}`; the modern look hides the status display): the status display's HP / MP / RISK gauges, their digits and labels, or RISK ZERO (5BF94.c vs_battle_drawBattleHud's `_renderStatBar` calls); up whenever the field is (no show) | `hp`, `max_hp`, `mp`, `max_mp`, `risk` (Ashley's HUD record), `slide` (vs_battle_hudSlideOffset: the display sliding up, 0x80000 a step of 8 pixels in its high half) |
-| `actor_word` | the classic look's only (the modern look: the game's own): a word over an actor in the label loop (2842C.c): MISS (func_8009506C) or a combat label, the ailments' and buffs' words (func_80095258, with a lowered stat's arrow); the game decides which and when (no show) | `word` (`miss`, `label`), `label` (the combat label: vs_battle_statusLabelLayouts's index), `lowered` (a lowered stat's word: no slide, the arrow), `age`, `call_x`, `call_y` (where the loop placed it) |
+| `actor_word` | the classic look's only (the modern look: the game's own): a word over an actor in the label loop (2842C.c): MISS (vs_battle_drawLockedFloatingLabel) or a combat label, the ailments' and buffs' words (vs_battle_drawActorStatusLabel, with a lowered stat's arrow); the game decides which and when (no show) | `word` (`miss`, `label`), `label` (the combat label: vs_battle_statusLabelLayouts's index), `lowered` (a lowered stat's word: no slide, the arrow), `age`, `call_x`, `call_y` (where the loop placed it) |
 | `timer` | the classic look's only: the time attack's timer (5BF94.c `_renderTimer`, while `vs_battle_lowerScreenUiState` is 1: the game decides; no show) | `text` (the game's string, mm:ss:hh: 59:59:99 at most), `minutes`, `seconds`, `hundredths` (as it shows them), `call_x`, `call_y` (128, 200) |
-| `emote` | the classic look's only: an emote over an actor (2842C.c func_80095C18: the balloon with one to three dots, the shout's '!', the heart, the surprise strokes, '?' alone; an off-screen actor's arrow, func_8009651C); the game decides which, where and when (no show; a far actor's sprite stays the game's) | `draw` (`balloon`, `arrow`), `emote` (the kind, 1..7), `side` (0..5: the balloon and the way it faces), `z` (its depth: the slot `unk4 + z` words, the kind's own layer), `direction` (the arrow: 1 left, 2 right, 4 up, 8 down and pairs), `actor`, `call_x`, `call_y` (the actor's place on the screen; the arrow's clamped) |
-| `text_frame` | the classic look's only: a text box's frame, the talk bubbles' and the information box's shapes (5BF94.c vs_menu_drawTextBoxFrame, in func_800CB83C), the box's entries of the text boxes' own ordering table; the game opens, sizes and closes it (no show) | `box` (0..7), `box_x`, `box_y`, `box_w`, `box_h` (its place and size this frame, the zoom included), `shape` (the frames' table), `flip`, `tail` (the speaker's part) |
-| `text_band` | the classic look's only: a text box's band across the screen, the name window's (5BF94.c func_800CD158, laid out by the renderer's one box record pc_info_box_emit from the real viewport: a feather of opacity to black from the picture, black past it across the whole view, the action's header once settled; the look's numbers are the `info_box_*` settings); the game opens and closes it (`rood.dev.show("name_window")` shows one) | `box`, `top` (grown from the top), `edge` (the rows grown), `lines`, `settled`, `icon` (the box's icon field) |
+| `emote` | the classic look's only: an emote over an actor (2842C.c vs_battle_drawActorMarker: the balloon with one to three dots, the shout's '!', the heart, the surprise strokes, '?' alone; an off-screen actor's arrow, vs_battle_drawDirectionalGroundMarker); the game decides which, where and when (no show; a far actor's sprite stays the game's) | `draw` (`balloon`, `arrow`), `emote` (the kind, 1..7), `side` (0..5: the balloon and the way it faces), `z` (its depth: the slot `unk4 + z` words, the kind's own layer), `direction` (the arrow: 1 left, 2 right, 4 up, 8 down and pairs), `actor`, `call_x`, `call_y` (the actor's place on the screen; the arrow's clamped) |
+| `text_frame` | the classic look's only: a text box's frame, the talk bubbles' and the information box's shapes (5BF94.c vs_menu_drawTextBoxFrame, in vs_menu_updateTextBoxes), the box's entries of the text boxes' own ordering table; the game opens, sizes and closes it (no show) | `box` (0..7), `box_x`, `box_y`, `box_w`, `box_h` (its place and size this frame, the zoom included), `shape` (the frames' table), `flip`, `tail` (the speaker's part) |
+| `text_band` | the classic look's only: a text box's band across the screen, the name window's (5BF94.c vs_menu_drawInformationBoxBackdrop, laid out by the renderer's one box record pc_info_box_emit from the real viewport: a feather of opacity to black from the picture, black past it across the whole view, the action's header once settled; the look's numbers are the `info_box_*` settings); the game opens and closes it (`rood.dev.show("name_window")` shows one) | `box`, `top` (grown from the top), `edge` (the rows grown), `lines`, `settled`, `icon` (the box's icon field) |
 | `box_text` | the classic look's only: a text box's text as the game's printer sets it this frame (5BF94.c `_printVariableWidthFont`: its glyphs, recorded as it sets them; the typewriter, pages, the continuation arrow, sounds and button reads stay the game's) | `box`, `glyphs` (6 integers a glyph, in the order set: code, font table, colour style, x, y, brightness; one table, reused), `value` (the glyphs' count) |
 | `image` | the classic look's only: a portrait or still (5BF94.c vs_render_drawGimLayer: New Game's opening cards; its tiled drawer, vs_render_gimLayerDrawRoutines[0]: the other drawers, the credits' wipes and such, stay the game's until a scene the gate plays shows them); the game decides (no show) | `image` (0..2), `drawer`, `clut` (its CLUT word) |
-| `target_row` | the classic look's only: a row of the targeting list (58578.c func_800C1DC4: a part's name by the raw printer on its plate, a gradient with a black shadow), in the slot the game linked it into (`vs_scratch.unk8 + 8`, the selected `+ 4`); the targeting decides which rows, their slide and the plate's fade (no show) | `text` (the name as the game's string: `#` right-aligns), `call_x`, `call_y` (the row's place, the list's offset in y), `selected`, `fade` (the plate's step 0..8, before the game steps it), `bank` (its colours: 0, 1) |
-| `target_line` | the classic look's only: the selected row's leader lines (58578.c func_800C1DC4's func_800C16FC, on the left half func_800C1A40: from the part's point to the row, swept in by their age; from age 18 a second behind), in `vs_scratch.unk8`; the targeting decides (no show) | `call_x`, `call_y` (the line's start: the part's point projected), `row_x`, `row_y` (the row's place), `age` (the sweep: the row's unk3) |
-| `target_marker` | the classic look's only: the area target's marker (58578.c func_800C28AC: three sprites of the field UI page, one pulsing; with the pitch free, the brackets' two quads), slot -4; the targeting decides (no show) | `call_x`, `call_y` (the point projected), `lock` (the call's arg1: the pitch locked, no brackets, the other sprites), `step` (the pulse's brightness step, 0..15) |
+| `target_row` | the classic look's only: a row of the targeting list (58578.c vs_battle_drawSphereTargetLabel: a part's name by the raw printer on its plate, a gradient with a black shadow), in the slot the game linked it into (`vs_scratch.unk8 + 8`, the selected `+ 4`); the targeting decides which rows, their slide and the plate's fade (no show) | `text` (the name as the game's string: `#` right-aligns), `call_x`, `call_y` (the row's place, the list's offset in y), `selected`, `fade` (the plate's step 0..8, before the game steps it), `bank` (its colours: 0, 1) |
+| `target_line` | the classic look's only: the selected row's leader lines (58578.c vs_battle_drawSphereTargetLabel's vs_battle_drawRightTargetLabelLink, on the left half vs_battle_drawLeftTargetLabelLink: from the part's point to the row, swept in by their age; from age 18 a second behind), in `vs_scratch.unk8`; the targeting decides (no show) | `call_x`, `call_y` (the line's start: the part's point projected), `row_x`, `row_y` (the row's place), `age` (the sweep: the row's unk3) |
+| `target_marker` | the classic look's only: the area target's marker (58578.c vs_battle_drawSpherePositionCursor: three sprites of the field UI page, one pulsing; with the pitch free, the brackets' two quads), slot -4; the targeting decides (no show) | `call_x`, `call_y` (the point projected), `lock` (the call's arg1: the pitch locked, no brackets, the other sprites), `step` (the pulse's brightness step, 0..15) |
 | `menu_row` | the classic look's only, and only in the screens the gate tours (Items, MENU3, and the Option screen, MENU8; every other menu screen keeps the game's drawing, no element, until its tour is green; the same for `menu_cursor`, `menu_command`, `menu_tabs`, `menu_background`): a row of MAINMENU's shared frame (58EC.c `_renderMenuItems`' emit, every menu screen's: its window, label, counts, icons, scroll arrow; its slide stepped by the game first), in `vs_scratch.unk8 - 4 .. + 12` (the row icon at `+ 4`); one element per row (0..39) | `row` (a copy of the record before the emit: `id, state, x, y, w, background, gradient, scrollable, selected, unselectable, button, icon, color, invert, material, outset, page, count, max`), `call_x`, `call_y` (its place) |
 | `menu_cursor` | the classic look's only: the menus' pointing hand (`vs_mainMenu_renderCursor`), in `vs_scratch.unk8`; also BATTLE's hand (5BF94.c `vs_battle_drawCursor`: the same packets, colour 0, at x 180) on Setup's and Loot's Yes / No and row menus (MENUC, MENUB; hud_bridge.c `BATTLE_CURSOR_SCREENS`: not Battle Abilities, Data, the rename grid or the battle command list yet) | `call_x`, `call_y`, `step` (its pulse, 0..15), `color` (0, 1: its CLUT) |
 | `menu_command` | the classic look's only: the command title's sprite (`_renderMenuCommand`: OPTIONS and the others), in `vs_scratch.unk8` | `action` (1..6), `call_y` (its slide) |
@@ -278,17 +278,17 @@ drawing is the claims'.
 | `d.menu_int(value, x, y, word) -> x, y` | classic only: a number by MAINMENU's printer (`vs_mainMenu_renderIntColor`: its digits right to left from `x`, 8 pixels each, a `-` before a negative; `word` the PS1 colour word `0xBBGGRR`, 0x80 full); returns the pen the game's call returns (left of its last digit) |
 | `d.stat_bar(x, y, fill, colour)` | classic only: the game's gauge (`vs_battle_renderStatBar`, the HP / MP / RISK and DP / PP bars: `colour` 0..3 its table's, `fill` its width in pixels, 0..64 within its frame) at `x, y`, in the layer's slot |
 | `d.button_background(x, y, w, h)` | classic only: a button's window as MAINMENU draws it behind a button and its word (`vs_mainmenu_renderButtonBackground`: `h` shaded lines, the i-th from `x` to `x + w - i`, dark gold to near black, semi-transparent; the STATUS strip's), in the layer's slot (the game's: `vs_scratch.unk4 - 12`) |
-| `d.packet(w1[, w2 .. w15])` | classic only: one primitive of the game's own words (1..15 after its tag, which links it into the layer's slot as `vs_battle_addTile` and `vs_battle_insertTpage` link theirs): a line or tile (code and colour, place, place or size), a draw mode word (`0xE1...`), a shaded line (colour, place, colour, place), several in one tag as the game writes them (the rename grid's: a draw mode, a shaded line, a draw mode; a draw mode and a shaded four-point polygon; the file menu's panel: a draw mode, a tile and a shaded polygon, 12). In an immediate draw (`file_menu`, `file_element`) each is drawn at once, in the order made, as `DrawPrim` draws one |
+| `d.draw_run(mode, after[, primitive[, primitive]])` | Classic only. Submit up to two primitives together at the current layer. Pass a draw mode value or `nil` for `mode` and `after`. Each primitive has a `kind` (`tile`, `sprite`, `line`, `quad` or `area`) and a `vertices` list of `{x, y, bgr, u, v}` arrays. Rectangles take `w` and `h`, textured shapes take `page` and `clut` (sprites use the run's mode as their page), and boolean options are `shaded`, `textured`, `semi` and `raw`. MENU7 draws runs immediately in call order. |
 | `d.image_store(x, y, w, h)`, `d.image_load(x, y, w, h, pixels)`, `d.image_restore()` | classic only: VRAM transfers (a rectangle of 1..1024 pixels): read into the draw's own buffer (`StoreImage`), uploaded from `pixels` (a string of `w * h` 16-bit pixels, little-endian: a record's CLUT, `e.file.cluts[i]`; or a record's upload handle, `e.load.uploads[i].pixels`: the game's own pixels as its range recorded them, any size, `w, h` the upload's; `LoadImage`), the last read put back. In an immediate draw each is done in its place among the packets (the file menu's CLUT swap for a location picture: read the CLUT row, upload the picture's, the sprite, put it back) and compared as the game's are (an upload by its rectangle and a hash of its pixels, a read by its rectangle); elsewhere done at once, as the draw is made |
 | `d.text_glyph(code, x, y, advance)` | classic only, immediate draws: the next packet is a printer's glyph `code` (the menu charset's) set at `x, y` with the printer's `advance`, reported to ui_text as the game's printer reports its own (`pc_text_glyph`: its line layout with the upgraded font, the button roles' glyph); `code` -1 a space (the pen moved, nothing drawn) |
 | `d.font_text(s, x, y, style[, step]) -> x`, `d.font_width(s, x) -> x` | classic only: `s` (the menu charset, `vs_encode`; or a table of the charset's codes as a record gives them, 0..0xE6, at most 64) in the text boxes' font by the game's printer (`vs_battle_printVariableWidthFontChar` after `vs_battle_setFontStyle(style)`: the header of the class / affinity / type table), from `x` along `y`; `step` (1..64) moves the pen that far a glyph whatever its width (the rename grid's table and words); returns the pen after it. `d.font_width`: that pen, nothing drawn |
 | `d.menu_row([{x, y, w}])` | classic only (menu_row's): the row the element recorded drawn by the game's own emit (58EC.c, through `pc_mainmenu_render_row`) on a copy of its record; `x, y` (its place) and `w` (its window's width, 0..255) replace the record's when given |
-| `d.quad(x, y, w, h, {page_x, page_y, bits, u, v, w, h, clut_x, clut_y, bgr?, raw?, abr?, corners?, uvs?}[, alpha])` | classic only: a textured four-point polygon (POLY_FT4) as the label loop builds its numbers and buffs (2842C.c func_80094B0C, func_8009695C: setPolyFT4, setXY4, setUV4, setTPage, setClut, AddPrim): `x, y` its top-left, `w x h` on the screen; the descriptor's `u, v, w, h` its texels (their own size: a quad may squash them); `bgr` the colour word (`0xBBGGRR`, `0x80` full; default `0x808080`), `raw = true` the texture unmodulated (setShadeTex 1), `abr` the page's blending (0..3), `alpha` below 1 semi-transparent. `corners = {x0, y0, .. x3, y3}` (from `x, y`, in the packet's vertex order) with `uvs = {u0, v0, .. u3, v3}`: each corner and its texel given (a mirrored balloon, a turned arrow); `w, h` and the texel rectangle are then unused |
+| `d.quad(x, y, w, h, {page_x, page_y, bits, u, v, w, h, clut_x, clut_y, bgr?, raw?, abr?, corners?, uvs?}[, alpha])` | classic only: a textured four-point polygon (POLY_FT4) as the label loop builds its numbers and buffs (2842C.c vs_battle_drawActorValueLabel, vs_battle_drawEquipmentStatChange: setPolyFT4, setXY4, setUV4, setTPage, setClut, AddPrim): `x, y` its top-left, `w x h` on the screen; the descriptor's `u, v, w, h` its texels (their own size: a quad may squash them); `bgr` the colour word (`0xBBGGRR`, `0x80` full; default `0x808080`), `raw = true` the texture unmodulated (setShadeTex 1), `abr` the page's blending (0..3), `alpha` below 1 semi-transparent. `corners = {x0, y0, .. x3, y3}` (from `x, y`, in the packet's vertex order) with `uvs = {u0, v0, .. u3, v3}`: each corner and its texel given (a mirrored balloon, a turned arrow); `w, h` and the texel rectangle are then unused |
 | `d.frame(x, y, w, h, {box, shape, flip?, tail?})` | classic only: a text box's frame by the game's own routine (vs_menu_drawTextBoxFrame) on a copy of box `box` (0..7: it links into that box's entries of the text boxes' ordering table): its place, size, shape, flip and tail as given, the rest the box's. The vector talk bubbles (`ui_bubbles vector`, an option) redraw it as they redraw the game's |
-| `d.band(box, {top, edge, lines, settled?, icon?})` | classic only: a text box's band across the screen by the game's box record (func_800CD158 -> pc_info_box_emit, the name window's) on a copy of box `box`: from the top or the bottom, `edge` rows grown (a fraction of a row moves the feather's edge by it), its lines, its icon when settled |
+| `d.band(box, {top, edge, lines, settled?, icon?})` | classic only: a text box's band across the screen by the game's box record (vs_menu_drawInformationBoxBackdrop -> pc_info_box_emit, the name window's) on a copy of box `box`: from the top or the bottom, `edge` rows grown (a fraction of a row moves the feather's edge by it), its lines, its icon when settled |
 | `d.char(code, x, y, font, style, brightness)` | classic only (box_text's): one glyph of the text boxes' font by the game's printer (vs_battle_printVariableWidthFontChar) in the element's box, its font table, colour style and brightness set for it; ui_text sets it as the game's (the dialogue and menu styles, `ui_text_layout`, `ui_text_bubble_align`: the settings stay the source) |
-| `d.plate(x, y, w, h, left, right, shadow_x, shadow_y, shadow_w, shadow_h)` | classic only (target_row's): a target row's plate as func_800C1DC4 builds it, one packet: a black tile (the shadow), then a dithered gradient across `x, y, w x h` from the colour word `left` to `right` (`0xBBGGRR`, `0x80` full) |
-| `d.leader(x0, y0, x1, y1, count, left)` | classic only (target_line's): a leader line by the game's own routine (func_800C16FC; `left` true: func_800C1A40) as func_800C1DC4 calls it: from `x0, y0` to `x1, y1`, `count` its sweep; in the kind's slot |
+| `d.plate(x, y, w, h, left, right, shadow_x, shadow_y, shadow_w, shadow_h)` | classic only (target_row's): a target row's plate as vs_battle_drawSphereTargetLabel builds it, one packet: a black tile (the shadow), then a dithered gradient across `x, y, w x h` from the colour word `left` to `right` (`0xBBGGRR`, `0x80` full) |
+| `d.leader(x0, y0, x1, y1, count, left)` | classic only (target_line's): a leader line by the game's own routine (vs_battle_drawRightTargetLabelLink; `left` true: vs_battle_drawLeftTargetLabelLink) as vs_battle_drawSphereTargetLabel calls it: from `x0, y0` to `x1, y1`, `count` its sweep; in the kind's slot |
 | `d.image(image, drawer, clut)` | classic only (image's): a portrait or still by the game's own drawer (vs_render_gimLayerDrawRoutines[drawer], as vs_render_drawGimLayer calls it), in the kind's slot; the drawer's own widescreen placement (a full-screen still fills 16:9) applies as to the game's |
 | `d.window(x, y, w, h[, brightness])` | classic only: the game's text box window (its stone body, frame and shadow); brightness 1 a selected box, 0.5 the others |
 | `d.cursor(x, y[, step])` | classic only: the menus' pointing hand, its brightness animation at `step` (0..15; default: the game's) |
@@ -593,12 +593,12 @@ game's raw printer), and what it may change is a table:
   share this kind but have separate stable keys. `pc_weapon_slots_label` is invoked
   exactly once in its original order; its weapon-mode names/markers and button-prompt
   side effects remain C, outside these ranges. No `rood.dev.show("ability_icons")`;
-- `look.buff`: WEAPON HUMAN +1 (2842C.c func_8009695C) as `d.quad`s of the field UI page: the
+- `look.buff`: WEAPON HUMAN +1 (2842C.c vs_battle_drawEquipmentStatChange) as `d.quad`s of the field UI page: the
   equipment's and the class or affinity's words (`slots`, `stats`: by word, the game's
   `D_80069144` / `D_8006917C` texels), the colour words of a gain and a loss, the gaps, the sign's
   and the small digits' cells, its layer (+8) and left-edge `place`. Its fields are `slot`, `stat`,
   `sign`, `value` and the read-only `rise` (the record's unk12: 10 for each buff shown after it);
-- `look.damage`: a number over an actor (func_80094B0C): the large digits' cells, the colour
+- `look.damage`: a number over an actor (vs_battle_drawActorValueLabel): the large digits' cells, the colour
   words by pool (`hp`, `mp`: a loss, a gain), the bounce by frame (the game's table; each digit to
   the left half the one before), and a stat's change (vs_battle_drawValueLabelCaption): its icon (the combat labels'
   texels by stat), its sign, the drift by half the age. Fields `value`, `sign`, `pool`, `stat`,
@@ -644,7 +644,7 @@ game's raw printer), and what it may change is a table:
 - `look.stat_page`: the class / affinity / type table: `rows` (per page the stats' offsets of its values, the
   compared and the equipped ones, its rows' extent), the columns (`name_x`, `value_x`, `diff_x`, `gauge_x`),
   the colours (`white`, `grey`, `up`, `down`), the gauge's `positive` / `negative` lines, `frame`,
-  `frame_light`, `shade`, `shade_dark`, the shaded `line` and the draw `modes` (`d.packet`), the `window`,
+  `frame_light`, `shade`, `shade_dark`, the shaded `line` and the draw `modes` (`d.draw_run`), the `window`,
   `button`, the `header` (its parts and which page each names, in `styles` + `font_style`: `d.font_text`). Its
   calls are recorded in the game's order and made last to first;
 - `look.ok_mark`: the OK mark (`word`, `grey` times the game's level, `layer`); `look.buttons`: the buttons'
@@ -666,21 +666,21 @@ game's raw printer), and what it may change is a table:
   and `far` at the bar's fade, the line `code` and the draw `modes` around each; `words`, `name`, `table`: places and
   steps in the text boxes' font, `style`, the name's `blank` skipped; `arrows`: the digits' and letters' places,
   `lit` / `dim`, the sprites' places, texels and CLUTs `clut_lit` / `clut_dim`; `window`: the name window's words;
-  `background`: its draw mode, colour words and `corners`), by `d.sprite`, `d.packet`, `d.font_text` (the record's
+  `background`: its draw mode, colour words and `corners`), by `d.sprite`, `d.draw_run`, `d.font_text` (the record's
   codes, a fixed step), `d.text_raw`; recorded in the game's order and made last to first. `look.rename_box`: the
-  highlight box (`mode`, `code`, `colour`), by `d.packet`;
+  highlight box (`mode`, `colour`), by `d.draw_run`;
 - `look.file_menu`: MENU7's file menu (`font`: its printer's page, CLUT row, cell, colour and draw mode, `widths` its
   advances as runs, the blank, the blinking arrow, the line step; `info`, `digits`, `hp_digits`: the save info's
   sprites and figures; `panel`: the gradient's colours by its blend steps; `gauge`; `picture`: the location
   pictures and the CLUT row they swap; `clear_badge`; `frame`: the band, its rows, the caution, the message tile, the
-  hand and its saturation steps, the fade; `progress`), by `d.packet`, `d.image_store` / `d.image_load` /
+  hand and its saturation steps, the fade; `progress`), by `d.draw_run`, `d.image_store` / `d.image_load` /
   `d.image_restore` and `d.text_glyph`; made in the game's order (an immediate draw: no table to reverse);
 - `look.menuf`: MENUF's screens' leaves (`layer` the sprites' slot; `semi`, `subtract` the pages' blending bits;
   `fade`: its steps, their grey unit, the grey after; `pop`: the flash greys by step, the settling steps toward
   `toward`, the dim CLUT below `dim`; `wipe`: the strips' width, the lit `edge`; `wheel`: the lines faded outside
   `top` .. `bottom` by `step` a line, drawn twice there (added, subtracted) by `faded_clut`, else by `clut`;
   `prompt`: its slide (`dx`, `steps` of `step`), its words' place and `colour`, the bobbing button (`look.buttons`'
-  sprite); `place`: the pictures and the prompt moved from the game's places), by `d.packet` (four-point textured
+  sprite); `place`: the pictures and the prompt moved from the game's places), by `d.draw_run` (four-point textured
   polygons, flat and shaded, the draw areas' two words) and `d.text_raw`, made last to first; `menuf_load` by
   `d.image_load` with the record's handles, in the game's order;
 - `look.menu_row`, `look.menu_cursor`, `look.menu_command` (and `menu_tabs`, `menu_background`):
@@ -786,7 +786,7 @@ sides), then one emoting actor moved through a grid of places beyond the view (i
 written each frame) for the off-screen arrow, all eight directions; state parity there for three
 kinds. The proof masks what a classic draw's later allocation moves: the primitive buffers, the
 ordering tables (the text boxes' private one, vs_menu_textBoxOrderingTables, too) and the packet pointer and its
-copies (D_800F1CC0, D_800F1BB8). The talk bubble's frame plays there too: the duke's
+copies (vs_field_roomPrimitiveRangeStart, vs_field_roomPrimitiveRangeEnd). The talk bubble's frame plays there too: the duke's
 bubble zooming in, every shape of the frames' table at each flip and tail (written into the
 open box), the next two lines' bubbles closing and opening; with `ui_bubbles vector` on, the
 vector bubbles verify rood.classic's frames as the game's. The name window's band: two whole
@@ -859,49 +859,30 @@ silence), `"keep"` (the sound driver's ticks and the SPU go on in real time,
 nothing else of the game: the music and the sound loops play on, sounds
 already playing finish, no new one starts since the game's logic is held)
 or `"duck"` (kept, at `duck` 0..1 of the master volume, default 0.35). With
-several holders the quietest wins. Kept, the sound's RAM moves on while the
-rest of the game stays M's: each render first marks the moment again (so
-its rewind keeps the sound where it got to), the vsync and every other part
-of the digest stay, and on resume the game goes on with the music where it
-is (RPC `photo` `audio`, `audio_vsyncs`). The window, the overlay, Lua's frames
+several holders the quietest wins. When audio is kept, the sound state
+advances in real time and resumes from where it got to. Game logic and its
+vsync stay at the held boundary (RPC `photo` `audio`, `audio_vsyncs`). The window, the overlay, Lua's frames
 (`frame` events, `{clock = "real"}` timers), the post stack (the focus and
 auto exposure follow real time while held) and the RPC go on. Refused, with
 the reason, while it is not safe: loading (no room: a door, a movie), a room
 transition, memory card I/O (a card file open, the save screen). The title
 and the attract demo may be held.
 
-What changes the picture while held (the camera, the hidden HUD and 2D) is
-drawn by a **render**: the game runs again, with nothing to see or hear (no
-presents, no audio, no Lua ticks, deterministic scanline timing so every
-render of M is the same, memory card writes refused, RPC requests waiting).
-A hold asked while the game runs is led: the game goes on live for
-`render_frames` game frames (4; RPC `photo {render_frames}`) from the vsync it
-was asked at (L; marked in `state_rewind.c`'s slot 2, the lead), the pad and the sticks it
-reads logged per vsync (boot_window.c, analog_move.c: the history), and then
-M is held (marked in the photo slot, 1; the RPC's `snapshot mark` slot is its
-own): about 67 ms after the ask. A render rewinds to L, replays those frames
-with the logged inputs until it reaches M, so its last picture is M's
-exactly, drawn by the photo camera; then M's mark is put back while the
-picture stays. So the game's state, its digest (RPC `snapshot hash`), its
-vsync and every `rood.game` query stay M's the whole time, and the first
-render shows what was on the screen when the hold began (a first render
-used to be the moment four frames on, so everything that moved shifted
-once). Normal play pays nothing: a mark is taken when a hold is
-asked, and the history is logged only during the lead. A hold the game cannot
-lead (asked while the RPC holds the game at a vsync, or the mark fails) is
-held at once and rendered as before: from M for `render_frames` frames, then
-back to it (RPC `photo` `history` says which). A render costs the CPU time of
-those frames, unpaced: about 5 ms (8 vsyncs). Renders
-need the hardware renderer and save states (x86); without them the camera
-and the hidden layers do not show while held (RPC `photo` says why).
-Resuming continues from M exactly. Each camera session also checkpoints its
-**original renderer presentation**: full-resolution live/replay colour,
-G-buffer and depth targets, the displayed rectangle and interpolation state,
-and deep copies of the native lists, palettes and referenced meshes. Camera
-finish (even if another owner keeps the game paused) and release of that
-session restore these, not a new render of M. The baseline is the picture
-at camera begin, including any earlier non-camera photo renders; it can be
-M-1 or an interpolated frame. The host poll allocates the checkpoint
+The hardware renderer draws camera moves and visibility changes from the
+held scene. It keeps the displayed frame’s room, models, material inputs,
+effect data, and ordering. Camera steps take zero game vsyncs and read zero
+game assets. Resuming continues from the held boundary. The renderer
+checkpoint includes the original colour, G-buffer and depth targets, the
+displayed rectangle and interpolation state. Camera finish restores the held
+view. Visibility choices from any active holder still apply.
+
+An RPC rewind restores game state and the displayed pixels. The renderer
+needs a fresh game frame to build the scene data before the regular photo
+camera can begin. Studio’s in-game stage and cleanup still use temporary
+game frames and a rewind. The cutscene camera and capture keep their
+existing held-stage path and seek workflow.
+
+The host poll allocates the checkpoint
 before the first borrowed render, outside budgeted Lua callbacks. Allocation
 failure releases the camera, emits `photo.released`, and reports `photo.error`
 without rendering a borrowed view. A renderer reconfiguration that
@@ -1034,8 +1015,8 @@ RPC `photo` (`pc/tools/rood_rpc.py`: `Game.call("photo")`): `phase`
 (`running`, `asked`, `held`, `rendering`), `owners`, `held_vsync`,
 `renders`, `last_render_ms`, `last_render_vsyncs`, `mark`, `error`,
 `camera` (owner and pose), `hidden`, `format`, `input`, `captures`; params
-`render_frames`, `game2d_slots`, `hud_words`, `hud_timer`, `actors_held`
-tune it. An engine reload
+`game2d_slots`, `hud_words`, `hud_timer`, and `actors_held` tune its
+visibility. `render_frames` applies to the Studio and cutscene stage path. An engine reload
 (`build_boot.py --engine-library`) is refused while a render runs
 (`retry`); otherwise every hold is given back first (the state is M's) and
 the plugins, started again by the next library, ask again.

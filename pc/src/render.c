@@ -620,6 +620,7 @@ typedef struct {
     render_mesh mesh;
     int bias, subdivision_level;
     int actor_bucket_shift;
+    int actor_slot, actor_attachment;
     int actor_matrix_first;
     int actor_pose_first, actor_pose_inherited;
     int actor_vertex_first, actor_vertex_count;
@@ -684,15 +685,42 @@ typedef struct {
     render_uv_effect uv_effects[RENDER_MAX_UV_EFFECTS]; /* animated materials (render_list_uv_effects) */
     int uv_effect_count;
 } draw_list;
-static draw_list lists[LIST_RING];
+/* Candidate-only actor lists rotate with the rendered frame. Their IDs
+ * are renderer-local and never occupy a native marker. */
+#define PHOTO_ACTOR_FRAMES 4
+#define PHOTO_ACTOR_LIST (UINT32_C(1) << 24)
+#define PHOTO_LIST_COUNT (LIST_RING + PHOTO_ACTOR_FRAMES)
+static draw_list lists[PHOTO_LIST_COUNT];
+
+static unsigned list_slot(uint32_t id)
+{
+    if (id >= PHOTO_ACTOR_LIST && id < PHOTO_ACTOR_LIST + PHOTO_ACTOR_FRAMES)
+        return LIST_RING + id - PHOTO_ACTOR_LIST;
+    return id % LIST_RING;
+}
+static draw_list* photo_lists;
+static draw_list photo_moved_room, photo_moved_shadows;
+static draw_list* photo_moved_actors[PHOTO_LIST_COUNT];
+static int photo_scene_active;
 static GLuint program;
 static int program_failed;
 
 static draw_list* find_list(uint32_t id)
 {
-    draw_list* list = &lists[id % LIST_RING];
+    draw_list* list = &lists[list_slot(id)];
+    if (photo_scene_active) {
+        if (id == photo_moved_room.id)
+            list = &photo_moved_room;
+        else if (id == photo_moved_shadows.id)
+            list = &photo_moved_shadows;
+        else if (photo_moved_actors[list_slot(id)])
+            list = photo_moved_actors[list_slot(id)];
+        else
+            list = &photo_lists[list_slot(id)];
+    }
     return id && list->id == id ? list : NULL;
 }
+static void list_add_instance(draw_list*, const render_instance*, int);
 #include "render_photo.inc"
 static int ensure_program(void);
 int render_list_camera(uint32_t id, render_camera* out)
@@ -703,15 +731,8 @@ int render_list_camera(uint32_t id, render_camera* out)
     *out = list->camera;
     return 1;
 }
-uint32_t render_list_begin(const render_camera* camera, const render_rules* rules)
+static void begin_list(draw_list* list, uint32_t id, const render_camera* camera, const render_rules* rules)
 {
-    if (!pc_hw_active || !ensure_program())
-        return 0;
-    uint32_t id = pc_render_next_id;
-    pc_render_next_id = (pc_render_next_id + 1) & 0xffffff;
-    if (!pc_render_next_id)
-        pc_render_next_id = 1;
-    draw_list* list = &lists[id % LIST_RING];
     list->id = id;
     list->serial = frame_serial;
     list->camera = *camera;
@@ -727,6 +748,30 @@ uint32_t render_list_begin(const render_camera* camera, const render_rules* rule
     list->order_used = 0;
     list->translucent_used = 0;
     list->uv_effect_count = 0;
+}
+
+uint32_t render_list_begin(const render_camera* camera, const render_rules* rules)
+{
+    if (!pc_hw_active || !ensure_program())
+        return 0;
+    uint32_t id = pc_render_next_id;
+    pc_render_next_id = (pc_render_next_id + 1) & 0xffffff;
+    if (!pc_render_next_id)
+        pc_render_next_id = 1;
+    begin_list(&lists[list_slot(id)], id, camera, rules);
+    return id;
+}
+
+uint32_t render_list_rejected_actors(const render_camera* camera)
+{
+    if (!pc_hw_active || !ensure_program())
+        return 0;
+    uint32_t id = PHOTO_ACTOR_LIST + frame_serial % PHOTO_ACTOR_FRAMES;
+    draw_list* list = &lists[list_slot(id)];
+    if (list->id != id || list->serial != frame_serial) {
+        const render_rules rules = { .objects = 1, .far_bucket = 1 << 20, .lod_bucket = INT32_MAX };
+        begin_list(list, id, camera, &rules);
+    }
     return id;
 }
 int pc_interp_uv = 1;
@@ -1112,11 +1157,8 @@ void render_blend_palette(const render_transform* was, const render_transform* n
     find_parents(now, was, bones, parent);
     blend_skeleton(was, now, parent, bones, t, NULL, out);
 }
-void render_list_add(uint32_t id, const render_instance* instance)
+static void list_add_instance(draw_list* list, const render_instance* instance, int note_emissive)
 {
-    draw_list* list = find_list(id);
-    if (!list)
-        return;
     if (list->count == list->capacity) {
         int capacity = list->capacity ? list->capacity * 2 : 64;
         list_instance* grown = realloc(list->instances, (size_t)capacity * sizeof *grown);
@@ -1143,7 +1185,7 @@ void render_list_add(uint32_t id, const render_instance* instance)
     }
     /* Emissive texels: the textures this instance draws (not effects:
      * transient meshes rebuilt every frame). */
-    if (!list->rules.effects) {
+    if (!list->rules.effects && note_emissive) {
         mesh_slot* slot = lookup(instance->mesh);
         if (slot && slot->cpu)
             pc_hwc_emissive_note(instance->mesh, slot->cpu, slot->polygons, instance->override, instance->tpage,
@@ -1153,6 +1195,8 @@ void render_list_add(uint32_t id, const render_instance* instance)
     in->mesh = instance->mesh;
     in->bias = instance->bias;
     in->actor_bucket_shift = 0;
+    in->actor_slot = -1;
+    in->actor_attachment = 0;
     in->actor_matrix_first = -1;
     in->actor_pose_first = -1;
     in->actor_pose_inherited = 0;
@@ -1183,6 +1227,13 @@ void render_list_add(uint32_t id, const render_instance* instance)
     } else
         memset(in->parent, SKELETON_ROOT, sizeof in->parent); /* each entry on its own (particles) */
 }
+void render_list_add(uint32_t id, const render_instance* instance)
+{
+    draw_list* list = find_list(id);
+    if (list)
+        list_add_instance(list, instance, id < PHOTO_ACTOR_LIST && !photo_scene_active);
+}
+
 void render_list_order(uint32_t id, const uint32_t* order, int count)
 {
     draw_list* list = find_list(id);
@@ -1627,7 +1678,7 @@ static unsigned effective_clut(const list_instance* in, const render_polygon* po
     return in->override & RENDER_OVERRIDE_TEXTURE ? (in->clut + poly->clut) & 0xffffu : poly->clut;
 }
 /* The inverse of the list's camera rotation (0: it has none). */
-static int camera_inverse(const render_camera* cam, double inv[3][3])
+int render_camera_inverse(const render_camera* cam, double inv[3][3])
 {
     double r[3][3];
     for (int a = 0; a < 3; a++)
@@ -1683,7 +1734,7 @@ static int sprite_corners(const draw_list* list, const render_polygon* poly, con
     float c[3], view_z;
     posed_point(x, poly->position[0], c);
     view_z = floorf(cam->rotation[2][0] * c[0] + cam->rotation[2][1] * c[1] + cam->rotation[2][2] * c[2] + cam->translation[2]);
-    if (view_z < 1.0f || !camera_inverse(cam, inv))
+    if (view_z < 1.0f || !render_camera_inverse(cam, inv))
         return 0;
     float k = poly->offset_depth ? (float)poly->offset_depth / view_z : 1.0f;
     for (int v = 0; v < 4; v++)
@@ -1697,7 +1748,7 @@ static int ribbon_corners(const draw_list* list, const render_polygon* poly, con
 {
     const render_camera* cam = &list->camera;
     double inv[3][3];
-    if (!camera_inverse(cam, inv))
+    if (!render_camera_inverse(cam, inv))
         return 0;
     for (int v = 0; v < 4; v++) {
         float c[3];
@@ -1998,6 +2049,8 @@ void render_count_object_mesh_built(void) { counting.object_meshes_built++; }
 void render_stats_get(render_stats* stats)
 {
     *stats = finished;
+    if (photo_presented_instances >= 0)
+        stats->instances = photo_presented_instances;
     stats->meshes = live_meshes;
     stats->mesh_polygons = live_polygons;
     stats->mesh_updates = mesh_updates;

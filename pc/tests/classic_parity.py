@@ -59,7 +59,7 @@ STATS = ["HUMAN", "BEAST", "UNDEAD", "PHANTOM", "DRAGON", "EVIL", "PHYSICS", "AI
 VALUES = [1, 9, 10, 99, 100, 999]  # one to three figures (the spawners cap at 999)
 # The ages each kind's whole life must have shown: its slide in and out (vs_battle_drawAbilityTimingResult: 64, 16, 4, 1 pixels
 # at ages 0..3 and 45..42; vs_battle_drawChainCount: the first chain's 0..3, every count's 90..87); a number's bounce
-# (func_80094B0C: frames 0..15, then held at 15) and a stat's drift (half its age, to 30).
+# (vs_battle_drawActorValueLabel: frames 0..15, then held at 15) and a stat's drift (half its age, to 30).
 SLIDES = {"status": {0, 1, 2, 3, 42, 43, 44, 45}, "chain": {0, 1, 2, 3, 87, 88, 89, 90},
           "damage": set(range(17)) | {30}}
 # The gauges' states (Ashley's HUD record written: hp, max_hp, mp, max_mp, risk): digits of one to four
@@ -200,17 +200,17 @@ def status_icons_fixture(g, statuses=0x1FFE0, phase=0, current=0, previous=255, 
     """Guest status bits, not a new spawner: the game still decides carousel transitions."""
     import struct
     g.store_data(ASHLEY + ".statuses", struct.pack("<I", statuses) + b"\xff" * 8)  # (the status word and its eight timers)
-    g.store_data("D_800EB9D0", bytes([previous, current, next_icon, phase]))
+    g.store_data("vs_battle_statusIconCarousel", bytes([previous, current, next_icon, phase]))
 
 
 def tour_status_icons(g, check, counters):
     """Every icon on/off and clipped, both CLUTs, stat glyphs, counts, carousel phases and speeds."""
     import struct
     saved = [(ASHLEY + ".statuses", g.data(ASHLEY + ".statuses", 12))]
-    for name, size in (("D_800EB9D0", 4), ("D_800EB9AE", 1), ("vs_battle_hudHidden", 1),
+    for name, size in (("vs_battle_statusIconCarousel", 4), ("vs_battle_hudStatusIconsHidden", 1), ("vs_battle_hudHidden", 1),
                        ("vs_battle_hudSlideOffset", 4), ("vs_gametime_tickspeed", 4)):
         saved.append((name, g.data(name, size)))
-    mapped = struct.unpack("<8H", g.data("D_800EBC68", 16))
+    mapped = struct.unpack("<8H", g.data("vs_battle_upperStatusIconFlags", 16))
     covered = []
 
     def compared(label, **fields):
@@ -255,7 +255,7 @@ def tour_status_icons(g, check, counters):
             compared(f"slot removal/rotation {previous}/{current}/{next_icon}")
         status_icons_fixture(g)
         for hidden in (1, 0):
-            g.store("D_800EB9AE", hidden)
+            g.store("vs_battle_hudStatusIconsHidden", hidden)
             if hidden:
                 before = counters("status_icons")["frames"]
                 g.run(8)
@@ -370,14 +370,14 @@ LABELS = 29  # the combat labels with pieces (vs_battle_statusLabelLayouts: 29..
 
 
 def spawn_word(g, kind=2, flags=0, index=0, age=0):
-    """A word over Ashley as the game's spawners make one (func_8009406C: kind 2, a combat label, flags bit 0 a
-    lowered stat's; func_80093B68 with type 2: kind 1, MISS), appended to the label pool; returns its record's path.
-    (D_800F227A 0: Ashley's words shown, as when no action has hidden them.)"""
+    """A word over Ashley as the game's spawners make one (vs_battle_queueActorStatusLabel: kind 2, a combat label, flags bit 0 a
+    lowered stat's; vs_battle_queueActorValueLabel with type 2: kind 1, MISS), appended to the label pool; returns its record's path.
+    (vs_battle_ashleyStatusLabelsSuppressed 0: Ashley's words shown, as when no action has hidden them.)"""
     import struct
     pool, count = label_pool(g)
     if count >= 30:
         return None
-    g.store("D_800F227A", 0)
+    g.store("vs_battle_ashleyStatusLabelsSuppressed", 0)
     spread = 0x1000 if kind == 1 else 0  # (kind 1: the number's spread not yet placed)
     at = f"{pool}[{count}]"
     g.store_data(at, struct.pack("<hhhhBBBBHBBhh4s", 0, 0, 0, 0, kind, 0, 0xFB if kind == 2 else 255, age, index, flags,
@@ -711,7 +711,7 @@ KEEP = {"actor_word": keep_word, "emote": lambda g: keep_emotes(g), "text_band":
         "target_row": keep_row, "target_line": keep_line}  # kinds without a show
 
 EMOTES = [1, 2, 3, 4, 5, 6, 7, 0x10]  # the dots, the shout's '!', the heart, the surprise, '?' alone; 0x10 a balloon
-# with no case of its own (func_80095C18's switch has none: the balloon alone)
+# with no case of its own (vs_battle_drawActorMarker's switch has none: the balloon alone)
 OFFSETS = [(dx, dy, dz) for dx in (-6000, 0, 6000) for dy in (-4000, 0, 4000) for dz in (-6000, 0, 6000)]
 
 
@@ -1104,7 +1104,7 @@ def area_target(g):
 
 
 def run_marker(out, card, env, check, waivers):
-    """The area target's marker (func_800C28AC), its own game from the save room: Explosion's target, the marker
+    """The area target's marker (vs_battle_drawSpherePositionCursor), its own game from the save room: Explosion's target, the marker
     moved about (the d-pad: pitch and turn; the stick), every brightness step, locked (the first stage, or Square
     held) and with its brackets (Circle: the second stage); default, fallback and state parity there."""
     g = launch_at("save_room", card=card, fast=True, log=out / "game-marker.log", extra_env=env)
@@ -1873,7 +1873,7 @@ def tour_manual(g, toured, frames):
     before = frames()
     press("cross", settle=20)
     g.until(lambda: manual_state(g)[0] == 0, guard=30, what="the top level")
-    g.until(lambda: g.value("D_800F4CC0") >= 0, guard=30,
+    g.until(lambda: g.value("vs_menu_mainMenuCursorAnimation") >= 0, guard=30,
             what="the top level's rows in")
     menu_close(g)
     manual_open(g)
@@ -1890,7 +1890,7 @@ STATUS_IDLE, STATUS_EQUIPMENT, STATUS_STATS = 5, 8, 9  # vs_menu4_exec's states 
 
 
 STATUS_MOVES = (0x000A010A, 0x010A0200, 0x020A0301, 0x030A0402, 0x040A0503, 0x050A0604, 0x060D0705, 0x070D0806,
-                0x080D0807, 0x0A090B09, 0x0009000A, 0x000B0D09)  # vs_menu4_exec's D_801080FC: an element's up, down,
+                0x080D0807, 0x0A090B09, 0x0009000A, 0x000B0D09)  # vs_menu4_exec's vs_menu_statusLimbNavigation: an element's up, down,
 STATUS_DIRECTIONS = ("up", "down", "left", "right")                # left, right neighbours (13: the modifiers)
 
 
@@ -2311,7 +2311,7 @@ def tour_map(g, toured, frames):
     before = frames()
     press_until(g, "cross", lambda: map_state(g) != MAP_INPUT)
     menu_wait(g, "the top level", lambda: current_menu(g) & 0x3F == 0, limit=1200)
-    g.until(lambda: g.value("D_800F4CC0") >= 0, guard=30,
+    g.until(lambda: g.value("vs_menu_mainMenuCursorAnimation") >= 0, guard=30,
             what="the top level's rows in")
     menu_close(g)
     map_list(g)
@@ -2398,7 +2398,7 @@ def tour_data(g, toured, frames):
         toured(f"Data: {name}: the cards, card 1's files, out", before)
     before = frames()
     press_until(g, "cross", lambda: current_menu(g) & 0x3F == 0)
-    g.until(lambda: g.value("D_800F4CC0") >= 0, guard=30,
+    g.until(lambda: g.value("vs_menu_mainMenuCursorAnimation") >= 0, guard=30,
             what="the top level's rows in")
     menu_close(g)
     data_open(g)
@@ -2954,7 +2954,7 @@ def loot_input(g, limit=600):
     """MENUB's list takes input (ui_loot_smoke's o_input: _processLootMenu's row + 1, the rows in place)."""
     calm = 0
     for _ in range(limit):
-        ok = (1 <= g.value("D_8010A6B7") <= 8 and g.value("_lootLeftEdge") == 0
+        ok = (1 <= g.value("vs_menu_lootPreviewRow") <= 8 and g.value("_lootLeftEdge") == 0
               and g.value("_controlsEnabled") == 1)
         calm = calm + 1 if ok else 0
         if calm >= 3:
@@ -2979,7 +2979,7 @@ def loot_pick(g, want):
 
 def loot_closed(g):
     menu_wait(g, "the loot menu closed", lambda: current_menu(g) == 0x3F
-              and g.value("D_800F196C") == 1, limit=1200)
+              and g.value("vs_battle_execMode") == 1, limit=1200)
     g.run(60)
 
 
@@ -3181,9 +3181,9 @@ def storage_state(g):
 
 
 def storage_top(g, limit=2400):
-    """MENUD's top menu taking input (ui_container_smoke's a_ready: its state 3, D_80109A70 3)."""
+    """MENUD's top menu taking input (ui_container_smoke's a_ready: its state 3, vs_menu_containerTransferDirectionStep 3)."""
     menu_wait(g, "Storage's top menu", lambda: current_menu(g) & 0x3F == STORAGE_MENU
-              and storage_state(g) == STORAGE_TOP and ovl(g, "menud", "D_80109A70", 1) == 3, limit=limit)
+              and storage_state(g) == STORAGE_TOP and ovl(g, "menud", "vs_menu_containerTransferDirectionStep", 1) == 3, limit=limit)
     items_ready(g)
     g.run(20)
 
@@ -3450,7 +3450,7 @@ def tour_storage(g, toured, frames):
 
     def back():
         for _ in range(6):
-            if storage_state(g) == STORAGE_TOP and ovl(g, "menud", "D_80109A70", 1) == 3:
+            if storage_state(g) == STORAGE_TOP and ovl(g, "menud", "vs_menu_containerTransferDirectionStep", 1) == 3:
                 break
             press("cross", settle=10)
         storage_top(g)
@@ -4627,11 +4627,11 @@ POPUPS = ("buff", "damage", "actor_word", "timer", "text_band")
 def packet_masks():
     """More of what the proof leaves out as packets, beside the primitive buffers and the ordering table: the
     text boxes' private ordering tables (vs_menu_textBoxOrderingTables: three of 34 links, spliced into the frame's) and the room
-    drawing's copies of the packet pointer (D_800F1CC0, D_800F1BB8, 146C.c). A classic draw allocates its
+    drawing's copies of the packet pointer (vs_field_roomPrimitiveRangeStart, vs_field_roomPrimitiveRangeEnd, 146C.c). A classic draw allocates its
     packets after the game's no-ops, so later packets, and the links to them, sit further on. The ranges are
     named: the game resolves them (the digest's masks, dev_rpc.c), so the layouts may move."""
     return [{"path": "vs_menu_textBoxOrderingTables", "size": 3 * 34 * 4},
-            {"path": "D_800F1CC0", "size": POINTER}, {"path": "D_800F1BB8", "size": POINTER},
+            {"path": "vs_field_roomPrimitiveRangeStart", "size": POINTER}, {"path": "vs_field_roomPrimitiveRangeEnd", "size": POINTER},
             {"path": "pc_item_frame"}]  # (the frame's draw items: draw_items.c, saved state)
 
 

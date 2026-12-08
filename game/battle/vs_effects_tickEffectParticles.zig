@@ -5,7 +5,7 @@ const psx = common.psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
-/// The parent func_800D2ADC reads (the plugins hand it their own records in this layout): the node's position and
+/// The parent vs_effects_emitParticleEvent reads (the plugins hand it their own records in this layout): the node's position and
 /// its flag bits, so the node's layout is not the callee's.
 fn parentOf(n: *v.func_800D2904_t) v.func_800FB4C0_t {
     var parent = std.mem.zeroes(v.func_800FB4C0_t);
@@ -34,13 +34,13 @@ pub fn vs_effects_tickEffectParticles(arg0: ?*v.vs_effects_EffectInstance) callc
         n.unk74.fields.age +%= 1;
         if (n.tickEvent != 0) {
             var parent = parentOf(n);
-            c.func_800D2ADC(@ptrCast(a), @as(c_int, n.tickEvent) -% 1, 0, 0, @ptrCast(&parent));
+            c.vs_effects_emitParticleEvent(@ptrCast(a), @as(c_int, n.tickEvent) -% 1, 0, 0, @ptrCast(&parent));
         }
         if (n.lifetime == -1) {
             if (n.sprite.unk6 == 0) {
                 if (n.endEvent != 0) {
                     var parent = parentOf(n);
-                    c.func_800D2ADC(@ptrCast(a), @as(c_int, n.endEvent) -% 1, 0, 0, @ptrCast(&parent));
+                    c.vs_effects_emitParticleEvent(@ptrCast(a), @as(c_int, n.endEvent) -% 1, 0, 0, @ptrCast(&parent));
                 }
                 c.vs_effects_releaseEffectParticle(@ptrCast(n), @ptrCast(a));
             }
@@ -49,7 +49,7 @@ pub fn vs_effects_tickEffectParticles(arg0: ?*v.vs_effects_EffectInstance) callc
             if (n.lifetime == 0) {
                 if (n.endEvent != 0) {
                     var parent = parentOf(n);
-                    c.func_800D2ADC(@ptrCast(a), @as(c_int, n.endEvent) -% 1, 0, 0, @ptrCast(&parent));
+                    c.vs_effects_emitParticleEvent(@ptrCast(a), @as(c_int, n.endEvent) -% 1, 0, 0, @ptrCast(&parent));
                 }
                 c.vs_effects_releaseEffectParticle(@ptrCast(n), @ptrCast(a));
             }

@@ -54,7 +54,7 @@ pub fn vs_field_applyActorWallRepulsion(actor: ?*v.D_800F4538_t, motion: ?*v.SVE
         }
         m.vx = psx.conv(i16, @as(c_int, m.vx) +% x);
         m.vz = psx.conv(i16, @as(c_int, m.vz) +% z);
-        a.unk6EE = 0;
-        a.unk6EF = 0;
+        a.platformOffsetX = 0;
+        a.platformOffsetZ = 0;
     }
 }

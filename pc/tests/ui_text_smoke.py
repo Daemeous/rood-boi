@@ -61,7 +61,7 @@ ui_text font, so nothing moves between the two images. Checks:
   at 1x); 16:9 likewise; ui_text original holds nothing back and presents
   the same picture either way (frame-exact); in the save room with frame
   interpolation the HUD's held-back numbers present the same on every image;
-- emote bubbles over actors (BATTLE.PRG func_80095C18, pc/src/ui_emotes.c;
+- emote bubbles over actors (BATTLE.PRG vs_battle_drawActorMarker, pc/src/ui_emotes.c;
   every kind forced on the opening's actors: D_800F2260, vs_battle_actorMarkersHidden): with
   ui_text font and ui_bubbles vector the same recorded frame changes only
   inside the regions the 2D path drew from shapes and fonts, the balloons,
@@ -1147,9 +1147,9 @@ def run_save(work, card, shots):
 
 PTR = 8 if os.environ.get("ROOD_ARCH") == "64" else 4  # host pointers (the label pool)
 LABEL_SIZE = 24  # D_800F1BAC_t
-# Battle popups' regions as the game draws them (BATTLE.PRG): the status changes' words (func_80095258,
+# Battle popups' regions as the game draws them (BATTLE.PRG): the status changes' words (vs_battle_drawActorStatusLabel,
 # vs_battle_labelCaptionRects: x, y, w; 12 rows, battle page, CLUT (976, 220)), a stat change's word, sign and digits
-# (vs_battle_drawValueLabelCaption, func_80094B0C), the equipment class words and small digits (func_8009695C).
+# (vs_battle_drawValueLabelCaption, vs_battle_drawActorValueLabel), the equipment class words and small digits (vs_battle_drawEquipmentStatChange).
 POPUP_WORDS = [(0, 64, 24), (24, 64, 20), (44, 64, 24), (224, 64, 16), (212, 76, 32), (68, 64, 40), (108, 64, 30),
                (138, 64, 50), (188, 64, 36), (0, 76, 52), (52, 76, 30), (144, 88, 58), (120, 76, 60), (180, 76, 30),
                (104, 88, 32), (0, 88, 16), (20, 88, 20), (40, 88, 30), (72, 88, 32), (102, 76, 16), (220, 100, 18),

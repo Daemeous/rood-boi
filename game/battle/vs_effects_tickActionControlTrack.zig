@@ -16,22 +16,22 @@ pub fn vs_effects_tickActionControlTrack(arg0: ?*v.vs_effects_EffectInstance, ar
         const a2: u8 = entry.unk3;
 
         switch (@as(c_int, entry.unk0) >> 9) {
-            0 => c.func_800D6388(@ptrCast(arg0)),
-            1 => c.func_800D63D0(@ptrCast(arg0)),
+            0 => c.vs_effects_targetActionImpact(@ptrCast(arg0)),
+            1 => c.vs_effects_sourceActionImpact(@ptrCast(arg0)),
             2 => c.vs_effects_targetRoomTile(@ptrCast(arg0)),
             3 => c.vs_effects_spawnTransformWeaponTrail(@ptrCast(arg0), a1, a2),
             4 => c.vs_effects_fadeActionWeaponTrails(),
             5 => c.vs_effects_resumeTransformMotion(@ptrCast(arg0), a1),
             6 => c.vs_effects_holdTimelineFrame(@ptrCast(arg0)),
             7 => c.func_800D6554(),
-            8 => c.func_800D6574(@ptrCast(arg0)),
+            8 => c.vs_effects_timelineSourceActorToSignal(@ptrCast(arg0)),
             9 => c.vs_effects_invalidateTransformAttachments(@ptrCast(arg0), a1),
             10 => c.vs_effects_sourceWeaponBrightness(@ptrCast(arg0), a1),
             11 => c.vs_effects_sourceReactionSound(@ptrCast(arg0), a1),
-            12 => c.func_800D66CC(@ptrCast(arg0)),
+            12 => c.vs_effects_targetGimmick(@ptrCast(arg0)),
             13 => c.vs_effects_focusCameraOnEffectTransform(@ptrCast(arg0), a1, a2),
             14 => c.vs_effects_restoreActionEffectCamera(@ptrCast(arg0), a1),
-            15 => c.func_800D6860(@ptrCast(arg0)),
+            15 => c.vs_effects_defenseTimingTarget(@ptrCast(arg0)),
             else => {},
         }
 

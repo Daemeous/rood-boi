@@ -22,9 +22,9 @@ fn scanFloor(arg0: c_int, arg1: c_int) c_int {
             @as(c_int, temp_v1.unk5E) == arg1 and
             psx.getBits(temp_v1, "unk9_0") == 0 and
             @as(c_int, temp_v1.unk1A) != 0xFE and
-            @as(c_int, temp_v1.unk1E) < var_t0)
+            @as(c_int, temp_v1.positionY) < var_t0)
         {
-            var_t0 = @as(c_int, temp_v1.unk1E);
+            var_t0 = @as(c_int, temp_v1.positionY);
             v.g.vs_actors_supportingGimmickIndex().* = psx.conv(u8, i);
         }
     }
@@ -83,17 +83,17 @@ pub fn vs_actors_moveActorToPositionAtRate(arg0: c_int, arg1: ?*v.SVECTOR, arg2:
     const angle16: i16 = psx.conv(i16, angle);
     c.vs_actors_turnActorToAtRate(arg0, angle16, arg3);
     if (arg2 == -1) {
-        temp_s0.unk5C4 = temp_s0.unk5C2;
+        temp_s0.routeMoveRate = temp_s0.moveRate;
     } else {
-        temp_s0.unk5C4 = psx.conv(u16, arg2);
+        temp_s0.routeMoveRate = psx.conv(u16, arg2);
     }
     if (arg3 == -1) {
-        temp_s0.unk5C6 = temp_s0.unk5C0;
+        temp_s0.routeTurnRate = temp_s0.turnRate;
     } else {
-        temp_s0.unk5C6 = psx.conv(u16, arg3);
+        temp_s0.routeTurnRate = psx.conv(u16, arg3);
     }
-    temp_s0.unk5EC.vx = psx.conv(i16, psx.conv(u16, s.vx));
-    temp_s0.unk5EC.vz = psx.conv(i16, psx.conv(u16, s.vz));
+    temp_s0.routeTarget.vx = psx.conv(i16, psx.conv(u16, s.vx));
+    temp_s0.routeTarget.vz = psx.conv(i16, psx.conv(u16, s.vz));
 
     angle = @as(c_int, psx.conv(u16, s.vy));
     if (angle == 0x8000) {
@@ -106,12 +106,12 @@ pub fn vs_actors_moveActorToPositionAtRate(arg0: c_int, arg1: ?*v.SVECTOR, arg2:
         if (a0_2 != 0) {
             angle = a0_2;
         }
-        temp_s0.unk5EC.vy = psx.conv(i16, angle);
+        temp_s0.routeTarget.vy = psx.conv(i16, angle);
     } else {
-        temp_s0.unk5EC.vy = psx.conv(i16, angle);
+        temp_s0.routeTarget.vy = psx.conv(i16, angle);
     }
 
-    temp_s0.unk5EC.pad = psx.conv(i16, psx.conv(u16, s.pad));
+    temp_s0.routeTarget.pad = psx.conv(i16, psx.conv(u16, s.pad));
     psx.setBits(temp_s0, "unk5AC_0", 1);
-    psx.setBits(temp_s0, "unk5AC_2", 0);
+    psx.setBits(temp_s0, "routeUsesDuration", 0);
 }

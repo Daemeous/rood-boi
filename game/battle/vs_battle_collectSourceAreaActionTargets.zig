@@ -18,7 +18,7 @@ fn state() *v.vs_battle_ActionState {
 
 /// orig: vs_battle_collectSourceAreaActionTargets (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Aims the current action's range from its user (func_800A1AF8) at the targeted actor (level when it targets
-/// the user itself), previews it (func_800C0700) for the player, then lists every actor 0..15 the action may
+/// the user itself), previews it (vs_battle_setSecondarySphereVolume) for the player, then lists every actor 0..15 the action may
 /// target and the range covers (vs_battle_isPointInTargetVolume): each limb with a part for limb-targeting kinds, else the body,
 /// with its hit preview (vs_battle_previewActionAgainstLimb into vs_battle_populateActionTargetPreview). Then the list (vs_battle_setSphereTargets), unk298C 240, camera 3.
 pub fn vs_battle_collectSourceAreaActionTargets(_: c_int) callconv(.c) void {
@@ -51,7 +51,7 @@ pub fn vs_battle_collectSourceAreaActionTargets(_: c_int) callconv(.c) void {
     }
     state().areaOrigin = origin;
     if (state().isPlayerAction != 0) {
-        c.func_800C0700(&state().areaShape);
+        c.vs_battle_setSecondarySphereVolume(&state().areaShape);
     }
     var count: c_int = 0;
     var i: c_int = 0;

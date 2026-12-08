@@ -24,12 +24,12 @@ pub fn vs_actors_beginActorDeath(actorId: c_int, context: ?*anyopaque, animate: 
                 (psx.bitsAt(c_int, &actor.unk0._bits_skip, 0).* & 0x70000) == 0x30000 and
                 actor.unk0.unk34.vy > 0;
             if (!keepVy) actor.unk0.unk34.vy = -6;
-            actor.unk181A = 0;
+            actor.destinationMode = 0;
             psx.bitsAt(c_int, &actor.unk0._bits_skip, 0).* = (psx.bitsAt(c_int, &actor.unk0._bits_skip, 0).* & ~@as(c_int, 0x70000)) | 0x30000;
         }
         if (animate != 0) {
             var animationId: c_int = 0x46;
-            if (psx.getBits(actor, "unk5AC_3") != 0) animationId = 0x3A;
+            if (psx.getBits(actor, "isCarrying") != 0) animationId = 0x3A;
             // Uninitialised in the original; the callee's result decides it, so it starts null here.
             var animation: [*c]c.u_short = null;
             _ = c.vs_actors_findActorAnimationHeader(@ptrCast(actor), 0xAB, &animation);

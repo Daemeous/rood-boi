@@ -14,9 +14,9 @@ fn slotAt(idx: c_int) *v.D_800EB9B8_unk990 {
     return psx.at(&battleState().unk990, idx);
 }
 
-/// The slot at the current cursor position (`vs_battle_targetSphere->unk990[vs_battle_targetSphere->unk2D]`).
+/// The slot at the current cursor position (`vs_battle_targetSphere->unk990[vs_battle_targetSphere->selectedTarget]`).
 fn curSlot() *v.D_800EB9B8_unk990 {
-    return slotAt(@as(c_int, battleState().unk2D));
+    return slotAt(@as(c_int, battleState().selectedTarget));
 }
 
 /// `psx_get(vs_battle_targetSphere->unk40)[idx]`.
@@ -64,7 +64,7 @@ fn putStatus(slot: usize, idx: c_int) void {
 /// Closes the menu's text box and the menu itself; the menu is done.
 fn finishMenu() c_int {
     _ = c.vs_battle_dismissTextBox(7);
-    c.func_800C06E0();
+    c.vs_battle_clearPrimarySphereVolume();
     return 1;
 }
 
@@ -84,25 +84,25 @@ fn setRowItem(row: usize, mode: c_int) void {
 
 /// The cursor-movement and description state (state 19 of the menu).
 fn caseNineteen(target: [*c]u8) void {
-    curSlot().unk3 +%= 1;
-    if (curSlot().unk3 == 0x22) curSlot().unk3 = 0x12;
+    curSlot().pulsePhase +%= 1;
+    if (curSlot().pulsePhase == 0x22) curSlot().pulsePhase = 0x12;
     curSlot().unk1 = 0;
 
     if ((pressed() & 0x40) != 0) {
         c.vs_battle_playMenuLeaveSfx();
         c.vs_battle_dismissTargetSelectionRows();
-        v.g.D_800EB9AC().* = @intFromBool(battleState().unk0[0].unk1 == 2);
+        v.g.vs_battle_reuseSphereVolumes().* = @intFromBool(battleState().unk0[0].rangeKind == 2);
         v.g.vs_battle_targetSelectionStep().* = 21;
         return;
     }
-    target[0] = battleState().unk2D;
+    target[0] = battleState().selectedTarget;
     if ((pressed() & 0x20) != 0) {
         c.vs_battle_dismissTargetSelectionRows();
         v.g.vs_battle_targetSelectionStep().* = 20;
         return;
     }
 
-    const prev: c_int = battleState().unk2D;
+    const prev: c_int = battleState().selectedTarget;
     var pos: c_int = prev;
     const cb0 = byteVal(v.g.vs_battle_secondColumnEntryCount());
     const cb1 = byteVal(v.g.vs_battle_firstColumnEntryCount());
@@ -200,15 +200,15 @@ fn caseNineteen(target: [*c]u8) void {
         pos = tableC70(1, i);
     }
 
-    battleState().unk2D = psx.conv(u8, pos);
+    battleState().selectedTarget = psx.conv(u8, pos);
     curSlot().unk1 = 1;
-    if (prev != @as(c_int, battleState().unk2D)) {
-        curSlot().unk3 = 0;
+    if (prev != @as(c_int, battleState().selectedTarget)) {
+        curSlot().pulsePhase = 0;
         c.vs_battle_playMenuChangeSfx();
         c.vs_battle_updateTargetSelectionHighlight(3);
     }
 
-    const entry = entryAt(@as(c_int, battleState().unk2D));
+    const entry = entryAt(@as(c_int, battleState().selectedTarget));
     const unk9: c_int = entry.unk9;
     const type_: c_int = entry.unk8;
 
@@ -239,7 +239,7 @@ fn caseNineteen(target: [*c]u8) void {
     } else if (value == 0x3F) {
         value = 4;
     } else {
-        psx.put(&v.g.stringContext().strings[1], v.g.D_800EA9B6());
+        psx.put(&v.g.stringContext().strings[1], v.g.vs_battle_targetStatusLineTemplate());
         psx.put(&v.g.stringContext().strings[6], c._getStatusString(entry.unk10));
         value = 0;
     }
@@ -266,11 +266,11 @@ pub fn vs_battle_updateTargetSelectionMenu(target: [*c]u8) callconv(.c) c_int {
         return 0;
     }
     if (v.g.vs_battle_targetSelectionStep().* == 0) {
-        battleState().unk34 = 0x808080;
+        battleState().highlightTint = 0x808080;
         c.vs_battle_initInformationTextBox(0);
         c.vs_battle_updateTargetSelectionHighlight(2);
         c.vs_battle_buildTargetSelectionColumns();
-        if (battleState().unk2C == 0) {
+        if (battleState().targetCount == 0) {
             v.g.vs_battle_targetSelectionStep().* = 16;
         }
     }
@@ -301,11 +301,11 @@ pub fn vs_battle_updateTargetSelectionMenu(target: [*c]u8) callconv(.c) c_int {
                 }
             },
             17 => {
-                v.g.D_800EB9AC().* = @intFromBool(battleState().unk0[0].unk1 == 2);
+                v.g.vs_battle_reuseSphereVolumes().* = @intFromBool(battleState().unk0[0].rangeKind == 2);
                 v.g.vs_battle_targetSelectionStep().* = 21;
             },
             18 => {
-                if (c.func_800C1D84() != 0) {
+                if (c.vs_battle_areTargetLabelsSettled() != 0) {
                     v.g.vs_battle_targetSelectionStep().* +%= 1;
                 }
             },
@@ -313,7 +313,7 @@ pub fn vs_battle_updateTargetSelectionMenu(target: [*c]u8) callconv(.c) c_int {
                 caseNineteen(target);
             },
             20 => {
-                target[0] = battleState().unk2D;
+                target[0] = battleState().selectedTarget;
                 return finishMenu();
             },
             21 => {

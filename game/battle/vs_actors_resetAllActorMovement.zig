@@ -12,8 +12,8 @@ pub fn vs_actors_resetAllActorMovement() callconv(.c) void {
     while (i < 17) : (i +%= 1) {
         const actor = actors[@intCast(i)] orelse continue;
 
-        if (psx.getBits(actor, "unk5AC_3") != 0) {
-            psx.setBits(actor, "unk5AC_3", 0);
+        if (psx.getBits(actor, "isCarrying") != 0) {
+            psx.setBits(actor, "isCarrying", 0);
         }
 
         actor.unk0.unk11 = 0;
@@ -26,7 +26,7 @@ pub fn vs_actors_resetAllActorMovement() callconv(.c) void {
         psx.setBits(&actor.unk0, "unkA_0", 0);
 
         _ = c.memset(
-            @as(?*anyopaque, @ptrCast(&actor.unk1848)),
+            @as(?*anyopaque, @ptrCast(&actor.turnState)),
             @as(c_int, 0),
             @as(usize, @sizeOf(v.D_800F4538_unk1848)),
         );

@@ -32,12 +32,12 @@ typedef union {
 
 /* One drawn row of the list (D_800EB9B8_t.unk990). */
 typedef struct {
-    char unk0;
+    char state;
     char unk1;
-    char unk2;
-    char unk3;
-    short unk4;
-    char unk6;
+    char gradient;
+    char pulsePhase;
+    short screenX;
+    char offsetY;
     char unk7;
     func_800C4794_t unk8;
     char* limbName;
@@ -46,22 +46,22 @@ typedef struct {
 typedef struct {
     func_800C1564_t unk0[2];
     short unk20;
-    short unk22;
-    short unk24;
+    short cameraYaw;
+    short wirePhaseA;
     short unk26;
-    short unk28;
-    short unk2A;
-    char unk2C;
-    char unk2D;
-    char unk2E;
-    char unk2F;
+    short wirePhaseC;
+    short wireShape;
+    char targetCount;
+    char selectedTarget;
+    char areaTargetCount;
+    char highlightedActor;
     char unk30;
-    char unk31;
-    short unk32;
-    int unk34;
+    char highlightsAllTargets;
+    short vertexCount;
+    int highlightTint;
     func_800C4794_t unk38;
     func_800C5798_t* unk40; /* the rows (vs_battle_setSphereTargets's argument, vs_battle_initTargetSelectionRow) */
-    func_800C5798_t* unk44; /* the triggers (func_800C05EC's argument) */
+    func_800C5798_t* unk44; /* the triggers (vs_battle_setSphereVolumes's argument) */
     menuCircleVertex points[297]; /* the target shapes' points (8 bytes each); the PS1's 0x48..0x990 */
     D_800EB9B8_unk990 unk990[24];
     char spans[0x3800]; /* the map screen: 224 rows of 32 x-coordinates (span pairs) */

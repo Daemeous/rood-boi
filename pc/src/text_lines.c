@@ -129,7 +129,7 @@ static int walk(vs_battle_textBox* box, int x, int y, int glyph, int* glyphs, in
     }
 }
 
-/* Whether the game prints this box's page (_printVariableWidthFont) this frame, as func_800CB83C (BATTLE
+/* Whether the game prints this box's page (_printVariableWidthFont) this frame, as vs_menu_updateTextBoxes (BATTLE
  * 5BF94.c) decides: open (state), not held (flag bit 31), fully grown (state past its duration) and of a kind that
  * prints its page. A closed box keeps the string it last showed, often freed since (or, before the Quick
  * Manual's page buffer was kept, a dead stack frame): only a printed box's string is the game's to walk. */

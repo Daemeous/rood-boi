@@ -260,6 +260,24 @@ static void site(int kind, void* record, int x, int y, void* first, void* end)
 /* (the site's items are its call's: none are left to the next, or to the saved state) */
 void pc_classic_site(int kind, void* record, int x, int y, void* first, void* end)
 {
+    const int before = pc_frame_count();
     site(kind, record, x, y, first, end);
+    int layer = 0;
+    if (kind == PC_CLASSIC_TIMER)
+        layer = PC_ITEM_PHOTO_TIMER;
+    else if (kind == PC_CLASSIC_ACTOR_WORD)
+        layer = PC_ITEM_PHOTO_WORD;
+    else if (kind == PC_CLASSIC_MINIMAP || kind == PC_CLASSIC_EMOTE || kind == PC_CLASSIC_TEXT_FRAME
+        || kind == PC_CLASSIC_TEXT_BAND || kind == PC_CLASSIC_BOX_TEXT || kind == PC_CLASSIC_IMAGE)
+        layer = PC_ITEM_PHOTO_GAME2D;
+    else if ((kind >= PC_CLASSIC_STATUS && kind <= PC_CLASSIC_DAMAGE)
+        || (kind >= PC_CLASSIC_GAUGES && kind <= PC_CLASSIC_ABILITY_ICONS)
+        || kind == PC_CLASSIC_STATUS_PANEL || kind == PC_CLASSIC_TARGET_ROW
+        || kind == PC_CLASSIC_TARGET_LINE || kind == PC_CLASSIC_TARGET_MARKER)
+        layer = PC_ITEM_PHOTO_HUD;
+    if (layer) {
+        pc_frame_photo_layer(site_first, site_end, layer);
+        pc_frame_photo_layer(before, pc_frame_count(), layer);
+    }
     site_first = site_end = 0;
 }

@@ -6,7 +6,7 @@ const v = @import("views_146C");
 pub fn func_8007D360() callconv(.c) void {
     v.g.vs_render_framebufferEffectState().* = 0;
     v.g.vs_render_framebufferEffectBlendMode().* = 0;
-    v.g.D_800F1A20().* = 0;
+    v.g.vs_render_framebufferEffectParameter().* = 0;
     v.g.vs_render_framebufferEffectRotation()[0] = 0;
     v.g.vs_render_framebufferEffectRotation()[1] = 0;
     v.g.vs_render_framebufferEffectRotation()[2] = 0;
@@ -16,9 +16,9 @@ pub fn func_8007D360() callconv(.c) void {
     v.g.vs_render_framebufferEffectTint().r0 = 0x80;
     v.g.vs_render_framebufferEffectTint().g0 = 0x80;
     v.g.vs_render_framebufferEffectTint().b0 = 0x80;
-    v.g.D_800F1A9C()[0] = 0x80;
-    v.g.D_800F1A9C()[1] = 0x80;
-    v.g.D_800F1A9C()[2] = 0x80;
+    v.g.vs_render_framebufferEffectResetBytes()[0] = 0x80;
+    v.g.vs_render_framebufferEffectResetBytes()[1] = 0x80;
+    v.g.vs_render_framebufferEffectResetBytes()[2] = 0x80;
     v.g.vs_render_framebufferEffectOffset().x = 0;
     v.g.vs_render_framebufferEffectOffset().y = 0;
     v.g.vs_render_framebufferEffectOffset().unk8 = 0;

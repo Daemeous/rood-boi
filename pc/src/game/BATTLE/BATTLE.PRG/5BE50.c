@@ -23,9 +23,9 @@ typedef struct {
 
 extern D_800EB9B8_t* vs_battle_targetSphere;
 
-void func_800C4650(func_800C4650_t* arg0, int arg1);
+void vs_battle_updateSphereTargetHighlights(func_800C4650_t* arg0, int arg1);
 
 int vs_battle_mapStickDeadZone(int arg0);
 
-int func_800C4734(void);
+int vs_battle_sphereInteractionMode(void);
 

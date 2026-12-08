@@ -12,7 +12,7 @@ pub fn func_800B8590(script: [*c]u8, _: c_short) callconv(.c) c_int {
     vec.vy = c.vs_battle_getShort(script + 5);
     vec.vz = c.vs_battle_getShort(script + 7);
     // pad is uninitialised in the original and vs_actors_startHeadTracking copies the whole vector into the
-    // actor (unk17F4.pad): 0 here (PORTING.md §11.4).
+    // actor (headTracking.pad): 0 here (PORTING.md §11.4).
     vec.pad = 0;
     const actor: c_int = c.vs_event_resolveScriptActorReference(psx.conv(u16, c.vs_battle_getShort(script + 1)));
     var speed: c_int = 0x1000;

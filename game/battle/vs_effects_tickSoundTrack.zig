@@ -16,8 +16,8 @@ pub fn vs_effects_tickSoundTrack(script_arg: ?*v.vs_effects_EffectInstance, cmd_
         const kind: c_int = @intCast((command >> 18) & 3);
         if (kind == 2) {
             const pfile = v.g.vs_effects_package().*.?;
-            if (pfile.unkCC != 0) {
-                c.vs_audio_playCutsceneStreamSlotCentered(pfile.unkCC);
+            if (pfile.auxiliarySoundHandle != 0) {
+                c.vs_audio_playCutsceneStreamSlotCentered(pfile.auxiliarySoundHandle);
             }
         } else {
             const bank: c_int = if (kind == 0) 0x7E else 0xF00000;

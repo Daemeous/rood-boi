@@ -13,7 +13,7 @@ pub fn vs_battle_openPendingLootRewards() callconv(.c) void {
             c.vs_battle_beginRewardPause();
             return;
         }
-        c.func_8007B508();
+        c.vs_battle_checkRewardUnlocks();
         return;
     }
     c.vs_battle_resumeAfterRewards();

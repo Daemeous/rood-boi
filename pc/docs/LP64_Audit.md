@@ -261,7 +261,7 @@ native table. Imports without a seen declaration are referenced only by
 overlay-local renames or through asm-era code.
 
 Contents in the local image (bytes are read, never stored): zero 580, initialised 340, unknown 21. 18 hold words that look like guest pointers (0x8001xxxx-0x801Fxxxx):
-`vs_core_mathReciprocalSqrtTable` (8/1024 words, `short[]`), `vs_field_weatherVolumeByIntensity` (5/20 words, `char[]`), `D_800691E4` (447/630 words, `char[]`), `vs_battle_bladePpDamageBonuses` (97/103 words, `u_short[]`), `D_800E85C4` (20/22 words, `RECT`), `vs_field_gimmickModelTemplates` (3/3 words, `void *[]`), `vs_event_opcodeSizes` (256/320 words, `u_char[]`), `vs_battle_sphereWireframeCommands` (1/109 words, `u_short[]`), `vs_event_textBoxFrameStyles` (9/96 words, `u_char *[]`), `vs_battle_puzzleTimerTextPointer` (1/1 words, `char *`), `D_800EC308` (1/8 words, `CVECTOR[]`), `D_800EC368` (49/84 words, `u_char[][5][4]`), `D_800F175C` (21/23 words, `u_char[]`), `_itemCategorySizes` (48/56 words, `u_int[]`), `_spellIds` (4/4 words, `u_char *[]`), `g_Sound_LfoTable` (403/1024 words, `short *[]`), `vs_battle_limbNames` (20/20 words, `char *[]`), `vs_overlay_slots` (5/5 words, `void *const[5]`).
+`vs_core_mathReciprocalSqrtTable` (8/1024 words, `short[]`), `vs_field_weatherVolumeByIntensity` (5/20 words, `char[]`), `D_800691E4` (447/630 words, `char[]`), `vs_battle_bladePpDamageBonuses` (97/103 words, `u_short[]`), `vs_field_triggerMarkerPaletteSource` (20/22 words, `RECT`), `vs_field_gimmickModelTemplates` (3/3 words, `void *[]`), `vs_event_opcodeSizes` (256/320 words, `u_char[]`), `vs_battle_sphereWireframeCommands` (1/109 words, `u_short[]`), `vs_event_textBoxFrameStyles` (9/96 words, `u_char *[]`), `vs_battle_puzzleTimerTextPointer` (1/1 words, `char *`), `vs_effects_trailColors` (1/8 words, `CVECTOR[]`), `vs_effects_particleColorPresetTable` (49/84 words, `u_char[][5][4]`), `D_800F175C` (21/23 words, `u_char[]`), `_itemCategorySizes` (48/56 words, `u_int[]`), `_spellIds` (4/4 words, `u_char *[]`), `g_Sound_LfoTable` (403/1024 words, `short *[]`), `vs_battle_limbNames` (20/20 words, `char *[]`), `vs_overlay_slots` (5/5 words, `void *const[5]`).
 Zero-initialised imports are runtime state that only lives at its PS1 address because
 the port links it there; they can become native globals (native layout) unless
 something else addresses them by number (asm-era code, guest pointers in other data,
@@ -285,14 +285,14 @@ Pointer-typed imports:
 | `vs_render_legacyCurrentOrderingTable` | `void *` | - | zero | BATTLE | 2 |
 | `vs_actors_zoneCharacterInitData` | `vs_battle_charInitData *` | - | zero | BATTLE | 1 |
 | `D_800F18E4` | `void *` | - | zero | BATTLE | 2 |
-| `D_800F18EC` | `D_800F18EC_t *` | - | zero | BATTLE | 3 |
-| `D_800F192C` | `vs_battle_actor *` | - | zero | BATTLE | 2 |
+| `vs_battle_actionSelection` | `D_800F18EC_t *` | - | zero | BATTLE | 3 |
+| `vs_field_auxiliaryActor` | `vs_battle_actor *` | - | zero | BATTLE | 2 |
 | `vs_battle_actionState` | `vs_battle_ActionState *` | - | zero | BATTLE | 610 |
 | `vs_field_roomPalettes` | `u_short *` | - | zero | BATTLE | 7 |
 | `vs_battle_floatingLabels` | `D_800F1BAC_t (*)[32]` | - | zero | BATTLE | 28 |
-| `D_800F1BB8` | `void *` | - | zero | BATTLE | 2 |
+| `vs_field_roomPrimitiveRangeEnd` | `void *` | - | zero | BATTLE | 2 |
 | `vs_battle_placedLabelPositions` | `void *` | - | zero | BATTLE | 9 |
-| `D_800F1CC0` | `void *` | - | zero | BATTLE | 2 |
+| `vs_field_roomPrimitiveRangeStart` | `void *` | - | zero | BATTLE | 2 |
 | `vs_field_backgroundTextureDiscRequest` | `vs_main_CdQueueSlot *` | - | zero | BATTLE | 8 |
 | `vs_field_backgroundLayoutDiscRequest` | `vs_main_CdQueueSlot *` | - | zero | BATTLE | 8 |
 | `vs_field_loadedBackgroundLayout` | `vs_battle_backgroundLayout *` | - | zero | BATTLE | 11 |
@@ -319,7 +319,7 @@ Pointer-typed imports:
 | `vs_event_scriptBuffer` | `void *` | - | zero | BATTLE | 6 |
 | `vs_event_threadCursors` | `u_char *[]` | - | zero | BATTLE | 10 |
 | `vs_event_vibrationPatternBuffer` | `void *` | - | zero | BATTLE | 3 |
-| `D_800F5218` | `vs_main_CdQueueSlot *` | - | zero | BATTLE | 7 |
+| `vs_effects_menuReloadSlot` | `vs_main_CdQueueSlot *` | - | zero | BATTLE | 7 |
 | `vs_effects_primaryInstances` | `vs_effects_EffectInstance *` | - | zero | BATTLE | 8 |
 | `vs_effects_currentInstance` | `vs_effects_EffectInstance *` | - | zero | BATTLE, pc | 199 |
 | `vs_effects_secondaryInstances` | `vs_effects_EffectInstance *` | - | zero | BATTLE | 7 |
@@ -832,7 +832,7 @@ one). 32-bit builds, `make commit-check` ("All files match") and `run.py -j 2`
   values to PsyCross's `gte_ldsxy3`, which loads through pointers (the PS1 macro
   takes values): `ROOD_PC` passes the addresses.
 - *Left for task 7:* the 32 OT links above; pointer-typed imports written by
-  this group's code (`D_800F1CC0`, `D_800F1BB8` from the scratchpad,
+  this group's code (`vs_field_roomPrimitiveRangeStart`, `vs_field_roomPrimitiveRangeEnd` from the scratchpad,
   `vs_actors_sharedSequenceAnimationData[4][16]` sequence pointers, `vs_battle_wepModels[]`,
   `vs_actors_sharedSequenceData`, `vs_content_legacySequenceParseData`, `vs_battle_targetSphere` in src).
   Not checked: heap high-water (no struct of the group grew; the effect node
@@ -1007,7 +1007,7 @@ verification 20).
   gets a native definition in generated `native_imports.c`: regions of
   adjacent/overlapping moved imports become one 8-byte-per-word block (each
   name at twice its PS1 offset, so splat's interior aliases such as
-  `D_800F192C` = `vs_battle_actors[1]` stay aliases), initialised from the
+  `vs_field_auxiliaryActor` = `vs_battle_actors[1]` stay aliases), initialised from the
   image's words zero-extended (`vs_overlay_slots`, `g_Sound_LfoTable`,
   `vs_battle_limbNames`, `_spellIds`, `vs_field_gimmickModelTemplates`, `vs_event_textBoxFrameStyles`,
   `vs_battle_puzzleTimerTextPointer`) or zero; BATTLE-range regions go in the BATTLE overlay-statics
@@ -1044,12 +1044,12 @@ commit-check "All files match". The 64-bit suite is faster (148 s vs 201 s).
   the next *import* (unimported labels do not bound arrays:
   `vs_battle_commonWepBuffs[2]` spilled into `vs_battle_wepModels`), complete
   types use their PS1 size, an incomplete array runs past imports that are
-  themselves pointer words (`vs_battle_actors[]` spans `D_800F192C`), and a
+  themselves pointer words (`vs_battle_actors[]` spans `vs_field_auxiliaryActor`), and a
   4-byte integer import inside a region (`vs_battle_unusedGlobal2`, MENU3's test of
   `vs_battle_wepModels[3]`) maps to the low half of the 8-byte slot. Function
   tables stay native `void*` arrays (`function_tables.c`, `plg_entries.c`).
 - *Low stack.* Game code stores addresses of its locals in 4-byte fields (effect
-  spawn records built on the stack: `func_8006F4B0` -> `func_800CF218`), so on
+  spawn records built on the stack: `vs_effects_spawnTrapTileEffect` -> `func_800CF218`), so on
   64 bits `boot_runtime.c` runs the game on a 64 MB `MAP_32BIT` stack
   (makecontext/swapcontext); stack addresses then fit `psx_ptr` like the PS1's.
   Host heap pointers stored in guest fields still abort loudly (`psx_addr`).
@@ -1147,12 +1147,12 @@ files match"):
 - *`func_800A141C` parameter 3* (30DB0.c:72 said `int*`, 38C1C.c takes the
   output address as `int`): the two callers pass `psx_to_int(int, arg2)`
   (checked truncation instead of a silent one).
-- *`func_800C05EC` parameter 4* (146C.c said `void*`, 573B8.c stores it in an
+- *`vs_battle_setSphereVolumes` parameter 4* (146C.c said `void*`, 573B8.c stores it in an
   `int`): `int`, the caller passes `psx_to_int(int, vs_battle_actionState->unk29C0)`,
   the `NULL` arguments are `0`.
 - *`vs_field_traceActorAndTerrainCollision` return* (146C.c reads `int`; `battle_movement.c` returned
   `void*`): the port definition returns `psx_to_int(int, out)`.
-- *`func_8008B6FC`* (`navigation.c` read an `unsigned char*` from 146C.c's
+- *`vs_field_roomAuxiliaryData`* (`navigation.c` read an `unsigned char*` from 146C.c's
   `int` return): declared `unsigned`, converted with `psx_to_ptr`.
 - *`pc_rpc_state`* (`dev_rpc.c` passed `size_t` to `dev_state.c`'s
   `unsigned`): declaration fixed.

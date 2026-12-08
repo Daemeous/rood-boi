@@ -13,7 +13,7 @@ pub fn vs_actors_selectSharedSequenceBank(index: c_uint) callconv(.c) c_int {
     while (i < 17) : (i += 1) {
         const temp = v.g.vs_actors_actorRecords()[i];
         if (temp) |actor| {
-            const row_offsets: *[3]u8 = @ptrCast(&actor.unk183E);
+            const row_offsets: *[3]u8 = @ptrCast(&actor.textureRowOffsets);
             const selected = v.g.vs_actors_sharedSequenceBankIndex().*;
             const requested = index - 1;
             if (psx.at(row_offsets, selected).* != 0xFF and row_offsets[requested] == 0xFF) {

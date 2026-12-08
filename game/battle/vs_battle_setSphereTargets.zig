@@ -13,15 +13,15 @@ pub fn vs_battle_setSphereTargets(arg0: c_int, arg1: ?*anyopaque, arg2: c_int) c
     if (a0 >= 0x19) {
         a0 = 0x18;
     }
-    d.unk2C = psx.conv(u8, a0);
+    d.targetCount = psx.conv(u8, a0);
     d.unk40 = @ptrCast(@alignCast(arg1));
-    if (@as(c_int, d.unk2D) >= a0) {
+    if (@as(c_int, d.selectedTarget) >= a0) {
         var v0: c_int = 0;
         if (a0 == 0) {
             v0 = 0xFF;
         }
-        d.unk2D = psx.conv(u8, v0);
+        d.selectedTarget = psx.conv(u8, v0);
     }
-    d.unk31 = psx.conv(u8, arg2);
+    d.highlightsAllTargets = psx.conv(u8, arg2);
     _ = c.vs_battle_updateTargetSelectionMenu(null);
 }

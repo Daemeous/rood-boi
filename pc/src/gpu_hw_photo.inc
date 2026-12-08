@@ -6,8 +6,6 @@ extern int render_photo_mark(void);
 extern void render_photo_restore(void);
 extern void render_photo_drop(void);
 
-#include "photo_effects.h"
-
 typedef struct {
     photo_effect_submission submission;
     /* A marker can fall inside a pending triangle batch. Keep both the
@@ -57,6 +55,87 @@ void pc_hw_photo_effect_end_now(void)
     marker.end_vertex = rec->vertex_count + batch_count;
     memcpy(src, &marker, sizeof marker);
     rec->photo_effect_open = 0;
+}
+
+static void photo_close_placement(recording* rec)
+{
+    if (!rec->photo_placement_open)
+        return;
+    size_t first = rec->photo_placement_open - 1;
+    photo_draw_cursor end = {rec->op_count, rec->vertex_count + batch_count};
+    for (size_t i = first; i < rec->photo_placement_count; ++i)
+        rec->photo_placements[i].end = end;
+    rec->photo_placement_open = 0;
+}
+
+static void photo_place_opaque(recording* rec, uint32_t list)
+{
+    if (rec->photo_placement_incomplete || !rec->photo_placement_open)
+        return;
+    size_t i = rec->photo_placement_open - 1;
+    if (i + 1 != rec->photo_placement_count || rec->photo_placements[i].list) {
+        rec->photo_placement_incomplete = 1;
+        return;
+    }
+    rec->photo_placements[i].list = list;
+    rec->photo_placements[i].native_op = rec->op_count;
+}
+
+void pc_hw_photo_placement_now(const void* keys, int count, int first, int total)
+{
+    recording* rec = recording_now();
+    if (rec->photo_placement_incomplete)
+        return;
+    if (!first) {
+        photo_close_placement(rec);
+        rec->photo_placement_open = rec->photo_placement_count + 1;
+    }
+    size_t needed = rec->photo_placement_count + count;
+    if (needed > rec->photo_placement_capacity) {
+        size_t capacity = rec->photo_placement_capacity * 2;
+        if (capacity < needed)
+            capacity = needed;
+        photo_scene_placement* grown = realloc(rec->photo_placements, capacity * sizeof *grown);
+        if (!grown) {
+            rec->photo_placement_incomplete = 1;
+            return;
+        }
+        rec->photo_placements = grown;
+        rec->photo_placement_capacity = capacity;
+    }
+    const unsigned char* bytes = keys;
+    photo_draw_cursor cursor = { rec->op_count, rec->vertex_count + batch_count };
+    for (int i = 0; i < count; ++i) {
+        int64_t key;
+        memcpy(&key, bytes + i * sizeof key, sizeof key);
+        rec->photo_placements[rec->photo_placement_count++] = (photo_scene_placement){
+            .key = key, .cursor = cursor, .native_op = -1, .part = first + i, .parts = total };
+    }
+}
+
+void pc_hw_photo_placement_end_now(void)
+{
+    photo_close_placement(recording_now());
+}
+
+static size_t photo_place_translucent(uint32_t list, int first, int count)
+{
+    recording* rec = recording_now();
+    if (rec->photo_placement_incomplete || !rec->photo_placement_open)
+        return rec->photo_placement_count;
+    size_t start = rec->photo_placement_open - 1;
+    size_t parts = rec->photo_placement_count - start;
+    photo_scene_placement* placements = rec->photo_placements + start;
+    if (placements[0].list || (parts > 1 && parts != (size_t)count)) {
+        rec->photo_placement_incomplete = 1;
+        return rec->photo_placement_count;
+    }
+    for (size_t i = 0; i < parts; ++i) {
+        placements[i].list = list;
+        placements[i].first = first + (int)i;
+        placements[i].count = parts == 1 ? count : 1;
+    }
+    return start;
 }
 
 typedef struct {
@@ -109,7 +188,8 @@ static int photo_copy_draw_sequence(void)
     if (slot < 0)
         return 0;
     const recording* frame = &photo_picture->frames[slot];
-    if (frame->overflow || frame->photo_effect_incomplete || frame->photo_effect_open)
+    if (frame->overflow || frame->photo_effect_incomplete || frame->photo_effect_open
+        || frame->photo_placement_incomplete)
         return 0;
     /* Each typed operation can split a span into two. Bound by the bytes
      * already owned by the recording before accounting for payload sizes. */
@@ -156,6 +236,16 @@ int pc_hw_photo_scene_draw_now(int index, photo_scene_draw* draw)
     return 1;
 }
 
+const photo_scene_placement* pc_hw_photo_scene_placements_now(int* count)
+{
+    *count = 0;
+    if (!photo_picture || !photo_picture->scene_complete)
+        return NULL;
+    const recording* frame = &photo_picture->frames[photo_picture->scene_frame];
+    *count = (int)frame->photo_placement_count;
+    return frame->photo_placements;
+}
+
 int pc_hw_photo_scene_state_now(photo_scene_state* state)
 {
     if (!photo_picture || photo_picture->scene_frame < 0)
@@ -188,9 +278,20 @@ static int photo_copy_recordings(void)
         }
         if (effects)
             memcpy(effects, src->photo_effects, src->photo_effect_bytes);
+        size_t placement_bytes = src->photo_placement_count * sizeof *src->photo_placements;
+        photo_scene_placement* placements = placement_bytes ? malloc(placement_bytes) : NULL;
+        if (placement_bytes && !placements) {
+            free(effects);
+            free(ops);
+            return 0;
+        }
+        if (placements)
+            memcpy(placements, src->photo_placements, placement_bytes);
         memcpy(dst, src, sizeof *dst);
         dst->photo_effects = effects;
         dst->photo_effect_capacity = src->photo_effect_bytes;
+        dst->photo_placements = placements;
+        dst->photo_placement_capacity = src->photo_placement_count;
         dst->ops = ops;
         dst->op_capacity = src->op_count;
         dst->observed = (recorded_image_store){ 0 };
@@ -219,11 +320,21 @@ static void photo_gl_copy(GLuint from, GLuint to, int colors)
 }
 /* Cheap request-time work: retain the selected target and its view until
  * the host poll can allocate/copy outside a budgeted Lua callback. */
-int pc_hw_photo_prepare_now(void)
+int pc_hw_photo_prepare_now(int require_scene)
 { PC_HW_METER(photo_prepare);
     render_camera view = {0};
-    if (!pc_hw_active || photo_picture)
+    if (!pc_hw_active)
         return 0;
+    if (photo_picture)
+        return !require_scene || photo_picture->scene_complete;
+    if (require_scene) {
+        int replayed = presenting_replay;
+        uint32_t room;
+        const recording* frame = replayed ? &recordings[newest] : shown_recording(&replayed, &room);
+        if (!frame || !frame->valid || !frame->photo_placement_count || frame->overflow
+            || frame->photo_effect_incomplete || frame->photo_effect_open || frame->photo_placement_incomplete)
+            return 0;
+    }
     int valid = pc_scene_camera_get(view.rotation, view.translation, &view.h, &view.ofx, &view.ofy);
     photo_restored_camera = view;
     photo_restored_camera_valid = valid;
@@ -255,6 +366,7 @@ void pc_hw_photo_drop_now(void)
             free(photo_picture->frames[i].ops);
             free(photo_picture->frames[i].photo_effects);
             release_recorded_images(&photo_picture->frames[i].observed);
+            free(photo_picture->frames[i].photo_placements);
         }
         free(photo_picture->overlay);
         free(photo_picture->scene_draws);
@@ -383,12 +495,14 @@ int pc_hw_photo_restore_now(void)
         free(recordings[i].ops);
         free(recordings[i].photo_effects);
         release_recorded_images(&recordings[i].observed);
+        free(recordings[i].photo_placements);
     }
     COPY(recordings, frames);
     for (int i = 0; i < 3; ++i) {
         photo_picture->frames[i].ops = NULL;
         photo_picture->frames[i].photo_effects = NULL;
         photo_picture->frames[i].observed = (recorded_image_store){ 0 };
+        photo_picture->frames[i].photo_placements = NULL;
     }
     RESTORE(recording_index, index); RESTORE(newest, newest); RESTORE(previous, previous);
     COPY(arrival, arrival); COPY(display_rect, display); COPY(shown_rect, shown);
@@ -412,5 +526,478 @@ int pc_hw_photo_restore_now(void)
     photo_restored = 1;
     force_replay = 1; /* discard replay memoization from the borrowed renders */
     pc_hw_photo_drop();
+    return 1;
+}
+
+typedef struct {
+    int64_t key;
+    int op, first, count;
+    uint32_t list;
+} photo_range_draw;
+
+typedef struct {
+    uint32_t list;
+    int op, bucket, count;
+    photo_room_marker* markers;
+    int64_t order;
+} photo_actor_draw;
+
+static int photo_range_order(const void* a, const void* b)
+{
+    const photo_range_draw* x = a;
+    const photo_range_draw* y = b;
+    if (x->key != y->key)
+        return x->key < y->key ? -1 : 1;
+    if (x->op != y->op)
+        return x->op < y->op ? -1 : 1;
+    return x->first < y->first ? -1 : x->first > y->first;
+}
+
+#define PHOTO_SLOT_STRIDE (INT64_C(1) << 34)
+
+static photo_actor_draw* photo_actor_placements(const recording* frame, const photo_view* view,
+    int room_op, uint32_t room_list, int* count, size_t* capacity)
+{
+    *count = 0;
+    if (!view->moved)
+        return NULL;
+    photo_actor_draw* draws = calloc((size_t)frame->op_count + 1, sizeof *draws);
+    if (!draws)
+        return NULL;
+    int64_t nearest_actor = PHOTO_SLOT_STRIDE / 2;
+    for (size_t i = 0; i < frame->photo_placement_count; ++i) {
+        const photo_scene_placement* placed = &frame->photo_placements[i];
+        if (placed->native_op < 0 || placed->count || render_list_objects(placed->list) != 1)
+            continue;
+        photo_actor_draw* draw = &draws[*count];
+        int n = render_photo_move_actors(placed->list, &view->room.projection, view->hide_actors,
+            view->hide_attachments, &draw->bucket, &draw->markers);
+        if (n < 0)
+            continue;
+        draw->list = placed->list;
+        draw->op = placed->native_op;
+        draw->order = placed->key & (PHOTO_SLOT_STRIDE - 1);
+        draw->count = n;
+        nearest_actor = draw->order;
+        ++*count;
+        *capacity += n;
+    }
+    uint32_t rejected = render_photo_rejected_actors(room_list);
+    if (rejected) {
+        photo_actor_draw* draw = &draws[*count];
+        int n = render_photo_move_actors(rejected, &view->room.projection, view->hide_actors,
+            view->hide_attachments, &draw->bucket, &draw->markers);
+        if (n >= 0) {
+            draw->list = rejected;
+            draw->op = room_op;
+            draw->order = nearest_actor;
+            draw->count = n;
+            ++*count;
+            *capacity += n + 1;
+        }
+    }
+    return draws;
+}
+
+typedef struct {
+    uint32_t list;
+    int first, count, tail, op;
+    const unsigned char* rank;
+    photo_patch_placement placement;
+} photo_patch_draw;
+
+static int photo_patch_placements(const recording* frame, int default_op, photo_patch_draw* out,
+    int capacity, size_t* draws)
+{
+    int count = 0;
+    for (size_t offset = 0; offset < frame->photo_effect_bytes;) {
+        photo_effect_record effect;
+        memcpy(&effect, frame->photo_effects + offset, sizeof effect);
+        const unsigned char* data = frame->photo_effects + offset + sizeof effect;
+        offset += sizeof effect + effect.submission.state_bytes + effect.submission.table_bytes;
+        const pc_item* item = &effect.submission.item;
+        if (item->kind != PC_ITEM_PRIM || effect.submission.state_bytes != sizeof(photo_patch_placement)
+            || item->native_count <= 0 || (unsigned)item->native_count != effect.submission.table_bytes)
+            continue;
+        *draws += item->native_count;
+        if (!out)
+            continue;
+        if (count >= capacity)
+            return -1;
+        photo_patch_draw* patch = &out[count++];
+        *patch = (photo_patch_draw){.list = item->native_list, .first = item->native_first,
+            .count = item->native_count, .tail = item->flags != 0, .op = default_op,
+            .rank = data + sizeof patch->placement};
+        memcpy(&patch->placement, data, sizeof patch->placement);
+        for (size_t i = 0; i < frame->photo_placement_count; ++i) {
+            const photo_scene_placement* p = &frame->photo_placements[i];
+            if (p->list == patch->list && p->native_op >= 0 && p->first >= patch->first
+                && p->first - patch->first < patch->count) {
+                patch->op = p->native_op;
+                break;
+            }
+        }
+    }
+    return count;
+}
+
+static int64_t photo_moved_patch_key(const photo_patch_draw* patch, int cell, const photo_projection* view)
+{
+    const photo_patch_placement* place = &patch->placement;
+    int depth = render_photo_effect_depth(patch->list, patch->first + patch->rank[cell], view);
+    if (depth < 0)
+        return INT64_MAX;
+    depth += place->add;
+    if (depth >= 0x800 || depth <= place->near_depth)
+        return INT64_MAX;
+    switch (place->mode) {
+    case 1: depth = 0x7fe; break;
+    case 2: depth = -15; break;
+    case 3: depth = -13; break;
+    case 4: depth = -11; break;
+    case 5:
+        if (depth - 16 > place->near_depth)
+            depth -= 16;
+        break;
+    }
+    return (place->slot + (int64_t)depth) * place->slot_stride + place->order
+        + (patch->tail ? cell : (1 << 14) - 1 - cell);
+}
+
+static int photo_range_plan(const recording* frame, const recorded_op* room,
+    const photo_room_marker* room_ranges, int room_count, const photo_actor_draw* actors, int actor_count,
+    photo_range_draw* ranges, int room_op, const photo_view* view, const photo_patch_draw* patches, int patch_count,
+    uint32_t shadow_list, const photo_room_marker* shadow_ranges, int shadow_count)
+{
+    int n = 0;
+    int64_t room_order = 0, shadow_order = 0;
+    int shadow_op = room_op;
+    for (size_t i = 0; i < frame->photo_placement_count; ++i) {
+        const photo_scene_placement* placed = &frame->photo_placements[i];
+        if (placed->native_op < 0) {
+            if (!placed->part && photo_cursor_before(placed->cursor, placed->end))
+                ranges[n++] = (photo_range_draw){.key = placed->key, .op = -1, .first = (int)i};
+            continue;
+        }
+        if (view->moved && placed->list == (uint32_t)room->first && placed->count) {
+            room_order = placed->key & (PHOTO_SLOT_STRIDE - 1);
+            continue;
+        }
+        if (shadow_list && placed->count && render_photo_is_actor_shadow((uint32_t)room->first, placed->list, placed->first)) {
+            shadow_order = placed->key & (PHOTO_SLOT_STRIDE - 1);
+            shadow_op = placed->native_op;
+            continue;
+        }
+        int patch = 0;
+        while (patch < patch_count) {
+            const photo_patch_draw* source = &patches[patch];
+            if (source->list == placed->list && placed->first >= source->first
+                && placed->first - source->first < source->count)
+                break;
+            ++patch;
+        }
+        if (patch < patch_count)
+            continue;
+        int actor = 0;
+        while (actor < actor_count && actors[actor].list != placed->list)
+            ++actor;
+        if (actor < actor_count)
+            continue;
+        ranges[n++] = (photo_range_draw){placed->key, placed->native_op, placed->first, placed->count, placed->list};
+    }
+    for (int i = 0; i < room_count; ++i) {
+        const photo_room_marker* marker = &room_ranges[i];
+        ranges[n++] = (photo_range_draw){ -(int64_t)marker->bucket * PHOTO_SLOT_STRIDE + room_order,
+            room_op, marker->first, marker->count, (uint32_t)room->first };
+    }
+    for (int a = 0; a < actor_count; ++a) {
+        const photo_actor_draw* actor = &actors[a];
+        if (actor->bucket >= 0)
+            ranges[n++] = (photo_range_draw){.op = actor->op, .list = actor->list,
+                .key = -(int64_t)actor->bucket * PHOTO_SLOT_STRIDE + actor->order};
+        for (int i = 0; i < actor->count; ++i) {
+            const photo_room_marker* marker = &actor->markers[i];
+            ranges[n++] = (photo_range_draw){ -(int64_t)marker->bucket * PHOTO_SLOT_STRIDE + actor->order + 1,
+                actor->op, marker->first, marker->count, actor->list };
+        }
+    }
+    for (int p = 0; p < patch_count; ++p) {
+        const photo_patch_draw* patch = &patches[p];
+        for (int cell = 0; cell < patch->count; ++cell) {
+            int64_t key = photo_moved_patch_key(patch, cell, &view->room.projection);
+            if (key != INT64_MAX)
+                ranges[n++] = (photo_range_draw){key, patch->op, patch->first + patch->rank[cell], 1, patch->list};
+        }
+    }
+    for (int i = 0; i < shadow_count; ++i) {
+        const photo_room_marker* marker = &shadow_ranges[i];
+        ranges[n++] = (photo_range_draw){ -(int64_t)marker->bucket * PHOTO_SLOT_STRIDE + shadow_order,
+            shadow_op, marker->first, marker->count, shadow_list };
+    }
+    return n;
+}
+
+/* Frame camera changes rotate the authored sky basis while its translation
+ * stays centred on the eye. The dome was already loaded by the live draw. */
+static int photo_draw_sky_sphere(const recording* frame, const photo_scene_draw* span, const photo_view* view)
+{
+    if (!view->moved || span->effect_offset == SIZE_MAX)
+        return 0;
+    const unsigned char* payload = frame->photo_effects + span->effect_offset;
+    photo_effect_record record;
+    memcpy(&record, payload, sizeof record);
+    if (record.submission.item.kind != PC_ITEM_SKY || record.submission.state_bytes != offsetof(pc_sky_state, tile))
+        return 0;
+    pc_sky_state sky = {0};
+    memcpy(&sky, payload + sizeof record, record.submission.state_bytes);
+    if (sky.kind != SKY_SPHERE)
+        return 0;
+    double old_inverse[3][3];
+    render_camera old_camera = {0};
+    memcpy(old_camera.rotation, frame->r, sizeof old_camera.rotation);
+    if (!render_camera_inverse(&old_camera, old_inverse))
+        return 0;
+    short old_rotation[3][3];
+    memcpy(old_rotation, sky.view.rot, sizeof old_rotation);
+    for (int row = 0; row < 3; ++row) {
+        for (int col = 0; col < 3; ++col) {
+            float component = 0;
+            for (int i = 0; i < 3; ++i)
+                for (int j = 0; j < 3; ++j)
+                    component += view->camera.rotation[row][i] * old_inverse[i][j] * old_rotation[j][col];
+            sky.view.rot[row][col] = (short)photo_project_clamp((int)lroundf(component), -32768, 32767);
+        }
+        sky.view.t[row] = 0;
+    }
+    pc_item polygons[SKY_DOME_TRIS];
+    int count = pc_photo_sky_sphere(&sky, polygons, SKY_DOME_TRIS);
+    if (!count)
+        return 0;
+    hw_vertex vertices[3 * SKY_DOME_TRIS];
+    int used = 0;
+    for (int i = count - 1; i >= 0; --i) {
+        const pc_item* item = &polygons[i];
+        for (int c = 0; c < 3; ++c) {
+            vertices[used++] = (hw_vertex){
+                .x = item->x[c] + record.submission.draw.offset[0],
+                .y = item->y[c] + record.submission.draw.offset[1],
+                .r = item->rgb[c][0], .g = item->rgb[c][1], .b = item->rgb[c][2],
+            };
+        }
+    }
+    draw_batch(replay.fbo, vertices, used, 4, record.submission.draw.clip);
+    return 1;
+}
+
+static void photo_draw_fixed_span(const recording* frame, const photo_scene_draw* span, const photo_view* view, int hidden)
+{
+    if (hidden && span->effect_offset != SIZE_MAX) {
+        photo_effect_record record;
+        memcpy(&record, frame->photo_effects + span->effect_offset, sizeof record);
+        switch (record.submission.item.photo_layer) {
+        case PC_ITEM_PHOTO_HUD:
+            if (hidden & PC_PHOTO_HIDE_HUD)
+                return;
+            break;
+        case PC_ITEM_PHOTO_TIMER:
+            if ((hidden & PC_PHOTO_HIDE_HUD) && pc_photo_hud_timer)
+                return;
+            break;
+        case PC_ITEM_PHOTO_WORD:
+            if ((hidden & PC_PHOTO_HIDE_HUD) && pc_photo_hud_words)
+                return;
+            break;
+        case PC_ITEM_PHOTO_GAME2D:
+            if (hidden & PC_PHOTO_HIDE_GAME2D)
+                return;
+            break;
+        }
+    }
+    if (photo_draw_sky_sphere(frame, span, view))
+        return;
+    for (int o = span->first.op; o < frame->op_count && o <= span->end.op; ++o) {
+        const recorded_op* op = &frame->ops[o];
+        if (op->fill) {
+            if (op->fill == 1 && o < span->end.op)
+                fill_target(replay.fbo, op->clip[0], op->clip[1], op->clip[2], op->clip[3], op->first, op->count, op->blend);
+            continue;
+        }
+        int first = op->first > span->first.vertex ? op->first : span->first.vertex;
+        int last = op->first + op->count < span->end.vertex ? op->first + op->count : span->end.vertex;
+        if (last <= first)
+            continue;
+        if (op->bind_count > 0)
+            tex_rebind(frame->binds + op->bind_first, op->bind_count);
+        else
+            tex_restore();
+        int run = first;
+        for (int v = first; v < last; v += 3) {
+            const recorded_triangle* tri = &frame->triangles[v / 3];
+            if (((hidden & PC_PHOTO_HIDE_GAME2D) && (tri->ui_motion || tri->present || tri->wire))
+                || (tri->phases && tri->phase != phase_pick(photo_picture->scene_fraction, tri->phases))) {
+                if (v > run)
+                    draw_batch(replay.fbo, frame->vertices + run, v - run, op->blend, op->clip);
+                run = v + 3;
+            }
+        }
+        if (last > run)
+            draw_batch(replay.fbo, frame->vertices + run, last - run, op->blend, op->clip);
+    }
+}
+
+static void photo_draw_fixed_between(const recording* frame, const photo_view* view,
+    photo_draw_cursor first, photo_draw_cursor end, int hidden)
+{
+    for (int i = 0; i < photo_picture->scene_draw_count; ++i) {
+        photo_scene_draw span = photo_picture->scene_draws[i];
+        if (!photo_cursor_before(span.first, end))
+            break;
+        if (photo_cursor_before(span.first, first))
+            span.first = first;
+        if (photo_cursor_before(end, span.end))
+            span.end = end;
+        if (photo_cursor_before(span.first, span.end))
+            photo_draw_fixed_span(frame, &span, view, hidden);
+    }
+}
+
+static void photo_draw_ordered(const recording* frame, const photo_view* view, float fraction,
+    photo_range_draw* ranges, int count, int hidden)
+{
+    qsort(ranges, (size_t)count, sizeof *ranges, photo_range_order);
+    for (int i = 0; i < count;) {
+        const photo_range_draw* range = &ranges[i++];
+        if (range->op < 0) {
+            const photo_scene_placement* placed = &frame->photo_placements[range->first];
+            photo_draw_fixed_between(frame, view, placed->cursor, placed->end, hidden);
+            continue;
+        }
+        const recorded_op* op = &frame->ops[range->op];
+        uint32_t list = range->list;
+        tex_restore();
+        if (!range->count) {
+            draw_native(replay.fbo, list, op->clip, op->count, op->blend, op->window,
+                (int)op->mask, &view->camera, fraction);
+            continue;
+        }
+        int length = range->count;
+        while (i < count && ranges[i].list == list && ranges[i].op == range->op
+            && ranges[i].count && ranges[i].first == range->first + length)
+            length += ranges[i++].count;
+        draw_translucent(replay.fbo, list, range->first, length, op->clip, op->count, op->blend,
+            op->window, (int)op->mask, &view->camera, fraction);
+    }
+}
+
+static void photo_present_ui_records(int hidden)
+{
+    /* The original records are restored from the photo checkpoint on exit. */
+    for (int i = 0; i < 3; ++i) {
+        const recording* held = &photo_picture->frames[i];
+        recording* presented = &recordings[i];
+        presented->ui_count = 0;
+        for (int j = 0; j < held->ui_count; ++j) {
+            const pc_ui_record* item = &held->ui[j];
+            if (hidden & PC_PHOTO_HIDE_HUD) {
+                if (item->kind == PC_HUD_GAUGES || item->kind == PC_HUD_DAMAGE
+                    || (item->kind == PC_HUD_ACTOR_WORD && pc_photo_hud_words)
+                    || (item->kind == PC_HUD_TIMER && pc_photo_hud_timer))
+                    continue;
+            }
+            if ((hidden & PC_PHOTO_HIDE_GAME2D)
+                && (item->kind >= PC_UI_DIALOGUE_TEXT || item->kind == PC_HUD_EMOTE))
+                continue;
+            presented->ui[presented->ui_count++] = *item;
+        }
+    }
+    /* The replay target's texture handle and game serial are unchanged.
+     * The compositor must copy this camera's new image into its UI target. */
+    ui_image.valid = 0;
+    ui_overlay_selected = 0;
+}
+
+int pc_hw_photo_present_now(const photo_view* requested)
+{
+    if (!photo_picture || !photo_picture->scene_complete || photo_picture->scale_x != pc_hw_scale_x
+        || photo_picture->scale_y != pc_hw_scale)
+        return 0;
+    const recording* frame = &photo_picture->frames[photo_picture->scene_frame];
+    const int* rect = photo_picture->shown;
+    if (rect[2] <= 0 || rect[3] <= 0 || !frame->photo_placement_count)
+        return 0;
+    int overlap;
+    const recorded_op* room_op = recording_op(frame, rect, 1, &overlap);
+    if (!room_op)
+        return 0;
+    photo_view view = *requested;
+    if (!view.moved)
+        view.camera = photo_picture->view;
+    view.room.clip[0] = room_op->clip[0] - room_op->count;
+    view.room.clip[1] = room_op->clip[1] - room_op->blend;
+    view.room.clip[2] = view.room.clip[0] + room_op->clip[2];
+    view.room.clip[3] = view.room.clip[1] + room_op->clip[3];
+    const photo_room_marker* room_markers = NULL;
+    int room_count = view.moved
+        ? render_photo_scene_begin((uint32_t)room_op->first, &view.room, &view.room_selection, &room_markers)
+        : render_photo_scene_original() ? 0 : -1;
+    if (room_count < 0)
+        return 0;
+    int actor_count, room_index = (int)(room_op - frame->ops);
+    size_t capacity = (size_t)room_count + frame->photo_placement_count;
+    photo_actor_draw* actors = photo_actor_placements(frame, &view, room_index, (uint32_t)room_op->first,
+        &actor_count, &capacity);
+    photo_room_marker* shadow_ranges = NULL;
+    int shadow_count = 0;
+    uint32_t shadow_list = view.moved ? render_photo_move_shadows((uint32_t)room_op->first, &view.room.projection,
+        view.hide_actors, &shadow_ranges, &shadow_count) : 0;
+    capacity += shadow_count;
+    /* The metadata stream is bounded by the retained frame's byte count. */
+    size_t patch_capacity = frame->photo_effect_bytes / sizeof(photo_effect_record);
+    photo_patch_draw* patches = view.moved && patch_capacity ? malloc(patch_capacity * sizeof *patches) : NULL;
+    int patch_count = patches ? photo_patch_placements(frame, room_index, patches, (int)patch_capacity, &capacity) : 0;
+    photo_range_draw* ranges = malloc(capacity * sizeof *ranges);
+    int n = ranges && patch_count >= 0 ? photo_range_plan(frame, room_op, room_markers, room_count,
+        actors, actor_count, ranges, room_index, &view, patches, patch_count, shadow_list, shadow_ranges, shadow_count) : 0;
+    for (int i = 0; i < actor_count; ++i)
+        free(actors[i].markers);
+    free(actors);
+    free(shadow_ranges);
+    free(patches);
+    if (!ranges || patch_count < 0) {
+        free(ranges);
+        render_photo_scene_end();
+        return 0;
+    }
+    float fraction = photo_picture->scene_fraction;
+    const int hidden = view.hidden_layers & (PC_PHOTO_HIDE_HUD | PC_PHOTO_HIDE_GAME2D);
+    flush();
+    ms_end();
+    sync_blend_format();
+    surface_valid = occlusion_on = 0;
+    fill_target(replay.fbo, rect[0], rect[1], rect[2], rect[3], 0, 0, 0);
+    const photo_draw_cursor begin = {0, 0};
+    const photo_draw_cursor end = {frame->op_count, frame->vertex_count};
+    const photo_scene_placement* placements = frame->photo_placements;
+    photo_draw_fixed_between(frame, &view, begin, placements[0].cursor, hidden);
+    if (n)
+        photo_draw_ordered(frame, &view, fraction, ranges, n, hidden);
+    photo_draw_fixed_between(frame, &view, placements[frame->photo_placement_count - 1].end, end, hidden);
+    free(ranges);
+    tex_restore();
+    ms_end();
+    render_photo_presented_stats((uint32_t)room_op->first);
+    render_photo_scene_end();
+    photo_present_ui_records(view.hidden_layers);
+    photo_restored_camera = view.camera;
+    photo_restored_camera_valid = 1;
+    photo_restored = 1;
+    presenting_replay = 1;
+    present_blend = fraction;
+    memcpy(replay_r, view.camera.rotation, sizeof replay_r);
+    memcpy(replay_t, view.camera.translation, sizeof replay_t);
+    replay_h = view.camera.h;
+    replay_ofx = view.camera.ofx;
+    replay_ofy = view.camera.ofy;
+    memcpy(shown_rect, rect, sizeof shown_rect);
     return 1;
 }

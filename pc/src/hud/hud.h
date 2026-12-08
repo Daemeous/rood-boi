@@ -21,6 +21,7 @@
  * fallback). Every call is on the game thread. */
 #ifndef ROOD_HUD_H
 #define ROOD_HUD_H
+#include "../draw_items.h"
 #include "../classic/typeset.h"
 #ifdef __cplusplus
 extern "C" {
@@ -28,8 +29,8 @@ extern "C" {
 
 /* The kinds (hud_hook.h repeats the game's): status, the timing word (BATTLE.PRG
  * vs_battle_drawAbilityTimingResult); chain, "3 CHAINS" (vs_battle_drawChainCount); buff, an equipment's class or
- * affinity change (func_8009695C: WEAPON HUMAN +1); damage, a number over an actor
- * (func_80094B0C: damage, healing, a stat's change); travel, the Travel prompt on a
+ * affinity change (vs_battle_drawEquipmentStatChange: WEAPON HUMAN +1); damage, a number over an actor
+ * (vs_battle_drawActorValueLabel: damage, healing, a stat's change); travel, the Travel prompt on a
  * Circle of Magic (fast_travel_prompt.cpp); notice, a line of the port's own news (the save
  * state slots': "Saved to slot 3", savestate_notice.cpp); name_window, the action's name in
  * text box 7 (5BF94.c vs_battle_displaySceneMessage: an event, not claimed: the game draws it). */
@@ -37,21 +38,21 @@ enum { PC_HUD_NONE = 0, PC_HUD_STATUS = 1, PC_HUD_CHAIN, PC_HUD_BUFF, PC_HUD_DAM
     PC_HUD_NAME_WINDOW, PC_HUD_GAUGES, PC_HUD_FIGURE, PC_HUD_STATUS_ICONS, PC_HUD_BATTLE_MODE, PC_HUD_ABILITY_ICONS, PC_HUD_ACTOR_WORD, PC_HUD_TIMER, PC_HUD_EMOTE, PC_HUD_TEXT_FRAME, PC_HUD_TEXT_BAND, PC_HUD_BOX_TEXT, PC_HUD_IMAGE, PC_HUD_TARGET_ROW, PC_HUD_TARGET_LINE, PC_HUD_TARGET_MARKER, PC_HUD_MENU_BACKGROUND, PC_HUD_MENU_COMMAND, PC_HUD_MENU_ROW, PC_HUD_MENU_CURSOR, PC_HUD_MENU_TABS, PC_HUD_OPTION_VALUE, PC_HUD_ITEMS_CATEGORY, PC_HUD_ITEMS_STATUS_BUTTON, PC_HUD_EQUIP_STATS, PC_HUD_DP_PP_BARS, PC_HUD_GEM_SLOTS, PC_HUD_STAT_PAGE, PC_HUD_OK_MARK, PC_HUD_STORAGE_BUTTONS, PC_HUD_STORAGE_COUNTS, PC_HUD_LOOT_CAPACITIES, PC_HUD_DISCARD_COUNT, PC_HUD_RENAME_GRID, PC_HUD_RENAME_BOX, PC_HUD_FILE_MENU, PC_HUD_FILE_ELEMENT, PC_HUD_MENUF, PC_HUD_MENUF_LOAD, PC_HUD_MAP_ROOMS, PC_HUD_MINIMAP, PC_HUD_KINDS };
 /* gauges: the status display's HP / MP / RISK gauges with their digits and labels, or RISK ZERO (5BF94.c
  * vs_battle_drawBattleHud's _renderStatBar calls). figure: its five limb sprites, with the game's stance and
- * condition indices. actor_word: a word over an actor (2842C.c's label loop: MISS, func_8009506C; a combat
- * label, func_80095258: the ailments' and buffs' words, a lowered stat's arrow). timer: the time attack's
+ * condition indices. actor_word: a word over an actor (2842C.c's label loop: MISS, vs_battle_drawLockedFloatingLabel; a combat
+ * label, vs_battle_drawActorStatusLabel: the ailments' and buffs' words, a lowered stat's arrow). timer: the time attack's
  * (5BF94.c _renderTimer, while vs_battle_lowerScreenUiState is 1). emote: a balloon over an actor (2842C.c
- * func_80095C18: the dots, '!', '?', the heart; an off-screen actor's arrow; a far actor's sprite), linked
+ * vs_battle_drawActorMarker: the dots, '!', '?', the heart; an off-screen actor's arrow; a far actor's sprite), linked
  * into the actor's depth-sorted slot. text_frame: a text box's frame (5BF94.c vs_menu_drawTextBoxFrame: the talk
  * bubbles' and the information box's shapes), in the box's entries of the text boxes' own ordering table
- * (vs_menu_activeTextBoxOrderingTable). text_band: a text box's band across the screen (func_800CD158: the name window's; the picture
+ * (vs_menu_activeTextBoxOrderingTable). text_band: a text box's band across the screen (vs_menu_drawInformationBoxBackdrop: the name window's; the picture
  * behind darkened in steps, black past it, the action's icon), likewise. box_text: a text box's text as
  * _printVariableWidthFont sets it this frame (its glyphs: code, font table, colour style, place, brightness; the
  * typewriter, pages, arrow, sounds and buttons stay the game's), in the box's entry 3. image: a portrait or still
  * (vs_render_drawGimLayer; its tiled drawer, vs_render_gimLayerDrawRoutines[0]: the others stay the game's). target_row: a row of the
- * targeting list (58578.c func_800C1DC4: a part's name by the raw printer, its plate; its fade stepped by the
- * game), in the slot the game linked it into. target_line: a selected row's leader lines (func_800C16FC, func_800C1A40:
+ * targeting list (58578.c vs_battle_drawSphereTargetLabel: a part's name by the raw printer, its plate; its fade stepped by the
+ * game), in the slot the game linked it into. target_line: a selected row's leader lines (vs_battle_drawRightTargetLabelLink, vs_battle_drawLeftTargetLabelLink:
  * from the part's point to the row, swept in by their age), in vs_scratch.unk8. target_marker: the area target's
- * marker (func_800C28AC: the brackets' quads, its sprites, one pulsing), in vs_scratch.unk4 - 4. menu_background,
+ * marker (vs_battle_drawSpherePositionCursor: the brackets' quads, its sprites, one pulsing), in vs_scratch.unk4 - 4. menu_background,
  * menu_command, menu_row, menu_cursor, menu_tabs: MAINMENU's shared frame (58EC.c; every menu screen's): the
  * background's four sprites (its own slot), the command title's sprite, a row of vs_battle_menuItems (its window,
  * label, counts and icons in vs_scratch.unk8 - 4 .. + 12), the pointing hand and the tab arrows (vs_scratch.unk8).
@@ -249,7 +250,7 @@ typedef struct {
 /* The name window as it is now (text box 7 open with the scene message's text): 1 and its fields. */
 int pc_hud_bridge_name_window(pc_hud_fields* f) __attribute__((weak));
 /* The game's own spawner for kind (status: vs_battle_renderBattleAbilityTimingResult,
- * chain: func_80093F24, buff: func_80096768, damage: func_80093B68 on Ashley, travel:
+ * chain: vs_battle_queueChainCount, buff: vs_battle_queueEquipmentStatChangeLabel, damage: vs_battle_queueActorValueLabel on Ashley, travel:
  * the forced prompt, fast_travel.c); 0 when it could not. */
 int pc_hud_bridge_spawn(int kind, const pc_hud_spawn* s) __attribute__((weak));
 /* Keeps the game's element of kind (the one spawned) at s->age (each vsync); 0 when it has none. */
@@ -281,7 +282,7 @@ enum {
     PC_HUD_CMD_DIGIT,    /* one digit (_renderDigit): a the font (2: the separator), b the digit */
     PC_HUD_CMD_FRAME,    /* a text box's frame by the game's routine (vs_menu_drawTextBoxFrame) on a copy of the box: a its id
                           * (its ordering-table entries), b the shape, c the flip, d the tail; x, y, w, h */
-    PC_HUD_CMD_BAND,     /* a text box's band by the game's routine (func_800CD158) on a copy of the box: a its id, b
+    PC_HUD_CMD_BAND,     /* a text box's band by the game's routine (vs_menu_drawInformationBoxBackdrop) on a copy of the box: a its id, b
                           * top (1: from the top), c its edge (rows grown), d its lines; font settled (its icon),
                           * align the icon (the box's unk0_8) */
     PC_HUD_CMD_CHAR,     /* a glyph of the text boxes' font by the game's printer (vs_battle_printVariableWidthFontChar)
@@ -289,11 +290,11 @@ enum {
                           * x, y */
     PC_HUD_CMD_IMAGE,    /* an image by the game's drawer (vs_render_gimLayerDrawRoutines[b]) as vs_render_drawGimLayer calls it: a the image
                           * (0..2), c its CLUT word; in the kind's slot */
-    PC_HUD_CMD_PLATE,    /* a target row's plate as func_800C1DC4 builds it (one packet: a black tile, then a POLY_G4
+    PC_HUD_CMD_PLATE,    /* a target row's plate as vs_battle_drawSphereTargetLabel builds it (one packet: a black tile, then a POLY_G4
                           * across): x, y, w x h the gradient's, color its left colour word, color2 its right (PS1 BGR);
                           * a, b the tile's place, c, d its size */
-    PC_HUD_CMD_LEADER,   /* a target row's leader line by the game's routine (func_800C16FC; b 1: func_800C1A40, the left
-                          * half's) as func_800C1DC4 calls it: x, y its start, c, d where it meets the row, a the count
+    PC_HUD_CMD_LEADER,   /* a target row's leader line by the game's routine (vs_battle_drawRightTargetLabelLink; b 1: vs_battle_drawLeftTargetLabelLink, the left
+                          * half's) as vs_battle_drawSphereTargetLabel calls it: x, y its start, c, d where it meets the row, a the count
                           * (its sweep); in the kind's slot (the routine's vs_scratch.unk8) */
     PC_HUD_CMD_QUAD,     /* a textured four-point polygon as the label loop's draws build theirs (POLY_FT4: the
                           * numbers, buffs): a the page word (with its blending), b the CLUT word, c, d its u, v;
@@ -306,9 +307,7 @@ enum {
     PC_HUD_CMD_MENU_INT, /* a number by MAINMENU's printer (vs_mainMenu_renderIntColor: its digits right to left from
                           * x, a '-' before a negative): a the value, color the colour word */
     PC_HUD_CMD_STAT_BAR, /* the game's gauge (vs_battle_renderStatBar): a the colour (0..3), b the fill; x, y */
-    PC_HUD_CMD_PACKET,   /* a primitive of the game's words as given (w of them, 1..15: a, b, c, d, then text's words
-                          * (aligned, in the draw's arena); the tag its own),
-                          * linked into the slot as the game's vs_battle_addTile / vs_battle_insertTpage do */
+    PC_HUD_CMD_DRAW_RUN, /* one or two typed primitives with an optional draw mode before and after */
     PC_HUD_CMD_FONT_TEXT, /* the text boxes' font by the game's printer (vs_battle_printVariableWidthFontChar) after
                            * vs_battle_setFontStyle(a): text its glyph codes (length of them), x, y, b a fixed step
                            * (0: each glyph's width); linked at the slot (the printer's ot + 3) */
@@ -328,6 +327,13 @@ enum {
     PC_HUD_CMD_MINIMAP /* the field's area map's rooms by the game's own draw (scene_submit.zig pc_field_minimap_draw) from a yaw (a) and the
                         * slide it has made (b): its shapes at ordering table slot 5, its markers at slot 4 */
 };
+
+typedef struct pc_hud_draw_run {
+    int mode, after;
+    int count;
+    pc_item item[2];
+} pc_hud_draw_run;
+
 typedef struct {
     int type;
     int x, y, w, h;
@@ -338,6 +344,7 @@ typedef struct {
     const char* text;
     int length;
     int a, b, c, d;
+    const pc_hud_draw_run* run;
     pc_text_typeset typeset; /* text_raw with font 4 (the status style) */
     float sub[3];            /* quad of a phase list (the claim's `at` pass): the offsets from the whole pixel x, y, and y + h are at, in game pixels (x, the top's y, the bottom's y) */
     short corner[8];         /* quad with fit 1: x0, y0 .. x3, y3 from x, y, in the packet's vertex order */

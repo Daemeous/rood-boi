@@ -75,6 +75,6 @@ void func_8009E5C4(int);
 void vs_actors_beginActorDeath(int, void*, int);
 int vs_actors_enableModelPalettePulse(int, int, int);
 void vs_field_setActorCollisionBypass(int, int);
-void func_800941FC(void);
+void vs_battle_updateAndDrawFloatingLabels(void);
 
 extern vs_battle_objectData vs_battle_objectDataSlots[16];

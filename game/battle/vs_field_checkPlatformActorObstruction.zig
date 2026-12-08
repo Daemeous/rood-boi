@@ -40,8 +40,8 @@ pub fn vs_field_checkPlatformActorObstruction(contact: c_int, point: ?*v.SVECTOR
         actor.unk0.unk34.vx = 0;
         actor.unk0.unk34.vy = 3;
         actor.unk0.unk34.vz = 0;
-        actor.unk6EE = 0;
-        actor.unk6EF = 0;
+        actor.platformOffsetX = 0;
+        actor.platformOffsetZ = 0;
         psx.setBits(&actor.unk0, "unkA_0", 3);
         psx.setBits(&actor.unk0, "unkA_3", 0);
         psx.setBits(&actor.unk0, "unk9_6", 0);

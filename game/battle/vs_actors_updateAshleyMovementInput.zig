@@ -38,7 +38,7 @@ pub fn vs_actors_updateAshleyMovementInput() callconv(.c) c_int {
     } else {
         c.vs_field_updateCameraOrbitInput();
 
-        const pad = v.g.D_800F1A50();
+        const pad = v.g.vs_actors_ashleyMoveInput();
         pad[3] = 0;
         pad[1] = 0;
 

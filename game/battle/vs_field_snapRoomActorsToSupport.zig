@@ -27,11 +27,11 @@ pub fn vs_field_snapRoomActorsToSupport() callconv(.c) void {
             var j: c_int = 0;
             while (j < 16) : (j +%= 1) {
                 const obj = objs[@intCast(j)] orelse continue;
-                if (@as(c_int, obj.unk1C) == x and
-                    @as(c_int, obj.unk20) == z and
-                    @as(c_int, obj.unk1E) -% 0x80 < h)
+                if (@as(c_int, obj.positionX) == x and
+                    @as(c_int, obj.positionZ) == z and
+                    @as(c_int, obj.positionY) -% 0x80 < h)
                 {
-                    h = @as(c_int, obj.unk1E) -% 0x80;
+                    h = @as(c_int, obj.positionY) -% 0x80;
                 }
             }
 

@@ -19,7 +19,7 @@ fn state() *v.vs_battle_ActionState {
 /// Records the current action's shape, range, angle and area of effect and the attacker's facing; lists the
 /// actors 0..9 the action may target (alive and targetable, the attacker only when its kind allows, of an
 /// allegiance it reaches, not untargetable 0x8000): every limb with a part for limb-targeting kinds, else the
-/// body; then the attacker's own point and position, the area preview (func_800C05EC) for the player, and
+/// body; then the attacker's own point and position, the area preview (vs_battle_setSphereVolumes) for the player, and
 /// camera mode 2.
 pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
     var actorState: v.func_8006EBF8_t = undefined;
@@ -91,7 +91,7 @@ pub fn vs_battle_collectGroundAreaActionTargets(arg0: c_int) callconv(.c) void {
         state().pendingAreaTargetCenter.pad = 0;
     }
     if (state().isPlayerAction != 0) {
-        c.func_800C05EC(&state().rangeShape, &state().areaShape, count, &state().previews);
+        c.vs_battle_setSphereVolumes(&state().rangeShape, &state().areaShape, count, &state().previews);
     }
     v.g._cameraMode().* = 2;
 }

@@ -337,47 +337,6 @@ def bits(limit=0):
     print(f"rewrote {n} sites")
 
 
-PAD = [
-    # const x: *T = @ptrFromInt(pad.addr(0xN));  ->  pad.at(T, 0xN)
-    (re.compile(r"(:\s*\*(?:const\s+)?)([\w.\[\]]+)(\s*=\s*)@ptrFromInt\(pad\.addr\((0x[0-9A-Fa-f]+)\)\)"),
-     lambda m: m.group(1) + m.group(2) + m.group(3) + "pad.at(" + m.group(2) + ", " + m.group(4) + ")"),
-    # x: [*]T = ...  ->  pad.many(T, 0xN)
-    (re.compile(r"(:\s*\[\*\](?:const\s+)?(?:align\(\d+\)\s+)?)([\w.]+)(\s*=\s*)@ptrFromInt\(pad\.addr\((0x[0-9A-Fa-f]+)\)\)"),
-     lambda m: m.group(1) + m.group(2) + m.group(3) + "pad.many(" + m.group(2) + ", " + m.group(4) + ")"),
-    # @as([*]const T, @ptrFromInt(pad.addr(0xN)))  ->  pad.many(T, 0xN)
-    (re.compile(r"@as\(\[\*\](?:const\s+)?(?:align\(\d+\)\s+)?([\w.]+), @ptrFromInt\(pad\.addr\((0x[0-9A-Fa-f]+)\)\)\)"),
-     lambda m: "pad.many(" + m.group(1) + ", " + m.group(2) + ")"),
-    # @as(*[3]i32, @ptrFromInt(...))  ->  pad.at([3]i32, 0xN)
-    (re.compile(r"@as\(\*(?:const\s+)?(\[\d+\][\w.]+), @ptrFromInt\(pad\.addr\((0x[0-9A-Fa-f]+)\)\)\)"),
-     lambda m: "pad.at(" + m.group(1) + ", " + m.group(2) + ")"),
-    # @as(*const T, @ptrFromInt(pad.addr(0xN)))  ->  pad.at(T, 0xN)
-    (re.compile(r"@as\(\*(?:const\s+)?([\w.]+), @ptrFromInt\(pad\.addr\((0x[0-9A-Fa-f]+)\)\)\)"),
-     lambda m: "pad.at(" + m.group(1) + ", " + m.group(2) + ")"),
-]
-
-
-def pad_mode():
-    saved, n = [], 0
-    for f in zig_files():
-        if f.endswith("game/common/pad.zig"):
-            continue
-        path = ROOT / f
-        text = path.read_text()
-        orig = text.split("\n")
-        new = text
-        for rx, fn in PAD:
-            new = rx.sub(fn, new)
-        if new != text:
-            for i, (a, b) in enumerate(zip(orig, new.split("\n"))):
-                if a != b:
-                    saved.append((f, i + 1, a))
-                    n += 1
-            path.write_text(new)
-    SAVED.parent.mkdir(parents=True, exist_ok=True)
-    SAVED.write_text("".join(f"{f}\t{l}\t{t}\n" for f, l, t in saved))
-    print(f"rewrote {n} lines")
-
-
 def probe_edit(only):
     """Rewrite each fieldAt/byteAt call as a block that @compileLog's the type of its base expression and then
     does the call. The build then fails, once, listing the types; `probe-read` turns them into named fields."""
@@ -477,7 +436,7 @@ def probe_apply(logfile):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["scan", "named", "fix", "check", "probe", "probe-apply", "bits", "pad"])
+    ap.add_argument("mode", choices=["scan", "named", "fix", "check", "probe", "probe-apply", "bits"])
     ap.add_argument("--max", type=int, default=0)
     ap.add_argument("--files")
     ap.add_argument("--log", help="probe-apply: the failed build's output")
@@ -487,8 +446,6 @@ def main():
         scan()
     elif a.mode == "named":
         named(a.max, set(a.files.split(",")) if a.files else None)
-    elif a.mode == "pad":
-        pad_mode()
     elif a.mode == "bits":
         bits()
     elif a.mode == "probe":

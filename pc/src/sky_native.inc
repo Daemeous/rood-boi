@@ -243,3 +243,12 @@ int pc_sky_json(char* out, int size)
         s->columns * s->rows, dome.verts, dome.tris, (double)pc_sky_dome_scale, (double)pc_sky_dome_lift);
     return n;
 }
+
+/* The held frame has already drawn the sphere and loaded its dome data.
+ * A camera step only supplies another rotation. */
+int pc_photo_sky_sphere(const pc_sky_state* sky, pc_item* out, int capacity)
+{
+    if (!dome.tried || sky->kind != SKY_SPHERE)
+        return 0;
+    return sky_build_sphere(sky, out, capacity);
+}

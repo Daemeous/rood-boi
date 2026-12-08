@@ -17,19 +17,19 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
     var scale: c_int = 0; // uninitialised in the original on the height path when the mode has no case below
     var stick_x: c_int = state.unk38.words[0];
     var stick_y: c_int = state.unk38.words[1];
-    const flags: v.func_800C1564_flags = state.unk0[0].unk4.flags;
+    const flags: v.func_800C1564_flags = state.unk0[0].scale.flags;
     offset.words[0] = stick_x;
     offset.words[1] = stick_y;
     point.pad = 0;
     var result: c_int = 0;
-    if (state.unk2A != 0) {
+    if (state.wireShape != 0) {
         point.vx = state.unk0[0].unk8.vx;
         point.vy = state.unk0[0].unk8.vy;
         point.vz = state.unk0[0].unk8.vz;
-        c.func_800C2B0C(@ptrCast(&state.unk0[0].unk8), @as(c_int, state.unk2A) - 1);
+        c.vs_battle_cacheSphereTerrainRow(@ptrCast(&state.unk0[0].unk8), @as(c_int, state.wireShape) - 1);
         return 0;
     }
-    _ = c.func_800C282C();
+    _ = c.vs_battle_buildSphereCameraBasis();
     var lock_pitch: c_int = 0;
     stick_x = c.vs_battle_mapStickDeadZone(v.g.vs_main_stickPosBuf().rStickX);
     stick_y = c.vs_battle_mapStickDeadZone(v.g.vs_main_stickPosBuf().rStickY);
@@ -50,7 +50,7 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
             }
         }
         stick_x +%= offset.vec.vy;
-        stick_y = v.g.vs_battle_targetSphere().*.?.unk0[0].unk0 & 0x7F;
+        stick_y = v.g.vs_battle_targetSphere().*.?.unk0[0].kind & 0x7F;
         if (psx.conv(c_uint, stick_y - 1) < 2) {
             stick_y = height_unit;
         } else {
@@ -67,7 +67,7 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
         const old_x: c_int = offset.vec.vx;
         const old_z: c_int = offset.vec.vz;
         const cur = v.g.vs_battle_targetSphere().*.?;
-        const angle: c_int = -@as(c_int, cur.unk0[0].unk2) - cur.unk22;
+        const angle: c_int = -@as(c_int, cur.unk0[0].angle) - cur.cameraYaw;
         if (stick_x == 0 and stick_y == 0) {
             if ((held & 0x1000) != 0) {
                 stick_y = -0x40;
@@ -107,7 +107,7 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
     }
     if (offset.vec.pad != 0) {
         const cur = v.g.vs_battle_targetSphere().*.?;
-        c.func_800C4650(@ptrCast(cur.unk44), cur.unk2E);
+        c.vs_battle_updateSphereTargetHighlights(@ptrCast(cur.unk44), cur.areaTargetCount);
     }
     const pressed: c_uint = v.g.vs_main_buttonsPressed().all;
     if (offset.vec.pad == 0) {
@@ -120,17 +120,17 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
             c.vs_battle_playMenuSelectSfx();
             const cur = v.g.vs_battle_targetSphere().*.?;
             cur.unk38.vec.pad = 1;
-            cur.unk0[0].unk0 |= 0x80;
-            cur.unk0[1].unk0 &= 0x7F;
+            cur.unk0[0].kind |= 0x80;
+            cur.unk0[1].kind &= 0x7F;
         }
     } else if ((pressed & 0x40) != 0) {
         c.vs_battle_playMenuLeaveSfx();
         const cur = v.g.vs_battle_targetSphere().*.?;
-        cur.unk0[0].unk0 &= 0x7F;
-        cur.unk0[1].unk0 |= 0x80;
+        cur.unk0[0].kind &= 0x7F;
+        cur.unk0[1].kind |= 0x80;
         cur.unk38.vec.pad = 0;
         var i: c_int = 0;
-        while (i < v.g.vs_battle_targetSphere().*.?.unk2E) : (i += 1) { // i < a u8 count
+        while (i < v.g.vs_battle_targetSphere().*.?.areaTargetCount) : (i += 1) { // i < a u8 count
             const trigger = psx.at(@as([*]v.func_800C5798_t, @ptrCast(v.g.vs_battle_targetSphere().*.?.unk44.?)), i);
             if ((trigger.unk9 >> 4) == 0) {
                 _ = c.vs_actors_disableModelPalettePulse(trigger.unk9, @as(i8, @bitCast(trigger.unkA)));
@@ -140,12 +140,12 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
         c.vs_battle_playMenuSelectSfx();
         result = 1;
     }
-    const m: *v.MATRIX = @ptrCast(@alignCast(c.func_800C085C(@ptrCast(&v.g.vs_battle_targetSphere().*.?.unk0[0].unk4.flags), v.g.vs_battle_targetSphere().*.?.unk0[0].unk2)));
+    const m: *v.MATRIX = @ptrCast(@alignCast(c.vs_battle_buildSphereVolumeTransform(@ptrCast(&v.g.vs_battle_targetSphere().*.?.unk0[0].scale.flags), v.g.vs_battle_targetSphere().*.?.unk0[0].angle)));
     c.vs_render_loadFrameViewMatrix();
     const unit: c_int = psx.getBits(&flags, "unk1");
     while (true) {
         const cur = v.g.vs_battle_targetSphere().*.?;
-        switch (cur.unk0[0].unk0 & 0x7F) {
+        switch (cur.unk0[0].kind & 0x7F) {
             1 => {
                 scale = @divTrunc(@as(c_int, cur.unk38.vec.vy) * 2, unit);
                 scale = native_math.vs_core_mathSqrtQ12(0x1000 -% scale *% scale);
@@ -198,10 +198,10 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
         point.vx = psx.conv(i16, @as(c_int, cur.unk0[0].unk8.vx) +% ((stick_x *% m.m[0][0] +% stick_y *% m.m[2][0] +% 0x800) >> 12));
         point.vz = psx.conv(i16, @as(c_int, cur.unk0[0].unk8.vz) +% ((stick_x *% m.m[0][2] +% stick_y *% m.m[2][2] +% 0x800) >> 12));
     }
-    c.func_800C28AC(@ptrCast(point), lock_pitch);
+    c.vs_battle_drawSpherePositionCursor(@ptrCast(point), lock_pitch);
     cur = v.g.vs_battle_targetSphere().*.?;
-    if ((cur.unk0[1].unk0 & 0x80) == 0) {
-        cur.unk0[1].unk1 = 0;
+    if ((cur.unk0[1].kind & 0x80) == 0) {
+        cur.unk0[1].rangeKind = 0;
         const words: *align(2) const [2]c_int = @ptrCast(point);
         stick_x = words[0];
         stick_y = words[1];
@@ -210,7 +210,7 @@ pub fn vs_battle_updateSphereTargetPosition(point_arg: ?*v.SVECTOR) callconv(.c)
         target[1] = stick_y;
     }
     if (result != 0) {
-        c.func_800C4650(@ptrCast(cur.unk44), cur.unk2E);
+        c.vs_battle_updateSphereTargetHighlights(@ptrCast(cur.unk44), cur.areaTargetCount);
     }
     return result;
 }

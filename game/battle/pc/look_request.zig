@@ -8,13 +8,13 @@ const v = @import("views_battle_motion");
 /// half), and `kind` into bits 4-6 of byte 0xB.
 fn lookRequest(id: c_int, position: [*]const c_int, b: c_int, kind: c_int) void {
     const a = v.g.vs_actors_actorRecords()[@intCast(id)].?;
-    // unk5EC is the SVECTOR the words land in: vx and vy, then vz and the pad.
+    // routeTarget is the SVECTOR the words land in: vx and vy, then vz and the pad.
     const xy: [2]i16 = @bitCast(position[0]);
     const z: [2]i16 = @bitCast(position[1]);
-    a.unk5EC.vx = xy[0];
-    a.unk5EC.vy = xy[1];
-    a.unk5EC.vz = z[0];
-    a.unk5EC.pad = @truncate(b);
+    a.routeTarget.vx = xy[0];
+    a.routeTarget.vy = xy[1];
+    a.routeTarget.vz = z[0];
+    a.routeTarget.pad = @truncate(b);
     const flags = psx.bitsAt(u8, &a.unk0._bits_skip, 3);
     flags.* = (flags.* & 0x8f) | @as(u8, @truncate(@as(c_uint, @bitCast(kind))));
 }

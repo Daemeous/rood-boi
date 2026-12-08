@@ -234,7 +234,7 @@ def cross_geometry(game):
     step = game.data("vs_battle_shortcutHudAnimationStep", 1)[0]
     steps = game.data("vs_battle_rowAnimationSteps", 16)
     slide = int.from_bytes(steps[step:step + 1], "little", signed=True) if step < 16 else None
-    table = game.data("D_800EBC88", 16)
+    table = game.data("vs_battle_firstShortcutDigitOffsets", 16)
     faces = {}
     for k, button in enumerate(CELLS):
         v = int.from_bytes(table[4 * k:4 * k + 4], "little")

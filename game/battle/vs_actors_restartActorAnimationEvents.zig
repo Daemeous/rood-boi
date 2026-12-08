@@ -20,7 +20,7 @@ inline fn loadAnimation() LoadAnimFn {
 }
 
 /// The C calls vs_actors_runAnimationEvents through `(void (*)())` with a fourth argument
-/// the decoder ignores (it reads state->unk544 itself).
+/// the decoder ignores (it reads state->eventScript itself).
 const DecodeFn = *const fn (*v.D_800F4538_t, *v.D_800F4538_unkC54, c_int, *u8) callconv(.c) void;
 /// (A function, not a module-level pointer constant: that would be a relocated data slot in the engine library.)
 inline fn decode() DecodeFn {
@@ -59,8 +59,8 @@ pub fn vs_actors_restartActorAnimationEvents(arg0: ?*v.D_800F4538_t) callconv(.c
         count = @as(c_int, op[1]) + 0xFF;
     }
 
-    actor.blendPose.unk542 = psx.conv(u16, count);
-    psx.put(&actor.blendPose.unk544, next);
+    actor.blendPose.nextEventFrame = psx.conv(u16, count);
+    psx.put(&actor.blendPose.eventScript, next);
 
     decode()(actor, &actor.blendPose, 2, &next[0]);
 }

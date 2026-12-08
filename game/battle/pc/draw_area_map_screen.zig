@@ -2,7 +2,6 @@
 const c = @import("c_map_view");
 const v = @import("views_map_view");
 const common = @import("common");
-const pad = @import("common").pad;
 const psx = common.psx;
 const gte = @import("common").gte;
 
@@ -81,11 +80,11 @@ fn mapRtps(view: *const gte.View, xy: c_uint, z: c_int) c_uint {
     return @bitCast(mapProject(view, xy, z).sxy);
 }
 
-/// orig: pc_map_row (pc/src/map_view.c)
-/// A triangle/circle row buffer after the edge flags (the original never checks the scratchpad's end).
-fn mapRow(offset: c_int) [*]i16 {
-    if (offset < 0 or 0x1bc +% offset +% 2 > 0x400) c.pc_unimplemented("map row buffer beyond scratchpad");
-    return @ptrCast(@alignCast(pad.many(u8, 0x1bc) + @as(usize, @intCast(offset))));
+const TriangleBounds = [141][2]i16;
+
+fn triangleRow(bounds: *TriangleBounds, row: c_int) *[2]i16 {
+    if (row < 0 or row >= bounds.len) c.pc_unimplemented("map triangle exceeds scanline workspace");
+    return &bounds[@intCast(row)];
 }
 
 /// orig: pc_map_cell (pc/src/map_view.c)
@@ -196,13 +195,19 @@ fn spanRow(spans: [*]i16, row: c_int) [*]i16 {
 pub fn drawAreaMapScreen(origin: *c.SVECTOR, m: *c.MATRIX, scale: c_int) callconv(.c) void {
     const state = v.g.vs_battle_targetSphere().*.?;
     const view = gte.frame(); // the camera's view vs_render_loadFrameViewMatrix set for this frame
-    const grid: [*]u8 = pad.many(u8, 0x88);
-    const rows: [*]u8 = pad.many(u8, 0xdc);
-    const edges: [*]u8 = pad.many(u8, 0x1bc);
+    var cell_heights: [84]u8 = @splat(1);
+    cell_heights[83] = 0;
+    var row_counts: [224]u8 = @splat(0);
+    var edge_flags: [180]u8 = @splat(0);
+    var edge_ends: [180]u8 = @splat(0);
+    var bounds: TriangleBounds = undefined;
+    var projected_points: [64]c_uint = undefined;
+    const grid: [*]u8 = &cell_heights;
+    const rows: [*]u8 = &row_counts;
+    const edges: [*]u8 = &edge_flags;
+    const points: [*]c_uint = &projected_points;
     const cells: [*]c_uint = @ptrCast(&state.cellValues);
     const spans: [*]i16 = @ptrCast(@alignCast(&state.spans));
-    const points: [*]c_uint = @ptrCast(@alignCast(edges));
-    const grid_words: [*]c_uint = @ptrCast(@alignCast(grid));
     const y: c_int = origin.vy;
     var k: c_int = undefined;
     var row: c_int = undefined;
@@ -212,14 +217,8 @@ pub fn drawAreaMapScreen(origin: *c.SVECTOR, m: *c.MATRIX, scale: c_int) callcon
     var index: c_int = undefined;
     var i: c_int = undefined;
 
-    i = 0x14;
-    while (i >= 0) : (i -%= 1) grid_words[@intCast(i)] = 0x01010101;
-    grid[0x53] = 0;
-    i = 0x15;
-    while (i < 0x7a) : (i +%= 1) grid_words[@intCast(i)] = 0;
-
     k = 0;
-    const view_turn: c_int = state.unk22;
+    const view_turn: c_int = state.cameraYaw;
     switch (((view_turn -% 0x200) >> 10) & 3) {
         0 => {
             row = 0;
@@ -304,7 +303,7 @@ pub fn drawAreaMapScreen(origin: *c.SVECTOR, m: *c.MATRIX, scale: c_int) callcon
         t2 +%= 0x8000;
         var t5: c_int = t3 >> 16;
         t3 = @bitCast((@as(c_uint, @bitCast(t3)) << 16) | 0x8000);
-        const e_b4 = psx.at(e, 0xb4);
+        const e_b4 = &edge_ends[@intCast(i)];
         if (@as(c_uint, @bitCast(t1 -% t5 +% 2)) < 5) {
             e.* = if (t3 < t2) 0xff else 0x7f;
             e_b4.* = psx.conv(u8, t1);
@@ -384,7 +383,7 @@ pub fn drawAreaMapScreen(origin: *c.SVECTOR, m: *c.MATRIX, scale: c_int) callcon
         var t5: c_int = t3 >> 16;
         if (t5 <= 0) continue;
         t3 = @bitCast((@as(c_uint, @bitCast(t3)) << 16) | 0x8000);
-        const e_b4 = psx.at(e, 0xb4);
+        const e_b4 = &edge_ends[@intCast(i)];
         if ((a2 & 0x7f) == 0x7f) {
             t2 = t9;
             t5 = e_b4.*;
@@ -461,7 +460,7 @@ pub fn drawAreaMapScreen(origin: *c.SVECTOR, m: *c.MATRIX, scale: c_int) callcon
                     while (t1 < t5) : ({
                         t1 +%= 1;
                         t2 +%= step;
-                    }) mapRow(0x12 +% (t1 -% top) *% 4)[0] = psx.conv(i16, t2 >> 16);
+                    }) triangleRow(&bounds, t1 -% top)[1] = psx.conv(i16, t2 >> 16);
                 } else {
                     step = mapStep(t2 -% t3, t1 -% t5);
                     if (t1 >= 0xe1) t1 = 0xe0;
@@ -472,13 +471,13 @@ pub fn drawAreaMapScreen(origin: *c.SVECTOR, m: *c.MATRIX, scale: c_int) callcon
                     while (t5 < t1) : ({
                         t5 +%= 1;
                         t3 +%= step;
-                    }) mapRow(0x10 +% (t5 -% top) *% 4)[0] = psx.conv(i16, t3 >> 16);
+                    }) triangleRow(&bounds, t5 -% top)[0] = psx.conv(i16, t3 >> 16);
                 }
             }
             k = top;
             while (k < bottom) : (k +%= 1) {
-                const bounds = mapRow(0x10 +% (k -% top) *% 4);
-                mapCut(psx.at(rows, k), spanRow(spans, k), bounds[0], bounds[1]);
+                const limit = triangleRow(&bounds, k -% top);
+                mapCut(psx.at(rows, k), spanRow(spans, k), limit[0], limit[1]);
             }
         }
     }

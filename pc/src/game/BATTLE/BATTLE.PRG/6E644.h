@@ -71,7 +71,7 @@ int vs_battle_aiRebuildActorActionPlans(void*);
 void vs_battle_aiSetActorNavigationOverride(int, int, int);
 void vs_battle_aiReleaseAiDestinationTile(int, int, int, int);
 int vs_battle_aiActorNavigationOverrideStatus(void);
-void func_800E5998(void);
+void vs_battle_aiResolveAiLinkedActors(void);
 void vs_battle_aiInitializeRoomNavigation(void);
 struct vs_battle_actor;
 int vs_battle_aiCreateActorAiState(struct vs_battle_actor*, int);

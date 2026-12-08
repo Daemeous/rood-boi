@@ -2,7 +2,6 @@
 const field = @import("c_146C");
 const v = @import("views_room_geometry");
 const common = @import("common");
-const pad = @import("common").pad;
 const psx = common.psx;
 const gte = @import("common").gte;
 const sprite_item = @import("common").sprite_item;
@@ -22,7 +21,9 @@ pub fn drawAreaMap(rooms: [*]c_uint, camera: *const gte.View) callconv(.c) void 
     const count: c_uint = @bitCast(scene.roomCount);
     const scratch = common.scratch.get();
     const ot: [*]c_uint = @ptrCast(@alignCast(scratch.unk4.?));
-    const xy: [*]c_uint = pad.many(c_uint, 0x100);
+    // Indices in the scene's faces and markers are bytes. RTPT writes a final group of three.
+    var projected_vertices: [258]c_uint = undefined;
+    const xy: [*]c_uint = &projected_vertices;
     const shapes: *c_uint = &ot[5];
     const markers: *c_uint = &ot[4];
     const blink: c_uint = v.g.vs_field_roomAnimationTicks().*;

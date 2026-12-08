@@ -9,23 +9,23 @@ const c = @import("c_44F14");
 /// Advances the unit's pose animation one step, or copies the current pose into the working copy when no step is due.
 pub fn vs_actors_updateActorAnimationBlend(unit_opt: ?*v.D_800F4538_t) callconv(.c) void {
     const unit = unit_opt.?;
-    c.func_800AFA28(@ptrCast(unit), @ptrCast(&unit.pose), 0);
+    c.vs_actors_advanceSkeletalAnimation(@ptrCast(unit), @ptrCast(&unit.pose), 0);
 
     tail: {
-        if (unit.unk5CC != 0) {
-            if (unit.unk5CC == 1) {
+        if (unit.blendFrame != 0) {
+            if (unit.blendFrame == 1) {
                 c.vs_actors_alignPoseRotationBranches(@ptrCast(&unit.blendPose.turns), @ptrCast(&unit.pose.turns), unit.unk0.nBones);
             }
 
             const v5b2: c_int = unit.framesPerStep;
 
             if (v5b2 != 1) {
-                const next: c_int = @as(c_int, unit.unk5CC) + 0xFF;
-                unit.unk5CC = psx.conv(u8, v5b2 +% next);
+                const next: c_int = @as(c_int, unit.blendFrame) + 0xFF;
+                unit.blendFrame = psx.conv(u8, v5b2 +% next);
 
-                if (unit.unk5CC >= unit.unk5CD) {
-                    unit.unk5CC = 0;
-                    unit.unk5CD = 0;
+                if (unit.blendFrame >= unit.blendFrames) {
+                    unit.blendFrame = 0;
+                    unit.blendFrames = 0;
                     break :tail;
                 }
             }
@@ -34,8 +34,8 @@ pub fn vs_actors_updateActorAnimationBlend(unit_opt: ?*v.D_800F4538_t) callconv(
                 @ptrCast(&unit.blendPose),
                 @ptrCast(&unit.pose),
                 unit.unk0.nBones,
-                unit.unk5CC,
-                unit.unk5CD,
+                unit.blendFrame,
+                unit.blendFrames,
             );
 
             psx.setBits(&unit.blendPose, "holdingLastFrame", psx.getBits(&unit.pose, "holdingLastFrame"));
@@ -43,11 +43,11 @@ pub fn vs_actors_updateActorAnimationBlend(unit_opt: ?*v.D_800F4538_t) callconv(
 
             c.vs_actors_updateMotionAndLookAt(@ptrCast(unit), 0);
 
-            unit.unk5CC +%= 1;
+            unit.blendFrame +%= 1;
 
-            if (unit.unk5CC >= unit.unk5CD) {
-                unit.unk5CC = 0;
-                unit.unk5CD = 0;
+            if (unit.blendFrame >= unit.blendFrames) {
+                unit.blendFrame = 0;
+                unit.blendFrames = 0;
             }
             return;
         }

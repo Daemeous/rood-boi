@@ -158,7 +158,7 @@ pub fn vs_battle_removeActorStatuses(mask: c_int, actor_ptr: ?*v.vs_battle_actor
                     actor.weapon.blade.affinities[inc] +%= 1;
 
                     if (actor.actorId == 0) {
-                        c.func_80096768(240, statIncrease +% 6, 1);
+                        c.vs_battle_queueEquipmentStatChangeLabel(240, statIncrease +% 6, 1);
                     }
                 }
 
@@ -166,13 +166,13 @@ pub fn vs_battle_removeActorStatuses(mask: c_int, actor_ptr: ?*v.vs_battle_actor
                     actor.weapon.blade.affinities[dec] -%= 1;
 
                     if (actor.actorId == 0) {
-                        c.func_80096768(240, statDecrease +% 6, (std.math.minInt(c_int) | 1));
+                        c.vs_battle_queueEquipmentStatChangeLabel(240, statDecrease +% 6, (std.math.minInt(c_int) | 1));
                     }
                 }
             }
 
-            actor.weapon.unk168[inc] = 0;
-            actor.weapon.unk168[dec] = 0;
+            actor.weapon.affinityModifiers[inc] = 0;
+            actor.weapon.affinityModifiers[dec] = 0;
 
             c._calculateWeaponClassAffinity(@ptrCast(actor));
         }
@@ -216,7 +216,7 @@ pub fn vs_battle_removeActorStatuses(mask: c_int, actor_ptr: ?*v.vs_battle_actor
                     actor.shield.base.affinities[inc] +%= 1;
 
                     if (actor.actorId == 0) {
-                        c.func_80096768(241, statIncrease +% 6, 1);
+                        c.vs_battle_queueEquipmentStatChangeLabel(241, statIncrease +% 6, 1);
                     }
                 }
 
@@ -224,7 +224,7 @@ pub fn vs_battle_removeActorStatuses(mask: c_int, actor_ptr: ?*v.vs_battle_actor
                     actor.shield.base.affinities[dec] -%= 1;
 
                     if (actor.actorId == 0) {
-                        c.func_80096768(241, statDecrease +% 6, (std.math.minInt(c_int) | 1));
+                        c.vs_battle_queueEquipmentStatChangeLabel(241, statDecrease +% 6, (std.math.minInt(c_int) | 1));
                     }
                 }
             }
@@ -241,7 +241,7 @@ pub fn vs_battle_removeActorStatuses(mask: c_int, actor_ptr: ?*v.vs_battle_actor
                         limb.armor.armor.affinities[inc] +%= 1;
 
                         if (actor.actorId == 0) {
-                            c.func_80096768(@as(c_int, limb.nameIndex), statIncrease +% 6, 1);
+                            c.vs_battle_queueEquipmentStatChangeLabel(@as(c_int, limb.nameIndex), statIncrease +% 6, 1);
                         }
                     }
 
@@ -249,7 +249,7 @@ pub fn vs_battle_removeActorStatuses(mask: c_int, actor_ptr: ?*v.vs_battle_actor
                         limb.armor.armor.affinities[dec] -%= 1;
 
                         if (actor.actorId == 0) {
-                            c.func_80096768(@as(c_int, limb.nameIndex), statDecrease +% 6, (std.math.minInt(c_int) | 1));
+                            c.vs_battle_queueEquipmentStatChangeLabel(@as(c_int, limb.nameIndex), statDecrease +% 6, (std.math.minInt(c_int) | 1));
                         }
                     }
                 }
@@ -261,6 +261,6 @@ pub fn vs_battle_removeActorStatuses(mask: c_int, actor_ptr: ?*v.vs_battle_actor
             }
         }
 
-        c.func_800971D4();
+        c.vs_battle_activateQueuedEquipmentStatLabels();
     }
 }

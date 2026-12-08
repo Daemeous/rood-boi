@@ -21,7 +21,7 @@ pub fn vs_actors_playActorAnimationAtFrame(arg0: c_int, arg1: c_int, arg2: c_int
 
     if (remaining > 0) {
         temp_s0.framesPerStep = psx.conv(u8, remaining);
-        c.func_800AFA28(@ptrCast(temp_s0), @ptrCast(&temp_s0.pose), 1);
+        c.vs_actors_advanceSkeletalAnimation(@ptrCast(temp_s0), @ptrCast(&temp_s0.pose), 1);
     }
 
     temp_s0.framesPerStep = 1;

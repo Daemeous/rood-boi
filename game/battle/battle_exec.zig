@@ -89,7 +89,7 @@ pub fn battleExec() callconv(.c) void {
                     const step = v.g.vs_battle_screenTransitionStep().*;
                     if (step != 1 and step != 2 and step != 4) {
                         skipCameraUpdate = 0;
-                        mode: switch (v.g.D_800F196C().*) {
+                        mode: switch (v.g.vs_battle_execMode().*) {
                             0 => {},
 
                             1 => {
@@ -97,7 +97,7 @@ pub fn battleExec() callconv(.c) void {
                                     break :mode;
                                 }
                                 if (c.vs_event_evaluateRoomEventTriggers(0x20, 0, 0, 0) == 1) {
-                                    c.func_80073898();
+                                    c.vs_event_enterQueuedOrPreparedCutscene();
                                     break :mode;
                                 }
                                 // ROOD_PC: the editor's Room Browser: a requested warp starts here, as a door would (pc/src/room_warp.c).
@@ -146,11 +146,11 @@ pub fn battleExec() callconv(.c) void {
                                         if (i >= 0 and psx.at(v.g.vs_battle_actors(), i).*.?.unk24 == 4 and
                                             c.vs_event_evaluateRoomEventTriggers(4, 0, i, 0) == 1)
                                         {
-                                            c.func_80073898();
+                                            c.vs_event_enterQueuedOrPreparedCutscene();
                                             break :mode;
                                         }
                                         if (c.vs_field_tryTriggerFacingTileEvent(0) != 0) {
-                                            c.func_80073898();
+                                            c.vs_event_enterQueuedOrPreparedCutscene();
                                             break :mode;
                                         }
                                         const room_object = c.vs_field_findFacingRoomObject(0);
@@ -196,9 +196,9 @@ pub fn battleExec() callconv(.c) void {
                                     break :mode;
                                 }
                                 switch (c.vs_actors_executeQueuedActorCommands()) {
-                                    1 => c.func_80073898(),
+                                    1 => c.vs_event_enterQueuedOrPreparedCutscene(),
                                     2 => {
-                                        v.g.D_800F18FC().* = 0;
+                                        v.g.vs_battle_recoveryRewardMode().* = 0;
                                         c.vs_items_openPendingEnemyLoot();
                                     },
                                     else => {},
@@ -249,7 +249,7 @@ pub fn battleExec() callconv(.c) void {
                                 if (c.func_800CEEBC() != 0) {
                                     _ = c.vs_effects_startEffectTrack(0);
                                 }
-                                if ((v.g.D_800F1868().* & 3) == 0) {
+                                if ((v.g.vs_effects_effectBusyFlags().* & 3) == 0) {
                                     c.func_80073484();
                                 }
                             },
@@ -258,7 +258,7 @@ pub fn battleExec() callconv(.c) void {
                                 if (v.g._cameraMode().* == 1) {
                                     c.vs_menu_frameworkUpdateMenuOverlay();
                                     const menu = c.vs_menu_frameworkActionSelectionState();
-                                    psx.put(v.g.D_800F18EC(), menu);
+                                    psx.put(v.g.vs_battle_actionSelection(), menu);
                                     const view: *v.D_800F18EC_t = @ptrCast(@alignCast(menu.?));
                                     if (view.unk0 == 2) {
                                         c.vs_field_dispatchBattleActionMenuResult(menu);
@@ -320,7 +320,7 @@ pub fn battleExec() callconv(.c) void {
                                         }
                                     },
                                     2 => {
-                                        if (c.func_80074294() == 0) {
+                                        if (c.vs_effects_actionEffectBusyFlags() == 0) {
                                             c.vs_field_finishTrapInteraction();
                                         }
                                     },
@@ -329,7 +329,7 @@ pub fn battleExec() callconv(.c) void {
                                         if (c._isLookAtAtDestination() != 0) {
                                             _ = c.vs_battle_aiRebuildActorActionPlans(&v.g.vs_battle_actionState().*.?.queue[0]);
                                             c.vs_battle_beginPostActionRecovery(0);
-                                            v.g.D_800F196C().* = 2;
+                                            v.g.vs_battle_execMode().* = 2;
                                         }
                                     },
                                     else => {},
@@ -345,21 +345,21 @@ pub fn battleExec() callconv(.c) void {
                                         }
                                     },
                                     2 => {
-                                        if (c.func_8007424C() != 0) {
+                                        if (c.vs_field_isChestAnimationReady() != 0) {
                                             c.vs_field_openChestContents();
                                         }
                                     },
                                     3 => {
                                         if (c.vs_field_updateChestContentsSelection() == 0) {
-                                            c.func_800742A4();
+                                            c.vs_field_finishChestInteraction();
                                         }
                                     },
                                     4 => {
                                         const ready = c.vs_field_trackInteractionCameraToAshley();
                                         if (c._isLookAtAtDestination() != 0 and ready != 0) {
-                                            c.func_800CB50C();
+                                            c.vs_menu_closeSceneMessage();
                                             c.vs_battle_beginPostActionRecovery(0);
-                                            v.g.D_800F196C().* = 2;
+                                            v.g.vs_battle_execMode().* = 2;
                                         }
                                     },
                                     else => {},
@@ -375,7 +375,7 @@ pub fn battleExec() callconv(.c) void {
                             },
 
                             11 => {
-                                if (c.func_800CB45C() == 0) {
+                                if (c.vs_menu_pollSceneMessage() == 0) {
                                     c.vs_field_endObjectInteractionWait();
                                 }
                             },
@@ -389,7 +389,7 @@ pub fn battleExec() callconv(.c) void {
                             else => {},
                         }
                     } else {
-                        if (v.g.D_800F196C().* == 3) {
+                        if (v.g.vs_battle_execMode().* == 3) {
                             c.vs_render_updateGimImageSet();
                         } else if ((status & 0x2000) == 0) {
                             _ = c.vs_actors_updateAshleyMovementInput();
@@ -397,7 +397,7 @@ pub fn battleExec() callconv(.c) void {
                     }
 
                     _ = c.vs_event_updateEventPlayback();
-                    switch (v.g.D_800F196C().*) {
+                    switch (v.g.vs_battle_execMode().*) {
                         1, 10, 12 => _ = c.vs_field_updateAshleyFollowCamera(),
                         2 => switch (v.g._cameraMode().*) {
                             7...10 => {},
@@ -408,7 +408,7 @@ pub fn battleExec() callconv(.c) void {
                     // ROOD_PC: right-stick camera in the menus that leave the scene in view (pc/src/camera_stick.c):
                     // the follow camera's own yaw and zoom, placed again when the stick moved them.
                     if (psx.weak(StickMenu, "pc_camera_stick_menu")) |stickMenu| {
-                        if (stickMenu(&v.g.vs_battle_cameraCurrentSpherical().*, psx.conv(c_int, v.g.D_800F196C().*),
+                        if (stickMenu(&v.g.vs_battle_cameraCurrentSpherical().*, psx.conv(c_int, v.g.vs_battle_execMode().*),
                             psx.conv(c_int, v.g._cameraMode().*), psx.conv(c_int, v.g.vs_battle_menuState().currentMenu)) != 0)
                         {
                             setCameraPosition();
@@ -419,14 +419,14 @@ pub fn battleExec() callconv(.c) void {
                     c.vs_render_buildCameraViewMatrix();
                     common.gte.setFrame(&v.g.vs_view().viewMatrix);
                     if (skipCameraUpdate == 0) {
-                        switch (v.g.D_800F196C().*) {
+                        switch (v.g.vs_battle_execMode().*) {
                             0, 1 => {
                                 const transition = v.g.vs_battle_screenTransitionStep().*;
                                 if (transition != 1 and transition != 2 and transition != 4) {
                                     switch (c.vs_battle_updateRoomActorVitals()) {
-                                        1 => c.func_80073898(),
+                                        1 => c.vs_event_enterQueuedOrPreparedCutscene(),
                                         2 => {
-                                            v.g.D_800F18FC().* = 0;
+                                            v.g.vs_battle_recoveryRewardMode().* = 0;
                                             c.vs_items_openPendingEnemyLoot();
                                         },
                                         else => {},
@@ -434,7 +434,7 @@ pub fn battleExec() callconv(.c) void {
                                 }
                             },
                             2 => {
-                                c.func_80088B8C();
+                                c.vs_battle_updateTargetingRiskPenalty();
                                 camera: switch (v.g._cameraMode().*) {
                                     1 => c.vs_battle_waitToCommitInitialTarget(),
                                     2 => c.vs_battle_waitToFilterAreaTargets(),
@@ -446,13 +446,13 @@ pub fn battleExec() callconv(.c) void {
                                     },
                                     5 => {
                                         if (c.pc_charge_skip(5) != 0) break :camera;
-                                        c.func_80078748();
+                                        c.vs_battle_waitForActionEffectReady();
                                     },
                                     6 => c.vs_battle_startReadyActionAnimation(),
                                     7 => c.vs_battle_updateBattleAbilityTiming(),
-                                    8 => c.func_80079030(),
-                                    9 => c.func_80079050(),
-                                    10 => c.func_800790BC(),
+                                    8 => c.vs_battle_startLiveActionPresentation(),
+                                    9 => c.vs_battle_waitForActionResolution(),
+                                    10 => c.vs_battle_waitForTargetRecovery(),
                                     11 => c.vs_battle_finishActionSequence(),
                                     12 => c.vs_battle_updateLootResults(),
                                     13 => c.vs_battle_updateAbilityUnlockDelay(),
@@ -461,7 +461,7 @@ pub fn battleExec() callconv(.c) void {
                                 }
                                 if (v.g._cameraMode().* < 4) {
                                     if (v.g._cameraMode().* != 0) {
-                                        c.func_800C0D78();
+                                        c.vs_battle_drawSphere();
                                     }
                                 }
                             },
@@ -478,11 +478,11 @@ pub fn battleExec() callconv(.c) void {
                             c.vs_actors_updateAndDrawRoomModels(psx.cptr(c.MATRIX, &v.g.vs_view().viewMatrix));
                             _ = c.vs_battle_processObjectDataQueue();
                             common.gte.setFrame(&v.g.vs_view().viewMatrix);
-                            c.func_800941FC();
+                            c.vs_battle_updateAndDrawFloatingLabels();
                         }
                     }
                     i = 0;
-                    v.g.D_800F1868().* = c.vs_effects_updateEffectRuntime();
+                    v.g.vs_effects_effectBusyFlags().* = c.vs_effects_updateEffectRuntime();
                     // ROOD_PC: rood.effects' retained primitives, once a frame (pc/src/effect_particles.c).
                     if (psx.weak(PrimFlush, "vs_effects_primLuaFlush")) |flush| {
                         setCursor(flush(psx.get(cursor()), ot + 18));
@@ -493,12 +493,12 @@ pub fn battleExec() callconv(.c) void {
                         const first = cursor();
                         const hud = psx.get(cursor());
                         c.vs_battle_drawBattleHud();
-                        if (psx.weak(Anchor, "pc_hw_anchor_packets")) |anchor| {
+                        if (psx.weak(Anchor, "pc_view_anchor_range")) |anchor| {
                             anchor(hud, psx.get(cursor()), 1);
                         }
                         if (psx.weak(Site, "pc_classic_site")) |site| site(46, null, 0, 0, first, cursor());
                     }
-                    c.func_800CB83C();
+                    c.vs_menu_updateTextBoxes();
                     while (i < @divTrunc(v.g.vs_gametime_tickspeed().*, 2)) : (i +%= 1) {
                         c.vs_main_setVibrateParams();
                         c.vs_render_updateBackgroundGradientTransition();
@@ -507,9 +507,9 @@ pub fn battleExec() callconv(.c) void {
                     }
                     c._drawScreenTransition(ot);
                     c.vs_render_drawFramebufferEffect(ot);
-                    if (v.g.D_800F196C().* == 1) {
+                    if (v.g.vs_battle_execMode().* == 1) {
                         c.func_800E511C();
-                    } else if (v.g.D_800F196C().* == 3) {
+                    } else if (v.g.vs_battle_execMode().* == 3) {
                         c.vs_battle_aiUpdateActorNavigationOverrides();
                     }
                     sprite_item.mask(ot + 0x820, v.g.vs_render_framebufferEffectState().* == 1 or v.g.vs_render_framebufferEffectState().* == 2);

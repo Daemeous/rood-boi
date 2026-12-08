@@ -5,7 +5,7 @@ const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
 /// orig: func_800CF830 (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// For every script on vs_effects_secondaryInstances's list, every effect whose renderer is func_800CE174 (the trail) is called with 3.
+/// For every script on vs_effects_secondaryInstances's list, every effect whose renderer is vs_effects_updateBoneTrail (the trail) is called with 3.
 pub fn func_800CF830(arg0: c_int, arg1: c_int) callconv(.c) void {
     const Renderer = *const fn (*align(4) v.func_800D4910_t, c_uint, c_int) callconv(.c) c_int; // effectExec
     _ = arg0;
@@ -15,7 +15,7 @@ pub fn func_800CF830(arg0: c_int, arg1: c_int) callconv(.c) void {
         var node = psx.get(s.context.unk34);
         while (node) |n| {
             const address: usize = if (n.renderer) |r| @intFromPtr(r) else 0;
-            if (address == @intFromPtr(&c.func_800CE174)) {
+            if (address == @intFromPtr(&c.vs_effects_updateBoneTrail)) {
                 const renderer: ?Renderer = @ptrCast(n.renderer);
                 _ = renderer.?(n, 3, 0);
             }

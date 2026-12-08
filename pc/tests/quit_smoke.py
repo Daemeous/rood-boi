@@ -134,13 +134,13 @@ class Run:
 
     def continue_game(self):
         """Start, then Continue / the card / its first save, as the save_room checkpoint does: the log says the
-        title started a game, then the field (D_800F196C 1, the menu closed) is in the save's room."""
+        title started a game, then the field (vs_battle_execMode 1, the menu closed) is in the save's room."""
         before = self.starts()
         self.game.press("start", vsyncs=4, settle=90)
         for _ in range(3):
             self.game.press("circle", vsyncs=3, settle=90)
         self.until(lambda: self.starts() > before, "Continue: the title started a game", limit=2400, step=8)
-        self.until(lambda: self.menu() == CLOSED and self.game.data("D_800F196C", 1)[0] == 1
+        self.until(lambda: self.menu() == CLOSED and self.game.data("vs_battle_execMode", 1)[0] == 1
                    and (self.game.state()["zone"], self.game.state()["room"]) == self.room,
                    "Continue: the save's room again", limit=2400, step=8)
         self.game.run(30)

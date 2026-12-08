@@ -15,6 +15,7 @@
 #include "photo.h"
 
 #include "photo_internal.h"
+#include "photo_view.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -48,7 +49,7 @@ int pc_rpc_is_paused(void) __attribute__((weak)); /* dev_rpc.c: the RPC holds th
 unsigned pc_battle_frame_count(void) __attribute__((weak));
 extern "C" void pc_hwc_resync(void) __attribute__((weak)); /* hw_cmd.c: the renderer rebuilt from the game's VRAM (a request) */
 int pc_hw_photo_mark(void) __attribute__((weak));
-int pc_hw_photo_prepare(void) __attribute__((weak));
+int pc_hw_photo_prepare(int require_scene) __attribute__((weak));
 int pc_hw_photo_restore(void) __attribute__((weak));
 void pc_hw_photo_drop(void) __attribute__((weak));
 extern int pc_hw_active __attribute__((weak));
@@ -59,7 +60,7 @@ int pc_ui_data_visible(void) __attribute__((weak));                       /* the
 }
 
 namespace {
-constexpr int SLOT = 1;      /* state_rewind.c: the photo mode's */
+constexpr int SLOT = 1;      /* state_rewind.c: the temporary game stage */
 constexpr int LEAD_SLOT = 2; /* state_rewind.c: the moment the hold was asked at (renders replay from it) */
 enum Phase { RUNNING, ASKED, HELD, RENDERING };
 const char* const PHASES[] = { "running", "asked", "held", "rendering" };
@@ -77,7 +78,7 @@ int render_frames = 4;    /* game frames a render runs (RPC photo render_frames)
 int render_max_vsyncs = 40;
 std::string last_error;
 
-/* ---- the lead and the history ----
+/* ---- the game stage's lead and input history ----
  *
  * A render re-runs game frames, so a render from the held moment M ended render_frames frames on. The hold is therefore
  * asked in two steps: the game keeps running live for render_frames frames from the boundary it was asked at (L), the
@@ -179,6 +180,14 @@ void audio_pump()
     }
 }
 
+/* Studio mutates a game stage for its render and cleanup. Cutscene
+ * camera and capture continue using the stage's dialogue and effects. */
+bool game_stage_hold()
+{
+    return photo::contains(pausers, "studio") || photo::contains(pausers, "cutscene.camera")
+        || photo::contains(pausers, "cutscene.capture");
+}
+
 /* What makes holding the game unsafe now ("" none). */
 std::string unsafe()
 {
@@ -267,10 +276,11 @@ extern "C" const char* pc_photo_last_error(void) { return last_error.c_str(); }
 
 extern "C" int pc_photo_prepare_view(void)
 {
-    if (restore_wanted || !pc_hw_photo_prepare || !pc_hw_photo_prepare())
+    if (restore_wanted)
+        return 0;
+    if (!pc_hw_photo_prepare || !pc_hw_photo_prepare(!game_stage_hold()))
         return 0;
     view_borrowed = true;
-    view_captured = false;
     return 1;
 }
 
@@ -388,7 +398,7 @@ extern "C" int pc_photo_poll(void)
             lead_drop(); /* a mark taken before it became unsafe is not the moment held */
             return 0;    /* asked again at the next boundary */
         }
-        if (pc_snapshot_mark_slot && pc_snapshot_rewind_slot && &pc_hw_active && pc_hw_active) {
+        if (game_stage_hold() && pc_snapshot_mark_slot && pc_snapshot_rewind_slot && &pc_hw_active && pc_hw_active) {
             bool paused_by_rpc = pc_rpc_is_paused && pc_rpc_is_paused();
             if (lead && paused_by_rpc)
                 lead_drop(); /* the game does not run on: held where it stands, rendered from there */
@@ -436,6 +446,11 @@ extern "C" int pc_photo_poll(void)
     // The game is held at M, but its last presentation may be M-1. Restore
     // that renderer checkpoint rather than running M again with no camera
     // override (which produces a different camera and picture).
+    if (restore_wanted && !pausers.empty() && !game_stage_hold() && pc_photo_ui_hidden()) {
+        restore_wanted = false;
+        view_borrowed = false;
+        redraw_wanted = true;
+    }
     if (restore_wanted || (pausers.empty() && view_captured)) {
         if (view_captured) {
             double started = now_seconds();
@@ -490,6 +505,37 @@ extern "C" int pc_photo_poll(void)
     if (!(&pc_hw_active && pc_hw_active)) {
         last_error = "a render needs the hardware renderer";
         redraw_failed();
+        return 0;
+    }
+    char camera[128];
+    if (!game_stage_hold()) {
+        if (!view_captured) {
+            if (!pc_hw_photo_mark || !pc_hw_photo_mark()) {
+                last_error = "cannot keep the presented image";
+                redraw_failed();
+                return 0;
+            }
+            view_captured = true;
+        }
+        double started = now_seconds();
+        photo_view view = {};
+        if (pc_photo_camera_owner(camera, sizeof camera)) {
+            if (!pc_editor_photo_view(&view)) {
+                last_error = "cannot prepare the moved view";
+                redraw_failed();
+                return 0;
+            }
+        } else
+            view.hidden_layers = pc_photo_ui_hidden();
+        if (!pc_hw_photo_present(&view)) {
+            last_error = "cannot draw the retained scene";
+            redraw_failed();
+            return 0;
+        }
+        last_error.clear();
+        last_render_ms = (now_seconds() - started) * 1000;
+        render_vsyncs = 0;
+        ++renders;
         return 0;
     }
     if (!pc_snapshot_mark_slot || !pc_snapshot_rewind_slot) {

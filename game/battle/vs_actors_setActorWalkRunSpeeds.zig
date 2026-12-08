@@ -9,10 +9,10 @@ pub fn vs_actors_setActorWalkRunSpeeds(arg0: c_int, arg1: c_int, arg2: c_int) ca
     // arg0 is not checked against the table's 17 entries: the C does not check either.
     const temp_a0 = psx.at(v.g.vs_actors_actorRecords(), arg0).*;
     if (temp_a0) |t| {
-        t.unk5BA = psx.conv(u8, @divTrunc(arg1, 4096));
-        t.unk5B9 = psx.conv(u8, @divTrunc(arg2, 4096));
+        t.walkSpeed = psx.conv(u8, @divTrunc(arg1, 4096));
+        t.runSpeed = psx.conv(u8, @divTrunc(arg2, 4096));
         if (arg1 >= arg2) {
-            t.unk5B9 = 0xFF;
+            t.runSpeed = 0xFF;
         }
     }
 }

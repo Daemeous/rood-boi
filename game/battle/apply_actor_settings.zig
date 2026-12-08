@@ -74,6 +74,6 @@ pub fn applyActorSettings(state: ?*v.vs_battle_aiState, settings: ?*v.actorSetti
         psx.put(&s.callback, @as(?*anyopaque, @constCast(entry)));
     }
     s.target16 = 16;
-    c.func_800E5998();
+    c.vs_battle_aiResolveAiLinkedActors();
     vs_battle_aiBuildAiActionMetadata(@ptrCast(s));
 }

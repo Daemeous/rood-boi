@@ -68,7 +68,7 @@ def play(out, card, hz, interp_ui, kind):
         g.store(D.ACTOR2 + ".statuses", st & ~D.POISON)
         if kind == "miss":
             raw = bytearray(s.label()["raw"])
-            raw[14], raw[11] = 2, 20  # MISS (func_800941FC: unkE == 2), aged to its last frames
+            raw[14], raw[11] = 2, 20  # MISS (vs_battle_updateAndDrawFloatingLabels: unkE == 2), aged to its last frames
             g.store_data(D.POOL + "[0]", bytes(raw))
         frames = PS.burst(g, kind, 60, lambda: g.run(34), r.dir)
         h = g.call("snapshot", action="hash")  # (the game's memory: statics, heap, overlays)

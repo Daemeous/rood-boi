@@ -18,10 +18,10 @@ pub fn vs_actors_updateActorPlatformContact(actor: ?*v.D_800F4538_t, mode: c_int
         0 => {
             if (psx.getBits(&a.unk0, "unkC_0") == 0) return;
             contact = @ptrCast(c.func_800A4A24(@as(c_int, psx.getBits(&a.unk0, "unkC_0"))));
-            a.unk6EE = psx.conv(u8, @as(c_int, contact.unk0) -% @as(c_int, memory.x));
-            a.unk6EF = psx.conv(u8, @as(c_int, contact.unk4) -% @as(c_int, memory.z));
-            a.unk0.position.vx = psx.conv(i16, @as(c_int, a.unk0.position.vx) +% @as(c_int, psx.conv(i8, a.unk6EE)));
-            a.unk0.position.vz = psx.conv(i16, @as(c_int, a.unk0.position.vz) +% @as(c_int, psx.conv(i8, a.unk6EF)));
+            a.platformOffsetX = psx.conv(u8, @as(c_int, contact.unk0) -% @as(c_int, memory.x));
+            a.platformOffsetZ = psx.conv(u8, @as(c_int, contact.unk4) -% @as(c_int, memory.z));
+            a.unk0.position.vx = psx.conv(i16, @as(c_int, a.unk0.position.vx) +% @as(c_int, psx.conv(i8, a.platformOffsetX)));
+            a.unk0.position.vz = psx.conv(i16, @as(c_int, a.unk0.position.vz) +% @as(c_int, psx.conv(i8, a.platformOffsetZ)));
             a.unk0.position.vy = psx.conv(i16, @as(c_int, a.unk0.position.vy) +%
                 (@as(c_int, contact.unk2) -% @as(c_int, memory.y)));
         },
@@ -35,8 +35,8 @@ pub fn vs_actors_updateActorPlatformContact(actor: ?*v.D_800F4538_t, mode: c_int
                 {
                     c.vs_battle_aiSetAiContactOccupancy(contactId);
                 }
-                a.unk6EE = 0;
-                a.unk6EF = 0;
+                a.platformOffsetX = 0;
+                a.platformOffsetZ = 0;
             }
             if (psx.getBits(&a.unk0, "unkC_0") == 0) return;
             contact = @ptrCast(c.func_800A4A24(@as(c_int, psx.getBits(&a.unk0, "unkC_0"))));
@@ -51,8 +51,8 @@ pub fn vs_actors_updateActorPlatformContact(actor: ?*v.D_800F4538_t, mode: c_int
                 } else {
                     c.vs_field_setMovingPlatformActor(previous -% 2, -1);
                     if ((psx.bitsAt(c_uint, &a.unk0._bits_skip, 0).* & 0x70000) == 0) {
-                        a.unk6EE = 0;
-                        a.unk6EF = 0;
+                        a.platformOffsetX = 0;
+                        a.platformOffsetZ = 0;
                     }
                 }
             }

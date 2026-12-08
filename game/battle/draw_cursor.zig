@@ -15,13 +15,8 @@ const site_menu_cursor: c_int = 26;
 const MenuCursor = extern struct { step: c_int, xy: c_int, color: c_int, battle: c_int };
 
 const CursorEdge = *const fn (c_int, c_int) callconv(.c) c_int;
-const EdgeCall = *const fn (c_int, *const fn (?*anyopaque) callconv(.c) void, ?*anyopaque) callconv(.c) void;
-const Sprite = extern struct { brightness: c_int, xy: c_uint };
-fn drawSprite(arg: ?*anyopaque) callconv(.c) void {
-    const a: *const Sprite = @ptrCast(@alignCast(arg.?));
-    // The scratchpad slot holds a guest primitive pointer, 4-aligned on every target.
-    _ = sprite_item.sprite(null, a.brightness, @bitCast(a.xy), 0x100010, sprite_item.page, 0x37F83020);
-}
+const ItemCount = *const fn () callconv(.c) c_int;
+const ViewEdge = *const fn (c_int, c_int) callconv(.c) void;
 
 /// The packet cursor.
 fn scratchPtr() ?*anyopaque {
@@ -37,17 +32,15 @@ pub fn drawCursor(animStep: c_int, position: c_int) callconv(.c) c_int {
     // PC_CLASSIC (classic_hook.h): the hand, as MAINMENU's, from its step and place; `battle` marks this caller.
     var record = MenuCursor{ .step = animStep, .xy = @bitCast(xy), .color = 0, .battle = 1 };
     const first = scratchPtr();
-    var sprite = Sprite{ .brightness = brightness, .xy = xy };
     // menu_edges (pc/src/menu_edges.h): the hand holds the edge of the row it points at, as MAINMENU's does.
     const edge: c_int = if (psx.weak(CursorEdge, "pc_menu_cursor_edge")) |edge_of|
         edge_of(@as(c_int, @as(i16, @truncate(@as(c_int, @bitCast(xy))))), @as(c_int, @bitCast(xy >> 16)))
     else
         0;
-    if (edge != 0 and psx.weak(EdgeCall, "pc_menu_edge_call") != null) {
-        psx.weak(EdgeCall, "pc_menu_edge_call").?(edge, &drawSprite, &sprite);
-    } else {
-        drawSprite(&sprite);
-    }
+    const count = psx.weak(ItemCount, "pc_frame_count");
+    const first_item = if (edge != 0 and count != null) count.?() else -1;
+    _ = sprite_item.sprite(null, brightness, @bitCast(xy), 0x100010, sprite_item.page, 0x37F83020);
+    if (first_item >= 0) if (psx.weak(ViewEdge, "pc_frame_view_menu_edge")) |place| place(first_item, edge);
     if (psx.weak(SiteFn, "pc_classic_site")) |site| site(site_menu_cursor, &record, 0, 0, first, scratchPtr());
     return (animStep +% 1) & 0xF;
 }

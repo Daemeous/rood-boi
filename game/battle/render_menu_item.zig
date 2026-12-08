@@ -6,9 +6,7 @@ const c = @import("c_5BF94");
 const sprite_item = @import("common").sprite_item;
 
 const Count = *const fn () callconv(.c) c_int;
-const Anchor = *const fn (c_int, c_int, c_int) callconv(.c) void;
-/// PC_ANCHOR_SLIDE (pc/src/widescreen.h): a row in a slide is clipped to the whole 16:9 view, not the 4:3 screen it slides in to.
-const anchor_slide: c_int = 0x17;
+const ViewLayer = *const fn (c_int, c_int) callconv(.c) void;
 const RowEdge = *const fn (c_int, ?*const anyopaque) callconv(.c) c_int;
 
 /// orig: vs_battle_renderMenuItem (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
@@ -26,7 +24,7 @@ pub fn renderMenuItem(menuItem: ?*v.vs_battle_menuItem_t) callconv(.c) void {
     const index: c_int = if (at >= base and at < base + 40 * size and (at - base) % size == 0) @intCast((at - base) / size) else -1;
     const holds: bool = if (psx.weak(RowEdge, "pc_menu_row_edge")) |edge_of| edge_of(index, m) != 0 else false;
     defer if (!holds and m.state >= 2 and (m.x != m.targetPosition0 or m.y != m.targetPosition1)) {
-        if (psx.weak(Anchor, "pc_frame_anchor")) |anchor| anchor(first, psx.weak(Count, "pc_frame_count").?(), anchor_slide);
+        if (psx.weak(ViewLayer, "pc_frame_view_layer")) |place| place(first, c.PC_LAYER_SLIDING_MENU);
     };
     var y: c_int = m.gradientState;
     const table: [*c]u32 = @ptrCast(@alignCast(v.g.vs_scratch().unk8));

@@ -209,7 +209,7 @@ def main():
         return v[:4], v[4:]
 
     def game_state():
-        return u32("D_800F196C"), u32("_cameraMode")
+        return u32("vs_battle_execMode"), u32("_cameraMode")
 
     def scratch_yaw():
         return u32(YAW) & 0xFFF

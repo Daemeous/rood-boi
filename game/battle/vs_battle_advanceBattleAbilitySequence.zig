@@ -50,7 +50,7 @@ pub fn vs_battle_advanceBattleAbilitySequence() callconv(.c) void {
         state().queueIndex +%= 1;
         c.vs_battle_resolveActionTargets(psx.at(&v.g.vs_main_settings().mappedChainAbilities, @as(c_int, state().chainAbilitySlot) - 1).*,
             @ptrCast(&state().queue[state().queueIndex & 3]), @ptrCast(&state().selection), 1);
-        c.func_80093F24(state().queueIndex);
+        c.vs_battle_queueChainCount(state().queueIndex);
         const score = v.g.scoreData();
         if (score.maxChain < state().queueIndex) {
             score.maxChain = psx.conv(u16, state().queueIndex);

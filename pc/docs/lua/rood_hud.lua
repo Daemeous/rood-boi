@@ -444,11 +444,25 @@ function rood.draw.stat_bar(x, y, fill, colour) end
 ---@return boolean queued
 function rood.draw.button_background(x, y, w, h) end
 
----Classic: one primitive of the game's own words (1..15 after its tag), linked into the layer's slot.
----@param w1 integer
----@param ... integer
+---@class rood.ClassicDrawPrimitive
+---@field kind "tile" | "sprite" | "line" | "quad" | "area"
+---@field vertices integer[][] Vertex arrays in the order x, y, BGR colour, u, v
+---@field w? integer Rectangle width
+---@field h? integer Rectangle height
+---@field page? integer Texture page for a textured quad
+---@field clut? integer Texture CLUT
+---@field shaded? boolean
+---@field textured? boolean
+---@field semi? boolean
+---@field raw? boolean
+
+---Classic: queue up to two primitives together at the current layer. Pass nil to leave a draw mode unchanged.
+---@param mode integer | nil Draw mode before the primitives
+---@param after integer | nil Draw mode after the primitives
+---@param first? rood.ClassicDrawPrimitive
+---@param second? rood.ClassicDrawPrimitive
 ---@return boolean queued
-function rood.draw.packet(w1, ...) end
+function rood.draw.draw_run(mode, after, first, second) end
 
 ---Classic: read a VRAM rectangle (1..1024 pixels) into the draw's own buffer.
 ---@param x integer

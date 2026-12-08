@@ -9,7 +9,7 @@ const c = @import("c_146C");
 /// Advances the battle state one step; returns 1 while the step is not finished, 0 when it is.
 pub fn vs_field_updateChestContentsSelection() callconv(.c) c_int {
     if (psx.get(v.g.vs_field_interactionFocus().unk0).?.keyOrSigil != 0) {
-        if (c.func_800CB45C() != 0) return 1;
+        if (c.vs_menu_pollSceneMessage() != 0) return 1;
         c.vs_field_resumeFieldAfterMenu();
         return 0;
     }

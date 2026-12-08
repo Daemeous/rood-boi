@@ -163,7 +163,7 @@ pub fn parseWep(object: *v.vs_battle_objectData) callconv(.c) c_int {
         m.nClutColors = 48;
     }
     // the palettes into the model slot and the texels into the texture slot, from the file decoded by native_model
-    if (c.pc_nm_wep_load_texture(file.offsets - 0x10, i, &m.unk440, &m.palettes, @sizeOf(@TypeOf(m.palettes[0]))) != 0) return -2;
+    if (c.pc_nm_wep_load_texture(file.offsets - 0x10, i, &m.workingPalette, &m.palettes, @sizeOf(@TypeOf(m.palettes[0]))) != 0) return -2;
     pass.* = 1;
     return -1;
 }

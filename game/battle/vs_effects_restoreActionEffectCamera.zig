@@ -10,10 +10,10 @@ pub fn vs_effects_restoreActionEffectCamera(script: ?*v.vs_effects_EffectInstanc
     const keys = v.g.vs_effects_cameraMotionEnds();
     c.vs_effects_captureEffectCamera(@ptrCast(&keys[0]));
     keys[1] = v.g.vs_effects_savedActionCamera().*;
-    v.g.D_800F54D0().* = 0;
+    v.g.vs_effects_cameraMotionFrame().* = 0;
     if (frames == 0) {
         frames = 1;
     }
-    v.g.D_800F55A0().* = frames;
+    v.g.vs_effects_cameraMotionDuration().* = frames;
     c.vs_effects_setEffectCameraTransitionMode(2);
 }

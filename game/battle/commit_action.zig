@@ -17,13 +17,13 @@ fn state() *v.vs_battle_ActionState {
 /// action, phase 4, every other actor told, and the screen and sound state for the action.
 pub fn commitAction(kind: c_int) callconv(.c) void {
     // ROOD_PC: the dev RPC action captures the state the menus leave here (pc/src/action_driver.c).
-    c.pc_action_capture(@ptrCast(state()), kind, @bitCast(v.g.D_800F196C().*), @as(c_int, @as(*const u8, @ptrCast(v.g.vs_battle_menuState())).*));
+    c.pc_action_capture(@ptrCast(state()), kind, @bitCast(v.g.vs_battle_execMode().*), @as(c_int, @as(*const u8, @ptrCast(v.g.vs_battle_menuState())).*));
     c.vs_field_storePreferredActionCameraDistance();
     const pending = state().selectedTargetPreviewIndex;
-    c.func_800C16DC();
-    c.func_800C06E0();
-    c.func_800C0738();
-    c.func_800C05B4();
+    c.vs_battle_clearSphereTargetCount();
+    c.vs_battle_clearPrimarySphereVolume();
+    c.vs_battle_clearSecondarySphereVolume();
+    c.vs_battle_freeTargetSphereState();
     if (kind != 0) {
         if (pending == 0xFF) {
             if (state().selection.primaryTarget.target.targetActor != 0) {
@@ -50,7 +50,7 @@ pub fn commitAction(kind: c_int) callconv(.c) void {
     if (state().selection.primaryTarget.target.targetActor == 0) {
         // ROOD_PC guard: the ability menu state is null until the menu first opens; the PS1 reads address 0.
         var absent_ability: v.D_800F18EC_t = undefined;
-        const ability: *align(1) v.D_800F18EC_t = if (psx.Global(?*v.D_800F18EC_t, "D_800F18EC").ptr().*) |p| p else blk: {
+        const ability: *align(1) v.D_800F18EC_t = if (psx.Global(?*v.D_800F18EC_t, "vs_battle_actionSelection").ptr().*) |p| p else blk: {
             absent_ability = std.mem.zeroes(v.D_800F18EC_t);
             break :blk &absent_ability;
         };

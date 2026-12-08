@@ -16,7 +16,7 @@ pub fn vs_battle_collectEnvironmentActionTargets() callconv(.c) void {
     list.count = 0;
     switch (@as(c_int, list.action)) {
         93, 241 => {
-            const rooms: [*]v._mpdRoomSection9 = @ptrCast(c.func_8008E400(&count));
+            const rooms: [*]v._mpdRoomSection9 = @ptrCast(c.vs_field_activeRoomTriggers(&count));
             i = 0;
             while (i < count) : (i +%= 1) {
                 const r = psx.at(rooms, i);

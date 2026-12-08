@@ -61,7 +61,7 @@ _Static_assert(sizeof(vs_actors_MovementRequest) == sizeof(D_800F4538_unk1848),
 
 void func_800B64CC(int id, int direction, int distance, int facing)
 {
-    vs_actors_MovementRequest* request = (void*)&vs_actors_actorRecords[id]->unk1848;
+    vs_actors_MovementRequest* request = (void*)&vs_actors_actorRecords[id]->turnState;
     /* The high half of direction is ORed into facing by the original packed write. */
     unsigned orientation = ((unsigned)facing << 16) | (unsigned)direction;
     request->direction = (u_short)orientation;

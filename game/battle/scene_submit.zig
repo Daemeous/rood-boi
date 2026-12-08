@@ -20,12 +20,15 @@ fn cursor() ?*anyopaque {
     return psx.get(scratch().unk0);
 }
 
-const Anchor = *const fn (?*const anyopaque, ?*const anyopaque, c_int) callconv(.c) void;
+const ItemCount = *const fn () callconv(.c) c_int;
+const ViewLayer = *const fn (c_int, c_int) callconv(.c) void;
 
-/// orig: anchor_map (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Anchors the area map's packets (from `start` to the packet cursor) to the right edge of the screen.
-pub fn anchorMap(start: ?*anyopaque) callconv(.c) void {
-    if (psx.weak(Anchor, "pc_hw_anchor_packets")) |hook| hook(start, cursor(), 2);
+fn itemCount() c_int {
+    return psx.weak(ItemCount, "pc_frame_count").?();
+}
+
+fn placeMinimap(first: c_int) void {
+    psx.weak(ViewLayer, "pc_frame_view_layer").?(first, c.PC_LAYER_MINIMAP);
 }
 
 /// `(u_long*)ot + 5`: the ordering table entry five words in.
@@ -62,10 +65,10 @@ fn minimapScene(yaw: c_int, slide: c_int) void {
 /// frames: a private arena and table); what the game's draw keeps is put back by the caller.
 pub fn minimapDraw(yaw: c_int, slide: c_int) callconv(.c) void {
     if (roomState() != 0x101 or psx.get(v.g.vs_battle_roomData().sectionF) == null) return;
-    // The rooms are the area map's: held to the screen's right edge as the game's own draw of them is (drawRoomScene's anchorMap), whichever image they are drawn for.
-    const first = cursor();
+    // The rooms are the area map's: held to the screen's right edge as the game's own draw of them is, whichever image they are drawn for.
+    const first = itemCount();
     minimapScene(yaw, slide);
-    anchorMap(first);
+    placeMinimap(first);
 }
 
 /// orig: vs_field_drawRoomScene (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
@@ -75,7 +78,7 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
 
     @import("common").gte.setFrame(&view().viewMatrix);
     c.vs_field_drawRoomTriggerMarkers();
-    c.func_8009627C();
+    c.vs_battle_drawActorMarkers();
     c.vs_field_updateGimmickAnimationQueue();
     if (v.g.vs_field_areRoomUpdatesPaused().* == 0) {
         var i: c_int = 0;
@@ -115,7 +118,7 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
 
     // The map's drawing areas and frame are draw items placed at the table's slot 5 (the packets AddPrim linked there): the
     // first area is the other buffer's whole one, the second the map's window.
-    const mapPackets: ?*anyopaque = cursor();
+    const first = itemCount();
     const other = &v.g.vs_main_frames()[@intCast((v.g.vs_main_frameBuf().* +% 1) & 1)].draw;
     sprite_item.area(otPlus5(), other.x, other.y, other.w, other.h, null);
 
@@ -139,7 +142,7 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
     sprite_item.area(otPlus5(), clip.x, clip.y, clip.w, clip.h, null);
 
     if ((v.g.vs_main_settings().simpleMap & 2) == 0) {
-        anchorMap(mapPackets);
+        placeMinimap(first);
         return;
     }
 
@@ -166,7 +169,7 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
     }
     _ = sprite_item.lineG2(otPlus5(), true, edge_rgb[0], xyOf(215, 220), edge_rgb[1], xyOf(215, 155));
     c.pc_insert_tpage(5, 96);
-    anchorMap(mapPackets);
+    placeMinimap(first);
 }
 
 /// A colour word from its parts (the low byte of each).
@@ -187,7 +190,7 @@ fn roomState() u16 {
 
 /// The action request running now (the action state's queue head), or null outside the action state.
 fn runningAction() ?*v.vs_battle_ActionRequest {
-    if (v.g.D_800F196C().* != 2 or v.g.vs_battle_actionState().* == null) return null;
+    if (v.g.vs_battle_execMode().* != 2 or v.g.vs_battle_actionState().* == null) return null;
     const block = v.g.vs_battle_actionState().*.?;
     return &block.queue[block.queueIndex & 3];
 }
@@ -264,14 +267,14 @@ fn eventThread(i: usize) ?[*]u8 {
 }
 
 /// orig: pc_battle_camera_focus (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Host query for the depth of field's camera subject. out: [0] the battle state D_800F196C (-1 without the action block), [1] the camera mode,
+/// Host query for the depth of field's camera subject. out: [0] the battle state vs_battle_execMode (-1 without the action block), [1] the camera mode,
 /// [2] a target candidate is chosen, [3..5] its point, [6] an area point, [7..9] it, [10..12] the camera's look-at in world units, [13] the candidate's actor slot.
 pub fn battleCameraFocus(out: *[14]c_int) callconv(.c) void {
     @memset(out, 0);
     const block = v.g.vs_battle_actionState().*;
-    out[0] = if (block != null) psx.conv(c_int, v.g.D_800F196C().*) else -1;
+    out[0] = if (block != null) psx.conv(c_int, v.g.vs_battle_execMode().*) else -1;
     out[1] = psx.conv(c_int, v.g._cameraMode().*);
-    if (block != null and v.g.D_800F196C().* == 2) {
+    if (block != null and v.g.vs_battle_execMode().* == 2) {
         const b = block.?;
         const mode = v.g._cameraMode().*;
         if ((mode == 1 or mode == 3) and b.highlightedTargetPreviewIndex != 0xFF and b.previewCount != 0 and b.highlightedTargetPreviewIndex < 23) {

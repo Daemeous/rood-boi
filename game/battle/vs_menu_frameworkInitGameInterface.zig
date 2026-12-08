@@ -6,9 +6,9 @@ const c = @import("c_5BF94");
 /// orig: vs_menu_frameworkInitGameInterface (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Clears the battle menu and UI state, then renders the menu images from `base`.
 pub fn vs_menu_frameworkInitGameInterface(base: ?*anyopaque) callconv(.c) void {
-    v.g.D_800EB9AC().* = 0;
+    v.g.vs_battle_reuseSphereVolumes().* = 0;
     v.g._loadedSubMenu().* = 0;
-    v.g.D_800EB9AE().* = 0;
+    v.g.vs_battle_hudStatusIconsHidden().* = 0;
     v.g.vs_battle_hudSlideOffset().* = 0;
     v.g.vs_menu_frameworkUnusedInterfaceFlag().* = 0;
     v.g.vs_effects_screenEffectOverlay().* = null;
@@ -20,10 +20,10 @@ pub fn vs_menu_frameworkInitGameInterface(base: ?*anyopaque) callconv(.c) void {
     v.g.vs_battle_hudHidden().* = 0;
     v.g.vs_battle_hudBattleMode().* = 0;
     v.g.vs_battle_battleModeIndicatorStep().* = 0;
-    v.g.D_800EB9D0().s32 = 0xFFFFFF;
+    v.g.vs_battle_statusIconCarousel().s32 = 0xFFFFFF;
     v.g._menuBgUnpackedBuf().* = null;
     v.g.nameWindowText().* = null;
-    _ = c.func_800CA97C();
+    _ = c.vs_effects_screenDistortionResetScreenOverlay();
 
     c.vs_battle_rMemzero(v.g.vs_battle_menuState(), @sizeOf(v.vs_battle_menuState_t));
     v.g.vs_battle_menuState().currentMenu = 0x3F;

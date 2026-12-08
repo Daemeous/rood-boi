@@ -16,10 +16,10 @@ pub fn vs_effects_focusCameraOnEffectTransform(script: ?*v.vs_effects_EffectInst
     keys[1].lookAt.vx = entry.unk38.t[0] *% 4096;
     keys[1].lookAt.vy = entry.unk38.t[1] *% 4096;
     keys[1].lookAt.vz = entry.unk38.t[2] *% 4096;
-    v.g.D_800F54D0().* = 0;
+    v.g.vs_effects_cameraMotionFrame().* = 0;
     if (frames == 0) {
         frames = 1;
     }
-    v.g.D_800F55A0().* = frames;
+    v.g.vs_effects_cameraMotionDuration().* = frames;
     c.vs_effects_setEffectCameraTransitionMode(2);
 }

@@ -7,7 +7,7 @@ const c = @import("c_146C");
 /// Sets the camera mode to 2 and runs the transition for the current scene, at a faster tick speed when the scene state is 8.
 pub fn vs_field_dispatchTrapOrChestInteraction() callconv(.c) void {
     v.g._cameraMode().* = 2;
-    if (v.g.D_800F196C().* == 8) {
+    if (v.g.vs_battle_execMode().* == 8) {
         v.g.vs_gametime_tickspeed().* = 4;
         c.vs_field_triggerActorTrap(@ptrCast(psx.get(v.g.vs_field_interactionFocus().unk0)), @ptrCast(&v.g.vs_field_interactionFocus().unk4), v.g.vs_field_interactionFocus().unk4.actorIndex);
         return;

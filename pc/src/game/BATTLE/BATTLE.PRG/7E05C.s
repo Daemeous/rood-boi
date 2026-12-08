@@ -553,7 +553,7 @@ glabel vs_battle_aiInitializeRoomAiMap
     sw      $s5, 0x28($sp)
     sw      $s3, 0x20($sp)
     sw      $ra, 0x18($sp)
-    jal     func_8008B6FC
+    jal     vs_field_roomAuxiliaryData
     sw      $s4, 0x24($sp)
     lui     $at, %hi(D_800F58C0)
     sw      $v0, %lo(D_800F58C0)($at)

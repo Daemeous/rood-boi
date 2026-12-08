@@ -21,7 +21,7 @@ comptime {
 pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: c_int) callconv(.c) void {
     const a = actor.?;
     const sel: c_int = v.g.vs_actors_sharedSequenceBankIndex().*;
-    if (psx.at(&a.unk183E, sel).* == 0xFF) return;
+    if (psx.at(&a.textureRowOffsets, sel).* == 0xFF) return;
 
     const animation: *TextureAnimationFrames = @ptrCast(&a.unk1802);
     var anim = psx.at(&animation.frames, index);
@@ -58,7 +58,7 @@ pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: 
     const cols: c_int = anim.columns;
     srcX +%= @rem(frame, cols) *% width;
     srcY +%= @divTrunc(frame, cols) *% height;
-    srcY +%= @as(c_int, psx.at(&a.unk183E, sel).*);
+    srcY +%= @as(c_int, psx.at(&a.textureRowOffsets, sel).*);
 
     // vs_battlePacketBegin
     const packet: *v.DR_MOVE = @ptrCast(@alignCast(common.scratch.get().unk0));

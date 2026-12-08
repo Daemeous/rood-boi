@@ -6,17 +6,17 @@
  * changes). rood.dev.show's moments: the game's own spawner and the hold
  * (the record's age pinned each vsync).
  *
- * The game's labels (D_800F1BAC_t, BATTLE.PRG 2842C.c func_800941FC's loop):
+ * The game's labels (D_800F1BAC_t, BATTLE.PRG 2842C.c vs_battle_updateAndDrawFloatingLabels's loop):
  *   status: vs_battle_drawAbilityTimingResult from case 4 (TOO FAST!, FAST!, SLOW!, TOO SLOW!, or
  *     COOL!, GOOD!, ... for a well-timed chain): unkC the timing,
  *     displayTextLen the success word, unkB the age; gone at 46. Sprites.
  *   chain: vs_battle_drawChainCount from case 5 ("3 CHAINS"): unkC the count; gone at 91.
- *   buff: func_8009695C from case 6 (kind 7 waits for the equipment menu to
- *     close, func_800971D4): unkE the equipment (D_80069144's words), unkA
+ *   buff: vs_battle_drawEquipmentStatChange from case 6 (kind 7 waits for the equipment menu to
+ *     close, vs_battle_activateQueuedEquipmentStatLabels): unkE the equipment (D_80069144's words), unkA
  *     the class or affinity (D_8006917C's), unkC the amount (0x8000 a loss),
  *     unk6 its place in the queue (shown below 0), unk12 the rows it rose;
  *     gone at 61. Textured quads: the two words, the sign, the digits.
- *   damage: func_80094B0C from case 1: u8[1] the actor, unkE 0 HP, 1 MP, 3..8
+ *   damage: vs_battle_drawActorValueLabel from case 1: u8[1] the actor, unkE 0 HP, 1 MP, 3..8
  *     a stat change (its icon: HP, MP, STR, INT, AGL, RISK, and a sign first:
  *     vs_battle_drawValueLabelCaption; the word named from ui_labels.h), unkC the amount
  *     (0x8000 damage, else healing), the digits in displayText; gone at 31.
@@ -24,8 +24,8 @@
  *   travel: not the game's (fast_travel_prompt.cpp records it); its show is
  *     fast_travel.c's forced prompt.
  *   name_window: text box 7 with vs_battle_displaySceneMessage's text
- *     (vs_menu_sceneNotificationBuffer, allocated there and freed by func_800CB50C; drawn as a band
- *     across the bottom of the screen, func_800CD158); the hook at its
+ *     (vs_menu_sceneNotificationBuffer, allocated there and freed by vs_menu_closeSceneMessage; drawn as a band
+ *     across the bottom of the screen, vs_menu_drawInformationBoxBackdrop); the hook at its
  *     end (pc_hud_name_window) gives its message and action and starts its age;
  *     read each vsync (pc_hud_bridge_name_window, an event: never suppressed).
  *     Its show opens it (the battle's own closes it when its action ends; the
@@ -58,10 +58,10 @@ extern int pc_battle_field_menu_open(void); /* weapon_slots.c */
 
 extern short vs_battle_floatingLabelCount; /* the labels in vs_battle_floatingLabels */
 int vs_battle_renderBattleAbilityTimingResult(int arg0);
-int func_80093F24(int count);                              /* chain */
-int func_80093B68(int actor, int limb, int amount, int kind); /* damage */
-int func_80096768(int slot, int stat, int amount);        /* buff (kind 7) */
-void func_800971D4(void);                                  /* kind 7 -> 6 */
+int vs_battle_queueChainCount(int count);                              /* chain */
+int vs_battle_queueActorValueLabel(int actor, int limb, int amount, int kind); /* damage */
+int vs_battle_queueEquipmentStatChangeLabel(int slot, int stat, int amount);        /* buff (kind 7) */
+void vs_battle_activateQueuedEquipmentStatLabels(void);                                  /* kind 7 -> 6 */
 void pc_fast_travel_force_prompt(int on);                  /* fast_travel.c */
 const char* pc_ui_text_label_at(int page_x, int page_y, int u0, int v0, int u1, int v1) __attribute__((weak));
 int pc_fast_travel_prompt_is_forced(void);
@@ -70,7 +70,7 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
 void pc_hud_name_window(int message, int action);
 extern unsigned pc_vsync_count(void) __attribute__((weak));
 extern int* vs_menu_sceneNotificationBuffer; /* the name window's text (5BF94.c) */
-extern char vs_menu_sceneNotificationTimer; /* its countdown (func_800CB45C) */
+extern char vs_menu_sceneNotificationTimer; /* its countdown (vs_menu_pollSceneMessage) */
 int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int out_size); /* ui_text.c */
 static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, int kind, int shadowed);
 int pc_classic_walk_slots(const int* offsets, int count, int with_unk8, int enclosing, const void* first,
@@ -79,9 +79,9 @@ extern int pc_hw_anchor_recorded(int anchor) __attribute__((weak)); /* gpu_hw.c 
 void _renderDigit(int font, int xy, int digit, u_long* before); /* 5BF94.c */
 
 /* The ordering-table slot each kind's game drawing links into (bytes from vs_scratch.unk4): the status
- * words and the chain count -16 (vs_battle_drawAbilityTimingResult, vs_battle_drawChainCount), a buff +8 (func_8009695C), a number -20
- * (func_80094B0C) and a word over an actor -20, the timer -4 (_renderTimer), an emote its own (its actor's
- * depth: element_slot) (func_8009506C, func_80095258, its arrow func_800957D0), the
+ * words and the chain count -16 (vs_battle_drawAbilityTimingResult, vs_battle_drawChainCount), a buff +8 (vs_battle_drawEquipmentStatChange), a number -20
+ * (vs_battle_drawActorValueLabel) and a word over an actor -20, the timer -4 (_renderTimer), an emote its own (its actor's
+ * depth: element_slot) (vs_battle_drawLockedFloatingLabel, vs_battle_drawActorStatusLabel, its arrow vs_battle_drawStatusRemovalMarker), the
  * gauges -12 (their bars, labels and separators; their digits -16), a target row its own (vs_scratch.unk8 + 8, the
  * selected + 4: element_slot) and its leader lines vs_scratch.unk8, the area target's marker -4, MAINMENU's background
  * its own (_backgroundOtOffset: element_slot), its command title, rows, hand and tab arrows vs_scratch.unk8 (a row's
@@ -129,7 +129,7 @@ static int status_field(void)
         && vs_battle_floatingLabelCount >= 0 && vs_battle_floatingLabelCount <= 32;
 }
 
-/* func_80096768's equipment codes by D_80069144's word (its switch, inverted). */
+/* vs_battle_queueEquipmentStatChangeLabel's equipment codes by D_80069144's word (its switch, inverted). */
 static const int slot_codes[7] = { 240, 241, 2, 3, 1, 6, 4 };
 static const char* const slot_words[7] = { "WEAPON", "SHIELD", "R.ARM", "L.ARM", "HEAD", "BODY", "LEGS" };
 static const char* const stat_words[13] = { "HUMAN", "BEAST", "UNDEAD", "PHANTOM", "DRAGON", "EVIL", "PHYSICS", "AIR",
@@ -310,7 +310,7 @@ static void box(pc_hud_fields* f, const hud_quad* q, int n)
 static const char* const timing_words[] = { "TOO FAST!", "FAST!", "", "SLOW!", "TOO SLOW!" };
 static const char* const success_words[] = { "COOL!", "GOOD!", "EXCELLENT!", "RIGHT ON!", "PERFECT!",
     "WELL TIMED!", "NICE!", "GREAT!" };
-/* func_80094B0C's bounce, by frame. */
+/* vs_battle_drawActorValueLabel's bounce, by frame. */
 static const signed char bounce[] = { 0, -6, -12, -14, -16, -10, -5, -1, 0, -3, -6, -7, -8, -5, -3, -1, 0, -2, -1, 0 };
 
 /* The parity gate (classic_parity.h): the game's drawing of the element just recorded stays live; its
@@ -388,7 +388,7 @@ static u_long* slot_for(int kind, int layer)
     shadows[i].head = 0;
     return &shadows[i].head;
 }
-/* The text boxes' own ordering table (vs_menu_activeTextBoxOrderingTable: 34 entries, 4 a box, spliced into the frame's by func_800CB83C;
+/* The text boxes' own ordering table (vs_menu_activeTextBoxOrderingTable: 34 entries, 4 a box, spliced into the frame's by vs_menu_updateTextBoxes;
  * drawn from its first entry): a box's frame links into its entries 1 (the shadow) and 2 (the body, the outline,
  * the draw modes). A classic frame drawn in the parity mode goes into a table of its own (box_shadow, never
  * spliced). */
@@ -823,7 +823,7 @@ void pc_hud_target_row_end(int index, int x, int selected)
     packet_cursor_set(pc_ui_slide_terminal(PC_UI_MOTION_TARGET_ROWS + index, x, packet_cursor(), slot));
 }
 
-/* A target row (58578.c func_800C1DC4): its name (copied), place, selected, the plate's fade (before the game steps
+/* A target row (58578.c vs_battle_drawSphereTargetLabel): its name (copied), place, selected, the plate's fade (before the game steps
  * it) and colour bank, and the slot it linked into. One element per row. */
 void pc_hud_target_row(void* record, void* first, void* end)
 {
@@ -854,7 +854,7 @@ void pc_hud_target_row(void* record, void* first, void* end)
     }
 }
 
-/* A selected row's leader lines (func_800C1DC4): their start, the row's place and their age. One element per row. */
+/* A selected row's leader lines (vs_battle_drawSphereTargetLabel): their start, the row's place and their age. One element per row. */
 void pc_hud_target_line(void* record, void* first, void* end)
 {
     static pc_hud_fields f HUD_HOST;
@@ -875,7 +875,7 @@ void pc_hud_target_line(void* record, void* first, void* end)
     classic_finish(PC_HUD_TARGET_LINE, &f, first, end, &slot, 1, 0);
 }
 
-/* The area target's marker (func_800C28AC): its place, lock and brightness step. */
+/* The area target's marker (vs_battle_drawSpherePositionCursor): its place, lock and brightness step. */
 void pc_hud_target_marker(void* record, void* first, void* end)
 {
     static pc_hud_fields f HUD_HOST;
@@ -1364,7 +1364,7 @@ void pc_hud_box_text(void* record, int id, void* first, void* end)
     classic_finish(PC_HUD_BOX_TEXT, &f, first, end, NULL, 0, 0);
 }
 
-/* A text box's band (func_800CD158): the box as the routine reads it (which edge, how far it has grown, its lines,
+/* A text box's band (vs_menu_drawInformationBoxBackdrop): the box as the routine reads it (which edge, how far it has grown, its lines,
  * whether it has settled and its icon), copied after the call (the routine changes nothing of it). */
 void pc_hud_text_band(void* record, int id, void* first, void* end)
 {
@@ -1408,10 +1408,10 @@ void pc_hud_text_frame(void* record, int id, void* first, void* end)
     classic_finish(PC_HUD_TEXT_FRAME, &f, first, end, NULL, 0, 0);
 }
 
-/* What func_80095C18 (2842C.c) decided, as it decides it, for the classic layer; func_8009627C's port reads it
+/* What vs_battle_drawActorMarker (2842C.c) decided, as it decides it, for the classic layer; vs_battle_drawActorMarkers's port reads it
  * too. A host definition: the game's units only declare it. */
 pc_classic_emote pc_emote_record;
-/* An emote over an actor: what func_80095C18 decided (pc_classic_emote, set as it decided it), the slot it
+/* An emote over an actor: what vs_battle_drawActorMarker decided (pc_classic_emote, set as it decided it), the slot it
  * linked into (the balloon and its marks: its depth, unk4 + z words; the off-screen arrow -16; a far actor's
  * sprite 0). One element per actor. */
 void pc_hud_emote(void* record, int actor, void* first, void* end)
@@ -1523,7 +1523,7 @@ void pc_hud_figure(void* record, int stance, void* first, void* end)
 }
 
 /* ---- the label over an actor: where in the world the label loop placed it ----
- * A damage number or MISS is placed over an actor by the label loop (func_800941FC.zig: the actor's point projected, clamped to the screen); its
+ * A damage number or MISS is placed over an actor by the label loop (vs_battle_updateAndDrawFloatingLabels.zig: the actor's point projected, clamped to the screen); its
  * element's phase lists (classic_phases) follow the actor through the 3D in-between from that point (present_path.h). The loop reports the point
  * for the label whose draw follows (host copy, nothing is written to the game); the label's record keeps it with its other fields. */
 static int world_on HUD_HOST;
@@ -1709,11 +1709,11 @@ int pc_hud_bridge_name_window(pc_hud_fields* f)
     f->kind = PC_HUD_NAME_WINDOW;
     f->key = &name;
     pc_ui_text_decode((const unsigned char*)vs_menu_sceneNotificationBuffer, 112, f->text, sizeof f->text);
-    if (box->flags.unk0_0 == 4) { /* (the scene message's kind: func_800CD158's band across the screen's bottom,
+    if (box->flags.unk0_0 == 4) { /* (the scene message's kind: vs_menu_drawInformationBoxBackdrop's band across the screen's bottom,
                                   * or its top when the box is at 0, unk2A rows high) */
         f->w = 320, f->h = (float)box->unk2A;
         f->x = 160, f->y = box->y == 0 ? f->h * 0.5f : 240.0f - f->h * 0.5f;
-    } else { /* a framed box: its rectangle as func_800CB83C scales it */
+    } else { /* a framed box: its rectangle as vs_menu_updateTextBoxes scales it */
         f->x = (float)box->unk24 + (float)box->unk28 * 0.5f, f->y = (float)box->unk26 + (float)box->unk2A * 0.5f;
         f->w = (float)box->unk28, f->h = (float)box->unk2A;
     }
@@ -1744,7 +1744,7 @@ int pc_hud_bridge_spawn(int kind, const pc_hud_spawn* s)
         if (!status_field())
             return 0;
         if (vs_menu_sceneNotificationBuffer != NULL)
-            func_800CB50C(); /* (the one up goes, as the game's next one replaces it) */
+            vs_menu_closeSceneMessage(); /* (the one up goes, as the game's next one replaces it) */
         vs_battle_displaySceneMessage(s->variant, s->value & 0xFF, 1);
         name.ours = name.serial;
         return 1;
@@ -1760,17 +1760,17 @@ int pc_hud_bridge_spawn(int kind, const pc_hud_spawn* s)
         p->displayTextLen = (char)s->variant; /* (the spawner picks one at random) */
         return 1;
     case PC_HUD_CHAIN:
-        func_80093F24(s->value);
+        vs_battle_queueChainCount(s->value);
         return find(kind, NULL) != NULL;
     case PC_HUD_BUFF: {
         /* (shown only with the game's option for that equipment on: on for the call) */
         int weapon = vs_main_settings.weaponStatChange, armor = vs_main_settings.armorStatChange;
         vs_main_settings.weaponStatChange = 1;
         vs_main_settings.armorStatChange = 1;
-        func_80096768(slot_codes[s->slot], s->stat, (s->value & 0x7FFF) | (s->sign < 0 ? INT_MIN : 0));
+        vs_battle_queueEquipmentStatChangeLabel(slot_codes[s->slot], s->stat, (s->value & 0x7FFF) | (s->sign < 0 ? INT_MIN : 0));
         vs_main_settings.weaponStatChange = weapon;
         vs_main_settings.armorStatChange = armor;
-        func_800971D4(); /* (as when the equipment menu closes) */
+        vs_battle_activateQueuedEquipmentStatLabels(); /* (as when the equipment menu closes) */
         p = find(kind, s);
         if (!p)
             return 0;
@@ -1781,7 +1781,7 @@ int pc_hud_bridge_spawn(int kind, const pc_hud_spawn* s)
         int amount = (s->value & 0x7FFF) | (s->sign < 0 ? INT_MIN : 0);
         int type = s->pool == 2 ? 3 + s->stat : s->pool;
         /* on Ashley: his body's first part, else his centre */
-        if (func_80093B68(0, 0, amount, type) != 0 && func_80093B68(0, -1, amount, type) != 0)
+        if (vs_battle_queueActorValueLabel(0, 0, amount, type) != 0 && vs_battle_queueActorValueLabel(0, -1, amount, type) != 0)
             return 0;
         return find(kind, s) != NULL;
     }
@@ -1822,7 +1822,7 @@ void pc_hud_bridge_release(int kind, const pc_hud_spawn* s)
     }
     if (kind == PC_HUD_NAME_WINDOW) {
         if (status_field() && vs_menu_sceneNotificationBuffer != NULL && name.serial == name.ours)
-            func_800CB50C(); /* closed as the game closes it */
+            vs_menu_closeSceneMessage(); /* closed as the game closes it */
         name.ours = 0;
         return;
     }
@@ -1860,7 +1860,7 @@ void pc_hud_bridge_release(int kind, const pc_hud_spawn* s)
  *   cursor   vs_battle_drawCursor's hand at a place (brightness from
  *            vs_battle_cursorBrightnessAnimation)
  *   bar      vs_battle_renderStatBar (HP, MP, RISK) */
-extern u_char D_800EB708[172], vs_render_compactGlyphWidths[32]; /* the info capitals' kerning and widths (5BF94.c) */
+extern u_char vs_render_compactGlyphLeftTrim[172], vs_render_compactGlyphWidths[32]; /* the info capitals' kerning and widths (5BF94.c) */
 extern void pc_text_status(const void* first, const void* end) __attribute__((weak)); /* ui_text.c */
 extern void pc_text_status_typeset(const void* first, const void* end, const pc_text_typeset* typeset)
     __attribute__((weak));
@@ -1868,28 +1868,6 @@ extern void pc_text_glyph(void* const* commands, int count, int glyph, int x, in
     __attribute__((weak));
 
 static int restyle HUD_HOST = 1; /* text reported to ui_text (not for the parity gate's shadow packets) */
-
-/* (the collection is scratch of one command: host-owned, so the parity gate's state proof does not see it)
- * A claim command whose packets are only words (a rectangle, a gradient, a quad, a window, a plate, a raw packet): its builders
- * write the words here (packet), in the order they would have been linked, and they are decoded to draw items
- * (pc_frame_add_packets) or drawn as they are by DrawPrim (the immediate draws); no packet is written to memory. */
-enum { COLLECT_WORDS = 2048, COLLECT_PACKETS = 64 };
-static u_long collect_words[COLLECT_WORDS] __attribute__((section(".data.rood_host")));
-static struct {
-    int offset, n;
-} collected[COLLECT_PACKETS] __attribute__((section(".data.rood_host")));
-static int collected_count __attribute__((section(".data.rood_host"))), collect_used __attribute__((section(".data.rood_host"))), collect_overflow __attribute__((section(".data.rood_host")));
-static u_long* packet(u_long* ot, int n)
-{
-    (void)ot;
-    if (collected_count >= COLLECT_PACKETS || collect_used + n > COLLECT_WORDS) {
-        collect_overflow = 1;
-        return collect_words; /* (scratch: the command draws nothing) */
-    }
-    collected[collected_count].offset = collect_used, collected[collected_count++].n = n;
-    collect_used += n;
-    return collect_words + collected[collected_count - 1].offset;
-}
 
 /* 0xRRGGBB as a PS1 colour word (BGR): direct (tiles), or modulating a texture (0xFF -> 0x80). */
 static u_long bgr(unsigned rgb) { return ((rgb >> 16) & 255) | (rgb & 0xFF00) | ((rgb & 255) << 16); }
@@ -1911,7 +1889,7 @@ static int info_width(const char* text, int length)
             width += (vs_render_compactGlyphWidths[ch >> 1] >> ((ch << 2) & 4)) & 0xF;
             if (ch - 0x21 < 26 && i + 1 < length && (u_int)((u_char)text[i + 1] - 0x41) < 26) {
                 u_int index = (u_char)text[i + 1] - 0x41 + (ch - 0x21) * 26;
-                width -= (D_800EB708[index >> 2] >> ((index & 3) * 2)) & 3;
+                width -= (vs_render_compactGlyphLeftTrim[index >> 2] >> ((index & 3) * 2)) & 3;
             }
         }
     }
@@ -2105,7 +2083,7 @@ static void quad_unit(pc_frame_run* run, const pc_hud_classic_cmd* c, int k)
     }
 }
 
-/* A textured quad as func_80094B0C and func_8009695C build theirs (setPolyFT4, setXY4, setUV4, setTPage, setClut, AddPrim): raw
+/* A textured quad as vs_battle_drawActorValueLabel and vs_battle_drawEquipmentStatChange build theirs (setPolyFT4, setXY4, setUV4, setTPage, setClut, AddPrim): raw
  * (setShadeTex 1) and semi-transparent (setSemiTrans) as asked, the colour as given; the texels' u0 + w wrap as the game's bytes
  * do. */
 static void quad_ft4(pc_frame_run* run, const pc_hud_classic_cmd* c)
@@ -2130,7 +2108,7 @@ static void quad_ft4(pc_frame_run* run, const pc_hud_classic_cmd* c)
     it->u[2] = (unsigned char)u0, it->v[2] = (unsigned char)v1, it->u[3] = (unsigned char)u1, it->v[3] = (unsigned char)v1;
 }
 
-/* A target row's plate as func_800C1DC4 builds it: a black tile (its shadow), a draw mode (dithered), the gradient across (the left
+/* A target row's plate as vs_battle_drawSphereTargetLabel builds it: a black tile (its shadow), a draw mode (dithered), the gradient across (the left
  * colour, the right) and the draw mode back. */
 static void plate_unit(pc_frame_run* run, const pc_hud_classic_cmd* c)
 {
@@ -2172,16 +2150,16 @@ static int primitive_items(const pc_hud_classic_cmd* c, int creation, int* first
     return pc_frame_run_end(&run, first);
 }
 
-/* A target row's leader line by the game's own routine (func_800C16FC, the left half's func_800C1A40) as
- * func_800C1DC4 calls it: it links into vs_scratch.unk8, so that is the kind's slot (the shadow's, for the parity
+/* A target row's leader line by the game's own routine (vs_battle_drawRightTargetLabelLink, the left half's vs_battle_drawLeftTargetLabelLink) as
+ * vs_battle_drawSphereTargetLabel calls it: it links into vs_scratch.unk8, so that is the kind's slot (the shadow's, for the parity
  * gate) for the call and given back after. */
-void func_800C16FC(int x0, int x1, int count); /* 58578.c */
-void func_800C1A40(int x0, int x1, int count);
+void vs_battle_drawRightTargetLabelLink(int x0, int x1, int count); /* 58578.c */
+void vs_battle_drawLeftTargetLabelLink(int x0, int x1, int count);
 static void leader_packets(u_long* ot, const pc_hud_classic_cmd* c)
 {
     u_long* slot = vs_scratch.unk8;
     vs_scratch.unk8 = ot;
-    (c->b ? func_800C1A40 : func_800C16FC)((int)xy(c->x, c->y), (int)xy(c->c, c->d), c->a);
+    (c->b ? vs_battle_drawLeftTargetLabelLink : vs_battle_drawRightTargetLabelLink)((int)xy(c->x, c->y), (int)xy(c->c, c->d), c->a);
     vs_scratch.unk8 = slot;
 }
 
@@ -2214,10 +2192,10 @@ static void frame_packets(const pc_hud_classic_cmd* c, int shadowed)
     box->unk24 = place[0], box->unk26 = place[1], box->unk28 = place[2], box->unk2A = place[3];
 }
 
-/* A text box's band by the game's own routine (func_800CD158) on a copy of the box: which edge it grows from, how
+/* A text box's band by the game's own routine (vs_menu_drawInformationBoxBackdrop) on a copy of the box: which edge it grows from, how
  * far (the whole rows, and the fraction of one past them: pc_info_box_set_fraction), the lines it holds and its icon set for the
  * call and given back after; its items link into the box's entry 1 (box_shadow's for the parity gate). */
-void func_800CD158(int id); /* 5BF94.c */
+void vs_menu_drawInformationBoxBackdrop(int id); /* 5BF94.c */
 void pc_info_box_set_fraction(float fraction); /* battle_helpers.c */
 static void band_packets(const pc_hud_classic_cmd* c, int shadowed)
 {
@@ -2238,7 +2216,7 @@ static void band_packets(const pc_hud_classic_cmd* c, int shadowed)
         vs_scratch.unk8 = &band_icon_shadow; /* (its icon's slot: setSpriteDefault reads it there) */
     }
     pc_info_box_set_fraction(c->sub[0]);
-    func_800CD158(id);
+    vs_menu_drawInformationBoxBackdrop(id);
     vs_menu_activeTextBoxOrderingTable = table;
     vs_scratch.unk8 = icon;
     box->flags = fields;
@@ -2251,7 +2229,7 @@ static void band_packets(const pc_hud_classic_cmd* c, int shadowed)
  * element's box (text_box_id), its font state set for each and given back after. */
 #define BOX_GLYPHS 512
 static int text_glyphs[BOX_GLYPHS][6] __attribute__((section(".data.rood_host"))); /* (host capture state: the claim and the game record it alike, and the state proofs compare the game's memory) */
-extern char vs_battle_fontBank, D_800F4CB8;
+extern char vs_battle_fontBank, vs_render_fontPaletteStyle;
 extern int _fontBrightness;
 int vs_battle_printVariableWidthFontChar(u_int glyphId, int x, int y, u_long* ot); /* 5BF94.c */
 void pc_classic_text_begin(void) { text_recording = 1, text_glyph_count = 0; }
@@ -2261,7 +2239,7 @@ void pc_classic_text_char(int glyph, int x, int y)
     if (!text_recording || text_glyph_count >= BOX_GLYPHS)
         return;
     g = text_glyphs[text_glyph_count++];
-    g[0] = glyph, g[1] = vs_battle_fontBank, g[2] = D_800F4CB8, g[3] = x, g[4] = y, g[5] = _fontBrightness;
+    g[0] = glyph, g[1] = vs_battle_fontBank, g[2] = vs_render_fontPaletteStyle, g[3] = x, g[4] = y, g[5] = _fontBrightness;
 }
 int pc_classic_text_muted(void) { return shadowing && !phase_list; } /* (the parity gate's copies: not ui_text's; a phase list's text is, so it is set as a string like the tick's) */
 int pc_hud_box_text_glyphs(const int** out)
@@ -2271,13 +2249,13 @@ int pc_hud_box_text_glyphs(const int** out)
 }
 static void char_packets(const pc_hud_classic_cmd* c, int shadowed)
 {
-    char table = vs_battle_fontBank, style = D_800F4CB8;
+    char table = vs_battle_fontBank, style = vs_render_fontPaletteStyle;
     int brightness = _fontBrightness;
     if (shadowed)
         box_shadow_id = text_box_id;
-    vs_battle_fontBank = (char)c->b, D_800F4CB8 = (char)c->c, _fontBrightness = c->d;
+    vs_battle_fontBank = (char)c->b, vs_render_fontPaletteStyle = (char)c->c, _fontBrightness = c->d;
     vs_battle_printVariableWidthFontChar((u_int)c->a, c->x, c->y, (shadowed ? box_shadow : vs_menu_activeTextBoxOrderingTable) + text_box_id * 4);
-    vs_battle_fontBank = table, D_800F4CB8 = style, _fontBrightness = brightness;
+    vs_battle_fontBank = table, vs_render_fontPaletteStyle = style, _fontBrightness = brightness;
 }
 
 /* An image by the game's own drawer, as vs_render_drawGimLayer calls it (D_800F51C8 cleared first: the drawers set it);
@@ -2333,7 +2311,7 @@ extern void pc_text_defer_packets(void) __attribute__((weak));
 static int bridged(int type)
 {
     switch (type) {
-    case PC_HUD_CMD_PACKET: case PC_HUD_CMD_RECT: case PC_HUD_CMD_GRADIENT: case PC_HUD_CMD_GLYPH:
+    case PC_HUD_CMD_RECT: case PC_HUD_CMD_GRADIENT: case PC_HUD_CMD_GLYPH:
     case PC_HUD_CMD_SPRITE: case PC_HUD_CMD_QUAD: case PC_HUD_CMD_CURSOR: case PC_HUD_CMD_WINDOW:
     case PC_HUD_CMD_BAR: case PC_HUD_CMD_STAT_BAR: case PC_HUD_CMD_PLATE:
     case PC_HUD_CMD_TEXT: case PC_HUD_CMD_TEXT_RAW: case PC_HUD_CMD_FONT_TEXT: /* (ui_text's reports follow: below) */
@@ -2354,8 +2332,31 @@ static int only_markers(const u_long* from, const u_long* to)
     }
     return 1;
 }
+static int draw_run_items(const pc_hud_draw_run* draw, int depth, int immediate, int* first)
+{
+    pc_frame_run run;
+    pc_frame_run_begin(&run, depth);
+    if (draw->mode >= 0)
+        pc_frame_run_state(&run, draw->mode, -1);
+    for (int i = 0; i < draw->count; ++i) {
+        pc_frame_run_append(&run, &draw->item[i]);
+        if (immediate)
+            run.mode = -1; /* later primitives inherit the mode already set in this immediate draw */
+    }
+    if (draw->after >= 0)
+        pc_frame_run_state(&run, draw->after, -1);
+    return pc_frame_run_end(&run, first);
+}
+
 static void emit_command_inner(const pc_hud_classic_cmd* c, u_long* ot, int kind, int shadowed)
 {
+    if (c->type == PC_HUD_CMD_DRAW_RUN) {
+        int first, count = draw_run_items(c->run, emit_depth, 0, &first);
+        pc_classic_items_note(count > 0, c->type);
+        if (count > 0 && emit_placed)
+            packet_cursor_set((u_long*)pc_frame_place(first, count, (unsigned*)ot, (unsigned*)packet_cursor()));
+        return;
+    }
     if (!emit_items || !bridged(c->type)) {
         u_long* from = packet_cursor();
         emit_command_packets(c, ot, kind, shadowed);
@@ -2376,31 +2377,6 @@ static void emit_command_inner(const pc_hud_classic_cmd* c, u_long* ot, int kind
         if (count > 0)
             packet_cursor_set(emit_placed ? (u_long*)pc_frame_place(first, count, (unsigned*)ot, (unsigned*)mark) : mark);
         return;
-    }
-    switch (c->type) {
-    case PC_HUD_CMD_PACKET: {
-        /* only words: made as items directly */
-        u_long* mark = packet_cursor();
-        int first = -1, count = 0, k, n = 0;
-        static unsigned words[COLLECT_WORDS] __attribute__((section(".data.rood_host")));
-        collected_count = collect_used = collect_overflow = 0;
-        emit_command_packets(c, ot, kind, shadowed);
-        if (!collect_overflow) {
-            for (k = collected_count - 1; k >= 0; --k) { /* (the chain's order: the last made first) */
-                memcpy(words + n, collect_words + collected[k].offset, (size_t)collected[k].n * sizeof *words);
-                n += collected[k].n;
-            }
-            if (n && (count = pc_frame_add_packets(emit_depth, words, n, &first)) > 0) {
-                pc_classic_items_note(1, c->type);
-                packet_cursor_set(emit_placed ? (u_long*)pc_frame_place(first, count, (unsigned*)ot, (unsigned*)mark) : mark);
-                return;
-            }
-        }
-        pc_classic_items_note(0, c->type);
-        return; /* (the decoder would not take it: drawn nothing, as the test's note reports) */
-    }
-    default:
-        break;
     }
     {
         /* (the printers make items and place them at `ot` by markers themselves; a frame of items alone has no table: the
@@ -2476,24 +2452,14 @@ static void emit_command_packets(const pc_hud_classic_cmd* c, u_long* ot, int ki
         case PC_HUD_CMD_BUTTON_BACKGROUND:
             button_background_packets(ot, c->x, c->y, c->w, c->h);
             break;
-        case PC_HUD_CMD_PACKET: {
-            int words[15] = { c->a, c->b, c->c, c->d };
-            int k, n = c->w < 1 ? 1 : c->w > 15 ? 15 : c->w;
-            if (n > 4 && c->text)
-                memcpy(words + 4, c->text, (size_t)(n - 4) * sizeof words[0]);
-            u_long* p = packet(ot, n);
-            for (k = 0; k < n; ++k)
-                p[k] = (u_long)(unsigned)words[k];
-            break;
-        }
         case PC_HUD_CMD_FONT_TEXT: {
-            char table = vs_battle_fontBank, style = D_800F4CB8;
+            char table = vs_battle_fontBank, style = vs_render_fontPaletteStyle;
             int brightness = _fontBrightness, k, x = c->x;
             vs_battle_setFontStyle(c->a);
             for (k = 0; k < c->length; ++k) /* (b: a fixed step, the pen moved by it whatever the glyph's width) */
                 x = c->b ? (vs_battle_printVariableWidthFontChar((u_char)c->text[k], x, c->y, ot - 3), x + c->b)
                          : vs_battle_printVariableWidthFontChar((u_char)c->text[k], x, c->y, ot - 3);
-            vs_battle_fontBank = table, D_800F4CB8 = style, _fontBrightness = brightness;
+            vs_battle_fontBank = table, vs_render_fontPaletteStyle = style, _fontBrightness = brightness;
             break;
         }
         case PC_HUD_CMD_MENU_INT:
@@ -2636,7 +2602,6 @@ static void classic_packets(const pc_hud_classic_cmd* cmds, int n, int anchor, i
 extern void pc_text_glyph(void* const* commands, int count, int glyph, int x, int y, int next_x, int advance)
     __attribute__((weak));
 extern void pc_draw_packet(void* data, int chain); /* boot_runtime.c */
-static int words_only(int type) { return type == PC_HUD_CMD_PACKET; }
 static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, int draw, pc_classic_packet* out, int max)
 {
     u_long head = 0;
@@ -2689,31 +2654,29 @@ static int immediate_packets(const pc_hud_classic_cmd* cmds, int n, int kind, in
             }
             continue;
         }
-        if (words_only(c->type)) { /* only words: not made in memory; the game's DrawPrim draws them as they are */
-            int k;
-            collected_count = collect_used = collect_overflow = 0;
-            emit_command_packets(c, &head, kind, !draw);
-            for (k = 0; k < collected_count && !collect_overflow; ++k) {
-                const u_long* w = collect_words + collected[k].offset;
-                int words = collected[k].n;
-                if (count < max) {
-                    pc_classic_packet* q = &out[count];
-                    int j;
-                    memset(q, 0, sizeof *q);
-                    q->words = (unsigned char)(words < PC_CLASSIC_PACKET_WORDS ? words : PC_CLASSIC_PACKET_WORDS - 1);
-                    q->at = (unsigned short)count;
-                    for (j = 0; j < q->words; ++j)
-                        q->w[j] = (unsigned)w[j];
-                    ++count;
+        if (c->type == PC_HUD_CMD_DRAW_RUN) {
+            int first, made = draw_run_items(c->run, 0, 1, &first);
+            if (made > 0 && count < max) {
+                /* Keep the capture entry whole, as for other immediate tagged runs. */
+                pc_classic_packet* entry = &out[count];
+                memset(entry, 0, sizeof *entry);
+                entry->at = (unsigned short)count;
+                for (int index = first + made - 1; index >= first; --index) {
+                    unsigned words[3][16];
+                    int lengths[3], parts = pc_frame_lower(index, words, lengths);
+                    for (int part = 0; part < parts; ++part) {
+                        if (entry->words + lengths[part] >= PC_CLASSIC_PACKET_WORDS)
+                            break;
+                        memcpy(entry->w + entry->words, words[part], (size_t)lengths[part] * sizeof words[part][0]);
+                        entry->words += lengths[part];
+                    }
                 }
-                if (draw) {
-                    unsigned raw[16];
-                    int j;
-                    for (j = 0; j < words && j < 16; ++j)
-                        raw[j] = (unsigned)w[j];
-                    pc_frame_immediate_words(raw, words);
-                }
+                ++count;
             }
+            if (draw)
+                pc_frame_immediate_run(first);
+            else
+                pc_frame_rewind(first);
             continue;
         }
         from = packet_cursor();

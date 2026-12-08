@@ -1,13 +1,13 @@
 /* Fast travel, game side (fast_travel.h; the rules: fast_travel_rules.c;
  * pc/docs/Fast_Travel.md). Compiled with the game headers (battle builds).
  * The src hooks (ROOD_PC) call:
- *   MENU0 15AC.c     pc_fast_travel_unlock (for unkB5), _cost, _mask,
+ *   MENU0 15AC.c     pc_fast_travel_unlock (for teleportationState), _cost, _mask,
  *                    _blocked; vs_battle_shortcutInvoked PC_SHORTCUT_TRAVEL
  *   BATTLE 5BF94.c   vs_menu_frameworkUpdateMainMenuSelection: pc_fast_travel_menu_bits, _mask
  *   BATTLE 146C.c    vs_field_dispatchBattleActionMenuResult case 10: pc_fast_travel_begin
  * and room_warp.c calls pc_fast_travel_poll from its field poll (vs_battle_exec
  * case 1, after the event trigger, before doors and Triangle) and
- * pc_fast_travel_room_loaded from its room hook. Nothing here writes unkB5,
+ * pc_fast_travel_room_loaded from its room hook. Nothing here writes teleportationState,
  * menuFlags, savePointStates or magicUsed. */
 #include "common.h"
 #include "../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
@@ -18,7 +18,7 @@
 #include "room_warp.h"
 
 extern char vs_event_playbackPhase; /* an event script is running */
-extern u_int D_800F196C; /* the field loop's mode (1: Ashley walks, 5: a menu) */
+extern u_int vs_battle_execMode; /* the field loop's mode (1: Ashley walks, 5: a menu) */
 extern short vs_event_roomChangeState; /* a script room change is pending */
 extern char vs_main_locationZoneMapIds[1024]; /* 512 x (zone, room) */
 void vs_field_beginBattleActionMenu(int arg0, int arg1);
@@ -89,7 +89,7 @@ static void fill(pc_ft_state* s)
     vs_battle_actor2* a = ashley();
     int i, phase = pc_room_warp_phase ? pc_room_warp_phase() : 0;
     u_int status = a ? vs_actors_actorStateFlags(0) : 0;
-    s->game = vs_main_stateFlags.unkB5;
+    s->game = vs_main_stateFlags.teleportationState;
     s->intro = vs_main_stateFlags.introState;
     s->warped = (pc_room_warp_warped && pc_room_warp_warped(NULL, NULL)) || (phase >= 1 && phase <= 3);
     s->no_save = vs_main_stateFlags.saveDisabled != 0;
@@ -244,7 +244,7 @@ int pc_fast_travel_prompt(void)
     int hold = pc_qol_fast_travel_prompt_hold < 1 ? 1 : pc_qol_fast_travel_prompt_hold > 600 ? 600
                                                                                               : pc_qol_fast_travel_prompt_hold;
     int offered = prompt_forced || (pc_qol_fast_travel_prompt && prompt_ok && vs_main_frameCount() - prompt_vsync <= hold);
-    return offered && D_800F196C == 1 && vs_battle_menuState.currentMenu == 0x3F;
+    return offered && vs_battle_execMode == 1 && vs_battle_menuState.currentMenu == 0x3F;
 }
 
 /* ---- RPC fast_travel ---- */

@@ -1,5 +1,5 @@
 //! Calls the 146C battle setup steps and runs the rest only while the
-//! D_800F18EC state's first byte is not 1 (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+//! vs_battle_actionSelection state's first byte is not 1 (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const ActionSelection = @import("action_selection.zig").ActionSelection;
 const c = @import("c_146C");
 

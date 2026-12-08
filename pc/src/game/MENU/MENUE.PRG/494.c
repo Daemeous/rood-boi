@@ -383,7 +383,7 @@ static int _showMenu(void)
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
             }
         }
-        PC_MENU_EDGE(PC_MENU_EDGE_LEFT, { /* (the controls hold the left edge) */
+        PC_MENU_VIEW_LAYER(PC_LAYER_MENU_LEFT, { /* (the controls hold the left edge) */
         vs_mainmenu_renderButton(buttonIdSquare, 8, 16, (u_long*)vs_scratch_menu()->orderingTable + 6);
         vs_battle_renderTextRawColor(
             "TURN    PAGE", 0x12001C, 0x808080, (u_long*)vs_scratch_menu()->orderingTable + 6);
@@ -393,7 +393,7 @@ static int _showMenu(void)
             "MENU", 0x24001C, 0x808080, (u_long*)vs_scratch_menu()->orderingTable + 6);
         _drawControlsBg(0x10, 0x24, 0x40, 0xC);
         });
-        PC_MENU_EDGE(PC_MENU_EDGE_RIGHT, { /* (the page counter holds the right edge) */
+        PC_MENU_VIEW_LAYER(PC_LAYER_MENU_RIGHT, { /* (the page counter holds the right edge) */
         vs_battle_renderTextRawColor(
             "PAGE", 0xC400D8, 0x808080, (u_long*)vs_scratch_menu()->orderingTable + 7);
         sprintf(charBuf, "#%d/", currentPage + 1);

@@ -13,7 +13,7 @@
  * play those sounds without loading them) are loaded with the room. A
  * trigger's scene (a cell stepped on, something examined) starts the same
  * way and, once the room's entry script is done, its event is started as
- * the trigger starts one (vs_event_evaluateRoomEventTriggers, func_80073898). An EVT file a
+ * the trigger starts one (vs_event_evaluateRoomEventTriggers, vs_event_enterQueuedOrPreparedCutscene). An EVT file a
  * script chains to is reached by playing its script (cutscene.cpp follows
  * it). The flags, the room and the sounds come from
  * pc/assets/cutscenes/story.json (pc/tools/story_scan.py). */
@@ -24,10 +24,10 @@
 
 extern char vs_event_playbackPhase;         /* the event runner's state (0: none) */
 extern short vs_event_roomChangeState;        /* a script's room change under way */
-extern char D_800F4BA8;         /* the running event blocks the triggers */
+extern char vs_event_isDirectEventRequest;         /* the running event blocks the triggers */
 extern u_short vs_event_eventSource;      /* the event's source: 0 EVT file, 1 room script, 2 door script */
 extern short _evtFile;          /* the EVT file / door script index */
-void func_80073898(void);
+void vs_event_enterQueuedOrPreparedCutscene(void);
 extern int pc_game_phase; /* boot_runtime.c: 0 the game, 1 the title, 2 an idle demo */
 extern _mpdRoomDoorSection_t vs_field_pendingDestinationDoor; /* where the player is (the last door's destination) */
 
@@ -174,9 +174,9 @@ static void start_event(void)
     _evtFile = (short)(event & 0xFFF);
     vs_event_eventSource = (u_short)(event >> 12);
     vs_event_playbackPhase = 1;
-    D_800F4BA8 = 0;
+    vs_event_isDirectEventRequest = 0;
     phase = STORY_STARTED;
     idle_frames = 0;
     story_log("[story] event %#x started", event);
-    func_80073898();
+    vs_event_enterQueuedOrPreparedCutscene();
 }

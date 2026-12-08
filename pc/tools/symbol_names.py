@@ -1,6 +1,6 @@
 """The names the game's symbols were given after the decomp (pc/names/symbols.tsv).
 
-The reference ELFs and config/ (the decomp's own tree, src/) keep the decomp's names (func_8009506C, vs_battle_aiActorAiStates);
+The reference ELFs and config/ (the decomp's own tree, src/) keep the decomp's names (vs_battle_drawLockedFloatingLabel, vs_battle_aiActorAiStates);
 our code (pc/src, game/) uses the new ones. The build reads the reference through renamer(), which turns an
 original name into ours, so every address lookup finds the symbol under the name the code uses.
 Written by pc/tools/import_names.py.

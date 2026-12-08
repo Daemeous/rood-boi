@@ -4,7 +4,7 @@
  * Included in 146C.c to use the same private types and globals. */
 extern int vs_field_minimapBorderPulsePhase;
 void vs_field_drawRoomTriggerMarkers(void);
-void func_8009627C(void);
+void vs_battle_drawActorMarkers(void);
 void vs_field_updateGimmickAnimationQueue(void);
 void vs_field_updateRoomEffects(void);
 void vs_field_drawMovingPlatformShadows(void);
@@ -16,11 +16,8 @@ void vs_field_drawMinimapScene(vs_battle_scene*, const vs_gte_view*);
  * (gpu_hw.c); its rooms are projected without the GTE's Hor+ narrowing so
  * they scale with their frame and stay inside it at every rotation. */
 extern int pc_gte_anchored;
-extern void pc_hw_anchor_packets(const void* start, const void* end, int anchor)
-    __attribute__((weak));
-#define PC_ANCHOR_RIGHT 2
 /* Host-only query for the interactive fog (dev_state.c pc_dev_battle_action,
- * fog_sim.cpp): the battle action running now (D_800F196C 2), one at a time
+ * fog_sim.cpp): the battle action running now (vs_battle_execMode 2), one at a time
  * for every actor: its performer, action, phase (_cameraMode: 5 an effect
  * action started casting, 7 a swing or a release started (vs_battle_startActionAnimation, once
  * per swing, chain step and release), 8 a chain step succeeded, 9 ending),
@@ -31,10 +28,10 @@ extern void pc_hw_anchor_packets(const void* start, const void* end, int anchor)
 /* Host-only query for the depth of field's camera subject (post_profile.cpp,
  * dof_focus `subject`; dev_state.c pc_dev_battle_camera): what BATTLE's camera
  * steps toward now, read the way vs_field_trackActionCameraTarget reads it in the action state
- * (D_800F196C 2): in _cameraMode 1 and 3 the chosen target candidate
+ * (vs_battle_execMode 2): in _cameraMode 1 and 3 the chosen target candidate
  * (unk29C0[unk298D], while one is chosen: the targeting sphere's), in mode 2
  * the area point (unk2998); and the camera's look-at (vs_view.camera,
- * world units). out: [0] D_800F196C (-1: no battle state), [1] _cameraMode,
+ * world units). out: [0] vs_battle_execMode (-1: no battle state), [1] _cameraMode,
  * [2] a target candidate chosen, [3..5] its point (the body part's, or the
  * actor's: vs_battle_collectSourceAreaActionTargets's list), [6] an area point, [7..9] it, [10..12] the
  * look-at, [13] the candidate's actor slot (unk9). Reads only. */
@@ -63,6 +60,3 @@ extern char vs_battle_textBoxStatuses[];
 extern char vs_event_isMenuTransitionActive;
 /* The battle camera's target (weapon drawn, a target chosen: the point the
  * camera follows in its modes 1 and 3), as vs_render_buildCameraViewMatrix's caller reads it. */
-
-/* Declared for the Zig's c module (the C bodies that declared them are gone). */
-void anchor_map(void* start);

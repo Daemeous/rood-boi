@@ -26,7 +26,7 @@ pub fn turnToward(actorId: c_int, facing: c_int) callconv(.c) void {
         return;
     }
 
-    actor.unk1848.unk0 = 6;
+    actor.turnState.unk0 = 6;
 
     const v1: u8 = actor.animationId;
 

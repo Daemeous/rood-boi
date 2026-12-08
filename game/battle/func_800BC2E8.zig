@@ -2,17 +2,8 @@
 const std = @import("std");
 const psx = @import("common").psx;
 const gte = @import("common").gte;
-const pad = @import("common").pad;
 const v = @import("views_4A0A8");
 const c = @import("c_4A0A8");
-
-/// The scratchpad block the commands work in (cameraScratch at 0x1F800088).
-const scratch: *v.cameraScratch = pad.ptr(v.cameraScratch, 0x88);
-const v1: *v.VECTOR = pad.ptr(v.VECTOR, 0x98); // scratch.v1
-const v2: *v.VECTOR = pad.ptr(v.VECTOR, 0xA8); // scratch.v2
-const rotation: *v.SVECTOR = pad.ptr(v.SVECTOR, 0xD8); // scratch.rotation
-const rotation2: *v.SVECTOR = pad.ptr(v.SVECTOR, 0xE0); // scratch.rotation2
-const matrix: *v.MATRIX = pad.ptr(v.MATRIX, 0xF8); // scratch.matrix
 
 fn cv(p: *v.VECTOR) [*c]c.VECTOR {
     return psx.cptr(c.VECTOR, p);
@@ -60,6 +51,12 @@ fn sVectorToFixedPointVector(dst: *v.VECTOR, src: *v.SVECTOR) *v.VECTOR {
 /// position, snap, linear and eased moves, an orbit around the target (4, 5), an actor-relative
 /// position (7, 10), follow (8), a return (9) and a straight dolly (11).
 pub fn func_800BC2E8(script: [*c]u8, _: c_short) callconv(.c) c_int {
+    var scratch: v.cameraScratch = undefined;
+    const v1 = &scratch.v1;
+    const v2 = &scratch.v2;
+    const rotation = &scratch.rotation;
+    const rotation2 = &scratch.rotation2;
+    const matrix = &scratch.matrix;
     const cam = camera();
     const cur: *v.vs_event_CameraTrack = if ((script[0] & 16) == 0) &cam.lookAt else &cam.eye;
     const other: *v.vs_event_CameraTrack = if ((script[0] & 16) == 0) &cam.eye else &cam.lookAt;
@@ -184,7 +181,7 @@ pub fn func_800BC2E8(script: [*c]u8, _: c_short) callconv(.c) c_int {
         10 => {
             const id = c.vs_event_resolveScriptActorReference(psx.conv(u16, c.vs_battle_getShort(script + 1)));
             scratch.value = id;
-            const actorQueryScratch: *v.func_8006EBF8_t = @ptrCast(&camera().unk1CC[1]);
+            const actorQueryScratch: *v.func_8006EBF8_t = @ptrCast(&camera().actorQueryScratch[1]);
             _ = c.vs_actors_actorPlacement(id, @ptrCast(actorQueryScratch));
             scratch.rotation2.vz = 0;
             scratch.rotation2.vx = 0;
@@ -209,7 +206,7 @@ pub fn func_800BC2E8(script: [*c]u8, _: c_short) callconv(.c) c_int {
             scratch.matrix.t[0] = cur.current.vx >> 12;
             scratch.matrix.t[1] = cur.current.vy >> 12;
             scratch.matrix.t[2] = cur.current.vz >> 12;
-            cur.current.vy = c.func_800BD2B8(psx.cptr(c.MATRIX, matrix));
+            cur.current.vy = c.vs_event_eventCameraGroundClearance(psx.cptr(c.MATRIX, matrix));
             _ = copyVector(&cur.computed, &cur.current);
             cur.delta = vectorMagnitude(vv(c._vectorSubtract(cv(v1), cv(&cur.position), cv(&cur.computed))));
             cur.value = @divTrunc(cur.delta, @as(c_int, script[2]));

@@ -111,7 +111,7 @@ static inline func_8008D2C0_t* func_800A4A24(int id)
 #endif
 }
 
-int func_800A9530(D_800F4538_t* actor, SVECTOR* offset);
+int vs_field_calcActorLedgeOffset(D_800F4538_t* actor, SVECTOR* offset);
 
 void vs_actors_moveActorToTileAtRate(int arg0, func_8006EBF8_t_fields* arg1, int arg2, int arg3);
 
@@ -135,9 +135,9 @@ static inline int scanFloor(int arg0, int arg1)
 
         if (!temp_v1->unk8_0 && (temp_v1->unk5C == arg0) && (temp_v1->unk5E == arg1)
             && !temp_v1->unk9_0 && (temp_v1->unk1A != 0xFE)
-            && (temp_v1->unk1E < var_t0)) {
+            && (temp_v1->positionY < var_t0)) {
 
-            var_t0 = temp_v1->unk1E;
+            var_t0 = temp_v1->positionY;
             vs_actors_supportingGimmickIndex = i;
         }
     }
@@ -191,7 +191,7 @@ void vs_actors_setActorRotation(int arg0, SVECTOR* arg1, int arg2);
 
 void vs_actors_scaleActorToOverTime(int arg0, SVECTOR* arg1, int arg2);
 
-void func_800AACDC(void);
+void vs_event_restoreScriptTextureRectangle(void);
 
 int vs_actors_setTextureAnimation(int actorId, int index, int value, int mode);
 
@@ -236,7 +236,7 @@ void vs_actors_clearActorBonePoseLocks(D_800F4538_t* arg0);
 
 void vs_actors_updateActorRoute(int arg0, D_800F4538_t* arg1);
 
-void func_8006F450(SVECTOR*);
+void vs_effects_spawnGroundPlaneImpactEffect(SVECTOR*);
 void vs_field_setMovingPlatformActor(int, int);
 short vs_field_ceilingHeightAt(int, int);
 void vs_actors_saveActorGroundedTransform(D_800F45E0_t*);

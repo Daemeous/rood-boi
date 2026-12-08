@@ -10,7 +10,7 @@ const c = @import("c_146C");
 /// When the actor (not frozen, 0x1000000, and with no screen transition running) stands on a new cell (its word
 /// differs from the one kept in unk2C, the falling flag changed, or it is lifted), outside battle state 3: a cell
 /// event (unk0_13) that vs_event_evaluateRoomEventTriggers(2) accepts starts, an object cell (unk0_16) not under a busy actor runs its
-/// object (vs_field_beginTrapInteraction; a 0x10 object is a pickup, func_8006F4B0), a door cell (unk0_14) takes the first open
+/// object (vs_field_beginTrapInteraction; a 0x10 object is a pickup, vs_effects_spawnTrapTileEffect), a door cell (unk0_14) takes the first open
 /// door (its flag up to its level) into this zone or another; then the cell is kept. A deep cell (unk0_17) under
 /// a raised actor warps to vs_field_roomFallDestination's location, or takes 20 HP (fatal under 21) and goes back to the door.
 /// Returns 1 when something happened.
@@ -37,15 +37,15 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
     const actor = psx.at(v.g.vs_battle_actors(), actorId).*.?;
     const word: *const i32 = &position.packedTile.value;
     if ((word.* & 0xFFFFFF) != (actor.unk2C.s32 & 0xFFFFFF) or falling != actor.unk2C.u8[3] or (status & 0x70000) != 0) {
-        if (v.g.D_800F196C().* != 3) {
+        if (v.g.vs_battle_execMode().* != 3) {
             if (room.?.hasEventTrigger and c.vs_event_evaluateRoomEventTriggers(2, 0, 0, 0) == 1) {
-                c.func_80073898();
+                c.vs_event_enterQueuedOrPreparedCutscene();
                 actor.unk2C.s32 = word.*;
                 actor.unk2C.u8[3] = @intCast(falling); // 0 or 1
                 if (room.?.hasRoomTrigger) {
                     const object = c.vs_field_findRoomTriggerAtTile(tile.tileX, tile.tileZ, tile.tileLayer);
                     if (object != null and object.*.unk6 == 0x10) {
-                        c.func_8006F4B0(@ptrCast(position));
+                        c.vs_effects_spawnTrapTileEffect(@ptrCast(position));
                     }
                 }
                 c.vs_actors_resetActorRunMomentum(actorId);
@@ -60,7 +60,7 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
                         actor.unk2C.u8[3] = @intCast(falling); // 0 or 1
                         return 1;
                     }
-                    c.func_8006F4B0(@ptrCast(position));
+                    c.vs_effects_spawnTrapTileEffect(@ptrCast(position));
                 }
             }
             if (room.?.isPlatformDocked and (status & 0x4000) == 0) {
@@ -125,7 +125,7 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
         const stats = psx.get(actor.stats).?;
         if (stats.currentHP < 21) {
             if (stats.currentHP != 0) {
-                c.func_80093B68(stats.actorId, 0, std.math.minInt(c_int) | 0x14, 0);
+                c.vs_battle_queueActorValueLabel(stats.actorId, 0, std.math.minInt(c_int) | 0x14, 0);
             }
             psx.get(actor.stats).?.currentHP = 0;
             _ = c.vs_battle_beginActorDefeatAnimation(psx.get(actor.stats).?.actorId);
@@ -134,7 +134,7 @@ pub fn vs_field_checkAshleyTileTriggers(actorId: c_int, cell: [*c]u8) callconv(.
         stats.currentHP = psx.conv(i16, @as(c_int, stats.currentHP) - 20); // at least 21
         c.vs_battle_setDoorEntered();
         _ = c.vs_field_beginRoomTransition(@ptrCast(v.g.vs_field_pendingDestinationDoor()), 0, 8);
-        c.func_80093B68(psx.get(actor.stats).?.actorId, 0, std.math.minInt(c_int) | 0x14, 0);
+        c.vs_battle_queueActorValueLabel(psx.get(actor.stats).?.actorId, 0, std.math.minInt(c_int) | 0x14, 0);
         c.vs_actors_resetActorRunMomentum(actorId);
         c.vs_field_setEntranceDoorRecord(@ptrCast(v.g.vs_field_pendingDestinationDoor()));
         return 1;

@@ -15,10 +15,10 @@ pub fn requestTurn(id: c_int, position: [*]const c_int, b: c_int) callconv(.c) v
     const linked: c_int = a.companionSlot;
     a.unk0.translationFrames = 0;
     const xy: [2]i16 = @bitCast(position[0]);
-    a.unk5EC.vx = xy[0];
-    a.unk5EC.vy = xy[1];
-    a.unk5EC.vz = 0;
-    a.unk5EC.pad = @truncate(b);
+    a.routeTarget.vx = xy[0];
+    a.routeTarget.vy = xy[1];
+    a.routeTarget.vz = 0;
+    a.routeTarget.pad = @truncate(b);
     flags.* = 1;
     if (linked >= 2) c.vs_actors_beginTeleport(linked, @constCast(position), b);
 }

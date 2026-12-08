@@ -47,6 +47,7 @@
 #include <string.h>
 
 #include "photo_projection.h"
+#include "photo_view.h"
 #include "photo_actor_pose.h"
 extern float pc_gte_view_ofx(void);
 extern int pc_hw_active;
@@ -60,6 +61,7 @@ extern int pc_dev_actor_of(const void* p) __attribute__((weak));
 /* studio.cpp (the model studio, studio.h): the actor slots whose body is not drawn (a weapon shown alone: its holder). */
 extern int pc_studio_hide_bodies __attribute__((weak));
 extern int pc_dev_actor_body_of(const void* p) __attribute__((weak));
+extern int pc_dev_actor_gear_of(const void* p) __attribute__((weak));
 /* actor_prepare.c: the pose state of the actor whose record an object is (0: not an actor's record; absent in rood-studio's own executable). */
 extern int pc_actor_pose_state(const void* object, pc_nm_actor_pose* state) __attribute__((weak));
 /* actor_prepare.c: the pose state of a loaded weapon's record (0: not a weapon's record). */
@@ -72,14 +74,8 @@ typedef photo_matrix gte_matrix; /* libgte MATRIX */
 extern int pc_gte_anchored, pc_widescreen_layout;
 
 /* The packet builders (pc_object_native_draw's `kind`). */
-enum {
-    KIND_FLAT, /* vs_render_drawModelFlatPolygons */
-    KIND_COLORED, /* vs_render_drawModelGouraudPolygons */
-    KIND_FLAT_GROUPS, /* func_800B516C */
-    KIND_COLORED_GROUPS, /* vs_render_drawModelGouraudPolygonsWithOverrides */
-};
-#define COLORED(kind) ((kind) == KIND_COLORED || (kind) == KIND_COLORED_GROUPS)
-#define GROUPS(kind) ((kind) >= KIND_FLAT_GROUPS)
+#define COLORED(kind) ((kind) == PHOTO_ACTOR_COLORED || (kind) == PHOTO_ACTOR_COLORED_OVERRIDES)
+#define GROUPS(kind) ((kind) >= PHOTO_ACTOR_FLAT_OVERRIDES)
 static const char* const kind_names[4] = { "flat", "coloured", "flat grouped", "coloured grouped" };
 
 /* ---- the model being drawn (vs_render_projectModelVertices) ---- */
@@ -309,7 +305,7 @@ static int group_cluts(const model_view* m, int kind, uint8_t* alternate)
     for (int section = 0; section < 3; section++) {
         unsigned total = m->counts[section];
         if (!total) {
-            if (kind == KIND_FLAT_GROUPS && section < 2)
+            if (kind == PHOTO_ACTOR_FLAT_OVERRIDES && section < 2)
                 counts += 8;
             continue;
         }
@@ -597,10 +593,9 @@ static struct {
     int valid;
 } float_view;
 extern int pc_camera_follow_offset(const int look_at[4], float out[3]) __attribute__((weak)); /* actor_prepare.c */
-void pc_camera_view_built(const int position[4], const int look_at[4], int roll, int far_clip, const void* view_matrix)
+int pc_float_camera(const int position[4], const int look_at[4], int roll, int far_clip,
+    double rotation[3][3], double translation[3])
 {
-    const gte_matrix* view = view_matrix;
-    float_view.valid = 0;
     /* The game's own delta: whole units, and a camera straight above its look-at is nudged. */
     int whole_x = (position[0] - look_at[0]) / 4096, whole_z = (look_at[2] - position[2]) / 4096;
     double d[3] = { (position[0] - look_at[0]) / 4096.0, (look_at[1] - position[1]) / 4096.0, (look_at[2] - position[2]) / 4096.0 };
@@ -608,13 +603,13 @@ void pc_camera_view_built(const int position[4], const int look_at[4], int roll,
         d[2] = 1;
     double length = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
     if (length < 1e-9)
-        return;
+        return 0;
     double f[3] = { d[0] / length, d[1] / length, d[2] / length };
     /* right = forward x up (0, 1, 0), up = right x forward */
     double rt[3] = { f[1] * 0 - f[2] * 1, f[2] * 0 - f[0] * 0, f[0] * 1 - f[1] * 0 };
     double rl = sqrt(rt[0] * rt[0] + rt[1] * rt[1] + rt[2] * rt[2]);
     if (rl < 1e-9)
-        return;
+        return 0;
     for (int i = 0; i < 3; i++)
         rt[i] /= rl;
     double u[3] = { rt[1] * f[2] - rt[2] * f[1], rt[2] * f[0] - rt[0] * f[2], rt[0] * f[1] - rt[1] * f[0] };
@@ -641,11 +636,19 @@ void pc_camera_view_built(const int position[4], const int look_at[4], int roll,
     for (int a = 0; a < 3; a++) {
         double t = 0;
         for (int b = 0; b < 3; b++) {
-            float_view.rotation[a][b] = v[a][b] * scale;
+            rotation[a][b] = v[a][b] * scale;
             t += v[a][b] * (-position[b] / 4096.0 - follow[b]);
         }
-        float_view.translation[a] = t * scale;
+        translation[a] = t * scale;
     }
+    return 1;
+}
+void pc_camera_view_built(const int position[4], const int look_at[4], int roll, int far_clip, const void* view_matrix)
+{
+    const gte_matrix* view = view_matrix;
+    float_view.valid = 0;
+    if (!pc_float_camera(position, look_at, roll, far_clip, float_view.rotation, float_view.translation))
+        return;
     memcpy(float_view.m, view->m, sizeof float_view.m);
     memcpy(float_view.t, view->t, sizeof float_view.t);
     float_view.valid = 1;
@@ -660,6 +663,14 @@ int pc_camera_float(const void* view_matrix, double rotation[3][3], double trans
     memcpy(rotation, float_view.rotation, sizeof float_view.rotation);
     memcpy(translation, float_view.translation, sizeof float_view.translation);
     return 1;
+}
+
+void pc_native_camera_lens(render_camera* camera, int focal, int centre_y)
+{
+    camera->h = (float)((unsigned)focal & 0xffff);
+    camera->ofx = pc_gte_view_ofx();
+    camera->ofy = centre_y / 65536.0f;
+    camera->widescreen = pc_view_n();
 }
 
 static int read_camera(uint32_t serial)
@@ -677,10 +688,8 @@ static int read_camera(uint32_t serial)
                 camera.rotation[a][b] = (float)exact[a][b];
             camera.translation[a] = (float)exact_t[a];
         }
-    camera.h = (float)((unsigned)vs_gte_screen_current().h & 0xffff);
-    camera.ofx = pc_gte_view_ofx(); /* widescreen: as narrowed (PsyX_GTE.cpp) */
-    camera.ofy = vs_gte_screen_current().ofy / 65536.0f;
-    camera.widescreen = pc_view_n();
+    const vs_gte_screen screen = vs_gte_screen_current();
+    pc_native_camera_lens(&camera, screen.h, screen.ofy);
     double c[3][3] = {
         { r[1][1] * r[2][2] - r[1][2] * r[2][1], r[0][2] * r[2][1] - r[0][1] * r[2][2], r[0][1] * r[1][2] - r[0][2] * r[1][1] },
         { r[1][2] * r[2][0] - r[1][0] * r[2][2], r[0][0] * r[2][2] - r[0][2] * r[2][0], r[0][2] * r[1][0] - r[0][0] * r[1][2] },
@@ -1006,6 +1015,106 @@ static int photo_model_vertices(const void* object, const void* model, int bones
     return (int)cursor;
 }
 /* Returns the list the model went into (0: it stays packets). */
+static int model_blend(int kind, const void* object)
+{
+    int blend = 0;
+    if (GROUPS(kind)) {
+        unsigned mode = ((const unsigned char*)object)[9] & 0xf;
+        blend = !mode ? 0 : mode < 7 ? RENDER_BLEND(2) : RENDER_BLEND(1);
+    }
+    return blend;
+}
+
+static void actor_material(render_instance* instance, const model_mesh* c, const void* object,
+    const render_transform* palette, const render_transform* previous, int kind, int blend, unsigned color,
+    unsigned texture)
+{
+    instance->mesh = c->mesh;
+    instance->palette = palette;
+    instance->previous = previous;
+    instance->bones = c->bones;
+    /* Flat models take the model's colour; a blended coloured model takes
+     * the tint on every vertex. */
+    int flat = !COLORED(kind) || blend;
+    instance->override = RENDER_OVERRIDE_TEXTURE | (flat ? RENDER_OVERRIDE_COLOR : 0);
+    instance->color[0] = color & 0xff;
+    instance->color[1] = (color >> 8) & 0xff;
+    instance->color[2] = (color >> 16) & 0xff;
+    instance->tpage = (uint16_t)(texture & 0xffff);
+    instance->clut = (uint16_t)(texture >> 16);
+    instance->blend = blend;
+    instance->owner = (uint32_t)(uintptr_t)object;
+}
+
+static void add_actor_pose(uint32_t list, const render_instance* instance, int shift, const void* object, const void* model)
+{
+    int bones = instance->bones;
+    uint32_t serial = render_frame_serial();
+    photo_projection projection = {
+        .camera = *(const gte_matrix*)PC_VIEW_MATRIX,
+        .screen = vs_gte_screen_current(),
+        .narrowing = pc_gte_anchored > 0 && pc_widescreen_layout != 0 ? 0 : pc_view_n(),
+    };
+    projection.centre_x = pc_widescreen_layout == 0 ? projection.screen.ofx : (PC_VIEW_BASE_W / 2) * 65536;
+    photo_model_vertex vertices[768];
+    int vertex_count = photo_model_vertices(object, model, bones, vertices);
+    const photo_bone_pose* pose = NULL;
+    int inherited = 0, base_bone = 0;
+    const staged_photo_pose* stage = serial == photo_pose_serial ? find_photo_pose(last_matrices, &base_bone) : NULL;
+    if (stage && base_bone == 0 && stage->bones >= bones) {
+        pose = photo_bones + stage->first;
+        inherited = stage->inherited;
+        if (pc_photo_actor_view) {
+            pc_photo_actor_view(projection.eye, projection.angles);
+            projection.has_pose_view = 1;
+        }
+    }
+    int slot = pc_dev_actor_body_of ? pc_dev_actor_body_of(object) : -1;
+    int attachment = slot < 0 && pc_dev_actor_gear_of;
+    if (attachment)
+        slot = pc_dev_actor_gear_of(object);
+    render_list_add_actor(list, instance, shift, &projection, last_matrices, vertices, vertex_count,
+        pose, inherited, slot, attachment);
+}
+
+void pc_photo_actor_rejected(int kind, const void* object, const void* model, const void* color,
+    unsigned texture)
+{
+    if (!pc_hw_active || object != last_object || model != last_model || !last_matrices)
+        return;
+    uint32_t serial = render_frame_serial();
+    model_mesh* mesh = mesh_for(object, model, kind, serial);
+    if (!mesh || !mesh->mesh || !mesh->bones || !read_camera(serial))
+        return;
+    uint32_t list = render_list_rejected_actors(&camera);
+    if (!list)
+        return;
+    render_transform palette[RENDER_MAX_BONES];
+    for (int i = 0; i < mesh->bones; ++i)
+        world_transform(&draw_matrices[i], &palette[i]);
+    float_bone_chain(object, model, mesh->bones, palette);
+    weapon_fraction(object, mesh->bones, palette);
+
+    unsigned rgb = 0x808080;
+    if (color && kind != PHOTO_ACTOR_COLORED)
+        memcpy(&rgb, color, 3);
+    render_instance instance = {0};
+    actor_material(&instance, mesh, object, palette, NULL, kind, model_blend(kind, object), rgb, texture);
+    add_actor_pose(list, &instance, 0, object, model);
+}
+
+void pc_photo_actor_rejected_flat(int overrides, const void* object, const void* model, const void* color,
+    unsigned texture)
+{
+    pc_photo_actor_rejected(overrides ? PHOTO_ACTOR_FLAT_OVERRIDES : PHOTO_ACTOR_FLAT, object, model, color, texture);
+}
+
+void pc_photo_actor_rejected_colored(int overrides, const void* object, const void* model, const void* color,
+    unsigned texture)
+{
+    pc_photo_actor_rejected(overrides ? PHOTO_ACTOR_COLORED_OVERRIDES : PHOTO_ACTOR_COLORED, object, model, color, texture);
+}
+
 static uint32_t submit(int kind, const void* object, const void* model, unsigned color, unsigned texture,
     const unsigned* xy, const unsigned* depths, const unsigned* ot)
 {
@@ -1019,11 +1128,7 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     draw_bucket = -1;
     /* The grouped builders blend the whole model when object byte 9 selects
      * a mode (1-6 B-F, 7 and up B+F). */
-    int blend = 0;
-    if (GROUPS(kind)) {
-        unsigned mode = ((const unsigned char*)object)[9] & 0xf;
-        blend = !mode ? 0 : mode < 7 ? RENDER_BLEND(2) : RENDER_BLEND(1);
-    }
+    int blend = model_blend(kind, object);
     model_mesh* c = mesh_for(object, model, kind, serial);
     if (!c || !c->mesh || !c->bones)
         return 0;
@@ -1110,42 +1215,9 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     rec->bones = c->bones;
     memcpy(rec->palette, palette, (size_t)c->bones * sizeof *palette);
 
-    instance.mesh = c->mesh;
-    instance.palette = palette;
-    instance.previous = has_previous ? previous : NULL;
-    instance.bones = c->bones;
-    /* Flat models take the model's colour; a blended coloured model takes
-     * the tint on every vertex. */
-    int flat = !COLORED(kind) || blend;
-    instance.override = RENDER_OVERRIDE_TEXTURE | (flat ? RENDER_OVERRIDE_COLOR : 0);
-    instance.color[0] = color & 0xff;
-    instance.color[1] = (color >> 8) & 0xff;
-    instance.color[2] = (color >> 16) & 0xff;
-    instance.tpage = (uint16_t)(texture & 0xffff);
-    instance.clut = (uint16_t)(texture >> 16);
-    instance.blend = blend;
-    instance.owner = (uint32_t)(uintptr_t)object;
+    actor_material(&instance, c, object, palette, has_previous ? previous : NULL, kind, blend, color, texture);
     int shift = (int)(ot - group.ot);
-    photo_projection projection = {
-        .camera = *(const gte_matrix*)PC_VIEW_MATRIX,
-        .screen = vs_gte_screen_current(),
-        .narrowing = pc_gte_anchored > 0 && pc_widescreen_layout != 0 ? 0 : pc_view_n(),
-    };
-    projection.centre_x = pc_widescreen_layout == 0 ? projection.screen.ofx : (PC_VIEW_BASE_W / 2) * 65536;
-    photo_model_vertex vertices[768];
-    int vertex_count = photo_model_vertices(object, model, c->bones, vertices);
-    const photo_bone_pose* pose = NULL;
-    int inherited = 0, base_bone = 0;
-    const staged_photo_pose* stage = serial == photo_pose_serial ? find_photo_pose(last_matrices, &base_bone) : NULL;
-    if (stage && base_bone == 0 && stage->bones >= c->bones) {
-        pose = photo_bones + stage->first;
-        inherited = stage->inherited;
-        if (pc_photo_actor_view) {
-            pc_photo_actor_view(projection.eye, projection.angles);
-            projection.has_pose_view = 1;
-        }
-    }
-    render_list_add_actor(list, &instance, shift, &projection, last_matrices, vertices, vertex_count, pose, inherited);
+    add_actor_pose(list, &instance, shift, object, model);
     int index = group.instances++;
 
     /* Every polygon's ordering-table index from the depths vs_render_projectModelVertices
@@ -1205,8 +1277,8 @@ int pc_object_native_take(int kind, const void* projected, const void* object, c
     unsigned* end = start;
     uint32_t list = 0;
     unsigned texture = PC_XFORM_TEXTURE;
-    if (kind < KIND_FLAT || kind > KIND_COLORED_GROUPS)
-        kind = KIND_FLAT;
+    if (kind < PHOTO_ACTOR_FLAT || kind > PHOTO_ACTOR_COLORED_OVERRIDES)
+        kind = PHOTO_ACTOR_FLAT;
     if (&pc_photo_hide_actors && pc_photo_hide_actors && pc_dev_actor_of && pc_hw_active) {
         int slot = pc_dev_actor_of(object);
         if (slot >= 0 && (pc_photo_hide_actors & (slot == 0 ? 1 : 2))) {
@@ -1223,7 +1295,7 @@ int pc_object_native_take(int kind, const void* projected, const void* object, c
         const unsigned* depths = (const unsigned*)((const char*)projected + 0xc00);
         unsigned* ot = PC_OT_BASE;
         /* vs_render_drawModelGouraudPolygons takes no colour (per-vertex records). */
-        unsigned rgb = color && kind != KIND_COLORED ? *(const unsigned*)color & 0xffffff : 0x808080;
+        unsigned rgb = color && kind != PHOTO_ACTOR_COLORED ? *(const unsigned*)color & 0xffffff : 0x808080;
         list = submit(kind, object, model, rgb, texture, xy, depths, ot);
         if (list) {
             /* The translucent polygons: one marker per bucket, in front of

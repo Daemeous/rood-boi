@@ -1,6 +1,6 @@
 /* Emote bubbles (ui_bubbles.h; README "2D / UI").
  *
- * BATTLE.PRG func_80095C18 draws the small bubbles over actors (NPCs in
+ * BATTLE.PRG vs_battle_drawActorMarker draws the small bubbles over actors (NPCs in
  * scenes, enemies): a balloon image (a quad, mirrored by the side the actor
  * stands on) from the battle page (448, 256), CLUT (992, 220), with one to
  * three dots, a '!' or a heart in it, or a '?' alone; the speech balloon,

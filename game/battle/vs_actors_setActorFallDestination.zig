@@ -17,8 +17,8 @@ pub fn vs_actors_setActorFallDestination(arg0: ?*v.D_800F4538_t, arg1: ?*v.vs_ac
         var_a3 = -0x3F;
     }
 
-    actor.unk181A = 1;
+    actor.destinationMode = 1;
     // (u_short) cast of the position component: zero-extended before the int addition.
-    actor.unk1814 = psx.conv(i16, @as(c_int, psx.conv(u16, actor.unk0.position.vx)) +% var_a2);
-    actor.unk1818 = psx.conv(i16, @as(c_int, psx.conv(u16, actor.unk0.position.vz)) +% var_a3);
+    actor.destinationX = psx.conv(i16, @as(c_int, psx.conv(u16, actor.unk0.position.vx)) +% var_a2);
+    actor.destinationZ = psx.conv(i16, @as(c_int, psx.conv(u16, actor.unk0.position.vz)) +% var_a3);
 }

@@ -35,14 +35,14 @@ typedef struct {
 int vs_battle_isPointInTargetEllipsoid(func_800C1564_t* arg0, u_short* arg1);
 int vs_battle_isPointInTargetCone(func_800C1564_t* arg0, u_short* arg1, int arg2);
 int vs_battle_isPointInTargetPrism(func_800C1564_t* arg0, u_short* arg1, int arg2);
-void func_800C1DC4(D_800EB9B8_unk990* arg0);
-void func_800C20B4(void);
-void func_800C253C(int type);
+void vs_battle_drawSphereTargetLabel(D_800EB9B8_unk990* arg0);
+void vs_battle_updateSphereTargetLabels(void);
+void vs_battle_buildSphereWireframe(int type);
 void vs_render_loadFrameViewMatrix(void);
-MATRIX* func_800C085C(u_char* scale, int angle);
+MATRIX* vs_battle_buildSphereVolumeTransform(u_char* scale, int angle);
 void vs_battle_drawSphereVolumeWireframe(func_800C1564_t* shape, int color);
-int func_800C0758(int phase, int segments, int index);
-int func_800C2368(int step, int radius, int index);
+int vs_battle_appendSphereArcVertices(int phase, int segments, int index);
+int vs_battle_appendSphereConeVertices(int step, int radius, int index);
 
 /* The battle menu's data block D_800EA130 (1264 bytes) and the target sphere's tables in it: the area map's reciprocals (130 words), then the sphere's
  * basis words (D_800EA234, 72 shorts, +0x104), its vertices (D_800EA2C4, 186 shorts, +0x194, negated in place by the wireframe interpreter), the command
@@ -55,7 +55,7 @@ extern u_char vs_battle_positionCursorBlinkFrame;
 
 extern D_800EB9B8_t* vs_battle_targetSphere;
 
-void func_800C0D78(void);
+void vs_battle_drawSphere(void);
 
 void vs_battle_buildTargetVolumeTestTransform(func_800C1564_t* arg0, func_800C0FA8_t2* arg1, MATRIX* arg2);
 
@@ -71,35 +71,35 @@ int vs_battle_isPointInTargetVolume(func_800C1564_t* arg0, u_short* arg1);
 
 void vs_battle_setSphereTargets(int arg0, void* arg1, int arg2);
 
-void func_800C16DC(void);
+void vs_battle_clearSphereTargetCount(void);
 
-void func_800C16FC(int x0, int x1, int count);
+void vs_battle_drawRightTargetLabelLink(int x0, int x1, int count);
 
-void func_800C1A40(int x0, int x1, int count);
+void vs_battle_drawLeftTargetLabelLink(int x0, int x1, int count);
 
-int func_800C1D84(void);
+int vs_battle_areTargetLabelsSettled(void);
 
 extern u_char vs_battle_targetColumnTopOffset;
 
-void func_800C1DC4(D_800EB9B8_unk990* arg0);
+void vs_battle_drawSphereTargetLabel(D_800EB9B8_unk990* arg0);
 
-void func_800C20B4(void);
+void vs_battle_updateSphereTargetLabels(void);
 
-int func_800C2254(int angle, int index);
+int vs_battle_appendSphereCircleVertices(int angle, int index);
 
-int func_800C2368(int step, int radius, int index);
+int vs_battle_appendSphereConeVertices(int step, int radius, int index);
 
-void func_800C253C(int type);
+void vs_battle_buildSphereWireframe(int type);
 
-void* func_800C282C(void);
+void* vs_battle_buildSphereCameraBasis(void);
 
-void func_800C28AC(SVECTOR* position, int arg1);
+void vs_battle_drawSpherePositionCursor(SVECTOR* position, int arg1);
 
 int _getCollisionMapDimensions(int arg0);
 int vs_field_measureTileStack(int x, int z, int* offset);
 int vs_field_findTopGimmickAtTile(int, int, int);
 int vs_field_floorAndCeilingHeightsAt(int x, int z);
 
-void func_800C2B0C(u_short* position, u_int row);
+void vs_battle_cacheSphereTerrainRow(u_short* position, u_int row);
 
 INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/58578", D_80069860);

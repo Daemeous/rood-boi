@@ -151,11 +151,12 @@ def run(out, card, engine_reload):
     shutil.copytree(ROOT / "pc/tests/lua/plugins/test.photo", plugins / "test.photo")
     photos = out / "photos"
     settings = out / "settings.cfg"
-    settings.write_text("aspect 4:3\nui_menus 0\n")
+    settings.write_text("aspect 4:3\nui_menus 0\ndisc_log_reads 1\n")
     env = {"ROOD_WINDOW": "960x720", "ROOD_SETTINGS": str(settings), "ROOD_PLUGINS": str(plugins),
            "ROOD_PLUGIN_DATA": str(out / "plugin_data"), "ROOD_PHOTOS": str(photos), "ROOD_GI": "0",
-           "ROOD_PAUSED_REDRAW_HZ": "60",}
-    g = launch_at("save_room", card=card, fast=True, log=out / "game.log", extra_env=env)
+           "ROOD_PAUSED_REDRAW_HZ": "60", "ROOD_HW_METER": "1",}
+    log = out / "game.log"
+    g = launch_at("save_room", card=card, fast=True, log=log, extra_env=env)
     try:
         def ev(code, plugin="test.photo"):
             """Evaluate in a sandbox (a session per sandbox): (ok, results, error)."""
@@ -274,10 +275,21 @@ def run(out, card, engine_reload):
         rendered(r, "camera.begin")
         image_begin = shot("begin")
         check(pose0 and pose0["fov"] > 5 and "target" in pose0, f"rood.camera.begin: the game's pose ({pose0})")
+        meter = g.call("hw_meter")
+        check(meter["on"] and meter["frames"] > 0, "the host meter counts simulated vsyncs")
+        log_offset = log.stat().st_size
         r = photo()["renders"]
         check(value("rood.camera.orbit(40, 15)") is True, "rood.camera.orbit(40, 15)")
         rendered(r, "orbit")
         image_orbit = shot("orbit")
+        update = photo()
+        check(update["renders"] == r + 1 and update["last_render_vsyncs"] == 0
+              and g.call("hw_meter")["frames"] == meter["frames"],
+              "a camera step draws once with zero simulated vsyncs")
+        with log.open("rb") as stream:
+            stream.seek(log_offset)
+            reads = sum(line.startswith(b"[disc] ") and b" LBA " in line for line in stream)
+        check(reads == 0, f"a camera step reads {reads} game assets")
         moved = difference(image_begin, image_orbit)
         check(moved > 8, f"the orbit moves the picture (mean difference {moved:.1f})")
         pose1 = value("rood.camera.get()")
@@ -419,13 +431,17 @@ def run(out, card, engine_reload):
         g.run(30)
 
         # ---- the example's own session ----
+        # Both arms draw a game frame after rewinding. The RPC mark saves
+        # the game and its pixels, and clears the renderer's draw lists.
+        g.mark()
+        g.rewind()
         g.run(4)
         before_session = digest()
-        g.mark()  # the same 6 vsyncs without the session, for the picture after it
         g.run(6)
         image_without = shot("without-session")
         g.rewind()
-        check(digest() == before_session, "(rewound for the session)")
+        g.run(4)
+        check(digest() == before_session, "both runs begin the session at the same state")
         ok, results, error = ev("return M.start()")
         check(ok and results and str(results[0]).endswith(".png"), f"M.start(): the example's session ({results}, {error})")
         deadline = Deadline(60)
@@ -436,6 +452,7 @@ def run(out, card, engine_reload):
               f"the session took its photo and gave everything back ({value('M.state')}, {result})")
         g.wait_presents(2)
         p = photo()
+        check(not p["error"], f"the session drew the retained camera without error ({p['error']})")
         check(p["phase"] == "running" and p["camera"] is None and p["hidden"] == 0 and p["format"] == 0
               and p["input"] == "", f"nothing held after it ({p})")
         check(digest() == before_session, "its renders and capture left the state as it was")

@@ -9,7 +9,7 @@ pub fn vs_battle_appendTargetGroupToColumn(group: c_int) callconv(.c) void {
     var first: c_int = 0;
     var i: c_int = 0;
     if (v.g.vs_battle_firstColumnEntryCount().* > v.g.vs_battle_secondColumnEntryCount().*) {
-        while (i < v.g.vs_battle_targetSphere().*.?.unk2C) : (i +%= 1) {
+        while (i < v.g.vs_battle_targetSphere().*.?.targetCount) : (i +%= 1) {
             const elem = psx.at(v.g.vs_battle_targetSphere().*.?.unk40.?, i);
             if (@as(c_int, elem.unk9) == group) {
                 if (first == 0) first = i +% 1;
@@ -24,7 +24,7 @@ pub fn vs_battle_appendTargetGroupToColumn(group: c_int) callconv(.c) void {
         psx.at(v.g.vs_battle_secondColumnGroups(), k).* = psx.conv(u8, group);
         v.g.vs_battle_secondColumnGroupCount().* +%= 1;
     } else {
-        while (i < v.g.vs_battle_targetSphere().*.?.unk2C) : (i +%= 1) {
+        while (i < v.g.vs_battle_targetSphere().*.?.targetCount) : (i +%= 1) {
             const elem = psx.at(v.g.vs_battle_targetSphere().*.?.unk40.?, i);
             if (@as(c_int, elem.unk9) == group) {
                 if (first == 0) first = i +% 1;

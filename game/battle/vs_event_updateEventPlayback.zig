@@ -15,7 +15,7 @@ pub fn vs_event_updateEventPlayback() callconv(.c) c_int {
         if (v.g.vs_event_isStartConfirmed().* != 0) {
             state.* = 2;
             v.g.vs_event_isStartConfirmed().* = 0;
-            c.func_800BBBE8();
+            c.vs_event_startEventCamera();
             c.vs_actors_returnAllActorsToIdle();
             var i: usize = 0;
             while (i < 17) : (i += 1) v.g.vs_event_scriptControlledActors()[i] = 0;
@@ -24,7 +24,7 @@ pub fn vs_event_updateEventPlayback() callconv(.c) c_int {
         return 0;
     }
     if (state.* == 2) {
-        v.g.D_800F4C6A().* = 0;
+        v.g.vs_event_isScriptBackdropEnabled().* = 0;
         v.g.vs_event_isChainedEventLoaded().* = 0;
         switch (@as(i16, @bitCast(v.g.vs_event_eventSource().*))) {
             1 => {
@@ -58,12 +58,12 @@ pub fn vs_event_updateEventPlayback() callconv(.c) c_int {
         }
         return 2;
     }
-    c.func_800BBE94();
+    c.vs_event_updateEventCameraOrigin();
     if (v.g.vs_event_isMainThreadFinished().* == 0) {
         const threads: [*c][*c]u8 = @ptrCast(v.g.vs_event_threadCursors());
         if (c.vs_event_executeScriptThread(threads, 0) != 0) {
             if (v.g.vs_event_isFieldCameraRestoreScripted().* == 0 and v.g.vs_event_isChainedEventLoaded().* == 0 and v.g.vs_event_roomChangeState().* == 0) {
-                c.func_800BC1CC(-1, -1);
+                c.vs_event_restoreEventFieldCamera(-1, -1);
             }
             v.g.vs_event_isMainThreadFinished().* = 1;
         }
@@ -72,13 +72,13 @@ pub fn vs_event_updateEventPlayback() callconv(.c) c_int {
             if (v.g.vs_event_threadCursors()[@intCast(i)] != null) _ = c.vs_event_executeScriptThread(threads + @as(usize, @intCast(i)), i);
         }
     }
-    c.func_800BC9E0();
-    c.func_800BDAB4();
+    c.vs_event_updateEventCameraTracks();
+    c.vs_event_updateEventScreenTransforms();
     c.vs_battle_applyCameraState();
-    c.func_800BB9B0();
-    c.func_800BBAFC();
+    c.vs_event_updateEventImageTweens();
+    c.vs_event_updateEventWeatherTween();
     if (v.g.vs_event_isScanlineOverlayEnabled().* != 0) c.vs_event_drawEventScanlineOverlay();
-    if (v.g.vs_event_isMainThreadFinished().* != 0 and psx.conv(u8, c.func_800BD610()) == 0xFF) {
+    if (v.g.vs_event_isMainThreadFinished().* != 0 and psx.conv(u8, c.vs_event_eventCameraCompletionMask()) == 0xFF) {
         if (v.g.vs_event_isChainedEventLoaded().* != 0) {
             state.* = 3;
             v.g.vs_event_eventSource().* = 0;

@@ -1,5 +1,5 @@
 //! Actor motion request blocks (D2: 4A0A8.c's inline assembly; oracle pc/src/battle_motion.c).
-//! The block is the actor object's unk1848: the kind word, then the packed pair
+//! The block is the actor object's turnState: the kind word, then the packed pair
 //! (unk4, unk6), unk8 and the position pair (unk10).
 const psx = @import("common").psx;
 const c = @import("c_battle_motion");
@@ -13,7 +13,7 @@ fn objectOf(id: c_int) *v.D_800F4538_t {
 fn setPosition(a: *v.D_800F4538_t, words: [*]const c_uint) void {
     const xy: [2]i16 = @bitCast(words[0]);
     const zp: [2]i16 = @bitCast(words[1]);
-    const step = &a.unk1848.step;
+    const step = &a.turnState.step;
     step.vx = xy[0];
     step.vy = xy[1];
     step.vz = zp[0];
@@ -22,17 +22,17 @@ fn setPosition(a: *v.D_800F4538_t, words: [*]const c_uint) void {
 
 /// The kind word of the request: unk0 to unk3 as one u32, set to `n`.
 fn setKind(a: *v.D_800F4538_t, n: u8) void {
-    a.unk1848.unk0 = n;
-    a.unk1848.unk1 = 0;
-    a.unk1848.unk2 = 0;
-    a.unk1848.unk3 = 0;
+    a.turnState.unk0 = n;
+    a.turnState.unk1 = 0;
+    a.turnState.unk2 = 0;
+    a.turnState.unk3 = 0;
 }
 
 /// orig: vs_actors_setDirectMovement (pc/src/battle_motion.c)
 /// func_800B64CC with c = a, then byte 0x1848 cleared (the kind becomes 0).
 pub fn setMotionRequestParams(id: c_int, a: c_int, b: c_int) callconv(.c) void {
     c.func_800B64CC(id, a, b, a);
-    objectOf(id).unk1848.unk0 = 0;
+    objectOf(id).turnState.unk0 = 0;
 }
 
 /// orig: vs_actors_queueGroundOffset (pc/src/battle_motion.c)
@@ -48,8 +48,8 @@ pub fn setMotionRequestPosition(id: c_int, pos: [*]const c_uint) callconv(.c) vo
 /// bit 5 of byte 0xA set.
 pub fn setMotionRequestAnimated(id: c_int, pos: [*]const c_uint, b: c_int, cc: c_int) callconv(.c) void {
     const a = objectOf(id);
-    a.unk1848.unk8 = @bitCast(b);
-    a.unk1848.unk6 = @bitCast(@as(u16, @truncate(@as(c_uint, @bitCast(cc)))));
+    a.turnState.unk8 = @bitCast(b);
+    a.turnState.unk6 = @bitCast(@as(u16, @truncate(@as(c_uint, @bitCast(cc)))));
     setPosition(a, pos);
     psx.bitsAt(u8, &a.unk0._bits_skip, 2).* |= 0x20;
     setKind(a, 3);

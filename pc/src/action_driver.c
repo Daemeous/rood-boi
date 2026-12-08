@@ -15,7 +15,7 @@
 #define ACTION_BYTES 52
 extern unsigned char* vs_battle_actionState;
 extern unsigned char vs_main_actions[13312]; /* vs_action_t[256] */
-extern unsigned D_800F196C; /* the battle's mode: 1 free, 2 while an action runs */
+extern unsigned vs_battle_execMode; /* the battle's mode: 1 free, 2 while an action runs */
 extern unsigned char vs_battle_menuState;
 extern void pc_action_start_player(int kind); /* 146C.c: vs_battle_commitSelectedAction, the entry the menus' target confirmation calls */
 extern void pc_action_start_actor(int actor, int action); /* 146C.c: the start of an actor's action: the base attack's, an enemy's ability's */
@@ -68,7 +68,7 @@ int pc_action_poll(void)
     for (int i = 0; i < STATE_BYTES; i++)
         vs_battle_actionState[i] = state[i];
     vs_battle_actionState[8] = (unsigned char)(pending & 255), vs_battle_actionState[9] = (unsigned char)(pending >> 8);
-    D_800F196C = (unsigned)mode, vs_battle_menuState = (unsigned char)menu; /* as the menus left them */
+    vs_battle_execMode = (unsigned)mode, vs_battle_menuState = (unsigned char)menu; /* as the menus left them */
     pc_action_host_started();
     pc_action_start_player(kind);
     return 1;

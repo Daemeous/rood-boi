@@ -48,7 +48,7 @@ extern long pc_hw_lines_drawn; /* line segments the hardware path drew (tests) *
 extern int pc_hw_suppress;
 
 /* The game (BATTLE.PRG, under ROOD_PC): text box `id`'s rectangle this
- * frame in 16.16 (func_800CB83C), and its frame's packets [start, end)
+ * frame in 16.16 (vs_menu_updateTextBoxes), and its frame's packets [start, end)
  * built from `shape` (vs_menu_drawTextBoxFrame). */
 void pc_bubble_rect(int id, int x, int y, int w, int h, int scale, int center_x, int center_y, int state);
 void pc_bubble_text(int id, const void* start, const void* end);
@@ -63,7 +63,7 @@ void pc_ui_bubble_packet(int index, const void* packet, int draw_x, int draw_y, 
 /* A new ordering table (pc_hw_begin_ot). */
 void pc_ui_bubbles_frame(void);
 
-/* Emote bubbles (ui_emotes.c: BATTLE.PRG func_80095C18's bubbles over
+/* Emote bubbles (ui_emotes.c: BATTLE.PRG vs_battle_drawActorMarker's bubbles over
  * actors): whether 2D region [u0, u1] x [v0, v1] of page `tpage` / CLUT
  * `clut` is one of their images drawn again now (balloons with ui_bubbles
  * vector, the dots, '!' and '?' with ui_text font), *key its cache key; and

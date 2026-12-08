@@ -163,9 +163,8 @@ binding (System > Bindings: Photo mode; `bind_key_photo`, `bind_pad_photo`);
 the Option screen's Photo mode page has its settings. See
 [docs/Extensions.md](docs/Extensions.md) "Photo mode".
 
-Photo mode is being rebuilt as the engine work proceeds
-([pc/docs/plans/2026-11-08-off-the-ps1.md](docs/plans/2026-11-08-off-the-ps1.md), "Photo mode as a consumer"): until it lands, the camera moves
-below the display rate, because each picture re-runs the game's frame from the held moment. It improves as that work lands.
+The camera draws the held room, actors, and effects from the renderer’s
+captured scene. Moving the camera takes no game steps or asset reads.
 
 ### Back at the same moment after a rebuild (save states)
 
@@ -475,7 +474,7 @@ release, once a frame, and in `vs_battle_displaySceneMessage`):
   until it has been shown for `qol_skip_charging_name` seconds, the hold
   shown first included (never longer
   than the original's own 2 s; earlier if the action ends or another
-  message opens), then closes the game's way (`func_800CB50C`, which frees
+  message opens), then closes the game's way (`vs_menu_closeSceneMessage`, which frees
   its text: the heap is as an unskipped game's).
 
 The few game frames of the hold that still run (4 for a spell or an item, 6
@@ -582,7 +581,7 @@ Circle, Triangle and Square put the ability on that button).
 How: the game's code is untouched. `pc/src/button_roles.c` exchanges the
 Circle and Cross bits of the pad word the game reads (keys, gamepad and RPC
 input alike, `boot_window.c` `pc_window_buttons`) when the game's own state
-says the context calls for it: the field mode `D_800F196C` (1 the field, 2
+says the context calls for it: the field mode `vs_battle_execMode` (1 the field, 2
 an action with `_cameraMode` 1-3 targeting, 6 the L2 overlay, 7 first
 person), the open menu and its state (`vs_battle_menuState`,
 `vs_battle_submenuStates`) and, outside the battle loop, the menus. A
@@ -1010,7 +1009,7 @@ Some of the 3D view is 2D, though, placed by the game in 4:3 screen space:
 the sky panorama of outdoor scenes (32x32 tiles of a 1024-wide picture
 scrolled with the camera, BATTLE `vs_field_drawRoomBackgroundTiles`; the opening's view of the
 manor) and the weather particles (Snowfly Forest's floating motes, snow and
-falling glints, `146C.c` `func_8008FAC8`..`func_80090434`). These were
+falling glints, `146C.c` `vs_effects_drawRisingEmberParticles`..`vs_effects_drawScreenWeatherParticles`). These were
 compressed into the 4:3 middle and clipped there; now the panorama and the
 snow draw compressed like the narrowed 3D but clipped to the whole view
 (`PC_ANCHOR_SCENE`), the game draws the panorama's tiles and accepts the
@@ -1633,7 +1632,7 @@ Talk bubbles zooming, laid-out lines between pixels and the 1x picture all
 stay smooth.
 
 **Battle popups.** The numbers that pop up over Ashley and enemies (damage
-white, heal green, MP magenta and cyan: `BATTLE.PRG` `func_80094B0C`) draw
+white, heal green, MP magenta and cyan: `BATTLE.PRG` `vs_battle_drawActorValueLabel`) draw
 the HUD's large digits as 8 x 12 quads, a column wider than the HUD's
 sprites; `ui_text font` recognises those quads as the same digits (a stat
 change's `-`, drawn 8 wide beside its word, as the info style's), so they
@@ -2009,7 +2008,7 @@ drop shadow (the fill polygons at +2, +2 in black, each outlined), the fill
 polygons with a screen-anchored 64 x 64 paper texture at the box's
 brightness, and one dark line per outline edge; the text comes after. The
 routine reports its packets (`ROOD_PC` hook, with the box's unrounded
-rectangle from `func_800CB83C`); `pc/src/ui_bubbles.c` places the shape's
+rectangle from `vs_menu_updateTextBoxes`); `pc/src/ui_bubbles.c` places the shape's
 vertices exactly as the routine does, checks them against every line and
 polygon packet (a bubble that does not match is drawn as the original;
 RPC `ui_bubbles` counts them) and draws, in the packets' place in the
@@ -2023,7 +2022,7 @@ unrounded 16.16 rectangle (smooth zoom). `ROOD_UI_DEBUG=5` prints each bubble's
 points, outline and polygons.
 
 **Emote bubbles.** The small bubbles over actors (NPCs in scenes, enemies)
-are images: BATTLE.PRG `func_80095C18` draws a balloon (the speech balloon,
+are images: BATTLE.PRG `vs_battle_drawActorMarker` draws a balloon (the speech balloon,
 a spiky shout balloon, or surprise strokes; a quad mirrored by the side the
 actor stands on) from the battle page (448, 256), CLUT (992, 220), with one
 to three dots, a '!' or a heart in it, or a '?' alone. Each of those images

@@ -24,7 +24,7 @@ pub fn vs_battle_isPointInTargetCone(arg0: ?*v.func_800C1564_t, arg1: [*c]c_usho
 
     gte.applyMatrixSV(&work.unk8, &matrix, &work.unk0);
 
-    const flags: *v.func_800C1564_flags = &arg0.?.unk4.flags;
+    const flags: *v.func_800C1564_flags = &arg0.?.scale.flags;
     const unk1: c_int = @as(c_int, psx.getBits(flags, "unk1"));
 
     if (arg2 != 0) {

@@ -37,16 +37,16 @@ pub fn vs_field_drawMovingPlatformShadows() callconv(.c) void {
         i +%= 1;
         object = psx.at(object, 1);
     }) {
-        if (psx.getBits(object, "unk0_9") != 0) continue;
-        if (c.vs_field_findRoomGeometryGroup(@as(c_int, psx.getBits(object, "unk0_0"))) == null) continue;
-        const cell = c.vs_field_collisionCellAt(psx.conv(c_uint, @divTrunc(object.unkA8, 0x80000)), psx.conv(c_uint, @divTrunc(object.unkB0, 0x80000)), 0).?;
+        if (psx.getBits(object, "isHidden") != 0) continue;
+        if (c.vs_field_findRoomGeometryGroup(@as(c_int, psx.getBits(object, "sceneObjectId"))) == null) continue;
+        const cell = c.vs_field_collisionCellAt(psx.conv(c_uint, @divTrunc(object.positionX, 0x80000)), psx.conv(c_uint, @divTrunc(object.positionZ, 0x80000)), 0).?;
         const cell_view: *v._mpdRoomSection3 = @ptrCast(cell);
         if (psx.getBits(cell_view, "unk0_17") != 0 and psx.conv(c_uint, @as(c_int, psx.getBits(cell_view, "unk0_0")) -% 15) >= 4) continue;
-        var x: c_int = @divTrunc(object.unkA8, 4096);
-        var height: c_int = c.vs_field_floorHeightAt(x, @divTrunc(object.unkB0, 4096));
+        var x: c_int = @divTrunc(object.positionX, 4096);
+        var height: c_int = c.vs_field_floorHeightAt(x, @divTrunc(object.positionZ, 4096));
         height <<= 17; // sign-extends the 15-bit height
         height >>= 17;
-        x = object.unkAC;
+        x = object.positionY;
         var altitude: c_int = -%@divTrunc(x, 4096);
         if (altitude >= height) continue;
         altitude = -%@divTrunc(x, 4096);
@@ -54,18 +54,18 @@ pub fn vs_field_drawMovingPlatformShadows() callconv(.c) void {
         if (shade >= 224) shade = 223;
         shade = 255 -% shade;
         const half: c_int = 32 +% @divTrunc(shade, 8);
-        vertices[0].vx = psx.conv(i16, @divTrunc(object.unkA8, 4096) -% half);
+        vertices[0].vx = psx.conv(i16, @divTrunc(object.positionX, 4096) -% half);
         vertices[0].vy = psx.conv(i16, height);
-        vertices[0].vz = psx.conv(i16, @divTrunc(object.unkB0, 4096) -% half);
-        vertices[1].vx = psx.conv(i16, @divTrunc(object.unkA8, 4096) +% half);
+        vertices[0].vz = psx.conv(i16, @divTrunc(object.positionZ, 4096) -% half);
+        vertices[1].vx = psx.conv(i16, @divTrunc(object.positionX, 4096) +% half);
         vertices[1].vy = psx.conv(i16, height);
-        vertices[1].vz = psx.conv(i16, @divTrunc(object.unkB0, 4096) -% half);
-        vertices[2].vx = psx.conv(i16, @divTrunc(object.unkA8, 4096) -% half);
+        vertices[1].vz = psx.conv(i16, @divTrunc(object.positionZ, 4096) -% half);
+        vertices[2].vx = psx.conv(i16, @divTrunc(object.positionX, 4096) -% half);
         vertices[2].vy = psx.conv(i16, height);
-        vertices[2].vz = psx.conv(i16, @divTrunc(object.unkB0, 4096) +% half);
-        vertices[3].vx = psx.conv(i16, @divTrunc(object.unkA8, 4096) +% half);
+        vertices[2].vz = psx.conv(i16, @divTrunc(object.positionZ, 4096) +% half);
+        vertices[3].vx = psx.conv(i16, @divTrunc(object.positionX, 4096) +% half);
         vertices[3].vy = psx.conv(i16, height);
-        vertices[3].vz = psx.conv(i16, @divTrunc(object.unkB0, 4096) +% half);
+        vertices[3].vz = psx.conv(i16, @divTrunc(object.positionZ, 4096) +% half);
         const average = gte.average4(&camera, &vertices[0], &vertices[1], &vertices[2], &vertices[3]);
         const depth: c_int = @intCast(average.otz);
         if (depth > 4 and depth < 2048) {
@@ -75,7 +75,7 @@ pub fn vs_field_drawMovingPlatformShadows() callconv(.c) void {
             sprite_item.flat(otEntry(depth), 4, true, (grey & 0xFF) | ((grey & 0xFF) << 8) | ((grey & 0xFF) << 16), &xy);
             c.pc_insert_tpage(depth, 64);
             if (psx.weak(ShadowNative, "pc_platform_shadow_native")) |native| {
-                const centre = [3]c_int{ @divTrunc(object.unkA8, 4096), height, @divTrunc(object.unkB0, 4096) };
+                const centre = [3]c_int{ @divTrunc(object.positionX, 4096), height, @divTrunc(object.positionZ, 4096) };
                 const end = native(i, &centre, shade, @ptrCast(@alignCast(otEntry(depth))), @ptrCast(@alignCast(psx.get(scratch().unk0))));
                 psx.put(&scratch().unk0, @as(?*anyopaque, @ptrCast(end)));
             }

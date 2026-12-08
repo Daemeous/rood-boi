@@ -3,6 +3,7 @@
 #define ROOD_PHOTO_PROJECTION_H
 
 #include "gte_value_core.h"
+#include "render.h"
 #include "view.h"
 #include <stdint.h>
 
@@ -83,6 +84,9 @@ static inline int photo_project_area(unsigned a, unsigned b, unsigned c)
     int cx = (short)c, cy = (short)(c >> 16);
     return (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
 }
+
+uint32_t render_list_rejected_actors(const render_camera* camera);
+uint32_t render_photo_rejected_actors(uint32_t scene_list);
 
 /* Return unsorted painter keys for the retained list. A null moved view
  * uses the projection captured with each instance. Each output has space

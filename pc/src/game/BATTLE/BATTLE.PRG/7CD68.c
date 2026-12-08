@@ -40,9 +40,9 @@ typedef struct {
     unsigned int flagsC;
     char rest[36];
 } actionMetadataAction;
-void func_800E5998(void);
+void vs_battle_aiResolveAiLinkedActors(void);
 
-void func_800E5A74(int* arg0, func_800E5A74_t* arg1);
+void vs_battle_aiApplySavedAiSettingsFlags(int* arg0, func_800E5A74_t* arg1);
 
 typedef int actorSettingsCallback(vs_battle_aiState*);
 extern unsigned int vs_battle_aiPerceptionRangesSquared[8];
@@ -55,7 +55,7 @@ extern int (*vs_battle_aiDecisionCallbacks[])(vs_battle_aiState*);
 const unsigned char D_80069C08[4] = { 9, 7, 0, 0 };
 int func_800E7F8C(vs_battle_aiState*);
 void vs_battle_aiAllocateOrbitingBossState(vs_battle_aiState*);
-void func_800E5998(void);
+void vs_battle_aiResolveAiLinkedActors(void);
 
 void vs_battle_aiApplyActorAiSettings(vs_battle_aiState* state, actorSettingsWord* settings);
 

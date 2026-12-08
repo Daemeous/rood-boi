@@ -30,7 +30,7 @@
  * The geometry is the game's of that frame: vs_menu_drawTextBoxFrame reports the box,
  * the shape and the packets it built (pc_bubble_frame), and this file
  * places the shape's vertices exactly as the routine does. With
- * ui_subpixel the box's unrounded 16.16 rectangle (func_800CB83C,
+ * ui_subpixel the box's unrounded 16.16 rectangle (vs_menu_updateTextBoxes,
  * pc_bubble_rect) places them between pixels (smooth zoom); otherwise the
  * whole-pixel points are the packets' own. Each bubble is checked against
  * its packets (the whole-pixel placement must reproduce every line and
@@ -119,7 +119,7 @@ void pc_bubble_text(int id, const void* start, const void* end)
     }
 }
 
-/* func_800CD3A0: a shape vertex (x | y << 8, 0-255 of the box) mirrored. */
+/* vs_menu_flipTextBoxShapePoint: a shape vertex (x | y << 8, 0-255 of the box) mirrored. */
 static int flip_vertex(int v, int flip)
 {
     if (flip & 1)

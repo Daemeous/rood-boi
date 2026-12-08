@@ -20,7 +20,7 @@ pub fn vs_field_beginGimmickInteraction(actorId: c_int) callconv(.c) c_int {
     const object: *v.D_800F45E0_t = psx.at(v.g.vs_field_gimmickInstances(), objectId).*.?;
     object.unk3A = psx.conv(i16, v.g.vs_field_gimmickInteractionDirection().*);
     v.g.vs_field_interactingGimmickId().* = objectId;
-    var height: c_int = @as(c_int, actor.unk0.position.vy) -% @as(c_int, object.unk1E);
+    var height: c_int = @as(c_int, actor.unk0.position.vy) -% @as(c_int, object.positionY);
     height = @divTrunc(height, 64);
     height +%= 1;
 
@@ -53,8 +53,8 @@ pub fn vs_field_beginGimmickInteraction(actorId: c_int) callconv(.c) c_int {
         _ = c.vs_actors_playActorAnimation(actorId, height +% 0x4F, 0, 4);
         psx.bitsAt(c_uint, &actor._bits_unk5AC_0, 0).* |= 0x100000;
         _ = c.vs_battle_aiReserveAiDestinationTile(
-            @divTrunc(@as(c_int, object.unk1C) +% @as(c_int, object.unk34), 128),
-            @divTrunc(@as(c_int, object.unk20) +% @as(c_int, object.unk38), 128),
+            @divTrunc(@as(c_int, object.positionX) +% @as(c_int, object.unk34), 128),
+            @divTrunc(@as(c_int, object.positionZ) +% @as(c_int, object.unk38), 128),
         );
     } else if (mode >= 4 and mode <= 6) {
         if ((psx.bitsAt(c_uint, &actor._bits_unk5AC_0, 0).* & 8) != 0) {

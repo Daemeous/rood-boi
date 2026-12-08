@@ -1609,12 +1609,12 @@ static void sim_update(pc_nm_anim* a, struct pc_nm_sim* m)
                 } else if (op == 56 || op == 57) {
                     m->since[ev[e].arg[0] % RENDER_MAX_BONES] = op == 57 ? frame : -1;
                 } else if (op == 61 || op == 62) {
-                    quick = op == 62; /* unk5B0_3 */
+                    quick = op == 62; /* fastAnimation */
                 } else if (op == 2 || (op >= 19 && op <= 24)) {
                     /* another animation (vs_actors_playActorAnimation): the number, and the blend over the frames after it */
                     int number = 0, blendframes = 0, go = 1;
                     if (op == 2) {
-                        go = !world || w->action_done; /* func_8006C84C: the action's hits are done */
+                        go = !world || w->action_done; /* vs_effects_queueActionImpactEffects: the action's hits are done */
                         number = 1, blendframes = ran_first ? 0 : ev[e].frame; /* (the function-wide `arg`: the stamp of the command, 0 when it is the first run) */
                     } else if (op == 19 || op == 20)
                         number = op == 19 ? 13 : 1, blendframes = ev[e].arg[0];
@@ -1644,7 +1644,7 @@ static void sim_update(pc_nm_anim* a, struct pc_nm_sim* m)
                         break;
                     }
                     id = mapped < 0 ? 0 : mapped;
-                    quick = 0; /* (playActorAnimation clears unk5B0_3 and the pose locks first of all, started or not) */
+                    quick = 0; /* (playActorAnimation clears fastAnimation and the pose locks first of all, started or not) */
                     for (int b = 0; b < RENDER_MAX_BONES; b++)
                         m->since[b] = -1;
                     if (!w->event_playback && table.bytes == cur->source.bytes && index == cur->record) { /* the same table and record as the last start (unk187C, D_800F49DC), outside an event's playback: the game starts nothing; the command's reload still takes the counter back to 0 */

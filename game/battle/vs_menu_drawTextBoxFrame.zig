@@ -1,6 +1,5 @@
 //! Draws a text box's speech-bubble frame (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c).
 const common = @import("common");
-const pad = @import("common").pad;
 const psx = common.psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
@@ -10,9 +9,6 @@ const bubble_item = common.bubble_item;
 const ItemCount = *const fn () callconv(.c) c_int;
 const DialogueFrame = *const fn (c_int, [*]const u8, c_int, c_int, c_int, c_int, *const [4]c_int, c_int) callconv(.c) void;
 const BubbleFrame = *const fn (c_int, *const c_uint, *const [4]i16, ?*const anyopaque, ?*const anyopaque, ?*const anyopaque) callconv(.c) void;
-
-/// The bubble's projected points: 16-bit x, y pairs in the scratchpad, read back as words.
-const points: [*]c_int = @ptrCast(pad.ptr(c_int, 0x88));
 
 /// orig: vs_menu_drawTextBoxFrame (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
 /// Box `index`'s bubble shape (vs_event_textBoxFrameStyles, by its shape number): its outline points scaled into the box (the
@@ -35,7 +31,9 @@ pub fn vs_menu_drawTextBoxFrame(index: c_int) callconv(.c) void {
     if (verts == null) {
         return;
     }
-    var out: [*]i16 = pad.many(i16, 0x88);
+    var projected: [256]c_int = undefined; // The style header and its point indices are bytes.
+    const points: [*]c_int = &projected;
+    var out: [*]i16 = @ptrCast(&projected);
     const shape_flip: c_int = psx.getBits(&box.flags, "unk0_6");
     var flip = shape_flip;
     const shape: [*]u8 = @ptrCast(verts.?);
@@ -49,15 +47,15 @@ pub fn vs_menu_drawTextBoxFrame(index: c_int) callconv(.c) void {
     var n: c_int = undefined;
     var k: c_int = undefined;
     while (i < count) : (i += 1) {
-        v_ = c.func_800CD3A0(verts.?[@intCast(i)], flip);
+        v_ = c.vs_menu_flipTextBoxShapePoint(verts.?[@intCast(i)], flip);
         out[0] = psx.conv(i16, x +% (((v_ & 0xFF) *% w) >> 8));
         out[1] = psx.conv(i16, y +% (((v_ >> 8) *% h) >> 8));
         out += 2;
     }
     if (psx.conv(c_uint, tail - 1) < @as(c_uint, @bitCast((header >> 8) & 0xFF))) {
-        v_ = c.func_800CD3A0(verts.?[part & 0xFF], flip);
+        v_ = c.vs_menu_flipTextBoxShapePoint(verts.?[part & 0xFF], flip);
         while (i < (header & 0xFF)) : (i += 1) {
-            n = c.func_800CD3A0(verts.?[@intCast(i)], flip);
+            n = c.vs_menu_flipTextBoxShapePoint(verts.?[@intCast(i)], flip);
             k = n >> 8;
             n &= 0xFF;
             if (n >= 0x80) {

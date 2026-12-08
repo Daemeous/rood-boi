@@ -26,7 +26,7 @@ fn word8(a: *v.D_800F4538_t) c_int {
 fn apply(a: *v.D_800F4538_t, scratch: *v.actorTransformScratch, yaw0: c_int, pitch0: c_int) void {
     var yaw = yaw0;
     var pitch = pitch0;
-    const limit: c_int = a.unk17F4.pad;
+    const limit: c_int = a.headTracking.pad;
     yaw -%= @as(i16, @bitCast(a.unk0.unk14));
     if (yaw > limit) yaw = limit;
     if (yaw < -%limit) yaw = -%limit;
@@ -64,9 +64,9 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
         scratch.offset.vy = psx.conv(i16, @divTrunc(@as(c_int, a.blendPose.turns[41].vy) *% body.scaleZ, 8192));
         scratch.offset.vz = psx.conv(i16, @divTrunc(@as(c_int, a.blendPose.turns[41].vz) *% body.scaleX, 8192));
     }
-    scratch.offset.vx = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vx) *% a.unk183C, 4096));
-    scratch.offset.vy = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vy) *% a.unk183C, 4096));
-    scratch.offset.vz = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vz) *% a.unk183C, 4096));
+    scratch.offset.vx = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vx) *% a.scale, 4096));
+    scratch.offset.vy = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vy) *% a.scale, 4096));
+    scratch.offset.vz = psx.conv(i16, @divTrunc(@as(c_int, scratch.offset.vz) *% a.scale, 4096));
 
     if (arg1 == 0) {
         if (a.scaleFrames != 0) {
@@ -114,7 +114,7 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
                 if (psx.getBits(body, "unkA_3") == 1) {
                     psx.setBits(body, "unkA_3", 0);
                     psx.setBits(body, "unk9_6", 0);
-                    a.unk6E3 = 0xFF;
+                    a.animationSet = 0xFF;
                 }
                 if (psx.getBits(body, "unkA_3") != 2) {
                     body.currentTileX = psx.conv(u8, @divTrunc(@as(c_int, body.position.vx), 128));
@@ -136,12 +136,12 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
         body.unk50 = body.position.vz;
         body.unk52 = body.position.pad;
         if (psx.getBits(body, "unkC_0") == 0) {
-            a.unk1868 = @bitCast([4]u8{ body.currentTileX, body.unk5D, body.currentTileZ, body.unk5F });
+            a.savedPlacement = @bitCast([4]u8{ body.currentTileX, body.unk5D, body.currentTileZ, body.unk5F });
         }
         body.unk52 = body.facing;
     }
 
-    if (a.unk17FC != -2) {
+    if (a.headTrackTarget != -2) {
         track: {
             if (c.vs_event_eventPlaybackState() != 4) {
                 var trackAnim = false;
@@ -168,20 +168,20 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
         }
         var yaw: c_int = undefined;
         var pitch: c_int = undefined;
-        if (a.unk17FC == -4) {
-            pitch = a.unk17F4.vx;
-            yaw = a.unk17F4.vy;
-        } else if (a.unk17FC == -3) {
-            pitch = @as(c_int, a.unk17F4.vx) - body.pitch;
-            yaw = @as(c_int, a.unk17F4.vy) - body.facing;
+        if (a.headTrackTarget == -4) {
+            pitch = a.headTracking.vx;
+            yaw = a.headTracking.vy;
+        } else if (a.headTrackTarget == -3) {
+            pitch = @as(c_int, a.headTracking.vx) - body.pitch;
+            yaw = @as(c_int, a.headTracking.vy) - body.facing;
         } else {
             var dx: c_int = undefined;
             var dz: c_int = undefined;
-            if (a.unk17FC == -1) {
-                dx = @as(c_int, a.unk17F4.vx) - body.position.vx;
-                dz = @as(c_int, a.unk17F4.vz) - body.position.vz;
+            if (a.headTrackTarget == -1) {
+                dx = @as(c_int, a.headTracking.vx) - body.position.vx;
+                dz = @as(c_int, a.headTracking.vz) - body.position.vz;
             } else {
-                const other = psx.at(v.g.vs_actors_actorRecords(), a.unk17FC).*.?;
+                const other = psx.at(v.g.vs_actors_actorRecords(), a.headTrackTarget).*.?;
                 dx = @as(c_int, other.unk0.position.vx) - body.position.vx;
                 dz = @as(c_int, other.unk0.position.vz) - body.position.vz;
             }
@@ -193,10 +193,10 @@ pub fn vs_actors_updateMotionAndLookAt(actor: ?*v.D_800F4538_t, arg1: c_int) cal
             dz *%= dz;
             if (dz < 0) dz = -%dz;
             dx = c.vs_gte_rsqrt(dx +% dz);
-            if (a.unk17FC == -1) {
-                dz = @as(c_int, a.unk17F4.vy) - body.position.vy;
+            if (a.headTrackTarget == -1) {
+                dz = @as(c_int, a.headTracking.vy) - body.position.vy;
             } else {
-                dz = @as(c_int, psx.at(v.g.vs_actors_actorRecords(), a.unk17FC).*.?.unk0.position.vy) - body.position.vy;
+                dz = @as(c_int, psx.at(v.g.vs_actors_actorRecords(), a.headTrackTarget).*.?.unk0.position.vy) - body.position.vy;
             }
             pitch = fixed_angle.atan2Angle(dx, dz);
             pitch -%= 0x400;

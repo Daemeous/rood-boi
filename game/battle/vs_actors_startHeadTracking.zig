@@ -15,17 +15,17 @@ pub fn vs_actors_startHeadTracking(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, 
         return -2;
     }
 
-    temp_s0.unk17FC = psx.conv(i8, arg1);
+    temp_s0.headTrackTarget = psx.conv(i8, arg1);
     if (arg2) |pos| {
-        temp_s0.unk17F4 = pos.*;
+        temp_s0.headTracking = pos.*;
     } else {
-        temp_s0.unk17F4.vx = psx.conv(i16, temp_s0.unk0.unk16);
-        temp_s0.unk17F4.vy = psx.conv(i16, temp_s0.unk0.unk14);
+        temp_s0.headTracking.vx = psx.conv(i16, temp_s0.unk0.unk16);
+        temp_s0.headTracking.vy = psx.conv(i16, temp_s0.unk0.unk14);
     }
     if (arg3 == -1) {
         c.vs_actors_headTrackingSpeed(@ptrCast(temp_s0));
     } else {
-        temp_s0.unk17F4.pad = psx.conv(i16, arg3);
+        temp_s0.headTracking.pad = psx.conv(i16, arg3);
     }
     return 0;
 }

@@ -46,7 +46,7 @@ typedef struct pc_ctr {
     vs_menu_inventoryStorage_t* st; /* vs_menu_inventoryStorage */
     vs_menu_container* src;         /* vs_menuD_containerData (the list's side) */
     vs_menu_container* dst;         /* vs_menu_containerOtherStorage (the other side) */
-    int mode;                       /* D_80109A7A: 0 Remove (container to bag), 1 Store */
+    int mode;                       /* vs_menu_containerBrowsingGadgetBag: 0 Remove (container to bag), 1 Store */
     const u_char* bag_caps;         /* vs_mainMenu_inventoryItemCapacities {8,16,16,8,16,48,64} */
     u_char* const* bag_indices;     /* vs_mainMenu_inventoryIndices[7] (vs_main_inventoryIndices) */
     vs_main_inventory_t* bag;       /* &vs_main_inventory */
@@ -86,7 +86,7 @@ int pc_ctr_parent(int category, int index, vs_menu_containerData* container);
 int pc_ctr_set_shield(int category, int index, vs_menu_containerData* container);
 
 /* Staging. 259 / 276: the destination's misc with the staged misc poured in
- * (st->unk4BB0), and its count (D_80109A82, returned). */
+ * (st->unk4BB0), and its count (vs_menu_containerTransferredMiscCount, returned). */
 void pc_ctr_misc_sim(const pc_ctr* c);
 int pc_ctr_misc_count(const pc_ctr* c);
 /* 1989, 2001: 1 the transfer list would pass 64 entries, 2 the destination

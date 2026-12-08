@@ -17,7 +17,7 @@ pub fn vs_audio_playActorModelSound(arg0: ?*v.vs_actors_ModelInstance, arg1: c_i
 
     var sp0: c_int = undefined;
     var sp1: c_int = undefined;
-    if (actor.unk17E4.unk0 == 2) {
+    if (actor.actorSoundOverride.unk0 == 2) {
         sp0 = 0x80;
         sp1 = 0;
     } else {
@@ -28,13 +28,13 @@ pub fn vs_audio_playActorModelSound(arg0: ?*v.vs_actors_ModelInstance, arg1: c_i
 
         const temp = c.vs_main_computeSfxPan(psx.fieldAt(c_int, &actor.unk6FC, 0).*, @as(c_int, actor.unk6FC.vz));
         sp0 = temp >> 16;
-        if (actor.unk17E4.unk1 != 0) {
-            sp0 = @as(c_int, actor.unk17E4.unk1);
+        if (actor.actorSoundOverride.unk1 != 0) {
+            sp0 = @as(c_int, actor.actorSoundOverride.unk1);
         }
 
         sp1 = temp & 0xFFFF;
-        if (actor.unk17E4.unk2 != 0) {
-            sp1 = @as(c_int, actor.unk17E4.unk2);
+        if (actor.actorSoundOverride.unk2 != 0) {
+            sp1 = @as(c_int, actor.actorSoundOverride.unk2);
         }
     }
 
@@ -44,7 +44,7 @@ pub fn vs_audio_playActorModelSound(arg0: ?*v.vs_actors_ModelInstance, arg1: c_i
     const akao: [*c]c_uint = @ptrCast(akao_raw);
 
     if (kind == 8) {
-        _ = c.func_8006CD60(@ptrCast(akao), sp0, sp1);
+        _ = c.vs_audio_playRandomActorImpactSound(@ptrCast(akao), sp0, sp1);
     } else if (kind == 4) {
         c.vs_audio_playBankSfx(0x7E, akao, psx.conv(c_uint, @rem(common.nextRandom15(), 4) +% 4), sp0, sp1);
     } else {

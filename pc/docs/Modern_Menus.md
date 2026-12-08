@@ -603,7 +603,7 @@ The bottleneck is verification (action parity, playtesting feel), not code.
 
 ### HUD backlog (user ideas, not started)
 
-**Contextual action prompt bar** (bottom right; prompt icon + spaced caps verb in the label font, no panel or a very subtle one; follows button_prompts style and bindings). The game has no "can interact" indicator: field buttons are resolved at press time in `vs_battle_exec` (BATTLE 146C.c, field case `D_800F196C == 1`). The bar runs the same side-effect-free probes each frame:
+**Contextual action prompt bar** (bottom right; prompt icon + spaced caps verb in the label font, no panel or a very subtle one; follows button_prompts style and bindings). The game has no "can interact" indicator: field buttons are resolved at press time in `vs_battle_exec` (BATTLE 146C.c, field case `vs_battle_execMode == 1`). The bar runs the same side-effect-free probes each frame:
 
 | Context | Game state to read | Prompts |
 | --- | --- | --- |
@@ -618,7 +618,7 @@ The bottleneck is verification (action parity, playtesting feel), not code.
 | Hanging | status 0x100000 | (no draw / first-person) |
 | L2 shortcuts | `vs_battle_isSpellClassUnlocked`, `_breakArtsUnlocked`, `vs_battle_chainAbilitiesUnlocked` (5BF94.c) | slots greyed when empty |
 
-Gaps: `vs_actors_executeQueuedActorCommands` (undecompiled, per-frame field events), `D_800F196C` values unnamed.
+Gaps: `vs_actors_executeQueuedActorCommands` (undecompiled, per-frame field events), `vs_battle_execMode` values unnamed.
 
 **Vector limb-condition figure:** replace the blocky bottom-left limb sprite with an authored vector figure whose regions take the game's live limb-condition colours (`vs_battle_getLimbStatus`, `vs_battle_limbStatusColors`).
 

@@ -19,7 +19,7 @@ like the hardware (pc/src/boot_runtime.c).
 For LV1 and then LV2: Triangle, Magic, Warlock, the Explosion row, Circle:
 the LV picker (cursorMemories[12] the level, [13] = 2 levels), drawn: the
 boxes up to the chosen level lit (yellow), the others not, the game still
-running; Left / Right to the level, Circle: targeting (D_800F196C 2, menu
+running; Left / Right to the level, Circle: targeting (vs_battle_execMode 2, menu
 closed) with the hand-off vs_menu_frameworkActionSelection = (unk2 7, the level's action id),
 executeAbilityType 6, returnState 0x41; Circle on the target: MP drops by
 that level's cost.
@@ -44,7 +44,7 @@ from weapon_slots_smoke import default_card  # noqa: E402
 
 CLOSED = 0x3F
 MENU0 = 0x41       # currentMenu while the original Magic screen runs from the top level
-TARGETING = 2      # D_800F196C while a spell's target is chosen
+TARGETING = 2      # vs_battle_execMode while a spell's target is chosen
 
 ACTOR2 = "vs_battle_characterState->stats"  # the character's stats record (vs_battle_actor2: currentMP, maxMP)
 EXPLOSION = 106                # LV1; LV2..LV4 are 107..109
@@ -90,7 +90,7 @@ class Session:
         return cm[LEVEL_MEMORY], cm[LEVEL_MEMORY + 1]
 
     def targeting(self):
-        return self.g.data("D_800F196C", 1)[0] == TARGETING
+        return self.g.data("vs_battle_execMode", 1)[0] == TARGETING
 
     def exec_fields(self):
         e = self.g.data("vs_menu_frameworkActionSelection", 8)

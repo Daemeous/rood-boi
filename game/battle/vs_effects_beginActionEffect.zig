@@ -11,8 +11,8 @@ pub fn vs_effects_beginActionEffect(record: ?*v.func_800CF0E8_t, id: c_int, flag
     v.g.vs_effects_actionRequest().* = record.?.*;
 
     if (id != 0 and record.?.unk4 == 4) {
-        v.g.D_800F522C().* = psx.conv(u8, id);
-        v.g.D_800F54A9().* = psx.conv(u8, flag);
+        v.g.vs_effects_actionVariant().* = psx.conv(u8, id);
+        v.g.vs_effects_actionVariantArgument().* = psx.conv(u8, flag);
     }
 
     v.g.vs_effects_primaryToken().* = psx.conv(u8, c.vs_effects_allocateEffectToken());

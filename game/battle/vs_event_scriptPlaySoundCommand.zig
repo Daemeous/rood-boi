@@ -15,7 +15,7 @@ pub fn vs_event_scriptPlaySoundCommand(script: [*c]u8) callconv(.c) c_int {
         v.g.vs_event_suspendedAmbientSoundId().* = psx.conv(i16, script[2]);
     }
     c.vs_main_playSfx(
-        v.g.D_800E9B34()[script[1]],
+        v.g.vs_event_sfxSourceIds()[script[1]],
         @as(c_long, script[2]),
         @as(c_int, script[3]),
         @as(c_int, script[4]),

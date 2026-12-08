@@ -64,4 +64,21 @@ int render_photo_room_groups(uint32_t list, const photo_matrix* view,
 int render_photo_room_instances(uint32_t list, const photo_room_projection* view,
     const photo_room_selection* selection, render_instance* instances, int capacity);
 
+typedef struct {
+    int bucket, first, count;
+} photo_room_marker;
+
+/* Consume the room's retained copies while the renderer draws this image. */
+int render_photo_scene_begin(uint32_t list, const photo_room_projection* view,
+    const photo_room_selection* selection, const photo_room_marker** markers);
+int render_photo_scene_original(void);
+uint32_t render_photo_move_shadows(uint32_t room, const photo_projection* view, int hide_actors,
+    photo_room_marker** markers, int* count);
+int render_photo_effect_depth(uint32_t list, int entry, const photo_projection* view);
+int render_photo_is_actor_shadow(uint32_t room, uint32_t list, int first);
+int render_photo_move_actors(uint32_t list, const photo_projection* view, int hide, int attachments, int* opaque_bucket,
+    photo_room_marker** markers);
+void render_photo_presented_stats(uint32_t room);
+void render_photo_scene_end(void);
+
 #endif

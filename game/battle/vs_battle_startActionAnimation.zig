@@ -32,14 +32,14 @@ pub fn vs_battle_startActionAnimation() callconv(.c) void {
         } else {
             if (slot.actionIndex >= 0x8D) {
                 if (slot.actionIndex < 0xB8) {
-                    c.func_8009F298(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), 1);
+                    c.vs_battle_playBreakArtAnimation(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), 1);
                 } else if (slot.actionIndex < 0xE0) {
-                    c.func_8009EFEC(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), 1);
+                    c.vs_battle_playSpecialActionAnimation(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), 1);
                 } else {
-                    c.func_8009E2E0(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), 1);
+                    c.vs_battle_playSpellCastAnimation(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), 1);
                 }
             } else {
-                c.func_8009E2E0(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), 1);
+                c.vs_battle_playSpellCastAnimation(@as(c_int, slot.primaryTarget.target.targetActor), psx.cptr(c.SVECTOR, &state().selection.focusPosition), 1);
             }
             state().battleAbilityTargetWindow = 0;
             v.g.vs_gametime_tickspeed().* = 4;
@@ -58,7 +58,7 @@ pub fn vs_battle_startActionAnimation() callconv(.c) void {
     c.vs_audio_stopSfx(0x7E, 0x35);
     c.vs_audio_stopSfx(0x7E, 0x36);
     if (c.pc_charge_skip_hold() == 0) {
-        c.func_800CB50C();
+        c.vs_menu_closeSceneMessage();
     }
     state().chainAbilitySlot = 0;
     v.g._cameraMode().* = 7;

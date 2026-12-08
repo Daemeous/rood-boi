@@ -514,7 +514,7 @@ typedef struct {
     int small_u, small_v;           /* its small capital x (dialogue) */
     int threshold;                  /* CLUT index counted as ink */
     int symbol;                     /* a sign beside numbers: centred on the original's ink (no baseline of its own) */
-    int popup;                      /* a battle number popup's glyph (BATTLE.PRG func_80094B0C: damage, heal, MP) */
+    int popup;                      /* a battle number popup's glyph (BATTLE.PRG vs_battle_drawActorValueLabel: damage, heal, MP) */
 } glyph_info;
 
 /* Signs beside the HUD's numbers (ui_text_render's digits style): the memory
@@ -673,7 +673,7 @@ static int identify(unsigned tpage, unsigned clut, int u0, int v0, int u1, int v
         g->ref_u = ref, g->ref_v = 0, g->ref_w = w, g->ref_h = h;
         g->threshold = 3; /* coverage 0.2 of 9 */
         /* The numbers that pop up over Ashley and enemies (damage, heal, MP:
-         * BATTLE.PRG func_80094B0C) draw the large digits as 8 x 12 quads
+         * BATTLE.PRG vs_battle_drawActorValueLabel) draw the large digits as 8 x 12 quads
          * (the column after the glyph too); the HUD's sprites are 7 wide.
          * The same glyph, drawn into the wider region. */
         g->popup = ref == 64 && u1 == u0 + 7;
@@ -1081,11 +1081,11 @@ int pc_ui_text_classify(pc_tex_view view, unsigned tpage, unsigned clut, int u0,
  * over Ashley and enemies in battle is drawn that much larger about its
  * middle, each piece one after another in the ordering table:
  *
- *   numbers   (damage, heal, MP: BATTLE.PRG func_80094B0C) one 8 x 12 quad
+ *   numbers   (damage, heal, MP: BATTLE.PRG vs_battle_drawActorValueLabel) one 8 x 12 quad
  *             per digit, 6 pixels apart, left to right; a stat change
  *             (vs_battle_drawValueLabelCaption: STR -12) then its sign and its word, left of
  *             the digits;
- *   MISS      (func_8009506C) its letters from the info style's page, right
+ *   MISS      (vs_battle_drawLockedFloatingLabel) its letters from the info style's page, right
  *             to left, squashed and stretched vertically as it comes and goes.
  *
  * Where a popup's first piece is drawn, the pieces that follow it in the

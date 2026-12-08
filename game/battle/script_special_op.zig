@@ -11,7 +11,7 @@ const event_jump = @import("event_jump.zig");
 pub fn script_specialOp(script: [*c]u8, _: c_short) callconv(.c) c_int {
     var buf: [32]u8 = undefined;
     switch (script[1]) {
-        0 => _ = c.func_8007C8F8(script[2]),
+        0 => _ = c.vs_actors_queueAshleyModelLoad(script[2]),
         1 => {
             if (v.g.vs_event_isMenuTransitionActive().* != 0) {
                 if (c.vs_battle_updateRewardSequence() != 0) return 1;
@@ -35,14 +35,14 @@ pub fn script_specialOp(script: [*c]u8, _: c_short) callconv(.c) c_int {
             }
         },
         4 => c.vs_battle_setStateFlag(0xB1, psx.conv(u8, c.vs_actors_countActorsByDisposition(4))),
-        5 => c.func_800BAF6C(script[2]),
+        5 => c.vs_event_setEventActorActivity(script[2]),
         6 => c.vs_main_freeHeapR(v.g.vs_event_chainedEventBuffer().*),
-        7 => c.func_800BBE04(script[2]),
+        7 => c.vs_event_eventFieldCameraOverride(script[2]),
         8 => c.vs_state_setSceneTimerPaused(script[2]),
-        9 => c.func_800BE3D0(script[2]),
+        9 => c.vs_event_startEventCameraOrbitReturn(script[2]),
         // script[2] is not bounded: the table's length is not the C's concern.
-        10 => c.vs_field_setCameraPitchPreset(psx.at(v.g.D_800E9C00(), script[2]).*),
-        11 => c.func_800BE5A4(script[2]),
+        10 => c.vs_field_setCameraPitchPreset(psx.at(v.g.vs_event_cameraPitchPresetArguments(), script[2]).*),
+        11 => c.vs_event_scaleEventCameraDuration(script[2]),
         12 => c.vs_field_freezeMovingPlatforms(script[2]),
         13 => c.vs_field_clearGeometryOcclusion(),
         14 => c.vs_field_setMovingPlatformsPaused(script[2]),

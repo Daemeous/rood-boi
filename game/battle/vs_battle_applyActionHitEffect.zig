@@ -57,10 +57,10 @@ pub fn vs_battle_applyActionHitEffect(action: ?*v.vs_action_t, arg1: ?*v._hitEnt
             actionKind(action) == c.actionTypeBaseAttack) and
         targetStats(actors, e2.target.targetActor).currentHP <= e2.target.hp and
         e2.target.targetActor != 0 and
-        actors[e2.target.targetActor].?.unk29 == 0)
+        actors[e2.target.targetActor].?.killCounted == 0)
     {
         const target = actors[e2.target.targetActor].?;
-        target.unk29 = 1;
+        target.killCounted = 1;
         const cs = v.g.vs_battle_characterState().*.?;
         const temp_s0: u8 = cs.equippedWeaponCategory % 10;
         const arts = v.g.vs_main_artsStatus();

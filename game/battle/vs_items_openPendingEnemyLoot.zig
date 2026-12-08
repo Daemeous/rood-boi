@@ -8,7 +8,7 @@ pub fn vs_items_openPendingEnemyLoot() callconv(.c) void {
     if (c.vs_battle_getStateFlag(0xAB) > 2) {
         if (v.g._lootListHead().* != null) {
             c.vs_menu_frameworkOpenLootListMenu(@ptrCast(v.g._lootListHead().*));
-            v.g.D_800F196C().* = 2;
+            v.g.vs_battle_execMode().* = 2;
             v.g._cameraMode().* = 12;
             c.vs_field_pauseFieldForMenu();
         } else {
@@ -16,5 +16,5 @@ pub fn vs_items_openPendingEnemyLoot() callconv(.c) void {
         }
         return;
     }
-    c.func_8006F5FC();
+    c.vs_battle_beginPostActionMovementWait();
 }

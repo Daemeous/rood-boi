@@ -17,7 +17,7 @@ void vs_battle_aiTryEngageActor(vs_battle_aiState*);
 int vs_battle_aiIsActionCooldownReady(vs_battle_aiState*, func_800E78F4_t2*);
 void vs_battle_aiIssueActorCommand(vs_battle_aiState*, int);
 void vs_battle_aiRecoverMovement(vs_battle_aiState*);
-int func_800E7698(vs_battle_aiState*);
+int vs_battle_aiUpdateBossRadialRetreat(vs_battle_aiState*);
 void vs_battle_aiUpdateBossOrbitTracking(vs_battle_aiState*);
 extern D_800F58BC_t* vs_battle_aiRoomAiState;
 extern int D_800F5918;
@@ -50,9 +50,9 @@ typedef struct {
 } radialMotionActor;
 extern short D_800F17DC[][2];
 unsigned int vs_core_mathSquaredVectorLength(int, int, int);
-int func_800E7698(vs_battle_aiState* state);
+int vs_battle_aiUpdateBossRadialRetreat(vs_battle_aiState* state);
 
-int func_800E78F4(vs_battle_aiState* arg0);
+int vs_battle_aiIsBossActionReady(vs_battle_aiState* arg0);
 
 typedef struct {
     unsigned short facing;

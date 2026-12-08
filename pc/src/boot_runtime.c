@@ -181,7 +181,7 @@ static int narrowed_2d(const int (*xy)[2], int count)
     for (int i = 0; i < count; ++i) {
         int found = pc_gte_projected(xy[i][0], xy[i][1]);
         /* Lines: within a pixel (the targeting sphere nudges each segment's
-         * start by its slope, BATTLE 573B8.c func_800C0990). */
+         * start by its slope, BATTLE 573B8.c vs_battle_drawSphereWireLine). */
         for (int k = 0; count == 2 && !found && k < 9; ++k)
             found = k != 4 && pc_gte_projected(xy[i][0] + k % 3 - 1, xy[i][1] + k / 3 - 1);
         if (!found)
@@ -1806,6 +1806,8 @@ extern int pc_frame_run_has_native(int, int) __attribute__((weak));
 extern void pc_frame_splice_table(const void*, const void*) __attribute__((weak));
 extern int pc_frame_table_order(const void*) __attribute__((weak));
 extern void pc_frame_table_run(int, const void**, const void**, const void**) __attribute__((weak));
+extern void pc_frame_table_photo_patches(const void*) __attribute__((weak));
+extern const int64_t* pc_frame_table_keys(int, int, int*, int64_t*) __attribute__((weak));
 extern int pc_frame_table_check(const void*) __attribute__((weak));
 /* gpu_hw.c: the ordering table about to be drawn holds native draws, and
  * starts in drawing area `clip` (x, y, w, h). */
@@ -1827,6 +1829,8 @@ static struct {
     unsigned count, capacity;
     uint32_t* words;
     size_t used, word_capacity;
+    int placement;
+    int scene_from_head;
 } frame PC_HOST = { 0 };
 static int game2d_entry(const uint32_t* p, int* hidden);
 /* A table drawn where an entry of another is (the text boxes' page of the table, after its slot in the frame's): draw_items.c orders its runs
@@ -1879,6 +1883,9 @@ static void adopt(const void* head, int photo)
     n = pc_frame_table_order ? pc_frame_table_order(head) : -1;
     if (n < 0)
         pc_unimplemented("an ordering table drawn that was not made");
+    frame.placement = ot_scene && pc_frame_table_keys;
+    if (frame.placement)
+        frame.scene_from_head = (int)(ot_scene - (const uint32_t*)head);
     for (int k = 0; k < n; k++) {
         const void *packet, *entry, *at;
         pc_frame_table_run(k, &packet, &entry, &at);
@@ -1965,8 +1972,12 @@ void pc_draw_packet(void* data, int chain)
         int clip[4] = { clip_x, clip_y, clip_w, clip_h };
         pc_hwc_ot_native_area(clip);
     }
+    if (chain == 1 && frame.placement && pc_frame_table_photo_patches)
+        pc_frame_table_photo_patches(ot_scene);
     pc_hw_meter_walk(1);
     draw_packet(data, chain);
+    if (chain == 1 && frame.placement)
+        pc_hwc_photo_placement_end();
     pc_hw_meter_walk(0);
     if (chain)
         ot_scene = NULL, ot_front = 0;
@@ -2083,6 +2094,12 @@ static void draw_packet(void* data, int chain)
             && !native_run
             && !mode_packet(p)))) {
             continue;
+        }
+        if (en && frame.placement) {
+            int count;
+            int64_t origin;
+            const int64_t* keys = pc_frame_table_keys((int)at, frame.scene_from_head, &count, &origin);
+            pc_hwc_photo_placement(keys, count, origin);
         }
         pc_hw_attr single;
         const pc_hw_attr* attr = en ? &en->attr : (resolve_attr(guest, &single), &single);

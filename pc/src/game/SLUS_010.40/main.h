@@ -281,7 +281,7 @@ typedef struct {
     char unkAA;
     char introState;
     char unkAC[9];
-    char unkB5;
+    char teleportationState;
     char menuFSubmenu;
     char magicUsed;
     char battleAbilitiesUsed;
@@ -319,9 +319,9 @@ typedef struct {
     char mapPaling[32];
     char unk135;
     char savePointStates[48];
-    char unk186[48];
+    char sigilDoorsUnlocked[48];
     char unk1B6[393]; // Start of inventory flags?
-    char unk33F[65];
+    char doorLockStates[65];
     /* 0x380 */ char bronzeKeyObtained;
     /* 0x381 */ char ironKeyObtained;
     /* 0x382 */ char silverKeyObtained;
@@ -471,7 +471,7 @@ extern vs_main_AssetFile vs_main_zndFiles[256];
 extern char vs_main_locationZoneMapIds[1024]; /* 512 locations x (zone, room) */
 extern int vs_main_statusEffectParams[][4];
 extern char vs_field_zoneMusicIds[];
-extern char D_8004FDD0[20]; /* a battle slot's starting name: 20 bytes; its stats block holds 24, see func_8007647C */
+extern char D_8004FDD0[20]; /* a battle slot's starting name: 20 bytes; its stats block holds 24, see vs_actors_buildPlaceholderActorStats */
 extern u_short vs_main_artsPointsRequirements[15][4]; /* rows 0..9 are the weapon categories; a row is the points to each of 4 arts */
 extern u_short vs_main_battleAbilitiesPointsRequirements[22]; /* one per battle ability: the kills that unlock it */
 extern vs_state_SceneTimer vs_state_sceneTimer;

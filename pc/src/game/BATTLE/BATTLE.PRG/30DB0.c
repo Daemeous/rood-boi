@@ -63,11 +63,11 @@ void vs_actors_applyActorSoundOverrides(int, D_800F4538_unk64*);
 void vs_actors_headTrackingSpeed(D_800F4538_t* arg0);
 int vs_field_setGimmickOrientation(int, int);
 void vs_actors_beginActorShadowBlend(D_800F4538_t*, int);
-void func_800A11D8(int, int, MATRIX*, u_long*);
+void vs_actors_readBoneTransformAndArmature(int, int, MATRIX*, u_long*);
 /* 38C1C.c takes the output vector's address as an int. */
 int func_800A141C(int arg0, int arg1, void* arg2, int arg3);
 int func_800A152C(int, int, int);
-void func_800A2C48(D_800F4538_t*);
+void vs_actors_cancelActorTeleportTransition(D_800F4538_t*);
 void vs_actors_clearActorMovementRequest(D_800F4538_t*);
 int vs_field_sampleActorSupportHeight(short*, int, int, int);
 int vs_field_findTopGimmickAtTile(int, int, int);
@@ -224,19 +224,19 @@ void vs_actors_clearActorMovementModes(int arg0);
 
 void vs_battle_playMeleeAttackAnimation(int arg0, SVECTOR* arg1, int arg2);
 
-void func_8009DDF4(int arg0, SVECTOR* arg1);
+void vs_battle_playWeaponDrawnAttack(int arg0, SVECTOR* arg1);
 
-void func_8009DF3C(int arg0, int arg1);
+void vs_battle_setEnemyCombatPose(int arg0, int arg1);
 
-void func_8009E070(int arg0, SVECTOR* arg1, int arg2);
+void vs_actors_playActorActionPose(int arg0, SVECTOR* arg1, int arg2);
 
 int vs_actors_actorFacingDeltaToPoint(D_800F4538_t* arg0, SVECTOR* arg1);
 
 int vs_actors_pitchToPoint(D_800F4538_t* arg0, SVECTOR* arg1);
 
-void func_8009E2E0(int arg0, SVECTOR* arg1, int arg2);
+void vs_battle_playSpellCastAnimation(int arg0, SVECTOR* arg1, int arg2);
 
-int func_8009E480(void);
+int vs_actors_isAshleyTransitionPose(void);
 
 int vs_actors_isActorActionAnimationBusy(int arg0);
 
@@ -246,7 +246,7 @@ void vs_actors_restoreActorNeutralPose(int arg0);
 
 void vs_actors_restoreActorBasePose(int actorId, int animation);
 
-void func_8009EA14(int arg0, SVECTOR* arg1);
+void vs_battle_playActorDamageReaction(int arg0, SVECTOR* arg1);
 
 void vs_battle_playChainAbilityAnimation(int arg0, SVECTOR* arg1, int arg2, int arg3);
 
@@ -254,9 +254,9 @@ void vs_battle_playDefenseAbilityAnimation(int arg0, SVECTOR* arg1, int arg2);
 
 extern char vs_battle_specialActionPitch;
 
-void func_8009EFEC(int actorId, SVECTOR* target, int mode);
+void vs_battle_playSpecialActionAnimation(int actorId, SVECTOR* target, int mode);
 
-void func_8009F298(int arg0, SVECTOR* arg1, int arg2);
+void vs_battle_playBreakArtAnimation(int arg0, SVECTOR* arg1, int arg2);
 
 void vs_audio_playGimmickSoundPair(void*, int, int);
 
@@ -306,7 +306,7 @@ void vs_actors_beginActorShadowBlend(D_800F4538_t* arg0, int arg1);
 
 int vs_actors_setActorTint(int arg0, D_800F4538_unk58_2* arg1);
 
-void func_800A0870(int arg0);
+void vs_actors_setActorTransitionMode(int arg0);
 
 void vs_actors_setActorDisplayFlags(int actorId, int arg1);
 
@@ -322,9 +322,9 @@ u_int vs_actors_actorStateFlags(int actorId);
 
 int vs_actors_actorPlacement(int arg0, void* arg1);
 
-int func_800A1178(int arg0, int arg1, MATRIX* arg2, u_long* arg3);
+int vs_actors_findTaggedBoneTransform(int arg0, int arg1, MATRIX* arg2, u_long* arg3);
 
-void func_800A11D8(int arg0, int arg1, MATRIX* arg2, u_long* arg3);
+void vs_actors_readBoneTransformAndArmature(int arg0, int arg1, MATRIX* arg2, u_long* arg3);
 
 int vs_actors_targetPoint(int arg0, int arg1, SVECTOR* arg2, int arg3);
 

@@ -33,10 +33,10 @@ pub fn vs_content_bindSharedActorSequence(arg0: ?*v.D_800F4538_t, arg1: c_int) c
         const id: c_int = @as(c_int, psx.at(ids, i).*);
         if (id == -1) break;
         if (id == @as(c_int, s.unk6E6)) {
-            psx.at(&s.unk183E, arg1).* = psx.conv(u8, psx.at(values, i).*);
+            psx.at(&s.textureRowOffsets, arg1).* = psx.conv(u8, psx.at(values, i).*);
             return;
         }
         i +%= 1;
     }
-    psx.at(&s.unk183E, arg1).* = 0xFF;
+    psx.at(&s.textureRowOffsets, arg1).* = 0xFF;
 }

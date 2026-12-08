@@ -110,15 +110,15 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                 const v5 = var_s5.?;
                 c.vs_actors_anchorPoint(@as(c_int, v5.unk12), 0xF0, @ptrCast(&sp18), 1);
                 c.vs_actors_anchorPoint(@as(c_int, v5.unk12), 0xF1, @ptrCast(&sp20), 1);
-                v5.unk1C = a.unk1C;
-                v5.unk20 = a.unk20;
-                v5.unk1E = psx.conv(i16, @divTrunc(@as(c_int, sp18.vy) + @as(c_int, sp20.vy), 2) +% 0x3C);
-                const angle: c_int = @as(c_int, psx.conv(u16, a.unk26));
+                v5.positionX = a.positionX;
+                v5.positionZ = a.positionZ;
+                v5.positionY = psx.conv(i16, @divTrunc(@as(c_int, sp18.vy) + @as(c_int, sp20.vy), 2) +% 0x3C);
+                const angle: c_int = @as(c_int, psx.conv(u16, a.rotationY));
                 v5.unk1A = 0xFC;
                 v5.unk34 = 0;
                 v5.unk36 = 0;
                 v5.unk12 = 0xFF;
-                v5.unk26 = psx.conv(i16, (@as(c_int, psx.conv(u16, v5.unk26)) +% angle) & 0xFFF);
+                v5.rotationY = psx.conv(i16, (@as(c_int, psx.conv(u16, v5.rotationY)) +% angle) & 0xFFF);
                 psx.bitsAt(u32, &a._bits_unk5AC_0, 0).* &= 0xFFFF_FFF7;
                 v.g.D_800F4B19().* = a.unk13;
             }
@@ -206,8 +206,8 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                     while (true) {
                         weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.unkF) *% 2 +% var_s0).*;
                         if (weapon0) |w| {
-                            reference = &w.unk440;
-                            var_s3 |= c.vs_actors_applyPaletteTransition(&w.unk500, @as(c_int, w.nClutColors), var_s4, var_s2, reference);
+                            reference = &w.workingPalette;
+                            var_s3 |= c.vs_actors_applyPaletteTransition(&w.uploadPalette, @as(c_int, w.nClutColors), var_s4, var_s2, reference);
                         }
                         var_s0 +%= 1;
                         if (!(var_s0 < 2)) break;
@@ -221,8 +221,8 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                         while (true) {
                             weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.unkF) *% 2 +% var_s0).*;
                             if (weapon0) |w| {
-                                reference = &w.unk440;
-                                _ = c.vs_actors_applyPaletteTransition(&w.unk500, @as(c_int, w.nClutColors), var_s4, 2, reference);
+                                reference = &w.workingPalette;
+                                _ = c.vs_actors_applyPaletteTransition(&w.uploadPalette, @as(c_int, w.nClutColors), var_s4, 2, reference);
                             }
                             var_s0 +%= 1;
                             if (!(var_s0 < 2)) break;
@@ -244,7 +244,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                         weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.unkF) *% 2 +% var_s0).*;
                         if (weapon0) |w| {
                             psx.setBits(w, "unk9_0", psx.getBits(a, "unk9_0"));
-                            c.vs_main_loadClut(&w.unk500, @as(c_uint, a.unkF) +% 4, psx.conv(c_uint, clutOffset), @as(c_uint, w.nClutColors));
+                            c.vs_main_loadClut(&w.uploadPalette, @as(c_uint, a.unkF) +% 4, psx.conv(c_uint, clutOffset), @as(c_uint, w.nClutColors));
                         }
                         var_s0 +%= 1;
                         clutOffset +%= 0x30;

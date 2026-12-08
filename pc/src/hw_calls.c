@@ -1,3 +1,4 @@
+#include "photo_view.h"
 /* The game side's calls into the renderer, as requests (hw_calls.h). Host state: nothing here is game state. */
 #include "hw_calls.h"
 #include "hw_cmd.h"
@@ -21,7 +22,7 @@ extern unsigned pc_hw_native_texture_now(void);
 extern const float* pc_hw_casters_now(int*, int*);
 extern const void* pc_hw_caster_surfaces_now(void);
 extern size_t pc_hw_caster_surface_size(void);
-extern int pc_hw_photo_prepare_now(void);
+extern int pc_hw_photo_prepare_now(int require_scene);
 extern void pc_hw_photo_drop_now(void);
 extern int pc_hw_photo_mark_now(void);
 extern int pc_hw_photo_restore_now(void);
@@ -296,15 +297,18 @@ const void* pc_hw_caster_surfaces(void) { return surface_copy; }
 /* The photo mode's hooks, run on the renderer's side. */
 typedef struct {
     int result, op;
+    const photo_view* view;
+    int require_scene;
 } photo_args;
 static void photo_call(void* p)
 {
     photo_args* a = p;
     switch (a->op) {
-    case 0: a->result = pc_hw_photo_prepare_now(); break;
+    case 0: a->result = pc_hw_photo_prepare_now(a->require_scene); break;
     case 1: pc_hw_photo_drop_now(); break;
     case 2: a->result = pc_hw_photo_mark_now(); break;
     case 3: a->result = pc_hw_photo_restore_now(); break;
+    case 4: a->result = pc_hw_photo_present_now(a->view); break;
     }
 }
 static int photo(int op)
@@ -313,10 +317,21 @@ static int photo(int op)
     call(photo_call, &a);
     return a.result;
 }
-int pc_hw_photo_prepare(void) { return photo(0); }
+int pc_hw_photo_prepare(int require_scene)
+{
+    photo_args a = { .op = 0, .require_scene = require_scene };
+    call(photo_call, &a);
+    return a.result;
+}
 void pc_hw_photo_drop(void) { photo(1); }
 int pc_hw_photo_mark(void) { return photo(2); }
 int pc_hw_photo_restore(void) { return photo(3); }
+int pc_hw_photo_present(const photo_view* view)
+{
+    photo_args a = { .op = 4, .view = view };
+    call(photo_call, &a);
+    return a.result;
+}
 
 /* A restored timeline forgets the registrations the abandoned one made (the producer's: here) and the text the renderer held back. */
 static void forget_call(void* p) { (void)p; pc_hw_forget_timeline_now(); }

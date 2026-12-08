@@ -4,7 +4,7 @@ const v = @import("views_4A0A8");
 const c = @import("c_4A0A8");
 
 /// orig: vs_event_calcDialogAnchorPlacement (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c)
-/// Places a script[6] by script[7] character box at the origin plus func_800CCE10's offset (by
+/// Places a script[6] by script[7] character box at the origin plus vs_menu_textBoxAnchor's offset (by
 /// script[5]'s low nibble and the origin's vz ^ direction), clamped inside (4, 4)..(320, 216);
 /// returns 1 when it fits, else 0 with the clamp's distance (vs_gte_rsqrt of the shift).
 pub fn vs_event_calcDialogAnchorPlacement(origin: ?*v.SVECTOR, script: [*c]u8, result: ?*v.textPlacement, direction: u8) callconv(.c) c_int {
@@ -12,7 +12,7 @@ pub fn vs_event_calcDialogAnchorPlacement(origin: ?*v.SVECTOR, script: [*c]u8, r
     const r = result.?;
     var dx: i16 = 0;
     var dy: i16 = 0;
-    const offset: c.textOffset = c.func_800CCE10(script[5] & 0xF, (@as(c_int, o.vz) ^ direction) *% 4, script[6], script[7]);
+    const offset: c.textOffset = c.vs_menu_textBoxAnchor(script[5] & 0xF, (@as(c_int, o.vz) ^ direction) *% 4, script[6], script[7]);
     r.offset = .{ ._bits_x = @bitCast(offset) };
     const x: i16 = psx.conv(i16, @as(c_int, o.vx) +% psx.getBits(&r.offset, "x"));
     r.x = x;

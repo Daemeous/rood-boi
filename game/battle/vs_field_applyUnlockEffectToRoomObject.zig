@@ -42,7 +42,7 @@ pub fn vs_field_applyUnlockEffectToRoomObject(arg0: ?*v.func_8006CE70_t) callcon
     switch (target & 0x1F0) {
         0x10 => {
             var sp10: c_int = undefined;
-            const rooms: [*c]v._mpdRoomSectionA = @ptrCast(c.func_8008E3B8(&sp10));
+            const rooms: [*c]v._mpdRoomSectionA = @ptrCast(c.vs_field_roomInteractiveDoors(&sp10));
             const entry = &rooms[slot];
             const state: c_int = entry.trigger.unk8.lock.state;
 

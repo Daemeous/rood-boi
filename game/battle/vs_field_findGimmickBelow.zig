@@ -18,8 +18,8 @@ pub fn vs_field_findGimmickBelow(arg0: ?*v.D_800F45E0_t) callconv(.c) c_int {
             !objectInfo(temp.?).flags.isFalling and temp.?.unk12 == 0xFF and
             tile == @as(u32, @bitCast(gimmickTile(temp.?).*)))
         {
-            const temp2: c_int = temp.?.unk1E;
-            if (@as(c_int, arg0.?.unk1E) >= temp2 and best < temp2) {
+            const temp2: c_int = temp.?.positionY;
+            if (@as(c_int, arg0.?.positionY) >= temp2 and best < temp2) {
                 best = temp2;
                 result = @intCast(i);
             }

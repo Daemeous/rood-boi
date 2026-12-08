@@ -105,6 +105,12 @@ void pc_hw_anchor_packets(const void* start, const void* end, int anchor)
         r->exact = exact;
     }
 }
+/* Game-facing anchor for a draw whose bounds are the submission cursors. */
+void pc_view_anchor_range(const void* start, const void* end, int anchor)
+{
+    pc_hw_anchor_packets(start, end, anchor);
+}
+
 /* The anchor a draw item in a range anchored `anchor` carries (draw_items.c pc_frame_anchor): the same filters as a range of
  * packets has, then the value the draw uses (PC_ANCHOR_*, with 0x20 for exact); -1 when the range records nothing (muted, or
  * its kind is off). An item holds it as a field, so no range of the item arena's addresses is kept. */
@@ -177,8 +183,14 @@ int pc_hw_opacity_on(void)
     int on = env && *env ? *env != '0' : pc_opacity_2d != 0;
     return pc_hw_active && on;
 }
+/* Whether the presentation path can fade individual text glyphs. */
+int pc_frame_glyph_fade_enabled(void)
+{
+    return pc_hw_opacity_on();
+}
+
 /* The packets [start, end) drawn at `opacity` (16.16: 0x10000 opaque). */
-void pc_hw_opacity_packets(const void* start, const void* end, int opacity)
+void pc_frame_glyph_fade_range(const void* start, const void* end, int opacity)
 {
     if (pending_opacity_count < MAX_OPACITY_RANGES && end > start) {
         opacity_range* r = &pending_opacities[pending_opacity_count++];

@@ -46,7 +46,7 @@ from checkpoints import launch_at  # noqa: E402
 
 # The game's state the stick must not touch (symbol, bytes). The camera's own
 # values (vs_battle_cameraCurrentSpherical, the scratch camera) are left out.
-GAME_STATE = [("D_800F196C", 4), ("_cameraMode", 4), ("vs_battle_menuState", 8), ("vs_menu_frameworkActionSelection", 0x50),
+GAME_STATE = [("vs_battle_execMode", 4), ("_cameraMode", 4), ("vs_battle_menuState", 8), ("vs_menu_frameworkActionSelection", 0x50),
               ("vs_battle_submenuStates", 16), ("vs_battle_submenuState", 4), ("vs_battle_textBoxes", 0x200),
               ("vs_battle_textBoxStatuses", 0x40), ("textBoxSelector", 4), ("vs_main_gametime", 4),
               ("vs_gametime_tickspeed", 4), ("randArr", 0x184), ("randIndex", 4), ("vs_main_inventory", 0xF00),
@@ -103,7 +103,7 @@ class Run:
             if pred():
                 return True
             self.g.run(step)
-        return check(False, f"{what} (within {limit} vsyncs; field mode {self.word('D_800F196C')}, "
+        return check(False, f"{what} (within {limit} vsyncs; field mode {self.word('vs_battle_execMode')}, "
                             f"menu {self.menu():#x})")
 
     def twice(self, label, stick):
@@ -147,16 +147,16 @@ def menu_check(r, label, stick, allowed, picture=True):
 
 def open_command(r):
     r.g.press("triangle", vsyncs=3, settle=10)
-    r.wait(lambda: r.word("D_800F196C") == 5 and r.menu() == 0, "the Triangle menu open")
+    r.wait(lambda: r.word("vs_battle_execMode") == 5 and r.menu() == 0, "the Triangle menu open")
     r.g.run(60)  # (slid in)
 
 
 def close_to_field(r):
     for _ in range(6):
-        if r.menu() == CLOSED and r.word("D_800F196C") == 1:
+        if r.menu() == CLOSED and r.word("vs_battle_execMode") == 1:
             break
         r.g.press("triangle", vsyncs=3, settle=40)
-    r.wait(lambda: r.menu() == CLOSED and r.word("D_800F196C") == 1, "back in the field")
+    r.wait(lambda: r.menu() == CLOSED and r.word("vs_battle_execMode") == 1, "back in the field")
     r.g.run(20)
 
 
@@ -238,7 +238,7 @@ def session(args, out, modern):
                     if r.menu() != 0x0C:
                         break
                     game.press("cross", vsyncs=3, settle=60)
-                r.wait(lambda: r.word("D_800F196C") == 1, "the chest's loot closed, back in the field")
+                r.wait(lambda: r.word("vs_battle_execMode") == 1, "the chest's loot closed, back in the field")
                 check(r.yaw() == yaw, f"chest: back in the field the yaw is the stick's ({r.yaw():#x}, {yaw:#x})")
         log = pathlib.Path(game.log).read_text(errors="replace")
         check("[crash]" not in log, f"{look}: no crash")

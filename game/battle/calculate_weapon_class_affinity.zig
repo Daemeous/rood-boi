@@ -30,6 +30,6 @@ pub fn calculateWeaponClassAffinity(arg0: ?*v.vs_battle_actor2) callconv(.c) voi
         // temp_v0_2 is a short: truncated before the baseline offset is added.
         const temp: i16 = psx.conv(i16, sum);
         cur.affinity[1][i] = temp;
-        cur.affinity[0][i] = psx.conv(i16, @as(c_int, temp) +% @as(c_int, weapon.unk168[i]));
+        cur.affinity[0][i] = psx.conv(i16, @as(c_int, temp) +% @as(c_int, weapon.affinityModifiers[i]));
     }
 }

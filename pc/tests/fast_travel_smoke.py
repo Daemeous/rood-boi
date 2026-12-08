@@ -344,7 +344,7 @@ def soft_reset(t):
     g.press("start", vsyncs=4, settle=90)
     for _ in range(3):  # Continue, the card, its first save
         g.press("circle", vsyncs=3, settle=90)
-    t.wait(lambda: t.ft()["state"]["circle"] and t.menu() == CLOSED and t.u8("D_800F196C") == 1, 2400,
+    t.wait(lambda: t.ft()["state"]["circle"] and t.menu() == CLOSED and t.u8("vs_battle_execMode") == 1, 2400,
            "Continue: in the field again", step=8)
     g.run(30)
 
@@ -881,7 +881,7 @@ def case_here(t, check, args):
     open_list(t)
     unk2, ability = pick(t, rows, here)
     check(unk2 == 0xA and ability == packed(here, 0), f"here: MENU0's hand-off for this Circle ({ability:#x})")
-    n = t.wait(lambda: t.menu() == CLOSED and t.u8("D_800F196C") == 1 and t.ft()["last"]["valid"], 900, "",
+    n = t.wait(lambda: t.menu() == CLOSED and t.u8("vs_battle_execMode") == 1 and t.ft()["last"]["valid"], 900, "",
                step=4, quiet=True)
     check(n is not None, "here: back to the field (no hang)")
     s = t.ft()

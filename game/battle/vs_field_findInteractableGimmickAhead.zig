@@ -37,7 +37,7 @@ pub fn vs_field_findInteractableGimmickAhead(actorId: c_int) callconv(.c) c_int 
 
     if (x < 0 or z < 0) return -1;
 
-    if (psx.getBits(actor, "unk5AC_3") != 0) {
+    if (psx.getBits(actor, "isCarrying") != 0) {
         x = (x *% 128) +% 64;
         const objectId: c_int = actor.unk0.unk13;
         const object = psx.at(v.g.vs_field_gimmickInstances(), objectId).*;
@@ -63,17 +63,17 @@ pub fn vs_field_findInteractableGimmickAhead(actorId: c_int) callconv(.c) c_int 
     farX = (farX *% 128) +% 64;
     farZ = (farZ *% 128) +% 64;
 
-    if (@as(c_int, object.?.unk1E) < @as(c_int, actor.unk0.position.vy) -% 128) return -1;
-    if (@as(c_int, actor.unk0.position.vy) +% 64 < @as(c_int, object.?.unk1E)) return -1;
+    if (@as(c_int, object.?.positionY) < @as(c_int, actor.unk0.position.vy) -% 128) return -1;
+    if (@as(c_int, actor.unk0.position.vy) +% 64 < @as(c_int, object.?.positionY)) return -1;
 
     if (flags.objectId < 4) {
-        if (c.vs_field_canPlaceGimmickAtPoint(farX, farZ, @as(c_int, object.?.unk1E)) == 0) return -1;
+        if (c.vs_field_canPlaceGimmickAtPoint(farX, farZ, @as(c_int, object.?.positionY)) == 0) return -1;
     } else {
         direction = @as(c_int, actor.unk0.position.vy) -% 384;
         if (direction < c.vs_field_roomCeilingHeight(actor.unk0.position.vx, actor.unk0.position.vz)) return -1;
         if (direction < c.vs_field_roomCeilingHeight(x, z)) return -1;
     }
 
-    if (c.func_800A3C00(@ptrCast(object.?), 1) == null) return objectId;
+    if (c.vs_field_findActorAboveGimmick(@ptrCast(object.?), 1) == null) return objectId;
     return -1;
 }

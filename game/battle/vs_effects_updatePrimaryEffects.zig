@@ -26,7 +26,7 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
                     c.vs_effects_setPrimaryEffectPhase(2);
                 }
                 if (v.g.D_800F5684().* != 0) {
-                    _ = c.func_8007E1C0(2);
+                    _ = c.vs_content_releaseOverlayWorkspace(2);
                     v.g.D_800F5684().* = 0;
                 }
             }
@@ -58,8 +58,8 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
                 }
 
                 v.g.vs_effects_primaryLoaded().* = 1;
-                v.g.D_800F5218().* = @ptrCast(c.vs_main_allocateAssetSlot(assets.VS_MAINMENU_PRG_ASSET, 0));
-                c.vs_main_cdEnqueue(@ptrCast(v.g.D_800F5218().*), null);
+                v.g.vs_effects_menuReloadSlot().* = @ptrCast(c.vs_main_allocateAssetSlot(assets.VS_MAINMENU_PRG_ASSET, 0));
+                c.vs_main_cdEnqueue(@ptrCast(v.g.vs_effects_menuReloadSlot().*), null);
             }
         },
         4 => {
@@ -93,7 +93,7 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
                 if (psx.get(v.g.vs_effects_package().*.?.block13Data) != null) {
                     _ = c.vs_audio_unbindRoomCutsceneStream();
                     psx.put(&v.g.vs_effects_package().*.?.block13Data, null);
-                    v.g.vs_effects_package().*.?.unkCC = 0;
+                    v.g.vs_effects_package().*.?.auxiliarySoundHandle = 0;
                 }
 
                 _ = c.vs_input_stopVibrationPatterns(0, 1);
@@ -105,7 +105,7 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
                 v.g.vs_effects_primaryToken().* = 0;
 
                 if (v.g.D_800F5684().* != 0) {
-                    _ = c.func_8007E1C0(2);
+                    _ = c.vs_content_releaseOverlayWorkspace(2);
                     v.g.D_800F5684().* = 0;
                 }
 
@@ -118,13 +118,13 @@ pub fn vs_effects_updatePrimaryEffects() callconv(.c) c_int {
             var_s2 = 1;
         },
         9 => {
-            if (v.g.D_800F5218().*) |slot| {
+            if (v.g.vs_effects_menuReloadSlot().*) |slot| {
                 if (c.vs_main_cdSlotLoaded(@ptrCast(slot)) == 0) {
                     var_s2 = 1;
                     break :sw;
                 }
                 c.vs_main_freeCdQueueSlot(@ptrCast(slot));
-                v.g.D_800F5218().* = null;
+                v.g.vs_effects_menuReloadSlot().* = null;
             }
             c.vs_effects_setPrimaryEffectPhase(0);
             var_s2 = 0;

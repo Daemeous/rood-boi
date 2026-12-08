@@ -9,8 +9,8 @@ pub fn vs_actors_resetActorRunMomentum(arg0: c_int) callconv(.c) void {
     // No bounds check: the C indexes vs_actors_actorRecords with arg0 unchecked.
     const temp_a0 = psx.at(v.g.vs_actors_actorRecords(), arg0).*;
     if (temp_a0) |a| {
-        a.unk1840 = 0;
-        a.unk1846 = 0;
+        a.momentumDistance = 0;
+        a.runFrames = 0;
         psx.setBits(a, "unk5AC_15", 0);
     }
 }

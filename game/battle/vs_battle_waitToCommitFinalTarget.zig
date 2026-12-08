@@ -22,10 +22,10 @@ pub fn vs_battle_waitToCommitFinalTarget() callconv(.c) void {
                     c.vs_battle_initializeActionTargeting(@as(c_int, v.g.vs_battle_actionState().*.?.selection.actionIndex));
                     return;
                 }
-                c.func_800C16DC();
-                c.func_800C06E0();
-                c.func_800C0738();
-                c.func_800C05B4();
+                c.vs_battle_clearSphereTargetCount();
+                c.vs_battle_clearPrimarySphereVolume();
+                c.vs_battle_clearSecondarySphereVolume();
+                c.vs_battle_freeTargetSphereState();
                 c.vs_battle_returnToBattleActionMenu();
                 return;
             }

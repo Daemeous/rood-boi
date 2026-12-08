@@ -42,15 +42,15 @@ pub fn vs_battle_applyActionTargetEffects(arg0: c_int, arg1: ?*v.func_8006CE70_t
 
         switch (effect) {
             0 => {
-                c.func_8009EA14(arg0, psx.cptr(c.SVECTOR, &base.rangeOrigin));
+                c.vs_battle_playActorDamageReaction(arg0, psx.cptr(c.SVECTOR, &base.rangeOrigin));
             },
             5 => {
                 if (arg0 == 0) {
-                    c.func_8009E070(0, null, 6);
+                    c.vs_actors_playActorActionPose(0, null, 6);
                 }
             },
             4 => {
-                c.func_8009DDF4(arg0, psx.cptr(c.SVECTOR, &base.rangeOrigin));
+                c.vs_battle_playWeaponDrawnAttack(arg0, psx.cptr(c.SVECTOR, &base.rangeOrigin));
             },
             else => {},
         }

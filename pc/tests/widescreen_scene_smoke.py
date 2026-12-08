@@ -17,7 +17,7 @@ clipped there:
   (PC_ANCHOR_SCENE: compressed like the narrowed 3D, clipped to the whole
   view), and the game draws them as far past the 4:3 sides as the view
   reaches (SKY_LEFT/SKY_RIGHT);
-- weather particles (146C.c func_8008F440..func_80090434): Snowfly Forest's
+- weather particles (146C.c vs_effects_drawRainParticles..vs_effects_drawScreenWeatherParticles): Snowfly Forest's
   floating motes are screen-space 2D over the whole screen (PC_ANCHOR_COVER:
   drawn over the whole view); snow and falling glints are 2D at un-narrowed
   projections accepted over the 16:9 view's X range (WEATHER_LEFT/RIGHT).

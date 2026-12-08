@@ -34,5 +34,5 @@ pub fn vs_field_drawRoomTriggerMarker(arg0: c_int, arg1: c_int, arg2: c_short, a
     block.unk24[1] = fill;
     block.unk24[2] = fill;
 
-    c.vs_render_drawRoomGeometry(@ptrCast(record), v.g.D_800F19C8().*);
+    c.vs_render_drawRoomGeometry(@ptrCast(record), v.g.vs_field_roomGeometryDrawMode().*);
 }

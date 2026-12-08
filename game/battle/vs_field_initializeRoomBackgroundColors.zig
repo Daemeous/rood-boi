@@ -16,32 +16,32 @@ pub fn vs_field_initializeRoomBackgroundColors() callconv(.c) void {
     if (psx.get(v.g.vs_battle_roomData().sectionB)) |temp| {
         var i: c_int = 1;
         while (i < 5) : (i +%= 1) {
-            if (temp.unk0[0] != temp.unk0[@intCast(i)]) {
+            if (temp.backgroundColors[0] != temp.backgroundColors[@intCast(i)]) {
                 break;
             }
         }
-        if (i == 5 and (temp.unk0[0] & 0xFFFFFF) != 0) {
+        if (i == 5 and (temp.backgroundColors[0] & 0xFFFFFF) != 0) {
             v.g.vs_field_isSolidBackground().* = 1;
         } else {
             v.g.vs_field_isSolidBackground().* = 0;
-            c.vs_field_setRoomBackgroundColors(@ptrCast(&temp.unk0));
+            c.vs_field_setRoomBackgroundColors(@ptrCast(&temp.backgroundColors));
         }
 
-        if (temp.unk48[0].s32 == 0 and temp.unk48[1].s32 == 0) {
+        if (temp.weatherArea[0].s32 == 0 and temp.weatherArea[1].s32 == 0) {
             if (psx.get(v.g.vs_battle_roomData().collisionMapSection)) |collisionMap| {
-                temp.unk48[1].s16[0] = psx.conv(i16, @as(c_int, collisionMap.width) *% 4);
-                temp.unk48[1].s16[1] = psx.conv(i16, @as(c_int, collisionMap.height) *% 4);
+                temp.weatherArea[1].s16[0] = psx.conv(i16, @as(c_int, collisionMap.width) *% 4);
+                temp.weatherArea[1].s16[1] = psx.conv(i16, @as(c_int, collisionMap.height) *% 4);
             } else {
-                temp.unk48[1].s16[0] = 0x20;
-                temp.unk48[1].s16[1] = 0x20;
+                temp.weatherArea[1].s16[0] = 0x20;
+                temp.weatherArea[1].s16[1] = 0x20;
             }
         }
 
-        temp.unk48[0].s16[0] = psx.conv(i16, @as(c_int, temp.unk48[0].s16[0]) *% 128);
-        temp.unk48[0].s16[1] = psx.conv(i16, @as(c_int, temp.unk48[0].s16[1]) *% 128);
-        temp.unk48[1].s16[0] = psx.conv(i16, @as(c_int, temp.unk48[1].s16[0]) *% 128);
-        temp.unk48[1].s16[1] = psx.conv(i16, @as(c_int, temp.unk48[1].s16[1]) *% 128);
-        temp.unk48[1].s16[0] = psx.conv(i16, @as(c_int, temp.unk48[1].s16[0]) -% @as(c_int, temp.unk48[0].s16[0]));
-        temp.unk48[1].s16[1] = psx.conv(i16, @as(c_int, temp.unk48[1].s16[1]) -% @as(c_int, temp.unk48[0].s16[1]));
+        temp.weatherArea[0].s16[0] = psx.conv(i16, @as(c_int, temp.weatherArea[0].s16[0]) *% 128);
+        temp.weatherArea[0].s16[1] = psx.conv(i16, @as(c_int, temp.weatherArea[0].s16[1]) *% 128);
+        temp.weatherArea[1].s16[0] = psx.conv(i16, @as(c_int, temp.weatherArea[1].s16[0]) *% 128);
+        temp.weatherArea[1].s16[1] = psx.conv(i16, @as(c_int, temp.weatherArea[1].s16[1]) *% 128);
+        temp.weatherArea[1].s16[0] = psx.conv(i16, @as(c_int, temp.weatherArea[1].s16[0]) -% @as(c_int, temp.weatherArea[0].s16[0]));
+        temp.weatherArea[1].s16[1] = psx.conv(i16, @as(c_int, temp.weatherArea[1].s16[1]) -% @as(c_int, temp.weatherArea[0].s16[1]));
     }
 }

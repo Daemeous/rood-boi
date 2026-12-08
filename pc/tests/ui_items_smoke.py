@@ -46,7 +46,7 @@ the cursor memory on (vs_main_settings.cursorMemory 1: the action and sort
 menus open where they were left), weapons sorted by row 10 and then row 3
 (the sort menu scrolled down, then up from its memory), a quantity discard,
 a swap and a misc sort; the option goes back off.
-Use: Cure Root through each path; once its target is up (D_800F196C 2,
+Use: Cure Root through each path; once its target is up (vs_battle_execMode 2,
 currentMenu 0x3F): vs_menu_frameworkActionSelection (8 bytes), vs_battle_menuState currentMenu /
 returnState / executeAbilityType, vs_battle_miscItemInvoked,
 vs_battle_submenuStates[0], vs_menu_frameworkMenuMemory bytes 58..103 (the Items lists' and
@@ -85,7 +85,7 @@ from checkpoints import launch_at  # noqa: E402
 from weapon_slots_smoke import default_card  # noqa: E402
 
 CLOSED = 0x3F
-TARGETING = 2  # D_800F196C while a target is chosen
+TARGETING = 2  # vs_battle_execMode while a target is chosen
 PTR = 8 if os.environ.get("ROOD_ARCH") == "64" else 4  # host pointers (vs_battle_menuItems, characterState)
 
 # vs_main_inventory_t / vs_main_inventoryIndices_t (BATTLE func_8006B57C_t.h)
@@ -182,7 +182,7 @@ class Session:
         return self.g.value("vs_battle_characterState->stats->currentHP")
 
     def targeting(self):
-        return self.g.data("D_800F196C", 1)[0] == TARGETING
+        return self.g.data("vs_battle_execMode", 1)[0] == TARGETING
 
     def handoff(self):
         g = self.g

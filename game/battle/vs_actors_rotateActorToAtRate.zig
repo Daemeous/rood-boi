@@ -40,10 +40,10 @@ pub fn vs_actors_rotateActorToAtRate(index: c_int, pos: ?*v.SVECTOR, mode: c_int
         return;
     }
 
-    const saved: c_int = temp.unk5C0;
-    temp.unk5C0 = psx.conv(u16, mode);
+    const saved: c_int = temp.turnRate;
+    temp.turnRate = psx.conv(u16, mode);
 
     c.vs_actors_setActorRotation(index, psx.cptr(c.SVECTOR, &sp10), -1);
 
-    temp.unk5C0 = psx.conv(u16, saved);
+    temp.turnRate = psx.conv(u16, saved);
 }

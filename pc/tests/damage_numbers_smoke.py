@@ -5,7 +5,7 @@ README "2D / UI").
     python3 pc/tests/damage_numbers_smoke.py [--card pc/build/test-card1.mcd] [--shots DIR]
 
 The numbers that pop up over Ashley and enemies (BATTLE.PRG
-func_80094B0C) draw the HUD's large digits as 8 x 12 quads, one per digit.
+vs_battle_drawActorValueLabel) draw the HUD's large digits as 8 x 12 quads, one per digit.
 From the card's save room (a copy), the game's own status ticks
 (vs_battle_updateActorStatusTimers) make them: poison takes HP (a white damage number, then the
 poison is cleared), regen gives it back (a green heal number). Each is held
@@ -51,7 +51,7 @@ ACTOR2 = "vs_battle_characterState->stats"  # the character's vs_battle_actor2 (
 POOL = "vs_battle_floatingLabels[0]"  # the label pool: D_800F1BAC_t each, behind a pointer
 POISON, REGEN = 0x4000, 0x20000  # statuses ticking with statusTimers[5]
 LABEL = 24                    # D_800F1BAC_t
-COLOURS = ((128, 128, 128), (0, 128, 0), (128, 0, 128), (0, 128, 128))  # func_80094B0C
+COLOURS = ((128, 128, 128), (0, 128, 0), (128, 0, 128), (0, 128, 128))  # vs_battle_drawActorValueLabel
 DIGIT_PAGE, DIGIT_CLUT = 12, 223 << 6 | 832 >> 4
 
 failures = []

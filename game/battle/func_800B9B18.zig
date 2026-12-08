@@ -14,8 +14,8 @@ pub fn func_800B9B18(arg0: [*c]u8, arg1: c_short) callconv(.c) c_int {
     }
 
     switch ((flags >> 2) & 3) {
-        0 => c.func_8007BF4C(),
-        1 => c.func_8007BF2C(),
+        0 => c.vs_field_hidePrimaryRoomGeometry(),
+        1 => c.vs_field_showPrimaryRoomGeometry(),
         else => {},
     }
 

@@ -4,7 +4,7 @@
 #include "photo_effects.h"
 #include "photo_room.h"
 
-static int camera_inverse(const render_camera* cam, double inv[3][3]);
+int render_camera_inverse(const render_camera* cam, double inv[3][3]);
 
 static void photo_sparkle_point(const vs_gte_view* view, const double inverse[3][3],
     int x, int y, double depth, float out[3])
@@ -27,7 +27,7 @@ int render_photo_sparkles(const vs_gte_view* view, const weather_sparkle* author
     for (int row = 0; row < 3; ++row)
         for (int col = 0; col < 3; ++col)
             camera.rotation[row][col] = view->rot[row][col] / 4096.0f;
-    if (view->screen.h <= 0 || !camera_inverse(&camera, inverse))
+    if (view->screen.h <= 0 || !render_camera_inverse(&camera, inverse))
         return 0;
     for (int i = 0; i < count; ++i) {
         const weather_sparkle* sparkle = &authored[i];
@@ -40,7 +40,6 @@ int render_photo_sparkles(const vs_gte_view* view, const weather_sparkle* author
     }
     return count;
 }
-static draw_list* photo_lists;
 static uint32_t photo_list_serial;
 static render_mesh* photo_meshes;
 static int photo_mesh_count;
@@ -150,7 +149,7 @@ void render_list_shadow_candidate(uint32_t id, render_mesh mesh, const render_tr
 void render_list_add_actor(uint32_t id, const render_instance* instance, int bucket_shift,
     const photo_projection* projection, const photo_matrix* matrices,
     const photo_model_vertex* vertices, int vertex_count,
-    const photo_bone_pose* pose, int inherited)
+    const photo_bone_pose* pose, int inherited, int actor_slot, int attachment)
 {
     draw_list* list = find_list(id);
     if (!list)
@@ -161,6 +160,8 @@ void render_list_add_actor(uint32_t id, const render_instance* instance, int buc
         return;
     list_instance* in = &list->instances[index];
     in->actor_bucket_shift = bucket_shift;
+    in->actor_slot = actor_slot;
+    in->actor_attachment = attachment;
     int first = list->actor_matrix_count;
     int end = first + in->bones;
     if (end > list->actor_matrix_capacity) {
@@ -215,6 +216,14 @@ void render_list_add_actor(uint32_t id, const render_instance* instance, int buc
     }
 }
 
+static int photo_presented_instances = -1;
+
+void render_photo_presented_stats(uint32_t id)
+{
+    const draw_list* room = find_list(id);
+    photo_presented_instances = room ? room->count : -1;
+}
+
 static void photo_list_free(draw_list* list)
 {
     free(list->shadow_candidates);
@@ -231,8 +240,9 @@ static void photo_list_free(draw_list* list)
 }
 void render_photo_drop(void)
 {
+    photo_presented_instances = -1;
     if (photo_lists) {
-        for (int i = 0; i < LIST_RING; ++i)
+        for (int i = 0; i < PHOTO_LIST_COUNT; ++i)
             photo_list_free(&photo_lists[i]);
         free(photo_lists);
         photo_lists = NULL;
@@ -265,10 +275,10 @@ static int photo_clone_mesh(render_mesh* id, render_mesh* map)
 int render_photo_mark(void)
 {
     render_photo_drop();
-    photo_lists = calloc(LIST_RING, sizeof *photo_lists);
+    photo_lists = calloc(PHOTO_LIST_COUNT, sizeof *photo_lists);
     if (!photo_lists)
         return 0;
-    for (int i = 0; i < LIST_RING; ++i) {
+    for (int i = 0; i < PHOTO_LIST_COUNT; ++i) {
         const draw_list* src = &lists[i];
         draw_list* dst = &photo_lists[i];
         *dst = *src;
@@ -312,7 +322,7 @@ int render_photo_mark(void)
         render_photo_drop();
         return 0;
     }
-    for (int i = 0; i < LIST_RING; ++i) {
+    for (int i = 0; i < PHOTO_LIST_COUNT; ++i) {
         draw_list* list = &photo_lists[i];
         for (int j = 0; j < list->count; ++j)
             if (!photo_clone_mesh(&list->instances[j].mesh, map))
@@ -337,7 +347,7 @@ void render_photo_restore(void)
 {
     if (!photo_lists)
         return;
-    for (int i = 0; i < LIST_RING; ++i) {
+    for (int i = 0; i < PHOTO_LIST_COUNT; ++i) {
         photo_list_free(&lists[i]);
         lists[i] = photo_lists[i];
         memset(&photo_lists[i], 0, sizeof photo_lists[i]);
@@ -416,13 +426,25 @@ static int photo_actor_matrices(const draw_list* list, const list_instance* in,
         in->actor_pose_inherited, in->bones, projection, out);
 }
 
+uint32_t render_photo_rejected_actors(uint32_t scene_list)
+{
+    if (!scene_list || !photo_lists)
+        return 0;
+    const draw_list* scene = &photo_lists[list_slot(scene_list)];
+    if (scene->id != scene_list)
+        return 0;
+    uint32_t id = PHOTO_ACTOR_LIST + scene->serial % PHOTO_ACTOR_FRAMES;
+    const draw_list* actors = &photo_lists[list_slot(id)];
+    return actors->id == id && actors->serial == scene->serial && actors->count ? id : 0;
+}
+
 int render_photo_actor_keys(uint32_t id, const photo_projection* moved,
     uint64_t* opaque, uint64_t* translucent, int capacity, int counts[2], int* markers, int marker_capacity)
 {
     counts[0] = counts[1] = 0;
     if (!id || !photo_lists)
         return 0;
-    const draw_list* list = &photo_lists[id % LIST_RING];
+    const draw_list* list = &photo_lists[list_slot(id)];
     if (list->id != id || !list->rules.objects || list->count > 65536)
         return 0;
 
@@ -440,12 +462,18 @@ int render_photo_actor_keys(uint32_t id, const photo_projection* moved,
         if (markers) {
             if (!in->actor_vertex_count)
                 return 0;
+            unsigned depth = 0;
             for (int v = 0; v < in->actor_vertex_count; ++v) {
                 const photo_model_vertex* vertex = &list->actor_vertices[in->actor_vertex_first + v];
-                int bucket = photo_project_vertex(projection, &matrices[vertex->bone], vertex->position).depth >> 2;
-                if (bucket > marker)
-                    marker = bucket;
+                unsigned z = photo_project_vertex(projection, &matrices[vertex->bone], vertex->position).depth;
+                if (z > depth)
+                    depth = z;
             }
+            if (!depth) {
+                markers[instance] = -1;
+                continue;
+            }
+            marker = (int)(depth >> 2);
         }
         for (int index = 0; index < mesh->polygons; ++index) {
             const render_polygon* polygon = &mesh->cpu[index];
@@ -489,4 +517,409 @@ int render_photo_actor_keys(uint32_t id, const photo_projection* moved,
             markers[instance] = photo_project_clamp(marker, 0, 0x7bf);
     }
     return 1;
+}
+
+static int photo_compare_room_polygon(const void* a, const void* b)
+{
+    uint64_t x = ((const photo_room_polygon_key*)a)->order;
+    uint64_t y = ((const photo_room_polygon_key*)b)->order;
+    return x > y ? -1 : x < y;
+}
+
+static photo_room_marker* photo_room_markers;
+static int photo_room_marker_count;
+
+int render_photo_scene_original(void)
+{
+    if (!photo_lists || photo_scene_active)
+        return 0;
+    photo_scene_active = 1;
+    return 1;
+}
+
+static int photo_compare_actor_key(const void* a, const void* b)
+{
+    uint64_t x = *(const uint64_t*)a, y = *(const uint64_t*)b;
+    return x > y ? -1 : x < y;
+}
+
+static void photo_actor_world_matrix(const photo_matrix* pose, const photo_matrix* camera,
+    const double inverse[3][3], render_transform* result)
+{
+    for (int row = 0; row < 3; ++row) {
+        for (int col = 0; col < 3; ++col) {
+            double value = 0;
+            for (int k = 0; k < 3; ++k)
+                value += inverse[row][k] * (pose->m[k][col] / 4096.0);
+            result->rotation[row][col] = (float)value;
+        }
+        double value = 0;
+        for (int k = 0; k < 3; ++k)
+            value += inverse[row][k] * ((double)pose->t[k] - camera->t[k]);
+        result->translation[row] = (float)value;
+    }
+}
+
+static int photo_fixed_inverse(const photo_matrix* matrix, double inverse[3][3])
+{
+    render_camera camera = {0};
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            camera.rotation[r][c] = matrix->m[r][c] / 4096.0f;
+    return render_camera_inverse(&camera, inverse);
+}
+
+static void photo_actor_palette(const draw_list* held, const list_instance* in,
+    const photo_projection* view, const double moved_inverse[3][3], render_transform* transforms)
+{
+    photo_matrix matrices[RENDER_MAX_BONES];
+    double held_inverse[3][3];
+    const photo_matrix* old_camera = &in->actor_projection.camera;
+    if (!photo_actor_matrices(held, in, view, matrices) || !photo_fixed_inverse(old_camera, held_inverse))
+        return;
+    for (int b = 0; b < in->bones; ++b) {
+        render_transform old, moved;
+        photo_actor_world_matrix(&held->actor_matrices[in->actor_matrix_first + b], old_camera, held_inverse, &old);
+        photo_actor_world_matrix(&matrices[b], &view->camera, moved_inverse, &moved);
+        for (int r = 0; r < 3; ++r) {
+            for (int c = 0; c < 3; ++c)
+                transforms[b].rotation[r][c] += moved.rotation[r][c] - old.rotation[r][c];
+            transforms[b].translation[r] += moved.translation[r] - old.translation[r];
+        }
+    }
+}
+
+int render_photo_move_actors(uint32_t id, const photo_projection* view, int hide, int attachments, int* opaque_bucket,
+    photo_room_marker** markers)
+{
+    *opaque_bucket = -1;
+    *markers = NULL;
+    const draw_list* held = photo_lists ? &photo_lists[list_slot(id)] : NULL;
+    if (!photo_scene_active || !held || held->id != id || !held->rules.objects || !held->count
+        || photo_moved_actors[list_slot(id)])
+        return -1;
+    int polygons = 0;
+    for (int i = 0; i < held->count; ++i) {
+        const mesh_slot* mesh = lookup(held->instances[i].mesh);
+        if (!mesh || mesh->polygons > INT32_MAX - polygons)
+            return -1;
+        polygons += mesh->polygons;
+    }
+    if (!polygons)
+        return -1;
+    double moved_inverse[3][3];
+    if (!photo_fixed_inverse(&view->camera, moved_inverse))
+        return -1;
+
+    int result = -1, used[2];
+    uint64_t* opaque = malloc((size_t)polygons * sizeof *opaque);
+    uint64_t* translucent = malloc((size_t)polygons * sizeof *translucent);
+    int* bounds = malloc((size_t)held->count * sizeof *bounds);
+    draw_list* moved = calloc(1, sizeof *moved);
+    if (!moved || !opaque || !translucent || !bounds
+        || !render_photo_actor_keys(id, view, opaque, translucent, polygons, used, bounds, held->count))
+        goto done;
+
+    moved->id = held->id;
+    moved->serial = held->serial;
+    moved->camera = held->camera;
+    moved->rules = held->rules;
+    render_rules_free_camera(&moved->rules);
+    moved->count = moved->capacity = held->count;
+    moved->transform_count = moved->transform_capacity = held->transform_count;
+    moved->instances = malloc((size_t)moved->count * sizeof *moved->instances);
+    moved->transforms = malloc((size_t)moved->transform_count * sizeof *moved->transforms);
+    if (!moved->instances || !moved->transforms)
+        goto done;
+    memcpy(moved->instances, held->instances, (size_t)held->count * sizeof *held->instances);
+    memcpy(moved->transforms, held->transforms, (size_t)held->transform_count * sizeof *held->transforms);
+    for (int i = 0; i < held->count; ++i) {
+        list_instance* in = &moved->instances[i];
+        unsigned mask = in->actor_slot == 0 ? 1u : 2u;
+        if (bounds[i] < 0 || (in->actor_slot >= 0 && (hide & mask) && (!in->actor_attachment || attachments))) {
+            bounds[i] = -1;
+            in->mesh = 0;
+            continue;
+        }
+        if (bounds[i] > *opaque_bucket)
+            *opaque_bucket = bounds[i];
+        photo_actor_palette(held, in, view, moved_inverse, moved->transforms + in->first);
+    }
+
+    int active[2] = {0, 0};
+    for (int i = 0; i < used[0]; ++i)
+        if (bounds[(opaque[i] >> 16) & 0xffff] >= 0)
+            opaque[active[0]++] = opaque[i];
+    for (int i = 0; i < used[1]; ++i)
+        if (bounds[(translucent[i] >> 16) & 0xffff] >= 0)
+            translucent[active[1]++] = translucent[i];
+    used[0] = active[0];
+    used[1] = active[1];
+    if (held->order_used || (id >= PHOTO_ACTOR_LIST && pc_native_actor_order)) {
+        qsort(opaque, (size_t)used[0], sizeof *opaque, photo_compare_actor_key);
+        moved->order = malloc((size_t)used[0] * sizeof *moved->order);
+        if (!moved->order && used[0])
+            goto done;
+        moved->order_used = moved->order_capacity = used[0];
+        for (int i = 0; i < used[0]; ++i)
+            moved->order[i] = (uint32_t)opaque[i];
+    }
+    if (used[1]) {
+        moved->translucent = malloc((size_t)used[1] * sizeof *moved->translucent);
+        moved->translucent_flags = calloc((size_t)used[1], sizeof *moved->translucent_flags);
+        *markers = malloc((size_t)used[1] * sizeof **markers);
+        if (!moved->translucent || !moved->translucent_flags || !*markers)
+            goto done;
+        moved->translucent_used = moved->translucent_capacity = used[1];
+    }
+    qsort(translucent, (size_t)used[1], sizeof *translucent, photo_compare_actor_key);
+    result = 0;
+    for (int i = 0; i < used[1]; ++i) {
+        int bucket = (int)(translucent[i] >> 32);
+        if (!result || (*markers)[result - 1].bucket != bucket)
+            (*markers)[result++] = (photo_room_marker){bucket, i, 0};
+        ++(*markers)[result - 1].count;
+        moved->translucent[i] = (uint32_t)translucent[i];
+    }
+    photo_moved_actors[list_slot(id)] = moved;
+    moved = NULL;
+
+done:
+    if (moved) {
+        photo_list_free(moved);
+        free(moved);
+    }
+    if (result < 0) {
+        free(*markers);
+        *markers = NULL;
+    }
+    free(bounds);
+    free(translucent);
+    free(opaque);
+    return result;
+}
+
+/* Native effect patches retain every cell, including ones outside the
+ * original depth range. Evaluate their corners with the same Q12 camera
+ * arithmetic used by the retained room. */
+int render_photo_effect_depth(uint32_t id, int entry, const photo_projection* view)
+{
+    const draw_list* list = photo_lists ? &photo_lists[list_slot(id)] : NULL;
+    if (!list || list->id != id || entry < 0 || entry >= list->translucent_used
+        || list->rules.effects != RENDER_EFFECTS_OVERLAY)
+        return -1;
+    uint32_t polygon = list->translucent[entry];
+    unsigned instance = polygon >> 16;
+    if (instance >= (unsigned)list->count)
+        return -1;
+    const list_instance* in = &list->instances[instance];
+    const mesh_slot* mesh = lookup(in->mesh);
+    polygon &= 0xffff;
+    if (!mesh || polygon >= (unsigned)mesh->polygons)
+        return -1;
+    const render_polygon* face = &mesh->cpu[polygon];
+    int count = face->flags & RENDER_POLY_QUAD ? 4 : 3, sum = 0;
+    for (int c = 0; c < count; ++c) {
+        if (face->bone[c] >= in->bones)
+            return -1;
+        const render_transform* tr = &list->transforms[in->first + face->bone[c]];
+        double z = view->camera.t[2];
+        for (int i = 0; i < 3; ++i) {
+            double world = tr->translation[i];
+            for (int k = 0; k < 3; ++k)
+                world += tr->rotation[i][k] * face->position[c][k];
+            z += view->camera.m[2][i] * world / 4096.0;
+        }
+        /* Native meshes store the inverse-projected world points as float.
+         * Keep an integral fixed depth integral after that round trip. */
+        if (fabs(z - round(z)) < 0.0001)
+            z = round(z);
+        sum += (int)fmax(0.0, fmin(floor(z), 65535.0)) >> 2;
+    }
+    return sum / count;
+}
+
+int render_photo_is_actor_shadow(uint32_t room, uint32_t list, int first)
+{
+    if (!photo_scene_active || !list || first < 0)
+        return 0;
+    const draw_list* held_room = &photo_lists[list_slot(room)];
+    const draw_list* held_list = &photo_lists[list_slot(list)];
+    if (held_room->id != room || held_list->id != list || held_list->rules.effects != RENDER_EFFECTS_SHADOWS
+        || first >= held_list->translucent_used)
+        return 0;
+    unsigned instance = held_list->translucent[first] >> 16;
+    if (instance >= (unsigned)held_list->count)
+        return 0;
+    for (int i = 0; i < held_room->shadow_candidate_count; ++i)
+        if (held_room->shadow_candidates[i].mesh == held_list->instances[instance].mesh)
+            return 1;
+    return 0;
+}
+
+uint32_t render_photo_move_shadows(uint32_t room, const photo_projection* view, int hide,
+    photo_room_marker** markers, int* count)
+{
+    *markers = NULL;
+    *count = 0;
+    if (!photo_scene_active || !room || photo_moved_shadows.id)
+        return 0;
+    const draw_list* held = &photo_lists[list_slot(room)];
+    if (held->id != room || !held->shadow_candidate_count)
+        return 0;
+    int faces = 0;
+    for (int i = 0; i < held->shadow_candidate_count; ++i) {
+        const mesh_slot* mesh = lookup(held->shadow_candidates[i].mesh);
+        if (!mesh || mesh->polygons > INT32_MAX - faces)
+            return 0;
+        faces += mesh->polygons;
+    }
+    if (!faces)
+        return 0;
+
+    uint64_t* keys = malloc((size_t)faces * sizeof *keys);
+    if (!keys)
+        return 0;
+    int used = render_photo_shadow_keys(room, view, hide, keys, faces);
+    if (used <= 0) {
+        free(keys);
+        return 0;
+    }
+    draw_list* moved = &photo_moved_shadows;
+    moved->camera = held->camera;
+    moved->rules.effects = RENDER_EFFECTS_SHADOWS;
+    moved->rules.far_bucket = 1 << 20;
+    moved->rules.lod_bucket = INT32_MAX;
+    for (int i = 0; i < held->shadow_candidate_count; ++i) {
+        const shadow_candidate* shadow = &held->shadow_candidates[i];
+        render_instance instance = {.mesh = shadow->mesh};
+        memcpy(instance.rotation, shadow->transform.rotation, sizeof instance.rotation);
+        memcpy(instance.translation, shadow->transform.translation, sizeof instance.translation);
+        list_add_instance(moved, &instance, 0);
+    }
+    moved->translucent = malloc((size_t)used * sizeof *moved->translucent);
+    moved->translucent_flags = malloc((size_t)used * sizeof *moved->translucent_flags);
+    *markers = malloc((size_t)used * sizeof **markers);
+    if (!moved->translucent || !moved->translucent_flags || !*markers || moved->count != held->shadow_candidate_count) {
+        photo_list_free(moved);
+        free(*markers);
+        *markers = NULL;
+        free(keys);
+        return 0;
+    }
+    qsort(keys, (size_t)used, sizeof *keys, photo_compare_actor_key);
+    moved->translucent_used = moved->translucent_capacity = used;
+    for (int i = 0; i < used; ++i) {
+        int bucket = (int)(keys[i] >> 32);
+        moved->translucent[i] = (uint32_t)keys[i];
+        moved->translucent_flags[i] = RENDER_TRANSLUCENT_DECIDED;
+        if (!*count || (*markers)[*count - 1].bucket != bucket)
+            (*markers)[(*count)++] = (photo_room_marker){bucket, i, 0};
+        ++(*markers)[*count - 1].count;
+    }
+    free(keys);
+    moved->id = PHOTO_ACTOR_LIST + PHOTO_ACTOR_FRAMES;
+    return moved->id;
+}
+
+void render_photo_scene_end(void)
+{
+    photo_scene_active = 0;
+    for (int i = 0; i < PHOTO_LIST_COUNT; ++i) {
+        if (photo_moved_actors[i]) {
+            photo_list_free(photo_moved_actors[i]);
+            free(photo_moved_actors[i]);
+            photo_moved_actors[i] = NULL;
+        }
+    }
+    photo_list_free(&photo_moved_room);
+    photo_list_free(&photo_moved_shadows);
+    free(photo_room_markers);
+    photo_room_markers = NULL;
+    photo_room_marker_count = 0;
+}
+
+int render_photo_scene_begin(uint32_t id, const photo_room_projection* view, const photo_room_selection* selection,
+    const photo_room_marker** markers)
+{
+    *markers = NULL;
+    if (!photo_lists || !id || photo_scene_active)
+        return -1;
+    const draw_list* held = &photo_lists[list_slot(id)];
+    if (held->id != id || !held->room_candidate_count)
+        return -1;
+    int max_groups = held->room_candidate_count, max_polygons = 0;
+    for (int i = 0; i < max_groups; ++i) {
+        const mesh_slot* mesh = lookup(held->room_candidates[i].mesh);
+        if (!mesh || mesh->polygons > INT32_MAX - max_polygons)
+            return -1;
+        max_polygons += mesh->polygons;
+    }
+    if (!max_polygons)
+        return -1;
+    render_instance* instances = malloc((size_t)max_groups * sizeof *instances);
+    unsigned* groups = malloc((size_t)max_groups * sizeof *groups);
+    photo_room_polygon_key* keys = malloc((size_t)max_polygons * sizeof *keys);
+    int result = -1;
+    if (!instances || !groups || !keys)
+        goto done;
+    int n = render_photo_room_instances(id, view, selection, instances, max_groups);
+    int listed = render_photo_room_groups(id, &view->projection.camera, selection, groups, max_groups);
+    int used = render_photo_room_keys(id, view, selection, keys, max_polygons);
+    if (n < 0 || n != listed || used < 0)
+        goto done;
+
+    int translucent = 0;
+    for (int i = 0; i < used; ++i)
+        if (keys[i].translucent)
+            keys[translucent++] = keys[i];
+    qsort(keys, (size_t)translucent, sizeof *keys, photo_compare_room_polygon);
+    draw_list* moved = &photo_moved_room;
+    moved->id = id;
+    moved->serial = held->serial;
+    moved->camera = held->camera;
+    moved->rules = held->rules;
+    render_rules_free_camera(&moved->rules);
+    memcpy(moved->tint, held->tint, sizeof moved->tint);
+    memcpy(moved->uv_effects, held->uv_effects, sizeof moved->uv_effects);
+    moved->uv_effect_count = held->uv_effect_count;
+    for (int i = 0; i < n; ++i)
+        list_add_instance(moved, &instances[i], 0);
+    if (moved->count != n)
+        goto done;
+
+    if (translucent) {
+        moved->translucent = malloc((size_t)translucent * sizeof *moved->translucent);
+        moved->translucent_flags = malloc((size_t)translucent * sizeof *moved->translucent_flags);
+        photo_room_markers = malloc((size_t)translucent * sizeof *photo_room_markers);
+        if (!moved->translucent || !moved->translucent_flags || !photo_room_markers)
+            goto done;
+    }
+    moved->translucent_used = moved->translucent_capacity = translucent;
+    for (int i = 0; i < translucent; ++i) {
+        uint64_t key = keys[i].order;
+        int group = (key >> 16) & 0xffff;
+        int instance = 0;
+        while (instance < n && groups[instance] != (unsigned)group)
+            ++instance;
+        if (instance == n)
+            goto done;
+        moved->translucent[i] = (uint32_t)instance << 16 | (key & 0xffff);
+        moved->translucent_flags[i] = RENDER_TRANSLUCENT_DECIDED | (keys[i].halve ? RENDER_TRANSLUCENT_HALVE : 0);
+        int bucket = (int)(key >> 32);
+        if (!photo_room_marker_count || photo_room_markers[photo_room_marker_count - 1].bucket != bucket)
+            photo_room_markers[photo_room_marker_count++] = (photo_room_marker){bucket, i, 0};
+        ++photo_room_markers[photo_room_marker_count - 1].count;
+    }
+    photo_scene_active = 1;
+    *markers = photo_room_markers;
+    result = photo_room_marker_count;
+
+done:
+    if (result < 0)
+        render_photo_scene_end();
+    free(keys);
+    free(groups);
+    free(instances);
+    return result;
 }

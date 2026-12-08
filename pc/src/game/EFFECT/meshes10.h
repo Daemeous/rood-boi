@@ -219,7 +219,7 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                 setVector(&child.unkC, scratch->unk98.vx * ONE, scratch->unk98.vy * ONE,
                     scratch->unk98.vz * ONE);
             }
-            func_800D2ADC(battle, effect->unk3 - 1, 0, 0, &child);
+            vs_effects_emitParticleEvent(battle, effect->unk3 - 1, 0, 0, &child);
         }
         ++state->age;
         if (state->lifetime) {

@@ -75,7 +75,7 @@ pub fn triggerWeaponAffinityChange(action: ?*v.vs_action_t, equipment: ?*v.vs_ba
     aff[t] +%= 1;
 
     if (notify) {
-        c.func_80096768(arg3, targetAffinity +% 6, 1);
+        c.vs_battle_queueEquipmentStatChangeLabel(arg3, targetAffinity +% 6, 1);
     }
 
     if (targetAffinity == 0) {
@@ -88,7 +88,7 @@ pub fn triggerWeaponAffinityChange(action: ?*v.vs_action_t, equipment: ?*v.vs_ba
                     aff[ii] -%= 1;
                     // 0x80000001 passed as an int argument.
                     if (notify) {
-                        c.func_80096768(arg3, i +% 6, -0x7FFFFFFF);
+                        c.vs_battle_queueEquipmentStatChangeLabel(arg3, i +% 6, -0x7FFFFFFF);
                     }
                 }
             }
@@ -102,7 +102,7 @@ pub fn triggerWeaponAffinityChange(action: ?*v.vs_action_t, equipment: ?*v.vs_ba
         if ((@divTrunc(@as(c_int, aff[ph]) +% 100, 4) +% 20) >= randVal) {
             aff[ph] -%= 1;
             if (notify) {
-                c.func_80096768(arg3, physical +% 6, -0x7FFFFFFF);
+                c.vs_battle_queueEquipmentStatChangeLabel(arg3, physical +% 6, -0x7FFFFFFF);
             }
         }
     }
@@ -113,7 +113,7 @@ pub fn triggerWeaponAffinityChange(action: ?*v.vs_action_t, equipment: ?*v.vs_ba
         if ((@divTrunc(@as(c_int, aff[op]) +% 100, 4) +% 20) >= randVal) {
             aff[op] -%= 1;
             if (notify) {
-                c.func_80096768(arg3, opposingAffinity +% 6, -0x7FFFFFFF);
+                c.vs_battle_queueEquipmentStatChangeLabel(arg3, opposingAffinity +% 6, -0x7FFFFFFF);
             }
         }
     }

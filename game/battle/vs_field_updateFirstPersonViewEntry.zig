@@ -15,7 +15,7 @@ pub fn vs_field_updateFirstPersonViewEntry() callconv(.c) void {
     if (c._stepCameraTransition() != 0) {
         v.g._cameraMode().* = 1;
         v.g._firstPersonViewEnabled().* = 1;
-        v.g.D_800F19C8().* = 1;
+        v.g.vs_field_roomGeometryDrawMode().* = 1;
         c.vs_field_clearGeometryOcclusion();
     }
 }

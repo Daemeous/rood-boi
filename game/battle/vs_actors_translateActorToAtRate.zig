@@ -22,10 +22,10 @@ pub fn vs_actors_translateActorToAtRate(arg0: c_int, arg1: ?*v.SVECTOR, arg2: c_
         return;
     }
 
-    const saved = actor.unk5C2;
-    actor.unk5C2 = psx.conv(u16, arg2);
+    const saved = actor.moveRate;
+    actor.moveRate = psx.conv(u16, arg2);
 
     c.vs_actors_setActorTranslation(arg0, psx.cptr(c.SVECTOR, &sp10), -1);
 
-    actor.unk5C2 = saved;
+    actor.moveRate = saved;
 }

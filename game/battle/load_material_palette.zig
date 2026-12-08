@@ -20,17 +20,17 @@ pub fn loadMaterialPalette(index: c_int, material: c_int) callconv(.c) void {
     const count: c_int = if (double) 64 else 32;
 
     c.vs_main_memcpy(
-        psx.at(&model.unk440, offset),
+        psx.at(&model.workingPalette, offset),
         psx.at(&model.palettes, palette),
         psx.conv(c_uint, count *% 2),
     );
-    c.vs_main_memcpy(&model.unk500, &model.unk440, @as(c_uint, @sizeOf(@TypeOf(model.unk500))));
+    c.vs_main_memcpy(&model.uploadPalette, &model.workingPalette, @as(c_uint, @sizeOf(@TypeOf(model.uploadPalette))));
     // the CLUT slot's row and column: native_model's (the weapon's palette place)
     var slot: c_int = undefined;
     var colorOffset: c_int = undefined;
     c.pc_nm_weapon_palette_clut(model.clutSlotOffset, &slot, &colorOffset);
     c.vs_main_loadClut(
-        &model.unk500,
+        &model.uploadPalette,
         psx.conv(c_uint, slot),
         psx.conv(c_uint, colorOffset),
         psx.conv(c_uint, offset +% count),

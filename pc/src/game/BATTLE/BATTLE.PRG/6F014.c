@@ -57,7 +57,7 @@ void vs_battle_aiIssueActorCommand(vs_battle_aiState*, int);
 struct vs_battle_aiState;
 int vs_battle_aiCanFlyInDirection(struct vs_battle_aiState*, int);
 struct vs_battle_aiState;
-int func_800E0918(struct vs_battle_aiState*, int, int);
+int vs_battle_aiUpdateFlightGroundTransition(struct vs_battle_aiState*, int, int);
 void vs_battle_aiRecoverMovement(vs_battle_aiState*);
 void vs_battle_aiResolveDirectionalMovement(vs_battle_aiState*, int, int);
 int vs_field_groundHeightAtTile(int, int);
@@ -67,7 +67,7 @@ void vs_battle_aiRememberAiActionTarget(vs_battle_aiState*);
 void vs_battle_aiForgetAiActionTarget(vs_battle_aiState* arg0);
 void vs_battle_aiFloodFillAiTerrainHeights(int, int, int);
 void vs_battle_aiReleaseActorAiReservations(vs_battle_aiState*);
-int func_800E7698(vs_battle_aiState*);
+int vs_battle_aiUpdateBossRadialRetreat(vs_battle_aiState*);
 void vs_battle_aiUpdateBossOrbitTracking(vs_battle_aiState*);
 
 /* The default effect package: a P-file chain of 9 blocks (0x10000 to 0xB0000, 20988 bytes) and its end marker, 20992 bytes (read by the block walk, so its

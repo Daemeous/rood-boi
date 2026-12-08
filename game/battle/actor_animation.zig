@@ -38,7 +38,7 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
         psx.setBits(actor, "unk5AC_15", 0);
     }
     var anim = animation;
-    psx.setBits(actor, "unk5B0_3", 0);
+    psx.setBits(actor, "fastAnimation", 0);
 
     if (anim < 100) {
         if (psx.getBits(&actor.unk0, "unkA_5") != 0) {
@@ -61,7 +61,7 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
         }
         if (psx.getBits(&actor.unk0, "weaponDrawn") != 0) {
             anim +%= 100;
-        } else if (psx.getBits(actor, "unk5AC_3") != 0) {
+        } else if (psx.getBits(actor, "isCarrying") != 0) {
             if (anim == 1) {
                 anim = 75;
             } else if (anim == 13) {
@@ -90,7 +90,7 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
             }
             break :setHeading;
         }
-        actor.unk1800 = psx.conv(i16, (@as(c_int, actor.unk0.facing) +% actor.unk0.facingDelta) & 0xFFF);
+        actor.moveFacing = psx.conv(i16, (@as(c_int, actor.unk0.facing) +% actor.unk0.facingDelta) & 0xFFF);
     }
 
     var found: ?*anyopaque = undefined;
@@ -111,10 +111,10 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
     actor.animationId = psx.conv(u8, anim);
     // The table's identity, kept in the actor as the low 32 bits of its address (only compared).
     const token: c_int = @bitCast(@as(c_uint, @truncate(@intFromPtr(found))));
-    if (c.vs_event_eventPlaybackState() == 4 or actor.unk187C != token or @as(c_int, v.g.D_800F49DC().*) != actor.unk6E3) {
-        actor.unk6E3 = v.g.D_800F49DC().*;
+    if (c.vs_event_eventPlaybackState() == 4 or actor.unk187C != token or @as(c_int, v.g.D_800F49DC().*) != actor.animationSet) {
+        actor.animationSet = v.g.D_800F49DC().*;
         actor.unk187C = token;
-        actor.unk5BC = psx.conv(i16, frames[0]);
+        actor.animationLength = psx.conv(i16, frames[0]);
         c.vs_actors_initializeActorAnimationPose(@ptrCast(actor), &actor.pose);
         actor.queuedAnimation = 0;
         c.vs_actors_beginActorShadowBlend(@ptrCast(actor), blendFrames);
@@ -122,11 +122,11 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
             blendFrames *%= 2;
         }
         if (blendFrames >= 2) {
-            actor.unk5CD = psx.conv(u8, blendFrames);
-            actor.unk5CC = 1;
+            actor.blendFrames = psx.conv(u8, blendFrames);
+            actor.blendFrame = 1;
         } else {
-            actor.unk5CD = 0;
-            actor.unk5CC = 0;
+            actor.blendFrames = 0;
+            actor.blendFrame = 0;
         }
     }
     return 0;

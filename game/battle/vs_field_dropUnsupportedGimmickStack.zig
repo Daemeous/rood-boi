@@ -34,7 +34,7 @@ pub fn vs_field_dropUnsupportedGimmickStack(slot: c_int) callconv(.c) void {
                         other.unk5C == target.unk5C and
                         other.unk5D == target.unk5D and
                         other.unk5E == target.unk5E and
-                        other.unk1E <= target.unk1E)
+                        other.positionY <= target.positionY)
                     {
                         objectInfo(other).carrier = psx.conv(u8, partner);
                     }
@@ -45,7 +45,7 @@ pub fn vs_field_dropUnsupportedGimmickStack(slot: c_int) callconv(.c) void {
 
     var i: c_int = 0;
     while (true) {
-        const found_raw = c.func_800A3C00(@ptrCast(psx.at(v.g.vs_field_gimmickInstances(), listSlot).*), psx.conv(c_uint, i));
+        const found_raw = c.vs_field_findActorAboveGimmick(@ptrCast(psx.at(v.g.vs_field_gimmickInstances(), listSlot).*), psx.conv(c_uint, i));
         const found: ?*v.D_800F4538_t = @ptrCast(@alignCast(found_raw));
         const entry = found orelse break;
 
@@ -54,9 +54,9 @@ pub fn vs_field_dropUnsupportedGimmickStack(slot: c_int) callconv(.c) void {
             @as(*align(1) c_int, @ptrCast(&entry.unk0.unk34.vz)).* = 0;
             psx.setBits(&entry.unk0, "unkA_0", 3);
             if (entry.unk0.slot != 0) {
-                entry.unk181A = 1;
-                entry.unk1814 = psx.conv(i16, entry.unk0.currentTileX);
-                entry.unk1818 = psx.conv(i16, entry.unk0.currentTileZ);
+                entry.destinationMode = 1;
+                entry.destinationX = psx.conv(i16, entry.unk0.currentTileX);
+                entry.destinationZ = psx.conv(i16, entry.unk0.currentTileZ);
             }
             entry.unk0.unk11 = 4;
         }

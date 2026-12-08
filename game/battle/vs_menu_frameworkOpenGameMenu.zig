@@ -36,7 +36,7 @@ pub fn vs_menu_frameworkOpenGameMenu(menuState: c_int, arg1: c_int) callconv(.c)
         if (v.g.vs_battle_menuItems().* == null) {
             v.g._loadedSubMenu().* = -1;
 
-            _ = c.func_8007E180(6);
+            _ = c.vs_content_acquireOverlayWorkspace(6);
 
             const menuHeap: *MenuHeap = @ptrCast(@alignCast(c.vs_main_allocHeapR(@intCast(block.total)).?));
             var var_a1: u16 = v.g.vs_main_settings().menuFlags;
@@ -44,7 +44,7 @@ pub fn vs_menu_frameworkOpenGameMenu(menuState: c_int, arg1: c_int) callconv(.c)
             v.g.vs_battle_menuItems().* = &menuHeap.menuItems[0];
             v.g.vs_battle_rowTypeBuf().* = &menuHeap.rowTypeBuf;
 
-            const abilityGroupActionRanges = v.g.D_800EBD68();
+            const abilityGroupActionRanges = v.g.vs_menu_frameworkAbilityGroupActionRanges();
             var i: c_int = 0;
             while (i < 3) : (i +%= 1) {
                 var a0: c_int = abilityGroupActionRanges[@intCast(i * 2)];
@@ -57,7 +57,7 @@ pub fn vs_menu_frameworkOpenGameMenu(menuState: c_int, arg1: c_int) callconv(.c)
                 }
             }
 
-            if (v.g.vs_main_stateFlags().unkB5 != 0) {
+            if (v.g.vs_main_stateFlags().teleportationState != 0) {
                 var_a1 |= 1;
             }
             if (v.g.vs_main_stateFlags().introState >= 3) {

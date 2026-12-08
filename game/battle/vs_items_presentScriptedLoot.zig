@@ -39,7 +39,7 @@ pub fn vs_items_presentScriptedLoot(id0: c_int, count0: c_int, id1: c_int, count
     }
 
     if (v.g._lootListHead().*) |head| {
-        v.g.D_800F1860().* = 1;
+        v.g.vs_battle_lootMenuOpened().* = 1;
         c.vs_menu_frameworkOpenLootListMenu(@ptrCast(head));
         v.g._cameraMode().* = 4;
         c.vs_battle_beginRewardPause();

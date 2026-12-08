@@ -8,6 +8,8 @@ const pad = @import("common").pad;
 const v = @import("views_49268");
 const c = @import("c_49268");
 
+const PhotoRejectedColored = *const fn (c_int, *const anyopaque, *const anyopaque, *const anyopaque, c_uint) callconv(.c) void;
+
 const PhotoPose = *const fn (*const anyopaque, *const anyopaque, *const anyopaque, ?*const anyopaque,
     *const v.SVECTOR, *const v.VECTOR, *const v.VECTOR) callconv(.c) void;
 
@@ -48,8 +50,8 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
             scratch.translation.vz = psx.conv(i16, @divTrunc(@as(c_int, anchors[0].vz) +% anchors[1].vz, 2));
             gte.transformTo(&mac, &view, &scratch.translation);
             const pose: *v.SVECTOR = @ptrCast(&obj.unk6C[5]);
-            scratch.rotation.vx = psx.conv(i16, @as(c_int, pose.vx) +% obj.unk24);
-            scratch.rotation.vy = psx.conv(i16, @as(c_int, pose.vy) +% obj.unk26);
+            scratch.rotation.vx = psx.conv(i16, @as(c_int, pose.vx) +% obj.rotationX);
+            scratch.rotation.vy = psx.conv(i16, @as(c_int, pose.vy) +% obj.rotationY);
             scratch.rotation.vz = psx.conv(i16, @as(c_int, pose.vz) +% psx.conv(i16, obj.unk28));
             stlvnl(&scratch.matrix.t, &mac);
             c.vs_core_mathBuildEulerRotationMatrixQuadrant(psx.cptr(c.SVECTOR, &scratch.rotation), psx.cptr(c.MATRIX, &scratch.matrix));
@@ -60,8 +62,8 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
             c.vs_core_mathPremultiplyRotationMatrix(psx.cptr(c.MATRIX, &holderRotation), psx.cptr(c.MATRIX, &scratch.matrix));
         } else if (attachment < 2) {
             if (obj.unk1A != 0) {
-                scratch.rotation.vx = obj.unk24;
-                scratch.rotation.vy = obj.unk26;
+                scratch.rotation.vx = obj.rotationX;
+                scratch.rotation.vy = obj.rotationY;
                 scratch.rotation.vz = psx.conv(i16, obj.unk28);
                 stlvnl(&scratch.matrix.t, &mac);
                 _ = native_math.vs_core_mathRotationYXZ(@ptrCast(&scratch.rotation), @ptrCast(&scratch.matrix));
@@ -83,8 +85,8 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
             scratch.rotation.vy = pose.vy;
             scratch.rotation.vz = pose.vz;
             stlvnl(&scratch.matrix.t, &mac);
-            scratch.rotation.vx = psx.conv(i16, @as(c_int, scratch.rotation.vx) +% obj.unk24);
-            scratch.rotation.vy = psx.conv(i16, @as(c_int, scratch.rotation.vy) +% obj.unk26);
+            scratch.rotation.vx = psx.conv(i16, @as(c_int, scratch.rotation.vx) +% obj.rotationX);
+            scratch.rotation.vy = psx.conv(i16, @as(c_int, scratch.rotation.vy) +% obj.rotationY);
             scratch.rotation.vz = psx.conv(i16, @as(c_int, scratch.rotation.vz) +% psx.conv(i16, obj.unk28));
             @as(*align(1) c_int, @ptrCast(&scratch.rotation)).* &= 0x0FFF0FFF;
             @as(*align(1) c_int, @ptrCast(&scratch.rotation.vz)).* &= 0xFFF;
@@ -120,24 +122,33 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
         if (psx.weak(PhotoPose, "pc_photo_gimmick_pose")) |capture| {
             capture(placed_matrix, cam, &photo_rotation, photo_post, &scratch.translation, view_scale, &photo_scale);
         }
-        if (c.vs_render_projectModelVertices(
+        const model = psx.get(obj.unk68);
+        const accepted = c.vs_render_projectModelVertices(
             obj,
             psx.cptr(c.MATRIX, placed_matrix),
             (-%v.g.vs_main_nearClip().*) << 2,
-            psx.get(obj.unk68),
-        ) != 0) {
-            scratch.tpage = @intCast(sprite_item.texturePageKey(0, 0, 0x40, 0x100));
-            if (obj.unk64.unk0 != 0 or ((psx.bitsAt(c_uint, &obj._bits_unk8_0, 0).* >> 8) & 0xF) >= 6) {
-                scratch.clut = sprite_item.paletteKey((@as(c_int, obj.unkF) << 4) +% 0x300, 0xFF);
-            } else {
-                scratch.clut = sprite_item.paletteKey((@as(c_int, obj.unkF) << 4) +% 0x300, 0xED);
-            }
+            model,
+        ) != 0;
+        const rejected = psx.weak(PhotoRejectedColored, "pc_photo_actor_rejected_colored");
+        if (accepted or rejected != null) {
+            const tpage: u16 = @intCast(sprite_item.texturePageKey(0, 0, 0x40, 0x100));
+            const palette_x = (@as(c_int, obj.unkF) << 4) +% 0x300;
+            const clut = if (obj.unk64.unk0 != 0 or ((psx.bitsAt(c_uint, &obj._bits_unk8_0, 0).* >> 8) & 0xF) >= 6)
+                sprite_item.paletteKey(palette_x, 0xFF)
+            else
+                sprite_item.paletteKey(palette_x, 0xED);
             const flags: c_uint = psx.bitsAt(c_uint, &obj._bits_unk8_0, 0).*;
             var value = false;
             if ((((flags >> 8) & 0xF) -% 4) < 5) {
                 if ((flags & 0xF00) != 0x600) value = true;
             }
             if (((flags >> 8) & 0xF) >= 12) value = true;
+            if (!accepted) {
+                if (model) |asset| rejected.?(@intFromBool(value), obj, asset, &obj.unk54, @as(c_uint, tpage) | (@as(c_uint, clut) << 16));
+                return;
+            }
+            scratch.tpage = tpage;
+            scratch.clut = clut;
             if (value) {
                 c.vs_render_drawModelGouraudPolygonsWithOverrides(v.g.D_800F2458(), obj, &obj.unk54, psx.get(scratch.model));
                 return;

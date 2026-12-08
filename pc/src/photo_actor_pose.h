@@ -22,4 +22,15 @@ typedef struct photo_bone_pose {
 void pc_photo_actor_pose(const void* matrices, const void* parent, const photo_bone_pose* bones, int count);
 void pc_photo_actor_view(int eye[3], int angles[3]);
 
+/* The same material family used for a visible submission. Keep the
+ * rejected draw's mesh and pose without issuing a marker. */
+enum {
+    PHOTO_ACTOR_FLAT,
+    PHOTO_ACTOR_COLORED,
+    PHOTO_ACTOR_FLAT_OVERRIDES,
+    PHOTO_ACTOR_COLORED_OVERRIDES,
+};
+void pc_photo_actor_rejected(int kind, const void* object, const void* model, const void* color,
+    unsigned texture);
+
 #endif

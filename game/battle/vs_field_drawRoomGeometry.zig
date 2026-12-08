@@ -16,13 +16,13 @@ pub fn vs_field_drawRoomGeometry(arg0: ?*anyopaque) callconv(.c) void {
     common.gte.setFrame(camera); // the room's group matrices and packets read the frame's view
     c.vs_render_updateRoomGroupTransforms(arg0);
 
-    v.g.D_800F1CC0().* = v.g.vs_scratch().unk0;
+    v.g.vs_field_roomPrimitiveRangeStart().* = v.g.vs_scratch().unk0;
 
-    c.vs_render_drawRoomGeometry(arg0, v.g.D_800F19C8().*);
+    c.vs_render_drawRoomGeometry(arg0, v.g.vs_field_roomGeometryDrawMode().*);
 
-    v.g.D_800F1BB8().* = v.g.vs_scratch().unk0;
+    v.g.vs_field_roomPrimitiveRangeEnd().* = v.g.vs_scratch().unk0;
 
     if (v.g.D_800F1BB0().unk6 != 0) {
-        c.vs_render_tintRoomGeometryPrimitives(v.g.D_800F1CC0().*, v.g.D_800F1BB8().*, psx.cptr(c.vs_field_RoomTint, v.g.D_800F1BB0()), 0);
+        c.vs_render_tintRoomGeometryPrimitives(v.g.vs_field_roomPrimitiveRangeStart().*, v.g.vs_field_roomPrimitiveRangeEnd().*, psx.cptr(c.vs_field_RoomTint, v.g.D_800F1BB0()), 0);
     }
 }

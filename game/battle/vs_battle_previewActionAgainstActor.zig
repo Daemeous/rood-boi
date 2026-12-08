@@ -28,27 +28,27 @@ pub fn vs_battle_previewActionAgainstActor(action: c_int, user: c_int, target: c
     const spec = psx.at(v.g.actions(), action);
     switch (psx.getBits(spec, "unk2_4")) {
         11, 12 => {
-            area.unk0 = psx.getBits(spec, "shape");
-            area.unk1 = 1;
-            area.unk4.values[0] = spec.rangeX;
-            area.unk4.values[1] = spec.rangeY;
-            area.unk4.values[2] = spec.rangeZ;
+            area.kind = psx.getBits(spec, "shape");
+            area.rangeKind = 1;
+            area.scale.values[0] = spec.rangeX;
+            area.scale.values[1] = spec.rangeY;
+            area.scale.values[2] = spec.rangeZ;
             const dx = @as(c_int, to.?.vx) - from.?.vx;
             const dz = @as(c_int, to.?.vz) - from.?.vz;
-            area.unk2 = psx.conv(i16, fixed_angle.atan2Angle(dx, dz));
+            area.angle = psx.conv(i16, fixed_angle.atan2Angle(dx, dz));
             const dy = @as(c_int, to.?.vy) - from.?.vy;
             const distance = c.vs_gte_rsqrt(dx *% dx +% dz *% dz);
-            area.unk4.values[3] = psx.conv(u8, @divTrunc(fixed_angle.atan2Angle(dy, distance), 16) +% 0x40);
+            area.scale.values[3] = psx.conv(u8, @divTrunc(fixed_angle.atan2Angle(dy, distance), 16) +% 0x40);
             area.unk8 = from.?.*;
         },
         2, 4, 6, 8 => {
-            area.unk0 = spec.aoe_24 & 7;
-            area.unk1 = 1;
-            area.unk4.values[0] = spec.aoe_0;
-            area.unk4.values[1] = spec.aoe_8;
-            area.unk4.values[2] = spec.aoe_16;
-            area.unk2 = 0;
-            area.unk4.values[3] = spec.aoe_24 & 0xF8;
+            area.kind = spec.aoe_24 & 7;
+            area.rangeKind = 1;
+            area.scale.values[0] = spec.aoe_0;
+            area.scale.values[1] = spec.aoe_8;
+            area.scale.values[2] = spec.aoe_16;
+            area.angle = 0;
+            area.scale.values[3] = spec.aoe_24 & 0xF8;
             area.unk8 = to.?.*;
         },
         else => {},

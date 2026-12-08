@@ -13,7 +13,7 @@ pub fn vs_actors_actorTravelAnimation(arg0: c_int, arg1: [*c]c_int) callconv(.c)
         return -1;
     }
 
-    arg1[0] = @as(c_int, temp_a0.?.unk6E5);
+    arg1[0] = @as(c_int, temp_a0.?.travelAnimation);
 
     return 0;
 }

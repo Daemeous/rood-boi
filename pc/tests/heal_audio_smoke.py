@@ -76,7 +76,7 @@ def repeat_peak(x):
 
 
 def heal_mode(game):
-    return game.data("D_800F196C", 1)[0], game.value("vs_battle_menuState.currentMenu")
+    return game.data("vs_battle_execMode", 1)[0], game.value("vs_battle_menuState.currentMenu")
 
 
 def wait_for(game, pred, limit, what, step=2):

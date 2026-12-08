@@ -4,20 +4,17 @@ const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
 const RowEdge = *const fn (c_int, ?*const anyopaque) callconv(.c) c_int;
-const EdgeCall = *const fn (c_int, *const fn (?*anyopaque) callconv(.c) void, ?*anyopaque) callconv(.c) void;
-fn drawRow(arg: ?*anyopaque) callconv(.c) void {
-    c.vs_battle_renderMenuItem(@ptrCast(@alignCast(arg.?)));
-}
+const ItemCount = *const fn () callconv(.c) c_int;
+const ViewEdge = *const fn (c_int, c_int) callconv(.c) void;
 
 /// A row of the command menu the battle framework draws (while the main menu's overlay loads, and in the battle) holds the edge it holds in 4:3
 /// (menu_edges, pc/src/menu_edges.h: the same call the main menu's rows make, so the rows do not jump when that overlay takes over).
 fn renderRow(row: [*c]v.vs_battle_menuItem_t, id: c_int) void {
     const edge: c_int = if (psx.weak(RowEdge, "pc_menu_row_edge")) |edge_of| edge_of(id, row) else 0;
-    if (edge != 0) if (psx.weak(EdgeCall, "pc_menu_edge_call")) |call| {
-        call(edge, &drawRow, row);
-        return;
-    };
-    drawRow(row);
+    const count = psx.weak(ItemCount, "pc_frame_count");
+    const first = if (edge != 0 and count != null) count.?() else -1;
+    c.vs_battle_renderMenuItem(@ptrCast(row));
+    if (first >= 0) if (psx.weak(ViewEdge, "pc_frame_view_menu_edge")) |place| place(first, edge);
 }
 
 /// orig: vs_menu_frameworkUpdateMenuOverlay (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)

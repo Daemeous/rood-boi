@@ -793,23 +793,6 @@ static void brightness_draw(int view_x, int view_y, int view_w, int view_h)
 
 #include "post_vk.inc" /* the post stack: grade pass, Gaussian and convolution bloom, meter */
 
-/* The game image's rectangle in the window (as gl_present.c's update_view). */
-static void update_view(int mode, int narrowing, int* out_w, int* out_h)
-{
-    const int* inset = pc_ph()->gl_inset;
-    int area[4];
-    pc_view_area(window_w, window_h, inset, area);
-    /* The editor panel always keeps the image's aspect. */
-    const int in_panel = (inset[0] | inset[1] | inset[2] | inset[3]) != 0;
-    if (mode == 0 || mode == 2 || in_panel)
-        pc_view_fit(area, narrowing, mode == 2, pc_gl_view);
-    else
-        memcpy(pc_gl_view, area, sizeof area);
-    pc_present_view_n = narrowing;
-    *out_w = pc_gl_view[2];
-    *out_h = pc_gl_view[3];
-}
-
 static pc_light_gpu present_lights[PC_LIGHTS_MAX];
 static int present_light_count;
 static void fill_present_ubo(present_ubo* u, int x, int y, int w, int h, int view_w, int view_h, int gi,
@@ -1100,16 +1083,18 @@ void pc_vk_present(int x, int y, int w, int h)
     /* (lighting quality's sync ran in the header's fill, on the game thread) */
     sync_swapchain(); /* a resize or window mode switch: the frame boundary */
     pc_cost_mark("sync_swapchain");
-    const int movie_fit = pc_ph()->display_movie && !pc_ph()->movie_scale;
-    const int view_mode = movie_fit && pc_ph()->gl_aspect == 1 ? 0 : pc_ph()->gl_aspect;
-    const int view_n = movie_fit ? 0 : pc_ph()->view_n;
+    const pc_present_header* header = pc_ph();
+    int area[4];
+    pc_view_area(window_w, window_h, header->gl_inset, area);
+    float crop[2];
     if (!ensure_window_image()) {
         vk_frame_submit(VK_NULL_HANDLE, 0, VK_NULL_HANDLE);
         return;
     }
     if (pc_hw_active && w > 0 && h > 0) { /* supersampling: the internal resolution the view needs */
-        int view_w, view_h;
-        update_view(view_mode, view_n, &view_w, &view_h);
+        pc_present_view_n = pc_view_place_picture(area, header->gl_inset, header->gl_aspect, header->view_n,
+            header->picture, pc_gl_view, crop);
+        const int view_w = pc_gl_view[2], view_h = pc_gl_view[3];
         pc_hw_supersample((pc_view_sampling){ view_w, view_h, w, h, pc_ph()->view_square, pc_ph()->aa_ssaa });
     }
     pc_cost_mark("window_image");
@@ -1122,7 +1107,7 @@ void pc_vk_present(int x, int y, int w, int h)
     if (pc_hw_active) /* the screen fade at this image's own moment (interp_ui_fades): the header's was filled once per game frame */
         apply_present_fade(&post_frame);
     /* The intro movie's picture is its own texture: the scaled target does not hold it, so present the native path. */
-    if (pc_ph()->display_movie)
+    if (header->picture != PC_VIEW_GAME)
         target = 0;
     /* An interpolated frame may come from another area of the target (the
      * off-screen buffer the game shows next). */
@@ -1135,8 +1120,9 @@ void pc_vk_present(int x, int y, int w, int h)
     vkCmdClearColorImage(cmd, window_image.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &range);
     vk_barrier();
     if (w > 0 && h > 0 && !(&pc_display_masked && pc_display_masked)) { /* SetDispMask(0): black */
-        int view_w, view_h;
-        update_view(view_mode, view_n, &view_w, &view_h);
+        pc_present_view_n = pc_view_place_picture(area, header->gl_inset, header->gl_aspect, header->view_n,
+            header->picture, pc_gl_view, crop);
+        const int view_w = pc_gl_view[2], view_h = pc_gl_view[3];
         pc_gl_display[0] = x, pc_gl_display[1] = y, pc_gl_display[2] = w, pc_gl_display[3] = h;
         int view_x = pc_gl_view[0], view_y = pc_gl_view[1];
         brightness_stage = brightness_on(view_w, view_h); /* settings brightness: one more stage (above) */
@@ -1384,7 +1370,7 @@ void pc_vk_present(int x, int y, int w, int h)
             pc_hw_text_overlay(view_x, view_y, view_w, view_h, brightness_stage);
             pc_cost_mark("text_overlay");
         } else {
-            const unsigned char* movie_picture = pc_ph()->display_movie ? pc_movie_picture() : NULL;
+            const unsigned char* movie_picture = header->picture != PC_VIEW_GAME ? pc_movie_picture() : NULL;
             vk_slice staging = movie_picture ? vk_arena(320 * 224 * 4, 16) : vk_arena(1024 * 512 * 2, 16);
             if (staging.data) {
                 vk_end_rendering();
@@ -1422,9 +1408,7 @@ void pc_vk_present(int x, int y, int w, int h)
                     int rect[4], rgb24;
                     float crop[2];
                     int pad;
-                } push = { { x, y, w, h }, movie_picture != NULL, { 1.0f, 1.0f }, 0 };
-                if (movie_picture && !movie_fit)
-                    pc_view_cover_uv(view_w, view_h, 0, push.crop);
+                } push = { { x, y, w, h }, movie_picture != NULL, { crop[0], crop[1] }, 0 };
                 vkCmdPushConstants(cmd, vram_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                     sizeof push, &push);
                 vkCmdDraw(cmd, 3, 1, 0, 0);

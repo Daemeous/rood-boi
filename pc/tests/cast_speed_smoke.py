@@ -6,7 +6,7 @@ qol_skip_charging_hold_mine and _hold_enemy both at 0.75 an action occasionally 
 
 The casters' room of skip_charging_smoke.py (two enemies that cast at Ashley), who: all, each hold
 setting (seconds, both settings at once) in its own game, Information on and off: the battle runs
-CASTERS_RUN unpaced vsyncs in steps. Fails when BATTLE's action state (D_800F196C 2) lasts longer than a
+CASTERS_RUN unpaced vsyncs in steps. Fails when BATTLE's action state (vs_battle_execMode 2) lasts longer than a
 wind-up and its action can (STUCK vsyncs), when no vsync passes in a step, or when fewer than MIN_ACTIONS
 wind-ups ran (the room did not cast), and on a crash. Ashley's own action too: a Solid Shock cast at each hold
 in the first room of skip_charging_smoke.py, which must end (the action state back to the field within the

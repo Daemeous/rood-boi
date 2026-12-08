@@ -1,16 +1,8 @@
 //! The event camera's straight dolly step against the room's height (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c).
 const native_math = @import("c_boot_sdk");
 const psx = @import("common").psx;
-const pad = @import("common").pad;
 const v = @import("views_4A0A8");
 const c = @import("c_4A0A8");
-
-/// The scratchpad block the step works in (cameraMotionScratch at 0x1F800088).
-const scratch: *v.cameraMotionScratch = pad.ptr(v.cameraMotionScratch, 0x88);
-const delta: *v.VECTOR = pad.ptr(v.VECTOR, 0x98); // scratch.delta
-const candidate: *v.VECTOR = pad.ptr(v.VECTOR, 0xA8); // scratch.candidate
-const direction: *v.VECTOR = pad.ptr(v.VECTOR, 0xB8); // scratch.direction
-const matrix: *v.MATRIX = pad.ptr(v.MATRIX, 0xF8); // scratch.matrix
 
 fn cv(p: *v.VECTOR) [*c]c.VECTOR {
     return psx.cptr(c.VECTOR, p);
@@ -52,9 +44,14 @@ fn toNormalIntegerVector(src: *v.VECTOR, dst: *v.VECTOR) void {
 
 /// orig: func_800BCFB4 (pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c)
 /// Moves `cam` toward its position in steps of `value` (2..10 of them, the last when fewer), stopping
-/// below the first point whose ground (func_800BD2B8) is higher than it; done (time = duration) when
+/// below the first point whose ground (vs_event_eventCameraGroundClearance) is higher than it; done (time = duration) when
 /// the move is short or ends where the last one did (unk27C).
 pub fn func_800BCFB4(arg: ?*v.vs_event_CameraTrack) callconv(.c) void {
+    var scratch: v.cameraMotionScratch = undefined;
+    const delta = &scratch.delta;
+    const candidate = &scratch.candidate;
+    const direction = &scratch.direction;
+    const matrix = &scratch.matrix;
     const cam = arg.?;
     _ = c._vectorSubtract(cv(delta), cv(&cam.target), cv(&cam.position));
     c._vecToRotMatrix(cv(delta), cm(matrix));
@@ -62,7 +59,7 @@ pub fn func_800BCFB4(arg: ?*v.vs_event_CameraTrack) callconv(.c) void {
     scratch.matrix.t[1] = cam.position.vy >> 12;
     scratch.matrix.t[2] = cam.position.vz >> 12;
     scratch.delta.vx = cam.position.vx -% cam.computed.vx;
-    scratch.delta.vy = c.func_800BD2B8(cm(matrix)) -% cam.computed.vy;
+    scratch.delta.vy = c.vs_event_eventCameraGroundClearance(cm(matrix)) -% cam.computed.vy;
     scratch.delta.vz = cam.position.vz -% cam.computed.vz;
     scratch.distance = vectorMagnitude(delta);
     scratch.steps = @divTrunc(scratch.distance, cam.value);
@@ -82,7 +79,7 @@ pub fn func_800BCFB4(arg: ?*v.vs_event_CameraTrack) callconv(.c) void {
         scratch.matrix.t[0] = scratch.candidate.vx >> 12;
         scratch.matrix.t[1] = scratch.candidate.vy >> 12;
         scratch.matrix.t[2] = scratch.candidate.vz >> 12;
-        const height = c.func_800BD2B8(cm(matrix));
+        const height = c.vs_event_eventCameraGroundClearance(cm(matrix));
         if (height < scratch.candidate.vy) {
             scratch.delta.vx = scratch.candidate.vx -% cam.computed.vx;
             scratch.delta.vy = height -% cam.computed.vy;

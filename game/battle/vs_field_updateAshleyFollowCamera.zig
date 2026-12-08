@@ -7,7 +7,7 @@ const c = @import("c_146C");
 /// orig: vs_field_updateAshleyFollowCamera (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Moves the battle camera's look-at point to the position vs_actors_actorPlacement returns, then updates its angles.
 pub fn vs_field_updateAshleyFollowCamera() callconv(.c) c_int {
-    if (v.g.D_800F1968().* == 0) {
+    if (v.g.vs_field_isInteractionPaused().* == 0) {
         c.vs_actors_updateRoomActorMovement();
     }
 

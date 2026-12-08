@@ -90,8 +90,8 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
     var hit: c_int = 0;
     const user: *v._hitEntity_t = &res.primaryTarget;
     v.g._lastValue().* = 0;
-    v.g.D_800F1A04().* = 0;
-    v.g.D_800F1A00().* = 0;
+    v.g.vs_battle_actionTargetHitResult().* = 0;
+    v.g.vs_battle_hitPrerequisiteResult().* = 0;
     while (hit < 2) : (hit += 1) {
         sw: switch (psx.getBits(&spec.hitParams[@intCast(hit)], "prerequisiteFunction")) {
             6, 7, 8 => {
@@ -101,9 +101,9 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
                 if (res.primaryTarget.unk40 != 0) break :sw;
                 const entry: *v._hitEntity_t = &res.primaryTarget;
                 const stats = psx.get(v.g.vs_battle_actors()[res.primaryTarget.target.targetActor].?.stats);
-                v.g.D_800F1A00().* = 1;
-                v.g.D_800F1A04().* = psx.conv(u32, c._doesAttackHit(@ptrCast(spec), @ptrCast(entry), @ptrCast(entry), hit, arg3));
-                if (v.g.D_800F1A04().* != 0 or arg3 == 0) {
+                v.g.vs_battle_hitPrerequisiteResult().* = 1;
+                v.g.vs_battle_actionTargetHitResult().* = psx.conv(u32, c._doesAttackHit(@ptrCast(spec), @ptrCast(entry), @ptrCast(entry), hit, arg3));
+                if (v.g.vs_battle_actionTargetHitResult().* != 0 or arg3 == 0) {
                     c.vs_battle_applyActionHitEffect(@ptrCast(spec), @ptrCast(entry), @ptrCast(entry), arg3, hit);
                     if (arg3 != 0 and psx.getBits(stats.?, "unk956_0") != 0) {
                         c.vs_battle_initializeActionHit(@ptrCast(entry));
@@ -152,10 +152,10 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
                     if (redirected != 0) continue;
                     if (entry.unk40 != 0) continue;
                     const stats = psx.get(v.g.vs_battle_actors()[entry.target.targetActor].?.stats);
-                    v.g.D_800F1A00().* = psx.conv(u32, c._canPerformAttack(@ptrCast(spec), @ptrCast(entry), hit));
-                    if (v.g.D_800F1A00().* != 0) {
-                        v.g.D_800F1A04().* = psx.conv(u32, c._doesAttackHit(@ptrCast(spec), @ptrCast(user), @ptrCast(entry), hit, arg3));
-                        if (v.g.D_800F1A04().* != 0 or arg3 == 0) {
+                    v.g.vs_battle_hitPrerequisiteResult().* = psx.conv(u32, c._canPerformAttack(@ptrCast(spec), @ptrCast(entry), hit));
+                    if (v.g.vs_battle_hitPrerequisiteResult().* != 0) {
+                        v.g.vs_battle_actionTargetHitResult().* = psx.conv(u32, c._doesAttackHit(@ptrCast(spec), @ptrCast(user), @ptrCast(entry), hit, arg3));
+                        if (v.g.vs_battle_actionTargetHitResult().* != 0 or arg3 == 0) {
                             c.vs_battle_applyActionHitEffect(@ptrCast(spec), @ptrCast(user), @ptrCast(entry), arg3, hit);
                             target = entry.target.targetActor;
                             if (v.g.vs_battle_actors()[@intCast(target)].?.unk27 == 0x80 and target != 0 and psx.getBits(stats.?, "unk956_0") != 0) {

@@ -16,10 +16,10 @@ pub fn vs_field_actorSupportHeight(arg0: c_int, arg1: c_int) callconv(.c) c_int 
     var i: c_int = 0;
     while (i < 16) : (i +%= 1) {
         if (actors[@intCast(i)]) |actor| {
-            if (@as(c_int, actor.unk1C) == arg0 and @as(c_int, actor.unk20) == arg1 and
-                @as(c_int, actor.unk1E) -% 0x80 < h)
+            if (@as(c_int, actor.positionX) == arg0 and @as(c_int, actor.positionZ) == arg1 and
+                @as(c_int, actor.positionY) -% 0x80 < h)
             {
-                h = @as(c_int, actor.unk1E) -% 0x80;
+                h = @as(c_int, actor.positionY) -% 0x80;
             }
         }
     }

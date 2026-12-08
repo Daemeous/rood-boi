@@ -19,7 +19,7 @@ pub fn vs_field_gimmickSupportHeightBelow(arg0: c_int, arg1: c_int, arg2: c_int)
         if (@as(c_int, temp_v1.unk5C) != arg0) continue;
         if (@as(c_int, temp_v1.unk5E) != arg1) continue;
 
-        const temp_v1_2: c_int = @as(c_int, temp_v1.unk1E);
+        const temp_v1_2: c_int = @as(c_int, temp_v1.positionY);
 
         if (arg2 < temp_v1_2 and temp_v1_2 < var_a3) {
             var_a3 = temp_v1_2;

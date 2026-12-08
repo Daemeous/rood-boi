@@ -42,17 +42,17 @@ fn objectOffset() *v.SVECTOR {
 
 /// unk17E4's colour (unk1, unk2) stepped towards unk17E8's over unk3 frames.
 fn fadeColour(a: *Actor) void {
-    const fade = &a.unk17E4;
+    const fade = &a.actorSoundOverride;
     if (fade.unk0 == 1 and fade.unk3 != 0) {
         var step: c_int = @divTrunc(v.g.vs_gametime_tickspeed().*, 2);
         if (@as(c_int, fade.unk3) < step) step = fade.unk3;
-        var delta: c_int = @as(c_int, a.unk17E8.unk2) -% @as(c_int, fade.unk2);
+        var delta: c_int = @as(c_int, a.actorSoundOverrideTarget.unk2) -% @as(c_int, fade.unk2);
         if (delta != 0) {
             delta *%= step;
             delta = @divTrunc(delta, @as(c_int, fade.unk3));
             fade.unk2 = psx.conv(u8, @as(c_int, fade.unk2) +% delta);
         }
-        delta = @as(c_int, a.unk17E8.unk1) -% @as(c_int, fade.unk1);
+        delta = @as(c_int, a.actorSoundOverrideTarget.unk1) -% @as(c_int, fade.unk1);
         if (delta != 0) {
             delta *%= step;
             delta = @divTrunc(delta, @as(c_int, fade.unk3));
@@ -168,7 +168,7 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
                         shift(actor, -1);
                     }
                 }
-                if (actor.collisionRadius >= 0x80 and actor.unk5CC != 0) {
+                if (actor.collisionRadius >= 0x80 and actor.blendFrame != 0) {
                     common.object.flags8(actor).* = common.object.flags8(actor).* | 0x8000_0000;
                 }
             }
@@ -208,10 +208,10 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
                     c.vs_field_updateGimmickMotion(@ptrCast(object), (tick +% @as(c_int, @bitCast(@as(c_uint, @bitCast(tick)) >> 31))) >> 1);
                 }
                 const offset = objectOffset();
-                offset.vz = object.unk20;
+                offset.vz = object.positionZ;
                 const model: *align(1) const GimmickModel = @ptrCast(psx.get(object.unk68).?);
-                offset.vx = object.unk1C;
-                offset.vy = object.unk1E;
+                offset.vx = object.positionX;
+                offset.vy = object.positionY;
                 offset.vy = psx.conv(i16, @as(c_int, @as(u16, @bitCast(offset.vy))) +% @divTrunc(model.modelHeight, 2));
                 if (object.unk64.unk0 != 0) c.vs_actors_updatePalettePulse(null, @ptrCast(object), 0);
                 if (psx.getBits(object, "unk9_0") != 0) c.vs_actors_updateActorAppearanceTransition(@ptrCast(object));

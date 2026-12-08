@@ -30,7 +30,7 @@
  * draws it with a view matrix, vs_menu_frameworkReleaseActorPreview frees it) and freezes the world
  * meanwhile (vs_field_setFieldRenderingEnabled(0): vs_battle_exec then skips the sky, the actors'
  * animation and drawing, the load queue and its projection origin (160, 112);
- * D_800EB9AE = 1 keeps the field HUD's status line off). The Ashley tab does
+ * vs_battle_hudStatusIconsHidden = 1 keeps the field HUD's status line off). The Ashley tab does
  * the same while it shows:
  *   build   the tab shows, MAINMENU is resident (its code), the load queue is
  *           empty (vs_menu_frameworkCloneActorPreview spins on vs_battle_processObjectDataQueue
@@ -131,7 +131,7 @@ static struct {
     MATRIX view, view_copy;
     vs_camera_t camera;
     int projection;
-    char frozen, status_line; /* vs_field_isFieldRenderingEnabled and D_800EB9AE before the build */
+    char frozen, status_line; /* vs_field_isFieldRenderingEnabled and vs_battle_hudStatusIconsHidden before the build */
     SVECTOR spot;      /* where the clone stands: Ashley's place in the room (place_clone) */
     int blocked;       /* PC_UI_MODEL_*: why there is no model */
     u_int need, largest; /* heap units (16 bytes): the clone's, the largest free block */
@@ -561,7 +561,7 @@ void pc_ui_ashley_model_close(void)
         pc_hw_detail_view(0);
     restore_world_view();
     vs_field_setFieldRenderingEnabled(model.frozen);
-    D_800EB9AE = model.status_line;
+    vs_battle_hudStatusIconsHidden = model.status_line;
     model.state = 0;
     publish();
 }
@@ -683,9 +683,9 @@ void pc_ui_ashley_model_tick(int resident, int held)
         model.blocked = PC_UI_MODEL_OK;
         backup_world_view();
         model.frozen = vs_field_isFieldRenderingEnabled != 0;
-        model.status_line = D_800EB9AE;
+        model.status_line = vs_battle_hudStatusIconsHidden;
         vs_field_setFieldRenderingEnabled(0);
-        D_800EB9AE = 1;
+        vs_battle_hudStatusIconsHidden = 1;
         vs_menu_frameworkLoadActorPreview(0);
         place_clone();
         no_rim_copy();

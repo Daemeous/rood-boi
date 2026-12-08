@@ -6,7 +6,7 @@ extern void vs_main_freeHeapR(void*);
 extern void vs_core_memoryClearAlignedWords(void*, unsigned);
 extern void vs_battle_aiBuildAiSpecialTerrainHeights(void);
 extern void vs_battle_aiUpdateRouteGateAvailability(void);
-extern void* func_8008B6FC(void); /* 146C.c: the room's section 6 */
+extern void* vs_field_roomAuxiliaryData(void); /* 146C.c: the room's section 6 */
 extern unsigned _getCollisionMapDimensions(int);
 extern short func_8008E4AC(void);
 extern unsigned* vs_field_collisionCellAt(unsigned, unsigned, int);

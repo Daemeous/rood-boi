@@ -284,7 +284,7 @@ int vs_menu5_exec(u_char* state)
 
     static int armfileLoadDelay;
     static int armFileLoaded;
-    static int D_80108D38;
+    static int vs_menu_mapMenuResult;
     static u_long* menuBgBackup;
     static int _ __attribute__((unused));
     static RECT menuBgBackRects[2];
@@ -355,9 +355,9 @@ int vs_menu5_exec(u_char* state)
         break;
 
     case 7:
-        D_80108D38 = _menuManager();
+        vs_menu_mapMenuResult = _menuManager();
 
-        if (D_80108D38 != 0) {
+        if (vs_menu_mapMenuResult != 0) {
             vs_mainMenu_setBackgroundRenderPriority(-4, 128);
             vs_battle_setHudHidden(0);
 
@@ -403,11 +403,11 @@ int vs_menu5_exec(u_char* state)
     case 10:
 #ifdef ROOD_PC
         if (_pcFramed) {
-            pc_ui_map_frame_finish(D_80108D38);
+            pc_ui_map_frame_finish(vs_menu_mapMenuResult);
         }
         _pcFramed = 0;
 #endif
-        if (D_80108D38 == 2) {
+        if (vs_menu_mapMenuResult == 2) {
             vs_battle_menuState.currentMenu = 6;
         }
 
@@ -1030,7 +1030,9 @@ static void _renderScreen(void)
      * and leaves text box 0 where it was created (under its footer). */
     if (!_pcFramedNow()) {
         pc_ui_map_note_controls();
-        PC_ANCHOR_PACKETS(PC_ANCHOR_LEFT_EDGE, _drawUIControls());
+        int first = pc_frame_count();
+        _drawUIControls();
+        pc_frame_view_layer(first, PC_LAYER_MENU_LEFT);
     }
 #else
     _drawUIControls();
@@ -1247,10 +1249,7 @@ static void _renderMap(vs_battle_scene* scene)
 /* The rooms again from a camera of the caller's (the classic look's claim: hud_bridge.c PC_HUD_CMD_MAP_ROOMS, at the game frame's own camera and at
  * the phases between two game frames' for the display's images): the yaw, pitch and distance, the screen pan, and `shift`, the world shift the
  * room vertices are put at past where they are now (the centring's steps in between). What the game's draw keeps is put back after: the labels
- * it collects, the camera's view, the geometry offset and the scratchpad rows it projects into. */
-typedef struct {
-    char bytes[0x300];
-} _pcPadRows;
+ * it collects, the camera's view and the geometry offset. */
 void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const int shift[3])
 {
     vs_battle_scene* scene = vs_battle_sceneBuffer;
@@ -1259,8 +1258,6 @@ void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const 
     SVECTOR pos;
     vs_battle_geomOffset prevOffset;
     vs_battle_geomOffset offset;
-    _pcPadRows* pad = VS_PAD_AT(_pcPadRows, 0x100);
-    _pcPadRows keptPad = *pad;
     int keptCount = _mapLabelCount;
     typeof(_mapLabels) keptLabels;
     int i;
@@ -1295,7 +1292,6 @@ void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const 
     for (i = 0; i < 8; ++i) {
         _mapLabels[i] = keptLabels[i];
     }
-    *pad = keptPad;
 }
 #endif
 
@@ -1318,8 +1314,12 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
     int j;
     int const* new_var;
 
-    short (*var_s1)[4] = (short(*)[4])VS_PAD_AT(char, 0x100);
+    struct {
+        short x, y, depth, fog;
+    } projected_vertices[256]; /* Room faces index vertices with bytes. */
     int elementCount = *(int*)roomData;
+    if (elementCount > (int)(sizeof projected_vertices / sizeof projected_vertices[0]))
+        return 0;
     vs_gte_view view = _cameraView;
 #ifdef ROOD_PC
     int pc_vertex_count = elementCount;
@@ -1330,10 +1330,11 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
     for (i = 0; i < elementCount; ++i) {
         vs_gte_result projected = vs_gte_project(&view, (SVECTOR*)roomData);
         u_int v0 = projected.otz;
-        *(int*)var_s1[i] = projected.sxy;
-        var_s1[i][2] = v0;
+        projected_vertices[i].x = (short)projected.sxy;
+        projected_vertices[i].y = (short)((unsigned)projected.sxy >> 16);
+        projected_vertices[i].depth = v0;
         v0 -= 0x40;
-        var_s1[i][3] = projected.ir0;
+        projected_vertices[i].fog = projected.ir0;
 
         if (v0 >= 0x7BF) {
             return 0;
@@ -1361,28 +1362,28 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
         unsigned c1;
         unsigned c2;
 
-        sp38 = var_s1[var_s3[0]][2];
+        sp38 = projected_vertices[var_s3[0]].depth;
 
-        if (sp38 < var_s1[var_s3[1]][2]) {
-            sp38 = var_s1[var_s3[1]][2];
+        if (sp38 < projected_vertices[var_s3[1]].depth) {
+            sp38 = projected_vertices[var_s3[1]].depth;
         }
 
-        if (sp38 < var_s1[var_s3[2]][2]) {
-            sp38 = var_s1[var_s3[2]][2];
+        if (sp38 < projected_vertices[var_s3[2]].depth) {
+            sp38 = projected_vertices[var_s3[2]].depth;
         }
 
-        _dpqColor(&colorIn, var_s1[var_s3[0]][3], &colorOut0);
+        _dpqColor(&colorIn, projected_vertices[var_s3[0]].fog, &colorOut0);
         c0 = vs_getRGB888(colorOut0.r, colorOut0.g, colorOut0.b);
 
-        _dpqColor(&colorIn, var_s1[var_s3[1]][3], &colorOut0);
+        _dpqColor(&colorIn, projected_vertices[var_s3[1]].fog, &colorOut0);
         c1 = vs_getRGB888(colorOut0.r, colorOut0.g, colorOut0.b);
 
-        _dpqColor(&colorIn, var_s1[var_s3[2]][3], &colorOut0);
+        _dpqColor(&colorIn, projected_vertices[var_s3[2]].fog, &colorOut0);
         c2 = vs_getRGB888(colorOut0.r, colorOut0.g, colorOut0.b);
 
-        vs_menu_g3(sp38, 0, 0, c0, vs_getXY(var_s1[var_s3[0]][0], var_s1[var_s3[0]][1]), c1,
-            vs_getXY(var_s1[var_s3[1]][0], var_s1[var_s3[1]][1]), c2,
-            vs_getXY(var_s1[var_s3[2]][0], var_s1[var_s3[2]][1]));
+        vs_menu_g3(sp38, 0, 0, c0, vs_getXY(projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y), c1,
+            vs_getXY(projected_vertices[var_s3[1]].x, projected_vertices[var_s3[1]].y), c2,
+            vs_getXY(projected_vertices[var_s3[2]].x, projected_vertices[var_s3[2]].y));
 
         var_s3 += 4;
     }
@@ -1396,37 +1397,37 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
         unsigned c2;
         unsigned c3;
 
-        sp38 = var_s1[var_s3[0]][2];
+        sp38 = projected_vertices[var_s3[0]].depth;
 
-        if (sp38 < var_s1[var_s3[1]][2]) {
-            sp38 = var_s1[var_s3[1]][2];
+        if (sp38 < projected_vertices[var_s3[1]].depth) {
+            sp38 = projected_vertices[var_s3[1]].depth;
         }
 
-        if (sp38 < var_s1[var_s3[2]][2]) {
-            sp38 = var_s1[var_s3[2]][2];
+        if (sp38 < projected_vertices[var_s3[2]].depth) {
+            sp38 = projected_vertices[var_s3[2]].depth;
         }
 
-        if (sp38 < var_s1[var_s3[3]][2]) {
-            sp38 = var_s1[var_s3[3]][2];
+        if (sp38 < projected_vertices[var_s3[3]].depth) {
+            sp38 = projected_vertices[var_s3[3]].depth;
         }
 
         /* (the corners in the packet's order: the third and fourth swapped) */
-        _dpqColor(&colorIn, var_s1[var_s3[0]][3], &colorOut0);
+        _dpqColor(&colorIn, projected_vertices[var_s3[0]].fog, &colorOut0);
         c0 = vs_getRGB888(colorOut0.r, colorOut0.g, colorOut0.b);
 
-        _dpqColor(&colorIn, var_s1[var_s3[1]][3], &colorOut0);
+        _dpqColor(&colorIn, projected_vertices[var_s3[1]].fog, &colorOut0);
         c1 = vs_getRGB888(colorOut0.r, colorOut0.g, colorOut0.b);
 
-        _dpqColor(&colorIn, var_s1[var_s3[3]][3], &colorOut0);
+        _dpqColor(&colorIn, projected_vertices[var_s3[3]].fog, &colorOut0);
         c2 = vs_getRGB888(colorOut0.r, colorOut0.g, colorOut0.b);
 
-        _dpqColor(&colorIn, var_s1[var_s3[2]][3], &colorOut0);
+        _dpqColor(&colorIn, projected_vertices[var_s3[2]].fog, &colorOut0);
         c3 = vs_getRGB888(colorOut0.r, colorOut0.g, colorOut0.b);
 
-        vs_menu_g4(sp38, 0, 0, c0, vs_getXY(var_s1[var_s3[0]][0], var_s1[var_s3[0]][1]), c1,
-            vs_getXY(var_s1[var_s3[1]][0], var_s1[var_s3[1]][1]), c2,
-            vs_getXY(var_s1[var_s3[3]][0], var_s1[var_s3[3]][1]), c3,
-            vs_getXY(var_s1[var_s3[2]][0], var_s1[var_s3[2]][1]));
+        vs_menu_g4(sp38, 0, 0, c0, vs_getXY(projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y), c1,
+            vs_getXY(projected_vertices[var_s3[1]].x, projected_vertices[var_s3[1]].y), c2,
+            vs_getXY(projected_vertices[var_s3[3]].x, projected_vertices[var_s3[3]].y), c3,
+            vs_getXY(projected_vertices[var_s3[2]].x, projected_vertices[var_s3[2]].y));
 
         var_s3 += 4;
     }
@@ -1443,25 +1444,25 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
         unsigned c0;
         unsigned c1;
 
-        sp38 = var_s1[var_s3[0]][2] - 1;
+        sp38 = projected_vertices[var_s3[0]].depth - 1;
 
-        if (sp38 < var_s1[var_s3[1]][2]) {
-            sp38 = var_s1[var_s3[1]][2] - 1;
+        if (sp38 < projected_vertices[var_s3[1]].depth) {
+            sp38 = projected_vertices[var_s3[1]].depth - 1;
         }
 
         colorIn.g = 0x80;
         colorIn.r = 0;
         colorIn.b = 0xFF;
 
-        _dpqColor(&colorIn, var_s1[var_s3[0]][3], &colorOut0);
-        _dpqColor(&colorIn, var_s1[var_s3[1]][3], &colorOut1);
+        _dpqColor(&colorIn, projected_vertices[var_s3[0]].fog, &colorOut0);
+        _dpqColor(&colorIn, projected_vertices[var_s3[1]].fog, &colorOut1);
         c0 = vs_getRGB888(colorOut0.r, colorOut0.g, colorOut0.b);
         c1 = vs_getRGB888(colorOut1.r, colorOut1.g, colorOut1.b);
 
-        x0 = var_s1[var_s3[0]][0];
-        x1 = var_s1[var_s3[1]][0];
-        y0 = var_s1[var_s3[0]][1];
-        y1 = var_s1[var_s3[1]][1];
+        x0 = projected_vertices[var_s3[0]].x;
+        x1 = projected_vertices[var_s3[1]].x;
+        y0 = projected_vertices[var_s3[0]].y;
+        y1 = projected_vertices[var_s3[1]].y;
 
         /* (the line's four neighbours, a pixel left, up, right and down, then the line itself) */
         vs_menu_line_g(sp38, 0, 0, 1, c0, vs_getXY(x0 - 1, y0), c1, vs_getXY(x1 - 1, y1));
@@ -1473,8 +1474,8 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
             colorIn.g = 0xFF;
             colorIn.r = 0;
             colorIn.b = 0x80;
-            _dpqColor(&colorIn, var_s1[var_s3[0]][3], &colorOut0);
-            _dpqColor(&colorIn, var_s1[var_s3[1]][3], &colorOut1);
+            _dpqColor(&colorIn, projected_vertices[var_s3[0]].fog, &colorOut0);
+            _dpqColor(&colorIn, projected_vertices[var_s3[1]].fog, &colorOut1);
             c0 = vs_getRGB888(colorOut0.r, colorOut0.g, colorOut0.b);
             c1 = vs_getRGB888(colorOut1.r, colorOut1.g, colorOut1.b);
         }
@@ -1489,10 +1490,10 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
 
     for (i = 0; i < elementCount; ++i, var_s3 += 4) {
 
-        sp38 = var_s1[var_s3[0]][2] - 1;
+        sp38 = projected_vertices[var_s3[0]].depth - 1;
 
-        if (sp38 < var_s1[var_s3[1]][2]) {
-            sp38 = var_s1[var_s3[1]][2] - 1;
+        if (sp38 < projected_vertices[var_s3[1]].depth) {
+            sp38 = projected_vertices[var_s3[1]].depth - 1;
         }
 
         if (roomIndex == _currentRoomIndex) {
@@ -1504,19 +1505,19 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
         colorIn.r = 0;
         colorIn.b = 0x80;
 
-        _dpqColor(&colorIn, var_s1[var_s3[0]][3], &colorOut0);
-        _dpqColor(&colorIn, var_s1[var_s3[1]][3], &colorOut1);
+        _dpqColor(&colorIn, projected_vertices[var_s3[0]].fog, &colorOut0);
+        _dpqColor(&colorIn, projected_vertices[var_s3[1]].fog, &colorOut1);
 
         vs_menu_line_g(sp38, 0, 0, 1, vs_getRGB888(colorOut0.r, colorOut0.g, colorOut0.b),
-            vs_getXY(var_s1[var_s3[0]][0], var_s1[var_s3[0]][1]), vs_getRGB888(colorOut1.r, colorOut1.g, colorOut1.b),
-            vs_getXY(var_s1[var_s3[1]][0], var_s1[var_s3[1]][1]));
+            vs_getXY(projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y), vs_getRGB888(colorOut1.r, colorOut1.g, colorOut1.b),
+            vs_getXY(projected_vertices[var_s3[1]].x, projected_vertices[var_s3[1]].y));
     }
 
 #ifdef ROOD_PC
     /* Widescreen: the markers, icons and labels below are 2D at the
      * projected points; they take the 4:3 positions (pc/src/widescreen.h). */
     for (i = 0; i < pc_vertex_count; ++i) {
-        var_s1[i][0] = pc_gte_unnarrow_x(var_s1[i][0]);
+        projected_vertices[i].x = pc_gte_unnarrow_x(projected_vertices[i].x);
     }
 #endif
     elementCount = *(int*)var_s3;
@@ -1528,7 +1529,7 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
         if ((var_s3[3] != 0) && (func_8010839C(var_s3[3], arg2, arg3) != 0)
             && (roomIndex == _currentRoomIndex)) {
 
-            func_80107630(var_s1[var_s3[0]][0], var_s1[var_s3[0]][1] - 0xE, var_s3[3]);
+            func_80107630(projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y - 0xE, var_s3[3]);
 
             sp3C = 1;
         }
@@ -1536,8 +1537,8 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
         if (sp3C == 0) {
             if ((var_s3[2] & 4) && (roomIndex == _currentRoomIndex)) {
 
-                _renderIcon(0, var_s1[var_s3[0]][0], var_s1[var_s3[0]][1] - 0xE);
-                _addMapLabel(var_s1[var_s3[0]][0], var_s1[var_s3[0]][1], 1, var_s3[1]);
+                _renderIcon(0, projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y - 0xE);
+                _addMapLabel(projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y, 1, var_s3[1]);
 
                 if ((roomIndex == _isCurrentScene) && (i == vs_battle_doorEntered)) {
                     if (_menuFramesCounter & 0x10) {
@@ -1600,34 +1601,34 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
                 switch (sp28[(_menuFramesCounter >> 5) % j]) {
                 case 0:
                     _renderDefaultIcon(0,
-                        ((var_s1[var_s3[0]][0] - 8) & 0xFFFF)
-                            | ((var_s1[var_s3[0]][1] << 16) + 0xFFF80000),
+                        ((projected_vertices[var_s3[0]].x - 8) & 0xFFFF)
+                            | ((projected_vertices[var_s3[0]].y << 16) + 0xFFF80000),
                         *((_menuFramesCounter & 0xF) + (new_var = _ashleyIconBrightness)),
                         vs_scratch_menu()->orderingTable + 32);
                     break;
 
                 case 1:
-                    _renderIcon(2, var_s1[var_s3[0]][0], var_s1[var_s3[0]][1] - 0xE);
+                    _renderIcon(2, projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y - 0xE);
                     break;
 
                 case 2:
-                    _renderIcon(1, var_s1[var_s3[0]][0], var_s1[var_s3[0]][1] - 0xE);
+                    _renderIcon(1, projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y - 0xE);
                     break;
 
                 case 3:
-                    _renderIcon(3, var_s1[var_s3[0]][0], var_s1[var_s3[0]][1] - 0xE);
+                    _renderIcon(3, projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y - 0xE);
                     break;
                 }
             }
 
             if (sp3C != 0) {
-                sp38 = var_s1[var_s3[0]][2] - 1;
+                sp38 = projected_vertices[var_s3[0]].depth - 1;
 
                 /* (the marker's two bars: its cross, one pixel thick) */
                 vs_menu_tile(sp38, 0, 0, vs_getRGB888(colorIn.r, colorIn.g, colorIn.b),
-                    vs_getXY(var_s1[var_s3[0]][0] - 1, var_s1[var_s3[0]][1]), vs_getWH(3, 1));
+                    vs_getXY(projected_vertices[var_s3[0]].x - 1, projected_vertices[var_s3[0]].y), vs_getWH(3, 1));
                 vs_menu_tile(sp38, 0, 0, vs_getRGB888(colorIn.r, colorIn.g, colorIn.b),
-                    vs_getXY(var_s1[var_s3[0]][0], var_s1[var_s3[0]][1] - 1), vs_getWH(1, 3));
+                    vs_getXY(projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y - 1), vs_getWH(1, 3));
             }
         }
     }
@@ -2262,8 +2263,8 @@ static void _drawUIControls(void)
 
 static RECT _iconRects[] = { { 104, 144, 18, 8 }, { 144, 216, 44, 7 }, { 128, 56, 22, 8 },
     { 218, 144, 36, 8 } };
-static RECT D_80108D04[] = { { 160, 144, 16, 16 }, { 176, 144, 16, 16 } };
-static RECT D_80108D14[] = { { 192, 144, 26, 8 }, { 216, 160, 39, 8 } };
+static RECT vs_menu_mapDoorMarkerUpperRects[] = { { 160, 144, 16, 16 }, { 176, 144, 16, 16 } };
+static RECT vs_menu_mapDoorMarkerLowerRects[] = { { 192, 144, 26, 8 }, { 216, 160, 39, 8 } };
 
 static void _renderIcon(int id, int x, int y)
 {
@@ -2282,8 +2283,8 @@ static void func_80107630(int x, int y, int id)
     int temp;
     int s6 = (id - 1);
 
-    id = vs_main_stateFlags.unk33F[id] & 1;
-    rect0 = &D_80108D04[id];
+    id = vs_main_stateFlags.doorLockStates[id] & 1;
+    rect0 = &vs_menu_mapDoorMarkerUpperRects[id];
 
     temp = s6 & 0x7F;
 
@@ -2294,7 +2295,7 @@ static void func_80107630(int x, int y, int id)
         (rect0->x + rect0->w) | ((rect0->y + rect0->h) << 8));
 
     y += rect0->h;
-    rect1 = &D_80108D14[id];
+    rect1 = &vs_menu_mapDoorMarkerLowerRects[id];
 
     vs_menu_ft4(7, 0, getTPage(0, 0, 768, 0), getClut(864, 223), 0, 1, 0, vs_getXY(x - (rect1->w / 2), y),
         vs_getXY(rect1->w + (x - rect1->w / 2), y), vs_getXY(x - (rect1->w / 2), rect1->h + y),
@@ -2495,7 +2496,7 @@ static int func_8010839C(int arg0, int arg1, int arg2)
     if ((temp_a2 < 7) && ((vs_field_roomSigilDoorUnlockByte(arg1, arg2, temp_a2) != 0))) {
         return 0;
     }
-    return vs_main_stateFlags.unk33F[arg0] < 2;
+    return vs_main_stateFlags.doorLockStates[arg0] < 2;
 }
 
 #ifdef ROOD_PC

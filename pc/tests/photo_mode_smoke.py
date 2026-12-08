@@ -379,12 +379,17 @@ def run(out, card):
         value("rood.settings.set('plugin:rood.photo/music', 'stop')")
 
         # ---- the reference: the same vsyncs without the session ----
-        before_session = digest()
+        # Draw a field scene after rewinding in both arms. The RPC mark
+        # keeps game state and pixels, and invalidates retained scene records.
         g.mark()
+        g.rewind()
+        g.run(4)
+        before_session = digest()
         g.run(6)
         image_without = shot("without-session")
         g.rewind()
-        check(digest() == before_session, "(rewound for the session)")
+        g.run(4)
+        check(digest() == before_session, "both runs begin with the same field state")
         v0 = g.status()["vsync"]
 
         check(g.call("occlusion")["subjects"] != [], "occlusion has subjects in play (Ashley)")
@@ -570,17 +575,29 @@ def run(out, card):
         # ---- Show Ashley / Show others (rood.ui.hide{actors}): the characters left out of the renders ----
         goto_row(6)
         g.wait_presents(4)
+        press("s")
+        until("inspection card hidden before measuring Ashley", lambda: value("M.state.card") is False)
         with_her = shot("with-ashley")
+        press("s")
+        until("inspection card shown", lambda: value("M.state.card") is True)
         press("right")
         until("Camera > Show Ashley: off (rood.ui.hidden().actors ashley)",
               lambda: value("rood.ui.hidden().actors") == "ashley" and photo()["hidden"] == 7 | 8)
         g.wait_presents(4)
+        press("s")
+        until("inspection card hidden before measuring the room", lambda: value("M.state.card") is False)
         d_hidden = difference(with_her, shot("without-ashley"))
+        press("s")
+        until("inspection card shown", lambda: value("M.state.card") is True)
         check(d_hidden > 0.3, f"the picture without her ({d_hidden:.2f})")
         press("right")
         until("on again: nothing left out", lambda: value("rood.ui.hidden().actors") is None)
         g.wait_presents(12)  # (Vulkan: the lighting's history settles)
+        press("s")
+        until("inspection card hidden before measuring the restored actor", lambda: value("M.state.card") is False)
         d_back = difference(with_her, shot("with-ashley-again"))
+        press("s")
+        until("inspection card shown", lambda: value("M.state.card") is True)
         check(d_back < d_hidden / 2, f"and the picture with her again ({d_back:.2f} against {d_hidden:.2f})")
         press("down"), press("right")
         until("Camera > Show others: off (actors others)", lambda: value("rood.ui.hidden().actors") == "others")

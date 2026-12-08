@@ -13,7 +13,7 @@ const DialogueArrow = *const fn (c_int) callconv(.c) void;
 pub fn printVariableWidthFont(box_arg: ?*v.vs_battle_textBox) callconv(.c) void {
     const box = box_arg.?;
     var int_buf: [16]u8 = undefined;
-    const ot: [*c]c_uint = @ptrCast(psx.at(v.g.vs_menu_activeTextBoxOrderingTable().*.?, @as(c_int, v.g.D_800F4E80().*) * 4));
+    const ot: [*c]c_uint = @ptrCast(psx.at(v.g.vs_menu_activeTextBoxOrderingTable().*.?, @as(c_int, v.g.vs_render_activeTextBoxIndex().*) * 4));
     var done: c_int = 0;
     var sfx: c_int = 0;
     var chunks_printed: c_int = 0;
@@ -27,10 +27,10 @@ pub fn printVariableWidthFont(box_arg: ?*v.vs_battle_textBox) callconv(.c) void 
 
     v.g.vs_battle_fontBank().* = @intFromBool(psx.getBits(&box.flags, "unk0_0") != 4);
     v.g._fontBrightness().* = box.brightness;
-    v.g.D_800F4CB8().* = psx.conv(u8, (1 - (@as(c_int, @as(*const u8, @ptrCast(box)).*) & 1)) * 4);
+    v.g.vs_render_fontPaletteStyle().* = psx.conv(u8, (1 - (@as(c_int, @as(*const u8, @ptrCast(box)).*) & 1)) * 4);
     if (psx.getBits(&box.flags, "unk0_0") == 2) {
         v.g.vs_battle_fontBank().* = 0;
-        v.g.D_800F4CB8().* = 0;
+        v.g.vs_render_fontPaletteStyle().* = 0;
     }
     var current_string: [*c]u8 = @ptrCast(psx.get(box.string));
     var print_x: c_int = box.xIndent;
@@ -128,7 +128,7 @@ pub fn printVariableWidthFont(box_arg: ?*v.vs_battle_textBox) callconv(.c) void 
                             print_x = ((@as(c_int, box.charsPerLine) * 2 -% c.vs_battle_getTextLineLength(current_string)) *% 3) +% box.xIndent;
                         }
                     } else {
-                        v.g.D_800F4CB8().* = (v.g.D_800F4CB8().* & 4) | psx.conv(u8, param);
+                        v.g.vs_render_fontPaletteStyle().* = (v.g.vs_render_fontPaletteStyle().* & 4) | psx.conv(u8, param);
                     }
                 },
                 0xFC => {

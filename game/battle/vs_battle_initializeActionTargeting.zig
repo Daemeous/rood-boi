@@ -9,9 +9,9 @@ const c = @import("c_146C");
 /// Sets up battle action `action`: action 0 lays out the party rows and limb list, other actions pick their display routine.
 pub fn vs_battle_initializeActionTargeting(action: c_int) callconv(.c) void {
     v.g.vs_battle_actionState().*.?.selection.actionIndex = psx.conv(u16, action);
-    _ = c.func_800C16DC();
-    _ = c.func_800C06E0();
-    _ = c.func_800C0738();
+    _ = c.vs_battle_clearSphereTargetCount();
+    _ = c.vs_battle_clearPrimarySphereVolume();
+    _ = c.vs_battle_clearSecondarySphereVolume();
 
     if (action == 0) {
         var state: v.func_8006EBF8_t = undefined;
@@ -25,7 +25,7 @@ pub fn vs_battle_initializeActionTargeting(action: c_int) callconv(.c) void {
         v.g.vs_battle_actionState().*.?.rangeZ = 4;
         v.g.vs_battle_actionState().*.?.rangeAngle = 0;
         _ = c.vs_actors_anchorPoint(0, 250, @ptrCast(&v.g.vs_battle_actionState().*.?.rangeOrigin), 0);
-        _ = c.func_800C05EC(@ptrCast(&v.g.vs_battle_actionState().*.?.rangeShape), null, 0, null);
+        _ = c.vs_battle_setSphereVolumes(@ptrCast(&v.g.vs_battle_actionState().*.?.rangeShape), null, 0, null);
 
         v.g.vs_battle_actionState().*.?.areaShape = 2;
         v.g.vs_battle_actionState().*.?.areaKind = 3;
@@ -36,7 +36,7 @@ pub fn vs_battle_initializeActionTargeting(action: c_int) callconv(.c) void {
         v.g.vs_battle_actionState().*.?.areaZ = 4;
         v.g.vs_battle_actionState().*.?.areaAngle = 0;
         _ = c.vs_actors_anchorPoint(1, 250, @ptrCast(&v.g.vs_battle_actionState().*.?.areaOrigin), 0);
-        c.func_800C0700(@ptrCast(&v.g.vs_battle_actionState().*.?.areaShape));
+        c.vs_battle_setSecondarySphereVolume(@ptrCast(&v.g.vs_battle_actionState().*.?.areaShape));
 
         var limb: c_int = 0;
         var count: c_int = 0;
@@ -75,6 +75,6 @@ pub fn vs_battle_initializeActionTargeting(action: c_int) callconv(.c) void {
     } else if (v.g.D_800E8194()[category] != 0) {
         _ = c.vs_battle_collectSourceAreaActionTargets(4);
     } else {
-        c.func_800719DC(6);
+        c.vs_battle_commitLiveSelectedAction(6);
     }
 }

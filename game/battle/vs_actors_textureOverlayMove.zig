@@ -22,7 +22,7 @@ pub fn vs_actors_textureOverlayMove(index: c_int, arg: [*c]u8) callconv(.c) void
 
     if (v.g.D_800F2450()[v.g.vs_actors_sharedSequenceBankIndex().*] != 0) {
         const actorStruct = actorPtr.?;
-        const row_offsets: *[3]u8 = @ptrCast(&actorStruct.unk183E);
+        const row_offsets: *[3]u8 = @ptrCast(&actorStruct.textureRowOffsets);
         const selected = v.g.vs_actors_sharedSequenceBankIndex().*;
         const part = psx.at(&actorStruct.texMapOverlays, arg[1]);
         var srcX: c_int = arg[2];

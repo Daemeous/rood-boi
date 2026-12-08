@@ -58,10 +58,10 @@ typedef struct {
         short s16;
     } unk0;
     short displacement;
-    short unk4;
-    short unk6;
-    char unk8;
-    char unk9;
+    short cycles;
+    short amplitude;
+    char elapsedFrames;
+    char durationFrames;
     char axisMask;
     char unkB;
 } vs_event_ShakeOscillator;
@@ -101,29 +101,29 @@ typedef struct {
 typedef struct {
     vs_event_CameraTrack lookAt;
     vs_event_CameraTrack eye;
-    vs_event_AngleTween unk168;
-    vs_event_AngleTween unk174;
+    vs_event_AngleTween cameraRoll;
+    vs_event_AngleTween capturedScreenRoll;
     vs_event_LensTween projectionDistance;
     vs_event_LensTween nearClip;
     vs_event_LensTween farClip;
-    vs_event_ShakeOscillator unk1A4;
-    vs_event_ShakeOscillator unk1B0;
+    vs_event_ShakeOscillator shakeOscillatorA;
+    vs_event_ShakeOscillator shakeOscillatorB;
     short unk1BC;
     short shakeEyeOffsetX;
-    short unk1C0;
-    short unk1C2;
+    short shakeEyeOffsetY;
+    short shakeEyeOffsetZ;
     short unk1C4;
     short shakeLookAtOffsetX;
-    short unk1C8;
-    short unk1CA;
-    int unk1CC[7];
+    short shakeLookAtOffsetY;
+    short shakeLookAtOffsetZ;
+    int actorQueryScratch[7];
     u_short originActorId;
     u_short unk1EA;
     VECTOR originOffset;
     vs_event_TripleTween screenScale;
     vs_event_TripleTween screenTint;
     vs_event_TripleTween screenTranslation;
-    vs_event_TripleTween unk25C;
+    vs_event_TripleTween screenEffectTween;
     VECTOR lastTerrainPosition;
 } vs_event_CameraState;
 
@@ -174,10 +174,6 @@ typedef struct {
 } vs_event_WeatherTween;
 
 typedef struct {
-    int unk0;
-} vs_event_EasedFractionScratch;
-
-typedef struct {
     char unk0;
     char unk1;
     char unk2[22];
@@ -223,13 +219,6 @@ typedef struct {
 } cameraMotionScratch;
 
 typedef struct {
-    char unk0[0x50];
-    SVECTOR a;
-    SVECTOR b;
-    SVECTOR c;
-} cameraShakeScratch;
-
-typedef struct {
     u_char low;
     u_char high;
 } scriptBytePair;
@@ -240,29 +229,29 @@ void vs_render_readFramebufferEffectOffset(vs_render_FramebufferEffectTranslatio
 short vs_field_floorHeightAt(int, int);
 int vs_field_setRoomWeather(int);
 void vs_actors_anchorPoint(int, int, SVECTOR*, int);
-void func_800AACDC(void);
+void vs_event_restoreScriptTextureRectangle(void);
 int vs_event_calcDialogAnchorPlacement(
     SVECTOR* origin, u_char* script, textPlacement* result, u_char direction);
 int func_800B9C58(u_char*, short);
 void vs_event_buildScriptActorSelection(u_short, vs_event_ActorSelection*);
 u_short vs_event_nextScriptSelectedActor(vs_event_ActorSelection* arg0);
 int vs_event_actorDialogAnchor(int arg0, SVECTOR* arg1);
-void func_800BBE10(u_short);
-void func_800BBE04(int arg0);
-void func_800BBE94(void);
-void func_800BCA8C(vs_event_CameraTrack*, vs_event_CameraTrack*);
+void vs_event_setCameraOriginStep(u_short);
+void vs_event_eventFieldCameraOverride(int arg0);
+void vs_event_updateEventCameraOrigin(void);
+void vs_event_updateEventCameraTrack(vs_event_CameraTrack*, vs_event_CameraTrack*);
 void func_800BCFB4(vs_event_CameraTrack*);
-void func_800BC1CC(short, int);
-int func_800BD2B8(MATRIX*);
-void func_800BD57C(vs_event_AngleTween* arg0);
-int func_800BD610(void);
-int func_800BDBB4(vs_event_TripleTween* arg0);
-void func_800BDF6C(vs_event_LensTween* arg0);
-void func_800BE180(void);
-void func_800BE36C(int, int);
-void func_800BE3A0(void);
-void func_800BE3D0(char arg0);
-void func_800BE5A4(short arg0);
+void vs_event_restoreEventFieldCamera(short, int);
+int vs_event_eventCameraGroundClearance(MATRIX*);
+void vs_event_updateEventAngleTween(vs_event_AngleTween* arg0);
+int vs_event_eventCameraCompletionMask(void);
+int vs_event_updateEventTripleTween(vs_event_TripleTween* arg0);
+void vs_event_updateEventLensTween(vs_event_LensTween* arg0);
+void vs_event_updateEventCameraShake(void);
+void vs_event_setEventCameraFollowing(int, int);
+void vs_event_stopEventCameraMotion(void);
+void vs_event_startEventCameraOrbitReturn(char arg0);
+void vs_event_scaleEventCameraDuration(short arg0);
 VECTOR* _vectorAdd(VECTOR* arg0, VECTOR* arg1, VECTOR* arg2);
 VECTOR* _vectorSubtract(VECTOR* arg0, VECTOR* arg1, VECTOR* arg2);
 VECTOR* _setVectorImm(VECTOR*, u_char*);
@@ -274,7 +263,7 @@ void vs_event_releaseScriptActorControl();
 short vs_battle_getShort(u_char*);
 int vs_event_evaluateInterpolationCurve(int, int, int);
 int vs_battle_setTextBox(int, char*);
-void func_800CB79C(void);
+void vs_effects_screenDistortionAcquireScreenOverlay(void);
 int vs_battle_dismissTextBox(int);
 void vs_effects_requeueTrack(int);
 void func_800F9BC0(int, int);
@@ -284,12 +273,12 @@ static VECTOR* _copyVector(VECTOR* arg0, VECTOR* arg1);
 static VECTOR* _sVectorToFixedPointVector(VECTOR* arg0, SVECTOR* arg1);
 static void _toNormalIntegerVector(VECTOR*, VECTOR*);
 
-extern int D_800E9B34[];
-extern int D_800E9B4C[];
-extern char D_800E9B58[];
+extern int vs_event_sfxSourceIds[];
+extern int vs_event_weaponDrawStates[];
+extern char vs_event_animationBankBases[];
 extern char vs_event_skipPaletteResetCommand[8]; /* the command the skip runs three times (byte 1 is set) */
-extern char D_800E9BE8[4]; /* the marker command the skip walks to (memcmp of 4 bytes) */
-extern u_char D_800E9BEC[4]; /* the four placement directions (a loop to 4) */
+extern char vs_event_skipSoundRestoreMarker[4]; /* the marker command the skip walks to (memcmp of 4 bytes) */
+extern u_char vs_event_dialogPlacementOrder[4]; /* the four placement directions (a loop to 4) */
 extern u_char vs_event_menuTransitionModes[4]; /* script[1] 10..12 select 0..2 */
 extern short vs_event_sceneTimerModes[2]; /* by a script byte: index-checked (pc_event_index_ok); the disc uses no timer start (event_table_scan.py) */
 extern short vs_event_sceneTimerResetScopes[4];
@@ -301,7 +290,7 @@ extern u_char* pc_event_scriptBase;
 int pc_event_index_ok(const char* table, int length, int index, const u_char* at);
 void pc_event_setBase(u_char* data);
 extern void vs_event_specialSubroutineScript;
-extern short D_800E9C00[];
+extern short vs_event_cameraPitchPresetArguments[];
 extern u_char vs_event_fieldCameraReturnCommands[];
 extern short vs_event_orbitReturnHeightOffsets[];
 extern u_char vs_event_orbitReturnFirstCommand;
@@ -309,7 +298,7 @@ extern u_char vs_event_orbitReturnSecondCommand;
 extern u_char vs_event_opcodeSizes[256]; /* the size of each event opcode, by opcode byte */
 extern u_char* vs_event_textBoxFrameStyles[16]; /* shapes 0..8 are static, 9..15 are set from an event script block */
 extern D_800EB9BC_t* vs_render_gimLayers;
-extern int D_800F19C8;
+extern int vs_field_roomGeometryDrawMode;
 extern u_short vs_event_scanlineOverlayFrame;
 extern u_short vs_event_customEasingCurves[];
 extern vs_event_SplashTween vs_event_splashTweens[];
@@ -342,7 +331,7 @@ extern short vs_event_isChainedEventLoaded;
 extern char _textBoxSelectionPending;
 extern u_char* vs_event_subroutineReturnCursor;
 extern char vs_event_musicSlot;
-extern char D_800F4C6A;
+extern char vs_event_isScriptBackdropEnabled;
 
 #ifndef ROOD_PC
 __asm__(".set push;"
@@ -619,7 +608,7 @@ int vs_battle_script_showTextBox(u_char* script, short arg1 __attribute__((unuse
 
 int vs_battle_script_dismissTextBox(u_char* arg0, short arg1);
 
-textOffset func_800CCE10(int, int, int, int);
+textOffset vs_menu_textBoxAnchor(int, int, int, int);
 
 int vs_event_calcDialogAnchorPlacement( SVECTOR* origin, u_char* script, textPlacement* result, u_char direction);
 
@@ -917,7 +906,7 @@ int vs_event_commandConsumeMiscItem(u_char* arg0, short arg1);
 
 int vs_event_commandStoreActorDistance(u_char* arg0, short arg1);
 
-void func_800BAF6C(short arg0);
+void vs_event_setEventActorActivity(short arg0);
 
 int vs_battle_script_specialOp(u_char* arg0, short arg1);
 
@@ -969,66 +958,69 @@ int vs_event_actorDialogAnchor(int arg0, SVECTOR* arg1);
 
 void vs_event_drawEventScanlineOverlay(void);
 
-void func_800BB9B0(void);
+void vs_event_updateEventImageTweens(void);
 
-void func_800BBAFC(void);
+void vs_event_updateEventWeatherTween(void);
 
 extern P_CODE vs_event_defaultScreenTint;
-extern vs_render_FramebufferEffectTranslation D_800E9C0C;
+extern vs_render_FramebufferEffectTranslation vs_event_defaultScreenTransform;
 
-void func_800BBBE8(void);
+void vs_event_startEventCamera(void);
 
-void func_800BBDDC(void);
+void vs_core_memoryFreeLiveFromHighEnd(void);
 
-void func_800BBE04(int arg0);
+void vs_event_eventFieldCameraOverride(int arg0);
 
-void func_800BBE10(u_short arg0);
+void vs_event_setCameraOriginStep(u_short arg0);
 
-void func_800BBE94(void);
+void vs_event_updateEventCameraOrigin(void);
 
 void vs_battle_applyCameraState(void);
 
-void func_800BC1CC(short arg0, int arg1);
+void vs_event_restoreEventFieldCamera(short arg0, int arg1);
 
 int func_800BC2E8(u_char* script, short unused);
 
-void func_800BC9E0(void);
+void vs_event_updateEventCameraTracks(void);
 
-void func_800BCA8C(vs_event_CameraTrack* c, vs_event_CameraTrack* other);
+void vs_event_updateEventCameraTrack(vs_event_CameraTrack* c, vs_event_CameraTrack* other);
 
 void func_800BCFB4(vs_event_CameraTrack* c);
 
-int func_800BD2B8(MATRIX* arg0);
+int vs_event_eventCameraGroundClearance(MATRIX* arg0);
 
 int func_800BD444(u_char* arg0, short arg1);
 
-void func_800BD57C(vs_event_AngleTween* arg0);
+void vs_event_updateEventAngleTween(vs_event_AngleTween* arg0);
 
-int func_800BD610(void);
+int vs_event_eventCameraCompletionMask(void);
 
 int func_800BD6C4(u_char* script, short arg1);
 
-void func_800BDAB4(void);
+void vs_event_updateEventScreenTransforms(void);
 
-int func_800BDBB4(vs_event_TripleTween* arg0);
+int vs_event_updateEventTripleTween(vs_event_TripleTween* arg0);
 
 int func_800BDC9C(u_char* script, short arg1);
 
-void func_800BDF6C(vs_event_LensTween* arg0);
+void vs_event_updateEventLensTween(vs_event_LensTween* arg0);
 
-int func_800BE01C(vs_event_ShakeOscillator* arg0);
+/* The oscillator retains the last scale when the event selects an unknown curve. */
+int vs_event_shakeScale;
 
-void func_800BE180(void);
+int vs_event_updateEventShakeOscillator(vs_event_ShakeOscillator* arg0);
 
-void func_800BE36C(int arg0, int arg1);
+void vs_event_updateEventCameraShake(void);
 
-void func_800BE3A0(void);
+void vs_event_setEventCameraFollowing(int arg0, int arg1);
 
-void func_800BE3D0(char arg0);
+void vs_event_stopEventCameraMotion(void);
 
-void func_800BE53C(vs_event_CameraTrack* arg0);
+void vs_event_startEventCameraOrbitReturn(char arg0);
 
-void func_800BE5A4(short arg0);
+void vs_event_scaleEventCameraTrackDuration(vs_event_CameraTrack* arg0);
+
+void vs_event_scaleEventCameraDuration(short arg0);
 
 VECTOR* _vectorAdd(VECTOR* arg0, VECTOR* arg1, VECTOR* arg2);
 
@@ -1117,7 +1109,7 @@ void vs_battle_setStateFlag(short id, char value);
 
 int vs_event_requestEventStart(void);
 
-extern char D_800F4BA8;
+extern char vs_event_isDirectEventRequest;
 int vs_actors_actorHpPercentage(int);
 int vs_field_gimmickPlacement(int, void*);
 int vs_field_gimmickSupportHeight(int, int);

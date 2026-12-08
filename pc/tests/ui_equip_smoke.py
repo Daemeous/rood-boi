@@ -90,7 +90,7 @@ MASKS = [
 ] + [
     ("object0", ("bones",), ("bones_end",), "bones[42]: the pose matrices, recomputed from the animation every frame"),
     ("object0", ("unk6FC",), ("blendPose",), "unk6FC: already differs between two processes before any menu (pose sway)"),
-    ("object0", ("blendPose",), ("unk11A4",), "blendPose, pose: the animation frame buffers (func_800AFA28); "
+    ("object0", ("blendPose",), ("unk11A4",), "blendPose, pose: the animation frame buffers (vs_actors_advanceSkeletalAnimation); "
                                "their phase follows the frame count, " + FRAMES),
 ] + [
     ("models", ("model", i), ("model", i, 1),

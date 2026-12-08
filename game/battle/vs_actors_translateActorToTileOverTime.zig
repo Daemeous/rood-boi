@@ -10,7 +10,7 @@ pub fn vs_actors_translateActorToTileOverTime(arg0: c_int, arg1: ?*v.func_8006EB
     const temp_s0 = psx.at(v.g.vs_actors_actorRecords(), arg0).*;
 
     if (temp_s0) |t| {
-        c.vs_actors_setActorTileTranslation(arg0, @ptrCast(arg1), arg2, psx.conv(c_int, t.unk5C2));
+        c.vs_actors_setActorTileTranslation(arg0, @ptrCast(arg1), arg2, psx.conv(c_int, t.moveRate));
         const fields = arg1.?;
         t.unk0.currentTileX = psx.getBits(fields, "unk0_0");
         t.unk0.unk5D = psx.getBits(fields, "unk0_8");

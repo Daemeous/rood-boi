@@ -24,7 +24,7 @@ pub fn vs_field_markSigilDoorUnlocked(arg0: c_int) callconv(.c) void {
         if ((@as(c_int, row[0]) == zoneId and @as(c_int, row[1]) == mapId) or
             (@as(c_int, row[2]) == zoneId and @as(c_int, row[3]) == mapId))
         {
-            psx.at(&flags.unk186, i).* = 1;
+            psx.at(&flags.sigilDoorsUnlocked, i).* = 1;
             return;
         }
     }

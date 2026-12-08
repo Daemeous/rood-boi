@@ -10,8 +10,8 @@ pub fn func_800B979C(arg0: [*c]u8, _: c_short) callconv(.c) c_int {
     const temp: c_int = c.vs_battle_getShort(arg0 + 1);
     // Sign bit of the 16-bit value, spread to 0 or -1 (int arithmetic), then stored as u8.
     const signFlag: c_int = (temp << 16) >> 31;
-    v.g.D_800F4C6A().* = psx.conv(u8, signFlag);
-    if (v.g.D_800F4C6A().* != 0) {
+    v.g.vs_event_isScriptBackdropEnabled().* = psx.conv(u8, signFlag);
+    if (v.g.vs_event_isScriptBackdropEnabled().* != 0) {
         c.vs_render_setRoomTextureLodDepth(temp & 0x7FF);
     }
     return 0;

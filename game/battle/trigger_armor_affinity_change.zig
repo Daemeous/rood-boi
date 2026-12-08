@@ -70,7 +70,7 @@ pub fn triggerArmorAffinityChange(action: ?*v.vs_action_t, equipment: ?*v.vs_bat
         eq.affinities[tIdx] +%= 1;
 
         if (actorId == 0) {
-            c.func_80096768(arg3, targetAffinity +% 6, 1);
+            c.vs_battle_queueEquipmentStatChangeLabel(arg3, targetAffinity +% 6, 1);
         }
 
         if (targetAffinity == 0) {
@@ -83,7 +83,7 @@ pub fn triggerArmorAffinityChange(action: ?*v.vs_action_t, equipment: ?*v.vs_bat
                     if ((@divTrunc(ai + 100, 4) + 20) >= draw) {
                         eq.affinities[iIdx] -%= 1;
                         if (actorId == 0) {
-                            c.func_80096768(arg3, i +% 6, (std.math.minInt(c_int) | 1));
+                            c.vs_battle_queueEquipmentStatChangeLabel(arg3, i +% 6, (std.math.minInt(c_int) | 1));
                         }
                     }
                 }
@@ -97,7 +97,7 @@ pub fn triggerArmorAffinityChange(action: ?*v.vs_action_t, equipment: ?*v.vs_bat
             if ((@divTrunc(@as(c_int, eq.affinities[pIdx]) + 100, 4) + 20) >= roll) {
                 eq.affinities[pIdx] -%= 1;
                 if (actorId == 0) {
-                    c.func_80096768(arg3, physical +% 6, (std.math.minInt(c_int) | 1));
+                    c.vs_battle_queueEquipmentStatChangeLabel(arg3, physical +% 6, (std.math.minInt(c_int) | 1));
                 }
             }
         }
@@ -108,7 +108,7 @@ pub fn triggerArmorAffinityChange(action: ?*v.vs_action_t, equipment: ?*v.vs_bat
             if ((@divTrunc(@as(c_int, eq.affinities[oIdx]) + 100, 4) + 0x14) >= roll) {
                 eq.affinities[oIdx] -%= 1;
                 if (actorId == 0) {
-                    c.func_80096768(arg3, opposingAffinity +% 6, (std.math.minInt(c_int) | 1));
+                    c.vs_battle_queueEquipmentStatChangeLabel(arg3, opposingAffinity +% 6, (std.math.minInt(c_int) | 1));
                 }
             }
         }

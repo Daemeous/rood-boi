@@ -1454,11 +1454,11 @@ void pc_ui_loot_abandon(int reset)
  * otherwise). A node the heap has no room for gives back the ones allocated
  * before it (the drops list as it was). Returns 1 when opened. */
 void vs_field_beginBattleActionMenu(int arg0, int arg1); /* BATTLE 146C.c */
-extern u_int D_800F196C;                 /* the field's mode: 1 free to act, 9 a chest */
+extern u_int vs_battle_execMode;                 /* the field's mode: 1 free to act, 9 a chest */
 static vs_battle_loot debug_chest;
 static int field_free(void)
 {
-    return D_800F196C == 1 && vs_battle_screenTransitionStep != 1 && vs_battle_screenTransitionStep != 2
+    return vs_battle_execMode == 1 && vs_battle_screenTransitionStep != 1 && vs_battle_screenTransitionStep != 2
         && vs_battle_screenTransitionStep != 4 && vs_battle_characterState != NULL
         && !(vs_actors_actorStateFlags(0) & 0x4000) && vs_battle_characterState->unk3C->actionRecoveryTimer == 0
         && vs_battle_menuState.currentMenu == 0x3F;
@@ -1502,7 +1502,7 @@ int pc_ui_loot_debug_open(const unsigned char* data, int nodes, int chest)
 
 /* RPC menuf (tests: classic_parity's MENUF tours): MAINMENU's screen 15 (MENUF: the congratulations, the time
  * attack's start and end, the cube puzzle's start, end and quit) opened as BATTLE opens it after a fight
- * (func_8007B7DC's vs_menu_frameworkOpenChallengeMenu: vs_menu_frameworkOpenGameMenu(0xF, 2), D_800F4FDB = 1) with vs_main_stateFlags.menuFSubmenu set
+ * (vs_battle_setRewardCameraMode's vs_menu_frameworkOpenChallengeMenu: vs_menu_frameworkOpenGameMenu(0xF, 2), D_800F4FDB = 1) with vs_main_stateFlags.menuFSubmenu set
  * to `submenu` (0..6; what the room's script sets) and, when boss >= 0, timeAttackBoss (the course: 0..6), then
  * the field's menu mode as for RPC container. Only in the field with Ashley free to act. */
 int pc_ui_menuf_debug_open(int submenu, int boss)

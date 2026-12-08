@@ -20,7 +20,7 @@ pub fn vs_event_scriptInitActorDialogBox(script: [*c]u8, _: c_short) callconv(.c
     i = 0;
     while (i < 4) : (i +%= 1) {
         const idx: usize = @intCast(i);
-        if (c.vs_event_calcDialogAnchorPlacement(psx.cptr(c.SVECTOR, &origin), script, @ptrCast(&placements[idx]), v.g.D_800E9BEC()[idx]) != 0) {
+        if (c.vs_event_calcDialogAnchorPlacement(psx.cptr(c.SVECTOR, &origin), script, @ptrCast(&placements[idx]), v.g.vs_event_dialogPlacementOrder()[idx]) != 0) {
             best = &placements[idx];
             break;
         }

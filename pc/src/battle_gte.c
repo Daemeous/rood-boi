@@ -25,16 +25,16 @@ extern psx_long vs_core_mathNormalizeVectorQ12(VECTOR*, VECTOR*);
 int vs_battle_aiTargetFacingCosine(short* from, short* to, int angle, unsigned distance);
 
 
-extern MATRIX* func_800C085C(unsigned char*, int);
+extern MATRIX* vs_battle_buildSphereVolumeTransform(unsigned char*, int);
 extern MATRIX* vs_core_mathRotationYXZ(SVECTOR*, MATRIX*);
 extern MATRIX* vs_core_mathMultiplyMatrixIntoRight(MATRIX*, MATRIX*);
 extern void vs_render_loadFrameViewMatrix(void);
-extern void func_800C0990(void*, void*, unsigned, int);
+extern void vs_battle_drawSphereWireLine(void*, void*, unsigned, int);
 /* 58350.s (hand-written): draw a battle menu target shape. Its points (at the
  * D_800EB9B8_t.points, count 0x32) are transformed by the GTE light
  * matrix (shape scale/rotation composed at scratchpad 0x398) plus the shape
  * origin as background colour, then projected; each point with a nonzero pad
- * draws a segment from the previous point (func_800C0990) with intensity from
+ * draws a segment from the previous point (vs_battle_drawSphereWireLine) with intensity from
  * the pair's depth. Scratchpad 0x398.. holds the current and previous
  * projected point (SXY, depth / 4). */
 void vs_battle_drawSphereVolumeWireframe(unsigned char* shape, unsigned color);

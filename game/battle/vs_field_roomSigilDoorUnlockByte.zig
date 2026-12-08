@@ -18,7 +18,7 @@ pub fn vs_field_roomSigilDoorUnlockByte(arg0: c_int, arg1: c_int, arg2: c_uint) 
         if ((tableEntry(i, 0) == arg0 and tableEntry(i, 1) == arg1) or
             (tableEntry(i, 2) == arg0 and tableEntry(i, 3) == arg1))
         {
-            return @as(c_int, psx.at(&v.g.vs_main_stateFlags().unk186, i).*);
+            return @as(c_int, psx.at(&v.g.vs_main_stateFlags().sigilDoorsUnlocked, i).*);
         }
     }
     return 0;

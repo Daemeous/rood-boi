@@ -72,7 +72,7 @@ const Locals = struct {
 /// The C's `moved:` tail: the slide's move is taken.
 fn moved(l: *Locals) c_int {
     l.result[0] = l.zResults[3];
-    l.actor.unk17FE = psx.conv(u8, l.direction & 7);
+    l.actor.terrainFacing = psx.conv(u8, l.direction & 7);
     psx.setBits(l.actor, "unk5AC_13", 1);
     return l.offset;
 }
@@ -298,7 +298,7 @@ fn slideZ(l: *Locals) c_int {
 
 /// The facing test of a held-direction (0x4000) actor: true when it faces `expected`.
 fn faces(a: *v.D_800F4538_t, expected: c_int) bool {
-    return @as(c_int, a.unk17FE) == expected;
+    return @as(c_int, a.terrainFacing) == expected;
 }
 
 fn probeAxisX(l: *Locals) void {
@@ -491,8 +491,8 @@ pub fn vs_field_resolveActorTerrainMotion(actor: ?*v.D_800F4538_t, motion: ?*v.S
         if (allBelow2(&l.zResults)) {
             if (common.object.flags5AC(a).* & 0x4000 != 0) {
                 if (m.vz < 0) {
-                    if (a.unk17FE == 4) return slideX(&l);
-                } else if (a.unk17FE == 0) return slideX(&l);
+                    if (a.terrainFacing == 4) return slideX(&l);
+                } else if (a.terrainFacing == 0) return slideX(&l);
             }
             return acceptZ(&l);
         }
@@ -503,8 +503,8 @@ pub fn vs_field_resolveActorTerrainMotion(actor: ?*v.D_800F4538_t, motion: ?*v.S
     if (allWithin(&l.zResults, steps)) {
         if (common.object.flags5AC(a).* & 0x4000 != 0) {
             if (z < 0) {
-                if (a.unk17FE == 4) return slideZ(&l);
-            } else if (a.unk17FE == 0) return slideZ(&l);
+                if (a.terrainFacing == 4) return slideZ(&l);
+            } else if (a.terrainFacing == 0) return slideZ(&l);
         }
         return acceptZ(&l);
     }

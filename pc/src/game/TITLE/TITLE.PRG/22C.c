@@ -116,7 +116,7 @@ enum slotState_e {
 typedef struct {
     enum slotState_e slotState;
     u_int generation;
-    int unk8;
+    int formatSignature;
 } saveBase_t;
 
 typedef struct {
@@ -136,23 +136,23 @@ typedef struct {
 typedef struct {
     saveBase_t base;
     stats_t stats;
-    u_short unk20[16];
+    u_short cardTitleTail[16];
 } saveFileSubInfo_t;
 
 typedef struct {
     u_int key;
-    saveFileSubInfo_t unk4;
-    char unk44[0x1C];
-    char unk60[0x20];
+    saveFileSubInfo_t summary;
+    char reserved44[0x1C];
+    char iconHeaderBytes[0x20];
 } saveFileInfo_t;
 
 typedef struct {
     u_short locationCluts[2][256];
-    char unk400[7][32];
-    char unk4E0[7][128];
-    char unk860[7][128];
-    char unkBE0[8][128];
-    char unkFE0[32];
+    char fileIconPalettes[7][32];
+    char fileIconBitmaps[7][128];
+    char reserved860[7][128];
+    char reservedBe0[8][128];
+    char reservedFe0[32];
     u_short textTable[0x800];
     saveFileInfo_t saveFileInfo[5];
 } mcdata_t;
@@ -172,9 +172,9 @@ static u_int _getNewestSaveFile(void)
     u_int fileIndex = 0;
 
     for (i = 0; i < 5; ++i) {
-        if (_saveFileInfo[i].unk4.base.slotState >= 3) {
-            if (maxCounter < _saveFileInfo[i].unk4.base.generation) {
-                maxCounter = _saveFileInfo[i].unk4.base.generation;
+        if (_saveFileInfo[i].summary.base.slotState >= 3) {
+            if (maxCounter < _saveFileInfo[i].summary.base.generation) {
+                maxCounter = _saveFileInfo[i].summary.base.generation;
                 fileIndex = i;
             }
         }
@@ -186,12 +186,12 @@ static int _findCurrentSaveOnActiveMemcard(void)
 {
     int i;
     for (i = 0; i < 5; ++i) {
-        if ((_saveFileInfo[i].unk4.base.slotState >= slotStateInUse)
-            && (_saveFileInfo[i].unk4.base.slotState == vs_main_settings.slotState)
+        if ((_saveFileInfo[i].summary.base.slotState >= slotStateInUse)
+            && (_saveFileInfo[i].summary.base.slotState == vs_main_settings.slotState)
             && (_saveFileInfo[i].key == vs_main_settings.key)
-            && (_saveFileInfo[i].unk4.stats.cumulativeSaveCount
+            && (_saveFileInfo[i].summary.stats.cumulativeSaveCount
                 == vs_main_settings.cumulativeSaveCount)
-            && (_saveFileInfo[i].unk4.base.generation
+            && (_saveFileInfo[i].summary.base.generation
                 == vs_main_settings.saveFileGeneration)) {
             return i + 1;
         }
@@ -238,23 +238,23 @@ typedef struct {
 
 typedef struct {
     saveFileInfo_t fileInfo;
-    char unk80[0x80];
-    char unk100[0x80];
+    char iconBitmap[0x80];
+    char reserved100[0x80];
     savedata_unk180_t cipherBlock;
-    char unk200[0x440];
-    char unk640[0x20];
+    char stateFlags[0x440];
+    char learnedActions[0x20];
     char mapStatus[0x48];
-    vs_main_settings_t unk6A8;
-    vs_state_AshleySnapshot unk6C8;
-    char unk7C8[15][256];
-    char unk16C8[0xB0];
+    vs_main_settings_t settings;
+    vs_state_AshleySnapshot ashleySnapshot;
+    char inventory[15][256];
+    char inventoryIndices[0xB0];
     _mpdRoomDoorSection_t entryDoor;
-    vs_main_scoredata_t unk1784;
-    int unk1898;
-    char unk189C[0x520];
+    vs_main_scoredata_t scoreData;
+    int roomStateSlot;
+    char recentRoomEnemyStates[0x520];
     vs_main_artsStatus_t artsStatus;
     vs_menu_cardContainer containerData;
-    char unk59E0[0x220];
+    char reserved59e0[0x220];
 } savedata_t;
 
 static int _verifySaveChecksums(savedata_t data[], int sectorCount)
@@ -278,7 +278,7 @@ static int _verifySaveChecksums(savedata_t data[], int sectorCount)
         p += 256;
     }
 
-    p = data->unk100;
+    p = data->reserved100;
     checksum = 0;
     for (j = 0; j < 256; ++j) {
         checksum ^= p[j];
@@ -308,7 +308,7 @@ static int _readSaveFileInfo(int id)
         if (bytesRead != sizeof saveInfo) {
             continue;
         }
-        _decode(saveInfo[3].key, &saveInfo[3].unk4.base.slotState,
+        _decode(saveInfo[3].key, &saveInfo[3].summary.base.slotState,
             sizeof saveInfo[3] - sizeof(int));
         if (_verifySaveChecksums((savedata_t*)saveInfo, 2) == 0) {
             _rMemcpy(&_saveFileInfo[id - 1], &saveInfo[3], sizeof saveInfo[3]);
@@ -375,7 +375,7 @@ static int _initSaveFileInfo(int port)
                     continue;
                 }
                 memset(&_saveFileInfo[fileNo - 1], 0, sizeof _saveFileInfo[fileNo - 1]);
-                _saveFileInfo[fileNo - 1].unk4.base.slotState = slotStateTemporary;
+                _saveFileInfo[fileNo - 1].summary.base.slotState = slotStateTemporary;
             } else if (_readSaveFileInfo(((port - 1) << 16) | fileNo) != 0) {
                 slotsAvailable += (file->size + 0x1FFF) >> 13;
             }
@@ -385,8 +385,8 @@ static int _initSaveFileInfo(int port)
 
     for (; slotsAvailable >= 3; slotsAvailable -= 3) {
         for (i = 0; i < 5; ++i) {
-            if (_saveFileInfo[i].unk4.base.slotState == slotStateUnavailable) {
-                _saveFileInfo[i].unk4.base.slotState = slotStateAvailable;
+            if (_saveFileInfo[i].summary.base.slotState == slotStateUnavailable) {
+                _saveFileInfo[i].summary.base.slotState = slotStateAvailable;
                 break;
             }
         }
@@ -484,7 +484,7 @@ static int _applyLoadedSaveFile(int verifyOnly)
     }
 
     if ((_verifySaveChecksums(spmcimg + 1, blockCount) != 0)
-        || (cipher->base.unk8 != 0x20000107)) {
+        || (cipher->base.formatSignature != 0x20000107)) {
         do {
             return 1;
         } while (0);
@@ -494,18 +494,18 @@ static int _applyLoadedSaveFile(int verifyOnly)
         return 0;
     }
 
-    _rMemcpy(&vs_main_stateFlags, spmcimg[1].unk200, sizeof vs_main_stateFlags);
-    _rMemcpy(vs_main_actionsLearned, spmcimg[1].unk640, sizeof vs_main_actionsLearned);
+    _rMemcpy(&vs_main_stateFlags, spmcimg[1].stateFlags, sizeof vs_main_stateFlags);
+    _rMemcpy(vs_main_actionsLearned, spmcimg[1].learnedActions, sizeof vs_main_actionsLearned);
     _rMemcpy(&vs_main_mapStatus, spmcimg[1].mapStatus, sizeof vs_main_mapStatus);
-    _rMemcpy(&vs_main_settings, &spmcimg[1].unk6A8, sizeof vs_main_settings);
-    _rMemcpy(&vs_state_ashleySnapshot, &spmcimg[1].unk6C8, sizeof vs_state_ashleySnapshot);
-    _rMemcpy(&vs_main_inventory, spmcimg[1].unk7C8, sizeof vs_main_inventory);
+    _rMemcpy(&vs_main_settings, &spmcimg[1].settings, sizeof vs_main_settings);
+    _rMemcpy(&vs_state_ashleySnapshot, &spmcimg[1].ashleySnapshot, sizeof vs_state_ashleySnapshot);
+    _rMemcpy(&vs_main_inventory, spmcimg[1].inventory, sizeof vs_main_inventory);
     _rMemcpy(
-        &vs_main_inventoryIndices, spmcimg[1].unk16C8, sizeof vs_main_inventoryIndices);
+        &vs_main_inventoryIndices, spmcimg[1].inventoryIndices, sizeof vs_main_inventoryIndices);
     _rMemcpy(&vs_state_savedEntryDoor, &spmcimg[1].entryDoor, sizeof vs_state_savedEntryDoor);
-    _rMemcpy(&vs_main_scoredata, &spmcimg[1].unk1784, sizeof vs_main_scoredata);
-    vs_state_currentRoomStateSlot = s4->unk1898;
-    _rMemcpy(D_80061078, spmcimg[1].unk189C, sizeof D_80061078);
+    _rMemcpy(&vs_main_scoredata, &spmcimg[1].scoreData, sizeof vs_main_scoredata);
+    vs_state_currentRoomStateSlot = s4->roomStateSlot;
+    _rMemcpy(D_80061078, spmcimg[1].recentRoomEnemyStates, sizeof D_80061078);
     spmcimg2 = &vs_main_artsStatus;
     _rMemcpy(&vs_main_artsStatus, &spmcimg[1].artsStatus, sizeof vs_main_artsStatus);
     vs_main_gametime.t = spmcimg[1].cipherBlock.stats.gameTime.t;
@@ -541,23 +541,23 @@ static void _packageGameSaveData(int targetFile)
     ((char*)&savedata->fileInfo.key)[1] = 0x43;
     ((char*)&savedata->fileInfo.key)[2] = 0x11;
     ((char*)&savedata->fileInfo.key)[3] = 3;
-    _rMemcpy(&savedata->fileInfo.unk4, s0, sizeof savedata->fileInfo.unk4);
-    savedata->fileInfo.unk4.unk20[3] += (targetFile << 8);
+    _rMemcpy(&savedata->fileInfo.summary, s0, sizeof savedata->fileInfo.summary);
+    savedata->fileInfo.summary.cardTitleTail[3] += (targetFile << 8);
 
     if (vs_main_gametime.t.h == 100) {
-        savedata->fileInfo.unk4.unk20[6] = 0x5082;
+        savedata->fileInfo.summary.cardTitleTail[6] = 0x5082;
     } else {
-        savedata->fileInfo.unk4.unk20[7] += ((vs_main_gametime.t.h / 10) << 8);
-        savedata->fileInfo.unk4.unk20[8] += ((vs_main_gametime.t.h % 10) << 8);
-        savedata->fileInfo.unk4.unk20[10] += ((vs_main_gametime.t.m / 10) << 8);
-        savedata->fileInfo.unk4.unk20[11] += ((vs_main_gametime.t.m % 10) << 8);
-        savedata->fileInfo.unk4.unk20[13] += ((vs_main_gametime.t.s / 10) << 8);
-        savedata->fileInfo.unk4.unk20[14] += ((vs_main_gametime.t.s % 10) << 8);
+        savedata->fileInfo.summary.cardTitleTail[7] += ((vs_main_gametime.t.h / 10) << 8);
+        savedata->fileInfo.summary.cardTitleTail[8] += ((vs_main_gametime.t.h % 10) << 8);
+        savedata->fileInfo.summary.cardTitleTail[10] += ((vs_main_gametime.t.m / 10) << 8);
+        savedata->fileInfo.summary.cardTitleTail[11] += ((vs_main_gametime.t.m % 10) << 8);
+        savedata->fileInfo.summary.cardTitleTail[13] += ((vs_main_gametime.t.s / 10) << 8);
+        savedata->fileInfo.summary.cardTitleTail[14] += ((vs_main_gametime.t.s % 10) << 8);
     }
-    savedata3->fileInfo.unk4.unk20[15] = 0;
-    _rMemcpy(savedata3->fileInfo.unk60, _mcData->unk400[targetFile],
-        sizeof savedata->fileInfo.unk60);
-    _rMemcpy(savedata3->unk80, _mcData->unk4E0[targetFile], sizeof savedata->unk80);
+    savedata3->fileInfo.summary.cardTitleTail[15] = 0;
+    _rMemcpy(savedata3->fileInfo.iconHeaderBytes, _mcData->fileIconPalettes[targetFile],
+        sizeof savedata->fileInfo.iconHeaderBytes);
+    _rMemcpy(savedata3->iconBitmap, _mcData->fileIconBitmaps[targetFile], sizeof savedata->iconBitmap);
 
     if (vs_main_settings.slotState == 0) {
         vs_main_settings.slotState = _keystreamBits(0x20);
@@ -573,11 +573,11 @@ static void _packageGameSaveData(int targetFile)
     vs_main_settings.saveFileGeneration = 0;
 
     for (i = 0; i < 5; ++i) {
-        if (_saveFileInfo[i].unk4.base.slotState >= slotStateInUse) {
+        if (_saveFileInfo[i].summary.base.slotState >= slotStateInUse) {
             if (vs_main_settings.saveFileGeneration
-                < _saveFileInfo[i].unk4.base.generation) {
+                < _saveFileInfo[i].summary.base.generation) {
                 vs_main_settings.saveFileGeneration =
-                    _saveFileInfo[i].unk4.base.generation;
+                    _saveFileInfo[i].summary.base.generation;
             }
         }
     }
@@ -589,7 +589,7 @@ static void _packageGameSaveData(int targetFile)
     }
 
     vs_main_settings.currentGameSaveCount = 0;
-    s5->cipherHeader.base.unk8 = 0x20000107;
+    s5->cipherHeader.base.formatSignature = 0x20000107;
     s5->stats.gameTime.t = vs_main_gametime.t;
     s5->stats.currentHP = vs_state_ashleySnapshot.stats.currentHP;
     s5->stats.maxHP = vs_state_ashleySnapshot.stats.maxHP;
@@ -604,19 +604,19 @@ static void _packageGameSaveData(int targetFile)
     s5->stats.clearCount = vs_main_stateFlags.clearCount;
     s5->stats.currentMP = vs_state_ashleySnapshot.stats.currentMP;
     s5->stats.maxMP = vs_state_ashleySnapshot.stats.maxMP;
-    _rMemcpy(savedata->unk200, &vs_main_stateFlags, sizeof savedata->unk200);
-    _rMemcpy(savedata->unk640, vs_main_actionsLearned, sizeof savedata->unk640);
+    _rMemcpy(savedata->stateFlags, &vs_main_stateFlags, sizeof savedata->stateFlags);
+    _rMemcpy(savedata->learnedActions, vs_main_actionsLearned, sizeof savedata->learnedActions);
     _rMemcpy(savedata->mapStatus, &vs_main_mapStatus, sizeof savedata->mapStatus);
-    _rMemcpy(&savedata->unk6A8, &vs_main_settings, sizeof savedata->unk6A8);
-    _rMemcpy(&savedata->unk6C8, &vs_state_ashleySnapshot, sizeof savedata->unk6C8);
-    _rMemcpy(savedata->unk7C8, &vs_main_inventory, sizeof savedata->unk7C8);
-    _rMemcpy(savedata->unk16C8, &vs_main_inventoryIndices, sizeof savedata->unk16C8);
+    _rMemcpy(&savedata->settings, &vs_main_settings, sizeof savedata->settings);
+    _rMemcpy(&savedata->ashleySnapshot, &vs_state_ashleySnapshot, sizeof savedata->ashleySnapshot);
+    _rMemcpy(savedata->inventory, &vs_main_inventory, sizeof savedata->inventory);
+    _rMemcpy(savedata->inventoryIndices, &vs_main_inventoryIndices, sizeof savedata->inventoryIndices);
     _rMemcpy(&savedata->entryDoor, &vs_state_savedEntryDoor, sizeof savedata->entryDoor);
-    _rMemcpy(&savedata->unk1784, &vs_main_scoredata, sizeof savedata->unk1784);
+    _rMemcpy(&savedata->scoreData, &vs_main_scoredata, sizeof savedata->scoreData);
     _rMemcpy(&savedata->containerData, &savedata2->containerData,
         sizeof savedata->containerData);
-    savedata->unk1898 = vs_state_currentRoomStateSlot;
-    _rMemcpy(savedata->unk189C, D_80061078, sizeof savedata->unk189C);
+    savedata->roomStateSlot = vs_state_currentRoomStateSlot;
+    _rMemcpy(savedata->recentRoomEnemyStates, D_80061078, sizeof savedata->recentRoomEnemyStates);
     _rMemcpy(&savedata->artsStatus, &vs_main_artsStatus, sizeof savedata->artsStatus);
 
     for (i = 0; i < 92; ++i) {
@@ -875,9 +875,9 @@ typedef struct {
     char selected;
     char slotUnavailable;
     char saveLocation;
-    char unk7;
+    char reserved7;
     short targetPosition;
-    short unkA;
+    short reservedA;
     short x;
     short y;
     short w;
@@ -1497,11 +1497,11 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
             _readImage(vs_getXY(768, 227), clut, vs_getWH(256, 1));
             saveInfo = &_saveFileInfo[var2];
             location = element->saveLocation - 1;
-            var1 = saveInfo->unk4.base.slotState;
-            if (saveInfo->unk4.base.slotState < 3) {
-                if (saveInfo->unk4.base.slotState == 0) {
+            var1 = saveInfo->summary.base.slotState;
+            if (saveInfo->summary.base.slotState < 3) {
+                if (saveInfo->summary.base.slotState == 0) {
                     location = -2;
-                } else if (saveInfo->unk4.base.slotState == 2) {
+                } else if (saveInfo->summary.base.slotState == 2) {
                     location = -4;
                 } else if (_isSaving != 0) {
                     location = -1;
@@ -1535,7 +1535,7 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
             _drawImage(vs_getXY(768, 227), clut, vs_getWH(256, 1));
             _drawSaveInfoUI((element->x - 22) | y, vs_uiids_number);
             _drawInteger((element->x - 9) | y, var2 + 1, 0xAU);
-            slotState = saveInfo->unk4.base.slotState;
+            slotState = saveInfo->summary.base.slotState;
             if (slotState == slotStateUnavailable) {
                 _printString((char*)(_textTable + VS_MCMAN_BIN_OFFSET_inUse),
                     element->x + 6, element->y + 10, 3);
@@ -1555,7 +1555,7 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
                     element->x + 6, element->y + 4, 0);
                 _drawSaveInfoUI(y | 172, vs_uiids_map);
                 _drawSaveInfoUI(y | 189, vs_uiids_colon);
-                var1 = saveInfo->unk4.stats.mapCompletion;
+                var1 = saveInfo->summary.stats.mapCompletion;
 
                 if (var1 == 100) {
                     _drawInteger(y | 192, 100, 100);
@@ -1566,30 +1566,30 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
                 }
                 _drawSaveInfoUI(y | 217, vs_uiids_save);
                 _drawSaveInfoUI(y | 239, vs_uiids_colon);
-                _drawInteger(y | 242, saveInfo->unk4.stats.cumulativeSaveCount, 1000);
+                _drawInteger(y | 242, saveInfo->summary.stats.cumulativeSaveCount, 1000);
                 _drawSaveInfoUI(y | 267, vs_uiids_clear);
                 _drawSaveInfoUI(y | 293, vs_uiids_colon);
-                _drawInteger(y | 296, saveInfo->unk4.stats.clearCount, 10);
+                _drawInteger(y | 296, saveInfo->summary.stats.clearCount, 10);
                 y += 13 << 16;
-                if (saveInfo->unk4.stats.clearCount != 0) {
+                if (saveInfo->summary.stats.clearCount != 0) {
                     _drawSprt(y | 69, vs_getUV0Clut(240, 16, 912, 223), vs_getWH(16, 16),
                         getTPage(clut4Bit, semiTransparencyHalf, 768, 0));
                 }
                 _drawSaveInfoUI(y | 240, vs_uiids_time);
-                var1 = saveInfo->unk4.stats.gameTime.t.h;
+                var1 = saveInfo->summary.stats.gameTime.t.h;
                 if (var1 == 100) {
                     _drawInteger(y | 263, var1, 100);
                 } else {
                     _drawInteger(y | 268, var1, 10);
                 }
                 _drawSaveInfoUI(y | 279, vs_uiids_colon);
-                _drawInteger(y | 282, saveInfo->unk4.stats.gameTime.t.m, 10);
+                _drawInteger(y | 282, saveInfo->summary.stats.gameTime.t.m, 10);
                 _drawSaveInfoUI(y | 293, vs_uiids_colon);
-                _drawInteger(y | 296, saveInfo->unk4.stats.gameTime.t.s, 10);
-                _drawHPMP(y | 88, statTypeHP, saveInfo->unk4.stats.currentHP,
-                    saveInfo->unk4.stats.maxHP);
-                _drawHPMP(y | 158, statTypeMP, saveInfo->unk4.stats.currentMP,
-                    saveInfo->unk4.stats.maxMP);
+                _drawInteger(y | 296, saveInfo->summary.stats.gameTime.t.s, 10);
+                _drawHPMP(y | 88, statTypeHP, saveInfo->summary.stats.currentHP,
+                    saveInfo->summary.stats.maxHP);
+                _drawHPMP(y | 158, statTypeMP, saveInfo->summary.stats.currentMP,
+                    saveInfo->summary.stats.maxMP);
                 y -= 17 << 16;
             }
             if ((element->selected != 0) && (_fileProgressCounter != 0)) {
@@ -1668,17 +1668,17 @@ static void _pcFileElement(fileMenuElements_t* element)
     }
     if (slot < 5 && _saveFileInfo != NULL && _textTable != NULL && _mcData != NULL) {
         info = &_saveFileInfo[slot];
-        record.slot_state = info->unk4.base.slotState;
-        record.map = info->unk4.stats.mapCompletion;
-        record.saves = info->unk4.stats.cumulativeSaveCount;
-        record.clears = info->unk4.stats.clearCount;
-        record.hours = info->unk4.stats.gameTime.t.h;
-        record.minutes = info->unk4.stats.gameTime.t.m;
-        record.seconds = info->unk4.stats.gameTime.t.s;
-        record.hp = info->unk4.stats.currentHP;
-        record.hp_max = info->unk4.stats.maxHP;
-        record.mp = info->unk4.stats.currentMP;
-        record.mp_max = info->unk4.stats.maxMP;
+        record.slot_state = info->summary.base.slotState;
+        record.map = info->summary.stats.mapCompletion;
+        record.saves = info->summary.stats.cumulativeSaveCount;
+        record.clears = info->summary.stats.clearCount;
+        record.hours = info->summary.stats.gameTime.t.h;
+        record.minutes = info->summary.stats.gameTime.t.m;
+        record.seconds = info->summary.stats.gameTime.t.s;
+        record.hp = info->summary.stats.currentHP;
+        record.hp_max = info->summary.stats.maxHP;
+        record.mp = info->summary.stats.currentMP;
+        record.mp_max = info->summary.stats.maxMP;
         _pcCodes(record.in_use, sizeof record.in_use,
             (char*)(_textTable + VS_MCMAN_BIN_OFFSET_inUse), vs_char_terminator);
         _pcCodes(record.empty, sizeof record.empty,
@@ -1951,8 +1951,8 @@ static int _showLoadFilesMenu(int initPort)
                 i + 5, ((72 + i * 40) << 16) | 64, vs_getWH(256, 32), 0);
             element->slotId = i;
             element->slotUnavailable =
-                _saveFileInfo[i].unk4.base.slotState < slotStateInUse;
-            element->saveLocation = _saveFileInfo[i].unk4.stats.saveLocation;
+                _saveFileInfo[i].summary.base.slotState < slotStateInUse;
+            element->saveLocation = _saveFileInfo[i].summary.stats.saveLocation;
         }
         state = handleInput;
         _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_selectFile);
@@ -1974,7 +1974,7 @@ static int _showLoadFilesMenu(int initPort)
         currentSlot = selectedSlot + page;
 
         if (vs_main_buttonsPressed.all & PADRright) {
-            if (_saveFileInfo[currentSlot].unk4.base.slotState >= slotStateInUse) {
+            if (_saveFileInfo[currentSlot].summary.base.slotState >= slotStateInUse) {
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUSELECT);
                 _fileMenuElements[currentSlot + 5].selected = 1;
                 _selectCursorXy = 0;
@@ -2169,7 +2169,7 @@ static long _selectLoadMemoryCard(int initPort)
             break;
         }
         for (i = 0; i < 5; ++i) {
-            if (_saveFileInfo[i].unk4.base.slotState > slotStateAvailable) {
+            if (_saveFileInfo[i].summary.base.slotState > slotStateAvailable) {
                 break;
             }
         }
@@ -2538,8 +2538,8 @@ static int _showSaveFilesMenu(int initPort)
                 i + 5, vs_getXY(64, i * 40 + 72), vs_getWH(256, 32), 0);
             element->slotId = i;
             element->slotUnavailable =
-                _saveFileInfo[i].unk4.base.slotState == slotStateUnavailable;
-            element->saveLocation = _saveFileInfo[i].unk4.stats.saveLocation;
+                _saveFileInfo[i].summary.base.slotState == slotStateUnavailable;
+            element->saveLocation = _saveFileInfo[i].summary.stats.saveLocation;
         }
         state = handleInput;
         /* fallthrough */
@@ -2556,7 +2556,7 @@ static int _showSaveFilesMenu(int initPort)
             }
             val = fileSlot + page;
             if (vs_main_buttonsPressed.all & PADRright) {
-                if (_saveFileInfo[val].unk4.base.slotState != slotStateUnavailable) {
+                if (_saveFileInfo[val].summary.base.slotState != slotStateUnavailable) {
                     vs_main_playSfxDefault(0x7E, VS_SFX_MENUSELECT);
                     _fileMenuElements[val + 5].selected = 1;
                     _selectCursorXy = 0;
@@ -2600,7 +2600,7 @@ static int _showSaveFilesMenu(int initPort)
                 state = format;
             } else if (val > memcardMaskedHandlerError) {
                 val = fileSlot + page;
-                if (_saveFileInfo[val].unk4.base.slotState == slotStateAvailable) {
+                if (_saveFileInfo[val].summary.base.slotState == slotStateAvailable) {
                     if (_createSaveFile(port, val + 1) != 0) {
                         state = leaveWithTimer;
                         _memoryCardMessage =
@@ -2667,7 +2667,7 @@ static int _showSaveFilesMenu(int initPort)
                         (*(int*)&vs_main_settings & ~0x10) | (v * 0x10);
                 }
                 memset(&_saveFileInfo[saveId], 0, sizeof _saveFileInfo[saveId]);
-                _saveFileInfo[saveId].unk4.base.slotState = slotStateTemporary;
+                _saveFileInfo[saveId].summary.base.slotState = slotStateTemporary;
                 _fileMenuElements[saveId + 5].saveLocation = 0;
                 _rMemcpy((savedata_t*)_spmcimg + 1, (savedata_t*)_spmcimg + 2,
                     sizeof(savedata_t));
@@ -2681,10 +2681,10 @@ static int _showSaveFilesMenu(int initPort)
                     _spmcimg + sizeof _saveFileInfo[saveId] * 3,
                     sizeof _saveFileInfo[saveId]);
                 _decode(_saveFileInfo[saveId].key,
-                    &_saveFileInfo[saveId].unk4.base.slotState,
+                    &_saveFileInfo[saveId].summary.base.slotState,
                     sizeof _saveFileInfo[saveId] - sizeof(int));
                 _fileMenuElements[saveId + 5].saveLocation =
-                    _saveFileInfo[saveId].unk4.stats.saveLocation;
+                    _saveFileInfo[saveId].summary.stats.saveLocation;
                 vs_main_playSfxDefault(0x7E, VS_SFX_FILEOPCOMPLETE);
                 saveSuccessful = 1;
                 _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_saved);
@@ -2806,7 +2806,7 @@ static int _selectSaveMemoryCard(int initPort)
             _memcardFileCount = 0;
             j = slotStateAvailable;
             for (i = 4; i >= 0; --i) {
-                _saveFileInfo[i].unk4.base.slotState = j;
+                _saveFileInfo[i].summary.base.slotState = j;
             }
             _showSaveFilesMenu(port);
             state = showSaveMenu;
@@ -2836,7 +2836,7 @@ static int _selectSaveMemoryCard(int initPort)
             break;
         }
         for (i = 0; i < 5; ++i) {
-            if (_saveFileInfo[i].unk4.base.slotState != slotStateUnavailable) {
+            if (_saveFileInfo[i].summary.base.slotState != slotStateUnavailable) {
                 break;
             }
         }

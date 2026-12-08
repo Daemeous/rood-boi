@@ -234,58 +234,76 @@ def main():
         stats = g.call("render_stats")
         check(stats["effect_polygons"] > 0, f"the frame's render draws {stats['effect_polygons']} effect polygons from lists")
         inbetween(args.spell)
-        g.rewind()
-        g.run(20)
-        r.refill()
-        before = g.call("action")["started"]
-        g.call("action", id=args.spell)
-        for _ in range(60):
-            g.run(2)
-            if g.call("action")["started"] > before:
-                break
-        for _ in range(FRAMES):
-            g.run(2)
-            prims = g.call("prims")
-            if prims["native"] > 0 and prims["cells"] >= 24:
-                break
+
         for capability in ("game.pause", "camera", "post", "ui.hide", "capture", "input.capture"):
             g.call("lua", action="grant", plugin=PLUGIN, capability=capability)
-        g.run(4)
-        value("rood.game.pause()")
-        rendered("rood.ui.hide()")
-        rendered("assert(rood.camera.begin()) return true")
 
-        def effect_mask(tag, code):
-            """The pixels the effect makes at this camera: the picture with it against the picture with its colours at 0."""
-            rendered(code)
-            rendered(NUDGE)
-            with_effect = picture(tag)
-            stats = g.call("render_stats")
-            g.call("settings", apply="effect_brightness 0")
-            rendered(NUDGE)
-            without = picture(tag + "-off")
-            g.call("settings", apply="effect_brightness 1")
-            mask = np.abs(with_effect - without).max(axis=2) > 8
-            return mask, stats["effect_polygons"]
+        poses = [
+            ("pose0", NUDGE),
+            ("turned", "return rood.camera.orbit(25, 8)"),
+            ("moved", "return rood.camera.orbit(-30, -6)"),
+            ("away", "local p = rood.camera.get() return rood.camera.set { yaw = p.yaw + 180, pitch = p.pitch }"),
+        ]
+
+        def held_pictures(brightness, suffix):
+            # The held frame retains the colors submitted by the game. Record
+            # both versions of the same cast before beginning their camera holds.
+            g.rewind()
+            g.call("settings", apply=f"effect_brightness {brightness}")
+            g.run(20)
+            r.refill()
+            before = g.call("action")["started"]
+            g.call("action", id=args.spell)
+            for _ in range(60):
+                g.run(2)
+                if g.call("action")["started"] > before:
+                    break
+            for _ in range(FRAMES):
+                g.run(2)
+                prims = g.call("prims")
+                if prims["native"] > 0 and prims["cells"] >= 24:
+                    break
+            # The rings of spell 126 are still fading in when their first
+            # native cells appear. Hold after their colors become visible.
+            g.run(12 if args.spell == SPELL else 4)
+            value("rood.game.pause()")
+            rendered("rood.ui.hide()")
+            rendered("assert(rood.camera.begin()) return true")
+            held_vsync = g.status()["vsync"]
+            pictures = {}
+            for tag, code in poses:
+                rendered(code)
+                rendered(NUDGE)
+                pictures[tag] = (picture(tag + suffix), g.call("render_stats")["effect_polygons"])
+            rendered("rood.camera.finish() return true")
+            value("rood.ui.show() rood.game.resume() return true")
+            return held_vsync, pictures
+
+        on_vsync, with_effect = held_pictures(1, "")
+        off_vsync, without_effect = held_pictures(0, "-off")
+        check(on_vsync == off_vsync, f"both pictures hold the same game vsync ({on_vsync}, {off_vsync})")
+
+        def effect_mask(tag):
+            picture_on, polys = with_effect[tag]
+            picture_off, _ = without_effect[tag]
+            return np.abs(picture_on - picture_off).max(axis=2) > 8, polys
 
         def centre(mask):
             ys, xs = np.nonzero(mask)
             return (float(xs.mean()), float(ys.mean())) if len(xs) else (0.0, 0.0)
 
-        base, polys = effect_mask("pose0", NUDGE)
+        base, polys = effect_mask("pose0")
         check(base.sum() > 200, f"at the game's pose the effect has {int(base.sum())} pixels ({polys} effect polygons drawn)")
-        poses = [("turned", "return rood.camera.orbit(25, 8)"), ("moved", "return rood.camera.orbit(-30, -6)")]
         c0 = centre(base)
-        for tag, code in poses:
-            mask, polys = effect_mask(tag, code)
+        for tag in ("turned", "moved"):
+            mask, polys = effect_mask(tag)
             c = centre(mask)
             overlap = (mask & base).sum() / max(1, min(mask.sum(), base.sum()))
             print(f"      {tag}: {int(mask.sum())} pixels, {polys} polygons, centre {c0[0]:.0f},{c0[1]:.0f} -> {c[0]:.0f},{c[1]:.0f}, overlap {overlap:.2f}", flush=True)
             check(mask.sum() > 100 and polys > 0, f"{tag}: a free camera draws the effect ({int(mask.sum())} pixels, {polys} polygons)")
             check(abs(c[0] - c0[0]) + abs(c[1] - c0[1]) > 6 or overlap < 0.8, f"{tag}: the effect moved with the camera (its pixels' centre {c0[0]:.0f},{c0[1]:.0f} -> {c[0]:.0f},{c[1]:.0f})")
-        away, polys = effect_mask("away", "local p = rood.camera.get() return rood.camera.set { yaw = p.yaw + 180, pitch = p.pitch }")
+        away, _ = effect_mask("away")
         check(away.sum() < base.sum() / 4, f"turned away from the cast the effect is gone ({int(away.sum())} pixels against {int(base.sum())})")
-        rendered("rood.camera.finish() return true")
     finally:
         r.close()
     if failures:

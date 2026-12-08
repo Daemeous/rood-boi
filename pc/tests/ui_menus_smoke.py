@@ -184,9 +184,9 @@ def main():
         check(current_menu() == CLOSED, "and Triangle closes it")
 
         # Break Arts: unlock the break arts in RAM (vs_main_actions records of 52 bytes, unlocked =
-        # byte 13 bit 7; D_800EBD68[2..3] = the break arts range vs_menu_frameworkOpenGameMenu checks for the
+        # byte 13 bit 7; vs_menu_frameworkAbilityGroupActionRanges[2..3] = the break arts range vs_menu_frameworkOpenGameMenu checks for the
         # Break Arts command)
-        lo, hi = game.data("D_800EBD68[2]", 2)
+        lo, hi = game.data("vs_menu_frameworkAbilityGroupActionRanges[2]", 2)
         for a in range(lo, hi):
             b = game.data("vs_main_actions", 1, offset=a * 52 + 13)[0]
             game.store_data("vs_main_actions", bytes([b | 0x80]), offset=a * 52 + 13)

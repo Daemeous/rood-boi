@@ -33,8 +33,8 @@ pub const MovingPlatform = extern struct {
         if (@sizeOf(@This()) != @sizeOf(Shared) or
             @offsetOf(@This(), "waypoints") != @offsetOf(Shared, "unk8") or
             @offsetOf(@This(), "segmentVelocities") != @offsetOf(v.RoomMotionVectors, "velocities") or
-            @offsetOf(@This(), "positionX") != @offsetOf(Shared, "unkA8") or
-            @offsetOf(@This(), "tileCell") != @offsetOf(Shared, "unkB4"))
+            @offsetOf(@This(), "positionX") != @offsetOf(Shared, "positionX") or
+            @offsetOf(@This(), "tileCell") != @offsetOf(Shared, "tileCell"))
             @compileError("MPD moving platform layout changed");
     }
 };

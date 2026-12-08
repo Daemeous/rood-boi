@@ -11,6 +11,6 @@ pub const TrackPair = extern struct {
 comptime {
     const std = @import("std");
     const Pose = views.D_800F4538_unkC54;
-    std.debug.assert(@offsetOf(TrackPair, "delta") == @offsetOf(Pose, "unk2A0") - @offsetOf(Pose, "turns"));
-    std.debug.assert(@offsetOf(TrackPair, "delta") == @offsetOf(Pose, "unk3F0") - @offsetOf(Pose, "scaleKeys"));
+    std.debug.assert(@offsetOf(TrackPair, "delta") == @offsetOf(Pose, "rotationDeltas") - @offsetOf(Pose, "turns"));
+    std.debug.assert(@offsetOf(TrackPair, "delta") == @offsetOf(Pose, "scaleDeltas") - @offsetOf(Pose, "scaleKeys"));
 }

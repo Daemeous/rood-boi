@@ -35,10 +35,10 @@ u_long* vs_battle_setSpriteDefaultTexPage(
  */
 u_long* vs_battle_setSprite(int brightnessTransparency, int xy, int wh, u_long* nextPrim);
 
-void func_800C031C(void);
-void func_800C05B4(void);
-void func_800C06E0(void);
-void func_800C0738(void);
+void vs_battle_initializeSphereState(void);
+void vs_battle_freeTargetSphereState(void);
+void vs_battle_clearPrimarySphereVolume(void);
+void vs_battle_clearSecondarySphereVolume(void);
 
 /**
  * Plays SFX ID 7

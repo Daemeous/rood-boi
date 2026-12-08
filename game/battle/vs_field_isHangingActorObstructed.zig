@@ -23,7 +23,7 @@ pub fn vs_field_isHangingActorObstructed(actor: ?*v.D_800F4538_t) callconv(.c) c
     psx.setBits(&a.unk0, "unkC_0", saved);
     psx.setBits(&a.unk0, "unkA_3", 2);
 
-    var direction: c_int = @as(c_int, psx.conv(u16, a.unk1800)) >> 9;
+    var direction: c_int = @as(c_int, psx.conv(u16, a.moveFacing)) >> 9;
     contacts[@intCast(direction)] = 0;
     contacts[@intCast(direction + 1)] = 0;
 
