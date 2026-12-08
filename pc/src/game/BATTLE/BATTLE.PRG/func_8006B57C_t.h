@@ -232,7 +232,11 @@ typedef struct {
 
 /* Named C view of the inventory storage shared with the container UI. */
 typedef struct __attribute__((may_alias)) {
+#ifdef VS_BIG_INVENTORY
+    char savedInventory[VS_INVENTORY_BYTES]; /* the bigger bag while the container is open */
+#else
     char savedInventory[15][256];
+#endif
     vs_main_inventoryIndices_t savedInventoryIndices;
     vs_menu_containerData storedContainer;
     vs_menu_containerData transferPreview;
