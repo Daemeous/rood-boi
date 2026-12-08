@@ -48,11 +48,29 @@ When it's done, run:
 * rood-boi/play-callo.sh  - the game with Merlose (if you chose her)
 * rood-boi/play-extras.sh  - the game with your extras, without Merlose
                             (if you chose extras but not Merlose)
+* rood-boi/record-bug-report.sh - the game, recording a bug report (see below)
 
 Escape or F1 in the game opens the editor and settings. Your saves and
 settings are in rood-boi/pc/save and rood-boi/pc/user, and are kept when
 you build again. On a laptop with an NVIDIA GPU the game uses it
 automatically (ROOD_GPU=integrated keeps the default GPU).
+
+
+REPORTING A BUG
+---------------
+rood-boi/record-bug-report.sh starts the game while it records what you
+press. Play until the bug happens, then close the game window. You get
+ONE file in rood-boi/bug-reports (a .zip, or a .tar.gz if zip isn't
+installed): attach it to your GitHub issue and say what went wrong. With
+it we can replay your session and watch the bug happen.
+* You play on copies of your saves and settings: your own saves are not
+  changed, and saves you make while recording are not kept.
+* The file holds the recording, copies of your saves and settings from
+  when you started, the game's log (with timing lines, useful for
+  slowdowns) and a short info file (which game file, your Linux version
+  and graphics card). Your user name is taken out of them.
+* If you have more than one game (with Merlose, with extras), it asks
+  which one.
 
 
 HD TEXTURE PACKS

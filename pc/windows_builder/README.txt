@@ -43,10 +43,28 @@ When it's done, open the new "rood-boi" folder and double-click:
 * play-callo.bat  - the game with Merlose (if you chose her)
 * play-extras.bat  - the game with your extras, without Merlose
                     (if you chose extras but not Merlose)
+* Record bug report.bat - the game, recording a bug report (see below)
 
 Escape or F1 in the game opens the editor and settings. Your saves and
 settings are in rood-boi\pc\save and rood-boi\pc\user, and are kept when
 you build again.
+
+
+REPORTING A BUG
+---------------
+"Record bug report.bat" in the rood-boi folder starts the game while it
+records what you press. Play until the bug happens, then close the game
+window. You get ONE zip file in rood-boi\bug-reports (the folder opens by
+itself): attach it to your GitHub issue and say what went wrong. With it
+we can replay your session on our PC and watch the bug happen.
+* You play on copies of your saves and settings: your own saves are not
+  changed, and saves you make while recording are not kept.
+* The zip holds the recording, copies of your saves and settings from
+  when you started, the game's log (with timing lines, useful for
+  slowdowns) and a short info file (which game file, your Windows version
+  and graphics card). Your Windows user name is taken out of them.
+* If you have more than one game (with Merlose, with extras), it asks
+  which one.
 
 
 HD TEXTURE PACKS
