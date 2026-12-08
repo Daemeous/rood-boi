@@ -141,7 +141,7 @@ static void seal(unsigned char* f)
         sum ^= f[i];
     f[FRAME_SIZE - 1] = sum;
 }
-static unsigned get32(unsigned char* p) { return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24; }
+static unsigned get32(const unsigned char* p) { return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24; }
 static void put32(unsigned char* p, unsigned v)
 {
     p[0] = v;
