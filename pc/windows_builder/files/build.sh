@@ -237,6 +237,15 @@ EOF
     else
         rm -f "$PLAY/rood-extras" "$PLAY/play-extras.sh"
     fi
+    # Bug reports: record-bug-report.sh records a session into one file for an issue (pc/tools/bug_report)
+    cp pc/tools/bug_report/record-bug-report.sh "$PLAY/record-bug-report.sh"
+    chmod +x "$PLAY/record-bug-report.sh"
+    {
+        echo "commit: $(git rev-parse HEAD)"
+        echo "commit subject: $(git log -1 --format='%cs %s')"
+        echo "branch: $BRANCH"
+        echo "built: $(date '+%Y-%m-%d %H:%M:%S %z')"
+    } > "$PLAY/build-info.txt"
     if [ -n "$OWNER" ]; then
         chown -R "$OWNER" "$PLAY" "$OUT/build.log"
     fi

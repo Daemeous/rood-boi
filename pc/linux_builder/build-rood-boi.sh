@@ -192,4 +192,5 @@ say ""
 say "Done! To play, run:"
 say "  $here/rood-boi/play.sh"
 yes "$merlose" && say "  $here/rood-boi/play-callo.sh   (with Merlose)"
+say "  $here/rood-boi/record-bug-report.sh   (play and record a bug report: one file for a GitHub issue)"
 exit 0

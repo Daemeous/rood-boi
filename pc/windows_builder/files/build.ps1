@@ -289,6 +289,7 @@ if ($Native) {
     Say "  play.bat         - the game"
     if ($Merlose) { Say "  play-callo.bat   - the game with Merlose" }
     elseif ((Yes "max_stat_items") -or (Yes "choosable_bonus_wheel")) { Say "  play-extras.bat  - the game with your extras (no Merlose)" }
+    Say "  Record bug report.bat - play and record a bug report (one zip for a GitHub issue)"
     exit 0
 }
 
@@ -363,3 +364,4 @@ Say "Done! To play, open the rood-boi folder here and double-click:"
 Say "  play.bat         - the game"
 if ($Merlose) { Say "  play-callo.bat   - the game with Merlose" }
 elseif ((Yes "max_stat_items") -or (Yes "choosable_bonus_wheel")) { Say "  play-extras.bat  - the game with your extras (no Merlose)" }
+Say "  Record bug report.bat - play and record a bug report (one zip for a GitHub issue)"
