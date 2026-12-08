@@ -9,7 +9,7 @@ const std = @import("std");
 const MenuHeap = extern struct {
     menuItems: [40]v.vs_battle_menuItem_t,
     stringBuf: [0x60]u8,
-    rowTypeBuf: [0xC4 / @sizeOf(i32)]i32,
+    rowTypeBuf: [(block.total - block.row_types_at) / @sizeOf(i32)]i32, // 0xC4 bytes; more with the bigger bag (menu_block.zig)
 
     comptime {
         std.debug.assert(@offsetOf(MenuHeap, "stringBuf") == block.strings_at);
