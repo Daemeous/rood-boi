@@ -850,7 +850,7 @@ void pc_ctr_commit(const pc_ctr* c) /* func_80107490 state 15, YES (3010-3026) *
 int pc_ctr_enter(const pc_ctr* c) /* func_80107490(arg0 != 0) (2429) and its state 1: the data they write */
 {
     int i;
-    zero(&c->st->unk87B0, sizeof c->st->unk87B0); /* vs_battle_rMemzero */
+    zero(&c->st->stagedTransfer, sizeof c->st->stagedTransfer); /* vs_battle_rMemzero */
     zero(c->st->itemsToTransfer, sizeof c->st->itemsToTransfer);
     i = pc_ctr_misc_count(c); /* the right panel's slide-in: func_80103270 */
     pc_ctr_rebuild(c);
