@@ -220,8 +220,8 @@ void padlock_icon(const Frame& f, float cx, float cy, bool key, unsigned body, u
 // at the moment of this image between their arrivals (one game frame behind,
 // as the presenter's). Nothing in between for sets that are not the same
 // rooms, a jump (epoch: a snap to a room, the scale) or a step past what the
-// pad makes in a frame. The modern overlay is built once a field today, so
-// this gives the field's rate; built per image, the display's.
+// pad makes in a frame. With interp_ui_modern the menus are drawn again for
+// the images between two builds (phase_ahead), so this runs at the display's rate.
 struct Between {
     int serial = -1;
     double seen = 0, interval = 1.0 / 30;
@@ -236,8 +236,8 @@ double clock_now()
 // t in [0, 1] from prev to g, or -1: g alone.
 double between_t(const pc_ui_map_geometry& g, const pc_ui_map_geometry* prev)
 {
-    double now = clock_now();
-    if (g.serial != between.serial) {
+    double now = clock_now() + phase_ahead(); // (a visual pass: the image's time, ui_draw.cpp)
+    if (g.serial != between.serial && !visual_pass()) {
         double gap = now - between.seen;
         between.interval = between.serial == g.serial - 1 && gap > 1.0 / 240 && gap < 0.25 ? gap : 1.0 / 30;
         between.serial = g.serial, between.seen = now;
