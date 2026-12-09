@@ -140,9 +140,9 @@ static void _equipEnter(vs_battle_actor* callo)
     }
 
     /* The EQUIP screens work on vs_battle_characterState: give it her stats */
-    _ashleyStats = psx_get(vs_battle_characterState->unk3C);
+    _ashleyStats = psx_get(vs_battle_characterState->stats);
     _ashleyWeaponCategory = vs_battle_characterState->equippedWeaponCategory;
-    psx_copy(vs_battle_characterState->unk3C, callo->unk3C);
+    psx_copy(vs_battle_characterState->stats, callo->stats);
     _previewCallo();
 }
 
@@ -154,7 +154,7 @@ static void _equipLeave(void)
     int part;
 
     if (_menuMode == 2) {
-        stats = psx_get(vs_battle_characterState->unk3C);
+        stats = psx_get(vs_battle_characterState->stats);
         for (i = 0; i <= loadoutAccessory + 1; ++i) {
             loadout[i] = 0;
         }
@@ -200,7 +200,7 @@ static void _equipLeave(void)
         for (i = 0; i < VS_INVENTORY_ARMOR; ++i) {
             vs_main_inventory.armor[i].limb = _ashleyArmorLimb[i];
         }
-        psx_set(vs_battle_characterState->unk3C, _ashleyStats);
+        psx_set(vs_battle_characterState->stats, _ashleyStats);
         vs_battle_characterState->equippedWeaponCategory = _ashleyWeaponCategory;
         vs_menu_frameworkReleaseActorPreview();
         vs_menu_frameworkLoadActorPreview(0);
@@ -269,20 +269,20 @@ static void _resetCalloAnimation(void)
     for (i = 0; i < 2; ++i) {
         wep = vs_battle_wepModels[_calloSlot * 2 + i];
         if (wep != NULL) {
-            if (model->unk0.weaponDrawn) {
+            if (model->instance.weaponDrawn) {
                 wep->scale = 0x40;
-                wep->unk8_4 = 1;
+                wep->shown = 1;
             } else {
                 wep->scale = 0;
             }
         }
     }
     vs_field_refreshAshleyInteractionTile(model);
-    anim = model->unk0.weaponDrawn ? ANIM_IDLE_DRAWN : ANIM_IDLE;
+    anim = model->instance.weaponDrawn ? ANIM_IDLE_DRAWN : ANIM_IDLE;
     model->animationId = anim;
-    model->unk5AC_20 = 0;
-    model->unk187C = vs_actors_findActorAnimationHeader(model, anim, &frames);
-    model->animationSet = D_800F49DC;
+    model->actionLocked = 0;
+    model->animationTableToken = vs_actors_findActorAnimationHeader(model, anim, &frames);
+    model->animationSet = vs_actors_lastResolvedSequenceIndex;
     model->animationLength = *frames;
     vs_actors_initializeActorAnimationPose(model, &model->pose);
     vs_actors_advanceSkeletalAnimation(model, &model->pose, 1);
@@ -318,9 +318,9 @@ static void _queueCalloModel(vs_battle_actor* callo, int wepId, int material)
     objData.dataType = 3;
     objData.index = _calloSlot * 2 + isShield;
     objData.modelId = wepId;
-    psx_copy(objData.destination, callo->unk48[isShield]);
+    psx_copy(objData.destination, callo->equipmentModels[isShield]);
     objData.actorId = _calloSlot;
-    objData.unk11 = isShield ? 0xF1 : 0xF0;
+    objData.asset.textureSlot = isShield ? 0xF1 : 0xF0;
     objData.material = material;
     vs_battle_populateDataSlot(&objData);
 }
@@ -336,12 +336,12 @@ static int _equipCallo(vs_battle_actor* callo, int category, int wepId, int mate
         _newAnimSet = 0;
         if (category == 0) {
             vs_content_releaseWeaponModel(_calloSlot * 2 + 1);
-            if (wepId && _twoHanded(model->unk5B1)) {
+            if (wepId && _twoHanded(model->sequenceModelId)) {
                 vs_content_releaseWeaponModel(_calloSlot * 2);
                 _newAnimSet = UNARMED_CATEGORY;
             }
         } else {
-            if (CALLO_ANIM_SET(category) != model->unk5B1) {
+            if (CALLO_ANIM_SET(category) != model->sequenceModelId) {
                 _newAnimSet = CALLO_ANIM_SET(category);
             }
             vs_content_releaseWeaponModel(_calloSlot * 2);
@@ -366,7 +366,7 @@ static int _equipCallo(vs_battle_actor* callo, int category, int wepId, int mate
             /* The preview shares her set, but vs_content_releaseActorSequence only looks for other users from
              * slot 2 up, so it would free it under the preview (then freed again when the
              * preview is rebuilt). The preview is idle (sheathed set) until it's rebuilt. */
-            psx_set(preview->unk5D8, NULL);
+            psx_set(preview->battleSequence, NULL);
             _loadCalloAnimSet(_newAnimSet);
         }
         _equipStep = 2;
@@ -381,7 +381,7 @@ static int _equipCallo(vs_battle_actor* callo, int category, int wepId, int mate
         vs_menu_frameworkCloneActorPreview(_calloSlot);
         vs_menu_frameworkResetActorPreviewPose();
         preview = vs_actors_actorRecords[PREVIEW];
-        preview->unk0.weaponDrawn = 0;
+        preview->instance.weaponDrawn = 0;
         vs_actors_playActorAnimation(PREVIEW, ANIM_IDLE, 0, 0);
         vs_actors_advanceSkeletalAnimation(preview, &preview->pose, 1);
         vs_main_memcpy(&preview->blendPose, &preview->pose, sizeof preview->blendPose);
@@ -530,7 +530,7 @@ static void _toggleSpell(int id)
 
     callo = _calloActor();
     if (callo != NULL) {
-        _learnSpells(psx_get(callo->unk3C));
+        _learnSpells(psx_get(callo->stats));
         /* Her AI reads its actions when it starts: respawn her once the menu has closed */
         _respawnPending = 1;
     }
