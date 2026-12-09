@@ -1281,6 +1281,12 @@ def suites(args, mode="egl"):
                       "of the rules; Square idempotent; text = MENU9's statics; MON.BIN = _monBinData; pointer at "
                       "4:3 and 16:9 (one SDL click); theme reload and RPC override; card copy unchanged")]
           if args.save.exists() else []),
+        *([Suite("ui_bestiary_viewer_smoke", [PY, str(TESTS / "ui_bestiary_viewer_smoke.py"), "--card", str(args.save)],
+                 600,
+                 note="Bestiary viewer: MENU9's own Encyclopaedia viewer runs (ui_menus off); native: a foe's model "
+                      "through MENU9's ZUD loader on the shared model host (shown, stick / drag turn, R1 next foe, "
+                      "Cross: heap and slot 1 back), a close during the load drains it; the Ashley tab on the host")]
+          if args.save.exists() else []),
         *([Suite("ui_workshop_smoke", [PY, str(TESTS / "ui_workshop_smoke.py"), "--card", str(args.save)], 300,
                  note="Items > Workshop: same bag, indices and MENUC cursor memories as the original Setup screen "
                       "(MENUC / MENU8) for repair, gems, disassemble (equipped too), assemble, rename, combine x3")]
@@ -1541,7 +1547,7 @@ CHECKPOINT_SUITES = {
     "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
-    "ui_ashley_detail_smoke", "ui_score_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "modern_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke",
+    "ui_ashley_detail_smoke", "ui_score_smoke", "ui_bestiary_viewer_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "modern_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke",
     "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke",
     "repl_smoke", "lua_imgui_smoke", "photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pose_smoke", "photo_firstmove_smoke", "photo_savepoint_smoke", "photo_pace_smoke", "photo_full_room_smoke", "photo_equipment_smoke", "studio_smoke", "studio_window_smoke", "studio_locate_smoke",
     "cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "cutscene_freecam_smoke",

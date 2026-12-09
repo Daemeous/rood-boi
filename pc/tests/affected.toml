@@ -456,6 +456,11 @@ suites = ["ui_*", "ctest", "button_roles_smoke", "button_roles_symbols_smoke", "
           "interp_menu_2d_smoke", "system_settings_smoke", "weapon_slots_smoke", "menu0_levelled_smoke",
           "save_menu_smoke", "options_*", "quit_smoke"]
 
+# the Score screen's original (MENU9) and its loader the Bestiary viewer shares
+[[rule]]
+paths = ["pc/src/game/MENU/MENU9.PRG/*"]
+suites = ["ui_score_smoke", "ui_bestiary_viewer_smoke"]
+
 # ---- menu extensions: the plugin rows of the bag's menus and the loot, the core's effects, the shipped rood.storage ----
 [[rule]]
 paths = ["pc/src/ui/menu_ext*", "pc/src/ui/menu_effects.*", "pc/src/ui/loot_storage.*", "pc/src/lua/lua_api_menu_ext.cpp",

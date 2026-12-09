@@ -2716,17 +2716,24 @@ extern "C" void pc_ui_shell_ashley_effects_shown(int n)
     ash_clamp();
 }
 extern "C" int pc_ui_shell_wants_model(void) { return on_ashley(); }
+// The Score screen's Bestiary viewer (ui_score.cpp): its foe while the shell shows it.
+extern "C" int pc_ui_shell_wants_foe(void)
+{
+    return s.visible && on_system() && pc_ui_score_mode() == PC_UI_SCORE_BESTIARY ? pc_ui_score_viewer_foe() : -1;
+}
+// A model shows that the drag turns: Ashley's, or the Bestiary viewer's foe.
+static bool on_model() { return on_ashley() || pc_ui_shell_wants_foe() >= 0; }
 extern "C" void pc_ui_shell_model_drag(float dx, float dy)
 {
-    if (!on_ashley() || dx != dx || dy != dy) // not shown, or NaN
+    if (!on_model() || dx != dx || dy != dy) // not shown, or NaN
         return;
     s.drag_x += dx;
     s.drag_y += dy;
 }
 extern "C" void pc_ui_shell_model_turn(float* yaw_delta, float* pitch_delta)
 {
-    *yaw_delta = on_ashley() ? s.drag_x : 0;
-    *pitch_delta = on_ashley() ? s.drag_y : 0;
+    *yaw_delta = on_model() ? s.drag_x : 0;
+    *pitch_delta = on_model() ? s.drag_y : 0;
     s.drag_x = s.drag_y = 0;
 }
 

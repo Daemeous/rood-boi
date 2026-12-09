@@ -774,8 +774,11 @@ static void draw_frame(float dt)
     ImVec2 v1((float)(pc_gl_view[0] + pc_gl_view[2]), (float)(pc_gl_view[1] + pc_gl_view[3]));
     if (!(pc_hw_present_menu_model && pc_hw_present_menu_model()))
         f.dl->AddRectFilled(v0, v1, t.ground);
+    float foe_rect[4];
     if (model)
         drag_model(m, ash->model_rect);
+    else if (pc_ui_shell_score_shown() && bestiary_model_shown(foe_rect)) // the Bestiary's viewer (ui_score_draw.cpp)
+        drag_model(m, foe_rect);
     else
         mouse_drag.on = rpc_drag.on = false;
 

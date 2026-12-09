@@ -18,10 +18,12 @@
  * original. A section: Up / Down step (key repeat; sound 4 a move), L1 / R1
  * the previous / next section (wrapping, sound 4), the Bestiary's L2 / R2 a
  * page (theme page_rows), Cross back to Home (sound 6), Triangle closes (sound
- * 6), Square the original. The Bestiary's Circle: an unlocked foe shows the
- * hint "Original screen (Encyclopaedia)" (Square opens MENU9 on its top menu,
- * the Encyclopaedia row selected; the viewer is the original's in pass 1); a
- * locked one plays sound 7.
+ * 6), Square the original. The Bestiary's Circle: an unlocked foe opens the
+ * viewer (sound 5, as MENU9's): the foe's live model in the list's place,
+ * turned by the right stick or a drag (bestiary_bridge.c, the shared model
+ * host), its card beside it; L1 / R1 the previous / next unlocked foe (MON's
+ * ring, sound 11; the list's cursor stays, as MENU9's), Cross back to the
+ * list (sound 6). A locked foe plays sound 7.
  * Pointer: hovering highlights (nothing written); a click focuses a row (its
  * canonical pair: score_nav_canon) or enters a section; the wheel steps the
  * list; a right click is Cross.
@@ -144,11 +146,31 @@ typedef struct {
     int section;         /* the shown section (0..3; Home: home_row) */
     int focus;           /* the section's focused entry */
     int page, row;       /* its cursor pair (the time attack: page = the boss) */
-    int hint;            /* the Bestiary's "View model (original)" shows */
+    int hint;            /* (pass 1's "Original screen" hint: never now, the viewer replaced it) */
+    int viewer;          /* the Bestiary's viewer shows */
+    int foe;             /* its foe (a MON index), -1 none */
 } pc_ui_score_view;
 void pc_ui_score_view_get(pc_ui_score_view* v);
 /* The drawing's pointer targets this frame (JSON "hits", so tests click what is drawn). */
 void pc_ui_score_hits(const char* json);
+
+/* ---- the Bestiary's viewer ---- */
+/* The foe the viewer shows (a MON index), -1 when it is not shown. */
+int pc_ui_score_viewer_foe(void);
+/* The model as the game side (bestiary_bridge.c) last published it, every top-level tick. */
+typedef struct {
+    int model;               /* 0 none, 1 loading, 2 shown */
+    int foe;                 /* the foe loaded or loading, -1 none */
+    int blocked;             /* why none: PC_UI_MODEL_* */
+    float rect[4];           /* layout units: where it is drawn (shown) */
+    int yaw, pitch;          /* the view's orbit (4096 = a turn) */
+    int heap_need, heap_free; /* bytes: the last load's need, the largest free block */
+    unsigned tick;           /* pc_vsync_count at the publish (the drawing trusts it only while fresh) */
+} pc_ui_score_viewer_model;
+void pc_ui_score_viewer_publish(const pc_ui_score_viewer_model* v);
+const pc_ui_score_viewer_model* pc_ui_score_viewer_model_get(void);
+/* The viewer's model column on this layout (layout units x, y, w, h; ui_score_draw.cpp): the list's place. */
+void pc_ui_score_model_rect(float out[4]);
 
 #ifdef __cplusplus
 }
