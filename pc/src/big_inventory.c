@@ -18,12 +18,41 @@ vs_main_inventoryIndices_t vs_main_inventoryIndices = { 0 };
 /* ---- The second half in saves (pc/src/bigbag.h) ---- */
 
 #include "pc/src/bigbag_tail.h"
+#include "pc/src/game/BATTLE/BATTLE.PRG/mod/inventory.h"
 
 #include <stdio.h>
 
 static pc_bigbag _pending; /* what the save being written carries, for its bag file */
 static int _havePending;
 static pc_bigbag _loaded;
+static int _loadedLegacy; /* _loaded names the RSAV the JSON save was converted from */
+/* the bag put in order by pc_bigbag_capture (vs_inventory_save's scratch: the bag, then its order lists) */
+static union {
+    unsigned char bytes[sizeof(vs_main_inventory_t) + sizeof(vs_main_inventoryIndices_t)];
+    long long align;
+} _sorted;
+static int _haveSorted;
+
+void pc_bigbag_capture(vs_main_savedInventory_t* bag, vs_main_savedInventoryIndices_t* order,
+    unsigned char* scriptFlags)
+{
+    vs_inventory_save(bag, order, scriptFlags, &vs_main_inventory, &vs_main_inventoryIndices, _sorted.bytes);
+    _haveSorted = 1;
+}
+
+void pc_bigbag_apply(const vs_main_savedInventory_t* bag, const vs_main_savedInventoryIndices_t* order)
+{
+    vs_inventory_load(&vs_main_inventory, &vs_main_inventoryIndices, bag, order);
+}
+
+const pc_store* pc_bigbag_storage(const pc_store* journey)
+{
+    if (!_haveSorted)
+        return journey;
+    _haveSorted = 0;
+    return pc_bigbag_save_prepare(
+        _sorted.bytes, _sorted.bytes + sizeof(vs_main_inventory_t), (pc_store*)journey);
+}
 
 int pc_bigbag_reserve(int category)
 {
@@ -81,12 +110,18 @@ static int _bbLoadFor(int port, int file)
         pc_bigbag_log("load: the bag file is damaged or of another version: the bag's second half is not restored");
     if (r <= 0)
         return 0;
+    _loadedLegacy = 0;
     digest = pc_bigbag_save_digest(port, file, &ok);
-    if (!ok || digest != _loaded.save_digest) {
-        pc_bigbag_log("load: the bag file is for an older save (another build saved since): its items stay in storage");
-        return 0;
+    if (ok && digest == _loaded.save_digest)
+        return 1;
+    /* a bag file from before the JSON saves names the RSAV the save was converted from */
+    digest = pc_bigbag_legacy_digest(port, file, &ok);
+    if (ok && digest == _loaded.save_digest) {
+        _loadedLegacy = 1;
+        return 1;
     }
-    return 1;
+    pc_bigbag_log("load: the bag file is for an older save (another build saved since): its items stay in storage");
+    return 0;
 }
 
 void pc_bigbag_loaded(int port, int file)
@@ -97,6 +132,12 @@ void pc_bigbag_loaded(int port, int file)
 
     if (!_bbLoadFor(port, file))
         return;
+    if (_loadedLegacy && !(_loaded.in_store && s->valid && pc_bigbag_matches(s, &_loaded))) {
+        /* the RSAV is kept beside the JSON when it is converted, and a build without the bag may have saved this
+         * JSON since: only a storage that still ends with the second half is taken back, nothing is restored */
+        pc_bigbag_log("load: an old bag file and a storage that does not end with its items: they stay in storage");
+        return;
+    }
     if (_loaded.in_store && s->valid && pc_bigbag_matches(s, &_loaded)) {
         pc_bigbag_remove_tail(s, &_loaded);
     } else if (_loaded.in_store) {
