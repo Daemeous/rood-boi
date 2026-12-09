@@ -15,11 +15,11 @@ vs_battle_actor* _calloActor(void)
         return NULL;
     }
     actor = vs_battle_actors[_calloSlot];
-    if ((actor == NULL) || (psx_get(actor->unk3C) == NULL)) {
+    if ((actor == NULL) || (psx_get(actor->stats) == NULL)) {
         return NULL;
     }
     for (i = 0; i < 8; ++i) {
-        if (psx_get(actor->unk3C)->name[i] != _calloInitData.name[i]) {
+        if (psx_get(actor->stats)->name[i] != _calloInitData.name[i]) {
             return NULL;
         }
     }
@@ -58,7 +58,7 @@ static void _noteSaved(int which, u_short value)
 void _saveCalloGear(vs_battle_actor* callo)
 {
     u_char* loadout = LOADOUT;
-    vs_battle_actor2* stats = psx_get(callo->unk3C);
+    vs_battle_actor2* stats = psx_get(callo->stats);
     vs_main_inventoryWeapon* weapon;
     int slot;
     int i;
@@ -179,7 +179,7 @@ int vs_mod_optionsRows(int rowCount, char** strings, int* rowTypes)
         _loadMenuModule(); /* ready for EQUIP / MERLOSE */
         strings[4] = _merloseRow;
         callo = _calloActor();
-        if ((callo != NULL) && (psx_get(callo->unk3C)->currentHP != 0)) {
+        if ((callo != NULL) && (psx_get(callo->stats)->currentHP != 0)) {
             strings[5] = _merloseRowDesc;
             rowTypes[2] = rowTypes[0];
         } else {
@@ -291,11 +291,11 @@ void vs_mod_cutscene(int on)
 {
     vs_battle_actor* callo = _calloActor();
 
-    if (!on || (callo == NULL) || (psx_get(callo->unk3C)->currentHP == 0)) {
+    if (!on || (callo == NULL) || (psx_get(callo->stats)->currentHP == 0)) {
         return;
     }
-    _sceneHP = psx_get(callo->unk3C)->currentHP;
-    _sceneMP = psx_get(callo->unk3C)->currentMP;
+    _sceneHP = psx_get(callo->stats)->currentHP;
+    _sceneMP = psx_get(callo->stats)->currentMP;
     _saveCalloGear(callo);
     vs_actors_removeActorAtSlot(_calloSlot);
     _awayForScene = 1;
@@ -315,8 +315,8 @@ static void _respawnCallo(void)
     if (callo == NULL) {
         return;
     }
-    hp = psx_get(callo->unk3C)->currentHP;
-    mp = psx_get(callo->unk3C)->currentMP;
+    hp = psx_get(callo->stats)->currentHP;
+    mp = psx_get(callo->stats)->currentMP;
     if (hp == 0) {
         return; /* defeated: leave her be */
     }
@@ -326,7 +326,7 @@ static void _respawnCallo(void)
     callo = _calloActor();
     if (callo != NULL) {
         _unskipPending = 1;
-        stats = psx_get(callo->unk3C);
+        stats = psx_get(callo->stats);
         stats->currentHP = (hp < stats->maxHP) ? hp : stats->maxHP;
         stats->currentMP = (mp < stats->maxMP) ? mp : stats->maxMP;
     }
@@ -357,7 +357,7 @@ static void _returnFromScene(void)
     callo = _calloActor();
     if (callo != NULL) {
         _unskipPending = 1;
-        stats = psx_get(callo->unk3C);
+        stats = psx_get(callo->stats);
         stats->currentHP = (_sceneHP < stats->maxHP) ? _sceneHP : stats->maxHP;
         stats->currentMP = (_sceneMP < stats->maxMP) ? _sceneMP : stats->maxMP;
     }
@@ -388,12 +388,12 @@ static int _farFromAshley(void)
     int dz;
     int dy;
 
-    if ((ashley == NULL) || (callo == NULL) || callo->unk0.skip) {
+    if ((ashley == NULL) || (callo == NULL) || callo->instance.skip) {
         return 0;
     }
-    dx = ashley->unk0.currentTileX - callo->unk0.currentTileX;
-    dz = ashley->unk0.currentTileZ - callo->unk0.currentTileZ;
-    dy = ashley->unk0.position.vy - callo->unk0.position.vy;
+    dx = ashley->instance.currentTileX - callo->instance.currentTileX;
+    dz = ashley->instance.currentTileZ - callo->instance.currentTileZ;
+    dy = ashley->instance.position.vy - callo->instance.position.vy;
     if (dx < 0) {
         dx = -dx;
     }
@@ -434,9 +434,9 @@ static void _setPassable(int on)
 
     if (callo != NULL) {
         if (on) {
-            callo->unk5AC_24 = 1;
+            callo->inactive = 1;
         } else {
-            callo->unk5AC_24 = 0;
+            callo->inactive = 0;
         }
     }
     _passFrames = on;
@@ -453,17 +453,17 @@ static void _push(void)
     if ((ashley == NULL) || (callo == NULL)) {
         return;
     }
-    ashleyX = ashley->unk0.currentTileX;
-    ashleyZ = ashley->unk0.currentTileZ;
-    dx = callo->unk0.currentTileX - ashleyX;
-    dz = callo->unk0.currentTileZ - ashleyZ;
+    ashleyX = ashley->instance.currentTileX;
+    ashleyZ = ashley->instance.currentTileZ;
+    dx = callo->instance.currentTileX - ashleyX;
+    dz = callo->instance.currentTileZ - ashleyZ;
     if (_passFrames) {
         if ((++_passFrames >= PASS_FRAMES) || (dx < -1) || (dx > 1) || (dz < -1) || (dz > 1)) {
             _setPassable(0);
         }
         return;
     }
-    if (callo->unk0.skip || !(vs_main_buttonsState & PUSH_PAD)) {
+    if (callo->instance.skip || !(vs_main_buttonsState & PUSH_PAD)) {
         _pushFrames = 0;
         _pushFrom = -1;
         return;
@@ -522,10 +522,10 @@ static int _hostileNearby(void)
 
     for (i = 1; i < 16; ++i) {
         actor = vs_battle_actors[i];
-        if ((i == _calloSlot) || (actor == NULL) || (actor->unk1C != 4) || (psx_get(actor->unk3C) == NULL)) {
+        if ((i == _calloSlot) || (actor == NULL) || (actor->allegiance != 4) || (psx_get(actor->stats) == NULL)) {
             continue;
         }
-        if (psx_get(actor->unk3C)->currentHP > 0) {
+        if (psx_get(actor->stats)->currentHP > 0) {
             return 1;
         }
     }
@@ -536,7 +536,7 @@ static void _updateWeaponDrawn(vs_battle_actor* callo)
 {
     int want;
 
-    if (psx_get(callo->unk3C)->currentHP == 0) {
+    if (psx_get(callo->stats)->currentHP == 0) {
         return;
     }
     _ashleyDrawn = vs_battle_actors[0]->weaponDrawn & 1;
@@ -705,7 +705,7 @@ int vs_mod_countTeam(int team)
     int count = vs_actors_countActorsByDisposition(team);
     vs_battle_actor* callo = _calloActor();
 
-    if ((callo != NULL) && (callo->unk1C == team) && (count > 0)) {
+    if ((callo != NULL) && (callo->allegiance == team) && (count > 0)) {
         --count;
     }
     return count;
@@ -765,7 +765,7 @@ extern void vs_battle_g4AfterItem(unsigned* ot, int e1, int after, const int* rg
 static void _renderMiniBar(int colorIndex, int current, int max, int xy)
 {
 #ifdef ROOD_PC
-    unsigned* before = (unsigned*)((u_char*)psx_get(vs_scratch.unk4) - 0xC);
+    unsigned* before = (unsigned*)((u_char*)psx_get(vs_scratch.depthOt) - 0xC);
 #else
     u_long* before = (u_long*)((u_char*)psx_get(vs_scratch.unk4) - 0xC);
     u_long* prim = psx_get(vs_scratch.unk0);
@@ -844,10 +844,10 @@ void vs_mod_hud(void)
     if (callo == NULL) {
         return;
     }
-    if ((vs_actors_actorRecords[_calloSlot] == NULL) || vs_actors_actorRecords[_calloSlot]->unk0.skip) {
+    if ((vs_actors_actorRecords[_calloSlot] == NULL) || vs_actors_actorRecords[_calloSlot]->instance.skip) {
         return;
     }
-    stats = psx_get(callo->unk3C);
+    stats = psx_get(callo->stats);
     /* Slides in with Ashley's (vs_battle_hudSlideOffset = how far his is still up), from above the screen */
     xy = vs_getXY(MINI_HUD_X, MINI_HUD_Y) - vs_battle_hudSlideOffset * 2;
     _renderMiniBar(0, stats->currentHP, stats->maxHP, xy);
@@ -925,7 +925,7 @@ static int _stateSpellCount(void)
 int vs_mod_describe(char* out)
 {
     vs_battle_actor* callo = _calloActor();
-    vs_battle_actor2* stats = callo ? psx_get(callo->unk3C) : NULL;
+    vs_battle_actor2* stats = callo ? psx_get(callo->stats) : NULL;
     u_char* loadout = LOADOUT;
     char actor[0x40 * 2 + 1] = "";
     char ai[0x40 * 2 + 1] = "";
@@ -945,7 +945,7 @@ int vs_mod_describe(char* out)
         "\"leash_frames\":%d,\"respawn_pending\":%d,\"actor\":\"%s\",\"ai\":\"%s\"}",
         _calloSlot, callo ? "true" : "false", stats ? stats->currentHP : 0,
         stats ? stats->maxHP : 0, stats ? stats->currentMP : 0, stats ? stats->maxMP : 0,
-        callo ? callo->unk1C : 0, _awayForScene, _menuMode, vs_battle_getStateFlag(PROGRESS_FLAG),
+        callo ? callo->allegiance : 0, _awayForScene, _menuMode, vs_battle_getStateFlag(PROGRESS_FLAG),
         loadout[loadoutVersion] == LOADOUT_VERSION ? loadout[loadoutWeapon] : -1,
         _stateSpellCount(), _leashFrames, _respawnPending, actor, ai);
     return used;
