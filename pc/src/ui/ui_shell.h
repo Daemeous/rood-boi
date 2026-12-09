@@ -62,6 +62,18 @@ int pc_ui_shell_wanted_candidates(void);
 void pc_ui_menus_editor_row(void);
 /* Drawing, from pc_overlay_frame (ImGui frame open). */
 void pc_ui_draw_frame(float dt);
+/* The same with `own` 1 (interp_ui_modern on Vulkan): the menus draw in a list of their own, which
+ * pc_ui_draw_attach puts in the draw data after ImGui::Render, where the background list's place was. */
+void pc_ui_draw_frame_ex(float dt, int own);
+void pc_ui_draw_attach(void);
+/* Display-rate pictures of the menus (interp_ui_modern; dev_overlay.cpp pc_overlay_build, after the full
+ * build and its snapshot): the last build drew a screen in its own list that can be drawn again
+ * (pc_ui_draw_phasable), and pc_ui_draw_phase draws it again `dt` seconds on, visual only: no input
+ * read, nothing sent to the shell or the game, no settings tick (the glides move on). 1: drawn, in the
+ * list pc_ui_draw_own_list names. */
+int pc_ui_draw_phasable(void);
+int pc_ui_draw_phase(float dt);
+const void* pc_ui_draw_own_list(void);
 /* The last drawn frame had nothing in motion: every glide (the focus, a
  * list's scroll, a popover following its row, a card's width, the tab ink;
  * ui_draw.cpp approach) at its target. They run on real time, not vsyncs:

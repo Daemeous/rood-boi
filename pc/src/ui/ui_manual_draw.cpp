@@ -524,7 +524,8 @@ void draw_manual(const Frame& f, const ui::Theme& t, float top, float dt, bool f
     }
     card_end(f, t, card, py + 40);
     hits.json += "]";
-    pc_ui_manual_set_draw(k, size, over, art, art_prompts, hits.json.c_str());
+    if (!visual_pass())
+        pc_ui_manual_set_draw(k, size, over, art, art_prompts, hits.json.c_str());
 
     // footer
     out.crumb = "System > Quick manual";

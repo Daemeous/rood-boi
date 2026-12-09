@@ -1036,6 +1036,11 @@ def suites(args, mode="egl"):
                       "picture at its frames; rows slide in and out and a list's rows slide a place when it scrolls; only the piece's path changes; "
                       "the game's memory is the same")]
           if args.save.exists() else []),
+        *([Suite("modern_present_smoke", [PY, str(TESTS / "modern_present_smoke.py"), "--card", str(args.save)], 900,
+                 note="Modern menus at the display's rate (issue #33, simulated 144 Hz display): with interp_ui_modern 1 the focus glide "
+                      "changes the picture on most image pairs, with 0 once a field; the game's memory is the same; at 60 Hz and with "
+                      "interpolation off every image is the same with 1 and 0")]
+          if args.save.exists() else []),
         *([Suite("text_present_smoke", [PY, str(TESTS / "text_present_smoke.py"), "--card", str(args.save), "--extras"], 900,
                  note="T2 slice 3 text boxes (simulated 144 Hz display): a talk bubble zooms at the display's rate (interp_ui_text 1) and is the "
                       "game's picture at its frames; only the bubble's rectangle changes; the game's memory is the same; interpolation off: "
@@ -1536,7 +1541,7 @@ CHECKPOINT_SUITES = {
     "options_classic_smoke", "plugins_page_smoke", "options_confirm_smoke", "quit_smoke",
     "ui_map_smoke", "ui_manual_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "damage_present_smoke", "actor_word_present_smoke", "gauge_native_present_smoke", "miss_stroke_smoke", "platform_shadow_smoke",
     "ui_ashley_backdrop_smoke", "ui_data_smoke", "data_menu_gutter_smoke", "ui_container_smoke", "interp_menu_2d_smoke",
-    "ui_ashley_detail_smoke", "ui_score_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke",
+    "ui_ashley_detail_smoke", "ui_score_smoke", "snapshot_resume_smoke", "engine_reload_smoke", "engine_reload_render_smoke", "frame_cost_smoke", "display_rate_smoke", "ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "modern_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke",
     "hud_bench_smoke", "classic_hud_smoke", "classic_panels_smoke",
     "repl_smoke", "lua_imgui_smoke", "photo_foundation_smoke", "photo_engine_reload_smoke", "photo_mode_smoke", "photo_pose_smoke", "photo_firstmove_smoke", "photo_savepoint_smoke", "photo_pace_smoke", "photo_full_room_smoke", "photo_equipment_smoke", "studio_smoke", "studio_window_smoke", "studio_locate_smoke",
     "cutscene_player_smoke", "cutscene_viewer_smoke", "cutscene_sequencer_smoke", "cutscene_freecam_smoke",

@@ -355,6 +355,10 @@ paths = ["pc/src/gpu_hw.c", "pc/src/hw_cmd.c", "pc/src/hw_meter.h", "game/battle
 suites = ["sphere_present_smoke", "wire_sphere_smoke"]
 
 [[rule]]
+paths = ["pc/src/vk_overlay.cpp", "pc/src/dev_overlay.cpp", "pc/src/project_settings.cpp", "pc/src/ui/ui_draw.cpp", "pc/src/ui/ui_*_draw.cpp", "pc/src/ui/ui_present_fade.h", "pc/tests/modern_present_smoke.py"]
+suites = ["modern_present_smoke"]
+
+[[rule]]
 paths = ["pc/src/hud/hud_bridge.c", "pc/src/draw_items.*", "pc/src/gpu_attr.h", "pc/src/present_path.h", "pc/tests/ui_present_smoke.py", "pc/tests/gauge_present_smoke.py", "pc/tests/menu_present_smoke.py", "pc/tests/text_present_smoke.py", "pc/tests/sphere_present_smoke.py", "pc/tests/map_present_smoke.py", "pc/tests/minimap_present_smoke.py", "game/battle/scene_submit.zig", "game/battle/pc/draw_area_map.zig", "pc/src/game/MENU/MENU5.PRG/4D8.c", "pc/src/classic/classic_hook.h", "pc/tests/phase_robust_smoke.py", "pc/src/project_settings.cpp", "pc/src/lua/lua_api_hud.cpp", "pc/plugins/rood.classic/main.lua"]
 suites = ["ui_present_smoke", "gauge_present_smoke", "menu_present_smoke", "text_present_smoke", "sphere_present_smoke", "map_present_smoke", "minimap_present_smoke", "phase_robust_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "classic_hud_smoke"]
 
