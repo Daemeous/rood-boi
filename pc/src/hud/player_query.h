@@ -71,8 +71,9 @@ typedef struct {
     int count[PC_PQ_BAG_CATEGORIES];   /* records in each bag category */
     int capacity[PC_PQ_BAG_CATEGORIES];
     int weapon_count, shield_count, blade_count, grip_count, armor_count, gem_count, misc_count;
-    pc_pq_set weapons[8], shields[8];
-    pc_pq_part blades[16], grips[16], armor[16], gems[48], misc[64]; /* armor: accessories too (kind) */
+    /* room for the biggest bag (the Merlose mod's bigger bag doubles the equipment); capacity[] is this build's */
+    pc_pq_set weapons[16], shields[16];
+    pc_pq_part blades[32], grips[32], armor[32], gems[96], misc[64]; /* armor: accessories too (kind) */
     int equipped[PC_PQ_SLOTS]; /* per slot the record (1-based) of weapons / shields / armor, 0 nothing */
     unsigned key;              /* a hash of what it was made from (a changed bag changes it) */
 } pc_pq_bag;
