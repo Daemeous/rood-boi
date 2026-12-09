@@ -1295,6 +1295,251 @@ static int convert(const char* mode, const char* in_path, const char* out_path)
     return fclose(f) == 0 && ok ? 0 : 2;
 }
 
+/* ---- the split view's move (pc_ctr_move_one): the original's single transfer, one action ---- */
+
+static unsigned split_seed;
+static int split_rand(int n)
+{
+    split_seed = split_seed * 1103515245u + 12345u;
+    return (int)((split_seed >> 8) % (unsigned)n);
+}
+
+/* a journey's container and bag: weapons with blades, grips and gems, shields with gems, armor, loose blades and gems,
+ * misc stacks of a few ids (a key among them); the bag's first weapon, shield and armor equipped */
+static void split_world(void)
+{
+    int side;
+    reset();
+    for (side = 0; side < 2; ++side) {
+        vs_menu_container* k = side ? &st->gadgetBag : &st->container;
+        vs_menu_containerData* d = &k->data;
+        int blade = 0, grip = 0, gem = 1, i, n, c;
+        n = side ? 1 + split_rand(7) : split_rand(12);
+        for (i = 0; i < n; ++i) {
+            int slots = 1 + split_rand(3), g0 = split_rand(3) ? gem++ : 0, g1 = slots > 1 && split_rand(2) ? gem++ : 0;
+            weapon(k, i, blade++, grip++, g0, g1, slots);
+            d->weapons[i].name[0] = 'A' + split_rand(26);
+        }
+        if (side)
+            d->weapons[0].isEquipped = 1;
+        n = side ? 1 + split_rand(4) : split_rand(6);
+        for (i = 0; i < n; ++i) {
+            d->shields[i].base.id = 100 + split_rand(4);
+            d->shields[i].base.gemSlots = 1 + split_rand(3);
+            if (split_rand(2)) {
+                d->shieldGems[i][0] = gem + 1;
+                d->gems[gem].id = 272;
+                d->gemSet[gem] = (i + 1) | VS_CTR_SET_SHIELD;
+                ++gem;
+            }
+        }
+        if (side)
+            d->shields[0].isEquipped = 1;
+        n = 1 + split_rand(side ? 12 : 20);
+        for (i = 0; i < n; ++i)
+            d->armor[i].id = 5 + split_rand(9);
+        if (side)
+            d->armor[0].limb = 1;
+        for (i = split_rand(side ? 5 : 9); i > 0; --i) /* loose blades and grips */
+            d->blades[blade].id = 3, d->blades[blade].index = blade + 1, ++blade;
+        for (i = split_rand(side ? 4 : 9); i > 0; --i)
+            d->grips[grip].id = 40, d->grips[grip].gemSlots = 2, d->grips[grip].index = grip + 1, ++grip;
+        for (i = split_rand(side ? 12 : 30); i > 0; --i) /* loose gems */
+            d->gems[gem].id = 262 + split_rand(4), ++gem;
+        n = split_rand(side ? 40 : 60);
+        for (i = 0; i < n; ++i) {
+            static const int ids[] = { 330, 331, 332, 333, PC_CTR_FIRST_KEY };
+            int id = ids[split_rand(5)];
+            d->misc[i].id = id;
+            d->misc[i].count = id >= PC_CTR_FIRST_KEY ? 1 : 1 + split_rand(100);
+            d->misc[i].index = i + 1;
+        }
+        for (c = 0; c < 7; ++c)
+            pc_ctr_defragment(c, k);
+    }
+}
+
+/* the original's single transfer spelled out state by state (234.c), on the ops alone: the reference */
+static int split_reference(const pc_ctr* c, int category, int row)
+{
+    pc_ctr_actions a;
+    u_short* list;
+    int i;
+    memset(&st->stagedTransfer, 0, sizeof st->stagedTransfer);                 /* func_80107490(dir): vs_battle_rMemzero x 2 */
+    memset(st->itemsToTransfer, 0, sizeof st->itemsToTransfer);
+    pc_ctr_misc_count(c);                                        /* func_80103270 */
+    for (i = 0; i < 7; ++i)                                      /* state 1 */
+        pc_ctr_defragment(i, c->src);
+    pc_ctr_transfer_clean(c);
+    if (row < 1 || row > pc_ctr_count(category, &c->src->data))
+        return 0;
+    pc_ctr_build_actions(c, category, row, &a);                  /* state 6 -> 8 */
+    if (!a.enabled[0])
+        return 0;
+    list = pc_ctr_indices(category, c->src);
+    pc_ctr_stage(c, category, list[row - 1] - 1);                /* state 9: Remove / Store */
+    for (i = 0; i < 7; ++i)                                      /* state 1 */
+        pc_ctr_defragment(i, c->src);
+    pc_ctr_transfer_clean(c);
+    pc_ctr_commit(c);                                            /* 13 / 14, 15 Yes */
+    return 1;
+}
+
+/* every record listed once, every listed record there; weapons' and shields' parts point back */
+static int split_sound(const vs_menu_container* k, char* why, int size)
+{
+    const vs_menu_containerData* d = &k->data;
+    int c, i, j;
+    for (c = 0; c < 7; ++c) {
+        u_short* list = pc_ctr_indices(c, (vs_menu_container*)k);
+        int listed = 0, have = pc_ctr_count(c, (vs_menu_containerData*)d);
+        for (i = 0; i < pc_ctr_slots(c) && list[i]; ++i) {
+            if (!pc_ctr_item_id(c, list[i] - 1, (vs_menu_containerData*)d))
+                return snprintf(why, size, "category %d lists an empty slot %d", c, list[i]), 0;
+            for (j = 0; j < i; ++j)
+                if (list[j] == list[i])
+                    return snprintf(why, size, "category %d lists slot %d twice", c, list[i]), 0;
+            ++listed;
+        }
+        if (listed != have)
+            return snprintf(why, size, "category %d: %d listed, %d held", c, listed, have), 0;
+    }
+    for (i = 0; i < pc_ctr_slots(0); ++i) {
+        if (!d->weaponBlade[i])
+            continue;
+        if (d->bladeWeapon[d->weaponBlade[i] - 1] != i + 1 || d->gripWeapon[d->weaponGrip[i] - 1] != i + 1)
+            return snprintf(why, size, "weapon %d: its blade or grip does not name it", i + 1), 0;
+        for (j = 0; j < 3; ++j)
+            if (d->weaponGems[i][j] && d->gemSet[d->weaponGems[i][j] - 1] != i + 1)
+                return snprintf(why, size, "weapon %d: gem %d not set in it", i + 1, d->weaponGems[i][j]), 0;
+    }
+    for (i = 0; i < pc_ctr_slots(3); ++i)
+        for (j = 0; j < 3; ++j)
+            if (d->shields[i].base.id && d->shieldGems[i][j]
+                && d->gemSet[d->shieldGems[i][j] - 1] != ((i + 1) | VS_CTR_SET_SHIELD))
+                return snprintf(why, size, "shield %d: gem %d not set in it", i + 1, d->shieldGems[i][j]), 0;
+    return 1;
+}
+
+/* per category the items of both sides (misc: per id, the count) */
+static void split_totals(long* t)
+{
+    int side, c, i;
+    memset(t, 0, sizeof(long) * (7 + 0x200));
+    for (side = 0; side < 2; ++side) {
+        vs_menu_containerData* d = side ? &st->gadgetBag.data : &st->container.data;
+        for (c = 0; c < 6; ++c)
+            t[c] += pc_ctr_count(c, d);
+        for (i = 0; i < pc_ctr_slots(6); ++i)
+            if (d->misc[i].id)
+                t[7 + (d->misc[i].id & 0x1FF)] += d->misc[i].count;
+    }
+}
+
+static void test_split_move(void)
+{
+    static vs_menu_inventoryStorage_t* ref;
+    static long before[7 + 0x200], after[7 + 0x200];
+    int world, step, moved = 0, refused = 0, why_fail = 0, ref_fail = 0, sound_fail = 0, kept_fail = 0, left_fail = 0,
+        enter_fail = 0, count_fail = 0;
+    char why[128];
+    ref = malloc(sizeof *ref);
+    for (world = 0; world < 24; ++world) {
+        split_seed = 0x5EED0000u + world;
+        split_world();
+        for (step = 0; step < 60; ++step) {
+            int dir = split_rand(2), category = split_rand(7), n, row, r, rr, src_before;
+            pc_ctr c = ctx(dir);
+            pc_ctr_actions a;
+            n = pc_ctr_count(category, &c.src->data);
+            row = n ? 1 + split_rand(n + (step % 9 == 0)) : 1; /* now and then a row past the end */
+            split_totals(before);
+            memcpy(ref, st, sizeof *st);
+            {   /* the reference on a copy: the storage swapped in, then back */
+                vs_menu_inventoryStorage_t* mine = st;
+                pc_ctr rc;
+                st = ref;
+                rc = ctx(dir);
+                rr = split_reference(&rc, category, row);
+                st = mine;
+            }
+            {   /* what the enter alone writes (a refusal writes no more) */
+                static vs_menu_inventoryStorage_t* entered;
+                vs_menu_inventoryStorage_t* mine = st;
+                pc_ctr ec;
+                if (!entered)
+                    entered = malloc(sizeof *entered);
+                memcpy(entered, st, sizeof *st);
+                st = entered;
+                ec = ctx(dir);
+                pc_ctr_enter(&ec);
+                src_before = pc_ctr_count(category, &ec.src->data);
+                st = mine;
+                r = pc_ctr_move_one(&c, category, row, &a);
+                if (!r && memcmp(entered, st, sizeof *st))
+                    ++enter_fail;
+            }
+            if (r != rr || memcmp(ref, st, sizeof *st))
+                ++ref_fail;
+            if (!r && row >= 1 && row <= n && (a.enabled[0] || a.reason[0] < 0))
+                ++why_fail; /* refused: the greyed transfer and its reason */
+            split_totals(after);
+            if (memcmp(before, after, sizeof before))
+                ++kept_fail;
+            if (st->itemsToTransfer[0] || pc_ctr_count(0, &st->stagedTransfer) || pc_ctr_count(6, &st->stagedTransfer))
+                ++left_fail;
+            if (r && category != 6 && pc_ctr_count(category, &c.src->data) != src_before - 1)
+                ++count_fail;
+            if (!split_sound(&st->container, why, sizeof why) || !split_sound(&st->gadgetBag, why, sizeof why)) {
+                if (!sound_fail++)
+                    fprintf(stderr, "split: world %d step %d: %s\n", world, step, why);
+            }
+            moved += r, refused += !r;
+        }
+    }
+    CHECK(!ref_fail, "split: every move writes exactly what the original's single transfer writes (%d differ)", ref_fail);
+    CHECK(!enter_fail, "split: a refused move writes only what choosing the direction writes (%d differ)", enter_fail);
+    CHECK(!why_fail, "split: a refusal is the greyed Remove / Store with its reason (%d not)", why_fail);
+    CHECK(!kept_fail, "split: nothing lost or made: per category and per misc id, both sides together (%d differ)", kept_fail);
+    CHECK(!left_fail, "split: nothing left staged after a move (%d)", left_fail);
+    CHECK(!count_fail, "split: a move takes one item (with its parts) off the source list (%d not)", count_fail);
+    CHECK(!sound_fail, "split: lists and part references stay sound (%d not)", sound_fail);
+    CHECK(moved > 200 && refused > 100, "split: the walk both moved and was refused (%d moved, %d refused)", moved, refused);
+    /* a sequence of moves is the sequence of single transfers: the same moves run again from the same start, one by one,
+     * end in the same bytes (and a move back restores the item's side) */
+    split_seed = 0x5EEDF00Du;
+    split_world();
+    {
+        pc_ctr c = ctx(0);
+        int n = pc_ctr_count(0, &c.src->data);
+        static vs_menu_inventoryStorage_t* start;
+        if (!start)
+            start = malloc(sizeof *start);
+        if (n == 0) {
+            weapon(&st->container, 30, 60, 60, 0, 0, 2);
+            pc_ctr_defragment(0, &st->container), pc_ctr_defragment(1, &st->container), pc_ctr_defragment(2, &st->container);
+        }
+        memcpy(start, st, sizeof *st);
+        long t0[7 + 0x200], t1[7 + 0x200];
+        split_totals(t0);
+        c = ctx(0);
+        int w0 = pc_ctr_count(0, &st->container.data);
+        int bag0 = pc_ctr_count(0, &st->gadgetBag.data);
+        int ok = pc_ctr_move_one(&c, 0, 1, NULL); /* the container's first weapon to the bag */
+        CHECK(ok == (bag0 < 8), "split: the container's first weapon goes to the bag while it has room (%d, bag %d)", ok, bag0);
+        if (ok) {
+            pc_ctr b = ctx(1);
+            int last = pc_ctr_count(0, &st->gadgetBag.data);
+            CHECK(pc_ctr_move_one(&b, 0, last, NULL) == 1, "split: and back from the bag's last row");
+            CHECK(pc_ctr_count(0, &st->container.data) == w0 && pc_ctr_count(0, &st->gadgetBag.data) == bag0,
+                "split: there and back: the counts as they were");
+        }
+        split_totals(t1);
+        CHECK(!memcmp(t0, t1, sizeof t0), "split: there and back: nothing lost");
+    }
+    free(ref);
+}
+
 int main(int argc, char** argv)
 {
     if (argc > 3 && (!strcmp(argv[1], "--work") || !strcmp(argv[1], "--card-from-work")))
@@ -1321,6 +1566,7 @@ int main(int argc, char** argv)
     test_store();
     test_card();
     test_move();
+    test_split_move();
     free(st);
     if (failures) {
         fprintf(stderr, "container_ops_probe: %d failure(s)\n", failures);

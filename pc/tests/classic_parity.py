@@ -3196,11 +3196,11 @@ def storage_discard_open(g):
     """Storage's Store, the bag's misc tab, its first row's Discard: the amount picker at rest (MENUD's copy)."""
     storage_store(g)
     for _ in range(8):
-        if g.value("vs_menu_frameworkMenuMemory.unkA0[0]") == 7:
+        if g.value("vs_menu_frameworkMenuMemory.containerCursors[0]") == 7:
             break
         g.press("r1", vsyncs=3, settle=10)
         items_ready(g)
-    if g.value("vs_menu_frameworkMenuMemory.unkA0[0]") != 7:
+    if g.value("vs_menu_frameworkMenuMemory.containerCursors[0]") != 7:
         raise RpcError("Storage: the misc tab never reached")
     g.run(10)
     discard_picker(g, ("circle", "circle"))  # (picked, its actions)
@@ -3343,7 +3343,7 @@ def tour_storage_remove(g, toured, frames):
            views=views)
     before = frames()
     for _ in range(8):  # the weapons' tab: its row taken out
-        if g.value("vs_menu_frameworkMenuMemory.unkA0[0]") == 1:
+        if g.value("vs_menu_frameworkMenuMemory.containerCursors[0]") == 1:
             break
         press("r1", settle=10)
     count = len([i for i, _ in items_rows_now(g) if 20 <= i < 30])
@@ -3425,7 +3425,7 @@ def tour_storage(g, toured, frames):
     press("circle", settle=20)
     g.run(20)
     for _ in range(8):
-        if g.value("vs_menu_frameworkMenuMemory.unkA0[0]") == 7:
+        if g.value("vs_menu_frameworkMenuMemory.containerCursors[0]") == 7:
             break
         press("r1", settle=10)
     discard_picker(g, ("circle", "circle"))  # (picked, its actions)

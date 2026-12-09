@@ -48,7 +48,7 @@ std::string escape(const char* text)
 const char* const PHASES[PC_UI_CTR_PHASES] = {"off", "prompt_check", "busy", "wait", "prompt_warn", "transfer",
     "prompt_cancel", "save", "closing"};
 const char* const MODES[PC_UI_CTR_MODES] = {"top", "list", "pick2", "actions", "discard_confirm", "discard_qty", "sort",
-    "detail", "commit_confirm"};
+    "detail", "commit_confirm", "split"};
 
 bool prompt_phase(int ph)
 {
@@ -135,7 +135,12 @@ void click_transfer(int kind, int index)
         }
         break;
     case PC_UI_MOUSE_CTR_ROW:
-        if ((m.mode == PC_UI_CTR_LIST || m.mode == PC_UI_CTR_PICK2) && m.list_active) {
+        if (m.mode == PC_UI_CTR_SPLIT) { // index: side << 16 | row; a click moves it across (the focus there, Circle)
+            pc_ui_ctr_post(PC_UI_CTR_REQ_FOCUS, PC_UI_CTR_F_SPLIT, index);
+            press(PC_UI_CONFIRM);
+        } else if (m.split && menu_mode(m.mode)) {
+            press(PC_UI_BACK);
+        } else if ((m.mode == PC_UI_CTR_LIST || m.mode == PC_UI_CTR_PICK2) && m.list_active) {
             pc_ui_ctr_post(PC_UI_CTR_REQ_FOCUS, PC_UI_CTR_F_ROW, index);
             press(PC_UI_CONFIRM);
         } else if (menu_mode(m.mode)) {
@@ -143,7 +148,7 @@ void click_transfer(int kind, int index)
         }
         break;
     case PC_UI_MOUSE_CTR_TAB:
-        if (m.mode == PC_UI_CTR_LIST)
+        if (m.mode == PC_UI_CTR_LIST || m.mode == PC_UI_CTR_SPLIT)
             pc_ui_ctr_post(PC_UI_CTR_REQ_TAB, index, 0);
         break;
     case PC_UI_MOUSE_CTR_MENU:
@@ -279,7 +284,19 @@ extern "C" void pc_ui_container_json(char* out, unsigned size)
         m.card.valid, m.card.category, m.card.dp, m.card.dp_max, m.card.pp, m.card.pp_max, m.card.str, m.card.intel,
         m.card.agl, m.card.gem_slots, m.card.gems);
     j += buf;
-    j += escape(m.card.parent) + "\"},\"rows\":[";
+    j += escape(m.card.parent) + "\"},";
+    std::snprintf(buf, sizeof buf, "\"split\":%d,\"side\":%d,\"moves\":%u,\"refusals\":%u,\"other_cursor\":%d,\"refusal\":\"",
+        m.split, m.side, m.moves, m.refusals, m.other_cursor);
+    j += buf;
+    j += escape(m.refusal) + "\",\"other_rows\":[";
+    for (int i = 0; m.split && i < m.other_rows && i < PC_UI_CTR_ROWS; ++i) {
+        const pc_ui_ctr_row& r = m.other_row[i];
+        std::snprintf(buf, sizeof buf, "%s{\"c\":%d,\"slot\":%d,\"flags\":%d,\"id\":%d,\"count\":%d,\"name\":\"",
+            i ? "," : "", r.category, r.slot, r.flags, r.id, r.count);
+        j += buf;
+        j += escape(r.name) + "\"}";
+    }
+    j += "],\"rows\":[";
     for (int i = 0; i < m.rows && i < PC_UI_CTR_ROWS; ++i) {
         const pc_ui_ctr_row& r = m.row[i];
         std::snprintf(buf, sizeof buf, "%s{\"c\":%d,\"slot\":%d,\"flags\":%d,\"id\":%d,\"count\":%d,\"name\":\"",

@@ -351,6 +351,10 @@ float pc_qol_fast_travel_scale = 0.5f, pc_qol_fast_travel_prompt_offset_x = -0.0
 /* Modern menus (pc/src/ui, pc/docs/Modern_Menus.md): 0 the game's own
  * menus, 1 the modern shell. Off by default until the screens are verified. */
 int pc_ui_menus;
+/* Modern menus' Container (pc/docs/Modern_Menus.md "Container"): 1 the bag and the container side by side, one action
+ * moves an item across (the original's single transfer, whole); 0 the original's steps (a direction, staging, the
+ * commit). Read when the container opens. */
+int pc_ui_container_split = 1;
 /* Modern menus: the opacity of their backdrop over the game and their panels
  * (System > Interface > Menu opacity; ui/ui_theme.cpp theme()), 0..1. The
  * default is the theme's own ground alpha (0xF0): the menus' look before the
@@ -823,6 +827,7 @@ const Entry entries[] = {
     F("ui_prompt_tracking", pc_ui_prompt_tracking), /* em */
     I("skip_intro", pc_skip_intro),
     I("ui_menus", pc_ui_menus),
+    I("ui_container_split", pc_ui_container_split),
     I("quick_sort_hint", pc_quick_sort_hint),
     I("hud_classic_override", pc_hud_classic_override), /* HUD claims honoured with ui_menus 0 too (hud.h) */
     /* the classic look drawn in Lua per kind (a claim made for the classic flavour: rood.classic; hud.h);

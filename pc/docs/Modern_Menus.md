@@ -332,6 +332,29 @@ a tab: one step at a time with each step's writes; a prompt's button: the
 planner's goal); a right click is Cross, the wheel Up / Down; hover writes
 nothing; clicks while MENU7 is busy are dropped and counted.
 
+**Split view** (setting `ui_container_split`, default 1; System > Interface > Container: Side by side / Original steps;
+read when the container opens). In place of the top menu and the staging, MENUD's session opens on the split view
+(`PC_UI_CTR_SPLIT`): the categories across the top (each with the bag's and the container's counts), the gadget bag on the
+left and the container on the right as two lists, the focused item's stats under them and its description in the info
+line. The focused side is the original's direction whose list it is (the bag's rows are Store's, the container's
+Remove's: `vs_menuD_containerData` points at it as func_80107490's init points it). **Circle moves the focused item to the
+other side**, and that one action is the original's single transfer from the top menu, whole
+(`container_ops.c` `pc_ctr_move_one`): the direction chosen (the staging cleared, the panel's misc count, state 1's
+defragment and clean), the row picked twice, its actions built (state 8), Remove / Store (state 9's stage, state 1), Cross
+(the commit asked) and Yes (state 15's commit): every write the original makes, in its order, nothing left staged. Several
+moves are those transfers one after another. When the original's Remove / Store is greyed the move is refused with that
+reason (in the info line); only the direction's own writes happen, as in the original. Square opens the row's menu: the
+original's actions on the entered direction (the transfer, again a whole move; Search, Discard, Discard all, Sort), their
+way back is the split view. Left / Right the side, L1 / R1 the category (0..6, wrapping), Cross End (the save list, as the
+top menu's End), Triangle leaves as anywhere in MENUD. A click on a row moves it (the focus there, then Circle; hits
+`row` index `side << 16 | row`), a click on a category goes there. The cursors are host state per side and category: no
+cursor memory of the original's is written but the tab (`unkA0`, which the actions read). RPC `ui_menu` "container" adds
+split, side, moves, refusals, refusal, other_rows, other_cursor (`rows` is the focused side's). With the setting 0 the
+screen is the original's steps below, unchanged. Tests: `container_ops_probe` (test_split_move: 24 random journeys x 60
+moves against the transfer spelled out state by state, byte for byte; refusals write only the direction's writes; nothing
+lost per category and misc id; lists and part links sound), `ui_container_smoke` set 9 (D the split view by pad, E by the
+mouse, against A, the original doing the same moves one transfer at a time: S1 and the saved card equal).
+
 RPC `ui_menu` "container" (while latched, else null): run, visible, phase,
 m7_state, session, handed_back, mode, dir, top, tab, rows_n, cursor, sel,
 page, list_active, picked, staged, prompt_yes, prompt_ready, location,
