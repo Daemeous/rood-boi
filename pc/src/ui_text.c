@@ -1138,7 +1138,9 @@ int pc_ui_text_classify(pc_tex_view view, unsigned tpage, unsigned clut, int u0,
  * its last digit (the least of the bounce) or of its letters. Everything else
  * (where, when, colours, motion, brightness) stays the game's. */
 static float text_scale = 1.0f;
-float pc_ui_text_scale(void) { return text_scale; }
+/* (times the Interface size, ui_scale: one setting for the menus, the HUD and these; ui_draw.cpp) */
+float pc_ui_layout_scale(void) __attribute__((weak));
+float pc_ui_text_scale(void) { return text_scale * (pc_ui_layout_scale ? pc_ui_layout_scale() : 1.0f); }
 void pc_ui_text_set_scale(float scale) { text_scale = scale >= 0.25f && scale <= 4.0f ? scale : 1.0f; }
 
 enum { PIECE_NONE, PIECE_DIGIT, PIECE_SIGN, PIECE_WORD, PIECE_MISS };
@@ -1200,7 +1202,8 @@ int pc_ui_text_popup_place(const uint32_t* tag, const uint32_t* (*next)(const ui
             ++popup_digit_count;
         }
     }
-    if (text_scale == 1.0f || pc_ui_text != PC_UI_TEXT_FONT)
+    float scale = pc_ui_text_scale();
+    if (scale == 1.0f || pc_ui_text != PC_UI_TEXT_FONT)
         return 0;
     static unsigned members_vsync;
     unsigned now = pc_vsync_count ? pc_vsync_count() : 0;
@@ -1234,8 +1237,8 @@ int pc_ui_text_popup_place(const uint32_t* tag, const uint32_t* (*next)(const ui
         anchor[1] = (last[1] + last[3]) * 0.5f;
     }
     for (int i = 0; i < 4; i++) {
-        xy[i * 2] = anchor[0] + (xy[i * 2] - anchor[0]) * text_scale;
-        xy[i * 2 + 1] = anchor[1] + (xy[i * 2 + 1] - anchor[1]) * text_scale;
+        xy[i * 2] = anchor[0] + (xy[i * 2] - anchor[0]) * scale;
+        xy[i * 2 + 1] = anchor[1] + (xy[i * 2 + 1] - anchor[1]) * scale;
     }
     return 1;
 }

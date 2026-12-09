@@ -448,6 +448,21 @@ Prototype (private, placeholder data): the "Riskbreaker Menus" artifact.
 - **Colour** (theme tokens): near-black warm ground, warm off-white text,
   crimson accent for focus and the active tab, gold for condition/rank,
   green/blue/red for HP/MP/RISK, green/red for stat deltas.
+- **Interface size** (System > Interface, settings `ui_scale` 100..175 %,
+  `ui_draw.cpp` pc_ui_layout_scale): the frame's units grow (k), so the
+  layout is 720 / s high and the picture's width / k wide, never under the
+  theme's `layout_min_w` x `layout_min_h` (720 x 405: 4:3 stops at 133 %).
+  A layout shorter than 720 draws the tab's body on its designed 720 page
+  and scrolls it (page_begin / page_end) to keep the focus band in view;
+  the Score screen scrolls whole. Narrower than 960: the tab strip scrolls
+  to the current tab, Score's narrow columns squeeze to the width, the
+  Equipment rail and the Items chips give way. The Map frame stays at 100 %
+  (its cut-out is MENU5's picture). The HUD's claimed elements
+  (`hud_draw.cpp`) scale about their own corner or middle (the third of the
+  picture they sit in); battle pop-ups multiply `ui_text` popup_scale.
+  Smallest text (`ui_text_min`, % of the picture's height) is a floor on
+  every menu text. RPC `ui_menu` "layout": the last full build's audit (its
+  texts past the edges, on each other), checked by `ui_scale_smoke.py`.
 - **Opacity**: the ground over the game is see-through on every tab
   (System > Interface > Menu opacity, settings `ui_menu_opacity` 0..1,
   default 0.94 = the theme's ground alpha); panels scale with it

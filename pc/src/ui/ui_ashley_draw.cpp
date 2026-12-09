@@ -18,7 +18,7 @@ namespace uidraw {
 namespace {
 
 // layout units
-const float BOTTOM = 720 - 64;       // the body's bottom (above the footer)
+#define BOTTOM (layout_h() - 64.0f)       // the body's bottom (above the footer)
 const float GEAR_H = 74;             // a weapon / shield row
 const float LIMB_ROW = 31;           // a limb cell's height plus the gap below it
 const float CHIP_H = 26, CHIP_GAP = 8;

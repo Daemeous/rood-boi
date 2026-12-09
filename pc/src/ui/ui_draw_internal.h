@@ -23,6 +23,7 @@ struct Frame {
     ImDrawList* dl;
     float ox, oy, k; // window = origin + layout * k
     float W;         // measured viewport width in layout units
+    float H = 720;   // and its height (720 / pc_ui_layout_scale)
     ImVec2 p(float x, float y) const { return ImVec2(ox + x * k, oy + y * k); }
     float s(float v) const { return v * k; }
 };
@@ -46,6 +47,22 @@ float approach(float cur, float target, float dt, float seconds);
 // The menus are being drawn again for an image between two builds (interp_ui_modern, pc_ui_draw_phase):
 // draw only; send, publish and change nothing outside the drawing's own glides.
 bool visual_pass();
+// The layout's height of the frame being drawn (Frame::H; 720 at 100 %): the screens' bottoms are measured from it.
+float layout_h();
+// The page (a screen's body when the frame is shorter than the 720 it is laid out for, ui_scale): the body is drawn
+// on the designed page, clipped between the tab strip and the footer (top .. bottom, the frame's units) and moved up
+// so the focus (the last focus_band drawn) stays in view. page_begin moves the pointer into the page; page_end
+// moves what was drawn, the pointer back and the audit's boxes. `key` changes: the page starts at its top.
+void page_begin(const Frame& f, struct Pointer& m, float top, float bottom, int key);
+void page_end(const Frame& f, struct Pointer& m, float dt);
+// The page's scroll now (layout units; 0 when the frame holds the page).
+float page_scroll();
+void page_state(float o[6]); // scroll, target, focus y0 / y1, window top / bottom (the RPC)
+float last_scroll(); // the page scroll of the last full build
+// focus_band's rectangle (the page follows it).
+void note_focus(float y0, float y1);
+// The smallest text in window pixels (settings ui_text_min; 0 none).
+float text_min_px();
 // How far (seconds) the pass being drawn is past the last full build: 0 in a full build, k / n of the field in
 // a visual pass (pc_ui_draw_phase). Clocks a screen reads itself (the Map frame's) add it.
 double phase_ahead();

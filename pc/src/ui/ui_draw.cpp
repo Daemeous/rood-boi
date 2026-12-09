@@ -6,6 +6,7 @@
 #include "view.h"
 #include "ui/ui_draw_internal.h"
 #include "ui/ui_present_fade.h"
+#include "ui/ui_score.h"
 #include <algorithm>
 #include "display_confirm.h"
 #include "quit_options.h"
@@ -19,9 +20,12 @@
 #include <cstdio>
 #include <string>
 #include <sys/stat.h>
+#include <vector>
 
 extern "C" int pc_present_fades_on();
 extern "C" int pc_gl_view[4];
+extern "C" int pc_ui_scale __attribute__((weak));         // project_settings.cpp: settings ui_scale (percent)
+extern "C" float pc_ui_text_min __attribute__((weak));    // settings ui_text_min (percent of the height)
 extern "C" unsigned pc_vsync_count(void) __attribute__((weak));
 // gpu_hw.c: the presented picture is the Ashley tab's model view (the presenter shows the world behind it)
 extern "C" int pc_hw_present_menu_model(void) __attribute__((weak));
@@ -33,12 +37,149 @@ namespace uidraw {
 
 Fonts fonts;
 
+// The layout audit (RPC ui_menu "layout"; pc/tests/ui_scale_smoke.py): every text drawn by a full build, its box in
+// layout units as far as the clip rectangle it is drawn under shows it. Off the canvas: a box past the frame's
+// W x H; overlapping: two boxes of different strings sharing more than a sliver (both mostly opaque).
+struct AuditBox {
+    float x0, y0, x1, y1;
+    unsigned hash;
+    std::string str;
+};
+std::vector<AuditBox> audit_boxes;
+float audit_w = 0, audit_h = 0, audit_scale = 1;
+
+// ---- the page (page_begin / page_end) ----
+struct PageState {
+    bool on = false;
+    int vtx0 = 0, cmd0 = 0, key = -1;
+    size_t audit0 = 0;
+    ImVec4 window;           // the clip rectangle pushed: the whole page below top (window pixels, unscrolled)
+    ImVec4 shown;            // what shows of it: top to bottom (window pixels)
+    float top = 0, bottom = 0; // the window in the frame's units
+    float scroll = 0, target = 0;
+    float fy0 = -1, fy1 = -1; // the focus this build (page units)
+} page;
+bool page_window_is(const ImVec4& c)
+{
+    return page.on && c.x == page.window.x && c.y == page.window.y && c.z == page.window.z && c.w == page.window.w;
+}
+unsigned audit_hash(const char* s)
+{
+    unsigned h = 2166136261u;
+    for (; *s; ++s)
+        h = (h ^ (unsigned char)*s) * 16777619u;
+    return h;
+}
+void frame_h_set(float h);
+void audit_text(const Frame& f, float x, float y, float w, float h, unsigned col, const char* str)
+{
+    if (visual_pass() || (col >> 24) < 128)
+        return;
+    AuditBox b{x, y, x + w, y + h, audit_hash(str), str};
+    if (!f.dl->_ClipRectStack.empty() && !page_window_is(f.dl->_ClipRectStack.back())) {
+        // what the clip rectangle shows of it (a list's rows scrolled under its edge)
+        const ImVec4& c = f.dl->_ClipRectStack.back();
+        float cx0 = (c.x - f.ox) / f.k, cy0 = (c.y - f.oy) / f.k, cx1 = (c.z - f.ox) / f.k, cy1 = (c.w - f.oy) / f.k;
+        b.x0 = std::fmax(b.x0, cx0), b.y0 = std::fmax(b.y0, cy0), b.x1 = std::fmin(b.x1, cx1), b.y1 = std::fmin(b.y1, cy1);
+        // (the outermost clip is the whole window: text past the picture stays counted as past the canvas)
+        if (cx0 <= 0 && cy0 <= 0 && cx1 >= f.W && cy1 >= f.H)
+            b.x0 = std::fmax(x, -1e6f), b.y0 = y, b.x1 = x + w, b.y1 = y + h;
+    }
+    if (b.x1 - b.x0 <= 0.5f || b.y1 - b.y0 <= 0.5f)
+        return; // clipped away
+    if (audit_boxes.size() < 4096)
+        audit_boxes.push_back(b);
+}
+
+float page_scroll() { return page.on ? page.scroll : 0.0f; }
+// the last page's state, for the RPC (ui_menu "layout".page): its scroll, its target, the focus it kept in view
+void page_state(float o[6]) { o[0] = page.scroll, o[1] = page.target, o[2] = page.fy0, o[3] = page.fy1, o[4] = page.top, o[5] = page.bottom; }
+void note_focus(float y0, float y1)
+{
+    if (page.on)
+        page.fy0 = y0, page.fy1 = y1;
+}
+
+void page_begin(const Frame& f, Pointer& m, float top, float bottom, int key)
+{
+    if (key != page.key)
+        page.scroll = page.target = 0;
+    page.key = key;
+    page.on = f.H < 719.5f;
+    if (!page.on) {
+        page.scroll = page.target = 0;
+        return;
+    }
+    frame_h_set(720.0f); // (the screens lay out on the page they are designed for)
+    page.top = top, page.bottom = bottom;
+    // the whole page (past the window's bottom, not cut to the picture), so the clip rectangles the screen opens
+    // inside it keep their full extent until page_end moves them with the scroll and cuts them to the window
+    ImVec2 a = f.p(0, top), b = f.p(f.W, 720.0f);
+    f.dl->PushClipRect(a, b, false);
+    page.window = f.dl->_ClipRectStack.back();
+    ImVec2 c = f.p(0, bottom);
+    page.shown = ImVec4(a.x, a.y, b.x, c.y);
+    page.vtx0 = f.dl->VtxBuffer.Size;
+    page.cmd0 = f.dl->CmdBuffer.Size - 1; // (the command PushClipRect opened)
+    page.audit0 = audit_boxes.size();
+    page.fy0 = page.fy1 = -1;
+    if (m.ok)
+        m.y += page.scroll;
+}
+
+void page_end(const Frame& f, Pointer& m, float dt)
+{
+    if (!page.on)
+        return;
+    frame_h_set(f.H);
+    if (m.ok)
+        m.y -= page.scroll;
+    // the focus in view (a margin around it), within the page's body (720 - 56: the screens' lowest bottom)
+    float view = page.bottom - page.top, most = std::fmax(720.0f - 56.0f - page.bottom, 0.0f);
+    if (page.fy1 > page.fy0) {
+        if (page.fy1 + 12 - page.target > page.bottom)
+            page.target = page.fy1 + 12 - page.bottom;
+        if (page.fy0 - 12 - page.target < page.top)
+            page.target = page.fy0 - 12 - page.top;
+        if (page.fy1 - page.fy0 > view) // (taller than the window: its top)
+            page.target = page.fy0 - page.top;
+    }
+    page.target = std::clamp(page.target, 0.0f, most);
+    page.scroll = approach(page.scroll, page.target, dt, ui::theme().focus_grow);
+    if (std::fabs(page.scroll - page.target) < 0.25f)
+        page.scroll = page.target;
+    float shift = page.scroll * f.k;
+    for (int i = page.vtx0; i < f.dl->VtxBuffer.Size; ++i)
+        f.dl->VtxBuffer[i].pos.y -= shift;
+    // the page's clip rectangles (its own, and the lists' inside it) move with it, cut to what shows
+    const ImVec4& w = page.shown;
+    for (int i = page.cmd0 < 0 ? 0 : page.cmd0; i < f.dl->CmdBuffer.Size; ++i) {
+        ImVec4& c = f.dl->CmdBuffer[i].ClipRect;
+        c.y = std::fmax(c.y - shift, w.y), c.w = std::fmin(c.w - shift, w.w);
+        c.x = std::fmax(c.x, w.x), c.z = std::fmin(c.z, w.z);
+        if (c.w < c.y)
+            c.w = c.y;
+    }
+    f.dl->PopClipRect(); // (after: the command it opens for what follows keeps its own rectangle)
+    // the audit's boxes: where they show
+    size_t keep = page.audit0;
+    for (size_t i = page.audit0; i < audit_boxes.size(); ++i) {
+        AuditBox b = audit_boxes[i];
+        b.y0 -= page.scroll, b.y1 -= page.scroll;
+        b.y0 = std::fmax(b.y0, page.top), b.y1 = std::fmin(b.y1, page.bottom);
+        if (b.y1 - b.y0 > 0.5f)
+            audit_boxes[keep++] = b;
+    }
+    audit_boxes.resize(keep);
+    page.on = false;
+}
+
 float text(const Frame& f, ImFont* font, float size, float x, float y, unsigned col, const char* str, float tracking,
     bool measure_only)
 {
     if (!font)
         font = ImGui::GetFont();
-    float px = f.s(size), adv = 0;
+    float px = std::fmax(f.s(size), text_min_px()), adv = 0;
     for (const char* c = str; *c;) {
         unsigned cp;
         int n = ImTextCharFromUtf8(&cp, c, nullptr);
@@ -52,6 +193,8 @@ float text(const Frame& f, ImFont* font, float size, float x, float y, unsigned 
         adv += font->CalcTextSizeA(px, 1e9f, 0, one).x / f.k + tracking * size;
         c += n;
     }
+    if (!measure_only && adv > 0)
+        audit_text(f, x, y, adv, px / f.k, col, str);
     return adv;
 }
 
@@ -156,13 +299,13 @@ void model_column(const ui::Theme& t, float W, float out[4])
     float x0 = t.margin_x + t.rail_width, y0 = t.top + t.tab_height + 22, x1, y1;
     if (W >= 1100) {
         x1 = W - t.margin_x - card_width(W);
-        y1 = 720 - 40 - 16;
+        y1 = layout_h() - 40 - 16;
         float h = (y1 - y0) * 0.75f;
         y0 += (y1 - y0 - h) * 0.5f;
         y1 = y0 + h;
     } else {
         x1 = W - t.margin_x;
-        y1 = y0 + (720 - 64 - y0) * 0.6f;
+        y1 = y0 + (layout_h() - 64 - y0) * 0.6f;
     }
     out[0] = x0, out[1] = y0, out[2] = x1 - x0, out[3] = y1 - y0;
 }
@@ -247,6 +390,22 @@ float uidraw::draw_tabs(const Frame& f, const ui::Theme& t, int cur, Pointer& m,
         total += widths[i] = measure(f, fonts.label, t.tab_size, titles[i].c_str(), 0.3f);
     }
     float gap = n > 1 ? ((right - left) - total) / (n - 1) : 0, x = left;
+    // too narrow (a large ui_scale): the tabs at their least gap, the strip moved so the current one shows, clipped
+    const float least = 22;
+    bool strip = n > 1 && gap < least;
+    if (strip) {
+        gap = least;
+        float cx = left, cur_x0 = left, cur_x1 = left;
+        for (int i = 0; i < n; ++i) {
+            if (i == cur)
+                cur_x0 = cx, cur_x1 = cx + widths[i];
+            cx += widths[i] + gap;
+        }
+        float span = cx - gap - left, room = right - left;
+        float shift = std::clamp((cur_x0 + cur_x1) * 0.5f - left - room * 0.5f, 0.0f, std::fmax(span - room, 0.0f));
+        x = left - shift;
+        f.dl->PushClipRect(f.p(left - 4, t.top), f.p(right + 4, t.top + t.tab_height), true);
+    }
     for (int i = 0; i < n; ++i) {
         bool over = m.hit(tab_kind, i, x - gap * 0.5f, t.top, x + widths[i] + gap * 0.5f, t.top + t.tab_height);
         if (map && m.record && i != cur)
@@ -266,6 +425,8 @@ float uidraw::draw_tabs(const Frame& f, const ui::Theme& t, int cur, Pointer& m,
         }
         x += widths[i] + gap;
     }
+    if (strip)
+        f.dl->PopClipRect();
     float base = t.top + t.tab_height;
     f.dl->AddLine(f.p(t.margin_x, base), f.p(f.W - t.margin_x, base), t.rule, f.s(1));
     f.dl->AddRectFilled(f.p(ink_x, base - 1), f.p(ink_x + ink_w, base + 1), t.accent);
@@ -452,12 +613,13 @@ void draw_commands(const Frame& f, const ui::Theme& t, float top, float dt, bool
     f.dl->AddRectFilled(f.p(cx, top), f.p(cx + cw, top + ch), t.panel);
     f.dl->AddRect(f.p(cx, top), f.p(cx + cw, top + ch), t.rule, 0.0f, f.s(1));
     text(f, fonts.name, 25, cx + 20, top + 18, t.bone, focus_label);
-    f.dl->AddText(body, f.s(t.body_size), f.p(cx + 20, top + 58), t.ash, focus_help, nullptr, f.s(cw - 40));
+    f.dl->AddText(body, std::fmax(f.s(t.body_size), text_min_px()), f.p(cx + 20, top + 58), t.ash, focus_help, nullptr, f.s(cw - 40));
     if (focus_reason) {
         // a greyed row still opens (the game's screen greys what is off); say why it is greyed
         f.dl->AddLine(f.p(cx + 20, top + 140), f.p(cx + cw - 20, top + 140), t.rule, f.s(1));
         f.dl->AddRectFilled(f.p(cx + 20, top + 156), f.p(cx + 22, top + 156 + t.body_size + 4), t.gold);
-        f.dl->AddText(body, f.s(t.body_size), f.p(cx + 30, top + 156), t.gold, focus_reason, nullptr, f.s(cw - 50));
+        f.dl->AddText(body, std::fmax(f.s(t.body_size), text_min_px()), f.p(cx + 30, top + 156), t.gold, focus_reason, nullptr,
+            f.s(cw - 50));
     }
     out.hint(PC_PROMPT_CIRCLE, -1, "Select", PC_UI_CONFIRM);
     out.hint(PC_PROMPT_CROSS, -1, "Close", PC_UI_BACK);
@@ -502,7 +664,7 @@ float prompt_tracking() { return &pc_ui_prompt_tracking ? pc_ui_prompt_tracking 
 // the crumb (bottom left).
 void draw_footer(const Frame& f, const ui::Theme& t, const ScreenOut& out, bool held, Pointer& m)
 {
-    float hx = f.W - t.margin_x, hy = 720 - 40, icon = t.hint_size * prompt_icon(), cy = hy + t.hint_size * 0.5f;
+    float hx = f.W - t.margin_x, hy = f.H - 40, icon = t.hint_size * prompt_icon(), cy = hy + t.hint_size * 0.5f;
     unsigned col = held ? t.dim : t.ash;
     for (int i = out.hint_count - 1; i >= 0; --i) {
         const Hint& h = out.hints[i];
@@ -566,9 +728,87 @@ extern "C" void pc_ui_draw_pointer(float x, float y, int click, int right, float
     forced_pointer.wheel = wheel;
 }
 
+// The modern menus' scale (settings ui_scale) as far as the picture holds the smallest layout the screens are laid out
+// for (theme layout_min_w x layout_min_h): 1 at 100 %; the layout is then 720 / scale high and the picture's width
+// over that wide. A picture too narrow for the size asked for gets the largest that fits (4:3: about 133 %).
+extern "C" float pc_ui_layout_scale(void)
+{
+    float s = &pc_ui_scale ? std::clamp(pc_ui_scale, 100, 175) / 100.0f : 1.0f;
+    if (s <= 1.0f || pc_gl_view[2] <= 0 || pc_gl_view[3] <= 0)
+        return 1.0f;
+    const ui::Theme& t = ui::theme();
+    float W = pc_gl_view[2] * 720.0f / pc_gl_view[3]; // the width at 100 %
+    s = std::fmin(s, std::fmin(W / std::fmax(t.layout_min_w, 320.0f), 720.0f / std::fmax(t.layout_min_h, 240.0f)));
+    return std::fmax(s, 1.0f);
+}
+
+namespace {
+float frame_h = 720; // uidraw::layout_h: the frame being drawn
+float last_page_scroll = 0; // the page scroll of the last full build (the model columns follow it)
+}
+float uidraw::last_scroll() { return last_page_scroll; }
+float uidraw::layout_h() { return frame_h; }
+void uidraw::frame_h_set(float h) { frame_h = h; }
+float uidraw::text_min_px()
+{
+    float m = &pc_ui_text_min ? std::clamp(pc_ui_text_min, 0.0f, 10.0f) : 0.0f;
+    return m > 0 && pc_gl_view[3] > 0 ? pc_gl_view[3] * m / 100.0f : 0.0f;
+}
+
+// The model column in 100 % layout units (ashley_bridge.c / model_host.c place the game's model from it).
 extern "C" void pc_ui_draw_model_column(float out[4])
 {
-    model_column(ui::theme(), pc_view_logical_w(pc_view_n()), out);
+    float s = pc_ui_layout_scale(), keep = frame_h;
+    frame_h = 720.0f / s;
+    if (s > 1.0f && 720.0f / s < 719.5f)
+        frame_h = 720.0f; // (the Ashley screen's body is a page then: laid out on 720, moved by its scroll)
+    model_column(ui::theme(), pc_view_logical_w(pc_view_n()) / s, out);
+    out[1] -= last_page_scroll;
+    frame_h = keep;
+    for (int i = 0; i < 4; ++i)
+        out[i] *= s;
+}
+
+// The layout audit of the last full build (RPC ui_menu "layout").
+extern "C" void pc_ui_draw_layout_json(char* out, unsigned size)
+{
+    int offscreen = 0, overlaps = 0;
+    std::string first_off, first_overlap;
+    for (size_t i = 0; i < audit_boxes.size(); ++i) {
+        const AuditBox& a = audit_boxes[i];
+        if (a.x0 < -1 || a.y0 < -1 || a.x1 > audit_w + 1 || a.y1 > audit_h + 1) {
+            if (!offscreen++)
+                first_off = a.str;
+        }
+        for (size_t j = i + 1; j < audit_boxes.size(); ++j) {
+            const AuditBox& b = audit_boxes[j];
+            if (a.hash == b.hash)
+                continue;
+            float w = std::fmin(a.x1, b.x1) - std::fmax(a.x0, b.x0), h = std::fmin(a.y1, b.y1) - std::fmax(a.y0, b.y0);
+            // more than a sliver: the ink's boxes are the lines' (their leading touches the next line's)
+            if (w > 2 && h > std::fmin(a.y1 - a.y0, b.y1 - b.y0) * 0.35f) {
+                if (!overlaps++)
+                    first_overlap = a.str + " / " + b.str;
+            }
+        }
+    }
+    float pg[6];
+    uidraw::page_state(pg);
+    auto esc = [](const std::string& s) {
+        std::string o;
+        for (char c : s)
+            if (c == '"' || c == '\\')
+                o += '\\', o += c;
+            else if ((unsigned char)c >= 32)
+                o += c;
+        return o;
+    };
+    std::snprintf(out, size,
+        "{\"scale\":%g,\"w\":%g,\"h\":%g,\"text_min_px\":%g,\"texts\":%d,\"offscreen\":%d,\"overlaps\":%d,"
+        "\"first_offscreen\":\"%s\",\"first_overlap\":\"%s\",\"page\":[%g,%g,%g,%g,%g,%g]}",
+        audit_scale, audit_w, audit_h, uidraw::text_min_px(), (int)audit_boxes.size(), offscreen, overlaps,
+        esc(first_off).substr(0, 80).c_str(), esc(first_overlap).substr(0, 120).c_str(), pg[0], pg[1], pg[2], pg[3],
+        pg[4], pg[5]);
 }
 
 extern "C" int pc_ui_shell_wants_mouse(void)
@@ -699,8 +939,16 @@ static void draw_frame(float dt)
     load_fonts(t);
     Frame f;
     f.dl = own_used ? own_list : ImGui::GetBackgroundDrawList();
-    f.k = pc_gl_view[3] / 720.0f;
+    // the Map frame keeps 100 %: its cut-out is the game's own map picture's place (MENU5 draws it while it loads and fades)
+    float scale = pc_ui_map_visible() && !pc_ui_shell_drawn() && !pc_ui_loot_visible() ? 1.0f : pc_ui_layout_scale();
+    f.k = pc_gl_view[3] / 720.0f * scale;
     f.W = pc_gl_view[2] / f.k;
+    f.H = 720.0f / scale;
+    frame_h = f.H;
+    if (!visual) {
+        audit_boxes.clear();
+        audit_w = f.W, audit_h = f.H, audit_scale = scale;
+    }
     f.ox = (float)pc_gl_view[0];
     f.oy = (float)pc_gl_view[1];
     if (!pc_ui_shell_drawn())
@@ -751,7 +999,7 @@ static void draw_frame(float dt)
         data_fade += std::clamp(out.fade - data_fade, -step, step);
         if (vk_fade || data_fade > 0) {
             int first = f.dl->VtxBuffer.Size;
-            f.dl->AddRectFilled(f.p(0, 0), f.p(f.W, 720), fade(0xFF000000u, vk_fade ? 1.0f : data_fade));
+            f.dl->AddRectFilled(f.p(0, 0), f.p(f.W, f.H), fade(0xFF000000u, vk_fade ? 1.0f : data_fade));
             if (vk_fade)
                 fade_vertices(DataLoadFade, f.dl, first, f.dl->VtxBuffer.Size);
         }
@@ -779,9 +1027,11 @@ static void draw_frame(float dt)
     ImVec2 v1((float)(pc_gl_view[0] + pc_gl_view[2]), (float)(pc_gl_view[1] + pc_gl_view[3]));
     if (!(pc_hw_present_menu_model && pc_hw_present_menu_model()))
         f.dl->AddRectFilled(v0, v1, t.ground);
-    float foe_rect[4];
+    float foe_rect[4], ash_rect[4];
+    for (int i = 0; i < 4; ++i)
+        ash_rect[i] = ash->model_rect[i] / pc_ui_layout_scale(); // (the host's rectangle is in 100 % units)
     if (model)
-        drag_model(m, ash->model_rect);
+        drag_model(m, ash_rect);
     else if (pc_ui_shell_score_shown() && bestiary_model_shown(foe_rect)) // the Bestiary's viewer (ui_score_draw.cpp)
         drag_model(m, foe_rect);
     else
@@ -790,7 +1040,13 @@ static void draw_frame(float dt)
     // the Score screen (System > Score, ui_score_draw.cpp): the whole view, its sections where the tabs go
     if (pc_ui_shell_score_shown()) {
         ScreenOut out;
+        pc_ui_score_view sv;
+        pc_ui_score_view_get(&sv);
+        page_begin(f, m, 0, f.H - 52, 0x7000 + sv.mode * 8 + sv.viewer); // (the whole screen scrolls when short)
         draw_score(f, t, dt, m, out);
+        if (!visual)
+            last_page_scroll = page_scroll();
+        page_end(f, m, dt);
         draw_footer(f, t, out, held, m);
         send_pointer(m);
         last_tab = pc_ui_shell_tab();
@@ -802,6 +1058,7 @@ static void draw_frame(float dt)
     float top = base + 22;
     bool fresh = cur != last_tab;
     ScreenOut out;
+    page_begin(f, m, base + 1, f.H - 52, cur * 64 + pc_ui_shell_screen());
     if (pc_ui_shell_screen() == PC_UI_SCREEN_EQUIPMENT)
         draw_equipment(f, t, top, dt, fresh, m, out);
     else if (pc_ui_shell_screen() == PC_UI_SCREEN_ASHLEY)
@@ -816,6 +1073,9 @@ static void draw_frame(float dt)
         draw_items(f, t, top, dt, fresh, m, out);
     else
         draw_commands(f, t, top, dt, fresh, m, out);
+    if (!visual)
+        last_page_scroll = page_scroll();
+    page_end(f, m, dt);
     draw_system_confirm(f, t, dt, m, out);
     draw_footer(f, t, out, held, m);
     send_pointer(m);

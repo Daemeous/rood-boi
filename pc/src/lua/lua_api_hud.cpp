@@ -3245,11 +3245,14 @@ int hud_pass()
         job = { c, &e, false };
         drawing.anchor = drawing.element_anchor = e.f.anchor;
         in_draw = true;
+        int first = command_used;
         std::string error;
         unsigned long long allocations = c->plugin->mem.allocations;
         bool ok = run(c->plugin, "hud draw", BUDGET_CALL, draw_element, &error) && job.ok;
         pass_allocations += c->plugin->mem.allocations - allocations;
         in_draw = false;
+        for (int k = first; k < command_used; ++k) // (the element's commands, scaled together: hud_draw.cpp)
+            command_buffer[k].group = (unsigned short)(i + 1);
         hud::KindStats& s = hud::stats(e.f.kind);
         if (ok) {
             ++s.drawn;

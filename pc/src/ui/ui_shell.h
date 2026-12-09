@@ -533,6 +533,9 @@ enum { PC_UI_MAP_P_ROOM_PREV, PC_UI_MAP_P_ROOM_NEXT, PC_UI_MAP_P_ROTATE, PC_UI_M
 /* The frame's picture (the cut-out MENU5's map shows through) in layout
  * units (x, y, w, h) for the current aspect, and for a W-wide layout. */
 void pc_ui_map_column(float out[4]);
+/* ui_draw.cpp: the modern menus' scale (settings ui_scale, as the picture holds it) and the last build's layout audit. */
+float pc_ui_layout_scale(void);
+void pc_ui_draw_layout_json(char* out, unsigned size);
 void pc_ui_map_column_for(float W, float out[4]);
 /* The rail's wheel offset in lines from its automatic window, clamped to
  * lo..hi; reset when another room or area is in focus. */

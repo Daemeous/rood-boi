@@ -360,6 +360,10 @@ int pc_ui_container_split = 1;
  * default is the theme's own ground alpha (0xF0): the menus' look before the
  * setting. */
 float pc_ui_menu_opacity = 0.94f;
+/* settings ui_scale (percent, 100..175) and ui_text_min (percent of the picture's height, 0 off): the modern menus' and
+ * HUD's size for play at a distance (ui_draw.cpp pc_ui_layout_scale, hud_draw.cpp, ui_text.c pc_ui_text_scale). */
+int pc_ui_scale = 100;
+float pc_ui_text_min = 0.0f;
 /* Modern menus: the backdrop and panel colour (System > Interface > Menu
  * tint; ui/ui_tint.h, ui/ui_theme.cpp theme()). 0 Lea Monde = the theme
  * file's own colours (the default). */
@@ -882,6 +886,8 @@ const Entry entries[] = {
     I("shader_reload_poll_ms", pc_shader_reload_poll_ms),
 #endif
     F("ui_menu_opacity", pc_ui_menu_opacity),
+    I("ui_scale", pc_ui_scale),
+    F("ui_text_min", pc_ui_text_min),
 };
 const char* path()
 {

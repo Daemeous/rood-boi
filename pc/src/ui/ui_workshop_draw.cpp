@@ -27,7 +27,7 @@ namespace {
 
 const char* const NEXT = " \xe2\x80\xba "; // " › "
 const char* const ARROW = " \xe2\x86\x92 "; // " → "
-const float BOTTOM = 720 - 64;
+#define BOTTOM (layout_h() - 64.0f)
 const float ROW_H = 48;
 const float CMD_H = 40;
 const float RING_R = 15;

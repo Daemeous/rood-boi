@@ -34,7 +34,7 @@ const char* const CAT_ONE[PC_UI_ITEM_CATEGORIES] = {"Weapon", "Blade", "Grip", "
 const char* const NEXT = " \xe2\x80\xba "; // " › "
 const char* const TIMES = "\xc3\x97";      // "×"
 
-const float BOTTOM = 720 - 64;
+#define BOTTOM (layout_h() - 64.0f)
 const float ROW_H = 48;
 const float RING_R = 16;
 const float MENU_ROW = 30;

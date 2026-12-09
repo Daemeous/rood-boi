@@ -26,7 +26,7 @@ extern "C" int pc_present_menus_on();
 namespace uidraw {
 namespace {
 
-const float BOTTOM = 720 - 56;
+#define BOTTOM (layout_h() - 56.0f)
 const float ENTRY_H = 36;
 const int TOPICS = PC_UI_MANUAL_TOPICS;
 float list_width(float W) { return W < 1100 ? 236.0f : 300.0f; }

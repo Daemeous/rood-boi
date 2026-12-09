@@ -15,6 +15,8 @@
 #include <cstring>
 #include <string>
 
+extern "C" void pc_ui_score_model_rect_scaled(float out[4]);
+
 extern "C" unsigned pc_vsync_count(void) __attribute__((weak));
 
 namespace uidraw {
@@ -414,7 +416,7 @@ const pc_ui_score_viewer_model* viewer_model(int foe)
 void viewer_column(const Frame& f, const ui::Theme& t, const pc_ui_score_view& v, Pointer& m, Hits& hits)
 {
     float r[4];
-    pc_ui_score_model_rect(r);
+    pc_ui_score_model_rect_scaled(r);
     m.hit(PC_UI_MOUSE_SCORE_PANEL, 1, r[0], r[1], r[0] + r[2], r[1] + r[3]);
     hits.add("model", 0, r[0], r[1], r[0] + r[2], r[1] + r[3]);
     const pc_ui_score_viewer_model* vm = viewer_model(v.foe);
@@ -551,7 +553,9 @@ bool bestiary_model_shown(float out[4])
     const pc_ui_score_viewer_model* vm = v.viewer ? viewer_model(v.foe) : nullptr;
     if (!vm || vm->model != 2 || vm->rect[2] <= 0 || vm->rect[3] <= 0)
         return false;
-    std::memcpy(out, vm->rect, sizeof vm->rect);
+    float s = pc_ui_layout_scale(); // (the host's rectangle is in 100 % units)
+    for (int i = 0; i < 4; ++i)
+        out[i] = vm->rect[i] / s;
     return true;
 }
 
@@ -561,7 +565,19 @@ bool bestiary_model_shown(float out[4])
 // (bestiary_bridge.c reads it every tick, as the Ashley tab's pc_ui_draw_model_column).
 extern "C" void pc_ui_score_model_rect(float out[4])
 {
-    const ui::ScoreLayout& L = ui::theme().score.layout(pc_view_logical_w(pc_view_n()));
+    pc_ui_score_model_rect_scaled(out);
+    // where the page shows it (a short layout scrolls: ui_draw.cpp page_begin), inside the page's window
+    float y0 = out[1] - uidraw::last_scroll(), y1 = y0 + out[3];
+    y0 = std::fmax(y0, 0.0f), y1 = std::fmin(y1, uidraw::layout_h() < 719.5f ? uidraw::layout_h() - 52 : y1);
+    out[1] = y0, out[3] = std::fmax(y1 - y0, 0.0f);
+    float s = pc_ui_layout_scale(); // (in 100 % units: bestiary_bridge.c / model_host.c place the game's model from it)
+    for (int i = 0; i < 4; ++i)
+        out[i] *= s;
+}
+// The same in the layout the screen is drawn in (ui_score_draw.cpp).
+extern "C" void pc_ui_score_model_rect_scaled(float out[4])
+{
+    const ui::ScoreLayout& L = ui::theme().score.layout(pc_view_logical_w(pc_view_n()) / pc_ui_layout_scale());
     out[0] = L.bestiary_list[0];
     out[1] = L.content[0];
     out[2] = L.bestiary_list[1] - L.bestiary_list[0];

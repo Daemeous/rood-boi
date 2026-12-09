@@ -30,6 +30,8 @@
 #include "ui/ui_draw_internal.h"
 #include "ui/ui_workshop.h"
 #include "button_prompts.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -49,7 +51,7 @@ const char* const NEXT = " \xe2\x80\xba "; // " › "
 const char* const TIMES = "\xc3\x97";      // "×"
 
 // layout units
-const float BOTTOM = 720 - 64; // the body's bottom (above the footer)
+#define BOTTOM (layout_h() - 64.0f) // the body's bottom (above the footer)
 const float ROW_H = 48;        // a list row
 const float RING_R = 16;       // a row's icon ring
 const float MENU_ROW = 30;     // a popover's or the sort list's row
@@ -283,7 +285,35 @@ void arrow(const Frame& f, const ui::Theme& t, int dir, float cx, float cy, unsi
 float chips(const Frame& f, const ui::Theme& t, float x0, float x1, float y, const pc_ui_items& g,
     const pc_ui_items_view& v, Pointer& m)
 {
-    float x = x0, size = 12;
+    float size = 12;
+    float rw = glyph(f, PC_PROMPT_R2, 18, 0, 0, true), lw = glyph(f, PC_PROMPT_L2, 18, 0, 0, true);
+    // narrow (large interface sizes): the gaps close up to 12, then the chips scroll to keep the current one in
+    // view, clipped short of the L2 / R2 icons
+    float gap = 24, used = measure(f, fonts.label, size, "WORKSHOP", 0.26f), cur0 = 0, cur1 = 0;
+    for (int c = 0; c <= PC_UI_ITEM_CATEGORIES; ++c) {
+        float w = c == PC_UI_ITEM_CATEGORIES ? used : measure(f, fonts.label, size, upper(CAT_NAMES[c]).c_str(), 0.26f);
+        if (c < PC_UI_ITEM_CATEGORIES && g.valid)
+            w += 6 + measure(f, fonts.data, 11, num(g.count[c]).c_str());
+        if (c == v.category)
+            cur1 = cur0 + w;
+        else if (c < v.category)
+            cur0 += w;
+        if (c < PC_UI_ITEM_CATEGORIES)
+            used += w;
+    }
+    float avail = x1 - rw - 6 - lw - 16 - x0, shift = 0;
+    bool clip = false;
+    if (used + gap * PC_UI_ITEM_CATEGORIES > avail) {
+        gap = std::fmax(12.0f, (avail - used) / PC_UI_ITEM_CATEGORIES);
+        float total = used + gap * PC_UI_ITEM_CATEGORIES;
+        if (total > avail) {
+            cur0 += gap * v.category, cur1 += gap * v.category;
+            shift = std::clamp((cur0 + cur1) * 0.5f - avail * 0.5f, 0.0f, total - avail);
+            clip = true;
+            f.dl->PushClipRect(f.p(x0 - 2, y - 10), f.p(x0 + avail, y + 24), true);
+        }
+    }
+    float x = x0 - shift;
     for (int c = 0; c < PC_UI_ITEM_CATEGORIES; ++c) {
         std::string name = upper(CAT_NAMES[c]);
         std::string n = g.valid ? num(g.count[c]) : "";
@@ -296,21 +326,22 @@ float chips(const Frame& f, const ui::Theme& t, float x0, float x1, float y, con
             text(f, fonts.data, 11, x + w + 6, y + 1, on ? t.ash : g.count[c] ? t.dim : fade(t.dim, 0.6f), n.c_str());
         if (on)
             f.dl->AddRectFilled(f.p(x, y + 21), f.p(x + w + nw, y + 23), t.accent);
-        x += w + nw + 24;
+        x += w + nw + gap;
     }
     { // the Workshop (ui_workshop_draw.cpp), after misc
         const char* name = "WORKSHOP";
         float w = measure(f, fonts.label, size, name, 0.26f);
         bool on = v.category == PC_UI_ITEM_CATEGORIES;
         bool over = m.hit(PC_UI_MOUSE_SUB, PC_UI_ITEM_CATEGORIES, x - 8, y - 8, x + w + 8, y + 23);
-        f.dl->AddLine(f.p(x - 13, y), f.p(x - 13, y + 14), t.rule2, f.s(1));
+        f.dl->AddLine(f.p(x - gap * 0.5f - 1, y), f.p(x - gap * 0.5f - 1, y + 14), t.rule2, f.s(1));
         text(f, fonts.label, size, x, y, on ? t.bone : over ? t.ash : t.dim, name, 0.26f);
         if (on)
             f.dl->AddRectFilled(f.p(x, y + 21), f.p(x + w, y + 23), t.accent);
     }
+    if (clip)
+        f.dl->PopClipRect();
     f.dl->AddLine(f.p(x0, y + 22), f.p(x1, y + 22), t.rule, f.s(1));
     float cy = y + 6, gx = x1;
-    float rw = glyph(f, PC_PROMPT_R2, 18, 0, 0, true), lw = glyph(f, PC_PROMPT_L2, 18, 0, 0, true);
     gx -= rw;
     m.hit(PC_UI_MOUSE_BUTTON, PC_UI_SUB_NEXT, gx - 3, y - 8, gx + rw + 3, y + 20);
     glyph(f, PC_PROMPT_R2, 18, gx, cy);

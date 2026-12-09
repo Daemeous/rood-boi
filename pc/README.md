@@ -639,6 +639,14 @@ game shows through, and Menu tint (`ui_menu_tint`) recolours the backdrop and
 panels: Leá Monde (the default warm brown), Classic (a deep RPG-window blue),
 Slate, Crimson, Verdant, or Custom from Red / Green / Blue sliders (0..31,
 as the PlayStation's 5-bit colours; moving one makes the tint Custom).
+Interface size (`ui_scale`, 100 to 175 %) makes the modern menus, the HUD
+the plugins draw (rood.hud's words, chains, buffs, notices) and the battle
+pop-ups larger, for play at a distance (a TV). The menus' layout keeps at
+least the theme's 720 x 405 units (`layout_min_w`, `layout_min_h`), so 4:3
+stops at 133 %; screens shorter than they were designed scroll to keep the
+focus in view, and the narrow ones give way (lists, cards, tab strips). The
+Map keeps its size. Smallest text (`ui_text_min`, a percentage of the
+picture's height, 0 off) raises any modern menu text below it.
 
 The Equipment tab is native: Gear lists the eight slots (Circle opens a list
 of what fits with a STR / INT / AGL / DP and class / affinity compare against
@@ -1452,6 +1460,8 @@ pixel's corner as the PS1 does, not one past the image (`pc_hw_set_flipped_uv`).
 | `ui_bubbles` | `original` | `original`: talk bubbles drawn from the game's packets. `vector`: each bubble the game builds drawn as one smooth shape, the emote bubbles over actors too (below) |
 | `hud_figure` | `auto` | `sprite`: the battle HUD's five limb sprites; `model`: Ashley's shaded model tinted by each limb's condition (Vulkan; OpenGL keeps the sprites); `auto`: the model with `ui_menus 1`. Live. The look: `hud_figure_pose`, `_bones`, `_view`, `_offset`, `_key`, `_fill`, `_fill_color`, `_rim`, `_ambient`, `_wrap`, `_saturation`, `_brightness`, `_edge`, `_outline`, `_outline_color`, `_color_critical` .. `_color_excellent` (section "Battle HUD figure") |
 | `ui_bubble_outline` | 1 | `vector`: the outline's thickness in PS1 pixels (0.25-8; the overlay offers 0.5-4) |
+| `ui_scale` | 100 | Interface size: the modern menus, the claimed HUD and the battle pop-ups (percent, 100..175; the menus' layout keeps the theme's `layout_min_w` x `layout_min_h`, 720 x 405) |
+| `ui_text_min` | 0 | modern menus: the smallest text, a percentage of the picture's height (0 off, up to 3; 2.2 suits a TV across the room) |
 | `ui_menu_opacity` | 0.94 | modern menus: the backdrop's opacity over the game (0..1; panels scale with it); 0.94 is the theme's own |
 | `ui_menu_tint` | `lea_monde` | modern menus: the backdrop and panel colour: `lea_monde` (the theme file's own colours), `classic`, `slate`, `crimson`, `verdant` or `custom` (or 0..5) |
 | `ui_menu_tint_custom` | `8 7 7` | red, green and blue, 0..31 each (clamped), used when `ui_menu_tint` is `custom` |

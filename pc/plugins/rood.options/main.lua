@@ -43,7 +43,7 @@ M.pages = {
     rows = { "master_volume", "sound" } },
   { id = "interface", title = "Interface", help = "Menus, text, 2D upscaling and button prompts.",
     rows = {
-      "ui_menus", "ui_menu_opacity", "ui_menu_tint", "ui_menu_tint_r", "ui_menu_tint_g", "ui_menu_tint_b",
+      "ui_menus", "ui_scale", "ui_text_min", "ui_menu_opacity", "ui_menu_tint", "ui_menu_tint_r", "ui_menu_tint_g", "ui_menu_tint_b",
       "ui_text", "ui_upscale", "ui_lines", "ui_outline_boost", "ui_wire_width", "ui_bubbles", "hud_figure",
       "button_prompts", "button_prompts_style", "button_prompts_scale", "ui_subpixel",
     } },

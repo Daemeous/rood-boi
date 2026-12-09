@@ -17,6 +17,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "ui_text.h"
+extern "C" float pc_ui_layout_scale(void) __attribute__((weak)); // ui_draw.cpp: the Interface size
 
 #include <cmath>
 #include <cstdio>
@@ -95,6 +96,16 @@ struct Map {
     float across(int anchor) const { return square(anchor) ? down(anchor) : vw / gw * k; }
 };
 
+// The Interface size (ui_scale; ui_draw.cpp pc_ui_layout_scale) on a claimed element: its commands scaled
+// together about a pivot, in window pixels: across, its left edge when it sits in the picture's left third,
+// its right edge in the right third, its middle between (down the same), so an element in a corner keeps its
+// corner and one in the middle grows about its middle. Text and icons are drawn at the larger size.
+struct Xf {
+    float px = 0, py = 0, s = 1;
+    float x(float v) const { return px + (v - px) * s; }
+    float y(float v) const { return py + (v - py) * s; }
+};
+
 unsigned rgba(unsigned rgb, float a)
 {
     a = a < 0 ? 0 : a > 1 ? 1 : a;
@@ -152,7 +163,7 @@ template <class Draw> void rings(float r, float squeeze, Draw draw)
         }
 }
 
-void draw_text(ImDrawList* dl, const Map& m, const Command& c, const Style& st, const char* s)
+void draw_text(ImDrawList* dl, const Map& m, const Command& c, const Style& st, const char* s, const Xf& xf)
 {
     ImFont* font = font_of(st);
     float ratio = cap_ratio(font);
@@ -185,7 +196,8 @@ void draw_text(ImDrawList* dl, const Map& m, const Command& c, const Style& st, 
             : st.anchor == hud::V_BOTTOM                ? line
                                                         : 0.0f;
     }
-    left = std::round(left), top = std::round(top);
+    left = std::round(xf.x(left)), top = std::round(xf.y(top));
+    px *= xf.s, r *= xf.s;
     int start = dl->VtxBuffer.Size;
     if (r > 0 && st.stroke_alpha > 0) {
         unsigned sc = rgba(st.stroke_color, st.stroke_alpha * c.alpha);
@@ -199,14 +211,14 @@ void draw_text(ImDrawList* dl, const Map& m, const Command& c, const Style& st, 
 }
 
 // A prompt icon: left at x, middle at y, h high; the style's stroke outlines it (tinted copies).
-void draw_glyph(ImDrawList* dl, const Map& m, const Command& c, const Style* st)
+void draw_glyph(ImDrawList* dl, const Map& m, const Command& c, const Style* st, const Xf& xf)
 {
-    float ky = m.down(c.anchor);
+    float ky = m.down(c.anchor) * xf.s;
     pc_prompt_image g = pc_prompt_glyph(c.button, c.h * ky);
     if (!g.texture || g.h <= 0)
         return;
     ImTextureRef tex = ((ImTextureData*)g.texture)->GetTexRef();
-    float left = std::round(m.x(c.x, c.anchor)), top = std::round(m.y(c.y, c.anchor) - g.h * 0.5f);
+    float left = std::round(xf.x(m.x(c.x, c.anchor))), top = std::round(xf.y(m.y(c.y, c.anchor)) - g.h * 0.5f);
     ImVec2 uv0(g.uv0[0], g.uv0[1]), uv1(g.uv1[0], g.uv1[1]);
     float r = st ? st->stroke * ky : 0.0f;
     if (r > 0 && st->stroke_alpha > 0) {
@@ -226,20 +238,50 @@ void render(const Command* cmds, int count, const char* text)
     Map m;
     dl->PushClipRect(ImVec2(m.vx, m.vy), ImVec2(m.vx + m.vw, m.vy + m.vh), true);
     const hud::StyleSlot* styles = hud::styles();
+    // the Interface size: each claimed element's pivot from its commands' extent (Xf)
+    float scale = pc_ui_layout_scale ? pc_ui_layout_scale() : 1.0f;
+    static Xf xfs[PC_HUD_POOL + 1];
+    if (scale != 1.0f) {
+        static float box[PC_HUD_POOL + 1][4];
+        for (auto& b : box)
+            b[0] = b[1] = 1e9f, b[2] = b[3] = -1e9f;
+        for (int i = 0; i < count; ++i) {
+            const Command& c = cmds[i];
+            if (!c.group || c.group > PC_HUD_POOL)
+                continue;
+            float x0 = m.x(c.x, c.anchor), y0 = m.y(c.y, c.anchor);
+            float x1 = x0 + std::fmax(c.w, 0.0f) * m.across(c.anchor), y1 = m.y(c.y + std::fmax(c.h, 0.0f), c.anchor);
+            if (c.type == hud::CMD_GLYPH) // (y its middle)
+                y0 -= c.h * 0.5f * m.down(c.anchor), y1 = y0 + c.h * m.down(c.anchor), x1 = x0 + c.h * m.down(c.anchor);
+            float* b = box[c.group];
+            b[0] = std::fmin(b[0], x0), b[1] = std::fmin(b[1], y0), b[2] = std::fmax(b[2], x1), b[3] = std::fmax(b[3], y1);
+        }
+        for (int g = 0; g <= PC_HUD_POOL; ++g) {
+            const float* b = box[g];
+            xfs[g] = Xf{};
+            if (g == 0 || b[2] < b[0])
+                continue;
+            float cx = (b[0] + b[2]) * 0.5f, cy = (b[1] + b[3]) * 0.5f;
+            xfs[g].s = scale;
+            xfs[g].px = cx < m.vx + m.vw / 3 ? b[0] : cx > m.vx + m.vw * 2 / 3 ? b[2] : cx;
+            xfs[g].py = cy < m.vy + m.vh / 3 ? b[1] : cy > m.vy + m.vh * 2 / 3 ? b[3] : cy;
+        }
+    }
     for (int i = 0; i < count; ++i) {
         const Command& c = cmds[i];
+        const Xf& xf = scale != 1.0f && c.group <= PC_HUD_POOL ? xfs[c.group] : xfs[0];
         if (c.type == hud::CMD_TEXT)
-            draw_text(dl, m, c, styles[c.style].style, text + c.text);
+            draw_text(dl, m, c, styles[c.style].style, text + c.text, xf);
         else if (c.type == hud::CMD_GLYPH)
-            draw_glyph(dl, m, c, c.style < HUD_STYLES ? &styles[c.style].style : nullptr);
+            draw_glyph(dl, m, c, c.style < HUD_STYLES ? &styles[c.style].style : nullptr, xf);
         else if (c.type == hud::CMD_RECT && c.w > 0 && c.h > 0)
-            dl->AddRectFilled(ImVec2(m.x(c.x, c.anchor), m.y(c.y, c.anchor)),
-                ImVec2(m.x(c.x, c.anchor) + c.w * m.across(c.anchor), m.y(c.y + c.h, c.anchor)),
+            dl->AddRectFilled(ImVec2(xf.x(m.x(c.x, c.anchor)), xf.y(m.y(c.y, c.anchor))),
+                ImVec2(xf.x(m.x(c.x, c.anchor) + c.w * m.across(c.anchor)), xf.y(m.y(c.y + c.h, c.anchor))),
                 rgba(c.color, c.alpha));
         else if (c.type == hud::CMD_GRADIENT && c.w > 0 && c.h > 0) {
             unsigned a = rgba(c.color, c.alpha), b = rgba(c.color2, c.alpha);
-            dl->AddRectFilledMultiColor(ImVec2(m.x(c.x, c.anchor), m.y(c.y, c.anchor)),
-                ImVec2(m.x(c.x, c.anchor) + c.w * m.across(c.anchor), m.y(c.y + c.h, c.anchor)), a,
+            dl->AddRectFilledMultiColor(ImVec2(xf.x(m.x(c.x, c.anchor)), xf.y(m.y(c.y, c.anchor))),
+                ImVec2(xf.x(m.x(c.x, c.anchor) + c.w * m.across(c.anchor)), xf.y(m.y(c.y + c.h, c.anchor))), a,
                 c.vertical ? a : b, b, c.vertical ? b : a);
         }
     }
@@ -364,7 +406,7 @@ extern "C" void pc_weapon_slots_text_draw(void)
         const int* rgb = pc_qol_weapon_slots_color[l.palette];
         c.color = (unsigned)(rgb[0] & 255) << 16 | (unsigned)(rgb[1] & 255) << 8 | (unsigned)(rgb[2] & 255);
         st.align = l.align == 1 ? hud::ALIGN_CENTRE : l.align == 2 ? hud::ALIGN_RIGHT : hud::ALIGN_LEFT;
-        draw_text(dl, m, c, st, l.text);
+        draw_text(dl, m, c, st, l.text, Xf{});
     }
     dl->PopClipRect();
 }

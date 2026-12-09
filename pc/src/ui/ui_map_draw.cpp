@@ -293,7 +293,7 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
         if (fresh && !loading && !closing && !mm.paled && !mm.is_paling) {
             float open = 1 - chrome;
             float x0 = cx0 * (1 - open), y0 = cy0 * (1 - open);
-            float x1 = cx1 + (f.W - cx1) * open, y1 = cy1 + (720 - cy1) * open;
+            float x1 = cx1 + (f.W - cx1) * open, y1 = cy1 + (f.H - cy1) * open;
             // MENU5 centres its map at game (144, 136) (_renderMap's geometry
             // offset), left of the cut-out's centre: moved there, back to the
             // game's framing as the view opens to the whole picture
@@ -647,7 +647,7 @@ void draw_map_frame(const Frame& f, const ui::Theme& t, float dt, Pointer& m)
         }
         // the footer as the other screens': hints right-aligned at the
         // margin, the crumb left of them (what fits; 4:3 often has no room)
-        float hy = 720 - 40;
+        float hy = f.H - 40;
         cy = hy + t.hint_size * 0.5f;
         float left = prompts(f, t, t.margin_x, f.W - t.margin_x, cy, ps, n, chrome_pointer, a);
         std::string crumb = std::string(pc_ui_shell_tab_title(pc_ui_shell_tab())) + " \xe2\x80\xba Map";

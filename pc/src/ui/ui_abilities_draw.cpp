@@ -31,7 +31,7 @@ const char* const BUTTON_NAMES[PC_UI_ABIL_BUTTONS] = {"Circle", "Triangle", "Squ
 const char* const NEXT = " \xe2\x80\xba "; // " › "
 
 // layout units
-const float BOTTOM = 720 - 64;   // the body's bottom (above the footer)
+#define BOTTOM (layout_h() - 64.0f)   // the body's bottom (above the footer)
 const float SLOT_H = 84;         // a button's slot card
 const float ROW_H = 38;          // a learned ability
 const float CAT_H = 48;          // a weapon category on the rail

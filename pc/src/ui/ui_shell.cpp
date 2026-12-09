@@ -2585,6 +2585,12 @@ extern "C" void pc_ui_shell_json(char* out, unsigned size)
     pc_ui_container_json(container, sizeof container);
     j += container;
     ui::theme_json(j); // the colours shown (menu tint), every screen
+    {
+        char layout[512];
+        pc_ui_draw_layout_json(layout, sizeof layout);
+        j += ",\"layout\":";
+        j += layout;
+    }
     j += "}";
     std::snprintf(out, size, "%s", j.c_str());
 }
