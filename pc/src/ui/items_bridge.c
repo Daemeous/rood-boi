@@ -163,7 +163,7 @@ static const u_char misc_item_actions[] = { 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 
     0x53, 0x55, 0x4F, 0x50, 0x5C, 0x5D, 0x3A, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49 };
 
 /* MAINMENU vs_mainMenu_inventoryItemCapacities and vs_mainMenu_inventoryIndices (2D10.c:1595). */
-static const u_char capacities[PC_UI_ITEM_CATEGORIES] = { 8, 16, 16, 8, 16, 48, 64 };
+static const u_char capacities[PC_UI_ITEM_CATEGORIES] = VS_INVENTORY_CAPACITIES;
 static u_char* const lists[PC_UI_ITEM_CATEGORIES] = { vs_main_inventoryIndices.weapons,
     vs_main_inventoryIndices.blades, vs_main_inventoryIndices.grips, vs_main_inventoryIndices.shields,
     vs_main_inventoryIndices.armor, vs_main_inventoryIndices.gems, vs_main_inventoryIndices.misc };
@@ -390,14 +390,14 @@ static int weapon_stat(int stat, vs_battle_uiWeapon* weapon)
 static void sort_weapons(int stat)
 {
     vs_battle_uiWeapon uiWeapon;
-    char sortedIndices[8];
+    char sortedIndices[VS_INVENTORY_WEAPONS];
     int i;
     int sortedPos;
 
     vs_main_inventoryWeapon* weapon = vs_main_inventory.weapons;
     char* indices = (char*)vs_main_inventoryIndices.weapons;
 
-    vs_battle_rMemzero(sortedIndices, 8);
+    vs_battle_rMemzero(sortedIndices, VS_INVENTORY_WEAPONS);
 
     sortedPos = 0;
 
@@ -405,10 +405,10 @@ static void sort_weapons(int stat)
         int index;
         int maxValue = -INT_MAX - 1;
 
-        for (i = 0; i < 8; ++i) {
+        for (i = 0; i < VS_INVENTORY_WEAPONS; ++i) {
             index = indices[i];
 
-            if (LISTED(index, 8)) {
+            if (LISTED(index, VS_INVENTORY_WEAPONS)) {
                 int value;
 
                 vs_battle_applyWeapon(&uiWeapon, &weapon[index - 1]);
@@ -425,10 +425,10 @@ static void sort_weapons(int stat)
             break;
         }
 
-        for (i = 0; i < 8; ++i) {
+        for (i = 0; i < VS_INVENTORY_WEAPONS; ++i) {
             index = indices[i];
 
-            if (LISTED(index, 8)) {
+            if (LISTED(index, VS_INVENTORY_WEAPONS)) {
 
                 vs_battle_applyWeapon(&uiWeapon, &weapon[index - 1]);
 
@@ -440,7 +440,7 @@ static void sort_weapons(int stat)
         }
     }
 
-    vs_battle_memcpy(indices, sortedIndices, 8);
+    vs_battle_memcpy(indices, sortedIndices, VS_INVENTORY_WEAPONS);
 }
 
 /* _getShieldStatValue (792). */
@@ -480,7 +480,7 @@ static int shield_stat(int stat, vs_battle_uiShield* shield)
 static void sort_shields(int stat)
 {
     vs_battle_uiShield uiShield;
-    char sortedIndices[8];
+    char sortedIndices[VS_INVENTORY_SHIELDS];
     int i;
     int sortedPos;
 
@@ -495,11 +495,11 @@ static void sort_shields(int stat)
         int index;
         int maxValue = -INT_MAX - 1;
 
-        for (i = 0; i < 8; ++i) {
+        for (i = 0; i < VS_INVENTORY_SHIELDS; ++i) {
             int value;
             index = indices[i];
 
-            if (LISTED(index, 8)) {
+            if (LISTED(index, VS_INVENTORY_SHIELDS)) {
 
                 vs_battle_applyShield(&uiShield, &shield[index - 1]);
 
@@ -515,10 +515,10 @@ static void sort_shields(int stat)
             break;
         }
 
-        for (i = 0; i < 8; ++i) {
+        for (i = 0; i < VS_INVENTORY_SHIELDS; ++i) {
             index = indices[i];
 
-            if (LISTED(index, 8)) {
+            if (LISTED(index, VS_INVENTORY_SHIELDS)) {
 
                 vs_battle_applyShield(&uiShield, &shield[index - 1]);
 
@@ -530,7 +530,7 @@ static void sort_shields(int stat)
         }
     }
 
-    vs_battle_memcpy(indices, sortedIndices, 8);
+    vs_battle_memcpy(indices, sortedIndices, VS_INVENTORY_SHIELDS);
 }
 
 /* _getMiscStatValue (888): 0 = id (negated), else the count. */
@@ -658,7 +658,7 @@ static void sort_equipment(int itemCategory, int stat)
     int sortedPos = 0;
     int capacity = capacities[itemCategory];
     {
-        char sortedIndices[64];
+        char sortedIndices[VS_INVENTORY_MAX_ROWS];
         char* indices = (char*)lists[itemCategory];
 
         vs_battle_rMemzero(sortedIndices, capacity);
