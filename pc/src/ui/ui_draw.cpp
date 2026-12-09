@@ -218,9 +218,10 @@ Pointer phase_pointer;
 // Vulkan): pc_ui_draw_attach puts it right after the background list, where they drew before.
 ImDrawList* own_list = nullptr;
 bool own_used = false;
-// What the last full build drew can be drawn again at an image's time (shown, not the Map frame: its
-// drag and wheel go to the game from inside the draw).
+// What the last full build drew can be drawn again at an image's time (any shown screen; the Map frame's
+// drags, clicks and wheel go to the game from inside its draw, so a visual pass stops before them).
 bool phasable = false;
+double ahead = 0; // uidraw::phase_ahead
 
 } // namespace
 
@@ -612,7 +613,7 @@ static bool phasable_now()
             && !pc_ui_container_visible())
         || pc_gl_view[2] <= 0 || pc_gl_view[3] <= 0)
         return false;
-    return !(pc_ui_map_visible() && !pc_ui_shell_drawn() && !pc_ui_loot_visible()); // (the Map frame: not again)
+    return true; // (the Map frame too: its drags, clicks and wheel are the full build's, ui_map_draw.cpp)
 }
 
 extern "C" void pc_ui_draw_frame_ex(float dt, int own)
@@ -621,6 +622,7 @@ extern "C" void pc_ui_draw_frame_ex(float dt, int own)
     if (own_used)
         begin_own_list();
     phasable = own_used && phasable_now();
+    ahead = 0;
     uidraw::frame_motion = 0;
     draw_frame(dt);
     last_at_rest = uidraw::frame_motion <= AT_REST;
@@ -629,6 +631,8 @@ extern "C" void pc_ui_draw_frame_ex(float dt, int own)
 extern "C" void pc_ui_draw_frame(float dt) { pc_ui_draw_frame_ex(dt, 0); }
 
 bool uidraw::visual_pass() { return visual; }
+
+double uidraw::phase_ahead() { return ahead; }
 
 extern "C" int pc_ui_draw_at_rest(void) { return last_at_rest; }
 
@@ -642,6 +646,7 @@ extern "C" int pc_ui_draw_phase(float dt)
         return 0;
     begin_own_list();
     float motion = uidraw::frame_motion;
+    ahead += dt;
     visual = true;
     draw_frame(dt);
     visual = false;

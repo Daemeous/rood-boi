@@ -46,6 +46,9 @@ float approach(float cur, float target, float dt, float seconds);
 // The menus are being drawn again for an image between two builds (interp_ui_modern, pc_ui_draw_phase):
 // draw only; send, publish and change nothing outside the drawing's own glides.
 bool visual_pass();
+// How far (seconds) the pass being drawn is past the last full build: 0 in a full build, k / n of the field in
+// a visual pass (pc_ui_draw_phase). Clocks a screen reads itself (the Map frame's) add it.
+double phase_ahead();
 // The prompt icon of PS1 button `button` (PC_PROMPT_*) `size` high with its
 // left edge at x, centred on cy; returns its width (0: no icon). measure_only draws nothing.
 float glyph(const Frame& f, int button, float size, float x, float cy, bool measure_only = false,
