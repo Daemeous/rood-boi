@@ -10,11 +10,11 @@ pub fn vs_effects_applyColorPresetTable(arg0: ?*v.vs_effects_EffectInstance) cal
     while (i < 5) : (i += 1) {
         const dst = psx.at(
             &psx.get(v.g.vs_effects_package().*.?.block5Data).?.definitions,
-            v.g.vs_effects_particleColorPresetTable()[arg0.?.context.unk18.unk2][i][3],
+            v.g.vs_effects_particleColorPresetTable()[arg0.?.context.target.colorPreset][i][3],
         );
-        dst.rCurve = v.g.vs_effects_particleColorPresetTable()[arg0.?.context.unk18.unk2][i][0];
-        dst.gCurve = v.g.vs_effects_particleColorPresetTable()[arg0.?.context.unk18.unk2][i][1];
-        dst.bCurve = v.g.vs_effects_particleColorPresetTable()[arg0.?.context.unk18.unk2][i][2];
+        dst.rCurve = v.g.vs_effects_particleColorPresetTable()[arg0.?.context.target.colorPreset][i][0];
+        dst.gCurve = v.g.vs_effects_particleColorPresetTable()[arg0.?.context.target.colorPreset][i][1];
+        dst.bCurve = v.g.vs_effects_particleColorPresetTable()[arg0.?.context.target.colorPreset][i][2];
     }
     return 1;
 }

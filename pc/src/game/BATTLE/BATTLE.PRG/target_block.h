@@ -10,19 +10,19 @@ typedef struct {
 
 /* A target-list source row (the battle's list of candidates). */
 typedef struct {
-    int unk0;
-    int unk4;
-    u_char unk8;
-    u_char unk9;
-    u_char unkA;
-    u_char unkB;
-    u_short unkC;
-    u_short unkE;
-    u_int unk10;
-    u_char unk14;
-    u_char unk15;
-    u_char unk16;
-    u_char unk17;
+    int positionXY;
+    int positionZAndPad;
+    u_char kind;
+    u_char actorId;
+    u_char limb;
+    u_char effect;
+    u_short previewAmount;
+    u_short hitChance;
+    u_int removedStatuses;
+    u_char actionKind;
+    u_char damageType;
+    u_char affinity;
+    u_char enemyClass;
 } func_800C5798_t;
 
 typedef union {
@@ -33,35 +33,35 @@ typedef union {
 /* One drawn row of the list (D_800EB9B8_t.labels). */
 typedef struct {
     char state;
-    char unk1;
+    char selected;
     char gradient;
     char pulsePhase;
     short screenX;
     char offsetY;
-    char unk7;
-    func_800C4794_t unk8;
+    char fade;
+    func_800C4794_t worldPosition;
     char* limbName;
 } D_800EB9B8_unk990;
 
 typedef struct {
-    func_800C1564_t unk0[2];
-    short unk20;
+    func_800C1564_t volumes[2];
+    short depth;
     short cameraYaw;
     short wirePhaseA;
-    short unk26;
+    short wirePhaseB;
     short wirePhaseC;
     short wireShape;
     char targetCount;
     char selectedTarget;
     char areaTargetCount;
     char highlightedActor;
-    char unk30;
+    char highlightedPulseSlot;
     char highlightsAllTargets;
     short vertexCount;
     int highlightTint;
-    func_800C4794_t unk38;
-    func_800C5798_t* unk40; /* the rows (vs_battle_setSphereTargets's argument, vs_battle_initTargetSelectionRow) */
-    func_800C5798_t* unk44; /* the triggers (vs_battle_setSphereVolumes's argument) */
+    func_800C4794_t cursorOffset;
+    func_800C5798_t* targetList0; /* the rows (vs_battle_setSphereTargets's argument, vs_battle_initTargetSelectionRow) */
+    func_800C5798_t* targetList1; /* the triggers (vs_battle_setSphereVolumes's argument) */
     menuCircleVertex points[297]; /* the target shapes' points (8 bytes each); the PS1's 0x48..0x990 */
     D_800EB9B8_unk990 labels[24];
     char spans[0x3800]; /* the map screen: 224 rows of 32 x-coordinates (span pairs) */

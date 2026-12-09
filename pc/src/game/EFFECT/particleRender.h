@@ -11,7 +11,7 @@
 #endif
 
 void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_ParticleEmitterScratch* arg1,
-    vs_effects_EffectInstance* arg2, func_800FA098_arg3* arg3)
+    vs_effects_EffectInstance* arg2, func_800FA098_arg3* arg3, int newlyBorn)
 {
     vs_gte_view view;
     vs_gte_result projected;
@@ -66,7 +66,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
 
 
     if (arg1->flags & 0x20000) {
-        view = vs_gte_view_of(&arg2->transforms[arg0->transformIndex].unk58, vs_gte_screen_current());
+        view = vs_gte_view_of(&arg2->transforms[arg0->transformIndex].view, vs_gte_screen_current());
     } else {
         view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
     }
@@ -173,6 +173,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
                     break;
                 }
                 prim = vs_effect_stage(PC_ITEM_POLY, 4, VS_EFFECT_GT4, angleOrDepth);
+                pc_prim_stage_identity(prim, controlPoints, (unsigned)segment, newlyBorn);
                 vs_effect_quad(prim, &quad, texture->tpage, texture->clut);
                 vs_effect_rgb(prim, 0, *(int*)&color);
                 vs_effect_rgb(prim, 1, *(int*)&color);
@@ -220,6 +221,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
                 break;
             }
             prim = vs_effect_stage(PC_ITEM_POLY, 4, VS_EFFECT_GT4, angleOrDepth);
+            pc_prim_stage_identity(prim, controlPoints, (unsigned)segment, newlyBorn);
             vs_effect_quad(prim, &quad, texture->tpage, texture->clut);
             vs_effect_rgb(prim, 0, *(int*)&color);
             vs_effect_rgb(prim, 1, *(int*)&color);

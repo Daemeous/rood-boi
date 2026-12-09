@@ -8,7 +8,7 @@ const c = @import("c_146C");
 pub fn enemyDefeated(arg0: c_int, actorId: c_int, arg2: c_int) callconv(.c) void {
     const enemy = psx.at(v.g.vs_battle_actors(), actorId).*.?;
 
-    if (enemy.unk27 == 0x80 or enemy.defeated != 0) {
+    if (enemy.roomSpawnIndex == 0x80 or enemy.defeated != 0) {
         return;
     }
 

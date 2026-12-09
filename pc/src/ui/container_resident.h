@@ -22,24 +22,18 @@ extern "C" {
 vs_menu_inventoryStorage_t* pc_resident_working_storage(void);
 /* a new journey: an empty container (TITLE _initEnvironment) */
 void pc_resident_new_game(void);
-/* a save was loaded and applied (port 0/1, file 1..5: the card's file BASLUS-01040VAG<file>); `section` is its decoded
- * container section (the load itself reads only the first 0x2000 bytes: the caller reads the whole file): the sidecar
- * when it matches, else the card's records imported */
-void pc_resident_loaded(int port, int file, const void* section);
+/* Apply the validated native container, or build it from the narrow records
+ * when the document has no extended storage. */
+void pc_resident_loaded(const pc_store* storage, const void* fallback);
 /* nothing is known of the journey's container (a load that could not read it): saves carry the old slot's */
 void pc_resident_invalidate(void);
 /* the store while it belongs to the journey, else NULL */
 pc_store* pc_resident_get(void);
-/* a save is being packaged: the store to write into the image (what the container menu staged, else the journey's;
- * NULL: carry the old slot's), then the card section filled from it (the window the card's arrays hold; the rest goes
- * to the sidecar), and after the package's generation is set, re-key */
+/* The staged container takes precedence during save. Commit it to the
+ * journey after the document has been published. */
 pc_store* pc_resident_save_begin(void);
-void pc_resident_save_fill(pc_store* s, void* section);
 void pc_resident_rekey(void);
-/* the save file (port, file) was written and verified: what was staged becomes the journey's container, and the
- * file's sidecar is written against the section pc_resident_save_fill packaged (the image on its way to the card is
- * enciphered by then) */
-void pc_resident_saved(int port, int file);
+void pc_resident_saved(void);
 /* the container menu opens: the store as a working container (data and its display order, both may be the menu's):
  * 1 done, 0 the store does not belong to the journey (the caller loads it from the file: pc_resident_loaded) */
 int pc_resident_open(void* data, void* indices);
@@ -50,11 +44,6 @@ void pc_resident_stage(const void* data, const void* indices);
 void pc_resident_abandon(void);
 /* what the menu staged, or NULL (the RPC resident reports it) */
 pc_store* pc_resident_staged(void);
-/* where a save file's sidecar lives (memory_card.c): next to the card image; 0 when not a card slot */
-int pc_memory_card_sidecar_path(int port, int file, char* out, int size);
-/* bytes of save file `file` of the card in `port` from `offset`, as the card holds them (enciphered); the count read */
-int pc_memory_card_read_file(int port, int file, unsigned offset, void* buf, unsigned size);
-
 #ifdef __cplusplus
 }
 #endif

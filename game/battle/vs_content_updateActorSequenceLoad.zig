@@ -10,15 +10,15 @@ const c = @import("c_30DB0");
 /// Looks for another loaded actor on the same sequence set and, if found, shares its data address.
 fn findSharedSequence(object: *v.vs_battle_objectData) bool {
     const table = v.g.vs_actors_actorRecords();
-    const t1: c_int = @as(c_int, psx.at(table, object.index).*.?.unk6E6);
+    const t1: c_int = @as(c_int, psx.at(table, object.index).*.?.modelId);
     var a2: c_int = if (object.index >= 2) 2 else 0;
     while (a2 < 17) : (a2 +%= 1) {
         if (a2 != @as(c_int, object.index)) {
             const temp = table[@intCast(a2)];
             if (temp) |t| {
-                if (@as(c_int, t.unk6E6) == t1) {
-                    const matches = (object.modelId == 0 and psx.get(t.unk5D4) != null) or
-                        (object.modelId != 0 and @as(c_int, t.unk5B1) == @as(c_int, object.modelId));
+                if (@as(c_int, t.modelId) == t1) {
+                    const matches = (object.modelId == 0 and psx.get(t.commonSequence) != null) or
+                        (object.modelId != 0 and @as(c_int, t.sequenceModelId) == @as(c_int, object.modelId));
                     if (matches) {
                         object.dataAddr = psx.conv(u32, a2);
                         return true;
@@ -111,7 +111,7 @@ fn startLoad(object: *v.vs_battle_objectData, actor: ?*v.D_800F4538_t, sectors: 
         5 => {
             if (object.modelId == 0) return 0;
             object.modelId -%= 1;
-            if (actor.?.unk6E6 == 2) return loadSpecial(object, sectors, asset);
+            if (actor.?.modelId == 2) return loadSpecial(object, sectors, asset);
             // The four leading words of unk6BC precede the special sequence lengths.
             const SpecialSequences = extern struct { prefix: [4]i32, lengths: [8]u16 };
             const seq: *const SpecialSequences = @ptrCast(&actor.?.unk6BC);

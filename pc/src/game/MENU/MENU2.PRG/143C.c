@@ -1,3 +1,4 @@
+#include "pc/src/status_catalog.h"
 #include "143C.h"
 #include "64.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/C48.h"
@@ -44,7 +45,7 @@ static int _breakArtUnlocked(int init)
         }
 
         if (vs_main_artsStatus.kills.weaponCategories[weaponCategoryMod]
-            < vs_main_artsPointsRequirements[weaponCategoryMod][actionId]) {
+            < pc_break_art_threshold(weaponCategoryMod, actionId)) {
             return 1;
         }
 
@@ -163,7 +164,7 @@ static int _battleAbilityUnlocked(int initialize)
 
         if ((i == 22)
             || (vs_main_artsStatus.kills.total
-                < vs_main_battleAbilitiesPointsRequirements[i])) {
+                < pc_battle_ability_threshold(i))) {
             return 1;
         }
 

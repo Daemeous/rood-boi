@@ -514,7 +514,7 @@ def object_light_tests(game, out, check):
     show_platforms(game)
     x, altitude, z = (v / 4096 for v in struct.unpack("<iii", game.data("vs_battle_roomData.section12[0]", 12, offset=0xA8)))
     game.call("editor_camera", x=x, y=-altitude - 500, z=z - 600, yaw=0, pitch=-35)
-    game.store_data("vs_actors_actorRecords[0]->unk0.position", struct.pack("<hhh", int(x), int(-altitude - 10), int(z)))  # (Ashley's record)
+    game.store_data("vs_actors_actorRecords[0]->instance.position", struct.pack("<hhh", int(x), int(-altitude - 10), int(z)))  # (Ashley's record)
     game.run(30)
     on = game.state()["player"]
     legs, views = {}, {}

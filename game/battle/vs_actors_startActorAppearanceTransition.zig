@@ -11,9 +11,9 @@ pub fn vs_actors_startActorAppearanceTransition(arg0: c_int, arg1: c_int) callco
     const temp_a0: *v.D_800F4538_t = psx.at(v.g.vs_actors_actorRecords(), arg0).*.?;
 
     switch (arg1) {
-        0 => psx.setBits(&temp_a0.unk0, "unk9_0", 14),
-        1 => psx.setBits(&temp_a0.unk0, "unk9_0", 6),
-        2 => psx.setBits(&temp_a0.unk0, "unk9_0", 9),
+        0 => psx.setBits(&temp_a0.instance, "actionAnimationState", 14),
+        1 => psx.setBits(&temp_a0.instance, "actionAnimationState", 6),
+        2 => psx.setBits(&temp_a0.instance, "actionAnimationState", 9),
         else => {},
     }
     if (@as(c_int, temp_a0.companionSlot) > 1) {

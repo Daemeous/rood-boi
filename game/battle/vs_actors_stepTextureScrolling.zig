@@ -5,6 +5,7 @@ const common = @import("common");
 const psx = common.psx;
 const v = @import("views_40564");
 const c = @import("c_40564");
+extern fn pc_actor_texture_scroll(actor: *const anyopaque, move: *const v.RECT, dx: c_int, dy: c_int, previous_x: c_int, previous_y: c_int) void;
 
 /// orig: vs_battlePacketBegin (pc/src/game/BATTLE/BATTLE.PRG/40564.c)
 /// Reads the packet cursor from the cursor (a file-scope static inline).
@@ -22,13 +23,13 @@ fn packetEnd(p: *v.DR_MOVE) void {
 /// Steps the four scrolling texture parts of `actor` and copies each moved window with a move packet.
 pub fn vs_actors_stepTextureScrolling(actor: ?*v.D_800F4538_t) callconv(.c) void {
     const a = actor.?;
-    const page: usize = a.unk5BB;
+    const page: usize = a.textureSlot;
     if (c.pc_table_index_ok("actor texture slots", @intCast(page), 24, "actor texture slot", page, 0) == 0) return;
     var place: c.pc_nm_texture_slot = undefined;
     if (c.pc_nm_actor_texture_slot(@intCast(page), &place) == 0) return;
-    // The part bounds (unk614 from byte 8), the scroll states (unk181C) and the part records (texMapOverlays).
-    const bounds_base: [*]u8 = @as([*]u8, @ptrCast(&a.unk614)) + 8;
-    const state_base: [*]u8 = @ptrCast(&a.unk181C);
+    // The part bounds (textureCellOrigins from byte 8), the scroll states (textureScroll) and the part records (texMapOverlays).
+    const bounds_base: [*]u8 = @as([*]u8, @ptrCast(&a.textureCellOrigins)) + 8;
+    const state_base: [*]u8 = @ptrCast(&a.textureScroll);
     const part_base: [*]u8 = @ptrCast(&a.texMapOverlays);
     const originX: c_int = place.x;
     const originY: c_int = place.y;
@@ -71,16 +72,10 @@ pub fn vs_actors_stepTextureScrolling(actor: ?*v.D_800F4538_t) callconv(.c) void
                     }
                     state[0] = psx.conv(u8, x);
                     state[1] = psx.conv(u8, y);
-                    var destX: c_int = undefined;
-                    if (@as(c_int, @bitCast(common.object.flags5AC(a).*)) & 0x8000000 == 0) {
-                        x = @divTrunc(x, 4);
-                        width = @divTrunc(width, 4);
-                        destX = @as(c_int, part[0]) >> 2;
-                    } else {
-                        x = @divTrunc(x, 2);
-                        width = @divTrunc(width, 2);
-                        destX = @as(c_int, part[0]) >> 1;
-                    }
+                    const pack: c_int = if (@as(c_int, @bitCast(common.object.flags5AC(a).*)) & 0x8000000 == 0) 4 else 2;
+                    x = @divTrunc(x, pack);
+                    width = @divTrunc(width, pack);
+                    const destX = @divTrunc(@as(c_int, part[0]), pack);
                     var rect: v.RECT = undefined;
                     rect.x = psx.conv(i16, originX +% x);
                     const packet = packetBegin();
@@ -89,6 +84,8 @@ pub fn vs_actors_stepTextureScrolling(actor: ?*v.D_800F4538_t) callconv(.c) void
                     rect.h = psx.conv(i16, height);
                     c.pc_frame_move(@ptrCast(packet), @ptrCast(&rect), originX +% destX, originY +% part[1]);
                     packetEnd(packet);
+                    pc_actor_texture_scroll(a, &rect, originX +% destX, originY +% part[1],
+                        originX +% @divTrunc(px, pack), originY +% py);
                 }
             }
         }

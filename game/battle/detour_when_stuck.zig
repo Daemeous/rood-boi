@@ -66,7 +66,7 @@ pub fn detourWhenStuck(state: ?*v.vs_battle_aiState) callconv(.c) c_int {
             }
             if (s.detourStep >= 5) {
                 c.vs_battle_aiForgetAiActionTarget(@ptrCast(s));
-                s.unk1C = 0;
+                s.holdsStallTile = 0;
                 s.detourStep = 0;
                 return 0;
             }
@@ -78,7 +78,7 @@ pub fn detourWhenStuck(state: ?*v.vs_battle_aiState) callconv(.c) c_int {
                 @as(c_int, psx.getBits(&dirTable[dir], "dx")));
             s.destination168.stuckMovementPosition.p.z = psx.conv(u8, @as(c_int, s.tile.stuck.p.z) +%
                 @as(c_int, psx.getBits(&dirTable[dir], "dz")));
-            s.movementTargetId = s.unkFB;
+            s.movementTargetId = s.detourTarget;
             if (c.vs_battle_aiDestinationOccupancy(@ptrCast(s), s.destination168.stuckMovementPosition.raw) > 0) {
                 c.vs_battle_aiDispatchAiLocomotionMode(s, 0, 0);
             } else {

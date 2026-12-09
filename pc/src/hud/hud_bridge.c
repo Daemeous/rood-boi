@@ -8,17 +8,17 @@
  *
  * The game's labels (D_800F1BAC_t, BATTLE.PRG 2842C.c vs_battle_updateAndDrawFloatingLabels's loop):
  *   status: vs_battle_drawAbilityTimingResult from case 4 (TOO FAST!, FAST!, SLOW!, TOO SLOW!, or
- *     COOL!, GOOD!, ... for a well-timed chain): unkC the timing,
- *     displayTextLen the success word, unkB the age; gone at 46. Sprites.
- *   chain: vs_battle_drawChainCount from case 5 ("3 CHAINS"): unkC the count; gone at 91.
+ *     COOL!, GOOD!, ... for a well-timed chain): value the timing,
+ *     displayTextLen the success word, frame the age; gone at 46. Sprites.
+ *   chain: vs_battle_drawChainCount from case 5 ("3 CHAINS"): value the count; gone at 91.
  *   buff: vs_battle_drawEquipmentStatChange from case 6 (kind 7 waits for the equipment menu to
- *     close, vs_battle_activateQueuedEquipmentStatLabels): unkE the equipment (D_80069144's words), unkA
- *     the class or affinity (D_8006917C's), unkC the amount (0x8000 a loss),
- *     unk6 its place in the queue (shown below 0), unk12 the rows it rose;
+ *     close, vs_battle_activateQueuedEquipmentStatLabels): colorFlags the equipment (vs_battle_statChangeFirstWordRects's words), limb
+ *     the class or affinity (vs_battle_statChangeSecondWordRects's), value the amount (0x8000 a loss),
+ *     queueDelay its place in the queue (shown below 0), scaleY the rows it rose;
  *     gone at 61. Textured quads: the two words, the sign, the digits.
- *   damage: vs_battle_drawActorValueLabel from case 1: u8[1] the actor, unkE 0 HP, 1 MP, 3..8
+ *   damage: vs_battle_drawActorValueLabel from case 1: u8[1] the actor, colorFlags 0 HP, 1 MP, 3..8
  *     a stat change (its icon: HP, MP, STR, INT, AGL, RISK, and a sign first:
- *     vs_battle_drawValueLabelCaption; the word named from ui_labels.h), unkC the amount
+ *     vs_battle_drawValueLabelCaption; the word named from ui_labels.h), value the amount
  *     (0x8000 damage, else healing), the digits in displayText; gone at 31.
  *     Textured quads.
  *   travel: not the game's (fast_travel_prompt.cpp records it); its show is
@@ -133,11 +133,11 @@ typedef char pc_hud_classic_kinds_agree[PC_CLASSIC_STATUS == PC_HUD_STATUS && PC
 
 static int status_field(void)
 {
-    return vs_battle_roomData.unk0 == 1 && vs_battle_characterState != NULL && vs_battle_floatingLabels != NULL
+    return vs_battle_roomData.isLoaded == 1 && vs_battle_characterState != NULL && vs_battle_floatingLabels != NULL
         && vs_battle_floatingLabelCount >= 0 && vs_battle_floatingLabelCount <= 32;
 }
 
-/* vs_battle_queueEquipmentStatChangeLabel's equipment codes by D_80069144's word (its switch, inverted). */
+/* vs_battle_queueEquipmentStatChangeLabel's equipment codes by vs_battle_statChangeFirstWordRects's word (its switch, inverted). */
 static const int slot_codes[7] = { 240, 241, 2, 3, 1, 6, 4 };
 static const char* const slot_words[7] = { "WEAPON", "SHIELD", "R.ARM", "L.ARM", "HEAD", "BODY", "LEGS" };
 static const char* const stat_words[13] = { "HUMAN", "BEAST", "UNDEAD", "PHANTOM", "DRAGON", "EVIL", "PHYSICS", "AIR",
@@ -182,21 +182,21 @@ static D_800F1BAC_t* find(int kind, const pc_hud_spawn* s)
     for (i = 0; i < vs_battle_floatingLabelCount; ++i, ++p) {
         switch (kind) {
         case PC_HUD_STATUS:
-            if (p->unk8.u16 == 4)
+            if (p->key.u16 == 4)
                 return p;
             break;
         case PC_HUD_CHAIN:
-            if (p->unk8.u16 == 5)
+            if (p->key.u16 == 5)
                 return p;
             break;
         case PC_HUD_BUFF:
-            if ((p->unk8.u8[0] == 6 || p->unk8.u8[0] == 7) && p->unkB < BUFF_LIFE
-                && (!s || (p->unkE == s->slot && p->unkA == s->stat && p->unkC == amount_of(s))))
+            if ((p->key.u8[0] == 6 || p->key.u8[0] == 7) && p->frame < BUFF_LIFE
+                && (!s || (p->colorFlags == s->slot && p->limb == s->stat && p->value == amount_of(s))))
                 return p;
             break;
         case PC_HUD_DAMAGE:
-            if (p->unk8.u8[0] == 1 && p->unk8.u8[1] == 0 && p->unkB < DAMAGE_LIFE
-                && (!s || ((p->unkC & 0xFFFF) == amount_of(s) && (p->unkE & 0x7F) == (s->pool == 2 ? 3 + s->stat
+            if (p->key.u8[0] == 1 && p->key.u8[1] == 0 && p->frame < DAMAGE_LIFE
+                && (!s || ((p->value & 0xFFFF) == amount_of(s) && (p->colorFlags & 0x7F) == (s->pool == 2 ? 3 + s->stat
                                                                                           : s->pool))))
                 return p;
             break;
@@ -1380,8 +1380,8 @@ void pc_hud_text_band(void* record, int id, void* first, void* end)
     f.kind = PC_HUD_TEXT_BAND;
     f.key = &keys[id];
     f.box_id = id;
-    f.band_top = box->y == 0, f.band_edge = box->unk2A, f.band_lines = box->lineCount;
-    f.band_settled = box->state == box->unk22 + 1, f.band_icon = box->flags.unk0_8;
+    f.band_top = box->y == 0, f.band_edge = box->frameHeight, f.band_lines = box->lineCount;
+    f.band_settled = box->state == box->animationDuration + 1, f.band_icon = box->flags.unk0_8;
     f.x = 160, f.y = f.band_top ? f.band_edge * 0.5f : 240 - f.band_edge * 0.5f;
     f.w = 320, f.h = (float)f.band_edge;
     f.anchor = PC_HUD_ANCHOR_CENTRE;
@@ -1402,7 +1402,7 @@ void pc_hud_text_frame(void* record, int id, void* first, void* end)
     f.kind = PC_HUD_TEXT_FRAME;
     f.key = &keys[id];
     f.box_id = id;
-    f.box_x = box->unk24, f.box_y = box->unk26, f.box_w = box->unk28, f.box_h = box->unk2A;
+    f.box_x = box->frameX, f.box_y = box->frameY, f.box_w = box->frameWidth, f.box_h = box->frameHeight;
     f.box_shape = box->flags.unk0_8, f.box_flip = box->flags.unk0_6, f.box_tail = box->flags.unk0_12;
     f.x = (float)f.box_x + f.box_w * 0.5f, f.y = (float)f.box_y + f.box_h * 0.5f;
     f.w = (float)f.box_w, f.h = (float)f.box_h;
@@ -1593,13 +1593,13 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
     f = (pc_hud_fields) { 0 };
     f.kind = kind;
     f.key = p;
-    f.age = p->unkB;
+    f.age = p->frame;
     f.call_x = x, f.call_y = y;
     if (kind == PC_HUD_DAMAGE) {
-        amount = p->unkC & 0xFFFF;
+        amount = p->value & 0xFFFF;
         f.value = amount & 0x7FFF;
         f.sign = amount & 0x8000 ? -1 : 1;
-        i = p->unkE & 0x7F;
+        i = p->colorFlags & 0x7F;
         f.pool = i >= 3 ? 2 : i & 1;
         f.stat = i >= 3 ? i - 3 : 0;
         number(f.text, text_end, f.value);
@@ -1618,24 +1618,24 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
     box(&f, q, n);
     switch (kind) {
     case PC_HUD_STATUS:
-        f.timing = p->unkC < 5 ? p->unkC : 0;
+        f.timing = p->value < 5 ? p->value : 0;
         f.variant = p->displayTextLen & 7;
         append(f.text, text_end, f.timing == 2 ? success_words[f.variant] : timing_words[f.timing]);
         f.life = STATUS_LIFE;
         f.anchor = PC_HUD_ANCHOR_LEFT;
         break;
     case PC_HUD_CHAIN:
-        f.value = p->unkC;
+        f.value = p->value;
         append(number(f.text, text_end, f.value), text_end, f.value == 1 ? " CHAIN" : " CHAINS");
         f.life = CHAIN_LIFE;
         f.anchor = PC_HUD_ANCHOR_LEFT;
         break;
     case PC_HUD_BUFF:
-        f.slot = p->unkE >= 0 && p->unkE < 7 ? p->unkE : 0;
-        f.stat = (u_char)p->unkA < 13 ? (u_char)p->unkA : 0;
-        f.sign = p->unkC & 0x8000 ? -1 : 1;
-        f.value = p->unkC & 0x7FFF;
-        f.rise = p->unk12;
+        f.slot = p->colorFlags >= 0 && p->colorFlags < 7 ? p->colorFlags : 0;
+        f.stat = (u_char)p->limb < 13 ? (u_char)p->limb : 0;
+        f.sign = p->value & 0x8000 ? -1 : 1;
+        f.value = p->value & 0x7FFF;
+        f.rise = p->scaleY;
         number(digits, digits + sizeof digits, f.value);
         at = append(append(append(f.text, text_end, slot_words[f.slot]), text_end, " "), text_end, stat_words[f.stat]);
         append(append(at, text_end, f.sign < 0 ? " -" : " +"), text_end, digits);
@@ -1658,12 +1658,12 @@ void pc_hud_element(int kind, void* record, int x, int y, void* first, void* end
             const char* word = pc_ui_text_label_at && (w ? (w[0] >> 24) == 9 : icon && icon->kind == PC_ITEM_POLY && icon->verts == 4)
                 ? pc_ui_text_label_at((tpage & 15) * 64, (tpage >> 4 & 1) * 256, u0, v0, u1 - 1, v1 - 1)
                 : NULL;
-            f.bounce = (float)(f.sign > 0 ? -(p->unkB >> 1) : p->unkB >> 1); /* a drift */
+            f.bounce = (float)(f.sign > 0 ? -(p->frame >> 1) : p->frame >> 1); /* a drift */
             part(&f, q, 0, 1, word ? word : "");
             part(&f, q, 1, 2, f.sign < 0 ? "-" : "+");
             part(&f, q, 2, n, f.text);
         } else {
-            int frame = p->unkB < 16 ? p->unkB : 15;
+            int frame = p->frame < 16 ? p->frame : 15;
             f.bounce = (float)(f.sign > 0 ? bounce[frame] : bounce[frame + 4]);
             part(&f, q, 0, n, f.text);
         }
@@ -1714,11 +1714,11 @@ int pc_hud_bridge_name_window(pc_hud_fields* f)
     pc_ui_text_decode((const unsigned char*)vs_menu_sceneNotificationBuffer, 112, f->text, sizeof f->text);
     if (box->flags.unk0_0 == 4) { /* (the scene message's kind: vs_menu_drawInformationBoxBackdrop's band across the screen's bottom,
                                   * or its top when the box is at 0, unk2A rows high) */
-        f->w = 320, f->h = (float)box->unk2A;
+        f->w = 320, f->h = (float)box->frameHeight;
         f->x = 160, f->y = box->y == 0 ? f->h * 0.5f : 240.0f - f->h * 0.5f;
     } else { /* a framed box: its rectangle as vs_menu_updateTextBoxes scales it */
-        f->x = (float)box->unk24 + (float)box->unk28 * 0.5f, f->y = (float)box->unk26 + (float)box->unk2A * 0.5f;
-        f->w = (float)box->unk28, f->h = (float)box->unk2A;
+        f->x = (float)box->frameX + (float)box->frameWidth * 0.5f, f->y = (float)box->frameY + (float)box->frameHeight * 0.5f;
+        f->w = (float)box->frameWidth, f->h = (float)box->frameHeight;
     }
     f->rgb = 0xFFFFFF;
     f->variant = name.message;
@@ -1736,8 +1736,8 @@ int pc_hud_bridge_spawn(int kind, const pc_hud_spawn* s)
     /* (a buff or a number the same as the one asked for ends at once: the new one is then the
      * one found, and none waits behind it in the actor's queue) */
     while ((kind == PC_HUD_BUFF || kind == PC_HUD_DAMAGE) && (p = find(kind, s)) != NULL) {
-        p->unkB = kind == PC_HUD_BUFF ? BUFF_LIFE : DAMAGE_LIFE;
-        p->unk6 = -1;
+        p->frame = kind == PC_HUD_BUFF ? BUFF_LIFE : DAMAGE_LIFE;
+        p->queueDelay = -1;
     }
     if (kind == PC_HUD_TRAVEL) {
         pc_fast_travel_force_prompt(1);
@@ -1777,7 +1777,7 @@ int pc_hud_bridge_spawn(int kind, const pc_hud_spawn* s)
         p = find(kind, s);
         if (!p)
             return 0;
-        p->unk6 = -1; /* now, not after the ones queued before it */
+        p->queueDelay = -1; /* now, not after the ones queued before it */
         return 1;
     }
     case PC_HUD_DAMAGE: {
@@ -1808,9 +1808,9 @@ int pc_hud_bridge_hold(int kind, const pc_hud_spawn* s)
     p = find(kind, kind == PC_HUD_BUFF || kind == PC_HUD_DAMAGE ? s : NULL);
     if (!p)
         return 0;
-    p->unkB = (char)s->age;
+    p->frame = (char)s->age;
     if (kind == PC_HUD_BUFF)
-        p->unk6 = -1;
+        p->queueDelay = -1;
     return 1;
 }
 
@@ -1830,10 +1830,10 @@ void pc_hud_bridge_release(int kind, const pc_hud_spawn* s)
         return;
     }
     p = find(kind, kind == PC_HUD_BUFF || kind == PC_HUD_DAMAGE ? s : NULL);
-    if (kind == PC_HUD_STATUS && p && p->unkB < 42)
-        p->unkB = 42; /* its slide out */
-    else if (kind == PC_HUD_CHAIN && p && p->unkB < 87)
-        p->unkB = 87;
+    if (kind == PC_HUD_STATUS && p && p->frame < 42)
+        p->frame = 42; /* its slide out */
+    else if (kind == PC_HUD_CHAIN && p && p->frame < 87)
+        p->frame = 87;
     /* (a buff or a number ages on from where it was held) */
 }
 
@@ -2177,9 +2177,9 @@ static void frame_packets(const pc_hud_classic_cmd* c, int shadowed)
     int id = c->a & 7;
     vs_battle_textBox* box = &vs_battle_textBoxes[id];
     vs_battle_textBox_fields fields = box->flags;
-    short place[4] = { box->unk24, box->unk26, box->unk28, box->unk2A };
+    short place[4] = { box->frameX, box->frameY, box->frameWidth, box->frameHeight };
     u_long* table = vs_menu_activeTextBoxOrderingTable;
-    box->unk24 = (short)c->x, box->unk26 = (short)c->y, box->unk28 = (short)c->w, box->unk2A = (short)c->h;
+    box->frameX = (short)c->x, box->frameY = (short)c->y, box->frameWidth = (short)c->w, box->frameHeight = (short)c->h;
     box->flags.unk0_8 = (u_int)c->b & 15, box->flags.unk0_6 = (u_int)c->c & 3, box->flags.unk0_12 = (u_int)c->d & 15;
     if (shadowed) {
         vs_menu_activeTextBoxOrderingTable = box_shadow;
@@ -2192,7 +2192,7 @@ static void frame_packets(const pc_hud_classic_cmd* c, int shadowed)
     if (&pc_bubble_frame_muted)
         pc_bubble_frame_muted = 0;
     box->flags = fields;
-    box->unk24 = place[0], box->unk26 = place[1], box->unk28 = place[2], box->unk2A = place[3];
+    box->frameX = place[0], box->frameY = place[1], box->frameWidth = place[2], box->frameHeight = place[3];
 }
 
 /* A text box's band by the game's own routine (vs_menu_drawInformationBoxBackdrop) on a copy of the box: which edge it grows from, how
@@ -2205,12 +2205,12 @@ static void band_packets(const pc_hud_classic_cmd* c, int shadowed)
     int id = c->a & 7;
     vs_battle_textBox* box = &vs_battle_textBoxes[id];
     vs_battle_textBox_fields fields = box->flags;
-    short y = box->y, edge = box->unk2A, state = box->state;
+    short y = box->y, edge = box->frameHeight, state = box->state;
     char lines = box->lineCount;
     u_long* table = vs_menu_activeTextBoxOrderingTable;
     u_long* icon = vs_scratch.unk8;
-    box->y = c->b ? 0 : 1, box->unk2A = (short)c->c, box->lineCount = (char)c->d;
-    box->state = c->font ? box->unk22 + 1 : 0;
+    box->y = c->b ? 0 : 1, box->frameHeight = (short)c->c, box->lineCount = (char)c->d;
+    box->state = c->font ? box->animationDuration + 1 : 0;
     box->flags.unk0_8 = (u_int)c->align & 15;
     if (shadowed) {
         vs_menu_activeTextBoxOrderingTable = box_shadow;
@@ -2223,7 +2223,7 @@ static void band_packets(const pc_hud_classic_cmd* c, int shadowed)
     vs_menu_activeTextBoxOrderingTable = table;
     vs_scratch.unk8 = icon;
     box->flags = fields;
-    box->y = y, box->unk2A = edge, box->state = state, box->lineCount = lines;
+    box->y = y, box->frameHeight = edge, box->state = state, box->lineCount = lines;
 }
 
 /* The text boxes' glyphs (_printVariableWidthFont): recorded as the printer sets them, between the site's begin

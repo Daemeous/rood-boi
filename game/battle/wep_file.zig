@@ -2,7 +2,8 @@
 //! texture, then the bone info; its fields are read once, by native_model's pc_nm_wep_layout (the layout below is the whole format) and
 //! parseWep works from this record instead of a cursor. The payload (the offsets block with its polygons, the palettes,
 //! the texture, the bone info) stays in the file's buffer, raw, where the renderer and LoadImage want it: the record
-//! holds pointers into it. The record lives in the port arena, not the game heap, from the first pass to the second.
+//! holds offsets relative to the active load request's file. The record lives in the port arena from the first pass
+//! to the second. The request owns the payload and supplies its live address whenever a range is read.
 //!
 //!   +0     4 bytes (not read)
 //!   +4     i32 nBones, i32 nQuads (stored into the model slot as the C's two int stores)
@@ -24,9 +25,17 @@ pub const WepFile = extern struct {
     tex_width: c_uint,
     /// The file's palette size byte: 96 is a double palette.
     palette_size: u8,
-    offsets: [*]const u8,
+    offsets_start: usize,
     /// The bone info after the texture: 8 bytes per bone.
-    bone_info: [*]const u8,
+    bone_info_start: usize,
+
+    pub fn offsets(self: *const WepFile, payload: [*c]const u8) [*]const u8 {
+        return @ptrCast(payload + self.offsets_start);
+    }
+
+    pub fn boneInfo(self: *const WepFile, payload: [*c]const u8) [*]const u8 {
+        return @ptrCast(payload + self.bone_info_start);
+    }
 
     pub fn doublePalette(self: *const WepFile) bool {
         return self.palette_size == 96;
@@ -44,8 +53,8 @@ pub fn decode(data: [*c]const u8) ?*WepFile {
     file.offsets_size = @intCast(parts.offsets_size);
     file.tex_width = parts.tex_width;
     file.palette_size = @intCast(parts.palette_size);
-    file.offsets = parts.offsets;
-    file.bone_info = parts.bone_info;
+    file.offsets_start = @intFromPtr(parts.offsets) - @intFromPtr(data);
+    file.bone_info_start = @intFromPtr(parts.bone_info) - @intFromPtr(data);
     return file;
 }
 

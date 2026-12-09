@@ -11,7 +11,7 @@ pub fn vs_effects_tickCameraShakeTrack(script: ?*v.vs_effects_EffectInstance, cm
     const e: [*]v.func_800D6A18_t = @ptrCast(psx.get(cmd.keys).?);
     var ret: c_int = 1;
     const key: c_int = psx.getBits(psx.at(e, cmd.keyIndex), "unk0_0");
-    const cur: c_int = psx.get(script.?.context.unk30).?.frame;
+    const cur: c_int = psx.get(script.?.context.timeline).?.frame;
     if (cur < key) {
         return ret;
     }

@@ -5,7 +5,7 @@ const v = @import("views_146C");
 const c = @import("c_146C");
 
 /// orig: vs_actors_restoreActorVitals (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Restores actor slot `arg0`'s risk, HP and MP to their maxima and its limbs to full, then clears D_800F5160.
+/// Restores actor slot `arg0`'s risk, HP and MP to their maxima and its limbs to full, then clears vs_battle_recoveryResetWord.
 pub fn vs_actors_restoreActorVitals(arg0: c_int) callconv(.c) void {
     const slot = psx.at(v.g.vs_battle_actors(), arg0).*;
     const actor = slot orelse return;
@@ -23,5 +23,5 @@ pub fn vs_actors_restoreActorVitals(arg0: c_int) callconv(.c) void {
     }
 
     c.vs_battle_removeActorStatuses(0x7FFFFFFF, @ptrCast(temp_a1));
-    v.g.D_800F5160().* = 0;
+    v.g.vs_battle_recoveryResetWord().* = 0;
 }

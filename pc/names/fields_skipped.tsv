@@ -102,14 +102,8 @@ D_800F4B88_t		no struct of that name in our tree
 D_800F4BA4_t		no struct of that name in our tree	
 D_800F4BA4_t2		no struct of that name in our tree	
 D_800F4EE8_t	unk34	confidence low (deferred)	opaque34
-D_800F4EE8_t	unk3A	confidence low (deferred)	opaque3A
 D_800F4EE8_t	unk4C	confidence low (deferred)	reserved4C
 D_800F4EE8_t	unk50	confidence low (deferred)	reserved50
-D_800F4EE8_t	unk51	confidence low (deferred)	opaque51
-D_800F4EE8_t	unk85	confidence low (deferred)	opaque85
-D_800F4EE8_t	unk9E	confidence low (deferred)	opaque9E
-D_800F4EE8_t	unkA0	confidence low (deferred)	opaqueA0
-D_800F4EE8_t	unkB2	confidence low (deferred)	reservedB2
 D_800F53B8_t		no struct of that name in our tree	
 D_800F53B8_t2		no struct of that name in our tree	
 D_800F53B8_t3		members differ from the ledger's (names or order or count)	
@@ -785,28 +779,6 @@ func_800CCE10_t	unk0_0	not a placeholder name (already descriptive: left)	x
 func_800CCE10_t	unk0_12	not a placeholder name (already descriptive: left)	y
 func_800CCE10_t	unk0_24	not a placeholder name (already descriptive: left)	alignment
 func_800CCE10_t	unk0_26	not a placeholder name (already descriptive: left)	opaque3Bit2
-func_800CE714_t2_2	unk0	confidence low (deferred)	reserved0
-func_800CE714_t2_2	unk10	confidence low (deferred)	reserved10
-func_800CE714_t2_2	unk14	confidence low (deferred)	reserved14
-func_800CE714_t2_2	unk18	confidence low (deferred)	reserved18
-func_800CE714_t2_2	unk1C	confidence low (deferred)	positionX
-func_800CE714_t2_2	unk20	confidence med (deferred)	positionY
-func_800CE714_t2_2	unk24	confidence low (deferred)	positionZ
-func_800CE714_t2_2	unk28	confidence low (deferred)	reserved28
-func_800CE714_t2_2	unk2C	confidence low (deferred)	reserved2C
-func_800CE714_t2_2	unk30	confidence low (deferred)	reserved30
-func_800CE714_t2_2	unk34	confidence med (deferred)	actor
-func_800CE714_t2_2	unk35	confidence med (deferred)	bone
-func_800CE714_t2_2	unk36	confidence med (deferred)	targetActor
-func_800CE714_t2_2	unk37	confidence med (deferred)	targetBone
-func_800CE714_t2_2	unk38	confidence med (deferred)	world
-func_800CE714_t2_2	unk4	confidence low (deferred)	reserved4
-func_800CE714_t2_2	unk58	confidence med (deferred)	view
-func_800CE714_t2_2	unk78	confidence low (deferred)	reserved78
-func_800CE714_t2_2	unk8	confidence low (deferred)	reserved8
-func_800CE714_t2_2	unkBE	confidence low (deferred)	opaqueBE
-func_800CE714_t2_2	unkC	confidence low (deferred)	reservedC
-func_800CE714_t2_2	unkC0	confidence low (deferred)	reservedC0
 func_800CFAAC_t		no struct of that name in our tree	
 func_800CFE1C_t	unk0	confidence low (deferred)	reserved0
 func_800CFE1C_t	unk2	confidence low (deferred)	reserved2
@@ -920,13 +892,6 @@ func_800FA76C_arg3	unk0	confidence low (deferred)	opaque0
 func_800FA76C_arg3	unk1	confidence med (deferred)	definitionIndex
 func_800FA76C_arg3	unk3	confidence low (deferred)	opaque3
 func_800FA76C_arg3	unkC	confidence med (deferred)	textureAnimation
-func_800FB4C0_t	unk0	confidence low (deferred)	reserved0
-func_800FB4C0_t	unk1C	confidence low (deferred)	reserved1C
-func_800FB4C0_t	unk60	bitfield (left for its own step)	transparency
-func_800FB4C0_t	unk60_12	not a placeholder name (already descriptive: left)	reserved61Bit4
-func_800FB4C0_t	unk60_8	not a placeholder name (already descriptive: left)	variant
-func_800FB4C0_t	unk64	confidence low (deferred)	reserved64
-func_800FB4C0_t	unkC	confidence med (deferred)	position
 func_800FD9A4_t	padCC	not a placeholder name (already descriptive: left)	reservedCC
 func_800FD9A4_t	unk88	confidence med (deferred)	lookAt
 func_800FD9A4_t	unk98	confidence med (deferred)	eye
@@ -1095,11 +1060,6 @@ soundData_t	sfxQueueSlot	not a placeholder name (already descriptive: left)	sfxB
 soundData_t	soundData	not a placeholder name (already descriptive: left)	waveBankData
 soundData_t	soundFileId	not a placeholder name (already descriptive: left)	waveBankId
 soundData_t	soundQueueSlot	not a placeholder name (already descriptive: left)	waveBankRequest
-soundData_t	unk14	confidence med (deferred)	musicHandles
-soundData_t	unk4	confidence med (deferred)	playingMusicHandle
-soundData_t	unk64	confidence med (deferred)	sfxStreamData
-soundData_t	unk70	confidence low (deferred)	reserved70
-soundData_t	unk8	confidence med (deferred)	currentMusicId
 soundEventTargets	count	not a placeholder name (already descriptive: left)	reserved2
 soundEventTargets	prefix	not a placeholder name (already descriptive: left)	reserved4
 soundEventTargets	target	not a placeholder name (already descriptive: left)	reserved10

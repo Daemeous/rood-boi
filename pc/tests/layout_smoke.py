@@ -80,7 +80,7 @@ try:
 
     # refusals: no such symbol, member or index, a null pointer, a scalar's member, a write of the wrong size
     for bad in ["no_such_symbol_xyz", "heapA.nothing", "heapA[1]", "randIndex.x", "heapA->prev->next->nothing",
-                "vs_battle_actors[99]", "vs_battle_actors[0]->unk3C"]:
+                "vs_battle_actors[99]", "vs_battle_actors[0]->stats"]:
         try:
             game.field(bad)
             raise AssertionError(f"{bad} should fail")

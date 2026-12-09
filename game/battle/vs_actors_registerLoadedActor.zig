@@ -4,9 +4,37 @@ const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
 
+const Actor = v.vs_battle_actor;
+
+// Describe the actor header using the same view as registration. Snapshot
+// links to the model's own allocations are handled separately.
+export const pc_snapshot_actor_layout: extern struct {
+    bytes: usize,
+    next: usize,
+    stats: usize,
+    model: usize,
+    equipment: [2]usize,
+    shape: usize,
+    shape_bytes: usize,
+} = .{
+    .bytes = @sizeOf(Actor),
+    .next = @offsetOf(Actor, "next"),
+    .stats = @offsetOf(Actor, "stats"),
+    .model = @offsetOf(Actor, "model"),
+    .equipment = .{
+        @offsetOf(Actor, "equipmentModels"),
+        @offsetOf(Actor, "equipmentModels") + @sizeOf(?*anyopaque),
+    },
+    .shape = @offsetOf(v.vs_actors_ModelInstance, "model"),
+    .shape_bytes = @sizeOf(v.vs_actors_ShpModel),
+};
+
 /// orig: vs_actors_registerLoadedActor (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Puts `actor` into battle slot `slot`, runs its setup calls and links it into the actor chain.
 pub fn vs_actors_registerLoadedActor(actor: ?*v.vs_battle_actor, slot: c_int, arg2: c_int, arg3: c_int, arg4: c_int, arg5: c_int) callconv(.c) void {
+    comptime {
+        _ = &pc_snapshot_actor_layout;
+    }
     _ = c.vs_actors_playActorAnimation(slot, 0, 0, 0);
     c.vs_actors_setActorDisplayFlags(slot, 0x1847);
     psx.at(v.g.vs_battle_actors(), slot).* = actor;
@@ -28,6 +56,6 @@ pub fn vs_actors_registerLoadedActor(actor: ?*v.vs_battle_actor, slot: c_int, ar
     } else {
         c.vs_actors_setActorDisplayFlags(slot, 0x46);
     }
-    a.unk38 = 0;
+    a.aiSettings = 0;
     _ = c.vs_battle_aiCreateActorAiState(@ptrCast(actor), -1);
 }

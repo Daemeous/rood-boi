@@ -448,7 +448,18 @@ static mesh_slot* vk_use_instance(vk_draw_state* s, const draw_list* list, const
     u->instance_cut[0] = instance_cut(in, target->t);
     u->instance_cut[1] = in->cut_ghost ? 1.0f : 0.0f;
     occlusion_instance(list, in, u->painter, u->occl_instance, u->occl_tint);
-    if (!vk_mesh_bind(mesh->vbo))
+    mesh_vertex* morphed = morph_vertices(in, mesh, target);
+    vk_slice morph = { 0 };
+    if (morphed) {
+        size_t bytes = (size_t)mesh->polygons * 4 * sizeof *morphed;
+        morph = vk_arena(bytes, 16);
+        if (morph.data)
+            memcpy(morph.data, morphed, bytes);
+        free(morphed);
+    }
+    if (morph.data)
+        vkCmdBindVertexBuffers(vk_cmd(), 0, 1, &morph.buffer, &morph.offset);
+    else if (!vk_mesh_bind(mesh->vbo))
         return NULL;
     vk_slice ubo = vk_arena(sizeof *u, s->ubo_alignment);
     if (!ubo.data)
@@ -516,7 +527,7 @@ static const render_camera* vk_begin_draw(vk_draw_state* s, const draw_list* lis
     memcpy(u->occl_feet, occl.feet, sizeof u->occl_feet);
     /* Animated materials: the table for this draw's blend t. */
     uv_effect_gpu table[RENDER_MAX_UV_EFFECTS + 1];
-    int entries = uv_effect_table(list, target->t, table);
+    int entries = uv_effect_table(list, target->t, target->interp_effects, table);
     s->uv_effects = vk_arena((VkDeviceSize)entries * sizeof *table, s->ssbo_alignment);
     if (s->uv_effects.data)
         memcpy(s->uv_effects.data, table, (size_t)entries * sizeof *table);

@@ -5,9 +5,9 @@ const psx = @import("psx.zig");
 /// update by pc_actor_scratch; they were 4-byte guest words in the pad (0x37C, 0x3BC, 0x3C0, 0x3C4, 0x3F4).
 pub const Nav = extern struct {
     aiStates: [17]?*anyopaque, // vs_battle_aiState*, by actor id
-    floors: ?[*][32]u16, // the floor grid (D_800F58D0)
-    cells: ?[*][32]u16, // the navigation cells (D_800F58B8)
-    bitmap: ?[*]u8, // the occupancy bitmap (D_800F58CC)
+    floors: ?[*][32]u16, // the floor grid (vs_battle_roomNavigationFloorHeights)
+    cells: ?[*][32]u16, // the navigation cells (vs_battle_aiTileFlagMap)
+    bitmap: ?[*]u8, // the occupancy bitmap (vs_battle_roomNavigationOccupancy)
     exits: ?[*]u8, // the room's exit table (D_800F58C0); non-null when the bitmap is active
 };
 /// The AI state of actor `id`, unchecked as the pad's table was (a slot past the 17 reads on).

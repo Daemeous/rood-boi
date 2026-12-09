@@ -51,9 +51,9 @@ static inline vs_scratch_MenuDraw* vs_scratch_menu(void)
  * share them). game/common/pad.zig mirrors the layout. */
 typedef struct {
     void* aiStates[17];            /* vs_battle_aiState*, by actor id (was 0x37C) */
-    unsigned short (*floors)[32];  /* the room's floor grid, D_800F58D0 (was 0x3BC) */
-    unsigned short (*cells)[32];   /* the navigation cells, D_800F58B8 (was 0x3C0) */
-    unsigned char* bitmap;         /* the occupancy bitmap, D_800F58CC (was 0x3C4) */
+    unsigned short (*floors)[32];  /* the room's floor grid, vs_battle_roomNavigationFloorHeights (was 0x3BC) */
+    unsigned short (*cells)[32];   /* the navigation cells, vs_battle_aiTileFlagMap (was 0x3C0) */
+    unsigned char* bitmap;         /* the occupancy bitmap, vs_battle_roomNavigationOccupancy (was 0x3C4) */
     unsigned char* exits;          /* the room's exit table, D_800F58C0, non-null when the occupancy bitmap is active (was 0x3F4) */
 } vs_nav_t;
 extern vs_nav_t vs_nav;
@@ -77,7 +77,7 @@ typedef struct {
     /* 0x3DC */ unsigned char width;          /* the room's navigation grid size */
     /* 0x3DD */ unsigned char depth;
     /* 0x3DE */ unsigned char gap3DE[2];
-    /* 0x3E0 */ signed char lookup[12];       /* the 3x3 neighbourhood's step directions (D_800F16E0..) */
+    /* 0x3E0 */ signed char lookup[12];       /* the 3x3 neighbourhood's step directions (vs_battle_aiMovementLookupWord0..) */
     /* 0x3EC */ unsigned char directions[8];  /* a direction's packed step: 2-bit dx, 2 unused, 2-bit dz (D_800F16EC_t) */
     /* 0x3F4 */ unsigned char gap3F4[4];
     /* 0x3F8 */ unsigned randomState;         /* the movement random step's seed (its low half) ... */

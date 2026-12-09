@@ -8,17 +8,17 @@ const v = @import("views_3A1A0");
 pub fn vs_actors_stepActorTransitionDisplacement(arg0: ?*v.D_800F4538_t) callconv(.c) void {
     const actor = arg0.?;
 
-    const stepX: c_int = @divTrunc(@as(c_int, actor.unk0.rootMotion.vx), @as(c_int, actor.transitionFrames));
-    actor.unk0.rootMotion.vx = psx.conv(i16, @as(c_int, actor.unk0.rootMotion.vx) -% stepX);
-    actor.unk0.position.vx = psx.conv(i16, @as(c_int, actor.unk0.position.vx) +% stepX);
+    const stepX: c_int = @divTrunc(@as(c_int, actor.instance.rootMotion.vx), @as(c_int, actor.transitionFrames));
+    actor.instance.rootMotion.vx = psx.conv(i16, @as(c_int, actor.instance.rootMotion.vx) -% stepX);
+    actor.instance.position.vx = psx.conv(i16, @as(c_int, actor.instance.position.vx) +% stepX);
 
-    const stepY: c_int = @divTrunc(@as(c_int, actor.unk0.rootMotion.vy), @as(c_int, actor.transitionFrames));
-    actor.unk0.rootMotion.vy = psx.conv(i16, @as(c_int, actor.unk0.rootMotion.vy) -% stepY);
-    actor.unk0.position.vy = psx.conv(i16, @as(c_int, actor.unk0.position.vy) +% stepY);
+    const stepY: c_int = @divTrunc(@as(c_int, actor.instance.rootMotion.vy), @as(c_int, actor.transitionFrames));
+    actor.instance.rootMotion.vy = psx.conv(i16, @as(c_int, actor.instance.rootMotion.vy) -% stepY);
+    actor.instance.position.vy = psx.conv(i16, @as(c_int, actor.instance.position.vy) +% stepY);
 
-    const stepZ: c_int = @divTrunc(@as(c_int, actor.unk0.rootMotion.vz), @as(c_int, actor.transitionFrames));
-    actor.unk0.rootMotion.vz = psx.conv(i16, @as(c_int, actor.unk0.rootMotion.vz) -% stepZ);
-    actor.unk0.position.vz = psx.conv(i16, @as(c_int, actor.unk0.position.vz) +% stepZ);
+    const stepZ: c_int = @divTrunc(@as(c_int, actor.instance.rootMotion.vz), @as(c_int, actor.transitionFrames));
+    actor.instance.rootMotion.vz = psx.conv(i16, @as(c_int, actor.instance.rootMotion.vz) -% stepZ);
+    actor.instance.position.vz = psx.conv(i16, @as(c_int, actor.instance.position.vz) +% stepZ);
 
     actor.transitionFrames -%= 1;
 }

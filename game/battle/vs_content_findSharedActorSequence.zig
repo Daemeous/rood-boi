@@ -9,17 +9,17 @@ pub fn vs_content_findSharedActorSequence(arg0: ?*v.vs_battle_objectData) callco
     const obj = arg0.?;
     // vs_actors_actorRecords[index] is indexed by a signed char: negative indices reach before the array, as in C.
     const self_ = psx.at(v.g.vs_actors_actorRecords(), obj.index).*.?;
-    const t1: c_int = @as(c_int, self_.unk6E6);
+    const t1: c_int = @as(c_int, self_.modelId);
 
     var var_a2: c_int = @as(c_int, @intFromBool(obj.index >= 2)) * 2;
     while (var_a2 < 17) : (var_a2 +%= 1) {
         if (var_a2 != @as(c_int, obj.index)) {
             // var_a2 is 0..16 here, so the index is in range.
             const temp_v1 = v.g.vs_actors_actorRecords()[@intCast(var_a2)];
-            if (temp_v1 != null and @as(c_int, temp_v1.?.unk6E6) == t1) {
+            if (temp_v1 != null and @as(c_int, temp_v1.?.modelId) == t1) {
                 const t = temp_v1.?;
-                if ((obj.modelId == 0 and psx.get(t.unk5D4) != null) or
-                    (obj.modelId != 0 and @as(c_int, t.unk5B1) == @as(c_int, obj.modelId)))
+                if ((obj.modelId == 0 and psx.get(t.commonSequence) != null) or
+                    (obj.modelId != 0 and @as(c_int, t.sequenceModelId) == @as(c_int, obj.modelId)))
                 {
                     obj.dataAddr = psx.conv(u32, var_a2);
                     return 1;

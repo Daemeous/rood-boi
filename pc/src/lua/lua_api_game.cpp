@@ -24,6 +24,10 @@
 // the first query; each plugin gets one read-only table per query per vsync (the
 // same table until the next vsync: compare with ==, no churn in a draw function).
 #include "rl_internal.h"
+#include "status_catalog.h"
+#include "item_catalog.h"
+#include "material_catalog.h"
+#include "workshop_catalog.h"
 #include "hud/game_query.h"
 #include "classic/menu_model.h"
 
@@ -33,6 +37,15 @@ extern "C" int pc_game_phase __attribute__((weak));          // boot_runtime.c: 
 extern "C" int pc_ui_menu_active(void) __attribute__((weak)); // ui/menu_bridge.c: the modern menus
 extern "C" int pc_menu_model_fill(pc_menu_model*) __attribute__((weak)); // classic/menu_model.c (battle builds)
 extern "C" const char* pc_menu_model_state_name(int) __attribute__((weak));
+
+// The catalogs live in status_catalog.cpp, which the Lua probes do not link: weak, nil when absent.
+void pc_status_catalog_push_lua(struct lua_State*) __attribute__((weak));
+void pc_status_rules_push_lua(struct lua_State*) __attribute__((weak));
+void pc_break_art_learning_push_lua(struct lua_State*) __attribute__((weak));
+void pc_battle_ability_learning_push_lua(struct lua_State*) __attribute__((weak));
+void pc_material_catalog_push_lua(struct lua_State*) __attribute__((weak));
+void pc_workshop_catalog_push_lua(struct lua_State*) __attribute__((weak));
+void pc_item_catalog_push_lua(struct lua_State*, const char*) __attribute__((weak));
 
 namespace rl {
 namespace {
@@ -287,10 +300,98 @@ int api_menu(lua_State* L)
     return 1;
 }
 
+
+int api_status_timings(lua_State* L)
+{
+    if (pc_status_catalog_push_lua)
+        pc_status_catalog_push_lua(L);
+    else
+        lua_pushnil(L);
+    if (lua_istable(L, -1))
+        lock_table(L);
+    return 1;
+}
+
+int api_status_rules(lua_State* L)
+{
+    if (pc_status_rules_push_lua)
+        pc_status_rules_push_lua(L);
+    else
+        lua_pushnil(L);
+    if (lua_istable(L, -1))
+        lock_table(L);
+    return 1;
+}
+
+int api_break_art_learning(lua_State* L)
+{
+    if (pc_break_art_learning_push_lua)
+        pc_break_art_learning_push_lua(L);
+    else
+        lua_pushnil(L);
+    if (lua_istable(L, -1))
+        lock_table(L);
+    return 1;
+}
+
+int api_battle_ability_learning(lua_State* L)
+{
+    if (pc_battle_ability_learning_push_lua)
+        pc_battle_ability_learning_push_lua(L);
+    else
+        lua_pushnil(L);
+    if (lua_istable(L, -1))
+        lock_table(L);
+    return 1;
+}
+
+int api_item_catalog(lua_State* L)
+{
+    const char* group = luaL_checkstring(L, 1);
+    if (strcmp(group, "names") && strcmp(group, "help") && strcmp(group, "category_ends"))
+        return luaL_argerror(L, 1, "expected names, help, or category_ends");
+    if (pc_item_catalog_push_lua)
+        pc_item_catalog_push_lua(L, group);
+    else
+        lua_pushnil(L);
+    if (lua_istable(L, -1))
+        lock_table(L);
+    return 1;
+}
+
+int api_material_catalog(lua_State* L)
+{
+    if (pc_material_catalog_push_lua)
+        pc_material_catalog_push_lua(L);
+    else
+        lua_pushnil(L);
+    if (lua_istable(L, -1))
+        lock_table(L);
+    return 1;
+}
+
+int api_workshop_catalog(lua_State* L)
+{
+    if (pc_workshop_catalog_push_lua)
+        pc_workshop_catalog_push_lua(L);
+    else
+        lua_pushnil(L);
+    if (lua_istable(L, -1))
+        lock_table(L);
+    return 1;
+}
+
 void open_game(lua_State* L, Plugin* p)
 {
     lua_newtable(L);
     set_cfunction(L, -1, "ashley", api_ashley);
+    set_cfunction(L, -1, "status_timings", api_status_timings);
+    set_cfunction(L, -1, "status_rules", api_status_rules);
+    set_cfunction(L, -1, "battle_ability_learning", api_battle_ability_learning);
+    set_cfunction(L, -1, "item_catalog", api_item_catalog);
+    set_cfunction(L, -1, "material_catalog", api_material_catalog);
+    set_cfunction(L, -1, "workshop_catalog", api_workshop_catalog);
+    set_cfunction(L, -1, "break_art_learning", api_break_art_learning);
     set_cfunction(L, -1, "mode", api_mode);
     set_cfunction(L, -1, "room", api_room);
     set_cfunction(L, -1, "first_person", api_first_person);

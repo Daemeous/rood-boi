@@ -171,14 +171,14 @@ typedef struct {
 } vs_main_inventoryIndices_t;
 
 typedef struct {
-    char unk0[15][256];
-    vs_main_inventoryIndices_t unkF00;
-    vs_menu_containerData unkFB0;
-    vs_menu_containerData unk4BB0;
-    vs_menu_containerData unk87B0;
+    char savedInventory[15][256];
+    vs_main_inventoryIndices_t savedInventoryIndices;
+    vs_menu_containerData storedContainer;
+    vs_menu_containerData transferPreview;
+    vs_menu_containerData stagedTransfer;
     u_short itemsToTransfer[64];
-    vs_menu_container unkC430;
-    vs_menu_container unk105B0;
+    vs_menu_container container;
+    vs_menu_container gadgetBag;
 } vs_menu_inventoryStorage_t;
 
 /* Named C view of the inventory storage shared with the container UI. */
@@ -193,24 +193,30 @@ typedef struct __attribute__((may_alias)) {
     vs_menu_container gadgetBag;
 } vs_menu_InventoryStorageView;
 
+#ifdef __cplusplus
+#define VS_MENU_STORAGE_ASSERT static_assert
+#else
+#define VS_MENU_STORAGE_ASSERT _Static_assert
+#endif
 #define VS_MENU_STORAGE_CHECK(name, field) \
-    _Static_assert(__builtin_offsetof(vs_menu_InventoryStorageView, name) \
+    VS_MENU_STORAGE_ASSERT(__builtin_offsetof(vs_menu_InventoryStorageView, name) \
         == __builtin_offsetof(vs_menu_inventoryStorage_t, field), "inventory storage layout: " #name)
-VS_MENU_STORAGE_CHECK(savedInventory, unk0);
-VS_MENU_STORAGE_CHECK(savedInventoryIndices, unkF00);
-VS_MENU_STORAGE_CHECK(storedContainer, unkFB0);
-VS_MENU_STORAGE_CHECK(transferPreview, unk4BB0);
-VS_MENU_STORAGE_CHECK(stagedTransfer, unk87B0);
+VS_MENU_STORAGE_CHECK(savedInventory, savedInventory);
+VS_MENU_STORAGE_CHECK(savedInventoryIndices, savedInventoryIndices);
+VS_MENU_STORAGE_CHECK(storedContainer, storedContainer);
+VS_MENU_STORAGE_CHECK(transferPreview, transferPreview);
+VS_MENU_STORAGE_CHECK(stagedTransfer, stagedTransfer);
 VS_MENU_STORAGE_CHECK(itemsToTransfer, itemsToTransfer);
-VS_MENU_STORAGE_CHECK(container, unkC430);
-VS_MENU_STORAGE_CHECK(gadgetBag, unk105B0);
+VS_MENU_STORAGE_CHECK(container, container);
+VS_MENU_STORAGE_CHECK(gadgetBag, gadgetBag);
 #undef VS_MENU_STORAGE_CHECK
-_Static_assert(sizeof(vs_menu_InventoryStorageView) == sizeof(vs_menu_inventoryStorage_t),
+VS_MENU_STORAGE_ASSERT(sizeof(vs_menu_InventoryStorageView) == sizeof(vs_menu_inventoryStorage_t),
     "inventory storage size");
+#undef VS_MENU_STORAGE_ASSERT
 
 static inline vs_menu_InventoryStorageView* vs_menu_inventoryStorageView(void* storage)
 {
-    return storage;
+    return (vs_menu_InventoryStorageView*)storage;
 }
 
 enum vs_itemCategories {

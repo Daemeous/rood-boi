@@ -59,7 +59,7 @@ pub fn blockingActor(state: *ai.vs_battle_aiState, dir: c_int) callconv(.c) c_in
         const other: ?*align(4) ai.vs_battle_aiState = @ptrCast(@alignCast(pad.aiState(id)));
         var position: c_uint = undefined;
         var depth: c_uint = undefined;
-        if (id != 0 and (psx.getBits(model, "unkA_0") != 0 or psx.getBits(model, "unkA_3") != 0)) {
+        if (id != 0 and (psx.getBits(model, "movementMode") != 0 or psx.getBits(model, "locomotionState") != 0)) {
             position = other.?.unk174;
             depth = other.?.unk178;
         } else {

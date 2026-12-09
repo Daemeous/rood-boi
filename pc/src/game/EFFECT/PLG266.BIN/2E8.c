@@ -1,10 +1,10 @@
 #include "common.h"
 
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800F9AE8
-#define VS_PARTICLE_TARGET_FUNCTION func_800FA270
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FA488
-#define VS_PARTICLE_RENDER_FUNCTION func_800FA938
-#define VS_PARTICLE_DISPATCH_FUNCTION func_800FB4F8
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effect_plg266_0_origin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg266TexturedParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg266TexturedParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg266TexturedParticlesDraw
+#define VS_PARTICLE_DISPATCH_FUNCTION vs_effect_plg266_0
 #define VS_PARTICLE_CORNER_STATE vs_effects_plg266ParticleEmissionCounter
 #include "pc/src/game/EFFECT/particleSetup.h"
 
@@ -12,10 +12,10 @@
 
 #include "pc/src/game/EFFECT/particleDispatch.h"
 
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800FB78C
-#define VS_PARTICLE_TARGET_FUNCTION func_800FBF14
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FC12C
-#define VS_PARTICLE_RENDER_FUNCTION func_800FC5DC
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effects_plg266LineParticlesSetOrigin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg266LineParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg266LineParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg266LineParticlesDraw
 #define VS_PARTICLE_CORNER_STATE vs_effects_plg266ParticleEmissionCounter2
 #include "pc/src/game/EFFECT/particleSetup.h"
 #undef VS_PARTICLE_ORIGIN_FUNCTION
@@ -24,24 +24,24 @@
 #undef VS_PARTICLE_RENDER_FUNCTION
 #undef VS_PARTICLE_CORNER_STATE
 
-#define VS_PARTICLE_RENDER_FUNCTION func_800FC5DC
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg266LineParticlesDraw
 #include "pc/src/game/EFFECT/particleLineRender.h"
 #undef VS_PARTICLE_RENDER_FUNCTION
 
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800FB78C
-#define VS_PARTICLE_TARGET_FUNCTION func_800FBF14
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FC12C
-#define VS_PARTICLE_RENDER_FUNCTION func_800FC5DC
-#define VS_PARTICLE_DISPATCH_FUNCTION func_800FCB0C
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effects_plg266LineParticlesSetOrigin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg266LineParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg266LineParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg266LineParticlesDraw
+#define VS_PARTICLE_DISPATCH_FUNCTION vs_effect_plg266_1
 #define VS_PARTICLE_UNTEXTURED
 #include "pc/src/game/EFFECT/particleDispatch.h"
 
-#define VS_TRAIL_ORIGIN_FUNCTION func_800FCD80
-#define VS_TRAIL_TARGET_FUNCTION func_800FD51C
-#define VS_TRAIL_CONTROL_FUNCTION func_800FD734
-#define VS_TRAIL_INIT_FUNCTION func_800FDBF8
-#define VS_TRAIL_UPDATE_FUNCTION func_800FDD70
-#define VS_TRAIL_RENDER_FUNCTION func_800FDEFC
-#define VS_TRAIL_DISPATCH_FUNCTION func_800FE958
+#define VS_TRAIL_ORIGIN_FUNCTION vs_effects_plg266FivePointTrailSetOrigin
+#define VS_TRAIL_TARGET_FUNCTION vs_effect_plg266_2_target
+#define VS_TRAIL_CONTROL_FUNCTION vs_effects_plg266FivePointTrailSetControl
+#define VS_TRAIL_INIT_FUNCTION vs_effects_plg266FivePointTrailInit
+#define VS_TRAIL_UPDATE_FUNCTION vs_effects_plg266FivePointTrailAdvance
+#define VS_TRAIL_RENDER_FUNCTION vs_effects_plg266FivePointTrailDraw
+#define VS_TRAIL_DISPATCH_FUNCTION vs_effect_plg266_2
 #define VS_TRAIL_CORNER_STATE vs_effects_plg266TrailEmissionCounter
 #include "pc/src/game/EFFECT/trails5.h"

@@ -1,18 +1,18 @@
 #include "common.h"
 
-#define VS_TILED_RING_FUNCTION func_800F98F8
+#define VS_TILED_RING_FUNCTION vs_effect_plg242_0
 #define VS_TILED_RING_COLORS vs_effects_plg242TiledRingColorFactors
 #include "pc/src/game/EFFECT/tiledRings.h"
 
-#define VS_GRID_FUNCTION func_800FA7F0
+#define VS_GRID_FUNCTION vs_effect_plg242_1
 #include "pc/src/game/EFFECT/grids.h"
 
-#define VS_TRAIL_ORIGIN_FUNCTION func_800FB340
-#define VS_TRAIL_TARGET_FUNCTION func_800FBADC
-#define VS_TRAIL_CONTROL_FUNCTION func_800FBCF4
-#define VS_TRAIL_INIT_FUNCTION func_800FC1B8
-#define VS_TRAIL_UPDATE_FUNCTION func_800FC330
-#define VS_TRAIL_RENDER_FUNCTION func_800FC4BC
-#define VS_TRAIL_DISPATCH_FUNCTION func_800FCF18
+#define VS_TRAIL_ORIGIN_FUNCTION vs_effects_plg242FivePointTrailSetOrigin
+#define VS_TRAIL_TARGET_FUNCTION vs_effects_plg242FivePointTrailSetTarget
+#define VS_TRAIL_CONTROL_FUNCTION vs_effects_plg242FivePointTrailSetControl
+#define VS_TRAIL_INIT_FUNCTION vs_effects_plg242FivePointTrailInit
+#define VS_TRAIL_UPDATE_FUNCTION vs_effects_plg242FivePointTrailAdvance
+#define VS_TRAIL_RENDER_FUNCTION vs_effects_plg242FivePointTrailDraw
+#define VS_TRAIL_DISPATCH_FUNCTION vs_effect_plg242_2
 #define VS_TRAIL_CORNER_STATE vs_effects_plg242TrailEmissionCounter
 #include "pc/src/game/EFFECT/trails5.h"

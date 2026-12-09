@@ -16,14 +16,14 @@ pub fn vs_actors_resetAllActorMovement() callconv(.c) void {
             psx.setBits(actor, "isCarrying", 0);
         }
 
-        actor.unk0.jumpCountdown = 0;
-        psx.setBits(actor, "unk5AC_20", 0);
-        psx.setBits(&actor.unk0, "unkC_0", 0);
-        psx.setBits(&actor.unk0, "unkC_4", 0);
-        psx.setBits(&actor.unk0, "unkA_3", 0);
-        psx.setBits(&actor.unk0, "movementPending", 0);
-        psx.setBits(actor, "unk5AC_15", 0);
-        psx.setBits(&actor.unk0, "unkA_0", 0);
+        actor.instance.jumpCountdown = 0;
+        psx.setBits(actor, "actionLocked", 0);
+        psx.setBits(&actor.instance, "supportLayer", 0);
+        psx.setBits(&actor.instance, "placementLayer", 0);
+        psx.setBits(&actor.instance, "locomotionState", 0);
+        psx.setBits(&actor.instance, "movementPending", 0);
+        psx.setBits(actor, "isRunning", 0);
+        psx.setBits(&actor.instance, "movementMode", 0);
 
         _ = c.memset(
             @as(?*anyopaque, @ptrCast(&actor.turnState)),

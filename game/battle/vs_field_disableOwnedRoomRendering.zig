@@ -5,8 +5,8 @@ const v = @import("views_146C");
 /// Returns 1 and clears the room flag unk1 when the room data's unk0 is 1 and its unk2 equals arg0; else 0.
 pub fn vs_field_disableOwnedRoomRendering(arg0: c_int) callconv(.c) c_int {
     const room = v.g.vs_battle_roomData();
-    if (room.unk0 == 1 and @as(c_int, room.unk2) == arg0) {
-        room.unk1 = 0;
+    if (room.isLoaded == 1 and @as(c_int, room.roomIndex) == arg0) {
+        room.isDisplayed = 0;
         return 1;
     }
     return 0;

@@ -5,10 +5,10 @@
 
 .section .rodata, "a"
 
-dlabel D_80069C0C
+dlabel vs_battle_aiInitialRelationCategories
     .byte 0x03, 0x02, 0x01, 0x01, 0x01, 0x02, 0x02, 0x03
     .byte 0xB4, 0x5A, 0x0F, 0x00
-enddlabel D_80069C0C
+enddlabel vs_battle_aiInitialRelationCategories
 
 .section .text, "ax"
 
@@ -39,11 +39,11 @@ endlabel vs_battle_aiAddAiTileOccupant
 glabel vs_battle_aiRemoveAiTileOccupant
     addi    $a1, $zero, -0x1 /* handwritten instruction */
 .L800E68A4:
-    lui     $t2, %hi(D_800F58D0)
-    addiu   $t2, $t2, %lo(D_800F58D0)
+    lui     $t2, %hi(vs_battle_roomNavigationFloorHeights)
+    addiu   $t2, $t2, %lo(vs_battle_roomNavigationFloorHeights)
     lw      $a3, 0x5C($a0)
-    lui     $a2, %hi(D_800F58B8)
-    lw      $a2, %lo(D_800F58B8)($a2)
+    lui     $a2, %hi(vs_battle_aiTileFlagMap)
+    lw      $a2, %lo(vs_battle_aiTileFlagMap)($a2)
     andi    $t0, $a3, 0xFF
     sll     $t1, $a3, 8
     beqz    $a2, .L800E6918
@@ -60,8 +60,8 @@ glabel vs_battle_aiRemoveAiTileOccupant
 endlabel vs_battle_aiRemoveAiTileOccupant
 
 glabel vs_battle_aiMarkAiTileDynamicObstacle
-    lui     $a2, %hi(D_800F58B8)
-    lw      $a2, %lo(D_800F58B8)($a2)
+    lui     $a2, %hi(vs_battle_aiTileFlagMap)
+    lw      $a2, %lo(vs_battle_aiTileFlagMap)($a2)
     sll     $a0, $a0, 1
     beqz    $a2, .L800E6918
     sll     $a1, $a1, 6
@@ -527,10 +527,10 @@ glabel vs_battle_aiFreeRoomAiState
     lw      $s0, 0x0($s0)
     lui     $t0, (0x800F5878 >> 16)
     bnez    $s0, .L800E6F34
-    lui     $at, %hi(D_800F58D0)
-    sw      $zero, %lo(D_800F58D0)($at)
-    lui     $at, %hi(D_800F58B8)
-    sw      $zero, %lo(D_800F58B8)($at)
+    lui     $at, %hi(vs_battle_roomNavigationFloorHeights)
+    sw      $zero, %lo(vs_battle_roomNavigationFloorHeights)($at)
+    lui     $at, %hi(vs_battle_aiTileFlagMap)
+    sw      $zero, %lo(vs_battle_aiTileFlagMap)($at)
     lui     $at, %hi(D_800F58C0)
     sw      $zero, %lo(D_800F58C0)($at)
     lui     $a0, %hi(vs_battle_aiRoomAiState)
@@ -564,14 +564,14 @@ glabel vs_battle_aiInitializeRoomAiMap
     lui     $at, %hi(vs_battle_roomNavigationWaypoints)
     sw      $v0, %lo(vs_battle_roomNavigationWaypoints)($at)
     addiu   $v0, $v0, 0x10
-    lui     $at, %hi(D_800F5908)
-    sw      $v0, %lo(D_800F5908)($at)
+    lui     $at, %hi(vs_battle_roomNavigationSettings)
+    sw      $v0, %lo(vs_battle_roomNavigationSettings)($at)
     addiu   $v0, $v0, 0x4
     lui     $at, %hi(vs_battle_roomNavigationRouteGates)
     sw      $v0, %lo(vs_battle_roomNavigationRouteGates)($at)
     addiu   $v0, $v0, 0x44
-    lui     $at, %hi(D_800F58CC)
-    sw      $v0, %lo(D_800F58CC)($at)
+    lui     $at, %hi(vs_battle_roomNavigationOccupancy)
+    sw      $v0, %lo(vs_battle_roomNavigationOccupancy)($at)
     addu    $a2, $zero, $zero
     addiu   $a0, $zero, 0x1038
     jal     vs_main_allocHeap
@@ -583,12 +583,12 @@ glabel vs_battle_aiInitializeRoomAiMap
     jal     vs_core_memoryClearAlignedWords
     addiu   $a1, $zero, 0x1038
     addiu   $v0, $s0, 0x38
-    lui     $at, %hi(D_800F58B8)
-    sw      $v0, %lo(D_800F58B8)($at)
+    lui     $at, %hi(vs_battle_aiTileFlagMap)
+    sw      $v0, %lo(vs_battle_aiTileFlagMap)($at)
     addu    $s3, $v0, $zero
     addiu   $v0, $s0, 0x838
-    lui     $at, %hi(D_800F58D0)
-    sw      $v0, %lo(D_800F58D0)($at)
+    lui     $at, %hi(vs_battle_roomNavigationFloorHeights)
+    sw      $v0, %lo(vs_battle_roomNavigationFloorHeights)($at)
     addu    $s4, $v0, $zero
     jal     _getCollisionMapDimensions
     addu    $a0, $zero, $zero
@@ -596,7 +596,7 @@ glabel vs_battle_aiInitializeRoomAiMap
     srl     $a0, $a0, 4
     srl     $v1, $v0, 12
     or      $a0, $a0, $v1
-    jal     func_8008E4AC
+    jal     vs_field_roomFlightCeilingParameter
     sh      $a0, 0x4($s0)
     sh      $a0, 0x0($s0)
     sll     $v0, $v0, 6
@@ -673,8 +673,8 @@ glabel vs_battle_aiInitializeRoomAiMap
     nop
     lui     $a1, %hi(D_800F58C0)
     lw      $a1, %lo(D_800F58C0)($a1)
-    lui     $v1, %hi(D_800F5908)
-    lw      $v1, %lo(D_800F5908)($v1)
+    lui     $v1, %hi(vs_battle_roomNavigationSettings)
+    lw      $v1, %lo(vs_battle_roomNavigationSettings)($v1)
     bnez    $a1, .L800E71A4
     addiu   $v0, $zero, 0x96
     sh      $v0, 0x8($s0)
@@ -768,7 +768,7 @@ glabel vs_battle_aiSampleAiTileGroundHeight
     addu    $v0, $s5, $zero
 endlabel vs_battle_aiSampleAiTileGroundHeight
 
-glabel func_800E72D0
+glabel vs_battle_aiApplySavedActorAiRelations
     addiu   $sp, $sp, -0x30
     sw      $s0, 0x10($sp)
     sw      $ra, 0x18($sp)
@@ -811,7 +811,7 @@ glabel func_800E72D0
     bnez    $s0, .L800E72EC
     ori     $t1, $t1, (0x800F5878 & 0xFFFF)
     bgez    $zero, L800DB89C
-endlabel func_800E72D0
+endlabel vs_battle_aiApplySavedActorAiRelations
 
 glabel vs_battle_aiInitializeActorAiRelations
     lui     $a3, (0x800F5878 >> 16)
@@ -839,8 +839,8 @@ glabel vs_battle_aiInitializeActorAiRelations
     xori    $a2, $a2, 0x1
     or      $t2, $t2, $a2
     xori    $t2, $t2, 0x1
-    lui     $t1, %hi(D_80069C0C)
-    addiu   $t1, $t1, %lo(D_80069C0C)
+    lui     $t1, %hi(vs_battle_aiInitialRelationCategories)
+    addiu   $t1, $t1, %lo(vs_battle_aiInitialRelationCategories)
     sll     $v1, $v1, 1
     addu    $v1, $v1, $t2
     addu    $v1, $v1, $t1
@@ -884,8 +884,8 @@ glabel vs_battle_aiFreeActorAiState
     sw      $s2, 0x1C($sp)
     sw      $s1, 0x14($sp)
     sw      $ra, 0x18($sp)
-    lui     $a1, %hi(D_800F58B8)
-    lw      $a1, %lo(D_800F58B8)($a1)
+    lui     $a1, %hi(vs_battle_aiTileFlagMap)
+    lw      $a1, %lo(vs_battle_aiTileFlagMap)($a1)
     addu    $a0, $s0, $zero
     beqz    $a1, L800DB890
     lbu     $a3, 0x1C($s0)
@@ -984,8 +984,8 @@ glabel vs_battle_aiFreeActorAiState
     jr      $ra
     addiu   $a1, $zero, 0xAC
 .L800E75D4:
-    lui     $a3, %hi(D_800F5920)
-    addiu   $a3, $a3, %lo(D_800F5920)
+    lui     $a3, %hi(vs_battle_aiArenaOrbit)
+    addiu   $a3, $a3, %lo(vs_battle_aiArenaOrbit)
     lw      $a0, 0x0($a3)
     addiu   $a1, $zero, 0x7
     j       vs_main_freeHeap
@@ -1037,8 +1037,8 @@ glabel vs_battle_aiAllocateOrbitingBossState
     jal     vs_main_allocHeap
     addiu   $a1, $zero, 0x7
     addu    $a0, $v0, $zero
-    lui     $at, %hi(D_800F5920)
-    sw      $v0, %lo(D_800F5920)($at)
+    lui     $at, %hi(vs_battle_aiArenaOrbit)
+    sw      $v0, %lo(vs_battle_aiArenaOrbit)($at)
     jal     vs_core_memoryClearAlignedWords
     addiu   $a1, $zero, 0x20
     addiu   $v1, $zero, 0x384

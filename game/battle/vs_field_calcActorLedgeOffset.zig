@@ -32,7 +32,7 @@ fn flagsOf(actor: *v.D_800F4538_t) *align(1) c_uint {
 /// orig: vs_field_calcActorLedgeOffset (pc/src/game/BATTLE/BATTLE.PRG/40564.c)
 /// Sets `offset` (x or z by the facing quadrant vs_field_collisionProbeDirection >> 1) to the step
 /// from the actor's front (collisionRadius ahead) to the edge: its platform's edge
-/// (unk0.unkC_0 nonzero) at 65 units, else the next 128-unit cell boundary
+/// (unk0.supportLayer nonzero) at 65 units, else the next 128-unit cell boundary
 /// folded into -32..32 (plus a climb in vy). Probes the move with
 /// vs_field_sampleActorCollisionPerimeter at rsin(0x200) of collisionRadius, the platform cleared, then undoes
 /// it; 1 when the probe was not blocked (flag 0x1000 clear), else clears the
@@ -45,8 +45,8 @@ pub fn vs_field_calcActorLedgeOffset(arg0: ?*v.D_800F4538_t, arg1: ?*v.SVECTOR) 
     const direction: c_uint = @as(c_uint, v.g.vs_field_collisionProbeDirection().*) >> 1;
     actor.moveFacing = psx.conv(i16, direction << 10);
 
-    if (psx.getBits(&actor.unk0, "unkC_0") != 0) {
-        const platform = platformById(psx.getBits(&actor.unk0, "unkC_0"));
+    if (psx.getBits(&actor.instance, "supportLayer") != 0) {
+        const platform = platformById(psx.getBits(&actor.instance, "supportLayer"));
         var edge: c_int = 65;
         if (@as(c_int, @bitCast(direction)) < 2) {
             position = -%position;
@@ -54,11 +54,11 @@ pub fn vs_field_calcActorLedgeOffset(arg0: ?*v.D_800F4538_t, arg1: ?*v.SVECTOR) 
             edge = -65;
         }
         if (direction & 1 != 0) {
-            position +%= actor.unk0.position.vx;
+            position +%= actor.instance.position.vx;
             edge +%= platform.x;
             offset.vx = psx.conv(i16, edge -% position);
         } else {
-            position +%= actor.unk0.position.vz;
+            position +%= actor.instance.position.vz;
             edge +%= platform.z;
             offset.vz = psx.conv(i16, edge -% position);
         }
@@ -70,10 +70,10 @@ pub fn vs_field_calcActorLedgeOffset(arg0: ?*v.D_800F4538_t, arg1: ?*v.SVECTOR) 
             edge = 127;
         }
         if (direction & 1 != 0) {
-            position +%= actor.unk0.position.vx;
+            position +%= actor.instance.position.vx;
             offset.vx = psx.conv(i16, edge -% (position & 127));
         } else {
-            position +%= actor.unk0.position.vz;
+            position +%= actor.instance.position.vz;
             offset.vz = psx.conv(i16, edge -% (position & 127));
         }
         if (offset.vx > 32) offset.vx = psx.conv(i16, @as(c_int, offset.vx) - 64);
@@ -86,17 +86,17 @@ pub fn vs_field_calcActorLedgeOffset(arg0: ?*v.D_800F4538_t, arg1: ?*v.SVECTOR) 
         offset.vy = psx.conv(i16, @as(c_int, offset.vy) + 8);
     }
 
-    const surface = psx.getBits(&actor.unk0, "unkC_0");
-    psx.setBits(&actor.unk0, "unkC_0", 0);
-    actor.unk0.position.vx = psx.conv(i16, @as(c_int, actor.unk0.position.vx) + offset.vx);
-    actor.unk0.position.vz = psx.conv(i16, @as(c_int, actor.unk0.position.vz) + offset.vz);
+    const surface = psx.getBits(&actor.instance, "supportLayer");
+    psx.setBits(&actor.instance, "supportLayer", 0);
+    actor.instance.position.vx = psx.conv(i16, @as(c_int, actor.instance.position.vx) + offset.vx);
+    actor.instance.position.vz = psx.conv(i16, @as(c_int, actor.instance.position.vz) + offset.vz);
     var distance = fixed_angle.sineQ12(0x200);
     distance *%= @as(c_int, actor.collisionRadius);
     distance = @divTrunc(distance, 4096);
     c.vs_field_sampleActorCollisionPerimeter(@ptrCast(actor), distance);
-    actor.unk0.position.vx = psx.conv(i16, @as(c_int, actor.unk0.position.vx) - offset.vx);
-    actor.unk0.position.vz = psx.conv(i16, @as(c_int, actor.unk0.position.vz) - offset.vz);
-    psx.setBits(&actor.unk0, "unkC_0", surface);
+    actor.instance.position.vx = psx.conv(i16, @as(c_int, actor.instance.position.vx) - offset.vx);
+    actor.instance.position.vz = psx.conv(i16, @as(c_int, actor.instance.position.vz) - offset.vz);
+    psx.setBits(&actor.instance, "supportLayer", surface);
 
     const flags = flagsOf(actor).*;
     if (flags & 0x1000 == 0) return 1;

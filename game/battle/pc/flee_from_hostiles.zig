@@ -27,12 +27,12 @@ pub fn fleeFromHostiles(state: *ai.vs_battle_aiState, kind: c_int) callconv(.c) 
         }
     }
     if (count > 0) {
-        state.unk114 = 90;
+        state.fleeTimer = 90;
         state.field110 = @bitCast((sum_x >> 7) | ((sum_z >> 7) << 16));
     } else {
-        var timer: c_uint = state.unk114;
+        var timer: c_uint = state.fleeTimer;
         if (timer != 0) timer -%= 1;
-        state.unk114 = psx.conv(u16, timer);
+        state.fleeTimer = psx.conv(u16, timer);
         if (timer == 0 or state.field8A != 4) return 0;
     }
     const tile = state.field110;

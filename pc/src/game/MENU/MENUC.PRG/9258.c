@@ -17,7 +17,7 @@ int _loadObject(int arg0)
 
     switch (vs_battle_loadObjectDataState) {
     case 0:
-        if (new_var->unk5B1 == 10) {
+        if (new_var->sequenceModelId == 10) {
             return 0;
         }
 

@@ -18,11 +18,11 @@ pub fn vs_field_canActorSeparateFromOverlaps(actor: ?*v.D_800F4538_t, motion: ?*
     if ((flags & 0x800) != 0) return psx.conv(c_int, flags & 0x800);
 
     const radius: c_int = extent.of(a).radius;
-    var minY: c_int = @as(c_int, a.unk0.position.vy) -% @as(c_int, extent.of(a).height);
-    const minX: c_int = @as(c_int, a.unk0.position.vx) -% radius;
-    const maxX: c_int = @as(c_int, a.unk0.position.vx) +% radius;
-    const minZ: c_int = @as(c_int, a.unk0.position.vz) -% radius;
-    const maxZ: c_int = @as(c_int, a.unk0.position.vz) +% radius;
+    var minY: c_int = @as(c_int, a.instance.position.vy) -% @as(c_int, extent.of(a).height);
+    const minX: c_int = @as(c_int, a.instance.position.vx) -% radius;
+    const maxX: c_int = @as(c_int, a.instance.position.vx) +% radius;
+    const minZ: c_int = @as(c_int, a.instance.position.vz) -% radius;
+    const maxZ: c_int = @as(c_int, a.instance.position.vz) +% radius;
     if ((flags & 8) != 0) minY -%= 128;
 
     const slots = v.g.vs_actors_actorRecords();
@@ -30,31 +30,31 @@ pub fn vs_field_canActorSeparateFromOverlaps(actor: ?*v.D_800F4538_t, motion: ?*
     while (i < 17) : (i += 1) {
         const other = slots[@intCast(i)] orelse continue;
 
-        const otherFlags: c_uint = psx.bitsAt(c_uint, &other.unk0._bits_skip, 0).*;
+        const otherFlags: c_uint = psx.bitsAt(c_uint, &other.instance._bits_skip, 0).*;
         if ((otherFlags & 1) != 0) continue;
         if ((psx.bitsAt(c_uint, &other._bits_routePhase, 0).* & 0x1000000) != 0) continue;
-        if (other.unk0.unk13 == 0xFC) continue;
+        if (other.instance.attachment.companionMarker == 0xFC) continue;
         if ((otherFlags & 0xF000000) == 0x2000000) continue;
 
         const otherRadius: c_int = extent.of(other).radius;
-        const ox: c_int = other.unk0.position.vx;
-        const oy: c_int = other.unk0.position.vy;
-        const oz: c_int = other.unk0.position.vz;
+        const ox: c_int = other.instance.position.vx;
+        const oy: c_int = other.instance.position.vy;
+        const oz: c_int = other.instance.position.vz;
         if (ox +% otherRadius < minX) continue;
         if (maxX < ox -% otherRadius) continue;
         if (oz +% otherRadius < minZ) continue;
         if (maxZ < oz -% otherRadius) continue;
         if (oy < minY) continue;
-        if (@as(c_int, a.unk0.position.vy) < oy -% @as(c_int, extent.of(other).height)) continue;
+        if (@as(c_int, a.instance.position.vy) < oy -% @as(c_int, extent.of(other).height)) continue;
 
         excluded[@intCast(i)] = 1;
 
-        const otherX: i16 = other.unk0.position.vx;
-        const actorX: i16 = a.unk0.position.vx;
+        const otherX: i16 = other.instance.position.vx;
+        const actorX: i16 = a.instance.position.vx;
         var dx: c_int = @as(c_int, otherX) -% @as(c_int, actorX);
         dx *%= dx;
-        const otherZ: i16 = other.unk0.position.vz;
-        const actorZ: i16 = a.unk0.position.vz;
+        const otherZ: i16 = other.instance.position.vz;
+        const actorZ: i16 = a.instance.position.vz;
         var dz: c_int = @as(c_int, otherZ) -% @as(c_int, actorZ);
         dz *%= dz;
         const oldDistance: c_int = dx +% dz;

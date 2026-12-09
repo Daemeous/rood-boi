@@ -24,8 +24,8 @@ pub fn vs_effects_updateBoneTrail(node_arg: [*c]v.func_800D4910_t, mode: c_uint,
         2 => {
             const t = trail.?;
             t.index = (t.index +% 1) & 7;
-            c.func_800A1AF8(t.config.bytes[0], t.config.bytes[1], @ptrCast(&t.first[@intCast(t.index)]), 0);
-            c.func_800A1AF8(t.config.bytes[0], t.config.bytes[1], @ptrCast(&t.second[@intCast(t.index)]), 1);
+            c.vs_actors_getBoneEndpointByIndex(t.config.bytes[0], t.config.bytes[1], @ptrCast(&t.first[@intCast(t.index)]), 0);
+            c.vs_actors_getBoneEndpointByIndex(t.config.bytes[0], t.config.bytes[1], @ptrCast(&t.second[@intCast(t.index)]), 1);
             t.age +%= 1;
             if (t.age >= 4) {
                 var segments: c_int = 5;

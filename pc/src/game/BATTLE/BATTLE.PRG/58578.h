@@ -17,7 +17,7 @@ typedef struct {
         func_800C1564_flags flags;
         u_char values[4];
     } scale;
-    SVECTOR unk8;
+    SVECTOR position;
 } func_800C1564_t;
 
 int vs_battle_mapStickDeadZone(int);

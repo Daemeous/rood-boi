@@ -20,7 +20,7 @@ pub fn vs_actors_playActorActionPose(slot: c_int, position: ?*v.SVECTOR, kind: c
             if ((@as(c_int, psx.getBits(t, "isCarrying")) << 3) != 0) {
                 var_s1 = 1;
             }
-            if (psx.getBits(&t.unk0, "unkA_0") == 3 or psx.getBits(&t.unk0, "unkA_3") == 2) {
+            if (psx.getBits(&t.instance, "movementMode") == 3 or psx.getBits(&t.instance, "locomotionState") == 2) {
                 return;
             }
         },
@@ -31,10 +31,10 @@ pub fn vs_actors_playActorActionPose(slot: c_int, position: ?*v.SVECTOR, kind: c
     // The call happens before the store, as in the C: a null slot faults at the store.
     const result = c.vs_actors_actorFacingDeltaToPoint(@ptrCast(temp), @ptrCast(position));
     const t = temp.?;
-    t.unk0.facingDelta = psx.conv(i16, result);
-    t.unk0.turnFrames = 0xA;
+    t.instance.facingDelta = psx.conv(i16, result);
+    t.instance.turnFrames = 0xA;
     t.runFrames = 0;
-    psx.setBits(t, "unk5AC_20", 1);
+    psx.setBits(t, "actionLocked", 1);
     _ = c.vs_actors_playActorAnimation(slot, var_s1, 0, 6);
     t.queuedAnimation = 0;
 }

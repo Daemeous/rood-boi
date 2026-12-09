@@ -8,18 +8,18 @@ const c = @import("c_30DB0");
 pub fn vs_battle_playDefenseAbilityAnimation(arg0: c_int, arg1: ?*v.SVECTOR, _: c_int) callconv(.c) void {
     const temp_s0 = psx.at(v.g.vs_actors_actorRecords(), arg0).*.?;
 
-    if (psx.getBits(&temp_s0.unk0, "weaponDrawn") != 0 and
-        (temp_s0.unk0.slot == 0 or
-            (psx.getBits(&temp_s0.unk0, "unkA_5") == 0 and
-                psx.getBits(&temp_s0.unk0, "unkA_6") == 0 and
-                psx.getBits(&temp_s0.unk0, "unkA_0") != 2 and
-                psx.getBits(&temp_s0.unk0, "unkA_0") != 3)))
+    if (psx.getBits(&temp_s0.instance, "weaponDrawn") != 0 and
+        (temp_s0.instance.slot == 0 or
+            (psx.getBits(&temp_s0.instance, "motionLocked") == 0 and
+                psx.getBits(&temp_s0.instance, "isJumping") == 0 and
+                psx.getBits(&temp_s0.instance, "movementMode") != 2 and
+                psx.getBits(&temp_s0.instance, "movementMode") != 3)))
     {
         var var_s1: c_int = 4;
 
         if (@as(c_int, temp_s0.collisionRadius) < 0x80) {
-            temp_s0.unk0.facingDelta = psx.conv(i16, c.vs_actors_actorFacingDeltaToPoint(@ptrCast(temp_s0), @ptrCast(arg1)));
-            temp_s0.unk0.turnFrames = 4;
+            temp_s0.instance.facingDelta = psx.conv(i16, c.vs_actors_actorFacingDeltaToPoint(@ptrCast(temp_s0), @ptrCast(arg1)));
+            temp_s0.instance.turnFrames = 4;
             var_s1 = 8;
         }
 
@@ -37,11 +37,11 @@ pub fn vs_battle_playDefenseAbilityAnimation(arg0: c_int, arg1: ?*v.SVECTOR, _: 
         c.vs_actors_headTrackingSpeed(@ptrCast(temp_s0));
     }
 
-    if (temp_s0.unk0.slot == 0) {
-        if (psx.getBits(&temp_s0.unk0, "unkA_0") != 3) {
-            psx.setBits(&temp_s0.unk0, "unkA_0", 0);
+    if (temp_s0.instance.slot == 0) {
+        if (psx.getBits(&temp_s0.instance, "movementMode") != 3) {
+            psx.setBits(&temp_s0.instance, "movementMode", 0);
         }
-        temp_s0.unk0.jumpCountdown = 0;
+        temp_s0.instance.jumpCountdown = 0;
     }
 
     _ = c.vs_effects_queueActionImpactEffects(arg0);

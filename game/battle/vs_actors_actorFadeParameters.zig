@@ -9,9 +9,9 @@ pub fn vs_actors_actorFadeParameters(slot: c_int, out: ?*v.D_800F4538_unk58_2) c
     const entry = psx.at(v.g.vs_actors_actorRecords(), slot).*;
     if (entry) |e| {
         const o = out.?;
-        o.red = e.unk6F2;
-        o.green = e.unk6F1;
-        o.blue = e.unk6F0;
+        o.red = e.fadeRed;
+        o.green = e.fadeGreen;
+        o.blue = e.fadeBlue;
         return 0;
     }
     return -1;

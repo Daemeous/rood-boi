@@ -13,14 +13,14 @@ pub fn vs_actors_allocateActorWithEquipment(arg0: c_int, arg1: c_int, bladeWepId
     if (arg0 >= 0xA) return null;
 
     const temp: *v.vs_battle_actor_dat = @ptrCast(@alignCast(c.vs_main_allocHeap(@sizeOf(v.vs_battle_actor_dat)).?));
-    c.vs_main_bzero(temp, @sizeOf(v.vs_battle_actor_dat2_unk0));
-    const actor: *v.vs_battle_actor = &temp.unk0.unk0.unk0;
+    c.vs_main_bzero(temp, @sizeOf(v.vs_battle_actor_dat2_actorAndStats));
+    const actor: *v.vs_battle_actor = &temp.actor.actorAndStats.record;
 
-    psx.put(&actor.stats, &temp.unk0.unk0.unk50);
-    actor.unk40 = 1;
-    psx.put(&actor.unk44, &temp.unk0.model);
-    psx.put(&actor.unk48[0], &temp.modelSlots[0]);
-    psx.put(&actor.unk48[1], &temp.modelSlots[1]);
+    psx.put(&actor.stats, &temp.actor.actorAndStats.stats);
+    actor.allocationKind = 1;
+    psx.put(&actor.model, &temp.actor.model);
+    psx.put(&actor.equipmentModels[0], &temp.modelSlots[0]);
+    psx.put(&actor.equipmentModels[1], &temp.modelSlots[1]);
 
     var i: c_int = 0xA;
     if (bladeWepId != 0) {
@@ -38,7 +38,7 @@ pub fn vs_actors_allocateActorWithEquipment(arg0: c_int, arg1: c_int, bladeWepId
         c.vs_actors_queueActorBaseSequenceLoad(@ptrCast(actor), arg0);
         c.vs_actors_queueEquipmentModelLoad(@ptrCast(actor), arg0, bladeWepId, 0, bladeMaterial);
         c.vs_actors_queueEquipmentModelLoad(@ptrCast(actor), arg0, shieldWepId, 1, shieldMaterial);
-        c.vs_actors_queueActorWeaponSequenceLoad(@ptrCast(&temp.unk0), arg0, @as(c_int, actor.equippedWeaponCategory), arg7);
+        c.vs_actors_queueActorWeaponSequenceLoad(@ptrCast(&temp.actor), arg0, @as(c_int, actor.equippedWeaponCategory), arg7);
     }
     return temp;
 }

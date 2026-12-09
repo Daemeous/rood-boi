@@ -14,12 +14,12 @@ pub fn vs_battle_playWeaponDrawnAttack(arg0: c_int, arg1: ?*v.SVECTOR) callconv(
         absent_actor = std.mem.zeroes(v.D_800F4538_t);
         break :blk &absent_actor;
     };
-    const hdr: *align(1) v.vs_actors_ModelInstance = &temp.unk0;
+    const hdr: *align(1) v.vs_actors_ModelInstance = &temp.instance;
 
     if (psx.getBits(hdr, "weaponDrawn") != 0 and
         (hdr.slot == 0 or
-            (psx.getBits(hdr, "unkA_5") == 0 and psx.getBits(hdr, "unkA_6") == 0 and
-                psx.getBits(hdr, "unkA_0") != 2 and psx.getBits(hdr, "unkA_0") != 3)))
+            (psx.getBits(hdr, "motionLocked") == 0 and psx.getBits(hdr, "isJumping") == 0 and
+                psx.getBits(hdr, "movementMode") != 2 and psx.getBits(hdr, "movementMode") != 3)))
     {
         var var_s1: c_int = 4;
 
@@ -44,8 +44,8 @@ pub fn vs_battle_playWeaponDrawnAttack(arg0: c_int, arg1: ?*v.SVECTOR) callconv(
     }
 
     if (hdr.slot == 0) {
-        if (psx.getBits(hdr, "unkA_0") != 3) {
-            psx.setBits(hdr, "unkA_0", 0);
+        if (psx.getBits(hdr, "movementMode") != 3) {
+            psx.setBits(hdr, "movementMode", 0);
         }
         hdr.jumpCountdown = 0;
     }

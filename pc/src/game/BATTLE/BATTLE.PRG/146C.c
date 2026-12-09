@@ -195,16 +195,16 @@ typedef struct {
 } func_8006EBF8_t2;
 
 typedef struct {
-    short unk0;
-    short unk2;
-    short unk4;
+    short positionX;
+    short positionY;
+    short positionZ;
     short unk6;
     short screenX;
     short screenY;
     char hasLanded;
-    char unkD;
+    char swayPhase;
     char fallShift;
-    char unkF;
+    char speed;
 } D_800F1DD4_t;
 
 typedef struct {
@@ -654,13 +654,11 @@ extern u_char vs_battle_statusParams13Duration;
 extern u_char vs_battle_statusParams14TickInterval;
 extern u_char vs_battle_statusParams17TickInterval;
 extern u_char vs_battle_statusParams19Duration;
-extern char D_8005FFAF;
+extern char vs_battle_scoreWeaponKillStreakAlias;
 extern D_800F18EC_t* vs_battle_actionSelection;
 extern int vs_field_legacyBackgroundGradientPackets[];
 extern char vs_battle_actionCategoryUsesTargeting[];
-extern char _wepIdCategories[];
-extern u_char vs_battle_limbInjuryStatusIds[];
-extern int vs_battle_limbStatusFlags[];
+extern char _wepIdCategories[12];
 extern u_short vs_battle_bladePpDamageBonuses[];
 extern int (*_hitFunctions[])(vs_action_t*, _hitEntity_t*, _hitEntity_t*, int, int);
 extern int (*_attackPrerequisiteFunctions[])(vs_action_t*, char*);
@@ -712,7 +710,7 @@ extern char vs_render_framebufferEffectResetBytes[];
 extern int vs_render_framebufferEffectState;
 extern int vs_render_framebufferEffectBlendMode;
 extern u_short vs_field_areRoomUpdatesPaused;
-extern vs_field_RoomTint D_800F1BB0;
+extern vs_field_RoomTint vs_field_roomTintState;
 extern short vs_field_isRoomTintActive;
 extern void* vs_field_roomPrimitiveRangeEnd;
 extern char D_800F1BBC;
@@ -763,8 +761,8 @@ extern char vs_field_isWeatherVariationEnabled;
 extern vs_battle_backgroundLayout* vs_field_loadedBackgroundLayout;
 extern u_long* vs_field_legacyBackgroundTimBuffer;
 extern D_800F1DD4_t* vs_field_weatherParticles;
-extern short D_800F5160;
-extern short D_8005FFB0;
+extern short vs_battle_recoveryResetWord;
+extern short vs_battle_scoreChainStreakAlias;
 
 void vs_battle_armDefenseAbilityTimingWindow(int arg0);
 
@@ -875,7 +873,7 @@ void vs_battle_applyActionSourceEffects(int arg0, func_8006CE70_t* arg1);
 /* PC only: the decomp's exact-matching C for vs_battle_applyActionTargetEffects (rood-reverse
  * .work/ultracode/r12-e/cb9.c, score 0). The decomp rejected it upstream only
  * for its conditional dead store, which is harmless here. */
-extern u_char D_800E8194[];
+extern u_char vs_battle_actionCategoryUsesAreaTargeting[];
 void vs_battle_applyActionTargetEffects(int arg0, func_8006CE70_t* arg1);
 
 void vs_audio_playRandomActorImpactSound(u_int* arg0, int arg1, int arg2);
@@ -919,12 +917,8 @@ int vs_field_updateAshleyFollowCamera(void);
 
 /* First-person up/down, inverted by the PC port's setting qol_fp_invert_y
  * (project_settings.cpp); the original's directions in the PS1 build. */
-#ifdef ROOD_PC
 extern int pc_qol_fp_invert_y;
 #define FP_INVERT_Y pc_qol_fp_invert_y
-#else
-#define FP_INVERT_Y 0
-#endif
 
 void vs_field_updateFirstPersonCamera(void);
 
@@ -1041,7 +1035,7 @@ void vs_battle_startActionPresentation(void);
 
 void vs_battle_commitLiveSelectedAction(int arg0 __attribute__((unused)));
 
-extern unsigned char D_800E81B4[], D_800E81D4[];
+extern unsigned char vs_battle_actionCategoryIncludesSource[], vs_battle_actionCategoryTargetActorMasks[];
 void vs_actors_anchorPoint(int, int, void*, int);
 void vs_battle_collectSourceAreaActionTargets(int arg0 __attribute__((unused)));
 
@@ -1058,7 +1052,7 @@ typedef struct {
     u_char flags;
 } actionHeaderView;
 
-extern unsigned char D_800E8194[];
+extern unsigned char vs_battle_actionCategoryUsesAreaTargeting[];
 
 void vs_battle_initializeActionTargeting(int action);
 
@@ -1080,7 +1074,7 @@ void _initBattleCameraTransition(void);
 
 void _endBattleCameraTransition(void);
 
-void func_80073484(void);
+void vs_battle_restoreFieldAfterStandaloneEffect(void);
 
 void vs_battle_beginAshleyWeaponToggle(void);
 
@@ -1340,7 +1334,7 @@ int vs_battle_updateRewardSequence(void);
 
 void vs_items_presentScriptedLoot(int id0, int count0, int id1, int count1);
 
-void func_8007BBB8(int arg0, int arg1);
+void vs_battle_forgetZoneEnemies(int arg0, int arg1);
 
 void vs_state_startSceneTimer(int arg0, int arg1, int arg2);
 
@@ -1360,7 +1354,7 @@ void vs_effects_releaseScriptedEffectTrigger(int arg0);
 
 int func_8007BEE4(void);
 
-void func_8007BF04(void);
+void vs_effectNop(void);
 
 int func_8007BF0C(void);
 
@@ -1526,7 +1520,6 @@ void _calculateShieldClassAffinity(vs_battle_actor2* arg0);
 
 void _calculateWeaponClassAffinity(vs_battle_actor2* arg0);
 
-extern u_int _itemCategorySizes[];
 
 int vs_battle_itemIdIsInInventory(int id);
 
@@ -1981,9 +1974,6 @@ int vs_field_applyCameraGeometryOcclusion(int arg0, int arg1, int arg2, int arg3
 
 void vs_field_clearGeometryOcclusion(void);
 
-#ifndef ROOD_PC
-void func_8008C458(int arg0) { vs_render_sampleRoomLighting(arg0, 0); }
-#endif
 
 int vs_field_setMovingPlatformActor(int arg0, int arg1);
 
@@ -2059,7 +2049,7 @@ int vs_field_isRoomAudioSequenceAbsent(void);
 
 void vs_audio_setRoomAmbienceDucked(int arg0);
 
-short func_8008E4AC(void);
+short vs_field_roomFlightCeilingParameter(void);
 
 static int _getRoomTrapLevel(void)
 {

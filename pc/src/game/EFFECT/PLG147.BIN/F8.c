@@ -1,13 +1,13 @@
 #include "common.h"
 
-#define VS_RING_FUNCTION func_800F98F8
+#define VS_RING_FUNCTION vs_effect_bearClaw_0
 #define VS_RING_COLORS vs_effects_plg147RingColorFactors
 #include "pc/src/game/EFFECT/rings.h"
 
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800FA51C
-#define VS_PARTICLE_TARGET_FUNCTION func_800FACA4
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FAEBC
-#define VS_PARTICLE_RENDER_FUNCTION func_800FB36C
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effects_plg147LineParticlesSetOrigin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg147LineParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg147LineParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg147LineParticlesDraw
 #define VS_PARTICLE_CORNER_STATE vs_effects_plg147ParticleEmissionCounter
 #include "pc/src/game/EFFECT/particleSetup.h"
 #undef VS_PARTICLE_ORIGIN_FUNCTION
@@ -16,14 +16,14 @@
 #undef VS_PARTICLE_RENDER_FUNCTION
 #undef VS_PARTICLE_CORNER_STATE
 
-#define VS_PARTICLE_RENDER_FUNCTION func_800FB36C
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg147LineParticlesDraw
 #include "pc/src/game/EFFECT/particleLineRender.h"
 #undef VS_PARTICLE_RENDER_FUNCTION
 
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800FA51C
-#define VS_PARTICLE_TARGET_FUNCTION func_800FACA4
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FAEBC
-#define VS_PARTICLE_RENDER_FUNCTION func_800FB36C
-#define VS_PARTICLE_DISPATCH_FUNCTION func_800FB89C
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effects_plg147LineParticlesSetOrigin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg147LineParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg147LineParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg147LineParticlesDraw
+#define VS_PARTICLE_DISPATCH_FUNCTION vs_effect_bearClaw_1
 #define VS_PARTICLE_UNTEXTURED
 #include "pc/src/game/EFFECT/particleDispatch.h"

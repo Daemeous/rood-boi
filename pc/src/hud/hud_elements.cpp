@@ -146,7 +146,7 @@ const char* const TIMING_WORDS[] = { "TOO FAST!", "FAST!", "", "SLOW!", "TOO SLO
 const char* const SUCCESS_WORDS[] = { "COOL!", "GOOD!", "EXCELLENT!", "RIGHT ON!", "PERFECT!", "WELL TIMED!", "NICE!",
     "GREAT!" };
 const unsigned TIMING_COLOURS[] = { 0x808000, 0x608020, 0x408040, 0x208060, 0x8080 };
-// D_80069144's and D_8006917C's words (hud_bridge.c), the damage pools
+// vs_battle_statChangeFirstWordRects's and vs_battle_statChangeSecondWordRects's words (hud_bridge.c), the damage pools
 const char* const SLOTS[] = { "WEAPON", "SHIELD", "R.ARM", "L.ARM", "HEAD", "BODY", "LEGS" };
 const char* const STATS[] = { "HUMAN", "BEAST", "UNDEAD", "PHANTOM", "DRAGON", "EVIL", "PHYSICS", "AIR", "FIRE",
     "EARTH", "WATER", "LIGHT", "DARKNESS" };

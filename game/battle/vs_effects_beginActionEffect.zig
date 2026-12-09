@@ -10,7 +10,7 @@ const c = @import("c_5BF94");
 pub fn vs_effects_beginActionEffect(record: ?*v.func_800CF0E8_t, id: c_int, flag: c_int) callconv(.c) c_int {
     v.g.vs_effects_actionRequest().* = record.?.*;
 
-    if (id != 0 and record.?.unk4 == 4) {
+    if (id != 0 and record.?.sourceType == 4) {
         v.g.vs_effects_actionVariant().* = psx.conv(u8, id);
         v.g.vs_effects_actionVariantArgument().* = psx.conv(u8, flag);
     }

@@ -17,9 +17,9 @@ pub fn vs_battle_playChainAbilityAnimation(arg0: c_int, arg1: ?*v.SVECTOR, arg2:
     var sp10: v.SVECTOR = undefined;
     var pitch: c_int = 0;
     if (arg1) |target| {
-        var dist: c_int = @as(c_int, target.vx) -% @as(c_int, actor.unk0.position.vx);
+        var dist: c_int = @as(c_int, target.vx) -% @as(c_int, actor.instance.position.vx);
         dist = dist *% dist;
-        const z: c_int = @as(c_int, target.vz) -% @as(c_int, actor.unk0.position.vz);
+        const z: c_int = @as(c_int, target.vz) -% @as(c_int, actor.instance.position.vz);
 
         if (dist < 0) {
             dist = 0 -% dist;
@@ -31,7 +31,7 @@ pub fn vs_battle_playChainAbilityAnimation(arg0: c_int, arg1: ?*v.SVECTOR, arg2:
         }
 
         dist = c.vs_gte_rsqrt(dist +% zz);
-        c.func_800A1AF8(@as(c_int, actor.unk0.slot), 0, psx.cptr(c.SVECTOR, &sp10), 0);
+        c.vs_actors_getBoneEndpointByIndex(@as(c_int, actor.instance.slot), 0, psx.cptr(c.SVECTOR, &sp10), 0);
         pitch = fixed_angle.atan2Angle(@as(c_int, target.vy) -% @as(c_int, sp10.vy), dist);
     }
 
@@ -52,17 +52,17 @@ pub fn vs_battle_playChainAbilityAnimation(arg0: c_int, arg1: ?*v.SVECTOR, arg2:
 
     var turn: c_int = 0;
     if (arg1) |target| {
-        const dx: c_int = @as(c_int, target.vx) -% @as(c_int, actor.unk0.position.vx);
-        const dz: c_int = @as(c_int, target.vz) -% @as(c_int, actor.unk0.position.vz);
+        const dx: c_int = @as(c_int, target.vx) -% @as(c_int, actor.instance.position.vx);
+        const dz: c_int = @as(c_int, target.vz) -% @as(c_int, actor.instance.position.vz);
 
         var angle: c_int = undefined;
         if (dx == 0 and dz == 0) {
-            angle = @as(c_int, actor.unk0.facing);
+            angle = @as(c_int, actor.instance.facing);
         } else {
             angle = (3072 -% fixed_angle.atan2Angle(dz, dx)) & 0xFFF;
         }
 
-        angle -%= @as(c_int, actor.unk0.facing);
+        angle -%= @as(c_int, actor.instance.facing);
 
         if (angle > 2048) {
             angle -%= 4096;
@@ -72,7 +72,7 @@ pub fn vs_battle_playChainAbilityAnimation(arg0: c_int, arg1: ?*v.SVECTOR, arg2:
         turn = angle;
     }
 
-    actor.unk0.facingDelta = psx.conv(i16, turn);
-    actor.unk0.turnFrames = 0xA;
+    actor.instance.facingDelta = psx.conv(i16, turn);
+    actor.instance.turnFrames = 0xA;
     _ = c.vs_actors_playActorAnimation(arg0, anim, 0, 8);
 }

@@ -1,15 +1,15 @@
 #include "common.h"
 
-#define VS_TRAIL_ORIGIN_FUNCTION func_800F98E0
-#define VS_TRAIL_TARGET_FUNCTION func_800FA07C
-#define VS_TRAIL_CONTROL_FUNCTION func_800FA294
-#define VS_TRAIL_INIT_FUNCTION func_800FA758
-#define VS_TRAIL_UPDATE_FUNCTION func_800FA8D0
-#define VS_TRAIL_RENDER_FUNCTION func_800FAA5C
-#define VS_TRAIL_DISPATCH_FUNCTION func_800FB4B8
+#define VS_TRAIL_ORIGIN_FUNCTION vs_effect_accursedUmbra_0_origin
+#define VS_TRAIL_TARGET_FUNCTION vs_effects_plg049TrailSetTarget
+#define VS_TRAIL_CONTROL_FUNCTION vs_effects_plg049TrailSetControl
+#define VS_TRAIL_INIT_FUNCTION vs_effects_plg134FivePointTrailInit
+#define VS_TRAIL_UPDATE_FUNCTION vs_effect_accursedUmbra_0_update
+#define VS_TRAIL_RENDER_FUNCTION vs_effects_plg148FivePointTrailDraw
+#define VS_TRAIL_DISPATCH_FUNCTION vs_effect_accursedUmbra_0
 #define VS_TRAIL_CORNER_STATE vs_effects_plg148TrailEmissionCounter
 #include "pc/src/game/EFFECT/trails5.h"
 
-#define VS_TILED_RING_FUNCTION func_800FBA00
+#define VS_TILED_RING_FUNCTION vs_effect_accursedUmbra_1
 #define VS_TILED_RING_COLORS vs_effects_plg148TiledRingColorFactors
 #include "pc/src/game/EFFECT/tiledRings.h"

@@ -13,6 +13,7 @@ import apply_names
 import import_fields
 import import_names
 import name_table as table
+import symbol_names
 
 
 def unique(keys, label):
@@ -73,8 +74,14 @@ def main():
         assert re.fullmatch(r"[a-f0-9]{64}", digest), digest
     seen_symbols, seen_fields = table.inventory()
     applied_symbols = import_names.read_tsv(table.NAMES / "symbols.tsv")
+    scoped_symbols = import_names.read_tsv(table.NAMES / "scoped_symbols.tsv")
     applied_fields = import_names.read_tsv(table.NAMES / "fields.tsv")
+    scoped = symbol_names.scoped()
+    unique([r[3].lower() for r in applied_symbols] + [n.lower() for n in scoped.values()],
+           "applied symbol name")
+    assert all(table.valid_identifier(name) for name in scoped.values())
     unique([r[2] for r in symbols + applied_symbols], "original symbol")
+    unique([(r[1], r[2]) for r in scoped_symbols], "overlay and original symbol")
     unique([(r[0], r[1]) for r in fields + applied_fields], "original field")
     assert not (missing := seen_symbols.keys() - {r[2] for r in symbols}), sorted(missing)
     assert not (missing := seen_fields.keys() - {r[1] for r in fields}), sorted(missing)
@@ -92,6 +99,8 @@ def main():
     assert not missing, sorted(missing)[:20]
 
     existing_symbols, macros = set(), set()
+    scoped_owners = {native: overlay for (overlay, _), native in scoped.items()}
+    scoped_seen = set()
     for filename in import_names.tracked_text_files():
         if Path(filename).suffix not in (*import_fields.USE_SUFFIXES, ".toml"):
             continue
@@ -99,17 +108,29 @@ def main():
             code = (table.ROOT / filename).read_text()
         except (OSError, UnicodeDecodeError):
             continue
-        existing_symbols.update(token.lower() for token in re.findall(r"\bvs_\w+\b", code))
+        tokens = set(re.findall(r"\bvs_\w+\b", code))
+        existing_symbols.update(token.lower() for token in tokens)
+        if Path(filename).suffix in import_fields.USE_SUFFIXES:
+            for token in tokens & scoped_owners.keys():
+                assert scoped_owners[token] in {Path(part).stem for part in Path(filename).parts}, (token, filename)
+                scoped_seen.add(token)
         macros.update(table.MACRO.findall(code))
+    assert scoped_seen == scoped_owners.keys(), sorted(scoped_owners.keys() - scoped_seen)
 
-    unique([r[3].lower() for r in symbols if r[3] != "-"] + [r[3].lower() for r in applied_symbols],
+    unique([r[3].lower() for r in symbols if r[3] != "-"] + [r[3].lower() for r in applied_symbols + scoped_symbols],
            "destination symbol")
-    for kind, _, old, new, _, _, _ in symbols:
+    for kind, owner, old, new, confidence, evidence in scoped_symbols:
+        assert re.fullmatch(r"(?:PLG\d{3}|SCREFF2|INITBTL|MAINMENU)", owner), owner
+        assert table.SYMBOL_USE.fullmatch(old), old
+        assert kind == ("function" if old.startswith("func_") else "data"), old
+        assert table.valid_identifier(new) and new.startswith("vs_"), new
+        assert new.lower() in existing_symbols and confidence in table.CONFIDENCES and evidence, new
+    for kind, overlay, old, new, _, _, _ in symbols:
         assert table.SYMBOL_USE.fullmatch(old), old
         assert kind == ("function" if old.startswith("func_") else "data"), old
         if new != "-":
             assert table.valid_identifier(new) and new.startswith("vs_"), new
-            assert new.lower() not in existing_symbols, new
+            assert scoped.get((Path(overlay).stem, old)) == new or new.lower() not in existing_symbols, new
 
     unique([(r[0], r[2]) for r in fields if r[2] != "-"], "destination field")
     for scope, old, new, checked_type, _, _, _ in fields:

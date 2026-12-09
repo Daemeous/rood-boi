@@ -7,50 +7,50 @@ const c = @import("c_30DB0");
 /// Resets the entity in slot `index` of vs_actors_actorRecords to its spawn state, if the slot is in use.
 pub fn vs_actors_resetActorMotionState(index: c_int, _: c_int) callconv(.c) void {
     if (psx.get(psx.at(v.g.vs_actors_actorRecords(), index).*)) |slot| {
-        slot.unk0.scaleX = 0x1000;
-        slot.unk0.scaleY = 0x1000;
-        slot.unk0.scaleZ = 0x1000;
+        slot.instance.scaleX = 0x1000;
+        slot.instance.scaleY = 0x1000;
+        slot.instance.scaleZ = 0x1000;
         slot.headTrackTarget = -2;
-        slot.unk0.jumpCountdown = 0;
+        slot.instance.jumpCountdown = 0;
         slot.scaleFrames = 0;
-        slot.unk0.turnFrames = 0;
-        @as(*align(1) i32, @ptrCast(&slot.unk0.pitch)).* = 0; // *(int*)&unk24: pitch and facing
-        @as(*align(1) i32, @ptrCast(&slot.unk0.roll)).* = 0; // *(int*)&unk28: roll and unk2A
-        slot.unk0.translationFrames = 0;
-        slot.unk0.lookPitch = 0;
-        slot.unk0.lookYaw = 0;
-        psx.setBits(&slot.unk0, "unkA_0", 0);
+        slot.instance.turnFrames = 0;
+        @as(*align(1) i32, @ptrCast(&slot.instance.pitch)).* = 0; // *(int*)&unk24: pitch and facing
+        @as(*align(1) i32, @ptrCast(&slot.instance.roll)).* = 0; // *(int*)&unk28: roll and unk2A
+        slot.instance.translationFrames = 0;
+        slot.instance.lookPitch = 0;
+        slot.instance.lookYaw = 0;
+        psx.setBits(&slot.instance, "movementMode", 0);
         psx.setBits(slot, "routePhase", 0);
-        psx.setBits(&slot.unk0, "reactionState", 0);
-        psx.setBits(&slot.unk0, "poseState", 0);
+        psx.setBits(&slot.instance, "reactionState", 0);
+        psx.setBits(&slot.instance, "poseState", 0);
         _ = c.vs_actors_headTrackingSpeed(@ptrCast(slot));
         if (v.g.vs_actors_sharedSequenceBankTexturePages()[v.g.vs_actors_sharedSequenceBankIndex().*] != 0) {
             _ = c.vs_actors_textureFrameMove(@ptrCast(slot), 0, 0);
             _ = c.vs_actors_textureFrameMove(@ptrCast(slot), 1, 0);
         }
-        slot.unk1802[0] = 0;
-        psx.setBits(&slot.unk180C[0], "unk0_0", 0);
-        psx.setBits(slot, "unk5AC_21", 0);
-        psx.setBits(&slot.unk180C[1], "unk0_0", 0);
-        psx.setBits(slot, "unk5AC_22", 0);
+        slot.textureAnimationFrames[0] = 0;
+        psx.setBits(&slot.textureAnimationSlots[0], "timeline", 0);
+        psx.setBits(slot, "isSwaying", 0);
+        psx.setBits(&slot.textureAnimationSlots[1], "timeline", 0);
+        psx.setBits(slot, "swayReturning", 0);
         _ = c.vs_actors_setActorTint(index, null);
         if (slot.companionSlot == 1) {
             slot.companionSlot = 0;
         }
-        psx.setBits(&slot.unk0, "unk9_7", 1);
+        psx.setBits(&slot.instance, "soundEnabled", 1);
         var sp10: v.D_800F4538_unk64 = undefined;
-        sp10.unk0 = 0;
+        sp10.sfxOverride.mode = 0;
         _ = c.vs_actors_setActorSoundOverrides(index, psx.cptr(c.D_800F4538_unk64, &sp10));
         slot.speedQuarters = 4;
         slot.ledgeAttempts = 0;
-        slot.unk0.palettePulse.unk0 = 0;
+        slot.instance.palettePulse.pulse.kind = 0;
         slot.unk1860 = 0;
-        psx.setBits(&slot.unk0, "unkC_0", 0);
-        psx.setBits(&slot.unk0, "unkC_4", 0);
-        psx.setBits(&slot.unk0, "unkA_3", 0);
-        psx.setBits(&slot.unk0, "movementPending", 0);
+        psx.setBits(&slot.instance, "supportLayer", 0);
+        psx.setBits(&slot.instance, "placementLayer", 0);
+        psx.setBits(&slot.instance, "locomotionState", 0);
+        psx.setBits(&slot.instance, "movementPending", 0);
         psx.setBits(slot, "isCarrying", 0);
-        psx.setBits(&slot.unk0, "unk9_0", 0);
+        psx.setBits(&slot.instance, "actionAnimationState", 0);
         var var_a2: c_int = 0x62;
         if (index == 0) {
             var_a2 = 1;
@@ -61,12 +61,12 @@ pub fn vs_actors_resetActorMotionState(index: c_int, _: c_int) callconv(.c) void
         slot.platformOffsetX = 0;
         slot.platformOffsetZ = 0;
         slot.runFrames = 0;
-        psx.setBits(slot, "unk5AC_24", 0);
-        psx.setBits(&slot.unk0, "skip", 1);
-        psx.setBits(&slot.unk0, "visible", 1);
-        psx.setBits(&slot.unk0, "freeze", 1);
-        psx.setBits(slot, "unk5AC_15", 0);
-        const s0 = &slot.unk1864;
+        psx.setBits(slot, "inactive", 0);
+        psx.setBits(&slot.instance, "skip", 1);
+        psx.setBits(&slot.instance, "visible", 1);
+        psx.setBits(&slot.instance, "freeze", 1);
+        psx.setBits(slot, "isRunning", 0);
+        const s0 = &slot.shadowBlend;
         _ = c.memset(s0, @as(c_int, 0), @as(usize, @sizeOf(v.D_800F4538_unk1864)));
         s0.radiusExpandRate = slot.shadowRadiusExpandRate;
         s0.radiusShrinkRate = slot.shadowRadiusShrinkRate;

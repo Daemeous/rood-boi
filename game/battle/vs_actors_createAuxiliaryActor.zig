@@ -6,7 +6,7 @@ const c = @import("c_146C");
 
 /// orig: vs_actors_createAuxiliaryActor (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Slot 0xFF takes the first free of 2..15 (none: vs_main_nop10(0x86) and null). An empty slot gets a cleared heap
-/// actor (its stats and model block inside it, unk18 0xFE, allegiance 0x10), a model request (object data type 6,
+/// actor (its stats and model block inside it, modelId 0xFE, allegiance 0x10), a model request (object data type 6,
 /// the flags with unk0_8 cut to its low bit, variant from its high nibble, actorId and its high byte, the
 /// material), waits for the object data queue, then is set up (vs_actors_buildPlaceholderActorStats, vs_battle_aiCreateActorAiState, vs_actors_setActorDisplayFlags).
 /// Returns the new actor, or null for a slot already in use.
@@ -32,13 +32,13 @@ pub fn vs_actors_createAuxiliaryActor(slot: c_int, actorId: c_int, flags: ?*v.vs
     // the slot is not bounded by the C
     if (psx.at(actors, index).* == null) {
         const block: *v.vs_battle_actor_dat2 = @ptrCast(@alignCast(c.vs_main_allocHeap(@sizeOf(v.vs_battle_actor_dat2))));
-        c.vs_main_bzero(block, @sizeOf(v.vs_battle_actor_dat2_unk0));
-        const actor = &block.unk0.unk0;
-        psx.put(&actor.stats, &block.unk0.unk50);
-        psx.put(&actor.unk44, &block.model);
-        actor.unk18 = 0xFE;
+        c.vs_main_bzero(block, @sizeOf(v.vs_battle_actor_dat2_actorAndStats));
+        const actor = &block.actorAndStats.record;
+        psx.put(&actor.stats, &block.actorAndStats.stats);
+        psx.put(&actor.model, &block.model);
+        actor.modelId = 0xFE;
         actor.allegiance = 0x10;
-        actor.unk40 = 0;
+        actor.allocationKind = 0;
         actor.id = index;
         psx.put(&actor.next, null);
         actor.retainAfterDefeat = 0;
@@ -47,7 +47,7 @@ pub fn vs_actors_createAuxiliaryActor(slot: c_int, actorId: c_int, flags: ?*v.vs
         request.placement = flags.?.*;
         psx.setBits(&request.placement, "unk0_8", psx.getBits(&request.placement, "unk0_8") & 1);
         var high = actorId;
-        psx.put(&request.destination, @as(?*anyopaque, psx.get(actor.unk44)));
+        psx.put(&request.destination, @as(?*anyopaque, psx.get(actor.model)));
         request.actorId = psx.conv(u8, actorId);
         if (actorId < 0) {
             high = actorId +% 0xFF;

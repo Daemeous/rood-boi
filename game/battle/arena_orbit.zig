@@ -32,5 +32,5 @@ comptime {
 }
 
 pub fn state() *?*ArenaOrbitState {
-    return psx.Global(?*ArenaOrbitState, "D_800F5920").ptr();
+    return psx.Global(?*ArenaOrbitState, "vs_battle_aiArenaOrbit").ptr();
 }

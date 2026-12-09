@@ -1,3 +1,4 @@
+#include "pc/src/status_catalog.h"
 #include "64.h"
 #include "pc/src/game/SLUS_010.40/sfx.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
@@ -631,7 +632,7 @@ static void _setNextAbilityUnlockPointsRemaining(int row)
         return;
     }
 
-    points = vs_main_battleAbilitiesPointsRequirements[i] - points;
+    points = pc_battle_ability_threshold(i) - points;
     if (points < 0) {
         points = 0;
     }

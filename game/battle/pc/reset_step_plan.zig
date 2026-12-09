@@ -9,13 +9,13 @@ const c = @import("c_battle_movement");
 pub fn resetStepPlan(state: *ai.vs_battle_aiState, flags: c_uint) callconv(.c) c_uint {
     const tile = state.tile.raw;
     const last = &state.field194;
-    var repeats: c_int = if ((last.* & 0xff00ff) == (tile & 0xff00ff)) @as(c_int, state.unk198) +% 1 else 0;
+    var repeats: c_int = if ((last.* & 0xff00ff) == (tile & 0xff00ff)) @as(c_int, state.detourRepeats) +% 1 else 0;
     if (repeats >= 5) {
         state.waitTimer = 120;
         repeats = 0;
     }
     last.* = @bitCast(tile);
-    state.unk198 = @truncate(@as(c_uint, @bitCast(repeats)));
+    state.detourRepeats = @truncate(@as(c_uint, @bitCast(repeats)));
     state.timer156 = 0;
     var steps: c_uint = 0x7e;
     if (state.f23 == 0 and c.vs_battle_aiNextActorRandomMasked(4) == 0) steps = 0x7e >> 2;

@@ -90,7 +90,7 @@ pub fn vs_menu_updateTextBoxes() callconv(.c) void {
         if (flags < 0) {
             continue;
         }
-        const duration: c_int = box.unk22;
+        const duration: c_int = box.animationDuration;
         const kind = psx.getBits(&box.flags, "unk0_0");
         var scale: c_int = v.g.vs_gametime_tickspeed().* >> 1;
         if (state < 0) {
@@ -153,10 +153,10 @@ pub fn vs_menu_updateTextBoxes() callconv(.c) void {
         const width: c_int = (@as(c_int, box.charsPerLine) * 12 + 10) *% scale;
         const height: c_int = (@as(c_int, box.lineCount) * 13 + 4) *% scale;
         box.state = psx.conv(i16, state);
-        box.unk24 = psx.conv(i16, (x +% cx) >> 16);
-        box.unk26 = psx.conv(i16, (y +% cy) >> 16);
-        box.unk28 = psx.conv(i16, width >> 16);
-        box.unk2A = psx.conv(i16, height >> 16);
+        box.frameX = psx.conv(i16, (x +% cx) >> 16);
+        box.frameY = psx.conv(i16, (y +% cy) >> 16);
+        box.frameWidth = psx.conv(i16, width >> 16);
+        box.frameHeight = psx.conv(i16, height >> 16);
         if (psx.weak(DialogueBox, "pc_dialogue_box")) |publish| {
             publish(id, state, @as(c_uint, @bitCast(flags)) & 0x0000FFCF,
                 (x +% cx) >> 16, (y +% cy) >> 16, center_x, center_y, scale);

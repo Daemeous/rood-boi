@@ -1626,7 +1626,7 @@ glabel func_800B4B14
     lw      $fp, (0x1F800348 & 0xFFFF)($t0)
 endlabel func_800B4B14
 
-glabel func_800B516C
+glabel vs_render_drawModelFlatPolygonsWithOverrides
     lui     $t0, (0x1F800390 >> 16)
     sw      $s0, (0x1F800358 & 0xFFFF)($t0)
     sw      $s1, (0x1F80035C & 0xFFFF)($t0)
@@ -2362,7 +2362,7 @@ glabel func_800B516C
     lw      $gp, (0x1F80037C & 0xFFFF)($t0)
     jr      $ra
     lw      $fp, (0x1F800380 & 0xFFFF)($t0)
-endlabel func_800B516C
+endlabel vs_render_drawModelFlatPolygonsWithOverrides
 
 glabel vs_render_drawModelGouraudPolygonsWithOverrides
     lui     $t0, (0x1F800390 >> 16)

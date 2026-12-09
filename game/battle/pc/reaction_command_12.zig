@@ -3,7 +3,7 @@ const ai = @import("views_71618");
 const c = @import("c_battle_movement");
 const psx = @import("common").psx;
 
-/// orig: func_800E4B18 (pc/src/battle_movement.c)
+/// orig: vs_battle_aiBeginAlternateTerrainMovement (pc/src/battle_movement.c)
 /// The same with actor command 12.
 pub fn reactionCommand12(state: *ai.vs_battle_aiState) callconv(.c) void {
     state.counter = 0;

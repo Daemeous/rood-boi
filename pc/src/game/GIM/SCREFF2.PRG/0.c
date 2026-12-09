@@ -6,7 +6,7 @@
 #include "pc/src/game/spriteItem.h"
 #include <libgte.h>
 
-void func_800F9800(int arg0)
+void vs_setScreenBlurDepth(int arg0)
 {
     vs_effects_screenEffectOverlay->unk2 = arg0;
     if (vs_effects_screenEffectOverlay->unk1 == 0) {

@@ -12,10 +12,10 @@ pub fn vs_content_releaseActorModel(slot: c_int) callconv(.c) c_int {
 
     const temp = psx.at(v.g.vs_actors_actorRecords(), slot).* orelse return -1;
 
-    if (@as(c_int, temp.unk6E6) != 0x7F) {
+    if (@as(c_int, temp.modelId) != 0x7F) {
         var sp10: v.vs_battle_objectData = undefined;
         sp10.index = psx.conv(i8, slot);
-        sp10.modelId = psx.conv(i16, temp.unk6E6);
+        sp10.modelId = psx.conv(i16, temp.modelId);
 
         // Another slot (not this one) with the same model: its data is shared, so nothing is freed.
         const found: bool = blk: {
@@ -25,7 +25,7 @@ pub fn vs_content_releaseActorModel(slot: c_int) callconv(.c) c_int {
                 const ci: c_int = @intCast(i);
                 const other = d[i];
                 if (ci != @as(c_int, sp10.index) and other != null and
-                    @as(c_int, other.?.unk6E6) == @as(c_int, sp10.modelId))
+                    @as(c_int, other.?.modelId) == @as(c_int, sp10.modelId))
                 {
                     sp10.dataAddr = psx.conv(u32, ci);
                     break :blk true;
@@ -35,15 +35,15 @@ pub fn vs_content_releaseActorModel(slot: c_int) callconv(.c) c_int {
         };
 
         if (!found) {
-            const model = psx.get(temp.unk0.model).?;
+            const model = psx.get(temp.instance.model).?;
             const bytes: [*]align(4) u8 = @ptrCast(model);
             const bank: *c_int = @ptrCast(@alignCast(bytes + model.akaoOffset));
             c.vs_audio_stopBankSfx(0x180, bank, 0);
             c.vs_main_freeHeap(model);
-            c.vs_main_freeHeap(psx.get(temp.unk5D0));
+            c.vs_main_freeHeap(psx.get(temp.ownedSequence));
         }
 
-        if (psx.get(temp.unk5D4) != null) {
+        if (psx.get(temp.commonSequence) != null) {
             const shared: bool = blk: {
                 const d = v.g.vs_actors_actorRecords();
                 var i: usize = 0;
@@ -51,7 +51,7 @@ pub fn vs_content_releaseActorModel(slot: c_int) callconv(.c) c_int {
                     const ci: c_int = @intCast(i);
                     const other = d[i];
                     if (ci != slot and other != null and
-                        psx.get(other.?.unk5D4) == psx.get(temp.unk5D4))
+                        psx.get(other.?.commonSequence) == psx.get(temp.commonSequence))
                     {
                         break :blk true;
                     }
@@ -59,7 +59,7 @@ pub fn vs_content_releaseActorModel(slot: c_int) callconv(.c) c_int {
                 break :blk false;
             };
             if (!shared) {
-                c.vs_main_freeHeap(psx.get(temp.unk5D4));
+                c.vs_main_freeHeap(psx.get(temp.commonSequence));
             }
         }
 
@@ -70,15 +70,15 @@ pub fn vs_content_releaseActorModel(slot: c_int) callconv(.c) c_int {
             _ = c.vs_content_releaseWeaponModel((slot *% 2) | 1);
         }
 
-        if (psx.getBits(temp, "unk5B0_5") != 0) {
+        if (psx.getBits(temp, "holdsTextureSlots") != 0) {
             var i: c_int = 0;
-            while (i < @as(c_int, psx.getBits(&temp.unk0, "unk8_4")) +% 1) : (i +%= 1) {
-                const at: c_int = @as(c_int, temp.unk5BB) +% i;
+            while (i < @as(c_int, psx.getBits(&temp.instance, "textureSlotCountMinusOne")) +% 1) : (i +%= 1) {
+                const at: c_int = @as(c_int, temp.textureSlot) +% i;
                 if (c.pc_table_index_ok("vs_render_legacyActorTextureSlots", at, 24, "actor texture slot", @intCast(at), @intCast(i)) == 0) break;
                 psx.at(v.g.vs_render_legacyActorTextureSlots(), at).refCount -%= 1;
             }
 
-            if (temp.unk5BB == 20) {
+            if (temp.textureSlot == 20) {
                 _ = c.vs_render_retireTexturePages(31, 1, 4);
             }
         }

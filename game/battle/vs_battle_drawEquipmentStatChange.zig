@@ -28,22 +28,22 @@ fn piece(x: c_int, y: c_int, w: c_int, h: c_int, ux: c_int, uy: c_int, clut: c_i
 pub fn vs_battle_drawEquipmentStatChange(x_in: c_int, y_in: c_int, p: ?*v.D_800F1BAC_t) callconv(.c) void {
     var x = x_in;
     const pp = p.?;
-    const y = y_in -% @as(c_int, pp.unk12);
-    const negative: c_int = @as(c_int, pp.unkC) & 0x8000;
+    const y = y_in -% @as(c_int, pp.scaleY);
+    const negative: c_int = @as(c_int, pp.value) & 0x8000;
     const positive: c_int = @intFromBool(negative == 0);
     const colors = [2][4]u8{ .{ 128, 64, 0, 0 }, .{ 0, 64, 128, 0 } };
     const rgb = colors[@intCast(positive)];
 
     // First icon (setClut(848, 223)).
     {
-        const r = v.g.D_80069144()[pp.unkE];
+        const r = v.g.vs_battle_statChangeFirstWordRects()[pp.colorFlags];
         piece(x, y, r.w, r.h, r.x, r.y, 14325, rgb);
         x +%= @as(c_int, r.w) +% 2;
     }
 
     // Second icon.
     {
-        const r = v.g.D_8006917C()[pp.unkA];
+        const r = v.g.vs_battle_statChangeSecondWordRects()[pp.limb];
         piece(x, y, r.w, r.h, r.x, r.y, 14325, rgb);
         x +%= @as(c_int, r.w) +% 2;
     }

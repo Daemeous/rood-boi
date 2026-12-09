@@ -68,15 +68,25 @@ EXPECT = [
     ("map_screen", "classic map room", "all", "ABOVE"),  # (the centring to the next room: a stepped path between two rooms)
     ("dialogue", "bubble zoom in", "bubble", "SMOOTH", "moves_per_second"),  # slice 3 (text boxes): the bubble's outline moves on every image while it zooms (was GAME, 32)
     ("dialogue", "bubble text", "ink", "GAME"),  # the typewriter stays the game's: the text comes at the game's frames
-    # A landed attack (zone 9 room 18's Zombie in front of Ashley): the number's bounce and the badge step (slice 1); the picture
-    # (camera, bodies) is smooth; the sparks are not stepped at the game's rate (native particles at the display's, some fixed layers
-    # mixed in: slice 5 measures them one by one)
+    # A landed attack on the Zombie in zone 9 room 18. The spark mask
+    # follows native sprites as their centres and colour curves change.
     ("hit", "hit strike", "digit", "SMOOTH", "moves_per_second"),  # slice 1: was GAME
     ("hit", "hit strike", "battle_mode", "GAME"),
     ("hit", "hit strike", "centre", "DISPLAY"),
-    ("hit", "hit strike", "red_sparks", "ABOVE"),
+    ("hit", "hit strike", "red_sparks", "DISPLAY"),
+    ("fixed_particles", "howl", "fixed_ring", "DISPLAY"),
+    ("fixed_particles+off", "howl", "fixed_ring", "GAME"),
+    ("vertex_morph", "eyes open", "eye_light", "DISPLAY"),
+    ("vertex_morph+off", "eyes open", "eye_light", "GAME"),
+    ("actor_texture", "atlas", "orb", "DISPLAY"),
+    ("room_texture", "water", "on", "DISPLAY"),
+    ("room_texture", "water", "off", "GAME"),
+    ("field_palette_restore", "room palette restore", "on", "SMOOTH"),
+    ("field_palette_restore", "room palette restore", "off", "GAME"),
+    ("projected_ribbons", "thunderburst", "ribbon", "DISPLAY"),
 ]
-SCENES = ["menu_classic", "battle_mode", "popups", "title", "map_screen", "dialogue", "hit"]
+SCENES = ["menu_classic", "battle_mode", "popups", "title", "map_screen", "dialogue", "hit", "fixed_particles",
+          "vertex_morph", "actor_texture", "room_texture", "projected_ribbons", "field_palette_restore"]
 failures = []
 
 
@@ -121,6 +131,10 @@ def main():
     runs = [(name, "native_sphere 0" if name == "battle_mode" else "") for name in wanted]
     if "battle_mode" in wanted:
         runs.append(("battle_mode+sphere", "native_sphere 1"))
+    if "fixed_particles" in wanted:
+        runs.append(("fixed_particles+off", "interp_ui_effects 0"))
+    if "vertex_morph" in wanted:
+        runs.append(("vertex_morph+off", "interp_ui_effects 0"))
     for name, settings in runs:
         scene = name.split("+")[0]
         if scene not in P.SCENES:
@@ -131,6 +145,10 @@ def main():
         if name == "hit":
             hp = results.get("hit strike", {}).get("enemy_hp") or [None, None]
             check(hp[0] is not None and hp[1] is not None and hp[1] < hp[0], f"hit: the attack landed (the Zombie's HP {hp[0]} -> {hp[1]})")
+        if name == "field_palette_restore":
+            check(results["room palette restore"]["state_equal"], "room palette restore: game state and VRAM equal")
+            tick = P.SCENES[scene](out, args.card, HZ, False)["room palette restore"]
+            check(tick["state_equal"] and tick["tick_images_equal"], "room palette restore: game-rate pictures and state equal")
         if args.table:
             for label, res in results.items():
                 row = {r: v.get("per_second", v.get("moves_per_second")) for r, v in res.items() if isinstance(v, dict)}

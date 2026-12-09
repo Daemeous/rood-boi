@@ -31,10 +31,11 @@ fn placeMinimap(first: c_int) void {
     psx.weak(ViewLayer, "pc_frame_view_layer").?(first, c.PC_LAYER_MINIMAP);
 }
 
-/// `(u_long*)ot + 5`: the ordering table entry five words in.
-fn otPlus5() ?*anyopaque {
-    const slots: [*c]align(1) u32 = @ptrCast(psx.get(scratch().unk4));
-    return @ptrCast(slots + 5);
+const minimapSlot = 5;
+
+fn minimapOrderingEntry() *u32 {
+    const entries: [*]u32 = @ptrCast(@alignCast(psx.get(scratch().unk4).?));
+    return &entries[minimapSlot];
 }
 
 const Site = *const fn (c_int, ?*anyopaque, c_int, c_int, ?*anyopaque, ?*anyopaque) callconv(.c) void;
@@ -120,7 +121,7 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
     // first area is the other buffer's whole one, the second the map's window.
     const first = itemCount();
     const other = &v.g.vs_main_frames()[@intCast((v.g.vs_main_frameBuf().* +% 1) & 1)].draw;
-    sprite_item.area(otPlus5(), other.x, other.y, other.w, other.h, null);
+    sprite_item.area(minimapOrderingEntry(), other.x, other.y, other.w, other.h, null);
 
     if (other.x < 320) {
         clip.x = 216;
@@ -139,7 +140,7 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
     var record = MinimapRecord{ .yaw = yaw, .slide = slide };
     if (psx.weak(Site, "pc_classic_site")) |site| site(site_minimap, &record, 0, 0, siteFirst, cursor());
 
-    sprite_item.area(otPlus5(), clip.x, clip.y, clip.w, clip.h, null);
+    sprite_item.area(minimapOrderingEntry(), clip.x, clip.y, clip.w, clip.h, null);
 
     if ((v.g.vs_main_settings().simpleMap & 2) == 0) {
         placeMinimap(first);
@@ -165,10 +166,10 @@ pub fn vs_field_drawRoomScene() callconv(.c) void {
     var seg: usize = 3;
     while (seg > 0) {
         seg -= 1;
-        _ = sprite_item.lineG2(otPlus5(), true, frame_rgb[seg], corners[seg], frame_rgb[seg + 1], corners[seg + 1]);
+        _ = sprite_item.lineG2(minimapOrderingEntry(), true, frame_rgb[seg], corners[seg], frame_rgb[seg + 1], corners[seg + 1]);
     }
-    _ = sprite_item.lineG2(otPlus5(), true, edge_rgb[0], xyOf(215, 220), edge_rgb[1], xyOf(215, 155));
-    c.pc_insert_tpage(5, 96);
+    _ = sprite_item.lineG2(minimapOrderingEntry(), true, edge_rgb[0], xyOf(215, 220), edge_rgb[1], xyOf(215, 155));
+    c.pc_insert_tpage(minimapSlot, 96);
     placeMinimap(first);
 }
 

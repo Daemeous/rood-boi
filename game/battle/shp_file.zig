@@ -11,7 +11,7 @@
 //!   then   the sequence block: 4 bytes, i32 length L, L bytes (what _loadSeq reads from its start)
 //!   then   the texture block: i32 size S, then S bytes:
 //!            S == 4:  i32 id of a loaded actor that shares this one's texture (nothing else follows in the block)
-//!            else:    u8 flags (low bit: wide palette; high nibble: unk8_3), u8 width/2, u8 height/2, u8 palette colours C,
+//!            else:    u8 flags (low bit: wide palette; high nibble: uvLayout), u8 width/2, u8 height/2, u8 palette colours C,
 //!                     C words of palettes, then width * height bytes of texture (width and height as the bytes times 2)
 const c = @import("c_30DB0");
 

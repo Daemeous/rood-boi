@@ -16,7 +16,7 @@ pub fn vs_effects_placeParticleSpawn(object: ?*v.vs_effects_ParticleEmitterScrat
         a.aimPoint.vz = a.vector.vz;
     }
     const o = out.?;
-    o.unkC = a.position.vx +% a.aimPoint.vx *% 4096;
-    o.unk10 = a.position.vy +% a.aimPoint.vy *% 4096;
-    o.unk14 = a.position.vz +% a.aimPoint.vz *% 4096;
+    o.positionX = a.position.vx +% a.aimPoint.vx *% 4096;
+    o.positionY = a.position.vy +% a.aimPoint.vy *% 4096;
+    o.positionZ = a.position.vz +% a.aimPoint.vz *% 4096;
 }

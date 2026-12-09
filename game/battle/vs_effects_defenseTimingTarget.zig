@@ -8,7 +8,7 @@ const c = @import("c_5BF94");
 /// If the script's unk24 target is of kind 4, vs_battle_armDefenseAbilityTimingWindow on its id's low byte.
 pub fn vs_effects_defenseTimingTarget(script: ?*v.vs_effects_EffectInstance) callconv(.c) void {
     const s = script.?;
-    if (s.context.unk24.unk0 == 4) {
-        c.vs_battle_armDefenseAbilityTimingWindow(@as(c_int, psx.conv(u8, s.context.unk24.unk4.unk0)));
+    if (s.context.emitTo.type == 4) {
+        c.vs_battle_armDefenseAbilityTimingWindow(@as(c_int, psx.conv(u8, s.context.emitTo.value.unk0)));
     }
 }

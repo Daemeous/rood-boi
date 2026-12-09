@@ -5,7 +5,7 @@ const c = @import("c_146C");
 /// orig: func_80069DEC (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Clears the 320-byte block of every one of the four entries whose map and zone ids match.
 pub fn func_80069DEC(mapId: c_int, zndId: c_int) callconv(.c) void {
-    const table = v.g.D_80061078();
+    const table = v.g.vs_state_recentRoomEnemyStates();
     var i: usize = 0;
     while (i < 4) : (i += 1) {
         const entry = &table[i];

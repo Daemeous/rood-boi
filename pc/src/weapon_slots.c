@@ -265,7 +265,7 @@ static void queue_entry(vs_battle_objectData** q, int direct, int type, int inde
     e->index = index;
     e->modelId = model;
     if (type == 3)
-        e->destination = vs_battle_characterState->unk48[index];
+        e->destination = vs_battle_characterState->equipmentModels[index];
     e->actorId = 0;
     if (type == 3) {
         e->unk11 = 240 + index;
@@ -285,7 +285,7 @@ static void queue_models(int category, int wep, int material, vs_main_inventoryS
     vs_battle_objectData* q = vs_battle_objectDataSlots;
     int i;
 
-    if (vs_actors_actorRecords[0]->unk5B1 != category) {
+    if (vs_actors_actorRecords[0]->sequenceModelId != category) {
         vs_content_releaseActorSequence(0, 0);
         queue_entry(&q, direct, 7, 0, category, 0);
     }
@@ -714,7 +714,7 @@ void pc_weapon_slots_json(char* out, unsigned size)
     if (s.in_battle && vs_battle_characterState && vs_battle_actorStats(vs_battle_characterState) && vs_actors_actorRecords[0]) {
         vs_battle_actor2* actor = vs_battle_actorStats(vs_battle_characterState);
         p += sprintf(p, ",\"actor_weapon\":%d,\"actor_shield\":%d,\"actor_category\":%d,\"weapon_drawn\":%d",
-            actor->weapon.index, actor->shield.index, vs_actors_actorRecords[0]->unk5B1,
+            actor->weapon.index, actor->shield.index, vs_actors_actorRecords[0]->sequenceModelId,
             vs_battle_characterState->weaponDrawn & 1);
     }
     if (pc_weapon_slots_text_json) { /* the typography the lines were last drawn with (RPC weapon_slots) */

@@ -9,5 +9,5 @@ pub fn mergeActorFlags(state: *ai.vs_battle_aiState) callconv(.c) void {
     var flags: u32 = @as(u32, state.field224) | (@as(u32, state.field225) << 8);
     flags |= flags >> 8;
     state.flags = @truncate(flags);
-    state.unk125 = if (flags & 0x30 != 0) 1 else if (flags & 8 != 0) 2 else 0;
+    state.locomotionMode = if (flags & 0x30 != 0) 1 else if (flags & 8 != 0) 2 else 0;
 }

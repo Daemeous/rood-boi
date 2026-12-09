@@ -174,7 +174,7 @@ typedef struct {
 } pc_nm_event;
 int pc_nm_anim_events(const pc_nm_anim* a, pc_nm_event* out, int max);
 /* What the handover between animations (commands 2 and 19 to 24, vs_actors_playActorAnimation) needs of the world: the model's tables, the animation the play starts with (the
- * game's number: 100 and more with the weapon drawn) and the actor's state the game maps the numbers by (the weapon drawn; the stance flags unkA_5, unkA_0 == 3 and unkA_6 of the
+ * game's number: 100 and more with the weapon drawn) and the actor's state the game maps the numbers by (the weapon drawn; the stance flags motionLocked, movementMode == 3 and isJumping of the
  * actor's body, which the decomp leaves unnamed) and command 2's condition (vs_effects_queueActionImpactEffects: the action's hits are done). With none set, an animation that hands over ends the play. */
 typedef struct {
     const pc_nm_table *common, *battle;

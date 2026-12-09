@@ -22,7 +22,7 @@ pub fn vs_menu_frameworkResumeAfterActionSelection() callconv(.c) void {
         menu.currentMenu = menu.returnState;
         v.g.vs_battle_submenuStates()[menu.returnState & 0xF] = menu.executeAbilityType;
     }
-    if (v.g.D_800F4FDB().* == 0) {
+    if (v.g.vs_menu_frameworkStateOpened_without_main_menu().* == 0) {
         _ = c.vs_render_reserveTexturePages(0x1A, 3, 6);
     }
 }

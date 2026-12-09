@@ -10,7 +10,7 @@ pub fn vs_actors_turnActorToOverTime(slot: c_int, angle: c_ushort, arg2: c_int) 
     // vs_actors_actorRecords[slot]: the C does not check the slot against 17, so neither do we.
     const actor = psx.at(v.g.vs_actors_actorRecords(), slot).* orelse return;
 
-    const temp_a1: i16 = psx.conv(i16, @as(c_int, angle) -% @as(c_int, actor.unk0.facing));
+    const temp_a1: i16 = psx.conv(i16, @as(c_int, angle) -% @as(c_int, actor.instance.facing));
     var var_v1: i16 = temp_a1;
 
     if (@as(c_int, temp_a1) > 4096 / 2) {

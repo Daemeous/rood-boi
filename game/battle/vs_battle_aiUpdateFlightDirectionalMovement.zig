@@ -54,7 +54,7 @@ pub fn vs_battle_aiUpdateFlightDirectionalMovement(arg0: ?*v.vs_battle_aiState, 
 
     // unk8_21 is a 1-bit field: the C shifts it into bit 21 and tests that.
     if ((@as(c_int, psx.getBits(psx.get(self.object.func_800E1238_t).?, "unk8_21")) << 21) == 0) {
-        c.func_800E4B18(@ptrCast(self));
+        c.vs_battle_aiBeginAlternateTerrainMovement(@ptrCast(self));
     } else {
         self.counter = 0;
         c.vs_battle_aiIssueActorCommand(@ptrCast(self), sp14);

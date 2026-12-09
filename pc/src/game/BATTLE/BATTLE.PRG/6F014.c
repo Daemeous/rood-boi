@@ -62,7 +62,7 @@ void vs_battle_aiRecoverMovement(vs_battle_aiState*);
 void vs_battle_aiResolveDirectionalMovement(vs_battle_aiState*, int, int);
 int vs_field_groundHeightAtTile(int, int);
 int vs_battle_aiPickArmedReaction(vs_battle_aiState*, int*, int*);
-void func_800E4B18(vs_battle_aiState*);
+void vs_battle_aiBeginAlternateTerrainMovement(vs_battle_aiState*);
 void vs_battle_aiRememberAiActionTarget(vs_battle_aiState*);
 void vs_battle_aiForgetAiActionTarget(vs_battle_aiState* arg0);
 void vs_battle_aiFloodFillAiTerrainHeights(int, int, int);
@@ -78,29 +78,26 @@ extern int vs_effects_curveSamples[];
 extern char vs_effects_secondaryRequest[232];
 extern int vs_effects_textureLoadIndex;
 extern vs_effects_TextureLoadList vs_effects_textureLoads;
-extern u_int D_800F5680;
+extern u_int vs_effects_textureLoadState;
 extern vs_main_CdQueueSlot* vs_effects_resourceReadSlot;
 extern u_int _plgLoadState;
 extern _loadFileContext _plgLoadContext;
 extern u_long* vs_effects_textureLoadBuffer;
 extern int _plgEntryPointCount;
 extern effectExec vs_effects_rendererTableAlias[];
-#ifndef ROOD_PC
-extern func_800CF0E8_t* vs_effects_actionRequestPointer;
-#endif
 /* Defined here with vs_effects_actionPackage: the two contexts mix words with pointers, so they cannot be LP64 imports. */
 D_800F569C_t vs_effects_secondaryPackage;
 D_800F569C_t vs_effects_actionPackage;
-extern int D_800F5874;
+extern int vs_effects_loadedTextureSlots;
 extern vs_battle_aiState* vs_battle_aiActorAiStates[];
-extern u_short (*D_800F58B8)[32];
+extern u_short (*vs_battle_aiTileFlagMap)[32];
 extern D_800F58BC_t* vs_battle_aiRoomAiState;
-extern u_short (*D_800F58D0)[32];
+extern u_short (*vs_battle_roomNavigationFloorHeights)[32];
 extern func_800DEEA4_t* vs_battle_aiPlanningWorkspace;
 extern D_800F5910_t* vs_battle_roomNavigationRouteGates;
 extern int vs_battle_aiOrbitAngularVelocity;
 extern int vs_battle_aiOrbitHeightOffset;
-extern D_800F5920_t* D_800F5920;
+extern D_800F5920_t* vs_battle_aiArenaOrbit;
 
 void vs_effects_initializeEffectResources(void);
 

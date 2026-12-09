@@ -32,7 +32,7 @@ pub fn vs_battle_drawSphereTargetLabel(arg0: ?*target_row.Row) callconv(.c) void
 
     if (selected != 0) gradient = 8;
     color0 = 8 -% gradient;
-    const colorIndex: c_uint = psx.conv(c_uint, @as(c_int, row.unk7) *% 8);
+    const colorIndex: c_uint = psx.conv(c_uint, @as(c_int, row.fade) *% 8);
     color0 = c.vs_battle_uiGradientStop(psx.conv(c_uint, color0), colorIndex, 0x80);
     color1 = c.vs_battle_uiGradientStop(psx.conv(c_uint, gradient), colorIndex, 0x80);
 
@@ -61,7 +61,7 @@ pub fn vs_battle_drawSphereTargetLabel(arg0: ?*target_row.Row) callconv(.c) void
     pcRow.y = y;
     pcRow.selected = @as(c_int, selected);
     pcRow.fade = @as(c_int, row.gradient);
-    pcRow.bank = @as(c_int, row.unk7);
+    pcRow.bank = @as(c_int, row.fade);
     pcRow.slot = @truncate(@as(isize, @bitCast(@intFromPtr(np) -% @intFromPtr(psx.get(v.g.vs_scratch().unk4).?))));
     pcRowFirst = v.g.vs_scratch().unk0;
 
@@ -94,7 +94,7 @@ pub fn vs_battle_drawSphereTargetLabel(arg0: ?*target_row.Row) callconv(.c) void
 
         // PC_GTE_UNNARROWED: the projection is anchored while it runs.
         v.g.pc_gte_anchored().* +%= 1;
-        const projected = common.gte.project(&frame, &row.unk8);
+        const projected = common.gte.project(&frame, &row.worldPosition);
         v.g.pc_gte_anchored().* -%= 1;
 
         sxy = projected.sxy;

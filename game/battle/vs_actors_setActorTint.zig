@@ -10,10 +10,10 @@ pub fn vs_actors_setActorTint(arg0: c_int, arg1: ?*v.D_800F4538_unk58_2) callcon
     const temp_a2 = psx.at(v.g.vs_actors_actorRecords(), arg0).* orelse return -1;
 
     if (arg1) |src| {
-        psx.setBits(temp_a2, "unk5AC_8", 1);
-        temp_a2.unk0.tint = src.*;
+        psx.setBits(temp_a2, "customTint", 1);
+        temp_a2.instance.tint = src.*;
     } else {
-        psx.setBits(temp_a2, "unk5AC_8", 0);
+        psx.setBits(temp_a2, "customTint", 0);
     }
 
     return 0;

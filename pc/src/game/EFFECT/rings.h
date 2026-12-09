@@ -32,7 +32,7 @@ int VS_RING_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     CVECTOR colors[3];
     u_char u[9];
     u_char v[3];
-    func_800FB4C0_t child = { 0 }; /* (unk60_8, the draw order the children take: 0, their own) */
+    func_800FB4C0_t child = { 0 }; /* (variant, the draw order the children take: 0, their own) */
     vs_effects_EffectInstance* battle;
     int alive;
     MATRIX* actorMatrix;
@@ -83,7 +83,7 @@ int VS_RING_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     case 2: {
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         scratch->flags = effect->flags;
-        actorMatrix = &battle->transforms[effect->transformIndex].unk38;
+        actorMatrix = &battle->transforms[effect->transformIndex].world;
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         fraction = vs_core_mathInterpolateShortPairQ7(
             effect->innerExtentRange, vs_battle_sampleCurve(effect->innerExtentCurve, state->age));
@@ -202,7 +202,7 @@ int VS_RING_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         } while ((column = (int)color) < (int)(colorStart + 12));
 #endif
         if (scratch->flags & 0x20000) {
-            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].unk58, vs_gte_screen_current());
+            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].view, vs_gte_screen_current());
         } else {
             view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
         }
@@ -249,16 +249,16 @@ int VS_RING_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             vs_effect_patch(&patch, &vertices[0][0], &view, state);
         }
         if (effect->tickEvent) {
-            child.unk60 = 0;
+            child.transparency = 0;
             if (effect->flags & 0x20000) {
                 view = vs_gte_view_of(actorMatrix, VS_GTE_NO_SCREEN);
                 setVector(&scratch->vector, scratch->position.vx, scratch->position.vy,
                     scratch->position.vz);
                 vs_gte_transform_to(&scratch->aimPoint, &view, &scratch->vector);
-                setVector(&child.unkC, scratch->aimPoint.vx * ONE, scratch->aimPoint.vy * ONE,
+                setVector(&child.position, scratch->aimPoint.vx * ONE, scratch->aimPoint.vy * ONE,
                     scratch->aimPoint.vz * ONE);
             } else {
-                setVector(&child.unkC, scratch->position.vx * ONE, scratch->position.vy * ONE,
+                setVector(&child.position, scratch->position.vx * ONE, scratch->position.vy * ONE,
                     scratch->position.vz * ONE);
             }
             vs_effects_emitParticleEvent(battle, effect->tickEvent - 1, 0, 0, &child);

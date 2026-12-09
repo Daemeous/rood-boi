@@ -93,7 +93,7 @@ pub fn startCast() callconv(.c) void {
     }
 
     request.effectId = psx.at(v.g.actions(), action.actionIndex).effectId;
-    request.unk3 = 0; // otherCount
+    request.otherCount = 0; // otherCount
     const source = target(&request, -1);
     source.kind = 4;
     source.value.actor.actor = action.primaryTarget.target.targetActor;
@@ -137,12 +137,12 @@ pub fn startCast() callconv(.c) void {
             count += 1; // at most unk4A (u16)
         }
     }
-    request.unk2 = @bitCast(psx.conv(i8, count)); // count (signed char)
+    request.count = @bitCast(psx.conv(i8, count)); // count (signed char)
 
     var other: c_int = 0;
     while (other < 16) : (other += 1) {
         const slot = v.g.vs_battle_actors()[@intCast(other)]; // other < 16
-        if (slot != null and (slot.?.unk40 == 1 or slot.?.unk40 == 2)) {
+        if (slot != null and (slot.?.allocationKind == 1 or slot.?.allocationKind == 2)) {
             var duplicate = false;
             var j: c_int = 0;
             while (j < action.targetCount) : (j += 1) {
@@ -156,15 +156,15 @@ pub fn startCast() callconv(.c) void {
                 duplicate = true;
             }
             if (!duplicate) {
-                request.unkD0[request.unk3] = psx.conv(u8, other); // others[otherCount]: at most 16 bystanders
-                request.unk3 += 1;
+                request.others[request.otherCount] = psx.conv(u8, other); // others[otherCount]: at most 16 bystanders
+                request.otherCount += 1;
             }
         }
     }
 
-    request.unkE0.vx = action.focusPosition.vx;
-    request.unkE0.vy = action.focusPosition.vy;
-    request.unkE0.vz = action.focusPosition.vz;
+    request.position.vx = action.focusPosition.vx;
+    request.position.vy = action.focusPosition.vy;
+    request.position.vz = action.focusPosition.vz;
     if (request.effectId == 0x27 and action.targets[0].unk40 == 4) {
         request.effectId = 0x24;
     }

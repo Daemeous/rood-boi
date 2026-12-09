@@ -53,8 +53,8 @@ struct loaded_bank {
 extern FSoundInstrumentInfo g_InstrumentInfo[INSTRUMENT_COUNT];
 extern FSoundChannelConfig* g_pActiveMusicConfig;
 extern FSoundGlobalFlags g_Sound_GlobalFlags;
-extern int D_80039AFC;
-extern int D_800377E0[3];
+extern int vs_audio_driverMixBehavior;
+extern int vs_audio_samplesSoundEffectBankIds[3];
 
 /* The stream cursor and its relocated header are driver state. */
 struct bank_stream {
@@ -63,12 +63,12 @@ struct bank_stream {
     enum pc_sound_bank_kind kind;
     int slot;
 } vs_audio_samplesBankStream;
-extern struct bank_header D_80037850;
+extern struct bank_header vs_audio_samplesBankChunkHeader;
 
 /* Typed views of the sequencer's saved bank bindings and stream header. */
-static struct pc_sound_music_bank_ids* const music_ids = &D_80036770;
-static int* const effect_ids = D_800377E0;
-static struct bank_header* const stream_header = &D_80037850;
+static struct pc_sound_music_bank_ids* const music_ids = &vs_audio_musicBankIds;
+static int* const effect_ids = vs_audio_samplesSoundEffectBankIds;
+static struct bank_header* const stream_header = &vs_audio_samplesBankChunkHeader;
 static int bank_result;
 
 static struct loaded_bank loaded_banks[INSTRUMENT_COUNT] __attribute__((section(".bss.rood_host")));
@@ -120,7 +120,7 @@ static int music_bank_slot(const struct bank_header* header)
     if (large_music_bank(header))
         return 0;
     int flags = g_pActiveMusicConfig->ActiveChannelMask ? g_pActiveMusicConfig->StatusFlags : 0;
-    return (flags & 0x20) || (!(flags & 0x40) && (D_80039AFC & MUSIC_BANK_SELECT));
+    return (flags & 0x20) || (!(flags & 0x40) && (vs_audio_driverMixBehavior & MUSIC_BANK_SELECT));
 }
 
 static int vs_audio_samplesChooseSoundEffectBankDestination(int* bytes, int* first, int* addr, int slot)

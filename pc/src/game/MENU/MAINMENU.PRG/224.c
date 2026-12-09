@@ -12,7 +12,7 @@ void vs_menu_frameworkLoadActorPreview(int arg0)
     vs_menu_frameworkCloneActorPreview(arg0);
     vs_menu_frameworkResetActorPreviewPose();
 
-    vs_actors_actorRecords[1]->unk0.weaponDrawn = 1;
+    vs_actors_actorRecords[1]->instance.weaponDrawn = 1;
 
     vs_actors_playActorAnimation(1, 1, 0, 0);
 }
@@ -31,11 +31,11 @@ void vs_menu_frameworkCloneActorPreview(int arg0)
     temp_s3 = vs_main_allocHeap(VS_OBJECT_REGION);
     sp10.dataType = 2;
     sp10.index = 1;
-    sp10.modelId = temp_s2->unk6E6;
+    sp10.modelId = temp_s2->modelId;
     sp10.dataAddr = arg0;
     sp10.destination = temp_s3;
     sp10.actorId = 0xFF;
-    sp10.variant = temp_s2->unk0.variant;
+    sp10.variant = temp_s2->instance.variant;
     sp10.material = 0;
 
     vs_battle_populateDataSlot(&sp10);
@@ -45,12 +45,12 @@ void vs_menu_frameworkCloneActorPreview(int arg0)
         temp_v0 = vs_main_allocHeap(VS_OBJECT_REGION);
         sp10.dataType = 2;
         sp10.index = 16;
-        sp10.modelId = temp_s0->unk6E6;
+        sp10.modelId = temp_s0->modelId;
         sp10.dataAddr = temp_s2->companionSlot;
         sp10.destination = temp_v0;
         sp10.actorId = 1;
         sp10.unk11 = 0xFC;
-        sp10.variant = temp_s2->unk0.variant;
+        sp10.variant = temp_s2->instance.variant;
         sp10.material = 0;
 
         vs_battle_populateDataSlot(&sp10);
@@ -58,7 +58,7 @@ void vs_menu_frameworkCloneActorPreview(int arg0)
 
     for (i = 0; i < 2; ++i) {
         vs_battle_wepModels_t* temp_s0 =
-            vs_battle_wepModels[(temp_s2->unk0.slot * 2) + i];
+            vs_battle_wepModels[(temp_s2->instance.slot * 2) + i];
         if (temp_s0 != 0) {
             temp_v0 = vs_main_allocHeap(sizeof *temp_s0);
             sp10.dataType = 4;
@@ -67,7 +67,7 @@ void vs_menu_frameworkCloneActorPreview(int arg0)
             sp10.dataAddr = arg0 * 2 + i;
             sp10.destination = temp_v0;
             sp10.actorId = 1;
-            sp10.unk11 = temp_s0->unkC;
+            sp10.unk11 = temp_s0->attachmentSlot;
             sp10.material = temp_s0->material;
             vs_battle_populateDataSlot(&sp10);
         }
@@ -76,19 +76,19 @@ void vs_menu_frameworkCloneActorPreview(int arg0)
     while (vs_battle_processObjectDataQueue() != 0)
         ;
 
-    temp_s3->unk5D4 = temp_s2->unk5D4;
+    temp_s3->commonSequence = temp_s2->commonSequence;
 
-    if (temp_s2->unk0.slot == 0) {
-        temp_s3->unk5D8 = vs_main_allocHeap(0x7800);
+    if (temp_s2->instance.slot == 0) {
+        temp_s3->battleSequence = vs_main_allocHeap(0x7800);
 
-        vs_content_copyWeaponSequence(temp_s3->unk5D8, temp_s2->unk5D8);
+        vs_content_copyWeaponSequence(temp_s3->battleSequence, temp_s2->battleSequence);
     } else {
-        temp_s3->unk5D8 = temp_s2->unk5D8;
+        temp_s3->battleSequence = temp_s2->battleSequence;
     }
 
-    temp_s3->unk5B1 = temp_s2->unk5B1;
-    temp_s3->unk5B4 = temp_s2->unk5B4;
-    temp_s3->unk5B5 = temp_s2->unk5B5;
+    temp_s3->sequenceModelId = temp_s2->sequenceModelId;
+    temp_s3->commonEntryCount = temp_s2->commonEntryCount;
+    temp_s3->commonAnimationCount = temp_s2->commonAnimationCount;
 }
 
 typedef struct {
@@ -121,7 +121,7 @@ void vs_menu_frameworkResetActorPreviewPose(void)
     vs_actors_recordAppearance(temp_s0)->instance.position.vz = 0;
     temp_s0->unk5B0_4 = 0;
     vs_actors_recordAppearance(temp_s0)->instance.skip = 0;
-    vs_actors_recordAppearance(temp_s0)->instance.unk9_7 = 0;
+    vs_actors_recordAppearance(temp_s0)->instance.soundEnabled = 0;
     sp10.red = -1;
     sp10.green = -1;
     sp10.blue = -1;
@@ -132,7 +132,7 @@ void vs_menu_frameworkResetActorPreviewPose(void)
     sp18.unk0_24 = 16;
 
     if (vs_actors_actorRecords[16] == NULL) {
-        func_8009F940(1, 1, (D_800F4538_unk58_2*)&sp18, &sp10);
+        vs_battle_setActorEdgeHighlight(1, 1, (D_800F4538_unk58_2*)&sp18, &sp10);
     } else {
         vs_actors_recordAppearance(vs_actors_actorRecords[16])->instance.skip = 0;
     }
@@ -144,7 +144,7 @@ void vs_menu_frameworkResetActorPreviewPose(void)
     vs_actors_setActorFadeParameters(1, &sp10);
     vs_actors_setActorTint(1, 0);
 
-    temp_s0->unk648_16 = 0;
+    temp_s0->floorLit = 0;
 }
 
 void vs_menu_frameworkReleaseActorPreview(void)
@@ -232,7 +232,7 @@ int vs_menu_frameworkDrawActorPreview(MATRIX* arg0)
             appearance->companionOffset.offsetZ, -=);
     }
 
-    if (appearance->instance.unk9_4) {
+    if (appearance->instance.isCulled) {
         return -2;
     }
 
@@ -240,8 +240,8 @@ int vs_menu_frameworkDrawActorPreview(MATRIX* arg0)
         int v = i + 2;
         vs_battle_wepModels_t* temp_a0 = vs_battle_wepModels[v];
 
-        if ((temp_a0 != 0) && temp_a0->unk8_4) {
-            MATRIX* bone = &temp_s1->bones[temp_a0->unkD];
+        if ((temp_a0 != 0) && temp_a0->shown) {
+            MATRIX* bone = &temp_s1->bones[temp_a0->attachmentBone];
 
             bone->t[0] -= appearance->companionOffset.offsetX;
             bone->t[1] -= appearance->companionOffset.offsetY;
@@ -318,7 +318,7 @@ void vs_menu_frameworkResetAshleyEquipmentPose(void)
         if (var_a0 != 0) {
             if (vs_actors_recordAppearance(temp_s1)->instance.weaponDrawn) {
                 var_a0->scale = 0x40;
-                var_a0->unk8_4 = 1;
+                var_a0->shown = 1;
             } else {
                 var_a0->scale = 0;
             }
@@ -335,7 +335,7 @@ void vs_menu_frameworkResetAshleyEquipmentPose(void)
 
     vs_actors_RecordAppearance* appearance = vs_actors_recordAppearance(temp_s1);
     temp_s1->animationId = i_2;
-    temp_s1->unk5AC_20 = 0;
+    temp_s1->actionLocked = 0;
     /* the animation table's identity (actor_animation.zig compares it); only its low 32 bits are kept */
     appearance->animationTableToken = (int)(__UINTPTR_TYPE__)vs_actors_findActorAnimationHeader(temp_s1, i_2, &sp10);
     appearance->animationRecord = vs_actors_lastResolvedSequenceIndex;

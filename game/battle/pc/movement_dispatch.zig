@@ -7,7 +7,7 @@ const c = @import("c_battle_movement");
 /// priority state (0x125) * 2 + `kind`. An index past the table is reported
 /// as the original does; its call through the missing entry is not ported.
 pub fn dispatchMovement(state: *ai.vs_battle_aiState, kind: c_int, angle: c_int) callconv(.c) void {
-    const index: c_uint = @as(c_uint, state.unk125) *% 2 +% @as(c_uint, @bitCast(kind));
+    const index: c_uint = @as(c_uint, state.locomotionMode) *% 2 +% @as(c_uint, @bitCast(kind));
     switch (index) {
         0 => c.vs_battle_aiMoveActorTowardDestinationTile(state, angle),
         1 => c.vs_battle_aiBeginAiGroundMovement(state, angle),

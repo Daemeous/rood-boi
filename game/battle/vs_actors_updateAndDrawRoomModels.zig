@@ -40,39 +40,39 @@ fn objectOffset() *v.SVECTOR {
     return &pad.xform(v.actorTransformScratch).offset;
 }
 
-/// unk17E4's colour (unk1, unk2) stepped towards unk17E8's over unk3 frames.
+/// Steps the current sound override toward its target over the remaining duration.
 fn fadeColour(a: *Actor) void {
     const fade = &a.actorSoundOverride;
-    if (fade.unk0 == 1 and fade.unk3 != 0) {
+    if (fade.sfxOverride.mode == 1 and fade.sfxOverride.duration != 0) {
         var step: c_int = @divTrunc(v.g.vs_gametime_tickspeed().*, 2);
-        if (@as(c_int, fade.unk3) < step) step = fade.unk3;
-        var delta: c_int = @as(c_int, a.actorSoundOverrideTarget.unk2) -% @as(c_int, fade.unk2);
+        if (@as(c_int, fade.sfxOverride.duration) < step) step = fade.sfxOverride.duration;
+        var delta: c_int = @as(c_int, a.actorSoundOverrideTarget.sfxOverride.volume) -% @as(c_int, fade.sfxOverride.volume);
         if (delta != 0) {
             delta *%= step;
-            delta = @divTrunc(delta, @as(c_int, fade.unk3));
-            fade.unk2 = psx.conv(u8, @as(c_int, fade.unk2) +% delta);
+            delta = @divTrunc(delta, @as(c_int, fade.sfxOverride.duration));
+            fade.sfxOverride.volume = psx.conv(u8, @as(c_int, fade.sfxOverride.volume) +% delta);
         }
-        delta = @as(c_int, a.actorSoundOverrideTarget.unk1) -% @as(c_int, fade.unk1);
+        delta = @as(c_int, a.actorSoundOverrideTarget.sfxOverride.pan) -% @as(c_int, fade.sfxOverride.pan);
         if (delta != 0) {
             delta *%= step;
-            delta = @divTrunc(delta, @as(c_int, fade.unk3));
-            fade.unk1 = psx.conv(u8, @as(c_int, fade.unk1) +% delta);
+            delta = @divTrunc(delta, @as(c_int, fade.sfxOverride.duration));
+            fade.sfxOverride.pan = psx.conv(u8, @as(c_int, fade.sfxOverride.pan) +% delta);
         }
-        fade.unk3 = psx.conv(u8, @as(c_int, fade.unk3) -% step);
+        fade.sfxOverride.duration = psx.conv(u8, @as(c_int, fade.sfxOverride.duration) -% step);
     }
 }
 
 /// vs_actors_stepTextureScrolling (the texture load) unless an earlier slot (0..i-1, empty
-/// ones skipped on the PC) uses the same texture (unk6E6).
+/// ones skipped on the PC) uses the same texture (modelId).
 fn loadTexture(entries: *[17]?*Actor, i: c_int, a: *Actor) void {
     var step: c_int = 0;
     if (i > 0) {
-        const texture = a.unk6E6;
+        const texture = a.modelId;
         while (true) {
             const previous = psx.at(entries, step).*;
             step += 1;
             if (previous) |p| {
-                if (p.unk6E6 == texture) return;
+                if (p.modelId == texture) return;
             }
             if (step >= i) break;
         }
@@ -80,12 +80,12 @@ fn loadTexture(entries: *[17]?*Actor, i: c_int, a: *Actor) void {
     c.vs_actors_stepTextureScrolling(@ptrCast(a));
 }
 
-/// The actor's position moved by its unk6F4 offset (`sign` 1) or back (-1).
+/// The actor's position moved by its companionState offset (`sign` 1) or back (-1).
 fn shift(a: *Actor, sign: c_int) void {
-    const o = &a.unk6F4;
-    a.unk0.position.vx = psx.conv(i16, @as(c_int, @as(u16, @bitCast(a.unk0.position.vx))) +% sign *% @as(c_int, o.unk0));
-    a.unk0.position.vy = psx.conv(i16, @as(c_int, @as(u16, @bitCast(a.unk0.position.vy))) +% sign *% @as(c_int, o.unk1));
-    a.unk0.position.vz = psx.conv(i16, @as(c_int, @as(u16, @bitCast(a.unk0.position.vz))) +% sign *% @as(c_int, o.unk2));
+    const o = &a.companionState;
+    a.instance.position.vx = psx.conv(i16, @as(c_int, @as(u16, @bitCast(a.instance.position.vx))) +% sign *% @as(c_int, o.x));
+    a.instance.position.vy = psx.conv(i16, @as(c_int, @as(u16, @bitCast(a.instance.position.vy))) +% sign *% @as(c_int, o.y));
+    a.instance.position.vz = psx.conv(i16, @as(c_int, @as(u16, @bitCast(a.instance.position.vz))) +% sign *% @as(c_int, o.z));
 }
 
 /// orig: vs_actors_updateAndDrawRoomModels (pc/src/game/BATTLE/BATTLE.PRG/44F14.c)
@@ -103,9 +103,9 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
     const entries = v.g.vs_actors_actorRecords();
     while (true) {
         if (psx.at(entries, i).*) |actor| {
-            if (actor.unk0.nBones != 0 and common.object.flags8(actor).* & 1 == 0 and actor.unk0.unk13 != 0xFC) {
+            if (actor.instance.nBones != 0 and common.object.flags8(actor).* & 1 == 0 and actor.instance.attachment.companionMarker != 0xFC) {
                 c.vs_actors_stepTextureAnimations(@ptrCast(actor));
-                if (actor.unk0.palettePulse.unk0 != 0) c.vs_actors_updatePalettePulse(@ptrCast(actor), null, 0);
+                if (actor.instance.palettePulse.pulse.kind != 0) c.vs_actors_updatePalettePulse(@ptrCast(actor), null, 0);
                 if (common.object.flags8(actor).* & 0xF00 != 0) c.vs_actors_updateActorAppearanceTransition(@ptrCast(actor));
                 const flags = common.object.flags8(actor).*;
                 common.object.flags8(actor).* = flags & 0x7FFF_FFFF;
@@ -131,8 +131,8 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
                     c.vs_actors_actorRootOffset(@ptrCast(actor));
                 }
                 if (common.object.flags8(actor).* & 0x2000 != 0) {
-                    if (psx.at(entries, actor.unk0.attachParent).*) |parent| {
-                        c.vs_actors_drawActorModel(@ptrCast(actor), @ptrCast(psx.at(&parent.bones, actor.unk0.unk13)), 0);
+                    if (psx.at(entries, actor.instance.attachParent).*) |parent| {
+                        c.vs_actors_drawActorModel(@ptrCast(actor), @ptrCast(psx.at(&parent.bones, actor.instance.attachment.attachBone)), 0);
                     } else {
                         // The C's block-scope statics (globalised by the build).
                         const reported = v.g.func_800AEF94__reported();
@@ -141,7 +141,7 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
                         if (before == 0) {
                             var line: [96]u8 = undefined;
                             _ = c.sprintf(&line, "[actor] slot %d is attached to bone %d of empty slot %d", i,
-                                @as(c_int, actor.unk0.unk13), @as(c_int, actor.unk0.attachParent));
+                                @as(c_int, actor.instance.attachment.attachBone), @as(c_int, actor.instance.attachParent));
                             c.pc_log(&line);
                         }
                         c.vs_actors_drawActorModel(@ptrCast(actor), @ptrCast(v.g.func_800AEF94__zero()), 0);
@@ -153,18 +153,18 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
                         if (attachmentId >= 2) {
                             const attached = psx.at(entries, actor.companionSlot).*.?;
                             c.vs_actors_stepTextureAnimations(@ptrCast(attached));
-                            if (attached.unk0.palettePulse.unk0 != 0) c.vs_actors_updatePalettePulse(@ptrCast(attached), null, 0);
+                            if (attached.instance.palettePulse.pulse.kind != 0) c.vs_actors_updatePalettePulse(@ptrCast(attached), null, 0);
                             if (common.object.flags8(attached).* & 0xF00 != 0) c.vs_actors_updateActorAppearanceTransition(@ptrCast(attached));
                             if (common.object.flags8(actor).* & 4 != 0) {
                                 fadeColour(attached);
                                 loadTexture(entries, i, attached);
                             }
                         }
-                        shiftTable(actor.unk6F4.unk3);
+                        shiftTable(actor.companionState.otDepth);
                         shift(actor, 1);
                         c.vs_actors_updateMotionAndLookAt(@ptrCast(actor), @as(c_int, actor.companionSlot));
                         c.vs_actors_drawActorModel(@ptrCast(actor), @ptrCast(camera), actor.companionSlot);
-                        shiftTable(-@as(c_int, actor.unk6F4.unk3));
+                        shiftTable(-@as(c_int, actor.companionState.otDepth));
                         shift(actor, -1);
                     }
                 }
@@ -181,12 +181,12 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
     const weapons = v.g.vs_battle_wepModels();
     while (true) {
         if (psx.at(weapons, i).*) |weapon| {
-            if (psx.getBits(weapon, "unk8_4") != 0 and weapon.unkD != 0) {
+            if (psx.getBits(weapon, "shown") != 0 and weapon.attachmentBone != 0) {
                 if (psx.at(entries, psx.getBits(weapon, "actorId")).*) |actor| {
                     const flags = common.object.flags8(actor).*;
                     if (flags & 1 == 0 and flags & 2 != 0 and flags & 0x1000 == 0) {
-                        if (actor.unk0.slot == 0) common.analog.poseWeapon(weapon, actor);
-                        c.vs_actors_buildWeaponBoneChain(@ptrCast(weapon), @ptrCast(psx.at(&actor.bones, weapon.unkD)));
+                        if (actor.instance.slot == 0) common.analog.poseWeapon(weapon, actor);
+                        c.vs_actors_buildWeaponBoneChain(@ptrCast(weapon), @ptrCast(psx.at(&actor.bones, weapon.attachmentBone)));
                     }
                 }
             }
@@ -213,7 +213,7 @@ pub fn vs_actors_updateAndDrawRoomModels(camera: [*c]v.MATRIX) callconv(.c) void
                 offset.vx = object.positionX;
                 offset.vy = object.positionY;
                 offset.vy = psx.conv(i16, @as(c_int, @as(u16, @bitCast(offset.vy))) +% @divTrunc(model.modelHeight, 2));
-                if (object.palettePulse.unk0 != 0) c.vs_actors_updatePalettePulse(null, @ptrCast(object), 0);
+                if (object.palettePulse.pulse.kind != 0) c.vs_actors_updatePalettePulse(null, @ptrCast(object), 0);
                 if (psx.getBits(object, "unk9_0") != 0) c.vs_actors_updateActorAppearanceTransition(@ptrCast(object));
                 c.vs_actors_placeGimmick(@ptrCast(object), @ptrCast(camera));
             }

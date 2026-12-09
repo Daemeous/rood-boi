@@ -17,22 +17,22 @@ pub fn vs_audio_playActorSurfaceContactSound(arg0: c_int, arg1: ?*v.D_800F4538_t
     }
 
     var id: c_int = undefined;
-    if (psx.getBits(a, "unk5AC_28") != 0) {
-        // The int at 0x5AC (the C's *((int*)&unk5B4 - 2)): its top nibble is unk5AC_28.
-        const k = c.vs_field_findTopGimmickAtTile(a.unk0.currentTileX, a.unk0.currentTileZ, 1);
+    if (psx.getBits(a, "supportGimmick") != 0) {
+        // The int at 0x5AC (the C's *((int*)&commonEntryCount - 2)): its top nibble is supportGimmick.
+        const k = c.vs_field_findTopGimmickAtTile(a.instance.currentTileX, a.instance.currentTileZ, 1);
         const e = psx.at(v.g.vs_field_gimmickInstances(), k).*.?;
         const actorId = psx.getBits(&e.unk6C[8], "actorId");
-        id = @as(c_int, v.g.D_800E91A4()[actorId]);
+        id = @as(c_int, v.g.vs_audio_objectSurfaceSoundIds()[actorId]);
     } else {
-        var floor: c_int = a.unk0.unk5D;
+        var floor: c_int = a.instance.currentTileLayer;
         id = 0xD;
-        if (a.unk6E4 != 0) {
-            floor = a.unk6E4;
+        if (a.contactKind != 0) {
+            floor = a.contactKind;
         }
-        const room = c.vs_field_collisionCellAt(a.unk0.currentTileX, a.unk0.currentTileZ, floor);
+        const room = c.vs_field_collisionCellAt(a.instance.currentTileX, a.instance.currentTileZ, floor);
         if (room) |r| {
             const rv: *v._mpdRoomSection3 = @ptrCast(r);
-            id = @as(c_int, v.g.D_800E9278()[psx.getBits(rv, "unk0_0")]);
+            id = @as(c_int, v.g.vs_field_tileSurfaceIds()[psx.getBits(rv, "unk0_0")]);
         }
     }
 
@@ -49,5 +49,5 @@ pub fn vs_audio_playActorSurfaceContactSound(arg0: c_int, arg1: ?*v.D_800F4538_t
         }
     }
 
-    c.vs_audio_playActorModelSound(@ptrCast(&a.unk0), id);
+    c.vs_audio_playActorModelSound(@ptrCast(&a.instance), id);
 }

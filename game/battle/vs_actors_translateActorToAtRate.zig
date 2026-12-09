@@ -13,9 +13,9 @@ pub fn vs_actors_translateActorToAtRate(arg0: c_int, arg1: ?*v.SVECTOR, arg2: c_
     const actor: *v.D_800F4538_t = psx.at(slots, arg0).* orelse return;
     const from = arg1.?;
 
-    sp10.vx = psx.conv(i16, @as(c_int, from.vx) -% @as(c_int, actor.unk0.position.vx));
-    sp10.vy = psx.conv(i16, @as(c_int, from.vy) -% @as(c_int, actor.unk0.position.vy));
-    sp10.vz = psx.conv(i16, @as(c_int, from.vz) -% @as(c_int, actor.unk0.position.vz));
+    sp10.vx = psx.conv(i16, @as(c_int, from.vx) -% @as(c_int, actor.instance.position.vx));
+    sp10.vy = psx.conv(i16, @as(c_int, from.vy) -% @as(c_int, actor.instance.position.vy));
+    sp10.vz = psx.conv(i16, @as(c_int, from.vz) -% @as(c_int, actor.instance.position.vz));
 
     if (arg2 == -1) {
         c.vs_actors_setActorTranslation(arg0, psx.cptr(c.SVECTOR, &sp10), -1);

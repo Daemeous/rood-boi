@@ -12,5 +12,5 @@ pub fn vs_battle_finishEnemyCombatPose(arg0: c_int, arg1: c_short) callconv(.c) 
     const temp_s1: ?*v.D_800F4538_t = psx.at(entities, arg0).*;
     c.vs_actors_turnActorToAtRate(arg0, @as(c_int, arg1), 8);
     c.vs_battle_setEnemyCombatPose(arg0, 3);
-    psx.setBits(&temp_s1.?.unk0, "poseState", 6);
+    psx.setBits(&temp_s1.?.instance, "poseState", 6);
 }

@@ -46,7 +46,7 @@ void vs_menu9_freeZud(void)
     vs_menu9_freeZudFile();
 }
 
-void func_801080C8(void)
+void vs_menu_scoreInitializeAshleyPreviewPose(void)
 {
     D_800F4538_t* p = vs_actors_actorRecords[1];
 
@@ -55,5 +55,5 @@ void func_801080C8(void)
 
     vs_actors_initializeActorAnimationPose(p, &p->blendPose);
     vs_actors_setActorDisplayFlags(1, 3);
-    func_8009F940(1, 0, NULL, NULL);
+    vs_battle_setActorEdgeHighlight(1, 0, NULL, NULL);
 }

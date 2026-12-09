@@ -3,11 +3,11 @@
 const psx = @import("psx.zig");
 
 /// The header (vs_actors_ModelInstance) of an object, or the pointer itself when `a` already points to one.
-inline fn header(a: anytype) @TypeOf(if (@hasField(@typeInfo(@TypeOf(a)).pointer.child, "unk0")) &a.unk0 else a) {
-    return if (comptime @hasField(@typeInfo(@TypeOf(a)).pointer.child, "unk0")) &a.unk0 else a;
+inline fn header(a: anytype) @TypeOf(if (@hasField(@typeInfo(@TypeOf(a)).pointer.child, "instance")) &a.instance else a) {
+    return if (comptime @hasField(@typeInfo(@TypeOf(a)).pointer.child, "instance")) &a.instance else a;
 }
 
-/// unk0's flag run: bytes 8..B, the movement and drawing flags.
+/// The model instance's flag run: bytes 8..B, the movement and drawing flags.
 /// The actor's pose steps due this frame (the animation's speed: 1, 2 hasted).
 pub inline fn animationSteps(a: anytype) *u8 {
     return &a.framesPerStep;
@@ -24,8 +24,8 @@ const ModelSupport = packed struct(u8) {
 /// The layer byte after the model's first four flag bytes.
 pub inline fn modelSupport(a: anytype) *ModelSupport {
     const model = header(a);
-    const layer = @TypeOf(model.*).bitfields.unkC_0;
-    const placement = @TypeOf(model.*).bitfields.unkC_4;
+    const layer = @TypeOf(model.*).bitfields.supportLayer;
+    const placement = @TypeOf(model.*).bitfields.placementLayer;
     comptime {
         if (layer.bit != 0 or layer.width != 4 or placement.byte != layer.byte or
             placement.bit != 4 or placement.width != 4)

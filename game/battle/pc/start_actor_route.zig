@@ -40,6 +40,6 @@ pub fn startActorRoute(id: c_uint, x: c_int, z: c_int) callconv(.c) c_int {
         c.vs_core_memoryClearAlignedWords(record, @sizeOf(ai.vs_battle_aiState));
     }
     routeInit(state.?.id, record);
-    record.unk160 = target;
+    record.scriptedTargetXZ = target;
     return 1;
 }

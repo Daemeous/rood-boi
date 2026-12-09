@@ -10,7 +10,7 @@ pub fn vs_effects_initializeEffectResources() callconv(.c) void {
     v.g.vs_effects_resourceReadSlot().* = null;
     v.g.vs_battle_pfileBuf().* = null;
     v.g.vs_effects_textureLoadBuffer().* = null;
-    v.g.D_800F5874().* = 0;
+    v.g.vs_effects_loadedTextureSlots().* = 0;
     v.g.D_800F5684().* = 0;
     psx.put(&v.g.vs_effects_secondaryPackage().curveBlock, @as(?*v.pFileCurveBlock, null));
     psx.put(&v.g.vs_effects_secondaryPackage().unkD0, v.g.vs_effects_secondaryRequest());

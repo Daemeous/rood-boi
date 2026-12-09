@@ -16,15 +16,15 @@ pub fn vs_battle_playSpecialActionAnimation(actorId: c_int, target: ?*v.SVECTOR,
         const a = actor.?;
         var facingDelta: c_int = 0;
         if (target) |t| {
-            const dx: c_int = @as(c_int, t.vx) -% @as(c_int, a.unk0.position.vx);
-            const dz: c_int = @as(c_int, t.vz) -% @as(c_int, a.unk0.position.vz);
+            const dx: c_int = @as(c_int, t.vx) -% @as(c_int, a.instance.position.vx);
+            const dz: c_int = @as(c_int, t.vz) -% @as(c_int, a.instance.position.vz);
             var angle: c_int = undefined;
             if (dx == 0 and dz == 0) {
-                angle = @as(c_int, a.unk0.facing);
+                angle = @as(c_int, a.instance.facing);
             } else {
                 angle = (0xC00 -% fixed_angle.atan2Angle(dz, dx)) & 0xFFF;
             }
-            angle -%= @as(c_int, a.unk0.facing);
+            angle -%= @as(c_int, a.instance.facing);
             if (angle > 0x800) {
                 angle -%= 0x1000;
             } else if (angle < -0x800) {
@@ -32,10 +32,10 @@ pub fn vs_battle_playSpecialActionAnimation(actorId: c_int, target: ?*v.SVECTOR,
             }
             facingDelta = angle;
         }
-        a.unk0.facingDelta = psx.conv(i16, facingDelta);
-        a.unk0.turnFrames = 0xA;
+        a.instance.facingDelta = psx.conv(i16, facingDelta);
+        a.instance.turnFrames = 0xA;
         if (a.collisionRadius >= 0x80) {
-            a.unk0.turnFrames = 0x14;
+            a.instance.turnFrames = 0x14;
         }
         var animation: [*c]u16 = null;
         _ = c.vs_actors_findActorAnimationHeader(@ptrCast(actor), 0xBF, &animation);
@@ -53,10 +53,10 @@ pub fn vs_battle_playSpecialActionAnimation(actorId: c_int, target: ?*v.SVECTOR,
             // Re-read the slot: the call above may have changed it.
             const fallback: ?*v.D_800F4538_t = psx.at(v.g.vs_actors_actorRecords(), actorId).*;
             if (fallback) |fb| {
-                fb.unk0.facingDelta = psx.conv(i16, c.vs_actors_actorFacingDeltaToPoint(@ptrCast(fb), @ptrCast(target)));
-                fb.unk0.turnFrames = 0xA;
+                fb.instance.facingDelta = psx.conv(i16, c.vs_actors_actorFacingDeltaToPoint(@ptrCast(fb), @ptrCast(target)));
+                fb.instance.turnFrames = 0xA;
                 if (fb.collisionRadius >= 0x81) {
-                    fb.unk0.turnFrames = 0x14;
+                    fb.instance.turnFrames = 0x14;
                 }
                 const pitch: c_int = c.vs_actors_pitchToPoint(@ptrCast(fb), @ptrCast(target));
                 var reactionAnimation: c_int = 0x48;
@@ -76,9 +76,9 @@ pub fn vs_battle_playSpecialActionAnimation(actorId: c_int, target: ?*v.SVECTOR,
             var origin: v.SVECTOR = undefined;
             var verticalAngle: c_int = 0;
             if (target) |t| {
-                var value: c_int = @as(c_int, t.vx) -% @as(c_int, act.unk0.position.vx);
+                var value: c_int = @as(c_int, t.vx) -% @as(c_int, act.instance.position.vx);
                 value = value *% value;
-                verticalAngle = @as(c_int, t.vz) -% @as(c_int, act.unk0.position.vz);
+                verticalAngle = @as(c_int, t.vz) -% @as(c_int, act.instance.position.vz);
                 if (value < 0) {
                     value = -%value;
                 }
@@ -87,7 +87,7 @@ pub fn vs_battle_playSpecialActionAnimation(actorId: c_int, target: ?*v.SVECTOR,
                     verticalAngle = -%verticalAngle;
                 }
                 value = c.vs_gte_rsqrt(value +% verticalAngle);
-                _ = c.func_800A1AF8(@as(c_int, act.unk0.slot), 0, @ptrCast(&origin), 0);
+                _ = c.vs_actors_getBoneEndpointByIndex(@as(c_int, act.instance.slot), 0, @ptrCast(&origin), 0);
                 verticalAngle = fixed_angle.atan2Angle(
                     @as(c_int, t.vy) -% @as(c_int, origin.vy),
                     value,

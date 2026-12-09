@@ -406,7 +406,8 @@ bool run(Plugin* p, const char* what, BudgetKind kind, const std::function<void(
     }
     if (status == LUA_OK)
         return true;
-    fault(p, what, message, killed, kind != BUDGET_TEST);
+    // A wall-clock cutoff bounds the call but cannot tell execution from preemption.
+    fault(p, what, message, killed, kind != BUDGET_TEST && !p->budget.wall_timeout);
     if (error)
         *error = message;
     return false;

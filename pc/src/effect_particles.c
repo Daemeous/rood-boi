@@ -47,7 +47,7 @@ typedef struct func_800D6E44_t {
 /* A host view of the game's particle node (func_800D2904_t, 5BF94.h): the two views must agree on every target. */
 _Static_assert(__builtin_offsetof(func_800D6E44_t, sprite) == __builtin_offsetof(func_800D2904_t, sprite)
                    && __builtin_offsetof(func_800D6E44_t, curves)
-                          == __builtin_offsetof(func_800D2904_t, unk74)
+                          == __builtin_offsetof(func_800D2904_t, colorCurves)
                    && sizeof(func_800D6E44_t) == sizeof(func_800D2904_t),
                "particle view != func_800D2904_t");
 
@@ -56,8 +56,9 @@ extern u_char vs_core_mathArcTangentTable[516];
 extern void pc_particles_native_begin(void) __attribute__((weak));
 extern int pc_particles_native_takes(int tiles, int bucket, int layered, int sz) __attribute__((weak));
 extern void pc_particles_native_node(int tiles, const int* page_clut, const int* rgb, const int* xy, const int* uv,
-    const int view[3], int sz, unsigned xy_centre, int bucket, const void* node, int age, unsigned source) __attribute__((weak));
-extern void pc_particles_native_items(unsigned* start, unsigned* end) __attribute__((weak));
+    const int view[3], int sz, unsigned xy_centre, int bucket, const void* node, int age, unsigned source, const unsigned light[5], const short corners[][4][2]) __attribute__((weak));
+extern void pc_particles_native_items(unsigned* start, unsigned* end, const int view[3], int layer, const void* node,
+    int age) __attribute__((weak));
 extern unsigned* pc_particles_native_end(unsigned* packet, unsigned* ot) __attribute__((weak));
 
 void vs_effects_drawAnimatedSpriteParticles(void* head);

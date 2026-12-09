@@ -333,258 +333,6 @@ extern u_char* vs_event_subroutineReturnCursor;
 extern char vs_event_musicSlot;
 extern char vs_event_isScriptBackdropEnabled;
 
-#ifndef ROOD_PC
-__asm__(".set push;"
-        ".set noreorder;"
-        "glabel vs_actors_beginTileJump;"
-        "la         $v0, vs_actors_actorRecords;"
-        "sll        $v1, $a0, 2;"
-        "addu       $v0, $v1;"
-        "lw         $v0, 0x0($v0);"
-        "nop;"
-        "lb         $v1, 0xA($v0);"
-        "lb         $t1, 0x5B0($v0);"
-        "and        $t0, $v1, 0x40;"
-        "bnez       $t0, .L800B6424;"
-        "and        $t0, $v1, 0x20;"
-        "bnez       $t0, .L800B6454;"
-        "and        $t1, 0xFC;"
-        "or         $t1, 0x1;"
-        "sb         $t1, 0x5B0($v0);"
-        ".L800B63E8:"
-        "addu       $sp, -0x4;"
-        "sw         $ra, 0x0($sp);"
-        "jal        vs_actors_beginActorJumpToTile;"
-        "addu       $a0, $v0, $zero;"
-        "lw         $ra, 0x0($sp);"
-        "addu       $sp, 0x4;"
-        "jr         $ra;"
-        "endlabel vs_actors_beginTileJump;"
-        ".set pop");
-
-__asm__(".set push;"
-        ".set reorder;"
-        "glabel vs_actors_beginAirborneTileJump;"
-        "la         $v0, vs_actors_actorRecords;"
-        "sll        $v1, $a0, 2;"
-        "addu       $v0, $v1;"
-        "lw         $v0, 0x0($v0);"
-        "lb         $v1, 0xA($v0);"
-        ".L800B6424:"
-        "and        $v1, 0x9F;"
-        "or         $v1, 0x40;"
-        "sb         $v1, 0xA($v0);"
-        ".set nomove;"
-        "j          .L800B63E8;"
-        "endlabel vs_actors_beginAirborneTileJump;"
-        ".set pop");
-
-void vs_actors_beginNavigationJump(int arg0, int* arg1, int arg2, int arg3)
-{
-    __asm__("la         $v0, vs_actors_actorRecords;"
-            "sll        $v1, $a0, 2;"
-            "addu       $v0, $v1;"
-            "lw         $v0, 0x0($v0);"
-            "nop;"
-            "lb         $v1, 0xA($v0);"
-            ".L800B6454:"
-            "addu       $sp, -0x14;"
-            "sw         $v0, 0x0($sp);"
-            "sw         $a1, 0x4($sp);"
-            "sw         $a2, 0x8($sp);"
-            "sw         $a3, 0xC($sp);"
-            "sw         $ra, 0x10($sp);"
-            "or         $v1, 0x60;"
-            "sb         $v1, 0xA($v0);"
-            "or         $a1, $zero, 0x1F;"
-            "addu       $a2, $zero, $zero;"
-            "jal        vs_actors_playActorAnimation;"
-            "or         $a3, $zero, 0x8;"
-            "lw         $a0, 0x0($sp);"
-            "lw         $a1, 0x4($sp);"
-            "lw         $a2, 0x8($sp);"
-            "jal        vs_actors_beginActorJumpToTile;"
-            "lw         $a3, 0xC($sp);"
-            "lw         $ra, 0x10($sp);"
-            "addu       $sp, 0x14;");
-}
-
-__asm__(".set push;"
-        ".set noreorder;"
-        "glabel vs_actors_setDirectMovement;"
-        "addu       $sp, -0x4;"
-        "sw         $ra, 0x0($sp);"
-        "jal        func_800B64CC;"
-        "addu       $a3, $a1, $zero;"
-        "or         $v1, $zero, 0x0;"
-        "sb         $v1, 0x1848($v0);"
-        "lw         $ra, 0x0($sp);"
-        "addu       $sp, 0x4;"
-        "j          $ra;"
-        "endlabel vs_actors_setDirectMovement;"
-        ".set pop");
-
-void func_800B64CC(int arg0, int arg1, int arg2, int arg3)
-{
-    __asm__("la         $v0, vs_actors_actorRecords;"
-            "sll        $v1, %0, 2;"
-            "addu       $v0, $v1;"
-            "lw         $v0, 0x0($v0);"
-            "or         $v1, $zero, 0x1;"
-            "sll        $t0, %3, 16;"
-            "or         $t0, %1;"
-            "sw         $t0, 0x184C($v0);"
-            "sw         %2, 0x1850($v0);"
-            ".L800B64F4:"
-            "sw         $v1, 0x1848($v0);"
-        :
-        : "r"(arg0), "r"(arg1), "r"(arg2), "r"(arg3));
-}
-
-__asm__("glabel vs_actors_queueGroundOffset;"
-        "la         $v0, vs_actors_actorRecords;"
-        "sll        $v1, $a0, 2;"
-        "addu       $v0, $v1;"
-        "lw         $v0, 0x0($v0);"
-        "lw         $t2, 0x0($a1);"
-        "lw         $t3, 0x4($a1);"
-        "sw         $t2, 0x1858($v0);"
-        "sw         $t3, 0x185C($v0);"
-        "lb         $t1, 0xA($v0);"
-        "j          .L800B64F4;"
-        "or         $v1, $zero, 0x2;"
-        "endlabel vs_actors_queueGroundOffset;");
-
-__asm__("glabel vs_actors_queueMovementVector;"
-        "ori     $t4, $zero, 0x4;"
-        "j       .L800B6540;"
-        "addu    $a3, $a2, $zero;"
-        "endlabel vs_actors_queueMovementVector;");
-
-__asm__(".set push;"
-        ".set noreorder;"
-        "glabel vs_actors_queueFlightMovement;"
-        "ori        $t4, $zero, 0x3;"
-        ".L800B6540:"
-        "la         $v0, vs_actors_actorRecords;"
-        "sll        $v1, $a0, 2;"
-        "addu       $v0, $v1;"
-        "lw         $v0, 0x0($v0);"
-        "lw         $t2, 0x0($a1);"
-        "lw         $t3, 0x4($a1);"
-        "sw         $a2, 0x1850($v0);"
-        "lb         $t1, 0xA($v0);"
-        "sh         $a3, 0x184E($v0);"
-        "sw         $t2, 0x1858($v0);"
-        "sw         $t3, 0x185C($v0);"
-        "or         $t1, 0x20;"
-        "sb         $t1, 0xA($v0);"
-        "sw         $t4, 0x1848($v0);"
-        "j          $ra;"
-        "endlabel vs_actors_queueFlightMovement;"
-        ".set pop;");
-
-__asm__(".set push;"
-        ".set noreorder;"
-        "glabel vs_actors_beginTeleport;"
-        "la         $v0, vs_actors_actorRecords;"
-        "sll        $v1, $a0, 2;"
-        "addu       $v0, $v1;"
-        "lw         $v0, 0x0($v0);"
-        "lw         $t2, 0x0($a1);"
-        "lb         $t1, 0xB($v0);"
-        "sll        $t0, $a2, 16;"
-        "and        $t1, 0xF;"
-        "bnez       $t1, .L800B65E4;"
-        "or         $t1, 0x1;"
-        "lbu        $a0, 0x17FD($v0);"
-        "sh         $zero, 0x1A($v0);"
-        "sw         $t2, 0x5EC($v0);"
-        "sw         $t0, 0x5F0($v0);"
-        "sb         $t1, 0xB($v0);"
-        "slt        $t3, $a0, 0x2;"
-        "bnez       $t3, .L800B65E4;"
-        ".nop;"
-        "addu       $sp, -0x4;"
-        "sw         $ra, 0x0($sp);"
-        "jal        vs_actors_beginTeleport;"
-        ".nop;"
-        "lw         $ra, 0x0($sp);"
-        "addu       $sp, 0x4;"
-        ".L800B65E4:"
-        "jr         $ra;"
-        "endlabel vs_actors_beginTeleport;"
-        ".set pop;");
-
-__asm__(".set push;"
-        ".set noreorder;"
-        "glabel func_800B65E8;"
-        "ori     $t1,$zero,0x10;"
-        "j       .L800B65F8;"
-        ".nop;"
-        "endlabel func_800B65E8;"
-        ".set pop;");
-
-__asm__(".set push;"
-        ".set noreorder;"
-        "glabel func_800B65F4;"
-        "ori        $t1, $zero, 0x40;"
-        ".L800B65F8:"
-        "la         $v0, vs_actors_actorRecords;"
-        "sll        $v1, $a0, 2;"
-        "addu       $v0, $v0, $v1;"
-        "lw         $v0, 0x0($v0);"
-        "lw         $t2, 0x0($a1);"
-        "lw         $t3, 0x4($a1);"
-        "lb         $t4, 0xB($v0);"
-        "sw         $t2, 0x5EC($v0);"
-        "sw         $t3, 0x5F0($v0);"
-        "sh         $a2, 0x5F2($v0);"
-        "and        $t4, 0x8F;"
-        "or         $t1, $t4, $t1;"
-        "sb         $t1, 0xB($v0);"
-        "j          $ra;"
-        "endlabel func_800B65F4;"
-        ".set pop;");
-
-void vs_actors_turnNavigationActor(int arg0, int arg1)
-{
-    __asm__("la         $v0, vs_actors_actorRecords;"
-            "sll        $v1, $a0, 2;"
-            "addu       $v0, $v1;"
-            "lw         $v0, 0x0($v0);"
-            "addu       $sp, -0xC;"
-            "lhu        $t0, 0x63C($v0);"
-            "sw         $ra, 0x0($sp);"
-            "or         $a2, $zero, 0x80;"
-            "sltu       $t0, 0x80;"
-            "beqz       $t0, .L800B6668;"
-            "sw         $a0, 0x4($sp);"
-            "or         $a2, $zero, 0x20;"
-            ".L800B6668:"
-            "jal        vs_actors_turnActorToAtRate;"
-            "sw         $a1, 0x8($sp);"
-            ".L800B6670:"
-            "lw         $a0, 0x4($sp);"
-            "jal        vs_actors_playActorTurnAnimation;"
-            "lw         $a1, 0x8($sp);"
-            "lw         $ra, 0x0($sp);"
-            "addu       $sp, 0xC;");
-}
-
-__asm__(".set push;"
-        ".set reorder;"
-        "glabel vs_actors_turnActorAtSpeed;"
-        "addu       $sp, -0xC;"
-        "sw         $ra, 0x0($sp);"
-        "sw         $a0, 0x4($sp);"
-        "sw         $a1, 0x8($sp);"
-        "jal        vs_actors_turnActorToAtAngularSpeed;"
-        "j          .L800B6670;"
-        "endlabel vs_actors_turnActorAtSpeed;"
-        ".set pop;");
-
-#endif
 
 int vs_battle_invalidOpcode(u_char* arg0, short arg1);
 
@@ -916,7 +664,7 @@ int vs_event_scriptStartScreenEffect(u_char* arg0, short arg1);
 
 int vs_event_commandLoadScreenEffects(u_char* arg0, short arg1);
 
-int func_800BB304(u_char* arg0, short arg1);
+int vs_battle_script_BD_nop(u_char* arg0, short arg1);
 
 int vs_event_commandFreeScreenEffects(u_char* arg0, short arg1);
 
@@ -1063,20 +811,7 @@ static VECTOR* _sVectorToFixedPointVector(VECTOR* arg0, SVECTOR* arg1)
 
 static int _fixedPointMult(int a, int b)
 {
-#ifdef ROOD_PC
     return (int)(((long long)a * b) >> 12);
-#else
-    int result;
-    __asm__("mult       %1, %2;"
-            "mflo       $t0;"
-            "mfhi       $t1;"
-            "srl        $t0, 12;"
-            "sll        $t1, 20;"
-            "or         %0, $t0, $t1;"
-        : "=r"(result)
-        : "r"(a), "r"(b));
-    return result;
-#endif
 }
 
 int _atan2FixedPoint(int arg0, int arg1);
@@ -1101,7 +836,7 @@ void vs_event_freeRoomEventSections(void);
 
 void vs_state_scriptFlagsResetZone(int arg0);
 
-void func_800BEBEC(void);
+void vs_zoneUnloadNop(void);
 
 char vs_battle_getStateFlag(short arg0);
 
@@ -1286,7 +1021,7 @@ int vs_event_commandWaitScreenEffectLoad(u_char* script, short slot);
 int vs_event_scriptSetFramebufferEffect(u_char* script, short slot);
 int vs_event_scriptStartScreenEffect(u_char* script, short slot);
 int vs_event_commandLoadScreenEffects(u_char* script, short slot);
-int func_800BB304(u_char* script, short slot);
+int vs_battle_script_BD_nop(u_char* script, short slot);
 int vs_event_commandFreeScreenEffects(u_char* script, short slot);
 int vs_event_scriptMoveCameraTrack(u_char* script, short slot);
 int vs_event_scriptStopCameraMotion(u_char* script, short slot);
@@ -1496,7 +1231,7 @@ int (*_opcodeFunctionTable[256])(u_char*, short) = {
     vs_event_scriptSetFramebufferEffect, /* 0xba */
     vs_event_scriptStartScreenEffect, /* 0xbb */
     vs_event_commandLoadScreenEffects, /* 0xbc */
-    func_800BB304, /* 0xbd */
+    vs_battle_script_BD_nop, /* 0xbd */
     vs_event_commandFreeScreenEffects, /* 0xbe */
     vs_event_scriptSetFramebufferEffect, /* 0xbf */
     vs_event_scriptMoveCameraTrack, /* 0xc0 */

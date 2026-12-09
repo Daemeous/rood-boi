@@ -327,33 +327,33 @@ typedef struct {
     short* VibratoWave;
     short* TremeloWave;
     short* AutoPanWave;
-    int unk28;
+    int effectTags;
     int PitchBase;
     int PitchSlide;
     u_int UpdateFlags;
-    int unk38;
-    __UINTPTR_TYPE__ unk3C; /* the playing sound's identity: an id, or the address of its blob */
-    int unk40;
-    u_int unk44;
+    int effectVoiceMask;
+    __UINTPTR_TYPE__ SfxKey; /* the playing sound's identity: an id, or the address of its blob */
+    int PitchMod;
+    u_int PitchModStep;
     int Volume;
     int VolumeSlideStep;
     int PitchSlideStep;
     int FinePitchDelta;
-    u_int unk58;
-    int unk5C;
-    int unk60;
+    u_int Priority;
+    int KeyOnVolume;
+    int KeyOnVolumeSlideStep;
     u_short Type;
     u_short Length1;
     u_short Length2;
     u_short InstrumentIndex;
-    u_short unk6C;
-    u_short unk6E;
+    u_short PanMod;
+    u_short PanModStepsRemaining;
     u_short OpcodeStepCounter;
     u_short LoopIterationCount[(4)];
     short LoopStepCounterSnapshot[(4)];
     u_short VolumeBalance;
     u_short VolumeBalanceSlideLength;
-    u_short unk86;
+    u_short PitchModStepsRemaining;
     u_short ChannelVolumeSlideLength;
     u_short KeyOnVolumeSlideLength;
     u_short effectVolumeSlideLength;
@@ -368,7 +368,7 @@ typedef struct {
     short VibratoDelay;
     u_short VibratoDelayCurrent;
     u_short VibratoRatePhase;
-    u_short unkA4;
+    u_short vibratoRateCounter;
     u_short VibratoType;
     u_short VibratoBase;
     u_short VibratoDepth;
@@ -377,7 +377,7 @@ typedef struct {
     short TremeloDelay;
     u_short TremeloDelayCurrent;
     u_short TremeloRatePhase;
-    short unkB6;
+    short tremoloRateCounter;
     u_short TremeloType;
     u_short TremeloDepth;
     u_short TremeloDepthSlideLength;
@@ -396,7 +396,7 @@ typedef struct {
     short LengthFixed;
     short VolumeBalanceSlideStep;
     short effectPanSlideStep;
-    short unkDC;
+    short VolumeMod;
     short effectVolumeSlideStep;
     short PanSlideStep;
     short Transpose;
@@ -452,26 +452,26 @@ typedef struct {
     int PendingKeyOnMask;
     u_int ActiveNoteMask;
     int PendingKeyOffMask;
-    u_int unk1C;
+    u_int pausedChannels;
     int Tempo;
     int TempoSlideStep;
-    u_int unk28;
-    u_int unk2C;
-    int unk30;
-    int unk34;
-    int unk38;
+    u_int tickAccumulator;
+    u_int resumeKeyOnMask;
+    int pushReleaseMask;
+    int sequenceControlValue;
+    int sequenceBase;
     FAkaoSequence* SequencePatchTable;
     u_short* KeymapTable;
-    FSoundKeymapEntry8* unk44;
+    FSoundKeymapEntry8* noteRemapTable;
     int SomeIndexRelatedToSpuVoiceInfo;
     u_int NoiseChannelFlags;
     u_int ReverbChannelFlags;
     u_int FmChannelFlags;
     int RevDepth;
-    int unk5C;
+    int reverbDepthSlideStep;
     int A_Volume;
-    int unk64;
-    short unk68;
+    int masterVolumeStep;
+    short masterVolumeSlideLength;
     short ReverbDepthSlideLength;
     u_short TempoSlideLength;
     u_short MusicId;
@@ -485,7 +485,7 @@ typedef struct {
 } FSoundChannelConfig;
 // 0x80 bytes: the config is saved and restored with 0x80-byte copies, and the
 // next objects start there (g_PushedMusicConfig + 0x80 = vs_audio_soundEffectsChannels,
-// vs_audio_seqPrimaryMusicConfig + 0x80 = D_80036770).
+// vs_audio_seqPrimaryMusicConfig + 0x80 = vs_audio_musicBankIds).
 
 typedef struct {
     __UINTPTR_TYPE__ Param1; /* an id, or the address of a sequence or sound-effect blob */

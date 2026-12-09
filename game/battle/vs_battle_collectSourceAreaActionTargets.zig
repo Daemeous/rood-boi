@@ -17,7 +17,7 @@ fn state() *v.vs_battle_ActionState {
 }
 
 /// orig: vs_battle_collectSourceAreaActionTargets (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// Aims the current action's range from its user (func_800A1AF8) at the targeted actor (level when it targets
+/// Aims the current action's range from its user (vs_actors_getBoneEndpointByIndex) at the targeted actor (level when it targets
 /// the user itself), previews it (vs_battle_setSecondarySphereVolume) for the player, then lists every actor 0..15 the action may
 /// target and the range covers (vs_battle_isPointInTargetVolume): each limb with a part for limb-targeting kinds, else the body,
 /// with its hit preview (vs_battle_previewActionAgainstLimb into vs_battle_populateActionTargetPreview). Then the list (vs_battle_setSphereTargets), unk298C 240, camera 3.
@@ -26,7 +26,7 @@ pub fn vs_battle_collectSourceAreaActionTargets(_: c_int) callconv(.c) void {
     var result: v.vs_battle_ActionRequest = undefined;
     const actors = v.g.vs_battle_actors();
     const action: c_int = state().selection.actionIndex;
-    c.func_800A1AF8(state().selection.primaryTarget.target.targetActor, 0, @ptrCast(&origin), 0);
+    c.vs_actors_getBoneEndpointByIndex(state().selection.primaryTarget.target.targetActor, 0, @ptrCast(&origin), 0);
     // vs_main_actions has 256 entries in the views; actionIndex is a u16 the C does not bound: psx.at.
     const spec = psx.at(v.g.actions(), action);
     const targeting = actionDefinition.targeting(spec);
@@ -70,7 +70,7 @@ pub fn vs_battle_collectSourceAreaActionTargets(_: c_int) callconv(.c) void {
                 while (limb < 6) : (limb += 1) { // limb < 6
                     const part = c.vs_actors_findBoneIndex(i, limb, 2);
                     if (part >= 0) {
-                        _ = c.func_800A1B9C(i, limb, @ptrCast(psx.at(&state().previews, count)), 0);
+                        _ = c.vs_actors_getBoneEndpointByLimb(i, limb, @ptrCast(psx.at(&state().previews, count)), 0);
                         if (c.vs_battle_isPointInTargetVolume(@ptrCast(&state().areaShape), @ptrCast(psx.at(&state().previews, count))) != 0) {
                             psx.at(&state().previews, count).kind = psx.conv(u8, c.vs_actors_boneTagValue(i, part, 0));
                             psx.at(&state().previews, count).limb = psx.conv(u8, limb);

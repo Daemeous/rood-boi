@@ -10,8 +10,8 @@ pub fn vs_battle_appendTargetGroupToColumn(group: c_int) callconv(.c) void {
     var i: c_int = 0;
     if (v.g.vs_battle_firstColumnEntryCount().* > v.g.vs_battle_secondColumnEntryCount().*) {
         while (i < v.g.vs_battle_targetSphere().*.?.targetCount) : (i +%= 1) {
-            const elem = psx.at(v.g.vs_battle_targetSphere().*.?.unk40.?, i);
-            if (@as(c_int, elem.unk9) == group) {
+            const elem = psx.at(v.g.vs_battle_targetSphere().*.?.targetList0.?, i);
+            if (@as(c_int, elem.actorId) == group) {
                 if (first == 0) first = i +% 1;
                 const row: [*]u8 = &v.g.vs_battle_targetColumnEntries().*[1];
                 const slot = v.g.vs_battle_secondColumnEntryCount().*;
@@ -25,8 +25,8 @@ pub fn vs_battle_appendTargetGroupToColumn(group: c_int) callconv(.c) void {
         v.g.vs_battle_secondColumnGroupCount().* +%= 1;
     } else {
         while (i < v.g.vs_battle_targetSphere().*.?.targetCount) : (i +%= 1) {
-            const elem = psx.at(v.g.vs_battle_targetSphere().*.?.unk40.?, i);
-            if (@as(c_int, elem.unk9) == group) {
+            const elem = psx.at(v.g.vs_battle_targetSphere().*.?.targetList0.?, i);
+            if (@as(c_int, elem.actorId) == group) {
                 if (first == 0) first = i +% 1;
                 const row: [*]u8 = &v.g.vs_battle_targetColumnEntries().*[0];
                 const slot = v.g.vs_battle_firstColumnEntryCount().*;

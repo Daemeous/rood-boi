@@ -1,20 +1,20 @@
 #include "common.h"
 
-#define VS_MESH10_FUNCTION func_800F98E0
+#define VS_MESH10_FUNCTION vs_effect_avalancheLv1_0
 #define VS_MESH10_VERTICES vs_effects_plg069Mesh10Vertices
 #define VS_MESH10_FACES vs_effects_plg069Mesh10Faces
 #include "pc/src/game/EFFECT/meshes10.h"
 
-#define VS_TRAIL_ORIGIN_FUNCTION func_800FA3EC
-#define VS_TRAIL_TARGET_FUNCTION func_800FAB88
-#define VS_TRAIL_CONTROL_FUNCTION func_800FADA0
-#define VS_TRAIL_INIT_FUNCTION func_800FB278
-#define VS_TRAIL_UPDATE_FUNCTION func_800FB3F0
-#define VS_TRAIL_RENDER_FUNCTION func_800FB57C
+#define VS_TRAIL_ORIGIN_FUNCTION vs_effects_plg069NinePointTrailSetOrigin
+#define VS_TRAIL_TARGET_FUNCTION vs_effects_plg069NinePointTrailSetTarget
+#define VS_TRAIL_CONTROL_FUNCTION vs_effects_plg069NinePointTrailSetControl
+#define VS_TRAIL_INIT_FUNCTION vs_effects_plg069NinePointTrailInit
+#define VS_TRAIL_UPDATE_FUNCTION vs_effects_plg069NinePointTrailAdvance
+#define VS_TRAIL_RENDER_FUNCTION vs_effects_plg069NinePointTrailDraw
 #define VS_TRAIL_DISPATCH_FUNCTION vs_effects_plg069UpdateNinePointTrail
 #define VS_TRAIL_CORNER_STATE vs_effects_plg069TrailEmissionCounter
 #include "pc/src/game/EFFECT/trails9.h"
 
 #define VS_TILED_RING_FUNCTION vs_effects_plg069UpdateTiledRing
-#define VS_TILED_RING_COLORS D_800FD4D8
+#define VS_TILED_RING_COLORS vs_effects_plg069TiledRingColorFactors
 #include "pc/src/game/EFFECT/tiledRings.h"

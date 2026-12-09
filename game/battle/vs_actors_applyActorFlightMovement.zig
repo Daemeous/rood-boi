@@ -14,18 +14,18 @@ pub fn vs_actors_applyActorFlightMovement(actor: ?*v.D_800F4538_t) callconv(.c) 
     const dvy: c_int = @divTrunc(@as(c_int, a.turnState.step.vy) *% speed, 0x1000000);
     const dvz: c_int = @divTrunc(@as(c_int, a.turnState.step.vz) *% speed, 0x1000000);
 
-    a.unk0.position.vx = psx.conv(i16, @as(c_int, a.unk0.position.vx) +% dvx);
-    a.unk0.position.vy = psx.conv(i16, @as(c_int, a.unk0.position.vy) +% dvy);
-    a.unk0.position.vz = psx.conv(i16, @as(c_int, a.unk0.position.vz) +% dvz);
+    a.instance.position.vx = psx.conv(i16, @as(c_int, a.instance.position.vx) +% dvx);
+    a.instance.position.vy = psx.conv(i16, @as(c_int, a.instance.position.vy) +% dvy);
+    a.instance.position.vz = psx.conv(i16, @as(c_int, a.instance.position.vz) +% dvz);
 
-    a.unk0.currentTileX = psx.conv(u8, @divTrunc(@as(c_int, a.unk0.position.vx), 128));
-    a.unk0.currentTileZ = psx.conv(u8, @divTrunc(@as(c_int, a.unk0.position.vz), 128));
+    a.instance.currentTileX = psx.conv(u8, @divTrunc(@as(c_int, a.instance.position.vx), 128));
+    a.instance.currentTileZ = psx.conv(u8, @divTrunc(@as(c_int, a.instance.position.vz), 128));
 
     // *(u_int*)((char*)actor + 8) |= 0x200000: a 32-bit access at byte 8, unaligned as the C has it.
-    const flags = psx.bitsAt(u32, &a.unk0._bits_skip, 0);
+    const flags = psx.bitsAt(u32, &a.instance._bits_skip, 0);
     flags.* |= 0x200000;
 
-    c.vs_actors_turnActorToOverTime(a.unk0.slot, a.turnState.facing, 12);
+    c.vs_actors_turnActorToOverTime(a.instance.slot, a.turnState.facing, 12);
 
     var animation: c_int = 1;
     if (speed > 0) {
@@ -39,6 +39,6 @@ pub fn vs_actors_applyActorFlightMovement(actor: ?*v.D_800F4538_t) callconv(.c) 
     }
 
     if (@as(c_int, a.animationId) != animation) {
-        c.vs_actors_playActorAnimation(a.unk0.slot, animation, 0, 4);
+        c.vs_actors_playActorAnimation(a.instance.slot, animation, 0, 4);
     }
 }

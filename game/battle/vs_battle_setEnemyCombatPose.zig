@@ -14,7 +14,7 @@ pub fn vs_battle_setEnemyCombatPose(slot: c_int, command: c_int) callconv(.c) vo
     var var_s0: c_int = 0;
     var var_s1: c_int = 0;
 
-    if (temp.unk0.slot == 0) {
+    if (temp.instance.slot == 0) {
         return;
     }
 

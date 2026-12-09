@@ -268,7 +268,7 @@ functions = [
     { addr = 0x800730BC, name = "_initBattleCameraTransition", zig = "init_battle_camera_transition.initBattleCameraTransition" },
     { addr = 0x800732AC, name = "_endBattleCameraTransition", zig = "end_battle_camera_transition.endBattleCameraTransition" },
     { addr = 0x800733F8, name = "vs_effects_beginAshleyStandaloneEffect", zig = "vs_effects_beginAshleyStandaloneEffect.vs_effects_beginAshleyStandaloneEffect" },
-    { addr = 0x80073484, name = "func_80073484", zig = "func_80073484.func_80073484" },
+    { addr = 0x80073484, name = "vs_battle_restoreFieldAfterStandaloneEffect", zig = "vs_battle_restoreFieldAfterStandaloneEffect.vs_battle_restoreFieldAfterStandaloneEffect" },
     { addr = 0x800734C0, name = "vs_battle_beginAshleyWeaponToggle", zig = "vs_battle_beginAshleyWeaponToggle.vs_battle_beginAshleyWeaponToggle" },
     { addr = 0x8007350C, name = "func_8007350C", zig = "func_8007350C.func_8007350C" },
     { addr = 0x8007352C, name = "vs_field_beginShortcutMenu", zig = "vs_field_beginShortcutMenu.vs_field_beginShortcutMenu" },
@@ -379,7 +379,7 @@ functions = [
     { addr = 0x8007B9CC, name = "vs_battle_beginPostActionRewards", zig = "vs_battle_beginPostActionRewards.vs_battle_beginPostActionRewards" },
     { addr = 0x8007B9FC, name = "vs_battle_updateRewardSequence", zig = "vs_battle_updateRewardSequence.vs_battle_updateRewardSequence" },
     { addr = 0x8007BA98, name = "vs_items_presentScriptedLoot", zig = "vs_items_presentScriptedLoot.vs_items_presentScriptedLoot" },
-    { addr = 0x8007BBB8, name = "func_8007BBB8", zig = "func_8007BBB8.func_8007BBB8" },
+    { addr = 0x8007BBB8, name = "vs_battle_forgetZoneEnemies", zig = "vs_battle_forgetZoneEnemies.vs_battle_forgetZoneEnemies" },
     { addr = 0x8007BBD8, name = "vs_state_startSceneTimer", zig = "vs_state_startSceneTimer.vs_state_startSceneTimer" },
     { addr = 0x8007BCCC, name = "vs_state_resetSceneTimer", zig = "vs_state_resetSceneTimer.vs_state_resetSceneTimer" },
     { addr = 0x8007BD3C, name = "vs_state_setSceneTimerPaused", zig = "vs_state_setSceneTimerPaused.vs_state_setSceneTimerPaused" },
@@ -389,7 +389,7 @@ functions = [
     { addr = 0x8007BE20, name = "vs_effects_startScriptedActorEffect", zig = "vs_effects_startScriptedActorEffect.vs_effects_startScriptedActorEffect" },
     { addr = 0x8007BEC4, name = "vs_effects_releaseScriptedEffectTrigger", zig = "vs_effects_releaseScriptedEffectTrigger.vs_effects_releaseScriptedEffectTrigger" },
     { addr = 0x8007BEE4, name = "func_8007BEE4", zig = "func_8007BEE4.func_8007BEE4" },
-    { addr = 0x8007BF04, name = "func_8007BF04", zig = "func_8007BF04.func_8007BF04" },
+    { addr = 0x8007BF04, name = "vs_effectNop", zig = "vs_effectNop.vs_effectNop" },
     { addr = 0x8007BF0C, name = "func_8007BF0C", zig = "func_8007BF0C.func_8007BF0C" },
     { addr = 0x8007BF2C, name = "vs_field_showPrimaryRoomGeometry", zig = "vs_field_showPrimaryRoomGeometry.vs_field_showPrimaryRoomGeometry" },
     { addr = 0x8007BF4C, name = "vs_field_hidePrimaryRoomGeometry", zig = "vs_field_hidePrimaryRoomGeometry.vs_field_hidePrimaryRoomGeometry" },
@@ -398,7 +398,7 @@ functions = [
     { addr = 0x8007BFF8, name = "vs_actors_disableActorModel", zig = "vs_actors_disableActorModel.vs_actors_disableActorModel" },
     { addr = 0x8007C050, name = "vs_actors_disableAllActorModels", zig = "vs_actors_disableAllActorModels.vs_actors_disableAllActorModels" },
     { addr = 0x8007C0AC, name = "vs_battle_setActorBattleMode", zig = "vs_battle_setActorBattleMode.vs_battle_setActorBattleMode" },
-    { addr = 0x8007C1D8, name = "func_8007C1D8", zig = "func_8007C1D8.func_8007C1D8" },
+    { addr = 0x8007C1D8, name = "vs_actors_setActorHostile", zig = "vs_actors_setActorHostile.vs_actors_setActorHostile" },
     { addr = 0x8007C218, name = "vs_actors_actorHpPercentage", zig = "vs_actors_actorHpPercentage.vs_actors_actorHpPercentage" },
     { addr = 0x8007C28C, name = "vs_actors_restoreActorVitals", zig = "vs_actors_restoreActorVitals.vs_actors_restoreActorVitals" },
     { addr = 0x8007C31C, name = "vs_battle_preserveAshleyStatuses", zig = "vs_battle_preserveAshleyStatuses.vs_battle_preserveAshleyStatuses" },
@@ -767,7 +767,7 @@ functions = [
     { addr = 0x8008E400, name = "vs_field_activeRoomTriggers", zig = "vs_field_activeRoomTriggers.vs_field_activeRoomTriggers" },
     { addr = 0x8008E470, name = "vs_field_isRoomAudioSequenceAbsent", zig = "vs_field_isRoomAudioSequenceAbsent.vs_field_isRoomAudioSequenceAbsent" },
     { addr = 0x8008E480, name = "vs_audio_setRoomAmbienceDucked", zig = "vs_audio_setRoomAmbienceDucked.vs_audio_setRoomAmbienceDucked" },
-    { addr = 0x8008E4AC, name = "func_8008E4AC", zig = "func_8008E4AC.func_8008E4AC" },
+    { addr = 0x8008E4AC, name = "vs_field_roomFlightCeilingParameter", zig = "vs_field_roomFlightCeilingParameter.vs_field_roomFlightCeilingParameter" },
     { addr = 0x8008E4DC, name = "vs_field_setPlatformFreezeAppearance", zig = "vs_field_setPlatformFreezeAppearance.vs_field_setPlatformFreezeAppearance" },
     { addr = 0x8008E5F0, name = "vs_battle_getMapCompletion", zig = "get_map_completion.getMapCompletion" },
     { addr = 0x8008E6A8, name = "_loadMpdLootSection", zig = "load_mpd_loot_section.loadMpdLootSection" },
@@ -825,7 +825,7 @@ functions = [
 
 [subsystem.battle_146C_port.views]
 types = ["DR_MODE", "vs_field_triggerMarkerBlock_t", "vs_render_ColorRgb8", "D_800F18EC_t", "vs_battle_ActionRequest", "vs_render_FramebufferEffectTranslation", "vs_field_DoorMatchList", "D_800F1DD4_t", "vs_actors_ModelInstance", "D_800F4538_unk58_2", "D_800F4538_unk64", "vs_actors_ShpModel", "MATRIX", "POLY_FT4", "POLY_G4", "P_CODE", "P_TAG", "RECT", "SPRT", "SVECTOR", "TILE", "TIM_IMAGE", "VECTOR", "_accessoryIntermediate", "_armorIntermediate", "_hitIntermediate", "_mpdEnemy", "_mpdRoomCollisionMapSection", "_mpdRoomDoorSection_t", "_mpdRoomSection11", "_mpdRoomSection12", "_mpdRoomSection13", "_mpdRoomSection3", "_mpdRoomSection9", "_mpdRoomSectionB", "_sphericalCamera", "_sphericalValues", "_zndEnemy", "_zoneContextBounds", "actionHeaderView", "actionTargetContextView", "environmentTargetList", "vs_actors_RoomActorRecordWrite", "func_8006C4C4_t", "func_8006CE70_t", "func_8006EBF8_t", "vs_actors_ActorLocation", "func_8006EBF8_t_fields", "func_8006F630_t1", "func_8006F630_t2", "func_8006F630_t3", "func_80077DF0_t", "func_80085A34_t", "vs_field_ActorPlacement", "func_8008D2C0_t", "func_800A1108_t", "func_800CF0E8_t", "vs_battle_actor4", "vs_battle_actor_dat", "vs_battle_backgroundLayout", "vs_battle_cameraTransition_t", "vs_battle_charInitData", "vs_battle_loot", "vs_battle_lootListNode", "vs_battle_lootedAccessory", "vs_battle_lootedArmor", "vs_battle_lootedShield", "vs_battle_lootedWeapon", "vs_battle_objectData", "vs_battle_objectData_flags", "vs_battle_room", "vs_battle_scene", "vs_battle_shieldIntermediate", "vs_battle_uiAccessory", "vs_battle_uiArmor", "vs_battle_uiEquipment", "vs_battle_uiMisc", "vs_battle_uiMiscRand", "vs_battle_uiShield", "vs_main_CdFile", "vs_main_DataFile", "vs_main_CdQueueSlot", "vs_main_inventoryArmor", "vs_main_inventoryBlade", "vs_main_inventoryGem", "vs_main_inventoryGrip", "vs_main_inventoryShield", "vs_main_inventoryWeapon", "vs_scratch_t", "vs_view_t", "vs_camera_t", "vs_battle_actor_dat2", "_mpdRoomSectionE", "RoomMotionVectors", "func_800C1564_t", "LINE_G2", "mpdEnemySpawn", "mpdObjectSpawn", "savedEnemyState", "D_800F4538_t", "vs_battle_textBox", "vs_effects_EffectInstance", "D_800F569C_t", "vs_action_t", "LINE_G4", "DR_AREA", "vs_battle_geomOffset", "POLY_F4", "vs_battle_actor", "vs_battle_actor2", "vs_battle_actor_unk8C0"]
-globals = ["vs_render_isFrameStepPaused", "vs_battle_statusParams5Duration", "vs_battle_statusParams11Duration", "vs_battle_statusParams13Duration", "vs_battle_statusParams14TickInterval", "vs_battle_statusParams17TickInterval", "vs_battle_statusParams19Duration", "vs_actors_placeholderActorName", "vs_state_sceneTimer", "vs_render_legacyOrderingTables", "D_8005DFD4", "vs_render_viewportWidth", "D_8005DFD8", "vs_render_viewportHeight", "vs_render_legacyPrimitiveBuffers", "D_8005E1C4", "D_8005E1D4", "D_8005E244", "vs_state_currentRoomStateSlot", "D_80061078", "vs_field_legacyBackgroundGradientPackets", "vs_battle_actionCategoryUsesTargeting", "D_800E8194", "vs_battle_categoryTargetsBodyParts", "vs_battle_limbInjuryStatusIds", "vs_battle_limbStatusFlags", "vs_battle_targetingRiskTimer", "vs_field_lockedDoorIndexRanges", "vs_field_lockedDoorRoomPairs", "vs_field_triggerMarkerPaletteSource", "vs_field_isMenuRequestQueued", "vs_effects_tintedActor", "vs_battle_lootMenuOpened", "vs_battle_rewardsFollowAction", "vs_effects_effectBusyFlags", "vs_render_legacyCurrentOrderingTable", "vs_content_overlayWorkspaceOwner", "vs_battle_recoveryRewardMode", "D_800F1908", "vs_field_isFieldRenderingEnabled", "vs_field_interactionFocus", "vs_field_auxiliaryActor", "vs_field_isInteractionPaused", "vs_field_isRoomVisitPending", "vs_render_legacyTexturePageReservations", "vs_field_roomGeometryDrawMode", "vs_battle_hitPrerequisiteResult", "vs_battle_actionTargetHitResult", "vs_render_framebufferEffectParameter", "vs_render_framebufferEffectRotation", "vs_render_framebufferEffectRoll", "vs_render_framebufferEffectScale", "vs_render_framebufferEffectUsesPreviousFrame", "vs_render_framebufferEffectDepth", "vs_actors_ashleyMoveInput", "vs_render_framebufferEffectOffset", "vs_render_framebufferEffectTint", "vs_render_framebufferEffectResetBytes", "vs_field_pendingDestinationDoor", "vs_render_framebufferEffectState", "vs_render_framebufferEffectBlendMode", "vs_field_areRoomUpdatesPaused", "vs_field_roomPalettes", "D_800F1BB0", "vs_field_isRoomTintActive", "vs_field_roomPrimitiveRangeEnd", "vs_field_roomPrimitiveRangeStart", "vs_field_entranceDoorRecord", "vs_field_entranceDoorPlatformFlags", "vs_field_isMinimapVisible", "vs_field_roomAnimationTicks", "vs_field_backgroundReferenceVectors", "vs_field_matchingDoorRecords", "vs_field_gimmickAnimationQueue", "vs_field_platformFreezeFrames", "vs_field_pendingGimmickAnimationCount", "vs_field_triggerMarkerFrameTicks", "vs_field_areMovingPlatformsPaused", "vs_field_isPlatformFreezeTintActive", "vs_field_platformBounceFrames", "vs_field_backgroundGradientColors", "vs_field_weatherParameters", "vs_field_backgroundTextureDiscRequest", "vs_field_backgroundLayoutDiscRequest", "vs_field_backgroundOffsetX", "vs_field_backgroundOffsetY", "vs_field_backgroundParallaxScaleXFixed12", "vs_field_backgroundParallaxScaleYFixed12", "vs_field_weatherAmbientSoundId", "vs_field_legacyBackgroundTextureReservationId", "vs_field_weatherParticleCount", "vs_field_weatherParticleCapacity", "vs_field_weatherIntensity", "vs_field_isSolidBackground", "vs_field_screenWeatherFade", "vs_field_legacyBackgroundTexturePage", "vs_field_isTiledBackgroundEnabled", "vs_field_roomWeatherKind", "vs_field_isWeatherVariationEnabled", "vs_field_loadedBackgroundLayout", "vs_field_legacyBackgroundTimBuffer", "vs_field_weatherParticles", "D_800F5160", "_actionEffectMediators", "_armorDpAdjustmentAmounts", "_attackPrerequisiteFunctions", "_firstPersonViewEnabled", "_itemCategorySizes", "_lastValue", "_lootListHead", "vs_main_padInput", "_statCalculators", "_wepIdCategories", "_zoneContext", "pc_gte_anchored", "vs_battle_cameraCurrentSpherical", "vs_battle_cameraTransition", "vs_battle_doorEntered", "vs_battle_mapCompletionFlags", "vs_battle_roomData", "vs_battle_screenTransitionAlpha", "vs_battle_screenTransitionEffect", "vs_battle_screenTransitionSpeed", "vs_battle_screenTransitionStep", "vs_battle_screenTransitionWipeAngle", "vs_gametime_tickspeed", "vs_main_actions", "vs_main_artsPointsRequirements", "vs_main_artsStatus", "vs_main_battleAbilitiesPointsRequirements", "vs_main_buttonRepeat", "vs_main_buttonsPressed", "vs_main_buttonsPreviousState", "vs_main_buttonsReleased", "vs_main_buttonsState", "vs_main_frames", "vs_main_frameBuf", "vs_main_inventory", "vs_main_locationZoneMapIds", "vs_main_mapStatus", "vs_main_nearClip", "vs_main_projectionDistance", "vs_main_soundData", "vs_main_startState", "vs_main_stateFlags", "vs_main_statusEffectParams", "vs_scratch", "vs_view", "vs_event_playbackPhase", "vs_effects_primaryPhase", "vs_effects_resourceReadSlot", "vs_effects_package", "vs_actors_actorRecords", "vs_menu_sceneNotificationBuffer", "vs_menu_sceneNotificationTimer", "vs_battle_textBoxes", "randArr", "randIndex", "vs_effects_secondaryInstances", "vs_battle_objectDataSlots", "pc_qol_skip_charging", "pc_qol_skip_charging_who", "pc_qol_skip_charging_hold_mine", "pc_qol_skip_charging_hold_enemy", "pc_qol_skip_charging_name", "pc_charge_skip_kinds", "pc_charge_skip_pump", "pc_charge_skip_pumped", "charge_skip_from_set", "charge_skip_from", "charge_skip_held", "charge_skip_held_at", "charge_skip_held_vsyncs", "vs_event_eventSource", "_evtFile", "vs_field_minimapBorderPulsePhase", "vs_field_minimapSlideFrame", "vs_battle_characterState", "vs_main_settings", "vs_battle_execMode", "vs_battle_actionState", "_cameraMode", "vs_battle_actors", "vs_event_opcodeSizes", "vs_event_isMenuTransitionActive", "vs_event_skipState", "vs_event_scriptBuffer", "vs_event_threadCursors", "_opcodeFunctionTable", "vs_battle_textBoxStatuses"]
+globals = ["vs_field_zoneMusicIds", "vs_render_isFrameStepPaused", "vs_battle_statusParams5Duration", "vs_battle_statusParams11Duration", "vs_battle_statusParams13Duration", "vs_battle_statusParams14TickInterval", "vs_battle_statusParams17TickInterval", "vs_battle_statusParams19Duration", "vs_state_sceneTimer", "vs_render_legacyOrderingTables", "D_8005DFD4", "vs_render_viewportWidth", "D_8005DFD8", "vs_render_viewportHeight", "vs_render_legacyPrimitiveBuffers", "D_8005E1C4", "D_8005E1D4", "D_8005E244", "vs_state_currentRoomStateSlot", "vs_state_recentRoomEnemyStates", "vs_field_legacyBackgroundGradientPackets", "vs_battle_actionCategoryUsesTargeting", "vs_battle_actionCategoryUsesAreaTargeting", "vs_battle_categoryTargetsBodyParts", "vs_battle_targetingRiskTimer", "vs_field_lockedDoorIndexRanges", "vs_field_lockedDoorRoomPairs", "vs_field_triggerMarkerPaletteSource", "vs_field_isMenuRequestQueued", "vs_effects_tintedActor", "vs_battle_lootMenuOpened", "vs_battle_rewardsFollowAction", "vs_effects_effectBusyFlags", "vs_render_legacyCurrentOrderingTable", "vs_content_overlayWorkspaceOwner", "vs_battle_recoveryRewardMode", "D_800F1908", "vs_field_isFieldRenderingEnabled", "vs_field_interactionFocus", "vs_field_auxiliaryActor", "vs_field_isInteractionPaused", "vs_field_isRoomVisitPending", "vs_render_legacyTexturePageReservations", "vs_field_roomGeometryDrawMode", "vs_battle_hitPrerequisiteResult", "vs_battle_actionTargetHitResult", "vs_render_framebufferEffectParameter", "vs_render_framebufferEffectRotation", "vs_render_framebufferEffectRoll", "vs_render_framebufferEffectScale", "vs_render_framebufferEffectUsesPreviousFrame", "vs_render_framebufferEffectDepth", "vs_actors_ashleyMoveInput", "vs_render_framebufferEffectOffset", "vs_render_framebufferEffectTint", "vs_render_framebufferEffectResetBytes", "vs_field_pendingDestinationDoor", "vs_render_framebufferEffectState", "vs_render_framebufferEffectBlendMode", "vs_field_areRoomUpdatesPaused", "vs_field_roomPalettes", "vs_field_roomTintState", "vs_field_isRoomTintActive", "vs_field_roomPrimitiveRangeEnd", "vs_field_roomPrimitiveRangeStart", "vs_field_entranceDoorRecord", "vs_field_entranceDoorPlatformFlags", "vs_field_isMinimapVisible", "vs_field_roomAnimationTicks", "vs_field_backgroundReferenceVectors", "vs_field_matchingDoorRecords", "vs_field_gimmickAnimationQueue", "vs_field_platformFreezeFrames", "vs_field_pendingGimmickAnimationCount", "vs_field_triggerMarkerFrameTicks", "vs_field_areMovingPlatformsPaused", "vs_field_isPlatformFreezeTintActive", "vs_field_platformBounceFrames", "vs_field_backgroundGradientColors", "vs_field_weatherParameters", "vs_field_backgroundTextureDiscRequest", "vs_field_backgroundLayoutDiscRequest", "vs_field_backgroundOffsetX", "vs_field_backgroundOffsetY", "vs_field_backgroundParallaxScaleXFixed12", "vs_field_backgroundParallaxScaleYFixed12", "vs_field_weatherAmbientSoundId", "vs_field_legacyBackgroundTextureReservationId", "vs_field_weatherParticleCount", "vs_field_weatherParticleCapacity", "vs_field_weatherIntensity", "vs_field_isSolidBackground", "vs_field_screenWeatherFade", "vs_field_legacyBackgroundTexturePage", "vs_field_isTiledBackgroundEnabled", "vs_field_roomWeatherKind", "vs_field_isWeatherVariationEnabled", "vs_field_loadedBackgroundLayout", "vs_field_legacyBackgroundTimBuffer", "vs_field_weatherParticles", "vs_battle_recoveryResetWord", "_actionEffectMediators", "_armorDpAdjustmentAmounts", "_attackPrerequisiteFunctions", "_firstPersonViewEnabled", "_lastValue", "_lootListHead", "vs_main_padInput", "_statCalculators", "_wepIdCategories", "_zoneContext", "pc_gte_anchored", "vs_battle_cameraCurrentSpherical", "vs_battle_cameraTransition", "vs_battle_doorEntered", "vs_battle_mapCompletionFlags", "vs_battle_roomData", "vs_battle_screenTransitionAlpha", "vs_battle_screenTransitionEffect", "vs_battle_screenTransitionSpeed", "vs_battle_screenTransitionStep", "vs_battle_screenTransitionWipeAngle", "vs_gametime_tickspeed", "vs_main_actions", "vs_main_artsStatus", "vs_main_buttonRepeat", "vs_main_buttonsPressed", "vs_main_buttonsPreviousState", "vs_main_buttonsReleased", "vs_main_buttonsState", "vs_main_frames", "vs_main_frameBuf", "vs_main_inventory", "vs_main_locationZoneMapIds", "vs_main_mapStatus", "vs_main_nearClip", "vs_main_projectionDistance", "vs_main_soundData", "vs_main_startState", "vs_main_stateFlags", "vs_scratch", "vs_view", "vs_event_playbackPhase", "vs_effects_primaryPhase", "vs_effects_resourceReadSlot", "vs_effects_package", "vs_actors_actorRecords", "vs_menu_sceneNotificationBuffer", "vs_menu_sceneNotificationTimer", "vs_battle_textBoxes", "randArr", "randIndex", "vs_effects_secondaryInstances", "vs_battle_objectDataSlots", "pc_qol_skip_charging", "pc_qol_skip_charging_who", "pc_qol_skip_charging_hold_mine", "pc_qol_skip_charging_hold_enemy", "pc_qol_skip_charging_name", "pc_charge_skip_kinds", "pc_charge_skip_pump", "pc_charge_skip_pumped", "charge_skip_from_set", "charge_skip_from", "charge_skip_held", "charge_skip_held_at", "charge_skip_held_vsyncs", "vs_event_eventSource", "_evtFile", "vs_field_minimapBorderPulsePhase", "vs_field_minimapSlideFrame", "vs_battle_characterState", "vs_main_settings", "vs_battle_execMode", "vs_battle_actionState", "_cameraMode", "vs_battle_actors", "vs_event_opcodeSizes", "vs_event_isMenuTransitionActive", "vs_event_skipState", "vs_event_scriptBuffer", "vs_event_threadCursors", "_opcodeFunctionTable", "vs_battle_textBoxStatuses"]
 # charge_skip.inc calls snprintf with no declaration in scope (an implicit `int snprintf()`); libc's, as the object calls it.
 declarations = ["int snprintf(char* out, unsigned long size, const char* fmt, ...);"]
 
@@ -836,14 +836,14 @@ functions = [
     { addr = 0x800A141C, name = "vs_actors_getBoneScreenPosition", zig = "project_bone_point.projectBonePoint" },
     { addr = 0x800A152C, name = "vs_actors_findBoneIndex", zig = "find_bone.findBone" },
     { addr = 0x800A1648, name = "vs_actors_boneTagValue", zig = "vs_actors_boneTagValue.vs_actors_boneTagValue" },
-    { addr = 0x800A1720, name = "func_800A1720", zig = "func_800A1720.func_800A1720" },
-    { addr = 0x800A17BC, name = "func_800A17BC", zig = "func_800A17BC.func_800A17BC" },
+    { addr = 0x800A1720, name = "vs_actors_readAttachmentMatrix", zig = "vs_actors_readAttachmentMatrix.vs_actors_readAttachmentMatrix" },
+    { addr = 0x800A17BC, name = "vs_actors_readBoneMatrixAndArmature", zig = "vs_actors_readBoneMatrixAndArmature.vs_actors_readBoneMatrixAndArmature" },
     { addr = 0x800A190C, name = "vs_actors_anchorPoint", zig = "vs_actors_anchorPoint.vs_actors_anchorPoint" },
-    { addr = 0x800A1AF8, name = "func_800A1AF8", zig = "func_800A1AF8.func_800A1AF8" },
-    { addr = 0x800A1B28, name = "func_800A1B28", zig = "func_800A1B28.func_800A1B28" },
-    { addr = 0x800A1B9C, name = "func_800A1B9C", zig = "func_800A1B9C.func_800A1B9C" },
-    { addr = 0x800A1C10, name = "func_800A1C10", zig = "bone_view_point.boneViewPoint" },
-    { addr = 0x800A1DE8, name = "func_800A1DE8", zig = "bone_view_matrix.boneViewMatrix" },
+    { addr = 0x800A1AF8, name = "vs_actors_getBoneEndpointByIndex", zig = "vs_actors_getBoneEndpointByIndex.vs_actors_getBoneEndpointByIndex" },
+    { addr = 0x800A1B28, name = "vs_actors_getBoneEndpointByTag", zig = "vs_actors_getBoneEndpointByTag.vs_actors_getBoneEndpointByTag" },
+    { addr = 0x800A1B9C, name = "vs_actors_getBoneEndpointByLimb", zig = "vs_actors_getBoneEndpointByLimb.vs_actors_getBoneEndpointByLimb" },
+    { addr = 0x800A1C10, name = "vs_actors_computeBoneEndpoint", zig = "bone_view_point.boneViewPoint" },
+    { addr = 0x800A1DE8, name = "vs_actors_resolveBoneMatrix", zig = "bone_view_matrix.boneViewMatrix" },
     { addr = 0x800A208C, name = "vs_actors_beginActorJumpToTile", zig = "start_jump.startJump" },
     { addr = 0x800A249C, name = "vs_actors_playActorTurnAnimation", zig = "turn_toward.turnToward" },
     { addr = 0x800A2574, name = "vs_battle_finishEnemyCombatPose", zig = "vs_battle_finishEnemyCombatPose.vs_battle_finishEnemyCombatPose" },
@@ -861,7 +861,7 @@ overlay = "battle"
 unit = "pc/src/game/BATTLE/BATTLE.PRG/7CD68.c"
 functions = [
     { addr = 0x800E5568, name = "vs_battle_calculateRangeShapeExtent", zig = "vs_battle_calculateRangeShapeExtent.vs_battle_calculateRangeShapeExtent" },
-    { addr = 0x800E5600, name = "func_800E5600", zig = "action_radius.actionRadius" },
+    { addr = 0x800E5600, name = "vs_battle_calculateActionAreaReach", zig = "action_radius.actionRadius" },
     { addr = 0x800E5698, name = "vs_battle_calculateActionRangeSquared", zig = "action_range_squared.actionRangeSquared" },
     { addr = 0x800E5710, name = "vs_battle_aiBuildAiActionMetadata", zig = "fill_action_metadata.fillActionMetadata" },
     { addr = 0x800E5998, name = "vs_battle_aiResolveAiLinkedActors", zig = "vs_battle_aiResolveAiLinkedActors.vs_battle_aiResolveAiLinkedActors" },
@@ -876,7 +876,7 @@ functions = [
 
 [subsystem.battle_7CD68_port.views]
 types = ["D_800F4538_t", "D_800F16EC_t", "D_800F58BC_t", "actionMetadataAction", "actionMetadataEntry", "vs_battle_aiState", "actionMetadataStats", "vs_battle_actor", "actorInitializationStats", "actorSettingsWord", "func_800E5568_t", "func_800E5698_t2", "func_800E5A74_t", "vs_action_t", "vs_actors_ModelInstance", "vs_battle_actor2"]
-globals = ["D_80069C08", "vs_battle_aiTerrainRejectMasks", "vs_battle_aiPerceptionRangesSquared", "vs_battle_aiWanderTimingPresets", "vs_battle_aiDirectionDeltas", "vs_battle_aiDecisionCallbacks", "vs_battle_aiViewAngles", "vs_battle_aiStepHeights", "vs_battle_aiFacingDelayScales", "vs_battle_aiActorAiStates", "D_800F58B8", "vs_battle_aiRoomAiState", "D_800F58C0", "vs_battle_roomNavigationWaypoints", "D_800F58D0", "D_800F590C", "vs_battle_actors", "vs_main_actions"]
+globals = ["vs_battle_aiPatrolRates", "vs_battle_aiTerrainRejectMasks", "vs_battle_aiPerceptionRangesSquared", "vs_battle_aiWanderTimingPresets", "vs_battle_aiDirectionDeltas", "vs_battle_aiDecisionCallbacks", "vs_battle_aiViewAngles", "vs_battle_aiStepHeights", "vs_battle_aiFacingDelayScales", "vs_battle_aiActorAiStates", "vs_battle_aiTileFlagMap", "vs_battle_aiRoomAiState", "D_800F58C0", "vs_battle_roomNavigationWaypoints", "vs_battle_roomNavigationFloorHeights", "D_800F590C", "vs_battle_actors", "vs_main_actions"]
 
 [subsystem.battle_71618_port]
 overlay = "battle"
@@ -885,11 +885,11 @@ functions = [
     { addr = 0x800D9E18, name = "vs_battle_aiMoveForActionCandidate", zig = "vs_battle_aiMoveForActionCandidate.vs_battle_aiMoveForActionCandidate" },
     { addr = 0x800DA1D4, name = "vs_battle_aiUpdateCombatPursuit", zig = "vs_battle_aiUpdateCombatPursuit.vs_battle_aiUpdateCombatPursuit" },
     { addr = 0x800DA4BC, name = "vs_battle_aiTryApproachPlannedTarget", zig = "vs_battle_aiTryApproachPlannedTarget.vs_battle_aiTryApproachPlannedTarget" },
-    { addr = 0x800DA5CC, name = "func_800DA5CC", zig = "func_800DA5CC.func_800DA5CC" },
+    { addr = 0x800DA5CC, name = "vs_battle_aiUpdateCloseFollowBehavior", zig = "vs_battle_aiUpdateCloseFollowBehavior.vs_battle_aiUpdateCloseFollowBehavior" },
     { addr = 0x800DA6A4, name = "vs_battle_aiUpdateEnemyPursuitBehavior", zig = "vs_battle_aiUpdateEnemyPursuitBehavior.vs_battle_aiUpdateEnemyPursuitBehavior" },
-    { addr = 0x800DA738, name = "func_800DA738", zig = "func_800DA738.func_800DA738" },
+    { addr = 0x800DA738, name = "vs_battle_aiUpdateGuardMovementBehavior", zig = "vs_battle_aiUpdateGuardMovementBehavior.vs_battle_aiUpdateGuardMovementBehavior" },
     { addr = 0x800DAA6C, name = "vs_battle_aiUpdatePatrolCombatBehavior", zig = "vs_battle_aiUpdatePatrolCombatBehavior.vs_battle_aiUpdatePatrolCombatBehavior" },
-    { addr = 0x800DAAD8, name = "func_800DAAD8", zig = "func_800DAAD8.func_800DAAD8" },
+    { addr = 0x800DAAD8, name = "vs_battle_aiUpdateEscortCombatBehavior", zig = "vs_battle_aiUpdateEscortCombatBehavior.vs_battle_aiUpdateEscortCombatBehavior" },
     { addr = 0x800DAC80, name = "vs_battle_aiTryExecuteActionCandidate", zig = "vs_battle_aiTryExecuteActionCandidate.vs_battle_aiTryExecuteActionCandidate" },
     { addr = 0x800DAD9C, name = "vs_battle_aiTryExecutePlannedActions", zig = "vs_battle_aiTryExecutePlannedActions.vs_battle_aiTryExecutePlannedActions" },
     { addr = 0x800DAED0, name = "vs_battle_aiUpdateActorDecisions", zig = "vs_battle_aiUpdateActorDecisions.vs_battle_aiUpdateActorDecisions" },
@@ -898,7 +898,7 @@ functions = [
 
 [subsystem.battle_71618_port.views]
 types = ["D_800F16EC_t", "D_800F4538_t", "D_800F45E0_t", "D_800F58BC_t", "D_800F5920_t", "actionCandidateEntry", "vs_battle_aiState", "vs_battle_actor", "actionDispatchEntry", "actionDispatchModel", "da4bcEntry", "da4bcEntryTarget", "da4bcModel", "da4bcPoint", "func_800DCAA0_t", "vs_actors_ModelInstance", "vs_battle_actor2"]
-globals = ["vs_battle_aiFrameTickBudget", "vs_actors_actorRecords", "vs_field_gimmickInstances", "vs_battle_aiActorAiStates", "vs_battle_aiRoomAiState", "vs_battle_aiCandidateEngagedThisUpdate", "D_800F5920", "vs_battle_actors"]
+globals = ["vs_battle_aiFrameTickBudget", "vs_actors_actorRecords", "vs_field_gimmickInstances", "vs_battle_aiActorAiStates", "vs_battle_aiRoomAiState", "vs_battle_aiCandidateEngagedThisUpdate", "vs_battle_aiArenaOrbit", "vs_battle_actors"]
 
 [subsystem.battle_573B8_port]
 overlay = "battle"
@@ -978,7 +978,7 @@ functions = [
 
 [subsystem.battle_58578_port.views]
 types = ["D_800EB9B8_t", "D_800EB9B8_unk990", "D_800F45E0_t", "MATRIX", "SVECTOR", "_mpdRoomSection3", "_sphericalCamera", "func_800C0FA8_t2", "func_800C1564_flags", "func_800C1564_t", "func_800C4794_t", "func_800C5798_t", "menuCircleVertex", "pc_classic_target_line", "pc_classic_target_marker", "pc_classic_target_row"]
-globals = ["D_800EA130", "vs_battle_positionCursorSpriteOffsets", "vs_battle_positionCursorSpriteSizes", "vs_battle_positionCursorSpriteTexCoords", "vs_battle_positionCursorBlinkFrame", "vs_battle_targetSphere", "vs_field_gimmickInstances", "vs_battle_targetColumnTopOffset", "pc_gte_anchored", "vs_battle_cursorBrightnessAnimation", "vs_battle_rowAnimationSteps", "vs_scratch", "vs_view"]
+globals = ["vs_battle_areaMapAndTargetSphereTables", "vs_battle_positionCursorSpriteOffsets", "vs_battle_positionCursorSpriteSizes", "vs_battle_positionCursorSpriteTexCoords", "vs_battle_positionCursorBlinkFrame", "vs_battle_targetSphere", "vs_field_gimmickInstances", "vs_battle_targetColumnTopOffset", "pc_gte_anchored", "vs_battle_cursorBrightnessAnimation", "vs_battle_rowAnimationSteps", "vs_scratch", "vs_view"]
 
 [subsystem.battle_44F14_port]
 overlay = "battle"
@@ -1011,7 +1011,7 @@ functions = [
 
 [subsystem.battle_44F14_port.views]
 types = ["vs_actors_ModelInstance", "D_800F4538_unk1864", "D_800F4538_unk64", "vs_actors_ShpModel", "D_800F4538_unkC54", "D_800F45E0_t", "MATRIX", "SVECTOR", "_mpdRoomSection3", "cameraTransformScratch", "objectAnimationState", "objectMotionContext", "vs_battle_wepModels_t"]
-globals = ["vs_render_cameraBasisMatrix", "D_800E91A4", "vs_field_gimmickSpinHeightSteps", "vs_field_gimmickSpinPitchSteps", "vs_field_gimmickSpinYawSteps", "vs_field_gimmickSpinRollSteps", "vs_field_gimmickBounceHeightSteps", "vs_field_gimmickTiltDepthSteps", "vs_field_gimmickTiltAngleSteps", "vs_field_gimmickRollHeightSteps", "vs_field_gimmickRollDisplacementSteps", "vs_field_gimmickRollAngleSteps", "vs_field_gimmickSquashHeightSteps", "vs_field_gimmickSquashScaleX", "vs_field_gimmickSquashScaleY", "vs_field_gimmickSquashScaleZ", "D_800E9278", "vs_actors_modelRenderContext", "vs_actors_animationEventLengths", "vs_actors_drawnWeaponSoundIds", "vs_actors_animationEventPoints", "vs_effects_effectBusyFlags", "vs_actors_actorRecords", "vs_field_gimmickInstances", "D_800F4910", "vs_actors_supportingGimmickIndex", "vs_battle_wepModels", "vs_actors_boneMatrixScratch", "vs_gametime_tickspeed", "func_800AE47C__reported", "vs_actors_renderPassCounter", "vs_actors_isActorUpdateComplete", "vs_actors_pushedGimmickIndex", "func_800AEF94__reported", "func_800AEF94__zero"]
+globals = ["vs_render_cameraBasisMatrix", "vs_audio_objectSurfaceSoundIds", "vs_field_gimmickSpinHeightSteps", "vs_field_gimmickSpinPitchSteps", "vs_field_gimmickSpinYawSteps", "vs_field_gimmickSpinRollSteps", "vs_field_gimmickBounceHeightSteps", "vs_field_gimmickTiltDepthSteps", "vs_field_gimmickTiltAngleSteps", "vs_field_gimmickRollHeightSteps", "vs_field_gimmickRollDisplacementSteps", "vs_field_gimmickRollAngleSteps", "vs_field_gimmickSquashHeightSteps", "vs_field_gimmickSquashScaleX", "vs_field_gimmickSquashScaleY", "vs_field_gimmickSquashScaleZ", "vs_field_tileSurfaceIds", "vs_actors_modelRenderContext", "vs_actors_animationEventLengths", "vs_actors_drawnWeaponSoundIds", "vs_actors_animationEventPoints", "vs_effects_effectBusyFlags", "vs_actors_actorRecords", "vs_field_gimmickInstances", "vs_render_actorCameraMatrix", "vs_actors_supportingGimmickIndex", "vs_battle_wepModels", "vs_actors_boneMatrixScratch", "vs_gametime_tickspeed", "func_800AE47C__reported", "vs_actors_renderPassCounter", "vs_actors_isActorUpdateComplete", "vs_actors_pushedGimmickIndex", "func_800AEF94__reported", "func_800AEF94__zero"]
 
 [subsystem.battle_74088_port]
 overlay = "battle"
@@ -1035,7 +1035,7 @@ functions = [
 
 [subsystem.battle_74088_port.views]
 types = ["func_800DEEA4_t", "func_800DEB10_t", "D_800F4538_t", "vs_actors_ModelInstance", "D_800F45E0_t", "D_800F58BC_t", "D_800F5920_t", "SVECTOR", "actionCandidateEntry", "vs_battle_aiState", "actionChoice", "actionChoiceFlags", "actionChoiceInfo", "actionCostView", "actionReactionAction", "actionReactionMotion", "vs_battle_actor", "actionScoreMetadata", "actionSlotConfig", "actionStatApplication", "actionStatDelta", "actionStatSnapshot", "actorEvaluationContext", "actorEvaluationStats", "func_800DCAA0_t", "nearestWaypointDestination", "statusEffectTable", "statusEffectTick", "vs_battle_actor2", "vs_battle_uiEquipment_limb"]
-globals = ["vs_battle_aiTimedStatusFlags", "D_80069BD0", "vs_actors_actorRecords", "vs_field_gimmickInstances", "vs_battle_aiActorAiStates", "vs_battle_aiRoomAiState", "vs_battle_roomNavigationWaypoints", "D_800F58D0", "vs_battle_aiPlanningStatsSnapshot", "vs_battle_aiPlanningPassCandidates", "vs_battle_aiFallbackCandidateCount", "vs_battle_aiFallbackSlotMask", "vs_battle_aiFallbackCandidates", "vs_battle_aiPlanningWorkspace", "vs_battle_aiCandidateExclusions", "D_800F5920", "vs_battle_actors", "vs_main_actions", "vs_main_statusEffectParams"]
+globals = ["vs_battle_aiTimedStatusFlags", "vs_battle_aiActionStatusWeights", "vs_actors_actorRecords", "vs_field_gimmickInstances", "vs_battle_aiActorAiStates", "vs_battle_aiRoomAiState", "vs_battle_roomNavigationWaypoints", "vs_battle_roomNavigationFloorHeights", "vs_battle_aiPlanningStatsSnapshot", "vs_battle_aiPlanningPassCandidates", "vs_battle_aiFallbackCandidateCount", "vs_battle_aiFallbackSlotMask", "vs_battle_aiFallbackCandidates", "vs_battle_aiPlanningWorkspace", "vs_battle_aiCandidateExclusions", "vs_battle_aiArenaOrbit", "vs_battle_actors", "vs_main_actions"]
 
 [subsystem.battle_6F014_port]
 overlay = "battle"
@@ -1064,7 +1064,7 @@ functions = [
 
 [subsystem.battle_6F014_port.views]
 types = ["D_800F569C_t", "RECT", "VECTOR", "pFileBlock1", "pFileBlock1Data", "pFileBlock1Indices", "pFileBlock2", "pFileBlock3", "pFileBlock5", "pFileBlock9", "pFileCurveBlock", "p_file_t", "vs_main_CdFile", "vs_main_DataFile", "vs_main_CdQueueSlot"]
-globals = ["vs_effects_emptyPackage", "vs_effects_actionRequest", "vs_effects_curveSamples", "vs_effects_secondaryRequest", "vs_effects_textureLoadIndex", "vs_effects_textureLoads", "D_800F5680", "D_800F5684", "vs_effects_resourceReadSlot", "vs_effects_savedPackage", "vs_effects_package", "vs_effects_textureLoadBuffer", "vs_effects_actionPackage", "vs_effects_secondaryPackage", "D_800F5874", "_plgEntryPointCount", "_plgLoadContext", "_plgLoadState", "vs_battle_effectRenderers", "vs_battle_pFileLoadContext", "vs_battle_pfileBuf", "vs_overlay_slots"]
+globals = ["vs_effects_emptyPackage", "vs_effects_actionRequest", "vs_effects_curveSamples", "vs_effects_secondaryRequest", "vs_effects_textureLoadIndex", "vs_effects_textureLoads", "vs_effects_textureLoadState", "D_800F5684", "vs_effects_resourceReadSlot", "vs_effects_savedPackage", "vs_effects_package", "vs_effects_textureLoadBuffer", "vs_effects_actionPackage", "vs_effects_secondaryPackage", "vs_effects_loadedTextureSlots", "_plgEntryPointCount", "_plgLoadContext", "_plgLoadState", "vs_battle_effectRenderers", "vs_battle_pFileLoadContext", "vs_battle_pfileBuf", "vs_overlay_slots"]
 
 [subsystem.battle_771A8_port]
 overlay = "battle"
@@ -1098,7 +1098,7 @@ functions = [
 
 [subsystem.battle_771A8_port.views]
 types = ["D_800F16EC_t", "D_800F4538_t", "D_800F58BC_t", "D_800F5910_t", "directionalCacheBits", "vs_battle_aiState", "func_8008D2C0_t", "func_800DFA54_t", "func_800E1238_t", "movementActorPosition", "movementCheckObject", "movementRecoveryContext", "movementStepActor", "obstructionCache", "obstructionModel", "obstructionVector", "vs_battle_actor", "targetMovementModel", "wanderObject", "vs_actors_ModelInstance", "vs_battle_actor2"]
-globals = ["vs_battle_aiRouteStepDirections", "D_800F1760", "vs_actors_actorRecords", "vs_battle_aiRoomAiState", "vs_battle_roomNavigationPatrolRoutes", "vs_battle_roomNavigationRouteGates", "vs_battle_actors"]
+globals = ["vs_battle_aiRouteStepDirections", "vs_battle_aiDetourStepHandlers", "vs_actors_actorRecords", "vs_battle_aiRoomAiState", "vs_battle_roomNavigationPatrolRoutes", "vs_battle_roomNavigationRouteGates", "vs_battle_actors"]
 
 [subsystem.battle_6FA60_port]
 overlay = "battle"
@@ -1172,7 +1172,7 @@ functions = [
 
 [subsystem.battle_7EE98_port.views]
 types = ["D_800F4538_t", "D_800F58BC_t", "D_800F5920_t", "vs_battle_actor", "vs_battle_aiState", "func_800E78F4_t2", "radialMotion", "radialMotionActor", "trackingMotion", "trackingMotionActor", "trackingMotionStats", "vs_battle_actor2", "vs_actors_ModelInstance"]
-globals = ["vs_battle_aiRadialRetreatPath", "vs_actors_actorRecords", "vs_battle_aiRoomAiState", "vs_battle_aiOrbitAngularVelocity", "vs_battle_aiOrbitHeightOffset", "D_800F5920"]
+globals = ["vs_battle_aiRadialRetreatPath", "vs_actors_actorRecords", "vs_battle_aiRoomAiState", "vs_battle_aiOrbitAngularVelocity", "vs_battle_aiOrbitHeightOffset", "vs_battle_aiArenaOrbit"]
 
 [subsystem.battle_3A1A0_port]
 overlay = "battle"
@@ -1200,7 +1200,7 @@ functions = [
     { addr = 0x800A4494, name = "vs_field_checkPlatformActorObstruction", zig = "vs_field_checkPlatformActorObstruction.vs_field_checkPlatformActorObstruction" },
     { addr = 0x800A46A4, name = "vs_field_isHangingActorObstructed", zig = "vs_field_isHangingActorObstructed.vs_field_isHangingActorObstructed" },
     { addr = 0x800A47C4, name = "vs_field_areGimmicksMoving", zig = "vs_field_areGimmicksMoving.vs_field_areGimmicksMoving" },
-    { addr = 0x800A4828, name = "func_800A4828", zig = "func_800A4828.func_800A4828" },
+    { addr = 0x800A4828, name = "vs_actors_drawActorModelWhileHidden", zig = "vs_actors_drawActorModelWhileHidden.vs_actors_drawActorModelWhileHidden" },
     { addr = 0x800A48CC, name = "vs_actors_beginActorJumpMovement", zig = "vs_actors_beginActorJumpMovement.vs_actors_beginActorJumpMovement" },
     { addr = 0x800A4A24, name = "vs_field_findMovingPlatformById", zig = "vs_field_findMovingPlatformById.vs_field_findMovingPlatformById" },
     { addr = 0x800A4A88, name = "vs_actors_updateActorPlatformContact", zig = "vs_actors_updateActorPlatformContact.vs_actors_updateActorPlatformContact" },
@@ -1222,7 +1222,7 @@ functions = [
 
 [subsystem.battle_3A1A0_port.views]
 types = ["ActorCollisionSamples", "D_1F8003BC_t", "D_800F4538_t", "D_800F45E0_t", "MATRIX", "SVECTOR", "collisionResponseScratch", "collisionScratchView", "func_8006EBF8_t", "func_8006EBF8_t_fields", "vs_field_ActorPlacement", "func_8008D2C0_t", "vs_actors_FallDirection", "func_800A6660_t", "probePosition", "vs_battleMovementModeFlags"]
-globals = ["vs_field_gimmickRollOrientations", "vs_field_interactingGimmickId", "D_800E90BC", "vs_actors_motionResultAnimations", "vs_actors_motionResultOneAnimationId", "vs_actors_hangMotionAnimationId", "vs_actors_slowQuadrantMoveAnimations", "vs_actors_fastQuadrantMoveAnimations", "D_800E9278", "vs_field_gimmickSpinHeightSteps", "vs_field_areMovingPlatformsPaused", "vs_actors_actorRecords", "vs_field_gimmickInstances", "vs_field_gimmickInteractionDirection", "vs_field_collisionProbeTile", "vs_actors_platformContactId", "vs_actors_supportingGimmickIndex", "vs_field_collisionProbeDirection", "vs_field_collisionProbePosition", "vs_field_collisionProbeHeight", "vs_actors_isActorUpdateComplete", "vs_gametime_tickspeed", "vs_field_findMovingPlatformById__sp10"]
+globals = ["vs_field_gimmickRollOrientations", "vs_field_interactingGimmickId", "vs_actors_motionResultResetWord", "vs_actors_motionResultAnimations", "vs_actors_motionResultOneAnimationId", "vs_actors_hangMotionAnimationId", "vs_actors_slowQuadrantMoveAnimations", "vs_actors_fastQuadrantMoveAnimations", "vs_field_tileSurfaceIds", "vs_field_gimmickSpinHeightSteps", "vs_field_areMovingPlatformsPaused", "vs_actors_actorRecords", "vs_field_gimmickInstances", "vs_field_gimmickInteractionDirection", "vs_field_collisionProbeTile", "vs_actors_platformContactId", "vs_actors_supportingGimmickIndex", "vs_field_collisionProbeDirection", "vs_field_collisionProbePosition", "vs_field_collisionProbeHeight", "vs_actors_isActorUpdateComplete", "vs_gametime_tickspeed", "vs_field_findMovingPlatformById__sp10"]
 
 [subsystem.battle_40564_port]
 overlay = "battle"
@@ -1285,7 +1285,7 @@ functions = [
 
 [subsystem.battle_40564_port.views]
 types = ["DR_MOVE", "vs_actors_TextureAnimationSlot", "vs_actors_ShpModel", "D_800F4538_unkC54", "D_800F45E0_t", "RECT", "SVECTOR", "_armature_t", "_mpdRoomSection3", "actorCollisionExclusion", "func_8006EBF8_t_fields", "func_8008D2C0_t", "vs_actors_TextureAnimationKey", "func_800AB098_t", "func_800ACF54_t", "texMapOverlay_t", "vs_battle_wepModels_t"]
-globals = ["vs_actors_sharedSequenceBankIndex", "vs_actors_sheathedWeaponAnimationBases", "vs_actors_secondarySlotSequences", "vs_actors_sharedSequenceBankTexturePages", "vs_actors_actorRecords", "vs_field_gimmickInstances", "vs_actors_platformContactId", "vs_actors_supportingGimmickIndex", "vs_field_platformContactSearchDepth", "vs_actors_pushedGimmickIndex", "vs_battle_wepModels", "vs_gametime_tickspeed", "vs_field_collisionProbeDirection", "vs_field_findMovingPlatformById__platforms", "D_800E9278", "vs_actors_airTimerEndAnimations", "vs_actors_softLandingAnimations", "vs_actors_hardLandingAnimations", "vs_actors_landingRecoveryAnimations", "vs_field_collisionProbeTile"]
+globals = ["vs_actors_sharedSequenceBankIndex", "vs_actors_sheathedWeaponAnimationBases", "vs_actors_secondarySlotSequences", "vs_actors_sharedSequenceBankTexturePages", "vs_actors_actorRecords", "vs_field_gimmickInstances", "vs_actors_platformContactId", "vs_actors_supportingGimmickIndex", "vs_field_platformContactSearchDepth", "vs_actors_pushedGimmickIndex", "vs_battle_wepModels", "vs_gametime_tickspeed", "vs_field_collisionProbeDirection", "vs_field_findMovingPlatformById__platforms", "vs_field_tileSurfaceIds", "vs_actors_airTimerEndAnimations", "vs_actors_softLandingAnimations", "vs_actors_hardLandingAnimations", "vs_actors_landingRecoveryAnimations", "vs_field_collisionProbeTile"]
 
 [subsystem.battle_2842C_port]
 overlay = "battle"
@@ -1320,7 +1320,7 @@ functions = [
     { addr = 0x8009291C, name = "vs_field_startRoomEffect", zig = "vs_field_startRoomEffect.vs_field_startRoomEffect" },
     { addr = 0x80092A18, name = "vs_field_releaseRoomEffects", zig = "vs_field_releaseRoomEffects.vs_field_releaseRoomEffects" },
     { addr = 0x80092B04, name = "vs_field_executeRoomEffectCommands", zig = "vs_field_executeRoomEffectCommands.vs_field_executeRoomEffectCommands" },
-    { addr = 0x80092C68, name = "func_80092C68", zig = "func_80092C68.func_80092C68" },
+    { addr = 0x80092C68, name = "vs_field_setRoomEffectBoxVelocity", zig = "vs_field_setRoomEffectBoxVelocity.vs_field_setRoomEffectBoxVelocity" },
     { addr = 0x80092E14, name = "vs_field_setRoomEffectVelocity", zig = "vs_field_setRoomEffectVelocity.vs_field_setRoomEffectVelocity" },
     { addr = 0x80092E7C, name = "vs_field_setRoomEffectTransform", zig = "vs_field_setRoomEffectTransform.vs_field_setRoomEffectTransform" },
     { addr = 0x80092EDC, name = "vs_field_writeRoomEffectTransform", zig = "vs_field_writeRoomEffectTransform.vs_field_writeRoomEffectTransform" },
@@ -1398,7 +1398,7 @@ functions = [
 
 [subsystem.battle_2842C_port.views]
 types = ["CVECTOR", "DVECTOR", "D_800F1BAC_t", "vs_field_RoomEffectInstance", "vs_field_SwingEffectRecord", "POLY_FT4", "POLY_GT4", "P_TAG", "RECT", "SVECTOR", "TILE", "_mpdRoomSectionB", "vs_field_TextureFrameEffect", "vs_field_TextureScrollEffect", "func_80091FE8_t", "func_80092548_t", "vs_field_RoomEffectCommandHeader", "func_80092F74_t", "vs_field_RoomEffectCommand", "vs_field_MpdTriangleColorView", "vs_field_MpdQuadColorView", "func_800962E4_t", "vs_battle_backgroundLayout", "vs_battle_backgroundTile", "vs_scratch_t", "vs_view_t", "vs_camera_t"]
-globals = ["vs_field_weatherVolumeByIntensity", "D_80068F04", "D_80068F64", "D_80068F94", "vs_battle_labelCaptionRects", "vs_battle_statusLabelLayouts", "vs_battle_statusLabelColors", "D_80069144", "D_8006917C", "D_800691E4", "vs_field_textureEffectHandlers", "vs_field_roomEffectOpcodeHandlers", "D_800E861C", "vs_battle_lockedLabelHalfHeights", "vs_battle_lockedLabelPieces", "vs_field_areRoomUpdatesPaused", "vs_battle_floatingLabels", "vs_battle_placedLabelPositions", "vs_field_roomAnimationTicks", "vs_field_isRoomEffectSoundRestored", "vs_field_weatherParameters", "vs_field_weatherIntensityScale", "D_800F1DA8", "vs_field_backgroundOffsetX", "vs_field_backgroundOffsetY", "vs_field_weatherAmbientSoundId", "vs_field_weatherParticleCount", "vs_field_weatherParticleCapacity", "vs_field_weatherIntensity", "vs_field_roomWeatherKind", "vs_field_isWeatherVariationEnabled", "vs_field_weatherParticles", "vs_field_roomEffectInstances", "vs_field_roomEffectSoundId", "vs_field_textureEffectCount", "vs_field_roomEffectScriptCount", "vs_battle_actorMarkers", "vs_battle_actorMarkersHidden", "vs_battle_abilityTimingCueFrames", "vs_battle_actorMarkerSides", "vs_battle_statusLabelStepTimer", "vs_battle_ashleyStatusLabelsSuppressed", "vs_battle_placedLabelCount", "vs_battle_floatingLabelCount", "vs_battle_abilityTimingCuePosition", "pc_emote_record", "pc_gte_anchored", "vs_battle_roomData", "vs_gametime_tickspeed", "vs_main_settings", "vs_view", "vs_main_stateFlags"]
+globals = ["vs_field_weatherVolumeByIntensity", "vs_battle_markerFrameScreenCorners", "vs_battle_markerFrameTexCoords", "vs_battle_markerIconOffsets", "vs_battle_labelCaptionRects", "vs_battle_statusLabelLayouts", "vs_battle_statusLabelColors", "vs_battle_statChangeFirstWordRects", "vs_battle_statChangeSecondWordRects", "vs_battle_valueLabelDecimalFormat", "vs_field_textureEffectHandlers", "vs_field_roomEffectOpcodeHandlers", "vs_battle_valueCaptionRectIndices", "vs_battle_lockedLabelHalfHeights", "vs_battle_lockedLabelPieces", "vs_field_areRoomUpdatesPaused", "vs_battle_floatingLabels", "vs_battle_placedLabelPositions", "vs_field_roomAnimationTicks", "vs_field_isRoomEffectSoundRestored", "vs_field_weatherParameters", "vs_field_weatherIntensityScale", "vs_field_weatherIntensityStep", "vs_field_backgroundOffsetX", "vs_field_backgroundOffsetY", "vs_field_weatherAmbientSoundId", "vs_field_weatherParticleCount", "vs_field_weatherParticleCapacity", "vs_field_weatherIntensity", "vs_field_roomWeatherKind", "vs_field_isWeatherVariationEnabled", "vs_field_weatherParticles", "vs_field_roomEffectInstances", "vs_field_roomEffectSoundId", "vs_field_textureEffectCount", "vs_field_roomEffectScriptCount", "vs_battle_actorMarkers", "vs_battle_actorMarkersHidden", "vs_battle_abilityTimingCueFrames", "vs_battle_actorMarkerSides", "vs_battle_statusLabelStepTimer", "vs_battle_ashleyStatusLabelsSuppressed", "vs_battle_placedLabelCount", "vs_battle_floatingLabelCount", "vs_battle_abilityTimingCuePosition", "pc_emote_record", "pc_gte_anchored", "vs_battle_roomData", "vs_gametime_tickspeed", "vs_main_settings", "vs_view", "vs_main_stateFlags"]
 # 2842C.c calls it with no declaration in scope (an implicit `int f()`); 5BF94.h's prototype, as the object passes it.
 declarations = ["void vs_battle_renderTextRawColor(char const* text, int xy, int color, void* nextPrim);"]
 
@@ -1470,7 +1470,7 @@ functions = [
     { addr = 0x8009F858, name = "vs_field_gimmickSubtype", zig = "vs_field_gimmickSubtype.vs_field_gimmickSubtype" },
     { addr = 0x8009F898, name = "vs_actors_setWeaponBrightnessOverride", zig = "vs_actors_setWeaponBrightnessOverride.vs_actors_setWeaponBrightnessOverride" },
     { addr = 0x8009F8DC, name = "vs_actors_animationBattleWindowFrame", zig = "vs_actors_animationBattleWindowFrame.vs_actors_animationBattleWindowFrame" },
-    { addr = 0x8009F940, name = "func_8009F940", zig = "func_8009F940.func_8009F940" },
+    { addr = 0x8009F940, name = "vs_battle_setActorEdgeHighlight", zig = "vs_battle_setActorEdgeHighlight.vs_battle_setActorEdgeHighlight" },
     { addr = 0x8009F990, name = "vs_actors_setActorSoundOverrides", zig = "vs_actors_setActorSoundOverrides.vs_actors_setActorSoundOverrides" },
     { addr = 0x8009F9F4, name = "vs_actors_applyActorSoundOverrides", zig = "vs_actors_applyActorSoundOverrides.vs_actors_applyActorSoundOverrides" },
     { addr = 0x8009FB64, name = "vs_actors_setRoomActorScale", zig = "vs_actors_setRoomActorScale.vs_actors_setRoomActorScale" },
@@ -1505,12 +1505,12 @@ functions = [
     { addr = 0x800A1178, name = "vs_actors_findTaggedBoneTransform", zig = "vs_actors_findTaggedBoneTransform.vs_actors_findTaggedBoneTransform" },
     { addr = 0x800A11D8, name = "vs_actors_readBoneTransformAndArmature", zig = "vs_actors_readBoneTransformAndArmature.vs_actors_readBoneTransformAndArmature" },
     { addr = 0x800A1280, name = "vs_actors_targetPoint", zig = "vs_actors_targetPoint.vs_actors_targetPoint" },
-    { addr = 0x800A13EC, name = "func_800A13EC", zig = "func_800A13EC.func_800A13EC" },
+    { addr = 0x800A13EC, name = "vs_actors_projectBoneEndpoint", zig = "vs_actors_projectBoneEndpoint.vs_actors_projectBoneEndpoint" },
 ]
 
 [subsystem.battle_30DB0_port.views]
 types = ["D_1F80035C_t", "D_800E8FB4_t", "D_800F4538_t2", "D_800F4538_unk1864", "D_800F4538_unk58_2", "D_800F4538_unk64", "vs_actors_ShpModel", "D_800F4538_unkC54", "D_800F45E0_t", "D_800F45E0_unk68", "MATRIX", "RECT", "SVECTOR", "VECTOR", "_wepModelOffsets", "func_8009C378_t", "func_800A0024_t", "vs_battle_objectData", "vs_battle_wepModels_t", "vs_main_CdQueueSlot"]
-globals = ["vs_actors_sharedSequenceIdsByKind", "vs_content_legacySequenceDiscOffsets", "vs_content_legacySequenceSectorCounts", "vs_content_legacyWepDiscOffsets", "vs_battle_chainAbilityAnimationGroups", "vs_content_legacyMaterialSequenceDiscOffsets", "vs_content_legacyMaterialSequenceSectorCounts", "vs_content_legacyMaterialModelSequenceDiscOffsets", "vs_content_legacyMaterialModelSequenceSectorCounts", "D_800E8F29", "D_800E8F2B", "vs_actors_sharedSequenceBankIndex", "vs_field_gimmickPaletteParameters", "vs_field_gimmickModelTemplates", "D_800E8FC0", "D_800E8FC4", "vs_field_gimmickOrientationRotations", "vs_actors_drawnWeaponAnimationBases", "vs_actors_sheathedWeaponAnimationBases", "vs_field_gimmickTemplateIndices", "D_800F22B8", "D_800F22BC", "D_800F22C0", "D_800F22C4", "vs_content_legacySequenceFileBuffer", "vs_content_legacySequenceBufferOwned", "vs_content_legacySequenceFileLocation", "vs_content_legacySequenceDiscRequest", "vs_actors_sequenceTexturePagesOneBased", "vs_actors_sharedSequenceBankTexturePages", "vs_actors_modelRenderContext", "vs_actors_roomActorScale", "vs_field_gimmickPaletteColors", "vs_actors_sharedSequenceData", "D_800F457C", "D_800F4580", "D_800F45D8", "vs_field_gimmickInstances", "vs_actors_sharedSequenceAnimationIds", "vs_render_legacyActorTextureSlots", "vs_actors_sequenceWorkBuffer", "vs_actors_sharedSequenceAnimationData", "vs_actors_primarySequenceBuffer", "vs_actors_sharedSequenceEntryParams", "vs_battle_chainAbilityAnimationSide", "vs_actors_stateFlagsScratch", "vs_battle_specialActionPitch", "_etmData", "_etmFile", "_etmFileCdSlot", "_etmFileSectorSizes", "_etmLbaOffsets", "_loadEtmState", "_loadShpState", "_shpAllocated", "_shpCdSlot", "_shpData", "_shpFile", "_shpFileSectorSizes", "_shpLbaOffsets", "_weaponMaterialPaletteMap", "_wepCdSlot", "_wepFile", "_wepFileData", "_wepFileLoaded", "_wepFileSectorOffsets", "pc_gte_anchored", "vs_battle_commonWepBuffs", "vs_battle_objectDataSlots", "vs_battle_wepModels", "vs_battle_wepTextures", "vs_gametime_tickspeed"]
+globals = ["vs_actors_sharedSequenceIdsByKind", "vs_content_legacySequenceDiscOffsets", "vs_content_legacySequenceSectorCounts", "vs_content_legacyWepDiscOffsets", "vs_battle_chainAbilityAnimationGroups", "vs_content_legacyMaterialSequenceDiscOffsets", "vs_content_legacyMaterialSequenceSectorCounts", "vs_content_legacyMaterialModelSequenceDiscOffsets", "vs_content_legacyMaterialModelSequenceSectorCounts", "vs_content_modelParsePass", "D_800E8F2B", "vs_actors_sharedSequenceBankIndex", "vs_field_gimmickPaletteParameters", "vs_field_gimmickModelTemplates", "vs_actors_forceTransitionBlend", "vs_content_assetQueuePeakTicks", "vs_field_gimmickOrientationRotations", "vs_actors_drawnWeaponAnimationBases", "vs_actors_sheathedWeaponAnimationBases", "vs_field_gimmickTemplateIndices", "vs_content_legacyShpClutCount", "vs_content_legacyShpHeaderWord", "vs_content_legacyShpTextureWidth", "vs_content_legacyShpTextureHeight", "vs_content_legacySequenceFileBuffer", "vs_content_legacySequenceBufferOwned", "vs_content_legacySequenceFileLocation", "vs_content_legacySequenceDiscRequest", "vs_actors_sequenceTexturePagesOneBased", "vs_actors_sharedSequenceBankTexturePages", "vs_actors_modelRenderContext", "vs_actors_roomActorScale", "vs_field_gimmickPaletteColors", "vs_actors_sharedSequenceData", "vs_content_lastLoadPhaseSnapshot", "vs_content_assetQueueFrameTicks", "vs_content_lastAssetRequestType", "vs_field_gimmickInstances", "vs_actors_sharedSequenceAnimationIds", "vs_render_legacyActorTextureSlots", "vs_actors_sequenceWorkBuffer", "vs_actors_sharedSequenceAnimationData", "vs_actors_primarySequenceBuffer", "vs_actors_sharedSequenceEntryParams", "vs_battle_chainAbilityAnimationSide", "vs_actors_stateFlagsScratch", "vs_battle_specialActionPitch", "_etmData", "_etmFile", "_etmFileCdSlot", "_etmFileSectorSizes", "_etmLbaOffsets", "_loadEtmState", "_loadShpState", "_shpAllocated", "_shpCdSlot", "_shpData", "_shpFile", "_shpFileSectorSizes", "_shpLbaOffsets", "_weaponMaterialPaletteMap", "_wepCdSlot", "_wepFile", "_wepFileData", "_wepFileLoaded", "_wepFileSectorOffsets", "pc_gte_anchored", "vs_battle_commonWepBuffs", "vs_battle_objectDataSlots", "vs_battle_wepModels", "vs_battle_wepTextures", "vs_gametime_tickspeed"]
 
 [subsystem.battle_5BF94_port]
 overlay = "battle"
@@ -1617,7 +1617,7 @@ functions = [
     { addr = 0x800CD3E4, name = "vs_menu_drawTextBoxFrame", zig = "vs_menu_drawTextBoxFrame.vs_menu_drawTextBoxFrame" },
     { addr = 0x800CDCBC, name = "vs_effects_drawTrailSegment", zig = "vs_effects_drawTrailSegment.vs_effects_drawTrailSegment" },
     { addr = 0x800CE174, name = "vs_effects_updateBoneTrail", zig = "vs_effects_updateBoneTrail.vs_effects_updateBoneTrail" },
-    { addr = 0x800CE644, name = "func_800CE644", zig = "func_800CE644.func_800CE644" },
+    { addr = 0x800CE644, name = "vs_effects_reportDiagnosticCode", zig = "vs_effects_reportDiagnosticCode.vs_effects_reportDiagnosticCode" },
     { addr = 0x800CE64C, name = "vs_effects_initEffectRuntime", zig = "vs_effects_initEffectRuntime.vs_effects_initEffectRuntime" },
     { addr = 0x800CE67C, name = "vs_effects_resetEffectInstances", zig = "vs_effects_resetEffectInstances.vs_effects_resetEffectInstances" },
     { addr = 0x800CE714, name = "vs_effects_initEffectInstance", zig = "vs_effects_initEffectInstance.vs_effects_initEffectInstance" },
@@ -1633,9 +1633,9 @@ functions = [
     { addr = 0x800CF060, name = "vs_effects_updateEffectRuntime", zig = "vs_effects_updateEffectRuntime.vs_effects_updateEffectRuntime" },
     { addr = 0x800CF0E8, name = "vs_effects_beginActionEffect", zig = "vs_effects_beginActionEffect.vs_effects_beginActionEffect" },
     { addr = 0x800CF1A8, name = "vs_effects_clearPrimaryEffects", zig = "vs_effects_clearPrimaryEffects.vs_effects_clearPrimaryEffects" },
-    { addr = 0x800CF218, name = "func_800CF218", zig = "func_800CF218.func_800CF218" },
+    { addr = 0x800CF218, name = "vs_effects_spawnSecondaryEffectScripts", zig = "vs_effects_spawnSecondaryEffectScripts.vs_effects_spawnSecondaryEffectScripts" },
     { addr = 0x800CF3F8, name = "vs_effects_beginSecondaryEffects", zig = "vs_effects_beginSecondaryEffects.vs_effects_beginSecondaryEffects" },
-    { addr = 0x800CF458, name = "func_800CF458", zig = "func_800CF458.func_800CF458" },
+    { addr = 0x800CF458, name = "vs_effects_queueSecondaryEffectRequest", zig = "vs_effects_queueSecondaryEffectRequest.vs_effects_queueSecondaryEffectRequest" },
     { addr = 0x800CF478, name = "vs_effects_setPrimaryEffectPhase", zig = "vs_effects_setPrimaryEffectPhase.vs_effects_setPrimaryEffectPhase" },
     { addr = 0x800CF484, name = "vs_effects_setSecondaryEffectPhase", zig = "vs_effects_setSecondaryEffectPhase.vs_effects_setSecondaryEffectPhase" },
     { addr = 0x800CF48C, name = "func_800CF48C", zig = "func_800CF48C.func_800CF48C" },
@@ -1646,7 +1646,7 @@ functions = [
     { addr = 0x800CF694, name = "vs_effects_attachEffectRenderer", zig = "vs_effects_attachEffectRenderer.vs_effects_attachEffectRenderer" },
     { addr = 0x800CF70C, name = "vs_effects_detachEffectRenderer", zig = "vs_effects_detachEffectRenderer.vs_effects_detachEffectRenderer" },
     { addr = 0x800CF7A8, name = "vs_effects_makeBoneTrailRequest", zig = "vs_effects_makeBoneTrailRequest.vs_effects_makeBoneTrailRequest" },
-    { addr = 0x800CF830, name = "func_800CF830", zig = "func_800CF830.func_800CF830" },
+    { addr = 0x800CF830, name = "vs_fadeOutTrails", zig = "vs_fadeOutTrails.vs_fadeOutTrails" },
     { addr = 0x800CF8BC, name = "vs_effects_makeSourceActorEffect", zig = "vs_effects_makeSourceActorEffect.vs_effects_makeSourceActorEffect" },
     { addr = 0x800CF920, name = "vs_effects_clearActionEffectMode", zig = "vs_effects_clearActionEffectMode.vs_effects_clearActionEffectMode" },
     { addr = 0x800CF92C, name = "vs_effects_clampTrailTexturePoint", zig = "vs_effects_clampTrailTexturePoint.vs_effects_clampTrailTexturePoint" },
@@ -1680,12 +1680,12 @@ functions = [
     { addr = 0x800D1390, name = "vs_battle_splineInterpolate", zig = "spline_interpolate.splineInterpolate" },
     { addr = 0x800D155C, name = "vs_core_mathInterpolateLagrangeScalar", zig = "vs_core_mathInterpolateLagrangeScalar.vs_core_mathInterpolateLagrangeScalar" },
     { addr = 0x800D1678, name = "vs_battle_lerp", zig = "lerp.lerp" },
-    { addr = 0x800D169C, name = "func_800D169C", zig = "func_800D169C.func_800D169C" },
-    { addr = 0x800D1718, name = "func_800D1718", zig = "func_800D1718.func_800D1718" },
-    { addr = 0x800D1778, name = "func_800D1778", zig = "func_800D1778.func_800D1778" },
-    { addr = 0x800D17A8, name = "func_800D17A8", zig = "func_800D17A8.func_800D17A8" },
-    { addr = 0x800D1824, name = "func_800D1824", zig = "func_800D1824.func_800D1824" },
-    { addr = 0x800D1884, name = "func_800D1884", zig = "func_800D1884.func_800D1884" },
+    { addr = 0x800D169C, name = "vs_effects_lerpShortVectorQ13", zig = "vs_effects_lerpShortVectorQ13.vs_effects_lerpShortVectorQ13" },
+    { addr = 0x800D1718, name = "vs_effects_easeShortVectorByStep", zig = "vs_effects_easeShortVectorByStep.vs_effects_easeShortVectorByStep" },
+    { addr = 0x800D1778, name = "vs_effects_lerpShortVectorByStep", zig = "vs_effects_lerpShortVectorByStep.vs_effects_lerpShortVectorByStep" },
+    { addr = 0x800D17A8, name = "vs_effects_lerpWideVectorQ13", zig = "vs_effects_lerpWideVectorQ13.vs_effects_lerpWideVectorQ13" },
+    { addr = 0x800D1824, name = "vs_effects_easeWideVectorByStep", zig = "vs_effects_easeWideVectorByStep.vs_effects_easeWideVectorByStep" },
+    { addr = 0x800D1884, name = "vs_effects_lerpWideVectorByStep", zig = "vs_effects_lerpWideVectorByStep.vs_effects_lerpWideVectorByStep" },
     { addr = 0x800D18B4, name = "func_800D18B4", zig = "func_800D18B4.func_800D18B4" },
     { addr = 0x800D1904, name = "vs_core_mathInterpolateTimedScalar", zig = "vs_core_mathInterpolateTimedScalar.vs_core_mathInterpolateTimedScalar" },
     { addr = 0x800D1930, name = "vs_effects_resetEffectCameraMotion", zig = "vs_effects_resetEffectCameraMotion.vs_effects_resetEffectCameraMotion" },
@@ -1829,7 +1829,7 @@ functions = [
 
 [subsystem.battle_5BF94_port.views]
 types = ["D_800EB9B4_t", "D_800F18EC_t", "vs_actors_ModelInstance", "D_800F4EE8_t", "vs_effects_EffectInstance", "vs_effects_EffectSpawnRequest", "D_800F53B8_t3", "vs_effects_EffectTimeline", "D_800F54B8_t", "D_800F54D8_t", "vs_effects_ParticleGravity", "D_800F569C_t", "VECTOR", "effectMotionState", "effectTransformState", "func_8006EBF8_t", "D_800EB9B8_t", "D_800EB9B8_unk990", "func_800C1564_flags", "func_800C1564_t", "func_800C4794_t", "func_800C5798_t", "menuCircleVertex", "func_800CF0E8_t", "func_800CF988_t", "func_800CFE98_t", "func_800D0548_arg0", "func_800D0548_arg1", "func_800D0B30_t", "func_800D0B30_t2", "func_800D0C60_t", "func_800D2904_t", "func_800D4910_t", "vs_content_PFileTimelineTable", "func_800D5780_t", "func_800D57FC_t", "func_800D6894_t", "vs_effects_ParticleDefinition", "vs_effects_ParticleEmitterScratch", "gim_t", "pFileBlock11", "pFileBlock3", "pFileBlock5", "pFileBlock9", "pFileCurveBlock", "vs_battle_actor", "vs_battle_actor2", "vs_battle_loot", "vs_battle_lootListNode", "vs_battle_menuItem_t", "vs_battle_menuState_t", "vs_battle_uiEquipment_limb", "vs_main_CdFile", "vs_main_DataFile", "vs_main_CdQueueSlot", "func_800D57FC_t2", "func_800D6CF_t", "func_800D6310_t", "RECT", "func_800D5D74_t", "func_800D6A18_t", "soundEventTargets", "func_800D6048_t", "pFileBlock1Indices", "timedSpawnState", "effectTrailState", "_textBoxSelector_t", "CVECTOR", "vs_main_stickPos", "func_800FB4C0_t"]
-globals = ["vs_battle_targetInfoTemplate", "vs_battle_targetStatusLineTemplate", "vs_battle_emptyStatusString", "vs_battle_targetSelectionStep", "vs_render_compactGlyphLeftTrim", "vs_render_compactGlyphWidths", "vs_render_compactGlyphIndices", "vs_battle_reuseSphereVolumes", "vs_battle_hudStatusIconsHidden", "vs_battle_hudHidden", "vs_battle_hudSlideOffset", "vs_effects_screenEffectOverlay", "vs_battle_targetSphere", "vs_render_gimLayers", "vs_menu_frameworkLootLists", "vs_menu_frameworkLootEntry", "vs_battle_hudBattleMode", "vs_battle_battleModeIndicatorStep", "vs_menu_textBoxBufferIndex", "vs_battle_statusIconCarousel", "vs_battle_hudGaugePositions", "vs_battle_hudGaugeLabelPositions", "vs_battle_hudGaugeLabelWidths", "D_800EBC00", "vs_battle_upperStatusIconFlags", "vs_battle_shortcutHudRequested", "vs_menu_frameworkAbilityGroupActionRanges", "vs_menu_textBoxAnchors", "vs_menu_informationHeaderSpriteSizes", "vs_menu_informationHeaderSpriteWords", "vs_effects_effectBufferIndex", "D_800EC324", "vs_effects_actionVariantValues", "vs_effects_pairedParticleColorPresets", "vs_effects_particleColorPresetTable", "vs_battle_targetColumnEntries", "vs_battle_secondColumnGroups", "vs_battle_firstColumnGroups", "vs_battle_secondColumnGroupFirstTargets", "vs_battle_firstColumnGroupFirstTargets", "vs_battle_secondColumnEntryCount", "vs_battle_firstColumnEntryCount", "vs_battle_secondColumnGroupCount", "vs_battle_firstColumnGroupCount", "vs_battle_targetColumnTopOffset", "vs_render_fontPaletteStyle", "vs_menu_textBoxOrderingTables", "D_800F4E6B", "vs_menu_frameworkActionSelection", "vs_menu_frameworkActionRestrictions", "vs_menu_frameworkUnusedInterfaceFlag", "vs_effects_screenOverlayState", "vs_menu_frameworkMenuMemory", "D_800F4FDB", "vs_menu_activeTextBoxOrderingTable", "D_800F51C8", "vs_effects_menuReloadSlot", "vs_effects_pendingTracks", "vs_effects_trackCount", "vs_effects_startedTrackCount", "vs_effects_actionVariant", "vs_effects_actionRequest", "vs_effects_effectOrigin", "vs_effects_primaryToken", "vs_effects_primaryPhase", "vs_effects_tokenBitmaps", "vs_effects_curveSamples", "D_800F53B4", "vs_effects_primaryInstances", "vs_effects_currentInstance", "pc_effect_scratch", "vs_effects_primaryLoaded", "vs_effects_actionVariantArgument", "vs_effects_secondaryInstances", "vs_effects_cameraShakeChannels", "vs_effects_cameraMotionFrame", "vs_effects_effectCamera", "vs_effects_enabledShakeChannels", "vs_effects_cameraMotionDuration", "vs_effects_savedActionCamera", "vs_effects_cameraInterpolationMode", "vs_effects_particleCapacity", "vs_effects_freeParticles", "vs_effects_usedParticleCount", "vs_effects_particlePool", "vs_effects_particlePoolReferences", "vs_effects_scriptSelector", "vs_effects_particleDrag", "vs_effects_particleGravity", "D_800F5684", "vs_effects_package", "_fontBrightness", "vs_battle_fontBank", "_keystreamState", "_loadedSubMenu", "_menuBgUnpackedBuf", "_menuFiles", "_spellClassCounts", "_spellIds", "vs_battle_actors", "vs_battle_chainAbilityOffsets", "vs_battle_characterState", "vs_battle_characterWidths", "vs_battle_cursorBrightnessAnimation", "vs_battle_defenseAbilityOffsets", "vs_battle_limbNames", "vs_battle_lowerScreenUiState", "vs_battle_menuItems", "vs_battle_menuState", "vs_battle_miscItemInvoked", "vs_battle_pFileLoadContext", "vs_battle_pfileBuf", "vs_battle_rowTypeBuf", "vs_battle_shortcutInvoked", "vs_battle_statusIconTexOffsets", "vs_battle_statusStrings", "vs_battle_stringBuf", "vs_battle_submenuStates", "vs_battle_unlockedBattleAbility", "vs_battle_unlockedBreakArt", "vs_gametime_tickspeed", "vs_main_buttonRepeat", "vs_main_buttonsPressed", "vs_main_frameBuf", "vs_main_inventory", "vs_main_nearClip", "vs_main_projectionDistance", "vs_main_settings", "vs_main_stateFlags", "vs_overlay_slots", "vs_scratch", "vs_view", "vs_effects_cameraMotionEnds", "vs_menu_frameworkGradientTopColors", "vs_menu_frameworkGradientBottomColors", "vs_effects_lastReactionSoundVariant", "vs_battle_legacyUnreferencedByte", "vs_battle_puzzleTimerTextPointer", "_gimFiles", "vs_render_statGaugeColors", "vs_effects_secondaryRequest", "vs_render_glyphPixelExpansion", "vs_battle_effectRenderers", "vs_effects_scriptOpcodeHandlers", "vs_render_gimLayerDrawRoutines", "textBoxSelector", "vs_effects_trailAdditiveColors", "vs_effects_trailColors", "vs_render_activeTextBoxIndex", "vs_main_buttonsState", "vs_event_textBoxFrameStyles", "vs_effects_emissionCounter", "vs_menu_frameworkMainMenuHelpText", "vs_menu_mainMenuCursorAnimation", "vs_battle_puzzleTimer", "vs_battle_limbDisplaySpriteOffsets", "vs_battle_limbDisplaySpriteSizes", "vs_battle_limbDisplaySpriteTexCoords", "vs_battle_battleModeIndicatorWobble", "vs_main_stickPosBuf", "vs_battle_animationIndices", "vs_battle_rowAnimationSteps", "vs_battle_firstShortcutDigitOffsets", "vs_battle_limbStatusColors", "vs_battle_secondShortcutMarkerPositions", "vs_battle_secondShortcutIconPositions", "vs_battle_secondShortcutIconSizes", "vs_battle_secondShortcutIconTexCoords", "vs_battle_firstShortcutMarkerPositions", "vs_battle_firstShortcutIconPositions", "vs_battle_firstShortcutIconSizes", "vs_battle_firstShortcutIconTexCoords", "vs_battle_shortcutHudAnimationStep", "_pcFadeBrightness", "_pcFadeColor", "_pcFadeOt", "_pcFadeStart"]
+globals = ["vs_battle_targetInfoTemplate", "vs_battle_targetStatusLineTemplate", "vs_battle_emptyStatusString", "vs_battle_targetSelectionStep", "vs_render_compactGlyphLeftTrim", "vs_render_compactGlyphWidths", "vs_render_compactGlyphIndices", "vs_battle_reuseSphereVolumes", "vs_battle_hudStatusIconsHidden", "vs_battle_hudHidden", "vs_battle_hudSlideOffset", "vs_effects_screenEffectOverlay", "vs_battle_targetSphere", "vs_render_gimLayers", "vs_menu_frameworkLootLists", "vs_menu_frameworkLootEntry", "vs_battle_hudBattleMode", "vs_battle_battleModeIndicatorStep", "vs_menu_textBoxBufferIndex", "vs_battle_statusIconCarousel", "vs_battle_hudGaugePositions", "vs_battle_hudGaugeLabelPositions", "vs_battle_hudGaugeLabelWidths", "vs_battle_hudGaugeLabelTextureOffsets", "vs_battle_upperStatusIconFlags", "vs_battle_shortcutHudRequested", "vs_menu_frameworkAbilityGroupActionRanges", "vs_menu_textBoxAnchors", "vs_menu_informationHeaderSpriteSizes", "vs_menu_informationHeaderSpriteWords", "vs_effects_effectBufferIndex", "vs_effects_scriptBehaviors", "vs_effects_actionVariantValues", "vs_effects_pairedParticleColorPresets", "vs_effects_particleColorPresetTable", "vs_battle_targetColumnEntries", "vs_battle_secondColumnGroups", "vs_battle_firstColumnGroups", "vs_battle_secondColumnGroupFirstTargets", "vs_battle_firstColumnGroupFirstTargets", "vs_battle_secondColumnEntryCount", "vs_battle_firstColumnEntryCount", "vs_battle_secondColumnGroupCount", "vs_battle_firstColumnGroupCount", "vs_battle_targetColumnTopOffset", "vs_render_fontPaletteStyle", "vs_menu_textBoxOrderingTables", "vs_menu_saveLocationId", "vs_menu_frameworkActionSelection", "vs_menu_frameworkActionRestrictions", "vs_menu_frameworkUnusedInterfaceFlag", "vs_effects_screenOverlayState", "vs_menu_frameworkMenuMemory", "vs_menu_frameworkStateOpened_without_main_menu", "vs_menu_activeTextBoxOrderingTable", "D_800F51C8", "vs_effects_menuReloadSlot", "vs_effects_pendingTracks", "vs_effects_trackCount", "vs_effects_startedTrackCount", "vs_effects_actionVariant", "vs_effects_actionRequest", "vs_effects_effectOrigin", "vs_effects_primaryToken", "vs_effects_primaryPhase", "vs_effects_tokenBitmaps", "vs_effects_curveSamples", "vs_effects_primaryResetWord", "vs_effects_primaryInstances", "vs_effects_currentInstance", "pc_effect_scratch", "vs_effects_primaryLoaded", "vs_effects_actionVariantArgument", "vs_effects_secondaryInstances", "vs_effects_cameraShakeChannels", "vs_effects_cameraMotionFrame", "vs_effects_effectCamera", "vs_effects_enabledShakeChannels", "vs_effects_cameraMotionDuration", "vs_effects_savedActionCamera", "vs_effects_cameraInterpolationMode", "vs_effects_particleCapacity", "vs_effects_freeParticles", "vs_effects_usedParticleCount", "vs_effects_particlePool", "vs_effects_particlePoolReferences", "vs_effects_scriptSelector", "vs_effects_particleDrag", "vs_effects_particleGravity", "D_800F5684", "vs_effects_package", "_fontBrightness", "vs_battle_fontBank", "_keystreamState", "_loadedSubMenu", "_menuBgUnpackedBuf", "_menuFiles", "_spellClassCounts", "_spellIds", "vs_battle_actors", "vs_battle_chainAbilityOffsets", "vs_battle_characterState", "vs_battle_characterWidths", "vs_battle_cursorBrightnessAnimation", "vs_battle_defenseAbilityOffsets", "vs_battle_limbNames", "vs_battle_lowerScreenUiState", "vs_battle_menuItems", "vs_battle_menuState", "vs_battle_miscItemInvoked", "vs_battle_pFileLoadContext", "vs_battle_pfileBuf", "vs_battle_rowTypeBuf", "vs_battle_shortcutInvoked", "vs_battle_statusIconTexOffsets", "vs_battle_statusStrings", "vs_battle_stringBuf", "vs_battle_submenuStates", "vs_battle_unlockedBattleAbility", "vs_battle_unlockedBreakArt", "vs_gametime_tickspeed", "vs_main_buttonRepeat", "vs_main_buttonsPressed", "vs_main_frameBuf", "vs_main_inventory", "vs_main_nearClip", "vs_main_projectionDistance", "vs_main_settings", "vs_main_stateFlags", "vs_overlay_slots", "vs_scratch", "vs_view", "vs_effects_cameraMotionEnds", "vs_menu_frameworkGradientTopColors", "vs_menu_frameworkGradientBottomColors", "vs_effects_lastReactionSoundVariant", "vs_battle_legacyUnreferencedByte", "vs_battle_puzzleTimerTextPointer", "_gimFiles", "vs_render_statGaugeColors", "vs_effects_secondaryRequest", "vs_render_glyphPixelExpansion", "vs_battle_effectRenderers", "vs_effects_scriptOpcodeHandlers", "vs_render_gimLayerDrawRoutines", "textBoxSelector", "vs_effects_trailAdditiveColors", "vs_effects_trailColors", "vs_render_activeTextBoxIndex", "vs_main_buttonsState", "vs_event_textBoxFrameStyles", "vs_effects_emissionCounter", "vs_menu_frameworkMainMenuHelpText", "vs_menu_mainMenuCursorAnimation", "vs_battle_puzzleTimer", "vs_battle_limbDisplaySpriteOffsets", "vs_battle_limbDisplaySpriteSizes", "vs_battle_limbDisplaySpriteTexCoords", "vs_battle_battleModeIndicatorWobble", "vs_main_stickPosBuf", "vs_battle_animationIndices", "vs_battle_rowAnimationSteps", "vs_battle_firstShortcutDigitOffsets", "vs_battle_limbStatusColors", "vs_battle_secondShortcutMarkerPositions", "vs_battle_secondShortcutIconPositions", "vs_battle_secondShortcutIconSizes", "vs_battle_secondShortcutIconTexCoords", "vs_battle_firstShortcutMarkerPositions", "vs_battle_firstShortcutIconPositions", "vs_battle_firstShortcutIconSizes", "vs_battle_firstShortcutIconTexCoords", "vs_battle_shortcutHudAnimationStep", "_pcFadeBrightness", "_pcFadeColor", "_pcFadeOt", "_pcFadeStart"]
 
 [subsystem.battle_4A0A8_port]
 overlay = "battle"
@@ -1986,7 +1986,7 @@ functions = [
     { addr = 0x800BB288, name = "vs_event_commandWaitScreenEffectLoad", zig = "vs_event_commandWaitScreenEffectLoad.vs_event_commandWaitScreenEffectLoad" },
     { addr = 0x800BB2B8, name = "vs_event_scriptStartScreenEffect", zig = "vs_event_scriptStartScreenEffect.vs_event_scriptStartScreenEffect" },
     { addr = 0x800BB2E4, name = "vs_event_commandLoadScreenEffects", zig = "vs_event_commandLoadScreenEffects.vs_event_commandLoadScreenEffects" },
-    { addr = 0x800BB304, name = "func_800BB304", zig = "func_800BB304.func_800BB304" },
+    { addr = 0x800BB304, name = "vs_battle_script_BD_nop", zig = "vs_battle_script_BD_nop.vs_battle_script_BD_nop" },
     { addr = 0x800BB30C, name = "vs_event_commandFreeScreenEffects", zig = "vs_event_commandFreeScreenEffects.vs_event_commandFreeScreenEffects" },
     { addr = 0x800BB33C, name = "vs_event_scriptStopCameraMotion", zig = "vs_event_scriptStopCameraMotion.vs_event_scriptStopCameraMotion" },
     { addr = 0x800BB35C, name = "vs_event_scriptSetCameraFollowing", zig = "vs_event_scriptSetCameraFollowing.vs_event_scriptSetCameraFollowing" },
@@ -2035,7 +2035,7 @@ functions = [
     { addr = 0x800BEB10, name = "vs_event_pendingEventSelector", zig = "vs_event_pendingEventSelector.vs_event_pendingEventSelector" },
     { addr = 0x800BEB34, name = "vs_event_freeRoomEventSections", zig = "vs_event_freeRoomEventSections.vs_event_freeRoomEventSections" },
     { addr = 0x800BEB9C, name = "vs_state_scriptFlagsResetZone", zig = "vs_state_scriptFlagsResetZone.vs_state_scriptFlagsResetZone" },
-    { addr = 0x800BEBEC, name = "func_800BEBEC", zig = "func_800BEBEC.func_800BEBEC" },
+    { addr = 0x800BEBEC, name = "vs_zoneUnloadNop", zig = "vs_zoneUnloadNop.vs_zoneUnloadNop" },
     { addr = 0x800BEBF4, name = "vs_battle_getStateFlag", zig = "get_state_flag.getStateFlag" },
     { addr = 0x800BEC14, name = "vs_battle_setStateFlag", zig = "set_state_flag.setStateFlag" },
     { addr = 0x800BEC30, name = "vs_event_requestEventStart", zig = "vs_event_requestEventStart.vs_event_requestEventStart" },
@@ -2097,7 +2097,7 @@ functions = [
 
 [subsystem.d2_actor_cleanup.views]
 types = ["D_800F58BC_t", "vs_battle_actor", "vs_battle_aiState"]
-globals = ["vs_battle_aiActorAiStates", "D_800F58B8", "vs_battle_aiRoomAiState", "D_800F58C0", "D_800F58D0", "D_800F590C", "D_800F5920", "vs_battle_actors"]
+globals = ["vs_battle_aiActorAiStates", "vs_battle_aiTileFlagMap", "vs_battle_aiRoomAiState", "D_800F58C0", "vs_battle_roomNavigationFloorHeights", "D_800F590C", "vs_battle_aiArenaOrbit", "vs_battle_actors"]
 
 [subsystem.d2_actor_packets]
 overlay = "battle"
@@ -2135,7 +2135,7 @@ functions = [
 
 [subsystem.d2_actor_update.views]
 types = ["D_800F58BC_t", "vs_battle_actor", "vs_battle_aiState"]
-globals = ["vs_actors_actorRecords", "vs_battle_aiActorAiStates", "D_800F58B8", "vs_battle_aiRoomAiState", "vs_battle_actors"]
+globals = ["vs_actors_actorRecords", "vs_battle_aiActorAiStates", "vs_battle_aiTileFlagMap", "vs_battle_aiRoomAiState", "vs_battle_actors"]
 
 [subsystem.d2_actor_vertices]
 overlay = "battle"
@@ -2194,13 +2194,13 @@ functions = [
     { addr = 0x800E6828, name = "vs_battle_aiMergeActorMovementFlags", zig = "pc.merge_actor_flags.mergeActorFlags" },
     { addr = 0x800E685C, name = "vs_battle_aiSetActorVerticalMovementSteps", zig = "pc.set_actor_stat_pair.setActorStatPair" },
     { addr = 0x800E6EAC, name = "func_800E6EAC", zig = "pc.idle_hook.idleHook" },
-    { addr = 0x800E72D0, name = "func_800E72D0", zig = "pc.actor_list.applyActorOptions" },
+    { addr = 0x800E72D0, name = "vs_battle_aiApplySavedActorAiRelations", zig = "pc.actor_list.applyActorOptions" },
     { addr = 0x800E7370, name = "vs_battle_aiInitializeActorAiRelations", zig = "pc.actor_list.propagateRelations" },
 ]
 
 [subsystem.d2_battle_helpers.views]
 types = ["vs_battle_aiState"]
-globals = ["D_80069C0C", "vs_battle_aiActorAiStates", "D_800F58B8", "vs_battle_aiSecondPerceptionTarget", "vs_battle_aiFallbackCandidateCount", "vs_battle_aiFallbackSlotMask", "vs_battle_aiFallbackCandidates", "vs_battle_aiCandidateExclusions", "D_800F590C", "vs_battle_actors", "vs_battle_roomData", "vs_main_actions"]
+globals = ["vs_battle_aiInitialRelationCategories", "vs_battle_aiActorAiStates", "vs_battle_aiTileFlagMap", "vs_battle_aiSecondPerceptionTarget", "vs_battle_aiFallbackCandidateCount", "vs_battle_aiFallbackSlotMask", "vs_battle_aiFallbackCandidates", "vs_battle_aiCandidateExclusions", "D_800F590C", "vs_battle_actors", "vs_battle_roomData", "vs_main_actions"]
 
 [subsystem.d2_battle_motion]
 overlay = "battle"
@@ -2213,8 +2213,8 @@ functions = [
     { addr = 0x800B6530, name = "vs_actors_queueMovementVector", zig = "pc.motion_request.setMotionRequestAnimatedTurn" },
     { addr = 0x800B653C, name = "vs_actors_queueFlightMovement", zig = "pc.motion_request.setMotionRequestAnimated" },
     { addr = 0x800B6580, name = "vs_actors_beginTeleport", zig = "pc.turn_request.requestTurn" },
-    { addr = 0x800B65E8, name = "func_800B65E8", zig = "pc.look_request.lookAtPosition" },
-    { addr = 0x800B65F4, name = "func_800B65F4", zig = "pc.look_request.lookAtPositionFast" },
+    { addr = 0x800B65E8, name = "vs_actors_queueLookAtPosition", zig = "pc.look_request.lookAtPosition" },
+    { addr = 0x800B65F4, name = "vs_actors_queueFastLookAtPosition", zig = "pc.look_request.lookAtPositionFast" },
     { addr = 0x800B668C, name = "vs_actors_turnActorAtSpeed", zig = "pc.turn_request.advanceMotion" },
 ]
 
@@ -2240,7 +2240,7 @@ functions = [
     { addr = 0x800DB5FC, name = "vs_battle_aiPatrolWaypoints", zig = "pc.start_patrol.startPatrol" },
     { addr = 0x800DB61C, name = "vs_battle_aiFleeVisibleEnemies", zig = "pc.flee_from_hostiles.fleeFromHostiles" },
     { addr = 0x800DB74C, name = "vs_battle_aiTrackActorPosition", zig = "pc.aim_at_actor.aimAtActor" },
-    { addr = 0x800DB7B4, name = "func_800DB7B4", zig = "pc.finish_stop_request.finishStopRequest" },
+    { addr = 0x800DB7B4, name = "vs_battle_aiUpdateActorLocomotionMode", zig = "pc.finish_stop_request.finishStopRequest" },
     { addr = 0x800DB820, name = "vs_battle_aiDispatchMovementBehavior", zig = "pc.decide_movement.decideMovement" },
     { addr = 0x800DB8AC, name = "vs_battle_aiCanApproachEngagedTarget", zig = "pc.can_engage_target.canEngageTarget" },
     { addr = 0x800DB93C, name = "vs_battle_aiFindGapLandingTile", zig = "pc.resolve_flagged_cell.resolveFlaggedCell" },
@@ -2273,8 +2273,8 @@ functions = [
     { addr = 0x800E48F8, name = "vs_battle_aiRefreshAiTargetTileWhenTracking", zig = "pc.approach_point_if_approaching.refreshApproachPointIfApproaching" },
     { addr = 0x800E4904, name = "vs_battle_aiRefreshAiTargetTile", zig = "pc.approach_point.refreshApproachPoint" },
     { addr = 0x800E49D8, name = "vs_battle_aiFindClimbTarget", zig = "pc.climb_target.climbTarget" },
-    { addr = 0x800E4B10, name = "func_800E4B10", zig = "pc.reaction_command_11.reactionCommand11" },
-    { addr = 0x800E4B18, name = "func_800E4B18", zig = "pc.reaction_command_12.reactionCommand12" },
+    { addr = 0x800E4B10, name = "vs_battle_aiBeginTerrainMovement", zig = "pc.reaction_command_11.reactionCommand11" },
+    { addr = 0x800E4B18, name = "vs_battle_aiBeginAlternateTerrainMovement", zig = "pc.reaction_command_12.reactionCommand12" },
     { addr = 0x800E4B2C, name = "vs_battle_aiMoveActorTowardDestinationTile", zig = "pc.steer_to_tile.steerToTile" },
     { addr = 0x800E4B70, name = "vs_battle_aiBeginAiGroundMovement", zig = "pc.free_movement.freeMovement" },
     { addr = 0x800E4BB8, name = "vs_battle_aiRebuildMovementFlags", zig = "pc.movement_flags.rebuildMovementFlags" },
@@ -2301,7 +2301,7 @@ functions = [
 
 [subsystem.d2_battle_movement.views]
 types = ["D_800F4538_t", "D_800F58BC_t", "vs_battle_actor", "vs_battle_aiState"]
-globals = ["D_800F1758", "vs_actors_actorRecords", "vs_field_gimmickInstances", "vs_battle_aiActorAiStates", "D_800F58B8", "vs_battle_aiRoomAiState", "D_800F58D0", "vs_battle_roomNavigationPatrolRoutes", "vs_battle_aiCandidateEngagedThisUpdate", "D_800F5920", "vs_battle_actors"]
+globals = ["vs_battle_aiCryDurationByKind", "vs_actors_actorRecords", "vs_field_gimmickInstances", "vs_battle_aiActorAiStates", "vs_battle_aiTileFlagMap", "vs_battle_aiRoomAiState", "vs_battle_roomNavigationFloorHeights", "vs_battle_roomNavigationPatrolRoutes", "vs_battle_aiCandidateEngagedThisUpdate", "vs_battle_aiArenaOrbit", "vs_battle_actors"]
 
 [subsystem.d2_boot_sdk]
 overlay = "battle"
@@ -2352,7 +2352,7 @@ functions = [
 
 [subsystem.d2_map_view.views]
 types = ["D_800EB9B8_t", "D_800EB9B8_unk990", "SVECTOR", "func_800C1564_flags", "func_800C1564_t", "func_800C4794_t", "func_800C5798_t", "menuCircleVertex"]
-globals = ["D_800EA130", "D_800EA6B0", "D_800EA818", "vs_battle_targetSphere", "pc_map_emitted", "pc_map_emitted_count"]
+globals = ["vs_battle_areaMapAndTargetSphereTables", "vs_battle_areaMapEdgeCellPairs", "vs_battle_areaMapSineTable", "vs_battle_targetSphere", "pc_map_emitted", "pc_map_emitted_count"]
 
 [subsystem.d2_navigation]
 overlay = "battle"
@@ -2366,7 +2366,7 @@ functions = [
 
 [subsystem.d2_navigation.views]
 types = []
-globals = ["D_800F58B8", "D_800F58C0", "vs_battle_roomNavigationWaypoints", "D_800F58CC", "D_800F58D0", "vs_battle_roomNavigationPatrolRoutes", "D_800F5908", "vs_battle_roomNavigationRouteGates"]
+globals = ["vs_battle_aiTileFlagMap", "D_800F58C0", "vs_battle_roomNavigationWaypoints", "vs_battle_roomNavigationOccupancy", "vs_battle_roomNavigationFloorHeights", "vs_battle_roomNavigationPatrolRoutes", "vs_battle_roomNavigationSettings", "vs_battle_roomNavigationRouteGates"]
 
 [subsystem.d2_room_geometry]
 overlay = "battle"
@@ -2416,7 +2416,7 @@ overlay = "battle"
 unit = "pc/src/weapon_packets.c"
 functions = [
     { addr = 0x800B3CF0, name = "vs_render_drawModelFlatPolygons", zig = "pc.build_weapon_packets.buildWeaponPackets" },
-    { addr = 0x800B516C, name = "func_800B516C", zig = "pc.build_blended_weapon_packets.buildBlendedWeaponPackets" },
+    { addr = 0x800B516C, name = "vs_render_drawModelFlatPolygonsWithOverrides", zig = "pc.build_blended_weapon_packets.buildBlendedWeaponPackets" },
 ]
 
 [subsystem.d2_weapon_packets.views]

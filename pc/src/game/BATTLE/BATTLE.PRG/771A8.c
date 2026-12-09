@@ -22,7 +22,7 @@ void vs_battle_aiRecoverMovement(vs_battle_aiState*);
 void vs_battle_aiResolveDirectionalMovement(vs_battle_aiState*, int, int);
 int vs_field_groundHeightAtTile(int, int);
 int vs_battle_aiPickArmedReaction(vs_battle_aiState*, int*, int*);
-void func_800E4B18(vs_battle_aiState*);
+void vs_battle_aiBeginAlternateTerrainMovement(vs_battle_aiState*);
 void vs_battle_aiReleaseActorAiReservations(vs_battle_aiState*);
 extern D_800F58BC_t* vs_battle_aiRoomAiState;
 extern D_800F5910_t* vs_battle_roomNavigationRouteGates;
@@ -85,7 +85,7 @@ void vs_battle_aiMoveActorTowardDestinationTile();
 void vs_battle_aiBeginAiGroundMovement();
 unsigned int vs_core_mathSquaredTileDistance(unsigned int, unsigned int);
 int vs_field_groundHeightAtPackedTile(unsigned int);
-void func_800E4B10(void*);
+void vs_battle_aiBeginTerrainMovement(void*);
 int vs_battle_aiUpdateFlightGroundTransition(vs_battle_aiState* state, int action, int mode);
 
 typedef struct {
@@ -175,7 +175,7 @@ typedef struct {
     char pad0[0x1C];
     short x, y, z;
 } movementActorPosition;
-void func_800E4B10(void*);
+void vs_battle_aiBeginTerrainMovement(void*);
 int vs_field_groundHeightFlagsAtTile(int, int);
 void vs_battle_aiRecoverMovement(vs_battle_aiState* state);
 
@@ -187,7 +187,7 @@ int vs_battle_aiCardinalPassabilityMask(vs_battle_aiState*, movementPathTest);
 int vs_battle_aiFollowObstacleDetour(vs_battle_aiState* state, movementPathTest test, int mask);
 
 typedef int (*movementApproachTest)(vs_battle_aiState*, int);
-extern int (*D_800F1760[3][4])();
+extern int (*vs_battle_aiDetourStepHandlers[3][4])();
 u_int vs_battle_aiFindClimbTarget(vs_battle_aiState*, u_int, int, int);
 int vs_battle_aiIsTileBehindActorTarget(vs_battle_aiState*, u_int);
 u_int vs_battle_aiFindAdjacentMovementDestination(vs_battle_aiState*, int, int, u_int);

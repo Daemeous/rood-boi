@@ -10,7 +10,7 @@ pub fn vs_effects_tickActionControlTrack(arg0: ?*v.vs_effects_EffectInstance, ar
     const keys: [*]align(1) v.func_800D6894_t = @ptrCast(psx.get(arg1.?.keys).?);
     const entry = psx.at(keys, arg1.?.keyIndex);
 
-    const expected = psx.get(arg0.?.context.unk30).?;
+    const expected = psx.get(arg0.?.context.timeline).?;
     if (@as(c_int, entry.unk0) & 0x1FF == @as(c_int, expected.frame)) {
         const a1: u8 = entry.unk2;
         const a2: u8 = entry.unk3;

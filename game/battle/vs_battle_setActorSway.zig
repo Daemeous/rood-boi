@@ -9,12 +9,12 @@ pub fn vs_battle_setActorSway(arg0: c_int, arg1: c_int) callconv(.c) void {
     // The C indexes the slot table without a bound check: psx.at keeps that.
     if (psx.at(v.g.vs_actors_actorRecords(), arg0).*) |temp_a2| {
         if (arg1 == 0) {
-            psx.setBits(temp_a2, "unk5AC_21", 0);
+            psx.setBits(temp_a2, "isSwaying", 0);
         } else {
-            temp_a2.unk1802[0] = 0;
-            psx.setBits(temp_a2, "unk5AC_21", 1);
-            temp_a2.unk1802[1] = psx.conv(u8, @as(c_int, arg1) *% 2);
-            psx.setBits(temp_a2, "unk5AC_22", 0);
+            temp_a2.textureAnimationFrames[0] = 0;
+            psx.setBits(temp_a2, "isSwaying", 1);
+            temp_a2.textureAnimationFrames[1] = psx.conv(u8, @as(c_int, arg1) *% 2);
+            psx.setBits(temp_a2, "swayReturning", 0);
         }
     }
 }

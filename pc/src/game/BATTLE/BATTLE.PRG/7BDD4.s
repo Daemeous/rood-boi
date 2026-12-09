@@ -393,19 +393,19 @@ glabel vs_battle_aiFindClimbTarget
     addiu   $sp, $sp, 0x20
 endlabel vs_battle_aiFindClimbTarget
 
-glabel func_800E4B10
+glabel vs_battle_aiBeginTerrainMovement
     bgez    $zero, .L800E4B1C
     addi    $a1, $zero, 0xB /* handwritten instruction */
-endlabel func_800E4B10
+endlabel vs_battle_aiBeginTerrainMovement
 
-glabel func_800E4B18
+glabel vs_battle_aiBeginAlternateTerrainMovement
     addi    $a1, $zero, 0xC /* handwritten instruction */
 .L800E4B1C:
     sw      $zero, 0x228($a0)
     lw      $a2, 0x34($a0)
     j       vs_battle_aiIssueActorCommand
     sw      $a2, 0x170($a0)
-endlabel func_800E4B18
+endlabel vs_battle_aiBeginAlternateTerrainMovement
 
 glabel vs_battle_aiMoveActorTowardDestinationTile
     lbu     $t0, 0x19B($a0)
@@ -498,8 +498,8 @@ glabel vs_battle_aiReleaseAiDestinationTile
     addu    $a3, $zero, $zero
     ori     $a2, $zero, 0xFF7F
 .L800E4C30:
-    lui     $t0, %hi(D_800F58B8)
-    lw      $t0, %lo(D_800F58B8)($t0)
+    lui     $t0, %hi(vs_battle_aiTileFlagMap)
+    lw      $t0, %lo(vs_battle_aiTileFlagMap)($t0)
     sll     $a1, $a1, 6
     beqz    $t0, .L800E4BB4
     sll     $a0, $a0, 1

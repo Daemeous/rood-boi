@@ -32,7 +32,7 @@ int pc_room_light(
 }
 int vs_render_sampleRoomLighting(unsigned position, int layer, unsigned* color);
 
-void func_8008C458(unsigned position, int unused, void* color, void* actor_position)
+void vs_field_sampleRoomGroundColor(unsigned position, int unused, void* color, void* actor_position)
 {
     (void)unused;
     (void)actor_position;

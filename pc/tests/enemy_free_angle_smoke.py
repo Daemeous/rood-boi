@@ -42,8 +42,8 @@ def main():
             r = {}
             for i in range(1, 17):
                 try:
-                    r[i] = (game.value(f"vs_actors_actorRecords[{i}]->unk0.position.vx"),
-                            game.value(f"vs_actors_actorRecords[{i}]->unk0.position.vz"))
+                    r[i] = (game.value(f"vs_actors_actorRecords[{i}]->instance.position.vx"),
+                            game.value(f"vs_actors_actorRecords[{i}]->instance.position.vz"))
                 except Exception:
                     pass
             return r

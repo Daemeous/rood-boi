@@ -15,13 +15,13 @@ pub fn vs_battle_aiUpdateActorDecisions() callconv(.c) void {
         // Per-actor state pointer: the scratchpad table at 0x1F80037C, indexed by actor id.
         const state: *v.vs_battle_aiState = @ptrCast(@alignCast(pad.aiState(a.id)));
 
-        if (state.unk14 == 0 or state.unk1D != 0) {
+        if (state.perceptionSkipped == 0 or state.partialPerception != 0) {
             const value = c.vs_core_elapsedFrameCounterTicks();
             if (v.g.vs_battle_aiFrameTickBudget().* < value) {
                 c.vs_battle_aiIssueActorCommand(@ptrCast(state), 17);
             } else {
                 @as(*c_int, @ptrCast(&pad.move.randomIncrement)).* = value;
-                if (state.unk14 != 0 and state.unk1D != 0) {
+                if (state.perceptionSkipped != 0 and state.partialPerception != 0) {
                     const height: c_int = blk: {
                         if (v.g.vs_battle_aiActorAiStates()[0]) |tail_raw| {
                             const tail: *v.vs_battle_aiState = @ptrCast(tail_raw);
@@ -34,7 +34,7 @@ pub fn vs_battle_aiUpdateActorDecisions() callconv(.c) void {
                     };
                     state.tbl.t.distances[0] = psx.conv(u32, c.vs_core_mathSquaredDistanceWithHeightOffsets(
                         &state.position.xyz,
-                        @ptrCast(&@as(*v.actionDispatchModel, @ptrCast(psx.get(head.unk44).?)).position),
+                        @ptrCast(&@as(*v.actionDispatchModel, @ptrCast(psx.get(head.model).?)).position),
                         @as(c_int, state.height),
                         height,
                     ));
@@ -54,7 +54,7 @@ pub fn vs_battle_aiUpdateActorDecisions() callconv(.c) void {
                     state.terrain132 = psx.conv(i8, terrain);
                     @as(*c_int, @ptrCast(&pad.move.cache.word)).* = 0;
                     c.vs_battle_aiDispatchMovementBehavior(@ptrCast(state));
-                    c.func_800DB7B4(@ptrCast(state));
+                    c.vs_battle_aiUpdateActorLocomotionMode(@ptrCast(state));
                 }
             }
         }

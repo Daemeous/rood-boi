@@ -46,7 +46,7 @@ pub fn vs_battle_aiUpdateFlightMovement(state: ?*v.vs_battle_aiState, action: c_
         return;
     }
     if (psx.get(s.object.movementCheckObject).?.flags & 0x200000 == 0) {
-        c.func_800E4B18(@ptrCast(s));
+        c.vs_battle_aiBeginAlternateTerrainMovement(@ptrCast(s));
         return;
     }
     s.flags4.b[3] = 1;

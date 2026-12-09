@@ -93,13 +93,13 @@ extern u_char _wepFileSectorOffsets[];
 extern u_short vs_content_legacyWepDiscOffsets[];
 extern u_char vs_battle_chainAbilityAnimationGroups[];
 extern u_char _loadShpState;
-extern u_char D_800E8F29;
+extern u_char vs_content_modelParsePass;
 extern u_char vs_actors_sharedSequenceBankIndex;
 extern u_char _loadEtmState;
 extern u_char vs_field_gimmickPaletteParameters[12]; /* by min(actor id, 5) * 2 */
 extern void* vs_field_gimmickModelTemplates[3]; /* the three object models the disc uses (event_table_scan.py); index-checked */
-extern char D_800E8FC0;
-extern int D_800E8FC4;
+extern char vs_actors_forceTransitionBlend;
+extern int vs_content_assetQueuePeakTicks;
 extern u_char _weaponMaterialPaletteMap[];
 extern u_char vs_field_gimmickOrientationRotations[];
 extern u_char vs_actors_drawnWeaponAnimationBases[];
@@ -124,9 +124,9 @@ extern char vs_field_gimmickPaletteColors[224]; /* 7 palettes of 32 bytes (the 0
 extern void pc_table_index_refused(const char*, long, long, const char*, unsigned long, unsigned long);
 /* An index a room object supplies for a table sized from the disc's data: 1 when inside, else logged once and refused (the caller fails the object). */
 int pc_gimmick_index_ok(const char* table, int length, int index, int object);
-extern int D_800F457C;
-extern int D_800F4580;
-extern int D_800F45D8;
+extern int vs_content_lastLoadPhaseSnapshot;
+extern int vs_content_assetQueueFrameTicks;
+extern int vs_content_lastAssetRequestType;
 extern short vs_actors_sharedSequenceAnimationIds[4][16];
 extern char* vs_actors_sharedSequenceAnimationData[4][16];
 extern short vs_actors_sharedSequenceEntryParams[4][16];
@@ -161,10 +161,10 @@ inline int vs_content_findSharedActorModel(vs_battle_objectData* arg0);
 
 int _loadShp(vs_battle_objectData* arg0);
 
-extern u_char D_800F22B8;
-extern int D_800F22BC;
-extern int D_800F22C0;
-extern int D_800F22C4;
+extern u_char vs_content_legacyShpClutCount;
+extern int vs_content_legacyShpHeaderWord;
+extern int vs_content_legacyShpTextureWidth;
+extern int vs_content_legacyShpTextureHeight;
 extern void* vs_actors_sharedSequenceData[];
 
 void vs_content_bindSharedActorSequence(D_800F4538_t* arg0, int arg1);
@@ -272,7 +272,7 @@ void vs_actors_setWeaponBrightnessOverride(int arg0, int arg1, int arg2);
 
 int vs_actors_animationBattleWindowFrame(int arg0);
 
-void func_8009F940(int arg0, int arg1, D_800F4538_unk58_2* arg2, D_800F4538_unk58_2* arg3);
+void vs_battle_setActorEdgeHighlight(int arg0, int arg1, D_800F4538_unk58_2* arg2, D_800F4538_unk58_2* arg3);
 
 void vs_actors_setActorSoundOverrides(int arg0, D_800F4538_unk64* arg1);
 

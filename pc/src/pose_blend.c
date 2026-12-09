@@ -47,7 +47,7 @@ static struct {
 } maps[MAPS] HOST;
 static int map_count HOST;
 
-static unsigned* flags_of(void* actor) { return (unsigned*)((char*)&((D_800F4538_t*)actor)->unk0 + 8); }
+static unsigned* flags_of(void* actor) { return (unsigned*)((char*)&((D_800F4538_t*)actor)->instance + 8); }
 
 static void map_add(const void* real, const void* blend)
 {
@@ -99,8 +99,8 @@ void pc_pose_blend_actor(D_800F4538_t* actor, MATRIX* camera)
     ahead.framesPerStep = 1;
     ahead.queuedAnimation = 0;
     ahead.scaleFrames = 0;
-    ahead.unk0.turnFrames = 0;
-    ahead.unk0.translationFrames = 0;
+    ahead.instance.turnFrames = 0;
+    ahead.instance.translationFrames = 0;
     *flags_of(&ahead) &= ~FLAG_STEPS;
     vs_actors_updateActorAnimationBlend(&ahead);
     memcpy(vs_xform, block, sizeof block);
@@ -125,7 +125,7 @@ void pc_pose_blend_actor(D_800F4538_t* actor, MATRIX* camera)
     map_add(actor->bones, blended.bones);
 }
 
-/* One of her weapons (or shield) before the game builds its chain on her bone `weapon->unkD`: the chain built the same
+/* One of her weapons (or shield) before the game builds its chain on her bone `weapon->attachmentBone`: the chain built the same
  * way on the blended bones. */
 void pc_pose_blend_weapon(vs_battle_wepModels_t* weapon, D_800F4538_t* actor)
 {
@@ -136,7 +136,7 @@ void pc_pose_blend_weapon(vs_battle_wepModels_t* weapon, D_800F4538_t* actor)
     unsigned* flags = flags_of(actor);
     unsigned saved = *flags;
     *flags &= ~FLAG_VISIBLE; /* the chain's build, not its draw (it reads its actor's flag, not the copy's) */
-    vs_actors_buildWeaponBoneChain(copy, &blended.bones[weapon->unkD]);
+    vs_actors_buildWeaponBoneChain(copy, &blended.bones[weapon->attachmentBone]);
     *flags = saved;
     map_add((const char*)weapon + 0x20, (const char*)copy + 0x20);
 }

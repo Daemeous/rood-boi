@@ -12,9 +12,9 @@ pub fn vs_effects_resetRisingEmberParticle(arg0: ?*v.D_800F1DD4_t) callconv(.c) 
     const sectionB = psx.get(v.g.vs_battle_roomData().sectionB).?;
     const out = arg0.?;
 
-    out.unk0 = psx.conv(i16, @as(c_int, sectionB.weatherArea[0].s16[0]) +% @rem(nextRandom15(), @as(c_int, sectionB.weatherArea[1].s16[0])));
-    out.unk4 = psx.conv(i16, @as(c_int, sectionB.weatherArea[0].s16[1]) +% @rem(nextRandom15(), @as(c_int, sectionB.weatherArea[1].s16[1])));
-    out.unk2 = psx.conv(i16, @rem(nextRandom15(), 512) +% 0x200);
+    out.positionX = psx.conv(i16, @as(c_int, sectionB.weatherArea[0].s16[0]) +% @rem(nextRandom15(), @as(c_int, sectionB.weatherArea[1].s16[0])));
+    out.positionZ = psx.conv(i16, @as(c_int, sectionB.weatherArea[0].s16[1]) +% @rem(nextRandom15(), @as(c_int, sectionB.weatherArea[1].s16[1])));
+    out.positionY = psx.conv(i16, @rem(nextRandom15(), 512) +% 0x200);
     out.hasLanded = 0;
-    out.unkF = psx.conv(u8, (nextRandom15() & 0xF) +% 8);
+    out.speed = psx.conv(u8, (nextRandom15() & 0xF) +% 8);
 }

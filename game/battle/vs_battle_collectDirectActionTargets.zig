@@ -91,7 +91,7 @@ pub fn vs_battle_collectDirectActionTargets(arg0: c_int) callconv(.c) void {
                 while (limb < 6) : (limb += 1) { // limb < 6
                     const part = c.vs_actors_findBoneIndex(i, limb, 2);
                     if (part >= 0) {
-                        _ = c.func_800A1B9C(i, limb, @ptrCast(psx.at(&state().previews, count)), 0);
+                        _ = c.vs_actors_getBoneEndpointByLimb(i, limb, @ptrCast(psx.at(&state().previews, count)), 0);
                         if (c.vs_battle_isPointInTargetVolume(@ptrCast(&state().rangeShape), @ptrCast(psx.at(&state().previews, count))) != 0) {
                             psx.at(&state().previews, count).kind = psx.conv(u8, c.vs_actors_boneTagValue(i, part, 0));
                             psx.at(&state().previews, count).limb = psx.conv(u8, limb);

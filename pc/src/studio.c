@@ -13,7 +13,7 @@
 
 /* The record's first member and the loader's weapon-slot byte are still named by their offsets in the headers (pc/names; the
  * PS1-ties lint counts those names): reached here by offsetof. */
-#define BODY(a) ((vs_actors_ModelInstance*)((char*)(a) + __builtin_offsetof(D_800F4538_t, unk0)))
+#define BODY(a) ((vs_actors_ModelInstance*)((char*)(a) + __builtin_offsetof(D_800F4538_t, instance)))
 static void set_wep_byte(vs_battle_objectData* d, int v) { *((char*)d + __builtin_offsetof(vs_battle_objectData, unk11)) = (char)v; }
 
 extern void* memcpy(void*, const void*, unsigned long);
@@ -251,7 +251,7 @@ int pc_studio_scene(const pc_studio_scene_cfg* c, pc_studio_scene_out* out)
  * its stage geometry. In-game Studio uses pc_scene_studio_room instead. */
 void pc_studio_app_room(unsigned char* block, unsigned length)
 {
-    *((char*)&vs_battle_roomData + __builtin_offsetof(_mpdRoomSection, unk0)) = 1; /* (the room's first byte, still named by its offset: pc/names) */
+    *((char*)&vs_battle_roomData + __builtin_offsetof(_mpdRoomSection, isLoaded)) = 1; /* (the loaded-room flag) */
     vs_battle_roomData.geometrySection = (int*)block;
     vs_battle_roomData.header.geometrySectionLen = length;
     vs_battle_roomData.header.textureEffectsSectionLen = 0;

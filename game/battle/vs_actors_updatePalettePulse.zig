@@ -20,10 +20,10 @@ pub fn vs_actors_updatePalettePulse(actor_in: ?*v.D_800F4538_t, object: [*c]u8, 
         }
     }
 
-    // The pulse state is the model instance's palettePulse: unk1 is the fade value, unk2 bit 1 the fade direction.
+    // The pulse state is the model instance's palettePulse: level is the fade value, flags bit 1 the fade direction.
     const model: *v.vs_actors_ModelInstance = @ptrCast(@alignCast(base));
-    const s1 = &model.palettePulse.unk1;
-    const s2 = &model.palettePulse.unk2;
+    const s1 = &model.palettePulse.pulse.level;
+    const s2 = &model.palettePulse.pulse.flags;
     var value: c_int = @as(c_int, s1.*);
 
     if (v.g.vs_gametime_tickspeed().* == 4) {
@@ -52,9 +52,9 @@ pub fn vs_actors_updatePalettePulse(actor_in: ?*v.D_800F4538_t, object: [*c]u8, 
     }
     s1.* = psx.conv(u8, value);
 
-    // The actor's colour tables are in unk1424 (the second 0x280 bytes in); the object's are at 0x12C and 0x14C.
-    const src: [*]align(1) u16 = if (actor_in) |a| @ptrCast(&a.unk1424) else @ptrCast(@as([*]u8, @ptrCast(base)) + 0x12C);
-    const dst: [*]align(1) u16 = if (actor_in) |a| @ptrCast(@as([*]u8, @ptrCast(&a.unk1424)) + 0x280) else @ptrCast(@as([*]u8, @ptrCast(base)) + 0x14C);
+    // The actor's colour tables are in basePalette (the second 0x280 bytes in); the object's are at 0x12C and 0x14C.
+    const src: [*]align(1) u16 = if (actor_in) |a| @ptrCast(&a.basePalette) else @ptrCast(@as([*]u8, @ptrCast(base)) + 0x12C);
+    const dst: [*]align(1) u16 = if (actor_in) |a| @ptrCast(@as([*]u8, @ptrCast(&a.basePalette)) + 0x280) else @ptrCast(@as([*]u8, @ptrCast(base)) + 0x14C);
 
     var i: c_int = 0;
     while (i < count) : (i +%= 1) {

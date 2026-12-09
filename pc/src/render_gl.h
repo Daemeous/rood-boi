@@ -32,6 +32,7 @@ typedef struct {
      * depth pass 1 drew into a multisampled surface (NULL: nothing to do). */
     void (*surface_sync)(void);
     const render_camera* camera; /* NULL: the list's own (frame interpolation passes one) */
+    int interp_effects; /* evaluate changed model vertices at the image's phase */
     float t; /* palette blend from `previous` (0) to the current palette (1) */
     int count_stats; /* the live frame (not a replay) */
 } render_target;

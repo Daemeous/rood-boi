@@ -8,7 +8,7 @@ const v = @import("views_146C");
 pub fn vs_actors_findRememberedEnemy(arg0: c_int) callconv(.c) ?*anyopaque {
     var found: ?*anyopaque = null;
     // vs_state_currentRoomStateSlot is not checked against the array's bounds, as in the original.
-    const block = psx.at(v.g.D_80061078(), v.g.vs_state_currentRoomStateSlot().*);
+    const block = psx.at(v.g.vs_state_recentRoomEnemyStates(), v.g.vs_state_currentRoomStateSlot().*);
     var i: usize = 0;
     while (i < 8) : (i += 1) {
         if (@as(c_int, block.actorStates[i][0]) == arg0 +% 1) {

@@ -89,7 +89,7 @@ def main():
     ap.add_argument("--reordered", action="store_true",
                     help="say which differing objects hold the same instructions per function in another order")
     args = ap.parse_args()
-    back = {new: old for old, new in symbol_names.load(args.names).items()}
+    back = symbol_names.reverse_names(args.names)
     old_dir, new_dir = pathlib.Path(args.old), pathlib.Path(args.new)
     names = sorted(p.relative_to(old_dir) for p in old_dir.rglob("*.o") if p.name != "snapshot_key.o" and (new_dir / p.relative_to(old_dir)).exists())
 

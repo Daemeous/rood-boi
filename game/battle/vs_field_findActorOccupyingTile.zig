@@ -13,29 +13,29 @@ pub fn vs_field_findActorOccupyingTile(tile_x: c_int, tile_z: c_int, y_floor: c_
     while (i < 17) : (i +%= 1) {
         // i is in 0..16 here: the loop test bounds it and the start is never negative.
         const actor = table[@intCast(i)] orelse continue;
-        if (psx.getBits(&actor.unk0, "skip") != 0 or actor.unk6E6 == 0x7F) continue;
+        if (psx.getBits(&actor.instance, "skip") != 0 or actor.modelId == 0x7F) continue;
 
-        if (mode == 1 and ((psx.getBits(&actor.unk0, "poseState") != 0 and psx.getBits(&actor.unk0, "poseState") < 3) or
-            psx.getBits(&actor.unk0, "unkA_0") != 0 or
-            psx.getBits(&actor.unk0, "reactionState") != 0))
+        if (mode == 1 and ((psx.getBits(&actor.instance, "poseState") != 0 and psx.getBits(&actor.instance, "poseState") < 3) or
+            psx.getBits(&actor.instance, "movementMode") != 0 or
+            psx.getBits(&actor.instance, "reactionState") != 0))
         {
             const pos = &actor.routeTarget;
             if ((@as(c_int, pos.vx) & 0xFF) == tile_x and tile_z == (@as(c_int, pos.vy) & 0xFF)) return actor;
             continue;
         }
 
-        // The word at 0x5AC (the C's `(int*)&unk5B4 - 2`): its top nibble is unk5AC_28.
+        // The word at 0x5AC (the C's `(int*)&commonEntryCount - 2`): its top nibble is supportGimmick.
         if (i == 0 and (psx.bitsAt(c_uint, &actor._bits_routePhase, 0).* & 0xF000_0000) != 0) {
-            const temp = v.g.vs_field_gimmickInstances()[@as(usize, psx.getBits(actor, "unk5AC_28"))].?;
+            const temp = v.g.vs_field_gimmickInstances()[@as(usize, psx.getBits(actor, "supportGimmick"))].?;
             if (tile_x == @as(c_int, temp.tileX) and tile_z == @as(c_int, temp.tileZ)) return actor;
             continue;
         }
 
-        if (psx.getBits(&actor.unk0, "unkA_3") != 2 and
-            @as(c_int, actor.unk0.currentTileX) == tile_x and
-            @as(c_int, actor.unk0.currentTileZ) == tile_z and
-            psx.getBits(&actor.unk0, "unkA_5") == 0 and
-            @as(c_int, actor.unk0.position.vy) >= y_min)
+        if (psx.getBits(&actor.instance, "locomotionState") != 2 and
+            @as(c_int, actor.instance.currentTileX) == tile_x and
+            @as(c_int, actor.instance.currentTileZ) == tile_z and
+            psx.getBits(&actor.instance, "motionLocked") == 0 and
+            @as(c_int, actor.instance.position.vy) >= y_min)
         {
             return actor;
         }

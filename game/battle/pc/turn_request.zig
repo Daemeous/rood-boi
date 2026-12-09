@@ -10,10 +10,10 @@ const v = @import("views_battle_motion");
 /// (byte 0x17FD) gets the same request when its id is 2 or more.
 pub fn requestTurn(id: c_int, position: [*]const c_int, b: c_int) callconv(.c) void {
     const a = v.g.vs_actors_actorRecords()[@intCast(id)].?;
-    const flags = psx.bitsAt(u8, &a.unk0._bits_skip, 3);
+    const flags = psx.bitsAt(u8, &a.instance._bits_skip, 3);
     if (flags.* & 0xf != 0) return;
     const linked: c_int = a.companionSlot;
-    a.unk0.translationFrames = 0;
+    a.instance.translationFrames = 0;
     const xy: [2]i16 = @bitCast(position[0]);
     a.routeTarget.vx = xy[0];
     a.routeTarget.vy = xy[1];

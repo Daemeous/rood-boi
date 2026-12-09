@@ -1,3 +1,4 @@
+#include "pc/src/item_catalog.h"
 #include "2D10.h"
 #include "C48.h"
 #include "58EC.h"
@@ -11,6 +12,7 @@
 #include "gpu.h"
 #include "vs_string.h"
 #include <libetc.h>
+#include <string.h>
 
 /* The status views read a weapon's and a shield's parts through the arrays vs_mainMenu_weapons / _shields point at: the bag's
  * (its records name their parts by byte-sized slots) or the Container's (999 slots: the references are wide, beside the
@@ -63,7 +65,7 @@ vs_battle_menuItem_t* vs_mainMenu_initWeaponDetailsRow(
 
             menuText[1] = NULL;
             rowType = rowTypeGem;
-            menuText[0] = (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_none];
+            menuText[0] = pc_item_help_text(VS_ITEMHELP_BIN_INDEX_none);
             gem = _weaponGem(weaponIndex - 1, xOffset);
 
             if (gem != 0) {
@@ -116,7 +118,7 @@ vs_battle_menuItem_t* vs_mainMenu_initShieldDetailsRow(
 
         menuText[1] = 0;
         rowType = rowTypeGem;
-        menuText[0] = (char*)&vs_mainMenu_itemHelp[0x0340B];
+        menuText[0] = pc_item_help_text(VS_ITEMHELP_BIN_INDEX_none);
         gem = _shieldGem(shieldIndex - 1, xOffset);
 
         if (gem != 0) {
@@ -151,6 +153,25 @@ vs_battle_menuItem_t* vs_mainMenu_initShieldDetailsRow(
 
 u_char vs_mainMenu_weaponHands[] = { 0, 0, 1, 0, 1, 0, 1, 1, 1, 0 };
 
+/* Each item row has a 96-byte description slot. Expand the two texts
+ * first, then copy only complete encoded characters into the row. */
+static void _formatItemDescription(char* row, int description, int suffix)
+{
+    char text[PC_ITEM_HELP_BYTES * 12]; // Two texts plus up to ten substitutions.
+    vs_battle_printf(vs_battle_printf(text, pc_item_help_text(description)),
+        pc_item_help_text(suffix));
+
+    unsigned bytes = 0;
+    while ((u_char)text[bytes] != vs_char_terminator) {
+        unsigned width = (u_char)text[bytes] >= vs_char_control ? 2 : 1;
+        if (bytes + width >= PC_ITEM_HELP_BYTES)
+            break;
+        bytes += width;
+    }
+    memcpy(row, text, bytes);
+    row[bytes] = vs_char_terminator;
+}
+
 void vs_mainMenu_setWeaponRow(
     vs_battle_uiWeapon* weapon, char* menuText[], int* rowType, void* buf)
 {
@@ -159,30 +180,18 @@ void vs_mainMenu_setWeaponRow(
     vs_battle_uiEquipment* blade = &weapon->blade;
     int stats = vs_mainMenu_getEquipmentMaxStats(weapon, 0);
 
-    vs_battle_stringContext.strings[0] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
-                [(stats & 0xFF) + VS_ITEMHELP_BIN_INDEX_warriorEquipment - 1]];
+    vs_battle_stringContext.strings[0] = pc_item_help_text((stats & 0xFF) + VS_ITEMHELP_BIN_INDEX_warriorEquipment - 1);
 
     maxStatRank = ((stats >> 8) & 0xFF);
 
-    vs_battle_stringContext.strings[1] = (char*)&vs_mainMenu_itemHelp
-            [maxStatRank != 0
-                    ? vs_mainMenu_itemHelp[maxStatRank + (stats >> 15) - 1
-                                           + VS_ITEMHELP_BIN_INDEX_weaponPrestige]
-                    : vs_mainMenu_itemHelp[blade->category - 1
-                                           + VS_ITEMHELP_BIN_INDEX_weaponBasePrestige]];
-    vs_battle_stringContext.strings[9] = (char*)&vs_mainMenu_itemNames[blade->material - 1 + VS_ITEMNAME_BIN_INDEX_wood];
-    vs_battle_stringContext.strings[8] = (char*)&vs_mainMenu_itemHelp
-            [vs_mainMenu_itemHelp[blade->category - 1 + VS_ITEMHELP_BIN_INDEX_dagger]];
-    vs_battle_stringContext.strings[7] = (char*)&vs_mainMenu_itemHelp
-            [vs_mainMenu_itemHelp[blade->damageType - 1 + VS_ITEMHELP_BIN_INDEX_blunt]];
-    vs_battle_stringContext.strings[6] = (char*)&vs_mainMenu_itemHelp
-            [vs_mainMenu_itemHelp[vs_mainMenu_weaponHands[blade->category - 1]
-                                  + VS_ITEMHELP_BIN_INDEX_oneHanded]];
+    vs_battle_stringContext.strings[1] = pc_item_help_text(maxStatRank != 0 ? maxStatRank + (stats >> 15) - 1 + VS_ITEMHELP_BIN_INDEX_weaponPrestige : blade->category - 1 + VS_ITEMHELP_BIN_INDEX_weaponBasePrestige);
+    vs_battle_stringContext.strings[9] = pc_item_name_text(blade->material - 1 + VS_ITEMNAME_BIN_INDEX_wood);
+    vs_battle_stringContext.strings[8] = pc_item_help_text(blade->category - 1 + VS_ITEMHELP_BIN_INDEX_dagger);
+    vs_battle_stringContext.strings[7] = pc_item_help_text(blade->damageType - 1 + VS_ITEMHELP_BIN_INDEX_blunt);
+    vs_battle_stringContext.strings[6] = pc_item_help_text(vs_mainMenu_weaponHands[blade->category - 1] + VS_ITEMHELP_BIN_INDEX_oneHanded);
 
-    vs_battle_printf(
-        vs_battle_printf(
-            buf, (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_classTemplate]),
-        (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_weaponDescTemplate]);
+    _formatItemDescription(buf, VS_ITEMHELP_BIN_INDEX_classTemplate,
+        VS_ITEMHELP_BIN_INDEX_weaponDescTemplate);
 
     menuText[1] = buf;
     *rowType = (blade->category << 0x1A) + (blade->material << 0x10);
@@ -207,21 +216,14 @@ void vs_mainMenu_setWeaponRowFromInventory(
 void vs_mainMenu_setBladeRow(
     vs_main_inventoryBlade* blade, char* menuText[], int* rowType, void* buf)
 {
-    vs_battle_stringContext.strings[9] = (char*)&vs_mainMenu_itemNames[blade->material - 1 + VS_ITEMNAME_BIN_INDEX_wood];
-    vs_battle_stringContext.strings[8] = (char*)&vs_mainMenu_itemHelp
-            [vs_mainMenu_itemHelp[blade->category - 1 + VS_ITEMHELP_BIN_INDEX_dagger]];
-    vs_battle_stringContext.strings[7] = (char*)&vs_mainMenu_itemHelp
-            [vs_mainMenu_itemHelp[blade->damageType - 1 + VS_ITEMHELP_BIN_INDEX_blunt]];
-    vs_battle_stringContext.strings[6] = (char*)&vs_mainMenu_itemHelp
-            [vs_mainMenu_itemHelp[vs_mainMenu_weaponHands[blade->category - 1]
-                                  + VS_ITEMHELP_BIN_INDEX_oneHanded]];
-    vs_battle_printf(
-        vs_battle_printf(
-            buf, (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
-                         [blade->id - 1 + VS_ITEMHELP_BIN_INDEX_battleKnifeDesc]]),
-        (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_weaponDescTemplate]);
+    vs_battle_stringContext.strings[9] = pc_item_name_text(blade->material - 1 + VS_ITEMNAME_BIN_INDEX_wood);
+    vs_battle_stringContext.strings[8] = pc_item_help_text(blade->category - 1 + VS_ITEMHELP_BIN_INDEX_dagger);
+    vs_battle_stringContext.strings[7] = pc_item_help_text(blade->damageType - 1 + VS_ITEMHELP_BIN_INDEX_blunt);
+    vs_battle_stringContext.strings[6] = pc_item_help_text(vs_mainMenu_weaponHands[blade->category - 1] + VS_ITEMHELP_BIN_INDEX_oneHanded);
+    _formatItemDescription(buf, blade->id - 1 + VS_ITEMHELP_BIN_INDEX_battleKnifeDesc,
+        VS_ITEMHELP_BIN_INDEX_weaponDescTemplate);
 
-    menuText[0] = vs_mainMenu_itemNames[blade->id + VS_ITEMNAME_BIN_INDEX_item0];
+    menuText[0] = pc_item_name_text(blade->id + VS_ITEMNAME_BIN_INDEX_item0);
     menuText[1] = buf;
     *rowType = (blade->category << 0x1A) + (blade->material << 0x10);
 }
@@ -230,15 +232,13 @@ void vs_mainMenu_setGripRow(
     vs_main_inventoryGrip* grip, char* menuText[], int* rowType, void* buf)
 {
     u_short* id;
-    vs_battle_stringContext.strings[5] = (char*)&vs_mainMenu_itemHelp
-            [vs_mainMenu_itemHelp[grip->category - 1 + VS_ITEMHELP_BIN_INDEX_shortGrip]];
+    vs_battle_stringContext.strings[5] = pc_item_help_text(grip->category - 1 + VS_ITEMHELP_BIN_INDEX_shortGrip);
     id = &grip->id;
 
-    vs_battle_printf(vs_battle_printf(buf,
-                         (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp[*id - 6]]),
-        (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_gripTemplate]);
+    _formatItemDescription(buf, *id - 6,
+        VS_ITEMHELP_BIN_INDEX_gripTemplate);
 
-    menuText[0] = vs_mainMenu_itemNames[grip->id + VS_ITEMNAME_BIN_INDEX_item0];
+    menuText[0] = pc_item_name_text(grip->id + VS_ITEMNAME_BIN_INDEX_item0);
     menuText[1] = buf;
     *rowType = (grip->category + 0xA) << 0x1A;
 }
@@ -251,26 +251,18 @@ void vs_mainMenu_setShieldRow(
     vs_battle_uiEquipment* shieldBase = &shield->base;
     int stats = vs_mainMenu_getEquipmentMaxStats(shield, 1);
 
-    vs_battle_stringContext.strings[0] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
-                [(stats & 0xFF) - 1 + VS_ITEMHELP_BIN_INDEX_warriorEquipment]];
+    vs_battle_stringContext.strings[0] = pc_item_help_text((stats & 0xFF) - 1 + VS_ITEMHELP_BIN_INDEX_warriorEquipment);
 
     maxStatRank = (stats >> 8) & 0xFF;
 
-    vs_battle_stringContext.strings[1] = (char*)&vs_mainMenu_itemHelp
-            [maxStatRank != 0
-                    ? vs_mainMenu_itemHelp[maxStatRank + (stats >> 0xF) - 1
-                                           + VS_ITEMHELP_BIN_INDEX_armorPrestige]
-                    : VS_ITEMHELP_BIN_OFFSET_armorBasePrestige];
-    vs_battle_stringContext.strings[8] = (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_armorCategory];
-    vs_battle_stringContext.strings[9] = (char*)&vs_mainMenu_itemNames[shieldBase->material - 1
-                                      + VS_ITEMNAME_BIN_INDEX_wood];
+    vs_battle_stringContext.strings[1] = pc_item_help_text(maxStatRank != 0 ? maxStatRank + (stats >> 0xF) - 1 + VS_ITEMHELP_BIN_INDEX_armorPrestige : VS_ITEMHELP_BIN_INDEX_armorBasePrestige);
+    vs_battle_stringContext.strings[8] = pc_item_help_text(VS_ITEMHELP_BIN_INDEX_armorCategory);
+    vs_battle_stringContext.strings[9] = pc_item_name_text(shieldBase->material - 1 + VS_ITEMNAME_BIN_INDEX_wood);
 
-    vs_battle_printf(
-        vs_battle_printf(
-            buf, (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_classTemplate]),
-        (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_armorTemplate]);
+    _formatItemDescription(buf, VS_ITEMHELP_BIN_INDEX_classTemplate,
+        VS_ITEMHELP_BIN_INDEX_armorTemplate);
 
-    menuText[0] = vs_mainMenu_itemNames[shieldBase->id + VS_ITEMNAME_BIN_INDEX_item0];
+    menuText[0] = pc_item_name_text(shieldBase->id + VS_ITEMNAME_BIN_INDEX_item0);
     menuText[1] = buf;
     *rowType = (shieldBase->material << 0x10) + rowTypeShield;
 }
@@ -296,37 +288,26 @@ void vs_mainMenu_setArmorRow(
     int maxStatRank;
     vs_battle_uiEquipment* armorBase = &armor->armor;
 
-    menuText[0] = vs_mainMenu_itemNames[armorBase->id];
+    menuText[0] = pc_item_name_text(armorBase->id);
     *rowType = ((armorBase->category + 14) << 0x1A) + (armorBase->material << 0x10);
 
     if (armorBase->category == 7) {
-        menuText[1] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
-                [armorBase->id - 223 + VS_ITEMHELP_BIN_INDEX_roodNecklace]];
+        menuText[1] = pc_item_help_text(armorBase->id - 223 + VS_ITEMHELP_BIN_INDEX_roodNecklace);
         return;
     }
 
     stats = vs_mainMenu_getEquipmentMaxStats(armor, 2);
 
-    vs_battle_stringContext.strings[0] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
-                [(stats & 0xFF) - 1 + VS_ITEMHELP_BIN_INDEX_warriorEquipment]];
+    vs_battle_stringContext.strings[0] = pc_item_help_text((stats & 0xFF) - 1 + VS_ITEMHELP_BIN_INDEX_warriorEquipment);
 
     maxStatRank = (stats >> 8) & 0xFF;
 
-    vs_battle_stringContext.strings[1] = (char*)&vs_mainMenu_itemHelp
-            [maxStatRank != 0
-                    ? vs_mainMenu_itemHelp[maxStatRank + (stats >> 0xF) - 1
-                                           + VS_ITEMHELP_BIN_INDEX_armorPrestige]
-                    : vs_mainMenu_itemHelp[armorBase->category - 1
-                                           + VS_ITEMHELP_BIN_INDEX_armorBasePrestige]];
-    vs_battle_stringContext.strings[8] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
-                [armorBase->category - 1 + VS_ITEMHELP_BIN_INDEX_armorCategory]];
-    vs_battle_stringContext.strings[9] = (char*)&vs_mainMenu_itemNames[armorBase->material - 1
-                                      + VS_ITEMNAME_BIN_INDEX_wood];
+    vs_battle_stringContext.strings[1] = pc_item_help_text(maxStatRank != 0 ? maxStatRank + (stats >> 0xF) - 1 + VS_ITEMHELP_BIN_INDEX_armorPrestige : armorBase->category - 1 + VS_ITEMHELP_BIN_INDEX_armorBasePrestige);
+    vs_battle_stringContext.strings[8] = pc_item_help_text(armorBase->category - 1 + VS_ITEMHELP_BIN_INDEX_armorCategory);
+    vs_battle_stringContext.strings[9] = pc_item_name_text(armorBase->material - 1 + VS_ITEMNAME_BIN_INDEX_wood);
 
-    vs_battle_printf(
-        vs_battle_printf(
-            buf, (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_classTemplate]),
-        (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_armorTemplate]);
+    _formatItemDescription(buf, VS_ITEMHELP_BIN_INDEX_classTemplate,
+        VS_ITEMHELP_BIN_INDEX_armorTemplate);
 
     menuText[1] = (char*)buf;
 }
@@ -344,11 +325,10 @@ void vs_mainMenu_setGemRow(
     vs_main_inventoryGem* gem, char* menuText[], int* rowType, void* buf)
 {
     vs_battle_memcpy(buf,
-        vs_mainMenu_itemHelp
-            + vs_mainMenu_itemHelp[gem->id - 261 + VS_ITEMHELP_BIN_INDEX_gemFeldspar],
+        pc_item_help_text(gem->id - 261 + VS_ITEMHELP_BIN_INDEX_gemFeldspar),
         96);
 
-    menuText[0] = vs_mainMenu_itemNames[gem->id];
+    menuText[0] = pc_item_name_text(gem->id);
     menuText[1] = buf;
     *rowType = rowTypeGem;
 }
@@ -357,11 +337,10 @@ void vs_mainMenu_setMiscRow(
     vs_main_inventoryMisc* misc, char* menuText[], int* rowType, void* buf)
 {
     vs_battle_memcpy(buf,
-        vs_mainMenu_itemHelp
-            + vs_mainMenu_itemHelp[misc->id - 323 + VS_ITEMHELP_BIN_INDEX_cureRootDesc],
+        pc_item_help_text(misc->id - 323 + VS_ITEMHELP_BIN_INDEX_cureRootDesc),
         96);
 
-    menuText[0] = vs_mainMenu_itemNames[misc->id];
+    menuText[0] = pc_item_name_text(misc->id);
     menuText[1] = buf;
     *rowType = misc->count << 9;
 }
@@ -579,7 +558,7 @@ static char* _weaponStatusView(int row)
     int weaponId;
     vs_main_inventoryWeapon* weapon;
 
-    menuText[1] = (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_noGems];
+    menuText[1] = pc_item_help_text(VS_ITEMHELP_BIN_INDEX_noGems);
     weaponId = vs_mainMenu_currentStatusViewItem;
     weapon = &vs_mainMenu_weapons[weaponId - 1];
 
@@ -679,7 +658,7 @@ static char* _shieldStatusView(int arg0)
     int temp_s2;
     vs_main_inventoryShield* shield;
 
-    menuText[1] = (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_noGems];
+    menuText[1] = pc_item_help_text(VS_ITEMHELP_BIN_INDEX_noGems);
     shield = &vs_mainMenu_shields[vs_mainMenu_currentStatusViewItem - 1];
     temp_s2 = vs_mainMenu_currentStatusViewItem;
 
@@ -936,30 +915,22 @@ void vs_mainMenu_renderStatusView(void)
 
     if (vs_mainMenu_selectedStatusViewElement < (statusUiDp + 1)) {
 
-        infoMsg = (char*)&vs_mainMenu_itemHelp
-            [vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_INDEX_phantomPointsDesc
-                                  - vs_mainMenu_selectedStatusViewElement]];
+        infoMsg = pc_item_help_text(VS_ITEMHELP_BIN_INDEX_phantomPointsDesc - vs_mainMenu_selectedStatusViewElement);
 
     } else if (vs_mainMenu_selectedStatusViewElement
                < (statusUistatPageLastElement + 1)) {
 
         switch (vs_mainMenu_itemStatPage) {
         case statPageClass:
-            infoMsg = (char*)&vs_mainMenu_itemHelp
-                [vs_mainMenu_itemHelp[vs_mainMenu_selectedStatusViewElement - 2
-                                      + VS_ITEMHELP_BIN_INDEX_humanClassDesc]];
+            infoMsg = pc_item_help_text(vs_mainMenu_selectedStatusViewElement - 2 + VS_ITEMHELP_BIN_INDEX_humanClassDesc);
             break;
 
         case statPageAffinity:
-            infoMsg = (char*)&vs_mainMenu_itemHelp
-                [vs_mainMenu_itemHelp[vs_mainMenu_selectedStatusViewElement - 2
-                                      + VS_ITEMHELP_BIN_INDEX_physicalAffinityDesc]];
+            infoMsg = pc_item_help_text(vs_mainMenu_selectedStatusViewElement - 2 + VS_ITEMHELP_BIN_INDEX_physicalAffinityDesc);
             break;
 
         case statPageType:
-            infoMsg = (char*)&vs_mainMenu_itemHelp
-                [vs_mainMenu_itemHelp[vs_mainMenu_selectedStatusViewElement - 2
-                                      + VS_ITEMHELP_BIN_INDEX_bluntTypeDesc]];
+            infoMsg = pc_item_help_text(vs_mainMenu_selectedStatusViewElement - 2 + VS_ITEMHELP_BIN_INDEX_bluntTypeDesc);
             break;
         }
 
@@ -977,25 +948,19 @@ void vs_mainMenu_renderStatusView(void)
 
         } else if (vs_mainMenu_selectedStatusViewElement == 15) {
             // Unused, see `_uIElement15Enabled`
-            infoMsg = (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_endsSetup];
+            infoMsg = pc_item_help_text(VS_ITEMHELP_BIN_INDEX_endsSetup);
         } else {
 
-            infoMsg = (char*)&vs_mainMenu_itemHelp
-                [vs_mainMenu_itemHelp[vs_mainMenu_selectedStatusViewElement - 16
-                                      + VS_ITEMHELP_BIN_INDEX_rangeDesc]];
+            infoMsg = pc_item_help_text(vs_mainMenu_selectedStatusViewElement - 16 + VS_ITEMHELP_BIN_INDEX_rangeDesc);
 
             if (vs_mainMenu_selectedStatusViewElement >= 18) {
 
                 if (vs_mainMenu_equipmentSubtype & 7) {
-                    infoMsg = (char*)&vs_mainMenu_itemHelp
-                        [vs_mainMenu_itemHelp[vs_mainMenu_selectedStatusViewElement - 18
-                                              + VS_ITEMHELP_BIN_INDEX_attackStr]];
+                    infoMsg = pc_item_help_text(vs_mainMenu_selectedStatusViewElement - 18 + VS_ITEMHELP_BIN_INDEX_attackStr);
                 }
 
                 if (vs_mainMenu_equipmentSubtype & 0x18) {
-                    infoMsg = (char*)&vs_mainMenu_itemHelp
-                        [vs_mainMenu_itemHelp[vs_mainMenu_selectedStatusViewElement - 18
-                                              + VS_ITEMHELP_BIN_INDEX_defStr]];
+                    infoMsg = pc_item_help_text(vs_mainMenu_selectedStatusViewElement - 18 + VS_ITEMHELP_BIN_INDEX_defStr);
                 }
             }
         }
@@ -1134,36 +1099,28 @@ void vs_mainMenu_initItem(int itemCategory, int index)
 
 int vs_mainMenu_loadItemText(int load)
 {
-    static int bss_2 __attribute__((unused)); // Garbage, patched in MAINMENU_PRG.py
-    static vs_main_CdQueueSlot* _itemNamesCdQueueSlot;
-    static char _itemNamesLoading;
+    static vs_main_CdQueueSlot* workshopTextSlot;
+    static char workshopTextLoading;
 
     if (load != 0) {
 
-        vs_mainMenu_itemNames = vs_main_allocHeapR(
-            VS_ITEMNAME_BIN_SIZE + VS_ITEMHELP_BIN_SIZE + VS_MENU12_BIN_SIZE);
-        vs_mainMenu_itemHelp = (void*)vs_mainMenu_itemNames + VS_ITEMNAME_BIN_SIZE;
-        vs_mainMenu_menu12Text = (void*)vs_mainMenu_itemHelp + VS_ITEMHELP_BIN_SIZE;
+        vs_mainMenu_menu12Text = vs_main_allocHeapR(VS_MENU12_BIN_SIZE);
+        workshopTextSlot = vs_main_allocateAssetSlot(VS_MENU12_BIN_ASSET, VS_MENU12_BIN_SIZE);
+        vs_main_cdEnqueue(workshopTextSlot, vs_mainMenu_menu12Text);
 
-        // These three files must be contiguous on disk
-        _itemNamesCdQueueSlot = vs_main_allocateAssetSlot(
-            VS_ITEMNAME_BIN_ASSET, VS_ITEMNAME_BIN_SIZE + VS_ITEMHELP_BIN_SIZE + VS_MENU12_BIN_SIZE);
-
-        vs_main_cdEnqueue(_itemNamesCdQueueSlot, vs_mainMenu_itemNames);
-
-        _itemNamesLoading = 1;
+        workshopTextLoading = 1;
         return 0;
     }
 
-    if (_itemNamesLoading == 0) {
+    if (workshopTextLoading == 0) {
         return 1;
     }
 
-    if (vs_main_cdSlotLoaded(_itemNamesCdQueueSlot)) {
+    if (vs_main_cdSlotLoaded(workshopTextSlot)) {
 
-        vs_main_freeCdQueueSlot(_itemNamesCdQueueSlot);
+        vs_main_freeCdQueueSlot(workshopTextSlot);
 
-        _itemNamesLoading = 0;
+        workshopTextLoading = 0;
         return 1;
     }
 
@@ -1172,15 +1129,15 @@ int vs_mainMenu_loadItemText(int load)
 
 int vs_mainMenu_ensureItemTextUnloaded(void)
 {
-    if (vs_mainMenu_itemNames == NULL) {
+    if (vs_mainMenu_menu12Text == NULL) {
         return 1;
     }
 
     if (vs_mainMenu_loadItemText(0) != 0) {
 
-        vs_main_freeHeapR(vs_mainMenu_itemNames);
+        vs_main_freeHeapR(vs_mainMenu_menu12Text);
 
-        vs_mainMenu_itemNames = NULL;
+        vs_mainMenu_menu12Text = NULL;
         return 1;
     }
 
@@ -1589,7 +1546,6 @@ u_char vs_mainMenu_miscItemToActionMap[] = { 0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5,
     0x53, 0x55, 0x4F, 0x50, 0x5C, 0x5D, 0x3A, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48,
     0x49 };
 
-char (*vs_mainMenu_itemNames)[24] = NULL;
 
 u_char vs_mainMenu_inventoryItemCapacities[] = { 8, 16, 16, 8, 16, 48, 64, 2 };
 

@@ -3,12 +3,11 @@
 
 The game holds the container of the journey being played. Here: an armor and a misc stack of the bag are sent to storage as
 the menus' Send to storage does (RPC resident, send_category / send_slot), the game is saved over a file by the original
-Data menu (MENU7, an ordinary save, not the container menu's), and then a new process Continues from that card:
+Data menu (MENU7, an ordinary save, not the container menu's), and then a new process Continues from that JSON:
 
   - after the send the game holds them (counts); the bag lost them (the armor's record, the stack's)
-  - the save writes the file's sidecar next to the card, with those items (parsed here, sound), and the card's own
-    container section is the window of it (the digest the sidecar names)
-  - the new process's Continue loads the newest save: the same container, from the sidecar
+  - the save writes both items to the versioned JSON storage section
+  - the new process's Continue loads the newest save and restores the same container
   - the settings' containerEmpty is clear in both (the container menu would skip an empty one)
 
 Card safety as the other save tests (card_fixtures.card_guard). Skipped (77) without a card.
@@ -16,6 +15,7 @@ Card safety as the other save tests (card_fixtures.card_guard). Skipped (77) wit
     python3 pc/tests/container_journey_check.py [--card pc/build/test-card1.mcd]"""
 import argparse
 import pathlib
+import json
 import shutil
 import struct
 import sys
@@ -23,8 +23,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
-from rood_rpc import OUT  # noqa: E402
-from checkpoints import launch_at  # noqa: E402
+from rood_rpc import OUT, Game  # noqa: E402
+from checkpoints import CHECKPOINTS, _drive  # noqa: E402
 import card_fixtures as cf  # noqa: E402
 from ui_data_smoke import Session  # noqa: E402
 
@@ -78,24 +78,19 @@ def main():
             s.confirm_pad()
             s.wait(lambda: s.writes() > w0, "the save written")
             s.g.run(30)
-            side = pathlib.Path(str(s.card1) + ".container2")
-            check(side.exists(), f"the save wrote file 2's sidecar ({side.name})")
-            if side.exists():
-                digest, items = cf.parse_store(side.read_bytes())
-                check([len(c) for c in items] == [0, 0, 0, 0, 1, 0, 1] and not cf.store_problems(items),
-                      f"the sidecar holds them ({[len(c) for c in items]})")
-                plain = cf.decode(cf.read_file(bytearray(s.card1.read_bytes()), cf.save_name(2)))
-                section = bytes(plain[cf.CONTAINER_AT:cf.CONTAINER_AT + 0x3C00])
-                check(digest == cf.store_digest(section), "the sidecar names the saved container section")
-                check(section.count(b"\0") < len(section), "the card's own section carries them too (the window)")
-            saved = pathlib.Path(out / "journey-saved.mcd")
-            shutil.copyfile(s.card1, saved)
-            shutil.copyfile(side, str(saved) + ".container2")
+            folder = s.g.save_dir
+            path = folder / "slot1" / f"{cf.save_name(2)}.json"
+            doc = json.loads(path.read_bytes())
+            storage = doc["storage"]
+            check(doc["version"] == 1 and len(storage["armor"]) == 1 and len(storage["misc"]) == 1,
+                  "the JSON save carries both stored items")
         finally:
             s.close()
         # a new process: Continue loads the newest save
-        g = launch_at("save_room", card=saved, fast=True, log=out / "loaded.log", extra_env={"ROOD_GI": "0"})
+        g = Game.launch(card=cards.card1, fast=True, log=out / "loaded.log",
+                      extra_env={"ROOD_GI": "0", "ROOD_SAVE_DIR": str(folder), "ROOD_SAVE_IMPORT1": ""})
         try:
+            _drive(g, "save_room", CHECKPOINTS["save_room"][1])
             loaded = g.call("resident")
             check(loaded["held"] and loaded["counts"] == [0, 0, 0, 0, 1, 0, 1],
                   f"Continue holds the same container ({loaded['counts']})")

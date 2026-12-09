@@ -10,6 +10,6 @@ pub fn vs_audio_playActorScriptSound(slot: c_int, arg1: c_int) callconv(.c) void
     // The C reads vs_battle_actors[slot] before testing slot < 16: no bounds check.
     const actor = psx.at(v.g.vs_battle_actors(), slot).*;
     if (actor != null and slot < 16) {
-        c.vs_audio_playActorModelSound(@ptrCast(psx.get(actor.?.unk44)), arg1);
+        c.vs_audio_playActorModelSound(@ptrCast(psx.get(actor.?.model)), arg1);
     }
 }

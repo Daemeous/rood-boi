@@ -11,11 +11,11 @@ pub fn vs_effects_spawnAbilityLearnedEffect() callconv(.c) void {
     var sp10: v.func_800CF0E8_t = std.mem.zeroes(v.func_800CF0E8_t);
 
     sp10.effectId = 20;
-    sp10.unk2 = 1;
-    sp10.unk4 = 5;
-    sp10.unk10 = 4;
-    sp10.unk3 = 0;
-    sp10.unk14.u8[0] = 0;
-    sp10.unk16.u8[0] = 0xFD;
+    sp10.count = 1;
+    sp10.sourceType = 5;
+    sp10.firstTargetType = 4;
+    sp10.otherCount = 0;
+    sp10.firstTargetValueLow.u8[0] = 0;
+    sp10.firstTargetValueHigh.u8[0] = 0xFD;
     _ = c.vs_effects_beginSecondaryEffects(psx.cptr(c.func_800CF0E8_t, &sp10), 0);
 }

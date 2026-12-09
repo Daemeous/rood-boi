@@ -20,7 +20,7 @@ pub fn setTextBox(boxId: c_int, str: [*c]u8) callconv(.c) c_int {
                 @as(c_int, box.speakerAnimation) + 1,
                 1,
             );
-            box.unk2C = 1;
+            box.speakerPause = 1;
         }
         return 0;
     }

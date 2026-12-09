@@ -11,7 +11,7 @@ pub fn vs_actors_turnActorToAtAngularSpeed(index: c_int, angle: c_short, rate: c
     // The C does not bound the index: psx.at keeps the unchecked element address.
     const actor = (psx.at(v.g.vs_actors_actorRecords(), index).* orelse return);
 
-    var gap: i16 = psx.conv(i16, @as(c_int, angle) -% @as(c_int, actor.unk0.facing));
+    var gap: i16 = psx.conv(i16, @as(c_int, angle) -% @as(c_int, actor.instance.facing));
 
     if (@as(c_int, gap) > 4096 / 2) {
         gap = psx.conv(i16, @as(c_int, gap) -% 4096);

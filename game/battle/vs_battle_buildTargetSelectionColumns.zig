@@ -17,15 +17,15 @@ pub fn vs_battle_buildTargetSelectionColumns() callconv(.c) void {
             var count: c_int = 0;
             var i: c_int = 0;
             while (i < @as(c_int, v.g.vs_battle_targetSphere().*.?.targetCount)) : (i +%= 1) {
-                const entry = psx.at(v.g.vs_battle_targetSphere().*.?.unk40.?, i);
-                if (@as(c_int, entry.unk9) == group) count +%= 1;
+                const entry = psx.at(v.g.vs_battle_targetSphere().*.?.targetList0.?, i);
+                if (@as(c_int, entry.actorId) == group) count +%= 1;
             }
             if (count == size) c.vs_battle_appendTargetGroupToColumn(group);
         }
     }
     var i: c_int = 0;
     while (i < @as(c_int, v.g.vs_battle_targetSphere().*.?.targetCount)) : (i +%= 1) {
-        const group: c_int = @as(c_int, psx.at(v.g.vs_battle_targetSphere().*.?.unk40.?, i).unk9);
+        const group: c_int = @as(c_int, psx.at(v.g.vs_battle_targetSphere().*.?.targetList0.?, i).actorId);
         if ((group >> 4) != 0) c.vs_battle_appendTargetGroupToColumn(group);
     }
     var lo: c_int = @as(c_int, v.g.vs_battle_firstColumnEntryCount().*);

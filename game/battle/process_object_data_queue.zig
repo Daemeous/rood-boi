@@ -11,7 +11,7 @@ pub fn processObjectDataQueue() callconv(.c) c_int {
     const slots = v.g.vs_battle_objectDataSlots();
     const slot = &slots[0];
 
-    v.g.D_800F4580().* = c.vs_main_elapsedTicks();
+    v.g.vs_content_assetQueueFrameTicks().* = c.vs_main_elapsedTicks();
 
     const ret: c_int = switch (slot.dataType) {
         0 => return 0,
@@ -27,13 +27,13 @@ pub fn processObjectDataQueue() callconv(.c) c_int {
     };
 
     const now = c.vs_main_elapsedTicks();
-    v.g.D_800F4580().* = now -% v.g.D_800F4580().*;
+    v.g.vs_content_assetQueueFrameTicks().* = now -% v.g.vs_content_assetQueueFrameTicks().*;
 
     if (v.g._loadShpState().* == 2) {
-        if (v.g.D_800E8FC4().* < v.g.D_800F4580().*) {
-            v.g.D_800E8FC4().* = v.g.D_800F4580().*;
-            v.g.D_800F45D8().* = psx.conv(i32, slot.dataType);
-            v.g.D_800F457C().* = psx.conv(i32, v.g._loadShpState().*);
+        if (v.g.vs_content_assetQueuePeakTicks().* < v.g.vs_content_assetQueueFrameTicks().*) {
+            v.g.vs_content_assetQueuePeakTicks().* = v.g.vs_content_assetQueueFrameTicks().*;
+            v.g.vs_content_lastAssetRequestType().* = psx.conv(i32, slot.dataType);
+            v.g.vs_content_lastLoadPhaseSnapshot().* = psx.conv(i32, v.g._loadShpState().*);
         }
     }
 

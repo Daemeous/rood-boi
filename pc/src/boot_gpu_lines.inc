@@ -25,7 +25,7 @@ static void line_segment(uint32_t a, uint32_t b, unsigned ca, unsigned cb, int s
         (y0 > y1 ? y0 : y1) + draw_y + 1, 0x40u | (semi ? 2u : 0u), tpage,
         0, NULL, clip, order);
     pc_hwc_line(x0 + draw_x, y0 + draw_y, x1 + draw_x, y1 + draw_y, ca, cb, semi, tpage, clip,
-        mask_set);
+        mask_set, &pc_frame_screen_effect && pc_frame_screen_effect ? &pc_frame_screen_effect[0][0] : NULL);
 }
 static unsigned line_command(uint32_t* p, unsigned n)
 {

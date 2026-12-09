@@ -10,7 +10,7 @@ pub fn vs_field_refreshAshleyInteractionTile(arg0: ?*v.D_800F4538_t) callconv(.c
     const actor = arg0.?;
     var var_a0: c_int = 1;
 
-    if (actor.unk0.slot == 0) {
+    if (actor.instance.slot == 0) {
         const anim: c_int = actor.animationId;
         if (psx.conv(c_uint, anim -% 0x4F) >= 4) {
             if (psx.conv(c_uint, anim -% 0x47) >= 4 and anim != 0x4C) {
@@ -20,7 +20,7 @@ pub fn vs_field_refreshAshleyInteractionTile(arg0: ?*v.D_800F4538_t) callconv(.c
             var_a0 = 2;
         }
 
-        var temp_v1_2: c_int = @as(c_int, actor.unk0.facing) +% 0x200;
+        var temp_v1_2: c_int = @as(c_int, actor.instance.facing) +% 0x200;
         temp_v1_2 &= 0xFFF;
         temp_v1_2 = common.analog.cardinal(temp_v1_2); // PC: with hysteresis under analog movement (analog_move.c)
 
@@ -37,8 +37,8 @@ pub fn vs_field_refreshAshleyInteractionTile(arg0: ?*v.D_800F4538_t) callconv(.c
             var_a3 = var_a0;
         }
         c.vs_battle_aiReleaseAiDestinationTile(
-            @as(c_int, actor.unk0.currentTileX) +% var_a2,
-            @as(c_int, actor.unk0.currentTileZ) +% var_a3,
+            @as(c_int, actor.instance.currentTileX) +% var_a2,
+            @as(c_int, actor.instance.currentTileZ) +% var_a3,
             var_a2,
             var_a3,
         );

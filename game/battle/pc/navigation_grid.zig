@@ -76,9 +76,9 @@ pub fn buildNavigationGrid() callconv(.c) void {
     v.g.D_800F58C0().* = @ptrCast(section);
     v.g.vs_battle_roomNavigationPatrolRoutes().* = @ptrCast(&tables.patrolRoutes);
     v.g.vs_battle_roomNavigationWaypoints().* = @ptrCast(&tables.waypoints);
-    v.g.D_800F5908().* = @ptrCast(&tables.settings);
+    v.g.vs_battle_roomNavigationSettings().* = @ptrCast(&tables.settings);
     v.g.vs_battle_roomNavigationRouteGates().* = @ptrCast(&tables.routeGates);
-    v.g.D_800F58CC().* = @ptrCast(&tables.occupancy);
+    v.g.vs_battle_roomNavigationOccupancy().* = @ptrCast(&tables.occupancy);
     const bytes = @sizeOf(Grid);
     const grid: *Grid = @ptrCast(@alignCast(c.vs_main_allocHeap(bytes) orelse {
         c.pc_unimplemented("navigation allocation failed");
@@ -94,7 +94,7 @@ pub fn buildNavigationGrid() callconv(.c) void {
     options.dimensions = packed_size;
     options.bounds.maxX = @truncate(packed_size);
     options.bounds.maxZ = @truncate(packed_size >> 8);
-    options.flightCeiling = -%(@as(c_int, c.func_8008E4AC()) *% 64);
+    options.flightCeiling = -%(@as(c_int, c.vs_field_roomFlightCeilingParameter()) *% 64);
     // Missing tiles retain the preceding flags and add the blocked bit.
     var flags: c_uint = 0;
     var i: c_uint = 0;

@@ -50,7 +50,7 @@ static int (*vs_event_skipOpcodeHandlers[])(u_char*, short) = { vs_battle_invali
     vs_battle_invalidOpcode, vs_event_commandSetEnteredDoor, vs_event_commandStoreActorRangeBearing, vs_event_scriptSetSelectedActorsLogic,
     vs_battle_invalidOpcode, vs_event_commandConsumeMiscItem, vs_event_commandStoreActorDistance, vs_battle_script_specialOp,
     vs_event_commandWaitScreenEffectLoad, vs_event_scriptSetFramebufferEffect, vs_event_scriptSetFramebufferEffect, func_800B66E4, vs_event_commandLoadScreenEffects,
-    func_800BB304, vs_event_commandFreeScreenEffects, vs_event_scriptSetFramebufferEffect, vs_event_scriptMoveCameraTrack, vs_event_scriptMoveCameraTrack,
+    vs_battle_script_BD_nop, vs_event_commandFreeScreenEffects, vs_event_scriptSetFramebufferEffect, vs_event_scriptMoveCameraTrack, vs_event_scriptMoveCameraTrack,
     vs_event_scriptMoveCameraTrack, vs_event_scriptMoveCameraTrack, vs_event_scriptMoveCameraTrack, vs_event_scriptMoveCameraTrack, vs_battle_invalidOpcode,
     vs_event_scriptMoveCameraTrack, vs_event_scriptMoveCameraTrack, vs_event_scriptMoveCameraTrack, vs_event_scriptMoveCameraTrack, vs_event_scriptMoveCameraTrack,
     vs_battle_invalidOpcode, vs_battle_invalidOpcode, vs_battle_invalidOpcode,

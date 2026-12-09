@@ -16,11 +16,11 @@ pub fn vs_battle_aiAnimateEngagementPhase() callconv(.c) void {
             if ((@as(c_int, state.tbl.targetFlag0) >> 6) != 2) {
                 if (@as(c_int, state.phase12F) == 0) {
                     state.direction130 = 1;
-                    actor.?.unkB = (actor.?.unkB & 0xf3) | (1 << 2);
+                    actor.?.commandFlags = (actor.?.commandFlags & 0xf3) | (1 << 2);
                     changed = 1;
                 } else if (@as(c_int, state.phase12F) == 16) {
                     state.direction130 = -1;
-                    actor.?.unkB = (actor.?.unkB & 0xf3) | (2 << 2);
+                    actor.?.commandFlags = (actor.?.commandFlags & 0xf3) | (2 << 2);
                     changed = 1;
                 }
                 state.phase12F = psx.conv(i8, @as(c_int, state.phase12F) +% @as(c_int, state.direction130));

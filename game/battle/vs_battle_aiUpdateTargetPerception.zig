@@ -6,10 +6,10 @@ const psx = common.psx;
 const v = @import("views_6FC00");
 const c = @import("c_6FC00");
 
-/// vs_battle_actors[id]->unk44 as an actorObject (psx_get, then the cast).
+/// vs_battle_actors[id]->model as an actorObject (psx_get, then the cast).
 fn objectOf(id: c_int) *v.actorObject {
     const actor = psx.at(v.g.vs_battle_actors(), id).*.?;
-    const model = psx.get(actor.unk44).?;
+    const model = psx.get(actor.model).?;
     return @ptrCast(@alignCast(model));
 }
 

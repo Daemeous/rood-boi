@@ -7954,20 +7954,7 @@ vs_action_t vs_main_actions[] = { { .id = 0,
         .name = "AGL-down\000\000cel\000\000\000er|>6|100\000" } };
 #pragma vsstring(end)
 
-char vs_main_materialModifiers[][30] = { { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 4, 6, 248, 248, 6, 4, 4,
-0, 4, 250, 8, 8, 250, 252, 252, 0, 172, 13, 1, 0, 6, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 2,
-251, 251, 1, 1, 5, 5, 0, 2, 5, 5, 255, 255, 251, 251, 0, 208, 7, 0, 0, 5, 0, 0, 0 }, {
-255, 255, 254, 255, 255, 251, 8, 5, 5, 253, 253, 2, 2, 0, 8, 251, 251, 3, 3, 254, 254, 0,
-136, 19, 2, 0, 1, 0, 254, 255 }, { 1, 1, 254, 1, 1, 0, 10, 0, 4, 4, 0, 1, 1, 0, 10, 0,
-252, 252, 0, 255, 255, 0, 100, 25, 4, 0, 1, 0, 254, 255 }, { 5, 5, 1, 0, 5, 5, 14, 253,
-253, 5, 5, 5, 5, 0, 14, 3, 3, 251, 251, 251, 251, 0, 88, 27, 6, 0, 2, 0, 255, 255 }, { 0,
-0, 20, 15, 0, 5, 5, 5, 5, 5, 5, 20, 251, 0, 5, 251, 251, 251, 251, 251, 20, 0, 160, 15, 3,
-0, 1, 0, 255, 255 }, { 10, 10, 254, 0, 10, 10, 20, 5, 5, 5, 5, 246, 10, 0, 20, 251, 251,
-251, 251, 20, 236, 0, 64, 31, 8, 0, 3, 0, 255, 255 } };
-
-int vs_main_statusEffectParams[][4] = { { 1, 0, 4096, 0 }, { 2, 0, 0, 0 }, { 4, 0, 0, 0 },
-{ 8, 0, 0, 0 }, { 16, 0, 2048, 0 } }; int D_8004EF1C = 32;
+int D_8004EF1C = 32;
 */
 
 extern int randArr[97];
@@ -7989,6 +7976,12 @@ extern int _resetEnabled;
 extern u_int _buttonHeldFrameCount[];
 vs_main_disk_t vs_main_disk;
 extern _clutState_t _clutState;
+#ifdef ROOD_PC
+/* Field menus mark the interaction paused until their restore starts.
+ * Target selection freezes platforms too, including behind a CAUTION box. */
+extern int vs_field_isInteractionPaused;
+static unsigned roomRestoreSlots __attribute__((section(".data.rood_host")));
+#endif
 extern int D_8005DBF4[5][6];
 extern int vs_main_saveGameClearData;
 extern int _inGame;
@@ -8418,14 +8411,7 @@ __attribute__((noinline)) static int _gametimeVSync(int vsync)
 
 int vs_main_gametimeUpdate(int vsync)
 {
-#ifdef ROOD_PC
     int vs = _gametimeVSync(vsync);
-#else
-    int vs = vs_main_waitFrames(vsync);
-    if (vsync != 1) {
-        _asmNop();
-    }
-#endif
 
     _processCdQueue();
 
@@ -9476,7 +9462,7 @@ int pc_cd_queue_load(vs_main_CdQueueSlot* slot)
 }
 #endif
 
-int vs_audio_musicBeatPosition(void) { return func_80011F90(); }
+int vs_audio_musicBeatPosition(void) { return vs_Sound_GetMusicPosition(); }
 
 void vs_audio_saveMusicPlaybackState(void) { vs_audio_playbackSaveMusicState(); }
 
@@ -9493,25 +9479,25 @@ int vs_audio_stopMusicSlotPlayback(int id)
     int var_a1;
 
     if (id != 0) {
-        if (vs_main_soundData.unk14[id - 1] != 0xFFFF) {
-            vs_audio_playbackStopMusic(vs_main_soundData.unk14[id - 1]);
-            vs_main_soundData.unk14[id - 1] = 0xFFFF;
+        if (vs_main_soundData.musicHandleBySlot[id - 1] != 0xFFFF) {
+            vs_audio_playbackStopMusic(vs_main_soundData.musicHandleBySlot[id - 1]);
+            vs_main_soundData.musicHandleBySlot[id - 1] = 0xFFFF;
         }
         if (vs_main_soundData.currentMusicSlot == id) {
             vs_main_soundData.currentMusicSlot = 0;
             vs_main_soundData.currentMusicData = NULL;
-            vs_main_soundData.unk4 = 0xFFFF;
+            vs_main_soundData.currentMusicHandle = 0xFFFF;
         }
         return 1;
     }
     vs_audio_controlStopAllMusic();
     vs_main_soundData.currentMusicSlot = 0;
     vs_main_soundData.currentMusicData = NULL;
-    vs_main_soundData.unk4 = 0xFFFF;
+    vs_main_soundData.currentMusicHandle = 0xFFFF;
 
     new_var = 0xFFFF;
     for (var_a1 = 3; var_a1 >= 0; --var_a1) {
-        vs_main_soundData.unk14[var_a1] = new_var;
+        vs_main_soundData.musicHandleBySlot[var_a1] = new_var;
     }
     return 1;
 }
@@ -9532,12 +9518,12 @@ int vs_main_queueMusicSlot(int id)
             vs_main_soundData.currentMusicData = vs_main_soundData.musicData[id - 1];
             temp_v0 = vs_audio_playbackQueueMusicTransition(vs_main_soundData.currentMusicData);
             if (temp_v0 != 0) {
-                vs_main_soundData.unk14[id - 1] = temp_v0;
-                vs_main_soundData.unk4 = temp_v0;
+                vs_main_soundData.musicHandleBySlot[id - 1] = temp_v0;
+                vs_main_soundData.currentMusicHandle = temp_v0;
             }
-            vs_main_soundData.unk8 = vs_main_soundData.musicIds[id - 1];
+            vs_main_soundData.currentMusicId = vs_main_soundData.musicIds[id - 1];
         }
-        return vs_main_soundData.unk4;
+        return vs_main_soundData.currentMusicHandle;
     }
     return 0;
 }
@@ -9553,12 +9539,12 @@ int vs_audio_crossfadeMusicSlot(int id, int arg1, u_int arg2)
             temp_v0 =
                 vs_audio_playbackCrossfadeMusic(vs_main_soundData.currentMusicData, arg2, arg1);
             if (temp_v0 != 0) {
-                vs_main_soundData.unk14[id - 1] = temp_v0;
-                vs_main_soundData.unk4 = temp_v0;
+                vs_main_soundData.musicHandleBySlot[id - 1] = temp_v0;
+                vs_main_soundData.currentMusicHandle = temp_v0;
             }
-            vs_main_soundData.unk8 = vs_main_soundData.musicIds[id - 1];
+            vs_main_soundData.currentMusicId = vs_main_soundData.musicIds[id - 1];
         }
-        return vs_main_soundData.unk4;
+        return vs_main_soundData.currentMusicHandle;
     }
     return 0;
 }
@@ -9580,13 +9566,13 @@ int vs_audio_playMusicSlot(int id, int arg1, int arg2)
             vs_audio_controlFadeMusicVolume(0, arg2, arg1);
             temp_v0 = vs_audio_playbackStartMusic(vs_main_soundData.currentMusicData);
             if (temp_v0 != 0) {
-                vs_main_soundData.unk14[id - 1] = temp_v0;
-                vs_main_soundData.unk4 = temp_v0;
+                vs_main_soundData.musicHandleBySlot[id - 1] = temp_v0;
+                vs_main_soundData.currentMusicHandle = temp_v0;
                 vs_audio_controlFadeMusicVolume(0, arg2, arg1);
             }
-            vs_main_soundData.unk8 = vs_main_soundData.musicIds[id - 1];
+            vs_main_soundData.currentMusicId = vs_main_soundData.musicIds[id - 1];
         }
-        return vs_main_soundData.unk4;
+        return vs_main_soundData.currentMusicHandle;
     }
     return 0;
 }
@@ -9743,8 +9729,8 @@ static int nop5(void) { return 0; }
 int vs_audio_musicSlotVolume(int arg0)
 {
     if (arg0 != 0) {
-        if (vs_main_soundData.unk14[arg0 - 1] != 0xFFFF) {
-            return vs_audio_playbackMusicVolume(vs_main_soundData.unk14[arg0 - 1]);
+        if (vs_main_soundData.musicHandleBySlot[arg0 - 1] != 0xFFFF) {
+            return vs_audio_playbackMusicVolume(vs_main_soundData.musicHandleBySlot[arg0 - 1]);
         }
     }
     return 0;
@@ -9756,7 +9742,7 @@ int vs_audio_fadeMusicSlotVolume(int id, int arg1, int arg2)
 {
     if (vs_main_soundData.currentMusicSlot == id) {
 #ifndef ROOD_PC_NO_AUDIO
-        vs_audio_controlFadeMusicVolume(vs_main_soundData.unk4, arg2, arg1);
+        vs_audio_controlFadeMusicVolume(vs_main_soundData.currentMusicHandle, arg2, arg1);
 #endif
         return 1;
     }
@@ -10382,9 +10368,9 @@ static void vs_audio_stopCutsceneStream(void) { vs_audio_controlStopCutsceneStre
 static int vs_audio_playCutsceneStreamSlot(int arg0, int arg1, int arg2)
 {
     if ((arg0 - 1u) < 3) {
-        if (vs_main_soundData.unk64[arg0 - 1] != 0) {
+        if (vs_main_soundData.sfxStreamData[arg0 - 1] != 0) {
             vs_audio_controlFadeCutsceneVolume(0, arg2);
-            vs_audio_controlStartCutsceneStream(vs_main_soundData.unk64[arg0 - 1], arg1, 1);
+            vs_audio_controlStartCutsceneStream(vs_main_soundData.sfxStreamData[arg0 - 1], arg1, 1);
             return 1;
         }
     }
@@ -10396,10 +10382,10 @@ static void vs_audio_playCutsceneStreamSlotCentered(int arg0) { vs_audio_playCut
 static int vs_audio_freeCutsceneStreamSlot(int arg0)
 {
     if ((arg0 - 1u) < 3) {
-        if (vs_main_soundData.unk64[arg0 - 1] != 0) {
+        if (vs_main_soundData.sfxStreamData[arg0 - 1] != 0) {
             vs_audio_controlStopCutsceneStream();
-            vs_main_freeHeapR(vs_main_soundData.unk64[arg0 - 1]);
-            vs_main_soundData.unk64[arg0 - 1] = 0;
+            vs_main_freeHeapR(vs_main_soundData.sfxStreamData[arg0 - 1]);
+            vs_main_soundData.sfxStreamData[arg0 - 1] = 0;
             return 1;
         }
     }
@@ -10408,9 +10394,9 @@ static int vs_audio_freeCutsceneStreamSlot(int arg0)
 
 int vs_audio_bindRoomCutsceneStream(void* arg0)
 {
-    /* the PS1 reached unk64[2] as unk14[22] */
-    if (vs_main_soundData.unk64[2] == 0) {
-        vs_main_soundData.unk64[2] = arg0;
+    /* the PS1 reached sfxStreamData[2] through the music handle array at index 22 */
+    if (vs_main_soundData.sfxStreamData[2] == 0) {
+        vs_main_soundData.sfxStreamData[2] = arg0;
         return 3;
     }
     return 0;
@@ -10419,9 +10405,9 @@ int vs_audio_bindRoomCutsceneStream(void* arg0)
 int vs_audio_unbindRoomCutsceneStream(void)
 {
 
-    if (vs_main_soundData.unk64[2] != 0) {
+    if (vs_main_soundData.sfxStreamData[2] != 0) {
         vs_audio_controlStopCutsceneStream();
-        vs_main_soundData.unk64[2] = 0;
+        vs_main_soundData.sfxStreamData[2] = 0;
         return 1;
     }
     return 0;
@@ -10567,13 +10553,13 @@ void vs_main_resetSound(void)
 
     vs_main_soundData.currentMusicSlot = 0;
     vs_main_soundData.currentMusicData = NULL;
-    vs_main_soundData.unk8 = 0xFFFF;
-    vs_main_soundData.unk4 = 0xFFFF;
+    vs_main_soundData.currentMusicId = 0xFFFF;
+    vs_main_soundData.currentMusicHandle = 0xFFFF;
     vs_main_soundData.currentSfxId = 0;
 
     for (i = 0; i < 4; ++i) {
         vs_main_soundData.musicIds[i] = 0;
-        vs_main_soundData.unk14[i] = 0xFFFF;
+        vs_main_soundData.musicHandleBySlot[i] = 0xFFFF;
         vs_main_soundData.musicData[i] = NULL;
         vs_main_soundData.musicQueueSlot[i] = NULL;
     }
@@ -10585,8 +10571,8 @@ void vs_main_resetSound(void)
     }
 
     for (i = 0; i < 3; ++i) {
-        vs_main_soundData.unk64[i] = NULL;
-        vs_main_soundData.unk70[i] = NULL;
+        vs_main_soundData.sfxStreamData[i] = NULL;
+        vs_main_soundData.unused[i] = NULL;
     }
 
     vs_main_soundData.soundFileId = 0;
@@ -10682,6 +10668,16 @@ static void _transformClutSlot(
     int gOffsetU = (u_short)gOffset;
     int bOffsetU = (u_short)bOffset;
     struct ColorInfo* colors = _clutState.slots[slot].colorInfo;
+
+#ifdef ROOD_PC
+    if ((unsigned)slot < 3) {
+        unsigned bit = 1u << slot;
+        roomRestoreSlots &= ~bit;
+        if (mode == 8 && duration && vs_field_isInteractionPaused
+            && _clutState.slots[slot].animState.transitionMode == 13)
+            roomRestoreSlots |= bit;
+    }
+#endif
 
     for (i = 0; i < 256; ++i) {
 
@@ -11077,7 +11073,7 @@ void vs_render_requestBackgroundGradientTransform(int arg0, int arg1, int arg2, 
     }
 }
 
-void func_80047910(int arg0, int arg1, vs_render_ColorRgb8* arg2)
+void vs_render_setModelTint(int arg0, int arg1, vs_render_ColorRgb8* arg2)
 {
     D_800F4538_unk58_2 sp10;
     vs_render_ModelColorFade* temp_t0;
@@ -11130,7 +11126,7 @@ void func_80047910(int arg0, int arg1, vs_render_ColorRgb8* arg2)
 static void vs_render_setModelTintBase(int arg0, int arg1, vs_render_ColorRgb8* arg2)
 {
     if (_clutState.active != 0) {
-        func_80047910(arg0, arg1, arg2);
+        vs_render_setModelTint(arg0, arg1, arg2);
         _clutState.modelColorFades[arg1].baseColor = *arg2;
     }
 }
@@ -11302,7 +11298,7 @@ void vs_render_transformModelTint(int arg0, int arg1, int arg2, int arg3, int ar
     }
 }
 
-void func_80047FC0(int arg0, int arg1, int arg2, int arg3, int arg4, int arg5)
+void vs_render_requestModelTintTransform(int arg0, int arg1, int arg2, int arg3, int arg4, int arg5)
 {
     if (_clutState.active != 0) {
         vs_render_transformModelTint(arg0, arg1, arg2, arg3, arg4, arg5);
@@ -11407,7 +11403,7 @@ void vs_render_updateModelTintTransitions(void)
             ++p[i].progress[1];
             if (p[i].progress[1] >= (p[i].progress[3] * 2)) {
                 if (p[i].progress[4] == 9) {
-                    func_80047FC0(4, p[i].progress[3], i, p[i].blendParams[0] / 2, p[i].blendParams[1] / 2,
+                    vs_render_requestModelTintTransform(4, p[i].progress[3], i, p[i].blendParams[0] / 2, p[i].blendParams[1] / 2,
                         p[i].blendParams[2] / 2);
                     p[i].progress[4] = 10;
                 } else if (p[i].progress[4] == 10) {
@@ -11450,7 +11446,8 @@ void vs_render_updateClutTransitions(void)
 
             _clutState.slots[i].animState.tick = 0;
 #ifdef ROOD_PC
-            if (i < 3 && _clutState.slots[i].animState.transitionMode == 13)
+            if (i < 3 && (_clutState.slots[i].animState.transitionMode == 13
+                    || (_clutState.slots[i].animState.transitionMode == 8 && (roomRestoreSlots & (1u << i)))))
                 roomDimUpload = 1;
 #endif
 
@@ -11742,6 +11739,9 @@ void vs_main_clutInit(void)
         _clutState.slots[i].animState.transitionMode = 0;
     }
 
+#ifdef ROOD_PC
+    roomRestoreSlots = 0;
+#endif
     _clutState.bgAnimActive = 0;
     _clutState.bgTransitionMode = 0;
 
@@ -11758,9 +11758,6 @@ void vs_main_clutInit(void)
 
 static void _asmNop(void)
 {
-#ifndef ROOD_PC
-    __asm__(".nop;");
-#endif
 }
 
 void vs_main_nop9(int arg0 __attribute__((unused)), int arg1 __attribute__((unused))) { }
@@ -11771,62 +11768,21 @@ static void nop11(void) { }
 
 void vs_main_memcpy(void* dest, void* src, u_int sz)
 {
-#ifdef ROOD_PC
     u_int* out = dest;
     u_int* in = src;
     u_int words = sz >> 2;
     while (words--) {
         *out++ = *in++;
     }
-#else
-    __asm__("srl $t0, %2, 4;"
-            "beqz $t0, 1f;"
-            "and $t5, %2, 12;"
-            "0:"
-            "lw $t1, 0(%1);"
-            "lw $t2, 4(%1);"
-            "lw $t3, 8(%1);"
-            "lw $t4, 12(%1);"
-            "addu $t0, -1;"
-            "sw $t1, 0(%0);"
-            "sw $t2, 4(%0);"
-            "sw $t3, 8(%0);"
-            "sw $t4, 12(%0);"
-            "addu %1, 16;"
-            "bnez $t0, 0b;"
-            "addu %0, 16;"
-            "beqz $t5, 2f;"
-            "1:"
-            "lw $t1, 0(%1);"
-            "addu $t5, -4;"
-            "sw $t1, 0(%0);"
-            "addu %1, 4;"
-            "bnez $t5, 1b;"
-            "addu %0, 4;"
-            "2:" ::"r"(dest),
-        "r"(src), "r"(sz));
-#endif
 }
 
 void vs_main_bzero(void* dest, int sz)
 {
-#ifdef ROOD_PC
     u_int* out = dest;
     u_int words = ((u_int)sz & 0xFFFC) >> 2;
     while (words--) {
         *out++ = 0;
     }
-#else
-    __asm__("and $t0, %1, 0xFFFC;"
-            "beqz $t0, 1f;"
-            "0:"
-            "sw $0, 0(%0);"
-            "addu $t0, -4;"
-            "bnez $t0, 0b;"
-            "addu %0, 4;"
-            "1:" ::"r"(dest),
-        "r"(sz));
-#endif
 }
 
 static void nop12(void) { }

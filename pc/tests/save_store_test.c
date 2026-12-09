@@ -1,10 +1,8 @@
-/* The native save store (pc/src/save_store.c) and memory_card.c serving the game's card calls from it:
- * the file format, the folder, the one-time import of a card image (never touching it), a game-style save, the export
- * back to a card image, and card -> native -> card keeping every save's bytes (and, for a card made by this port, the
- * whole image). Temp folders only: nothing here names a real save.
- *
- *   gcc ... save_store_test.c ../src/save_store.c ../src/memory_card.c */
+/* Native save codec, atomic payload storage and legacy input migration. */
+#define _DEFAULT_SOURCE
+#define _XOPEN_SOURCE 700
 #include <assert.h>
+#include <ftw.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,14 +11,14 @@
 #include <unistd.h>
 #include "platform.h"
 #include "memory_card.h"
+#include "game_save.h"
+#include "ui/container_store.h"
 #include "save_store.h"
 
 void pc_memory_card_set_path(int slot, const char* path);
 void pc_memory_card_reload(int slot);
-int pc_memory_card_sidecar_path(int port, int file, char* out, int size);
 int pc_save_export_card(int slot, const char* path, char* msg, unsigned size);
 int pc_save_import_card(int slot, const char* path, char* msg, unsigned size);
-extern int pc_save_native;
 
 #define BLOCK 0x2000
 #define SAVE_BYTES (3 * BLOCK)
@@ -52,338 +50,165 @@ static unsigned char* read_all(const char* path, size_t* size)
     *size = (size_t)n;
     return buf;
 }
-static int exists(const char* path)
+static void test_payload(void)
 {
-    struct stat st;
-    return !stat(path, &st);
-}
-
-/* A save as the game writes it: three blocks, the summary at 0x180 enciphered with its key in front. */
-static void make_save(unsigned char* data, unsigned seed, int hours)
-{
-    unsigned s = seed * 2654435761u + 1;
-    unsigned char plain[0x7C] = { 0 };
-    unsigned key = 0x1234ABCDu ^ seed;
-    for (unsigned i = 0; i < SAVE_BYTES; i++) {
-        s = s * 1664525u + 1013904223u;
-        data[i] = (unsigned char)(s >> 24);
-    }
-    plain[0] = 3; /* slot state */
-    plain[4] = (unsigned char)seed; /* generation */
-    plain[8] = 0x07;
-    plain[9] = 0x01;
-    plain[11] = 0x20; /* 0x20000107 */
-    plain[12] = 5; /* f */
-    plain[13] = 6; /* s */
-    plain[14] = 7; /* m */
-    plain[15] = (unsigned char)hours;
-    plain[16] = 12; /* saves in all */
-    plain[18] = 3; /* this journey */
-    plain[20] = 0x40; /* HP 320 */
-    plain[21] = 1;
-    plain[22] = 0x90; /* HP max 400 */
-    plain[23] = 1;
-    plain[24] = 9; /* location */
-    plain[25] = 1; /* clear count */
-    plain[26] = 66; /* map completion */
-    plain[28] = 55;
-    plain[30] = 99;
-    memcpy(data + 0x180, &key, 4);
-    for (int i = 0; i < 0x7C; i++) {
-        key *= 0x19660Du;
-        data[0x184 + i] = (unsigned char)(plain[i] + (key >> 24));
-    }
-}
-
-static void test_format(void)
-{
-    unsigned char data[SAVE_BYTES], *file;
-    size_t total;
-    ss_info a, b;
-    const unsigned char* payload;
-
-    make_save(data, 7, 12);
-    memset(&a, 0, sizeof a);
-    strcpy(a.name, "BASLUS-01040VAG1");
-    a.saved_at = 1700000000;
-    total = (size_t)SS_HEADER + SAVE_BYTES;
-    file = malloc(total);
-    CHECK(ss_encode(&a, data, SAVE_BYTES, file, total - 1) == 0);
-    CHECK(ss_encode(&a, data, SAVE_BYTES, file, total) == total);
-    CHECK(a.flags & SS_FLAG_SUMMARY);
-    CHECK(!ss_decode(file, total, &b, &payload));
-    CHECK(!memcmp(payload, data, SAVE_BYTES));
-    CHECK(!strcmp(b.name, a.name) && b.saved_at == 1700000000 && b.size == SAVE_BYTES && b.digest == a.digest);
-    CHECK(b.flags & SS_FLAG_SUMMARY);
-    CHECK(b.play[0] == 5 && b.play[1] == 6 && b.play[2] == 7 && b.play[3] == 12);
-    CHECK(b.saves_total == 12 && b.saves_journey == 3 && b.hp == 320 && b.hp_max == 400 && b.mp == 55 && b.mp_max == 99);
-    CHECK(b.location == 9 && b.clear_count == 1 && b.map_completion == 66 && b.generation == 7);
-    /* data that is no game save: a valid file, no summary */
-    memset(data + 0x180, 0, 0x80);
-    CHECK(ss_encode(&a, data, SAVE_BYTES, file, total) == total && !(a.flags & SS_FLAG_SUMMARY));
-    /* refusals */
-    make_save(data, 7, 12);
-    ss_encode(&a, data, SAVE_BYTES, file, total);
-    CHECK(ss_decode(file, SS_HEADER - 1, &b, &payload) == -1);
-    CHECK(ss_decode(file, total - 1, &b, &payload) == -1);
-    file[0] = 'X';
-    CHECK(ss_decode(file, total, &b, &payload) == -1);
-    file[0] = 'R';
-    file[4] = 2;
-    CHECK(ss_decode(file, total, &b, &payload) == -2);
-    file[4] = 1;
-    file[SS_HEADER + 100] ^= 1;
-    CHECK(ss_decode(file, total, &b, &payload) == -3);
-    CHECK(!ss_name_ok("") && !ss_name_ok("a/b") && !ss_name_ok("..") && ss_name_ok("BASLUS-01040VAGA"));
-    free(file);
-}
-
-static void test_folder(void)
-{
-    char dir[600], names[8][SS_NAME];
-    unsigned char data[SAVE_BYTES], *back;
-    ss_info info, read;
+    char dir[600], path[640];
+    unsigned char* read;
+    size_t size;
+    const unsigned char first[] = {0, 1, 2, 3};
+    const unsigned char second[] = {7, 9, 0};
 
     path_of(dir, sizeof dir, "folder/deep/slot1");
-    CHECK(ss_list(dir, names, 8) == 0);
-    make_save(data, 1, 1);
-    memset(&info, 0, sizeof info);
-    strcpy(info.name, "B");
-    CHECK(!ss_write(dir, &info, data, SAVE_BYTES));
-    strcpy(info.name, "A");
-    CHECK(!ss_write(dir, &info, data, SAVE_BYTES));
-    CHECK(ss_list(dir, names, 8) == 2 && !strcmp(names[0], "A") && !strcmp(names[1], "B"));
-    CHECK(!ss_read(dir, "A", &read, &back) && read.size == SAVE_BYTES && !memcmp(back, data, SAVE_BYTES));
-    free(back);
-    CHECK(ss_read(dir, "Z", &read, &back) == -4);
-    CHECK(!ss_remove(dir, "A") && ss_list(dir, names, 8) == 1);
-    strcpy(info.name, "../x");
-    CHECK(ss_write(dir, &info, data, SAVE_BYTES) == -1);
+    CHECK(!ss_mkdirs(dir));
+    snprintf(path, sizeof path, "%s/payload", dir);
+    CHECK(!ss_payload_create(path, first, sizeof first));
+    CHECK(ss_payload_create(path, second, sizeof second) == -1);
+    CHECK(ss_payload_read(path, sizeof first - 1, &read, &size) == -1);
+    CHECK(!ss_payload_read(path, sizeof first, &read, &size));
+    CHECK(size == sizeof first && !memcmp(read, first, size));
+    free(read);
+    CHECK(!ss_payload_write(path, second, sizeof second));
+    CHECK(!ss_payload_read(path, sizeof first, &read, &size));
+    CHECK(size == sizeof second && !memcmp(read, second, size));
+    free(read);
 }
 
 /* ---- memory_card.c ---- */
 static void card_check(int slot) { CHECK(pc_save_card_probe(slot)); }
 
-/* a card file made through the card calls (legacy mode, a card file), as the game does: name, then its bytes */
-static void write_card_file(const char* name, const unsigned char* data, unsigned size)
-{
-    char full[64];
-    snprintf(full, sizeof full, "bu00:%s", name);
-    CHECK(pc_save_file_create(full, size / BLOCK));
-    CHECK(pc_save_file_write(full, (void*)data, (int)size) == (int)size);
-}
-static unsigned char* read_card_file(const char* name, unsigned* size)
-{
-    pc_save_card_file files[15];
-    int count = pc_save_card_list(0, files, 15);
-    for (int i = 0; i < count; i++) {
-        if (strcmp(files[i].name, name))
-            continue;
-        char full[64];
-        snprintf(full, sizeof full, "bu00:%s", name);
-        *size = (unsigned)files[i].size;
-        unsigned char* data = malloc(*size);
-        CHECK(data && pc_save_file_read(full, data, (int)*size) == (int)*size);
-        return data;
-    }
-    return NULL;
-}
 static int count_files(void)
 {
-    pc_save_card_file files[15];
-    return pc_save_card_list(0, files, 15);
-}
-/* the card in `path` as a card file slot 1 reads (legacy mode, a new path) */
-static void use_card_file(const char* path)
-{
-    pc_save_native = 0;
-    pc_memory_card_set_path(0, path);
-    pc_memory_card_reload(0);
-    card_check(0);
+    return pc_save_slot_count(0);
 }
 static void use_native(const char* folder, const char* import)
 {
-    char tail[700];
-    pc_save_native = 1;
     pc_setenv("ROOD_SAVE_DIR", folder);
     if (import)
         pc_setenv("ROOD_SAVE_IMPORT1", import);
     else
         pc_unsetenv("ROOD_SAVE_IMPORT1");
-    (void)tail;
     pc_memory_card_reload(0);
     card_check(0);
 }
 
 static void test_cards(void)
 {
-    char card_a[600], card_b[600], saves[600], slot1[640], out[600], file[700], message[300];
-    unsigned char d1[SAVE_BYTES], d2[SAVE_BYTES], d3[SAVE_BYTES], foreign[BLOCK], *img_b, *img_out, *back;
-    unsigned char* before;
-    size_t before_size, size_b, size_out, after_size;
-    unsigned size;
+    char card_path[600], seed[600], saves[600], slot1[640], out[600], file[700], message[300];
+    unsigned char bytes[SAVE_BYTES];
+    pc_game_save save = {0}, decoded;
+    static pc_store storage;
+    unsigned char *before, *after, *payload, *back;
+    size_t before_size, after_size, length;
     struct stat st_before, st_after;
 
-    path_of(card_a, sizeof card_a, "a.mcd");
-    path_of(card_b, sizeof card_b, "b.mcd");
+    path_of(card_path, sizeof card_path, "a.mcd");
     path_of(saves, sizeof saves, "saves");
     path_of(out, sizeof out, "out.mcd");
     snprintf(slot1, sizeof slot1, "%s/slot1", saves);
-    make_save(d1, 1, 3);
-    make_save(d2, 2, 8);
-    make_save(d3, 3, 20);
-    memset(foreign, 0x5A, sizeof foreign);
     pc_unsetenv("ROOD_CARD1");
     pc_unsetenv("ROOD_CARD2");
+    save.playTime.t.h = 8;
+    save.settings.slotState = 0xf2345678u;
+    save.settings.key = 0x87654321u;
+    save.fileIdentity.slotState = save.settings.slotState;
+    save.fileIdentity.key = save.settings.key;
+    save.fileIdentity.generation = 1;
+    save.saveLocation = 67;
+    path_of(seed, sizeof seed, "seed");
+    use_native(seed, NULL);
+    CHECK(!pc_native_save_write(0, 1, &save, NULL));
+    CHECK(!pc_save_export_card(0, card_path, message, sizeof message));
+    snprintf(file, sizeof file, "%s.container1", card_path);
+    pc_store_clear(&storage);
+    vs_main_inventoryMisc item = {.id = 323, .count = 1};
+    pc_store_item node = {0};
+    memcpy(node.rec, &item, sizeof item);
+    for (int i = 0; i < 300; ++i)
+        CHECK(pc_store_push(&storage, itemCategoryMisc, &node) == i + 1);
+    size_t sidecar_size = pc_store_serialize(&storage, 0, NULL, 0);
+    unsigned char* sidecar = malloc(sidecar_size);
+    CHECK(sidecar);
+    pc_store_serialize(&storage, pc_store_digest(&save.container), sidecar, sidecar_size);
+    CHECK(!ss_payload_write(file, sidecar, sidecar_size));
+    free(sidecar);
 
-    /* card A: file 1, another game's save, file 2 (the order a real card has), and file 1's container sidecar */
-    use_card_file(card_a);
-    write_card_file("BASLUS-01040VAG1", d1, SAVE_BYTES);
-    write_card_file("BASCUS-94163GAME", foreign, BLOCK);
-    write_card_file("BASLUS-01040VAG2", d2, SAVE_BYTES);
-    snprintf(file, sizeof file, "%s.container1", card_a);
-    FILE* f = fopen(file, "wb");
-    fputs("sidecar", f);
-    fclose(f);
-    /* card B: only the game's saves, made in order: the whole image must survive card -> native -> card */
-    use_card_file(card_b);
-    write_card_file("BASLUS-01040VAG1", d1, SAVE_BYTES);
-    write_card_file("BASLUS-01040VAG2", d2, SAVE_BYTES);
-
-    /* native, importing card A: its saves only; the card file is not touched */
-    before = read_all(card_a, &before_size);
-    stat(card_a, &st_before);
-    use_native(saves, card_a);
-    CHECK(count_files() == 2);
-    back = read_card_file("BASLUS-01040VAG1", &size);
-    CHECK(back && size == SAVE_BYTES && !memcmp(back, d1, SAVE_BYTES));
-    free(back);
-    back = read_card_file("BASLUS-01040VAG2", &size);
-    CHECK(back && !memcmp(back, d2, SAVE_BYTES));
-    free(back);
-    CHECK(!read_card_file("BASCUS-94163GAME", &size));
-    snprintf(file, sizeof file, "%s/BASLUS-01040VAG1.rsav", slot1);
-    CHECK(exists(file));
-    snprintf(file, sizeof file, "%s/BASLUS-01040VAG1.container", slot1);
-    CHECK(exists(file));
-    CHECK(pc_memory_card_sidecar_path(0, 1, file, sizeof file) && strstr(file, "slot1/BASLUS-01040VAG1.container"));
-    {
-        ss_info info;
-        unsigned char* data;
-        CHECK(!ss_read(slot1, "BASLUS-01040VAG2", &info, &data));
-        CHECK((info.flags & SS_FLAG_SUMMARY) && info.play[3] == 8 && info.location == 9);
-        free(data);
-    }
-    unsigned char* now = read_all(card_a, &after_size);
-    stat(card_a, &st_after);
-    CHECK(now && after_size == before_size && !memcmp(now, before, before_size) && st_after.st_mtime == st_before.st_mtime);
-    free(now);
-    free(before);
-
-    /* imported once: a save deleted natively stays deleted when the card is read again */
-    CHECK(pc_save_file_remove("bu00:BASLUS-01040VAG2") == 1);
-    snprintf(file, sizeof file, "%s/BASLUS-01040VAG2.rsav", slot1);
-    CHECK(!exists(file));
-    use_native(saves, card_a);
+    before = read_all(card_path, &before_size);
+    CHECK(!stat(card_path, &st_before));
+    use_native(saves, card_path);
     CHECK(count_files() == 1);
-    CHECK(pc_save_import_card(0, card_a, message, sizeof message) == 1); /* by hand, it adds what is missing */
+    CHECK(!pc_native_save_read_storage(0, 1, &decoded, &storage));
+    CHECK(storage.valid && pc_store_count(&storage, itemCategoryMisc) == 300);
+    CHECK(decoded.playTime.t.h == 8 && decoded.saveLocation == 67 && decoded.settings.slotState == save.settings.slotState);
+    CHECK(decoded.fileIdentity.generation == 1 && decoded.settings.saveFileGeneration == 0);
+    after = read_all(card_path, &after_size);
+    CHECK(!stat(card_path, &st_after));
+    CHECK(after && before_size == after_size && !memcmp(after, before, before_size));
+    CHECK(st_before.st_mtime == st_after.st_mtime);
+    free(before);
+    free(after);
+
+    snprintf(file, sizeof file, "%s/BASLUS-01040VAG1.json", slot1);
+    CHECK(!ss_payload_read(file, PC_GAME_SAVE_LIMIT, &payload, &length));
+    CHECK(!pc_native_save_write(0, 1, &decoded, &storage));
+    after = read_all(file, &after_size);
+    CHECK(after && length == after_size && !memcmp(payload, after, length));
+    free(after);
+    CHECK(ss_payload_read(file, length - 1, &after, &after_size) == -1);
+
+    /* Export uses the decoded JSON and never replaces an existing image. */
+    CHECK(!pc_game_save_export_payload(payload, length, bytes));
+    CHECK(!pc_save_export_card(0, out, message, sizeof message));
+    CHECK(pc_save_export_card(0, out, message, sizeof message) == -1);
+    back = read_all(out, &after_size);
+    CHECK(back && after_size == 0x20000 && !memcmp(back + BLOCK, bytes, sizeof bytes));
+    CHECK(!pc_game_save_from_card(back + BLOCK, sizeof bytes, &decoded));
+    pc_store_from_card(&storage, &decoded.container);
+    CHECK(pc_store_count(&storage, itemCategoryMisc) == 256);
+    free(back);
+
+    use_native(saves, card_path);
+    CHECK(!remove(file));
+    use_native(saves, card_path);
+    CHECK(count_files() == 0);
+    CHECK(pc_save_import_card(0, card_path, message, sizeof message) == 1);
     card_check(0);
-    CHECK(count_files() == 2);
+    CHECK(count_files() == 1);
 
-    /* a game-style save over file 1: a temp file, the old one erased, the temp renamed */
-    {
-        unsigned char* d = d3;
-        write_card_file("BASLUS-01040VAGA", d, SAVE_BYTES);
-        snprintf(file, sizeof file, "%s/BASLUS-01040VAGA.rsav", slot1);
-        CHECK(exists(file));
-        CHECK(pc_save_file_remove("bu00:BASLUS-01040VAG1") == 1);
-        CHECK(pc_save_file_rename("bu00:BASLUS-01040VAGA", "bu00:BASLUS-01040VAG1") == 1);
-        CHECK(!exists(file));
-        use_native(saves, NULL); /* taken on again from the folder */
-        back = read_card_file("BASLUS-01040VAG1", &size);
-        CHECK(back && !memcmp(back, d3, SAVE_BYTES));
-        free(back);
-        CHECK(count_files() == 2);
-    }
-
-    /* a damaged file is left alone, not loaded, not removed */
-    snprintf(file, sizeof file, "%s/BASLUS-01040VAG2.rsav", slot1);
-    {
-        size_t n;
-        unsigned char* bytes = read_all(file, &n);
-        bytes[SS_HEADER + 5] ^= 0xFF;
-        FILE* g = fopen(file, "wb");
-        fwrite(bytes, 1, n, g);
-        fclose(g);
-        free(bytes);
-    }
-    use_native(saves, NULL);
-    CHECK(count_files() == 1 && exists(file));
-    CHECK(pc_save_file_remove("bu00:BASLUS-01040VAG1") == 1); /* a sync does not touch what it did not load */
-    CHECK(exists(file));
-
-    /* slot 2 is inserted only once its folder exists */
+    /* Leave an unsupported version intact even when a save is attempted. */
+    CHECK(length > 12 && payload[11] == '1');
+    payload[11] = '2';
+    CHECK(!ss_payload_write(file, payload, length));
+    CHECK(pc_native_save_read(0, 1, &decoded) == -1);
+    CHECK(pc_native_save_write(0, 1, &save, &storage) == -1);
+    after = read_all(file, &after_size);
+    CHECK(after && length == after_size && !memcmp(payload, after, length));
+    free(after);
+    free(payload);
     CHECK(!pc_save_card_probe(1));
     CHECK(pc_save_card_get_status(1) == PC_SAVE_CARD_ABSENT);
+}
 
-    /* card B -> native -> card: the whole image */
-    {
-        char saves_b[600];
-        path_of(saves_b, sizeof saves_b, "saves-b");
-        use_native(saves_b, card_b);
-        CHECK(count_files() == 2);
-        CHECK(pc_save_export_card(0, out, message, sizeof message) == 0);
-        CHECK(pc_save_export_card(0, out, message, sizeof message) == -1); /* never over a file */
-        img_b = read_all(card_b, &size_b);
-        img_out = read_all(out, &size_out);
-        CHECK(img_b && img_out && size_b == 0x20000 && size_out == size_b && !memcmp(img_b, img_out, size_b));
-        free(img_b);
-        free(img_out);
-        use_card_file(out);
-        back = read_card_file("BASLUS-01040VAG2", &size);
-        CHECK(back && !memcmp(back, d2, SAVE_BYTES));
-        free(back);
-    }
-    /* card A -> native -> card: every save's bytes (the other game's save stays on the original) */
-    {
-        char saves_a[600];
-        path_of(saves_a, sizeof saves_a, "saves-a");
-        unlink(out);
-        use_native(saves_a, card_a);
-        CHECK(pc_save_export_card(0, out, message, sizeof message) == 0);
-        use_card_file(out);
-        CHECK(count_files() == 2);
-        back = read_card_file("BASLUS-01040VAG1", &size);
-        CHECK(back && !memcmp(back, d1, SAVE_BYTES));
-        free(back);
-        back = read_card_file("BASLUS-01040VAG2", &size);
-        CHECK(back && !memcmp(back, d2, SAVE_BYTES));
-        free(back);
-    }
-    /* a slot whose ROOD_CARDn names a file stays a card file whatever the setting says */
-    pc_save_native = 1;
-    pc_setenv("ROOD_CARD1", card_b);
-    pc_memory_card_reload(0);
-    card_check(0);
-    CHECK(count_files() == 2);
-    CHECK(pc_memory_card_sidecar_path(0, 1, file, sizeof file) && strstr(file, "b.mcd.container1"));
-    pc_unsetenv("ROOD_CARD1");
+static int remove_entry(const char* path, const struct stat* st, int type, struct FTW* entry)
+{
+    (void)st;
+    (void)type;
+    (void)entry;
+    return remove(path);
 }
 
 int main(void)
 {
-    char tmpl[] = "/tmp/save-store-test-XXXXXX";
-    if (!mkdtemp(tmpl)) {
+    const char* temporary = getenv("TMPDIR");
+    char tmpl[512];
+    if (snprintf(tmpl, sizeof tmpl, "%s/save-store-test-XXXXXX", temporary ? temporary : "/tmp")
+        >= (int)sizeof tmpl || !mkdtemp(tmpl)) {
         perror("mkdtemp");
         return 1;
     }
     snprintf(root, sizeof root, "%s", tmpl);
-    test_format();
-    test_folder();
+    test_payload();
     test_cards();
-    char command[600];
-    snprintf(command, sizeof command, "rm -rf '%s'", root);
-    if (system(command))
+    if (nftw(root, remove_entry, 8, FTW_DEPTH | FTW_PHYS))
         return 1;
     puts("save_store_test: ok");
     return 0;

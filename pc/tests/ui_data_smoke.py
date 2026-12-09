@@ -82,7 +82,7 @@ SPAN = (0, 0x1C40)  # offsets in _applyLoadedSaveFile's span
 SPAN_GLOBALS = (("vs_main_scoredata", 0x0), ("vs_main_actionsLearned", 0x118), ("vs_main_mapStatus", 0x138),
                 ("vs_main_settings", 0x180), ("vs_main_artsStatus", 0x1a0), ("vs_state_currentRoomStateSlot", 0x1c4),
                 ("vs_state_ashleySnapshot", 0x1c8), ("vs_main_inventory", 0x2c8), ("vs_state_savedEntryDoor", 0x11c8),
-                ("vs_main_gametime", 0x11d4), ("D_80061078", 0x11d8), ("vs_main_stateFlags", 0x16f8),
+                ("vs_main_gametime", 0x11d4), ("vs_state_recentRoomEnemyStates", 0x11d8), ("vs_main_stateFlags", 0x16f8),
                 ("vs_main_inventoryIndices", 0x1b38))
 GAMETIME_AT = 0x11D4  # vs_main_gametime's offset in the span
 
@@ -116,6 +116,18 @@ class Session:
         self.g.call("graphics", interpolate=False)
         self.g.call("ui_menu", modern=bool(modern))
         self.m7 = menu7_symbols()
+
+    def documents(self, slot=0):
+        folder = self.g.save_dir / f"slot{slot + 1}"
+        return {path.name: path.read_bytes() for path in folder.glob("*.json")}
+
+    def card_snapshot(self, slot=0):
+        path = self.out / f"{self.name}-export{slot + 1}.mcd"
+        path.unlink(missing_ok=True)
+        result = self.g.call("card", slot=slot, export=str(path))
+        if result["done"] != 1:
+            raise RuntimeError(result["message"])
+        return path.read_bytes()
 
     def close(self):
         self.g.close()
@@ -418,7 +430,7 @@ def run(cards, out, cases, check, shots):
         check(a.data() is None, "A: the original screen, no frame (data null)")
         a_bytes = None
         exits = {}
-        before = a.card1.read_bytes()
+        before = a.card_snapshot()
         for s in (a, b):
             w0 = s.writes()
             s.chooser(0)
@@ -448,7 +460,7 @@ def run(cards, out, cases, check, shots):
             closed = exits["B"][1]
             check(closed["currentMenu"] == CLOSED and closed["fade"] == 0,
                   f"7: closed: 0x3F, the background fade done ({closed['currentMenu']:#x}, {closed['fade']})")
-        a_bytes, b_bytes = a.card1.read_bytes(), b.card1.read_bytes()
+        a_bytes, b_bytes = a.card_snapshot(), b.card_snapshot()
         if 2 in cases:
             check(sorted(cf.saves(bytearray(a_bytes))) == [1, 2], f"2: A made file 2 ({sorted(cf.saves(bytearray(a_bytes)))})")
             # the keystream and the play time are pinned in every process: the images are byte-identical
@@ -465,7 +477,7 @@ def run(cards, out, cases, check, shots):
             b.chooser(0)
             b.card_rows(1)
             b.file_rows(1)
-            h0 = cf.sha256(b.card1)
+            h0 = b.documents()
             b.press("circle", settle=4)
             b.wait_phase("prompt")
             d = b.data()
@@ -473,8 +485,8 @@ def run(cards, out, cases, check, shots):
             b.shot("overwrite")
             b.press("cross", settle=4)
             b.wait_phase("files")
-            check(cf.sha256(b.card1) == h0, "4: No: the card as before")
-            before = b.card1.read_bytes()
+            check(b.documents() == h0, "4: No: the card as before")
+            before = b.card_snapshot()
             b.press("circle", settle=4)
             b.wait_phase("prompt")
             w0 = b.writes()
@@ -494,7 +506,7 @@ def run(cards, out, cases, check, shots):
             b.wait_phase("wait")
             check(b.data()["msg"] == "saved", f"4: Yes: saved ({b.data()['msg']})")
             check(b.writes() - w0 == 1, f"4: Yes: one data write ({b.writes() - w0})")
-            after = b.card1.read_bytes()
+            after = b.card_snapshot()
             bad = file_bytes_only(before, after, cf.save_name(2))
             check(after != before and not bad, f"4: Yes changes only file 2 ({bad[:4]})")
             b.press("circle", settle=10)
@@ -505,14 +517,14 @@ def run(cards, out, cases, check, shots):
         if 3 in cases:
             c = session("C")
             c.open_data()
-            h0 = cf.sha256(c.card1)
-            before_c = c.card1.read_bytes()
+            before_c = c.card_snapshot()
+            h0 = c.documents()
             for kind, i in (("op", 1), ("op", 2), ("card", 1), ("card", 2)):
                 xy = c.target(kind, i)
                 if xy:
                     c.move(xy)
             d = c.data()
-            check(d["phase"] == "ops" and d["goal"]["kind"] == "" and cf.sha256(c.card1) == h0,
+            check(d["phase"] == "ops" and d["goal"]["kind"] == "" and c.documents() == h0,
                   f"3: hover alone: nothing posted, the card unchanged ({d['goal']})")
             c.click("op", 1)
             c.wait_phase("files")
@@ -521,7 +533,7 @@ def run(cards, out, cases, check, shots):
                 xy = c.target("file", i)
                 if xy:
                     c.move(xy, run=1)
-            check(cf.sha256(c.card1) == h0 and c.data()["phase"] == "files", "3: hover over the saves: nothing written")
+            check(c.documents() == h0 and c.data()["phase"] == "files", "3: hover over the saves: nothing written")
             w0, drops0 = c.writes(), c.data()["busy_drops"]
 
             def double():
@@ -549,7 +561,7 @@ def run(cards, out, cases, check, shots):
             c.wait(lambda: c.current_menu() == 0, "the right click's back")
             check(c.ui()["visible"] and c.ui()["row"] == "data", "3: a right click goes back to the System list")
             c.close_menu()
-            cb = c.card1.read_bytes()
+            cb = c.card_snapshot()
             check(c.writes() - w0 == 1, f"3: still one data write after Continue, the right click and the close "
                                         f"({c.writes() - w0})")
             bad = file_bytes_only(before_c, cb, cf.save_name(2))
@@ -629,7 +641,8 @@ def run(cards, out, cases, check, shots):
 def errors(session, cf, fixtures, base, check):
     # slot 2 absent, writes refused, an unformatted card (card 1)
     e = session("E1")
-    h1 = cf.sha256(e.card1)
+    e.card_snapshot()
+    h1 = e.documents()
     e.open_data()
     e.chooser(0)
     e.card_rows(2)
@@ -643,7 +656,7 @@ def errors(session, cf, fixtures, base, check):
     e.back_out()
     e.g.call("card", fail_writes=1)
     e.close_menu()
-    before = e.card1.read_bytes()
+    before = e.card_snapshot()
     e.open_data()
     e.chooser(0)
     e.card_rows(1)
@@ -651,7 +664,7 @@ def errors(session, cf, fixtures, base, check):
     e.press("circle", settle=4)
     e.wait_phase("wait")
     d = e.data()
-    check(d["msg"] == "save_failed" and e.card1.read_bytes() == before,
+    check(d["msg"] == "save_failed" and e.card_snapshot() == before,
           f"6: writes refused: saveFailed, the card as before ({d['msg']})")
     e.g.call("card", fail_writes=0, unformatted=1)
     e.press("circle", settle=10)
@@ -668,47 +681,35 @@ def errors(session, cf, fixtures, base, check):
     e.press("cross", settle=4)
     e.wait_phase("wait")
     d = e.data()
-    check(d["msg"] == "format_cancelled" and e.card1.read_bytes() == before,
+    check(d["msg"] == "format_cancelled" and e.card_snapshot() == before,
           f"6: No: formatCancelled, the card as before ({d['msg']})")
     e.g.call("card", unformatted=0)
     e.press("circle", settle=10)
     e.back_out()
     e.close_menu()
-    check(cf.sha256(e.card1) == h1, "6: card 1 as it was through the three cases")
+    check(e.documents() == h1, "6: card 1 as it was through the three cases")
     e.close()
 
-    # a corrupt save (card 2: file 2 has a flipped byte)
+    # Corrupt imports are skipped before a save is offered for loading.
     corrupt = cf.fixture("corrupt", base, fixtures / "corrupt.mcd")
     e = session("E2", card2=corrupt)
-    e.open_data()
-    ram0 = e.span()
-    c0 = e.card2.read_bytes()
-    e.chooser(1)
-    e.card_rows(2)
-    e.file_rows(1)
-    e.press("circle", settle=4)
-    e.wait_phase("wait")
-    d = e.data()
-    ram1 = e.span()
-    gt = GAMETIME_AT
-    diff = [r for r in changed_ranges(ram0, ram1) if not (r[0] >= gt and r[1] <= gt + 4)]
-    check(d["msg"] == "file_corrupt" and not diff and e.card2.read_bytes() == c0,
-          f"6: a corrupt save: refused ({d['msg']}), RAM (play time aside) and the card unchanged {diff[:4]}")
-    e.press("circle", settle=10)
-    e.wait_phase("card")
-    check(True, "6: back to the card rows after the refusal (MENU7's own way back)")
+    raw = e.card2.read_bytes()
+    result = e.g.call("card", slot=1, **{"import": str(e.card2)})
+    check(result["done"] == 1 and f"{cf.save_name(2)}.json" not in e.documents(slot=1),
+          "6: the corrupt file was refused during import")
+    check(e.card2.read_bytes() == raw, "6: the corrupt source card is unchanged")
     e.close()
 
-    # a full card (card 2: another game's files, two blocks free)
+    # A card full of other games leaves all five native save slots available.
     full = cf.fixture("full", base, fixtures / "full.mcd")
     e = session("E3", card2=full)
-    c0 = e.card2.read_bytes()
+    raw = e.card2.read_bytes()
     e.open_data()
     e.chooser(0)
     e.card_rows(2)
-    e.wait_phase("wait")
-    d = e.data()
-    check(d["msg"] == "card_full" and e.card2.read_bytes() == c0, f"6: a full card: cardFull, unchanged ({d['msg']})")
+    e.wait_phase("files")
+    check(not e.documents(slot=1) and e.card2.read_bytes() == raw,
+          "6: a full foreign card leaves the native slot empty and the image unchanged")
     e.close()
 
     # a blank card (card 2): nothing to load; a save makes file 1
@@ -731,7 +732,7 @@ def errors(session, cf, fixtures, base, check):
     e.press("circle", settle=4)
     e.wait(lambda: e.writes() > w0, "the blank card's save")
     e.wait_phase("wait")
-    img = bytearray(e.card2.read_bytes())
+    img = bytearray(e.card_snapshot(slot=1))
     check(e.data()["msg"] == "saved" and sorted(cf.saves(img)) == [1],
           f"6: a blank card: a save makes file 1 ({sorted(cf.saves(img))})")
     e.close()

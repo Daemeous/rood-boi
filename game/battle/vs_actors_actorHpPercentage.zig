@@ -6,7 +6,7 @@ const v = @import("views_146C");
 /// orig: vs_actors_actorHpPercentage (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Returns the HP percentage (at least 1) of battle actor `arg0` with live stats, else 0.
 pub fn vs_actors_actorHpPercentage(arg0: c_int) callconv(.c) c_int {
-    // vs_battle_actors[arg0]->unk3C: the index is not checked, as in the C.
+    // vs_battle_actors[arg0]->stats: the index is not checked, as in the C.
     const temp_a0 = psx.get(psx.at(v.g.vs_battle_actors(), arg0).*.?.stats);
 
     if (temp_a0) |t| {

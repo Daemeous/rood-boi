@@ -546,11 +546,11 @@ static void menu7_publish(int state)
     g.data_not_saved = *m7->data_not_saved;
     g.container_empty = (*(int*)&vs_main_settings >> 4) & 1;
     g.msg_off = -1;
-    g.card_memory = vs_main_settings.cursorMemory != 0 ? vs_menu_frameworkMenuMemory.unk85[3] + 1 : 1;
+    g.card_memory = vs_main_settings.cursorMemory != 0 ? vs_menu_frameworkMenuMemory.optionsRow[3] + 1 : 1;
     g.gated = *m7->gated;
     *m7->gated = 0;
     if (loaded) {
-        g.location = (u_char)D_800F4E6B;
+        g.location = (u_char)vs_menu_saveLocationId;
         g.location_name = menu7_location_name(table, g.location);
     }
     if (flow) {

@@ -8,9 +8,9 @@ const c = @import("c_2842C");
 pub fn vs_field_setRoomEffectTransform(arg0: ?*v.func_80092F74_t, arg1: ?*v.vs_field_RoomEffectCommand) callconv(.c) c_int {
     const dst = arg0.?;
     const src = arg1.?;
-    dst.unkC = src.operands[0].s32;
-    dst.unk10 = src.operands[1].s32;
-    dst.unk14 = src.operands[2].s32;
+    dst.positionX = src.operands[0].s32;
+    dst.positionY = src.operands[1].s32;
+    dst.positionZ = src.operands[2].s32;
     dst.rotation.vx = psx.conv(i16, src.operands[3].s32);
     dst.rotation.vy = psx.conv(i16, src.unk14);
     dst.rotation.vz = psx.conv(i16, src.unk18);

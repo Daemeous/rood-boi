@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Status timing catalog",
+  "description": "Counts of eligible battle status updates. A base provides all timings. A mod layer supplies only the timings it overrides.",
+  "$defs": {
+    "timings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timing.attribute-modifiers": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "timing.movement-modifiers": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "timing.equipment-and-elements": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "timing.paralysis-and-numbness": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "timing.poison-pulse": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 255
+        },
+        "timing.regeneration-pulse": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 255
+        }
+      }
+    },
+    "base": {
+      "$anchor": "base",
+      "$ref": "#",
+      "properties": {
+        "timings": {
+          "required": [
+            "timing.attribute-modifiers",
+            "timing.movement-modifiers",
+            "timing.equipment-and-elements",
+            "timing.paralysis-and-numbness",
+            "timing.poison-pulse",
+            "timing.regeneration-pulse"
+          ]
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "table",
+    "timings"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "table": {
+      "const": "status-timings"
+    },
+    "timings": {
+      "$ref": "#/$defs/timings"
+    }
+  }
+}

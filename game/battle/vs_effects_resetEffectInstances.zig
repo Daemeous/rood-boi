@@ -14,7 +14,7 @@ pub fn vs_effects_resetEffectInstances() callconv(.c) void {
     v.g.vs_effects_primaryToken().* = 0;
     psx.put(v.g.vs_effects_secondaryInstances(), null);
     psx.put(v.g.vs_effects_currentInstance(), null);
-    v.g.D_800F53B4().* = 0;
+    v.g.vs_effects_primaryResetWord().* = 0;
     psx.put(v.g.vs_effects_primaryInstances(), null);
     v.g.vs_effects_curveSamples()[0] = 0;
     v.g.vs_effects_actionVariant().* = 0;

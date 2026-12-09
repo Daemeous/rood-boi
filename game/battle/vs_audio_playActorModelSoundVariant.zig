@@ -10,5 +10,5 @@ const c = @import("c_44F14");
 pub fn vs_audio_playActorModelSoundVariant(arg0: c_int, arg1: c_int) callconv(.c) void {
     // vs_actors_actorRecords[arg0]: the C does not check arg0 against the table's 17 entries.
     const entry = psx.at(v.g.vs_actors_actorRecords(), arg0).*.?;
-    c.vs_audio_playActorModelSound(@ptrCast(&entry.unk0), arg1 +% 4);
+    c.vs_audio_playActorModelSound(@ptrCast(&entry.instance), arg1 +% 4);
 }

@@ -5,9 +5,18 @@ const psx = common.psx;
 const v = @import("views_146C");
 const c = @import("c_146C");
 
+// The snapshot walks live loot nodes through the same typed view as the game.
+export const pc_snapshot_loot_layout: extern struct { size: usize, next: usize } = .{
+    .size = @sizeOf(v.vs_battle_lootListNode),
+    .next = @offsetOf(v.vs_battle_lootListNode, "next"),
+};
+
 /// orig: vs_items_presentScriptedLoot (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Adds a loot node for the two items to the loot list and opens the loot screen, or runs the closing path when the list is empty.
 pub fn vs_items_presentScriptedLoot(id0: c_int, count0: c_int, id1: c_int, count1: c_int) callconv(.c) void {
+    comptime {
+        _ = &pc_snapshot_loot_layout;
+    }
     const raw = c.vs_main_allocHeapR(@sizeOf(v.vs_battle_lootListNode));
     if (raw) |p| {
         const node: *v.vs_battle_lootListNode = @ptrCast(@alignCast(p));

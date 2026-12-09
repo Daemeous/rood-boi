@@ -13,30 +13,30 @@ pub fn vs_battle_isPointInTargetCone(arg0: ?*v.func_800C1564_t, arg1: [*c]c_usho
     _ = c.vs_battle_buildTargetVolumeTestTransform(@ptrCast(arg0), @ptrCast(&work), @ptrCast(&matrix));
 
     for (0..3) |i| {
-        const diff: c_int = @as(c_int, arg1[i]) -% @as(c_int, psx.conv(u16, work.unk10[i]));
+        const diff: c_int = @as(c_int, arg1[i]) -% @as(c_int, psx.conv(u16, work.origin[i]));
         const dst: *i16 = switch (i) {
-            0 => &work.unk0.vx,
-            1 => &work.unk0.vy,
-            else => &work.unk0.vz,
+            0 => &work.transformInput.vx,
+            1 => &work.transformInput.vy,
+            else => &work.transformInput.vz,
         };
         dst.* = psx.conv(i16, diff);
     }
 
-    gte.applyMatrixSV(&work.unk8, &matrix, &work.unk0);
+    gte.applyMatrixSV(&work.localPoint, &matrix, &work.transformInput);
 
     const flags: *v.func_800C1564_flags = &arg0.?.scale.flags;
     const unk1: c_int = @as(c_int, psx.getBits(flags, "unk1"));
 
     if (arg2 != 0) {
-        work.unk8.vy = psx.conv(i16, @as(c_int, work.unk8.vy) -% (unk1 << 5));
+        work.localPoint.vy = psx.conv(i16, @as(c_int, work.localPoint.vy) -% (unk1 << 5));
     }
 
-    const negVy: c_int = @as(c_int, psx.conv(u16, -%@as(c_int, work.unk8.vy)));
+    const negVy: c_int = @as(c_int, psx.conv(u16, -%@as(c_int, work.localPoint.vy)));
     if (!(negVy > (unk1 << 5))) {
-        const num: c_int = -%((@as(c_int, work.unk8.vy) << 16) >> 13);
+        const num: c_int = -%((@as(c_int, work.localPoint.vy) << 16) >> 13);
         const divisor: c_int = @divTrunc(num, unk1);
-        const temp1: c_int = (@as(c_int, work.unk8.vx) *% @as(c_int, work.unk18[0])) >> 12;
-        const temp2: c_int = (@as(c_int, work.unk8.vz) *% @as(c_int, work.unk18[2])) >> 12;
+        const temp1: c_int = (@as(c_int, work.localPoint.vx) *% @as(c_int, work.inverseExtents[0])) >> 12;
+        const temp2: c_int = (@as(c_int, work.localPoint.vz) *% @as(c_int, work.inverseExtents[2])) >> 12;
         const radius: c_int = 0x100 -% divisor;
 
         if ((temp1 *% temp1 +% temp2 *% temp2) < (radius *% radius)) {

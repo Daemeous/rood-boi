@@ -4,24 +4,24 @@
 #include <libgte.h>
 #include "gpu.h"
 
-extern char D_800E8F29;
+extern char vs_content_modelParsePass;
 extern char _loadShpState;
 extern char D_800E8F2B;
 extern char vs_actors_sharedSequenceBankIndex;
 extern char _loadEtmState;
-extern char D_800E8FC0;
+extern char vs_actors_forceTransitionBlend;
 extern char vs_actors_sharedSequenceBankTexturePages[];
 extern void* vs_actors_sharedSequenceData[]; /* 30DB0.c: heap buffer pointers (8 bytes each on LP64) */
 extern void* vs_actors_sequenceWorkBuffer;
 extern char vs_actors_isActorUpdateComplete;
 extern char vs_actors_pushedGimmickIndex;
 
-void func_800FA7B0(void)
+void vs_actors_actorTextureSlotIds(void)
 {
     VECTOR sp10;
     int i;
 
-    D_800E8FC0 = 0;
+    vs_actors_forceTransitionBlend = 0;
 
     for (i = 0; i < 16; ++i) {
         vs_battle_objectDataSlots[i].dataType = 0;
@@ -77,8 +77,8 @@ void func_800FA7B0(void)
     vs_actors_sharedSequenceData[2] = 0;
     D_800E8F2B = 0;
     _loadEtmState = 0;
-    D_800E8FC0 = 0;
-    D_800E8F29 = 0;
+    vs_actors_forceTransitionBlend = 0;
+    vs_content_modelParsePass = 0;
     vs_battle_loadObjectDataState = 0;
     _loadShpState = 0;
     vs_actors_sharedSequenceBankIndex = 0;

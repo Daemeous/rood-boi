@@ -17,7 +17,7 @@ extern void vs_actors_turnActorToAtAngularSpeed(int, int, int);
 /* Play animation 0x1F (blend 8) before moving: sets motion bits 5-6. */
 static void motion_animated(int id, D_800F4538_t* model, int* target, int speed, int facing)
 {
-    ((unsigned char*)&model->unk0)[0xa] |= 0x60; /* the header's flag bytes */
+    ((unsigned char*)&model->instance)[0xa] |= 0x60; /* the header's flag bytes */
     vs_actors_playActorAnimation(id, 0x1f, 0, 8);
     vs_actors_beginActorJumpToTile(model, target, speed, facing);
 }
@@ -59,7 +59,7 @@ VS_MOTION_FIELD(step, step);
 _Static_assert(sizeof(vs_actors_MovementRequest) == sizeof(D_800F4538_unk1848),
     "movement request size");
 
-void func_800B64CC(int id, int direction, int distance, int facing)
+void vs_actors_queueDirectionalMovement(int id, int direction, int distance, int facing)
 {
     vs_actors_MovementRequest* request = (void*)&vs_actors_actorRecords[id]->turnState;
     /* The high half of direction is ORed into facing by the original packed write. */
@@ -84,9 +84,9 @@ void vs_actors_queueMovementVector(int id, unsigned* position, int b);
  * nibble); also applies to the linked actor 0x17FD when its id is >= 2. */
 void vs_actors_beginTeleport(int id, int* position, int b);
 
-void func_800B65E8(int id, int* position, int b);
+void vs_actors_queueLookAtPosition(int id, int* position, int b);
 
-void func_800B65F4(int id, int* position, int b);
+void vs_actors_queueFastLookAtPosition(int id, int* position, int b);
 
 /* Walk (0x20) or run (0x80, when 0x63C >= 0x80), then vs_actors_playActorTurnAnimation. */
 void vs_actors_turnNavigationActor(int id, int a)

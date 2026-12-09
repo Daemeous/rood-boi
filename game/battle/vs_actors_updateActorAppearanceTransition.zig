@@ -243,7 +243,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                     while (true) {
                         weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.slot) *% 2 +% var_s0).*;
                         if (weapon0) |w| {
-                            psx.setBits(w, "unk9_0", psx.getBits(a, "unk9_0"));
+                            psx.setBits(w, "ownerMotionState", psx.getBits(a, "unk9_0"));
                             c.vs_main_loadClut(&w.uploadPalette, @as(c_uint, a.slot) +% 4, psx.conv(c_uint, clutOffset), @as(c_uint, w.nClutColors));
                         }
                         var_s0 +%= 1;
@@ -276,7 +276,7 @@ pub fn vs_actors_updateActorAppearanceTransition(arg0: ?*v.D_800F45E0_t) callcon
                         while (true) {
                             weapon0 = psx.at(v.g.vs_battle_wepModels(), @as(c_int, a.slot) *% 2 +% var_s0).*;
                             if (weapon0) |w| {
-                                psx.setBits(w, "unk9_0", psx.getBits(a, "unk9_0"));
+                                psx.setBits(w, "ownerMotionState", psx.getBits(a, "unk9_0"));
                             }
                             var_s0 +%= 1;
                             if (!(var_s0 < 2)) break;

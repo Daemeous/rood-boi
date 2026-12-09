@@ -1773,10 +1773,11 @@ def run_suite(suite, index, args, mode, results, lock):
     out.mkdir(parents=True)
     log = out / "output.log"
     env = {k: v for k, v in os.environ.items()
-           if (not k.startswith("ROOD_") or k in ("ROOD_ASSETS", "ROOD_DISC"))  # where file loads read from, and the image's path (asset_catalog.c): a lane's choice
+           if (not k.startswith("ROOD_") or k in ("ROOD_ASSETS", "ROOD_DISC", "ROOD_SAVE_BASE_PROBE"))  # where file loads read from, and the image's path (asset_catalog.c): a lane's choice
            and k not in ("DISPLAY", "WAYLAND_DISPLAY", "SDL_VIDEO_DRIVER")}
     env.update(
         ROOD_OUT=str(out),
+        ROOD_SAVE_DIR=str(out / "direct-saves"),
         ROOD_RPC=f"/tmp/rood-run-{os.getpid()}-{index}.sock",  # sun_path is 108 bytes
         ROOD_CARD1=str(out / "test-card1.mcd"),
         ROOD_CARD2=str(out / "test-card2-absent.mcd"),

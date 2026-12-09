@@ -50,6 +50,7 @@ typedef struct {
  * room changed and the game's effect state, so the effects' offsets follow
  * the game exactly (timing, pauses, save/load). Returns the effect count. */
 int pc_uv_effects_frame(const void* data);
+void pc_room_texture_motion(unsigned list);
 /* The table for the room's draw list (render_list_uv_effects): entry i
  * for effect i + 1 (zeros for effects not modelled). */
 const render_uv_effect* pc_uv_effects_table(int* count);

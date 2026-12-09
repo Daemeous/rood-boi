@@ -33,13 +33,13 @@ pub fn vs_battle_aiUpdatePerceivingActor() callconv(.c) void {
     var actor: ?*v.vs_battle_actor = @ptrCast(v.g.vs_battle_actors()[0]);
     while (actor) |a| {
         const flags: c_int = a.commandState;
-        a.unkB &= 0xfc;
+        a.commandFlags &= 0xfc;
         const id: c_int = a.id;
         // The state pointer is the scratchpad slot 0x1F80037C + 4 * id, read as a 4-byte guest address.
         const state: *v.vs_battle_aiState = @ptrCast(@alignCast(pad.aiState(id)));
-        state.unk1D = 0;
+        state.partialPerception = 0;
         const object: ?*v.actorObject = psx.get(state.object.actorObject);
-        state.unk90 = psx.get(a.stats).?.actionRecoveryTimer;
+        state.actionDelay = psx.get(a.stats).?.actionRecoveryTimer;
 
         var arg: c_int = 0;
         const outcome: Outcome = outcome_blk: {
@@ -56,11 +56,11 @@ pub fn vs_battle_aiUpdatePerceivingActor() callconv(.c) void {
             if ((flags & 0x40) != 0 or state.route != null or
                 (@as(c_int, psx.getBits(&object.?.flags.bits, "unk16")) |
                 @as(c_int, psx.getBits(&object.?.flags.bits, "unk19")) |
-                @as(c_int, psx.getBits(psx.get(state.object.D_800F4538_t).?, "unk5AC_15"))) != 0 or
+                @as(c_int, psx.getBits(psx.get(state.object.D_800F4538_t).?, "isRunning"))) != 0 or
                 id == 0)
                 break :outcome_blk .skip;
             if (psx.getBits(&object.?.flags.bits, "unk31") != 0) {
-                state.unk1D = 1;
+                state.partialPerception = 1;
                 c.vs_battle_aiUpdateTargetPerception(@ptrCast(state), 0);
                 break :outcome_blk .skip;
             }
@@ -69,26 +69,26 @@ pub fn vs_battle_aiUpdatePerceivingActor() callconv(.c) void {
             if (v.g.vs_battle_aiFrameTickBudget().* < arg) break :outcome_blk .idle;
             @as(*c_int, @ptrCast(&pad.move.randomIncrement)).* = arg;
             if (state.unk18 != 0) {
-                if (state.unk12A != 0 and state.unk138 == 6) break :outcome_blk .idle;
+                if (state.awarenessFramesRemaining != 0 and state.awarenessMarker == 6) break :outcome_blk .idle;
                 state.unk18 = 0;
             }
             if (state.waitTimer != 0) {
                 state.waitTimer -%= 1;
                 c.vs_battle_aiRecoverMovement(@ptrCast(state));
                 c.vs_battle_aiUpdateTargetPerception(@ptrCast(state), 0);
-                state.unk1D = 1;
+                state.partialPerception = 1;
                 if (state.unk46 >= 2) state.unk46 -%= 1;
                 break :outcome_blk .idle;
             }
 
-            state.unk14 = 0;
+            state.perceptionSkipped = 0;
             if ((psx.get(state.tilePointer.actorUpdatePoint).?.position & 0xFF00FF) == (state.tile.raw & 0xFF00FF)) {
                 if (state.unk46 != 0) {
                     state.unk46 -%= 1;
                     if (state.unk46 == 0) {
                         state.previous.aiWord.value = psx.conv(i32, psx.get(state.tilePointer.actorUpdatePoint).?.position);
-                        state.unkFB = 16;
-                        state.unk1C = 1;
+                        state.detourTarget = 16;
+                        state.holdsStallTile = 1;
                         state.unk45 = 40;
                     }
                 }
@@ -104,25 +104,25 @@ pub fn vs_battle_aiUpdatePerceivingActor() callconv(.c) void {
             } else {
                 state.unk46 = 0xA8C;
                 state.flags8.b[0] = 0;
-                if (state.unk1C != 0) {
+                if (state.holdsStallTile != 0) {
                     c.vs_battle_aiForgetAiActionTarget(@ptrCast(state));
-                    state.unk1C = 0;
+                    state.holdsStallTile = 0;
                 }
             }
 
-            if (state.unk124 != 8 and a.commandOpcode != 8 and state.unk124 != a.commandOpcode) {
+            if (state.previousCommandOpcode != 8 and a.commandOpcode != 8 and state.previousCommandOpcode != a.commandOpcode) {
                 c.vs_battle_aiRequestCommandWithCooldown(@ptrCast(state), 1, 64);
             }
-            state.unk124 = a.commandOpcode;
+            state.previousCommandOpcode = a.commandOpcode;
             state.tile.raw = psx.get(state.object.actorObject).?.tile.raw;
             const x: c_uint = psx.get(state.position60.actorUpdatePoint).?.position;
             const z: c_uint = psx.get(state.position60.actorUpdatePoint).?.unk4;
             state.position.word[0] = psx.conv(i32, x);
             state.position.word[1] = psx.conv(i32, z);
-            state.unk120 = (((z & 0xFFFF) >> 6) << 16) | ((x & 0xFFFF) >> 6);
+            state.finePositionXZ = (((z & 0xFFFF) >> 6) << 16) | ((x & 0xFFFF) >> 6);
 
             // The shift amount is the low 5 bits, as the x86 variable shift masks it.
-            if (((@as(c_int, 0x12600) >> @as(u5, @truncate(state.unk124))) & 1) != 0) {
+            if (((@as(c_int, 0x12600) >> @as(u5, @truncate(state.previousCommandOpcode))) & 1) != 0) {
                 if (historyStalled(state)) {
                     state.historyMask = 0;
                     state.waitTimer = 30;
@@ -162,7 +162,7 @@ pub fn vs_battle_aiUpdatePerceivingActor() callconv(.c) void {
                     alert = @intFromBool(current *% 4 < max);
                 } else if (state.unk2F == 2) {
                     if (current *% 2 < max) alert = 1;
-                } else if (state.unk114 != 0) {
+                } else if (state.fleeTimer != 0) {
                     alert = 1;
                 } else {
                     var other: ?*v.vs_battle_actor = v.g.vs_battle_actors()[0];
@@ -180,14 +180,14 @@ pub fn vs_battle_aiUpdatePerceivingActor() callconv(.c) void {
             state.flagE = psx.conv(u8, alert);
             if (state.timer156 != 0) state.timer156 -%= 1;
 
-            if (state.unk1C == 0 and state.previous.aiWord.value >= 0) {
+            if (state.holdsStallTile == 0 and state.previous.aiWord.value >= 0) {
                 const targetId: c_int = state.previous.aiWord.b[3];
                 const entry: ?*v.D_800F4538_t = psx.at(v.g.vs_actors_actorRecords(), targetId).*;
-                if (state.unk40 == 0 or (dec_blk: {
-                    state.unk40 -%= 1;
-                    break :dec_blk state.unk40 == 0;
+                if (state.targetMemoryFrames == 0 or (dec_blk: {
+                    state.targetMemoryFrames -%= 1;
+                    break :dec_blk state.targetMemoryFrames == 0;
                 }) or entry == null or
-                    (@as(*v.actorObject, @ptrCast(entry.?)).tile.raw & 0xFF00FF) != (state.unk3C & 0xFF00FF))
+                    (@as(*v.actorObject, @ptrCast(entry.?)).tile.raw & 0xFF00FF) != (state.rememberedTargetTile & 0xFF00FF))
                 {
                     c.vs_battle_aiForgetAiActionTarget(@ptrCast(state));
                 }
@@ -199,10 +199,10 @@ pub fn vs_battle_aiUpdatePerceivingActor() callconv(.c) void {
             .done => {},
             .idle => {
                 c.vs_battle_aiRefreshAiTargetTileWhenTracking(@ptrCast(state));
-                state.unk14 = 1;
+                state.perceptionSkipped = 1;
             },
             .skip => {
-                state.unk14 = 1;
+                state.perceptionSkipped = 1;
             },
         }
 

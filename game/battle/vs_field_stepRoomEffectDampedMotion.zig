@@ -8,30 +8,30 @@ const c = @import("c_2842C");
 pub fn vs_field_stepRoomEffectDampedMotion(arg0: ?*v.func_80092F74_t) callconv(.c) c_int {
     const self = arg0.?;
 
-    self.unkC +%= @as(c_int, self.unk24);
-    self.unk10 +%= @as(c_int, self.unk26);
-    self.unk14 +%= @as(c_int, self.unk28);
+    self.positionX +%= @as(c_int, self.velocityX);
+    self.positionY +%= @as(c_int, self.velocityY);
+    self.positionZ +%= @as(c_int, self.velocityZ);
 
-    self.rotation.vx = psx.conv(i16, @as(c_int, self.rotation.vx) +% @as(c_int, self.unk2C));
-    self.rotation.vy = psx.conv(i16, @as(c_int, self.rotation.vy) +% @as(c_int, self.unk2E));
-    self.rotation.vz = psx.conv(i16, @as(c_int, self.rotation.vz) +% @as(c_int, self.unk30));
+    self.rotation.vx = psx.conv(i16, @as(c_int, self.rotation.vx) +% @as(c_int, self.angularVelocityX));
+    self.rotation.vy = psx.conv(i16, @as(c_int, self.rotation.vy) +% @as(c_int, self.angularVelocityY));
+    self.rotation.vz = psx.conv(i16, @as(c_int, self.rotation.vz) +% @as(c_int, self.angularVelocityZ));
 
     self.rotation.vx = psx.conv(i16, @as(c_int, self.rotation.vx) & 0xFFF);
     self.rotation.vy = psx.conv(i16, @as(c_int, self.rotation.vy) & 0xFFF);
     self.rotation.vz = psx.conv(i16, @as(c_int, self.rotation.vz) & 0xFFF);
 
-    if (self.unk2A != 0) {
-        const k: c_int = @as(c_int, self.unk2A);
-        self.unk24 = psx.conv(i16, @as(c_int, self.unk24) -% @divTrunc(@as(c_int, self.unk24) *% k, 16));
-        self.unk26 = psx.conv(i16, @as(c_int, self.unk26) -% @divTrunc(@as(c_int, self.unk26) *% k, 16));
-        self.unk28 = psx.conv(i16, @as(c_int, self.unk28) -% @divTrunc(@as(c_int, self.unk28) *% k, 16));
+    if (self.linearDamping != 0) {
+        const k: c_int = @as(c_int, self.linearDamping);
+        self.velocityX = psx.conv(i16, @as(c_int, self.velocityX) -% @divTrunc(@as(c_int, self.velocityX) *% k, 16));
+        self.velocityY = psx.conv(i16, @as(c_int, self.velocityY) -% @divTrunc(@as(c_int, self.velocityY) *% k, 16));
+        self.velocityZ = psx.conv(i16, @as(c_int, self.velocityZ) -% @divTrunc(@as(c_int, self.velocityZ) *% k, 16));
     }
 
-    if (self.unk32 != 0) {
-        const k: c_int = @as(c_int, self.unk32);
-        self.unk2C = psx.conv(i16, @as(c_int, self.unk2C) -% @divTrunc(@as(c_int, self.unk2C) *% k, 16));
-        self.unk2E = psx.conv(i16, @as(c_int, self.unk2E) -% @divTrunc(@as(c_int, self.unk2E) *% k, 16));
-        self.unk30 = psx.conv(i16, @as(c_int, self.unk30) -% @divTrunc(@as(c_int, self.unk30) *% k, 16));
+    if (self.angularDamping != 0) {
+        const k: c_int = @as(c_int, self.angularDamping);
+        self.angularVelocityX = psx.conv(i16, @as(c_int, self.angularVelocityX) -% @divTrunc(@as(c_int, self.angularVelocityX) *% k, 16));
+        self.angularVelocityY = psx.conv(i16, @as(c_int, self.angularVelocityY) -% @divTrunc(@as(c_int, self.angularVelocityY) *% k, 16));
+        self.angularVelocityZ = psx.conv(i16, @as(c_int, self.angularVelocityZ) -% @divTrunc(@as(c_int, self.angularVelocityZ) *% k, 16));
     }
 
     c.vs_field_writeRoomEffectTransform(psx.cptr(c.func_80092F74_t, self));

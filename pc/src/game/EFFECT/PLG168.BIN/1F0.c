@@ -1,20 +1,20 @@
 #include "common.h"
 
-#define VS_TRAIL_ORIGIN_FUNCTION func_800F99F0
-#define VS_TRAIL_TARGET_FUNCTION func_800FA18C
-#define VS_TRAIL_CONTROL_FUNCTION func_800FA3A4
-#define VS_TRAIL_INIT_FUNCTION func_800FA87C
-#define VS_TRAIL_UPDATE_FUNCTION func_800FA9F4
-#define VS_TRAIL_RENDER_FUNCTION func_800FAB80
-#define VS_TRAIL_DISPATCH_FUNCTION func_800FB5D0
+#define VS_TRAIL_ORIGIN_FUNCTION vs_effect_vertigo_0_origin
+#define VS_TRAIL_TARGET_FUNCTION vs_effects_plg168NinePointTrailSetTarget
+#define VS_TRAIL_CONTROL_FUNCTION vs_effects_plg168NinePointTrailSetControl
+#define VS_TRAIL_INIT_FUNCTION vs_effects_plg168NinePointTrailInit
+#define VS_TRAIL_UPDATE_FUNCTION vs_effects_plg168NinePointTrailAdvance
+#define VS_TRAIL_RENDER_FUNCTION vs_effects_plg168NinePointTrailDraw
+#define VS_TRAIL_DISPATCH_FUNCTION vs_effect_vertigo_0
 #define VS_TRAIL_CORNER_STATE vs_effects_plg168TrailEmissionCounter
 #include "pc/src/game/EFFECT/trails9.h"
 
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800FBB10
-#define VS_PARTICLE_TARGET_FUNCTION func_800FC298
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FC4B0
-#define VS_PARTICLE_RENDER_FUNCTION func_800FC960
-#define VS_PARTICLE_CORNER_STATE D_800FDC58
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effects_plg168LineParticlesSetOrigin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg168LineParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg168LineParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg168LineParticlesDraw
+#define VS_PARTICLE_CORNER_STATE vs_effects_plg168ParticleEmissionCounter
 #include "pc/src/game/EFFECT/particleSetup.h"
 #undef VS_PARTICLE_ORIGIN_FUNCTION
 #undef VS_PARTICLE_TARGET_FUNCTION
@@ -22,17 +22,17 @@
 #undef VS_PARTICLE_RENDER_FUNCTION
 #undef VS_PARTICLE_CORNER_STATE
 
-#define VS_PARTICLE_RENDER_FUNCTION func_800FC960
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg168LineParticlesDraw
 #include "pc/src/game/EFFECT/particleLineRender.h"
 #undef VS_PARTICLE_RENDER_FUNCTION
 
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800FBB10
-#define VS_PARTICLE_TARGET_FUNCTION func_800FC298
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FC4B0
-#define VS_PARTICLE_RENDER_FUNCTION func_800FC960
-#define VS_PARTICLE_DISPATCH_FUNCTION func_800FCE90
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effects_plg168LineParticlesSetOrigin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg168LineParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg168LineParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg168LineParticlesDraw
+#define VS_PARTICLE_DISPATCH_FUNCTION vs_effect_vertigo_1
 #define VS_PARTICLE_UNTEXTURED
 #include "pc/src/game/EFFECT/particleDispatch.h"
 
-#define VS_GRID_FUNCTION func_800FD104
+#define VS_GRID_FUNCTION vs_effect_vertigo_2
 #include "pc/src/game/EFFECT/grids.h"

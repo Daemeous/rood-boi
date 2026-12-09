@@ -136,7 +136,7 @@ static int walk(vs_battle_textBox* box, int x, int y, int glyph, int* glyphs, in
 static int printed(const vs_battle_textBox* box)
 {
     int state = box->state, kind = box->flags.unk0_0;
-    if (!box->string || state <= 0 || box->flags.unk0_31 || state != box->unk22 + 1)
+    if (!box->string || state <= 0 || box->flags.unk0_31 || state != box->animationDuration + 1)
         return 0;
     return kind != 3 && kind != 6;
 }

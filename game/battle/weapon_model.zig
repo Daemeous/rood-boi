@@ -35,7 +35,7 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
         // *(int*)&weapon->clutSlotOffset: the bytes clutSlotOffset, unk11, unk12, unk13.
         const clutWord: *align(1) c_int = @ptrCast(&w.clutSlotOffset);
         if ((clutWord.* & @as(c_int, @bitCast(@as(u32, 0xFF00FF00)))) == 0) {
-            psx.setBits(w, "unk8_4", 0);
+            psx.setBits(w, "shown", 0);
         }
     }
 
@@ -96,9 +96,9 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
     }
 
     const a = actor.?;
-    if (psx.getBits(&a.unk0, "visible") != 0) {
-        if (a.unk0.position.vy >= 256) {
-            if (a.unk0.slot == 0 or c.vs_event_eventPlaybackState() != 4) return;
+    if (psx.getBits(&a.instance, "visible") != 0) {
+        if (a.instance.position.vy >= 256) {
+            if (a.instance.slot == 0 or c.vs_event_eventPlaybackState() != 4) return;
         }
         const model = psx.get(w.offsets);
         const accepted = c.vs_render_projectModelVertices(
@@ -112,7 +112,7 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
             const tpage = psx.conv(u16, psx.at(v.g.vs_battle_wepTextures(), w.texSlot).tpage);
             const clut = psx.conv(u16, psx.at(v.g.vs_battle_wepTextures(), w.clutSlotOffset).clut0);
 
-            const group: c_uint = psx.getBits(&a.unk0, "unk9_0");
+            const group: c_uint = psx.getBits(&a.instance, "actionAnimationState");
             var value: c_int = 0;
             if ((group -% 4) < 5) {
                 value = 1;
@@ -122,12 +122,12 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
 
             // color.cd is uninitialised in the first branch; the port zeroes it.
             var color: v.CVECTOR = .{ .r = 0, .g = 0, .b = 0, .cd = 0 };
-            if (psx.getBits(w, "unk8_6") != 0) {
+            if (psx.getBits(w, "brightnessOverride") != 0) {
                 color.r = w.brightness;
                 color.g = w.brightness;
                 color.b = w.brightness;
             } else {
-                const rgbc: [4]u8 = @bitCast(a.unk0.unk54);
+                const rgbc: [4]u8 = @bitCast(a.instance.baseColor);
                 color = .{ .r = rgbc[0], .g = rgbc[1], .b = rgbc[2], .cd = rgbc[3] };
             }
 
@@ -139,7 +139,7 @@ pub fn drawWeaponModel(weapon: ?*v.vs_battle_wepModels_t, source: ?*v.MATRIX) ca
             scratch.clut = clut;
 
             if (value != 0) {
-                c.func_800B516C(v.g.vs_actors_modelRenderContext(), w, &color, psx.get(scratch.model));
+                c.vs_render_drawModelFlatPolygonsWithOverrides(v.g.vs_actors_modelRenderContext(), w, &color, psx.get(scratch.model));
                 return;
             }
             c.vs_render_drawModelFlatPolygons(v.g.vs_actors_modelRenderContext(), w, &color, psx.get(scratch.model));

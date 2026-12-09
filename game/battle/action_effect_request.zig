@@ -22,10 +22,10 @@ pub const ActionEffectRequest = extern struct {
     comptime {
         const Shared = v.func_800CF0E8_t;
         if (@sizeOf(@This()) != @sizeOf(Shared) or @alignOf(@This()) != @alignOf(Shared) or
-            @offsetOf(@This(), "source") != @offsetOf(Shared, "unk4") or
-            @offsetOf(@This(), "targets") != @offsetOf(Shared, "unk10") or
-            @offsetOf(@This(), "others") != @offsetOf(Shared, "unkD0") or
-            @offsetOf(@This(), "position") != @offsetOf(Shared, "unkE0"))
+            @offsetOf(@This(), "source") != @offsetOf(Shared, "sourceType") or
+            @offsetOf(@This(), "targets") != @offsetOf(Shared, "firstTargetType") or
+            @offsetOf(@This(), "others") != @offsetOf(Shared, "others") or
+            @offsetOf(@This(), "position") != @offsetOf(Shared, "position"))
             @compileError("action effect request must match the shared layout");
     }
 };

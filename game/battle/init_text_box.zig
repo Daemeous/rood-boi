@@ -28,7 +28,7 @@ pub fn initTextBox(id: c_int, flags: c_int, x: c_int, y: c_int, charsPerLine: c_
 
     // Shift amount is unk0_4 * 4 in {0, 4, 8, 12}: always below 32.
     const shift: c_int = @as(c_int, psx.getBits(&box.flags, "unk0_4")) *% 4;
-    box.unk22 = psx.conv(u8, ((@as(c_int, 0x45A5) >> @as(u5, @intCast(shift))) & 0xF) *% 2);
+    box.animationDuration = psx.conv(u8, ((@as(c_int, 0x45A5) >> @as(u5, @intCast(shift))) & 0xF) *% 2);
 
     if (box.state <= 0) {
         box.state = 1;

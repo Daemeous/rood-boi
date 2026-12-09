@@ -6,7 +6,7 @@ const v = @import("views_146C");
 /// orig: vs_actors_acquireRememberedEnemy (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Returns the current zone's slot holding id `arg0`, claiming the next round-robin slot when none does.
 pub fn vs_actors_acquireRememberedEnemy(arg0: c_int) callconv(.c) ?*anyopaque {
-    const zone = psx.at(v.g.D_80061078(), v.g.vs_state_currentRoomStateSlot().*);
+    const zone = psx.at(v.g.vs_state_recentRoomEnemyStates(), v.g.vs_state_currentRoomStateSlot().*);
     var found: ?*[40]u8 = null;
 
     var i: usize = 0;

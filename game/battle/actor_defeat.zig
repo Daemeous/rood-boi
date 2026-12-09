@@ -20,7 +20,7 @@ pub fn checkDefeated(actorId: c_int) callconv(.c) c_int {
             if (psx.at(actors, actorId).*.?.retainAfterDefeat == 0) {
                 c.vs_actors_beginActorDeath(actorId, &v.g.vs_battle_actionState().*.?.rangeOrigin, 1);
                 c.vs_actors_setActorAnimationLocked(actorId, 1);
-                if (psx.at(actors, actorId).*.?.unk27 != 0x80 or actorId == 0) {
+                if (psx.at(actors, actorId).*.?.roomSpawnIndex != 0x80 or actorId == 0) {
                     ret = 1;
                 }
             }

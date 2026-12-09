@@ -31,7 +31,7 @@ pub fn vs_actors_textureOverlayMove(index: c_int, arg: [*c]u8) callconv(.c) void
         var width: c_int = part.w;
         const height: c_int = part.h;
 
-        if (psx.getBits(actorStruct, "unk5AC_27") == 0) {
+        if (psx.getBits(actorStruct, "is8bitTexture") == 0) {
             srcX = @divTrunc(srcX, 4);
             width = @divTrunc(width, 4);
             dstX = @divTrunc(dstX, 4);
@@ -41,7 +41,7 @@ pub fn vs_actors_textureOverlayMove(index: c_int, arg: [*c]u8) callconv(.c) void
             dstX = @divTrunc(dstX, 2);
         }
 
-        const slot: usize = actorStruct.unk5BB;
+        const slot: usize = actorStruct.textureSlot;
         if (c.pc_table_index_ok("actor texture slots", @intCast(slot), 24, "actor texture slot", slot, 0) == 0) return;
         const packet = packetBegin();
 

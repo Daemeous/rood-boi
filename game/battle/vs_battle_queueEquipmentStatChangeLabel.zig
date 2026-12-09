@@ -41,28 +41,28 @@ pub fn vs_battle_queueEquipmentStatChangeLabel(stat: c_int, slot: c_int, value: 
         var i: c_int = 0;
         while (i < @as(c_int, v.g.vs_battle_floatingLabelCount().*)) : (i +%= 1) {
             const entry = psx.at(base, i);
-            if (entry.unk8.u8[0] == 6 or entry.unk8.u8[0] == 7) {
+            if (entry.key.u8[0] == 6 or entry.key.u8[0] == 7) {
                 count +%= 1;
             }
         }
 
         const p: *v.D_800F1BAC_t = @ptrCast(@alignCast(c.vs_battle_reserveFloatingLabel()));
-        p.unk8.u8[0] = 7;
-        p.unk8.u8[1] = 0x7F;
-        p.unk6 = psx.conv(i16, count);
-        p.unk12 = 0;
-        p.unkB = 0;
-        p.unkE = psx.conv(u8, kind);
-        p.unkA = psx.conv(u8, slot);
+        p.key.u8[0] = 7;
+        p.key.u8[1] = 0x7F;
+        p.queueDelay = psx.conv(i16, count);
+        p.scaleY = 0;
+        p.frame = 0;
+        p.colorFlags = psx.conv(u8, kind);
+        p.limb = psx.conv(u8, slot);
 
         const sign: c_uint = (psx.conv(c_uint, value) & 0x8000_0000) >> 16;
         if ((value & 0x7FFF) >= 1000) {
-            p.unkC = psx.conv(u16, @as(c_uint, 999) | sign);
+            p.value = psx.conv(u16, @as(c_uint, 999) | sign);
         } else {
-            p.unkC = psx.conv(u16, (psx.conv(c_uint, value) & 0x7FFF) | sign);
+            p.value = psx.conv(u16, (psx.conv(c_uint, value) & 0x7FFF) | sign);
         }
 
-        _ = c.sprintf(&p.displayText, v.g.D_800691E4(), @as(c_int, p.unkC & 0x7FFF));
+        _ = c.sprintf(&p.displayText, v.g.vs_battle_valueLabelDecimalFormat(), @as(c_int, p.value & 0x7FFF));
         p.displayTextLen = psx.conv(u8, c.strlen(&p.displayText));
         v.g.vs_battle_floatingLabelCount().* +%= 1;
     }

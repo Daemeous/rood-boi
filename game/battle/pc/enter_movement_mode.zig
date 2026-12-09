@@ -13,7 +13,7 @@ const psx = @import("common").psx;
 /// $v0, which is always nonzero.
 pub fn enterMovementMode(state: *ai.vs_battle_aiState, mode: c_int) callconv(.c) c_int {
     var result: c_int = -1;
-    state.unk89 = psx.conv(u8, mode);
+    state.requestedMovementMode = psx.conv(u8, mode);
     if (@as(c_int, state.field8A) == mode) return mode;
     if (mode == 1) {
         @as(*align(1) u32, @ptrCast(&state.bE4)).* = 0;

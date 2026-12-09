@@ -1,4 +1,4 @@
-//! Appends the four textured quads of a bar, sized by a step from `data.unkB`, to the
+//! Appends the four textured quads of a bar, sized by a step from `data.frame`, to the
 //! ordering table (pc/src/game/BATTLE/BATTLE.PRG/2842C.c).
 const foreground = @import("battle_foreground_slots.zig");
 const common = @import("common");
@@ -18,7 +18,7 @@ fn uv(u: c_int, w: c_int) c_int {
 /// Builds the four quads of a bar at (left, centerY) into the packet cursor and links them into the ordering table.
 pub fn vs_battle_drawLockedFloatingLabel(left: c_int, centerY: c_int, arg2: ?*v.D_800F1BAC_t) callconv(.c) void {
     const data = arg2.?;
-    const unkB: c_int = data.unkB;
+    const unkB: c_int = data.frame;
     const step: c_int = if (unkB < 4) unkB else if (unkB >= 27) 30 -% unkB else 4;
 
     const scratch = common.scratch.get();

@@ -1,3 +1,4 @@
+#include "pc/src/status_catalog.h"
 #include "30.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/C48.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/2D10.h"
@@ -62,7 +63,7 @@ static void _setNextArtUnlockPointsRemaining(int xOffset, int weaponCategory, in
     }
 
     points = vs_main_artsStatus.kills.weaponCategories[category];
-    points = vs_main_artsPointsRequirements[category][i] - points;
+    points = pc_break_art_threshold(category, i) - points;
 
     if (points < 0) {
         points = 0;

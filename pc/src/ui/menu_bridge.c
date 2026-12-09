@@ -562,7 +562,7 @@ static int close_for_cast(int target)
     vs_battle_textBoxes[7].state = 0;
     shell_open = 0;
     closing = 1;
-    if (D_800F4FDB == 0)
+    if (vs_menu_frameworkStateOpened_without_main_menu == 0)
         vs_render_retireTexturePages(26, 3, 6);
     vs_battle_menuState.currentMenu = 0x7F;
     cast_shell = target;

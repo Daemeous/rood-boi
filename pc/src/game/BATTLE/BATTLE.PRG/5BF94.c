@@ -219,7 +219,7 @@ void vs_effects_resetEffectInstances(void);
 vs_effects_EffectInstance* vs_effects_createPrimaryEffectInstance(vs_effects_EffectSpawnRequest*);
 vs_effects_EffectInstance* vs_effects_createSecondaryEffectInstance(vs_effects_EffectSpawnRequest* arg0);
 int vs_effects_updatePrimaryEffects(void);
-char func_800CF218(func_800CF0E8_t* arg0, int arg1, int arg2);
+char vs_effects_spawnSecondaryEffectScripts(func_800CF0E8_t* arg0, int arg1, int arg2);
 void vs_effects_setPrimaryEffectPhase(int arg0);
 void vs_effects_setSecondaryEffectPhase(int arg0, vs_effects_EffectInstance* arg1);
 int vs_effects_allocateEffectToken();
@@ -233,8 +233,8 @@ void vs_effects_buildCameraAttachment(int, func_800D0C60_t*, int);
 void vs_effects_updateEffectTransforms(vs_effects_EffectInstance*);
 void vs_effects_sampleAllEffectCurves(int);
 int vs_effects_segmentedEffectCurveDuration(int);
-void func_800D169C(SVECTOR*, SVECTOR*, int, SVECTOR*);
-void func_800D17A8(VECTOR*, VECTOR*, int, VECTOR*);
+void vs_effects_lerpShortVectorQ13(SVECTOR*, SVECTOR*, int, SVECTOR*);
+void vs_effects_lerpWideVectorQ13(VECTOR*, VECTOR*, int, VECTOR*);
 void vs_effects_resetEffectCameraMotion(void);
 void vs_effects_captureEffectCamera(D_800F54D8_t*);
 void vs_effects_applyEffectCamera(D_800F54D8_t*);
@@ -354,7 +354,7 @@ extern func_800CCE10_t vs_menu_textBoxAnchors[][2];
 extern int vs_menu_informationHeaderSpriteSizes[];
 extern int vs_menu_informationHeaderSpriteWords[];
 extern u_char vs_effects_effectBufferIndex;
-extern effectExec D_800EC324[];
+extern effectExec vs_effects_scriptBehaviors[];
 extern int vs_effects_emissionCounter;
 extern char vs_effects_actionVariantValues[];
 extern u_char vs_effects_pairedParticleColorPresets[][2][4];
@@ -389,7 +389,7 @@ extern char vs_effects_primaryToken;
 extern u_int vs_effects_primaryPhase;
 extern int vs_effects_tokenBitmaps[];
 extern int vs_effects_curveSamples[];
-extern int D_800F53B4;
+extern int vs_effects_primaryResetWord;
 extern char vs_effects_primaryLoaded;
 extern char vs_effects_actionVariantArgument;
 extern vs_effects_EffectInstance* vs_effects_secondaryInstances;
@@ -559,7 +559,6 @@ void vs_battle_renderMenuItem(vs_battle_menuItem_t* menuItem);
 extern int vs_menu_mainMenuCursorAnimation;
 extern char vs_menu_frameworkMainMenuHelpText[];
 
-#ifdef ROOD_PC
 /* Modern menus (pc/src/ui/menu_bridge.c): the shell replaces the top level
  * when the ui_menus setting is 1. */
 extern int pc_ui_menu_open(int mode);
@@ -572,9 +571,6 @@ extern int pc_ui_menu_hide_rows(void);
 extern unsigned pc_fast_travel_menu_bits(void);
 extern unsigned pc_fast_travel_mask(unsigned bits);
 #define MAGIC_COMMAND_MASK pc_fast_travel_mask(0xB7)
-#else
-#define MAGIC_COMMAND_MASK 0xB7
-#endif
 
 int vs_menu_frameworkUpdateMainMenuSelection(int mode);
 
@@ -759,7 +755,7 @@ void vs_effects_drawTrailSegment(effectTrailState* t, int head, int tail);
 
 int vs_effects_updateBoneTrail(func_800D4910_t* node, u_int mode, int config);
 
-int func_800CE644(int arg0 __attribute__((unused)));
+int vs_effects_reportDiagnosticCode(int arg0 __attribute__((unused)));
 
 void vs_effects_resetEffectInstances(void);
 
@@ -785,7 +781,7 @@ int vs_effects_beginActionEffect(func_800CF0E8_t* arg0, int arg1, int arg2);
 
 void vs_effects_clearPrimaryEffects(void);
 
-char func_800CF218(func_800CF0E8_t* arg0, int arg1, int arg2);
+char vs_effects_spawnSecondaryEffectScripts(func_800CF0E8_t* arg0, int arg1, int arg2);
 
 int vs_effects_beginSecondaryEffects(func_800CF0E8_t* arg0, int arg1);
 
@@ -809,7 +805,7 @@ void vs_effects_detachEffectRenderer(vs_effects_EffectInstance* arg0, func_800D4
 
 void vs_effects_makeBoneTrailRequest(int arg0, int arg1, int arg2, int arg3);
 
-void func_800CF830(int arg0, int arg1);
+void vs_fadeOutTrails(int arg0, int arg1);
 
 void vs_effects_makeSourceActorEffect(void);
 
@@ -885,8 +881,8 @@ typedef struct {
     SVECTOR control1;
 } func_800D0548_arg1;
 
-void func_800D1718(SVECTOR*, SVECTOR*, int, int, SVECTOR*);
-void func_800D1778(SVECTOR*, SVECTOR*, int, int, SVECTOR*);
+void vs_effects_easeShortVectorByStep(SVECTOR*, SVECTOR*, int, int, SVECTOR*);
+void vs_effects_lerpShortVectorByStep(SVECTOR*, SVECTOR*, int, int, SVECTOR*);
 
 void vs_effects_interpolateTransformPosition(func_800D0548_arg0* arg0, func_800D0548_arg1* arg1);
 
@@ -918,17 +914,17 @@ void vs_battle_splineInterpolate( SVECTOR* p0, SVECTOR* p1, SVECTOR* p2, SVECTOR
 
 int vs_battle_lerp(int arg0, int arg1, int arg2);
 
-void func_800D169C(SVECTOR* arg0, SVECTOR* arg1, int arg2, SVECTOR* arg3);
+void vs_effects_lerpShortVectorQ13(SVECTOR* arg0, SVECTOR* arg1, int arg2, SVECTOR* arg3);
 
-void func_800D1718(SVECTOR* arg0, SVECTOR* arg1, int arg2, int arg3, SVECTOR* arg4);
+void vs_effects_easeShortVectorByStep(SVECTOR* arg0, SVECTOR* arg1, int arg2, int arg3, SVECTOR* arg4);
 
-void func_800D1778(SVECTOR* arg0, SVECTOR* arg1, int arg2, int arg3, SVECTOR* arg4);
+void vs_effects_lerpShortVectorByStep(SVECTOR* arg0, SVECTOR* arg1, int arg2, int arg3, SVECTOR* arg4);
 
-void func_800D17A8(VECTOR* arg0, VECTOR* arg1, int arg2, VECTOR* arg3);
+void vs_effects_lerpWideVectorQ13(VECTOR* arg0, VECTOR* arg1, int arg2, VECTOR* arg3);
 
-void func_800D1824(VECTOR* arg0, VECTOR* arg1, int arg2, int arg3, VECTOR* arg4);
+void vs_effects_easeWideVectorByStep(VECTOR* arg0, VECTOR* arg1, int arg2, int arg3, VECTOR* arg4);
 
-void func_800D1884(VECTOR* arg0, VECTOR* arg1, int arg2, int arg3, VECTOR* arg4);
+void vs_effects_lerpWideVectorByStep(VECTOR* arg0, VECTOR* arg1, int arg2, int arg3, VECTOR* arg4);
 
 int func_800D18B4(int arg0, int arg1, int arg2, int arg3);
 
@@ -1165,9 +1161,6 @@ void vs_effects_clearTextureAnimation(void* sprite);/* a func_800D6CF_t, cleared
 
 void vs_effects_restartTextureAnimation(func_800D6CF_t* arg0, int arg1, int arg2);
 
-#ifndef ROOD_PC
-void vs_effects_drawEffectParticleList(void) { vs_effects_drawAnimatedSpriteParticles(); }
-#endif
 
 /* The shared effect command table (guest address 0x800EC3F4) and the built-in trail renderer: native function
  * pointers in the original's order. */
@@ -1254,7 +1247,7 @@ int (*vs_effects_scriptOpcodeHandlers[49])(void*) = {
     pc_effect_func_800D5048,
     pc_effect_func_800D5088,
 };
-effectExec D_800EC324[1] = { vs_effects_updateBoneTrail };
+effectExec vs_effects_scriptBehaviors[1] = { vs_effects_updateBoneTrail };
 #ifdef ROOD_PC
 void (*vs_render_gimLayerDrawRoutines[4])(gim_t*, int, u_long*) = { vs_render_drawGimTiles, vs_render_drawGimFramebufferFade,
     vs_render_drawGimScanlineWipe, vs_render_drawGimCrossfade };

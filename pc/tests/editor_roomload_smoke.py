@@ -42,7 +42,7 @@ sys.path.insert(0, str(ROOT / "pc/tests"))
 from rood_rpc import OUT, RpcError  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
-# vs_battle_roomData (_mpdRoomSection, 146C.h): unk0 (1 while a room is
+# vs_battle_roomData (_mpdRoomSection, 146C.h): isLoaded (1 while a room is
 # loaded), header.geometrySectionLen, geometrySection (a 4-byte guest
 # pointer on every build).
 TARGETS = ((11, 0), (13, 0), (50, 0))  # other zones (the first two listed are used)
@@ -85,7 +85,7 @@ def main():
         position) or None while no room is loaded."""
         geometry = "vs_battle_roomData.geometrySection[0]"
         length = game.value("vs_battle_roomData.header.geometrySectionLen")
-        if game.value("vs_battle_roomData.unk0") & 0xFF != 1 or not game.value("vs_battle_roomData.geometrySection") or length < 4:
+        if game.value("vs_battle_roomData.isLoaded") & 0xFF != 1 or not game.value("vs_battle_roomData.geometrySection") or length < 4:
             return None
         count = struct.unpack("<I", game.data(geometry, 4))[0]
         position = list(struct.unpack("<3i", game.data(geometry, 12, offset=8))) if 0 < count <= 4096 else None

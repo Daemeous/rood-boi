@@ -6,10 +6,10 @@ const v = @import("views_146C");
 const c = @import("c_146C");
 
 /// orig: vs_field_tryTriggerFacingTileEvent (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-pub fn vs_field_tryTriggerFacingTileEvent(arg0: c_int) callconv(.c) c_int {
+pub fn vs_field_tryTriggerFacingTileEvent(actor: c_int) callconv(.c) c_int {
     var position: v.func_8006EBF8_t = undefined;
     var target: TileTarget = undefined;
-    _ = c.vs_actors_actorPlacement(arg0, @ptrCast(&position));
+    _ = c.vs_actors_actorPlacement(actor, @ptrCast(&position));
     _ = c.vs_field_tileInFrontOfActor(@ptrCast(&position), @ptrCast(&target));
     return @intFromBool(events.facingTileEvent(&target) == 1);
 }

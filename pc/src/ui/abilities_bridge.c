@@ -19,8 +19,8 @@
  *   buttons             vs_main_settings.mappedChainAbilities /
  *                       mappedDefenseAbilities [0..2] (Circle, Triangle,
  *                       Square; the action id, 0 none)
- *   next ability        vs_main_battleAbilitiesPointsRequirements
- *                       [kills.battleAbilitiesUnlocked] - kills.total, none
+ *   next ability        pc_battle_ability_threshold(kills.battleAbilitiesUnlocked)
+ *                       - kills.total, none
  *                       once 22 are unlocked (MENU2
  *                       _setNextAbilityUnlockPointsRemaining)
  *   break arts          category cat 1..10 (10 bare hands), art i: action
@@ -30,7 +30,7 @@
  *                       description and "no arts" line (cat - 1) * 3 + 0/1/2;
  *                       learned / kills by c = cat % 10 (artsLearned[c],
  *                       kills.weaponCategories[c]); a locked art needs
- *                       vs_main_artsPointsRequirements[c][i] kills (MENU1
+ *                       pc_break_art_threshold(c, i) kills (MENU1
  *                       _setNextArtUnlockPointsRemaining: the next one is
  *                       [c][artsLearned[c]]); HP cost = the action's
  *   usable              MENU1's row checks: the category is the equipped
@@ -65,6 +65,7 @@
  * loaded yet). The description tables are static copies of MENU1's and
  * MENU2's generated string assets (the overlays' own copies are their data,
  * restarted on each load). */
+#include "pc/src/status_catalog.h"
 #include "common.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/146C.h"
 #include "../../../pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
@@ -158,7 +159,7 @@ static void copy_text(char* out, int size, const char* text)
 
 static vs_battle_actor2* ashley(void)
 {
-    return vs_battle_characterState ? vs_battle_characterState->unk3C : NULL;
+    return vs_battle_characterState ? vs_battle_characterState->stats : NULL;
 }
 
 static void action_name(int id, char* out, int size)
@@ -290,7 +291,7 @@ static void fill_arts(void)
         k->kills = kills;
         k->next_kills = -1;
         if (learned < PC_UI_ARTS) {
-            k->next_kills = vs_main_artsPointsRequirements[c][learned] - kills;
+            k->next_kills = pc_break_art_threshold(c, learned) - kills;
             if (k->next_kills < 0)
                 k->next_kills = 0;
         }
@@ -309,7 +310,7 @@ static void fill_arts(void)
                     copy_text(a->reason, sizeof a->reason, "Loading\xE2\x80\xA6");
                 a->usable = a->reason[0] == 0;
             } else {
-                a->kills_to_go = vs_main_artsPointsRequirements[c][i] - kills;
+                a->kills_to_go = pc_break_art_threshold(c, i) - kills;
                 if (a->kills_to_go < 0)
                     a->kills_to_go = 0;
                 a->state = a->kills_to_go ? PC_UI_ART_LOCKED : PC_UI_ART_PENDING;
@@ -338,7 +339,7 @@ static void fill(void)
         fill_list(PC_UI_ABIL_DEFENSE);
         unlocked = vs_main_artsStatus.kills.battleAbilitiesUnlocked;
         if (unlocked < ALL_ABILITIES) {
-            snap.next_ability_kills = vs_main_battleAbilitiesPointsRequirements[unlocked] - vs_main_artsStatus.kills.total;
+            snap.next_ability_kills = pc_battle_ability_threshold(unlocked) - vs_main_artsStatus.kills.total;
             if (snap.next_ability_kills < 0)
                 snap.next_ability_kills = 0;
         }

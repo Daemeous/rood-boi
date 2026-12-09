@@ -16,10 +16,10 @@ pub fn vs_actors_anchorPoint(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, arg3: 
                 return -1;
             }
 
-            arg2.?.* = a2.?.unk0.position;
+            arg2.?.* = a2.?.instance.position;
             arg2.?.vy = psx.conv(i16, @as(c_int, arg2.?.vy) -% 0xC0);
         } else {
-            arg2.?.* = a2.?.unk0.position;
+            arg2.?.* = a2.?.instance.position;
             arg2.?.vy = psx.conv(i16, @as(c_int, arg2.?.vy) -% @as(c_int, a2.?.targetPointHeight));
         }
 
@@ -30,7 +30,7 @@ pub fn vs_actors_anchorPoint(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, arg3: 
         // ROOD_PC: an empty slot reads physical address 0 (the PS1 behaviour).
         const slot = psx.at(v.g.vs_actors_actorRecords(), arg0).*;
         const actor: *align(1) v.D_800F4538_t = if (slot) |s| @as(*align(1) v.D_800F4538_t, s) else psx.absent(v.D_800F4538_t, @src());
-        arg2.?.* = actor.unk0.position;
+        arg2.?.* = actor.instance.position;
         return 0;
     }
 
@@ -42,7 +42,7 @@ pub fn vs_actors_anchorPoint(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, arg3: 
         // ROOD_PC: an empty slot reads physical address 0 (the PS1 behaviour).
         const actor: *align(1) v.D_800F4538_t = if (slot) |s| @as(*align(1) v.D_800F4538_t, s) else psx.absent(v.D_800F4538_t, @src());
 
-        arg2.?.* = actor.unk0.position;
+        arg2.?.* = actor.instance.position;
         // ONE is 4096.
         const product = @as(c_int, actor.anchorHeight) *% @as(c_int, actor.scale);
         v0 = @divTrunc(product, 4096);
@@ -56,7 +56,7 @@ pub fn vs_actors_anchorPoint(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, arg3: 
         }
     }
 
-    v0 = c.func_800A1C10(arg0, v0, @ptrCast(arg2), arg3);
+    v0 = c.vs_actors_computeBoneEndpoint(arg0, v0, @ptrCast(arg2), arg3);
 
     if (v0 < 0) {
         return v0;

@@ -23,7 +23,7 @@ const MenuHeap = extern struct {
 pub fn vs_menu_frameworkOpenGameMenu(menuState: c_int, arg1: c_int) callconv(.c) c_int {
     if (v.g.vs_battle_menuState().currentMenu == 0x3F) {
         v.g.vs_battle_shortcutInvoked().* = 0;
-        const openedWithoutMainMenu = v.g.D_800F4FDB();
+        const openedWithoutMainMenu = v.g.vs_menu_frameworkStateOpened_without_main_menu();
         openedWithoutMainMenu.* = 0;
         v.g.vs_menu_frameworkActionRestrictions().* = c.vs_menu_frameworkActionRestrictionFlags(arg1);
         const actionSelection: *ActionSelection = @ptrCast(v.g.vs_menu_frameworkActionSelection());

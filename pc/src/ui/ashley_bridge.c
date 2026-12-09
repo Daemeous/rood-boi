@@ -3,7 +3,7 @@
  * pc_ui_ashley_fill on every tick of the top level, before the shell's tick.
  *
  * What the snapshot (ui_model.h pc_ui_ashley) holds and where it comes from:
- *   HP / MP / RISK      Ashley's record (vs_battle_characterState->unk3C), as
+ *   HP / MP / RISK      Ashley's record (vs_battle_characterState->stats), as
  *                       MENU4's _renderBasicStats shows them
  *   STR / INT / AGL     the Status stats panel's EQP column (MAINMENU
  *                       vs_mainMenu_populateBaseStats + renderEquipStats for
@@ -218,7 +218,7 @@ static int timer_of(int bit)
 
 static vs_battle_actor2* ashley(void)
 {
-    return vs_battle_characterState ? vs_battle_characterState->unk3C : NULL;
+    return vs_battle_characterState ? vs_battle_characterState->stats : NULL;
 }
 
 static void room_now(int* zone, int* room)
@@ -397,16 +397,16 @@ static void place_clone(void)
     model.spot.vx = model.spot.vy = model.spot.vz = 0;
     if (!clone || !actor)
         return;
-    model.spot.vx = actor->unk0.position.vx;
-    model.spot.vy = actor->unk0.position.vy;
-    model.spot.vz = actor->unk0.position.vz;
-    clone->unk0.position.vx = model.spot.vx;
-    clone->unk0.position.vy = model.spot.vy;
-    clone->unk0.position.vz = model.spot.vz;
+    model.spot.vx = actor->instance.position.vx;
+    model.spot.vy = actor->instance.position.vy;
+    model.spot.vz = actor->instance.position.vz;
+    clone->instance.position.vx = model.spot.vx;
+    clone->instance.position.vy = model.spot.vy;
+    clone->instance.position.vz = model.spot.vz;
 }
 
 /* The game's rim: vs_menu_frameworkResetActorPreviewPose gives the clone a second copy of itself
- * (func_8009F940: unk17FD 1, unk6F4 = 2, -2, 2 world units off and 16 + 48
+ * (vs_battle_setActorEdgeHighlight: unk17FD 1, companionState = 2, -2, 2 world units off and 16 + 48
  * ordering-table entries behind; vs_menu_frameworkDrawActorPreview draws it after the clone in
  * its own colour), a lit edge where it peeks out. At the window's
  * resolution it reads as bright slivers, and the renderer lights the model
@@ -538,11 +538,11 @@ static u_int clone_units(void)
     if (a->companionSlot >= 2)
         n += heap_units(VS_OBJECT_REGION);
     for (i = 0; i < 2; ++i) {
-        int k = a->unk0.slot * 2 + i;
+        int k = a->instance.slot * 2 + i;
         if (k < 20 && vs_battle_wepModels[k])
             n += heap_units(sizeof(vs_battle_wepModels_t)) + heap_units(sizeof(_wepModelOffsets));
     }
-    if (a->unk0.slot == 0)
+    if (a->instance.slot == 0)
         n += heap_units(0x7800);
     return n + (HEAP_MARGIN + (u_int)(pc_ui_ashley_heap_extra > 0 ? pc_ui_ashley_heap_extra : 0)) / 16;
 }

@@ -1,4 +1,4 @@
-//! Flood-fills the 32x32 grid at D_800F58D0 from one cell, stamping each reached cell with the low 10 bits of arg2 (pc/src/game/BATTLE/BATTLE.PRG/7CD68.c).
+//! Flood-fills the 32x32 grid at vs_battle_roomNavigationFloorHeights from one cell, stamping each reached cell with the low 10 bits of arg2 (pc/src/game/BATTLE/BATTLE.PRG/7CD68.c).
 const RoomTiles = @import("nav_grid.zig").RoomTiles;
 const common = @import("common");
 const psx = common.psx;

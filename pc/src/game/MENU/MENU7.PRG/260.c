@@ -17,6 +17,7 @@
 #include "gpu.h"
 #include <memory.h>
 #include "pc/src/memory_card.h"
+#include "pc/src/game_save_live.h"
 #include <string.h>
 #include <libetc.h>
 
@@ -90,44 +91,6 @@ typedef struct {
     char unk60[0x20];
 } saveFileInfo_t;
 
-typedef struct {
-    int key;
-    saveBase_t base;
-} savedata_unk180_2_t;
-
-typedef struct {
-    savedata_unk180_2_t cipherHeader;
-    stats_t stats;
-    char checksums[0x5C];
-} savedata_unk180_t;
-
-typedef struct {
-    saveFileInfo_t fileInfo;
-    char iconBitmap[0x80];
-    char unk100[0x80];
-    savedata_unk180_t cipherBlock;
-    char stateFlags[0x440];
-    char actionsLearned[32];
-    char mapStatus[0x48];
-    vs_main_settings_t settings;
-    vs_state_AshleySnapshot ashleySnapshot;
-    vs_main_inventory_t inventory;
-    vs_main_inventoryIndices_t inventoryIndices;
-    _mpdRoomDoorSection_t entryDoor;
-    vs_main_scoredata_t scoreData;
-    int currentRoomStateSlot;
-    char roomEnemyStates[0x520];
-    vs_main_artsStatus_t artsStatus;
-    vs_menu_cardContainer containerData;
-    char unk59E0[0x220];
-} savedata_t;
-
-_Static_assert(__builtin_offsetof(savedata_t, ashleySnapshot) == 0x6C8, "save snapshot layout");
-_Static_assert(__builtin_offsetof(savedata_t, inventoryIndices) == 0x16C8, "save inventory index layout");
-_Static_assert(__builtin_offsetof(savedata_t, entryDoor) == 0x1778, "save entry door layout");
-_Static_assert(__builtin_offsetof(savedata_t, currentRoomStateSlot) == 0x1898, "save room state slot layout");
-_Static_assert(__builtin_offsetof(savedata_t, roomEnemyStates) == 0x189C, "save room enemy state layout");
-
 enum fileMenuElementState_e {
     fileMenuElementStateInactive = 0,
     fileMenuElementStateStatic = 1,
@@ -165,7 +128,6 @@ typedef struct {
     saveFileInfo_t saveFileInfo[5];
 } mcdata_t;
 
-char const* _memcardFilenameTemplate = "bu00:BASLUS-01040VAG0";
 
 static void _renderImage(int xy, void* arg1, int wh)
 {
@@ -193,34 +155,11 @@ static void _rMemcpy(void* dst, void const* src, int count)
     } while (count != 0);
 }
 
-static char* _memcardMakeFilename(int port, int fileNo)
-{
-    static char _filename[32];
-
-    memset(_filename, 0, ' ');
-    strcpy(_filename, _memcardFilenameTemplate);
-    _filename[2] = port == 0 ? '0' : '1';
-    _filename[20] = fileNo + '0';
-    return _filename;
-}
-
-static char* _memcardMakeTempFilename(int port, int fileNo)
-{
-    static char _filename[32];
-
-    memset(_filename, 0, ' ');
-    strcpy(_filename, _memcardFilenameTemplate);
-    _filename[2] = port == 0 ? '0' : '1';
-    _filename[20] = fileNo + 'A' - 1;
-    return _filename;
-}
-
+enum { VS_SPMCIMG_FILE_MENU_OFFSET = 0x11400 };
 static char* _spmcimg;
 static mcdata_t* _mcData;
 static u_short* _textTable;
 static char _0[4] __attribute__((unused));
-static pc_save_card_file _memcardFiles[15];
-static int _memcardFileCount;
 static saveFileInfo_t* _saveFileInfo;
 
 static u_int _getNewestSaveFile(void)
@@ -257,175 +196,51 @@ static int _findCurrentSaveOnActiveMemcard(void)
     return 0;
 }
 
-static int _memcardFileNumberFromFilename(char* filename)
+static pc_game_save _nativeLoadedSave;
+static pc_game_save _nativePendingSave;
+static const pc_store* _nativePendingStorage;
+
+static void _nativeSaveSummary(saveFileInfo_t* info, const pc_game_save* save)
 {
-    int i;
-    char const* gameCode = &_memcardFilenameTemplate[5];
-
-    for (i = 0; i < 15; ++i) {
-        if (gameCode[i] != filename[i]) {
-            return 0;
-        }
-    }
-
-    i = filename[15] - 'A';
-
-    if (i < 5u) {
-        return -(filename[15] - 'A' + 1);
-    }
-
-    i = filename[15] - '1';
-
-    if (i < 5u) {
-        return filename[15] - '0';
-    }
-
-    return 0;
-}
-
-static int _verifySaveChecksums(savedata_t data[], int sectorCount)
-{
-    int checksum;
-    int i;
-    int j;
-    char* p = (char*)data;
-
-    for (i = 0; i < sectorCount; ++i) {
-        checksum = 0;
-        if (i != 1) {
-            for (j = 0; j < 256; ++j) {
-                checksum ^= p[j];
-            }
-
-            if (data->cipherBlock.checksums[i] != checksum) {
-                return 1;
-            }
-        }
-        p += 256;
-    }
-
-    p = data->unk100;
-    checksum = 0;
-    for (j = 0; j < 256; ++j) {
-        checksum ^= p[j];
-    }
-
-    return checksum != 0;
-}
-
-static void _decode(u_int key, void* buf, int count)
-{
-    for (; count != 0; --count) {
-        key *= 0x19660D;
-        *((char*)buf++) -= key >> 24;
-    }
-}
-
-static int _readSaveFileInfo(int id)
-{
-    saveFileInfo_t saveInfo[4];
-    int i;
-    int port = id >> 12;
-
-    id &= 7;
-
-    for (i = 0; i < 3; ++i) {
-        int bytesRead = pc_save_file_read(_memcardMakeFilename(port, id), saveInfo, sizeof saveInfo);
-        if (bytesRead != sizeof saveInfo) {
-            continue;
-        }
-        _decode(saveInfo[3].key, &saveInfo[3].summary.base.slotState,
-            sizeof(saveFileInfo_t) - sizeof(int));
-        if (_verifySaveChecksums((savedata_t*)saveInfo, 2) == 0) {
-            _rMemcpy(&_saveFileInfo[id - 1], &saveInfo[3], sizeof saveInfo[3]);
-            return 0;
-        }
-    }
-
-    memset(&_saveFileInfo[id - 1], 0, sizeof _saveFileInfo[id - 1]);
-    return 1;
-}
-
-static int _memcardSaveIdExists(int id)
-{
-    int i;
-
-    for (i = 0; i < _memcardFileCount; ++i) {
-        char* filename = _memcardFiles[i].name;
-        if ((_memcardFileNumberFromFilename(filename) != 0)
-            && (filename[15] == id)) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static int _deleteRedundantTempFiles(int port)
-{
-    int i;
-    int ret = 0;
-
-    for (i = 0; i < 5; ++i) {
-        if ((_memcardSaveIdExists(i + '1') != 0)
-            && (_memcardSaveIdExists(i + 'A') != 0)) {
-            if (pc_save_file_remove(_memcardMakeTempFilename(port, i + 1)) == 0) {
-                return 0x80;
-            }
-            ret |= 1 << i;
-        }
-    }
-    return ret;
+    memset(info, 0, sizeof *info);
+    info->key = save->fileIdentity.key;
+    info->summary.base.slotState = save->fileIdentity.slotState;
+    info->summary.base.generation = save->fileIdentity.generation;
+    info->summary.stats = (stats_t){
+        .gameTime = save->playTime,
+        .cumulativeSaveCount = save->fileIdentity.cumulativeSaveCount,
+        .currentGameSaveCount = save->settings.currentGameSaveCount,
+        .currentHP = save->ashley.currentHP,
+        .maxHP = save->ashley.maxHP,
+        .saveLocation = save->saveLocation,
+        .clearCount = save->scriptFlags[__builtin_offsetof(vs_main_flags_t, clearCount)],
+        .mapCompletion = save->mapCompletion,
+        .currentMP = save->ashley.currentMP,
+        .maxMP = save->ashley.maxMP
+    };
 }
 
 static int _initSaveFileInfo(int port)
 {
-    long fileNo;
-    int i;
-    int tempFilesDeleted;
-    int slotsAvailable = 15;
-
-    _memcardFileCount = pc_save_card_list(port - 1, _memcardFiles, 15);
-
-    memset(_saveFileInfo, 0, sizeof *_saveFileInfo * 5);
-    tempFilesDeleted = _deleteRedundantTempFiles((port - 1) * 16);
-    if (tempFilesDeleted & 0x80) {
-        return 1;
+    for (int file = 1; file <= 5; ++file) {
+        saveFileInfo_t* info = &_saveFileInfo[file - 1];
+        memset(info, 0, sizeof *info);
+        pc_game_save preview;
+        int status = pc_native_save_read(port - 1, file, &preview);
+        if (status == PC_NATIVE_SAVE_ABSENT)
+            info->summary.base.slotState = slotStateAvailable;
+        else if (status == PC_NATIVE_SAVE_OK)
+            _nativeSaveSummary(info, &preview);
+        else
+            info->summary.base.slotState = slotStateTemporary;
     }
-    for (i = 0; i < _memcardFileCount; ++i) {
-        pc_save_card_file* file = &_memcardFiles[i];
-        fileNo = _memcardFileNumberFromFilename(file->name);
-        if (fileNo != 0) {
-            if (fileNo < 0) {
-                fileNo = -fileNo;
-                if ((tempFilesDeleted >> (fileNo - 1)) & 1) {
-                    continue;
-                }
-                memset(&_saveFileInfo[fileNo - 1], 0, sizeof _saveFileInfo[fileNo - 1]);
-                _saveFileInfo[fileNo - 1].summary.base.slotState = slotStateTemporary;
-            } else if (_readSaveFileInfo(((port - 1) << 16) | fileNo) != 0) {
-                slotsAvailable += (file->size + 0x1FFF) >> 13;
-            }
-        }
-        slotsAvailable -= (file->size + 0x1FFF) >> 13;
-    }
-
-    for (; slotsAvailable >= 3; slotsAvailable -= 3) {
-        for (i = 0; i < 5; ++i) {
-            if (_saveFileInfo[i].summary.base.slotState == slotStateUnavailable) {
-                _saveFileInfo[i].summary.base.slotState = slotStateAvailable;
-                break;
-            }
-        }
-    }
-
     return 0;
 }
 
 static int _createSaveFile(int port, int id)
 {
-    char* fileName = _memcardMakeFilename((port - 1) * 16, id);
-    pc_save_file_remove(fileName);
-    return pc_save_file_create(fileName, 3) ? 0 : -1;
+    (void)id;
+    return pc_native_save_can_write(port - 1) ? 0 : -1;
 }
 
 static enum memcardEventHandler_e _memcardEventHandler(int initPort)
@@ -467,213 +282,76 @@ static enum memcardEventHandler_e _memcardEventHandler(int initPort)
     return memcardEventPending;
 }
 
-/* a save file image deciphered in place with its own key (everything from its slot state on) */
-static void _decodeImage(savedata_t* image)
+static int _pcLoadPort, _pcLoadFile;
+
+static int _applyLoadedSaveFile(int apply)
 {
-    savedata_unk180_2_t* header = &image->cipherBlock.cipherHeader;
-
-    _decode(header->key, &header->base.slotState,
-        sizeof(savedata_t) - __builtin_offsetof(savedata_t, cipherBlock.cipherHeader.base.slotState));
-}
-
-#ifdef ROOD_PC
-static int _pcLoadPort, _pcLoadFile; /* the card and file the last load began (the resident container's) */
-/* The load reads and applies only the first 0x2000 bytes of the file: the container (enciphered like the rest) is
- * read from the card whole here, decoded, and becomes the resident container (ui/container_resident.h). */
-static void _pcHydrateResident(void)
-{
-    static char image[sizeof(savedata_t)];
-    savedata_t* sd = (savedata_t*)image;
-
-    if (pc_memory_card_read_file(_pcLoadPort, _pcLoadFile, 0, image, sizeof image) != (int)sizeof image) {
-        pc_resident_invalidate(); /* the old slot's container is carried, as before */
-        return;
-    }
-    _decodeImage(sd);
-    pc_resident_loaded(_pcLoadPort, _pcLoadFile, &sd->containerData);
-}
-#endif
-
-static int _applyLoadedSaveFile(int write)
-{
-    int blockCount;
-    savedata_t* spmcimg = (savedata_t*)_spmcimg;
-    void* spmcimg2 = spmcimg + 1;
-    savedata_t* s4 = spmcimg + 1;
-    savedata_unk180_2_t* cipher = &spmcimg[1].cipherBlock.cipherHeader;
-
-    _decodeImage(spmcimg + 1);
-
-    blockCount = 92;
-    if (write != 0) {
-        blockCount = 32;
-    }
-
-    if ((_verifySaveChecksums(spmcimg + 1, blockCount) != 0)
-        || (cipher->base.formatSignature != 0x20000107)) {
-        do {
-            return 1;
-        } while (0);
-    }
-
-    if (write == 0) {
-        return 0;
-    }
-
-    _rMemcpy(&vs_main_stateFlags, spmcimg[1].stateFlags, sizeof vs_main_stateFlags);
-    _rMemcpy(
-        vs_main_actionsLearned, spmcimg[1].actionsLearned, sizeof vs_main_actionsLearned);
-    _rMemcpy(&vs_main_mapStatus, spmcimg[1].mapStatus, sizeof vs_main_mapStatus);
-    _rMemcpy(&vs_main_settings, &spmcimg[1].settings, sizeof vs_main_settings);
-    _rMemcpy(&vs_state_ashleySnapshot, &spmcimg[1].ashleySnapshot, sizeof vs_state_ashleySnapshot);
-    _rMemcpy(&vs_main_inventory, &spmcimg[1].inventory, sizeof vs_main_inventory);
-    _rMemcpy(
-        &vs_main_inventoryIndices, &spmcimg[1].inventoryIndices, sizeof vs_main_inventoryIndices);
-    _rMemcpy(&vs_state_savedEntryDoor, &spmcimg[1].entryDoor, sizeof vs_state_savedEntryDoor);
-    _rMemcpy(&vs_main_scoredata, &spmcimg[1].scoreData, sizeof vs_main_scoredata);
-    vs_state_currentRoomStateSlot = s4->currentRoomStateSlot;
-    _rMemcpy(D_80061078, spmcimg[1].roomEnemyStates, sizeof D_80061078);
-    spmcimg2 = &vs_main_artsStatus;
-    _rMemcpy(&vs_main_artsStatus, &spmcimg[1].artsStatus, sizeof vs_main_artsStatus);
-    vs_main_gametime.t = spmcimg[1].cipherBlock.stats.gameTime.t;
-    vs_save_markAshleySnapshotValid();
-    vs_main_setMonoSound(vs_main_settings.monoSound);
-#ifdef ROOD_PC
-    _pcHydrateResident();
-#endif
+    if (apply)
+        pc_game_save_apply_live(&_nativeLoadedSave);
     return 0;
 }
 
 static void _packageGameSaveData(int targetFile)
 {
-    static const u_short D_8010286C[] = { 0x7582, 0x6082, 0x6682, 0x7182, 0x6082, 0x6D82,
+    static const u_short vs_menu_saveCardTitleTemplate[] = { 0x7582, 0x6082, 0x6682, 0x7182, 0x6082, 0x6D82,
         0x7382, 0x4081, 0x7282, 0x7382, 0x6E82, 0x7182, 0x7882, 0x4081, 0x6582, 0x6882,
         0x6B82, 0x6482, 0x4081, 0x5082, 0x4081, 0x4081, 0x4081, 0x4F82, 0x4F82, 0x4681,
         0x4F82, 0x4F82, 0x4681, 0x4F82, 0x4F82, 0x4081 };
 
-    long i;
-    int j;
-    int var_a0;
-    u_short const* s0 = D_8010286C;
-    savedata_t* savedata = (savedata_t*)_spmcimg;
-    savedata_t* savedata2 = savedata + 1;
-    savedata_t* savedata3 = savedata;
-    savedata_unk180_t* s5 = &savedata->cipherBlock;
-#ifdef ROOD_PC
-    pc_store* resident = pc_resident_save_begin(); /* the journey's container, while it is known */
-#endif
-
+    pc_game_save* save = &_nativePendingSave;
+    const pc_store* resident = pc_resident_save_begin();
     vs_save_captureAshleySnapshot();
-    memset(savedata, 0, sizeof *savedata);
-    ((char*)&savedata->fileInfo.key)[0] = 0x53;
-    ((char*)&savedata->fileInfo.key)[1] = 0x43;
-    ((char*)&savedata->fileInfo.key)[2] = 0x11;
-    ((char*)&savedata->fileInfo.key)[3] = 3;
-    _rMemcpy(&savedata->fileInfo.summary, s0, sizeof savedata->fileInfo.summary);
-    savedata->fileInfo.summary.cardTitleTail[3] += (targetFile << 8);
-
-    if (vs_main_gametime.t.h == 100) {
-        savedata->fileInfo.summary.cardTitleTail[6] = 0x5082;
-    } else {
-        savedata->fileInfo.summary.cardTitleTail[7] += ((vs_main_gametime.t.h / 10) << 8);
-        savedata->fileInfo.summary.cardTitleTail[8] += ((vs_main_gametime.t.h % 10) << 8);
-        savedata->fileInfo.summary.cardTitleTail[10] += ((vs_main_gametime.t.m / 10) << 8);
-        savedata->fileInfo.summary.cardTitleTail[11] += ((vs_main_gametime.t.m % 10) << 8);
-        savedata->fileInfo.summary.cardTitleTail[13] += ((vs_main_gametime.t.s / 10) << 8);
-        savedata->fileInfo.summary.cardTitleTail[14] += ((vs_main_gametime.t.s % 10) << 8);
-    }
-    savedata3->fileInfo.summary.cardTitleTail[15] = 0;
-    _rMemcpy(savedata3->fileInfo.unk60, _mcData->unk400[targetFile],
-        sizeof savedata->fileInfo.unk60);
-    _rMemcpy(savedata3->iconBitmap, _mcData->fileIconBitmaps[targetFile], sizeof savedata->iconBitmap);
-
-    if (vs_main_settings.slotState == 0) {
+    if (!vs_main_settings.slotState) {
         vs_main_settings.slotState = vs_battle_keystreamBits(0x20);
-        if (vs_main_settings.slotState < 3) {
+        if (vs_main_settings.slotState < 3)
             vs_main_settings.slotState = 0x17385CA9;
-        }
-        if (!(vs_menu_frameworkActionRestrictions & 0x400)) {
-            memset(&savedata2->containerData, 0, sizeof savedata2->containerData);
-        }
     }
-
     vs_main_settings.key = vs_battle_keystreamBits(0x20);
-    s5->cipherHeader.key = vs_main_settings.key;
-    s5->cipherHeader.base.slotState = vs_main_settings.slotState;
-    vs_main_settings.saveFileGeneration = 0;
 
-    for (i = 0; i < 5; ++i) {
-        if (_saveFileInfo[i].summary.base.slotState >= slotStateInUse) {
-            if (vs_main_settings.saveFileGeneration
-                < _saveFileInfo[i].summary.base.generation) {
-                vs_main_settings.saveFileGeneration =
-                    _saveFileInfo[i].summary.base.generation;
-            }
-        }
+    unsigned generation = 0;
+    for (int index = 0; index < 5; ++index) {
+        const saveBase_t* base = &_saveFileInfo[index].summary.base;
+        if (base->slotState >= slotStateInUse && base->generation > generation)
+            generation = base->generation;
     }
-    s5->cipherHeader.base.generation = ++vs_main_settings.saveFileGeneration;
-
-    if (vs_main_settings.cumulativeSaveCount < 9999) {
+    if (generation != (unsigned)-1)
+        ++generation;
+    vs_main_settings.saveFileGeneration = generation;
+    if (vs_main_settings.cumulativeSaveCount < 9999)
         ++vs_main_settings.cumulativeSaveCount;
-    }
-
-    if (vs_main_settings.currentGameSaveCount < 9999) {
+    if (vs_main_settings.currentGameSaveCount < 9999)
         ++vs_main_settings.currentGameSaveCount;
-    }
+    pc_game_save_capture_live(save, vs_menu_saveLocationId, vs_battle_getMapCompletion());
 
-    s5->cipherHeader.base.formatSignature = 0x20000107;
-    s5->stats.gameTime.t = vs_main_gametime.t;
-    s5->stats.currentHP = vs_state_ashleySnapshot.stats.currentHP;
-    s5->stats.maxHP = vs_state_ashleySnapshot.stats.maxHP;
-    s5->stats.cumulativeSaveCount = vs_main_settings.cumulativeSaveCount;
-    s5->stats.currentGameSaveCount = vs_main_settings.currentGameSaveCount;
-    s5->stats.saveLocation = D_800F4E6B;
-    s5->stats.mapCompletion = vs_battle_getMapCompletion();
-    s5->stats.clearCount = vs_main_stateFlags.clearCount;
-    s5->stats.currentMP = vs_state_ashleySnapshot.stats.currentMP;
-    s5->stats.maxMP = vs_state_ashleySnapshot.stats.maxMP;
-    _rMemcpy(savedata->stateFlags, &vs_main_stateFlags, sizeof savedata->stateFlags);
-    _rMemcpy(savedata->actionsLearned, vs_main_actionsLearned,
-        sizeof savedata->actionsLearned);
-    _rMemcpy(savedata->mapStatus, &vs_main_mapStatus, sizeof savedata->mapStatus);
-    _rMemcpy(&savedata->settings, &vs_main_settings, sizeof savedata->settings);
-    _rMemcpy(&savedata->ashleySnapshot, &vs_state_ashleySnapshot, sizeof savedata->ashleySnapshot);
-    _rMemcpy(&savedata->inventory, &vs_main_inventory, sizeof savedata->inventory);
-    _rMemcpy(&savedata->inventoryIndices, &vs_main_inventoryIndices, sizeof savedata->inventoryIndices);
-    _rMemcpy(&savedata->entryDoor, &vs_state_savedEntryDoor, sizeof savedata->entryDoor);
-    _rMemcpy(&savedata->scoreData, &vs_main_scoredata, sizeof savedata->scoreData);
-#ifdef ROOD_PC
-    if (resident != NULL) {
-        pc_resident_save_fill(resident, &savedata->containerData);
-    } else
-#endif
-    _rMemcpy(&savedata->containerData, &savedata2->containerData,
-        sizeof savedata->containerData);
-    savedata->currentRoomStateSlot = vs_state_currentRoomStateSlot;
-    _rMemcpy(savedata->roomEnemyStates, D_80061078, sizeof savedata->roomEnemyStates);
-    _rMemcpy(&savedata->artsStatus, &vs_main_artsStatus, sizeof savedata->artsStatus);
+    _rMemcpy(save->cardArt.titleGlyphs, vs_menu_saveCardTitleTemplate, sizeof save->cardArt.titleGlyphs);
+    u_short* tail = save->cardArt.titleGlyphs + 16;
+    tail[3] += targetFile << 8;
+    if (vs_main_gametime.t.h == 100) {
+        tail[6] = 0x5082;
+    } else {
+        tail[7] += (vs_main_gametime.t.h / 10) << 8;
+        tail[8] += (vs_main_gametime.t.h % 10) << 8;
+        tail[10] += (vs_main_gametime.t.m / 10) << 8;
+        tail[11] += (vs_main_gametime.t.m % 10) << 8;
+        tail[13] += (vs_main_gametime.t.s / 10) << 8;
+        tail[14] += (vs_main_gametime.t.s % 10) << 8;
+    }
+    tail[15] = 0;
+    _rMemcpy(save->cardArt.iconPalette, _mcData->unk400[targetFile], sizeof save->cardArt.iconPalette);
+    _rMemcpy(save->cardArt.iconPixels, _mcData->fileIconBitmaps[targetFile], sizeof save->cardArt.iconPixels);
+    _nativePendingStorage = resident;
+    if (resident) {
+        pc_store_to_card(resident, &save->container);
+    } else {
+        save->container = _nativeLoadedSave.container;
+        pc_store_from_card(&pc_native_loaded_storage, &save->container);
+        _nativePendingStorage = &pc_native_loaded_storage;
+    }
+    pc_resident_rekey();
 
-    for (i = 0; i < 92; ++i) {
-        var_a0 = 0;
-        if (i != 1) {
-            for (j = 0; j < 256; ++j) {
-                var_a0 ^= _spmcimg[i * 0x100 + j];
-            }
-            s5->checksums[i] = var_a0;
-        }
-    }
-    var_a0 = 0;
-    for (j = 0; j < 256; ++j) {
-        var_a0 ^= _spmcimg[j + 256];
-    }
-    s5->checksums[1] = var_a0;
-    for (i = (long)&((savedata_t*)0)->cipherBlock.cipherHeader.base.slotState;
-        i < (int)sizeof(savedata_t); ++i) {
-        _spmcimg[i] += vs_battle_keystreamBits(8);
-    }
-#ifdef ROOD_PC
-    pc_resident_rekey(); /* the package set the journey's generation */
-#endif
+    /* The old save cipher advanced the menu RNG used by presentation. */
+    for (int i = 0; i < PC_LEGACY_SAVE_CIPHER_BYTES; ++i)
+        (void)vs_battle_keystreamBits(8);
 }
 
 static char _loadSaveDataErrorOffset;
@@ -683,172 +361,43 @@ static u_short _filePreviousProgressCounter;
 static u_short _fileProgressPosition;
 static int _fileProgressCounter;
 
-#ifdef ROOD_PC
 /* The first save after this overlay loads divides by _fileProgressTarget
  * before setting it (0). MIPS div does not trap: by zero the quotient is -1
  * for a non-negative dividend, else 1. */
 static int _progressDiv(int a, int b) { return b ? a / b : (a >= 0 ? -1 : 1); }
 #define _PROGRESS_DIV(a, b) _progressDiv(a, b)
-#else
-#define _PROGRESS_DIV(a, b) ((a) / (b))
-#endif
 
-static int _loadSaveData(int portFileno)
+static int _loadSaveData(int portFile)
 {
-    enum state { init = 0, complete = 1 };
-
-    static char state;
-    static char port;
-    static char file;
-    static char isTempSave;
-    static char errors;
-    static char _[2] __attribute__((unused));
-
-    void* temp_s2 = (savedata_t*)_spmcimg + 1;
-
-    if (portFileno != 0) {
-        state = init;
-        errors = 0;
+    if (portFile != 0) {
+        _pcLoadPort = (portFile >> 12) != 0;
+        _pcLoadFile = portFile & 7;
         _loadSaveDataErrorOffset = 0;
-        port = portFileno >> 0xC;
-        isTempSave = (portFileno >> 8) & 1;
-        file = portFileno & 0xF;
-#ifdef ROOD_PC
-        _pcLoadPort = port != 0;
-        _pcLoadFile = file;
-#endif
         _fileProgressPosition = 80;
         _filePreviousProgressCounter = 0;
+        _fileProgressTarget = 384;
         return 0;
     }
-
-    switch (state) {
-    case init: {
-        int nBytes;
-        char* filename;
-        int new_var = 320;
-
-        _fileProgressPosition += _PROGRESS_DIV(
-            ((_fileProgressCounter - _filePreviousProgressCounter)
-                * ((_loadSaveDataErrorOffset * 20) - (_fileProgressPosition - new_var))),
-            _fileProgressTarget);
-        _loadSaveDataErrorOffset = errors;
-        _fileProgressTarget = 192 - (isTempSave << 7);
-        _filePreviousProgressCounter = _fileProgressCounter;
-
-        memset(temp_s2, 0, sizeof(savedata_t));
-
-        if (file & 8) {
-            filename = _memcardMakeTempFilename(port, file & 7);
-        } else {
-            filename = _memcardMakeFilename(port, file);
-        }
-        nBytes = isTempSave != 0 ? 0x2000 : sizeof(savedata_t);
-        if (pc_save_file_read(filename, temp_s2, nBytes) < 0) {
-            ++errors;
-            break;
-        }
-        state = complete;
-        return 1;
-    }
-    case complete:
-        break;
-    }
-    return errors == 3 ? -1 : 0;
+    int status = pc_native_save_read_storage(_pcLoadPort, _pcLoadFile, &_nativeLoadedSave, &pc_native_loaded_storage);
+    return status == PC_NATIVE_SAVE_OK ? 1 : -1;
 }
 
 static int _saveFile(int portFile)
 {
-    enum state {
-        init = 0,
-        tempFileCreated = 1,
-        verifyPending = 3,
-        fileVerified = 4
-    };
-
-    static char state;
-    static char file;
-    static char port;
-    static char errors;
-    static char renameErrors;
-    static char _[3] __attribute__((unused));
-
-    int temp_v1_2;
-    int i;
-    int temp_s3;
-
+    static int slot, file;
     if (portFile != 0) {
-        errors = 0;
-        renameErrors = 0;
-        _loadSaveDataErrorOffset = 0;
-        port = portFile >> 0xC;
+        slot = (portFile >> 12) != 0;
         file = portFile & 7;
+        _loadSaveDataErrorOffset = 0;
         _fileProgressPosition = 80;
         _filePreviousProgressCounter = 0;
-        state = _memcardSaveIdExists(file + 'A' - 1);
+        _fileProgressTarget = 384;
         return 0;
     }
-    switch (state) {
-    case init:
-        if (pc_save_file_rename(_memcardMakeFilename(port, file), _memcardMakeTempFilename(port, file))
-            != 0) {
-            errors = 0;
-            renameErrors = 0;
-            state = tempFileCreated;
-        } else {
-            ++renameErrors;
-            errors = renameErrors >> 4;
-        }
-        break;
-    case tempFileCreated:
-        temp_v1_2 = _PROGRESS_DIV(((_fileProgressCounter - _filePreviousProgressCounter)
-                                      * (320 - _fileProgressPosition)),
-            _fileProgressTarget);
-        _filePreviousProgressCounter = _fileProgressCounter;
-        _fileProgressTarget = 384;
-        _fileProgressPosition += temp_v1_2;
-        if (pc_save_file_write(_memcardMakeTempFilename(port, file), _spmcimg, sizeof(savedata_t)) < 0) {
-            ++errors;
-            break;
-        }
-        state = verifyPending;
-        i = _fileProgressPosition;
-        temp_s3 = _filePreviousProgressCounter;
-        _loadSaveData((port << 12) | (file + 8));
-        _fileProgressPosition = i;
-        _filePreviousProgressCounter = temp_s3;
-        break;
-    case verifyPending:
-        temp_s3 = _loadSaveData(0);
-        if (temp_s3 == 0) {
-            break;
-        }
-        if (temp_s3 < 0) {
-            return -1;
-        }
-        for (i = 0; i < (int)sizeof(savedata_t); ++i) {
-            if (_spmcimg[i] != _spmcimg[sizeof(savedata_t) + i]) {
-                break;
-            }
-        }
-        if (i < (int)sizeof(savedata_t)) {
-            return -1;
-        }
-        state = fileVerified;
-        break;
-    case fileVerified:
-        if (pc_save_file_rename(_memcardMakeTempFilename(port, file), _memcardMakeFilename(port, file))
-            == 0) {
-            ++renameErrors;
-            errors = (renameErrors >> 4);
-            break;
-        }
-#ifdef ROOD_PC
-        pc_resident_saved(port != 0, file);
-#endif
-        return 1;
-    }
-    return errors == 3 ? -1 : 0;
+    if (pc_native_save_write(slot, file, &_nativePendingSave, _nativePendingStorage))
+        return -1;
+    pc_resident_saved();
+    return 1;
 }
 
 static int _initMemcard(int init)
@@ -866,7 +415,7 @@ static int _initMemcard(int init)
     if (init != 0) {
         vs_render_reserveTexturePages(0x1D, 3, 6);
         _spmcimg = vs_main_allocHeap(VS_SPMCIMG_BIN_SIZE);
-        _mcData = (mcdata_t*)(_spmcimg + sizeof(savedata_t) * 3);
+        _mcData = (mcdata_t*)(_spmcimg + VS_SPMCIMG_FILE_MENU_OFFSET);
         _textTable = _mcData->textTable;
         _saveFileInfo = _mcData->saveFileInfo;
         _initMemcardCdQueueSlot = vs_main_allocateAssetSlot(VS_SPMCIMG_BIN_ASSET, VS_SPMCIMG_BIN_SIZE);
@@ -1613,12 +1162,7 @@ static void _drawFileMenuElement(fileMenuElements_t* element)
             }
             if ((element->selected != 0) && (_fileProgressCounter != 0)) {
                 if (_fileProgressCounter < 0) {
-#ifdef ROOD_PC
                     _fileProcessingCompleteAnim(_fileFlashColour(_fileProgressCounter++), y);
-#else
-                    signed char* p = (_cursorFileOpSaturation + _fileProgressCounter++);
-                    _fileProcessingCompleteAnim(-p[17], y);
-#endif
                 } else {
                     int new_var3 = 0x140;
                     _fileProcessingAnim(
@@ -2241,8 +1785,6 @@ static int _showSaveFilesMenu(int initPort)
         val = slot + page;
         _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_saving);
         _rMemcpy(&settingsBackup, &vs_main_settings, sizeof settingsBackup);
-        _rMemcpy(
-            (savedata_t*)_spmcimg + 2, (savedata_t*)_spmcimg + 1, sizeof(savedata_t));
         if (_containerDataEmpty != 0) {
             _backupMainSetting = (*(u_int*)&vs_main_settings >> 4) & 1;
             *(int*)&vs_main_settings |= 0x10;
@@ -2266,20 +1808,14 @@ static int _showSaveFilesMenu(int initPort)
                 memset(&_saveFileInfo[saveId], 0, sizeof _saveFileInfo[saveId]);
                 _saveFileInfo[saveId].summary.base.slotState = slotStateTemporary;
                 _fileMenuElements[saveId + 5].saveLocation = 0;
-                _rMemcpy((savedata_t*)_spmcimg + 1, (savedata_t*)_spmcimg + 2,
-                    sizeof(savedata_t));
                 _fileProgressCounter = 0;
                 _rMemcpy(&vs_main_settings, &settingsBackup, sizeof vs_main_settings);
+                pc_resident_rekey();
                 _memoryCardMessage = (char*)(_textTable + VS_MCMAN_BIN_OFFSET_saveFailed);
             } else {
                 _dataNotSaved = 0;
                 _fileProgressCounter = -16;
-                _rMemcpy(&_saveFileInfo[saveId],
-                    _spmcimg + sizeof _saveFileInfo[saveId] * 3,
-                    sizeof _saveFileInfo[saveId]);
-                _decode(_saveFileInfo[saveId].key,
-                    &_saveFileInfo[saveId].summary.base.slotState,
-                    sizeof _saveFileInfo[saveId] - sizeof(int));
+                _nativeSaveSummary(&_saveFileInfo[saveId], &_nativePendingSave);
                 _fileMenuElements[saveId + 5].saveLocation =
                     _saveFileInfo[saveId].summary.stats.saveLocation;
                 vs_main_playSfxDefault(0x7E, VS_SFX_FILEOPCOMPLETE);
@@ -2400,7 +1936,6 @@ static int _selectSaveMemoryCard(int initPort)
             break;
         case memcardEventUnformatted:
             memset(_saveFileInfo, 0, sizeof *_saveFileInfo * 5);
-            _memcardFileCount = 0;
             j = slotStateAvailable;
             for (i = 4; i >= 0; --i) {
                 _saveFileInfo[i].summary.base.slotState = j;
@@ -2493,7 +2028,7 @@ static int _showSaveMenu(int initState)
         selectedFile = 1;
         _containerDataEmpty = 0;
         if (vs_main_settings.cursorMemory != 0) {
-            selectedFile = vs_menu_frameworkMenuMemory.unk85[3] + 1;
+            selectedFile = vs_menu_frameworkMenuMemory.optionsRow[3] + 1;
         }
         _dataNotSaved = 0;
         _isSaving = 1;
@@ -2512,8 +2047,7 @@ static int _showSaveMenu(int initState)
     switch (state) {
     case init:
         if (*(int*)&vs_main_settings & 0x10) {
-            memset(&((savedata_t*)_spmcimg + 1)->containerData, 0,
-                sizeof((savedata_t*)_spmcimg + 1)->containerData);
+            memset(&_nativeLoadedSave.container, 0, sizeof _nativeLoadedSave.container);
             state = initSlot1;
         } else if (_fileMenuElementsActive() != 0) {
             if (vs_main_settings.slotState != slotStateUnavailable) {
@@ -2605,7 +2139,7 @@ static int _showSaveMenu(int initState)
             if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
                 selectedFile = 3 - selectedFile;
-                vs_menu_frameworkMenuMemory.unk85[3] = selectedFile - 1;
+                vs_menu_frameworkMenuMemory.optionsRow[3] = selectedFile - 1;
             }
             _selectCursorXy = vs_getXY(180, (selectedFile + 1) * 16 + 10);
         }
@@ -2652,8 +2186,7 @@ static int _showSaveMenu(int initState)
             }
             if (state == eraseContainerData) {
                 _containerDataEmpty = 1;
-                memset(&((savedata_t*)_spmcimg + 1)->containerData, 0,
-                    sizeof((savedata_t*)_spmcimg + 1)->containerData);
+                memset(&_nativeLoadedSave.container, 0, sizeof _nativeLoadedSave.container);
             }
             state = initSlot1;
         }
@@ -2985,7 +2518,7 @@ static int _loadFileMenu(int initFadeout)
         selectedFile = 1;
 
         if (vs_main_settings.cursorMemory != 0) {
-            selectedFile = vs_menu_frameworkMenuMemory.unk85[3] + 1;
+            selectedFile = vs_menu_frameworkMenuMemory.optionsRow[3] + 1;
         }
         _isSaving = 0;
         state = init;
@@ -3043,7 +2576,7 @@ static int _loadFileMenu(int initFadeout)
             if (vs_main_buttonRepeat & (PADLup | PADLdown)) {
                 vs_main_playSfxDefault(0x7E, VS_SFX_MENUCHANGE);
                 selectedFile = 3 - selectedFile;
-                vs_menu_frameworkMenuMemory.unk85[3] = selectedFile - 1;
+                vs_menu_frameworkMenuMemory.optionsRow[3] = selectedFile - 1;
             }
             _selectCursorXy = ((((selectedFile + 1) * 16) + 10) << 16) | 180;
         }
@@ -3083,7 +2616,7 @@ static int _loadFileMenu(int initFadeout)
 static int _loadIntroSaveFile(int action)
 {
     static vs_main_CdQueueSlot* _opmcimgSlot;
-    static savedata_t* _opMcImg;
+    static unsigned char* _opMcImg;
 
     void* new_var2;
     vs_Gametime_t gametime;
@@ -3096,8 +2629,11 @@ static int _loadIntroSaveFile(int action)
         if (vs_main_cdSlotLoaded(_opmcimgSlot)) {
             vs_main_freeCdQueueSlot(_opmcimgSlot);
             gametime.t = vs_main_gametime.t;
-            _spmcimg = (char*)(_opMcImg - 1);
-            _applyLoadedSaveFile(1);
+            pc_game_save intro;
+            if (pc_game_save_from_intro(_opMcImg, VS_OPMCIMG1_BIN_SIZE, &intro) == 0) {
+                pc_game_save_apply_state(&intro);
+                pc_resident_invalidate();
+            }
             vs_main_gametime.t = gametime.t;
             new_var2 = _opMcImg;
             vs_main_freeHeapR(new_var2);
@@ -3115,7 +2651,7 @@ static int _loadIntroSaveFile(int action)
     }
 
     _opmcimgSlot = vs_main_allocateAssetSlot(asset, VS_OPMCIMG1_BIN_SIZE);
-    new_var2 = vs_main_allocHeapR(sizeof *_opMcImg);
+    new_var2 = vs_main_allocHeapR(VS_OPMCIMG1_BIN_SIZE);
     _opMcImg = new_var2;
     vs_main_cdEnqueue(_opmcimgSlot, _opMcImg);
     return 0;
@@ -3581,13 +3117,9 @@ int vs_menu7_saveContainerMenu(u_char* state)
     case init:
         vs_battle_playSfx10();
         vs_mainMenu_containerEmptyBackup = vs_main_settings.containerEmpty;
-#ifdef ROOD_PC
         /* the working containers are 999 slots of every category: far more than the game's heap holds, and not this overlay's
          * statics (they start again whenever MENU7 loads: when MENUD hands back) */
         vs_menu_inventoryStorage = pc_resident_working_storage();
-#else
-        vs_menu_inventoryStorage = vs_main_allocHeapR(sizeof *vs_menu_inventoryStorage);
-#endif
         vs_battle_rMemzero(vs_menu_inventoryStorage, sizeof *vs_menu_inventoryStorage);
         vs_mainMenu_populateBaseStats(16);
         vs_battle_initInformationTextBox(1);
@@ -3623,7 +3155,7 @@ int vs_menu7_saveContainerMenu(u_char* state)
             vs_mainMenu_setBackgroundRenderPriority(2046, 128);
             _initFileMenu();
             if ((*(u_int*)&vs_main_settings) & 0x10) {
-                vs_battle_rMemzero(_spmcimg + 0x79E0, 0x3C00);
+                memset(&_nativeLoadedSave.container, 0, sizeof _nativeLoadedSave.container);
                 *state = 7;
             } else {
                 _findCurrentSave(1);
@@ -3663,7 +3195,7 @@ int vs_menu7_saveContainerMenu(u_char* state)
                 *state = 14;
             } else {
                 (*(u_int*)&vs_main_settings) |= 0x10;
-                vs_battle_rMemzero(_spmcimg + 0x79E0, 0x3C00);
+                memset(&_nativeLoadedSave.container, 0, sizeof _nativeLoadedSave.container);
 #ifdef ROOD_PC
                 pc_resident_new_game(); /* no container was found for this journey: an empty one begins */
 #endif
@@ -3689,19 +3221,14 @@ int vs_menu7_saveContainerMenu(u_char* state)
             sizeof storage->savedInventory);
         vs_battle_memcpy(&storage->savedInventoryIndices, &vs_main_inventoryIndices,
             sizeof storage->savedInventoryIndices);
-#ifdef ROOD_PC
         /* the journey's container, from the resident store (an empty one when the player chose that); when the store does
          * not belong to this journey (a restored save state) it is loaded from the save file just read */
         if (!(*(u_int*)&vs_main_settings & 0x10)) {
             if (!pc_resident_get()) {
-                pc_resident_loaded(_pcLoadPort, _pcLoadFile, _spmcimg + 0x79E0);
+                pc_game_save_apply_container(&_nativeLoadedSave);
             }
             pc_resident_open(&storage->storedContainer, NULL);
         }
-#else
-        vs_battle_memcpy(&vs_menu_inventoryStorage->unkFB0, (_spmcimg + 0x79E0),
-            sizeof vs_menu_inventoryStorage->unkFB0);
-#endif
         _shutdownMemcard();
         *state = 8;
         vs_battle_menuState.returnState = vs_battle_menuState.currentMenu;
@@ -3794,9 +3321,6 @@ int vs_menu7_saveContainerMenu(u_char* state)
         break;
     case 16:
         if ((vs_battle_dismissTextBox(7) == 0) && (vs_mainMenu_backgroundFadeStep == 0)) {
-#ifndef ROOD_PC
-            vs_main_freeHeapR(vs_menu_inventoryStorage);
-#endif
             *state = init;
             return 1;
         }
@@ -3807,14 +3331,10 @@ int vs_menu7_saveContainerMenu(u_char* state)
 
 static void _drawPlayTime(void)
 {
-#ifdef ROOD_PC
     /* The original writes into this string literal; host literals are
      * read-only, so give it a writable copy. */
     static char _playTimeText[] = "00:00:00:00";
     static char* _playTime = _playTimeText;
-#else
-    static char* _playTime = "00:00:00:00";
-#endif
 
     char time[4];
     int digits;
@@ -3902,8 +3422,8 @@ int vs_menu7_dataMenu(u_char* state)
             rowTypes[row] = 0;
         }
 
-        D_800F4E6B = vs_field_currentSavePointId();
-        if (!D_800F4E6B || (vs_main_stateFlags.saveDisabled != 0)) {
+        vs_menu_saveLocationId = vs_field_currentSavePointId();
+        if (!vs_menu_saveLocationId || (vs_main_stateFlags.saveDisabled != 0)) {
             rowTypes[0] |= 1;
         }
 #ifdef ROOD_PC
@@ -3911,7 +3431,7 @@ int vs_menu7_dataMenu(u_char* state)
          * memory untouched) */
         if (_pcFramed) {
             pc_ui_data_frame_ops(
-                !(rowTypes[0] & 1), D_800F4E6B != 0, vs_main_stateFlags.saveDisabled != 0);
+                !(rowTypes[0] & 1), vs_menu_saveLocationId != 0, vs_main_stateFlags.saveDisabled != 0);
             vs_field_setFieldRenderingEnabled(0);
             *state = 6;
             break;
@@ -3964,7 +3484,7 @@ int vs_menu7_dataMenu(u_char* state)
                 break; /* the frame says why Save is off */
             }
 #endif
-            if (((D_800F4E6B != 0) && (vs_main_stateFlags.saveDisabled != 0))
+            if (((vs_menu_saveLocationId != 0) && (vs_main_stateFlags.saveDisabled != 0))
                 && (vs_mainMenu_getConfirmedRow() == 0)) {
                 vs_battle_initInformationTextBox(1);
                 vs_battle_textBoxes[7].state = 11;

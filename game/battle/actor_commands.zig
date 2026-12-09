@@ -65,7 +65,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
         _ = c.vs_actors_actorPlacement(i, &position);
         const flags = header(cmd);
         if ((flags & 0x3000000) != 0) {
-            c.vs_audio_playActorModelSound(@ptrCast(psx.get(actor.unk44)), psx.conv(c_int, (flags >> 24) & 3));
+            c.vs_audio_playActorModelSound(@ptrCast(psx.get(actor.model)), psx.conv(c_int, (flags >> 24) & 3));
         }
         switch ((header(cmd) >> 26) & 3) {
             1 => c.vs_effects_tintActionActorRed(i),
@@ -98,10 +98,10 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
             15 => {
                 _ = c.vs_actors_startHeadTracking(i, -2, null, -1);
                 if (cmd.target >= 16) {
-                    c.func_800B64CC(i, cmd.arg0.signedHalves[0], @as(c_int, cmd.arg0.signedHalves[1]) << 12, cmd.arg0.signedHalves[0]);
+                    c.vs_actors_queueDirectionalMovement(i, cmd.arg0.signedHalves[0], @as(c_int, cmd.arg0.signedHalves[1]) << 12, cmd.arg0.signedHalves[0]);
                 } else {
                     _ = c.vs_actors_actorPlacement(cmd.target, &target);
-                    c.func_800B64CC(i, cmd.arg0.signedHalves[0], @as(c_int, cmd.arg0.signedHalves[1]) << 12, angleToTarget(&target, &position));
+                    c.vs_actors_queueDirectionalMovement(i, cmd.arg0.signedHalves[0], @as(c_int, cmd.arg0.signedHalves[1]) << 12, angleToTarget(&target, &position));
                 }
                 state = @as(c_int, @intFromBool((c.vs_actors_actorStateFlags(i) & 0x4000) != 0)) << 6;
             },
@@ -109,17 +109,17 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                 _ = c.vs_actors_startHeadTracking(i, -2, null, -1);
                 const stats = psx.get(actor.stats).?;
                 if (stats.gaitClass == 2) {
-                    speed = @as(c_int, stats.unk33) << 12;
+                    speed = @as(c_int, stats.runSpeed) << 12;
                 } else if (stats.gaitClass == 0x40) {
-                    speed = @as(c_int, stats.unk33) << 12;
+                    speed = @as(c_int, stats.runSpeed) << 12;
                 } else {
-                    speed = @as(c_int, stats.unk31) << 12;
+                    speed = @as(c_int, stats.walkSpeed) << 12;
                 }
                 if (cmd.target < 16) {
                     _ = c.vs_actors_actorPlacement(cmd.target, &target);
-                    c.func_800B64CC(i, cmd.arg0.signedHalves[0], speed, angleToTarget(&target, &position));
+                    c.vs_actors_queueDirectionalMovement(i, cmd.arg0.signedHalves[0], speed, angleToTarget(&target, &position));
                 } else {
-                    c.func_800B64CC(i, cmd.arg0.signedHalves[0], speed, cmd.arg0.signedHalves[0]);
+                    c.vs_actors_queueDirectionalMovement(i, cmd.arg0.signedHalves[0], speed, cmd.arg0.signedHalves[0]);
                 }
                 state = @as(c_int, @intFromBool((c.vs_actors_actorStateFlags(i) & 0x4000) != 0)) << 6;
             },
@@ -127,13 +127,13 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                 _ = c.vs_actors_startHeadTracking(i, -2, null, -1);
                 const stats = psx.get(actor.stats).?;
                 if (stats.gaitClass == 4) {
-                    speed = @as(c_int, stats.unk33) << 12;
+                    speed = @as(c_int, stats.runSpeed) << 12;
                 } else if (stats.gaitClass == 0x80) {
-                    speed = @as(c_int, stats.unk33) << 12;
+                    speed = @as(c_int, stats.runSpeed) << 12;
                 } else {
-                    speed = @as(c_int, stats.unk31) << 12;
+                    speed = @as(c_int, stats.walkSpeed) << 12;
                 }
-                c.func_800B64CC(i, cmd.arg0.signedHalves[0], speed, cmd.arg0.signedHalves[0]);
+                c.vs_actors_queueDirectionalMovement(i, cmd.arg0.signedHalves[0], speed, cmd.arg0.signedHalves[0]);
                 state = @as(c_int, @intFromBool((c.vs_actors_actorStateFlags(i) & 0x4000) != 0)) << 6;
             },
             11, 12, 14, 18 => {
@@ -172,9 +172,9 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
             16 => {
                 _ = c.vs_actors_startHeadTracking(i, -2, null, -1);
                 if (psx.get(actor.stats).?.gaitClass == 0x10) {
-                    speed = @as(c_int, psx.get(actor.stats).?.unk33) << 12;
+                    speed = @as(c_int, psx.get(actor.stats).?.runSpeed) << 12;
                 } else {
-                    speed = @as(c_int, psx.get(actor.stats).?.unk31) << 12;
+                    speed = @as(c_int, psx.get(actor.stats).?.walkSpeed) << 12;
                 }
                 _ = native_math.vs_core_mathNormalizeShortVectorQ12(@ptrCast(&cmd.arg0.signed), @ptrCast(&vector));
                 if (cmd.target >= 16) {
@@ -189,9 +189,9 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
             17 => {
                 _ = c.vs_actors_startHeadTracking(i, -2, null, -1);
                 if (psx.get(actor.stats).?.gaitClass == 0x20) {
-                    speed = @as(c_int, psx.get(actor.stats).?.unk33) << 12;
+                    speed = @as(c_int, psx.get(actor.stats).?.runSpeed) << 12;
                 } else {
-                    speed = @as(c_int, psx.get(actor.stats).?.unk31) << 12;
+                    speed = @as(c_int, psx.get(actor.stats).?.walkSpeed) << 12;
                 }
                 _ = native_math.vs_core_mathNormalizeShortVectorQ12(@ptrCast(&cmd.arg0.signed), @ptrCast(&vector));
                 if (cmd.target >= 16) {
@@ -217,14 +217,14 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                 c.vs_actors_queueMovementVector(i, psx.cptr(c.SVECTOR, &vector), angle);
             },
             6 => {
-                c.func_800B64CC(i, position.location.position.pad, 0, position.location.position.pad);
+                c.vs_actors_queueDirectionalMovement(i, position.location.position.pad, 0, position.location.position.pad);
                 state = 0;
                 vector.vy = cmd.arg0.signedHalves[0];
                 vector.vx = 0;
                 _ = c.vs_actors_startHeadTracking(i, -4, psx.cptr(c.SVECTOR, &vector), cmd.arg0.signedHalves[1]);
             },
             7 => {
-                c.func_800B64CC(i, position.location.position.pad, 0, position.location.position.pad);
+                c.vs_actors_queueDirectionalMovement(i, position.location.position.pad, 0, position.location.position.pad);
                 state = 0;
                 vector.vy = cmd.arg0.signedHalves[0];
                 vector.vx = 0;
@@ -241,7 +241,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                     angle = angleToTarget(&target, &position);
                 }
                 state = 0x40;
-                c.func_800B65F4(i, &cmd.arg0.signed, angle);
+                c.vs_actors_queueFastLookAtPosition(i, &cmd.arg0.signed, angle);
             },
             21 => {
                 if (cmd.target >= 16) {
@@ -254,7 +254,7 @@ pub fn vs_actors_executeQueuedActorCommands() callconv(.c) c_int {
                     angle = angleToTarget(&target, &position);
                 }
                 state = 0x40;
-                c.func_800B65E8(i, &cmd.arg0.signed, angle);
+                c.vs_actors_queueLookAtPosition(i, &cmd.arg0.signed, angle);
             },
             20 => {
                 c.vs_battle_finishEnemyCombatPose(i, position.location.position.pad);

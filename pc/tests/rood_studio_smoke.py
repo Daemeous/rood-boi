@@ -363,7 +363,7 @@ def run(out):
     #   the stance's mapping: enemy 92 has the stance flag unkA_6, so its 164 hands over to 131 (animation 1 + 30 + 100), not 101 (which it lacks)
     play_chain(64, (52, 60, 64, 72, 100), "stance", enemy=92)
     #   the animation 0 fallback: with the flag cleared the number is 101, the tables lack it, and the model's own animation 0 plays
-    play_chain(64, (52, 60, 64, 72, 100), "fallback", enemy=92, stores=(("vs_actors_actorRecords[SLOT]->unk0.unkA_6", 0),))
+    play_chain(64, (52, 60, 64, 72, 100), "fallback", enemy=92, stores=(("vs_actors_actorRecords[SLOT]->instance.unkA_6", 0),))
     #   a large actor's blends take twice the frames: the collision radius 0x90 on enemy 4 makes the blend of 8 frames one of 16
     play_chain(64, (84, 92, 100, 108, 116, 124), "large", stores=(("vs_actors_actorRecords[SLOT]->collisionRadius", 0x90),))
     #   one animation handing over to another of the same table and record (enemy 167's 119 and 120): in the event phase the studio's game is in, the game starts it anyway;

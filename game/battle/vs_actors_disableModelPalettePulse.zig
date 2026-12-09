@@ -9,11 +9,11 @@ pub fn vs_actors_disableModelPalettePulse(slot: c_int, bit: c_int) callconv(.c) 
 
     var a0: *u8 = undefined;
     if (temp_v0) |actor| {
-        a0 = &actor.unk0.palettePulse.unk0;
+        a0 = &actor.instance.palettePulse.pulse.kind;
     } else {
         const other: ?*v.D_800F45E0_t = psx.at(v.g.vs_field_gimmickInstances(), slot).*;
         const o = other orelse return -1;
-        a0 = &o.palettePulse.unk0;
+        a0 = &o.palettePulse.pulse.kind;
     }
 
     if (bit == -1) {

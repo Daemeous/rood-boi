@@ -67,6 +67,7 @@ pub fn vs_event_executeScriptThread(arg0: [*c][*c]u8, arg1: c_short) callconv(.c
                 script = event_jump.take();
                 continue;
             },
+            // Native jump handlers return event_jump.code and pass a typed cursor.
             else => @panic("invalid event opcode result"),
         }
 

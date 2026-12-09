@@ -17,16 +17,16 @@ void vs_battle_aiIssueActorCommand(vs_battle_aiState*, int);
 void vs_battle_aiFloodFillAiTerrainHeights(int, int, int);
 extern D_800F16EC_t vs_battle_aiDirectionDeltas[8];
 extern vs_battle_aiState* vs_battle_aiActorAiStates[];
-extern u_short (*D_800F58B8)[32];
+extern u_short (*vs_battle_aiTileFlagMap)[32];
 extern D_800F58BC_t* vs_battle_aiRoomAiState;
-extern u_short (*D_800F58D0)[32];
+extern u_short (*vs_battle_roomNavigationFloorHeights)[32];
 extern unsigned short* vs_battle_roomNavigationWaypoints;
 void vs_core_memoryClearAlignedWords(void*, int);
 int vs_battle_aiRebuildActorActionPlans(void* arg0);
 
 int vs_battle_calculateRangeShapeExtent(func_800E5568_t* arg0);
 
-int func_800E5600(int arg0, int actionId, u_int arg2);
+int vs_battle_calculateActionAreaReach(int arg0, int actionId, u_int arg2);
 
 int vs_battle_calculateActionRangeSquared(vs_battle_aiState* arg0, int actionId);
 
@@ -52,7 +52,7 @@ extern actorSettingsEntry vs_battle_aiWanderTimingPresets[8]; /* indexed by thre
 extern int D_800F58C0;
 extern unsigned short* vs_battle_roomNavigationWaypoints;
 extern int (*vs_battle_aiDecisionCallbacks[])(vs_battle_aiState*);
-const unsigned char D_80069C08[4] = { 9, 7, 0, 0 };
+const unsigned char vs_battle_aiPatrolRates[4] = { 9, 7, 0, 0 };
 int vs_battle_aiUpdateOrbitingBossBehavior(vs_battle_aiState*);
 void vs_battle_aiAllocateOrbitingBossState(vs_battle_aiState*);
 void vs_battle_aiResolveAiLinkedActors(void);
@@ -77,7 +77,7 @@ void vs_core_memoryClearAlignedWords(void*, int);
 void vs_battle_aiMergeActorMovementFlags(vs_battle_aiState*);
 
 void vs_battle_aiInitializeActorAiRelations(vs_battle_aiState*);
-void func_800E72D0(void);
+void vs_battle_aiApplySavedActorAiRelations(void);
 
 int vs_battle_aiCreateActorAiState(vs_battle_actor* actor, int options);
 

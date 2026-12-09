@@ -1,5 +1,6 @@
 //! After an action's timing input: the chain or defense ability it triggers (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const psx = @import("common").psx;
+const learning = @import("learning.zig");
 const v = @import("views_146C");
 const c = @import("c_146C");
 
@@ -16,7 +17,7 @@ fn stats(actor: u8) *v.vs_battle_actor2 {
 fn countKill() void {
     const kills = &v.g.vs_main_artsStatus().kills;
     if (kills.battleAbilitiesUnlocked < 22 and
-        kills.total < v.g.vs_main_battleAbilitiesPointsRequirements()[kills.battleAbilitiesUnlocked])
+        kills.total < learning.pc_battle_ability_threshold(kills.battleAbilitiesUnlocked))
     {
         kills.total +%= 1;
     }

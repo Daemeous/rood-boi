@@ -14,7 +14,7 @@ pub fn vs_actors_updateActorAnimationBlend(unit_opt: ?*v.D_800F4538_t) callconv(
     tail: {
         if (unit.blendFrame != 0) {
             if (unit.blendFrame == 1) {
-                c.vs_actors_alignPoseRotationBranches(@ptrCast(&unit.blendPose.turns), @ptrCast(&unit.pose.turns), unit.unk0.nBones);
+                c.vs_actors_alignPoseRotationBranches(@ptrCast(&unit.blendPose.turns), @ptrCast(&unit.pose.turns), unit.instance.nBones);
             }
 
             const v5b2: c_int = unit.framesPerStep;
@@ -33,7 +33,7 @@ pub fn vs_actors_updateActorAnimationBlend(unit_opt: ?*v.D_800F4538_t) callconv(
             c.vs_actors_blendActorPose(
                 @ptrCast(&unit.blendPose),
                 @ptrCast(&unit.pose),
-                unit.unk0.nBones,
+                unit.instance.nBones,
                 unit.blendFrame,
                 unit.blendFrames,
             );

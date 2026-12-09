@@ -179,6 +179,7 @@ enum {
 #define RENDER_BLEND(mode) (1 + ((mode) & 3))
 typedef struct {
     render_mesh mesh;
+    render_mesh previous_mesh; /* same model and topology before a SEQ vertex edit */
     float rotation[3][3], translation[3]; /* model -> world (no palette) */
     int bias; /* ordering-table bias (buckets) */
     int subdivision_level; /* 0-3 */
@@ -276,6 +277,14 @@ typedef struct {
     uint16_t size[2], period[2];
 } render_uv_effect;
 void render_list_uv_effects(uint32_t list, const render_uv_effect* effects, int count);
+/* An animated texture copy. X and widths count packed VRAM words. */
+#define RENDER_ACTOR_TEXTURE_PARTS 4
+typedef struct {
+    int16_t destination[4]; /* x, y, width, height */
+    int16_t source[4]; /* previous x, y and current x, y; circular: origin x, y and old/new row */
+    int16_t period_y; /* circular strips wrap at this height; 0 for a moving window */
+} render_texture_motion;
+void render_list_texture_motion(uint32_t list, const render_texture_motion* parts, int count);
 /* Animated materials under frame interpolation: 0 the UV offsets step with
  * the game's frames; 1 (default) drawn partway between game frames, every
  * game frame exact; 2 smooth: a constant speed through the frames an

@@ -78,7 +78,7 @@ void pc_fast_travel_reset(void) { room_live = 0, trip.pending = 0; } /* (a trip 
 
 static vs_battle_actor2* ashley(void)
 {
-    if (!room_live || vs_battle_roomData.unk0 != 1 || vs_battle_roomData.collisionMapSection == NULL
+    if (!room_live || vs_battle_roomData.isLoaded != 1 || vs_battle_roomData.collisionMapSection == NULL
         || vs_battle_characterState == NULL || vs_battle_actors[0] == NULL)
         return NULL;
     return vs_battle_actorStats(vs_battle_characterState);
@@ -225,7 +225,7 @@ int pc_fast_travel_poll(void)
     /* as an L2 shortcut opens a school's list (vs_battle_validateShortcutSelection,
      * then vs_field_beginBattleActionMenu): MENU0 straight into _teleportMenu (15AC.c handleShortcut) */
     vs_battle_shortcutInvoked = PC_SHORTCUT_TRAVEL;
-    D_800F4FDB = 1;
+    vs_menu_frameworkStateOpened_without_main_menu = 1;
     vs_field_beginBattleActionMenu(0, 0);
     vs_main_buttonsPressed.all &= ~pc_window_travel_shared(); /* Select's zoom does not toggle too */
     ++opened;

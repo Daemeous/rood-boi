@@ -11,6 +11,6 @@ pub fn vs_actors_resetActorRunMomentum(arg0: c_int) callconv(.c) void {
     if (temp_a0) |a| {
         a.momentumDistance = 0;
         a.runFrames = 0;
-        psx.setBits(a, "unk5AC_15", 0);
+        psx.setBits(a, "isRunning", 0);
     }
 }

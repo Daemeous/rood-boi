@@ -22,7 +22,7 @@ pub fn vs_field_drawRoomBackground(arg0: ?*v.VECTOR) callconv(.c) void {
     } else if (v.g.vs_field_isSolidBackground().* != 0) {
         // The full-screen flash: one texel of the page, stretched over the view and tinted by the flash colour (the renderer makes the quad).
         var rgb: c_int = undefined;
-        const b = v.g.D_800F1BB0();
+        const b = v.g.vs_field_roomTintState();
         if (b.isActive != 0) {
             var red: c_int = 128 +% (@as(c_int, b.red) *% 4);
             var green: c_int = 128 +% (@as(c_int, b.green) *% 4);

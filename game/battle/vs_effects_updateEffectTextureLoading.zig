@@ -27,12 +27,12 @@ fn loadFile(asset: c_int, size: c_int, buf: ?*anyopaque) c_int {
 /// orig: vs_effects_updateEffectTextureLoading (pc/src/game/BATTLE/BATTLE.PRG/6F014.c)
 /// Advances the battle file loader one step: loads the next queued file into its VRAM slot, and frees the load buffer when the queue is finished.
 pub fn vs_effects_updateEffectTextureLoading() callconv(.c) c_int {
-    if (v.g.D_800F5680().* == 0 and v.g.vs_effects_textureLoads().assetCount != 0) {
+    if (v.g.vs_effects_textureLoadState().* == 0 and v.g.vs_effects_textureLoads().assetCount != 0) {
         v.g.vs_effects_textureLoadIndex().* = 0;
         c.vs_effects_setEffectTextureLoadState(1);
     }
 
-    const temp_s1: c_uint = v.g.D_800F5680().*;
+    const temp_s1: c_uint = v.g.vs_effects_textureLoadState().*;
     // Uninitialised in the original for values other than 0..2; 0 is returned here.
     var var_s0: c_int = 0;
 
@@ -60,7 +60,7 @@ pub fn vs_effects_updateEffectTextureLoading() callconv(.c) c_int {
                     _ = c.vs_render_reserveTexturePages(psx.conv(c_uint, slot), 1, 2);
                     // x86 shifts count by the low 5 bits.
                     const sh: u5 = @truncate(psx.conv(c_uint, slot));
-                    v.g.D_800F5874().* |= @bitCast(@as(c_uint, temp_s1) << sh);
+                    v.g.vs_effects_loadedTextureSlots().* |= @bitCast(@as(c_uint, temp_s1) << sh);
                     region.x = psx.conv(i16, (slot -% @divTrunc(slot, 16) *% 16) << 6);
                     region.y = psx.conv(i16, @divTrunc(slot, 16) << 8);
                     region.w = 64;

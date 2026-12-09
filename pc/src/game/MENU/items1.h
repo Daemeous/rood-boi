@@ -1,3 +1,4 @@
+#include "pc/src/item_catalog.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/C48.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/2D10.h"
@@ -1144,10 +1145,8 @@ static int _sortItems(int initItemCategory)
             u_char* categoryStats = sortStats[itemCategory];
 
             for (i = 0; i < sortStatSizes[itemCategory]; ++i) {
-                menuText[i * 2] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
-                        [categoryStats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRange - 4]];
-                menuText[i * 2 + 1] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
-                        [categoryStats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRangeDesc - 4]];
+                menuText[i * 2] = pc_item_help_text(categoryStats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRange - 4);
+                menuText[i * 2 + 1] = pc_item_help_text(categoryStats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRangeDesc - 4);
                 rowTypes[i] = 0;
 #ifdef ROOD_PC
                 pc_sort_stat_text(categoryStats[i], &menuText[i * 2]);
@@ -1282,8 +1281,7 @@ static int _discardMenu(int params)
 
         vs_battle_initInformationTextBox(1);
         vs_mainmenu_setInformationMessage(
-            (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
-                    [discardType + VS_ITEMHELP_BIN_INDEX_discardConfirm]]);
+            pc_item_help_text(discardType + VS_ITEMHELP_BIN_INDEX_discardConfirm));
 
         state = init;
 
@@ -1302,10 +1300,8 @@ static int _discardMenu(int params)
     case discardOneInit:
         for (i = 0; i < 2; ++i) {
 
-            menuText[i * 2] = (char*)&vs_mainMenu_itemHelp
-                [vs_mainMenu_itemHelp[i + VS_ITEMHELP_BIN_INDEX_confirmYes]];
-            menuText[i * 2 + 1] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
-                    [discardType + VS_ITEMHELP_BIN_INDEX_discardConfirm]];
+            menuText[i * 2] = pc_item_help_text(i + VS_ITEMHELP_BIN_INDEX_confirmYes);
+            menuText[i * 2 + 1] = pc_item_help_text(discardType + VS_ITEMHELP_BIN_INDEX_discardConfirm);
             rowTypes[i] = 0;
         }
 
@@ -1486,10 +1482,9 @@ static int _discardMenu(int params)
             int rowTypes[2];
 
             for (i = 0; i < 2; ++i) {
-                menuText[i * 2] = (char*)&vs_mainMenu_itemHelp
-                    [vs_mainMenu_itemHelp[i + VS_ITEMHELP_BIN_INDEX_confirmYes]];
+                menuText[i * 2] = pc_item_help_text(i + VS_ITEMHELP_BIN_INDEX_confirmYes);
                 menuText[i * 2 + 1] =
-                    (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_discardConfirm];
+                    pc_item_help_text(VS_ITEMHELP_BIN_INDEX_discardConfirm);
                 rowTypes[i] = 0;
             }
 

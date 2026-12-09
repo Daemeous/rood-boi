@@ -6,7 +6,7 @@ const v = @import("views_3A1A0");
 pub fn vs_actors_clearActorMovementRequest(arg0: ?*v.D_800F4538_t) callconv(.c) void {
     const p = arg0.?;
     p.turnState.mode = 1;
-    if (p.unk0.slot == 0) {
+    if (p.instance.slot == 0) {
         p.turnState.mode = 0;
     }
     p.turnState.direction = 0;

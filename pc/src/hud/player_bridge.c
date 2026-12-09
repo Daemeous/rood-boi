@@ -14,18 +14,9 @@
  *               Equipment screen finds it (equip_bridge.c). The container's
  *               records are not here: they live in MENUD's storage, filled
  *               only while the Container screen runs.
- *   workshop    vs_battle_inWorkshop and MENUC's _workshopMaterials
- *               (pc_menuC_workshop_materials, pc/src/game/MENU/MENUC.PRG/168.c).
- *   combine     MENUC's own _combineBlades / _combineShields / _combineArmor
- *               (pc_menuC_combine, 168.c) on copies of the two records, into
- *               a buffer prepared as _setCombineBladeUi / _initCombineShields
- *               / _selectShields prepare theirs (the records copied as the
- *               menus see them), with the SYD file read from
- *               the disc into host memory (as workshop_bridge.c reads it).
- *               Those functions write only the result and the overlay's own
- *               table pointers, which pc_menuC_combine puts back. Nothing of
- *               the game changes (player_state_smoke.py: RPC snapshot hash
- *               before and after).
+ *   workshop    vs_battle_inWorkshop and the material catalog.
+ *   combine     Workshop recipes applied by MENUC on copies of the two
+ *               records. The result is returned without changing the bag.
  *
  * Read-only. vs_battle_applyWeapon / Shield / Armor / Accessory (through the
  * Items screen's description) take a scratch block from the game's heap and
@@ -47,6 +38,8 @@
 #include "../ui/ui_model.h"
 #include "game_query.h"
 #include "player_query.h"
+#include "pc/src/material_catalog.h"
+#include "pc/src/workshop_catalog.h"
 #include <stdlib.h>
 #include <string.h>
 #include "pc/src/disc_text.h"
@@ -57,10 +50,6 @@ int pc_ui_text_decode(const unsigned char* text, int max_bytes, char* out, int o
 void pc_ui_items_describe(int c, int index, pc_ui_item_details* d);                       /* items_bridge.c */
 int pc_ui_item_record_id(int category, int i);                                            /* equip_bridge.c */
 int pc_weapon_slots_get(int weapon_index);                                                /* weapon_slots.c */
-/* pc/src/game/MENU/MENUC.PRG/168.c (ROOD_PC) */
-void* pc_menuC_combine(int kind, void* first, void* second, void* result, void* sydData);
-int pc_menuC_workshop_materials(int w);
-
 extern _mpdRoomDoorSection_t vs_field_pendingDestinationDoor; /* the live room (dev_state.c) */
 extern vs_main_HeapHeader heapA;
 
@@ -85,7 +74,7 @@ static vs_battle_actor2* ashley(void)
     vs_battle_actor2* a;
     if (!vs_battle_characterState || !pc_game_pointer_ok(vs_battle_characterState, sizeof *vs_battle_characterState))
         return NULL;
-    a = vs_battle_characterState->unk3C;
+    a = vs_battle_characterState->stats;
     return a && pc_game_pointer_ok(a, sizeof *a) ? a : NULL;
 }
 
@@ -481,7 +470,7 @@ const pc_pq_bag* pc_player_bag(void)
 {
     vs_battle_actor2* a = ashley();
     unsigned key;
-    if (!a || vs_battle_roomData.unk0 != 1)
+    if (!a || vs_battle_roomData.isLoaded != 1)
         return NULL;
     key = bag_key(a);
     if (!bag_valid || bag.key != key) {
@@ -501,7 +490,7 @@ const pc_pq_bag* pc_player_bag(void)
 
 static int workshop_now(void)
 {
-    if (vs_battle_roomData.unk0 != 1 || vs_battle_roomData.sectionB == NULL)
+    if (vs_battle_roomData.isLoaded != 1 || vs_battle_roomData.sectionB == NULL)
         return 0;
     return vs_battle_inWorkshop();
 }
@@ -515,7 +504,7 @@ int pc_player_workshop(pc_pq_workshop* out)
     out->workshop = workshop_now();
     if (!out->workshop)
         return 0;
-    out->materials = (unsigned)pc_menuC_workshop_materials(out->workshop);
+    out->materials = pc_workshop_material_mask(out->workshop);
     location = vs_field_pendingDestinationDoor.zndId ? &vs_field_pendingDestinationDoor : &vs_state_savedEntryDoor;
     if (pc_game_query_room_names)
         pc_game_query_room_names(location->zndId, location->mpdId, area, sizeof area, out->name, sizeof out->name);
@@ -527,41 +516,6 @@ int pc_player_workshop(pc_pq_workshop* out)
 }
 
 /* ---- the combine ---- */
-
-static unsigned char* syd_data[3] HOST = { NULL, NULL, NULL };
-static unsigned syd_size[3] HOST = { 0, 0, 0 };
-static int syd_state[3] HOST = { 0, 0, 0 }; /* 0 not read, 1 read, -1 failed */
-
-static const unsigned char* syd(int kind)
-{
-    static const char* const paths[3] = { "MENU/BLADE.SYD", "MENU/SHIELD.SYD", "MENU/ARMOR.SYD" };
-    if (!syd_state[kind]) {
-        syd_state[kind] = pc_ui_disc_read(paths[kind], &syd_data[kind], &syd_size[kind]) && syd_size[kind] >= 12 ? 1 : -1;
-    }
-    return syd_state[kind] > 0 ? syd_data[kind] : NULL;
-}
-
-static u_int syd_word(const unsigned char* p, int i)
-{
-    p += i * 4;
-    return p[0] | p[1] << 8 | p[2] << 16 | (u_int)p[3] << 24;
-}
-
-/* The table entries the game's combine will read lie in the file, and give a
- * material its modifiers table has (the game indexes them unchecked; a
- * corrupt save must not make us read past them). Only bounds: the combine
- * itself is the game's. */
-static int syd_ok(int kind, long material_at, long combination_at, int record_size)
-{
-    const unsigned char* p = syd_data[kind];
-    u_int size = syd_size[kind], init = syd_word(p, 2);
-    int material, record;
-    if (material_at < 0 || combination_at < 0 || (u_long)material_at >= size || (u_long)combination_at >= size)
-        return 0;
-    material = (char)p[material_at];
-    record = (u_char)p[combination_at];
-    return material >= 0 && material < 8 && init <= size && (size - init) / record_size > (u_int)record;
-}
 
 static void result_words(pc_pq_part* p)
 {
@@ -647,10 +601,9 @@ static void game_line(char* out, int size, int offset)
 
 int pc_player_combine(int kind, int a, int b, pc_pq_combine* out, char* why, int why_size)
 {
-    int cap, w, k;
-    const unsigned char* data;
+    int cap, w;
     say(why, why_size, "");
-    if (!ashley() || vs_battle_roomData.unk0 != 1) {
+    if (!ashley() || vs_battle_roomData.isLoaded != 1) {
         say(why, why_size, "no player");
         return 0;
     }
@@ -665,12 +618,6 @@ int pc_player_combine(int kind, int a, int b, pc_pq_combine* out, char* why, int
     }
     if (a == b) {
         say(why, why_size, "the same record twice");
-        return 0;
-    }
-    k = kind == PC_PQ_BLADE ? 0 : kind == PC_PQ_SHIELD ? 1 : 2;
-    data = syd(k);
-    if (!data) {
-        say(why, why_size, "the combination tables cannot be read");
         return 0;
     }
     memset(out, 0, sizeof *out);
@@ -688,16 +635,12 @@ int pc_player_combine(int kind, int a, int b, pc_pq_combine* out, char* why, int
             say(why, why_size, "no such blade");
             return 0;
         }
-        if (!syd_ok(0,
-                (long)syd_word(data, 1) + ((int)first.material - 3) * 500 + (u_char)first.category * 50
-                    + ((int)second.material - 3) * 10 + (u_char)second.category,
-                (long)syd_word(data, 0) + first.id * 96 + second.id, 16)) {
+        /* _setCombineBladeUi, both set (2585) */
+        vs_battle_rMemzero(&buf, sizeof buf);
+        if (!pc_workshop_combine(PC_WORKSHOP_BLADE, &first, &second, &buf)) {
             say(why, why_size, "not in the combination tables");
             return 0;
         }
-        /* _setCombineBladeUi, both set (2585) */
-        vs_battle_rMemzero(&buf, sizeof buf);
-        pc_menuC_combine(0, &first, &second, &buf, (void*)data);
         buf.assembledWeaponIndex = 0;
         buf.index = a; /* the commit (3097): the first's record */
         blade_result(&out->result, &buf, a);
@@ -714,14 +657,12 @@ int pc_player_combine(int kind, int a, int b, pc_pq_combine* out, char* why, int
             say(why, why_size, "no such shield");
             return 0;
         }
-        if (!syd_ok(1, (long)syd_word(data, 1) + first.base.material * 8 + second.base.material,
-                (long)syd_word(data, 0) + first.base.subId * 17 + second.base.subId, 8)) {
+        /* _initCombineShields, both set (3180) */
+        vs_battle_rMemzero(&buf, sizeof buf);
+        if (!pc_workshop_combine(PC_WORKSHOP_SHIELD, &first.base, &second.base, &buf.base)) {
             say(why, why_size, "not in the combination tables");
             return 0;
         }
-        /* _initCombineShields, both set (3180) */
-        vs_battle_rMemzero(&buf, sizeof buf);
-        pc_menuC_combine(1, &first.base, &second.base, &buf.base, (void*)data);
         buf.isEquipped = 0;
         buf.index = a; /* the commit (3688) */
         armor_result(&out->result, &buf.base, PC_PQ_SHIELD, a);
@@ -742,16 +683,12 @@ int pc_player_combine(int kind, int a, int b, pc_pq_combine* out, char* why, int
             say(why, why_size, "accessories are not combined");
             return 0;
         }
-        if (!syd_ok(2,
-                (long)syd_word(data, 1) + first.material * 128 + ((int)(u_char)first.category - 2) * 32
-                    + second.material * 4 + ((int)(u_char)second.category - 2),
-                (long)syd_word(data, 0) + ((int)first.subId - 16) * 65 + ((int)second.subId - 16), 8)) {
+        /* _selectShields (the armor's), both set (3751) */
+        vs_battle_rMemzero(&buf, sizeof buf);
+        if (!pc_workshop_combine(PC_WORKSHOP_ARMOR, &first, &second, &buf)) {
             say(why, why_size, "not in the combination tables");
             return 0;
         }
-        /* _selectShields (the armor's), both set (3751) */
-        vs_battle_rMemzero(&buf, sizeof buf);
-        pc_menuC_combine(2, &first, &second, &buf, (void*)data);
         buf.limb = 0;
         buf.index = a; /* the commit (4171) */
         armor_result(&out->result, &buf, PC_PQ_ARMOR, a);
@@ -766,8 +703,11 @@ int pc_player_combine(int kind, int a, int b, pc_pq_combine* out, char* why, int
         out->allowed = 0;
         game_line(out->why, sizeof out->why, VS_MENU12_BIN_OFFSET_notInWorkshop);
     } else {
-        int works = pc_menuC_workshop_materials(w);
-        if (!((works >> material_of(kind, a - 1)) & 1) || !((works >> material_of(kind, b - 1)) & 1)) {
+        unsigned works = pc_workshop_material_mask(w);
+        unsigned first_material = material_of(kind, a - 1);
+        unsigned second_material = material_of(kind, b - 1);
+        if (first_material >= 8 || second_material >= 8 ||
+            !((works >> first_material) & 1) || !((works >> second_material) & 1)) {
             out->allowed = 0;
             game_line(out->why, sizeof out->why,
                 kind == PC_PQ_BLADE        ? VS_MENU12_BIN_OFFSET_invalidBladeMaterial

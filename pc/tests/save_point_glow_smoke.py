@@ -113,7 +113,7 @@ def main():
 
         def place(dx, dz):
             """Ashley at the axis + (dx, dz): his position (SVECTOR at 0x1C)."""
-            game.store_data("vs_actors_actorRecords[0]->unk0.position", struct.pack("<hhh", int(axis[0] + dx), 0, int(axis[1] + dz)))  # (Ashley's record)
+            game.store_data("vs_actors_actorRecords[0]->instance.position", struct.pack("<hhh", int(axis[0] + dx), 0, int(axis[1] + dz)))  # (Ashley's record)
 
         def frame_shadow(name, dx, dz, tag):
             """What the player sees: the presented frame with glow shadows on

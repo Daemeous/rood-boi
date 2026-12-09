@@ -9,35 +9,35 @@ typedef struct {
 
 typedef struct {
     u_short effectId;
-    char unk2;
-    char unk3;
-    u_short unk4;
-    short unk6;
+    char count;
+    char otherCount;
+    u_short sourceType;
+    short sourceColorPreset;
     union {
         char u8[2];
         short s16;
-    } unk8;
+    } sourceValueLow;
     union {
         char u8[2];
         short s16;
-    } unkA;
-    short unkC;
-    short unkE;
-    short unk10;
-    short unk12;
+    } sourceValueHigh;
+    short sourcePositionZ;
+    short sourcePositionPad;
+    short firstTargetType;
+    short firstTargetColorPreset;
     union {
         char u8[2];
         u_short u16;
-    } unk14;
+    } firstTargetValueLow;
     union {
         char u8[2];
         u_short u16;
-    } unk16;
-    short unk18;
-    short unk1A;
-    int unk1C[45];
-    char unkD0[16];
-    SVECTOR unkE0;
+    } firstTargetValueHigh;
+    short firstTargetPositionZ;
+    short firstTargetPositionPad;
+    int remainingTargets[45];
+    char others[16];
+    SVECTOR position;
 } func_800CF0E8_t;
 
 typedef struct func_800D4910_t func_800D4910_t;

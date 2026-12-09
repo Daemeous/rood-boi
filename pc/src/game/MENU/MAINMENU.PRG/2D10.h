@@ -161,7 +161,7 @@ void vs_mainMenu_unequipShield(void);
 void vs_mainMenu_initItem(int itemCategory, int index);
 
 /**
- * Loads ITEMNAME.BIN, ITEMHELP.BIN, and MENU12.BIN from disk.
+ * Loads the workshop menu text (MENU12.BIN) from disk.
  *
  * @param load True to dispatch a CD load request.
  * @return True if loading complete.
@@ -228,12 +228,6 @@ extern int vs_mainMenu_statusViewCursorPositions[];
  * Maps useable items to actions.
  */
 extern u_char vs_mainMenu_miscItemToActionMap[];
-
-/**
- * A flat list of every item name. Cannot be used before invoking
- * `vs_mainMenu_loadItemText`.
- */
-extern char (*vs_mainMenu_itemNames)[24];
 
 /**
  * The item limit for each category.

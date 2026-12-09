@@ -22,44 +22,44 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
     if (psx.bitsAt(c_int, &actor._bits_routePhase, 0).* & 0x800000 != 0) {
         c.vs_actors_restartActorAnimationEvents(@ptrCast(actor));
     }
-    psx.setBits(actor, "unk5AC_23", 0);
+    psx.setBits(actor, "verticesDisplaced", 0);
     var keepFlag15: c_int = 0;
     if (animation == 25 or animation == 26) {
         keepFlag15 = 1;
     }
     if (keepFlag15 == 0) {
-        psx.setBits(actor, "unk5AC_15", 0);
+        psx.setBits(actor, "isRunning", 0);
     }
-    actor.unk1802[2] = 0;
-    actor.unk1802[6] = 0;
+    actor.textureAnimationFrames[2] = 0;
+    actor.textureAnimationFrames[6] = 0;
     _ = c.vs_actors_setTextureAnimation(actorId, 1, 1, 1);
     c.vs_actors_clearActorBonePoseLocks(@ptrCast(actor));
     if (psx.bitsAt(c_int, &actor._bits_routePhase, 0).* & 0x8000 != 0 and keepFlag15 == 0) {
-        psx.setBits(actor, "unk5AC_15", 0);
+        psx.setBits(actor, "isRunning", 0);
     }
     var anim = animation;
     psx.setBits(actor, "fastAnimation", 0);
 
     if (anim < 100) {
-        if (psx.getBits(&actor.unk0, "unkA_5") != 0) {
+        if (psx.getBits(&actor.instance, "motionLocked") != 0) {
             if (anim == 1 or anim == 6) {
                 anim = 8;
             }
-        } else if (psx.getBits(&actor.unk0, "unkA_0") == 3) {
+        } else if (psx.getBits(&actor.instance, "movementMode") == 3) {
             if (anim == 1) {
                 anim = 48;
-                if (psx.getBits(&actor.unk0, "unkA_6") != 0) {
+                if (psx.getBits(&actor.instance, "isJumping") != 0) {
                     anim = 35;
                 }
             }
-        } else if (psx.getBits(&actor.unk0, "unkA_6") != 0) {
+        } else if (psx.getBits(&actor.instance, "isJumping") != 0) {
             if (anim == 1) {
                 anim = 31;
             } else if (anim == 13) {
                 anim = 32;
             }
         }
-        if (psx.getBits(&actor.unk0, "weaponDrawn") != 0) {
+        if (psx.getBits(&actor.instance, "weaponDrawn") != 0) {
             anim +%= 100;
         } else if (psx.getBits(actor, "isCarrying") != 0) {
             if (anim == 1) {
@@ -77,27 +77,27 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
         }
     }
 
-    psx.setBits(actor, "unk5AC_20", 0);
+    psx.setBits(actor, "actionLocked", 0);
     setHeading: {
-        if (psx.getBits(&actor.unk0, "weaponDrawn") == 0 and (anim == 36 or anim == 39)) {
-            psx.setBits(&actor.unk0, "unkA_3", 1);
-        } else if (psx.getBits(&actor.unk0, "weaponDrawn") == 0 and (anim == 41 or anim == 59)) {
-            psx.setBits(&actor.unk0, "unkA_3", 2);
+        if (psx.getBits(&actor.instance, "weaponDrawn") == 0 and (anim == 36 or anim == 39)) {
+            psx.setBits(&actor.instance, "locomotionState", 1);
+        } else if (psx.getBits(&actor.instance, "weaponDrawn") == 0 and (anim == 41 or anim == 59)) {
+            psx.setBits(&actor.instance, "locomotionState", 2);
         } else {
-            if (@as(*align(1) c_int, @ptrCast(&actor.unk0.rootMotion)).* == 0 and actor.unk0.rootMotion.vz == 0) {
-                psx.setBits(&actor.unk0, "unkA_3", 0);
-                psx.setBits(&actor.unk0, "movementPending", 0);
+            if (@as(*align(1) c_int, @ptrCast(&actor.instance.rootMotion)).* == 0 and actor.instance.rootMotion.vz == 0) {
+                psx.setBits(&actor.instance, "locomotionState", 0);
+                psx.setBits(&actor.instance, "movementPending", 0);
             }
             break :setHeading;
         }
-        actor.moveFacing = psx.conv(i16, (@as(c_int, actor.unk0.facing) +% actor.unk0.facingDelta) & 0xFFF);
+        actor.moveFacing = psx.conv(i16, (@as(c_int, actor.instance.facing) +% actor.instance.facingDelta) & 0xFFF);
     }
 
     var found: ?*anyopaque = undefined;
     retry: while (true) {
         found = c.vs_actors_findActorAnimationHeader(@ptrCast(actor), anim, &frames);
         if (found == null or frames == null) {
-            psx.setBits(actor, "unk5AC_15", 0);
+            psx.setBits(actor, "isRunning", 0);
             if (anim == 0) {
                 // `return;` in an int function: the object returns vs_actors_findActorAnimationHeader's result (%eax), 0 here.
                 return 0;
@@ -111,9 +111,9 @@ pub fn startAnimation(actorId: c_int, animation: c_int, _: c_int, blendFrames_: 
     actor.animationId = psx.conv(u8, anim);
     // The table's identity, kept in the actor as the low 32 bits of its address (only compared).
     const token: c_int = @bitCast(@as(c_uint, @truncate(@intFromPtr(found))));
-    if (c.vs_event_eventPlaybackState() == 4 or actor.unk187C != token or @as(c_int, v.g.vs_actors_lastResolvedSequenceIndex().*) != actor.animationSet) {
+    if (c.vs_event_eventPlaybackState() == 4 or actor.animationTableToken != token or @as(c_int, v.g.vs_actors_lastResolvedSequenceIndex().*) != actor.animationSet) {
         actor.animationSet = v.g.vs_actors_lastResolvedSequenceIndex().*;
-        actor.unk187C = token;
+        actor.animationTableToken = token;
         actor.animationLength = psx.conv(i16, frames[0]);
         c.vs_actors_initializeActorAnimationPose(@ptrCast(actor), &actor.pose);
         actor.queuedAnimation = 0;

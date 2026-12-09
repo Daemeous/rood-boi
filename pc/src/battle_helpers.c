@@ -16,7 +16,7 @@ void vs_battle_aiMergeActorMovementFlags(void* actor);
 
 
 extern unsigned char* vs_battle_aiActorAiStates[];
-extern unsigned char D_80069C0C[];
+extern unsigned char vs_battle_aiInitialRelationCategories[];
 /* 7E05C.s: store an actor's two stat bytes and their maximum; empty actor
  * slots are ignored. The original's return value is not meaningful. */
 void vs_battle_aiSetActorVerticalMovementSteps(int id, int first, int second);
@@ -28,7 +28,7 @@ void vs_battle_aiInitializeActorAiRelations(void* actor);
 
 
 extern void vs_battle_aiTryBeginAshleyAlliance(void*, int);
-void func_800E72D0(void);
+void vs_battle_aiApplySavedActorAiRelations(void);
 
 
 int vs_field_sampleCollisionHeightCode(unsigned x, unsigned z, unsigned layer);
@@ -618,7 +618,7 @@ extern void vs_battle_aiFindNearestActiveWaypoint(void*, void*);
 void vs_battle_aiSelectActionMovementMode(void* state);
 
 
-extern unsigned short (*D_800F58B8)[32];
+extern unsigned short (*vs_battle_aiTileFlagMap)[32];
 extern unsigned D_800F590C;
 extern int vs_battle_aiSecondPerceptionTarget;
 extern void vs_battle_aiCacheActorAiWorkingState(void); /* pc/src/actor_update.c */

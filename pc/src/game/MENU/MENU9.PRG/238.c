@@ -600,7 +600,7 @@ int _menuInput(void)
 
     case initData:
         vs_menu_frameworkLoadActorPreview(0);
-        func_801080C8();
+        vs_menu_scoreInitializeAshleyPreviewPose();
 
         _cameraDistance = 0x150;
         _cameraHeightOffset = 0x6B;

@@ -20,6 +20,8 @@
 extern void pc_hw_set_2d(int);
 extern void pc_hw_set_narrowed(void) __attribute__((weak));
 extern void pc_hw_set_precise(const float*);
+extern void pc_hw_screen_line_delta(const short*);
+extern void pc_hw_screen_effect_delta(const short*);
 extern void pc_hw_set_depth(const int*);
 extern void pc_hw_set_packet(const void*);
 extern void pc_hw_set_flipped_uv(const int*, const int*);
@@ -30,6 +32,7 @@ extern int pc_sphere_segment(int, pc_hw_sphere_seg*);
 extern void pc_hw_set_view(int);
 extern void pc_hw_set_settings(const int*);
 extern int pc_present_fades_on(void) __attribute__((weak)); /* project_settings.cpp: interp_ui_fades under the master */
+extern int pc_present_effects_on(void) __attribute__((weak));
 extern void pc_hw_set_exact(const float*, int, uint64_t);
 extern void pc_hw_clear_exact(void);
 extern void pc_hw_ui_motion(const pc_ui_motion*);
@@ -83,9 +86,9 @@ extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws 
 enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_VIEW, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
 
 enum { C_UI_MOTION = C_FRAME_UI + 1, C_DIALOGUE_END, C_PHOTO_EFFECT, C_PHOTO_EFFECT_END };
-enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END };
+enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT };
 
-struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
+struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
 int pc_hwc_pending;
 /* ROOD_HWC_INLINE=1: every record is applied at once, as the walk called the hooks before the buffer (the proof's reference:
  * the same binary, identical frames expected with and without). */
@@ -199,7 +202,7 @@ int pc_hwc_scene_camera(float rotation[3][3], float translation[3], float* h, fl
 }
 
 typedef struct {
-    int draw[6];
+    int draw[7];
     pc_native_draw_settings native;
     draw_camera_record camera;
 } draw_settings_record;
@@ -212,7 +215,8 @@ void pc_hwc_sync_settings(void)
         return;
     draw_settings_record now = {
         .draw = { pc_hw_perspective, pc_hw_texture_filter, pc_hw_subpixel, pc_hw_interpolate, pc_hw_menu_studio,
-            pc_present_fades_on ? pc_present_fades_on() : 1 },
+            pc_present_fades_on ? pc_present_fades_on() : 1,
+            pc_present_effects_on ? pc_present_effects_on() : 1 },
         .native = native_live(),
     };
     now.camera.valid = pc_scene_game_camera(now.camera.rotation, now.camera.translation,
@@ -536,11 +540,15 @@ typedef struct {
     int semi;
     unsigned tpage;
     int clip[4], mask_set, marked, area[4];
+    short delta[4];
 } line_record;
 void pc_hwc_line(int x0, int y0, int x1, int y1, unsigned ca, unsigned cb, int semi, unsigned tpage, const int* clip4,
-    int mask_set)
+    int mask_set, const short* delta)
 {
-    line_record r = { x0, y0, x1, y1, ca, cb, semi, tpage, { 0, 0, 0, 0 }, mask_set, 0, { 0, 0, 0, 0 } };
+    line_record r = { .x0 = x0, .y0 = y0, .x1 = x1, .y1 = y1, .ca = ca, .cb = cb,
+        .semi = semi, .tpage = tpage, .mask_set = mask_set };
+    if (delta)
+        memcpy(r.delta, delta, sizeof r.delta);
     if (pc_hw_active && !pc_hw_suppress) { /* (pc_hw_line draws it: its bounds are the target's alone) */
         const int bounds[4] = { x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, (x0 > x1 ? x0 : x1) + 1, (y0 > y1 ? y0 : y1) + 1 };
         pc_hw_drawn_area(clip4, bounds, r.area);
@@ -560,6 +568,11 @@ typedef struct {
 } triangle_record;
 void pc_hwc_triangle(const int* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window,
     const int* clip, int mask_set, int mask_check)
+{
+    pc_hwc_triangle_effect(xy, uv, rgb, code, tpage, clut, window, clip, mask_set, mask_check, NULL);
+}
+void pc_hwc_triangle_effect(const int* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window,
+    const int* clip, int mask_set, int mask_check, const short delta[6])
 {
     triangle_record t;
     if (code & 4 && &pc_vram_census_sample) {
@@ -582,6 +595,8 @@ void pc_hwc_triangle(const int* xy, const int* uv, const int* rgb, unsigned code
         t.code = code, t.tpage = tpage, t.clut = clut, t.window = window;
         memcpy(t.clip, clip, sizeof t.clip);
         t.mask_set = mask_set, t.mask_check = mask_check;
+        if (delta && (delta[0] || delta[1] || delta[2] || delta[3] || delta[4] || delta[5]))
+            memcpy(record(C_SCREEN_EFFECT, 6 * sizeof(short)), delta, 6 * sizeof(short));
         memcpy(record(C_TRIANGLE, sizeof t), &t, sizeof t);
         if (inline_now())
             pc_hwc_flush();
@@ -944,6 +959,13 @@ static void apply_batch(batch* b)
                 pc_hw_set_narrowed();
             at += 1;
             break;
+        case C_SCREEN_EFFECT: {
+            short delta[6];
+            memcpy(delta, r, sizeof delta);
+            pc_hw_screen_effect_delta(delta);
+            at += 1 + (int)sizeof delta;
+            break;
+        }
         case C_SET_PRECISE: {
             float v[6];
             memcpy(v, r, sizeof v);
@@ -1169,6 +1191,7 @@ static void apply_batch(batch* b)
             memcpy(&q, r, sizeof q);
             if (q.marked)
                 pc_hw_mark_drawn(q.area);
+            pc_hw_screen_line_delta(q.delta);
             pc_hw_line(q.x0, q.y0, q.x1, q.y1, q.ca, q.cb, q.semi, q.tpage, q.clip, q.mask_set);
             at += 1 + (int)sizeof q;
             break;

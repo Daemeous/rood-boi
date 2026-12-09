@@ -38,7 +38,7 @@ pub fn validateShortcutSelection(shortcut: c_int) callconv(.c) c_int {
     } else {
         menuState = c.vs_menu_frameworkOpenGameMenu(menuState, 0);
         v.g.vs_battle_shortcutInvoked().* = psx.conv(u8, shortcut);
-        v.g.D_800F4FDB().* = 1;
+        v.g.vs_menu_frameworkStateOpened_without_main_menu().* = 1;
     }
 
     return menuState;

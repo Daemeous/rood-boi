@@ -2,8 +2,9 @@
 
 Continued by [2026-12-06-t2-native-ui.md](2026-12-06-t2-native-ui.md): published state per tick, evaluated per image by the renderer, in place of per-element fixes and bridges. Its slice 1 (the screen fade layer) is built.
 
-Status: slice 0 (the harness) is done; slice 1 (the battle HUD) has its seam (phase lists) and its first elements (the gauges, the numbers over the actors and MISS, see "Slice 1: the seam" below); slice 2 (the classic menus) is built (hand, rows, scroll); slice 3 has the talk bubbles' zoom and the windows' growth (`interp_ui_text`), the targeting sphere (`native_sphere`) and the map's rooms (`interp_ui_map`: see "Slice 3: as built") and one open piece (the title's cursor) with its finding; slice 4 (fades, `interp_ui_fades`) is built (see "Slice 4: as built"), slice 5 is the work. The measurements came from `pc/tools/present_steps.py`, and
-`pc/tests/display_rate_smoke.py` now records them as the baseline. Ties: `pc/docs/PS1_Ties.md` T2; the earlier line of this plan is
+Status (2026-12-08). The harness, first HUD and menu presenters, bubble and map presenters, native targeting sphere, and
+screen fades are in use. Slice 5 now includes particles, vertex morphs, texture motion and projected lines. The table
+below records the new 144 Hz inventory. Classic and modern UI work continues in the UI pass. Ties: `pc/docs/PS1_Ties.md` T2; the earlier line of this plan is
 `pc/docs/plans/2026-11-29-de-ps1-velocity.md` ("T2: logic at its fixed rate, everything else presented at the display's rate";
 "Feel: highest: menus, HUD and effects at the display's rate") and `pc/docs/plans/2026-11-12-t1-renderer-thread.md` (R5).
 
@@ -24,16 +25,18 @@ page timers are game logic). 20-a-second scenes (a game frame of 3 or 4 fields) 
 
 ## Where things stand (measured at 144 Hz, section 1)
 
-The 3D picture is smooth (R5). Everything the classic look draws as packets steps at the game's frame (27 to 34 a second): the battle HUD,
-the menus, the pop-up digits, the sphere, the talk bubbles, the title; fades step at 60 then 30. Hit effects: the digit and badge step at
-30, the picture is smooth, the sparks are mostly smooth (native particles) with some stepped layers.
+Measured on 2026-12-08 on main `df770f07d` with the three T2 effects runs applied. The native 3D, classic
+damage and heal digits, bubble outline, hit sparks, and the isolated effects tracks move between ticks. The projected
+spline lines rebuild coverage at image time, and the room palettes ramp when the field command menu closes. The modern
+look still follows the field or game tick in the measured menus and labels. The classic menu, HUD, map, title and story
+artwork have the mixed rates listed below. Text reveal and flipbook frame selection follow game time.
 
 ## 1. Inventory, measured
 
 ### Method
 
 `pc/tools/present_steps.py` (ROOD_ARCH=64, Vulkan, headless EGL on this machine's NVIDIA GPU, the pinned test card
-`pc/build/test-card1.mcd`, build of main at 7fb2302dd): the game runs on a simulated 144 Hz display
+`pc/build/test-card1.mcd`, main at df770f07d with the T2 effects changes): the game runs on a simulated 144 Hz display
 (`ROOD_PRESENT_SIM_HZ=144`, no waiting), display pacing, `interpolate 1`, `present_rate 0`, `render_thread 2`, AA off, GI off, 4:3
 960x720. An RPC `present_dump {count}` burst records the window's images (2.4 per game field, so 4.8 per game frame at 30 a
 second), and the tool compares each image with the one before.
@@ -55,33 +58,35 @@ to its position) so the attack lands (HP 133 -> 97), and measured the hit below.
 
 ### Results
 
-| Category | Route (suite scene) | Measured at 144 Hz | Verdict |
+| Category | Route (suite scene) | Changes per second at 144 Hz | Verdict |
 |---|---|---|---|
-| Characters, props, weapons, the room, the camera | save room: idle, walk, turn (`field_walk`); battle idle (`battle_mode`) | every image differs (144 a second; the same route with interpolation off: 29 to 40) | smooth (R5) |
-| Ashley's 3D model in the modern menu | `menu_modern`, Equipment/Ashley screen | model region duty 1.00 | smooth |
-| Classic menu: open, close, cursor, submenu, back out | `menu_classic`, ui_menus 0 | whole picture 29.5 distinct a second in every step (3D behind frozen); map screen (classic) duty 0.22, 31 a second for open, scroll and zoom (`map_screen`) | **30** |
-| Modern menu glides (focus bar, list scroll) | `menu_modern`, ui_menus 1 | list region: held cursor duty 0.42 (60.6 a second); one step 0.30 (43.8, a short glide); submenu cursor 0.38 (54) | **field rate (60)** |
-| Modern menu open slide, info box, footer | `menu_modern` | 29.8, 32.0, 28.8 a second | **30** (driven by game ticks) |
-| HP / MP gauges (classic look, a fight) | `fight`, `battle_mode` | duty 0.21 to 0.22: 30.4 a second | **30** |
-| BATTLE MODE badge | same | 26.7 to 28.5 a second | **30** |
-| Limb figure (bottom left) | same | 32.9 to 34.6 a second | **30** |
-| Lower-right panel | same | 32 to 47 a second | **30** |
-| Targeting sphere (wire, rim region) | `fight`, `battle_mode` (Circle into the sphere) | duty 0.21: 29.8 to 30.4 a second | **30** |
-| Damage and heal digit bouncing over Ashley | `popups` (poison and regen status ticks), classic and modern look | the digit's place changes on 11 to 12 of 55 to 60 images: 28.8 a second, each place held 5 images, in both looks | **30**, even for the modern claim (it draws the game's `bounce`, which moves once per game frame) |
-| MISS pop-up | same label path (style 2, `miss_stroke_smoke.py`), not measured separately | by code, and the digit above (a landed hit's number is the same label path) | 30 |
-| Talk bubble zoom and text (first bubble of the opening) | `dialogue`, `first_bubble` checkpoint, no card | the bubble's outline (its paper's top-left corner) changes 32.4 a second while it zooms (the 3D behind it is smooth, so the whole picture is not the number: slice 3 measures the outline and the typed ink). The first measurement here ran with the test card, which put the checkpoint on the title's LOAD menu, not the bubble: 26 to 28 | **30** |
-| Title menu cursor | `title` | every moving pixel of the burst is in the 30 class (heat map); the cursor moves once, so no duty to read | 30 (indirect) |
-| Title to New Game fade | `title` (mean luminance per image) | going out, steps every 2 to 3 images (60 a second); after black, every 5 images (30 a second) | **60 then 30** |
-| Risk gauge | `fight`, `battle_mode`: "RISK ZERO" static | not measured moving (no hit) | by code: 30 |
-| **A landed hit: damage number** | `hit` (zone 9 room 18, Zombie in front of Ashley; the burst starts when the label appears) | the number's place changes 27.0 a second (15 of 80 images), 23.1 with interpolation off (control, 45 images at 59.94) | **30**, as the status-tick digits |
-| **A landed hit: BATTLE MODE badge, gauges, figure** | same, sphere phase before the strike | badge 27.8 a second in the strike, gauges 32.3, figure 33.2 | **30** |
-| **A landed hit: the picture** (strike camera, bodies, the weapon) | same | whole picture and the centre 144.0 a second (control: 30.7) | smooth (R5) |
-| **A landed hit: red sparks** | same, red pixels in the strike's lower right (`track_mask`) | the red pixels differ from the image before on 19 of 28 image pairs where both show them: 97.7 a second (control: 4 of 9, 26.6) | **mostly the display's** (native particles) with some steps; only 28 pairs, so a rough number: slice 5 isolates them |
-| Status effects, screen-space effect plugins, vertex morphs, texture animation | not measured separately | by code and `Native_Rendering.md`: native particles smooth; particles on fixed layers (depth modes 5-8), vertex morphs (SEQ 36 to 39), texture animation other than `interp_uv`'s room scrolls and the `src/EFFECT` screen-space plugins step | unmeasured (the `hit` route reaches them: slice 5) |
+| Characters, props, weapons, room, and camera | `field_walk` idle, walk and turn, `battle_mode` idle | 144.0 in all four bursts. The walk route's field-rate control was 30.5 in all three bursts. | Display rate |
+| Ashley's 3D model in the modern menu | `menu_modern`, Equipment/Ashley | Model crop 144.0 at rest and during cursor movement, 128.0 during opening. | Display-rate animation |
+| Classic menu, cursor, submenu, and map | `menu_classic`, `map_screen` classic | Whole frame 103.9 opening, 36.0 one cursor step, 116.9 submenu entry, 36.3 submenu cursor, 127.4 back out, and 114.7 closing. Held hand 50.9. Map 131.0 opening, 115.7 scrolling, 119.2 turning, 67.9 zooming, and 69.8 centring the next room. | Mixed cadence. Menu and map UI. |
+| Modern menu glides | `menu_modern` list crop | 55.5 held cursor, 50.6 single step, 62.3 submenu cursor. | About field rate |
+| Modern open slide, info box, and footer | `menu_modern` opening crops | 32.0 list, 31.3 info, 10.7 footer. | Stepped UI and short transitions |
+| HP and MP gauge region | `battle_mode` attack with `native_sphere 0` | 30.6 in the attack and 28.8 on the second press. The combined crop at battle idle changed at 144.0 and includes the 3D behind the gauges. | Stepped attack region |
+| BATTLE MODE badge | `battle_mode` with `native_sphere 0` | 28.3 at idle, 28.1 in the attack, 26.8 on the second press. | About 30 |
+| Limb figure | `battle_mode` attack with `native_sphere 0` | 144.0 for the lower-left crop, which also contains a text presenter. The figure stays static at idle. | Mixed HUD and text; crop alone cannot isolate the figure |
+| Lower-right panel | `battle_mode` with `native_sphere 0` | 25.7 at idle, 42.8 in the attack, and 37.8 on the second press. | Stepped UI region |
+| Targeting sphere | `battle_mode`, left wire rim while aiming | 103.8 with the native sphere, 30.4 with the tick lines. | Above tick rate |
+| Damage and heal digit over Ashley | `popups`, poison and regen | Classic 126.0 damage and 123.1 heal. Modern 28.8 for both. | Classic smooth, modern stepped |
+| MISS popup | Same poison route with the label changed to style 2 at age 0 | Classic squash-in moves on 13 of 15 active pairs (124.8), squash-out 11 of 12 (132.0). Modern steps on three pairs in both stretches, roughly 30. The plateau is held in both looks. | Classic smooth, modern stepped |
+| Talk bubble zoom and text | `dialogue`, `first_bubble` with no card | Outline 144.0 during zoom, typed ink 36.0 in the settled bubble. | Classic text reveal follows the game tick |
+| Title menu cursor | `title` | 31.6 whole-frame during the cursor move. | About 30 |
+| Title to New Game fade | `title`, mean luminance | Fade-out 144.0. The later opening card changes about 15 times per second above the luminance threshold. | Title fade smooth, opening image UI stepped |
+| Risk gauge | `battle_mode`, classic, recovery after setting risk to 80 | The risk value dropped once (80 to 79). The bar crop changed on five consecutive image pairs during that one transition (144.0). | Smooth in the observed fill movement, rate based on one value change |
+| **Landed hit: damage number** | `hit`, zone 9 room 18, Zombie in range | 122.7. Field-rate control 23.1. The strike took the Zombie from 134 to 102 HP. | Classic label presenter |
+| **Landed hit: badge, gauges and figure** | `hit`, strike and the sphere before it | Badge 28.1 in the strike and 26.7 while the sphere opens. Gauges 32.3 and lower-left region 144.0 while aiming. | Mixed UI and the sphere behind it |
+| **Landed hit: strike picture** | Same, centre crop | 144.0. Field-rate control 30.7. | Display rate |
+| **Landed hit: red sparks** | Same, mask in the lower-right crop | 130.5 across the 32 adjacent pairs with sparks. Field-rate control 27.2. | Display-rate particle motion |
+| Fixed-layer particles, SEQ vertex morph, animated textures, projected ribbons | `fixed_particles`, `vertex_morph`, `actor_texture`, `room_texture`, `projected_ribbons` | Fixed ring 133.7 on / 25.7 off, morph 144.0 / 36.0, actor atlas orb 144.0, room water 144.0 / 30.0, Thunderburst ribbons 144.0. | Display-rate presenters. Tick-selected flipbook images still change with the game. |
+| Field lighting after Items closes | `items_out`, central room crop after the closing fade | 135.7, compared with 27.2 at field rate. The command menu was still open and the room palette transforms were idle. | Smooth on this tree |
+| Room palette restore after closing the field command menu | `field_palette_restore`, wall crop | 26.5 before, 117.5 with interpolation in Vulkan and 113.7 in OpenGL. | Above tick rate |
+| Projected spline line fallback | Gaea Strike Lv.1 with the existing projected fallback selected in a debugger | Visible line mask against a hidden-line control changed at 114.2 before and 138.9 after. The matched segments changed on all 130 adjacent pairs where the presenter altered coverage. | Display-rate coverage between matched ticks |
 
-Everything the classic look draws as packets is at the game rate, including the part drawn by `rood.classic` claims (the
-claim's commands become packets in the game's frame: `pc_hud_classic_draw`). The modern look's claims
-(`rood.hud`) are drawn by the host, but from element records whose values (age, bounce) come from the game once per game frame.
+The HUD crop rates include any other drawing behind or through the measured rectangle. The sphere-off control isolates the attack more clearly. Measurements use the 144 Hz Vulkan display simulation unless a row names another backend or the field-rate control. The popup and palette controls include a source-specific crop or mask so the 3D behind them cannot determine the rate.
+
 
 ### Why the modern UI is at 60, not 144 (found while measuring; out of scope for T2, kept for the contributor issues)
 
@@ -344,16 +349,21 @@ and last pictures equal; the title only falls; on a 60 Hz display every image is
 
 **Stays stepped, and why:** (a) the first image of a fade that starts from nothing (the frame before has no fade: a lerp from 0 would show the next picture unfaded) and the step at which the
 menu background's element is gone (fade step 0: nothing is drawn, so no record to evaluate); (b) fades that are not polygons the renderer recognises (`record_fade` takes a flat full-screen
-subtract or add quad): the field command menu's dimming of the field (measured 31.8 a second: no fade quad is recorded (`fade` 0) and the room's own tint changes the picture by under a level. **Found since:** the game scales the room's texture palettes (CLUT rows 224 to 237 from x 768, a 256 x 14 upload a game frame), so the dim is a scale of those: each recording keeps the sum of each channel of them (`palette_sum`) and a replay between two frames scales the native lists' vertex colours by what lies between (`render_gain`, the native shader's `gain`), when the step is under 10 percent: `fade_present_smoke` `menu_dim` measures 0.912 of the image pairs change over the dim, 0.233 with the fades off), the field's own lighting settling for about a second after the Items screen closes (the luminance climbs from about 20 to 25 in game-frame steps with no recorded fade, tint or op change: not a fade, a second look at what accumulates over game frames is open), flashes drawn as shaded or textured polygons, the in-battle `fade` of status labels and rows (their own `at`s: slice 1 and 2); (c) a fade over
+subtract or add quad): the field command menu's dimming of the field (measured 31.8 a second: no fade quad is recorded (`fade` 0) and the room's own tint changes the picture by under a level. **Found since:** the game scales the room's texture palettes (CLUT rows 224 to 237 from x 768, a 256 x 14 upload a game frame), so the dim is a scale of those: each recording keeps the sum of each channel of them (`palette_sum`) and a replay between two frames scales the native lists' vertex colours by what lies between (`render_gain`, the native shader's `gain`), when the step is under 10 percent: `fade_present_smoke` `menu_dim` measures 0.912 of the image pairs change over the dim, 0.233 with the fades off), flashes drawn as shaded or textured polygons, the in-battle `fade` of status labels and rows (their own `at`s: slice 1 and 2); (c) a fade over
 two frames the picture is replayed between but whose amount is the same in both (nothing to lerp) is a constant by definition. **Found by looking, and since fixed:** the Items screen's closing fade: the claim was refused on the field command list's screen (currentMenu 0, where the screen is left) so the last fade steps (6, 4, 2) were the game's own draw; `menu_background` is now claimed there too, and `fade_present_smoke` `items_out` measures it (0.969 of the image pairs change with the fades on, 0.333 off). `menu_present_smoke.py`'s
 `rows_items_in` check "without it only at the game's frames" (menus 0) counts the Items screen's background fade, which now ramps by default: 40 image pairs change against 19 with
 `interp_ui_fades 0` (it passes with the fades off; the existing check was not changed: pinned off in both of its runs now, with a comment: pinned in the menus-0 run alone the two runs would differ over the whole screen).
 
+On 2026-12-08 the actual room lighting after Items closed measured 135.7 changes a second in a central crop while the
+command menu stayed open and the room palette transitions were idle. Closing the command menu starts a separate
+palette restore. Its native presenter uses the existing palette gain in both Vulkan and OpenGL (section 1).
+
 ## 5. Measuring again
 
 ```
-ROOD_ARCH=64 taskset -c 10-13 nice -n 19 python3 pc/tools/present_steps.py menu_classic battle_mode fight popups hit \
-    --out DIR --card pc/build/test-card1.mcd [--hz 144] [--control]
+ROOD_ARCH=64 nice -n 19 taskset -c 5-19 python3 pc/tools/present_steps.py field_walk menu_classic menu_modern battle_mode \
+    popups map_screen title fades dialogue hit fixed_particles vertex_morph actor_texture room_texture projected_ribbons \
+    field_palette_restore --out DIR --card pc/build/test-card1.mcd --hz 144
 python3 pc/tests/display_rate_smoke.py [--table]      # the baseline and its table
 ```
 

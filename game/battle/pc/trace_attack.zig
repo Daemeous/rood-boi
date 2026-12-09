@@ -64,7 +64,7 @@ pub fn traceAttack(from: [*]const c_uint, to: [*]const c_uint, out: [*]c_uint, s
             } else {
                 const object = v.g.vs_actors_actorRecords()[index] orelse continue;
                 body = words.body(object);
-                const pose = psx.bitsAt(u8, &object.unk0._bits_skip, 3).* & 0xf;
+                const pose = psx.bitsAt(u8, &object.instance._bits_skip, 3).* & 0xf;
                 reach = object.collisionRadius;
                 if (pose == 1 or pose == 2 or (psx.bitsAt(u8, &object._bits_routePhase, 3).* & 1) == 1) continue;
                 height = object.menuCameraHeightOffset;

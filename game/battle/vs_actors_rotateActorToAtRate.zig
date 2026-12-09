@@ -11,7 +11,7 @@ pub fn vs_actors_rotateActorToAtRate(index: c_int, pos: ?*v.SVECTOR, mode: c_int
 
     var sp10: v.SVECTOR = undefined;
 
-    sp10.vx = psx.conv(i16, @as(c_int, point.vx) -% @as(c_int, temp.unk0.pitch));
+    sp10.vx = psx.conv(i16, @as(c_int, point.vx) -% @as(c_int, temp.instance.pitch));
     if (@as(c_int, sp10.vx) > 2048) {
         sp10.vx = psx.conv(i16, @as(c_int, sp10.vx) -% 4096);
     }
@@ -19,7 +19,7 @@ pub fn vs_actors_rotateActorToAtRate(index: c_int, pos: ?*v.SVECTOR, mode: c_int
         sp10.vx = psx.conv(i16, @as(c_int, sp10.vx) +% 4096);
     }
 
-    sp10.vy = psx.conv(i16, @as(c_int, point.vy) -% @as(c_int, temp.unk0.facing));
+    sp10.vy = psx.conv(i16, @as(c_int, point.vy) -% @as(c_int, temp.instance.facing));
     if (@as(c_int, sp10.vy) > 2048) {
         sp10.vy = psx.conv(i16, @as(c_int, sp10.vy) -% 4096);
     }
@@ -27,7 +27,7 @@ pub fn vs_actors_rotateActorToAtRate(index: c_int, pos: ?*v.SVECTOR, mode: c_int
         sp10.vy = psx.conv(i16, @as(c_int, sp10.vy) +% 4096);
     }
 
-    sp10.vz = psx.conv(i16, @as(c_int, point.vz) -% @as(c_int, temp.unk0.roll));
+    sp10.vz = psx.conv(i16, @as(c_int, point.vz) -% @as(c_int, temp.instance.roll));
     if (@as(c_int, sp10.vz) > 2048) {
         sp10.vz = psx.conv(i16, @as(c_int, sp10.vz) -% 4096);
     }

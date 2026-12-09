@@ -59,8 +59,8 @@ fn mapSpanShapes() void {
 /// 0x8000 / n, read past the table's end as the original does.
 fn mapRecip(dy: c_int) c_int {
     // 130 reciprocals, then the sphere's tables as words (the original read on through them): inside the 632-word block, else refused (0).
-    if (c.pc_table_index_ok("D_800EA130", dy, 632, "area map scanline count", 0, 0) == 0) return 0;
-    return @as(*const [632]u16, v.g.D_800EA130())[@intCast(dy)];
+    if (c.pc_table_index_ok("vs_battle_areaMapAndTargetSphereTables", dy, 632, "area map scanline count", 0, 0) == 0) return 0;
+    return @as(*const [632]u16, v.g.vs_battle_areaMapAndTargetSphereTables())[@intCast(dy)];
 }
 
 /// orig: pc_map_step (pc/src/map_view.c)
@@ -366,7 +366,7 @@ pub fn drawAreaMapScreen(origin: *c.SVECTOR, m: *c.MATRIX, scale: c_int) callcon
         const e = psx.at(edges, i);
         const a2: c_int = e.*;
         if (a2 == 0) continue;
-        const pair: c_uint = v.g.D_800EA6B0()[@intCast(i)];
+        const pair: c_uint = v.g.vs_battle_areaMapEdgeCellPairs()[@intCast(i)];
         var t9: c_int = @as(c_int, psx.at(grid, pair & 0xff).*) +% @as(c_int, psx.at(grid, pair >> 8).*);
         if (t9 < 2) continue;
         var t0: c_uint = outline[@intCast(i)];
@@ -493,8 +493,8 @@ pub fn drawAreaMapScreen(origin: *c.SVECTOR, m: *c.MATRIX, scale: c_int) callcon
         top_index = 9; // stale $s2 from the triangle loop when nothing is above row 0xE0
         i = 0;
         while (i < 32) : (i +%= 1) {
-            const cc: c_int = v.g.D_800EA818()[@intCast(i +% 8)];
-            const ss: c_int = v.g.D_800EA818()[@intCast(i)];
+            const cc: c_int = v.g.vs_battle_areaMapSineTable()[@intCast(i +% 8)];
+            const ss: c_int = v.g.vs_battle_areaMapSineTable()[@intCast(i)];
             const dx: c_int = (ax *% cc +% az *% ss +% 0x800) >> 12;
             const dz: c_int = (bx *% cc +% bz *% ss +% 0x800) >> 12;
             const projected = mapProject(&view, (@as(c_uint, @bitCast(origin_x +% dx)) & 0xffff) | y_hi, origin_z +% dz);

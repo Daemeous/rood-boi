@@ -6,7 +6,7 @@ const c = @import("c_30DB0");
 
 /// orig: vs_battle_playActorDamageReaction (pc/src/game/BATTLE/BATTLE.PRG/30DB0.c)
 /// Picks actor `actorId`'s reaction to a hit from `source` (null: none): 0x40/0x42 front or back, for the
-/// player 0x44/0x45 by elevation, 0x5B when isCarrying is set, 0x3B in state unkA_3 2; resets its motion state
+/// player 0x44/0x45 by elevation, 0x5B when isCarrying is set, 0x3B in state locomotionState 2; resets its motion state
 /// and starts the animation.
 pub fn vs_battle_playActorDamageReaction(actorId: c_int, source: ?*v.SVECTOR) callconv(.c) void {
     const actor = psx.at(v.g.vs_actors_actorRecords(), actorId).* orelse return;
@@ -17,15 +17,15 @@ pub fn vs_battle_playActorDamageReaction(actorId: c_int, source: ?*v.SVECTOR) ca
             if (actorId == 0) {
                 var elevation: c_int = 0;
                 if (source) |s| {
-                    var dx: c_int = @as(c_int, s.vx) -% actor.unk0.position.vx;
+                    var dx: c_int = @as(c_int, s.vx) -% actor.instance.position.vx;
                     dx *%= dx;
-                    const dz: c_int = @as(c_int, s.vz) -% actor.unk0.position.vz;
+                    const dz: c_int = @as(c_int, s.vz) -% actor.instance.position.vz;
                     if (dx < 0) dx = -%dx;
                     var dz2: c_int = dz *% dz;
                     if (dz2 < 0) dz2 = -%dz2;
                     const distance = c.vs_gte_rsqrt(dx +% dz2);
                     var anchor: v.SVECTOR = undefined;
-                    c.func_800A1AF8(actor.unk0.slot, 0, psx.cptr(c.SVECTOR, &anchor), 0);
+                    c.vs_actors_getBoneEndpointByIndex(actor.instance.slot, 0, psx.cptr(c.SVECTOR, &anchor), 0);
                     elevation = fixed_angle.atan2Angle(@as(c_int, s.vy) -% anchor.vy, distance);
                 }
                 animation = 0x45;
@@ -36,14 +36,14 @@ pub fn vs_battle_playActorDamageReaction(actorId: c_int, source: ?*v.SVECTOR) ca
             // block_11
             var angle: c_int = 0;
             if (source) |s| {
-                const dx: c_int = @as(c_int, s.vx) -% actor.unk0.position.vx;
-                const dz: c_int = @as(c_int, s.vz) -% actor.unk0.position.vz;
+                const dx: c_int = @as(c_int, s.vx) -% actor.instance.position.vx;
+                const dz: c_int = @as(c_int, s.vz) -% actor.instance.position.vz;
                 if (dx == 0 and dz == 0) {
-                    angle = actor.unk0.facing;
+                    angle = actor.instance.facing;
                 } else {
                     angle = (0xC00 -% fixed_angle.atan2Angle(dz, dx)) & 0xFFF;
                 }
-                angle -%= actor.unk0.facing;
+                angle -%= actor.instance.facing;
                 if (angle > 0x800) {
                     angle -%= 0x1000;
                 } else if (angle < -0x800) {
@@ -56,23 +56,23 @@ pub fn vs_battle_playActorDamageReaction(actorId: c_int, source: ?*v.SVECTOR) ca
         }
     }
 
-    // var_s4 is uninitialised in the original on the unkA_3 == 2 path (a caller's register): 0 here.
+    // var_s4 is uninitialised in the original on the locomotionState == 2 path (a caller's register): 0 here.
     var blend: c_int = 0;
-    if (psx.getBits(&actor.unk0, "unkA_3") == 2) {
-        const pending = psx.getBits(&actor.unk0, "unkC_0");
+    if (psx.getBits(&actor.instance, "locomotionState") == 2) {
+        const pending = psx.getBits(&actor.instance, "supportLayer");
         if (pending != 0) {
             c.vs_field_setMovingPlatformActor(@as(c_int, pending) -% 2, -1);
-            psx.setBits(&actor.unk0, "unkC_0", 0);
+            psx.setBits(&actor.instance, "supportLayer", 0);
         }
         animation = 0x3B;
     } else {
-        if (psx.getBits(&actor.unk0, "reactionState") == 3) c.vs_actors_cancelActorTeleportTransition(@ptrCast(actor));
-        actor.unk0.turnFrames = 0;
-        if (actor.unk0.slot == 0) {
-            actor.unk0.jumpCountdown = 0;
-            psx.setBits(&actor.unk0, "unkA_3", 0);
-            psx.setBits(&actor.unk0, "movementPending", 0);
-            psx.setBits(&actor.unk0, "unkA_0", 0);
+        if (psx.getBits(&actor.instance, "reactionState") == 3) c.vs_actors_cancelActorTeleportTransition(@ptrCast(actor));
+        actor.instance.turnFrames = 0;
+        if (actor.instance.slot == 0) {
+            actor.instance.jumpCountdown = 0;
+            psx.setBits(&actor.instance, "locomotionState", 0);
+            psx.setBits(&actor.instance, "movementPending", 0);
+            psx.setBits(&actor.instance, "movementMode", 0);
             blend = 0;
         } else {
             blend = 8;

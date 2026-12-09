@@ -12,7 +12,7 @@ const TextureAnimationFrames = extern struct {
 
 comptime {
     const std = @import("std");
-    const type_size = @sizeOf(@FieldType(v.D_800F4538_t, "unk1802"));
+    const type_size = @sizeOf(@FieldType(v.D_800F4538_t, "textureAnimationFrames"));
     std.debug.assert(@sizeOf(TextureAnimationFrames) == type_size);
 }
 
@@ -23,15 +23,15 @@ pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: 
     const sel: c_int = v.g.vs_actors_sharedSequenceBankIndex().*;
     if (psx.at(&a.textureRowOffsets, sel).* == 0xFF) return;
 
-    const animation: *TextureAnimationFrames = @ptrCast(&a.unk1802);
+    const animation: *TextureAnimationFrames = @ptrCast(&a.textureAnimationFrames);
     var anim = psx.at(&animation.frames, index);
     var fallback: v.func_800AB098_t = undefined;
     if (anim.columns == 0) {
         fallback.overlay = if (index != 0) 7 else 5;
         const offset: c_int = index *% 4;
-        fallback.x = psx.at(&a.unk614, offset).*;
-        fallback.y = psx.at(&a.unk614, offset +% 1).*;
-        fallback.columns = psx.at(&a.unk614, offset +% 2).*;
+        fallback.x = psx.at(&a.textureCellOrigins, offset).*;
+        fallback.y = psx.at(&a.textureCellOrigins, offset +% 1).*;
+        fallback.columns = psx.at(&a.textureCellOrigins, offset +% 2).*;
         if (fallback.columns == 0) return;
         anim = &fallback;
     }
@@ -63,7 +63,7 @@ pub fn vs_actors_textureFrameMove(actor: ?*v.D_800F4538_t, index: c_int, frame: 
     // vs_battlePacketBegin
     const packet: *v.DR_MOVE = @ptrCast(@alignCast(common.scratch.get().unk0));
 
-    const slot: c_int = a.unk5BB;
+    const slot: c_int = a.textureSlot;
     if (c.pc_table_index_ok("actor texture slots", slot, 24, "actor texture slot", @intCast(slot), 0) == 0) return;
     var place: c.pc_nm_texture_slot = undefined;
     if (c.pc_nm_actor_texture_slot(slot, &place) == 0) return;

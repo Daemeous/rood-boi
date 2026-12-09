@@ -49,7 +49,7 @@ pub fn stepAllowed(state: *ai.vs_battle_aiState, from: c_uint, to: c_uint, dir: 
         if (rise < -%limit) return 0;
     }
     if (state.flags4.b[1] == 0) return 1;
-    if (state.unk89 == 1) {
+    if (state.requestedMovementMode == 1) {
         // The original reads position from the pointer table itself, using a four-byte slot stride.
         const recordWords: [*]const u32 = @ptrCast(v.g.vs_actors_actorRecords());
         const approach: *align(1) const v.vs_actors_ModelInstance = @ptrCast(psx.at(recordWords, state.actorId));

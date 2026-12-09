@@ -12,7 +12,7 @@ typedef struct {
 
 int vs_actors_findBoneIndex(int actorId, int, int);
 int vs_actors_boneTagValue(int, int, int);
-void func_800A1720(int, int, func_800CFE98_t*, void*);
-void func_800A1AF8(int, int, SVECTOR*, int);
-int func_800A1B9C(int arg0, int arg1, u_short* arg2, int arg3);
+void vs_actors_readAttachmentMatrix(int, int, func_800CFE98_t*, void*);
+void vs_actors_getBoneEndpointByIndex(int, int, SVECTOR*, int);
+int vs_actors_getBoneEndpointByLimb(int arg0, int arg1, u_short* arg2, int arg3);
 void vs_battle_finishEnemyCombatPose(int arg0, short arg1);

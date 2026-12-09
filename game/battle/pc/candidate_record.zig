@@ -49,7 +49,7 @@ pub fn canTargetActor(state: *ai.vs_battle_aiState, candidate: *align(1) v.actio
     const relation = (state.tbl.t.targets.bits32[@intCast(id)] >> 6) & 3;
     if (relation < 2) return 0;
     if (psx.getBits(candidate, "flag5") != 0) {
-        const peer_flags: c_uint = @bitCast([4]u8{ peer.unk10, peer.unk11, peer.unk12, peer.flag13 });
+        const peer_flags: c_uint = @bitCast([4]u8{ peer.resourceStatusRestricted, peer.lowMp, peer.lowHp, peer.flag13 });
         const mask = ((peer_flags >> 7) & 2) | ((peer_flags >> 14) & 4) | (peer_flags & 1);
         const flags = action_flags.of(&v.g.actions()[psx.getBits(candidate, "action")]);
         if (relation >= 3) return 0;

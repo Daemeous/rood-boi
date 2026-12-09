@@ -533,11 +533,11 @@ so `v.g.vs_battle_roomNavigationWaypoints().*.?[i]`, and `[0]` for `*p`. No `ext
 
 ```c
 extern u_int _cameraMode;          _cameraMode = 5;
-extern D_800F4538_t* vs_actors_actorRecords[17];   vs_actors_actorRecords[i]->unk0.position
+extern D_800F4538_t* vs_actors_actorRecords[17];   vs_actors_actorRecords[i]->instance.position
 ```
 ```zig
 v.g._cameraMode().* = 5;
-v.g.vs_actors_actorRecords()[@intCast(i)].?.unk0.position
+v.g.vs_actors_actorRecords()[@intCast(i)].?.instance.position
 ```
 
 Overlay-local names (`_fontTable` is TITLE's and BATTLE's, different data):

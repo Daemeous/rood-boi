@@ -46,7 +46,7 @@ pub fn vs_battle_initializeActionTargeting(action: c_int) callconv(.c) void {
                 // count <= limb < 6: below the 23 slots of unk29C0.
                 const slot: usize = @intCast(count);
                 const el = &v.g.vs_battle_actionState().*.?.previews[slot];
-                _ = c.func_800A1B9C(1, limb, @ptrCast(el), 0);
+                _ = c.vs_actors_getBoneEndpointByLimb(1, limb, @ptrCast(el), 0);
                 el.kind = psx.conv(u8, c.vs_actors_boneTagValue(1, part, 0));
                 el.limb = psx.conv(u8, limb);
                 el.actorId = 1;
@@ -61,7 +61,7 @@ pub fn vs_battle_initializeActionTargeting(action: c_int) callconv(.c) void {
 
     const category: u8 = actionDefinition.targeting(psx.at(v.g.actions(), action)).flags.category;
     if (v.g.vs_battle_actionCategoryUsesTargeting()[category] != 0) {
-        if (v.g.D_800E8194()[category] != 0) {
+        if (v.g.vs_battle_actionCategoryUsesAreaTargeting()[category] != 0) {
             if (v.g.vs_battle_categoryTargetsBodyParts()[category] == 0) {
                 _ = c.vs_battle_collectGroundAreaActionTargets(0);
             } else {
@@ -72,7 +72,7 @@ pub fn vs_battle_initializeActionTargeting(action: c_int) callconv(.c) void {
         } else {
             _ = c.vs_battle_collectDirectActionTargets(3);
         }
-    } else if (v.g.D_800E8194()[category] != 0) {
+    } else if (v.g.vs_battle_actionCategoryUsesAreaTargeting()[category] != 0) {
         _ = c.vs_battle_collectSourceAreaActionTargets(4);
     } else {
         c.vs_battle_commitLiveSelectedAction(6);

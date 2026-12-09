@@ -51,10 +51,10 @@ pub fn vs_render_prepareActorCameraMatrices(source: ?*v.MATRIX) callconv(.c) voi
     scratch.scale.vz = i;
     gte.scaleRotationColumns(psx.cptr(c.MATRIX, &scratch.matrix), psx.cptr(c.VECTOR, &scratch.scale));
 
-    // ROOD_PC: the first word holds the source's guest address, the rest of D_800F4910 is zero.
+    // ROOD_PC: the first word holds the source's guest address, the rest of vs_render_actorCameraMatrix is zero.
     const src = source.?;
-    v.g.D_800F4910().* = std.mem.zeroes(v.MATRIX);
-    @as(*c_uint, @ptrCast(v.g.D_800F4910())).* = @truncate(@intFromPtr(src)); // an identity token (the low 32 bits of the source's address)
+    v.g.vs_render_actorCameraMatrix().* = std.mem.zeroes(v.MATRIX);
+    @as(*c_uint, @ptrCast(v.g.vs_render_actorCameraMatrix())).* = @truncate(@intFromPtr(src)); // an identity token (the low 32 bits of the source's address)
 
     v.g.vs_actors_boneMatrixScratch().* = scratch.matrix;
     v.g.vs_actors_boneMatrixScratch().t[0] = src.t[0];

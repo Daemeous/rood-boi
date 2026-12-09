@@ -10,10 +10,10 @@ pub fn vs_actors_initializeActorAnimationPose(arg0: ?*anyopaque, arg1: ?*anyopaq
     const actor: *v.D_800F4538_t = @ptrCast(@alignCast(arg0.?));
     const pose: *v.D_800F4538_unkC54 = @ptrCast(@alignCast(arg1.?));
 
-    if (psx.getBits(actor, "unk5AC_23") != 0) {
+    if (psx.getBits(actor, "verticesDisplaced") != 0) {
         c.vs_actors_restartActorAnimationEvents(@ptrCast(actor));
     }
-    psx.setBits(actor, "unk5AC_23", 0);
+    psx.setBits(actor, "verticesDisplaced", 0);
     pose.frame = 0;
     psx.bitsAt(u8, &pose._bits_unk548_0, 1).* = 0;
     pose.scaleKeys[41].vx = 0;
@@ -55,7 +55,7 @@ pub fn vs_actors_initializeActorAnimationPose(arg0: ?*anyopaque, arg1: ?*anyopaq
     // The header's frame byte (the high byte of its second word) and its flags byte (the next one).
     const frame: c_int = @as([*]align(1) u8, @ptrCast(header))[2];
     if (frame != 0xFF) {
-        const stride: c_int = (@as(c_int, actor.unk0.nBones) *% 4 +% 10) *% frame +% 8;
+        const stride: c_int = (@as(c_int, actor.instance.nBones) *% 4 +% 10) *% frame +% 8;
         header = @ptrCast(animBytes + @as(usize, @intCast(stride)));
     }
     const headerBytes: [*]align(1) u8 = @ptrCast(header);
@@ -63,14 +63,14 @@ pub fn vs_actors_initializeActorAnimationPose(arg0: ?*anyopaque, arg1: ?*anyopaq
     c.vs_actors_decodeInitialPoseVector(psx.cptr(c.SVECTOR, &pose.turns[41]), @ptrCast(keys + header[3]), frame);
 
     var i: c_int = 0;
-    while (i < actor.unk0.nBones) : (i +%= 1) {
+    while (i < actor.instance.nBones) : (i +%= 1) {
         c.vs_actors_decodeInitialPoseVector(psx.cptr(c.SVECTOR, psx.at(&pose.turns, i)), @ptrCast(keys + header[@as(usize, @intCast(5 +% i))]), frame);
     }
 
     if ((headerBytes[3] & 1) != 0) {
         i = 0;
-        while (i < actor.unk0.nBones) : (i +%= 1) {
-            const hi: usize = @intCast(@as(c_int, actor.unk0.nBones) +% i +% 5);
+        while (i < actor.instance.nBones) : (i +%= 1) {
+            const hi: usize = @intCast(@as(c_int, actor.instance.nBones) +% i +% 5);
             const data: [*]align(1) u8 = keys + header[hi];
             const sv = psx.at(&pose.scaleKeys, i);
             if (data[0] == 0xFE and data[1] == 1) {
@@ -91,7 +91,7 @@ pub fn vs_actors_initializeActorAnimationPose(arg0: ?*anyopaque, arg1: ?*anyopaq
         }
     } else {
         i = 0;
-        while (i < actor.unk0.nBones) : (i +%= 1) {
+        while (i < actor.instance.nBones) : (i +%= 1) {
             const sv = psx.at(&pose.scaleKeys, i);
             sv.vx = 0x40;
             sv.vy = 0x40;

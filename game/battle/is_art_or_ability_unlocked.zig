@@ -1,4 +1,5 @@
 //! Whether the equipped weapon's next art or the next battle ability is unlocked (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+const learning = @import("learning.zig");
 const v = @import("views_146C");
 
 /// orig: _isArtOrAbilityUnlocked (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
@@ -14,13 +15,12 @@ pub fn isArtOrAbilityUnlocked() callconv(.c) c_int {
     var unlockArt: c_int = 0;
     if (artsLearned < 4) {
         // artsLearned < 4 here, so the row index is in range of the [4] entries.
-        const row = v.g.vs_main_artsPointsRequirements()[@intCast(category)];
-        unlockArt = @intFromBool(@as(c_int, artsStatus.kills.weaponCategories[@intCast(category)]) >= @as(c_int, row[@intCast(artsLearned)]));
+        unlockArt = @intFromBool(@as(c_int, artsStatus.kills.weaponCategories[@intCast(category)]) >= @as(c_int, learning.pc_break_art_threshold(@intCast(category), artsLearned)));
     }
     if (unlockArt == 0) {
         const unlocked: u16 = artsStatus.kills.battleAbilitiesUnlocked;
         if (unlocked < 22) {
-            if (@as(c_int, artsStatus.kills.total) >= @as(c_int, v.g.vs_main_battleAbilitiesPointsRequirements()[unlocked])) {
+            if (@as(c_int, artsStatus.kills.total) >= @as(c_int, learning.pc_battle_ability_threshold(unlocked))) {
                 unlockBattleAbility = 1;
             }
         }

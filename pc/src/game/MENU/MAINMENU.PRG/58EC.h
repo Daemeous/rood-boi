@@ -313,8 +313,7 @@ extern char vs_mainMenu_currentStatusViewItem;
 extern char bss_7[2];
 
 /**
- * For whatever reason the text for MENUC is loaded with ITEMNAME and
- * ITEMHELP and is available to all modules.
+ * Workshop menu labels loaded from MENU12.BIN.
  */
 extern u_short* vs_mainMenu_menu12Text;
 
@@ -369,11 +368,6 @@ extern char bss_3[6];
  * };
  */
 extern short vs_mainMenu_equipmentStats[64];
-
-/**
- * Exposes the text table imported from ITEMHELP.BIN
- */
-extern u_short* vs_mainMenu_itemHelp;
 
 /**
  * Controls which of the class / affinity / type pages are accessible.

@@ -10,61 +10,61 @@ const c = @import("c_3A1A0");
 /// Runs one step of the actor's mode machine: its state change, sound and tile bookkeeping.
 pub fn vs_actors_updateActorTravelTransition(arg0: ?*v.D_800F4538_t) callconv(.c) void {
     const a = arg0.?;
-    const mode: c_int = @as(c_int, psx.getBits(&a.unk0, "poseState"));
+    const mode: c_int = @as(c_int, psx.getBits(&a.instance, "poseState"));
 
     switch (mode) {
         1 => {
-            _ = c.vs_actors_playActorAnimation(a.unk0.slot, 9, 0, 8);
-            _ = c.vs_actors_translateActorToTileAtRate(a.unk0.slot, @ptrCast(&a.routeTarget), -1);
-            _ = c.vs_actors_turnActorToAtRate(a.unk0.slot, a.routeTarget.pad, 8);
-            a.transitionFrames = a.unk0.translationFrames;
-            a.unk0.translationFrames = 0;
+            _ = c.vs_actors_playActorAnimation(a.instance.slot, 9, 0, 8);
+            _ = c.vs_actors_translateActorToTileAtRate(a.instance.slot, @ptrCast(&a.routeTarget), -1);
+            _ = c.vs_actors_turnActorToAtRate(a.instance.slot, a.routeTarget.pad, 8);
+            a.transitionFrames = a.instance.translationFrames;
+            a.instance.translationFrames = 0;
             if (a.transitionFrames != 0) {
-                psx.setBits(&a.unk0, "poseState", 2);
+                psx.setBits(&a.instance, "poseState", 2);
                 return;
             }
             block10(a);
         },
         2 => {
             _ = c.vs_actors_stepActorTransitionDisplacement(@ptrCast(a));
-            _ = c.vs_field_movingPlatformContactHeight(@as(c_int, a.unk0.position.vx), @as(c_int, a.unk0.position.vy), @as(c_int, a.unk0.position.vz), 2);
+            _ = c.vs_field_movingPlatformContactHeight(@as(c_int, a.instance.position.vx), @as(c_int, a.instance.position.vy), @as(c_int, a.instance.position.vz), 2);
             if (psx.Global(c_int, "vs_actors_platformContactId").ptr().* != 0) {
-                psx.setBits(&a.unk0, "unkA_5", 1);
+                psx.setBits(&a.instance, "motionLocked", 1);
                 block17(a);
                 return;
             }
             if (a.transitionFrames == 0) {
-                _ = c.vs_actors_playActorAnimation(a.unk0.slot, 0xA, 0, 8);
-                psx.setBits(&a.unk0, "unkA_5", 0);
-                psx.setBits(&a.unk0, "poseState", 3);
+                _ = c.vs_actors_playActorAnimation(a.instance.slot, 0xA, 0, 8);
+                psx.setBits(&a.instance, "motionLocked", 0);
+                psx.setBits(&a.instance, "poseState", 3);
                 return;
             }
         },
         3 => {
             // The word at 0x119C has no view field: read it at its offset.
-            if (a.unk0.translationFrames == 0 and (psx.bitsAt(c_uint, &a.pose._bits_unk548_0, 0).* & 0x20000) != 0) {
+            if (a.instance.translationFrames == 0 and (psx.bitsAt(c_uint, &a.pose._bits_unk548_0, 0).* & 0x20000) != 0) {
                 block10(a);
             }
         },
         4 => {
-            _ = c.vs_actors_playActorAnimation(a.unk0.slot, 7, 0, 8);
-            _ = c.vs_actors_queueActorAnimation(a.unk0.slot, 0x25, 8, 0);
-            _ = c.vs_actors_translateActorToOverTime(a.unk0.slot, @ptrCast(&a.routeTarget), -1);
-            _ = c.vs_actors_turnActorToAtRate(a.unk0.slot, a.routeTarget.pad, 8);
-            const temp: u16 = a.unk0.translationFrames;
-            a.unk0.translationFrames = 0;
+            _ = c.vs_actors_playActorAnimation(a.instance.slot, 7, 0, 8);
+            _ = c.vs_actors_queueActorAnimation(a.instance.slot, 0x25, 8, 0);
+            _ = c.vs_actors_translateActorToOverTime(a.instance.slot, @ptrCast(&a.routeTarget), -1);
+            _ = c.vs_actors_turnActorToAtRate(a.instance.slot, a.routeTarget.pad, 8);
+            const temp: u16 = a.instance.translationFrames;
+            a.instance.translationFrames = 0;
             a.transitionFrames = temp;
-            psx.setBits(&a.unk0, "unkA_5", 1);
+            psx.setBits(&a.instance, "motionLocked", 1);
             if (a.transitionFrames == 0) {
                 a.queuedAnimation = 0;
                 block17(a);
                 return;
             }
-            psx.setBits(&a.unk0, "poseState", 5);
+            psx.setBits(&a.instance, "poseState", 5);
         },
         5 => {
             _ = c.vs_actors_stepActorTransitionDisplacement(@ptrCast(a));
-            _ = c.vs_field_movingPlatformContactHeight(@as(c_int, a.unk0.position.vx), @as(c_int, a.unk0.position.vy), @as(c_int, a.unk0.position.vz), 3);
+            _ = c.vs_field_movingPlatformContactHeight(@as(c_int, a.instance.position.vx), @as(c_int, a.instance.position.vy), @as(c_int, a.instance.position.vz), 3);
             if (psx.Global(c_int, "vs_actors_platformContactId").ptr().* == 0) {
                 if (a.transitionFrames == 0) {
                     block17(a);
@@ -86,22 +86,22 @@ pub fn vs_actors_updateActorTravelTransition(arg0: ?*v.D_800F4538_t) callconv(.c
 /// orig: block_10 (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c, label inside vs_actors_updateActorTravelTransition)
 /// Common tail of modes 1 and 3: clears the flag, runs the tile calls and sets mode 0.
 fn block10(a: *v.D_800F4538_t) void {
-    psx.setBits(&a.unk0, "unkA_5", 0);
+    psx.setBits(&a.instance, "motionLocked", 0);
     c.vs_actors_saveActorGroundedTransform(@ptrCast(a));
-    c.vs_battle_aiReleaseAiDestinationTile(@as(c_int, a.unk0.currentTileX), @as(c_int, a.unk0.currentTileZ));
-    _ = c.vs_actors_playActorAnimation(a.unk0.slot, 1, 0, 8);
-    psx.setBits(&a.unk0, "poseState", 0);
+    c.vs_battle_aiReleaseAiDestinationTile(@as(c_int, a.instance.currentTileX), @as(c_int, a.instance.currentTileZ));
+    _ = c.vs_actors_playActorAnimation(a.instance.slot, 1, 0, 8);
+    psx.setBits(&a.instance, "poseState", 0);
 }
 
 /// orig: block_16/block_17 (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c, labels inside vs_actors_updateActorTravelTransition)
 /// Common tail of modes 2, 4 and 5: a sound call and mode 0.
 fn block17(a: *v.D_800F4538_t) void {
-    _ = c.vs_actors_playActorAnimation(a.unk0.slot, 1, 0, 8);
-    psx.setBits(&a.unk0, "poseState", 0);
+    _ = c.vs_actors_playActorAnimation(a.instance.slot, 1, 0, 8);
+    psx.setBits(&a.instance, "poseState", 0);
 }
 
 /// orig: block_21 (pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c, label inside vs_actors_updateActorTravelTransition)
 /// Clears the mode field of the flags word.
 fn block21(a: *v.D_800F4538_t) void {
-    psx.setBits(&a.unk0, "poseState", 0);
+    psx.setBits(&a.instance, "poseState", 0);
 }

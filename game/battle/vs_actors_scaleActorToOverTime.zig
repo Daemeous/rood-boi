@@ -10,20 +10,20 @@ pub fn vs_actors_scaleActorToOverTime(index: c_int, pos: ?*v.SVECTOR, mode: c_in
     if (model) |m| {
         if (mode == 0) {
             m.scaleFrames = 0;
-            m.unk0.scaleX = pos.?.vx;
-            m.unk0.scaleY = pos.?.vy;
-            m.unk0.scaleZ = pos.?.vz;
+            m.instance.scaleX = pos.?.vx;
+            m.instance.scaleY = pos.?.vy;
+            m.instance.scaleZ = pos.?.vz;
             return;
         }
 
         const p = pos.?;
-        m.unk0.scaleDelta.vx = psx.conv(i16, @as(c_int, p.vx) -% @as(c_int, m.unk0.scaleX));
-        m.unk0.scaleDelta.vy = psx.conv(i16, @as(c_int, p.vy) -% @as(c_int, m.unk0.scaleY));
-        m.unk0.scaleDelta.vz = psx.conv(i16, @as(c_int, p.vz) -% @as(c_int, m.unk0.scaleZ));
+        m.instance.scaleDelta.vx = psx.conv(i16, @as(c_int, p.vx) -% @as(c_int, m.instance.scaleX));
+        m.instance.scaleDelta.vy = psx.conv(i16, @as(c_int, p.vy) -% @as(c_int, m.instance.scaleY));
+        m.instance.scaleDelta.vz = psx.conv(i16, @as(c_int, p.vz) -% @as(c_int, m.instance.scaleZ));
 
         // The C reads vx|vy as one int and tests vz << 16: all zero means the low 16 bits of vz are zero.
-        const vz16: u16 = @bitCast(m.unk0.scaleDelta.vz);
-        if (m.unk0.scaleDelta.vx == 0 and m.unk0.scaleDelta.vy == 0 and vz16 == 0) {
+        const vz16: u16 = @bitCast(m.instance.scaleDelta.vz);
+        if (m.instance.scaleDelta.vx == 0 and m.instance.scaleDelta.vy == 0 and vz16 == 0) {
             m.scaleFrames = 0;
             return;
         }

@@ -4,6 +4,7 @@
  * frame's items alone (draw_items.h, as the ending's are): one native list, drawn by the renderer. */
 #include "view.h"
 #include "asset_catalog.h"
+#include "item_catalog.h"
 #include "draw_items.h"
 #include "gte_value_core.h"
 #include "native_model/native_model.h"
@@ -2062,6 +2063,7 @@ static int pc_studio_ended(int status)
 
 int pc_rood_studio_run(int argc, char** argv)
 {
+    pc_item_catalog_load();
     for (int i = 0; i < argc; i++)
         if (!strcmp(argv[i], "--reference") || !strcmp(argv[i], "--check-catalog") || !strcmp(argv[i], "--scan-events") || !strcmp(argv[i], "--scan-handovers") || !strcmp(argv[i], "--scan-handovers-characters") || !strcmp(argv[i], "--bench-play") || !strcmp(argv[i], "--check-smooth") || !strcmp(argv[i], "--check-slots"))
             return pc_studio_ended(run_fixed(argc, argv));

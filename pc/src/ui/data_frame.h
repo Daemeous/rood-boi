@@ -115,9 +115,9 @@ typedef struct {
     pc_ui_data_file_game files[PC_UI_DATA_FILES];
     int current;            /* _findCurrentSaveOnActiveMemcard(): 1..5, 0 none */
     int newest;             /* _getNewestSaveFile(): 0..4 */
-    int location;           /* D_800F4E6B: this room's save point */
+    int location;           /* vs_menu_saveLocationId: this room's save point */
     const unsigned char* location_name;
-    int card_memory;        /* vs_menu_frameworkMenuMemory.unk85[3] + 1 where MENU7 starts its card rows */
+    int card_memory;        /* vs_menu_frameworkMenuMemory.optionsRow[3] + 1 where MENU7 starts its card rows */
     int gated;              /* drawing calls MENU7 made and the gate skipped this call */
 } pc_ui_data_game;
 
@@ -197,7 +197,7 @@ typedef struct {
     int ops_row;            /* the chooser's cursor (0 Save, 1 Load) */
     int ops_open;           /* the chooser takes input */
     int play_h, play_m, play_s;
-    int location;           /* this room's save point (D_800F4E6B) */
+    int location;           /* this room's save point (vs_menu_saveLocationId) */
     char location_name[PC_UI_DATA_NAME];
     int hp, hp_max, mp, mp_max, map, saves; /* this journey (live, read only) */
     unsigned gated, presses, injected_frames;

@@ -355,7 +355,7 @@ def objcopy(args, obj):
 
 
 # Host units whose statics are game state (state_sections).
-STATE_HOST_UNITS = {"analog_state", "runtime", "movie", "str_decode", "xa_audio", "audio_libspu", "sound_bank", "sound_stream", "gte", "gte_value", "libgte", "inline"}
+STATE_HOST_UNITS = {"analog_state", "runtime", "game_save_card", "movie", "str_decode", "xa_audio", "audio_libspu", "sound_bank", "sound_stream", "gte", "gte_value", "libgte", "inline"}
 # --engine-library: the host executable's units besides the game's own (src/
 # and the pc/src units built like them) and the generated tables: those whose
 # state is game state, or that read or drive it outside a frame (save states,
@@ -364,8 +364,8 @@ STATE_HOST_UNITS = {"analog_state", "runtime", "movie", "str_decode", "xa_audio"
 # runs library code), and the library's loader. Every other unit is the
 # engine library's (pc/docs/plans/2026-10-19-engine-reload.md).
 HOST_UNITS = STATE_HOST_UNITS | {"snapshot", "state_diff", "state_rewind", "savestate_slots", "overlay_modules", "import_data", "asset_catalog", "ownership", "routing",
-                                 "memory_card", "save_store", "input_record", "charge_skip", "audio_output", "engine_host", "render_state", "draw_items",
-                                 "action_driver"}
+                                 "memory_card", "save_store", "game_save", "input_record", "charge_skip", "audio_output", "engine_host", "render_state", "draw_items",
+                                 "action_driver", "imgui_status_catalog"}
 engine_units = {}  # --engine-library: object -> its compile command (position-independent)
 host_units = {}  # --engine-library: the host's other compiled units -> command (engine_lib.py reads their headers)
 
@@ -775,7 +775,7 @@ stamp_trees = [("include", None), ("pc/src", None),
                                                    "zig_views", "zig_c", "battle_statics", "asset_ids", "string_assets",
                                                    "symbol_names", "ps1_tables", "layout_table", "import_tables"]]
 stamp_files = [*(names_dir / table for table in ("symbols_ps1.tsv", "function_tables.tsv", "plg_duplicates.tsv", "segments_ps1.tsv",
-                                                 "symbols.tsv", "fields.tsv")),
+                                                 "symbols.tsv", "scoped_symbols.tsv", "fields.tsv")),
                root / "pc/docs/porting/battle/MEANINGS.tsv",  # the views' readable names (zig_views.py)
                root / "pc/docs/porting/battle/STATE.tsv",  # the statics the build globalises (battle_statics.py)
                sdl_library, *(nrd["libraries"] if nrd else []), *glslang_libraries,
@@ -1256,7 +1256,9 @@ def host_only_objects():
     """The objects of rood-studio's own executable: every object that is not the game's (the game's C and Zig units, their tables and
     glue). The host's units name a few game symbols; pc/src/rood_studio_host.c answers them."""
     own = {"game_core.o", "function_tables.o", "plg_entries.o", "traps.o", "overlay_modules_table.o", "asset_catalog_table.o"}
-    return [o for o in objects if o not in game_objects and o.name not in own]
+    # The container model has no game-global dependencies. The editor's
+    # card tools share it with the game so imports keep extended storage.
+    return [o for o in objects if (o not in game_objects or o.name == "ui_container_store.o") and o.name not in own]
 # The host's own C (pc/src) declares what it calls: an implicit declaration returns int, which on a 64-bit build cuts a returned
 # pointer to 32 bits and sign-extends it (a missing <string.h> made strchr crash this way). GCC 14+ makes it an error, and the
 # decompiled game's -fpermissive above relaxes it for the game's C only; the host's is held to it.
@@ -1282,6 +1284,14 @@ for name in ["ownership", "audio_libspu", "audio_output", "sound_bank", "sound_s
             and name in STATE_HOST_UNITS:
         state_sections(obj)
     objects.append(obj)
+save_flags = ["-I.", "-idirafter", "pc/include", "-idirafter", "include/psx", "-DROOD_PC"]
+if arch64:
+    save_flags.append("-DROOD_PC_LP64")
+obj = out / "game_save_card.o"
+if compile_object(["gcc", *flags, *host_strict, *save_flags, "-c", "pc/src/game_save_card.c", "-o", str(obj)],
+                  "pc/src/game_save_card.c"):
+    state_sections(obj)
+objects.append(obj)
 def views_dump(obj, types, names, path):
     def compute():
         path.unlink(missing_ok=True)
@@ -1405,15 +1415,16 @@ if not arch64:
         "pc/tests/controller_probe.c", str(out / "controller.o"), str(out / "gamepad.o"), str(sdl_library),
         "-lm", "-ldl", "-lpthread", "-o", str(out / "controller_probe")])
     run([str(out / "controller_probe")])
-    run(["gcc", "-m32", "-O2", "-fno-pie", "-no-pie", "pc/tests/memory_card_probe.c", str(out / "memory_card.o"), str(out / "save_store.o"),
-        "-o", str(out / "memory_card_probe")])
-    run([str(out / "memory_card_probe")])
 # Software SPU (C++). Without g++-multilib the 32-bit C++ config header is
 # missing; fall back to the 64-bit one, which only differs in word-size macros
 # the compiler itself provides. Install g++-multilib to avoid the fallback.
 audio_vendor = root / "pc/third_party/psycross-audio"
 cxx_flags = (["-m64", "-O2", "-std=c++17", "-fpie", "-g"] if arch64 else
              ["-m32", "-O2", "-std=c++17", "-fno-pie", "-fno-pic", "-g"]) + debug_compress_flags
+obj = out / "game_save.o"
+compile_object(["g++", *cxx_flags, *save_flags, "-funsigned-char", "-c", "pc/src/game_save.cpp", "-o", str(obj)],
+               "pc/src/game_save.cpp", "c++")
+objects.append(obj)
 probe_cxx = None if coff else subprocess.run(
     ["g++", *cxx_flags, "-x", "c++", "-fsyntax-only", "-"],
     input=b"#include <vector>\n",
@@ -1457,6 +1468,7 @@ for source in [
     root / "pc/src/lights.cpp",
     root / "pc/src/light_actors.cpp",
     root / "pc/src/light_prefabs.cpp",
+    root / "pc/src/status_catalog.cpp",
     root / "pc/src/fixture_catalog.cpp",
     root / "pc/src/fixture_editor.cpp",
     root / "pc/src/emissive.cpp",
@@ -1566,6 +1578,7 @@ for source in [
     # every unit (a cached compile replays its warnings).
     compile_object(["g++", *cxx_flags, *(["-msse2", "-mfpmath=sse"] if source.name == "fog_sim.cpp" else []), "-I" + str(imgui), "-I" + str(root / "pc/third_party/ImGuizmo/src"),
         "-I" + str(root / "pc/src"),
+        *(["-I" + str(root / "pc/third_party/lua/src")] if source.name == "status_catalog.cpp" else []),
         # imgui_impl_vulkan loads its entry points (vk_overlay.cpp hands it the loader)
         *(["-DIMGUI_IMPL_VULKAN_NO_PROTOTYPES"] if arch64 else []),
         *sdl_flags, "-c", str(source), "-o", str(obj)], source.relative_to(root), "c++")
@@ -1688,6 +1701,12 @@ rename_symbol = symbol_names.renamer()
 addresses, function_addresses, function_sites, overlay_data = load_symbols(
     names_dir / "symbols_ps1.tsv", rename_symbol, battle
 )
+scoped_names = symbol_names.scoped()
+for (module, old), native in scoped_names.items():
+    if module.startswith("PLG") and old.startswith("D_"):
+        key = module.lower()
+        if key in overlay_data:
+            overlay_data[key][native] = overlay_data[key].pop(rename_symbol(old))
 functions = set(function_addresses)
 plg_duplicates = table_rows(names_dir / "plg_duplicates.tsv")
 
@@ -1749,6 +1768,10 @@ for obj in objects:
         if len(parts) == 3 and defined_name(parts[2], parts[1]):
             natively_defined.add(defined_name(parts[2], parts[1]))
 plg_functions = {}  # plg key -> {original name: prefixed name}
+scoped_originals = {
+    (owner.lower(), name): old
+    for _, owner, old, name, _, _ in table_rows(names_dir / "scoped_symbols.tsv")
+}
 for obj in objects:
     key = object_overlay(obj)
     if not key or not key.startswith("plg"):
@@ -1759,9 +1782,11 @@ for obj in objects:
         objcopy([f"--redefine-sym={n}={key}_{n}" for n in names], obj)
         for parts in own:
             if len(parts) == 3 and parts[1] == "T":
-                plg_functions.setdefault(key, {})[parts[2]] = f"{key}_{parts[2]}"
+                name = parts[2]
+                original = scoped_originals.get((key, name), name)
+                plg_functions.setdefault(key, {})[original] = f"{key}_{name}"
 if battle:
-    # Native effect entry points, parallel to EFFPURGE's _effectEntryPoints:
+    # Native effect entry points, parallel to EFFPURGE's _nativeEffectEntrySymbols:
     # entry i of effect e is plg<nnn>_<name> when that PLG is compiled, else 0
     # (the effect then stops with a named diagnostic).
     effpurge = (root / "pc/src/game/EFFECT/EFFPURGE.BIN/0.c").read_text()
@@ -1769,12 +1794,10 @@ if battle:
         start = effpurge.index(name + "[] = {")
         return effpurge[start: effpurge.index("};", start)].split("{", 1)[1]
     indices = [int(v, 16) for v in re.findall(r"0x[0-9a-fA-F]+", c_array("_effectEntryPointIndices"))]
-    entry_names = re.findall(r"\w+", c_array("_effectEntryPoints"))
+    entry_names = re.findall(r"\w+", c_array("_nativeEffectEntrySymbols"))
     plg_files = [v.strip() for v in c_array("_plgFiles").split(",") if v.strip()]
-    # Byte-identical plug-ins share one decompiled source and its entries.
-    for copy, original in plg_duplicates:
-        if "plg" + original in plg_functions:
-            plg_functions["plg" + copy] = plg_functions["plg" + original]
+    # Byte-identical plug-ins share the defining overlay's code and names.
+    canonical_plg = dict(plg_duplicates)
     entries = ["0"] * len(entry_names)
     native, missing_plgs = 0, set()
     # Effects with an entry that has no native function. The original table
@@ -1783,19 +1806,25 @@ if battle:
     unresolved = [0] * len(plg_files)
     for effect, plg in enumerate(plg_files):
         number = re.match(r"PLG\((\d+)\)", plg)
+        if not number:
+            continue
+        plugin = number.group(1)
+        owner = canonical_plg.get(plugin, plugin)
+        entry_points = plg_functions.get("plg" + owner, {})
         for i in range(indices[effect], indices[effect + 1]):
-            if entry_names[i] == "NULL":
+            entry = entry_names[i]
+            if entry == "NULL":
                 continue
-            symbol = number and plg_functions.get("plg" + number.group(1), {}).get(entry_names[i])
+            symbol = entry_points.get(entry)
             if symbol:
                 entries[i] = "(void*)" + symbol
                 native += 1
-            elif number:
-                missing_plgs.add(number.group(1))
+            else:
+                missing_plgs.add(plugin)
                 unresolved[effect] = 1
     table = out / "plg_entries.c"
     table.write_text(
-        "/* Generated by build_boot.py from EFFPURGE's _effectEntryPoints. */\n"
+        "/* Generated by build_boot.py from EFFPURGE's _nativeEffectEntrySymbols. */\n"
         + "".join(f"extern char {e[7:]}[];\n" for e in sorted(set(entries)) if e != "0")
         + f"void* pc_plg_entry_points[{len(entries)}] = {{ " + ", ".join(entries) + " };\n"
         + f"unsigned char pc_plg_effect_unresolved[{len(unresolved)}] = {{ "
@@ -2289,6 +2318,11 @@ def lp64_native_imports():
     def plain_array(name):
         """An unsized array (`u_char x[]`) of plain elements: its extent is where the next import starts."""
         infos = [(obj, info) for obj, info in declarations.get(declared_name(name), [])]
+        if name == "vs_field_zoneMusicIds":
+            # Its C declaration bounds the disc table. The Zig field readers
+            # use GlobalMany for indexing, even though the import has a fixed
+            # extent independent of the next live symbol.
+            infos = [(obj, info) for obj, info in infos if not is_zig(obj)]
         return bool(infos) and any(info.get("size") == 0 for _, info in infos) and not any(
             info.get("pointer") or info.get("pointer_words") or (info.get("element") or {}).get("pointer")
             or not (info.get("ps1_size") or is_zig(obj)) for obj, info in infos)

@@ -49,22 +49,22 @@ pub fn vs_field_dropUnsupportedGimmickStack(slot: c_int) callconv(.c) void {
         const found: ?*v.D_800F4538_t = @ptrCast(@alignCast(found_raw));
         const entry = found orelse break;
 
-        if (psx.getBits(&entry.unk0, "unkA_0") != 3) {
-            @as(*align(1) c_int, @ptrCast(&entry.unk0.rootMotion)).* = 0;
-            @as(*align(1) c_int, @ptrCast(&entry.unk0.rootMotion.vz)).* = 0;
-            psx.setBits(&entry.unk0, "unkA_0", 3);
-            if (entry.unk0.slot != 0) {
+        if (psx.getBits(&entry.instance, "movementMode") != 3) {
+            @as(*align(1) c_int, @ptrCast(&entry.instance.rootMotion)).* = 0;
+            @as(*align(1) c_int, @ptrCast(&entry.instance.rootMotion.vz)).* = 0;
+            psx.setBits(&entry.instance, "movementMode", 3);
+            if (entry.instance.slot != 0) {
                 entry.destinationMode = 1;
-                entry.destinationX = psx.conv(i16, entry.unk0.currentTileX);
-                entry.destinationZ = psx.conv(i16, entry.unk0.currentTileZ);
+                entry.destinationX = psx.conv(i16, entry.instance.currentTileX);
+                entry.destinationZ = psx.conv(i16, entry.instance.currentTileZ);
             }
-            entry.unk0.jumpCountdown = 4;
+            entry.instance.jumpCountdown = 4;
         }
 
-        i = @as(c_int, entry.unk0.slot) +% 1;
-        psx.setBits(&entry.unk0, "unkA_3", 0);
-        psx.setBits(&entry.unk0, "movementPending", 0);
-        psx.setBits(entry, "unk5AC_28", 0);
+        i = @as(c_int, entry.instance.slot) +% 1;
+        psx.setBits(&entry.instance, "locomotionState", 0);
+        psx.setBits(&entry.instance, "movementPending", 0);
+        psx.setBits(entry, "supportGimmick", 0);
 
         if (i == 1) {
             i = 2;

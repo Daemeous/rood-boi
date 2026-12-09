@@ -25,10 +25,10 @@ typedef struct {
 } System_dat_h;
 
 void vs_menu_frameworkInitGameInterface(void*);
-static void func_800FA6B8(void);
+static void vs_field_initializeRoomRuntimeState(void);
 void _initScriptFunctionTable(void);
 static void vs_actors_spawnAshleyWithEquipment(void);
-void func_800FA7B0(void);
+void vs_actors_actorTextureSlotIds(void);
 
 #pragma vsstring(start)
 
@@ -239,7 +239,7 @@ extern int vs_field_isInteractionPaused;
 extern int vs_battle_execMode;
 extern void* vs_battle_actionState;
 
-static void func_800F9818(void)
+static void vs_battle_applyLearnedActionUnlocks(void)
 {
     int i;
     int var_v0;
@@ -490,13 +490,13 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
     func_8007D3F8();
     _initScriptFunctionTable();
     vs_effects_initEffectRuntime();
-    func_800FA6B8();
-    func_800FA7B0();
+    vs_field_initializeRoomRuntimeState();
+    vs_actors_actorTextureSlotIds();
     vs_render_initializeTexturePages();
     _loadSystemDat();
     func_800E6EAC();
     vs_main_resetPadAct();
-    func_800F9818();
+    vs_battle_applyLearnedActionUnlocks();
     _zoneContext.currentSceneId = 0;
     _zoneContext.unk38 = 0;
     _zoneContext.mapId = 0;
@@ -539,7 +539,7 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
     vs_battle_cameraCurrentSpherical.delta.yaw = 0;
     vs_battle_cameraCurrentSpherical.delta.distance = 0;
     vs_battle_cameraCurrentSpherical.delta.mode = 1;
-    vs_battle_cameraCurrentSpherical.unk24 = 0;
+    vs_battle_cameraCurrentSpherical.zoomVelocity = 0;
 
     vs_actors_setRoomActorScale(&vector);
 
@@ -555,7 +555,7 @@ void vs_boot_initializeGameplayOverlay(int startState __attribute__((unused)))
     vs_render_configureFieldDisplay(0x140, 0xF0, vs_main_projectionDistance, 0, 0, 0);
 }
 
-static void func_800FA6B8(void)
+static void vs_field_initializeRoomRuntimeState(void)
 {
     vs_main_bzero(vs_field_backgroundReferenceVectors, 0x20);
     vs_main_bzero(&vs_battle_roomData, sizeof vs_battle_roomData);

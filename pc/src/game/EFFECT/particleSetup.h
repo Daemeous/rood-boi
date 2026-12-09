@@ -38,7 +38,7 @@ _Static_assert(sizeof(vs_effects_ParticleState) == __builtin_offsetof(func_800FA
 extern int VS_PARTICLE_CORNER_STATE;
 
 void VS_PARTICLE_RENDER_FUNCTION(
-    vs_effects_ParticleDefinition*, vs_effects_ParticleEmitterScratch*, vs_effects_EffectInstance*, func_800FA098_arg3*);
+    vs_effects_ParticleDefinition*, vs_effects_ParticleEmitterScratch*, vs_effects_EffectInstance*, func_800FA098_arg3*, int);
 
 void VS_PARTICLE_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_ParticleEmitterScratch* arg1,
     vs_effects_EffectInstance* arg2, func_800FA098_arg3* arg3)
@@ -61,7 +61,7 @@ void VS_PARTICLE_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
 
     vs_battle_lerpVector(
         arg0->positionRange, vs_battle_sampleCurve(arg0->positionCurve, arg3->state.age), &arg1->position);
-    temp_s0 = &arg2->transforms[arg0->transformIndex].unk38;
+    temp_s0 = &arg2->transforms[arg0->transformIndex].world;
 
     switch (arg1->flags & 7) {
     case 0:
@@ -278,14 +278,14 @@ void VS_PARTICLE_TARGET_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
 
     switch (arg1->flags & 0x1C0) {
     case 0xC0:
-        arg1->attractionOffset.vx += arg2->transforms[arg0->attractionTransform].unk38.t[0];
-        arg1->attractionOffset.vy += arg2->transforms[arg0->attractionTransform].unk38.t[1];
-        arg1->attractionOffset.vz += arg2->transforms[arg0->attractionTransform].unk38.t[2];
+        arg1->attractionOffset.vx += arg2->transforms[arg0->attractionTransform].world.t[0];
+        arg1->attractionOffset.vy += arg2->transforms[arg0->attractionTransform].world.t[1];
+        arg1->attractionOffset.vz += arg2->transforms[arg0->attractionTransform].world.t[2];
         break;
     case 0x80:
-        arg1->attractionOffset.vx += vs_effects_actionRequest.unkE0.vx;
-        arg1->attractionOffset.vy += vs_effects_actionRequest.unkE0.vy;
-        arg1->attractionOffset.vz += vs_effects_actionRequest.unkE0.vz;
+        arg1->attractionOffset.vx += vs_effects_actionRequest.position.vx;
+        arg1->attractionOffset.vy += vs_effects_actionRequest.position.vy;
+        arg1->attractionOffset.vz += vs_effects_actionRequest.position.vz;
         break;
     case 0:
         break;

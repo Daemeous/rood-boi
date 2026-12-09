@@ -10,10 +10,10 @@ pub fn vs_actors_findActorAtFlightPosition(arg0: c_int, arg1: ?*v.SVECTOR) callc
     var i: c_int = 2;
     while (i < arg0) : (i +%= 1) {
         if (psx.at(table, i).*) |temp| {
-            if (psx.getBits(&temp.unk0, "unkA_5") != 0 and
-                temp.unk0.position.vx == arg1.?.vx and
-                temp.unk0.position.vy == arg1.?.vy and
-                temp.unk0.position.vz == arg1.?.vz)
+            if (psx.getBits(&temp.instance, "motionLocked") != 0 and
+                temp.instance.position.vx == arg1.?.vx and
+                temp.instance.position.vy == arg1.?.vy and
+                temp.instance.position.vz == arg1.?.vz)
             {
                 return i;
             }

@@ -22,7 +22,7 @@ pub fn vs_field_drawRoomGeometry(arg0: ?*anyopaque) callconv(.c) void {
 
     v.g.vs_field_roomPrimitiveRangeEnd().* = v.g.vs_scratch().unk0;
 
-    if (v.g.D_800F1BB0().isActive != 0) {
-        c.vs_render_tintRoomGeometryPrimitives(v.g.vs_field_roomPrimitiveRangeStart().*, v.g.vs_field_roomPrimitiveRangeEnd().*, psx.cptr(c.vs_field_RoomTint, v.g.D_800F1BB0()), 0);
+    if (v.g.vs_field_roomTintState().isActive != 0) {
+        c.vs_render_tintRoomGeometryPrimitives(v.g.vs_field_roomPrimitiveRangeStart().*, v.g.vs_field_roomPrimitiveRangeEnd().*, psx.cptr(c.vs_field_RoomTint, v.g.vs_field_roomTintState()), 0);
     }
 }

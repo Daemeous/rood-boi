@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Material modifiers and workshop material access",
+  "type": "object",
+  "required": ["schema_version", "table", "fields"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": 1 },
+    "table": { "const": "materials" },
+    "fields": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workshop.0.material-mask": { "const": 0 }
+      },
+      "patternProperties": {
+        "^material\\.[0-7]\\.(strength|intelligence|agility)$": {
+          "type": "integer",
+          "minimum": -128,
+          "maximum": 127
+        },
+        "^workshop\\.[1-6]\\.material-mask$": {
+          "type": "integer",
+          "multipleOf": 2,
+          "minimum": 0,
+          "maximum": 254
+        }
+      }
+    }
+  }
+}

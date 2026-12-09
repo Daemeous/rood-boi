@@ -326,7 +326,7 @@ room either way, loaded machine). See `Native_Rendering.md`. Surprises:
 **Phase 2, step 3 (2026-10-10): translucent draws and room blocks.**
 Semi-transparent polygons are native: the room's (stained glass, window
 light, the save point's column), characters' translucent records, and the
-blended builders `func_800B516C`/`vs_render_drawModelGouraudPolygonsWithOverrides` (material groups with
+blended builders `vs_render_drawModelFlatPolygonsWithOverrides`/`vs_render_drawModelGouraudPolygonsWithOverrides` (material groups with
 alternate CLUTs, whole models faded with `B-F`/`B+F`). A list keeps a
 translucent sequence; five-word translucent markers in the ordering table
 draw ranges of it exactly where the PS1 draws those polygons (the room: one

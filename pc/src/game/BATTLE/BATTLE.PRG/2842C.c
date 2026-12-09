@@ -19,19 +19,19 @@ typedef struct {
     void* scriptCursor;
     short objectId;
     short unkA;
-    int unkC;
-    int unk10;
-    int unk14;
-    int unk18;
+    int positionX;
+    int positionY;
+    int positionZ;
+    int motionFrame;
     SVECTOR rotation;
-    short unk24;
-    short unk26;
-    short unk28;
-    short unk2A;
-    short unk2C;
-    short unk2E;
-    short unk30;
-    short unk32;
+    short velocityX;
+    short velocityY;
+    short velocityZ;
+    short linearDamping;
+    short angularVelocityX;
+    short angularVelocityY;
+    short angularVelocityZ;
+    short angularDamping;
 } func_80092F74_t;
 
 /* A script command (file data): its length and opcode, then its parameters. */
@@ -71,8 +71,8 @@ typedef struct {
 } vs_field_RoomEffectInstance;
 
 typedef struct {
-    short unk0;
-    short unk2;
+    short size;
+    short opcode;
 } vs_field_RoomEffectCommandHeader;
 
 typedef struct {
@@ -200,21 +200,21 @@ void vs_battle_drawActorMarker(int, int);
 int vs_actors_targetPoint(int, int, SVECTOR*, int);
 int vs_actors_findBoneIndex(int, int, int);
 int vs_actors_anchorPoint(int, int, SVECTOR*, int);
-int func_800A1AF8(int, int, u_short*, int);
+int vs_actors_getBoneEndpointByIndex(int, int, u_short*, int);
 void* vs_battle_reserveFloatingLabel();
 void vs_battle_removeFloatingLabel(int);
 
 extern int (*vs_field_textureEffectHandlers[])(vs_field_SwingEffectRecord*);
 extern int (*vs_field_roomEffectOpcodeHandlers[])(func_80092F74_t*, vs_field_RoomEffectCommandHeader*);
 extern char vs_field_weatherVolumeByIntensity[];
-extern int D_80068F04[6][4];
-extern u_short D_80068F64[6][4];
-extern int D_80068F94[6];
+extern int vs_battle_markerFrameScreenCorners[6][4];
+extern u_short vs_battle_markerFrameTexCoords[6][4];
+extern int vs_battle_markerIconOffsets[6];
 extern int vs_battle_actorMarkerSides;
 int vs_core_mathAddPackedScreenCoordinates(int, int);
 int vs_field_gimmickSubtype(int);
 void vs_battle_drawDirectionalGroundMarker(SVECTOR*, int);
-extern char D_800691E4[4]; /* the format "%d" */
+extern char vs_battle_valueLabelDecimalFormat[4]; /* the format "%d" */
 extern RECT vs_battle_labelCaptionRects[];
 typedef struct {
     u_char count;
@@ -223,16 +223,16 @@ typedef struct {
 } CombatLabel;
 extern CombatLabel vs_battle_statusLabelLayouts[];
 extern const CVECTOR vs_battle_statusLabelColors[];
-extern const RECT D_80069144[7];
-extern const RECT D_8006917C[13];
-extern int D_800E861C[];
+extern const RECT vs_battle_statChangeFirstWordRects[7];
+extern const RECT vs_battle_statChangeSecondWordRects[13];
+extern int vs_battle_valueCaptionRectIndices[];
 extern short vs_battle_lockedLabelHalfHeights[];
 extern RECT vs_battle_lockedLabelPieces[];
 extern u_short vs_field_roomAnimationTicks;
 extern short vs_field_isRoomEffectSoundRestored;
 extern short vs_field_weatherParameters[];
 extern short vs_field_weatherIntensityScale;
-extern short D_800F1DA8;
+extern short vs_field_weatherIntensityStep;
 extern short vs_field_backgroundOffsetX;
 extern short vs_field_backgroundOffsetY;
 extern short vs_field_weatherAmbientSoundId;
@@ -341,7 +341,7 @@ int vs_field_releaseRoomEffects(void);
 
 int vs_field_executeRoomEffectCommands(func_80092F74_t* arg0, int arg1, vs_field_RoomEffectInstance* arg2);
 
-int func_80092C68(func_80092F74_t* arg0, vs_field_RoomEffectCommand* arg1);
+int vs_field_setRoomEffectBoxVelocity(func_80092F74_t* arg0, vs_field_RoomEffectCommand* arg1);
 
 int vs_field_setRoomEffectVelocity(func_80092F74_t* arg0, vs_field_RoomEffectCommand* arg1);
 
@@ -403,11 +403,11 @@ int vs_battle_queueActorStatusLabels(int arg0, int arg1, int arg2, int arg3);
 
 int vs_battle_queueActorStatusLabel(int arg0, int arg1, int arg2, int arg3);
 
-INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", D_80068F04);
+INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", vs_battle_markerFrameScreenCorners);
 
-INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", D_80068F64);
+INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", vs_battle_markerFrameTexCoords);
 
-INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", D_80068F94);
+INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", vs_battle_markerIconOffsets);
 
 INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", vs_battle_labelCaptionRects);
 
@@ -415,11 +415,11 @@ INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", vs_battle_statu
 
 INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", vs_battle_statusLabelColors);
 
-INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", D_80069144);
+INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", vs_battle_statChangeFirstWordRects);
 
-INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", D_8006917C);
+INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", vs_battle_statChangeSecondWordRects);
 
-INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", D_800691E4);
+INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", vs_battle_valueLabelDecimalFormat);
 
 #ifdef ROOD_PC
 /* PC_CLASSIC: a word over an actor (MISS or a combat label) for the classic layer
@@ -427,7 +427,7 @@ INCLUDE_RODATA("build/src/BATTLE/BATTLE.PRG/nonmatchings/2842C", D_800691E4);
  */
 #define PC_ACTOR_WORD(miss, call)                                                                       \
     do {                                                                                                \
-        pc_classic_actor_word pc_word = { label, miss, label->unkB, label->unkC, label->unkE & 1 };    \
+        pc_classic_actor_word pc_word = { label, miss, label->frame, label->value, label->colorFlags & 1 };    \
         PC_CLASSIC(PC_CLASSIC_SITE_ACTOR_WORD, &pc_word, screen[0], screen[1], call);                  \
     } while (0)
 #endif

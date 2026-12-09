@@ -61,7 +61,7 @@ pub fn vs_battle_drawActorMarker(actor: c_int, kind_arg: c_int) callconv(.c) voi
         record.y = position.vy;
         record.z = z;
 
-        const offsets = v.g.D_80068F94();
+        const offsets = v.g.vs_battle_markerIconOffsets();
         switch (kind) {
             0 => return,
             1, 2, 3 => {
@@ -118,8 +118,8 @@ pub fn vs_battle_drawActorMarker(actor: c_int, kind_arg: c_int) callconv(.c) voi
             },
             else => {},
         }
-        const corners = psx.at(v.g.D_80068F04(), side);
-        const uv = psx.at(v.g.D_80068F64(), side);
+        const corners = psx.at(v.g.vs_battle_markerFrameScreenCorners(), side);
+        const uv = psx.at(v.g.vs_battle_markerFrameTexCoords(), side);
         // The bubble's quad (colour 0x808080, page 0x17, CLUT 0x373E), placed at the head of the slot as the packet was.
         _ = sprite_item.ft4(ot, false, false, 0x17, 0x373E, 0x808080,
             &[4]c_int{ c.vs_core_mathAddPackedScreenCoordinates(xy, corners[0]), c.vs_core_mathAddPackedScreenCoordinates(xy, corners[1]), c.vs_core_mathAddPackedScreenCoordinates(xy, corners[2]), c.vs_core_mathAddPackedScreenCoordinates(xy, corners[3]) },

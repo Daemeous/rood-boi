@@ -39,7 +39,7 @@ pub fn vs_effects_tickChildEffectTrack(script: ?*v.vs_effects_EffectInstance, st
     var spawn: v.vs_effects_EffectSpawnRequest = undefined; // unk21..unk24 stay uninitialised, as in the C
     const event: *align(1) Event = @ptrCast(psx.get(state.data).?);
     var result: c_int = 1;
-    const block = psx.get(s.context.unk30) orelse return result;
+    const block = psx.get(s.context.timeline) orelse return result;
     if (event.frame <= block.frame) {
         if (state.index < targetsCount()) {
             if (state.delay == 0) {

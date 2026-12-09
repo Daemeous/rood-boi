@@ -8,15 +8,15 @@ const c = @import("c_38C1C");
 /// Starts an actor's jump to a scripted anchor or a tile, setting its velocity and hang frames.
 pub fn startJump(actor: ?*v.D_800F4538_t, target: [*c]u8, speed_in: c_int, facing: c_short) callconv(.c) void {
     const a: *v.D_800F4538_t = actor.?;
-    const flags: *align(1) c_uint = psx.bitsAt(c_uint, &a.unk0._bits_skip, 0);
+    const flags: *align(1) c_uint = psx.bitsAt(c_uint, &a.instance._bits_skip, 0);
     if ((flags.* & 0x70000) != 0) return;
 
-    a.unk0.jumpCountdown = 6;
+    a.instance.jumpCountdown = 6;
     const word5ac: *align(1) c_uint = psx.bitsAt(c_uint, &a._bits_routePhase, 0);
     word5ac.* &= ~@as(c_uint, 0x4000000);
     var speed = speed_in;
     if (speed >= @as(c_int, a.runSpeed)) {
-        a.unk0.jumpCountdown = 2;
+        a.instance.jumpCountdown = 2;
     }
     if (speed < 18) {
         speed = 18;
@@ -42,9 +42,9 @@ pub fn startJump(actor: ?*v.D_800F4538_t, target: [*c]u8, speed_in: c_int, facin
     a.routeTarget.vy = xy[1];
     a.destinationX = psx.conv(i16, x);
     a.destinationZ = psx.conv(i16, z);
-    x -%= @as(c_int, a.unk0.position.vx);
-    y -%= @as(c_int, a.unk0.position.vy);
-    z -%= @as(c_int, a.unk0.position.vz);
+    x -%= @as(c_int, a.instance.position.vx);
+    y -%= @as(c_int, a.instance.position.vy);
+    z -%= @as(c_int, a.instance.position.vz);
 
     var i: c_int = x;
     if (x < 0) i = -%x;
@@ -62,8 +62,8 @@ pub fn startJump(actor: ?*v.D_800F4538_t, target: [*c]u8, speed_in: c_int, facin
     var velocity: c_int = 0;
 
     if (y <= 0) {
-        if (a.unk0.slot != 0) {
-            c.vs_audio_playActorModelSound(@ptrCast(&a.unk0), 12);
+        if (a.instance.slot != 0) {
+            c.vs_audio_playActorModelSound(@ptrCast(&a.instance), 12);
         }
         i = @intFromBool(y >= -64);
         if ((flags.* & 0x400000) != 0) i +%= 3;
@@ -78,11 +78,11 @@ pub fn startJump(actor: ?*v.D_800F4538_t, target: [*c]u8, speed_in: c_int, facin
                 fall -%= @divTrunc(velocity, 2);
             }
             frames +%= hangFrames;
-            a.unk0.rootMotion.vx = psx.conv(i16, @divTrunc(x, frames));
-            a.unk0.rootMotion.vz = psx.conv(i16, @divTrunc(z, frames));
-            a.unk0.rootMotion.vy = psx.conv(i16, @divTrunc(-%velocity, 2));
-            const vx: c_int = @as(c_int, a.unk0.rootMotion.vx);
-            const vz: c_int = @as(c_int, a.unk0.rootMotion.vz);
+            a.instance.rootMotion.vx = psx.conv(i16, @divTrunc(x, frames));
+            a.instance.rootMotion.vz = psx.conv(i16, @divTrunc(z, frames));
+            a.instance.rootMotion.vy = psx.conv(i16, @divTrunc(-%velocity, 2));
+            const vx: c_int = @as(c_int, a.instance.rootMotion.vx);
+            const vz: c_int = @as(c_int, a.instance.rootMotion.vz);
             const vxAbs: c_int = if (vx >= 0) vx else -%vx;
             const vzAbs: c_int = if (vz >= 0) vz else -%vz;
             if (!(vxAbs > speed or vzAbs > speed)) break;
@@ -107,15 +107,15 @@ pub fn startJump(actor: ?*v.D_800F4538_t, target: [*c]u8, speed_in: c_int, facin
             hangFrames +%= @divTrunc(minFrames -% frames, 2) +% 1;
             frames = minFrames;
         }
-        a.unk0.rootMotion.vx = psx.conv(i16, @divTrunc(x, frames));
-        a.unk0.rootMotion.vz = psx.conv(i16, @divTrunc(z, frames));
-        a.unk0.rootMotion.vy = psx.conv(i16, @divTrunc((-%(hangFrames +% 1)) *% accel, 2));
+        a.instance.rootMotion.vx = psx.conv(i16, @divTrunc(x, frames));
+        a.instance.rootMotion.vz = psx.conv(i16, @divTrunc(z, frames));
+        a.instance.rootMotion.vy = psx.conv(i16, @divTrunc((-%(hangFrames +% 1)) *% accel, 2));
         if ((flags.* & 0x400000) != 0) animation = 35;
     }
 
     a.jumpFrames = psx.conv(i16, frames);
     a.destinationMode = 2;
-    c.vs_actors_playActorAnimation(@as(c_int, a.unk0.slot), animation, 0, 4);
+    c.vs_actors_playActorAnimation(@as(c_int, a.instance.slot), animation, 0, 4);
     flags.* = (flags.* & ~@as(c_uint, 0x70000)) | 0x20000;
-    c.vs_actors_turnActorToAtRate(@as(c_int, a.unk0.slot), @as(c_int, facing), 8);
+    c.vs_actors_turnActorToAtRate(@as(c_int, a.instance.slot), @as(c_int, facing), 8);
 }

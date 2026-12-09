@@ -199,6 +199,7 @@ typedef struct {
     const short* vertices;
     const void *view, *owner;
     int plain; /* untextured: the cells are flat or shaded colour, the page only names the blend mode */
+    const void* source; /* identity of this grid inside its effect, for projected cells */
 } pc_patch;
 /* The native shape of a patch (effect_native.c): the cells as world-space polygons of an effects list, which `pc_effect_patch_native` fills (its entries in the order `order` names the cells in: the order the table draws them). */
 int pc_effect_patch_native(const pc_patch* p, const unsigned char* order, unsigned* list, int* first);
@@ -208,6 +209,9 @@ int pc_prim_patch(const pc_patch* p, unsigned* ot, unsigned** cursor);
  * ones one item and one marker (0: none staged). Cells keep the slot `depth` they were staged at. */
 pc_item* pc_prim_stage(int kind, int verts, int flags, int depth);
 int pc_prim_commit(unsigned* ot, unsigned** cursor);
+/* Give the last staged cell its source identity from before the cull.
+ * A new occupant of the same slot starts its own history. */
+void pc_prim_stage_identity(pc_item* item, const void* source, unsigned index, int newly_born);
 /* A staged polygon's corner in the world: the screen position (sx, sy) the game gave it, at the depth of `point` (short x, y, z, in the space `view` takes
  * to the camera): the point of that depth that the game's camera draws there, so the picture at the game's camera is the game's own, to the pixel (a
  * ribbon's width in pixels becomes a length in the world). A batch whose cells all have the four corners is drawn

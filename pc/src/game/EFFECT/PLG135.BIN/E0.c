@@ -23,9 +23,9 @@ typedef struct {
     u_char u;
     u_char v;
 } vs_closedRingUV;
-extern u_char D_800FC96C[][4];
+extern u_char vs_effects_plg135ClosedRingColorFactors[][4];
 
-int func_800F98E0(func_800D4910_t* arg0, u_int arg1, int arg2)
+int vs_effect_rendingGale_0(func_800D4910_t* arg0, u_int arg1, int arg2)
 {
     vs_gte_view view;
     vs_gte_result projected;
@@ -39,7 +39,7 @@ int func_800F98E0(func_800D4910_t* arg0, u_int arg1, int arg2)
     u_char u[17];
     u_char v[3];
     MATRIX unusedTransform;
-    func_800FB4C0_t child = { 0 }; /* (unk60_8, the draw order the children take: 0, their own) */
+    func_800FB4C0_t child = { 0 }; /* (variant, the draw order the children take: 0, their own) */
     vs_closedRingState* state;
     vs_effects_ParticleEmitterScratch* scratch = &pc_effect_scratch;
     vs_effects_ParticleDefinition* effect;
@@ -85,12 +85,12 @@ int func_800F98E0(func_800D4910_t* arg0, u_int arg1, int arg2)
     case 2: {
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         scratch->flags = effect->flags;
-        actorMatrix = &battle->transforms[effect->transformIndex].unk38;
+        actorMatrix = &battle->transforms[effect->transformIndex].world;
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         column = vs_battle_sampleCurve(effect->innerExtentCurve, state->age);
         fraction = vs_core_mathInterpolateShortPairQ7(effect->innerExtentRange, column);
         column = ((u_char*)effect)[7];
-        factorBytes = ((u_char*)D_800FC96C) + (column & 0x1C);
+        factorBytes = ((u_char*)vs_effects_plg135ClosedRingColorFactors) + (column & 0x1C);
         factors[0] = factorBytes[0];
         factors[1] = factorBytes[1];
         factors[2] = factorBytes[2];
@@ -201,7 +201,7 @@ int func_800F98E0(func_800D4910_t* arg0, u_int arg1, int arg2)
         }
 
         if (scratch->flags & 0x20000) {
-            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].unk58, vs_gte_screen_current());
+            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].view, vs_gte_screen_current());
         } else {
             view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
         }
@@ -238,20 +238,20 @@ int func_800F98E0(func_800D4910_t* arg0, u_int arg1, int arg2)
         }
 
         if (effect->tickEvent) {
-            child.unk60 = 0;
+            child.transparency = 0;
             if (effect->flags & 0x20000) {
                 view = vs_gte_view_of(actorMatrix, VS_GTE_NO_SCREEN);
                 (&scratch->vector)->vx = scratch->position.vx,
                 (&scratch->vector)->vy = scratch->position.vy,
                 (&scratch->vector)->vz = scratch->position.vz;
                 vs_gte_transform_to(&scratch->aimPoint, &view, &scratch->vector);
-                (&child.unkC)->vx = scratch->aimPoint.vx * 4096,
-                (&child.unkC)->vy = scratch->aimPoint.vy * 4096,
-                (&child.unkC)->vz = scratch->aimPoint.vz * 4096;
+                (&child.position)->vx = scratch->aimPoint.vx * 4096,
+                (&child.position)->vy = scratch->aimPoint.vy * 4096,
+                (&child.position)->vz = scratch->aimPoint.vz * 4096;
             } else {
-                (&child.unkC)->vx = scratch->position.vx * 4096,
-                (&child.unkC)->vy = scratch->position.vy * 4096,
-                (&child.unkC)->vz = scratch->position.vz * 4096;
+                (&child.position)->vx = scratch->position.vx * 4096,
+                (&child.position)->vy = scratch->position.vy * 4096,
+                (&child.position)->vz = scratch->position.vz * 4096;
             }
             vs_effects_emitParticleEvent(battle, effect->tickEvent - 1, 0, 0, &child);
         }
@@ -277,12 +277,12 @@ int func_800F98E0(func_800D4910_t* arg0, u_int arg1, int arg2)
     return alive;
 }
 
-#define VS_TRAIL_ORIGIN_FUNCTION func_800FA84C
-#define VS_TRAIL_TARGET_FUNCTION func_800FAFE8
-#define VS_TRAIL_CONTROL_FUNCTION func_800FB200
-#define VS_TRAIL_INIT_FUNCTION func_800FB6D8
-#define VS_TRAIL_UPDATE_FUNCTION func_800FB850
-#define VS_TRAIL_RENDER_FUNCTION func_800FB9DC
-#define VS_TRAIL_DISPATCH_FUNCTION func_800FC42C
+#define VS_TRAIL_ORIGIN_FUNCTION vs_effect_rendingGale_1_origin
+#define VS_TRAIL_TARGET_FUNCTION vs_effects_plg135NinePointTrailSetTarget
+#define VS_TRAIL_CONTROL_FUNCTION vs_effects_plg135NinePointTrailSetControl
+#define VS_TRAIL_INIT_FUNCTION vs_effects_plg135NinePointTrailInit
+#define VS_TRAIL_UPDATE_FUNCTION vs_effects_plg135NinePointTrailAdvance
+#define VS_TRAIL_RENDER_FUNCTION vs_effects_plg135NinePointTrailDraw
+#define VS_TRAIL_DISPATCH_FUNCTION vs_effect_rendingGale_1
 #define VS_TRAIL_CORNER_STATE vs_effects_plg135TrailEmissionCounter
 #include "pc/src/game/EFFECT/trails9.h"

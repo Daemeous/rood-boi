@@ -12,7 +12,7 @@ pub fn vs_battle_queueChainCount(arg0: c_int) callconv(.c) c_int {
 
     var i: c_int = 0;
     while (i < @as(c_int, v.g.vs_battle_floatingLabelCount().*)) : (i +%= 1) {
-        if (psx.at(base, i).*.unk8.u16 == 5) {
+        if (psx.at(base, i).*.key.u16 == 5) {
             c.vs_battle_removeFloatingLabel(i);
             break;
         }
@@ -24,12 +24,12 @@ pub fn vs_battle_queueChainCount(arg0: c_int) callconv(.c) c_int {
 
     const q_raw = c.vs_battle_reserveFloatingLabel();
     const q: [*c]v.D_800F1BAC_t = @ptrCast(@alignCast(q_raw));
-    q.*.unk8.u8[0] = 5;
-    q.*.unkB = 0;
-    q.*.unk8.u8[1] = 0;
-    q.*.unkC = psx.conv(u16, arg0);
-    if (@as(c_int, q.*.unkC) >= 1000) {
-        q.*.unkC = 999;
+    q.*.key.u8[0] = 5;
+    q.*.frame = 0;
+    q.*.key.u8[1] = 0;
+    q.*.value = psx.conv(u16, arg0);
+    if (@as(c_int, q.*.value) >= 1000) {
+        q.*.value = 999;
     }
     v.g.vs_battle_floatingLabelCount().* = psx.conv(i16, @as(c_int, v.g.vs_battle_floatingLabelCount().*) +% 1);
     return 0;

@@ -9,8 +9,8 @@ const sprite_item = @import("common").sprite_item;
 
 const NativeBegin = *const fn () callconv(.c) void;
 const NativeTakes = *const fn (c_int, c_int, c_int, c_int) callconv(.c) c_int;
-const NativeNode = *const fn (c_int, [*]const c_int, [*]const c_int, [*]const c_int, [*]const c_int, [*c]const c_int, c_int, c_uint, c_int, ?*const anyopaque, c_int, c_uint) callconv(.c) void;
-const NativeItems = *const fn ([*c]c_uint, [*c]c_uint) callconv(.c) void;
+const NativeNode = *const fn (c_int, [*]const c_int, [*]const c_int, [*]const c_int, [*]const c_int, [*c]const c_int, c_int, c_uint, c_int, ?*const anyopaque, c_int, c_uint, *const [5]c_uint, [*]const [4][2]i16) callconv(.c) void;
+const NativeItems = *const fn ([*c]c_uint, [*c]c_uint, [*c]const c_int, c_int, ?*const anyopaque, c_int) callconv(.c) void;
 /// The most tiles of a node the native list takes (effect_native.c: the same limit).
 const max_node_tiles = 32;
 const NativeEnd = *const fn ([*c]c_uint, [*c]c_uint) callconv(.c) [*c]c_uint;
@@ -109,14 +109,14 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
         var projView: gte.View = undefined; // the matrices the registers held for this node's projections
         if (node.flags & 0x20000 != 0) {
             if (node.flags & 0x80000 != 0) {
-                const m = &psx.at(&parent.?.transforms, node.matrixIndex).unk38;
+                const m = &psx.at(&parent.?.transforms, node.matrixIndex).world;
                 const attached = gte.viewOf(m, gte.screenCurrent());
                 b = z;
                 const moved = gte.transform(&attached, &[3]i16{ psx.conv(i16, a), psx.conv(i16, a >> 16), psx.conv(i16, b) });
                 b = moved.mac[2];
                 if (b > 0) continue;
             }
-            const m = &psx.at(&parent.?.transforms, node.matrixIndex).unk58;
+            const m = &psx.at(&parent.?.transforms, node.matrixIndex).view;
             projView = gte.viewOf(m, gte.screenCurrent());
         } else {
             if ((node.flags & 0x80000) != 0 and y > 0) continue;
@@ -194,6 +194,7 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
         var page_clut: [max_node_tiles]c_int = undefined;
         var tile_rgb: [max_node_tiles]c_int = undefined;
         var tile_xy: [max_node_tiles * 4]c_int = undefined;
+        var local_corners: [max_node_tiles][4][2]i16 = undefined;
         var tile_uv: [max_node_tiles * 4]c_int = undefined;
         const tiles: [*c]align(1) const SpriteTile = @ptrCast(psx.get(v.g.vs_effects_package().*.?.block1Data));
         var tile = tiles + indices.dataIndex;
@@ -253,12 +254,12 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
             xy[2] = (@as(c_int, c2[0]) & 0xFFFF) +% (@as(c_int, c2[1]) << 16);
             uv[0] = z & 0xFFFF;
             const c3 = gte.lightTransform(&light, &background, &corner(tile[0].corners[3]));
-            tile += 1;
             xy[3] = (@as(c_int, c3[0]) & 0xFFFF) +% (@as(c_int, c3[1]) << 16);
             // The tile: a textured quad with its page (the high half of its first word) and CLUT, semi-transparent by the CLUT's top
             // bit; the colour word's command byte is the packet's (the item's colour is its low three bytes).
             if (native) {
                 const k: usize = @intCast(index);
+                local_corners[k] = tile[0].corners;
                 page_clut[k] = y;
                 tile_rgb[k] = rgb;
                 @memcpy(tile_xy[k * 4 ..][0..4], &xy);
@@ -267,6 +268,7 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
                 const item = sprite_item.ft4(@ptrCast(otSlot(depth)), false, y & 0x8000 != 0, y >> 16, y & 0xFFFF, rgb, &xy, &uv);
                 sprite_item.bracketed(item);
             }
+            tile += 1;
         }
         if (native) {
             if (psx.weak(NativeNode, "pc_particles_native_node")) |native_node| {
@@ -274,10 +276,11 @@ pub fn drawParticles(head: ?*v.func_800D6E44_t) callconv(.c) void {
                 const attached = node.flags & 0x20000 != 0;
                 const source: c_uint = (@as(c_uint, @truncate(@intFromPtr(psx.get(animation.program)))) *% 2654435761) ^ (@as(c_uint, animation.textureIndex) << 8) ^
                     (if (attached) 0x10000 +% @as(c_uint, node.matrixIndex) else 0);
-                native_node(indices.unk0, &page_clut, &tile_rgb, &tile_xy, &tile_uv, &view, centre_sz, centre_xy, depth, node, node.curves.fields.age, (source & 0x07ffffff) | (if (attached) @as(c_uint, 0x08000000) else 0) | 1); // attached: glows.c
+                native_node(indices.unk0, &page_clut, &tile_rgb, &tile_xy, &tile_uv, &view, centre_sz, centre_xy, depth, node, node.curves.fields.age, (source & 0x07ffffff) | (if (attached) @as(c_uint, 0x08000000) else 0) | 1, &light, &local_corners); // attached: glows.c
             }
         } else if (psx.weak(NativeItems, "pc_particles_native_items")) |items| {
-            items(node_start, @ptrCast(@alignCast(psx.get(v.g.vs_scratch().unk0).?)));
+            items(node_start, @ptrCast(@alignCast(psx.get(v.g.vs_scratch().unk0).?)), &view, depth,
+                if (layered) node else null, node.curves.fields.age);
         }
     }
     if (psx.weak(NativeEnd, "pc_particles_native_end")) |native_end| {

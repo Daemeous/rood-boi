@@ -11,9 +11,9 @@ pub fn vs_actors_actorFacingDeltaToPoint(arg0: ?*v.D_800F4538_t, arg1: ?*v.SVECT
     const target = arg1 orelse return 0;
     const self = arg0.?;
 
-    const dx: c_int = @as(c_int, target.vx) -% @as(c_int, self.unk0.position.vx);
-    const dz: c_int = @as(c_int, target.vz) -% @as(c_int, self.unk0.position.vz);
-    const facing: c_int = @as(c_int, self.unk0.facing);
+    const dx: c_int = @as(c_int, target.vx) -% @as(c_int, self.instance.position.vx);
+    const dz: c_int = @as(c_int, target.vz) -% @as(c_int, self.instance.position.vz);
+    const facing: c_int = @as(c_int, self.instance.facing);
 
     var dir: c_int = undefined;
     if (dx == 0 and dz == 0) {

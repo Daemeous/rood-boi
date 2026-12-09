@@ -18,14 +18,14 @@ pub fn vs_field_canActorHangFromLedge(actor: ?*v.D_800F4538_t, offset: ?*v.SVECT
     off.vx = 0;
     off.vz = 0;
     off.vy = psx.conv(i16, @as(c_int, off.vy) +% 0xEC);
-    const saved: v.probePosition = @as(*align(1) v.probePosition, @ptrCast(&a.unk0.position)).*;
-    const pos = &a.unk0.position;
+    const saved: v.probePosition = @as(*align(1) v.probePosition, @ptrCast(&a.instance.position)).*;
+    const pos = &a.instance.position;
     pos.vx = psx.conv(i16, @as(c_int, pos.vx) +% @as(c_int, off.vx));
     pos.vy = psx.conv(i16, @as(c_int, pos.vy) +% @as(c_int, off.vy));
     pos.vz = psx.conv(i16, @as(c_int, pos.vz) +% @as(c_int, off.vz));
-    psx.setBits(&a.unk0, "unkA_3", 2);
+    psx.setBits(&a.instance, "locomotionState", 2);
     if (c.vs_field_resolveActorTerrainMotion(@ptrCast(a), @ptrCast(motion), &height, 0) != 3 and
-        psx.getBits(a, "unk5AC_13") == 0 and height < 5)
+        psx.getBits(a, "onLedge") == 0 and height < 5)
     {
         height = fixed_angle.sineQ12(0x200);
         height = @divTrunc(height *% @as(c_int, a.collisionRadius), 4096);
@@ -44,10 +44,10 @@ pub fn vs_field_canActorHangFromLedge(actor: ?*v.D_800F4538_t, offset: ?*v.SVECT
             }
         }
     }
-    psx.setBits(&a.unk0, "unkA_3", 0);
-    psx.setBits(&a.unk0, "movementPending", 0);
+    psx.setBits(&a.instance, "locomotionState", 0);
+    psx.setBits(&a.instance, "movementPending", 0);
     off.vx = 0;
     off.vz = 0;
-    @as(*align(1) v.probePosition, @ptrCast(&a.unk0.position)).* = saved;
+    @as(*align(1) v.probePosition, @ptrCast(&a.instance.position)).* = saved;
     return valid;
 }

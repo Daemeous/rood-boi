@@ -192,7 +192,7 @@ static void copy_text(char* out, int size, const char* text)
 
 static vs_battle_actor2* ashley(void)
 {
-    return vs_battle_characterState ? vs_battle_characterState->unk3C : NULL;
+    return vs_battle_characterState ? vs_battle_characterState->stats : NULL;
 }
 
 static const char* spell_table(int school)

@@ -16,7 +16,7 @@ pub fn vs_actors_isActorActionAnimationBusy(arg0: c_int) callconv(.c) c_int {
     }
     const t = temp_a1.?;
 
-    const kind = psx.getBits(&t.unk0, "unk9_0");
+    const kind = psx.getBits(&t.instance, "actionAnimationState");
     if (kind != 0 and kind != 5 and kind != 11) {
         return 1;
     }

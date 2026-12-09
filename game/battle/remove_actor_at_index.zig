@@ -19,7 +19,7 @@ pub fn removeActorAtIndex(index: c_uint, arg1: c_int) callconv(.c) c_int {
                 _ = c.vs_field_releaseGimmickInstance(psx.conv(c_int, index));
             } else {
                 _ = c.vs_content_releaseActorModel(psx.conv(c_int, index));
-                if (actor.unk40 == 2) {
+                if (actor.allocationKind == 2) {
                     _ = c.vs_content_releaseActorModel(psx.conv(c_int, index +% 4));
                 }
             }

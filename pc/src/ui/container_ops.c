@@ -533,10 +533,10 @@ void pc_ctr_bag_to_container(const pc_ctr* c) /* _copyInventoryToContainer 555 *
     int i;
 
     vs_main_inventory_t* inventory = c->bag;
-    vs_menu_container* container = &c->st->unk105B0;
+    vs_menu_container* container = &c->st->gadgetBag;
 
     zero(&container->data, sizeof container->data);
-    zero(&c->st->unk105B0.indices, sizeof c->st->unk105B0.indices);
+    zero(&c->st->gadgetBag.indices, sizeof c->st->gadgetBag.indices);
 
     for (i = 0; i < 7; ++i) {
         int j;
@@ -562,7 +562,7 @@ void pc_ctr_container_to_bag(const pc_ctr* c) /* _copyContainerToInventory 592 *
 {
     int i;
 
-    vs_menu_container* container = &c->st->unk105B0;
+    vs_menu_container* container = &c->st->gadgetBag;
     vs_main_inventory_t* inventory = c->bag;
 
     for (i = 0; i < 7; ++i) {
@@ -628,13 +628,13 @@ void pc_ctr_misc_sim(const pc_ctr* c) /* func_801031A0 259 */
 {
     int i;
     int var_a2;
-    vs_menu_containerData* container = &c->st->unk4BB0;
+    vs_menu_containerData* container = &c->st->transferPreview;
 
     copy(&container->misc, c->dst->data.misc, sizeof container->misc);
 
     for (var_a2 = c->st->itemsToTransfer[0], i = 0; var_a2 != 0; ++i, var_a2 = c->st->itemsToTransfer[i]) {
         if (PC_CTR_ENTRY_CATEGORY(var_a2) == itemCategoryMisc) {
-            pc_ctr_copy_item(PC_CTR_COPY | itemCategoryMisc, container, PC_CTR_ENTRY_SLOT(var_a2), &c->st->unk87B0);
+            pc_ctr_copy_item(PC_CTR_COPY | itemCategoryMisc, container, PC_CTR_ENTRY_SLOT(var_a2), &c->st->stagedTransfer);
         }
     }
 }
@@ -642,7 +642,7 @@ void pc_ctr_misc_sim(const pc_ctr* c) /* func_801031A0 259 */
 int pc_ctr_misc_count(const pc_ctr* c) /* func_80103270 276 (vs_menu_containerTransferredMiscCount) */
 {
     pc_ctr_misc_sim(c);
-    return (u_short)pc_ctr_count(itemCategoryMisc, &c->st->unk4BB0);
+    return (u_short)pc_ctr_count(itemCategoryMisc, &c->st->transferPreview);
 }
 
 int pc_ctr_weapon_parts(const pc_ctr* c, int arg0) /* _getWeaponsubItemCount 1963 */
@@ -671,7 +671,7 @@ int pc_ctr_shield_parts(const pc_ctr* c, int arg0) /* _getShieldsubItemCount 197
 int pc_ctr_over(const pc_ctr* c, int arg0, int arg1) /* func_801066DC 1989 */
 {
     int temp_s0 = pc_ctr_count(arg0, &c->dst->data);
-    int temp_s1 = arg1 + (temp_s0 + pc_ctr_count(arg0, &c->st->unk87B0));
+    int temp_s1 = arg1 + (temp_s0 + pc_ctr_count(arg0, &c->st->stagedTransfer));
 
     if (c->mode != 0) {
         return pc_ctr_cap(arg0) < temp_s1;
@@ -730,13 +730,13 @@ void pc_ctr_unstage(const pc_ctr* c, int arg0) /* func_801068BC 2043 */
     temp_s0 = c->st->itemsToTransfer[arg0];
     temp_s2 = PC_CTR_ENTRY_CATEGORY(temp_s0);
     temp_s0_2 = PC_CTR_ENTRY_SLOT(temp_s0);
-    pc_ctr_copy_item(temp_s2 | 0x10, &c->src->data, temp_s0_2, &c->st->unk87B0);
-    pc_ctr_init_object(temp_s2, temp_s0_2, &c->st->unk87B0);
+    pc_ctr_copy_item(temp_s2 | 0x10, &c->src->data, temp_s0_2, &c->st->stagedTransfer);
+    pc_ctr_init_object(temp_s2, temp_s0_2, &c->st->stagedTransfer);
 }
 
 void pc_ctr_stage(const pc_ctr* c, int arg0, int arg1) /* func_80106948 2057 */
 {
-    pc_ctr_copy_item(arg0 | 0x10, &c->st->unk87B0, arg1, &c->src->data);
+    pc_ctr_copy_item(arg0 | 0x10, &c->st->stagedTransfer, arg1, &c->src->data);
     pc_ctr_init_object(arg0, arg1, &c->src->data);
 }
 
@@ -776,7 +776,7 @@ void pc_ctr_transfer_clean(const pc_ctr* c) /* func_80106A50 2091 */
 
     for (i = 0; i < 64; ++i) {
         int source = temp_s2[i];
-        if ((source != 0) && (pc_ctr_item_id(PC_CTR_ENTRY_CATEGORY(source), PC_CTR_ENTRY_SLOT(source), &c->st->unk87B0) == 0)) {
+        if ((source != 0) && (pc_ctr_item_id(PC_CTR_ENTRY_CATEGORY(source), PC_CTR_ENTRY_SLOT(source), &c->st->stagedTransfer) == 0)) {
             temp_s2[i] = 0;
         }
     }
@@ -812,7 +812,7 @@ void pc_ctr_transfer_clean(const pc_ctr* c) /* func_80106A50 2091 */
 
     for (k = 0; k < 7; ++k) {
         for (i = 0; i < pc_ctr_slots(k); ++i) {
-            if ((pc_ctr_item_id(k, i, &c->st->unk87B0) != 0) && (pc_ctr_transfer_find(c, k, i) == 0)) {
+            if ((pc_ctr_item_id(k, i, &c->st->stagedTransfer) != 0) && (pc_ctr_transfer_find(c, k, i) == 0)) {
                 pc_ctr_transfer_add(c, k, i);
             }
         }
@@ -836,8 +836,8 @@ void pc_ctr_commit(const pc_ctr* c) /* func_80107490 state 15, YES (3010-3026) *
     int temp_s3;
 
     while ((temp_s2 = c->st->itemsToTransfer[0])) {
-        pc_ctr_copy_item(PC_CTR_ENTRY_CATEGORY(temp_s2) | 0x10, &c->dst->data, PC_CTR_ENTRY_SLOT(temp_s2), &c->st->unk87B0);
-        pc_ctr_init_object(PC_CTR_ENTRY_CATEGORY(temp_s2), PC_CTR_ENTRY_SLOT(temp_s2), &c->st->unk87B0);
+        pc_ctr_copy_item(PC_CTR_ENTRY_CATEGORY(temp_s2) | 0x10, &c->dst->data, PC_CTR_ENTRY_SLOT(temp_s2), &c->st->stagedTransfer);
+        pc_ctr_init_object(PC_CTR_ENTRY_CATEGORY(temp_s2), PC_CTR_ENTRY_SLOT(temp_s2), &c->st->stagedTransfer);
         pc_ctr_transfer_clean(c);
     }
     for (temp_s3 = 0; temp_s3 < 7; ++temp_s3) {
@@ -918,10 +918,10 @@ void pc_ctr_build_actions(const pc_ctr* c, int var_s4, int row, pc_ctr_actions* 
     } else if (var_s4 == 6) {
         int staged = 0;
         for (temp_s2 = 0; temp_s2 < 7; ++temp_s2) {
-            staged += pc_ctr_count(temp_s2, &c->st->unk87B0);
+            staged += pc_ctr_count(temp_s2, &c->st->stagedTransfer);
         }
         pc_ctr_misc_sim(c);
-        var_a2 = pc_ctr_copy_item(6, &c->st->unk4BB0, temp_s3, d);
+        var_a2 = pc_ctr_copy_item(6, &c->st->transferPreview, temp_s3, d);
         if ((c->mode == 0) && (var_a2 > 0x40)) {
             var_a2 = 0;
         }
@@ -931,8 +931,8 @@ void pc_ctr_build_actions(const pc_ctr* c, int var_s4, int row, pc_ctr_actions* 
                 int i;
                 int temp_a0 = d->misc[temp_s3].count;
                 for (i = 0; i < pc_ctr_slots(itemCategoryMisc); ++i) {
-                    if (c->st->unk87B0.misc[i].id == d->misc[temp_s3].id) {
-                        temp_a0 += c->st->unk87B0.misc[i].count - 0x64;
+                    if (c->st->stagedTransfer.misc[i].id == d->misc[temp_s3].id) {
+                        temp_a0 += c->st->stagedTransfer.misc[i].count - 0x64;
                     }
                 }
                 var_a2 = temp_a0 < 1;
@@ -1286,7 +1286,7 @@ int pc_ctr_rows(const pc_ctr* c, int itemCategory, int* category, int* slot, int
     int i, itemIndex, parentIndex, rowType;
 
     if (itemCategory == 7) {
-        vs_menu_containerData* container = &c->st->unk87B0;
+        vs_menu_containerData* container = &c->st->stagedTransfer;
         for (i = 0; i < 64 && itemCount < max; ++i) {
             int cat;
             itemIndex = c->st->itemsToTransfer[i];

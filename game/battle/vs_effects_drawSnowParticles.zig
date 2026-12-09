@@ -52,26 +52,26 @@ pub fn vs_effects_drawSnowParticles() callconv(.c) void {
                 while (j < (v.g.vs_gametime_tickspeed().* >> 1)) : (j += 1) { // j < an int
                     if (drop.fallShift != 0) {
                         // x86 shifts by the amount & 31 (fallShift is 2 here).
-                        drop.unk2 = psx.conv(i16, @as(c_int, drop.unk2) +% (@as(c_int, wind[1]) << @truncate(drop.fallShift)));
+                        drop.positionY = psx.conv(i16, @as(c_int, drop.positionY) +% (@as(c_int, wind[1]) << @truncate(drop.fallShift)));
                     } else {
-                        drop.unkF = psx.conv(u8, @as(c_int, drop.unkF) +% ((nextRandom15() & 15) - 7));
-                        drop.unkF &= 127;
-                        if (drop.unkD != 0) {
-                            drop.unk0 = psx.conv(i16, @as(c_int, drop.unk0) +% ((wind[0] >> 3) +% (fixed_angle.sineQ12(@as(c_int, drop.unkF) << 5) >> 9)));
-                            drop.unk4 = psx.conv(i16, @as(c_int, drop.unk4) +% ((wind[2] >> 3) -% (fixed_angle.cosineQ12(@as(c_int, drop.unkF) << 5) >> 9)));
-                            drop.unk2 = psx.conv(i16, @as(c_int, drop.unk2) -% (fixed_angle.sineQ12(@as(c_int, drop.unkD) << 6) >> 9));
-                            drop.unkD +%= 1;
-                            if (drop.unkD > 32) {
-                                drop.unkD = 0;
+                        drop.speed = psx.conv(u8, @as(c_int, drop.speed) +% ((nextRandom15() & 15) - 7));
+                        drop.speed &= 127;
+                        if (drop.swayPhase != 0) {
+                            drop.positionX = psx.conv(i16, @as(c_int, drop.positionX) +% ((wind[0] >> 3) +% (fixed_angle.sineQ12(@as(c_int, drop.speed) << 5) >> 9)));
+                            drop.positionZ = psx.conv(i16, @as(c_int, drop.positionZ) +% ((wind[2] >> 3) -% (fixed_angle.cosineQ12(@as(c_int, drop.speed) << 5) >> 9)));
+                            drop.positionY = psx.conv(i16, @as(c_int, drop.positionY) -% (fixed_angle.sineQ12(@as(c_int, drop.swayPhase) << 6) >> 9));
+                            drop.swayPhase +%= 1;
+                            if (drop.swayPhase > 32) {
+                                drop.swayPhase = 0;
                             }
                         } else {
-                            drop.unk0 = psx.conv(i16, @as(c_int, drop.unk0) +% ((wind[0] >> 3) +% (fixed_angle.sineQ12(@as(c_int, drop.unkF) << 5) >> 10)));
-                            drop.unk4 = psx.conv(i16, @as(c_int, drop.unk4) +% ((wind[2] >> 3) -% (fixed_angle.cosineQ12(@as(c_int, drop.unkF) << 5) >> 10)));
+                            drop.positionX = psx.conv(i16, @as(c_int, drop.positionX) +% ((wind[0] >> 3) +% (fixed_angle.sineQ12(@as(c_int, drop.speed) << 5) >> 10)));
+                            drop.positionZ = psx.conv(i16, @as(c_int, drop.positionZ) +% ((wind[2] >> 3) -% (fixed_angle.cosineQ12(@as(c_int, drop.speed) << 5) >> 10)));
                             if ((nextRandom15() & 127) == 0) {
-                                drop.unkD = 1;
+                                drop.swayPhase = 1;
                             }
                         }
-                        drop.unk2 = psx.conv(i16, @as(c_int, drop.unk2) +% (wind[1] >> 3));
+                        drop.positionY = psx.conv(i16, @as(c_int, drop.positionY) +% (wind[1] >> 3));
                     }
                 }
             }
@@ -106,12 +106,12 @@ pub fn vs_effects_drawSnowParticles() callconv(.c) void {
             } else {
                 c.vs_effects_initializeFallingWeatherParticle(@ptrCast(drop));
             }
-            if (drop.unk2 > 0) {
+            if (drop.positionY > 0) {
                 if (drop.fallShift == 0 and (i & 1) != 0) {
                     drop.hasLanded = 1;
-                    drop.unkD = 0;
-                    projection = (@as(c_int, c.vs_field_floorHeightAt(drop.unk0, drop.unk4)) << 17) >> 17;
-                    drop.unk2 = psx.conv(i16, projection);
+                    drop.swayPhase = 0;
+                    projection = (@as(c_int, c.vs_field_floorHeightAt(drop.positionX, drop.positionZ)) << 17) >> 17;
+                    drop.positionY = psx.conv(i16, projection);
                 } else {
                     c.vs_effects_initializeFallingWeatherParticle(@ptrCast(drop));
                 }
@@ -122,12 +122,12 @@ pub fn vs_effects_drawSnowParticles() callconv(.c) void {
             if (psx.conv(c_uint, @as(c_int, psx.conv(u16, sxy >> 16)) - 1) < 239 and psx.conv(i16, sxy) > edges[0] and
                 psx.conv(i16, sxy) < edges[1] and depth > 4)
             {
-                weather_item.flake(ordering(scratch, depth), drop, 0, 0, 1 | 4, @as(c_int, psx.conv(u8, 128 -% (@as(c_int, drop.unkD) << 4))));
+                weather_item.flake(ordering(scratch, depth), drop, 0, 0, 1 | 4, @as(c_int, psx.conv(u8, 128 -% (@as(c_int, drop.swayPhase) << 4))));
                 c.pc_insert_tpage(depth, 96);
                 if (v.g.vs_field_areRoomUpdatesPaused().* == 0) {
-                    drop.unkD = psx.conv(u8, @as(c_int, drop.unkD) +% (v.g.vs_gametime_tickspeed().* >> 1));
+                    drop.swayPhase = psx.conv(u8, @as(c_int, drop.swayPhase) +% (v.g.vs_gametime_tickspeed().* >> 1));
                 }
-                if (drop.unkD >= 8) {
+                if (drop.swayPhase >= 8) {
                     c.vs_effects_initializeFallingWeatherParticle(@ptrCast(drop));
                 }
             } else {

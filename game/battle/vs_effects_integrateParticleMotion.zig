@@ -11,8 +11,8 @@ const ParticleMotionPrefix = extern struct {
 
     comptime {
         const Node = v.func_800D2904_t;
-        if (@offsetOf(@This(), "motion") != @offsetOf(Node, "unk8") or
-            @offsetOf(@This(), "motion") + @sizeOf(v.effectMotionState) != @offsetOf(Node, "unk30") + @sizeOf(@FieldType(Node, "unk30")))
+        if (@offsetOf(@This(), "motion") != @offsetOf(Node, "mass") or
+            @offsetOf(@This(), "motion") + @sizeOf(v.effectMotionState) != @offsetOf(Node, "acceleration") + @sizeOf(@FieldType(Node, "acceleration")))
             @compileError("particle motion prefix must match the shared node");
     }
 };
@@ -43,12 +43,12 @@ pub fn vs_effects_integrateParticleMotion(node: ?*v.func_800D2904_t) callconv(.c
             ((gravityZ *% @as(c_int, state.gravityScale)) >> 12);
         state.z +%= state.vz;
 
-        damping = n.unk70; // the attraction; its target is unk62[0..2]
+        damping = n.attraction; // the attraction; its target is attractionTarget
         if (damping != 0) {
             var direction: v.VECTOR = undefined;
-            direction.vx = @as(c_int, n.unk62[0]) -% (state.x >> 12);
-            direction.vy = @as(c_int, n.unk62[1]) -% (state.y >> 12);
-            direction.vz = @as(c_int, n.unk62[2]) -% (state.z >> 12);
+            direction.vx = @as(c_int, n.attractionTarget[0]) -% (state.x >> 12);
+            direction.vy = @as(c_int, n.attractionTarget[1]) -% (state.y >> 12);
+            direction.vz = @as(c_int, n.attractionTarget[2]) -% (state.z >> 12);
             if (direction.vx != 0 or direction.vy != 0 or direction.vz != 0) {
                 _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(&direction), @ptrCast(&direction));
                 direction.vx = (direction.vx *% damping) >> 12;

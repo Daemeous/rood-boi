@@ -8,7 +8,7 @@
  *   vs_render_drawModelFlatPolygons (weapon_packets.c)  flat-lit textured records, the model's
  *                                     colour from the room lighting
  *   vs_render_drawModelGouraudPolygons (actor_packets.c)   per-vertex coloured records
- *   func_800B516C (weapon_packets.c)  the flat records in material groups
+ *   vs_render_drawModelFlatPolygonsWithOverrides (weapon_packets.c)  the flat records in material groups
  *                                     (alternate CLUT per group), optionally
  *                                     the whole model semi-transparent
  *   vs_render_drawModelGouraudPolygonsWithOverrides (actor_packets.c)   the same for the coloured records
@@ -236,7 +236,7 @@ void pc_object_native_matrices(const void* object, const void* matrices, const v
 typedef struct {
     const void* model;
     int kind;
-    unsigned hash;
+    unsigned hash, topology;
     uint64_t key; /* the content key (model_key.h) */
     render_mesh mesh; /* 0: the model could not be built (stays packets) */
     int bones;
@@ -291,10 +291,10 @@ static unsigned record_words(const model_view* m, int kind)
         }
     return (unsigned)(r - m->records);
 }
-/* The grouped builders' material groups (func_800B516C next_group,
+/* The grouped builders' material groups (vs_render_drawModelFlatPolygonsWithOverrides next_group,
  * vs_render_drawModelGouraudPolygonsWithOverrides actor_blend_group): per section up to eight counts read
  * from the model (alternate CLUT when the mask bit for the group is set),
- * then the remainder of the section with the model's CLUT. func_800B516C
+ * then the remainder of the section with the model's CLUT. vs_render_drawModelFlatPolygonsWithOverrides
  * skips an empty section's eight counts, vs_render_drawModelGouraudPolygonsWithOverrides does not. Writes 1
  * per record that takes the alternate CLUT; returns 0 when the counts
  * disagree with the sections. */
@@ -382,6 +382,32 @@ static render_mesh build_mesh(const model_view* m, int kind, const unsigned char
     *bones = most;
     return mesh;
 }
+/* The game copies an actor's texture window at a tick. Collect the old
+ * and new sources for that actor's native list, beside its palette. */
+static struct {
+    const void* actor[RENDER_MAX_UV_EFFECTS];
+    render_texture_motion motion[RENDER_MAX_UV_EFFECTS];
+    uint32_t frame;
+    int count;
+} texture_steps;
+void pc_actor_texture_scroll(const void* actor, const int16_t move[4], int dx, int dy, int previous_x, int previous_y)
+{
+    uint32_t frame = render_frame_serial();
+    if (texture_steps.frame != frame)
+        texture_steps.frame = frame, texture_steps.count = 0;
+    int width = move[2], height = move[3];
+    if (texture_steps.count >= RENDER_MAX_UV_EFFECTS || width < 1 || height < 1
+        || (move[0] == previous_x && move[1] == previous_y)
+        || abs(move[0] - previous_x) > 4 || abs(move[1] - previous_y) > 4)
+        return;
+    int n = texture_steps.count++;
+    texture_steps.actor[n] = actor;
+    texture_steps.motion[n] = (render_texture_motion){
+        .destination = { (int16_t)dx, (int16_t)dy, move[2], move[3] },
+        .source = { (int16_t)previous_x, (int16_t)previous_y, move[0], move[1] }
+    };
+}
+
 static model_mesh* mesh_for(const void* object, const void* model, int kind, uint32_t serial)
 {
     model_view m;
@@ -430,6 +456,14 @@ static model_mesh* mesh_for(const void* object, const void* model, int kind, uin
     c->model = model;
     c->kind = kind;
     c->hash = hash;
+    /* SEQ vertex edits change the mesh hash. The model's groups and face
+     * records identify the vertices shared with the preceding version. */
+    unsigned topology = hash_words((2166136261u ^ (unsigned)kind) * 16777619u, (const unsigned*)(const void*)obj, 2);
+    topology = hash_words(topology, m.groups, m.group_count);
+    topology = hash_words(topology, m.records, words);
+    if (GROUPS(kind))
+        topology = hash_words((topology ^ m.mask) * 16777619u, model, 12);
+    c->topology = topology;
     c->used = serial;
     if (words)
         c->key = pc_model_content_key(kind, obj, m.groups, m.group_count, m.vertices, m.vertex_count, (const unsigned*)model, m.records, m.counts,
@@ -493,6 +527,8 @@ typedef struct {
     int occurrence; /* the same model drawn again in one frame */
     uint32_t serial;
     int bones;
+    render_mesh mesh;
+    unsigned topology;
     render_transform palette[RENDER_MAX_BONES];
     /* Held poses (pc_interp_holds): the segment being blended (from `from`
      * to `palette` over `frames` game frames, `k` of them shown so far),
@@ -1158,6 +1194,14 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
         list = render_list_begin(&camera, &rules);
         if (!list)
             return 0;
+        if (texture_steps.frame == serial && texture_steps.count) {
+            render_texture_motion parts[RENDER_ACTOR_TEXTURE_PARTS];
+            int count = 0;
+            for (int i = 0; i < texture_steps.count && count < RENDER_ACTOR_TEXTURE_PARTS; i++)
+                if (texture_steps.actor[i] == object)
+                    parts[count++] = texture_steps.motion[i];
+            render_list_texture_motion(list, parts, count);
+        }
         group.object = object, group.matrices = last_matrices;
         group.serial = serial, group.list = list, group.ot = ot;
         group.instances = group.count = 0;
@@ -1195,8 +1239,11 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     render_instance instance;
     memset(&instance, 0, sizeof instance);
     int has_previous = rec && rec->serial == serial - 1 && rec->bones == c->bones;
-    if (has_previous)
+    if (has_previous) {
         hold_segment(rec, palette, c->bones, previous, &instance);
+        if (rec->topology == c->topology && rec->mesh != c->mesh)
+            instance.previous_mesh = rec->mesh;
+    }
     if (!rec) {
         if (record_count < PALETTE_RECORDS)
             rec = &records[record_count++];
@@ -1213,6 +1260,8 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     rec->occurrence = occurrence;
     rec->serial = serial;
     rec->bones = c->bones;
+    rec->mesh = c->mesh;
+    rec->topology = c->topology;
     memcpy(rec->palette, palette, (size_t)c->bones * sizeof *palette);
 
     actor_material(&instance, c, object, palette, has_previous ? previous : NULL, kind, blend, color, texture);
@@ -1267,7 +1316,7 @@ static uint32_t submit(int kind, const void* object, const void* model, unsigned
     submitted_index = index;
     return list;
 }
-/* The model builders (vs_render_drawModelFlatPolygons, vs_render_drawModelGouraudPolygons, func_800B516C, vs_render_drawModelGouraudPolygonsWithOverrides) draw one model through here: no packets are
+/* The model builders (vs_render_drawModelFlatPolygons, vs_render_drawModelGouraudPolygons, vs_render_drawModelFlatPolygonsWithOverrides, vs_render_drawModelGouraudPolygonsWithOverrides) draw one model through here: no packets are
  * built. `projected` is vs_render_projectModelVertices's output (screen positions, then the depths at + 0xc00). `kind`: the builder (KIND_*).
  * Returns 1 when the model is drawn (or hidden by the photo mode's actor hiding), 0 when nothing could (no hardware path, no
  * matrices for this object, no mesh): it is then not drawn. */

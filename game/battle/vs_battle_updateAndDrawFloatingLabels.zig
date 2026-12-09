@@ -26,15 +26,15 @@ fn halfTick() c_int {
     return @divTrunc(v.g.vs_gametime_tickspeed().*, 2);
 }
 
-/// `label->unkB += vs_gametime_tickspeed / 2`.
+/// `label->frame += vs_gametime_tickspeed / 2`.
 fn advance(label: *v.D_800F1BAC_t) void {
-    label.unkB = psx.conv(u8, @as(c_int, label.unkB) +% halfTick());
+    label.frame = psx.conv(u8, @as(c_int, label.frame) +% halfTick());
 }
 
 /// The `waiting:` tail of the switch.
 fn waiting(label: *v.D_800F1BAC_t) void {
     advance(label);
-    if (label.unkB >= 10) _ = c.vs_battle_advanceFloatingLabelQueue(psx.cptr(c.D_800F1BAC_t, label));
+    if (label.frame >= 10) _ = c.vs_battle_advanceFloatingLabelQueue(psx.cptr(c.D_800F1BAC_t, label));
 }
 
 /// PC_HUD: the classic-draw site, with the scratchpad word read after the draw.
@@ -60,9 +60,9 @@ fn actorWord(miss: c_int, x: c_int, y: c_int, label: *v.D_800F1BAC_t) void {
     var word: c.pc_classic_actor_word = .{
         .label = label,
         .miss = miss,
-        .age = label.unkB,
-        .index = label.unkC,
-        .lowered = label.unkE & 1,
+        .age = label.frame,
+        .index = label.value,
+        .lowered = label.colorFlags & 1,
     };
     const first = scratchPtr();
     if (miss != 0) {
@@ -96,14 +96,14 @@ pub fn vs_battle_updateAndDrawFloatingLabels() callconv(.c) void {
         var i: c_int = 0;
         while (i < @as(c_int, v.g.vs_battle_floatingLabelCount().*)) : (i +%= 1) {
             const label = &base[@intCast(i)];
-            if (label.unk8.u8[0] == 6) {
-                label.unk6 -%= 1;
-                if (label.unk6 == -1) {
+            if (label.key.u8[0] == 6) {
+                label.queueDelay -%= 1;
+                if (label.queueDelay == -1) {
                     var p: c_int = 0;
                     while (p < i) : (p +%= 1) {
                         const other = &labelBase()[@intCast(p)];
-                        if (other.unk8.u8[0] == 6) {
-                            other.unk12 = psx.conv(i16, @as(c_int, other.unk12) +% 10);
+                        if (other.key.u8[0] == 6) {
+                            other.scaleY = psx.conv(i16, @as(c_int, other.scaleY) +% 10);
                         }
                     }
                 }
@@ -117,7 +117,7 @@ pub fn vs_battle_updateAndDrawFloatingLabels() callconv(.c) void {
     var i: c_int = 0;
     while (i < @as(c_int, v.g.vs_battle_floatingLabelCount().*)) : (i +%= 1) {
         const label = &base[@intCast(i)];
-        if (label.unk8.u8[0] == 0) continue;
+        if (label.key.u8[0] == 0) continue;
 
         var position: c.SVECTOR = std.mem.zeroes(c.SVECTOR);
         var screen: [2]i16 align(4) = .{ 0, 0 };
@@ -125,11 +125,11 @@ pub fn vs_battle_updateAndDrawFloatingLabels() callconv(.c) void {
         labelWorld(0, 0, 0, 0, 0, .{ 0, 0, 0 });
 
         remove: {
-            if (label.unk8.u8[0] < 3) {
-                const actor: c_int = label.unk8.u8[1];
+            if (label.key.u8[0] < 3) {
+                const actor: c_int = label.key.u8[1];
                 if (c.vs_actors_anchorPoint(actor, 0xFB, &position, 0) != 0) break :remove;
                 if (position.vy > 0) position.vy = 0;
-                const spread = [3]i16{ label.unk0, label.unk2, label.unk4 };
+                const spread = [3]i16{ label.positionX, label.positionY, label.positionZ };
                 position.vx +%= spread[0];
                 position.vy +%= spread[1];
                 position.vz +%= spread[2];
@@ -144,7 +144,7 @@ pub fn vs_battle_updateAndDrawFloatingLabels() callconv(.c) void {
                 if (screen[0] > 288) screen[0] = 288;
                 if (screen[1] < 40) screen[1] = 40;
                 if (screen[1] > 200) screen[1] = 200;
-            } else if (label.unk8.u8[0] == 3) {
+            } else if (label.key.u8[0] == 3) {
                 v.g.pc_gte_anchored().* +%= 1;
                 const frame = gte.frame();
                 const projected = gte.project(&frame, label);
@@ -156,13 +156,13 @@ pub fn vs_battle_updateAndDrawFloatingLabels() callconv(.c) void {
             }
             if (visible <= 0) break :remove;
 
-            sw: switch (label.unk8.u8[0]) {
+            sw: switch (label.key.u8[0]) {
                 1 => {
-                    if (label.unk6 <= 0) {
-                        label.unkE &= 0x7F;
+                    if (label.queueDelay <= 0) {
+                        label.colorFlags &= 0x7F;
                         screen[1] = psx.conv(i16, @as(c_int, screen[1]) +% 8);
                         _ = c.vs_battle_placeActorValueLabel(&screen, psx.cptr(c.D_800F1BAC_t, label));
-                        if (label.unkE == 2) {
+                        if (label.colorFlags == 2) {
                             actorWord(1, @as(c_int, screen[0]), @as(c_int, screen[1]), label);
                         } else {
                             const first = scratchPtr();
@@ -170,44 +170,44 @@ pub fn vs_battle_updateAndDrawFloatingLabels() callconv(.c) void {
                             hudSite(@as(c_int, c.PC_HUD_DAMAGE), label, @as(c_int, screen[0]), @as(c_int, screen[1]), first);
                         }
                         advance(label);
-                        if (label.unkB >= 10) label.unk6 = -1;
-                        if (label.unkB < 31) break :sw;
+                        if (label.frame >= 10) label.queueDelay = -1;
+                        if (label.frame < 31) break :sw;
                         break :remove;
                     }
                     screen[1] = psx.conv(i16, @as(c_int, screen[1]) +% 8);
                     _ = c.vs_battle_placeActorValueLabel(&screen, psx.cptr(c.D_800F1BAC_t, label));
-                    if ((label.unkE & 0x80) != 0) {
-                        label.unkE &= 0x7F;
+                    if ((label.colorFlags & 0x80) != 0) {
+                        label.colorFlags &= 0x7F;
                         _ = c.vs_battle_advanceFloatingLabelQueue(psx.cptr(c.D_800F1BAC_t, label));
                         break :sw;
                     }
                     waiting(label);
                 },
                 2 => {
-                    if (label.unk6 > 0) {
+                    if (label.queueDelay > 0) {
                         waiting(label);
                         break :sw;
                     }
                     screen[1] = psx.conv(i16, @as(c_int, screen[1]) -% @as(c_int, label.displayTextLen));
-                    if (label.unk8.u8[1] != 0 or v.g.vs_battle_ashleyStatusLabelsSuppressed().* == 0) {
-                        if (label.unkE == 2) {
+                    if (label.key.u8[1] != 0 or v.g.vs_battle_ashleyStatusLabelsSuppressed().* == 0) {
+                        if (label.colorFlags == 2) {
                             actorWord(1, @as(c_int, screen[0]), @as(c_int, screen[1]), label);
                         } else {
                             actorWord(0, @as(c_int, screen[0]), @as(c_int, screen[1]), label);
                         }
                     }
                     advance(label);
-                    if (label.unkB >= 10) label.unk6 = -1;
-                    if (label.unkB >= 31) {
-                        label.unk8.u8[0] = 0;
+                    if (label.frame >= 10) label.queueDelay = -1;
+                    if (label.frame >= 31) {
+                        label.key.u8[0] = 0;
                         removed +%= 1;
                     }
                 },
                 3 => {
                     actorWord(1, @as(c_int, screen[0]), @as(c_int, screen[1]), label);
                     advance(label);
-                    if (label.unkB >= 31) {
-                        label.unk8.u8[0] = 0;
+                    if (label.frame >= 31) {
+                        label.key.u8[0] = 0;
                         removed +%= 1;
                     }
                 },
@@ -218,8 +218,8 @@ pub fn vs_battle_updateAndDrawFloatingLabels() callconv(.c) void {
                     placeLabel(first_marker);
                     hudSite(@as(c_int, c.PC_HUD_STATUS), label, 44, 48, first);
                     advance(label);
-                    if (label.unkB >= 46) {
-                        label.unk8.u8[0] = 0;
+                    if (label.frame >= 46) {
+                        label.key.u8[0] = 0;
                         removed +%= 1;
                     }
                 },
@@ -230,13 +230,13 @@ pub fn vs_battle_updateAndDrawFloatingLabels() callconv(.c) void {
                     placeLabel(first_marker);
                     hudSite(@as(c_int, c.PC_HUD_CHAIN), label, 44, 64, first);
                     advance(label);
-                    if (label.unkB >= 91) {
-                        label.unk8.u8[0] = 0;
+                    if (label.frame >= 91) {
+                        label.key.u8[0] = 0;
                         removed +%= 1;
                     }
                 },
                 6 => {
-                    if (label.unk6 >= 0) break :sw;
+                    if (label.queueDelay >= 0) break :sw;
                     const first = scratchPtr();
                     const first_marker = if (psx.weak(MarkerCount, "pc_frame_marker_count")) |count| count() else -1;
                     _ = c.vs_battle_drawEquipmentStatChange(8, 172, psx.cptr(c.D_800F1BAC_t, label));
@@ -244,8 +244,8 @@ pub fn vs_battle_updateAndDrawFloatingLabels() callconv(.c) void {
                     hudSite(@as(c_int, c.PC_HUD_BUFF), label, 8, 172, first);
                     if (v.g.vs_field_areRoomUpdatesPaused().* != 0) break :sw;
                     advance(label);
-                    if (label.unkB >= 61) {
-                        label.unk8.u8[0] = 0;
+                    if (label.frame >= 61) {
+                        label.key.u8[0] = 0;
                         removed +%= 1;
                     }
                 },
@@ -254,7 +254,7 @@ pub fn vs_battle_updateAndDrawFloatingLabels() callconv(.c) void {
             }
             continue;
         }
-        label.unk8.u8[0] = 0;
+        label.key.u8[0] = 0;
         removed +%= 1;
     }
     if (removed > 0) _ = c.vs_battle_compactFloatingLabels(removed);

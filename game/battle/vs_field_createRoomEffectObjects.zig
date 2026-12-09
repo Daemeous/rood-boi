@@ -27,7 +27,7 @@ const RoomEffectObject = extern struct {
         if (@sizeOf(@This()) != @sizeOf(Shared) or
             @offsetOf(@This(), "scriptCursor") != @offsetOf(Shared, "scriptCursor") or
             @offsetOf(@This(), "objectId") != @offsetOf(Shared, "objectId") or
-            @offsetOf(@This(), "position") != @offsetOf(Shared, "unkC") or
+            @offsetOf(@This(), "position") != @offsetOf(Shared, "positionX") or
             @offsetOf(@This(), "rotation") != @offsetOf(Shared, "rotation"))
             @compileError("room effect object layout changed");
     }

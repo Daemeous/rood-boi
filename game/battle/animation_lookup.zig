@@ -21,49 +21,49 @@ pub fn findAnimation(actor_: ?*anyopaque, animation: c_int, frames: [*c][*c]u16)
     frames.* = null;
 
     if (animation == 0) {
-        p = table(psx.get(actor.unk5D0));
+        p = table(psx.get(actor.ownedSequence));
         idx = 0;
     } else if (animation == 0xFF) {
-        p = table(psx.get(actor.unk5DC[3]));
-        if (actor.unk0.slot == 0 or actor.unk6E6 == 2) {
+        p = table(psx.get(actor.sharedSequences[3]));
+        if (actor.instance.slot == 0 or actor.modelId == 2) {
             idx = v.g.vs_battle_specialActionPitch().*;
         } else {
-            if (actor.unk5B1 == 0) {
+            if (actor.sequenceModelId == 0) {
                 return null;
             }
-            idx = @as(c_int, actor.unk5B1) - 1; // a u8 above 0
+            idx = @as(c_int, actor.sequenceModelId) - 1; // a u8 above 0
             idx = idx *% 3 +% v.g.vs_battle_specialActionPitch().*;
         }
-        if (idx >= actor.unk5B6) {
+        if (idx >= actor.battleAnimationCount) {
             return null;
         }
     } else if (animation == 0xFE) {
-        p = table(psx.get(actor.unk5DC[3]));
-        if (actor.unk5B1 == 0) {
+        p = table(psx.get(actor.sharedSequences[3]));
+        if (actor.sequenceModelId == 0) {
             return null;
         }
-        idx = @as(c_int, actor.unk5B1) - 1; // a u8 above 0
+        idx = @as(c_int, actor.sequenceModelId) - 1; // a u8 above 0
         idx = idx *% 3 +% 31;
-        if (idx >= actor.unk5B6) {
+        if (idx >= actor.battleAnimationCount) {
             return null;
         }
     } else if (animation >= 0xDC) {
-        // unk5DC[vs_actors_sharedSequenceBankIndex]: the C does not check the index.
-        p = table(psx.get(psx.at(&actor.unk5DC, v.g.vs_actors_sharedSequenceBankIndex().*).*));
+        // sharedSequences[vs_actors_sharedSequenceBankIndex]: the C does not check the index.
+        p = table(psx.get(psx.at(&actor.sharedSequences, v.g.vs_actors_sharedSequenceBankIndex().*).*));
         idx = animation -% 0xDC;
     } else if (animation >= 0xCA) {
         p = table(v.g.vs_actors_sequenceWorkBuffer().*);
         idx = animation -% 0xCA;
     } else if (animation >= 100) {
-        p = table(psx.get(actor.unk5D8));
+        p = table(psx.get(actor.battleSequence));
         idx = animation -% 100;
-        if (idx >= actor.unk5B5) {
+        if (idx >= actor.commonAnimationCount) {
             return null;
         }
     } else {
-        p = table(psx.get(actor.unk5D4));
+        p = table(psx.get(actor.commonSequence));
         idx = animation;
-        if (idx >= actor.unk5B4) {
+        if (idx >= actor.commonEntryCount) {
             return null;
         }
     }
@@ -74,7 +74,7 @@ pub fn findAnimation(actor_: ?*anyopaque, animation: c_int, frames: [*c][*c]u16)
 
     // the animation's record in the table (native_model's pc_nm_table_record: a negative animation below 100 reads before the table, as the C does)
     var record: c_int = undefined;
-    const at = c.pc_nm_table_record(@ptrCast(p.?), @as(c_int, actor.unk0.nBones), idx, &record);
+    const at = c.pc_nm_table_record(@ptrCast(p.?), @as(c_int, actor.instance.nBones), idx, &record);
     v.g.vs_actors_lastResolvedSequenceIndex().* = psx.conv(u8, record);
 
     if (record == 0xFF) {

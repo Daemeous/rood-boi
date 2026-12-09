@@ -16,7 +16,7 @@ pub fn vs_menu_frameworkActionRestrictionFlags(arg0: c_int) callconv(.c) c_int {
     }
 
     // Re-read the global after the call, as the C does.
-    const weapon_drawn = psx.getBits(psx.get(v.g.vs_battle_characterState().*.?.unk44).?, "weaponDrawn");
+    const weapon_drawn = psx.getBits(psx.get(v.g.vs_battle_characterState().*.?.model).?, "weaponDrawn");
     if (weapon_drawn == 0) {
         var_a0 |= 8;
     }

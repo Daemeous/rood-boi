@@ -24,24 +24,24 @@ pub fn vs_effects_initEffectInstance(src_block: ?*v.vs_effects_EffectSpawnReques
         const transform: *align(1) v.effectTransformState = @ptrCast(entry);
         transform.flags = 0;
         transform.rotation[2] = 0;
-        entry.unk0 = 0;
-        entry.unkC = 0;
-        entry.unk8 = 0;
-        entry.unk18 = 0;
-        entry.unk14 = 0;
-        entry.unk10 = 0;
-        entry.unk30 = 0;
-        entry.unk2C = 0;
-        entry.unk28 = 0;
-        @as(*align(1) i32, @ptrCast(&entry.unk34)).* = 0;
+        entry.rotationXY = 0;
+        entry.reservedAndFrame = 0;
+        entry.reserved8 = 0;
+        entry.reserved18 = 0;
+        entry.reserved14 = 0;
+        entry.reserved10 = 0;
+        entry.reserved30 = 0;
+        entry.reserved2C = 0;
+        entry.positionPad = 0;
+        @as(*align(1) i32, @ptrCast(&entry.actor)).* = 0;
     }
 
-    dst.context.unk0 = psx.get(src.source).?.unk0;
-    dst.context.unkC = psx.get(src.emitFrom).?.unk0;
-    dst.context.unk18 = psx.get(src.target).?.unk0;
-    dst.context.unk24 = psx.get(src.emitTo).?.unk0;
+    dst.context.source = psx.get(src.source).?.source;
+    dst.context.emitFrom = psx.get(src.emitFrom).?.source;
+    dst.context.target = psx.get(src.target).?.source;
+    dst.context.emitTo = psx.get(src.emitTo).?.source;
 
-    psx.put(&dst.context.unk30, null);
-    psx.put(&dst.context.unk34, null);
-    dst.context.unk3C = 0;
+    psx.put(&dst.context.timeline, null);
+    psx.put(&dst.context.renderer, null);
+    dst.context.parameter = 0;
 }

@@ -13,57 +13,57 @@ pub fn vs_actors_actorStateFlags(actorId: c_int) callconv(.c) c_uint {
 
     if (temp_a1) |a| {
         out.* = 0x8000;
-        if (psx.getBits(&a.unk0, "skip") == 0) out.* = 0x8001;
-        if (psx.getBits(&a.unk0, "visible") != 0) out.* |= 2;
-        if (psx.getBits(&a.unk0, "freeze") != 0) out.* |= 4;
+        if (psx.getBits(&a.instance, "skip") == 0) out.* = 0x8001;
+        if (psx.getBits(&a.instance, "visible") != 0) out.* |= 2;
+        if (psx.getBits(&a.instance, "freeze") != 0) out.* |= 4;
         if (psx.getBits(a, "routePhase") != 0) {
             out.* |= 0x18;
         } else {
-            if (a.unk0.translationFrames != 0) out.* |= 8;
-            if (a.unk0.turnFrames != 0) out.* |= 0x10;
+            if (a.instance.translationFrames != 0) out.* |= 8;
+            if (a.instance.turnFrames != 0) out.* |= 0x10;
         }
         if (a.scaleFrames != 0) out.* |= 0x20;
-        if (psx.getBits(&a.unk0, "unk9_7") != 0) out.* |= 0x40;
+        if (psx.getBits(&a.instance, "soundEnabled") != 0) out.* |= 0x40;
         if (psx.getBits(&a.pose, "holdingLastFrame") != 0) out.* |= 0x08000080;
         if (psx.getBits(&a.pose, "reachedEnd") != 0) out.* |= 0x100;
         if (psx.getBits(a, "attachedChildCount") != 0) out.* |= 0x200;
-        if (a.unk0.attachParent != 0xFF) out.* |= 0x400;
+        if (a.instance.attachParent != 0xFF) out.* |= 0x400;
 
         // Weapon model slots: the C indexes past the 20-entry array for large unkF; psx.at keeps that.
-        const wepIndex: c_int = @as(c_int, a.unk0.slot) *% 2;
+        const wepIndex: c_int = @as(c_int, a.instance.slot) *% 2;
         const wep0 = psx.at(v.g.vs_battle_wepModels(), wepIndex).*;
-        if (wep0 != null and psx.getBits(wep0.?, "unk8_4") != 0) out.* |= 0x800;
+        if (wep0 != null and psx.getBits(wep0.?, "shown") != 0) out.* |= 0x800;
         const wep1 = psx.at(v.g.vs_battle_wepModels(), wepIndex +% 1).*;
-        if (wep1 != null and psx.getBits(wep1.?, "unk8_4") != 0) out.* |= 0x1000;
+        if (wep1 != null and psx.getBits(wep1.?, "shown") != 0) out.* |= 0x1000;
 
-        // Guest word at &unk5B4 - 2 ints, i.e. byte offset 0x5AC.
+        // Guest word at &commonEntryCount - 2 ints, i.e. byte offset 0x5AC.
         const word: c_uint = psx.bitsAt(c_uint, &a._bits_routePhase, 0).*;
         if ((word & 0x0100_0000) != 0) out.* |= 0x2000;
 
-        if (psx.getBits(&a.unk0, "unkA_0") != 0) out.* |= 0x4000;
-        const c0 = psx.getBits(&a.unk0, "unkC_0");
+        if (psx.getBits(&a.instance, "movementMode") != 0) out.* |= 0x4000;
+        const c0 = psx.getBits(&a.instance, "supportLayer");
         if (c0 != 0) out.* |= @as(c_uint, c0) << 16;
         if (psx.getBits(a, "isCarrying") != 0) out.* |= 0x80000;
 
         const anim: c_int = @as(c_int, a.animationId) -% 0x47;
         if (psx.conv(c_uint, anim) < 0xE) out.* |= 0x80000;
 
-        if (psx.getBits(&a.unk0, "unkA_3") != 0) out.* |= 0x100000;
-        if (psx.getBits(&a.unk0, "unkA_5") != 0) out.* |= 0x200000;
+        if (psx.getBits(&a.instance, "locomotionState") != 0) out.* |= 0x100000;
+        if (psx.getBits(&a.instance, "motionLocked") != 0) out.* |= 0x200000;
         if ((word & 0xF000_0000) != 0) out.* |= 0x400000;
         if ((word & 0x0001_0000) != 0) out.* |= 0x0800_0000;
 
-        const bits9_0 = psx.getBits(&a.unk0, "unk9_0");
+        const bits9_0 = psx.getBits(&a.instance, "actionAnimationState");
         if (bits9_0 != 0 and bits9_0 < 6) out.* |= 0x0100_0000;
 
-        const ub0 = psx.getBits(&a.unk0, "reactionState");
+        const ub0 = psx.getBits(&a.instance, "reactionState");
         if (ub0 != 0 and ub0 < 3) out.* |= 0x0200_0000;
 
-        if (psx.getBits(&a.unk0, "poseState") != 0) out.* |= 0x0400_0000;
-        if (psx.getBits(a, "unk5AC_9") != 0) out.* |= 0x0800_0000;
+        if (psx.getBits(&a.instance, "poseState") != 0) out.* |= 0x0400_0000;
+        if (psx.getBits(a, "bypassActorCollision") != 0) out.* |= 0x0800_0000;
         if (ub0 >= 3) out.* |= 0x1000_0000;
-        if (psx.getBits(&a.unk0, "unkA_3") == 1) out.* |= 0x2000_0000;
-        if (psx.getBits(&a.unk0, "movementPending") != 0) out.* |= 0x4000_0000;
+        if (psx.getBits(&a.instance, "locomotionState") == 1) out.* |= 0x2000_0000;
+        if (psx.getBits(&a.instance, "movementPending") != 0) out.* |= 0x4000_0000;
     } else {
         const temp_v1 = psx.at(v.g.vs_field_gimmickInstances(), actorId).*;
         if (temp_v1) |p| {

@@ -270,7 +270,7 @@ def stat_sign(s, work, lab):
     g = s.g
     raw = bytearray(lab["raw"])
     raw[11] = 0              # frame
-    raw[14] = 3              # kind 3: the first stat word (D_800E861C)
+    raw[14] = 3              # kind 3: the first stat word (vs_battle_valueCaptionRectIndices)
     raw[12:14] = struct.pack("<H", 12 | 0x8000)
     raw[15], raw[20:24] = 2, b"12\0\0"
     g.call("graphics", ui_text="font")

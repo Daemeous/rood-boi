@@ -28,7 +28,7 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
         res.primaryTarget.target.targetActor = src.primaryTarget.target.targetActor;
         res.primaryTarget.target.targetLimb = src.primaryTarget.target.targetLimb;
         attacker = psx.get(v.g.vs_battle_actors()[res.primaryTarget.target.targetActor].?.stats);
-        c.func_800A1AF8(@as(c_int, res.primaryTarget.target.targetActor), 0, psx.cptr(c.SVECTOR, &origin), 0);
+        c.vs_actors_getBoneEndpointByIndex(@as(c_int, res.primaryTarget.target.targetActor), 0, psx.cptr(c.SVECTOR, &origin), 0);
     } else {
         attacker = null;
     }
@@ -158,7 +158,7 @@ pub fn vs_battle_resolveActionTargets(action: c_int, result: ?*v.vs_battle_Actio
                         if (v.g.vs_battle_actionTargetHitResult().* != 0 or arg3 == 0) {
                             c.vs_battle_applyActionHitEffect(@ptrCast(spec), @ptrCast(user), @ptrCast(entry), arg3, hit);
                             target = entry.target.targetActor;
-                            if (v.g.vs_battle_actors()[@intCast(target)].?.unk27 == 0x80 and target != 0 and psx.getBits(stats.?, "cancelsHitResults") != 0) {
+                            if (v.g.vs_battle_actors()[@intCast(target)].?.roomSpawnIndex == 0x80 and target != 0 and psx.getBits(stats.?, "cancelsHitResults") != 0) {
                                 limb = psx.conv(u8, entry.target.targetLimb);
                                 c.vs_battle_initializeActionHit(@ptrCast(entry));
                                 entry.target.targetActor = psx.conv(u8, target);

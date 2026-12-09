@@ -10,10 +10,10 @@ pub fn vs_actors_clearActorMovementModes(arg0: c_int) callconv(.c) void {
     const temp_a3 = psx.at(v.g.vs_actors_actorRecords(), arg0).*;
     const actor = temp_a3 orelse return;
 
-    actor.unk0.jumpCountdown = 0;
-    psx.setBits(&actor.unk0, "unkA_0", 0);
-    psx.setBits(actor, "unk5AC_20", 0);
-    psx.setBits(&actor.unk0, "poseState", 0);
-    psx.setBits(&actor.unk0, "unkA_3", 0);
-    psx.setBits(&actor.unk0, "movementPending", 0);
+    actor.instance.jumpCountdown = 0;
+    psx.setBits(&actor.instance, "movementMode", 0);
+    psx.setBits(actor, "actionLocked", 0);
+    psx.setBits(&actor.instance, "poseState", 0);
+    psx.setBits(&actor.instance, "locomotionState", 0);
+    psx.setBits(&actor.instance, "movementPending", 0);
 }

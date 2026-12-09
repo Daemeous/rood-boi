@@ -9,9 +9,9 @@ pub fn vs_field_writeRoomEffectTransform(arg0: ?*v.func_80092F74_t) callconv(.c)
     const rec = arg0.?;
     if (rec.objectId >= 0) {
         const temp_v1: [*]i32 = @ptrCast(psx.get(rec.sceneEntry).?);
-        temp_v1[1] = @divTrunc(rec.unkC, 16);
-        temp_v1[2] = @divTrunc(rec.unk10, 16);
-        temp_v1[3] = @divTrunc(rec.unk14, 16);
+        temp_v1[1] = @divTrunc(rec.positionX, 16);
+        temp_v1[2] = @divTrunc(rec.positionY, 16);
+        temp_v1[3] = @divTrunc(rec.positionZ, 16);
 
         temp_v1[4] = rec.rotation.vx;
         temp_v1[5] = rec.rotation.vy;

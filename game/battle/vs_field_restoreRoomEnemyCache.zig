@@ -1,4 +1,4 @@
-//! Refreshes the per-zone record table (D_80061078) when the zone changes and ages the other records (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
+//! Refreshes the per-zone record table (vs_state_recentRoomEnemyStates) when the zone changes and ages the other records (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_146C");
@@ -8,7 +8,7 @@ const c = @import("c_146C");
 /// Finds or replaces this zone's record, copies enemy data into it, and ages the other records.
 pub fn vs_field_restoreRoomEnemyCache() callconv(.c) void {
     const zone = v.g._zoneContext();
-    const records = v.g.D_80061078();
+    const records = v.g.vs_state_recentRoomEnemyStates();
     var found: c_int = 0;
     var i: c_int = 0;
     var j: c_int = 0;

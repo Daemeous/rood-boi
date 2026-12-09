@@ -14,7 +14,7 @@ pub fn vs_battle_setSphereTargets(arg0: c_int, arg1: ?*anyopaque, arg2: c_int) c
         a0 = 0x18;
     }
     d.targetCount = psx.conv(u8, a0);
-    d.unk40 = @ptrCast(@alignCast(arg1));
+    d.targetList0 = @ptrCast(@alignCast(arg1));
     if (@as(c_int, d.selectedTarget) >= a0) {
         var v0: c_int = 0;
         if (a0 == 0) {

@@ -52,9 +52,9 @@ pub fn vs_actors_applyActorInitialStats(slot: c_int, actor: ?*v.vs_battle_actor2
     a.movementClass = d.unk24;
     a.gaitClass = d.unk26;
     a.baseWalkSpeed = psx.conv(u8, @divTrunc(@as(c_int, d.walkSpeed) * 9, 10)); // a byte times 9: no overflow
-    a.unk31 = a.baseWalkSpeed;
+    a.walkSpeed = a.baseWalkSpeed;
     a.baseRunSpeed = psx.conv(u8, @divTrunc(@as(c_int, d.runSpeed) * 9, 10)); // a byte times 9: no overflow
-    a.unk33 = a.baseRunSpeed;
+    a.runSpeed = a.baseRunSpeed;
     psx.setBits(a, "enemyClass", psx.getBits(d, "unk3_5"));
     psx.setBits(a, "reach", psx.getBits(d, "reach"));
     psx.setBits(a, "recoveryDelayBonus", psx.conv(u6, d.unk23));

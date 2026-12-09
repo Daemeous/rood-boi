@@ -1,9 +1,9 @@
 #include "common.h"
 
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800F9AD0
-#define VS_PARTICLE_TARGET_FUNCTION func_800FA258
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FA470
-#define VS_PARTICLE_RENDER_FUNCTION func_800FA920
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effects_plg057TexturedParticlesSetOrigin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg057TexturedParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg057TexturedParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg057TexturedParticlesDraw
 #define VS_PARTICLE_DISPATCH_FUNCTION vs_effects_plg057UpdateTexturedParticles
 #define VS_PARTICLE_CORNER_STATE vs_effects_plg057ParticleEmissionCounter
 #include "pc/src/game/EFFECT/particleSetup.h"
@@ -12,22 +12,22 @@
 
 #include "pc/src/game/EFFECT/particleDispatch.h"
 
-#define VS_TRAIL_ORIGIN_FUNCTION func_800FB774
-#define VS_TRAIL_TARGET_FUNCTION func_800FBF10
-#define VS_TRAIL_CONTROL_FUNCTION func_800FC128
-#define VS_TRAIL_INIT_FUNCTION func_800FC600
-#define VS_TRAIL_UPDATE_FUNCTION func_800FC778
-#define VS_TRAIL_RENDER_FUNCTION func_800FC904
+#define VS_TRAIL_ORIGIN_FUNCTION vs_effects_plg057NinePointTrailSetOrigin
+#define VS_TRAIL_TARGET_FUNCTION vs_effects_plg057NinePointTrailSetTarget
+#define VS_TRAIL_CONTROL_FUNCTION vs_effects_plg057NinePointTrailSetControl
+#define VS_TRAIL_INIT_FUNCTION vs_effects_plg057NinePointTrailInit
+#define VS_TRAIL_UPDATE_FUNCTION vs_effects_plg057NinePointTrailAdvance
+#define VS_TRAIL_RENDER_FUNCTION vs_effects_plg057NinePointTrailDraw
 #define VS_TRAIL_DISPATCH_FUNCTION vs_effects_plg057UpdateNinePointTrail
 #define VS_TRAIL_CORNER_STATE vs_effects_plg057TrailEmissionCounter
 #include "pc/src/game/EFFECT/trails9.h"
 
-#define VS_TRAIL_ORIGIN_FUNCTION func_800FD894
-#define VS_TRAIL_TARGET_FUNCTION func_800FE030
-#define VS_TRAIL_CONTROL_FUNCTION func_800FE248
-#define VS_TRAIL_INIT_FUNCTION func_800FE70C
-#define VS_TRAIL_UPDATE_FUNCTION func_800FE884
-#define VS_TRAIL_RENDER_FUNCTION func_800FEA10
+#define VS_TRAIL_ORIGIN_FUNCTION vs_effects_plg057FivePointTrailSetOrigin
+#define VS_TRAIL_TARGET_FUNCTION vs_effects_plg057FivePointTrailSetTarget
+#define VS_TRAIL_CONTROL_FUNCTION vs_effects_plg057FivePointTrailSetControl
+#define VS_TRAIL_INIT_FUNCTION vs_effects_plg057FivePointTrailInit
+#define VS_TRAIL_UPDATE_FUNCTION vs_effects_plg057FivePointTrailAdvance
+#define VS_TRAIL_RENDER_FUNCTION vs_effects_plg057FivePointTrailDraw
 #define VS_TRAIL_DISPATCH_FUNCTION vs_effects_plg057UpdateFivePointTrail
 #define VS_TRAIL_CORNER_STATE vs_effects_plg057TrailEmissionCounter2
 #include "pc/src/game/EFFECT/trails5.h"

@@ -1,5 +1,6 @@
 /* The data imports' starting values, read from the disc at start-up (import_data.h). */
 #include "import_data.h"
+#include "status_catalog.h"
 #include "asset_catalog.h"
 #include "disc_text.h"
 #include <stdint.h>
@@ -15,28 +16,46 @@ static const struct { const char* path; unsigned size; const char* sha256; } imp
 
 extern int pc_sha256_matches(const void* data, size_t size, const char* expected);
 
+static unsigned char* read_verified_file(size_t index, unsigned* size)
+{
+    const char* path = import_files[index].path;
+    unsigned char* file = pc_asset_load(path, size);
+    if (!file) {
+        fprintf(stderr, "rood: the disc is missing %s\n", path);
+        exit(1);
+    }
+    if (*size != import_files[index].size || !pc_sha256_matches(file, *size, import_files[index].sha256)) {
+        fprintf(stderr, "rood: %s differs from the disc the game was written for\n", path);
+        exit(1);
+    }
+    return file;
+}
+
+unsigned char* pc_import_verified_file(const char* path, unsigned* size)
+{
+    for (size_t i = 0; i < sizeof import_files / sizeof *import_files; ++i)
+        if (!strcmp(path, import_files[i].path))
+            return read_verified_file(i, size);
+    fprintf(stderr, "rood: no verified disc identity for %s\n", path);
+    exit(1);
+}
+
 static void check_import_files(void)
 {
     for (size_t i = 0; i < sizeof import_files / sizeof *import_files; ++i) {
-        const char* path = import_files[i].path;
         unsigned size;
-        unsigned char* file = pc_asset_load(path, &size);
-        if (!file) {
-            fprintf(stderr, "rood: the disc is missing %s\n", path);
-            exit(1);
-        }
-        int matches = size == import_files[i].size && pc_sha256_matches(file, size, import_files[i].sha256);
-        free(file);
-        if (!matches) {
-            fprintf(stderr, "rood: %s differs from the disc the game was written for\n", path);
-            exit(1);
-        }
+        free(read_verified_file(i, &size));
     }
 }
 
 /* The text arrays the C units named (disc_text.h), in constructor order. */
 static struct { void* array; unsigned bytes; const char* key; } texts[256];
 static int text_count;
+
+/* The original copied 24 bytes into the actor name, including four bytes
+ * following its label. Keep that exact source independent of art learning. */
+unsigned char pc_placeholder_actor_name[24] __attribute__((section(".data.rood_host")));
+PC_DISC_TEXT(pc_placeholder_actor_name, "SLUS_010.40/placeholderActorName");
 
 void pc_disc_text_register(void* array, unsigned bytes, const char* key)
 {
@@ -50,6 +69,7 @@ void pc_disc_text_register(void* array, unsigned bytes, const char* key)
 void pc_import_data_load(void)
 {
     check_import_files();
+    pc_status_catalog_load();
     const char* loaded = NULL;
     unsigned char* file = NULL;
     unsigned size = 0;

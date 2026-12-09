@@ -5,9 +5,9 @@ const psx = @import("common").psx;
 const v = @import("views_58578");
 const c = @import("c_58578");
 
-/// The battle menu's data block D_800EA130 (1264 bytes): the target sphere's tables are views into it, at the offsets the old labels had.
+/// The battle menu's data block vs_battle_areaMapAndTargetSphereTables (1264 bytes): the target sphere's tables are views into it, at the offsets the old labels had.
 fn menuBlock() [*]u8 {
-    return @ptrCast(v.g.D_800EA130());
+    return @ptrCast(v.g.vs_battle_areaMapAndTargetSphereTables());
 }
 fn sphereBasis() [*]i16 {
     return @ptrCast(@alignCast(menuBlock() + 0x104)); // D_800EA234: 72 shorts

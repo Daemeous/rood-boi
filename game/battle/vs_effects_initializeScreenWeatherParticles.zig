@@ -17,10 +17,10 @@ pub fn vs_effects_initializeScreenWeatherParticles(arg0: c_int, arg1: c_int) cal
     var i: c_int = 0;
     while (i < arg0) : (i +%= 1) {
         const e: *v.D_800F1DD4_t = s1.?;
-        e.unkF = psx.conv(u8, nextRandom15() & 0x7F);
-        e.unk0 = psx.conv(i16, @rem(nextRandom15(), 320));
-        e.unk2 = psx.conv(i16, @rem(nextRandom15(), 240));
-        e.unk4 = psx.conv(i16, @rem(nextRandom15(), 256));
+        e.speed = psx.conv(u8, nextRandom15() & 0x7F);
+        e.positionX = psx.conv(i16, @rem(nextRandom15(), 320));
+        e.positionY = psx.conv(i16, @rem(nextRandom15(), 240));
+        e.positionZ = psx.conv(i16, @rem(nextRandom15(), 256));
         e.screenX = -1;
         e.screenY = -1;
         s1 = psx.at(e, 1);

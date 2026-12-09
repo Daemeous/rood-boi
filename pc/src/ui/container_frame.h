@@ -105,7 +105,7 @@ typedef struct {
     int prompt_ready;          /* _promptYesNo's handleInput took this call (it drew its gated cursor) */
     char prompt_text[256];
     char wait_text[256];
-    int location;              /* D_800F4E6B */
+    int location;              /* vs_menu_saveLocationId */
     char location_name[64];
     unsigned gated, presses, busy_drops, rejected, requests;
     char hide_saved;           /* vs_mainMenu_hideMenu before the latch */
@@ -115,7 +115,7 @@ typedef struct {
     int handed_back;           /* this run's MENUD returned (MENU7 resumes at state 8) */
     int mode;                  /* PC_UI_CTR_* */
     int dir;                   /* vs_menu_containerBrowsingGadgetBag: 0 Remove, 1 Store; -1 before the first choice */
-    int top;                   /* the top menu's cursor (vs_menu_frameworkMenuMemory.unk9E): 0 Remove, 1 Store, 2 End */
+    int top;                   /* the top menu's cursor (vs_menu_frameworkMenuMemory.directionSelection): 0 Remove, 1 Store, 2 End */
     char top_label[3][32];     /* MENUD's REMOVE / STORE, and End */
     char top_desc[3][PC_UI_CTR_TEXT]; /* removeDesc, storeDesc, "End item transfer." */
     int tab;                   /* (unkA0[0] - 1) & 7 */

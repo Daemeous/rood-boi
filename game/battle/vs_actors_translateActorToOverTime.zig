@@ -14,9 +14,9 @@ pub fn vs_actors_translateActorToOverTime(index: c_int, point: ?*v.SVECTOR, arg2
         const p = point.?;
         // The pad field is never written by the C and reads as 0 in its object.
         var sp10: v.SVECTOR = std.mem.zeroes(v.SVECTOR);
-        sp10.vx = psx.conv(i16, @as(c_int, p.vx) -% @as(c_int, t.unk0.position.vx));
-        sp10.vy = psx.conv(i16, @as(c_int, p.vy) -% @as(c_int, t.unk0.position.vy));
-        sp10.vz = psx.conv(i16, @as(c_int, p.vz) -% @as(c_int, t.unk0.position.vz));
+        sp10.vx = psx.conv(i16, @as(c_int, p.vx) -% @as(c_int, t.instance.position.vx));
+        sp10.vy = psx.conv(i16, @as(c_int, p.vy) -% @as(c_int, t.instance.position.vy));
+        sp10.vz = psx.conv(i16, @as(c_int, p.vz) -% @as(c_int, t.instance.position.vz));
 
         c.vs_actors_setActorTranslation(index, psx.cptr(c.SVECTOR, &sp10), arg2);
     }

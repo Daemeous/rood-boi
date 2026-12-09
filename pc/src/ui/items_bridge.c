@@ -217,7 +217,7 @@ static int filled;   /* the snapshot was filled on this tick */
 
 static vs_battle_actor2* ashley(void)
 {
-    return vs_battle_characterState ? vs_battle_characterState->unk3C : NULL;
+    return vs_battle_characterState ? vs_battle_characterState->stats : NULL;
 }
 
 /* UTF-8 text into out, cut at a code point boundary (as equip_bridge.c). */
@@ -1230,7 +1230,7 @@ static void fill(void)
  * action menu (vs_mainMenu_addMenuActions) opens from it, normalised to its
  * row count, and stores its cursor when it is confirmed or left. The Items
  * lists' memories (30 + category) lie past cursorMemories[52], in
- * vs_menu_frameworkMenuMemory.unk3A.unk2, as the original addresses them. */
+ * vs_menu_frameworkMenuMemory.inventoryCursors.unk2, as the original addresses them. */
 
 /* The open's normalisation (setMenuRows and addMenuActions alike): `rows`
  * rows, `shown` on screen. */
@@ -1351,7 +1351,7 @@ static void cursor_at(int id, int rows, int shown, int target, int from_memory)
  * one. */
 static void list_cursor(int c, int row, int rows)
 {
-    vs_menu_frameworkMenuMemory.unk3A.currentItemCategory = (c + 1) & 7;
+    vs_menu_frameworkMenuMemory.inventoryCursors.currentItemCategory = (c + 1) & 7;
     cursor_at(LIST_MEMORY + c, rows, 10 - LIST_INFO, row, 1);
 }
 
@@ -1414,7 +1414,7 @@ void pc_ui_items_session(int fresh)
 static void items_enter(void)
 {
     if (!items_shown && vs_main_settings.cursorMemory == 0) {
-        vs_main_bzero(&vs_menu_frameworkMenuMemory.unk3A, sizeof vs_menu_frameworkMenuMemory.unk3A);
+        vs_main_bzero(&vs_menu_frameworkMenuMemory.inventoryCursors, sizeof vs_menu_frameworkMenuMemory.inventoryCursors);
     }
     items_shown = 1;
 }

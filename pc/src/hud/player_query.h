@@ -79,7 +79,7 @@ typedef struct {
 
 typedef struct {
     int workshop;        /* the game's workshop number (vs_battle_inWorkshop), 0 none */
-    unsigned materials;  /* what it works (MENUC _workshopMaterials: bit = material) */
+    unsigned materials;  /* material catalog mask (bit = material ID) */
     char name[96];       /* the room's name (the game's) */
     int material_count;
     char material_names[8][24];

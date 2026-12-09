@@ -20,7 +20,7 @@ fn setCursor(end: ?*anyopaque) void {
     psx.put(&v.g.vs_scratch().unk0, end);
 }
 
-/// The playable character's stats record (`psx_get(vs_battle_characterState->unk3C)`).
+/// The playable character's stats record (`psx_get(vs_battle_characterState->stats)`).
 fn characterStats() *v.vs_battle_actor2 {
     return psx.get(v.g.vs_battle_characterState().*.?.stats).?;
 }
@@ -251,7 +251,7 @@ pub fn battleExec() callconv(.c) void {
                                     _ = c.vs_effects_startEffectTrack(0);
                                 }
                                 if ((v.g.vs_effects_effectBusyFlags().* & 3) == 0) {
-                                    c.func_80073484();
+                                    c.vs_battle_restoreFieldAfterStandaloneEffect();
                                 }
                             },
 

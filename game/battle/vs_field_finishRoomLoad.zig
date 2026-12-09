@@ -153,7 +153,7 @@ pub fn vs_field_finishRoomLoad(arg0: c_int) callconv(.c) void {
     }
 
     cam.values.pitch = -384;
-    cam.unk24 = 0;
+    cam.zoomVelocity = 0;
 
     if ((zone.zndId == 27) and (zone.mapId == 1)) {
         cam.values.pitch = -128;

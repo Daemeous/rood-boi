@@ -22,8 +22,8 @@ pub fn vs_battle_queueActorValueLabel(actor: c_int, limbIndex: c_int, value: c_i
     var i: c_int = 0;
     while (i < @as(c_int, v.g.vs_battle_floatingLabelCount().*)) : (i +%= 1) {
         const e = psx.at(queue(), i);
-        if (e.unk8.u8[0] == 1 and @as(c_int, e.unk8.u8[1]) == actor and e.unk6 >= 0) {
-            frame = e.unkB;
+        if (e.key.u8[0] == 1 and @as(c_int, e.key.u8[1]) == actor and e.queueDelay >= 0) {
+            frame = e.frame;
             count +%= 1;
         }
     }
@@ -31,8 +31,8 @@ pub fn vs_battle_queueActorValueLabel(actor: c_int, limbIndex: c_int, value: c_i
     i = 0;
     while (i < @as(c_int, v.g.vs_battle_floatingLabelCount().*)) : (i +%= 1) {
         const e = psx.at(queue(), i);
-        if (e.unk8.u8[0] == 1 and @as(c_int, e.unk8.u8[1]) == actor and @as(c_int, e.unkA) == limb and
-            @as(c_int, e.unk6) == count -% 1)
+        if (e.key.u8[0] == 1 and @as(c_int, e.key.u8[1]) == actor and @as(c_int, e.limb) == limb and
+            @as(c_int, e.queueDelay) == count -% 1)
         {
             stacked = 128;
             break;
@@ -41,7 +41,7 @@ pub fn vs_battle_queueActorValueLabel(actor: c_int, limbIndex: c_int, value: c_i
 
     const p: *v.D_800F1BAC_t = @ptrCast(@alignCast(c.vs_battle_reserveFloatingLabel()));
     const result = if (limb != 255)
-        c.func_800A1AF8(actor, limb, @ptrCast(p), 2)
+        c.vs_actors_getBoneEndpointByIndex(actor, limb, @ptrCast(p), 2)
     else
         c.vs_actors_anchorPoint(actor, 255, @ptrCast(p), 2);
     if (result != 0) return -2;
@@ -55,25 +55,25 @@ pub fn vs_battle_queueActorValueLabel(actor: c_int, limbIndex: c_int, value: c_i
     mode &= 127;
     if (c.vs_actors_anchorPoint(actor, 251, @ptrCast(&position), 0) != 0) return -2;
 
-    p.unk10 = 4096;
-    p.unk12 = 4096;
-    p.unk0 = psx.conv(i16, @as(c_int, p.unk0) -% position.vx);
-    p.unk2 = psx.conv(i16, @as(c_int, p.unk2) -% position.vy);
-    p.unk4 = psx.conv(i16, @as(c_int, p.unk4) -% position.vz);
-    p.unk8.u8[0] = 1;
-    p.unk6 = psx.conv(i16, count);
-    p.unkB = psx.conv(u8, frame);
-    p.unk8.u8[1] = psx.conv(u8, actor);
-    p.unkA = psx.conv(u8, limb);
-    p.unkE = psx.conv(u8, mode | stacked);
+    p.scaleX = 4096;
+    p.scaleY = 4096;
+    p.positionX = psx.conv(i16, @as(c_int, p.positionX) -% position.vx);
+    p.positionY = psx.conv(i16, @as(c_int, p.positionY) -% position.vy);
+    p.positionZ = psx.conv(i16, @as(c_int, p.positionZ) -% position.vz);
+    p.key.u8[0] = 1;
+    p.queueDelay = psx.conv(i16, count);
+    p.frame = psx.conv(u8, frame);
+    p.key.u8[1] = psx.conv(u8, actor);
+    p.limb = psx.conv(u8, limb);
+    p.colorFlags = psx.conv(u8, mode | stacked);
     const amount = value & 0x7FFF;
     const sign: c_uint = (psx.conv(c_uint, value) >> 16) & 0x8000;
     if (amount > 999) {
-        p.unkC = psx.conv(u16, @as(c_uint, 999) | sign);
+        p.value = psx.conv(u16, @as(c_uint, 999) | sign);
     } else {
-        p.unkC = psx.conv(u16, psx.conv(c_uint, amount) | sign);
+        p.value = psx.conv(u16, psx.conv(c_uint, amount) | sign);
     }
-    _ = c.sprintf(&p.displayText, v.g.D_800691E4(), @as(c_int, p.unkC & 0x7FFF));
+    _ = c.sprintf(&p.displayText, v.g.vs_battle_valueLabelDecimalFormat(), @as(c_int, p.value & 0x7FFF));
     p.displayTextLen = psx.conv(u8, c.strlen(&p.displayText));
     v.g.vs_battle_floatingLabelCount().* +%= 1;
     return 0;

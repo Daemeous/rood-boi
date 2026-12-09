@@ -1,10 +1,10 @@
 #include "common.h"
 
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800F9A08
-#define VS_PARTICLE_TARGET_FUNCTION func_800FA190
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FA3A8
-#define VS_PARTICLE_RENDER_FUNCTION func_800FA858
-#define VS_PARTICLE_DISPATCH_FUNCTION func_800FB418
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effects_plg114TexturedParticlesSetOrigin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg114TexturedParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg114TexturedParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg114TexturedParticlesDraw
+#define VS_PARTICLE_DISPATCH_FUNCTION vs_effect_numbingNeedle_0
 #define VS_PARTICLE_CORNER_STATE vs_effects_plg114ParticleEmissionCounter
 #include "pc/src/game/EFFECT/particleSetup.h"
 
@@ -12,10 +12,10 @@
 
 #include "pc/src/game/EFFECT/particleDispatch.h"
 
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800FB6AC
-#define VS_PARTICLE_TARGET_FUNCTION func_800FBE34
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FC04C
-#define VS_PARTICLE_RENDER_FUNCTION func_800FC4FC
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effects_plg114LineParticlesSetOrigin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg114LineParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg114LineParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg114LineParticlesDraw
 #define VS_PARTICLE_CORNER_STATE vs_effects_plg114ParticleEmissionCounter2
 #include "pc/src/game/EFFECT/particleSetup.h"
 #undef VS_PARTICLE_ORIGIN_FUNCTION
@@ -24,14 +24,14 @@
 #undef VS_PARTICLE_RENDER_FUNCTION
 #undef VS_PARTICLE_CORNER_STATE
 
-#define VS_PARTICLE_RENDER_FUNCTION func_800FC4FC
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg114LineParticlesDraw
 #include "pc/src/game/EFFECT/particleLineRender.h"
 #undef VS_PARTICLE_RENDER_FUNCTION
 
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800FB6AC
-#define VS_PARTICLE_TARGET_FUNCTION func_800FBE34
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FC04C
-#define VS_PARTICLE_RENDER_FUNCTION func_800FC4FC
-#define VS_PARTICLE_DISPATCH_FUNCTION func_800FCA2C
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effects_plg114LineParticlesSetOrigin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg114LineParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg114LineParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg114LineParticlesDraw
+#define VS_PARTICLE_DISPATCH_FUNCTION vs_effect_numbingNeedle_1
 #define VS_PARTICLE_UNTEXTURED
 #include "pc/src/game/EFFECT/particleDispatch.h"

@@ -18,7 +18,7 @@ pub fn vs_battle_aiTryExecuteActionCandidate(context: ?*v.vs_battle_aiState, act
     v.g.vs_battle_aiCandidateEngagedThisUpdate().* = 1;
 
     const actor = v.g.vs_actors_actorRecords()[psx.getBits(act, "targetId")];
-    if (actor != null and psx.getBits(&actor.?.unk0, "unkA_3") != 0) {
+    if (actor != null and psx.getBits(&actor.?.instance, "locomotionState") != 0) {
         psx.setBits(act, "part", psx.conv(u3, c.vs_battle_aiNextActorRandomMasked(2)));
         psx.setBits(act, "heading", 217);
     }

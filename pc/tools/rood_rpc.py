@@ -526,6 +526,10 @@ class Game:
         if card:
             env["ROOD_CARD1"] = card
         env.setdefault("ROOD_CARD2", str(OUT / "test-card2-absent.mcd"))
+        # run.py gives direct binary tests a private root. Tests using
+        # Game.launch can run several independent games in that suite.
+        if env.get("ROOD_SAVE_DIR") in (None, str(OUT / "direct-saves")):
+            env["ROOD_SAVE_DIR"] = str(OUT / "native-saves" / f"{os.getpid()}-{next(_launches)}")
         env.update(extra_env or {})
         if snapshot:
             env["ROOD_SNAPSHOT"] = str(snapshot)
@@ -579,6 +583,7 @@ class Game:
                 f.write(f"{start:.4f} {time.monotonic() - start:.4f} launch - {os.getpid()}\n")
         instance = cls(socket_path, processes)
         instance.log = log_file.name
+        instance.save_dir = pathlib.Path(env["ROOD_SAVE_DIR"])
         instance.display = env.get("DISPLAY")
         return instance
 
@@ -868,7 +873,7 @@ class Game:
     def write(self, address, data):
         return self.call("write", address=address, hex=bytes(data).hex())
 
-    # ---- state by name: the game resolves the path ("vs_battle_actors[3]->unk3C.hp", pc/tools/layout_table.py
+    # ---- state by name: the game resolves the path ("vs_battle_actors[3]->stats.hp", pc/tools/layout_table.py
     # has the grammar), so a tool never knows an address or an offset; a build older than the RPC answers through
     # its own layout table. ----
     def field(self, path, length=None, offset=0):

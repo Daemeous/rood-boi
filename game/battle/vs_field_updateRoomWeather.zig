@@ -38,7 +38,7 @@ pub fn vs_field_updateRoomWeather() callconv(.c) void {
                 if ((nextRandom15() & 7) < 3) {
                     d[8] = psx.conv(i16, @as(c_int, d[8]) *% -1);
                 }
-                v.g.vs_field_weatherIntensity().* = psx.conv(i16, @as(c_int, v.g.vs_field_weatherIntensity().*) +% v.g.D_800F1DA8().*);
+                v.g.vs_field_weatherIntensity().* = psx.conv(i16, @as(c_int, v.g.vs_field_weatherIntensity().*) +% v.g.vs_field_weatherIntensityStep().*);
                 v.g.vs_field_weatherIntensity().* = psx.conv(i16, c.vs_battle_clamp(v.g.vs_field_weatherIntensity().*, @as(c_int, r.weatherIntensity), @as(c_int, r.weatherIntensityLimit)));
                 c.vs_field_applyWeatherIntensity();
                 changed = 1;

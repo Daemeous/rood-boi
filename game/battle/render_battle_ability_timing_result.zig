@@ -14,7 +14,7 @@ pub fn renderBattleAbilityTimingResult(arg0: c_int) callconv(.c) c_int {
     var i: c_int = 0;
     while (i < @as(c_int, v.g.vs_battle_floatingLabelCount().*)) : (i +%= 1) {
         const entry = psx.at(base, i);
-        if (entry.unk8.u16 == 4) {
+        if (entry.key.u16 == 4) {
             c.vs_battle_removeFloatingLabel(i);
             break;
         }
@@ -22,10 +22,10 @@ pub fn renderBattleAbilityTimingResult(arg0: c_int) callconv(.c) c_int {
 
     const raw: ?*anyopaque = @ptrCast(c.vs_battle_reserveFloatingLabel());
     const q: *v.D_800F1BAC_t = @ptrCast(@alignCast(raw.?));
-    q.unkB = 0;
-    q.unk8.u8[0] = 4;
-    q.unk8.u8[1] = 0;
-    q.unkC = psx.conv(u16, arg0);
+    q.frame = 0;
+    q.key.u8[0] = 4;
+    q.key.u8[1] = 0;
+    q.value = psx.conv(u16, arg0);
     q.displayTextLen = psx.conv(u8, nextRandom15() & 7);
     v.g.vs_battle_floatingLabelCount().* +%= 1;
     return 0;

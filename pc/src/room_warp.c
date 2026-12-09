@@ -79,13 +79,13 @@ static void bench_enemies(void)
         if (!(benched & (1 << i)) || actor == NULL || vs_actors_actorRecords[i] == NULL)
             continue;
         /* 1: active, 2: drawn, 4: frozen, 0x1800: weapon models drawn; 0x40
-         * (unk9_7) is not reported, so it is carried over as it is */
+         * (soundEnabled) is not reported, so it is carried over as it is */
         flags = vs_actors_actorStateFlags(i);
         if (!(flags & 2) && !linked(actor))
             continue;
-        pc_room_warp_benched(i, actor->unk18);
+        pc_room_warp_benched(i, actor->modelId);
         vs_actors_setActorDetached(i, 1);
-        vs_actors_setActorDisplayFlags(i, (flags & 0x1805) | (vs_actors_recordAppearance(vs_actors_actorRecords[i])->instance.unk9_7 << 6));
+        vs_actors_setActorDisplayFlags(i, (flags & 0x1805) | (vs_actors_recordAppearance(vs_actors_actorRecords[i])->instance.soundEnabled << 6));
     }
 }
 
@@ -204,7 +204,7 @@ void pc_room_warp_room_spawned(void)
         return;
     benched = actor_slots() & ~occupied;
     for (i = 0; i < 16; ++i) /* the room's objects (mpdObjectSpawn) stay */
-        if ((benched & (1 << i)) && vs_battle_actors[i]->unk1C == 0x10)
+        if ((benched & (1 << i)) && vs_battle_actors[i]->allegiance == 0x10)
             benched &= ~(1 << i);
     if (!(_mpdScriptSection & 1) && !entry_trigger())
         bench_enemies();

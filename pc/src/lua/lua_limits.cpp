@@ -1,6 +1,6 @@
 // The safety nets every plugin state has (pc/docs/Extensions.md, "Budgets"):
 // an allocator that counts a plugin's memory and refuses past its cap; an
-// instruction and wall-clock budget per call (a count hook every
+// instruction and CPU-time budget per call (a count hook every
 // RL_HOOK_STEP instructions; once exceeded, every following instruction
 // fails, so pcall cannot swallow it); the same clock inside the C loops a
 // plugin can make long: the string pattern matcher, plain find,
@@ -18,6 +18,12 @@ namespace rl {
 Config config;
 unsigned long long pattern_steps;
 
+#if defined(_WIN32) || !defined(CLOCK_THREAD_CPUTIME_ID)
+static constexpr bool budget_uses_wall_time = true;
+#else
+static constexpr bool budget_uses_wall_time = false;
+#endif
+
 double now_seconds()
 {
     struct timespec t;
@@ -26,7 +32,7 @@ double now_seconds()
 }
 
 /* The budgets' clock: the game thread's own CPU time, so that time the thread did not run (the OS gave the
- * core to another process, the machine throttled, the thread waited on the GPU) is never a plugin's: a
+ * core to another process or the thread waited on the GPU) is never a plugin's: a
  * runaway loop burns CPU and still stops at the same budget. Windows' thread times tick in 15.6 ms steps,
  * too coarse for a 4 ms budget: there it is the monotonic clock. */
 double budget_now()
@@ -94,16 +100,24 @@ void host_time(Plugin* p, double seconds)
     b.deadline += excluded;
 }
 
+static bool stop_budget(Budget& b)
+{
+    if (!b.killed) {
+        const bool out_of_instructions = b.instructions > b.max_instructions;
+        b.killed = out_of_instructions || budget_now() > b.deadline;
+        b.wall_timeout = budget_uses_wall_time && b.killed && !out_of_instructions;
+    }
+    return b.killed;
+}
+
 void check_budget(lua_State* L)
 {
     Plugin* p = plugin_of(L);
     if (!p || !p->budget.active)
         return;
     Budget& b = p->budget;
-    if (b.killed || budget_now() > b.deadline) {
-        b.killed = true;
+    if (stop_budget(b))
         budget_error(L, b, "");
-    }
 }
 
 /* Every RL_HOOK_STEP instructions (every instruction once a call is over
@@ -118,9 +132,7 @@ static void hook(lua_State* L, lua_Debug*)
     b.instructions += count;
     if (!b.active)
         return;
-    if (!b.killed && (b.instructions > b.max_instructions || budget_now() > b.deadline))
-        b.killed = true;
-    if (b.killed) {
+    if (stop_budget(b)) {
         if (count != 1)
             lua_sethook(L, hook, LUA_MASKCOUNT, 1);
         if (p->L && p->L != L) /* killed in a coroutine: its resumer stops at once too */
@@ -137,6 +149,7 @@ void begin_budget(Plugin* p, BudgetKind kind)
     bool load = kind != BUDGET_CALL;
     b.active = true;
     b.killed = false;
+    b.wall_timeout = false;
     b.instructions = 0;
     b.limit_ms = load ? config.load_budget_ms : config.budget_ms;
     b.max_instructions = load ? config.load_budget_instructions : config.budget_instructions;
@@ -173,8 +186,6 @@ void rood_lua_work(lua_State* L, size_t units)
     if (!p || !p->budget.active)
         return;
     rl::Budget& b = p->budget;
-    if (b.killed || b.instructions > b.max_instructions || rl::budget_now() > b.deadline) {
-        b.killed = true;
+    if (rl::stop_budget(b))
         rl::budget_error(L, b, " in a C loop (a string pattern, find, or table.insert/remove/move/sort)");
-    }
 }

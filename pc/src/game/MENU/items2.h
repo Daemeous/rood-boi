@@ -1,3 +1,4 @@
+#include "pc/src/item_catalog.h"
 #include "pc/src/game/SLUS_010.40/main.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/C48.h"
@@ -272,7 +273,7 @@ loop_1:
 
         if (_ignoreCursorMemory) {
             if (vs_main_settings.cursorMemory == 0) {
-                memset(&vs_menu_frameworkMenuMemory.unk3A, 0, sizeof vs_menu_frameworkMenuMemory.unk3A);
+                memset(&vs_menu_frameworkMenuMemory.inventoryCursors, 0, sizeof vs_menu_frameworkMenuMemory.inventoryCursors);
             }
         }
 
@@ -280,7 +281,7 @@ loop_1:
         return 0;
     }
 
-    itemCategory = (vs_menu_frameworkMenuMemory.unk3A.currentItemCategory - 1) & 7;
+    itemCategory = (vs_menu_frameworkMenuMemory.inventoryCursors.currentItemCategory - 1) & 7;
     indices = vs_mainMenu_inventoryIndices[itemCategory];
 
     switch (state) {
@@ -337,7 +338,7 @@ loop_1:
 
         if (noItems) {
             vs_mainmenu_setInformationMessage(
-                (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_noItemsInCategory]);
+                pc_item_help_text(VS_ITEMHELP_BIN_INDEX_noItemsInCategory));
         } else {
 
             i = vs_main_settings.cursorMemory;
@@ -512,11 +513,11 @@ loop_1:
                 itemCategory = (itemCategory + 1) & 7;
             }
 
-            if (itemCategory != ((vs_menu_frameworkMenuMemory.unk3A.currentItemCategory - 1) & 7)) {
+            if (itemCategory != ((vs_menu_frameworkMenuMemory.inventoryCursors.currentItemCategory - 1) & 7)) {
 
                 vs_battle_playMenuChangeSfx();
 
-                vs_menu_frameworkMenuMemory.unk3A.currentItemCategory = (itemCategory + 1) & 7;
+                vs_menu_frameworkMenuMemory.inventoryCursors.currentItemCategory = (itemCategory + 1) & 7;
 
                 if (state == 2) {
                     if (noItems == 0) {
@@ -668,12 +669,12 @@ loop_1:
 
         if (itemCategory == itemCategoryMisc) {
 
-            sp310[0] = (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_useItem];
-            sp310[1] = (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_useItemDesc];
+            sp310[0] = pc_item_help_text(VS_ITEMHELP_BIN_INDEX_useItem);
+            sp310[1] = pc_item_help_text(VS_ITEMHELP_BIN_INDEX_useItemDesc);
 
             if (vs_main_inventory.misc[index].id > 457) {
                 *vs_battle_rowTypeBuf = 1;
-                sp310[1] = (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_cannotUse];
+                sp310[1] = pc_item_help_text(VS_ITEMHELP_BIN_INDEX_cannotUse);
             } else if (vs_battle_getActionFlags(0, _miscActions[selectedRow - 1]) & 2) {
                 *vs_battle_rowTypeBuf = 1;
                 sp310[1] = (char*)&_menuText[VS_menuText_OFFSET_insufficientMp];
@@ -687,14 +688,14 @@ loop_1:
 
             int var_s2 = itemCategory & 0xFF;
             sp310[rowCount * 2] =
-                (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_searchItem];
+                pc_item_help_text(VS_ITEMHELP_BIN_INDEX_searchItem);
             sp310[rowCount * 2 + 1] =
-                (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_searchItemDesc];
+                pc_item_help_text(VS_ITEMHELP_BIN_INDEX_searchItemDesc);
 
             if ((_getParentWeaponIndex(var_s2, index) == 0)
                 && (_getParentShieldIndex(var_s2, index) == 0)) {
                 sp310[rowCount * 2 + 1] =
-                    (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_invalidSearch];
+                    pc_item_help_text(VS_ITEMHELP_BIN_INDEX_invalidSearch);
                 vs_battle_rowTypeBuf[rowCount] = 1;
             }
 
@@ -706,7 +707,7 @@ loop_1:
 
         if (itemCategory == itemCategoryMisc) {
 
-            sp310[0] = (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_useItem];
+            sp310[0] = pc_item_help_text(VS_ITEMHELP_BIN_INDEX_useItem);
             sp310[1] = (char*)&_menuText[VS_menuText_OFFSET_itemUseProhibited];
             *vs_battle_rowTypeBuf = 1;
             rowCount = 1;
@@ -716,13 +717,13 @@ loop_1:
         if (((char)(itemCategory - 1) < (itemCategoryShield - 1))
             || (itemCategory == itemCategoryGem)) {
             sp310[rowCount * 2] =
-                (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_searchItem];
+                pc_item_help_text(VS_ITEMHELP_BIN_INDEX_searchItem);
             sp310[rowCount * 2 + 1] =
-                (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_searchItemDesc];
+                pc_item_help_text(VS_ITEMHELP_BIN_INDEX_searchItemDesc);
             if ((_getParentWeaponIndex(itemCategory, index) == 0)
                 && (_getParentShieldIndex(itemCategory, index) == 0)) {
                 sp310[rowCount * 2 + 1] =
-                    (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_invalidSearch];
+                    pc_item_help_text(VS_ITEMHELP_BIN_INDEX_invalidSearch);
                 vs_battle_rowTypeBuf[rowCount] = 1;
             }
             ++rowCount;
@@ -732,9 +733,9 @@ loop_1:
 
         rowType = 0;
         sp310[rowCount * 2] =
-            (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_discardItem];
+            pc_item_help_text(VS_ITEMHELP_BIN_INDEX_discardItem);
         sp310[rowCount * 2 + 1] =
-            (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_discardItemDesc];
+            pc_item_help_text(VS_ITEMHELP_BIN_INDEX_discardItemDesc);
 
         switch (itemCategory) {
         case itemCategoryWeapon:
@@ -772,8 +773,7 @@ loop_1:
         }
 
         if (rowType != 0) {
-            sp310[rowCount * 2 + 1] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
-                    [rowType + VS_ITEMHELP_BIN_INDEX_cannotDiscardEquipped - 1]];
+            sp310[rowCount * 2 + 1] = pc_item_help_text(rowType + VS_ITEMHELP_BIN_INDEX_cannotDiscardEquipped - 1);
             rowType = 1;
         }
 
@@ -784,13 +784,13 @@ loop_1:
         if (itemCategory == itemCategoryMisc) {
 
             sp310[rowCount * 2] =
-                (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_discardAll];
+                pc_item_help_text(VS_ITEMHELP_BIN_INDEX_discardAll);
             sp310[rowCount * 2 + 1] =
-                (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_discardAllDesc];
+                pc_item_help_text(VS_ITEMHELP_BIN_INDEX_discardAllDesc);
 
             if (vs_main_inventory.misc[index].id > 457) {
                 sp310[rowCount * 2 + 1] =
-                    (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_cannotDiscard];
+                    pc_item_help_text(VS_ITEMHELP_BIN_INDEX_cannotDiscard);
                 vs_battle_rowTypeBuf[rowCount] = 1;
             }
 
@@ -799,9 +799,9 @@ loop_1:
         }
 
         sp310[rowCount * 2] =
-            (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_sortItem];
+            pc_item_help_text(VS_ITEMHELP_BIN_INDEX_sortItem);
         sp310[rowCount * 2 + 1] =
-            (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_sortItemDesc];
+            pc_item_help_text(VS_ITEMHELP_BIN_INDEX_sortItemDesc);
 
         ++rowCount;
         availableActions[rowCount] = sortItems;
@@ -985,8 +985,8 @@ loop_1:
             itemCategory = 0;
         }
 
-        vs_menu_frameworkMenuMemory.unk3A.currentItemCategory = (itemCategory + 1) & 7;
-        (&vs_menu_frameworkMenuMemory.unk3A)->unk2[itemCategory].value =
+        vs_menu_frameworkMenuMemory.inventoryCursors.currentItemCategory = (itemCategory + 1) & 7;
+        (&vs_menu_frameworkMenuMemory.inventoryCursors)->unk2[itemCategory].value =
             vs_mainMenu_findItem(itemCategory, i - 1) - 1;
 
         state = init;

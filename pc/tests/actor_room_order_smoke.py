@@ -59,7 +59,7 @@ LEG = (325, 555, 380, 650)
 CLOSE = 24  # colour distance (sum over RGB) still "the same"
 BASE = {"room_slack_units": 2, "aa": "off"}
 # The beam (occlusion_smoke): Ashley behind it at zone 51 room 1's save point.
-POSITION = 28  # D_800F4538_t unk0.position
+POSITION = 28  # D_800F4538_t instance.position
 SPOT = (704, 0, 960)
 YAW = "vs_view.camera.angles.vy"
 
@@ -203,7 +203,7 @@ def beam(card, out, env, socket, save):
                 break
         state = game.state()
         check((state["zone"], state["room"]) == (51, 1), f"zone 51 room 1 (at {state['zone']}/{state['room']})")
-        game.store_data("vs_actors_actorRecords[0]->unk0.position", struct.pack("<3h", *SPOT))
+        game.store_data("vs_actors_actorRecords[0]->instance.position", struct.pack("<3h", *SPOT))
         game.run(60)
         for _ in range(8):
             if abs(yaw(game) - 0x400) < 8:

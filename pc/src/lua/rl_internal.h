@@ -67,6 +67,7 @@ struct Memory {
 };
 struct Budget {
     bool active = false, killed = false;
+    bool wall_timeout = false; /* elapsed time alone on a platform without the thread CPU clock */
     double start = 0, deadline = 0, limit_ms = 0; /* budget_now() seconds */
     double wall_start = 0;                        /* now_seconds() at the start (the stats) */
     double host = 0, host_limit = 0; /* seconds of host work excluded so far, and the most that may be */

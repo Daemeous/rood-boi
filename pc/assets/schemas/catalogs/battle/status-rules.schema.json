@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Status rules catalog",
+  "description": "Status applicability masks and limb rules. A base supplies every field. A mod layer supplies only the fields it overrides.",
+  "$defs": {
+    "base": {
+      "$anchor": "base",
+      "$ref": "#",
+      "properties": {
+        "rules": {
+          "minProperties": 104
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "table",
+    "rules"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "table": {
+      "const": "status-rules"
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^status\\.(?:[0-9]|[12][0-9]|3[01])\\.(?:subject-mask|replacement-mask|blocking-mask)$": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "^limb\\.[0-3]\\.expiry-mask$": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "^limb\\.[0-3]\\.injury-status$": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31
+        }
+      }
+    }
+  }
+}

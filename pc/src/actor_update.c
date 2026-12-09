@@ -6,11 +6,11 @@
 #include "game/BATTLE/BATTLE.PRG/ai_state.h"
 extern unsigned char* vs_battle_aiActorAiStates[];
 extern D_800F58BC_t* vs_battle_aiRoomAiState;
-extern unsigned short (*D_800F58D0)[32];
-extern unsigned short (*D_800F58B8)[32];
-extern unsigned char *D_800F58CC, *D_800F58C0;
+extern unsigned short (*vs_battle_roomNavigationFloorHeights)[32];
+extern unsigned short (*vs_battle_aiTileFlagMap)[32];
+extern unsigned char *vs_battle_roomNavigationOccupancy, *D_800F58C0;
 extern unsigned vs_battle_aiSavedMovementRandomState;
-extern unsigned D_800F16E0, D_800F16E4, D_800F16E8;
+extern unsigned vs_battle_aiMovementLookupWord0, vs_battle_aiMovementLookupWord1, vs_battle_aiMovementLookupWord2;
 extern unsigned char vs_battle_aiDirectionDeltas[8]; /* the eight directions' packed steps (D_800F16EC_t) */
 extern void pc_unimplemented(const char*);
 extern int vs_core_elapsedFrameCounterTicks(void);
@@ -46,14 +46,14 @@ void pc_actor_scratch(void)
 {
     for (int i = 16; i >= 0; --i)
         vs_nav.aiStates[i] = vs_battle_aiActorAiStates[i];
-    vs_nav.floors = D_800F58D0;
-    vs_nav.cells = D_800F58B8;
-    vs_nav.bitmap = D_800F58CC;
+    vs_nav.floors = vs_battle_roomNavigationFloorHeights;
+    vs_nav.cells = vs_battle_aiTileFlagMap;
+    vs_nav.bitmap = vs_battle_roomNavigationOccupancy;
     vs_nav.exits = D_800F58C0;
     vs_move.randomState = vs_battle_aiSavedMovementRandomState;
-    memcpy(vs_move.lookup, &D_800F16E0, 4);
-    memcpy(vs_move.lookup + 4, &D_800F16E4, 4);
-    memcpy(vs_move.lookup + 8, &D_800F16E8, 4);
+    memcpy(vs_move.lookup, &vs_battle_aiMovementLookupWord0, 4);
+    memcpy(vs_move.lookup + 4, &vs_battle_aiMovementLookupWord1, 4);
+    memcpy(vs_move.lookup + 8, &vs_battle_aiMovementLookupWord2, 4);
     memcpy(vs_move.directions, vs_battle_aiDirectionDeltas, 8);
     room_navigation_header room = {0};
     if (vs_battle_aiRoomAiState)

@@ -128,7 +128,7 @@ def field(game, out, save):
     if not goto(game, 51, 1, False):
         check(False, "zone 51 room 1 through room_goto")
         return
-    game.store_data("vs_actors_actorRecords[0]->unk0.position", struct.pack("<3h", *SPOT))
+    game.store_data("vs_actors_actorRecords[0]->instance.position", struct.pack("<3h", *SPOT))
     game.run(60)
     check(turn_to(game, 0x400), f"the camera at yaw 0x400 ({yaw(game):#05x})")
     game.call("occlusion", occlusion="off")
@@ -215,7 +215,7 @@ def nothing_in_front(game, out, save, name, zone, room, presses, spot=None, targ
         check(False, f"zone {zone} room {room} through room_goto")
         return
     if spot:
-        game.store_data("vs_actors_actorRecords[0]->unk0.position", struct.pack("<3h", *spot))
+        game.store_data("vs_actors_actorRecords[0]->instance.position", struct.pack("<3h", *spot))
         game.run(60)
     for _ in range(presses):
         game.call("input", buttons=["r1"], vsyncs=4)

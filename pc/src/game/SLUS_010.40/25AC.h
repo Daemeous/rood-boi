@@ -13,7 +13,7 @@ int InitSound(void);
 int Sound_BindAkaoSfxBlob(void* arg0);
 int vs_audio_playbackMusicVolume(u_int);
 int vs_audio_playbackPackedMusicSampleBankIds(void);
-int func_80011F90(void);
+int vs_Sound_GetMusicPosition(void);
 u_int vs_audio_playbackStartMusic(void*);
 void vs_audio_playbackStopMusic(u_int);
 void vs_audio_playbackSaveMusicState(void);

@@ -9,12 +9,12 @@ const c = @import("c_146C");
 pub fn vs_actors_rememberEnemy(arg0: c_int, arg1: c_int) callconv(.c) void {
     var sp10: v.func_8006EBF8_t = undefined;
     const actor = psx.at(v.g.vs_battle_actors(), arg0).* orelse return;
-    if (actor.unk27 == 0x80) return;
+    if (actor.roomSpawnIndex == 0x80) return;
 
     const stats = psx.get(actor.stats).?;
-    const raw: *align(4) anyopaque = @alignCast(c.vs_actors_acquireRememberedEnemy(actor.unk27).?);
+    const raw: *align(4) anyopaque = @alignCast(c.vs_actors_acquireRememberedEnemy(actor.roomSpawnIndex).?);
     const entry: *v.vs_actors_RoomActorRecordWrite = @ptrCast(raw);
-    entry.spawnSlot = psx.conv(u8, @as(c_int, actor.unk27) +% 1);
+    entry.spawnSlot = psx.conv(u8, @as(c_int, actor.roomSpawnIndex) +% 1);
     entry.currentHP = psx.conv(i16, @as(c_int, stats.currentHP));
     entry.maxHP = psx.conv(i16, @as(c_int, stats.maxHP));
     entry.currentMP = psx.conv(i16, @as(c_int, stats.currentMP));

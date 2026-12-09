@@ -151,9 +151,16 @@ def enabled():
 
 def _file_hash(path):
     h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
+    sources = [pathlib.Path(path)]
+    sources.extend(pathlib.Path(f"{path}.container{slot}") for slot in range(1, 6))
+    for source in sources:
+        if not source.is_file():
+            continue
+        # Keep legacy container fixtures with the card in the checkpoint key.
+        h.update(source.suffix.encode())
+        with source.open("rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                h.update(block)
     return h.hexdigest()[:16]
 
 
@@ -253,6 +260,13 @@ def validate(name, card=None, work=None, log=print):
         if card:
             cards.append(work / f"card-{side}.mcd")
             shutil.copyfile(card, cards[-1])
+            for slot in range(1, 6):
+                source = pathlib.Path(f"{card}.container{slot}")
+                target = pathlib.Path(f"{cards[-1]}.container{slot}")
+                if source.is_file():
+                    shutil.copyfile(source, target)
+                else:
+                    target.unlink(missing_ok=True)
         else:
             cards.append(work / f"absent-{side}.mcd")
     report = []

@@ -12,8 +12,8 @@ pub fn findBone(actorId: c_int, wanted: c_int, field: c_int) callconv(.c) c_int 
         if (model == null) return -1;
     }
 
-    const nBones: c_int = @as(c_int, model.?.unk0.nBones);
-    const var_v1 = psx.get(model.?.unk0.model);
+    const nBones: c_int = @as(c_int, model.?.instance.nBones);
+    const var_v1 = psx.get(model.?.instance.model);
 
     if (wanted == 0xFF) return 0;
 

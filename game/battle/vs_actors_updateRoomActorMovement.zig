@@ -18,7 +18,7 @@ pub fn vs_actors_updateRoomActorMovement() callconv(.c) void {
     i = 0;
     while (i < 17) : (i += 1) {
         if (v.g.vs_actors_actorRecords()[i]) |p| {
-            if (psx.getBits(&p.unk0, "skip") == 0) {
+            if (psx.getBits(&p.instance, "skip") == 0) {
                 c.vs_actors_updateActorMovement(@intCast(i));
             }
         }

@@ -18,12 +18,13 @@ HEADER = struct.Struct("<8sIIQII")  # version 1
 HEADER2 = struct.Struct("<8sIIQQII")  # version 2: code and layout keys
 CHUNK = struct.Struct("<IIQQ")
 CHUNK_END, CHUNK_MEMORY, CHUNK_SPU, CHUNK_LOG = range(4)
+STACK_REGION = 1  # format 4
 # Native statics that hold wall-clock time, not game state: none now.
 VOLATILE = set()
 
 
 def read(path):
-    """{"header": (...), "memory": {address: bytes}, "spu": bytes, "stack": (address, bytes)}"""
+    """Read the chunks used by the comparison and identify the stack when named."""
     data = pathlib.Path(path).read_bytes()
     magic, version = struct.unpack_from("<8sI", data, 0)
     if magic != b"ROODSNAP":
@@ -35,8 +36,9 @@ def read(path):
     context_size = 8 * pointer_size + 8  # snap_context: 8 registers, mxcsr, fpu cw, padding
     offset = (HEADER2 if version >= 2 else HEADER).size + context_size + 8  # + canary
     memory, spu, log = {}, b"", b""
+    stack_address = None
     while True:
-        tag, _, address, size = CHUNK.unpack_from(data, offset)
+        tag, region, address, size = CHUNK.unpack_from(data, offset)
         offset += CHUNK.size
         body = data[offset:offset + size]
         offset += size
@@ -44,12 +46,14 @@ def read(path):
             break
         if tag == CHUNK_MEMORY:
             memory[address] = body
+            if version >= 4 and region == STACK_REGION:
+                stack_address = address
         elif tag == CHUNK_SPU:
             spu = body
         elif tag == CHUNK_LOG:
             log = body
     return {"vsync": vsync, "code_hash": code_hash, "pointer_size": pointer_size, "memory": memory, "spu": spu,
-            "log": log}
+            "log": log, "stack_address": stack_address}
 
 
 class Symbols:
@@ -68,7 +72,10 @@ class Symbols:
 
 
 def stack_range(snapshot):
-    """The game stack chunk: the one ending at the stack's top (not a known range)."""
+    """Use the stack ID when present, or the legacy stack placement otherwise."""
+    address = snapshot.get("stack_address")
+    if address is not None:
+        return address, snapshot["memory"][address]
     # (the arenas and the stack are the chunks in 4..8 GB, ROOD_ARENA_BASE..: the stack is the one that ends highest)
     return max(snapshot["memory"].items(), key=lambda kv: kv[0] + len(kv[1]) if 0x100000000 <= kv[0] < 0x200000000 else -1)
 

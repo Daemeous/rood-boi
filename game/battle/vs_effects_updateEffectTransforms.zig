@@ -25,11 +25,11 @@ pub fn vs_effects_updateEffectTransforms(arg0: ?*v.vs_effects_EffectInstance) ca
             ((definition.unk0 & 0x100) != 0 or (state.flags & 2) == 0))
         {
             if (state.targetActor == 0x12) {
-                state.saved.vx = v.g.vs_effects_actionRequest().unkE0.vx;
-                state.saved.vy = v.g.vs_effects_actionRequest().unkE0.vy;
-                state.saved.vz = v.g.vs_effects_actionRequest().unkE0.vz;
+                state.saved.vx = v.g.vs_effects_actionRequest().position.vx;
+                state.saved.vy = v.g.vs_effects_actionRequest().position.vy;
+                state.saved.vz = v.g.vs_effects_actionRequest().position.vz;
             } else {
-                c.func_800A1AF8(@as(c_int, state.targetActor), @as(c_int, state.targetBone), @ptrCast(&state.saved), 0);
+                c.vs_actors_getBoneEndpointByIndex(@as(c_int, state.targetActor), @as(c_int, state.targetBone), @ptrCast(&state.saved), 0);
             }
             state.flags |= 2;
         }

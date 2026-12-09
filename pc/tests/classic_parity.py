@@ -39,6 +39,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -720,7 +721,7 @@ def emote_actors(g):
     found = []
     for i in range(1, 16):
         if g.value(f"vs_actors_actorRecords[{i}]"):
-            found.append((i, f"vs_actors_actorRecords[{i}]->unk0.position"))
+            found.append((i, f"vs_actors_actorRecords[{i}]->instance.position"))
     return found
 
 
@@ -2433,8 +2434,8 @@ def data_card2_open(g, state=DATA_SAVE):
 
 
 def tour_data_card2(g, toured, frames):
-    """Data's file menu on card 2 (card_fixtures' file_states, a copy: the only card a save here writes; the game's
-    state rewound after each): SAVE: its files walked (100 hours and 100% map, a save, a temporary file, the free
+    """Data's file menu on card 2 (a private copy of card_fixtures' file_states, with the game state rewound
+    after each tour): SAVE: its files walked (100 hours and 100% map, a save, a temporary file, the free
     slot's New; the slot in use drawn, not reached); a save to the free slot (the progress, its completion); LOAD: file 1
     (100 hours) loaded (the progress, its completion, the game loaded)."""
     import card_fixtures
@@ -2464,9 +2465,15 @@ def tour_data_card2(g, toured, frames):
     g.press("circle", vsyncs=3, settle=2)
     progress("the save", lambda: g.call("card")["writes"] > writes and ovl(g, "menu7", "_fileProgressCounter") == 0)
     g.run(30)
-    saved = card_fixtures.saves(bytearray(pathlib.Path(card2).read_bytes()))
-    if sorted(saved) != [1, 2, 4]:
-        raise RpcError(f"Data: the save to card 2's slot 4: the card copy's saves {sorted(saved)}")
+    with tempfile.TemporaryDirectory(dir=card2.parent) as directory:
+        exported = pathlib.Path(directory) / "card2-after-save.mcd"
+        reply = g.call("card", slot=1, export=str(exported.resolve()))
+        if reply.get("done") != 1:
+            raise RpcError(f"Data: could not export card 2's saved files ({reply.get('message')})")
+        image = bytearray(exported.read_bytes())
+        saved = card_fixtures.saves(image)
+        if sorted(saved) != [1, 2, 4]:
+            raise RpcError(f"Data: the save to card 2's slot 4: exported saves {sorted(saved)}")
     toured("Data: SAVE to card 2's free slot (a copy): the progress, its completion", before)
     print("Data: card 2's SAVE toured", flush=True)  # (progress)
     g.rewind()
@@ -4604,6 +4611,14 @@ def default_and_fallback(g, kind, check):
         ok = g.until(lambda: (lambda s: s["drawn"] >= s1["drawn"] + 2 and s["honoured"])(stats()), guard=60)
         check(bool(ok), f"{kind}, {why}: rood.classic draws it again")
 
+    def transition(action, expected, **params):
+        # The RPC settles the change before replying. Check that result before stepping the game.
+        reply = g.call("lua", action=action, plugin="rood.classic", **params)
+        plugin = next((p for p in reply["plugins"] if p["id"] == "rood.classic"), {})
+        if plugin.get("state") != expected:
+            raise RpcError(f"{kind}: rood.classic {action}: expected {expected}, "
+                           f"got {plugin.get('state')}: {plugin.get('status')}")
+
     g.call("settings", apply=f"hud_classic_{kind} 0")
     game_draws(f"hud_classic_{kind} 0")
     g.call("settings", apply=f"hud_classic_{kind} 1")
@@ -4612,11 +4627,11 @@ def default_and_fallback(g, kind, check):
     faults = stats()["faults"]
     game_draws("a draw that raises")
     check(stats()["faults"] > faults and stats()["claim_failed"], f"{kind}: the fault counted, the claim failed")
-    g.call("lua", action="reload", plugin="rood.classic")
+    transition("reload", "loaded")
     lua_draws("the plugin reloaded")
-    g.call("lua", action="enable", plugin="rood.classic", enabled=False)
+    transition("enable", "off", enabled=False)
     game_draws("rood.classic off")
-    g.call("lua", action="enable", plugin="rood.classic", enabled=True)
+    transition("enable", "loaded", enabled=True)
     lua_draws("rood.classic on")
     g.call("hud", action="clear")
 

@@ -885,6 +885,23 @@ rood.game = {}
 ---@return rood.Ashley?
 function rood.game.ashley() end
 
+--- Effective status update counts by timing ID after startup.
+---@return table<string, integer>?
+function rood.game.status_timings() end
+
+--- Effective applicability masks and limb rules by field ID after startup.
+---@return table<string, integer>?
+function rood.game.status_rules() end
+
+--- Effective Break Art kill thresholds by weapon category and art index after startup.
+---@return table<string, integer>?
+function rood.game.break_art_learning() end
+
+--- Effective battle ability total-kill thresholds by progression index after startup.
+---@return table<string, integer>?
+function rood.game.battle_ability_learning() end
+
+
 ---@return rood.GameMode
 function rood.game.mode() end
 
@@ -1012,3 +1029,16 @@ function rood.effects.remove(id) end
 
 ---Remove all of this plugin's (they also go when it unloads).
 function rood.effects.clear() end
+
+---Effective item catalog values, indexed by original item, help, or category ID (starting at zero).
+---@param group "names"|"help"|"category_ends"
+---@return table<integer, string|integer>|nil
+function rood.game.item_catalog(group) end
+
+---Effective material stat modifiers and workshop material masks by catalog field ID.
+---@return table<string, integer>|nil
+function rood.game.material_catalog() end
+
+---Effective workshop recipe matrix cells and result fields by catalog field ID.
+---@return table<string, integer>|nil
+function rood.game.workshop_catalog() end

@@ -30,7 +30,7 @@ typedef struct __attribute__((may_alias)) {
         };
     };
     u_int supportFlags;
-    u_char beforeColor[__builtin_offsetof(vs_actors_ModelInstance, unk54) - 0x10];
+    u_char beforeColor[__builtin_offsetof(vs_actors_ModelInstance, baseColor) - 0x10];
     CVECTOR baseColor;
     CVECTOR tint;
     u_char currentTileX;
@@ -42,10 +42,10 @@ typedef struct __attribute__((may_alias)) {
     _Static_assert(__builtin_offsetof(vs_actors_ModelDrawState, name) == \
         __builtin_offsetof(vs_actors_ModelInstance, field), "actor model layout: " #name)
 VS_MODEL_CHECK(geometry.otherPolygonCount, nOther);
-VS_MODEL_CHECK(baseColor, unk54);
+VS_MODEL_CHECK(baseColor, baseColor);
 VS_MODEL_CHECK(tint, tint);
 VS_MODEL_CHECK(currentTileX, currentTileX);
-VS_MODEL_CHECK(currentTileLayer, unk5D);
+VS_MODEL_CHECK(currentTileLayer, currentTileLayer);
 VS_MODEL_CHECK(currentTileZ, currentTileZ);
 #undef VS_MODEL_CHECK
 _Static_assert(__builtin_offsetof(vs_actors_ModelDrawState, motionFlags) == 8,

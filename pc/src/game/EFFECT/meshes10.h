@@ -31,7 +31,7 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     int depths[10];
     CVECTOR colors[2];
     vs_mesh10UV uv[6];
-    func_800FB4C0_t child = { 0 }; /* (unk60_8, the draw order the children take: 0, their own) */
+    func_800FB4C0_t child = { 0 }; /* (variant, the draw order the children take: 0, their own) */
     vs_mesh10State* state;
     vs_effects_ParticleEmitterScratch* scratch = &pc_effect_scratch;
     vs_effects_ParticleDefinition* effect;
@@ -61,7 +61,7 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     case 2: {
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         scratch->flags = effect->flags;
-        actorMatrix = &battle->transforms[effect->transformIndex].unk38;
+        actorMatrix = &battle->transforms[effect->transformIndex].world;
         vs_battle_lerpVector(effect->positionRange,
             vs_battle_sampleCurve(effect->positionCurve, state->age), &scratch->position);
         switch (scratch->flags & 7) {
@@ -163,7 +163,7 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             vs_gte_ir_to_svector(&vertices[index], &transformed);
         }
         if (scratch->flags & 0x20000) {
-            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].unk58, vs_gte_screen_current());
+            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].view, vs_gte_screen_current());
         } else {
             view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
         }
@@ -189,6 +189,7 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
                   / 3;
             if (depth < 0x800 && vs_main_nearClip < depth) {
                 prim = vs_effect_stage(PC_ITEM_POLY, 3, VS_EFFECT_GT3, depth);
+                pc_prim_stage_identity(prim, VS_MESH10_FACES, (unsigned)index, state->age == 0);
                 vs_effect_xy(prim, 0, screen[VS_MESH10_FACES[index][0]]);
                 vs_effect_xy(prim, 1, screen[VS_MESH10_FACES[index][1]]);
                 vs_effect_xy(prim, 2, screen[VS_MESH10_FACES[index][2]]);
@@ -207,16 +208,16 @@ int VS_MESH10_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         }
         vs_effect_stage_end_world(state);
         if (effect->tickEvent) {
-            child.unk60 = 0;
+            child.transparency = 0;
             if (effect->flags & 0x20000) {
                 view = vs_gte_view_of(actorMatrix, VS_GTE_NO_SCREEN);
                 setVector(&scratch->vector, scratch->position.vx, scratch->position.vy,
                     scratch->position.vz);
                 vs_gte_transform_to(&scratch->aimPoint, &view, &scratch->vector);
-                setVector(&child.unkC, scratch->aimPoint.vx * ONE, scratch->aimPoint.vy * ONE,
+                setVector(&child.position, scratch->aimPoint.vx * ONE, scratch->aimPoint.vy * ONE,
                     scratch->aimPoint.vz * ONE);
             } else {
-                setVector(&child.unkC, scratch->position.vx * ONE, scratch->position.vy * ONE,
+                setVector(&child.position, scratch->position.vx * ONE, scratch->position.vy * ONE,
                     scratch->position.vz * ONE);
             }
             vs_effects_emitParticleEvent(battle, effect->tickEvent - 1, 0, 0, &child);

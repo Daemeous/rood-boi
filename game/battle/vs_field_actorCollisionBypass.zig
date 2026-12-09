@@ -7,8 +7,8 @@ const v = @import("views_30DB0");
 pub fn vs_field_actorCollisionBypass(arg0: c_int) callconv(.c) c_int {
     const temp_a0 = psx.at(v.g.vs_actors_actorRecords(), arg0).*;
     if (temp_a0) |actor| {
-        var var_v1: c_int = @as(c_int, psx.getBits(actor, "unk5AC_9"));
-        if (psx.getBits(actor, "unk5AC_11") != 0) {
+        var var_v1: c_int = @as(c_int, psx.getBits(actor, "bypassActorCollision"));
+        if (psx.getBits(actor, "ignoredByCollision") != 0) {
             var_v1 |= 2;
         }
         return var_v1;

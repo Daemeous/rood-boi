@@ -6,7 +6,7 @@ const c = @import("c_146C");
 /// orig: vs_field_releaseZoneData (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Tears down the zone's loaded data: enemy and file buffers when present, then the MPD file table.
 pub fn vs_field_releaseZoneData() callconv(.c) void {
-    c.func_800BEBEC();
+    c.vs_zoneUnloadNop();
     c._vsBattleNop2(0);
     const zndEnemies = psx.get(v.g._zoneContext().zndEnemies);
     if (zndEnemies != null) c.vs_main_freeHeap(@ptrCast(zndEnemies.?));

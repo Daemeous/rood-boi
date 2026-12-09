@@ -76,40 +76,17 @@ still need hands-on validation. The intro movie plays before the title
 skips it. Remaining untranslated routines exit with a named `[UNIMPLEMENTED]`
 diagnostic.
 
-Saves are native files: one file per save in `pc/save/saves/slot1` (slot 2: `slot2`, inserted only when its folder
-exists), each a small header (version, when it was saved, play time, location, counts) and the game's own save bytes
-unchanged. The game's Load and Save screens look as they always did: they are served a memory card built from
-those files, and every save, overwrite or erase is written back to them. The first start imports the old card
-(`pc/save/card1.mcd` and `card2.mcd`, or the files the settings `card1` / `card2` name) once: its saves are copied in,
-the card file is never changed or deleted, and a save you delete natively stays deleted. File > Memory cards... in
-the overlay (and RPC `card {slot, import}`) imports a card image again (what is missing is added) and exports a slot
-as a card image (`card {slot, export}`; a new file, never over one) for an emulator. Settings `native_saves` (default 1;
-0 returns to card files, below), `save_dir` (the folder, default `pc/save/saves`; `ROOD_SAVE_DIR` for a run).
-Save at a save point (Data > Save) and load from the title screen's Continue. `pc/save/` is ignored by git.
-Plan: [plans/2026-12-04-t22-native-saves.md](docs/plans/2026-12-04-t22-native-saves.md).
+Game saves are versioned JSON files, one per position in `pc/save/saves/slot1`
+and `slot2`. Set `save_dir` or `ROOD_SAVE_DIR` to select a different root.
+Old RSAV files and memory cards are read as migration inputs. `ROOD_CARD1`
+and `ROOD_CARD2` select legacy import sources, as do `ROOD_SAVE_IMPORT1`
+and `ROOD_SAVE_IMPORT2`. File > Memory cards can add imports or export to a
+new emulator card image (`card {slot, export}` in RPC). Export fits the
+emulator's container limits. The JSON holds the full resident container.
 
-With `native_saves 0`, or for a slot whose `ROOD_CARD1` / `ROOD_CARD2` is set (the tests'), the slot is a PS1 card
-image file as emulators keep them, so saves move between this port and an emulator. Slot 1 is `pc/save/card1.mcd`
-(always inserted, created on the first save); slot 2 is `pc/save/card2.mcd` and is inserted only when that file
-exists. Other files are chosen in the settings (`card1` / `card2`: a path, relative to the repository root unless
-absolute, quotes allowed; `default` for `pc/save`; with native saves they name the card imported once), which the
-overlay's File > Memory cards... edits and shows each slot's file, format and state in; a change swaps the card
-when the game next checks for one (opening Load or Save), never in the middle of a save, and one file is never
-inserted in both slots. `ROOD_CARD1` / `ROOD_CARD2` win over the settings for that run.
-
-The format is recognised from the file's size and first bytes (not its
-extension), and a card is saved back in the format it was read in:
-
-| Format | Files | |
-|---|---|---|
-| Raw image, 128 KiB starting `MC` | `.mcd` `.mcr` `.srm` `.ddf` | read and written |
-| DexDrive, 3904-byte header `123-456-STD` | `.gme` | read and written (header kept, its directory copy updated) |
-| VGS / Connectix, 64-byte header `VgsM` | `.mem` `.vgs` | read and written (header kept) |
-| PSP / PS Vita, 128-byte header `\0PMV` | `.vmp` | read only (its signature is not recomputed) |
-
-Any other file is never written: the slot shows a blank card that refuses
-saves, and the log names the file, so a wrong path cannot destroy it. A
-missing or empty file becomes a raw image on the first save.
+Card import recognizes raw images (`.mcd`, `.mcr`, `.srm`, `.ddf`),
+DexDrive (`.gme`), VGS (`.mem`, `.vgs`), and PSP/Vita (`.vmp`) by size
+and signature. Export writes a new raw `.mcd` image.
 
 For a deterministic headless title checkpoint:
 
@@ -137,7 +114,7 @@ and their `bind_pad_`, no gamepad button by default). The files are
 running game in place (`pc_snapshot_load_now`, `pc/src/snapshot.c`). A line
 at the top of the picture, below HP and MP, says what happened ("Saved to slot 3"): the HUD
 element `notice`, which `rood.hud` draws ([docs/Extensions.md](docs/Extensions.md),
-the HUD). The memory cards are not part of a state, and a state loads only
+the HUD). Game save files are outside a save state, and a state loads only
 in the build that made it (on Windows: the same `rood.exe`).
 `pc/src/savestate_slots.c`.
 
@@ -340,7 +317,6 @@ stick put them. An R3 reset in a menu waits for the field.
 | `analog_run` | 70 | percent of the stick's travel from which she runs (the D-pad's pace); below it she walks (the pace R2 held gives; the original has only these two). R2 still walks |
 | `rumble_strength` | 100 | percent of the game's actuator bytes sent to the gamepad's motors (0 off); the game's own Vibration option still decides what it asks for |
 | `sound_autopan_quirk` | 1 | five tracks (MUSIC047, 147, 159, 169, 172) ask for auto-pan wave types of 16 and up, which the original's table does not have: it plays 36 shorts of its own code (around Sound_Cmd_11_Nop, read from your executable at start-up) as the wave. 1: the same, as the music sounds on the original; 0: a flat wave, no pan movement. Dev tools: Graphics > Controls; RPC `settings {apply: "sound_autopan_quirk 0"}` |
-| `native_saves` | 1 | 1: saves are native files, one per save, in `save_dir` (the old card images are imported once, never changed); 0: card image files (`card1`, `card2`) as before. A slot whose `ROOD_CARD1` / `ROOD_CARD2` is set is always a card file. Dev tools: File > Memory cards...; RPC `settings {apply: "native_saves 0"}` takes the new mode at the game's next card check |
 | `save_dir` | default | the native saves' folder (`slot1`, `slot2` inside), relative to the repository root unless absolute; `default` is `pc/save/saves`. `ROOD_SAVE_DIR` overrides it for a run |
 
 Rumble (`boot_sdk.c` `PadSetAct`, `boot_gamepad.c`): the game registers its
@@ -612,7 +588,7 @@ an action or opens a sub-page, Cross goes back, Triangle closes the menu. The
 focused row's help shows in the information box (a long one in turns). The
 same pages, from the same data (`pc/plugins/rood.options`, `docs/Extensions.md`
 "Option pages"), are the modern menus' System tab. Changes apply at once and
-save to settings.cfg; the game's own nine options stay on the memory card.
+save to settings.cfg; the game's own nine options stay in the game save.
 
 A new exclusive Fullscreen mode (resolution and refresh rate) asks "Keep these
 settings?": it applies at once and goes back by itself after 10 seconds unless
@@ -834,8 +810,8 @@ and rows are `pc/assets/ui/theme.json`'s "score" group (`ui_score_smoke`).
   the original screen's by pad and by mouse (real SDL events), one write, the
   overwrite's No and Yes, a load's blocks equal to the original's by pad and
   by mouse (and the file read, by its play time), the error
-  paths (card 2 absent, a corrupt save, a full card, a blank card, writes
-  refused, an unformatted card), exits and cursor memories. Every test that
+  paths (slot 2 absent, corrupt imports, a full foreign card, an empty bank,
+  writes refused, and the unformatted simulation), exits and cursor memories. Every test that
   can save runs inside `pc/tests/card_fixtures.py`'s `card_guard` (also
   `save_menu_smoke`, `ui_map_smoke`, `ui_ashley_backdrop_smoke`,
   `hud_label_solid_smoke`): the player's `pc/save` cards are hashed before

@@ -160,7 +160,7 @@ Re-check these on a later read of their repo.
 - **Particle pool exhaustion.** They found that the particle emitter
   dereferences the free-list head when the pool is full (their F01515 is our
   `vs_effects_emitParticleEvent`; the allocator is `vs_effects_allocateEffectParticle` in
-  `src/BATTLE/BATTLE.PRG/5BF94.c`, whose error call `func_800CE644` is a
+  `src/BATTLE/BATTLE.PRG/5BF94.c`, whose error call `vs_effects_reportDiagnosticCode` is a
   no-op, so a NULL node is used). On the PS1 that reads address 0. Check what
   our 32- and 64-bit builds do with many simultaneous particle effects.
 - **Eight Minotaur Zombies.** They see the frame's primitive cursor corrupted

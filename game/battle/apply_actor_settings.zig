@@ -56,10 +56,10 @@ pub fn applyActorSettings(state: ?*v.vs_battle_aiState, settings: ?*v.actorSetti
     s.f33 = w.byte[0] >> 7;
 
     const actor = psx.get(s.actor).?;
-    const mode: c_int = @intCast((@as(u32, @bitCast(actor.unk34)) >> 12) & 3);
+    const mode: c_int = @intCast((@as(u32, @bitCast(actor.spawnAiSettings)) >> 12) & 3);
     s.allowFallback = psx.conv(u8, mode >> 1);
     s.special = psx.conv(u8, mode & 1);
-    s.rate102 = v.g.D_80069C08()[@as(usize, (@as(u32, @bitCast(actor.unk34)) >> 14) & 1)];
+    s.rate102 = v.g.vs_battle_aiPatrolRates()[@as(usize, (@as(u32, @bitCast(actor.spawnAiSettings)) >> 14) & 1)];
     s.row = psx.conv(u8, (actor.flags30.raw >> 14) & 3);
     s.fC8 = actor.flags30.half[1] & 63;
     s.fCC = psx.conv(u8, (actor.flags30.raw >> 22) & 31);

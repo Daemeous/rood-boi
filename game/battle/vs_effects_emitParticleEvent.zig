@@ -146,20 +146,20 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
     } else if (psx.getBits(def, "transparencyCurve") != 0) {
         scratch.transparencyCurve = psx.getBits(def, "transparencyCurve");
     } else if (parent) |p| {
-        scratch.transparencyCurve = psx.getBits(p, "unk60");
+        scratch.transparencyCurve = psx.getBits(p, "transparency");
     } else {
         scratch.transparencyCurve = 4;
     }
 
     if (parent != null and arg3 == 0) {
-        arg3 = @as(c_int, psx.getBits(parent.?, "unk60_8")) & 0xF;
+        arg3 = @as(c_int, psx.getBits(parent.?, "variant")) & 0xF;
     }
 
     const frame: c_int = psx.getBits(effect, "frame");
     var sample: c_int = undefined;
     if (@rem(frame, c.vs_core_mathInterpolateShortPairQ7(&def.intervalRange, curveAt(def.intervalCurve))) != 0) return;
 
-    var matrix: *v.MATRIX = &psx.at(&effect.transforms, scratch.transformIndex).unk38;
+    var matrix: *v.MATRIX = &psx.at(&effect.transforms, scratch.transformIndex).world;
     var count = c.vs_core_mathInterpolateShortPairQ7(&def.countRange, curveAt(def.countCurve));
     if (count +% v.g.vs_effects_usedParticleCount().* >= v.g.vs_effects_particleCapacity().*) {
         count = v.g.vs_effects_particleCapacity().* -% v.g.vs_effects_usedParticleCount().*;
@@ -169,8 +169,8 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
     while (i < count) : (i += 1) {
         const n: *Node = @ptrCast(@alignCast(c.vs_effects_allocateEffectParticle(@ptrCast(effect)).?));
         node = n;
-        n.unk6A = psx.conv(u8, scratch.transformIndex);
-        n.unk6B = psx.conv(u8, scratch.attractionTransform);
+        n.transformIndex = psx.conv(u8, scratch.transformIndex);
+        n.attractionTransform = psx.conv(u8, scratch.attractionTransform);
         c.vs_effects_restartTextureAnimation(@ptrCast(&n.sprite), def.textureIndex, def.animationId);
     }
 
@@ -185,9 +185,9 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
             scratch.position.vz +%= matrix.t[2];
         },
         4 => if (parent) |p| {
-            scratch.position.vx +%= p.unkC.vx >> 12;
-            scratch.position.vy +%= p.unkC.vy >> 12;
-            scratch.position.vz +%= p.unkC.vz >> 12;
+            scratch.position.vx +%= p.position.vx >> 12;
+            scratch.position.vy +%= p.position.vy >> 12;
+            scratch.position.vz +%= p.position.vz >> 12;
         },
         else => {},
     }
@@ -396,12 +396,12 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
     const b = &scratch.direction;
     const aim = scratch.flags & 0xE000;
     if (aim == 0x4000 or aim == 0x6000) {
-        const target = if (aim == 0x4000) &effect.context.unkC else &effect.context.unk24;
-        if (target.unk0 == 4) {
-            const bytes: *const [4]u8 = @ptrCast(&target.unk4);
-            c.func_800A1AF8(bytes[0], bytes[2], sp(s), 0);
+        const target = if (aim == 0x4000) &effect.context.emitFrom else &effect.context.emitTo;
+        if (target.type == 4) {
+            const bytes: *const [4]u8 = @ptrCast(&target.value);
+            c.vs_actors_getBoneEndpointByIndex(bytes[0], bytes[2], sp(s), 0);
         } else {
-            s.* = @as(*align(1) const v.SVECTOR, @ptrCast(&target.unk4)).*;
+            s.* = @as(*align(1) const v.SVECTOR, @ptrCast(&target.value)).*;
         }
         c.vs_battle_svecToVec(sp(s), vp(&scratch.aimPoint));
         scratch.spawnPoint.vx = scratch.position.vx >> 12;
@@ -437,9 +437,9 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
                 }
                 scratch.speed = uniform(scratch.speedRange[0], scratch.speedRange[1]);
                 const n = node.?;
-                n.unk18[0] = (b.vx *% scratch.speed) >> 12;
-                n.unk18[1] = (b.vy *% scratch.speed) >> 12;
-                n.unk18[2] = (b.vz *% scratch.speed) >> 12;
+                n.velocity[0] = (b.vx *% scratch.speed) >> 12;
+                n.velocity[1] = (b.vy *% scratch.speed) >> 12;
+                n.velocity[2] = (b.vz *% scratch.speed) >> 12;
                 node = next(n);
             }
         },
@@ -447,19 +447,19 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
             i = 0;
             while (i < count) : (i += 1) {
                 const n = node.?;
-                b.vx = (scratch.position.vx -% n.unkC) >> 12;
-                b.vy = (scratch.position.vy -% n.unk10) >> 12;
-                b.vz = (scratch.position.vz -% n.unk14) >> 12;
+                b.vx = (scratch.position.vx -% n.positionX) >> 12;
+                b.vy = (scratch.position.vy -% n.positionY) >> 12;
+                b.vz = (scratch.position.vz -% n.positionZ) >> 12;
                 scratch.speed = uniform(scratch.speedRange[0], scratch.speedRange[1]);
                 if (b.vx != 0 or b.vy != 0 or b.vz != 0) {
                     _ = native_math.vs_core_mathNormalizeVectorQ12(@ptrCast(vp(b)), @ptrCast(vp(b)));
-                    n.unk18[0] = (b.vx *% scratch.speed) >> 12;
-                    n.unk18[1] = (b.vy *% scratch.speed) >> 12;
-                    n.unk18[2] = (b.vz *% scratch.speed) >> 12;
+                    n.velocity[0] = (b.vx *% scratch.speed) >> 12;
+                    n.velocity[1] = (b.vy *% scratch.speed) >> 12;
+                    n.velocity[2] = (b.vz *% scratch.speed) >> 12;
                 } else {
-                    n.unk18[1] = scratch.speed;
-                    n.unk18[2] = 0;
-                    n.unk18[0] = 0;
+                    n.velocity[1] = scratch.speed;
+                    n.velocity[2] = 0;
+                    n.velocity[0] = 0;
                 }
                 node = next(n);
             }
@@ -475,12 +475,12 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
     i = 0;
     while (i < count) : (i += 1) {
         const n = node.?;
-        n.unk24[0] = uniform(scratch.forceMin.vx, scratch.forceMax.vx);
-        n.unk24[1] = uniform(scratch.forceMin.vy, scratch.forceMax.vy);
-        n.unk24[2] = uniform(scratch.forceMin.vz, scratch.forceMax.vz);
-        n.unk30[0] = uniform(scratch.accelerationMin.vx, scratch.accelerationMax.vx);
-        n.unk30[1] = uniform(scratch.accelerationMin.vy, scratch.accelerationMax.vy);
-        n.unk30[2] = uniform(scratch.accelerationMin.vz, scratch.accelerationMax.vz);
+        n.force[0] = uniform(scratch.forceMin.vx, scratch.forceMax.vx);
+        n.force[1] = uniform(scratch.forceMin.vy, scratch.forceMax.vy);
+        n.force[2] = uniform(scratch.forceMin.vz, scratch.forceMax.vz);
+        n.acceleration[0] = uniform(scratch.accelerationMin.vx, scratch.accelerationMax.vx);
+        n.acceleration[1] = uniform(scratch.accelerationMin.vy, scratch.accelerationMax.vy);
+        n.acceleration[2] = uniform(scratch.accelerationMin.vz, scratch.accelerationMax.vz);
         node = next(n);
     }
 
@@ -491,8 +491,8 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
     i = 0;
     while (i < count) : (i += 1) {
         const n = node.?;
-        n.unk8 = s16(uniform(scratch.massRange[0], scratch.massRange[1]));
-        n.unkA = s16(uniform(scratch.gravityScaleRange[0], scratch.gravityScaleRange[1]));
+        n.mass = s16(uniform(scratch.massRange[0], scratch.massRange[1]));
+        n.gravityScale = s16(uniform(scratch.gravityScaleRange[0], scratch.gravityScaleRange[1]));
         n.lifetime = s16(uniform(scratch.lifetimeRange[0], scratch.lifetimeRange[1]));
         node = next(n);
     }
@@ -508,7 +508,7 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
             i = 0;
             while (i < count) : (i += 1) {
                 const n = node.?;
-                n.unk62 = .{ pivot.vx, pivot.vy, pivot.vz };
+                n.attractionTarget = .{ pivot.vx, pivot.vy, pivot.vz };
                 node = next(n);
             }
         },
@@ -516,11 +516,11 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
             i = 0;
             while (i < count) : (i += 1) {
                 const n = node.?;
-                const t = &psx.at(&effect.transforms, scratch.attractionTransform).unk38.t;
+                const t = &psx.at(&effect.transforms, scratch.attractionTransform).world.t;
                 // BUG in the original: x's spread is [vx, -vy], not [vx, -vx].
-                n.unk62[0] = s16(t[0] +% pivot.vx +% uniform(spread.vx, -%@as(c_int, spread.vy)));
-                n.unk62[1] = s16(t[1] +% pivot.vy +% uniform(spread.vy, -%@as(c_int, spread.vy)));
-                n.unk62[2] = s16(t[2] +% pivot.vz +% uniform(spread.vz, -%@as(c_int, spread.vz)));
+                n.attractionTarget[0] = s16(t[0] +% pivot.vx +% uniform(spread.vx, -%@as(c_int, spread.vy)));
+                n.attractionTarget[1] = s16(t[1] +% pivot.vy +% uniform(spread.vy, -%@as(c_int, spread.vy)));
+                n.attractionTarget[2] = s16(t[2] +% pivot.vz +% uniform(spread.vz, -%@as(c_int, spread.vz)));
                 node = next(n);
             }
         },
@@ -528,9 +528,9 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
             i = 0;
             while (i < count) : (i += 1) {
                 const n = node.?;
-                n.unk62[2] = 0;
-                n.unk62[1] = 0;
-                n.unk62[0] = 0;
+                n.attractionTarget[2] = 0;
+                n.attractionTarget[1] = 0;
+                n.attractionTarget[0] = 0;
                 node = next(n);
             }
         },
@@ -546,18 +546,18 @@ pub fn vs_effects_emitParticleEvent(arg0: ?*v.vs_effects_EffectInstance, event: 
         .age = def.reservedC7,
     };
     // The PC C skips this read when no node was taken (count 0).
-    if (count > 0) scratch.colorCurves.fields.age = node.?.unk74.fields.age;
+    if (count > 0) scratch.colorCurves.fields.age = node.?.colorCurves.fields.age;
     i = 0;
     while (i < count) : (i += 1) {
         const n = node.?;
-        n.unk5C = @bitCast(scratch.flags);
+        n.flags = @bitCast(scratch.flags);
         const value = uniform(scratch.attractionRange[0], scratch.attractionRange[1]);
-        n.unk74.@"packed" = scratch.colorCurves.@"packed";
-        n.unk70 = value;
+        n.colorCurves.@"packed" = scratch.colorCurves.@"packed";
+        n.attraction = value;
         n.endEvent = def.endEvent;
         n.tickEvent = def.tickEvent;
-        psx.setBits(n, "unk60_0", scratch.transparencyCurve);
-        psx.setBits(n, "unk60_8", psx.conv(u4, arg3));
+        psx.setBits(n, "transparencyCurve", scratch.transparencyCurve);
+        psx.setBits(n, "variant", psx.conv(u4, arg3));
         node = next(n);
     }
 }

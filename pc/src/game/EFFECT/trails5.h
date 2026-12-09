@@ -41,7 +41,7 @@ void VS_TRAIL_ORIGIN_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
     vs_battle_lerpVector(arg0->positionRange,
         vs_battle_sampleCurve(arg0->positionCurve, arg3->curveSampleDistance), &arg1->position);
 
-    matrix = &arg2->transforms[arg0->transformIndex].unk38;
+    matrix = &arg2->transforms[arg0->transformIndex].world;
 
     // Determines trail origin:
     switch (arg1->flags & 7) {
@@ -250,13 +250,13 @@ void VS_TRAIL_TARGET_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
         break;
 
     case 0xC0:
-        applyVector(&arg1->attractionOffset, arg2->transforms[arg0->attractionTransform].unk38.t[0],
-            arg2->transforms[arg0->attractionTransform].unk38.t[1], arg2->transforms[arg0->attractionTransform].unk38.t[2], +=);
+        applyVector(&arg1->attractionOffset, arg2->transforms[arg0->attractionTransform].world.t[0],
+            arg2->transforms[arg0->attractionTransform].world.t[1], arg2->transforms[arg0->attractionTransform].world.t[2], +=);
         break;
 
     case 0x80:
-        applyVector(&arg1->attractionOffset, vs_effects_actionRequest.unkE0.vx, vs_effects_actionRequest.unkE0.vy,
-            vs_effects_actionRequest.unkE0.vz, +=);
+        applyVector(&arg1->attractionOffset, vs_effects_actionRequest.position.vx, vs_effects_actionRequest.position.vy,
+            vs_effects_actionRequest.position.vz, +=);
         break;
     }
 
@@ -489,7 +489,7 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
 
 
     if (arg1->flags & 0x20000) {
-        view = vs_gte_view_of(&arg2->transforms[arg0->transformIndex].unk58, vs_gte_screen_current());
+        view = vs_gte_view_of(&arg2->transforms[arg0->transformIndex].view, vs_gte_screen_current());
     } else {
         view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
     }
@@ -630,7 +630,7 @@ void VS_TRAIL_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_Pa
 int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
 {
     vs_gte_view view;
-    func_800FB4C0_t sp18 = { 0 }; /* (unk60_8, the draw order the children take: 0, their own) */
+    func_800FB4C0_t sp18 = { 0 }; /* (variant, the draw order the children take: 0, their own) */
     vs_effects_ParticleDefinition* temp_s3;
     int trail;
     int j;
@@ -702,10 +702,10 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         if (temp_s3->tickEvent != 0) {
             for (trail = 0; trail < temp_s0->trailcount; ++trail) {
 
-                sp18.unk60 = 0;
+                sp18.transparency = 0;
 
                 if (temp_s3->flags & 0x20000) {
-                    view = vs_gte_view_of(&temp_s5->transforms[temp_s3->transformIndex].unk38, VS_GTE_NO_SCREEN);
+                    view = vs_gte_view_of(&temp_s5->transforms[temp_s3->transformIndex].world, VS_GTE_NO_SCREEN);
                     s4->vector.vx =
                         temp_s0->trails[trail]
                             .splineSamples[temp_s0->trails[trail].currentSplineSample]
@@ -721,21 +721,21 @@ int VS_TRAIL_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
 
                     vs_gte_transform_to(&s4->aimPoint, &view, &s4->vector);
 
-                    sp18.unkC.vx = s4->aimPoint.vx * ONE;
-                    sp18.unkC.vy = s4->aimPoint.vy * ONE;
-                    sp18.unkC.vz = s4->aimPoint.vz * ONE;
+                    sp18.position.vx = s4->aimPoint.vx * ONE;
+                    sp18.position.vy = s4->aimPoint.vy * ONE;
+                    sp18.position.vz = s4->aimPoint.vz * ONE;
                 } else {
-                    sp18.unkC.vx =
+                    sp18.position.vx =
                         temp_s0->trails[trail]
                             .splineSamples[temp_s0->trails[trail].currentSplineSample]
                             .vx
                         * ONE;
-                    sp18.unkC.vy =
+                    sp18.position.vy =
                         temp_s0->trails[trail]
                             .splineSamples[temp_s0->trails[trail].currentSplineSample]
                             .vy
                         * ONE;
-                    sp18.unkC.vz =
+                    sp18.position.vz =
                         temp_s0->trails[trail]
                             .splineSamples[temp_s0->trails[trail].currentSplineSample]
                             .vz

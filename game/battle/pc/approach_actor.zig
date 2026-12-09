@@ -28,15 +28,15 @@ pub fn approachActor(state: *ai.vs_battle_aiState, id: c_int, distance: c_int, o
         }
         state.actorId = psx.conv(u8, id);
         state.range = distance;
-        if (busy == 0 and (psx.getBits(model, "unkA_0") != 0 or psx.getBits(model, "unkA_3") != 0)) {
+        if (busy == 0 and (psx.getBits(model, "movementMode") != 0 or psx.getBits(model, "locomotionState") != 0)) {
             const tile = words.lastTileWord(model);
             state.destination168.destination = tile;
             if (tile & 0xff00 != 0) {
                 group = @as(c_int, @intCast((tile & 0xff00) >> 8)) -% 2;
                 grouped = true;
             }
-        } else if ((@as(c_int, state.f29) | busy) != 0 and psx.getBits(model, "unkC_0") != 0) {
-            group = @as(c_int, psx.getBits(model, "unkC_0")) -% 2;
+        } else if ((@as(c_int, state.f29) | busy) != 0 and psx.getBits(model, "supportLayer") != 0) {
+            group = @as(c_int, psx.getBits(model, "supportLayer")) -% 2;
             grouped = true;
         } else {
             state.destination168.destination = words.tileWord(model);

@@ -66,7 +66,7 @@ extern u_char vs_actors_supportingGimmickIndex;
 extern u_char vs_field_collisionProbeDirection;
 extern SVECTOR vs_field_collisionProbePosition;
 extern char vs_actors_isActorUpdateComplete;
-extern u_char D_800E9278[];
+extern u_char vs_field_tileSurfaceIds[];
 
 void vs_actors_updateActorTeleportTransition(D_800F4538_t* arg0);
 
@@ -148,7 +148,7 @@ int vs_field_isHangingActorObstructed(D_800F4538_t* actor);
 
 int vs_field_areGimmicksMoving(void);
 
-void func_800A4828(int arg0, MATRIX* arg1);
+void vs_actors_drawActorModelWhileHidden(int arg0, MATRIX* arg1);
 
 void vs_actors_setDirectMovement(int, int, int);
 typedef struct {
@@ -188,7 +188,7 @@ extern short vs_field_collisionProbeHeight;
 typedef struct {
     int words[2];
 } probePosition;
-extern int D_800E90BC;
+extern int vs_actors_motionResultResetWord;
 extern u_char vs_actors_motionResultAnimations[];
 extern u_char vs_actors_motionResultOneAnimationId;
 extern u_char vs_actors_hangMotionAnimationId;

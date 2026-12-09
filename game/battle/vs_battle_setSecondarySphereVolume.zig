@@ -13,6 +13,6 @@ pub fn vs_battle_setSecondarySphereVolume(arg0: ?*v.func_800C1564_t) callconv(.c
         absent_shape = std.mem.zeroes(v.D_800EB9B8_t);
         break :blk &absent_shape;
     };
-    shape.unk0[1] = arg0.?.*;
+    shape.volumes[1] = arg0.?.*;
     shape.wireShape = 0;
 }

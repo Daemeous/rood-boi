@@ -18,21 +18,21 @@ pub fn vs_actors_setActorDisplayFlags(actorId: c_int, arg1: c_int) callconv(.c) 
     } else {
         const t = temp_t0.?;
 
-        psx.setBits(&t.unk0, "skip", psx.conv(u1, (arg1 & 1) ^ 1));
-        psx.setBits(&t.unk0, "visible", psx.conv(u1, arg1 >> 1));
-        psx.setBits(&t.unk0, "freeze", psx.conv(u1, arg1 >> 2));
-        psx.setBits(&t.unk0, "unk9_7", psx.conv(u1, arg1 >> 6));
+        psx.setBits(&t.instance, "skip", psx.conv(u1, (arg1 & 1) ^ 1));
+        psx.setBits(&t.instance, "visible", psx.conv(u1, arg1 >> 1));
+        psx.setBits(&t.instance, "freeze", psx.conv(u1, arg1 >> 2));
+        psx.setBits(&t.instance, "soundEnabled", psx.conv(u1, arg1 >> 6));
 
         const model0 = psx.at(v.g.vs_battle_wepModels(), actorId *% 2).*;
         const new_var0: c_int = (arg1 >> 11) & 1;
         if (model0) |m| {
-            psx.setBits(m, "unk8_4", psx.conv(u1, new_var0));
+            psx.setBits(m, "shown", psx.conv(u1, new_var0));
         }
 
         const model1 = psx.at(v.g.vs_battle_wepModels(), actorId *% 2 +% 1).*;
         const new_var1: c_int = (arg1 >> 12) & 1;
         if (model1) |m| {
-            psx.setBits(m, "unk8_4", psx.conv(u1, new_var1));
+            psx.setBits(m, "shown", psx.conv(u1, new_var1));
         }
 
         if (@as(c_int, t.companionSlot) >= 2) {

@@ -208,7 +208,8 @@ suites = ["@default"]
 
 # ---- save states and the engine boundary ----
 [[rule]]
-paths = ["pc/tools/snapshot_layout.py", "pc/src/snapshot.*", "pc/src/snapshot_context.h", "pc/src/savestate_*"]
+paths = ["pc/tools/snapshot_layout.py", "pc/src/snapshot.*", "pc/src/snapshot_*.h", "pc/src/savestate_*",
+         "pc/src/game_heap.h", "pc/src/game_cd_queue.h", "pc/tests/snapshot_allocator_relocation.c"]
 suites = ["snapshot_equivalence", "snapshot_resume_smoke", "engine_saved_state_test", "engine_reload_smoke",
           "engine_rewind_smoke", "ownership_smoke"]
 
@@ -341,6 +342,10 @@ suites = ["frame_cost_smoke", "rpc_smoke", "ctest"]
 [[rule]]
 paths = ["pc/tools/present_steps.py", "pc/tests/display_rate_smoke.py", "pc/src/dev_overlay.cpp", "pc/src/vk_overlay.cpp", "pc/src/present_header.*"]
 suites = ["display_rate_smoke"]
+
+[[rule]]
+paths = ["game/battle/pc/draw_particles.zig", "pc/src/effect_native.c", "pc/src/hw_registry.*"]
+suites = ["display_rate_smoke", "particles_smoke", "render_jitter_smoke"]
 
 # ---- the classic UI's presenters (T2 slice 1: pc/docs/plans/2026-12-01-t2-display-rate.md) ----
 [[rule]]
@@ -705,8 +710,10 @@ suites = ["fast_travel_*", "ctest"]
 
 # ---- saves, weapons, movies ----
 [[rule]]
-paths = ["pc/src/memory_card.*", "pc/src/save_store.*", "pc/tests/save_store_test.c", "pc/tests/save_native_smoke.py"]
-suites = ["save_native_smoke", "save_menu_smoke", "ui_data_smoke", "ui_container_smoke", "replace_file_test", "fast_travel_smoke",
+paths = ["pc/src/memory_card.*", "pc/src/save_store.*", "pc/src/game_save*", "pc/tests/save_store_test.c",
+         "pc/tests/save_native_smoke.py"]
+suites = ["save_native_smoke", "save_menu_smoke", "ui_data_smoke", "ui_container_smoke", "container_journey_check",
+          "opening_smoke", "replace_file_test", "fast_travel_smoke",
           "weapon_slots_smoke", "snapshot_equivalence", "input:data-menu*", "ctest"]
 
 [[rule]]

@@ -187,6 +187,8 @@ extern "C" int pc_bubble_shadow_dx, pc_bubble_shadow_dy, pc_bubble_shadow_color,
 extern "C" float pc_sky_dome_scale, pc_sky_dome_lift; /* draw_items.c (sky_native.inc) */
 int pc_interp_ui_damage = 1, pc_interp_ui_actor_word = 1, pc_interp_ui_gauges = 1;
 int pc_interp_ui = 1, pc_interp_ui_hud = 1, pc_interp_ui_menus = 1, pc_interp_ui_text = 1, pc_interp_ui_map = 1, pc_interp_ui_fades = 1;
+int pc_interp_ui_effects = 1;
+extern "C" int pc_present_effects_on(void) { return pc_interp_ui && pc_interp_ui_effects; }
 extern int pc_hw_active __attribute__((weak));
 extern int pc_ui_menus;
 extern "C" int pc_present_ui_record_on(int kind)
@@ -395,8 +397,7 @@ extern int pc_hw_scale_auto; /* gpu_hw.c: internal_resolution auto ("Match windo
 /* card1 / card2: the memory card files (memory_card.c), "" for pc/save/cardN.mcd. */
 void pc_memory_card_set_path(int slot, const char* path);
 const char* pc_memory_card_path_setting(int slot);
-/* native_saves / save_dir: the native save store (memory_card.c, save_store.h) */
-extern int pc_save_native;
+/* Native save folder (memory_card.c). */
 void pc_save_dir_set(const char* path);
 const char* pc_save_dir_setting(void);
 }
@@ -697,7 +698,6 @@ const Entry entries[] = {
     I("qol_field_cross_attack", pc_qol_field_cross_attack),
     /* Gameplay. */
     I("qol_weapon_slots", pc_qol_weapon_slots),
-    I("native_saves", pc_save_native), /* 1: saves are native files, one per save (save_dir); 0: card image files (card1, card2) */
     I("container_capacity", pc_container_capacity), /* the storage container: items per category, 1..999 */
     I("qol_file_flash_fix", pc_qol_file_flash_fix),
     I("qol_weapon_slots_name_ticks", pc_qol_weapon_slots_name_ticks), /* game ticks */
@@ -1005,6 +1005,7 @@ int apply_line(const char* line, int* scale, bool now)
         { "interp_ui_map", &pc_interp_ui_map }, { "interp_ui_fades", &pc_interp_ui_fades },
         { "interp_ui_damage", &pc_interp_ui_damage }, { "interp_ui_actor_word", &pc_interp_ui_actor_word },
         { "interp_ui_gauges", &pc_interp_ui_gauges },
+        { "interp_ui_effects", &pc_interp_ui_effects },
     };
     for (const auto& setting : interp_ui_settings) {
         if (strcmp(key, setting.key))
@@ -1390,6 +1391,7 @@ extern "C" void pc_settings_write(FILE* f)
     fprintf(f, "menu_fade %s\n", pc_menu_fade ? "plain" : "original");
     fprintf(f, "load_screen %s\nload_screen_delay %g\nload_frames %d\n", pc_load_screen ? "always" : "auto", pc_load_screen_delay, pc_load_frames);
     fprintf(f, "interp_ui_damage %d\n", pc_interp_ui_damage);
+    fprintf(f, "interp_ui_effects %d\n", pc_interp_ui_effects);
     fprintf(f, "interp_ui_actor_word %d\n", pc_interp_ui_actor_word);
     fprintf(f, "interp_ui_gauges %d\n", pc_interp_ui_gauges);
     fprintf(f, "interp_ui %d\ninterp_ui_hud %d\ninterp_ui_menus %d\ninterp_ui_text %d\ninterp_ui_map %d\ninterp_ui_fades %d\nui_phases %d\n", pc_interp_ui, pc_interp_ui_hud, pc_interp_ui_menus, pc_interp_ui_text, pc_interp_ui_map, pc_interp_ui_fades, pc_ui_phases);

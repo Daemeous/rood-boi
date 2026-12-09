@@ -103,7 +103,7 @@ pub fn vs_field_createGimmickInstance(arg0: ?*v.vs_battle_objectData) callconv(.
     s1.scaleY = 0x40;
     s1.scaleZ = 0x40;
     s1.mode = 0;
-    s1.palettePulse.unk0 = 0;
+    s1.palettePulse.pulse.kind = 0;
     psx.setBits(s1, "unk8_0", 1);
     psx.setBits(s1, "unk8_1", 0);
     const placement: *align(1) const tile.TileTarget = @ptrCast(&obj.placement);

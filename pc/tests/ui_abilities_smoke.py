@@ -26,7 +26,7 @@ Shell-only checks (process b, after the parity list):
     vs_battle_chainAbilityOffsets / defenseAbilityOffsets with
     vs_main_actions[id].unlocked, in that order, names non-empty, RISK cost =
     vs_main_actions[id].cost; the slots' ids = the mapped bytes;
-    next_ability_kills = vs_main_battleAbilitiesPointsRequirements
+    next_ability_kills = the effective battle ability threshold
     [kills.battleAbilitiesUnlocked] - kills.total
   - break arts, set up in RAM (this card has none): the equipped category's
     first art learned (unlocked bit + artsLearned), kills for the second one
@@ -457,7 +457,8 @@ def lists_checks(b, check):
         check(slots == list(mapped[t * 4:t * 4 + 3]), f"{kind}: the slots {slots} = the mapped bytes")
     unlocked, total = b.g.value("vs_main_artsStatus.kills.battleAbilitiesUnlocked"), b.g.value("vs_main_artsStatus.kills.total")
     if unlocked < 22:
-        req = b.g.value(f"vs_main_battleAbilitiesPointsRequirements[{unlocked}]")
+        threshold = b.g.lua(f"return rood.game.battle_ability_learning()['ability.{unlocked}']")
+        req = threshold["results"][0]
         want = max(0, req - total)
     else:
         want = -1
@@ -472,7 +473,8 @@ def arts_checks(b, check):
     cat = ab["equipped_category"]
     c = cat % 10
     status = "vs_main_artsStatus"
-    req = struct.unpack("<4H", g.data(f"vs_main_artsPointsRequirements[{c}]", 8))
+    thresholds = g.lua("local copy = {} for k,v in pairs(rood.game.break_art_learning()) do copy[k] = v end return copy")
+    req = [thresholds["results"][0][f"weapon.{c}.art.{i}"] for i in range(4)]
     art0 = FIRST_ART + (cat - 1) * 4
     dagger0 = FIRST_ART + (DAGGER - 1) * 4
     kills = req[1] + 3 if req[1] + 3 < req[2] else req[1]

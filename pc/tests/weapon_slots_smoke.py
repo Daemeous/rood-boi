@@ -28,7 +28,7 @@ one) in the save room, then:
   - with the weapon drawn (battle mode) a swap sheathes and draws again
   - R2 + Select takes the equipped weapon out of its slot and puts it back
     into the first free one
-  - saved to the card copy (DATA > SAVE > slot 1 > file 1) and continued in a
+  - saved to a private native slot (DATA > SAVE > slot 1 > file 1) and continued in a
     new game process with the option off: every slot byte is as saved."""
 import argparse
 import os
@@ -80,7 +80,10 @@ def main():
     card = out / "card1.mcd"
     shutil.copyfile(args.card, card)
     lights = pathlib.Path(tempfile.mkdtemp(prefix="lights-", dir=out))
-    env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(lights), "ROOD_GI": "0"}
+    saves = tempfile.mkdtemp(prefix="saves-", dir=out)
+    env = {"ROOD_WINDOW": "960x720", "ROOD_LIGHTS": str(lights), "ROOD_GI": "0", "ROOD_SAVE_DIR": saves}
+    # Both launches must reach the room through Continue, using the same private native slots.
+    os.environ["ROOD_TEST_SNAPSHOTS"] = "0"
     os.environ.pop("ROOD_SETTINGS", None)  # the option's default (off), not the user's settings
     failures = []
 
@@ -319,7 +322,7 @@ def main():
         check(slots[other] == 2, f"R2 + Select again: weapon {other} in the first free slot, 2 ({slots})")
         saved = slot_bytes()
 
-        # Save to the card copy: DATA > SAVE > MEMORY CARD slot 1 > file 1 > YES.
+        # Save to the private native slots: DATA > SAVE > slot 1 > file 1 > YES.
         game.press("triangle", vsyncs=3, settle=60)
         top_command(game, DATA_COMMAND)  # by the game's cursor (fast travel's Magic on a Circle)
         game.press("circle", vsyncs=3, settle=60)  # DATA

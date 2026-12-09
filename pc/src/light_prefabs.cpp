@@ -90,6 +90,7 @@ struct Parser {
     const char* p;
     const char* start;
     std::string error;
+    bool strict;
     void fail(const char* what)
     {
         if (error.empty()) {
@@ -106,7 +107,7 @@ struct Parser {
         for (;;) {
             while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')
                 ++p;
-            if (p[0] == '/' && p[1] == '/') { /* comments: an extension for hand-edited files */
+            if (!strict && p[0] == '/' && p[1] == '/') { /* comments: an extension for hand-edited files */
                 while (*p && *p != '\n')
                     ++p;
                 continue;
@@ -126,6 +127,7 @@ struct Parser {
             if (*p == '\\') {
                 ++p;
                 switch (*p) {
+                case '"': case '\\': case '/': out += *p; break;
                 case 'n': out += '\n'; break;
                 case 't': out += '\t'; break;
                 case 'r': out += '\r'; break;
@@ -134,10 +136,12 @@ struct Parser {
                 case 'u': {
                     unsigned c = 0;
                     for (int i = 1; i <= 4; i++) {
-                        char h = p[i];
-                        c = c * 16 + (unsigned)(h >= '0' && h <= '9' ? h - '0' : h >= 'a' && h <= 'f' ? h - 'a' + 10
-                                    : h >= 'A' && h <= 'F'              ? h - 'A' + 10
-                                                                        : 0);
+                        const char h = p[i];
+                        if (!((h >= '0' && h <= '9') || (h >= 'a' && h <= 'f') || (h >= 'A' && h <= 'F'))) {
+                            fail("invalid Unicode escape");
+                            return false;
+                        }
+                        c = c * 16 + (unsigned)(h <= '9' ? h - '0' : h >= 'a' ? h - 'a' + 10 : h - 'A' + 10);
                     }
                     p += 4;
                     if (c < 0x80)
@@ -150,10 +154,20 @@ struct Parser {
                     break;
                 }
                 case 0: fail("unterminated string"); return false;
-                default: out += *p; break;
+                default:
+                    if (strict) {
+                        fail("invalid string escape");
+                        return false;
+                    }
+                    out += *p;
+                    break;
                 }
                 ++p;
             } else {
+                if (strict && (unsigned char)*p < 0x20) {
+                    fail("unescaped control character");
+                    return false;
+                }
                 out += *p++;
             }
         }
@@ -164,6 +178,38 @@ struct Parser {
         ++p;
         return true;
     }
+    static bool digit(char ch) { return ch >= '0' && ch <= '9'; }
+
+    // strtod also accepts hex, leading plus and non-finite literals. Check the
+    // JSON grammar before accepting its conversion in strict mode.
+    bool json_number(const char* end) const
+    {
+        const char* q = p;
+        if (*q == '-')
+            ++q;
+        if (!digit(*q))
+            return false;
+        if (*q++ != '0')
+            while (digit(*q))
+                ++q;
+        if (*q == '.') {
+            if (!digit(*++q))
+                return false;
+            while (digit(*q))
+                ++q;
+        }
+        if (*q == 'e' || *q == 'E') {
+            ++q;
+            if (*q == '+' || *q == '-')
+                ++q;
+            if (!digit(*q))
+                return false;
+            while (digit(*q))
+                ++q;
+        }
+        return q == end;
+    }
+
     bool value(Json& out, int depth)
     {
         if (depth > 64) {
@@ -198,7 +244,7 @@ struct Parser {
                 if (*p == ',') {
                     ++p;
                     space();
-                    if (*p == '}') { /* trailing comma (hand-edited files) */
+                    if (!strict && *p == '}') { /* trailing comma (hand-edited files) */
                         ++p;
                         return true;
                     }
@@ -229,7 +275,7 @@ struct Parser {
                 if (*p == ',') {
                     ++p;
                     space();
-                    if (*p == ']') {
+                    if (!strict && *p == ']') {
                         ++p;
                         return true;
                     }
@@ -264,8 +310,8 @@ struct Parser {
         }
         char* end;
         double v = strtod(p, &end);
-        if (end == p) {
-            fail("unexpected character");
+        if (end == p || (strict && !json_number(end))) {
+            fail("expected a JSON value");
             return false;
         }
         p = end;
@@ -275,9 +321,9 @@ struct Parser {
 };
 } // namespace
 
-bool json_parse(const char* text, Json& out, std::string* error)
+bool json_parse(const char* text, Json& out, std::string* error, bool strict)
 {
-    Parser parser { text, text, {} };
+    Parser parser { text, text, {}, strict };
     bool ok = parser.value(out, 0);
     if (ok) {
         parser.space();

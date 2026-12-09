@@ -8,10 +8,10 @@ const c = @import("c_3A1A0");
 /// Runs the entity's 0x5DC[4] step, clears its state, then recurses into the entity at index unk17FD when that is 2 or more.
 pub fn vs_actors_cancelActorTeleportTransition(entity: ?*v.D_800F4538_t) callconv(.c) void {
     const e = entity.?;
-    // &unk5DC[4] is one past the array's end (the address of routeTarget): psx.at does not bounds-check.
-    _ = c.vs_actors_translateActorToTileAtRate(e.unk0.slot, @ptrCast(psx.at(&e.unk5DC, 4)), 0);
+    // &sharedSequences[4] is one past the array's end (the address of routeTarget): psx.at does not bounds-check.
+    _ = c.vs_actors_translateActorToTileAtRate(e.instance.slot, @ptrCast(psx.at(&e.sharedSequences, 4)), 0);
     e.queuedAnimation = 0;
-    psx.setBits(&e.unk0, "reactionState", 4);
+    psx.setBits(&e.instance, "reactionState", 4);
     c.vs_actors_updateActorTeleportTransition(@ptrCast(entity));
     if (e.companionSlot >= 2) {
         // The C indexes the 17-entry table with an unchecked u8: psx.at, not a bounds-checked index.

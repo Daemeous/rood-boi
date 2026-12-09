@@ -2,8 +2,8 @@
 # site	what the line is
 game/battle/commit_action.zig:51	const ability: *align(1) v.D_800F18EC_t = if (psx.Global(?*v.D_800F18EC_t, "vs_battle_actionSelection").ptr().*) |p| p else psx.nullObject(v.D_800F18EC_t);
 game/battle/vs_battle_playWeaponDrawnAttack.zig:11	const temp: *align(1) v.D_800F4538_t = if (slot) |p| p else psx.nullObject(v.D_800F4538_t);
-game/battle/func_800A1720.zig:22	arg2[6] = @as(c_int, psx.nullObject(v.D_800F4538_t).unk0.position.vy);
-game/battle/func_800A17BC.zig:11	const src: *align(1) const v.MATRIX = if (matrix != null) @ptrCast(matrix) else psx.nullObject(v.MATRIX);
+game/battle/vs_actors_readAttachmentMatrix.zig:22	arg2[6] = @as(c_int, psx.nullObject(v.D_800F4538_t).unk0.position.vy);
+game/battle/vs_actors_readBoneMatrixAndArmature.zig:11	const src: *align(1) const v.MATRIX = if (matrix != null) @ptrCast(matrix) else psx.nullObject(v.MATRIX);
 game/battle/vs_field_findMovingPlatformById.zig:23	return @alignCast(psx.nullObject(v.func_8008D2C0_t));
 game/battle/vs_field_calcActorLedgeOffset.zig:23	return @alignCast(psx.nullObject(v.func_8008D2C0_t));
 game/battle/vs_battle_setSecondarySphereVolume.zig:10	const shape: *v.D_800EB9B8_t = if (v.g.vs_battle_targetSphere().*) |p| p else @alignCast(psx.nullObject(v.D_800EB9B8_t));

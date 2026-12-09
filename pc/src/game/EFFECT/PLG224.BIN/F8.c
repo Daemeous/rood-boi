@@ -1,9 +1,9 @@
 #include "common.h"
 
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800F98F8
-#define VS_PARTICLE_TARGET_FUNCTION func_800FA080
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FA298
-#define VS_PARTICLE_RENDER_FUNCTION func_800FA748
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effect_plg224_0_origin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg224LineParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg224LineParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg224LineParticlesDraw
 #define VS_PARTICLE_CORNER_STATE vs_effects_plg224ParticleEmissionCounter
 #include "pc/src/game/EFFECT/particleSetup.h"
 #undef VS_PARTICLE_ORIGIN_FUNCTION
@@ -12,14 +12,14 @@
 #undef VS_PARTICLE_RENDER_FUNCTION
 #undef VS_PARTICLE_CORNER_STATE
 
-#define VS_PARTICLE_RENDER_FUNCTION func_800FA748
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg224LineParticlesDraw
 #include "pc/src/game/EFFECT/particleLineRender.h"
 #undef VS_PARTICLE_RENDER_FUNCTION
 
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800F98F8
-#define VS_PARTICLE_TARGET_FUNCTION func_800FA080
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FA298
-#define VS_PARTICLE_RENDER_FUNCTION func_800FA748
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effect_plg224_0_origin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg224LineParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg224LineParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg224LineParticlesDraw
 #define VS_PARTICLE_DISPATCH_FUNCTION vs_effects_plg224UpdateLineParticles
 #define VS_PARTICLE_UNTEXTURED
 #include "pc/src/game/EFFECT/particleDispatch.h"

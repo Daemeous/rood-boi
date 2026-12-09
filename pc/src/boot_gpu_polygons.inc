@@ -3,6 +3,7 @@
 typedef struct {
     int x, y, u, v, color[3];
     int z; /* GTE view depth (SZ) for projected vertices, 0 for 2D */
+    short delta[2]; /* the preceding screen-space effect corner, relative to this one */
     float fx, fy; /* unrounded screen position (PGXP-style), with draw offset */
 } pc_gpu_vertex;
 static int64_t edge(const pc_gpu_vertex* a, const pc_gpu_vertex* b, int x2, int y2)
@@ -47,8 +48,10 @@ static void triangle(
     float precise[6] = { a.fx, a.fy, b.fx, b.fy, c.fx, c.fy };
     pc_hwc_set_depth(depth);
     pc_hwc_set_precise(precise);
-    pc_hwc_triangle(xy, uv, rgb, code, tpage, clut, texture_window, clip, mask_set, mask_check);
+    short delta[6] = { a.delta[0], a.delta[1], b.delta[0], b.delta[1], c.delta[0], c.delta[1] };
+    pc_hwc_triangle_effect(xy, uv, rgb, code, tpage, clut, texture_window, clip, mask_set, mask_check, delta);
 }
+extern const short (*pc_frame_screen_effect)[2] __attribute__((weak));
 static unsigned polygon_command(const uint32_t* p, unsigned available)
 {
     unsigned code = p[0] >> 24;
@@ -64,6 +67,8 @@ static unsigned polygon_command(const uint32_t* p, unsigned available)
             rgb = p[cursor++];
         unsigned xy = p[cursor++];
         vertex[i].z = 0;
+        for (int a = 0; a < 2; a++)
+            vertex[i].delta[a] = &pc_frame_screen_effect && pc_frame_screen_effect ? pc_frame_screen_effect[i][a] : 0;
         vertex[i].x = (int16_t)xy + draw_x;
         vertex[i].y = (int16_t)(xy >> 16) + draw_y;
         vertex[i].fx = (float)vertex[i].x;

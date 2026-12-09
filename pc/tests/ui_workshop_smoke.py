@@ -29,7 +29,7 @@ for a name: Square clears the field, the grid types, Start and Yes); (b)
 ui_menus on: Items > Workshop. After every operation (the menu closed again,
 a model reload settled) vs_main_inventory (0xF00 bytes),
 vs_main_inventoryIndices (176 bytes) and Ashley's battle record
-(vs_battle_actor2 behind vs_battle_characterState->unk3C: weapon, shield,
+(vs_battle_actor2 behind vs_battle_characterState->stats: weapon, shield,
 limbs, statuses) are compared byte for byte (masked: MASKS, with the
 reason), and so are MENUC's cursor memories (vs_menu_frameworkMenuMemory cursorMemories ids
 53..61, bytes 106..123; workshop_bridge.c's header lists how they are

@@ -5,7 +5,7 @@ import re
 from ps1_tables import table_rows
 
 SYMBOL = r"[A-Za-z_]\w*"
-PATH = r"(?:SLUS_010\.40|(?:BATTLE|TITLE|ENDING|EFFECT|MENU)/[A-Z0-9]+\.(?:PRG|BIN))"
+PATH = r"(?:SLUS_010\.40|(?:BATTLE|TITLE|ENDING|EFFECT|MENU)/[A-Z0-9]+\.(?:PRG|BIN|SYD))"
 NATURAL = r"(?:0|[1-9][0-9]*)"
 OWNER = r"(?:-|ending|title|plg[0-9]{3})"
 REGION = r"rood_lp64_(?:plain_)?[0-9a-f]{8}(?:_(?:ending|title|plg[0-9]{3}))?"

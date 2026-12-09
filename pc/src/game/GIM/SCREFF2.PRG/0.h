@@ -12,19 +12,16 @@ typedef struct {
     vs_main_CdQueueSlot* slot;
 } D_800EB9B4_t;
 
-#ifdef ROOD_PC
 /* This overlay shares guest addresses with unrelated effect plugins. */
-#define func_800F9800 pc_screff2_start
+#define vs_setScreenBlurDepth pc_screff2_start
 #define vs_effects_drawScreenBlur pc_screff2_tiles
 #define vs_effects_setScreenLensDistortion pc_screff2_set_warp
-#define func_800F9BD8 pc_screff2_warp
 #define vs_effects_setScreenEdgeGlow pc_screff2_set_border
 #define vs_effects_drawScreenEdgeGlow pc_screff2_border
-#endif
 
-void func_800F9800(int);
+void vs_setScreenBlurDepth(int);
 void vs_effects_drawScreenBlur(void);
-void func_800F9BD8(void);
+void pc_screff2_warp(void);
 void vs_effects_setScreenEdgeGlow(int);
 void vs_effects_drawScreenEdgeGlow(void);
 

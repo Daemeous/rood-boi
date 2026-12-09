@@ -9,8 +9,8 @@ const v = @import("views_3A1A0");
 const c = @import("c_3A1A0");
 
 /// The actor's body: its model instance, the record's first field.
-inline fn body(actor: *v.D_800F4538_t) @TypeOf(&actor.unk0) {
-    return &actor.unk0;
+inline fn body(actor: *v.D_800F4538_t) @TypeOf(&actor.instance) {
+    return &actor.instance;
 }
 
 /// The actor's status word: the u32 at byte 8.
@@ -25,7 +25,7 @@ inline fn flagsWord(actor: *v.D_800F4538_t) c_uint {
 
 /// The support layer recorded in the model's movement flags.
 inline fn supportLayer(actor: *v.D_800F4538_t) u4 {
-    return @intCast(psx.getBits(body(actor), "unkC_0"));
+    return @intCast(psx.getBits(body(actor), "supportLayer"));
 }
 
 const RemainderFn = *const fn (c_int) callconv(.c) ?[*]c_int;
@@ -36,11 +36,11 @@ const AppliedFn = *const fn (c_int, c_int, c_int, c_int) callconv(.c) void;
 fn fall(actor: *v.D_800F4538_t) c_int {
     body(actor).rootMotion.vy = 3;
     actor.animationSet = 0xFF;
-    psx.setBits(body(actor), "unkA_0", 3);
-    psx.setBits(body(actor), "unkA_3", 0);
+    psx.setBits(body(actor), "movementMode", 3);
+    psx.setBits(body(actor), "locomotionState", 0);
     psx.setBits(body(actor), "movementPending", 0);
-    psx.setBits(body(actor), "unkC_0", 0);
-    psx.setBits(actor, "unk5AC_28", 0);
+    psx.setBits(body(actor), "supportLayer", 0);
+    psx.setBits(actor, "supportGimmick", 0);
     return 3;
 }
 
@@ -58,11 +58,11 @@ fn reject(actor: *v.D_800F4538_t, turning: c_int, previousArea: c_int, direction
     body(actor).rootMotion.vz = 0;
     if (turning != 0) {
         body(actor).rootMotion.vy = 0;
-        psx.setBits(body(actor), "unkA_0", 3);
+        psx.setBits(body(actor), "movementMode", 3);
         return 3;
     }
-    psx.setBits(body(actor), "unkC_0", psx.getBits(body(actor), "unkC_4"));
-    psx.setBits(actor, "unk5AC_28", psx.conv(u4, previousArea));
+    psx.setBits(body(actor), "supportLayer", psx.getBits(body(actor), "placementLayer"));
+    psx.setBits(actor, "supportGimmick", psx.conv(u4, previousArea));
     return done(actor, 0, direction, 3);
 }
 
@@ -113,7 +113,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
     const actor: *v.D_800F4538_t = psx.at(v.g.vs_actors_actorRecords(), index).* orelse return 3;
     // Uninitialised in the original where the area is not read (statuses with bits 16-20): the unchanged
     // field makes reject's store a no-op.
-    var previousArea: c_int = @as(c_int, psx.getBits(actor, "unk5AC_28"));
+    var previousArea: c_int = @as(c_int, psx.getBits(actor, "supportGimmick"));
     if (psx.getBits(actor, "routePhase") != 0) {
         return 3;
     }
@@ -129,7 +129,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
     if ((statusWord(actor) & 0x180000) == 0x100000) {
         if (supportLayer(actor) != 0) {
             c.vs_actors_saveActorGroundedTransform(@ptrCast(actor));
-            if (psx.at(v.g.vs_field_areMovingPlatformsPaused(), psx.getBits(body(actor), "unkC_0")).* == 7 and
+            if (psx.at(v.g.vs_field_areMovingPlatformsPaused(), psx.getBits(body(actor), "supportLayer")).* == 7 and
                 c.vs_field_sampleActorSupportHeight(psx.cptr(c.SVECTOR, &body(actor).position), 0, 0, 1) <= @as(c_int, body(actor).position.vy))
             {
                 return fall(actor);
@@ -161,7 +161,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
             return 3;
         }
         turning = 1;
-        psx.setBits(body(actor), "unkA_3", 0);
+        psx.setBits(body(actor), "locomotionState", 0);
         psx.setBits(body(actor), "movementPending", 0);
         body(actor).translationFrames = 0;
         body(actor).rootMotion.vx = 0;
@@ -190,7 +190,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
                             } else {
                                 psx.setBits(actor, "unk5B0_0", jump_flags & 3);
                             }
-                            const moveType: c_int = @as(c_int, psx.getBits(body(actor), "unkA_0"));
+                            const moveType: c_int = @as(c_int, psx.getBits(body(actor), "movementMode"));
                             if (moveType != 0) {
                                 if (moveType < 4) {
                                     if (distance == 0) {
@@ -227,7 +227,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
                             if (@as(c_int, actor.momentumDistance) >= @as(c_int, actor.runSpeed)) {
                                 if (@as(c_int, actor.runFrames) >= 20 and @as(c_int, actor.slowTicks) < 9) {
                                     actor.runFrames = 0;
-                                    psx.setBits(actor, "unk5AC_15", 1);
+                                    psx.setBits(actor, "isRunning", 1);
                                     if (input.?.pad == 0) {
                                         break :coast;
                                     }
@@ -235,7 +235,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
                                 }
                                 actor.runFrames = 0;
                             }
-                            if (actor.unk6E4 == 0) {
+                            if (actor.contactKind == 0) {
                                 if (actor.momentumDistance != 0 or supportLayer(actor) != 0) {
                                     actor.momentumDistance = 0;
                                 } else if ((flagsWord(actor) & 0x1000) == 0) {
@@ -256,7 +256,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
                             break :halt;
                         }
 
-                        psx.setBits(actor, "unk5AC_15", 0);
+                        psx.setBits(actor, "isRunning", 0);
                         actor.momentumDistance = psx.conv(i16, @divTrunc(distance, 4096));
                         if (distance >= @as(c_int, actor.runSpeed) << 12) {
                             i = @as(c_int, actor.runFrames);
@@ -301,7 +301,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
             distance -%= v.g.vs_gametime_tickspeed().*;
             actor.momentumDistance = psx.conv(i16, distance);
             if (distance <= 0) {
-                psx.setBits(actor, "unk5AC_15", 0);
+                psx.setBits(actor, "isRunning", 0);
                 distance = 0;
             }
             distance <<= 12;
@@ -347,7 +347,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
         motion.vx = psx.conv(i16, @divTrunc(@as(c_int, motion.vx), 4));
         motion.vz = psx.conv(i16, @divTrunc(@as(c_int, motion.vz), 4));
     }
-    v.g.D_800E90BC().* = 0;
+    v.g.vs_actors_motionResultResetWord().* = 0;
     const askedX: c_int = motion.vx;
     const askedZ: c_int = motion.vz;
     status = c.vs_field_resolveActorTerrainMotion(@ptrCast(actor), psx.cptr(c.SVECTOR, &motion), &result, @as(c_int, input.?.pad));
@@ -391,14 +391,14 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
                 return 3;
             }
             if (turning != 0) {
-                psx.setBits(body(actor), "unkA_0", 3);
+                psx.setBits(body(actor), "movementMode", 3);
             }
             if ((statusWord(actor) & 0x70000) != 0) {
                 body(actor).rootMotion.vx = 0;
                 body(actor).rootMotion.vz = 0;
                 if ((statusWord(actor) & 0x70000) == 0x10000) {
                     _ = c.vs_actors_playActorAnimation(index, 0x30, 0, 2);
-                    psx.setBits(body(actor), "unkA_0", 2);
+                    psx.setBits(body(actor), "movementMode", 2);
                 }
                 return 3;
             }
@@ -411,9 +411,9 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
     motion.vy = psx.conv(i16, c.vs_field_sampleActorSupportHeight(psx.cptr(c.SVECTOR, &body(actor).position), @as(c_int, motion.vx), @as(c_int, motion.vz), 1));
     motion.vy = psx.conv(i16, @as(c_int, motion.vy) -% @as(c_int, body(actor).position.vy));
     if ((statusWord(actor) & 0x1F0000) == 0) {
-        previousArea = @as(c_int, psx.getBits(actor, "unk5AC_28"));
-        psx.setBits(actor, "unk5AC_28", psx.conv(u4, v.g.vs_actors_supportingGimmickIndex().*));
-        psx.setBits(body(actor), "unkC_0", psx.conv(u4, v.g.vs_actors_platformContactId().*));
+        previousArea = @as(c_int, psx.getBits(actor, "supportGimmick"));
+        psx.setBits(actor, "supportGimmick", psx.conv(u4, v.g.vs_actors_supportingGimmickIndex().*));
+        psx.setBits(body(actor), "supportLayer", psx.conv(u4, v.g.vs_actors_platformContactId().*));
     }
     if (input.?.pad == 0) {
         if (@as(c_int, motion.vy) < -0x20 or status == 3) {
@@ -465,7 +465,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
             body(actor).rootMotion.vx = motion.vx;
             body(actor).rootMotion.vz = motion.vz;
             _ = c.vs_actors_playActorAnimation(index, 0x30, 0, 4);
-            psx.setBits(body(actor), "unkA_0", 2);
+            psx.setBits(body(actor), "movementMode", 2);
             return 3;
         }
         if (result < 2) {
@@ -514,7 +514,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
         motion.vx = psx.conv(i16, @as(c_int, probe.vx) -% @as(c_int, body(actor).position.vx));
         motion.vy = psx.conv(i16, @as(c_int, probe.vy) -% @as(c_int, body(actor).position.vy));
         motion.vz = psx.conv(i16, @as(c_int, probe.vz) -% @as(c_int, body(actor).position.vz));
-        psx.setBits(body(actor), "unkC_0", psx.conv(u4, probe.pad));
+        psx.setBits(body(actor), "supportLayer", psx.conv(u4, probe.pad));
         if (result == 4) {
             if ((statusWord(actor) & 0x180000) == 0x100000) {
                 fallStep(index, actor, &motion);
@@ -522,7 +522,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
                 if (c.vs_field_canActorHangFromLedge(@ptrCast(actor), psx.cptr(c.SVECTOR, &motion), psx.cptr(c.SVECTOR, &saved)) == 0) {
                     return reject(actor, turning, previousArea, direction);
                 }
-                psx.setBits(actor, "unk5AC_28", psx.conv(u4, @as(c_int, psx.conv(u16, probe.pad)) >> 8));
+                psx.setBits(actor, "supportGimmick", psx.conv(u4, @as(c_int, psx.conv(u16, probe.pad)) >> 8));
                 actor.ledgeHeight = probe.vy;
                 if ((flagsWord(actor) & 0xF0000000) != 0) {
                     const object: *v.D_800F45E0_t = v.g.vs_field_gimmickInstances()[flagsWord(actor) >> 28].?;
@@ -544,11 +544,11 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
                 body(actor).currentTileX = psx.conv(u8, @divTrunc(@as(c_int, body(actor).position.vx), 128));
                 body(actor).currentTileZ = psx.conv(u8, @divTrunc(@as(c_int, body(actor).position.vz), 128));
                 if (body(actor).lastTouchedTileX != body(actor).currentTileX or body(actor).lastTouchedTileZ != body(actor).currentTileZ or
-                    @as(c_int, body(actor).previousTileLayer) != @as(c_int, psx.getBits(body(actor), "unkC_0")))
+                    @as(c_int, body(actor).previousTileLayer) != @as(c_int, psx.getBits(body(actor), "supportLayer")))
                 {
                     body(actor).lastTouchedTileX = psx.conv(u8, @divTrunc(@as(c_int, probe.vx), 128));
                     body(actor).lastTouchedTileZ = psx.conv(u8, @divTrunc(@as(c_int, probe.vz), 128));
-                    body(actor).previousTileLayer = psx.conv(u8, psx.getBits(body(actor), "unkC_0"));
+                    body(actor).previousTileLayer = psx.conv(u8, psx.getBits(body(actor), "supportLayer"));
                 }
             }
         } else if ((statusWord(actor) & 0x180000) == 0x100000) {
@@ -580,7 +580,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
             if (psx.conv(c_uint, animation -% 13) >= 2 and animation != 0x13 and animation != 0x14 and animation != 0x54) {
                 _ = c.vs_actors_playActorAnimation(index, @as(c_int, v.g.vs_actors_motionResultOneAnimationId().*), 0, 4);
             }
-            psx.setBits(body(actor), "unkA_3", 1);
+            psx.setBits(body(actor), "locomotionState", 1);
             actor.moveFacing = psx.conv(i16, (@as(c_int, body(actor).facing) +% @as(c_int, body(actor).facingDelta)) & 0xFFF);
             psx.setBits(body(actor), "movementPending", 1);
         } else if ((statusWord(actor) & 0x180000) == 0x100000) {
@@ -593,7 +593,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
             c.vs_actors_updateActorSteering(@ptrCast(actor), facing, @ptrCast(input.?));
         } else {
             if (result == 4) {
-                psx.setBits(body(actor), "unkA_3", 2);
+                psx.setBits(body(actor), "locomotionState", 2);
             }
             _ = c.vs_actors_playActorAnimation(index, @as(c_int, psx.at(v.g.vs_actors_motionResultAnimations(), result).*), 0, 4);
             actor.moveFacing = psx.conv(i16, (@as(c_int, body(actor).facing) +% @as(c_int, body(actor).facingDelta)) & 0xFFF);
@@ -606,7 +606,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
         body(actor).jumpCountdown = 0;
         actor.platformOffsetX = 0;
         actor.platformOffsetZ = 0;
-        psx.setBits(body(actor), "unkA_0", 0);
+        psx.setBits(body(actor), "movementMode", 0);
         return 3;
     }
 
@@ -618,7 +618,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
         }
         if (supportLayer(actor) != 0) {
             _ = c.vs_field_movingPlatformContactHeight(@as(c_int, body(actor).position.vx), @as(c_int, body(actor).position.vy), @as(c_int, body(actor).position.vz), 0);
-            psx.setBits(body(actor), "unkC_0", psx.conv(u4, v.g.vs_actors_platformContactId().*));
+            psx.setBits(body(actor), "supportLayer", psx.conv(u4, v.g.vs_actors_platformContactId().*));
         }
         if (motion.vy >= 0x40) {
             if (input.?.pad == 0) {
@@ -636,12 +636,12 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
             body(actor).rootMotion.vz = motion.vz;
             body(actor).rootMotion.vy = 0;
             _ = c.vs_actors_playActorAnimation(index, 0x2F, 0, 4);
-            psx.setBits(body(actor), "unkA_0", 3);
+            psx.setBits(body(actor), "movementMode", 3);
             const fast = distance >= @as(c_int, actor.runSpeed);
             const jump_profile: u3 = if (fast) 2 else 1;
             const jump_started: u3 = @intFromBool(fast);
             psx.setBits(actor, "unk5B0_0", jump_profile | (jump_started << 2));
-            psx.setBits(body(actor), "unkC_0", 0);
+            psx.setBits(body(actor), "supportLayer", 0);
             return 3;
         }
         actor.ledgeAttempts = 0;
@@ -650,7 +650,7 @@ pub fn vs_actors_moveActorWithCollision(index: c_int, direction_in: c_int, dista
         }
     } else {
         actor.ledgeHeight = 0;
-        psx.setBits(body(actor), "unkA_3", 0);
+        psx.setBits(body(actor), "locomotionState", 0);
         psx.setBits(body(actor), "movementPending", 0);
         if (motion.vy < -2) {
             actor.speedQuarters = 2;

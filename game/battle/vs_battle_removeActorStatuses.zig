@@ -86,18 +86,18 @@ pub fn vs_battle_removeActorStatuses(mask: c_int, actor_ptr: ?*v.vs_battle_actor
         }
 
         if ((actor.statuses & 0x10) == 0) {
-            actor.unk31 = actor.baseWalkSpeed;
-            actor.unk33 = actor.baseRunSpeed;
+            actor.walkSpeed = actor.baseWalkSpeed;
+            actor.runSpeed = actor.baseRunSpeed;
         }
 
-        c.vs_battle_aiSetActorVerticalMovementSteps(@as(c_int, actor.actorId), @as(c_int, actor.unk31), @as(c_int, actor.unk33));
+        c.vs_battle_aiSetActorVerticalMovementSteps(@as(c_int, actor.actorId), @as(c_int, actor.walkSpeed), @as(c_int, actor.runSpeed));
     }
 
     if ((mask & 0x800) != 0 and (actor.statuses & 0x8010) == 0) {
-        actor.unk31 = actor.baseWalkSpeed;
-        actor.unk33 = actor.baseRunSpeed;
+        actor.walkSpeed = actor.baseWalkSpeed;
+        actor.runSpeed = actor.baseRunSpeed;
 
-        c.vs_battle_aiSetActorVerticalMovementSteps(@as(c_int, actor.actorId), @as(c_int, actor.unk31), @as(c_int, actor.unk33));
+        c.vs_battle_aiSetActorVerticalMovementSteps(@as(c_int, actor.actorId), @as(c_int, actor.walkSpeed), @as(c_int, actor.runSpeed));
     }
 
     if ((mask & 0x180000) != 0) {

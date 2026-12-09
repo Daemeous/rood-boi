@@ -51,7 +51,7 @@ pub fn vs_field_sampleActorSupportHeight(arg0: ?*v.SVECTOR, arg1: c_int, arg2: c
 
                 if (arg3 == 3) {
                     const idx: u32 = ent.* & 0x1F;
-                    const table_los = @as(c_int, v.g.D_800E9278()[idx]);
+                    const table_los = @as(c_int, v.g.vs_field_tileSurfaceIds()[idx]);
 
                     if (table_los == 0x14) {
                         h = 0;

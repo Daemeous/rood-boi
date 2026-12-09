@@ -37,10 +37,10 @@ pub fn vs_effects_drawRainParticles() callconv(.c) void {
                 var j: c_int = 0;
                 while (j < (v.g.vs_gametime_tickspeed().* >> 1)) : (j += 1) { // j < an int
                     // x86 shifts by the amount & 31 (fallShift is 0 or 2 here).
-                    drop.unk2 = psx.conv(i16, @as(c_int, drop.unk2) +% (@as(c_int, wind[1]) << @truncate(drop.fallShift)));
+                    drop.positionY = psx.conv(i16, @as(c_int, drop.positionY) +% (@as(c_int, wind[1]) << @truncate(drop.fallShift)));
                     if (drop.fallShift == 0) {
-                        drop.unk0 = psx.conv(i16, @as(c_int, drop.unk0) +% wind[0]);
-                        drop.unk4 = psx.conv(i16, @as(c_int, drop.unk4) +% wind[2]);
+                        drop.positionX = psx.conv(i16, @as(c_int, drop.positionX) +% wind[0]);
+                        drop.positionZ = psx.conv(i16, @as(c_int, drop.positionZ) +% wind[2]);
                     }
                 }
             }
@@ -55,7 +55,7 @@ pub fn vs_effects_drawRainParticles() callconv(.c) void {
                 {
                     // The drop: a semi-transparent shaded line back along the wind, made by the renderer (weather_native.inc), which projects
                     // both ends; left out of the hardware picture where room geometry hides it (environment.cpp), as it always was.
-                    const place = [3]c_int{ drop.unk0, drop.unk2, drop.unk4 };
+                    const place = [3]c_int{ drop.positionX, drop.positionY, drop.positionZ };
                     const hidden = c.pc_weather_drop_hidden(place[0], place[1], place[2]) != 0;
                     weather_item.drop(ordering(scratch, depth), place, .{
                         @as(c_int, psx.conv(i16, place[0] -% wind[0])),
@@ -68,13 +68,13 @@ pub fn vs_effects_drawRainParticles() callconv(.c) void {
             } else {
                 c.vs_effects_initializeFallingWeatherParticle(@ptrCast(drop));
             }
-            if (drop.unk2 > 0) {
+            if (drop.positionY > 0) {
                 if (drop.fallShift == 0 and (i & 1) != 0) {
-                    const cell = c.vs_field_collisionCellAt(psx.conv(c_uint, @divTrunc(@as(c_int, drop.unk0), 128)), psx.conv(c_uint, @divTrunc(@as(c_int, drop.unk4), 128)), 0);
+                    const cell = c.vs_field_collisionCellAt(psx.conv(c_uint, @divTrunc(@as(c_int, drop.positionX), 128)), psx.conv(c_uint, @divTrunc(@as(c_int, drop.positionZ), 128)), 0);
                     if (cell != null and (@as(*u32, @ptrCast(@alignCast(cell))).* & 31) != 31) {
                         drop.hasLanded = 1;
-                        projection = (@as(c_int, c.vs_field_floorHeightAt(drop.unk0, drop.unk4)) << 17) >> 17;
-                        drop.unk2 = psx.conv(i16, projection);
+                        projection = (@as(c_int, c.vs_field_floorHeightAt(drop.positionX, drop.positionZ)) << 17) >> 17;
+                        drop.positionY = psx.conv(i16, projection);
                     } else {
                         c.vs_effects_initializeFallingWeatherParticle(@ptrCast(drop));
                     }
@@ -85,9 +85,9 @@ pub fn vs_effects_drawRainParticles() callconv(.c) void {
         } else {
             const corners = [4][2]c_int{ .{ -24, -24 }, .{ 24, -24 }, .{ -24, 24 }, .{ 24, 24 } };
             for (corners, 0..) |corner, k| {
-                vertices[k].vx = psx.conv(i16, @as(c_int, drop.unk0) +% corner[0]);
-                vertices[k].vy = drop.unk2;
-                vertices[k].vz = psx.conv(i16, @as(c_int, drop.unk4) +% corner[1]);
+                vertices[k].vx = psx.conv(i16, @as(c_int, drop.positionX) +% corner[0]);
+                vertices[k].vy = drop.positionY;
+                vertices[k].vz = psx.conv(i16, @as(c_int, drop.positionZ) +% corner[1]);
             }
             // The slot is the fourth corner's depth (RotTransPers4); the renderer projects the corners itself.
             var depth: c_int = 0;
@@ -97,13 +97,13 @@ pub fn vs_effects_drawRainParticles() callconv(.c) void {
             depth -%= 64;
             if (psx.conv(c_uint, depth -% 1) < 2047) {
                 // A semi-transparent splash quad: frame unkD / 2 of the strip, made by the renderer.
-                const place = [3]c_int{ drop.unk0, drop.unk2, drop.unk4 };
+                const place = [3]c_int{ drop.positionX, drop.positionY, drop.positionZ };
                 const hidden = c.pc_weather_drop_hidden(place[0], place[1], place[2]) != 0;
-                weather_item.splash(ordering(scratch, depth), place, @as(c_int, drop.unkD >> 1), hidden);
+                weather_item.splash(ordering(scratch, depth), place, @as(c_int, drop.swayPhase >> 1), hidden);
                 if (v.g.vs_field_areRoomUpdatesPaused().* == 0) {
-                    drop.unkD = psx.conv(u8, @as(c_int, drop.unkD) +% (v.g.vs_gametime_tickspeed().* >> 1));
+                    drop.swayPhase = psx.conv(u8, @as(c_int, drop.swayPhase) +% (v.g.vs_gametime_tickspeed().* >> 1));
                 }
-                if (drop.unkD >= 8) {
+                if (drop.swayPhase >= 8) {
                     c.vs_effects_initializeFallingWeatherParticle(@ptrCast(drop));
                 }
             } else {

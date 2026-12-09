@@ -17,10 +17,10 @@ pub fn vs_battle_queueActorStatusLabel(arg0: c_int, arg1: c_int, arg2: c_int, ar
 
     while (i < v.g.vs_battle_floatingLabelCount().*) : (i +%= 1) {
         const e = psx.at(list.?, i);
-        if (e.unk8.u8[0] == 2 and @as(c_int, e.unk8.u8[1]) == arg0) {
+        if (e.key.u8[0] == 2 and @as(c_int, e.key.u8[1]) == arg0) {
             frame = @as(c_int, e.displayTextLen) + 0xC;
-            if (e.unk6 >= 0) {
-                kind = @as(c_int, e.unkB);
+            if (e.queueDelay >= 0) {
+                kind = @as(c_int, e.frame);
                 found +%= 1;
             }
         }
@@ -34,17 +34,17 @@ pub fn vs_battle_queueActorStatusLabel(arg0: c_int, arg1: c_int, arg2: c_int, ar
     }
     const arg3_masked = arg3 & 0x7F;
 
-    slot.unk8.u8[0] = 2;
-    slot.unk0 = 0;
-    slot.unk2 = 0;
-    slot.unk4 = 0;
-    slot.unk6 = psx.conv(i16, found);
+    slot.key.u8[0] = 2;
+    slot.positionX = 0;
+    slot.positionY = 0;
+    slot.positionZ = 0;
+    slot.queueDelay = psx.conv(i16, found);
     slot.displayTextLen = if (frame < 0x25) psx.conv(u8, frame) else 0;
-    slot.unkB = psx.conv(u8, kind);
-    slot.unk8.u8[1] = psx.conv(u8, arg0);
-    slot.unkA = psx.conv(u8, arg1);
-    slot.unkE = psx.conv(u8, arg3_masked);
-    slot.unkC = psx.conv(u16, arg2);
+    slot.frame = psx.conv(u8, kind);
+    slot.key.u8[1] = psx.conv(u8, arg0);
+    slot.limb = psx.conv(u8, arg1);
+    slot.colorFlags = psx.conv(u8, arg3_masked);
+    slot.value = psx.conv(u16, arg2);
 
     const count = v.g.vs_battle_floatingLabelCount();
     count.* = psx.conv(i16, @as(c_int, count.*) +% 1);

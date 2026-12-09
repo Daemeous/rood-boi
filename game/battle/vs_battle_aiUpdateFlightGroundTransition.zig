@@ -29,7 +29,7 @@ pub fn vs_battle_aiUpdateFlightGroundTransition(state: ?*v.vs_battle_aiState, ac
                 if ((psx.get(s.object.movementCheckObject).?.flags & 0x200000) != 0) {
                     if (c.vs_battle_aiDestinationOccupancy(@ptrCast(s), psx.conv(c_uint, s.tile.sraw)) > 0) {
                         c.vs_battle_aiReleaseActorAiReservations(@ptrCast(s));
-                        c.func_800E4B10(s);
+                        c.vs_battle_aiBeginTerrainMovement(s);
                         return 1;
                     }
                 } else {

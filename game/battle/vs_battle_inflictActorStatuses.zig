@@ -3,6 +3,7 @@
 //! (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const psx = @import("common").psx;
 const v = @import("views_146C");
+const status_timings = @import("status_timings.zig");
 const c = @import("c_146C");
 
 fn minusTenth(x: u16) u16 {
@@ -18,34 +19,35 @@ fn plusTenth(x: u16) u16 {
 /// orig: vs_battle_inflictActorStatuses (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Adds the status bits `arg0` to an actor and applies what each one sets: timers, stat changes, gear strength and the element changes.
 pub fn vs_battle_inflictActorStatuses(arg0: c_int, arg1: ?*v.vs_battle_actor2) callconv(.c) void {
+    const timing = status_timings.pc_status_catalog_timings();
     const actor: *v.vs_battle_actor2 = arg1.?;
 
     actor.statuses |= arg0;
 
     if ((arg0 & 0x7E0) != 0) {
-        actor.statusTimers[0] = v.g.vs_battle_statusParams5Duration().*;
+        actor.statusTimers[0] = timing.attribute_modifiers;
     }
 
     if ((arg0 & 0x810) != 0) {
-        actor.statusTimers[1] = v.g.vs_battle_statusParams11Duration().*;
+        actor.statusTimers[1] = timing.movement_modifiers;
     }
 
     if ((arg0 & 0x1FF80000) != 0) {
-        actor.statusTimers[2] = v.g.vs_battle_statusParams19Duration().*;
+        actor.statusTimers[2] = timing.equipment_and_elements;
     }
 
     if ((arg0 & 0x2000) != 0) {
-        actor.statusTimers[3] = v.g.vs_battle_statusParams13Duration().*;
+        actor.statusTimers[3] = timing.paralysis_and_numbness;
     }
 
     if ((arg0 & 0x8000) != 0) {
-        actor.statusTimers[4] = v.g.vs_battle_statusParams13Duration().*;
+        actor.statusTimers[4] = timing.paralysis_and_numbness;
     }
 
     if ((arg0 & 0x4000) != 0) {
-        actor.statusTimers[5] = v.g.vs_battle_statusParams14TickInterval().*;
+        actor.statusTimers[5] = timing.poison_pulse;
     } else if ((arg0 & 0x20000) != 0) {
-        actor.statusTimers[5] = v.g.vs_battle_statusParams17TickInterval().*;
+        actor.statusTimers[5] = timing.regeneration_pulse;
     }
 
     if ((arg0 & 0x20) != 0) {
@@ -79,14 +81,14 @@ pub fn vs_battle_inflictActorStatuses(arg0: c_int, arg1: ?*v.vs_battle_actor2) c
 
     if ((arg0 & 0x8810) != 0) {
         if ((actor.statuses & 0x8010) != 0) {
-            actor.unk31 = actor.baseWalkSpeed >> 1;
-            actor.unk33 = actor.baseRunSpeed >> 1;
+            actor.walkSpeed = actor.baseWalkSpeed >> 1;
+            actor.runSpeed = actor.baseRunSpeed >> 1;
         } else if ((actor.statuses & 0x800) != 0) {
-            actor.unk31 = psx.conv(u8, @as(c_int, actor.baseWalkSpeed) +% (@as(c_int, actor.baseWalkSpeed) >> 2));
-            actor.unk33 = psx.conv(u8, @as(c_int, actor.baseRunSpeed) +% (@as(c_int, actor.baseRunSpeed) >> 2));
+            actor.walkSpeed = psx.conv(u8, @as(c_int, actor.baseWalkSpeed) +% (@as(c_int, actor.baseWalkSpeed) >> 2));
+            actor.runSpeed = psx.conv(u8, @as(c_int, actor.baseRunSpeed) +% (@as(c_int, actor.baseRunSpeed) >> 2));
         }
 
-        c.vs_battle_aiSetActorVerticalMovementSteps(@as(c_int, actor.actorId), @as(c_int, actor.unk31), @as(c_int, actor.unk33));
+        c.vs_battle_aiSetActorVerticalMovementSteps(@as(c_int, actor.actorId), @as(c_int, actor.walkSpeed), @as(c_int, actor.runSpeed));
     }
 
     if ((arg0 & 0x80000) != 0) {

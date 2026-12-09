@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(rood_pc LANGUAGES C)
+project(rood_pc LANGUAGES C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 include(CTest) # (the probes below are tests: without it add_test writes no CTestTestfile and ctest finds none)
@@ -31,9 +31,12 @@ add_executable(model_key_test tests/model_key_test.c src/model_key.c)
 target_include_directories(model_key_test PRIVATE src)
 target_compile_options(model_key_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
 add_test(NAME model_key COMMAND model_key_test)
-add_executable(save_store_test tests/save_store_test.c src/save_store.c src/memory_card.c)
-target_include_directories(save_store_test PRIVATE src)
-target_compile_options(save_store_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_executable(save_store_test tests/save_store_test.c src/save_store.c src/memory_card.c src/game_save_card.c src/game_save.cpp src/ui/container_store.c)
+target_include_directories(save_store_test PRIVATE src ..)
+target_compile_features(save_store_test PRIVATE cxx_std_17)
+target_compile_definitions(save_store_test PRIVATE ROOD_PC ROOD_PC_LP64 PC_CONTAINER_OPS_PROBE)
+target_compile_options(save_store_test PRIVATE -Wall -Wextra -Werror -UNDEBUG -funsigned-char
+    "SHELL:-idirafter ${CMAKE_CURRENT_SOURCE_DIR}/include -idirafter ${CMAKE_CURRENT_SOURCE_DIR}/../include/psx")
 add_test(NAME save_store COMMAND save_store_test)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # The vsync boundary and the enter into the game are test doubles (snapshot.c's).
@@ -89,7 +92,6 @@ add_test(NAME ui_msdf_probe COMMAND ui_msdf_probe ${CMAKE_CURRENT_SOURCE_DIR}/th
 
 # Light actor prefabs (JSON, expressions, deterministic animation, the
 # built-in library in pc/assets/prefabs) without the game.
-enable_language(CXX)
 add_executable(prefab_probe tests/prefab_probe.cpp src/light_prefabs.cpp)
 target_include_directories(prefab_probe PRIVATE src)
 target_compile_features(prefab_probe PRIVATE cxx_std_17)

@@ -57,7 +57,7 @@ pub fn vs_battle_aiRebuildActorActionPlans(arg0: ?*anyopaque) callconv(.c) c_int
             state.bE7 = 0;
             state.waitTimer = 0;
             const stats = psx.get(a.stats).?;
-            c.vs_battle_aiSetActorVerticalMovementSteps(@as(c_int, state.id), @as(c_int, stats.unk31), @as(c_int, stats.unk33));
+            c.vs_battle_aiSetActorVerticalMovementSteps(@as(c_int, state.id), @as(c_int, stats.walkSpeed), @as(c_int, stats.runSpeed));
             choiceStateFn()(@ptrCast(state));
             if (context) |ctx| {
                 if (ctx.f44 == 0 and ctx.id == state.id) state.timer = 0;

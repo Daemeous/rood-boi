@@ -21,9 +21,9 @@ void vs_battle_aiRememberAiActionTarget(vs_battle_aiState*);
 void vs_battle_aiForgetAiActionTarget(vs_battle_aiState* arg0);
 extern vs_battle_aiState* vs_battle_aiActorAiStates[];
 extern D_800F58BC_t* vs_battle_aiRoomAiState;
-extern u_short (*D_800F58D0)[32];
+extern u_short (*vs_battle_roomNavigationFloorHeights)[32];
 extern func_800DEEA4_t* vs_battle_aiPlanningWorkspace;
-extern D_800F5920_t* D_800F5920;
+extern D_800F5920_t* vs_battle_aiArenaOrbit;
 
 int vs_battle_aiCanAiActionAffectActor(vs_battle_aiState*, actionCandidateEntry*, int);
 int vs_battle_aiRefreshAiActionUsability(vs_battle_aiState*, int, int);
@@ -87,7 +87,7 @@ typedef struct {
 } actionScoreMetadata;
 void vs_battle_aiCaptureActorConditionTable(actionStatSnapshot*);
 int vs_battle_aiScoreActorCondition(int, int, int, int);
-const signed char D_80069BD0[] = { -51, -39, -39, -39, -26, -51, 50, -13, 12, -13, 12, 25,
+const signed char vs_battle_aiActionStatusWeights[] = { -51, -39, -39, -39, -26, -51, 50, -13, 12, -13, 12, 25,
     -51, -26, -45, -26, -39, 76, 19, -13, 12, 12, 12, 12, 12, 12, 12, 12, 12, 0, 0, 0 };
 void vs_battle_aiEvaluateActionCandidate(vs_battle_aiState* state, actionCandidateEntry* candidate, int mode, actionScoreMetadata* action);
 

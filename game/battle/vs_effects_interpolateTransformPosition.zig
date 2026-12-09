@@ -25,9 +25,9 @@ pub fn vs_effects_interpolateTransformPosition(mode_arg: ?*v.func_800D0548_arg0,
     }
     var result = std.mem.zeroes(v.SVECTOR); // mode 3 leaves it uninitialised in the C
     switch ((a.mode >> 5) & 3) {
-        0 => c.func_800D1778(@ptrCast(&start), @ptrCast(&end), @as(c_int, a.limit) + 1, b.frame, @ptrCast(&result)),
-        1 => c.func_800D1718(@ptrCast(&start), @ptrCast(&end), @as(c_int, a.limit) + 1, b.frame, @ptrCast(&result)),
-        2 => c.func_800D1778(@ptrCast(&start), @ptrCast(&end), 128, c.vs_battle_sampleCurve(@as(c_int, a.curve) + 1, b.frame), @ptrCast(&result)),
+        0 => c.vs_effects_lerpShortVectorByStep(@ptrCast(&start), @ptrCast(&end), @as(c_int, a.limit) + 1, b.frame, @ptrCast(&result)),
+        1 => c.vs_effects_easeShortVectorByStep(@ptrCast(&start), @ptrCast(&end), @as(c_int, a.limit) + 1, b.frame, @ptrCast(&result)),
+        2 => c.vs_effects_lerpShortVectorByStep(@ptrCast(&start), @ptrCast(&end), 128, c.vs_battle_sampleCurve(@as(c_int, a.curve) + 1, b.frame), @ptrCast(&result)),
         else => {},
     }
     b.position.vx = result.vx;

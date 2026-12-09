@@ -12,21 +12,21 @@ pub fn vs_actors_enableModelPalettePulse(arg0: c_int, arg1: c_int, arg2: c_int) 
     var t0: ?*v.D_800F45E0_t = null;
     var s: *v.D_800F4538_unk64 = undefined;
     if (a3) |actor| {
-        s = &actor.unk0.palettePulse;
+        s = &actor.instance.palettePulse;
     } else {
         t0 = psx.at(v.g.vs_field_gimmickInstances(), arg0).*;
         const e = t0 orelse return -1;
         s = &e.palettePulse;
     }
 
-    if (s.unk0 == 0) {
-        s.unk1 = 0;
-        s.unk2 = psx.conv(u8, (@as(c_int, s.unk2) & 0xFC) | (arg1 & 1));
+    if (s.pulse.kind == 0) {
+        s.pulse.level = 0;
+        s.pulse.flags = psx.conv(u8, (@as(c_int, s.pulse.flags) & 0xFC) | (arg1 & 1));
         if (a3) |actor| {
-            const bytes: *align(2) [960]u8 = @alignCast(&actor.unk1424);
+            const bytes: *align(2) [960]u8 = @alignCast(&actor.basePalette);
             _ = c.vs_main_loadClut(
                 @ptrCast(bytes),
-                psx.conv(c_uint, @as(c_int, actor.unk0.slot) +% 0x16),
+                psx.conv(c_uint, @as(c_int, actor.instance.slot) +% 0x16),
                 0,
                 0xA0,
             );
@@ -42,12 +42,12 @@ pub fn vs_actors_enableModelPalettePulse(arg0: c_int, arg1: c_int, arg2: c_int) 
     }
 
     if (arg2 == -1) {
-        s.unk0 = 0xFF;
+        s.pulse.kind = 0xFF;
     } else {
         if (psx.conv(c_uint, arg2) >= 8) return -2;
         // arg2 is 0..7 here, so 7 - arg2 is the shift amount 0..7.
         const shift: u5 = @intCast(@as(c_int, 7) -% arg2);
-        s.unk0 = psx.conv(u8, @as(c_int, s.unk0) | (@as(c_int, 1) << shift));
+        s.pulse.kind = psx.conv(u8, @as(c_int, s.pulse.kind) | (@as(c_int, 1) << shift));
     }
     return 0;
 }

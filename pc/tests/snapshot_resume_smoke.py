@@ -16,7 +16,9 @@ pc/tools/snapshot_layout.py).
    after FRAMES more vsyncs it must equal the original build resuming the
    same snapshot and running the same vsyncs. A clean quit (RPC quit with
    ROOD_AUTOSNAP set) writes the auto-snapshot again.
-3. A game-code change is refused: the snapshot with another code key exits
+3. The opening snapshot's allocator links resolve at two heap and sentinel
+   placements. A corrupted allocator link is refused.
+4. A game-code change is refused: the snapshot with another code key exits
    with "the game's code changed" under ROOD_SNAPSHOT, and boots normally
    under ROOD_RESUME. The key itself: changing a byte of a game object's
    code changes its digest; the same change in a host unit's code does not
@@ -26,6 +28,7 @@ import json
 import os
 import pathlib
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -91,6 +94,34 @@ def relink(work):
 def state(game):
     h = game.call("snapshot", action="hash")
     return {k: h[k] for k in STATE_KEYS}, h["vsync"]
+
+
+def allocator_relocation(work, snapshot, heap_address, root_address, pointer_size):
+    memory = snapshot_diff.read(snapshot)["memory"]
+    heap = memory[heap_address]
+    for address, image in memory.items():
+        if address <= root_address < address + len(image):
+            offset = root_address - address
+            root = image[offset:offset + 2 * pointer_size + 8]
+            break
+    else:
+        raise AssertionError("snapshot lacks the heapA root")
+    source = pathlib.Path(__file__).with_name("snapshot_allocator_relocation.c")
+    probe = work / "allocator_relocation"
+    image = work / "allocator.image"
+    image.write_bytes(heap + root)
+    subprocess.run(["gcc", "-m64", "-std=c17", "-DROOD_PC_LP64", "-I.", str(source),
+                    "-o", str(probe)], cwd=ROOT, check=True)
+
+    def layout(heap_base, root_base):
+        return subprocess.check_output([str(probe), hex(heap_base), hex(root_base), str(image)],
+                                       text=True).splitlines()
+
+    before = layout(heap_address, root_address)
+    after = layout(heap_address + 0x20000000, root_address + 0x10000000)
+    check(before == after and any(line.endswith(" free") for line in after)
+          and any(line.endswith(" occupied") for line in after),
+          f"allocator layout matches for all {len(after)} blocks with the heap and sentinel moved")
 
 
 def wait_listening(path, process, old, timeout=120):
@@ -215,6 +246,48 @@ def main():
         game.close()
     text = (work / "lenient.log").read_text(errors="replace")
     check(booted and "booting normally" in text, "ROOD_RESUME with a refused snapshot boots normally")
+
+    # Repeating a memory chunk used to pass the range-count check while
+    # leaving another region unrestored. Keep the number of chunks the same.
+    data = (work / "at-restart.snap").read_bytes()
+    _, _, pointer_size, _, _, _, _ = snapshot_diff.HEADER2.unpack_from(data)
+    first = snapshot_diff.HEADER2.size + 8 * pointer_size + 16
+    tag, _, heap_address, size = snapshot_diff.CHUNK.unpack_from(data, first)
+    second = first + snapshot_diff.CHUNK.size + size
+    next_tag, _, _, next_size = snapshot_diff.CHUNK.unpack_from(data, second)
+    assert tag == next_tag == snapshot_diff.CHUNK_MEMORY
+    third = second + snapshot_diff.CHUNK.size + next_size
+    duplicate = work / "duplicate-region.snap"
+    duplicate.write_bytes(data[:second] + data[first:second] + data[third:])
+    try:
+        Game.launch(fast=True, socket_path=socket, log=work / "duplicate-region.log",
+                    extra_env=env, snapshot=duplicate).close()
+        check(False, "a snapshot with a duplicate memory region is refused")
+    except RpcError:
+        text = (work / "duplicate-region.log").read_text(errors="replace")
+        check("invalid named memory region" in text, "a snapshot with a duplicate memory region is refused")
+
+    allocator_relocation(work, work / "at-restart.snap", heap_address, a["heapA"], pointer_size)
+
+    # Corrupt the allocator's first block ID at the named heapA sentinel.
+    bad_links = bytearray(data)
+    offset = first
+    while True:
+        tag, _, address, size = snapshot_diff.CHUNK.unpack_from(data, offset)
+        assert tag != snapshot_diff.CHUNK_END
+        offset += snapshot_diff.CHUNK.size
+        if tag == snapshot_diff.CHUNK_MEMORY and address <= a["heapA"] < address + size:
+            struct.pack_into("<Q", bad_links, offset + a["heapA"] - address + pointer_size, 1 << 32)
+            break
+        offset += size
+    (work / "bad-heap-links.snap").write_bytes(bad_links)
+    try:
+        Game.launch(fast=True, socket_path=socket, log=work / "bad-heap-links.log",
+                    extra_env=env, snapshot=work / "bad-heap-links.snap").close()
+        check(False, "a snapshot with an invalid allocator link is refused")
+    except RpcError:
+        text = (work / "bad-heap-links.log").read_text(errors="replace")
+        check("invalid heap allocator links" in text, "a snapshot with an invalid allocator link is refused")
 
     # The key: game code counts, host code does not.
     def flipped(name, pinned_object):

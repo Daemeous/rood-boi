@@ -75,7 +75,7 @@ pub fn vs_battle_drawBattleHud() callconv(.c) void {
     } else {
         const box7 = &v.g.textBoxes()[7];
         k = box7.state;
-        if ((v.g.vs_battle_lowerScreenUiState().* & 2) == 0 and (k == 0 or k != @as(c_int, box7.unk22) + 1)) {
+        if ((v.g.vs_battle_lowerScreenUiState().* & 2) == 0 and (k == 0 or k != @as(c_int, box7.animationDuration) + 1)) {
             const first = cursor();
             const side: usize = v.g.vs_battle_hudBattleMode().* & 1;
             k = 0xB80008;

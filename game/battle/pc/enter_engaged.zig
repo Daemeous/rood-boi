@@ -11,8 +11,8 @@ const psx = @import("common").psx;
 pub fn enterEngaged(state: *ai.vs_battle_aiState, force: c_int) callconv(.c) void {
     if (force == 0) {
         if ((@as(c_uint, @bitCast(nextRandom15())) & 0x7f) >= 0x4c) return;
-        state.unk126 +%= 1;
-        if (state.unk126 < 2) return;
+        state.engagementAttempts +%= 1;
+        if (state.engagementAttempts < 2) return;
     }
     state.flag13 = 1;
     const saved = state.callback;

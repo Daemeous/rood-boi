@@ -55,9 +55,9 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
             scratch.rotation.vz = psx.conv(i16, @as(c_int, pose.vz) +% psx.conv(i16, obj.unk28));
             stlvnl(&scratch.matrix.t, &mac);
             c.vs_core_mathBuildEulerRotationMatrixQuadrant(psx.cptr(c.SVECTOR, &scratch.rotation), psx.cptr(c.MATRIX, &scratch.matrix));
-            scratch.rotation.vx = holder.?.unk0.pitch;
-            scratch.rotation.vy = holder.?.unk0.facing;
-            scratch.rotation.vz = holder.?.unk0.roll;
+            scratch.rotation.vx = holder.?.instance.pitch;
+            scratch.rotation.vy = holder.?.instance.facing;
+            scratch.rotation.vz = holder.?.instance.roll;
             c.vs_core_mathBuildEulerRotationMatrixQuadrant(psx.cptr(c.SVECTOR, &scratch.rotation), psx.cptr(c.MATRIX, &holderRotation));
             c.vs_core_mathPremultiplyRotationMatrix(psx.cptr(c.MATRIX, &holderRotation), psx.cptr(c.MATRIX, &scratch.matrix));
         } else if (attachment < 2) {
@@ -133,7 +133,7 @@ pub fn vs_actors_placeGimmick(object: ?*v.D_800F45E0_t, camera: ?*v.MATRIX) call
         if (accepted or rejected != null) {
             const tpage: u16 = @intCast(sprite_item.texturePageKey(0, 0, 0x40, 0x100));
             const palette_x = (@as(c_int, obj.slot) << 4) +% 0x300;
-            const clut = if (obj.palettePulse.unk0 != 0 or ((psx.bitsAt(c_uint, &obj._bits_unk8_0, 0).* >> 8) & 0xF) >= 6)
+            const clut = if (obj.palettePulse.pulse.kind != 0 or ((psx.bitsAt(c_uint, &obj._bits_unk8_0, 0).* >> 8) & 0xF) >= 6)
                 sprite_item.paletteKey(palette_x, 0xFF)
             else
                 sprite_item.paletteKey(palette_x, 0xED);

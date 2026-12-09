@@ -36,7 +36,7 @@ int pc_hwc_scene_camera(float rotation[3][3], float translation[3], float* h, fl
 extern struct pc_hwc_mirror_t {
     int is_2d, cur_effect, poly_effect; /* the current packet's effect range (pc_hwc_set_attr), and its value at the last set_packet */
     int view_n, suppress; /* view narrowing last sent to the renderer */
-    int settings[6];          /* the draw settings the renderer last got (pc_hwc_sync_settings: perspective, texture filter, subpixel, interpolate, menu studio, screen fades) */
+    int settings[7];          /* the draw settings the renderer last got (pc_hwc_sync_settings: perspective, texture filter, subpixel, interpolate, menu studio, screen fades, effect motion) */
 } pc_hwc_mirror;
 /* A triangle's treatment, decided on the producer side (gpu_hw.c pc_hw_triangle_decide): ignore it (the renderer is off), drop
  * the pending depth and precise positions (left out, or suppressed), or draw it with this classification. */
@@ -89,6 +89,8 @@ void pc_hwc_frame_menu_model(int on);
 void pc_hwc_set_2d(int is_2d);
 void pc_hwc_set_narrowed(void);
 void pc_hwc_set_precise(const float* xy6);
+void pc_hwc_triangle_effect(const int* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window,
+    const int* clip, int mask_set, int mask_check, const short delta[6]);
 void pc_hwc_ui_motion(const pc_ui_motion* motion);
 void pc_hwc_dialogue_end(int id, int draw_x, int draw_y);
 void pc_hwc_shape_triangle(const float* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut, unsigned window, const int* clip,
@@ -111,7 +113,7 @@ void pc_hwc_ot_native_area(const int* clip4);
 void pc_hwc_rect(int x, int y, int w, int h, int u, int v, unsigned color, unsigned code, unsigned tpage, unsigned clut,
     unsigned window, const int* clip4, int mask_set, int mask_check);
 void pc_hwc_line(int x0, int y0, int x1, int y1, unsigned ca, unsigned cb, int semi, unsigned tpage, const int* clip4,
-    int mask_set);
+    int mask_set, const short* delta);
 /* pc_hwc_mark is the dirty mark of a rectangle written by anything else than a draw (LoadImage, a copy, a fill). */
 void pc_hwc_mark(int x0, int y0, int x1, int y1);
 void pc_hwc_begin_ot(void);

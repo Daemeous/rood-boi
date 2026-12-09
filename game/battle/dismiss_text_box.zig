@@ -15,7 +15,7 @@ pub fn dismissTextBox(id: c_int) callconv(.c) c_int {
 
     if (box.state != 0) {
         if (box.state > 0) {
-            box.unk22 = 8;
+            box.animationDuration = 8;
             box.state = -1;
             psx.setBits(&box.flags, "unk0_4", 0);
         }

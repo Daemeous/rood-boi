@@ -17,7 +17,7 @@ const WeaponBoneTransforms = extern struct {
     }
 };
 
-/// orig: func_800A1DE8 (pc/src/game/BATTLE/BATTLE.PRG/38C1C.c)
+/// orig: vs_actors_resolveBoneMatrix (pc/src/game/BATTLE/BATTLE.PRG/38C1C.c)
 /// Returns an actor's bone matrix (or its object, weapon or root offset) placed for the camera, in the scratchpad.
 pub fn boneViewMatrix(actorId: c_int, bone: c_int, _: ?*v.MATRIX) callconv(.c) ?*v.MATRIX {
     const scratch: *v.boneMatrixScratch = pad.xform(v.boneMatrixScratch);

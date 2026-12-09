@@ -7,7 +7,7 @@
 #include "gpu.h"
 #include "pc/src/game/EFFECT/effectItem.h"
 
-#define VS_MESH10_FUNCTION func_800F9818
+#define VS_MESH10_FUNCTION vs_effect_meteorLv1_0
 #define VS_MESH10_VERTICES vs_effects_plg077Mesh10Vertices
 #define VS_MESH10_FACES vs_effects_plg077Mesh10Faces
 #include "pc/src/game/EFFECT/meshes10.h"
@@ -44,7 +44,7 @@ int vs_effects_plg077TiledClosedRing(func_800D4910_t* arg0, u_int arg1, int arg2
     u_char u[5];
     u_char v[3];
     MATRIX unusedTransform;
-    func_800FB4C0_t child = { 0 }; /* (unk60_8, the draw order the children take: 0, their own) */
+    func_800FB4C0_t child = { 0 }; /* (variant, the draw order the children take: 0, their own) */
     vs_closedRingState* state;
     vs_effects_ParticleEmitterScratch* scratch = &pc_effect_scratch;
     vs_effects_ParticleDefinition* effect;
@@ -90,7 +90,7 @@ int vs_effects_plg077TiledClosedRing(func_800D4910_t* arg0, u_int arg1, int arg2
     case 2: {
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         scratch->flags = effect->flags;
-        actorMatrix = &battle->transforms[effect->transformIndex].unk38;
+        actorMatrix = &battle->transforms[effect->transformIndex].world;
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         column = vs_battle_sampleCurve(effect->innerExtentCurve, state->age);
         fraction = vs_core_mathInterpolateShortPairQ7(effect->innerExtentRange, column);
@@ -206,7 +206,7 @@ int vs_effects_plg077TiledClosedRing(func_800D4910_t* arg0, u_int arg1, int arg2
         }
 
         if (scratch->flags & 0x20000) {
-            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].unk58, vs_gte_screen_current());
+            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].view, vs_gte_screen_current());
         } else {
             view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
         }
@@ -243,20 +243,20 @@ int vs_effects_plg077TiledClosedRing(func_800D4910_t* arg0, u_int arg1, int arg2
         }
 
         if (effect->tickEvent) {
-            child.unk60 = 0;
+            child.transparency = 0;
             if (effect->flags & 0x20000) {
                 view = vs_gte_view_of(actorMatrix, VS_GTE_NO_SCREEN);
                 (&scratch->vector)->vx = scratch->position.vx,
                 (&scratch->vector)->vy = scratch->position.vy,
                 (&scratch->vector)->vz = scratch->position.vz;
                 vs_gte_transform_to(&scratch->aimPoint, &view, &scratch->vector);
-                (&child.unkC)->vx = scratch->aimPoint.vx * 4096,
-                (&child.unkC)->vy = scratch->aimPoint.vy * 4096,
-                (&child.unkC)->vz = scratch->aimPoint.vz * 4096;
+                (&child.position)->vx = scratch->aimPoint.vx * 4096,
+                (&child.position)->vy = scratch->aimPoint.vy * 4096,
+                (&child.position)->vz = scratch->aimPoint.vz * 4096;
             } else {
-                (&child.unkC)->vx = scratch->position.vx * 4096,
-                (&child.unkC)->vy = scratch->position.vy * 4096,
-                (&child.unkC)->vz = scratch->position.vz * 4096;
+                (&child.position)->vx = scratch->position.vx * 4096,
+                (&child.position)->vy = scratch->position.vy * 4096,
+                (&child.position)->vz = scratch->position.vz * 4096;
             }
             vs_effects_emitParticleEvent(battle, effect->tickEvent - 1, 0, 0, &child);
         }
@@ -290,7 +290,7 @@ int vs_effects_plg077TiledClosedRing(func_800D4910_t* arg0, u_int arg1, int arg2
 #define VS_SURFACE_REPEAT
 #include "pc/src/game/EFFECT/surfaces.h"
 
-extern u_char D_800FDC58[][4];
+extern u_char vs_effects_plg077RingColorFactors2[][4];
 
 int vs_effects_plg077StretchedClosedRing(func_800D4910_t* arg0, u_int arg1, int arg2)
 {
@@ -306,7 +306,7 @@ int vs_effects_plg077StretchedClosedRing(func_800D4910_t* arg0, u_int arg1, int 
     u_char u[17];
     u_char v[3];
     MATRIX unusedTransform;
-    func_800FB4C0_t child = { 0 }; /* (unk60_8, the draw order the children take: 0, their own) */
+    func_800FB4C0_t child = { 0 }; /* (variant, the draw order the children take: 0, their own) */
     vs_closedRingState* state;
     vs_effects_ParticleEmitterScratch* scratch = &pc_effect_scratch;
     vs_effects_ParticleDefinition* effect;
@@ -352,12 +352,12 @@ int vs_effects_plg077StretchedClosedRing(func_800D4910_t* arg0, u_int arg1, int 
     case 2: {
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         scratch->flags = effect->flags;
-        actorMatrix = &battle->transforms[effect->transformIndex].unk38;
+        actorMatrix = &battle->transforms[effect->transformIndex].world;
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         column = vs_battle_sampleCurve(effect->innerExtentCurve, state->age);
         fraction = vs_core_mathInterpolateShortPairQ7(effect->innerExtentRange, column);
         column = ((u_char*)effect)[7];
-        factorBytes = ((u_char*)D_800FDC58) + (column & 0x1C);
+        factorBytes = ((u_char*)vs_effects_plg077RingColorFactors2) + (column & 0x1C);
         factors[0] = factorBytes[0];
         factors[1] = factorBytes[1];
         factors[2] = factorBytes[2];
@@ -468,7 +468,7 @@ int vs_effects_plg077StretchedClosedRing(func_800D4910_t* arg0, u_int arg1, int 
         }
 
         if (scratch->flags & 0x20000) {
-            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].unk58, vs_gte_screen_current());
+            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].view, vs_gte_screen_current());
         } else {
             view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
         }
@@ -505,20 +505,20 @@ int vs_effects_plg077StretchedClosedRing(func_800D4910_t* arg0, u_int arg1, int 
         }
 
         if (effect->tickEvent) {
-            child.unk60 = 0;
+            child.transparency = 0;
             if (effect->flags & 0x20000) {
                 view = vs_gte_view_of(actorMatrix, VS_GTE_NO_SCREEN);
                 (&scratch->vector)->vx = scratch->position.vx,
                 (&scratch->vector)->vy = scratch->position.vy,
                 (&scratch->vector)->vz = scratch->position.vz;
                 vs_gte_transform_to(&scratch->aimPoint, &view, &scratch->vector);
-                (&child.unkC)->vx = scratch->aimPoint.vx * 4096,
-                (&child.unkC)->vy = scratch->aimPoint.vy * 4096,
-                (&child.unkC)->vz = scratch->aimPoint.vz * 4096;
+                (&child.position)->vx = scratch->aimPoint.vx * 4096,
+                (&child.position)->vy = scratch->aimPoint.vy * 4096,
+                (&child.position)->vz = scratch->aimPoint.vz * 4096;
             } else {
-                (&child.unkC)->vx = scratch->position.vx * 4096,
-                (&child.unkC)->vy = scratch->position.vy * 4096,
-                (&child.unkC)->vz = scratch->position.vz * 4096;
+                (&child.position)->vx = scratch->position.vx * 4096,
+                (&child.position)->vy = scratch->position.vy * 4096,
+                (&child.position)->vz = scratch->position.vz * 4096;
             }
             vs_effects_emitParticleEvent(battle, effect->tickEvent - 1, 0, 0, &child);
         }

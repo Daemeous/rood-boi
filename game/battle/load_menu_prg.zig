@@ -65,7 +65,7 @@ pub fn loadMenuPrg(request: c_int) callconv(.c) c_int {
 
         state.loading = 0;
 
-        if (v.g.D_800F4FDB().* != 0) {
+        if (v.g.vs_menu_frameworkStateOpened_without_main_menu().* != 0) {
             if (v.g.vs_battle_shortcutInvoked().* == 5) {
                 c.vs_mainMenu_miscItemsShortcutMenu(1);
                 return 0;

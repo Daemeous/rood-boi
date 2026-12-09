@@ -4,5 +4,5 @@
 #include "scratch.h"
 #include <libgte.h>
 
-#define VS_GRID_FUNCTION func_800F9818
+#define VS_GRID_FUNCTION vs_effect_analyze_0
 #include "pc/src/game/EFFECT/grids.h"

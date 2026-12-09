@@ -1,8 +1,8 @@
 /* Lua queries, the game side (game_query.h; battle builds, compiled with the
  * game headers): what rood.game reads, copied out of the game's records.
- *   field     vs_battle_roomData.unk0 1 and the character state there (as the
+ *   field     vs_battle_roomData.isLoaded 1 and the character state there (as the
  *             HUD bridge's field check)
- *   Ashley    his HUD record (vs_battle_characterState->unk3C, as MENU4's
+ *   Ashley    his HUD record (vs_battle_characterState->stats, as MENU4's
  *             _renderBasicStats and the Ashley tab read it) and his actor
  *             (vs_actors_actorRecords[0]: position, facing, weaponDrawn); statuses as the
  *             Status screen lists them (ashley_bridge.c)
@@ -36,7 +36,7 @@ void pc_game_query_fill(pc_game_query* out)
     for (i = 0; i < (int)sizeof *out; ++i)
         ((char*)out)[i] = 0;
     out->zone = out->room = -1;
-    out->field = vs_battle_roomData.unk0 == 1 && vs_battle_characterState != NULL;
+    out->field = vs_battle_roomData.isLoaded == 1 && vs_battle_characterState != NULL;
     if (!out->field)
         return;
     location = vs_field_pendingDestinationDoor.zndId ? &vs_field_pendingDestinationDoor : &vs_state_savedEntryDoor;
@@ -46,7 +46,7 @@ void pc_game_query_fill(pc_game_query* out)
     out->menu = pc_battle_field_menu_open();
     out->event = pc_battle_event_running && pc_battle_event_running();
     if (pc_game_pointer_ok(vs_battle_characterState, sizeof *vs_battle_characterState))
-        a = vs_battle_characterState->unk3C;
+        a = vs_battle_characterState->stats;
     actor = vs_actors_actorRecords[0];
     if (!a || !pc_game_pointer_ok(a, sizeof *a) || !pc_game_pointer_ok(actor, sizeof *actor))
         return;
@@ -59,11 +59,11 @@ void pc_game_query_fill(pc_game_query* out)
     out->str = a->strength + a->accessory.currentStr;
     out->intel = a->intelligence + a->accessory.currentInt;
     out->agl = a->agility + a->accessory.currentAgility;
-    out->x = actor->unk0.position.vx;
-    out->y = actor->unk0.position.vy;
-    out->z = actor->unk0.position.vz;
-    out->facing = actor->unk0.facing & 0xFFF;
-    out->battle = actor->unk0.weaponDrawn;
+    out->x = actor->instance.position.vx;
+    out->y = actor->instance.position.vy;
+    out->z = actor->instance.position.vz;
+    out->facing = actor->instance.facing & 0xFFF;
+    out->battle = actor->instance.weaponDrawn;
     out->status_count = pc_ui_ashley_statuses(a, out->statuses, PC_GAME_STATUSES);
 }
 

@@ -13,9 +13,9 @@ pub fn vs_actors_actorPlacement(arg0: c_int, arg1: ?*anyopaque) callconv(.c) c_i
     const t = found.?;
 
     // *(int*)&field reads four bytes at the field's address, unaligned on the guest side.
-    const tile: *align(1) c_int = @ptrCast(&t.unk0.currentTileX);
-    const pos_xy: *align(1) c_int = @ptrCast(&t.unk0.position.vx);
-    const pos_z: *align(1) c_int = @ptrCast(&t.unk0.position.vz);
+    const tile: *align(1) c_int = @ptrCast(&t.instance.currentTileX);
+    const pos_xy: *align(1) c_int = @ptrCast(&t.instance.position.vx);
+    const pos_z: *align(1) c_int = @ptrCast(&t.instance.position.vz);
 
     const out: [*]align(1) c_int = @ptrCast(arg1.?);
     out[0] = tile.*;
@@ -24,6 +24,6 @@ pub fn vs_actors_actorPlacement(arg0: c_int, arg1: ?*anyopaque) callconv(.c) c_i
 
     // Written after the ints: its bytes overlap out[2]'s upper half, as in the C.
     const out16: [*]align(1) u16 = @ptrCast(arg1.?);
-    out16[5] = psx.conv(u16, t.unk0.facing);
+    out16[5] = psx.conv(u16, t.instance.facing);
     return 0;
 }

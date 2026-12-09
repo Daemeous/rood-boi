@@ -77,7 +77,7 @@ pub fn commitAction(kind: c_int) callconv(.c) void {
         const index: c_int = state().selection.actionIndex;
         if ((index == 1 or psx.conv(c_uint, index -% 0xB8) < 0x28) and state().selection.targets[0].unk40 == 0 and
             // the target is not bounded by the C
-            psx.at(v.g.vs_battle_actors(), state().selection.targets[0].target.targetActor).*.?.unk27 != 0x80)
+            psx.at(v.g.vs_battle_actors(), state().selection.targets[0].target.targetActor).*.?.roomSpawnIndex != 0x80)
         {
             const attacks = &v.g.scoreData().weaponAttacks;
             if (v.g.vs_battle_characterState().*.?.equippedWeaponCategory == 0xA) {
@@ -105,7 +105,7 @@ pub fn commitAction(kind: c_int) callconv(.c) void {
     state().defenseContinued = 0;
 
     if (state().selection.actionIndex >= 55) {
-        psx.Global(u8, "D_8005FFAF").ptr().* = 0;
+        psx.Global(u8, "vs_battle_scoreWeaponKillStreakAlias").ptr().* = 0;
         switch (state().selection.actionIndex) {
             0x4D, 0x60, 0xE0, 0xE1, 0xE2, 0xE3, 0xE8, 0xE9, 0xEA, 0xEB => {
                 const score = v.g.scoreData();

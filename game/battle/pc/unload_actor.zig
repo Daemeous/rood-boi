@@ -8,10 +8,10 @@ const psx = @import("common").psx;
 /// Releases an actor node's hold on the navigation data: its bit in
 /// D_800F590C, other actors' target ids, the grid record's actor slots and
 /// (for nodes flagged 1 or 4) its AI state, its bit in the grid's busy mask
-/// and, for types 0xAC and 0xAD, the data block at D_800F5920. Nothing
-/// without a grid (D_800F58B8).
+/// and, for types 0xAC and 0xAD, the data block at vs_battle_aiArenaOrbit. Nothing
+/// without a grid (vs_battle_aiTileFlagMap).
 pub fn unloadActor(node: *ai.vs_battle_actor) callconv(.c) void {
-    if (v.g.D_800F58B8().* == null) return;
+    if (v.g.vs_battle_aiTileFlagMap().* == null) return;
     const id: c_uint = @bitCast(node.id);
     if (@as(u8, @truncate(node.allegiance)) & 0x14 != 0) v.g.D_800F590C().* -%= @as(c_uint, 1) << @intCast(id & 31);
     const states = v.g.vs_battle_aiActorAiStates();
@@ -36,7 +36,7 @@ pub fn unloadActor(node: *ai.vs_battle_actor) callconv(.c) void {
         grid.unk10 = @truncate(@as(c_uint, grid.unk10) -% bit);
         grid.unk12 -%= 1;
     }
-    node.unkB &= 0xfc;
+    node.commandFlags &= 0xfc;
     if (state != null) {
         c.vs_battle_aiResetActorAwarenessIndicator(state);
         c.vs_battle_aiUnlinkEngagedActor(state);
@@ -45,8 +45,8 @@ pub fn unloadActor(node: *ai.vs_battle_actor) callconv(.c) void {
     }
     const kind = node.subType;
     if (kind == 0xac or kind == 0xad) {
-        const data: ?*anyopaque = v.g.D_800F5920().*;
-        v.g.D_800F5920().* = null;
+        const data: ?*anyopaque = v.g.vs_battle_aiArenaOrbit().*;
+        v.g.vs_battle_aiArenaOrbit().* = null;
         c.vs_main_freeHeap(data);
     }
 }

@@ -12,7 +12,7 @@ pub fn vs_effects_tickParticleEmissionTrack(script: ?*v.vs_effects_EffectInstanc
     const e: [*]v.func_800D57FC_t = @ptrCast(psx.get(cmd.keys).?);
     var ret: c_int = 1;
     const key: c_int = psx.getBits(psx.at(e, cmd.keyIndex), "unk0_0");
-    const cur: c_int = psx.get(s.context.unk30).?.frame;
+    const cur: c_int = psx.get(s.context.timeline).?.frame;
     if (cur < key) {
         return ret;
     }
@@ -20,7 +20,7 @@ pub fn vs_effects_tickParticleEmissionTrack(script: ?*v.vs_effects_EffectInstanc
     const entry = psx.at(e, cmd.keyIndex);
     c.vs_effects_emitParticleEvent(@ptrCast(s), psx.getBits(entry, "unk0_20"), psx.getBits(entry, "unk0_26"), psx.getBits(entry, "unk0_16"), null);
     cmd.unk8 +%= 1;
-    if ((psx.get(s.context.unk30).?.unk1 & 1) == 0) {
+    if ((psx.get(s.context.timeline).?.unk1 & 1) == 0) {
         cmd.unkA -%= 1;
     }
     if (cmd.unkA == 0) {

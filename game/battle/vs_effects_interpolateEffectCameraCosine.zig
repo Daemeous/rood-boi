@@ -16,7 +16,7 @@ pub fn vs_effects_interpolateEffectCameraCosine() callconv(.c) void {
     end.vx = keys[1].position.vx >> 12;
     end.vy = keys[1].position.vy >> 12;
     end.vz = keys[1].position.vz >> 12;
-    c.func_800D1824(@ptrCast(&start), @ptrCast(&end), v.g.vs_effects_cameraMotionDuration().*, v.g.vs_effects_cameraMotionFrame().*, @ptrCast(&result));
+    c.vs_effects_easeWideVectorByStep(@ptrCast(&start), @ptrCast(&end), v.g.vs_effects_cameraMotionDuration().*, v.g.vs_effects_cameraMotionFrame().*, @ptrCast(&result));
     camera.position.vx = result.vx << 12;
     camera.position.vy = result.vy << 12;
     camera.position.vz = result.vz << 12;
@@ -26,7 +26,7 @@ pub fn vs_effects_interpolateEffectCameraCosine() callconv(.c) void {
     end.vx = keys[1].lookAt.vx >> 12;
     end.vy = keys[1].lookAt.vy >> 12;
     end.vz = keys[1].lookAt.vz >> 12;
-    c.func_800D1824(@ptrCast(&start), @ptrCast(&end), v.g.vs_effects_cameraMotionDuration().*, v.g.vs_effects_cameraMotionFrame().*, @ptrCast(&result));
+    c.vs_effects_easeWideVectorByStep(@ptrCast(&start), @ptrCast(&end), v.g.vs_effects_cameraMotionDuration().*, v.g.vs_effects_cameraMotionFrame().*, @ptrCast(&result));
     camera.lookAt.vx = result.vx << 12;
     camera.lookAt.vy = result.vy << 12;
     camera.lookAt.vz = result.vz << 12;

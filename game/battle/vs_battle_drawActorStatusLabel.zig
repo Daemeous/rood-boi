@@ -22,16 +22,16 @@ pub fn vs_battle_drawActorStatusLabel(x_arg: c_int, y: c_int, p: ?*v.D_800F1BAC_
     const fade = [4]i16{ 5, 9, 13, 15 };
 
     const q = p.?;
-    const labelDef = psx.at(v.g.vs_battle_statusLabelLayouts(), q.unkC);
+    const labelDef = psx.at(v.g.vs_battle_statusLabelLayouts(), q.value);
     if (labelDef.count == 0) return;
 
     var x = x_arg;
     var width: c_int = 0;
     var step: c_int = undefined;
-    const unkB: c_int = q.unkB;
-    const flagE = (q.unkE & 1) != 0;
+    const unkB: c_int = q.frame;
+    const flagE = (q.colorFlags & 1) != 0;
 
-    // unkB > 30 makes step negative: the original reads before the table.
+    // frame > 30 makes step negative: the original reads before the table.
     if (unkB < 4) {
         step = unkB;
         if (!flagE) x +%= @as(c_int, psx.at(&slide, step).*);

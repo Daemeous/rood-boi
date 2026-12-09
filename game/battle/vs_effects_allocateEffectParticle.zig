@@ -5,16 +5,16 @@ const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
 /// orig: vs_effects_allocateEffectParticle (pc/src/game/BATTLE/BATTLE.PRG/5BF94.c)
-/// Pops vs_effects_freeParticles (func_800CE644 first when it is empty: the C then reads through NULL), clears it and pushes it on the script's list (particles, count particleCount).
+/// Pops vs_effects_freeParticles (vs_effects_reportDiagnosticCode first when it is empty: the C then reads through NULL), clears it and pushes it on the script's list (particles, count particleCount).
 pub fn vs_effects_allocateEffectParticle(script: ?*v.vs_effects_EffectInstance) callconv(.c) ?*v.func_800D2904_t {
     const s = script.?;
     const free = v.g.vs_effects_freeParticles().*;
     if (free == null) {
-        _ = c.func_800CE644(0x14);
+        _ = c.vs_effects_reportDiagnosticCode(0x14);
     }
     const node = free.?; // the C goes on with NULL (a crash)
     c.vs_effects_clearTextureAnimation(@ptrCast(&node.sprite));
-    node.unk74.fields.age = 0xFF;
+    node.colorCurves.fields.age = 0xFF;
     psx.put(&node.previous, null);
     v.g.vs_effects_usedParticleCount().* +%= 1;
     v.g.vs_effects_freeParticles().* = psx.get(node.next);

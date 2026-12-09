@@ -14,9 +14,6 @@ static int key_valid;
 static unsigned key_generation, key_slot_state;
 static pc_store staged; /* what the container menu made, until the save that carries it is verified */
 static int have_staged;
-static int pending;               /* a package filled from the store: its section's digest, for the sidecar */
-static unsigned long long pending_digest;
-
 static void key_now(void)
 {
     key_valid = 1;
@@ -52,40 +49,26 @@ void pc_resident_new_game(void)
     key_now();
 }
 
-void pc_resident_loaded(int port, int file, const void* section)
+void pc_resident_loaded(const pc_store* storage, const void* fallback)
 {
-    char path[1024];
-
     have_staged = 0;
-    pc_store_load_for_card(pc_store_resident(), section,
-        pc_memory_card_sidecar_path(port, file, path, sizeof path) ? path : NULL);
+    if (storage->valid)
+        pc_store_copy(pc_store_resident(), storage);
+    else
+        pc_store_from_card(pc_store_resident(), fallback);
     pc_store_resident()->valid = 1;
     key_now();
 }
 
 pc_store* pc_resident_save_begin(void) { return have_staged ? &staged : pc_resident_get(); }
 
-void pc_resident_save_fill(pc_store* s, void* section)
+void pc_resident_saved(void)
 {
-    pc_store_to_card(s, section);
-    pending_digest = pc_store_digest(section);
-    pending = 1;
-}
-
-void pc_resident_saved(int port, int file)
-{
-    char path[1024];
-    pc_store* s = pc_store_resident();
-
-    if (have_staged) { /* the save that carries what the menu made is on the card: it is the journey's container now */
-        pc_store_copy(s, &staged);
+    if (have_staged) {
+        pc_store_copy(pc_store_resident(), &staged);
         have_staged = 0;
         key_now();
     }
-    /* the image just written was packaged from the store (rekeyed after the package) */
-    if (pending && s->valid && pc_memory_card_sidecar_path(port, file, path, sizeof path))
-        pc_store_write_sidecar(s, pending_digest, path);
-    pending = 0;
 }
 
 void pc_resident_stage(const void* data, const void* indices)

@@ -543,6 +543,7 @@ int pc_room_native_begin(const void* data, unsigned mode, const unsigned* first)
         return 0;
     if (room) {
         int effects = 0;
+        pc_room_texture_motion(list);
         const render_uv_effect* table = pc_uv_effects_table(&effects);
         if (effects)
             render_list_uv_effects(list, table, effects);

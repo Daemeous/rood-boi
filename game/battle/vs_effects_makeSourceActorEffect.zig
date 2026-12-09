@@ -8,14 +8,14 @@ const c = @import("c_5BF94");
 pub fn vs_effects_makeSourceActorEffect() callconv(.c) void {
     var request = std.mem.zeroes(v.func_800CF0E8_t); // the ROOD_PC branch zeroes the request
     request.effectId = 56;
-    request.unk2 = 1;
-    request.unk4 = 4;
-    request.unkA.u8[0] = 0;
-    request.unk10 = 5;
-    request.unk14.u16 = 0;
-    request.unk16.u16 = 0;
-    request.unk18 = 0;
-    request.unk3 = 0;
-    request.unk8.u8[0] = v.g.vs_battle_legacyUnreferencedByte().*;
+    request.count = 1;
+    request.sourceType = 4;
+    request.sourceValueHigh.u8[0] = 0;
+    request.firstTargetType = 5;
+    request.firstTargetValueLow.u16 = 0;
+    request.firstTargetValueHigh.u16 = 0;
+    request.firstTargetPositionZ = 0;
+    request.otherCount = 0;
+    request.sourceValueLow.u8[0] = v.g.vs_battle_legacyUnreferencedByte().*;
     _ = c.vs_effects_beginSecondaryEffects(@ptrCast(&request), 0);
 }

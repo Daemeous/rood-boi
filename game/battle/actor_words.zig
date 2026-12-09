@@ -8,7 +8,7 @@ pub fn body(record: anytype) *ai.vs_actors_ModelInstance {
 
 /// The actor's tile as one word: currentTileX, the byte after it, currentTileZ, the byte after it (what the C reads at +0x5C).
 pub fn tileWord(b: *const ai.vs_actors_ModelInstance) c_uint {
-    return @bitCast([4]u8{ b.currentTileX, b.unk5D, b.currentTileZ, b.currentTileSpare });
+    return @bitCast([4]u8{ b.currentTileX, b.currentTileLayer, b.currentTileZ, b.currentTileSpare });
 }
 
 /// The last tile it touched as one word, in the same layout (+0x60).

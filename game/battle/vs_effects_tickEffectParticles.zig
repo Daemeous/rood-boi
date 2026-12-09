@@ -9,11 +9,11 @@ const c = @import("c_5BF94");
 /// its flag bits, so the node's layout is not the callee's.
 fn parentOf(n: *v.func_800D2904_t) v.func_800FB4C0_t {
     var parent = std.mem.zeroes(v.func_800FB4C0_t);
-    parent.unkC.vx = n.unkC;
-    parent.unkC.vy = n.unk10;
-    parent.unkC.vz = n.unk14;
-    psx.setBits(&parent, "unk60", psx.getBits(n, "unk60_0"));
-    psx.setBits(&parent, "unk60_8", psx.getBits(n, "unk60_8"));
+    parent.position.vx = n.positionX;
+    parent.position.vy = n.positionY;
+    parent.position.vz = n.positionZ;
+    psx.setBits(&parent, "transparency", psx.getBits(n, "transparencyCurve"));
+    psx.setBits(&parent, "variant", psx.getBits(n, "variant"));
     return parent;
 }
 
@@ -31,7 +31,7 @@ pub fn vs_effects_tickEffectParticles(arg0: ?*v.vs_effects_EffectInstance) callc
     while (next != null) {
         const n = node.?;
         next = psx.get(n.next);
-        n.unk74.fields.age +%= 1;
+        n.colorCurves.fields.age +%= 1;
         if (n.tickEvent != 0) {
             var parent = parentOf(n);
             c.vs_effects_emitParticleEvent(@ptrCast(a), @as(c_int, n.tickEvent) -% 1, 0, 0, @ptrCast(&parent));

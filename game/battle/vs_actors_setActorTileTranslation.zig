@@ -20,43 +20,43 @@ pub fn vs_actors_setActorTileTranslation(arg0: c_int, arg1: ?*v.func_8006EBF8_t_
     var target: v.SVECTOR = .{ .vx = 0, .vy = 0, .vz = 0, .pad = 0 };
     target.vx = psx.conv(i16, @as(c_int, psx.getBits(field, "unk0_0")) *% 128 +% 64);
     target.vz = psx.conv(i16, @as(c_int, psx.getBits(field, "unk0_16")) *% 128 +% 64);
-    actor.unk0.rootMotion.vx = psx.conv(i16, @as(c_int, target.vx) -% @as(c_int, actor.unk0.position.vx));
-    actor.unk0.rootMotion.vz = psx.conv(i16, @as(c_int, target.vz) -% @as(c_int, actor.unk0.position.vz));
-    actor.unk0.rootMotion.vy = psx.conv(i16, c.vs_field_sampleActorSupportHeight(psx.cptr(c.SVECTOR, &target), 0, 0, 4) -% @as(c_int, actor.unk0.position.vy));
+    actor.instance.rootMotion.vx = psx.conv(i16, @as(c_int, target.vx) -% @as(c_int, actor.instance.position.vx));
+    actor.instance.rootMotion.vz = psx.conv(i16, @as(c_int, target.vz) -% @as(c_int, actor.instance.position.vz));
+    actor.instance.rootMotion.vy = psx.conv(i16, c.vs_field_sampleActorSupportHeight(psx.cptr(c.SVECTOR, &target), 0, 0, 4) -% @as(c_int, actor.instance.position.vy));
 
-    if (actor.unk0.rootMotion.vx == 0 and actor.unk0.rootMotion.vz == 0 and actor.unk0.rootMotion.vy == 0) {
+    if (actor.instance.rootMotion.vx == 0 and actor.instance.rootMotion.vz == 0 and actor.instance.rootMotion.vy == 0) {
         return;
     }
 
     if (arg2 == 0) {
-        actor.unk0.translationFrames = 0;
-        addVector(&actor.unk0.position, &actor.unk0.rootMotion);
+        actor.instance.translationFrames = 0;
+        addVector(&actor.instance.position, &actor.instance.rootMotion);
         return;
     }
 
     if (arg2 == -1) {
-        var temp: c_int = @as(c_int, actor.unk0.rootMotion.vx);
+        var temp: c_int = @as(c_int, actor.instance.rootMotion.vx);
         temp *%= temp;
         if (temp < 0) temp = -%temp;
         var dist: c_int = temp;
-        temp = @as(c_int, actor.unk0.rootMotion.vz);
+        temp = @as(c_int, actor.instance.rootMotion.vz);
         temp *%= temp;
         if (temp < 0) temp = -%temp;
         dist +%= temp;
-        temp = @as(c_int, actor.unk0.rootMotion.vy);
+        temp = @as(c_int, actor.instance.rootMotion.vy);
         temp *%= temp;
         if (temp < 0) temp = -%temp;
         dist = c.vs_gte_rsqrt(dist +% temp) *% arg3;
         temp = @divTrunc(dist, 128);
-        actor.unk0.translationFrames = psx.conv(u16, temp);
+        actor.instance.translationFrames = psx.conv(u16, temp);
         if ((dist & 0x7F) != 0) {
-            actor.unk0.translationFrames = psx.conv(u16, temp +% 1);
+            actor.instance.translationFrames = psx.conv(u16, temp +% 1);
         }
-        if (actor.unk0.translationFrames == 0) {
-            addVector(&actor.unk0.position, &actor.unk0.rootMotion);
+        if (actor.instance.translationFrames == 0) {
+            addVector(&actor.instance.position, &actor.instance.rootMotion);
         }
         return;
     }
 
-    actor.unk0.translationFrames = psx.conv(u16, arg2);
+    actor.instance.translationFrames = psx.conv(u16, arg2);
 }

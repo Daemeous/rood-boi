@@ -29,7 +29,7 @@ pub fn vs_field_sampleActorCollisionPerimeter(actor: ?*v.D_800F4538_t, diagonal:
     const a = actor.?;
     const samples: *v.ActorCollisionSamples = pad.collision(v.ActorCollisionSamples);
 
-    psx.setBits(a, "unk5AC_12", 0);
+    psx.setBits(a, "wallContact", 0);
     var i: c_int = 7;
     while (i >= 0) : (i -%= 1) {
         samples.blocked[@intCast(i)] = 0;
@@ -43,10 +43,10 @@ pub fn vs_field_sampleActorCollisionPerimeter(actor: ?*v.D_800F4538_t, diagonal:
         return;
     }
 
-    if (psx.getBits(&a.unk0, "unkA_3") == 2) {
+    if (psx.getBits(&a.instance, "locomotionState") == 2) {
         i = 0;
         while (i < 8) : (i += 1) {
-            samples.heights[@intCast(i)] = a.unk0.position.vy;
+            samples.heights[@intCast(i)] = a.instance.position.vy;
         }
         return;
     }
@@ -55,11 +55,11 @@ pub fn vs_field_sampleActorCollisionPerimeter(actor: ?*v.D_800F4538_t, diagonal:
     const negativeRadius: c_int = -%i;
 
     // ROOD_PC: off the floor the tile lookup is NULL; the original reads PS1 address 0.
-    const tile = c.vs_field_findCollisionCellAtPosition(psx.cptr(c.SVECTOR, &a.unk0.position), 0);
+    const tile = c.vs_field_findCollisionCellAtPosition(psx.cptr(c.SVECTOR, &a.instance.position), 0);
     const word: c_uint = if (tile != null) tile[0] else psx.absent(c_uint, @src()).*;
     samples.centerAttribute = psx.conv(u8, (word >> 5) & 1);
 
-    const pos = &a.unk0.position;
+    const pos = &a.instance.position;
     samples.heights[0] = sampleHeight(pos, 0, negativeRadius);
     samples.attributes[0] = floorAttribute();
     samples.heights[6] = sampleHeight(pos, i, 0);
@@ -79,33 +79,33 @@ pub fn vs_field_sampleActorCollisionPerimeter(actor: ?*v.D_800F4538_t, diagonal:
     samples.attributes[4] = floorAttribute();
 
     var j: c_int = undefined;
-    if (psx.getBits(&a.unk0, "unkA_0") == 3 and a.unk0.rootMotion.vy > 0) {
-        j = @as(c_int, a.unk0.position.vy) -% 32;
+    if (psx.getBits(&a.instance, "movementMode") == 3 and a.instance.rootMotion.vy > 0) {
+        j = @as(c_int, a.instance.position.vy) -% 32;
     } else if (a.turnState.distance == 0) {
-        j = @as(c_int, a.unk0.position.vy) -% 64;
+        j = @as(c_int, a.instance.position.vy) -% 64;
     } else {
-        j = @as(c_int, a.unk0.position.vy) -% 96;
+        j = @as(c_int, a.instance.position.vy) -% 96;
     }
 
     i = 0;
     while (i < 8) : (i += 1) {
         const idx: usize = @intCast(i);
-        if (samples.heights[idx] > a.unk0.position.vy) {
-            samples.heights[idx] = a.unk0.position.vy;
+        if (samples.heights[idx] > a.instance.position.vy) {
+            samples.heights[idx] = a.instance.position.vy;
         }
         if ((samples.attributes[idx] == 0 or samples.centerAttribute == 0) and
             j >= @as(c_int, samples.heights[idx]))
         {
             samples.blocked[idx] = 1;
-            psx.setBits(a, "unk5AC_12", 1);
+            psx.setBits(a, "wallContact", 1);
         }
     }
 
-    if (psx.getBits(&a.unk0, "unkA_0") != 0) {
+    if (psx.getBits(&a.instance, "movementMode") != 0) {
         i = @divTrunc(@as(c_int, psx.conv(i16, a.turnState.direction)) +% 256, 512);
         j = 0;
         while (true) {
-            const delta = relativeSampleHeight(samples, i, j -% 1, @as(c_int, a.unk0.position.vy));
+            const delta = relativeSampleHeight(samples, i, j -% 1, @as(c_int, a.instance.position.vy));
             if (delta < -255) return;
             j +%= 1;
             if (delta >= -192) return;
@@ -113,12 +113,12 @@ pub fn vs_field_sampleActorCollisionPerimeter(actor: ?*v.D_800F4538_t, diagonal:
         }
         j = 0;
         while (true) {
-            const delta = relativeSampleHeight(samples, i, j +% 2, @as(c_int, a.unk0.position.vy));
+            const delta = relativeSampleHeight(samples, i, j +% 2, @as(c_int, a.instance.position.vy));
             j +%= 1;
             if (delta < -192) return;
             if (j >= 5) break;
         }
-        psx.at(&samples.heights, i).* = a.unk0.position.vy;
-        psx.setBits(a, "unk5AC_12", 0);
+        psx.at(&samples.heights, i).* = a.instance.position.vy;
+        psx.setBits(a, "wallContact", 0);
     }
 }

@@ -1,60 +1,55 @@
 #!/usr/bin/env python3
-"""The native save store through the game's own screens (T22; pc/src/memory_card.c, pc/src/save_store.c).
+"""Exercise card and RSAV migration, DATA save, title Continue and card export.
 
-    python3 pc/tests/save_native_smoke.py [--card pc/build/test-card1.mcd] [--out DIR]
-
-A copy of the tests' pinned card is the import source and a temp folder the save folder (ROOD_SAVE_DIR, ROOD_SAVE_IMPORT1;
-no ROOD_CARD1, which would make the slot a card file); the player's cards and save folders are hashed before and after
-(card_fixtures.card_guard) and nothing here names them.
-
-  1 import: the first start imports the card's saves as one file each, game bytes identical, the header's summary (play
-    time, location, HP, saves) as the game's own header says, the card file untouched, the game Continues from it
-  2 save: DATA > SAVE > slot 1 > file 2 through the original screen writes file 2 as a native file (data decodes and
-    checks out, play time 1:23:45, no temp file left), file 1 untouched
-  3 export: RPC card {export} writes a card image of the slot; its files are the native files' bytes; an existing file
-    is never replaced
-  4 load: a second start (no import again) lists both saves and Continue > file 2 loads the new save (play time 1:23)
-
-Skipped (77) without the pinned card."""
+The JSON is checked against the original card, the loaded room is compared
+field by field, and exporting then importing the same save produces the
+same JSON bytes. Set ROOD_SAVE_BASE_PROBE to use a separate original build.
+Only private fixture copies and test save directories are used.
+"""
 import argparse
+import json
 import os
 import pathlib
 import shutil
 import struct
 import sys
 import tempfile
-import time
 import traceback
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pc/tools"))
 sys.path.insert(0, str(ROOT / "pc/tests"))
+import rood_rpc  # noqa: E402
+from build_compare import fields  # noqa: E402
 from rood_rpc import OUT, Game  # noqa: E402
 import card_fixtures as cf  # noqa: E402
 import checkpoints  # noqa: E402
 from ui_data_smoke import menu7_driver, GAMETIME  # noqa: E402
 
-HEADER = 128
-
-
-def parse(path):
-    """A native save file: (header fields, data)."""
-    raw = pathlib.Path(path).read_bytes()
-    magic, version, header, size, digest, when = struct.unpack_from("<4sIIIQq", raw, 0)
-    name = raw[32:56].split(b"\0")[0].decode()
-    flags = struct.unpack_from("<I", raw, 56)[0]
-    f, s, m, h, saves, journey, hp, hp_max, mp, mp_max, loc, clear, mapc = struct.unpack_from("<BBBBHHHHHHBBB", raw, 60)
-    data = raw[header:]
-    return dict(magic=magic, version=version, header=header, size=size, digest=digest, saved_at=when, name=name,
-                flags=flags, time=(h, m, s), saves=saves, journey=journey, hp=(hp, hp_max), mp=(mp, mp_max),
-                location=loc, clear=clear, map=mapc), data
-
-
 def fnv(data):
     h = 0xCBF29CE484222325
-    for b in data:
-        h = ((h ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    for byte in data:
+        h = ((h ^ byte) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
     return h
+
+
+def write_rsav(path, name, payload):
+    header = bytearray(128)
+    struct.pack_into("<4sIIIQq", header, 0, b"RSAV", 1, len(header), len(payload), fnv(payload), 0)
+    header[32:32 + len(name)] = name.encode("ascii")
+    path.write_bytes(header + payload)
+
+
+def room_state(game):
+    location = game.state()
+    return {
+        "actors": fields(game.call("battle_state")),
+        "inventory": game.data("vs_main_inventory").hex(),
+        "inventory indices": game.data("vs_main_inventoryIndices").hex(),
+        "flags": game.data("vs_main_stateFlags").hex(),
+        "play time": game.data("vs_main_gametime", 4).hex(),
+        "location": {k: location[k] for k in ("zone", "room", "player")},
+    }
 
 
 def main():
@@ -102,108 +97,136 @@ def launch(out, name, env):
 
 def run(cards, out, check):
     work = out / "work"
+    work.mkdir()
     saves = work / "saves"
     slot1 = saves / "slot1"
-    work.mkdir()
     imported = work / "import1.mcd"
     shutil.copyfile(cards.card1, imported)
     original = imported.read_bytes()
     image = bytearray(original)
     pinned = cf.saves(image)
-    env = {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(saves), "ROOD_SAVE_IMPORT1": str(imported),
-           "ROOD_SAVE_IMPORT2": ""}
+    if not pinned:
+        raise ValueError("the source card has no saves")
+    env = {"ROOD_CARD1": "", "ROOD_CARD2": "", "ROOD_SAVE_DIR": str(saves),
+           "ROOD_SAVE_IMPORT1": str(imported), "ROOD_SAVE_IMPORT2": ""}
     at = checkpoints.CHECKPOINTS["save_room"][1]
 
-    # ---- 1 import, and Continue from the native store ----
+    previous = rood_rpc.BINARY
+    try:
+        if os.environ.get("ROOD_SAVE_BASE_PROBE"):
+            rood_rpc.BINARY = pathlib.Path(os.environ["ROOD_SAVE_BASE_PROBE"])
+        game = launch(out, "original", dict(env, ROOD_CARD1=str(cards.card1)))
+        try:
+            checkpoints._drive(game, "save_room", at)
+            expected_room = room_state(game)
+            check(expected_room["location"]["player"] is not None, "the original card loaded a room")
+        finally:
+            game.close()
+    finally:
+        rood_rpc.BINARY = previous
+
     game = launch(out, "first", env)
     try:
         checkpoints._drive(game, "save_room", at)
-        log = (out / "first.log").read_text(errors="replace")
-        check("imported" in log and "native saves in" in log, "1: the log says the card was imported into the native store")
-        check(imported.read_bytes() == original, "1: the card file is as it was")
-        check((slot1 / "imported.txt").exists(), "1: the import is marked")
+        actual_room = room_state(game)
+        for group, expected in expected_room.items():
+            actual = actual_room[group]
+            if group == "actors":
+                diffs = {name: (expected.get(name), actual.get(name))
+                         for name in sorted(expected.keys() | actual.keys()) if expected.get(name) != actual.get(name)}
+                check(not diffs, f"loaded room actors: {len(diffs)} differing fields {list(diffs.items())[:4]}")
+            else:
+                check(expected == actual, f"loaded room {group} matches the original card")
+        (out / "room-state.json").write_text(json.dumps({"original": expected_room, "native": actual_room}, indent=2))
+        check(imported.read_bytes() == original, "the source card is unchanged")
+        check((slot1 / "imported.txt").exists(), "the import is marked")
         for n, name in sorted(pinned.items()):
-            path = slot1 / f"{name}.rsav"
-            check(path.exists(), f"1: file {n} is a native file")
-            if not path.exists():
-                continue
-            header, data = parse(path)
-            want = cf.read_file(image, name)
-            check(header["magic"] == b"RSAV" and header["version"] == 1 and header["name"] == name, f"1: file {n} header")
-            check(data == want and header["size"] == len(want) and header["digest"] == fnv(want),
-                  f"1: file {n}: the game's bytes, identical, and their digest")
-            stats = cf.stats(cf.decode(want))
-            check(header["flags"] & 1 and header["time"] == stats["time"] and header["saves"] == stats["saves"]
-                  and header["hp"] == stats["hp"] and header["mp"] == stats["mp"] and header["location"] == stats["location"]
-                  and header["map"] == stats["map"] and header["clear"] == stats["clear"],
-                  f"1: file {n}: the header's play time, HP, MP, location, counts are the save's ({header['time']}, {stats['time']})")
-        times = {cf.stats(cf.decode(cf.read_file(image, n)))["time"] for n in pinned.values()}
-        h, m, s = (game.data("vs_main_gametime", 4)[i] for i in (3, 2, 1))
-        check(any((h, m) == t[:2] for t in times), f"1: Continue loaded a save ({h}:{m:02d}:{s:02d} of {sorted(times)})")
-        before1 = (slot1 / f"{pinned[min(pinned)]}.rsav").read_bytes()
+            doc = json.loads((slot1 / f"{name}.json").read_bytes())
+            state = doc["state"]
+            want = cf.stats(cf.decode(cf.read_file(image, name)))
+            timer = state["playTime"]
+            check(doc["version"] == 1 and tuple(timer[k] for k in ("hours", "minutes", "seconds")) == want["time"]
+                  and state["settings"]["cumulativeSaveCount"] == want["saves"]
+                  and (state["ashley"]["currentHP"], state["ashley"]["maxHP"]) == want["hp"]
+                  and (state["ashley"]["currentMP"], state["ashley"]["maxMP"]) == want["mp"]
+                  and state["saveLocation"] == want["location"] and state["mapCompletion"] == want["map"]
+                  and state["scriptFlags"][0] == want["clear"], f"file {n} stores the original named summary")
 
-        # ---- 2 save through the original DATA screen ----
-        s = menu7_driver(game, "N", out, modern=False)
-        s.open_data()
-        w0 = s.writes()
-        s.chooser(0)
-        s.card_rows(1)
-        s.file_rows(1)
-        s.confirm_pad()
-        s.wait(lambda: s.writes() > w0, "the save written")
-        s.g.run(30)
-        s.press("circle", settle=10)
-        s.back_out()
-        s.close_menu()
-        path = slot1 / f"{cf.save_name(2)}.rsav"
-        check(path.exists(), "2: file 2 is a native file")
-        if path.exists():
-            header, data = parse(path)
-            plain = cf.decode(data)
-            check(cf.checksums_ok(plain), "2: the saved data's own checksums hold")
-            check(header["time"] == (GAMETIME[3], GAMETIME[2], GAMETIME[1]) and (header["flags"] & 1),
-                  f"2: the header's play time is the save's ({header['time']})")
-            check(abs(time.time() - header["saved_at"]) < 600, "2: saved at now")
-            check(header["digest"] == fnv(data) and len(data) == cf.SAVE_BLOCKS * cf.BLOCK, "2: three blocks, digest holds")
-        check(not any(p.name.startswith(cf.TEMPLATE + "A") or p.suffix == ".tmp" for p in slot1.iterdir()),
-              "2: no temp file left")
-        check((slot1 / f"{pinned[min(pinned)]}.rsav").read_bytes() == before1, "2: file 1 is untouched")
+        first = slot1 / f"{pinned[min(pinned)]}.json"
+        before_first = first.read_bytes()
+        menu = menu7_driver(game, "N", out, modern=False)
+        menu.open_data()
+        writes = menu.writes()
+        menu.chooser(0)
+        menu.card_rows(1)
+        menu.file_rows(1)
+        menu.confirm_pad()
+        menu.wait(lambda: menu.writes() > writes, "the save written")
+        menu.g.run(30)
+        menu.press("circle", settle=10)
+        menu.back_out()
+        menu.close_menu()
+        path = slot1 / f"{cf.save_name(2)}.json"
+        saved = path.read_bytes()
+        timer = json.loads(saved)["state"]["playTime"]
+        check(tuple(timer[k] for k in ("hours", "minutes", "seconds")) == (GAMETIME[3], GAMETIME[2], GAMETIME[1]),
+              f"DATA > SAVE wrote the expected play time ({timer})")
+        check(before_first == first.read_bytes(), "DATA > SAVE left file 1 unchanged")
+        check(not list(slot1.glob("*.tmp")), "no temporary file remains after the save")
 
-        # ---- 3 export ----
         export = work / "export.mcd"
-        r = game.call("card", slot=0, export=str(export))
-        check(r["done"] == 1 and export.exists(), f"3: exported ({r['message']})")
-        if export.exists():
-            exported = bytearray(export.read_bytes())
-            check(len(exported) == cf.CARD_SIZE and sorted(cf.saves(exported)) == sorted(set(pinned) | {2}),
-                  f"3: a 128 KiB card image with files {sorted(cf.saves(exported))}")
-            for n, name in cf.saves(exported).items():
-                _, data = parse(slot1 / f"{name}.rsav")
-                check(cf.read_file(exported, name) == data, f"3: file {n}: the native bytes")
-        again = game.call("card", slot=0, export=str(export))
-        check(again["done"] == -1, "3: an existing file is not replaced")
+        response = game.call("card", slot=0, export=str(export))
+        check(response["done"] == 1 and export.exists(), f"explicit card export ({response['message']})")
+        image = bytearray(export.read_bytes())
+        check(set(cf.saves(image)) == set(pinned) | {2}, "the card export contains the expected files")
+        for n, name in cf.saves(image).items():
+            check(cf.checksums_ok(cf.decode(cf.read_file(image, name))), f"exported file {n} checksums hold")
+        check(game.call("card", slot=0, export=str(export))["done"] == -1, "export refuses an existing file")
     finally:
         game.close()
 
-    # ---- 4 a second start loads the new save ----
-    before = {p.name: p.read_bytes() for p in slot1.glob("*.rsav")}
+    before = {p.name: p.read_bytes() for p in slot1.glob("*.json")}
     game = launch(out, "second", env)
     try:
-        checkpoints.title(game)
-        game.press("start", vsyncs=4, settle=90)
-        game.press("circle", vsyncs=3, settle=90)  # Continue
-        game.press("circle", vsyncs=3, settle=90)  # slot 1
-        game.press("circle", vsyncs=3, settle=90)  # the cursor starts on the newest save: file 2
-        game.run(400)
+        checkpoints._drive(game, "save_room", at)
         h, m = game.data("vs_main_gametime", 4)[3], game.data("vs_main_gametime", 4)[2]
-        check((h, m) == (GAMETIME[3], GAMETIME[2]), f"4: Continue > file 2 loaded the new save ({h}:{m:02d})")
+        check((h, m) == (GAMETIME[3], GAMETIME[2]), f"title Continue loaded DATA's newest save ({h}:{m:02d})")
         check("imported" not in (out / "second.log").read_text(errors="replace").split("native saves in")[0],
-              "4: the card is not imported again")
+              "startup does not import the card again")
     finally:
         game.close()
-    after = {p.name: p.read_bytes() for p in slot1.glob("*.rsav")}
-    check(before == after, "4: loading changed no save file")
-    check(imported.read_bytes() == original, "4: the card file is still as it was")
+    check(before == {p.name: p.read_bytes() for p in slot1.glob("*.json")}, "loading does not rewrite JSON")
+
+    migration = work / "migration"
+    migration_slot = migration / "slot1"
+    migration_slot.mkdir(parents=True)
+    name = cf.save_name(2)
+    rsav = migration_slot / f"{name}.rsav"
+    write_rsav(rsav, name, cf.read_file(image, name))
+    original_rsav = rsav.read_bytes()
+    game = launch(out, "migrate", dict(env, ROOD_SAVE_DIR=str(migration), ROOD_SAVE_IMPORT1=""))
+    try:
+        checkpoints._drive(game, "save_room", at)
+        migrated = migration_slot / f"{name}.json"
+        check(migrated.read_bytes() == saved, "JSON -> card payload -> RSAV migration writes identical JSON")
+        check(rsav.read_bytes() == original_rsav, "migration preserves the original RSAV")
+
+        bad_export = work / "invalid.mcd"
+        for variant in (
+            saved.replace(b'"version":1', b'"version":2', 1),
+            saved.replace(b'"state":{', b'"state":{"unexpected":0,', 1),
+            saved.replace(b'"roomCacheSlot":', b'"unknownSlot":', 1),
+            saved.replace(b'"roomCacheSlot":', b'"roomCacheSlot":4,"roomCacheSlot":', 1),
+            saved.replace(b'"roomCacheSlot":' + str(json.loads(saved)["state"]["roomCacheSlot"]).encode(),
+                          b'"roomCacheSlot":4', 1),
+        ):
+            migrated.write_bytes(variant)
+            check(game.call("card", slot=0, export=str(bad_export))["done"] == -1 and not bad_export.exists(),
+                  "invalid JSON rejected before export")
+        migrated.write_bytes(saved)
+    finally:
+        game.close()
+    check(imported.read_bytes() == original, "the imported card remains unchanged")
 
 
 if __name__ == "__main__":

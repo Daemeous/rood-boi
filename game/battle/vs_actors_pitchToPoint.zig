@@ -12,9 +12,9 @@ pub fn vs_actors_pitchToPoint(actor: ?*v.D_800F4538_t, point: ?*v.SVECTOR) callc
     const target = point orelse return 0;
     const self = actor.?;
 
-    var var_s0: c_int = @as(c_int, target.vx) -% @as(c_int, self.unk0.position.vx);
+    var var_s0: c_int = @as(c_int, target.vx) -% @as(c_int, self.instance.position.vx);
     var_s0 = var_s0 *% var_s0;
-    var var_v1: c_int = @as(c_int, target.vz) -% @as(c_int, self.unk0.position.vz);
+    var var_v1: c_int = @as(c_int, target.vz) -% @as(c_int, self.instance.position.vz);
 
     if (var_s0 < 0) {
         var_s0 = -%var_s0;
@@ -27,6 +27,6 @@ pub fn vs_actors_pitchToPoint(actor: ?*v.D_800F4538_t, point: ?*v.SVECTOR) callc
     }
 
     var_s0 = c.vs_gte_rsqrt(var_s0 +% var_v1);
-    c.func_800A1AF8(@as(c_int, self.unk0.slot), 0, psx.cptr(c.SVECTOR, &sp10), 0);
+    c.vs_actors_getBoneEndpointByIndex(@as(c_int, self.instance.slot), 0, psx.cptr(c.SVECTOR, &sp10), 0);
     return fixed_angle.atan2Angle(@as(c_int, target.vy) -% @as(c_int, sp10.vy), var_s0);
 }

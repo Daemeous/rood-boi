@@ -4,12 +4,12 @@ const psx = @import("common").psx;
 const v = @import("views_5BF94");
 const c = @import("c_5BF94");
 
-/// A request's actor target as the effect's context keeps it (its `unk4` bytes): the actor, a reserved byte, and the part of the actor's model.
+/// A request's actor target as the effect's context keeps it (its `value` bytes): the actor, a reserved byte, and the part of the actor's model.
 const ActorTarget = extern struct { actor: u8, reserved: u8, part: u8 };
 
-/// The actor target in a context's source or target slot (the slot's `unk0` is 4 when it holds one, else a position).
+/// The actor target in a context's source or target slot (the slot's `type` is 4 when it holds one, else a position).
 fn actorOf(slot: anytype) *align(1) const ActorTarget {
-    return @ptrCast(&slot.unk4);
+    return @ptrCast(&slot.value);
 }
 
 /// Byte `n` (0..3) of a little-endian word.
@@ -43,21 +43,21 @@ pub fn vs_effects_initializeTransformStates(arg0: ?*v.vs_effects_EffectInstance)
         if ((@as(c_int, definition.unk0) & 2) != 0) {
             switch (@as(c_int, definition.unk0) & 0x18) {
                 0x10 => {
-                    if (ctx.context.unk24.unk0 == 4) {
-                        state.actor = actorOf(&ctx.context.unk24).actor;
-                        state.bone = actorOf(&ctx.context.unk24).part;
+                    if (ctx.context.emitTo.type == 4) {
+                        state.actor = actorOf(&ctx.context.emitTo).actor;
+                        state.bone = actorOf(&ctx.context.emitTo).part;
                     } else {
                         state.actor = 0xFF;
-                        c.vs_core_mathTranslationTransform(@ptrCast(&ctx.context.unk24.unk4), @ptrCast(&state.attachment));
+                        c.vs_core_mathTranslationTransform(@ptrCast(&ctx.context.emitTo.value), @ptrCast(&state.attachment));
                     }
                 },
                 8 => {
-                    if (ctx.context.unkC.unk0 == 4) {
-                        state.actor = actorOf(&ctx.context.unkC).actor;
-                        state.bone = actorOf(&ctx.context.unkC).part;
+                    if (ctx.context.emitFrom.type == 4) {
+                        state.actor = actorOf(&ctx.context.emitFrom).actor;
+                        state.bone = actorOf(&ctx.context.emitFrom).part;
                     } else {
                         state.actor = 0xFF;
-                        c.vs_core_mathTranslationTransform(@ptrCast(&ctx.context.unkC.unk4), @ptrCast(&state.attachment));
+                        c.vs_core_mathTranslationTransform(@ptrCast(&ctx.context.emitFrom.value), @ptrCast(&state.attachment));
                     }
                 },
                 0 => {
@@ -73,21 +73,21 @@ pub fn vs_effects_initializeTransformStates(arg0: ?*v.vs_effects_EffectInstance)
         if ((@as(c_int, definition.unk0) & 0x80) != 0) {
             switch (@as(c_int, definition.unk0) & 0xC00) {
                 0x800 => {
-                    if (ctx.context.unk24.unk0 == 4) {
-                        state.targetActor = actorOf(&ctx.context.unk24).actor;
-                        state.targetBone = actorOf(&ctx.context.unk24).part;
+                    if (ctx.context.emitTo.type == 4) {
+                        state.targetActor = actorOf(&ctx.context.emitTo).actor;
+                        state.targetBone = actorOf(&ctx.context.emitTo).part;
                     } else {
                         state.targetActor = 0xFF;
-                        state.saved = @as(*const v.SVECTOR, @ptrCast(&ctx.context.unk24.unk4)).*;
+                        state.saved = @as(*const v.SVECTOR, @ptrCast(&ctx.context.emitTo.value)).*;
                     }
                 },
                 0x400 => {
-                    if (ctx.context.unkC.unk0 == 4) {
-                        state.targetActor = actorOf(&ctx.context.unkC).actor;
-                        state.targetBone = actorOf(&ctx.context.unkC).part;
+                    if (ctx.context.emitFrom.type == 4) {
+                        state.targetActor = actorOf(&ctx.context.emitFrom).actor;
+                        state.targetBone = actorOf(&ctx.context.emitFrom).part;
                     } else {
                         state.targetActor = 0xFF;
-                        state.saved = @as(*const v.SVECTOR, @ptrCast(&ctx.context.unkC.unk4)).*;
+                        state.saved = @as(*const v.SVECTOR, @ptrCast(&ctx.context.emitFrom.value)).*;
                     }
                 },
                 0 => {

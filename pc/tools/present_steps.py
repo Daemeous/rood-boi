@@ -182,7 +182,7 @@ def scene(fn):
 class Run:
     """One game on a simulated display, bursts measured while the scene plays."""
 
-    def __init__(self, out, card, hz, interp, checkpoint="save_room", settings="", ui_menus=0, tag="x"):
+    def __init__(self, out, card, hz, interp, checkpoint="save_room", settings="", ui_menus=0, tag="x", window=None):
         from checkpoints import launch_at
         self.out, self.hz, self.results = pathlib.Path(out), hz, {}
         d = self.out / tag
@@ -205,6 +205,8 @@ class Run:
                "ROOD_LIGHTS": str(d / "lights"), "ROOD_PREFABS": str(d / "prefabs"), "ROOD_PLUGINS": str(d / "plugins"),
                "ROOD_PLUGIN_DATA": str(d / "plugin_data"), "ROOD_MATERIALS_BAKED": str(d / "baked"), "ROOD_IMGUI_INI": str(d / "imgui.ini"),
                "ROOD_BUTTON_PROMPTS": "original"}
+        if window is not None:
+            env["ROOD_WINDOW"] = window
         self.game = launch_at(checkpoint, card=copy, fast=True, log=d / "game.log", extra_env=env)
         self.game.call("graphics", interpolate=bool(interp), present_rate=0, present_pacing=1)
         self.interp = interp
@@ -566,6 +568,55 @@ def fades(out, card, hz, interp):
 
 
 @scene
+def field_palette_restore(out, card, hz, interp):
+    """The room brightens when the field command menu closes after Items."""
+    from fade_present_smoke import items_out
+
+    results, frames, states = {}, [], []
+    for enabled in (0, 1):
+        r = Run(out, card, hz, interp, window="640x480", tag=f"field_palette_restore_{enabled}_{int(interp)}",
+                settings=f"interp_ui_fades {enabled}\n")
+        try:
+            g = r.g
+            close_items, _ = items_out(g)
+            close_items()
+            g.run(40)
+            first = g.call("present_stats")["presents"]
+            start = end = None
+
+            def close_command():
+                nonlocal start, end
+                g.call("input", buttons=["cross"], vsyncs=2)
+                for _ in range(70):
+                    g.run(1)
+                    if end is not None or g.value("_clutState.slots[0].animState.transitionMode") != 8:
+                        continue
+                    shown = g.call("present_stats")["presents"] - first
+                    if start is None:
+                        start = shown
+                    if not g.value("_clutState.slots[0].animState.active"):
+                        end = shown
+
+            pictures = burst(g, "room_restore", min(160, round(1.05 * hz)) if interp else 60, close_command, r.dir)
+            if start is None or end is None or end + 1 >= len(pictures):
+                raise RuntimeError("the room palette restore is outside the capture")
+            # A room wall clear of the command rows, gauges, and Ashley.
+            crop = [f[f.shape[0]//4:3*f.shape[0]//4, f.shape[1]//8:f.shape[1]//2] for f in pictures]
+            rate = hz if interp else FIELD_HZ
+            results["on" if enabled else "off"] = luma_series(crop, rate, span=(max(0, start - 3), end + 1))[0]
+            state = g.call("snapshot", action="hash")
+            states.append(tuple(state[k] for k in ("state", "heap", "overlays", "vram")))
+            if not interp:
+                frames.append(pictures)
+        finally:
+            r.close()
+    results["state_equal"] = states[0] == states[1]
+    if not interp:
+        results["tick_images_equal"] = all(np.array_equal(a, b) for a, b in zip(*frames, strict=True))
+    return {"room palette restore": results}
+
+
+@scene
 def dialogue(out, card, hz, interp):
     """The opening's first talk bubble zooming in and its text."""
     r = Run(out, None, hz, interp, checkpoint="first_bubble", tag="dialogue" + ("" if interp else "_c"))
@@ -609,9 +660,9 @@ def enemy_near(g, slot=3, ahead=90):
     """The prologue-less route to a landed hit: zone 9 room 18's Zombie (slot 3, scripts off, so it stands where it spawned, 380 units
     off) put `ahead` units in front of Ashley, inside the weapon's reach; its tile stays (the hit tests the position). The attacks then land
     (HP 133 -> 97 -> 60 -> 25 on the Zombie; it hits back)."""
-    rec = f"vs_actors_actorRecords[{slot}]->unk0"
-    g.store(rec + ".position.vx", g.value("vs_actors_actorRecords[0]->unk0.position.vx"))
-    g.store(rec + ".position.vz", g.value("vs_actors_actorRecords[0]->unk0.position.vz") + ahead)
+    rec = f"vs_actors_actorRecords[{slot}]->instance"
+    g.store(rec + ".position.vx", g.value("vs_actors_actorRecords[0]->instance.position.vx"))
+    g.store(rec + ".position.vz", g.value("vs_actors_actorRecords[0]->instance.position.vz") + ahead)
     g.run(30)
 
 
@@ -680,6 +731,236 @@ def hit(out, card, hz, interp):
     finally:
         results = r.close()
     return results
+
+
+@scene
+def fixed_particles(out, card, hz, interp):
+    """Blasphemous Howl's fixed-layer ring. Give its live particle lateral
+    velocity so the ring's centre moves as well as its texture sequence."""
+    import struct
+    import skip_charging_smoke as battle
+
+    r = Run(out, card, hz, interp, ui_menus=1, tag="fixed_particles" + ("" if interp else "_c"), window="640x480")
+    try:
+        g = r.g
+        g.call("room_goto", zone=9, room=18, enemies=True, scripts=False)
+        for _ in range(80):
+            g.run(20)
+            if g.call("room_goto", action="status")["phase"] in (0, 4):
+                break
+        g.run(battle.APPROACH)
+        enemy_near(g)
+        g.call("ui_menu", modern=True)
+        g.call("skip_charging", mode="skip", who="all", name=battle.NAME_SECONDS)
+        g.store("vs_main_settings.menuFlags", g.value("vs_main_settings.menuFlags") | 1)
+        # Use the same resource setup as the cast lane.
+        for slot in range(16):
+            if g.value(f"vs_battle_actors[{slot}]"):
+                actor = f"vs_battle_actors[{slot}]->stats"
+                g.store(actor + ".currentHP", g.value(actor + ".maxHP"))
+                g.store(actor + ".currentMP", g.value(actor + ".maxMP"))
+        g.store_data("vs_battle_actors[0]->stats.currentMP", struct.pack("<hh", 999, 999))
+        before = g.call("action")["started"]
+        if not g.call("action", id=144, actor=3)["accepted"]:
+            raise RuntimeError("Blasphemous Howl did not start")
+        for _ in range(60):
+            g.run(2)
+            if g.call("action")["started"] > before:
+                break
+        else:
+            raise RuntimeError("Blasphemous Howl never reached battle")
+        node = "vs_effects_primaryInstances->unk18"
+        for _ in range(180):
+            if g.value("vs_effects_primaryInstances") and g.value(node) and g.value(node + "->unk60_8") == 6:
+                g.store(node + "->unk18[0]", 12 * 4096)
+                break
+            g.run(1)
+        else:
+            raise RuntimeError("Blasphemous Howl did not emit a mode 6 particle")
+        frames = r.measure("howl", lambda: g.run(48), count=96, keep=True)
+        if interp and len(frames) >= 68:
+            # Blue-violet chroma weights the left arc of the ring. The
+            # crop excludes the characters while the ring passes through it.
+            red, green, blue = np.moveaxis(np.asarray(frames[39:68])[:, 190:315, :180].astype(np.int32), -1, 0)
+            mass = np.sum(np.where(blue > red + 2, np.maximum(0, blue - green - 3), 0) ** 2, axis=1)
+            total = mass.sum(axis=1)
+            if np.all(total > 0):
+                centre = mass @ np.arange(mass.shape[1]) / total
+                moved = np.count_nonzero(np.abs(np.diff(centre)) > 0.01)
+                r.results["howl"]["fixed_ring"] = {"pairs_changed": int(moved),
+                    "pairs": len(centre) - 1, "per_second": round(hz * moved / (len(centre) - 1), 1)}
+    finally:
+        r.close()
+    return r.results
+
+
+@scene
+def vertex_morph(out, card, hz, interp):
+    """Zone 49 room 1's introduction opens the creature's eyes with SEQ 39."""
+    r = Run(out, card, hz, interp, window="640x480", tag="vertex_morph" + ("" if interp else "_c"))
+    try:
+        g = r.g
+        g.call("room_goto", zone=49, room=1, enemies=True, scripts=True)
+        g.run(2105 - g.status()["vsync"])
+        frames = burst(g, "morph", 188 if interp else 80, lambda: g.run(82), r.dir)
+        if interp and len(frames) >= 106:
+            # The eyes open between fields 2145 and 2147. The room is blue
+            # and the face dark, leaving bright red and green in the eyes.
+            eyes = np.asarray(frames[101:106], dtype=np.int32)[:, 305:358, 270:386, :2]
+            light = np.maximum(0, eyes.min(axis=-1) - 80).sum(axis=(1, 2))
+            steps = np.count_nonzero(np.abs(np.diff(light)) >= 50)
+            r.results["eyes open"] = {"eye_light": {"pairs_changed": int(steps),
+                "pairs": len(light) - 1, "per_second": round(hz * steps / (len(light) - 1), 1)}}
+    finally:
+        r.close()
+    return r.results
+
+
+def effect_difference_rate(enabled, disabled, crop, intervals, hz, threshold):
+    """Cadence of an effect's contribution inside each measured tick interval."""
+    levels = np.abs(np.asarray(enabled, dtype=np.int16)[:, crop[0], crop[1]]
+                    - np.asarray(disabled, dtype=np.int16)[:, crop[0], crop[1]]).mean(axis=(1, 2, 3))
+    changes = [np.abs(np.diff(levels[first:last])) for first, last in intervals]
+    pairs = sum(len(interval) for interval in changes)
+    moved = sum(np.count_nonzero(interval >= threshold) for interval in changes)
+    return {"pairs_changed": int(moved), "pairs": pairs, "per_second": round(hz * moved / pairs, 1)}
+
+
+@scene
+def actor_texture(out, card, hz, interp):
+    """Zone 48 room 18, the orb's three moving atlas windows."""
+    frames = []
+    for option in (0, 1):
+        r = Run(out, card, hz, interp, window="640x480", tag=f"actor_texture_{option}_{int(interp)}",
+                settings=f"interp_ui_effects {option}\n")
+        try:
+            g = r.g
+            g.call("room_goto", zone=48, room=18, enemies=True, scripts=False, cell=[7, 0, 5, 1])
+            for _ in range(80):
+                g.run(10)
+                if g.call("room_goto", action="status")["phase"] in (0, 4):
+                    break
+            g.run(50)
+            frames.append(burst(g, "atlas", 120 if interp else 52, lambda: g.run(52), r.dir))
+        finally:
+            r.close()
+    if not interp:
+        return {"atlas": {"tick_images_equal": all(np.array_equal(a, b) for a, b in zip(*frames, strict=True))}}
+    if min(map(len, frames)) < 74:
+        return {}
+    # The screen area around the orb, during the first eight atlas copies.
+    # Both captures have the same motion of the model and the camera.
+    crop = (slice(170, 328), slice(132, 325))
+    copies = ((2, 7), (12, 16), (21, 26), (31, 36), (40, 45), (50, 55), (60, 64), (69, 74))
+    return {"atlas": {"orb": effect_difference_rate(frames[1], frames[0], crop, copies, hz, 0.05)}}
+
+
+@scene
+def room_texture(out, card, hz, interp):
+    """Rue Vermillion's circular VRAM copy, viewed from a fixed camera above the water."""
+    results = {}
+    images = []
+    for option in (0, 1):
+        r = Run(out, card, hz, interp, window="640x480", tag=f"room_texture_{option}_{int(interp)}",
+                settings=f"interp_ui_effects {option}\n")
+        try:
+            g = r.g
+            g.call("room_goto", zone=32, room=3, enemies=False, scripts=False)
+            for _ in range(80):
+                g.run(10)
+                if g.call("room_goto", action="status")["phase"] in (0, 4):
+                    break
+            state = g.state()
+            if (state["zone"], state["room"]) != (32, 3):
+                raise RuntimeError("Rue Vermillion did not load")
+            g.call("editor_camera", x=1400, y=-1150, z=400, yaw=0, pitch=-45)
+            g.run(70)
+            frames = burst(g, "water", 140 if interp else 60, lambda: g.run(60), r.dir)
+            images.append(frames)
+            if interp:
+                # Open water to the left of the minimap. The locked camera
+                # and still room geometry isolate texture motion here.
+                water = np.asarray(frames, dtype=np.int16)[:, 320:435, 240:415]
+                steps = np.abs(np.diff(water, axis=0)).mean(axis=(1, 2, 3))
+                results["on" if option else "off"] = {
+                    "per_second": round(hz * np.count_nonzero(steps >= 0.05) / len(steps), 1)}
+        finally:
+            r.close()
+    if not interp:
+        return {"water": {"tick_images_equal": all(np.array_equal(a, b) for a, b in zip(*images, strict=True))}}
+    return {"water": results}
+
+
+@scene
+def projected_ribbons(out, card, hz, interp):
+    """Thunderburst's projected ribbons after the action connects."""
+    import skip_charging_smoke as battle
+    from charge_skip_soak import Soak, SCHOOLS
+
+    class Cast(Soak):
+        def __init__(self, capture):
+            self.g = capture.g
+            self.capture = capture
+            self.mode = "projected ribbons"
+            self.frames = []
+
+        def wait(self, pred, limit, what, step=2):
+            if limit == 2000:
+                self.g.run(174)
+                self.frames = burst(self.g, "thunderburst", 188 if interp else 120, lambda: self.g.run(120), self.capture.dir)
+            return super().wait(pred, limit, what, step)
+
+    images = []
+    for option in (0, 1):
+        r = Run(out, card, hz, interp, ui_menus=1, window="960x720", tag=f"projected_ribbons_{option}_{int(interp)}",
+                settings=f"interp_ui_effects {option}\n")
+        try:
+            g = r.g
+            g.call("room_goto", zone=9, room=18, enemies=True, scripts=False)
+            for _ in range(80):
+                g.run(20)
+                if g.call("room_goto", action="status")["phase"] in (0, 4):
+                    break
+            g.run(battle.APPROACH)
+            enemy_near(g)
+            g.call("ui_menu", modern=True)
+            g.call("skip_charging", mode="skip", who="all", name=battle.NAME_SECONDS)
+            g.store("vs_main_settings.menuFlags", g.value("vs_main_settings.menuFlags") | 1)
+            action = 110
+            school, size = next((name, size) for name, size in SCHOOLS
+                                if action in g.data(f"vs_battle_{name}SpellIds", size))
+            for spell in g.data(f"vs_battle_{school}SpellIds", size):
+                g.store(f"vs_main_actions[{spell}].unlocked", 1)
+            g.run(4)
+            cast = Cast(r)
+            cast.refill()
+            cast.shell("magick")
+            for _ in range(6):
+                if cast.ui()["magick"].get("sub") == school:
+                    break
+                g.press("r2", vsyncs=3, settle=4)
+            spells = next(s["spells"] for s in cast.ui()["magick"]["schools"] if s.get("id") == school)
+            wanted = next(i for i, s in enumerate(spells) if s["id"] == action)
+            row = cast.ui()["magick"]["cursor"]
+            while row != wanted:
+                g.press("down" if row < wanted else "up", vsyncs=3, settle=4)
+                new_row = cast.ui()["magick"]["cursor"]
+                if new_row == row:
+                    raise RuntimeError("Thunderburst is outside the selectable list")
+                row = new_row
+            result = cast.run_action(f"spell {action}")
+            if not result or result.get("refused") or not cast.frames:
+                raise RuntimeError("Thunderburst did not cast")
+            images.append(cast.frames)
+        finally:
+            r.close()
+    if not interp:
+        return {"thunderburst": {"tick_images_equal": all(np.array_equal(a, b) for a, b in zip(*images, strict=True))}}
+    if min(map(len, images)) < 188:
+        return {}
+    # A projected ribbon at the right edge, across one four-field game tick.
+    crop = (slice(300, 422), slice(800, 960))
+    return {"thunderburst": {"ribbon": effect_difference_rate(images[1], images[0], crop, [(178, 188)], hz, 0.05)}}
 
 
 def main():

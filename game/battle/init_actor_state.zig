@@ -43,8 +43,8 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
         v.g.D_800F590C().* |= bit;
     }
 
-    if (a.unk40 == 0) {
-        const object: *v.D_800F4538_t = @ptrCast(@alignCast(psx.get(a.unk44).?));
+    if (a.allocationKind == 0) {
+        const object: *v.D_800F4538_t = @ptrCast(@alignCast(psx.get(a.model).?));
         const creation: *const InitializationModel = @ptrCast(object);
         const kind = creation.kind & 7;
         if (kind == 2 or kind == 4) {
@@ -66,14 +66,14 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
     c.vs_core_memoryClearAlignedWords(state, @sizeOf(v.vs_battle_aiState));
     state.id = psx.conv(u8, id);
     psx.put(&state.actor, a);
-    const model: *v.D_800F4538_t = @ptrCast(@alignCast(psx.get(a.unk44).?));
+    const model: *v.D_800F4538_t = @ptrCast(@alignCast(psx.get(a.model).?));
     psx.put(&state.object.D_800F4538_t, model);
     state.stats.actorInitializationStats = @ptrCast(@alignCast(psx.get(a.stats)));
 
     // Uninitialised in the C; vs_actors_anchorPoint's selector 250 (0xFA) always writes it.
     var result: [4]u16 = undefined;
     c.vs_actors_anchorPoint(state.id, 250, &result, 0);
-    state.height = psx.conv(i16, @as(c_int, result[1]) -% @as(c_int, model.unk0.position.vy));
+    state.height = psx.conv(i16, @as(c_int, result[1]) -% @as(c_int, model.instance.position.vy));
 
     var radius: c_uint = model.collisionRadius;
     if (id == 0) {
@@ -92,10 +92,10 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
         state.collisionRadius = psx.conv(u16, radius);
     }
 
-    psx.put(&state.position60.shorts, &model.unk0.position.vx);
-    const tile: *ModelTile = @ptrCast(@alignCast(&model.unk0.currentTileX));
+    psx.put(&state.position60.shorts, &model.instance.position.vx);
+    const tile: *ModelTile = @ptrCast(@alignCast(&model.instance.currentTileX));
     psx.put(&state.tilePointer.words, &tile.word);
-    state.unk89 = 0;
+    state.requestedMovementMode = 0;
     state.field8A = 0;
     state.direction = 1;
     state.field2A = @intFromBool(c.vs_actors_findBoneIndex(id, 2, 3) >= 0);
@@ -103,8 +103,8 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
     const stats = psx.get(a.stats).?;
     state.field224 = stats.movementClass;
     state.field225 = stats.gaitClass;
-    state.field226 = stats.unk31;
-    state.field227 = stats.unk33;
+    state.field226 = stats.walkSpeed;
+    state.field227 = stats.runSpeed;
     if ((state.field224 & 8) != 0) {
         state.distance = @as(c_int, state.field226) << 7;
     } else if ((state.field225 & 8) != 0) {
@@ -116,8 +116,8 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
     if (range < state.field227) range = state.field227;
     state.step = psx.conv(u8, range);
 
-    var packed_: c_int = a.unk38;
-    if ((@as(c_uint, @bitCast(a.unk34)) & 1) != 0) {
+    var packed_: c_int = a.aiSettings;
+    if ((@as(c_uint, @bitCast(a.spawnAiSettings)) & 1) != 0) {
         c.vs_battle_aiApplySavedAiSettingsFlags(&packed_, @ptrCast(&a.flags30));
     }
     _ = c.vs_battle_aiApplyActorAiSettings(@ptrCast(state), @ptrCast(&packed_));
@@ -138,13 +138,13 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
 
     if (id != 0) {
         if ((state.flags & 0x30) != 0 and (state.flags & 0xC6) != 0 and
-            (psx.at(psx.at(RoomTiles.flags().*.?, model.unk0.currentTileZ), model.unk0.currentTileX).* & 0x10) != 0 and
+            (psx.at(psx.at(RoomTiles.flags().*.?, model.instance.currentTileZ), model.instance.currentTileX).* & 0x10) != 0 and
             (common.object.flags8(model).* & 0x200000) == 0)
         {
             state.next.nextView = @bitCast(tile.word);
             c.vs_battle_aiIssueActorCommand(@ptrCast(state), 12);
         } else if (so < 0 or !((@as(c_int, so) << 26) < 0)) {
-            if (a.unk1F != 0) {
+            if (a.combatPose != 0) {
                 c.vs_battle_aiIssueActorCommand(@ptrCast(state), 1);
                 state.mode12D = 1;
             }
@@ -152,12 +152,12 @@ pub fn initActorState(actor: ?*v.vs_battle_actor, options: c_int) callconv(.c) c
     }
 
     a.commandOpcode = 0;
-    a.unkB &= 0xf0;
-    state.unk124 = a.commandOpcode;
+    a.commandFlags &= 0xf0;
+    state.previousCommandOpcode = a.commandOpcode;
     state.previous.previousView = -1;
     state.options = so;
 
-    c.func_800E72D0();
+    c.vs_battle_aiApplySavedActorAiRelations();
     if (state.id != 0) {
         while (c.vs_battle_aiRebuildActorActionPlans(null) != 0) {}
     }

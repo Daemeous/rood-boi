@@ -17,7 +17,7 @@ pub fn vs_battle_aiResolveDirectionalMovement(approach: ?*v.vs_battle_aiState, a
     const angle: c_uint = psx.conv(c_uint, angleArg);
     const approachTest: Test = if (mode == 2 or mode == 3) @ptrCast(&c.vs_battle_aiCanFlyInDirection) else @ptrCast(&c.vs_battle_aiCanWalkInDirection);
     const mask: c_int = if (mode == 2 or mode == 3) 12 else 11;
-    const table = v.g.D_800F1760();
+    const table = v.g.vs_battle_aiDetourStepHandlers();
 
     if ((state.movementFlags.raw & 1) != 0) {
         const action = c.vs_battle_aiFollowObstacleDetour(@ptrCast(state), @ptrCast(approachTest), mask);
@@ -82,7 +82,7 @@ pub fn vs_battle_aiResolveDirectionalMovement(approach: ?*v.vs_battle_aiState, a
                     }
                     if (first != 0) {
                         if (c.vs_battle_aiIsTileBehindActorTarget(@ptrCast(state), first) != 0 and
-                            c.vs_battle_aiRequestActorCry(@ptrCast(state), 128, 2, @as(c_int, state.unk89)) != 0) return;
+                            c.vs_battle_aiRequestActorCry(@ptrCast(state), 128, 2, @as(c_int, state.requestedMovementMode)) != 0) return;
                         state.next.movementPosition.raw = first;
                         c.vs_battle_aiIssueActorCommand(@ptrCast(state), 14);
                         return;
@@ -121,7 +121,7 @@ pub fn vs_battle_aiResolveDirectionalMovement(approach: ?*v.vs_battle_aiState, a
             }
             if (second != 0) {
                 if (c.vs_battle_aiIsTileBehindActorTarget(@ptrCast(state), second) != 0 and
-                    c.vs_battle_aiRequestActorCry(@ptrCast(state), 128, 2, @as(c_int, state.unk89)) != 0) return;
+                    c.vs_battle_aiRequestActorCry(@ptrCast(state), 128, 2, @as(c_int, state.requestedMovementMode)) != 0) return;
                 state.next.movementPosition.raw = second;
                 c.vs_battle_aiIssueActorCommand(@ptrCast(state), 14);
                 return;
@@ -173,7 +173,7 @@ pub fn vs_battle_aiResolveDirectionalMovement(approach: ?*v.vs_battle_aiState, a
         }
         if (third != 0) {
             if (c.vs_battle_aiIsTileBehindActorTarget(@ptrCast(state), third) != 0 and
-                c.vs_battle_aiRequestActorCry(@ptrCast(state), 128, 2, @as(c_int, state.unk89)) != 0) return;
+                c.vs_battle_aiRequestActorCry(@ptrCast(state), 128, 2, @as(c_int, state.requestedMovementMode)) != 0) return;
             state.next.movementPosition.raw = third;
             c.vs_battle_aiIssueActorCommand(@ptrCast(state), 14);
             return;

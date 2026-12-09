@@ -891,10 +891,10 @@ static void bag_open(int category)
         /* another category (MENUB's Items menu, L1 / R1: the change sound,
          * the current category) */
         vs_battle_playMenuChangeSfx();
-        vs_menu_frameworkMenuMemory.unk3A.currentItemCategory = (category + 1) & 7;
+        vs_menu_frameworkMenuMemory.inventoryCursors.currentItemCategory = (category + 1) & 7;
         return;
     }
-    vs_menu_frameworkMenuMemory.unk3A.currentItemCategory = category + 1;
+    vs_menu_frameworkMenuMemory.inventoryCursors.currentItemCategory = category + 1;
     vs_field_setFieldRenderingEnabled(0);
     L.hud_saved = pc_ui_menu_hud_game(); /* vs_battle_hudHidden (the shell's slide-out aside) */
     if (!L.hud_saved) {
@@ -903,7 +903,7 @@ static void bag_open(int category)
     }
     /* _itemNavigation(1): the memories start over without cursor memory */
     if (vs_main_settings.cursorMemory == 0) {
-        vs_main_bzero(&vs_menu_frameworkMenuMemory.unk3A, sizeof vs_menu_frameworkMenuMemory.unk3A);
+        vs_main_bzero(&vs_menu_frameworkMenuMemory.inventoryCursors, sizeof vs_menu_frameworkMenuMemory.inventoryCursors);
     }
     L.bag = 1;
 }
@@ -1460,7 +1460,7 @@ static int field_free(void)
 {
     return vs_battle_execMode == 1 && vs_battle_screenTransitionStep != 1 && vs_battle_screenTransitionStep != 2
         && vs_battle_screenTransitionStep != 4 && vs_battle_characterState != NULL
-        && !(vs_actors_actorStateFlags(0) & 0x4000) && vs_battle_characterState->unk3C->actionRecoveryTimer == 0
+        && !(vs_actors_actorStateFlags(0) & 0x4000) && vs_battle_characterState->stats->actionRecoveryTimer == 0
         && vs_battle_menuState.currentMenu == 0x3F;
 }
 int pc_ui_loot_debug_open(const unsigned char* data, int nodes, int chest)
@@ -1502,7 +1502,7 @@ int pc_ui_loot_debug_open(const unsigned char* data, int nodes, int chest)
 
 /* RPC menuf (tests: classic_parity's MENUF tours): MAINMENU's screen 15 (MENUF: the congratulations, the time
  * attack's start and end, the cube puzzle's start, end and quit) opened as BATTLE opens it after a fight
- * (vs_battle_setRewardCameraMode's vs_menu_frameworkOpenChallengeMenu: vs_menu_frameworkOpenGameMenu(0xF, 2), D_800F4FDB = 1) with vs_main_stateFlags.menuFSubmenu set
+ * (vs_battle_setRewardCameraMode's vs_menu_frameworkOpenChallengeMenu: vs_menu_frameworkOpenGameMenu(0xF, 2), vs_menu_frameworkStateOpened_without_main_menu = 1) with vs_main_stateFlags.menuFSubmenu set
  * to `submenu` (0..6; what the room's script sets) and, when boss >= 0, timeAttackBoss (the course: 0..6), then
  * the field's menu mode as for RPC container. Only in the field with Ashley free to act. */
 int pc_ui_menuf_debug_open(int submenu, int boss)
@@ -1576,7 +1576,7 @@ int pc_ui_loot_debug_chest_open(int index)
 
 /* RPC container (tests, the fallback where a room has no container object): the save
  * room's container opened as the field opens it (BATTLE vs_menu_frameworkOpenChestStorageMenu(location):
- * vs_menu_frameworkOpenGameMenu(7, 2), D_800F4E6B = location + 0x40, vs_menu_frameworkActionRestrictions |= 0x400), then the
+ * vs_menu_frameworkOpenGameMenu(7, 2), vs_menu_saveLocationId = location + 0x40, vs_menu_frameworkActionRestrictions |= 0x400), then the
  * field's menu mode as for RPC loot (vs_field_beginBattleActionMenu). location < 0: the room's save
  * point (vs_field_currentSavePointId()). Only in the field with Ashley free to act. */
 int pc_ui_container_debug_open(int location)

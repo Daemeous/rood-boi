@@ -75,7 +75,7 @@ pub fn snapshotActorStats(snapshots: [*]u8) callconv(.c) void {
 /// orig: vs_battle_aiInitializeActorAiRelations (pc/src/battle_helpers.c)
 /// Propagates reciprocal actor relations through the actor list: for every
 /// listed actor `id` the state's relation to it (bits 6-7 of the word at
-/// 0x1A4 + id * 4) is set from the table D_80069C0C, or to 2 for the state's
+/// 0x1A4 + id * 4) is set from the table vs_battle_aiInitialRelationCategories, or to 2 for the state's
 /// own id, and the peer is visited in turn while its reciprocal relation (read
 /// before the write) is unset.
 pub fn propagateRelations(state: *ai.vs_battle_aiState) callconv(.c) void {
@@ -87,7 +87,7 @@ pub fn propagateRelations(state: *ai.vs_battle_aiState) callconv(.c) void {
         var relation: c_uint = 2;
         if (self != @as(c_uint, @bitCast(id))) {
             const column: c_int = @intFromBool(!((id < 1) or (peer.f2C >= 3)));
-            relation = v.g.D_80069C0C()[@intCast(@as(c_int, state.f2C) * 2 + column)];
+            relation = v.g.vs_battle_aiInitialRelationCategories()[@intCast(@as(c_int, state.f2C) * 2 + column)];
         }
         const outgoing = &state.tbl.t.targets.bits32[@intCast(id)];
         const reciprocal = peer.tbl.t.targets.bits32[self];
@@ -96,7 +96,7 @@ pub fn propagateRelations(state: *ai.vs_battle_aiState) callconv(.c) void {
     }
 }
 
-/// orig: func_800E72D0 (pc/src/battle_helpers.c)
+/// orig: vs_battle_aiApplySavedActorAiRelations (pc/src/battle_helpers.c)
 /// Applies each listed actor's packed options (signed halfword at 0x42 of its
 /// AI entity) to its relation word at 0x1A4, unless the options are negative;
 /// option bit 0 also calls vs_battle_aiTryBeginAshleyAlliance.

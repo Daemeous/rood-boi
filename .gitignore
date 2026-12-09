@@ -36,3 +36,5 @@
 # Zig caches (the build's live under pc/build)
 .zig-cache/
 zig-out/
+# Catalogs generated locally from the player's disc.
+/pc/catalogs/local/

@@ -19,8 +19,8 @@ pub fn vs_actors_startHeadTracking(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, 
     if (arg2) |pos| {
         temp_s0.headTracking = pos.*;
     } else {
-        temp_s0.headTracking.vx = psx.conv(i16, temp_s0.unk0.lookPitch);
-        temp_s0.headTracking.vy = psx.conv(i16, temp_s0.unk0.lookYaw);
+        temp_s0.headTracking.vx = psx.conv(i16, temp_s0.instance.lookPitch);
+        temp_s0.headTracking.vy = psx.conv(i16, temp_s0.instance.lookYaw);
     }
     if (arg3 == -1) {
         c.vs_actors_headTrackingSpeed(@ptrCast(temp_s0));

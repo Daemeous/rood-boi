@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Break Art learning catalog",
+  "description": "Kill thresholds for unlocks in progression order. A base provides every threshold. A mod layer supplies only overrides.",
+  "$defs": {
+    "base": {
+      "$anchor": "base",
+      "$ref": "#",
+      "properties": {
+        "thresholds": {
+          "minProperties": 40
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "table",
+    "thresholds"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "table": {
+      "const": "break-art-learning"
+    },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^weapon\\.[0-9]\\.art\\.[0-3]$": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      }
+    }
+  }
+}

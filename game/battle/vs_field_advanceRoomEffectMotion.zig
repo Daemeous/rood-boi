@@ -21,9 +21,9 @@ pub fn vs_field_advanceRoomEffectMotion(arg0: ?*v.func_80092F74_t, arg1: ?*v.vs_
     } else {
         const self = arg0.?;
         // ++arg0->unk18: wraps as the C's 32-bit int does.
-        self.unk18 +%= 1;
-        if (self.unk18 >= @as(c_int, new_var.operands[0].u16[0])) {
-            self.unk18 = 0;
+        self.motionFrame +%= 1;
+        if (self.motionFrame >= @as(c_int, new_var.operands[0].u16[0])) {
+            self.motionFrame = 0;
             return 0;
         }
     }

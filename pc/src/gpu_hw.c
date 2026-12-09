@@ -687,11 +687,20 @@ int pc_hw_texture_filter; /* (the game side's; the renderer's copy is pc_hw_draw
 int pc_hw_draw_perspective = ROOD_DRAW_PERSPECTIVE_DEFAULT, pc_hw_draw_filter;
 int pc_hw_draw_interpolate = 1; /* (render.c reads it too) */
 static int r_subpixel = 1, r_menu_studio = 1, r_fades = 1; /* r_fades: interp_ui_fades (T2 slice 4): a screen fade is shown at the image's own moment */
+static int r_effects = 1; /* interp_ui_effects */
 void pc_hw_set_settings(const int* v)
 {
     pc_hw_draw_perspective = v[0], pc_hw_draw_filter = v[1], r_subpixel = v[2], pc_hw_draw_interpolate = v[3], r_menu_studio = v[4], r_fades = v[5];
+    r_effects = v[6];
 }
 static int pending_depth[3], has_pending_depth;
+static short pending_screen_delta[6];
+static int has_screen_delta;
+void pc_hw_screen_effect_delta(const short* delta)
+{
+    memcpy(pending_screen_delta, delta, sizeof pending_screen_delta);
+    has_screen_delta = 1;
+}
 static float pending_precise[6];
 static int has_pending_precise;
 /* The next triangle's exact positions (and coverage blending), set by
@@ -2784,7 +2793,7 @@ void pc_hw_set_depth(const int* depth)
     has_pending_depth = 1;
 }
 void pc_hw_set_packet(const void* packet);
-static void record_triangle(const float* world, unsigned code, unsigned tpage, unsigned clut, const int* uv);
+static void record_triangle(const float* world, unsigned code, unsigned tpage, unsigned clut, const int* uv, const short* delta, float xscale);
 /* Queue one triangle; state is the CPU rasterizer's at the time of drawing.
  * Returns 1 when a native draw covers it and the CPU's reference VRAM is
  * not kept for its kind: the CPU
@@ -2960,6 +2969,11 @@ static void text_run_snap(hw_vertex* t)
 static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, unsigned code, unsigned tpage, unsigned clut,
     unsigned window, const int* clip, int mask_set, int mask_check, const pc_hw_tri_decision* decision)
 {
+    short screen_delta[6];
+    int screen_effect = has_screen_delta;
+    if (screen_effect)
+        memcpy(screen_delta, pending_screen_delta, sizeof screen_delta);
+    has_screen_delta = 0;
     if (text_piece_count && !text_emitting)
         text_run_flush(); /* buffered text was drawn before this */
     if (decision->action == PC_HW_TRI_IGNORE)
@@ -3234,7 +3248,8 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
     if (fade)
         normal[0] = (int8_t)((primitive_opacity * 127 + 128) >> 8);
     if (!ui_pass_fbo)
-        record_triangle(has_world ? world : NULL, code, tpage, clut, uv);
+        record_triangle(has_world ? world : NULL, code, tpage, clut, uv,
+            screen_effect ? screen_delta : NULL, anchored || compress ? hw_k : extend ? extend_scale : 1.0f);
     /* (A phase list that is not the tick's is not drawn into the target, and so has no edges a joined line reaches: only what is drawn.) */
     if (primitive_2d && !has_exact && !has_text_xy && !(depth[0] | depth[1] | depth[2]) && !(cur_attr.phases && cur_attr.phase != cur_attr.phases))
         for (int i = 0; i < 3; i++)
@@ -3318,7 +3333,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
             batch_glyph[batch_count / 3].piece = -1;
             batch_count += 3;
             if (!ui_pass_fbo)
-                record_triangle(NULL, code, tpage, clut, uv);
+                record_triangle(NULL, code, tpage, clut, uv, NULL, 1.0f);
         }
     }
     if (flags & FLAG_UI) {
@@ -3806,6 +3821,15 @@ int pc_ui_lines = 1;         /* PC_UI_LINES_*: joined (default) or legacy */
 const char* const pc_ui_lines_names[2] = { "legacy", "joined" };
 int pc_ui_outline_boost = 0; /* 2D lines this many output pixels thicker (0-3) */
 float pc_ui_wire_width = 1.5f; /* a 3D wire's (the targeting sphere's) lines, output pixels across, drawn from their unrounded ends; 0: one native pixel as the game's */
+/* Projected effect lines publish their prior endpoints alongside the line command. */
+static short screen_line_delta[4];
+static uint16_t screen_line_triangle;
+void pc_hw_screen_line_delta(const short* delta)
+{
+    memcpy(screen_line_delta, delta, sizeof screen_line_delta);
+}
+static uint16_t record_screen_line(const float* ends, const short* delta, float boost, float hair, int edge);
+
 long pc_hw_lines_drawn;      /* line segments drawn here (RPC ui_bubbles: tests) */
 /* The triangle the sphere's wire is drawing now (pc_hw_line): which end each corner sits at and how far from the line, for record_triangle. */
 static struct {
@@ -3825,19 +3849,19 @@ float pc_hw_native_per_output_now(void)
 }
 /* An axis-aligned quad (x0, y0)-(x1, y1) in one colour, or a general one
  * (q: 4 corners, order 0 1 / 2 3) with per-corner colours. */
+static const int line_corner[2][3] = { { 0, 1, 2 }, { 1, 3, 2 } };
 static void line_quad(const float q[4][2], const int colors[4][3], int semi, unsigned tpage, const int* clip,
-    int mask_set, const float* anchor_shift, float ax0, float ax1)
+    int mask_set, const float* anchor_shift, float ax0, float ax1, uint16_t screen_line)
 {
-    static const int order[2][3] = { { 0, 1, 2 }, { 1, 3, 2 } };
     int uv[6] = { 0 };
     for (int t = 0; t < 2; t++) {
         float xy[6], ax[3];
         int rgb[9];
         for (int i = 0; i < 3; i++) {
-            const float* c = q[order[t][i]];
+            const float* c = q[line_corner[t][i]];
             xy[i * 2] = c[0];
             xy[i * 2 + 1] = c[1];
-            memcpy(rgb + i * 3, colors[order[t][i]], sizeof colors[0]);
+            memcpy(rgb + i * 3, colors[line_corner[t][i]], sizeof colors[0]);
             if (anchor_shift) {
                 /* Widescreen-anchored HUD lines: each end's shift (one pixel
                  * thick, as legacy), linearly in between. */
@@ -3846,9 +3870,36 @@ static void line_quad(const float q[4][2], const int colors[4][3], int semi, uns
                 ax[i] = c[0] + anchor_shift[0] + (anchor_shift[1] - anchor_shift[0]) * f;
             }
         }
+        screen_line_triangle = screen_line ? screen_line + t : 0;
         shape_triangle(xy, uv, rgb, semi ? 2 : 0, tpage, 0, 0, clip, mask_set, 0, anchor_shift ? ax : NULL);
     }
+    screen_line_triangle = 0;
 }
+/* Construct joined-line coverage from the endpoints at the image's time. */
+static int joined_line_band(const float p[4], float boost, float hair, int edge, float q[4][2])
+{
+    int xmajor = fabsf(p[2] - p[0]) >= fabsf(p[3] - p[1]);
+    float a0 = p[xmajor ? 0 : 1], b0 = p[xmajor ? 1 : 0];
+    float a1 = p[xmajor ? 2 : 3], b1 = p[xmajor ? 3 : 2];
+    float da = a1 - a0, db = b1 - b0, slope = da != 0.0f ? db / da : 0.0f;
+    /* Rounded halves go away from the start. */
+    float steps = fmaxf(fabsf(da), 1.0f);
+    float tie = db > 0 ? 0.5f / steps : db < 0 ? -0.5f / steps : 0.0f;
+    float up = 0.5f + boost + hair + (edge && slope < 0 ? -0.5f * slope + fabsf(tie) : 0.0f);
+    float down = 0.5f + boost + hair;
+    int forward = a0 <= a1;
+    float ends[2] = { forward ? a0 : a1, (forward ? a1 : a0) + 1.0f };
+    for (int e = 0; e < 2; e++) {
+        float a = ends[e];
+        float centre = b0 + 0.5f + slope * (a - a0 - 0.5f) + tie;
+        q[e][0] = xmajor ? a : centre - up;
+        q[e][1] = xmajor ? centre - up : a;
+        q[e + 2][0] = xmajor ? a : centre + down;
+        q[e + 2][1] = xmajor ? centre + down : a;
+    }
+    return forward;
+}
+
 /* A line segment (GP0 0x40-0x5F) at the internal resolution (ui_lines
  * joined): what it covers at 1x, crisp at any scale and closed at joins.
  *
@@ -3869,6 +3920,9 @@ static void line_quad(const float q[4][2], const int colors[4][3], int semi, uns
 void pc_hw_line(int x0, int y0, int x1, int y1, unsigned c0, unsigned c1, int semi, unsigned tpage,
     const int* clip, int mask_set)
 { PC_HW_METER(line);
+    short delta[4];
+    memcpy(delta, screen_line_delta, sizeof delta);
+    memset(screen_line_delta, 0, sizeof screen_line_delta);
     if (rsuppress || !pc_hw_active)
         return;
     ++pc_hw_lines_drawn;
@@ -3956,28 +4010,12 @@ void pc_hw_line(int x0, int y0, int x1, int y1, unsigned c0, unsigned c1, int se
     }
     pc_hw_set_packet(NULL);
     int dx = x1 - x0, dy = y1 - y0;
-    int xmajor = (dx < 0 ? -dx : dx) >= (dy < 0 ? -dy : dy);
     int upscaled = pc_hw_scale > 1;
     float boost = pc_ui_outline_boost > 0 ? (float)pc_ui_outline_boost * pc_hw_native_per_output() * 0.5f : 0.0f;
-    /* Major axis a, minor b. */
-    float a0 = (float)(xmajor ? x0 : y0), b0 = (float)(xmajor ? y0 : x0);
-    float a1 = (float)(xmajor ? x1 : y1), b1 = (float)(xmajor ? y1 : x1);
-    float da = a1 - a0, db = b1 - b0;
-    float slope = da != 0.0f ? db / da : 0.0f;
-    /* The CPU rasterizer rounds halves away from the start: shift the band
-     * that way by half the smallest step from a tie to a non-tie (1 / 2
-     * major steps), well above the GPU's sub-pixel snapping. */
-    float steps = fabsf(da) > 1.0f ? fabsf(da) : 1.0f;
-    float tie = db > 0 ? 0.5f / steps : db < 0 ? -0.5f / steps : 0.0f;
-    /* Upscaled, a hair wider (1/256 pixel) on both sides: where an edge of
-     * a polygon drawn along the line passes exactly through a sample, the
-     * line takes it, not the polygon. */
+    const float p[4] = { (float)x0, (float)y0, (float)x1, (float)y1 };
+    /* Upscaled, reach an adjoining polygon edge and round coverage at the tie. */
     float hair = upscaled ? 1.0f / 256.0f : 0.0f;
-    /* Along the edge of a 2D polygon drawn before it (a fill it outlines),
-     * the band reaches the edge where it runs outside (slopes < 0). */
-    int edge = upscaled && slope < 0 && edge_find(edge_key(x0, y0, x1, y1), 0);
-    float up = 0.5f + boost + hair + (edge ? -0.5f * slope + fabsf(tie) : 0.0f), down = 0.5f + boost + hair;
-    float ends[2] = { a0 < a1 ? a0 : a1, (a0 > a1 ? a0 : a1) + 1.0f };
+    int edge = upscaled && (dx < 0) != (dy < 0) && dx && dy && edge_find(edge_key(x0, y0, x1, y1), 0);
     int colors[2][3];
     for (int ch = 0; ch < 3; ch++) {
         colors[0][ch] = (c0 >> (ch * 8)) & 255;
@@ -3985,18 +4023,9 @@ void pc_hw_line(int x0, int y0, int x1, int y1, unsigned c0, unsigned c1, int se
     }
     float q[4][2];
     int qc[4][3];
-    for (int e = 0; e < 2; e++) {
-        float a = ends[e];
-        float centre = b0 + 0.5f + slope * (a - a0 - 0.5f) + tie;
-        float b[2] = { centre - up, centre + down };
-        const int* c = colors[(a0 <= a1) == (e == 0) ? 0 : 1];
-        for (int k = 0; k < 2; k++) {
-            float* v = q[e + k * 2];
-            v[0] = xmajor ? a : b[k];
-            v[1] = xmajor ? b[k] : a;
-            memcpy(qc[e + k * 2], c, sizeof qc[0]);
-        }
-    }
+    int forward = joined_line_band(p, boost, hair, edge, q);
+    for (int i = 0; i < 4; i++)
+        memcpy(qc[i], colors[forward == ((i & 1) == 0) ? 0 : 1], sizeof qc[i]);
     int anchored = edge_anchored();
     float shift[2] = { 0, 0 };
     if (anchored) {
@@ -4004,7 +4033,11 @@ void pc_hw_line(int x0, int y0, int x1, int y1, unsigned c0, unsigned c1, int se
         shift[1] = anchor_x(x1 + 0.5f) - 0.5f - (float)x1;
     }
     float sx0 = (float)x0 + 0.5f, sx1 = (float)x1 + 0.5f;
-    line_quad(q, qc, semi, tpage, clip, mask_set, anchored ? shift : NULL, sx0, sx1);
+    uint16_t screen_line = 0;
+    if (r_effects && pc_hw_draw_interpolate && !anchored && semi && ((c0 ^ c1) & 0xffffff) == 0
+        && (delta[0] || delta[1] || delta[2] || delta[3]))
+        screen_line = record_screen_line(p, delta, boost, hair, edge);
+    line_quad(q, qc, semi, tpage, clip, mask_set, anchored ? shift : NULL, sx0, sx1, screen_line);
     if ((upscaled || boost > 0) && !semi) {
         const int ends_xy[2][2] = { { x0, y0 }, { x1, y1 } };
         for (int e = 0; e < (dx || dy ? 2 : 1); e++) {
@@ -4014,7 +4047,7 @@ void pc_hw_line(int x0, int y0, int x1, int y1, unsigned c0, unsigned c1, int se
             int sc[4][3];
             for (int i = 0; i < 4; i++)
                 memcpy(sc[i], colors[e], sizeof sc[0]);
-            line_quad(sq, sc, 0, tpage, clip, mask_set, anchored ? shift : NULL, sx0, sx1);
+            line_quad(sq, sc, 0, tpage, clip, mask_set, anchored ? shift : NULL, sx0, sx1, 0);
         }
     }
 }
@@ -5063,6 +5096,7 @@ static int draw_native(GLuint fbo, uint32_t list, const int* clip, int ox, int o
     target.room_only_fbo = room_only_fbo, target.room_only = room_only_texture;
     target.camera = camera;
     target.t = t;
+    target.interp_effects = r_effects && camera != NULL;
     /* MSAA: an object list's depth copies cover only where it draws. */
     int area[4];
     memcpy(area, clip, sizeof area);
@@ -5248,6 +5282,7 @@ static int draw_translucent(GLuint fbo, uint32_t list, int first, int count, con
 #endif
     target.camera = camera;
     target.t = t;
+    target.interp_effects = r_effects && camera != NULL;
     target.count_stats = camera == NULL;
     pc_hw_emissive_frame();
     return render_draw_translucent(list, first, count, &target) >= 0;
@@ -5690,6 +5725,14 @@ float pc_present_phase;
 #define MAX_RECORDED_WRITES 256 /* a frame's VRAM writes of 64 halfwords or more (finish_recording: a write onto what the frame drew makes it unusable) */
 #define MATCH_SLOTS 131072
 #define MAX_PRESENT_PATHS 200
+#define MAX_FIXED_PARTICLES 512
+#define MAX_SCREEN_EFFECTS 8192
+#define MAX_SCREEN_LINES 1024
+typedef struct {
+    float ends[4], boost, hair;
+    short delta[4];
+    uint8_t edge;
+} recorded_screen_line;
 typedef struct {
     float world[9];
     uint64_t order;
@@ -5699,6 +5742,9 @@ typedef struct {
     uint8_t present; /* an element's item drawn over an actor (draw_items.h pc_frame_variants_world): its anchor's place in the recording's table + 1, 0 none */
     uint8_t phase, phases; /* a phase list's item (draw_items.h pc_frame_variants_begin): its list's phase of phases (the tick's own: phases), 0 none */
     uint16_t wire; /* a corner of a segment of the targeting sphere (draw_items.h): its entry in the recording's wire table + 1, 0 none */
+    uint16_t particle; /* the fixed-layer particle's entry + 1 in the frame's centres */
+    uint16_t screen_effect, screen_line;
+    float screen_line_xscale;
 } recorded_triangle;
 /* A triangle of the sphere's wire (pc_hw_line): the segment, the line's ends as drawn and where each corner is (the end it hangs from, its offset). */
 typedef struct {
@@ -5776,6 +5822,11 @@ typedef struct {
     pc_hw_sphere_seg segments[MAX_RECORDED_SEGMENTS]; /* the sphere's segments of the frame (each once), recorded_wire.segment */
     uint16_t segment_of[1024]; /* by tag: its entry + 1 */
     pc_present_path present_path[MAX_PRESENT_PATHS];
+    pc_particle_motion fixed_particles[MAX_FIXED_PARTICLES];
+    int fixed_particle_count;
+    float screen_delta[MAX_SCREEN_EFFECTS][6];
+    int screen_effect_count, screen_line_count;
+    recorded_screen_line screen_lines[MAX_SCREEN_LINES];
     pc_ui_motion ui_motion[PC_UI_MOTION_COUNT];
     dialogue_end dialogue_ends[PC_UI_MOTION_COUNT];
     int dialogue_end_count;
@@ -6287,7 +6338,20 @@ float pc_hw_present_fade(float rect[4])
         memcpy(rect, present_fade_rect, sizeof present_fade_rect);
     return present_fade;
 }
-static void record_triangle(const float* world, unsigned code, unsigned tpage, unsigned clut, const int* uv)
+static uint16_t record_screen_line(const float* ends, const short* delta, float boost, float hair, int edge)
+{
+    recording* rec = recording_now();
+    if (rec->screen_line_count >= MAX_SCREEN_LINES)
+        return 0;
+    int id = rec->screen_line_count++;
+    recorded_screen_line* line = &rec->screen_lines[id];
+    memcpy(line->ends, ends, sizeof line->ends);
+    memcpy(line->delta, delta, sizeof line->delta);
+    line->boost = boost, line->hair = hair, line->edge = (uint8_t)edge;
+    return (uint16_t)(id * 2 + 1);
+}
+
+static void record_triangle(const float* world, unsigned code, unsigned tpage, unsigned clut, const int* uv, const short* delta, float xscale)
 {
     recording* rec = recording_now();
     if (rec->triangle_count >= MAX_RECORDED_VERTICES / 3) {
@@ -6300,6 +6364,25 @@ static void record_triangle(const float* world, unsigned code, unsigned tpage, u
     t->ui_plate = cur_attr.ui_plate;
     if (world)
         memcpy(t->world, world, sizeof t->world);
+    t->particle = 0;
+    t->screen_effect = 0;
+    t->screen_line = screen_line_triangle;
+    t->screen_line_xscale = xscale;
+    if (delta && rec->screen_effect_count < MAX_SCREEN_EFFECTS) {
+        float* sh = rec->screen_delta[rec->screen_effect_count++];
+        for (int i = 0; i < 6; i++)
+            sh[i] = delta[i] * ((i & 1) ? 1.0f : xscale);
+        t->screen_effect = (uint16_t)rec->screen_effect_count;
+    }
+    if (cur_attr.has_particle_motion) {
+        int k = rec->fixed_particle_count - 1;
+        if (k < 0 || memcmp(&rec->fixed_particles[k], &cur_attr.particle_motion, sizeof cur_attr.particle_motion)) {
+            k = -1;
+            if (rec->fixed_particle_count < MAX_FIXED_PARTICLES)
+                rec->fixed_particles[k = rec->fixed_particle_count++] = cur_attr.particle_motion;
+        }
+        t->particle = (uint16_t)(k + 1);
+    }
     uint32_t h = 2166136261u;
     uint32_t parts[9] = { code & 0xfd, tpage & 0x1ff, clut, (uint32_t)uv[0], (uint32_t)uv[1], (uint32_t)uv[2],
         (uint32_t)uv[3], (uint32_t)uv[4], (uint32_t)uv[5] };
@@ -6778,6 +6861,22 @@ static void project(const float r[3][3], const float t[3], const float* w, float
     out[2] = v[2];
     out[0] = v[2] > 1 ? ofx + hx * v[0] / v[2] : 0;
     out[1] = v[2] > 1 ? ofy + h * v[1] / v[2] : 0;
+}
+/* The draw item's vertices are in the current tick's slot and coordinate
+ * system. Move its centre with the particle and the camera at image time. */
+static void fixed_particle_at(const recording* frame, const pc_particle_motion* sample, float t, hw_vertex* v)
+{
+    float point[3], current[3], image[3];
+    for (int i = 0; i < 3; i++)
+        point[i] = sample->previous[i] + (sample->current[i] - sample->previous[i]) * t;
+    float narrowing = pc_view_k(frame->narrowing);
+    project(frame->r, frame->t, sample->current, frame->h, frame->h * narrowing, frame->ofx, frame->ofy, current);
+    project(replay_r, replay_t, point, replay_h, replay_h * narrowing, replay_ofx, replay_ofy, image);
+    if (current[2] > 1 && image[2] > 1)
+        for (int i = 0; i < 3; i++) {
+            v[i].x += image[0] - current[0];
+            v[i].y += image[1] - current[1];
+        }
 }
 /* The live target's rectangle (VRAM pixels, x1/y1 exclusive) into the replay
  * target: picture, G-buffer and depth, as B drew them. */
@@ -7300,6 +7399,33 @@ static void replay_frame(const recording* a, const recording* b, float t)
             const recorded_triangle* tri = &b->triangles[(op->first + v) / 3];
             not_shown[v / 3] = tri->phases && tri->phase != phase_pick(t, tri->phases);
             listed += not_shown[v / 3];
+            if (r_effects && tri->screen_line && t < 1.0f) {
+                int index = tri->screen_line - 1;
+                const recorded_screen_line* line = &b->screen_lines[index / 2];
+                float ends[4], tick[4][2], image[4][2];
+                for (int i = 0; i < 4; i++)
+                    ends[i] = line->ends[i] + line->delta[i] * (1.0f - t);
+                joined_line_band(line->ends, line->boost, line->hair, line->edge, tick);
+                joined_line_band(ends, line->boost, line->hair, line->edge, image);
+                for (int i = 0; i < 3; i++) {
+                    int c = line_corner[index & 1][i];
+                    scratch[v + i].x += (image[c][0] - tick[c][0]) * tri->screen_line_xscale;
+                    scratch[v + i].y += image[c][1] - tick[c][1];
+                }
+                continue;
+            }
+            if (r_effects && tri->screen_effect) {
+                const float* shift = b->screen_delta[tri->screen_effect - 1];
+                for (int i = 0; i < 3; i++) {
+                    scratch[v + i].x += shift[i * 2] * (1 - t);
+                    scratch[v + i].y += shift[i * 2 + 1] * (1 - t);
+                }
+                continue;
+            }
+            if (r_effects && tri->particle) {
+                fixed_particle_at(b, &b->fixed_particles[tri->particle - 1], t, &scratch[v]);
+                continue;
+            }
             if (tri->ui_motion) {
                 int id = tri->ui_motion - 1;
                 if (tri->ui_plate && b->ui_motion[id].interpolate)
@@ -7829,6 +7955,7 @@ static void close_frame(unsigned vsync)
         recording_index = 3 - previous - newest;
         recording* next = recording_now();
         next->vertex_count = next->triangle_count = next->op_count = next->overflow = next->writes = next->bind_count = next->presents = next->wire_count = next->segment_count = 0;
+        next->fixed_particle_count = next->screen_effect_count = next->screen_line_count = 0;
         memset(next->segment_of, 0, sizeof next->segment_of);
         memset(next->ui_motion, 0, sizeof next->ui_motion);
         next->dialogue_end_count = 0;
@@ -8705,6 +8832,7 @@ static void forget_recordings(void)
     for (int i = 0; i < 3; i++) {
         recording* rec = &recordings[i];
         rec->vertex_count = rec->triangle_count = rec->op_count = rec->overflow = rec->writes = rec->bind_count = rec->presents = rec->wire_count = rec->segment_count = 0;
+        rec->fixed_particle_count = rec->screen_effect_count = rec->screen_line_count = 0;
         memset(rec->ui_motion, 0, sizeof rec->ui_motion);
         rec->dialogue_end_count = 0;
         rec->photo_effect_bytes = rec->photo_effect_open = 0;

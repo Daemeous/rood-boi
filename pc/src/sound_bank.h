@@ -48,4 +48,4 @@ int pc_sound_bank_status_json(char* out, int size);
 struct pc_sound_music_bank_ids {
     int primary, alternate, reserved[2];
 };
-extern struct pc_sound_music_bank_ids D_80036770;
+extern struct pc_sound_music_bank_ids vs_audio_musicBankIds;

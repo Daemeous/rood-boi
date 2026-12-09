@@ -571,8 +571,8 @@ unsigned pc_nm_mesh_hash(const pc_nm_model* m, int u_add, int v_add)
     return hash;
 }
 
-/* The grouped builders' material groups (func_800B516C next_group, vs_render_drawModelGouraudPolygonsWithOverrides actor_blend_group): per section up to eight counts read
- * from the model (alternate CLUT when the mask bit for the group is set), then the remainder of the section with the model's CLUT. func_800B516C skips an empty section's eight
+/* The grouped builders' material groups (vs_render_drawModelFlatPolygonsWithOverrides next_group, vs_render_drawModelGouraudPolygonsWithOverrides actor_blend_group): per section up to eight counts read
+ * from the model (alternate CLUT when the mask bit for the group is set), then the remainder of the section with the model's CLUT. vs_render_drawModelFlatPolygonsWithOverrides skips an empty section's eight
  * counts, vs_render_drawModelGouraudPolygonsWithOverrides does not. Writes 1 per record that takes the alternate CLUT; returns 0 when the counts disagree with the sections. */
 static int group_cluts(const pc_nm_view* m, uint8_t* alternate)
 {
@@ -1647,7 +1647,7 @@ static void sim_update(pc_nm_anim* a, struct pc_nm_sim* m)
                     quick = 0; /* (playActorAnimation clears fastAnimation and the pose locks first of all, started or not) */
                     for (int b = 0; b < RENDER_MAX_BONES; b++)
                         m->since[b] = -1;
-                    if (!w->event_playback && table.bytes == cur->source.bytes && index == cur->record) { /* the same table and record as the last start (unk187C, vs_actors_lastResolvedSequenceIndex), outside an event's playback: the game starts nothing; the command's reload still takes the counter back to 0 */
+                    if (!w->event_playback && table.bytes == cur->source.bytes && index == cur->record) { /* the same table and record as the last start (animationTableToken, vs_actors_lastResolvedSequenceIndex), outside an event's playback: the game starts nothing; the command's reload still takes the counter back to 0 */
                         reload = 1;
                         goto consumed;
                     }

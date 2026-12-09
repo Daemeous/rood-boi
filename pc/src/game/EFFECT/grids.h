@@ -71,7 +71,7 @@ int VS_GRID_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
     case 2:
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         scratch->flags = effect->flags;
-        matrix = &battle->transforms[effect->transformIndex].unk38;
+        matrix = &battle->transforms[effect->transformIndex].world;
         vs_battle_lerpVector(effect->positionRange,
             vs_battle_sampleCurve(effect->positionCurve, state->age), &scratch->position);
         switch (scratch->flags & 7) {
@@ -180,7 +180,7 @@ int VS_GRID_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         for (sample = 0; sample < 9; ++sample)
             v[sample] = uvBase + effect->pairRanges[0][2] * sample / 8;
         if (scratch->flags & 0x20000) {
-            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].unk58, vs_gte_screen_current());
+            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].view, vs_gte_screen_current());
         } else {
             view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
         }

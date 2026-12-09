@@ -7,7 +7,7 @@ const c = @import("c_3A1A0");
 /// Turns object arg0 towards facing arg1 by the shortest way: adds to its pending turn, or starts one when idle.
 pub fn vs_actors_updateActorSteering(arg0: ?*v.D_800F4538_t, arg1: c_int, arg2: ?*v.func_800A6660_t) callconv(.c) void {
     const obj = arg0.?;
-    const u = &obj.unk0;
+    const u = &obj.instance;
     const facing: c_int = @as(c_int, u.facing);
 
     if (arg1 == facing) {

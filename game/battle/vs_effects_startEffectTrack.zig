@@ -26,8 +26,8 @@ pub fn vs_effects_startEffectTrack(arg0: c_int) callconv(.c) c_int {
             const request: *const ActionEffectRequest = @ptrCast(v.g.vs_effects_actionRequest());
             var first: v.D_800F53B8_t3 = undefined;
             var second: v.D_800F53B8_t3 = undefined;
-            first.unk0 = @as(*const v.D_800F53B8_t3_2, @ptrCast(&request.source)).*;
-            second.unk0 = @as(*const v.D_800F53B8_t3_2, @ptrCast(&request.targets[0])).*;
+            first.source = @as(*const v.D_800F53B8_t3_2, @ptrCast(&request.source)).*;
+            second.source = @as(*const v.D_800F53B8_t3_2, @ptrCast(&request.targets[0])).*;
             sp10.scriptOffset = arg0 *% 3;
             psx.put(&sp10.source, &first);
             psx.put(&sp10.emitFrom, &first);

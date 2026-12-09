@@ -26,10 +26,10 @@ typedef struct {
 } func_800C4650_t;
 
 typedef struct {
-    SVECTOR unk0;
-    SVECTOR unk8;
-    short unk10[4];
-    short unk18[4];
+    SVECTOR transformInput;
+    SVECTOR localPoint;
+    short origin[4];
+    short inverseExtents[4];
 } func_800C0FA8_t2;
 
 int vs_battle_isPointInTargetEllipsoid(func_800C1564_t* arg0, u_short* arg1);
@@ -44,10 +44,10 @@ void vs_battle_drawSphereVolumeWireframe(func_800C1564_t* shape, int color);
 int vs_battle_appendSphereArcVertices(int phase, int segments, int index);
 int vs_battle_appendSphereConeVertices(int step, int radius, int index);
 
-/* The battle menu's data block D_800EA130 (1264 bytes) and the target sphere's tables in it: the area map's reciprocals (130 words), then the sphere's
+/* The battle menu's data block vs_battle_areaMapAndTargetSphereTables (1264 bytes) and the target sphere's tables in it: the area map's reciprocals (130 words), then the sphere's
  * basis words (D_800EA234, 72 shorts, +0x104), its vertices (D_800EA2C4, 186 shorts, +0x194, negated in place by the wireframe interpreter), the command
  * starts of each shape (52 bytes, +0x308) and the wireframe commands (218 words, +0x33C). One object, the old labels are offsets into it. */
-extern u_short D_800EA130[632];
+extern u_short vs_battle_areaMapAndTargetSphereTables[632];
 extern int vs_battle_positionCursorSpriteOffsets[5]; /* index = marker part + 2 * set, three parts a set */
 extern int vs_battle_positionCursorSpriteSizes[5];
 extern int vs_battle_positionCursorSpriteTexCoords[5];

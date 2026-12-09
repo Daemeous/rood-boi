@@ -22,7 +22,7 @@ void vs_battle_aiUpdateBossOrbitTracking(vs_battle_aiState*);
 extern D_800F58BC_t* vs_battle_aiRoomAiState;
 extern int vs_battle_aiOrbitAngularVelocity;
 extern int vs_battle_aiOrbitHeightOffset;
-extern D_800F5920_t* D_800F5920;
+extern D_800F5920_t* vs_battle_aiArenaOrbit;
 
 unsigned int vs_core_mathSquaredVectorLength(int, int, int);
 

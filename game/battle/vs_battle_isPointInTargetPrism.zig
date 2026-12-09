@@ -12,9 +12,9 @@ pub fn vs_battle_isPointInTargetPrism(shape: ?*v.func_800C1564_t, position: [*c]
     var matrix: v.MATRIX = undefined;
     const s = shape.?;
 
-    work.origin[0] = s.unk8.vx;
-    work.origin[1] = s.unk8.vy;
-    work.origin[2] = s.unk8.vz;
+    work.origin[0] = s.position.vx;
+    work.origin[1] = s.position.vy;
+    work.origin[2] = s.position.vz;
     work.local.vx = psx.conv(i16, @as(c_int, s.scale.values[3]) << 4);
     work.local.vy = psx.conv(i16, -%@as(c_int, s.angle));
     work.local.vz = 0;

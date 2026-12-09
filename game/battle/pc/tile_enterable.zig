@@ -37,11 +37,11 @@ pub fn tileEnterable(state: *ai.vs_battle_aiState, tile: c_uint) callconv(.c) c_
         const other: *align(4) ai.vs_battle_aiState = if (pad.aiState(id)) |w| @ptrCast(@alignCast(w)) else @alignCast(@ptrCast(psx.absent(ai.vs_battle_aiState, @src())));
         var position: c_uint = undefined;
         var depth: c_uint = undefined;
-        if (id != 0 and (psx.getBits(&model.unk0, "unkA_0") != 0 or psx.getBits(&model.unk0, "unkA_3") != 0)) {
+        if (id != 0 and (psx.getBits(&model.instance, "movementMode") != 0 or psx.getBits(&model.instance, "locomotionState") != 0)) {
             position = other.unk174;
             depth = other.unk178;
         } else {
-            const at = &model.unk0.position;
+            const at = &model.instance.position;
             position = @bitCast([2]i16{ at.vx, at.vy });
             depth = @as(u16, @bitCast(at.vz));
         }

@@ -15,15 +15,15 @@ pub fn vs_effects_tickVibrationTrack(actor_arg: ?*v.vs_effects_EffectInstance, e
     const data: [*]u16 = @ptrCast(@alignCast(psx.get(event.keys).?));
     const packed_word: u16 = psx.at(data, event.keyIndex).*;
     var play = false;
-    if (@as(c_int, packed_word & 511) != psx.get(actor.context.unk30).?.frame) {
+    if (@as(c_int, packed_word & 511) != psx.get(actor.context.timeline).?.frame) {
         return result;
     }
     switch (packed_word >> 14) {
         1 => {
-            if (actor.context.unk0.unk0 == 4 and psx.conv(u8, actor.context.unk0.unk4.unk0) == 0) play = true;
+            if (actor.context.source.type == 4 and psx.conv(u8, actor.context.source.value.unk0) == 0) play = true;
         },
         2 => {
-            if (actor.context.unk18.unk0 == 4 and psx.conv(u8, actor.context.unk18.unk4.unk0) == 0) play = true;
+            if (actor.context.target.type == 4 and psx.conv(u8, actor.context.target.value.unk0) == 0) play = true;
         },
         0 => play = true,
         3 => {
@@ -31,7 +31,7 @@ pub fn vs_effects_tickVibrationTrack(actor_arg: ?*v.vs_effects_EffectInstance, e
             var i: c_int = 0;
             while (i < targets.count) : (i += 1) { // i < a u8 count
                 const target = psx.at(&targets.target, i);
-                if (target.unk0 == 4 and psx.conv(u8, target.unk4.unk0) == 0) {
+                if (target.type == 4 and psx.conv(u8, target.value.unk0) == 0) {
                     play = true;
                     break;
                 }

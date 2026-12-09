@@ -88,7 +88,7 @@ pub fn vs_battle_aiMoveForActionCandidate(state: ?*v.vs_battle_aiState, entry: ?
                     point[1] = psx.conv(i16, c.vs_field_groundHeightAtWorldPosition(@as(c_int, point[0]), @as(c_int, point[2])));
                     const pos: c_int = c.vs_core_mathSquaredDistanceWithHeightOffsets(
                         &point[0],
-                        @ptrCast(&v.g.vs_actors_actorRecords()[@intCast(id)].?.unk0.position),
+                        @ptrCast(&v.g.vs_actors_actorRecords()[@intCast(id)].?.instance.position),
                         @as(c_int, st.height),
                         @as(c_int, @as(*align(1) v.vs_battle_aiState, @ptrCast(v.g.vs_battle_aiActorAiStates()[@intCast(id)].?)).height),
                     );

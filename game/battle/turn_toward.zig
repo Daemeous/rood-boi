@@ -8,11 +8,11 @@ const c = @import("c_38C1C");
 pub fn turnToward(actorId: c_int, facing: c_int) callconv(.c) void {
     const actor: *v.D_800F4538_t = psx.at(psx.GlobalMany(?*v.D_800F4538_t, "vs_actors_actorRecords").ptr(), actorId).*.?;
 
-    if (psx.getBits(&actor.unk0, "unkA_5") != 0) {
+    if (psx.getBits(&actor.instance, "motionLocked") != 0) {
         return;
     }
 
-    var turn: c_int = @as(c_int, facing) -% @as(c_int, actor.unk0.facing);
+    var turn: c_int = @as(c_int, facing) -% @as(c_int, actor.instance.facing);
 
     if (turn > 0x800) {
         turn -%= 0x1000;
@@ -30,13 +30,13 @@ pub fn turnToward(actorId: c_int, facing: c_int) callconv(.c) void {
 
     const v1: u8 = actor.animationId;
 
-    if (v1 == 0x76 or actor.animationId == 0x75 or psx.getBits(&actor.unk0, "unkC_0") != 0) {
+    if (v1 == 0x76 or actor.animationId == 0x75 or psx.getBits(&actor.instance, "supportLayer") != 0) {
         return;
     }
 
     var animation: c_int = 0x1F;
 
-    if (psx.getBits(&actor.unk0, "unkA_6") == 0) {
+    if (psx.getBits(&actor.instance, "isJumping") == 0) {
         animation = 0x11;
 
         if (turn < 0) {

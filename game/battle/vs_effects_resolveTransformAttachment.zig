@@ -10,7 +10,7 @@ pub fn vs_effects_resolveTransformAttachment(arg0: c_int, arg1: ?*v.func_800D0C6
     const rec = arg1.?;
     if (rec.unk34 < 0x10) {
         var sp20: [2]c_int = undefined;
-        c.func_800A1720(@as(c_int, rec.unk34), @as(c_int, rec.unk35), psx.cptr(c.func_800CFE98_t, &rec.unk78), &sp20);
+        c.vs_actors_readAttachmentMatrix(@as(c_int, rec.unk34), @as(c_int, rec.unk35), psx.cptr(c.func_800CFE98_t, &rec.unk78), &sp20);
         var sp10: v.func_8006EBF8_t = undefined;
         _ = c.vs_actors_actorPlacement(@as(c_int, rec.unk34), &sp10);
         rec.unkBE = sp10.location.position.pad;

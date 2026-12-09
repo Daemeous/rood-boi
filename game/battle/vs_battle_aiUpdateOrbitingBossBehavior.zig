@@ -53,9 +53,9 @@ pub fn vs_battle_aiUpdateOrbitingBossBehavior(arg0: ?*v.vs_battle_aiState) callc
                                         // setVector expanded in the object: x, then y, then z, each read from vs_actors_actorRecords[0].
                         const cam = v.g.vs_actors_actorRecords()[0].?;
                         const sv: *align(1) v.SVECTOR = @ptrCast(&temp_a1.commandArg1);
-                        sv.vx = cam.unk0.position.vx;
-                        sv.vy = psx.conv(i16, @as(c_int, cam.unk0.position.vy) -% (@as(c_int, cam.menuCameraHeightOffset) >> 1));
-                        sv.vz = v.g.vs_actors_actorRecords()[0].?.unk0.position.vz;
+                        sv.vx = cam.instance.position.vx;
+                        sv.vy = psx.conv(i16, @as(c_int, cam.instance.position.vy) -% (@as(c_int, cam.menuCameraHeightOffset) >> 1));
+                        sv.vz = v.g.vs_actors_actorRecords()[0].?.instance.position.vz;
                         temp_a1.commandOpcode = 24;
                         temp_a1.commandState = 0x80;
                     }

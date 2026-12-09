@@ -2,12 +2,13 @@
 //! rules, and the weapon-arts kill count (pc/src/game/BATTLE/BATTLE.PRG/146C.c).
 const common = @import("common");
 const psx = common.psx;
+const learning = @import("learning.zig");
 const v = @import("views_146C");
 const c = @import("c_146C");
 
 const Mediator = *const fn (?*v.vs_action_t, ?*v._hitEntity_t, ?*v._hitEntity_t, c_int, c_int) callconv(.c) void;
 
-/// The stats block of the battle actor `target` (vs_battle_actors[target]->unk3C).
+/// The stats block of the battle actor `target` (vs_battle_actors[target]->stats).
 fn targetStats(actors: [*]?*v.vs_battle_actor, target: u8) *v.vs_battle_actor2 {
     return psx.get(actors[target].?.stats).?;
 }
@@ -66,7 +67,7 @@ pub fn vs_battle_applyActionHitEffect(action: ?*v.vs_action_t, arg1: ?*v._hitEnt
         const arts = v.g.vs_main_artsStatus();
         if (c.vs_battle_getStateFlag(0x82) >= 0xA and
             arts.artsLearned[temp_s0] < 4 and
-            arts.kills.weaponCategories[temp_s0] < v.g.vs_main_artsPointsRequirements()[temp_s0][arts.artsLearned[temp_s0]])
+            arts.kills.weaponCategories[temp_s0] < learning.pc_break_art_threshold(temp_s0, arts.artsLearned[temp_s0]))
         {
             arts.kills.weaponCategories[temp_s0] +%= 1;
         }

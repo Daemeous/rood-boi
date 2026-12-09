@@ -7,7 +7,10 @@ typedef struct {
     uintptr_t start, end;
     uint32_t list;
     int covered;
+    int has_particle_motion;
+    pc_particle_motion particle_motion;
 } effect_range;
+void pc_hw_particle_packets(const void* start, const void* end, const pc_particle_motion* motion);
 typedef struct {
     uintptr_t packet;
     int length; /* x1 - x0 of the line it was made for */

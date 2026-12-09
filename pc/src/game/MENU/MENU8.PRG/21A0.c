@@ -1,3 +1,4 @@
+#include "pc/src/item_catalog.h"
 #ifdef ROOD_PC
 #include "pc/src/draw_items.h"
 #include "pc/src/widescreen.h"
@@ -766,10 +767,7 @@ static int _renameMenuInput(int initialize)
 
         if (_copyNormalizedString(_nameBuffer) != 0) {
             vs_battle_rMemcpy(_nameBuffer,
-                vs_mainMenu_itemNames
-                    + vs_main_inventory
-                        .blades[vs_main_inventory.weapons[weaponId].blade - 1]
-                        .id,
+                pc_item_name_text(vs_main_inventory.blades[vs_main_inventory.weapons[weaponId].blade - 1].id),
                 0x18);
         }
 
@@ -816,8 +814,7 @@ static int _renameMenuInput(int initialize)
 
             if (weapon->name[0] == vs_char_terminator) {
                 vs_battle_rMemcpy(weapon->name,
-                    vs_mainMenu_itemNames
-                        + vs_main_inventory.blades[weapon->blade - 1].id,
+                    pc_item_name_text(vs_main_inventory.blades[weapon->blade - 1].id),
                     sizeof weapon->name);
             }
         }

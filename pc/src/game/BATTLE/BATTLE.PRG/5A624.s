@@ -285,8 +285,8 @@ glabel vs_battle_drawSphereTerrainIntersection
     addiu   $s7, $s5, -0xE0
     addu    $s2, $zero, $zero
     sll     $t7, $s6, 16
-    lui     $v0, %hi(D_800EA130)
-    addiu   $s0, $v0, %lo(D_800EA130)
+    lui     $v0, %hi(vs_battle_areaMapAndTargetSphereTables)
+    addiu   $s0, $v0, %lo(vs_battle_areaMapAndTargetSphereTables)
     addu    $a3, $s5, $zero
     lui     $v0, %hi(vs_battle_targetSphere)
     lw      $a0, %lo(vs_battle_targetSphere)($v0)
@@ -520,8 +520,8 @@ glabel vs_battle_drawSphereTerrainIntersection
     lbu     $a2, 0x0($s3)
     nop
     beqz    $a2, .L800C3C74
-    lui     $v0, %hi(D_800EA6B0)
-    addiu   $v0, $v0, %lo(D_800EA6B0)
+    lui     $v0, %hi(vs_battle_areaMapEdgeCellPairs)
+    addiu   $v0, $v0, %lo(vs_battle_areaMapEdgeCellPairs)
     sll     $a0, $s2, 1
     addu    $v0, $a0, $v0
     lhu     $t0, 0x0($v0)
@@ -717,8 +717,8 @@ glabel vs_battle_drawSphereTerrainIntersection
 .L800C3818:
     subu    $v1, $t3, $t2
     sll     $v0, $v0, 1
-    lui     $s4, %hi(D_800EA130)
-    addiu   $s4, $s4, %lo(D_800EA130)
+    lui     $s4, %hi(vs_battle_areaMapAndTargetSphereTables)
+    addiu   $s4, $s4, %lo(vs_battle_areaMapAndTargetSphereTables)
     addu    $v0, $v0, $s4
     lhu     $v0, 0x0($v0)
     sra     $v1, $v1, 15
@@ -1034,11 +1034,11 @@ glabel vs_battle_drawSphereTerrainIntersection
     addiu   $s2, $s2, 0x1
     slti    $v0, $s2, 0xAA
     bnez    $v0, .L800C3548
-    lui     $v0, %hi(D_800EA130)
+    lui     $v0, %hi(vs_battle_areaMapAndTargetSphereTables)
     addu    $s2, $zero, $zero
     sll     $t7, $s6, 16
     ori     $s3, $zero, 0x8000
-    addiu   $s0, $v0, %lo(D_800EA130)
+    addiu   $s0, $v0, %lo(vs_battle_areaMapAndTargetSphereTables)
     addu    $t0, $zero, $zero
 .L800C3C9C:
     lui     $v0, %hi(vs_battle_targetSphere)
@@ -1386,8 +1386,8 @@ glabel vs_battle_drawSphereTerrainIntersection
     addu    $a3, $s5, $zero
     mult    $v0, $s4
     addiu   $t7, $zero, 0x10
-    lui     $v0, %hi(D_800EA818)
-    addiu   $s3, $v0, %lo(D_800EA818)
+    lui     $v0, %hi(vs_battle_areaMapSineTable)
+    addiu   $s3, $v0, %lo(vs_battle_areaMapSineTable)
     addu    $s0, $s3, $zero
     addiu   $v0, $v1, 0x800
     sra     $t2, $v0, 12
@@ -1458,8 +1458,8 @@ glabel vs_battle_drawSphereTerrainIntersection
     sw      $s4, 0x40($sp)
     sw      $s2, 0x40($sp)
     ori     $a2, $zero, 0x8000
-    lui     $v0, %hi(D_800EA130)
-    addiu   $a3, $v0, %lo(D_800EA130)
+    lui     $v0, %hi(vs_battle_areaMapAndTargetSphereTables)
+    addiu   $a3, $v0, %lo(vs_battle_areaMapAndTargetSphereTables)
     addiu   $v0, $s2, -0x1
 .L800C429C:
     andi    $s2, $v0, 0x1F
@@ -1591,8 +1591,8 @@ glabel vs_battle_drawSphereTerrainIntersection
     subu    $v1, $t9, $a2
     subu    $v0, $t5, $t1
     sll     $v0, $v0, 1
-    lui     $s4, %hi(D_800EA130)
-    addiu   $s4, $s4, %lo(D_800EA130)
+    lui     $s4, %hi(vs_battle_areaMapAndTargetSphereTables)
+    addiu   $s4, $s4, %lo(vs_battle_areaMapAndTargetSphereTables)
     addu    $v0, $v0, $s4
     lhu     $a0, 0x0($v0)
     sra     $v1, $v1, 15

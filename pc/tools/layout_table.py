@@ -10,7 +10,7 @@ from that binary's own DWARF.
 
     python3 pc/tools/layout_table.py BINARY [OUT]    write the sidecar (default BINARY.layout)
     python3 pc/tools/layout_table.py --diff OLD NEW  the symbols whose address or size differ
-    python3 pc/tools/layout_table.py BINARY --path 'vs_battle_actors[3].unk0.facing'   resolve one path statically
+    python3 pc/tools/layout_table.py BINARY --path 'vs_actors_actorRecords[3].instance.facing'   resolve one path statically
 
 The path grammar (shared with dev_layout.c): SYMBOL, then any of `.member`, `->member` (a pointer is followed by
 either), `[index]`; members of anonymous structs and unions are reached directly. A name that is not found is

@@ -8,7 +8,7 @@ const v = @import("views_3A1A0");
 /// Turns the scratchpad's collision contacts into a push on an actor's motion, stopping blocked velocity, when the actor's flag 0x1000 is set.
 pub fn vs_field_applyActorWallRepulsion(actor: ?*v.D_800F4538_t, motion: ?*v.SVECTOR) callconv(.c) void {
     const a = actor.?;
-    if (psx.getBits(a, "unk5AC_12") != 0) {
+    if (psx.getBits(a, "wallContact") != 0) {
         const scratch: *v.collisionResponseScratch = pad.collision(v.collisionResponseScratch);
         const contacts = &scratch.contacts;
         var x: c_int = 0;

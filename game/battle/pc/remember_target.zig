@@ -14,6 +14,6 @@ pub fn rememberTarget(state: *ai.vs_battle_aiState) callconv(.c) void {
     const target: c_uint = candidate[3] & 0xf;
     state.previous.stuckMovementPosition.raw = (target << 24) | (state.tile.raw & 0xffffff);
     const model = words.body(v.g.vs_actors_actorRecords()[target].?);
-    state.unk3C = words.tileWord(model);
-    state.unk40 = 900;
+    state.rememberedTargetTile = words.tileWord(model);
+    state.targetMemoryFrames = 900;
 }

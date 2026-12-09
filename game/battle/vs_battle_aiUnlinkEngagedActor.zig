@@ -11,10 +11,10 @@ pub fn vs_battle_aiUnlinkEngagedActor(entry: ?*v.vs_battle_aiState) callconv(.c)
     const hub = v.g.vs_battle_aiRoomAiState().*.?;
 
     self.phase12F = 0;
-    data.unkB = (data.unkB & 0xf3) | (2 << 2);
+    data.commandFlags = (data.commandFlags & 0xf3) | (2 << 2);
 
     if (psx.get(hub.unk20) == self) {
-        data.unkB = (data.unkB & 0xf3) | (2 << 2);
+        data.commandFlags = (data.commandFlags & 0xf3) | (2 << 2);
         const next = psx.get(psx.get(hub.unk20).?.next1A0);
         psx.put(&hub.unk20, if (next != null) next else psx.get(hub.engagedHead));
     }

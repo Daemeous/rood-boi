@@ -22,11 +22,11 @@
 | `src/EFFECT/PLG055.BIN/18.c` | `func_800FA368` |
 | `src/EFFECT/PLG074.BIN/F8.c` | `func_800F98F8` |
 | `src/EFFECT/PLG074.BIN/F8.c` | `func_800FA7F0` |
-| `src/EFFECT/PLG074.BIN/F8.c` | `func_800FB414` |
-| `src/EFFECT/PLG074.BIN/F8.c` | `func_800FBBB0` |
-| `src/EFFECT/PLG074.BIN/F8.c` | `func_800FBDC8` |
-| `src/EFFECT/PLG074.BIN/F8.c` | `func_800FC28C` |
-| `src/EFFECT/PLG074.BIN/F8.c` | `func_800FC404` |
+| `src/EFFECT/PLG074.BIN/F8.c` | `vs_effects_plg073FivePointTrailSetOrigin` |
+| `src/EFFECT/PLG074.BIN/F8.c` | `vs_effects_plg073FivePointTrailSetTarget` |
+| `src/EFFECT/PLG074.BIN/F8.c` | `vs_effects_plg073FivePointTrailSetControl` |
+| `src/EFFECT/PLG074.BIN/F8.c` | `vs_effects_plg073FivePointTrailInit` |
+| `src/EFFECT/PLG074.BIN/F8.c` | `vs_effects_plg073FivePointTrailAdvance` |
 | `src/EFFECT/PLG074.BIN/F8.c` | `func_800FC590` |
 | `src/EFFECT/PLG074.BIN/F8.c` | `vs_effects_plg073UpdateTrailEmitter` |
 | `src/EFFECT/PLG074.BIN/F8.c` | `vs_effects_plg073RotatingSurface` |

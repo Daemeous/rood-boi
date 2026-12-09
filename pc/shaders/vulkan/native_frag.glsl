@@ -57,6 +57,53 @@ ivec2 uv_wrap(ivec2 t, uint e, float k) {
     }
     return t;
 }
+// An actor scroll samples the atlas at the source window's position at
+// image time. The original texel still determines coverage and blend mode.
+uint atlas_texel(ivec2 p, int texels_per_word, uint clut) {
+    uint word = fetch(p.x / texels_per_word, p.y);
+    if (texels_per_word == 1) return word;
+    int bits = 16 / texels_per_word;
+    int index = int((word >> ((p.x % texels_per_word) * bits)) & ((1u << bits) - 1u));
+    return fetch(int(clut & 63u) * 16 + index, int((clut >> 6) & 511u));
+}
+vec3 atlas_motion(vec3 color, uvec2 at, uint tpage, uint clut, uint texel) {
+    int first = uv_effects[0].offset.x;
+    if (first == 0 || (u.window & 0xfffffu) != 0u || texel == 0u) return color;
+    int depth = int((tpage >> 7) & 3u);
+    if (depth > 2) return color;
+    int pack = 4 >> depth;
+    ivec2 p = ivec2(int(tpage & 15u) * 64 * pack, int((tpage >> 4) & 1u) * 256) + ivec2(at & 255u);
+    for (int i = first; i < u.uv_count; i++) {
+        float phase = uv_effects[i].shift.x;
+        ivec4 dest = uv_effects[i].offset;
+        ivec2 rel = p - dest.xy * ivec2(pack, 1);
+        if (phase == 0.0 || any(lessThan(rel, ivec2(0))) || any(greaterThanEqual(rel, dest.zw * ivec2(pack, 1))))
+            continue;
+        ivec4 sources = uv_effects[i].window;
+        int period = int(uv_effects[i].shift.w);
+        vec2 src;
+        if (period > 0) {
+            src = vec2(sources.x * pack + rel.x, mod(float(rel.y) + mix(float(sources.z), float(sources.w), phase), float(period)));
+        } else {
+            src = mix(vec2(sources.xy), vec2(sources.zw), phase) * vec2(pack, 1) + vec2(rel);
+        }
+        ivec2 base = ivec2(floor(src));
+        vec2 f = fract(src);
+        vec3 sum = vec3(0.0);
+        for (int j = 0; j < 4; j++) {
+            ivec2 axis = ivec2(j & 1, j >> 1);
+            float w = (axis.x == 0 ? 1.0 - f.x : f.x) * (axis.y == 0 ? 1.0 - f.y : f.y);
+            if (w == 0.0) continue;
+            ivec2 sample_at = base + axis;
+            if (period > 0) sample_at.y = sources.y + sample_at.y % period;
+            uint sample_texel = atlas_texel(sample_at, pack, clut);
+            if (sample_texel == 0u || ((sample_texel ^ texel) & 0x8000u) != 0u) return color;
+            sum += rgb(sample_texel) * w;
+        }
+        return sum;
+    }
+    return color;
+}
 // 4 x 4 ordered dither threshold (Bayer) in [0, 1).
 float bayer4(ivec2 q) {
     int a = (q.x ^ q.y) & 3, b = q.y & 3;
@@ -256,6 +303,7 @@ void main() {
             texel = sum / cover;
             if (t == 0u) t = 0x7fffu;
         }
+        texel = atlas_motion(texel, at, tpage, clut, t);
         if (t == 0u) discard;
         // Only texels with the STP bit are semi-transparent.
         semi = semi && (t & 0x8000u) != 0u;

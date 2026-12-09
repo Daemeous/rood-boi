@@ -34,7 +34,7 @@ typedef struct {
 /* the size of a card's container section (vs_menu_cardContainer) */
 enum { PC_STORE_CARD_BYTES = 0x3C00 };
 
-typedef struct {
+typedef struct pc_store {
     pc_store_item item[PC_STORE_CATEGORIES][PC_CTR_CAP_MAX]; /* static room for 999 of each: no allocator (the game's libc is the PS1's) */
     int count[PC_STORE_CATEGORIES];
     int valid; /* a journey's container is held (loaded or begun) */

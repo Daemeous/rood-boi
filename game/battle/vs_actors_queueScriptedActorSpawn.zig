@@ -12,13 +12,13 @@ pub fn vs_actors_queueScriptedActorSpawn(arg0: c_uint, arg1: c_int, arg2: ?*v.vs
         const slot: *?*v.vs_battle_actor = &slots[@as(usize, arg0)];
         if (slot.* == null) {
             const temp: *v.vs_battle_actor_dat = @ptrCast(@alignCast(c.vs_main_allocHeap(@sizeOf(v.vs_battle_actor_dat)).?));
-            const actor: *v.vs_battle_actor = &temp.unk0.unk0.unk0;
+            const actor: *v.vs_battle_actor = &temp.actor.actorAndStats.record;
             slot.* = actor;
-            psx.put(&actor.stats, &temp.unk0.unk0.unk50);
-            actor.unk40 = 1;
-            psx.put(&actor.unk44, &temp.unk0.model);
-            psx.put(&actor.unk48[0], &temp.modelSlots[0]);
-            psx.put(&actor.unk48[1], &temp.modelSlots[1]);
+            psx.put(&actor.stats, &temp.actor.actorAndStats.stats);
+            actor.allocationKind = 1;
+            psx.put(&actor.model, &temp.actor.model);
+            psx.put(&actor.equipmentModels[0], &temp.modelSlots[0]);
+            psx.put(&actor.equipmentModels[1], &temp.modelSlots[1]);
             c.vs_actors_initializeActorDefaults(arg0, arg1, 0, 0, 6);
             const s0 = c.vs_actors_queueActorModelLoad(@ptrCast(actor), psx.conv(c_int, arg0), arg1, @ptrCast(arg2), 0);
             _ = c.vs_battle_aiCreateActorAiState(@ptrCast(slot.*), -1);

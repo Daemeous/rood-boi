@@ -5,6 +5,6 @@ const v = @import("views_573B8");
 /// Clears the flag byte at offset 0x10 of the battle record, if the record exists.
 pub fn vs_battle_clearSecondarySphereVolume() callconv(.c) void {
     if (v.g.vs_battle_targetSphere().*) |record| {
-        record.unk0[1].kind = 0;
+        record.volumes[1].kind = 0;
     }
 }

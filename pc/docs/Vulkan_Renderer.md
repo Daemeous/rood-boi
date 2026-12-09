@@ -743,7 +743,7 @@ and a rotation (`unk14`, three angles; zero in every room). On room load
   everything: the field's only clear. Colours are 0..255 as drawn.
 - **a flat backdrop** (all five equal and non-zero): a 320 x 240 `POLY_FT4`
   of one texel (u,v 248, tpage 0x11, CLUT 0x38B1), tinted `128 + 4 x
-  D_800F1BB0` while `D_800F1BB0.unk6` is set.
+  vs_field_roomTintState` while `vs_field_roomTintState.unk6` is set.
 - **nothing** (all five black): the black sphere; the set fills the view.
 
 Scripts change the colours at run time: the background fades of main.c
@@ -770,7 +770,7 @@ generator finds open to the sky):
 | panorama files | 6 | 3 | the prologue (1/0-1, 2/0-1, 7/0, 8/0), all also with a sphere; shown while the opening's scripts turn it on (1/0 at the opening checkpoint: the burning town through the window) |
 
 **Derived sky.** `game_sky()` reads the live state each frame (weak
-imports `vs_field_backgroundGradientColors`, `vs_field_isSolidBackground`, `D_800F1BB0`, `vs_field_isTiledBackgroundEnabled`,
+imports `vs_field_backgroundGradientColors`, `vs_field_isSolidBackground`, `vs_field_roomTintState`, `vs_field_isTiledBackgroundEnabled`,
 `vs_field_legacyBackgroundTexturePage`, `vs_field_loadedBackgroundLayout`; VRAM through `pc_native_vram`):
 
 - the panorama when it is on: the mean colour, as drawn (CLUT texels x

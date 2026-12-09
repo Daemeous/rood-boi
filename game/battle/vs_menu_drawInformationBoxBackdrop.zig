@@ -19,7 +19,7 @@ pub fn vs_menu_drawInformationBoxBackdrop(id: c_int) callconv(.c) void {
     const top = box.y == 0;
     const header_index: c_uint = @bitCast(@as(c_int, psx.getBits(&box.flags, "unk0_8")) - 1);
     // The header: only a bottom box that has settled shows it.
-    const header = !top and box.state == @as(c_int, box.unk22) + 1 and header_index < 3;
+    const header = !top and box.state == @as(c_int, box.animationDuration) + 1 and header_index < 3;
     var wh: c_int = 0;
     var uv_clut: c_int = 0;
     var left: c_int = 0;
@@ -33,7 +33,7 @@ pub fn vs_menu_drawInformationBoxBackdrop(id: c_int) callconv(.c) void {
         left = @intFromBool(info_edge != 0 or !in_menu);
     }
     const first = if (psx.weak(ItemCount, "pc_frame_count")) |count| count() else 0;
-    const edge = box.unk2A;
+    const edge = box.frameHeight;
     psx.weak(Emit, "pc_info_box_emit").?(ot, @intFromBool(top), edge, box.lineCount, @intFromBool(header), wh, uv_clut, left);
     if (psx.weak(DialogueBand, "pc_dialogue_band")) |publish| {
         publish(id, @intFromBool(top), edge, box.lineCount, wh, uv_clut, left, first);

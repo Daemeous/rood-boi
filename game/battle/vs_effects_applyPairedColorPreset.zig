@@ -10,7 +10,7 @@ pub fn vs_effects_applyPairedColorPreset(arg0: ?*v.vs_effects_EffectInstance) ca
     var i: usize = 0;
     while (i < 2) : (i += 1) {
         const dst = psx.at(&psx.get(v.g.vs_effects_package().*.?.block5Data).?.definitions, i);
-        const kind: usize = @as(usize, arg0.?.context.unk18.unk2);
+        const kind: usize = @as(usize, arg0.?.context.target.colorPreset);
         const curve = v.g.vs_effects_pairedParticleColorPresets();
         dst.rCurve = curve[kind][i][0];
         dst.gCurve = curve[kind][i][1];

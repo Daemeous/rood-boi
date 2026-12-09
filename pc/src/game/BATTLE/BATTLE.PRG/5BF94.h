@@ -133,16 +133,16 @@ typedef struct {
     short centerY;
     short state;
     u_char brightness;
-    u_char unk1F;
+    u_char reserved1f;
     char charsPerLine;
     char lineCount;
-    char unk22;
-    char unk23;
-    short unk24;
-    short unk26;
-    short unk28;
-    short unk2A;
-    short unk2C;
+    char animationDuration;
+    char reserved23;
+    short frameX;
+    short frameY;
+    short frameWidth;
+    short frameHeight;
+    short speakerPause;
     short speakerAnimation;
 } vs_battle_textBox;
 
@@ -159,15 +159,15 @@ typedef struct {
             } cursor;
             u_short value;
         } unk2[8];
-    } unk3A;
+    } inventoryCursors;
     char unk4C[4];
     char unk50;
-    char unk51[51];
+    char limbSelectionAndDimming[51];
     char selectedEquipment;
-    char unk85[25];
-    u_short unk9E;
-    char unkA0[0x12];
-    char unkB2[0x40];
+    char optionsRow[25];
+    u_short directionSelection;
+    char containerCursors[0x12];
+    char reservedB2[0x40];
 } D_800F4EE8_t;
 
 typedef struct {
@@ -387,59 +387,59 @@ typedef struct {
 typedef struct func_800D2904_t {
     struct func_800D2904_t* previous;
     struct func_800D2904_t* next;
-    short unk8;
-    short unkA;
-    int unkC;
-    int unk10;
-    int unk14;
-    int unk18[3];
-    int unk24[3];
-    int unk30[3];
+    short mass;
+    short gravityScale;
+    int positionX;
+    int positionY;
+    int positionZ;
+    int velocity[3];
+    int force[3];
+    int acceleration[3];
     func_800D6CF_t sprite; /* the sprite state (the PS1's int unk3C[8]) */
-    int unk5C;
-    u_int unk60_0 : 8;
-    u_int unk60_8 : 4;
-    u_int unk60_12 : 4;
-    short unk62[3];
+    int flags;
+    u_int transparencyCurve : 8;
+    u_int variant : 4;
+    u_int reserved61High : 4;
+    short attractionTarget[3];
     short lifetime;
-    u_char unk6A;
-    u_char unk6B;
+    u_char transformIndex;
+    u_char attractionTransform;
     u_char endEvent;
     u_char tickEvent;
-    char unk6E[2];
-    int unk70;
-    func_800D2904_curves unk74;
+    char reserved6e[2];
+    int attraction;
+    func_800D2904_curves colorCurves;
 } func_800D2904_t;
 
 typedef struct {
-    int unk0;
-    int unk4;
-    int unk8;
-    int unkC;
-    int unk10;
-    int unk14;
-    int unk18;
-    int unk1C;
-    int unk20;
-    int unk24;
-    int unk28;
-    int unk2C;
-    int unk30;
-    u_char unk34;
-    u_char unk35;
-    u_char unk36;
-    u_char unk37;
-    MATRIX unk38;
-    MATRIX unk58;
-    u_char unk78[0x46];
-    short unkBE;
-    u_char unkC0[0x10];
+    int rotationXY;
+    int rotationZAndFlags;
+    int reserved8;
+    int reservedAndFrame;
+    int reserved10;
+    int reserved14;
+    int reserved18;
+    int positionX;
+    int positionY;
+    int positionZ;
+    int positionPad;
+    int reserved2C;
+    int reserved30;
+    u_char actor;
+    u_char bone;
+    u_char targetActor;
+    u_char targetBone;
+    MATRIX world;
+    MATRIX view;
+    u_char attachmentFacingAndSavedXYZ[0x46];
+    short savedPad;
+    u_char splineControls[0x10];
 } func_800CE714_t2_2;
 
 typedef struct {
-    u_short unk0;
-    u_short unk2;
-    func_8006CE70_t unk4;
+    u_short type;
+    u_short colorPreset;
+    func_8006CE70_t value;
 } D_800F53B8_t3_2;
 
 typedef struct {
@@ -465,15 +465,15 @@ typedef struct {
 } vs_effects_EffectTimeline;
 
 typedef struct {
-    D_800F53B8_t3_2 unk0;
-    D_800F53B8_t3_2 unkC;
-    D_800F53B8_t3_2 unk18;
-    D_800F53B8_t3_2 unk24;
-    vs_effects_EffectTimeline* unk30;
-    func_800D4910_t* unk34;
+    D_800F53B8_t3_2 source;
+    D_800F53B8_t3_2 emitFrom;
+    D_800F53B8_t3_2 target;
+    D_800F53B8_t3_2 emitTo;
+    vs_effects_EffectTimeline* timeline;
+    func_800D4910_t* renderer;
     short effectId;
-    short unk3A;
-    int unk3C;
+    short phase;
+    int parameter;
 } D_800F53B8_t3;
 
 typedef struct vs_effects_EffectInstance {
@@ -494,13 +494,13 @@ typedef struct vs_effects_EffectInstance {
 } vs_effects_EffectInstance;
 
 typedef struct {
-    u_char unk0[0xC];
-    VECTOR unkC;
-    u_char unk1C[0x44];
-    u_int unk60 : 8;
-    u_int unk60_8 : 4;
-    u_int unk60_12 : 20;
-    u_char unk64[20];
+    u_char reserved0[0xC];
+    VECTOR position;
+    u_char reserved1C[0x44];
+    u_int transparency : 8;
+    u_int variant : 4;
+    u_int reserved61Bit4 : 20;
+    u_char reserved64[20];
 } func_800FB4C0_t;
 
 enum vs_battle_limbStatus {
@@ -649,7 +649,7 @@ void vs_effects_clearPrimaryEffects(void);
 int vs_effects_beginSecondaryEffects(func_800CF0E8_t*, int);
 int func_800CF48C(void);
 void vs_effects_makeBoneTrailRequest(int, int, int, int);
-void func_800CF830(int, int);
+void vs_fadeOutTrails(int, int);
 void vs_effects_clearActionEffectMode(void);
 int vs_battle_getTextLineLength(char* str);
 int vs_battle_validateShortcutSelection(int shortcut);
@@ -710,7 +710,7 @@ extern vs_battle_menuItem_t* vs_battle_menuItems;
 extern char vs_battle_rowAnimationSteps[];
 extern int vs_battle_hudGaugeLabelPositions[];
 extern char vs_battle_hudGaugeLabelWidths[];
-extern char D_800EBC00[];
+extern char vs_battle_hudGaugeLabelTextureOffsets[];
 extern u_short vs_battle_statusIconTexOffsets[];
 extern u_int vs_battle_limbStatusColors[];
 extern char vs_battle_animationIndices[];
@@ -722,7 +722,7 @@ extern char vs_battle_cursorBrightnessAnimation[];
 extern char vs_battle_chainAbilityOffsets[16];
 extern char vs_battle_defenseAbilityOffsets[16];
 extern char vs_battle_shortcutInvoked;
-extern char D_800F4E6B;
+extern char vs_menu_saveLocationId;
 extern int* vs_battle_rowTypeBuf;
 extern char vs_battle_unlockedBreakArt;
 extern char* vs_battle_stringBuf;
@@ -732,7 +732,7 @@ extern D_800F18EC_t vs_menu_frameworkActionSelection;
 extern int vs_menu_frameworkActionRestrictions;
 extern D_800F4EE8_t vs_menu_frameworkMenuMemory;
 extern char vs_battle_unlockedBattleAbility;
-extern char D_800F4FDB;
+extern char vs_menu_frameworkStateOpened_without_main_menu;
 extern D_800F569C_t* vs_effects_package;
 extern D_800F569C_t vs_effects_actionPackage;
 extern vs_battle_textBox vs_battle_textBoxes[];

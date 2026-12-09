@@ -11,16 +11,6 @@ D_800EB9B4_t	unk1	feedbackPagesReserved	char	medium	VS-NativePort:T00213.001	pc/
 D_800EB9B4_t	unk2	feedbackLayer	short	medium	VS-NativePort:T00213.002	pc/src/game/GIM/SCREFF2.PRG/0.h declaration; ledger member name and type class agree
 D_800EB9B4_t	unk4	radialWarpScale	short	medium	VS-NativePort:T00213.003	pc/src/game/GIM/SCREFF2.PRG/0.h declaration; ledger member name and type class agree
 D_800EB9B4_t	unk6	radialWarpGrowth	short	medium	VS-NativePort:T00213.004	pc/src/game/GIM/SCREFF2.PRG/0.h declaration; ledger member name and type class agree
-D_800EB9B8_t	unk0	-	func_800C1564_t[2]	unknown	VS-NativePort:T00214.000,T00215.000,T00216.000	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; unresolved ledger candidate primary_volume,volumes
-D_800EB9B8_t	unk20	-	short	unknown	VS-NativePort:T00214.002,T00215.001,T00216.001	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; unresolved ledger candidate depth,depth_and_yaw
-D_800EB9B8_t	unk26	wirePhaseB	short	low	VS-NativePort:T00214.004,T00215.004,T00216.004	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-D_800EB9B8_t	unk30	-	char	unknown	VS-NativePort:T00214.011,T00215.011,T00216.011	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; unresolved ledger candidate highlighted_pulse_slot,pulse_mode_and_vertex_count
-D_800EB9B8_t	unk38	-	func_800C4794_t	unknown	VS-NativePort:T00214.013,T00215.015,T00216.015	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; unresolved ledger candidate cursor_xy
-D_800EB9B8_t	unk40	-	ptr	unknown	VS-NativePort:T00214.015,T00215.018,T00216.018	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; unresolved ledger candidate target_list0,target_lists
-D_800EB9B8_t	unk44	-	ptr	unknown	VS-NativePort:T00214.016	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; unresolved ledger candidate target_list1
-D_800EB9B8_unk990	unk1	depth	char	medium	VS-NativePort:T00218.001	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-D_800EB9B8_unk990	unk7	fade	char	medium	VS-NativePort:T00218.006	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-D_800EB9B8_unk990	unk8	-	func_800C4794_t	unknown	VS-NativePort:T00218.007	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; unresolved ledger candidate world_position
 D_800EB9BC_t	unk0_0	isVisible	int:1	medium	VS-NativePort:T00219.000	pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c declaration; ledger member name and type class agree
 D_800EB9BC_t	unk0_2	usesSharedPalette	int:1	medium	VS-NativePort:T00219.002	pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c declaration; ledger member name and type class agree
 D_800EB9BC_t	unk0_6	loaderAndPageBits	int:18	medium	VS-NativePort:T00219.004	pc/src/game/BATTLE/BATTLE.PRG/4A0A8.c declaration; ledger member name and type class agree
@@ -36,80 +26,24 @@ D_800F19CC_t5	unk14	-	int	unknown	VS-NativePort:T00227.008	pc/src/game/BATTLE/BA
 D_800F19CC_t5	unkB	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration
 D_800F19CC_t5	unkC	-	char	unknown	VS-NativePort:T00227.005	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; unresolved ledger candidate preview_amount
 D_800F19CC_t5	unkD	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration
-D_800F1BAC_t	unk0	-	short	unknown	VS-NativePort:T00230.000	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; unresolved ledger candidate position
-D_800F1BAC_t	unk10	scaleX	short	medium	VS-NativePort:T00230.007	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-D_800F1BAC_t	unk12	scaleY	short	medium	VS-NativePort:T00230.008	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-D_800F1BAC_t	unk2	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration
-D_800F1BAC_t	unk4	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration
-D_800F1BAC_t	unk6	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration
-D_800F1BAC_t	unk8	key	nested	medium	VS-NativePort:T00230.001	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-D_800F1BAC_t	unkA	limb	char	medium	VS-NativePort:T00230.002	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-D_800F1BAC_t	unkB	frame	char	medium	VS-NativePort:T00230.003	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-D_800F1BAC_t	unkC	value	short	medium	VS-NativePort:T00230.004	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-D_800F1BAC_t	unkE	colorFlags	char	medium	VS-NativePort:T00230.005	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-D_800F1DD4_t	unk0	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration
-D_800F1DD4_t	unk2	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration
-D_800F1DD4_t	unk4	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration
 D_800F1DD4_t	unk6	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration
-D_800F1DD4_t	unkD	swayPhase	char	medium	VS-NativePort:T00234.004	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
-D_800F1DD4_t	unkF	speed	char	medium	VS-NativePort:T00234.006	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 D_800F2458_t	unk0	-	char[8160]	unknown	VS-NativePort:T00237.000	pc/src/game/BATTLE/BATTLE.PRG/30DB0.c declaration; unresolved ledger candidate projected_vertices
-D_800F4538_t	unk0	-	vs_actors_ModelInstance	unknown	VS-NativePort:T00239.000	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate instance
-D_800F4538_t	unk11A4	-	char[640]	unknown	VS-NativePort:T00239.112	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate palettes
-D_800F4538_t	unk1424	-	char[960]	unknown	VS-NativePort:T00239.113	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; game/battle/vs_actors_updatePalettePulse.zig:57 const dst: [*]align(1) u16 = if (actor_in) |a| @ptrCast(@as([*]u8, @ptrCast(&a.unk1424)) + 0x280) else @ptrCast(@as([*]u8, @ptrCast(base)) + 0x14C);; unresolved ledger candidate base_palette
-D_800F4538_t	unk17EC	-	char[8]	unknown	VS-NativePort:T00239.117	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; game/battle/vs_actors_placeActorInRoom.zig:59 const memory: *PlatformMemory = @ptrCast(@alignCast(&actor.unk17EC));; unresolved ledger candidate platform_anchor
-D_800F4538_t	unk1802	-	char[10]	unknown	VS-NativePort:T00239.124	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; game/battle/vs_actors_textureFrameMove.zig:26 const animation: *TextureAnimationFrames = @ptrCast(&a.unk1802);; unresolved ledger candidate sway_angles
-D_800F4538_t	unk180C	-	vs_actors_TextureAnimationSlot[2]	unknown	VS-NativePort:T00239.126	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; game/battle/vs_actors_resetActorMotionState.zig:32 psx.setBits(&slot.unk180C[0], "unk0_0", 0);; unresolved ledger candidate texture_animation_slots
-D_800F4538_t	unk181C	-	char[32]	unknown	VS-NativePort:T00239.131	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; game/battle/vs_actors_stepTextureScrolling.zig:31 const state_base: [*]u8 = @ptrCast(&a.unk181C);; unresolved ledger candidate texture_scroll
 D_800F4538_t	unk1844	reserved1844	short	medium	VS-NativePort:T00239.136	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t	unk1860	opaque1860	char	medium	VS-NativePort:T00239.140	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; game/battle/vs_actors_resetActorMotionState.zig:47 slot.unk1860 = 0;; ledger member name and type class agree
 D_800F4538_t	unk1861	reserved1861	char	medium	VS-NativePort:T00239.141	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t	unk1862	reserved1862	char	medium	VS-NativePort:T00239.142	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t	unk1863	reserved1863	char	medium	VS-NativePort:T00239.143	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk1864	shadowBlend	D_800F4538_unk1864	medium	VS-NativePort:T00239.144	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk187C	-	int	unknown	VS-NativePort:T00239.146	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate animation_header
-D_800F4538_t	unk1880	-	char[16]	unknown	VS-NativePort:T00239.147	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; game/battle/parse_shp.zig:294 const joint = psx.fieldAt([2]u16, &actor.unk1880, (@as(isize, armature.unk8) - 3) * 4);; unresolved ledger candidate joint_slots
-D_800F4538_t	unk1890	-	char[2][32]	unknown	VS-NativePort:T00239.148	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; game/battle/vs_actors_setActorBonePoseLock.zig:25 c.func_800A1720(@as(c_int, self.unk0.slot), arg1, &self.unk1890[idx], &sp10);; unresolved ledger candidate locked_bone_matrices
-D_800F4538_t	unk5AC_10	-	int:1	unknown	VS-NativePort:T00239.010	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate bypass_terrain_collision
-D_800F4538_t	unk5AC_11	-	int:1	unknown	VS-NativePort:T00239.011	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate ignored_by_collision
-D_800F4538_t	unk5AC_12	-	int:1	unknown	VS-NativePort:T00239.012	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate wall_contact
-D_800F4538_t	unk5AC_13	-	int:1	unknown	VS-NativePort:T00239.013	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate on_ledge
-D_800F4538_t	unk5AC_14	-	int:1	unknown	VS-NativePort:T00239.014	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate was_on_ledge
-D_800F4538_t	unk5AC_15	-	int:1	unknown	VS-NativePort:T00239.015	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate is_running
 D_800F4538_t	unk5AC_16	-	int:1	unknown	VS-NativePort:T00239.016	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate animation_event_flag
 D_800F4538_t	unk5AC_17	-	int:1	unknown	VS-NativePort:T00239.017	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate reserved5ac_bit17
-D_800F4538_t	unk5AC_18	-	int:1	unknown	VS-NativePort:T00239.018	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate advance_requested
 D_800F4538_t	unk5AC_19	-	int:1	unknown	VS-NativePort:T00239.019	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate reserved5ac_bit19
-D_800F4538_t	unk5AC_20	-	int:1	unknown	VS-NativePort:T00239.020	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate action_locked
-D_800F4538_t	unk5AC_21	-	int:1	unknown	VS-NativePort:T00239.021	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate is_swaying
-D_800F4538_t	unk5AC_22	-	int:1	unknown	VS-NativePort:T00239.022	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate sway_returning
-D_800F4538_t	unk5AC_23	-	int:1	unknown	VS-NativePort:T00239.023	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate vertices_displaced
-D_800F4538_t	unk5AC_24	-	int:1	unknown	VS-NativePort:T00239.024	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate animation_locked
 D_800F4538_t	unk5AC_25	-	int:2	unknown	VS-NativePort:T00239.025	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate stride_parity
-D_800F4538_t	unk5AC_27	-	int:1	unknown	VS-NativePort:T00239.027	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate is_8bit_texture
-D_800F4538_t	unk5AC_28	-	int:4	unknown	VS-NativePort:T00239.028	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate support_gimmick
 D_800F4538_t	unk5AC_6	reserved5acBit6	char:1	medium	VS-NativePort:T00239.006	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk5AC_8	-	int:1	unknown	VS-NativePort:T00239.008	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate custom_tint
-D_800F4538_t	unk5AC_9	-	int:1	unknown	VS-NativePort:T00239.009	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate bypass_actor_collision
 D_800F4538_t	unk5B0_0	-	char:3	unknown	VS-NativePort:T00239.029	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate jump_profile
 D_800F4538_t	unk5B0_4	rootKeyPinned	char:1	medium	VS-NativePort:T00239.032	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk5B0_5	holdsTextureSlots	char:1	medium	VS-NativePort:T00239.033	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t	unk5B0_6	reserved5b0Bits6	char:2	medium	VS-NativePort:T00239.034	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk5B1	sequenceModelId	char	medium	VS-NativePort:T00239.035	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk5B4	commonEntryCount	char	medium	VS-NativePort:T00239.038	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk5B5	commonAnimationCount	char	medium	VS-NativePort:T00239.039	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk5B6	battleAnimationCount	char	medium	VS-NativePort:T00239.040	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk5BB	textureSlot	char	medium	VS-NativePort:T00239.045	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t	unk5CE	reserved5ce	short	medium	VS-NativePort:T00239.056	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk5D0	ownedSequence	ptr	medium	VS-NativePort:T00239.057	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk5D4	commonSequence	ptr	medium	VS-NativePort:T00239.058	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk5D8	battleSequence	ptr	medium	VS-NativePort:T00239.059	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk5DC	sharedSequences	ptr[4]	medium	VS-NativePort:T00239.060	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk614	-	char[36]	unknown	VS-NativePort:T00239.063	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; game/battle/vs_actors_stepTextureScrolling.zig:30 const bounds_base: [*]u8 = @as([*]u8, @ptrCast(&a.unk614)) + 8;; unresolved ledger candidate texture_cell_origins
 D_800F4538_t	unk638	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration
-D_800F4538_t	unk640	-	char[6]	unknown	VS-NativePort:T00239.067	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate occupancy_radius
 D_800F4538_t	unk648_0	reserved648	int:16	medium	VS-NativePort:T00239.071	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk648_16	floorLit	int:1	medium	VS-NativePort:T00239.072	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t	unk648_17	reserved648Bits17	int:15	medium	VS-NativePort:T00239.073	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t	unk652	reserved652	short	medium	VS-NativePort:T00239.077	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t	unk654	reserved654	short	medium	VS-NativePort:T00239.078	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
@@ -118,15 +52,7 @@ D_800F4538_t	unk65C	reserved65c	int	medium	VS-NativePort:T00239.082	pc/src/game/
 D_800F4538_t	unk660	reserved660	int	medium	VS-NativePort:T00239.083	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t	unk6BC	-	int[8]	unknown	VS-NativePort:T00239.087	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; game/battle/vs_content_updateActorSequenceLoad.zig:130 const seq: usize = @intFromPtr(&actor.?.unk6BC) +% 0x10;; unresolved ledger candidate reserved6bc
 D_800F4538_t	unk6DC	opaque6dc	int	medium	VS-NativePort:T00239.090	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; game/battle/parse_shp.zig:270 actor.unk6DC = 0;; ledger member name and type class agree
-D_800F4538_t	unk6E4	contactKind	char	medium	VS-NativePort:T00239.095	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk6E6	modelId	short	medium	VS-NativePort:T00239.097	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk6F0	fadeBlue	char	medium	VS-NativePort:T00239.103	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk6F1	fadeGreen	char	medium	VS-NativePort:T00239.104	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk6F2	fadeRed	char	medium	VS-NativePort:T00239.105	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t	unk6F3	reserved6f3	char	medium	VS-NativePort:T00239.106	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk6F4	companionState	D_800F4538_unk58	medium	VS-NativePort:T00239.107	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk6F8	companionColor	D_800F4538_unk58_2	medium	VS-NativePort:T00239.108	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_t	unk6FC	soundPosition	SVECTOR	medium	VS-NativePort:T00239.109	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t2	unk0_3	isRemoved	char:1	medium	VS-NativePort:T00240.001	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t2	unk0_7	reservedBits7	char:2	medium	VS-NativePort:T00240.003	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t2	unk10	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration
@@ -139,26 +65,11 @@ D_800F4538_t2	unk6	reserved6	char	medium	VS-NativePort:T00240.009	pc/src/game/BA
 D_800F4538_t2	unk7	reserved7	char	medium	VS-NativePort:T00240.010	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t2	unk8	reserved8	int	medium	VS-NativePort:T00240.011	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_t2	unkC	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration
-D_800F4538_unk1864	unk0	color	int	medium	VS-NativePort:T00245.000	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_unk1864	unk4	levelFrames	char	medium	VS-NativePort:T00245.001	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_unk1864	unk5	radiusFrames	char	medium	VS-NativePort:T00245.002	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_unk1864	unk6	reserved6	char	medium	VS-NativePort:T00245.003	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_unk1864	unk7	reserved7	char	medium	VS-NativePort:T00245.004	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_unk1864	unk8	level	short	medium	VS-NativePort:T00245.005	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_unk1864	unkA	levelDelta	short	medium	VS-NativePort:T00245.006	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_unk58	unk0	offsetX	char	medium	VS-NativePort:T00246.000	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_unk58	unk1	offsetY	char	medium	VS-NativePort:T00246.001	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_unk58	unk2	offsetZ	char	medium	VS-NativePort:T00246.002	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_unk58	unk3	depthBias	char	medium	VS-NativePort:T00246.003	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_unk58_2	unk3	code	char	medium	VS-NativePort:T00247.003	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_unk58_3	unk0_0	opaque0Bit0	int:8	medium	VS-NativePort:T00248.000	pc/src/game/MENU/MAINMENU.PRG/224.c declaration; ledger member name and type class agree
 D_800F4538_unk58_3	unk0_16	opaque2Bit0	int:8	medium	VS-NativePort:T00248.002	pc/src/game/MENU/MAINMENU.PRG/224.c declaration; ledger member name and type class agree
 D_800F4538_unk58_3	unk0_24	opaque3Bit0	int:8	medium	VS-NativePort:T00248.003	pc/src/game/MENU/MAINMENU.PRG/224.c declaration; ledger member name and type class agree
 D_800F4538_unk58_3	unk0_8	opaque1Bit0	int:8	medium	VS-NativePort:T00248.001	pc/src/game/MENU/MAINMENU.PRG/224.c declaration; ledger member name and type class agree
-D_800F4538_unk64	unk0	kind	char	medium	VS-NativePort:T00251.000	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_unk64	unk1	level	char	medium	VS-NativePort:T00251.001	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_unk64	unk2	flags	char	medium	VS-NativePort:T00251.002	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-D_800F4538_unk64	unk3	parameter	char	medium	VS-NativePort:T00251.003	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_unkC54	unk548_0	-	int:16	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration
 D_800F4538_unkC54	unk548_18	reservedBits	int:14	medium	VS-NativePort:T00253.011	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F4538_unkC54	unk54C	reserved54c	int	medium	VS-NativePort:T00253.012	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
@@ -296,27 +207,10 @@ D_800F45E0_t	unkD	reservedD	char	medium	VS-NativePort:T00255.024	pc/src/game/BAT
 D_800F45E0_t	unkE	reservedE	char	medium	VS-NativePort:T00255.025	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 D_800F45E0_unk68	unk0	-	char[60]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration
 D_800F45E0_unk68	unk3C	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration
-D_800F4EE8_t	unk3A	inventoryCursors	nested	medium	VS-NativePort:T00261.002	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
 D_800F4EE8_t	unk4C	-	char[4]	unknown	VS-NativePort:T00261.003	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree; duplicate candidate reserved_4c
 D_800F4EE8_t	unk50	-	char	unknown	VS-NativePort:T00261.004	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree; duplicate candidate reserved_4c
-D_800F4EE8_t	unk51	limbSelectionAndDimming	char[51]	medium	VS-NativePort:T00261.005	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-D_800F4EE8_t	unk85	optionsRow	char[25]	medium	VS-NativePort:T00261.007	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; pc/src/ui/data_bridge.c:549 g.card_memory = vs_main_settings.cursorMemory != 0 ? vs_menu_frameworkMenuMemory.unk85[3] + 1 : 1;; ledger member name and type class agree
-D_800F4EE8_t	unk9E	directionSelection	short	medium	VS-NativePort:T00261.008	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; pc/src/ui/container_bridge.c:1130 if (var_s1 != vs_menu_frameworkMenuMemory.unk9E) {; ledger member name and type class agree
-D_800F4EE8_t	unkA0	containerCursors	char[18]	medium	VS-NativePort:T00261.009	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-D_800F4EE8_t	unkB2	reservedB2	char[64]	medium	VS-NativePort:T00261.010	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-D_800F4EE8_t.unk3A	unk1	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
-D_800F4EE8_t.unk3A	unk2	-	nested[8]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
-D_800F53B8_t3	unk0	-	D_800F53B8_t3_2	unknown	VS-NativePort:T00264.000	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate source
-D_800F53B8_t3	unk18	-	D_800F53B8_t3_2	unknown	VS-NativePort:T00264.002	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate target
-D_800F53B8_t3	unk24	-	D_800F53B8_t3_2	unknown	VS-NativePort:T00264.003	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate emit_to
-D_800F53B8_t3	unk30	timeline	ptr	medium	VS-NativePort:T00264.004	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-D_800F53B8_t3	unk34	renderer	ptr	medium	VS-NativePort:T00264.005	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-D_800F53B8_t3	unk3A	phase	short	medium	VS-NativePort:T00264.007	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-D_800F53B8_t3	unk3C	parameter	int	medium	VS-NativePort:T00264.008	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-D_800F53B8_t3	unkC	-	D_800F53B8_t3_2	unknown	VS-NativePort:T00264.001	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate emit_from
-D_800F53B8_t3_2	unk0	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
-D_800F53B8_t3_2	unk2	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
-D_800F53B8_t3_2	unk4	-	func_8006CE70_t	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
+D_800F4EE8_t.inventoryCursors	unk1	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
+D_800F4EE8_t.inventoryCursors	unk2	-	nested[8]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
 D_800F54B8_t	unk1_7	reservedBit7	char:1	medium	VS-NativePort:T00266.004	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
 D_800F54D8_t	unk20	shakeLateral	int	medium	VS-NativePort:T00267.002	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
 D_800F54D8_t	unk24	shakeVertical	int	medium	VS-NativePort:T00267.003	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
@@ -356,24 +250,6 @@ FAkaoSequence	unk1C	instrumentDataOffset	int	medium	VS-NativePort:T00276.007	pc/
 FAkaoSequence	unk2C	reserved2c	int	medium	VS-NativePort:T00276.011	pc/src/game/include/sound.h declaration; ledger member name and type class agree
 FAkaoSequence	unk38	resumeKeyOnMask	int	medium	VS-NativePort:T00276.014	pc/src/game/include/sound.h declaration; ledger member name and type class agree
 FAkaoSequence	unk3C	pushReleaseMask	int	medium	VS-NativePort:T00276.015	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannel	unk28	effectTags	int	medium	VS-NativePort:T00278.007	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannel	unk38	effectVoiceMask	int	medium	VS-NativePort:T00278.011	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannel	unk3C	-	__UINTPTR_TYPE__	unknown	VS-NativePort:T00278.012	pc/src/game/include/sound.h declaration; unresolved ledger candidate effect_id
-FSoundChannel	unk40	effectPitchScale	int	medium	VS-NativePort:T00278.013	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannel	unk44	effectPitchScaleSlideStep	int	medium	VS-NativePort:T00278.014	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannel	unk58	priority	int	medium	VS-NativePort:T00278.019	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannel	unk5C	keyOnVolume	int	medium	VS-NativePort:T00278.020	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannel	unk60	keyOnVolumeSlideStep	int	medium	VS-NativePort:T00278.021	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannel	unk6C	effectPan	short	medium	VS-NativePort:T00278.026	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannel	unk6E	effectPanSlideLength	short	medium	VS-NativePort:T00278.027	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannel	unk86	effectPitchScaleSlideLength	short	medium	VS-NativePort:T00278.033	pc/src/game/include/sound.h declaration; pc/src/game/SLUS_010.40/25AC.c:4079 if (var_a1_2->unk86 != 0) {; ledger member name and type class agree
-FSoundChannel	unkA4	vibratoRateCounter	short	medium	VS-NativePort:T00278.048	Reviewed: Vibrato update checks this counter after the initial delay before stepping the modulation. pc/src/game/SLUS_010.40/25AC.c:1385.
-FSoundChannel	unkB6	tremoloRateCounter	short	medium	VS-NativePort:T00278.057	Reviewed: Tremolo update checks this counter after the initial delay before stepping the modulation. pc/src/game/SLUS_010.40/25AC.c:1407.
-FSoundChannel	unkDC	effectVolume	short	medium	VS-NativePort:T00278.076	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannelConfig	unk2C	resumeKeyOnMask	int	medium	VS-NativePort:T00279.011	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannelConfig	unk30	pushReleaseMask	int	medium	VS-NativePort:T00279.012	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannelConfig	unk34	sequenceControlValue	int	medium	VS-NativePort:T00279.013	pc/src/game/include/sound.h declaration; ledger member name and type class agree
-FSoundChannelConfig	unk44	noteRemapTable	ptr	medium	VS-NativePort:T00279.017	pc/src/game/include/sound.h declaration; ledger member name and type class agree
 FSpuVoiceInfo	unk0	reserved0	int	medium	VS-NativePort:T00290.000	pc/src/game/include/sound.h declaration; ledger member name and type class agree
 FSpuVoiceInfo	unk6	reserved6	short	medium	VS-NativePort:T00290.002	pc/src/game/include/sound.h declaration; ledger member name and type class agree
 _accessoryIntermediate	unk32	reserved32	char	medium	VS-NativePort:T00301.003	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
@@ -381,8 +257,6 @@ _accessoryIntermediate	unk33	reserved33	char	medium	VS-NativePort:T00301.004	pc/
 _actions	unk2	effectModel	char	medium	VS-NativePort:T00302.001	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 _armature_t	unk5	reserved5	char	medium	VS-NativePort:T00303.002	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 _armature_t	unk9	reserved9	char	medium	VS-NativePort:T00303.006	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-_armature_t	unkA	-	char	unknown	VS-NativePort:T00303.007	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate joint_init_value
-_armature_t	unkB	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration
 _armature_t	unkD	reserved0d	char	medium	VS-NativePort:T00303.009	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 _armature_t	unkE	reserved0e	char	medium	VS-NativePort:T00303.010	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 _armature_t	unkF	reserved0f	char	medium	VS-NativePort:T00303.011	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
@@ -442,9 +316,6 @@ _mpdRoomDoorSection_t	unk6_10	entryTileZ	short:5	medium	VS-NativePort:T00328.008
 _mpdRoomDoorSection_t	unk9	reserved09	char	medium	VS-NativePort:T00328.011	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 _mpdRoomDoorSection_t	unkA	reserved0a	char	medium	VS-NativePort:T00328.012	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 _mpdRoomDoorSection_t	unkB	reserved0b	char	medium	VS-NativePort:T00328.013	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
-_mpdRoomSection	unk0	isLoaded	char	medium	VS-NativePort:T00329.000	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-_mpdRoomSection	unk1	isDisplayed	char	medium	VS-NativePort:T00329.001	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-_mpdRoomSection	unk2	roomIndex	short	medium	VS-NativePort:T00329.002	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 _mpdRoomSection11	unk0_0	tileX	short:5	medium	VS-NativePort:T00330.000	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 _mpdRoomSection11	unk0_10	floorLayer	short:1	medium	VS-NativePort:T00330.002	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 _mpdRoomSection11	unk0_11	viewDirection	short:3	medium	VS-NativePort:T00330.003	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
@@ -491,7 +362,6 @@ _mpdRoomSectionE	unk14	payload	int[0]	medium	VS-NativePort:T00337.005	pc/src/gam
 _mpdRoomSectionE	unk4	secondArrayOffset	int	medium	VS-NativePort:T00337.001	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 _mpdRoomSectionE	unk8	hasSecondArray	int	medium	VS-NativePort:T00337.002	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 _mpdRoomSectionE	unkC	-	int	unknown	VS-NativePort:T00337.003	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; unresolved ledger candidate first_array
-_sphericalCamera	unk24	zoomVelocity	int	medium	VS-NativePort:T00338.003	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 _textBoxSelector_t	unk8	reserved8	char	medium	VS-NativePort:T00341.001	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
 _textBoxSelector_t	unk9	reserved9	char	medium	VS-NativePort:T00341.002	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
 _textBoxSelector_t	unkC	reservedC	char	medium	VS-NativePort:T00341.005	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
@@ -622,19 +492,7 @@ func_8008D2C0_t	unk6	-	short	unknown	VS-NativePort:T00446.003	pc/src/game/BATTLE
 func_80091FE8_t	unk4	reserved04	char[3]	low	VS-NativePort:T00450.004	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
 func_80092548_t	unk1	reserved01	char	low	VS-NativePort:T00451.001	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
 func_80092548_t	unk3	reserved03	char	low	VS-NativePort:T00451.003	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-func_80092F74_t	unk10	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration
-func_80092F74_t	unk14	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration
-func_80092F74_t	unk18	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration
-func_80092F74_t	unk24	-	short	unknown	VS-NativePort:T00455.006	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; unresolved ledger candidate velocity
-func_80092F74_t	unk26	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration
-func_80092F74_t	unk28	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration
-func_80092F74_t	unk2A	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration
-func_80092F74_t	unk2C	-	short	unknown	VS-NativePort:T00455.007	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; unresolved ledger candidate angularVelocity
-func_80092F74_t	unk2E	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration
-func_80092F74_t	unk30	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration
-func_80092F74_t	unk32	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration
 func_80092F74_t	unkA	reserved0A	short	low	VS-NativePort:T00455.003	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-func_80092F74_t	unkC	-	int	unknown	VS-NativePort:T00455.004	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; unresolved ledger candidate position
 func_800962E4_t	unk0	opaque0	short	medium	VS-NativePort:T00459.000	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
 func_800962E4_t	unk2	opaque2	short	medium	VS-NativePort:T00459.001	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
 func_800962E4_t	unk4	opaque4	short	medium	VS-NativePort:T00459.002	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
@@ -670,15 +528,10 @@ func_800AC690_timer_t	unk0	reserved0	int:24	medium	VS-NativePort:T00472.000	pc/s
 func_800ACF54_t	unk0	low	int	medium	VS-NativePort:T00473.000	pc/src/game/BATTLE/BATTLE.PRG/40564.c declaration; ledger member name and type class agree
 func_800ACF54_t	unk4	high	int	medium	VS-NativePort:T00473.001	pc/src/game/BATTLE/BATTLE.PRG/40564.c declaration; ledger member name and type class agree
 func_800AD494_t	unk8	headers	short[0]	medium	VS-NativePort:T00474.002	pc/src/game/BATTLE/BATTLE.PRG/40564.c declaration; ledger member name and type class agree
-func_800C0FA8_t2	unk0	opaque0	SVECTOR	medium	VS-NativePort:T00481.000	pc/src/game/BATTLE/BATTLE.PRG/58578.c declaration; ledger member name and type class agree
-func_800C0FA8_t2	unk10	opaque10	short[4]	medium	VS-NativePort:T00481.002	pc/src/game/BATTLE/BATTLE.PRG/58578.c declaration; ledger member name and type class agree
-func_800C0FA8_t2	unk18	opaque18	short[4]	medium	VS-NativePort:T00481.003	pc/src/game/BATTLE/BATTLE.PRG/58578.c declaration; ledger member name and type class agree
-func_800C0FA8_t2	unk8	opaque8	SVECTOR	medium	VS-NativePort:T00481.001	pc/src/game/BATTLE/BATTLE.PRG/58578.c declaration; ledger member name and type class agree
 func_800C1564_flags	unk0	reserved0Bit0	int:8	medium	VS-NativePort:T00482.000	pc/src/game/BATTLE/BATTLE.PRG/58578.h declaration; ledger member name and type class agree
 func_800C1564_flags	unk1	opaque1Bit0	int:8	medium	VS-NativePort:T00482.001	pc/src/game/BATTLE/BATTLE.PRG/58578.h declaration; ledger member name and type class agree
 func_800C1564_flags	unk2	reserved2Bit0	int:8	medium	VS-NativePort:T00482.002	pc/src/game/BATTLE/BATTLE.PRG/58578.h declaration; ledger member name and type class agree
 func_800C1564_flags	unk3	opaque3Bit0	int:8	medium	VS-NativePort:T00482.003	pc/src/game/BATTLE/BATTLE.PRG/58578.h declaration; ledger member name and type class agree
-func_800C1564_t	unk8	-	SVECTOR	unknown	VS-NativePort:T00483.004	pc/src/game/BATTLE/BATTLE.PRG/58578.h declaration; unresolved ledger candidate position
 func_800C4650_t	unk0	opaque0	short[3]	medium	VS-NativePort:T00484.000	pc/src/game/BATTLE/BATTLE.PRG/5BE50.c declaration; ledger member name and type class agree
 func_800C4650_t	unk6	reserved6	char	medium	VS-NativePort:T00484.001	pc/src/game/BATTLE/BATTLE.PRG/5BE50.c declaration; ledger member name and type class agree
 func_800C4650_t	unk7	reserved7	char	medium	VS-NativePort:T00484.002	pc/src/game/BATTLE/BATTLE.PRG/5BE50.c declaration; ledger member name and type class agree
@@ -686,62 +539,10 @@ func_800C4650_t	unk8	reserved8	char	medium	VS-NativePort:T00484.003	pc/src/game/
 func_800C4650_t	unk9	opaque9	char	medium	VS-NativePort:T00484.004	pc/src/game/BATTLE/BATTLE.PRG/5BE50.c declaration; ledger member name and type class agree
 func_800C4650_t	unkA	opaqueA	char	medium	VS-NativePort:T00484.005	pc/src/game/BATTLE/BATTLE.PRG/5BE50.c declaration; ledger member name and type class agree
 func_800C4650_t	unkB	reservedB	char[13]	medium	VS-NativePort:T00484.006	pc/src/game/BATTLE/BATTLE.PRG/5BE50.c declaration; ledger member name and type class agree
-func_800C5798_t	unk0	opaque0	int	medium	VS-NativePort:T00487.000	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-func_800C5798_t	unk10	opaque10	int	medium	VS-NativePort:T00487.009	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-func_800C5798_t	unk14	opaque14	char	medium	VS-NativePort:T00487.010	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-func_800C5798_t	unk15	opaque15	char	medium	VS-NativePort:T00487.011	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-func_800C5798_t	unk16	opaque16	char	medium	VS-NativePort:T00487.012	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-func_800C5798_t	unk17	opaque17	char	medium	VS-NativePort:T00487.013	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-func_800C5798_t	unk4	opaque4	int	medium	VS-NativePort:T00487.001	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-func_800C5798_t	unk8	opaque8	char	medium	VS-NativePort:T00487.002	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-func_800C5798_t	unk9	opaque9	char	medium	VS-NativePort:T00487.003	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-func_800C5798_t	unkA	opaqueA	char	medium	VS-NativePort:T00487.004	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-func_800C5798_t	unkB	opaqueB	char	medium	VS-NativePort:T00487.005	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
-func_800C5798_t	unkC	-	short	unknown	VS-NativePort:T00487.006	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; unresolved ledger candidate opaque_c
-func_800C5798_t	unkE	opaqueE	short	medium	VS-NativePort:T00487.008	pc/src/game/BATTLE/BATTLE.PRG/target_block.h declaration; ledger member name and type class agree
 func_800CCE10_t	unk0_0	x	int:12	medium	VS-NativePort:T00488.000	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
 func_800CCE10_t	unk0_12	y	int:12	medium	VS-NativePort:T00488.001	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
 func_800CCE10_t	unk0_24	alignment	int:2	medium	VS-NativePort:T00488.002	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
 func_800CCE10_t	unk0_26	framePart	int:4	low	VS-NativePort:T00488.003	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
-func_800CE714_t2_2	unk0	-	int	unknown	VS-NativePort:T00489.000	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate rotation[0]+rotation[1]
-func_800CE714_t2_2	unk10	-	int	unknown	VS-NativePort:T00489.004	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate reserved_10[0]
-func_800CE714_t2_2	unk14	-	int	unknown	VS-NativePort:T00489.005	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate reserved_10[1]
-func_800CE714_t2_2	unk18	-	int	unknown	VS-NativePort:T00489.006	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate reserved_10[2]
-func_800CE714_t2_2	unk1C	-	int	unknown	VS-NativePort:T00489.007	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate position.vx
-func_800CE714_t2_2	unk20	-	int	unknown	VS-NativePort:T00489.008	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate position.vy
-func_800CE714_t2_2	unk24	-	int	unknown	VS-NativePort:T00489.009	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate position.vz
-func_800CE714_t2_2	unk28	-	int	unknown	VS-NativePort:T00489.010	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate position.pad
-func_800CE714_t2_2	unk2C	-	int	unknown	VS-NativePort:T00489.011	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate reserved_2c[0]
-func_800CE714_t2_2	unk30	-	int	unknown	VS-NativePort:T00489.012	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate reserved_2c[1]
-func_800CE714_t2_2	unk34	actor	char	medium	VS-NativePort:T00489.013	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800CE714_t2_2	unk35	bone	char	medium	VS-NativePort:T00489.014	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800CE714_t2_2	unk36	targetActor	char	medium	VS-NativePort:T00489.015	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800CE714_t2_2	unk37	targetBone	char	medium	VS-NativePort:T00489.016	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800CE714_t2_2	unk38	world	MATRIX	medium	VS-NativePort:T00489.017	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800CE714_t2_2	unk4	-	int	unknown	VS-NativePort:T00489.001	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate rotation[2]+flags
-func_800CE714_t2_2	unk58	view	MATRIX	medium	VS-NativePort:T00489.018	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800CE714_t2_2	unk78	-	char[70]	unknown	VS-NativePort:T00489.019	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate attachment+facing+saved.vx+saved.vy+saved.vz
-func_800CE714_t2_2	unk8	reserved8	int	medium	VS-NativePort:T00489.002	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800CE714_t2_2	unkBE	-	short	unknown	VS-NativePort:T00489.020	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate saved.pad
-func_800CE714_t2_2	unkC	-	int	unknown	VS-NativePort:T00489.003	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate reserved_c+frame
-func_800CE714_t2_2	unkC0	-	char[16]	unknown	VS-NativePort:T00489.021	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate control0+control1
-func_800CF0E8_t	unk10	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unk12	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unk14	-	nested	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unk16	-	nested	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unk18	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unk1A	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unk1C	-	int[45]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unk2	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unk3	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unk4	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unk6	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unk8	-	nested	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unkA	-	nested	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unkC	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unkD0	-	char[16]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unkE	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration
-func_800CF0E8_t	unkE0	-	SVECTOR	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration; pc/src/game/EFFECT/PLG128.BIN/F8.c:366 arg1->attractionOffset.vx += vs_effects_actionRequest.unkE0.vx;
 func_800CF988_t	unk0	-	char[8]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration
 func_800CF988_t	unk8	-	func_800CF988_t2[4]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration
 func_800CF988_t2	unk0	-	char[4]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration
@@ -787,24 +588,6 @@ func_800D0C60_t	unk36	reserved36	char[66]	medium	VS-NativePort:T00496.003	pc/src
 func_800D0C60_t	unk78	-	func_800CFE98_t	unknown	VS-NativePort:T00496.004	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; unresolved ledger candidate reserved78
 func_800D0C60_t	unk9C	-	char[34]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration
 func_800D0C60_t	unkBE	reservedBE	short	medium	VS-NativePort:T00496.006	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
-func_800D2904_t	unk10	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
-func_800D2904_t	unk14	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
-func_800D2904_t	unk18	-	int[3]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
-func_800D2904_t	unk24	-	int[3]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
-func_800D2904_t	unk30	-	int[3]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
-func_800D2904_t	unk5C	-	int	unknown	VS-NativePort:T00497.004	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; unresolved ledger candidate emit_flags
-func_800D2904_t	unk60_0	-	int:8	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
-func_800D2904_t	unk60_12	reserved61High	int:4	medium	VS-NativePort:T00497.007	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800D2904_t	unk60_8	variant	int:4	medium	VS-NativePort:T00497.006	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800D2904_t	unk62	attractionTarget	short[3]	medium	VS-NativePort:T00497.008	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800D2904_t	unk6A	transformIndex	char	medium	VS-NativePort:T00497.010	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; game/battle/func_800D2ADC.zig:120 n.unk6A = psx.conv(u8, scratch.unk168);; ledger member name and type class agree
-func_800D2904_t	unk6B	attractionTransform	char	medium	VS-NativePort:T00497.011	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800D2904_t	unk6E	reserved6e	char[2]	medium	VS-NativePort:T00497.014	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800D2904_t	unk70	attraction	int	medium	VS-NativePort:T00497.015	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800D2904_t	unk74	-	func_800D2904_curves	unknown	VS-NativePort:T00497.016	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; game/battle/func_800D2ADC.zig:491 if (count > 0) scratch.colorCurves.fields.age = node.?.unk74.fields.age;; unresolved ledger candidate color_curves
-func_800D2904_t	unk8	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
-func_800D2904_t	unkA	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
-func_800D2904_t	unkC	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration
 func_800D4910_t	unk8	state	ptr	medium	VS-NativePort:T00498.002	pc/src/game/BATTLE/BATTLE.PRG/6E644.h declaration; ledger member name and type class agree
 func_800D5780_t	unk8	curveFrame	short	medium	VS-NativePort:T00501.003	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
 func_800D5780_t	unkA	keyTimer	short	medium	VS-NativePort:T00501.004	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
@@ -874,13 +657,6 @@ func_800E5A74_t	unk0	reserved0	int	medium	VS-NativePort:T00531.000	pc/src/game/B
 func_800E5A74_t	unk4	savedFlags	short	medium	VS-NativePort:T00531.001	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; ledger member name and type class agree
 func_800E78F4_t2	unk0	reserved0	int	medium	VS-NativePort:T00533.000	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; ledger member name and type class agree
 func_800E78F4_t2	unk4	reserved4	int	medium	VS-NativePort:T00533.001	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; ledger member name and type class agree
-func_800FB4C0_t	unk0	reserved0	char[12]	medium	VS-NativePort:T00539.000	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800FB4C0_t	unk1C	reserved1C	char[68]	medium	VS-NativePort:T00539.002	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800FB4C0_t	unk60	transparency	int:8	medium	VS-NativePort:T00539.003	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800FB4C0_t	unk60_12	reserved61Bit4	int:20	medium	VS-NativePort:T00539.005	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800FB4C0_t	unk60_8	variant	int:4	low	VS-NativePort:T00539.004	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800FB4C0_t	unk64	reserved64	char[20]	medium	VS-NativePort:T00539.006	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-func_800FB4C0_t	unkC	position	VECTOR	medium	VS-NativePort:T00539.001	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
 func_80103080_t	unk0	reserved0	short	medium	VS-NativePort:T00541.000	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 func_80103080_t	unk2	reserved2	short	medium	VS-NativePort:T00541.001	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 func_80103080_t	unk4	reserved4	char	medium	VS-NativePort:T00541.002	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
@@ -905,7 +681,7 @@ gim_t	unkC	scaleAndOrder	short	medium	VS-NativePort:T00542.015	pc/src/game/BATTL
 intPair	unk0	reserved0	int	medium	VS-NativePort:T00544.000	pc/src/game/BATTLE/BATTLE.PRG/44F14.c declaration; ledger member name and type class agree
 intPair	unk4	reserved4	int	medium	VS-NativePort:T00544.001	pc/src/game/BATTLE/BATTLE.PRG/44F14.c declaration; ledger member name and type class agree
 loot_item	unk2	-	char	unknown	rood-boi	pc/src/ui/loot_bridge.c declaration
-mcdata_t	unk400	fileIconPalettes	char[7][32]	medium	VS-NativePort:T00547.001	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; ledger member name and type class agree
+mcdata_t	unk400	fileIconPalettes	char[7][32]	medium	VS-NativePort:T00547.001	Reviewed: MENU7 packages each slot palette from this table. TITLE uses fileIconPalettes for the same table.
 mcdata_t	unk860	reserved860	char[7][128]	medium	VS-NativePort:T00547.003	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; ledger member name and type class agree
 mcdata_t	unkBE0	reservedBe0	char[8][128]	medium	VS-NativePort:T00547.004	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; ledger member name and type class agree
 mcdata_t	unkFE0	reservedFe0	char[32]	medium	VS-NativePort:T00547.005	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; ledger member name and type class agree
@@ -977,23 +753,15 @@ padPort_act	unk3	-	char	unknown	rood-boi	pc/src/game/SLUS_010.40/libpad/pad.h de
 padPort_act	unk4	-	char	unknown	rood-boi	pc/src/game/SLUS_010.40/libpad/pad.h declaration
 padSio	unk6	-	short	unknown	rood-boi	pc/src/game/SLUS_010.40/libpad/pad.h declaration
 padSio	unkC	-	short	unknown	rood-boi	pc/src/game/SLUS_010.40/libpad/pad.h declaration
-pc/src/game/MENU/MENUC.PRG/168.c#1	unk6	-	char	unknown	rood-boi	pc/src/game/MENU/MENUC.PRG/168.c declaration
-pc/src/game/MENU/MENUC.PRG/168.c#1	unk7	-	char	unknown	rood-boi	pc/src/game/MENU/MENUC.PRG/168.c declaration
-pc/src/ui/workshop_bridge.c#1	unk6	-	char	unknown	rood-boi	pc/src/ui/workshop_bridge.c declaration
-pc/src/ui/workshop_bridge.c#1	unk7	-	char	unknown	rood-boi	pc/src/ui/workshop_bridge.c declaration
 pc_spherical_camera	unk24	-	int	unknown	rood-boi	pc/src/camera_stick.h declaration
 pc_ui_data_menu7_element	unk7	-	char	unknown	rood-boi	pc/src/ui/data_menu7.h declaration
 pc_ui_data_menu7_file	unk20	-	short[16]	unknown	rood-boi	pc/src/ui/data_menu7.h declaration
 pc_ui_data_menu7_file	unk44	-	char[28]	unknown	rood-boi	pc/src/ui/data_menu7.h declaration
 pc_ui_data_menu7_file	unk60	-	char[32]	unknown	rood-boi	pc/src/ui/data_menu7.h declaration
 saveFileInfo_t	unk44	reserved44	char[28]	medium	VS-NativePort:T00595.002	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; ledger member name and type class agree
-saveFileInfo_t	unk60	iconHeaderBytes	char[32]	medium	VS-NativePort:T00595.003	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; ledger member name and type class agree
+saveFileInfo_t	unk60	iconHeaderBytes	char[32]	medium	VS-NativePort:T00595.003	Reviewed: MENU7 packages the 32-byte palette read from the card menu asset. TITLE uses iconHeaderBytes for that member.
 savedEnemyState	unk0	spawnSlot	char	medium	VS-NativePort:T00597.000	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 savedEnemyState	unk1E	reserved1e	short	medium	VS-NativePort:T00597.011	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
-savedata_t	unk100	reserved100	char[128]	low	VS-NativePort:T00598.002,T00599.002	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; ledger member name and type class agree
-savedata_t	unk59E0	reserved59e0	char[544]	low	VS-NativePort:T00598.017,T00599.017	pc/src/game/TITLE/TITLE.PRG/22C.c declaration; ledger member name and type class agree
-soundData_t	unk64	sfxStreamData	ptr[3]	medium	VS-NativePort:T00603.012	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
-soundData_t	unk8	currentMusicId	int	medium	VS-NativePort:T00603.002	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 soundEventTargets	unk0	reserved0	short	medium	VS-NativePort:T00604.000	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
 soundEventTargets	unk3	reserved3	char	medium	VS-NativePort:T00604.002	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
 stats_t	unk1B	reservedF	char	medium	VS-NativePort:T00605.008	pc/src/game/MENU/MENU7.PRG/260.c declaration; ledger member name and type class agree
@@ -1003,36 +771,13 @@ statusEffectTick	unkC	reservedC	int	medium	VS-NativePort:T00607.004	pc/src/game/
 vs_action_t	unk10	reserved10	int	medium	VS-NativePort:T00629.021	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_action_t	unk2_0	returnsToMenuOnCancel	char:1	medium	VS-NativePort:T00629.002	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_actors_FallDirection	unk2	reserved2	short	medium	VS-NativePort:T00464.001	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.c declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unk13	attachBone	char	medium	VS-NativePort:T00241.032	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 vs_actors_ModelInstance	unk2A	reserved2a	short	medium	VS-NativePort:T00241.041	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 vs_actors_ModelInstance	unk32	reserved32	short	medium	VS-NativePort:T00241.045	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 vs_actors_ModelInstance	unk42	reserved42	short	medium	VS-NativePort:T00241.050	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unk54	-	int	unknown	VS-NativePort:T00241.055	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; unresolved ledger candidate base_color
-vs_actors_ModelInstance	unk5D	currentTileLayer	char	medium	VS-NativePort:T00241.058	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unk8_3	uvLayout	char:1	medium	VS-NativePort:T00241.008	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unk8_4	textureSlotCountMinusOne	char:3	medium	VS-NativePort:T00241.009	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unk8_7	isParsed	char:1	medium	VS-NativePort:T00241.010	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unk9_0	actionAnimationState	char:4	medium	VS-NativePort:T00241.011	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unk9_4	isCulled	char:1	medium	VS-NativePort:T00241.012	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unk9_5	isAttached	char:1	medium	VS-NativePort:T00241.013	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unk9_7	soundEnabled	char:1	medium	VS-NativePort:T00241.015	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unkA_0	movementMode	char:3	medium	VS-NativePort:T00241.016	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unkA_3	locomotionState	char:2	medium	VS-NativePort:T00241.017	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unkA_5	motionLocked	char:1	medium	VS-NativePort:T00241.018	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unkA_6	isJumping	char:1	medium	VS-NativePort:T00241.019	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 vs_actors_ModelInstance	unkB_7	wasDrawn	char:1	medium	VS-NativePort:T00241.023	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unkC_0	supportLayer	char:4	medium	VS-NativePort:T00241.024	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unkC_4	placementLayer	char:4	medium	VS-NativePort:T00241.025	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 vs_actors_ModelInstance	unkD	reserved0d	char	medium	VS-NativePort:T00241.026	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_ModelInstance	unkE	copiedWordCount	char	medium	VS-NativePort:T00241.027	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 vs_actors_RoomActorRecordWrite	unk1	isHidden	char	medium	VS-NativePort:T00431.001	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 vs_actors_ShpModel	unk0	header	char[48]	medium	VS-NativePort:T00252.000	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_TextureAnimationSlot	unk0_0	timeline	char:4	medium	VS-NativePort:T00242.000	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_actors_TextureAnimationSlot	unk0_4	mode	char:4	medium	VS-NativePort:T00242.001	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_audio_CommandArguments	unk0	-	__UINTPTR_TYPE__	unknown	VS-NativePort:T00202.000	pc/src/game/SLUS_010.40/25AC.c declaration; unresolved ledger candidate param1
-vs_audio_CommandArguments	unk4	param2	int	medium	VS-NativePort:T00202.001	pc/src/game/SLUS_010.40/25AC.c declaration; ledger member name and type class agree
-vs_audio_CommandArguments	unk8	param3	int	medium	VS-NativePort:T00202.002	pc/src/game/SLUS_010.40/25AC.c declaration; ledger member name and type class agree
-vs_audio_CommandArguments	unkC	param4	int	medium	VS-NativePort:T00202.003	pc/src/game/SLUS_010.40/25AC.c declaration; ledger member name and type class agree
 vs_battle_ActionState	unk298F	reserved298f	char	medium	VS-NativePort:T00225.009	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 vs_battle_ActionState	unk2BE8	-	int	unknown	VS-NativePort:T00225.029	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
 vs_battle_ActionState	unk2BEC	-	int	unknown	VS-NativePort:T00225.030	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
@@ -1040,24 +785,7 @@ vs_battle_ActionState	unk2BF0	-	int	unknown	VS-NativePort:T00225.031	pc/src/game
 vs_battle_ActionState	unk2BF4	-	int	unknown	VS-NativePort:T00225.032	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
 vs_battle_ActionState	unk2BF8	-	int	unknown	VS-NativePort:T00225.033	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
 vs_battle_ActionState	unk2BFC	-	int	unknown	VS-NativePort:T00225.034	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree; duplicate candidate reserved_2be8
-vs_battle_actor	unk18	modelId	short	medium	VS-NativePort:T00630.009	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor	unk1C	kind	short	medium	VS-NativePort:T00630.011	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor	unk1E	facing	char	medium	VS-NativePort:T00630.012	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor	unk1F	combatPose	char	medium	VS-NativePort:T00630.013	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor	unk27	roomSpawnIndex	char	medium	VS-NativePort:T00630.018	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor	unk34	spawnAiSettings	int	medium	VS-NativePort:T00630.028	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor	unk38	aiSettings	int	medium	VS-NativePort:T00630.029	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor	unk3C	stats	ptr	medium	VS-NativePort:T00630.030	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor	unk40	allocationKind	int	medium	VS-NativePort:T00630.031	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor	unk44	model	ptr	medium	VS-NativePort:T00630.032	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor	unk48	equipmentModels	ptr[2]	medium	VS-NativePort:T00630.033	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor	unkB	commandFlags	char	medium	VS-NativePort:T00630.005	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor.flags30.bits	unk30_0	-	short:4	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration
 vs_battle_actor.flags30.bits	unk30_14	-	int:18	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration
-vs_battle_actor.flags30.bits	unk30_4	-	short:5	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration
-vs_battle_actor.flags30.bits	unk30_9	-	int:5	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration
-vs_battle_actor2	unk31	walkSpeed	char	medium	VS-NativePort:T00631.015	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor2	unk33	runSpeed	char	medium	VS-NativePort:T00631.017	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 vs_battle_actor2	unk95C	-	int	unknown	VS-NativePort:T00631.043	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; unresolved ledger candidate second_drop_item
 vs_battle_actor2_flags	unk0	reserved0	short	medium	VS-NativePort:T00632.000	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 vs_battle_actor2_flags	unk2_0	reserved2Bit0	char:1	medium	VS-NativePort:T00632.001	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
@@ -1065,72 +793,44 @@ vs_battle_actor2_flags	unk2_1	reserved2Bit1	char:1	medium	VS-NativePort:T00632.0
 vs_battle_actor2_flags	unk2_2	reserved2Bit2	char:6	medium	VS-NativePort:T00632.003	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 vs_battle_actor2_flags	unk3	reserved3	char	medium	VS-NativePort:T00632.004	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 vs_battle_actor4	unk0	-	char[sizeof(vs_battle_wepModels_t)]	unknown	VS-NativePort:T00633.000	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; unresolved ledger candidate weapon
-vs_battle_actor_dat	unk0	actor	vs_battle_actor_dat2	medium	VS-NativePort:T00634.000	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor_dat	unkB2C	-	char[VS_OBJECT_REGION-(sizeof(vs_battle_actor_dat2)-__builtin_offsetof(vs_battle_actor_dat2,model))]	unknown	VS-NativePort:T00634.001	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; unresolved ledger candidate body
-vs_battle_actor_dat2	unk0	actor	nested	medium	VS-NativePort:T00635.000	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 vs_battle_actor_dat2	unk16C	objectInfo	int	medium	VS-NativePort:T00635.003	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 vs_battle_actor_dat2	unk170	reserved170	int	medium	VS-NativePort:T00635.004	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 vs_battle_actor_dat2	unk174	reserved174	int	medium	VS-NativePort:T00635.005	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 vs_battle_actor_dat2	unk6C	reserved6c	MATRIX[8]	medium	VS-NativePort:T00635.002	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_actor_dat2.unk0	unk0	-	vs_battle_actor	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration
-vs_battle_actor_dat2.unk0	unk50	-	vs_battle_actor2	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration
 vs_battle_actor_unk8C0	unk2_4	effectModelId	char:4	medium	VS-NativePort:T00636.002	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 vs_battle_actor_unk8C0	unk3	opaque3	char	medium	VS-NativePort:T00636.003	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
-vs_battle_aiState	unk10	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk105	-	char[3]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk10D	-	char[3]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk11	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk114	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; game/battle/pc/flee_from_hostiles.zig:35 state.unk114 = psx.conv(u16, timer);
 vs_battle_aiState	unk116	-	char[2]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk12	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk120	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk124	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk125	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; game/battle/pc/movement_dispatch.zig:10 const index: c_uint = @as(c_uint, state.unk125) *% 2 +% @as(c_uint, @bitCast(kind));
-vs_battle_aiState	unk126	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; game/battle/pc/enter_engaged.zig:15 if (state.unk126 < 2) return;
 vs_battle_aiState	unk127	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk12A	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; game/battle/vs_battle_aiUpdatePerceivingActor.zig:72 if (state.unk12A != 0 and state.unk138 == 6) break :outcome_blk .idle;
-vs_battle_aiState	unk12C	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk133	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk138	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; game/battle/vs_battle_aiUpdatePerceivingActor.zig:72 if (state.unk12A != 0 and state.unk138 == 6) break :outcome_blk .idle;
 vs_battle_aiState	unk13E	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk14	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk15	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk155	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; game/battle/pc/command_byte_request.zig:13 if ((@intFromPtr(state.route) | state.unk155) != 0) return;
-vs_battle_aiState	unk160	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; game/battle/pc/update_actor_navigation.zig:22 const target = state.unk160;
 vs_battle_aiState	unk164	-	char[4]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk16C	-	char[4]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk174	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk178	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk17A	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk18	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk198	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; game/battle/pc/reset_step_plan.zig:12 var repeats: c_int = if ((last.* & 0xff00ff) == (tile & 0xff00ff)) @as(c_int, state.unk198) +% 1 else 0;
-vs_battle_aiState	unk199	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; game/battle/pc/start_step_plan.zig:12 state.unk199 = state.flags0.b[1];
 vs_battle_aiState	unk19F	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk1C	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk1D	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk1E	-	char[2]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk22	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk25	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; game/battle/vs_battle_aiUpdateTargetPerception.zig:121 (s.unk25 != 0 or psx.getBits(&relation.bits, "outOfReach") != 0))
 vs_battle_aiState	unk28	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk2E	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk2F	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk3C	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk40	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk45	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk46	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk480	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk482	-	char[2]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unk84	-	char[4]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk89	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; game/battle/vs_battle_aiResolveDirectionalMovement.zig:85 c.func_800E4180(@ptrCast(state), 128, 2, @as(c_int, state.unk89)) != 0) return;
 vs_battle_aiState	unk8B	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unk90	-	short	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; game/battle/vs_battle_aiUpdatePerceivingActor.zig:42 state.unk90 = psx.get(a.stats).?.actionRecoveryTimer;
 vs_battle_aiState	unk96	-	char[2]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unkA0	-	char[4]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unkD9	-	char[3]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unkF0	-	char[4]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unkF5	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState	unkF7	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
-vs_battle_aiState	unkFB	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration; game/battle/vs_battle_aiReconcileCompletedActionPlan.zig:29 entry.unkFB = psx.conv(u8, psx.getBits(temp_a2, "unkC_0"));
 vs_battle_aiState	unkFC	-	char[4]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState.movementFlags.update	unk190_0	-	int:5	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
 vs_battle_aiState.movementFlags.update	unk190_12	-	int:20	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/ai_state.h declaration
@@ -1176,14 +876,6 @@ vs_battle_objectData_flags	unk0_0	tileX	int:8	medium	VS-NativePort:T00660.000	pc
 vs_battle_objectData_flags	unk0_16	tileZ	int:8	medium	VS-NativePort:T00660.002	pc/src/game/BATTLE/BATTLE.PRG/2842C.h declaration; ledger member name and type class agree
 vs_battle_objectData_flags	unk0_24	facing	int:8	medium	VS-NativePort:T00660.003	pc/src/game/BATTLE/BATTLE.PRG/2842C.h declaration; ledger member name and type class agree
 vs_battle_objectData_flags	unk0_8	surface	int:8	medium	VS-NativePort:T00660.001	pc/src/game/BATTLE/BATTLE.PRG/2842C.h declaration; ledger member name and type class agree
-vs_battle_textBox	unk1F	reserved1f	char	medium	VS-NativePort:T00671.014	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-vs_battle_textBox	unk22	openDuration	char	medium	VS-NativePort:T00671.017	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-vs_battle_textBox	unk23	reserved23	char	medium	VS-NativePort:T00671.018	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-vs_battle_textBox	unk24	frameX	short	medium	VS-NativePort:T00671.019	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-vs_battle_textBox	unk26	frameY	short	medium	VS-NativePort:T00671.020	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-vs_battle_textBox	unk28	frameWidth	short	medium	VS-NativePort:T00671.021	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-vs_battle_textBox	unk2A	frameHeight	short	medium	VS-NativePort:T00671.022	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
-vs_battle_textBox	unk2C	speakerPause	short	medium	VS-NativePort:T00671.023	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
 vs_battle_textBox	unk4	opaque4	short	medium	VS-NativePort:T00671.001	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
 vs_battle_textBox	unk6	opaque6	short	medium	VS-NativePort:T00671.002	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
 vs_battle_textBox_fields	unk0_0	kind	int:4	medium	VS-NativePort:T00672.000	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree
@@ -1231,13 +923,8 @@ vs_battle_wepModels_t	unk66	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PR
 vs_battle_wepModels_t	unk67	-	char	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration
 vs_battle_wepModels_t	unk68	-	int	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration
 vs_battle_wepModels_t	unk6C	-	char[52]	unknown	rood-boi	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration
-vs_battle_wepModels_t	unk8_4	shown	char:1	medium	VS-NativePort:T00683.006	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_battle_wepModels_t	unk8_6	brightnessOverride	char:1	medium	VS-NativePort:T00683.008	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_battle_wepModels_t	unk9_0	ownerMotionState	char:4	medium	VS-NativePort:T00683.010	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 vs_battle_wepModels_t	unkA_0	reserved0aBits0	char:7	medium	VS-NativePort:T00683.012	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 vs_battle_wepModels_t	unkA_7	reserved0aBit7	char:1	medium	VS-NativePort:T00683.013	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_battle_wepModels_t	unkC	attachmentSlot	char	medium	VS-NativePort:T00683.015	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
-vs_battle_wepModels_t	unkD	attachmentBone	char	medium	VS-NativePort:T00683.016	pc/src/game/BATTLE/BATTLE.PRG/3A1A0.h declaration; ledger member name and type class agree
 vs_effects_EffectSpawnRequest	unk21	reserved21	char	medium	VS-NativePort:T00263.009	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
 vs_effects_EffectSpawnRequest	unk22	reserved22	char	medium	VS-NativePort:T00263.010	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
 vs_effects_EffectSpawnRequest	unk23	reserved23	char	medium	VS-NativePort:T00263.011	pc/src/game/BATTLE/BATTLE.PRG/5BF94.c declaration; ledger member name and type class agree
@@ -1279,8 +966,6 @@ vs_field_MpdTriangleColorView	unkF	-	char	unknown	VS-NativePort:T00457.004	pc/sr
 vs_field_RoomEffectCommand	unk0	-	int	unknown	VS-NativePort:T00456.000	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; unresolved ledger candidate reserved00
 vs_field_RoomEffectCommand	unk14	extraOperandOne	int	medium	VS-NativePort:T00456.002	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
 vs_field_RoomEffectCommand	unk18	extraOperandTwo	int	medium	VS-NativePort:T00456.003	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_RoomEffectCommandHeader	unk0	size	short	medium	VS-NativePort:T00454.000	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
-vs_field_RoomEffectCommandHeader	unk2	opcode	short	medium	VS-NativePort:T00454.001	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
 vs_field_RoomEffectInstance	unk3	reserved03	char	low	VS-NativePort:T00235.003	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
 vs_field_RoomTint	unk3	reserved03	char	medium	VS-NativePort:T00231.003	pc/src/game/BATTLE/BATTLE.PRG/146C.c declaration; ledger member name and type class agree
 vs_field_TextureFrameEffect	unk4	reserved04	char[3]	low	VS-NativePort:T00447.001	pc/src/game/BATTLE/BATTLE.PRG/2842C.c declaration; ledger member name and type class agree
@@ -1344,12 +1029,12 @@ vs_main_flags_t	unkE	opaqueE	char	medium	VS-NativePort:T00695.014	pc/src/game/SL
 vs_main_flags_t	unkF	reservedF	char	medium	VS-NativePort:T00695.015	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_inventoryBlade	unk10_5	reservedBits	char:3	medium	VS-NativePort:T00697.014	pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h declaration; ledger member name and type class agree
 vs_main_inventoryBlade	unk11	reserved11	char	medium	VS-NativePort:T00697.015	pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h declaration; ledger member name and type class agree
-vs_main_inventoryBlade	unk12	recoveryDelay	short	medium	VS-NativePort:T00697.016	pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h declaration; ledger member name and type class agree
+vs_main_inventoryBlade	unk12	recoveryDelay	short	medium	VS-NativePort:T00697.016	Reviewed: Copied from the blade definition by copy_ui_blade_stats, matching the native blade recovery delay member.
 vs_main_inventoryGem	unk3	reserved3	char	medium	VS-NativePort:T00698.002	pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h declaration; ledger member name and type class agree
 vs_main_inventoryShield	unk2	reserved2	short	medium	VS-NativePort:T00702.002	pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h declaration; ledger member name and type class agree
 vs_main_scoredata_t	unk10	reserved10	int	medium	VS-NativePort:T00706.002	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_main_scoredata_t	unk8A	reserved8a	short	medium	VS-NativePort:T00706.006	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
-vs_main_settings_t	unk0_0	modeFlags	char:4	medium	VS-NativePort:T00707.000	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
+vs_main_settings_t	unk0_0	modeFlags	char:4	medium	VS-NativePort:T00707.000	Reviewed: Low four bits of menu settings. TITLE checks bit 3 while preparing the clear save.
 vs_main_sfxContext	unk0	reserved0	int	medium	VS-NativePort:T00708.000	pc/src/game/SLUS_010.40/25AC.h declaration; ledger member name and type class agree
 vs_main_sfxContext	unk4	reserved4	int	medium	VS-NativePort:T00708.001	pc/src/game/SLUS_010.40/25AC.h declaration; ledger member name and type class agree
 vs_main_sfxContext	unk8	reserved8	char	medium	VS-NativePort:T00708.002	pc/src/game/SLUS_010.40/25AC.h declaration; ledger member name and type class agree
@@ -1357,13 +1042,6 @@ vs_menu_FrameworkPreviewPoseState	unk0	reserved0	int	medium	VS-NativePort:T00254
 vs_menu_FrameworkPreviewPoseState	unk10	reserved10	char	medium	VS-NativePort:T00254.004	pc/src/game/BATTLE/BATTLE.PRG/30DB0.h declaration; ledger member name and type class agree
 vs_menu_FrameworkPreviewPoseState	unk4	reserved4	int	medium	VS-NativePort:T00254.001	pc/src/game/BATTLE/BATTLE.PRG/30DB0.h declaration; ledger member name and type class agree
 vs_menu_FrameworkPreviewPoseState	unkC	reservedC	int	medium	VS-NativePort:T00254.003	pc/src/game/BATTLE/BATTLE.PRG/30DB0.h declaration; ledger member name and type class agree
-vs_menu_inventoryStorage_t	unk0	savedInventory	char[15][256]	medium	VS-NativePort:T00714.000	pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h declaration; ledger member name and type class agree
-vs_menu_inventoryStorage_t	unk105B0	gadgetBag	vs_menu_container	medium	VS-NativePort:T00714.007	Reviewed: The transfer direction chooses this gadget bag as the source or destination opposite the container. pc/src/ui/container_bridge.c:289.
-vs_menu_inventoryStorage_t	unk4BB0	transferPreview	vs_menu_containerData	medium	VS-NativePort:T00714.003	pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h declaration; pc/src/ui/container_ops.c:924 var_a2 = pc_ctr_copy_item(6, &c->st->unk4BB0, temp_s3, d);; ledger member name and type class agree
-vs_menu_inventoryStorage_t	unk87B0	stagedTransfer	vs_menu_containerData	medium	VS-NativePort:T00714.004	Reviewed: Staging storage is cleared by size when building a container transfer. pc/src/ui/container_bridge.c:632.
-vs_menu_inventoryStorage_t	unkC430	container	vs_menu_container	medium	VS-NativePort:T00714.006	Reviewed: The transfer direction chooses this container as the source or destination opposite the gadget bag. pc/src/ui/container_bridge.c:289.
-vs_menu_inventoryStorage_t	unkF00	savedInventoryIndices	vs_main_inventoryIndices_t	medium	VS-NativePort:T00714.001	pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h declaration; ledger member name and type class agree
-vs_menu_inventoryStorage_t	unkFB0	storedContainer	vs_menu_containerData	medium	VS-NativePort:T00714.002	pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h declaration; pc/src/ui/container_bridge.c:1655 vs_battle_memcpy(&st->unkC430.data, &st->unkFB0, sizeof st->unkC430.data);; ledger member name and type class agree
 vs_render_ColorRgb8	unk3	pad3	char	medium	VS-NativePort:T00205.003	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
 vs_render_FramebufferEffectTranslation	unk8	reserved08	int	medium	VS-NativePort:T00228.002	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
 vs_render_FramebufferEffectTranslation	unkC	reserved0c	int	medium	VS-NativePort:T00228.003	pc/src/game/BATTLE/BATTLE.PRG/146C.h declaration; ledger member name and type class agree
@@ -1372,16 +1050,7 @@ vs_scratch_t	unk4	orderingTable	ptr	medium	VS-NativePort:T00726.001	pc/src/game/
 vs_scratch_t	unk8	overlayOrderingTable	ptr	medium	VS-NativePort:T00726.002	pc/src/game/include/scratch.h declaration; ledger member name and type class agree
 vs_scratch_t	unkC	reserved0c	ptr	medium	VS-NativePort:T00726.003	pc/src/game/include/scratch.h declaration; ledger member name and type class agree
 vs_state_AshleySnapshot	unkDC	reservedDc	int[9]	medium	VS-NativePort:T00207.001	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree
-FSoundChannelConfig	unk1C	pausedChannels	int	medium	VS-NativePort:T00279.007,rood-reverse:429a6a874	pc/src/game/include/sound.h declaration; ledger member name and type class agree Upstream layout evidence: SuspendedChannelMask at member slot 7 in src/include/sound.h.
-FSoundChannelConfig	unk28	tickAccumulator	int	medium	VS-NativePort:T00279.010,rood-reverse:429a6a874	pc/src/game/include/sound.h declaration; ledger member name and type class agree Upstream layout evidence: TempoUpdate at member slot 10 in src/include/sound.h.
-FSoundChannelConfig	unk38	sequenceBase	int	medium	VS-NativePort:T00279.014,rood-reverse:429a6a874	pc/src/game/include/sound.h declaration; ledger member name and type class agree Upstream layout evidence: SequenceBase at member slot 14 in src/include/sound.h.
-FSoundChannelConfig	unk5C	reverbDepthSlideStep	int	medium	VS-NativePort:T00279.023,rood-reverse:429a6a874	pc/src/game/include/sound.h declaration; ledger member name and type class agree Upstream layout evidence: ReverbDepthSlideStep at member slot 23 in src/include/sound.h.
-FSoundChannelConfig	unk64	masterVolumeStep	int	medium	VS-NativePort:T00279.025,rood-reverse:429a6a874	pc/src/game/include/sound.h declaration; ledger member name and type class agree Upstream layout evidence: MasterVolumeStep at member slot 25 in src/include/sound.h.
-FSoundChannelConfig	unk68	masterVolumeSlideLength	short	medium	VS-NativePort:T00279.026,rood-reverse:429a6a874	pc/src/game/include/sound.h declaration; ledger member name and type class agree Upstream layout evidence: MasterVolumeStepsRemaining at member slot 26 in src/include/sound.h.
 FSoundVoiceSchedulerState	unk14	effectTempo	int	medium	VS-NativePort:T00289.005,rood-reverse:429a6a874	pc/src/game/include/sound.h declaration; ledger member name and type class agree Upstream layout evidence: TempoBase at member slot 5 in src/include/sound.h.
-soundData_t	unk14	musicHandles	int[4]	medium	VS-NativePort:T00603.005,rood-reverse:429a6a874	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree Upstream layout evidence: musicHandleBySlot at member slot 5 in src/SLUS_010.40/sound.h.
-soundData_t	unk4	playingMusicHandle	int	medium	VS-NativePort:T00603.001,rood-reverse:429a6a874	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree Upstream layout evidence: currentMusicHandle at member slot 1 in src/SLUS_010.40/sound.h.
-soundData_t	unk70	reserved70	ptr[3]	medium	VS-NativePort:T00603.013,rood-reverse:429a6a874	pc/src/game/SLUS_010.40/main.h declaration; ledger member name and type class agree Upstream layout evidence: unused at member slot 13 in src/SLUS_010.40/sound.h.
 vs_battle_textBox_fields	unk0_12	framePart	int:4	medium	VS-NativePort:T00672.004,rood-reverse:429a6a874	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree Upstream layout evidence: tail at member slot 4 in src/BATTLE/BATTLE.PRG/battleUi.h.
 vs_battle_textBox_fields	unk0_24	speakerTexture	int:6	medium	VS-NativePort:T00672.006,rood-reverse:429a6a874	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree Upstream layout evidence: speakerActor at member slot 6 in src/BATTLE/BATTLE.PRG/battleUi.h.
 vs_battle_textBox_fields	unk0_6	alignment	int:2	medium	VS-NativePort:T00672.002,rood-reverse:429a6a874	pc/src/game/BATTLE/BATTLE.PRG/5BF94.h declaration; ledger member name and type class agree Upstream layout evidence: flip at member slot 2 in src/BATTLE/BATTLE.PRG/battleUi.h.

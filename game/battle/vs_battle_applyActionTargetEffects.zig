@@ -27,7 +27,7 @@ pub fn vs_battle_applyActionTargetEffects(arg0: c_int, arg1: ?*v.func_8006CE70_t
                     },
                     3, 4 => {
                         const word = @as(*align(1) u32, @ptrCast(psx.at(v.g.actions(), temp_s0.actionIndex))).*;
-                        const flag = v.g.D_800E8194()[(word >> 20) & 15];
+                        const flag = v.g.vs_battle_actionCategoryUsesAreaTargeting()[(word >> 20) & 15];
                         if (flag == 0 and effect == 6) {
                             effect = 4;
                         }

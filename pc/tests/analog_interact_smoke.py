@@ -36,7 +36,7 @@ def main():
     check = Checks()
     game = field_game(out, card)
     try:
-        facing = game.field("vs_actors_actorRecords[0]->unk0.facing")
+        facing = game.field("vs_actors_actorRecords[0]->instance.facing")
 
         def set_facing(angle):
             game.write(facing.address, (angle & 0xFFF).to_bytes(2, "little"))

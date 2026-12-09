@@ -5,8 +5,11 @@
 #include "pc/src/game/EFFECT/effectItem.h"
 
 void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects_ParticleEmitterScratch* arg1,
-    vs_effects_EffectInstance* arg2, func_800FA098_arg3* arg3)
+    vs_effects_EffectInstance* arg2, func_800FA098_arg3* arg3, int newlyBorn)
 {
+    /* The line is resampled on cooldown expiry. Its emitter and segment
+     * survive that resampling, so start new motion only at emitter birth. */
+    (void)newlyBorn;
     vs_gte_view view;
     vs_gte_result projected;
     int screenPoints[10];
@@ -50,7 +53,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
     }
 
     if (arg1->flags & 0x20000) {
-        view = vs_gte_view_of(&arg2->transforms[arg0->transformIndex].unk58, vs_gte_screen_current());
+        view = vs_gte_view_of(&arg2->transforms[arg0->transformIndex].view, vs_gte_screen_current());
     } else {
         view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
     }
@@ -108,6 +111,7 @@ void VS_PARTICLE_RENDER_FUNCTION(vs_effects_ParticleDefinition* arg0, vs_effects
                 endpoint = &screenPoints[renderSegment + endpointStep];
                 vs_effect_xy(prim, 1, *endpoint);
                 vs_effect_shorten_line(prim);
+                pc_prim_stage_identity(prim, controlPoints, (unsigned)renderSegment, arg3->state.age == 0);
                 vs_effect_line(prim, &view, &held[renderSegment], screenPoints[renderSegment], &held[renderSegment + 1],
                     screenPoints[renderSegment + 1]);
             }

@@ -29,7 +29,7 @@ pub fn vs_actors_updateAshleyMovementInput() callconv(.c) c_int {
             c.vs_actors_setDirectMovement(
                 0,
                 @as(c_int, psx.getBits(v.g.vs_field_pendingDestinationDoor(), "unk4_13")) << 10,
-                @divTrunc(@as(c_int, temp_s0.?.unk31) *% 4096, 2),
+                @divTrunc(@as(c_int, temp_s0.?.walkSpeed) *% 4096, 2),
             );
         } else {
             c.vs_actors_setDirectMovement(0, 0, 0);
@@ -114,17 +114,17 @@ pub fn vs_actors_updateAshleyMovementInput() callconv(.c) c_int {
             // ratan2 is called once on every path of this block, with the same arguments.
             const angle: c_int = (fixed_angle.atan2Angle(pad[1], pad[3]) +% cam.values.yaw +% 2048) & 0xFFF;
             if ((temp_s1 & 0x80000) != 0) {
-                c.vs_actors_setDirectMovement(0, angle, @as(c_int, temp_s0.?.unk31) *% 4096);
+                c.vs_actors_setDirectMovement(0, angle, @as(c_int, temp_s0.?.walkSpeed) *% 4096);
             } else if ((v.g.vs_main_buttonsPreviousState().* & (1 << 1)) != 0 or analog_walk) {
                 if ((v.g.vs_main_buttonsPressed().all & (1 << 7)) != 0) {
-                    c.vs_actors_beginActorJumpMovement(0, angle, @as(c_int, temp_s0.?.unk31) *% 4096);
+                    c.vs_actors_beginActorJumpMovement(0, angle, @as(c_int, temp_s0.?.walkSpeed) *% 4096);
                 } else {
-                    c.vs_actors_setDirectMovement(0, angle, @as(c_int, temp_s0.?.unk31) *% 4096);
+                    c.vs_actors_setDirectMovement(0, angle, @as(c_int, temp_s0.?.walkSpeed) *% 4096);
                 }
             } else if ((v.g.vs_main_buttonsPressed().all & (1 << 7)) != 0) {
-                c.vs_actors_beginActorJumpMovement(0, angle, runSpeed(temp_s0.?.unk33, analog_frac));
+                c.vs_actors_beginActorJumpMovement(0, angle, runSpeed(temp_s0.?.runSpeed, analog_frac));
             } else {
-                c.vs_actors_setDirectMovement(0, angle, runSpeed(temp_s0.?.unk33, analog_frac));
+                c.vs_actors_setDirectMovement(0, angle, runSpeed(temp_s0.?.runSpeed, analog_frac));
             }
         } else if ((temp_s1 & 0x80000) == 0 and (v.g.vs_main_buttonsPressed().all & (1 << 7)) != 0) {
             c.vs_actors_beginActorJumpMovement(0, (fixed_angle.atan2Angle(0, 0) +% cam.values.yaw +% 2048) & 0xFFF, 0);

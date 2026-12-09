@@ -60,7 +60,7 @@ void pc_actor_shadow(D_800F4538_t* actor)
         if (slot >= 0 && (pc_photo_hide_actors & (slot == 0 ? 1 : 2)))
             return;
     }
-    SVECTOR* position = &actor->unk0.position;
+    SVECTOR* position = &actor->instance.position;
     int floor = vs_field_sampleActorSupportHeight(position, 0, 0, 3);
     if (position->vy > floor)
         floor = position->vy;
@@ -100,16 +100,16 @@ transform:;
     vs_core_mathRotationYXZ(&slope, &terrain);
     const MATRIX local_terrain = terrain;
     vs_core_mathPremultiplyRotationMatrix(camera, &terrain);
-    SVECTOR angles = *(SVECTOR*)&actor->unk0.rotationX; /* unk24, facing, unk28, unk2A */
-    angles.vy += (short)vs_actors_recordAppearance(actor)->shadowBlend.unk8;
+    SVECTOR angles = *(SVECTOR*)&actor->instance.rotationX; /* unk24, facing, unk28, unk2A */
+    angles.vy += (short)vs_actors_recordAppearance(actor)->shadowBlend.level;
     vs_core_mathRotationYXZ(&angles, &rotation);
     const MATRIX local_rotation = rotation;
     vs_core_mathPremultiplyRotationMatrix(&terrain, &rotation);
     unsigned scale_x = (unsigned)(int)(short)vs_actors_recordAppearance(actor)->shadowBlend.radiusExpandRate >> 1;
     unsigned scale_z = (unsigned)(int)(short)vs_actors_recordAppearance(actor)->shadowBlend.radiusShrinkRate >> 1;
-    VECTOR scale = { (((size * (unsigned short)actor->unk0.scaleY) >> 12) * scale_z) >> 12,
-        *(unsigned*)&actor->unk0.scaleZ, /* unk30 and unk32 */
-        (((size * (unsigned short)actor->unk0.scaleX) >> 12) * scale_x) >> 12, 0 };
+    VECTOR scale = { (((size * (unsigned short)actor->instance.scaleY) >> 12) * scale_z) >> 12,
+        *(unsigned*)&actor->instance.scaleZ, /* unk30 and unk32 */
+        (((size * (unsigned short)actor->instance.scaleX) >> 12) * scale_x) >> 12, 0 };
     vs_core_mathScaleMatrixColumns(&rotation, &scale);
     vs_gte_screen screen = vs_gte_screen_current();
     vs_gte_view camera_view = vs_gte_view_of(camera, screen);
@@ -126,9 +126,9 @@ transform:;
             depth[i + j] = r.sz;
         }
     }
-    *(unsigned*)&actor->unk6FC.vx = xy[0];
-    *(unsigned*)&actor->unk6FC.vz = depth[0];
-    unsigned rgb = vs_actors_recordAppearance(actor)->shadowBlend.unk0;
+    *(unsigned*)&actor->soundPosition.vx = xy[0];
+    *(unsigned*)&actor->soundPosition.vz = depth[0];
+    unsigned rgb = vs_actors_recordAppearance(actor)->shadowBlend.color;
     int light = (((rgb & 255) + ((rgb >> 8) & 255) * 2 + (rgb >> 16)) >> 2) + 64
               - (signed char)vs_actors_recordAppearance(actor)->fadeRed * 4;
     if (light < 0)

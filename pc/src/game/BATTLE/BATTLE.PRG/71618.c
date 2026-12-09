@@ -21,7 +21,7 @@ void vs_battle_aiForgetAiActionTarget(vs_battle_aiState* arg0);
 void vs_battle_aiReleaseActorAiReservations(vs_battle_aiState*);
 extern vs_battle_aiState* vs_battle_aiActorAiStates[];
 extern D_800F58BC_t* vs_battle_aiRoomAiState;
-extern D_800F5920_t* D_800F5920;
+extern D_800F5920_t* vs_battle_aiArenaOrbit;
 void vs_battle_aiSetTemporaryAwarenessIndicator(vs_battle_aiState* arg0, int arg1, int arg2);
 
 int vs_battle_aiDestinationOccupancy(vs_battle_aiState*, unsigned int);
@@ -93,7 +93,7 @@ typedef struct actionDispatchModel {
 } actionDispatchModel;
 extern int vs_battle_aiFrameTickBudget;
 void vs_battle_aiDispatchMovementBehavior(vs_battle_aiState*);
-void func_800DB7B4(vs_battle_aiState*);
+void vs_battle_aiUpdateActorLocomotionMode(vs_battle_aiState*);
 int vs_battle_aiTryExecutePlannedActions(vs_battle_aiState* state);
 
 void vs_battle_aiUpdateActorDecisions(void);

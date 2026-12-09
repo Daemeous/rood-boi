@@ -5,15 +5,12 @@ const psx = common.psx;
 const v = @import("views_74088");
 const c = @import("c_74088");
 
-/// `(*(statusEffectTable*)vs_main_statusEffectParams).entries[index].interval`.
-fn statusInterval(index: c_int) c_int {
-    const table: *v.statusEffectTable = @ptrCast(v.g.vs_main_statusEffectParams());
-    return psx.at(&table.entries, index).interval;
-}
+const status_timings = @import("status_timings.zig");
 
 /// orig: vs_battle_aiAdvancePlanningSimulation (pc/src/game/BATTLE/BATTLE.PRG/74088.c)
 /// Advances the battle clock by `elapsed`: limb, HP and MP regeneration, poison and regen ticks, status expiry, then each actor's action candidates.
 pub fn vs_battle_aiAdvancePlanningSimulation(elapsed: c_int) callconv(.c) void {
+    const timing = status_timings.pc_status_catalog_timings();
     const ticks: c_int = (elapsed >> 5) +% (elapsed >> 9);
     const clock = v.g.vs_battle_aiRoomAiState().*.?;
     clock.unk18 = psx.conv(u16, @as(c_int, clock.unk18) +% elapsed);
@@ -57,7 +54,7 @@ pub fn vs_battle_aiAdvancePlanningSimulation(elapsed: c_int) callconv(.c) void {
         if (statuses & 0x4000 != 0) {
             const scale: c_int = @as(c_int, stats.maxHP) *% 5;
             stats.currentHP = psx.conv(i16, @as(c_int, stats.currentHP) -%
-                @divTrunc(@divTrunc(ticks, statusInterval(14)) *% scale, 100));
+                @divTrunc(@divTrunc(ticks, @as(c_int, timing.poison_pulse)) *% scale, 100));
             if (stats.currentHP < 0) {
                 stats.currentHP = 0;
             }
@@ -66,7 +63,7 @@ pub fn vs_battle_aiAdvancePlanningSimulation(elapsed: c_int) callconv(.c) void {
         if (statuses & 0x20000 != 0) {
             const scale: c_int = @as(c_int, stats.maxHP) *% 5;
             stats.currentHP = psx.conv(i16, @as(c_int, stats.currentHP) +%
-                @divTrunc(@divTrunc(ticks, statusInterval(17)) *% scale, 100));
+                @divTrunc(@divTrunc(ticks, @as(c_int, timing.regeneration_pulse)) *% scale, 100));
             if (stats.currentHP < 0) {
                 stats.currentHP = 0;
             }

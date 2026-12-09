@@ -18,15 +18,15 @@ pub fn vs_battle_playSpellCastAnimation(slot: c_int, target: ?*v.SVECTOR, phase:
     if (phase == 0) {
         var diff: c_int = undefined;
         if (target) |vec| {
-            const dx: c_int = @as(c_int, vec.vx) -% @as(c_int, actor.unk0.position.vx);
-            const dz: c_int = @as(c_int, vec.vz) -% @as(c_int, actor.unk0.position.vz);
+            const dx: c_int = @as(c_int, vec.vx) -% @as(c_int, actor.instance.position.vx);
+            const dz: c_int = @as(c_int, vec.vz) -% @as(c_int, actor.instance.position.vz);
 
             var angle: c_int = if (dx == 0 and dz == 0)
-                @as(c_int, actor.unk0.facing)
+                @as(c_int, actor.instance.facing)
             else
                 (0xC00 -% fixed_angle.atan2Angle(dz, dx)) & 0xFFF;
 
-            angle -%= @as(c_int, actor.unk0.facing);
+            angle -%= @as(c_int, actor.instance.facing);
 
             if (angle > 4096 / 2) {
                 angle -%= 4096;
@@ -39,17 +39,17 @@ pub fn vs_battle_playSpellCastAnimation(slot: c_int, target: ?*v.SVECTOR, phase:
             diff = 0;
         }
 
-        actor.unk0.facingDelta = psx.conv(i16, diff);
-        actor.unk0.turnFrames = 10;
+        actor.instance.facingDelta = psx.conv(i16, diff);
+        actor.instance.turnFrames = 10;
 
         if (@as(c_int, actor.collisionRadius) > 0x80) {
-            actor.unk0.turnFrames = 20;
+            actor.instance.turnFrames = 20;
         }
     }
 
     // phase is 0 or 1 in the game; other values read past the end of sp10, as the C does.
     var anim: c_int = @as(c_int, psx.at(&sp10, phase).*);
-    if (psx.getBits(&actor.unk0, "weaponDrawn") != 0) {
+    if (psx.getBits(&actor.instance, "weaponDrawn") != 0) {
         anim +%= 100;
     }
 
@@ -57,7 +57,7 @@ pub fn vs_battle_playSpellCastAnimation(slot: c_int, target: ?*v.SVECTOR, phase:
 
     if (sp20 == null) {
         anim = @as(c_int, psx.at(&sp18, phase).*);
-        if (psx.getBits(&actor.unk0, "weaponDrawn") != 0) {
+        if (psx.getBits(&actor.instance, "weaponDrawn") != 0) {
             anim +%= 100;
         }
     }

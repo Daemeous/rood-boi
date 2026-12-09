@@ -114,7 +114,7 @@ int _initMenu(void)
     return ret;
 }
 
-static void func_80103748(void);
+static void vs_menu_resultsQueueResultsMusic(void);
 static int _getTotalStrength(void);
 static int _getTotalIntelligence(void);
 static int _getTotalAgility(void);
@@ -181,7 +181,7 @@ int _initCongratulationsScreen(void)
             }
 
             vs_main_freeCdQueueSlot(cdSlot);
-            func_80103748();
+            vs_menu_resultsQueueResultsMusic();
 
             ++vs_battle_submenuState;
         }
@@ -316,7 +316,7 @@ int _initTimeAttackEnd(void)
             }
 
             vs_main_freeCdQueueSlot(cdSlot);
-            func_80103748();
+            vs_menu_resultsQueueResultsMusic();
 
             ++vs_battle_submenuState;
         }
@@ -451,11 +451,11 @@ int _initTimeAttackStart(void)
     return 0;
 }
 
-void func_80103748(void)
+void vs_menu_resultsQueueResultsMusic(void)
 {
-    if ((vs_main_soundData.unk8 != 7)
-        && (((vs_main_soundData.unk8 - 31) < 9) || ((vs_main_soundData.unk8 - 45) < 5))) {
-        vs_main_loadMusicSlot(vs_main_soundData.unk8 + 100, 2);
+    if ((vs_main_soundData.currentMusicId != 7)
+        && (((vs_main_soundData.currentMusicId - 31) < 9) || ((vs_main_soundData.currentMusicId - 45) < 5))) {
+        vs_main_loadMusicSlot(vs_main_soundData.currentMusicId + 100, 2);
     } else {
         vs_main_loadMusicSlot(128, 2);
     }

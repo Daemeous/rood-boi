@@ -8,7 +8,7 @@ const c = @import("c_5BF94");
 /// If the script's unk0 target is of kind 4, func_8006CDB8 on its id's low byte.
 pub fn vs_effects_timelineSourceActorToSignal(script: ?*v.vs_effects_EffectInstance) callconv(.c) void {
     const s = script.?;
-    if (s.context.unk0.unk0 == 4) {
-        c.func_8006CDB8(@as(c_int, psx.conv(u8, s.context.unk0.unk4.unk0)));
+    if (s.context.source.type == 4) {
+        c.func_8006CDB8(@as(c_int, psx.conv(u8, s.context.source.value.unk0)));
     }
 }

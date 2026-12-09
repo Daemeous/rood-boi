@@ -57,7 +57,7 @@ fn regenerateHp(stats: *v.vs_battle_actor2) void {
 }
 
 /// orig: vs_battle_updateActorVitals (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
-/// For each actor (the player, and the others not unk27 0x80): a dying one (0x1000000) not yet down reacts; an
+/// For each actor (the player, and the others whose roomSpawnIndex is not 0x80): a dying one (0x1000000) not yet down reacts; an
 /// idle one cools its unk954 by 35 and, every 30 ticks while alive, lowers its risk and regenerates MP (wearing
 /// PP with its weapon drawn) and HP and one limb's HP, at a slower pace with its weapon drawn; every 60 ticks it
 /// runs its status upkeep (vs_battle_updateActorStatusTimers) and, at 0 HP, falls (vs_battle_beginActorDefeatAnimation) or reacts. Then the tick counter
@@ -69,7 +69,7 @@ pub fn vs_battle_updateActorVitals() callconv(.c) c_int {
     while (i < 16) : (i += 1) { // i < 16
         const actor = v.g.vs_battle_actors()[@intCast(i)];
         var outcome: c_int = 0;
-        if (actor != null and (actor.?.unk27 != 0x80 or i == 0)) {
+        if (actor != null and (actor.?.roomSpawnIndex != 0x80 or i == 0)) {
             const status: c_int = @bitCast(c.vs_actors_actorStateFlags(i));
             if (status & 0x01000000 != 0) {
                 if (c.vs_actors_isActorActionAnimationBusy(i) != 1) {

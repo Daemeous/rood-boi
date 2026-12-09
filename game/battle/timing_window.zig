@@ -133,7 +133,7 @@ pub fn timingWindow() callconv(.c) void {
                         missed();
                     }
                     if (state().battleAbilityInputSuccessful == 0) {
-                        psx.Global(i16, "D_8005FFB0").ptr().* = 0;
+                        psx.Global(i16, "vs_battle_scoreChainStreakAlias").ptr().* = 0;
                     }
                 } else {
                     if (v.g.vs_effects_effectBusyFlags().* & 3 == 0) {

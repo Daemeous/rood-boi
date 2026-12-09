@@ -3,6 +3,7 @@
 const common = @import("common");
 const psx = common.psx;
 const v = @import("views_146C");
+extern fn pc_item_category_end(category: c_uint) c_uint;
 
 /// orig: vs_battle_itemIdIsInInventory (pc/src/game/BATTLE/BATTLE.PRG/146C.c)
 /// Returns 1 for id 0, else the item's count for a misc item, 1 for a blade, grip, armor or gem held, else 0.
@@ -10,12 +11,11 @@ pub fn itemIdIsInInventory(id: c_int) callconv(.c) c_int {
     if (id == 0) return 1;
 
     const inv = v.g.vs_main_inventory();
-    const sizes = v.g._itemCategorySizes();
 
     // Category index: the first category whose size exceeds id (unsigned compare, as the object does).
     var i: usize = 0;
     while (i < 8) : (i += 1) {
-        if (psx.conv(c_uint, id) < sizes[i]) break;
+        if (psx.conv(c_uint, id) < pc_item_category_end(@intCast(i))) break;
     }
 
     var ret: c_int = 0;

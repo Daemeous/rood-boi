@@ -125,7 +125,7 @@ static void renderMapLabels(void);
 /**
  * Some sort of flag retrieval, related to func_80107630.
  */
-static int func_8010839C(int arg0, int arg1, int arg2);
+static int vs_menu_mapShouldDrawDoorStateMarker(int arg0, int arg1, int arg2);
 
 /**
  * Renders icons that require size control, unlike _renderDefaultIcon.
@@ -1085,7 +1085,10 @@ static void _buildCamera(short yaw, short pitch, int distance, SVECTOR* pos, vs_
 
     rotation = vs_gte_view_rotation(&sp18, VS_GTE_NO_SCREEN);
     vs_gte_rotate_to((VECTOR*)sp38.t, &rotation, &sp10);
-    *view = vs_gte_view_of(&sp18, VS_GTE_NO_SCREEN);
+    /* The game camera lives in overlay memory. Leave its alignment bytes
+     * alone when publishing the rotation, translation and projection. */
+    __builtin_memcpy(view->rot, rotation.rot, sizeof view->rot);
+    view->screen = VS_GTE_NO_SCREEN;
     view->t[0] = sp38.t[0];
     view->t[1] = sp38.t[1];
     view->t[2] = sp38.t[2];
@@ -1171,8 +1174,8 @@ static int _mapSelectionMenu(int initialize)
 /**
  * Unused, purpose unclear.
  */
-static void func_8010467C(int* data) __attribute__((unused));
-static void func_8010467C(int* data)
+static void vs_menu_mapMarkAllRoomsVisited(int* data) __attribute__((unused));
+static void vs_menu_mapMarkAllRoomsVisited(int* data)
 {
     int count;
     int i;
@@ -1253,7 +1256,7 @@ static void _renderMap(vs_battle_scene* scene)
 void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const int shift[3])
 {
     vs_battle_scene* scene = vs_battle_sceneBuffer;
-    vs_gte_view saved = _cameraView;
+    vs_gte_view saved;
     vs_gte_view view;
     SVECTOR pos;
     vs_battle_geomOffset prevOffset;
@@ -1262,6 +1265,7 @@ void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const 
     typeof(_mapLabels) keptLabels;
     int i;
 
+    __builtin_memcpy(&saved, &_cameraView, sizeof saved);
     for (i = 0; i < 8; ++i) {
         keptLabels[i] = _mapLabels[i];
     }
@@ -1287,7 +1291,7 @@ void pc_menu5_map_rooms(int yaw, int pitch, int distance, int gx, int gy, const 
     _mapLabelCount = 0;
     _renderRooms(scene);
     vs_battle_setGeomOffset(&prevOffset);
-    _cameraView = saved;
+    __builtin_memcpy(&_cameraView, &saved, sizeof _cameraView);
     _mapLabelCount = keptCount;
     for (i = 0; i < 8; ++i) {
         _mapLabels[i] = keptLabels[i];
@@ -1525,7 +1529,7 @@ static int _renderRoom(int roomIndex, void* roomData, int arg2, int arg3)
     for (i = 0; i < elementCount; ++i, var_s3 += 4) {
 
         sp3C = 0;
-        if ((var_s3[3] != 0) && (func_8010839C(var_s3[3], arg2, arg3) != 0)
+        if ((var_s3[3] != 0) && (vs_menu_mapShouldDrawDoorStateMarker(var_s3[3], arg2, arg3) != 0)
             && (roomIndex == _currentRoomIndex)) {
 
             func_80107630(projected_vertices[var_s3[0]].x, projected_vertices[var_s3[0]].y - 0xE, var_s3[3]);
@@ -2488,7 +2492,7 @@ static void renderMapLabels(void)
     }
 }
 
-static int func_8010839C(int arg0, int arg1, int arg2)
+static int vs_menu_mapShouldDrawDoorStateMarker(int arg0, int arg1, int arg2)
 {
     u_int temp_a2 = arg0 - 0x41;
 

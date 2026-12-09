@@ -26,7 +26,7 @@ pub fn vs_battle_aiReconcileCompletedActionPlan(arg0: ?*v.func_800DEEA4_t) callc
             @as(c_int, @as(u16, @truncate(temp_c))) == @as(c_int, psx.getBits(temp_a2, "row")) and
             @as(c_int, @as(u16, @truncate(temp_c >> 16))) == @as(c_int, psx.getBits(temp_a2, "column")))
         {
-            entry.unkFB = psx.conv(u8, psx.getBits(temp_a2, "targetId"));
+            entry.detourTarget = psx.conv(u8, psx.getBits(temp_a2, "targetId"));
 
             var j: c_int = 0;
             while (j < req.targetCount) : (j +%= 1) {

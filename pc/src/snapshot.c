@@ -357,23 +357,49 @@ extern void pc_photo_state_replaced(void) __attribute__((weak));
 extern void pc_rpc_restored(void) __attribute__((weak));  /* dev_rpc.c: listen, paused */
 extern void pc_rpc_set_paused(int value) __attribute__((weak));
 
+#include "snapshot_loot.h"
+#include "snapshot_events.h"
+#include "snapshot_catalog.h"
+#include "snapshot_actor.h"
+
+extern vs_main_HeapHeader heapA __attribute__((weak));
+extern vs_main_HeapHeader heapB __attribute__((weak));
+extern int _inGame __attribute__((weak));
+struct vs_battle_lootListNode;
+extern struct vs_battle_lootListNode* _lootListHead __attribute__((weak));
+extern struct vs_battle_lootListNode* vs_menu_frameworkLootLists __attribute__((weak));
+extern snapshot_event_handler _opcodeFunctionTable[SNAPSHOT_EVENT_OPCODES] __attribute__((weak));
+extern vs_main_CdQueueSlot _cdQueue[VS_CD_QUEUE_COUNT] __attribute__((weak));
+extern const int pc_asset_count __attribute__((weak));
+extern const char* pc_asset_path(int) __attribute__((weak));
+struct vs_battle_actor;
+extern struct vs_battle_actor* vs_battle_actors[SNAPSHOT_ACTOR_SLOTS] __attribute__((weak));
+extern struct vs_battle_actor* vs_battle_characterState __attribute__((weak));
+extern const snapshot_actor_layout pc_snapshot_actor_layout __attribute__((weak));
+
+static const char* module_name(int row)
+{
+    return pc_overlay_modules[row].name;
+}
+
 typedef struct {
     char* start;
     size_t size;
     const char* name;
+    const char* section; /* overlay data and bss have the same module name */
 } range;
 #define MAX_RANGES 160
 static int ranges(range* out)
 {
     int n = 0;
     /* the game heap's arena: its used size is the original's (vs_main_initHeap's), rounded to a page */
-    out[n++] = (range) { (char*)(uintptr_t)ROOD_HEAP_BASE, (ROOD_HEAP_SIZE + 0xFFFu) & ~0xFFFu, "heap" };
+    out[n++] = (range) { (char*)(uintptr_t)ROOD_HEAP_BASE, (ROOD_HEAP_SIZE + 0xFFFu) & ~0xFFFu, "heap", "" };
     /* the port arena (decoded file objects, S6), all of it */
-    out[n++] = (range) { (char*)(uintptr_t)ROOD_PORT_BASE, ROOD_PORT_SIZE, "port" };
+    out[n++] = (range) { (char*)(uintptr_t)ROOD_PORT_BASE, ROOD_PORT_SIZE, "port", "" };
     if (__start_rood_state_data)
-        out[n++] = (range) { __start_rood_state_data, (size_t)(__stop_rood_state_data - __start_rood_state_data), "state_data" };
+        out[n++] = (range) { __start_rood_state_data, (size_t)(__stop_rood_state_data - __start_rood_state_data), "state_data", "" };
     if (__start_rood_state_bss)
-        out[n++] = (range) { __start_rood_state_bss, (size_t)(__stop_rood_state_bss - __start_rood_state_bss), "state_bss" };
+        out[n++] = (range) { __start_rood_state_bss, (size_t)(__stop_rood_state_bss - __start_rood_state_bss), "state_bss", "" };
     if (&pc_overlay_modules_count)
         for (int i = 0; i < pc_overlay_modules_count && n + 2 <= MAX_RANGES; i++) {
             const struct pc_overlay_module* o = &pc_overlay_modules[i];
@@ -383,11 +409,131 @@ static int ranges(range* out)
             if (seen)
                 continue;
             if (o->data_end > o->data_start)
-                out[n++] = (range) { o->data_start, (size_t)(o->data_end - o->data_start), o->name };
+                out[n++] = (range) { o->data_start, (size_t)(o->data_end - o->data_start), o->name, ".data" };
             if (o->bss_end > o->bss_start)
-                out[n++] = (range) { o->bss_start, (size_t)(o->bss_end - o->bss_start), o->name };
+                out[n++] = (range) { o->bss_start, (size_t)(o->bss_end - o->bss_start), o->name, ".bss" };
         }
     return n;
+}
+
+enum {
+    LINK_HEAP, LINK_HEAP_HEAD, LINK_EMPTY_HEAD, LINK_IN_GAME, LINK_LOOT_HEAD, LINK_LOOT_MENU,
+    LINK_EVENT_OPCODES, LINK_CD_QUEUE, LINK_ACTOR_ROSTER, LINK_PLAYER,
+    LINK_COUNT
+};
+
+typedef struct {
+    int region;
+    size_t offset;
+} link_location;
+
+static void link_locations(const range* ranges, int count, link_location* out)
+{
+    const struct {
+        uintptr_t address;
+        size_t size;
+    } fields[LINK_COUNT] = {
+        [LINK_HEAP] = { ROOD_HEAP_BASE, ROOD_HEAP_SIZE },
+        [LINK_HEAP_HEAD] = { (uintptr_t)&heapA, sizeof(heapA) },
+        [LINK_EMPTY_HEAD] = { (uintptr_t)&heapB, sizeof(heapB) },
+        [LINK_IN_GAME] = { (uintptr_t)&_inGame, sizeof(_inGame) },
+        [LINK_LOOT_HEAD] = { (uintptr_t)&_lootListHead, sizeof(_lootListHead) },
+        [LINK_LOOT_MENU] = { (uintptr_t)&vs_menu_frameworkLootLists, sizeof(vs_menu_frameworkLootLists) },
+        [LINK_EVENT_OPCODES] = { (uintptr_t)_opcodeFunctionTable, sizeof(_opcodeFunctionTable) },
+        [LINK_CD_QUEUE] = { (uintptr_t)_cdQueue, sizeof(_cdQueue) },
+        [LINK_ACTOR_ROSTER] = { (uintptr_t)vs_battle_actors, sizeof(vs_battle_actors) },
+        [LINK_PLAYER] = { (uintptr_t)&vs_battle_characterState, sizeof(vs_battle_characterState) },
+    };
+    for (int f = 0; f < LINK_COUNT; f++) {
+        out[f] = (link_location) { .region = -1 };
+        if (!fields[f].address)
+            continue;
+        for (int i = 0; i < count; i++) {
+            uintptr_t start = (uintptr_t)ranges[i].start;
+            if (fields[f].address < start || fields[f].size > ranges[i].size)
+                continue;
+            uintptr_t offset = fields[f].address - start;
+            if (offset <= ranges[i].size - fields[f].size) {
+                out[f] = (link_location) { i, offset };
+                break;
+            }
+        }
+    }
+}
+
+extern const snapshot_loot_layout pc_snapshot_loot_layout __attribute__((weak));
+
+static int allocator_links(char** fields, int encode)
+{
+    size_t units = ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1;
+    return snapshot_heap_list(fields[LINK_HEAP], fields[LINK_HEAP_HEAD], units,
+               ROOD_HEAP_BASE, (uintptr_t)&heapA, encode)
+        && snapshot_heap_list(fields[LINK_HEAP], fields[LINK_EMPTY_HEAD], 0,
+               ROOD_HEAP_BASE, (uintptr_t)&heapB, encode);
+}
+
+static const char* heap_objects(char** fields, int encode)
+{
+    int active = 0;
+    if (fields[LINK_IN_GAME])
+        memcpy(&active, fields[LINK_IN_GAME], sizeof active);
+    if (&_lootListHead && &vs_menu_frameworkLootLists && &pc_snapshot_loot_layout) {
+        if (!fields[LINK_LOOT_HEAD] || !fields[LINK_LOOT_MENU] || !fields[LINK_IN_GAME])
+            return "missing battle loot roots";
+        if (!snapshot_loot_list(fields[LINK_HEAP], fields[LINK_HEAP_HEAD],
+                fields[LINK_LOOT_HEAD], fields[LINK_LOOT_MENU], ROOD_HEAP_BASE,
+                pc_snapshot_loot_layout, active, encode))
+            return "invalid battle loot links";
+    }
+    if (vs_battle_actors && &vs_battle_characterState && &pc_snapshot_actor_layout) {
+        if (!fields[LINK_ACTOR_ROSTER] || !fields[LINK_PLAYER] || !fields[LINK_IN_GAME])
+            return "missing battle actor roots";
+        if (!snapshot_actor_links(fields[LINK_HEAP], fields[LINK_HEAP_HEAD],
+                fields[LINK_ACTOR_ROSTER], fields[LINK_PLAYER], ROOD_HEAP_BASE,
+                pc_snapshot_actor_layout, active, encode))
+            return "invalid battle actor links";
+    }
+    return NULL;
+}
+
+static const char* memory_links(char** images, const link_location* locations, int encode)
+{
+    char* fields[LINK_COUNT] = { 0 };
+    for (int i = 0; i < LINK_COUNT; i++)
+        if (locations[i].region >= 0)
+            fields[i] = images[locations[i].region] + locations[i].offset;
+
+    if (_cdQueue) {
+        if (!fields[LINK_CD_QUEUE] || !&pc_asset_count || !pc_asset_path || !&pc_overlay_modules_count)
+            return "missing asset catalog or disc queue";
+        snapshot_catalog assets = { pc_asset_count, pc_asset_path };
+        snapshot_catalog modules = { pc_overlay_modules_count, module_name };
+        if (!snapshot_queue_catalog(fields[LINK_CD_QUEUE], assets, modules, encode))
+            return "invalid disc queue asset or module ID";
+    }
+    if (_opcodeFunctionTable && (!fields[LINK_EVENT_OPCODES] ||
+        !snapshot_event_opcodes(fields[LINK_EVENT_OPCODES], _opcodeFunctionTable, encode)))
+        return "invalid battle event opcode link";
+    if (!&heapA || !&heapB)
+        return NULL;
+    if (!fields[LINK_HEAP] || !fields[LINK_HEAP_HEAD] || !fields[LINK_EMPTY_HEAD])
+        return "missing heap allocator region";
+    /* Heap object codecs read the allocator's ID form in both directions. */
+    if (encode) {
+        if (!allocator_links(fields, 1))
+            return "invalid heap allocator links";
+    } else {
+        size_t units = ROOD_HEAP_SIZE / VS_HEAP_UNIT - 1;
+        if (!snapshot_heap_list_check(fields[LINK_HEAP], fields[LINK_HEAP_HEAD], units) ||
+            !snapshot_heap_list_check(fields[LINK_HEAP], fields[LINK_EMPTY_HEAD], 0))
+            return "invalid heap allocator links";
+    }
+    const char* why = heap_objects(fields, encode);
+    if (why)
+        return why;
+    if (!encode && !allocator_links(fields, 0))
+        return "invalid heap allocator links";
+    return NULL;
 }
 
 /* Oracle consumers share the snapshot's range list. The texture memory is not one of the ranges: the oracle's digest of it is pc_vram_transfer_digest. */
@@ -446,9 +592,30 @@ static uint64_t layout_key(void) { return &pc_snapshot_layout_key ? pc_snapshot_
 /* ---- the file ---- */
 /* Older states are refused, not shimmed: a format 2 file holds the game's array inside the statics' range (a range this build does not have: the
  * statics' layout moved with it, which the layout key also says), and a state is valid for one build of the game's code anyway. */
-#define OLD_FORMAT "made by an older save state format (the texture memory is a chunk of its own now): not resumable, make a new state"
+#define OLD_FORMAT "save state format changed: make a new state"
 #define MAGIC "ROODSNAP"
-#define VERSION 3 /* 2: the stack from the vsync boundary, code and layout keys; 3: the texture memory is a chunk of its own (TEXMEM), no longer the game's 2 MB array inside the statics, and the picture is cell-sparse */
+#define VERSION 10 /* Actor model instances link to SHP allocations. */
+#define STACK_REGION 1u
+
+/* The name and section belong to the game's region, independent of its
+ * address and position in the linker or overlay table. Reserve 0 for
+ * non-memory chunks and 1 for the native stack image. */
+static uint32_t region_id(const range* r)
+{
+    uint64_t hash = fnv(r->name, strlen(r->name) + 1, FNV0);
+    return 2 + fnv(r->section, strlen(r->section), hash) % (UINT32_MAX - 1u);
+}
+
+static int region_ids(const range* r, int count, uint32_t* ids)
+{
+    for (int i = 0; i < count; i++) {
+        ids[i] = region_id(&r[i]);
+        for (int j = 0; j < i; j++)
+            if (ids[j] == ids[i])
+                return 0;
+    }
+    return 1;
+}
 /* TEXMEM: the game's texture memory (1024 x 512 16-bit texels: the pages, palettes and frame areas the game and the texture provider read), cell-sparse
  * (state_cells.h: 64 x 16 cells, the provider's own grid, all-zero cells absent), so a state holds the texture data and not the owner's array;
  * a load hands it to the owner (pc_texmem_state_restore) and the renderer's layers and palettes follow from it.
@@ -463,13 +630,15 @@ typedef struct {
     uint64_t canary;
 } header;
 typedef struct {
-    uint32_t tag, reserved;
+    uint32_t tag, region;
+    /* Legacy address guard: the payload still holds native pointers.
+     * Restoration takes the destination from the region table. */
     uint64_t address, size;
 } chunk;
 
-static int write_chunk(FILE* f, uint32_t tag, const void* address, const void* data, uint64_t size)
+static int write_chunk(FILE* f, uint32_t tag, uint32_t region, const void* address, const void* data, uint64_t size)
 {
-    chunk c = { tag, 0, (uint64_t)(uintptr_t)address, size };
+    chunk c = { tag, region, (uint64_t)(uintptr_t)address, size };
     return fwrite(&c, sizeof c, 1, f) == 1 && (!size || fwrite(data, 1, (size_t)size, f) == size);
 }
 
@@ -518,6 +687,31 @@ static void make_parent(const char* path)
         }
 }
 
+static int write_memory(FILE* f, const range* r, const uint32_t* ids, int n)
+{
+    char* images[MAX_RANGES] = { 0 };
+    link_location locations[LINK_COUNT];
+    link_locations(r, n, locations);
+    int ok = 1;
+    for (int j = 0; j < LINK_COUNT && ok; j++) {
+        int i = locations[j].region;
+        if (i < 0 || images[i])
+            continue;
+        images[i] = malloc(r[i].size);
+        ok = images[i] != NULL;
+        if (ok)
+            memcpy(images[i], r[i].start, r[i].size);
+    }
+    if (ok)
+        ok = !memory_links(images, locations, 1);
+    for (int i = 0; i < n && ok; i++)
+        ok = write_chunk(f, CHUNK_MEMORY, ids[i], r[i].start,
+            images[i] ? images[i] : r[i].start, r[i].size);
+    for (int i = 0; i < n; i++)
+        free(images[i]);
+    return ok;
+}
+
 static const uint8_t* save_picture; /* pc_snapshot_point's picture of the target (CHUNK_PICTURE), while it writes */
 static int write_file(const char* path, uintptr_t sp, char* error, int esize)
 {
@@ -530,6 +724,13 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
     char* top = stack + stack_size;
     if (sp < (uintptr_t)stack || sp >= (uintptr_t)top) {
         snprintf(error, (size_t)esize, "not on the game stack");
+        return -1;
+    }
+    range r[MAX_RANGES];
+    int n = ranges(r);
+    uint32_t ids[MAX_RANGES];
+    if (!region_ids(r, n, ids)) {
+        snprintf(error, (size_t)esize, "duplicate snapshot region identity");
         return -1;
     }
     char part[1100];
@@ -553,18 +754,15 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
     int ok = fwrite(&h, sizeof h, 1, f) == 1;
     if (pc_sound_lock)
         pc_sound_lock(); /* the audio thread ticks the driver: not while its state is copied */
-    range r[MAX_RANGES];
-    int n = ranges(r);
-    for (int i = 0; i < n && ok; i++)
-        ok = write_chunk(f, CHUNK_MEMORY, r[i].start, r[i].start, r[i].size);
-    ok = ok && write_chunk(f, CHUNK_MEMORY, (void*)sp, (void*)sp, (uint64_t)((uintptr_t)top - sp));
+    ok = ok && write_memory(f, r, ids, n);
+    ok = ok && write_chunk(f, CHUNK_MEMORY, STACK_REGION, (void*)sp, (void*)sp, (uint64_t)((uintptr_t)top - sp));
     if (ok && pc_spu_state_size) {
         int size = pc_spu_state_size();
         void* spu = malloc((size_t)size);
         ok = spu != NULL;
         if (ok) {
             pc_spu_state_save(spu);
-            ok = write_chunk(f, CHUNK_SPU, NULL, spu, (uint64_t)size);
+            ok = write_chunk(f, CHUNK_SPU, 0, NULL, spu, (uint64_t)size);
         }
         free(spu);
     }
@@ -576,21 +774,21 @@ static int write_file(const char* path, uintptr_t sp, char* error, int esize)
         ok = fog != NULL;
         if (ok) {
             pc_fog_state_save(fog);
-            ok = write_chunk(f, CHUNK_FOG, NULL, fog, (uint64_t)size);
+            ok = write_chunk(f, CHUNK_FOG, 0, NULL, fog, (uint64_t)size);
         }
         free(fog);
     }
     static uint8_t blob[SC_HEAD + 1024 * 512 * 4]; /* (the worst of the two) */
     if (ok && pc_texmem_state_view)
-        ok = write_chunk(f, CHUNK_TEXMEM, NULL, blob, state_cells_pack(pc_texmem_state_view(), 2, blob));
+        ok = write_chunk(f, CHUNK_TEXMEM, 0, NULL, blob, state_cells_pack(pc_texmem_state_view(), 2, blob));
     size_t log_size;
     char* log = read_log(&log_size);
     if (ok && log)
-        ok = write_chunk(f, CHUNK_LOG, NULL, log, log_size);
+        ok = write_chunk(f, CHUNK_LOG, 0, NULL, log, log_size);
     free(log);
     if (ok && save_picture)
-        ok = write_chunk(f, CHUNK_PICTURE, NULL, blob, state_cells_pack(save_picture, 4, blob));
-    ok = ok && write_chunk(f, CHUNK_END, NULL, NULL, 0);
+        ok = write_chunk(f, CHUNK_PICTURE, 0, NULL, blob, state_cells_pack(save_picture, 4, blob));
+    ok = ok && write_chunk(f, CHUNK_END, 0, NULL, NULL, 0);
     ok = !fclose(f) && ok;
     if (!ok || pc_replace_file(part, path)) {
         remove(part);
@@ -764,6 +962,7 @@ int pc_snapshot_check(const char* path, char* why, int size)
 typedef struct {
     chunk c;
     char* data;
+    char* region_at; /* resolved during preparation */
 } loaded;
 
 /* Read a whole snapshot and check it fits this build; NULL with `why`. */
@@ -860,23 +1059,37 @@ static const char* prepare(const char* path, prepared* p)
     size_t game_stack_size;
     char* stack = pc_game_stack(&game_stack_size);
     range r[MAX_RANGES];
-    int n = ranges(r), have_stack = 0, have_texmem = 0;
+    int n = ranges(r), have_texmem = 0, memory_regions = 0;
+    uint32_t ids[MAX_RANGES];
+    unsigned char seen[MAX_RANGES] = { 0 };
     char* stack_at = NULL;
+    char* images[MAX_RANGES] = { 0 };
+    if (chunks && !region_ids(r, n, ids))
+        why = "duplicate snapshot region identity";
     for (int i = 0; chunks && i < count && !why; i++) {
         const chunk* c = &chunks[i].c;
         if (c->tag == CHUNK_MEMORY) {
-            char* at = (char*)(uintptr_t)c->address;
-            int known = 0;
-            for (int j = 0; j < n; j++)
-                known |= r[j].start == at && r[j].size == c->size;
-            if (known)
+            if (c->region == STACK_REGION) {
+                uintptr_t base = (uintptr_t)stack;
+                uintptr_t sp = CTX_SP(&hp->boundary);
+                if (!stack || stack_at || c->address != sp || sp < base || sp - base >= game_stack_size
+                    || c->size != game_stack_size - (sp - base))
+                    why = "invalid game stack region";
+                else
+                    stack_at = (char*)sp;
                 continue;
-            if (stack && at >= stack && at + c->size == stack + game_stack_size && !have_stack
-                && (uintptr_t)at == CTX_SP(&hp->boundary)) {
-                have_stack = 1;
-                stack_at = at;
-            } else
-                why = "a memory range this build does not have";
+            }
+            int j = 0;
+            while (j < n && ids[j] != c->region)
+                j++;
+            if (j == n || seen[j] || c->size != r[j].size || c->address != (uintptr_t)r[j].start) {
+                why = "invalid named memory region";
+                continue;
+            }
+            seen[j] = 1;
+            memory_regions++;
+            chunks[i].region_at = r[j].start;
+            images[j] = chunks[i].data;
         } else if (c->tag == CHUNK_TEXMEM || c->tag == CHUNK_PICTURE) {
             int bpp = c->tag == CHUNK_TEXMEM ? 2 : 4;
             if (!state_cells_check((const uint8_t*)chunks[i].data, (size_t)c->size, bpp))
@@ -889,14 +1102,14 @@ static const char* prepare(const char* path, prepared* p)
         why = "no texture memory chunk";
     if (chunks && !why && !stack)
         why = "the game stack is not at its fixed address";
-    if (chunks && !why && !have_stack)
+    if (chunks && !why && !stack_at)
         why = "no game stack";
+    if (chunks && !why && memory_regions != n)
+        why = "missing ranges";
     if (chunks && !why) {
-        int memory = 0;
-        for (int i = 0; i < count; i++)
-            memory += chunks[i].c.tag == CHUNK_MEMORY;
-        if (memory != n + 1)
-            why = "missing ranges";
+        link_location locations[LINK_COUNT];
+        link_locations(r, n, locations);
+        why = memory_links(images, locations, 0);
     }
     if (why)
         discard(p);
@@ -923,11 +1136,11 @@ static char* apply(prepared* p, const char* path, int replay_log, size_t* stack_
         const chunk* c = &p->chunks[i].c;
         char* data = p->chunks[i].data;
         if (c->tag == CHUNK_MEMORY) {
-            if ((char*)(uintptr_t)c->address == p->stack_at) {
+            if (c->region == STACK_REGION) {
                 stack_image = data, *stack_bytes = (size_t)c->size;
                 continue;
             }
-            memcpy((void*)(uintptr_t)c->address, data, (size_t)c->size);
+            memcpy(p->chunks[i].region_at, data, (size_t)c->size);
         } else if (c->tag == CHUNK_SPU) {
             if (!pc_spu_state_load || !pc_spu_state_load(data, (int)c->size)) {
                 fprintf(stderr, "[snapshot] cannot resume %s: the SPU state does not fit\n", path);

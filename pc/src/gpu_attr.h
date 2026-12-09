@@ -71,6 +71,10 @@ typedef struct {
     float m[9], origin[3]; /* the matrix that turns the model points (row-major) and where it puts them */
     short pts[2][3];
 } pc_hw_sphere_seg;
+/* The world centres of a fixed-layer particle on two consecutive ticks. */
+typedef struct {
+    float previous[3], current[3];
+} pc_particle_motion;
 typedef struct {
     short effect;  /* the drop shadow or effect range holding it (gpu_hw.c active_effects), -1 none */
     short span;    /* its scanline fill shape (pc_hw_span_shape), -1 none */
@@ -89,6 +93,8 @@ typedef struct {
     int sphere; /* a draw item that is a segment of the targeting sphere (draw_items.h pc_frame_drawing_sphere): 1 + (shape * 512 + point) | intensity << 16, 0 none */
     unsigned char has_present; /* a draw item a presenter places (draw_items.h pc_frame_present) */
     pc_present_path present;
+    unsigned char has_particle_motion;
+    pc_particle_motion particle_motion;
     unsigned char has_sub; /* a phase list's item placed finer than whole pixels (draw_items.h pc_item sub): the offsets */
     float sub[3];
     unsigned char ui_motion; /* the shared per-present transform, index + 1 */

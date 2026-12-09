@@ -571,7 +571,7 @@ int vs_menu8_exec(u_char* state)
         i = selectedRow + 1;
         if (i != 0) {
             if (i > 0) {
-                vs_mainMenu_flyoutMenuRightAndHoistSelection(vs_menu_frameworkMenuMemory.unk85[5], 1);
+                vs_mainMenu_flyoutMenuRightAndHoistSelection(vs_menu_frameworkMenuMemory.optionsRow[5], 1);
                 switch (selectedRow) {
                 case 0:
                     *state = simpleMap;

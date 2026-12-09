@@ -29,9 +29,9 @@ fn setKind(a: *v.D_800F4538_t, n: u8) void {
 }
 
 /// orig: vs_actors_setDirectMovement (pc/src/battle_motion.c)
-/// func_800B64CC with c = a, then byte 0x1848 cleared (the kind becomes 0).
+/// vs_actors_queueDirectionalMovement with c = a, then byte 0x1848 cleared (the kind becomes 0).
 pub fn setMotionRequestParams(id: c_int, a: c_int, b: c_int) callconv(.c) void {
-    c.func_800B64CC(id, a, b, a);
+    c.vs_actors_queueDirectionalMovement(id, a, b, a);
     objectOf(id).turnState.mode = 0;
 }
 
@@ -51,7 +51,7 @@ pub fn setMotionRequestAnimated(id: c_int, pos: [*]const c_uint, b: c_int, cc: c
     a.turnState.distance = @bitCast(b);
     a.turnState.facing = @bitCast(@as(u16, @truncate(@as(c_uint, @bitCast(cc)))));
     setPosition(a, pos);
-    psx.bitsAt(u8, &a.unk0._bits_skip, 2).* |= 0x20;
+    psx.bitsAt(u8, &a.instance._bits_skip, 2).* |= 0x20;
     setKind(a, 3);
 }
 

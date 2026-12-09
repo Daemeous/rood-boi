@@ -34,11 +34,11 @@ pub fn pc_cb_80092540(p: ?*v.vs_field_SwingEffectRecord) callconv(.c) c_int {
 }
 
 /// orig: pc_cb_80092C68 (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
-/// Room-effect table entry: runs func_80092C68 on the entry's two objects.
+/// Room-effect table entry: runs vs_field_setRoomEffectBoxVelocity on the entry's two objects.
 pub fn pc_cb_80092C68(a: ?*v.func_80092F74_t, b: ?*v.vs_field_RoomEffectCommandHeader) callconv(.c) c_int {
     // The C's cast to the 4-aligned vs_field_RoomEffectCommand never checks alignment.
     @setRuntimeSafety(false);
-    return c.func_80092C68(@ptrCast(a), @ptrCast(@alignCast(b)));
+    return c.vs_field_setRoomEffectBoxVelocity(@ptrCast(a), @ptrCast(@alignCast(b)));
 }
 
 /// orig: pc_cb_80092E14 (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)

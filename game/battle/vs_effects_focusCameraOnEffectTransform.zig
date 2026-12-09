@@ -13,9 +13,9 @@ pub fn vs_effects_focusCameraOnEffectTransform(script: ?*v.vs_effects_EffectInst
     c.vs_effects_captureEffectCamera(@ptrCast(&keys[0]));
     c.vs_effects_captureEffectCamera(@ptrCast(&keys[1]));
     const entry = psx.at(&s.transforms, index); // transforms[16]: the index is not checked
-    keys[1].lookAt.vx = entry.unk38.t[0] *% 4096;
-    keys[1].lookAt.vy = entry.unk38.t[1] *% 4096;
-    keys[1].lookAt.vz = entry.unk38.t[2] *% 4096;
+    keys[1].lookAt.vx = entry.world.t[0] *% 4096;
+    keys[1].lookAt.vy = entry.world.t[1] *% 4096;
+    keys[1].lookAt.vz = entry.world.t[2] *% 4096;
     v.g.vs_effects_cameraMotionFrame().* = 0;
     if (frames == 0) {
         frames = 1;

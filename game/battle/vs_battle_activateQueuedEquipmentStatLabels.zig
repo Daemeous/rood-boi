@@ -14,8 +14,8 @@ pub fn vs_battle_activateQueuedEquipmentStatLabels() callconv(.c) void {
     while (i < v.g.vs_battle_floatingLabelCount().*) : (i += 1) {
         const base: [*]v.D_800F1BAC_t = @ptrCast(@alignCast(first.?));
         const p = psx.at(base, i);
-        if (p.unk8.u8[0] == 7) {
-            p.unk8.u8[0] = 6;
+        if (p.key.u8[0] == 7) {
+            p.key.u8[0] = 6;
         }
     }
 }

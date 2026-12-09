@@ -28,11 +28,11 @@ pub fn vs_field_triggerActorTrap(arg0: ?*v._mpdRoomSectionA, arg1: ?*v.func_8006
         1,
     );
     sp10.effectId = psx.conv(u16, @as(c_int, arg0.?.trigger.kind) +% 6);
-    sp10.unk4 = 5;
-    sp10.unk10 = 4;
-    sp10.unk2 = 1;
-    sp10.unk3 = 0;
-    sp10.unk14.u8[0] = psx.conv(u8, targetActor);
-    sp10.unk16.u8[0] = 0xFD;
+    sp10.sourceType = 5;
+    sp10.firstTargetType = 4;
+    sp10.count = 1;
+    sp10.otherCount = 0;
+    sp10.firstTargetValueLow.u8[0] = psx.conv(u8, targetActor);
+    sp10.firstTargetValueHigh.u8[0] = 0xFD;
     _ = c.vs_effects_beginSecondaryEffects(psx.cptr(c.func_800CF0E8_t, &sp10), 0);
 }

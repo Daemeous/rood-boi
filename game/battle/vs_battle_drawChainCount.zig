@@ -9,21 +9,21 @@ const TextStatus = *const fn (?*const anyopaque, ?*const anyopaque) callconv(.c)
 
 
 /// orig: vs_battle_drawChainCount (pc/src/game/BATTLE/BATTLE.PRG/2842C.c)
-/// Draws "1 CHAIN" or "N CHAINS" (N: the entry's unkC) at x, y, slid left by 64/16/4/1 over the entry's first
+/// Draws "1 CHAIN" or "N CHAINS" (N: the entry's value) at x, y, slid left by 64/16/4/1 over the entry's first
 /// four frames (one chain only) and its last four (87..90).
 pub fn vs_battle_drawChainCount(x_arg: c_int, y: c_int, p: *v.D_800F1BAC_t) callconv(.c) void {
     var x = x_arg;
     var text: [16]u8 = undefined;
     const offsets = [_]i16{ 64, 16, 4, 1 };
-    if (p.unkB < 4 and p.unkC == 1) {
-        x -%= offsets[p.unkB];
-    } else if (p.unkB >= 87) {
-        x -%= offsets[@intCast(90 - @as(c_int, p.unkB))]; // the frame counts to 90: past it the C reads its stack
+    if (p.frame < 4 and p.value == 1) {
+        x -%= offsets[p.frame];
+    } else if (p.frame >= 87) {
+        x -%= offsets[@intCast(90 - @as(c_int, p.frame))]; // the frame counts to 90: past it the C reads its stack
     }
-    if (p.unkC == 1) {
+    if (p.value == 1) {
         _ = c.sprintf(&text, @constCast("$1 CHAIN"));
     } else {
-        _ = c.sprintf(&text, @constCast("$%d CHAINS"), @as(c_int, p.unkC));
+        _ = c.sprintf(&text, @constCast("$%d CHAINS"), @as(c_int, p.value));
     }
     // PC_TEXT_STATUS (ui_text: the status words' packets).
     const first = psx.get(common.scratch.get().unk0);

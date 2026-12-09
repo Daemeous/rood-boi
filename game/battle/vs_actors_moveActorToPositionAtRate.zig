@@ -48,26 +48,26 @@ pub fn vs_actors_moveActorToPositionAtRate(arg0: c_int, arg1: ?*v.SVECTOR, arg2:
         const s = arg1.?;
         const temp_a2: u16 = psx.conv(u16, s.pad);
         if (temp_a2 == 0x8000) {
-            var angle: c_int = @as(c_int, s.vx) -% @as(c_int, temp_s0.unk0.position.vx);
-            const a0_2: c_int = @as(c_int, s.vz) -% @as(c_int, temp_s0.unk0.position.vz);
+            var angle: c_int = @as(c_int, s.vx) -% @as(c_int, temp_s0.instance.position.vx);
+            const a0_2: c_int = @as(c_int, s.vz) -% @as(c_int, temp_s0.instance.position.vz);
             if (angle == 0 and a0_2 == 0) {
                 angle = @as(c_int, psx.conv(i16, @as(c_int, temp_a2)));
             } else {
                 angle = 0xC00 -% fixed_angle.atan2Angle(a0_2, angle);
                 angle &= 0xFFF;
             }
-            temp_s0.unk0.facing = psx.conv(i16, angle);
+            temp_s0.instance.facing = psx.conv(i16, angle);
         } else {
-            temp_s0.unk0.facing = psx.conv(i16, @as(c_int, temp_a2));
+            temp_s0.instance.facing = psx.conv(i16, @as(c_int, temp_a2));
         }
-        temp_s0.unk0.turnFrames = 0;
+        temp_s0.instance.turnFrames = 0;
         c.vs_actors_translateActorToAtRate(arg0, psx.cptr(c.SVECTOR, s), 0);
         return;
     }
 
     const s = arg1.?;
-    var angle: c_int = @as(c_int, s.vx) -% @as(c_int, temp_s0.unk0.position.vx);
-    var a0_2: c_int = @as(c_int, s.vz) -% @as(c_int, temp_s0.unk0.position.vz);
+    var angle: c_int = @as(c_int, s.vx) -% @as(c_int, temp_s0.instance.position.vx);
+    var a0_2: c_int = @as(c_int, s.vz) -% @as(c_int, temp_s0.instance.position.vz);
     if (angle == 0 and a0_2 == 0) {
         const temp_v1: u16 = psx.conv(u16, s.pad);
         if (temp_v1 == 0x8000) {

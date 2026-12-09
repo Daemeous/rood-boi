@@ -208,7 +208,7 @@ These stay in `src/` at the flip (PORTING.md §12). Their rows are in the append
 - **S (58).** (a) Zeroing of stack the PS1 left undefined and the C copies whole into compared state
   (`sp10 = (func_800CF0E8_t) { 0 }` and kin, 23 rows: `vs_effects_queueActionHitEffect`, `vs_effects_spawnGroundPlaneImpactEffect`, `vs_battle_startActionPresentation`,
   `vs_effects_makeBoneTrailRequest`, `vs_effects_updateParticleGravityAndDrag`...); (b) PS1 reads of address 0 mapped to `0x80000000` or skipped
-  when an actor slot is empty (`_removeActorAtIndex`, `vs_battle_playWeaponDrawnAttack`, `func_800A17BC`, `vs_actors_moveActorToTileAtRate`,
+  when an actor slot is empty (`_removeActorAtIndex`, `vs_battle_playWeaponDrawnAttack`, `vs_actors_readBoneMatrixAndArmature`, `vs_actors_moveActorToTileAtRate`,
   `vs_actors_updateAndDrawRoomModels`, `vs_effects_tickEffectTimeline`...); (c) stack arrays made `static` so a returned pointer stays
   readable (`vs_field_findMovingPlatformById` in `3A1A0.c` and `40564.c`); (d) fail-loud checks
   (`pc_require_native_callback`, `pc_unimplemented`); (e) four in SLUS (`25AC.c` NULL music config
@@ -390,7 +390,7 @@ was fixed: the shadow report works while a routed call spans the RPC's vsync and
 functions (`coverage_dropped` past that); `vs_effects_beginSecondaryEffects`'s 0xE8-byte copy out of the 0xE4-byte
 `func_8006C4C4_t` (a 4-byte over-read, both sides); the uninitialised SVECTOR pads
 `_computeStepAndDisplacement` and `vs_battle_startActionPresentation` hand the GTE; and `vs_battle_previewActionAgainstActor`'s `sp870[2]`, which
-`func_800A1B9C` fills with three halfwords: on the host the third lands on the area's shape and `unk1`
+`vs_actors_getBoneEndpointByLimb` fills with three halfwords: on the host the third lands on the area's shape and `unk1`
 (the PS1 frame has room for it). Both sides pin that overlap in an explicit struct; the PS1-faithful
 layout changes enemy casts and is a gameplay change left for later. State compares are about 1.6x
 faster (`state_diff.c` pools its buffers and skips equal pages).
@@ -483,7 +483,7 @@ Line numbers are those of `9a402e6`. Files are in `src/BATTLE/BATTLE.PRG/` excep
 | 45 | 146C.c:15783-15793 | vs_field_unloadCurrentRoom | L |  | D_800F18E4 is _zoneContext.mpdEnemies (0x800F1880 + 0x64): |  |  | keep |
 | 46 | 146C.c:16076-16081 | vs_field_drawRoomScene (scene_submit.inc, charge_skip.inc) | A+F | F1 | `#include "pc/src/scene_submit.inc"` | yes (charge skip statics) | - | keep scene_submit.inc; charge_skip.inc becomes owned code |
 | 47 | 146C.c:16085-16093 | vs_field_drawRoomGeometry | F | F11 | Lighting capture: world-space room geometry and this frame's camera. |  | yes | delete the C block; Zig keeps the call |
-| 48 | 146C.c:16630-16632 | func_8008C458 | A |  | func_8008C458 is defined by the PC C elsewhere; the PS1 wrapper is left out |  |  | keep |
+| 48 | 146C.c:16630-16632 | vs_field_sampleRoomGroundColor | A |  | vs_field_sampleRoomGroundColor is defined by the PC C elsewhere; the PS1 wrapper is left out |  |  | keep |
 | 49 | 146C.c:16849-16853 | vs_field_drawMovingPlatformShadows (room_shadows.inc) | A |  | `#include "pc/src/room_shadows.inc"` |  |  | keep |
 | 50 | 146C.c:17692-17699 | vs_field_drawRoomBackground | F | F17 | Widescreen: its tiles reach past the 4:3 screen's sides; they fill the 16:9 view's (pc/src/widescreen.h). | GTE output when on (pc_gte_anchored counter balanced when off) | yes | delete the C block; Zig keeps the call |
 | 51 | 146C.c:17912-17915 | vs_effects_drawRainParticles | F | F13 | `pc_weather_drop_packet(` |  | yes | delete the C block; Zig keeps the call |
@@ -529,11 +529,11 @@ Line numbers are those of `9a402e6`. Files are in `src/BATTLE/BATTLE.PRG/` excep
 | 91 | 38C1C.c:7-10 | (file scope) | F | F17 | `#include "pc/src/psx_types.h"` | GTE output when on (pc_gte_anchored counter balanced when off) | decl | delete with its call sites |
 | 92 | 38C1C.c:38-60 | vs_actors_getBoneScreenPosition | A |  | SetRotMatrix/SetTransMatrix for the PS1 inline asm |  |  | keep |
 | 93 | 38C1C.c:76-94 | vs_actors_getBoneScreenPosition | F | F17 | A screen position for 2D (labels, icons, sound): 4:3, not narrowed (pc/src/widescreen.h). | GTE output when on (pc_gte_anchored counter balanced when off) | yes | delete the C block; Zig keeps the call |
-| 94 | 38C1C.c:206-212 | func_800A1720 | S |  | Empty slot: see func_800A17BC (PS1 address 0 at 0x80000000). |  |  | keep |
-| 95 | 38C1C.c:226-238 | func_800A17BC | S |  | An effect can follow an actor slot that is empty (a room entered out of story order: |  |  | keep |
+| 94 | 38C1C.c:206-212 | vs_actors_readAttachmentMatrix | S |  | Empty slot: see vs_actors_readBoneMatrixAndArmature (PS1 address 0 at 0x80000000). |  |  | keep |
+| 95 | 38C1C.c:226-238 | vs_actors_readBoneMatrixAndArmature | S |  | An effect can follow an actor slot that is empty (a room entered out of story order: |  |  | keep |
 | 96 | 38C1C.c:286-292 | vs_actors_anchorPoint | S |  | An empty slot: the PS1 reads physical address 0 (as 0xFA below). |  |  | keep |
 | 97 | 38C1C.c:300-308 | vs_actors_anchorPoint | S |  | Action 0 (vs_battle_initializeActionTargeting: misc item 357, an unnamed slot whose map entry is 0, listed as usable) frames... |  |  | keep |
-| 98 | 38C1C.c:380-386 | func_800A1C10 | S |  | The original reads the model before its NULL check (PS1 low RAM); |  |  | keep |
+| 98 | 38C1C.c:380-386 | vs_actors_computeBoneEndpoint | S |  | The original reads the model before its NULL check (PS1 low RAM); |  |  | keep |
 | 99 | 3A1A0.c:347-353 | vs_actors_placeActorInRoom | S |  | No matching platform: the original reads through NULL, i.e. |  |  | keep |
 | 100 | 3A1A0.c:665-671 | vs_field_findActorAboveGimmick | S |  | vs_field_dropUnsupportedGimmickStack passes vs_field_gimmickInstances[0] when no object stacks on the removed one; |  |  | keep |
 | 101 | 3A1A0.c:1098-1104 | vs_field_findMovingPlatformById | S |  | The original returns a pointer into this stack array, which stays readable on PS1; |  |  | keep |
@@ -725,7 +725,7 @@ only), so no Zig repeats their hooks and the battle flip does not touch them: th
 | 276 | event_callbacks.inc:2-12 (generated) | (11 wrappers `pc_event_*`) | A |  | Static wrappers of the event opcode handlers |  | yes (routed, `event_callbacks.zig`) | keep; ported with `vs_event_updateEventPlayback`'s unit (§5 step 1.2) |
 | 277 | event_callbacks.inc:13-270 (generated) | _opcodeFunctionTable[256] | A |  | The opcode table, built from the wrappers and `vs_battle_invalidOpcode` |  | n/a (data) | keep (data stays C) |
 | 278 | effect_callbacks.inc:2-33 (generated) | (32 wrappers `pc_effect_*`) | A |  | Static wrappers of the effect node handlers |  | yes (routed, `effect_callbacks.zig`) | keep; ported with `vs_effects_advanceTextureAnimation`'s unit (§5 step 1.2) |
-| 279 | effect_callbacks.inc:34-85 (generated) | vs_effects_scriptOpcodeHandlers[49], D_800EC324[1] | A |  | The effect callback tables |  | n/a (data) | keep (data stays C) |
+| 279 | effect_callbacks.inc:34-85 (generated) | vs_effects_scriptOpcodeHandlers[49], vs_effects_scriptBehaviors[1] | A |  | The effect callback tables |  | n/a (data) | keep (data stays C) |
 | 280 | charge_skip.inc:49-114 | charge_skip_hold_vsyncs, _kind, pc_charge_skip_state, charge_skip_now | F | F1 | The skip's decision: hold in vsyncs, the action's kind, whether this vsync is a wind-up and Skip applies; statics `charge_skip_from_set`, `charge_skip_from` | yes (the file statics) | yes (routed, `charge_skip.zig`) | Zig is the owned copy; drop the include when `vs_battle_exec` is ported (its `pc_charge_skip(4/5)` calls need it until then) |
 | 281 | charge_skip.inc:115-182 | charge_skip_load, pc_charge_skip, pc_charge_skip_pump, _pumped | F | F1 | Runs the effect loader's steps back to back with the CD reads (`pc_cd_queue_load`), then the skip itself | yes (CD queue slot `vs_effects_resourceReadSlot`, loader state) | yes | as above |
 | 282 | charge_skip.inc:183-238 | pc_charge_skip_hold, pc_charge_skip_name | F | F1 | Keeps the name window up past a skipped release; statics `charge_skip_held`, `_held_at`, `_held_vsyncs` | yes (name window, text box 7) | yes | as above |

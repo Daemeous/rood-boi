@@ -267,21 +267,21 @@ static void effect_nodes(struct json* j)
             j->p += sprintf(j->p, "\"unk10_%d\":%d,", i, n->registers[i]);
         for (int i = 0; i < 16; ++i) {
             func_800CE714_t2_2* e = &n->transforms[i];
-            j->p += sprintf(j->p, "\"entry%d\":\"%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%llx,%llx\",", i, e->unk0, e->unk4,
-                e->unk8, e->unkC, e->unk10, e->unk14, e->unk18, e->unk1C, e->unk20, e->unk24, e->unk28, e->unk2C,
-                e->unk30, e->unk34, e->unk35, e->unk36, e->unk37, e->unkBE, fnv(&e->unk38, sizeof e->unk38 + sizeof e->unk58),
-                fnv(e->unk78, sizeof e->unk78 + 2 + sizeof e->unkC0));
+            j->p += sprintf(j->p, "\"entry%d\":\"%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%llx,%llx\",", i, e->rotationXY, e->rotationZAndFlags,
+                e->reserved8, e->reservedAndFrame, e->reserved10, e->reserved14, e->reserved18, e->positionX, e->positionY, e->positionZ, e->positionPad, e->reserved2C,
+                e->reserved30, e->actor, e->bone, e->targetActor, e->targetBone, e->savedPad, fnv(&e->world, sizeof e->world + sizeof e->view),
+                fnv(e->attachmentFacingAndSavedXYZ, sizeof e->attachmentFacingAndSavedXYZ + 2 + sizeof e->splineControls));
         }
-        put(j, "t3a", n->context.effectId); put(j, "t3b", n->context.unk3A); put(j, "t3c", n->context.unk3C);
+        put(j, "t3a", n->context.effectId); put(j, "t3b", n->context.phase); put(j, "t3c", n->context.parameter);
         j->p += sprintf(j->p, "\"particles\":[");
         int k = 0;
         for (func_800D2904_t* p = n->particles; p && k < 96 && pc_game_pointer_ok(p, sizeof *p); p = p->next, ++k) {
             if (j->p + 512 > j->end)
                 break;
             j->p += sprintf(j->p, "\"%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%llx,%u,%d,%d,%d,%d,%d,%d\",",
-                p->unk8, p->unkA, p->unkC, p->unk10, p->unk14, p->unk18[0], p->unk18[1], p->unk18[2], p->unk24[0],
-                p->unk24[1], p->unk24[2], p->unk30[0], p->unk30[1], p->unk30[2], p->unk5C, p->lifetime,
-                fnv(&p->sprite, 0x18), p->unk60_0 | p->unk60_8 << 8 | p->unk60_12 << 12, p->unk62[0], p->unk62[1], p->unk62[2], p->unk6A,
+                p->mass, p->gravityScale, p->positionX, p->positionY, p->positionZ, p->velocity[0], p->velocity[1], p->velocity[2], p->force[0],
+                p->force[1], p->force[2], p->acceleration[0], p->acceleration[1], p->acceleration[2], p->flags, p->lifetime,
+                fnv(&p->sprite, 0x18), p->transparencyCurve | p->variant << 8 | p->reserved61High << 12, p->attractionTarget[0], p->attractionTarget[1], p->attractionTarget[2], p->transformIndex,
                 p->endEvent, p->tickEvent);
         }
         j->p += sprintf(j->p, "\"end\"]},");
@@ -311,13 +311,13 @@ void pc_rpc_battle_state(char* out, unsigned size)
             put(&j, "unk8", (long)a->commandState);
             put(&j, "unk9", (long)a->commandOpcode);
             put(&j, "unkA", (long)a->commandTarget);
-            F(&j, a, unkB);
+            put(&j, "unkB", (long)a->commandFlags);
             put(&j, "unkC", (long)a->commandArg0);
             put(&j, "unk10", a->commandArg1.s32);
             put(&j, "unk14", (long)a->commandArg2);
-            F(&j, a, unk18); F(&j, a, subType); F(&j, a, unk1C);
-            F(&j, a, weaponDrawn); F(&j, a, defeated); put(&j, "flags30", a->flags30.raw); F(&j, a, unk34);
-            F(&j, a, unk38); F(&j, a, unk40);
+            put(&j, "unk18", (long)a->modelId); F(&j, a, subType); put(&j, "unk1C", (long)a->allegiance);
+            F(&j, a, weaponDrawn); F(&j, a, defeated); put(&j, "flags30", a->flags30.raw); put(&j, "unk34", (long)a->spawnAiSettings);
+            put(&j, "unk38", (long)a->aiSettings); put(&j, "unk40", (long)a->allocationKind);
             const vs_battle_actor2* t = vs_battle_actorStats(a);
             if (pc_game_pointer_ok(t, sizeof *t)) {
                 F(&j, t, currentHP); F(&j, t, currentMP); F(&j, t, statuses);
@@ -334,7 +334,7 @@ void pc_rpc_battle_state(char* out, unsigned size)
             put(&j, "tileX", instance->currentTileX); put(&j, "tileZ", instance->currentTileZ);
             put(&j, "flags8", draw->motionFlags); put(&j, "flagsC", draw->supportFlags);
             put(&j, "flags5AC", appearance->poseFlags); F(&j, o, animationId); put(&j, "unk5B9", appearance->runSpeed); put(&j, "unk5BA", appearance->walkSpeed);
-            put(&j, "unk5BC", appearance->animationFrameCount); F(&j, o, unk6E6); F(&j, o, companionSlot); put(&j, "unk18D2", appearance->pendingTargetX); put(&j, "unk18D4", appearance->pendingTargetZ);
+            put(&j, "unk5BC", appearance->animationFrameCount); put(&j, "unk6E6", (long)o->modelId); F(&j, o, companionSlot); put(&j, "unk18D2", appearance->pendingTargetX); put(&j, "unk18D4", appearance->pendingTargetZ);
             F(&j, &o->pose, frame); put(&j, "unk542", (long)o->pose.nextEventFrame); F(&j, &o->blendPose, frame); put(&j, "unk542", (long)o->blendPose.nextEventFrame);
             put(&j, "unk6EE", appearance->platformOffsetX); put(&j, "unk6EF", appearance->platformOffsetZ);
             j.p += sprintf(j.p, "\"end\":0},");
@@ -356,14 +356,14 @@ void pc_rpc_battle_state(char* out, unsigned size)
         if (s) {
             j.p += sprintf(j.p, "\"ai\":{");
             put(&j, "flags0", s->flags0.word); put(&j, "flags4", s->flags4.word); put(&j, "flags8", s->flags8.word);
-            put(&j, "flagsC", s->flagsC.word); F(&j, s, flagE); F(&j, s, flagF); F(&j, s, unk10); F(&j, s, unk11);
-            F(&j, s, unk12); F(&j, s, flag13); F(&j, s, unk14); F(&j, s, target16); F(&j, s, maxActionCost);
+            put(&j, "flagsC", s->flagsC.word); F(&j, s, flagE); F(&j, s, flagF); put(&j, "unk10", s->resourceStatusRestricted); put(&j, "unk11", s->lowMp);
+            put(&j, "unk12", s->lowHp); F(&j, s, flag13); put(&j, "unk14", s->perceptionSkipped); F(&j, s, target16); F(&j, s, maxActionCost);
             F(&j, s, unk18); F(&j, s, dead); F(&j, s, flag20); F(&j, s, f21); F(&j, s, f23); F(&j, s, f24);
             F(&j, s, allowFallback); F(&j, s, field2A); F(&j, s, special); F(&j, s, f2C); F(&j, s, f2D);
-            put(&j, "tile", s->tile.raw); F(&j, s, unk3C); F(&j, s, unk40); F(&j, s, options); F(&j, s, timer44);
+            put(&j, "tile", s->tile.raw); put(&j, "unk3C", s->rememberedTargetTile); put(&j, "unk40", s->targetMemoryFrames); F(&j, s, options); F(&j, s, timer44);
             put(&j, "px", s->position.xyz[0]); put(&j, "py", s->position.xyz[1]); put(&j, "pz", s->position.xyz[2]);
             F(&j, s, radius); F(&j, s, timer8E); F(&j, s, timer98); F(&j, s, rangeSquared); F(&j, s, step);
-            F(&j, s, distance); F(&j, s, delay); F(&j, s, rate); F(&j, s, row); F(&j, s, unk124); F(&j, s, unk125);
+            F(&j, s, distance); F(&j, s, delay); F(&j, s, rate); F(&j, s, row); put(&j, "unk124", s->previousCommandOpcode); put(&j, "unk125", s->locomotionMode);
             F(&j, s, mode12D); F(&j, s, timer13A); F(&j, s, heading); F(&j, s, moveX);
             j.p += sprintf(j.p, "\"end\":0},");
         }
@@ -378,7 +378,7 @@ void pc_rpc_battle_state(char* out, unsigned size)
  * texture-effects section with their lengths, and whether a room is loaded. */
 int pc_room_loaded(void)
 {
-    return vs_battle_roomData.unk0 == 1;
+    return vs_battle_roomData.isLoaded == 1;
 }
 const unsigned char* pc_room_geometry(unsigned* length)
 {
@@ -392,6 +392,6 @@ const unsigned char* pc_room_effects(unsigned* length)
 }
 const unsigned* pc_room_light_table(int* enabled)
 {
-    *enabled = (signed char)vs_battle_roomData.unk0;
+    *enabled = (signed char)vs_battle_roomData.isLoaded;
     return (const unsigned*)vs_battle_roomData.lightingSection;
 }

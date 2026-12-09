@@ -8,6 +8,8 @@
 #include "pc/src/psx_types.h"
 
 #include "pc/src/pad_input.h"
+#include "pc/src/game_heap.h"
+#include "pc/src/game_cd_queue.h"
 
 /* A file as a disc's own data records it (a zone's tables, the room's background, an actor's sequence): the sector it starts at and its
  * bytes. Only vs_main_dataFileOf reads one; the game holds the file by what the catalog knows (vs_main_DataFile). */
@@ -28,26 +30,6 @@ typedef struct {
     int asset;
     int size;
 } vs_main_AssetFile;
-
-enum vs_main_CdQueueState {
-    vs_main_CdQueueStateFree = 0,
-    vs_main_CdQueueStateAllocated = 1,
-    vs_main_CdQueueStateReading = 2,
-    vs_main_CdQueueStateEnqueued = 3,
-    vs_main_CdQueueStateLoaded = 4,
-    vs_main_CdQueueStateError = 6,
-    vs_main_CdQueueStateDispatched = 7,
-};
-
-typedef struct {
-    short state;
-    int asset; /* the disc file the read is of (a catalog id, asset_catalog.c) */
-    int sector; /* the read's first sector, counted from the file's start */
-    int size;   /* bytes */
-    int when;   /* the queue pass the slot is read at (Enqueued) or becomes Loaded at (Reading); passes are counted by main.c */
-    int module; /* the overlay module the file is (pc_overlay_module_of: row + 1), 0 for any other file */
-    void* vram;
-} vs_main_CdQueueSlot;
 
 enum actions_e { vs_main_actions_daggerArt1 = 184 };
 
@@ -108,32 +90,23 @@ typedef struct {
 
 typedef struct {
     int currentMusicSlot;
-    u_int unk4;
-    u_int unk8;
+    u_int currentMusicHandle;
+    u_int currentMusicId;
     void* currentMusicData;
     char musicIds[4];
-    u_int unk14[4];
+    u_int musicHandleBySlot[4];
     void* musicData[4];
     vs_main_CdQueueSlot* musicQueueSlot[4];
     u_int currentSfxId;
     char sfxIds[4];
     void* sfxData[3];
     vs_main_CdQueueSlot* sfxQueueSlot[3];
-    void* unk64[3];
-    int* unk70[3];
+    void* sfxStreamData[3];
+    int* unused[3];
     int soundFileId;
     void* soundData;
     vs_main_CdQueueSlot* soundQueueSlot;
 } soundData_t;
-
-typedef struct vs_main_HeapHeader {
-    struct vs_main_HeapHeader* prev;
-    struct vs_main_HeapHeader* next;
-    u_int blockSz;
-    int unkC;
-} vs_main_HeapHeader;
-/* The heap's unit: blockSz counts these, and a block's header is one. */
-#define VS_HEAP_UNIT sizeof(vs_main_HeapHeader)
 
 typedef struct {
     u_char unk0_0 : 4;
@@ -443,7 +416,6 @@ extern vs_main_PadInput vs_main_padInput[2]; /* the host's pad snapshot, written
 extern soundData_t vs_main_soundData;
 extern vs_action_t vs_main_actions[256];
 extern int vs_render_isFrameStepPaused;
-extern char vs_main_materialModifiers[8][30];
 extern int vs_main_frameBuf;
 /* The two frame buffers' drawing area, display area and background (the PS1's DRAWENV and DISPENV pair): game data, set by vs_main_setFrames,
  * shown by vs_main_showFrame. */
@@ -469,11 +441,7 @@ extern vs_main_AssetFile vs_main_zndFiles[256];
  * 512 pairs of zone and map IDs.
  */
 extern char vs_main_locationZoneMapIds[1024]; /* 512 locations x (zone, room) */
-extern int vs_main_statusEffectParams[][4];
-extern char vs_field_zoneMusicIds[];
-extern char vs_actors_placeholderActorName[20]; /* a battle slot's starting name: 20 bytes; its stats block holds 24, see vs_actors_buildPlaceholderActorStats */
-extern u_short vs_main_artsPointsRequirements[15][4]; /* rows 0..9 are the weapon categories; a row is the points to each of 4 arts */
-extern u_short vs_main_battleAbilitiesPointsRequirements[22]; /* one per battle ability: the kills that unlock it */
+extern char vs_field_zoneMusicIds[260];
 extern vs_state_SceneTimer vs_state_sceneTimer;
 extern void* vs_render_legacyOrderingTables[2]; /* one per display buffer */
 extern short D_8005DFD4;
@@ -513,7 +481,7 @@ extern vs_state_AshleySnapshot vs_state_ashleySnapshot;
 extern vs_main_inventory_t vs_main_inventory;
 extern _mpdRoomDoorSection_t vs_state_savedEntryDoor;
 extern vs_Gametime_t vs_main_gametime;
-extern vs_state_RoomEnemyStates D_80061078[4];
+extern vs_state_RoomEnemyStates vs_state_recentRoomEnemyStates[4];
 extern vs_main_flags_t vs_main_stateFlags;
 extern vs_main_inventoryIndices_t vs_main_inventoryIndices;
 extern vs_main_stickPos vs_main_stickPosBuf;
@@ -600,7 +568,7 @@ void vs_main_transformClutSlot(int, int, int, short, int, int);
 void vs_render_setBackgroundGradientColors(int arg0, vs_render_ColorRgb8* arg1);
 void vs_main_loadSoundFile(int);
 void vs_render_requestBackgroundGradientTransform(int, int, int, int, int);
-void func_80047FC0(int, int, int, int, int, int);
+void vs_render_requestModelTintTransform(int, int, int, int, int, int);
 void vs_render_updateBackgroundGradientTransition(void);
 void vs_render_updateClutTransitions(void);
 void vs_render_updateModelTintTransitions(void);

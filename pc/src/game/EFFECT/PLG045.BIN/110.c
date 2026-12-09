@@ -1,8 +1,8 @@
-#define VS_PARTICLE_ORIGIN_FUNCTION func_800F9910
-#define VS_PARTICLE_TARGET_FUNCTION func_800FA098
-#define VS_PARTICLE_CONTROL_FUNCTION func_800FA2B0
-#define VS_PARTICLE_RENDER_FUNCTION func_800FA760
-#define VS_PARTICLE_DISPATCH_FUNCTION func_800FB320
+#define VS_PARTICLE_ORIGIN_FUNCTION vs_effect_lightningBolt_0_origin
+#define VS_PARTICLE_TARGET_FUNCTION vs_effects_plg045TexturedParticlesSetTarget
+#define VS_PARTICLE_CONTROL_FUNCTION vs_effects_plg045TexturedParticlesSetControl
+#define VS_PARTICLE_RENDER_FUNCTION vs_effects_plg045TexturedParticlesDraw
+#define VS_PARTICLE_DISPATCH_FUNCTION vs_effect_lightningBolt_0
 #define VS_PARTICLE_CORNER_STATE vs_effects_plg045ParticleEmissionCounter
 #include "pc/src/game/EFFECT/particleSetup.h"
 

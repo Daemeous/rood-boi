@@ -261,7 +261,7 @@ native table. Imports without a seen declaration are referenced only by
 overlay-local renames or through asm-era code.
 
 Contents in the local image (bytes are read, never stored): zero 580, initialised 340, unknown 21. 18 hold words that look like guest pointers (0x8001xxxx-0x801Fxxxx):
-`vs_core_mathReciprocalSqrtTable` (8/1024 words, `short[]`), `vs_field_weatherVolumeByIntensity` (5/20 words, `char[]`), `D_800691E4` (447/630 words, `char[]`), `vs_battle_bladePpDamageBonuses` (97/103 words, `u_short[]`), `vs_field_triggerMarkerPaletteSource` (20/22 words, `RECT`), `vs_field_gimmickModelTemplates` (3/3 words, `void *[]`), `vs_event_opcodeSizes` (256/320 words, `u_char[]`), `vs_battle_sphereWireframeCommands` (1/109 words, `u_short[]`), `vs_event_textBoxFrameStyles` (9/96 words, `u_char *[]`), `vs_battle_puzzleTimerTextPointer` (1/1 words, `char *`), `vs_effects_trailColors` (1/8 words, `CVECTOR[]`), `vs_effects_particleColorPresetTable` (49/84 words, `u_char[][5][4]`), `vs_battle_aiRouteStepDirections` (21/23 words, `u_char[]`), `_itemCategorySizes` (48/56 words, `u_int[]`), `_spellIds` (4/4 words, `u_char *[]`), `g_Sound_LfoTable` (403/1024 words, `short *[]`), `vs_battle_limbNames` (20/20 words, `char *[]`), `vs_overlay_slots` (5/5 words, `void *const[5]`).
+`vs_core_mathReciprocalSqrtTable` (8/1024 words, `short[]`), `vs_field_weatherVolumeByIntensity` (5/20 words, `char[]`), `vs_battle_valueLabelDecimalFormat` (447/630 words, `char[]`), `vs_battle_bladePpDamageBonuses` (97/103 words, `u_short[]`), `vs_field_triggerMarkerPaletteSource` (20/22 words, `RECT`), `vs_field_gimmickModelTemplates` (3/3 words, `void *[]`), `vs_event_opcodeSizes` (256/320 words, `u_char[]`), `vs_battle_sphereWireframeCommands` (1/109 words, `u_short[]`), `vs_event_textBoxFrameStyles` (9/96 words, `u_char *[]`), `vs_battle_puzzleTimerTextPointer` (1/1 words, `char *`), `vs_effects_trailColors` (1/8 words, `CVECTOR[]`), `vs_effects_particleColorPresetTable` (49/84 words, `u_char[][5][4]`), `vs_battle_aiRouteStepDirections` (21/23 words, `u_char[]`), `_itemCategorySizes` (48/56 words, `u_int[]`), `_spellIds` (4/4 words, `u_char *[]`), `g_Sound_LfoTable` (403/1024 words, `short *[]`), `vs_battle_limbNames` (20/20 words, `char *[]`), `vs_overlay_slots` (5/5 words, `void *const[5]`).
 Zero-initialised imports are runtime state that only lives at its PS1 address because
 the port links it there; they can become native globals (native layout) unless
 something else addresses them by number (asm-era code, guest pointers in other data,
@@ -271,7 +271,7 @@ Pointer-typed imports:
 
 | import | declared type | struct | image content | used by | refs |
 | --- | --- | --- | --- | --- | --- |
-| `D_800377FC` | `FSoundChannel *` | - | zero | main | 1 |
+| `vs_g_Sound_pMusicSoudChannels` | `FSoundChannel *` | - | zero | main | 1 |
 | `vs_render_legacyOrderingTables` | `void *[]` | - | zero | BATTLE | 5 |
 | `vs_render_legacyPrimitiveBuffers` | `void *[]` | - | zero | BATTLE | 8 |
 | `vs_field_gimmickModelTemplates` | `void *[]` | - | initialised | BATTLE | 1 |
@@ -704,7 +704,7 @@ actor_blend, actor_vertices). The 4 left are packed OT links
   reads on LP64, not compile errors. `battle_movement.c` gained
   `SCRATCH_AT`/`SCRATCH_PTR`.
 - *Scalar guest words:* port code declares the 0x800F58xx BATTLE words it
-  shares with the game (`D_800F58B8/BC/C0/C8/CC/D0/D8`, `D_800F5908/10/20`,
+  shares with the game (`vs_battle_aiTileFlagMap/BC/C0/C8/CC/D0/D8`, `vs_battle_roomNavigationSettings/10/20`,
   `vs_battle_aiFallbackCandidates`, `vs_battle_aiCandidateExclusions`) as `unsigned` and converts with
   `psx_to_ptr`/`psx_to_int`. Declared as pointers they would be 8-byte stores
   into consecutive 4-byte imports (the game even declares `D_800F58C0` `int`);
@@ -1049,7 +1049,7 @@ commit-check "All files match". The 64-bit suite is faster (148 s vs 201 s).
   `vs_battle_wepModels[3]`) maps to the low half of the 8-byte slot. Function
   tables stay native `void*` arrays (`function_tables.c`, `plg_entries.c`).
 - *Low stack.* Game code stores addresses of its locals in 4-byte fields (effect
-  spawn records built on the stack: `vs_effects_spawnTrapTileEffect` -> `func_800CF218`), so on
+  spawn records built on the stack: `vs_effects_spawnTrapTileEffect` -> `vs_effects_spawnSecondaryEffectScripts`), so on
   64 bits `boot_runtime.c` runs the game on a 64 MB `MAP_32BIT` stack
   (makecontext/swapcontext); stack addresses then fit `psx_ptr` like the PS1's.
   Host heap pointers stored in guest fields still abort loudly (`psx_addr`).
@@ -1165,7 +1165,7 @@ files match"):
   only writes `unk38`, before the shift.)
 
 Benign (in `BENIGN`): port code viewing the guest pointer words `vs_battle_targetSphere`,
-`vs_menu_activeTextBoxOrderingTable`, `D_800F58B8`-`D_800F5920` as `unsigned` (11 of the 13 "LP64
+`vs_menu_activeTextBoxOrderingTable`, `vs_battle_aiTileFlagMap`-`vs_battle_aiArenaOrbit` as `unsigned` (11 of the 13 "LP64
 import ... declarations disagree" lines of `build_boot.py --arch 64`; the
 other two, `vs_actors_actorRecords`/`vs_field_gimmickInstances`, are pointer arrays under both spellings
 and are not reported): the imports are native 8-byte slots holding zero-extended guest
@@ -1238,18 +1238,18 @@ reached through a host-pointer declaration. Resolved (`--review` now ends at
 REVIEW 0; `lp64_alias_scan_test.py` fails on any new REVIEW, and on a stale
 `REVIEWED` entry):
 
-- *`vs_audio_soundEffectsChannels` = `g_PushedMusicConfig+0x80`, `D_80036770` =
+- *`vs_audio_soundEffectsChannels` = `g_PushedMusicConfig+0x80`, `vs_audio_musicBankIds` =
   `vs_audio_seqPrimaryMusicConfig+0x80`, `g_InstrumentInfo` = `vs_audio_seqPrimaryMusicConfig+0x98`*: container type
   too large. `FSoundChannelConfig` was declared 0xA0 bytes with
   `unk80..unk9C`, which no code touches; the game saves and restores a config
   with 0x80-byte copies (`Sound_memcpy32(&g_PushedMusicConfig, &vs_audio_seqPrimaryMusicConfig,
   0x80)`) and the next objects start at +0x80. Fixed in `sound.h` (0x80,
   `PSX_ASSERT_SIZE` updated); commit-check matches.
-- *`D_80037790` = `D_80037788+0x8`*: container type wrong. `D_80037788` was an
+- *`vs_g_Sound_CommandContext` = `vs_audio_seqPendingMusicData+0x8`*: container type wrong. `vs_audio_seqPendingMusicData` was an
   `FSoundCommandParams` (24 bytes) but only its first word is used: the field
   sequence queued by sound command 0x14, started once the music stops. Now a
   one-word `D_80037788_t` (`PendingSequence`, a guest address held as `u_int`)
-  in 25AC.c; `D_80037790` is the real parameter block. Commit-check matches.
+  in 25AC.c; `vs_g_Sound_CommandContext` is the real parameter block. Commit-check matches.
 - *`vs_battle_puzzleTimer` = `vs_state_sceneTimer+0x4`* (`int` over `frames..hours`): reviewed,
   `REVIEWED` in the scanner. 5BF94.c hands the four timer bytes to
   `_renderTimer(int*)` as one word; no pointers.

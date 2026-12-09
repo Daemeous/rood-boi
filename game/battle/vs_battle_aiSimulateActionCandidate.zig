@@ -25,9 +25,9 @@ pub fn vs_battle_aiSimulateActionCandidate(arg0: ?*v.vs_battle_aiState, arg1: ?*
         );
     } else {
         const actor = v.g.vs_actors_actorRecords()[@intCast(temp_s0)].?;
-        sp28.vx = actor.unk0.position.vx;
-        sp28.vz = actor.unk0.position.vz;
-        sp28.vy = psx.conv(i16, @as(c_int, actor.unk0.position.vy) -% @as(c_int, psx.getBits(a2, "heightOffset")));
+        sp28.vx = actor.instance.position.vx;
+        sp28.vz = actor.instance.position.vz;
+        sp28.vy = psx.conv(i16, @as(c_int, actor.instance.position.vy) -% @as(c_int, psx.getBits(a2, "heightOffset")));
         sp20.vx = sp28.vx;
         sp20.vy = sp28.vy;
         sp20.vz = psx.conv(i16, @as(c_int, sp28.vz) +% psx.conv(c_int, c.vs_gte_rsqrt(a2.distanceSquared)));

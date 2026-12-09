@@ -57,7 +57,8 @@ int VS_PARTICLE_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
             temp_s1->state.count = 8;
         }
 
-        if (temp_s1->state.cooldown <= 0) {
+        int newlyBorn = temp_s1->state.cooldown <= 0;
+        if (newlyBorn) {
             VS_PARTICLE_ORIGIN_FUNCTION(temp_s2, a2, temp_s0, temp_s1);
             VS_PARTICLE_TARGET_FUNCTION(temp_s2, a2, temp_s0, temp_s1);
             temp_s1->state.cooldown = temp_s2->vectorRanges[5][2];
@@ -66,7 +67,7 @@ int VS_PARTICLE_DISPATCH_FUNCTION(func_800D4910_t* arg0, u_int arg1, int arg2)
         temp_s1->state.cooldown = (temp_s1->state.cooldown - 1);
 
         VS_PARTICLE_CONTROL_FUNCTION(temp_s2, a2, temp_s0, temp_s1);
-        VS_PARTICLE_RENDER_FUNCTION(temp_s2, a2, temp_s0, temp_s1);
+        VS_PARTICLE_RENDER_FUNCTION(temp_s2, a2, temp_s0, temp_s1, newlyBorn);
 
         ++temp_s1->state.age;
 

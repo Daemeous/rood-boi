@@ -7,8 +7,8 @@ const v = @import("views_146C");
 /// Marks the battle room as entered when its state is 1 and its room matches `arg0`; returns 1 if so.
 pub fn vs_field_enableOwnedRoomRendering(arg0: c_int) callconv(.c) c_int {
     const room = v.g.vs_battle_roomData();
-    if (room.unk0 == 1 and @as(c_int, room.unk2) == arg0) {
-        room.unk1 = room.unk0;
+    if (room.isLoaded == 1 and @as(c_int, room.roomIndex) == arg0) {
+        room.isDisplayed = room.isLoaded;
         return 1;
     }
     return 0;

@@ -585,17 +585,17 @@ after writing their packets:
 - `vs_render_drawModelGouraudPolygons` (`actor_packets.c`): per-vertex coloured records
   (object flag 8 actors, the props of `BATTLE/49268.c`: chests, crates and
   other placed objects).
-- `func_800B516C` (`weapon_packets.c`) and `vs_render_drawModelGouraudPolygonsWithOverrides`
+- `vs_render_drawModelFlatPolygonsWithOverrides` (`weapon_packets.c`) and `vs_render_drawModelGouraudPolygonsWithOverrides`
   (`actor_packets.c`): the same records walked in material groups (up to
   eight counts at the model per section, then the remainder; a group whose
   bit is set in object byte 0x64 takes the alternate CLUT, +0x480), and,
   when object byte 9 selects a mode, the whole model semi-transparent
   (1-6 `B-F`, 7 and up `B+F`; the coloured variant then tints every vertex
   with the object colour). The game uses them for actors in special states
-  (fading out, the battle camera transition `D_800E8FC0`, alternate CLUTs)
+  (fading out, the battle camera transition `vs_actors_forceTransitionBlend`, alternate CLUTs)
   and for props in states 4-8 (except 6) and 12 and up. The mesh records a
   CLUT offset per polygon (0 or 0x480; the group walk is reproduced,
-  including `func_800B516C` skipping an empty section's eight counts and
+  including `vs_render_drawModelFlatPolygonsWithOverrides` skipping an empty section's eight counts and
   `vs_render_drawModelGouraudPolygonsWithOverrides` not), and is keyed by the mask and the group counts too;
   a selected mode becomes the instance's blend.
 
@@ -1244,7 +1244,7 @@ See-through walls, amount, size and softness.
   0).
 - `pc/tests/native_actors_compare.py --blend --fade` (blended characters:
   the forced battle-camera-transition state sends every actor through
-  `func_800B516C`, object byte 9 set to `B-F` then `B+F` and animated by the
+  `vs_render_drawModelFlatPolygonsWithOverrides`, object byte 9 set to `B-F` then `B+F` and animated by the
   game as a fade): 0.00-0.09 mean difference, up to 0.15% strong pixels,
   interpolated frames 0.00-0.10; 381 translucent polygons in 76 markers per
   frame in that scene.

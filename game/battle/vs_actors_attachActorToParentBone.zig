@@ -8,25 +8,25 @@ pub fn vs_actors_attachActorToParentBone(arg0: c_int, arg1: c_int, arg2: c_int, 
     const temp_a0: *v.D_800F4538_t = psx.at(v.g.vs_actors_actorRecords(), arg0).*.?;
 
     if (arg1 != -1) {
-        if (temp_a0.unk0.attachParent != 0xFF) {
-            if (psx.at(v.g.vs_actors_actorRecords(), @as(c_int, temp_a0.unk0.attachParent)).*) |other| {
+        if (temp_a0.instance.attachParent != 0xFF) {
+            if (psx.at(v.g.vs_actors_actorRecords(), @as(c_int, temp_a0.instance.attachParent)).*) |other| {
                 psx.setBits(other, "attachedChildCount", psx.conv(u2, @as(c_int, psx.getBits(other, "attachedChildCount")) -% 1));
             }
         }
-        temp_a0.unk0.attachParent = psx.conv(u8, arg1);
-        temp_a0.unk0.unk13 = psx.conv(u8, arg2);
+        temp_a0.instance.attachParent = psx.conv(u8, arg1);
+        temp_a0.instance.attachment.attachBone = psx.conv(u8, arg2);
     }
 
     // The C stores 4-byte zeros over the SVECTOR halves (vx/vy, then vz/pad), and over pitch with facing, and roll with the halfword after it.
-    temp_a0.unk0.position.vx = 0;
-    temp_a0.unk0.position.vy = 0;
-    temp_a0.unk0.position.vz = 0;
-    temp_a0.unk0.position.pad = 0;
-    temp_a0.unk0.translationFrames = 0;
-    temp_a0.unk0.pitch = 0;
-    temp_a0.unk0.facing = 0;
-    temp_a0.unk0.roll = 0;
-    temp_a0.unk0.unk2A = 0;
-    temp_a0.unk0.turnFrames = 0;
-    psx.setBits(&temp_a0.unk0, "unk9_5", 1);
+    temp_a0.instance.position.vx = 0;
+    temp_a0.instance.position.vy = 0;
+    temp_a0.instance.position.vz = 0;
+    temp_a0.instance.position.pad = 0;
+    temp_a0.instance.translationFrames = 0;
+    temp_a0.instance.pitch = 0;
+    temp_a0.instance.facing = 0;
+    temp_a0.instance.roll = 0;
+    temp_a0.instance.unk2A = 0;
+    temp_a0.instance.turnFrames = 0;
+    psx.setBits(&temp_a0.instance, "isAttached", 1);
 }

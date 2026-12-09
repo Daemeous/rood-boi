@@ -34,7 +34,7 @@ unsigned pc_frame_vsync_count(void);
  * horizon, 26.5 down, the nadir), set from the room's section B by vs_field_initializeRoomBackgroundColors and
  * animated by the scripts' background fades (main.c vs_render_transformBackgroundGradient); the flag of a
  * room whose five are equal (vs_field_isSolidBackground: a flat backdrop, one texel of VRAM tinted by
- * D_800F1BB0, instead of the sphere). Weak: builds without BATTLE have no sky. */
+ * vs_field_roomTintState, instead of the sphere). Weak: builds without BATTLE have no sky. */
 extern int vs_field_backgroundGradientColors[5] __attribute__((weak));
 extern char vs_field_isSolidBackground __attribute__((weak));
 typedef struct {
@@ -45,7 +45,7 @@ typedef struct {
     short strength;
     short isActive;
 } vs_field_RoomTint;
-extern vs_field_RoomTint D_800F1BB0 __attribute__((weak));
+extern vs_field_RoomTint vs_field_roomTintState __attribute__((weak));
 /* The sky panorama (2842C.h; vs_field_drawRoomBackgroundTiles), drawn instead of the sphere while a
  * script has it on (vs_field_isTiledBackgroundEnabled) and its layout is loaded (vs_field_loadedBackgroundLayout): tiles of 32 x
  * 32 screen pixels, each a texture rectangle of tpage vs_field_legacyBackgroundTexturePage | (colors[1].cd << 7)
@@ -195,7 +195,7 @@ GameSky game_sky_read()
         g.kind = 3;
     } else if (vs_field_isSolidBackground) {
         /* vs_field_drawRoomBackground: a 320 x 240 POLY_FT4 at u,v 248..249 of tpage 0x11 (4-bit, texture
-         * page x 64, y 256) through CLUT 0x38B1 (x 784, y 226), tinted 128 + 4 x D_800F1BB0. */
+         * page x 64, y 256) through CLUT 0x38B1 (x 784, y 226), tinted 128 + 4 x vs_field_roomTintState. */
         pc_tex_view vram = pc_renderer_tex_view(0);
         float texel[3] = { 0, 0, 0 };
         int seen = 0;
@@ -211,8 +211,8 @@ GameSky game_sky_read()
         if (!seen)
             return g;
         int tint[3] = { 128, 128, 128 };
-        if (&D_800F1BB0 && D_800F1BB0.isActive) {
-            tint[0] = 128 + D_800F1BB0.red * 4, tint[1] = 128 + D_800F1BB0.green * 4, tint[2] = 128 + D_800F1BB0.blue * 4;
+        if (&vs_field_roomTintState && vs_field_roomTintState.isActive) {
+            tint[0] = 128 + vs_field_roomTintState.red * 4, tint[1] = 128 + vs_field_roomTintState.green * 4, tint[2] = 128 + vs_field_roomTintState.blue * 4;
             for (int& t : tint)
                 t = t < 0 ? 0 : t > 255 ? 255 : t;
         }

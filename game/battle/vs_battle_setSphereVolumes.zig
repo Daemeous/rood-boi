@@ -8,7 +8,7 @@ const v = @import("views_573B8");
 pub fn vs_battle_setSphereVolumes(arg0: ?*v.func_800C1564_t, arg1: ?*v.func_800C1564_t, arg2: u8, arg3: ?*anyopaque) callconv(.c) void {
     const block = v.g.vs_battle_targetSphere().*.?;
 
-    block.unk0[0] = arg0.?.*;
+    block.volumes[0] = arg0.?.*;
 
     if (arg0.?.kind != 1) {
         block.wirePhaseA = 0;
@@ -16,22 +16,22 @@ pub fn vs_battle_setSphereVolumes(arg0: ?*v.func_800C1564_t, arg1: ?*v.func_800C
     }
 
     if (v.g.vs_battle_reuseSphereVolumes().* != 0) {
-        block.unk0[0].kind |= 0x80;
-        block.unk0[1].kind = arg1.?.kind;
+        block.volumes[0].kind |= 0x80;
+        block.volumes[1].kind = arg1.?.kind;
         v.g.vs_battle_reuseSphereVolumes().* = 0;
         return;
     }
 
-    block.unk38.words = .{ 0, 0 };
+    block.cursorOffset.words = .{ 0, 0 };
     block.wireShape = 0xF;
 
     if (arg1) |src| {
-        block.unk0[1] = src.*;
-        block.unk0[1].kind |= 0x80;
+        block.volumes[1] = src.*;
+        block.volumes[1].kind |= 0x80;
         block.areaTargetCount = arg2;
-        block.unk44 = @ptrCast(@alignCast(arg3));
+        block.targetList1 = @ptrCast(@alignCast(arg3));
         return;
     }
 
-    block.unk0[1].kind = 0;
+    block.volumes[1].kind = 0;
 }

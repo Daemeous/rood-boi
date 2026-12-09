@@ -688,6 +688,12 @@ int pc_host_pixels_hold(const void* p)
     return (c >= (const char*)win_store && c < (const char*)(win_store + WIN_WORDS))
         || (c >= (const char*)display_row && c < (const char*)(display_row + 1024)) || pc_movie_picture_holds(p);
 }
+/* Path characters can form an integer inside the engine's mapped address range. */
+int pc_host_paths_hold(const void* p)
+{
+    return pc_path_buffer_holds(p);
+}
+
 static uint16_t display_word(int y, int x)
 {
     y &= 511, x &= 1023;

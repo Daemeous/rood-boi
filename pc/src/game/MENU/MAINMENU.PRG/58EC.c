@@ -56,7 +56,6 @@ u_char vs_mainMenu_selectedStatusViewElement;
 char vs_mainMenu_itemStatPage;
 char bss_3[6] __attribute__((unused));
 short vs_mainMenu_equipmentStats[64];
-u_short* vs_mainMenu_itemHelp;
 char vs_mainMenu_enabledStatPages;
 char vs_mainMenu_equipmentSubtype;
 char bss_4[18] __attribute__((unused)); // Garbage, patched in MAINMENU_PRG.py

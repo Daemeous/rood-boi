@@ -45,7 +45,7 @@ struct Json {
     static Json array();
     static Json object();
 };
-bool json_parse(const char* text, Json& out, std::string* error = nullptr);
+bool json_parse(const char* text, Json& out, std::string* error = nullptr, bool strict = false);
 /* Pretty printed (two spaces; short arrays of numbers on one line). */
 std::string json_write(const Json& value, int indent = 0);
 std::string json_quote(const std::string& s);

@@ -3,7 +3,7 @@
 /* The layout table in the game: the symbols, types and field offsets of this build (memory lane S2).
  *
  * pc/tools/layout_table.py writes <executable>.layout from the executable's DWARF when the build links; the first
- * RPC `field` or `symbol_info` loads it. Tools and tests name state ("vs_battle_actors[3]->unk0.facing") and the
+ * RPC `field` or `symbol_info` loads it. Tools and tests name state ("vs_actors_actorRecords[3]->instance.facing") and the
  * game resolves the name, so a step that moves or reshapes state changes the table and nothing that asks by name.
  * The path grammar is documented in layout_table.py: SYMBOL, then .member, ->member and [index]; a pointer is
  * followed by either member form. */

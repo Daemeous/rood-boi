@@ -34,4 +34,6 @@ extern const int pc_text_source_count;
 /* Fill every region from the disc, before the overlay modules take their initial statics. A file the disc lacks, or one too short for what the
  * game's code reads from it, stops the game naming the file. */
 void pc_import_data_load(void);
+/* Read a manifest-verified source into a malloc-owned buffer. */
+unsigned char* pc_import_verified_file(const char* path, unsigned* size);
 #endif

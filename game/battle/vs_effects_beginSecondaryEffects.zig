@@ -10,5 +10,5 @@ pub fn vs_effects_beginSecondaryEffects(arg0: ?*v.func_800CF0E8_t, arg1: c_int) 
     c.vs_effects_selectEffectResourceContext(0);
     c.vs_effects_captureEffectCamera(psx.cptr(c.D_800F54D8_t, v.g.vs_effects_savedActionCamera()));
     c.vs_effects_captureEffectCamera(psx.cptr(c.D_800F54D8_t, v.g.vs_effects_effectCamera()));
-    return @as(c_int, c.func_800CF218(@ptrCast(arg0), 0, arg1));
+    return @as(c_int, c.vs_effects_spawnSecondaryEffectScripts(@ptrCast(arg0), 0, arg1));
 }

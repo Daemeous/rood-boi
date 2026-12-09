@@ -17,10 +17,10 @@ pub fn vs_actors_selectSharedSequenceBank(index: c_uint) callconv(.c) c_int {
             const selected = v.g.vs_actors_sharedSequenceBankIndex().*;
             const requested = index - 1;
             if (psx.at(row_offsets, selected).* != 0xFF and row_offsets[requested] == 0xFF) {
-                if (actor.unk180C[0].currentFrame >= 2) {
+                if (actor.textureAnimationSlots[0].currentFrame >= 2) {
                     _ = c.vs_actors_textureFrameMove(@ptrCast(actor), 0, 0);
                 }
-                if (actor.unk180C[1].currentFrame >= 2) {
+                if (actor.textureAnimationSlots[1].currentFrame >= 2) {
                     _ = c.vs_actors_textureFrameMove(@ptrCast(actor), 1, 0);
                 }
             }

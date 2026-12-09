@@ -4,7 +4,7 @@ const RoomTiles = nav_grid.RoomTiles;
 const psx = @import("common").psx;
 
 /// orig: vs_battle_aiMarkAiTileDynamicObstacle (pc/src/battle_movement.c)
-/// Marks navigation cell (x, z) of D_800F58B8 blocked (bit 0x400).
+/// Marks navigation cell (x, z) of vs_battle_aiTileFlagMap blocked (bit 0x400).
 pub fn markCellBlocked(x: c_int, z: c_int) callconv(.c) void {
     const grid = RoomTiles.flags().* orelse return;
     nav_grid.cell(grid, x, z).* |= 0x400;

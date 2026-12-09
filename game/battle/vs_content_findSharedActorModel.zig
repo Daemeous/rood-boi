@@ -12,7 +12,7 @@ pub fn vs_content_findSharedActorModel(arg0: ?*v.vs_battle_objectData) callconv(
     while (i < 17) : (i += 1) {
         if (i != @as(c_int, obj.index)) {
             const entry = table[@intCast(i)];
-            if (entry != null and @as(c_int, entry.?.unk6E6) == @as(c_int, obj.modelId)) {
+            if (entry != null and @as(c_int, entry.?.modelId) == @as(c_int, obj.modelId)) {
                 obj.dataAddr = psx.conv(u32, i);
                 return 1;
             }

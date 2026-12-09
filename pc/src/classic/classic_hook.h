@@ -156,7 +156,7 @@ typedef struct { int x, state; } pc_classic_storage_buttons;
 #define PC_CLASSIC_SITE_STORAGE_BUTTONS 36
 /* Storage's counts (func_80106464's "count / capacity" per category, MENUD 234.c): layout 0 the strip's
  * (vs_menuD_exec: the bag's or the container's name, its categories and counts from x, the last row the transfer
- * list's), 1 the top menu's (func_80106504: GADGET BAG and CONTAINER, both columns); container (vs_menu_containerBrowsingGadgetBag); each
+ * list's), 1 the top menu's (vs_menu_containerDrawStorageCapacities: GADGET BAG and CONTAINER, both columns); container (vs_menu_containerBrowsingGadgetBag); each
  * column's capacities and counts (layout 0: column 0 only, row 6 the transfer list's). */
 typedef struct { int layout, x, container, capacity[2][7], count[2][7]; } pc_classic_storage_counts;
 #define PC_CLASSIC_SITE_STORAGE_COUNTS 37

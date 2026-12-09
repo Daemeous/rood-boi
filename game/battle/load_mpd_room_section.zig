@@ -41,9 +41,9 @@ pub fn loadMpdRoomSection(room: c_int, data: ?*anyopaque) callconv(.c) c_int {
         }
         size +%= psx.conv(c_uint, lengths[@intCast(i)]);
     }
-    rooms.unk0 = 1;
-    rooms.unk1 = 0;
-    rooms.unk2 = psx.conv(i16, room);
+    rooms.isLoaded = 1;
+    rooms.isDisplayed = 0;
+    rooms.roomIndex = psx.conv(i16, room);
     if (psx.get(rooms.geometrySection) != null) {
         c.vs_field_offsetRoomTextureIds(11, psx.get(rooms.geometrySection));
     }

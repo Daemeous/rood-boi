@@ -7,7 +7,7 @@ const psx = @import("common").psx;
 /// Candidate allowed now: not while the halfword at 0x90 is set, and not when
 /// vs_battle_aiDoesActionRequireCooldown holds and the timer at 0x13F is running.
 pub fn candidateAllowed(state: *ai.vs_battle_aiState, candidate: [*]u8) callconv(.c) c_int {
-    if (state.unk90 != 0) return 0;
+    if (state.actionDelay != 0) return 0;
     if (c.vs_battle_aiDoesActionRequireCooldown(state, candidate) == 0) return 1;
     return @intFromBool(state.minDelay == 0);
 }

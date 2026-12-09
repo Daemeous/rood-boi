@@ -55,7 +55,7 @@ void vs_battle_playBreakArtAnimation(int, SVECTOR*, int);
 void vs_field_dropUnsupportedGimmickStack(int);
 void vs_actors_setWeaponBrightnessOverride(int arg0, int arg1, int arg2);
 int vs_actors_animationBattleWindowFrame(int);
-void func_8009F940(int, int, D_800F4538_unk58_2*, D_800F4538_unk58_2*);
+void vs_battle_setActorEdgeHighlight(int, int, D_800F4538_unk58_2*, D_800F4538_unk58_2*);
 void vs_actors_setActorSoundOverrides(int, D_800F4538_unk64*);
 void vs_actors_setRoomActorScale(VECTOR*);
 int vs_actors_setActorTravelAnimation(int, int);
@@ -77,7 +77,7 @@ void vs_actors_setActorWalkRunSpeeds(int, int, int);
 u_int vs_actors_actorStateFlags(int actorId);
 int vs_actors_findTaggedBoneTransform(int arg0, int arg1, MATRIX* arg2, u_long* arg3);
 int vs_actors_targetPoint(int, int, SVECTOR*, int);
-int func_800A13EC(int, int, int*, int);
+int vs_actors_projectBoneEndpoint(int, int, int*, int);
 void vs_actors_restoreActorNeutralPose(int arg0);
 
 #include "pc/src/native_model/native_model_formats.h"

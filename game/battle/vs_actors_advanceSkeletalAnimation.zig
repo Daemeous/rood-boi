@@ -56,34 +56,34 @@ pub fn vs_actors_advanceSkeletalAnimation(actor: ?*v.D_800F4538_t, state: ?*v.D_
     var firstFrame: c_int = @as(c_int, psx.conv(i16, st.frame));
     var i: c_int = 0;
     if (a.framesPerStep != 0) {
-        const shadow = &a.unk1864;
+        const shadow = &a.shadowBlend;
         while (true) {
-            if (shadow.unk4 != 0) {
-                const delta = @divTrunc(@as(c_int, shadow.unkA), @as(c_int, shadow.unk4));
-                shadow.unkA = psx.conv(i16, @as(c_int, shadow.unkA) -% delta);
-                shadow.unk8 = psx.conv(u16, @as(c_int, shadow.unk8) +% delta);
-                shadow.unk4 -%= 1;
+            if (shadow.levelFrames != 0) {
+                const delta = @divTrunc(@as(c_int, shadow.levelDelta), @as(c_int, shadow.levelFrames));
+                shadow.levelDelta = psx.conv(i16, @as(c_int, shadow.levelDelta) -% delta);
+                shadow.level = psx.conv(u16, @as(c_int, shadow.level) +% delta);
+                shadow.levelFrames -%= 1;
             }
-            shadow.unk8 &= 0xFFF;
-            if (shadow.unk5 != 0) {
-                var delta = @divTrunc(@as(c_int, shadow.radiusExpandDelta), @as(c_int, shadow.unk5));
+            shadow.level &= 0xFFF;
+            if (shadow.radiusFrames != 0) {
+                var delta = @divTrunc(@as(c_int, shadow.radiusExpandDelta), @as(c_int, shadow.radiusFrames));
                 shadow.radiusExpandDelta = psx.conv(i16, @as(c_int, shadow.radiusExpandDelta) -% delta);
                 shadow.radiusExpandRate = psx.conv(u16, @as(c_int, shadow.radiusExpandRate) +% delta);
-                delta = @divTrunc(@as(c_int, shadow.radiusShrinkDelta), @as(c_int, shadow.unk5));
+                delta = @divTrunc(@as(c_int, shadow.radiusShrinkDelta), @as(c_int, shadow.radiusFrames));
                 shadow.radiusShrinkDelta = psx.conv(i16, @as(c_int, shadow.radiusShrinkDelta) -% delta);
                 shadow.radiusShrinkRate = psx.conv(u16, @as(c_int, shadow.radiusShrinkRate) +% delta);
-                shadow.unk5 -%= 1;
+                shadow.radiusFrames -%= 1;
             }
             if (@as(c_int, psx.conv(i16, st.frame)) >= @as(c_int, psx.conv(u16, a.animationLength))) {
                 flags.* |= 0x20000;
                 const queued = a.queuedAnimation;
                 if (queued != 0) {
-                    queueAnimation()(@as(c_int, a.unk0.slot), @as(c_int, a.queuedAnimation), @as(c_int, a.queuedBlendFrames), @as(c_int, a.queuedStartFrame));
+                    queueAnimation()(@as(c_int, a.instance.slot), @as(c_int, a.queuedAnimation), @as(c_int, a.queuedBlendFrames), @as(c_int, a.queuedStartFrame));
                     a.queuedAnimation = 0;
                     return;
                 }
             }
-            if ((psx.bitsAt(c_uint, &a.unk0._bits_skip, 0).* & 4) != 0) {
+            if ((psx.bitsAt(c_uint, &a.instance._bits_skip, 0).* & 4) != 0) {
                 if (@as(c_int, st.nextEventFrame) == @as(c_int, psx.conv(i16, st.frame))) {
                     frameEvent()(@ptrCast(a), @ptrCast(st), mode);
                 }
@@ -122,21 +122,21 @@ pub fn vs_actors_advanceSkeletalAnimation(actor: ?*v.D_800F4538_t, state: ?*v.D_
 
                     var x: c_int = @as(c_int, st.scaleKeys[41].vx);
                     if (x < 0) x +%= 3;
-                    a.unk0.position.vx = psx.conv(i16, @as(c_int, psx.conv(u16, a.unk0.position.vx)) +% (x >> 2));
+                    a.instance.position.vx = psx.conv(i16, @as(c_int, psx.conv(u16, a.instance.position.vx)) +% (x >> 2));
 
                     var y: c_int = @as(c_int, st.scaleKeys[41].vy);
                     if (y < 0) y +%= 3;
-                    a.unk0.position.vy = psx.conv(i16, @as(c_int, psx.conv(u16, a.unk0.position.vy)) +% (y >> 2));
+                    a.instance.position.vy = psx.conv(i16, @as(c_int, psx.conv(u16, a.instance.position.vy)) +% (y >> 2));
 
                     var z: c_int = @as(c_int, st.scaleKeys[41].vz);
                     if (z < 0) z +%= 3;
-                    a.unk0.position.vz = psx.conv(i16, @as(c_int, psx.conv(u16, a.unk0.position.vz)) +% (z >> 2));
+                    a.instance.position.vz = psx.conv(i16, @as(c_int, psx.conv(u16, a.instance.position.vz)) +% (z >> 2));
                 }
 
                 c.vs_actors_decodeAnimationTrack(@as(c_int, animation.rootRotationTrack), psx.cptr(c.SVECTOR, &st.turns[41]), 0, scratch);
 
                 i = 0;
-                if (a.unk0.nBones != 0) {
+                if (a.instance.nBones != 0) {
                     while (true) {
                         c.vs_actors_decodeAnimationTrack(
                             @as(c_int, psx.at(tracks, i).*),
@@ -146,14 +146,14 @@ pub fn vs_actors_advanceSkeletalAnimation(actor: ?*v.D_800F4538_t, state: ?*v.D_
                         );
                         if (animation.flags.hasScaleTracks) {
                             c.vs_actors_decodeAnimationTrack(
-                                @as(c_int, psx.at(tracks, i +% @as(c_int, a.unk0.nBones)).*),
+                                @as(c_int, psx.at(tracks, i +% @as(c_int, a.instance.nBones)).*),
                                 psx.cptr(c.SVECTOR, psx.at(&st.scaleKeys, i)),
                                 0,
                                 scratch,
                             );
                         }
                         i +%= 1;
-                        if (i >= @as(c_int, a.unk0.nBones)) break;
+                        if (i >= @as(c_int, a.instance.nBones)) break;
                     }
                 }
             }

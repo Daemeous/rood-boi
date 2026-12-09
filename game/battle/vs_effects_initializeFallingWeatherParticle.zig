@@ -13,18 +13,18 @@ pub fn vs_effects_initializeFallingWeatherParticle(arg0: ?*v.D_800F1DD4_t) callc
     if (section) |s| {
         const base0: c_int = s.weatherArea[0].s16[0];
         const span0: c_int = s.weatherArea[1].s16[0];
-        out.unk0 = psx.conv(i16, base0 +% @rem(nextRandom15(), span0));
+        out.positionX = psx.conv(i16, base0 +% @rem(nextRandom15(), span0));
 
         const base1: c_int = s.weatherArea[0].s16[1];
         const span1: c_int = s.weatherArea[1].s16[1];
-        out.unk4 = psx.conv(i16, base1 +% @rem(nextRandom15(), span1));
+        out.positionZ = psx.conv(i16, base1 +% @rem(nextRandom15(), span1));
     } else {
-        out.unk0 = psx.conv(i16, @rem(nextRandom15(), 4096));
-        out.unk4 = psx.conv(i16, @rem(nextRandom15(), 4096));
+        out.positionX = psx.conv(i16, @rem(nextRandom15(), 4096));
+        out.positionZ = psx.conv(i16, @rem(nextRandom15(), 4096));
     }
-    out.unk2 = psx.conv(i16, @rem(nextRandom15(), 512) -% 2560);
+    out.positionY = psx.conv(i16, @rem(nextRandom15(), 512) -% 2560);
     out.fallShift = 2;
     out.hasLanded = 0;
-    out.unkD = 0;
-    out.unkF = psx.conv(u8, nextRandom15() & 0x7F);
+    out.swayPhase = 0;
+    out.speed = psx.conv(u8, nextRandom15() & 0x7F);
 }

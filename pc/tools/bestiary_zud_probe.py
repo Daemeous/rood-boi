@@ -27,7 +27,7 @@ with card_guard(out/"cards", source=str(default_save())) as cards:
             g.run(400)
             print("after circle: menu9 state", a.menu_state(), "loadState", g.value("vs_battle_loadObjectDataState"), flush=True)
             rec = {}
-            for p in ("unk0.nBones", "unk6E6", "unk5BB", "unk5B4", "unk5B5", "unk0.slot"):
+            for p in ("instance.nBones", "modelId", "textureSlot", "commonEntryCount", "commonAnimationCount", "instance.slot"):
                 try: rec[p] = g.value(f"vs_actors_actorRecords[1]->{p}")
                 except Exception as e: rec[p] = str(e)[:30]
             w = []

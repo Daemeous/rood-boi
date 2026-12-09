@@ -15,8 +15,8 @@ void* vs_actors_findActorAnimationHeader(D_800F4538_t*, u_char, u_short**);
 void vs_actors_alignPoseRotationBranches(SVECTOR*, SVECTOR*, int);
 void vs_actors_blendActorPose(D_800F4538_unkC54*, D_800F4538_unkC54*, int, int, int);
 
-extern u_char D_800E91A4[];
-extern u_char D_800E9278[];
+extern u_char vs_audio_objectSurfaceSoundIds[];
+extern u_char vs_field_tileSurfaceIds[];
 
 void vs_actors_textureOverlayMove(int index, u_char* arg);
 void vs_field_applyGimmickInteractionCommand(D_800F4538_t* actor, int mode);
@@ -75,7 +75,7 @@ void vs_actors_transformRootOffset(D_800F4538_t*);
 void vs_actors_actorRootOffset(D_800F4538_t* actor);
 
 extern MATRIX vs_render_cameraBasisMatrix;
-extern MATRIX D_800F4910;
+extern MATRIX vs_render_actorCameraMatrix;
 extern MATRIX vs_actors_boneMatrixScratch;
 
 /* The block-scope static of the original function: the Zig reaches this storage through the views

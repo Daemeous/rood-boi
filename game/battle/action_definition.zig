@@ -32,9 +32,9 @@ pub inline fn targeting(action: *v.vs_action_t) *const ActionTargeting {
 }
 
 pub inline fn categoryIncludesActingActor(category: u4) bool {
-    return psx.GlobalMany(u8, "D_800E81B4").ptr()[category] != 0;
+    return psx.GlobalMany(u8, "vs_battle_actionCategoryIncludesSource").ptr()[category] != 0;
 }
 
 pub inline fn categoryTargetActorMask(category: u4) u8 {
-    return psx.GlobalMany(u8, "D_800E81D4").ptr()[category];
+    return psx.GlobalMany(u8, "vs_battle_actionCategoryTargetActorMasks").ptr()[category];
 }

@@ -304,6 +304,26 @@ static mesh_vertex* mesh_vertices(const render_polygon* polygons, int count, con
     }
     return vertices;
 }
+static void mesh_attributes(void)
+{
+    gl_EnableVertexAttribArray(0);
+    gl_VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, position));
+    gl_EnableVertexAttribArray(1);
+    gl_VertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, normal));
+    gl_EnableVertexAttribArray(2);
+    gl_VertexAttribIPointer(2, 4, GL_UNSIGNED_BYTE, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, r));
+    gl_EnableVertexAttribArray(3);
+    gl_VertexAttribIPointer(3, 4, GL_UNSIGNED_BYTE, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, u));
+    gl_EnableVertexAttribArray(4);
+    gl_VertexAttribIPointer(4, 2, GL_UNSIGNED_SHORT, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, tpage));
+    gl_EnableVertexAttribArray(5);
+    gl_VertexAttribIPointer(5, 1, GL_UNSIGNED_BYTE, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, bias));
+    gl_EnableVertexAttribArray(6);
+    gl_VertexAttribIPointer(6, 1, GL_UNSIGNED_BYTE, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, uv_effect));
+    gl_EnableVertexAttribArray(7);
+    gl_VertexAttribIPointer(7, 1, GL_UNSIGNED_SHORT, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, emissive_scope));
+}
+
 render_mesh render_mesh_create(const render_polygon* polygons, int count)
 {
     if (!pc_hw_active || count <= 0)
@@ -352,22 +372,7 @@ render_mesh render_mesh_create(const render_polygon* polygons, int count)
     gl_BindVertexArray(slot->vao);
     gl_BindBuffer(GL_ARRAY_BUFFER, slot->vbo);
     gl_BufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)count * 4 * sizeof *vertices), vertices, GL_STATIC_DRAW);
-    gl_EnableVertexAttribArray(0);
-    gl_VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, position));
-    gl_EnableVertexAttribArray(1);
-    gl_VertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, normal));
-    gl_EnableVertexAttribArray(2);
-    gl_VertexAttribIPointer(2, 4, GL_UNSIGNED_BYTE, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, r));
-    gl_EnableVertexAttribArray(3);
-    gl_VertexAttribIPointer(3, 4, GL_UNSIGNED_BYTE, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, u));
-    gl_EnableVertexAttribArray(4);
-    gl_VertexAttribIPointer(4, 2, GL_UNSIGNED_SHORT, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, tpage));
-    gl_EnableVertexAttribArray(5);
-    gl_VertexAttribIPointer(5, 1, GL_UNSIGNED_BYTE, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, bias));
-    gl_EnableVertexAttribArray(6);
-    gl_VertexAttribIPointer(6, 1, GL_UNSIGNED_BYTE, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, uv_effect));
-    gl_EnableVertexAttribArray(7);
-    gl_VertexAttribIPointer(7, 1, GL_UNSIGNED_SHORT, sizeof(mesh_vertex), (void*)offsetof(mesh_vertex, emissive_scope));
+    mesh_attributes();
     gl_BindVertexArray(0);
     gl_BindBuffer(GL_ARRAY_BUFFER, 0);
 #ifdef ROOD_VULKAN
@@ -617,7 +622,7 @@ int render_mesh_polygons(render_mesh mesh)
 
 #define LIST_RING 1024
 typedef struct {
-    render_mesh mesh;
+    render_mesh mesh, previous_mesh;
     int bias, subdivision_level;
     int actor_bucket_shift;
     int actor_slot, actor_attachment;
@@ -684,6 +689,8 @@ typedef struct {
     int translucent_used, translucent_capacity;
     render_uv_effect uv_effects[RENDER_MAX_UV_EFFECTS]; /* animated materials (render_list_uv_effects) */
     int uv_effect_count;
+    render_texture_motion texture_motion[RENDER_MAX_UV_EFFECTS];
+    int texture_motion_count;
 } draw_list;
 /* Candidate-only actor lists rotate with the rendered frame. Their IDs
  * are renderer-local and never occupy a native marker. */
@@ -749,7 +756,7 @@ static void begin_list(draw_list* list, uint32_t id, const render_camera* camera
     list->actor_vertex_count = 0;
     list->order_used = 0;
     list->translucent_used = 0;
-    list->uv_effect_count = 0;
+    list->uv_effect_count = list->texture_motion_count = 0;
 }
 
 uint32_t render_list_begin(const render_camera* camera, const render_rules* rules)
@@ -804,6 +811,15 @@ void render_list_uv_effects(uint32_t id, const render_uv_effect* effects, int co
         memcpy(list->uv_effects, effects, (size_t)count * sizeof *effects);
     counting.uv_effects += list->uv_effect_count;
 }
+void render_list_texture_motion(uint32_t id, const render_texture_motion* parts, int count)
+{
+    draw_list* list = find_list(id);
+    if (list && count > 0 && count <= RENDER_MAX_UV_EFFECTS) {
+        memcpy(list->texture_motion, parts, (size_t)count * sizeof *parts);
+        list->texture_motion_count = count;
+    }
+}
+
 /* The shaders' table of animated materials for a draw at blend t (entry 0:
  * none; entry i + 1: the list's effect i): integer offsets, the window
  * (base, size) and, while interpolating, the part of the offset still to
@@ -814,7 +830,7 @@ typedef struct {
     float shift[4]; /* fractional offset u, v (texels), period u, v */
 } uv_effect_gpu;
 extern int pc_hw_draw_interpolate; /* the renderer's copy of the interpolate setting (gpu_hw.c) */
-static int uv_effect_table(const draw_list* list, float t, uv_effect_gpu* out)
+static int uv_effect_table(const draw_list* list, float t, int interp_effects, uv_effect_gpu* out)
 {
     memset(out, 0, sizeof *out);
     int n = list->uv_effect_count;
@@ -832,6 +848,22 @@ static int uv_effect_table(const draw_list* list, float t, uv_effect_gpu* out)
             g->shift[a + 2] = e->period[a];
         }
     }
+    if (interp_effects && t > 0 && t < 1 && list->texture_motion_count) {
+        out[0].offset[0] = n + 1; /* first atlas entry, after the polygon UV offsets */
+        for (int i = 0; i < list->texture_motion_count && n < RENDER_MAX_UV_EFFECTS; i++) {
+            const render_texture_motion* part = &list->texture_motion[i];
+            if (!part->destination[2])
+                continue;
+            uv_effect_gpu* g = &out[++n];
+            memset(g, 0, sizeof *g);
+            for (int k = 0; k < 4; k++) {
+                g->offset[k] = part->destination[k];
+                g->window[k] = part->source[k];
+            }
+            g->shift[0] = t;
+            g->shift[3] = part->period_y;
+        }
+    }
     return n + 1;
 }
 /* The offsets the room list's first animated material was drawn with, per
@@ -846,7 +878,7 @@ static void uv_trace_record(const draw_list* list, float t)
     uv_effect_gpu table[2];
     draw_list one = *list; /* (only the first entry) */
     one.uv_effect_count = 1;
-    uv_effect_table(&one, t, table);
+    uv_effect_table(&one, t, 0, table);
     float* r = uv_trace[uv_trace_count++ % UV_TRACE];
     r[0] = t;
     r[1] = (float)table[1].offset[0] + table[1].shift[0];
@@ -1210,6 +1242,7 @@ static void list_add_instance(draw_list* list, const render_instance* instance, 
     }
     list_instance* in = &list->instances[list->count++];
     in->mesh = instance->mesh;
+    in->previous_mesh = instance->previous_mesh;
     in->bias = instance->bias;
     in->actor_bucket_shift = 0;
     in->actor_slot = -1;
@@ -2273,6 +2306,7 @@ static const char* geometry_source =
     "uniform vec2 offset;\n" /* OFX, OFY (screen space, for the PS1 area test) */
     "uniform ivec4 rules;\n" /* near bucket, far bucket, LOD bucket, instance bias */
     "uniform ivec2 split;\n" /* subdivision switch, instance subdivision level */
+    "uniform vec3 palette_gain;\n"
     "uniform vec4 tint;\n" /* dr, dg, db, fade (vs_render_tintRoomGeometryPrimitives) */
     "uniform vec2 clip_z;\n" /* near, far planes (view z) */
     "uniform int objects;\n" /* object rules (characters) */
@@ -2530,6 +2564,12 @@ static const char* geometry_source =
     "            col[i] = clamp(c + tint.xyz, 0.0, 255.0);\n"
     "        }\n"
     "    }\n"
+    "    uint clut_row = (clut >> 6) & 511u;\n"
+    "    if (palette_gain != vec3(1.0) && (pcode & 5u) == 4u && ((tpage >> 7) & 3u) < 2u\n"
+    "        && clut_row >= 224u && clut_row < 227u && (clut & 63u) >= 48u) {\n"
+    "        for (int i = 0; i < 4; i++)\n"
+    "            col[i] = clamp(col[i] * palette_gain, 0.0, 255.0);\n"
+    "    }\n"
     /* View-space normal facing the camera, as gpu_hw.c reconstructs it. */
     "    n = normal_matrix * g_normal[0];\n"
     "    float length_ = length(n);\n"
@@ -2591,6 +2631,8 @@ static const char* fragment_source =
     "uniform usampler2D emissive_map;\n" /* emissive texels' slot map (emissive.glsl) */
     "uniform int emissive_on;\n"
     "uniform ivec4 uv_window[65];\n" /* animated materials: base u, v, size u, v */
+    "uniform ivec4 uv_offset[65];\n"
+    "uniform int uv_count, objects;\n"
     "uniform vec4 uv_shift[65];\n" /* interpolated offset still to come u, v; wrap period u, v */
     "layout(location = 0) out vec4 color;\n"
     "layout(location = 1) out vec4 normal_out;\n"
@@ -2623,6 +2665,53 @@ static const char* fragment_source =
     "        if (r >= floor(float(uv_window[e][a + 2]) * k)) t[a] -= p; else if (r < 0.0) t[a] += p;\n"
     "    }\n"
     "    return t;\n"
+    "}\n"
+    "// An actor scroll samples the atlas at the source window's position at\n"
+    "// image time. The original texel still determines coverage and blend mode.\n"
+    "uint atlas_texel(ivec2 p, int texels_per_word, uint clut) {\n"
+    "    uint word = fetch(p.x / texels_per_word, p.y);\n"
+    "    if (texels_per_word == 1) return word;\n"
+    "    int bits = 16 / texels_per_word;\n"
+    "    int index = int((word >> ((p.x % texels_per_word) * bits)) & ((1u << bits) - 1u));\n"
+    "    return fetch(int(clut & 63u) * 16 + index, int((clut >> 6) & 511u));\n"
+    "}\n"
+    "vec3 atlas_motion(vec3 color, uvec2 at, uint tpage, uint clut, uint texel) {\n"
+    "    int first = uv_offset[0].x;\n"
+    "    if (first == 0 || (window & 0xfffffu) != 0u || texel == 0u) return color;\n"
+    "    int depth = int((tpage >> 7) & 3u);\n"
+    "    if (depth > 2) return color;\n"
+    "    int pack = 4 >> depth;\n"
+    "    ivec2 p = ivec2(int(tpage & 15u) * 64 * pack, int((tpage >> 4) & 1u) * 256) + ivec2(at & 255u);\n"
+    "    for (int i = first; i < uv_count; i++) {\n"
+    "        float phase = uv_shift[i].x;\n"
+    "        ivec4 dest = uv_offset[i];\n"
+    "        ivec2 rel = p - dest.xy * ivec2(pack, 1);\n"
+    "        if (phase == 0.0 || any(lessThan(rel, ivec2(0))) || any(greaterThanEqual(rel, dest.zw * ivec2(pack, 1))))\n"
+    "            continue;\n"
+    "        ivec4 sources = uv_window[i];\n"
+    "        int period = int(uv_shift[i].w);\n"
+    "        vec2 src;\n"
+    "        if (period > 0) {\n"
+    "            src = vec2(sources.x * pack + rel.x, mod(float(rel.y) + mix(float(sources.z), float(sources.w), phase), float(period)));\n"
+    "        } else {\n"
+    "            src = mix(vec2(sources.xy), vec2(sources.zw), phase) * vec2(pack, 1) + vec2(rel);\n"
+    "        }\n"
+    "        ivec2 base = ivec2(floor(src));\n"
+    "        vec2 f = fract(src);\n"
+    "        vec3 sum = vec3(0.0);\n"
+    "        for (int j = 0; j < 4; j++) {\n"
+    "            ivec2 axis = ivec2(j & 1, j >> 1);\n"
+    "            float w = (axis.x == 0 ? 1.0 - f.x : f.x) * (axis.y == 0 ? 1.0 - f.y : f.y);\n"
+    "            if (w == 0.0) continue;\n"
+    "            ivec2 sample_at = base + axis;\n"
+    "            if (period > 0) sample_at.y = sources.y + sample_at.y % period;\n"
+    "            uint sample_texel = atlas_texel(sample_at, pack, clut);\n"
+    "            if (sample_texel == 0u || ((sample_texel ^ texel) & 0x8000u) != 0u) return color;\n"
+    "            sum += rgb(sample_texel) * w;\n"
+    "        }\n"
+    "        return sum;\n"
+    "    }\n"
+    "    return color;\n"
     "}\n"
     /* 4 x 4 ordered dither threshold (Bayer) in [0, 1). */
     "float bayer4(ivec2 q) {\n"
@@ -2773,6 +2862,7 @@ static const char* fragment_source =
     "            texel = sum / cover;\n"
     "            if (t == 0u) t = 0x7fffu;\n"
     "        }\n"
+    "        texel = atlas_motion(texel, at, tpage, clut, t);\n"
     "        if (t == 0u) discard;\n"
     /* Only texels with the STP bit are semi-transparent. */
     "        semi = semi && (t & 0x8000u) != 0u;\n"
@@ -2801,7 +2891,7 @@ static const char* fragment_source =
     "    shade_out = shade;\n"
     "    gl_FragDepth = room_order != 0 ? float(v_order) / 16777215.0 : layer_slack == 2 ? tested : depth;\n"
     "}\n";
-static GLint u_bone_rotation, u_bone_translation, u_normal_matrix, u_projection, u_offset, u_rules, u_split, u_tint,
+static GLint u_bone_rotation, u_bone_translation, u_normal_matrix, u_projection, u_offset, u_rules, u_split, u_tint, u_palette_gain,
     u_clip_z, u_perspective, u_filtering, u_window, u_mask_set, u_vram, u_objects, u_zsf3, u_override_color,
     u_override_texture, u_surface, u_depth_pass, u_surface_depth, u_painter, u_surface_before, u_instance_blend,
     u_translucent, u_forced, u_semi_pass, u_surface_test, u_order, u_room_slack, u_room_order, u_layer_slack,
@@ -2834,6 +2924,7 @@ static int ensure_program(void)
     U(rules);
     U(split);
     U(tint);
+    U(palette_gain);
     U(clip_z);
     U(perspective);
     U(filtering);
@@ -2956,6 +3047,67 @@ static float instance_cut(const list_instance* in, float t)
     float cut = in->cut_previous + (in->cut - in->cut_previous) * t;
     return cut < 0 ? 0 : cut > 1 ? 1 : cut;
 }
+/* Evaluate continuous vertex attributes before applying the image's palette.
+ * Both versions have the same faces. The endpoint uses the tick mesh verbatim. */
+static mesh_vertex* morph_vertices(const list_instance* in, const mesh_slot* now, const render_target* target)
+{
+    if (!target->interp_effects || target->t <= 0.0f || target->t >= 1.0f || !in->previous_mesh)
+        return NULL;
+    const mesh_slot* old = lookup(in->previous_mesh);
+    if (!old || !old->cpu || !now->cpu || old->polygons != now->polygons)
+        return NULL;
+    mesh_vertex* vertices = mesh_vertices(now->cpu, now->polygons, now->scope, now->variant);
+    if (!vertices)
+        return NULL;
+    for (int i = 0; i < now->polygons; i++) {
+        const render_polygon* was = &old->cpu[i];
+        for (int j = 0; j < 4; j++) {
+            int corner = (was->flags & RENDER_POLY_QUAD) || j < 3 ? j : 2;
+            mesh_vertex* v = &vertices[i * 4 + j];
+            if (was->flags & RENDER_POLY_SPRITE) {
+                v->r = (uint8_t)lroundf(was->rgb[corner][0] + (v->r - was->rgb[corner][0]) * target->t);
+                v->g = (uint8_t)lroundf(was->rgb[corner][1] + (v->g - was->rgb[corner][1]) * target->t);
+                v->b = (uint8_t)lroundf(was->rgb[corner][2] + (v->b - was->rgb[corner][2]) * target->t);
+                /* Both offsets are measured at their own tick's depth.
+                 * Put them in the same units before blending, then let the
+                 * sprite shader scale to the image's depth as usual. */
+                float depth_ratio = was->offset_depth / v->normal[2];
+                for (int axis = 0; axis < 2; axis++) {
+                    float before = was->offset[corner][axis] * depth_ratio;
+                    v->normal[axis] = before + (v->normal[axis] - before) * target->t;
+                }
+                corner = 0; /* every sprite vertex shares the centre */
+            }
+            float* pos = v->position;
+            for (int k = 0; k < 3; k++)
+                pos[k] = was->position[corner][k] + (pos[k] - was->position[corner][k]) * target->t;
+        }
+    }
+    return vertices;
+}
+
+static void gl_bind_instance_mesh(const list_instance* in, const mesh_slot* mesh, const render_target* target)
+{
+    mesh_vertex* vertices = morph_vertices(in, mesh, target);
+    if (!vertices) {
+        gl_BindVertexArray(mesh->vao);
+        return;
+    }
+    static GLuint vao, vbo;
+    if (!vao) {
+        gl_GenVertexArrays(1, &vao);
+        gl_GenBuffers(1, &vbo);
+        gl_BindVertexArray(vao);
+        gl_BindBuffer(GL_ARRAY_BUFFER, vbo);
+        mesh_attributes();
+    } else {
+        gl_BindVertexArray(vao);
+        gl_BindBuffer(GL_ARRAY_BUFFER, vbo);
+    }
+    gl_BufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)mesh->polygons * 4 * sizeof *vertices), vertices, GL_STREAM_DRAW);
+    free(vertices);
+}
+
 /* Uniforms and vertex array for one instance; returns its mesh. */
 static mesh_slot* use_instance(const draw_list* list, const list_instance* in, const render_target* target,
     const render_camera* cam, int pass, int* interpolated)
@@ -2977,7 +3129,7 @@ static mesh_slot* use_instance(const draw_list* list, const list_instance* in, c
     occlusion_instance(list, in, list->order_used > 0 && list->rules.objects && target->surface_before, occl, tint);
     gl_Uniform4fv(u_occl_instance, 1, occl);
     gl_Uniform4fv(u_occl_tint, 1, tint);
-    gl_BindVertexArray(mesh->vao);
+    gl_bind_instance_mesh(in, mesh, target);
     return mesh;
 }
 /* The room order key's sequence (within a bucket): the list's polygons in
@@ -3129,6 +3281,7 @@ static const render_camera* begin_draw(const draw_list* list, const render_targe
     gl_Uniform1i(u_mask_set, target->mask_set);
     gl_Uniform4fv(u_projection, 1, projection);
     gl_Uniform2f(u_offset, cam->ofx, cam->ofy);
+    gl_Uniform3fv(u_palette_gain, 1, list_gain);
     gl_Uniform4f(u_tint, (float)list->tint[0], (float)list->tint[1], (float)list->tint[2], (float)list->tint[3]);
     gl_Uniform2f(u_clip_z, 1.0f, 65536.0f);
     gl_Uniform1i(u_objects, list->rules.objects != 0);
@@ -3149,7 +3302,7 @@ static const render_camera* begin_draw(const draw_list* list, const render_targe
     static uv_effect_gpu table[RENDER_MAX_UV_EFFECTS + 1];
     static GLint offsets[(RENDER_MAX_UV_EFFECTS + 1) * 4], windows[(RENDER_MAX_UV_EFFECTS + 1) * 4];
     static GLfloat shifts[(RENDER_MAX_UV_EFFECTS + 1) * 4];
-    int entries = uv_effect_table(list, target->t, table);
+    int entries = uv_effect_table(list, target->t, target->interp_effects, table);
     for (int i = 0; i < entries; i++)
         for (int k = 0; k < 4; k++) {
             offsets[i * 4 + k] = table[i].offset[k];

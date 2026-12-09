@@ -20,7 +20,7 @@ pub fn vs_field_beginGimmickInteraction(actorId: c_int) callconv(.c) c_int {
     const object: *v.D_800F45E0_t = psx.at(v.g.vs_field_gimmickInstances(), objectId).*.?;
     object.orientation = psx.conv(i16, v.g.vs_field_gimmickInteractionDirection().*);
     v.g.vs_field_interactingGimmickId().* = objectId;
-    var height: c_int = @as(c_int, actor.unk0.position.vy) -% @as(c_int, object.positionY);
+    var height: c_int = @as(c_int, actor.instance.position.vy) -% @as(c_int, object.positionY);
     height = @divTrunc(height, 64);
     height +%= 1;
 
@@ -76,18 +76,18 @@ pub fn vs_field_beginGimmickInteraction(actorId: c_int) callconv(.c) c_int {
             dz = step;
         }
         _ = c.vs_battle_aiReserveAiDestinationTile(
-            @as(c_int, actor.unk0.currentTileX) +% dx,
-            @as(c_int, actor.unk0.currentTileZ) +% dz,
+            @as(c_int, actor.instance.currentTileX) +% dx,
+            @as(c_int, actor.instance.currentTileZ) +% dz,
         );
     }
 
     // The 4-byte tile copy: x, y, z, direction, as the four bytes of the actor's tile fields.
     step = 1;
     var tile: [4]u8 = .{
-        actor.unk0.currentTileX,
-        actor.unk0.unk5D,
-        actor.unk0.currentTileZ,
-        actor.unk0.currentTileSpare,
+        actor.instance.currentTileX,
+        actor.instance.currentTileLayer,
+        actor.instance.currentTileZ,
+        actor.instance.currentTileSpare,
     };
     if (v.g.vs_field_gimmickInteractionDirection().* < 2) step = -1;
     if ((v.g.vs_field_gimmickInteractionDirection().* & 1) != 0) {
@@ -99,9 +99,9 @@ pub fn vs_field_beginGimmickInteraction(actorId: c_int) callconv(.c) c_int {
 
     // pad is uninitialised in the original; it is zeroed here.
     var position: v.SVECTOR = .{ .vx = 0, .vy = 0, .vz = 0, .pad = 0 };
-    position.vx = psx.conv(i16, (@as(c_int, actor.unk0.currentTileX) << 7) +% 0x40);
-    position.vz = psx.conv(i16, (@as(c_int, actor.unk0.currentTileZ) << 7) +% 0x40);
-    position.vy = actor.unk0.position.vy;
+    position.vx = psx.conv(i16, (@as(c_int, actor.instance.currentTileX) << 7) +% 0x40);
+    position.vz = psx.conv(i16, (@as(c_int, actor.instance.currentTileZ) << 7) +% 0x40);
+    position.vy = actor.instance.position.vy;
     _ = c.vs_actors_translateActorToOverTime(actorId, @ptrCast(&position), 4);
     // The C falls off the end after a void call: eax is the callee's leftover, which
     // the port does not model; 0 is returned.

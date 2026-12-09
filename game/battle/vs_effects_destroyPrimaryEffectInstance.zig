@@ -32,7 +32,7 @@ pub fn vs_effects_destroyPrimaryEffectInstance(script_arg: ?*v.vs_effects_Effect
         }
     }
     c.vs_effects_releaseAllEffectParticles(@ptrCast(script));
-    var node = psx.get(script.context.unk34);
+    var node = psx.get(script.context.renderer);
     while (node) |n| {
         const next = n.next;
         const renderer: ?Renderer = @ptrCast(n.renderer);

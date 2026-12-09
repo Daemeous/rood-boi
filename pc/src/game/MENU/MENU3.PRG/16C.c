@@ -1,3 +1,4 @@
+#include "pc/src/item_catalog.h"
 #include "16C.h"
 #ifdef ROOD_PC
 #include "pc/src/widescreen.h"
@@ -1266,7 +1267,7 @@ int vs_menu3_exec(u_char* state)
         _statusCommandAnimationStep = 0;
         _selectedItemCategoryIconOnTop = 0;
 
-        if (vs_mainMenu_itemNames == NULL) {
+        if (vs_mainMenu_menu12Text == NULL) {
             vs_mainMenu_loadItemText(1);
         }
 
@@ -1504,7 +1505,7 @@ int vs_menu3_exec(u_char* state)
 
     if ((_secondaryTitleAnimationStep != 0) && (_selectedItemCategoryIconOnTop == 0)) {
 
-        int category = (vs_menu_frameworkMenuMemory.unk3A.currentItemCategory - 1) & 7;
+        int category = (vs_menu_frameworkMenuMemory.inventoryCursors.currentItemCategory - 1) & 7;
 
         vs_battle_menuItem_t* menuitem = vs_battle_setMenuItem(
             31, row + 180, 34, 140, 8, (char*)&_menuText[_menuText[category]]);

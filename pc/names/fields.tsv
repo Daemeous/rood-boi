@@ -27,23 +27,33 @@ D_800E8FB4_t	unk4	instanceWord4	medium	VS-NativePort:T00212.001
 D_800E8FB4_t	unk8	polygonCount	medium	VS-NativePort:T00212.002
 D_800E8FB4_t	unkC	modelDataSize	medium	VS-NativePort:T00212.003
 D_800EB9B4_t	unk8	vignetteEnabled	high	T00213.005
+D_800EB9B8_t	unk0	volumes	high	VS-NativePort:T00214.000,T00214.001
+D_800EB9B8_t	unk20	depth	medium	VS-NativePort:T00215.001
 D_800EB9B8_t	unk22	cameraYaw	medium	VS-NativePort:T00215.002,T00216.002
 D_800EB9B8_t	unk24	wirePhaseA	low	VS-NativePort:T00214.003,T00215.003,T00216.003
+D_800EB9B8_t	unk26	wirePhaseB	medium	VS-NativePort:T00215.004
 D_800EB9B8_t	unk28	wirePhaseC	low	VS-NativePort:T00214.005,T00215.005,T00216.005
 D_800EB9B8_t	unk2A	wireShape	medium	VS-NativePort:T00214.006,T00215.006,T00216.006
 D_800EB9B8_t	unk2C	targetCount	medium	VS-NativePort:T00214.007,T00215.007,T00216.007
 D_800EB9B8_t	unk2D	selectedTarget	low	VS-NativePort:T00214.008,T00215.008,T00216.008
 D_800EB9B8_t	unk2E	areaTargetCount	medium	VS-NativePort:T00214.009,T00215.009,T00216.009
 D_800EB9B8_t	unk2F	highlightedActor	medium	VS-NativePort:T00214.010,T00215.010,T00216.010
+D_800EB9B8_t	unk30	highlightedPulseSlot	medium	VS-NativePort:T00215.011
 D_800EB9B8_t	unk31	highlightsAllTargets	medium	VS-NativePort:T00215.012,T00216.012
 D_800EB9B8_t	unk32	vertexCount	low	VS-NativePort:T00215.013,T00216.013
 D_800EB9B8_t	unk34	highlightTint	low	VS-NativePort:T00214.012,T00215.014,T00216.014
+D_800EB9B8_t	unk38	cursorOffset	high	VS-NativePort:T00215.015,T00215.016
+D_800EB9B8_t	unk40	targetList0	medium	VS-NativePort:T00214.015
+D_800EB9B8_t	unk44	targetList1	medium	VS-NativePort:T00214.016
 D_800EB9B8_t	unk990	labels	high	VS-NativePort:T00214.018,T00215.020,T00216.020
 D_800EB9B8_unk990	unk0	state	medium	VS-NativePort:T00218.000
+D_800EB9B8_unk990	unk1	selected	high	decomp-upstream:5BF94.c
 D_800EB9B8_unk990	unk2	gradient	medium	VS-NativePort:T00218.002
 D_800EB9B8_unk990	unk3	pulsePhase	medium	VS-NativePort:T00218.003
 D_800EB9B8_unk990	unk4	screenX	medium	VS-NativePort:T00218.004
 D_800EB9B8_unk990	unk6	offsetY	medium	VS-NativePort:T00218.005
+D_800EB9B8_unk990	unk7	fade	medium	VS-NativePort:T00218.006
+D_800EB9B8_unk990	unk8	worldPosition	medium	VS-NativePort:T00218.007
 D_800EB9BC_t	unk0_1	isLoadPending	medium	VS-NativePort:T00219.001
 D_800EB9BC_t	unk0_24	brightness	medium	VS-NativePort:T00219.005
 D_800EB9BC_t	unk0_3	renderMode	medium	VS-NativePort:T00219.003
@@ -75,10 +85,26 @@ D_800F19CC_t5	unkA	limb	medium	VS-NativePort:T00227.003
 D_800F19CC_t5	unkE	hitChance	medium	VS-NativePort:T00227.006
 D_800F1A68_t	unk0	x	high	T00228.000
 D_800F1A68_t	unk4	y	high	T00228.001
+D_800F1BAC_t	unk0	positionX	high	VS-NativePort:T00230.000 position, split into components in the PC layout
+D_800F1BAC_t	unk10	scaleX	medium	VS-NativePort:T00230.007
+D_800F1BAC_t	unk12	scaleY	medium	VS-NativePort:T00230.008
+D_800F1BAC_t	unk2	positionY	high	VS-NativePort:T00230.000 position, split into components in the PC layout
+D_800F1BAC_t	unk4	positionZ	high	VS-NativePort:T00230.000 position, split into components in the PC layout
+D_800F1BAC_t	unk6	queueDelay	high	rood-boi: queue insertion and vs_battle_advanceFloatingLabelQueue; VS-NativePort:T00230.000 calls the vector pad remaining lifetime
+D_800F1BAC_t	unk8	key	medium	VS-NativePort:T00230.001
+D_800F1BAC_t	unkA	limb	medium	VS-NativePort:T00230.002
+D_800F1BAC_t	unkB	frame	medium	VS-NativePort:T00230.003
+D_800F1BAC_t	unkC	value	medium	VS-NativePort:T00230.004
+D_800F1BAC_t	unkE	colorFlags	medium	VS-NativePort:T00230.005
+D_800F1DD4_t	unk0	positionX	medium	VS-NativePort:T00234.000
+D_800F1DD4_t	unk2	positionY	medium	VS-NativePort:T00234.000
+D_800F1DD4_t	unk4	positionZ	medium	VS-NativePort:T00234.000
 D_800F1DD4_t	unk8	screenX	medium	VS-NativePort:T00234.001
 D_800F1DD4_t	unkA	screenY	medium	VS-NativePort:T00234.002
 D_800F1DD4_t	unkC	hasLanded	medium	VS-NativePort:T00234.003
+D_800F1DD4_t	unkD	swayPhase	medium	VS-NativePort:T00234.004
 D_800F1DD4_t	unkE	fallShift	medium	VS-NativePort:T00234.005
+D_800F1DD4_t	unkF	speed	medium	VS-NativePort:T00234.006
 D_800F1DD8_t2	unk0	geometryOffset	high	T00236.000
 D_800F1DD8_t2	unk10	dampingShift	high	T00236.007
 D_800F1DD8_t2	unk14	angle	high	T00236.008
@@ -91,17 +117,24 @@ D_800F1DD8_t2	unk6	kind	high	T00236.003
 D_800F1DD8_t2	unk7	axis	high	T00236.004
 D_800F1DD8_t2	unk8	angularVelocity	high	T00236.005
 D_800F1DD8_t2	unkC	acceleration	high	T00236.006
+D_800F4538_t	unk0	instance	high	VS-NativePort:T00239.000; upstream entity.h: EntityBase unk0; local vs_actors_RecordAppearance.instance
+D_800F4538_t	unk11A4	palettes	medium	VS-NativePort:T00239.112; SHP colour tables copied by parse_shp and selected by actor variant
+D_800F4538_t	unk1424	basePalette	medium	VS-NativePort:T00239.113; variant colours copied here and used as the reference for palette pulse
 D_800F4538_t	unk17E4	actorSoundOverride	medium	VS-NativePort:T00239.115
 D_800F4538_t	unk17E8	actorSoundOverrideTarget	medium	VS-NativePort:T00239.116
+D_800F4538_t	unk17EC	platformAnchor	medium	VS-NativePort:T00239.117; PlatformMemory in placeActorInRoom and updateActorPlatformContact
 D_800F4538_t	unk17F4	headTracking	medium	VS-NativePort:T00239.118
 D_800F4538_t	unk17FC	headTrackTarget	medium	VS-NativePort:T00239.119
 D_800F4538_t	unk17FE	terrainFacing	medium	VS-NativePort:T00239.121
 D_800F4538_t	unk17FF	ledgeAttempts	medium	VS-NativePort:T00239.122
 D_800F4538_t	unk1800	moveFacing	medium	VS-NativePort:T00239.123
+D_800F4538_t	unk1802	textureAnimationFrames	medium	VS-NativePort:T00239.124; existing TextureAnimationFrames view holds the palette fade and two frames; ledger sway_angles describes the leading bytes only
+D_800F4538_t	unk180C	textureAnimationSlots	medium	VS-NativePort:T00239.126; resetActorMotionState and stepTextureAnimations index this array
 D_800F4538_t	unk1814	destinationX	medium	VS-NativePort:T00239.127
 D_800F4538_t	unk1816	jumpFrames	medium	VS-NativePort:T00239.128
 D_800F4538_t	unk1818	destinationZ	medium	VS-NativePort:T00239.129
 D_800F4538_t	unk181A	destinationMode	medium	VS-NativePort:T00239.130
+D_800F4538_t	unk181C	textureScroll	medium	VS-NativePort:T00239.131; stepTextureScrolling reads four eight-byte scroll states
 D_800F4538_t	unk183C	scale	medium	VS-NativePort:T00239.132
 D_800F4538_t	unk183E	textureRowOffsets	medium	VS-NativePort:T00239.133
 D_800F4538_t	unk1840	momentumDistance	medium	VS-NativePort:T00239.134
@@ -109,21 +142,47 @@ D_800F4538_t	unk1842	momentumDirection	medium	VS-NativePort:T00239.135
 D_800F4538_t	unk1846	runFrames	medium	VS-NativePort:T00239.137
 D_800F4538_t	unk1847	slowTicks	medium	VS-NativePort:T00239.138
 D_800F4538_t	unk1848	turnState	medium	VS-NativePort:T00239.139
+D_800F4538_t	unk1864	shadowBlend	medium	VS-NativePort:T00239.144; existing RecordAppearance.shadowBlend and reviewed field proposal
 D_800F4538_t	unk1868	savedPlacement	medium	VS-NativePort:T00239.145
+D_800F4538_t	unk187C	animationTableToken	medium	VS-NativePort:T00239.146; existing RecordAppearance.animationTableToken; actor_animation tracks the current animation table token
+D_800F4538_t	unk1880	jointSlots	medium	VS-NativePort:T00239.147; parse_shp initializes four joint slots from the armature
+D_800F4538_t	unk1890	lockedBoneMatrices	medium	existing RecordAppearance.lockedBoneMatrices; setActorBonePoseLock stores the selected matrix; VS-NativePort:T00239.148 locked_bone_matrices
 D_800F4538_t	unk18D0	lockedBones	medium	VS-NativePort:T00239.149
 D_800F4538_t	unk18D2	pendingTargetX	medium	VS-NativePort:T00239.150
 D_800F4538_t	unk18D4	pendingTargetZ	medium	VS-NativePort:T00239.151
 D_800F4538_t	unk18D6	previousTargetX	medium	VS-NativePort:T00239.152
 D_800F4538_t	unk18D8	previousTargetZ	medium	VS-NativePort:T00239.153
 D_800F4538_t	unk5AC_0	routePhase	medium	VS-NativePort:T00239.002
+D_800F4538_t	unk5AC_10	bypassTerrainCollision	medium	VS-NativePort:T00239.010; resolveActorTerrainMotion sets this for an absent probe tile
+D_800F4538_t	unk5AC_11	ignoredByCollision	medium	VS-NativePort:T00239.011; actorCollisionBypass adds this flag to the collision result
+D_800F4538_t	unk5AC_12	wallContact	medium	VS-NativePort:T00239.012; sampleActorCollisionPerimeter and applyActorWallRepulsion
+D_800F4538_t	unk5AC_13	onLedge	medium	VS-NativePort:T00239.013; resolveActorTerrainMotion and canActorHangFromLedge
+D_800F4538_t	unk5AC_14	wasOnLedge	medium	VS-NativePort:T00239.014; resolveActorTerrainMotion copies the previous value of onLedge
+D_800F4538_t	unk5AC_15	isRunning	medium	VS-NativePort:T00239.015; moveActorWithCollision and resetActorRunMomentum
+D_800F4538_t	unk5AC_18	advanceRequested	medium	VS-NativePort:T00239.018; animation event 13 clears the flag set by the actor animation trigger
 D_800F4538_t	unk5AC_2	routeUsesDuration	medium	VS-NativePort:T00239.003
+D_800F4538_t	unk5AC_20	actionLocked	medium	VS-NativePort:T00239.020; opposite animation events 25 and 64 and actor movement gate
+D_800F4538_t	unk5AC_21	isSwaying	medium	VS-NativePort:T00239.021; actor sway event starts the fade; actor_animation advances it
+D_800F4538_t	unk5AC_22	swayReturning	medium	VS-NativePort:T00239.022; actor_animation changes this when the sway reverses
+D_800F4538_t	unk5AC_23	verticesDisplaced	medium	VS-NativePort:T00239.023; animation events set this when displacing vertices; pose initialization restores the pose
+D_800F4538_t	unk5AC_24	inactive	medium	upstream entity.h D_800F4538_t.inactive; VS-NativePort calls it animation_locked and local setter is vs_actors_setActorAnimationLocked
+D_800F4538_t	unk5AC_27	is8bitTexture	medium	VS-NativePort:T00239.027; SHP palette flag and the texture-overlay branch
+D_800F4538_t	unk5AC_28	supportGimmick	medium	VS-NativePort:T00239.028; moveActorWithCollision stores the supporting gimmick index
 D_800F4538_t	unk5AC_3	isCarrying	medium	VS-NativePort:T00239.004
 D_800F4538_t	unk5AC_4	attachedChildCount	medium	VS-NativePort:T00239.005
+D_800F4538_t	unk5AC_8	customTint	medium	VS-NativePort:T00239.008; setActorTint toggles the override
+D_800F4538_t	unk5AC_9	bypassActorCollision	medium	VS-NativePort:T00239.009; setActorCollisionBypass and actorCollisionBypass
 D_800F4538_t	unk5B0_3	fastAnimation	medium	VS-NativePort:T00239.031
+D_800F4538_t	unk5B0_5	holdsTextureSlots	medium	VS-NativePort:T00239.033; upstream entity.h retains offset spelling
+D_800F4538_t	unk5B1	sequenceModelId	medium	VS-NativePort:T00239.035; upstream entity.h retains offset spelling
 D_800F4538_t	unk5B3	idleTicks	medium	VS-NativePort:T00239.037
+D_800F4538_t	unk5B4	commonEntryCount	medium	VS-NativePort:T00239.038; upstream entity.h retains offset spelling
+D_800F4538_t	unk5B5	commonAnimationCount	medium	VS-NativePort:T00239.039; upstream entity.h retains offset spelling
+D_800F4538_t	unk5B6	battleAnimationCount	medium	VS-NativePort:T00239.040; upstream entity.h retains offset spelling
 D_800F4538_t	unk5B7	tickRemainder	medium	VS-NativePort:T00239.041
 D_800F4538_t	unk5B9	runSpeed	medium	VS-NativePort:T00239.043
 D_800F4538_t	unk5BA	walkSpeed	medium	VS-NativePort:T00239.044
+D_800F4538_t	unk5BB	textureSlot	medium	VS-NativePort:T00239.045; upstream entity.h retains offset spelling
 D_800F4538_t	unk5BC	animationLength	medium	VS-NativePort:T00239.046
 D_800F4538_t	unk5BE	speedQuarters	medium	VS-NativePort:T00239.047
 D_800F4538_t	unk5C0	turnRate	medium	VS-NativePort:T00239.048
@@ -133,18 +192,33 @@ D_800F4538_t	unk5C6	routeTurnRate	medium	VS-NativePort:T00239.051
 D_800F4538_t	unk5CA	transitionFrames	medium	VS-NativePort:T00239.053
 D_800F4538_t	unk5CC	blendFrame	medium	VS-NativePort:T00239.054
 D_800F4538_t	unk5CD	blendFrames	medium	VS-NativePort:T00239.055
+D_800F4538_t	unk5D0	ownedSequence	medium	VS-NativePort:T00239.057; upstream entity.h retains offset spelling
+D_800F4538_t	unk5D4	commonSequence	medium	VS-NativePort:T00239.058; upstream entity.h retains offset spelling
+D_800F4538_t	unk5D8	battleSequence	medium	VS-NativePort:T00239.059; upstream entity.h retains offset spelling
+D_800F4538_t	unk5DC	sharedSequences	medium	VS-NativePort:T00239.060; upstream entity.h retains offset spelling
 D_800F4538_t	unk5EC	routeTarget	medium	VS-NativePort:T00239.061
+D_800F4538_t	unk614	textureCellOrigins	medium	VS-NativePort:T00239.063; the leading dimensions and following bounds drive texture frame and scroll moves
+D_800F4538_t	unk640	collisionFootprint	medium	VS-NativePort:T00239.067; existing actor_extent view exposes radius and height; ledger occupancy_radius names only the first value
 D_800F4538_t	unk646	targetPointHeight	medium	VS-NativePort:T00239.070
+D_800F4538_t	unk648_16	floorLit	medium	VS-NativePort:T00239.072; upstream entity.h retains offset spelling
 D_800F4538_t	unk65A	anchorHeight	medium	VS-NativePort:T00239.081
 D_800F4538_t	unk6E1	queuedBlendFrames	medium	VS-NativePort:T00239.092
 D_800F4538_t	unk6E2	queuedStartFrame	medium	VS-NativePort:T00239.093
 D_800F4538_t	unk6E3	animationSet	medium	VS-NativePort:T00239.094
+D_800F4538_t	unk6E4	contactKind	medium	VS-NativePort:T00239.095; upstream entity.h retains offset spelling
 D_800F4538_t	unk6E5	travelAnimation	medium	VS-NativePort:T00239.096
+D_800F4538_t	unk6E6	modelId	medium	VS-NativePort:T00239.097; upstream entity.h retains offset spelling
 D_800F4538_t	unk6E8	clutA	medium	VS-NativePort:T00239.098
 D_800F4538_t	unk6EA	clutB	medium	VS-NativePort:T00239.099
 D_800F4538_t	unk6EC	ledgeHeight	medium	VS-NativePort:T00239.100
 D_800F4538_t	unk6EE	platformOffsetX	medium	VS-NativePort:T00239.101
 D_800F4538_t	unk6EF	platformOffsetZ	medium	VS-NativePort:T00239.102
+D_800F4538_t	unk6F0	fadeBlue	medium	VS-NativePort:T00239.103; upstream entity.h retains offset spelling
+D_800F4538_t	unk6F1	fadeGreen	medium	VS-NativePort:T00239.104; upstream entity.h retains offset spelling
+D_800F4538_t	unk6F2	fadeRed	medium	VS-NativePort:T00239.105; upstream entity.h retains offset spelling
+D_800F4538_t	unk6F4	companionState	medium	VS-NativePort:T00239.107; upstream entity.h retains offset spelling
+D_800F4538_t	unk6F8	companionColor	medium	VS-NativePort:T00239.108; upstream entity.h retains offset spelling
+D_800F4538_t	unk6FC	soundPosition	medium	VS-NativePort:T00239.109; upstream entity.h retains offset spelling
 D_800F4538_t2	unk0_4	stackState	medium	VS-NativePort:T00240.002
 D_800F4538_t2	unk1	subtype	medium	VS-NativePort:T00240.004
 D_800F4538_t2	unk2	material	medium	VS-NativePort:T00240.005
@@ -176,13 +250,28 @@ D_800F4538_unk1848	unk4	direction	medium	VS-NativePort:T00244.004
 D_800F4538_unk1848	unk6	facing	medium	VS-NativePort:T00244.005
 D_800F4538_unk1848	unk8	distance	medium	VS-NativePort:T00244.006
 D_800F4538_unk1848	unkC	reserved0c	medium	VS-NativePort:T00244.007
+D_800F4538_unk1864	unk0	color	medium	VS-NativePort:T00245.000
 D_800F4538_unk1864	unk10	radiusExpandDelta	high	T00245.009
 D_800F4538_unk1864	unk12	radiusShrinkDelta	high	T00245.010
+D_800F4538_unk1864	unk4	levelFrames	medium	VS-NativePort:T00245.001
+D_800F4538_unk1864	unk5	radiusFrames	medium	VS-NativePort:T00245.002
+D_800F4538_unk1864	unk6	reserved6	medium	VS-NativePort:T00245.003
+D_800F4538_unk1864	unk7	reserved7	medium	VS-NativePort:T00245.004
+D_800F4538_unk1864	unk8	level	medium	VS-NativePort:T00245.005
+D_800F4538_unk1864	unkA	levelDelta	medium	VS-NativePort:T00245.006
 D_800F4538_unk1864	unkC	radiusExpandRate	high	T00245.007
 D_800F4538_unk1864	unkE	radiusShrinkRate	high	T00245.008
+D_800F4538_unk58	unk0	x	high	upstream entity.h EdgeHighlight.x; VS-NativePort:T00246.000 offsetX
+D_800F4538_unk58	unk1	y	high	upstream entity.h EdgeHighlight.y; VS-NativePort:T00246.001 offsetY
+D_800F4538_unk58	unk2	z	high	upstream entity.h EdgeHighlight.z; VS-NativePort:T00246.002 offsetZ
+D_800F4538_unk58	unk3	otDepth	high	upstream entity.h EdgeHighlight.otDepth; VS-NativePort:T00246.003 depthBias
 D_800F4538_unk58_2	unk0	red	medium	VS-NativePort:T00247.000
 D_800F4538_unk58_2	unk1	green	medium	VS-NativePort:T00247.001
 D_800F4538_unk58_2	unk2	blue	medium	VS-NativePort:T00247.002
+D_800F4538_unk64	unk0	pulse.kind	medium	VS-NativePort:T00251.000 for pulse.kind; upstream entity.h SfxOverride.mode; separate sfxOverride.mode view
+D_800F4538_unk64	unk1	pulse.level	medium	VS-NativePort:T00251.001 for pulse.level; upstream entity.h SfxOverride.pan; local vs_audio_actorSoundPanAndVolume output parameter labels reverse upstream; separate sfxOverride.pan view
+D_800F4538_unk64	unk2	pulse.flags	medium	VS-NativePort:T00251.002 for pulse.flags; upstream entity.h SfxOverride.volume; local vs_audio_actorSoundPanAndVolume output parameter labels reverse upstream; separate sfxOverride.volume view
+D_800F4538_unk64	unk3	pulse.parameter	medium	VS-NativePort:T00251.003 for pulse.parameter; upstream entity.h SfxOverride.duration; palette parameter has no proven consumer; separate sfxOverride.duration view
 D_800F4538_unkC54	unk2A0	rotationDeltas	medium	VS-NativePort:T00253.002
 D_800F4538_unkC54	unk3F0	scaleDeltas	medium	VS-NativePort:T00253.003
 D_800F4538_unkC54	unk542	nextEventFrame	medium	VS-NativePort:T00253.005
@@ -282,6 +371,98 @@ D_800F5920_t	unkB	pathStep	medium	VS-NativePort:T00273.006
 D_800F5920_t	unkC	cooldown	medium	VS-NativePort:T00273.007
 D_800F5920_t	unkE	moveRequested	medium	VS-NativePort:T00273.008
 FSoundChannel	unk8C	effectVolumeSlideLength	high	T00278.036
+FSoundChannel	unkA4	vibratoRateCounter	medium	VS-NativePort:T00278.048
+FSoundChannel	unkB6	tremoloRateCounter	medium	VS-NativePort:T00278.057
+FSoundChannel	unkDC	VolumeMod	high	decomp-upstream:FSoundChannel.VolumeMod; VS-NativePort:T00278.076 spells it effect_volume
+vs_menu_inventoryStorage_t	unk0	savedInventory	medium	VS-NativePort:T00714.000; existing vs_menu_InventoryStorageView
+vs_menu_inventoryStorage_t	unk105B0	gadgetBag	medium	VS-NativePort:T00714.007; existing vs_menu_InventoryStorageView
+vs_menu_inventoryStorage_t	unk4BB0	transferPreview	medium	VS-NativePort:T00714.003; existing vs_menu_InventoryStorageView
+vs_menu_inventoryStorage_t	unk87B0	stagedTransfer	medium	VS-NativePort:T00714.004; existing vs_menu_InventoryStorageView
+vs_menu_inventoryStorage_t	unkC430	container	medium	VS-NativePort:T00714.006; existing vs_menu_InventoryStorageView
+vs_menu_inventoryStorage_t	unkF00	savedInventoryIndices	medium	VS-NativePort:T00714.001; existing vs_menu_InventoryStorageView
+vs_menu_inventoryStorage_t	unkFB0	storedContainer	medium	VS-NativePort:T00714.002; existing vs_menu_InventoryStorageView
+_mpdRoomSection	unk0	isLoaded	medium	VS-NativePort:T00329.000
+_mpdRoomSection	unk1	isDisplayed	medium	VS-NativePort:T00329.001
+_mpdRoomSection	unk2	roomIndex	medium	VS-NativePort:T00329.002
+vs_field_RoomEffectCommandHeader	unk0	size	medium	VS-NativePort:T00454.000; matches the native Zig command header
+vs_field_RoomEffectCommandHeader	unk2	opcode	medium	VS-NativePort:T00454.001; matches the native Zig command header
+_sphericalCamera	unk24	zoomVelocity	medium	VS-NativePort:T00338.003
+func_800FB4C0_t	unk0	reserved0	medium	VS-NativePort:T00539.000
+func_800FB4C0_t	unk1C	reserved1C	medium	VS-NativePort:T00539.002
+func_800FB4C0_t	unk60	transparency	medium	VS-NativePort:T00539.003
+func_800FB4C0_t	unk60_12	reserved61Bit4	medium	VS-NativePort:T00539.005
+func_800FB4C0_t	unk60_8	variant	medium	VS-NativePort:T00539.004; emitter inherits parent blend selector when arg3 is zero
+func_800FB4C0_t	unk64	reserved64	medium	VS-NativePort:T00539.006
+func_800FB4C0_t	unkC	position	medium	VS-NativePort:T00539.001
+func_800CE714_t2_2	unk0	rotationXY	medium	decomp-upstream battleEffect.h func_800D0548_arg1 rotation[0..1]; this view packs those members at the same offsets
+func_800CE714_t2_2	unk4	rotationZAndFlags	medium	decomp-upstream battleEffect.h func_800D0548_arg1 rotation[2] and flags; this view packs those members at the same offsets
+func_800CE714_t2_2	unk8	reserved8	medium	VS-NativePort:T00489.002; upstream spelling unk8
+func_800CE714_t2_2	unkC	reservedAndFrame	medium	decomp-upstream battleEffect.h func_800D0548_arg1 unkC and frame; this view packs those members at the same offsets
+func_800CE714_t2_2	unk10	reserved10	medium	VS-NativePort:T00489.004; upstream spelling unk10[0]
+func_800CE714_t2_2	unk14	reserved14	medium	VS-NativePort:T00489.005; upstream spelling unk10[1]
+func_800CE714_t2_2	unk18	reserved18	medium	VS-NativePort:T00489.006; upstream spelling unk10[2]
+func_800CE714_t2_2	unk1C	positionX	medium	decomp-upstream battleEffect.h func_800D0548_arg1 position.vx; this view packs those members at the same offsets
+func_800CE714_t2_2	unk20	positionY	medium	decomp-upstream battleEffect.h func_800D0548_arg1 position.vy; this view packs those members at the same offsets
+func_800CE714_t2_2	unk24	positionZ	medium	decomp-upstream battleEffect.h func_800D0548_arg1 position.vz; this view packs those members at the same offsets
+func_800CE714_t2_2	unk28	positionPad	medium	decomp-upstream battleEffect.h func_800D0548_arg1 position.pad; this view packs those members at the same offsets
+func_800CE714_t2_2	unk2C	reserved2C	medium	VS-NativePort:T00489.011; upstream spelling unk2C[0]
+func_800CE714_t2_2	unk30	reserved30	medium	VS-NativePort:T00489.012; upstream spelling unk2C[1]
+func_800CE714_t2_2	unk34	actor	high	decomp-upstream battleEffect.h func_800D0548_arg1 spelling actor
+func_800CE714_t2_2	unk35	bone	high	decomp-upstream battleEffect.h func_800D0548_arg1 spelling bone
+func_800CE714_t2_2	unk36	targetActor	high	decomp-upstream battleEffect.h func_800D0548_arg1 spelling targetActor
+func_800CE714_t2_2	unk37	targetBone	high	decomp-upstream battleEffect.h func_800D0548_arg1 spelling targetBone
+func_800CE714_t2_2	unk38	world	high	decomp-upstream battleEffect.h func_800D0548_arg1 spelling world
+func_800CE714_t2_2	unk58	view	high	decomp-upstream battleEffect.h func_800D0548_arg1 spelling view
+func_800CE714_t2_2	unk78	attachmentFacingAndSavedXYZ	medium	decomp-upstream battleEffect.h func_800D0548_arg1 attachment, facing and saved.vx/vy/vz; this view packs those members at the same offsets
+func_800CE714_t2_2	unkBE	savedPad	medium	decomp-upstream battleEffect.h func_800D0548_arg1 saved.pad; this view packs those members at the same offsets
+func_800CE714_t2_2	unkC0	splineControls	medium	decomp-upstream battleEffect.h func_800D0548_arg1 control0 and control1; this view packs those members at the same offsets
+vs_audio_CommandArguments	unk0	param1	high	VS-NativePort:T00202.000; upstream D_800378C0_t spelling unk0
+vs_audio_CommandArguments	unk4	param2	medium	VS-NativePort:T00202.001; upstream D_800378C0_t spelling unk4
+vs_audio_CommandArguments	unk8	param3	medium	VS-NativePort:T00202.002; upstream D_800378C0_t spelling unk8
+vs_audio_CommandArguments	unkC	param4	medium	VS-NativePort:T00202.003; upstream D_800378C0_t spelling unkC
+D_800F53B8_t3	unk0	source	high	VS-NativePort:T00264.000; initEffectInstance copies the spawn request source; upstream spelling unk0
+D_800F53B8_t3	unkC	emitFrom	high	VS-NativePort:T00264.001; initEffectInstance copies the spawn request emitFrom; upstream spelling unkC
+D_800F53B8_t3	unk18	target	high	VS-NativePort:T00264.002; initEffectInstance copies the spawn request target; upstream spelling unk18
+D_800F53B8_t3	unk24	emitTo	high	VS-NativePort:T00264.003; initEffectInstance copies the spawn request emitTo; upstream spelling unk24
+D_800F53B8_t3	unk30	timeline	medium	VS-NativePort:T00264.004
+D_800F53B8_t3	unk34	renderer	medium	VS-NativePort:T00264.005
+D_800F53B8_t3	unk3A	phase	medium	VS-NativePort:T00264.007
+D_800F53B8_t3	unk3C	parameter	medium	VS-NativePort:T00264.008
+func_800D2904_t	unk8	mass	high	decomp-upstream battleEffect.h spelling mass
+func_800D2904_t	unkA	gravityScale	high	decomp-upstream battleEffect.h spelling gravityScale
+func_800D2904_t	unkC	positionX	high	decomp-upstream battleEffect.h spelling motion.position.vx
+func_800D2904_t	unk10	positionY	high	decomp-upstream battleEffect.h spelling motion.position.vy
+func_800D2904_t	unk14	positionZ	high	decomp-upstream battleEffect.h spelling motion.position.vz
+func_800D2904_t	unk18	velocity	high	decomp-upstream battleEffect.h spelling motion.velocity
+func_800D2904_t	unk24	force	high	decomp-upstream battleEffect.h spelling motion.force
+func_800D2904_t	unk30	acceleration	high	decomp-upstream battleEffect.h spelling motion.acceleration
+func_800D2904_t	unk5C	flags	high	decomp-upstream battleEffect.h spelling flags
+func_800D2904_t	unk60_0	transparencyCurve	high	upstream spelling unk60; particle emitter copies the selected transparency curve
+func_800D2904_t	unk60_8	variant	medium	VS-NativePort:T00497.006; upstream spelling unk60_8
+func_800D2904_t	unk60_12	reserved61High	medium	VS-NativePort:T00497.007; upstream spelling unk60_12
+func_800D2904_t	unk62	attractionTarget	medium	VS-NativePort:T00497.008; upstream spelling unk62
+func_800D2904_t	unk6A	transformIndex	medium	VS-NativePort:T00497.010; upstream spelling unk6A[0]
+func_800D2904_t	unk6B	attractionTransform	medium	VS-NativePort:T00497.011; upstream spelling unk6A[1]
+func_800D2904_t	unk6E	reserved6e	medium	VS-NativePort:T00497.014; upstream spelling unk6E
+func_800D2904_t	unk70	attraction	medium	VS-NativePort:T00497.015; upstream spelling unk70
+func_800D2904_t	unk74	colorCurves	medium	VS-NativePort:T00497.016; upstream spelling unk74 and unk77
+func_800CF0E8_t	unk2	count	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling count; shared flat layout
+func_800CF0E8_t	unk3	otherCount	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling otherCount; shared flat layout
+func_800CF0E8_t	unk4	sourceType	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling source.type; shared flat layout
+func_800CF0E8_t	unk6	sourceColorPreset	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling source.unk2 (color preset in the typed request); shared flat layout
+func_800CF0E8_t	unk8	sourceValueLow	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling source.value, first halfword; shared flat layout
+func_800CF0E8_t	unkA	sourceValueHigh	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling source.value, second halfword of actor word; shared flat layout
+func_800CF0E8_t	unkC	sourcePositionZ	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling source.value.position.vz; shared flat layout
+func_800CF0E8_t	unkE	sourcePositionPad	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling source.value.position.pad; shared flat layout
+func_800CF0E8_t	unk10	firstTargetType	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling targets[0].type; shared flat layout
+func_800CF0E8_t	unk12	firstTargetColorPreset	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling targets[0].unk2 (color preset in the typed request); shared flat layout
+func_800CF0E8_t	unk14	firstTargetValueLow	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling targets[0].value, first halfword; shared flat layout
+func_800CF0E8_t	unk16	firstTargetValueHigh	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling targets[0].value, second halfword of actor word; shared flat layout
+func_800CF0E8_t	unk18	firstTargetPositionZ	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling targets[0].value.position.vz; shared flat layout
+func_800CF0E8_t	unk1A	firstTargetPositionPad	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling targets[0].value.position.pad; shared flat layout
+func_800CF0E8_t	unk1C	remainingTargets	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling targets[1..15]; shared flat layout
+func_800CF0E8_t	unkD0	others	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling others; shared flat layout
+func_800CF0E8_t	unkE0	position	high	decomp-upstream battleEffect.h ActionEffectRequest/ActionEffectTarget spelling position; shared flat layout
 FSoundChannel	unkDA	effectPanSlideStep	high	T00278.075
 FSoundChannel	unkDE	effectVolumeSlideStep	high	T00278.077
 System_dat_h	unk0	image0Offset	high	T00293.000
@@ -297,6 +478,8 @@ _armature_t	unk4	parentIndex	medium	VS-NativePort:T00303.001
 _armature_t	unk6	tag	medium	VS-NativePort:T00303.003
 _armature_t	unk7	limbIds	medium	VS-NativePort:T00303.004
 _armature_t	unk8	auxiliaryTag	medium	VS-NativePort:T00303.005
+_armature_t	unkA	jointInitValueLow	high	rood-boi:bone_link.jointInitValue and parse_shp armatureValue; upstream Armature.unkA is u_short
+_armature_t	unkB	jointInitValueHigh	high	rood-boi:bone_link.jointInitValue and parse_shp armatureValue; upstream Armature.unkA is u_short
 _armature_t	unkC	poseLockSlot	medium	VS-NativePort:T00303.008
 _clutState_t	unk7F14	backgroundBaseColors	high	T00308.013
 _clutState_t	unk7F28	modelColorFades	high	T00308.014
@@ -407,9 +590,21 @@ func_8006EBF8_t	unkC	actorIndex	high	T00435.001
 func_8006EBF8_t3	unk0	packedTile	high	T00437.000
 func_8006EBF8_t3	unk4	position	high	T00437.001
 func_80092F74_t	unk0	sceneEntry	medium	VS-NativePort:T00455.000
+func_80092F74_t	unk10	positionY	medium	VS-NativePort:T00455.004
+func_80092F74_t	unk14	positionZ	medium	VS-NativePort:T00455.004
+func_80092F74_t	unk18	motionFrame	high	rood-boi:vs_field_advanceRoomEffectMotion
 func_80092F74_t	unk1C	rotation	medium	VS-NativePort:T00455.005
+func_80092F74_t	unk24	velocityX	medium	VS-NativePort:T00455.006
+func_80092F74_t	unk26	velocityY	medium	VS-NativePort:T00455.006
+func_80092F74_t	unk28	velocityZ	medium	VS-NativePort:T00455.006
+func_80092F74_t	unk2A	linearDamping	high	rood-boi:vs_field_stepRoomEffectDampedMotion
+func_80092F74_t	unk2C	angularVelocityX	medium	VS-NativePort:T00455.007
+func_80092F74_t	unk2E	angularVelocityY	medium	VS-NativePort:T00455.007
+func_80092F74_t	unk30	angularVelocityZ	medium	VS-NativePort:T00455.007
+func_80092F74_t	unk32	angularDamping	high	rood-boi:vs_field_stepRoomEffectDampedMotion
 func_80092F74_t	unk4	scriptCursor	medium	VS-NativePort:T00455.001
 func_80092F74_t	unk8	objectId	medium	VS-NativePort:T00455.002
+func_80092F74_t	unkC	positionX	medium	VS-NativePort:T00455.004
 func_80092F74_t2	unk4	operands	high	T00456.001
 func_80093914_t	unk10	red2	high	T00457.005
 func_80093914_t	unk11	green2	high	T00457.006
@@ -458,10 +653,28 @@ func_800BDF6C_unk180_t	unk4	startValue	high	T00480.003
 func_800BDF6C_unk180_t	unk6	deltaValue	high	T00480.004
 func_800BDF6C_unk180_t	unk8	elapsedFrames	high	T00480.005
 func_800BDF6C_unk180_t	unk9	durationFrames	high	T00480.006
+func_800C0FA8_t2	unk0	transformInput	high	rood-boi:vs_battle_buildTargetVolumeTestTransform
+func_800C0FA8_t2	unk10	origin	high	rood-boi:vs_battle_buildTargetVolumeTestTransform
+func_800C0FA8_t2	unk18	inverseExtents	high	rood-boi:vs_battle_buildTargetVolumeTestTransform
+func_800C0FA8_t2	unk8	localPoint	high	rood-boi:vs_battle_buildTargetVolumeTestTransform
 func_800C1564_t	unk0	kind	medium	VS-NativePort:T00483.000
 func_800C1564_t	unk1	rangeKind	medium	VS-NativePort:T00483.001
 func_800C1564_t	unk2	angle	medium	VS-NativePort:T00483.002
 func_800C1564_t	unk4	scale	medium	VS-NativePort:T00483.003
+func_800C1564_t	unk8	position	medium	VS-NativePort:T00483.004
+func_800C5798_t	unk0	positionXY	medium	VS-NativePort:TargetPreview.position
+func_800C5798_t	unk10	removedStatuses	medium	VS-NativePort:TargetPreview.removed_statuses
+func_800C5798_t	unk14	actionKind	medium	VS-NativePort:TargetPreview.action_kind
+func_800C5798_t	unk15	damageType	medium	VS-NativePort:TargetPreview.damage_type
+func_800C5798_t	unk16	affinity	medium	VS-NativePort:TargetPreview.affinity
+func_800C5798_t	unk17	enemyClass	medium	VS-NativePort:TargetPreview.enemy_class
+func_800C5798_t	unk4	positionZAndPad	medium	VS-NativePort:TargetPreview.position
+func_800C5798_t	unk8	kind	medium	VS-NativePort:TargetPreview.kind
+func_800C5798_t	unk9	actorId	medium	VS-NativePort:TargetPreview.actor_id
+func_800C5798_t	unkA	limb	medium	VS-NativePort:TargetPreview.limb
+func_800C5798_t	unkB	effect	medium	VS-NativePort:TargetPreview.effect
+func_800C5798_t	unkC	previewAmount	medium	VS-NativePort:TargetPreview.preview_amount
+func_800C5798_t	unkE	hitChance	medium	VS-NativePort:TargetPreview.hit_chance
 func_800D55A4_t	unk4	tracks	high	T00499.001
 func_800D55A4_t2	unk0	header	high	T00500.000
 func_800D55A4_t2	unk2	dataOffset	high	T00500.001
@@ -532,7 +745,7 @@ pc/src/game/TITLE/TITLE.PRG/22C.c:saveFileInfo_t	unk60	iconHeaderBytes	medium	VS
 pc/src/game/TITLE/TITLE.PRG/22C.c:savedata_t	unk100	reserved100	low	VS-NativePort:T00598.002,T00599.002
 pc/src/game/TITLE/TITLE.PRG/22C.c:savedata_t	unk59E0	reserved59e0	low	VS-NativePort:T00598.017,T00599.017
 pc/src/game/TITLE/TITLE.PRG/22C.c:savedata_t	unk80	iconBitmap	medium	VS-NativePort:T00598.001,T00599.001
-pc/src/game/TITLE/TITLE.PRG/22C.c:stats_t	unk1B	reservedF	medium	VS-NativePort:T00605.008
+pc/src/game/TITLE/TITLE.PRG/22C.c:stats_t	unk1B	reservedF	medium	VS-NativePort:T00605.008 (reserved_f); decomp-upstream:Stats.unk1B
 saveBase_t	unk8	formatSignature	high	T00594.002
 saveFileInfo_t	unk4	summary	high	T00595.001
 saveFileSubInfo_t	unk20	cardTitleTail	high	T00596.002
@@ -552,18 +765,37 @@ savedata_unk180_t	unk180	cipherHeader	high	T00601.000
 vs_action_t	unk1	effectId	medium	VS-NativePort:T00629.001
 vs_action_t	unk2_4	category	medium	VS-NativePort:T00629.004
 vs_actors_ModelInstance	unk11	jumpCountdown	medium	VS-NativePort:T00241.030
+vs_actors_ModelInstance	unk13	attachment.attachBone	medium	VS-NativePort:T00241.032; upstream EntityBase.unk13; the same byte is interactingGimmickId in field interaction and companionMarker (0xFC) in model and placement code
 vs_actors_ModelInstance	unk14	lookYaw	medium	VS-NativePort:T00241.033
 vs_actors_ModelInstance	unk16	lookPitch	medium	VS-NativePort:T00241.034
 vs_actors_ModelInstance	unk34	rootMotion	medium	VS-NativePort:T00241.046
 vs_actors_ModelInstance	unk4C	groundedXy	medium	VS-NativePort:T00241.052
 vs_actors_ModelInstance	unk50	groundedZ	medium	VS-NativePort:T00241.053
 vs_actors_ModelInstance	unk52	previousFacing	medium	VS-NativePort:T00241.054
+vs_actors_ModelInstance	unk54	baseColor	medium	VS-NativePort:T00241.055; upstream EntityBase.unk54
+vs_actors_ModelInstance	unk5D	currentTileLayer	high	VS-NativePort:T00241.058; upstream EntityBase.currentTile is a composite
 vs_actors_ModelInstance	unk5F	currentTileSpare	medium	VS-NativePort:T00241.060
 vs_actors_ModelInstance	unk61	previousTileLayer	medium	VS-NativePort:T00241.062
 vs_actors_ModelInstance	unk63	previousTileSpare	medium	VS-NativePort:T00241.064
+vs_actors_ModelInstance	unk8_3	uvLayout	medium	VS-NativePort:T00241.008; upstream EntityBase retains offset spelling
+vs_actors_ModelInstance	unk8_4	textureSlotCountMinusOne	medium	VS-NativePort:T00241.009; upstream EntityBase retains offset spelling
+vs_actors_ModelInstance	unk8_7	isParsed	medium	VS-NativePort:T00241.010; upstream EntityBase retains offset spelling
+vs_actors_ModelInstance	unk9_0	actionAnimationState	medium	VS-NativePort:T00241.011; upstream EntityBase retains offset spelling
+vs_actors_ModelInstance	unk9_4	isCulled	medium	VS-NativePort:T00241.012; upstream EntityBase retains offset spelling
+vs_actors_ModelInstance	unk9_5	isAttached	medium	VS-NativePort:T00241.013; upstream EntityBase retains offset spelling
 vs_actors_ModelInstance	unk9_6	movementPending	medium	VS-NativePort:T00241.014
+vs_actors_ModelInstance	unk9_7	soundEnabled	medium	VS-NativePort:T00241.015; upstream EntityBase retains offset spelling
+vs_actors_ModelInstance	unkA_0	movementMode	medium	VS-NativePort:T00241.016; upstream EntityBase retains offset spelling
+vs_actors_ModelInstance	unkA_3	locomotionState	medium	VS-NativePort:T00241.017; upstream EntityBase retains offset spelling
+vs_actors_ModelInstance	unkA_5	motionLocked	medium	VS-NativePort:T00241.018; upstream EntityBase retains offset spelling
+vs_actors_ModelInstance	unkA_6	isJumping	medium	VS-NativePort:T00241.019; upstream EntityBase retains offset spelling
 vs_actors_ModelInstance	unkB_0	reactionState	medium	VS-NativePort:T00241.021
 vs_actors_ModelInstance	unkB_4	poseState	medium	VS-NativePort:T00241.022
+vs_actors_ModelInstance	unkC_0	supportLayer	medium	existing game/common/object.zig ModelSupport.supportLayer; VS-NativePort:T00241.024; upstream EntityBase retains offset spelling
+vs_actors_ModelInstance	unkC_4	placementLayer	medium	existing game/common/object.zig ModelSupport.placementLayer; VS-NativePort:T00241.025; upstream EntityBase retains offset spelling
+vs_actors_ModelInstance	unkE	copiedWordCount	medium	VS-NativePort:T00241.027; upstream EntityBase.unkE
+vs_actors_TextureAnimationSlot	unk0_0	timeline	medium	VS-NativePort:T00242.000; upstream D_800F4538_unk180C.unk0_0; stepTextureAnimations indexes the timeline table
+vs_actors_TextureAnimationSlot	unk0_4	mode	medium	VS-NativePort:T00242.001; upstream D_800F4538_unk180C.unk0_4; stepTextureAnimations selects the mode
 vs_battle_ActionRequest	unk2	affinity	medium	VS-NativePort:T00226.001
 vs_battle_ActionRequest	unk3	damageType	medium	VS-NativePort:T00226.002
 vs_battle_ActionRequest	unk48	targetRedirected	medium	VS-NativePort:T00226.004
@@ -591,20 +823,37 @@ vs_battle_ActionState	unk4	chainStep	medium	VS-NativePort:T00225.001
 vs_battle_ActionState	unk8	selection	medium	VS-NativePort:T00225.002
 vs_battle_actor	unk10	commandArg1	medium	VS-NativePort:T00630.007
 vs_battle_actor	unk14	commandArg2	medium	VS-NativePort:T00630.008
+vs_battle_actor	unk18	modelId	medium	VS-NativePort:T00630.009
+vs_battle_actor	unk1C	allegiance	high	rood-boi:MEANINGS.tsv reviewed allegiance; VS-NativePort:T00630.011 kind
+vs_battle_actor	unk1E	facing	medium	VS-NativePort:T00630.012
+vs_battle_actor	unk1F	combatPose	medium	VS-NativePort:T00630.013
 vs_battle_actor	unk24	interactionFlags	medium	VS-NativePort:T00630.015
 vs_battle_actor	unk26	retainAfterDefeat	medium	VS-NativePort:T00630.017
+vs_battle_actor	unk27	roomSpawnIndex	medium	VS-NativePort:T00630.018
 vs_battle_actor	unk29	killCounted	medium	VS-NativePort:T00630.020
 vs_battle_actor	unk2A	bladeId	medium	VS-NativePort:T00630.021
 vs_battle_actor	unk2B	shieldId	medium	VS-NativePort:T00630.022
 vs_battle_actor	unk2C	lastTriggerTile	medium	VS-NativePort:T00630.023
+vs_battle_actor	unk34	spawnAiSettings	medium	VS-NativePort:T00630.028
+vs_battle_actor	unk38	aiSettings	medium	VS-NativePort:T00630.029
+vs_battle_actor	unk3C	stats	high	rood-boi:MEANINGS.tsv reviewed stats; VS-NativePort:T00630.030 agrees
+vs_battle_actor	unk40	allocationKind	medium	VS-NativePort:T00630.031
+vs_battle_actor	unk44	model	medium	VS-NativePort:T00630.032
+vs_battle_actor	unk48	equipmentModels	medium	VS-NativePort:T00630.033
 vs_battle_actor	unk8	commandState	medium	VS-NativePort:T00630.002
 vs_battle_actor	unk9	commandOpcode	medium	VS-NativePort:T00630.003
 vs_battle_actor	unkA	commandTarget	medium	VS-NativePort:T00630.004
+vs_battle_actor	unkB	commandFlags	medium	VS-NativePort:T00630.005
 vs_battle_actor	unkC	commandArg0	medium	VS-NativePort:T00630.006
+vs_battle_actor.flags30.bits	unk30_0	linkGroup	high	upstream Actor.unk30_0 retained offset spelling; 7CD68.c func_800E5998 compares this group to the requester
+vs_battle_actor.flags30.bits	unk30_4	decisionCallbackIndex	high	upstream Actor.unk30_4 indexes D_800F1790; apply_actor_settings reads these same five bits for vs_battle_aiDecisionCallbacks
+vs_battle_actor.flags30.bits	unk30_9	linkedActorGroup	high	upstream Actor.unk30_9 retained offset spelling; 7CD68.c func_800E5998 looks up the actor in this group
 vs_battle_actor2	unk2E	baseWalkSpeed	medium	VS-NativePort:T00631.012
 vs_battle_actor2	unk2F	baseRunSpeed	medium	VS-NativePort:T00631.013
 vs_battle_actor2	unk30	movementClass	medium	VS-NativePort:T00631.014
+vs_battle_actor2	unk31	walkSpeed	medium	VS-NativePort:T00631.015
 vs_battle_actor2	unk32	gaitClass	medium	VS-NativePort:T00631.016
+vs_battle_actor2	unk33	runSpeed	medium	VS-NativePort:T00631.017
 vs_battle_actor2	unk34	mobilityLimb0	medium	VS-NativePort:T00631.018
 vs_battle_actor2	unk35	mobilityLimb1	medium	VS-NativePort:T00631.019
 vs_battle_actor2	unk36	defaultTargetLimb	medium	VS-NativePort:T00631.020
@@ -617,8 +866,36 @@ vs_battle_actor2	unk956_0	cancelsHitResults	medium	VS-NativePort:T00631.038
 vs_battle_actor2	unk956_2	recoveryDelayBonus	medium	VS-NativePort:T00631.040
 vs_battle_actor2	unk957	actorId	high	T00631.041
 vs_battle_actor2	unk960	randomDropItem	medium	VS-NativePort:T00631.044
+vs_battle_actor_dat	unk0	actor	medium	VS-NativePort:T00634.000; upstream actor.h Actor_dat keeps offset spelling in a different layout
 vs_battle_actor_dat	unk22B4	modelSlots	high	T00634.002
+vs_battle_actor_dat	unkB2C	body	medium	VS-NativePort:T00634.001; the trailing storage for the actor model up to VS_OBJECT_REGION
+vs_battle_actor_dat2	unk0	actorAndStats	high	upstream actor.h ActorAndStats names this pair; VS-NativePort:T00635.000 actor
 vs_battle_actor_dat2	unk9B4	model	high	T00635.001
+vs_battle_actor_dat2.unk0	unk0	record	high	upstream actor.h ActorAndStats.unk0 is its Actor record
+vs_battle_actor_dat2.unk0	unk50	stats	high	upstream actor.h ActorAndStats.unk50 is its vs_ActorStats record
+vs_battle_aiState	unk10	resourceStatusRestricted	medium	VS-NativePort:ActorAiState.resource_status_restricted
+vs_battle_aiState	unk11	lowMp	medium	VS-NativePort:ActorAiState.low_mp
+vs_battle_aiState	unk114	fleeTimer	medium	VS-NativePort:ActorAiState.flee_timer
+vs_battle_aiState	unk12	lowHp	medium	VS-NativePort:ActorAiState.low_hp
+vs_battle_aiState	unk120	finePositionXZ	high	rood-boi:vs_battle_aiUpdatePerceivingActor
+vs_battle_aiState	unk124	previousCommandOpcode	high	rood-boi:vs_battle_aiUpdatePerceivingActor
+vs_battle_aiState	unk125	locomotionMode	medium	VS-NativePort:ActorAiState.locomotion_mode
+vs_battle_aiState	unk126	engagementAttempts	high	rood-boi:enter_engaged
+vs_battle_aiState	unk12A	awarenessFramesRemaining	medium	VS-NativePort:T00532.090
+vs_battle_aiState	unk12C	engagementRequest	medium	VS-NativePort:ActorAiState.engagement_request
+vs_battle_aiState	unk138	awarenessMarker	medium	VS-NativePort:T00532.099
+vs_battle_aiState	unk14	perceptionSkipped	medium	VS-NativePort:T00532.016
+vs_battle_aiState	unk155	decisionDelay	medium	VS-NativePort:ActorAiState.decision_delay
+vs_battle_aiState	unk160	scriptedTargetXZ	medium	VS-NativePort:ActorAiState.scripted_target_xz
+vs_battle_aiState	unk198	detourRepeats	medium	VS-NativePort:ActorAiState.detour_repeats
+vs_battle_aiState	unk199	detourRun	medium	VS-NativePort:ActorAiState.detour_run
+vs_battle_aiState	unk1C	holdsStallTile	medium	VS-NativePort:T00532.023
+vs_battle_aiState	unk1D	partialPerception	medium	VS-NativePort:T00532.024
+vs_battle_aiState	unk3C	rememberedTargetTile	medium	VS-NativePort:ActorAiState.remembered_target_tile
+vs_battle_aiState	unk40	targetMemoryFrames	medium	VS-NativePort:ActorAiState.target_memory_frames
+vs_battle_aiState	unk89	requestedMovementMode	medium	VS-NativePort:ActorAiState.requested_movement_mode
+vs_battle_aiState	unk90	actionDelay	medium	VS-NativePort:ActorAiState.action_delay
+vs_battle_aiState	unkFB	detourTarget	medium	VS-NativePort:T00532.082
 vs_battle_charInitData	unk2	characterKind	high	T00640.001
 vs_battle_objectData	unk4	destination	high	T00659.003
 vs_battle_objectData	unkC	placement	high	T00659.005
@@ -634,6 +911,11 @@ vs_battle_uiWeapon	unk168	affinityModifiers	medium	VS-NativePort:T00680.024
 vs_battle_wepModels_t	unk440	workingPalette	medium	VS-NativePort:T00683.030
 vs_battle_wepModels_t	unk500	uploadPalette	medium	VS-NativePort:T00683.031
 vs_battle_wepModels_t	unk5C0	brightness	medium	VS-NativePort:T00683.032
+vs_battle_wepModels_t	unk8_4	shown	medium	VS-NativePort:T00683.006; setActorDisplayFlags writes draw visibility
+vs_battle_wepModels_t	unk8_6	brightnessOverride	medium	VS-NativePort:T00683.008; setWeaponBrightnessOverride writes the flag
+vs_battle_wepModels_t	unk9_0	ownerMotionState	medium	VS-NativePort:T00683.010; updateActorAppearanceTransition copies the state from its owner
+vs_battle_wepModels_t	unkC	attachmentSlot	medium	VS-NativePort:T00683.015; parse_wep stores the model loading attachment slot
+vs_battle_wepModels_t	unkD	attachmentBone	medium	VS-NativePort:T00683.016; updateAndDrawRoomModels indexes the owner bone array
 vs_effects_ParticleEmitterScratch	unk17C	cosAngle1	medium	VS-NativePort:T00535.037
 vs_ending_CreditsTexturedGradientQuadView	unk0	dmaTag	medium	VS-NativePort:T00430.000
 vs_ending_CreditsTexturedGradientQuadView	unk13	pad13	medium	VS-NativePort:T00430.012
@@ -783,16 +1065,59 @@ vs_effects_EffectInstance	unk1C	transforms	medium	VS-NativePort:T00262.012
 vs_effects_EffectInstance	unk8	particleCount	medium	VS-NativePort:T00262.002
 vs_effects_EffectInstance	unk9	priority	medium	VS-NativePort:T00262.003
 vs_effects_EffectInstance	unkC	script	medium	VS-NativePort:T00262.005
+FSoundChannel	unk28	effectTags	medium	VS-NativePort:T00278.007
+FSoundChannel	unk38	effectVoiceMask	medium	VS-NativePort:T00278.011
+FSoundChannel	unk3C	SfxKey	high	decomp-upstream:FSoundChannel.SfxKey; VS-NativePort:T00278.012 spells it effect_id
+FSoundChannel	unk40	PitchMod	high	decomp-upstream:FSoundChannel.PitchMod; VS-NativePort:T00278.013 spells it effect_pitch_scale
+FSoundChannel	unk44	PitchModStep	high	decomp-upstream:FSoundChannel.PitchModStep; VS-NativePort:T00278.014 spells it effect_pitch_scale_slide_step
+FSoundChannel	unk58	Priority	high	decomp-upstream:FSoundChannel.Priority; VS-NativePort:T00278.019 spells it priority
+FSoundChannel	unk5C	KeyOnVolume	high	decomp-upstream:FSoundChannel.KeyOnVolume; VS-NativePort:T00278.020 spells it key_on_volume
+FSoundChannel	unk60	KeyOnVolumeSlideStep	high	decomp-upstream:FSoundChannel.KeyOnVolumeSlideStep; VS-NativePort:T00278.021 spells it key_on_volume_slide_step
+FSoundChannel	unk6C	PanMod	high	decomp-upstream:FSoundChannel.PanMod; VS-NativePort:T00278.026 spells it effect_pan
+FSoundChannel	unk6E	PanModStepsRemaining	high	decomp-upstream:FSoundChannel.PanModStepsRemaining; VS-NativePort:T00278.027 spells it effect_pan_slide_length
+FSoundChannel	unk86	PitchModStepsRemaining	high	decomp-upstream:FSoundChannel.PitchModStepsRemaining; VS-NativePort:T00278.033 spells it effect_pitch_scale_slide_length
 func_800D6CF_t	unk0	reserved0	medium	VS-NativePort:T00513.000
 func_800D6CF_t	unk10	reserved10	medium	VS-NativePort:T00513.008
 func_800D6CF_t	unk14	rotation	medium	VS-NativePort:T00513.009
-func_800D6CF_t	unk16	textureIndex	medium	rood-boi
 func_800D6CF_t	unk17	reserved17	medium	VS-NativePort:T00513.011
 func_800D6CF_t	unk18	program	medium	VS-NativePort:T00513.012
-func_800D6CF_t	unk1C	textureInfo	medium	rood-boi
+func_800D6CF_t	unk7	frameFlags	medium	VS-NativePort:T00513.003; local animation stores the frame duration high bits here
+func_800D6CF_t	unk16	textureIndex	high	decomp-upstream battleEffect.h func_800D6CF_t spelling textureIndex
+func_800D6CF_t	unk1C	textureInfo	high	decomp-upstream battleEffect.h func_800D6CF_t spelling textureInfo
+D_800F53B8_t3_2	unk0	type	high	decomp-upstream battleEffect.h ActionEffectTarget spelling type
+D_800F53B8_t3_2	unk2	colorPreset	high	upstream ActionEffectTarget spelling unk2; selected by applyColorPresetTable and applyPairedColorPreset
+D_800F53B8_t3_2	unk4	value	high	decomp-upstream battleEffect.h ActionEffectTarget spelling value
+vs_battle_textBox	unk1F	reserved1f	medium	VS-NativePort:T00671.014
+vs_battle_textBox	unk23	reserved23	medium	VS-NativePort:T00671.018
+vs_battle_textBox	unk22	animationDuration	high	decomp-upstream battleUi.h vs_TextBox spelling animationDuration; VS-NativePort:T00671.017 proposes openDuration
+vs_battle_textBox	unk24	frameX	medium	VS-NativePort:T00671.019
+vs_battle_textBox	unk26	frameY	medium	VS-NativePort:T00671.020
+vs_battle_textBox	unk28	frameWidth	medium	VS-NativePort:T00671.021
+vs_battle_textBox	unk2A	frameHeight	medium	VS-NativePort:T00671.022
+vs_battle_textBox	unk2C	speakerPause	medium	VS-NativePort:T00671.023
+FSoundChannelConfig	unk1C	pausedChannels	medium	VS-NativePort:T00279.007
+FSoundChannelConfig	unk28	tickAccumulator	medium	VS-NativePort:T00279.010
+FSoundChannelConfig	unk2C	resumeKeyOnMask	medium	VS-NativePort:T00279.011
+FSoundChannelConfig	unk30	pushReleaseMask	medium	VS-NativePort:T00279.012
+FSoundChannelConfig	unk34	sequenceControlValue	medium	VS-NativePort:T00279.013
+FSoundChannelConfig	unk38	sequenceBase	medium	VS-NativePort:T00279.014
+FSoundChannelConfig	unk44	noteRemapTable	medium	VS-NativePort:T00279.017
+FSoundChannelConfig	unk5C	reverbDepthSlideStep	medium	VS-NativePort:T00279.023
+FSoundChannelConfig	unk64	masterVolumeStep	medium	VS-NativePort:T00279.025
+FSoundChannelConfig	unk68	masterVolumeSlideLength	medium	VS-NativePort:T00279.026
+D_800F4EE8_t	unk3A	inventoryCursors	medium	VS-NativePort:T00261.002
+D_800F4EE8_t	unk51	limbSelectionAndDimming	medium	VS-NativePort:T00261.005
+D_800F4EE8_t	unk85	optionsRow	medium	VS-NativePort:T00261.007
+D_800F4EE8_t	unk9E	directionSelection	medium	VS-NativePort:T00261.008
+D_800F4EE8_t	unkA0	containerCursors	medium	VS-NativePort:T00261.009
+D_800F4EE8_t	unkB2	reservedB2	medium	VS-NativePort:T00261.010
+soundData_t	unk4	currentMusicHandle	high	decomp-upstream sound.h SoundData spelling currentMusicHandle; ledger proposes playingMusicHandle
+soundData_t	unk14	musicHandleBySlot	high	decomp-upstream sound.h SoundData spelling musicHandleBySlot; ledger proposes musicHandles
+soundData_t	unk8	currentMusicId	medium	VS-NativePort:T00603.002
+soundData_t	unk64	sfxStreamData	medium	VS-NativePort:T00603.012
+soundData_t	unk70	unused	high	decomp-upstream sound.h SoundData spelling unused; ledger proposes reserved70
 func_800D6CF_t	unk4	reserved4	medium	VS-NativePort:T00513.001
 func_800D6CF_t	unk6	frameTimer	medium	VS-NativePort:T00513.002
-func_800D6CF_t	unk7	frameFlags	medium	VS-NativePort:T00513.003
 func_800D6CF_t	unk8	frameOffsetX	medium	VS-NativePort:T00513.004
 func_800D6CF_t	unkA	frameOffsetY	medium	VS-NativePort:T00513.005
 func_800D6CF_t	unkC	reservedC	medium	VS-NativePort:T00513.006

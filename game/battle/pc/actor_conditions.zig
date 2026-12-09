@@ -74,7 +74,7 @@ pub fn setConditionBytes(state: *ai.vs_battle_aiState) callconv(.c) void {
     const threshold: c_int = state.maxActionCost;
     const low: c_int = @intCast(second & 0xffff);
     const high: c_int = @intCast(second >> 16);
-    state.unk12 = @intFromBool(@as(c_int, @bitCast((first & 0xffff) *% 2)) < @as(c_int, @intCast(first >> 16)));
-    state.unk11 = @intFromBool(threshold != 0 and (low < threshold or low *% 2 < high));
-    state.unk10 = @intFromBool(flags & 0xe2b0 != 0 or (threshold != 0 and flags & 0x1000 != 0));
+    state.lowHp = @intFromBool(@as(c_int, @bitCast((first & 0xffff) *% 2)) < @as(c_int, @intCast(first >> 16)));
+    state.lowMp = @intFromBool(threshold != 0 and (low < threshold or low *% 2 < high));
+    state.resourceStatusRestricted = @intFromBool(flags & 0xe2b0 != 0 or (threshold != 0 and flags & 0x1000 != 0));
 }

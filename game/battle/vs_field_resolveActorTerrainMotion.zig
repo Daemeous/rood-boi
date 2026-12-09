@@ -20,7 +20,7 @@ fn tileProbe(p: *v.SVECTOR, direction: c_int) c_int {
 
 /// The height steps a probe at `vy` may climb from the actor's height.
 fn climb(vy: i16, actor: *v.D_800F4538_t) c_int {
-    const offset: c_int = @as(c_int, vy) - actor.unk0.position.vy;
+    const offset: c_int = @as(c_int, vy) - actor.instance.position.vy;
     var steps: c_int = @divTrunc(offset, 64);
     if (offset & 0x3F != 0) steps -%= 1;
     steps = -%steps;
@@ -73,7 +73,7 @@ const Locals = struct {
 fn moved(l: *Locals) c_int {
     l.result[0] = l.zResults[3];
     l.actor.terrainFacing = psx.conv(u8, l.direction & 7);
-    psx.setBits(l.actor, "unk5AC_13", 1);
+    psx.setBits(l.actor, "onLedge", 1);
     return l.offset;
 }
 
@@ -112,7 +112,7 @@ fn signedSide(l: *Locals, negative: bool, positiveDirection: c_int, negativeDire
 /// The C's `slideXProbe:` .. `slideXMove:`: the corner probes of a slide along x.
 fn slideXProbe(l: *Locals) c_int {
     const a = l.actor;
-    const pos = &a.unk0.position;
+    const pos = &a.instance.position;
     l.direction -%= l.crossDiagonalOffset;
     setV(&l.probe, "vx", @as(c_int, pos.vx) +% l.crossOffset +% l.offset);
     setV(&l.probe, "vz", @as(c_int, pos.vz) +% l.cross);
@@ -161,7 +161,7 @@ fn slideXBack(l: *Locals) c_int {
 /// The C's `slideX:`: slide along a wall while moving mainly along x.
 fn slideX(l: *Locals) c_int {
     const a = l.actor;
-    const pos = &a.unk0.position;
+    const pos = &a.instance.position;
     if (common.object.flags8(a).* & 0x70000 != 0) return 3;
     signedSide(l, l.motion.vx < 0, 6, 2);
     l.direction -%= 1;
@@ -206,7 +206,7 @@ fn slideX(l: *Locals) c_int {
 /// The C's `slideZProbe:` .. `slideZMove:`: the corner probes of a slide along z.
 fn slideZProbe(l: *Locals) c_int {
     const a = l.actor;
-    const pos = &a.unk0.position;
+    const pos = &a.instance.position;
     l.direction -%= l.crossDiagonalOffset;
     setV(&l.probe, "vz", @as(c_int, pos.vz) +% l.crossOffset +% l.offset);
     setV(&l.probe, "vx", @as(c_int, pos.vx) +% l.cross);
@@ -255,7 +255,7 @@ fn slideZBack(l: *Locals) c_int {
 /// The C's `slideZ:`: slide along a wall while moving mainly along z.
 fn slideZ(l: *Locals) c_int {
     const a = l.actor;
-    const pos = &a.unk0.position;
+    const pos = &a.instance.position;
     if (common.object.flags8(a).* & 0x70000 != 0) return 3;
     signedSide(l, l.motion.vz < 0, 4, 0);
     l.direction -%= 1;
@@ -302,7 +302,7 @@ fn faces(a: *v.D_800F4538_t, expected: c_int) bool {
 }
 
 fn probeAxisX(l: *Locals) void {
-    const pos = &l.actor.unk0.position;
+    const pos = &l.actor.instance.position;
     signedSide(l, l.motion.vx < 0, 6, 2);
     setV(&l.probe, "vx", @as(c_int, pos.vx) +% l.motion.vx +% l.offset);
     l.probe.vz = pos.vz;
@@ -326,7 +326,7 @@ fn probeAxisX(l: *Locals) void {
 }
 
 fn probeAxisZ(l: *Locals) void {
-    const pos = &l.actor.unk0.position;
+    const pos = &l.actor.instance.position;
     signedSide(l, l.motion.vz < 0, 4, 0);
     l.probe.vx = pos.vx;
     setV(&l.probe, "vz", @as(c_int, pos.vz) +% l.motion.vz +% l.offset);
@@ -356,8 +356,8 @@ pub fn vs_field_resolveActorTerrainMotion(actor: ?*v.D_800F4538_t, motion: ?*v.S
     const m = motion.?;
     const scratch: *v.D_1F8003BC_t = pad.collision(v.D_1F8003BC_t);
     psx.put(&scratch.actor, @as(*v.D_800F45E0_t, @ptrCast(a)));
-    psx.setBits(a, "unk5AC_14", psx.getBits(a, "unk5AC_13"));
-    psx.setBits(a, "unk5AC_13", 0);
+    psx.setBits(a, "wasOnLedge", psx.getBits(a, "onLedge"));
+    psx.setBits(a, "onLedge", 0);
     const radius: c_int = a.collisionRadius;
     var l = Locals{
         .actor = a,
@@ -379,15 +379,15 @@ pub fn vs_field_resolveActorTerrainMotion(actor: ?*v.D_800F4538_t, motion: ?*v.S
 
     if (probeOnly != 0) {
         scratch.searchCeiling = -0x100;
-        psx.setBits(a, "unk5AC_10", 0);
-        psx.setBits(a, "unk5AC_12", 0);
+        psx.setBits(a, "bypassTerrainCollision", 0);
+        psx.setBits(a, "wallContact", 0);
         if (common.object.modelSupport(a).supportLayer == 0) {
-            l.probeTiles[0] = c.vs_field_findCollisionCellAtPosition(@ptrCast(&a.unk0.position), a.unk0.unk5D);
-            if (l.probeTiles[0] == null) psx.setBits(a, "unk5AC_10", 1);
+            l.probeTiles[0] = c.vs_field_findCollisionCellAtPosition(@ptrCast(&a.instance.position), a.instance.currentTileLayer);
+            if (l.probeTiles[0] == null) psx.setBits(a, "bypassTerrainCollision", 1);
         }
-        setV(&l.probe, "vx", @as(c_int, a.unk0.position.vx) +% m.vx);
-        setV(&l.probe, "vz", @as(c_int, a.unk0.position.vz) +% m.vz);
-        scratch.sampleHeights[0] = a.unk0.position.vy;
+        setV(&l.probe, "vx", @as(c_int, a.instance.position.vx) +% m.vx);
+        setV(&l.probe, "vz", @as(c_int, a.instance.position.vz) +% m.vz);
+        scratch.sampleHeights[0] = a.instance.position.vy;
         scratch.searchFloor = 0;
         l.xResults[0] = tileProbe(&l.probe, 0);
         v.g.vs_field_collisionProbePosition().* = l.probe;
@@ -404,10 +404,10 @@ pub fn vs_field_resolveActorTerrainMotion(actor: ?*v.D_800F4538_t, motion: ?*v.S
     if (c.vs_field_canActorSeparateFromOverlaps(@ptrCast(a), @ptrCast(m)) == 0) return 3;
     c.vs_field_sampleActorCollisionPerimeter(@ptrCast(a), l.diagonal);
     c.vs_field_applyActorWallRepulsion(@ptrCast(a), @ptrCast(m));
-    psx.setBits(a, "unk5AC_10", 0);
+    psx.setBits(a, "bypassTerrainCollision", 0);
     if (common.object.modelSupport(a).supportLayer == 0) {
-        l.probeTiles[0] = c.vs_field_findCollisionCellAtPosition(@ptrCast(&a.unk0.position), a.unk0.unk5D);
-        psx.setBits(a, "unk5AC_10", @intFromBool(l.probeTiles[0] == null));
+        l.probeTiles[0] = c.vs_field_findCollisionCellAtPosition(@ptrCast(&a.instance.position), a.instance.currentTileLayer);
+        psx.setBits(a, "bypassTerrainCollision", @intFromBool(l.probeTiles[0] == null));
     }
 
     const Entry = enum { diagonal, axisX, axisZ };
@@ -421,7 +421,7 @@ pub fn vs_field_resolveActorTerrainMotion(actor: ?*v.D_800F4538_t, motion: ?*v.S
     }
 
     if (entry == .diagonal) {
-        const pos = &a.unk0.position;
+        const pos = &a.instance.position;
         l.direction = 6;
         if (m.vx < 0) {
             l.offset = -%radius;

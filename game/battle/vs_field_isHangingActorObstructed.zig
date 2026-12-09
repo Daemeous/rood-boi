@@ -13,15 +13,15 @@ pub fn vs_field_isHangingActorObstructed(actor: ?*v.D_800F4538_t) callconv(.c) c
     // The eight contact slots, one byte each, from the view's `contact`.
     const contacts: [*]u8 = @ptrCast(&pad.collision(v.collisionScratchView).contact);
 
-    const saved = psx.getBits(&a.unk0, "unkC_0");
+    const saved = psx.getBits(&a.instance, "supportLayer");
     const radius: c_int = a.collisionRadius;
 
-    psx.setBits(&a.unk0, "unkC_0", 0);
-    psx.setBits(&a.unk0, "unkA_3", 0);
-    psx.setBits(&a.unk0, "movementPending", 0);
+    psx.setBits(&a.instance, "supportLayer", 0);
+    psx.setBits(&a.instance, "locomotionState", 0);
+    psx.setBits(&a.instance, "movementPending", 0);
     _ = c.vs_field_sampleActorCollisionPerimeter(@ptrCast(a), @divTrunc(fixed_angle.sineQ12(512) *% radius, 4096));
-    psx.setBits(&a.unk0, "unkC_0", saved);
-    psx.setBits(&a.unk0, "unkA_3", 2);
+    psx.setBits(&a.instance, "supportLayer", saved);
+    psx.setBits(&a.instance, "locomotionState", 2);
 
     var direction: c_int = @as(c_int, psx.conv(u16, a.moveFacing)) >> 9;
     contacts[@intCast(direction)] = 0;

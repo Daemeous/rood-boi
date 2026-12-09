@@ -16,7 +16,7 @@ pub fn joinEncounter(state: *ai.vs_battle_aiState) callconv(.c) c_int {
     const members: c_uint = room.unk12;
     if (room.unkD < members) return 0;
     if ((state.timer98 | v.g.vs_battle_aiCandidateEngagedThisUpdate().*) != 0) return 0;
-    state.unk12C = 0;
+    state.engagementRequest = 0;
     // The actor id is a byte: the x86 shift takes the count modulo 32.
     const bit: c_uint = @as(c_uint, 1) << @truncate(@as(c_uint, state.id));
     room.unk10 = psx.conv(u16, @as(c_uint, room.unk10) | bit);

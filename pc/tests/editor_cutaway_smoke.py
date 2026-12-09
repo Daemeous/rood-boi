@@ -166,7 +166,7 @@ def main():
         # moves the first share by a point: the cut itself is what the second measures); the game is put back after
         game.call("editor_view", focus=list(focus))
         game.mark()
-        game.call("field", path="vs_actors_actorRecords[0]->unk0.position.vx", value=player["x"] + 6000)
+        game.call("field", path="vs_actors_actorRecords[0]->instance.position.vx", value=player["x"] + 6000)
         apart_plain = shot("low-off-apart", OFF, low)
         apart_cut = shot("low-cut-apart", {**OFF, "editor_cutaway": True, "editor_cutaway_radius": 320}, low)
         game.rewind()

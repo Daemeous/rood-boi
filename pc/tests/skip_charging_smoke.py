@@ -98,7 +98,7 @@ MISC = 0xE00  # vs_main_inventory: the misc bag (id u16, count u8, index u8)
 SCORE = 0x114  # sizeof vs_main_scoredata_t
 FLAGS = ("magicUsed", "breakArtsUsed")  # vs_main_stateFlags members set by vs_battle_startActionPresentation
 OBJECT_SLOT = 0x14  # sizeof vs_battle_objectData
-ACTOR_POSITION = 0x1C  # D_800F4538_t unk0.position (facing at 0x26)
+ACTOR_POSITION = 0x1C  # D_800F4538_t instance.position (facing at 0x26)
 CLOSED = 0x3F
 FIELD_MS = 1001 / 60  # one NTSC field
 PIN = 4242  # the random number pin's seed
@@ -186,11 +186,11 @@ class Run:
         return [self.stats(i) for i in range(16)]
 
     def positions(self):
-        """Every actor's position (x, y, z) and facing (vs_actors_actorRecords[i]->unk0), or None."""
+        """Every actor's position (x, y, z) and facing (vs_actors_actorRecords[i]->instance), or None."""
         out = []
         for i in range(17):
             actor = self.g.value(f"vs_actors_actorRecords[{i}]")
-            out.append(struct.unpack("<3h4xh", self.g.data(f"vs_actors_actorRecords[{i}]->unk0.position", 12)) if actor else None)
+            out.append(struct.unpack("<3h4xh", self.g.data(f"vs_actors_actorRecords[{i}]->instance.position", 12)) if actor else None)
         return out
 
     def mode_now(self):

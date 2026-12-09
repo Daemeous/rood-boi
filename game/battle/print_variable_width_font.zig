@@ -77,10 +77,10 @@ pub fn printVariableWidthFont(box_arg: ?*v.vs_battle_textBox) callconv(.c) void 
                         current_string = saved_string;
                         in_inline_string = 0;
                     } else {
-                        const shake: u16 = @bitCast(box.unk2C);
+                        const shake: u16 = @bitCast(box.speakerPause);
                         const shifted: c_int = @as(c_int, shake) << 0x10;
                         if (shifted > 0) {
-                            box.unk2C = psx.conv(i16, (shifted >> 0x12) - @as(c_int, shake));
+                            box.speakerPause = psx.conv(i16, (shifted >> 0x12) - @as(c_int, shake));
                         }
                         psx.setBits(&box.flags, "done", 1);
                         if (v.g.vs_main_buttonsPressed().pad[0].low != 0 or post_continuation != 0) {
@@ -132,8 +132,8 @@ pub fn printVariableWidthFont(box_arg: ?*v.vs_battle_textBox) callconv(.c) void 
                     }
                 },
                 0xFC => {
-                    if (box.unk2C > 0) {
-                        box.unk2C = psx.conv(i16, -%param);
+                    if (box.speakerPause > 0) {
+                        box.speakerPause = psx.conv(i16, -%param);
                     }
                 },
                 0xFD => { // a hex number from the string context
@@ -230,8 +230,8 @@ pub fn printVariableWidthFont(box_arg: ?*v.vs_battle_textBox) callconv(.c) void 
         c.vs_main_playSfxDefault(0x7E, sfx);
     }
     if ((psx.getBits(&box.flags, "unk0_24") & 0x20) == 0) {
-        if (box.unk2C != 0) {
-            box.unk2C +%= 1;
+        if (box.speakerPause != 0) {
+            box.speakerPause +%= 1;
         } else {
             _ = c.vs_actors_setTextureAnimation(psx.getBits(&box.flags, "unk0_24"), 0, 0, 0);
         }

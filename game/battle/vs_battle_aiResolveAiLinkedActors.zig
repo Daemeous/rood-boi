@@ -5,14 +5,14 @@ const psx = common.psx;
 const v = @import("views_7CD68");
 
 /// orig: vs_battle_aiResolveAiLinkedActors (pc/src/game/BATTLE/BATTLE.PRG/7CD68.c)
-/// Sets the link of each 0x10-kind actor's slot to the id of the first actor whose unk30_0 matches its unk30_9.
+/// Sets the link of each 0x10-kind actor's slot to the id of the first actor whose linkGroup matches its linkedActorGroup.
 pub fn vs_battle_aiResolveAiLinkedActors() callconv(.c) void {
     var actor = psx.get(v.g.vs_battle_actors()[0].?.next);
     while (actor) |a| {
         if (@as(c_int, psx.at(v.g.vs_battle_aiActorAiStates(), a.id).*.?.target16) == 0x10) {
             var other = psx.get(v.g.vs_battle_actors()[0].?.next);
             while (other) |o| {
-                if (@as(c_int, psx.getBits(&o.flags30.bits, "unk30_0")) == @as(c_int, psx.getBits(&a.flags30.bits, "unk30_9"))) {
+                if (@as(c_int, psx.getBits(&o.flags30.bits, "linkGroup")) == @as(c_int, psx.getBits(&a.flags30.bits, "linkedActorGroup"))) {
                     break;
                 }
                 other = psx.get(o.next);

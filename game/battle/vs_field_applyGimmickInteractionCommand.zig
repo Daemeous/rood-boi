@@ -28,8 +28,8 @@ pub fn vs_field_applyGimmickInteractionCommand(actor: ?*v.D_800F4538_t, mode: c_
     if (mode == 1) {
         const act = actor.?;
         var step: c_int = 1;
-        var x: c_int = @as(c_int, act.unk0.currentTileX);
-        var z: c_int = @as(c_int, act.unk0.currentTileZ);
+        var x: c_int = @as(c_int, act.instance.currentTileX);
+        var z: c_int = @as(c_int, act.instance.currentTileZ);
         if (v.g.vs_field_gimmickInteractionDirection().* < 2) {
             step = -1;
         }
@@ -60,7 +60,7 @@ pub fn vs_field_applyGimmickInteractionCommand(actor: ?*v.D_800F4538_t, mode: c_
     // object == NULL short-circuits: the actor is only dereferenced here.
     if (object == null or psx.getBits(object.?, "unk9_0") != 0) {
         const act = actor.?;
-        _ = c.vs_actors_playActorAnimation(@as(c_int, act.unk0.slot), @as(c_int, 1), @as(c_int, 0), @as(c_int, 8));
+        _ = c.vs_actors_playActorAnimation(@as(c_int, act.instance.slot), @as(c_int, 1), @as(c_int, 0), @as(c_int, 8));
         return;
     }
 
@@ -90,7 +90,7 @@ pub fn vs_field_applyGimmickInteractionCommand(actor: ?*v.D_800F4538_t, mode: c_
     obj.rotationY = psx.conv(i16, direction *% 1024);
     obj.tileX = 0xFF;
     obj.mode = 8;
-    obj.parent = act.unk0.slot;
-    act.unk0.unk13 = psx.conv(u8, v.g.vs_field_interactingGimmickId().*);
+    obj.parent = act.instance.slot;
+    act.instance.attachment.interactingGimmickId = psx.conv(u8, v.g.vs_field_interactingGimmickId().*);
     psx.setBits(act, "isCarrying", 1);
 }

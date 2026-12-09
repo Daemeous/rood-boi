@@ -17,24 +17,24 @@ pub fn vs_audio_playActorModelSound(arg0: ?*v.vs_actors_ModelInstance, arg1: c_i
 
     var sp0: c_int = undefined;
     var sp1: c_int = undefined;
-    if (actor.actorSoundOverride.unk0 == 2) {
+    if (actor.actorSoundOverride.sfxOverride.mode == 2) {
         sp0 = 0x80;
         sp1 = 0;
     } else {
         // The int at byte 8 of unk0: `(int*)&nQuads + 1`.
-        if ((psx.fieldAt(c_int, &actor.unk0, 8).* & 0x3F9F00) != 0x8000) {
-            _ = c.vs_actors_targetPoint(@as(c_int, rec.slot), 0xFF, @ptrCast(&actor.unk6FC), 0);
+        if ((psx.fieldAt(c_int, &actor.instance, 8).* & 0x3F9F00) != 0x8000) {
+            _ = c.vs_actors_targetPoint(@as(c_int, rec.slot), 0xFF, @ptrCast(&actor.soundPosition), 0);
         }
 
-        const temp = c.vs_main_computeSfxPan(psx.fieldAt(c_int, &actor.unk6FC, 0).*, @as(c_int, actor.unk6FC.vz));
+        const temp = c.vs_main_computeSfxPan(psx.fieldAt(c_int, &actor.soundPosition, 0).*, @as(c_int, actor.soundPosition.vz));
         sp0 = temp >> 16;
-        if (actor.actorSoundOverride.unk1 != 0) {
-            sp0 = @as(c_int, actor.actorSoundOverride.unk1);
+        if (actor.actorSoundOverride.sfxOverride.pan != 0) {
+            sp0 = @as(c_int, actor.actorSoundOverride.sfxOverride.pan);
         }
 
         sp1 = temp & 0xFFFF;
-        if (actor.actorSoundOverride.unk2 != 0) {
-            sp1 = @as(c_int, actor.actorSoundOverride.unk2);
+        if (actor.actorSoundOverride.sfxOverride.volume != 0) {
+            sp1 = @as(c_int, actor.actorSoundOverride.sfxOverride.volume);
         }
     }
 

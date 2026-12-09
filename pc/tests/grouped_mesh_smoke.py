@@ -22,7 +22,7 @@ import rood_rpc  # noqa: E402
 from checkpoints import launch_at  # noqa: E402
 
 ROOM = (48, 10)
-MASKS = ("vs_battle_wepModels[0]->unk64", "vs_battle_wepModels[1]->unk64", "vs_actors_actorRecords[0]->unk0.palettePulse.unk0")
+MASKS = ("vs_battle_wepModels[0]->unk64", "vs_battle_wepModels[1]->unk64", "vs_actors_actorRecords[0]->instance.palettePulse.pulse.kind")
 
 
 def cluts(path):

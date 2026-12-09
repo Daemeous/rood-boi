@@ -71,6 +71,7 @@ sidecar the save writes holds the rest, sound, the same bytes from MENUD and fro
 
 --out keeps screenshots there (game imagery: keep it out of git)."""
 import argparse
+import json
 import os
 import pathlib
 import re
@@ -148,6 +149,18 @@ class Session:
         # the game's cursor memory option off (every process alike): menus and the transfer's tabs start
         # where the scripts expect (the cursor memories are still written, and compared)
         self.g.store_data("vs_main_settings.cursorMemory", b"\0")
+
+    def saved_document(self, file=1):
+        return self.g.save_dir / "slot1" / f"{cf.save_name(file)}.json"
+
+    def card_snapshot(self):
+        # The emulator image is a test observation of the explicit export.
+        path = self.out / f"{self.name}-export.mcd"
+        path.unlink(missing_ok=True)
+        result = self.g.call("card", slot=0, export=str(path))
+        if result["done"] != 1:
+            raise RuntimeError(result["message"])
+        return path.read_bytes()
 
     def close(self):
         self.g.close()
@@ -552,7 +565,7 @@ def main():
 
 
 def waiver(check):
-    """unk4BB0 is MENUD's scratch: every read of it follows a fresh func_801031A0 (which rewrites it) in
+    """transferPreview is MENUD's scratch: every read of it follows a fresh func_801031A0 (which rewrites it) in
     the same function of 234.c, and MENU7 never reads it: checked on the source, so its timing-dependent
     refreshes (the right panel's slide) need not match. Functions are split at every definition (a
     multi-line parameter list too); only func_801031A0 may keep a pointer to it."""
@@ -561,20 +574,20 @@ def waiver(check):
     bodies = [(m.group(1), src[m.end():starts[i + 1].start() if i + 1 < len(starts) else len(src)])
               for i, m in enumerate(starts)]
     defs = len(re.findall(r"^\{", src, re.M))
-    uses = [(n, b) for n, b in bodies if "unk4BB0" in b]
+    uses = [(n, b) for n, b in bodies if "transferPreview" in b]
     bad = []
     for n, b in uses:
         if n == "func_801031A0":
             continue
-        for m in re.finditer(r"unk4BB0", b):
+        for m in re.finditer(r"transferPreview", b):
             refill = b.rfind("func_801031A0()", 0, m.start())
             alias = re.search(r"=\s*&[^;]*$", b[b.rfind(";", 0, m.start()) + 1:m.start()])
             # the refill earlier in this function's body, no return between it and the read
             if refill < 0 or "return" in b[refill:m.start()] or alias:
                 bad.append(n)
-    menu7 = "unk4BB0" not in (ROOT / "pc/src/game/MENU/MENU7.PRG/260.c").read_text()
+    menu7 = "transferPreview" not in (ROOT / "pc/src/game/MENU/MENU7.PRG/260.c").read_text()
     check(len(bodies) == defs and not bad and menu7 and len(uses) >= 1,
-          f"waiver: unk4BB0 read only after func_801031A0 refills it in the same function "
+          f"waiver: transferPreview read only after func_801031A0 refills it in the same function "
           f"({[n for n, _ in uses]}, {len(bodies)}/{defs} functions, bad {bad}), never by MENU7")
 
 
@@ -835,7 +848,7 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
             results[(mode, 4, "S3b")] = s3_check(s, check, "set 4 (cancel)")
         # ---- set 1: Remove the weapon assembly and the 95 stack, End, save ----
         if 1 in sets:
-            before = s.card1.read_bytes()
+            before = s.card_snapshot()
             s.open()
             s.answer(True)
             s.to_top()
@@ -870,7 +883,7 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
             n = s.save_over(0)
             s.closed()
             check(n == 1, f"{name}: set 1: one write ({n})")
-            after = s.card1.read_bytes()
+            after = s.card_snapshot()
             bad = file_bytes_only(before, after, cf.save_name(1))
             check(not bad, f"{name}: set 1: only file 1's frames and blocks changed ({bad[:3]})")
             results[(mode, 1, "S2")] = after
@@ -882,20 +895,13 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
             if packed != expected:
                 (out / f"{name}-saved.bin").write_bytes(packed)
                 (out / f"{name}-expected.bin").write_bytes(expected)
-            sidecars = sorted(pathlib.Path(str(s.card1) + f".container{n}") for n in range(10)
-                              if pathlib.Path(str(s.card1) + f".container{n}").exists())
-            check(len(sidecars) == 1, f"{name}: set 1: one native sidecar next to the card ({[p.name for p in sidecars]})")
-            if sidecars:
-                side = sidecars[0].read_bytes()
-                digest = 1469598103934665603
-                for byte in packed:  # FNV-1a 64 of the card's container section (container_store.c pc_store_digest)
-                    digest = ((digest ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
-                check(side[:4] == b"RCTR" and int.from_bytes(side[8:16], "little") == digest,
-                      f"{name}: set 1: the sidecar is written against the saved container section")
+            doc = json.loads(s.saved_document().read_bytes())
+            check(doc["version"] == 1 and doc["storage"]["available"] == 1,
+                  f"{name}: set 1: resident storage is in the JSON save")
             results[(mode, 1, "S3")] = s3_check(s, check, "set 1")
         # ---- set 2: Store the weapon back; the equipped one refused ----
         if 2 in sets and mode != "C":
-            before = s.card1.read_bytes()
+            before = s.card_snapshot()
             s.open()
             s.answer(True)
             s.to_top()
@@ -926,7 +932,7 @@ def p1(mode, out, fx, box, made, sets, check, shots, results):
             n = s.save_over(0)
             s.closed()
             check(n == 1, f"{name}: set 2: one write ({n})")
-            results[(mode, 2, "S2")] = s.card1.read_bytes()
+            results[(mode, 2, "S2")] = s.card_snapshot()
             bad = file_bytes_only(before, results[(mode, 2, "S2")], cf.save_name(1))
             check(not bad, f"{name}: set 2: only file 1's frames and blocks changed ({bad[:3]})")
             results[(mode, 2, "S3")] = s3_check(s, check, "set 2")
@@ -1019,17 +1025,19 @@ def p8(mode, out, fx, box, check, shots, results):
         n = s.save_over(0)
         s.closed()
         check(n == 1, f"{name}: set 8: one write ({n})")
-        side = pathlib.Path(str(s.card1) + ".container1").read_bytes()
-        _, after = cf.parse_store(side)
-        want = [699, 998, 998, 500, 999, 999, 999]  # (the 700th weapon has no gem: 300 of them have)
-        check([len(c) for c in after] == want,
-              f"{name}: set 8: the saved container: 699 weapons with their parts gone, the rest whole "
-              f"({[len(c) for c in after]})")
-        check(not cf.store_problems(after), f"{name}: set 8: its references are sound ({cf.store_problems(after)})")
-        rec = lambda items: [bytes(i[0]).ljust(cf.STORE_REC, b"\0") for i in items]  # noqa: E731
-        check(rec(after[0]) == rec(cats[0][:699]) and rec(after[4]) == rec(cats[4]),
-              f"{name}: set 8: the weapons and armor that stayed are as they were")
-        results[(mode, 8, "SIDECAR")] = side
+        after = json.loads(s.saved_document().read_bytes())["storage"]
+        categories = ("weapons", "blades", "grips", "shields", "armor", "gems", "misc")
+        want = [699, 998, 998, 500, 999, 999, 999]
+        check([len(after[category]) for category in categories] == want,
+              f"{name}: set 8: JSON holds 699 weapons and the full remaining storage")
+        refs = [after["weapons"][i]["blade"] for i in range(699)]
+        check(refs == list(range(1, 700)) and after["weapons"][698]["grip"] == 699
+              and after["gems"][699]["parent"] == 400 and after["gems"][699]["inShield"] == 1,
+              f"{name}: set 8: JSON preserves the wide blade, grip, and gem references")
+        check([bytes(entry["item"]["name"]) for entry in after["weapons"]]
+              == [bytes(record[LAYOUT["fields"]["weapon_gems"] + 4:]) for record, *_ in cats[0][:699]],
+              f"{name}: set 8: JSON preserves the weapon names")
+        results[(mode, 8, "storage JSON")] = after
     finally:
         s.close()
 

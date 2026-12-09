@@ -6,7 +6,7 @@ const c = @import("c_5BF94");
 /// If the script's unk18 target is of kind 5, vs_field_disableTrapAtPosition on its data.
 pub fn vs_effects_targetRoomTile(script: ?*v.vs_effects_EffectInstance) callconv(.c) void {
     const s = script.?;
-    if (s.context.unk18.unk0 == 5) {
-        c.vs_field_disableTrapAtPosition(@ptrCast(&s.context.unk18.unk4));
+    if (s.context.target.type == 5) {
+        c.vs_field_disableTrapAtPosition(@ptrCast(&s.context.target.value));
     }
 }

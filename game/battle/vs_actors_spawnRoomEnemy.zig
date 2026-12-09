@@ -9,10 +9,10 @@ fn at(comptime T: type, base: *anyopaque, offset: usize) *T {
     return @ptrCast(@alignCast(@as([*]u8, @ptrCast(base)) + offset));
 }
 
-/// The saved state of this spawn when the room is the one the save names (D_80061078[vs_state_currentRoomStateSlot]).
+/// The saved state of this spawn when the room is the one the save names (vs_state_recentRoomEnemyStates[vs_state_currentRoomStateSlot]).
 fn savedState(index: u8) ?*v.savedEnemyState {
     const zone = v.g._zoneContext();
-    const place = psx.at(v.g.D_80061078(), v.g.vs_state_currentRoomStateSlot().*);
+    const place = psx.at(v.g.vs_state_recentRoomEnemyStates(), v.g.vs_state_currentRoomStateSlot().*);
     if (@as(c_int, place.zndId) == zone.zndId and @as(c_int, place.mapId) == zone.mapId) {
         return @ptrCast(@alignCast(c.vs_actors_findRememberedEnemy(index)));
     }
@@ -42,9 +42,9 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
     const shieldId: c_int = @as(u8, @bitCast(data.shield.base.wepId));
     const two_part = psx.GlobalMany(u8, "vs_actors_usesSecondaryBodyModel").ptr()[data.characterKind] != 0;
     var actor: *v.vs_battle_actor = undefined;
-    // The block: the actor, its stats, its object (the model), then the unk48 records: two weapon records,
+    // The block: the actor, its stats, its object (the model), then the equipment model records: two weapon records,
     // or for a two-part enemy the second part's object.
-    const stats_at = @offsetOf(v.vs_battle_actor_dat2, "unk0") + @offsetOf(@FieldType(v.vs_battle_actor_dat2, "unk0"), "unk50");
+    const stats_at = @offsetOf(v.vs_battle_actor_dat2, "actorAndStats") + @offsetOf(@FieldType(v.vs_battle_actor_dat2, "actorAndStats"), "stats");
     const object_at = @offsetOf(v.vs_battle_actor_dat2, "model");
     const records_at = @offsetOf(v.vs_battle_actor_dat, "modelSlots");
     const object_size = common.object.region(v.D_800F4538_t);
@@ -52,17 +52,17 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
         const block = c.vs_main_allocHeap(@intCast(records_at + object_size)).?;
         actor = @ptrCast(@alignCast(block));
         psx.put(&actor.stats, at(v.vs_battle_actor2, block, stats_at));
-        actor.unk40 = 2;
-        psx.put(&actor.unk44, at(v.vs_actors_ModelInstance, block, object_at));
-        psx.put(&actor.unk48[0], at(v.vs_battle_actor4, block, records_at));
+        actor.allocationKind = 2;
+        psx.put(&actor.model, at(v.vs_actors_ModelInstance, block, object_at));
+        psx.put(&actor.equipmentModels[0], at(v.vs_battle_actor4, block, records_at));
     } else {
         const block = c.vs_main_allocHeap(@intCast(@sizeOf(v.vs_battle_actor_dat))).?;
         actor = @ptrCast(@alignCast(block));
         psx.put(&actor.stats, at(v.vs_battle_actor2, block, stats_at));
-        actor.unk40 = 1;
-        psx.put(&actor.unk44, at(v.vs_actors_ModelInstance, block, object_at));
-        psx.put(&actor.unk48[0], at(v.vs_battle_actor4, block, records_at));
-        psx.put(&actor.unk48[1], at(v.vs_battle_actor4, block, records_at + @sizeOf(v.vs_battle_actor4)));
+        actor.allocationKind = 1;
+        psx.put(&actor.model, at(v.vs_actors_ModelInstance, block, object_at));
+        psx.put(&actor.equipmentModels[0], at(v.vs_battle_actor4, block, records_at));
+        psx.put(&actor.equipmentModels[1], at(v.vs_battle_actor4, block, records_at + @sizeOf(v.vs_battle_actor4)));
     }
     var category: c_int = 10;
     if (bladeId != 0) {
@@ -113,7 +113,7 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
         psx.setBits(&object.placement, "unk0_8", psx.getBits(&object.placement, "unk0_8") & 1);
     }
     psx.setBits(&object.placement, "unk0_24", psx.conv(u8, height));
-    psx.put(&object.destination, @as(?*anyopaque, psx.get(actor.unk44)));
+    psx.put(&object.destination, @as(?*anyopaque, psx.get(actor.model)));
     object.actorId = 0xFF;
     object.variant = enemy.variant & 1;
     object.material = data.unk24;
@@ -124,7 +124,7 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
             object.index = psx.conv(i8, id +% 4);
             const templates: [*]v.vs_battle_charInitData = @ptrCast(@alignCast(psx.get(zone.zndEnemies).?));
             object.modelId = @as(i16, psx.at(templates, zudIndex).characterKind) + 1;
-            psx.put(&object.destination, @as(?*anyopaque, psx.get(actor.unk48[0])));
+            psx.put(&object.destination, @as(?*anyopaque, psx.get(actor.equipmentModels[0])));
             object.actorId = psx.conv(u8, id);
             object.unk11 = 0xFC;
             object.variant = 0;
@@ -135,7 +135,7 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
                 object.index = psx.conv(i8, id *% 2);
                 object.dataAddr = @intFromPtr(zud.weaponWep.data);
                 object.modelId = @intCast(bladeId); // a byte
-                psx.put(&object.destination, @as(?*anyopaque, psx.get(actor.unk48[0])));
+                psx.put(&object.destination, @as(?*anyopaque, psx.get(actor.equipmentModels[0])));
                 object.actorId = psx.conv(u8, id);
                 object.unk11 = 0xF0;
                 object.material = psx.conv(u8, data.weapon.material);
@@ -146,7 +146,7 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
                 object.index = psx.conv(i8, id *% 2 +% 1);
                 object.dataAddr = @intFromPtr(zud.shieldWep.data);
                 object.modelId = @intCast(shieldId); // a byte
-                psx.put(&object.destination, @as(?*anyopaque, psx.get(actor.unk48[1])));
+                psx.put(&object.destination, @as(?*anyopaque, psx.get(actor.equipmentModels[1])));
                 object.actorId = psx.conv(u8, id);
                 object.unk11 = 0xF1;
                 object.material = psx.conv(u8, data.shield.material);
@@ -183,14 +183,14 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
     }
     _ = c.vs_actors_playActorAnimation(id, 0, 0, 0);
     const stats = psx.get(actor.stats).?;
-    c.vs_actors_setActorWalkRunSpeeds(id, @as(c_int, stats.unk31) << 12, @as(c_int, psx.get(actor.stats).?.unk33) << 12);
+    c.vs_actors_setActorWalkRunSpeeds(id, @as(c_int, stats.walkSpeed) << 12, @as(c_int, psx.get(actor.stats).?.runSpeed) << 12);
     if (actor.allegiance & 7 != 0) {
         psx.put(&actor.next, psx.get(actors[0].?.next)); // the C copies the raw word
         psx.put(&actors[0].?.next, actor);
     }
-    actor.unk1E = enemy.facing;
-    actor.unk1F = enemy.unk26;
-    actor.unk27 = enemy.index;
+    actor.facing = enemy.facing;
+    actor.combatPose = enemy.unk26;
+    actor.roomSpawnIndex = enemy.index;
     actor.killCounted = 0;
     actor.defeated = 0;
     const DropRecords = extern struct {
@@ -209,10 +209,10 @@ pub fn vs_actors_spawnRoomEnemy(id: c_int, spawn: ?*v.mpdEnemySpawn, init: ?*v.v
     drops.second.count = enemy.item2Count;
     stats.randomDropItem.id = enemy.item3Id;
     stats.randomDropItem.dropRate = enemy.item3Count;
-    // the spawn's 8 setting bytes fill flags30 and unk34
+    // the spawn's 8 setting bytes fill flags30 and spawnAiSettings
     actor.flags30.raw = std.mem.readInt(u32, enemy.settings.bytes[0..4], .little);
-    actor.unk34 = std.mem.readInt(i32, enemy.settings.bytes[4..8], .little);
-    actor.unk38 = data.unk2C;
+    actor.spawnAiSettings = std.mem.readInt(i32, enemy.settings.bytes[4..8], .little);
+    actor.aiSettings = data.unk2C;
     var result: c_int = undefined;
     if (savedState(enemy.index)) |saved| {
         stats.currentHP = saved.currentHP;

@@ -88,9 +88,9 @@ BENIGN = {
     # holding guest addresses (zero-extended, < 4 GB), so a 4-byte access
     # reads/writes the low half of the slot, which is the whole value.
     **{name: "port code views a guest pointer word as u32 (low half of the native slot; values are guest addresses)"
-       for name in ["vs_battle_targetSphere", "vs_menu_activeTextBoxOrderingTable", "D_800F58B8", "vs_battle_aiRoomAiState", "D_800F58C0", "vs_battle_roomNavigationWaypoints",
-                    "D_800F58CC", "D_800F58D0", "vs_battle_roomNavigationPatrolRoutes", "vs_battle_aiFallbackCandidates", "vs_battle_aiCandidateExclusions", "D_800F5908",
-                    "vs_battle_roomNavigationRouteGates", "D_800F5920"]},
+       for name in ["vs_battle_targetSphere", "vs_menu_activeTextBoxOrderingTable", "vs_battle_aiTileFlagMap", "vs_battle_aiRoomAiState", "D_800F58C0", "vs_battle_roomNavigationWaypoints",
+                    "vs_battle_roomNavigationOccupancy", "vs_battle_roomNavigationFloorHeights", "vs_battle_roomNavigationPatrolRoutes", "vs_battle_aiFallbackCandidates", "vs_battle_aiCandidateExclusions", "vs_battle_roomNavigationSettings",
+                    "vs_battle_roomNavigationRouteGates", "vs_battle_aiArenaOrbit"]},
     "strlen": "the SDK's unprototyped int strlen() reads the low 32 bits of glibc's size_t (lengths are small)",
     # Extra trailing arguments: the callee never reads them (x86-64 and
     # MIPS pass the first arguments in registers), as on the PS1.

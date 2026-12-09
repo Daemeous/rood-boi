@@ -16,10 +16,10 @@ pub fn vs_actors_targetPoint(arg0: c_int, arg1: c_int, arg2: ?*v.SVECTOR, arg3: 
 
         const actor = psx.at(v.g.vs_actors_actorRecords(), arg0).*;
         if (actor) |a| {
-            if (psx.getBits(&a.unk0, "reactionState") != 0) return -1;
-            arg2.?.vx = a.unk0.position.vx;
-            arg2.?.vz = a.unk0.position.vz;
-            arg2.?.vy = psx.conv(i16, @as(c_int, a.unk0.position.vy) -% @as(c_int, a.targetPointHeight));
+            if (psx.getBits(&a.instance, "reactionState") != 0) return -1;
+            arg2.?.vx = a.instance.position.vx;
+            arg2.?.vz = a.instance.position.vz;
+            arg2.?.vy = psx.conv(i16, @as(c_int, a.instance.position.vy) -% @as(c_int, a.targetPointHeight));
         } else {
             const slot = psx.at(v.g.vs_field_gimmickInstances(), arg0).* orelse return -1;
             arg2.?.vx = slot.positionX;

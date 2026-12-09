@@ -30,20 +30,20 @@ extern short vs_effects_cameraMotionFrame;
 extern short vs_effects_cameraMotionDuration;
 extern D_800F54D8_t vs_effects_cameraMotionEnds[2];
 
-void func_800FE3D0(
+void vs_effects_plg128FivePointTrailSetOrigin(
     vs_effects_ParticleDefinition*, vs_effects_ParticleEmitterScratch*, vs_effects_EffectInstance*, func_800FA76C_arg3*);
-void func_800FEB6C(
+void vs_effects_plg128FivePointTrailSetTarget(
     vs_effects_ParticleDefinition*, vs_effects_ParticleEmitterScratch*, vs_effects_EffectInstance*, func_800FA76C_arg3*);
-void func_800FED84(
+void vs_effects_plg128FivePointTrailSetControl(
     vs_effects_ParticleDefinition*, vs_effects_ParticleEmitterScratch*, vs_effects_EffectInstance*, func_800FA76C_arg3*);
-void func_800FF248(
+void vs_effects_plg128FivePointTrailInit(
     vs_effects_ParticleDefinition*, vs_effects_ParticleEmitterScratch*, vs_effects_EffectInstance*, func_800FA76C_arg3*);
-void func_800FF3C0(
+void vs_effects_plg128FivePointTrailAdvance(
     vs_effects_ParticleDefinition*, vs_effects_ParticleEmitterScratch*, vs_effects_EffectInstance*, func_800FA76C_arg3*);
-void func_800FF54C(
+void vs_effects_plg128FivePointTrailDraw(
     vs_effects_ParticleDefinition*, vs_effects_ParticleEmitterScratch*, vs_effects_EffectInstance*, func_800FA76C_arg3*);
 
-#define VS_SURFACE_FUNCTION func_800F98F8
+#define VS_SURFACE_FUNCTION vs_effect_bloodySin_0
 #define VS_SURFACE_VERTICES vs_effects_plg128SurfaceVertices
 #define VS_SURFACE_REPEAT
 #include "pc/src/game/EFFECT/surfaces.h"
@@ -66,7 +66,7 @@ typedef struct {
 } vs_closedRingUV;
 extern u_char vs_effects_plg128ClosedRingColorFactors[][4];
 
-int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
+int vs_effect_bloodySin_1(func_800D4910_t* arg0, u_int arg1, int arg2)
 {
     vs_gte_view view;
     vs_gte_result projected;
@@ -80,7 +80,7 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
     u_char u[5];
     u_char v[3];
     MATRIX unusedTransform;
-    func_800FB4C0_t child = { 0 }; /* (unk60_8, the draw order the children take: 0, their own) */
+    func_800FB4C0_t child = { 0 }; /* (variant, the draw order the children take: 0, their own) */
     vs_closedRingState* state;
     vs_effects_ParticleEmitterScratch* scratch = &pc_effect_scratch;
     vs_effects_ParticleDefinition* effect;
@@ -126,7 +126,7 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
     case 2: {
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         scratch->flags = effect->flags;
-        actorMatrix = &battle->transforms[effect->transformIndex].unk38;
+        actorMatrix = &battle->transforms[effect->transformIndex].world;
         effect = &vs_effects_package->block5Data->definitions[state->effect];
         column = vs_battle_sampleCurve(effect->innerExtentCurve, state->age);
         fraction = vs_core_mathInterpolateShortPairQ7(effect->innerExtentRange, column);
@@ -242,7 +242,7 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
         }
 
         if (scratch->flags & 0x20000) {
-            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].unk58, vs_gte_screen_current());
+            view = vs_gte_view_of(&battle->transforms[effect->transformIndex].view, vs_gte_screen_current());
         } else {
             view = vs_gte_view_of(&vs_view.viewMatrix, vs_gte_screen_current());
         }
@@ -279,20 +279,20 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
         }
 
         if (effect->tickEvent) {
-            child.unk60 = 0;
+            child.transparency = 0;
             if (effect->flags & 0x20000) {
                 view = vs_gte_view_of(actorMatrix, VS_GTE_NO_SCREEN);
                 (&scratch->vector)->vx = scratch->position.vx,
                 (&scratch->vector)->vy = scratch->position.vy,
                 (&scratch->vector)->vz = scratch->position.vz;
                 vs_gte_transform_to(&scratch->aimPoint, &view, &scratch->vector);
-                (&child.unkC)->vx = scratch->aimPoint.vx * 4096,
-                (&child.unkC)->vy = scratch->aimPoint.vy * 4096,
-                (&child.unkC)->vz = scratch->aimPoint.vz * 4096;
+                (&child.position)->vx = scratch->aimPoint.vx * 4096,
+                (&child.position)->vy = scratch->aimPoint.vy * 4096,
+                (&child.position)->vz = scratch->aimPoint.vz * 4096;
             } else {
-                (&child.unkC)->vx = scratch->position.vx * 4096,
-                (&child.unkC)->vy = scratch->position.vy * 4096,
-                (&child.unkC)->vz = scratch->position.vz * 4096;
+                (&child.position)->vx = scratch->position.vx * 4096,
+                (&child.position)->vy = scratch->position.vy * 4096,
+                (&child.position)->vz = scratch->position.vz * 4096;
             }
             vs_effects_emitParticleEvent(battle, effect->tickEvent - 1, 0, 0, &child);
         }
@@ -319,17 +319,17 @@ int func_800FA490(func_800D4910_t* arg0, u_int arg1, int arg2)
 }
 
 #define VS_ROTATING_SURFACE_REPEAT
-#define VS_ROTATING_SURFACE_FUNCTION func_800FB400
+#define VS_ROTATING_SURFACE_FUNCTION vs_effect_bloodySin_2
 #include "pc/src/game/EFFECT/rotatingSurfaces.h"
 
-#define VS_GRID_FUNCTION func_800FC2BC
+#define VS_GRID_FUNCTION vs_effect_bloodySin_3
 #include "pc/src/game/EFFECT/grids.h"
 
-#define VS_SURFACE_FUNCTION func_800FCE0C
+#define VS_SURFACE_FUNCTION vs_effect_bloodySin_4
 #define VS_SURFACE_VERTICES vs_effects_plg128SurfaceVertices2
 #include "pc/src/game/EFFECT/surfaces.h"
 
-void func_800FD9A4(func_800FD9A4_t* arg0, VECTOR* arg1)
+void vs_effects_plg128BuildCameraOffsetTransform(func_800FD9A4_t* arg0, VECTOR* arg1)
 {
     vs_battle_lookAt(&arg0->target, &arg0->position, &arg0->view);
     arg0->view.t[0] = arg1->vx;
@@ -337,7 +337,7 @@ void func_800FD9A4(func_800FD9A4_t* arg0, VECTOR* arg1)
     arg0->view.t[2] = arg1->vz;
 }
 
-void func_800FDA04(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg1, vs_effects_EffectInstance* arg2,
+void vs_effects_plg128ResolveCameraEndpoints(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg1, vs_effects_EffectInstance* arg2,
     vs_effects_ParticleDefinition* arg3)
 {
     switch (arg1->flags & 7) {
@@ -347,9 +347,9 @@ void func_800FDA04(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg
         vs_battle_addVecToSvec(&arg1->position, vs_effects_effectOrigin, &arg1->position);
         break;
     case 2:
-        arg1->position.vx += arg2->transforms[arg3->transformIndex].unk38.t[0];
-        arg1->position.vy += arg2->transforms[arg3->transformIndex].unk38.t[1];
-        arg1->position.vz += arg2->transforms[arg3->transformIndex].unk38.t[2];
+        arg1->position.vx += arg2->transforms[arg3->transformIndex].world.t[0];
+        arg1->position.vy += arg2->transforms[arg3->transformIndex].world.t[1];
+        arg1->position.vz += arg2->transforms[arg3->transformIndex].world.t[2];
         break;
     }
     arg0->position.vx = arg1->position.vx;
@@ -359,14 +359,14 @@ void func_800FDA04(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg
     case 0:
         break;
     case 0xC0:
-        arg1->attractionOffset.vx += arg2->transforms[arg3->attractionTransform].unk38.t[0];
-        arg1->attractionOffset.vy += arg2->transforms[arg3->attractionTransform].unk38.t[1];
-        arg1->attractionOffset.vz += arg2->transforms[arg3->attractionTransform].unk38.t[2];
+        arg1->attractionOffset.vx += arg2->transforms[arg3->attractionTransform].world.t[0];
+        arg1->attractionOffset.vy += arg2->transforms[arg3->attractionTransform].world.t[1];
+        arg1->attractionOffset.vz += arg2->transforms[arg3->attractionTransform].world.t[2];
         break;
     case 0x80:
-        arg1->attractionOffset.vx += vs_effects_actionRequest.unkE0.vx;
-        arg1->attractionOffset.vy += vs_effects_actionRequest.unkE0.vy;
-        arg1->attractionOffset.vz += vs_effects_actionRequest.unkE0.vz;
+        arg1->attractionOffset.vx += vs_effects_actionRequest.position.vx;
+        arg1->attractionOffset.vy += vs_effects_actionRequest.position.vy;
+        arg1->attractionOffset.vz += vs_effects_actionRequest.position.vz;
         break;
     }
     arg0->target.vx = arg1->attractionOffset.vx;
@@ -374,7 +374,7 @@ void func_800FDA04(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg
     arg0->target.vz = arg1->attractionOffset.vz;
 }
 
-void func_800FDC80(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg1, vs_effects_EffectInstance* arg2,
+void vs_effects_plg128ResolveActorFacingCamera(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg1, vs_effects_EffectInstance* arg2,
     vs_effects_ParticleDefinition* arg3)
 {
     switch (arg1->flags & 7) {
@@ -384,22 +384,22 @@ void func_800FDC80(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* arg
         vs_battle_addVecToSvec(&arg1->position, vs_effects_effectOrigin, &arg1->position);
         break;
     case 2:
-        arg1->position.vx += arg2->transforms[arg3->transformIndex].unk38.t[0];
-        arg1->position.vy += arg2->transforms[arg3->transformIndex].unk38.t[1];
-        arg1->position.vz += arg2->transforms[arg3->transformIndex].unk38.t[2];
+        arg1->position.vx += arg2->transforms[arg3->transformIndex].world.t[0];
+        arg1->position.vy += arg2->transforms[arg3->transformIndex].world.t[1];
+        arg1->position.vz += arg2->transforms[arg3->transformIndex].world.t[2];
         break;
     }
     arg0->target.vx = arg1->position.vx;
     arg0->target.vy = arg1->position.vy;
     arg0->target.vz = arg1->position.vz;
     arg0->position.vx = arg1->position.vx
-                   + ((-arg1->attractionJitter.vx * vs_core_mathSineQ12(arg2->transforms[arg3->transformIndex].unkBE)) >> 12);
+                   + ((-arg1->attractionJitter.vx * vs_core_mathSineQ12(arg2->transforms[arg3->transformIndex].savedPad)) >> 12);
     arg0->position.vz = arg1->position.vz
-                   + ((-arg1->attractionJitter.vx * vs_core_mathCosineQ12(arg2->transforms[arg3->transformIndex].unkBE)) >> 12);
+                   + ((-arg1->attractionJitter.vx * vs_core_mathCosineQ12(arg2->transforms[arg3->transformIndex].savedPad)) >> 12);
     arg0->position.vy = arg1->position.vy;
 }
 
-void func_800FDE78(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* scratch)
+void vs_effects_plg128StoreCameraEndpoints(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* scratch)
 {
     arg0->endCamera.position.vx = arg0->position.vx << 12;
     arg0->endCamera.position.vy = arg0->position.vy << 12;
@@ -409,7 +409,7 @@ void func_800FDE78(func_800FD9A4_t* arg0, vs_effects_ParticleEmitterScratch* scr
     arg0->endCamera.lookAt.vz = arg0->target.vz << 12;
 }
 
-int func_800FDEC4(func_800D4910_t* arg0, u_int arg1, int arg2)
+int vs_effect_bloodySin_5(func_800D4910_t* arg0, u_int arg1, int arg2)
 {
     vs_gte_view view;
     func_800FD9A4_t* state = arg0->unk8;
@@ -456,15 +456,15 @@ int func_800FDEC4(func_800D4910_t* arg0, u_int arg1, int arg2)
             effect->innerExtentRange, vs_battle_sampleCurve(effect->innerExtentCurve, state->age));
         switch (state->mode) {
         case 0:
-            func_800FDA04(state, scratch, battle, effect);
+            vs_effects_plg128ResolveCameraEndpoints(state, scratch, battle, effect);
             break;
         case 1:
-            func_800FDC80(state, scratch, battle, effect);
+            vs_effects_plg128ResolveActorFacingCamera(state, scratch, battle, effect);
             break;
         }
         switch (scratch->flags & 0x38) {
         case 0:
-            func_800FD9A4(state, &state->position);
+            vs_effects_plg128BuildCameraOffsetTransform(state, &state->position);
             scratch->sinAngle0 = vs_core_mathSineQ12(scratch->baseDirection.vx);
             if (scratch->sinAngle0 > 0)
                 scratch->sinAngle0 = -scratch->sinAngle0;
@@ -478,7 +478,7 @@ int func_800FDEC4(func_800D4910_t* arg0, u_int arg1, int arg2)
             scratch->vector.vz = (scratch->extent.vz * scratch->sinAngle0) >> 12;
             break;
         case 0x20:
-            func_800FD9A4(state, &state->position);
+            vs_effects_plg128BuildCameraOffsetTransform(state, &state->position);
             scratch->sinAngle0 = vs_core_mathSineQ12(scratch->baseDirection.vx);
             scratch->cosAngle0 = vs_core_mathCosineQ12(scratch->baseDirection.vx);
             scratch->vector.vx = (scratch->extent.vx * scratch->cosAngle0) >> 12;
@@ -491,7 +491,7 @@ int func_800FDEC4(func_800D4910_t* arg0, u_int arg1, int arg2)
         switch (state->mode) {
         case 0:
         case 1:
-            func_800FDE78(state, scratch);
+            vs_effects_plg128StoreCameraEndpoints(state, scratch);
             break;
         }
         state->endCamera.nearClip = state->nearClip;
@@ -512,12 +512,12 @@ int func_800FDEC4(func_800D4910_t* arg0, u_int arg1, int arg2)
     return alive;
 }
 
-#define VS_TRAIL_ORIGIN_FUNCTION func_800FE3D0
-#define VS_TRAIL_TARGET_FUNCTION func_800FEB6C
-#define VS_TRAIL_CONTROL_FUNCTION func_800FED84
-#define VS_TRAIL_INIT_FUNCTION func_800FF248
-#define VS_TRAIL_UPDATE_FUNCTION func_800FF3C0
-#define VS_TRAIL_RENDER_FUNCTION func_800FF54C
-#define VS_TRAIL_DISPATCH_FUNCTION func_800FFFA8
+#define VS_TRAIL_ORIGIN_FUNCTION vs_effects_plg128FivePointTrailSetOrigin
+#define VS_TRAIL_TARGET_FUNCTION vs_effects_plg128FivePointTrailSetTarget
+#define VS_TRAIL_CONTROL_FUNCTION vs_effects_plg128FivePointTrailSetControl
+#define VS_TRAIL_INIT_FUNCTION vs_effects_plg128FivePointTrailInit
+#define VS_TRAIL_UPDATE_FUNCTION vs_effects_plg128FivePointTrailAdvance
+#define VS_TRAIL_RENDER_FUNCTION vs_effects_plg128FivePointTrailDraw
+#define VS_TRAIL_DISPATCH_FUNCTION vs_effect_bloodySin_6
 #define VS_TRAIL_CORNER_STATE vs_effects_plg128TrailEmissionCounter
 #include "pc/src/game/EFFECT/trails5.h"

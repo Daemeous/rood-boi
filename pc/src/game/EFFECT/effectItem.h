@@ -30,15 +30,21 @@ static inline pc_item* vs_effect_item(int kind, int verts, int flags, int depth)
 /* A patch of projected control points as one item (pc_patch, draw_items.h): the renderer makes its quads, each placed at the slot it had. `vertices`
  * are the control points the patch was projected from, in the space `view` takes to the camera, and `owner` the effect (its state): the renderer
  * draws the quads in the world from them, so a free camera and the display's in-between frames move them. */
-static inline int vs_effect_patch(const pc_patch* patch, const void* vertices, const void* view, const void* owner)
+static inline int vs_effect_patch_source(const pc_patch* patch, const void* vertices, const void* view, const void* owner,
+    const void* source)
 {
     pc_patch full = *patch;
-    full.vertices = vertices, full.view = view, full.owner = owner;
+    full.vertices = vertices, full.view = view, full.owner = owner, full.source = source;
     unsigned* cursor = vs_effect_cursor();
     int made = pc_prim_patch(&full, vs_effect_ot(), &cursor);
     vs_effect_set_cursor(cursor);
     return made;
 }
+
+/* Each grid emission site has a lifetime-stable identity even when
+ * its projected control points are on the stack. */
+#define vs_effect_patch(patch, vertices, view, owner) \
+    __extension__ ({ static const char source; vs_effect_patch_source(patch, vertices, view, owner, &source); })
 
 /* A polygon or line of a batch (pc_prim_stage): filled as vs_effect_item's is; vs_effect_stage_end makes the staged ones one item. */
 static inline pc_item* vs_effect_stage(int kind, int verts, int flags, int depth)

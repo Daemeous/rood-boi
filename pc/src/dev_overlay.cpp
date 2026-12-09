@@ -911,6 +911,13 @@ static void graphics_panel()
                     pc_interp_ui_fades = fades;
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Screen fades (the title's, a door's) and the menu background's fade ramp at the display's rate.\nSettings key interp_ui_fades.");
+                extern int pc_interp_ui_effects;
+                bool effects = pc_interp_ui_effects != 0;
+                ImGui::SameLine();
+                if (ImGui::Checkbox("Effects", &effects))
+                    pc_interp_ui_effects = effects;
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Move fixed-layer particles between game ticks. Settings key interp_ui_effects.");
                 extern int pc_interp_ui_damage;
                 bool damage = pc_interp_ui_damage != 0;
                 if (ImGui::Checkbox("Damage numbers", &damage))
@@ -1661,31 +1668,16 @@ static void gameplay_panel()
 extern "C" void pc_memory_card_set_path(int slot, const char* path); /* memory_card.c */
 extern "C" const char* pc_memory_card_path_setting(int slot);
 extern "C" void pc_memory_card_describe(int slot, char* out, unsigned size);
-extern "C" int pc_save_native; /* memory_card.c: settings native_saves */
-extern "C" void pc_memory_card_reload(int slot);
 extern "C" int pc_save_export_card(int slot, const char* path, char* msg, unsigned size);
 extern "C" int pc_save_import_card(int slot, const char* path, char* msg, unsigned size);
-/* File > Memory cards...: the native saves (settings native_saves), or the file each slot uses (settings card1 / card2). */
+/* File > Memory cards...: import or export emulator saves. */
 static bool show_memory_cards;
 static void memory_cards_panel()
 {
     static char edit[2][512], export_to[2][512], note[2][400];
     static bool editing[2];
-    bool native = pc_save_native != 0;
-    if (ImGui::Checkbox("Native saves (one file per save)", &native)) {
-        pc_save_native = native;
-        pc_memory_card_reload(0);
-        pc_memory_card_reload(1);
-    }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Settings native_saves, save_dir. Off: the slots use the card files below as before.");
-    ImGui::TextWrapped(pc_save_native
-            ? "Saves are files in pc/save/saves/slot1 (slot2), one per save; the card the game's screens show is built "
-              "from them. The card file named below was imported once (it is never changed) and can be imported "
-              "again (what is missing is added); Export writes the slot's saves as a card image for an emulator."
-            : "Card files as PS1 emulators keep them: raw .mcd/.mcr/.srm, DexDrive .gme and VGS .mem/.vgs "
-              "are read and saved in their own format; PSP/PS Vita .vmp is read only. Any other file is "
-              "left alone. A relative path starts in the rood-boi folder.");
+    ImGui::TextWrapped("Game saves are versioned JSON files. Import adds saves from a legacy card. "
+                       "Export writes a new card image for an emulator.");
     for (int slot = 0; slot < 2; slot++) {
         ImGui::PushID(slot);
         ImGui::SeparatorText(slot ? "Slot 2" : "Slot 1");
@@ -1699,7 +1691,7 @@ static void memory_cards_panel()
                 sizeof edit[slot]))
             editing[slot] = true;
         ImGui::SameLine();
-        if (ImGui::Button("Use")) {
+        if (ImGui::Button("Set import source")) {
             pc_memory_card_set_path(slot, edit[slot]);
             editing[slot] = false;
         }
@@ -1708,28 +1700,25 @@ static void memory_cards_panel()
             pc_memory_card_set_path(slot, "");
             editing[slot] = false;
         }
-        if (pc_save_native) {
-            const char* from = *edit[slot] ? edit[slot] : slot ? "pc/save/card2.mcd" : "pc/save/card1.mcd";
-            ImGui::SetNextItemWidth(-ImGui::GetFontSize() * 9);
-            ImGui::InputTextWithHint("##export", slot ? "pc/save/export2.mcd" : "pc/save/export1.mcd", export_to[slot],
-                sizeof export_to[slot]);
-            ImGui::SameLine();
-            if (ImGui::Button("Export")) {
-                const char* to = *export_to[slot] ? export_to[slot] : slot ? "pc/save/export2.mcd" : "pc/save/export1.mcd";
-                pc_save_export_card(slot, to, note[slot], sizeof note[slot]);
-            }
-            if (ImGui::Button("Import the card above")) {
-                pc_save_import_card(slot, from, note[slot], sizeof note[slot]);
-                editing[slot] = false;
-            }
-            if (*note[slot])
-                ImGui::TextWrapped("%s", note[slot]);
+        const char* from = *edit[slot] ? edit[slot] : slot ? "pc/save/card2.mcd" : "pc/save/card1.mcd";
+        ImGui::SetNextItemWidth(-ImGui::GetFontSize() * 9);
+        ImGui::InputTextWithHint("##export", slot ? "pc/save/export2.mcd" : "pc/save/export1.mcd", export_to[slot],
+            sizeof export_to[slot]);
+        ImGui::SameLine();
+        if (ImGui::Button("Export")) {
+            const char* to = *export_to[slot] ? export_to[slot] : slot ? "pc/save/export2.mcd" : "pc/save/export1.mcd";
+            pc_save_export_card(slot, to, note[slot], sizeof note[slot]);
         }
+        if (ImGui::Button("Import the card above")) {
+            pc_save_import_card(slot, from, note[slot], sizeof note[slot]);
+            editing[slot] = false;
+        }
+        if (*note[slot])
+            ImGui::TextWrapped("%s", note[slot]);
         ImGui::PopID();
     }
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("A new card is inserted when the game next checks the card (opening Load or Save), never "
-                       "during a save; Save settings keeps the choice.");
+    ImGui::TextWrapped("The import source applies when the game next opens a file menu.");
     ImGui::PopStyleColor();
     if (ImGui::Button("Save settings"))
         pc_settings_save();

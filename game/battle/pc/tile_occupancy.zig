@@ -4,8 +4,8 @@ const psx = @import("common").psx;
 const words = @import("../actor_words.zig");
 
 /// orig: tile_occupancy (pc/src/battle_movement.c)
-/// Adds `delta` (in steps of 0x400) to the count of the D_800F58D0 cell under
-/// the actor's placement word (0x5C); nothing when D_800F58B8 is null (the
+/// Adds `delta` (in steps of 0x400) to the count of the vs_battle_roomNavigationFloorHeights cell under
+/// the actor's placement word (0x5C); nothing when vs_battle_aiTileFlagMap is null (the
 /// placement is read first, as in the original).
 fn tileOccupancy(actor: [*]u8, delta: c_int) void {
     const placement: c_uint = words.tileWord(words.body(actor));

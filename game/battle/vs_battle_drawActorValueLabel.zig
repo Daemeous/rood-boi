@@ -32,22 +32,22 @@ pub fn vs_battle_drawActorValueLabel(x_in: c_int, y_in: c_int, p: ?*v.D_800F1BAC
     var offset: c_int = 0;
     var i: c_int = 0;
 
-    if (q.unkE >= 3) {
-        if ((q.unkC & 0x8000) == 0) {
-            y = y -% (@as(c_int, q.unkB) >> 1);
+    if (q.colorFlags >= 3) {
+        if ((q.value & 0x8000) == 0) {
+            y = y -% (@as(c_int, q.frame) >> 1);
         } else {
-            y = y +% (@as(c_int, q.unkB) >> 1);
+            y = y +% (@as(c_int, q.frame) >> 1);
         }
         i = c.vs_battle_drawValueLabelCaption(x, y, psx.cptr(c.D_800F1BAC_t, q));
         color = 0;
         offset = 0;
     } else {
-        if (q.unkB < 16) {
-            frame = @as(c_int, q.unkB);
+        if (q.frame < 16) {
+            frame = @as(c_int, q.frame);
         }
-        color = (@as(c_int, q.unkE) & 1) << 1;
+        color = (@as(c_int, q.colorFlags) & 1) << 1;
         i = @as(c_int, q.displayTextLen) *% 3;
-        if ((q.unkC & 0x8000) == 0) {
+        if ((q.value & 0x8000) == 0) {
             offset = bounce[@intCast(frame)];
             color +%= 1;
         } else {

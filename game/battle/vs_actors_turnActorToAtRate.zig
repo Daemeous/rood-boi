@@ -11,7 +11,7 @@ pub fn vs_actors_turnActorToAtRate(arg0: c_int, arg1: c_short, arg2: c_int) call
     // vs_actors_actorRecords[arg0]: the C does not bound the index.
     const temp = psx.at(v.g.vs_actors_actorRecords(), arg0).*.?;
 
-    a1 = psx.conv(c_short, @as(c_int, a1) -% @as(c_int, temp.unk0.facing));
+    a1 = psx.conv(c_short, @as(c_int, a1) -% @as(c_int, temp.instance.facing));
 
     if (@as(c_int, a1) > 4096 / 2) {
         a1 = psx.conv(c_short, @as(c_int, a1) -% 4096);

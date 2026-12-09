@@ -60,7 +60,7 @@ glabel vs_battle_aiInitializeObstacleDetour
     lw      $s1, 0x4($sp)
     jr      $ra
     addiu   $sp, $sp, 0x10
-alabel func_800E3EAC
+alabel vs_battle_aiStepAroundObstacle
     addiu   $sp, $sp, -0x1C
     sw      $s0, 0x0($sp)
     sw      $s1, 0x4($sp)
@@ -150,7 +150,7 @@ alabel func_800E3EAC
     lw      $s5, 0x18($sp)
     jr      $ra
     addiu   $sp, $sp, 0x1C
-alabel func_800E3FF4
+alabel vs_battle_aiStepAlongObstacle
     addiu   $sp, $sp, -0x1C
     sw      $s0, 0x0($sp)
     sw      $s1, 0x4($sp)
@@ -279,8 +279,8 @@ glabel vs_battle_aiRequestActorCry
     slt     $t4, $t4, $v0
     bnez    $t4, .L800E4268
     addiu   $v0, $zero, 0x1
-    lui     $t4, %hi(D_800F1758)
-    addiu   $t4, $t4, %lo(D_800F1758)
+    lui     $t4, %hi(vs_battle_aiCryDurationByKind)
+    addiu   $t4, $t4, %lo(vs_battle_aiCryDurationByKind)
     addu    $t4, $t4, $t5
     lbu     $t7, 0x0($t4)
     addu    $t6, $t5, $zero

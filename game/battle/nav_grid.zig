@@ -4,11 +4,11 @@ const psx = @import("common").psx;
 
 pub const RoomTiles = struct {
     pub fn flags() *?[*][32]u16 {
-        return psx.Global(?[*][32]u16, "D_800F58B8").ptr();
+        return psx.Global(?[*][32]u16, "vs_battle_aiTileFlagMap").ptr();
     }
 
     pub fn heights() *?[*][32]u16 {
-        return psx.Global(?[*][32]u16, "D_800F58D0").ptr();
+        return psx.Global(?[*][32]u16, "vs_battle_roomNavigationFloorHeights").ptr();
     }
 };
 

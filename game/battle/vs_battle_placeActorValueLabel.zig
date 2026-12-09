@@ -27,9 +27,9 @@ pub fn vs_battle_placeActorValueLabel(pos: [*c]c_short, label: ?*v.D_800F1BAC_t)
     var x: c_int = 0;
     var y: c_int = 0;
 
-    if (lbl.unk10 == 0x1000 and lbl.unk12 == 0x1000) {
-        lbl.unk10 = 0;
-        lbl.unk12 = 0;
+    if (lbl.scaleX == 0x1000 and lbl.scaleY == 0x1000) {
+        lbl.scaleX = 0;
+        lbl.scaleY = 0;
         if (count() > 0) {
             i = 0;
             while (i < count()) : (i += 1) {
@@ -80,14 +80,14 @@ pub fn vs_battle_placeActorValueLabel(pos: [*c]c_short, label: ?*v.D_800F1BAC_t)
                     }
                 }
                 if (i != 0) {
-                    lbl.unk10 = psx.conv(i16, dx);
-                    lbl.unk12 = psx.conv(i16, dy);
+                    lbl.scaleX = psx.conv(i16, dx);
+                    lbl.scaleY = psx.conv(i16, dy);
                 }
             }
         }
     }
-    pos[0] = psx.conv(c_short, @as(c_int, pos[0]) +% @as(c_int, lbl.unk10));
-    pos[1] = psx.conv(c_short, @as(c_int, pos[1]) +% @as(c_int, lbl.unk12));
+    pos[0] = psx.conv(c_short, @as(c_int, pos[0]) +% @as(c_int, lbl.scaleX));
+    pos[1] = psx.conv(c_short, @as(c_int, pos[1]) +% @as(c_int, lbl.scaleY));
     const slot = psx.at(spots(), count());
     slot.vx = pos[0];
     slot.vy = pos[1];

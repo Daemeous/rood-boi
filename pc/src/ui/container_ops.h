@@ -78,7 +78,7 @@ enum { PC_CTR_COPY = 0x10 };
 int pc_ctr_copy_item(int flags, vs_menu_containerData* target, int slot, vs_menu_containerData* source);
 /* 498 */
 void pc_ctr_defragment(int category, vs_menu_container* container);
-/* 555 / 592: the bag widened into st->unk105B0, and back */
+/* 555 / 592: the bag widened into st->gadgetBag, and back */
 void pc_ctr_bag_to_container(const pc_ctr* c);
 void pc_ctr_container_to_bag(const pc_ctr* c);
 /* 625 / 645 */
@@ -86,7 +86,7 @@ int pc_ctr_parent(int category, int index, vs_menu_containerData* container);
 int pc_ctr_set_shield(int category, int index, vs_menu_containerData* container);
 
 /* Staging. 259 / 276: the destination's misc with the staged misc poured in
- * (st->unk4BB0), and its count (vs_menu_containerTransferredMiscCount, returned). */
+ * (st->transferPreview), and its count (vs_menu_containerTransferredMiscCount, returned). */
 void pc_ctr_misc_sim(const pc_ctr* c);
 int pc_ctr_misc_count(const pc_ctr* c);
 /* 1989, 2001: 1 the transfer list would pass 64 entries, 2 the destination

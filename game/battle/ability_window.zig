@@ -45,7 +45,7 @@ pub fn canUseBattleAbility(button: c_int) callconv(.c) c_int {
 
         if (current.targets[0].target.targetActor == 0) {
             _ = c.vs_actors_actorStateFlags(0);
-        } else if (psx.at(v.g.vs_battle_actors(), current.targets[0].target.targetActor).*.?.unk27 == 0x80) {
+        } else if (psx.at(v.g.vs_battle_actors(), current.targets[0].target.targetActor).*.?.roomSpawnIndex == 0x80) {
             ret = 0;
         }
 

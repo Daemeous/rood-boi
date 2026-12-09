@@ -34,7 +34,7 @@ glabel vs_battle_aiSetDetourBoundary
     or      $t9, $t9, $t1
     jr      $ra
     sw      $t9, 0x190($a0)
-alabel func_800E3C30
+alabel vs_battle_aiStepAroundObstacleNearTarget
     lui     $v1, (0x800E3EAC >> 16)
     bgez    $zero, .L800E3C54
     ori     $v1, $v1, (0x800E3EAC & 0xFFFF)

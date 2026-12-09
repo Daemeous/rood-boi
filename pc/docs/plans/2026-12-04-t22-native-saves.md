@@ -1,5 +1,60 @@
 # T22: native saves instead of memory cards
 
+## Owner decision, 2026-12-08
+
+Adopt the VS-NativePort Q6 design for game saves. The game owns version 1
+of a JSON document with named gameplay fields, strict schema and range
+validation, and explicit rejection of unsupported versions. Engine storage
+accepts opaque payloads and commits them atomically. The game's DATA,
+Continue, and clear-save screens keep their game flow and use the native
+save data directly.
+
+Treat memory-card images and T22's original RSAV binary files as migration
+inputs. Convert each imported save once and preserve the source. Keep card
+export as an explicit interoperability action that constructs an image from
+the validated JSON. Native gameplay does not use a memory-card image or
+serialize native struct bytes.
+
+Game saves are the first run. T12(a) follows with named, pointer-aware save
+states and rewind. The continuation must be restorable independently of
+native stack addresses before retiring the fixed stack. T12(b)'s allocation
+capacity policy remains an owner decision.
+
+## JSON v1
+
+Each slot directory holds five numbered save positions. A populated position
+is a `BASLUS-01040VAG<n>.json` document. The top-level fields are `version`,
+`state`, and `storage`. The codec writes a canonical key order and decimal
+integers. It requires each key once, checks integer ranges and array extents,
+and validates carried inventory indices, container links, and room-cache
+indices before replacing the staged data. Unknown versions are refused.
+Indexed script flags and learned action bits retain the indices used by the
+game. Item records use the game's catalog IDs and named item fields.
+The file identity records the slot state, key, generation, and cumulative
+save count used by the file menu. Migration preserves these values separately
+from the journey settings, since the two records can differ on a card.
+
+The game captures and applies these records from DATA and title, including
+clear saves. The resident storage object carries the full container, with
+wide links and its display order. Card title glyphs and icon data are named
+presentation fields used by export. Keep them separate from the saved
+location, play time, actors, and inventory. Engine storage receives bytes
+and a path, and publishes through a uniquely created, flushed temporary file.
+
+The default save root is `pc/save/saves`. `save_dir` and `ROOD_SAVE_DIR` set
+a different root. The game's original save screens retain their two banks
+and five file positions per bank. Old RSAV and card files are read as
+migration inputs, including matching extended-container sidecars. A card
+may also be imported or exported explicitly from File > Memory cards or the
+`card` RPC. Card export projects the container to the capacity of the
+emulator format. The native save retains the complete container.
+
+The original OPMCIMG game assets for the opening battles still enter through
+their existing asset load. They are decoded to the same named game fields.
+The asset does not supply a storage container.
+
+## Original implementation, 2026-12-04
+
 Status: step 1 (this store, the game's card calls served from it) done 2026-12-04. The load/save screens' redesign
 is the owner's, later; until then the game's own screens keep working unchanged.
 

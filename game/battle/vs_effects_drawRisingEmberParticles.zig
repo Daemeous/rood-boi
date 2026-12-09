@@ -25,8 +25,8 @@ pub fn vs_effects_drawRisingEmberParticles() callconv(.c) void {
         const particle: *v.D_800F1DD4_t = psx.at(base.?, i);
         if (particle.hasLanded != 0) continue;
         if (v.g.vs_field_areRoomUpdatesPaused().* == 0) {
-            particle.unk2 = psx.conv(i16, @as(c_int, particle.unk2) -% (@as(c_int, particle.unkF) *% v.g.vs_gametime_tickspeed().*));
-            if (@as(c_int, particle.unk2) < -1024) c.vs_effects_resetRisingEmberParticle(psx.cptr(c.D_800F1DD4_t, particle));
+            particle.positionY = psx.conv(i16, @as(c_int, particle.positionY) -% (@as(c_int, particle.speed) *% v.g.vs_gametime_tickspeed().*));
+            if (@as(c_int, particle.positionY) < -1024) c.vs_effects_resetRisingEmberParticle(psx.cptr(c.D_800F1DD4_t, particle));
         }
         var sxy1: c_int = 0;
         v.g.pc_gte_anchored().* +%= 1;
@@ -40,12 +40,12 @@ pub fn vs_effects_drawRisingEmberParticles() callconv(.c) void {
         const y1m: c_uint = psx.conv(c_uint, @as(c_int, psx.conv(u16, y1)) -% 1);
         if (y1m >= 239 or x1 <= edges[0] or x1 >= edges[1] or depth <= 64 or depth >= 2048) continue;
 
-        particle.unk2 = psx.conv(i16, @as(c_int, particle.unk2) +% 192);
+        particle.positionY = psx.conv(i16, @as(c_int, particle.positionY) +% 192);
         v.g.pc_gte_anchored().* +%= 1;
         const second = gte.project(&view, particle);
         v.g.pc_gte_anchored().* -%= 1;
         depth = @intCast(second.otz);
-        particle.unk2 = psx.conv(i16, @as(c_int, particle.unk2) -% 192);
+        particle.positionY = psx.conv(i16, @as(c_int, particle.positionY) -% 192);
 
         // The streak, a semi-transparent shaded quad from the first point to the second, is made by the renderer (weather_native.inc).
         const ot = ordering(scratch, depth);

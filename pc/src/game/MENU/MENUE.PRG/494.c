@@ -64,8 +64,8 @@ static void _fadeMenuUpper(void);
 static void _fadeMenuLower(void);
 static void _drawControlsBg(int x, int y, int w, int h);
 
-static void func_80102C94(int arg0) __attribute__((unused));
-void func_80102C94(int arg0)
+static void vs_menu_frameworkSetMenuVisible(int arg0) __attribute__((unused));
+void vs_menu_frameworkSetMenuVisible(int arg0)
 {
     if (arg0 != 0) {
         vs_mainMenu_setMenuCommand(menuActionMenu);
@@ -119,8 +119,8 @@ static int _getSelectedRow(void)
     return row;
 }
 
-static void func_80102E48(char* text) __attribute__((unused));
-void func_80102E48(char* text)
+static void vs_menu_frameworkShowSecondaryTitle(char* text) __attribute__((unused));
+void vs_menu_frameworkShowSecondaryTitle(char* text)
 {
     vs_battle_menuItem_t* menuItem;
 
@@ -131,8 +131,8 @@ void func_80102E48(char* text)
     menuItem->fontColor = 1;
 }
 
-static void func_80102E9C(void) __attribute__((unused));
-void func_80102E9C(void) { vs_mainMenu_clearMenuExcept(8); }
+static void vs_menu_manualClearMenuExceptRow8(void) __attribute__((unused));
+void vs_menu_manualClearMenuExceptRow8(void) { vs_mainMenu_clearMenuExcept(8); }
 
 static void _menuReady(void) { vs_mainmenu_ready(); }
 

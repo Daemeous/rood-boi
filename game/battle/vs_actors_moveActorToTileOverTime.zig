@@ -19,7 +19,7 @@ pub fn vs_actors_moveActorToTileOverTime(arg0: c_int, arg1: ?*v.func_8006EBF8_t_
             var temp_a1: c_int = @as(c_int, psx.getBits(arg1.?, "unk0_24"));
             temp_a1 *%= 0x10;
             temp_a1 = @rem(temp_a1, 0x1000);
-            temp_a1 -%= @as(c_int, s.unk0.facing);
+            temp_a1 -%= @as(c_int, s.instance.facing);
 
             c.vs_actors_setActorYawTurn(arg0, psx.conv(c_short, temp_a1), 0);
             psx.setBits(s, "routePhase", 0);
@@ -28,9 +28,9 @@ pub fn vs_actors_moveActorToTileOverTime(arg0: c_int, arg1: ?*v.func_8006EBF8_t_
             psx.setBits(s, "routePhase", 1);
         }
 
-        s.unk0.currentTileX = psx.getBits(arg1.?, "unk0_0");
-        s.unk0.unk5D = psx.getBits(arg1.?, "unk0_8");
-        s.unk0.currentTileZ = psx.getBits(arg1.?, "unk0_16");
+        s.instance.currentTileX = psx.getBits(arg1.?, "unk0_0");
+        s.instance.currentTileLayer = psx.getBits(arg1.?, "unk0_8");
+        s.instance.currentTileZ = psx.getBits(arg1.?, "unk0_16");
         psx.setBits(s, "routeUsesDuration", 1);
     }
 }

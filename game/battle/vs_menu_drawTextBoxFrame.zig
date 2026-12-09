@@ -19,9 +19,9 @@ pub fn vs_menu_drawTextBoxFrame(index: c_int) callconv(.c) void {
     const scratch = v.g.vs_scratch();
     const frame_start = psx.get(scratch.unk0);
     const box = psx.at(v.g.textBoxes(), index);
-    const x: c_int = box.unk24;
-    const y: c_int = box.unk26;
-    const rect = [4]c_int{ x, y, box.unk28, box.unk2A };
+    const x: c_int = box.frameX;
+    const y: c_int = box.frameY;
+    const rect = [4]c_int{ x, y, box.frameWidth, box.frameHeight };
     var w = rect[2];
     var h = rect[3];
     var verts: ?[*]align(1) u16 = @ptrCast(psx.at(v.g.vs_event_textBoxFrameStyles(), psx.getBits(&box.flags, "unk0_8")).*);
@@ -131,5 +131,5 @@ pub fn vs_menu_drawTextBoxFrame(index: c_int) callconv(.c) void {
         publish(index, shape, size, tail, shape_flip, flip, &rect, first);
     }
     // ROOD_PC: the talk bubble's frame.
-    if (psx.weak(BubbleFrame, "pc_bubble_frame")) |hook| hook(index, @ptrCast(&box.flags), @ptrCast(&box.unk24), shape, frame_start, psx.get(scratch.unk0));
+    if (psx.weak(BubbleFrame, "pc_bubble_frame")) |hook| hook(index, @ptrCast(&box.flags), @ptrCast(&box.frameX), shape, frame_start, psx.get(scratch.unk0));
 }

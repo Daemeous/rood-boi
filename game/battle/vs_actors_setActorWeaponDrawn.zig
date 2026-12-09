@@ -9,18 +9,18 @@ pub fn vs_actors_setActorWeaponDrawn(arg0: c_int, arg1: c_int, arg2: c_int) call
     const entity = psx.at(v.g.vs_actors_actorRecords(), arg0).* orelse return;
 
     if (arg2 == 2) {
-        psx.setBits(&entity.unk0, "weaponDrawn", psx.conv(u1, arg1));
+        psx.setBits(&entity.instance, "weaponDrawn", psx.conv(u1, arg1));
         var i: c_int = 0;
         while (i < 2) : (i += 1) {
             const model = psx.at(v.g.vs_battle_wepModels(), arg0 *% 2 +% i).* orelse continue;
             if (arg1 != 0) {
                 model.scale = 0x40;
                 model.scaleTarget = 0x40;
-                psx.setBits(model, "unk8_4", 1);
+                psx.setBits(model, "shown", 1);
             } else {
                 model.scale = 0;
                 model.scaleTarget = 0;
-                psx.setBits(model, "unk8_4", 0);
+                psx.setBits(model, "shown", 0);
             }
         }
         return;
@@ -30,39 +30,39 @@ pub fn vs_actors_setActorWeaponDrawn(arg0: c_int, arg1: c_int, arg2: c_int) call
     var temp_s1: c_int = undefined;
     if (arg2 != 0) {
         var_s2 = 16;
-        temp_s1 = @as(c_int, v.g.vs_actors_drawnWeaponAnimationBases()[@as(usize, entity.unk5B1)]);
+        temp_s1 = @as(c_int, v.g.vs_actors_drawnWeaponAnimationBases()[@as(usize, entity.sequenceModelId)]);
     } else {
-        temp_s1 = @as(c_int, v.g.vs_actors_sheathedWeaponAnimationBases()[@as(usize, entity.unk5B1)]);
+        temp_s1 = @as(c_int, v.g.vs_actors_sheathedWeaponAnimationBases()[@as(usize, entity.sequenceModelId)]);
     }
 
     if (@as(c_int, c.vs_event_eventPlaybackState()) == 4) {
-        psx.setBits(&entity.unk0, "weaponDrawn", psx.conv(u1, arg1));
+        psx.setBits(&entity.instance, "weaponDrawn", psx.conv(u1, arg1));
         _ = c.vs_actors_playActorAnimation(arg0, 1, 0, 16);
         return;
     }
 
-    if (arg1 != @as(c_int, psx.getBits(&entity.unk0, "weaponDrawn"))) {
+    if (arg1 != @as(c_int, psx.getBits(&entity.instance, "weaponDrawn"))) {
         if (arg1 == 0) {
-            if (entity.unk6E6 == 0) {
+            if (entity.modelId == 0) {
                 c.vs_audio_playActorSoundPair(@ptrCast(entity), temp_s1 +% 1, 0);
             }
 
             _ = c.vs_actors_playActorAnimation(arg0, arg2 *% 2 +% 10, 0, var_s2);
 
-            psx.setBits(entity, "unk5AC_20", 1);
-            psx.setBits(&entity.unk0, "weaponDrawn", 0);
+            psx.setBits(entity, "actionLocked", 1);
+            psx.setBits(&entity.instance, "weaponDrawn", 0);
 
             _ = c.vs_actors_queueActorAnimation(arg0, 1, 16, 0);
         } else {
-            if (entity.unk6E6 == 0) {
+            if (entity.modelId == 0) {
                 c.vs_audio_playActorSoundPair(@ptrCast(entity), temp_s1, 0);
             }
 
-            psx.setBits(&entity.unk0, "weaponDrawn", psx.conv(u1, arg1));
+            psx.setBits(&entity.instance, "weaponDrawn", psx.conv(u1, arg1));
 
             _ = c.vs_actors_playActorAnimation(arg0, arg2 *% 2 +% 9, 0, var_s2);
 
-            psx.setBits(entity, "unk5AC_20", 1);
+            psx.setBits(entity, "actionLocked", 1);
 
             _ = c.vs_actors_queueActorAnimation(arg0, 1, 16, 0);
         }

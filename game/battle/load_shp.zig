@@ -13,7 +13,7 @@ fn findShared(obj: *v.vs_battle_objectData) bool {
         if (i != @as(c_int, obj.index)) {
             const idx: usize = @intCast(i);
             if (table[idx]) |entry| {
-                if (@as(c_int, entry.unk6E6) == @as(c_int, obj.modelId)) {
+                if (@as(c_int, entry.modelId) == @as(c_int, obj.modelId)) {
                     obj.dataAddr = psx.conv(u32, i);
                     return true;
                 }

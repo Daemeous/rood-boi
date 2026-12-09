@@ -17,13 +17,13 @@ pub fn vs_actors_findNearestActorAhead(selfIndex: c_int, maxRange: c_int, maxDy:
     while (i < 17) : (i +%= 1) {
         if (i == selfIndex) continue;
         const actor = table[@intCast(i)] orelse continue;
-        if (psx.getBits(&actor.unk0, "skip") != 0) continue;
+        if (psx.getBits(&actor.instance, "skip") != 0) continue;
 
-        const dy: c_int = @as(c_int, actor.unk0.position.vy) -% @as(c_int, selfActor.unk0.position.vy);
+        const dy: c_int = @as(c_int, actor.instance.position.vy) -% @as(c_int, selfActor.instance.position.vy);
         if (dy < -%maxDy or dy > maxDy) continue;
 
-        const dx: c_int = @as(c_int, actor.unk0.position.vx) -% @as(c_int, selfActor.unk0.position.vx);
-        var dz: c_int = @as(c_int, actor.unk0.position.vz) -% @as(c_int, selfActor.unk0.position.vz);
+        const dx: c_int = @as(c_int, actor.instance.position.vx) -% @as(c_int, selfActor.instance.position.vx);
+        var dz: c_int = @as(c_int, actor.instance.position.vz) -% @as(c_int, selfActor.instance.position.vz);
 
         var dist: c_int = dx *% dx;
         if (dist < 0) dist = -%dist;
@@ -32,7 +32,7 @@ pub fn vs_actors_findNearestActorAhead(selfIndex: c_int, maxRange: c_int, maxDy:
         dist +%= dz;
         if (dist > maxDist) continue;
 
-        const angle = c.vs_actors_actorFacingDeltaToPoint(@ptrCast(selfActor), psx.cptr(c.SVECTOR, &actor.unk0.position));
+        const angle = c.vs_actors_actorFacingDeltaToPoint(@ptrCast(selfActor), psx.cptr(c.SVECTOR, &actor.instance.position));
         // 4096 / 4: a quarter turn either side of facing.
         if (angle < -1024 or angle > 1024) continue;
 

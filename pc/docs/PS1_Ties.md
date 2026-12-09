@@ -57,7 +57,7 @@ path exists next to the PS1 one), **native**.
 | T19 | CD-XA audio decoded from the disc's sectors | Nothing directly | PS1 | medium | T9 |
 | T20 | Controller seen as a 16-button digital pad, one read per field | No analog movement; input latency of the game's frame rate | partly | small | T1 for latency |
 | T21 | Movies: PS1 STR video, decoded on the host by the PS1's arithmetic, shown as a host picture | 15-year-old video quality | partly | small | T9 |
-| T22 | Saves through the BIOS memory-card calls (the game's screens still see a card) | Saves look like memory cards (and move between emulators) | partly: native save files, card images imported once and exportable; setting native_saves 0 gives card files | small | T13 |
+| T22 | PS1 card file runtime | The game retains its two-bank file picker and emulator interoperability | retired for game saves. Versioned JSON, explicit card conversion | small | T13 |
 | T23 | Threading: the game, the renderer's CPU side, the SPU and the RPC share one thread | Anything slow anywhere costs a game frame | PS1 | part of T1 | T1, T7 |
 | T24 | Effects, weather and the sky built by game code as screen-space draw items (one per polygon), from projected control points | Effects, weather and the sky cannot move with a free camera or be drawn at the display rate | partly: the sky, the weather's four kinds (sparkles, rain, snow, streaks) and the talk bubbles are native (one or two items each; the renderer builds the polygons and tiles, 2026-12-05); the weather's box about a free camera is the renderer's (the game's pool stays the state at the game's camera); the effect plugins' rings, grids and surfaces (the shared helpers and the 36 plugin copies of their loops) are world-space polygons of an effects list that a free camera and the display's in-between pictures move (2026-12-06; the slots stay the game's); the stage users (trails, meshes, lines) and each plugin's own particles and fades remain (census: `plans/2026-12-05-t24-effects.md`) | large | T4, T8 |
 
@@ -600,7 +600,7 @@ type of at most 256 bytes, nothing else at or inside their address, no word of a
 into them, an object that does not take their address, and that are in the main program or in
 BATTLE's own file image (BATTLE and ENDING data restart with their overlay through
 `pc_overlay_statics`; data beyond the file persists as it did). 81 imports: mostly counters and flags
-of the sound driver and the battle (`D_8002F544`, `vs_main_*` scalars, `D_800F16E0`..).
+of the sound driver and the battle (`D_8002F544`, `vs_main_*` scalars, `vs_battle_aiMovementLookupWord0`..).
 
 To take the rest: widen the 334 (T13), review the 160 by use (packet and DMA destinations are
 guest, everything else can move), and wire restart for the plug-in and menu slots.
@@ -803,16 +803,10 @@ can move between this port and emulators. Every card operation completes at once
 
 **Evidence.** `pc/src/memory_card.c`.
 
-**Status.** Partly: the saves are native files (`pc/src/save_store.c`, one file per save in
-`pc/save/saves/slot1`, with a small header and the game's bytes unchanged; setting `native_saves`, default 1),
-the existing card images are imported once and never changed, and a slot exports to a card image. The game
-still talks to a card: `memory_card.c` serves its BIOS card calls from an in-memory card built from the files,
-so the load and save screens are unchanged. A slot with `ROOD_CARDn` set stays a card file (the tests). Plan:
-plans/2026-12-04-t22-native-saves.md.
-
-**To replace.** Small, after the owner redesigns the load and save screens: they list the native saves directly
-(the header carries the play time, location and counts), the card layer shrinks to the importer and exporter
-(or goes with emulator portability), and the save's own fields become native with T13.
+**Status.** The game saves and loads versioned JSON using named records.
+Memory-card images and the original RSAV files are migration inputs.
+Export explicitly constructs a card image from validated JSON for an emulator.
+See [the T22 plan](plans/2026-12-04-t22-native-saves.md).
 
 **Depends on.** T13 (the save structures are PS1-layout).
 

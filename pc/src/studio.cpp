@@ -11,6 +11,7 @@
 #include "photo_internal.h"
 #include "studio.h"
 #include "studio_stage.h"
+#include "workshop_catalog.h"
 
 #include <algorithm>
 #include <cctype>
@@ -369,35 +370,19 @@ void read_names_file(const std::string& path, bool required, std::map<std::strin
     }
 }
 
-// The blades' and shields' names by the WEP file their model is: MENU/BLADE.SYD's init records (16 bytes, indexed by the blade's id: byte 1 the
-// weapon model number, as _combineBlades copies it to the inventory's wepId) and MENU/SHIELD.SYD's (8 bytes from the table whose offset is the header's third
-// word; the shield's name is item 126 + its record), the names ITEMNAME.BIN's, as the menus read them.
-bool read_disc(const std::string& path, std::vector<unsigned char>& out);
+// Models in the workshop templates use the same IDs as WEP files.
 std::map<int, std::vector<std::string>> blade_names_by_wep(std::map<int, std::string>* groups)
 {
     std::map<int, std::vector<std::string>> out;
-    auto word = [](const std::vector<unsigned char>& d, size_t at) -> size_t {
-        return at + 4 <= d.size() ? (size_t)(d[at] | d[at + 1] << 8 | d[at + 2] << 16 | (unsigned)d[at + 3] << 24) : (size_t)-1;
-    };
-    struct Table {
-        const char* file;
-        size_t record;
-        int name_base;
-    };
-    for (const Table& t : { Table { "MENU/BLADE.SYD", 16, 0 }, Table { "MENU/SHIELD.SYD", 8, 126 } }) {
-        std::vector<unsigned char> d;
-        if (!read_disc(t.file, d) || d.size() < 12)
-            continue;
-        size_t init = word(d, 8);
-        if (init >= d.size())
-            continue;
-        for (size_t k = 1; init + (k + 1) * t.record <= d.size(); k++) {
-            int wep = d[init + k * t.record + 1];
-            const char* name = pc_ui_item_name(t.name_base + (int)k);
+    for (auto kind : {PC_WORKSHOP_BLADE, PC_WORKSHOP_SHIELD}) {
+        const bool shield = kind == PC_WORKSHOP_SHIELD;
+        for (unsigned id = 1; const auto* row = pc_workshop_template(kind, id); ++id) {
+            const int wep = row->model;
+            const char* name = pc_ui_item_name(id + (shield ? 126 : 0));
             if (wep > 0 && name && *name) {
                 out[wep].push_back(name);
                 if (groups && !groups->count(wep))
-                    (*groups)[wep] = t.name_base ? "shield" : "blade"; // (a file both tables name: the first, the blades')
+                    (*groups)[wep] = shield ? "shield" : "blade";
             }
         }
     }

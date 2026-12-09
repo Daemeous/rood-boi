@@ -326,7 +326,7 @@ glabel vs_battle_aiTrackActorPosition
     jr      $ra
 endlabel vs_battle_aiTrackActorPosition
 
-glabel func_800DB7B4
+glabel vs_battle_aiUpdateActorLocomotionMode
     addiu   $t2, $zero, 0x1
     lbu     $t0, 0x12D($a0)
     addiu   $t1, $zero, 0x0
@@ -355,7 +355,7 @@ glabel func_800DB7B4
     addiu   $a1, $zero, 0x2
     bgez    $zero, vs_battle_aiIssueActorCommand
     addiu   $sp, $sp, 0x20
-endlabel func_800DB7B4
+endlabel vs_battle_aiUpdateActorLocomotionMode
 
 glabel vs_battle_aiDispatchMovementBehavior
     addiu   $sp, $sp, -0x20

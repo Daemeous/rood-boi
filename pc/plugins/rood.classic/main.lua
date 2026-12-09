@@ -74,7 +74,7 @@ local function make_look()
     -- The status display's gauges (5BF94.c vs_battle_drawBattleHud's _renderStatBar calls): HP, MP and RISK, each a
     -- bar, its digits (the current value large, the maximum small with a separator) and its label; with no
     -- risk, RISK ZERO. The game's places (vs_battle_hudGaugePositions, vs_battle_hudGaugeLabelPositions: x, y before the display's slide), labels
-    -- (the field UI page's HP, MP, RISK: vs_battle_hudGaugeLabelWidths, D_800EBC00) and the steps between them as data; the
+    -- (the field UI page's HP, MP, RISK: vs_battle_hudGaugeLabelWidths, vs_battle_hudGaugeLabelTextureOffsets) and the steps between them as data; the
     -- slots (bytes from vs_scratch.unk4) the game links them into.
     gauges = rood.hud.look_data("gauges"),
     -- Ashley's silhouette: vs_battle_limbDisplaySpriteOffsets / vs_battle_limbDisplaySpriteSizes / vs_battle_limbDisplaySpriteTexCoords, in the game's limb order.
@@ -139,7 +139,7 @@ local function make_look()
     },
     -- An equipment's class or affinity change (2842C.c vs_battle_drawEquipmentStatChange, the label loop's kind 6): WEAPON HUMAN +1,
     -- textured quads of the field UI page at 8, 172 less the record's rise (10 for each buff shown after it).
-    -- The words' texels (D_80069144 by equipment, D_8006917C by class / affinity: u, v, w, h), the colour
+    -- The words' texels (vs_battle_statChangeFirstWordRects by equipment, vs_battle_statChangeSecondWordRects by class / affinity: u, v, w, h), the colour
     -- words (a gain, a loss), the gaps between the pieces, the sign's and the small digits' cells.
     buff = {
       place = { anchor = "left", dx = 0, dy = 0 }, layer = 8,
@@ -159,7 +159,7 @@ local function make_look()
       figures = { page_x = 768, page_y = 0, bits = 4, clut_x = 832, clut_y = 223 },
     },
     -- A number over an actor (vs_battle_drawActorValueLabel, kind 1): damage, healing, MP; a stat's change (vs_battle_drawValueLabelCaption:
-    -- its icon of the combat labels (vs_battle_labelCaptionRects by D_800E861C: u, v, w), its sign, the digits, drifting
+    -- its icon of the combat labels (vs_battle_labelCaptionRects by vs_battle_valueCaptionRectIndices: u, v, w), its sign, the digits, drifting
     -- by half the age). The large digits' cells, colour words by pool (a loss, a gain), the bounce by frame
     -- (a gain from frame 0, a loss from frame 4; each digit to the left half the one before).
     damage = rood.hud.look_data("damage"), -- (pc/assets/ui/classic_damage.json: the renderer's UI pass reads the same)
@@ -177,9 +177,9 @@ local function make_look()
     -- (mm:ss:hh, its digits the game's) in the info capitals at 128, 200, grey, slot -4.
     timer = { place = { anchor = "centre", dx = 0, dy = 0 }, layer = -4, x = 128, y = 200, colour = 0x808080 },
     -- An emote over an actor (2842C.c vs_battle_drawActorMarker), linked into its actor's depth slot (the layer the
-    -- kind's own). The balloon (D_80068F04's corners and D_80068F64's texels by side: 0, 1 the speech balloon
+    -- kind's own). The balloon (vs_battle_markerFrameScreenCorners's corners and vs_battle_markerFrameTexCoords's texels by side: 0, 1 the speech balloon
     -- facing either way, 2, 3 the shout, 4, 5 the surprise strokes), then its marks from the place by side
-    -- (D_80068F94, packed as the game adds them): one to three dots, '!' in the shout, the heart; '?' alone
+    -- (vs_battle_markerIconOffsets, packed as the game adds them): one to three dots, '!' in the shout, the heart; '?' alone
     -- sets its own page. An off-screen actor's arrow (vs_battle_drawDirectionalGroundMarker, slot -16): eight points about the clamped
     -- place, turned by the direction (1 left, 2 right, 4 up, 8 down and their pairs). (A far actor's sprite,
     -- the kind's bit 8, stays the game's: the gate has no scene that shows one.)
@@ -1452,19 +1452,21 @@ M.draw.dp_pp_bars = function(e, d)
   local c, b = look.dp_pp_bars, e.bars
   local dx, dy = c.place.dx, c.place.dy
   local top = b.step * 8 - 8 + dy
-  local values = { { b.dp, b.max_dp }, { b.pp, b.max_pp } }
+  local dp, max_dp, pp, max_pp = b.dp, b.max_dp, b.pp, b.max_pp
   d.anchor(anch(c.place.anchor))
   d.layer(c.layer)
   for k = 2, 1, -1 do
     if b.target & k ~= 0 then
-      local cur, max = values[k][1], values[k][2]
+      local cur, max = dp, max_dp
+      if k == 2 then cur, max = pp, max_pp end
       local m = max == 0 and 1 or max
       d.stat_bar(c.bars[k].x + dx, top + 8, ((cur << 6) + m - 1) // m, c.bars[k].gauge)
     end
   end
   for k = 2, 1, -1 do
     if b.target & k ~= 0 then
-      local bar, cur, max = c.bars[k], values[k][1], values[k][2]
+      local bar, cur, max = c.bars[k], dp, max_dp
+      if k == 2 then cur, max = pp, max_pp end
       local px = bar.digits + dx - 5 * decimal_digits(max)
       local cx, cy = d.xy(px, top, 0xFFFEFFF9)
       d.value(1, cx, cy, cur)
@@ -1490,8 +1492,15 @@ end
 -- head). The packed places as the game packs them (u16 x, y above).
 -- Primitives for the classic draw runs. Colours are BGR and coordinates are in screen pixels.
 local function classic_vertex(x, y, colour, u, v) return {x, y, colour, u, v} end
-local function classic_line(x0, y0, x1, y1, left, right)
-  return { kind = "line", shaded = right ~= nil, vertices = {{x0, y0, left}, {x1, y1, right}} }
+local function classic_line()
+  return { kind = "line", shaded = false, vertices = {{0, 0, 0}, {0, 0, 0}} }
+end
+local function set_line(line, x0, y0, x1, y1, left, right)
+  local a, b = line.vertices[1], line.vertices[2]
+  a[1], a[2], a[3] = x0, y0, left
+  b[1], b[2], b[3] = x1, y1, right or 0
+  line.shaded = right ~= nil
+  return line
 end
 local function classic_quad(a, b, c, d, semi)
   return { kind = "quad", shaded = true, semi = semi, vertices = {a, b, c, d} }
@@ -1503,6 +1512,8 @@ local function classic_gradient(x, y, w, h, a, b, c, d, semi)
   return classic_quad({x, y, a}, {x+w, y, b}, {x, y+h, c}, {x+w, y+h, d}, semi)
 end
 
+-- draw_run copies its input before returning, so every stat line can use the same vertices.
+local page_line = classic_line()
 local page_ops, page_n = {}, 0
 local function page_op(kind, layer, a, b, c, w, x)
   page_n = page_n + 1
@@ -1615,15 +1626,19 @@ M.draw.stat_page = function(e, d)
     x = d.font_width(part[1], x)
   end
   d.anchor(anch(c.place.anchor))
+  local layer
   for i = page_n, 1, -1 do
     local o = page_ops[i]
     local k = o[1]
-    d.layer(o[2])
+    if layer ~= o[2] then
+      layer = o[2]
+      d.layer(layer)
+    end
     if k == "int" then d.menu_int(o[3], o[6], o[7], o[4])
     elseif k == "text" then d.text_raw(o[3], o[4], o[5], o[7])
-    elseif k == "line" then d.draw_run(nil, nil, classic_line(o[3], o[4], o[5], o[6], o[7]))
+    elseif k == "line" then d.draw_run(nil, nil, set_line(page_line, o[3], o[4], o[5], o[6], o[7]))
     elseif k == "mode" then d.draw_run(o[3], nil)
-    elseif k == "shaded_line" then d.draw_run(nil, nil, classic_line(o[3], o[4], o[5], o[6], c.line[1], c.line[2]))
+    elseif k == "shaded_line" then d.draw_run(nil, nil, set_line(page_line, o[3], o[4], o[5], o[6], c.line[1], c.line[2]))
     elseif k == "window" then d.button_background(o[3], o[4], o[5], o[6])
     elseif k == "button" then d.sprite(o[3], o[4], c.sprite)
     elseif k == "font" then d.font_text(o[3], o[4], o[5], o[6])
@@ -1787,10 +1802,17 @@ local function grid_op(kind, layer, unk8, a, b, c, d)
 end
 local function grid_flush(d)
   local buttons = look.buttons
+  local edge, layer, menu_layer
   for i = grid_n, 1, -1 do
     local o = grid_ops[i]
-    d.edge(o.edge)
-    if o.unk8 then d.layer("unk8", o.layer) else d.layer(o.layer) end
+    if o.edge ~= edge then
+      edge = o.edge
+      d.edge(edge)
+    end
+    if o.layer ~= layer or o.unk8 ~= menu_layer then
+      layer, menu_layer = o.layer, o.unk8
+      if menu_layer then d.layer("unk8", layer) else d.layer(layer) end
+    end
     local k = o.kind
     if k == "run" then d.draw_run(o.a, o.b, o.c)
     elseif k == "font" then d.font_text(o.a, o.b, o.c, o.d, o.step)
@@ -1821,8 +1843,9 @@ M.draw.rename_grid = function(e, d)
     local right = lerp(near, far, 128, fade)
     for j = 0, bar.rows - 1 do
       local y = j + bar.top + i * bar.line
-      grid_op("run", -4, false, bar.modes[1], bar.modes[2],
-        classic_line(-xo + dx, y, -xo - j + bar.length + dx, y, left, right))
+      local o = grid_op("run", -4, false, bar.modes[1], bar.modes[2])
+      if not o.line then o.line = classic_line() end
+      o.c = set_line(o.line, -xo + dx, y, -xo - j + bar.length + dx, y, left, right)
     end
   end
   local wd = c.words
@@ -1883,11 +1906,18 @@ local W = 0xFFFFFFFF
 local file_widths -- (the printer's advances by code + 1, from look.file_menu.font.widths' runs)
 local function file_clut(x, y) return (y << 6) | ((x >> 4) & 0x3F) end
 local function file_uvc(u, v, cx, cy) return (u | (v << 8)) | (file_clut(cx, cy) << 16) end
+local file_vertex = {0, 0, 0, 0, 0}
+local file_primitive = { kind = "sprite", w = 0, h = 0, semi = false, vertices = {file_vertex}, clut = 0 }
+local function file_draw_sprite(d, mode, x, y, rgb, u, v, w, h, clut, semi)
+  file_vertex[1], file_vertex[2], file_vertex[3], file_vertex[4], file_vertex[5] = x, y, rgb, u, v
+  file_primitive.w, file_primitive.h, file_primitive.clut, file_primitive.semi = w, h, clut, semi
+  d.draw_run(mode, nil, file_primitive)
+end
 -- _drawSprt: its page word (0x9FF of it), the colour 0x80 less the page's high half (signed), a 16-bit sprite.
 local function file_sprite(d, xy, uvclut, wh, page)
   local rgb = (0x80 - (page // 65536)) * 0x010101
-  d.draw_run(page & 0x9FF, nil, { kind = "sprite", w = s16(wh), h = s16(wh >> 16), vertices = {
-    classic_vertex(s16(xy), s16(xy >> 16), rgb, uvclut & 255, (uvclut >> 8) & 255) }, clut = uvclut >> 16 })
+  file_draw_sprite(d, page & 0x9FF, s16(xy), s16(xy >> 16), rgb, uvclut & 255, (uvclut >> 8) & 255,
+    s16(wh), s16(wh >> 16), uvclut >> 16, false)
 end
 -- _printCharacter: a code at x, y in colour `clut`; the pen after it.
 local function file_char(d, f, c, x, y, clut)
@@ -1896,9 +1926,8 @@ local function file_char(d, f, c, x, y, clut)
     d.text_glyph(-1, x, y, adv)
   else
     d.text_glyph(c, x, y, adv)
-    d.draw_run(f.mode, nil, { kind = "sprite", semi = true, w = f.cell, h = f.cell, vertices = {
-      classic_vertex(x, y, f.colour, (c % f.columns) * f.cell, (c // f.columns) * f.cell) },
-      clut = file_clut(clut * 16 + f.clut_x, f.clut_y) })
+    file_draw_sprite(d, f.mode, x, y, f.colour, (c % f.columns) * f.cell, (c // f.columns) * f.cell,
+      f.cell, f.cell, file_clut(clut * 16 + f.clut_x, f.clut_y), true)
   end
   return x + adv
 end
@@ -2157,9 +2186,20 @@ end
 local function mf_quad(colours, x, y, w, h, u, v, uw, clut, tpage, shaded, raw)
   local o = mf_op(look.menuf.layer)
   x, y = x + look.menuf.place.dx, y + look.menuf.place.dy
-  o.primitive = {kind = "quad", shaded = shaded, raw = raw, semi = not raw, textured = true, page = tpage, clut = clut,
-    vertices = {{x, y, colours[1], u, v}, {x+w, y, shaded and colours[2] or 0, u+uw, v},
-      {x, y+h, shaded and colours[3] or 0, u, v+h}, {x+w, y+h, shaded and colours[4] or 0, u+uw, v+h}}}
+  local quad = o.quad
+  if not quad then
+    quad = {kind = "quad", textured = true, vertices = {{}, {}, {}, {}}}
+    o.quad = quad
+  end
+  quad.shaded, quad.raw, quad.semi, quad.page, quad.clut = shaded, raw, not raw, tpage, clut
+  local verts = quad.vertices
+  local a, b, c, d = verts[1], verts[2], verts[3], verts[4]
+  local right, bottom, u1, v1 = x + w, y + h, u + uw, v + h
+  a[1], a[2], a[3], a[4], a[5] = x, y, colours[1], u, v
+  b[1], b[2], b[3], b[4], b[5] = right, y, shaded and colours[2] or 0, u1, v
+  c[1], c[2], c[3], c[4], c[5] = x, bottom, shaded and colours[3] or 0, u, v1
+  d[1], d[2], d[3], d[4], d[5] = right, bottom, shaded and colours[4] or 0, u1, v1
+  o.primitive = quad
 end
 local mf_c = {}
 local function mf_fade(c, brightness, clut)
@@ -2252,8 +2292,14 @@ end
 local function mf_area(c)
   local o = mf_op(look.menuf.layer)
   local x, y = c.x & 0x3FF, c.y & 0x3FF
-  o.primitive = {kind = "area", vertices = {{x, y}},
-    w = ((c.x + c.a - 1) & 0x3FF) - x + 1, h = ((c.y + c.b - 1) & 0x3FF) - y + 1}
+  local area = o.area
+  if not area then
+    area = {kind = "area", vertices = {{}}}
+    o.area = area
+  end
+  area.vertices[1][1], area.vertices[1][2] = x, y
+  area.w, area.h = ((c.x + c.a - 1) & 0x3FF) - x + 1, ((c.y + c.b - 1) & 0x3FF) - y + 1
+  o.primitive = area
 end
 local mf_words = {}
 local function mf_prompt(c, words)
@@ -2275,27 +2321,37 @@ local function mf_prompt(c, words)
   mf_quad(mf_c, x, y + p.top, p.w, p.h, u, s.v, p.w, clut_word(s.clut_x, s.clut_y),
     ((s.page_y & 0x100) >> 4) | ((s.page_x & 0x3FF) >> 6), false, true)
 end
-local function mf_string(codes)
-  local s = ""
-  for i = 1, #codes do s = s .. string.char(codes[i]) end
-  return s
-end
 local mf_draws = { function(c) mf_fade(c, c.a, c.clut) end, function(c) mf_fade(c, c.a, c.b) end, mf_tint, mf_pop,
   mf_wipe, mf_wheel, mf_area } -- (by the call's op: classic_parity.h PC_CLASSIC_MENUF_*; 8 the prompt)
 M.draw.menuf = function(e, d)
   local r = e.menuf
   local ops = mf_draws
-  mf_words[1], mf_words[2] = mf_string(r.prompt[1]), mf_string(r.prompt[2])
   mf_n = 0
+  local have_prompt = false
   for _, c in ipairs(r.calls) do
     mf_edge = anch("edges", c.edge)
-    if c.op == 8 then mf_prompt(c, mf_words) else ops[c.op](c) end
+    if c.op == 8 then
+      if not have_prompt then
+        mf_words[1], mf_words[2] = string.char(table.unpack(r.prompt[1])), string.char(table.unpack(r.prompt[2]))
+        have_prompt = true
+      end
+      mf_prompt(c, mf_words)
+    else
+      ops[c.op](c)
+    end
   end
   d.anchor("game")
+  local edge, layer
   for i = mf_n, 1, -1 do
     local o = mf_ops[i]
-    d.edge(o.edge)
-    if o.slot == "unk8" then d.layer("unk8") else d.layer(o.slot) end
+    if edge ~= o.edge then
+      edge = o.edge
+      d.edge(edge)
+    end
+    if layer ~= o.slot then
+      layer = o.slot
+      d.layer(layer)
+    end
     if o.text then d.text_raw(o.text, o.x, o.y, look.menuf.prompt.colour)
     else d.draw_run(nil, nil, o.primitive)
     end

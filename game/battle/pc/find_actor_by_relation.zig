@@ -14,7 +14,7 @@ pub fn findActorByRelation(state: *ai.vs_battle_aiState, tile: ?*u32, relation: 
         if (id == state.id) continue;
         if ((state.tbl.t.targets.bits32[@intCast(id)] & 0xc0) != psx.conv(c_uint, relation) << 6) continue;
         if (tile) |out| {
-            out.* = words.tileWord(words.body(n.unk44));
+            out.* = words.tileWord(words.body(n.model));
         }
         return id;
     }

@@ -1,3 +1,4 @@
+#include "pc/src/item_catalog.h"
 #ifdef ROOD_PC
 #include "pc/src/widescreen.h"
 #endif
@@ -81,7 +82,7 @@ static int _topLevelMenuTransition(int category)
     vs_battle_menuItem_t* menuItem;
 
     if (category != 0) {
-        vs_menu_frameworkMenuMemory.unk3A.currentItemCategory = category;
+        vs_menu_frameworkMenuMemory.inventoryCursors.currentItemCategory = category;
         _showInventory = 0;
         _showLoot = 0;
         state = init;
@@ -184,7 +185,7 @@ static int _topLevelMenuTransition(int category)
 
     if ((_secondaryTitleAnimationStep != 0) && (_selectedItemCategoryIconOnTop == 0)) {
 
-        int itemCategory = (vs_menu_frameworkMenuMemory.unk3A.currentItemCategory - 1) & 7;
+        int itemCategory = (vs_menu_frameworkMenuMemory.inventoryCursors.currentItemCategory - 1) & 7;
 
         vs_battle_menuItem_t* menuItem =
             vs_battle_setMenuItem(31, stepValue + 180, 34, 140, 8,
@@ -357,7 +358,7 @@ static int _disassembleItem(int itemIndex)
         menuItem->targetPosition0 = 0xC2;
         vs_battle_stringContext.strings[0] = disassembleItemCategory == 0
                 ? _inventory->weapons[i].name
-                : vs_mainMenu_itemNames[_inventory->shields[i].base.id];
+                : pc_item_name_text(_inventory->shields[i].base.id);
         vs_battle_initInformationTextBox(1);
         vs_mainmenu_setInformationMessage(
             (char*)&_menuText[VS_menuText_OFFSET_disassembleConfirm]);
@@ -590,7 +591,7 @@ static int _consolidateMiscItems(int lootIndex)
             31, 320, 162, 0x7E, 0, (char*)&_menuText[VS_menuText_OFFSET_optionNo]);
         menuItem->state = 2;
         menuItem->targetPosition0 = 194;
-        vs_battle_stringContext.strings[0] = vs_mainMenu_itemNames[itemId];
+        vs_battle_stringContext.strings[0] = pc_item_name_text(itemId);
 
         vs_battle_initInformationTextBox(1);
         vs_mainmenu_setInformationMessage(
@@ -1180,7 +1181,7 @@ static void _displayCurrentLoot(int x)
         case itemCategoryBlade: {
             vs_main_inventoryBlade* blade2 = &_inventory->blades[index];
             menuItem = vs_battle_setMenuItem(
-                32 + i, 24 - x, 50 + i * 16, 152, 0, vs_mainMenu_itemNames[blade2->id]);
+                32 + i, 24 - x, 50 + i * 16, 152, 0, pc_item_name_text(blade2->id));
             menuItem->rowIcon = blade2->category;
             menuItem->material = blade2->material;
             break;
@@ -1188,14 +1189,14 @@ static void _displayCurrentLoot(int x)
         case itemCategoryGrip: {
             vs_main_inventoryGrip* grip = &_inventory->grips[index];
             menuItem = vs_battle_setMenuItem(
-                32 + i, 24 - x, 50 + i * 16, 152, 0, vs_mainMenu_itemNames[grip->id]);
+                32 + i, 24 - x, 50 + i * 16, 152, 0, pc_item_name_text(grip->id));
             menuItem->rowIcon = grip->category + 10;
             break;
         }
         case itemCategoryShield: {
             vs_main_inventoryShield* shield = &_inventory->shields[index];
             menuItem = vs_battle_setMenuItem(32 + i, 24 - x, 50 + i * 16, 152, 0,
-                vs_mainMenu_itemNames[shield->base.id]);
+                pc_item_name_text(shield->base.id));
             menuItem->rowIcon = 15;
             menuItem->material = shield->base.material;
             break;
@@ -1203,7 +1204,7 @@ static void _displayCurrentLoot(int x)
         case itemCategoryArmor: {
             vs_main_inventoryArmor* armor = &_inventory->armor[index];
             menuItem = vs_battle_setMenuItem(
-                32 + i, 24 - x, 50 + i * 16, 152, 0, vs_mainMenu_itemNames[armor->id]);
+                32 + i, 24 - x, 50 + i * 16, 152, 0, pc_item_name_text(armor->id));
             menuItem->rowIcon = armor->category + 0xE;
             menuItem->material = armor->material;
             break;
@@ -1211,14 +1212,14 @@ static void _displayCurrentLoot(int x)
         case itemCategoryGem: {
             vs_main_inventoryGem* gem = &_inventory->gems[index];
             menuItem = vs_battle_setMenuItem(
-                32 + i, 24 - x, 50 + i * 16, 152, 0, vs_mainMenu_itemNames[gem->id]);
+                32 + i, 24 - x, 50 + i * 16, 152, 0, pc_item_name_text(gem->id));
             menuItem->rowIcon = 22;
             break;
         }
         case itemCategoryMisc: {
             vs_main_inventoryMisc* misc = &_inventory->misc[index];
             menuItem = vs_battle_setMenuItem(
-                32 + i, 24 - x, 50 + i * 16, 152, 0, vs_mainMenu_itemNames[misc->id]);
+                32 + i, 24 - x, 50 + i * 16, 152, 0, pc_item_name_text(misc->id));
             menuItem->count = misc->count;
             menuItem->fontColor = (misc->id < 458) ^ 1;
             break;
@@ -1344,7 +1345,7 @@ static int _discardItems(int init)
             if ((_lootList[i].itemCategory == itemCategoryMisc)
                 && (_inventory->misc[_lootList[i].itemIndex].id > 457)) {
                 itemName =
-                    vs_mainMenu_itemNames[_inventory->misc[_lootList[i].itemIndex].id];
+                    pc_item_name_text(_inventory->misc[_lootList[i].itemIndex].id);
                 state = 6;
             }
         }

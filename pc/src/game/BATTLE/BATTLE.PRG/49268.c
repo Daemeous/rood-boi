@@ -56,7 +56,7 @@ void vs_core_mathPremultiplyRotationMatrix(MATRIX*, MATRIX*);
 void vs_core_mathScaleMatrixColumns(MATRIX*, VECTOR*);
 int vs_render_projectModelVertices(void*, MATRIX*, int, void*);
 short vs_event_eventPlaybackState(void);
-void func_800B516C(void*, void*, void*, void*);
+void vs_render_drawModelFlatPolygonsWithOverrides(void*, void*, void*, void*);
 void vs_render_drawModelFlatPolygons(void*, void*, void*, void*);
 
 void vs_actors_buildWeaponBoneChain(vs_battle_wepModels_t* weapon, MATRIX* source);

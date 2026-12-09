@@ -51,7 +51,7 @@ from dof_smoke import depth_sz  # noqa: E402
 
 ROOM = (48, 10)  # enemy_cast_wait's room
 TARGET_ROOM = (9, 18)  # enemy_kill's
-POSITION = 28  # D_800F4538_t unk0.position (3 shorts, world units, y down)
+POSITION = 28  # D_800F4538_t instance.position (3 shorts, world units, y down)
 CHEST = 96  # the subject's point above its feet (post_profile.cpp ashley_depth, actor_chest)
 # A long lens wide open, the foreground blurred as much as the background: a few pixels of blur at the
 # 10% depth difference between the caster and Ashley.
@@ -75,7 +75,7 @@ def actor_feet(game, slot):
     """An actor slot's feet (vs_actors_actorRecords[slot] position), or None when the slot is empty."""
     if not game.value(f"vs_actors_actorRecords[{slot}]"):
         return None
-    return struct.unpack("<3h", game.data(f"vs_actors_actorRecords[{slot}]->unk0.position", 6))
+    return struct.unpack("<3h", game.data(f"vs_actors_actorRecords[{slot}]->instance.position", 6))
 
 
 def view(game, point):

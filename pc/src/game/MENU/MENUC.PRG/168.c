@@ -1,3 +1,6 @@
+#include "pc/src/material_catalog.h"
+#include "pc/src/workshop_catalog.h"
+#include "pc/src/item_catalog.h"
 #include "pc/src/fixed_angle.h"
 #include "168.h"
 #include "9258.h"
@@ -1065,11 +1068,10 @@ static int _leaveAssembleMenu(void)
     return _leaveItemSlotSelection(1);
 }
 
-static char _workshopMaterials[] = { 0, 0xE, 0x18, 0x38, 0xC0, 0x3E, 0xFE };
 
 static int _assembleMenu(int arg0)
 {
-    static int D_8010BB38[] = { 0x000A008D, 0x001A0094, 0x002A0094, 0x003A009B,
+    static int vs_menu_setupAssemblyCursorPositions[] = { 0x000A008D, 0x001A0094, 0x002A0094, 0x003A009B,
         0x004A009B, 0x005A009B, 0x006A009B };
 
     static char vs_menu_setupAssemblyCursorAnimation = 0;
@@ -1149,7 +1151,7 @@ static int _assembleMenu(int arg0)
         menuItem = vs_battle_setMenuItem(11, 327, 34, 158, 0,
             bladeToAssemble == 0
                 ? (char*)&vs_mainMenu_menu12Text[VS_MENU12_BIN_OFFSET_blades]
-                : vs_mainMenu_itemNames[blade->id]);
+                : pc_item_name_text(blade->id));
         menuItem->state = 2;
         menuItem->targetPosition0 = 162;
         if (bladeToAssemble != 0) {
@@ -1161,7 +1163,7 @@ static int _assembleMenu(int arg0)
         menuItem = vs_battle_setMenuItem(0xC, 0x147, 0x32, 0x9E, 0,
             gripToAssemble == 0
                 ? (char*)&vs_mainMenu_menu12Text[VS_MENU12_BIN_OFFSET_grips]
-                : vs_mainMenu_itemNames[vs_main_inventory.grips[gripToAssemble - 1].id]);
+                : pc_item_name_text(vs_main_inventory.grips[gripToAssemble - 1].id));
         menuItem->state = 2;
         menuItem->fontColor = gripToAssemble == 0;
         menuItem->targetPosition0 = 0xA2;
@@ -1175,7 +1177,7 @@ static int _assembleMenu(int arg0)
             int v = gemInfo[i];
             menuItem = vs_battle_setMenuItem(i + 0xD, 0x14E, 0x42 + i * 0x10, 0x97, 0,
                 v == 0 ? (char*)(vs_mainMenu_menu12Text + 0x421)
-                       : vs_mainMenu_itemNames[vs_main_inventory.gems[v - 1].id]);
+                       : pc_item_name_text(vs_main_inventory.gems[v - 1].id));
             menuItem->state = 2;
             menuItem->targetPosition0 = 0xA9;
             if (v != 0) {
@@ -1354,7 +1356,7 @@ static int _assembleMenu(int arg0)
 
                 vs_mainmenu_setInformationMessage(menuText[1]);
 
-                i = D_8010BB38[selectedOption + 1];
+                i = vs_menu_setupAssemblyCursorPositions[selectedOption + 1];
 
                 if (selectedOption == (gemSlots + 2)) {
                     i += 0xFFFC0000;
@@ -2506,44 +2508,13 @@ static int _repairMenu(int arg0)
     return 0;
 }
 
-static void* _sydData = NULL;
-
-static int _loadSyd(int id)
-{
-    static int _sydAssets[] = { VS_BLADE_SYD_ASSET, VS_SHIELD_SYD_ASSET, VS_ARMOR_SYD_ASSET };
-    static int _sydSizes[] = { VS_BLADE_SYD_SIZE, VS_SHIELD_SYD_SIZE, VS_ARMOR_SYD_SIZE };
-
-    static vs_main_CdQueueSlot* _sydCdQueueSlot;
-    static char _sydFileLoading;
-    static char _[3] __attribute__((unused));
-
-    if (id != 0) {
-        --id;
-        _sydData = vs_main_allocHeapR(_sydSizes[id]);
-        _sydCdQueueSlot = vs_main_allocateAssetSlot(_sydAssets[id], _sydSizes[id]);
-        vs_main_cdEnqueue(_sydCdQueueSlot, _sydData);
-        _sydFileLoading = 1;
-        return 0;
-    }
-    if (_sydFileLoading == 0) {
-        return 1;
-    }
-
-    if (vs_main_cdSlotLoaded(_sydCdQueueSlot)) {
-        vs_main_freeCdQueueSlot(_sydCdQueueSlot);
-        _sydFileLoading = 0;
-        return 1;
-    }
-    return 0;
-}
-
 static vs_battle_menuItem_t* _setItemRow(int itemType, int index)
 {
     vs_battle_menuItem_t* menuItem = vs_battle_setMenuItem(0, 155, 18, 165, 0,
         (index == 0
                 ? (char*)&vs_mainMenu_menu12Text
                       [vs_mainMenu_menu12Text[itemType + VS_MENU12_BIN_INDEX_newBlade]]
-                : vs_mainMenu_itemNames[index]));
+                : pc_item_name_text(index)));
     menuItem->selected = 1;
     return menuItem;
 }
@@ -2560,8 +2531,8 @@ static vs_battle_menuItem_t* _initItemRow(int itemType, int index)
     return menuItem;
 }
 
-static vs_main_inventoryBlade* _combineBlades(
-    vs_main_inventoryBlade*, vs_main_inventoryBlade*, vs_main_inventoryBlade*, void*);
+static int _combineBlades(
+    vs_main_inventoryBlade*, vs_main_inventoryBlade*, vs_main_inventoryBlade*);
 
 static vs_main_inventoryBlade _bladeBuf;
 static char _combiningBladeIds[2];
@@ -2597,7 +2568,7 @@ static void _setCombineBladeUi(int arg0)
     case 3:
         vs_battle_rMemzero(&_bladeBuf, sizeof _bladeBuf);
         _combineBlades(&vs_main_inventory.blades[i - 1],
-            &vs_main_inventory.blades[temp_s2 - 1], &_bladeBuf, _sydData);
+            &vs_main_inventory.blades[temp_s2 - 1], &_bladeBuf);
         break;
     }
 
@@ -2687,7 +2658,7 @@ static int _selectBlade(int arg0)
                 vs_mainMenu_setBladeRow(blade, menuText + count * 2,
                     &vs_battle_rowTypeBuf[count], textBuf + count * 96);
 
-                if (!((_workshopMaterials[_currentWorkshop] >> blade->material) & 1)) {
+                if (!((pc_workshop_material_mask(_currentWorkshop) >> blade->material) & 1)) {
                     menuText[count * 2 + 1] = (char*)&vs_mainMenu_menu12Text
                         [VS_MENU12_BIN_OFFSET_invalidBladeMaterial];
                     vs_battle_rowTypeBuf[count] |= 1;
@@ -2827,7 +2798,7 @@ static int _combineBladeMenu(int arg0)
 
             menuItem = vs_battle_setMenuItem(i + 11, 334, 34 + i * 16, 151, 0,
                 var_s1 == 0 ? (char*)&vs_mainMenu_menu12Text[VS_MENU12_BIN_OFFSET_blade]
-                            : vs_mainMenu_itemNames[blade->id]);
+                            : pc_item_name_text(blade->id));
             menuItem->state = 2;
             menuItem->targetPosition0 = 169;
 
@@ -3155,8 +3126,8 @@ static void _setShieldUi(vs_main_inventoryShield* shield)
     vs_mainMenu_equipmentSubtype = 8;
 }
 
-static vs_main_inventoryArmor* _combineShields(
-    vs_main_inventoryArmor*, vs_main_inventoryArmor*, vs_main_inventoryArmor*, void*);
+static int _combineShields(
+    vs_main_inventoryArmor*, vs_main_inventoryArmor*, vs_main_inventoryArmor*);
 
 static vs_main_inventoryShield _shieldBuf;
 static u_char _itemsToCombine[16];
@@ -3189,7 +3160,7 @@ static void _initCombineShields(int arg0)
     case 3:
         vs_battle_rMemzero(&_shieldBuf, sizeof _shieldBuf);
         _combineShields(&vs_main_inventory.shields[first - 1].base,
-            &vs_main_inventory.shields[second - 1].base, &_shieldBuf.base, _sydData);
+            &vs_main_inventory.shields[second - 1].base, &_shieldBuf.base);
         break;
     }
 
@@ -3282,7 +3253,7 @@ static int _selectShields(int arg0)
                     _initUiShield(shield, menuText + rowType * 2,
                         &vs_battle_rowTypeBuf[rowType], stringBuf + rowType * 0x60);
 
-                    if (!((_workshopMaterials[_currentWorkshop] >> shield->base.material)
+                    if (!((pc_workshop_material_mask(_currentWorkshop) >> shield->base.material)
                             & 1)) {
                         menuText[rowType * 2 + 1] = (char*)&vs_mainMenu_menu12Text
                             [VS_MENU12_BIN_OFFSET_invalidShieldMaterial];
@@ -3427,7 +3398,7 @@ static int _combineShieldMenu(int arg0)
             temp_v0 = vs_battle_setMenuItem(i + 0xB, 0x14E, 0x22 + i * 0x10, 0x97, 0,
                 (temp_s1 == 0
                         ? (char*)&vs_mainMenu_menu12Text[VS_MENU12_BIN_OFFSET_shield]
-                        : vs_mainMenu_itemNames[shield0->base.id]));
+                        : pc_item_name_text(shield0->base.id)));
             temp_v0->state = 2;
             temp_v0->targetPosition0 = 0xA9;
 
@@ -3724,8 +3695,8 @@ static int _combineShieldMenu(int arg0)
     return 0;
 }
 
-static vs_main_inventoryArmor* _combineArmor(
-    vs_main_inventoryArmor*, vs_main_inventoryArmor*, vs_main_inventoryArmor*, void*);
+static int _combineArmor(
+    vs_main_inventoryArmor*, vs_main_inventoryArmor*, vs_main_inventoryArmor*);
 
 static vs_main_inventoryArmor _armorBuf;
 static char _combiningArmorIds[2];
@@ -3759,7 +3730,7 @@ static void _initCombineArmor(int arg0)
     case 3:
         vs_battle_rMemzero(&_armorBuf, sizeof _armorBuf);
         _combineArmor(&vs_main_inventory.armor[i - 1],
-            &vs_main_inventory.armor[temp_s3 - 1], &_armorBuf, _sydData);
+            &vs_main_inventory.armor[temp_s3 - 1], &_armorBuf);
         break;
     }
 
@@ -3851,7 +3822,7 @@ static int _initUiArmor(int arg0)
                     if (var_s2->category != 7) {
                         vs_mainMenu_setArmorRowFromInventory(var_s2, sp10 + var_s4 * 2,
                             &vs_battle_rowTypeBuf[var_s4], temp_v0 + var_s4 * 0x60);
-                        if (!((_workshopMaterials[_currentWorkshop] >> var_s2->material)
+                        if (!((pc_workshop_material_mask(_currentWorkshop) >> var_s2->material)
                                 & 1)) {
                             sp10[var_s4 * 2 + 1] = (char*)&vs_mainMenu_menu12Text
                                 [VS_MENU12_BIN_OFFSET_invalidArmorMaterial];
@@ -3970,7 +3941,7 @@ static int _combineArmorMenu(int arg0)
             }
             temp_v0 = vs_battle_setMenuItem(i + 11, 334, 34 + i * 16, 151, 0,
                 var_s1 == 0 ? (char*)&vs_mainMenu_menu12Text[VS_MENU12_BIN_OFFSET_armor]
-                            : vs_mainMenu_itemNames[armor->id]);
+                            : pc_item_name_text(armor->id));
             temp_v0->state = 2;
             temp_v0->targetPosition0 = 169;
 
@@ -4271,24 +4242,17 @@ static int _combineTopMenu(int arg0)
             }
             vs_mainMenu_clearMenuExcept(vs_mainMenu_menuItemIds_none);
             combineMenus[selectedRow](1);
-            _loadSyd(i);
             state = selectedRow + 2;
         }
         break;
     case 2:
     case 3:
     case 4:
-        if (_loadSyd(0) != 0) {
-            i = combineMenus[state - 2](0);
-            if (i != 0) {
-                vs_main_freeHeapR(_sydData);
-                _sydData = NULL;
-                if (i == -1) {
-                    state = 5;
-                    break;
-                }
-                return i;
-            }
+        i = combineMenus[state - 2](0);
+        if (i == -1) {
+            state = 5;
+        } else if (i != 0) {
+            return i;
         }
         break;
     case 5:
@@ -4652,58 +4616,35 @@ static void _setTypeValues(
     }
 }
 
-typedef struct {
-    u_long combinationsOffset;
-    u_long materialsOffset;
-    u_long initDataOffset;
-    char data[0];
-} _syd;
-
-static char* _combinationResults;
-static char* _materialResults;
-static void* _bladeCombinationInitData;
-
-static vs_main_inventoryBlade* _combineBlades(vs_main_inventoryBlade* first,
-    vs_main_inventoryBlade* second, vs_main_inventoryBlade* result, void* sydData)
+static int _combineBlades(vs_main_inventoryBlade* first,
+    vs_main_inventoryBlade* second, vs_main_inventoryBlade* result)
 {
-    struct {
-        char subId;
-        char wepId;
-        char category;
-        char damageType;
-        char costType;
-        char cost;
-        char unk6;
-        char unk7;
-        char strength;
-        char intelligence;
-        char agility;
-        char _;
-        vs_battle_range_t range;
-    }* info;
-
-    _combinationResults = sydData + ((_syd*)sydData)->combinationsOffset;
-    _materialResults = sydData + ((_syd*)sydData)->materialsOffset;
-    _bladeCombinationInitData = sydData + ((_syd*)sydData)->initDataOffset;
-
+    const pc_workshop_result* info;
+    int material, id;
+    int pair = first->id * 96 + second->id;
+    int materials = (first->material - 3) * 500 + first->category * 50
+        + (second->material - 3) * 10 + second->category;
+    if (!pc_workshop_recipe(PC_WORKSHOP_BLADE, pair, materials, &id, &material, &info))
+        return 0;
     vs_main_memcpy(result, first, sizeof *result);
-
-    result->material = _materialResults[(first->material - 3) * 500 + first->category * 50
-                                        + (second->material - 3) * 10 + second->category];
-    result->subId = _combinationResults[(first->id * 96) + second->id];
-    result->id = result->subId;
-    info = _bladeCombinationInitData + (result->id * 16);
-    result->wepId = info->wepId;
+    result->material = material;
+    result->subId = id;
+    result->id = id;
     result->category = info->category;
+    result->wepId = info->model;
     result->cost = info->cost;
-    result->damageType = info->damageType & 3;
-    result->costType = info->costType & 7;
-    result->unk12 = info->unk6;
-    result->range = info->range;
-    result->strength = info->strength + vs_main_materialModifiers[result->material][24];
-    result->intelligence =
-        info->intelligence + vs_main_materialModifiers[result->material][26];
-    result->agility = info->agility + vs_main_materialModifiers[result->material][28];
+    result->damageType = info->damage_type;
+    result->costType = info->cost_type;
+    result->unk12 = 0;
+    result->range.range = info->range;
+    result->range.rangeY = info->range_near;
+    result->range.rangeZ = info->range_far;
+    result->range.attackShape = info->attack_shape & 7;
+    result->range.attackShapeAngle = info->attack_shape >> 3;
+    const pc_material_modifiers modifiers = pc_material_stats(result->material);
+    result->strength = (signed char)info->strength + modifiers.strength;
+    result->intelligence = (signed char)info->intelligence + modifiers.intelligence;
+    result->agility = (signed char)info->agility + modifiers.agility;
     result->maxDp = result->currentDp = (first->maxDp + second->maxDp) >> 1;
     result->maxPp = (first->maxPp + second->maxPp) >> 1;
     result->currentPp = (first->currentPp + second->currentPp) >> 1;
@@ -4717,44 +4658,29 @@ static vs_main_inventoryBlade* _combineBlades(vs_main_inventoryBlade* first,
         _setClassAffinities(
             first->affinities, second->affinities, result->affinities, 1, 1);
     }
-    return result;
+    return 1;
 }
 
-typedef struct {
-    char subId;
-    char wepId;
-    char category;
-    char gemSlots;
-    char strength;
-    char intelligence;
-    char agility;
-    char _;
-} _armorInfo;
-
-static _armorInfo* _shieldCombinationInitData;
-
-static vs_main_inventoryArmor* _combineShields(vs_main_inventoryArmor* first,
-    vs_main_inventoryArmor* second, vs_main_inventoryArmor* result, void* sydData)
+static int _combineShields(vs_main_inventoryArmor* first,
+    vs_main_inventoryArmor* second, vs_main_inventoryArmor* result)
 {
-    _armorInfo* info;
-
-    _combinationResults = sydData + ((_syd*)sydData)->combinationsOffset;
-    _materialResults = sydData + ((_syd*)sydData)->materialsOffset;
-    _shieldCombinationInitData = sydData + ((_syd*)sydData)->initDataOffset;
-
+    const pc_workshop_result* info;
+    int material, id;
+    int pair = first->subId * 17 + second->subId;
+    int materials = first->material * 8 + second->material;
+    if (!pc_workshop_recipe(PC_WORKSHOP_SHIELD, pair, materials, &id, &material, &info))
+        return 0;
     vs_main_memcpy(result, first, sizeof *result);
-
-    result->material = _materialResults[(first->material * 8) + second->material];
-    result->subId = _combinationResults[(first->subId * 17) + second->subId];
-    result->id = result->subId + 126;
-    info = &_shieldCombinationInitData[result->subId];
-    result->wepId = info->wepId;
+    result->material = material;
+    result->subId = id;
+    result->id = id + 126;
     result->category = info->category;
-    result->gemSlots = info->gemSlots;
-    result->strength = info->strength + vs_main_materialModifiers[result->material][24];
-    result->intelligence =
-        info->intelligence + vs_main_materialModifiers[result->material][26];
-    result->agility = info->agility + vs_main_materialModifiers[result->material][28];
+    result->wepId = info->model;
+    result->gemSlots = info->gem_slots;
+    const pc_material_modifiers modifiers = pc_material_stats(result->material);
+    result->strength = (signed char)info->strength + modifiers.strength;
+    result->intelligence = (signed char)info->intelligence + modifiers.intelligence;
+    result->agility = (signed char)info->agility + modifiers.agility;
     result->maxDp = result->currentDp = (first->maxDp + second->maxDp) / 2;
     result->maxPp = ((first->maxPp + second->maxPp) >> 1);
     result->currentPp = ((first->currentPp + second->currentPp) >> 1);
@@ -4769,32 +4695,28 @@ static vs_main_inventoryArmor* _combineShields(vs_main_inventoryArmor* first,
             first->affinities, second->affinities, result->affinities, 1, 1);
         _setTypeValues(first->types, second->types, result->types, 1);
     }
-    return result;
+    return 1;
 }
 
-static _armorInfo* _combinationInitData;
-
-static vs_main_inventoryArmor* _combineArmor(vs_main_inventoryArmor* first,
-    vs_main_inventoryArmor* second, vs_main_inventoryArmor* result, void* sydData)
+static int _combineArmor(vs_main_inventoryArmor* first,
+    vs_main_inventoryArmor* second, vs_main_inventoryArmor* result)
 {
-    _armorInfo* info;
-
-    _combinationResults = sydData + ((_syd*)sydData)->combinationsOffset;
-    _materialResults = sydData + ((_syd*)sydData)->materialsOffset;
-    _combinationInitData = sydData + ((_syd*)sydData)->initDataOffset;
-
+    const pc_workshop_result* info;
+    int material, id;
+    int pair = (first->subId - 16) * 65 + second->subId - 16;
+    int materials = first->material * 128 + (first->category - 2) * 32
+        + second->material * 4 + second->category - 2;
+    if (!pc_workshop_recipe(PC_WORKSHOP_ARMOR, pair, materials, &id, &material, &info))
+        return 0;
     vs_main_memcpy(result, first, sizeof *result);
-
-    result->material = _materialResults[first->material * 128 + (first->category - 2) * 32
-                                        + second->material * 4 + (second->category - 2)];
-    result->subId = _combinationResults[(first->subId - 16) * 65 + (second->subId - 16)];
-    result->id = result->subId + 126;
-    info = &_combinationInitData[result->subId];
+    result->material = material;
+    result->subId = id;
+    result->id = id + 126;
     result->category = info->category;
-    result->strength = info->strength + vs_main_materialModifiers[result->material][24];
-    result->intelligence =
-        info->intelligence + vs_main_materialModifiers[result->material][26];
-    result->agility = info->agility + vs_main_materialModifiers[result->material][28];
+    const pc_material_modifiers modifiers = pc_material_stats(result->material);
+    result->strength = (signed char)info->strength + modifiers.strength;
+    result->intelligence = (signed char)info->intelligence + modifiers.intelligence;
+    result->agility = (signed char)info->agility + modifiers.agility;
     result->maxDp = result->currentDp = (first->maxDp + second->maxDp) / 2;
     if (first->material == second->material) {
         _setClassAffinities(first->classes, second->classes, result->classes, 0, 0);
@@ -4807,48 +4729,15 @@ static vs_main_inventoryArmor* _combineArmor(vs_main_inventoryArmor* first,
             first->affinities, second->affinities, result->affinities, 1, 1);
         _setTypeValues(first->types, second->types, result->types, 1);
     }
-    return result;
+    return 1;
 }
 
-#ifdef ROOD_PC
-/* rood-boi host (pc/src/hud/player_bridge.c, the combine preview): the
- * combine itself on records the caller owns. kind 0 _combineBlades, 1
- * _combineShields, 2 _combineArmor, on first and second into result, with
- * the SYD file's contents; the table pointers the combine sets are put back,
- * so nothing of this screen's state changes. */
-void* pc_menuC_combine(int kind, void* first, void* second, void* result, void* sydData)
+int pc_workshop_combine(pc_workshop_kind kind, void* first, void* second, void* result)
 {
-    char* combinationResults = _combinationResults;
-    char* materialResults = _materialResults;
-    void* bladeCombinationInitData = _bladeCombinationInitData;
-    _armorInfo* shieldCombinationInitData = _shieldCombinationInitData;
-    _armorInfo* combinationInitData = _combinationInitData;
-    void* out;
-
     switch (kind) {
-    case 0:
-        out = _combineBlades(first, second, result, sydData);
-        break;
-    case 1:
-        out = _combineShields(first, second, result, sydData);
-        break;
-    default:
-        out = _combineArmor(first, second, result, sydData);
-        break;
+    case PC_WORKSHOP_BLADE: return _combineBlades(first, second, result);
+    case PC_WORKSHOP_SHIELD: return _combineShields(first, second, result);
+    case PC_WORKSHOP_ARMOR: return _combineArmor(first, second, result);
+    default: return 0;
     }
-    _combinationResults = combinationResults;
-    _materialResults = materialResults;
-    _bladeCombinationInitData = bladeCombinationInitData;
-    _shieldCombinationInitData = shieldCombinationInitData;
-    _combinationInitData = combinationInitData;
-    return out;
 }
-
-/* The materials workshop w works (_workshopMaterials: bit = material), 0
- * for an id past the table. */
-int pc_menuC_workshop_materials(int w)
-{
-    return w >= 0 && w < (int)sizeof _workshopMaterials ? (u_char)_workshopMaterials[w]
-                                                        : 0;
-}
-#endif

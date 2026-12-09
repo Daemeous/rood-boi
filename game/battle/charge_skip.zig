@@ -98,8 +98,8 @@ pub fn skip(phase: c_int) callconv(.c) c_int {
     c.vs_audio_stopSfx(0x7E, 0x36);
     // the index is a u8, the table has 17 entries: the C does not check
     const actor = psx.at(v.g.vs_actors_actorRecords(), block().queue[block().queueIndex & 3].primaryTarget.target.targetActor).*;
-    if (actor != null and actor.?.unk0.turnFrames != 0) {
-        const unk0 = &actor.?.unk0;
+    if (actor != null and actor.?.instance.turnFrames != 0) {
+        const unk0 = &actor.?.instance;
         unk0.pitch = psx.conv(i16, (@as(c_int, unk0.pitch) +% unk0.rotationStepX) & 0xFFF);
         unk0.facing = psx.conv(i16, (@as(c_int, unk0.facing) +% unk0.facingDelta) & 0xFFF);
         unk0.roll = psx.conv(i16, (@as(c_int, unk0.roll) +% unk0.rotationStepZ) & 0xFFF);
@@ -173,7 +173,7 @@ pub fn view(out: *[9]c_int, actor_: c_int) callconv(.c) void {
     out[5] = camera.position.vz;
     out[6] = v.g.vs_battle_cameraCurrentSpherical().values.distance;
     out[7] = v.g.vs_battle_cameraCurrentSpherical().values.yaw;
-    out[8] = if (a != null) @as(c_int, a.?.unk0.facing) & 0xFFF else -1;
+    out[8] = if (a != null) @as(c_int, a.?.instance.facing) & 0xFFF else -1;
 }
 
 /// orig: pc_charge_skip_battle_state (pc/src/game/BATTLE/BATTLE.PRG/146C.c)

@@ -26,10 +26,12 @@
  *   world position with the corners' screen offsets and the depth they were
  *   measured at, in a transient mesh per call; one marker per node at the
  *   node's bucket. Nodes the game puts on fixed layers (depth modes 5-8:
- *   the far end or in front of the whole table) stay packets. */
+ *   the far end or in front of the whole table) keep their draw items and
+ *   publish the centres used to position those items between ticks. */
 #define _POSIX_C_SOURCE 200809L
 #include "draw_items.h"
 #include "gte_value_core.h"
+#include "hw_registry.h"
 #include "psx_types.h"
 #include "render.h"
 #include "photo_actor_pose.h"
@@ -42,6 +44,7 @@
 
 extern int pc_hw_active;
 extern void pc_hw_effect_packets(const void* start, const void* end, uint32_t list) __attribute__((weak));
+extern void pc_hw_particle_packets(const void* start, const void* end, const pc_particle_motion* motion) __attribute__((weak));
 extern int pc_native_camera(render_camera* out);
 extern void pc_native_world_transform(const void* matrix, render_transform* out);
 extern int pc_native_view_is_camera(const vs_gte_view* view);
@@ -341,6 +344,7 @@ void pc_platform_shadows_end(const void* start, const void* end)
 #define MAX_SPRITES 4096
 #define MAX_NODES 1024
 static render_polygon sprites[MAX_SPRITES];
+static render_polygon previous_sprites[MAX_SPRITES];
 static int sprite_count;
 /* Nodes in chunks of RENDER_MAX_BONES: one transient mesh and instance per
  * chunk, a palette entry per node holding its centre (frame interpolation
@@ -348,6 +352,7 @@ static int sprite_count;
 #define CHUNK RENDER_MAX_BONES
 static struct {
     int first, count, bucket;
+    int sprite_changed;
     float world[3], previous[3];
 } nodes[MAX_NODES];
 static int node_count;
@@ -357,8 +362,13 @@ static int node_count;
 typedef struct {
     const void* node;
     int age;
+    int layer;
     float world[3];
+    int rgb;
+    unsigned light[5], centre_xy;
+    int depth;
 } node_place;
+enum { PARTICLE_WORLD_LAYER = 0x800 };
 static node_place places[2][NODE_TABLE];
 static int places_now; /* the table being filled this frame */
 static uint32_t places_serial = ~0u;
@@ -374,16 +384,19 @@ static const node_place* place_before(const void* node)
     }
     return NULL;
 }
-static void place_now(const void* node, int age, const float world[3])
+static node_place* place_now(const void* node, int age, int layer, const float world[3], int rgb)
 {
     node_place* table = places[places_now];
     for (unsigned h = node_hash(node), n = 0; n < NODE_TABLE; n++, h = (h + 1) % NODE_TABLE)
         if (!table[h].node || table[h].node == node) {
             table[h].node = node;
             table[h].age = age;
+            table[h].layer = layer;
+            table[h].rgb = rgb;
             memcpy(table[h].world, world, sizeof table[h].world);
-            return;
+            return &table[h];
         }
+    return NULL;
 }
 /* studio.cpp (studio.h): the model studio shows no effect particles. */
 extern int pc_studio_hide_bodies __attribute__((weak));
@@ -423,9 +436,47 @@ void pc_particles_native_begin(void)
         places_serial = serial;
     }
 }
-/* A node whose tiles are not drawn natively (or whose walk is not native): its tiles are draw items, placed by the markers
- * [start, end) at its slot, drawn as they are. */
-void pc_particles_native_items(unsigned* start, unsigned* end) { effect_items(start, end, 0); }
+static int particle_camera(void)
+{
+    if (camera_serial != render_frame_serial()) {
+        render_camera camera; /* also sets the camera inverse for pc_native_world_point */
+        camera_ok = pc_native_camera(&camera);
+        camera_serial = render_frame_serial();
+    }
+    return camera_ok;
+}
+
+static void particle_world(const int view[3], float world[3])
+{
+    const double centre[3] = { view[0] + 0.5, view[1] + 0.5, view[2] + 0.5 };
+    pc_native_world_point(centre, world);
+}
+
+/* The fixed layers keep the same draw items and ordering slots at every
+ * setting. The extra publication is the centre of the node at each tick. */
+void pc_particles_native_items(unsigned* start, unsigned* end, const int view[3], int layer, const void* node, int age)
+{
+    const void *lo, *hi;
+    if (!pc_hw_particle_packets || !collecting || !node || end <= start || !particle_camera()) {
+        effect_items(start, end, 0);
+        return;
+    }
+    pc_particle_motion motion;
+    particle_world(view, motion.current);
+    const node_place* before = place_before(node);
+    /* Allocation sets age to 255, including when a pool slot is reused. */
+    int continues = age != 255 && before && before->layer == layer && before->age + 1 == age;
+    if (continues) {
+        memcpy(motion.previous, before->world, sizeof motion.previous);
+        float step = fabsf(motion.previous[0] - motion.current[0])
+            + fabsf(motion.previous[1] - motion.current[1]) + fabsf(motion.previous[2] - motion.current[2]);
+        continues = step < 256.0f;
+    }
+    place_now(node, age, layer, motion.current, 0);
+    pc_hw_particle_packets(start, end, continues ? &motion : NULL);
+    if (pc_frame_marker_span(start, end, &lo, &hi))
+        pc_hw_particle_packets(lo, hi, continues ? &motion : NULL);
+}
 
 /* Tiles of one node the native list takes: no draw items are made for them (see pc_particles_native_node). */
 #define MAX_NODE_TILES 32
@@ -442,25 +493,20 @@ int pc_particles_native_takes(int tiles, int bucket, int layered, int sz)
         return 1; /* taken, and drawn by nothing */
     int native = collecting && !layered && bucket >= 0 && bucket < 0x800 && sz > 0 && tiles > 0 && tiles <= MAX_NODE_TILES
               && node_count < MAX_NODES && sprite_count + tiles <= MAX_SPRITES;
-    if (native && camera_serial != render_frame_serial()) {
-        render_camera camera; /* also sets the camera inverse for pc_native_world_point */
-        camera_ok = pc_native_camera(&camera);
-        camera_serial = render_frame_serial();
-    }
-    return native && camera_ok;
+    return native && particle_camera();
 }
 /* One node's tiles (textured quads: `page_clut` the high half page word, the low half CLUT, the colour `rgb` 0xBBGGRR; `xy`,
  * `uv` four corners each, x/u low and y/v high) at view-space `view` (GTE units, depth `sz`), projected to screen position `xy_centre`
  * (packed); drawn at ordering-table index `bucket`. */
 void pc_particles_native_node(int tiles, const int* page_clut, const int* rgb, const int* xy, const int* uv, const int view[3],
-    int sz, unsigned xy_centre, int bucket, const void* node, int age, unsigned source)
+    int sz, unsigned xy_centre, int bucket, const void* node, int age, unsigned source,
+    const unsigned light[5], const short local_corners[][4][2])
 {
     if (studio_hides_effects())
         return;
     unsigned centre_xy = xy_centre;
-    double centre[3] = { view[0] + 0.5, view[1] + 0.5, view[2] + 0.5 };
     float world[3];
-    pc_native_world_point(centre, world);
+    particle_world(view, world);
     short cx = (short)(centre_xy & 0xffff), cy = (short)(centre_xy >> 16);
     /* Where the node was the frame before: the same node, not younger (a
      * reused node is a new particle), not far away. */
@@ -468,7 +514,14 @@ void pc_particles_native_node(int tiles, const int* page_clut, const int* rgb, c
     float d = before ? fabsf(before->world[0] - world[0]) + fabsf(before->world[1] - world[1])
                            + fabsf(before->world[2] - world[2])
                      : 0;
-    int moved = before && before->age <= age && d < 256.0f;
+    int moved = before && before->layer == PARTICLE_WORLD_LAYER && before->age <= age && d < 256.0f;
+    /* 255 is the birth tick, followed by age zero on the same particle. */
+    int continues = before && before->layer == PARTICLE_WORLD_LAYER && d < 256.0f
+        && age != 255 && (before->age == 255 || before->age <= age);
+    int old_rgb = continues ? before->rgb : rgb[0];
+    float centre_delta[3];
+    for (int k = 0; k < 3; k++)
+        centre_delta[k] = (continues ? before->world[k] : world[k]) - (moved ? before->world[k] : world[k]);
     /* ROOD_PARTICLE_DEBUG=1: per 60 frames, nodes drawn, nodes found where
      * they were the frame before and their mean step (world units). */
     static int debug = -1, frames, total, found;
@@ -490,11 +543,16 @@ void pc_particles_native_node(int tiles, const int* page_clut, const int* rgb, c
     }
     memcpy(nodes[node_count].world, world, sizeof world);
     memcpy(nodes[node_count].previous, moved ? before->world : world, sizeof world);
-    if (node)
-        place_now(node, age, world);
+    node_place* place = node ? place_now(node, age, PARTICLE_WORLD_LAYER, world, rgb[0]) : NULL;
+    if (place) {
+        memcpy(place->light, light, sizeof place->light);
+        place->centre_xy = xy_centre;
+        place->depth = sz;
+    }
     int bone = node_count % CHUNK;
     nodes[node_count].first = sprite_count;
     nodes[node_count].count = tiles;
+    nodes[node_count].sprite_changed = old_rgb != rgb[0] || centre_delta[0] || centre_delta[1] || centre_delta[2];
     nodes[node_count++].bucket = bucket;
     for (int t = 0; t < tiles; t++) {
         render_polygon* p = &sprites[sprite_count];
@@ -520,6 +578,28 @@ void pc_particles_native_node(int tiles, const int* page_clut, const int* rgb, c
         p->tpage = (unsigned short)(page_clut[t] >> 16);
         p->flags = RENDER_POLY_QUAD | RENDER_POLY_SPRITE | RENDER_POLY_DOUBLE_SIDED;
         p->source = source; /* its particle system (glows.c) */
+        render_polygon* previous = &previous_sprites[p - sprites];
+        *previous = *p;
+        memcpy(previous->position[0], centre_delta, sizeof centre_delta);
+        if (continues) {
+            /* Put the tick's tile through the previous pose too. Its texels
+             * and topology come exclusively from the selected game frame. */
+            int x = (short)before->centre_xy, y = (short)(before->centre_xy >> 16);
+            const unsigned background[3] = { (unsigned)x, (unsigned)y, 0 };
+            previous->offset_depth = (uint16_t)(before->depth > 65535 ? 65535 : before->depth);
+            for (int k = 0; k < 4; k++) {
+                const short local[3] = { local_corners[t][k][0], local_corners[t][k][1], 0 };
+                short projected[3];
+                vs_gte_light_transform(before->light, background, local, projected);
+                previous->offset[k][0] = (short)(projected[0] - x);
+                previous->offset[k][1] = (short)(projected[1] - y);
+            }
+            nodes[node_count - 1].sprite_changed |= previous->offset_depth != p->offset_depth
+                || memcmp(previous->offset, p->offset, sizeof p->offset) != 0;
+        }
+        for (int k = 0; k < 4; k++)
+            for (int channel = 0; channel < 3; channel++)
+                previous->rgb[k][channel] = (unsigned char)(old_rgb >> (channel * 8));
     }
 }
 /* The walk is done: the sprites become a transient mesh in an effects list,
@@ -551,6 +631,7 @@ unsigned* pc_particles_native_end(unsigned* packet, unsigned* ot)
                 break;
             }
             render_transform now[CHUNK], was[CHUNK];
+            int sprite_changed = 0;
             memset(now, 0, sizeof now);
             for (int n = n0; n < n1; n++) {
                 render_transform* x = &now[n - n0];
@@ -558,12 +639,15 @@ unsigned* pc_particles_native_end(unsigned* packet, unsigned* ot)
                 memcpy(x->translation, nodes[n].world, sizeof x->translation);
                 was[n - n0] = *x;
                 memcpy(was[n - n0].translation, nodes[n].previous, sizeof x->translation);
+                sprite_changed |= nodes[n].sprite_changed;
             }
             render_instance instance;
             memset(&instance, 0, sizeof instance);
             instance.mesh = mesh;
             instance.palette = now;
             instance.previous = was;
+            if (sprite_changed)
+                instance.previous_mesh = render_mesh_transient(previous_sprites + s0, s1 - s0);
             instance.bones = n1 - n0;
             render_list_add(list, &instance);
         }

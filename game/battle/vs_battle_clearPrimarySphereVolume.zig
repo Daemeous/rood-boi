@@ -5,5 +5,5 @@ const v = @import("views_573B8");
 /// Clears the first byte of the object held in vs_battle_targetSphere, if there is one.
 pub fn vs_battle_clearPrimarySphereVolume() callconv(.c) void {
     const p = v.g.vs_battle_targetSphere().* orelse return;
-    p.unk0[0].kind = 0;
+    p.volumes[0].kind = 0;
 }

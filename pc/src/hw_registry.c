@@ -22,14 +22,24 @@ extern void pc_ui_bubbles_frame(void) __attribute__((weak));
 #define MAX_EFFECT_RANGES 512
 static effect_range pending_effects[MAX_EFFECT_RANGES], active_effects[MAX_EFFECT_RANGES];
 static int pending_effect_count, active_effect_count, last_effect_range;
+static effect_range* add_effect_range(const void* start, const void* end, uint32_t list)
+{
+    if (pending_effect_count >= MAX_EFFECT_RANGES || end <= start)
+        return NULL;
+    effect_range* r = &pending_effects[pending_effect_count++];
+    *r = (effect_range){ .start = (uintptr_t)start, .end = (uintptr_t)end, .list = list };
+    return r;
+}
 void pc_hw_effect_packets(const void* start, const void* end, uint32_t list)
 {
-    if (pending_effect_count < MAX_EFFECT_RANGES && end > start) {
-        effect_range* r = &pending_effects[pending_effect_count++];
-        r->start = (uintptr_t)start;
-        r->end = (uintptr_t)end;
-        r->list = list;
-        r->covered = 0;
+    add_effect_range(start, end, list);
+}
+void pc_hw_particle_packets(const void* start, const void* end, const pc_particle_motion* motion)
+{
+    effect_range* r = add_effect_range(start, end, 0);
+    if (r && motion) {
+        r->has_particle_motion = 1;
+        r->particle_motion = *motion;
     }
 }
 /* The effect range holding packet `p`, or -1. */
@@ -152,6 +162,10 @@ void pc_hw_resolve(const void* p, pc_hw_attr* a)
     uintptr_t at = (uintptr_t)p;
     a->effect = (short)effect_range_index(at);
     a->placement = pc_view_layer_geometry(PC_LAYER_FIXED_CENTER);
+    const effect_range* effect = pc_hwr_effect(a->effect);
+    a->has_particle_motion = effect && effect->has_particle_motion;
+    if (a->has_particle_motion)
+        a->particle_motion = effect->particle_motion;
     a->opacity = 256;
     for (int i = 0; i < active_opacity_count; i++)
         if (at >= active_opacities[i].start && at < active_opacities[i].end)

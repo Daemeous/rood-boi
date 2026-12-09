@@ -10,8 +10,8 @@ const RoomEffectCommandHeader = extern struct {
     comptime {
         const Shared = v.vs_field_RoomEffectCommandHeader;
         if (@sizeOf(@This()) != @sizeOf(Shared) or
-            @offsetOf(@This(), "size") != @offsetOf(Shared, "unk0") or
-            @offsetOf(@This(), "opcode") != @offsetOf(Shared, "unk2"))
+            @offsetOf(@This(), "size") != @offsetOf(Shared, "size") or
+            @offsetOf(@This(), "opcode") != @offsetOf(Shared, "opcode"))
             @compileError("room effect command header must match the shared layout");
     }
 };

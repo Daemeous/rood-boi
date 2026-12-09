@@ -7,12 +7,12 @@ const c = @import("c_battle_helpers");
 /// reaches zero the state's actor (byte 0x88) is sent 0, otherwise the
 /// halfword at 0x138.
 pub fn tickActionTimer(state: *ai.vs_battle_aiState) callconv(.c) void {
-    if (state.unk12A == 0) return;
-    state.unk12A -= 1;
+    if (state.awarenessFramesRemaining == 0) return;
+    state.awarenessFramesRemaining -= 1;
     const actor: c_int = state.id;
-    if (state.unk12A == 0) {
+    if (state.awarenessFramesRemaining == 0) {
         _ = c.vs_battle_aiSetActorAwarenessIndicator(actor, 0);
     } else {
-        _ = c.vs_battle_aiSetActorAwarenessIndicator(actor, state.unk138);
+        _ = c.vs_battle_aiSetActorAwarenessIndicator(actor, state.awarenessMarker);
     }
 }

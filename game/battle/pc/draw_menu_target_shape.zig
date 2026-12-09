@@ -17,7 +17,7 @@ comptime {
     if (@sizeOf(TargetVolume) != @sizeOf(v.func_800C1564_t) or
         @offsetOf(TargetVolume, "angle") != @offsetOf(v.func_800C1564_t, "angle") or
         @offsetOf(TargetVolume, "extents") != @offsetOf(v.func_800C1564_t, "scale") or
-        @offsetOf(TargetVolume, "position") != @offsetOf(v.func_800C1564_t, "unk8") or
+        @offsetOf(TargetVolume, "position") != @offsetOf(v.func_800C1564_t, "position") or
         @offsetOf(TargetSphereWireframe, "wirePhase") != @offsetOf(v.D_800EB9B8_t, "wirePhaseA") or
         @offsetOf(TargetSphereWireframe, "vertexCount") != @offsetOf(v.D_800EB9B8_t, "vertexCount"))
         @compileError("target sphere wireframe layout changed");

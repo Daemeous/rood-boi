@@ -49,23 +49,23 @@ extern struct {
 } vs_actors_modelRenderContext;
 extern MATRIX vs_actors_skeletonPose[];
 
-typedef struct {
-    u_short step;
-    u_short angle;
-} boneSpin;
+/* Armature tags 3 through 6 select the four joint slots. */
+_Static_assert(__builtin_offsetof(D_800F4538_t, jointSlots)
+    == __builtin_offsetof(vs_actors_RecordAppearance, shadowBlend.radiusExpandDelta)
+        + 3 * sizeof(vs_actors_JointSlot), "actor spin slot layout");
 
-extern char D_800E8FC0;
+extern char vs_actors_forceTransitionBlend;
 void vs_core_mathBuildEulerRotationMatrixQuadrant(SVECTOR*, MATRIX*);
 void vs_core_mathPremultiplyRotationMatrix(MATRIX*, MATRIX*);
 void vs_core_mathScaleMatrixColumns(MATRIX*, VECTOR*);
 int vs_render_projectModelVertices(void*, MATRIX*, int, void*);
 short vs_event_eventPlaybackState(void);
-void func_800B516C(void*, void*, void*, void*);
+void vs_render_drawModelFlatPolygonsWithOverrides(void*, void*, void*, void*);
 void vs_render_drawModelFlatPolygons(void*, void*, void*, void*);
 void vs_render_drawModelGouraudPolygons(void*, void*, void*, void*);
 void func_800B4B14(void*);
 void vs_render_drawModelGouraudPolygonsWithOverrides(void*, void*, void*, void*);
-void func_8008C458(int, int, void*, void*);
+void vs_field_sampleRoomGroundColor(int, int, void*, void*);
 int vs_gte_rsqrt(int);
 
 extern int pc_hw_active;
@@ -354,7 +354,7 @@ static void actor_body_tint(const vs_actors_RecordAppearance* appearance, const 
     }
     unsigned position = ((unsigned)appearance->instance.position.vz << 16)
         | (unsigned)appearance->instance.position.vx;
-    func_8008C458((int)position, draw->currentTileLayer, tint, offset);
+    vs_field_sampleRoomGroundColor((int)position, draw->currentTileLayer, tint, offset);
 }
 
 static u_char actor_tint_channel(u_char tint, signed char fade)
@@ -526,8 +526,8 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
             case 5:
             case 6:
                 if (draw->isFrozen) {
-                    boneSpin* spin = (boneSpin*)&appearance->shadowBlend.radiusExpandDelta + value;
-                    scratch->rotation.vx = spin->angle += spin->step;
+                    vs_actors_JointSlot* joint = (vs_actors_JointSlot*)&appearance->shadowBlend.radiusExpandDelta + value;
+                    scratch->rotation.vx = joint->spin.angle += joint->spin.step;
                 }
                 break;
             case 7:
@@ -670,7 +670,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
     }
 
     blend = 0;
-    if (D_800E8FC0 != 0 || sourceAppearance->instance.palettePulse.unk0 != 0) {
+    if (vs_actors_forceTransitionBlend != 0 || sourceAppearance->instance.palettePulse.pulse.kind != 0) {
         blend = 1;
     }
     if ((unsigned)(sourceDraw->actionAnimationState - 4) < 5
@@ -693,7 +693,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                 CVECTOR color = sourceDraw->baseColor;
                 if (sourceDraw->actionAnimationState < 4) {
                     CVECTOR tint = draw->tint;
-                    actor_body_tint(appearance, draw, actor->unk648_16, &scratch->offset, &tint);
+                    actor_body_tint(appearance, draw, actor->floorLit, &scratch->offset, &tint);
                     color.r = actor_tint_channel(tint.r, sourceAppearance->fadeRed);
                     color.g = actor_tint_channel(tint.g, sourceAppearance->fadeGreen);
                     color.b = actor_tint_channel(tint.b, sourceAppearance->fadeBlue);
@@ -708,7 +708,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
             if (arg2 == 1) {
                 vs_render_drawModelFlatPolygons(&vs_actors_modelRenderContext, actor, &appearance->companionColor, scratch->model);
             } else {
-                actor_body_tint(appearance, draw, actor->unk648_16, &scratch->offset, &draw->tint);
+                actor_body_tint(appearance, draw, actor->floorLit, &scratch->offset, &draw->tint);
                 if (sourceDraw->actionAnimationState < 4) {
                     ((u_char*)&sourceAppearance->shadowBlend)[0] = draw->tint.r;
                     ((u_char*)&sourceAppearance->shadowBlend)[1] = draw->tint.g;
@@ -718,7 +718,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
                     sourceDraw->baseColor.b = actor_tint_channel(draw->tint.b, sourceAppearance->fadeBlue);
                 }
                 if (blend) {
-                    func_800B516C(
+                    vs_render_drawModelFlatPolygonsWithOverrides(
                         &vs_actors_modelRenderContext, actor, &sourceDraw->baseColor, scratch->model);
                 } else {
                     vs_render_drawModelFlatPolygons(
@@ -729,7 +729,7 @@ void vs_actors_drawActorModel(void* actorData, MATRIX* parent, char arg2)
             if (draw->actionAnimationState < 4) {
                 value = scratch->offset.vz;
                 value <<= 16;
-                func_8008C458(value | scratch->offset.vx, draw->currentTileLayer,
+                vs_field_sampleRoomGroundColor(value | scratch->offset.vx, draw->currentTileLayer,
                     &scratch->color, &appearance->instance.position);
                 length = scratch->color.r;
                 value = (length >> 1) + 64;

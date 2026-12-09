@@ -21,7 +21,7 @@ pub fn vs_battle_aiRecoverMovement(state: ?*v.vs_battle_aiState) callconv(.c) vo
             c.vs_battle_aiDestinationOccupancy(@ptrCast(st), st.tile.position.raw) > 0)
         {
             c.vs_battle_aiReleaseActorAiReservations(@ptrCast(st));
-            c.func_800E4B10(st);
+            c.vs_battle_aiBeginTerrainMovement(st);
             return;
         }
     }

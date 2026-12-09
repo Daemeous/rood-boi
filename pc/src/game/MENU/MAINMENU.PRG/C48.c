@@ -1,3 +1,4 @@
+#include "pc/src/item_catalog.h"
 #include "C48.h"
 #ifdef ROOD_PC
 #include "pc/src/widescreen.h"
@@ -332,7 +333,7 @@ static int _quitDelay(void)
     return ret == 5;
 }
 
-static int func_800FAA5C(int arg0)
+static int vs_menu_frameworkReturnFromSubmenu(int arg0)
 {
     if (arg0 & menuStateOpenedFromMainMenu) {
         vs_battle_menuState.currentMenu = 0;
@@ -342,7 +343,7 @@ static int func_800FAA5C(int arg0)
         return 0;
     }
 
-    if (D_800F4FDB == 0) {
+    if (vs_menu_frameworkStateOpened_without_main_menu == 0) {
         vs_render_retireTexturePages(26, 3, 6);
     }
 
@@ -501,7 +502,7 @@ void vs_mainMenu_exec(int arg0)
 #ifdef ROOD_PC
         /* The modern menus handed a break art to the game and ended the menu
          * as MENU1's cast does (pc/src/ui/menu_bridge.c close_for_cast):
-         * that frame's func_800FAA5C returns 1, nothing is rendered. */
+         * that frame's vs_menu_frameworkReturnFromSubmenu returns 1, nothing is rendered. */
         if (state == 0 && menuState->currentMenu == 0x7F) {
             return;
         }
@@ -519,7 +520,7 @@ void vs_mainMenu_exec(int arg0)
         }
     }
 
-    if ((submenuReturn == 0) || (func_800FAA5C(menuState->currentMenu) == 0)) {
+    if ((submenuReturn == 0) || (vs_menu_frameworkReturnFromSubmenu(menuState->currentMenu) == 0)) {
         vs_mainMenu_renderScreen();
     }
 }
@@ -655,7 +656,7 @@ void vs_mainMenu_miscItemsShortcutMenu(int initialize)
 
         if (noItems != 0) {
             vs_mainmenu_setInformationMessage(
-                (char*)&vs_mainMenu_itemHelp[VS_ITEMHELP_BIN_OFFSET_noItemsInCategory]);
+                pc_item_help_text(VS_ITEMHELP_BIN_INDEX_noItemsInCategory));
         } else {
 
             i = vs_main_settings.cursorMemory;
@@ -742,10 +743,8 @@ void vs_mainMenu_miscItemsShortcutMenu(int initialize)
             int sortRowTypes[4];
 
             for (i = 0; i < 2; ++i) {
-                sortText[i * 2] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
-                        [miscSortStats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRange - 4]];
-                sortText[i * 2 + 1] = (char*)&vs_mainMenu_itemHelp[vs_mainMenu_itemHelp
-                        [miscSortStats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRangeDesc - 4]];
+                sortText[i * 2] = pc_item_help_text(miscSortStats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRange - 4);
+                sortText[i * 2 + 1] = pc_item_help_text(miscSortStats[i] * 2 + VS_ITEMHELP_BIN_INDEX_sortRangeDesc - 4);
                 sortRowTypes[i] = 0;
                 pc_sort_stat_text(miscSortStats[i], &sortText[i * 2]);
             }

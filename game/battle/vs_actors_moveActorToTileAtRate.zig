@@ -17,14 +17,14 @@ pub fn vs_actors_moveActorToTileAtRate(arg0: c_int, arg1: ?*v.func_8006EBF8_t_fi
         var angle: c_int = @as(c_int, psx.getBits(arg1.?, "unk0_24"));
         angle <<= 4;
         angle = @rem(angle, 4096);
-        angle -%= @as(c_int, actor.unk0.facing);
+        angle -%= @as(c_int, actor.instance.facing);
 
         c.vs_actors_setActorYawTurn(arg0, psx.conv(i16, angle), 0);
 
         psx.setBits(actor, "routePhase", 0);
-        actor.unk0.currentTileX = psx.getBits(arg1.?, "unk0_0");
-        actor.unk0.unk5D = psx.getBits(arg1.?, "unk0_8");
-        actor.unk0.currentTileZ = psx.getBits(arg1.?, "unk0_16");
+        actor.instance.currentTileX = psx.getBits(arg1.?, "unk0_0");
+        actor.instance.currentTileLayer = psx.getBits(arg1.?, "unk0_8");
+        actor.instance.currentTileZ = psx.getBits(arg1.?, "unk0_16");
     } else {
         if (arg3 == -1) {
             actor.routeTurnRate = actor.turnRate;

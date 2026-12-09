@@ -79,8 +79,8 @@ static pc_ctr ctx(int mode)
     memset(&c, 0, sizeof c);
     c.st = st;
     c.mode = mode;
-    c.src = mode ? &st->unk105B0 : &st->unkC430;
-    c.dst = mode ? &st->unkC430 : &st->unk105B0;
+    c.src = mode ? &st->gadgetBag : &st->container;
+    c.dst = mode ? &st->container : &st->gadgetBag;
     c.bag_caps = bag_caps;
     c.bag_indices = bag_indices;
     c.bag = &bag;
@@ -138,8 +138,8 @@ static void test_layout(void)
     CHECK(sizeof(vs_menu_cardContainer) == 0x3C00, "the card's container section is 0x3C00 (%#zx)", sizeof(vs_menu_cardContainer));
     CHECK(sizeof(vs_main_inventory_t) == 0xF00, "the bag 0xF00 (%#zx)", sizeof(vs_main_inventory_t));
     CHECK(pc_ctr_slots(0) == VS_MENU_CONTAINER_SLOTS && pc_ctr_slots(6) == 999 && pc_ctr_slots(7) == 2, "999 slots, the Manage entry 2");
-    CHECK(pc_ctr_indices(6, &st->unkC430) == st->unkC430.indices.misc, "the misc list's offset (six lists of 999 before it)");
-    CHECK(pc_ctr_indices(3, &st->unkC430) == st->unkC430.indices.shields, "the shields' list follows the grips'");
+    CHECK(pc_ctr_indices(6, &st->container) == st->container.indices.misc, "the misc list's offset (six lists of 999 before it)");
+    CHECK(pc_ctr_indices(3, &st->container) == st->container.indices.shields, "the shields' list follows the grips'");
 }
 
 static void test_misc(void)
@@ -150,55 +150,55 @@ static void test_misc(void)
     for (int order = 0; order < 2; ++order) {
         reset();
         c = ctx(0);
-        misc(&st->unkC430, 0, 330, order ? 70 : 95);
-        misc(&st->unkC430, 1, 330, order ? 95 : 70);
+        misc(&st->container, 0, 330, order ? 70 : 95);
+        misc(&st->container, 1, 330, order ? 95 : 70);
         pc_ctr_merge_or_swap(&c, 6, 1, 2); /* row 1 picked first, row 2 second */
-        CHECK(st->unkC430.data.misc[0].count == 100 && st->unkC430.data.misc[1].count == 65,
-            "merge %d: first 100, second the overflow 65 (%d, %d)", order, st->unkC430.data.misc[0].count,
-            st->unkC430.data.misc[1].count);
+        CHECK(st->container.data.misc[0].count == 100 && st->container.data.misc[1].count == 65,
+            "merge %d: first 100, second the overflow 65 (%d, %d)", order, st->container.data.misc[0].count,
+            st->container.data.misc[1].count);
     }
     reset();
     c = ctx(0);
-    misc(&st->unkC430, 0, 330, 30);
-    misc(&st->unkC430, 1, 330, 40);
+    misc(&st->container, 0, 330, 30);
+    misc(&st->container, 1, 330, 40);
     pc_ctr_merge_or_swap(&c, 6, 2, 1);
-    CHECK(st->unkC430.data.misc[1].count == 70 && st->unkC430.data.misc[0].id == 0
-              && st->unkC430.data.misc[0].index == 1,
-        "merge under 100: the first picked holds 70, the second cleared (%d / id %d)", st->unkC430.data.misc[1].count,
-        st->unkC430.data.misc[0].id);
+    CHECK(st->container.data.misc[1].count == 70 && st->container.data.misc[0].id == 0
+              && st->container.data.misc[0].index == 1,
+        "merge under 100: the first picked holds 70, the second cleared (%d / id %d)", st->container.data.misc[1].count,
+        st->container.data.misc[0].id);
     /* different ids swap the index entries */
     reset();
     c = ctx(0);
-    misc(&st->unkC430, 0, 330, 3);
-    misc(&st->unkC430, 1, 331, 4);
+    misc(&st->container, 0, 330, 3);
+    misc(&st->container, 1, 331, 4);
     pc_ctr_merge_or_swap(&c, 6, 1, 2);
-    CHECK(st->unkC430.indices.misc[0] == 2 && st->unkC430.indices.misc[1] == 1 && st->unkC430.data.misc[0].count == 3,
-        "different items swap (indices %d %d)", st->unkC430.indices.misc[0], st->unkC430.indices.misc[1]);
+    CHECK(st->container.indices.misc[0] == 2 && st->container.indices.misc[1] == 1 && st->container.data.misc[0].count == 3,
+        "different items swap (indices %d %d)", st->container.indices.misc[0], st->container.indices.misc[1]);
     /* pour: 70 onto a 60 stack -> 100 and a new stack of 30 */
     reset();
-    misc(&st->unk105B0, 0, 330, 60);
-    misc(&st->unkC430, 4, 330, 70);
-    r = pc_ctr_copy_item(PC_CTR_COPY | 6, &st->unk105B0.data, 4, &st->unkC430.data);
-    CHECK(r == 2 && st->unk105B0.data.misc[0].count == 100 && st->unk105B0.data.misc[1].count == 30
-              && st->unk105B0.data.misc[1].id == 330,
-        "pour 70 onto 60: 100 + 30 in slot 2 (r %d, %d, %d)", r, st->unk105B0.data.misc[0].count,
-        st->unk105B0.data.misc[1].count);
+    misc(&st->gadgetBag, 0, 330, 60);
+    misc(&st->container, 4, 330, 70);
+    r = pc_ctr_copy_item(PC_CTR_COPY | 6, &st->gadgetBag.data, 4, &st->container.data);
+    CHECK(r == 2 && st->gadgetBag.data.misc[0].count == 100 && st->gadgetBag.data.misc[1].count == 30
+              && st->gadgetBag.data.misc[1].id == 330,
+        "pour 70 onto 60: 100 + 30 in slot 2 (r %d, %d, %d)", r, st->gadgetBag.data.misc[0].count,
+        st->gadgetBag.data.misc[1].count);
     /* the test mode changes nothing and says the remainder needs a slot */
     reset();
-    misc(&st->unk105B0, 0, 330, 60);
-    misc(&st->unkC430, 4, 330, 30);
-    r = pc_ctr_copy_item(6, &st->unk105B0.data, 4, &st->unkC430.data);
-    CHECK(r == 1 && st->unk105B0.data.misc[0].count == 60, "test: 30 onto 60 merges whole (r %d), nothing written", r);
-    r = pc_ctr_copy_item(PC_CTR_COPY | 6, &st->unk105B0.data, 4, &st->unkC430.data);
-    CHECK(r == 1 && st->unk105B0.data.misc[0].count == 90, "copy: 30 onto 60 -> 90 (r %d)", r);
+    misc(&st->gadgetBag, 0, 330, 60);
+    misc(&st->container, 4, 330, 30);
+    r = pc_ctr_copy_item(6, &st->gadgetBag.data, 4, &st->container.data);
+    CHECK(r == 1 && st->gadgetBag.data.misc[0].count == 60, "test: 30 onto 60 merges whole (r %d), nothing written", r);
+    r = pc_ctr_copy_item(PC_CTR_COPY | 6, &st->gadgetBag.data, 4, &st->container.data);
+    CHECK(r == 1 && st->gadgetBag.data.misc[0].count == 90, "copy: 30 onto 60 -> 90 (r %d)", r);
     /* 999 misc stacks: a new stack has no room (the 256th, 257th ... are as good as the first) */
     reset();
     for (int i = 0; i < 999; ++i)
-        st->unk105B0.data.misc[i].id = 400 + (i & 7), st->unk105B0.data.misc[i].count = 100;
-    misc(&st->unkC430, 0, 330, 5);
-    CHECK(pc_ctr_copy_item(PC_CTR_COPY | 6, &st->unk105B0.data, 0, &st->unkC430.data) == 0, "misc cap 999: no room");
-    st->unk105B0.data.misc[998].id = 0;
-    CHECK(pc_ctr_copy_item(PC_CTR_COPY | 6, &st->unk105B0.data, 0, &st->unkC430.data) == 999 && st->unk105B0.data.misc[998].id == 330,
+        st->gadgetBag.data.misc[i].id = 400 + (i & 7), st->gadgetBag.data.misc[i].count = 100;
+    misc(&st->container, 0, 330, 5);
+    CHECK(pc_ctr_copy_item(PC_CTR_COPY | 6, &st->gadgetBag.data, 0, &st->container.data) == 0, "misc cap 999: no room");
+    st->gadgetBag.data.misc[998].id = 0;
+    CHECK(pc_ctr_copy_item(PC_CTR_COPY | 6, &st->gadgetBag.data, 0, &st->container.data) == 999 && st->gadgetBag.data.misc[998].id == 330,
         "one slot free at 999: the new stack goes to slot 999");
 }
 
@@ -219,10 +219,10 @@ static void test_weapon_shield(void)
     pc_ctr c;
     int r;
     reset();
-    weapon(&st->unkC430, 2, 5, 3, 7, 9, 3);
-    st->unkC430.data.weapons[2].gems[3] = 0x42; /* the QoL slot byte: never a gem index */
-    r = pc_ctr_copy_item(PC_CTR_COPY | 0, &st->unk105B0.data, 2, &st->unkC430.data);
-    vs_menu_containerData* t = &st->unk105B0.data;
+    weapon(&st->container, 2, 5, 3, 7, 9, 3);
+    st->container.data.weapons[2].gems[3] = 0x42; /* the QoL slot byte: never a gem index */
+    r = pc_ctr_copy_item(PC_CTR_COPY | 0, &st->gadgetBag.data, 2, &st->container.data);
+    vs_menu_containerData* t = &st->gadgetBag.data;
     CHECK(r == 1 && t->weapons[0].index == 1 && t->weaponBlade[0] == 1 && t->weaponGrip[0] == 1,
         "weapon copied to slot 1 with its blade and grip (r %d, blade %d grip %d)", r, t->weaponBlade[0], t->weaponGrip[0]);
     CHECK(t->bladeWeapon[0] == 1 && t->gripWeapon[0] == 1, "blade / grip weapon = the new weapon (%d %d)", t->bladeWeapon[0],
@@ -235,85 +235,85 @@ static void test_weapon_shield(void)
     CHECK(memcmp(t->weapons[0].name, "Sword", 6) == 0, "the name copied");
     CHECK(narrow_clean(t), "the records' narrow reference bytes stay clear");
     /* the weapon cleared with its parts; the QoL byte's gem 0x41 untouched */
-    st->unkC430.data.gems[0x41].id = 299;
-    pc_ctr_init_object(0, 2, &st->unkC430.data);
-    CHECK(pc_ctr_count(0, &st->unkC430.data) == 0 && pc_ctr_count(1, &st->unkC430.data) == 0
-              && pc_ctr_count(2, &st->unkC430.data) == 0 && pc_ctr_count(5, &st->unkC430.data) == 1
-              && st->unkC430.data.weapons[2].index == 3 && st->unkC430.data.weaponGems[2][0] == 0,
+    st->container.data.gems[0x41].id = 299;
+    pc_ctr_init_object(0, 2, &st->container.data);
+    CHECK(pc_ctr_count(0, &st->container.data) == 0 && pc_ctr_count(1, &st->container.data) == 0
+              && pc_ctr_count(2, &st->container.data) == 0 && pc_ctr_count(5, &st->container.data) == 1
+              && st->container.data.weapons[2].index == 3 && st->container.data.weaponGems[2][0] == 0,
         "init: the weapon, its blade, grip and gems cleared (gem 0x41 kept), index = slot + 1");
     /* a weapon without a blade is cleared without touching slot -1 */
-    pc_ctr_init_object(0, 4, &st->unkC430.data);
+    pc_ctr_init_object(0, 4, &st->container.data);
     /* shield: gems set with the shield flag */
     reset();
-    st->unk105B0.data.shields[1].base.id = 100;
-    st->unk105B0.data.shields[1].base.gemSlots = 2;
-    st->unk105B0.data.shieldGems[1][0] = 4;
-    st->unk105B0.data.gems[3].id = 272;
-    st->unk105B0.data.gemSet[3] = 2 | VS_CTR_SET_SHIELD;
-    r = pc_ctr_copy_item(PC_CTR_COPY | 3, &st->unkC430.data, 1, &st->unk105B0.data);
-    t = &st->unkC430.data;
+    st->gadgetBag.data.shields[1].base.id = 100;
+    st->gadgetBag.data.shields[1].base.gemSlots = 2;
+    st->gadgetBag.data.shieldGems[1][0] = 4;
+    st->gadgetBag.data.gems[3].id = 272;
+    st->gadgetBag.data.gemSet[3] = 2 | VS_CTR_SET_SHIELD;
+    r = pc_ctr_copy_item(PC_CTR_COPY | 3, &st->container.data, 1, &st->gadgetBag.data);
+    t = &st->container.data;
     CHECK(r == 1 && t->shieldGems[0][0] == 1 && t->gemSet[0] == (1 | VS_CTR_SET_SHIELD) && t->gems[0].id == 272,
         "shield copied, its gem set in shield 1 (%#x)", t->gemSet[0]);
     CHECK(pc_ctr_parent(5, 0, t) == 0 && pc_ctr_set_shield(5, 0, t) == 1, "a shield's gem: no parent weapon, shield 1");
     /* capacities (container): the setting is the limit: 32 weapons */
     reset();
     pc_container_capacity = 32;
-    weapon(&st->unk105B0, 0, 0, 0, 1, 0, 3);
+    weapon(&st->gadgetBag, 0, 0, 0, 1, 0, 3);
     for (int i = 0; i < 32; ++i)
-        st->unkC430.data.weaponBlade[i] = 1;
-    CHECK(pc_ctr_copy_item(PC_CTR_COPY | 0, &st->unkC430.data, 0, &st->unk105B0.data) == 0, "32 weapons: no room");
-    memset(&st->unkC430, 0, sizeof st->unkC430);
+        st->container.data.weaponBlade[i] = 1;
+    CHECK(pc_ctr_copy_item(PC_CTR_COPY | 0, &st->container.data, 0, &st->gadgetBag.data) == 0, "32 weapons: no room");
+    memset(&st->container, 0, sizeof st->container);
     pc_container_capacity = 64;
     for (int i = 0; i < 64; ++i)
-        st->unkC430.data.blades[i].id = 1;
-    CHECK(pc_ctr_copy_item(0, &st->unkC430.data, 0, &st->unk105B0.data) == 0, "64 blades: no room for a weapon");
-    memset(&st->unkC430, 0, sizeof st->unkC430);
+        st->container.data.blades[i].id = 1;
+    CHECK(pc_ctr_copy_item(0, &st->container.data, 0, &st->gadgetBag.data) == 0, "64 blades: no room for a weapon");
+    memset(&st->container, 0, sizeof st->container);
     pc_container_capacity = 192;
     for (int i = 0; i < 192; ++i)
-        st->unkC430.data.gems[i].id = 262;
-    CHECK(pc_ctr_copy_item(0, &st->unkC430.data, 0, &st->unk105B0.data) == 0, "192 gems: no room for a gemmed weapon");
-    st->unkC430.data.gems[191].id = 0;
-    CHECK(pc_ctr_copy_item(0, &st->unkC430.data, 0, &st->unk105B0.data) == 1, "191 gems: room for one more gem");
+        st->container.data.gems[i].id = 262;
+    CHECK(pc_ctr_copy_item(0, &st->container.data, 0, &st->gadgetBag.data) == 0, "192 gems: no room for a gemmed weapon");
+    st->container.data.gems[191].id = 0;
+    CHECK(pc_ctr_copy_item(0, &st->container.data, 0, &st->gadgetBag.data) == 1, "191 gems: room for one more gem");
     pc_container_capacity = PC_CTR_CAP_DEFAULT;
     (void)c;
 
     /* past a byte: weapon 300 of 999 with blade 700, grip 800, gems 650 and 950, copied across and back */
     reset();
-    weapon(&st->unkC430, 299, 699, 799, 649, 949, 3);
-    r = pc_ctr_copy_item(PC_CTR_COPY | 0, &st->unk105B0.data, 299, &st->unkC430.data);
-    t = &st->unk105B0.data;
+    weapon(&st->container, 299, 699, 799, 649, 949, 3);
+    r = pc_ctr_copy_item(PC_CTR_COPY | 0, &st->gadgetBag.data, 299, &st->container.data);
+    t = &st->gadgetBag.data;
     CHECK(r == 1 && t->weaponBlade[0] == 1 && t->bladeWeapon[0] == 1 && t->gripWeapon[0] == 1 && t->gemSet[1] == 1,
         "a weapon at slot 300 copies with parts from slots 700, 800, 650 and 950 (r %d)", r);
-    r = pc_ctr_copy_item(PC_CTR_COPY | 0, &st->unkC430.data, 0, &st->unk105B0.data); /* and back: first free slot */
-    CHECK(r == 1 && st->unkC430.data.weaponBlade[0] == 1 && st->unkC430.data.weaponGems[0][1] == 2, "and back (r %d)", r);
-    memset(&st->unkC430, 0, sizeof st->unkC430);
-    st->unk105B0.data.armor[0].id = 5;
+    r = pc_ctr_copy_item(PC_CTR_COPY | 0, &st->container.data, 0, &st->gadgetBag.data); /* and back: first free slot */
+    CHECK(r == 1 && st->container.data.weaponBlade[0] == 1 && st->container.data.weaponGems[0][1] == 2, "and back (r %d)", r);
+    memset(&st->container, 0, sizeof st->container);
+    st->gadgetBag.data.armor[0].id = 5;
     for (int i = 0; i < 300; ++i)
-        CHECK(pc_ctr_copy_item(PC_CTR_COPY | 4, &st->unkC430.data, 0, &st->unk105B0.data) == i + 1, "armor %d goes to slot %d", i, i + 1);
-    CHECK(pc_ctr_count(4, &st->unkC430.data) == 300 && pc_ctr_empty_slot(4, &st->unkC430.data) == 300,
+        CHECK(pc_ctr_copy_item(PC_CTR_COPY | 4, &st->container.data, 0, &st->gadgetBag.data) == i + 1, "armor %d goes to slot %d", i, i + 1);
+    CHECK(pc_ctr_count(4, &st->container.data) == 300 && pc_ctr_empty_slot(4, &st->container.data) == 300,
         "300 armor: the next free slot is the 301st");
     /* a gem set in shield 200 (past 127) carries its link; the weapon flag is not mistaken for it */
-    memset(&st->unkC430, 0, sizeof st->unkC430);
-    memset(&st->unk105B0, 0, sizeof st->unk105B0);
-    st->unkC430.data.shields[199].base.id = 100;
-    st->unkC430.data.shields[199].base.gemSlots = 1;
-    st->unkC430.data.shieldGems[199][0] = 300;
-    st->unkC430.data.gems[299].id = 273;
-    st->unkC430.data.gemSet[299] = 200 | VS_CTR_SET_SHIELD;
-    CHECK(pc_ctr_set_shield(5, 299, &st->unkC430.data) == 200 && pc_ctr_parent(5, 299, &st->unkC430.data) == 0,
+    memset(&st->container, 0, sizeof st->container);
+    memset(&st->gadgetBag, 0, sizeof st->gadgetBag);
+    st->container.data.shields[199].base.id = 100;
+    st->container.data.shields[199].base.gemSlots = 1;
+    st->container.data.shieldGems[199][0] = 300;
+    st->container.data.gems[299].id = 273;
+    st->container.data.gemSet[299] = 200 | VS_CTR_SET_SHIELD;
+    CHECK(pc_ctr_set_shield(5, 299, &st->container.data) == 200 && pc_ctr_parent(5, 299, &st->container.data) == 0,
         "a gem set in shield 200: the shield, no weapon");
-    r = pc_ctr_copy_item(PC_CTR_COPY | 3, &st->unk105B0.data, 199, &st->unkC430.data);
-    CHECK(r == 1 && st->unk105B0.data.shieldGems[0][0] == 1 && st->unk105B0.data.gemSet[0] == (1 | VS_CTR_SET_SHIELD),
+    r = pc_ctr_copy_item(PC_CTR_COPY | 3, &st->gadgetBag.data, 199, &st->container.data);
+    CHECK(r == 1 && st->gadgetBag.data.shieldGems[0][0] == 1 && st->gadgetBag.data.gemSet[0] == (1 | VS_CTR_SET_SHIELD),
         "the shield 200 and its gem copy with the link renumbered (r %d)", r);
-    st->unkC430.data.gemSet[299] = 200; /* a weapon 200 (the old 0x80 bit would read it as a shield) */
-    CHECK(pc_ctr_parent(5, 299, &st->unkC430.data) == 200 && pc_ctr_set_shield(5, 299, &st->unkC430.data) == 0,
+    st->container.data.gemSet[299] = 200; /* a weapon 200 (the old 0x80 bit would read it as a shield) */
+    CHECK(pc_ctr_parent(5, 299, &st->container.data) == 200 && pc_ctr_set_shield(5, 299, &st->container.data) == 0,
         "a gem set in weapon 200: the weapon, no shield");
 }
 
 static void test_defragment(void)
 {
     reset();
-    vs_menu_container* k = &st->unkC430;
+    vs_menu_container* k = &st->container;
     k->data.armor[5].id = 1;
     k->data.armor[2].id = 2;
     k->data.armor[9].id = 3;
@@ -334,28 +334,28 @@ static void test_staging(void)
     pc_ctr c;
     reset();
     /* Remove: container weapon (2 gems) staged, then misc */
-    weapon(&st->unkC430, 3, 6, 2, 10, 11, 3);
-    pc_ctr_defragment(0, &st->unkC430);
-    misc(&st->unkC430, 7, 330, 70);
-    misc(&st->unk105B0, 0, 330, 60);
+    weapon(&st->container, 3, 6, 2, 10, 11, 3);
+    pc_ctr_defragment(0, &st->container);
+    misc(&st->container, 7, 330, 70);
+    misc(&st->gadgetBag, 0, 330, 60);
     c = ctx(0);
     CHECK(pc_ctr_fits(&c, 0, 3) == 0, "a weapon fits an empty bag (%d)", pc_ctr_fits(&c, 0, 3));
     pc_ctr_stage(&c, 0, 3);
     pc_ctr_transfer_clean(&c);
     CHECK(pc_ctr_transfer_count(&c) == 5, "staged weapon: 1 + blade + grip + 2 gems entries (%d)",
         pc_ctr_transfer_count(&c));
-    CHECK(pc_ctr_count(0, &st->unkC430.data) == 0 && pc_ctr_count(0, &st->unk87B0) == 1,
+    CHECK(pc_ctr_count(0, &st->container.data) == 0 && pc_ctr_count(0, &st->stagedTransfer) == 1,
         "the source's weapon moved to staging");
     pc_ctr_stage(&c, 6, 7);
     pc_ctr_transfer_clean(&c);
-    CHECK(pc_ctr_misc_count(&c) == 2 && st->unk4BB0.misc[0].count == 100 && st->unk4BB0.misc[1].count == 30,
+    CHECK(pc_ctr_misc_count(&c) == 2 && st->transferPreview.misc[0].count == 100 && st->transferPreview.misc[1].count == 30,
         "the misc simulation: 60 + 70 -> 100 and 30, 2 stacks (vs_menu_containerTransferredMiscCount %d)", pc_ctr_misc_count(&c));
     /* unstage the misc (entry 5) and stage it again */
     pc_ctr_unstage(&c, 5);
     pc_ctr_transfer_clean(&c);
-    CHECK(pc_ctr_transfer_count(&c) == 5 && pc_ctr_count(6, &st->unkC430.data) == 1, "unstaged: back in the source");
-    pc_ctr_defragment(6, &st->unkC430);
-    pc_ctr_stage(&c, 6, st->unkC430.indices.misc[0] - 1);
+    CHECK(pc_ctr_transfer_count(&c) == 5 && pc_ctr_count(6, &st->container.data) == 1, "unstaged: back in the source");
+    pc_ctr_defragment(6, &st->container);
+    pc_ctr_stage(&c, 6, st->container.indices.misc[0] - 1);
     pc_ctr_transfer_clean(&c);
     /* rows of the transfer list: the weapon's parts locked */
     int cat[64], slot[64], flags[64];
@@ -365,17 +365,17 @@ static void test_staging(void)
         locked += (flags[i] & PC_CTR_ROW_LOCKED) != 0;
     CHECK(n == 6 && locked == 4, "tab 7: 6 rows, the weapon's 4 parts locked (%d, %d)", n, locked);
     pc_ctr_commit(&c);
-    vs_menu_containerData* b = &st->unk105B0.data;
+    vs_menu_containerData* b = &st->gadgetBag.data;
     CHECK(st->itemsToTransfer[0] == 0 && pc_ctr_count(0, b) == 1 && pc_ctr_count(1, b) == 1 && pc_ctr_count(5, b) == 2
               && b->misc[0].count == 100 && b->misc[1].count == 30 && b->weaponBlade[0] == 1
               && b->bladeWeapon[0] == 1,
         "commit: the weapon with its parts and the misc in the bag, the list empty");
-    CHECK(st->unk105B0.indices.weapons[0] == 1 && st->unk105B0.indices.misc[1] == 2, "commit: the destination defragmented");
+    CHECK(st->gadgetBag.indices.weapons[0] == 1 && st->gadgetBag.indices.misc[1] == 2, "commit: the destination defragmented");
     /* bag caps in Remove mode: 8 weapons */
     reset();
     for (int i = 0; i < 8; ++i)
-        st->unk105B0.data.weaponBlade[i] = 1;
-    weapon(&st->unkC430, 0, 0, 0, 0, 0, 2);
+        st->gadgetBag.data.weaponBlade[i] = 1;
+    weapon(&st->container, 0, 0, 0, 0, 0, 2);
     c = ctx(0);
     CHECK(pc_ctr_fits(&c, 0, 0) == 2, "Remove: the bag's 8 weapons: no room (2)");
     c = ctx(1); /* Store: the container's 32 */
@@ -384,10 +384,10 @@ static void test_staging(void)
     reset();
     for (int i = 0; i < 63; ++i)
         st->itemsToTransfer[i] = PC_CTR_ENTRY(4, 0);
-    weapon(&st->unkC430, 0, 0, 0, 0, 0, 2);
+    weapon(&st->container, 0, 0, 0, 0, 0, 2);
     c = ctx(0);
     CHECK(pc_ctr_fits(&c, 0, 0) == 1, "63 entries + a weapon (2 + parts) passes 64: 1");
-    st->unkC430.data.armor[0].id = 5;
+    st->container.data.armor[0].id = 5;
     CHECK(pc_ctr_fits(&c, 4, 0) == 0, "63 entries + an armor fits");
 }
 
@@ -398,17 +398,17 @@ static void test_actions(void)
     /* the misc full-merge exception: 64 staged, the item merges whole into staged stacks */
     reset();
     for (int i = 0; i < 64; ++i)
-        st->unk87B0.misc[i].id = 330 + (i == 0 ? 0 : 1), st->unk87B0.misc[i].count = i == 0 ? 50 : 100;
+        st->stagedTransfer.misc[i].id = 330 + (i == 0 ? 0 : 1), st->stagedTransfer.misc[i].count = i == 0 ? 50 : 100;
     for (int i = 0; i < 64; ++i)
         st->itemsToTransfer[i] = PC_CTR_ENTRY(6, i);
-    misc(&st->unkC430, 0, 330, 40);
+    misc(&st->container, 0, 330, 40);
     c = ctx(1); /* Store: bag misc to the container */
-    st->unkC430.data.misc[0].id = 0;
-    misc(&st->unk105B0, 0, 330, 40);
+    st->container.data.misc[0].id = 0;
+    misc(&st->gadgetBag, 0, 330, 40);
     c = ctx(1);
     pc_ctr_build_actions(&c, 6, 1, &a);
     CHECK(a.kind[0] == PC_CTR_ACT_TRANSFER && a.enabled[0], "64 staged, 40 onto a staged 50: merges whole, allowed");
-    st->unk105B0.data.misc[0].count = 60;
+    st->gadgetBag.data.misc[0].count = 60;
     pc_ctr_build_actions(&c, 6, 1, &a);
     CHECK(!a.enabled[0] && a.reason[0] == 0x82 && a.reason_menu[0] == 1,
         "64 staged, 60 onto a staged 50: maxItemsSelected (0x82) (%d %#x)", a.enabled[0], a.reason[0]);
@@ -416,16 +416,16 @@ static void test_actions(void)
               && a.kind[3] == PC_CTR_ACT_SORT,
         "misc: Store, Discard, Discard all, Sort (%d)", a.count);
     /* a key: storingProhibited, cannotDiscard */
-    st->unk105B0.data.misc[0].id = 0x1CA;
+    st->gadgetBag.data.misc[0].id = 0x1CA;
     pc_ctr_build_actions(&c, 6, 1, &a);
     CHECK(!a.enabled[0] && a.reason[0] == 0x33 && !a.enabled[1] && a.reason[1] == 666 && !a.enabled[2],
         "a key: no transfer (0x33), no discard (666), no discard all");
     /* an equipped weapon; a blade of it (Search on, Discard off: equipped) */
     reset();
-    weapon(&st->unk105B0, 0, 0, 0, 1, 0, 3);
-    st->unk105B0.data.weapons[0].isEquipped = 1;
-    pc_ctr_defragment(0, &st->unk105B0);
-    pc_ctr_defragment(1, &st->unk105B0);
+    weapon(&st->gadgetBag, 0, 0, 0, 1, 0, 3);
+    st->gadgetBag.data.weapons[0].isEquipped = 1;
+    pc_ctr_defragment(0, &st->gadgetBag);
+    pc_ctr_defragment(1, &st->gadgetBag);
     c = ctx(1);
     pc_ctr_build_actions(&c, 0, 1, &a);
     CHECK(!a.enabled[0] && a.reason[0] == 0x4A && a.count == 3 && !a.enabled[1] && a.reason[1] == 664,
@@ -434,7 +434,7 @@ static void test_actions(void)
     CHECK(!a.enabled[0] && a.reason[0] == 4 && a.reason_menu[0] == 2 && a.kind[1] == PC_CTR_ACT_SEARCH
               && a.enabled[1] && !a.enabled[2] && a.reason[2] == 664,
         "an equipped weapon's blade: itemIsEquipped (index 4), Search, no discard");
-    st->unk105B0.data.weapons[0].isEquipped = 0;
+    st->gadgetBag.data.weapons[0].isEquipped = 0;
     pc_ctr_build_actions(&c, 1, 1, &a);
     CHECK(a.reason[0] == 5 && a.reason[2] == 665, "a combined blade: itemIsCombined (index 5), discard 665");
 }
@@ -445,13 +445,13 @@ static void test_sort_discard(void)
     const char* stats;
     reset();
     c = ctx(0);
-    misc(&st->unkC430, 0, 335, 5);
-    misc(&st->unkC430, 1, 331, 9);
-    misc(&st->unkC430, 2, 335, 7);
-    misc(&st->unkC430, 3, 333, 9);
+    misc(&st->container, 0, 335, 5);
+    misc(&st->container, 1, 331, 9);
+    misc(&st->container, 2, 335, 7);
+    misc(&st->container, 3, 333, 9);
     CHECK(pc_ctr_sort_stats(6, &stats) == 3 && stats[1] == 56 && stats[2] == PC_SORT_NAME, "misc sorts: id, QUANTITY (56), By name");
     pc_ctr_sort(&c, 6, 0); /* by id: ascending (negated), ties in list order */
-    u_short* m = st->unkC430.indices.misc;
+    u_short* m = st->container.indices.misc;
     CHECK(m[0] == 2 && m[1] == 4 && m[2] == 1 && m[3] == 3, "by id: 331, 333, 335 (slot 1), 335 (slot 3): %d %d %d %d",
         m[0], m[1], m[2], m[3]);
     pc_ctr_sort(&c, 6, 1); /* quantity: descending, stable */
@@ -459,29 +459,29 @@ static void test_sort_discard(void)
         m[1], m[2], m[3]);
     /* weapons through the stat callback: stat 0 negated (ascending) */
     for (int i = 0; i < 3; ++i) {
-        weapon(&st->unkC430, i, i, i, 0, 0, 2);
-        st->unkC430.data.weapons[i].name[0] = "CAB"[i];
+        weapon(&st->container, i, i, i, 0, 0, 2);
+        st->container.data.weapons[i].name[0] = "CAB"[i];
     }
-    pc_ctr_defragment(0, &st->unkC430);
+    pc_ctr_defragment(0, &st->container);
     pc_ctr_sort(&c, 0, 0);
-    u_short* w = st->unkC430.indices.weapons;
+    u_short* w = st->container.indices.weapons;
     CHECK(w[0] == 2 && w[1] == 3 && w[2] == 1, "weapons by a negated key: A, B, C (%d %d %d)", w[0], w[1], w[2]);
     /* gems (equipment sort, entry 0 = STR) */
-    st->unkC430.data.gems[4].id = 262, st->unkC430.data.gems[9].id = 262, st->unkC430.data.gems[2].id = 261;
-    pc_ctr_defragment(5, &st->unkC430);
+    st->container.data.gems[4].id = 262, st->container.data.gems[9].id = 262, st->container.data.gems[2].id = 261;
+    pc_ctr_defragment(5, &st->container);
     pc_ctr_sort(&c, 5, 0);
-    u_short* g = st->unkC430.indices.gems;
+    u_short* g = st->container.indices.gems;
     CHECK(g[0] == 3 && g[1] == 5 && g[2] == 10, "gems by -id: 261, then the two 262 in list order (%d %d %d)", g[0],
         g[1], g[2]);
     /* discards */
     pc_ctr_discard(&c, 6, 0, 1, 2);
-    CHECK(st->unkC430.data.misc[0].count == 3, "discard 2 of 5: 3 left");
+    CHECK(st->container.data.misc[0].count == 3, "discard 2 of 5: 3 left");
     pc_ctr_discard(&c, 6, 0, 1, 3);
-    CHECK(st->unkC430.data.misc[0].id == 0 && st->unkC430.data.misc[0].index == 1, "discard the whole stack: cleared");
+    CHECK(st->container.data.misc[0].id == 0 && st->container.data.misc[0].index == 1, "discard the whole stack: cleared");
     pc_ctr_discard(&c, 6, 1, 2, 0);
-    CHECK(st->unkC430.data.misc[1].id == 0, "discard all: cleared");
+    CHECK(st->container.data.misc[1].id == 0, "discard all: cleared");
     pc_ctr_discard(&c, 0, 1, 0, 0);
-    CHECK(st->unkC430.data.weaponBlade[1] == 0 && st->unkC430.data.blades[1].id == 0, "discard a weapon: its parts too");
+    CHECK(st->container.data.weaponBlade[1] == 0 && st->container.data.blades[1].id == 0, "discard a weapon: its parts too");
 }
 
 /* By name, 1..: ids 1..6 in this order of the list; every category */
@@ -515,19 +515,19 @@ static void test_name_sort(void)
     reset();
     c = ctx(0);
     for (int cat = 0; cat < 7; ++cat) {
-        u_short* list = pc_ctr_indices(cat, &st->unkC430);
+        u_short* list = pc_ctr_indices(cat, &st->container);
         int n = pc_ctr_sort_stats(cat, &stats);
         CHECK(n > 0 && stats[n - 1] == PC_SORT_NAME, "category %d: By name is the sort list's last row", cat);
         for (int i = 0; i < 6; ++i) {
             /* slots in reverse of the list, so the list order is not the slot order */
-            set_name_record(&st->unkC430.data, cat, 5 - i, order[i]);
+            set_name_record(&st->container.data, cat, 5 - i, order[i]);
             list[i] = 6 - i;
         }
         pc_ctr_sort(&c, cat, n - 1);
         for (int i = 0; i < 6; ++i) {
             int slot = list[i] - 1, id = 0;
             char nm[64];
-            item_name(0, &st->unkC430.data, cat, slot, nm, sizeof nm);
+            item_name(0, &st->container.data, cat, slot, nm, sizeof nm);
             for (id = 1; id < 7; ++id)
                 if (!strcmp(nm, fake_names[id]) && (cat != 0 || id == want[i]))
                     break;
@@ -578,10 +578,10 @@ static void test_bag(void)
     bag.armor[15].id = 9, bag_idx.armor[0] = 16;
     c = ctx(0);
     pc_ctr_bag_to_container(&c);
-    CHECK(st->unk105B0.data.misc[3].count == 12 && st->unk105B0.indices.misc[0] == 4 && st->unk105B0.data.armor[15].id == 9
-              && st->unk105B0.indices.armor[0] == 16,
+    CHECK(st->gadgetBag.data.misc[3].count == 12 && st->gadgetBag.indices.misc[0] == 4 && st->gadgetBag.data.armor[15].id == 9
+              && st->gadgetBag.indices.armor[0] == 16,
         "the bag widened (1/4 of each array, the u_char lists to u_short)");
-    st->unk105B0.data.misc[5].id = 331, st->unk105B0.data.misc[5].count = 1;
+    st->gadgetBag.data.misc[5].id = 331, st->gadgetBag.data.misc[5].count = 1;
     pc_ctr_container_to_bag(&c);
     CHECK(bag.misc[5].id == 331 && bag_idx.misc[1] == 6 && bag_idx.misc[0] == 4, "back: defragmented, truncated (%d %d)",
         bag_idx.misc[0], bag_idx.misc[1]);
@@ -605,7 +605,7 @@ static void test_bag(void)
         memcpy(&before, &bag, sizeof bag);
         c = ctx(0);
         pc_ctr_bag_to_container(&c);
-        t = &st->unk105B0.data;
+        t = &st->gadgetBag.data;
         CHECK(t->weaponBlade[5] == 14 && t->weaponGrip[5] == 9 && t->weaponGems[5][0] == 40 && t->weaponGems[5][1] == 41
                 && t->bladeWeapon[13] == 6 && t->gripWeapon[8] == 6 && t->gemSet[39] == 6 && t->shieldGems[7][0] == 48
                 && t->gemSet[47] == (8 | VS_CTR_SET_SHIELD) && t->weapons[5].gems[3] == 0x77 && narrow_clean(t),
@@ -640,16 +640,16 @@ static void test_capacity(void)
     /* a lowered setting stops adding but never hides what is there: 20 gems, setting 5 */
     reset();
     for (c = 0; c < 20; ++c) {
-        st->unkC430.data.gems[c].id = 270;
-        st->unkC430.data.gems[c].index = c + 1;
+        st->container.data.gems[c].id = 270;
+        st->container.data.gems[c].index = c + 1;
     }
     pc_container_capacity = 5;
-    CHECK(pc_ctr_count(5, &st->unkC430.data) == 20, "counts see every record whatever the setting");
+    CHECK(pc_ctr_count(5, &st->container.data) == 20, "counts see every record whatever the setting");
     {
         static vs_menu_containerData src;
         memset(&src, 0, sizeof src);
         src.gems[0].id = 271;
-        CHECK(pc_ctr_copy_item(PC_CTR_COPY | 5, &st->unkC430.data, 0, &src) == 0, "full at or above the limit: no room");
+        CHECK(pc_ctr_copy_item(PC_CTR_COPY | 5, &st->container.data, 0, &src) == 0, "full at or above the limit: no room");
     }
     pc_container_capacity = PC_CTR_CAP_DEFAULT;
 }
@@ -782,7 +782,7 @@ static void test_store(void)
     /* the working container -> the store -> the working container, unchanged (indices NULL: slot order) */
     reset();
     {
-        vs_menu_container* k = &st->unkC430;
+        vs_menu_container* k = &st->container;
         weapon(k, 0, 3, 5, 7, 9, 2);
         weapon(k, 1, 0, 1, 2, 0, 1);
         k->data.shields[0].base.id = 6;
@@ -1201,17 +1201,17 @@ static int layout(void)
     printf("\"work\":{\"size\":%d,\"slots\":%d,\"indices\":%d,\"arrays\":{\"weapons\":%d,\"shields\":%d,\"blades\":%d,"
            "\"grips\":%d,\"armor\":%d,\"gems\":%d,\"misc\":%d},\"refs\":{\"weaponBlade\":%d,\"weaponGrip\":%d,"
            "\"weaponGems\":%d,\"shieldGems\":%d,\"bladeWeapon\":%d,\"gripWeapon\":%d,\"gemSet\":%d},"
-           "\"storage\":{\"size\":%d,\"unkFB0\":%d,\"unk4BB0\":%d,\"unk87B0\":%d,\"itemsToTransfer\":%d,\"unkC430\":%d,"
-           "\"unk105B0\":%d}},",
+           "\"storage\":{\"size\":%d,\"storedContainer\":%d,\"transferPreview\":%d,\"stagedTransfer\":%d,\"itemsToTransfer\":%d,\"container\":%d,"
+           "\"gadgetBag\":%d}},",
         (int)sizeof(vs_menu_containerData), VS_MENU_CONTAINER_SLOTS, (int)sizeof(vs_menu_containerIndices),
         OFF(vs_menu_containerData, weapons), OFF(vs_menu_containerData, shields), OFF(vs_menu_containerData, blades),
         OFF(vs_menu_containerData, grips), OFF(vs_menu_containerData, armor), OFF(vs_menu_containerData, gems),
         OFF(vs_menu_containerData, misc), OFF(vs_menu_containerData, weaponBlade), OFF(vs_menu_containerData, weaponGrip),
         OFF(vs_menu_containerData, weaponGems), OFF(vs_menu_containerData, shieldGems), OFF(vs_menu_containerData, bladeWeapon),
         OFF(vs_menu_containerData, gripWeapon), OFF(vs_menu_containerData, gemSet), (int)sizeof(vs_menu_inventoryStorage_t),
-        OFF(vs_menu_inventoryStorage_t, unkFB0), OFF(vs_menu_inventoryStorage_t, unk4BB0), OFF(vs_menu_inventoryStorage_t, unk87B0),
-        OFF(vs_menu_inventoryStorage_t, itemsToTransfer), OFF(vs_menu_inventoryStorage_t, unkC430),
-        OFF(vs_menu_inventoryStorage_t, unk105B0));
+        OFF(vs_menu_inventoryStorage_t, storedContainer), OFF(vs_menu_inventoryStorage_t, transferPreview), OFF(vs_menu_inventoryStorage_t, stagedTransfer),
+        OFF(vs_menu_inventoryStorage_t, itemsToTransfer), OFF(vs_menu_inventoryStorage_t, container),
+        OFF(vs_menu_inventoryStorage_t, gadgetBag));
     printf("\"sizes\":{\"weapons\":%d,\"shields\":%d,\"blades\":%d,\"grips\":%d,\"armor\":%d,\"gems\":%d,"
            "\"misc\":%d},",
         (int)sizeof(vs_main_inventoryWeapon), (int)sizeof(vs_main_inventoryShield), (int)sizeof(vs_main_inventoryBlade),
@@ -1263,7 +1263,7 @@ static int import_check(const char* path)
 }
 
 /* --work CARD OUT: a card's container section (0x3C00 decoded bytes) as the game puts it into the working container's data
- * (the unkFB0 the container menu starts from), written to OUT; --card-from-work WORK OUT: a working container (its data, then its
+ * (the storedContainer the container menu starts from), written to OUT; --card-from-work WORK OUT: a working container (its data, then its
  * display order) as the card section the save carries. For pc/tests/ui_container_smoke.py to compare the game's RAM with. */
 static int convert(const char* mode, const char* in_path, const char* out_path)
 {

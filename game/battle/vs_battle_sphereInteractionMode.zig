@@ -6,6 +6,6 @@ const v = @import("views_5BE50");
 pub fn vs_battle_sphereInteractionMode() callconv(.c) c_int {
     const rec = v.g.vs_battle_targetSphere().* orelse return 0;
     if (rec.wireShape != 0) return 0;
-    if (rec.unk38.vec.pad == 0 or (v.g.vs_main_buttonsState().* & 0x80) != 0) return 1;
+    if (rec.cursorOffset.vec.pad == 0 or (v.g.vs_main_buttonsState().* & 0x80) != 0) return 1;
     return 2;
 }

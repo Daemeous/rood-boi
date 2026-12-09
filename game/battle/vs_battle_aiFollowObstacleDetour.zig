@@ -36,7 +36,7 @@ pub fn vs_battle_aiFollowObstacleDetour(state: ?*v.vs_battle_aiState, test_: c.m
     var path: v.movementPath = s.movementFlags.path;
     const bits = &path.bits;
     s.flags4.b[1] = 0;
-    s.flags0.b[1] = s.unk199;
+    s.flags0.b[1] = s.detourRun;
     done: {
         stop: {
             keep: {

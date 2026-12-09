@@ -19,7 +19,7 @@ fn routeTarget(state: *ai.vs_battle_aiState) void {
         c.pc_route_continuation(state, @truncate(@intFromPtr(state)));
         return;
     }
-    const target = state.unk160;
+    const target = state.scriptedTargetXZ;
     const x = target & 65535;
     const z = target >> 16;
     state.moveX = @bitCast(x);
@@ -77,12 +77,12 @@ pub fn updateActorNavigation() callconv(.c) void {
         const ground: c_uint = nav_grid.cell(RoomTiles.flags().*.?, tile_x, tile_z).* & 15;
         x &= 65535;
         z &= 65535;
-        state.unk120 = (x >> 6) | ((z >> 6) << 16);
+        state.finePositionXZ = (x >> 6) | ((z >> 6) << 16);
         state.area = @truncate(ground);
         state.terrain132 = @bitCast(@as(u8, @truncate(ground)));
         pad.move.cache.word = 0;
-        const target = state.unk160;
-        if (state.unk125 == 0) {
+        const target = state.scriptedTargetXZ;
+        if (state.locomotionMode == 0) {
             if (c.vs_core_mathSquaredVectorLength(@bitCast((target & 65535) -% x), 0, @bitCast((target >> 16) -% z)) >= 1024) {
                 routeTarget(state);
                 continue;
