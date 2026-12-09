@@ -6,7 +6,6 @@
 #include "pc/src/game/BATTLE/BATTLE.PRG/573B8.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/5BF94.h"
 #include "pc/src/game/BATTLE/BATTLE.PRG/func_8006B57C_t.h"
-#include "pc/src/game/BATTLE/BATTLE.PRG/mod/inventory.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/C48.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/2D10.h"
 #include "pc/src/game/MENU/MAINMENU.PRG/58EC.h"
@@ -19,6 +18,9 @@
 #include <memory.h>
 #include "pc/src/memory_card.h"
 #include "pc/src/game_save_live.h"
+#ifdef VS_BIG_INVENTORY
+#include "pc/src/bigbag.h"
+#endif
 #include <string.h>
 #include <libetc.h>
 
@@ -287,8 +289,12 @@ static int _pcLoadPort, _pcLoadFile;
 
 static int _applyLoadedSaveFile(int apply)
 {
-    if (apply)
+    if (apply) {
         pc_game_save_apply_live(&_nativeLoadedSave);
+#ifdef VS_BIG_INVENTORY
+        pc_bigbag_loaded(_pcLoadPort, _pcLoadFile); /* the second half joins the bag (pc/src/bigbag.h) */
+#endif
+    }
     return 0;
 }
 
@@ -340,6 +346,9 @@ static void _packageGameSaveData(int targetFile)
     tail[15] = 0;
     _rMemcpy(save->cardArt.iconPalette, _mcData->fileIconPalettes[targetFile], sizeof save->cardArt.iconPalette);
     _rMemcpy(save->cardArt.iconPixels, _mcData->fileIconBitmaps[targetFile], sizeof save->cardArt.iconPixels);
+#ifdef VS_BIG_INVENTORY
+    resident = pc_bigbag_storage(resident); /* the bag's second half after the journey's items (pc/src/bigbag.h) */
+#endif
     _nativePendingStorage = resident;
     if (resident) {
         pc_store_to_card(resident, &save->container);
@@ -398,6 +407,9 @@ static int _saveFile(int portFile)
     if (pc_native_save_write(slot, file, &_nativePendingSave, _nativePendingStorage))
         return -1;
     pc_resident_saved();
+#ifdef VS_BIG_INVENTORY
+    pc_bigbag_saved(slot, file); /* the bag file, against the save just written */
+#endif
     return 1;
 }
 
@@ -3227,6 +3239,9 @@ int vs_menu7_saveContainerMenu(u_char* state)
         if (!(*(u_int*)&vs_main_settings & 0x10)) {
             if (!pc_resident_get()) {
                 pc_game_save_apply_container(&_nativeLoadedSave);
+#ifdef VS_BIG_INVENTORY
+                pc_bigbag_strip(_pcLoadPort, _pcLoadFile); /* the bag holds its second half */
+#endif
             }
             pc_resident_open(&storage->storedContainer, NULL);
         }

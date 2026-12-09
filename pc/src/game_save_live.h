@@ -4,6 +4,15 @@
 #include "game_save.h"
 #include "ui/container_resident.h"
 
+#ifdef VS_BIG_INVENTORY
+/* The Merlose mod's bigger bag (pc/src/big_inventory.c, pc/src/bigbag.h): the save's half of the bag, put in
+ * order on a copy that keeps the second half for the storage the save carries (pc_bigbag_storage), and the
+ * bag from a save's half (the second half joins it when the save's storage is resident: pc_bigbag_loaded). */
+void pc_bigbag_capture(vs_main_savedInventory_t* bag, vs_main_savedInventoryIndices_t* order,
+    unsigned char* scriptFlags);
+void pc_bigbag_apply(const vs_main_savedInventory_t* bag, const vs_main_savedInventoryIndices_t* order);
+#endif
+
 /* Staged between the game's menu load and its apply step, in snapshot state. */
 extern pc_store pc_native_loaded_storage;
 
@@ -31,8 +40,12 @@ static inline void pc_game_save_capture_live(pc_game_save* save, int location, i
     save->fileIdentity.generation = save->settings.saveFileGeneration;
     save->fileIdentity.cumulativeSaveCount = save->settings.cumulativeSaveCount;
     save->ashley = vs_state_ashleySnapshot.stats;
+#ifdef VS_BIG_INVENTORY
+    pc_bigbag_capture(&save->inventory, &save->inventoryIndices, save->scriptFlags); /* (the flags: captured above) */
+#else
     save->inventory = vs_main_inventory;
     save->inventoryIndices = vs_main_inventoryIndices;
+#endif
     pc_game_save_read_location(&save->location, &vs_state_savedEntryDoor);
     save->score = vs_main_scoredata;
     save->roomCacheSlot = vs_state_currentRoomStateSlot;
@@ -50,8 +63,12 @@ static inline void pc_game_save_apply_state(const pc_game_save* save)
     vs_main_mapStatus = save->visits;
     vs_main_settings = save->settings;
     vs_state_ashleySnapshot = (vs_state_AshleySnapshot){ .stats = save->ashley };
+#ifdef VS_BIG_INVENTORY
+    pc_bigbag_apply(&save->inventory, &save->inventoryIndices);
+#else
     vs_main_inventory = save->inventory;
     vs_main_inventoryIndices = save->inventoryIndices;
+#endif
     pc_game_save_write_location(&vs_state_savedEntryDoor, &save->location);
     vs_main_scoredata = save->score;
     vs_state_currentRoomStateSlot = save->roomCacheSlot;
