@@ -70,9 +70,9 @@ int pc_ui_item_record_id(int category, int i);
 void pc_ui_items_rebuild(int category);
 void pc_ui_equip_describe(int kind, int index, pc_ui_item* out);
 
-#define N_WEAPONS 8
-#define N_SHIELDS 8
-#define N_ARMOR 16
+#define N_WEAPONS VS_INVENTORY_WEAPONS
+#define N_SHIELDS VS_INVENTORY_SHIELDS
+#define N_ARMOR VS_INVENTORY_ARMOR
 #define ACCESSORY_LIMB 7
 
 static pc_ui_equipment snap __attribute__((section(".data.rood_host"))); /* (a host copy of what the game holds, made each frame: not the game's memory) */
@@ -419,7 +419,7 @@ static void rebuild_indices(int category)
     static u_char* const lists[7] = { vs_main_inventoryIndices.weapons, vs_main_inventoryIndices.blades,
         vs_main_inventoryIndices.grips, vs_main_inventoryIndices.shields, vs_main_inventoryIndices.armor,
         vs_main_inventoryIndices.gems, vs_main_inventoryIndices.misc };
-    static const u_char capacities[7] = { 8, 16, 16, 8, 16, 48, 64 };
+    static const u_char capacities[7] = VS_INVENTORY_CAPACITIES;
     u_char* indices = lists[category];
     int capacity = capacities[category];
     int i, j, k;
