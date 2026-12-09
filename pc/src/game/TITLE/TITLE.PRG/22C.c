@@ -17,6 +17,9 @@ void pc_vram_rect(int x, int y, int w, int h, int r, int g, int b);
 #include "pc/src/memory_card.h"
 #include "pc/src/save_picture.h"
 #include "pc/src/game_save_live.h"
+#ifdef VS_BIG_INVENTORY
+#include "pc/src/bigbag.h"
+#endif
 #include <libds.h>
 #include <libetc.h>
 #include <libpress.h>
@@ -220,8 +223,12 @@ static int _pcLoadPort, _pcLoadFile;
 
 static int _applyLoadedSaveFile(int apply)
 {
-    if (apply)
+    if (apply) {
         pc_game_save_apply_live(&_nativeLoadedSave);
+#ifdef VS_BIG_INVENTORY
+        pc_bigbag_loaded(_pcLoadPort, _pcLoadFile); /* the second half joins the bag (pc/src/bigbag.h) */
+#endif
+    }
     return 0;
 }
 
@@ -286,7 +293,10 @@ static void _packageGameSaveData(int targetFile)
     } else {
         pc_store_clear(&pc_native_loaded_storage);
     }
-    pc_store_to_card(&pc_native_loaded_storage, &save->container);
+#ifdef VS_BIG_INVENTORY
+    _nativePendingStorage = pc_bigbag_storage(&pc_native_loaded_storage); /* + the bag's second half */
+#endif
+    pc_store_to_card(_nativePendingStorage, &save->container);
 
     /* The old save cipher advanced the menu RNG used by presentation. */
     for (int i = 0; i < PC_LEGACY_SAVE_CIPHER_BYTES; ++i)
@@ -339,6 +349,9 @@ static int _saveFile(int portFile)
         return -1;
     }
     pc_resident_saved();
+#ifdef VS_BIG_INVENTORY
+    pc_bigbag_saved(slot, file);
+#endif
     return 1;
 }
 
