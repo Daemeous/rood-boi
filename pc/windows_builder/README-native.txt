@@ -82,9 +82,11 @@ doesn't use them, and the game shows its original textures.
 SAVES AND MEMORY CARDS
 ----------------------
 rood-boi now keeps every save as its own file:
-* Slot 1: rood-boi\pc\save\saves\slot1 (one .rsav file per save)
+* Slot 1: rood-boi\pc\save\saves\slot1 (one .json file per save)
 * Slot 2: rood-boi\pc\save\saves\slot2 (only if that folder exists)
 The game's Load and Save screens look and work as they always did.
+Saves of earlier versions (.rsav files) are converted when you start
+this version, and the .rsav files are kept.
 
 Your memory card is imported the first time you start this version: its
 saves are copied in, and the card file (rood-boi\pc\save\card1.mcd, or
