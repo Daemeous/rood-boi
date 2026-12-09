@@ -401,15 +401,15 @@ float confirm(const Frame& f, const ui::Theme& t, float x0, float x1, float y, c
         // what comes apart
         std::string parts;
         if (v.target_list == PC_UI_WSL_WEAPONS) {
-            for (int k = 0; k < g.count[PC_UI_WSL_BLADES] && k < 16; ++k)
+            for (int k = 0; k < g.count[PC_UI_WSL_BLADES] && k < PC_UI_BAG_BLADES; ++k)
                 if (g.blades[k].parent == v.target->inventory)
                     parts += g.blades[k].name;
-            for (int k = 0; k < g.count[PC_UI_WSL_GRIPS] && k < 16; ++k)
+            for (int k = 0; k < g.count[PC_UI_WSL_GRIPS] && k < PC_UI_BAG_GRIPS; ++k)
                 if (g.grips[k].parent == v.target->inventory)
                     parts += std::string(parts.empty() ? "" : ", ") + g.grips[k].name;
         }
         for (int k = 0; k < 3 && k < v.target->gem_slots; ++k)
-            for (int j = 0; j < g.count[PC_UI_WSL_GEMS] && j < 48; ++j)
+            for (int j = 0; j < g.count[PC_UI_WSL_GEMS] && j < PC_UI_BAG_GEMS; ++j)
                 if (v.target->gems[k] >= 0 && g.gems[j].inventory == v.target->gems[k])
                     parts += std::string(parts.empty() ? "" : ", ") + g.gems[j].name;
         if (!parts.empty())
