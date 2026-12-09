@@ -24,6 +24,7 @@
 #include "tex_provider.h"
 #include "ui_bubbles.h"
 #include "ui_text.h"
+#include "ui_draw_settings.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,7 +79,9 @@ static const emote_image* find(pc_tex_view view, unsigned tpage, unsigned clut, 
         const emote_image* e = &images[i];
         if (e->u0 != u0 || e->v0 != v0 || e->u1 != u1 || e->v1 != v1)
             continue;
-        int on = e->kind == BALLOON ? pc_ui_bubbles == PC_UI_BUBBLES_VECTOR : pc_ui_text == PC_UI_TEXT_FONT;
+        int on = e->kind == BALLOON
+            ? PC_UI_DRAW_SETTING(bubbles, pc_ui_bubbles) == PC_UI_BUBBLES_VECTOR
+            : PC_UI_DRAW_SETTING(text, pc_ui_text) == PC_UI_TEXT_FONT;
         if (!on)
             return NULL;
         uint32_t h = image_hash(view, e);
@@ -108,7 +111,7 @@ int pc_ui_emote_classify(pc_tex_view view, unsigned tpage, unsigned clut, int u0
     const emote_image* e = find(view, tpage, clut, u0, v0, u1, v1);
     if (!e)
         return 0;
-    *key = (uint64_t)pc_ui_text_generation << 40 ^ (uint64_t)0xe307 << 20 ^ (uint64_t)(e - images + 1)
+    *key = (uint64_t)PC_UI_DRAW_SETTING(text_generation, pc_ui_text_generation) << 40 ^ (uint64_t)0xe307 << 20 ^ (uint64_t)(e - images + 1)
          ^ (uint64_t)(pc_ui_bubble_outline * 64.0f) << 8;
     return 1;
 }
@@ -365,7 +368,7 @@ static int render_mark(pc_tex_view view, const emote_image* e, int factor, uint3
     if (!rim || (outlined && !body))
         return 0;
     int missing;
-    const pc_ui_icon* glyph = pc_ui_icon_glyph(pc_ui_text_styles[PC_UI_TEXT_DIALOGUE].font, e->codepoint, &missing);
+    const pc_ui_icon* glyph = pc_ui_icon_glyph(PC_UI_DRAW_SETTING(styles, pc_ui_text_styles)[PC_UI_TEXT_DIALOGUE].font, e->codepoint, &missing);
     if (!glyph)
         return 0;
     float g[4];

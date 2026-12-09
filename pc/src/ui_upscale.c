@@ -31,7 +31,8 @@
 #include "tex_provider.h"
 #include "gl_api.h"
 #include "ui_upscale.h"
-#include "ui_text.h" /* ui_text font: glyph regions drawn from a font instead of magnified */
+#include "ui_text.h"
+#include "ui_draw_settings.h" /* ui_text font: glyph regions drawn from a font instead of magnified */
 #include "button_prompts.h" /* button pictographs and sprites drawn from icon fonts */
 #include "ui_bubbles.h" /* emote bubbles drawn as shapes and fonts (ui_emotes.c) */
 #include <stdio.h>
@@ -259,7 +260,7 @@ void pc_ui_upscale_frame(void)
     if (debug < 0)
         debug = getenv("ROOD_UI_DEBUG") ? atoi(getenv("ROOD_UI_DEBUG")) : 0;
     ++frame;
-    if (pc_ui_text)
+    if (PC_UI_DRAW_SETTING(text, pc_ui_text))
         pc_ui_text_warm(2.0); /* glyph fields ahead of use, a little each frame */
     pc_ui_text_frame();
     frame_new_texels = 0;
@@ -279,13 +280,13 @@ void pc_ui_upscale_frame(void)
 static int factor_for(int scale)
 {
     int f = scale < 2 ? 0 : scale <= 2 ? 2 : scale <= 4 ? 4 : 8;
-    if ((pc_ui_text || pc_button_prompts_active() || pc_ui_bubbles) && f < 4)
+    if ((PC_UI_DRAW_SETTING(text, pc_ui_text) || pc_button_prompts_active() || PC_UI_DRAW_SETTING(bubbles, pc_ui_bubbles)) && f < 4)
         f = 4;
     return f;
 }
 int pc_ui_upscale_factor(int scale)
 {
-    if (pc_ui_upscale != PC_UI_MMPX || scale < 2)
+    if (PC_UI_DRAW_SETTING(upscale, pc_ui_upscale) != PC_UI_MMPX || scale < 2)
         return 0;
     return factor_for(scale);
 }
@@ -444,7 +445,7 @@ static int make_atlas(int factor)
 }
 int pc_ui_upscale_draw_factor(void)
 {
-    return pc_ui_upscale == PC_UI_MMPX || pc_ui_text || pc_button_prompts_active() || pc_ui_bubbles ? atlas_factor : 0;
+    return PC_UI_DRAW_SETTING(upscale, pc_ui_upscale) == PC_UI_MMPX || PC_UI_DRAW_SETTING(text, pc_ui_text) || pc_button_prompts_active() || PC_UI_DRAW_SETTING(bubbles, pc_ui_bubbles) ? atlas_factor : 0;
 }
 unsigned pc_ui_upscale_gl_texture(void) { return atlas_factor ? gl_levels[atlas_levels] : 0; }
 #ifdef ROOD_VULKAN
@@ -543,10 +544,10 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, unsign
      * (at internal resolution 1 too: a 2x atlas whose blocks are uniform). */
     int prompt = pc_button_prompts_classify(view, tpage, clut, u0, v0, u1, v1, &glyph_key);
     /* ui_bubbles vector, ui_text font: the emote bubbles over actors. */
-    int emote = !prompt && (pc_ui_bubbles || pc_ui_text)
+    int emote = !prompt && (PC_UI_DRAW_SETTING(bubbles, pc_ui_bubbles) || PC_UI_DRAW_SETTING(text, pc_ui_text))
              && pc_ui_emote_classify(view, tpage, clut, u0, v0, u1, v1, &glyph_key);
     int text = prompt || emote
-            || (pc_ui_text && pc_ui_text_classify(view, tpage, clut, u0, v0, u1, v1, &glyph_key));
+            || (PC_UI_DRAW_SETTING(text, pc_ui_text) && pc_ui_text_classify(view, tpage, clut, u0, v0, u1, v1, &glyph_key));
     int factor = text ? factor_for(scale) : pc_ui_upscale_factor(scale);
     if (!factor)
         return 0;
@@ -575,7 +576,7 @@ int pc_ui_upscale_lookup(pc_tex_view view, unsigned tpage, unsigned clut, unsign
         }
         key |= 1ull << 62 | 1ull << 61; /* page bits stop at 55; ui_text's generation below 61 */
     } else if (text) {
-        key |= 1ull << 62 | (uint64_t)(pc_ui_text_generation & 0x1f) << 56;
+        key |= 1ull << 62 | (uint64_t)(PC_UI_DRAW_SETTING(text_generation, pc_ui_text_generation) & 0x1f) << 56;
         /* A sign ui_text draws in one style or another by where it is
          * printed (beside the digits, or in the info style's words) keeps a
          * place for each: the style's low bit (bit 55 is free above the page). */
@@ -1060,7 +1061,7 @@ int pc_ui_precise_find(int slot, const unsigned* xy, int count, float* corners)
 }
 int pc_ui_precise_lookup(int slot, const unsigned* xy, int count, float* corners)
 {
-    if (!pc_ui_subpixel || count != 4)
+    if (!PC_UI_DRAW_SETTING(subpixel, pc_ui_subpixel) || count != 4)
         return 0;
     if (debug > 2)
         fprintf(stderr, "[ui] 2D quad: %s\n", slot >= 0 ? "recorded" : "not recorded");

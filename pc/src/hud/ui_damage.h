@@ -32,7 +32,7 @@ enum { PC_UI_GAUGE_CELLS = 64, PC_UI_WORD_CELLS = 4, PC_UI_DAMAGE_CELLS = 12, PC
 
 enum {
     PC_UI_DIALOGUE_TEXT = 1024, PC_UI_DIALOGUE_FACE, PC_UI_DIALOGUE_SHADOW,
-    PC_UI_DIALOGUE_BAND, PC_UI_DIALOGUE_HEADER, PC_UI_DIALOGUE_FADE, PC_UI_MENU_HAND
+    PC_UI_DIALOGUE_BAND, PC_UI_DIALOGUE_HEADER, PC_UI_DIALOGUE_FADE, PC_UI_MENU_HAND, PC_UI_TITLE_MENU
 };
 enum { PC_UI_DIALOGUE_GLYPHS = 256, PC_UI_DIALOGUE_ART = 512 };
 
@@ -58,6 +58,8 @@ typedef struct {
         } frame;
         struct {
             int top, edge, lines, wh, uv, left;
+            float feather_min, feather_max, alpha_near, alpha_far;
+            float cover, inset, header_dy;
         } band;
         struct {
             int level, white;
@@ -70,6 +72,23 @@ typedef struct {
     int screen, layer, anchor;
 } pc_ui_menu_hand;
 
+enum { PC_UI_TITLE_LABELS = 10 };
+typedef struct {
+    int enabled, submenu, outline, outline_light, text, text_light;
+} pc_ui_title_pose;
+
+typedef struct {
+    int outline_xy, outline_wh;
+    unsigned outline_page, outline_uv, text_page, text_uv;
+    pc_ui_title_pose before, now;
+} pc_ui_title_label;
+
+typedef struct {
+    int field, draw_x, draw_y;
+    pc_ui_cell background[2];
+    pc_ui_title_label labels[PC_UI_TITLE_LABELS];
+} pc_ui_title_menu;
+
 typedef struct {
     int kind;
     unsigned long long order; /* sequence of the game draw this record replaces */
@@ -79,12 +98,17 @@ typedef struct {
         pc_ui_gauges gauges;
         pc_ui_dialogue dialogue;
         pc_ui_menu_hand hand;
+        pc_ui_title_menu title;
     };
     int actor;
     short world[3], spread[3];
     int has_world;
 } pc_ui_record;
 
+
+/* Immediate screens publish the UI with the frame they just drew. */
+void pc_frame_ui_add_immediate(const pc_ui_record* ui);
+void pc_frame_ui_submit(void);
 
 int pc_ui_gauges_ready(void);
 int pc_ui_gauge_cells(const pc_ui_gauges* before, const pc_ui_gauges* now, float time, int narrowing,

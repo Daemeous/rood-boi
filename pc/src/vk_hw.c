@@ -1202,10 +1202,6 @@ void pc_vk_hw_use_recorded_opening(const struct pc_vk_recorded_colour* page)
     copy_target(&opening, &vk_hw.replay, 0, 0, vk_hw.width, vk_hw.height);
 }
 
-void pc_vk_hw_replay_copy(int x0, int y0, int x1, int y1)
-{
-    copy_target(&vk_hw.live, &vk_hw.replay, x0, y0, x1, y1);
-}
 int pc_vk_hw_ui_copy(unsigned source, int x0, int y0, int x1, int y1)
 {
     if (!vk_hw.ui.color.image) {

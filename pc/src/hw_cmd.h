@@ -68,6 +68,7 @@ extern int pc_hw_suppress;
 void pc_hwc_sync_view(void);
 void pc_hwc_sync_suppress(void);
 void pc_hwc_sync_settings(void); /* a record when one of the draw settings the renderer reads changed (the header fill calls it) */
+void pc_hwc_sync_ui_draw_settings(void);
 extern int pc_render_thread;
 static inline void pc_hwc_sync(void)
 {
@@ -84,6 +85,7 @@ static inline void pc_hwc_sync(void)
 
 #include "hud/ui_damage.h"
 uint64_t pc_hwc_next_2d_order(void);
+void pc_hwc_ui_position(uint64_t order);
 void pc_hwc_ui(const pc_ui_record* ui, int count);
 void pc_hwc_frame_menu_model(int on);
 void pc_hwc_set_2d(int is_2d);

@@ -31,6 +31,7 @@ extern void pc_stream_note(unsigned tag, const int* v, int n);
 #include "glow_overrides.h"
 #include "ui_upscale.h" /* 2D / UI texture magnification (MMPX) */
 #include "ui_text.h"    /* 2D / UI: glyphs drawn from fonts (ui_text) */
+#include "ui_draw_settings.h"
 #include "draw_items.h" /* the targeting sphere as a world object (pc_sphere_*) */
 #include "ui_bubbles.h" /* 2D / UI: joined lines, vector talk bubbles */
 extern void pc_ui_bubbles_frame(void) __attribute__((weak));
@@ -693,6 +694,15 @@ void pc_hw_set_settings(const int* v)
     pc_hw_draw_perspective = v[0], pc_hw_draw_filter = v[1], r_subpixel = v[2], pc_hw_draw_interpolate = v[3], r_menu_studio = v[4], r_fades = v[5];
     r_effects = v[6];
 }
+
+pc_ui_draw_settings pc_ui_draw_published;
+void pc_hw_set_ui_draw_settings(const pc_ui_draw_settings* settings)
+{
+    /* Pending glyphs belong to the configuration of the draws that queued them. */
+    flush();
+    pc_ui_draw_published = *settings;
+}
+
 static int pending_depth[3], has_pending_depth;
 static short pending_screen_delta[6];
 static int has_screen_delta;
@@ -1679,7 +1689,7 @@ static void draw_batch(GLuint fbo, const hw_vertex* vertices, int count, int ble
     {
         uint32_t drop = !(pc_ui_text_layout_on(pc_hw_scale) && pc_ui_upscale_draw_factor())
                           ? TEXT_TAG_CELL | TEXT_TAG_LINE
-                          : pc_ui_text_layout == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_GLYPH | TEXT_TAG_CELL
+                          : PC_UI_DRAW_SETTING(layout, pc_ui_text_layout) == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_GLYPH | TEXT_TAG_CELL
                                                                         : TEXT_TAG_GLYPH | TEXT_TAG_LINE;
         int i = 0;
         while (i < count && !(vertices[i].window & drop))
@@ -2171,8 +2181,8 @@ static void overlay_hold(void)
      * (TEXT_TAG_*): the ways neither the presenter's rule nor draw_batch's keeps are not held either, which is two thirds of the rest. */
     const uint32_t drop_drawn = !(pc_ui_text_layout_on(pc_hw_scale) && pc_ui_upscale_draw_factor())
         ? TEXT_TAG_CELL | TEXT_TAG_LINE
-        : pc_ui_text_layout == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_GLYPH | TEXT_TAG_CELL : TEXT_TAG_GLYPH | TEXT_TAG_LINE;
-    const uint32_t drop_shown = pc_ui_text == PC_UI_TEXT_FONT ? (pc_ui_text_layout == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_GLYPH | TEXT_TAG_CELL
+        : PC_UI_DRAW_SETTING(layout, pc_ui_text_layout) == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_GLYPH | TEXT_TAG_CELL : TEXT_TAG_GLYPH | TEXT_TAG_LINE;
+    const uint32_t drop_shown = PC_UI_DRAW_SETTING(text, pc_ui_text) == PC_UI_TEXT_FONT ? (PC_UI_DRAW_SETTING(layout, pc_ui_text_layout) == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_GLYPH | TEXT_TAG_CELL
                                                                                                          : TEXT_TAG_GLYPH | TEXT_TAG_LINE)
                                                               : TEXT_TAG_CELL | TEXT_TAG_LINE;
     for (int t = 0; t < triangles; t++) {
@@ -2220,7 +2230,7 @@ static void overlay_hold(void)
 static void overlay_update(void)
 {
     float per_output = pc_hw_native_per_output();
-    int on = pc_ui_text_overlay && pc_hw_active && (pc_ui_text || pc_button_prompts_active() || pc_ui_bubbles)
+    int on = PC_UI_DRAW_SETTING(overlay, pc_ui_text_overlay) && pc_hw_active && (PC_UI_DRAW_SETTING(text, pc_ui_text) || pc_button_prompts_active() || PC_UI_DRAW_SETTING(bubbles, pc_ui_bubbles))
           && per_output > 0
           && fabsf(1.0f / per_output - (float)pc_hw_scale) > (float)pc_hw_scale * 0.01f;
     if (!on && overlay_on)
@@ -2346,7 +2356,7 @@ static int tex_alloc(uint8_t* bound, uint8_t* used, const uint32_t* stamp, int c
 {
     for (int n = 0; n < count; n++) {
         int i = (*cursor + n) % count;
-        if (!bound[i] && (!used[i] || stamp[i] < tex_keep || !pc_hw_draw_interpolate)) {
+        if (!bound[i] && (!used[i] || stamp[i] < tex_keep)) {
             *cursor = i + 1;
             return i;
         }
@@ -2834,7 +2844,7 @@ static int edge_find(uint64_t key, int add)
 }
 static void edge_note(int x0, int y0, int x1, int y1)
 {
-    if (pc_ui_lines == PC_UI_LINES_JOINED && pc_hw_scale > 1 && (x0 != x1 || y0 != y1))
+    if (PC_UI_DRAW_SETTING(lines, pc_ui_lines) == PC_UI_LINES_JOINED && pc_hw_scale > 1 && (x0 != x1 || y0 != y1))
         edge_find(edge_key(x0, y0, x1, y1), 1);
 }
 /* A triangle of a full-screen fade: one flat grey over the whole drawing area. */
@@ -3067,7 +3077,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
      * edge the rasterizer never reaches: [min, max - 1], as the shader clamps. */
     int16_t ui_offset[2] = { 0, 0 };
     int distance = 0;
-    if (pc_ui_upscale || pc_ui_text || pc_button_prompts_active() || pc_ui_bubbles) {
+    if (PC_UI_DRAW_SETTING(upscale, pc_ui_upscale) || PC_UI_DRAW_SETTING(text, pc_ui_text) || pc_button_prompts_active() || PC_UI_DRAW_SETTING(bubbles, pc_ui_bubbles)) {
         pc_ui_upscale_draw_area(area);
         if (has_text_xy && text_use_image && textured) {
             /* A laid-out glyph: its image, looked up by text_run_flush. */
@@ -3140,7 +3150,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         } else {
             int box[4];
             sample_box(window, uv, box);
-            if (batch_count && pc_hw_draw_interpolate) {
+            if (batch_count) {
                 int reach[2][4];
                 pc_tex_sampling sampling = pc_tex_describe(NULL, tpage, clut, window, box);
                 pc_tex_reach(&sampling, reach);
@@ -3163,7 +3173,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         pos[i] = (float)xy[i];
     /* 2D packets carry whole pixels unless the game placed them finer
      * (sub-pixel text, pc_ui_subpixel). */
-    if (has_pending_precise && (!primitive_2d || pc_ui_subpixel) && r_subpixel)
+    if (has_pending_precise && (!primitive_2d || PC_UI_DRAW_SETTING(subpixel, pc_ui_subpixel)) && r_subpixel)
         memcpy(pos, pending_precise, sizeof pos);
     has_pending_precise = 0;
     /* Shapes the port builds itself (joined lines, vector bubbles): their
@@ -3299,7 +3309,7 @@ static void triangle_apply_body(const int* xy, const int* uv, const int* rgb, un
         text_run_snap(&batch[batch_count - 3]);
     batch_variants += TAG_VARIANT(batch_tag[(batch_count - 3) / 3]);
     if ((!ui_pass_fbo || distance) && glyph_log_on && glyph_piece >= 0 && !(overlay_on && blend >= BLEND_TEXT && blend < BLEND_TEXT_TARGET)
-        && (triangle_tag & (pc_ui_text == PC_UI_TEXT_FONT ? (pc_ui_text_layout == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_LINE : TEXT_TAG_CELL) : TEXT_TAG_GLYPH))) {
+        && (triangle_tag & (PC_UI_DRAW_SETTING(text, pc_ui_text) == PC_UI_TEXT_FONT ? (PC_UI_DRAW_SETTING(layout, pc_ui_text_layout) == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_LINE : TEXT_TAG_CELL) : TEXT_TAG_GLYPH))) {
         const hw_vertex* t = &batch[batch_count - 3];
         uint32_t n = __atomic_load_n(&glyph_log_count, __ATOMIC_RELAXED);
         if (n < GLYPH_LOG_MAX) {
@@ -3926,13 +3936,13 @@ void pc_hw_line(int x0, int y0, int x1, int y1, unsigned c0, unsigned c1, int se
     if (rsuppress || !pc_hw_active)
         return;
     ++pc_hw_lines_drawn;
-    if (pc_ui_lines == PC_UI_LINES_LEGACY) {
+    if (PC_UI_DRAW_SETTING(lines, pc_ui_lines) == PC_UI_LINES_LEGACY) {
         line_legacy(x0, y0, x1, y1, c0, c1, semi, tpage, clip, mask_set);
         return;
     }
     /* A wire the game projects (the targeting sphere): from its unrounded ends, a thin line at the output's own pixels, its edges
      * feathered by a pixel (coverage), not a band a native pixel across between whole-pixel ends. */
-    if (cur_attr.has_wire && pc_ui_wire_width > 0.0f && pc_hw_scale > 1) {
+    if (cur_attr.has_wire && PC_UI_DRAW_SETTING(wire_width, pc_ui_wire_width) > 0.0f && pc_hw_scale > 1) {
         float ox = (float)(x1 - (int)floorf(cur_attr.wire[2])), oy = (float)(y1 - (int)floorf(cur_attr.wire[3]));
         float p0[2] = { cur_attr.wire[0] + ox, cur_attr.wire[1] + oy }, p1[2] = { cur_attr.wire[2] + ox, cur_attr.wire[3] + oy };
         float ex = p1[0] - p0[0], ey = p1[1] - p0[1], length = sqrtf(ex * ex + ey * ey);
@@ -3940,7 +3950,7 @@ void pc_hw_line(int x0, int y0, int x1, int y1, unsigned c0, unsigned c1, int se
         if (length > 0.001f && fabsf(p0[0] - (float)x0) <= 2.0f && fabsf(p0[1] - (float)y0) <= 2.0f) {
             pc_hw_set_packet(NULL);
             float per = pc_hw_native_per_output_now();
-            float half = pc_ui_wire_width * 0.5f * per, feather = per;
+            float half = PC_UI_DRAW_SETTING(wire_width, pc_ui_wire_width) * 0.5f * per, feather = per;
             /* A segment of the targeting sphere (draw_items.h): its triangles keep the ends and offsets, so a replay can draw them again from the world. */
             memset(&wire_now, 0, sizeof wire_now);
             if (cur_attr.sphere && has_sphere_seg && pc_native_sphere && pc_hw_draw_interpolate) {
@@ -4011,7 +4021,8 @@ void pc_hw_line(int x0, int y0, int x1, int y1, unsigned c0, unsigned c1, int se
     pc_hw_set_packet(NULL);
     int dx = x1 - x0, dy = y1 - y0;
     int upscaled = pc_hw_scale > 1;
-    float boost = pc_ui_outline_boost > 0 ? (float)pc_ui_outline_boost * pc_hw_native_per_output() * 0.5f : 0.0f;
+    const int outline_boost = PC_UI_DRAW_SETTING(outline_boost, pc_ui_outline_boost);
+    float boost = outline_boost > 0 ? (float)outline_boost * pc_hw_native_per_output() * 0.5f : 0.0f;
     const float p[4] = { (float)x0, (float)y0, (float)x1, (float)y1 };
     /* Upscaled, reach an adjoining polygon edge and round coverage at the tie. */
     float hair = upscaled ? 1.0f / 256.0f : 0.0f;
@@ -5754,12 +5765,13 @@ typedef struct {
 } recorded_wire;
 #define MAX_RECORDED_WIRE 4096
 #define MAX_RECORDED_SEGMENTS 768
+enum { RECORDED_UI = 4 };
 typedef struct {
     /* 1: fill (rect, rgb in vertex fields); 2: native list (first = id,
      * count/blend = offset); 3: translucent entries (as 2, range in
      * range_first/range_count) */
-    int fill;
-    uint64_t order; /* game fill; a batch has one key per triangle */
+    int fill; /* RECORDED_UI names a typed sample by order. */
+    uint64_t order; /* a batch has one key per triangle */
     int blend, clip[4], first, count;
     unsigned window, mask;
     int range_first, range_count;
@@ -6265,6 +6277,25 @@ static int present_menu_model;
  * an uploaded backdrop at far depth would otherwise be blurred whole. */
 static int present_world;
 int pc_hw_present_world_now(void) { PC_HW_METER(present_world); return pc_hw_active && present_world; }
+static int ui_record_has_submission_position(const pc_ui_record* ui)
+{
+    return ui->kind == PC_HUD_GAUGES || ui->kind == PC_HUD_DAMAGE || ui->kind == PC_HUD_ACTOR_WORD
+        || ui->kind == PC_UI_MENU_HAND
+        || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_SHADOW);
+}
+
+/* Keep the submission position with the draws. The tick sample itself
+ * arrives with the rest of the frame's published UI. */
+void pc_hw_ui_position(uint64_t order)
+{
+    if (!pc_hw_active)
+        return;
+    flush();
+    recording* rec = recording_now();
+    if (recording_op_room(rec))
+        rec->ops[rec->op_count++] = (recorded_op){ .fill = RECORDED_UI, .order = order };
+}
+
 void pc_hw_frame_ui(const pc_ui_record* ui, int count)
 {
     recording* rec = recording_now();
@@ -6461,7 +6492,6 @@ static int record_vertices(const hw_vertex* batch, int batch_count, int batch_bl
     op->count = batch_count;
     op->ui_motion = glyphs ? 0 : (uint8_t)batch_ui_motion;
     memcpy(rec->vertices + rec->vertex_count, batch, (size_t)batch_count * sizeof *batch);
-    int resources = pc_hw_draw_interpolate; /* (without interpolation nothing replays: no versions to keep) */
     static uint32_t bind_epoch;
     int binds = 0;
     ++bind_epoch;
@@ -6477,7 +6507,7 @@ static int record_vertices(const hw_vertex* batch, int batch_count, int batch_bl
             op->has_world = 1;
         if (v % 3 || !(p->flags & FLAG_TEXTURED))
             continue;
-        if (resources && ((p->window & WINDOW_RESOURCE) || ((p->window & WINDOW_CAPTURE) && ((p->tpage >> 7) & 3) < 2)))
+        if ((p->window & WINDOW_RESOURCE) || ((p->window & WINDOW_CAPTURE) && ((p->tpage >> 7) & 3) < 2))
             tex_use(p->tpage, p->clut, bind_epoch, rec->binds + rec->bind_count, MAX_BINDS - rec->bind_count, &binds);
         int tx = (p->tpage & 15) * 64, ty = ((p->tpage >> 4) & 1) * 256, depth = (p->tpage >> 7) & 3;
         int shift = depth == 0 ? 2 : depth == 1 ? 1 : 0;
@@ -6613,6 +6643,8 @@ static const recorded_op* recording_op(const recording* rec, const int* rect, in
     *overlap = 0;
     for (int o = 0; o < rec->op_count; o++) {
         const recorded_op* op = &rec->ops[o];
+        if (op->fill == RECORDED_UI)
+            continue;
         if (rooms && (op->fill != 2 || render_list_objects((uint32_t)op->first) != (rooms == 2)))
             continue;
         const int* c = op->clip;
@@ -6901,17 +6933,6 @@ static void copy_target_gl(GLuint from, GLuint to, int x0, int y0, int x1, int y
     gl_DrawBuffers(4, all_buffers);
     gl_BindFramebuffer(GL_FRAMEBUFFER, 0);
 }
-static void copy_to_replay(int x0, int y0, int x1, int y1)
-{
-    ms_end(); /* MSAA: the live picture complete, the replay's twins drawn afresh */
-#ifdef ROOD_VULKAN
-    if (pc_vk_on()) {
-        pc_vk_hw_replay_copy(x0 * pc_hw_scale_x, y0 * pc_hw_scale, x1 * pc_hw_scale_x, y1 * pc_hw_scale);
-        return;
-    }
-#endif
-    copy_target_gl(target_fbo, replay.fbo, x0, y0, x1, y1);
-}
 /* A 2D batch of `b` that samples what `b` drew before it (its texels inside
  * an earlier draw's area): the game copies parts of its own picture (the
  * original Status screen redraws the rows under its information line from
@@ -6925,6 +6946,8 @@ static int op_feedback(const recording* b, int o)
         return 0;
     for (int k = 0; k < o; k++) {
         const recorded_op* p = &b->ops[k];
+        if (p->fill == RECORDED_UI)
+            continue;
         int c[4] = { p->clip[0], p->clip[1], p->clip[0] + p->clip[2], p->clip[1] + p->clip[3] };
         if (!p->fill) /* (a batch: where it drew, inside its drawing area) */
             for (int i = 0; i < 2; i++) {
@@ -7274,49 +7297,30 @@ static void apply_image_observation(const recorded_image_store* store, const rec
 static int recording_has_opening(const recording* frame)
 {
     const recorded_image_store* store = &frame->observed;
-    if (frame->overflow || store->image_incomplete || !store->image_count
-        || store->images[0].kind != IMAGE_OPENING)
+    return !frame->overflow && !store->image_incomplete && store->image_count
+        && store->images[0].kind == IMAGE_OPENING;
+}
+
+static int recording_opening_matches(const recording* frame)
+{
+    if (!recording_has_opening(frame))
         return 0;
 #ifdef ROOD_VULKAN
     if (pc_vk_on())
-        return pc_vk_hw_recorded_colour_matches(store->image_pages[0].vk);
+        return pc_vk_hw_recorded_colour_matches(frame->observed.image_pages[0].vk);
 #endif
     return 1;
 }
 
-static void seed_debug_redraw(const recording* b)
-{
-    int x0 = shown_rect[0], y0 = shown_rect[1], x1 = shown_rect[0] + shown_rect[2],
-        y1 = shown_rect[1] + shown_rect[3];
-    if (shown_rect[2] <= 0 || shown_rect[3] <= 0)
-        x0 = 1024, y0 = 512, x1 = 0, y1 = 0;
-    for (int o = 0; o < b->op_count; o++) {
-        const int* c = b->ops[o].clip;
-        x0 = c[0] < x0 ? c[0] : x0, y0 = c[1] < y0 ? c[1] : y0;
-        x1 = c[0] + c[2] > x1 ? c[0] + c[2] : x1, y1 = c[1] + c[3] > y1 ? c[1] + c[3] : y1;
-    }
-    x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0, x1 = x1 > 1024 ? 1024 : x1, y1 = y1 > 512 ? 512 : y1;
-    copy_to_replay(x0, y0, x1, y1);
-    /* A screen copy (sampled from the capture, or from the PS1-resolution copy of the target: a direct-colour page or one over what the frame drew)
-     * samples the picture the game had there when it drew: the previous frame's, in the other buffer (the menus' and the map's afterimage), which is
-     * the live target's. The replay target holds there what the last replay left (a frame ago: its in-between image, which moves with the
-     * interpolation), so the texels outside what was copied above are taken from the live target too. */
-    for (int o = 0; o < b->op_count; o++) {
-        const recorded_op* op = &b->ops[o];
-        if (op->fill || op->count <= 0
-            || !((b->vertices[op->first].window & WINDOW_CAPTURE) || ((b->vertices[op->first].tpage >> 7) & 3) == 2 || op_feedback(b, o)))
-            continue;
-        int t[4] = { op->texels[0] < 0 ? 0 : op->texels[0], op->texels[1] < 0 ? 0 : op->texels[1],
-            op->texels[2] > 1024 ? 1024 : op->texels[2], op->texels[3] > 512 ? 512 : op->texels[3] };
-        if (t[2] <= t[0] || t[3] <= t[1] || (t[0] >= x0 && t[1] >= y0 && t[2] <= x1 && t[3] <= y1))
-            continue;
-        copy_to_replay(t[0], t[1], t[2], t[3]);
-    }
-}
+typedef struct ui_composition ui_composition;
+static void draw_ordered_ui(ui_composition* composition, uint64_t order);
+static int compose_frame(const recording* a, const recording* b, float t);
+
 /* Draw B as it would look at fraction `t` of the way from A. */
-static void replay_frame(const recording* a, const recording* b, float t)
+static void replay_frame(const recording* a, const recording* b, float t, ui_composition* composition)
 {
     static hw_vertex scratch[MAX_VERTICES];
+    const int authored = a == b;
     for (int i = 0; i < 3; i++) {
         replay_t[i] = a->t[i] + (b->t[i] - a->t[i]) * t;
         for (int k = 0; k < 3; k++)
@@ -7328,7 +7332,6 @@ static void replay_frame(const recording* a, const recording* b, float t)
     replay_ofy = a->ofy + (b->ofy - a->ofy) * t;
     float hx = b->h * (pc_view_k(b->narrowing)), replay_hx = replay_h * (pc_view_k(b->narrowing));
     const recorded_image_store* store = &b->observed;
-    const int observed = recording_has_opening(b);
     int occlusion_was = occlusion_on, surface_was = surface_valid, occlusion_rect_was[4];
     memcpy(occlusion_rect_was, occlusion_rect, sizeof occlusion_rect_was);
     occlusion_on = surface_valid = 0;
@@ -7347,11 +7350,13 @@ static void replay_frame(const recording* a, const recording* b, float t)
         int retained_capture = 0, retained_sample = 0;
         uint32_t restore[16] = { 0 };
         while (end_index < b->dialogue_end_count && b->dialogue_ends[end_index].op == o) {
-            while (observed && next_image < b->dialogue_ends[end_index].images_before)
+            while (next_image < b->dialogue_ends[end_index].images_before)
                 apply_image_observation(store, &store->images[next_image++], &retained_capture, &retained_sample, restore);
-            dialogue_finish(a, b, &b->dialogue_ends[end_index++], t, scratch);
+            if (!authored)
+                dialogue_finish(a, b, &b->dialogue_ends[end_index], t, scratch);
+            ++end_index;
         }
-        while (observed && next_image < store->image_count && store->images[next_image].op == o)
+        while (next_image < store->image_count && store->images[next_image].op == o)
             apply_image_observation(store, &store->images[next_image++], &retained_capture, &retained_sample, restore);
         if (o == b->op_count) {
             if (retained_sample)
@@ -7359,6 +7364,15 @@ static void replay_frame(const recording* a, const recording* b, float t)
             break;
         }
         const recorded_op* op = &b->ops[o];
+        if (op->fill == RECORDED_UI) {
+            if (retained_sample)
+                upload_bands(restore);
+            if (composition) {
+                tex_restore();
+                draw_ordered_ui(composition, op->order);
+            }
+            continue;
+        }
         if (op->fill == 2 || op->fill == 3) {
             tex_restore(); /* (a list reads the current versions) */
             render_camera camera;
@@ -7426,6 +7440,8 @@ static void replay_frame(const recording* a, const recording* b, float t)
                 fixed_particle_at(b, &b->fixed_particles[tri->particle - 1], t, &scratch[v]);
                 continue;
             }
+            if (authored)
+                continue;
             if (tri->ui_motion) {
                 int id = tri->ui_motion - 1;
                 if (tri->ui_plate && b->ui_motion[id].interpolate)
@@ -7522,7 +7538,7 @@ static void replay_frame(const recording* a, const recording* b, float t)
         if (captured && !retained_capture)
             pc_vk_hw_capture(1, op->texels[0], op->texels[1], op->texels[2], op->texels[3]);
 #endif
-        if (r_fades && (op->blend == BLEND_FADE || op->blend == BLEND_FADE_ADD)) { /* the fade layer: the quads at this image's level of the published fade */
+        if (!authored && r_fades && (op->blend == BLEND_FADE || op->blend == BLEND_FADE_ADD)) { /* the fade layer: the quads at this image's level of the published fade */
             float gain = pc_screen_fade_gain(b->fade, pc_screen_fade_level(a->fade, b->fade, t));
             for (int v = 0; v < op->count; v++) {
                 scratch[v].r = (uint8_t)fminf(255.0f, (float)scratch[v].r * gain + 0.5f);
@@ -7567,7 +7583,7 @@ void pc_hw_set_display(int x, int y, int w, int h)
 /* Developer RPC (ui_upscale redraw): draw the newest recorded frame again,
  * as recorded (t = 1), into the replay target, so drawing options can be
  * compared on the very same frame. `area`: the drawing area it covers. */
-static int force_replay;
+static int force_replay, replay_ui_composed;
 static int redraw_text = 1; /* pc_hw_redraw draws the held-back text into the picture */
 int pc_hw_redraw_now(int area[4])
 { PC_HW_METER(redraw);
@@ -7579,12 +7595,13 @@ int pc_hw_redraw_now(int area[4])
     int overlap;
     recording* b = &recordings[newest];
     const recorded_op* op = recording_op(b, everywhere, 0, &overlap);
-    if (!op)
+    if (!op || !recording_has_opening(b))
         return -1;
     memcpy(area, op->clip, 4 * sizeof(int));
-    if (!recording_has_opening(b))
-        seed_debug_redraw(b);
-    replay_frame(&recordings[previous], b, 1.0f);
+    /* A developer option can change the colour format while paused. The
+     * image operations convert the retained colours to the new target. */
+    replay_ui_composed = 0;
+    replay_frame(&recordings[previous], b, 1.0f, NULL);
     if (overlay_count && redraw_text) { /* text held back for the window: drawn into the picture (as it would be) */
         memset(overlay_pick, 1, (size_t)overlay_count);
         overlay_draw_picked(replay.fbo, 0, NULL);
@@ -7787,7 +7804,7 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
     const int* r = shown_rect;
     float rect[4] = { (float)r[0], (float)r[1], (float)r[2], (float)r[3] };
     ++overlay_frames;
-    uint32_t drop = pc_ui_text == PC_UI_TEXT_FONT ? (pc_ui_text_layout == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_GLYPH | TEXT_TAG_CELL
+    uint32_t drop = PC_UI_DRAW_SETTING(text, pc_ui_text) == PC_UI_TEXT_FONT ? (PC_UI_DRAW_SETTING(layout, pc_ui_text_layout) == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_GLYPH | TEXT_TAG_CELL
                                                                                                  : TEXT_TAG_GLYPH | TEXT_TAG_LINE)
                                                   : TEXT_TAG_CELL | TEXT_TAG_LINE;
     static hw_vertex v[MAX_VERTICES];
@@ -7834,7 +7851,7 @@ static void draw_text_overlay(int view_x, int view_y, int view_w, int view_h, in
             for (int k = 0; k < 3; k++)
                 v[n + k].window = memo_res ? v[n + k].window | WINDOW_RESOURCE : v[n + k].window & ~WINDOW_RESOURCE;
         }
-        if (pc_ui_text_snap && (o->v[0].window & (TEXT_TAG_GLYPH | TEXT_TAG_CELL | TEXT_TAG_LINE))) {
+        if (PC_UI_DRAW_SETTING(snap, pc_ui_text_snap) && (o->v[0].window & (TEXT_TAG_GLYPH | TEXT_TAG_CELL | TEXT_TAG_LINE))) {
             /* ui_text_snap: a glyph (its quad: this triangle and the next that shares an edge with it) starts on a whole window
              * pixel, moved by under half of one, so a thin stem is the same wherever the letter falls. A string (the glyphs of a run) is snapped as one:
              * its first glyph's place once, each other glyph at its distance from that, rounded. */
@@ -7962,11 +7979,9 @@ static void close_frame(unsigned vsync)
         next->photo_effect_bytes = next->photo_effect_open = 0;
         next->photo_effect_incomplete = 0;
         reset_recorded_images(&next->observed);
-        if (pc_hw_draw_interpolate) {
-            /* Both display buffers share VRAM. Capture before any command
-             * of the next frame can change either buffer. */
-            record_image_colour(IMAGE_OPENING, 0, 0, 0, 0, 1024, 512, 0);
-        }
+        /* Both display buffers share the target. Keep the opening for
+         * authored composition and developer redraw at every display rate. */
+        record_image_colour(IMAGE_OPENING, 0, 0, 0, 0, 1024, 512, 0);
         next->photo_placement_count = next->photo_placement_open = 0;
         next->photo_placement_incomplete = 0;
         next->seq = ++recording_serial;
@@ -8062,7 +8077,7 @@ static GLuint hw_target(void)
         return target_texture;
     }
     if (!pc_hw_draw_interpolate || !matching || interval < shortest || interval > 8 || cut
-        || !recording_has_opening(b))
+        || !recording_opening_matches(b))
         return target_texture; /* 60 fps, a cut, stale, or after a skip: the newest frame as drawn */
     /* Where B is. The game double-buffers: it draws B into the buffer that
      * is not on screen and shows A meanwhile, flipping to B when it has
@@ -8105,7 +8120,9 @@ static GLuint hw_target(void)
         force_replay = 0;
         ui_image.valid = 0;
         ++pc_hw_stats.replays;
-        replay_frame(a, b, t);
+        replay_ui_composed = compose_frame(a, b, t);
+        if (!replay_ui_composed)
+            replay_frame(a, b, t, NULL);
         ms_end();
         drawn_slot = newest, drawn_vsync = vsync, drawn_arrival = arrival[newest], drawn_phase = pc_present_phase;
     }
@@ -8295,26 +8312,22 @@ static void dialogue_frame(const pc_ui_dialogue* a, const pc_ui_dialogue* b, flo
     primitive_narrowed = has_exact = 1;
 }
 
-extern float pc_info_box_feather_min, pc_info_box_feather_max, pc_info_box_alpha_near, pc_info_box_alpha_far;
-extern float pc_info_box_cover, pc_info_box_inset, pc_info_box_header_dy;
-extern float pc_info_box_pixel_ratio(void);
-
 static void dialogue_band(const pc_ui_dialogue* a, const pc_ui_dialogue* b, float t)
 {
     const float grown = fmaxf(0, ui_between(a->band.edge, b->band.edge, t));
-    const float feather = fminf(pc_info_box_feather_max,
-        fmaxf(pc_info_box_feather_min, 13 * b->band.lines + 4 - grown));
+    const float feather = fminf(b->band.feather_max,
+        fmaxf(b->band.feather_min, 13 * b->band.lines + 4 - grown));
     const float boundary = b->band.top ? grown + 1 : 240.0f - grown;
     const float far = boundary + (b->band.top ? -feather : feather);
-    const float cover = pc_info_box_cover;
+    const float cover = b->band.cover;
     primitive_cover = 1;
     if (b->band.top)
         dialogue_quad(-cover, -cover, shown_rect[2] + 2 * cover, far + cover, 0, 0, 0);
     else
         dialogue_quad(-cover, far, shown_rect[2] + 2 * cover, 240.0f + cover - far, 0, 0, 0);
     edge_fade_y[0] = shown_rect[1] + boundary, edge_fade_y[1] = shown_rect[1] + far;
-    edge_fade_a[0] = roundf(pc_info_box_alpha_near * 255) / 255;
-    edge_fade_a[1] = roundf(pc_info_box_alpha_far * 255) / 255;
+    edge_fade_a[0] = roundf(b->band.alpha_near * 255) / 255;
+    edge_fade_a[1] = roundf(b->band.alpha_far * 255) / 255;
     primitive_edge_fade = 1;
     dialogue_quad(-cover, fminf(boundary, far), shown_rect[2] + 2 * cover, feather, 0, 0, 0);
     primitive_edge_fade = primitive_cover = 0;
@@ -8322,9 +8335,13 @@ static void dialogue_band(const pc_ui_dialogue* a, const pc_ui_dialogue* b, floa
 
 static void dialogue_header(const pc_ui_dialogue* header)
 {
+    float pixel_ratio = 1.0f;
+    if (&pc_gl_view && pc_gl_view[2] > 0 && pc_gl_view[3] > 0)
+        pixel_ratio = ((float)pc_gl_view[2] * pc_view_k(hw_n) / 320.0f)
+            / ((float)pc_gl_view[3] / 240.0f);
     const pc_ui_cell cell = {
-        .x = pc_info_box_inset / pc_info_box_pixel_ratio(),
-        .y = roundf(240.0f - (13 * header->band.lines + 4) + pc_info_box_header_dy),
+        .x = header->band.inset / pixel_ratio,
+        .y = roundf(240.0f - (13 * header->band.lines + 4) + header->band.header_dy),
         .w = header->band.wh & 0xffff, .h = (unsigned)header->band.wh >> 16,
         .u = header->band.uv & 255, .v = (header->band.uv >> 8) & 255,
         .tex_w = header->band.wh & 0xffff, .tex_h = (unsigned)header->band.wh >> 16,
@@ -8379,8 +8396,8 @@ static void dialogue_text_draw(const pc_ui_dialogue* a, const pc_ui_dialogue* b,
     const uint32_t saved_tag = triangle_tag;
     text_emitting = 1;
     if (pc_ui_text_layout_on(pc_hw_scale) && pc_ui_upscale_draw_factor()) {
-        triangle_tag = pc_ui_text_layout == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_LINE : TEXT_TAG_CELL;
-        pc_ui_text_layout_run(renderer_view(), pieces, count, pc_hw_scale, pc_ui_text_layout, quads);
+        triangle_tag = PC_UI_DRAW_SETTING(layout, pc_ui_text_layout) == PC_UI_TEXT_LAYOUT_LINE ? TEXT_TAG_LINE : TEXT_TAG_CELL;
+        pc_ui_text_layout_run(renderer_view(), pieces, count, pc_hw_scale, PC_UI_DRAW_SETTING(layout, pc_ui_text_layout), quads);
     } else {
         triangle_tag = 0;
         for (int i = 0; i < count; i++)
@@ -8399,7 +8416,7 @@ extern float pc_ui_glide_curve, pc_ui_glide_max;
 static void draw_menu_hand(const pc_ui_menu_hand* hand, const recording* prior, float time, int narrowing)
 {
     pc_ui_cell sprite = hand->sprite;
-    const float max = pc_ui_glide_max;
+    const float max = PC_UI_DRAW_SETTING(glide_max, pc_ui_glide_max);
     if (time < 1) {
         for (int i = 0; i < prior->ui_count; ++i) {
             const pc_ui_record* record = &prior->ui[i];
@@ -8410,7 +8427,7 @@ static void draw_menu_hand(const pc_ui_menu_hand* hand, const recording* prior, 
                 continue;
             const float dx = sprite.x - before->sprite.x, dy = sprite.y - before->sprite.y;
             if (dx * dx + dy * dy <= max * max) {
-                const float left = powf(1 - time, pc_ui_glide_curve);
+                const float left = powf(1 - time, PC_UI_DRAW_SETTING(glide_curve, pc_ui_glide_curve));
                 sprite.x -= dx * left;
                 sprite.y -= dy * left;
             }
@@ -8544,10 +8561,89 @@ static void append_ui_glyphs(const ui_glyph_order* order, int gap)
     }
 }
 
-static void draw_present_ui(const recording* shown, float time, const ui_glyph_order* glyphs)
+static void title_menu_sprite(float x, float y, int w, int h, unsigned page,
+    unsigned uv, int light, int semi)
+{
+    const pc_ui_cell cell = {
+        .x = x - shown_rect[0], .y = y - shown_rect[1], .w = (float)w, .h = (float)h,
+        .u = uv & 255, .v = (uv >> 8) & 255, .tex_w = w, .tex_h = h,
+        .tpage = page, .clut = uv >> 16, .bgr = (unsigned)light * 0x010101, .semi = semi,
+    };
+    ui_cell(&cell);
+}
+
+static void draw_title_menu(const pc_ui_title_menu* title, float time)
+{
+    for (int i = 0; i < 2; ++i) {
+        pc_ui_cell cell = title->background[i];
+        cell.x += title->draw_x - shown_rect[0];
+        cell.y += title->draw_y - shown_rect[1];
+        ui_cell(&cell);
+    }
+    for (int i = PC_UI_TITLE_LABELS - 1; i >= 0; --i) {
+        const pc_ui_title_label* label = &title->labels[i];
+        const pc_ui_title_pose* a = &label->before;
+        const pc_ui_title_pose* b = &label->now;
+        if (!b->enabled)
+            continue;
+        float y = b->outline, x = b->submenu ? 64 : y, light = b->outline_light;
+        if (a->enabled) {
+            y = a->outline + (y - a->outline) * time;
+            float ax = a->submenu ? 64 : a->outline;
+            x = ax + (x - ax) * time;
+            light = a->outline_light + (light - a->outline_light) * time;
+        }
+        if (light >= 1) {
+            title_menu_sprite(title->draw_x + (short)label->outline_xy + x,
+                title->draw_y + (short)(label->outline_xy >> 16) + y,
+                label->outline_wh & 0xffff, label->outline_wh >> 16, label->outline_page,
+                label->outline_uv, (int)light, 1);
+        }
+    }
+    for (int i = PC_UI_TITLE_LABELS - 1; i >= 0; --i) {
+        const pc_ui_title_label* label = &title->labels[i];
+        const pc_ui_title_pose* a = &label->before;
+        const pc_ui_title_pose* b = &label->now;
+        if (!b->enabled)
+            continue;
+        float text = b->text, saturation = b->text_light;
+        if (a->enabled) {
+            text = a->text + (text - a->text) * time;
+            saturation = a->text_light + (saturation - a->text_light) * time;
+        }
+        /* Keep the original strip window and texture crop. */
+        int x = b->submenu ? 192 : (int)text + 128;
+        const int left = x < 176 ? 176 - x : 0;
+        int w = 128 - left;
+        x += left;
+        if (x + w > 336)
+            w = 336 - x;
+        for (int row = 0; row < 32; ++row) {
+            const float y = row + text;
+            const int band = ((int)y >> 5) & 3;
+            if (!band || w <= 0)
+                continue;
+            float alpha = saturation;
+            if (!b->submenu && band == 1)
+                alpha *= (y - 32) / 32;
+            if (!b->submenu && band == 3)
+                alpha *= (127 - y) / 32;
+            const int light = (int)fminf(255, fmaxf(0, alpha));
+            title_menu_sprite(title->draw_x + x, title->draw_y + y + 240, w, 1, label->text_page,
+                label->text_uv + left + ((unsigned)row << 8), light, light != 128 || (!b->submenu && band != 2));
+        }
+    }
+}
+
+/* The level of the screen fade the picture under the UI being drawn is at (0: none). The UI of a frame the live target no longer shows
+ * belongs to that picture, which the grade pass fades; the UI is drawn after it, so it takes the same fade (else the HUD of the room left
+ * behind showed unfaded over a door's black; a retained picture's at the level its 3D pixels are, not the step of the game frame). */
+static float ui_over_fade;
+
+static void draw_present_ui(const recording* shown, float time, const ui_glyph_order* glyphs,
+    int first, int end, unsigned char used[PC_UI_RECORDS])
 {
     const recording* prior = &recordings[previous];
-    unsigned char used[PC_UI_RECORDS] = { 0 };
     /* The quad path normally takes attributes and pending geometry from
      * the draw stream. Give the pass its own unrounded 2D state. */
     pc_hw_attr saved_attr = cur_attr;
@@ -8579,10 +8675,14 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
     anchor_right = shown_rect[0] + shown_rect[2];
     const float ordered_time = shown == &recordings[newest]
         && shown->seq == prior->seq + 1 ? time : 1;
-    for (int i = 0; i < shown->ui_count; ++i) {
+    for (int i = first; i < end; ++i) {
         append_ui_glyphs(glyphs, i);
         const pc_ui_record* item = &shown->ui[i];
         primitive_order = item->order;
+        if (item->kind == PC_UI_TITLE_MENU) {
+            draw_title_menu(&item->title, time);
+            continue;
+        }
         if (item->kind == PC_UI_MENU_HAND) {
             draw_menu_hand(&item->hand, prior, ordered_time, shown->narrowing);
             continue;
@@ -8637,8 +8737,14 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
         for (int j = 0; j < count; ++j)
             ui_cell(&cells[j]);
     }
+    if (ui_over_fade > 0.0f) {
+        const int screen = primitive_screen;
+        primitive_screen = 1;
+        primitive_order = shown->ui[end - 1].order + 1;
+        dialogue_quad(0, 0, shown_rect[2], shown_rect[3], (unsigned)roundf(fminf(ui_over_fade, 1.0f) * 255.0f) * 0x010101, 2, 64);
+        primitive_screen = screen;
+    }
     flush();
-    append_ui_glyphs(glyphs, shown->ui_count);
 
     rsuppress = suppressed;
     anchor_left = saved_anchor_left, anchor_right = saved_anchor_right;
@@ -8657,6 +8763,63 @@ static void draw_present_ui(const recording* shown, float time, const ui_glyph_o
     memcpy(exact_xy, saved_xy, sizeof saved_xy);
 }
 
+struct ui_composition {
+    const recording* shown;
+    const ui_glyph_order* glyphs;
+    float time;
+    int next;
+    unsigned char used[PC_UI_RECORDS];
+};
+
+static void draw_ordered_ui(ui_composition* composition, uint64_t order)
+{
+    const int index = composition->next;
+    if (index >= composition->shown->ui_count || composition->shown->ui[index].order != order)
+        return;
+    ++composition->next;
+    ui_pass_fbo = replay.fbo;
+    draw_present_ui(composition->shown, composition->time, composition->glyphs,
+        index, index + 1, composition->used);
+    ui_pass_fbo = 0;
+}
+
+static int start_ui_overlay(const recording* shown, float time, ui_glyph_order* glyphs)
+{
+    const overlay_triangle* scene_text = overlay;
+    const int scene_count = overlay_count;
+    swap_ui_overlay();
+    overlay_count = 0;
+    memset(overlay_cells, 0, sizeof overlay_cells);
+    if (scene_count && !overlay_reserve(scene_count)) {
+        swap_ui_overlay();
+        return 0;
+    }
+    order_ui_glyphs(glyphs, shown, scene_text, scene_count, time);
+    return 1;
+}
+
+static int compose_frame(const recording* a, const recording* b, float time)
+{
+    static ui_glyph_order glyphs;
+    if (!b->ui_count || shown_rect[2] <= 0 || shown_rect[3] <= 0)
+        return 0;
+    /* Information bands still blend over the finished scene. Keep their
+     * established sequence when the displayed frame contains one. */
+    for (int i = 0; i < b->ui_count; ++i) {
+        if (!ui_record_has_submission_position(&b->ui[i]))
+            return 0;
+    }
+    if (!start_ui_overlay(b, time, &glyphs))
+        return 0;
+    ui_composition composition = { .shown = b, .glyphs = &glyphs, .time = time };
+    replay_frame(a, b, time, &composition);
+    ui_pass_fbo = replay.fbo;
+    append_ui_glyphs(&glyphs, b->ui_count);
+    ui_pass_fbo = 0;
+    swap_ui_overlay();
+    return 1;
+}
+
 static GLuint present_ui(GLuint source)
 {
     ui_overlay_selected = 0;
@@ -8666,7 +8829,12 @@ static GLuint present_ui(GLuint source)
     const recording* shown = ui_recording();
     if (!shown->ui_count)
         return source;
-    const float time = presenting_replay ? present_blend : 1;
+    const int last = shown->ui_count - 1;
+    const int title = shown->ui[last].kind == PC_UI_TITLE_MENU;
+    if (title && (!pc_hw_draw_interpolate || pc_present_phase <= 0 || shown->narrowing))
+        return source;
+    const float time = title ? (shown->ui[last].title.field + pc_present_phase) * 0.5f
+        : presenting_replay ? present_blend : 1;
     GLuint fbo, colour;
 #ifdef ROOD_VULKAN
     if (pc_vk_on())
@@ -8685,34 +8853,47 @@ static GLuint present_ui(GLuint source)
         return colour;
     }
 
+    /* Evaluate the authored scene from the same opening and ordered draw
+     * records as an in-between. Keep the live framebuffer available for
+     * game-side image operations and for frames without a retained opening. */
+    GLuint scene = source;
+    const recording* scene_frame = &recordings[newest];
+    int composed = presenting_replay && replay_ui_composed && source == replay.color && !photo_restored;
+    if (!title && !presenting_replay && !photo_restored && recording_opening_matches(scene_frame)) {
+        composed = shown == scene_frame && compose_frame(scene_frame, scene_frame, 1.0f);
+        if (!composed)
+            replay_frame(scene_frame, scene_frame, 1.0f, NULL);
+        ms_end();
+        scene = replay.color;
+        force_replay = 1;
+    }
+
     const int x = shown_rect[0], y = shown_rect[1], x1 = x + shown_rect[2], y1 = y + shown_rect[3];
 #ifdef ROOD_VULKAN
     if (pc_vk_on()) {
-        if (!pc_vk_hw_ui_copy(source, x * pc_hw_scale_x, y * pc_hw_scale, x1 * pc_hw_scale_x, y1 * pc_hw_scale))
+        if (!pc_vk_hw_ui_copy(scene, x * pc_hw_scale_x, y * pc_hw_scale, x1 * pc_hw_scale_x, y1 * pc_hw_scale))
             return source;
     } else
 #endif
     {
         gl_Disable(GL_SCISSOR_TEST);
-        copy_target_gl(presenting_replay ? replay.fbo : target_fbo, fbo, x, y, x1, y1);
+        copy_target_gl(scene == replay.color ? replay.fbo : target_fbo, fbo, x, y, x1, y1);
     }
-    const overlay_triangle* scene_text = overlay;
-    const int scene_count = overlay_count;
-    swap_ui_overlay();
-    overlay_count = 0;
-    memset(overlay_cells, 0, sizeof overlay_cells);
-    if (scene_count && !overlay_reserve(scene_count)) {
-        /* Keep the original image and overlay on allocation failure. */
+    if (!composed) {
+        static ui_glyph_order glyphs;
+        if (!start_ui_overlay(shown, time, &glyphs)) {
+            ui_image.valid = 0;
+            return source;
+        }
+        unsigned char used[PC_UI_RECORDS] = { 0 };
+        ui_pass_fbo = fbo;
+        ui_over_fade = fade_image_on && shown != &recordings[newest] ? (fade_picture ? fade_world : fade_image) : 0.0f;
+        draw_present_ui(shown, time, &glyphs, title ? last : 0, shown->ui_count, used);
+        ui_over_fade = 0.0f;
+        append_ui_glyphs(&glyphs, shown->ui_count);
+        ui_pass_fbo = 0;
         swap_ui_overlay();
-        ui_image.valid = 0;
-        return source;
     }
-    static ui_glyph_order glyphs;
-    order_ui_glyphs(&glyphs, shown, scene_text, scene_count, time);
-    ui_pass_fbo = fbo;
-    draw_present_ui(shown, time, &glyphs);
-    ui_pass_fbo = 0;
-    swap_ui_overlay();
     ui_overlay_selected = 1;
 
     ui_image.valid = 1;
@@ -8874,6 +9055,7 @@ int pc_hw_dump_now(const char* path, pc_hw_dump_target target, int rect[4])
         swap_ui_overlay();
         ui_pass_fbo = 0;
         ui_image.valid = 0; /* The next present rebuilds the window-resolution overlay. */
+        force_replay = 1;
     } else if (!use_replay)
         overlay_bake_all(); /* (the target as the game drew it) */
     ms_end();

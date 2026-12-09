@@ -37,6 +37,7 @@
 #include "button_prompts.h"
 #include "boot_controller.h"
 #include "ui_text.h"
+#include "ui_draw_settings.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -71,18 +72,20 @@ void pc_button_prompts_cross_action(int arm, int usable)
         game_actions = usable ? game_actions | 1u << arm : game_actions & ~(1u << arm);
 }
 void pc_button_prompts_cross_override(int arms) { actions_override = arms >= 0 && arms < 16 ? arms : -1; }
+#define PROMPT_SETTING(field, live) PC_UI_DRAW_SETTING(prompts.field, live)
+
 static int outline_style(void)
 {
-    return pc_button_prompts_style == PC_PROMPTS_STYLE_OUTLINE || pc_button_prompts_style == PC_PROMPTS_STYLE_COLOR_OUTLINE;
+    return PROMPT_SETTING(style, pc_button_prompts_style) == PC_PROMPTS_STYLE_OUTLINE || PROMPT_SETTING(style, pc_button_prompts_style) == PC_PROMPTS_STYLE_COLOR_OUTLINE;
 }
 static int colour_style(void)
 {
-    return pc_button_prompts_style == PC_PROMPTS_STYLE_COLOR_SOLID
-        || pc_button_prompts_style == PC_PROMPTS_STYLE_COLOR_OUTLINE;
+    return PROMPT_SETTING(style, pc_button_prompts_style) == PC_PROMPTS_STYLE_COLOR_SOLID
+        || PROMPT_SETTING(style, pc_button_prompts_style) == PC_PROMPTS_STYLE_COLOR_OUTLINE;
 }
 static float scale_now(void)
 {
-    float k = pc_button_prompts_scale;
+    float k = PROMPT_SETTING(scale, pc_button_prompts_scale);
     return k != k ? 0.7f : k < 0.4f ? 0.4f : k > 1.0f ? 1.0f : k;
 }
 
@@ -121,16 +124,23 @@ void pc_button_prompts_device(int family, int variant)
 
 int pc_button_prompts_family(void)
 {
+    if (pc_ui_published_settings())
+        return pc_ui_draw_published.prompts.family;
     init_once();
     if (pc_button_prompts == PC_PROMPTS_ORIGINAL)
         return 0;
     return pc_button_prompts == PC_PROMPTS_AUTO ? device : pc_button_prompts;
 }
-static int variant_now(void) { return pc_button_prompts == PC_PROMPTS_AUTO ? device_variant : 0; }
+static int variant_now(void)
+{
+    return PROMPT_SETTING(variant, pc_button_prompts == PC_PROMPTS_AUTO ? device_variant : 0);
+}
 int pc_button_prompts_active(void) { return pc_button_prompts_family() != 0; }
 
 unsigned pc_button_prompts_generation(void)
 {
+    if (pc_ui_published_settings())
+        return pc_ui_draw_published.prompts.generation;
     static unsigned generation = 1, last_bind;
     static int last_family = -1, last_variant, last_style = -1, last_dpad = -1, last_device = -1;
     static unsigned last_actions = 15, last_colors;
@@ -148,6 +158,22 @@ unsigned pc_button_prompts_generation(void)
         ++generation;
     }
     return generation;
+}
+
+void pc_button_prompts_capture(pc_prompt_draw_settings* out)
+{
+    out->family = pc_button_prompts_family();
+    out->device = device;
+    out->variant = variant_now();
+    out->style = pc_button_prompts_style;
+    out->scale = scale_now();
+    out->dpad = pc_button_prompts_dpad;
+    out->dim_mix = pc_button_prompts_dim_mix;
+    out->actions = cross_actions;
+    out->generation = pc_button_prompts_generation();
+    memcpy(out->colors, pc_button_prompts_colors, sizeof out->colors);
+    memcpy(out->keys, pc_bind_keys, sizeof out->keys);
+    memcpy(out->pad, pc_bind_pad, sizeof out->pad);
 }
 
 /* ---- icon fonts ---- */
@@ -290,8 +316,8 @@ static const char* key_glyph(SDL_Keycode key)
 static const char* glyph_for(int family, int variant, int button)
 {
     if (family == PC_PROMPTS_KEYBOARD)
-        return pc_bind_keys[button][0] ? key_glyph(pc_bind_keys[button][0]) : NULL;
-    return pc_bind_pad[button] == PC_PAD_NONE ? NULL : pad_glyph(family, variant, pc_bind_pad[button]);
+        return PROMPT_SETTING(keys, pc_bind_keys)[button][0] ? key_glyph(PROMPT_SETTING(keys, pc_bind_keys)[button][0]) : NULL;
+    return PROMPT_SETTING(pad, pc_bind_pad)[button] == PC_PAD_NONE ? NULL : pad_glyph(family, variant, PROMPT_SETTING(pad, pc_bind_pad)[button]);
 }
 
 /* The codepoint of `name` in the style drawn now: the outline styles take
@@ -322,14 +348,14 @@ static const char* dpad_base(int family)
     if (family == PC_PROMPTS_KEYBOARD) {
         static const SDL_Keycode arrows[4] = { SDLK_UP, SDLK_RIGHT, SDLK_DOWN, SDLK_LEFT };
         for (int k = 0; k < 4; k++)
-            if (pc_bind_keys[directions[k]][0] != arrows[k])
+            if (PROMPT_SETTING(keys, pc_bind_keys)[directions[k]][0] != arrows[k])
                 return NULL;
         return "keyboard_arrows";
     }
     static const int pads[4] = { SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
         SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_LEFT };
     for (int k = 0; k < 4; k++)
-        if (pc_bind_pad[directions[k]] != pads[k])
+        if (PROMPT_SETTING(pad, pc_bind_pad)[directions[k]] != pads[k])
             return NULL;
     static const char* const names[4] = { NULL, "playstation_dpad", "xbox_dpad", "switch_dpad" };
     return family > 0 && family < 4 ? names[family] : NULL;
@@ -427,17 +453,17 @@ static int dpad_lit(int family, const pc_ui_icon* lit[4], unsigned* arms)
 {
     const char* base = dpad_base(family);
     *arms = 0;
-    if (pc_button_prompts_dpad == PC_PROMPTS_DPAD_CROSS || !base)
+    if (PROMPT_SETTING(dpad, pc_button_prompts_dpad) == PC_PROMPTS_DPAD_CROSS || !base)
         return -1;
-    if (pc_button_prompts_dpad == PC_PROMPTS_DPAD_DIM) {
-        *arms = cross_actions & 15;
+    if (PROMPT_SETTING(dpad, pc_button_prompts_dpad) == PC_PROMPTS_DPAD_DIM) {
+        *arms = PROMPT_SETTING(actions, cross_actions) & 15;
         return 0;
     }
     char path[160];
     snprintf(path, sizeof path, KENNEY "%s.ttf", font_names[family]);
     int n = 0;
     for (int k = 0; k < 4; k++) {
-        if (!(cross_actions >> k & 1))
+        if (!(PROMPT_SETTING(actions, cross_actions) >> k & 1))
             continue;
         char name[64];
         snprintf(name, sizeof name, "%s_%s_outline", base, arm_names[k]);
@@ -472,13 +498,13 @@ int pc_button_prompts_classify(pc_tex_view view, unsigned tpage, unsigned clut, 
         const pc_ui_icon* lit[4];
         unsigned arms;
         int n = dpad_lit(family, lit, &arms);
-        lit_key = n >= 0 ? (unsigned)pc_button_prompts_dpad << 8 | arms << 4 : 0;
+        lit_key = n >= 0 ? (unsigned)PROMPT_SETTING(dpad, pc_button_prompts_dpad) << 8 | arms << 4 : 0;
         shown_dpad = (unsigned)family << 24 | codepoint;
         shown_arms = n >= 0 ? (int)arms : -1;
     } else
         shown[r.button][r.context] = (unsigned)family << 24 | codepoint;
     /* The style and size are in the key too (the same glyph drawn another way). */
-    *key = (uint64_t)family << 48 ^ (uint64_t)pc_button_prompts_style << 44
+    *key = (uint64_t)family << 48 ^ (uint64_t)PROMPT_SETTING(style, pc_button_prompts_style) << 44
          ^ (uint64_t)lrintf(scale_now() * 100) << 36 ^ (uint64_t)codepoint << 16 ^ (uint64_t)r.context << 8
          ^ (uint64_t)(r.button & 0xff) ^ (uint64_t)lit_key << 52;
     return 1;
@@ -506,7 +532,7 @@ static rgb hex(unsigned v) { return (rgb){ (v >> 16 & 255) / 255.0f, (v >> 8 & 2
  * other buttons and families neutral), else neutral. */
 static rgb ink_colour(int family, int element)
 {
-    const unsigned* c = pc_button_prompts_colors;
+    const unsigned* c = PROMPT_SETTING(colors, pc_button_prompts_colors);
     rgb neutral = hex(c[PC_PROMPTS_COLOR_NEUTRAL]);
     if (!colour_style())
         return neutral;
@@ -619,7 +645,7 @@ int pc_button_prompts_render(pc_tex_view view, unsigned tpage, unsigned clut, in
     const pc_ui_icon* lit[4];
     unsigned arms = 0;
     int lit_count = r.context == DPAD ? dpad_lit(family, lit, &arms) : -1;
-    int dim_mode = lit_count == 0 && pc_button_prompts_dpad == PC_PROMPTS_DPAD_DIM;
+    int dim_mode = lit_count == 0 && PROMPT_SETTING(dpad, pc_button_prompts_dpad) == PC_PROMPTS_DPAD_DIM;
     int lit_union = lit_count > 0 && outline_style(), lit_tint = !dim_mode && lit_count >= 0 && !outline_style();
     float third = gw / 6;
     /* Distances over the whole cell at the atlas's resolution (PS1 pixels;
@@ -662,10 +688,10 @@ int pc_button_prompts_render(pc_tex_view view, unsigned tpage, unsigned clut, in
                 ++opaque, stp_votes += lut[i] >> 15;
         }
     uint16_t stp = opaque && stp_votes * 2 > opaque ? 0x8000 : 0;
-    int element = family == PC_PROMPTS_KEYBOARD || r.context == DPAD ? -1 : pc_bind_pad[r.button];
+    int element = family == PC_PROMPTS_KEYBOARD || r.context == DPAD ? -1 : PROMPT_SETTING(pad, pc_bind_pad)[r.button];
     /* Sprites: the icon alone, no backing, in its colour (dim arms dimmer). */
-    rgb colour = ink_colour(family, element), edge = hex(pc_button_prompts_colors[PC_PROMPTS_COLOR_DIM]),
-        dim = mix(colour, edge, fminf(fmaxf(pc_button_prompts_dim_mix, 0.0f), 1.0f));
+    rgb colour = ink_colour(family, element), edge = hex(PROMPT_SETTING(colors, pc_button_prompts_colors)[PC_PROMPTS_COLOR_DIM]),
+        dim = mix(colour, edge, fminf(fmaxf(PROMPT_SETTING(dim_mix, pc_button_prompts_dim_mix), 0.0f), 1.0f));
     int w = (u1 - u0 + 1) * factor, rows = (v1 - v0 + 1) * factor;
     for (int y = 0; y < rows; y++) {
         int gy = (v0 - r.cell_v) * factor + y;
@@ -709,7 +735,7 @@ int pc_button_prompts_icon_rgba(int button, int size, uint32_t* rgba, int max_w,
         /* original: the PlayStation's own buttons. The port's own actions
          * (Travel) are no PS1 button: their key when the keyboard was used
          * last (none bound: no icon). */
-        family = button >= PC_PAD_BUTTONS && device == PC_PROMPTS_KEYBOARD ? PC_PROMPTS_KEYBOARD
+        family = button >= PC_PAD_BUTTONS && PROMPT_SETTING(device, device) == PC_PROMPTS_KEYBOARD ? PC_PROMPTS_KEYBOARD
                                                                             : PC_PROMPTS_PLAYSTATION;
         variant = 0;
     }
@@ -732,7 +758,7 @@ int pc_button_prompts_icon_rgba(int button, int size, uint32_t* rgba, int max_w,
     int h = size, w = (int)ceilf(gw * s) + 2;
     if (w > max_w || w > 128 * 4)
         return 0;
-    int element = family == PC_PROMPTS_KEYBOARD ? -1 : pc_bind_pad[button];
+    int element = family == PC_PROMPTS_KEYBOARD ? -1 : PROMPT_SETTING(pad, pc_bind_pad)[button];
     rgb col = ink_colour(family, element);
     unsigned cr = (unsigned)lrintf(col.r * 255), cg = (unsigned)lrintf(col.g * 255), cb = (unsigned)lrintf(col.b * 255);
     for (int y = 0; y < h; y++)

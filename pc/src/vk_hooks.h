@@ -94,7 +94,6 @@ void pc_vk_hw_copy_depth(unsigned from, unsigned to, int x0, int y0, int x1, int
 void pc_vk_hw_clear_depth(unsigned token, int x0, int y0, int x1, int y1);
 /* The live target's colours and depth over a rectangle (scaled pixels) into
  * the replay target. */
-void pc_vk_hw_replay_copy(int x0, int y0, int x1, int y1);
 int pc_vk_hw_ui_copy(unsigned source, int x0, int y0, int x1, int y1);
 int pc_vk_hw_dump(const char* path, unsigned target);
 /* Renderer-owned photo presentation checkpoint (all target attachments). */

@@ -1,0 +1,48 @@
+#ifndef ROOD_UI_DRAW_SETTINGS_H
+#define ROOD_UI_DRAW_SETTINGS_H
+
+#include "render_thread.h"
+#include "boot_controller.h"
+#include "button_prompts.h"
+#include "ui_text.h"
+
+extern __thread int pc_present_inside;
+
+/* Settings shared by the 2D command consumer and the presenter. The game
+ * publishes them in command order before the draw walk and each present. */
+typedef struct {
+    int family, device, variant, style, dpad;
+    float scale, dim_mix;
+    unsigned actions, generation;
+    unsigned colors[PC_PROMPTS_COLORS];
+    SDL_Keycode keys[PC_BIND_SLOTS][PC_BIND_KEYS];
+    int pad[PC_BIND_SLOTS];
+} pc_prompt_draw_settings;
+
+typedef struct {
+    int text, layout, snap, overlay, upscale, subpixel, bubbles;
+    int lines, outline_boost;
+    float wire_width, glide_curve, glide_max;
+    int text_field, bubble_align;
+    unsigned text_generation;
+    pc_ui_text_style styles[PC_UI_TEXT_STYLES];
+    float word_space, edge_margin, word_gap, descender_lift;
+    float info_words, info_slack, info_tracking;
+    pc_prompt_draw_settings prompts;
+} pc_ui_draw_settings;
+
+void pc_button_prompts_capture(pc_prompt_draw_settings* out);
+void pc_ui_text_capture(pc_ui_draw_settings* out);
+
+extern pc_ui_draw_settings pc_ui_draw_published;
+void pc_hw_set_ui_draw_settings(const pc_ui_draw_settings* settings);
+
+static inline int pc_ui_published_settings(void)
+{
+    return pc_present_inside || pc_rt_on_thread();
+}
+
+#define PC_UI_DRAW_SETTING(field, live) \
+    (pc_ui_published_settings() ? pc_ui_draw_published.field : (live))
+
+#endif

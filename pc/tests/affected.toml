@@ -632,7 +632,7 @@ suites = ["aa_smoke", "aa_flip_smoke", "resolution_switch_smoke", "ui_lines_smok
 
 # ---- 2D: text, fonts, bubbles, prompts, upscaling ----
 [[rule]]
-paths = ["pc/src/ui_text.*", "pc/src/fixed_font.c", "pc/src/text_lines.c", "pc/src/ui_labels.h", "pc/tests/miss_stroke_smoke.py",
+paths = ["pc/src/ui_text.*", "pc/src/ui_draw_settings.h", "pc/src/fixed_font.c", "pc/src/text_lines.c", "pc/src/ui_labels.h", "pc/tests/miss_stroke_smoke.py",
          "pc/shaders/vulkan/text_*"]
 suites = ["text_fade_smoke", "ui_text_smoke", "hud_label_solid_smoke", "damage_numbers_smoke", "miss_stroke_smoke", "button_prompts_smoke",
           "button_roles_symbols_smoke", "ui_manual_smoke", "ui_score_smoke", "ctest", "classic_hud_smoke"]
@@ -642,15 +642,15 @@ paths = ["pc/src/ui_msdf.*", "pc/third_party/msdfgen/*", "pc/tests/ui_msdf_probe
 suites = ["ui_text_msdf_smoke", "ui_text_snap_smoke", "ui_text_smoke", "ctest"]
 
 [[rule]]
-paths = ["pc/src/ui_bubbles.*", "pc/src/ui_emotes.c"]
+paths = ["pc/src/ui_bubbles.*", "pc/src/ui_draw_settings.h", "pc/src/ui_emotes.c"]
 suites = ["ui_lines_smoke", "ui_text_smoke", "interp_menu_2d_smoke", "opening_smoke", "scene_smoke"]
 
 [[rule]]
-paths = ["pc/src/ui_upscale*", "pc/shaders/vulkan/ui_mmpx.comp"]
+paths = ["pc/src/ui_upscale*", "pc/src/ui_draw_settings.h", "pc/shaders/vulkan/ui_mmpx.comp"]
 suites = ["ui_upscale_smoke", "flipped_sprite_smoke", "ui_text_smoke"]
 
 [[rule]]
-paths = ["pc/src/button_prompts.*", "pc/src/prompt_glyphs.cpp"]
+paths = ["pc/src/button_prompts.*", "pc/src/ui_draw_settings.h", "pc/src/prompt_glyphs.cpp"]
 suites = ["button_prompts_smoke", "button_roles_symbols_smoke", "ui_manual_smoke", "fast_travel_smoke", "tunables_smoke"]
 
 [[rule]]

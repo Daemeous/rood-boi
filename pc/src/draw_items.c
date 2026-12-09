@@ -1,6 +1,7 @@
 /* Typed draw items (draw_items.h). The frame's list is saved state: a save state
  * taken after a frame is built and before it is drawn (the game waits for the
  * vsync between them) keeps it. */
+#include "hud/hud.h"
 #include <stdint.h>
 #include <math.h>
 #include "draw_items.h"
@@ -114,6 +115,16 @@ int pc_frame_ui_add_ordered(const pc_ui_record* ui, int first, int end)
     return 1;
 }
 
+void pc_frame_ui_add_immediate(const pc_ui_record* ui)
+{
+    if (ordered_ui_count + book.ui_count >= PC_UI_RECORDS)
+        return;
+    const int i = ordered_ui_count++;
+    ordered_ui[i].ui = *ui;
+    ordered_ui[i].ui.order = pc_hwc_next_2d_order();
+    ordered_ui[i].first = ordered_ui[i].end = 0;
+}
+
 static int dialogue_record_on(int kind)
 {
     if (kind != PC_UI_DIALOGUE_FADE)
@@ -133,16 +144,26 @@ static int ui_walk_item(int index)
         if (index < ordered_ui[i].first || index >= ordered_ui[i].end
             || !dialogue_record_on(ordered_ui[i].ui.kind))
             continue;
-        if (!ordered_ui[i].ui.order)
-            ordered_ui[i].ui.order = pc_hwc_next_2d_order();
+        if (!ordered_ui[i].ui.order) {
+            pc_ui_record* ui = &ordered_ui[i].ui;
+            ui->order = pc_hwc_next_2d_order();
+            if (ui->kind == PC_UI_MENU_HAND
+                || (ui->kind >= PC_UI_DIALOGUE_TEXT && ui->kind <= PC_UI_DIALOGUE_SHADOW))
+                pc_hwc_ui_position(ui->order);
+        }
         return 1;
     }
     for (int i = book.ui_count - 1; i >= 0; --i) {
         if (index < book.ui_ticks[i][0] || index >= book.ui_ticks[i][1])
             continue;
-        if (!ui_order[i])
+        const int kind = book.ui[i].kind;
+        const int takes_item = pc_present_ui_record_on && pc_present_ui_record_on(kind);
+        if (!ui_order[i]) {
             ui_order[i] = pc_hwc_next_2d_order();
-        return pc_present_ui_record_on && pc_present_ui_record_on(book.ui[i].kind);
+            if (takes_item)
+                pc_hwc_ui_position(ui_order[i]);
+        }
+        return takes_item;
     }
     return 0;
 }
@@ -1073,6 +1094,9 @@ void pc_dialogue_frame(int box, const unsigned char* art, int size, int tail, in
     }
 }
 
+extern float pc_info_box_feather_min, pc_info_box_feather_max, pc_info_box_alpha_near, pc_info_box_alpha_far;
+extern float pc_info_box_cover, pc_info_box_inset, pc_info_box_header_dy;
+
 void pc_dialogue_band(int box, int top, int edge, int lines, int wh, int uv, int left, int first)
 {
     if (!pc_dialogue_band_present_on() || !dialogue_box[box].state)
@@ -1080,6 +1104,13 @@ void pc_dialogue_band(int box, int top, int edge, int lines, int wh, int uv, int
     pc_ui_record record = dialogue_sample(PC_UI_DIALOGUE_BAND, box);
     record.dialogue.band.top = top, record.dialogue.band.edge = edge, record.dialogue.band.lines = lines;
     record.dialogue.band.wh = wh, record.dialogue.band.uv = uv, record.dialogue.band.left = left;
+    record.dialogue.band.feather_min = pc_info_box_feather_min;
+    record.dialogue.band.feather_max = pc_info_box_feather_max;
+    record.dialogue.band.alpha_near = pc_info_box_alpha_near;
+    record.dialogue.band.alpha_far = pc_info_box_alpha_far;
+    record.dialogue.band.cover = pc_info_box_cover;
+    record.dialogue.band.inset = pc_info_box_inset;
+    record.dialogue.band.header_dy = pc_info_box_header_dy;
     int end = pc_item_frame.count;
     if (wh && first < end && pc_item_frame.item[end - 1].kind == PC_ITEM_SPRITE) {
         --end;

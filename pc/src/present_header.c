@@ -263,6 +263,7 @@ int pc_present_header_fill(void)
     pc_view_live = pc_view_n(); /* (the viewport record's copy for the presenters) */
     pc_hwc_sync_view(); /* (the renderer's copy follows the stream) */
     pc_hwc_sync_settings();
+    pc_hwc_sync_ui_draw_settings();
     {
         pc_rq rq = { .kind = PC_RQ_FRAME_STATE, .out = &h->shown, .out_bytes = sizeof h->shown };
         pc_renderer_rq(&rq); /* (everything recorded so far applied, then the renderer's say on the picture shown) */

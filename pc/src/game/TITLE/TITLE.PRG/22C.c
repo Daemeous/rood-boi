@@ -1,5 +1,6 @@
 #include "pc/src/gte_value_core.h"
 #include "pc/src/game/immediateItem.h"
+#include "pc/src/hud/ui_damage.h"
 #include "22C.h"
 void pc_frame_table_draw(unsigned* head);
 void pc_vram_rect(int x, int y, int w, int h, int r, int g, int b);
@@ -3185,12 +3186,14 @@ static void _copyTitleBgData(void)
     vs_main_freeHeap(data);
 }
 
+enum { titleMenuDrawX = 512, titleMenuDrawY = 0 };
+
 static void _initTitleScreen(void)
 {
     while (vs_main_elapsedTicks() < 248)
         ;
     vs_main_setDisplay(512, 16, 512, 480, 224, 1);
-    vs_main_setDrawArea(512, 0, 512, 480, 10, 0, 0, 0, 0);
+    vs_main_setDrawArea(titleMenuDrawX, titleMenuDrawY, 512, 480, 10, 0, 0, 0, 0);
 }
 
 static void* _initMenu(int menuItem)
@@ -3348,12 +3351,15 @@ static void _setMenuItemClut(int menuItem, int textBlendFactor, int clut0, int c
     pc_texture_upload(&rect, clut);
 }
 
+static menuItemState_t _titleMenuBefore[PC_UI_TITLE_LABELS];
+
 static void _setTitleMenuState(void)
 {
     int i;
     int saturation;
     int textBlendFactor;
 
+    memcpy(_titleMenuBefore, _menuItemStates, sizeof _titleMenuBefore);
     i = 0;
 
     for (i = 0; i < 10; ++i) {
@@ -3506,7 +3512,47 @@ static void _drawTitleMenuItems(void)
     }
 }
 
-static void _drawTitleMenuBuffer(void)
+extern int pc_present_menus_on(void);
+
+static pc_ui_title_pose title_pose(const menuItemState_t* state)
+{
+    return (pc_ui_title_pose){
+        state->enabled, state->state == menuItemStateSubmenu,
+        state->outlinePos, state->outlineSaturation, state->textPos, state->textSaturation,
+    };
+}
+
+static void publish_title_menu(const menuItemState_t before[PC_UI_TITLE_LABELS], int field)
+{
+    if (!pc_present_menus_on())
+        return;
+    pc_ui_record record = {
+        .kind = PC_UI_TITLE_MENU,
+        .title = {
+            .field = field, .draw_x = titleMenuDrawX, .draw_y = titleMenuDrawY,
+            .background = {
+                { .x = 176, .y = 256, .w = 160, .h = 64,
+                    .u = 0, .v = 192, .tex_w = 160, .tex_h = 64, .bgr = 0x808080,
+                    .tpage = vs_getTpage(192, 256, direct16Bit, semiTransparencyHalf, ditheringOff) },
+                { .x = 176, .y = 320, .w = 160, .h = 64,
+                    .u = 32, .v = 192, .tex_w = 160, .tex_h = 64, .bgr = 0x808080,
+                    .tpage = vs_getTpage(320, 256, direct16Bit, semiTransparencyHalf, ditheringOff) },
+            },
+        },
+    };
+    for (int i = 0; i < PC_UI_TITLE_LABELS; ++i) {
+        record.title.labels[i] = (pc_ui_title_label){
+            .outline_xy = outlineXys[i], .outline_wh = outlineWhs[i],
+            .outline_page = outlineTpages[i], .outline_uv = outlineUvs[i],
+            .text_page = textTpages[i], .text_uv = textUvs[i],
+            .before = title_pose(&before[i]), .now = title_pose(&_menuItemStates[i]),
+        };
+    }
+    pc_frame_ui_add_immediate(&record);
+    pc_frame_ui_submit();
+}
+
+static void _drawTitleMenuBuffer(int field)
 {
     int first;
     first = vs_now_begin();
@@ -3520,6 +3566,7 @@ static void _drawTitleMenuBuffer(void)
         vs_getWH(160, 64));
     vs_now_end(first);
     _drawTitleMenuItems();
+    publish_title_menu(_titleMenuBefore, field);
 }
 
 enum menuItems {
@@ -3598,7 +3645,7 @@ static int _stepTitleSettings(void)
 
     if (_settingsDrawPass == 1) {
         vs_main_setVibrateParams();
-        _drawTitleMenuBuffer();
+        _drawTitleMenuBuffer(1);
         _stopMovieIfComplete();
         if (_settingsPhase == settingsDone) {
             _menuItemStates[item].textBlendFactor = 16;
@@ -3722,7 +3769,7 @@ static int _stepTitleSettings(void)
             return 1;
         }
         _setTitleMenuState();
-        _drawTitleMenuBuffer();
+        _drawTitleMenuBuffer(0);
         _settingsDrawPass = 1;
         vs_main_elapsedTicks();
         return 0;
@@ -3830,13 +3877,13 @@ static int _stepMenuFadeIn(int menuItem)
             if (_titleFadeMenuData)
                 vs_main_processPadState();
             _setTitleMenuState();
-            _drawTitleMenuBuffer();
+            _drawTitleMenuBuffer(0);
             _titleFadePhase = titleFadeDrawSecond;
             _waitTitleFade(1);
             break;
         case titleFadeDrawSecond:
             vs_main_setVibrateParams();
-            _drawTitleMenuBuffer();
+            _drawTitleMenuBuffer(1);
             _stopMovieIfComplete();
             if (!_titleFadeMenuData) {
                 _titleFadePhase = titleFadeSync;
@@ -4082,14 +4129,14 @@ titleMenuMovement:
 
 titleMenuFirstStep:
     _setTitleMenuState();
-    _drawTitleMenuBuffer();
+    _drawTitleMenuBuffer(0);
     _titlePhase = titleMenuSecondBuffer;
     vs_main_elapsedTicks();
     return 0;
 
 titleMenuSecondStep:
     vs_main_setVibrateParams();
-    _drawTitleMenuBuffer();
+    _drawTitleMenuBuffer(1);
     _stopMovieIfComplete();
     _titlePhase = titleMenuPoll;
     vs_main_elapsedTicks();
@@ -4097,14 +4144,14 @@ titleMenuSecondStep:
 
 titleMenuScrollFirstStep:
     _setTitleMenuState();
-    _drawTitleMenuBuffer();
+    _drawTitleMenuBuffer(0);
     _titlePhase = titleMenuScrollSecondBuffer;
     vs_main_elapsedTicks();
     return 0;
 
 titleMenuScrollSecondStep:
     vs_main_setVibrateParams();
-    _drawTitleMenuBuffer();
+    _drawTitleMenuBuffer(1);
     _stopMovieIfComplete();
     _titlePhase = titleMenuScrollPoll;
     vs_main_elapsedTicks();

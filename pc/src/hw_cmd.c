@@ -6,6 +6,9 @@
 #include "hw_registry.h"
 #include "render_thread.h"
 #include "ui_text.h"
+#include "ui_upscale.h"
+#include "ui_draw_settings.h"
+#include "ui_bubbles.h"
 #include "render.h"
 #include "emissive.h"
 #include "antialias.h"
@@ -48,6 +51,7 @@ extern void pc_materials_publish(void) __attribute__((weak));
 extern void pc_emissive_catalog_publish(void) __attribute__((weak));
 extern int pc_hw_perspective, pc_hw_texture_filter, pc_hw_subpixel, pc_hw_interpolate, pc_hw_menu_studio;
 extern void pc_hw_frame_menu_model(int);
+extern void pc_hw_ui_position(uint64_t order);
 extern void pc_hw_frame_ui(const pc_ui_record*, int);
 extern void pc_hw_set_suppress(int);
 extern void pc_hw_set_call(unsigned, float);
@@ -86,7 +90,7 @@ extern const void* pc_gpu_command; /* the packet a rectangle or text quad draws 
 enum { C_SET_2D = 1, C_SET_NARROWED, C_SET_PRECISE, C_SET_DEPTH, C_SET_PACKET, C_SET_FLIPPED_UV, C_SET_BOUNDS, C_SET_ATTR, C_NATIVE_MARKER, C_NATIVE_TRANSLUCENT, C_OT_NATIVE_AREA, C_RECT, C_LINE, C_TRIANGLE, C_MARK, C_TEXT_PIECE, C_TEXT_PIECE_DONE, C_EMISSIVE_NOTE, C_EMISSIVE_GONE, C_EMISSIVE_ROOM_MESH, C_FRAME_ROOM, C_VRAM_FILL, C_VRAM_UPLOAD, C_VRAM_COPY, C_SET_VIEW, C_BEGIN_OT, C_END_OT, C_SET_SUPPRESS, C_TEXTURE_SAMPLE, C_STREAM, C_STREAM_WORDS, C_FRAME_MENU_MODEL, C_SET_SETTINGS, C_SET_EXACT, C_CLEAR_EXACT, C_SKIP_PRESENT, C_SPHERE, C_FRAME_UI };
 
 enum { C_UI_MOTION = C_FRAME_UI + 1, C_DIALOGUE_END, C_PHOTO_EFFECT, C_PHOTO_EFFECT_END };
-enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT };
+enum { C_FRAME_BACKGROUND = C_PHOTO_EFFECT_END + 1, C_PHOTO_PLACEMENT, C_PHOTO_PLACEMENT_END, C_SCREEN_EFFECT, C_UI_POSITION, C_UI_DRAW_SETTINGS };
 
 struct pc_hwc_mirror_t pc_hwc_mirror = { .cur_effect = -1, .poly_effect = -1, .settings = { 1, 0, 1, 1, 1, 1, 1 } }; /* (the settings: the renderer's defaults, gpu_hw.c) */
 int pc_hwc_pending;
@@ -231,8 +235,32 @@ void pc_hwc_sync_settings(void)
     native_sent_valid = 1;
     memcpy(record_raw(C_SET_SETTINGS, sizeof now), &now, sizeof now);
 }
+extern float pc_ui_glide_curve, pc_ui_glide_max;
+
+void pc_hwc_sync_ui_draw_settings(void)
+{
+    if (pc_present_inside || pc_rt_on_thread())
+        return;
+    static pc_ui_draw_settings sent;
+    pc_ui_draw_settings now = {
+        .text = pc_ui_text, .layout = pc_ui_text_layout,
+        .snap = pc_ui_text_snap, .overlay = pc_ui_text_overlay,
+        .upscale = pc_ui_upscale, .subpixel = pc_ui_subpixel, .bubbles = pc_ui_bubbles,
+        .lines = pc_ui_lines, .outline_boost = pc_ui_outline_boost, .wire_width = pc_ui_wire_width,
+        .glide_curve = pc_ui_glide_curve, .glide_max = pc_ui_glide_max,
+    };
+    pc_ui_text_capture(&now);
+    pc_button_prompts_capture(&now.prompts);
+    if (!memcmp(&sent, &now, sizeof now))
+        return;
+    sent = now;
+    memcpy(record_raw(C_UI_DRAW_SETTINGS, sizeof now), &now, sizeof now);
+}
+
 static unsigned char* record(int type, int size)
 {
+    if (!pc_hwc_pending)
+        pc_hwc_sync_ui_draw_settings();
     pc_hwc_sync_settings();
     pc_hwc_sync_suppress();
     pc_hwc_sync_view();
@@ -245,6 +273,13 @@ uint64_t pc_hwc_next_2d_order(void)
 {
     static uint64_t order;
     return ++order;
+}
+
+void pc_hwc_ui_position(uint64_t order)
+{
+    memcpy(record(C_UI_POSITION, sizeof order), &order, sizeof order);
+    if (inline_now())
+        pc_hwc_flush();
 }
 
 void pc_hwc_ui(const pc_ui_record* ui, int count)
@@ -449,6 +484,7 @@ void pc_hwc_set_attr(const pc_hw_attr* attr, int screen_x, int screen_w)
 void pc_hwc_begin_ot(void)
 {
     pc_hwr_begin_ot();
+    pc_hwc_sync_ui_draw_settings();
     record(C_BEGIN_OT, 0);
 }
 void pc_hwc_end_ot(void)
@@ -1015,6 +1051,13 @@ static void apply_batch(batch* b)
             at += 1 + (int)sizeof q;
             break;
         }
+        case C_UI_POSITION: {
+            uint64_t order;
+            memcpy(&order, r, sizeof order);
+            pc_hw_ui_position(order);
+            at += 1 + (int)sizeof order;
+            break;
+        }
         case C_FRAME_UI: {
             int count;
             memcpy(&count, r, sizeof count);
@@ -1100,6 +1143,13 @@ static void apply_batch(batch* b)
             memcpy(&v, r, sizeof v);
             pc_hw_skip_present_now(v);
             at += 1 + (int)sizeof v;
+            break;
+        }
+        case C_UI_DRAW_SETTINGS: {
+            pc_ui_draw_settings settings;
+            memcpy(&settings, r, sizeof settings);
+            pc_hw_set_ui_draw_settings(&settings);
+            at += 1 + (int)sizeof settings;
             break;
         }
         case C_SET_SETTINGS: {

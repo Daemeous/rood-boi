@@ -62,6 +62,7 @@ typedef struct {
 static void dump_call(void* p) { dump_args* a = p; a->result = pc_hw_dump_now(a->path, a->target, a->rect); }
 int pc_hw_dump(const char* path, pc_hw_dump_target target, int rect[4])
 {
+    pc_hwc_sync_ui_draw_settings();
     dump_args a = { path, target, rect, 0 };
     call(dump_call, &a);
     return a.result;
@@ -73,6 +74,7 @@ typedef struct {
 static void redraw_call(void* p) { area_args* a = p; a->result = pc_hw_redraw_now(a->area); }
 int pc_hw_redraw(int area[4])
 {
+    pc_hwc_sync_ui_draw_settings();
     area_args a = { area, 0 };
     call(redraw_call, &a);
     return a.result;
@@ -83,6 +85,7 @@ typedef struct {
 static void redraw_present_call(void* p) { ((int_args*)p)->result = pc_hw_redraw_present_now(); }
 int pc_hw_redraw_present(void)
 {
+    pc_hwc_sync_ui_draw_settings();
     int_args a = { 0, 0 };
     call(redraw_present_call, &a);
     return a.result;
